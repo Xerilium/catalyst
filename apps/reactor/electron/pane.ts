@@ -159,6 +159,17 @@ export function serverTarget(input: string, origin: string): string | undefined 
 }
 
 /**
+ * Keys the pane view sends back to the page, because the page cannot see keys inside the pane: Escape, F6, the pane keys with Cmd or Ctrl,
+ * and the keys that focus the address bar: Cmd+L, Ctrl+L, and Alt+D.
+ * @req FR:reactor/app/pane.toolbar.address.focus
+ */
+export const forwardedKey = (i: { key: string; meta: boolean; control: boolean; alt?: boolean }): boolean => {
+  const mod = i.meta || i.control;
+  const k = i.key.toLowerCase();
+  return i.key === 'Escape' || i.key === 'F6' || (mod && ['\\', '[', ']'].includes(i.key)) || (mod && !i.alt && k === 'l') || (!!i.alt && !mod && k === 'd');
+};
+
+/**
  * The commands the page may send; anything else is refused.
  * @req FR:reactor/app/host.bridge.pane
  */

@@ -6,13 +6,12 @@ import type { PaneCommand, PaneEvent, PaneNotice, PaneState } from '@xerilium/ca
 import { menuIconPng } from './menuicons';
 import { contextMenuTemplate, paneMenuTemplate, paneShortcut, type PaneMenuCommand } from './panemenu';
 import { allowedExternal } from './policy';
-import { MAX_HOSTS, PANE_PARTITION, missingNotice, noticeFor, paneNavAllowed, paneRequestAllowed, paneWebPrefs, paneWindowOpen, sameAddress, scaleBounds, serverAddress, serverNavAllowed, serverTarget, serverWindowOpen, signinUrl } from './pane';
+import { MAX_HOSTS, forwardedKey, PANE_PARTITION, missingNotice, noticeFor, paneNavAllowed, paneRequestAllowed, paneWebPrefs, paneWindowOpen, sameAddress, scaleBounds, serverAddress, serverNavAllowed, serverTarget, serverWindowOpen, signinUrl } from './pane';
 
 const ZOOM_STEP = 0.5;
 /** The Server tab's own session, apart from the GitHub pane and the board, kept for the run. */
 const SERVER_PARTITION = 'reactor-server';
 /** Keys the page keeps for the pane: it gets them back, so one key map serves both. */
-const FORWARDED = (i: { key: string; meta: boolean; control: boolean }) => i.key === 'Escape' || i.key === 'F6' || ((i.meta || i.control) && ['\\', '[', ']'].includes(i.key));
 
 /**
  * Locks the pane's session down: no permission, no download, and no insecure or off-site frame.
@@ -188,9 +187,9 @@ export function createPane(win: BrowserWindow, send: (e: PaneEvent) => void) {
     wc.on('before-input-event', (e, i) => {
       const short = i.type === 'keyDown' ? paneShortcut(i, process.platform === 'darwin') : null;
       if (short) { e.preventDefault(); exec(short); return; }
-      if (i.type !== 'keyDown' || !FORWARDED(i)) return;
+      if (i.type !== 'keyDown' || !forwardedKey(i)) return;
       e.preventDefault();
-      send({ type: 'key', key: i.key, meta: i.meta, ctrl: i.control, shift: i.shift });
+      send({ type: 'key', key: i.key, meta: i.meta, ctrl: i.control, shift: i.shift, alt: i.alt } as PaneEvent);
     });
     return view;
   }
@@ -275,7 +274,14 @@ export function createPane(win: BrowserWindow, send: (e: PaneEvent) => void) {
       if (c.type === 'external') { exec('browser'); return; }
       if (c.type === 'copy') { exec('copy'); return; }
       if (c.type === 'go') {
-        if (tab !== 'server' || !serverView) return;
+        // The PR tab takes an address on GitHub or on an allowed host; the Server tab takes one on its origin. @req FR:reactor/app/pane.address.pr
+        if (tab === 'pr') {
+          let to: string | undefined;
+          try { const u = new URL(c.url.trim(), view.webContents.getURL() || 'https://github.com/'); to = paneNavAllowed(u.href, extra) ? u.href : undefined; } catch { to = undefined; }
+          if (to) { notice = undefined; void nav(view.webContents, to).catch(() => undefined); } else { notice = { kind: 'blocked', host: (c.url.match(/^[a-z]+:\/\/([^/]+)/i)?.[1] ?? c.url).slice(0, 40) }; emit(); }
+          return;
+        }
+        if (!serverView) return;
         const to = serverTarget(c.url, serverOrigin);
         if (to) { notice = undefined; void nav(serverView.webContents, to).catch(() => undefined); } else { notice = { kind: 'blocked', host: (c.url.match(/^[a-z]+:\/\/([^/]+)/i)?.[1] ?? c.url).slice(0, 40) }; emit(); }
         return;

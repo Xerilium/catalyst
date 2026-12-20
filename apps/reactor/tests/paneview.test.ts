@@ -167,16 +167,23 @@ describe('pane view layer', () => {
     p.run({ type: 'copy' });
     expect(outside.opened.at(-1)).toBe(URL1);
     expect(outside.copied.at(-1)).toBe(URL1);
-    // The bar works on the Server tab only: a path stays on the origin, another site is refused with a notice.
-    p.run({ type: 'go', url: '/other' });
+    // The bar works on both tabs. On the PR tab an address on GitHub loads and another site is refused with a notice. @req FR:reactor/app/pane.address.pr
+    p.run({ type: 'go', url: 'https://github.com/o/r/pull/9/files' });
+    expect(pr.loads.at(-1)).toBe('https://github.com/o/r/pull/9/files');
+    p.run({ type: 'go', url: 'https://evil.example/' });
+    expect(pr.loads).toHaveLength(2);
+    expect(states.at(-1)!.notice).toMatchObject({ kind: 'blocked' });
+    p.run({ type: 'go', url: '/o/r/pull/9' });
+    expect(pr.loads.at(-1)).toBe('https://github.com/o/r/pull/9');
     expect(server.loads).toEqual(['http://localhost:5173/app']);
+    // The bar works on the Server tab: a path stays on the origin, another site is refused with a notice.
     p.run({ type: 'tab', tab: 'server' });
     p.run({ type: 'go', url: '/other?x=1' });
     expect(server.loads.at(-1)).toBe('http://localhost:5173/other?x=1');
     p.run({ type: 'go', url: 'https://evil.example/' });
     expect(server.loads).toHaveLength(2);
     expect(states.at(-1)!.notice).toMatchObject({ kind: 'blocked' });
-    expect(pr.loads).toEqual([URL1]);
+    expect(pr.loads).toHaveLength(3);
   });
   it('refuses a server address that is not on this machine, and loading another PR closes the server tab', () => {
     removed.length = 0;

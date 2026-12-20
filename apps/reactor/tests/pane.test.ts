@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { allowedAgent, allowedExternal, trustedSender } from '../electron/policy';
-import { PANE_PARTITION, missingNotice, noticeFor, scaleBounds, signinUrl, paneNavAllowed, paneRequestAllowed, paneWebPrefs, paneWindowOpen, parsePaneCommand, sameAddress, sanitizeBounds, validHost } from '../electron/pane';
+import { PANE_PARTITION, missingNotice, noticeFor, scaleBounds, signinUrl, paneNavAllowed, paneRequestAllowed, paneWebPrefs, paneWindowOpen, parsePaneCommand, forwardedKey, sameAddress, sanitizeBounds, validHost } from '../electron/pane';
 
 describe('pane policy', () => {
   /**
@@ -229,6 +229,16 @@ describe('server tab bar', () => {
     expect(serverTarget('http://localhost:9/z', o)).toBeUndefined();
     expect(serverTarget('https://evil.test/', o)).toBeUndefined();
     expect(serverTarget('javascript:alert(1)', o)).toBeUndefined();
+    // @req FR:reactor/app/pane.toolbar.address.focus
+    const k = (key: string, o: object = {}) => ({ key, meta: false, control: false, alt: false, ...o });
+    expect(forwardedKey(k('l', { meta: true }))).toBe(true);
+    expect(forwardedKey(k('L', { control: true }))).toBe(true);
+    expect(forwardedKey(k('d', { alt: true }))).toBe(true);
+    expect(forwardedKey(k('Escape'))).toBe(true);
+    expect(forwardedKey(k('[', { meta: true }))).toBe(true);
+    expect(forwardedKey(k('l'))).toBe(false);
+    expect(forwardedKey(k('d'))).toBe(false);
+    expect(forwardedKey(k('d', { alt: true, control: true }))).toBe(false);
     expect(parsePaneCommand({ type: 'go', url: '/x' })).toEqual({ type: 'go', url: '/x' });
     expect(parsePaneCommand({ type: 'go', url: 5 })).toBeNull();
     expect(parsePaneCommand({ type: 'external' })).toEqual({ type: 'external' });
