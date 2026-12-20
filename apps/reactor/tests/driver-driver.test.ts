@@ -1830,6 +1830,14 @@ describe('escalation by decision', () => {
     await flush();
     expect(r.fx.started.filter((p) => p.work.id.startsWith('resolve:'))).toHaveLength(1);
   });
+  // @req FR:reactor/sweep-driver/governor.top.count
+  it('ranks 3 groups, or the number asked from 1 to 10', async () => {
+    const asked: Array<number | undefined> = [];
+    const r = rig();
+    const driver = createDriver({ executors: [], dispatcher: r.dispatcher, comments: { list: () => [], consume: () => undefined }, registry: r.registry, governor: r.governor, sampler: { machine: async () => ({ cpu: 1, mem: 1 }), tree: async () => new Map(), usage: async (q) => { asked.push(q.top); return { ok: true, mem: [], cpu: [], servers: { reactor: 0, other: 0 }, sessions: { reactor: 0, other: 0 } }; } }, values: () => ({}) });
+    for (const n of [undefined, 7, 10, 11, 0]) await driver.usage(n);
+    expect(asked).toEqual([3, 7, 10, 3, 3]);
+  });
   // @req FR:reactor/sweep-driver/prep.resolve.limit
   it('stops after two resolve runs when the rerun conflicts again, raises one decision row, and never grows the request id', async () => {
     const decisions = createDecisions();
@@ -2011,7 +2019,7 @@ describe('setup block, quota and Run now override', () => {
   });
   // @req FR:reactor/sweep-driver/monitor.github
   it('answers the GitHub requests of the last hour and the quota used, for Monitoring', () => {
-    const use = { lastHour: { requests: 42, notModified: 30, graphql: 7 }, hours: Array.from({ length: 24 }, (_, i) => i), quota: [{ resource: 'graphql', used: 154, limit: 5000, resetAt: '2026-12-19T13:00:00.000Z' }] };
+    const use = { lastHour: { requests: 42, notModified: 30, graphql: 7 }, hours: Array.from({ length: 24 }, (_, i) => i), quota: [{ resource: 'graphql', label: 'GraphQL', used: 154, limit: 5000, resetAt: '2026-12-19T13:00:00.000Z' }] };
     expect(rig({ github: () => use }).driver.view().github).toEqual(use);
     expect(rig().driver.view().github).toBeUndefined();
   });

@@ -400,6 +400,8 @@ export interface Workspace {
   /** Disk used by the worktrees alone, and the size limit that trims them. @req FR:reactor/sweep-driver/monitor.worktrees */
   worktreeMB?: number;
   limitGB?: number;
+  /** The volume that holds the root: used and total size in MB, left out when it cannot be read. @req FR:reactor/sweep-driver/monitor.volume */
+  volume?: { usedMB: number; totalMB: number };
 }
 
 /** One History entry that is not a run or a hold: follow-up items of a run, or a PR context removed. @req FR:reactor/sweep-driver/context.history @req FR:reactor/sweep-driver/$note */

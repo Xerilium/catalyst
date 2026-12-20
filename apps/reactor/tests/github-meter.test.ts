@@ -26,7 +26,7 @@ describe('github meter', () => {
   it('reports the quota used as the limit minus what is left, for each resource', () => {
     const m = createGithubMeter({ now: () => 0 });
     expect(m.view({ graphql: { remaining: 4846, limit: 5000, resetAt: 'r1' }, core: { remaining: 5000, limit: 5000, resetAt: 'r2' } }).quota).toEqual([
-      { resource: 'graphql', used: 154, limit: 5000, resetAt: 'r1' }, { resource: 'core', used: 0, limit: 5000, resetAt: 'r2' },
+      { resource: 'graphql', label: 'GraphQL', used: 154, limit: 5000, resetAt: 'r1' }, { resource: 'core', label: 'REST', used: 0, limit: 5000, resetAt: 'r2' },
     ]);
   });
   // @req FR:reactor/sweep-driver/monitor.github

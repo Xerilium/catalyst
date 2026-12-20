@@ -16,8 +16,10 @@ export interface GithubUse {
   /** The requests of each of the last 24 hours, oldest first; the last one ends now. */
   hours: number[];
   /** The quota GitHub reported last, by resource: used = limit - remaining. */
-  quota: { resource: string; used: number; limit: number; resetAt: string }[];
+  quota: { resource: string; /** What GitHub calls the limit, for a page: `REST`, `GraphQL`, `Search`, else the resource name. @req FR:reactor/sweep-driver/monitor.github */ label: string; used: number; limit: number; resetAt: string }[];
 }
+
+const LABELS: Record<string, string> = { core: 'REST', graphql: 'GraphQL', search: 'Search', code_search: 'Code search', integration_manifest: 'App manifest' };
 
 interface Bucket { requests: number; notModified: number; graphql: number }
 export interface GithubMeter {
@@ -64,7 +66,7 @@ export function createGithubMeter({ file, now = Date.now, saveMs = 30_000 }: { f
       return {
         lastHour: sum(nowMin - 59, nowMin),
         hours: Array.from({ length: 24 }, (_, i) => sum(nowMin - 59 - 60 * (23 - i), nowMin - 60 * (23 - i)).requests),
-        quota: Object.entries(quota).map(([resource, q]) => ({ resource, used: Math.max(0, q.limit - q.remaining), limit: q.limit, resetAt: q.resetAt })),
+        quota: Object.entries(quota).map(([resource, q]) => ({ resource, label: LABELS[resource] ?? resource, used: Math.max(0, q.limit - q.remaining), limit: q.limit, resetAt: q.resetAt })),
       };
     },
     wrap(fn) {

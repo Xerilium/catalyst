@@ -95,6 +95,11 @@ Project Maintainer needs each Review, Sweep, Assist, and Autopilot request and e
   - **FR:run.backend.stub** (P3): Host MUST report a backend that is not built as one that cannot launch, so the next backend runs
 - **FR:run.comment** (P2): Host MUST run a saved comment as an Assist request with the comment as context
 - **FR:monitor.github** (P1): Host MUST count each request it sends to the GitHub API and give Monitoring the requests of the last hour and of each of the last 24 hours, how many of the last hour GitHub answered `304`, and the quota used (limit minus remaining) of each resource with its reset time
+- **FR:talk.desktop** (P2): `POST /api/driver/desktop {runId}` MUST open the saved session of the run in Claude Desktop from the working folder of the run, answer 404 for no such run, and 409 with a plain reason for a cloud run, a run with no saved session or no recorded folder, or a folder gone that Reactor cannot make again
+  - **FR:talk.desktop.restore** (P2): When the working folder of the run is gone and lies under the worktrees root, Host MUST make the worktree of the PR again at the same path before it opens the session
+  - **FR:talk.desktop.refuse** (P2): Host MUST NOT make a folder outside the worktrees root, and MUST NOT pass a session id that is not a plain id to the program
+- **FR:monitor.volume** (P2): Host MUST give Monitoring the used and total size of the volume that holds the worktrees (`workspace.volume`, in MB), and leave it out when the volume cannot be read
+- **FR:monitor.worktrees.fresh** (P2): Host MUST give the size limit from the setting at each read of the view, so a changed limit shows at once
 - **FR:monitor.worktrees** (P2): Host MUST give Monitoring the disk use of the worktrees alone and the size limit that trims them
 - **FR:github.calls** (P1): Host MUST make no GitHub call that it can answer from data it has read: it reads the signed-in user and the default branch of a repo once in 10 minutes, not at each run
 - **FR:run.session** (P2): Host MUST record the id of the Claude session on the run record (`sessionId`) when the run ends, so a later action can resume it
@@ -279,6 +284,7 @@ Project Maintainer needs a cap on sessions, servers, CPU, and memory so that aut
   - **FR:governor.top.figures** (P1): Host MUST give each group its memory, its CPU as a share of the machine, its process count, and how many of its processes Reactor started: the tree of a run or of the host
   - **FR:governor.top.private** (P1): Host MUST show only the app name and a short program stem, never the arguments of a command, so no token or path leaves the host
   - **FR:governor.top.idle** (P2): Host MUST NOT read the process list for the top consumers while every metric is under its near mark, except to answer `GET /api/driver/usage`
+  - **FR:governor.top.count** (P2): `GET /api/driver/usage?top=N` MUST rank N groups for N from 1 to 10 and 3 otherwise, so a flyout can list the top 5 or the top 7
   - **FR:governor.top.@http** (P1): `GET /api/driver/usage` answers the usage now (`FR:$usage`), read on request
   - **FR:governor.top.fail** (P2): Host MUST say `Cannot read the process list.` when the read fails, and keep the driver going
   - **FR:governor.top.windows** (P3): Host MUST rank by memory only on Windows, and say so

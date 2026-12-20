@@ -68,7 +68,7 @@ export function createDriverRoutes(driver: Driver, preflight?: () => Promise<Pre
     async handle(req, res, path) {
       const method = req.method ?? 'GET';
       if (path === '/api/driver') { if (method !== 'GET') no(res); else json(res, 200, driver.view()); return true; }
-      if (path === '/api/driver/usage') { if (method !== 'GET') no(res); else json(res, 200, await driver.usage()); return true; }
+      if (path === '/api/driver/usage') { if (method !== 'GET') no(res); else json(res, 200, await driver.usage(Number(new URL(req.url ?? path, 'http://host').searchParams.get('top') ?? undefined) || undefined)); return true; }
       if (path === '/api/driver/preflight') {
         if (method !== 'GET' || !preflight) { no(res); return true; }
         // A check also samples, so a wait that no longer applies ends now. @req FR:reactor/sweep-driver/governor.hold.live
@@ -132,6 +132,14 @@ export function createDriverRoutes(driver: Driver, preflight?: () => Promise<Pre
       if (path === '/api/driver/stop-save' || path === '/api/driver/force-stop') {
         if (method !== 'POST') { no(res); return true; }
         json(res, 200, await driver.stopAll(path.endsWith('/force-stop') ? 'force' : 'save'));
+        return true;
+      }
+      // Talk to the agent: the session of a run opens in Claude Desktop. @req FR:reactor/sweep-driver/talk.desktop
+      if (path === '/api/driver/desktop') {
+        if (method !== 'POST') { no(res); return true; }
+        const b = await body(req);
+        const r = typeof b.runId === 'string' ? await driver.desktop(b.runId) : { ok: false as const, status: 400, message: 'Send the id of the run.' };
+        json(res, r.ok ? 200 : r.status, r.ok ? r : { message: r.message });
         return true;
       }
       // The details of one notice, by its id. @req FR:reactor/sweep-driver/status.details

@@ -210,6 +210,27 @@ describe('driver routes', () => {
     expect((await fetch(url(host, '/api/driver/usage'), { method: 'POST' })).status).toBe(405);
     expect((await (await fetch(url(host, '/api/driver'))).json()).aiActions).toEqual({ ready: true });
   });
+  // @req FR:reactor/sweep-driver/talk.desktop
+  it('opens the session of a run in Claude Desktop on POST with a run id, and says why when it cannot', async () => {
+    const { host, driver } = await start();
+    const asked: string[] = [];
+    driver.desktop = async (id) => { asked.push(id); return id === 'r1' ? { ok: true, restored: true } : { ok: false, status: 409, message: 'This run has no saved session to open yet.' }; };
+    const post = (b: unknown) => fetch(url(host, '/api/driver/desktop'), { method: 'POST', body: JSON.stringify(b), headers: { 'content-type': 'application/json' } });
+    expect(await (await post({ runId: 'r1' })).json()).toEqual({ ok: true, restored: true });
+    const no = await post({ runId: 'r2' });
+    expect([no.status, await no.json()]).toEqual([409, { message: 'This run has no saved session to open yet.' }]);
+    expect((await post({})).status).toBe(400);
+    expect((await fetch(url(host, '/api/driver/desktop'))).status).toBe(405);
+    expect(asked).toEqual(['r1', 'r2']);
+  });
+  // @req FR:reactor/sweep-driver/governor.top.count
+  it('ranks the number of groups the page asks for, from 1 to 10, and 3 otherwise', async () => {
+    const asked: Array<number | undefined> = [];
+    const { host, driver } = await start();
+    driver.usage = async (top) => { asked.push(top); return { ok: false, mem: [], cpu: [], servers: { reactor: 0, other: 0 }, sessions: { reactor: 0, other: 0 } }; };
+    for (const q of ['', '?top=7', '?top=5', '?top=99', '?top=x']) await fetch(url(host, `/api/driver/usage${q}`));
+    expect(asked).toEqual([undefined, 7, 5, 99, undefined]);
+  });
   // @req FR:reactor/sweep-driver/registry.@http.stop
   it('stops one run, and answers 404 for an unknown one', async () => {
     const { host } = await start();

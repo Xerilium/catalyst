@@ -8,7 +8,7 @@ import { agentChoice } from '@xerilium/catalyst-queue/settings';
 import { createDeps } from '../src/host/driver/deps';
 import { createUiExecutor, launchLine, projectName, savedSession, stableFolder, type Work } from '../src/host/driver/executor';
 import { LaunchError, cliRunner, killTree, sdkRunner, type LaunchSpec, type RunHandle, type RunResult, type Runner } from '../src/host/driver/runner';
-import { createWorktrees, sourceOf, tilde } from '../src/host/driver/worktree';
+import { createWorktrees, sourceOf, tilde, worktreeCapGB } from '../src/host/driver/worktree';
 
 const work = (o: Partial<Work> = {}): Work => ({ id: 'q1', key: 'o/r#5', kind: 'sweep', repoClass: 'catalyst', command: '/catalyst:pr-sweep 5', at: '2026-12-17T10:00:00Z', ...o });
 const wts = { prepare: async () => ({ dir: '/w/1', cleanup: async () => { cleaned++; } }) };
@@ -366,6 +366,7 @@ describe('worktrees', () => {
       list: (d) => [...new Set([...dirs, ...files.keys()].filter((p) => p.startsWith(`${d}/`)).map((p) => p.slice(d.length + 1).split('/')[0]!))],
       read: (f) => { if (!files.has(f)) throw new Error('none'); return files.get(f)!; },
       write: (f, d) => { files.set(f, JSON.stringify(d)); },
+      volume: async () => ({ usedMB: 400_000, totalMB: 1_000_000 }),
       diskKB: async (d) => (d.length === 1 && o.disk?.[d[0]!] !== undefined ? o.disk[d[0]!]! : o.disk?.total ?? 2048),
       now: () => (clockMs += 10), indexFile: '/r/index.json', capGB: () => o.capGB ?? 20, open: () => o.open, notify: (k, what) => { notes.push([k, what]); },
     });
@@ -533,7 +534,10 @@ describe('worktrees', () => {
     await x.w.prepare(work(), 'one');
     x.files.set('/r/sources.json', JSON.stringify([x.dev]));
     // The size of the worktrees and the limit that trims them show beside the disk use. @req FR:reactor/sweep-driver/monitor.worktrees
-    expect(await x.w.stats!()).toEqual({ root: '/r/wt', worktrees: 1, branches: 1, diskMB: 2, worktreeMB: 2, limitGB: 20 });
+    expect(await x.w.stats!()).toEqual({ root: '/r/wt', worktrees: 1, branches: 1, diskMB: 2, worktreeMB: 2, limitGB: 20, volume: { usedMB: 400_000, totalMB: 1_000_000 } });
+    // A change of the limit shows at once, not after the minute of the cache. @req FR:reactor/sweep-driver/monitor.worktrees.fresh
+    expect(worktreeCapGB({ 'queue.agent.worktreeGB': '40' })).toBe(40);
+    expect(worktreeCapGB({ 'queue.agent.worktreeGB': '0' })).toBe(20);
     expect(tilde(join(homedir(), '.xe', 'reactor', 'worktrees'))).toBe(join('~', '.xe', 'reactor', 'worktrees'));
   });
   // @req FR:reactor/sweep-driver/run.worktree.orphan

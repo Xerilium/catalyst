@@ -2,6 +2,7 @@
  * One git worktree for each PR and action kind, on a branch of its own, under a fixed root. A run never works in the owner's checkout,
  * and Reactor removes only the worktrees and branches it made. A worktree stays after a run and the next run reuses it; it goes when its PR is gone, when it is an orphan, or when the folder is over its size, and never with work in it that is not saved.
  */
+import { statfs } from 'node:fs/promises';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 import * as nodePath from 'node:path';
@@ -73,6 +74,8 @@ export interface WorktreeDeps {
   write?: (f: string, data: unknown) => void;
   /** The disk use of the folders in KB; 0 when it cannot be read. */
   diskKB?: (dirs: string[]) => Promise<number>;
+  /** The used and total size of the volume that holds a folder, in MB; none when it cannot be read. @req FR:reactor/sweep-driver/monitor.volume */
+  volume?: (dir: string) => Promise<{ usedMB: number; totalMB: number } | undefined>;
   now?: () => number;
   /** The most the worktrees may use, in GB. @req FR:reactor/sweep-driver/run.worktree.size */
   capGB?: () => number;
@@ -85,6 +88,17 @@ export interface WorktreeDeps {
 }
 
 const realList = (d: string): string[] => { try { return readdirSync(d); } catch { return []; } };
+/** The volume of a folder: the first folder up the path that exists. */
+const realVolume = async (dir: string): Promise<{ usedMB: number; totalMB: number } | undefined> => {
+  let at = dir;
+  while (!existsSync(at) && dirname(at) !== at) at = dirname(at);
+  try {
+    const s = await statfs(at);
+    const total = (s.blocks * s.bsize) / 1048576;
+    return total > 0 ? { usedMB: Math.round(total - (s.bavail * s.bsize) / 1048576), totalMB: Math.round(total) } : undefined;
+  } catch { return undefined; }
+};
+
 const realDisk = async (dirs: string[]): Promise<number> => {
   const there = dirs.filter((d) => existsSync(d));
   if (!there.length || process.platform === 'win32') return 0;
@@ -101,10 +115,13 @@ const realDisk = async (dirs: string[]): Promise<number> => {
  * @req FR:reactor/sweep-driver/run.worktree.orphan
  * @req FR:reactor/sweep-driver/view.workspace
  */
+/** The size limit of the worktrees in GB from the setting `queue.agent.worktreeGB`: a whole number from 1 to 5000, else 20. @req FR:reactor/sweep-driver/monitor.worktrees.fresh */
+export const worktreeCapGB = (values: Record<string, string>): number => { const n = Number(values['queue.agent.worktreeGB']); return Number.isInteger(n) && n >= 1 && n <= 5000 ? n : 20; };
+
 export function createWorktrees({
   checkouts, root = () => reactorPath('worktrees'), repos = () => reactorPath('repos'), sourcesFile = reactorPath('worktree-sources.json'),
   git = run, exists = existsSync, mkdir = (d: string) => void mkdirSync(d, { recursive: true }), remove = (d: string) => rmSync(d, { recursive: true, force: true }),
-  list = realList, read = (f: string) => readFileSync(f, 'utf8'), write = writeAtomic, diskKB = realDisk, now = Date.now,
+  list = realList, read = (f: string) => readFileSync(f, 'utf8'), write = writeAtomic, diskKB = realDisk, volume = realVolume, now = Date.now,
   capGB = () => 20, open = () => undefined, notify = () => undefined, indexFile = reactorPath('worktree-index.json'),
 }: WorktreeDeps): Worktrees {
   // The folders this process uses now; the sweep never touches them.
@@ -274,12 +291,14 @@ export function createWorktrees({
       return { worktrees, branches, kept: skipped };
     },
     async stats() {
-      if (cached && now() - cached.at < STATS_MS) return cached.ws;
+      // The limit is a setting, so it never waits for the cache: a change shows at once. @req FR:reactor/sweep-driver/monitor.worktrees.fresh
+      if (cached && now() - cached.at < STATS_MS) return { ...cached.ws, limitGB: capGB() };
       let branches = 0;
       for (const src of known()) branches += (await branchesOf(src)).length;
       const kb = await diskKB([root(), repos()]);
       const wkb = await diskKB([root()]);
-      const ws: Workspace = { root: tilde(root()), worktrees: list(root()).length, branches, diskMB: Math.round(kb / 1024), worktreeMB: Math.round(wkb / 1024), limitGB: capGB() };
+      const vol = await volume(root());
+      const ws: Workspace = { root: tilde(root()), worktrees: list(root()).length, branches, diskMB: Math.round(kb / 1024), worktreeMB: Math.round(wkb / 1024), limitGB: capGB(), ...(vol ? { volume: vol } : {}) };
       cached = { at: now(), ws };
       return ws;
     },

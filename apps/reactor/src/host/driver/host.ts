@@ -6,6 +6,7 @@ import { approxMB, createMemory, type AppMetric } from './memory';
 import { readFootprint } from './footprint';
 import type { CacheStat, Run } from './types';
 import { execTool } from '../proc';
+import { createDesktop } from './desktop';
 import { actionsFile, type Actions } from '../actions';
 import { createDispatcher, dispatchFile } from '../dispatch';
 import { noLog, type Log } from '../log';
@@ -47,7 +48,7 @@ import { createLock, lockFile } from './lock';
 import { createDriverRoutes, type DriverRoutes } from './routes';
 import { createSampler } from './sampler';
 import { ghFacts, readLists, type Proc } from './safety';
-import { createWorktrees } from './worktree';
+import { createWorktrees, worktreeCapGB } from './worktree';
 import { githubMeter } from '../github-meter';
 import { installHook } from './guard';
 import { createVerifier, placeVerifier, verifyFile } from './verify';
@@ -114,7 +115,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
   // A worktree stays after its run; it goes when its PR is gone, as an orphan, or past the size. @req FR:reactor/sweep-driver/run.worktree.keep
   const trees = createWorktrees({
     checkouts,
-    capGB: () => { const n = Number(values()['queue.agent.worktreeGB']); return Number.isInteger(n) && n >= 1 && n <= 5000 ? n : 20; },
+    capGB: () => worktreeCapGB(values()),
     open: () => (board && board.rows.length ? new Set(board.rows.map((r) => `${r.repo}#${r.number}`.toLowerCase())) : undefined),
     notify: (key, what, cause) => driver.record({ key, kind: 'check', action: 'worktree', what, outcome: 'done', cause }),
   });
@@ -296,6 +297,16 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
       ...(driverRef?.caches(sized) ?? []),
     ],
   });
+  // The session of a run opens in Claude Desktop from the folder of the run; a removed worktree is made again at the same path. @req FR:reactor/sweep-driver/talk.desktop
+  const desktop = createDesktop({
+    root: () => reactorPath('worktrees'),
+    exists: (dir) => existsSync(dir),
+    restore: async (key, folder) => { const wt = await trees.prepare({ id: `restore:${key}`, key, kind: 'assist', repoClass: 'other', at: new Date().toISOString() }, folder); await wt.cleanup(); },
+    launch: async (cwd, id) => {
+      const r = await execTool('claude', ['--desktop', '--resume', id], { cwd, env, timeout: 30_000 });
+      if (r.code !== 0) throw new Error((r.err || r.out).trim().split('\n').pop() || `claude ended with code ${r.code}`);
+    },
+  });
   const driver = createDriver({
     steps: liveSteps,
     decisions: decisionStore(env),
@@ -340,6 +351,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     titleOf: (key) => { const k = key.toLowerCase(); return board?.rows.find((r) => `${r.repo}#${r.number}`.toLowerCase() === k)?.title; },
     collectionOf: (repo) => collectionOfRepo(values(), repo),
     workspace: () => trees.stats!(),
+    desktop,
     memory,
   });
   // A repo's learned CI run time goes to History, and to a notice past the owner's percent. @req FR:reactor/sweep-driver/runtime.learned

@@ -30,6 +30,7 @@ import { cloudMax as cloudLimit } from './executor-cloud';
 import { cloudRoot, defaultCloudDir } from './cloud-dir';
 import { isFailed, type HistoryEntry, type AiActions, type Cleanup, type DriverState, type DriverView, type Hold, type Note, type Notice, type NoticeDetail, type FlyoutData, type LiveServerRow, type Idle, CAPACITY_SCOPES, type CapacityBox, type PausedBy, type Prompt, type Server, type Session, type Workspace, type Run, type RunKind, type RunStatus, type StopReport, type StopResult, type Usage, type CacheStat, runFacts } from './types';
 import type { RunHandle } from './runner';
+import { worktreeCapGB } from './worktree';
 
 /** The edge to time. A test drives it by hand. */
 export interface Clock {
@@ -103,6 +104,8 @@ export interface DriverDeps {
   titleOf?: (key: string) => string | undefined;
   /** The worktrees root, its worktrees and branches, and its disk use, read at each sample. @req FR:reactor/sweep-driver/view.workspace */
   workspace?: () => Promise<Workspace>;
+  /** Opens the session of a run in Claude Desktop. @req FR:reactor/sweep-driver/talk.desktop */
+  desktop?: { open(run: Run | undefined): Promise<import('./desktop').DesktopResult> };
   /** The Auto-sweep worklist: items with the id `auto:{key}`, started with no request. @req FR:reactor/sweep-driver/auto.worklist */
   auto?: Pick<Scheduler, 'pending' | 'started' | 'ended' | 'parked' | 'handled' | 'nextAt' | 'runNow' | 'sweep'>;
   /** The live-test servers, as the live module reports them. @req FR:reactor/sweep-driver/flyout.servers */
@@ -164,7 +167,10 @@ export interface Driver {
   /** Removes the failed runs from the registry. Answers how many. @req FR:reactor/sweep-driver/monitor.clear */
   clearFailed(): number;
   /** What uses the machine now, read on request with the top 8. @req FR:reactor/sweep-driver/governor.top.@http */
-  usage(): Promise<Usage>;
+  /** Opens the session of a run in Claude Desktop. @req FR:reactor/sweep-driver/talk.desktop */
+  desktop(runId: string): Promise<import('./desktop').DesktopResult>;
+  /** The usage now; `top` is how many groups to rank, from 1 to 10, 3 when it is left out. @req FR:reactor/sweep-driver/governor.top.count */
+  usage(top?: number): Promise<Usage>;
   runs(): Run[];
   /** Calls `fn` when a run, the load, or the state changes. */
   subscribe(fn: () => void): () => void;
@@ -1181,7 +1187,7 @@ export function createDriver(d: DriverDeps): Driver {
       status: 'active', owner: 'reactor', pid: r.pid!, stoppable: true, ...runFacts(r),
     }));
     const mine = [...unseen, ...listed].map((s) => (entries.get(s.id)?.live?.open() ? { ...s, canSaveStop: true } : s));
-    return { ...(inv || other.length || mine.length ? { sessions: [...other, ...mine], servers: inv?.servers ?? [] } : {}), ...(ws ? { workspace: ws } : {}) };
+    return { ...(inv || other.length || mine.length ? { sessions: [...other, ...mine], servers: inv?.servers ?? [] } : {}), ...(ws ? { workspace: { ...ws, limitGB: worktreeCapGB(d.values()) } } : {}) };
   };
 
   const api: Driver = {
@@ -1453,11 +1459,18 @@ export function createDriver(d: DriverDeps): Driver {
     },
     canSaveStop: (runId) => !!entries.get(runId)?.live?.open(),
     clearFailed: () => d.registry.clearFailed(),
-    async usage() {
+    async desktop(runId) {
+      if (!d.desktop) return { ok: false, status: 409, message: 'Claude Desktop cannot be opened from here.' };
+      const r = await d.desktop.open(d.registry.list().find((x) => x.id === runId));
+      if (r.ok) log('driver.desktop', { run: runId, restored: r.restored });
+      return r;
+    },
+    async usage(top) {
       if (!d.sampler.usage) return UNREADABLE;
+      const n = Number.isInteger(top) && top! >= 1 && top! <= 10 ? top! : TOP_ON_ASK;
       // The top 3, a count of the others, and the Reactor group after them when it is not among them. @req FR:reactor/sweep-driver/governor.top.reactor
       let u: Usage;
-      try { u = await d.sampler.usage({ ...query(d.registry.active().filter((r) => r.pid !== undefined), TOP_ON_ASK), withReactor: true }); } catch { u = UNREADABLE; }
+      try { u = await d.sampler.usage({ ...query(d.registry.active().filter((r) => r.pid !== undefined), n), withReactor: true }); } catch { u = UNREADABLE; }
       // The parts of Reactor and its caches. @req FR:reactor/sweep-driver/memory
       let reactor: ReturnType<Memory['view']> | undefined;
       try { reactor = d.memory?.view(); } catch { reactor = undefined; }
