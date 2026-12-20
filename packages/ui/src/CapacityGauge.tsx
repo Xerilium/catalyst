@@ -57,7 +57,7 @@ export function GlyphIcon({ icon }: { icon: 'error' | 'warn' }) {
 const MAX_SEG = 12;
 
 /**
- * The ring: one segment for each session the limit allows, filled for each session that runs; a dashed track when off; a pause glyph when paused or held.
+ * The ring: one segment for each session the limit allows, lit in order from the first for each session that runs, in the one color of the state; the extra non-AI slot is the next segment, lit only when every session slot is; a dashed track when off; a pause glyph when paused or held.
  * The color is the pressure of CPU and memory.
  * @req FR:reactor/sweep-driver/gauge.ring
  * @req FR:reactor/sweep-driver/gauge.ring.tone
@@ -83,8 +83,8 @@ export function Ring({ view }: { view: DriverView }) {
       {tone === 'off'
         ? <circle className="rx-ring-t" cx="10" cy="10" r={R} fill="none" strokeWidth="2" strokeDasharray="2.5 2.5" />
         : <>
-            {Array.from({ length: n }, (_, i) => <circle key={i} className={i < on && status.icon === 'none' ? 'rx-ring-f' : 'rx-ring-t'} cx="10" cy="10" r={R} fill="none" strokeWidth="2" {...seg(i)} />)}
-            {other > 0 && <circle className="rx-ring-o" cx="10" cy="10" r={R} fill="none" strokeWidth="2" {...oseg} />}
+            {Array.from({ length: n }, (_, i) => <circle key={i} className={i < on ? 'rx-ring-f' : 'rx-ring-t'} cx="10" cy="10" r={R} fill="none" strokeWidth="2" {...seg(i)} />)}
+            {other > 0 && <circle className={`rx-ring-o ${on >= n ? 'rx-ring-f' : 'rx-ring-t'}`} cx="10" cy="10" r={R} fill="none" strokeWidth="2" {...oseg} />}
           </>}
       {(status.icon === 'error' || status.icon === 'warn' || status.icon === 'pause') && <GlyphShape icon={status.icon} />}
     </svg>

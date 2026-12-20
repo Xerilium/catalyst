@@ -671,7 +671,6 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-cbar .rx-cbi .fui-MenuItem__icon { margin: 0; }
 .rx-cbar .rx-cbi .fui-MenuItem__content { padding: 0; font-size: var(--gen-type-caption1-size); }
 .rx-swst { display: flex; align-items: center; gap: var(--gen-space-xs); margin: 0; }
-.rx-ring-o { stroke: var(--gen-color-brand-50); }
 
 /* A link in a detail value wraps with its text; the no-wrap rule is for buttons and short links. @req FR:reactor/board-page/details.wrap */
 .rx-v .fui-Link { white-space: normal; overflow-wrap: anywhere; text-align: start; }

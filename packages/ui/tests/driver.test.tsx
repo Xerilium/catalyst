@@ -1329,6 +1329,24 @@ describe('the ring other-actions segment', () => {
     expect(segs(b)).toHaveLength(Math.round(view().capacity.meters.find((m) => m.kind === 'sessions')!.limit) + 1);
     expect(b.getAttribute('aria-label')).toMatch(/8 other actions/);
   });
+  /** @req FR:reactor/sweep-driver/gauge.ring.fill */
+  it.each([
+    ['4 of 5 sessions and an action slot', 4, 5, 8, 4, 'running'],
+    ['5 of 5 sessions and a non-AI action', 5, 5, 8, 6, 'running'],
+    ['4 of 7 sessions while paused', 4, 7, 0, 4, 'paused'],
+    ['0 sessions and a non-AI action', 0, 5, 8, 0, 'running'],
+  ] as const)('lights the segments in order from the first, in one color: %s', async (_n, used, limit, quick, lit, state) => {
+    const base = view({ state, flyout: fly(quick) });
+    const meters = base.capacity.meters.map((m) => (m.kind === 'sessions' ? { ...m, used, limit } : m));
+    await page(drive({ ...base, capacity: { ...base.capacity, meters } }));
+    const b = await ring();
+    const all = [...b.querySelectorAll('.rx-ring circle')].filter((c) => c.classList.contains('rx-ring-f') || c.classList.contains('rx-ring-t'));
+    const flags = all.map((c) => c.classList.contains('rx-ring-f'));
+    expect(flags.filter(Boolean)).toHaveLength(lit);
+    expect(flags.slice(0, lit).every(Boolean)).toBe(true);
+    expect(flags.slice(lit).some(Boolean)).toBe(false);
+    expect(all.some((c) => c.getAttribute('stroke') || c.getAttribute('style')?.includes('color'))).toBe(false);
+  });
   it('shows no other-actions segment, and no empty slot, when no non-AI action runs', async () => {
     await page(drive(view({ flyout: fly(0) })));
     const b = await ring();
