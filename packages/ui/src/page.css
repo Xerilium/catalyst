@@ -599,6 +599,9 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-nothing p { margin: 0; }
 /* Needs live test: the Active server and Pending headers, the starting state, and the larger row of an active server. @req FR:reactor/board-page/open.groups.live.split */
 .rx-lvst { display: inline-flex; align-items: center; gap: var(--gen-space-xs); color: var(--gen-color-text-secondary); }
+.rx-ack { display: flex; align-items: center; gap: var(--gen-space-xs); padding: 0 var(--gen-space-m) var(--gen-space-xs) 76px; font-size: var(--gen-type-caption1-size); color: var(--gen-color-text-secondary); }
+.rx-ack svg { flex: none; color: var(--gen-color-status-success-fg); }
+.rx-ackx.fui-Button { min-width: 24px; width: 24px; height: 24px; padding: 0; }
 .rx-live { grid-column: 1 / -1; display: grid; gap: var(--gen-space-xs); padding: var(--gen-space-xs) var(--gen-space-s) var(--gen-space-s) calc(24px + 24px + 3.6rem + 20px); font-size: var(--gen-type-caption1-size); }
 .rx-live ol { margin: 0; padding-inline-start: var(--gen-space-l); }
 .rx-live p { margin: 0; }

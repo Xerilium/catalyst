@@ -129,6 +129,10 @@ export function httpHost(): ReactorHost {
     // The sweep driver. @req FR:reactor/sweep-driver/switch.@http
     async driver() { const res = await fetch('/api/driver'); if (!res.ok) await fail(res); return (await res.json()) as DriverView; },
     async pauseDriver(paused) { const res = await fetch(`/api/driver/${paused ? 'pause' : 'resume'}`, { method: 'POST' }); if (!res.ok) await fail(res); const now = await fetch('/api/driver'); if (!now.ok) await fail(now); return (await now.json()) as DriverView; },
+    /** @req FR:reactor/sweep-driver/drain.banner */
+    async drainDriver(on) { const res = await fetch('/api/driver/drain', { method: 'POST', body: JSON.stringify({ on }) }); if (!res.ok) await fail(res); },
+    /** @req FR:reactor/board-page/row.ack.dismiss */
+    async dismissAck(repo, number) { const res = await fetch(`/api/acks/${repo}/${number}`, { method: 'DELETE' }); if (!res.ok) await fail(res); },
     /** @req FR:reactor/sweep-driver/stop.all.save */
     async stopAndSave() { const res = await fetch('/api/driver/stop-save', { method: 'POST' }); if (!res.ok) await fail(res); const now = await fetch('/api/driver'); if (!now.ok) await fail(now); return (await now.json()) as DriverView; },
     /** @req FR:reactor/sweep-driver/stop.all.force */

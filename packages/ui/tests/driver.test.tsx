@@ -1648,3 +1648,26 @@ describe('the Sweep control in a collapsed or hidden nav', () => {
     expect(within(screen.getByRole('banner')).queryByRole('button', { name: 'More' })).toBeNull();
   });
 });
+
+describe('the draining banner', () => {
+  /** @req FR:reactor/sweep-driver/drain.banner */
+  it('says how many sessions the app waits for, and Cancel ends the wait', async () => {
+    const user = userEvent.setup();
+    const d = drive(view({ draining: { left: 2 } } as never));
+    const drainDriver = vi.fn(async () => undefined);
+    (d.host as unknown as Record<string, unknown>).drainDriver = drainDriver;
+    await page(d);
+    const bar = await screen.findByTestId('drain-banner');
+    expect(bar).toHaveTextContent('Quitting when 2 sessions finish');
+    await user.click(within(bar).getByRole('button', { name: 'Cancel' }));
+    expect(drainDriver).toHaveBeenCalledWith(false);
+  });
+  /** @req FR:reactor/sweep-driver/drain.banner */
+  it('says one session in the singular, and shows nothing when the app does not wait', async () => {
+    await page(drive(view({ draining: { left: 1 } } as never)));
+    expect(await screen.findByTestId('drain-banner')).toHaveTextContent('Quitting when 1 session finishes');
+    cleanup();
+    await page(drive(view()));
+    expect(screen.queryByTestId('drain-banner')).toBeNull();
+  });
+});

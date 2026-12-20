@@ -1024,4 +1024,23 @@ describe('board rows', () => {
     expect(document.querySelector('.rx-hage')).not.toBeNull();
     expect(document.querySelector('.rx-stale')).toBeNull();
   });
+
+  describe('the ack line of a row', () => {
+    const ack = { at: '2026-12-13T11:55:00Z', text: 'Your comment was handled.' };
+    /** @req FR:reactor/board-page/row.ack */
+    it('shows the ack of any PR as a quiet line under the row', async () => {
+      await show(host(list([mk(1, 'approval', {}, { ack }), mk(2, 'approval')])));
+      expect(within(rowOf(1)).getByTestId('row-ack')).toHaveTextContent('Your comment was handled.');
+      expect(within(rowOf(2)).queryByTestId('row-ack')).toBeNull();
+    });
+    /** @req FR:reactor/board-page/row.ack.dismiss */
+    it('dismisses it with the host and hides it at once', async () => {
+      const user = userEvent.setup();
+      const dismissAck = vi.fn(async () => undefined);
+      await show(host(list([mk(1, 'approval', {}, { ack })]), { dismissAck }));
+      await user.click(within(rowOf(1)).getByRole('button', { name: 'Dismiss' }));
+      expect(dismissAck).toHaveBeenCalledWith('acme/app', 1);
+      expect(within(rowOf(1)).queryByTestId('row-ack')).toBeNull();
+    });
+  });
 });

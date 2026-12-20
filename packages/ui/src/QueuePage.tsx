@@ -3,7 +3,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { FLAG_KINDS, parentOf, type ActionKind, type ActResult, type FlagKind, type GroupId, type Banner, type PageState, type QueueList, type QueueRow } from '@xerilium/catalyst-queue/schema';
-import { ArrowClockwise16Regular, Button, ErrorBoundary, ErrorCircle24Regular, Link, MessageBar, MessageBarBody, ProgressBar, TaskListSquareLtr24Regular, ThemeRegion, useTheme } from './genesis';
+import { ArrowClockwise16Regular, Button, ErrorBoundary, ErrorCircle24Regular, Link, MessageBar, MessageBarActions, MessageBarBody, ProgressBar, TaskListSquareLtr24Regular, ThemeRegion, useTheme } from './genesis';
 import type { LoadStatus, QueueHost } from './host';
 import { PULLS, applyMarks, groupRows, isOpen, layers, ownOpen, rowsShown, milestoneChips, needsMeCount, repoName, rowKey, setRepoNames, visible, type Sel } from './board';
 import { Banners } from './banner';
@@ -94,6 +94,18 @@ function ErrorNote({ message, onRetry, onSettings }: { message: string; onRetry:
  * @req FR:reactor/board-page/state.limit.queue
  * @req FR:reactor/board-page/state.limit.place
  */
+/**
+ * The app waits to quit: how many sessions it waits for, and Cancel.
+ * @req FR:reactor/sweep-driver/drain.banner
+ */
+function DrainBanner({ left, onCancel }: { left: number; onCancel?: () => void }) {
+  return (
+    <div className="rx-banner" role="status" data-testid="drain-banner">
+      <MessageBar intent="info"><MessageBarBody>{left === 1 ? S.drainOne : t('drainMany', { left })}</MessageBarBody>{onCancel && <MessageBarActions><Button size="small" onClick={onCancel}>{S.drainCancel}</Button></MessageBarActions>}</MessageBar>
+    </div>
+  );
+}
+
 function LimitBanner({ until }: { until: string }) {
   return <div className="rx-banner" role="status"><MessageBar intent="warning"><MessageBarBody>{limitText(until)}</MessageBarBody></MessageBar></div>;
 }
@@ -188,6 +200,8 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   // The action each PR is doing now, and the flag the owner just set, shown before the host answers: @req FR:reactor/board-page/act.now.busy
   const [rowErr, setRowErr] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<Record<string, ActionKind>>({});
+  // The acks the owner dismissed, hidden at once while the host drops them. @req FR:reactor/board-page/row.ack.dismiss
+  const [acked, setAcked] = useState<Set<string>>(() => new Set());
   // What the host works on after it answered, from its intent journal: the rows show as working, also after a reload. @req FR:reactor/board-page/act.optimistic.journal
   const [intents, setIntents] = useState<Record<string, ActionKind>>({});
   const [flagsNow, setFlagsNow] = useState<Record<string, { kind: FlagKind; on: boolean; drop?: FlagKind[] }>>({});
@@ -643,7 +657,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
           const v = ps.viewed?.[key];
           const upd = r.detail?.updatedAt;
           return (
-            <BoardRow key={key} row={r} group={g.id} now={now()} open={open} active={pane.active === key} tabbable={key === tabKey} expanded={!!ps.details?.[key]}
+            <BoardRow key={key} row={acked.has(key) && r.detail?.ack ? { ...r, detail: { ...r.detail, ack: undefined } } : r} group={g.id} onAck={host.dismissAck ? () => { setAcked((s) => new Set(s).add(key)); void host.dismissAck!(r.repo, r.number).catch(() => setAcked((s) => { const n = new Set(s); n.delete(key); return n; })); } : undefined} now={now()} open={open} active={pane.active === key} tabbable={key === tabKey} expanded={!!ps.details?.[key]}
               viewed={v ? (upd && Date.parse(upd) > Date.parse(v) ? 'updated' : 'viewed') : undefined}
               onToggle={() => patch({ details: { ...ps.details, [key]: !ps.details?.[key] } })}
               saved={savedFor(key, r)}
@@ -659,6 +673,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     <>
       {feedback && host.createIssue && <FeedbackDialog host={host} prefill={prefill} onClose={() => { setFeedback(false); setPrefill(undefined); }} />}
       {state.list.limitedUntil && <LimitBanner until={state.list.limitedUntil} />}
+      {driver?.view?.draining && <DrainBanner left={driver.view.draining.left} onCancel={host.drainDriver ? () => { void host.drainDriver!(false).then(() => driver.refresh()); } : undefined} />}
       <Banners banners={banners} open={open} />
       {all.length === 0 ? <><EmptyNote first={first} onRefresh={() => void refresh()} onSettings={openSettings} /><OwnNote status={status} onSettings={openSettings} /></> : (
         <>

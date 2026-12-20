@@ -801,6 +801,19 @@ Project Maintainer needs the page to look like every Genesis app so that it foll
   - ~~**FR:look.titlebar.controls**~~: [deprecated: FR:look.header.icons] Controls in the top bar MUST be 32px tall
   - ~~**FR:look.titlebar.toggle**~~: [deprecated: FR:look.header.nav] Top bar MUST place the navigation toggle beside the traffic lights while they show, and at the left edge of the bar when they do not (full screen on macOS, and Windows), and on Windows MUST put it before the Menu button
   - **FR:look.titlebar.windows** (P2): Top bar MUST end clear of the Windows window controls, and show no second title strip, with the traffic lights centered in it
+- **FR:row.ack** (P2): A row whose detail has an `ack` MUST show its text and age as a quiet line under the row, for any PR.
+  - **FR:row.ack.dismiss** (P2): The ack line MUST offer a dismiss button that asks the host to drop the ack and hides the line at once.
+- **FR:look.header.panels** (P1): Page MUST draw the nav, the PR list, and the browser as full-height panels, each with its own header, and no band across the window.
+  - **FR:look.header.nav** (P1): The nav header MUST hold the nav toggle, beside the traffic lights while they show; while the nav is collapsed, hidden, or absent, the toggle MUST sit at the start of the list header.
+  - **FR:look.header.list** (P1): The list header MUST sit above the list and show the view title, such as `Allyte` or `Needs me`, with the count and the updated time to its right, then Refresh.
+    - **FR:look.header.list.meta** (P2): The count and the updated time MUST be smaller and muted.
+    - **FR:look.header.list.age** (P2): The updated time MUST turn yellow only when the queue is more than 10 minutes old.
+    - **FR:look.header.list.clear** (P2): The list header MUST show a filter-clear button only while a filter is on.
+  - **FR:look.header.search** (P1): The search box MUST sit in the list header, under the title, aligned with the list.
+  - **FR:look.header.tools** (P2): The end of the list header MUST hold Notifications, the Sweep control, and the More menu while the nav is not expanded, then the browser toggle.
+  - **FR:look.header.height** (P2): Each panel header row MUST be 52px tall on macOS and 48px on Windows, and a drag region whose controls are not.
+  - **FR:look.header.icons** (P2): Header buttons MUST be 36px with 20px icons, including the browser header, and the PR and Server toggle of the browser header MUST be 32px tall.
+  - **FR:look.header.nocommand** (P3): The headers MUST NOT hold a command bar.
 
 ## Data Model
 

@@ -394,6 +394,8 @@ function ActionMenu({ kind, labels, flags = [], busy, hasComment, open, onOpen, 
 }
 
 export interface RowProps {
+  /** Dismisses the ack line of the PR; without it the line has no button. @req FR:reactor/board-page/row.ack.dismiss */
+  onAck?: () => void;
   row: QueueRow; group: GroupId; now: number; open: Open;
   /** The pane shows this row's PR. */
   active?: boolean;
@@ -440,7 +442,7 @@ export interface RowProps {
  * @req FR:reactor/board-page/look.chevron.place
  * @req FR:reactor/board-page/look.rows.select
  */
-export function BoardRow({ row, group, now, open, active, tabbable, viewed, expanded, onToggle, select, comment, saved }: RowProps) {
+export function BoardRow({ row, group, now, open, active, tabbable, viewed, expanded, onToggle, select, comment, saved, onAck }: RowProps) {
   const d = row.detail;
   const more = hasDetails(d, group, saved, row.stale) || !!parkedOf(useContext(ParkedContext), row);
   const feature = d?.feature ?? '';
@@ -469,6 +471,13 @@ export function BoardRow({ row, group, now, open, active, tabbable, viewed, expa
         <span data-cell="chips" className="rx-rpin"><Pinned row={row} group={group} /></span>
         <span data-cell="action">{d?.agent && <Link data-cell="agent" href={d.agent} aria-label={agentName} title={agentName} {...outside(d.agent, open)}>🤖</Link>}{select && <ActionMenu {...select} own={d?.mine ?? !d?.author} applied={d?.applied} />}</span>
       </div>
+      {/* The host handled a comment or request of the owner: a quiet line, for any PR. @req FR:reactor/board-page/row.ack */}
+      {d?.ack && (
+        <div className="rx-ack" data-testid="row-ack">
+          <Checkmark16Regular aria-hidden /><span>{d.ack.text}</span><span className="rx-m">{age(now, d.ack.at)}</span>
+          {onAck && <Button size="small" appearance="subtle" className="rx-ackx" icon={<Dismiss16Regular />} aria-label={S.ackDismiss} title={S.ackDismiss} onClick={onAck} />}
+        </div>
+      )}
       {/* An active server makes the row larger: the address and the test plan. @req FR:reactor/board-page/open.groups.live.active */}
       {group === 'live-active' && (
         <div className="rx-live">
