@@ -159,7 +159,7 @@ Project Maintainer needs Reactor to look and act like the other apps on their co
   - **FR:native.titlebar.windows** (P1): Shell MUST use the Windows title bar overlay, colored from the theme
   - **FR:native.titlebar.drag** (P1): Page MUST make the top bar a drag region, and leave its controls clickable
   - **FR:native.titlebar.inset** (P2): Page MUST keep the top bar content clear of the window controls
-  - **FR:native.titlebar.lights** (P1): Shell MUST tell the page whether the traffic lights show
+  - **FR:native.titlebar.lights** (P1): Shell MUST tell the page whether the traffic lights show; the page MUST reserve a 78px inset at the start of the nav header, expanded or collapsed, so the nav toggle sits right of the lights on the same row and never under them, and MUST reserve the Windows controls inset at the end of the top bar
     > - @req FR:reactor/board-page/look.titlebar.toggle
   - **FR:native.titlebar.full** (P1): Shell MUST give the window one top bar across its full width, with the traffic lights or the Windows overlay inside it
     > - @req FR:reactor/board-page/look.titlebar

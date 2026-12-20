@@ -209,10 +209,12 @@ html:not([data-platform=darwin]) * { scrollbar-width: thin; scrollbar-color: col
 .rx-hs .rx-search { width: 100%; }
 .rx-rhead { flex: none; display: flex; align-items: center; height: var(--rx-hh); box-sizing: border-box; margin-bottom: var(--gen-space-xs); -webkit-app-region: drag; }
 .rx-rail[data-wide] .rx-rhead { padding-inline-start: var(--gen-space-xs); }
-/* The toggle sits beside the traffic lights while they show (they end at x=70), and at the left edge of the bar when they do not. @req FR:reactor/board-page/look.titlebar.toggle */
+/* The toggle sits beside the traffic lights while they show (they end at x=70, so the inset is 78px), and at the left edge of the bar when they do not. @req FR:reactor/board-page/look.titlebar.toggle */
 .rx-hl { transition: padding-inline-start var(--gen-duration-quick) var(--gen-ease-deliberate); }
-html[data-lights=on] .rx-head .rx-hl { padding-inline-start: max(0px, calc(66px - var(--rx-rail-w, 0px))); }
-html[data-lights=on] .rx-rhead { padding-inline-start: 66px; }
+html[data-lights=on] { --rx-lights: 78px; }
+html[data-lights=on] .rx-head .rx-hl { padding-inline-start: max(0px, calc(var(--rx-lights) - var(--rx-rail-w, 0px))); }
+/* The expanded nav sets its own padding with a higher weight; this rule must outweigh it. */
+html[data-lights=on] .rx-rail .rx-rhead, html[data-lights=on] .rx-rail[data-wide] .rx-rhead { padding-inline-start: var(--rx-lights); }
 html[data-platform=win32] .rx-shell:not([data-dock]) .rx-hr, html[data-platform=win32] .rx-shell[data-dock] .rx-tb { padding-inline-end: calc(100vw - env(titlebar-area-width, 100vw) + var(--gen-space-s)); }
 html[data-shell=native][data-platform=darwin] .rx-head, html[data-shell=native][data-platform=darwin] .rx-rail { background: transparent; }
 html[data-shell=native][data-platform=darwin] body, html[data-shell=native][data-platform=darwin] .rx-region { background: transparent; }
