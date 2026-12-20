@@ -664,3 +664,34 @@ describe('Report bug in an error flyout', () => {
     expect(actual).not.toContain('jane');
   });
 });
+
+describe('monitoring GitHub and storage', () => {
+  const github = { lastHour: { requests: 412, notModified: 130, graphql: 58 }, hours: Array.from({ length: 24 }, (_, i) => i * 10), quota: [{ resource: 'core', used: 1200, limit: 5000, resetAt: at(-1_800_000) }, { resource: 'graphql', used: 4800, limit: 5000, resetAt: at(-600_000) }] };
+  /** @req FR:reactor/sweep-driver/monitor.github */
+  it('shows the GitHub requests of the last hour with the cached and GraphQL counts, a 24 hour line, and the quota of each resource', async () => {
+    const { main } = await open(drive(view({ github } as never)));
+    const sec = await section(main, 'GitHub and storage');
+    const m = within(sec).getByRole('meter', { name: 'GitHub requests' });
+    expect(m).toHaveTextContent('412');
+    expect(m).toHaveTextContent('130 unchanged · 58 GraphQL');
+    expect(m.querySelector('polyline')?.getAttribute('points')?.split(' ')).toHaveLength(24);
+    const core = within(sec).getByRole('meter', { name: 'GitHub core limit' });
+    expect(core).toHaveTextContent('1,200 / 5,000');
+    expect(core).toHaveAttribute('data-tone', 'ok');
+    expect(within(sec).getByRole('meter', { name: 'GitHub graphql limit' })).toHaveAttribute('data-tone', 'warn');
+  });
+  /** @req FR:reactor/sweep-driver/monitor.storage */
+  it.each([[8000, 'ok'], [19000, 'warn'], [21000, 'over']] as const)('shows the worktrees (%s MB) against the limit with the %s tone', async (mb, tone) => {
+    const { main } = await open(drive(view({ workspace: { root: '~/w', worktrees: 2, branches: 5, diskMB: mb + 500, worktreeMB: mb, limitGB: 20 } } as never)));
+    const sec = await section(main, 'GitHub and storage');
+    const m = within(sec).getByRole('meter', { name: 'Storage' });
+    expect(m).toHaveAttribute('data-tone', tone);
+    expect(m).toHaveTextContent('/ 20.0 GB');
+  });
+  /** @req FR:reactor/sweep-driver/monitor.github */
+  it('shows no section when the host sends neither', async () => {
+    const { main } = await open(drive(view()));
+    await within(main).findByRole('region', { name: 'Capacity' });
+    expect(within(main).queryByRole('region', { name: 'GitHub and storage' })).toBeNull();
+  });
+});

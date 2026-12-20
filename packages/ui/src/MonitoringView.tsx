@@ -34,11 +34,11 @@ const age = (now: number, iso: string) => { const ms = now - Date.parse(iso); re
  * @req FR:reactor/sweep-driver/monitor.meters
  * @req FR:reactor/sweep-driver/monitor.meters.tone
  */
-function MeterCard({ name, meter, history, aria, value, limit, extra }: { name: string; meter: Meter; history: number[]; /** The accessible name, when it says more than the name. */ aria?: string; /** The value, in place of the used figure. */ value?: string; /** The limit, in place of the threshold. */ limit?: string | null; /** A small figure on the row of the numbers, with its tooltip. */ extra?: { text: string; tip: string } }) {
+function MeterCard({ name, meter, history, aria, value, limit, extra, tone }: { /** The tone, when the card is not one of the four meters. */ tone?: 'ok' | 'warn' | 'over'; name: string; meter: Meter; history: number[]; /** The accessible name, when it says more than the name. */ aria?: string; /** The value, in place of the used figure. */ value?: string; /** The limit, in place of the threshold. */ limit?: string | null; /** A small figure on the row of the numbers, with its tooltip. */ extra?: { text: string; tip: string } }) {
   const pct = meter.kind === 'cpu' || meter.kind === 'mem';
   const text = t(pct ? 'monValuePct' : 'monValue', { used: Math.round(meter.used), limit: Math.round(meter.limit) });
   return (
-    <div className="rx-meter" role="meter" data-tone={value ? 'ok' : meterTone(meter)} aria-label={aria ?? name} aria-valuemin={0} aria-valuemax={meter.limit} aria-valuenow={meter.used} aria-valuetext={extra ? `${text}, ${extra.tip}` : text}>
+    <div className="rx-meter" role="meter" data-tone={tone ?? (value ? 'ok' : meterTone(meter))} aria-label={aria ?? name} aria-valuemin={0} aria-valuemax={meter.limit} aria-valuenow={meter.used} aria-valuetext={extra ? `${text}, ${extra.tip}` : text}>
       <div className="rx-meter-n">{name}</div>
       <div className="rx-meter-v">{value ?? (pct ? `${Math.round(meter.used)}%` : meter.used)}{limit !== null && <span className="rx-m"> / {limit ?? (pct ? `${Math.round(meter.limit)}%` : meter.limit)}</span>}{extra && <span className="rx-m rx-meter-x" title={extra.tip}>{extra.text}</span>}</div>
       <svg className="rx-spark" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden focusable="false">
@@ -126,6 +126,45 @@ function CapacitySection({ driver, onDetails }: { driver: Driver; onDetails: (ki
             </div>
           </div>
         : <p className="rx-note" role="status">{S.monLoading}</p>}
+    </section>
+  );
+}
+
+/**
+ * GitHub and storage: the requests of the last hour with a 24 hour line, the quota of each GitHub resource, and the worktrees against their size limit, in the cards of the meters. No section when the host sends neither.
+ * @req FR:reactor/sweep-driver/monitor.github
+ * @req FR:reactor/sweep-driver/monitor.storage
+ */
+function ResourcesSection({ view }: { view: Driver['view'] }) {
+  const gh = view?.github;
+  const ws = view?.workspace;
+  const store = ws?.worktreeMB !== undefined && ws.limitGB ? { used: ws.worktreeMB, limit: ws.limitGB * 1024 } : undefined;
+  if (!gh && !store) return null;
+  const peak = Math.max(1, ...(gh?.hours ?? [0]));
+  const num = (n: number) => n.toLocaleString('en-US');
+  return (
+    <section aria-labelledby="rx-mon-res">
+      <Lab id="rx-mon-res" title={S.monResources} />
+      <div className="rx-mgrp rx-mres">
+        {gh && (
+          <div className="rx-meter" role="meter" data-tone="ok" aria-label={S.monGhRequests} aria-valuemin={0} aria-valuenow={gh.lastHour.requests} aria-valuetext={`${gh.lastHour.requests} ${S.monGhHour}`}>
+            <div className="rx-meter-n">{S.monGhRequests}</div>
+            <div className="rx-meter-v">{num(gh.lastHour.requests)}<span className="rx-m"> {S.monGhHour}</span><span className="rx-m rx-meter-x">{t('monGhCounts', { cached: num(gh.lastHour.notModified), graphql: num(gh.lastHour.graphql) })}</span></div>
+            <svg className="rx-spark" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden focusable="false">
+              <line className="rx-spark-l" x1="0" x2={W} y1="1" y2="1" />
+              {gh.hours.length > 0 && <polyline className="rx-spark-p" points={sparkPoints(gh.hours.map((x) => x / peak), W, H)} fill="none" />}
+            </svg>
+          </div>
+        )}
+        {store && (
+          <MeterCard name={S.monStorage} meter={{ kind: 'mem', used: store.used, limit: store.limit }} history={[]} value={memText(store.used)} limit={memText(store.limit)} tone={meterTone({ kind: 'mem', used: store.used, limit: store.limit })} />
+        )}
+        {(gh?.quota ?? []).map((q) => {
+          const meter: Meter = { kind: 'mem', used: q.used, limit: q.limit };
+          const time = q.resetAt ? new Date(q.resetAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+          return <MeterCard key={q.resource} name={t('monGhQuotaName', { resource: q.resource })} meter={meter} history={[]} value={num(q.used)} limit={num(q.limit)} tone={meterTone(meter)} extra={time ? { text: time, tip: t('monGhQuotaTip', { resource: q.resource, time }) } : undefined} />;
+        })}
+      </div>
     </section>
   );
 }
@@ -829,6 +868,7 @@ export function MonitoringView({ driver, rows = [], onDone, onSettings }: { driv
         {driver.error && <p className="rx-err" role="alert">{driver.error}</p>}
         {view && view.enabled && view.state !== 'running' && view.state !== 'off' && <div className="rx-stopped"><StopCard driver={driver} onSettings={onSettings} /></div>}
         <CapacitySection driver={driver} onDetails={setDetails} />
+        <ResourcesSection view={view} />
         <QueuedSection items={live.queued} rows={rows} runs={driver.runs} now={driver.now()} waiting={view?.autoWaiting ?? 0} onCancel={(q) => void cancel(q)} />
         <SessionsSection driver={driver} rows={rows} meter={view ? meterOf(view, 'sessions') : undefined} />
         <ServersSection driver={driver} meter={view ? meterOf(view, 'servers') : undefined} />
