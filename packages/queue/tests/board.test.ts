@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { flagsOf, groupKey, inScope } from '../src/board';
+import { flagsOf, groupKey, importanceOf, inScope } from '../src/board';
 import { buildQueue } from '../src/queue';
 import { GROUP_ORDER, GROUP_TREE, NEEDS_ME_GROUPS, PARENT_ORDER, isNeedsMe, parentOf, type RowDetail } from '../src/schema';
 import type { SavedActions } from '../src/schema';
@@ -241,6 +241,15 @@ describe('flags', () => {
     const p = pr({ labels: ['Needs: Live test 🔬', 'release-blocker', 'Release: Priority ⭐', 'release stretch'] });
     expect(flagsOf(p)).toEqual(['live', 'blocker', 'priority', 'stretch']);
     expect(flagsOf(pr({ labels: ['bug'] }))).toBeUndefined();
+  });
+});
+
+// @req FR:reactor/queue/rows.fields.importance
+describe('importance', () => {
+  it('reads the one importance label, the highest when a PR has two, and none for the other flags', () => {
+    expect(importanceOf(pr({ labels: ['Release: Priority ⭐'] }))).toBe('priority');
+    expect(importanceOf(pr({ labels: ['release stretch', 'release-blocker'] }))).toBe('blocker');
+    expect(importanceOf(pr({ labels: ['Needs: Live test 🔬', 'bug'] }))).toBeUndefined();
   });
 });
 

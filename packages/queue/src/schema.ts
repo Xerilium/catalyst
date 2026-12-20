@@ -256,6 +256,8 @@ export interface RowDetail {
   latest?: boolean;
   /** The flags the PR's labels set. @req FR:reactor/queue/rows.fields.flags */
   flags?: FlagKind[];
+  /** The one importance label the PR has, the highest when it has several. @req FR:reactor/queue/rows.fields.importance */
+  importance?: 'blocker' | 'priority' | 'stretch';
   /** True when the signed-in user wrote the PR. @req FR:reactor/queue/rows.fields.mine */
   mine?: boolean;
   /** Each action label the PR has: Autopilot and the flags, so the menu can hide an applied one. @req FR:reactor/queue/rows.fields.applied */

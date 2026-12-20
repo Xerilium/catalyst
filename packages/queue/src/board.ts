@@ -18,6 +18,15 @@ export function flagsOf(pr: QueueFacts): FlagKind[] | undefined {
 }
 
 /**
+ * The importance label of a PR: the highest of Blocker, Priority, and Stretch its labels set. Setting one swaps it, and removing it clears it.
+ * @req FR:reactor/queue/rows.fields.importance
+ */
+export function importanceOf(pr: QueueFacts): 'blocker' | 'priority' | 'stretch' | undefined {
+  const on = new Set(pr.labels.map(flagOfLabel));
+  return (['blocker', 'priority', 'stretch'] as const).find((k) => on.has(k));
+}
+
+/**
  * Each action label the PR has, Autopilot first.
  * @req FR:reactor/queue/rows.fields.applied
  */
@@ -339,6 +348,7 @@ export function detailOf(pr: QueueFacts, ctx: RuleCtx, group: GroupId, s: SavedF
       // The page titles the Snoozed group by this end. @req FR:reactor/queue/groups.snoozed.until
       snoozedUntil: s.snoozed ? s.action?.until : undefined,
       flags: flagsOf(pr),
+      importance: importanceOf(pr),
       mine: same(pr.author, ctx.user) ? true : undefined,
       applied: appliedOf(pr, ctx),
     }),
