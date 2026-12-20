@@ -651,8 +651,10 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       tools={toolsInRail ? undefined : { sweep: capacity && <CapacityGauge place="top" driver={capacity.driver} rows={all} monitoringOn={capacity.monitoringOn} onMonitoring={capacity.onMonitoring} onCloseMonitoring={capacity.onCloseMonitoring} onSettings={openSettings} onSweepSettings={capacity.onSweepSettings} onFocusPr={capacity.onFocusPr} />, onFeedback: host.createIssue ? () => setFeedback(true) : undefined, onSettings: openSettings ? (settingsOpen ? closeSettings : openSettings) : undefined, settingsOn: settingsOpen }} {...extra} />
   );
   // The nav shows while the first queue loads and when it fails, so the window never looks half built. @req FR:reactor/board-page/nav.loading
-  const side = railOn ? <Rail tray={toolsInRail ? <NotifyTray place="rail" blocked={hostUi.blocked} /> : undefined} disabled={settingsOpen || monitoringOpen} settingsOn={settingsOpen} navToggle={toolsInRail && list && list.rows.length > 0 ? railState : undefined} capacity={toolsInRail ? capacity : undefined} lens={{ on: needsMe, count: needsCount(rowsNow, sel), onChange: (on) => patch({ act: on }) }} rows={all} sel={sel} pins={ps.pins ?? []} onPins={(pins, milestones) => patch({ pins, ...(milestones ? { milestones } : {}) })} collections={list?.collections} firstRepos={list?.firstRepos} icons={icons} wide={rail.wide} over={rail.over}
-    onRepos={(repos) => patch({ repos })} onMilestones={(milestones) => patch({ milestones })} onSettings={toolsInRail && openSettings ? (settingsOpen ? closeSettings : openSettings) : undefined} onFeedback={toolsInRail && host.createIssue ? () => setFeedback(true) : undefined} onOpenRepo={(repo) => open(PULLS(repo))} /> : undefined;
+  // A pick in the nav leaves Settings or Monitoring and shows the list. @req FR:reactor/board-page/look.header.line
+  const navPatch = (p: Parameters<typeof patch>[0]) => { if (settingsOpen) closeSettings(); if (monitoringOpen) closeMonitoring(); patch(p); };
+  const side = railOn ? <Rail tray={toolsInRail ? <NotifyTray place="rail" blocked={hostUi.blocked} /> : undefined} settingsOn={settingsOpen} navToggle={toolsInRail && list && list.rows.length > 0 ? railState : undefined} capacity={toolsInRail ? capacity : undefined} lens={{ on: needsMe, count: needsCount(rowsNow, sel), onChange: (on) => navPatch({ act: on }) }} rows={all} sel={sel} pins={ps.pins ?? []} onPins={(pins, milestones) => navPatch({ pins, ...(milestones ? { milestones } : {}) })} collections={list?.collections} firstRepos={list?.firstRepos} icons={icons} wide={rail.wide} over={rail.over}
+    onRepos={(repos) => navPatch({ repos })} onMilestones={(milestones) => navPatch({ milestones })} onSettings={toolsInRail && openSettings ? (settingsOpen ? closeSettings : openSettings) : undefined} onFeedback={toolsInRail && host.createIssue ? () => setFeedback(true) : undefined} onOpenRepo={(repo) => open(PULLS(repo))} /> : undefined;
 
   if (state.phase === 'error') return frame(<><ErrorNote message={state.message} onRetry={() => void load()} onSettings={openSettings} /><OwnNote status={status} onSettings={openSettings} /></>, bar(), side);
   if (state.phase === 'loading' || !psReady) return frame(<LoadingNote status={status} onSettings={openSettings} />, bar(), side);
@@ -663,7 +665,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   /** One group section; `sub` draws it under its parent. @req FR:reactor/board-page/open.groups.layered */
   const group = (g: { id: GroupId; rows: QueueRow[] }, title?: string, sub?: boolean) => (
     <GroupSection key={g.id} id={g.id} title={g.id === 'snoozed' ? snoozedTitle(g.rows.map((r) => r.detail?.snoozedUntil)) : title} sub={sub} count={g.rows.length} isOpen={isOpen(ps.open ?? {}, g.id, layout)}
-      onToggle={() => patch({ open: { ...ps.open, [g.id]: !isOpen(ps.open ?? {}, g.id, layout) } })}>
+      onToggle={() => navPatch({ open: { ...ps.open, [g.id]: !isOpen(ps.open ?? {}, g.id, layout) } })}>
       {g.rows.map((r) => {
           const key = rowKey(r);
           const v = ps.viewed?.[key];
@@ -671,7 +673,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
           return (
             <BoardRow key={key} row={acked.has(key) && r.detail?.ack ? { ...r, detail: { ...r.detail, ack: undefined } } : r} group={g.id} onAck={host.dismissAck ? () => { setAcked((s) => new Set(s).add(key)); void host.dismissAck!(r.repo, r.number).catch(() => setAcked((s) => { const n = new Set(s); n.delete(key); return n; })); } : undefined} now={now()} open={open} active={pane.active === key} tabbable={key === tabKey} expanded={!!ps.details?.[key]}
               viewed={v ? (upd && Date.parse(upd) > Date.parse(v) ? 'updated' : 'viewed') : undefined}
-              onToggle={() => patch({ details: { ...ps.details, [key]: !ps.details?.[key] } })}
+              onToggle={() => navPatch({ details: { ...ps.details, [key]: !ps.details?.[key] } })}
               saved={savedFor(key, r)}
               select={host.setAction ? { kind: saved.actions[key]?.kind, labels: r.labelActions, flags: r.detail?.flags, busy: busy[key] ?? intents[key] ?? r.intents?.find((i) => i.status !== 'failed')?.kind as ActionKind | undefined, hasComment: saved.comments[key] !== undefined, open: menuKey === key, onOpen: (o) => setMenuKey(o ? key : null), onPick: (x) => pick(r, x) } : undefined}
               comment={host.setComment ? { draft: drafts[key], saved: saved.comments[key]?.text, focus: commentFocus === key, onDraft: (text) => setDraft(key, text, true), onSave: (text) => setComment(key, text.trim() || null, r), onClear: () => setComment(key, null), onCancel: () => setDraft(key, undefined) } : undefined} />
@@ -690,10 +692,10 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       {all.length === 0 ? <><EmptyNote first={first} onRefresh={() => void refresh()} onSettings={openSettings} /><OwnNote status={status} onSettings={openSettings} /></> : (
         <>
           <div className="rx-groups">
-            {groups.length === 0 && <NoMatch sel={sel} needsMe={needsMe} onNeedsMe={(on) => patch({ act: on })} onRepos={(repos) => patch({ repos })} onMilestones={(milestones) => patch({ milestones })} onSearch={setSearch} onClear={clearAll} />}
+            {groups.length === 0 && <NoMatch sel={sel} needsMe={needsMe} onNeedsMe={(on) => navPatch({ act: on })} onRepos={(repos) => navPatch({ repos })} onMilestones={(milestones) => navPatch({ milestones })} onSearch={setSearch} onClear={clearAll} />}
             {layout === 'flat' ? groups.map((g) => group(g, flatTitle(g.id))) : layers(groups).map((l) => (l.parent
               ? (
-                <GroupSection key={l.id} id={l.id} parent needs={l.needs} count={l.count} isOpen={isOpen(ps.open ?? {}, l.id, layout)} onToggle={() => patch({ open: { ...ps.open, [l.id]: !isOpen(ps.open ?? {}, l.id, layout) } })}>
+                <GroupSection key={l.id} id={l.id} parent needs={l.needs} count={l.count} isOpen={isOpen(ps.open ?? {}, l.id, layout)} onToggle={() => navPatch({ open: { ...ps.open, [l.id]: !isOpen(ps.open ?? {}, l.id, layout) } })}>
                   {l.groups.map((g) => group(g, undefined, true))}
                 </GroupSection>
               ) : group(l)))}

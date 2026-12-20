@@ -348,19 +348,18 @@ describe('settings view', () => {
     expect(settingsView()).toBeNull();
   });
   /** @req FR:reactor/board-page/settings.busy */
-  it('disables Refresh and the rail but its Settings button while Settings shows, and keeps the search box', async () => {
+  it('hides Refresh and the browser toggle while Settings shows, keeps the nav active, and a nav pick returns to the list', async () => {
     const user = userEvent.setup();
     await show(shell());
     await user.click(within(rail()).getByRole('button', { name: 'Settings' }));
     await screen.findByRole('main', { name: 'Settings' });
     expect(screen.queryByRole('button', { name: 'Refresh' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Toggle the browser pane' })).toBeNull();
-    expect(within(rail()).getByRole('button', { name: 'Core 3' })).toHaveAttribute('inert');
-    expect(within(rail()).getByRole('button', { name: 'Settings' })).not.toHaveAttribute('inert');
-    expect(screen.getByRole('searchbox', { name: 'Search settings' })).toBeEnabled();
-    await user.click(screen.getByRole('button', { name: 'Back to the board' }));
-    expect(screen.getByRole('button', { name: 'Refresh' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Show or hide the PR pane' })).toBeNull();
     expect(within(rail()).getByRole('button', { name: 'Core 3' })).not.toHaveAttribute('inert');
+    expect(screen.getByRole('searchbox', { name: 'Search settings' })).toBeEnabled();
+    await user.click(within(rail()).getByRole('button', { name: 'Core 3' }));
+    await waitFor(() => expect(screen.queryByRole('main', { name: 'Settings' })).toBeNull());
+    expect(screen.getByRole('button', { name: 'Refresh' })).toBeEnabled();
   });
   /** @req FR:reactor/board-page/settings.gear */
   it('leaves Settings for the board when the Settings button is picked again, and marks it pressed meanwhile', async () => {

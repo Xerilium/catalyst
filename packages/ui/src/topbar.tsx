@@ -128,7 +128,7 @@ export function TopBar(p: Props) {
               </MenuPopover>
             </Menu>
           )}
-          {p.pane && <Button appearance="subtle" className="rx-hb rx-hi" icon={<PanelRight20Regular />} disabled={!!p.back} aria-label={S.togglePane} aria-pressed={p.pane.on} title={S.togglePane} onClick={p.pane.toggle} />}
+          {p.pane && !p.back && <Button appearance="subtle" className="rx-hb rx-hi" icon={<PanelRight20Regular />} aria-label={S.togglePane} aria-pressed={p.pane.on} title={S.togglePane} onClick={p.pane.toggle} />}
         </div>
       </div>
       <div className="rx-hs rx-cmdbar" role="toolbar" aria-label={S.commandBar}>
