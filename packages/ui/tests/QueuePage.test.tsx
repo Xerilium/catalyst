@@ -695,6 +695,18 @@ describe('actions', () => {
     fireEvent.keyDown(within(rowOf(2)).getByRole('textbox'), { key: 'Enter', ctrlKey: true });
     expect(hh.h.setComment).toHaveBeenLastCalledWith('acme/focus#2', 'Two');
   });
+  /** @req FR:reactor/board-page/act.comment.resize */
+  it('lets the owner drag the comment box taller, and opens the next box at that height', async () => {
+    const user = userEvent.setup();
+    await show(withActions());
+    await choose(user, 1, /^Comment…/);
+    const box = within(rowOf(1)).getByRole('textbox') as HTMLTextAreaElement;
+    expect(readFileSync(join(__dirname, '../src/page.css'), 'utf8')).toMatch(/\.rx-cm textarea \{[^}]*resize: vertical/);
+    Object.defineProperty(box, 'offsetHeight', { value: 160, configurable: true });
+    fireEvent.mouseUp(box);
+    await choose(user, 2, /^Comment…/);
+    expect((within(rowOf(2)).getByRole('textbox') as HTMLTextAreaElement).style.height).toBe('160px');
+  });
   // @req FR:reactor/board-page/act.comment.edit
   // @req FR:reactor/board-page/act.comment.label
   it('shows a saved comment with Edit and Clear, and words the menu item Edit comment', async () => {

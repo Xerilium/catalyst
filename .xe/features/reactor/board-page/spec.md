@@ -345,6 +345,7 @@ Project Maintainer needs to pick what happens next on a PR in the row itself so 
   - **FR:act.comment.keep** (P2): Row MUST stay open while the owner types
   - **FR:act.comment.box** (P2): The open comment box MUST fill the row width and offer Save, Cancel, and Clear
     - **FR:act.comment.box.text** (P3): The box MUST show three lines and the hint `Comment for AI on this PR`
+    - **FR:act.comment.resize** (P3): The comment box MUST resize vertically by drag, and a box opened later in the session MUST open at the height the owner last dragged it to.
     - **FR:act.comment.box.clear** (P3): The box MUST offer Clear only for a saved comment
   - **FR:act.comment.label** (P3): The select MUST read `Comment…`, or `Edit comment` when a comment exists, with a comment icon
   - **FR:act.comment.coexist** (P2): Page MUST keep a saved comment when the owner picks an action

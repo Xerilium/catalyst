@@ -67,7 +67,17 @@ export function createPane(win: BrowserWindow, send: (e: PaneEvent) => void) {
   const apply = () => { view?.setVisible(visible && shown() === view); serverView?.setVisible(visible && shown() === serverView); };
   const closeServer = () => { if (serverView) { win.contentView.removeChildView(serverView); (serverView.webContents as { close?: () => void }).close?.(); serverView = null; serverOrigin = ''; } tab = 'pr'; apply(); };
   let notice: PaneNotice | undefined;
-  let zoom = 0;
+  // The zoom of each tab, kept apart; a new PR resets both. @req FR:reactor/app/pane.zoom
+  const zooms = { pr: 0, server: 0 };
+  const zoomTab = (c: 'in' | 'out' | 'reset', which: 'pr' | 'server' = tab) => {
+    const v = which === 'server' ? serverView : view;
+    zooms[which] = c === 'reset' ? 0 : Math.max(-3, Math.min(5, zooms[which] + (c === 'in' ? ZOOM_STEP : -ZOOM_STEP)));
+    v?.webContents.setZoomLevel(zooms[which]);
+    if (c === 'reset') pinch(v);
+  };
+  /** Turns on pinch zoom, which is visual and starts at 1; toggling the limits puts it back at 1. */
+  const pinch = (v: WebContentsView | null, reset = false) => { if (!v) return; if (reset) v.webContents.setVisualZoomLevelLimits(1, 1); v.webContents.setVisualZoomLevelLimits(1, 3); };
+  const gesture = (v: WebContentsView, which: 'pr' | 'server') => v.webContents.on('zoom-changed', (_e, dir) => zoomTab(dir === 'in' ? 'in' : 'out', which));
   // The page's last rectangle, in CSS pixels, so a window change can place the view again.
   let last: { x: number; y: number; width: number; height: number } | null = null;
   // The PR address the owner left to sign in, so the pane returns to it.
@@ -98,6 +108,8 @@ export function createPane(win: BrowserWindow, send: (e: PaneEvent) => void) {
       serverView = new WebContentsView({ webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, partition: SERVER_PARTITION } });
       serverOrigin = origin;
       serverView.setVisible(false);
+      pinch(serverView);
+      gesture(serverView, 'server');
       win.contentView.addChildView(serverView);
       const wc = serverView.webContents;
       track(wc);
@@ -126,6 +138,8 @@ export function createPane(win: BrowserWindow, send: (e: PaneEvent) => void) {
     if (view) return view;
     view = new WebContentsView({ webPreferences: { ...paneWebPrefs } });
     view.setVisible(false);
+    pinch(view);
+    gesture(view, 'pr');
     win.contentView.addChildView(view);
     const wc = view.webContents;
     track(wc);
@@ -186,14 +200,13 @@ export function createPane(win: BrowserWindow, send: (e: PaneEvent) => void) {
     if (!view) return;
     // Each action is of the tab shown: the PR address on the PR tab, the server address on the Server tab. @req FR:reactor/app/pane.tab.actions
     const wc = shown()!.webContents;
-    const zoomBy = (d: number | null) => { zoom = d === null ? 0 : Math.max(-3, Math.min(5, zoom + d)); wc.setZoomLevel(zoom); };
     switch (c) {
       case 'copy': clipboard.writeText(wc.getURL()); break;
       case 'browser': if (allowedExternal(wc.getURL()) || (tab === 'server' && serverAddress(wc.getURL()))) void shell.openExternal(wc.getURL()); break;
       case 'find': if (!win.isDestroyed()) send({ type: 'find' }); break;
-      case 'zoom-in': zoomBy(ZOOM_STEP); break;
-      case 'zoom-out': zoomBy(-ZOOM_STEP); break;
-      case 'zoom-reset': zoomBy(null); break;
+      case 'zoom-in': zoomTab('in'); break;
+      case 'zoom-out': zoomTab('out'); break;
+      case 'zoom-reset': zoomTab('reset'); pinch(shown(), true); break;
       case 'sites': if (!win.isDestroyed()) send({ type: 'sites' }); break;
       case 'back': wc.navigationHistory.goBack(); break;
       case 'forward': wc.navigationHistory.goForward(); break;
@@ -227,6 +240,8 @@ export function createPane(win: BrowserWindow, send: (e: PaneEvent) => void) {
       const v = ensure();
       // Another PR closes the Server tab of the one before. @req FR:reactor/app/pane.server
       if (serverView && !sameAddress(v.webContents.getURL(), url)) closeServer();
+      // Another PR starts at actual size. @req FR:reactor/app/pane.zoom
+      if (v.webContents.getURL() && !sameAddress(v.webContents.getURL(), url)) { zooms.pr = 0; zooms.server = 0; v.webContents.setZoomLevel(0); pinch(v, true); }
       if (tab === 'server') { tab = 'pr'; apply(); }
       if (sameAddress(v.webContents.getURL(), url)) { emit(); return; }
       notice = undefined;
@@ -276,7 +291,7 @@ export function createPane(win: BrowserWindow, send: (e: PaneEvent) => void) {
         case 'stop': wc.stop(); break;
         case 'close': closeServer(); visible = false; apply(); emit(); break;
         case 'focus': wc.focus(); break;
-        case 'zoom': zoom = c.value === 'reset' ? 0 : Math.max(-3, Math.min(5, zoom + (c.value === 'in' ? ZOOM_STEP : -ZOOM_STEP))); wc.setZoomLevel(zoom); break;
+        case 'zoom': zoomTab(c.value); if (c.value === 'reset') pinch(shown(), true); break;
         case 'find': if (c.text) wc.findInPage(c.text, { forward: c.forward ?? true }); else wc.stopFindInPage('clearSelection'); break;
         case 'clear': void Promise.all([ses.clearStorageData(), ses.clearCache()]).then(() => { notice = undefined; return nav(wc, 'https://github.com/login'); }).catch(() => undefined); break;
       }

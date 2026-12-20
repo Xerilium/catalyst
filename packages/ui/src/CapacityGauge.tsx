@@ -19,6 +19,25 @@ import { S, actionName, ageText, t } from './strings';
 
 const R = 8;
 const C = 2 * Math.PI * R;
+
+/**
+ * The glyphs of the ring, each as the points of its outline in the 20-unit ring. Each is about 55% of the ring, centered on the ring (the triangle sits a little low, as its weight is at the base), and clear of the ring stroke.
+ * @req FR:reactor/sweep-driver/gauge.ring.glyph
+ */
+const GLYPHS = {
+  error: { pts: [[9.1, 5.5], [10.9, 5.5], [9.1, 11.2], [10.9, 11.2], [8.9, 12.5], [11.1, 14.7]] },
+  warn: { pts: [[10, 6.6 + 0.5], [5.8, 13.4 + 0.5], [14.2, 13.4 + 0.5]], pad: 0.4 },
+  pause: { pts: [[7.1, 5.5], [12.9, 14.5]] },
+} as const;
+/** The measure of a glyph: its largest side as a share of the ring, its center, and the space between its farthest point and the inside of the ring stroke. */
+export const glyphFit = (icon: keyof typeof GLYPHS) => {
+  const g = GLYPHS[icon];
+  const xs = g.pts.map((p) => p[0]), ys = g.pts.map((p) => p[1]);
+  const w = Math.max(...xs) - Math.min(...xs), h = Math.max(...ys) - Math.min(...ys);
+  const far = Math.max(...g.pts.map(([x, y]) => Math.hypot(x - 10, y - 10))) + ('pad' in g ? g.pad : 0);
+  return { fit: Math.round((Math.max(w, h) / 18) * 100) / 100, cx: (Math.max(...xs) + Math.min(...xs)) / 2, cy: (Math.max(...ys) + Math.min(...ys)) / 2, clear: Math.round(((R - 1) - far) * 100) / 100 };
+};
+const glyphAttrs = (icon: keyof typeof GLYPHS) => { const m = glyphFit(icon); return { 'data-icon': icon, 'data-fit': m.fit, 'data-cy': m.cy, 'data-clear': m.clear }; };
 const MAX_SEG = 12;
 
 /**
@@ -51,9 +70,9 @@ export function Ring({ view }: { view: DriverView }) {
             {Array.from({ length: n }, (_, i) => <circle key={i} className={i < on && status.icon === 'none' ? 'rx-ring-f' : 'rx-ring-t'} cx="10" cy="10" r={R} fill="none" strokeWidth="2" {...seg(i)} />)}
             {other > 0 && <circle className="rx-ring-o" cx="10" cy="10" r={R} fill="none" strokeWidth="2" {...oseg} />}
           </>}
-      {status.icon === 'error' && <g className="rx-ring-p" data-icon="error"><rect x="9.1" y="5.2" width="1.8" height="6.2" rx=".6" /><circle cx="10" cy="14.2" r="1.1" /></g>}
-      {status.icon === 'warn' && <g className="rx-ring-p" data-icon="warn"><path d="M10 4.6 15.6 14.4H4.4Z" strokeLinejoin="round" /></g>}
-      {status.icon === 'pause' && <g className="rx-ring-p" data-icon="pause"><rect x="7.25" y="6.5" width="1.9" height="7" rx=".5" /><rect x="10.85" y="6.5" width="1.9" height="7" rx=".5" /></g>}
+      {status.icon === 'error' && <g className="rx-ring-p" {...glyphAttrs('error')}><rect x="9.1" y="5.5" width="1.8" height="5.7" rx=".6" /><circle cx="10" cy="13.6" r="1.1" /></g>}
+      {status.icon === 'warn' && <g className="rx-ring-p" {...glyphAttrs('warn')}><path d="M10 7.1 14.2 13.9H5.8Z" strokeLinejoin="round" /></g>}
+      {status.icon === 'pause' && <g className="rx-ring-p" {...glyphAttrs('pause')}><rect x="7.1" y="5.5" width="2" height="9" rx=".5" /><rect x="10.9" y="5.5" width="2" height="9" rx=".5" /></g>}
     </svg>
   );
 }

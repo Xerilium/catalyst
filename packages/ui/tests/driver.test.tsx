@@ -1,3 +1,4 @@
+import { glyphFit } from '../src/CapacityGauge';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -1669,5 +1670,29 @@ describe('the draining banner', () => {
     cleanup();
     await page(drive(view()));
     expect(screen.queryByTestId('drain-banner')).toBeNull();
+  });
+});
+
+describe('the ring glyphs', () => {
+  /** @req FR:reactor/sweep-driver/gauge.ring.glyph */
+  it.each(['error', 'warn', 'pause'] as const)('sizes the %s glyph to about 55%% of the ring and keeps it clear of the ring stroke', (icon) => {
+    const m = glyphFit(icon);
+    expect(m.fit).toBeGreaterThanOrEqual(0.46);
+    expect(m.fit).toBeLessThanOrEqual(0.58);
+    expect(Math.abs(m.cx - 10)).toBeLessThan(0.3);
+    expect(m.clear).toBeGreaterThanOrEqual(0.8);
+  });
+  /** @req FR:reactor/sweep-driver/gauge.ring.glyph */
+  it('nudges the warning triangle down for the optical center and centers the others', () => {
+    expect(glyphFit('warn').cy).toBeGreaterThanOrEqual(10.3);
+    expect(Math.abs(glyphFit('error').cy - 10)).toBeLessThan(0.4);
+    expect(Math.abs(glyphFit('pause').cy - 10)).toBeLessThan(0.2);
+  });
+  /** @req FR:reactor/sweep-driver/gauge.ring.glyph */
+  it('draws the glyph with its measures on the ring in the nav', async () => {
+    await page(drive(view({ state: 'paused' })));
+    const g = (await ring()).querySelector('.rx-ring-p') as SVGGElement;
+    expect(g.getAttribute('data-icon')).toBe('pause');
+    expect(Number(g.getAttribute('data-fit'))).toBeGreaterThan(0.46);
   });
 });

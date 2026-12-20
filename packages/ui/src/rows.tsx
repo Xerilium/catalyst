@@ -234,11 +234,15 @@ function Details({ row, group, now, saved, open }: { row: QueueRow; group: Group
  * @req FR:reactor/board-page/act.comment.draft.restore
  * @req FR:reactor/board-page/act.comment.draft.drop
  */
+/** The height the owner dragged a comment box to, kept for the session. @req FR:reactor/board-page/act.comment.resize */
+let commentHeight: number | undefined;
+
 function CommentArea({ draft, saved, onDraft, onSave, onClear, onCancel, autoFocus }: { draft?: string; saved?: string; onDraft: (text: string) => void; onSave: (text: string) => void; onClear: () => void; onCancel: () => void; autoFocus?: boolean }) {
   if (draft !== undefined) {
     return (
       <div className="rx-cm" data-editing>
-        <Textarea aria-label={S.commentLabel} rows={3} autoFocus={autoFocus} value={draft} placeholder={S.commentHint} onChange={(_, d) => onDraft(d.value)}
+        <Textarea aria-label={S.commentLabel} rows={3} resize="vertical" textarea={{ style: commentHeight ? { height: commentHeight } : undefined }} autoFocus={autoFocus} value={draft} placeholder={S.commentHint} onChange={(_, d) => onDraft(d.value)}
+          onMouseUp={(e) => { const h = (e.target as HTMLElement).offsetHeight; if (h > 0) commentHeight = h; }}
           onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); onSave(draft); } }} />
         <div className="rx-cb">
           <Button size="small" appearance="primary" onClick={() => onSave(draft)}>{S.save}</Button>

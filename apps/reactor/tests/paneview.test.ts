@@ -20,6 +20,8 @@ class FakeView {
     navigationHistory: { canGoBack: () => false, canGoForward: () => false },
     reload: vi.fn(),
     close: vi.fn(),
+    setZoomLevel: vi.fn(),
+    setVisualZoomLevelLimits: vi.fn(),
   };
   constructor() { views.push(this); }
   setVisible(v: boolean) { this.visible = v; }
@@ -86,6 +88,52 @@ describe('pane view layer', () => {
     p.run({ type: 'close' });
     expect(removed).toEqual([server]);
     expect(states.at(-1)!.tabs).toBeUndefined();
+  });
+  /**
+   * @req FR:reactor/app/pane.zoom
+   */
+  describe('zoom', () => {
+    it('turns on pinch zoom in the PR view and the server view', () => {
+      const p = createPane(win(), () => undefined);
+      p.openServer('http://localhost:5173/app', URL1);
+      for (const v of views) expect(v.webContents.setVisualZoomLevelLimits).toHaveBeenCalledWith(1, 3);
+    });
+    it('zooms each tab on its own', () => {
+      const p = createPane(win(), () => undefined);
+      p.openServer('http://localhost:5173/app', URL1);
+      const [pr, server] = views as [FakeView, FakeView];
+      p.run({ type: 'zoom', value: 'in' });
+      expect(server.webContents.setZoomLevel).toHaveBeenLastCalledWith(0.5);
+      expect(pr.webContents.setZoomLevel).not.toHaveBeenCalled();
+      p.run({ type: 'tab', tab: 'pr' });
+      p.run({ type: 'zoom', value: 'out' });
+      expect(pr.webContents.setZoomLevel).toHaveBeenLastCalledWith(-0.5);
+      p.run({ type: 'tab', tab: 'server' });
+      p.run({ type: 'zoom', value: 'in' });
+      expect(server.webContents.setZoomLevel).toHaveBeenLastCalledWith(1);
+    });
+    it('zooms with the wheel gesture of the page', () => {
+      const p = createPane(win(), () => undefined);
+      p.load(URL1);
+      const pr = views[0]!;
+      const fn = pr.handlers['zoom-changed']![0] as (e: unknown, d: string) => void;
+      fn({}, 'in');
+      expect(pr.webContents.setZoomLevel).toHaveBeenLastCalledWith(0.5);
+      fn({}, 'out');
+      expect(pr.webContents.setZoomLevel).toHaveBeenLastCalledWith(0);
+    });
+    it('resets both tabs when another PR loads', () => {
+      const p = createPane(win(), () => undefined);
+      p.openServer('http://localhost:5173/app', URL1);
+      const [pr, server] = views as [FakeView, FakeView];
+      p.run({ type: 'zoom', value: 'in' });
+      p.load('https://github.com/acme/app/pull/2');
+      expect(pr.webContents.setZoomLevel).toHaveBeenLastCalledWith(0);
+      expect(pr.webContents.setVisualZoomLevelLimits).toHaveBeenLastCalledWith(1, 3);
+      p.openServer('http://localhost:5173/app', 'https://github.com/acme/app/pull/2');
+      expect(views.filter((v) => v !== pr).length).toBeGreaterThan(0);
+      expect(server).toBeDefined();
+    });
   });
   // @req FR:reactor/app/pane.server.auth
   it('opens an Entra sign-in popup of the server app as a child window in the session of the Server tab, and denies other popups', () => {

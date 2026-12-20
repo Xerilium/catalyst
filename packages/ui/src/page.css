@@ -113,7 +113,7 @@ html:not([data-platform=darwin]) * { scrollbar-width: thin; scrollbar-color: col
 .rx-pre { white-space: pre-wrap; }
 .rx-cm { display: flex; gap: var(--gen-space-s); align-items: flex-start; padding: 0 var(--gen-space-s) var(--gen-space-s) 2.2rem; }
 .rx-cm[data-editing] { display: grid; }
-.rx-cm textarea { width: 100%; min-width: 100%; box-sizing: border-box; }
+.rx-cm textarea { width: 100%; min-width: 100%; box-sizing: border-box; resize: vertical; min-height: 4.5em; }
 .rx-cm .fui-Textarea { width: 100%; }
 .rx-cb { display: flex; gap: var(--gen-space-s); }
 .rx-cm-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--gen-type-body1-size); }
@@ -430,7 +430,7 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-ring-t { stroke: currentColor; opacity: .28; }
 .rx-ring-f { stroke: currentColor; transition: stroke-dasharray var(--gen-duration-normal) var(--gen-ease-deliberate); }
 .rx-ring-p rect, .rx-ring-p circle, .rx-ring-d { fill: currentColor; }
-.rx-ring-p path { fill: currentColor; stroke: currentColor; stroke-width: 1.4; }
+.rx-ring-p path { fill: currentColor; stroke: currentColor; stroke-width: 0.8; }
 .rx-ring[data-tone=off] { color: var(--gen-color-text-secondary); }
 .rx-ring[data-tone=ok] { color: var(--gen-color-status-success-fg); }
 .rx-ring[data-tone=warn] { color: var(--gen-color-status-warning-fg); }
