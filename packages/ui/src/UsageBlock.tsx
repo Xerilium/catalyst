@@ -4,7 +4,7 @@
 import { useId } from 'react';
 import { ErrorCircle16Regular } from './genesis';
 import { byReactor, causeBrief, consumerFigure, consumerName, consumerShare, memText, type Cause, type Consumer, type DriverView, type ReactorMemory, type Usage } from './capacity';
-import { topRows, topRowsHost } from './monitor';
+import { topRows, topRowsHost, topRowsSystem } from './monitor';
 import { S, t } from './strings';
 
 /** The causes of the view, the most pressing first. */
@@ -121,11 +121,11 @@ function Row({ c, kind, reactor, mine }: { c: Consumer; kind: 'cpu' | 'mem'; rea
  * @req FR:reactor/sweep-driver/monitor.usage.trend
  * @req FR:reactor/sweep-driver/monitor.usage.reactor.cpu
  */
-export function TopList({ kind, view, usage }: { kind: 'cpu' | 'mem'; view?: DriverView | null; /** The usage read on request; the cause's usage stands in until it comes. */ usage: Usage | null }) {
+export function TopList({ kind, view, usage, system }: { /** The System tab: seven rows, with Reactor in them. */ system?: boolean; kind: 'cpu' | 'mem'; view?: DriverView | null; /** The usage read on request; the cause's usage stands in until it comes. */ usage: Usage | null }) {
   const id = useId();
   const u = usage ?? causesOf(view).find((c) => c.usage)?.usage ?? null;
   const others = kind === 'mem' ? u?.memOthers : u?.cpuOthers;
-  const rows = u?.ok ? (others !== undefined ? topRowsHost(u[kind], kind, others) : topRows(u[kind], kind)) : [];
+  const rows = u?.ok ? (system ? topRowsSystem(u[kind], kind, others ?? 0) : others !== undefined ? topRowsHost(u[kind], kind, others) : topRows(u[kind], kind)) : [];
   return (
     <section className="rx-usew" aria-labelledby={id}>
       <h3 id={id} className="rx-useh">{kind === 'cpu' ? S.useTopCpu : S.useTopMem}</h3>

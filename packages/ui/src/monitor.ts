@@ -55,6 +55,20 @@ export function topRowsHost(list: Consumer[], kind: 'cpu' | 'mem', others: numbe
   return [...all.filter((c) => !isReactor(c)).map(item), ...(others > 0 ? [{ kind: 'more' as const, n: others }] : []), ...all.filter(isReactor).map(item)];
 }
 
+/**
+ * The rows of the System lists, seven in all: with Reactor among the top seven, those seven in rank order; else the top five, `+n others`, and Reactor.
+ * @req FR:reactor/sweep-driver/monitor.system
+ */
+export function topRowsSystem(list: Consumer[], kind: 'cpu' | 'mem', others: number): TopRow[] {
+  const all = mergeCase(list, kind);
+  const item = (c: Consumer): TopRow => ({ kind: 'item', c, reactor: isReactor(c) });
+  const rank = all.findIndex(isReactor);
+  if (rank >= 0 && rank < 7) return all.slice(0, 7).map(item);
+  const rest = all.filter((c) => !isReactor(c));
+  const n = others + Math.max(0, rest.length - 5);
+  return [...rest.slice(0, 5).map(item), ...(n > 0 ? [{ kind: 'more' as const, n }] : []), ...all.filter(isReactor).map(item)];
+}
+
 /** The filter of Sessions and Servers. @req FR:reactor/sweep-driver/monitor.procs */
 export type Owner = 'all' | 'reactor' | 'outside';
 export const ownedBy = <T extends { owner: 'reactor' | 'outside' }>(list: T[], f: Owner): T[] => (f === 'all' ? list : list.filter((x) => x.owner === f));

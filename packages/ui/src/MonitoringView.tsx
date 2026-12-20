@@ -155,8 +155,8 @@ function Kpis({ id, title, cards, toggle }: { id: string; title: string; cards: 
 function SystemLists({ view, usage }: { view: Driver['view']; usage: Usage | null }) {
   return (
     <div className="rx-mgrid2 rx-sysl">
-      <TopList kind="cpu" view={view} usage={usage} />
-      <TopList kind="mem" view={view} usage={usage} />
+      <TopList system kind="cpu" view={view} usage={usage} />
+      <TopList system kind="mem" view={view} usage={usage} />
     </div>
   );
 }
@@ -800,7 +800,7 @@ function useLive(driver: Driver, usageOn: boolean) {
   useEffect(() => { read(); const id = setInterval(read, POLL_MS); return () => clearInterval(id); }, [read]);
   useEffect(() => {
     if (!usageOn) return;
-    const get = () => { void ref.current.readUsage(5).then((u) => { if (u) setUsage(u); }); };
+    const get = () => { void ref.current.readUsage(7).then((u) => { if (u) setUsage(u); }); };
     get();
     const id = setInterval(get, POLL_MS);
     return () => clearInterval(id);

@@ -114,13 +114,33 @@ describe('monitoring capacity', () => {
     const many = Array.from({ length: 11 }, (_, i) => c(`App ${i + 1}`, 1000 - i * 10));
     const d = drive(view(), [run('run-1')], usage([...many, c('reactor', 50, { procs: 3, reactor: 3 })]));
     const { main } = await open(d, 'system');
-    await waitFor(() => expect(d.host.driverUsage).toHaveBeenCalledWith(5));
+    await waitFor(() => expect(d.host.driverUsage).toHaveBeenCalledWith(7));
     const lists = await within(main).findAllByRole('region', { name: /^Top (memory|CPU) users$/ });
     expect(lists.map((r) => within(r).getByRole('heading').textContent).sort()).toEqual(['Top CPU users', 'Top memory users']);
     const mem = await within(lists.find((r) => /memory/.test(r.textContent ?? ''))!).findAllByRole('listitem');
     expect(mem.every((li) => li.classList.contains('rx-urow'))).toBe(true);
     expect(mem.some((li) => /^\+\d+ others$/.test(li.getAttribute('aria-label') ?? ''))).toBe(true);
     expect(mem.find((li) => li.hasAttribute('data-reactor'))?.textContent).toContain('reactor');
+  });
+
+  /** @req FR:reactor/sweep-driver/monitor.system */
+  it('shows seven rows with Reactor in them when it ranks in the top seven, else the top five, +n others, and Reactor', async () => {
+    const many = Array.from({ length: 10 }, (_, i) => c(`App ${i + 1}`, 1000 - i * 10));
+    const rowsOf2 = async (list: Consumer[]) => {
+      const { main } = await open(drive(view(), [run('run-1')], { ...usage(list), memOthers: 4 } as Usage), 'system');
+      const mem = await within(main).findByRole('region', { name: 'Top memory users' });
+      return within(mem).findAllByRole('listitem');
+    };
+    const out = await rowsOf2([...many, c('reactor', 995, { procs: 3, reactor: 3 })]);
+    expect(out).toHaveLength(7);
+    expect(out.some((li) => li.hasAttribute('data-reactor'))).toBe(true);
+    expect(out.some((li) => /others$/.test(li.getAttribute('aria-label') ?? ''))).toBe(false);
+    cleanup();
+    const low = await rowsOf2([...many, c('reactor', 50, { procs: 3, reactor: 3 })]);
+    expect(low).toHaveLength(7);
+    expect(/^\+\d+ others$/.test(low[5]!.getAttribute('aria-label') ?? '')).toBe(true);
+    expect(low[6]).toHaveAttribute('data-reactor', 'true');
+    expect(new Set(low.map((li) => li.className.split(' ').includes('rx-urow'))).size).toBe(1);
   });
 
   /**
