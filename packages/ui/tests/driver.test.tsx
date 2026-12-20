@@ -1564,3 +1564,87 @@ describe('the quota detail in the flyout', () => {
     expect(await screen.findByRole('dialog', { name: 'GitHub limit' })).toHaveTextContent('3 are left');
   });
 });
+
+describe('the session rows in the flyout', () => {
+  /** @req FR:reactor/sweep-driver/gauge.popover.sessions.columns */
+  it('sizes the repo column to the longest repo name of all rows and keeps names and PR links on one line', async () => {
+    const user = userEvent.setup();
+    await page(drive(view(), [run('a', { key: 'acme/app#12' }), run('b', { key: 'acme/the-longest-repo#7', backend: 'cloud' })]));
+    await user.click(await ring());
+    const dlg = await screen.findByRole('dialog', { name: 'Sweep' });
+    expect((dlg.querySelector('.rx-capbody') as HTMLElement).style.getPropertyValue('--rx-sesw')).toBe('18ch');
+    const css = readFileSync(resolve(__dirname, '../src/page.css'), 'utf8');
+    expect(css).toMatch(/\.rx-ses \{[^}]*grid-template-columns: var\(--rx-sesw\) minmax\(0, 1fr\)/);
+    expect(css).toMatch(/\.rx-sesr \{[^}]*white-space: nowrap/);
+    expect(css).toMatch(/\.rx-sesp \{[^}]*flex-wrap: nowrap/);
+  });
+});
+
+describe('the flyout open', () => {
+  /** @req FR:reactor/sweep-driver/gauge.popover.open */
+  it('opens while the pointer is over the button and closes when it leaves', async () => {
+    const user = userEvent.setup();
+    await page();
+    await user.hover(await ring());
+    expect(await screen.findByRole('dialog', { name: 'Sweep' })).toBeTruthy();
+    await user.unhover(await ring());
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Sweep' })).toBeNull());
+  });
+  /** @req FR:reactor/sweep-driver/gauge.popover.open */
+  it('stays open after a click, when the pointer leaves, until Escape', async () => {
+    const user = userEvent.setup();
+    await page();
+    await user.click(await ring());
+    expect(await screen.findByRole('dialog', { name: 'Sweep' })).toBeTruthy();
+    await user.unhover(await ring());
+    await new Promise((r) => setTimeout(r, 350));
+    expect(screen.getByRole('dialog', { name: 'Sweep' })).toBeTruthy();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+  /** @req FR:reactor/sweep-driver/gauge.popover.open */
+  it('closes on a click outside', async () => {
+    const user = userEvent.setup();
+    await page();
+    await user.click(await ring());
+    await screen.findByRole('dialog', { name: 'Sweep' });
+    await user.click(document.body);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+});
+
+describe('the Sweep control in a collapsed or hidden nav', () => {
+  const nav = (state: { hidden: boolean; wide: boolean }) => localStorage.setItem('reactor.nav', JSON.stringify(state));
+  /** @req FR:reactor/board-page/nav.tools.top */
+  it.each([['collapsed', { hidden: false, wide: false }], ['hidden', { hidden: true, wide: false }]])('moves Sweep, Feedback, and Settings to the top bar when the nav is %s', async (_n, state) => {
+    nav(state);
+    await page();
+    const head = await screen.findByRole('banner');
+    expect(within(head).getByRole('button', { name: /^Sweep: / })).toBeTruthy();
+    expect(within(head).getByRole('button', { name: 'More' })).toBeTruthy();
+    const rail = screen.queryByRole('navigation', { name: 'Scope' });
+    if (rail) {
+      expect(within(rail).queryByRole('button', { name: /^Sweep: / })).toBeNull();
+      expect(within(rail).queryByRole('button', { name: 'Settings' })).toBeNull();
+    }
+  });
+  /** @req FR:reactor/board-page/nav.tools.top */
+  it('puts Feedback and Settings, each with an icon, in the More menu', async () => {
+    nav({ hidden: true, wide: false });
+    const user = userEvent.setup();
+    const d = drive();
+    (d.host as unknown as Record<string, unknown>).createIssue = vi.fn();
+    await page(d);
+    await user.click(await screen.findByRole('button', { name: 'More' }));
+    const items = await screen.findAllByRole('menuitem');
+    expect(items.map((i) => i.textContent)).toEqual(['Feedback', 'Settings']);
+    for (const i of items) expect(i.querySelector('svg')).not.toBeNull();
+  });
+  /** @req FR:reactor/board-page/nav.tools.top */
+  it('keeps them in the rail when the nav is expanded', async () => {
+    nav({ hidden: false, wide: true });
+    await page();
+    expect(within(await screen.findByRole('navigation', { name: 'Scope' })).getByRole('button', { name: /^Sweep: / })).toBeTruthy();
+    expect(within(screen.getByRole('banner')).queryByRole('button', { name: 'More' })).toBeNull();
+  });
+});

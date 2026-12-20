@@ -2,7 +2,7 @@
  * The top bar: one band across the window, with the rail toggle, the title and Refresh, the search box, and the pane toggle.
  */
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { ArrowClockwise16Regular, ArrowLeft16Regular, Button, Dismiss16Regular, Filter16Regular, Navigation16Regular, PanelLeft16Regular, PanelRight16Regular, Search16Regular } from './genesis';
+import { ArrowClockwise16Regular, ArrowLeft16Regular, Button, Dismiss16Regular, Filter16Regular, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, MoreHorizontal16Regular, Navigation16Regular, PanelLeft16Regular, PanelRight16Regular, PersonFeedback20Regular, Search16Regular, Settings20Regular } from './genesis';
 import { S, t } from './strings';
 
 /** The queue is old enough to say so. @req FR:reactor/board-page/state.age.place */
@@ -49,6 +49,8 @@ interface Props {
   tray?: ReactNode;
   refresh?: { onClick: () => void; busy: boolean; tip: string; stale?: string; /** What the last refresh did, or why it failed. */ note?: { text: string; error: boolean }; /** The flyout: what the last refresh did, and the log buttons. */ panel?: { lines: string[]; error: boolean; onOpenLog?: () => void; onRevealLog?: () => void } };
   pane?: { on: boolean; toggle: () => void };
+  /** The tools the rail does not hold: the Sweep control, and the More menu with Feedback and Settings. @req FR:reactor/board-page/nav.tools.top */
+  tools?: { sweep?: ReactNode; onFeedback?: () => void; onSettings?: () => void; settingsOn?: boolean };
 }
 
 /**
@@ -94,7 +96,6 @@ export function TopBar(p: Props) {
           ? <Button appearance="subtle" className="rx-hb rx-hi rx-nav" icon={<ArrowLeft16Regular />} aria-label={S.settingsBack} title={S.settingsBack} onClick={p.back} />
           : p.rail && <Button appearance="subtle" className="rx-hb rx-hi rx-nav" icon={p.rail.narrow ? <Filter16Regular /> : <PanelLeft16Regular />} aria-label={p.rail.narrow ? S.filters : S.toggleRail} aria-pressed={p.rail.on} title={p.rail.narrow ? S.filters : S.toggleRail} onClick={(e) => p.rail!.toggle(e)} />}
         {p.menu && <Button appearance="subtle" className="rx-hb rx-hi" icon={<Navigation16Regular />} aria-label={S.menu} title={S.menu} onClick={p.menu} />}
-        {p.tray}
         <div className="rx-ttl">
           {p.back ? <h1>{p.heading ?? S.settingsTitle}</h1> : <h1>{p.title}</h1>}
           {!p.back && p.subtitle && <span role="status">{p.subtitle}</span>}
@@ -118,6 +119,21 @@ export function TopBar(p: Props) {
       </div>
       <SearchBox value={p.search} onChange={p.onSearch} inputRef={p.searchRef} label={p.searchLabel} placeholder={p.searchPlaceholder} />
       <div className="rx-hr">
+        {p.tray}
+        {p.tools?.sweep}
+        {p.tools && (p.tools.onFeedback || p.tools.onSettings) && (
+          <Menu>
+            <MenuTrigger disableButtonEnhancement>
+              <Button appearance="subtle" className="rx-hb rx-hi" icon={<MoreHorizontal16Regular />} aria-label={S.moreTools} title={S.moreTools} />
+            </MenuTrigger>
+            <MenuPopover className="rx-menu">
+              <MenuList>
+                {p.tools.onFeedback && <MenuItem icon={<PersonFeedback20Regular />} onClick={p.tools.onFeedback}>{S.fbButton}</MenuItem>}
+                {p.tools.onSettings && <MenuItem icon={<Settings20Regular />} onClick={p.tools.onSettings}>{S.settings}</MenuItem>}
+              </MenuList>
+            </MenuPopover>
+          </Menu>
+        )}
         {p.pane && <Button appearance="subtle" className="rx-hb rx-hi" icon={<PanelRight16Regular />} disabled={!!p.back} aria-label={S.togglePane} aria-pressed={p.pane.on} title={S.togglePane} onClick={p.pane.toggle} />}
       </div>
     </header>

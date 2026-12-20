@@ -16,6 +16,7 @@ export const EN = {
   noMatch: 'No PRs match.',
   settings: 'Settings',
   fbButton: 'Feedback',
+  moreTools: 'More',
   fbTitle: 'Send feedback',
   fbProduct: 'Product',
   fbType: 'Type',

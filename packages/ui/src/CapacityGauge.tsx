@@ -3,7 +3,7 @@
  */
 import { menuPlace } from './menuPlace';
 import { useFlyoutRoot } from './flyout';
-import { cloneElement, useEffect, useRef, useState, type ReactElement } from 'react';
+import { cloneElement, useEffect, useRef, useState, type CSSProperties, type ReactElement } from 'react';
 import { ErrorCircle16Regular, ArrowSync20Regular, Person20Regular, Button, Settings20Regular, ChevronDown16Regular, ChevronRight20Regular, Link, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Pause12Filled, Pause20Regular, Play20Regular, Spinner, Stop20Regular, Tooltip } from './genesis';
 import { AutoSetup } from './autoRun';
 import { type LiveServer, statusOf, durText, fillOf, heldReason, isActive, labelOf, meterOf, meterTone, otherOf, prUrl, railText, tipOf, toneOf, whyText, type DriverView, type Meter, type MeterKind, type Run } from './capacity';
@@ -311,8 +311,12 @@ export function AutoSweepRow({ driver, onSetup }: { driver: Driver; /** What the
  * @req FR:reactor/sweep-driver/why.card.one
  * @req FR:reactor/sweep-driver/why.tip
  */
-export function CapacityGauge({ driver, rows = [], monitoringOn, onMonitoring, onCloseMonitoring, onSettings, onSweepSettings, onFocusPr }: { /** Puts a PR in focus in the board list, by its key. */ onFocusPr?: (key: string) => void; driver: Driver; /** Opens Settings at the Sweep section, for the state menu. @req FR:reactor/sweep-driver/gauge.popover.auto */ onSweepSettings?: () => void; /** The board rows, for the servers. */ rows?: QueueRow[]; monitoringOn?: boolean; onMonitoring: () => void; onCloseMonitoring?: () => void; /** Opens Settings, for a hold by load. */ onSettings?: () => void }) {
-  const [open, setOpen] = useState(false);
+export function CapacityGauge({ place = 'rail', driver, rows = [], monitoringOn, onMonitoring, onCloseMonitoring, onSettings, onSweepSettings, onFocusPr }: { /** Where the control sits: a rail tile, or a top bar button. @req FR:reactor/board-page/nav.tools.top */ place?: 'rail' | 'top'; /** Puts a PR in focus in the board list, by its key. */ onFocusPr?: (key: string) => void; driver: Driver; /** Opens Settings at the Sweep section, for the state menu. @req FR:reactor/sweep-driver/gauge.popover.auto */ onSweepSettings?: () => void; /** The board rows, for the servers. */ rows?: QueueRow[]; monitoringOn?: boolean; onMonitoring: () => void; onCloseMonitoring?: () => void; /** Opens Settings, for a hold by load. */ onSettings?: () => void }) {
+  // Open means pinned by a click. The flyout also shows while the pointer is over its button or itself. @req FR:reactor/sweep-driver/gauge.popover.open
+  const [pinned, setOpen] = useState(false);
+  const [hover, setHover] = useState(false);
+  const dismissed = useRef(false);
+  const open = pinned || hover;
   // An open flyout closes the toast of a notice. @req FR:reactor/board-page/notify.toast.flyout
   useEffect(() => { if (open) window.dispatchEvent(new Event('rx-flyout-open')); }, [open]);
   const btn = useRef<HTMLButtonElement>(null);
@@ -320,10 +324,24 @@ export function CapacityGauge({ driver, rows = [], monitoringOn, onMonitoring, o
   const { view } = driver;
   const [quotaOpen, setQuotaOpen] = useState(false);
   useEffect(() => {
-    if (!open) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const move = (e: PointerEvent) => {
+      const el = e.target as Element | null;
+      const onBtn = !!el && !!btn.current?.contains(el);
+      const onFly = !!el && (!!body.current?.closest('.rx-fly')?.contains(el) || !!el.closest?.('.fui-MenuPopover'));
+      if (onBtn || onFly) { clearTimeout(timer); if (onBtn && !dismissed.current) setHover(true); return; }
+      dismissed.current = false;
+      clearTimeout(timer);
+      timer = setTimeout(() => setHover(false), 200);
+    };
+    document.addEventListener('pointermove', move);
+    return () => { document.removeEventListener('pointermove', move); clearTimeout(timer); };
+  }, []);
+  useEffect(() => {
+    if (!pinned) return;
     const id = requestAnimationFrame(() => (body.current?.querySelector<HTMLElement>('[data-autofocus]') ?? body.current?.querySelector<HTMLElement>('button:not([disabled])') ?? body.current)?.focus());
     return () => cancelAnimationFrame(id);
-  }, [open]);
+  }, [pinned]);
   if (!view) return null;
   const active = driver.runs.filter(isActive);
   const local = active.filter((r) => r.backend !== 'cloud' && r.backend !== 'check');
@@ -331,8 +349,10 @@ export function CapacityGauge({ driver, rows = [], monitoringOn, onMonitoring, o
   const checks = active.filter((r) => r.backend === 'check');
   const state = stateOf(view, driver.stopping);
   const count = railText(view, active.length);
-  const close = () => { setOpen(false); btn.current?.focus(); };
-  const toMonitoring = () => { setOpen(false); onMonitoring(); };
+  /** Closes the flyout, pinned or not, until the pointer leaves and comes back. */
+  const hide = () => { dismissed.current = true; setOpen(false); setHover(false); };
+  const close = () => { hide(); btn.current?.focus(); };
+  const toMonitoring = () => { hide(); onMonitoring(); };
   const note = state === 'off' ? null : notice(driver, view, state);
   // One source for each list and its meter, so the two never disagree. @req FR:reactor/sweep-driver/gauge.popover.kpi.source
   const fromRows: LiveServer[] = rows.filter((r) => r.group === 'live-active' && serverOf(r.detail).state === 'running').map((r) => ({ key: `${r.repo}#${r.number}`, repo: r.repo, name: repoName(r.repo), number: r.number, title: r.title, tests: r.detail?.steps?.length ?? 0, url: serverOf(r.detail).url, prUrl: r.url, state: 'running' }));
@@ -348,26 +368,39 @@ export function CapacityGauge({ driver, rows = [], monitoringOn, onMonitoring, o
   const serversKpi = withUsed(meterOf(view, 'servers'), hostServers ? hostServers.reactor : listed ? servers.length : undefined);
   // The PR number of a server opens the server in the pane, as the Server tab of its PR, and puts that PR in focus in the list. @req FR:reactor/sweep-driver/gauge.popover.servers.open
   const openServer = (r: LiveServer, o?: { external?: boolean }) => {
-    setOpen(false);
+    hide();
     if (o?.external && r.url) driver.host.open(r.url, { external: true });
     else if (r.url) driver.host.open(r.url, { server: r.prUrl });
     onFocusPr?.(r.key);
   };
-  const openPr = (url: string, external: boolean) => { setOpen(false); if (external) driver.host.open(url, { external: true }); else driver.host.open(url); };
+  // The repo column is as wide as the longest repo name of every row, so no name wraps. @req FR:reactor/sweep-driver/gauge.popover.sessions.columns
+  const sesw = Math.max(0, ...active.map((r) => { const p = prOf(r); return p ? repoName(p.repo).length : 0; })) + 2;
+  const openPr = (url: string, external: boolean) => { hide(); if (external) driver.host.open(url, { external: true }); else driver.host.open(url); };
   return (
     <>
-      <Tooltip relationship="description" positioning="after" withArrow content={S.capNavTip}>
-        <button ref={btn} type="button" className="rx-tile rx-capb" data-tile data-gear data-on={monitoringOn || undefined} data-sweeping={driver.sweeping || undefined} tabIndex={-1} aria-haspopup="dialog" aria-expanded={open} aria-label={labelOf(view)}
-          onClick={(e) => { if (e.detail >= 2) { toMonitoring(); return; } if (monitoringOn && onCloseMonitoring) { setOpen(false); onCloseMonitoring(); } else setOpen(!open); }}
-          onKeyDown={(e) => { if (e.key === 'Enter' && e.shiftKey) { e.preventDefault(); toMonitoring(); } }}>
-          {/* The dot says the state in color; the ring glyph and the tip say it in shape and words. @req FR:reactor/sweep-driver/gauge.label */}
-          <span className="rx-tg rx-capg">{driver.sweeping ? <Spinner size="tiny" /> : <Ring view={view} />}</span><span className="rx-tl">{S.capLabel}</span>{count && <span className="rx-tc" aria-hidden>{count}</span>}
-        </button>
-      </Tooltip>
+      {place === 'top'
+        ? (
+          <Tooltip relationship="description" positioning="below" withArrow content={S.capNavTip}>
+            <Button ref={btn} appearance="subtle" className="rx-hb rx-hi rx-capb" data-sweeping={driver.sweeping || undefined} aria-haspopup="dialog" aria-expanded={open} aria-label={labelOf(view)}
+              icon={driver.sweeping ? <Spinner size="tiny" /> : <Ring view={view} />}
+              onClick={(e) => { if (e.detail >= 2) { toMonitoring(); return; } if (monitoringOn && onCloseMonitoring) { hide(); onCloseMonitoring(); } else if (pinned) hide(); else setOpen(true); }}
+              onKeyDown={(e) => { if (e.key === 'Enter' && e.shiftKey) { e.preventDefault(); toMonitoring(); } }} />
+          </Tooltip>
+        )
+        : (
+        <Tooltip relationship="description" positioning="after" withArrow content={S.capNavTip}>
+          <button ref={btn} type="button" className="rx-tile rx-capb" data-tile data-gear data-on={monitoringOn || undefined} data-sweeping={driver.sweeping || undefined} tabIndex={-1} aria-haspopup="dialog" aria-expanded={open} aria-label={labelOf(view)}
+            onClick={(e) => { if (e.detail >= 2) { toMonitoring(); return; } if (monitoringOn && onCloseMonitoring) { hide(); onCloseMonitoring(); } else if (pinned) hide(); else setOpen(true); }}
+            onKeyDown={(e) => { if (e.key === 'Enter' && e.shiftKey) { e.preventDefault(); toMonitoring(); } }}>
+            {/* The dot says the state in color; the ring glyph and the tip say it in shape and words. @req FR:reactor/sweep-driver/gauge.label */}
+            <span className="rx-tg rx-capg">{driver.sweeping ? <Spinner size="tiny" /> : <Ring view={view} />}</span><span className="rx-tl">{S.capLabel}</span>{count && <span className="rx-tc" aria-hidden>{count}</span>}
+          </button>
+        </Tooltip>
+        )}
       {open && (
-        <Pop role="dialog" label={S.capSwitch} className="rx-fly rx-cap" anchor={btn.current} onClose={() => setOpen(false)}>
-          <div ref={body} tabIndex={-1} className="rx-capbody">
-            <div className="rx-caph"><span className="rx-capt">{S.capSwitch}</span><AutoSeg driver={driver} state={state} onSettings={onSweepSettings ?? onSettings ? () => { setOpen(false); (onSweepSettings ?? onSettings)!(); } : undefined} /></div>
+        <Pop role="dialog" label={S.capSwitch} className={`rx-fly rx-cap${place === 'top' ? ' rx-flyt' : ''}`} anchor={btn.current} onClose={hide}>
+          <div ref={body} tabIndex={-1} className="rx-capbody" style={{ '--rx-sesw': `${sesw}ch` } as CSSProperties}>
+            <div className="rx-caph"><span className="rx-capt">{S.capSwitch}</span><AutoSeg driver={driver} state={state} onSettings={onSweepSettings ?? onSettings ? () => { hide(); (onSweepSettings ?? onSettings)!(); } : undefined} /></div>
             {state === 'off'
               ? <>
                   <p className="rx-m rx-capi">{S.capSetupIntro}</p>
@@ -379,7 +412,7 @@ export function CapacityGauge({ driver, rows = [], monitoringOn, onMonitoring, o
                       <span>{note.text}</span>
                       {view.quota?.detail && <Button size="small" appearance="subtle" onClick={() => setQuotaOpen(true)}>{S.sAiDetails}</Button>}
                       {view.state === 'waiting' && view.hold === 'check' && <Button size="small" appearance="subtle" onClick={() => void driver.autoRun.setup()}>{S.capSetupLink}</Button>}
-                      {view.state === 'waiting' && view.hold === 'load' && onSettings && <Button size="small" appearance="subtle" onClick={() => { setOpen(false); onSettings(); }}>{S.whyLimits}</Button>}
+                      {view.state === 'waiting' && view.hold === 'load' && onSettings && <Button size="small" appearance="subtle" onClick={() => { hide(); onSettings(); }}>{S.whyLimits}</Button>}
                     </div>
                   )}
                   {quotaOpen && <ErrorFlyout open onClose={() => setQuotaOpen(false)} title={S.sQuotaTitle} what={S.sQuotaTitle}><p>{view.quota?.detail}</p></ErrorFlyout>}

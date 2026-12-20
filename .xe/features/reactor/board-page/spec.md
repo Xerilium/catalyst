@@ -270,6 +270,7 @@ Project Maintainer needs to narrow the board to one repo, one milestone, or one 
   - Where this scenario says chip, it means a rail tile, a flyout row, or an active-filter token.
   - **FR:filter.scope.tiles** (P1): Rail MUST list the Needs me lens, one tile per collection, the Milestones tiles of `FR:filter.milestone`, each with its count, and Settings at its foot, and MUST NOT list All PRs
     - **FR:filter.scope.tile** (P1): Collapsed tile MUST show a 24px icon with its count as a 16px pill on the icon's top-right corner, only when the count is above 0 and `99+` above 99, in a neutral tint, and in the accent while the collection has rows that need the owner
+    - **FR:filter.scope.tile.badge** (P2): The count badge of a collapsed tile MUST be a brand fill for the selected tile and a dark fill for every other tile, for collections and milestones alike, with text that keeps AA contrast.
     - **FR:filter.scope.tip** (P2): Every rail item, collapsed or expanded, MUST show a Fluent tooltip to the right of the item with its name and count, and its name in `aria-label`
     - **FR:filter.scope.milestones.label** (P2): Milestones group MUST sit under a hairline, with the label `Milestones` when the rail is expanded; the `More` tile MUST show a flag icon, and the flyout MUST title itself with the same flag
   - ~~**FR:filter.scope.width**~~: [deprecated: FR:filter.scope.state] Rail MUST be 56px wide, widen to 184px with labels and counts when the owner drags its edge or Alt-clicks the toggle, and keep the width
@@ -697,6 +698,7 @@ Project Maintainer needs every notice in one place so that a notice they missed 
 
 - **FR:notify** (P2): Page MUST keep the notices of the session in a Notifications tray: a bell with the unread count, in the rail above the capacity gauge
   - **FR:notify.active** (P2): The bell MUST look like an active control in every view, as Settings and Auto-sweep do: the normal text color, hover, focus, and pressed states, the count, and the error color while blocked; it MUST NOT be dimmed or carry a disabled state, also with an empty tray and off the board
+  - **FR:nav.tools.top** (P2): While the nav is collapsed or hidden, the top bar MUST hold Notifications, the Sweep control, and a More menu with Feedback and Settings, each with an icon; the expanded nav MUST hold them as tiles.
   - **FR:notify.place** (P2): The tray MUST work in each rail state: a tile in the expanded and the collapsed rail, and a top bar button when the rail is hidden or absent
   - **FR:notify.list** (P2): The tray MUST open a list of the notices, newest first, each with an icon for its kind, its text, its time, and a Dismiss button, with `Mark all read` and `Clear all`
     - **FR:notify.list.place** (P2): The list MUST open above a rail bell and below a top bar bell, aligned to the edge of the bell, and stay inside the window

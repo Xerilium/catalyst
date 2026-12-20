@@ -148,7 +148,9 @@ describe('updated rows', () => {
 describe('rail polish', () => {
   const rule = (sel: string) => css.split('\n').filter((l) => l.startsWith(sel)).join('\n');
   it('keeps the count badges AA, with no opacity on text, and the nav icons at one size', () => {
-    expect(rule('.rx-tc[data-needs]')).toContain('color: var(--gen-color-surface-1)');
+    // The selected tile's count is the primary badge, a brand fill; every other count is the secondary badge, dark. @req FR:reactor/board-page/filter.scope.tile.badge
+    expect(rule('.rx-tc {')).toMatch(/background: var\(--gen-color-neutral-40\)[^\n]*color: var\(--gen-color-text-primary\)/);
+    expect(rule('.rx-tile[aria-pressed=true] .rx-tc')).toMatch(/background: var\(--rx-seg-fill\)[^\n]*color: var\(--gen-color-text-on-brand\)/);
     expect(rule('.rx-rail[data-wide] .rx-tc[data-empty]')).not.toMatch(/opacity/);
     expect(rule('.rx-tc {')).not.toMatch(/11px|border-radius: \d/);
     expect(rule('.rx-tg {')).toContain('width: 20px');
