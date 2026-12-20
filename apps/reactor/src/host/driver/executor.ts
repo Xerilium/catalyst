@@ -78,6 +78,8 @@ export interface PrContext {
 /** What an executor can tell the driver while it runs. */
 export interface RunContext {
   signal: AbortSignal;
+  /** Reports the Claude session id as soon as the output names it. @req FR:reactor/sweep-driver/run.session.early */
+  session?: (id: string) => void;
   /** Reports the backend and the pid, or the link of a cloud session, once the run started. @req FR:reactor/sweep-driver/cloud.track.link */
   spawned(info: { backend: string; pid?: number; url?: string; /** The literal command line, redacted. @req FR:reactor/sweep-driver/registry.record.command */ command?: string; /** @req FR:reactor/sweep-driver/registry.record.with */ ranWith?: string; /** The model and the effort the run used, when set. @req FR:reactor/sweep-driver/settings.card.model */ model?: string; effort?: string; /** The output file, the start time of the process, and the folder, for a later host to adopt the run. @req FR:reactor/sweep-driver/run.survive */ outFile?: string; procStart?: number; cwd?: string }): void;
   /** The id of the run in the registry. @req FR:reactor/sweep-driver/cloud.prompt */
@@ -333,7 +335,7 @@ export function createUiExecutor({ names, runners, lists, settings = () => undef
           }
           const hook = settings();
           const pick = r.name === 'cli' ? agent(w) : {};
-          spec = { ...pick, prompt, cwd: wt?.dir ?? '', ...(runs && ctx.runId && r.name === 'cli' ? { outFile: join(runs, `${ctx.runId}.jsonl`) } : {}), allow, deny, env: runEnv(env), work: w, ...(hook ? { settings: hook } : {}), ...(maxTurns ? { maxTurns } : {}), ...(resume ? { resume } : {}) };
+          spec = { ...pick, prompt, cwd: wt?.dir ?? '', ...(ctx.session ? { onSession: ctx.session } : {}), ...(runs && ctx.runId && r.name === 'cli' ? { outFile: join(runs, `${ctx.runId}.jsonl`) } : {}), allow, deny, env: runEnv(env), work: w, ...(hook ? { settings: hook } : {}), ...(maxTurns ? { maxTurns } : {}), ...(resume ? { resume } : {}) };
           handle = await r.launch(spec);
         } catch (e) {
           // Only a launch that failed moves to the next backend. @req FR:reactor/sweep-driver/run.backend.fallback
@@ -343,7 +345,7 @@ export function createUiExecutor({ names, runners, lists, settings = () => undef
         }
         const kept = (h: RunHandle) => (spec.outFile && h.pid !== undefined && h.release ? { outFile: spec.outFile, cwd: spec.cwd, ...(procStart(h.pid) !== undefined ? { procStart: procStart(h.pid)! } : {}) } : {});
         if (spec.model || spec.effort) log('driver.agent', { key: w.key, ...(ctx.runId ? { run: ctx.runId } : {}), ...(spec.model ? { model: spec.model } : {}), ...(spec.effort ? { effort: spec.effort } : {}) });
-        ctx.spawned({ backend: r.name, ...(handle.pid !== undefined ? { pid: handle.pid } : {}), ...kept(handle), ...(spec.model ? { model: spec.model } : {}), ...(spec.effort ? { effort: spec.effort } : {}), ...said(r.name, spec, handle) });
+        ctx.spawned({ backend: r.name, ...(handle.pid !== undefined ? { pid: handle.pid } : {}), ...(spec.cwd ? { cwd: spec.cwd } : {}), ...kept(handle), ...(spec.model ? { model: spec.model } : {}), ...(spec.effort ? { effort: spec.effort } : {}), ...said(r.name, spec, handle) });
         share(handle);
         const h = handle;
         // A quit lets a run go that can outlive this process; every other stop ends it. @req FR:reactor/sweep-driver/run.survive

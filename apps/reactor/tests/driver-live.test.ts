@@ -32,6 +32,16 @@ const out = (c: ReturnType<typeof streamChild>, j: Record<string, unknown>) => c
 const streamRunner = (c: ReturnType<typeof streamChild>, seen?: { args: string[] }) => cliRunner({ input: () => 'stream', spawn: ((_c: string, args: string[]) => { if (seen) seen.args = args; setTimeout(() => c.emit('spawn'), 0); return c; }) as never, platform: 'darwin' });
 
 describe('stream input runner', () => {
+  // @req FR:reactor/sweep-driver/run.session.early
+  it('tells the session id once, as soon as the output names it, not at the end', async () => {
+    const c = streamChild();
+    const told: string[] = [];
+    await streamRunner(c).launch({ ...spec(), onSession: (id: string) => told.push(id) });
+    expect(told).toEqual([]);
+    out(c, { type: 'system', subtype: 'init', session_id: 'sess-1234567' });
+    out(c, { type: 'assistant', session_id: 'sess-1234567' });
+    expect(told).toEqual(['sess-1234567']);
+  });
   /**
    * @req FR:reactor/sweep-driver/live.input
    * @req FR:reactor/sweep-driver/live.input.auth

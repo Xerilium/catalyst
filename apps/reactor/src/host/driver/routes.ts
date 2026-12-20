@@ -39,7 +39,7 @@ export const publicRun = (r: Run): Run => ({
   ...(r.pid !== undefined ? { pid: r.pid } : {}), ...(r.cpu !== undefined ? { cpu: r.cpu } : {}), ...(r.memMB !== undefined ? { memMB: r.memMB } : {}),
   ...(r.request ? { request: r.request } : {}), ...(r.endedAt ? { endedAt: r.endedAt } : {}), ...(r.error ? { error: r.error } : {}), ...(r.exitCode !== undefined ? { exitCode: r.exitCode } : {}),
   // @req FR:reactor/sweep-driver/registry.record.pr @req FR:reactor/sweep-driver/registry.record.command
-  ...(r.url ? { url: r.url } : {}), ...runFacts(r),
+  ...(r.url ? { url: r.url } : {}), ...(r.sessionId ? { sessionId: r.sessionId } : {}), ...runFacts(r),
 });
 
 /**

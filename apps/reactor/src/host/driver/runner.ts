@@ -10,7 +10,7 @@ import type { Work } from './executor';
 import { causeOf, errorLine, redact } from './errors';
 
 /** What a runner needs to start one run. The prompt never leaves the process. */
-export interface LaunchSpec { /** The file that takes the output of the run, so the run keeps working when this process ends. @req FR:reactor/sweep-driver/run.survive */ outFile?: string; /** The model and the effort for `claude --model` and `--effort`; none for the Claude Code default. @req FR:reactor/sweep-driver/settings.card.model */ model?: string; effort?: string; prompt: string; cwd: string; allow: string[]; deny: string[]; env: NodeJS.ProcessEnv; work: Work; /** The `--settings` JSON of the guard hook. @req FR:reactor/sweep-driver/switch.never.hook */ settings?: string; /** The most turns the agent takes; none for no limit. @req FR:reactor/sweep-driver/verify.same */ maxTurns?: number; /** The session to resume. @req FR:reactor/sweep-driver/context.resume */ resume?: string }
+export interface LaunchSpec { /** The file that takes the output of the run, so the run keeps working when this process ends. @req FR:reactor/sweep-driver/run.survive */ outFile?: string; /** The model and the effort for `claude --model` and `--effort`; none for the Claude Code default. @req FR:reactor/sweep-driver/settings.card.model */ model?: string; effort?: string; prompt: string; cwd: string; allow: string[]; deny: string[]; env: NodeJS.ProcessEnv; work: Work; /** The `--settings` JSON of the guard hook. @req FR:reactor/sweep-driver/switch.never.hook */ settings?: string; /** The most turns the agent takes; none for no limit. @req FR:reactor/sweep-driver/verify.same */ maxTurns?: number; /** The session to resume. @req FR:reactor/sweep-driver/context.resume */ resume?: string; /** Tells the session id once, as soon as the output names it. @req FR:reactor/sweep-driver/run.session.early */ onSession?: (id: string) => void }
 export interface RunResult { ok: boolean; cancelled?: boolean; /** The run was let go and keeps working. @req FR:reactor/sweep-driver/run.survive */ detached?: boolean; error?: string; retryable?: boolean; /** The final answer of the agent, for the AI test only; never kept. @req FR:reactor/sweep-driver/verify.pass */ text?: string; /** The exit code of the agent process, when it exited. @req FR:reactor/sweep-driver/registry.record */ exitCode?: number; /** The final report of the agent. @req FR:reactor/sweep-driver/context.write */ report?: string; /** The session id from the output. @req FR:reactor/sweep-driver/context.resume */ sessionId?: string; /** True when the resume failed before the session started, so a new session may run. @req FR:reactor/sweep-driver/context.resume.fallback */ resumeFailed?: boolean }
 export interface RunHandle {
   pid?: number;
@@ -127,6 +127,9 @@ export function cliRunner({ spawn = spawnTool as Spawn, command = 'claude', plat
       // The error lines the agent listed in its result, and the end of what it wrote to stderr, for a result with no text. @req FR:reactor/sweep-driver/run.retry.reason
       const parser = streamParser((ids) => { if (stream) answered(ids); });
       const st = parser.s;
+      // The session id goes out once, as soon as the output names it, so a running run can be opened in Claude Desktop. @req FR:reactor/sweep-driver/run.session.early
+      let told: string | undefined;
+      const sync = () => { if (st.session && st.session !== told) { told = st.session; try { spec.onSession?.(told); } catch { /* the callback never stops the run */ } } };
       let drop: (() => void) | undefined;
       let settle: (r: RunResult) => void = () => undefined;
       const done = new Promise<RunResult>((r) => { settle = r; });
@@ -148,10 +151,10 @@ export function cliRunner({ spawn = spawnTool as Spawn, command = 'claude', plat
       };
       // Only the last 4 KB of stderr stays, so a long run never grows it without end.
       child.stderr?.on('data', (d: Buffer | string) => { st.err = (st.err + String(d)).slice(-4096); });
-      child.stdout?.on('data', (d: Buffer | string) => parser.push(String(d)));
+      child.stdout?.on('data', (d: Buffer | string) => { parser.push(String(d)); sync(); });
       // The output file is read as it grows. @req FR:reactor/sweep-driver/run.survive
       let at = 0;
-      const poll = () => { if (!spec.outFile) return; const t = files.read(spec.outFile, at); if (t.length) { at += t.length; parser.push(t, true); } };
+      const poll = () => { if (!spec.outFile) return; const t = files.read(spec.outFile, at); if (t.length) { at += t.length; parser.push(t, true); sync(); } };
       const stopPoll = spec.outFile ? every(poll, 300) : () => undefined;
       child.once('error', (e: NodeJS.ErrnoException) => {
         if (!started) { no(new LaunchError(e.code === 'ENOENT' ? 'Claude Code is not installed.' : `The run did not start: ${e.message}`)); return; }

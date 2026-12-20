@@ -210,6 +210,17 @@ describe('driver routes', () => {
     expect((await fetch(url(host, '/api/driver/usage'), { method: 'POST' })).status).toBe(405);
     expect((await (await fetch(url(host, '/api/driver'))).json()).aiActions).toEqual({ ready: true });
   });
+  // @req FR:reactor/sweep-driver/run.session.early
+  it('lists the session of a run, running or not, with no working folder', async () => {
+    const { host, registry } = await start();
+    const a = registry.start({ key: 'o/r#1', kind: 'review', backend: 'cli' });
+    registry.update(a.id, { sessionId: 'sess-1234567', cwd: '/home/me/wt/x' });
+    registry.start({ key: 'o/r#2', kind: 'review', backend: 'cli' });
+    const list = (await (await fetch(url(host, '/api/runs'))).json()) as Array<Record<string, unknown>>;
+    expect(list.find((r) => r.id === a.id)).toMatchObject({ sessionId: 'sess-1234567', status: 'starting' });
+    expect(list.find((r) => r.id === a.id)).not.toHaveProperty('cwd');
+    expect(list.find((r) => r.key === 'o/r#2')).not.toHaveProperty('sessionId');
+  });
   // @req FR:reactor/sweep-driver/talk.desktop
   it('opens the session of a run in Claude Desktop on POST with a run id, and says why when it cannot', async () => {
     const { host, driver } = await start();
