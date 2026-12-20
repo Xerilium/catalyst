@@ -47,6 +47,7 @@ describe('the Sweep flyout layout', () => {
     const b = await ring();
     expect(b.textContent).toBe('Sweep3 / 4');
     expect(b.querySelector('.rx-capdot')).toBeNull();
+    expect(b.querySelector('.rx-ring-p')).toBeNull();
   });
 
   /** @req FR:reactor/sweep-driver/gauge.popover.auto @req FR:reactor/sweep-driver/gauge.popover.pie */
@@ -117,6 +118,10 @@ describe('the capacity gauge', () => {
    * @req FR:reactor/sweep-driver/gauge.ring.glyph
    */
   /** @req FR:reactor/sweep-driver/gauge.label */
+  /**
+   * @req FR:reactor/sweep-driver/status.defaults.icon
+   * @req FR:reactor/sweep-driver/status.defaults.count
+   */
   it('shows a ring in the rail footer with a state dot, labelled Auto-sweep with the state and the tip', async () => {
     await page();
     const b = await ring();
@@ -1503,9 +1508,14 @@ describe('the flyout Auto control by state', () => {
     const { user, seg } = await open(view({ enabled: false, state: 'off' }));
     expect(enabled(await menu(user, seg, /Disabled/))).toEqual({ Start: true, 'Run now': true, Settings: true });
   });
-  /** @req FR:reactor/sweep-driver/status.menu */
+  /**
+   * @req FR:reactor/sweep-driver/status.menu
+   * @req FR:reactor/sweep-driver/status.defaults.label
+   * @req FR:reactor/sweep-driver/status.defaults.state
+   */
   it('3: running shows Running with Pause, Stop and save, Run now, and Settings', async () => {
     const { user, seg } = await open(view());
+    expect(seg.querySelector('.rx-asa')!.textContent).toBe('Auto');
     expect((await menu(user, seg, /Running/)).map((i) => i.textContent)).toEqual(['Pause', 'Stop and save', 'Run now', 'Settings']);
   });
   /** @req FR:reactor/sweep-driver/status.menu */

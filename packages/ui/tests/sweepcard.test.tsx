@@ -469,4 +469,24 @@ describe('the fixes behind the setup button and the quota', () => {
     expect(S.sCpuInfo).toMatch(/limit\.$/);
     expect(S.sMemInfo).toMatch(/limit\.$/);
   });
+  /**
+   * @req FR:reactor/sweep-driver/status.defaults.error
+   * @req FR:reactor/sweep-driver/status.defaults.config
+   * @req FR:reactor/sweep-driver/status.defaults.sections
+   */
+  it('shows the model picker, no error, and Options, Auto-sweep, and Limits when nothing is wrong', async () => {
+    const r = rig();
+    const card = await show(r.h, driver(r.h as never, VIEW));
+    expect(within(row(card)).getByRole('button', { name: /^Model and effort/ })).toBeInTheDocument();
+    expect(within(row(card)).queryByTestId('ai-simple')).toBeNull();
+    expect([...card.querySelectorAll('.rx-sfold')].map((f) => f.getAttribute('aria-label'))).toEqual(expect.arrayContaining(['Options', 'Auto-sweep', 'Limits']));
+  });
+  /** @req FR:reactor/sweep-driver/status.defaults.error */
+  it('puts the detailed error behind Details and shows the simple one for a known scenario', async () => {
+    const r = rig();
+    const card = await show(r.h, driver(r.h as never, { ...VIEW, state: 'waiting', hold: 'check', block: { kind: 'setup', level: 'full', label: 'Fix the AI test', check: 'ai', fix: 'The AI test said: connection refused.' } } as DriverView));
+    expect(within(row(card)).getByTestId('ai-simple')).not.toHaveTextContent('connection refused');
+    await userEvent.setup().click(within(row(card)).getByRole('button', { name: 'Details' }));
+    expect(await screen.findByRole('dialog')).toHaveTextContent('connection refused');
+  });
 });

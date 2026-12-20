@@ -407,6 +407,14 @@ Project Maintainer needs a capacity ring in the left nav so that the load and th
       - **FR:status.state.8** (P1): While setup is needed the icon MUST be a red exclamation when it blocks every AI action, and a yellow warning when it blocks part.
       - **FR:status.state.9** (P1): While the GitHub quota is reached the icon MUST be a yellow warning, and the status stays Running.
       - **FR:status.stack** (P1): When more than one cause applies, the status MUST show the most severe one: error over warning over none.
+      - **FR:status.defaults** (P1): With no cause and Auto-sweep running, the status surfaces MUST show the defaults of the rules below.
+        - **FR:status.defaults.icon** (P1): The left nav Sweep status MUST show no icon, and the ring color MUST always match the icon color.
+        - **FR:status.defaults.count** (P2): The left nav Sweep count MUST be the standard display.
+        - **FR:status.defaults.label** (P1): The flyout Auto label MUST read Auto.
+        - **FR:status.defaults.state** (P1): The flyout Auto state MUST show the current state with a menu of the state-changing actions, Run now, and Settings.
+        - **FR:status.defaults.error** (P1): The Settings Sweep summary MUST show the standard message or error, preferring the simple error for a known scenario and putting the detailed error behind its Details link.
+        - **FR:status.defaults.config** (P1): The right side of the Settings Sweep summary MUST be the model picker.
+        - **FR:status.defaults.sections** (P1): Options, Auto-sweep, and Limits MUST be visible in Settings Sweep.
     - **FR:status.words** (P1): No state label, tip, or name MUST say Held, Waiting, or Busy.
     - **FR:status.tip** (P1): The tip MUST name the base state and add the cause: the meter over its limit, the GitHub quota with its reset time, or the setup action needed.
     - **FR:status.auto** (P1): The Auto control MUST read Auto, then the state with its menu. It MUST show a Sign in button as the state while it runs and sign-in is needed, or while disabled and never signed in, and the required action as the button while setup blocks every AI action.
