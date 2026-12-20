@@ -205,8 +205,8 @@ html:not([data-platform=darwin]) * { scrollbar-width: thin; scrollbar-color: col
 .rx-gh.fui-Button[data-fui-focus-visible]::after, .rx-act.fui-Button[data-fui-focus-visible]::after { display: none; }
 .rx-head { flex: none; display: flex; flex-direction: column; box-sizing: border-box; background: var(--rx-chrome); border-bottom: 1px solid color-mix(in srgb, var(--gen-color-surface-stroke) 60%, transparent); -webkit-app-region: drag; user-select: none; position: relative; z-index: 6; }
 .rx-hrow { display: flex; align-items: center; justify-content: space-between; gap: var(--gen-space-m); height: var(--rx-hh); box-sizing: border-box; padding: 0 var(--gen-space-m); }
-.rx-hs { padding: 0 var(--gen-space-m) var(--gen-space-s); }
-.rx-hs .rx-search { width: 100%; }
+.rx-hs { padding: 0 var(--gen-space-m); }
+
 .rx-rhead { flex: none; display: flex; align-items: center; height: var(--rx-hh); box-sizing: border-box; margin-bottom: var(--gen-space-xs); -webkit-app-region: drag; }
 .rx-rail[data-wide] .rx-rhead { padding-inline-start: var(--gen-space-xs); }
 /* The toggle sits beside the traffic lights while they show (they end at x=70, so the inset is 78px), and at the left edge of the bar when they do not. @req FR:reactor/board-page/look.titlebar.toggle */
@@ -693,3 +693,19 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-md pre { overflow-x: auto; white-space: pre-wrap; }
 .rx-md .fui-Link { white-space: normal; overflow-wrap: anywhere; }
 .rx-osum { display: inline-flex; align-items: center; gap: var(--gen-space-xs); }
+
+/* One horizontal line across the top bar, over the nav, the list, and the browser. @req FR:reactor/board-page/look.header.line */
+.rx-main::after { content: ""; position: absolute; inset-inline: 0; top: var(--rx-hh); height: 1px; background: var(--gen-color-surface-stroke); pointer-events: none; z-index: 7; }
+.rx-head { border-bottom: 0; }
+.rx-tb-wrap { border-bottom: 0; }
+.rx-rhead button { -webkit-app-region: no-drag; }
+/* The command bar under the list title: Refresh list as a split button at the start, and a small search box at the end that grows on focus. @req FR:reactor/board-page/look.header.commandbar */
+.rx-cmdbar { display: flex; align-items: center; justify-content: space-between; gap: var(--gen-space-m); height: 40px; box-sizing: border-box; padding: 0 var(--gen-space-m); }
+.rx-cmdbar .rx-search { flex: 0 1 180px; width: 180px; min-width: 120px; transition: width var(--gen-duration-quick) var(--gen-ease-deliberate), flex-basis var(--gen-duration-quick) var(--gen-ease-deliberate); }
+.rx-cmdbar .rx-search:focus-within { flex-basis: 50ch; width: 50ch; max-width: 70%; }
+.rx-split2 { display: inline-flex; align-items: center; }
+.rx-cb.fui-Button { height: 32px; min-width: 0; padding: 0 var(--gen-space-s); gap: var(--gen-space-xs); color: var(--gen-color-text-secondary); white-space: nowrap; }
+.rx-cb.fui-Button:hover { color: var(--gen-color-text-primary); }
+.rx-cb.fui-Button .fui-Button__icon { font-size: 20px; }
+.rx-split2 .rx-cbm.fui-Button { width: 24px; padding: 0; border-inline-start: 1px solid var(--gen-color-surface-stroke); border-start-start-radius: 0; border-end-start-radius: 0; }
+.rx-split2 .rx-rf.fui-Button { border-start-end-radius: 0; border-end-end-radius: 0; }

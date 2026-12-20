@@ -165,7 +165,8 @@ describe('scope rail', () => {
     expect(r.saves.at(-1)!.act).toBe(true);
     expect(screen.getByRole('button', { name: 'Needs me 2' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Needs me');
-    await user.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(screen.queryByRole('button', { name: 'Clear filters' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Needs me 2' }));
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Reactor');
   });
   /**
@@ -232,6 +233,7 @@ describe('top bar', () => {
     expect(rail().parentElement).toBe(bar.closest('.rx-main'));
     expect(rail().compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(bar.querySelector('.rx-hs') as HTMLElement).getByRole('searchbox', { name: 'Search PRs' })).toBeInTheDocument();
+    expect(bar.querySelector('.rx-hs')).toHaveClass('rx-cmdbar');
     expect(css).toMatch(/--rx-hh: 48px/);
     expect(css).not.toMatch(/--rx-hh: (52|44)px/);
     expect(css).toMatch(/\.rx-head \{[^}]*-webkit-app-region: drag/);
@@ -244,7 +246,7 @@ describe('top bar', () => {
     expect(css).toMatch(/html\[data-platform=win32\][^{]*\.rx-hr[^{]*\{ padding-inline-end: calc\(100vw - env\(titlebar-area-width/);
     expect(css).not.toMatch(/display-mode: fullscreen/);
     expect(css).not.toMatch(/\.rx-wtb/);
-    expect(screen.getByRole('button', { name: 'Refresh' })).toHaveClass('rx-hb');
+    expect(screen.getByRole('button', { name: 'Refresh' })).toHaveClass('rx-cb');
   });
   /**
    * @req FR:reactor/board-page/look.header.nav
@@ -289,11 +291,11 @@ describe('top bar', () => {
     expect(screen.queryByText('Catalyst')).toBeNull();
   });
   /** @req FR:reactor/board-page/state.refresh */
-  it('shows Refresh as an icon and no Run button', async () => {
+  it('shows Refresh list as an icon with its label and no Run button', async () => {
     const r = shell({ actions: async () => ({ actions: [], comments: [] }) });
     await show(r);
     expect(screen.queryByRole('button', { name: /^Run/ })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Refresh' }).textContent).toBe('');
+    expect(screen.getByRole('button', { name: 'Refresh' }).textContent).toBe('Refresh list');
   });
   /** @req FR:reactor/board-page/state.age.place */
   it('shows the as-of age beside Refresh only when the queue is over 10 minutes old', async () => {
@@ -351,7 +353,8 @@ describe('settings view', () => {
     await show(shell());
     await user.click(within(rail()).getByRole('button', { name: 'Settings' }));
     await screen.findByRole('main', { name: 'Settings' });
-    expect(screen.getByRole('button', { name: 'Refresh' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Refresh' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Toggle the browser pane' })).toBeNull();
     expect(within(rail()).getByRole('button', { name: 'Core 3' })).toHaveAttribute('inert');
     expect(within(rail()).getByRole('button', { name: 'Settings' })).not.toHaveAttribute('inert');
     expect(screen.getByRole('searchbox', { name: 'Search settings' })).toBeEnabled();
@@ -647,7 +650,7 @@ describe('header icons', () => {
   it('draws every header icon as a native 20px glyph, never a scaled 16px one', async () => {
     await show(shell());
     const bar = screen.getByRole('banner');
-    const icons = [...bar.querySelectorAll('.rx-hb svg, .rx-xs svg')];
+    const icons = [...bar.querySelectorAll('.rx-hb svg, .rx-cb:not(.rx-cbm) svg')];
     expect(icons.length).toBeGreaterThanOrEqual(1);
     for (const s of icons) expect(s.getAttribute('viewBox'), s.closest('button')?.getAttribute('aria-label') ?? '').toBe('0 0 20 20');
   });
@@ -671,5 +674,30 @@ describe('header icons', () => {
   /** @req FR:reactor/board-page/look.header.focus */
   it('shows the focus ring of a header control only for keyboard focus', () => {
     expect(css).toMatch(/\.rx-head \.fui-Button:focus:not\(:focus-visible\)[^{]*\{ outline: none; box-shadow: none; \}/);
+  });
+});
+
+describe('command bar', () => {
+  /** @req FR:reactor/board-page/look.header.commandbar */
+  it('has no filter-clear button and a small search box that grows on focus', async () => {
+    await show(shell());
+    expect(screen.queryByRole('button', { name: 'Clear filters' })).toBeNull();
+    expect(css).toMatch(/\.rx-cmdbar \.rx-search \{[^}]*width: 180px/);
+    expect(css).toMatch(/\.rx-cmdbar \.rx-search:focus-within \{[^}]*width: 50ch/);
+  });
+  /** @req FR:reactor/board-page/look.header.line */
+  it('draws one line across the nav, the list, and the browser, and keeps the nav toggle clickable', () => {
+    expect(css).toMatch(/\.rx-main::after \{[^}]*top: var\(--rx-hh\)/);
+    expect(css).toMatch(/\.rx-rhead button \{ -webkit-app-region: no-drag; \}/);
+    expect(css).toMatch(/\.rx-head \{ border-bottom: 0; \}/);
+  });
+  /** @req FR:reactor/board-page/look.header.refresh.all */
+  it('offers Refresh all in the split menu, and it runs the sweep like Run now', async () => {
+    const user = userEvent.setup();
+    const sweepNow = vi.fn(async () => ({}));
+    await show(shell({ sweepNow, driver: async () => ({ enabled: true, state: 'running', capacity: { binding: 'sessions', meters: [{ kind: 'sessions', used: 0, limit: 3 }] }, runs: [] }) } as never));
+    await user.click(await screen.findByRole('button', { name: 'More ways to refresh' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Refresh all' }));
+    expect(sweepNow).toHaveBeenCalled();
   });
 });

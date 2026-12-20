@@ -809,8 +809,11 @@ Project Maintainer needs the page to look like every Genesis app so that it foll
   - **FR:look.header.list** (P1): The list header MUST sit above the list and show the view title, such as `Allyte` or `Needs me`, with the count and the updated time to its right, then Refresh.
     - **FR:look.header.list.meta** (P2): The count and the updated time MUST be smaller and muted.
     - **FR:look.header.list.age** (P2): The updated time MUST turn yellow only when the queue is more than 10 minutes old.
-    - **FR:look.header.list.clear** (P2): The list header MUST show a filter-clear button only while a filter is on.
-  - **FR:look.header.search** (P1): The search box MUST sit in the list header, under the title, aligned with the list.
+    - ~~**FR:look.header.list.clear**~~: [removed: the filter chips remove each filter] The list header MUST show a filter-clear button only while a filter is on.
+  - **FR:look.header.search** (P1): The list header MUST hold a command bar under the title, with Refresh list at its start and a small search box at its end.
+    - **FR:look.header.commandbar** (P2): The search box MUST be about 180px wide and grow to fit about 50 characters while it has focus; the command bar MUST hold `Refresh list` (icon and label) as a split button.
+    - **FR:look.header.refresh.all** (P2): The split menu MUST offer `Refresh all`, which runs the sweep now, the same as Run now in the Sweep flyout.
+  - **FR:look.header.line** (P2): One horizontal line MUST run across the top bar over the nav, the list, and the browser; the nav toggle MUST stay clickable in the native window; Settings and Monitoring MUST hide Refresh and the browser toggle and keep the nav.
   - **FR:look.header.tools** (P2): The end of the list header MUST hold Notifications, the Sweep control, and the More menu while the nav is not expanded, then the browser toggle.
   - **FR:look.header.height** (P2): The nav, list, and browser header rows MUST share one height of 48px on every platform, so every icon, title, and the macOS traffic lights share one vertical center line, and the row MUST be a drag region whose controls are not.
   - **FR:look.header.icons** (P2): Header buttons MUST be 32px hit targets with 8px between them and native 20px glyphs, never a scaled 16px glyph, including the browser header (back, forward, external, More) and the filter-clear button; the glyphs MUST be muted until hover, and the PR and Server toggle of the browser header MUST be 32px tall.

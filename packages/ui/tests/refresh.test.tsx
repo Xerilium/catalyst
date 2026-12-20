@@ -12,13 +12,14 @@ const clickRefresh = async () => { await userEvent.setup().click(screen.getByRol
 
 describe('refresh place and scope', () => {
   // @req FR:reactor/board-page/state.refresh.place
-  it('sits after the title in the left group, once, and not in the right group', async () => {
+  it('sits once, as a split button at the start of the command bar, with its label', async () => {
     await show(rig([mk(1, 'approval')], {}, {}, { act: vi.fn(async () => result({})) }));
     const btns = screen.getAllByRole('button', { name: 'Refresh' });
     expect(btns).toHaveLength(1);
-    expect(btns[0]!.closest('.rx-hl')).not.toBeNull();
-    expect(btns[0]!.closest('.rx-hr')).toBeNull();
-    expect(btns[0]!.closest('.rx-hl')!.querySelector('.rx-ttl')!.compareDocumentPosition(btns[0]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(btns[0]!.closest('.rx-cmdbar')).not.toBeNull();
+    expect(btns[0]!.closest('.rx-head')).not.toBeNull();
+    expect(btns[0]!.textContent).toBe('Refresh list');
+    expect(btns[0]!.closest('.rx-split2')).not.toBeNull();
   });
   // @req FR:reactor/board-page/state.refresh.scope
   it('refreshes the whole board with no filter, and only the PRs of the view with a filter', async () => {
