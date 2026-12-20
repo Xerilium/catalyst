@@ -791,7 +791,12 @@ describe('keys', () => {
     expect(css).toMatch(/\.rx-row:focus-visible \{[^}]*outline: 2px solid/);
     expect(css).toMatch(/\.rx-row\[data-active\] \{[^}]*background: var\(--rx-sel\)/);
     expect(css).not.toMatch(/\.rx-page \{[^}]*max-width/);
-    expect(css).toMatch(/\.rx-hb\.fui-Button \{ height: 32px; min-height: 32px/);
+    expect(css).toMatch(/\.rx-hb\.fui-Button \{ height: 36px; min-height: 36px/);
+    // The header icons are 20px, and the PR and Server toggle is as tall as the buttons. @req FR:reactor/board-page/look.header.icons
+    expect(css).toMatch(/\.rx-head \.fui-Button__icon, \.rx-tb \.fui-Button__icon \{ font-size: 20px; \}/);
+    expect(css).toMatch(/\.rx-hi\.fui-Button \{ width: 36px; min-width: 36px;/);
+    expect(css).toMatch(/\.rx-tbb\.fui-Button \{[^}]*width: 36px[^}]*height: 36px/);
+    expect(css).toMatch(/\.rx-pvtabs \.rx-segb \{[^}]*height: 32px/);
     expect(css).toMatch(/\.rx-rl \{[^}]*gap: var\(--gen-space-s\); padding: 6px var\(--gen-space-xs\); min-height: 32px; align-items: baseline/);
     expect(css).toMatch(/\.rx-rows \{ display: grid; grid-template-columns: 24px 24px 3\.6rem 20px minmax\(0, 9ch\) minmax\(0, 1fr\) 7rem 4rem auto;/);
     expect(css).toMatch(/rotate\(90deg\)/);

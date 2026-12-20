@@ -166,7 +166,7 @@ html:not([data-platform=darwin]) * { scrollbar-width: thin; scrollbar-color: col
 .rx-div:hover, .rx-div:focus-visible { background: linear-gradient(to right, transparent 3px, var(--gen-color-brand-50) 3px, var(--gen-color-brand-50) 5px, transparent 5px); outline: none; }
 .rx-tb-wrap { position: relative; flex: none; border-bottom: 1px solid var(--gen-color-surface-stroke); background: var(--gen-color-surface-1); }
 .rx-tb { display: flex; align-items: center; gap: var(--gen-space-xs); height: var(--rx-hh); padding: 0 var(--gen-space-s); box-sizing: border-box; }
-.rx-tbb.fui-Button { flex: none; width: 28px; min-width: 28px; height: 28px; padding: 0; }
+.rx-tbb.fui-Button { flex: none; width: 36px; min-width: 36px; height: 36px; padding: 0; }
 .rx-pill { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: var(--gen-space-xs); height: 28px; padding: 0 2px 0 var(--gen-space-xs); font-size: var(--gen-type-caption1-size); }
 .rx-gh { flex: none; color: var(--gen-color-text-primary); }
 .rx-csep { flex: none; margin: 0 var(--gen-space-xs); color: var(--gen-color-text-secondary); }
@@ -221,8 +221,9 @@ html[data-shell=native][data-platform=darwin] body, html[data-shell=native][data
 .rx-hl, .rx-hr { display: flex; align-items: center; gap: var(--gen-space-s); min-width: 0; }
 .rx-hr { justify-content: flex-end; }
 .rx-head button, .rx-head a, .rx-head input, .rx-head label, .rx-rail, .rx-tb-wrap button { -webkit-app-region: no-drag; }
-.rx-hb.fui-Button { height: 32px; min-height: 32px; cursor: default; }
-.rx-hi.fui-Button { width: 32px; min-width: 32px; padding: 0; }
+.rx-hb.fui-Button { height: 36px; min-height: 36px; cursor: default; }
+.rx-head .fui-Button__icon, .rx-tb .fui-Button__icon { font-size: 20px; }
+.rx-hi.fui-Button { width: 36px; min-width: 36px; padding: 0; }
 .rx-hb.fui-Button[aria-pressed=true] { color: var(--gen-color-brand-50); }
 .rx-xs.fui-Button { width: 24px; min-width: 24px; height: 24px; }
 .rx-ttl { display: flex; align-items: baseline; gap: var(--gen-space-s); min-width: 0; line-height: 18px; }
@@ -644,6 +645,7 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-hrf .rx-rfpop { right: auto; left: 0; }
 .fui-DialogActions .fui-Button { flex: none; }
 .rx-pvtabs { flex: none; }
+.rx-pvtabs .rx-segb { height: 32px; font-size: var(--gen-type-body1-size); }
 
 /* The address bar of the Server tab sits under the PR header. @req FR:reactor/app/pane.server.bar */
 .rx-sbar { display: flex; padding: 0 var(--gen-space-s) var(--gen-space-xs); }

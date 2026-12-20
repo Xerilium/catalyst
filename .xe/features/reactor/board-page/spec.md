@@ -798,7 +798,7 @@ Project Maintainer needs the page to look like every Genesis app so that it foll
   - **FR:look.titlebar.title** (P2): Top bar MUST show the scope in force as its title, such as `Needs me`, and under it `n of N open`, with no eyebrow and no count row on the board
   - ~~**FR:look.titlebar.layout**~~: [deprecated: FR:look.header.list] Top bar MUST hold the rail toggle and title at the left, the search box in the center, and Refresh, Run, and the pane toggle at the right
   - **FR:look.titlebar.height** (P2): Top bar MUST be 52px tall on macOS and 48px tall on Windows, and a drag region whose controls are not
-  - **FR:look.titlebar.controls** (P3): Controls in the top bar MUST be 32px tall
+  - ~~**FR:look.titlebar.controls**~~: [deprecated: FR:look.header.icons] Controls in the top bar MUST be 32px tall
   - ~~**FR:look.titlebar.toggle**~~: [deprecated: FR:look.header.nav] Top bar MUST place the navigation toggle beside the traffic lights while they show, and at the left edge of the bar when they do not (full screen on macOS, and Windows), and on Windows MUST put it before the Menu button
   - **FR:look.titlebar.windows** (P2): Top bar MUST end clear of the Windows window controls, and show no second title strip, with the traffic lights centered in it
 
