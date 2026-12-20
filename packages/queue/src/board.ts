@@ -334,7 +334,7 @@ export function detailOf(pr: QueueFacts, ctx: RuleCtx, group: GroupId, s: SavedF
       items: r?.items?.map((i) => words(i, 9)),
       context: cut(r?.context, 19), problem: cut(r?.problem, 19), proposal: proposal ?? (longAsk ? cut(rawAsk, 19) : undefined),
       ask: answered || (longAsk && !proposal) ? undefined : cut(rawAsk, 19),
-      steps: r?.steps, server: r?.server, serverState: r?.serverState, serverStartedAt: r?.serverStartedAt, serverNote: r?.serverNote, noTestPlan: r?.noTestPlan ? true : undefined, holder: r?.holder, eta: (group === 'unreviewed' || group === 'review') && !r?.verdict ? formatEta(r?.eta) : undefined,
+      steps: r?.steps, server: r?.server, serverState: r?.serverState, serverStartedAt: r?.serverStartedAt, ack: r?.ack, serverNote: r?.serverNote, noTestPlan: r?.noTestPlan ? true : undefined, holder: r?.holder, eta: (group === 'unreviewed' || group === 'review') && !r?.verdict ? formatEta(r?.eta) : undefined,
       pending: s.action && !s.snoozed ? { kind: s.action.kind, at: s.action.at } : s.comment ? { kind: 'comment', at: s.comment.at } : undefined,
       // The page titles the Snoozed group by this end. @req FR:reactor/queue/groups.snoozed.until
       snoozedUntil: s.snoozed ? s.action?.until : undefined,

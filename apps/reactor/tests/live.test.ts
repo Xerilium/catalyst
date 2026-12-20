@@ -35,6 +35,70 @@ function rig(o: { files?: Record<string, string>; body?: string; limit?: number;
   return { deps, hist, live: createLive(deps), procs, cleaned, timers, setBoard: (rows: QueueRow[]) => { board = list(rows); } };
 }
 
+const withDetail = (r: QueueRow, d: Partial<NonNullable<QueueRow['detail']>>): QueueRow => ({ ...r, detail: { ...r.detail!, ...d } });
+
+describe('a PR with a server gets a fix-up', () => {
+  const body = '## Test plan\n- [ ] Open the page';
+  // @req FR:reactor/sweep-driver/live.keep
+  // @req FR:reactor/sweep-driver/live.priority
+  it('keeps its server and slot while a comment or action of the owner is pending, and no other PR takes the slot', async () => {
+    const r = rig({ body });
+    await r.live.tick();
+    r.procs[0]!.emit('Local: http://localhost:5173/\n');
+    // The owner comments: the PR sits in Pending, and the other PR is listed first.
+    r.setBoard([row(2), withDetail(row(1, 'pending'), { pending: { kind: 'comment', at: 'x' } })]);
+    await r.live.tick();
+    expect(r.procs).toHaveLength(1);
+    expect(r.procs[0]!.killed).toBe(false);
+    expect(r.live.servers().map((s) => [s.key, s.state])).toEqual([['o/r#1', 'running'], ['o/r#2', 'queued']]);
+    // The comment is done: the PR is back, with the same server.
+    r.setBoard([row(1), row(2)]);
+    await r.live.tick();
+    expect(r.procs).toHaveLength(1);
+    expect(r.live.servers()[0]).toMatchObject({ key: 'o/r#1', state: 'running', url: 'http://localhost:5173/' });
+  });
+  // @req FR:reactor/sweep-driver/live.keep
+  it('stops the server of a PR the owner marks done', async () => {
+    const r = rig({ body });
+    await r.live.tick();
+    r.setBoard([withDetail(row(1, 'pending'), { pending: { kind: 'done', at: 'x' } })]);
+    await r.live.tick();
+    expect(r.procs[0]!.killed).toBe(true);
+    expect(r.live.servers()).toEqual([]);
+  });
+  // @req FR:reactor/sweep-driver/live.restart
+  // @req FR:reactor/sweep-driver/live.ack
+  it('restarts the server on the new commit in the same slot, and acknowledges the fix on the PR', async () => {
+    const r = rig({ body });
+    r.setBoard([withDetail(row(1), { head: 'aaaaaaa1' }), row(2)]);
+    await r.live.tick();
+    r.procs[0]!.emit('Local: http://localhost:5173/\n');
+    expect(r.live.servers()[0]).toMatchObject({ key: 'o/r#1', head: 'aaaaaaa1' });
+    r.setBoard([withDetail(row(1, 'pending'), { head: 'bbbbbbb2', pending: { kind: 'comment', at: 'x' } }), row(2)]);
+    await r.live.tick();
+    expect(r.procs[0]!.killed).toBe(true);
+    expect(r.procs).toHaveLength(2);
+    expect(r.live.servers().map((s) => [s.key, s.state, s.head]).sort()).toEqual([['o/r#1', 'starting', 'bbbbbbb2'], ['o/r#2', 'queued', undefined]]);
+    const rep = r.live.reports().get('https://github.com/o/r/pull/1');
+    expect(rep?.ack?.text).toBe('Your fix is in: the PR moved to bbbbbbb, and the server restarted on it.');
+    // The comment run ends: the fix ack stays, and the PR leaving the group drops it.
+    r.live.acked('o/r#1', 'Your comment was handled.');
+    expect(r.live.reports().get('https://github.com/o/r/pull/1')?.ack?.text).toMatch(/Your fix is in/);
+    r.setBoard([row(2)]);
+    await r.live.tick();
+    expect(r.live.reports().get('https://github.com/o/r/pull/1')).toBeUndefined();
+  });
+  // @req FR:reactor/sweep-driver/live.ack
+  it('acknowledges a handled comment on a PR with a server', async () => {
+    const r = rig({ body });
+    await r.live.tick();
+    r.setBoard([withDetail(row(1, 'pending'), { pending: { kind: 'comment', at: 'x' } })]);
+    await r.live.tick();
+    r.live.acked('o/r#1', 'Your comment was handled.');
+    expect(r.live.reports().get('https://github.com/o/r/pull/1')?.ack).toMatchObject({ text: 'Your comment was handled.' });
+  });
+});
+
 describe('live test servers', () => {
   // @req FR:reactor/sweep-driver/live.started
   it('stamps the start time of a server', async () => {

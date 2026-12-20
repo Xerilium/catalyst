@@ -11,7 +11,7 @@ import type { LiveSteps } from './driver/steps';
 export type ServerState = 'starting' | 'running' | 'queued' | 'blocked';
 
 /** The state of the dev server of one PR. */
-export interface LiveServer { key: string; state: ServerState; url?: string; note?: string; steps?: string[]; noTestPlan?: boolean; /** When the server began to start, ISO. @req FR:reactor/sweep-driver/live.started */ startedAt?: string; /** The AI found no UI change: the reason. @req FR:reactor/sweep-driver/live.steps.none */ noLiveTest?: string }
+export interface LiveServer { key: string; state: ServerState; url?: string; note?: string; steps?: string[]; noTestPlan?: boolean; /** When the server began to start, ISO. @req FR:reactor/sweep-driver/live.started */ startedAt?: string; /** The commit the server runs. @req FR:reactor/sweep-driver/live.restart */ head?: string; /** The AI found no UI change: the reason. @req FR:reactor/sweep-driver/live.steps.none */ noLiveTest?: string }
 
 export interface ServerProc { pid?: number; onOutput(cb: (text: string) => void): void; onExit(cb: (code: number | null) => void): void; kill(): Promise<void> }
 
@@ -109,6 +109,8 @@ export interface Live {
   /** The state of each PR, as reports the board reads. */
   reports(): Map<string, PrReport>;
   servers(): LiveServer[];
+  /** Tells the PR list that the owner's comment or fix was handled. @req FR:reactor/sweep-driver/live.ack */
+  acked(key: string, text: string): void;
 }
 
 export function createLive(d: LiveDeps): Live {
@@ -116,9 +118,12 @@ export function createLive(d: LiveDeps): Live {
   const procs = new Map<string, { proc: ServerProc; cleanup(): Promise<void>; cancel?: () => void }>();
   const names = () => d.values()['queue.names'];
   let ticking: Promise<void> | undefined;
+  const acks = new Map<string, { at: string; text: string }>();
+  /** The PRs that sit in Pending with a server; an earlier ack goes when a PR enters it. */
+  const held = new Set<string>();
   // The board reads the reports, so a change tells the host once, and a pass that changes nothing tells it nothing.
   let shown = '';
-  const publish = () => { const s = JSON.stringify([...state.values()]); if (s !== shown) { shown = s; d.changed?.(); } };
+  const publish = () => { const s = JSON.stringify([[...state.values()], [...acks]]); if (s !== shown) { shown = s; d.changed?.(); } };
 
   const release = async (k: string) => {
     const p = procs.get(k);
@@ -131,7 +136,7 @@ export function createLive(d: LiveDeps): Live {
   const fail = async (k: string, note: string) => { const s = state.get(k); if (s) state.set(k, { ...s, state: 'blocked', note }); d.log('live.blocked', { key: s?.key, note }); if (s) d.history?.({ key: s.key, kind: 'check', action: 'live', what: 'Live test server start', outcome: 'failed', cause: note }); await release(k); publish(); };
 
   /** Starts the server of one PR; every failure ends as a plain note on the row. */
-  const start = async (key: string): Promise<void> => {
+  const start = async (key: string, head?: string): Promise<void> => {
     const k = lc(key);
     const label = prLabel(key, names());
     const [repo = '', n = ''] = key.split('#');
@@ -147,7 +152,7 @@ export function createLive(d: LiveDeps): Live {
       } else if (got?.error) { state.set(k, { key, state: 'blocked', note: `Reactor could not write the test steps of ${label}: ${got.error}` }); return; }
       else { d.steps.want(key); state.set(k, { key, state: 'queued', note: `Reactor is writing the test steps of ${label} before it starts the server.` }); return; }
     }
-    state.set(k, { key, state: 'starting', startedAt: (d.now?.() ?? new Date()).toISOString(), ...(steps.length ? { steps } : { noTestPlan: true }) });
+    state.set(k, { key, state: 'starting', startedAt: (d.now?.() ?? new Date()).toISOString(), ...(head ? { head } : {}), ...(steps.length ? { steps } : { noTestPlan: true }) });
     const tree = await d.prepare(key).catch(() => undefined);
     if (!tree) { state.set(k, { ...state.get(k)!, state: 'blocked', note: `Reactor could not check out ${label}.` }); return; }
     procs.set(k, { proc: { onOutput: () => undefined, onExit: () => undefined, kill: async () => undefined }, cleanup: tree.cleanup });
@@ -180,16 +185,32 @@ export function createLive(d: LiveDeps): Live {
     tick() {
       // Two passes never overlap: a second call waits for the first.
       const run = async () => {
-        const rows = (d.board()?.rows ?? []).filter((r) => r.group && LIVE_GROUPS.has(r.group));
+        const all = d.board()?.rows ?? [];
+        const active = (k: string) => { const s = state.get(k)?.state; return s === 'running' || s === 'starting'; };
+        // A PR with an active server keeps it while an action or a saved comment of the owner is on the PR: the PR then sits in Pending. @req FR:reactor/sweep-driver/live.keep
+        const rows = all.filter((r) => r.group && (LIVE_GROUPS.has(r.group) || (r.group === 'pending' && r.detail?.pending?.kind !== 'done' && active(lc(`${r.repo}#${r.number}`)))));
+        for (const r of rows) { const k = lc(`${r.repo}#${r.number}`); if (r.group === 'pending') { if (!held.has(k)) { held.add(k); acks.delete(k); } } else held.delete(k); }
+        const heads = new Map(rows.map((r) => [lc(`${r.repo}#${r.number}`), r.detail?.head] as const));
+        // The PRs that have a server come first, so a new start never takes their slot. @req FR:reactor/sweep-driver/live.priority
+        rows.sort((a, b) => Number(active(lc(`${b.repo}#${b.number}`))) - Number(active(lc(`${a.repo}#${a.number}`))));
         const want = new Map(rows.map((r) => [lc(`${r.repo}#${r.number}`), `${r.repo}#${r.number}`] as const));
         // A PR that left the group stops its server and drops its state. @req FR:reactor/sweep-driver/live.stop
-        for (const k of [...state.keys()]) if (!want.has(k)) { d.steps?.drop(state.get(k)!.key); await release(k); state.delete(k); }
+        for (const k of [...state.keys()]) if (!want.has(k)) { d.steps?.drop(state.get(k)!.key); await release(k); state.delete(k); acks.delete(k); }
         const used = () => [...state.values()].filter((s) => s.state === 'starting' || s.state === 'running').length;
         for (const [k, key] of want) {
           const cur = state.get(k);
+          const head = heads.get(k);
+          // The PR moved to a new commit: the server rebuilds on it and keeps its slot. @req FR:reactor/sweep-driver/live.restart
+          if (cur && (cur.state === 'running' || cur.state === 'starting') && head && cur.head && head !== cur.head) {
+            await release(k);
+            state.delete(k);
+            acks.set(k, { at: (d.now?.() ?? new Date()).toISOString(), text: `Your fix is in: the PR moved to ${head.slice(0, 7)}, and the server restarted on it.` });
+            await start(key, head);
+            continue;
+          }
           if (cur && cur.state !== 'queued') continue;
           if (used() >= d.limit()) { state.set(k, { key, state: 'queued', note: `Waiting for a free server. ${d.limit()} at a time.` }); continue; }
-          await start(key);
+          await start(key, head);
         }
       };
       ticking = (ticking ?? Promise.resolve()).then(run, run).then(publish).finally(() => { ticking = undefined; });
@@ -197,11 +218,12 @@ export function createLive(d: LiveDeps): Live {
     },
     async stop() { for (const k of [...procs.keys()]) await release(k); state.clear(); },
     servers: () => [...state.values()],
+    acked(key, text) { if (state.has(lc(key)) && !acks.has(lc(key))) { acks.set(lc(key), { at: (d.now?.() ?? new Date()).toISOString(), text }); publish(); } },
     reports() {
       const out = new Map<string, PrReport>();
       for (const s of state.values()) {
         const [repo = '', n = ''] = s.key.split('#');
-        out.set(`https://github.com/${lc(repo)}/pull/${n}`, { owner: 'me', pinned: true, serverState: s.state, ...(s.url ? { server: s.url } : {}), ...(s.startedAt ? { serverStartedAt: s.startedAt } : {}), ...(s.note ? { serverNote: s.note } : {}), ...(s.steps ? { steps: s.steps } : {}), ...(s.noTestPlan ? { noTestPlan: true } : {}) });
+        out.set(`https://github.com/${lc(repo)}/pull/${n}`, { owner: 'me', pinned: true, serverState: s.state, ...(s.url ? { server: s.url } : {}), ...(s.startedAt ? { serverStartedAt: s.startedAt } : {}), ...(acks.get(lc(s.key)) ? { ack: acks.get(lc(s.key))! } : {}), ...(s.note ? { serverNote: s.note } : {}), ...(s.steps ? { steps: s.steps } : {}), ...(s.noTestPlan ? { noTestPlan: true } : {}) });
       }
       return out;
     },

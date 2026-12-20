@@ -286,7 +286,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     dispatcher,
     comments: {
       list: () => (mock ? [] : actions.get().comments),
-      consume: (c) => { if (actions.get().comments.some((x) => x.key === c.key && x.at === c.at)) actions.clearComment(c.key); },
+      consume: (c) => { live.acked(c.key, 'Your comment was handled.'); if (actions.get().comments.some((x) => x.key === c.key && x.at === c.at)) actions.clearComment(c.key); },
     },
     // The quota GitHub reported last: held, or under a tenth left of any resource until its reset. @req FR:reactor/sweep-driver/quick.cap.rate
     signingIn: () => signIn.running(),

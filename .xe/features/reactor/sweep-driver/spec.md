@@ -164,6 +164,10 @@ Project Maintainer needs each Review, Sweep, Assist, and Autopilot request and e
   - **FR:live.address** (P1): Host MUST answer the address of a live-test server as one the pane can open: with no colour codes from the output, and `localhost` in place of `0.0.0.0`, so the Server tab opens
   - **FR:live.started** (P2): Host MUST report when each live-test server began to start, as an ISO time, in the flyout servers and the row detail, so the page shows how long it has been starting
   - **FR:live.steps.none** (P1): When the session finds that the diff changes no UI behavior, Host MUST start no server and MUST raise a `No live test needed` Needs decision with the reason; the owner Assist on it MUST settle it with no AI session, and Host MUST NOT raise it again
+  - **FR:live.keep** (P1): A PR with a running or starting live-test server MUST keep it while an action or a saved comment of the owner is on the PR (it then sits in Pending), whatever the action but Mark done; the server stops only when the PR leaves for another reason
+  - **FR:live.priority** (P1): A PR that has a live-test server MUST hold its slot before any new start: PRs with a server are handled first in each pass, so no other PR takes the slot
+  - **FR:live.restart** (P1): When the PR moves to a new commit, Host MUST stop its server and start it again on the new commit in the same slot, with no other start between
+  - **FR:live.ack** (P2): Host MUST acknowledge on the PR row (`ack` with a plain `text`) that the fix or comment of the owner was handled: the new commit and the restart, or that the comment was handled; the ack goes when the PR leaves the group or a new action begins
 - **FR:run.lock** (P1): Host MUST run the driver in one process per user, with a lock in `~/.xe/reactor/host.lock` that holds the pid
   - **FR:run.lock.stale** (P2): Host MUST take a lock whose pid no longer runs
   - **FR:run.lock.held** (P1): Host MUST show the state `held` with the reason while another host holds the lock, and start no run
