@@ -105,7 +105,7 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
 - **FR:groups.autopilot** (P1): Needs Autopilot: Queue MUST place the owner's PR in one of four leaves, tried in this order, when all of these hold:
   - It lacks the Autopilot label
   - It is not paused and not in live test
-  - **FR:groups.autopilot.off** (P1): Queue MUST place the owner's PR here also when its repo does not support Autopilot (`FR:groups.autopilot.repo`), and the row MUST carry the reason `Autopilot isn't available in this repo.`
+  - **FR:groups.autopilot.off** (P1): Queue MUST place the owner's non-draft PR in Needs decision, not here, when its repo does not support Autopilot (`FR:groups.autopilot.repo`) and the PR lacks the label, because the owner decides and merges it, and the row MUST carry the reason `Autopilot isn't available in this repo.`
   - **FR:groups.autopilot.draft** (P1): Draft: the PR is a draft
     - **FR:groups.autopilot.draft.mine** (P1): Queue MUST place every draft PR of the owner here, with or without the Autopilot label and whether or not its repo supports Autopilot, unless a snooze, a queued action, a pause, a decision, or a forced group above places it
   - **FR:groups.autopilot.attention** (P1): Needs attention: the PR has an open thread the owner started, a failing check, or a merge conflict

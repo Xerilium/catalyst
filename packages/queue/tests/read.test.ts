@@ -142,11 +142,11 @@ describe('readQueue Autopilot check', () => {
   // @req FR:reactor/github-connection/read.autopilot
   // @req FR:reactor/queue/groups.autopilot.off
   // @req FR:reactor/queue/rows.autopilot
-  it('checks the label of the read repos once, and keeps the owner PR of a repo without it in Needs Autopilot', async () => {
+  it('checks the label of the read repos once, and keeps the owner PR of a repo without it in Needs decision', async () => {
     const posts: string[] = [];
     const r = await readQueue(io(fetchFor(false, posts)), { ...loadPolicy(undefined, io(fetchFor(false, []))), user: 'owner' });
     expect(posts.filter((p) => p.includes('label(name: $l)'))).toHaveLength(1);
-    expect(r.list.rows[0]).toMatchObject({ number: 501, group: 'autopilot', autopilotAvailable: false });
+    expect(r.list.rows[0]).toMatchObject({ number: 501, group: 'decision', autopilotAvailable: false });
     const on = await readQueue(io(fetchFor(true, [])), { ...loadPolicy(undefined, io(fetchFor(true, []))), user: 'owner' });
     expect(on.list.rows[0]).toMatchObject({ autopilotAvailable: true });
     expect(on.list.rows[0]?.group).not.toBe('waiting');

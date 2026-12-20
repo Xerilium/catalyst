@@ -395,10 +395,10 @@ describe('board scope and groups from the board', () => {
   // @req FR:reactor/queue/groups.autopilot.off
   // @req FR:reactor/queue/groups.autopilot.repo
   // @req FR:reactor/queue/groups.autopilot.draft
-  it('puts the owner PR in a repo without the Autopilot label in Needs Autopilot, draft or not, with the reason', () => {
+  it('puts the owner PR in a repo without the Autopilot label in Needs decision, and a draft in Needs Autopilot, with the reason', () => {
     for (const draft of [false, true]) {
       const r = buildQueue([fp({ labels: [], draft })], ctx(FOCUS), none).rows[0]!;
-      expect(r.group).toBe(draft ? 'autopilot-draft' : 'autopilot');
+      expect(r.group).toBe(draft ? 'autopilot-draft' : 'decision');
       expect(r.detail?.why).toBe("Autopilot isn't available in this repo.");
     }
   });
