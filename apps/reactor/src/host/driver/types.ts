@@ -216,7 +216,7 @@ export interface DriverView {
   /** The GitHub requests of the last hour and day, and the quota used. @req FR:reactor/sweep-driver/monitor.github */
   github?: import('../github-meter').GithubUse;
   /** While the GitHub quota holds reads and quick runs. @req FR:reactor/sweep-driver/view.quota */
-  quota?: { resetAt: string; detail?: string; /** The quota that hit: `core`, `graphql` or `search`. */ resource?: string; remaining?: number; limit?: number };
+  quota?: { resetAt: string; /** `critical` when the reset is over 15 minutes away or the quota was hit before within the hour. @req FR:reactor/sweep-driver/view.quota.severity */ severity: 'warn' | 'critical'; detail?: string; /** The quota that hit: `core`, `graphql` or `search`. */ resource?: string; remaining?: number; limit?: number };
   /** A setup problem: `full` holds every AI action, `partial` holds one place (such as cloud) and local runs go on. @req FR:reactor/sweep-driver/view.block */
   block?: { kind: 'setup'; level: 'full' | 'partial'; /** The failed check: the id of a preflight check, or `ai` for the AI test. @req FR:reactor/sweep-driver/view.block.check */ check?: 'claude' | 'auth' | 'limits' | 'cloud' | 'ai'; label?: string; fix?: string };
   /** The AI actions queued while Auto-sweep is off and Claude Code is not signed in. @req FR:reactor/sweep-driver/view.aiqueued */

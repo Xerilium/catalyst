@@ -40,6 +40,14 @@ function fakeGitHub(repos: Record<string, FakePr[]>) {
       const q = JSON.parse(init.body!) as { query: string; variables?: { ids?: string[]; q?: string; after?: string | null } };
       if (q.variables?.ids) { log.push(`hydrate ${q.variables.ids.length}`); return res(200, { data: { nodes: q.variables.ids.map(find) } }, { 'x-ratelimit-resource': 'graphql' }); }
       // One search of many repos, 100 PRs a page. @req FR:reactor/github-connection/poll.mass
+      if (q.variables && 'q' in q.variables && !/repo:/.test(String(q.variables.q))) {
+        // The discovery: the repos of the open PRs, 100 PRs a page. @req FR:reactor/github-connection/poll.discover.graphql
+        log.push('search');
+        const all = Object.entries(repos).flatMap(([repo, list]) => list.map((p) => node(repo, p)));
+        const from = Number(q.variables.after ?? 0);
+        const page = all.slice(from, from + 100);
+        return res(200, { data: { search: { issueCount: all.length, pageInfo: { hasNextPage: from + page.length < all.length, endCursor: String(from + page.length) }, nodes: page } } }, { 'x-ratelimit-resource': 'graphql' });
+      }
       if (q.variables && 'q' in q.variables) {
         const names = [...String((q.variables as { q: string }).q).matchAll(/repo:(\S+)/g)].map((m) => m[1]!);
         const all = names.flatMap((r) => (repos[r] ?? []).map((p) => node(r, p)));

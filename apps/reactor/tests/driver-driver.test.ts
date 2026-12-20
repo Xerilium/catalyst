@@ -1972,7 +1972,7 @@ describe('setup block, quota and Run now override', () => {
   it('answers quota while the GitHub quota holds reads, and drops it after the reset', () => {
     let q: { resetAt: string; detail?: string } | undefined = { resetAt: '2026-12-19T13:00:00.000Z', detail: 'GitHub allows few requests until the reset.' };
     const r = rig({ quota: () => q });
-    expect(r.driver.view().quota).toEqual({ resetAt: '2026-12-19T13:00:00.000Z', detail: 'GitHub allows few requests until the reset.' });
+    expect(r.driver.view().quota).toEqual({ resetAt: '2026-12-19T13:00:00.000Z', severity: 'warn', detail: 'GitHub allows few requests until the reset.' });
     q = undefined;
     expect(r.driver.view().quota).toBeUndefined();
   });

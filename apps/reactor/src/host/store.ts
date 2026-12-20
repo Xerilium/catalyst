@@ -105,7 +105,9 @@ export function createStore({ relistFn, read, ttlMs, now, seed, save, refreshCap
         limit = { until: reset.getTime(), message: e instanceof Error ? e.message : 'GitHub rate limit reached.' };
         failedAt = now();
         lastError = undefined;
-        log.write('rate-limit', { until: reset.toISOString(), kept: !!last });
+        // Which limit hit, so the log says whether a quota or a burst limit held the read. @req FR:reactor/github-connection/limit.which
+        const which = (e as { info?: { kind?: string; resource?: string; remaining?: number } }).info;
+        log.write('rate-limit', { until: reset.toISOString(), kept: !!last, ...(which?.kind ? { kind: which.kind } : {}), ...(which?.resource ? { resource: which.resource } : {}), ...(which?.remaining !== undefined ? { remaining: which.remaining } : {}) });
         for (const fn of subs) fn();
         if (last) { try { save?.(view(last.list)); } catch { /* the hold stays in memory */ } return view(last.list); }
       }

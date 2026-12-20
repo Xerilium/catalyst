@@ -42,6 +42,7 @@ Project Maintainer needs to see which step the read is on so that a slow first r
 Project Maintainer needs to see when GitHub stops reads so that a missing queue is never a silent failure.
 
 - **FR:limit.stop** (P1): Reader MUST stop at once when GitHub says the rate limit is used up
+  - **FR:limit.which** (P1): Reader MUST say which limit hit on a rate-limit error: the quota of a resource (`core`, `graphql`, `search`) or a secondary limit (a `Retry-After` header or a secondary-limit message), with the quota left when GitHub reports it
   - **FR:limit.stop.retry** (P1): Reader MUST give up on a rate-limited read without a second try
   - **FR:limit.stop.reset** (P1): Reader MUST report when the quota resets
     - Source: `Retry-After` (seconds or a date), then `X-RateLimit-Reset`; a quarter hour from now when neither is sent
@@ -110,6 +111,7 @@ Project Maintainer needs Reactor to see every update in every repo it reads so t
     - CI runs on a PR of the repo
     - The max interval passed since its last GraphQL read
 - **FR:poll.discover** (P2): Reader MUST search for repos with open PRs once each discovery interval and on each manual refresh
+  - **FR:poll.discover.graphql** (P1): Reader MUST run the discovery by GraphQL search, 100 PRs a page, and never by REST search, whose limit of 30 requests a minute one discovery of this size used up
 - **FR:poll.due** (P1): Reader MUST read only the repos whose next check is due
   - **FR:poll.due.ci** (P1): Reader MUST check a repo with running CI at the expected finish of its earliest running check
     - Expected finish: start of the check plus its learned duration in that repo; 10 minutes when none is learned

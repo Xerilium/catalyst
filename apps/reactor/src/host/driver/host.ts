@@ -230,6 +230,8 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
   // Each read sets the baseline of the runs that ended before it. @req FR:reactor/sweep-driver/auto.handled.baseline
   // The cleanup of the worktrees runs after each board read and reads local data only: no GitHub call. @req FR:reactor/sweep-driver/run.worktree.sweep
   let tidyOn = false;
+  const hits: number[] = [];
+  let lastHeld: string | undefined;
   let tidying = false;
   const tidy = () => {
     if (!tidyOn || tidying || !trees.sweep) return;
@@ -307,7 +309,14 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     // The quota GitHub reported last: held, or under a tenth left of any resource until its reset. @req FR:reactor/sweep-driver/quick.cap.rate
     signingIn: () => signIn.running(),
     github: () => githubMeter(env).view((store as Partial<Pick<HostStore, 'polling'>>).polling?.()?.budget),
-    quota: () => quotaOf((store as Partial<Pick<HostStore, 'polling'>>).polling?.(), Date.now()),
+    quota: () => {
+      const p = (store as Partial<Pick<HostStore, 'polling'>>).polling?.();
+      const t = Date.now();
+      // Each new hold is a hit; a hit within an hour of an earlier one is critical. @req FR:reactor/sweep-driver/view.quota.severity
+      if (p?.heldUntil && Date.parse(p.heldUntil) > t && p.heldUntil !== lastHeld) { lastHeld = p.heldUntil; hits.push(t); }
+      while (hits.length && t - hits[0]! > 60 * 60_000) hits.shift();
+      return quotaOf(p, t, Math.max(0, hits.length - 1));
+    },
     rateLow: () => {
       const p = (store as Partial<Pick<HostStore, 'polling'>>).polling?.();
       if (!p) return undefined;

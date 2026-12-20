@@ -248,6 +248,30 @@ describe('rate limit', () => {
     const err = (await new GitHub('t', f, 0).login().catch((e) => e)) as RateLimitError;
     expect(err.resetAt.getTime() - Date.now()).toBeGreaterThan(100_000);
   });
+  // @req FR:reactor/github-connection/limit.which
+  it('says which limit hit: the quota of a resource, or a burst limit by Retry-After or by its text', async () => {
+    const reset = Math.floor(Date.now() / 1000) + 30;
+    const primary = (await new GitHub('t', async () => ({ ok: false, status: 403, headers: hdr({ 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': String(reset), 'x-ratelimit-resource': 'search' }), json: async () => ({}) }), 0).login().catch((e) => e)) as RateLimitError;
+    expect(primary.info).toEqual({ kind: 'primary', resource: 'search', remaining: 0 });
+    const retry = (await new GitHub('t', async () => ({ ok: false, status: 403, headers: hdr({ 'retry-after': '60', 'x-ratelimit-remaining': '4000', 'x-ratelimit-resource': 'core' }), json: async () => ({}) }), 0).login().catch((e) => e)) as RateLimitError;
+    expect(retry.info).toEqual({ kind: 'secondary', resource: 'core', remaining: 4000 });
+    const text = (await new GitHub('t', async () => ({ ok: false, status: 403, headers: hdr({}), json: async () => ({ message: 'You have exceeded a secondary rate limit.' }) }), 0).login().catch((e) => e)) as RateLimitError;
+    expect(text.info).toEqual({ kind: 'secondary' });
+  });
+  // @req FR:reactor/github-connection/poll.discover.graphql
+  it('finds the repos with open PRs by GraphQL search, never by REST search, and pages past 100', async () => {
+    const urls: string[] = [];
+    const f: Fetch = async (url, init) => {
+      urls.push(url);
+      const after = (JSON.parse(init.body!) as { variables: { after: string | null } }).variables.after;
+      const nodes = after ? [{ repository: { nameWithOwner: 'o/b' } }, { repository: { nameWithOwner: 'O/A' } }] : [{ repository: { nameWithOwner: 'o/a' } }];
+      return { ok: true, status: 200, json: async () => ({ data: { search: { issueCount: 3, pageInfo: { hasNextPage: !after, endCursor: 'c1' }, nodes } } }) };
+    };
+    expect(await new GitHub('t', f, 0, new Map(), 0).searchRepoNames('is:pr is:open user:o')).toEqual(['o/a', 'o/b']);
+    expect(urls).toEqual(['https://api.github.com/graphql', 'https://api.github.com/graphql']);
+    const big: Fetch = async () => ({ ok: true, status: 200, json: async () => ({ data: { search: { issueCount: 1500, pageInfo: { hasNextPage: true }, nodes: [] } } }) });
+    await expect(new GitHub('t', big, 0, new Map(), 0).searchRepoNames('q')).rejects.toThrow(/More than 1000 open PRs/);
+  });
   // @req FR:reactor/github-connection/limit.signal
   it('treats a GraphQL rate limit error as a rate limit', async () => {
     const f: Fetch = async () => ({ ok: true, status: 200, json: async () => ({ errors: [{ type: 'RATE_LIMITED', message: 'API rate limit exceeded' }] }) });

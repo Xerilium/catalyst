@@ -69,6 +69,7 @@ Project Maintainer needs each Review, Sweep, Assist, and Autopilot request and e
 - **FR:view.block** (P1): While a setup check or the AI test fails, Host MUST answer `block` on the driver view: `kind` setup, `level` full when every AI action is held and partial when only a place such as cloud is, a short `label` of the action to take, and the `fix` detail; a sign-in problem stays on `signIn`
 - **FR:view.block.check** (P2): `block` MUST name the failed check in `check`: `claude`, `limits`, `cloud`, or `ai` for the AI test, so the page maps it to its fix
 - **FR:view.quota.detail** (P2): `quota` MUST carry a plain `detail` for a Details link: which GitHub quota hit, its remaining and limit request counts (`resource`, `remaining`, `limit`), and when it resets
+  - **FR:view.quota.severity** (P1): Host MUST give the quota a `severity`: `critical` when its reset is more than 15 minutes away or it was hit again within the hour, and `warn` otherwise
 - **FR:cloud.dir** (P2): Host MUST keep the base clones of cloud runs in one folder, `queue.agent.cloudDir` (an absolute path or one that starts with `~`), default `cloud` in the Reactor folder, and MUST answer it as `cloudDir` (`path`, `default`, `custom`) on the driver view
 - **FR:view.quota** (P1): While the GitHub quota holds reads, Host MUST answer `quota` with its reset time and a plain detail
 - **FR:view.aiqueued** (P2): While Auto-sweep is off and Claude Code is not signed in, Host MUST answer `aiQueued`, the count of AI actions queued

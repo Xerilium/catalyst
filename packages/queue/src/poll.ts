@@ -428,8 +428,8 @@ export async function readFactsPolled(gh: GitHub, poll: Poller, r: PolledRead): 
   if ((force && !scoped) || (!poll.heldUntil(now) && now - poll.discoveredAt >= poll.opts.discoverMs && !(force && scoped))) {
     const plan = searchPlan(r.user, r.owners, r.scope);
     const found = new Map<string, string>();
-    // One search at a time: GitHub allows 30 search requests a minute.
-    for (const [i, { q, who }] of plan.entries()) { onStep({ step: 'list', owner: who, n: i + 1, of: plan.length }); for (const f of await gh.searchLight(q)) found.set(lc(f.repo), f.repo); }
+    // One search at a time, by GraphQL: the REST search allows 30 requests a minute, and one discovery used all of them. @req FR:reactor/github-connection/poll.discover.graphql
+    for (const [i, { q, who }] of plan.entries()) { onStep({ step: 'list', owner: who, n: i + 1, of: plan.length }); for (const name of await gh.searchRepoNames(q)) found.set(lc(name), name); }
     poll.setRepos([...found.values()].filter((x) => !repoExcluded(x, exclude)), now);
     poll.discoveredAt = now;
   }

@@ -15,8 +15,10 @@ const hhmm = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.g
  * GitHub says no more reads until `resetAt`. Never retried.
  * @req FR:reactor/github-connection/limit.stop
  */
+/** Which limit hit: the quota of a resource (`primary`), or a burst or abuse limit (`secondary`). @req FR:reactor/github-connection/limit.which */
+export interface RateLimitInfo { kind: 'primary' | 'secondary'; resource?: string; remaining?: number }
 export class RateLimitError extends Error {
-  constructor(readonly resetAt: Date) { super(`GitHub rate limit reached. Retry at ${hhmm(resetAt)}.`); }
+  constructor(readonly resetAt: Date, readonly info: RateLimitInfo = { kind: 'primary' }) { super(`GitHub rate limit reached. Retry at ${hhmm(resetAt)}.`); }
 }
 export type RunGh = (args: string[]) => Promise<string>;
 
@@ -239,7 +241,9 @@ export class GitHub {
     if (this.stats) { this.stats.requests++; if (res.status === 304) this.stats.notModified++; }
     this.track(h, !!body);
     if (res.status === 304 && known) return { json: known.json, notModified: true };
-    if (isRateLimit(res.status, h) || (await secondaryLimit(res))) throw this.limited(h);
+    const primary = isRateLimit(res.status, h);
+    const burst = !primary && (await secondaryLimit(res));
+    if (primary || burst) throw this.limited(h, burst);
     // The status is safe to report; the request headers are not.
     if (!res.ok) throw new Error(`GitHub request failed (${res.status}).`);
     const json = await res.json();
@@ -355,14 +359,16 @@ export class GitHub {
    * The reset time from `Retry-After` (seconds or an HTTP date) or `X-RateLimit-Reset` (epoch seconds), never before now; a quarter hour when neither is sent.
    * @req FR:reactor/github-connection/limit.stop.reset
    */
-  private limited(h: (n: string) => string | null): RateLimitError {
+  private limited(h: (n: string) => string | null, burst = false): RateLimitError {
     const now = Date.now();
     const raw = h('retry-after');
     const after = Number(raw);
     const dated = raw && !(after > 0) ? Date.parse(raw) : NaN;
     const reset = Number(h('x-ratelimit-reset'));
     const at = after > 0 ? now + after * 1000 : dated > 0 ? dated : reset > 0 ? reset * 1000 : now + 15 * 60_000;
-    return new RateLimitError(new Date(Math.max(at, now)));
+    const remaining = Number(h('x-ratelimit-remaining'));
+    const resource = h('x-ratelimit-resource');
+    return new RateLimitError(new Date(Math.max(at, now)), { kind: burst || after > 0 || dated > 0 ? 'secondary' : 'primary', ...(resource ? { resource } : {}), ...(h('x-ratelimit-remaining') !== null && Number.isFinite(remaining) ? { remaining } : {}) });
   }
 
   async login(): Promise<string> {
@@ -390,6 +396,29 @@ export class GitHub {
       after = s.pageInfo.endCursor;
     }
     return out;
+  }
+
+  /**
+   * The repos with an open PR that matches `q`, by GraphQL search: 100 PRs a page, counted against the GraphQL quota and not the 30 a minute of REST search.
+   * @req FR:reactor/github-connection/poll.discover.graphql
+   */
+  async searchRepoNames(q: string): Promise<string[]> {
+    const names = new Map<string, string>();
+    let after: string | null = null;
+    for (let page = 0; page < SEARCH_CAP / 100; page++) {
+      const wait = this.searchAt + Math.min(this.searchGapMs, 500) - Date.now();
+      if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+      this.searchAt = Date.now();
+      const r = (await this.call('https://api.github.com/graphql', { query: 'query($q: String!, $after: String) { search(query: $q, type: ISSUE, first: 100, after: $after) { issueCount pageInfo { hasNextPage endCursor } nodes { ... on PullRequest { repository { nameWithOwner } } } } }', variables: { q, after } })) as Node;
+      const s = r.data?.search as Node | undefined;
+      if (!s) throw new Error(`GitHub read failed: ${String(r.errors?.[0]?.message ?? 'no data').slice(0, 120)}`);
+      // The search stops at 1000 results; a query with more says so instead of showing a cut list.
+      if (Number(s.issueCount) > SEARCH_CAP) throw new Error(`More than ${SEARCH_CAP} open PRs match one search. Narrow \`queue.owners\`.`);
+      for (const n of nodes(s)) { const name = n?.repository?.nameWithOwner; if (typeof name === 'string' && !names.has(name.toLowerCase())) names.set(name.toLowerCase(), name); }
+      if (!s.pageInfo?.hasNextPage) break;
+      after = String(s.pageInfo.endCursor);
+    }
+    return [...names.values()];
   }
 
   /** Up to 20 `owner/repo` names that match `q`. One read. */

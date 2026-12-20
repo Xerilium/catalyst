@@ -23,9 +23,9 @@ describe('readQueue with a poll state', () => {
   it('reads per repo, and a manual refresh reads the summaries again', async () => {
     const seen: string[] = [];
     const f: Fetch = async (url, init) => {
-      const kind = url.includes('/search/issues') ? 'search' : url.includes('/pulls?state=all') ? 'gate' : init.body?.includes('pullRequests(') ? 'summary' : init.body?.includes('nodes(ids') ? 'hydrate' : init.body?.includes('label(name') ? 'label' : init.body?.includes('labels(first') ? 'flags' : url;
+      const kind = init.body?.includes('search(query') ? 'search' : url.includes('/pulls?state=all') ? 'gate' : init.body?.includes('pullRequests(') ? 'summary' : init.body?.includes('nodes(ids') ? 'hydrate' : init.body?.includes('label(name') ? 'label' : init.body?.includes('labels(first') ? 'flags' : url;
       seen.push(kind);
-      const json = kind === 'search' ? { total_count: 1, items: [{ node_id: 'N', html_url: 'https://github.com/o/a/pull/1', repository_url: 'https://api.github.com/repos/o/a', number: 1, pull_request: {} }] }
+      const json = kind === 'search' ? { data: { search: { issueCount: 1, pageInfo: { hasNextPage: false }, nodes: [{ repository: { nameWithOwner: 'o/a' } }] } } }
         : kind === 'summary' ? { data: { r0: { pullRequests: { pageInfo: { hasNextPage: false }, nodes: [{ id: 'N', url: 'https://github.com/o/a/pull/1', number: 1, updatedAt: 'u', headRefOid: 'h' }] } } } }
         : kind === 'hydrate' ? { data: { nodes: [{ url: 'https://github.com/o/a/pull/1', number: 1, title: 't', repository: { nameWithOwner: 'o/a' }, author: { login: 'me' }, headRefOid: 'h' }] } }
         : kind === 'label' || kind === 'flags' ? { data: {} } : url.includes('check-runs') ? { check_runs: [] } : { statuses: [] };

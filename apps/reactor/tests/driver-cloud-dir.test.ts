@@ -33,6 +33,14 @@ describe('quota detail', () => {
     expect(q).toMatchObject({ resetAt: reset, resource: 'core', remaining: 12, limit: 5000 });
     expect(q.detail).toMatch(/GitHub REST requests: 12 of 5000 left\. Reactor waits to read until .+, when the limit resets\./);
   });
+  // @req FR:reactor/sweep-driver/view.quota.severity
+  it('is a warning when the reset is near and the quota was not hit before, and critical when the reset is over 15 minutes away or it was hit again within the hour', () => {
+    const near = new Date(now + 40_000).toISOString();
+    expect(quotaOf({ budget: {}, heldUntil: near }, now)?.severity).toBe('warn');
+    expect(quotaOf({ budget: {}, heldUntil: near }, now, 1)?.severity).toBe('critical');
+    expect(quotaOf({ budget: {}, heldUntil: reset }, now)?.severity).toBe('critical');
+    expect(quotaOf({ budget: { search: { remaining: 0, limit: 30, resetAt: near } } }, now)?.severity).toBe('warn');
+  });
   it('answers a held read with no count, and nothing for a healthy or an expired quota', () => {
     expect(quotaOf({ budget: {}, heldUntil: reset }, now)?.detail).toMatch(/^GitHub allows few requests\./);
     expect(quotaOf({ budget: { core: { remaining: 4000, limit: 5000, resetAt: reset } } }, now)).toBeUndefined();
