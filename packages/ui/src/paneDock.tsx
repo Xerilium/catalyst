@@ -5,7 +5,7 @@
 import { PrimaryToggle } from './toggles';
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKey, type PointerEvent, type ReactNode } from 'react';
 import type { PageState, QueueRow } from '@xerilium/catalyst-queue/schema';
-import { ArrowClockwise20Regular, ArrowLeft20Regular, ArrowRight20Regular, Bot20Regular, Broom20Regular, Button, ClipboardTaskListLtr20Regular, PortalMountNodeProvider, Dismiss16Regular, Input, LockClosed16Regular, MoreHorizontal20Regular, Open16Regular, Open20Regular, ProgressBar, Spinner, ToggleButton } from './genesis';
+import { PanelRight24Regular, ArrowClockwise24Regular, ArrowLeft24Regular, ArrowRight24Regular, Bot24Regular, Broom24Regular, Button, ClipboardTaskListLtr24Regular, PortalMountNodeProvider, Dismiss16Regular, Input, LockClosed16Regular, MoreHorizontal24Regular, Open16Regular, Open24Regular, ProgressBar, Spinner, ToggleButton } from './genesis';
 import type { QueueHost } from './host';
 import type { Platform } from './platform';
 import { DEFAULT_COLLECTION_ICON, RepoIcon } from './icons';
@@ -181,7 +181,7 @@ export function usePane({ host, saved, save, ready, rows, next, reserve = 0, hid
       {layout.mode === 'overlay' && <div className="rx-scrim" data-testid="pane-scrim" onClick={close} />}
       <aside className="rx-dock" data-testid="pane-dock" data-mode={layout.mode} style={{ width: layout.width }}>
         <Divider win={win} reserve={reserve} width={layout.width} onWidth={(w) => patch({ width: w })} />
-        <Toolbar state={{ ...state, url: state.url || url }} row={current} pane={pane.command} onAct={onAct} />
+        <Toolbar state={{ ...state, url: state.url || url }} address={prAddress} row={current} repos={current ? [...new Set(rows.filter((r) => r.collection === current.collection).map((r) => r.repo))] : []} icons={icons} onFilter={onFilter} pane={pane.command} onAct={onAct} toggle={() => { pane.command({ type: 'close' }); patch({ open: false }); }} />
         {finding && <Find onFind={(text, forward) => pane.command({ type: 'find', text, forward })} onDone={() => { pane.command({ type: 'find', text: '' }); setFinding(false); }} />}
         {notice && <Notice notice={notice} onAllow={(h) => { pane.command({ type: 'allow', host: h }); if (!(savedRef.current.hosts ?? []).includes(h)) patch({ hosts: [...(savedRef.current.hosts ?? []), h] }); }} onRetry={() => pane.command({ type: 'reload' })} onBrowser={() => host.open(url, { external: true })} onDismiss={() => setDismissed(noticeId)} />}
         <div className="rx-slot" ref={slot}>
@@ -297,7 +297,7 @@ function TestDetails({ row, onAct }: { row: QueueRow; onAct?: (row: QueueRow, ki
   const show = pinned || hover;
   return (
     <span className="rx-tdw" ref={box} onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setPinned(false); setHover(false); } }}>
-      <Button size="small" appearance="subtle" className="rx-tbb" icon={<ClipboardTaskListLtr20Regular />} aria-label={S.paneTestDetails} aria-expanded={show} aria-pressed={pinned} title={S.paneTestDetails} onClick={() => setPinned((p) => !p)} />
+      <Button size="small" appearance="subtle" className="rx-tbb" icon={<ClipboardTaskListLtr24Regular />} aria-label={S.paneTestDetails} aria-expanded={show} aria-pressed={pinned} title={S.paneTestDetails} onClick={() => setPinned((p) => !p)} />
       {show && (
         <div className="rx-tdp" role="group" aria-label={S.paneTestDetails}>
           {test.summary && <p className="rx-tds">{test.summary}</p>}
@@ -318,27 +318,49 @@ function TestDetails({ row, onAct }: { row: QueueRow; onAct?: (row: QueueRow, ki
  * @req FR:reactor/app/pane.toolbar.commands
  * @req FR:reactor/app/pane.test.details
  */
-function Toolbar({ state, row, pane, onAct }: { state: PaneState; row?: QueueRow; pane: (c: PaneCommand) => void; onAct?: (row: QueueRow, kind: string) => void }) {
+function Toolbar({ state, address, row, repos, icons, onFilter, pane, onAct, toggle }: { state: PaneState; /** The PR the header names, on either tab. */ address: string; row?: QueueRow; /** Every repo of the row's collection. */ repos: string[]; icons?: Record<string, string>; onFilter?: (repos: string[]) => void; pane: (c: PaneCommand) => void; onAct?: (row: QueueRow, kind: string) => void; /** The pane toggle, at the end of the first row. */ toggle: () => void }) {
   const s = toolbarState(state);
+  const pr = address;
+  const crumb = crumbOf(pr, state.tabs?.active === 'server' ? '' : state.title);
+  // The shell copies the address of the tab shown. @req FR:reactor/app/pane.tab.actions
+  const copy = () => pane({ type: 'copy' });
+  const sep = <span className="rx-csep" aria-hidden>/</span>;
+  const prTitle = crumb?.kind === 'pr' ? crumb.title || row?.title || '' : '';
   const mine = !!row && row.detail?.mine !== false;
   const has = (k: string) => (row?.detail?.flags as string[] | undefined)?.includes(k);
   return (
     <div className="rx-tb-wrap" role="toolbar" aria-label={S.paneLabel}>
       <div className="rx-tb">
-        {row && mine && onAct && <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.act_sweep} title={S.act_sweep} icon={<Broom20Regular />} onClick={() => onAct(row, 'sweep')} />}
-        {row && mine && onAct && !has('autopilot') && !/^autopilot/.test(String(row.group ?? '')) && <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.act_autopilot} title={S.act_autopilot} icon={<Bot20Regular />} onClick={() => onAct(row, 'autopilot')} />}
-        {state.tabs && (
-          <PrimaryToggle label={S.paneTabs} role="tablist" className="rx-pvtabs" value={state.tabs.active} onPick={(k) => pane({ type: 'tab', tab: k })} items={[['pr', S.paneTabPr], ['server', S.paneTabServer]] as const} />
-        )}
-        {state.tabs && row && <TestDetails row={row} onAct={onAct} />}
+        <div className="rx-pill" role="group" aria-label={S.paneAddress} title={pr}>
+          <GithubMark />
+          {crumb?.kind === 'pr' && <>
+            {row && <>{sep}<button type="button" className="rx-cr" data-kind="collection" title={t('paneShowOnly', { name: row.collection })} onClick={() => onFilter?.(repos)}>
+              <RepoIcon value={icons?.[row.collection] ?? DEFAULT_COLLECTION_ICON} /><span>{row.collection}</span></button></>}
+            {sep}<button type="button" className="rx-cr" data-kind="repo" title={t('paneShowOnly', { name: `${crumb.owner}/${crumb.repo}` })} onClick={() => onFilter?.([`${crumb.owner}/${crumb.repo}`])}>
+              {row?.detail?.emoji && <RepoIcon value={row.detail.emoji} />}<span>{row ? repoName(row.repo) : crumb.repo}</span></button>
+            {sep}<button type="button" className="rx-cr rx-cr-pr" data-kind="pr" title={`${S.paneCopy}: ${prTitle || `#${crumb.number}`}`} aria-label={`${S.paneCopy}: #${crumb.number} ${prTitle}`.trim()} onClick={copy}>
+              <b>#{crumb.number}</b><i className="rx-pdiv" aria-hidden /><span>{prTitle}</span></button>
+          </>}
+          {crumb?.kind === 'page' && <>{sep}<button type="button" className="rx-cr rx-cr-pr" data-kind="page" title={state.url} aria-label={`${S.paneCopy}: ${state.url}`} onClick={copy}><span>{crumb.host}</span></button></>}
+          {!crumb && <span className="rx-cr-fill" />}
+        </div>
+        <div className="rx-tbr">
+          {row && mine && onAct && <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.act_sweep} title={S.act_sweep} icon={<Broom24Regular />} onClick={() => onAct(row, 'sweep')} />}
+          {row && mine && onAct && !has('autopilot') && !/^autopilot/.test(String(row.group ?? '')) && <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.act_autopilot} title={S.act_autopilot} icon={<Bot24Regular />} onClick={() => onAct(row, 'autopilot')} />}
+          {state.tabs && (
+            <PrimaryToggle label={S.paneTabs} role="tablist" className="rx-pvtabs" value={state.tabs.active} onPick={(k) => pane({ type: 'tab', tab: k })} items={[['pr', S.paneTabPr], ['server', S.paneTabServer]] as const} />
+          )}
+          {state.tabs && row && <TestDetails row={row} onAct={onAct} />}
+          <Button size="small" appearance="subtle" className="rx-tbb rx-tbw" aria-label={S.togglePane} aria-pressed title={S.togglePane} icon={<PanelRight24Regular />} onClick={toggle} />
+        </div>
       </div>
       <div className="rx-tb rx-tb2">
-        <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.paneBack} icon={<ArrowLeft20Regular />} disabledFocusable={s.backDisabled} onClick={() => pane({ type: 'back' })} />
-        <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.paneForward} icon={<ArrowRight20Regular />} disabledFocusable={s.forwardDisabled} onClick={() => pane({ type: 'forward' })} />
-        <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.paneReload} title={S.paneReload} icon={<ArrowClockwise20Regular />} onClick={() => pane({ type: 'reload' })} />
+        <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.paneBack} icon={<ArrowLeft24Regular />} disabledFocusable={s.backDisabled} onClick={() => pane({ type: 'back' })} />
+        <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.paneForward} icon={<ArrowRight24Regular />} disabledFocusable={s.forwardDisabled} onClick={() => pane({ type: 'forward' })} />
+        <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.paneReload} title={S.paneReload} icon={<ArrowClockwise24Regular />} onClick={() => pane({ type: 'reload' })} />
         <AddressBar url={state.url ?? ""} label={S.paneAddress} onGo={(u) => pane({ type: 'go', url: u })} loading={s.reload === 'stop'} onStop={() => pane({ type: 'stop' })} />
-        <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.paneExternal} icon={<Open20Regular />} onClick={() => pane({ type: 'external' })} />
-        <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.paneMore} aria-haspopup="menu" icon={<MoreHorizontal20Regular />}
+        <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.paneExternal} icon={<Open24Regular />} onClick={() => pane({ type: 'external' })} />
+        <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.paneMore} aria-haspopup="menu" icon={<MoreHorizontal24Regular />}
           onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); pane({ type: 'menu', x: Math.round(r.left), y: Math.round(r.bottom) }); }} />
       </div>
       {s.bar && <ProgressBar className="rx-load" thickness="medium" />}

@@ -701,7 +701,7 @@ Project Maintainer needs every notice in one place so that a notice they missed 
 
 - **FR:notify** (P2): Page MUST keep the notices of the session in a Notifications tray: a bell with the unread count, in the rail above the capacity gauge
   - **FR:notify.active** (P2): The bell MUST look like an active control in every view, as Settings and Auto-sweep do: the normal text color, hover, focus, and pressed states, the count, and the error color while blocked; it MUST NOT be dimmed or carry a disabled state, also with an empty tray and off the board
-  - **FR:nav.tools.top** (P2): While the nav is collapsed or hidden, the top bar MUST hold Notifications, the Sweep control, and a More menu with Feedback and Settings, each with an icon; the expanded nav MUST hold them as tiles.
+  - **FR:nav.tools.top** (P2): While the nav shows, the nav MUST hold them, collapsed or expanded, and only while the nav is hidden the top bar MUST hold Notifications, the Sweep control, and a More menu with Feedback and Settings, each with an icon; the expanded nav MUST hold them as tiles.
   - **FR:notify.place** (P2): The tray MUST work in each rail state: a tile in the expanded and the collapsed rail, and a top bar button when the rail is hidden or absent
   - **FR:notify.list** (P2): The tray MUST open a list of the notices, newest first, each with an icon for its kind, its text, its time, and a Dismiss button, with `Mark all read` and `Clear all`
     - **FR:notify.list.place** (P2): The list MUST open above a rail bell and below a top bar bell, aligned to the edge of the bell, and stay inside the window
@@ -810,15 +810,17 @@ Project Maintainer needs the page to look like every Genesis app so that it foll
   - **FR:look.header.nav** (P1): The nav header MUST hold the nav toggle, beside the traffic lights while they show; while the nav is collapsed, hidden, or absent, the toggle MUST sit at the start of the list header.
   - **FR:look.header.list** (P1): The list header MUST sit above the list and show the view title, such as `Allyte` or `Needs me`, with the count and the updated time to its right, then Refresh.
     - **FR:look.header.list.meta** (P2): The count and the updated time MUST be smaller and muted.
-    - **FR:look.header.list.age** (P2): The updated time MUST turn yellow only when the queue is more than 10 minutes old.
+    - **FR:look.header.list.age** (P2): The updated time MUST show at the top right of the list pane, under the search box and not in the command bar, and MUST turn yellow only when the queue is more than 10 minutes old.
     - ~~**FR:look.header.list.clear**~~: [removed: the filter chips remove each filter] The list header MUST show a filter-clear button only while a filter is on.
   - **FR:look.header.search** (P1): The list header MUST hold a command bar under the title, with Refresh list at its start and a small search box at its end.
     - **FR:look.header.commandbar** (P2): The search box MUST be about 180px wide and grow to fit about 50 characters while it has focus; the command bar MUST hold `Refresh list` (icon and label) as a split button.
     - **FR:look.header.refresh.all** (P2): The split menu MUST offer `Refresh all`, which runs the sweep now, the same as Run now in the Sweep flyout.
+  - **FR:look.header.filters** (P2): While the nav is hidden, the command bar MUST hold a `Filters` command with a chevron before Refresh list, which shows the nav.
+  - **FR:look.header.toggle** (P2): The pane toggle MUST be at the end of the pane's top bar while the pane is open, and at the far end of the list header while it is closed; the nav's right line MUST NOT show in the header while the nav is collapsed; the search box MUST fill the command bar height with no corner radius.
   - **FR:look.header.line** (P2): One horizontal line MUST run across the top bar over the nav, the list, and the browser; the nav toggle MUST stay clickable in the native window; Settings and Monitoring MUST hide Refresh and the browser toggle and keep the nav.
   - **FR:look.header.tools** (P2): The end of the list header MUST hold Notifications, the Sweep control, and the More menu while the nav is not expanded, then the browser toggle.
   - **FR:look.header.height** (P2): The nav, list, and browser header rows MUST share one height of 48px on every platform, so every icon, title, and the macOS traffic lights share one vertical center line, and the row MUST be a drag region whose controls are not.
-  - **FR:look.header.icons** (P2): Header buttons MUST be 32px hit targets with 8px between them and native 20px glyphs, never a scaled 16px glyph, including the browser header (back, forward, external, More) and the filter-clear button; the glyphs MUST be muted until hover, and the PR and Server toggle of the browser header MUST be 32px tall.
+  - **FR:look.header.icons** (P2): Header buttons MUST be 32px hit targets with 8px between them and native 24px glyphs, about half the header height, never a scaled glyph, including the browser header (back, forward, external, More); the glyphs MUST be in the primary text color, and the PR and Server toggle of the browser header MUST be 32px tall.
   - **FR:settings.dialog.nowrap** (P2): Dialog buttons and the commands in a dialog MUST NOT wrap.
   - **FR:settings.hint.none** (P3): Settings MUST NOT show a line that says changes save at once; it shows only `Saved` after a save.
   - **FR:look.header.focus** (P2): A header control MUST show its focus ring only for keyboard focus, never after a click.

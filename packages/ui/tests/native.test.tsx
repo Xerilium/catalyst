@@ -252,14 +252,19 @@ describe('top bar', () => {
    * @req FR:reactor/board-page/look.header.nav
    * @req FR:reactor/board-page/look.titlebar.toggle
    */
-  it('holds the nav toggle in the nav header while the nav is expanded, and at the start of the list header otherwise', async () => {
+  it('holds the nav toggle in the nav header while the nav shows, expanded or collapsed, and at the start of the list header while it is hidden', async () => {
     await show(shell());
     expect(within(rail()).getByRole('button', { name: 'Show or hide navigation' })).toBeInTheDocument();
     expect(within(screen.getByRole('banner')).queryByRole('button', { name: 'Show or hide navigation' })).toBeNull();
     cleanup();
     localStorage.setItem('reactor.nav', JSON.stringify({ hidden: false, wide: false }));
     await show(shell());
+    expect(within(rail()).getByRole('button', { name: 'Show or hide navigation' })).toBeInTheDocument();
+    cleanup();
+    localStorage.setItem('reactor.nav', JSON.stringify({ hidden: true, wide: false }));
+    await show(shell());
     expect(within(screen.getByRole('banner')).getByRole('button', { name: 'Show or hide navigation' })).toBeInTheDocument();
+    expect(within(screen.getByRole('banner')).getByRole('button', { name: 'Filters' })).toBeInTheDocument();
   });
   /**
    * @req FR:reactor/board-page/look.header.list.meta
@@ -268,10 +273,11 @@ describe('top bar', () => {
   it('shows the count and the updated time muted beside the title, and yellow only when stale', async () => {
     await show(shell());
     const ttl = screen.getByRole('banner').querySelector('.rx-ttl') as HTMLElement;
-    expect([...ttl.children].map((c) => c.tagName)).toEqual(['H1', 'SPAN', 'SPAN']);
+    expect([...ttl.children].map((c) => c.tagName)).toEqual(['H1', 'SPAN']);
     expect(ttl.children[1]).toHaveTextContent('4 of 4 open');
-    expect(ttl.children[2]).toHaveClass('rx-hage');
-    expect(ttl.children[2]).toHaveTextContent(/^Updated /);
+    const upd = screen.getByRole('banner').querySelector('.rx-hupd .rx-hage') as HTMLElement;
+    expect(upd).toHaveTextContent(/^Updated /);
+    expect(upd.closest('.rx-cmdbar')).toBeNull();
     expect(css).toMatch(/\.rx-hage \{[^}]*color: var\(--gen-color-text-secondary\)/);
     expect(css).toMatch(/\.rx-stale \{[^}]*color: var\(--gen-color-status-warning-fg\)/);
   });
@@ -309,10 +315,15 @@ describe('top bar', () => {
     const user = userEvent.setup();
     const pane = { command: vi.fn(), onState: vi.fn(() => () => undefined) };
     await show(shell({ pane }, rig(rows, { pane: { open: true, url: 'https://github.com/acme/app/pull/1' } })));
+    // Open: the toggle sits at the end of the pane's top bar, not in the list header.
     const toggle = screen.getByRole('button', { name: 'Show or hide the PR pane' });
-    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    expect(toggle.closest('.rx-head')).toBeNull();
+    expect(toggle.closest('.rx-tbr')).not.toBeNull();
     await user.click(toggle);
-    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    // Closed: it sits at the far end of the list header.
+    const back = await screen.findByRole('button', { name: 'Show or hide the PR pane' });
+    expect(back.closest('.rx-head')).not.toBeNull();
+    expect(back).toHaveAttribute('aria-pressed', 'false');
   });
 });
 
@@ -646,21 +657,21 @@ describe('toggle place', () => {
 
 describe('header icons', () => {
   /** @req FR:reactor/board-page/look.header.icons */
-  it('draws every header icon as a native 20px glyph, never a scaled 16px one', async () => {
+  it('draws every header icon as a native 24px glyph, never a scaled one', async () => {
     await show(shell());
     const bar = screen.getByRole('banner');
-    const icons = [...bar.querySelectorAll('.rx-hb svg, .rx-cb:not(.rx-cbm) svg')];
+    const icons = [...bar.querySelectorAll('.rx-hb svg, .rx-cb:not(.rx-cbm):not(.rx-cbf) svg')];
     expect(icons.length).toBeGreaterThanOrEqual(1);
-    for (const s of icons) expect(s.getAttribute('viewBox'), s.closest('button')?.getAttribute('aria-label') ?? '').toBe('0 0 20 20');
+    for (const s of icons) expect(s.getAttribute('viewBox'), s.closest('button')?.getAttribute('aria-label') ?? '').toBe('0 0 24 24');
   });
   /** @req FR:reactor/board-page/look.header.icons */
-  it('sizes the hit target to 32px with an 8px gap and mutes the glyph until hover', () => {
+  it('sizes the hit target to 32px with an 8px gap and draws the glyph in the primary text color', () => {
     expect(css).toMatch(/\.rx-hb\.fui-Button \{[^}]*height: 32px/);
     expect(css).toMatch(/\.rx-hi\.fui-Button \{[^}]*width: 32px/);
     expect(css).toMatch(/\.rx-tbb\.fui-Button \{[^}]*width: 32px[^}]*height: 32px/);
     expect(css).toMatch(/\.rx-xs\.fui-Button \{[^}]*width: 32px[^}]*height: 32px/);
     expect(css).toMatch(/\.rx-hl, \.rx-hr \{[^}]*gap: var\(--gen-space-s\)/);
-    expect(css).toMatch(/\.rx-hb\.fui-Button \{[^}]*color: var\(--gen-color-text-secondary\)/);
+    expect(css).toMatch(/\.rx-hb\.fui-Button, \.rx-tbb\.fui-Button \{[^}]*color: var\(--gen-color-text-primary\)/);
   });
   /** @req FR:reactor/board-page/look.header.height */
   it('keeps one shared height on the nav, list, and browser headers, and keeps the history row class apart from the header row', () => {

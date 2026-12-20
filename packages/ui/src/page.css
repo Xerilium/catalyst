@@ -225,7 +225,7 @@ html[data-shell=native][data-platform=darwin] body, html[data-shell=native][data
 .rx-head button, .rx-head a, .rx-head input, .rx-head label, .rx-rail, .rx-tb-wrap button { -webkit-app-region: no-drag; }
 .rx-hb.fui-Button { height: 32px; min-height: 32px; cursor: default; color: var(--gen-color-text-secondary); }
 .rx-hb.fui-Button:hover, .rx-hb.fui-Button:focus-visible { color: var(--gen-color-text-primary); }
-.rx-head .fui-Button__icon, .rx-tb .fui-Button__icon { font-size: 20px; }
+.rx-head .fui-Button__icon, .rx-tb .fui-Button__icon { font-size: 24px; }
 .rx-hi.fui-Button { width: 32px; min-width: 32px; padding: 0; }
 .rx-hb.fui-Button[aria-pressed=true] { color: var(--gen-color-brand-50); }
 .rx-xs.fui-Button { width: 32px; min-width: 32px; height: 32px; padding: 0; color: var(--gen-color-text-secondary); }
@@ -721,3 +721,23 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-tdp .rx-tds { margin: 0 0 var(--gen-space-s); color: var(--gen-color-text-secondary); }
 .rx-tdl { margin: 0; padding-inline-start: var(--gen-space-xl); display: flex; flex-direction: column; gap: var(--gen-space-xs); }
 .rx-tdp .rx-fa { margin-top: var(--gen-space-m); display: flex; justify-content: flex-end; }
+
+/* Header round 2: white 24px icons, larger title, a collapsed nav with no line in the header, and an integrated command bar and address bar. @req FR:reactor/board-page/look.header.icons */
+.rx-hb.fui-Button, .rx-tbb.fui-Button { color: var(--gen-color-text-primary); }
+.rx-hb.fui-Button[aria-pressed=true], .rx-tbb.fui-Button[aria-pressed=true] { color: var(--gen-color-text-primary); }
+.rx-ttl h1 { font-size: var(--gen-type-body2-size); line-height: 24px; }
+.rx-rhead { margin-bottom: 0; align-items: center; }
+.rx-rhead + * { margin-top: var(--gen-space-xs); }
+.rx-rail:not([data-wide]) { border-inline-end: 1px solid transparent; border-image: linear-gradient(to bottom, transparent var(--rx-hh), var(--gen-color-surface-stroke) var(--rx-hh)) 1; }
+.rx-tb .rx-pill { flex: 1 1 0; min-width: 0; }
+.rx-tbr { flex: none; display: flex; align-items: center; gap: var(--gen-space-xs); margin-inline-start: auto; }
+.rx-tbb.fui-Button, .rx-tbr .fui-Button { display: inline-flex; align-items: center; justify-content: center; }
+.rx-cb.fui-Button .fui-Button__icon { font-size: 24px; display: inline-flex; align-items: center; }
+.rx-cmdbar { padding-inline-end: 0; height: 40px; }
+.rx-cmdbar .rx-search { height: 100%; align-self: stretch; border-radius: 0; margin: 0; }
+.rx-cmdbar .rx-search:focus-within { border-radius: 0; }
+.rx-tb2 { padding-inline-end: 0; }
+.rx-tb2 .rx-addr { align-self: stretch; height: auto; border-radius: 0; }
+.rx-tb2 .rx-tbb:last-child { margin-inline-end: var(--gen-space-s); }
+.rx-hupd { display: flex; justify-content: flex-end; padding: 2px var(--gen-space-m) var(--gen-space-xs); font-size: var(--gen-type-caption1-size); color: var(--gen-color-text-secondary); }
+.rx-cbf.fui-Button { gap: var(--gen-space-xs); }

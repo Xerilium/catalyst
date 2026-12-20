@@ -793,7 +793,7 @@ describe('keys', () => {
     expect(css).not.toMatch(/\.rx-page \{[^}]*max-width/);
     expect(css).toMatch(/\.rx-hb\.fui-Button \{ height: 32px; min-height: 32px/);
     // The header icons are 20px, and the PR and Server toggle is as tall as the buttons. @req FR:reactor/board-page/look.header.icons
-    expect(css).toMatch(/\.rx-head \.fui-Button__icon, \.rx-tb \.fui-Button__icon \{ font-size: 20px; \}/);
+    expect(css).toMatch(/\.rx-head \.fui-Button__icon, \.rx-tb \.fui-Button__icon \{ font-size: 24px; \}/);
     expect(css).toMatch(/\.rx-hi\.fui-Button \{ width: 32px; min-width: 32px;/);
     expect(css).toMatch(/\.rx-tbb\.fui-Button \{[^}]*width: 32px[^}]*height: 32px/);
     expect(css).toMatch(/\.rx-pvtabs \.rx-segb \{[^}]*height: 32px/);

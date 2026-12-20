@@ -2,7 +2,7 @@
  * The top bar: one band across the window, with the rail toggle, the title and Refresh, the search box, and the pane toggle.
  */
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { ArrowClockwise20Regular, ArrowSync20Regular, ChevronDown16Regular, ArrowLeft20Regular, Button, Dismiss16Regular, Dismiss20Regular, Filter20Regular, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, MoreHorizontal20Regular, Navigation20Regular, PanelLeft20Regular, PanelRight20Regular, PersonFeedback20Regular, Search16Regular, Settings20Regular } from './genesis';
+import { ArrowClockwise24Regular, ArrowSync24Regular, ChevronDown16Regular, ArrowLeft24Regular, Button, Dismiss16Regular, Dismiss24Regular, Filter24Regular, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, MoreHorizontal24Regular, Navigation24Regular, PanelLeft24Regular, PanelRight24Regular, PersonFeedback24Regular, Search16Regular, Settings24Regular } from './genesis';
 import { S, t } from './strings';
 
 /** The queue is old enough to say so. @req FR:reactor/board-page/state.age.place */
@@ -31,7 +31,7 @@ export interface RailState { on: boolean; toggle: (e: { altKey?: boolean }) => v
 
 /** The nav toggle button, in the nav header or at the start of the list header. */
 export function RailToggle({ rail }: { rail: RailState }) {
-  return <Button appearance="subtle" className="rx-hb rx-hi rx-nav" icon={rail.narrow ? <Filter20Regular /> : <PanelLeft20Regular />} aria-label={rail.narrow ? S.filters : S.toggleRail} aria-pressed={rail.on} title={rail.narrow ? S.filters : S.toggleRail} onClick={(e) => rail.toggle(e)} />;
+  return <Button appearance="subtle" className="rx-hb rx-hi rx-nav" icon={rail.narrow ? <Filter24Regular /> : <PanelLeft24Regular />} aria-label={rail.narrow ? S.filters : S.toggleRail} aria-pressed={rail.on} title={rail.narrow ? S.filters : S.toggleRail} onClick={(e) => rail.toggle(e)} />;
 }
 
 interface Props {
@@ -56,6 +56,8 @@ interface Props {
   /** The Notifications tray, when the rail does not hold it. @req FR:reactor/board-page/notify.place */
   /** Monitoring has nothing to search. @req FR:reactor/board-page/monitor.search.none */
   noSearch?: boolean;
+  /** Shows the nav when it is hidden; the command bar holds the Filters command. @req FR:reactor/board-page/look.header.filters */
+  filters?: () => void;
   tray?: ReactNode;
   refresh?: { onClick: () => void; /** Refresh all: runs the sweep now, as Run now does. */ onAll?: () => void; busy: boolean; tip: string; stale?: string; /** The updated time, always, such as `Updated 3 min ago`. */ age?: string; /** What the last refresh did, or why it failed. */ note?: { text: string; error: boolean }; /** The flyout: what the last refresh did, and the log buttons. */ panel?: { lines: string[]; error: boolean; onOpenLog?: () => void; onRevealLog?: () => void } };
   pane?: { on: boolean; toggle: () => void };
@@ -104,13 +106,12 @@ export function TopBar(p: Props) {
       <div className="rx-hrow">
         <div className="rx-hl">
           {p.back
-            ? <Button appearance="subtle" className="rx-hb rx-hi rx-nav" icon={<ArrowLeft20Regular />} aria-label={S.settingsBack} title={S.settingsBack} onClick={p.back} />
+            ? <Button appearance="subtle" className="rx-hb rx-hi rx-nav" icon={<ArrowLeft24Regular />} aria-label={S.settingsBack} title={S.settingsBack} onClick={p.back} />
             : p.rail && !p.rail.inNav && <RailToggle rail={p.rail} />}
-          {p.menu && <Button appearance="subtle" className="rx-hb rx-hi" icon={<Navigation20Regular />} aria-label={S.menu} title={S.menu} onClick={p.menu} />}
+          {p.menu && <Button appearance="subtle" className="rx-hb rx-hi" icon={<Navigation24Regular />} aria-label={S.menu} title={S.menu} onClick={p.menu} />}
           <div className="rx-ttl">
             {p.back ? <h1>{p.heading ?? S.settingsTitle}</h1> : <h1>{p.title}</h1>}
             {!p.back && p.subtitle && <span role="status" className="rx-hmeta">{p.subtitle}</span>}
-            {!p.back && p.refresh && !p.refresh.stale && !p.refresh.note && p.refresh.age && <span className="rx-hage">{p.refresh.age}</span>}
           </div>
   
         </div>
@@ -120,28 +121,29 @@ export function TopBar(p: Props) {
           {p.tools && (p.tools.onFeedback || p.tools.onSettings) && (
             <Menu>
               <MenuTrigger disableButtonEnhancement>
-                <Button appearance="subtle" className="rx-hb rx-hi" icon={<MoreHorizontal20Regular />} aria-label={S.moreTools} title={S.moreTools} />
+                <Button appearance="subtle" className="rx-hb rx-hi" icon={<MoreHorizontal24Regular />} aria-label={S.moreTools} title={S.moreTools} />
               </MenuTrigger>
               <MenuPopover className="rx-menu">
                 <MenuList>
-                  {p.tools.onFeedback && <MenuItem icon={<PersonFeedback20Regular />} onClick={p.tools.onFeedback}>{S.fbButton}</MenuItem>}
-                  {p.tools.onSettings && <MenuItem icon={<Settings20Regular />} onClick={p.tools.onSettings}>{S.settings}</MenuItem>}
+                  {p.tools.onFeedback && <MenuItem icon={<PersonFeedback24Regular />} onClick={p.tools.onFeedback}>{S.fbButton}</MenuItem>}
+                  {p.tools.onSettings && <MenuItem icon={<Settings24Regular />} onClick={p.tools.onSettings}>{S.settings}</MenuItem>}
                 </MenuList>
               </MenuPopover>
             </Menu>
           )}
-          {p.pane && !p.back && <Button appearance="subtle" className="rx-hb rx-hi" icon={<PanelRight20Regular />} aria-label={S.togglePane} aria-pressed={p.pane.on} title={S.togglePane} onClick={p.pane.toggle} />}
+          {p.pane && !p.back && !p.pane.on && <Button appearance="subtle" className="rx-hb rx-hi" icon={<PanelRight24Regular />} aria-label={S.togglePane} aria-pressed={p.pane.on} title={S.togglePane} onClick={p.pane.toggle} />}
         </div>
       </div>
       <div className="rx-hs rx-cmdbar" hidden={p.noSearch && !p.refresh ? true : undefined} role="toolbar" aria-label={S.commandBar}>
+        {p.filters && !p.back && <Button appearance="subtle" className="rx-cb rx-cbf" icon={<Filter24Regular />} iconPosition="before" aria-label={S.filters} title={S.filters} onClick={p.filters}>{S.filters}<ChevronDown16Regular aria-hidden /></Button>}
         <span className="rx-hrf" ref={hr} onKeyDown={(e) => { if (e.key === 'Escape' && fly) { e.stopPropagation(); setFly(false); } }}>
             {p.refresh && !p.back && (
               <span className="rx-split2" role="group" aria-label={S.refreshGroup}>
-              <Button appearance="subtle" className="rx-cb rx-rf" data-busy={p.refresh.busy || undefined} icon={<ArrowClockwise20Regular />} disabled={!!p.back} aria-label={S.refresh} title={p.refresh.tip} onClick={(e) => { if (p.refresh!.panel && (e.shiftKey || e.ctrlKey || e.metaKey)) setFly((v) => !v); else p.refresh!.onClick(); }} onKeyDown={(e) => { if (p.refresh!.panel && (e.key === 'ArrowDown' || e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) { e.preventDefault(); setFly(true); } }} aria-haspopup={p.refresh.panel ? 'true' : undefined} aria-expanded={p.refresh.panel ? fly : undefined}>{S.refreshList}</Button>
+              <Button appearance="subtle" className="rx-cb rx-rf" data-busy={p.refresh.busy || undefined} icon={<ArrowClockwise24Regular />} disabled={!!p.back} aria-label={S.refresh} title={p.refresh.tip} onClick={(e) => { if (p.refresh!.panel && (e.shiftKey || e.ctrlKey || e.metaKey)) setFly((v) => !v); else p.refresh!.onClick(); }} onKeyDown={(e) => { if (p.refresh!.panel && (e.key === 'ArrowDown' || e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) { e.preventDefault(); setFly(true); } }} aria-haspopup={p.refresh.panel ? 'true' : undefined} aria-expanded={p.refresh.panel ? fly : undefined}>{S.refreshList}</Button>
                 {p.refresh.onAll && (
                   <Menu>
                     <MenuTrigger disableButtonEnhancement><Button appearance="subtle" className="rx-cb rx-cbm" icon={<ChevronDown16Regular />} aria-label={S.refreshMore} title={S.refreshMore} /></MenuTrigger>
-                    <MenuPopover className="rx-menu"><MenuList><MenuItem icon={<ArrowSync20Regular />} onClick={p.refresh.onAll}>{S.refreshAll}</MenuItem></MenuList></MenuPopover>
+                    <MenuPopover className="rx-menu"><MenuList><MenuItem icon={<ArrowSync24Regular />} onClick={p.refresh.onAll}>{S.refreshAll}</MenuItem></MenuList></MenuPopover>
                   </Menu>
                 )}
               </span>
@@ -161,6 +163,7 @@ export function TopBar(p: Props) {
           </span>
         {!p.noSearch && <SearchBox value={p.search} onChange={p.onSearch} inputRef={p.searchRef} label={p.searchLabel} placeholder={p.searchPlaceholder} />}
       </div>
+      {!p.back && p.refresh && !p.refresh.stale && !p.refresh.note && p.refresh.age && <div className="rx-hupd"><span className="rx-hage">{p.refresh.age}</span></div>}
     </header>
   );
 }

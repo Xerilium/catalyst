@@ -1644,17 +1644,21 @@ describe('the flyout open', () => {
 describe('the Sweep control in a collapsed or hidden nav', () => {
   const nav = (state: { hidden: boolean; wide: boolean }) => localStorage.setItem('reactor.nav', JSON.stringify(state));
   /** @req FR:reactor/board-page/nav.tools.top */
-  it.each([['collapsed', { hidden: false, wide: false }], ['hidden', { hidden: true, wide: false }]])('moves Sweep, Feedback, and Settings to the top bar when the nav is %s', async (_n, state) => {
-    nav(state);
+  it('keeps Sweep, Feedback, and Settings in the collapsed nav', async () => {
+    nav({ hidden: false, wide: false });
+    await page();
+    const rail = await screen.findByRole('navigation', { name: 'Scope' });
+    expect(within(rail).getByRole('button', { name: /^Sweep: / })).toBeTruthy();
+    expect(within(rail).getByRole('button', { name: 'Settings' })).toBeTruthy();
+    expect(within(screen.getByRole('banner')).queryByRole('button', { name: /^Sweep: / })).toBeNull();
+  });
+  it('moves Sweep, Feedback, and Settings to the top bar when the nav is hidden', async () => {
+    nav({ hidden: true, wide: false });
     await page();
     const head = await screen.findByRole('banner');
     expect(within(head).getByRole('button', { name: /^Sweep: / })).toBeTruthy();
     expect(within(head).getByRole('button', { name: 'More' })).toBeTruthy();
-    const rail = screen.queryByRole('navigation', { name: 'Scope' });
-    if (rail) {
-      expect(within(rail).queryByRole('button', { name: /^Sweep: / })).toBeNull();
-      expect(within(rail).queryByRole('button', { name: 'Settings' })).toBeNull();
-    }
+    expect(screen.queryByRole('navigation', { name: 'Scope' })).toBeNull();
   });
   /** @req FR:reactor/board-page/nav.tools.top */
   it('puts Feedback and Settings, each with an icon, in the More menu', async () => {
