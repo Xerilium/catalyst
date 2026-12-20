@@ -4,6 +4,7 @@
 import { getToken, type Fetch } from '@xerilium/catalyst-queue/github';
 import { cleanVersion, compareVersions, installedVersion, type VersionFiles } from '@xerilium/catalyst-queue/versions';
 import { ActionError } from './actions';
+import { githubMeter } from './github-meter';
 import { BRANCH, TITLE, upgradeBranch, upgradeTitle } from './install';
 
 export interface CatalystView {
@@ -84,7 +85,7 @@ export const RELEASES = 'Xerilium/catalyst';
  * @req FR:reactor/app/host.install.pm
  */
 export function createCatalyst({ env, current, fetch: fetchFn, now = Date.now, token: tokenFn = () => getToken(env), held = () => false, autopilotLabel = () => 'Autopilot' }: { env: NodeJS.ProcessEnv; current: string; fetch?: Fetch; now?: () => number; /** The sign-in token; rejects when there is none. */ token?: () => Promise<string>; /** Whether the poll holds reads for a low quota. @req FR:reactor/app/host.catalyst.install.budget */ held?: () => boolean; /** The Autopilot label of the policy. */ autopilotLabel?: () => string }): CatalystApi {
-  const f: Fetch = fetchFn ?? ((url, init) => fetch(url, init) as never);
+  const f: Fetch = fetchFn ?? (githubMeter(env).wrap((url: string, init: Parameters<typeof fetch>[1]) => fetch(url, init)) as never);
   const cache = new Map<string, { at: number; v: RepoCatalyst }>();
   /** The GraphQL quota from the last answer. */
   let quota: { remaining: number; limit: number; resetAt: number } | undefined;

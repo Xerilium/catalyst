@@ -48,6 +48,7 @@ import { createDriverRoutes, type DriverRoutes } from './routes';
 import { createSampler } from './sampler';
 import { ghFacts, readLists, type Proc } from './safety';
 import { createWorktrees } from './worktree';
+import { githubMeter } from '../github-meter';
 import { installHook } from './guard';
 import { createVerifier, placeVerifier, verifyFile } from './verify';
 import { createCleaner, type PrState } from './cleanup';
@@ -197,8 +198,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     }
     driver.start();
     // The worktrees and branches an earlier host left go before any run of this host. @req FR:reactor/sweep-driver/run.worktree.orphan
-    const tidy = () => { void trees.sweep?.().then((n) => { if (n.worktrees || n.branches || n.kept) write('driver.orphans', n); }, (e: unknown) => write('driver.failure', { error: e instanceof Error ? e.message : String(e) })); };
-    if (!mock) { tidy(); tidyStop = clock.every(tidy, 10 * 60_000); }
+    if (!mock) { tidyOn = true; tidy(); }
     return true;
   };
   // The test steps of a live test that the PR body has none for: an AI session derives them, and they stay in Reactor's state. @req FR:reactor/sweep-driver/live.steps.derive
@@ -228,7 +228,15 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
   // The last board read, kept from the store with no new read. @req FR:reactor/sweep-driver/clean.merged
   let board: QueueList | undefined;
   // Each read sets the baseline of the runs that ended before it. @req FR:reactor/sweep-driver/auto.handled.baseline
-  const keepBoard = () => { store.get().then((l) => { board = l; if (!mock) { learnRepos(l); void live.tick().catch(() => undefined); } scheduler.observe?.(); statusPlan.observe?.(); driver.poke(); }, () => undefined); };
+  // The cleanup of the worktrees runs after each board read and reads local data only: no GitHub call. @req FR:reactor/sweep-driver/run.worktree.sweep
+  let tidyOn = false;
+  let tidying = false;
+  const tidy = () => {
+    if (!tidyOn || tidying || !trees.sweep) return;
+    tidying = true;
+    void trees.sweep().then((n) => { if (n.worktrees || n.branches || n.kept) write('driver.orphans', n); }, (e: unknown) => write('driver.failure', { error: e instanceof Error ? e.message : String(e) })).finally(() => { tidying = false; });
+  };
+  const keepBoard = () => { store.get().then((l) => { board = l; tidy(); if (!mock) { learnRepos(l); void live.tick().catch(() => undefined); } scheduler.observe?.(); statusPlan.observe?.(); driver.poke(); }, () => undefined); };
   // The state of one PR that left the board, read only to confirm it merged or closed. @req FR:reactor/sweep-driver/clean.merged
   const prState = async (key: string): Promise<PrState | undefined> => {
     const [repo = '', n = ''] = key.split('#');
@@ -298,6 +306,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     },
     // The quota GitHub reported last: held, or under a tenth left of any resource until its reset. @req FR:reactor/sweep-driver/quick.cap.rate
     signingIn: () => signIn.running(),
+    github: () => githubMeter(env).view((store as Partial<Pick<HostStore, 'polling'>>).polling?.()?.budget),
     quota: () => quotaOf((store as Partial<Pick<HostStore, 'polling'>>).polling?.(), Date.now()),
     rateLow: () => {
       const p = (store as Partial<Pick<HostStore, 'polling'>>).polling?.();
@@ -328,7 +337,6 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
   (store as { onRuntime?: (fn: (c: RuntimeChange) => void) => void }).onRuntime?.((c) => driver.runtimeChange(c));
   driverRef = driver;
   let auto: (() => void) | undefined;
-  let tidyStop: (() => void) | undefined;
   // Each board change checks the queue again. @req FR:reactor/sweep-driver/clean.tick
   store.subscribe(keepBoard);
   keepBoard();
@@ -397,7 +405,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
       checking?.(); checking = undefined;
       reading?.(); reading = undefined;
       auto?.(); auto = undefined;
-      tidyStop?.(); tidyStop = undefined;
+      tidyOn = false;
       if (running) { running = false; await driver.stop(); }
       lock.release();
     },

@@ -491,7 +491,10 @@ describe('worktrees', () => {
     const t = await x.w.prepare(work(), 'o_r_5-sweep');
     await t.cleanup();
     x.dirty.add(t.dir);
+    const before = x.calls.length;
     expect(await x.w.sweep!()).toMatchObject({ worktrees: 0, kept: 1 });
+    // The cleanup reads local state only: no fetch, no clone. @req FR:reactor/sweep-driver/run.worktree.sweep
+    expect(x.calls.slice(before).filter((c) => c[0] === 'gh' || c.includes('fetch'))).toEqual([]);
     expect(await x.w.sweep!()).toMatchObject({ worktrees: 0, kept: 1 });
     expect(x.dirs.has(t.dir)).toBe(true);
     expect(x.notes).toEqual([['o/r#5', 'Reactor kept the worktree of o/r#5: it has uncommitted changes.']]);
@@ -520,7 +523,8 @@ describe('worktrees', () => {
     const x = world();
     await x.w.prepare(work(), 'one');
     x.files.set('/r/sources.json', JSON.stringify([x.dev]));
-    expect(await x.w.stats!()).toEqual({ root: '/r/wt', worktrees: 1, branches: 1, diskMB: 2 });
+    // The size of the worktrees and the limit that trims them show beside the disk use. @req FR:reactor/sweep-driver/monitor.worktrees
+    expect(await x.w.stats!()).toEqual({ root: '/r/wt', worktrees: 1, branches: 1, diskMB: 2, worktreeMB: 2, limitGB: 20 });
     expect(tilde(join(homedir(), '.xe', 'reactor', 'worktrees'))).toBe(join('~', '.xe', 'reactor', 'worktrees'));
   });
   // @req FR:reactor/sweep-driver/run.worktree.orphan
@@ -752,6 +756,28 @@ describe('model and effort of a local run', () => {
 });
 
 describe('PR prep in the ui executor', () => {
+  // @req FR:reactor/sweep-driver/github.calls
+  it('reads the signed-in user and the default branch once for two runs, not at each run', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'reactor-prep-'));
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ devDependencies: { '@xerilium/catalyst': '0.3.3' } }));
+    const gh: string[] = [];
+    const run = async (cmd: string, args: string[]) => {
+      if (cmd === 'gh') gh.push(args[0]!);
+      if (args.includes('--version')) return { code: 0, out: '1.0.0' };
+      if (cmd === 'gh' && args[0] === 'api') return { code: 0, out: 'me\n' };
+      if (cmd === 'gh' && args[0] === 'repo') return { code: 0, out: 'dev\n' };
+      if (cmd === 'gh') return { code: 0, out: JSON.stringify({ headRefName: 'xe/b', baseRefName: 'dev', isCrossRepository: false, author: { login: 'me' } }) };
+      return { code: 0, out: '' };
+    };
+    const wt = { prepare: async () => ({ dir, cleanup: async () => undefined }) };
+    const ex = exec([fakeRunner('cli', { result: { ok: true } }).r], { worktrees: wt, prepBranch: true, canPush: () => false, exec: run, deps: createDeps({ exists: () => true, version: () => '1.0.0', stamp: () => 's' }) });
+    await ex.run(work(), ctx().c);
+    await ex.run(work(), ctx().c);
+    expect(gh.filter((x) => x === 'api')).toHaveLength(1);
+    expect(gh.filter((x) => x === 'repo')).toHaveLength(1);
+    // The PR itself is read at each run.
+    expect(gh.filter((x) => x === 'pr')).toHaveLength(2);
+  });
   // @req FR:reactor/sweep-driver/prep.order
   it('rebases a branch with an old Catalyst before the session starts, and stops the run with the conflict files when the rebase conflicts', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'reactor-prep-'));

@@ -95,6 +95,7 @@ Project Maintainer needs each Review, Sweep, Assist, and Autopilot request and e
 - **FR:run.comment** (P2): Host MUST run a saved comment as an Assist request with the comment as context
 - **FR:monitor.github** (P1): Host MUST count each request it sends to the GitHub API and give Monitoring the requests of the last hour and of each of the last 24 hours, how many of the last hour GitHub answered `304`, and the quota used (limit minus remaining) of each resource with its reset time
 - **FR:monitor.worktrees** (P2): Host MUST give Monitoring the disk use of the worktrees alone and the size limit that trims them
+- **FR:github.calls** (P1): Host MUST make no GitHub call that it can answer from data it has read: it reads the signed-in user and the default branch of a repo once in 10 minutes, not at each run
 - **FR:run.session** (P2): Host MUST record the id of the Claude session on the run record (`sessionId`) when the run ends, so a later action can resume it
 - **FR:run.worktree** (P1): Host MUST run each run in its own git worktree on a run-local branch `reactor/run-{run id}`, under the fixed root `~/.xe/reactor/worktrees`
   - **FR:run.worktree.owner** (P1): Host MUST NOT change the owner's checkout, the owner's branches, or a remote PR branch; it removes only the worktrees and branches it made

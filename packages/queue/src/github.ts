@@ -68,6 +68,8 @@ const FIELDS = `
     reviewRequests(first: 10) { nodes { requestedReviewer { ... on User { login } } } }
     ${(Object.keys(LISTS) as ListName[]).map((n) => listOf(n)).join('\n    ')}
     commits(last: 1) { nodes { commit { committedDate } } }`;
+/** The checks of the head commit of one PR, for one aliased field of a batch. */
+const CHECKS = 'commits(last: 1) { nodes { commit { oid statusCheckRollup { contexts(first: 100) { pageInfo { hasNextPage } nodes { __typename ... on CheckRun { name status conclusion startedAt completedAt detailsUrl permalink } ... on StatusContext { context state targetUrl } } } } } } }';
 const HYDRATE = `query($ids: [ID!]!) { nodes(ids: $ids) { ... on PullRequest { ${FIELDS} } } }`;
 
 type Node = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -174,6 +176,8 @@ export type SummaryNode = Node;
 /** The fields of one PR in a repo summary. */
 const SUMMARY = 'id url number title createdAt updatedAt headRefOid isDraft mergeable reviewDecision author { login } labels(first: 30) { nodes { name } } reviewThreads(first: 100) { nodes { isResolved } } commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }';
 const SUMMARY_PAGE = 100;
+/** The most characters of `repo:` qualifiers in one search; GitHub documents 256 for a whole query. */
+const MASS_QUERY = 240;
 const prsOf = (after?: string) => `pullRequests(states: OPEN, first: ${SUMMARY_PAGE}, orderBy: {field: UPDATED_AT, direction: DESC}${after ? `, after: ${JSON.stringify(after)}` : ''}) { pageInfo { hasNextPage endCursor } nodes { ${SUMMARY} } }`;
 const repoOf = (alias: string, repo: string, after?: string) => { const [owner, name] = repo.split('/'); return `${alias}: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) { ${prsOf(after)} }`; };
 /** Counts of one read's REST and GraphQL requests, and of those GitHub answered 304. Filled by the `GitHub` that gets it. */
@@ -283,6 +287,52 @@ export class GitHub {
       if (!prs) throw new Error(`GitHub read failed: ${String(r.errors?.[0]?.message ?? 'no data').slice(0, 120)}`);
       out.get(m.repo.toLowerCase())!.push(...nodes(prs).filter((n) => n?.url));
       if (prs.pageInfo?.hasNextPage) more.push({ repo: m.repo, after: String(prs.pageInfo.endCursor) });
+    }
+    return out;
+  }
+
+  /**
+   * The open PRs of many repos in one GraphQL search for each group of repos, 100 PRs a page, with the fields of a repo summary.
+   * A group goes in a query up to 240 characters of `repo:` qualifiers; a group with more than 1000 PRs is read with `repoSummaries`, which pages each repo.
+   * Every repo asked for is in the map, with an empty list when it has no open PR.
+   * @req FR:reactor/github-connection/poll.mass
+   */
+  async searchSummaries(repos: string[], onGroup: (n: number, of: number) => void = () => undefined): Promise<Map<string, SummaryNode[]>> {
+    const safe = repos.filter((r) => REPO_NAME.test(r));
+    const out = new Map<string, SummaryNode[]>(safe.map((r) => [r.toLowerCase(), []]));
+    const groups: string[][] = [];
+    let cur: string[] = [];
+    let len = 0;
+    for (const r of safe) {
+      if (cur.length && len + r.length + 6 > MASS_QUERY) { groups.push(cur); cur = []; len = 0; }
+      cur.push(r);
+      len += r.length + 6;
+    }
+    if (cur.length) groups.push(cur);
+    const byRepo = (n: Node) => String(n.repository?.nameWithOwner ?? '').toLowerCase();
+    for (const [g, group] of groups.entries()) {
+      onGroup(g + 1, groups.length);
+      const q = `is:pr is:open ${group.map((r) => `repo:${r}`).join(' ')}`;
+      const found: Node[] = [];
+      let after: string | null = null;
+      let over = false;
+      for (let page = 0; page < SEARCH_CAP / 100; page++) {
+        const wait = this.searchAt + this.searchGapMs - Date.now();
+        if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+        this.searchAt = Date.now();
+        const r = (await this.call('https://api.github.com/graphql', { query: `query($q: String!, $after: String) { search(query: $q, type: ISSUE, first: 100, after: $after) { issueCount pageInfo { hasNextPage endCursor } nodes { ... on PullRequest { ${SUMMARY} repository { nameWithOwner } } } } }`, variables: { q, after } })) as Node;
+        const s = r.data?.search as Node | undefined;
+        if (!s) throw new Error(`GitHub read failed: ${String(r.errors?.[0]?.message ?? 'no data').slice(0, 120)}`);
+        if (Number(s.issueCount) > SEARCH_CAP) { over = true; break; }
+        found.push(...nodes(s).filter((n) => n?.url));
+        if (!s.pageInfo?.hasNextPage) break;
+        after = String(s.pageInfo.endCursor);
+      }
+      if (over) {
+        for (const [k, v] of await this.repoSummaries(group)) out.set(k, v);
+        continue;
+      }
+      for (const n of found) out.get(byRepo(n))?.push(n);
     }
     return out;
   }
@@ -458,6 +508,39 @@ export class GitHub {
       if (!repo) return;
       out.set(r.toLowerCase(), FLAG_KINDS.filter((k) => ((repo[k]?.nodes ?? []) as { name?: string }[]).some((l) => flagOfLabel(String(l.name ?? '')) === k)));
     });
+    return out;
+  }
+
+  /**
+   * CI of many PRs in one GraphQL request for each 20: the check runs and commit statuses of the head commit.
+   * A PR with more than 100 checks, or with no answer, is left out of the map; the caller reads it with `checks`.
+   * @req FR:reactor/github-connection/read.ci.batch
+   */
+  async checksBatch(prs: { repo: string; number: number }[], groupSize = 20): Promise<Map<string, PrCheck[]>> {
+    const out = new Map<string, PrCheck[]>();
+    const safe = prs.filter((p) => REPO_NAME.test(p.repo) && Number.isInteger(p.number));
+    for (let i = 0; i < safe.length; i += groupSize) {
+      const group = safe.slice(i, i + groupSize);
+      const parts = group.map((p, j) => { const [owner, name] = p.repo.split('/'); return `p${j}: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) { pullRequest(number: ${p.number}) { ${CHECKS} } }`; });
+      const r = (await this.call('https://api.github.com/graphql', { query: `query { ${parts.join(' ')} }` })) as Node;
+      if (!r.data) throw new Error(`GitHub read failed: ${String(r.errors?.[0]?.message ?? 'no data').slice(0, 120)}`);
+      group.forEach((p, j) => {
+        const commit = r.data[`p${j}`]?.pullRequest?.commits?.nodes?.[0]?.commit as Node | undefined;
+        if (!commit) return;
+        const key = `${p.repo.toLowerCase()}#${p.number}`;
+        const ctx = commit.statusCheckRollup?.contexts as Node | undefined;
+        if (ctx?.pageInfo?.hasNextPage) return;
+        const list = nodes(ctx);
+        const runs = list.filter((c) => c.__typename === 'CheckRun').map((c) => ({
+          name: c.name, status: c.status === 'COMPLETED' ? 'completed' : 'in_progress', conclusion: c.conclusion ? String(c.conclusion).toLowerCase() : null,
+          started_at: c.startedAt, completed_at: c.completedAt, html_url: c.permalink, details_url: c.detailsUrl,
+        }));
+        // @req FR:reactor/github-connection/poll.learn
+        for (const x of runs) { const ms = Date.parse(x.completed_at) - Date.parse(x.started_at); if (x.status === 'completed' && ms > 0) this.observe?.(p.repo, String(x.name), ms); }
+        const statuses = list.filter((c) => c.__typename === 'StatusContext').map((c) => ({ context: c.context, state: c.state === 'SUCCESS' ? 'success' : c.state === 'PENDING' || c.state === 'EXPECTED' ? 'pending' : 'failure', target_url: c.targetUrl }));
+        out.set(key, [...checksOf(runs), ...statusesOf(statuses)]);
+      });
+    }
     return out;
   }
 

@@ -37,8 +37,28 @@ function fakeGitHub(repos: Record<string, FakePr[]>) {
       return res(200, [], { etag });
     }
     if (path === '/graphql') {
-      const q = JSON.parse(init.body!) as { query: string; variables?: { ids?: string[] } };
+      const q = JSON.parse(init.body!) as { query: string; variables?: { ids?: string[]; q?: string; after?: string | null } };
       if (q.variables?.ids) { log.push(`hydrate ${q.variables.ids.length}`); return res(200, { data: { nodes: q.variables.ids.map(find) } }, { 'x-ratelimit-resource': 'graphql' }); }
+      // One search of many repos, 100 PRs a page. @req FR:reactor/github-connection/poll.mass
+      if (q.variables && 'q' in q.variables) {
+        const names = [...String((q.variables as { q: string }).q).matchAll(/repo:(\S+)/g)].map((m) => m[1]!);
+        const all = names.flatMap((r) => (repos[r] ?? []).map((p) => node(r, p)));
+        const from = Number((q.variables as { after?: string | null }).after ?? 0);
+        const page = all.slice(from, from + 100);
+        log.push(`msearch ${names.length}`);
+        return res(200, { data: { search: { issueCount: all.length, pageInfo: { hasNextPage: from + page.length < all.length, endCursor: String(from + page.length) }, nodes: page } } }, { 'x-ratelimit-resource': 'graphql' });
+      }
+      // CI of many PRs in one request. @req FR:reactor/github-connection/read.ci.batch
+      const ci = [...q.query.matchAll(/(p\d+): repository\(owner: "([^"]+)", name: "([^"]+)"\) \{ pullRequest\(number: (\d+)\)/g)];
+      if (ci.length) {
+        log.push(`ci ${ci.length}`);
+        const data = Object.fromEntries(ci.map(([, alias, o, n, num]) => {
+          const p = (repos[`${o}/${n}`] ?? []).find((x) => x.number === Number(num));
+          const contexts = (p?.checks ?? []).map((c) => ({ __typename: 'CheckRun', name: c.name, status: c.status.toUpperCase(), conclusion: c.conclusion ? c.conclusion.toUpperCase() : null, startedAt: c.started_at, completedAt: c.completed_at }));
+          return [alias, p ? { pullRequest: { commits: { nodes: [{ commit: { oid: p.head, statusCheckRollup: { contexts: { pageInfo: { hasNextPage: false }, nodes: contexts } } } }] } } } : { pullRequest: null }];
+        }));
+        return res(200, { data }, { 'x-ratelimit-resource': 'graphql' });
+      }
       const asked = [...q.query.matchAll(/(r\d+): repository\(owner: "([^"]+)", name: "([^"]+)"\) \{ pullRequests\(states: OPEN, first: (\d+)[^)]*?(?:after: "(\d+)")?\)/g)];
       log.push(`summary ${asked.map((a) => `${a[2]}/${a[3]}`).join(',')}`);
       const data = Object.fromEntries(asked.map(([, alias, o, n, size, after]) => {
@@ -121,6 +141,29 @@ describe('readFactsPolled', () => {
   });
 
   // @req FR:reactor/github-connection/poll.gate
+  // @req FR:reactor/github-connection/poll.mass
+  it('reads 14 due repos with one search for all of them, 100 PRs a page, and no gate or per-repo summary', async () => {
+    const repos = Object.fromEntries(Array.from({ length: 14 }, (_, i) => [`o/r${i}`, prs(10)]));
+    const { gh, read } = setup(repos);
+    const facts = await read(true);
+    expect(facts).toHaveLength(140);
+    // 140 PRs: 2 pages in one group of repos (240 characters hold 14 repos), then 7 full reads of 20 and 7 CI requests of 20.
+    expect(count(gh.log, 'msearch')).toBe(2);
+    expect(count(gh.log, 'summary')).toBe(0);
+    expect(count(gh.log, 'gate')).toBe(0);
+    expect(count(gh.log, 'check-runs')).toBe(0);
+  });
+  // @req FR:reactor/github-connection/poll.mass
+  it('drops a PR that closed and a repo with no open PR when a search reads many repos', async () => {
+    const repos: Record<string, FakePr[]> = Object.fromEntries(Array.from({ length: 13 }, (_, i) => [`o/r${i}`, prs(2)]));
+    const { c, read } = setup(repos, { discoverMs: 60 * MIN });
+    expect(await read(true)).toHaveLength(26);
+    repos['o/r1'] = [];
+    repos['o/r2'] = [repos['o/r2']![0]!];
+    c.advance(70 * MIN);
+    expect((await read()).filter((x) => x.repo === 'o/r1')).toHaveLength(0);
+    expect((await read(true)).filter((x) => x.repo === 'o/r2')).toHaveLength(1);
+  });
   // @req FR:reactor/github-connection/poll.gate.skip
   // @req FR:reactor/github-connection/poll.due
   it('costs one free 304 a repo when nothing changed', async () => {
@@ -152,7 +195,8 @@ describe('readFactsPolled', () => {
     c.advance(16 * MIN);
     const facts = await read();
     expect(gh.log.slice(0, 4)).toEqual(['gate o/a', 'gate304 o/b', 'summary o/a', 'hydrate 1']);
-    expect(gh.log.slice(4).sort()).toEqual(['check-runs o/a', 'check-runs o/a', 'status o/a', 'status o/a']);
+    // The two PRs that need CI go in one request, not two REST reads each. @req FR:reactor/github-connection/read.ci.batch
+    expect(gh.log.slice(4)).toEqual(['ci 2']);
     expect(facts.find((f) => f.number === 5 && f.repo === 'o/a')?.labels).toEqual(['new']);
   });
 
@@ -484,7 +528,9 @@ describe('a start and a cold read', () => {
     const first = make();
     await first.read(true);
     const cold = gh.log.length;
-    expect(cold).toBeGreaterThan(60);
+    // 60 PRs: 3 searches, the summaries, 3 full reads, and 3 CI requests of 20; never a REST read of CI for each PR. @req FR:reactor/github-connection/read.ci.batch
+    expect(cold).toBeLessThan(25);
+    expect(count(gh.log, 'check-runs')).toBe(0);
     let state = JSON.parse(JSON.stringify(first.poll.state()));
     // Five quick relaunches, half a minute apart: none reads anything.
     for (let i = 0; i < 5; i++) {

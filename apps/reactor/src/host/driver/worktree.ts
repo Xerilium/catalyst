@@ -113,18 +113,18 @@ export function createWorktrees({
   const warnedBefore = new Set<string>();
   let cached: { at: number; ws: Workspace } | undefined;
   const sources = (): string[] => { try { const x: unknown = JSON.parse(read(sourcesFile)); return Array.isArray(x) ? x.filter((s): s is string => typeof s === 'string') : []; } catch { return []; } };
-  type Entry = { key: string; src: string; usedAt: number };
+  type Entry = { key: string; src: string; usedAt: number; /** The commit the worktree held when its run ended, to tell work that is not saved with no network read. */ head?: string };
   const readIndex = (): Record<string, Entry> => { try { const x: unknown = JSON.parse(read(indexFile)); return x && typeof x === 'object' && !Array.isArray(x) ? (x as Record<string, Entry>) : {}; } catch { return {}; } };
-  const touch = (name: string, e: Omit<Entry, 'usedAt'>) => { const all = readIndex(); all[name] = { ...e, usedAt: now() }; try { write(indexFile, all); } catch { /* the sweep takes the folder as unknown */ } };
+  const touch = (name: string, e: Omit<Entry, 'usedAt'>) => { const all = readIndex(); all[name] = { ...e, usedAt: now(), ...(e.head ? {} : all[name]?.head ? { head: all[name]!.head } : {}) }; try { write(indexFile, all); } catch { /* the sweep takes the folder as unknown */ } };
   const forget = (name: string) => { const all = readIndex(); if (name in all) { delete all[name]; try { write(indexFile, all); } catch { /* the entry is gone next time */ } } };
   /** Why a worktree has work that is not saved, or undefined when it has none. @req FR:reactor/sweep-driver/run.worktree.safe */
-  const unsaved = async (dir: string, n?: string): Promise<string | undefined> => {
+  const unsaved = async (dir: string, head?: string): Promise<string | undefined> => {
     let status: string;
     try { status = String((await git('git', ['-C', dir, 'status', '--porcelain'])) ?? ''); } catch { return 'its state cannot be read'; }
     if (status.trim()) return 'it has uncommitted changes';
-    const fetched = n ? await git('git', ['-C', dir, 'fetch', '--quiet', 'origin', `refs/pull/${n}/head`]).then(() => true, () => false) : false;
+    // A commit that no remote ref and not the saved head holds is not pushed. This reads only local refs. @req FR:reactor/sweep-driver/run.worktree.sweep
     try {
-      const count = Number(String((await git('git', ['-C', dir, 'rev-list', '--count', 'HEAD', '--not', '--remotes', ...(fetched ? ['FETCH_HEAD'] : [])])) ?? '').trim());
+      const count = Number(String((await git('git', ['-C', dir, 'rev-list', '--count', 'HEAD', '--not', '--remotes', ...(head ? [head] : [])])) ?? '').trim());
       return count === 0 ? undefined : 'it has commits that are not pushed';
     } catch { return 'its state cannot be read'; }
   };
@@ -167,9 +167,11 @@ export function createWorktrees({
       let src: string;
       try { src = (await ownerCheckout(owner, repo)) ?? (await cacheClone(owner, repo)); } catch { return empty(); }
       /** A worktree that stays: the next run of the PR reuses it. @req FR:reactor/sweep-driver/run.worktree.keep */
-      const kept = (d: string, id2: string): Worktree => {
-        touch(nodePath.basename(d), { key: w.key.toLowerCase(), src });
-        return { dir: d, cleanup: async () => { touch(nodePath.basename(d), { key: w.key.toLowerCase(), src }); inUse.delete(id2); cached = undefined; } };
+      const headOf = async (d: string): Promise<string | undefined> => { const h = String((await git('git', ['-C', d, 'rev-parse', 'HEAD']).catch(() => '')) ?? '').trim(); return h || undefined; };
+      const kept = async (d: string, id2: string): Promise<Worktree> => {
+        const entry = async () => { const head = await headOf(d); return { key: w.key.toLowerCase(), src, ...(head ? { head } : {}) }; };
+        touch(nodePath.basename(d), await entry());
+        return { dir: d, cleanup: async () => { touch(nodePath.basename(d), await entry()); inUse.delete(id2); cached = undefined; } };
       };
       try {
         mkdir(root());
@@ -182,7 +184,7 @@ export function createWorktrees({
             if (!dirty && ahead === 0) {
               if (fetched) await git('git', ['-C', dir, 'reset', '--hard', '--quiet', 'FETCH_HEAD']);
               remember(src);
-              return kept(dir, runId);
+              return await kept(dir, runId);
             }
             const why = dirty ? 'it has uncommitted changes' : 'it has commits that are not pushed';
             notify(w.key, `Reactor kept the worktree of ${w.key}: ${why}. This run works in a new one.`, why);
@@ -230,7 +232,7 @@ export function createWorktrees({
         let src: string | undefined;
         try { src = sourceOf(read(join(dir, '.git'))); } catch { src = undefined; }
         const key = index[name]?.key;
-        const why = src ? await unsaved(dir, key ? key.slice(key.indexOf('#') + 1) : undefined) : undefined;
+        const why = src ? await unsaved(dir, index[name]?.head) : undefined;
         if (why) {
           skipped++;
           if (!warnedBefore.has(name)) { warnedBefore.add(name); notify(key ?? name, `Reactor kept the worktree of ${key ?? name}: ${why}.`, why); }
@@ -276,7 +278,8 @@ export function createWorktrees({
       let branches = 0;
       for (const src of known()) branches += (await branchesOf(src)).length;
       const kb = await diskKB([root(), repos()]);
-      const ws: Workspace = { root: tilde(root()), worktrees: list(root()).length, branches, diskMB: Math.round(kb / 1024) };
+      const wkb = await diskKB([root()]);
+      const ws: Workspace = { root: tilde(root()), worktrees: list(root()).length, branches, diskMB: Math.round(kb / 1024), worktreeMB: Math.round(wkb / 1024), limitGB: capGB() };
       cached = { at: now(), ws };
       return ws;
     },

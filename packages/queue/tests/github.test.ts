@@ -133,6 +133,75 @@ describe('readFacts', () => {
     const facts = await readFacts(new GitHub('t', f), 'me', []);
     expect(facts[0]?.checks).toEqual([{ name: 'CI read failed', state: 'pending' }]);
   });
+  // @req FR:reactor/github-connection/read.ci.batch
+  it('reads the CI of 45 PRs in 3 requests, maps runs and statuses, and leaves out a PR with more than 100 checks or no answer', async () => {
+    const bodies: string[] = [];
+    const learned: [string, string, number][] = [];
+    const f: Fetch = async (_url, init) => {
+      bodies.push(init.body!);
+      const asked = [...(JSON.parse(init.body!) as { query: string }).query.matchAll(/(p\d+): repository\(owner: "([^"]+)", name: "([^"]+)"\) \{ pullRequest\(number: (\d+)\)/g)];
+      const data = Object.fromEntries(asked.map(([, alias, , , n]) => {
+        const num = Number(n);
+        if (num === 3) return [alias, { pullRequest: null }];
+        const nodes = [
+          { __typename: 'CheckRun', name: 'build', status: 'COMPLETED', conclusion: 'SUCCESS', startedAt: '2026-12-01T00:00:00Z', completedAt: '2026-12-01T00:02:00Z', permalink: 'https://x/run/1', detailsUrl: 'https://x/d/1' },
+          { __typename: 'CheckRun', name: 'lint', status: 'IN_PROGRESS', conclusion: null, startedAt: '2026-12-01T00:00:00Z', completedAt: null },
+          { __typename: 'CheckRun', name: 'old', status: 'COMPLETED', conclusion: 'CANCELLED', startedAt: '2026-12-01T00:00:00Z', completedAt: '2026-12-01T00:00:30Z' },
+          { __typename: 'StatusContext', context: 'ci/legacy', state: 'FAILURE', targetUrl: 'https://x/s' },
+        ];
+        return [alias, { pullRequest: { commits: { nodes: [{ commit: { oid: 'h', statusCheckRollup: { contexts: { pageInfo: { hasNextPage: num === 4 }, nodes } } } }] } } }];
+      }));
+      return { ok: true, status: 200, json: async () => ({ data }) };
+    };
+    const gh = new GitHub('t', f);
+    gh.observe = (repo, name, ms) => learned.push([repo, name, ms]);
+    const got = await gh.checksBatch(Array.from({ length: 45 }, (_, i) => ({ repo: 'o/r', number: i + 1 })));
+    expect(bodies).toHaveLength(3);
+    expect(got.has('o/r#3')).toBe(false);
+    expect(got.has('o/r#4')).toBe(false);
+    expect(got.size).toBe(43);
+    expect(got.get('o/r#1')).toEqual([
+      { name: 'build', state: 'pass', startedAt: '2026-12-01T00:00:00Z', url: 'https://x/run/1' },
+      { name: 'lint', state: 'pending', startedAt: '2026-12-01T00:00:00Z' },
+      { name: 'old', state: 'skip', startedAt: '2026-12-01T00:00:00Z' },
+      { name: 'ci/legacy', state: 'fail', url: 'https://x/s' },
+    ]);
+    expect(learned).toContainEqual(['o/r', 'build', 120_000]);
+    // A name that is not a repo is never put in a query.
+    expect((await gh.checksBatch([{ repo: 'o/r"x', number: 1 }])).size).toBe(0);
+  });
+  // @req FR:reactor/github-connection/poll.mass
+  it('searches the open PRs of many repos in groups of at most 240 characters, and lists a repo with none as empty', async () => {
+    const queries: string[] = [];
+    const f: Fetch = async (_url, init) => {
+      const b = JSON.parse(init.body!) as { query: string; variables: { q: string } };
+      queries.push(b.variables.q);
+      const names = [...b.variables.q.matchAll(/repo:(\S+)/g)].map((m) => m[1]!);
+      const nodes = names.filter((n) => !n.endsWith('/empty')).map((n, i) => ({ url: `https://github.com/${n}/pull/${i + 1}`, number: i + 1, repository: { nameWithOwner: n } }));
+      return { ok: true, status: 200, json: async () => ({ data: { search: { issueCount: nodes.length, pageInfo: { hasNextPage: false }, nodes } } }) };
+    };
+    const repos = [...Array.from({ length: 30 }, (_, i) => `owner${i}/repository-name${i}`), 'o/empty'];
+    const out = await new GitHub('t', f, 0, new Map(), 0).searchSummaries(repos);
+    expect(queries.length).toBeGreaterThan(1);
+    expect(queries.every((q) => q.length <= 240 + 'is:pr is:open '.length)).toBe(true);
+    expect(out.size).toBe(31);
+    expect(out.get('o/empty')).toEqual([]);
+    expect(out.get('owner3/repository-name3')).toHaveLength(1);
+  });
+  // @req FR:reactor/github-connection/poll.mass
+  it('reads a group of repos that matches more than 1000 PRs one repo at a time', async () => {
+    const bodies: string[] = [];
+    const f: Fetch = async (_url, init) => {
+      const b = JSON.parse(init.body!) as { query: string };
+      bodies.push(b.query);
+      if (b.query.includes('search(')) return { ok: true, status: 200, json: async () => ({ data: { search: { issueCount: 1500, pageInfo: { hasNextPage: true }, nodes: [] } } }) };
+      return { ok: true, status: 200, json: async () => ({ data: { r0: { pullRequests: { pageInfo: { hasNextPage: false }, nodes: [{ url: 'https://github.com/o/a/pull/1', number: 1 }] } }, r1: { pullRequests: { pageInfo: { hasNextPage: false }, nodes: [] } } } }) };
+    };
+    const out = await new GitHub('t', f, 0, new Map(), 0).searchSummaries(['o/a', 'o/b']);
+    expect(bodies.filter((q) => q.includes('search(')).length).toBe(1);
+    expect(out.get('o/a')).toHaveLength(1);
+    expect(out.get('o/b')).toEqual([]);
+  });
   it('reads every page of check runs', async () => {
     const page = (n: number) => Array.from({ length: n }, (_, i) => ({ name: `c${i}`, status: 'completed', conclusion: 'success' }));
     const urls: string[] = [];

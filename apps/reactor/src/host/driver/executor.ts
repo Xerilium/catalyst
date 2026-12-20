@@ -255,6 +255,15 @@ export function createUiExecutor({ names, runners, lists, settings = () => undef
     if (!r.ok && !a[4]?.aborted) history?.({ key: a[1], kind: 'check', action: 'install', what: 'Install', outcome: 'failed', cause: r.error });
     return r;
   };
+  // The signed-in user and the default branch of a repo are read once in 10 minutes, not at each run: one GitHub call fewer each. An empty answer is not kept. @req FR:reactor/sweep-driver/github.calls
+  const memo = new Map<string, { at: number; v: string }>();
+  const once = async (key: string, read: () => Promise<string>): Promise<string> => {
+    const hit = memo.get(key);
+    if (hit && Date.now() - hit.at < 10 * 60_000) return hit.v;
+    const v = await read();
+    if (v) memo.set(key, { at: Date.now(), v });
+    return v;
+  };
   /**
    * Before any AI, a PR branch that pins an older Catalyst than the default branch is rebased onto it.
    * @req FR:reactor/sweep-driver/prep
@@ -268,10 +277,10 @@ export function createUiExecutor({ names, runners, lists, settings = () => undef
       if (info.code !== 0) return undefined;
       const j = JSON.parse(info.out) as { headRefName?: string; baseRefName?: string; isCrossRepository?: boolean; author?: { login?: string } };
       // A push goes only to a same-repo PR that the signed-in user wrote. @req FR:reactor/sweep-driver/prep.push
-      const me = (await run('gh', ['api', 'user', '--jq', '.login'], { cwd: dir })).out.trim();
+      const me = await once('me', async () => (await run('gh', ['api', 'user', '--jq', '.login'], { cwd: dir })).out.trim());
       const mine = !!me && j.author?.login?.toLowerCase() === me.toLowerCase();
       if (!j.headRefName || !j.baseRefName) return undefined;
-      const def = (await run('gh', ['repo', 'view', '-R', repo, '--json', 'defaultBranchRef', '--jq', '.defaultBranchRef.name'], { cwd: dir })).out.trim();
+      const def = await once(`default ${repo.toLowerCase()}`, async () => (await run('gh', ['repo', 'view', '-R', repo, '--json', 'defaultBranchRef', '--jq', '.defaultBranchRef.name'], { cwd: dir })).out.trim());
       const r = await prepareBranch({ dir, base: j.baseRefName, head: j.headRefName, ...(/^[\w./-]+$/.test(def) ? { defaultBranch: def } : {}), canPush: !j.isCrossRepository && mine && canPush(w), label: prLabel(w.key, names?.()), exec: run, branchPackage: readText(join(dir, 'package.json')) });
       log('driver.prep', { key: w.key, rebased: r.rebased, ...(r.pushed !== undefined ? { pushed: r.pushed } : {}), ...(r.conflicts ? { conflicts: r.conflicts } : {}), ...(r.note ? { note: r.note } : {}) });
       if (r.rebased || r.error) history?.({ key: w.key, kind: 'check', action: 'rebase', what: 'Rebase onto the default branch', outcome: r.error ? 'failed' : 'done', ...(r.error ? { cause: r.error } : {}) });

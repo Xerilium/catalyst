@@ -213,6 +213,8 @@ export interface DriverView {
   draining?: { left: number };
   /** The folder of the base clones of cloud runs: the one in use, and the default. @req FR:reactor/sweep-driver/cloud.dir */
   cloudDir?: { path: string; default: string; custom: boolean };
+  /** The GitHub requests of the last hour and day, and the quota used. @req FR:reactor/sweep-driver/monitor.github */
+  github?: import('../github-meter').GithubUse;
   /** While the GitHub quota holds reads and quick runs. @req FR:reactor/sweep-driver/view.quota */
   quota?: { resetAt: string; detail?: string; /** The quota that hit: `core`, `graphql` or `search`. */ resource?: string; remaining?: number; limit?: number };
   /** A setup problem: `full` holds every AI action, `partial` holds one place (such as cloud) and local runs go on. @req FR:reactor/sweep-driver/view.block */
@@ -393,6 +395,9 @@ export interface Workspace {
   branches: number;
   /** Disk used by the root and the cache clones. */
   diskMB: number;
+  /** Disk used by the worktrees alone, and the size limit that trims them. @req FR:reactor/sweep-driver/monitor.worktrees */
+  worktreeMB?: number;
+  limitGB?: number;
 }
 
 /** One History entry that is not a run or a hold: follow-up items of a run, or a PR context removed. @req FR:reactor/sweep-driver/context.history @req FR:reactor/sweep-driver/$note */

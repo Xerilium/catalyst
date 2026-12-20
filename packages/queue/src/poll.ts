@@ -3,7 +3,7 @@
  */
 import { GitHub, RateLimitError, UNKNOWN_CI, pool, searchPlan, type RateBudget, type ReadScope, type SummaryNode } from './github';
 import { repoExcluded } from './exclude';
-import type { PollView, QueueFacts, ReadStep } from './schema';
+import type { PollView, PrCheck, QueueFacts, ReadStep } from './schema';
 
 /** The timing of the per-repo read. All times are in milliseconds. */
 export interface PollOptions {
@@ -23,6 +23,8 @@ export interface PollOptions {
   runtimeChangePct: number;
   /** Repos in one GraphQL summary request. */
   groupSize: number;
+  /** The due repos at which one GraphQL search of all of them replaces the per-repo checks and summaries. @req FR:reactor/github-connection/poll.mass */
+  massMin: number;
   /** The most PRs one read reads in full; the rest wait for the next pass. @req FR:reactor/github-connection/poll.pace */
   fullPerRead: number;
   /** The time to the next pass of a read that left PRs for it. */
@@ -36,7 +38,7 @@ export interface PollOptions {
 }
 
 /** @req FR:reactor/github-connection/poll.due.config */
-export const POLL_DEFAULTS: PollOptions = { fastFloorMs: 30_000, idleMs: 300_000, maxMs: 3_600_000, discoverMs: 600_000, lateCapMs: 300_000, ciDefaultMs: 600_000, runtimeChangePct: 30, groupSize: 4, fullPerRead: 40, paceMs: 15_000, startSpreadMs: 60_000, reserve: 0.1, ladder: [[300_000, 1], [900_000, 2], [1_800_000, 3], [2_700_000, 4]] };
+export const POLL_DEFAULTS: PollOptions = { fastFloorMs: 30_000, idleMs: 300_000, maxMs: 3_600_000, discoverMs: 600_000, lateCapMs: 300_000, ciDefaultMs: 600_000, runtimeChangePct: 30, groupSize: 4, massMin: 12, fullPerRead: 40, paceMs: 15_000, startSpreadMs: 60_000, reserve: 0.1, ladder: [[300_000, 1], [900_000, 2], [1_800_000, 3], [2_700_000, 4]] };
 
 /** What a host keeps across restarts: learned check times by `repo\nname`, and learned times between changes by repo. */
 /** The learned CI run time of one repo: the average and the 80th percentile, in ms, and when it was computed. @req FR:reactor/github-connection/poll.runtime */
@@ -433,14 +435,18 @@ export async function readFactsPolled(gh: GitHub, poll: Poller, r: PolledRead): 
   }
   const due = poll.due(now, force).filter((k) => !repoExcluded(k, exclude) && (!scoped || scoped.repos.has(lc(k))));
   const graph: string[] = [];
-  await pool(due, 6, async (k) => {
+  // Many repos due at once are read with one search for all of them, with no check of each. @req FR:reactor/github-connection/poll.mass
+  const mass = due.length >= poll.opts.massMin;
+  await pool(mass ? [] : due, 6, async (k) => {
     if (force) { graph.push(k); return; }
     const moved = await gh.latestChanged(poll.name(k));
     if (moved || poll.needsGraph(k, now)) graph.push(k);
   });
   // Keep the order of the due list, so groups are stable.
-  const ordered = due.filter((k) => graph.includes(k));
-  const sums = await gh.repoSummaries(ordered.map((k) => poll.name(k)), poll.opts.groupSize, (n, of) => onStep({ step: 'read', n, of }));
+  const ordered = mass ? due : due.filter((k) => graph.includes(k));
+  const names = ordered.map((k) => poll.name(k));
+  const onGroup = (n: number, of: number) => onStep({ step: 'read', n, of });
+  const sums = mass ? await gh.searchSummaries(names, onGroup) : await gh.repoSummaries(names, poll.opts.groupSize, onGroup);
   const full: { repo: string; n: SummaryNode }[] = [];
   const changed = new Set<string>();
   for (const k of ordered) {
@@ -467,8 +473,16 @@ export async function readFactsPolled(gh: GitHub, poll: Poller, r: PolledRead): 
     try { for (const [k, v] of await gh.hydrate(now1.map((x) => String(x.n.id)))) read.set(k, v); } catch (e) { if (e instanceof RateLimitError) throw e; }
   }
   for (const { repo, n } of full) { if (later.has(n)) poll.defer(repo, n, now); else poll.store(repo, n, read.get(lc(String(n.url))), now); }
-  await pool(poll.unchecked(r.keep), 6, async (e) => {
+  // CI of many PRs in one request for each 20; a PR with no answer, or with more than 100 checks, is read on its own. @req FR:reactor/github-connection/read.ci.batch
+  const todo = poll.unchecked(r.keep);
+  let batch = new Map<string, PrCheck[]>();
+  if (todo.length && !poll.heldUntil(poll.now())) {
+    try { batch = await gh.checksBatch(todo.map((e) => ({ repo: e.facts.repo, number: e.facts.number }))); } catch (err) { if (err instanceof RateLimitError) throw err; }
+  }
+  await pool(todo, 6, async (e) => {
     if (poll.heldUntil(poll.now())) return;
+    const got = batch.get(`${lc(e.facts.repo)}#${e.facts.number}`);
+    if (got) { e.facts.checks = got; e.checked = true; return; }
     try { e.facts.checks = await gh.checks(e.facts.repo, e.facts.headOid); e.checked = true; } catch (err) { if (err instanceof RateLimitError) throw err; e.facts.checks = UNKNOWN_CI; }
   });
   for (const k of due) poll.schedule(k, now, changed.has(k));

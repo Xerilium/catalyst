@@ -69,6 +69,7 @@ Project Maintainer needs every open PR in scope read to the end so that no PR is
   - Lists: reviews, comments, review threads, and changed files
   - **FR:read.window.search** (P1): Reader MUST fail with a message when one search matches more PRs than GitHub returns
 - **FR:read.ci** (P2): Reader MUST fetch CI results apart from the PR search
+  - **FR:read.ci.batch** (P1): Reader MUST read the CI of PRs in one GraphQL request for each 20 PRs, with the check runs and commit statuses of the head commit, and MUST read a PR with more than 100 checks, or with no answer, on its own
   - **FR:read.ci.link** (P2): Reader MUST keep the link of each check run and commit status
 - **FR:read.review** (P2): Reader MUST read the review decision of each PR, so a missing required review shows
 - **FR:read.retry** (P2): Reader MUST retry a read that GitHub answers with status 502, 503, or 504, up to twice
@@ -103,6 +104,7 @@ Project Maintainer needs Reactor to see every update in every repo it reads so t
   - **FR:poll.repo.page** (P1): Reader MUST page a repo past 100 open PRs
 - **FR:poll.changed** (P1): Reader MUST read full facts and CI only for PRs whose fields changed since the last read
   - **FR:poll.changed.closed** (P1): Reader MUST drop a PR that is no longer open in its repo
+- **FR:poll.mass** (P1): Reader MUST read the open PRs of all due repos with one GraphQL search for each group of repos, 100 PRs a page, and with no per-repo check, when 12 or more repos are due; a group with more than 1000 PRs goes to the per-repo summary
 - **FR:poll.gate** (P1): Reader MUST check a due repo first with one conditional REST read of its most recently updated PR
   - **FR:poll.gate.skip** (P1): Reader MUST skip the GraphQL read of a repo on a `304` when none of these hold:
     - CI runs on a PR of the repo

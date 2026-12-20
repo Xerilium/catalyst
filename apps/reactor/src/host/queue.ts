@@ -17,6 +17,7 @@ import { liveHandle } from './live';
 import { Poller, type PollOptions, type PollSaved, type RuntimeChange } from '@xerilium/catalyst-queue/poll';
 import { REPO_COMMANDS_KEY } from '@xerilium/catalyst-queue/commands';
 import { GitHubWriter } from '@xerilium/catalyst-queue/write';
+import { githubMeter } from './github-meter';
 import type { Action, PollView, QueueList, ReadStep, SavedActions } from '@xerilium/catalyst-queue/schema';
 import { withPending } from './intents';
 import { actionsFile, createActions, renameRetry, type Actions } from './actions';
@@ -74,7 +75,7 @@ export function createReader(appDir: string, env: NodeJS.ProcessEnv = process.en
   /** The PRs in view of the manual refresh, when it names them. */
   let forceView: string[] | undefined;
   const answers = diskEtags(join(dirname(cacheFile(env)), 'answers'));
-  const io = { extraReports: () => new Map([...decisionStore(env).reports(), ...(liveHandle.current?.reports() ?? [])]), stats, etags: answers, autopilot, labels: new LabelCache(), poll, fetch: (url: string, init: Parameters<typeof fetch>[1]) => fetch(url, init) as never, env, now: () => new Date(), readFile: (p: string) => readFileSync(p, 'utf8') };
+  const io = { extraReports: () => new Map([...decisionStore(env).reports(), ...(liveHandle.current?.reports() ?? [])]), stats, etags: answers, autopilot, labels: new LabelCache(), poll, fetch: githubMeter(env).wrap((url: string, init: Parameters<typeof fetch>[1]) => fetch(url, init)) as never, env, now: () => new Date(), readFile: (p: string) => readFileSync(p, 'utf8') };
   let state: ReadState | undefined;
   /** Counts the full reads that began, so a one-PR read that a full read overtook is not put in place. */
   let gen = 0;
@@ -318,7 +319,7 @@ export function hostActions(appDir: string, env: NodeJS.ProcessEnv = process.env
       // The sign-in is read once a minute, not at each click: reading it starts a process. @req FR:reactor/actions/intent.speed
       if (!tokenAt || Date.now() - tokenAt.at >= 60_000) tokenAt = { token: await getToken(env), at: Date.now() };
       const token = tokenAt.token;
-      if (writer?.token !== token) writer = { token, w: new GitHubWriter(token, (url, init) => fetch(url, init) as never, { audit: auditTo(auditFile(env)) }) };
+      if (writer?.token !== token) writer = { token, w: new GitHubWriter(token, githubMeter(env).wrap((url: string, init: Parameters<typeof fetch>[1]) => fetch(url, init)) as never, { audit: auditTo(auditFile(env)) }) };
       return writer.w;
     },
     dispatcher: createDispatcher({ file: dispatchFile(env) }),
@@ -467,7 +468,7 @@ export function hostStore(appDir: string, env: NodeJS.ProcessEnv = process.env, 
   wakeWatch({ onWake: () => void catchUp('drift') });
   const read: typeof reader.read = (onStep) => reader.read(onStep).finally(arm);
   const store = createStore({ read, relistFn: reader.relist, ...diskCache(env), guard: exclusionGuard(appDir, env), ttlMs: 60_000, now: Date.now, refreshCapMs: 10_000, log, ownOnly: () => !policyFile(env, appDir) });
-  const fetchFn = (url: string, init: Parameters<typeof fetch>[1]) => fetch(url, init) as never;
+  const fetchFn = githubMeter(env).wrap((url: string, init: Parameters<typeof fetch>[1]) => fetch(url, init)) as never;
   // The label name follows the policy file as it is now.
   const label = () => autopilotLabelOf(env, appDir);
   const autopilot = createAutopilot({
