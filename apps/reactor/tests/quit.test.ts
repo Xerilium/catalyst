@@ -177,7 +177,7 @@ describe('quit when done: the end of the runs', () => {
     expect(r.order).toEqual(['drain', 'undrain', 'stop', 'close', 'closing', 'quit']);
   });
   // @req FR:reactor/sweep-driver/run.stop.quit.settle
-  it('waits while the owner works, looks again every 30 seconds, and starts the countdown once the window was idle for a minute', async () => {
+  it('waits while the owner types, looks again every 5 seconds, and starts the countdown once the keyboard was idle for 10 seconds', async () => {
     const r = rig();
     r.set.idle(5_000);
     r.on(r.e);
@@ -185,13 +185,13 @@ describe('quit when done: the end of the runs', () => {
     r.set.done();
     await r.advance(2000);
     expect(r.shown).toEqual(['wait']);
-    // Input goes on: the wait stays, with a look every 30 seconds.
-    r.set.idle(10_000);
-    await r.advance(30_000);
+    // Typing goes on: the wait stays, with a look every 5 seconds.
+    r.set.idle(2_000);
+    await r.advance(5_000);
     expect(r.shown).toEqual(['wait', 'wait']);
     expect(r.order).toEqual(['drain']);
-    r.set.idle(61_000);
-    await r.advance(30_000);
+    r.set.idle(11_000);
+    await r.advance(5_000);
     expect(r.shown.slice(-2)).toEqual(['wait', 'count 10']);
   });
   // @req FR:reactor/sweep-driver/run.stop.quit.settle
@@ -220,7 +220,7 @@ describe('quit when done: the end of the runs', () => {
     await r.advance(300_000);
     expect(r.order).toEqual(['drain']);
     r.set.typed(false);
-    await r.advance(30_000);
+    await r.advance(5_000);
     expect(r.shown.slice(-1)).toEqual(['count 10']);
     // It starts typing again in the countdown: back to the wait.
     r.set.typed(true);
@@ -308,8 +308,49 @@ describe('input and typing checks', () => {
     expect(typing(null)).toBe(false);
   });
   // @req FR:reactor/sweep-driver/run.stop.quit.settle
-  it('counts keys, mouse, wheel, touch, and pointer input as the owner at the window', () => {
-    for (const t of ['keyDown', 'rawKeyDown', 'char', 'mouseDown', 'mouseMove', 'mouseWheel', 'touchStart', 'gestureScrollBegin']) expect(isOwnerInput(t)).toBe(true);
-    expect(isOwnerInput('undefined')).toBe(false);
+  it('counts only keyboard input as the owner at work: never a click, a pointer move, a scroll, a touch, or a gesture', () => {
+    for (const t of ['keyDown', 'keyUp', 'rawKeyDown', 'char']) expect(isOwnerInput(t)).toBe(true);
+    for (const t of ['mouseDown', 'mouseUp', 'mouseMove', 'mouseWheel', 'touchStart', 'gestureScrollBegin', 'pointerDown', 'undefined']) expect(isOwnerInput(t)).toBe(false);
+  });
+});
+
+describe('quit when done: the choice starts the count', () => {
+  const rig = (busy: () => number) => {
+    const order: string[] = [];
+    const shown: string[] = [];
+    const timers: { ms: number; fn: () => void }[] = [];
+    let idle = 0;
+    const on = quitGuard({
+      stop: async () => { order.push('stop'); }, close: async () => { order.push('close'); }, quit: () => order.push('quit'), closing: () => undefined,
+      active: () => 1, busy, ask: async () => 'when-done', drain: (v) => order.push(v ? 'drain' : 'undrain'), chosen: () => { order.push('chosen'); idle = 120_000; },
+      idleMs: () => idle, typing: async () => false, announce: (st) => shown.push(st ? (st.stage === 'wait' ? 'wait' : `count ${st.left}`) : 'clear'), timer: (fn, ms) => { timers.push({ ms, fn }); },
+    });
+    return { order, shown, timers, on };
+  };
+  // @req FR:reactor/sweep-driver/run.stop.quit.settle
+  it('forgets the input before the choice, and with nothing to wait for goes straight to the countdown', async () => {
+    const r = rig(() => 0);
+    r.on({ preventDefault: () => undefined });
+    await flush();
+    // No wait for a look at the runs: the countdown is on.
+    expect(r.order.slice(0, 2)).toEqual(['chosen', 'drain']);
+    expect(r.shown).toEqual(['count 10']);
+  });
+  // @req FR:reactor/sweep-driver/run.stop.quit.actions
+  it('Quit now is always allowed: in the drain, in the wait, and in the countdown', async () => {
+    let left = 1;
+    const r = rig(() => left);
+    r.on({ preventDefault: () => undefined });
+    await flush();
+    r.on.act('now');
+    await flush();
+    expect(r.order).toContain('quit');
+    left = 0;
+    const c = rig(() => 0);
+    c.on({ preventDefault: () => undefined });
+    await flush();
+    c.on.act('now');
+    await flush();
+    expect(c.order.slice(-1)).toEqual(['quit']);
   });
 });

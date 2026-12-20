@@ -8,9 +8,9 @@ export const QUIT_WAIT_MS = 8000;
 /** How often a quit when done looks for the end of the runs. */
 export const DONE_POLL_MS = 2000;
 
-/** How long the owner must have no input in the window before the countdown starts, and how often the wait looks again. @req FR:reactor/sweep-driver/run.stop.quit.settle */
-export const IDLE_MS = 60_000;
-export const RECHECK_MS = 30_000;
+/** How long the keyboard must be quiet before the countdown starts, and how often the wait looks again. @req FR:reactor/sweep-driver/run.stop.quit.settle */
+export const IDLE_MS = 10_000;
+export const RECHECK_MS = 5_000;
 /** The seconds of the countdown, and the wait of a snooze. */
 export const COUNT_FROM = 10;
 export const SNOOZE_MS = 60_000;
@@ -40,7 +40,7 @@ export const quitAsk = (n: number) => ({
  * @req FR:reactor/sweep-driver/run.stop.quit.ask
  * @req FR:reactor/sweep-driver/run.stop.quit.done
  */
-export function quitGuard({ stop, close, quit, active = () => 0, ask = async () => 'quit', busy = active, drain = () => undefined, idleMs, typing = async () => false, announce = () => undefined, closing = () => undefined, now = Date.now, wait = QUIT_WAIT_MS, timer = (fn, ms) => { setTimeout(fn, ms); } }: {
+export function quitGuard({ stop, close, quit, active = () => 0, ask = async () => 'quit', busy = active, drain = () => undefined, idleMs, typing = async () => false, announce = () => undefined, closing = () => undefined, chosen = () => undefined, now = Date.now, wait = QUIT_WAIT_MS, timer = (fn, ms) => { setTimeout(fn, ms); } }: {
   stop: () => Promise<void>;
   close: () => Promise<void>;
   /** Quits again; the guard then lets it through. */
@@ -61,6 +61,8 @@ export function quitGuard({ stop, close, quit, active = () => 0, ask = async () 
   announce?: (s: QuitState | undefined) => void;
   /** Called once, right before the final quit: the window may close now. @req FR:reactor/sweep-driver/run.stop.quit.window */
   closing?: () => void;
+  /** Called when the owner chooses Quit when done: input before it never counts. @req FR:reactor/sweep-driver/run.stop.quit.settle */
+  chosen?: () => void;
   now?: () => number;
   wait?: number;
   timer?: (fn: () => void, ms: number) => void;
@@ -135,7 +137,12 @@ export function quitGuard({ stop, close, quit, active = () => 0, ask = async () 
       const pick = choice(c);
       if (pick === 'quit') { round++; announce(undefined); drain(false); end(); }
       // A second Quit when done while the app waits to quit looks again at once.
-      else if (pick === 'when-done') { drain(true); if (was === 'settling') { settle(); } else { phase = 'draining'; watch(); } }
+      else if (pick === 'when-done') {
+        chosen();
+        drain(true);
+        // With nothing to wait for, the countdown starts now. @req FR:reactor/sweep-driver/run.stop.quit.settle
+        if (was === 'settling' || busy() <= 0) { settle(); } else { phase = 'draining'; watch(); }
+      }
       else if (was === 'draining' || was === 'settling') { round++; announce(undefined); drain(false); phase = 'open'; }
       else phase = 'open';
     });
@@ -156,5 +163,5 @@ export const TYPING_SCRIPT = `(() => {
   return false;
 })()`;
 
-/** The input events that show the owner is at the window. @req FR:reactor/sweep-driver/run.stop.quit.settle */
-export const isOwnerInput = (type: string): boolean => /^(keyDown|keyUp|rawKeyDown|char|mouseDown|mouseUp|mouseMove|mouseWheel|touch|gesture|pointer)/i.test(type);
+/** The input events that show the owner types: the keyboard only, never a click, a pointer move, or a scroll. @req FR:reactor/sweep-driver/run.stop.quit.settle */
+export const isOwnerInput = (type: string): boolean => /^(keyDown|keyUp|rawKeyDown|char)$/i.test(type);

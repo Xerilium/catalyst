@@ -106,8 +106,8 @@ function offerUpdates(win: BrowserWindow, log: (event: string, fields: Record<st
 
 /** True once the app really quits: only then may the window close. */
 let windowMayClose = false;
-/** When the owner last pressed a key or moved a pointer in a window of this app. */
-let lastInputAt = Date.now();
+/** When the owner last pressed a key in a window of this app; 0 before any. */
+let lastInputAt = 0;
 app.on('web-contents-created', (_e, wc) => { wc.on('input-event', (_ev, input) => { if (isOwnerInput(String(input.type))) lastInputAt = Date.now(); }); });
 
 /** The file that keeps the window's place. */
@@ -214,6 +214,8 @@ async function open() {
     typing: () => (board && !board.isDestroyed() ? (board.webContents.executeJavaScript(TYPING_SCRIPT) as Promise<boolean>) : Promise.resolve(false)),
     announce: (s) => sweep.driver.setQuit(s),
     closing: () => { windowMayClose = true; },
+    // Typing before the choice never holds the quit. @req FR:reactor/sweep-driver/run.stop.quit.settle
+    chosen: () => { lastInputAt = 0; },
   });
   sweep.driver.onQuitAction = (a) => guard.act(a);
   app.on('before-quit', guard);
