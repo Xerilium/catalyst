@@ -1018,9 +1018,10 @@ describe('board rows', () => {
     await user.click(rowOf(4).querySelector('[data-cell=subject]')!);
     expect(rowOf(4)).toHaveTextContent('WIP label added 5d ago');
   });
-  // @req FR:reactor/board-page/state.age.place
-  it('keeps the age out of the top bar until the list is stale, then puts it by Refresh', async () => {
+  /** @req FR:reactor/board-page/look.header.list.age */
+  it('shows the updated time muted while the list is fresh, and as the yellow stale note once it is old', async () => {
     await show(host(rows));
-    expect(screen.queryByText(/Updated/)).toBeNull();
+    expect(document.querySelector('.rx-hage')).not.toBeNull();
+    expect(document.querySelector('.rx-stale')).toBeNull();
   });
 });

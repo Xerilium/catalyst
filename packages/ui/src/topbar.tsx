@@ -26,6 +26,14 @@ export function SearchBox({ value, onChange, inputRef, label, placeholder, onEsc
   );
 }
 
+/** The rail toggle: whether the rail shows, and whether it sits in the nav header. */
+export interface RailState { on: boolean; toggle: (e: { altKey?: boolean }) => void; /** The window is too narrow for the rail beside the board. */ narrow: boolean; /** The expanded nav holds the toggle in its own header. @req FR:reactor/board-page/look.header.nav */ inNav?: boolean }
+
+/** The nav toggle button, in the nav header or at the start of the list header. */
+export function RailToggle({ rail }: { rail: RailState }) {
+  return <Button appearance="subtle" className="rx-hb rx-hi rx-nav" icon={rail.narrow ? <Filter16Regular /> : <PanelLeft16Regular />} aria-label={rail.narrow ? S.filters : S.toggleRail} aria-pressed={rail.on} title={rail.narrow ? S.filters : S.toggleRail} onClick={(e) => rail.toggle(e)} />;
+}
+
 interface Props {
   /** The title block: the scope name, and the line under it. */
   title: string;
@@ -39,7 +47,7 @@ interface Props {
   searchLabel: string;
   searchPlaceholder: string;
   /** The rail toggle, with whether the rail shows. */
-  rail?: { on: boolean; toggle: (e: { altKey?: boolean }) => void; /** The window is too narrow for the rail beside the board. */ narrow: boolean };
+  rail?: RailState;
   /** Settings shows: a Back button replaces the rail toggle. */
   back?: () => void;
   /** The title beside Back, when it is not Settings. */
@@ -47,7 +55,7 @@ interface Props {
   menu?: () => void;
   /** The Notifications tray, when the rail does not hold it. @req FR:reactor/board-page/notify.place */
   tray?: ReactNode;
-  refresh?: { onClick: () => void; busy: boolean; tip: string; stale?: string; /** What the last refresh did, or why it failed. */ note?: { text: string; error: boolean }; /** The flyout: what the last refresh did, and the log buttons. */ panel?: { lines: string[]; error: boolean; onOpenLog?: () => void; onRevealLog?: () => void } };
+  refresh?: { onClick: () => void; busy: boolean; tip: string; stale?: string; /** The updated time, always, such as `Updated 3 min ago`. */ age?: string; /** What the last refresh did, or why it failed. */ note?: { text: string; error: boolean }; /** The flyout: what the last refresh did, and the log buttons. */ panel?: { lines: string[]; error: boolean; onOpenLog?: () => void; onRevealLog?: () => void } };
   pane?: { on: boolean; toggle: () => void };
   /** The tools the rail does not hold: the Sweep control, and the More menu with Feedback and Settings. @req FR:reactor/board-page/nav.tools.top */
   tools?: { sweep?: ReactNode; onFeedback?: () => void; onSettings?: () => void; settingsOn?: boolean };
@@ -91,51 +99,55 @@ export function TopBar(p: Props) {
   }, [fly]);
   return (
     <header className="rx-head">
-      <div className="rx-hl">
-        {p.back
-          ? <Button appearance="subtle" className="rx-hb rx-hi rx-nav" icon={<ArrowLeft16Regular />} aria-label={S.settingsBack} title={S.settingsBack} onClick={p.back} />
-          : p.rail && <Button appearance="subtle" className="rx-hb rx-hi rx-nav" icon={p.rail.narrow ? <Filter16Regular /> : <PanelLeft16Regular />} aria-label={p.rail.narrow ? S.filters : S.toggleRail} aria-pressed={p.rail.on} title={p.rail.narrow ? S.filters : S.toggleRail} onClick={(e) => p.rail!.toggle(e)} />}
-        {p.menu && <Button appearance="subtle" className="rx-hb rx-hi" icon={<Navigation16Regular />} aria-label={S.menu} title={S.menu} onClick={p.menu} />}
-        <div className="rx-ttl">
-          {p.back ? <h1>{p.heading ?? S.settingsTitle}</h1> : <h1>{p.title}</h1>}
-          {!p.back && p.subtitle && <span role="status">{p.subtitle}</span>}
-        </div>
-        {p.filtered && !p.back && <Button appearance="subtle" size="small" className="rx-hi rx-xs" icon={<Dismiss16Regular />} aria-label={S.clearFilters} title={S.clearFilters} onClick={p.onClear} />}
+      <div className="rx-hrow">
+        <div className="rx-hl">
+          {p.back
+            ? <Button appearance="subtle" className="rx-hb rx-hi rx-nav" icon={<ArrowLeft16Regular />} aria-label={S.settingsBack} title={S.settingsBack} onClick={p.back} />
+            : p.rail && !p.rail.inNav && <RailToggle rail={p.rail} />}
+          {p.menu && <Button appearance="subtle" className="rx-hb rx-hi" icon={<Navigation16Regular />} aria-label={S.menu} title={S.menu} onClick={p.menu} />}
+          <div className="rx-ttl">
+            {p.back ? <h1>{p.heading ?? S.settingsTitle}</h1> : <h1>{p.title}</h1>}
+            {!p.back && p.subtitle && <span role="status" className="rx-hmeta">{p.subtitle}</span>}
+            {!p.back && p.refresh && !p.refresh.stale && !p.refresh.note && p.refresh.age && <span className="rx-hage">{p.refresh.age}</span>}
+          </div>
+          {p.filtered && !p.back && <Button appearance="subtle" size="small" className="rx-hi rx-xs" icon={<Dismiss16Regular />} aria-label={S.clearFilters} title={S.clearFilters} onClick={p.onClear} />}
         <span className="rx-hrf" ref={hr} onKeyDown={(e) => { if (e.key === 'Escape' && fly) { e.stopPropagation(); setFly(false); } }}>
-          {p.refresh && <Button appearance="subtle" className="rx-hb rx-hi rx-rf" data-busy={p.refresh.busy || undefined} icon={<ArrowClockwise16Regular />} disabled={!!p.back} aria-label={S.refresh} title={p.refresh.tip} onClick={(e) => { if (p.refresh!.panel && (e.shiftKey || e.ctrlKey || e.metaKey)) setFly((v) => !v); else p.refresh!.onClick(); }} onKeyDown={(e) => { if (p.refresh!.panel && (e.key === 'ArrowDown' || e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) { e.preventDefault(); setFly(true); } }} aria-haspopup={p.refresh.panel ? 'true' : undefined} aria-expanded={p.refresh.panel ? fly : undefined} />}
-          {p.refresh?.note
-            ? <span className={p.refresh.note.error ? 'rx-stale rx-rferr' : 'rx-rfnote'} role={p.refresh.note.error ? 'alert' : 'status'}>{p.refresh.note.text}</span>
-            : p.refresh?.stale && <span className="rx-stale">{p.refresh.stale}</span>}
-          {fly && p.refresh?.panel && (
-            <div className="rx-rfpop" role="group" aria-label={S.refreshPanel}>
-              {p.refresh.panel.lines.map((l, i) => <p key={i} className={i === 1 && p.refresh!.panel!.error ? 'rx-rferr2' : undefined}>{l}</p>)}
-              <div className="rx-fa">
-                {p.refresh.panel.onOpenLog && <Button size="small" onClick={() => { p.refresh!.panel!.onOpenLog!(); setFly(false); }}>{S.sLogOpen}</Button>}
-                {p.refresh.panel.onRevealLog && <Button size="small" onClick={() => { p.refresh!.panel!.onRevealLog!(); setFly(false); }}>{S.logReveal}</Button>}
+            {p.refresh && <Button appearance="subtle" className="rx-hb rx-hi rx-rf" data-busy={p.refresh.busy || undefined} icon={<ArrowClockwise16Regular />} disabled={!!p.back} aria-label={S.refresh} title={p.refresh.tip} onClick={(e) => { if (p.refresh!.panel && (e.shiftKey || e.ctrlKey || e.metaKey)) setFly((v) => !v); else p.refresh!.onClick(); }} onKeyDown={(e) => { if (p.refresh!.panel && (e.key === 'ArrowDown' || e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) { e.preventDefault(); setFly(true); } }} aria-haspopup={p.refresh.panel ? 'true' : undefined} aria-expanded={p.refresh.panel ? fly : undefined} />}
+            {p.refresh?.note
+              ? <span className={p.refresh.note.error ? 'rx-stale rx-rferr' : 'rx-rfnote'} role={p.refresh.note.error ? 'alert' : 'status'}>{p.refresh.note.text}</span>
+              : p.refresh?.stale && <span className="rx-stale">{p.refresh.stale}</span>}
+            {fly && p.refresh?.panel && (
+              <div className="rx-rfpop" role="group" aria-label={S.refreshPanel}>
+                {p.refresh.panel.lines.map((l, i) => <p key={i} className={i === 1 && p.refresh!.panel!.error ? 'rx-rferr2' : undefined}>{l}</p>)}
+                <div className="rx-fa">
+                  {p.refresh.panel.onOpenLog && <Button size="small" onClick={() => { p.refresh!.panel!.onOpenLog!(); setFly(false); }}>{S.sLogOpen}</Button>}
+                  {p.refresh.panel.onRevealLog && <Button size="small" onClick={() => { p.refresh!.panel!.onRevealLog!(); setFly(false); }}>{S.logReveal}</Button>}
+                </div>
               </div>
-            </div>
+            )}
+          </span>
+  
+        </div>
+        <div className="rx-hr">
+          {p.tray}
+          {p.tools?.sweep}
+          {p.tools && (p.tools.onFeedback || p.tools.onSettings) && (
+            <Menu>
+              <MenuTrigger disableButtonEnhancement>
+                <Button appearance="subtle" className="rx-hb rx-hi" icon={<MoreHorizontal16Regular />} aria-label={S.moreTools} title={S.moreTools} />
+              </MenuTrigger>
+              <MenuPopover className="rx-menu">
+                <MenuList>
+                  {p.tools.onFeedback && <MenuItem icon={<PersonFeedback20Regular />} onClick={p.tools.onFeedback}>{S.fbButton}</MenuItem>}
+                  {p.tools.onSettings && <MenuItem icon={<Settings20Regular />} onClick={p.tools.onSettings}>{S.settings}</MenuItem>}
+                </MenuList>
+              </MenuPopover>
+            </Menu>
           )}
-        </span>
+          {p.pane && <Button appearance="subtle" className="rx-hb rx-hi" icon={<PanelRight16Regular />} disabled={!!p.back} aria-label={S.togglePane} aria-pressed={p.pane.on} title={S.togglePane} onClick={p.pane.toggle} />}
+        </div>
       </div>
-      <SearchBox value={p.search} onChange={p.onSearch} inputRef={p.searchRef} label={p.searchLabel} placeholder={p.searchPlaceholder} />
-      <div className="rx-hr">
-        {p.tray}
-        {p.tools?.sweep}
-        {p.tools && (p.tools.onFeedback || p.tools.onSettings) && (
-          <Menu>
-            <MenuTrigger disableButtonEnhancement>
-              <Button appearance="subtle" className="rx-hb rx-hi" icon={<MoreHorizontal16Regular />} aria-label={S.moreTools} title={S.moreTools} />
-            </MenuTrigger>
-            <MenuPopover className="rx-menu">
-              <MenuList>
-                {p.tools.onFeedback && <MenuItem icon={<PersonFeedback20Regular />} onClick={p.tools.onFeedback}>{S.fbButton}</MenuItem>}
-                {p.tools.onSettings && <MenuItem icon={<Settings20Regular />} onClick={p.tools.onSettings}>{S.settings}</MenuItem>}
-              </MenuList>
-            </MenuPopover>
-          </Menu>
-        )}
-        {p.pane && <Button appearance="subtle" className="rx-hb rx-hi" icon={<PanelRight16Regular />} disabled={!!p.back} aria-label={S.togglePane} aria-pressed={p.pane.on} title={S.togglePane} onClick={p.pane.toggle} />}
-      </div>
+      <div className="rx-hs"><SearchBox value={p.search} onChange={p.onSearch} inputRef={p.searchRef} label={p.searchLabel} placeholder={p.searchPlaceholder} /></div>
     </header>
   );
 }

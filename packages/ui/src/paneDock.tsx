@@ -201,17 +201,16 @@ export function usePane({ host, saved, save, ready, rows, next, reserve = 0, hid
    * @req FR:reactor/app/pane.layer.region
    */
   const reserved = paneReserve({ open: !!pane && open, hidden, width: layout.width });
-  const wrap = (page: ReactNode, ref?: (el: HTMLElement | null) => void, top?: ReactNode, over?: ReactNode, side?: ReactNode) => (
-    <div className="rx-shell" style={{ '--rx-pane-w': `${reserved}px` } as CSSProperties}>
+  const wrap = (page: ReactNode, ref?: (el: HTMLElement | null) => void, top?: ReactNode, over?: ReactNode, side?: ReactNode, railW = 0) => (
+    <div className="rx-shell" data-dock={(!!dock && !hidden) || undefined} style={{ '--rx-pane-w': `${reserved}px`, '--rx-rail-w': `${railW}px` } as CSSProperties}>
       {/* The page waits one commit for the layer, so no portal opens on the body before it exists. */}
       {layer && <PortalMountNodeProvider value={layer}>
         <FlyoutRoot value={flyRoot}>
-          {top}
           <div className="rx-main">
             {side}
             <div className="rx-work">
-              <div className="rx-split" data-mode={pane ? layout.mode : 'solo'} data-hidden={hidden || undefined}><div className="rx-board" ref={ref}>{page}</div>{dock}</div>
-              {hidden && over && <div className="rx-over">{over}</div>}
+              <div className="rx-split" data-mode={pane ? layout.mode : 'solo'} data-hidden={hidden || undefined}><div className="rx-bcol">{!hidden && top}<div className="rx-board" ref={ref}>{page}</div></div>{dock}</div>
+              {hidden && over && <div className="rx-over">{top}<div className="rx-obody">{over}</div></div>}
               <div className="rx-flyroot" ref={setFlyRoot} data-testid="flyout-root" />
             </div>
           </div>

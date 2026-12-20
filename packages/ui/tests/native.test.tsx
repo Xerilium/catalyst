@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { QueueList } from '@xerilium/catalyst-queue/schema';
@@ -177,16 +177,17 @@ describe('scope rail', () => {
     const user = userEvent.setup();
     await show(shell());
     expect(rail()).toHaveAttribute('data-wide');
-    const toggle = screen.getByRole('button', { name: 'Show or hide navigation' });
+    // The toggle moves from the nav header to the list header when the nav collapses, so look it up each time.
+    const toggle = () => screen.getByRole('button', { name: 'Show or hide navigation' });
     await user.keyboard('{Alt>}');
-    await user.click(toggle);
+    await user.click(toggle());
     await user.keyboard('{/Alt}');
     expect(rail()).not.toHaveAttribute('data-wide');
     expect(JSON.parse(localStorage.getItem('reactor.nav')!)).toMatchObject({ wide: false });
-    await user.click(toggle);
+    await user.click(toggle());
     expect(screen.queryByRole('navigation', { name: 'Scope' })).toBeNull();
     expect(JSON.parse(localStorage.getItem('reactor.nav')!)).toMatchObject({ hidden: true });
-    await user.click(toggle);
+    await user.click(toggle());
     expect(rail()).toHaveAttribute('data-wide');
     act(() => wide(800));
     expect(screen.queryByRole('navigation', { name: 'Scope' })).toBeNull();
@@ -216,33 +217,58 @@ describe('scope rail', () => {
 
 describe('top bar', () => {
   /**
-   * @req FR:reactor/app/native.titlebar.drag
-   * @req FR:reactor/app/native.titlebar.inset
-   * @req FR:reactor/app/native.titlebar.full
-   * @req FR:reactor/board-page/look.titlebar
-   * @req FR:reactor/board-page/look.titlebar.layout
-   * @req FR:reactor/board-page/look.titlebar.height
-   * @req FR:reactor/board-page/look.titlebar.controls
-   * @req FR:reactor/board-page/look.titlebar.windows
-   * @req FR:reactor/board-page/filter.search.place
+   * @req FR:reactor/board-page/look.header.panels
+   * @req FR:reactor/board-page/look.header.list
+   * @req FR:reactor/board-page/look.header.search
+   * @req FR:reactor/board-page/look.header.height
+   * @req FR:reactor/board-page/look.header.nav
    */
-  it('is one 52px drag region above the rail and the board, with the search in the center column and its controls not draggable', async () => {
+  it('draws the header over the list only, beside a full-height nav, with the search under the title and its controls not draggable', async () => {
     await show(shell());
     const bar = screen.getByRole('banner');
     expect(bar).toHaveClass('rx-head');
-    expect(bar.compareDocumentPosition(rail()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(bar.children).toHaveLength(3);
-    expect(within(bar.children[1] as HTMLElement).getByRole('searchbox', { name: 'Search PRs' })).toBeInTheDocument();
+    expect(bar.closest('.rx-bcol')).not.toBeNull();
+    expect(document.querySelector('.rx-shell > header')).toBeNull();
+    expect(rail().parentElement).toBe(bar.closest('.rx-main'));
+    expect(rail().compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(bar.querySelector('.rx-hs') as HTMLElement).getByRole('searchbox', { name: 'Search PRs' })).toBeInTheDocument();
     expect(css).toMatch(/--rx-hh: 52px/);
     expect(css).toMatch(/html\[data-platform=win32\] \{ --rx-hh: 48px; \}/);
-    expect(css).toMatch(/\.rx-head \{[^}]*grid-template-columns: 1fr auto 1fr[^}]*height: var\(--rx-hh\)[^}]*-webkit-app-region: drag/);
+    expect(css).toMatch(/\.rx-head \{[^}]*-webkit-app-region: drag/);
+    expect(css).toMatch(/\.rx-hrow \{[^}]*height: var\(--rx-hh\)/);
     expect(css).toMatch(/\.rx-head button[^{]*\{ -webkit-app-region: no-drag; \}/);
-    expect(css).toMatch(/html\[data-lights=on\] \.rx-hl \{ padding-inline-start: 66px; \}/);
+    expect(css).toMatch(/html\[data-lights=on\] \.rx-head \.rx-hl \{ padding-inline-start: max\(0px, calc\(66px - var\(--rx-rail-w, 0px\)\)\); \}/);
+    expect(css).toMatch(/html\[data-lights=on\] \.rx-rhead \{ padding-inline-start: 66px; \}/);
     expect(css).not.toMatch(/display-mode: fullscreen/);
-    expect(css).toMatch(/\.rx-hr \{ padding-inline-end: calc\(100vw - env\(titlebar-area-width/);
-    expect(css).toMatch(/\.rx-hb\.fui-Button \{ height: 32px; min-height: 32px;/);
     expect(css).not.toMatch(/\.rx-wtb/);
     expect(screen.getByRole('button', { name: 'Refresh' })).toHaveClass('rx-hb');
+  });
+  /**
+   * @req FR:reactor/board-page/look.header.nav
+   * @req FR:reactor/board-page/look.titlebar.toggle
+   */
+  it('holds the nav toggle in the nav header while the nav is expanded, and at the start of the list header otherwise', async () => {
+    await show(shell());
+    expect(within(rail()).getByRole('button', { name: 'Show or hide navigation' })).toBeInTheDocument();
+    expect(within(screen.getByRole('banner')).queryByRole('button', { name: 'Show or hide navigation' })).toBeNull();
+    cleanup();
+    localStorage.setItem('reactor.nav', JSON.stringify({ hidden: false, wide: false }));
+    await show(shell());
+    expect(within(screen.getByRole('banner')).getByRole('button', { name: 'Show or hide navigation' })).toBeInTheDocument();
+  });
+  /**
+   * @req FR:reactor/board-page/look.header.list.meta
+   * @req FR:reactor/board-page/look.header.list.age
+   */
+  it('shows the count and the updated time muted beside the title, and yellow only when stale', async () => {
+    await show(shell());
+    const ttl = screen.getByRole('banner').querySelector('.rx-ttl') as HTMLElement;
+    expect([...ttl.children].map((c) => c.tagName)).toEqual(['H1', 'SPAN', 'SPAN']);
+    expect(ttl.children[1]).toHaveTextContent('4 of 4 open');
+    expect(ttl.children[2]).toHaveClass('rx-hage');
+    expect(ttl.children[2]).toHaveTextContent(/^Updated /);
+    expect(css).toMatch(/\.rx-hage \{[^}]*color: var\(--gen-color-text-secondary\)/);
+    expect(css).toMatch(/\.rx-stale \{[^}]*color: var\(--gen-color-status-warning-fg\)/);
   });
   /** @req FR:reactor/board-page/filter.search.ring */
   it('draws the focus ring on the whole search box and none on its field', () => {
@@ -603,11 +629,12 @@ describe('needs lens', () => {
 });
 
 describe('toggle place', () => {
-  /** @req FR:reactor/board-page/look.titlebar.toggle */
-  it('puts the toggle before the Menu button on Windows, as the first control of the bar', async () => {
+  /** @req FR:reactor/board-page/look.header.nav */
+  it('puts the toggle in the nav header, before the Menu button of the list header, on Windows', async () => {
     await show(shell({ platform: 'win32', menu: vi.fn() }));
-    const hl = document.querySelector('.rx-hl')!;
-    expect(hl.children[0]).toHaveAccessibleName('Show or hide navigation');
-    expect(hl.children[1]).toHaveAccessibleName('Menu');
+    const toggle = within(rail()).getByRole('button', { name: 'Show or hide navigation' });
+    const menu = within(screen.getByRole('banner')).getByRole('button', { name: 'Menu' });
+    expect(toggle.compareDocumentPosition(menu) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(document.querySelector('.rx-hl')!.children[0]).toHaveAccessibleName('Menu');
   });
 });
