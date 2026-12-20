@@ -44,7 +44,7 @@ export const overlayColors = (dark: boolean) => (dark ? { color: '#1f1f1f', symb
  * @req FR:reactor/app/native.titlebar.lights
  */
 export function titleBar(platform: NodeJS.Platform, dark: boolean): BrowserWindowConstructorOptions {
-  if (platform === 'darwin') return { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 18, y: 20 }, vibrancy: 'sidebar', backgroundColor: '#00000000' };
+  if (platform === 'darwin') return { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 18, y: 18 }, vibrancy: 'sidebar', backgroundColor: '#00000000' };
   if (platform === 'win32') return { titleBarStyle: 'hidden', titleBarOverlay: { ...overlayColors(dark), height: OVERLAY_HEIGHT }, autoHideMenuBar: true, backgroundMaterial: 'mica', backgroundColor: overlayColors(dark).color };
   return {};
 }

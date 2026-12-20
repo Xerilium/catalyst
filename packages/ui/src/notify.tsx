@@ -4,7 +4,7 @@
  */
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Alert16Filled, Alert16Regular, Alert20Filled, Alert20Regular, ArrowSync16Regular, Button, Checkmark16Regular, CheckmarkCircle16Regular, CloudSync16Regular, Delete16Regular, Desktop16Regular, Dismiss12Regular, ErrorCircle16Regular, Info16Regular, Play16Regular, Settings16Regular, Tooltip, Warning16Regular } from './genesis';
+import { Alert20Filled, Alert20Regular, ArrowSync16Regular, Button, Checkmark16Regular, CheckmarkCircle16Regular, CloudSync16Regular, Delete16Regular, Desktop16Regular, Dismiss12Regular, ErrorCircle16Regular, Info16Regular, Play16Regular, Settings16Regular, Tooltip, Warning16Regular } from './genesis';
 import type { Driver, NoticeAction } from './driver';
 import { useFlyoutRoot } from './flyout';
 import { Pop } from './pop';
@@ -347,7 +347,7 @@ export function NotifyTray({ place, blocked }: { place: 'rail' | 'top'; /** Set 
       </button>
     </Tooltip>
   ) : (
-    <Button ref={bell} appearance="subtle" className="rx-hb rx-hi rx-bell" data-place="top" data-blocked={blocked ? true : undefined} data-alert={alert || undefined} icon={<span className="rx-bi" data-icon={alert ? 'filled' : 'outline'}>{alert ? <Alert16Filled /> : <Alert16Regular />}</span>} aria-label={name} title={tip} aria-haspopup="dialog" aria-expanded={open}
+    <Button ref={bell} appearance="subtle" className="rx-hb rx-hi rx-bell" data-place="top" data-blocked={blocked ? true : undefined} data-alert={alert || undefined} icon={<span className="rx-bi" data-icon={alert ? 'filled' : 'outline'}>{alert ? <Alert20Filled /> : <Alert20Regular />}</span>} aria-label={name} title={tip} aria-haspopup="dialog" aria-expanded={open}
       onClick={() => (open ? close() : show())}>
       {unread > 0 && <span className="rx-nbadge" aria-hidden>{countText(unread)}</span>}
     </Button>

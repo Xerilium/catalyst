@@ -6,8 +6,7 @@
    @req FR:reactor/board-page/look.type */
 body { margin: 0; background: var(--gen-color-surface-1); }
 /* The chrome band is 52px on macOS, and 48px on Windows under a 40px title bar. The page sets data-platform on the root. */
-html { --rx-hh: 52px; --rx-tb: 0px; --rx-hov: color-mix(in srgb, var(--gen-color-text-primary) 6%, transparent); --rx-press: color-mix(in srgb, var(--gen-color-text-primary) 10%, transparent); --rx-sel: color-mix(in srgb, var(--gen-color-brand-50) 14%, transparent); --rx-chrome: color-mix(in srgb, var(--gen-color-surface-2) 80%, var(--gen-color-surface-1)); }
-html[data-platform=win32] { --rx-hh: 48px; }
+html { --rx-hh: 48px; --rx-tb: 0px; --rx-hov: color-mix(in srgb, var(--gen-color-text-primary) 6%, transparent); --rx-press: color-mix(in srgb, var(--gen-color-text-primary) 10%, transparent); --rx-sel: color-mix(in srgb, var(--gen-color-brand-50) 14%, transparent); --rx-chrome: color-mix(in srgb, var(--gen-color-surface-2) 80%, var(--gen-color-surface-1)); }
 [data-gen-mode=dark] { --rx-sel: color-mix(in srgb, var(--gen-color-brand-50) 22%, transparent); }
 .rx-region { min-height: 100vh; background: var(--gen-color-surface-1); color: var(--gen-color-text-primary); font-family: var(--gen-type-family); font-size: var(--gen-type-body1-size); line-height: var(--gen-type-body1-line-height); -webkit-font-smoothing: antialiased; }
 .rx-solo { min-height: 100vh; }
@@ -166,7 +165,8 @@ html:not([data-platform=darwin]) * { scrollbar-width: thin; scrollbar-color: col
 .rx-div:hover, .rx-div:focus-visible { background: linear-gradient(to right, transparent 3px, var(--gen-color-brand-50) 3px, var(--gen-color-brand-50) 5px, transparent 5px); outline: none; }
 .rx-tb-wrap { position: relative; flex: none; border-bottom: 1px solid var(--gen-color-surface-stroke); background: var(--gen-color-surface-1); }
 .rx-tb { display: flex; align-items: center; gap: var(--gen-space-xs); height: var(--rx-hh); padding: 0 var(--gen-space-s); box-sizing: border-box; }
-.rx-tbb.fui-Button { flex: none; width: 36px; min-width: 36px; height: 36px; padding: 0; }
+.rx-tbb.fui-Button { flex: none; width: 32px; min-width: 32px; height: 32px; padding: 0; color: var(--gen-color-text-secondary); }
+.rx-tbb.fui-Button:hover:not(:disabled) { color: var(--gen-color-text-primary); }
 .rx-pill { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: var(--gen-space-xs); height: 28px; padding: 0 2px 0 var(--gen-space-xs); font-size: var(--gen-type-caption1-size); }
 .rx-gh { flex: none; color: var(--gen-color-text-primary); }
 .rx-csep { flex: none; margin: 0 var(--gen-space-xs); color: var(--gen-color-text-secondary); }
@@ -223,11 +223,15 @@ html[data-shell=native][data-platform=darwin] body, html[data-shell=native][data
 .rx-hl, .rx-hr { display: flex; align-items: center; gap: var(--gen-space-s); min-width: 0; }
 .rx-hr { justify-content: flex-end; }
 .rx-head button, .rx-head a, .rx-head input, .rx-head label, .rx-rail, .rx-tb-wrap button { -webkit-app-region: no-drag; }
-.rx-hb.fui-Button { height: 36px; min-height: 36px; cursor: default; }
+.rx-hb.fui-Button { height: 32px; min-height: 32px; cursor: default; color: var(--gen-color-text-secondary); }
+.rx-hb.fui-Button:hover, .rx-hb.fui-Button:focus-visible { color: var(--gen-color-text-primary); }
 .rx-head .fui-Button__icon, .rx-tb .fui-Button__icon { font-size: 20px; }
-.rx-hi.fui-Button { width: 36px; min-width: 36px; padding: 0; }
+.rx-hi.fui-Button { width: 32px; min-width: 32px; padding: 0; }
 .rx-hb.fui-Button[aria-pressed=true] { color: var(--gen-color-brand-50); }
-.rx-xs.fui-Button { width: 24px; min-width: 24px; height: 24px; }
+.rx-xs.fui-Button { width: 32px; min-width: 32px; height: 32px; padding: 0; color: var(--gen-color-text-secondary); }
+.rx-xs.fui-Button:hover { color: var(--gen-color-text-primary); }
+/* A click leaves no ring on a header control: only the keyboard shows one. @req FR:reactor/board-page/look.header.focus */
+.rx-head .fui-Button:focus:not(:focus-visible):not([data-fui-focus-visible]), .rx-tb .fui-Button:focus:not(:focus-visible):not([data-fui-focus-visible]) { outline: none; box-shadow: none; }
 .rx-ttl { display: flex; align-items: baseline; gap: var(--gen-space-s); min-width: 0; line-height: 18px; }
 .rx-ttl > span { flex: none; }
 .rx-hage { color: var(--gen-color-text-secondary); }
@@ -515,10 +519,10 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 /* History: each run is one quiet row; only its small icon carries the tone. @req FR:reactor/sweep-driver/monitor.table.row */
 .rx-hli { position: relative; list-style: none; }
 .rx-hli + .rx-hli::before, .rx-hli + .rx-srow::before, .rx-srow + .rx-hli::before { content: ""; position: absolute; inset-inline: var(--gen-space-m) 0; top: 0; border-top: 1px solid color-mix(in srgb, var(--gen-color-surface-stroke) 70%, transparent); }
-.rx-hrow { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: var(--gen-space-s); width: 100%; min-height: 44px; padding: var(--gen-space-xs) var(--gen-space-m); cursor: pointer; }
-.rx-hrow:hover { background: var(--rx-hov); }
-.rx-hrow:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: -2px; border-radius: 4px; }
-.rx-hli:first-child .rx-hrow { border-start-start-radius: inherit; border-start-end-radius: inherit; }
+.rx-hlrow { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: var(--gen-space-s); width: 100%; min-height: 44px; padding: var(--gen-space-xs) var(--gen-space-m); cursor: pointer; }
+.rx-hlrow:hover { background: var(--rx-hov); }
+.rx-hlrow:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: -2px; border-radius: 4px; }
+.rx-hli:first-child .rx-hlrow { border-start-start-radius: inherit; border-start-end-radius: inherit; }
 .rx-hico { display: inline-flex; flex: none; width: 16px; color: var(--gen-color-text-secondary); }
 [data-status=done] .rx-hico { color: var(--gen-color-status-success-fg); }
 [data-status=failed] .rx-hico { color: var(--gen-color-status-error-fg); }

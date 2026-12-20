@@ -11,7 +11,7 @@ const find = (items: MenuItem[], label: string): MenuItem | undefined => items.f
 describe('window options', () => {
   /** @req FR:reactor/app/native.titlebar.mac */
   it('insets the traffic lights on macOS', () => {
-    expect(windowOptions('darwin', false)).toMatchObject({ titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 18, y: 20 }, vibrancy: 'sidebar', title: 'Reactor' });
+    expect(windowOptions('darwin', false)).toMatchObject({ titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 18, y: 18 }, vibrancy: 'sidebar', title: 'Reactor' });
   });
   /**
    * @req FR:reactor/app/native.titlebar.windows

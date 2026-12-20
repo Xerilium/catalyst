@@ -698,7 +698,7 @@ function StepRow({ note, rows, onOpen }: { note: Note; rows: QueueRow[]; onOpen:
   const pr = stepPr(note, rows);
   return (
     <li className="rx-hli" data-kind="step" data-status={note.outcome === 'failed' ? 'failed' : 'done'}>
-      <button type="button" className="rx-hrow" aria-haspopup="dialog" onClick={onOpen}>
+      <button type="button" className="rx-hlrow" aria-haspopup="dialog" onClick={onOpen}>
         <span className="rx-hico"><StepIcon action={note.action} /></span>
         <time className="rx-m rx-mono">{clock(stepMs(note))}</time>
         <span className="rx-grow rx-hname">{note.text}{pr && <span className="rx-m"> · {repoName(pr.repo)} #{pr.number}{pr.title ? ` ${pr.title}` : ''}</span>}</span>
@@ -791,7 +791,7 @@ function HistorySection({ driver, rows }: { driver: Driver; rows: QueueRow[] }) 
           : <ul className="rx-monlog" aria-label={S.histTitle}>
               {shown.map((e, i) => e.kind === 'run'
                 ? <li key={e.run.id} className="rx-hli" data-kind="run" data-status={e.run.status}>
-                    <button type="button" className="rx-hrow" aria-haspopup="dialog" onClick={() => setOpen(e.run.id)}>
+                    <button type="button" className="rx-hlrow" aria-haspopup="dialog" onClick={() => setOpen(e.run.id)}>
                       <span className="rx-hico"><RunIcon r={e.run} /></span>
                       <time className="rx-m rx-mono">{e.at ? clock(e.at) : '–'}</time>
                       <span className="rx-grow rx-hname">{t('histRun', { kind: kindWord(e.run.kind), key: shortKey(e.run.key) })}</span>

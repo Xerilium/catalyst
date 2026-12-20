@@ -232,8 +232,8 @@ describe('top bar', () => {
     expect(rail().parentElement).toBe(bar.closest('.rx-main'));
     expect(rail().compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(bar.querySelector('.rx-hs') as HTMLElement).getByRole('searchbox', { name: 'Search PRs' })).toBeInTheDocument();
-    expect(css).toMatch(/--rx-hh: 52px/);
-    expect(css).toMatch(/html\[data-platform=win32\] \{ --rx-hh: 48px; \}/);
+    expect(css).toMatch(/--rx-hh: 48px/);
+    expect(css).not.toMatch(/--rx-hh: (52|44)px/);
     expect(css).toMatch(/\.rx-head \{[^}]*-webkit-app-region: drag/);
     expect(css).toMatch(/\.rx-hrow \{[^}]*height: var\(--rx-hh\)/);
     expect(css).toMatch(/\.rx-head button[^{]*\{ -webkit-app-region: no-drag; \}/);
@@ -639,5 +639,37 @@ describe('toggle place', () => {
     const menu = within(screen.getByRole('banner')).getByRole('button', { name: 'Menu' });
     expect(toggle.compareDocumentPosition(menu) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(document.querySelector('.rx-hl')!.children[0]).toHaveAccessibleName('Menu');
+  });
+});
+
+describe('header icons', () => {
+  /** @req FR:reactor/board-page/look.header.icons */
+  it('draws every header icon as a native 20px glyph, never a scaled 16px one', async () => {
+    await show(shell());
+    const bar = screen.getByRole('banner');
+    const icons = [...bar.querySelectorAll('.rx-hb svg, .rx-xs svg')];
+    expect(icons.length).toBeGreaterThanOrEqual(1);
+    for (const s of icons) expect(s.getAttribute('viewBox'), s.closest('button')?.getAttribute('aria-label') ?? '').toBe('0 0 20 20');
+  });
+  /** @req FR:reactor/board-page/look.header.icons */
+  it('sizes the hit target to 32px with an 8px gap and mutes the glyph until hover', () => {
+    expect(css).toMatch(/\.rx-hb\.fui-Button \{[^}]*height: 32px/);
+    expect(css).toMatch(/\.rx-hi\.fui-Button \{[^}]*width: 32px/);
+    expect(css).toMatch(/\.rx-tbb\.fui-Button \{[^}]*width: 32px[^}]*height: 32px/);
+    expect(css).toMatch(/\.rx-xs\.fui-Button \{[^}]*width: 32px[^}]*height: 32px/);
+    expect(css).toMatch(/\.rx-hl, \.rx-hr \{[^}]*gap: var\(--gen-space-s\)/);
+    expect(css).toMatch(/\.rx-hb\.fui-Button \{[^}]*color: var\(--gen-color-text-secondary\)/);
+  });
+  /** @req FR:reactor/board-page/look.header.height */
+  it('keeps one shared height on the nav, list, and browser headers, and keeps the history row class apart from the header row', () => {
+    expect(css).toMatch(/\.rx-hrow \{[^}]*height: var\(--rx-hh\)/);
+    expect(css).toMatch(/\.rx-rhead \{[^}]*height: var\(--rx-hh\)/);
+    expect(css).toMatch(/\.rx-tb \{[^}]*height: var\(--rx-hh\)/);
+    // A history row named rx-hrow with all: unset once overrode the header height.
+    expect(css).not.toMatch(/\.rx-hrow \{ all: unset/);
+  });
+  /** @req FR:reactor/board-page/look.header.focus */
+  it('shows the focus ring of a header control only for keyboard focus', () => {
+    expect(css).toMatch(/\.rx-head \.fui-Button:focus:not\(:focus-visible\)[^{]*\{ outline: none; box-shadow: none; \}/);
   });
 });

@@ -5,7 +5,7 @@
 import { PrimaryToggle } from './toggles';
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKey, type PointerEvent, type ReactNode } from 'react';
 import type { PageState, QueueRow } from '@xerilium/catalyst-queue/schema';
-import { ArrowLeft16Regular, ArrowRight16Regular, Button, PortalMountNodeProvider, Dismiss16Regular, Input, LockClosed16Regular, MoreHorizontal16Regular, Open16Regular, ProgressBar, Spinner, ToggleButton } from './genesis';
+import { ArrowLeft20Regular, ArrowRight20Regular, Button, PortalMountNodeProvider, Dismiss16Regular, Input, LockClosed16Regular, MoreHorizontal20Regular, Open16Regular, Open20Regular, ProgressBar, Spinner, ToggleButton } from './genesis';
 import type { QueueHost } from './host';
 import type { Platform } from './platform';
 import { DEFAULT_COLLECTION_ICON, RepoIcon } from './icons';
@@ -271,8 +271,8 @@ function Toolbar({ state, address, row, repos, icons, onFilter, pane }: { state:
   return (
     <div className="rx-tb-wrap">
       <div className="rx-tb" role="toolbar" aria-label={S.paneLabel}>
-        <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.paneBack} icon={<ArrowLeft16Regular />} disabledFocusable={s.backDisabled} onClick={() => pane({ type: 'back' })} />
-        <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.paneForward} icon={<ArrowRight16Regular />} disabledFocusable={s.forwardDisabled} onClick={() => pane({ type: 'forward' })} />
+        <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.paneBack} icon={<ArrowLeft20Regular />} disabledFocusable={s.backDisabled} onClick={() => pane({ type: 'back' })} />
+        <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.paneForward} icon={<ArrowRight20Regular />} disabledFocusable={s.forwardDisabled} onClick={() => pane({ type: 'forward' })} />
         <div className="rx-pill" role="group" aria-label={S.paneAddress} title={pr}>
           <GithubMark />
           {crumb?.kind === 'pr' && <>
@@ -290,8 +290,8 @@ function Toolbar({ state, address, row, repos, icons, onFilter, pane }: { state:
         {state.tabs && (
           <PrimaryToggle label={S.paneTabs} role="tablist" className="rx-pvtabs" value={state.tabs.active} onPick={(k) => pane({ type: 'tab', tab: k })} items={[['pr', S.paneTabPr], ['server', S.paneTabServer]] as const} />
         )}
-        <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.paneExternal} icon={<Open16Regular />} onClick={() => pane({ type: 'external' })} />
-        <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.paneMore} aria-haspopup="menu" icon={<MoreHorizontal16Regular />}
+        <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.paneExternal} icon={<Open20Regular />} onClick={() => pane({ type: 'external' })} />
+        <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.paneMore} aria-haspopup="menu" icon={<MoreHorizontal20Regular />}
           onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); pane({ type: 'menu', x: Math.round(r.left), y: Math.round(r.bottom) }); }} />
       </div>
       {state.tabs?.active === 'server' && <ServerBar url={state.serverUrl ?? state.url} onGo={(u) => pane({ type: 'go', url: u })} />}
