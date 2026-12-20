@@ -361,7 +361,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const groups = groupRows(shown, needsMe);
   const layout = ps.layout ?? 'layered';
   const nextRow = groups[0]?.rows[0];
-  const pane = usePane({ host, saved: ps.pane ?? {}, save: savePane, ready: !loading, rows: rowsNow, next: nextRow, hidden: settingsOpen || monitoringOpen, reserve: rail.shown && railOn ? rail.width : 0, onSites: openSettings, icons, onFilter: (repos) => patch({ repos }) });
+  const pane = usePane({ host, saved: ps.pane ?? {}, save: savePane, ready: !loading, rows: rowsNow, next: nextRow, hidden: settingsOpen || monitoringOpen, reserve: rail.shown && railOn ? rail.width : 0, onSites: openSettings, icons, onFilter: (repos) => patch({ repos }), onAct: (r, k) => void act(r, k as ActionKind) });
 
   /** A plain click loads the PR; the page keeps the number so a later update shows. @req FR:reactor/board-page/read.viewed.keep */
   const open: Open = (url, o) => {

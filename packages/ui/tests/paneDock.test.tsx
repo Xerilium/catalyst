@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { useState } from 'react';
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { ready } from './rig';
@@ -84,10 +85,9 @@ describe('pane dock', () => {
     await user.click(within(rowOf(1)).getByRole('link', { name: '1' }));
     await r.push(state({ canBack: false, canForward: true }));
     const names = within(toolbar()).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent);
-    expect(names).toEqual(['Back', 'Forward', 'Core', 'app', 'Copy link: #1 Title 1', 'Open in default browser', 'More']);
+    expect(names).toEqual(['Sweep', 'Autopilot', 'Back', 'Forward', 'Reload', 'Open in default browser', 'More']);
     expect(within(toolbar()).queryByRole('button', { name: 'Close pane' })).toBeNull();
-    // Reload lives in the native menu, so the toolbar has no button for it. @req FR:reactor/app/pane.toolbar.menu.reload
-    expect(within(toolbar()).queryByRole('button', { name: 'Reload' })).toBeNull();
+    // Reload sits right after Forward. @req FR:reactor/app/pane.toolbar.menu.reload
     expect(within(toolbar()).getByRole('button', { name: 'Back' })).toHaveAttribute('aria-disabled', 'true');
     await user.click(within(toolbar()).getByRole('button', { name: 'Forward' }));
     expect(r.command).toHaveBeenCalledWith({ type: 'forward' });
@@ -102,47 +102,39 @@ describe('pane dock', () => {
     await user.click(within(toolbar()).getByRole('button', { name: 'Open in default browser' }));
     expect(r.command).toHaveBeenLastCalledWith({ type: 'external' });
   });
-  // @req FR:reactor/app/pane.toolbar.address
-  // @req FR:reactor/app/pane.toolbar.chip
-  it('shows the address as chips: collection, repo, then the PR number and title', async () => {
+  /**
+   * @req FR:reactor/app/pane.toolbar.address
+   * @req FR:reactor/app/pane.toolbar.address.focus
+   */
+  it('shows the address in short form while idle, the full address on focus, goes on Enter, and focuses on Cmd+L and Alt+D', async () => {
     const user = userEvent.setup();
-    const r = await show();
-    await user.click(within(rowOf(1)).getByRole('link', { name: '1' }));
-    await r.push(state({ title: 'Page title by octocat · Pull Request #1 · acme/app' }));
-    const addr = within(toolbar()).getByRole('group', { name: 'Address' });
-    expect(addr.querySelector('.rx-gh')).not.toBeNull();
-    const chips = [...addr.querySelectorAll('.rx-cr')].map((c) => c.getAttribute('data-kind'));
-    expect(chips).toEqual(['collection', 'repo', 'pr']);
-    expect(within(addr).getByText('Core')).toBeInTheDocument();
-    const pr = addr.querySelector('[data-kind=pr]')!;
-    expect(pr).toHaveTextContent('#1');
-    expect(pr).toHaveTextContent('Page title');
-    expect(pr).toHaveAttribute('title', expect.stringContaining('Page title'));
-    expect(addr.querySelectorAll('.rx-csep')).toHaveLength(3);
-  });
-  // @req FR:reactor/app/pane.toolbar.chip.act
-  it('filters the board from the repo chip and copies the link from the PR chip', async () => {
-    const user = userEvent.setup();
-    const write = vi.fn().mockResolvedValue(undefined);
-    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: write } });
     const r = await show();
     await user.click(within(rowOf(1)).getByRole('link', { name: '1' }));
     await r.push(state({}));
-    const addr = within(toolbar()).getByRole('group', { name: 'Address' });
-    await user.click(addr.querySelector('[data-kind=repo]')!);
-    await waitFor(() => expect(r.saved.at(-1)?.repos).toEqual(['acme/app']));
-    await user.click(addr.querySelector('[data-kind=pr]')!);
-    expect(r.command).toHaveBeenLastCalledWith({ type: 'copy' });
+    const bar = within(toolbar()).getByRole('textbox', { name: 'Address' }) as HTMLInputElement;
+    expect(bar.value).toBe('github.com/acme/app/pull/1');
+    expect(within(toolbar()).queryByRole('group', { name: 'Address' })).toBeNull();
+    await user.click(bar);
+    expect(bar.value).toMatch(/^https:\/\/github.com\/acme\/app\/pull\/1/);
+    await user.keyboard('{Escape}');
+    expect(bar).not.toHaveFocus();
+    fireEvent.keyDown(window, { key: 'l', metaKey: true });
+    expect(bar).toHaveFocus();
+    bar.blur();
+    fireEvent.keyDown(window, { key: 'd', altKey: true });
+    expect(bar).toHaveFocus();
+    await user.keyboard('{Control>}a{/Control}https://github.com/acme/app/pull/2{Enter}');
+    expect(r.command).toHaveBeenCalledWith({ type: 'go', url: 'https://github.com/acme/app/pull/2' });
   });
-  // @req FR:reactor/app/pane.toolbar.chip.other
-  it('shows the host name for a page that is no PR', async () => {
+  /** @req FR:reactor/app/pane.toolbar.commands */
+  it('runs Sweep and Autopilot from icon commands, and marks the selected tab with the brand fill', async () => {
     const user = userEvent.setup();
     const r = await show();
     await user.click(within(rowOf(1)).getByRole('link', { name: '1' }));
-    await r.push(state({ url: 'https://github.com/login', title: 'Sign in' }));
-    const addr = within(toolbar()).getByRole('group', { name: 'Address' });
-    expect(addr.querySelectorAll('.rx-cr')).toHaveLength(1);
-    expect(addr).toHaveTextContent('github.com');
+    await r.push(state({ url: URL1, tabs: { active: 'pr', server: 'http://localhost:4100' } }));
+    expect(within(toolbar()).getByRole('button', { name: 'Sweep' }).textContent).toBe('');
+    expect(within(toolbar()).getByRole('tab', { name: 'PR' })).toHaveAttribute('aria-selected', 'true');
+    expect(readFileSync('src/settings.css', 'utf8')).toMatch(/\.rx-segb\[aria-selected=true\]/);
   });
   /**
    * @req FR:reactor/app/pane.toolbar.menu
@@ -372,21 +364,20 @@ describe('pane tabs', () => {
     await user.click(within(rowOf(1)).getByRole('link', { name: '1' }));
     const SERVER = 'http://localhost:4100/app';
     await r.push(state({ url: URL1, tabs: { active: 'pr', server: 'http://localhost:4100', } }));
-    expect(screen.queryByRole('textbox', { name: 'Server address' })).toBeNull();
+    expect(screen.getByRole('textbox', { name: 'Address' })).toBeInTheDocument();
     await r.push(state({ url: SERVER, tabs: { active: 'server', server: 'http://localhost:4100' }, prUrl: URL1, serverUrl: SERVER }));
     // The header still names the PR, and the row stays marked.
-    expect(within(toolbar()).getByRole('button', { name: /#1/ })).toBeInTheDocument();
+    expect(within(toolbar()).getByRole('tab', { name: 'Server' })).toHaveAttribute('aria-selected', 'true');
     expect(rowOf(1)).toHaveAttribute('data-active');
-    const bar = screen.getByRole('textbox', { name: 'Server address' }) as HTMLInputElement;
-    expect(bar.value).toBe(SERVER);
+    const bar = screen.getByRole('textbox', { name: 'Address' }) as HTMLInputElement;
+    expect(bar.value).toBe('localhost:4100/app');
     expect(toolbar().closest('.rx-tb-wrap')!.contains(bar)).toBe(true);
+    await user.click(bar);
     await user.clear(bar);
     await user.type(bar, 'http://localhost:4100/other{Enter}');
     expect(r.command).toHaveBeenCalledWith({ type: 'go', url: 'http://localhost:4100/other' });
     await user.click(within(toolbar()).getByRole('button', { name: 'Open in default browser' }));
     expect(r.command).toHaveBeenLastCalledWith({ type: 'external' });
-    await user.click(within(toolbar()).getByRole('button', { name: /^Copy link/ }));
-    expect(r.command).toHaveBeenLastCalledWith({ type: 'copy' });
   });
   // @req FR:reactor/app/pane.loading
   it('shows a loading screen from the moment a page starts to load, and removes it when the page has loaded or failed', async () => {

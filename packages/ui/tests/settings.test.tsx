@@ -721,7 +721,7 @@ describe('layout of the Settings rows', () => {
   });
   /** @req FR:reactor/board-page/settings.appearance */
   it('fills the selected theme segment with a brand shade, on-brand text, and a brand outline', () => {
-    expect(css).toMatch(/\.rx-segb\[aria-pressed=true\] \{[^}]*background: var\(--rx-seg-fill\)[^}]*color: var\(--gen-color-text-on-brand\)[^}]*box-shadow: inset 0 0 0 1px/);
+    expect(css).toMatch(/\.rx-segb\[aria-pressed=true\], \.rx-segb\[aria-selected=true\] \{[^}]*background: var\(--rx-seg-fill\)[^}]*color: var\(--gen-color-text-on-brand\)[^}]*box-shadow: inset 0 0 0 1px/);
   });
   /** @req FR:reactor/board-page/settings.appearance.contrast */
   it('gives the selected segment AA contrast with white text, in light and dark, from Genesis brand values', () => {

@@ -153,8 +153,10 @@ export function toolbarState(s: PaneState): { backDisabled: boolean; forwardDisa
  * The page's key map, for the page and for keys the pane view sends back.
  * @req FR:reactor/app/pane.keys
  */
-export function paneKey(e: { key: string; meta: boolean; ctrl: boolean; shift: boolean }): 'toggle' | 'back' | 'forward' | 'cycle' | 'escape' | null {
+export function paneKey(e: { key: string; meta: boolean; ctrl: boolean; shift: boolean; alt?: boolean }): 'address' | 'toggle' | 'back' | 'forward' | 'cycle' | 'escape' | null {
   const mod = e.meta || e.ctrl;
+  // Cmd+L, Ctrl+L, and Alt+D focus the address bar. @req FR:reactor/app/pane.toolbar.address.focus
+  if ((mod && !e.alt && e.key.toLowerCase() === 'l') || (e.alt && !mod && e.key.toLowerCase() === 'd')) return 'address';
   if (mod && e.key === '\\') return 'toggle';
   if (mod && e.key === '[') return 'back';
   if (mod && e.key === ']') return 'forward';

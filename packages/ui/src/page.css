@@ -709,3 +709,15 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-cb.fui-Button .fui-Button__icon { font-size: 20px; }
 .rx-split2 .rx-cbm.fui-Button { width: 24px; padding: 0; border-inline-start: 1px solid var(--gen-color-surface-stroke); border-start-start-radius: 0; border-end-start-radius: 0; }
 .rx-split2 .rx-rf.fui-Button { border-start-end-radius: 0; border-end-end-radius: 0; }
+
+/* The browser header: commands and tabs on the first row, on the line of the top bar; Back, Forward, Reload, and the address bar under it. @req FR:reactor/app/pane.toolbar */
+.rx-tb2 { height: 40px; }
+.rx-addr { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: var(--gen-space-xs); height: 32px; box-sizing: border-box; padding: 0 var(--gen-space-m); border: 1px solid transparent; border-radius: var(--gen-radius-m); background: var(--gen-color-surface-2); color: var(--gen-color-text-secondary); }
+.rx-addr:focus-within { background: var(--gen-color-surface-1); border-color: var(--gen-color-brand-50); box-shadow: 0 0 0 1px var(--gen-color-brand-50); color: var(--gen-color-text-primary); }
+.rx-addr input { flex: 1; min-width: 0; border: 0; outline: none; box-shadow: none; background: none; text-align: left; font-family: var(--gen-type-family); font-size: var(--gen-type-body1-size); color: inherit; text-overflow: ellipsis; }
+/* Test details: a wide flyout that scrolls and leaves the view clear. @req FR:reactor/app/pane.test.details */
+.rx-tdw { position: relative; display: inline-flex; }
+.rx-tdp { position: absolute; top: 100%; inset-inline-start: 0; z-index: 30; width: min(520px, 90vw); max-height: 40vh; overflow-y: auto; box-sizing: border-box; padding: var(--gen-space-m); border: 1px solid var(--gen-color-surface-stroke); border-radius: var(--gen-radius-l); background: var(--gen-color-surface-1); box-shadow: var(--gen-elevation-shadow16); }
+.rx-tdp .rx-tds { margin: 0 0 var(--gen-space-s); color: var(--gen-color-text-secondary); }
+.rx-tdl { margin: 0; padding-inline-start: var(--gen-space-xl); display: flex; flex-direction: column; gap: var(--gen-space-xs); }
+.rx-tdp .rx-fa { margin-top: var(--gen-space-m); display: flex; justify-content: flex-end; }

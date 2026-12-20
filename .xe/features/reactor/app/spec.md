@@ -204,11 +204,14 @@ Project Maintainer needs the PR to open beside the list, signed in to GitHub onc
   - Menu
   - The top bar pane toggle opens and closes the pane, so the toolbar has no Close
   - **FR:pane.toolbar.history** (P1): Back and Forward MUST be disabled when the history has no entry that way
-  - **FR:pane.toolbar.address** (P1): Toolbar MUST show the address read-only as breadcrumb chips separated by `/` with space on both sides: the GitHub icon, then the collection, the repo, and the PR, with the PR title chip filling the space up to the buttons and truncating with an ellipsis
-  - **FR:pane.toolbar.chip.look** (P2): Toolbar MUST show each address part as plain text with no container, fill or outline, underline it on hover, and show focus with a ring
-  - **FR:pane.toolbar.chip** (P2): Toolbar MUST show the collection chip with the collection's icon, the repo chip with the repo's icon and name, and the PR chip with `#n`, a divider, and the title; each truncated text MUST show its full text as a tooltip
-  - **FR:pane.toolbar.chip.act** (P3): Collection and repo chips MUST filter the board to that collection or repo, and the PR chip MUST copy the link
-  - **FR:pane.toolbar.chip.other** (P2): Toolbar MUST show a chip with the host name for a page that is no PR
+  - **FR:pane.toolbar.address** (P1): The toolbar MUST show an editable address bar styled like the search box, with no magnifier, for the PR and Server tabs; while idle it MUST show the address without scheme, `www.`, or trailing slash, left-aligned, and Enter MUST go to the address typed (`{type: 'go', url}`).
+    - **FR:pane.toolbar.address.focus** (P2): `Cmd`+L on macOS, and `Ctrl`+L or `Alt`+D elsewhere, MUST focus the address bar and select it, and focus MUST show the full address.
+  - **FR:pane.toolbar.commands** (P2): The toolbar MUST have two rows: the first row, on the line of the top bar, holds icon-only Sweep and Autopilot commands (Autopilot only while the PR is not on Autopilot), then the PR and Server tabs with the selected one in the brand fill; the second row holds Back, Forward, Reload, the address bar, Open in browser, and the menu.
+  - **FR:pane.test.details** (P2): With the Server tab present and a live test on the PR, the toolbar MUST show an icon-only Test details button after the tabs; hover MUST open and click MUST pin a wide, vertically scrolling flyout with the test steps and a bottom button, `Remove live test label` or, when the test is done, `Live test complete`, that removes the live label.
+  - ~~**FR:pane.toolbar.chip.look**~~: [deprecated: FR:pane.toolbar.address] Toolbar MUST show each address part as plain text with no container, fill or outline, underline it on hover, and show focus with a ring
+  - ~~**FR:pane.toolbar.chip**~~: [deprecated: FR:pane.toolbar.address] Toolbar MUST show the collection chip with the collection's icon, the repo chip with the repo's icon and name, and the PR chip with `#n`, a divider, and the title; each truncated text MUST show its full text as a tooltip
+  - ~~**FR:pane.toolbar.chip.act**~~: [deprecated: FR:pane.toolbar.address] Collection and repo chips MUST filter the board to that collection or repo, and the PR chip MUST copy the link
+  - ~~**FR:pane.toolbar.chip.other**~~: [deprecated: FR:pane.toolbar.address] Toolbar MUST show a chip with the host name for a page that is no PR
   - **FR:pane.toolbar.loading** (P2): Toolbar MUST show a loading bar under it while the pane loads
   - **FR:pane.toolbar.menu** (P2): Menu MUST offer Reload, Copy link, Open in browser, Find in page, Zoom in, Zoom out, Actual size, Allowed sign-in sites, and Sign out, with the shortcuts, and MUST show an icon on each item
   - **FR:pane.toolbar.menu.reload** (P1): Menu MUST hold Reload, and `Cmd`+R or `Ctrl`+R MUST reload the pane

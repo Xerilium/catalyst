@@ -5,7 +5,7 @@
 import { PrimaryToggle } from './toggles';
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKey, type PointerEvent, type ReactNode } from 'react';
 import type { PageState, QueueRow } from '@xerilium/catalyst-queue/schema';
-import { ArrowLeft20Regular, ArrowRight20Regular, Button, PortalMountNodeProvider, Dismiss16Regular, Input, LockClosed16Regular, MoreHorizontal20Regular, Open16Regular, Open20Regular, ProgressBar, Spinner, ToggleButton } from './genesis';
+import { ArrowClockwise20Regular, ArrowLeft20Regular, ArrowRight20Regular, Bot20Regular, Broom20Regular, Button, ClipboardTaskListLtr20Regular, PortalMountNodeProvider, Dismiss16Regular, Input, LockClosed16Regular, MoreHorizontal20Regular, Open16Regular, Open20Regular, ProgressBar, Spinner, ToggleButton } from './genesis';
 import type { QueueHost } from './host';
 import type { Platform } from './platform';
 import { DEFAULT_COLLECTION_ICON, RepoIcon } from './icons';
@@ -41,6 +41,8 @@ interface PaneInput {
   icons?: Record<string, string>;
   /** A collection or repo chip filters the board to these repos. @req FR:reactor/app/pane.toolbar.chip.act */
   onFilter?: (repos: string[]) => void;
+  /** The Sweep, Autopilot, and live test commands of the toolbar act on the PR shown. @req FR:reactor/app/pane.toolbar.commands */
+  onAct?: (row: QueueRow, kind: string) => void;
 }
 
 /**
@@ -60,7 +62,7 @@ interface PaneInput {
  * @req FR:reactor/app/pane.notice.hidden
  * @req FR:reactor/app/pane.toolbar.menu.native
  */
-export function usePane({ host, saved, save, ready, rows, next, reserve = 0, hidden = false, onSites, icons, onFilter }: PaneInput) {
+export function usePane({ host, saved, save, ready, rows, next, reserve = 0, hidden = false, onSites, icons, onFilter, onAct }: PaneInput) {
   const pane = host.pane;
   const [state, setState] = useState<PaneState>(IDLE);
   const [win, setWin] = useState(() => window.innerWidth);
@@ -97,9 +99,10 @@ export function usePane({ host, saved, save, ready, rows, next, reserve = 0, hid
   const close = () => { pane?.command({ type: 'close' }); patch({ open: false }); };
 
   /** One key map for the page and for keys the pane view sends back. @req FR:reactor/app/pane.keys */
-  const onKey = (k: { key: string; meta: boolean; ctrl: boolean; shift: boolean }, fromPane: boolean): boolean => {
+  const onKey = (k: { key: string; meta: boolean; ctrl: boolean; shift: boolean; alt?: boolean }, fromPane: boolean): boolean => {
     if (!pane) return false;
     const a = paneKey(k);
+    if (a === 'address') { window.dispatchEvent(new Event('rx-address')); return true; }
     if (a === 'toggle') { if (savedRef.current.open) close(); else patch({ open: true }); return true; }
     if (!savedRef.current.open) return false;
     if (a === 'back' || a === 'forward') { pane.command({ type: a }); return true; }
@@ -114,7 +117,7 @@ export function usePane({ host, saved, save, ready, rows, next, reserve = 0, hid
 
   useEffect(() => {
     if (!pane) return;
-    const down = (e: KeyboardEvent) => { if (keyRef.current({ key: e.key, meta: e.metaKey, ctrl: e.ctrlKey, shift: e.shiftKey }, false)) e.preventDefault(); };
+    const down = (e: KeyboardEvent) => { if (keyRef.current({ key: e.key, meta: e.metaKey, ctrl: e.ctrlKey, shift: e.shiftKey, alt: e.altKey }, false)) e.preventDefault(); };
     const resize = () => setWin(window.innerWidth);
     window.addEventListener('keydown', down);
     window.addEventListener('resize', resize);
@@ -178,7 +181,7 @@ export function usePane({ host, saved, save, ready, rows, next, reserve = 0, hid
       {layout.mode === 'overlay' && <div className="rx-scrim" data-testid="pane-scrim" onClick={close} />}
       <aside className="rx-dock" data-testid="pane-dock" data-mode={layout.mode} style={{ width: layout.width }}>
         <Divider win={win} reserve={reserve} width={layout.width} onWidth={(w) => patch({ width: w })} />
-        <Toolbar state={{ ...state, url }} address={prAddress} row={current} repos={current ? [...new Set(rows.filter((r) => r.collection === current.collection).map((r) => r.repo))] : []} icons={icons} onFilter={onFilter} pane={pane.command} />
+        <Toolbar state={{ ...state, url: state.url || url }} row={current} pane={pane.command} onAct={onAct} />
         {finding && <Find onFind={(text, forward) => pane.command({ type: 'find', text, forward })} onDone={() => { pane.command({ type: 'find', text: '' }); setFinding(false); }} />}
         {notice && <Notice notice={notice} onAllow={(h) => { pane.command({ type: 'allow', host: h }); if (!(savedRef.current.hosts ?? []).includes(h)) patch({ hosts: [...(savedRef.current.hosts ?? []), h] }); }} onRetry={() => pane.command({ type: 'reload' })} onBrowser={() => host.open(url, { external: true })} onDismiss={() => setDismissed(noticeId)} />}
         <div className="rx-slot" ref={slot}>
@@ -249,69 +252,96 @@ const GithubMark = () => (
   </svg>
 );
 
+/** The address as a modern browser writes it: no scheme, no www, no trailing slash. @req FR:reactor/app/pane.toolbar.address */
+export const shortUrl = (u: string): string => u.replace(/^[a-z][a-z0-9+.-]*:\/\//i, '').replace(/^www\./i, '').replace(/\/$/, '');
+
 /**
- * Back, Forward, the address as breadcrumb chips with Stop at their end while loading, Open in browser, and the menu, which holds Reload. The top bar toggles the pane, so there is no Close.
- * @req FR:reactor/app/pane.toolbar
- * @req FR:reactor/app/pane.toolbar.menu
+ * The address bar: it reads like the search box, shows the short address while idle, and shows the full one to edit while it has focus. Enter goes to the address.
  * @req FR:reactor/app/pane.toolbar.address
- * @req FR:reactor/app/pane.toolbar.chip
- * @req FR:reactor/app/pane.toolbar.chip.look
- * @req FR:reactor/app/pane.toolbar.chip.act
- * @req FR:reactor/app/pane.toolbar.chip.other
- * @req FR:reactor/app/pane.toolbar.loading
+ * @req FR:reactor/app/pane.toolbar.address.focus
  */
-function Toolbar({ state, address, row, repos, icons, onFilter, pane }: { state: PaneState; /** The PR the header names, on either tab. */ address: string; row?: QueueRow; /** Every repo of the row's collection. */ repos: string[]; icons?: Record<string, string>; onFilter?: (repos: string[]) => void; pane: (c: PaneCommand) => void }) {
-  const s = toolbarState(state);
-  const pr = address;
-  const crumb = crumbOf(pr, state.tabs?.active === 'server' ? '' : state.title);
-  // The shell copies the address of the tab shown. @req FR:reactor/app/pane.tab.actions
-  const copy = () => pane({ type: 'copy' });
-  const sep = <span className="rx-csep" aria-hidden>/</span>;
-  const prTitle = crumb?.kind === 'pr' ? crumb.title || row?.title || '' : '';
+function AddressBar({ url, onGo, label, loading, onStop }: { url: string; onGo: (url: string) => void; label: string; loading: boolean; onStop: () => void }) {
+  const [text, setText] = useState(url);
+  const [editing, setEditing] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (!editing) setText(url); }, [url, editing]);
+  useEffect(() => {
+    const focus = () => { input.current?.focus(); input.current?.select(); };
+    window.addEventListener('rx-address', focus);
+    return () => window.removeEventListener('rx-address', focus);
+  }, []);
   return (
-    <div className="rx-tb-wrap">
-      <div className="rx-tb" role="toolbar" aria-label={S.paneLabel}>
-        <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.paneBack} icon={<ArrowLeft20Regular />} disabledFocusable={s.backDisabled} onClick={() => pane({ type: 'back' })} />
-        <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.paneForward} icon={<ArrowRight20Regular />} disabledFocusable={s.forwardDisabled} onClick={() => pane({ type: 'forward' })} />
-        <div className="rx-pill" role="group" aria-label={S.paneAddress} title={pr}>
-          <GithubMark />
-          {crumb?.kind === 'pr' && <>
-            {row && <>{sep}<button type="button" className="rx-cr" data-kind="collection" title={t('paneShowOnly', { name: row.collection })} onClick={() => onFilter?.(repos)}>
-              <RepoIcon value={icons?.[row.collection] ?? DEFAULT_COLLECTION_ICON} /><span>{row.collection}</span></button></>}
-            {sep}<button type="button" className="rx-cr" data-kind="repo" title={t('paneShowOnly', { name: `${crumb.owner}/${crumb.repo}` })} onClick={() => onFilter?.([`${crumb.owner}/${crumb.repo}`])}>
-              {row?.detail?.emoji && <RepoIcon value={row.detail.emoji} />}<span>{row ? repoName(row.repo) : crumb.repo}</span></button>
-            {sep}<button type="button" className="rx-cr rx-cr-pr" data-kind="pr" title={`${S.paneCopy}: ${prTitle || `#${crumb.number}`}`} aria-label={`${S.paneCopy}: #${crumb.number} ${prTitle}`.trim()} onClick={copy}>
-              <b>#{crumb.number}</b><i className="rx-pdiv" aria-hidden /><span>{prTitle}</span></button>
-          </>}
-          {crumb?.kind === 'page' && <>{sep}<button type="button" className="rx-cr rx-cr-pr" data-kind="page" title={state.url} aria-label={`${S.paneCopy}: ${state.url}`} onClick={copy}><span>{crumb.host}</span></button></>}
-          {!crumb && <span className="rx-cr-fill" />}
-          {s.reload === 'stop' && <Button size="small" appearance="subtle" className="rx-pillb" aria-label={S.paneStop} icon={<Dismiss16Regular />} onClick={() => pane({ type: 'stop' })} />}
+    <label className="rx-addr" title={url}>
+      <input ref={input} type="text" spellCheck={false} aria-label={label} value={editing ? text : shortUrl(url)} onChange={(e) => setText(e.target.value)}
+        onFocus={(e) => { setEditing(true); setText(url); const el = e.currentTarget; setTimeout(() => el.select(), 0); }}
+        onBlur={() => { setEditing(false); setText(url); }}
+        onKeyDown={(e) => { if (e.key === 'Enter' && text.trim()) { e.preventDefault(); onGo(text.trim()); (e.target as HTMLInputElement).blur(); } else if (e.key === 'Escape') { setText(url); (e.target as HTMLInputElement).blur(); } }} />
+      {loading && <Button size="small" appearance="subtle" className="rx-pillb" aria-label={S.paneStop} icon={<Dismiss16Regular />} onClick={onStop} />}
+    </label>
+  );
+}
+
+/** The live test details: the steps from the PR, and the button that ends the test. @req FR:reactor/app/pane.test.details */
+function TestDetails({ row, onAct }: { row: QueueRow; onAct?: (row: QueueRow, kind: string) => void }) {
+  const test = row.detail?.liveTest;
+  const [pinned, setPinned] = useState(false);
+  const [hover, setHover] = useState(false);
+  const box = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!pinned) return;
+    const away = (e: Event) => { if (!box.current?.contains(e.target as Node)) setPinned(false); };
+    document.addEventListener('mousedown', away);
+    return () => document.removeEventListener('mousedown', away);
+  }, [pinned]);
+  if (!test) return null;
+  const show = pinned || hover;
+  return (
+    <span className="rx-tdw" ref={box} onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setPinned(false); setHover(false); } }}>
+      <Button size="small" appearance="subtle" className="rx-tbb" icon={<ClipboardTaskListLtr20Regular />} aria-label={S.paneTestDetails} aria-expanded={show} aria-pressed={pinned} title={S.paneTestDetails} onClick={() => setPinned((p) => !p)} />
+      {show && (
+        <div className="rx-tdp" role="group" aria-label={S.paneTestDetails}>
+          {test.summary && <p className="rx-tds">{test.summary}</p>}
+          <ol className="rx-tdl">{test.steps.map((x, i) => <li key={i}>{x}</li>)}</ol>
+          {onAct && <div className="rx-fa"><Button size="small" onClick={() => { onAct(row, 'live'); setPinned(false); setHover(false); }}>{test.done ? S.paneTestDone : S.paneTestRemove}</Button></div>}
         </div>
-        {state.tabs && (
-          <PrimaryToggle label={S.paneTabs} role="tablist" className="rx-pvtabs" value={state.tabs.active} onPick={(k) => pane({ type: 'tab', tab: k })} items={[['pr', S.paneTabPr], ['server', S.paneTabServer]] as const} />
-        )}
-        <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.paneExternal} icon={<Open20Regular />} onClick={() => pane({ type: 'external' })} />
-        <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.paneMore} aria-haspopup="menu" icon={<MoreHorizontal20Regular />}
-          onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); pane({ type: 'menu', x: Math.round(r.left), y: Math.round(r.bottom) }); }} />
-      </div>
-      {state.tabs?.active === 'server' && <ServerBar url={state.serverUrl ?? state.url} onGo={(u) => pane({ type: 'go', url: u })} />}
-      {s.bar && <ProgressBar className="rx-load" thickness="medium" />}
-    </div>
+      )}
+    </span>
   );
 }
 
 /**
- * The address bar of the Server tab: it shows the page of the server and loads what the owner types, on Enter.
- * @req FR:reactor/app/pane.server.bar
+ * Two rows. The first holds the commands and the PR and Server tabs; the second holds Back, Forward, Reload, the address bar, Open in browser, and the menu. The top bar toggles the pane, so there is no Close.
+ * @req FR:reactor/app/pane.toolbar
+ * @req FR:reactor/app/pane.toolbar.menu
+ * @req FR:reactor/app/pane.toolbar.address
+ * @req FR:reactor/app/pane.toolbar.loading
+ * @req FR:reactor/app/pane.toolbar.commands
+ * @req FR:reactor/app/pane.test.details
  */
-function ServerBar({ url, onGo }: { url: string; onGo: (url: string) => void }) {
-  const [text, setText] = useState(url);
-  const [editing, setEditing] = useState(false);
-  useEffect(() => { if (!editing) setText(url); }, [url, editing]);
+function Toolbar({ state, row, pane, onAct }: { state: PaneState; row?: QueueRow; pane: (c: PaneCommand) => void; onAct?: (row: QueueRow, kind: string) => void }) {
+  const s = toolbarState(state);
+  const mine = !!row && row.detail?.mine !== false;
+  const has = (k: string) => (row?.detail?.flags as string[] | undefined)?.includes(k);
   return (
-    <div className="rx-sbar">
-      <Input size="small" aria-label={S.paneServerBar} value={text} onChange={(_, d) => setText(d.value)} onFocus={() => setEditing(true)} onBlur={() => { setEditing(false); setText(url); }}
-        onKeyDown={(e) => { if (e.key === 'Enter' && text.trim()) { e.preventDefault(); onGo(text.trim()); } else if (e.key === 'Escape') { setText(url); (e.target as HTMLInputElement).blur(); } }} />
+    <div className="rx-tb-wrap" role="toolbar" aria-label={S.paneLabel}>
+      <div className="rx-tb">
+        {row && mine && onAct && <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.act_sweep} title={S.act_sweep} icon={<Broom20Regular />} onClick={() => onAct(row, 'sweep')} />}
+        {row && mine && onAct && !has('autopilot') && !/^autopilot/.test(String(row.group ?? '')) && <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.act_autopilot} title={S.act_autopilot} icon={<Bot20Regular />} onClick={() => onAct(row, 'autopilot')} />}
+        {state.tabs && (
+          <PrimaryToggle label={S.paneTabs} role="tablist" className="rx-pvtabs" value={state.tabs.active} onPick={(k) => pane({ type: 'tab', tab: k })} items={[['pr', S.paneTabPr], ['server', S.paneTabServer]] as const} />
+        )}
+        {state.tabs && row && <TestDetails row={row} onAct={onAct} />}
+      </div>
+      <div className="rx-tb rx-tb2">
+        <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.paneBack} icon={<ArrowLeft20Regular />} disabledFocusable={s.backDisabled} onClick={() => pane({ type: 'back' })} />
+        <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.paneForward} icon={<ArrowRight20Regular />} disabledFocusable={s.forwardDisabled} onClick={() => pane({ type: 'forward' })} />
+        <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.paneReload} title={S.paneReload} icon={<ArrowClockwise20Regular />} onClick={() => pane({ type: 'reload' })} />
+        <AddressBar url={state.url ?? ""} label={S.paneAddress} onGo={(u) => pane({ type: 'go', url: u })} loading={s.reload === 'stop'} onStop={() => pane({ type: 'stop' })} />
+        <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.paneExternal} icon={<Open20Regular />} onClick={() => pane({ type: 'external' })} />
+        <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.paneMore} aria-haspopup="menu" icon={<MoreHorizontal20Regular />}
+          onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); pane({ type: 'menu', x: Math.round(r.left), y: Math.round(r.bottom) }); }} />
+      </div>
+      {s.bar && <ProgressBar className="rx-load" thickness="medium" />}
     </div>
   );
 }
