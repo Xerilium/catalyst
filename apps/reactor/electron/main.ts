@@ -98,14 +98,12 @@ function offerUpdates(win: BrowserWindow, log: (event: string, fields: Record<st
   });
   autoUpdater.on('update-downloaded', async () => {
     const { response } = await dialog.showMessageBox(win, { type: 'info', message: 'The update is ready.', buttons: ['Restart now', 'Later'], defaultId: 0, cancelId: 1 });
-    if (response === 0) { windowMayClose = true; autoUpdater.quitAndInstall(); }
+    if (response === 0) autoUpdater.quitAndInstall();
   });
   autoUpdater.on('error', (e) => console.error('update check failed', e));
   void autoUpdater.checkForUpdates().catch(console.error);
 }
 
-/** True once the app really quits: only then may the window close. */
-let windowMayClose = false;
 /** When the owner last pressed a key or moved a pointer in a window of this app. */
 let lastInputAt = Date.now();
 app.on('web-contents-created', (_e, wc) => { wc.on('input-event', (_ev, input) => { if (isOwnerInput(String(input.type))) lastInputAt = Date.now(); }); });
@@ -175,25 +173,28 @@ async function open() {
   // A plain `electron .` run shows the Electron icon in the Dock; show the Reactor icon. @req FR:reactor/app/host.icon
   if (!app.isPackaged) app.dock?.setIcon(nativeImage.createFromPath(ICON));
   Menu.setApplicationMenu(Menu.buildFromTemplate(menuTemplate({ platform: process.platform, packaged: app.isPackaged, run: runCommand }) as Electron.MenuItemConstructorOptions[]));
-  const saved = placeWindow(readState(), screen.getAllDisplays().map((d) => d.workArea));
-  const win = new BrowserWindow({ ...windowOptions(process.platform, nativeTheme.shouldUseDarkColors), ...(process.platform === 'darwin' ? {} : { icon: ICON }), width: saved.width, height: saved.height, ...(saved.x !== undefined && saved.y !== undefined ? { x: saved.x, y: saved.y } : {}), webPreferences: windowPrefs(preload()) });
-  if (saved.maximized) win.maximize();
-  keepState(win);
-  board = win;
-  denyNewWindows(win);
-  pinToOrigin(win, origin);
-  badgeFromTitle(win);
+  // One window on the host; a close of it that began a quit may leave none, and Quit when done opens it again. @req FR:reactor/sweep-driver/run.stop.quit.window
+  const openWindow = async (): Promise<BrowserWindow> => {
+    const saved = placeWindow(readState(), screen.getAllDisplays().map((d) => d.workArea));
+    const win = new BrowserWindow({ ...windowOptions(process.platform, nativeTheme.shouldUseDarkColors), ...(process.platform === 'darwin' ? {} : { icon: ICON }), width: saved.width, height: saved.height, ...(saved.x !== undefined && saved.y !== undefined ? { x: saved.x, y: saved.y } : {}), webPreferences: windowPrefs(preload()) });
+    if (saved.maximized) win.maximize();
+    keepState(win);
+    board = win;
+    denyNewWindows(win);
+    pinToOrigin(win, origin);
+    badgeFromTitle(win);
+    // The page moves its toggle when the traffic lights go: @req FR:reactor/app/native.titlebar.lights
+    const tell = (on: boolean) => { if (!win.isDestroyed()) win.webContents.send('reactor:fullscreen', on); };
+    win.on('enter-full-screen', () => tell(true));
+    win.on('leave-full-screen', () => tell(false));
+    win.on('closed', () => { board = null; });
+    pane = createPane(win, (e) => { if (!win.isDestroyed()) win.webContents.send('reactor:pane', e); });
+    // The first address carries the secret of this launch once. @req FR:reactor/queue-feed/private.session.cookie
+    await win.loadURL(host.entry);
+    return win;
+  };
   followTheme();
-  // The page moves its toggle when the traffic lights go: @req FR:reactor/app/native.titlebar.lights
-  const tell = (on: boolean) => { if (!win.isDestroyed()) win.webContents.send('reactor:fullscreen', on); };
-  win.on('enter-full-screen', () => tell(true));
-  win.on('leave-full-screen', () => tell(false));
-  win.on('closed', () => { board = null; });
-  // The window never closes, hides, or minimizes on its own: a close is a quit, which the guard may hold, and the window stays. @req FR:reactor/sweep-driver/run.stop.quit.window
-  win.on('close', (e) => { if (!windowMayClose) { e.preventDefault(); app.quit(); } });
-  pane = createPane(win, (e) => { if (!win.isDestroyed()) win.webContents.send('reactor:pane', e); });
-  // The first address carries the secret of this launch once. @req FR:reactor/queue-feed/private.session.cookie
-  await win.loadURL(host.entry);
+  const win = await openWindow();
   offerUpdates(win, (e, f) => log.write(e, f));
   sweep.start();
   // The runs end before the app goes. @req FR:reactor/sweep-driver/run.stop.quit
@@ -213,7 +214,8 @@ async function open() {
     idleMs: () => Date.now() - lastInputAt,
     typing: () => (board && !board.isDestroyed() ? (board.webContents.executeJavaScript(TYPING_SCRIPT) as Promise<boolean>) : Promise.resolve(false)),
     announce: (s) => sweep.driver.setQuit(s),
-    closing: () => { windowMayClose = true; },
+    // A close of the window begins a quit; if the owner then chooses Quit when done, the window comes back, so the banner and the countdown show. @req FR:reactor/sweep-driver/run.stop.quit.window
+    whenDone: () => { if (!board || board.isDestroyed()) void openWindow().catch(console.error); },
   });
   sweep.driver.onQuitAction = (a) => guard.act(a);
   app.on('before-quit', guard);

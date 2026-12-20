@@ -136,7 +136,7 @@ describe('quit when done: the end of the runs', () => {
     let left = 1;
     const timers: { at: number; fn: () => void }[] = [];
     const on = quitGuard({
-      stop: async () => { order.push('stop'); }, close: async () => { order.push('close'); }, quit: () => order.push('quit'), closing: () => order.push('closing'),
+      stop: async () => { order.push('stop'); }, close: async () => { order.push('close'); }, quit: () => order.push('quit'), whenDone: () => order.push('window'),
       active: () => left, busy: () => left, ask: async () => choices.shift() ?? 'cancel', drain: (v) => order.push(v ? 'drain' : 'undrain'),
       idleMs: () => idle, typing: async () => typed, announce: (s) => shown.push(s ? (s.stage === 'wait' ? 'wait' : `count ${s.left}`) : 'clear'),
       now: () => t, timer: (fn, ms) => { timers.push({ at: t + ms, fn }); },
@@ -174,7 +174,7 @@ describe('quit when done: the end of the runs', () => {
     await r.advance(1000);
     expect(r.shown.slice(-2)).toEqual(['count 1', 'clear']);
     await flush();
-    expect(r.order).toEqual(['drain', 'undrain', 'stop', 'close', 'closing', 'quit']);
+    expect(r.order).toEqual(['window', 'drain', 'undrain', 'stop', 'close', 'quit']);
   });
   // @req FR:reactor/sweep-driver/run.stop.quit.settle
   it('waits while the owner works, looks again every 30 seconds, and starts the countdown once the window was idle for a minute', async () => {
@@ -189,7 +189,7 @@ describe('quit when done: the end of the runs', () => {
     r.set.idle(10_000);
     await r.advance(30_000);
     expect(r.shown).toEqual(['wait', 'wait']);
-    expect(r.order).toEqual(['drain']);
+    expect(r.order).toEqual(['window', 'drain']);
     r.set.idle(61_000);
     await r.advance(30_000);
     expect(r.shown.slice(-2)).toEqual(['wait', 'count 10']);
@@ -218,7 +218,7 @@ describe('quit when done: the end of the runs', () => {
     await r.advance(2000);
     expect(r.shown).toEqual(['wait']);
     await r.advance(300_000);
-    expect(r.order).toEqual(['drain']);
+    expect(r.order).toEqual(['window', 'drain']);
     r.set.typed(false);
     await r.advance(30_000);
     expect(r.shown.slice(-1)).toEqual(['count 10']);
@@ -235,7 +235,7 @@ describe('quit when done: the end of the runs', () => {
     a.set.done();
     await a.advance(2000);
     a.on.act('cancel');
-    expect(a.order).toEqual(['drain', 'undrain']);
+    expect(a.order).toEqual(['window', 'drain', 'undrain']);
     expect(a.shown.slice(-1)).toEqual(['clear']);
     await a.advance(120_000);
     expect(a.order).not.toContain('quit');
@@ -246,7 +246,7 @@ describe('quit when done: the end of the runs', () => {
     await b.advance(2000);
     b.on.act('now');
     await flush();
-    expect(b.order).toEqual(['drain', 'undrain', 'stop', 'close', 'closing', 'quit']);
+    expect(b.order).toEqual(['window', 'drain', 'undrain', 'stop', 'close', 'quit']);
     const c = rig();
     c.on(c.e);
     await flush();
@@ -266,10 +266,10 @@ describe('quit when done: the end of the runs', () => {
     r.on(r.e);
     await flush();
     r.on.act('cancel');
-    expect(r.order).toEqual(['drain', 'undrain']);
+    expect(r.order).toEqual(['window', 'drain', 'undrain']);
     r.set.done();
     await r.advance(10_000);
-    expect(r.order).toEqual(['drain', 'undrain']);
+    expect(r.order).toEqual(['window', 'drain', 'undrain']);
     expect(r.shown).toEqual([]);
   });
   // @req FR:reactor/sweep-driver/run.stop.quit.actions
@@ -281,17 +281,22 @@ describe('quit when done: the end of the runs', () => {
     await r.advance(2000);
     r.on(r.e);
     await flush();
-    expect(r.order).toEqual(['drain', 'undrain', 'stop', 'close', 'closing', 'quit']);
+    expect(r.order).toEqual(['window', 'drain', 'undrain', 'stop', 'close', 'quit']);
   });
   // @req FR:reactor/sweep-driver/run.stop.quit.window
-  it('tells the shell that the window may close only right before the final quit', async () => {
+  it('tells the shell once, when the owner chooses Quit when done, so it shows the window if the close that began the quit took it', async () => {
     const r = rig();
     r.on(r.e);
     await flush();
-    expect(r.order).toEqual(['drain']);
+    expect(r.order).toEqual(['window', 'drain']);
     r.set.done();
-    await r.advance(2000);
-    expect(r.order).not.toContain('closing');
+    await r.advance(30_000);
+    expect(r.order.filter((x) => x === 'window')).toHaveLength(1);
+    // Quit and Cancel do not.
+    const q = rig(['quit']);
+    q.on(q.e);
+    await flush();
+    expect(q.order).not.toContain('window');
   });
 });
 

@@ -40,7 +40,7 @@ export const quitAsk = (n: number) => ({
  * @req FR:reactor/sweep-driver/run.stop.quit.ask
  * @req FR:reactor/sweep-driver/run.stop.quit.done
  */
-export function quitGuard({ stop, close, quit, active = () => 0, ask = async () => 'quit', busy = active, drain = () => undefined, idleMs, typing = async () => false, announce = () => undefined, closing = () => undefined, now = Date.now, wait = QUIT_WAIT_MS, timer = (fn, ms) => { setTimeout(fn, ms); } }: {
+export function quitGuard({ stop, close, quit, active = () => 0, ask = async () => 'quit', busy = active, drain = () => undefined, idleMs, typing = async () => false, announce = () => undefined, whenDone = () => undefined, now = Date.now, wait = QUIT_WAIT_MS, timer = (fn, ms) => { setTimeout(fn, ms); } }: {
   stop: () => Promise<void>;
   close: () => Promise<void>;
   /** Quits again; the guard then lets it through. */
@@ -59,8 +59,8 @@ export function quitGuard({ stop, close, quit, active = () => 0, ask = async () 
   typing?: () => Promise<boolean>;
   /** Tells the page what to show; undefined clears it. */
   announce?: (s: QuitState | undefined) => void;
-  /** Called once, right before the final quit: the window may close now. @req FR:reactor/sweep-driver/run.stop.quit.window */
-  closing?: () => void;
+  /** Called when the owner chooses Quit when done, so the shell can show the window again if the close that began the quit already took it. @req FR:reactor/sweep-driver/run.stop.quit.window */
+  whenDone?: () => void;
   now?: () => number;
   wait?: number;
   timer?: (fn: () => void, ms: number) => void;
@@ -69,7 +69,7 @@ export function quitGuard({ stop, close, quit, active = () => 0, ask = async () 
   const end = () => {
     phase = 'stopping';
     const capped = Promise.race([stop().catch(() => undefined), new Promise<void>((ok) => timer(ok, wait))]);
-    void capped.then(() => close().catch(() => undefined)).finally(() => { phase = 'done'; closing(); quit(); });
+    void capped.then(() => close().catch(() => undefined)).finally(() => { phase = 'done'; quit(); });
   };
   const choice = (c: QuitChoice | boolean): QuitChoice => (c === true ? 'quit' : c === false ? 'cancel' : c);
   // Looks for the end of the runs; a cancel in between stops the wait.
@@ -135,7 +135,7 @@ export function quitGuard({ stop, close, quit, active = () => 0, ask = async () 
       const pick = choice(c);
       if (pick === 'quit') { round++; announce(undefined); drain(false); end(); }
       // A second Quit when done while the app waits to quit looks again at once.
-      else if (pick === 'when-done') { drain(true); if (was === 'settling') { settle(); } else { phase = 'draining'; watch(); } }
+      else if (pick === 'when-done') { whenDone(); drain(true); if (was === 'settling') { settle(); } else { phase = 'draining'; watch(); } }
       else if (was === 'draining' || was === 'settling') { round++; announce(undefined); drain(false); phase = 'open'; }
       else phase = 'open';
     });
