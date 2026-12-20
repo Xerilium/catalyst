@@ -212,7 +212,7 @@ function StateMenu({ driver, state, close, mark = true, onSettings }: { driver: 
     </Menu>
   );
   const settings = onSettings ? [item('settings', <Settings20Regular />, S.capSettings, S.capSettingsDesc, () => { close(); onSettings(); })] : [];
-  const items = state === 'running' ? [pause, stop, check] : state === 'paused' || state === 'stopping' ? [resume, stop, check] : [check, start];
+  const items = state === 'running' ? [check, pause, stop] : state === 'paused' || state === 'stopping' ? [check, resume, stop] : [check, start];
   return menuOf([...items, ...settings]);
 }
 

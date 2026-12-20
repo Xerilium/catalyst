@@ -145,7 +145,7 @@ describe('the AI platform row of the Sweep card', () => {
     const d = driver(r.h as never, VIEW);
     const card = await show(r.h, d);
     const items = await menu(user, card);
-    expect(items.map((i) => i.textContent)).toEqual(['Pause', 'Stop and save', 'Run now']);
+    expect(items.map((i) => i.textContent)).toEqual(['Run now', 'Pause', 'Stop and save']);
     for (const i of items) expect(i.querySelector('svg')).not.toBeNull();
     await user.click(screen.getByRole('menuitem', { name: /^Pause/ }));
     expect(d.setPaused).toHaveBeenCalledWith(true);

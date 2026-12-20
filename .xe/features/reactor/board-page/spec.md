@@ -814,6 +814,8 @@ Project Maintainer needs the page to look like every Genesis app so that it foll
   - **FR:look.header.tools** (P2): The end of the list header MUST hold Notifications, the Sweep control, and the More menu while the nav is not expanded, then the browser toggle.
   - **FR:look.header.height** (P2): The nav, list, and browser header rows MUST share one height of 48px on every platform, so every icon, title, and the macOS traffic lights share one vertical center line, and the row MUST be a drag region whose controls are not.
   - **FR:look.header.icons** (P2): Header buttons MUST be 32px hit targets with 8px between them and native 20px glyphs, never a scaled 16px glyph, including the browser header (back, forward, external, More) and the filter-clear button; the glyphs MUST be muted until hover, and the PR and Server toggle of the browser header MUST be 32px tall.
+  - **FR:settings.dialog.nowrap** (P2): Dialog buttons and the commands in a dialog MUST NOT wrap.
+  - **FR:settings.hint.none** (P3): Settings MUST NOT show a line that says changes save at once; it shows only `Saved` after a save.
   - **FR:look.header.focus** (P2): A header control MUST show its focus ring only for keyboard focus, never after a click.
   - **FR:look.header.nocommand** (P3): The headers MUST NOT hold a command bar.
 

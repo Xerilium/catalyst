@@ -67,7 +67,7 @@ describe('the Sweep flyout layout', () => {
     expect(seg.textContent).toContain('Auto');
     await user.click(within(seg).getByRole('button', { name: 'Auto-sweep: Running. Open menu' }));
     const items = await screen.findAllByRole('menuitem');
-    expect(items.map((i) => i.textContent)).toEqual(['Pause', 'Stop and save', 'Run now', 'Settings']);
+    expect(items.map((i) => i.textContent)).toEqual(['Run now', 'Pause', 'Stop and save', 'Settings']);
     await user.click(items[2]!);
     expect(d.host.driver).toHaveBeenCalled();
   });
@@ -235,9 +235,9 @@ describe('the capacity gauge', () => {
     expect(within(dlg).queryByRole('button', { name: /Force stop/ })).toBeNull();
     await user.click(within(dlg).getByRole('button', { name: 'Auto-sweep: Running. Open menu' }));
     expect((await screen.findAllByRole('menuitem')).map((m) => m.textContent)).toEqual([
+      'Run now',
       'Pause',
       'Stop and save',
-      'Run now',
       'Settings',
     ]);
     expect(screen.queryByRole('menuitem', { name: /Force stop/ })).toBeNull();
@@ -1536,7 +1536,7 @@ describe('the flyout Auto control by state', () => {
   it('3: running shows Running with Pause, Stop and save, Run now, and Settings', async () => {
     const { user, seg } = await open(view());
     expect(seg.querySelector('.rx-asa')!.textContent).toBe('Auto');
-    expect((await menu(user, seg, /Running/)).map((i) => i.textContent)).toEqual(['Pause', 'Stop and save', 'Run now', 'Settings']);
+    expect((await menu(user, seg, /Running/)).map((i) => i.textContent)).toEqual(['Run now', 'Pause', 'Stop and save', 'Settings']);
   });
   /** @req FR:reactor/sweep-driver/status.menu */
   it('4: paused shows Paused with Resume, Stop and save, Run now', async () => {
@@ -1702,7 +1702,7 @@ describe('the ring glyphs', () => {
   });
 });
 
-describe('the worktree size limit', () => {
+describe('the storage limit', () => {
   const open = async (values: Record<string, string> = {}) => {
     const user = userEvent.setup();
     const d = drive();
@@ -1717,7 +1717,7 @@ describe('the worktree size limit', () => {
   /** @req FR:reactor/sweep-driver/limits.worktree */
   it('shows the limit in GB with its default of 20 and the reason in the info balloon', async () => {
     const { sweep } = await open();
-    const sl = await within(sweep).findByRole('slider', { name: 'Worktree size limit' });
+    const sl = await within(sweep).findByRole('slider', { name: 'Storage limit' });
     expect(sl).toHaveValue('20');
     expect(S.sWorktreeGBInfo).toMatch(/until the PR closes/);
     expect(S.sWorktreeGBInfo).toMatch(/least recently used/);
@@ -1725,7 +1725,7 @@ describe('the worktree size limit', () => {
   /** @req FR:reactor/sweep-driver/limits.worktree */
   it('reads the saved value and saves a whole number of GB from 1 to 5000', async () => {
     const { sweep, puts } = await open({ 'queue.agent.worktreeGB': '40' });
-    const sl = await within(sweep).findByRole('slider', { name: 'Worktree size limit' });
+    const sl = await within(sweep).findByRole('slider', { name: 'Storage limit' });
     expect(sl).toHaveValue('40');
     fireEvent.change(sl, { target: { value: '60' } });
     fireEvent.keyUp(sl);
@@ -1733,7 +1733,7 @@ describe('the worktree size limit', () => {
   });
   /** @req FR:reactor/sweep-driver/limits.worktree */
   it('names the setting in the Monitoring config list', () => {
-    expect(settingName('queue.agent.worktreeGB')).toBe('Worktree size limit');
+    expect(settingName('queue.agent.worktreeGB')).toBe('Storage limit');
   });
 });
 

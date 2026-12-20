@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -51,7 +52,7 @@ describe('the page', () => {
   it('shows one page of cards: collections with their repos, then Appearance and About, and names no policy file', async () => {
     await show();
     expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
-    expect(screen.getByText('Changes save at once. Select Undo to revert.')).toBeInTheDocument();
+    expect(screen.queryByText(/Changes save at once/)).toBeNull();
     expect([...document.querySelectorAll('[data-collection]')].map((p) => p.getAttribute('data-collection'))).toEqual(['acme', 'beta']);
     expect(within(screen.getByRole('region', { name: 'beta' })).getByText('beta/lib', { selector: '.rx-m' })).toBeInTheDocument();
     expect(screen.getAllByText('acme/app', { selector: '.rx-m' }).length).toBe(1);
@@ -871,5 +872,15 @@ describe('the repo count of a collection', () => {
     const acme = screen.getByRole('region', { name: 'acme' });
     expect(acme.querySelector('.rx-ph')).toHaveTextContent('1 of 2 repos');
     expect(screen.getByRole('region', { name: 'beta' }).querySelector('.rx-ph')).toHaveTextContent('1 of 1 repo');
+  });
+});
+
+describe('dialog buttons', () => {
+  /** @req FR:reactor/board-page/settings.dialog.nowrap */
+  it('never wrap a dialog button or a command', () => {
+    const css = readFileSync(`${__dirname}/../src/settings.css`, 'utf8');
+    expect(css).toMatch(/\.fui-DialogActions \{[^}]*flex-direction: row[^}]*flex-wrap: nowrap/);
+    expect(css).toMatch(/\.fui-DialogActions \.fui-Button \{[^}]*white-space: nowrap/);
+    expect(css).toMatch(/\.fui-DialogBody code[^{]*\{[^}]*white-space: nowrap/);
   });
 });

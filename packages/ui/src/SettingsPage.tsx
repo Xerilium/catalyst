@@ -146,7 +146,7 @@ function Settings({ host, driver, onDone, section, search = '', layout = 'layere
     <main className="rx-set" aria-label={S.settingsTitle}>
       <div className="rx-sc">
         <h2 className="rx-st">{S.settingsTitle}</h2>
-        <p className="rx-hint">{S.sSettingsHint}<span className="rx-saved" role="status">{toast ? ` ${S.sSaved}` : ''}</span></p>
+        <p className="rx-hint"><span className="rx-saved" role="status">{toast ? S.sSaved : ''}</span></p>
         {error && <MessageBar intent="error" className="rx-serr" role="alert"><MessageBarBody>{error}</MessageBarBody></MessageBar>}
         {!view ? <p className="rx-note" role="status">{error ? '' : S.sLoading}</p> : (
           <>

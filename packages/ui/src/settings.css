@@ -401,3 +401,8 @@ td[data-status=failed] .rx-gave, td[data-status=timeout] .rx-gave { color: inher
 /* In the Auto-sweep group header the control sits at the end of the row. */
 .rx-basic .rx-capgh { min-height: 0; padding: 0; border-top: 0; margin-inline-start: var(--gen-space-s); }
 .rx-modelm { display: inline-flex; align-items: center; gap: var(--gen-space-s); flex: none; }
+
+/* Dialog buttons and commands never wrap. @req FR:reactor/board-page/settings.dialog.nowrap */
+.fui-DialogActions { flex-direction: row; flex-wrap: nowrap; justify-content: flex-end; }
+.fui-DialogActions .fui-Button { flex: none; white-space: nowrap; }
+.fui-DialogBody code, .fui-DialogContent code { white-space: nowrap; }
