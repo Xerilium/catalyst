@@ -130,6 +130,7 @@ export function httpHost(): ReactorHost {
     async driver() { const res = await fetch('/api/driver'); if (!res.ok) await fail(res); return (await res.json()) as DriverView; },
     async pauseDriver(paused) { const res = await fetch(`/api/driver/${paused ? 'pause' : 'resume'}`, { method: 'POST' }); if (!res.ok) await fail(res); const now = await fetch('/api/driver'); if (!now.ok) await fail(now); return (await now.json()) as DriverView; },
     /** @req FR:reactor/sweep-driver/drain.banner */
+    async quitDriver(action) { const res = await fetch('/api/driver/quit', { method: 'POST', body: JSON.stringify({ action }) }); if (!res.ok && res.status !== 409) await fail(res); },
     async drainDriver(on) { const res = await fetch('/api/driver/drain', { method: 'POST', body: JSON.stringify({ on }) }); if (!res.ok) await fail(res); },
     /** @req FR:reactor/board-page/row.ack.dismiss */
     async dismissAck(repo, number) { const res = await fetch(`/api/acks/${repo}/${number}`, { method: 'DELETE' }); if (!res.ok) await fail(res); },

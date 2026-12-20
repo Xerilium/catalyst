@@ -430,6 +430,7 @@ Project Maintainer needs a capacity ring in the left nav so that the load and th
       - **FR:status.state.8** (P1): While setup is needed the icon MUST be a red exclamation when it blocks every AI action, and a yellow warning when it blocks part.
       - **FR:status.state.9** (P1): While the GitHub quota is reached the icon MUST be a yellow warning, and the status stays Running.
       - **FR:status.stack** (P1): When more than one cause applies, the status MUST show the most severe one: error over warning over none.
+- **FR:quit.toast** (P2): While the host sends `quit`, the page MUST show a toast: for the `wait` stage `Done. I'll wait while you work. Click Quit when you're ready.` with Quit and Keep open, and for the `countdown` stage a critical `Quitting in {left} seconds` with Cancel and Wait 1 min; each button MUST send its action (`now`, `cancel`, `snooze`) to the host, and the page MUST send nothing else
 - **FR:drain.banner** (P2): While the host says the app waits to quit (`draining`), the page MUST show a banner `Quitting when {left} sessions finish.` with a Cancel button that ends the wait.
       - **FR:status.defaults** (P1): With no cause and Auto-sweep running, the status surfaces MUST show the defaults of the rules below.
         - **FR:status.defaults.icon** (P1): The left nav Sweep status MUST show no icon, and the ring color MUST always match the icon color.

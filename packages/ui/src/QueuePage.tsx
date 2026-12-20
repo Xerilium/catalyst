@@ -19,7 +19,7 @@ import { CapacityGauge } from './CapacityGauge';
 import { SettingsView } from './SettingsPage';
 import { MonitoringView } from './MonitoringView';
 import { useDriver } from './driver';
-import { gateOf } from './capacity';
+import { gateOf, type DriverView } from './capacity';
 import { STALE_MS, TopBar } from './topbar';
 import { AI_KINDS, AiGateContext, ParkedContext, parkedMap, rowChoices, type AiGate, BoardColumn, BoardRow, GroupSection, hasDetails, type Open, type SavedFor } from './rows';
 import { usePane } from './paneDock';
@@ -102,6 +102,24 @@ function DrainBanner({ left, onCancel }: { left: number; onCancel?: () => void }
   return (
     <div className="rx-banner" role="status" data-testid="drain-banner">
       <MessageBar intent="info"><MessageBarBody>{left === 1 ? S.drainOne : t('drainMany', { left })}</MessageBarBody>{onCancel && <MessageBarActions><Button size="small" onClick={onCancel}>{S.drainCancel}</Button></MessageBarActions>}</MessageBar>
+    </div>
+  );
+}
+
+/**
+ * The app quits when done: first it waits for the owner (Quit, Keep open), then it counts down (Cancel, Wait 1 min).
+ * @req FR:reactor/sweep-driver/quit.toast
+ */
+function QuitToast({ quit, send }: { quit: NonNullable<DriverView['quit']>; send?: (a: 'now' | 'cancel' | 'snooze') => void }) {
+  const wait = quit.stage === 'wait';
+  return (
+    <div className="rx-banner" role={wait ? 'status' : 'alert'} data-testid="quit-toast" data-stage={quit.stage}>
+      <MessageBar intent={wait ? 'info' : 'error'}>
+        <MessageBarBody>{wait ? S.quitWait : quit.left === 1 ? S.quitCountOne : t('quitCount', { left: quit.left })}</MessageBarBody>
+        {send && <MessageBarActions>{wait
+          ? <><Button size="small" appearance="primary" onClick={() => send('now')}>{S.quitNow}</Button><Button size="small" onClick={() => send('cancel')}>{S.quitKeep}</Button></>
+          : <><Button size="small" onClick={() => send('cancel')}>{S.drainCancel}</Button><Button size="small" onClick={() => send('snooze')}>{S.quitSnooze}</Button></>}</MessageBarActions>}
+      </MessageBar>
     </div>
   );
 }
@@ -673,6 +691,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     <>
       {feedback && host.createIssue && <FeedbackDialog host={host} prefill={prefill} onClose={() => { setFeedback(false); setPrefill(undefined); }} />}
       {state.list.limitedUntil && <LimitBanner until={state.list.limitedUntil} />}
+      {driver?.view?.quit && <QuitToast quit={driver.view.quit} send={host.quitDriver ? (a) => { void host.quitDriver!(a).then(() => driver.refresh()); } : undefined} />}
       {driver?.view?.draining && <DrainBanner left={driver.view.draining.left} onCancel={host.drainDriver ? () => { void host.drainDriver!(false).then(() => driver.refresh()); } : undefined} />}
       <Banners banners={banners} open={open} />
       {all.length === 0 ? <><EmptyNote first={first} onRefresh={() => void refresh()} onSettings={openSettings} /><OwnNote status={status} onSettings={openSettings} /></> : (

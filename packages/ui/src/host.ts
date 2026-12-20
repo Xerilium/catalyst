@@ -160,6 +160,8 @@ export interface QueueHost {
   pauseDriver?(paused: boolean): Promise<DriverView>;
   /** Ends the wait to quit with `false`. @req FR:reactor/sweep-driver/drain.banner */
   drainDriver?(on: boolean): Promise<void>;
+  /** Answers the quit toast: quit now, keep the app open, or wait one more minute. */
+  quitDriver?(action: 'now' | 'cancel' | 'snooze'): Promise<void>;
   /** Dismisses the ack line of a PR. @req FR:reactor/board-page/row.ack.dismiss */
   dismissAck?(repo: string, number: number): Promise<void>;
   /** Pauses Auto-sweep, then asks every running session to save and stop. An older host leaves it out; the page then pauses and stops each run with save. @req FR:reactor/sweep-driver/gauge.popover.state */

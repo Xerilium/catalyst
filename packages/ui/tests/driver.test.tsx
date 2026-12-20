@@ -1809,3 +1809,43 @@ describe('the state menu runs its items', () => {
     expect(await screen.findByRole('main', { name: 'Settings' })).toBeTruthy();
   });
 });
+
+describe('the quit when done toast', () => {
+  const run = async (quit: unknown) => {
+    const d = drive(view({ quit } as never));
+    const quitDriver = vi.fn(async () => undefined);
+    (d.host as unknown as Record<string, unknown>).quitDriver = quitDriver;
+    await page(d);
+    return { quitDriver, bar: await screen.findByTestId('quit-toast') };
+  };
+  /** @req FR:reactor/sweep-driver/quit.toast */
+  it('waits: says done, and Quit and Keep open send now and cancel', async () => {
+    const user = userEvent.setup();
+    const { quitDriver, bar } = await run({ stage: 'wait' });
+    expect(bar).toHaveTextContent("Done. I'll wait while you work. Click Quit when you're ready.");
+    expect(bar.getAttribute('data-stage')).toBe('wait');
+    await user.click(within(bar).getByRole('button', { name: 'Quit' }));
+    expect(quitDriver).toHaveBeenCalledWith('now');
+    await user.click(within(bar).getByRole('button', { name: 'Keep open' }));
+    expect(quitDriver).toHaveBeenCalledWith('cancel');
+  });
+  /** @req FR:reactor/sweep-driver/quit.toast */
+  it('counts down: is critical, names the seconds, and Cancel and Wait 1 min send cancel and snooze', async () => {
+    const user = userEvent.setup();
+    const { quitDriver, bar } = await run({ stage: 'countdown', left: 7 });
+    expect(bar).toHaveTextContent('Quitting in 7 seconds');
+    expect(bar.getAttribute('data-stage')).toBe('countdown');
+    expect(bar).toHaveAttribute('role', 'alert');
+    await user.click(within(bar).getByRole('button', { name: 'Cancel' }));
+    expect(quitDriver).toHaveBeenCalledWith('cancel');
+    await user.click(within(bar).getByRole('button', { name: 'Wait 1 min' }));
+    expect(quitDriver).toHaveBeenCalledWith('snooze');
+  });
+  /** @req FR:reactor/sweep-driver/quit.toast */
+  it('says one second in the singular and shows nothing without a quit', async () => {
+    await run({ stage: 'countdown', left: 1 }).then(({ bar }) => expect(bar).toHaveTextContent('Quitting in 1 second'));
+    cleanup();
+    await page(drive(view()));
+    expect(screen.queryByTestId('quit-toast')).toBeNull();
+  });
+});
