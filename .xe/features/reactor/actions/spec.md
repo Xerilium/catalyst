@@ -48,6 +48,7 @@ Project Maintainer needs to pick an action on a PR so that it happens now, with 
   - **FR:intent.journal** (P1): A local action, a snooze, MUST run before the answer; a request that is no action MUST fail as before with nothing journaled
   - **FR:intent.resume** (P1): At start, Host MUST resume each intent that did not end, and MUST NOT do one twice that an earlier run did
   - **FR:intent.pending** (P1): Host MUST list the intents in flight and the failed ones of the last 10 minutes, with their plain cause, in `GET /api/actions` as `pending`, and on each row as `intents`, so a reloaded page shows the rows as pending
+  - **FR:intent.context** (P1): The answer of an action that runs in the background MUST say what it works on: the action and the PR by its friendly name, as in `Working on it: approving Premiere 5.`
   - **FR:intent.effect** (P1): Host MUST show the effect of an intent in flight on the board at once: a flag it adds or removes shows or goes on the row, with no wait for the next read
   - **FR:intent.speed** (P2): Host MUST NOT start a process for the GitHub sign-in at each action, MUST read the PR again with the detail and the full read together, and the host log records the time of each step
   - **FR:set.result.error** (P1): Host MUST answer a failed action with a status and a plain message, and MUST leave the PR as it was

@@ -25,6 +25,23 @@ function inner(o: { fail?: string; gate?: Promise<void> } = {}) {
 const file = () => join(mkdtempSync(join(tmpdir(), 'reactor-intents-')), 'intents.json');
 
 describe('intent journal', () => {
+  // @req FR:reactor/actions/intent.context
+  it('says what it works on: the action, and the PR by its friendly name', async () => {
+    const { a } = inner({});
+    const j = withIntents(a, { file: file(), label: (k) => (k === KEY ? 'Premiere 5' : k) });
+    const msg = async (body: object) => (await j.act(KEY, body) as { message: string }).message;
+    expect(await msg({ kind: 'approve' })).toBe('Working on it: approving Premiere 5.');
+    expect(await msg({ kind: 'review' })).toBe('Working on it: asking for a review of Premiere 5.');
+    expect(await msg({ kind: 'sweep' })).toBe('Working on it: asking for a sweep of Premiere 5.');
+    expect(await msg({ kind: 'assist' })).toBe('Working on it: asking for help with Premiere 5.');
+    expect(await msg({ kind: 'live', op: 'add' })).toBe('Working on it: adding the Needs live test label to Premiere 5.');
+    expect(await msg({ kind: 'priority', op: 'remove' })).toBe('Working on it: removing the Priority label from Premiere 5.');
+    expect(await msg({ kind: 'blocker', op: 'add', replaces: 'priority' })).toBe('Working on it: adding the Blocker label to Premiere 5.');
+    expect(await msg({ kind: 'autopilot' })).toBe('Working on it: turning on Autopilot for Premiere 5.');
+    expect(await msg({ kind: 'refresh' })).toBe('Working on it: reading Premiere 5 again.');
+    expect(await msg({ kind: 'mystery' })).toBe('Working on it: mystery on Premiere 5.');
+    await j.idle();
+  });
   // @req FR:reactor/actions/intent.journal
   it('writes the intent to the journal before it does anything, answers at once, and runs from the journal', async () => {
     let release!: () => void;

@@ -138,6 +138,7 @@ Project Maintainer needs Reactor to see every update in every repo it reads so t
 - **FR:poll.budget** (P1): Reader MUST track the remaining quota of each GitHub rate-limit resource from each answer
   - **FR:poll.budget.guard** (P1): Reader MUST defer a scheduled repo read to the quota reset when less than 10% of its quota remains
 - **FR:poll.wake** (P1): Host MUST read again by itself at the earliest next check of any repo, or at the quota reset while the quota holds the reads, and wait at least 5 seconds
+  - **FR:poll.quiet** (P1): Host MUST read nothing on its own timer while no window has focus and Auto-sweep is off, and MUST read what is due at once when a window gets focus
 - **FR:poll.start** (P1): Host MUST NOT read every PR again at start: it shows the saved queue at once and asks GitHub only what a saved ETag, a saved summary, or a due time says may have changed
   - **FR:poll.start.etags** (P1): Host MUST keep the ETag and answer of each REST read in the cache folder across restarts, so a repeat read is a conditional request that costs no quota when GitHub answers 304
   - **FR:poll.start.state** (P1): Host MUST keep the facts of each open PR, the next check of each repo, and the time of the last search in the cache folder, and at start MUST read only the repos that are due; repos that are overdue at start MUST be spread over 60 seconds, so a relaunch loop reads little

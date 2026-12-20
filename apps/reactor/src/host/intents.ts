@@ -51,12 +51,28 @@ export interface IntentActions extends Actions {
  * @req FR:reactor/actions/intent.resume
  * @req FR:reactor/actions/intent.pending
  */
-export function withIntents(actions: Actions, { file, now = () => new Date(), id = randomUUID, has = () => false, onChange = () => undefined }: {
+/**
+ * What an action works on, in words: the action and the PR, so a notice of work in flight says what it is.
+ * @req FR:reactor/actions/intent.context
+ */
+export function workingOn(kind: string, op: string | undefined, label: string): string {
+  const off = op === 'remove';
+  const flag: Record<string, string> = { live: 'Needs live test', blocker: 'Blocker', priority: 'Priority', stretch: 'Stretch' };
+  const phrase = flag[kind] ? `${off ? 'removing' : 'adding'} the ${flag[kind]} label ${off ? 'from' : 'to'} ${label}`
+    : kind === 'approve' ? `approving ${label}` : kind === 'review' ? `asking for a review of ${label}` : kind === 'sweep' ? `asking for a sweep of ${label}`
+    : kind === 'assist' ? `asking for help with ${label}` : kind === 'autopilot' ? `${off ? 'turning off' : 'turning on'} Autopilot for ${label}` : kind === 'refresh' ? `reading ${label} again`
+    : kind === 'done' ? `marking ${label} done` : `${kind} on ${label}`;
+  return `Working on it: ${phrase}.`;
+}
+
+export function withIntents(actions: Actions, { file, now = () => new Date(), id = randomUUID, has = () => false, onChange = () => undefined, label = (k: string) => k }: {
   file?: string; now?: () => Date; id?: () => string;
   /** True when an earlier run already did the intent, so a resume does not do it twice. */
   has?: (i: Intent) => boolean;
   /** Tells the host that the pending list or an effect changed, so the page reads it with no poll. */
   onChange?: () => void;
+  /** The PR as the owner knows it: its friendly name. @req FR:reactor/actions/intent.context */
+  label?: (key: string) => string;
 } = {}): IntentActions {
   let items: Intent[] = [];
   if (file) {
@@ -103,7 +119,7 @@ export function withIntents(actions: Actions, { file, now = () => new Date(), id
       onChange();
       if (LOCAL.has(kind)) return run(i);
       background(i);
-      return { key, kind: kind as ActResult['kind'], message: 'Working on it.', pending: true, intent: i.id } as ActResult;
+      return { key, kind: kind as ActResult['kind'], message: workingOn(kind, op === 'add' || op === 'remove' ? op : undefined, label(key)), pending: true, intent: i.id } as ActResult;
     },
     resume() {
       for (const i of items) {

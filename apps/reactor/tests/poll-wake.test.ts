@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { PollView, QueueList } from '@xerilium/catalyst-queue/schema';
-import { nextWake, WAKE_MIN_MS } from '../src/host/queue';
+import { nextWake, QUIET_RECHECK_MS, wakePlan, WAKE_MIN_MS } from '../src/host/queue';
 import { startHost, type RunningHost } from '../src/host/serve';
 import { createStore } from '../src/host/store';
 
@@ -32,5 +32,13 @@ describe('the polling route', () => {
     expect(ok.status).toBe(200);
     expect(await ok.json()).toEqual(view);
     expect((await fetch(`${base}/api/polling`, { method: 'POST' })).status).toBe(405);
+  });
+});
+
+describe('the quiet host', () => {
+  // @req FR:reactor/github-connection/poll.quiet
+  it('reads at the next check when someone looks or Auto-sweep is on, and reads nothing when neither holds', () => {
+    expect(wakePlan(120_000, false)).toEqual({ delay: 120_000, read: true });
+    expect(wakePlan(120_000, true)).toEqual({ delay: QUIET_RECHECK_MS, read: false });
   });
 });

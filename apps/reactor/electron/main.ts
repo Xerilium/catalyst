@@ -19,6 +19,9 @@ import { confirmOptions, parseTheme } from './bridge';
 import { parseWindowState, placeWindow, type WindowState } from './windowstate';
 import { createAccount } from '../src/host/account';
 import { createPolicy } from '../src/host/policy';
+import { policyFile } from '../src/host/queue';
+import { readValues } from '../src/host/driver/host';
+import { prLabel } from '@xerilium/catalyst-queue/settings';
 import { createCatalyst } from '../src/host/catalyst';
 import { createCommands } from '../src/host/commands';
 import { createInstall } from '../src/host/install';
@@ -149,6 +152,8 @@ async function open() {
   let relist: () => void = () => undefined;
   const actions = withIntents(withHistory(withLog(hostActions(__dirname), log), history), {
     file: intentsFile(process.env),
+    // The notice of work in flight names the PR by its friendly name. @req FR:reactor/actions/intent.context
+    label: (key) => prLabel(key, readValues(policyFile(process.env, __dirname))['queue.names']),
     has: (i) => ['review', 'sweep', 'assist'].includes(i.kind) && dispatched.list().some((r) => r.key.toLowerCase() === i.key.toLowerCase() && r.kind === i.kind && (r.status === 'queued' || r.status === 'claimed' || Date.parse(r.at) >= Date.parse(i.at))),
     onChange: () => relist(),
   });
@@ -163,6 +168,8 @@ async function open() {
   const kindOf = (pid: number): 'board' | 'pane' | undefined => { const wc = webContents.getAllWebContents().find((w) => !w.isDestroyed() && w.getOSProcessId() === pid); return !wc ? undefined : BrowserWindow.getAllWindows().some((w) => w.webContents === wc) ? 'board' : 'pane'; };
   const sweep = createHostDriver({ appDir: __dirname, env: process.env, actions, store, log, metrics: () => app.getAppMetrics(), kindOf });
   history.bind((e) => sweep.driver.record(e), () => sweep.driver.quick());
+  // With no window in focus and Auto-sweep off, the host reads nothing on its own timer; a focus reads what is due. @req FR:reactor/github-connection/poll.quiet
+  store.setQuiet(() => !sweep.driver.autoOn() && !BrowserWindow.getAllWindows().some((w) => !w.isDestroyed() && w.isFocused()));
   const policy = createPolicy({ appDir: __dirname, env: process.env, store, changed: (c) => sweep.settingsChanged(c) });
   sweep.bindSettings((p) => { policy.put(p); });
   const host = await startHost({ store, extras: { actions, history, log, policy, polling: () => store.polling(), driver: sweep.routes, preflight: sweep.preflight, account: createAccount({ env: process.env, store }), catalyst: createCatalyst({ env: process.env, current: CATALYST_VERSION, held: () => !!store.polling().heldUntil, autopilotLabel: () => autopilotLabelOf(process.env, __dirname) }), commands: createCommands({ checkouts: () => process.env.REACTOR_CHECKOUTS || policy.get().values['queue.checkouts']?.split(',')[0]?.trim() || '' }), install: createInstall({ env: process.env, names: () => policy.get().values['queue.names'] }), refreshPr: (key) => store.refreshPr(key), autopilot: store.autopilot, stateFile: stateFile() }, staticDir: join(__dirname, '..', 'renderer'), secret: randomBytes(32).toString('hex') });
