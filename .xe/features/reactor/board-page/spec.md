@@ -285,7 +285,7 @@ Project Maintainer needs to narrow the board to one repo, one milestone, or one 
   - **FR:filter.scope.active** (P1): Page MUST name the scope in force in the top bar title with a clear button while a filter is on, and MUST show no chip row
   - **FR:filter.scope.space** (P1): Page MUST NOT list repos in the rail itself, and MUST NOT take board width for chip rows
 - **FR:filter.search** (P1): Page MUST filter by number, title, repo name, feature, and subject as the owner types, and MUST NOT match the type prefix of a title or the owner of a repo
-  - **FR:filter.search.place** (P1): Page MUST center the search box in the window, in the top bar
+  - ~~**FR:filter.search.place**~~: [deprecated: FR:look.header.search] Page MUST center the search box in the window, in the top bar
   - **FR:filter.search.ring** (P1): Search box MUST draw its focus ring around the whole box, border included, and no ring on its inner field
   - **FR:filter.search.keys** (P2): `/` and `Cmd+F` or `Ctrl+F` MUST focus the search box, and `Esc` MUST clear it, then leave it
 - **FR:filter.combine** (P1): Page MUST combine repo, milestone, and search with AND
@@ -453,7 +453,7 @@ Project Maintainer needs to see what the page is doing so that a slow or failed 
   - **FR:state.refresh.panel** (P2): Page MUST open a flyout under the Refresh button on a Shift-, Ctrl-, or Cmd-click or the Down arrow, with the time and result or error of the last refresh and Open log and Reveal log buttons, and a plain click MUST still refresh
   - **FR:state.refresh.error** (P1): Page MUST show a failed refresh beside the button, with the host message and the reset time when GitHub rate limits reads, until the next refresh; it never fails silently
 - **FR:state.age** (P2): Page MUST show when the queue was last read, with its relative age
-  - **FR:state.age.place** (P2): Page MUST show the as-of text in the Refresh tooltip, and in the top bar, left of the Refresh button, only when the queue is more than 10 minutes old
+  - ~~**FR:state.age.place**~~: [deprecated: FR:look.header.list.age] Page MUST show the as-of text in the Refresh tooltip, and in the top bar, left of the Refresh button, only when the queue is more than 10 minutes old
 - **FR:state.crash** (P2): Page MUST show the Genesis error screen when it throws while it renders
 
 ### FR:banner: See what needs attention before the list
@@ -794,12 +794,12 @@ Project Maintainer needs the page to look like every Genesis app so that it foll
   - **FR:look.states.empty** (P3): Page MUST show `Nothing waits on you.` with a Refresh button for an empty queue
   - **FR:look.states.error** (P3): Page MUST offer Retry and Open Settings in the error state
 - ~~**FR:look.header**~~: [deprecated: FR:look.titlebar.controls] Page MUST make the Refresh and Run buttons 32px tall
-- **FR:look.titlebar** (P1): Page MUST draw one top bar across the full width of the window, above the scope picker, the board, and the pane
+- ~~**FR:look.titlebar**~~: [deprecated: FR:look.header.panels] Page MUST draw one top bar across the full width of the window, above the scope picker, the board, and the pane
   - **FR:look.titlebar.title** (P2): Top bar MUST show the scope in force as its title, such as `Needs me`, and under it `n of N open`, with no eyebrow and no count row on the board
-  - **FR:look.titlebar.layout** (P1): Top bar MUST hold the rail toggle and title at the left, the search box in the center, and Refresh, Run, and the pane toggle at the right
+  - ~~**FR:look.titlebar.layout**~~: [deprecated: FR:look.header.list] Top bar MUST hold the rail toggle and title at the left, the search box in the center, and Refresh, Run, and the pane toggle at the right
   - **FR:look.titlebar.height** (P2): Top bar MUST be 52px tall on macOS and 48px tall on Windows, and a drag region whose controls are not
   - **FR:look.titlebar.controls** (P3): Controls in the top bar MUST be 32px tall
-  - **FR:look.titlebar.toggle** (P1): Top bar MUST place the navigation toggle beside the traffic lights while they show, and at the left edge of the bar when they do not (full screen on macOS, and Windows), and on Windows MUST put it before the Menu button
+  - ~~**FR:look.titlebar.toggle**~~: [deprecated: FR:look.header.nav] Top bar MUST place the navigation toggle beside the traffic lights while they show, and at the left edge of the bar when they do not (full screen on macOS, and Windows), and on Windows MUST put it before the Menu button
   - **FR:look.titlebar.windows** (P2): Top bar MUST end clear of the Windows window controls, and show no second title strip, with the traffic lights centered in it
 
 ## Data Model
