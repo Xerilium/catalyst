@@ -136,6 +136,13 @@ describe('scope rail', () => {
     await user.keyboard('{Delete}');
     expect(r.saves.at(-1)!.pins).toEqual([]);
   });
+  /** @req FR:reactor/board-page/filter.milestone.pin.order */
+  it('lists the pins in the order of the milestone menu, not the order they were pinned', async () => {
+    const more = [...rows, mk(5, 'review', { milestone: { name: 'a2', dueOn: '2026-06-30' } }, { repo: 'acme/core' })];
+    await show(shell({}, rig(more, { pins: ['a2', 'v1'] })));
+    const names = within(rail()).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? '').filter((l) => /^(a2|v1) \d+$/.test(l)).map((l) => l.split(' ')[0]);
+    expect(names).toEqual(['v1', 'a2']);
+  });
   /** @req FR:reactor/board-page/filter.milestone.pin.closed */
   it('drops a pin whose milestone the read data shows closed', async () => {
     const r = await show(shell({}, rig([mk(1, 'approval', { milestone: { name: 'v1', closed: true } })], { pins: ['v1'], milestones: ['v1'] })));

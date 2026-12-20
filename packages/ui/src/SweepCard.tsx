@@ -3,6 +3,7 @@
  * Details (how often it looks, the worktrees folder, and Run a test), Limits, and the blocks Settings passes in (Catalyst repos and Other repos).
  * Each fold shows a one-line summary and nests its block at the shared indent.
  */
+import { PrimaryToggle } from './toggles';
 import { useContext, useEffect, useId, useState, type ReactElement, type ReactNode } from 'react';
 import { ArrowSync16Regular, ChevronRight16Regular, Beaker16Regular, Button, Edit16Regular, InfoLabel, Input, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Slider, Warning16Regular, Bot16Regular, ChevronDown16Regular, Cloud16Regular, Desktop16Regular, DataUsage16Regular, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, MenuItemRadio, MenuDivider, ToggleButton, MenuButton } from './genesis';
 import { ErrorFlyout } from './errorReport';
@@ -262,11 +263,7 @@ function Options({ host, driver, values, save, testing, onTest }: { host: QueueH
       summary={<span className="rx-osum">{where === 'cloud' ? <Cloud16Regular aria-hidden /> : <Desktop16Regular aria-hidden />}{where === 'cloud' ? S.sRunInCloud : S.sRunInLocal}</span>}>
             {host.preflight && <div className="rx-srow rx-runinrow">
         <span className="rx-grow"><InfoLabel info={S.sRunInInfo}>{S.sRunIn}</InfoLabel></span>
-        <span role="group" aria-label={S.sRunIn} className="rx-seg">
-          {([['local', S.sRunInLocal, <Desktop16Regular key="l" />], ['cloud', S.sRunInCloud, <Cloud16Regular key="c" />]] as const).map(([w, word, icon]) => (
-            <ToggleButton key={w} size="small" appearance="subtle" icon={icon} checked={runInOf(values) === w} aria-pressed={runInOf(values) === w} onClick={() => { if (runInOf(values) !== w) void save({ 'queue.agent.runIn': w }, S.sToastRunIn).then(() => driver?.refresh()); }}>{word}</ToggleButton>
-          ))}
-        </span>
+        <PrimaryToggle label={S.sRunIn} value={runInOf(values)} onPick={(w) => { if (runInOf(values) !== w) void save({ 'queue.agent.runIn': w }, S.sToastRunIn).then(() => driver?.refresh()); }} items={[['local', S.sRunInLocal, <Desktop16Regular key="l" />], ['cloud', S.sRunInCloud, <Cloud16Regular key="c" />]] as const} />
       </div>}
       {where === 'cloud' && driver?.view?.cloudDir && <div className="rx-srow"><span className="rx-grow"><Labeled info={S.sCloudDirInfo}>{S.sCloudDir}</Labeled></span><CloudDir path={driver.view.cloudDir.path} onSave={(v) => void save({ 'queue.agent.cloudDir': v }, S.sToastAuto)} /></div>}
       {root && <div className="rx-srow"><span className="rx-grow"><Labeled info={S.sWorktreesInfo}>{S.sWorktrees}</Labeled></span><code className="rx-path" data-testid="worktrees-root"><bdi>{root}</bdi></code></div>}

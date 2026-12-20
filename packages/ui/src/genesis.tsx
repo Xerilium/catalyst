@@ -26,6 +26,7 @@ export { Beaker16Regular, Copy16Regular, DataUsage16Regular, Save16Regular, Stop
 /** The icons of cloud runs. */
 export { ArrowStepOver16Regular, Cloud16Regular, CloudCheckmark16Regular, CloudDismiss16Regular, CloudSync16Regular } from '@fluentui/react-icons';
 /** The icons of the setup prompt: a PR, a repo, a collection, and all repos. */
+export { ErrorCircle16Filled, RadioButton16Filled, RadioButton16Regular, Rocket16Filled, Rocket16Regular, Star16Filled } from '@fluentui/react-icons';
 export { Apps16Regular, BranchRequest16Regular, Collections16Regular } from '@fluentui/react-icons';
 
 /** The words and the info icon of a label: the icon stays on the line of the last word. */

@@ -617,6 +617,32 @@ describe('actions', () => {
     await user.click(await screen.findByRole('menuitem', { name: 'Blocker' }));
     expect(setAction).toHaveBeenCalledWith(expect.stringContaining('#1'), { kind: 'blocker', op: 'remove' });
   });
+  /** @req FR:reactor/board-page/act.select.importance.state */
+  it('marks the current importance with a filled radio and the others with an empty one, and shows the current kind on the Importance item', async () => {
+    const user = userEvent.setup();
+    await show(host(list([mk(1, 'approval', { labelActions: ['blocker', 'priority', 'stretch'] }, { flags: ['priority'] })]), { actions: vi.fn(async () => saved()), setAction: vi.fn(async () => undefined), setComment: vi.fn(async () => undefined) }));
+    await menu(user, 1);
+    expect(await screen.findByRole('menuitem', { name: 'Priority' })).toHaveAttribute('data-radio', 'on');
+    expect(screen.getByRole('menuitem', { name: 'Blocker' })).toHaveAttribute('data-radio', 'off');
+    expect(screen.getByRole('menuitem', { name: 'Stretch' })).toHaveAttribute('data-radio', 'off');
+    expect(screen.getByRole('menuitem', { name: 'Importance' })).toHaveAttribute('data-importance', 'priority');
+  });
+  /** @req FR:reactor/board-page/act.select.importance.state */
+  it('shows the flag on the Importance item only while none is set', async () => {
+    const user = userEvent.setup();
+    await show(host(list([mk(1, 'approval', { labelActions: ['blocker', 'priority', 'stretch'] })]), { actions: vi.fn(async () => saved()), setAction: vi.fn(async () => undefined), setComment: vi.fn(async () => undefined) }));
+    await menu(user, 1);
+    expect(screen.getByRole('menuitem', { name: 'Importance' })).toHaveAttribute('data-importance', 'none');
+  });
+  /** @req FR:reactor/board-page/act.select.importance.state */
+  it('offers Remove importance while one is set, and it clears it', async () => {
+    const user = userEvent.setup();
+    const setAction = vi.fn(async () => undefined);
+    await show(host(list([mk(1, 'approval', { labelActions: ['blocker', 'priority', 'stretch'] }, { flags: ['stretch'] })]), { actions: vi.fn(async () => saved()), setAction, setComment: vi.fn(async () => undefined) }));
+    await menu(user, 1);
+    await user.click(await screen.findByRole('menuitem', { name: 'Remove importance' }));
+    expect(setAction).toHaveBeenCalledWith(expect.stringContaining('#1'), { kind: 'stretch', op: 'remove' });
+  });
   /** @req FR:reactor/board-page/act.select.importance */
   it('turns Live test into Remove live test when the PR has the label, and removes it', async () => {
     const user = userEvent.setup();

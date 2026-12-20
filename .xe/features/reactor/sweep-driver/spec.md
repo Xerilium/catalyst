@@ -397,6 +397,16 @@ Project Maintainer needs a capacity ring in the left nav so that the load and th
     - **FR:held.signin.menu** (P1): Deprecated: see FR:status.auto.
     - **FR:held.signin.tone** (P1): While held for sign-in, the nav ring MUST show a red "!" and the segment a red background, not the paused look; the tip and name MUST say Sign in expired or Not signed in. The two segments of the Auto control MUST be set apart by a visible separator. Other held causes keep the held look.
     - **FR:status.states** (P1): The status MUST be the base state (Disabled, Running, Paused) with the most severe cause that augments it; a wait is never a state. The nav icon: grey off when disabled; red exclamation when sign-in is needed (while disabled, only with AI actions queued), setup blocks every AI action, or CPU or memory is over its limit; yellow filled warning for partial setup, the GitHub quota, or CPU or memory near its limit; grey pause when paused; none when running. Sessions or servers at the limit change nothing. The ring color MUST match the icon color.
+      - **FR:status.state.1** (P1): While disabled and never signed in, the status MUST be Disabled with a grey off icon, and a red exclamation only when AI actions are queued.
+      - **FR:status.state.2** (P1): While disabled and signed in, the status MUST be Disabled with a grey off icon.
+      - **FR:status.state.3** (P1): While running with no cause, the status MUST be Running with no icon.
+      - **FR:status.state.4** (P1): While paused, the status MUST be Paused with a grey pause icon.
+      - **FR:status.state.5** (P1): While CPU or memory is near its limit the icon MUST be a yellow warning, and over its limit a red exclamation; the status stays Running.
+      - **FR:status.state.6** (P1): Sessions or servers at their limit MUST change nothing in the status.
+      - **FR:status.state.7** (P1): While sign-in is needed the icon MUST be a red exclamation, in Running and in Paused.
+      - **FR:status.state.8** (P1): While setup is needed the icon MUST be a red exclamation when it blocks every AI action, and a yellow warning when it blocks part.
+      - **FR:status.state.9** (P1): While the GitHub quota is reached the icon MUST be a yellow warning, and the status stays Running.
+      - **FR:status.stack** (P1): When more than one cause applies, the status MUST show the most severe one: error over warning over none.
     - **FR:status.words** (P1): No state label, tip, or name MUST say Held, Waiting, or Busy.
     - **FR:status.tip** (P1): The tip MUST name the base state and add the cause: the meter over its limit, the GitHub quota with its reset time, or the setup action needed.
     - **FR:status.auto** (P1): The Auto control MUST read Auto, then the state with its menu. It MUST show a Sign in button as the state while it runs and sign-in is needed, or while disabled and never signed in, and the required action as the button while setup blocks every AI action.
@@ -407,6 +417,10 @@ Project Maintainer needs a capacity ring in the left nav so that the load and th
     - **FR:status.settings.state** (P3): The state button of the Auto-sweep row MUST be a rounded square filled red for sign-in or a full block, yellow for a partial block, the quota or a limit warning, green when running, and grey otherwise.
     - **FR:status.settings.cloud** (P3): Options MUST show the cloud folder as an editable field with an info balloon when runs go to the cloud, and MUST flag a path that is not a full path.
     - **FR:settings.options** (P2): Settings > Sweep MUST group Run in, the worktrees folder, and Test connection under Options, with the run location as its summary; Auto-sweep MUST be a group holding the sweep frequency; the limit warning MUST step by 5%.
+    - **FR:settings.options.group** (P2): Settings > Sweep MUST hold Run in, the worktrees folder, and Test connection under Options, with the run location as its summary.
+    - **FR:settings.autosweep.group** (P2): Settings > Sweep MUST hold the sweep frequency under an Auto-sweep group.
+    - **FR:settings.limits.text** (P2): The CPU and memory limit info MUST end in the word limit.
+    - **FR:settings.limits.near** (P2): The limit warning row MUST be named Limit warning, with an info balloon and a 5% step.
     - **FR:held.signin.wrap** (P2): The line MUST flow in the space it has, with no fixed box that cuts a phrase
     - **FR:gauge.popover.servers.open** (P1): The PR number of a server row MUST open the server in the pane, as the Server tab of its PR, and put that PR in focus in the board list; the row MUST show the test count once
     - **FR:gauge.ring.other** (P1): The ring MUST keep one segment per session slot and add ONE extra segment, set apart by a wider gap and a distinct tone, only while a non-AI action runs; it MUST NOT show that segment as an empty slot when none runs. The tip MUST add the count, such as "Sessions 5 of 5 · 8 other actions"

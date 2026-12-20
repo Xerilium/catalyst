@@ -154,7 +154,10 @@ export function Rail({ tray, disabled, pins = [], onPins, settingsOn, capacity, 
   const chips = milestoneChips(rows, sel);
   const closed = closedPins(rows, pins);
   useEffect(() => { if (closed.length && onPins) onPins(pins.filter((k) => !closed.includes(k)), sel.milestones.filter((k) => !closed.includes(k))); }, [closed.join('\u0001')]); // eslint-disable-line react-hooks/exhaustive-deps
-  const pinned = pins.filter((k) => !closed.includes(k));
+  // The pins follow the order of the milestone menu. @req FR:reactor/board-page/filter.milestone.pin.order
+  const order = milestoneMenu(chips).map((c) => c.key);
+  const rank = (k: string) => { const i = order.indexOf(k); return i < 0 ? order.length : i; };
+  const pinned = pins.filter((k) => !closed.includes(k)).map((k, i) => [k, i] as const).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(([k]) => k);
   const unpin = (k: string) => onPins?.(pins.filter((x) => x !== k), sel.milestones.filter((x) => x !== k));
   const pick = (key: string, named: boolean) => {
     if (named && onPins && !sel.milestones.includes(key)) onPins(pins.includes(key) ? pins : [...pins, key], [...sel.milestones, key]);

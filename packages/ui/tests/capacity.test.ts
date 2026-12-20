@@ -155,7 +155,19 @@ describe('the tone when held for sign-in', () => {
 describe('the Auto-sweep status', () => {
   const meters = (cpu: number, mem = 10) => [{ kind: 'sessions', used: 1, limit: 3 }, { kind: 'servers', used: 0, limit: 2 }, { kind: 'cpu', used: cpu, limit: 85 }, { kind: 'mem', used: mem, limit: 85 }];
   const v = (over: Record<string, unknown> = {}) => ({ enabled: true, state: 'running', capacity: { binding: 'sessions', meters: meters(10) }, runs: [], ...over }) as never;
-  /** @req FR:reactor/sweep-driver/status.states */
+  /**
+   * @req FR:reactor/sweep-driver/status.states
+   * @req FR:reactor/sweep-driver/status.state.1
+   * @req FR:reactor/sweep-driver/status.state.2
+   * @req FR:reactor/sweep-driver/status.state.3
+   * @req FR:reactor/sweep-driver/status.state.4
+   * @req FR:reactor/sweep-driver/status.state.5
+   * @req FR:reactor/sweep-driver/status.state.6
+   * @req FR:reactor/sweep-driver/status.state.7
+   * @req FR:reactor/sweep-driver/status.state.8
+   * @req FR:reactor/sweep-driver/status.state.9
+   * @req FR:reactor/sweep-driver/status.stack
+   */
   it.each([
     ['1 disabled, not signed in, nothing queued', { enabled: false, state: 'off', signIn: 'none' }, 'disabled', 'off'],
     ['1 disabled, not signed in, AI actions queued', { enabled: false, state: 'off', signIn: 'none', aiQueued: 2 }, 'disabled', 'error'],

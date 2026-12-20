@@ -2,6 +2,7 @@
  * The PR pane beside the board: toolbar, divider, notice, empty state, and keys. The shell owns the browser view;
  * the page owns everything around it and tells the shell where the view goes.
  */
+import { PrimaryToggle } from './toggles';
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKey, type PointerEvent, type ReactNode } from 'react';
 import type { PageState, QueueRow } from '@xerilium/catalyst-queue/schema';
 import { ArrowLeft16Regular, ArrowRight16Regular, Button, PortalMountNodeProvider, Dismiss16Regular, Input, LockClosed16Regular, MoreHorizontal16Regular, Open16Regular, ProgressBar, Spinner, ToggleButton } from './genesis';
@@ -288,11 +289,7 @@ function Toolbar({ state, address, row, repos, icons, onFilter, pane }: { state:
           {s.reload === 'stop' && <Button size="small" appearance="subtle" className="rx-pillb" aria-label={S.paneStop} icon={<Dismiss16Regular />} onClick={() => pane({ type: 'stop' })} />}
         </div>
         {state.tabs && (
-          <div role="tablist" aria-label={S.paneTabs} className="rx-seg rx-pvtabs">
-            {(['pr', 'server'] as const).map((k) => (
-              <ToggleButton key={k} role="tab" size="small" appearance="subtle" checked={state.tabs!.active === k} aria-selected={state.tabs!.active === k} aria-pressed={undefined} onClick={() => pane({ type: 'tab', tab: k })}>{k === 'pr' ? S.paneTabPr : S.paneTabServer}</ToggleButton>
-            ))}
-          </div>
+          <PrimaryToggle label={S.paneTabs} role="tablist" className="rx-pvtabs" value={state.tabs.active} onPick={(k) => pane({ type: 'tab', tab: k })} items={[['pr', S.paneTabPr], ['server', S.paneTabServer]] as const} />
         )}
         <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.paneExternal} icon={<Open16Regular />} onClick={() => pane({ type: 'external' })} />
         <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.paneMore} aria-haspopup="menu" icon={<MoreHorizontal16Regular />}

@@ -8,6 +8,7 @@ import { Add16Regular, ArrowClockwise16Regular, ArrowDown16Regular, ArrowUp16Reg
 import type { CatalystView, PolicyView, QueueHost } from './host';
 import type { Driver } from './driver';
 import type { OpenOptions } from './pane';
+import { PrimaryToggle } from './toggles';
 import { FoldRequest, CatalystHealth, CommandsBlock, Fold, OpenPr, commandsSummary, plainRepos, useAutopilot } from './AgentSettings';
 import { IconPicker } from './IconPicker';
 import { repoIcon } from './emoji';
@@ -215,26 +216,10 @@ function Label({ children, aside }: { children: string; aside?: React.ReactNode 
   return <div className="rx-lab"><h3>{children}</h3>{aside}</div>;
 }
 
-/**
- * A segmented control: one segment is pressed; the pressed segment keeps its icon and shows a brand fill and outline. Theme and Board groups share it.
- * @req FR:reactor/board-page/settings.appearance
- * @req FR:reactor/board-page/settings.appearance.contrast
- */
-function Segmented<T extends string>({ label, items, value, onPick }: { label: string; items: readonly (readonly [T, string, React.ReactNode?])[]; value: T; onPick: (v: T) => void }) {
-  return (
-    <div className="rx-segc" role="group" aria-label={label}>
-      {items.map(([m, text, icon]) => (
-        <button key={m} type="button" className="rx-segb" aria-pressed={value === m} aria-label={text} title={text} onClick={() => onPick(m)}>
-          {icon && <span className="rx-segi" data-icon={m} aria-hidden>{icon}</span>}<span>{text}</span>
-        </button>
-      ))}
-    </div>
-  );
-}
 
 /** The Theme choice: System, Light, or Dark. */
 function ThemePicker({ theme, onPick }: { theme: Theme; onPick: (m: Theme) => void }) {
-  return <Segmented label={S.sTheme} value={theme} onPick={onPick} items={[['system', S.sThemeSystem, <Desktop16Regular />], ['light', S.sThemeLight, <WeatherSunny16Regular />], ['dark', S.sThemeDark, <WeatherMoon16Regular />]] as const} />;
+  return <PrimaryToggle label={S.sTheme} value={theme} onPick={onPick} items={[['system', S.sThemeSystem, <Desktop16Regular />], ['light', S.sThemeLight, <WeatherSunny16Regular />], ['dark', S.sThemeDark, <WeatherMoon16Regular />]] as const} />;
 }
 
 /**
@@ -242,7 +227,7 @@ function ThemePicker({ theme, onPick }: { theme: Theme; onPick: (m: Theme) => vo
  * @req FR:reactor/board-page/settings.layout
  */
 function LayoutPicker({ layout, onPick }: { layout: 'layered' | 'flat'; onPick: (l: 'layered' | 'flat') => void }) {
-  return <Segmented label={S.sLayout} value={layout} onPick={onPick} items={[['layered', S.sLayoutLayered], ['flat', S.sLayoutFlat]] as const} />;
+  return <PrimaryToggle label={S.sLayout} value={layout} onPick={onPick} items={[['layered', S.sLayoutLayered], ['flat', S.sLayoutFlat]] as const} />;
 }
 
 /**

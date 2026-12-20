@@ -429,6 +429,7 @@ export const EN = {
   act_release: 'Importance',
   actQuick: 'Quick actions',
   act_unlive: 'Remove live test',
+  relRemove: 'Remove importance',
   relClear: 'Click again to clear',
   releaseHint: 'Set how important the PR is for a release',
   rel_blocker: 'Blocker',

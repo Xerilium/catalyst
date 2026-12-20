@@ -1184,6 +1184,7 @@ describe("what's using it", () => {
    * @req FR:reactor/sweep-driver/settings.card.range
    * @req FR:reactor/sweep-driver/governor.near
    */
+  /** @req FR:reactor/sweep-driver/settings.limits.near */
   it('sets the limit warning in the Sweep card, from 50 to 95 in steps of 5, with the host default', async () => {
     const user = userEvent.setup();
     history.replaceState(null, '', '#/settings');

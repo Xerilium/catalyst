@@ -1,6 +1,7 @@
 /**
  * Monitoring, in the window in place of the board, in one column: the stop card, Capacity, Queued for AI, Sessions, Servers, History, and GitHub checks. Each detail opens in the full-height flyout.
  */
+import { SecondaryToggle } from './toggles';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { QueueRow } from '@xerilium/catalyst-queue/schema';
 import { ArrowSync16Regular, Broom16Regular, Button, ArrowClockwise16Regular, Comment16Regular, Checkmark16Regular, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Save16Regular, CheckmarkCircle16Regular, Circle16Regular, ClockAlarm16Regular, Copy16Regular, Dismiss16Regular, Link, DismissCircle16Regular, ErrorCircle16Regular, InfoLabel, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, MoreHorizontal16Regular, Open16Regular, PauseCircle16Regular, Settings16Regular, Stop16Filled, ToggleButton } from './genesis';
@@ -64,9 +65,7 @@ type Scope = 'hybrid' | 'system' | 'reactor';
 function ScopeToggle({ value, onChange }: { value: Scope; onChange: (v: Scope) => void }) {
   const opts: [Scope, string][] = [['hybrid', S.monScopeHybrid], ['reactor', S.monScopeReactor], ['system', S.monScopeSystem]];
   return (
-    <span role="group" aria-label={S.monScope} className="rx-seg">
-      {opts.map(([v, w]) => <ToggleButton key={v} size="small" appearance="subtle" checked={value === v} aria-pressed={value === v} onClick={() => onChange(v)}>{w}</ToggleButton>)}
-    </span>
+    <SecondaryToggle label={S.monScope} value={value} onPick={onChange} items={opts} />
   );
 }
 
@@ -212,9 +211,7 @@ function prOfRun(r: { key: string; repo?: string; number?: number; title?: strin
 function OwnerToggle({ label, value, reactor, limit, other, onChange }: { label: string; value: Owner; reactor: number; limit?: number; other: number; onChange: (o: Owner) => void }) {
   const opts: [Owner, string][] = [['all', S.procAll], ['reactor', limit === undefined ? S.procReactor : t('procReactorN', { n: reactor, limit })], ['outside', t('procOtherN', { n: other })]];
   return (
-    <span role="group" aria-label={label} className="rx-seg">
-      {opts.map(([o, w]) => <ToggleButton key={o} size="small" appearance="subtle" checked={value === o} aria-pressed={value === o} onClick={() => onChange(o)}>{w}</ToggleButton>)}
-    </span>
+    <SecondaryToggle label={label} value={value} onPick={onChange} items={opts} />
   );
 }
 

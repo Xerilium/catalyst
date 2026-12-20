@@ -237,6 +237,7 @@ Project Maintainer needs to narrow the board to one repo, one milestone, or one 
   - **FR:filter.milestone.pin** (P1): Page MUST pin a milestone into the rail when the owner selects it in the popover, keep the pins in the saved page state, and list each pin under `Latest` as a tile with its count
     - A pinned tile toggles the milestone filter like a popover item
     - Deselecting a milestone in the popover MUST NOT unpin it
+    - **FR:filter.milestone.pin.order** (P2): Page MUST list the pins in the order of the milestone menu (`FR:filter.milestone.menu.sort`), not the order they were pinned.
     - **FR:filter.milestone.pin.closed** (P2): Page MUST drop a pin when the read data shows its milestone closed
     - **FR:filter.milestone.pin.icon** (P2): A pinned tile MUST show the icon of the milestone's repo (the first repo when several share the name) in place of the milestone flag when expanded, and its tooltip MUST add the repo name; `Latest` and `More` keep their own glyphs
   - **FR:filter.milestone.more.glyph** (P3): The `More` tile MUST show the generic milestone flag on the left and its chevron at the right end of the row when the navigation is wide, and as a small corner mark in the rail, with the tooltip `More milestones`
@@ -320,6 +321,7 @@ Project Maintainer needs to pick what happens next on a PR in the row itself so 
       - **FR:act.select.signin** (P2): When AI actions are off because Claude Code is not signed in, the menu MUST offer a Sign in to Claude Code item that runs the sign-in of the Sweep flyout; for any other cause it keeps the reason as a line and offers its fix, else Open settings. No disabled item with a reason is a dead end.
       - **FR:act.select.pane** (P1): A menu or submenu beside the browser pane MUST stay inside the board column: its flip and overflow boundary is the column, so a submenu that would cross the pane edge opens on the other side. It MUST NOT rely on a hover hint that the pane would clip.
       - **FR:act.select.importance** (P1): The Importance submenu MUST mark the label the PR has; a pick of another MUST swap it in one host step (`replaces`), with the row showing the swap at once; a pick of the current one clears it. A PR with the live test label MUST show Remove live test in place of Live test.
+      - **FR:act.select.importance.state** (P2): The Importance submenu MUST show a filled radio for the current label and an empty radio for the others, MUST offer Remove importance while one is set, and the Importance item MUST show the filled icon of the current label, with the flag only while none is set.
   - **FR:act.select.groups** (P1): Select MUST group its items with dividers only; see FR:act.select.bar
   - **FR:act.select.labels** (P1): Select MUST offer Autopilot, Live test, and the release options (⛔ Release: Blocker, ⭐ Release: Priority, 🍒 Release: Stretch, between Refresh and Assist) only for a row whose `labelActions` holds that kind, and MUST leave each one out while the repo's labels are unknown
     > - @req FR:reactor/queue/rows.labels
@@ -646,6 +648,9 @@ Project Maintainer needs to set up and change every collection, owner, repo, nam
   - ~~**FR:settings.manager.folder**~~: [deprecated: FR:reactor/sweep-driver/settings.card.details] Page MUST show the working folder in the `Details` disclosure with a pencil button to change it
   - ~~**FR:settings.manager.start**~~: [deprecated: FR:reactor/sweep-driver/settings.card.merge] Page MUST show Start only when no manager runs
   - ~~**FR:settings.manager.workers**~~: [deprecated: FR:reactor/sweep-driver/settings.card.slider] Page MUST say how many sessions run at once with a slider; the Max sessions limit of the `Sweep and auto-run` card replaces it
+- **FR:settings.toggle.shared** (P2): Page MUST draw every toggle with one of two shared components, Primary or Secondary, so all toggles look the same.
+  - **FR:settings.toggle.primary** (P2): The Primary toggle MUST show the pressed segment with a brand fill, on-brand text, and a brand outline; the theme, layout, Run in, and the PR and Server tabs of the pane MUST use it.
+  - **FR:settings.toggle.secondary** (P2): The Secondary toggle MUST show the pressed segment raised on a quiet track; the Monitoring filters and the feedback choices MUST use it.
 - **FR:settings.appearance** (P2): Page MUST offer a Theme setting of `System`, `Light`, and `Dark` as a segmented control with a label and a tip each, where every segment keeps its own icon, and the selected segment has a filled brand background, on-brand text, and a brand outline, and the others are transparent and neutral; it sets the system theme of the window
   - **FR:settings.appearance.contrast** (P2): Page MUST fill the selected segment with a brand shade darker than the page in dark mode, with text at WCAG AA contrast (4.5:1) in light and dark
   - **FR:settings.appearance.web** (P2): Page MUST apply the Theme setting in a browser, where no shell sets the system theme, by the Genesis theme region, and keep the choice across visits

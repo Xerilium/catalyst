@@ -1,6 +1,7 @@
 /**
  * The feedback form: a bug or a feature request for Catalyst or Reactor, sent as a GitHub issue through the host.
  */
+import { SecondaryToggle } from './toggles';
 import { useState } from 'react';
 import { Button, Checkbox, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Input, Link, MessageBar, MessageBarBody, Textarea, ToggleButton } from './genesis';
 import type { QueueHost } from './host';
@@ -51,7 +52,7 @@ export function FeedbackDialog({ host, onClose, prefill }: { host: QueueHost; on
   };
   const seg = <K extends 'product' | 'type'>(k: K, label: string, opts: readonly (readonly [Feedback[K], string])[]) => (
     <div className="rx-fbrow"><span className="rx-fbl" id={`rx-fb-${k}`}>{label}</span>
-      <div className="rx-seg" role="group" aria-labelledby={`rx-fb-${k}`}>{opts.map(([v, text]) => <ToggleButton key={v} size="small" appearance="subtle" checked={f[k] === v} onClick={() => set(k, v)}>{text}</ToggleButton>)}</div>
+      <SecondaryToggle labelledBy={`rx-fb-${k}`} value={f[k]} onPick={(v) => set(k, v)} items={opts} />
     </div>
   );
   return (

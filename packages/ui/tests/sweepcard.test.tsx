@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SettingsView, type CatalystView, type PolicyView, type QueueHost } from '../src';
 import type { Driver } from '../src/driver';
 import type { DriverView, Preflight } from '../src/capacity';
+import { S } from '../src/strings';
 import { AutoSetup } from '../src/autoRun';
 
 /** A host with no GitHub and no agent: every call is a mock. */
@@ -212,6 +213,7 @@ describe('the AI platform row of the Sweep card', () => {
     expect(verify).not.toHaveBeenCalled();
   });
   /** @req FR:reactor/sweep-driver/settings.card.interval */
+  /** @req FR:reactor/sweep-driver/settings.autosweep.group */
   it('says how often Auto-sweep looks in the Details summary and in Details, and edits the minutes in place from 1 to 120', async () => {
     const user = userEvent.setup();
     const r = rig();
@@ -235,6 +237,8 @@ describe('the folds of the Sweep card', () => {
    * @req FR:reactor/sweep-driver/settings.card.fold
    * @req FR:reactor/sweep-driver/settings.card.details
    */
+  /** @req FR:reactor/sweep-driver/settings.options.group */
+  /** @req FR:reactor/sweep-driver/settings.autosweep.group */
   it('folds Options, Auto-sweep, Limits, Catalyst repos, and Other repos by default, each with a one-line summary, and keeps an open fold open', async () => {
     const user = userEvent.setup();
     const r = rig({ catalyst: async () => cat() });
@@ -459,5 +463,10 @@ describe('the fixes behind the setup button and the quota', () => {
     const r = rig();
     const card = await show(r.h, driver(r.h as never, { ...VIEW, ...extra } as DriverView));
     await waitFor(() => expect(auto(card).querySelector('.rx-capst')).toHaveAttribute('data-tone', tone));
+  });
+  /** @req FR:reactor/sweep-driver/settings.limits.text */
+  it('ends the CPU and memory limit info in the word limit', () => {
+    expect(S.sCpuInfo).toMatch(/limit\.$/);
+    expect(S.sMemInfo).toMatch(/limit\.$/);
   });
 });
