@@ -144,6 +144,11 @@ export interface Driver {
   drain(on: boolean): void;
   /** True while the driver starts no new run for a quit when done. */
   draining(): boolean;
+  /** Sets what the page shows of the quit that waits for the owner; undefined clears it. @req FR:reactor/sweep-driver/run.stop.quit.settle */
+  setQuit(s: DriverView['quit']): void;
+  /** The owner's answer to that: set by the shell. Answers false when no quit waits. @req FR:reactor/sweep-driver/run.stop.quit.actions */
+  quitAction(a: 'now' | 'cancel' | 'snooze'): boolean;
+  onQuitAction?: (a: 'now' | 'cancel' | 'snooze') => void;
   /** Stops one run; with `save`, it asks the run to save its work and stop, when the run takes a message. Answers it, or undefined when there is none. @req FR:reactor/sweep-driver/live.savestop */
   cancel(runId: string, opts?: { save?: boolean }): Run | undefined;
   /** Stops every run Reactor started: `save` asks each local run to save and stop, then stops what is left after a wait; `force` kills their process trees. Pauses the driver first. @req FR:reactor/sweep-driver/stop.all */
@@ -414,6 +419,7 @@ export function createDriver(d: DriverDeps): Driver {
   // True from stop() to the next start(), so a run that ends at shutdown starts no other. @req FR:reactor/sweep-driver/run.stop
   let stopped = false;
   let draining = false;
+  let quitView: DriverView['quit'];
   // The last cleanups, oldest first. @req FR:reactor/sweep-driver/clean.log
   let cleaned: Cleanup[] = [];
   // The History notes, oldest first. @req FR:reactor/sweep-driver/context.history
@@ -1285,7 +1291,7 @@ export function createDriver(d: DriverDeps): Driver {
       const on = enabled();
       const verify = d.verifier?.view();
       const fly = flyoutData();
-      return { flyout: fly, scoped: capacityOf(fly), ...(saving ? { stopping: { left: saving.filter((e) => entries.get(e.runId) === e).length } } : {}), enabled: on, state: s, ...(draining ? { draining: { left: d.registry.active().filter((r) => r.backend !== 'cloud').length } } : {}), ...(block ? { block } : {}), cloudDir: { path: cloudRoot(d.values()), default: defaultCloudDir(), custom: cloudRoot(d.values()) !== defaultCloudDir() }, ...(quota ? { quota: { ...quota, severity: quota.severity ?? 'warn' } } : {}), ...(gh ? { github: gh } : {}), ...(!on && !!signInOf(checks, ai ?? (sysSign ? sys!.reason : undefined)).signIn && aiQueuedN() ? { aiQueued: aiQueuedN() } : {}), ...signInOf(checks, ai ?? (sysSign ? sys!.reason : undefined)), ...(s === 'waiting' ? { hold, ...(held ? { reason: held } : {}) } : s === 'paused' ? { pausedBy: by, ...(why ? { reason: why, ...(trip ? { trip } : {}) } : {}) } : {}), capacity: d.governor.capacity(usage()), aiActions: aiActionsOf(d.check?.(), d.verifier?.proof()), ...(verify ? { verify } : {}), ...(cleaned.length ? { cleaned: cleaned.map((c) => ({ ...c, when: whenOf(c.at) })) } : {}), ...(cause ? { cause, causes } : {}), history: d.governor.history(), events: d.governor.events(), ...(notices.length ? { notices } : {}), ...(resolved.length ? { resolved } : {}), ...(blockedBy ? { blocked: { reason: blockedBy, ...(blockedNotice ? { notice: blockedNotice } : {}) } } : {}), ...(prompts.size ? { prompts: [...prompts.values()] } : {}), ...(notes.length ? { notes: notes.map((n) => ({ ...n, when: whenOf(n.at) })) } : {}), ...(waitingAuto() ? { autoWaiting: waitingAuto() } : {}), ...(parked.length ? { parked } : {}), ...agentView(), ...sessionsView() };
+      return { flyout: fly, scoped: capacityOf(fly), ...(saving ? { stopping: { left: saving.filter((e) => entries.get(e.runId) === e).length } } : {}), enabled: on, state: s, ...(quitView ? { quit: quitView } : {}), ...(draining ? { draining: { left: d.registry.active().filter((r) => r.backend !== 'cloud').length } } : {}), ...(block ? { block } : {}), cloudDir: { path: cloudRoot(d.values()), default: defaultCloudDir(), custom: cloudRoot(d.values()) !== defaultCloudDir() }, ...(quota ? { quota: { ...quota, severity: quota.severity ?? 'warn' } } : {}), ...(gh ? { github: gh } : {}), ...(!on && !!signInOf(checks, ai ?? (sysSign ? sys!.reason : undefined)).signIn && aiQueuedN() ? { aiQueued: aiQueuedN() } : {}), ...signInOf(checks, ai ?? (sysSign ? sys!.reason : undefined)), ...(s === 'waiting' ? { hold, ...(held ? { reason: held } : {}) } : s === 'paused' ? { pausedBy: by, ...(why ? { reason: why, ...(trip ? { trip } : {}) } : {}) } : {}), capacity: d.governor.capacity(usage()), aiActions: aiActionsOf(d.check?.(), d.verifier?.proof()), ...(verify ? { verify } : {}), ...(cleaned.length ? { cleaned: cleaned.map((c) => ({ ...c, when: whenOf(c.at) })) } : {}), ...(cause ? { cause, causes } : {}), history: d.governor.history(), events: d.governor.events(), ...(notices.length ? { notices } : {}), ...(resolved.length ? { resolved } : {}), ...(blockedBy ? { blocked: { reason: blockedBy, ...(blockedNotice ? { notice: blockedNotice } : {}) } } : {}), ...(prompts.size ? { prompts: [...prompts.values()] } : {}), ...(notes.length ? { notes: notes.map((n) => ({ ...n, when: whenOf(n.at) })) } : {}), ...(waitingAuto() ? { autoWaiting: waitingAuto() } : {}), ...(parked.length ? { parked } : {}), ...agentView(), ...sessionsView() };
     },
     note: addNote,
     record,
@@ -1334,6 +1340,8 @@ export function createDriver(d: DriverDeps): Driver {
     },
     drain(on) { if (draining === on) return; draining = on; log(on ? 'driver.drain' : 'driver.drain.off', {}); emit(); },
     draining: () => draining,
+    setQuit(s) { if (JSON.stringify(s) === JSON.stringify(quitView)) return; quitView = s; emit(); },
+    quitAction(a) { if (!quitView && !draining) return false; api.onQuitAction?.(a); return true; },
     pause() { paused = true; by = 'owner'; why = ''; trip = undefined; save(); log('driver.pause', {}); emit(); },
     resume() {
       // @req FR:reactor/sweep-driver/breaker.resume.audit

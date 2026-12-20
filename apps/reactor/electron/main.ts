@@ -28,7 +28,7 @@ import { createDispatcher, dispatchFile } from '../src/host/dispatch';
 import { importPolicy, migrateLegacy } from '../src/host/userdir';
 import { createLog } from '../src/host/log';
 import { createHostDriver } from '../src/host/driver/host';
-import { quitAsk, quitGuard } from './quit';
+import { TYPING_SCRIPT, isOwnerInput, quitAsk, quitGuard } from './quit';
 import { isActive } from '../src/host/driver/types';
 import { fixPath } from '../src/host/path';
 
@@ -98,11 +98,17 @@ function offerUpdates(win: BrowserWindow, log: (event: string, fields: Record<st
   });
   autoUpdater.on('update-downloaded', async () => {
     const { response } = await dialog.showMessageBox(win, { type: 'info', message: 'The update is ready.', buttons: ['Restart now', 'Later'], defaultId: 0, cancelId: 1 });
-    if (response === 0) autoUpdater.quitAndInstall();
+    if (response === 0) { windowMayClose = true; autoUpdater.quitAndInstall(); }
   });
   autoUpdater.on('error', (e) => console.error('update check failed', e));
   void autoUpdater.checkForUpdates().catch(console.error);
 }
+
+/** True once the app really quits: only then may the window close. */
+let windowMayClose = false;
+/** When the owner last pressed a key or moved a pointer in a window of this app. */
+let lastInputAt = Date.now();
+app.on('web-contents-created', (_e, wc) => { wc.on('input-event', (_ev, input) => { if (isOwnerInput(String(input.type))) lastInputAt = Date.now(); }); });
 
 /** The file that keeps the window's place. */
 const stateFilePath = () => join(app.getPath('userData'), 'window.json');
@@ -183,6 +189,8 @@ async function open() {
   win.on('enter-full-screen', () => tell(true));
   win.on('leave-full-screen', () => tell(false));
   win.on('closed', () => { board = null; });
+  // The window never closes, hides, or minimizes on its own: a close is a quit, which the guard may hold, and the window stays. @req FR:reactor/sweep-driver/run.stop.quit.window
+  win.on('close', (e) => { if (!windowMayClose) { e.preventDefault(); app.quit(); } });
   pane = createPane(win, (e) => { if (!win.isDestroyed()) win.webContents.send('reactor:pane', e); });
   // The first address carries the secret of this launch once. @req FR:reactor/queue-feed/private.session.cookie
   await win.loadURL(host.entry);
@@ -199,7 +207,16 @@ async function open() {
   };
   // The runs and the sweep that a quit when done waits for. @req FR:reactor/sweep-driver/run.stop.quit.done
   const busy = () => active() + (sweep.driver.view().flyout?.sweepRun?.running ? 1 : 0);
-  app.on('before-quit', quitGuard({ stop: () => sweep.stop(), close: () => host.close(), quit: () => app.quit(), active, ask, busy, drain: (on) => sweep.driver.drain(on) }));
+  // After the runs, the app quits only when the owner is idle, and never with a field of unsent input. @req FR:reactor/sweep-driver/run.stop.quit.settle
+  const guard = quitGuard({
+    stop: () => sweep.stop(), close: () => host.close(), quit: () => app.quit(), active, ask, busy, drain: (on) => sweep.driver.drain(on),
+    idleMs: () => Date.now() - lastInputAt,
+    typing: () => (board && !board.isDestroyed() ? (board.webContents.executeJavaScript(TYPING_SCRIPT) as Promise<boolean>) : Promise.resolve(false)),
+    announce: (s) => sweep.driver.setQuit(s),
+    closing: () => { windowMayClose = true; },
+  });
+  sweep.driver.onQuitAction = (a) => guard.act(a);
+  app.on('before-quit', guard);
 }
 
 /**

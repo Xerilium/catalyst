@@ -91,8 +91,18 @@ export function createDriverRoutes(driver: Driver, preflight?: () => Promise<Pre
       if (path === '/api/driver/drain') {
         if (method !== 'POST') { no(res); return true; }
         const b = await body(req).catch(() => undefined) as { on?: unknown } | undefined;
+        // Cancel of the wait also ends the wait of the shell, so the app does not quit later.
+        if (b?.on === false) driver.quitAction('cancel');
         driver.drain(b?.on !== false);
         json(res, 200, { message: driver.draining() ? 'Reactor starts no new run, and quits when the running ones finish.' : 'Reactor starts runs again.', ...driver.view() });
+        return true;
+      }
+      if (path === '/api/driver/quit') {
+        if (method !== 'POST') { no(res); return true; }
+        const b = await body(req).catch(() => undefined) as { action?: unknown } | undefined;
+        if (b?.action !== 'now' && b?.action !== 'cancel' && b?.action !== 'snooze') { json(res, 400, { error: 'Say what to do: now, cancel, or snooze.' }); return true; }
+        const ok = driver.quitAction(b.action);
+        json(res, ok ? 200 : 409, { message: ok ? (b.action === 'now' ? 'Reactor quits now.' : b.action === 'cancel' ? 'Reactor stays open.' : 'Reactor waits one more minute.') : 'No quit waits.', ...driver.view() });
         return true;
       }
       if (path === '/api/driver/pause' || path === '/api/driver/resume') {

@@ -8,6 +8,18 @@ export const QUIT_WAIT_MS = 8000;
 /** How often a quit when done looks for the end of the runs. */
 export const DONE_POLL_MS = 2000;
 
+/** How long the owner must have no input in the window before the countdown starts, and how often the wait looks again. @req FR:reactor/sweep-driver/run.stop.quit.settle */
+export const IDLE_MS = 60_000;
+export const RECHECK_MS = 30_000;
+/** The seconds of the countdown, and the wait of a snooze. */
+export const COUNT_FROM = 10;
+export const SNOOZE_MS = 60_000;
+
+/** What the page shows once the runs are done: the hold-off while the owner works, or the countdown with the seconds left. */
+export type QuitState = { stage: 'wait' } | { stage: 'countdown'; left: number };
+/** What the owner does with it. `now` quits, `cancel` keeps the app open, `snooze` waits a minute. */
+export type QuitAction = 'now' | 'cancel' | 'snooze';
+
 /** What the owner chose at quit. */
 export type QuitChoice = 'quit' | 'when-done' | 'cancel';
 
@@ -28,7 +40,7 @@ export const quitAsk = (n: number) => ({
  * @req FR:reactor/sweep-driver/run.stop.quit.ask
  * @req FR:reactor/sweep-driver/run.stop.quit.done
  */
-export function quitGuard({ stop, close, quit, active = () => 0, ask = async () => 'quit', busy = active, drain = () => undefined, wait = QUIT_WAIT_MS, timer = (fn, ms) => { setTimeout(fn, ms); } }: {
+export function quitGuard({ stop, close, quit, active = () => 0, ask = async () => 'quit', busy = active, drain = () => undefined, idleMs, typing = async () => false, announce = () => undefined, closing = () => undefined, now = Date.now, wait = QUIT_WAIT_MS, timer = (fn, ms) => { setTimeout(fn, ms); } }: {
   stop: () => Promise<void>;
   close: () => Promise<void>;
   /** Quits again; the guard then lets it through. */
@@ -41,14 +53,23 @@ export function quitGuard({ stop, close, quit, active = () => 0, ask = async () 
   busy?: () => number;
   /** Starts no new run while on. */
   drain?: (on: boolean) => void;
+  /** The time since the last key, mouse, or pointer input in the window. With none, the app quits as soon as the runs are done. @req FR:reactor/sweep-driver/run.stop.quit.settle */
+  idleMs?: () => number;
+  /** Whether a text field has focus with input that is not sent. @req FR:reactor/sweep-driver/run.stop.quit.typing */
+  typing?: () => Promise<boolean>;
+  /** Tells the page what to show; undefined clears it. */
+  announce?: (s: QuitState | undefined) => void;
+  /** Called once, right before the final quit: the window may close now. @req FR:reactor/sweep-driver/run.stop.quit.window */
+  closing?: () => void;
+  now?: () => number;
   wait?: number;
   timer?: (fn: () => void, ms: number) => void;
-}): (e: { preventDefault(): void }) => void {
-  let phase: 'open' | 'asking' | 'draining' | 'stopping' | 'done' = 'open';
+}): ((e: { preventDefault(): void }) => void) & { act(a: QuitAction): void } {
+  let phase: 'open' | 'asking' | 'draining' | 'settling' | 'stopping' | 'done' = 'open';
   const end = () => {
     phase = 'stopping';
     const capped = Promise.race([stop().catch(() => undefined), new Promise<void>((ok) => timer(ok, wait))]);
-    void capped.then(() => close().catch(() => undefined)).finally(() => { phase = 'done'; quit(); });
+    void capped.then(() => close().catch(() => undefined)).finally(() => { phase = 'done'; closing(); quit(); });
   };
   const choice = (c: QuitChoice | boolean): QuitChoice => (c === true ? 'quit' : c === false ? 'cancel' : c);
   // Looks for the end of the runs; a cancel in between stops the wait.
@@ -57,11 +78,52 @@ export function quitGuard({ stop, close, quit, active = () => 0, ask = async () 
     const mine = ++loop;
     timer(() => {
       if (phase !== 'draining' || mine !== loop) return;
-      if (busy() <= 0) { drain(false); end(); return; }
+      if (busy() <= 0) { settle(); return; }
       watch();
     }, DONE_POLL_MS);
   };
-  return (e) => {
+  // The runs are done. With no input for a minute the countdown starts; with input or a typed field, the app waits and looks again. @req FR:reactor/sweep-driver/run.stop.quit.settle
+  let round = 0;
+  const settle = () => {
+    if (!idleMs) { drain(false); end(); return; }
+    phase = 'settling';
+    const mine = ++round;
+    const live = () => phase === 'settling' && mine === round;
+    const quiet = async () => idleMs() >= IDLE_MS && !(await typing().catch(() => true));
+    const hold = () => { announce({ stage: 'wait' }); timer(() => { void look(); }, RECHECK_MS); };
+    const count = (left: number) => {
+      announce({ stage: 'countdown', left });
+      timer(() => {
+        if (!live()) return;
+        void quiet().then((ok) => {
+          if (!live()) return;
+          if (!ok) { hold(); return; }
+          if (left <= 1) { announce(undefined); drain(false); end(); } else count(left - 1);
+        });
+      }, 1000);
+    };
+    const look = async () => {
+      if (!live()) return;
+      if (await quiet()) { if (live()) count(COUNT_FROM); } else if (live()) hold();
+    };
+    void look();
+  };
+  const act = (a: QuitAction) => {
+    // The banner's Cancel ends the wait for the runs: the app stays open and starts runs again. @req FR:reactor/sweep-driver/run.stop.quit.actions
+    if (phase === 'draining') {
+      if (a === 'cancel') { loop++; drain(false); phase = 'open'; } else if (a === 'now') { loop++; drain(false); end(); }
+      return;
+    }
+    if (phase !== 'settling') return;
+    round++;
+    if (a === 'now') { announce(undefined); drain(false); end(); return; }
+    if (a === 'cancel') { announce(undefined); drain(false); phase = 'open'; return; }
+    // A snooze: the page shows nothing for a minute, then the wait looks again.
+    announce(undefined);
+    const mine = round;
+    timer(() => { if (phase === 'settling' && mine === round) settle(); }, SNOOZE_MS);
+  };
+  const guard = (e: { preventDefault(): void }) => {
     if (phase === 'done') return;
     e.preventDefault();
     if (phase === 'asking' || phase === 'stopping') return;
@@ -71,10 +133,28 @@ export function quitGuard({ stop, close, quit, active = () => 0, ask = async () 
     phase = 'asking';
     void ask(Math.max(n, busy())).catch(() => 'cancel' as const).then((c) => {
       const pick = choice(c);
-      if (pick === 'quit') { drain(false); end(); }
-      else if (pick === 'when-done') { drain(true); phase = 'draining'; watch(); }
-      else if (was === 'draining') { drain(false); phase = 'open'; }
+      if (pick === 'quit') { round++; announce(undefined); drain(false); end(); }
+      // A second Quit when done while the app waits to quit looks again at once.
+      else if (pick === 'when-done') { drain(true); if (was === 'settling') { settle(); } else { phase = 'draining'; watch(); } }
+      else if (was === 'draining' || was === 'settling') { round++; announce(undefined); drain(false); phase = 'open'; }
       else phase = 'open';
     });
   };
+  return Object.assign(guard, { act });
 }
+
+/**
+ * Whether a text field has focus with input that is not sent. Runs in the page.
+ * @req FR:reactor/sweep-driver/run.stop.quit.typing
+ */
+export const TYPING_SCRIPT = `(() => {
+  const a = document.activeElement;
+  if (!a) return false;
+  if (a.isContentEditable) return (a.textContent || '').trim().length > 0;
+  if (a.tagName === 'TEXTAREA') return String(a.value || '').trim().length > 0;
+  if (a.tagName === 'INPUT' && !['button', 'checkbox', 'radio', 'submit', 'reset', 'range', 'color', 'file', 'image'].includes(a.type)) return String(a.value || '').trim().length > 0;
+  return false;
+})()`;
+
+/** The input events that show the owner is at the window. @req FR:reactor/sweep-driver/run.stop.quit.settle */
+export const isOwnerInput = (type: string): boolean => /^(keyDown|keyUp|rawKeyDown|char|mouseDown|mouseUp|mouseMove|mouseWheel|touch|gesture|pointer)/i.test(type);

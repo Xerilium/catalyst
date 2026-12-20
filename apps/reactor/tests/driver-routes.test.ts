@@ -69,6 +69,24 @@ describe('driver routes', () => {
     const p = await fetch(url(host, '/api/driver/notices/' + encodeURIComponent(d.id)), { method: 'POST' });
     expect(p.status).toBe(405);
   });
+  // @req FR:reactor/sweep-driver/run.stop.quit.actions
+  it('passes the answer to a waiting quit to the shell, and refuses a bad action and a quit that does not wait', async () => {
+    const { host, driver } = await start();
+    const post = (b: unknown) => fetch(url(host, '/api/driver/quit'), { method: 'POST', body: JSON.stringify(b) });
+    expect((await post({ action: 'now' })).status).toBe(409);
+    const got: string[] = [];
+    driver.onQuitAction = (a) => { got.push(a); };
+    driver.setQuit({ stage: 'countdown', left: 7 });
+    expect((await (await fetch(url(host, '/api/driver'))).json()).quit).toEqual({ stage: 'countdown', left: 7 });
+    expect((await post({ action: 'snooze' })).status).toBe(200);
+    expect((await post({ action: 'cancel' })).status).toBe(200);
+    expect((await post({ action: 'now' })).status).toBe(200);
+    expect((await post({ action: 'bogus' })).status).toBe(400);
+    expect((await fetch(url(host, '/api/driver/quit'))).status).toBe(405);
+    expect(got).toEqual(['snooze', 'cancel', 'now']);
+    driver.setQuit(undefined);
+    expect((await (await fetch(url(host, '/api/driver'))).json()).quit).toBeUndefined();
+  });
   // @req FR:reactor/sweep-driver/switch.@http.pause
   it('pauses and resumes', async () => {
     const { host } = await start();

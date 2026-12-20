@@ -211,6 +211,8 @@ export interface DriverView {
   signingIn?: boolean;
   /** Set while the app waits to quit: no new run starts, and `left` local runs go on. @req FR:reactor/sweep-driver/run.stop.quit.done */
   draining?: { left: number };
+  /** Set when the runs are done and the app is about to quit: `wait` while the owner works, `countdown` with the seconds left. @req FR:reactor/sweep-driver/run.stop.quit.settle */
+  quit?: { stage: 'wait' } | { stage: 'countdown'; left: number };
   /** The folder of the base clones of cloud runs: the one in use, and the default. @req FR:reactor/sweep-driver/cloud.dir */
   cloudDir?: { path: string; default: string; custom: boolean };
   /** The GitHub requests of the last hour and day, and the quota used. @req FR:reactor/sweep-driver/monitor.github */

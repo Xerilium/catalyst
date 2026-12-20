@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { quitAsk, quitGuard, QUIT_WAIT_MS } from '../electron/quit';
+import { TYPING_SCRIPT, isOwnerInput, quitAsk, quitGuard, QUIT_WAIT_MS } from '../electron/quit';
 
 const flush = async () => { for (let i = 0; i < 5; i++) await new Promise<void>((r) => setTimeout(r, 0)); };
 
@@ -122,5 +122,194 @@ describe('quit when done', () => {
     b.on(b.e);
     await flush();
     expect(b.order).toEqual(['drain', 'undrain', 'stop', 'close', 'quit']);
+  });
+});
+
+describe('quit when done: the end of the runs', () => {
+  /** A fake clock: timers fire in order of their time, and `idle` is set by the test. */
+  const rig = (choices: ('quit' | 'when-done' | 'cancel')[] = ['when-done']) => {
+    const order: string[] = [];
+    const shown: (string)[] = [];
+    let t = 0;
+    let idle = 120_000;
+    let typed = false;
+    let left = 1;
+    const timers: { at: number; fn: () => void }[] = [];
+    const on = quitGuard({
+      stop: async () => { order.push('stop'); }, close: async () => { order.push('close'); }, quit: () => order.push('quit'), closing: () => order.push('closing'),
+      active: () => left, busy: () => left, ask: async () => choices.shift() ?? 'cancel', drain: (v) => order.push(v ? 'drain' : 'undrain'),
+      idleMs: () => idle, typing: async () => typed, announce: (s) => shown.push(s ? (s.stage === 'wait' ? 'wait' : `count ${s.left}`) : 'clear'),
+      now: () => t, timer: (fn, ms) => { timers.push({ at: t + ms, fn }); },
+    });
+    const advance = async (ms: number) => {
+      const end = t + ms;
+      for (;;) {
+        timers.sort((a, b) => a.at - b.at);
+        const next = timers[0];
+        if (!next || next.at > end) break;
+        timers.shift();
+        t = next.at;
+        next.fn();
+        await flush();
+      }
+      t = end;
+      await flush();
+    };
+    return { order, shown, on, advance, set: { idle: (n: number) => { idle = n; }, typed: (b: boolean) => { typed = b; }, done: () => { left = 0; } }, e: { preventDefault: () => undefined } };
+  };
+  // @req FR:reactor/sweep-driver/run.stop.quit.settle
+  it('counts 10 to 1 and quits at 0 when the owner was idle, never before', async () => {
+    const r = rig();
+    r.on(r.e);
+    await flush();
+    r.set.done();
+    await r.advance(2000);
+    expect(r.shown).toEqual(['count 10']);
+    await r.advance(8000);
+    expect(r.shown.slice(-1)).toEqual(['count 2']);
+    expect(r.order).not.toContain('quit');
+    await r.advance(1000);
+    expect(r.shown.slice(-1)).toEqual(['count 1']);
+    expect(r.order).not.toContain('quit');
+    await r.advance(1000);
+    expect(r.shown.slice(-2)).toEqual(['count 1', 'clear']);
+    await flush();
+    expect(r.order).toEqual(['drain', 'undrain', 'stop', 'close', 'closing', 'quit']);
+  });
+  // @req FR:reactor/sweep-driver/run.stop.quit.settle
+  it('waits while the owner works, looks again every 30 seconds, and starts the countdown once the window was idle for a minute', async () => {
+    const r = rig();
+    r.set.idle(5_000);
+    r.on(r.e);
+    await flush();
+    r.set.done();
+    await r.advance(2000);
+    expect(r.shown).toEqual(['wait']);
+    // Input goes on: the wait stays, with a look every 30 seconds.
+    r.set.idle(10_000);
+    await r.advance(30_000);
+    expect(r.shown).toEqual(['wait', 'wait']);
+    expect(r.order).toEqual(['drain']);
+    r.set.idle(61_000);
+    await r.advance(30_000);
+    expect(r.shown.slice(-2)).toEqual(['wait', 'count 10']);
+  });
+  // @req FR:reactor/sweep-driver/run.stop.quit.settle
+  it('rewinds the countdown to the wait on any input', async () => {
+    const r = rig();
+    r.on(r.e);
+    await flush();
+    r.set.done();
+    await r.advance(2000);
+    await r.advance(3000);
+    expect(r.shown.slice(-1)).toEqual(['count 7']);
+    r.set.idle(200);
+    await r.advance(1000);
+    expect(r.shown.slice(-1)).toEqual(['wait']);
+    expect(r.order).not.toContain('quit');
+  });
+  // @req FR:reactor/sweep-driver/run.stop.quit.typing
+  it('never quits while a text field holds input that is not sent', async () => {
+    const r = rig();
+    r.set.typed(true);
+    r.on(r.e);
+    await flush();
+    r.set.done();
+    await r.advance(2000);
+    expect(r.shown).toEqual(['wait']);
+    await r.advance(300_000);
+    expect(r.order).toEqual(['drain']);
+    r.set.typed(false);
+    await r.advance(30_000);
+    expect(r.shown.slice(-1)).toEqual(['count 10']);
+    // It starts typing again in the countdown: back to the wait.
+    r.set.typed(true);
+    await r.advance(1000);
+    expect(r.shown.slice(-1)).toEqual(['wait']);
+  });
+  // @req FR:reactor/sweep-driver/run.stop.quit.actions
+  it('Cancel keeps the app open and clears the drain, Quit goes at once, and Wait 1 min looks again a minute later', async () => {
+    const a = rig();
+    a.on(a.e);
+    await flush();
+    a.set.done();
+    await a.advance(2000);
+    a.on.act('cancel');
+    expect(a.order).toEqual(['drain', 'undrain']);
+    expect(a.shown.slice(-1)).toEqual(['clear']);
+    await a.advance(120_000);
+    expect(a.order).not.toContain('quit');
+    const b = rig();
+    b.on(b.e);
+    await flush();
+    b.set.done();
+    await b.advance(2000);
+    b.on.act('now');
+    await flush();
+    expect(b.order).toEqual(['drain', 'undrain', 'stop', 'close', 'closing', 'quit']);
+    const c = rig();
+    c.on(c.e);
+    await flush();
+    c.set.done();
+    await c.advance(2000);
+    await c.advance(2000);
+    c.on.act('snooze');
+    expect(c.shown.slice(-1)).toEqual(['clear']);
+    await c.advance(59_000);
+    expect(c.shown.slice(-1)).toEqual(['clear']);
+    await c.advance(1000);
+    expect(c.shown.slice(-1)).toEqual(['count 10']);
+  });
+  // @req FR:reactor/sweep-driver/run.stop.quit.actions
+  it('Cancel of the banner while the runs go on keeps the app open, and the app never quits when they end', async () => {
+    const r = rig();
+    r.on(r.e);
+    await flush();
+    r.on.act('cancel');
+    expect(r.order).toEqual(['drain', 'undrain']);
+    r.set.done();
+    await r.advance(10_000);
+    expect(r.order).toEqual(['drain', 'undrain']);
+    expect(r.shown).toEqual([]);
+  });
+  // @req FR:reactor/sweep-driver/run.stop.quit.actions
+  it('a second quit while the app waits asks again, and Quit goes at once', async () => {
+    const r = rig(['when-done', 'quit']);
+    r.on(r.e);
+    await flush();
+    r.set.done();
+    await r.advance(2000);
+    r.on(r.e);
+    await flush();
+    expect(r.order).toEqual(['drain', 'undrain', 'stop', 'close', 'closing', 'quit']);
+  });
+  // @req FR:reactor/sweep-driver/run.stop.quit.window
+  it('tells the shell that the window may close only right before the final quit', async () => {
+    const r = rig();
+    r.on(r.e);
+    await flush();
+    expect(r.order).toEqual(['drain']);
+    r.set.done();
+    await r.advance(2000);
+    expect(r.order).not.toContain('closing');
+  });
+});
+
+describe('input and typing checks', () => {
+  const typing = (active: object | null) => new Function('document', `return ${TYPING_SCRIPT}`)({ activeElement: active }) as boolean;
+  // @req FR:reactor/sweep-driver/run.stop.quit.typing
+  it('finds a focused text field with input, and nothing else', () => {
+    expect(typing({ tagName: 'TEXTAREA', value: 'Fix the title' })).toBe(true);
+    expect(typing({ tagName: 'INPUT', type: 'search', value: 'abc' })).toBe(true);
+    expect(typing({ tagName: 'DIV', isContentEditable: true, textContent: 'note' })).toBe(true);
+    expect(typing({ tagName: 'TEXTAREA', value: '  ' })).toBe(false);
+    expect(typing({ tagName: 'INPUT', type: 'checkbox', value: 'on' })).toBe(false);
+    expect(typing({ tagName: 'BUTTON' })).toBe(false);
+    expect(typing(null)).toBe(false);
+  });
+  // @req FR:reactor/sweep-driver/run.stop.quit.settle
+  it('counts keys, mouse, wheel, touch, and pointer input as the owner at the window', () => {
+    for (const t of ['keyDown', 'rawKeyDown', 'char', 'mouseDown', 'mouseMove', 'mouseWheel', 'touchStart', 'gestureScrollBegin']) expect(isOwnerInput(t)).toBe(true);
+    expect(isOwnerInput('undefined')).toBe(false);
   });
 });
