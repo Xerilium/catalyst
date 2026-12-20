@@ -561,13 +561,13 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-capst { display: inline-flex; align-items: center; gap: var(--gen-space-xs); height: 28px; padding: 0 var(--gen-space-s); border: 1px solid var(--gen-color-surface-stroke); border-radius: var(--gen-radius-pill); background: var(--gen-color-surface-1, var(--gen-color-surface-2)); color: var(--gen-color-text-primary); font-family: var(--gen-type-family); font-size: var(--gen-type-caption1-size); cursor: default; }
 .rx-capst:hover { background: var(--rx-hov); }
 /* The Auto-sweep row of Settings: a rounded square filled in the state color. @req FR:reactor/sweep-driver/status.settings.state */
-.rx-capr .rx-capst { border-radius: var(--gen-radius-m); border-color: transparent; background: var(--gen-color-text-secondary); color: var(--gen-color-text-on-brand); }
-.rx-capr .rx-capst[data-tone=ok] { background: var(--gen-color-status-success-fg); }
-.rx-capr .rx-capst[data-tone=warn] { background: var(--gen-color-status-warning-fg); }
-.rx-capr .rx-capst[data-tone=over] { background: var(--gen-color-status-warning-fg); }
-.rx-capr .rx-capst[data-tone=error] { background: var(--gen-color-status-error-fg); }
+.rx-capr .rx-capst { border-radius: var(--gen-radius-m); border-color: var(--gen-color-surface-stroke); background: var(--gen-color-surface-2); color: var(--gen-color-text-primary); }
+.rx-capr .rx-capst[data-tone=ok] { background: var(--gen-color-status-success-bg); border-color: var(--gen-color-status-success-fg); color: var(--gen-color-status-success-fg); }
+.rx-capr .rx-capst[data-tone=warn] { background: var(--gen-color-status-warning-bg); border-color: var(--gen-color-status-warning-fg); color: var(--gen-color-status-warning-fg); }
+.rx-capr .rx-capst[data-tone=over] { background: var(--gen-color-status-warning-bg); border-color: var(--gen-color-status-warning-fg); color: var(--gen-color-status-warning-fg); }
+.rx-capr .rx-capst[data-tone=error] { background: var(--gen-color-status-error-bg); border-color: var(--gen-color-status-error-fg); color: var(--gen-color-status-error-fg); }
 .rx-clouddir { display: flex; flex-direction: column; align-items: flex-end; gap: var(--gen-space-xs); }
-.rx-capr .rx-capst:hover { filter: brightness(1.1); }
+.rx-capr .rx-capst:hover { background: var(--rx-hov); }
 .rx-capsd { width: 8px; height: 8px; border-radius: 50%; background: var(--gen-color-text-secondary); }
 .rx-capsd[data-state=running] { background: var(--gen-color-status-success-fg); }
 .rx-capsd[data-state=held] { background: var(--gen-color-text-secondary); }

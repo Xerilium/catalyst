@@ -182,7 +182,7 @@ const readFolds = (): Record<string, boolean> => { try { const x: unknown = JSON
  * @req FR:reactor/sweep-driver/settings.card.fold
  * @req FR:reactor/board-page/settings.nest
  */
-export function Fold({ id, label, title, show, hide, summary, testid, children, open: start = false }: { id: string; label: string; /** The label, with an info icon when it has one. */ title?: ReactNode; show: string; hide: string; summary?: ReactNode; testid?: string; children: ReactNode; /** Open by default. */ open?: boolean }) {
+export function Fold({ id, label, title, show, hide, summary, testid, action, children, open: start = false }: { id: string; label: string; /** The label, with an info icon when it has one. */ title?: ReactNode; show: string; hide: string; summary?: ReactNode; testid?: string; /** A control at the end of the header, such as the state button. */ action?: ReactNode; children: ReactNode; /** Open by default. */ open?: boolean }) {
   const [open, setOpen] = useState(() => readFolds()[id] ?? start);
   const toggle = () => setOpen((o) => { const next = !o; try { localStorage.setItem(FOLDS, JSON.stringify({ ...readFolds(), [id]: next })); } catch { /* no storage */ } return next; });
   const wanted = useContext(FoldRequest).includes(id);
@@ -194,6 +194,7 @@ export function Fold({ id, label, title, show, hide, summary, testid, children, 
         <button type="button" className="rx-chev2" aria-expanded={open} aria-controls={body} aria-label={open ? hide : show} onClick={(e) => { e.stopPropagation(); toggle(); }}><ChevronRight16Regular aria-hidden /></button>
         <span className="rx-grow">{title ?? label}</span>
         {!open && summary !== undefined && <span className="rx-m rx-fsum" data-testid={testid}>{summary}</span>}
+        {action}
       </div>
       {open && <div id={body} className="rx-kids" role="group" aria-label={label}>{children}</div>}
     </section>

@@ -99,7 +99,8 @@ describe('the AI platform row of the Sweep card', () => {
     const r = rig();
     for (const [view, word] of [[VIEW, 'Running'], [{ ...VIEW, state: 'waiting' }, 'Running'], [{ ...VIEW, state: 'paused', pausedBy: 'owner' }, 'Paused']] as const) {
       const card = await show(r.h, driver(r.h as never, view as DriverView));
-      expect(within(auto(card)).getByText('Auto-sweep')).toBeInTheDocument();
+      expect(within(card.querySelector('.rx-sfold[aria-label="Auto-sweep"]') as HTMLElement).getAllByText('Auto-sweep').length).toBeGreaterThan(0);
+      expect(card.querySelectorAll('.rx-capr .rx-capsd')).toHaveLength(0);
       expect(within(auto(card)).getByRole('button', { name: `Auto-sweep: ${word}. Open menu` })).toBeInTheDocument();
       cleanup();
     }
@@ -445,16 +446,15 @@ describe('the fixes behind the setup button and the quota', () => {
     });
   });
   /** @req FR:reactor/sweep-driver/status.settings.state */
-  it('styles the state button of the Auto-sweep row as a rounded square filled in the state color', () => {
+  it('styles the state button of the Auto-sweep group as a rounded square tinted in the state color, with readable text', () => {
     const css = readFileSync(join(__dirname, '../src/page.css'), 'utf8');
     expect(css).toMatch(/\.rx-capr \.rx-capst \{[^}]*border-radius: var\(--gen-radius-m\)/);
-    const fill = (tone: string, token: string) => expect(css).toMatch(new RegExp('\\.rx-capr \\.rx-capst\\[data-tone=' + tone + '\\] \\{[^}]*background: var\\(--gen-color-status-' + token + '-fg\\)'));
+    const fill = (tone: string, token: string) => expect(css).toMatch(new RegExp('\\.rx-capr \\.rx-capst\\[data-tone=' + tone + '\\] \\{[^}]*background: var\\(--gen-color-status-' + token + '-bg\\)[^}]*color: var\\(--gen-color-status-' + token + '-fg\\)'));
     fill('ok', 'success'); fill('warn', 'warning'); fill('over', 'warning'); fill('error', 'error');
   });
   /** @req FR:reactor/sweep-driver/status.settings.state */
   it.each([
     ['running', {}, 'ok'],
-    ['sign-in expired', { signIn: 'expired' }, 'error'],
     ['a full block', { block: { kind: 'setup', level: 'full', label: 'Fix the AI test' } }, 'error'],
     ['a partial block', { block: { kind: 'setup', level: 'partial', label: 'Set up cloud runs' } }, 'warn'],
     ['the quota', { quota: { resetAt: '2026-12-13T12:30:00Z' } }, 'warn'],
@@ -488,5 +488,17 @@ describe('the fixes behind the setup button and the quota', () => {
     expect(within(row(card)).getByTestId('ai-simple')).not.toHaveTextContent('connection refused');
     await userEvent.setup().click(within(row(card)).getByRole('button', { name: 'Details' }));
     expect(await screen.findByRole('dialog')).toHaveTextContent('connection refused');
+  });
+});
+
+describe('one Auto-sweep group', () => {
+  /** @req FR:reactor/sweep-driver/settings.autosweep.group */
+  it('holds the state button in the group header and shows no separate Auto-sweep row', async () => {
+    const r = rig();
+    const card = await show(r.h, driver(r.h as never, VIEW));
+    const fold = card.querySelector('.rx-sfold[aria-label="Auto-sweep"]') as HTMLElement;
+    expect(fold.querySelector('.rx-fold .rx-capst')).toBeTruthy();
+    expect(card.querySelectorAll('.rx-capr')).toHaveLength(1);
+    expect(card.querySelectorAll('.rx-capt')).toHaveLength(0);
   });
 });

@@ -17,6 +17,7 @@
 .rx-shell { position: relative; }
 .rx-work { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; position: relative; }
 .rx-flyroot { position: absolute; inset-block: 0; inset-inline-start: 0; inset-inline-end: var(--rx-pane-w, 0px); z-index: 45; pointer-events: none; }
+.rx-flyroot > * { pointer-events: auto; }
 .rx-flyroot:empty { display: none; }
 /* Fluent mounts popovers, menus, tooltips, and dialogs here. The transform holds fixed layers, so a dialog centers on the region and its backdrop dims it only; the clip keeps every layer out of the pane. */
 .rx-layer { position: absolute; inset-block: 0; inset-inline-start: 0; inset-inline-end: var(--rx-pane-w, 0px); z-index: 1000; pointer-events: none; overflow: clip; transform: translateZ(0); }

@@ -257,7 +257,7 @@ function AutoSeg({ driver, state, onSettings }: { driver: Driver; state: FState;
 function SweepStatus({ run, sweeping, now }: { run?: NonNullable<DriverView['flyout']>['sweepRun']; sweeping: boolean; now: number }) {
   const text = sweeping
     ? (run?.running && run.total ? t('capChecking', { checked: run.checked ?? 0, total: run.total }) : S.capSweeping)
-    : run?.last ? t('capFinished', { age: ageText(Math.max(0, now - Date.parse(run.last.at))), changed: run.last.changed, queued: run.last.queued }) : '';
+    : '';
   if (!text) return null;
   return (
     <section className="rx-sesb" aria-label={S.capChecks}>
@@ -293,16 +293,16 @@ function Servers({ list, onOpen }: { list: LiveServer[]; onOpen: (r: LiveServer,
  * The Auto-sweep row: its name at the start and its state, as a button with a menu, at the end. The flyout and Settings show it.
  * @req FR:reactor/sweep-driver/gauge.popover.state
  */
-export function AutoSweepRow({ driver, onSetup }: { driver: Driver; /** What the owner may do while it is off. */ onSetup?: () => void }) {
+export function AutoSweepRow({ driver, onSetup, inline = false }: { driver: Driver; /** What the owner may do while it is off. */ onSetup?: () => void; /** The control alone, for a group header. */ inline?: boolean }) {
   const { view } = driver;
   if (!view) return null;
   const state = stateOf(view, driver.stopping);
   return (
-    <div className="rx-capr">
-      <span className="rx-capt">{S.capAutoRow}</span>
+    <div className={inline ? 'rx-capr rx-capgh' : 'rx-capr'}>
+      {!inline && <span className="rx-capt">{S.capAutoRow}</span>}
       {state === 'off'
         ? <span className="rx-capoff"><span className="rx-m" role="status">{S.capOffWord}</span>{onSetup && <Button size="small" appearance="subtle" onClick={onSetup}>{S.capSetupLink}</Button>}</span>
-        : <StateMenu driver={driver} state={state} close={() => undefined} />}
+        : <StateMenu driver={driver} state={state} close={() => undefined} mark={false} />}
     </div>
   );
 }

@@ -105,9 +105,24 @@ type Health = 'running' | 'waiting' | 'paused' | 'off' | 'busy' | 'fail';
  * @req FR:reactor/sweep-driver/why.card.paused
  * @req FR:reactor/sweep-driver/breaker.page.blocked
  */
-function Platform({ host, driver, values, save, testing, onTest, onLimits }: { /** Opens the Limits group. */ onLimits?: () => void; host: QueueHost; driver?: Driver; values: Values; save: Save; testing: boolean; onTest: () => void }) {
-  const [checking, setChecking] = useState(false);
+/** Turns Auto-sweep on after the check passes, or off; keeps the first fix when the check fails. */
+function useTurn(host: QueueHost, driver: Driver | undefined, save: Save) {
   const [why, setWhy] = useState('');
+  const turn = async (next: boolean) => {
+    setWhy('');
+    if (!next) { await save({ 'queue.agent.auto': 'false' }, S.sToastAuto); driver?.refresh(); return; }
+    try {
+      const p = host.preflight ? await host.preflight() : null;
+      if (p && !p.ok) { setWhy(firstFix(p)); return; }
+      await save({ 'queue.agent.auto': 'true' }, S.sToastAuto);
+      driver?.refresh();
+    } catch (e) { setWhy(fail(e)); }
+  };
+  return { turn, why };
+}
+
+function Platform({ host, driver, values, save, testing, onTest, onLimits, auto }: { auto: ReturnType<typeof useTurn>; /** Opens the Limits group. */ onLimits?: () => void; host: QueueHost; driver?: Driver; values: Values; save: Save; testing: boolean; onTest: () => void }) {
+  const { turn, why } = auto;
   const [open, setOpen] = useState(false);
   const cloud = useCloudReady(host, values);
   const v = driver?.view;
@@ -132,17 +147,6 @@ function Platform({ host, driver, values, save, testing, onTest, onLimits }: { /
   const line = health === 'busy' ? S.sAiChecking : v?.agent?.email ? t('sAiSignedAs', { email: v.agent.email, via }) : ver?.ok === true ? t('sAiSigned', { via }) : S.sAiNotChecked;
   // A tool counts as connected once the host names its account or a check passed.
   const linked = health !== 'fail' && (!!v?.agent || ver?.ok === true);
-  const turn = async (next: boolean) => {
-    setWhy('');
-    if (!next) { await save({ 'queue.agent.auto': 'false' }, S.sToastAuto); driver?.refresh(); return; }
-    setChecking(true);
-    try {
-      const p = host.preflight ? await host.preflight() : null;
-      if (p && !p.ok) { setWhy(firstFix(p)); return; }
-      await save({ 'queue.agent.auto': 'true' }, S.sToastAuto);
-      driver?.refresh();
-    } catch (e) { setWhy(fail(e)); } finally { setChecking(false); }
-  };
   return (
     <div className="rx-basic">
       <div className="rx-acrow rx-airow" data-health={health}>
@@ -162,7 +166,7 @@ function Platform({ host, driver, values, save, testing, onTest, onLimits }: { /
             : <ModelMenu host={host} values={values} save={save} />}
       </div>
       {driver
-        ? <AutoSweepRow driver={driver} onSetup={() => void turn(true)} />
+        ? null
         : <div className="rx-capr"><span className="rx-capt">{S.capAutoRow}</span><span className="rx-capoff"><span className="rx-m" role="status">{on ? S.capRunning : S.capOffWord}</span>{!on && <Button size="small" appearance="subtle" onClick={() => void turn(true)}>{S.capSetupLink}</Button>}</span></div>}
       {why && <p className="rx-srow rx-err" role="alert">{t('sAutoCantTurnOn', { reason: why })}</p>}
       {paused && driver?.resumeBlock && <div className="rx-srow"><span className="rx-grow rx-err" role="status">{t('tripBlocked', { reason: driver.resumeBlock })}</span><Button size="small" appearance="subtle" icon={<ArrowSync16Regular />} onClick={() => void driver.recheck()}>{S.tripRecheck}</Button></div>}
@@ -322,6 +326,7 @@ function Details({ values, save }: { values: Values; save: Save }) {
  */
 export function SweepCard({ host, driver, values, save, children }: { host: QueueHost; /** The sweep driver: the card reads its state, pauses or resumes it, and runs its test. */ driver?: Driver; values: Values; save: Save; /** The folded blocks after Limits. */ children?: ReactNode }) {
   const lim = limitsOf(values);
+  const auto = useTurn(host, driver, save);
   // Without a sign-in nothing runs, so Options, Auto-sweep, and Limits are hidden. @req FR:reactor/sweep-driver/status.settings
   const hidden = !!(driver?.view && statusOf(driver.view).signIn);
   const put = (patch: Values) => void save(patch, S.sToastAuto);
@@ -333,9 +338,9 @@ export function SweepCard({ host, driver, values, save, children }: { host: Queu
   const summary = t('sLimitsSummary', { sessions: count(lim.sessions, 'sCountSession', 'sCountSessions'), servers: count(lim.servers, 'sCountServer', 'sCountServers'), cpu: lim.cpu[0], mem: lim.mem[0], retries: count(lim.retries, 'sCountRetry', 'sCountRetries') });
   return (
     <FoldRequest.Provider value={openLimits ? [...outer, 'limits'] : outer}><section className="rx-card rx-acct rx-mgr" aria-label={S.sSweep} data-section="sweep">
-      <Platform host={host} driver={driver} values={values} save={save} testing={testing} onTest={() => void test()} onLimits={() => setOpenLimits(true)} />
+      <Platform host={host} driver={driver} values={values} save={save} testing={testing} onTest={() => void test()} onLimits={() => setOpenLimits(true)} auto={auto} />
       {!hidden && <Options host={host} driver={driver} values={values} save={save} testing={testing} onTest={() => void test()} />}
-      {driver && !hidden && <Fold id="details" label={S.sAutoSweepGroup} show={S.sSweepDetailsShow} hide={S.sSweepDetailsHide} summary={t('sAutoEvery', { n: autoMin(values) })} testid="details-summary"><Details values={values} save={save} /></Fold>}
+      {driver && !hidden && <Fold id="details" label={S.sAutoSweepGroup} show={S.sSweepDetailsShow} hide={S.sSweepDetailsHide} summary={t('sAutoEvery', { n: autoMin(values) })} testid="details-summary" action={<AutoSweepRow driver={driver} inline onSetup={() => void auto.turn(true)} />}><Details values={values} save={save} /></Fold>}
       {!hidden && <Fold id="limits" label={S.sLimits} show={S.sLimitsShow} hide={S.sLimitsHide} summary={summary} testid="limits-summary">
         <LimitRow label={S.sMaxSessions} info={S.sMaxSessionsInfo} min={1} max={10} fieldMax={16} value={lim.sessions} warnAbove={5} warn={t('sSessionsWarn', { n: lim.sessions })} onSave={(n) => put({ 'queue.agent.maxSessions': String(n) })} />
         <LimitRow label={S.sMaxServers} info={S.sMaxServersInfo} min={0} max={8} fieldMax={16} value={lim.servers} onSave={(n) => put({ 'queue.agent.maxServers': String(n) })} />

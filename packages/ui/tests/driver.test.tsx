@@ -1419,15 +1419,15 @@ describe('the sweep run state', () => {
     expect(within(dlg).getByRole('region', { name: 'Quick actions' }).textContent).toContain('Checking 2 of 5 PRs');
   });
   /** @req FR:reactor/sweep-driver/sweep.run.last */
-  it('shows the last result in the Quick actions area when no checks run', async () => {
+  it('hides the Quick actions area, and the last result, when no checks run', async () => {
     const user = userEvent.setup();
     await page(drive(sw({ running: false, last: { at: new Date(NOW - 5 * 60_000).toISOString(), changed: 3, queued: 2 } })));
     const b = await ring();
     expect(b).not.toHaveAttribute('data-sweeping');
     await user.click(b);
     const dlg = await screen.findByRole('dialog');
-    const area = within(dlg).getByRole('region', { name: 'Quick actions' });
-    expect(area.textContent).toMatch(/Finished 5 min ago: 3 PRs changed, 2 actions queued/);
+    expect(within(dlg).queryByRole('region', { name: 'Quick actions' })).toBeNull();
+    expect(dlg.textContent).not.toMatch(/Finished/);
     expect(dlg.querySelector('.rx-aseg')?.textContent).not.toContain('Sweeping');
   });
   /** @req FR:reactor/sweep-driver/sweep.run.now */
@@ -1731,5 +1731,55 @@ describe('the worktree size limit', () => {
   /** @req FR:reactor/sweep-driver/limits.worktree */
   it('names the setting in the Monitoring config list', () => {
     expect(settingName('queue.agent.worktreeGB')).toBe('Worktree size limit');
+  });
+});
+
+describe('the state menu runs its items', () => {
+  const run = async (start: ReturnType<typeof view>, _state: RegExp, item: string, place: 'flyout' | 'settings' = 'flyout') => {
+    const user = userEvent.setup();
+    const d = drive(start);
+    (d.host as unknown as Record<string, unknown>).stopAndSave = vi.fn(async () => structuredClone(d.s.view));
+    if (place === 'settings') history.replaceState(null, '', '#/settings');
+    await page(d);
+    let seg: HTMLElement;
+    if (place === 'flyout') {
+      await user.click(await ring());
+      seg = (await screen.findByRole('dialog')).querySelector('.rx-aseg') as HTMLElement;
+    } else {
+      seg = (await screen.findByRole('region', { name: 'Sweep' })).querySelector('.rx-capr') as HTMLElement;
+    }
+    await user.click(seg.querySelector('.rx-capst') as HTMLElement);
+    await user.click(await screen.findByRole('menuitem', { name: new RegExp('^' + item) }));
+    return d;
+  };
+  /** @req FR:reactor/sweep-driver/status.menu.run */
+  it.each([['flyout'], ['settings']] as const)('Pause calls the host in the %s', async (place) => {
+    const d = await run(view(), /Running/, 'Pause', place);
+    await waitFor(() => expect(d.host.pauseDriver).toHaveBeenCalledWith(true));
+  });
+  /** @req FR:reactor/sweep-driver/status.menu.run */
+  it.each([['flyout'], ['settings']] as const)('Run now calls the host in the %s', async (place) => {
+    const d = await run(view(), /Running/, 'Run now', place);
+    await waitFor(() => expect(d.host.sweepNow).toHaveBeenCalled());
+  });
+  /** @req FR:reactor/sweep-driver/status.menu.run */
+  it.each([['flyout'], ['settings']] as const)('Resume calls the host in the %s', async (place) => {
+    const d = await run(view({ state: 'paused' }), /Paused/, 'Resume', place);
+    await waitFor(() => expect(d.host.pauseDriver).toHaveBeenCalledWith(false));
+  });
+  /** @req FR:reactor/sweep-driver/status.menu.run */
+  it.each([['flyout'], ['settings']] as const)('Stop and save calls the host in the %s', async (place) => {
+    const d = await run(view(), /Running/, 'Stop and save', place);
+    await waitFor(() => expect((d.host as unknown as { stopAndSave: ReturnType<typeof vi.fn> }).stopAndSave).toHaveBeenCalled());
+  });
+  /** @req FR:reactor/sweep-driver/status.menu.run */
+  it('Start turns Auto-sweep on in the flyout', async () => {
+    const d = await run(view({ enabled: false, state: 'off' }), /Disabled/, 'Start');
+    await waitFor(() => expect(d.host.policy).toHaveBeenCalledWith(expect.objectContaining({ 'queue.agent.auto': 'true' })));
+  });
+  /** @req FR:reactor/sweep-driver/status.menu.run */
+  it('Settings in the flyout opens Settings at the Sweep section', async () => {
+    await run(view(), /Running/, 'Settings');
+    expect(await screen.findByRole('main', { name: 'Settings' })).toBeTruthy();
   });
 });

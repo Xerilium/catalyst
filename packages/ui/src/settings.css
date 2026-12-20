@@ -396,4 +396,6 @@ td[data-status=failed] .rx-gave, td[data-status=timeout] .rx-gave { color: inher
 /* The Run in and Auto-sweep rows under the platform row, and the model menu at its end. @req FR:reactor/sweep-driver/settings.card.runin @req FR:reactor/sweep-driver/settings.card.auto */
 .rx-runinrow, .rx-basic .rx-capr { border-top: 1px solid var(--gen-color-surface-stroke); }
 .rx-basic .rx-capr { min-height: 44px; box-sizing: border-box; padding: var(--gen-space-xs) var(--gen-space-m); }
+/* In the Auto-sweep group header the control sits at the end of the row. */
+.rx-basic .rx-capgh { min-height: 0; padding: 0; border-top: 0; margin-inline-start: var(--gen-space-s); }
 .rx-modelm { display: inline-flex; align-items: center; gap: var(--gen-space-s); flex: none; }
