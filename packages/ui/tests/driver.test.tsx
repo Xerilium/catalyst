@@ -1547,10 +1547,19 @@ describe('the flyout Auto control by state', () => {
     const part = await open(view({ state: 'waiting', hold: 'check', block: { kind: 'setup', level: 'partial', label: 'Set up cloud runs' } } as never));
     expect(enabled(await menu(part.user, part.seg, /Running/))).toMatchObject({ 'Run now': true });
   });
+  /** @req FR:reactor/sweep-driver/status.quota.severity */
+  it.each([['yellow while holding', 5, 'warn'], ['red when the reset is far', 40, 'error']] as const)('the quota banner is %s, first in the flyout, with the glyph of the ring', async (_n, mins, tone) => {
+    const { dlg } = await open(view({ state: 'waiting', quota: { resetAt: new Date(Date.now() + mins * 60_000).toISOString() } } as never));
+    const body = dlg.querySelector('.rx-capbody') as HTMLElement;
+    const banner = dlg.querySelector('.rx-capn') as HTMLElement;
+    expect(banner.getAttribute('data-tone')).toBe(tone);
+    expect(banner.querySelector('svg[data-icon=' + (tone === 'warn' ? 'warn' : 'error') + ']')).toBeTruthy();
+    expect(body.children[1]).toBe(banner);
+  });
   /** @req FR:reactor/sweep-driver/status.quota */
   it('9: the GitHub quota shows a banner with the reset time and keeps Running', async () => {
     const { dlg, seg } = await open(view({ state: 'waiting', quota: { resetAt: '2026-12-13T12:30:00Z' } } as never));
-    expect(dlg.querySelector('.rx-capn')!.textContent).toMatch(/^GitHub limit reached\. Resets at /);
+    expect(dlg.querySelector('.rx-capn')!.textContent).toMatch(/^GitHub limit reached\. Resumes /);
     expect(within(seg).getByRole('button', { name: /Running/ })).toBeInTheDocument();
   });
 });

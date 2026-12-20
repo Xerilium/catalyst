@@ -9,12 +9,12 @@ import { ArrowSync16Regular, ChevronRight16Regular, Beaker16Regular, Button, Edi
 import { ErrorFlyout } from './errorReport';
 import { AiToolIcon, aiToolOf } from './aiTool';
 import { runInOf, useCloudReady } from './RunInRow';
-import { AutoSweepRow } from './CapacityGauge';
+import { AutoSweepRow, GlyphIcon } from './CapacityGauge';
 import { Fold, FoldRequest } from './AgentSettings';
 import type { Driver } from './driver';
 import { AUTO_MIN_DEFAULT } from '@xerilium/catalyst-queue/settings';
 import { firstFix } from './autoRun';
-import { type DriverView, autoOn, limitsOf, statusOf, wholeIn, withHigh } from './capacity';
+import { type DriverView, autoOn, limitsOf, quotaCritical, statusOf, wholeIn, withHigh } from './capacity';
 import type { QueueHost } from './host';
 import type { Values } from './policy';
 import { S, ageText, t } from './strings';
@@ -139,6 +139,8 @@ function Platform({ host, driver, values, save, testing, onTest, onLimits, auto 
   const needSignIn = !!st?.signIn;
   const simple = needSignIn ? (st!.signIn === 'expired' ? S.capSignInExpired : S.sSignInFirst) : st?.setup && v?.block ? (v.block.label ?? S.capTipSetup) : v?.quota ? (v.quota.resetAt ? t('capQuotaTip', { time: new Date(v.quota.resetAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }) : S.capQuotaTipNone) : '';
   const blocked = st?.setup === 'full' && !needSignIn;
+  // The quota line takes the tone and the glyph of the ring. @req FR:reactor/sweep-driver/status.quota.severity
+  const quotaTone = v?.quota && !needSignIn && !st?.setup ? (quotaCritical(v.quota) ? 'error' as const : 'warn' as const) : undefined;
   // The button opens the fix of the failed check: the limits, the connection test, or the fix text. @req FR:reactor/sweep-driver/status.settings.fix
   const fixOf = (b: NonNullable<DriverView['block']>) => b.check ?? (/limits/i.test(b.label ?? '') ? 'limits' : /AI test/i.test(b.label ?? '') ? 'ai' : /cloud/i.test(b.label ?? '') ? 'cloud' : /claude/i.test(b.label ?? '') ? 'claude' : undefined);
   const [fixing, setFixing] = useState(false);
@@ -154,7 +156,7 @@ function Platform({ host, driver, values, save, testing, onTest, onLimits, auto 
         <div className="rx-aid">
           <div className="rx-wn">{S.sAiName}</div>
           {simple
-            ? <div className="rx-m rx-aierr" role="alert" data-testid="ai-simple"><span className="rx-aierrt">{simple}</span>{(v?.block?.fix || v?.quota?.detail) && <>{' '}<button type="button" className="rx-infom" aria-haspopup="dialog" onClick={() => (v?.quota?.detail && !st?.setup ? setOpen(true) : setFixing(true))}>{S.sAiDetails}</button></>}</div>
+            ? <div className="rx-m rx-aierr" role="alert" data-testid="ai-simple" data-tone={quotaTone}>{quotaTone && <GlyphIcon icon={quotaTone} />}<span className="rx-aierrt">{simple}</span>{(v?.block?.fix || v?.quota?.detail) && <>{' '}<button type="button" className="rx-infom" aria-haspopup="dialog" onClick={() => (v?.quota?.detail && !st?.setup ? setOpen(true) : setFixing(true))}>{S.sAiDetails}</button></>}</div>
             : health === 'fail'
             ? <div className="rx-m rx-aierr" role="alert"><span className="rx-aierrt">{reason}</span> <button type="button" className="rx-infom" aria-haspopup="dialog" onClick={() => setOpen(true)}>{S.sAiDetails}</button></div>
             : <div className="rx-m" data-testid="ai-line">{line}</div>}

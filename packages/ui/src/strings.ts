@@ -764,7 +764,7 @@ export const EN = {
   capStart: 'Start',
   capStartDesc: 'Turn Auto-sweep on',
   capTipSetup: 'Setup is needed. Open Settings.',
-  capQuotaTip: 'GitHub limit reached. Resets at {{time}}.',
+  capQuotaTip: 'GitHub limit reached. Resumes {{time}}.',
   capQuotaTipNone: 'GitHub limit reached. It resets soon.',
   capTipSignIn: '{{why}}. Auto-sweep waits until you sign in to Claude Code.',
   monScope: 'Capacity scope',

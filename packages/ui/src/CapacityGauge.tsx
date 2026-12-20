@@ -6,7 +6,7 @@ import { useFlyoutRoot } from './flyout';
 import { cloneElement, useEffect, useRef, useState, type CSSProperties, type ReactElement } from 'react';
 import { ErrorCircle16Regular, ArrowSync20Regular, Person20Regular, Button, Settings20Regular, ChevronDown16Regular, ChevronRight20Regular, Link, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Pause12Filled, Pause20Regular, Play20Regular, Spinner, Stop20Regular, Tooltip } from './genesis';
 import { AutoSetup } from './autoRun';
-import { type LiveServer, statusOf, durText, fillOf, heldReason, isActive, labelOf, meterOf, meterTone, otherOf, prUrl, railText, tipOf, toneOf, whyText, type DriverView, type Meter, type MeterKind, type Run } from './capacity';
+import { type LiveServer, statusOf, quotaCritical, durText, fillOf, heldReason, isActive, labelOf, meterOf, meterTone, otherOf, prUrl, railText, tipOf, toneOf, whyText, type DriverView, type Meter, type MeterKind, type Run } from './capacity';
 import type { QueueRow } from '@xerilium/catalyst-queue/schema';
 import { AUTO_MIN_DEFAULT } from '@xerilium/catalyst-queue/settings';
 import { repoName } from './board';
@@ -38,6 +38,22 @@ export const glyphFit = (icon: keyof typeof GLYPHS) => {
   return { fit: Math.round((Math.max(w, h) / 18) * 100) / 100, cx: (Math.max(...xs) + Math.min(...xs)) / 2, cy: (Math.max(...ys) + Math.min(...ys)) / 2, clear: Math.round(((R - 1) - far) * 100) / 100 };
 };
 const glyphAttrs = (icon: keyof typeof GLYPHS) => { const m = glyphFit(icon); return { 'data-icon': icon, 'data-fit': m.fit, 'data-cy': m.cy, 'data-clear': m.clear }; };
+/** The glyph shape of the ring, drawn in its 20-unit box. */
+function GlyphShape({ icon }: { icon: 'error' | 'warn' | 'pause' }) {
+  return (
+    <g className="rx-ring-p" {...glyphAttrs(icon)}>
+      {icon === 'error' && <><rect x="9.2" y="6.4" width="1.6" height="4.6" rx=".5" /><circle cx="10" cy="12.7" r="0.95" /></>}
+      {icon === 'warn' && <path d="M10 7.6 13.2 13.2H6.8Z" strokeLinejoin="round" />}
+      {icon === 'pause' && <><rect x="7.6" y="6.5" width="1.8" height="7" rx=".5" /><rect x="10.6" y="6.5" width="1.8" height="7" rx=".5" /></>}
+    </g>
+  );
+}
+
+/** The ring glyph alone, for a banner: the same shape, cropped and sized for text. @req FR:reactor/sweep-driver/status.quota.severity */
+export function GlyphIcon({ icon }: { icon: 'error' | 'warn' }) {
+  return <svg className="rx-glyph" data-icon={icon} width="16" height="16" viewBox="4 4 12 12" aria-hidden focusable="false"><GlyphShape icon={icon} /></svg>;
+}
+
 const MAX_SEG = 12;
 
 /**
@@ -70,9 +86,7 @@ export function Ring({ view }: { view: DriverView }) {
             {Array.from({ length: n }, (_, i) => <circle key={i} className={i < on && status.icon === 'none' ? 'rx-ring-f' : 'rx-ring-t'} cx="10" cy="10" r={R} fill="none" strokeWidth="2" {...seg(i)} />)}
             {other > 0 && <circle className="rx-ring-o" cx="10" cy="10" r={R} fill="none" strokeWidth="2" {...oseg} />}
           </>}
-      {status.icon === 'error' && <g className="rx-ring-p" {...glyphAttrs('error')}><rect x="9.2" y="6.4" width="1.6" height="4.6" rx=".5" /><circle cx="10" cy="12.7" r="0.95" /></g>}
-      {status.icon === 'warn' && <g className="rx-ring-p" {...glyphAttrs('warn')}><path d="M10 7.6 13.2 13.2H6.8Z" strokeLinejoin="round" /></g>}
-      {status.icon === 'pause' && <g className="rx-ring-p" {...glyphAttrs('pause')}><rect x="7.6" y="6.5" width="1.8" height="7" rx=".5" /><rect x="10.6" y="6.5" width="1.8" height="7" rx=".5" /></g>}
+      {(status.icon === 'error' || status.icon === 'warn' || status.icon === 'pause') && <GlyphShape icon={status.icon} />}
     </svg>
   );
 }
@@ -114,11 +128,11 @@ function Kpi({ kind, meter }: { kind: MeterKind; meter: Meter | undefined }) {
 }
 
 /** The notice of the flyout, by priority: the error, the stop, the hold reason, the pause. The color of a number says CPU or memory pressure. */
-function notice(driver: Driver, view: DriverView, state: FState): { tone: 'error' | 'info'; text: string } | null {
+function notice(driver: Driver, view: DriverView, state: FState): { tone: 'error' | 'warn' | 'info'; text: string } | null {
   if (driver.error) return { tone: 'error', text: driver.error };
   if (state === 'stopping') return { tone: 'info', text: t('capNoticeStopping', { n: driver.stopping ?? 0 }) };
   // The GitHub quota says so in a banner, with when it resets. A capacity cause or a sign-in adds no line. @req FR:reactor/sweep-driver/status.quota
-  if (view.quota && state !== 'off') return { tone: 'info', text: view.quota.resetAt ? t('capQuotaTip', { time: new Date(view.quota.resetAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }) : S.capQuotaTipNone };
+  if (view.quota && state !== 'off') return { tone: quotaCritical(view.quota) ? 'error' : 'warn', text: view.quota.resetAt ? t('capQuotaTip', { time: new Date(view.quota.resetAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }) : S.capQuotaTipNone };
   if (state === 'paused') { const text = [view.reason ? whyText(view) : '', driver.resumeBlock ? t('tripBlocked', { reason: driver.resumeBlock }) : ''].filter(Boolean).join(' '); return text ? { tone: 'info', text } : null; }
   return null;
 }
@@ -428,6 +442,7 @@ export function CapacityGauge({ place = 'rail', driver, rows = [], monitoringOn,
               : <>
                   {note && (
                     <div className="rx-capn" data-tone={note.tone} role={note.tone === 'error' ? 'alert' : 'status'}>
+                      {view.quota && !driver.error && state !== 'stopping' && (note.tone === 'warn' || note.tone === 'error') && <GlyphIcon icon={note.tone} />}
                       <span>{note.text}</span>
                       {view.quota?.detail && <Button size="small" appearance="subtle" onClick={() => setQuotaOpen(true)}>{S.sAiDetails}</Button>}
                       {view.state === 'waiting' && view.hold === 'check' && <Button size="small" appearance="subtle" onClick={() => void driver.autoRun.setup()}>{S.capSetupLink}</Button>}

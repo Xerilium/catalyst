@@ -200,7 +200,40 @@ describe('the Auto-sweep status', () => {
   /** @req FR:reactor/sweep-driver/status.tip */
   it('adds the cause to the base state in the tip', () => {
     expect(tipOf(v({ state: 'waiting', capacity: { binding: 'cpu', meters: meters(97) } }))).toMatch(/^Sweep: Running · CPU 97% over 85%/);
-    expect(tipOf(v({ state: 'waiting', quota: { resetAt: '2026-12-13T12:30:00Z' } }))).toMatch(/^Sweep: Running · GitHub limit reached\. Resets at /);
+    expect(tipOf(v({ state: 'waiting', quota: { resetAt: '2026-12-13T12:30:00Z' } }))).toMatch(/^Sweep: Running · GitHub limit reached\. Resumes /);
     expect(tipOf(v({ state: 'waiting', block: { kind: 'setup', level: 'full', label: 'Install Claude Code' } }))).toBe('Sweep: Install Claude Code');
+  });
+});
+
+describe('the GitHub quota severity', () => {
+  const soon = new Date(Date.now() + 5 * 60_000).toISOString();
+  const late = new Date(Date.now() + 40 * 60_000).toISOString();
+  const q = (quota: Record<string, unknown>) => ({ enabled: true, state: 'waiting', capacity: { binding: 'sessions', meters: [{ kind: 'sessions', used: 1, limit: 4 }] }, runs: [], quota }) as never;
+  /** @req FR:reactor/sweep-driver/status.quota.severity */
+  it('is yellow while the reset is within 15 minutes and red when it is further away', () => {
+    expect(statusOf(q({ resetAt: soon }))).toMatchObject({ icon: 'warn', tone: 'warn' });
+    expect(statusOf(q({ resetAt: late }))).toMatchObject({ icon: 'error', tone: 'error' });
+  });
+  /** @req FR:reactor/sweep-driver/status.quota.severity */
+  it('takes the severity the host sends over the reset time', () => {
+    expect(statusOf(q({ resetAt: soon, severity: 'critical' }))).toMatchObject({ icon: 'error', tone: 'error' });
+    expect(statusOf(q({ resetAt: late, severity: 'warn' }))).toMatchObject({ icon: 'warn', tone: 'warn' });
+  });
+  /** @req FR:reactor/sweep-driver/status.tip.cause */
+  it('names a cause in the tip for every warning and error, never a bare state', () => {
+    const cases: Record<string, unknown>[] = [
+      { quota: { resetAt: late } },
+      { quota: { resetAt: soon } },
+      { block: { kind: 'setup', level: 'partial', label: 'Set up cloud runs' } },
+      { block: { kind: 'setup', level: 'full', label: 'Install Claude Code' } },
+      { signIn: 'expired' },
+      { state: 'waiting', capacity: { binding: 'cpu', meters: [{ kind: 'cpu', used: 97, limit: 85 }] } },
+    ];
+    for (const c of cases) {
+      const view = { enabled: true, state: 'running', capacity: { binding: 'sessions', meters: [{ kind: 'sessions', used: 1, limit: 4 }] }, runs: [], ...c } as never;
+      const st = statusOf(view);
+      if (st.icon === 'warn' || st.icon === 'error') expect(tipOf(view).replace(/^Sweep: /, '')).not.toMatch(/^(Running|Warning|Error)?$/);
+      if (st.icon === 'warn' || st.icon === 'error') expect(tipOf(view)).toMatch(/·|Install|Sign|sign/);
+    }
   });
 });

@@ -318,6 +318,8 @@ td[data-status=failed] .rx-gave, td[data-status=timeout] .rx-gave { color: inher
 .rx-aibadge { flex: none; }
 /* The reason takes the place of the sign-in line; Details stays on its line. @req FR:reactor/sweep-driver/settings.card.error */
 .rx-aierr { color: var(--gen-color-status-error-fg); overflow-wrap: anywhere; }
+.rx-aierr[data-tone] { display: flex; align-items: center; gap: var(--gen-space-xs); }
+.rx-aierr[data-tone=warn] { color: var(--gen-color-status-warning-fg); }
 .rx-aifly { display: grid; gap: var(--gen-space-m); }
 .rx-aifly p { margin: 0; }
 .rx-aiflya { display: flex; gap: var(--gen-space-s); }

@@ -585,6 +585,12 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-kpis { font-size: var(--gen-type-caption1-size); font-variant-numeric: tabular-nums; }
 .rx-capn { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--gen-space-s); margin: 0; padding: var(--gen-space-s) var(--gen-space-l); font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); color: var(--gen-color-text-primary); }
 .rx-capn[data-tone=error] { background: color-mix(in srgb, var(--gen-color-status-error-fg) 14%, transparent); }
+.rx-capn[data-tone=warn] { background: color-mix(in srgb, var(--gen-color-status-warning-fg) 14%, transparent); }
+.rx-capn .rx-glyph { flex: none; }
+.rx-capn[data-tone=error] .rx-glyph { color: var(--gen-color-status-error-fg); }
+.rx-capn[data-tone=warn] .rx-glyph { color: var(--gen-color-status-warning-fg); }
+.rx-glyph .rx-ring-p rect, .rx-glyph .rx-ring-p circle { fill: currentColor; }
+.rx-glyph .rx-ring-p path { fill: currentColor; stroke: currentColor; stroke-width: 0.8; }
 .rx-sesb { padding: var(--gen-space-s) var(--gen-space-l) var(--gen-space-s); }
 .rx-sesh { display: flex; justify-content: space-between; margin-bottom: var(--gen-space-xs); font-size: var(--gen-type-caption1-size); font-weight: var(--gen-type-weight-semibold); color: var(--gen-color-text-secondary); }
 .rx-sesl { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--gen-space-m); }
