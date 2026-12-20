@@ -2005,3 +2005,27 @@ describe('setup block, quota and Run now override', () => {
     expect(r.fx.started).toHaveLength(3);
   });
 });
+
+describe('quit when done: draining', () => {
+  // @req FR:reactor/sweep-driver/run.stop.quit.done
+  it('starts no new run while draining, keeps the running one, answers draining, and starts again when it ends', async () => {
+    const r = rig();
+    queue(r, 'o/r#1', 'review');
+    await r.driver.tick();
+    await flush();
+    expect(r.fx.started).toHaveLength(1);
+    r.driver.drain(true);
+    queue(r, 'o/r#2', 'review');
+    await r.driver.tick();
+    await flush();
+    expect(r.fx.started).toHaveLength(1);
+    expect(r.driver.view().draining).toEqual({ left: 1 });
+    expect(r.registry.active()).toHaveLength(1);
+    expect(await r.driver.sweepNow()).toBe(false);
+    r.driver.drain(false);
+    await r.driver.tick();
+    await flush();
+    expect(r.fx.started).toHaveLength(2);
+    expect(r.driver.view().draining).toBeUndefined();
+  });
+});

@@ -136,6 +136,10 @@ export interface Driver {
   resume(): void;
   /** True while the pause flag is set, whatever the switch says. @req FR:reactor/sweep-driver/breaker.resume.guard */
   paused(): boolean;
+  /** Starts no new run while on; the runs and the sweep in flight go on. It is kept in memory only, so a restart starts clean. @req FR:reactor/sweep-driver/run.stop.quit.done */
+  drain(on: boolean): void;
+  /** True while the driver starts no new run for a quit when done. */
+  draining(): boolean;
   /** Stops one run; with `save`, it asks the run to save its work and stop, when the run takes a message. Answers it, or undefined when there is none. @req FR:reactor/sweep-driver/live.savestop */
   cancel(runId: string, opts?: { save?: boolean }): Run | undefined;
   /** Stops every run Reactor started: `save` asks each local run to save and stop, then stops what is left after a wait; `force` kills their process trees. Pauses the driver first. @req FR:reactor/sweep-driver/stop.all */
@@ -405,6 +409,7 @@ export function createDriver(d: DriverDeps): Driver {
   const halted = new Set<string>();
   // True from stop() to the next start(), so a run that ends at shutdown starts no other. @req FR:reactor/sweep-driver/run.stop
   let stopped = false;
+  let draining = false;
   // The last cleanups, oldest first. @req FR:reactor/sweep-driver/clean.log
   let cleaned: Cleanup[] = [];
   // The History notes, oldest first. @req FR:reactor/sweep-driver/context.history
@@ -1071,7 +1076,8 @@ export function createDriver(d: DriverDeps): Driver {
   const look = async () => {
     if (!stopped) await tidyQueue().catch((x: unknown) => log('driver.failure', { error: x instanceof Error ? x.message : String(x) }));
     // A request the owner asks for runs at once, whatever Auto-sweep says; Pause holds only the background sweeps. @req FR:reactor/sweep-driver/run.now
-    if (stopped) return;
+    // A quit when done starts nothing new. @req FR:reactor/sweep-driver/run.stop.quit.done
+    if (stopped || draining) return;
     deliver();
     // Work whose place needs setup waits for the owner's choice, and starts on a later look. @req FR:reactor/sweep-driver/cloud.hold
     const setupHeld = holdForSetup(pending());
@@ -1272,7 +1278,7 @@ export function createDriver(d: DriverDeps): Driver {
       const on = enabled();
       const verify = d.verifier?.view();
       const fly = flyoutData();
-      return { flyout: fly, scoped: capacityOf(fly), ...(saving ? { stopping: { left: saving.filter((e) => entries.get(e.runId) === e).length } } : {}), enabled: on, state: s, ...(block ? { block } : {}), cloudDir: { path: cloudRoot(d.values()), default: defaultCloudDir(), custom: cloudRoot(d.values()) !== defaultCloudDir() }, ...(quota ? { quota } : {}), ...(!on && !!signInOf(checks, ai ?? (sysSign ? sys!.reason : undefined)).signIn && aiQueuedN() ? { aiQueued: aiQueuedN() } : {}), ...signInOf(checks, ai ?? (sysSign ? sys!.reason : undefined)), ...(s === 'waiting' ? { hold, ...(held ? { reason: held } : {}) } : s === 'paused' ? { pausedBy: by, ...(why ? { reason: why, ...(trip ? { trip } : {}) } : {}) } : {}), capacity: d.governor.capacity(usage()), aiActions: aiActionsOf(d.check?.(), d.verifier?.proof()), ...(verify ? { verify } : {}), ...(cleaned.length ? { cleaned: cleaned.map((c) => ({ ...c, when: whenOf(c.at) })) } : {}), ...(cause ? { cause, causes } : {}), history: d.governor.history(), events: d.governor.events(), ...(notices.length ? { notices } : {}), ...(resolved.length ? { resolved } : {}), ...(blockedBy ? { blocked: { reason: blockedBy, ...(blockedNotice ? { notice: blockedNotice } : {}) } } : {}), ...(prompts.size ? { prompts: [...prompts.values()] } : {}), ...(notes.length ? { notes: notes.map((n) => ({ ...n, when: whenOf(n.at) })) } : {}), ...(waitingAuto() ? { autoWaiting: waitingAuto() } : {}), ...(parked.length ? { parked } : {}), ...agentView(), ...sessionsView() };
+      return { flyout: fly, scoped: capacityOf(fly), ...(saving ? { stopping: { left: saving.filter((e) => entries.get(e.runId) === e).length } } : {}), enabled: on, state: s, ...(draining ? { draining: { left: d.registry.active().filter((r) => r.backend !== 'cloud').length } } : {}), ...(block ? { block } : {}), cloudDir: { path: cloudRoot(d.values()), default: defaultCloudDir(), custom: cloudRoot(d.values()) !== defaultCloudDir() }, ...(quota ? { quota } : {}), ...(!on && !!signInOf(checks, ai ?? (sysSign ? sys!.reason : undefined)).signIn && aiQueuedN() ? { aiQueued: aiQueuedN() } : {}), ...signInOf(checks, ai ?? (sysSign ? sys!.reason : undefined)), ...(s === 'waiting' ? { hold, ...(held ? { reason: held } : {}) } : s === 'paused' ? { pausedBy: by, ...(why ? { reason: why, ...(trip ? { trip } : {}) } : {}) } : {}), capacity: d.governor.capacity(usage()), aiActions: aiActionsOf(d.check?.(), d.verifier?.proof()), ...(verify ? { verify } : {}), ...(cleaned.length ? { cleaned: cleaned.map((c) => ({ ...c, when: whenOf(c.at) })) } : {}), ...(cause ? { cause, causes } : {}), history: d.governor.history(), events: d.governor.events(), ...(notices.length ? { notices } : {}), ...(resolved.length ? { resolved } : {}), ...(blockedBy ? { blocked: { reason: blockedBy, ...(blockedNotice ? { notice: blockedNotice } : {}) } } : {}), ...(prompts.size ? { prompts: [...prompts.values()] } : {}), ...(notes.length ? { notes: notes.map((n) => ({ ...n, when: whenOf(n.at) })) } : {}), ...(waitingAuto() ? { autoWaiting: waitingAuto() } : {}), ...(parked.length ? { parked } : {}), ...agentView(), ...sessionsView() };
     },
     note: addNote,
     record,
@@ -1319,6 +1325,8 @@ export function createDriver(d: DriverDeps): Driver {
       api.poke();
       return out;
     },
+    drain(on) { if (draining === on) return; draining = on; log(on ? 'driver.drain' : 'driver.drain.off', {}); emit(); },
+    draining: () => draining,
     pause() { paused = true; by = 'owner'; why = ''; trip = undefined; save(); log('driver.pause', {}); emit(); },
     resume() {
       // @req FR:reactor/sweep-driver/breaker.resume.audit
@@ -1397,7 +1405,7 @@ export function createDriver(d: DriverDeps): Driver {
     },
     quick() { quickNow++; emit(); let done = false; return () => { if (done) return; done = true; quickNow = Math.max(0, quickNow - 1); emit(); }; },
     async sweepNow() {
-      if (!enabled() || paused) return false;
+      if (!enabled() || paused || draining) return false;
       // The sweep shows as running from the click, and the answer does not wait for it. @req FR:reactor/sweep-driver/sweep.state
       sweeping = true;
       emit();

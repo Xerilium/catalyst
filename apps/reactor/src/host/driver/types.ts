@@ -209,6 +209,8 @@ export interface DriverView {
   /** While held because Claude Code is not signed in: `expired` when this Mac had a sign-in, `none` when it never did or Reactor cannot tell. `signingIn` is set while the sign-in runs. @req FR:reactor/sweep-driver/signin.kind */
   signIn?: 'expired' | 'none';
   signingIn?: boolean;
+  /** Set while the app waits to quit: no new run starts, and `left` local runs go on. @req FR:reactor/sweep-driver/run.stop.quit.done */
+  draining?: { left: number };
   /** The folder of the base clones of cloud runs: the one in use, and the default. @req FR:reactor/sweep-driver/cloud.dir */
   cloudDir?: { path: string; default: string; custom: boolean };
   /** While the GitHub quota holds reads and quick runs. @req FR:reactor/sweep-driver/view.quota */

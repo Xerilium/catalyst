@@ -88,6 +88,13 @@ export function createDriverRoutes(driver: Driver, preflight?: () => Promise<Pre
         json(res, 202, { message: r.started ? 'Signing in to Claude Code. Reactor checks again when you finish.' : 'The sign-in is already open.', ...driver.view() });
         return true;
       }
+      if (path === '/api/driver/drain') {
+        if (method !== 'POST') { no(res); return true; }
+        const b = await body(req).catch(() => undefined) as { on?: unknown } | undefined;
+        driver.drain(b?.on !== false);
+        json(res, 200, { message: driver.draining() ? 'Reactor starts no new run, and quits when the running ones finish.' : 'Reactor starts runs again.', ...driver.view() });
+        return true;
+      }
       if (path === '/api/driver/pause' || path === '/api/driver/resume') {
         if (method !== 'POST') { no(res); return true; }
         // A resume with nothing to resume is a conflict, so a second one changes nothing. @req FR:reactor/sweep-driver/breaker.resume.guard

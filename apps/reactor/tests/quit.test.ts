@@ -70,7 +70,57 @@ describe('quit with active runs', () => {
   });
   // @req FR:reactor/sweep-driver/run.stop.quit.ask
   it('says how many runs are active in the native check', () => {
-    expect(quitAsk(2)).toEqual({ message: '2 runs are active. They keep working after you quit, and Reactor picks them up when it opens again.', confirm: 'Quit', cancel: 'Cancel' });
+    expect(quitAsk(2)).toEqual({ message: '2 runs are active. They keep working after you quit, and Reactor picks them up when it opens again.', detail: 'Quit when done starts no new run, lets the running ones and the sweep finish, then quits. It never stops a run.', confirm: 'Quit', whenDone: 'Quit when done', cancel: 'Cancel' });
     expect(quitAsk(1).message).toBe('1 run is active. It keeps working after you quit, and Reactor picks it up when it opens again.');
+  });
+});
+
+describe('quit when done', () => {
+  const rig = (choices: ('quit' | 'when-done' | 'cancel')[]) => {
+    const order: string[] = [];
+    const timers: (() => void)[] = [];
+    let left = 2;
+    const asked: number[] = [];
+    const on = quitGuard({
+      stop: async () => { order.push('stop'); }, close: async () => { order.push('close'); }, quit: () => order.push('quit'),
+      active: () => left, busy: () => left, ask: async (n) => { asked.push(n); return choices.shift() ?? 'cancel'; },
+      drain: (v) => order.push(v ? 'drain' : 'undrain'), timer: (fn) => { timers.push(fn); },
+    });
+    const e = { preventDefault: () => undefined };
+    return { order, timers, asked, on, e, finish: () => { left = 0; } };
+  };
+  // @req FR:reactor/sweep-driver/run.stop.quit.done
+  it('starts no new run, waits until no run is left, then quits, and never stops a run before then', async () => {
+    const r = rig(['when-done']);
+    r.on(r.e);
+    await flush();
+    expect(r.order).toEqual(['drain']);
+    // The runs go on: each look finds work left, and nothing stops.
+    r.timers.shift()!();
+    await flush();
+    expect(r.order).toEqual(['drain']);
+    r.finish();
+    r.timers.shift()!();
+    await flush();
+    expect(r.order).toEqual(['drain', 'undrain', 'stop', 'close', 'quit']);
+  });
+  // @req FR:reactor/sweep-driver/run.stop.quit.done
+  it('asks again on a second quit: Cancel starts runs again, and Quit goes at once', async () => {
+    const a = rig(['when-done', 'cancel']);
+    a.on(a.e);
+    await flush();
+    a.on(a.e);
+    await flush();
+    expect(a.order).toEqual(['drain', 'undrain']);
+    // The wait ended with the cancel: a late look does nothing.
+    a.timers.shift()!();
+    await flush();
+    expect(a.order).toEqual(['drain', 'undrain']);
+    const b = rig(['when-done', 'quit']);
+    b.on(b.e);
+    await flush();
+    b.on(b.e);
+    await flush();
+    expect(b.order).toEqual(['drain', 'undrain', 'stop', 'close', 'quit']);
   });
 });

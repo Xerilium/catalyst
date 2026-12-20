@@ -193,11 +193,13 @@ async function open() {
   const active = () => sweep.driver.runs().filter((r) => isActive(r) && r.backend !== 'cloud').length;
   const ask = async (n: number) => {
     const q = quitAsk(n);
-    const opts = { type: 'warning' as const, message: q.message, buttons: [q.cancel, q.confirm], defaultId: 0, cancelId: 0 };
+    const opts = { type: 'warning' as const, message: q.message, detail: q.detail, buttons: [q.cancel, q.whenDone, q.confirm], defaultId: 1, cancelId: 0 };
     const { response } = board && !board.isDestroyed() ? await dialog.showMessageBox(board, opts) : await dialog.showMessageBox(opts);
-    return response === 1;
+    return response === 2 ? 'quit' as const : response === 1 ? 'when-done' as const : 'cancel' as const;
   };
-  app.on('before-quit', quitGuard({ stop: () => sweep.stop(), close: () => host.close(), quit: () => app.quit(), active, ask }));
+  // The runs and the sweep that a quit when done waits for. @req FR:reactor/sweep-driver/run.stop.quit.done
+  const busy = () => active() + (sweep.driver.view().flyout?.sweepRun?.running ? 1 : 0);
+  app.on('before-quit', quitGuard({ stop: () => sweep.stop(), close: () => host.close(), quit: () => app.quit(), active, ask, busy, drain: (on) => sweep.driver.drain(on) }));
 }
 
 /**
