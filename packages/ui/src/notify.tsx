@@ -4,7 +4,7 @@
  */
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Alert20Filled, Alert20Regular, ArrowSync16Regular, Button, Checkmark16Regular, CheckmarkCircle16Regular, CloudSync16Regular, Delete16Regular, Desktop16Regular, Dismiss12Regular, ErrorCircle16Regular, Info16Regular, Play16Regular, Settings16Regular, Tooltip, Warning16Regular } from './genesis';
+import { Alert20Filled, Alert20Regular, ArrowSync16Regular, Button, Checkmark16Regular, CheckmarkCircle16Regular, CloudSync16Regular, Delete16Regular, Desktop16Regular, Dismiss12Regular, ErrorCircle16Regular, ErrorCircle24Regular, Info16Regular, Play16Regular, Settings16Regular, Tooltip, Warning16Regular } from './genesis';
 import type { Driver, NoticeAction } from './driver';
 import { useFlyoutRoot } from './flyout';
 import { Pop } from './pop';
@@ -20,6 +20,8 @@ export interface NoticeInput { text: string; kind?: NoticeKind; undo?: () => voi
 
 /** How long a toast shows; an error toast stays until dismissed. @req FR:reactor/board-page/notify.toast */
 export const TOAST_MS = 5000;
+/** A toast that stays until it is resolved; its text and buttons change in place. */
+export interface PinnedToast { stage: string; text: string; role?: 'alert' | 'status'; actions: { label: string; onClick: () => void }[] }
 const KEY = 'reactor.notices';
 const GONE_KEY = 'reactor.notices.dismissed';
 const MAX = 100;
@@ -36,6 +38,9 @@ interface Api {
   clear: () => void;
   readAll: () => void;
   hideToast: () => void;
+  /** The persistent critical toast: it stays until its owner sets it to null, and it takes the place of any other toast. @req FR:reactor/sweep-driver/quit.toast */
+  pin: PinnedToast | null;
+  setPin: (p: PinnedToast | null) => void;
   undo: (id: string) => void;
   /** Matches the host notices in the tray to the list of the host. */
   sync: (list: HostNotice[]) => void;
@@ -111,6 +116,7 @@ export function NotifyProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<Notice[]>(load);
   const [toastId, setToastId] = useState<string | null>(null);
   const [toastText, setToastText] = useState<string | null>(null);
+  const [pin, setPin] = useState<PinnedToast | null>(null);
   const toastIdRef = useRef(toastId);
   toastIdRef.current = toastId;
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -181,6 +187,8 @@ export function NotifyProvider({ children }: { children: ReactNode }) {
     dismissMany: (ids) => { const set = new Set(ids); forget(items.filter((n) => set.has(n.id))); setItems((all) => all.filter((n) => !set.has(n.id))); if (toastId && set.has(toastId)) hideToast(); },
     push,
     hideToast,
+    pin,
+    setPin,
     dismiss: (id) => { forget(items.filter((n) => n.id === id)); setItems((all) => all.filter((n) => n.id !== id)); if (id === toastId) hideToast(); },
     clear: () => { forget(items); setItems([]); hideToast(); },
     sync,
@@ -196,7 +204,7 @@ export function NotifyProvider({ children }: { children: ReactNode }) {
       setItems((all) => all.map((x) => (x.id === id ? { ...x, read: true, undo: undefined } : x)));
       if (id === toastId) hideToast();
     },
-  }), [items, toastId, toastText, push, hideToast, sync, forget]);
+  }), [items, toastId, toastText, pin, push, hideToast, sync, forget]);
   return <Ctx.Provider value={api}>{children}</Ctx.Provider>;
 }
 
@@ -301,7 +309,8 @@ export function NotifyTray({ place, blocked }: { place: 'rail' | 'top'; /** Set 
   const [pos, setPos] = useState<Place>({ style: {} });
   const [at, setAt] = useState<CSSProperties>({});
   const [now, setNow] = useState(() => Date.now());
-  const toast = api?.toast ?? null;
+  const pinned = api?.pin ?? null;
+  const toast = pinned ? null : api?.toast ?? null;
 
   // The toast and the list sit beside the bell, inside the board region, so neither covers the pane.
   const measure = useCallback(() => {
@@ -313,12 +322,12 @@ export function NotifyTray({ place, blocked }: { place: 'rail' | 'top'; /** Set 
     const t = toastPlace(place, b, r);
     setPos({ style: { insetInlineStart: t.left, ...(t.bottom !== undefined ? { bottom: t.bottom } : { top: t.top }), maxHeight: t.maxHeight, maxWidth: t.maxWidth }, arrow: t.arrow });
   }, [root, place]);
-  useLayoutEffect(() => { if (toast || open) measure(); }, [toast, open, measure]);
+  useLayoutEffect(() => { if (toast || pinned || open) measure(); }, [toast, pinned, open, measure]);
   useEffect(() => {
-    if (!toast && !open) return;
+    if (!toast && !pinned && !open) return;
     window.addEventListener('resize', measure);
     return () => window.removeEventListener('resize', measure);
-  }, [toast, open, measure]);
+  }, [toast, pinned, open, measure]);
   useEffect(() => { if (!open) return; setNow(Date.now()); const id = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(id); }, [open]);
 
   if (!api) return null;
@@ -374,7 +383,16 @@ export function NotifyTray({ place, blocked }: { place: 'rail' | 'top'; /** Set 
       {button}
       {inRoot(
         // The live region stays in the page, so a screen reader hears each notice; an error is an alert. @req FR:reactor/board-page/act.mark.live
-        <div className="rx-toast2 rx-ntoast" data-place={place} role={toast ? (toast.kind === 'error' ? 'alert' : 'status') : undefined} aria-live={toast?.kind === 'error' ? 'assertive' : 'polite'} style={pos.style}>
+        <div className="rx-toast2 rx-ntoast" data-place={place} role={pinned ? (pinned.role ?? 'alert') : toast ? (toast.kind === 'error' ? 'alert' : 'status') : undefined} aria-live={pinned?.role === 'status' ? 'polite' : pinned || toast?.kind === 'error' ? 'assertive' : 'polite'} style={pos.style}>
+          {pinned && (
+            <span className="rx-markin rx-pin" data-kind="error" data-pin data-testid="quit-toast" data-stage={pinned.stage}>
+              <span className="rx-nico" aria-hidden><ErrorCircle24Regular /></span>
+              <span className="rx-nbody">
+                <span className="rx-ntext">{pinned.text}</span>
+                <span className="rx-nact">{pinned.actions.map((a, i) => <Button key={a.label} size="small" appearance="primary" data-appearance="primary" data-first={i === 0 || undefined} onClick={a.onClick}>{a.label}</Button>)}</span>
+              </span>
+            </span>
+          )}
           {toast && !open && (
             <span className="rx-markin" data-kind={toast.kind} data-error={toast.kind === 'error' || undefined}>
               <i className="rx-narrow" data-to={place === 'rail' ? 'down' : 'up'} aria-hidden style={{ insetInlineStart: (pos.arrow ?? 20) - 5 }} />

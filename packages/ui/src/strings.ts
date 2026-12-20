@@ -20,7 +20,7 @@ export const EN = {
   drainOne: 'Quitting when 1 session finishes.',
   drainMany: 'Quitting when {{left}} sessions finish.',
   drainCancel: 'Cancel',
-  quitWait: "Done. I'll wait while you work. Click Quit when you're ready.",
+  quitWait: "Waiting while you type. I'll quit when you stop.",
   quitNow: 'Quit',
   quitKeep: 'Keep open',
   quitCount: 'Quitting in {{left}} seconds',

@@ -158,7 +158,7 @@ export interface QueueHost {
   driver?(): Promise<DriverView>;
   /** Pauses or resumes new runs; the runs that go on. @req FR:reactor/sweep-driver/switch.@http.pause */
   pauseDriver?(paused: boolean): Promise<DriverView>;
-  /** Ends the wait to quit with `false`. @req FR:reactor/sweep-driver/drain.banner */
+  /** Ends the wait to quit with `false`. @req FR:reactor/sweep-driver/quit.toast */
   drainDriver?(on: boolean): Promise<void>;
   /** Answers the quit toast: quit now, keep the app open, or wait one more minute. */
   quitDriver?(action: 'now' | 'cancel' | 'snooze'): Promise<void>;

@@ -18,8 +18,8 @@ import { Rail, needsCount, scopeName, collectionTiles, useRail } from './rail';
 import { CapacityGauge } from './CapacityGauge';
 import { SettingsView } from './SettingsPage';
 import { MonitoringView } from './MonitoringView';
-import { useDriver } from './driver';
-import { gateOf, type DriverView } from './capacity';
+import { useDriver, type Driver } from './driver';
+import { gateOf } from './capacity';
 import { STALE_MS, TopBar } from './topbar';
 import { AI_KINDS, AiGateContext, ParkedContext, parkedMap, rowChoices, type AiGate, BoardColumn, BoardRow, GroupSection, hasDetails, type Open, type SavedFor } from './rows';
 import { usePane } from './paneDock';
@@ -29,7 +29,7 @@ import { S, ageText, actionName, flatTitle, limitText, shownText, snoozedTitle, 
 // @req FR:reactor/board-page/look.values.known
 import './page.css';
 import { GroupsGuideProvider, guideCounts, useGuideCounts } from './guide';
-import { NotifyProvider, NotifyTray, useNotify } from './notify';
+import { NotifyProvider, NotifyTray, useNotify, useNotifyApi } from './notify';
 import { useHostNotices } from './prompt';
 import { CloudSetupDialog } from './CloudSetup';
 
@@ -95,33 +95,27 @@ function ErrorNote({ message, onRetry, onSettings }: { message: string; onRetry:
  * @req FR:reactor/board-page/state.limit.place
  */
 /**
- * The app waits to quit: how many sessions it waits for, and Cancel.
- * @req FR:reactor/sweep-driver/drain.banner
- */
-function DrainBanner({ left, onCancel }: { left: number; onCancel?: () => void }) {
-  return (
-    <div className="rx-banner" role="status" data-testid="drain-banner">
-      <MessageBar intent="info"><MessageBarBody>{left === 1 ? S.drainOne : t('drainMany', { left })}</MessageBarBody>{onCancel && <MessageBarActions><Button size="small" onClick={onCancel}>{S.drainCancel}</Button></MessageBarActions>}</MessageBar>
-    </div>
-  );
-}
-
-/**
- * The app quits when done: first it waits for the owner (Quit, Keep open), then it counts down (Cancel, Wait 1 min).
+ * The persistent quit toast: one at a time, by stage, updated in place. The countdown wins over the hold-off, and the hold-off over the wait for sessions; with no session left to wait for, the toast is gone.
  * @req FR:reactor/sweep-driver/quit.toast
  */
-function QuitToast({ quit, send }: { quit: NonNullable<DriverView['quit']>; send?: (a: 'now' | 'cancel' | 'snooze') => void }) {
-  const wait = quit.stage === 'wait';
-  return (
-    <div className="rx-banner" role={wait ? 'status' : 'alert'} data-testid="quit-toast" data-stage={quit.stage}>
-      <MessageBar intent={wait ? 'info' : 'error'}>
-        <MessageBarBody>{wait ? S.quitWait : quit.left === 1 ? S.quitCountOne : t('quitCount', { left: quit.left })}</MessageBarBody>
-        {send && <MessageBarActions>{wait
-          ? <><Button size="small" appearance="primary" onClick={() => send('now')}>{S.quitNow}</Button><Button size="small" onClick={() => send('cancel')}>{S.quitKeep}</Button></>
-          : <><Button size="small" onClick={() => send('cancel')}>{S.drainCancel}</Button><Button size="small" onClick={() => send('snooze')}>{S.quitSnooze}</Button></>}</MessageBarActions>}
-      </MessageBar>
-    </div>
-  );
+function QuitPin({ driver, host }: { driver: Driver | undefined; host: QueueHost }) {
+  const api = useNotifyApi();
+  const view = driver?.view;
+  const quit = view?.quit;
+  const left = view?.draining?.left ?? 0;
+  const send = (a: 'now' | 'cancel' | 'snooze') => { void host.quitDriver?.(a).then(() => driver?.refresh()); };
+  const stop = () => { void host.drainDriver?.(false).then(() => driver?.refresh()); };
+  const next = (() => {
+    if (quit?.stage === 'countdown') return { stage: 'countdown', text: quit.left === 1 ? S.quitCountOne : t('quitCount', { left: quit.left }), actions: host.quitDriver ? [{ label: S.drainCancel, onClick: () => send('cancel') }, { label: S.quitSnooze, onClick: () => send('snooze') }] : [] };
+    if (quit?.stage === 'wait') return { stage: 'wait', text: S.quitWait, actions: host.quitDriver ? [{ label: S.quitNow, onClick: () => send('now') }, { label: S.quitKeep, onClick: () => send('cancel') }] : [] };
+    if (left > 0) return { stage: 'drain', text: left === 1 ? S.drainOne : t('drainMany', { left }), actions: host.drainDriver ? [{ label: S.drainCancel, onClick: stop }] : [] };
+    return null;
+  })();
+  const key = next ? `${next.stage}|${next.text}` : '';
+  const set = api?.setPin;
+  useEffect(() => { set?.(next); return () => set?.(null); // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, set, !!host.quitDriver, !!host.drainDriver]);
+  return null;
 }
 
 function LimitBanner({ until }: { until: string }) {
@@ -691,8 +685,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     <>
       {feedback && host.createIssue && <FeedbackDialog host={host} prefill={prefill} onClose={() => { setFeedback(false); setPrefill(undefined); }} />}
       {state.list.limitedUntil && <LimitBanner until={state.list.limitedUntil} />}
-      {driver?.view?.quit && <QuitToast quit={driver.view.quit} send={host.quitDriver ? (a) => { void host.quitDriver!(a).then(() => driver.refresh()); } : undefined} />}
-      {driver?.view?.draining && <DrainBanner left={driver.view.draining.left} onCancel={host.drainDriver ? () => { void host.drainDriver!(false).then(() => driver.refresh()); } : undefined} />}
+      <QuitPin driver={driver} host={host} />
       <Banners banners={banners} open={open} />
       {all.length === 0 ? <><EmptyNote first={first} onRefresh={() => void refresh()} onSettings={openSettings} /><OwnNote status={status} onSettings={openSettings} /></> : (
         <>

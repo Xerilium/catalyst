@@ -91,3 +91,13 @@
 .rx-toast2.rx-ntoast .rx-nact .fui-Button { height: 28px; padding: 0 var(--gen-space-m); color: var(--gen-color-text-on-brand, inherit); white-space: nowrap; }
 .rx-toast2.rx-ntoast .rx-nico { margin-block-start: 0; }
 .rx-toast2.rx-ntoast .rx-nx { margin-inline-start: auto; }
+
+/* The quit toast: one persistent critical toast, solid and raised so it does not blend in. @req FR:reactor/sweep-driver/quit.toast */
+.rx-toast2.rx-ntoast { z-index: 1100; }
+.rx-toast2.rx-ntoast .rx-pin { padding: 12px 14px; gap: var(--gen-space-m); align-items: center; border: 0; background: var(--gen-color-status-error-fg); color: var(--gen-color-text-on-brand); box-shadow: var(--gen-elevation-shadow28); font-size: var(--gen-type-body2-size); line-height: var(--gen-type-body2-line-height, 22px); }
+.rx-toast2.rx-ntoast .rx-pin .rx-nico { width: 24px; height: 24px; color: var(--gen-color-text-on-brand); }
+.rx-toast2.rx-ntoast .rx-pin .rx-nico svg { width: 24px; height: 24px; }
+.rx-toast2.rx-ntoast .rx-pin .rx-nbody { display: flex; flex-direction: column; gap: var(--gen-space-s); }
+.rx-toast2.rx-ntoast .rx-pin .rx-nact { display: flex; gap: var(--gen-space-s); }
+.rx-toast2.rx-ntoast .rx-pin .fui-Button { height: 32px; padding: 0 var(--gen-space-m); background: var(--gen-color-text-on-brand); color: var(--gen-color-status-error-fg); border: 0; }
+.rx-toast2.rx-ntoast .rx-pin .fui-Button:hover { filter: brightness(.94); }

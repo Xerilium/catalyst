@@ -1678,29 +1678,6 @@ describe('the Sweep control in a collapsed or hidden nav', () => {
   });
 });
 
-describe('the draining banner', () => {
-  /** @req FR:reactor/sweep-driver/drain.banner */
-  it('says how many sessions the app waits for, and Cancel ends the wait', async () => {
-    const user = userEvent.setup();
-    const d = drive(view({ draining: { left: 2 } } as never));
-    const drainDriver = vi.fn(async () => undefined);
-    (d.host as unknown as Record<string, unknown>).drainDriver = drainDriver;
-    await page(d);
-    const bar = await screen.findByTestId('drain-banner');
-    expect(bar).toHaveTextContent('Quitting when 2 sessions finish');
-    await user.click(within(bar).getByRole('button', { name: 'Cancel' }));
-    expect(drainDriver).toHaveBeenCalledWith(false);
-  });
-  /** @req FR:reactor/sweep-driver/drain.banner */
-  it('says one session in the singular, and shows nothing when the app does not wait', async () => {
-    await page(drive(view({ draining: { left: 1 } } as never)));
-    expect(await screen.findByTestId('drain-banner')).toHaveTextContent('Quitting when 1 session finishes');
-    cleanup();
-    await page(drive(view()));
-    expect(screen.queryByTestId('drain-banner')).toBeNull();
-  });
-});
-
 describe('the ring glyphs', () => {
   /** @req FR:reactor/sweep-driver/gauge.ring.glyph */
   it.each(['error', 'warn', 'pause'] as const)('sizes the %s glyph to about 40%% of the ring and keeps it clear of the ring stroke', (icon) => {
@@ -1810,42 +1787,91 @@ describe('the state menu runs its items', () => {
   });
 });
 
-describe('the quit when done toast', () => {
-  const run = async (quit: unknown) => {
-    const d = drive(view({ quit } as never));
+describe('the quit toast', () => {
+  const run = async (patch: Record<string, unknown>) => {
+    const d = drive(view(patch as never));
     const quitDriver = vi.fn(async () => undefined);
+    const drainDriver = vi.fn(async () => undefined);
     (d.host as unknown as Record<string, unknown>).quitDriver = quitDriver;
+    (d.host as unknown as Record<string, unknown>).drainDriver = drainDriver;
     await page(d);
-    return { quitDriver, bar: await screen.findByTestId('quit-toast') };
+    return { quitDriver, drainDriver, bar: await screen.findByTestId('quit-toast') };
   };
   /** @req FR:reactor/sweep-driver/quit.toast */
-  it('waits: says done, and Quit and Keep open send now and cancel', async () => {
+  it('holds off while the owner types: says so, and Quit and Keep open send now and cancel', async () => {
     const user = userEvent.setup();
-    const { quitDriver, bar } = await run({ stage: 'wait' });
-    expect(bar).toHaveTextContent("Done. I'll wait while you work. Click Quit when you're ready.");
-    expect(bar.getAttribute('data-stage')).toBe('wait');
+    const { quitDriver, bar } = await run({ quit: { stage: 'wait' } });
+    expect(bar).toHaveTextContent("Waiting while you type. I'll quit when you stop.");
+    expect(bar).toHaveAttribute('data-stage', 'wait');
     await user.click(within(bar).getByRole('button', { name: 'Quit' }));
     expect(quitDriver).toHaveBeenCalledWith('now');
     await user.click(within(bar).getByRole('button', { name: 'Keep open' }));
     expect(quitDriver).toHaveBeenCalledWith('cancel');
   });
   /** @req FR:reactor/sweep-driver/quit.toast */
-  it('counts down: is critical, names the seconds, and Cancel and Wait 1 min send cancel and snooze', async () => {
+  it('counts down: names the seconds, and Cancel and Wait 1 min send cancel and snooze', async () => {
     const user = userEvent.setup();
-    const { quitDriver, bar } = await run({ stage: 'countdown', left: 7 });
+    const { quitDriver, bar } = await run({ quit: { stage: 'countdown', left: 7 } });
     expect(bar).toHaveTextContent('Quitting in 7 seconds');
-    expect(bar.getAttribute('data-stage')).toBe('countdown');
-    expect(bar).toHaveAttribute('role', 'alert');
+    expect(bar.closest('[role=alert]')).not.toBeNull();
     await user.click(within(bar).getByRole('button', { name: 'Cancel' }));
     expect(quitDriver).toHaveBeenCalledWith('cancel');
     await user.click(within(bar).getByRole('button', { name: 'Wait 1 min' }));
     expect(quitDriver).toHaveBeenCalledWith('snooze');
   });
   /** @req FR:reactor/sweep-driver/quit.toast */
-  it('says one second in the singular and shows nothing without a quit', async () => {
-    await run({ stage: 'countdown', left: 1 }).then(({ bar }) => expect(bar).toHaveTextContent('Quitting in 1 second'));
+  it('drains: says how many sessions it waits for, and Cancel ends the wait', async () => {
+    const user = userEvent.setup();
+    const { drainDriver, bar } = await run({ draining: { left: 2 } });
+    expect(bar).toHaveTextContent('Quitting when 2 sessions finish');
+    expect(bar).toHaveAttribute('data-stage', 'drain');
+    await user.click(within(bar).getByRole('button', { name: 'Cancel' }));
+    expect(drainDriver).toHaveBeenCalledWith(false);
+  });
+  /** @req FR:reactor/sweep-driver/quit.toast */
+  it('says one in the singular, shows one toast at a time, and never shows 0 sessions', async () => {
+    const one = await run({ draining: { left: 1 } });
+    expect(one.bar).toHaveTextContent('Quitting when 1 session finishes');
+    cleanup();
+    const both = await run({ draining: { left: 3 }, quit: { stage: 'countdown', left: 1 } });
+    expect(screen.getAllByTestId('quit-toast')).toHaveLength(1);
+    expect(both.bar).toHaveTextContent('Quitting in 1 second');
+    cleanup();
+    await page(drive(view({ draining: { left: 0 } } as never)));
+    expect(screen.queryByTestId('quit-toast')).toBeNull();
+    expect(screen.queryByText(/0 sessions/)).toBeNull();
     cleanup();
     await page(drive(view()));
     expect(screen.queryByTestId('quit-toast')).toBeNull();
+  });
+  /** @req FR:reactor/sweep-driver/quit.toast */
+  it('updates in place as the stage changes, with no banner above the board', async () => {
+    const d = drive(view({ draining: { left: 2 } } as never));
+    await page(d);
+    expect(await screen.findByTestId('quit-toast')).toHaveTextContent('Quitting when 2 sessions finish');
+    expect(document.querySelector('[data-testid=drain-banner]')).toBeNull();
+    expect(document.querySelector('.rx-main .rx-banner')).toBeNull();
+  });
+});
+
+describe('the quit toast look', () => {
+  /** @req FR:reactor/sweep-driver/quit.toast */
+  it('is solid critical, raised, 16px text, with primary-style buttons and a layer above the other flyouts', () => {
+    const css = readFileSync(`${__dirname}/../src/notify.css`, 'utf8');
+    expect(css).toMatch(/\.rx-pin \{[^}]*background: var\(--gen-color-status-error-fg\)/);
+    expect(css).toMatch(/\.rx-pin \{[^}]*box-shadow: var\(--gen-elevation-shadow28\)/);
+    expect(css).toMatch(/\.rx-pin \{[^}]*font-size: var\(--gen-type-body2-size\)/);
+    expect(css).toMatch(/\.rx-pin \.fui-Button \{[^}]*background: var\(--gen-color-text-on-brand\)/);
+    expect(css).toMatch(/\.rx-ntoast \{ z-index: 1100; \}/);
+  });
+  /** @req FR:reactor/sweep-driver/quit.toast */
+  it('marks the toast critical with a large icon and primary buttons', async () => {
+    const d = drive(view({ quit: { stage: 'wait' } } as never));
+    (d.host as unknown as Record<string, unknown>).quitDriver = vi.fn(async () => undefined);
+    await page(d);
+    const bar = await screen.findByTestId('quit-toast');
+    expect(bar).toHaveAttribute('data-kind', 'error');
+    expect(bar.querySelector('.rx-nico svg')).toBeTruthy();
+    for (const b of within(bar).getAllByRole('button')) expect(b).toHaveAttribute('data-appearance', 'primary');
   });
 });
