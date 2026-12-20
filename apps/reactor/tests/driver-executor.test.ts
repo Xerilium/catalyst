@@ -312,6 +312,15 @@ describe('other backends', () => {
   });
 });
 
+describe('folder names', () => {
+  // @req FR:reactor/sweep-driver/prep.resolve.limit
+  it('keeps the folder of a status update short, whatever the length of its request id', () => {
+    const id = `${'rerun:'.repeat(200)}status:o/r#1`;
+    expect(stableFolder(work({ kind: 'update-status', id })).length).toBeLessThan(80);
+    expect(stableFolder(work({ kind: 'update-status', id: 'status:o/r#1' }))).toMatch(/^status_o_r_1-/);
+  });
+});
+
 describe('worktrees', () => {
   /** A fake disk and git: folders, files, and the branches of each source repo. */
   const world = (o: { origin?: string; fetchFails?: boolean; checkout?: boolean; open?: Set<string>; capGB?: number; disk?: Record<string, number> } = {}) => {

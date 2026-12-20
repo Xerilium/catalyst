@@ -1830,6 +1830,39 @@ describe('escalation by decision', () => {
     await flush();
     expect(r.fx.started.filter((p) => p.work.id.startsWith('resolve:'))).toHaveLength(1);
   });
+  // @req FR:reactor/sweep-driver/prep.resolve.limit
+  it('stops after two resolve runs when the rerun conflicts again, raises one decision row, and never grows the request id', async () => {
+    const decisions = createDecisions();
+    const r = rig({ decisions, values: { 'queue.names': 'o/r=Premiere' } });
+    r.driver.start();
+    queue(r, 'o/r#1', 'review');
+    const next = async () => { await r.driver.tick(); await flush(); };
+    await next();
+    r.fx.started[0]!.finish(conflict);
+    await flush();
+    // Each round: a resolve run that says done, then the original action again, which conflicts again.
+    for (let round = 0; round < 4; round++) {
+      await next();
+      const resolve = r.fx.started.at(-1)!;
+      if (!resolve.work.id.startsWith('resolve:')) break;
+      resolve.finish({ status: 'done', report: 'Resolved.' });
+      await flush();
+      await next();
+      const rerun = r.fx.started.at(-1)!;
+      expect(rerun.work.id).toMatch(/^rerun:[^r]/);
+      rerun.finish(conflict);
+      await flush();
+    }
+    await next();
+    expect(r.fx.started.filter((p) => p.work.id.startsWith('resolve:'))).toHaveLength(2);
+    expect(decisions.list()).toMatchObject([{ key: 'o/r#1', kind: 'rebase-conflict', tag: 'Rebase conflict' }]);
+    expect(decisions.list()[0]!.problem).toContain('2 times');
+    // The rerun conflicts no more: nothing starts again for this PR.
+    const n = r.fx.started.length;
+    await next();
+    await next();
+    expect(r.fx.started).toHaveLength(n);
+  });
   // @req FR:reactor/sweep-driver/prep.resolve
   it('clears the decision when the resolve run succeeds', async () => {
     const decisions = createDecisions();

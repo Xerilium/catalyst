@@ -237,7 +237,7 @@ export function savedSession(env: NodeJS.ProcessEnv = process.env): (id: string,
  * The worktree name of a run: one path for each PR and action kind, so a later run works where Claude Code saved its session; a status update gets its own.
  * @req FR:reactor/sweep-driver/run.worktree.stable
  */
-export const stableFolder = (w: Work): string => (w.kind === 'update-status' ? `${w.id.replace(/[^\w-]/g, '_')}-${Date.now().toString(36)}` : `${w.key.replace(/[^\w-]/g, '_')}-${w.kind}`);
+export const stableFolder = (w: Work): string => (w.kind === 'update-status' ? `${w.id.replace(/[^\w-]/g, '_').slice(-60)}-${Date.now().toString(36)}` : `${w.key.replace(/[^\w-]/g, '_')}-${w.kind}`);
 
 /**
  * @req FR:reactor/sweep-driver/run.backend

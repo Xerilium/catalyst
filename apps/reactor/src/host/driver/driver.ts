@@ -144,6 +144,8 @@ export interface Driver {
   drain(on: boolean): void;
   /** True while the driver starts no new run for a quit when done. */
   draining(): boolean;
+  /** Whether Auto-sweep is on. */
+  autoOn(): boolean;
   /** Sets what the page shows of the quit that waits for the owner; undefined clears it. @req FR:reactor/sweep-driver/run.stop.quit.settle */
   setQuit(s: DriverView['quit']): void;
   /** The owner's answer to that: set by the shell. Answers false when no quit waits. @req FR:reactor/sweep-driver/run.stop.quit.actions */
@@ -265,6 +267,8 @@ export const RECHECK_MS = 5 * 60_000;
 
 /** The wait before a retry. @req FR:reactor/sweep-driver/run.retry.backoff */
 export const BACKOFF_MS = 30_000;
+/** The most resolve runs for one PR before the owner decides. @req FR:reactor/sweep-driver/prep.resolve.limit */
+const MAX_RESOLVES = 2;
 
 /** The words of the first fix, by check. @req FR:reactor/sweep-driver/ai.view.reason */
 const FIX: Partial<Record<Preflight['checks'][number]['id'], string>> = { claude: 'Install Claude Code', auth: 'Sign in to Claude Code', limits: 'Fix the Auto-sweep limits', cloud: 'Set up cloud runs' };
@@ -667,6 +671,10 @@ export function createDriver(d: DriverDeps): Driver {
   const resolves = new Map<string, { key: string; files: string[]; repoClass: Work['repoClass']; at: string; orig?: Work }>();
   // The original action runs again once its resolve run succeeded. @req FR:reactor/sweep-driver/prep.resolve.rerun
   const reruns = new Map<string, Work>();
+  /** The id of a run again: one `rerun:` prefix, never more, so a loop cannot grow the id. @req FR:reactor/sweep-driver/prep.resolve.limit */
+  const rerunOf = (id: string): string => `rerun:${id.replace(/^(rerun:)+/, '')}`;
+  /** The resolve runs that began for a PR since its last good run; two is the most. @req FR:reactor/sweep-driver/prep.resolve.limit */
+  const resolveRuns = new Map<string, number>();
   const resolveOrigin = new Map<string, Work>();
   /**
    * The owner's Assist on a PR with an open decision is the ack: it runs the fix of that decision.
@@ -862,7 +870,7 @@ export function createDriver(d: DriverDeps): Driver {
     // A build that fails is tried once more; the second failure is a Needs decision row with the cause. @req FR:reactor/sweep-driver/decision.build
     if (n.kind === 'build' && d.decisions && !buildTried.has(repo.toLowerCase())) {
       buildTried.add(repo.toLowerCase());
-      reruns.set(w.key.toLowerCase(), { ...w, id: `rerun:${w.id}`, at: new Date(clock.now()).toISOString() });
+      reruns.set(w.key.toLowerCase(), { ...w, id: rerunOf(w.id), at: new Date(clock.now()).toISOString() });
       addNote({ key: w.key, kind: 'status', level: 'warning', text: `${text} Reactor tries once more.`, ...(n.details ? { items: [n.details] } : {}) });
       emit();
       return;
@@ -928,14 +936,21 @@ export function createDriver(d: DriverDeps): Driver {
       if (out.conflicts && status === 'failed' && !w.resolve) {
         status = 'cancelled';
         const kept = d.decisions?.list().some((x) => x.key.toLowerCase() === w.key.toLowerCase());
-        if (!kept) resolves.set(w.key.toLowerCase(), { key: w.key, files: out.conflicts, repoClass: w.repoClass, at: new Date(clock.now()).toISOString(), orig: w });
+        // A branch that still conflicts after two resolve runs is the owner's: one decision row, and no third run. @req FR:reactor/sweep-driver/prep.resolve.limit
+        const tried = resolveRuns.get(w.key.toLowerCase()) ?? 0;
+        if (!kept && tried >= MAX_RESOLVES && d.decisions) {
+          const label = prLabel(w.key, d.values()['queue.names']);
+          d.decisions.raise({ key: w.key, kind: 'rebase-conflict', files: out.conflicts, tag: 'Rebase conflict', ask: `Resolve the rebase of ${label}`, problem: `The branch of ${label} does not rebase onto the default branch: conflicts in ${out.conflicts.join(', ')}. An AI session tried ${tried} times and the conflicts came back.`, proposal: 'Run Assist on this PR to try again, or resolve the conflicts by hand.' });
+          record({ key: w.key, kind: 'check', action: 'rebase', what: 'Resolve the rebase conflicts', outcome: 'failed', cause: `The conflicts came back after ${tried} resolve runs.` });
+          resolveRuns.delete(w.key.toLowerCase());
+        } else if (!kept) resolves.set(w.key.toLowerCase(), { key: w.key, files: out.conflicts, repoClass: w.repoClass, at: new Date(clock.now()).toISOString(), orig: w });
       }
       if (w.resolve) {
         const label = prLabel(w.key, d.values()['queue.names']);
         if ((status as string) === 'done') {
           const orig = resolveOrigin.get(w.key.toLowerCase());
           resolveOrigin.delete(w.key.toLowerCase());
-          if (orig) { const { resolve: _r, resolvePush: _p, ...rest } = orig; reruns.set(w.key.toLowerCase(), { ...rest, id: `rerun:${orig.id}`, at: new Date(clock.now()).toISOString() }); }
+          if (orig) { const { resolve: _r, resolvePush: _p, ...rest } = orig; reruns.set(w.key.toLowerCase(), { ...rest, id: rerunOf(orig.id), at: new Date(clock.now()).toISOString() }); }
           d.decisions?.clear(w.key); record({ key: w.key, kind: 'check', action: 'rebase', what: 'Resolve the rebase conflicts', outcome: 'done' }); }
         else if (status === 'failed' && d.decisions) {
           d.decisions.raise({ key: w.key, kind: 'rebase-conflict', files: w.resolve, tag: 'Rebase conflict', ask: `Resolve the rebase of ${label}`, problem: `The branch of ${label} does not rebase onto the default branch${w.resolve.length ? `: conflicts in ${w.resolve.join(', ')}` : ''}. An AI session tried and could not resolve it${clip(error) ? ` (${clip(error)})` : ''}.`, proposal: 'Run Assist on this PR to try again, or resolve the conflicts by hand.' });
@@ -946,6 +961,8 @@ export function createDriver(d: DriverDeps): Driver {
       if (w.decision) { if (status === 'done') d.decisions?.clear(w.key); else d.decisions?.reopen(w.key); }
       // The run went on despite the problem. @req FR:reactor/sweep-driver/severity @req FR:reactor/sweep-driver/context.resume.lost
       if (out.warning) addNote({ key: w.key, kind: 'context', level: 'warning', text: out.warning });
+      // The action ran: the count of resolve runs starts again. @req FR:reactor/sweep-driver/prep.resolve.limit
+      if (status === 'done' && !w.resolve) resolveRuns.delete(w.key.toLowerCase());
       if (out.sessionId) d.registry.update(e.runId, { sessionId: out.sessionId });
       if (status === 'done') after(w, out);
     } finally { stopTimer(); }
@@ -980,7 +997,7 @@ export function createDriver(d: DriverDeps): Driver {
     const rk = runKind(w);
     if (w.id.startsWith('status:')) d.status?.started(w.key);
     else if (isAuto(w.id)) d.auto?.started(w.key);
-    else if (w.id.startsWith('resolve:')) { const r = resolves.get(w.key.toLowerCase()); if (r?.orig) resolveOrigin.set(w.key.toLowerCase(), r.orig); resolves.delete(w.key.toLowerCase()); }
+    else if (w.id.startsWith('resolve:')) { resolveRuns.set(w.key.toLowerCase(), (resolveRuns.get(w.key.toLowerCase()) ?? 0) + 1); const r = resolves.get(w.key.toLowerCase()); if (r?.orig) resolveOrigin.set(w.key.toLowerCase(), r.orig); resolves.delete(w.key.toLowerCase()); }
     else if (w.id.startsWith('rerun:')) reruns.delete(w.key.toLowerCase());
     else if (w.id.startsWith('steps:')) { /* no request: the steps state holds it */ }
     else if (!w.id.startsWith('comment:') && !d.dispatcher.claim(w.id)) return;
@@ -1340,6 +1357,7 @@ export function createDriver(d: DriverDeps): Driver {
     },
     drain(on) { if (draining === on) return; draining = on; log(on ? 'driver.drain' : 'driver.drain.off', {}); emit(); },
     draining: () => draining,
+    autoOn: () => enabled(),
     setQuit(s) { if (JSON.stringify(s) === JSON.stringify(quitView)) return; quitView = s; emit(); },
     quitAction(a) { if (!quitView && !draining) return false; api.onQuitAction?.(a); return true; },
     pause() { paused = true; by = 'owner'; why = ''; trip = undefined; save(); log('driver.pause', {}); emit(); },
