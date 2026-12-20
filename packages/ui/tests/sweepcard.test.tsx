@@ -105,8 +105,8 @@ describe('the AI platform row of the Sweep card', () => {
       cleanup();
     }
     const card = await show(r.h, driver(r.h as never, { ...VIEW, enabled: false, state: 'off' }));
-    expect(within(auto(card)).getByRole('status')).toHaveTextContent('Off');
-    expect(within(auto(card)).getByRole('button', { name: 'Set up Auto-sweep' })).toBeInTheDocument();
+    expect(within(auto(card)).getByRole('status')).toHaveTextContent('Disabled');
+    expect(within(auto(card)).getByRole('button', { name: 'Start' })).toBeInTheDocument();
   });
   /** @req FR:reactor/sweep-driver/settings.card.runin */
   it('puts Run in in the Options group as a toggle of This Mac and Cloud with an icon each, and saves the default', async () => {
@@ -172,11 +172,11 @@ describe('the AI platform row of the Sweep card', () => {
     let out: Preflight = { ok: false, checks: [{ id: 'auth', ok: false, reason: 'Sign in to Claude Code.' }] };
     const r = rig({ preflight: vi.fn(async () => out) });
     const card = await show(r.h, driver(r.h as never, { ...VIEW, enabled: false, state: 'off' }));
-    await user.click(within(auto(card)).getByRole('button', { name: 'Set up Auto-sweep' }));
+    await user.click(within(auto(card)).getByRole('button', { name: 'Start' }));
     expect(await within(card).findByText(/^Cannot turn on: /)).toBeInTheDocument();
     expect(r.puts).not.toContainEqual({ 'queue.agent.auto': 'true' });
     out = { ok: true, checks: [] };
-    await user.click(within(auto(card)).getByRole('button', { name: 'Set up Auto-sweep' }));
+    await user.click(within(auto(card)).getByRole('button', { name: 'Start' }));
     await waitFor(() => expect(r.puts).toContainEqual({ 'queue.agent.auto': 'true' }));
   });
   /**

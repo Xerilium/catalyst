@@ -187,7 +187,7 @@ function StateMenu({ driver, state, close, mark = true, onSettings }: { driver: 
   const pause = item('pause', <Pause20Regular />, S.capPause, S.capPauseDesc, () => void driver.setPaused(true));
   const stop = item('stop', <Stop20Regular />, S.capStopSave, S.capStopSaveDesc, () => void driver.stopAndSave(), stopping);
   const start = item('start', <Play20Regular />, S.capStart, S.capStartDesc, () => void driver.setEnabled(true), noStart);
-  const check = item('check', <ArrowSync20Regular />, S.capRunNow, S.capRunNowDesc, () => void driver.sweepNow(), locked);
+  const check = item('check', <ArrowSync20Regular />, state === 'off' ? S.capRunOnce : S.capRunNow, S.capRunNowDesc, () => void driver.sweepNow(), locked);
   const root = useFlyoutRoot();
   const menuOf = (list: ReactElement[]) => (
     <Menu mountNode={root} positioning={menuPlace(root, 'below', 'start')}>
@@ -198,7 +198,7 @@ function StateMenu({ driver, state, close, mark = true, onSettings }: { driver: 
     </Menu>
   );
   const settings = onSettings ? [item('settings', <Settings20Regular />, S.capSettings, S.capSettingsDesc, () => { close(); onSettings(); })] : [];
-  const items = state === 'running' ? [pause, stop, check] : state === 'paused' || state === 'stopping' ? [resume, stop, check] : [start, check];
+  const items = state === 'running' ? [pause, stop, check] : state === 'paused' || state === 'stopping' ? [resume, stop, check] : [check, start];
   return menuOf([...items, ...settings]);
 }
 
@@ -301,7 +301,7 @@ export function AutoSweepRow({ driver, onSetup, inline = false }: { driver: Driv
     <div className={inline ? 'rx-capr rx-capgh' : 'rx-capr'}>
       {!inline && <span className="rx-capt">{S.capAutoRow}</span>}
       {state === 'off'
-        ? <span className="rx-capoff"><span className="rx-m" role="status">{S.capOffWord}</span>{onSetup && <Button size="small" appearance="subtle" onClick={onSetup}>{S.capSetupLink}</Button>}</span>
+        ? <span className="rx-capoff"><span className="rx-m" role="status">{S.capDisabled}</span>{onSetup && <Button size="small" appearance="subtle" onClick={onSetup}>{S.capStart}</Button>}</span>
         : <StateMenu driver={driver} state={state} close={() => undefined} mark={false} />}
     </div>
   );

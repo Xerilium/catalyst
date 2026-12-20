@@ -73,7 +73,7 @@ describe('the Sweep flyout layout', () => {
   });
 
   /** @req FR:reactor/sweep-driver/gauge.popover.pie */
-  it('shows Disabled in grey with a menu of Start and Run now while off', async () => {
+  it('shows Disabled in grey with a menu of Run once and Start while off', async () => {
     const user = userEvent.setup();
     await page(drive(view({ enabled: false, state: 'off' })));
     await user.click(await ring());
@@ -83,7 +83,7 @@ describe('the Sweep flyout layout', () => {
     expect(seg.querySelector('.rx-pie')).toBeNull();
     expect(seg.getAttribute('data-state')).toBe('off');
     await user.click(within(seg).getByRole('button', { name: /Disabled/ }));
-    expect((await screen.findAllByRole('menuitem')).map((i) => i.textContent)).toEqual(['Start', 'Run now', 'Settings']);
+    expect((await screen.findAllByRole('menuitem')).map((i) => i.textContent)).toEqual(['Run once', 'Start', 'Settings']);
   });
 
   /** @req FR:reactor/sweep-driver/gauge.popover.order @req FR:reactor/sweep-driver/gauge.popover.servers @req FR:reactor/sweep-driver/gauge.popover.checks */
@@ -476,7 +476,7 @@ describe('the Auto-sweep card', () => {
     await open();
     expect(screen.getAllByRole('heading', { level: 3 }).filter((h) => /Sweep|manager|Auto-sweep/i.test(h.textContent ?? '')).map((h) => h.textContent)).toEqual(['Sweep']);
     expect(screen.queryByRole('switch', { name: 'Sweep' })).toBeNull();
-    expect(within(screen.getByRole('region', { name: 'Sweep' }).querySelector('.rx-capr') as HTMLElement).getByRole('status')).toHaveTextContent('Off');
+    expect(within(screen.getByRole('region', { name: 'Sweep' }).querySelector('.rx-capr') as HTMLElement).getByRole('status')).toHaveTextContent('Disabled');
     expect(screen.getByTestId('limits-summary').textContent).toBe('3 sessions · 1 server · CPU 80% · Memory 85% · 3 retries');
     expect(screen.queryByRole('slider', { name: 'Max sessions' })).toBeNull();
     await limits(user);
@@ -501,7 +501,7 @@ describe('the Auto-sweep card', () => {
     expect(screen.queryByText('Not set up')).toBeNull();
     expect(screen.queryByRole('group', { name: 'Set up Auto-sweep' })).toBeNull();
     expect(r.puts).not.toContainEqual({ 'queue.agent.auto': 'true' });
-    await user.click(within(sweep.querySelector('.rx-capr') as HTMLElement).getByRole('button', { name: 'Set up Auto-sweep' }));
+    await user.click(within(sweep.querySelector('.rx-capr') as HTMLElement).getByRole('button', { name: 'Start' }));
     await waitFor(() => expect(r.puts).toContainEqual({ 'queue.agent.auto': 'true' }));
     expect(screen.queryByRole('dialog')).toBeNull();
   });
@@ -613,10 +613,10 @@ describe('the check before Auto-sweep turns on', () => {
     };
     render(<SettingsView host={h as never} onDone={() => undefined} />);
     await screen.findByRole('heading', { level: 3, name: 'Sweep' });
-    const turnOn = async () => { await user.click(await screen.findByRole('button', { name: 'Set up Auto-sweep' })); };
+    const turnOn = async () => { await user.click(await screen.findByRole('button', { name: 'Start' })); };
     await turnOn();
     expect(await screen.findByText("Cannot turn on: You are not signed in to Claude Code. In a terminal, run `claude auth login`.")).toBeTruthy();
-    expect(screen.getByRole('region', { name: 'Sweep' }).querySelector('.rx-capr [role=status]')).toHaveTextContent('Off');
+    expect(screen.getByRole('region', { name: 'Sweep' }).querySelector('.rx-capr [role=status]')).toHaveTextContent('Disabled');
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.queryByRole('group', { name: 'Set up Auto-sweep' })).toBeNull();
     expect(puts).not.toContainEqual({ 'queue.agent.auto': 'true' });
@@ -877,7 +877,6 @@ describe('controls that cannot work are off with a reason', () => {
     render(<SettingsView host={h as never} onDone={() => undefined} />);
     await screen.findByRole('heading', { level: 3, name: 'Sweep' });
     expect(screen.queryByText(/manager/i)).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Change folder' })).toBeNull();
     expect(h.manager).not.toHaveBeenCalled();
   });
@@ -1507,9 +1506,9 @@ describe('the flyout Auto control by state', () => {
     expect(seg.querySelector('.rx-asa')!.textContent).toBe('Auto');
   });
   /** @req FR:reactor/sweep-driver/status.menu */
-  it('2: disabled and signed in shows Disabled with Start, Run now, and Settings enabled', async () => {
+  it('2: disabled and signed in shows Disabled with Run once, Start, and Settings enabled', async () => {
     const { user, seg } = await open(view({ enabled: false, state: 'off' }));
-    expect(enabled(await menu(user, seg, /Disabled/))).toEqual({ Start: true, 'Run now': true, Settings: true });
+    expect(enabled(await menu(user, seg, /Disabled/))).toEqual({ 'Run once': true, Start: true, Settings: true });
   });
   /**
    * @req FR:reactor/sweep-driver/status.menu

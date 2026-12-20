@@ -721,6 +721,7 @@ export const EN = {
   capSettings: 'Settings',
   capSettingsDesc: 'Open the Sweep settings.',
   capRunNow: 'Run now',
+  capRunOnce: 'Run once',
   capRunNowDesc: 'Look for work now, without waiting for the next sweep.',
   capDisabled: 'Disabled',
   capAuto: 'Auto',

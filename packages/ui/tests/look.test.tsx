@@ -164,3 +164,15 @@ describe('rail polish', () => {
     for (const s of ['.rx-capst {', '.rx-trip {', '.rx-urx {', '.rx-px {']) expect(rule(s)).not.toMatch(/border-radius: \d/);
   });
 });
+
+describe('popover mount roots', () => {
+  /** Fluent mounts menus and popovers in a root that has pointer-events none; its children must turn them back on, or the menu is dead. @req FR:reactor/sweep-driver/gauge.popover.state */
+  it('turns pointer events back on for the children of every pointer-events none mount root', () => {
+    const all = sources.filter(([f]) => f.endsWith('.css')).map(([, c]) => c).join('\n');
+    for (const root of ['.rx-flyroot', '.rx-layer']) {
+      const none = new RegExp('(^|\\n)' + root.replace('.', '\\.') + ' \\{[^}]*pointer-events: none');
+      expect(all).toMatch(none);
+      expect(all, `${root} children must take pointer events`).toMatch(new RegExp(root.replace('.', '\\.') + ' > \\* \\{[^}]*pointer-events: auto'));
+    }
+  });
+});

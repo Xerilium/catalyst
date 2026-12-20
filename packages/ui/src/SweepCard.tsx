@@ -167,7 +167,7 @@ function Platform({ host, driver, values, save, testing, onTest, onLimits, auto 
       </div>
       {driver
         ? null
-        : <div className="rx-capr"><span className="rx-capt">{S.capAutoRow}</span><span className="rx-capoff"><span className="rx-m" role="status">{on ? S.capRunning : S.capOffWord}</span>{!on && <Button size="small" appearance="subtle" onClick={() => void turn(true)}>{S.capSetupLink}</Button>}</span></div>}
+        : <div className="rx-capr"><span className="rx-capt">{S.capAutoRow}</span><span className="rx-capoff"><span className="rx-m" role="status">{on ? S.capRunning : S.capDisabled}</span>{!on && <Button size="small" appearance="subtle" onClick={() => void turn(true)}>{S.capStart}</Button>}</span></div>}
       {why && <p className="rx-srow rx-err" role="alert">{t('sAutoCantTurnOn', { reason: why })}</p>}
       {paused && driver?.resumeBlock && <div className="rx-srow"><span className="rx-grow rx-err" role="status">{t('tripBlocked', { reason: driver.resumeBlock })}</span><Button size="small" appearance="subtle" icon={<ArrowSync16Regular />} onClick={() => void driver.recheck()}>{S.tripRecheck}</Button></div>}
       <ErrorFlyout open={fixing} onClose={() => setFixing(false)} title={v?.block?.label ?? S.sAiErrTitle} error={v?.block?.fix ?? S.sFixClaudeText} what={v?.block?.label ?? S.sAiErrTitle}><p className="rx-err" role="alert">{v?.block?.fix ?? S.sFixClaudeText}</p></ErrorFlyout>
