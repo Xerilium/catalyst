@@ -129,6 +129,10 @@
         "updatedAt": "2026-11-11T11:00:00Z",
         "head": "abc1234def",
         "talk": 1,
+        "liveTest": {
+          "steps": [],
+          "done": false
+        },
         "mine": true,
         "latest": true
       }
