@@ -437,9 +437,9 @@ describe('actions', () => {
     // Release holds the flags in a submenu; open it so every item is listed.
     const rel = screen.queryByRole('menuitem', { name: 'Importance' });
     if (rel) await user.click(rel);
-    return screen.getAllByRole('menuitem');
+    return [...screen.getAllByRole('menuitem'), ...screen.queryAllByRole('menuitemradio')];
   };
-  const choose = async (user: ReturnType<typeof userEvent.setup>, n: number, name: RegExp | string) => { await menu(user, n); await user.click(screen.getByRole('menuitem', { name })); };
+  const choose = async (user: ReturnType<typeof userEvent.setup>, n: number, name: RegExp | string) => { await menu(user, n); await user.click(screen.queryByRole('menuitem', { name }) ?? screen.getByRole('menuitemradio', { name })); };
   /**
    * @req FR:reactor/board-page/act.select
    * @req FR:reactor/board-page/act.select.kinds
@@ -482,12 +482,12 @@ describe('actions', () => {
     expect(screen.queryByRole('menuitem', { name: 'Done' })).toBeNull();
     const rel = screen.getByRole('menuitem', { name: 'Importance' });
     expect(rel).toHaveAttribute('aria-haspopup', 'menu');
-    expect(screen.queryByRole('menuitem', { name: 'Blocker' })).toBeNull();
+    expect(screen.queryByRole('menuitemradio', { name: 'Blocker' })).toBeNull();
     rel.focus();
     await user.keyboard('{ArrowRight}');
-    expect(await screen.findByRole('menuitem', { name: 'Blocker' })).toBeInTheDocument();
+    expect(await screen.findByRole('menuitemradio', { name: 'Blocker' })).toBeInTheDocument();
     await user.keyboard('{ArrowLeft}');
-    await waitFor(() => expect(screen.queryByRole('menuitem', { name: 'Blocker' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('menuitemradio', { name: 'Blocker' })).toBeNull());
     await user.keyboard('{Escape}');
   });
   /** @req FR:reactor/board-page/act.select.bar.keys */
@@ -603,9 +603,9 @@ describe('actions', () => {
     const setAction = vi.fn(async () => undefined);
     await show(host(list([mk(1, 'approval', { labelActions: ['blocker', 'priority', 'stretch'] }, { flags: ['blocker'] })]), { actions: vi.fn(async () => saved()), setAction, setComment: vi.fn(async () => undefined) }));
     await menu(user, 1);
-    expect(await screen.findByRole('menuitem', { name: 'Blocker' })).toHaveAttribute('aria-current', 'true');
-    expect(screen.getByRole('menuitem', { name: 'Priority' })).not.toHaveAttribute('aria-current');
-    await user.click(screen.getByRole('menuitem', { name: 'Priority' }));
+    expect(await screen.findByRole('menuitemradio', { name: 'Blocker' })).toBeChecked();
+    expect(screen.getByRole('menuitemradio', { name: 'Priority' })).not.toBeChecked();
+    await user.click(screen.getByRole('menuitemradio', { name: 'Priority' }));
     expect(setAction).toHaveBeenCalledWith(expect.stringContaining('#1'), { kind: 'priority', op: 'add', replaces: 'blocker' });
   });
   /** @req FR:reactor/board-page/act.select.importance */
@@ -614,7 +614,7 @@ describe('actions', () => {
     const setAction = vi.fn(async () => undefined);
     await show(host(list([mk(1, 'approval', { labelActions: ['blocker', 'priority', 'stretch'] }, { flags: ['blocker'] })]), { actions: vi.fn(async () => saved()), setAction, setComment: vi.fn(async () => undefined) }));
     await menu(user, 1);
-    await user.click(await screen.findByRole('menuitem', { name: 'Blocker' }));
+    await user.click(await screen.findByRole('menuitemradio', { name: 'Blocker' }));
     expect(setAction).toHaveBeenCalledWith(expect.stringContaining('#1'), { kind: 'blocker', op: 'remove' });
   });
   /** @req FR:reactor/board-page/act.select.importance.state */
@@ -622,10 +622,25 @@ describe('actions', () => {
     const user = userEvent.setup();
     await show(host(list([mk(1, 'approval', { labelActions: ['blocker', 'priority', 'stretch'] }, { flags: ['priority'] })]), { actions: vi.fn(async () => saved()), setAction: vi.fn(async () => undefined), setComment: vi.fn(async () => undefined) }));
     await menu(user, 1);
-    expect(await screen.findByRole('menuitem', { name: 'Priority' })).toHaveAttribute('data-radio', 'on');
-    expect(screen.getByRole('menuitem', { name: 'Blocker' })).toHaveAttribute('data-radio', 'off');
-    expect(screen.getByRole('menuitem', { name: 'Stretch' })).toHaveAttribute('data-radio', 'off');
+    expect(await screen.findByRole('menuitemradio', { name: 'Priority' })).toHaveAttribute('data-radio', 'on');
+    expect(screen.getByRole('menuitemradio', { name: 'Blocker' })).toHaveAttribute('data-radio', 'off');
+    expect(screen.getByRole('menuitemradio', { name: 'Stretch' })).toHaveAttribute('data-radio', 'off');
     expect(screen.getByRole('menuitem', { name: 'Importance' })).toHaveAttribute('data-importance', 'priority');
+    expect(screen.getByRole('menuitemradio', { name: 'Priority' })).toBeChecked();
+    for (const n of ['Blocker', 'Priority', 'Stretch']) expect(screen.getByRole('menuitemradio', { name: n }).querySelector('svg'), n).toBeTruthy();
+  });
+  /** @req FR:reactor/board-page/act.select.importance.state */
+  it('keeps the action menu open while the pointer moves into the Importance submenu, and a click on a choice still sets it', async () => {
+    const user = userEvent.setup();
+    const setAction = vi.fn(async () => undefined);
+    await show(host(list([mk(1, 'approval', { labelActions: ['blocker', 'priority', 'stretch'] })]), { actions: vi.fn(async () => saved()), setAction } as never));
+    await menu(user, 1);
+    await user.hover(await screen.findByRole('menuitem', { name: 'Importance' }));
+    const item = await screen.findByRole('menuitemradio', { name: 'Stretch' });
+    await user.hover(item);
+    expect(screen.getByRole('menuitem', { name: 'Importance' })).toBeInTheDocument();
+    await user.click(item);
+    expect(setAction).toHaveBeenCalled();
   });
   /** @req FR:reactor/board-page/act.select.importance.state */
   it('shows the flag on the Importance item only while none is set', async () => {

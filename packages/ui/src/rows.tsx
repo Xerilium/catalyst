@@ -3,7 +3,7 @@
  */
 import { createContext, useRef, type KeyboardEvent, useContext, useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 import { ACTION_ICON, ACTION_KINDS, FLAG_KINDS, LABEL_ACTION_KINDS, isNeedsMe, type ActionKind, type LabelActionKind, type FlagKind, type GroupId, type ParentId, type QueueRow, type RowDetail } from '@xerilium/catalyst-queue/schema';
-import { ErrorCircle16Filled, RadioButton16Filled, RadioButton16Regular, Rocket16Filled, Rocket16Regular, Star16Filled, Beaker16Regular, Bot16Regular, Broom16Regular, Checkmark16Regular, Comment16Regular, CommentEdit16Regular, DataUsage16Regular, Dismiss16Regular, Eye16Regular, Flag16Regular, Flash16Regular, Hourglass16Regular, Open16Regular, Person16Regular, Settings16Regular, Prohibited16Regular, Star16Regular, ThumbLike16Regular, Wand16Regular, ArrowClockwise16Regular, ErrorCircle16Regular, Button, ChevronRight16Regular, ClockAlarm16Regular, ArrowSyncDismiss16Regular, InfoBalloon, InfoLabel, Link, Spinner, MoreHorizontal16Regular, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, Textarea } from './genesis';
+import { ErrorCircle16Filled, MenuItemRadio, Rocket16Filled, Rocket16Regular, Star16Filled, Beaker16Regular, Bot16Regular, Broom16Regular, Checkmark16Regular, Comment16Regular, CommentEdit16Regular, DataUsage16Regular, Dismiss16Regular, Eye16Regular, Flag16Regular, Flash16Regular, Hourglass16Regular, Open16Regular, Person16Regular, Settings16Regular, Prohibited16Regular, Star16Regular, ThumbLike16Regular, Wand16Regular, ArrowClockwise16Regular, ErrorCircle16Regular, Button, ChevronRight16Regular, ClockAlarm16Regular, ArrowSyncDismiss16Regular, InfoBalloon, InfoLabel, Link, Spinner, MoreHorizontal16Regular, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, Textarea } from './genesis';
 import type { OpenOptions } from './pane';
 import { compactCount, fieldLines } from './format';
 import { Inline, Markdown } from './markdown';
@@ -335,7 +335,8 @@ function ActionMenu({ kind, labels, flags = [], busy, hasComment, open, onOpen, 
   const listItem = (k: ActionKind) => {
     if (FLAG_ITEMS.includes(k)) {
       const on = flags.includes(k as FlagKind);
-      return <MenuItem key={k} aria-current={on || undefined} data-checked={on || undefined} data-radio={on ? 'on' : 'off'} icon={on ? <RadioButton16Filled /> : <RadioButton16Regular />} title={on ? S.relClear : actionHint(k)} disabled={!!busy} onClick={() => onPick(k)}>{S[`rel_${k}` as 'rel_blocker']}</MenuItem>;
+      const Icon = k === 'blocker' ? (on ? ErrorCircle16Filled : ErrorCircle16Regular) : k === 'priority' ? (on ? Star16Filled : Star16Regular) : (on ? Rocket16Filled : Rocket16Regular);
+      return <MenuItemRadio key={k} name="importance" value={k} icon={<Icon aria-hidden />} data-radio={on ? 'on' : 'off'} title={on ? S.relClear : actionHint(k)} disabled={!!busy} onClick={() => onPick(k)}>{S[`rel_${k}` as 'rel_blocker']}</MenuItemRadio>;
     }
     if (k === 'live' && flags.includes('live')) return <MenuItem key={k} icon={<Dismiss16Regular />} title={actionHint(k)} disabled={!!busy} onClick={() => onPick(k)}>{S.act_unlive}</MenuItem>;
     return <MenuItem key={k} icon={<KindIcon kind={k} />} title={actionHint(k)} disabled={!!busy} onClick={() => onPick(k)}>{actionName(k)}</MenuItem>;
@@ -358,7 +359,7 @@ function ActionMenu({ kind, labels, flags = [], busy, hasComment, open, onOpen, 
   const ImportanceIcon = importance === 'blocker' ? ErrorCircle16Filled : importance === 'priority' ? Star16Filled : importance === 'stretch' ? Rocket16Filled : Flag16Regular;
   const list = [has('live') && 'live', has('assist') && 'assist', flagKinds.length > 0 && 'flag'].filter(Boolean) as ('live' | 'assist' | 'flag')[];
   return (
-    <Menu open={open} onOpenChange={(_, d) => onOpen(d.open)} mountNode={column} positioning={menuPlace(column, 'below', 'end')}>
+    <Menu open={open} onOpenChange={(_, d) => { if (!d.open && /MouseLeave/.test(String(d.type))) return; onOpen(d.open); }} mountNode={column} positioning={menuPlace(column, 'below', 'end')}>
       <MenuTrigger disableButtonEnhancement>
         <Button size="small" appearance="subtle" className="rx-act" data-on={kind || hasComment || undefined} data-busy={busy || undefined} aria-busy={!!busy || undefined} aria-label={busy ? S.actBusy : S.actionLabel} title={busy ? S.actBusy : S.actionTitle} icon={busy ? <Hourglass16Regular /> : kind ? <KindIcon kind={kind} /> : <MoreHorizontal16Regular />} data-kind={kind || undefined} />
       </MenuTrigger>
@@ -374,7 +375,7 @@ function ActionMenu({ kind, labels, flags = [], busy, hasComment, open, onOpen, 
                   <MenuItem icon={<ImportanceIcon aria-hidden />} data-importance={importance ?? 'none'} aria-description={S.releaseHint} disabled={!!busy}>{S.act_release}</MenuItem>
                 </MenuTrigger>
                 <MenuPopover className="rx-menu">
-                  <MenuList>{flagKinds.map((r) => listItem(r))}{importance && <><MenuDivider /><MenuItem icon={<Dismiss16Regular />} disabled={!!busy} onClick={() => onPick(importance)}>{S.relRemove}</MenuItem></>}</MenuList>
+                  <MenuList checkedValues={{ importance: importance ? [importance] : [] }}>{flagKinds.map((r) => listItem(r))}{importance && <><MenuDivider /><MenuItem icon={<Dismiss16Regular />} disabled={!!busy} onClick={() => onPick(importance)}>{S.relRemove}</MenuItem></>}</MenuList>
                 </MenuPopover>
               </Menu>
             )
