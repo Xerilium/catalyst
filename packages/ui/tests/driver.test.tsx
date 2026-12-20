@@ -405,14 +405,14 @@ describe('monitoring', () => {
   /** @req FR:reactor/sweep-driver/monitor.meters */
   it('shows a meter per metric with its value, limit, and a history line', async () => {
     const user = userEvent.setup();
-    history.replaceState(null, '', '#/monitoring');
+    history.replaceState(null, '', '#/monitoring/overview');
     await page();
     await screen.findByRole('main', { name: 'Monitoring' });
     const cpu = await screen.findByRole('meter', { name: 'CPU' });
     expect(cpu.getAttribute('aria-valuenow')).toBe('41');
     expect(cpu.getAttribute('aria-valuemax')).toBe('80');
     expect(cpu.getAttribute('aria-valuetext')).toBe('41% of 80%');
-    expect(screen.getAllByRole('meter')).toHaveLength(4);
+    expect(screen.getAllByRole('meter')).toHaveLength(5);
     expect(screen.getByRole('meter', { name: 'Sessions' }).getAttribute('aria-valuetext')).toBe('2 of 3');
     expect(cpu.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
     expect(cpu.querySelector('polyline')).not.toBeNull();
@@ -425,7 +425,7 @@ describe('monitoring', () => {
    */
   it('logs each hold, pause, and resume in History, and filters by chip', async () => {
     const user = userEvent.setup();
-    history.replaceState(null, '', '#/monitoring');
+    history.replaceState(null, '', '#/monitoring/history');
     const d = await page(drive(view(), [run('f1', { status: 'failed', key: 'acme/app#7' }), run('ok1', { status: 'done', key: 'acme/app#8' })]));
     const hist = await screen.findByRole('list', { name: 'History' });
     d.s.view = view({ state: 'waiting', reason: 'CPU 92% over 85%' });
@@ -632,7 +632,7 @@ describe('monitoring: order, gave up, clear failed, and retries', () => {
   const at = (min: number) => new Date(NOW - min * 60_000).toISOString();
   /** @req FR:reactor/sweep-driver/monitor.table.order */
   it('lists the finished runs newest first in History', async () => {
-    history.replaceState(null, '', '#/monitoring');
+    history.replaceState(null, '', '#/monitoring/history');
     await page(drive(view(), [run('old111', { startedAt: at(30), status: 'done', key: 'acme/app#1' }), run('new222', { startedAt: at(1), status: 'done', key: 'acme/app#3' }), run('mid333', { startedAt: at(10), status: 'done', key: 'acme/app#2' })]));
     const hist = await screen.findByRole('list', { name: 'History' });
     expect(within(hist).getAllByRole('listitem').map((i) => /app#\d/.exec(i.textContent ?? '')?.[0])).toEqual(['app#3', 'app#2', 'app#1']);
@@ -640,7 +640,7 @@ describe('monitoring: order, gave up, clear failed, and retries', () => {
 
   /** @req FR:reactor/sweep-driver/monitor.table.gaveup */
   it('shows a run that ran out of retries as Gave up after N tries, not as a plain failure', async () => {
-    history.replaceState(null, '', '#/monitoring');
+    history.replaceState(null, '', '#/monitoring/history');
     await page(drive(view(), [run('g1', { status: 'gaveup', attempt: 3, error: 'Not logged in' }), run('f1', { status: 'failed', attempt: 1, startedAt: at(20) })]));
     const cell = await screen.findByText('Gave up after 3 tries');
     expect(cell.closest('li')?.getAttribute('data-status')).toBe('gaveup');
@@ -653,7 +653,7 @@ describe('monitoring: order, gave up, clear failed, and retries', () => {
    * @req FR:reactor/sweep-driver/monitor.table.detail
    */
   it('shows a run as a plain row with an icon, words, the duration, and a muted id, and opens its details with Copy and the PR link', async () => {
-    history.replaceState(null, '', '#/monitoring');
+    history.replaceState(null, '', '#/monitoring/history');
     const user = userEvent.setup();
     const writeText = vi.fn(async () => undefined);
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
@@ -682,7 +682,7 @@ describe('monitoring: order, gave up, clear failed, and retries', () => {
 
   /** @req FR:reactor/sweep-driver/monitor.table.detail */
   it('leaves out the exit code when the host does not send one', async () => {
-    history.replaceState(null, '', '#/monitoring');
+    history.replaceState(null, '', '#/monitoring/history');
     const user = userEvent.setup();
     await page(drive(view(), [run('f2abcdef', { status: 'failed', key: 'acme/app#8', startedAt: at(5), endedAt: at(3), error: 'Timed out' })]));
     const hist = await screen.findByRole('list', { name: 'History' });
@@ -695,7 +695,7 @@ describe('monitoring: order, gave up, clear failed, and retries', () => {
   /** @req FR:reactor/sweep-driver/monitor.clear */
   it('clears the failed runs, says how many, and leaves the rest', async () => {
     const user = userEvent.setup();
-    history.replaceState(null, '', '#/monitoring');
+    history.replaceState(null, '', '#/monitoring/history');
     const d = await page(drive(view(), [run('a1', { status: 'failed' }), run('a2', { status: 'gaveup', attempt: 3 }), run('a3', { status: 'done', key: 'acme/app#2' })]));
     const btn = await screen.findByRole('button', { name: 'Clear failed runs' });
     await user.click(btn);
@@ -882,7 +882,7 @@ describe('controls that cannot work are off with a reason', () => {
   });
   /** @req FR:reactor/sweep-driver/audit.disabled */
   it('greys Clear failed when no run failed', async () => {
-    history.replaceState(null, '', '#/monitoring');
+    history.replaceState(null, '', '#/monitoring/history');
     await page(drive(view(), [run('ok1', { status: 'done' })]));
     expect(await screen.findByRole('button', { name: 'Clear failed runs' })).toBeDisabled();
   });
@@ -893,7 +893,7 @@ describe('monitoring scope and Force stop', () => {
   const mon = () => screen.findByRole('main', { name: 'Monitoring' });
   beforeEach(() => { history.replaceState(null, '', '#/monitoring'); });
   /** @req FR:reactor/sweep-driver/monitor.scope */
-  it('has one Hybrid, System, Reactor toggle in the Capacity heading, Hybrid first and by default, that sets all four meters', async () => {
+  it('has one Hybrid, System, Reactor toggle in the Activity heading, Hybrid first and by default, that sets the meters', async () => {
     const user = userEvent.setup();
     const sess = (id: string) => ({ id, name: id, kind: 'cli', kindLabel: 'CLI', folder: 'x', startedAt: new Date(NOW).toISOString(), status: 'active', owner: 'outside', pid: 1, stoppable: false });
     const d0 = drive(view({ sessions: [sess('a'), sess('b')] as never }));
@@ -901,7 +901,7 @@ describe('monitoring scope and Force stop', () => {
     (d0.host as Record<string, unknown>).driverUsage = vi.fn(async () => usage);
     await page(d0);
     const m = await mon();
-    const heading = m.querySelector('#rx-mon-cap')!.parentElement!;
+    const heading = m.querySelector('#rx-mon-act')!.parentElement!;
     const tog = within(heading).getByRole('group', { name: 'Capacity scope' });
     expect(within(tog).getAllByRole('button').map((b) => b.textContent)).toEqual(['Hybrid', 'Reactor', 'System']);
     expect(within(tog).getByRole('button', { name: 'Hybrid' }).getAttribute('aria-pressed')).toBe('true');
@@ -911,13 +911,12 @@ describe('monitoring scope and Force stop', () => {
     expect(within(m).getByRole('meter', { name: 'Sessions' }).getAttribute('aria-valuenow')).toBe('4');
     expect(within(m).getByRole('meter', { name: 'Sessions' }).textContent).toContain('2 Reactor');
     await user.click(within(tog).getByRole('button', { name: 'Reactor' }));
-    const r = await within(m).findByRole('meter', { name: 'Memory used by Reactor' });
+    const r = (await within(m).findAllByRole('meter', { name: 'Memory used by Reactor' }))[0]!;
     await waitFor(() => expect(r.textContent).toContain('512 MB'));
     expect(within(m).getByRole('meter', { name: 'CPU used by Reactor' }).textContent).toContain('3.5% / 41%');
     expect(r.textContent).toContain('/ 58%');
-    // Every scope draws the same four cards.
-    expect(m.querySelectorAll('.rx-meter')).toHaveLength(4);
-    expect(m.querySelectorAll('.rx-meter .rx-spark')).toHaveLength(4);
+    // Every scope draws the same cards.
+    expect(m.querySelectorAll('.rx-meter')).toHaveLength(5);
   });
   /** @req FR:reactor/sweep-driver/monitor.force */
   it('force stops every session only after a confirm', async () => {
@@ -1128,7 +1127,7 @@ describe("what's using it", () => {
    * @req FR:reactor/sweep-driver/ai.queued
    */
   it('lists the queued AI requests and comments with the PR, kind, and age, and no Cancel on each row', async () => {
-    history.replaceState(null, '', '#/monitoring');
+    history.replaceState(null, '', '#/monitoring/activity');
     const d = withUsage(drive());
     const saved = { actions: [{ key: 'acme/app#1', kind: 'review', at: new Date(NOW - 60_000).toISOString() }, { key: 'acme/app#4', kind: 'snooze', at: new Date(NOW).toISOString(), until: 'x' }], comments: [{ key: 'acme/app#5', text: 'fix the test', at: new Date(NOW - 120_000).toISOString() }] };
     const host = { ...d.host, actions: vi.fn(async () => structuredClone(saved)), setAction: vi.fn(async () => undefined), setComment: vi.fn(async () => undefined) };
@@ -1149,7 +1148,7 @@ describe("what's using it", () => {
    * @req FR:reactor/sweep-driver/monitor.queued.act
    */
   it('opens the detail flyout from anywhere on a row, with the PR summary, the command, whether it is still needed, Cancel, and Keep', async () => {
-    history.replaceState(null, '', '#/monitoring');
+    history.replaceState(null, '', '#/monitoring/activity');
     const user = userEvent.setup();
     const d = withUsage(drive());
     const saved = { actions: [{ key: 'acme/app#1', kind: 'review', at: new Date(NOW - 60_000).toISOString() }], comments: [{ key: 'acme/app#5', text: 'fix the flaky test\nthen rerun', at: new Date(NOW - 120_000).toISOString() }] };

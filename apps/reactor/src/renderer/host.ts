@@ -130,6 +130,7 @@ export function httpHost(): ReactorHost {
     async driver() { const res = await fetch('/api/driver'); if (!res.ok) await fail(res); return (await res.json()) as DriverView; },
     async pauseDriver(paused) { const res = await fetch(`/api/driver/${paused ? 'pause' : 'resume'}`, { method: 'POST' }); if (!res.ok) await fail(res); const now = await fetch('/api/driver'); if (!now.ok) await fail(now); return (await now.json()) as DriverView; },
     /** @req FR:reactor/sweep-driver/drain.banner */
+    async talkToAgent(runId) { const res = await fetch('/api/driver/desktop', { method: 'POST', body: JSON.stringify({ runId }) }); if (!res.ok) await fail(res); },
     async quitDriver(action) { const res = await fetch('/api/driver/quit', { method: 'POST', body: JSON.stringify({ action }) }); if (!res.ok && res.status !== 409) await fail(res); },
     async drainDriver(on) { const res = await fetch('/api/driver/drain', { method: 'POST', body: JSON.stringify({ on }) }); if (!res.ok) await fail(res); },
     /** @req FR:reactor/board-page/row.ack.dismiss */
@@ -141,7 +142,7 @@ export function httpHost(): ReactorHost {
     async forceStop() { const res = await fetch('/api/driver/force-stop', { method: 'POST' }); if (!res.ok) await fail(res); const now = await fetch('/api/driver'); if (!now.ok) await fail(now); return (await now.json()) as DriverView; },
     /** @req FR:reactor/github-connection/poll.view */
     async polling() { const res = await fetch('/api/polling'); if (!res.ok) await fail(res); return (await res.json()) as PollView; },
-    async driverUsage() { const res = await fetch('/api/driver/usage'); if (!res.ok) await fail(res); return (await res.json()) as Usage; },
+    async driverUsage(top?: number) { const res = await fetch(top ? `/api/driver/usage?top=${top}` : '/api/driver/usage'); if (!res.ok) await fail(res); return (await res.json()) as Usage; },
     async runs() { const res = await fetch('/api/runs'); if (!res.ok) await fail(res); return (await res.json()) as Run[]; },
     async preflight() { const res = await fetch('/api/driver/preflight'); if (!res.ok) await fail(res); return (await res.json()) as Preflight; },
     // The AI test. @req FR:reactor/sweep-driver/verify.@http

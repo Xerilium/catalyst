@@ -95,4 +95,4 @@ export function InfoBalloon({ text, more, label }: { text: string; more: InfoMor
     </span>
   );
 }
-export { Broom20Regular, Bot20Regular, ClipboardTaskListLtr20Regular } from '@fluentui/react-icons';
+export { Chat16Regular, Broom20Regular, Bot20Regular, ClipboardTaskListLtr20Regular } from '@fluentui/react-icons';

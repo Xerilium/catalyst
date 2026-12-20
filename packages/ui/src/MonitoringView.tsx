@@ -1,7 +1,9 @@
 /**
  * Monitoring, in the window in place of the board, in one column: the stop card, Capacity, Queued for AI, Sessions, Servers, History, and GitHub checks. Each detail opens in the full-height flyout.
  */
-import { SecondaryToggle } from './toggles';
+import { PrimaryToggle, SecondaryToggle } from './toggles';
+
+type Tab = 'overview' | 'activity' | 'github' | 'system' | 'history';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { QueueRow } from '@xerilium/catalyst-queue/schema';
 import { ArrowSync16Regular, Broom16Regular, Button, ArrowClockwise16Regular, Comment16Regular, Checkmark16Regular, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Save16Regular, CheckmarkCircle16Regular, Circle16Regular, ClockAlarm16Regular, Copy16Regular, Dismiss16Regular, Link, DismissCircle16Regular, ErrorCircle16Regular, InfoLabel, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, MoreHorizontal16Regular, Open16Regular, PauseCircle16Regular, Settings16Regular, Stop16Filled, ToggleButton } from './genesis';
@@ -69,103 +71,93 @@ function ScopeToggle({ value, onChange }: { value: Scope; onChange: (v: Scope) =
   );
 }
 
-/**
- * Capacity: the four meters with no card around them, and `See details`, with no icon, directly under the CPU meter and under the Memory meter.
- * @req FR:reactor/sweep-driver/monitor.meters
- * @req FR:reactor/sweep-driver/monitor.order
- * @req FR:reactor/sweep-driver/monitor.usage
- */
-function CapacitySection({ driver, onDetails }: { driver: Driver; onDetails: (kind: 'cpu' | 'mem') => void }) {
+/** The seconds or minutes until a reset, as "12 min" or "40 sec". @req FR:reactor/sweep-driver/monitor.github */
+const resetIn = (iso: string | undefined, now: number): string | undefined => {
+  if (!iso) return undefined;
+  const s = Math.max(0, Math.round((Date.parse(iso) - now) / 1000));
+  if (Number.isNaN(s)) return undefined;
+  return s < 60 ? `${s} sec` : `${Math.ceil(s / 60)} min`;
+};
+const num = (n: number) => n.toLocaleString('en-US');
+
+/** The meter cards of a scope: Hybrid counts Reactor and outside work, System counts everything, Reactor shows the app. @req FR:reactor/sweep-driver/monitor.scope */
+function useMeterCards(driver: Driver, scope: Scope, usage: Usage | null) {
   const { view, history } = driver;
-  const [scope, setScope] = useState<Scope>('hybrid');
-  const [usage, setUsage] = useState<Usage | null>(null);
-  const ref = useRef(driver);
-  ref.current = driver;
-  useEffect(() => {
-    if (scope !== 'reactor') return;
-    const get = () => { void ref.current.readUsage().then((u) => { if (u) setUsage(u); }); };
-    get();
-    const id = setInterval(get, POLL_MS);
-    return () => clearInterval(id);
-  }, [scope]);
   const outside = (k: 'sessions' | 'servers') => (view?.[k] ?? []).filter((x) => x.owner === 'outside').length;
   const reactor = usage?.reactor;
   const reactorCpu = reactor?.parts.some((p) => p.cpu !== undefined) ? Math.round(reactor.parts.reduce((n, p) => n + (p.cpu ?? 0), 0) * 10) / 10 : undefined;
   const machineMB = view?.scoped?.totals?.memMB;
-  // The Reactor scope shows the app against the current figure of the machine, in the same card as the other scopes. @req FR:reactor/sweep-driver/monitor.scope
-  const ofSystem = (k: 'cpu' | 'mem', m: Meter): { value: string; limit: string } => ({
-    value: k === 'cpu' ? (reactorCpu !== undefined ? `${reactorCpu}%` : '–') : reactor ? (machineMB ? `${Math.round((reactor.totalMB / machineMB) * 1000) / 10}%` : memText(reactor.totalMB)) : '–',
-    limit: `${Math.round(m.used)}%`,
-  });
-  const meter = (k: MeterKind) => {
+  return (k: MeterKind) => {
     const m = view?.capacity.meters.find((x) => x.kind === k);
     if (!m) return null;
     if ((k === 'cpu' || k === 'mem') && scope === 'reactor') {
-      const r = ofSystem(k, m);
-      return <MeterCard key={k} name={S[NAMES[k]]} aria={t('monReactorOf', { name: S[NAMES[k]] })} meter={m} history={history[k]} value={r.value} limit={r.limit} />;
+      const value = k === 'cpu' ? (reactorCpu !== undefined ? `${reactorCpu}%` : '–') : reactor ? (machineMB ? `${Math.round((reactor.totalMB / machineMB) * 1000) / 10}%` : memText(reactor.totalMB)) : '–';
+      return <MeterCard key={k} name={S[NAMES[k]]} aria={t('monReactorOf', { name: S[NAMES[k]] })} meter={m} history={history[k]} value={value} limit={`${Math.round(m.used)}%`} />;
     }
     const out = k === 'sessions' || k === 'servers' ? outside(k) : 0;
-    // Hybrid puts the outside count on the row of the numbers; System counts all of them with the Reactor share under. @req FR:reactor/sweep-driver/monitor.scope
     const extra = scope === 'hybrid' && out > 0 ? { text: `+${out}`, tip: t('monOutsideTip', { n: out }) } : scope === 'system' && (k === 'sessions' || k === 'servers') ? { text: t('monReactorCount', { n: m.used }), tip: t('monReactorCount', { n: m.used }) } : undefined;
     const noMax = scope === 'system' && (k === 'sessions' || k === 'servers');
     return <MeterCard key={k} name={S[NAMES[k]]} meter={scope === 'system' && out > 0 ? { ...m, used: m.used + out } : m} history={history[k]} limit={noMax ? null : undefined} extra={extra} />;
   };
+}
+
+/** The storage cards: ours against its limit, and the system volume. @req FR:reactor/sweep-driver/monitor.storage */
+const storageOurs = (ws: Workspace | undefined) => {
+  if (ws?.worktreeMB === undefined || !ws.limitGB) return null;
+  const m: Meter = { kind: 'mem', used: ws.worktreeMB, limit: ws.limitGB * 1024 };
+  return <MeterCard key="ours" name={S.monStorage} meter={m} history={[]} value={memText(m.used)} limit={memText(m.limit)} tone={meterTone(m)} />;
+};
+const storageSystem = (ws: Workspace | undefined) => {
+  const v = ws?.volume;
+  if (!v) return null;
+  const m: Meter = { kind: 'mem', used: v.usedMB, limit: v.totalMB };
+  return <MeterCard key="sys" name={S.monStorage} meter={m} history={[]} value={memText(v.usedMB)} limit={memText(v.totalMB)} tone={meterTone(m)} />;
+};
+
+/** The GitHub cards: the requests of the last hour with a 24 hour line, then the quota of each resource with its reset. */
+function githubCards(view: Driver['view'], now: number) {
+  const gh = view?.github;
+  if (!gh) return [];
+  const peak = Math.max(1, ...gh.hours);
+  const cards = [
+    <div key="req" className="rx-meter" role="meter" data-tone="ok" aria-label={S.monGhRequests} aria-valuemin={0} aria-valuenow={gh.lastHour.requests} aria-valuetext={`${gh.lastHour.requests} ${S.monGhHour}`}>
+      <div className="rx-meter-n">{S.monGhRequests}</div>
+      <div className="rx-meter-v">{num(gh.lastHour.requests)}<span className="rx-m"> {S.monGhHour}</span><span className="rx-m rx-meter-x">{t('monGhCounts', { cached: num(gh.lastHour.notModified), graphql: num(gh.lastHour.graphql) })}</span></div>
+      <svg className="rx-spark" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden focusable="false">
+        <line className="rx-spark-l" x1="0" x2={W} y1="1" y2="1" />
+        {gh.hours.length > 0 && <polyline className="rx-spark-p" points={sparkPoints(gh.hours.map((x) => x / peak), W, H)} fill="none" />}
+      </svg>
+    </div>,
+  ];
+  for (const q of gh.quota ?? []) {
+    const meter: Meter = { kind: 'mem', used: q.used, limit: q.limit };
+    const name = q.label ?? q.resource;
+    const rin = resetIn(q.resetAt, now);
+    const text = rin ? t('monResetsIn', { time: rin }) : '';
+    cards.push(<MeterCard key={q.resource} name={name} meter={meter} history={[]} value={num(q.used)} limit={num(q.limit)} tone={meterTone(meter)} extra={text ? { text, tip: text } : undefined} />);
+  }
+  return cards;
+}
+
+/** One group of KPI cards under its heading. */
+function Kpis({ id, title, cards, toggle }: { id: string; title: string; cards: ReactNode[]; toggle?: ReactNode }) {
+  const list = cards.filter(Boolean);
+  if (list.length === 0) return null;
   return (
-    <section aria-labelledby="rx-mon-cap" className="rx-capw">
-      <Lab id="rx-mon-cap" title={S.monMeters}><ScopeToggle value={scope} onChange={setScope} /></Lab>
-      {view
-        ? <div className="rx-mgrid2">
-            <div className="rx-mgrp">{meter('sessions')}{meter('servers')}</div>
-            <div className="rx-mgrp">
-              {(['cpu', 'mem'] as const).map((k) => (
-                <div key={k} className="rx-mcol">
-                  {meter(k)}
-                  <Button appearance="transparent" size="small" className="rx-capmore" aria-label={t('monDetailsFor', { name: S[NAMES[k]] })} aria-haspopup="dialog" onClick={() => onDetails(k)}>{S.monMachineLink}</Button>
-                </div>
-              ))}
-            </div>
-          </div>
-        : <p className="rx-note" role="status">{S.monLoading}</p>}
+    <section aria-labelledby={id} className="rx-capw">
+      <Lab id={id} title={title}>{toggle}</Lab>
+      <div className="rx-mgrp rx-mres">{list}</div>
     </section>
   );
 }
 
-/**
- * GitHub and storage: the requests of the last hour with a 24 hour line, the quota of each GitHub resource, and the worktrees against their size limit, in the cards of the meters. No section when the host sends neither.
- * @req FR:reactor/sweep-driver/monitor.github
- * @req FR:reactor/sweep-driver/monitor.storage
- */
-function ResourcesSection({ view }: { view: Driver['view'] }) {
-  const gh = view?.github;
-  const ws = view?.workspace;
-  const store = ws?.worktreeMB !== undefined && ws.limitGB ? { used: ws.worktreeMB, limit: ws.limitGB * 1024 } : undefined;
-  if (!gh && !store) return null;
-  const peak = Math.max(1, ...(gh?.hours ?? [0]));
-  const num = (n: number) => n.toLocaleString('en-US');
+/** The two top lists side by side: CPU and Memory, with Reactor and the others. @req FR:reactor/sweep-driver/monitor.system */
+function SystemLists({ view, usage }: { view: Driver['view']; usage: Usage | null }) {
   return (
-    <section aria-labelledby="rx-mon-res">
-      <Lab id="rx-mon-res" title={S.monResources} />
-      <div className="rx-mgrp rx-mres">
-        {gh && (
-          <div className="rx-meter" role="meter" data-tone="ok" aria-label={S.monGhRequests} aria-valuemin={0} aria-valuenow={gh.lastHour.requests} aria-valuetext={`${gh.lastHour.requests} ${S.monGhHour}`}>
-            <div className="rx-meter-n">{S.monGhRequests}</div>
-            <div className="rx-meter-v">{num(gh.lastHour.requests)}<span className="rx-m"> {S.monGhHour}</span><span className="rx-m rx-meter-x">{t('monGhCounts', { cached: num(gh.lastHour.notModified), graphql: num(gh.lastHour.graphql) })}</span></div>
-            <svg className="rx-spark" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden focusable="false">
-              <line className="rx-spark-l" x1="0" x2={W} y1="1" y2="1" />
-              {gh.hours.length > 0 && <polyline className="rx-spark-p" points={sparkPoints(gh.hours.map((x) => x / peak), W, H)} fill="none" />}
-            </svg>
-          </div>
-        )}
-        {store && (
-          <MeterCard name={S.monStorage} meter={{ kind: 'mem', used: store.used, limit: store.limit }} history={[]} value={memText(store.used)} limit={memText(store.limit)} tone={meterTone({ kind: 'mem', used: store.used, limit: store.limit })} />
-        )}
-        {(gh?.quota ?? []).map((q) => {
-          const meter: Meter = { kind: 'mem', used: q.used, limit: q.limit };
-          const time = q.resetAt ? new Date(q.resetAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
-          return <MeterCard key={q.resource} name={t('monGhQuotaName', { resource: q.resource })} meter={meter} history={[]} value={num(q.used)} limit={num(q.limit)} tone={meterTone(meter)} extra={time ? { text: time, tip: t('monGhQuotaTip', { resource: q.resource, time }) } : undefined} />;
-        })}
-      </div>
-    </section>
+    <div className="rx-mgrid2 rx-sysl">
+      <TopList kind="cpu" view={view} usage={usage} />
+      <TopList kind="mem" view={view} usage={usage} />
+    </div>
   );
 }
 
@@ -195,21 +187,6 @@ function ChecksSection({ driver }: { driver: Driver }) {
         {f.left && <Fact name={S.chkLeftName}>{f.left}</Fact>}
       </dl>
     </section>
-  );
-}
-
-/**
- * The details flyout of one meter: the top users of memory, or of CPU, then what Reactor uses. Read-only.
- * @req FR:reactor/sweep-driver/monitor.usage
- * @req FR:reactor/sweep-driver/monitor.flyout
- * @req FR:reactor/sweep-driver/usage.readonly
- */
-function DetailsFlyout({ kind, view, usage, onClose }: { kind: 'cpu' | 'mem' | null; view: Driver['view']; usage: Usage | null; onClose: () => void }) {
-  if (!kind) return null;
-  return (
-    <Flyout open onClose={onClose} title={kind === 'mem' ? S.monMemTitle : S.monCpuTitle} className="rx-monfly rx-topfly">
-      <TopList kind={kind} view={view} usage={usage} />
-    </Flyout>
   );
 }
 
@@ -813,8 +790,8 @@ function HistorySection({ driver, rows }: { driver: Driver; rows: QueueRow[] }) 
   );
 }
 
-/** Reads the queue while Monitoring shows, and the usage only while the details flyout shows, at the rate of the driver poll. */
-function useLive(driver: Driver, details: boolean) {
+/** Reads the queue while Monitoring shows, and the usage while the System tab or the Reactor scope needs it, at the rate of the driver poll. */
+function useLive(driver: Driver, usageOn: boolean) {
   const [usage, setUsage] = useState<Usage | null>(null);
   const [queued, setQueued] = useState<Queued[]>([]);
   const ref = useRef(driver);
@@ -822,12 +799,12 @@ function useLive(driver: Driver, details: boolean) {
   const read = useCallback(() => { void ref.current.readQueued().then(setQueued); }, []);
   useEffect(() => { read(); const id = setInterval(read, POLL_MS); return () => clearInterval(id); }, [read]);
   useEffect(() => {
-    if (!details) return;
-    const get = () => { void ref.current.readUsage().then((u) => { if (u) setUsage(u); }); };
+    if (!usageOn) return;
+    const get = () => { void ref.current.readUsage(5).then((u) => { if (u) setUsage(u); }); };
     get();
     const id = setInterval(get, POLL_MS);
     return () => clearInterval(id);
-  }, [details]);
+  }, [usageOn]);
   return { usage, queued, read };
 }
 
@@ -848,8 +825,15 @@ export function MonitoringView({ driver, rows = [], onDone, onSettings }: { driv
     return () => document.removeEventListener('keydown', down);
   }, []);
   const { view } = driver;
-  const [details, setDetails] = useState<'cpu' | 'mem' | null>(null);
-  const live = useLive(driver, !!details);
+  const [tab, setTab] = useState<Tab>(() => { const k = location.hash.replace(/^#\/?/, '').split('/')[1] as Tab; return (['overview', 'activity', 'github', 'system', 'history'] as string[]).includes(k) ? k : 'overview'; });
+  const [scope, setScope] = useState<Scope>('hybrid');
+  const live = useLive(driver, tab === 'system' || tab === 'overview' || scope === 'reactor');
+  const card = useMeterCards(driver, scope, live.usage);
+  const now = driver.now();
+  const toggle = <ScopeToggle value={scope} onChange={setScope} />;
+  const activity = <Kpis id="rx-mon-act" title={S.monActivity} toggle={toggle} cards={[card('sessions'), card('servers'), storageOurs(view?.workspace), card('mem')]} />;
+  const github = <Kpis id="rx-mon-gh" title={S.monGithub} cards={githubCards(view, now)} />;
+  const system = <Kpis id="rx-mon-sys" title={S.monSystem} cards={[card('cpu'), card('mem'), storageSystem(view?.workspace)]} />;
   const cancel = async (q: Queued) => { await driver.cancelQueued(q); live.read(); };
   const [force, setForce] = useState(false);
   return (
@@ -867,14 +851,18 @@ export function MonitoringView({ driver, rows = [], onDone, onSettings }: { driv
         <ForceConfirm open={force} onForce={() => { setForce(false); void driver.forceStop(); }} onCancel={() => setForce(false)} />
         {driver.error && <p className="rx-err" role="alert">{driver.error}</p>}
         {view && view.enabled && view.state !== 'running' && view.state !== 'off' && <div className="rx-stopped"><StopCard driver={driver} onSettings={onSettings} /></div>}
-        <CapacitySection driver={driver} onDetails={setDetails} />
-        <ResourcesSection view={view} />
-        <QueuedSection items={live.queued} rows={rows} runs={driver.runs} now={driver.now()} waiting={view?.autoWaiting ?? 0} onCancel={(q) => void cancel(q)} />
-        <SessionsSection driver={driver} rows={rows} meter={view ? meterOf(view, 'sessions') : undefined} />
-        <ServersSection driver={driver} meter={view ? meterOf(view, 'servers') : undefined} />
-        <HistorySection driver={driver} rows={rows} />
-        <ChecksSection driver={driver} />
-        <DetailsFlyout kind={details} view={view} usage={live.usage} onClose={() => setDetails(null)} />
+        <PrimaryToggle label={S.monTabs} role="tablist" className="rx-montabs" value={tab} onPick={setTab} items={[['overview', S.monTabOverview], ['activity', S.monTabActivity], ['github', S.monTabGithub], ['system', S.monTabSystem], ['history', S.monTabHistory]] as const} />
+        {view ? null : <p className="rx-note" role="status">{S.monLoading}</p>}
+        {tab === 'overview' && <>{activity}{github}{system}</>}
+        {tab === 'activity' && <>
+          {activity}
+          <QueuedSection items={live.queued} rows={rows} runs={driver.runs} now={now} waiting={view?.autoWaiting ?? 0} onCancel={(q) => void cancel(q)} />
+          <SessionsSection driver={driver} rows={rows} meter={view ? meterOf(view, 'sessions') : undefined} />
+          <ServersSection driver={driver} meter={view ? meterOf(view, 'servers') : undefined} />
+        </>}
+        {tab === 'github' && <>{github}<ChecksSection driver={driver} /></>}
+        {tab === 'system' && <>{system}<SystemLists view={view} usage={live.usage} /></>}
+        {tab === 'history' && <HistorySection driver={driver} rows={rows} />}
       </div>
     </main>
   );

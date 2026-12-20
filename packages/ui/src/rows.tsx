@@ -3,7 +3,7 @@
  */
 import { createContext, useRef, type KeyboardEvent, useContext, useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 import { ACTION_ICON, ACTION_KINDS, FLAG_KINDS, LABEL_ACTION_KINDS, isNeedsMe, type ActionKind, type LabelActionKind, type FlagKind, type GroupId, type ParentId, type QueueRow, type RowDetail } from '@xerilium/catalyst-queue/schema';
-import { ErrorCircle16Filled, MenuItemRadio, Rocket16Filled, Rocket16Regular, Star16Filled, Beaker16Regular, Bot16Regular, Broom16Regular, Checkmark16Regular, Comment16Regular, CommentEdit16Regular, DataUsage16Regular, Dismiss16Regular, Eye16Regular, Flag16Regular, Flash16Regular, Hourglass16Regular, Open16Regular, Person16Regular, Settings16Regular, Prohibited16Regular, Star16Regular, ThumbLike16Regular, Wand16Regular, ArrowClockwise16Regular, ErrorCircle16Regular, Button, ChevronRight16Regular, ClockAlarm16Regular, ArrowSyncDismiss16Regular, InfoBalloon, InfoLabel, Link, Spinner, MoreHorizontal16Regular, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, Textarea } from './genesis';
+import { ErrorCircle16Filled, MenuItemRadio, Rocket16Filled, Rocket16Regular, Star16Filled, Beaker16Regular, Bot16Regular, Broom16Regular, Checkmark16Regular, Comment16Regular, CommentEdit16Regular, DataUsage16Regular, Dismiss16Regular, Eye16Regular, Flag16Regular, Flash16Regular, Hourglass16Regular, Open16Regular, Person16Regular, Settings16Regular, Prohibited16Regular, Star16Regular, ThumbLike16Regular, Wand16Regular, ArrowClockwise16Regular, ErrorCircle16Regular, Button, ChevronRight16Regular, ClockAlarm16Regular, ArrowSyncDismiss16Regular, InfoBalloon, InfoLabel, Link, Spinner, MoreHorizontal16Regular, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, Textarea, Chat16Regular } from './genesis';
 import type { OpenOptions } from './pane';
 import { compactCount, fieldLines } from './format';
 import { Inline, Markdown } from './markdown';
@@ -262,7 +262,7 @@ function CommentArea({ draft, saved, onDraft, onSave, onClear, onCancel, autoFoc
 }
 
 /** What the row does with the action menu. */
-export interface SelectProps { kind?: ActionKind; /** The label actions the repo or the PR has a label for; the others are left out. */ labels?: readonly LabelActionKind[]; /** The flags the PR has now. */ flags?: FlagKind[]; /** The action the host is doing. */ busy?: ActionKind; hasComment: boolean; open: boolean; onOpen: (open: boolean) => void; onPick: (v: ActionKind | 'comment' | '') => void }
+export interface SelectProps { /** Opens the session of the PR's local run in Claude Desktop; absent when the PR has none. @req FR:reactor/board-page/act.talk */ talk?: () => void; kind?: ActionKind; /** The label actions the repo or the PR has a label for; the others are left out. */ labels?: readonly LabelActionKind[]; /** The flags the PR has now. */ flags?: FlagKind[]; /** The action the host is doing. */ busy?: ActionKind; hasComment: boolean; open: boolean; onOpen: (open: boolean) => void; onPick: (v: ActionKind | 'comment' | '') => void }
 
 /**
  * The action menu: an emoji button, then each action with its name and its one-line description.
@@ -314,7 +314,7 @@ export const KindIcon = ({ kind }: { kind: ActionKind }) => { const I = KIND_ICO
 const FLAG_ITEMS: readonly ActionKind[] = ['blocker', 'priority', 'stretch'];
 const OTHERS_ONLY: readonly ActionKind[] = ['review', 'approve'];
 const OWN_ONLY: readonly ActionKind[] = ['sweep', 'autopilot'];
-function ActionMenu({ kind, labels, flags = [], busy, hasComment, open, onOpen, onPick, own = true, applied = [] }: SelectProps & { /** The owner wrote the PR. */ own?: boolean; /** The action labels the PR has. */ applied?: readonly string[] }) {
+function ActionMenu({ talk, kind, labels, flags = [], busy, hasComment, open, onOpen, onPick, own = true, applied = [] }: SelectProps & { /** The owner wrote the PR. */ own?: boolean; /** The action labels the PR has. */ applied?: readonly string[] }) {
   const column = useContext(BoardColumn);
   const gate = useContext(AiGateContext);
   // Only what applies: no Review or Approve on the owner's PR, no Sweep or Autopilot on another's, and no flag the PR already has. @req FR:reactor/board-page/act.select.applies
@@ -382,6 +382,7 @@ function ActionMenu({ kind, labels, flags = [], busy, hasComment, open, onOpen, 
             : listItem(k)))}
           {list.length > 0 && has('snooze') && <MenuDivider />}
           {has('snooze') && listItem('snooze')}
+          {talk && <><MenuDivider /><MenuItem icon={<Chat16Regular aria-hidden />} onClick={talk}>{S.act_talk}</MenuItem></>}
           {!gate.ready && (
             <>
               <MenuDivider />

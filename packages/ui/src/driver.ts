@@ -20,9 +20,9 @@ export interface Session { id: string; /** The title or first prompt when known,
 /** One dev server on the machine. @req FR:reactor/sweep-driver/view.servers */
 export interface Server { pid: number; /** The program and stem, with `…` for the arguments. */ command: string; port?: number; /** The last folder name. */ cwd?: string; owner: 'reactor' | 'outside'; /** The `Session.id` that started it, when found. */ sessionId?: string; cpu: number; memMB: number; startedAt: string }
 /** The folders Reactor works in. `root` is read-only, with `~` for the home folder. @req FR:reactor/sweep-driver/view.workspace */
-export interface Workspace { root: string; worktrees: number; branches: number; /** The worktrees and the cache clones. */ diskMB: number; /** The worktrees alone. @req FR:reactor/sweep-driver/monitor.storage */ worktreeMB?: number; /** The size limit of the worktrees, in GB. */ limitGB?: number }
+export interface Workspace { root: string; worktrees: number; branches: number; /** The worktrees and the cache clones. */ diskMB: number; /** The worktrees alone. @req FR:reactor/sweep-driver/monitor.storage */ worktreeMB?: number; /** The system storage; absent when it cannot be read. @req FR:reactor/sweep-driver/monitor.storage */ volume?: { usedMB: number; totalMB: number }; /** The size limit of the worktrees, in GB. */ limitGB?: number }
 /** What the host asked GitHub for. @req FR:reactor/sweep-driver/monitor.github */
-export interface GithubView { lastHour: { requests: number; notModified: number; graphql: number }; /** Requests for each hour, oldest first; the last ends now. */ hours: number[]; quota: { resource: string; used: number; limit: number; resetAt?: string }[] }
+export interface GithubView { lastHour: { requests: number; notModified: number; graphql: number }; /** Requests for each hour, oldest first; the last ends now. */ hours: number[]; quota: { resource: string; /** The name to show, such as REST or GraphQL. */ label?: string; used: number; limit: number; resetAt?: string }[] }
 /** One History entry that is not a run or a hold. @req FR:reactor/sweep-driver/context.history */
 export interface Note { at: string; key: string; kind: 'followups' | 'context' | 'status' | 'config' | 'action' | 'check'; text: string; items?: string[]; /** An owner click or a step with no AI: its icon id, outcome, cause, PR, and local time with zone. @req FR:reactor/sweep-driver/monitor.table.step */ action?: string; outcome?: 'done' | 'failed'; cause?: string; repo?: string; number?: number; title?: string; when?: string; /** The old and the new value of a `config` note. @req FR:reactor/sweep-driver/config.history */ from?: string; to?: string; by?: 'owner' }
 /** One thing the owner must fix; the page puts each new `id` in the Notifications tray. @req FR:reactor/sweep-driver/verify.notice */
@@ -103,7 +103,7 @@ export interface Driver {
   /** Stops one run; `save` saves its work first. @req FR:reactor/sweep-driver/monitor.procs.stop */
   stop: (id: string, opts?: { save?: boolean }) => Promise<void>;
   /** What uses the machine now, or null when the host cannot say. @req FR:reactor/sweep-driver/governor.top.@http */
-  readUsage: () => Promise<Usage | null>;
+  readUsage: (top?: number) => Promise<Usage | null>;
   /** The queued AI requests and saved comments, oldest first. @req FR:reactor/sweep-driver/monitor.queued */
   readQueued: () => Promise<Queued[]>;
   /** Clears one queued request or saved comment. */
@@ -183,7 +183,7 @@ export function useDriver(host: QueueHost, now: () => number = Date.now): Driver
     clearFailed: async () => { try { const n = (await host.clearFailedRuns?.()) ?? 0; refresh(); return n; } catch (e) { fail(e); return 0; } },
     setPaused: async (paused) => { try { take(await host.pauseDriver!(paused)); refresh(); } catch (e) { fail(e); if (paused === false) void recheck(); } },
     stop: async (id, opts) => { try { await (opts?.save ? host.stopRun?.(id, { save: true }) : host.stopRun?.(id)); refresh(); } catch (e) { fail(e); } },
-    readUsage: async () => { if (!host.driverUsage) return null; try { return await host.driverUsage(); } catch { return null; } },
+    readUsage: async (top?: number) => { if (!host.driverUsage) return null; try { return await host.driverUsage(top); } catch { return null; } },
     readQueued: async () => {
       if (!host.actions) return [];
       try {

@@ -6,7 +6,7 @@ import { mk, NOW, rig, ready } from './rig';
 
 const view = (over: Partial<DriverView> = {}): DriverView => ({ enabled: true, state: 'running', capacity: { binding: 'sessions', meters: [{ kind: 'sessions', used: 0, limit: 3 }, { kind: 'servers', used: 0, limit: 2 }, { kind: 'cpu', used: 10, limit: 80 }, { kind: 'mem', used: 40, limit: 85 }] }, aiActions: { ready: true }, ...over });
 
-beforeEach(() => { localStorage.clear(); history.replaceState(null, '', '/#/monitoring'); });
+beforeEach(() => { localStorage.clear(); history.replaceState(null, '', '/#/monitoring/history'); });
 
 describe('cleanups in History', () => {
   /**

@@ -54,6 +54,8 @@ interface Props {
   heading?: string;
   menu?: () => void;
   /** The Notifications tray, when the rail does not hold it. @req FR:reactor/board-page/notify.place */
+  /** Monitoring has nothing to search. @req FR:reactor/board-page/monitor.search.none */
+  noSearch?: boolean;
   tray?: ReactNode;
   refresh?: { onClick: () => void; /** Refresh all: runs the sweep now, as Run now does. */ onAll?: () => void; busy: boolean; tip: string; stale?: string; /** The updated time, always, such as `Updated 3 min ago`. */ age?: string; /** What the last refresh did, or why it failed. */ note?: { text: string; error: boolean }; /** The flyout: what the last refresh did, and the log buttons. */ panel?: { lines: string[]; error: boolean; onOpenLog?: () => void; onRevealLog?: () => void } };
   pane?: { on: boolean; toggle: () => void };
@@ -131,7 +133,7 @@ export function TopBar(p: Props) {
           {p.pane && !p.back && <Button appearance="subtle" className="rx-hb rx-hi" icon={<PanelRight20Regular />} aria-label={S.togglePane} aria-pressed={p.pane.on} title={S.togglePane} onClick={p.pane.toggle} />}
         </div>
       </div>
-      <div className="rx-hs rx-cmdbar" role="toolbar" aria-label={S.commandBar}>
+      <div className="rx-hs rx-cmdbar" hidden={p.noSearch && !p.refresh ? true : undefined} role="toolbar" aria-label={S.commandBar}>
         <span className="rx-hrf" ref={hr} onKeyDown={(e) => { if (e.key === 'Escape' && fly) { e.stopPropagation(); setFly(false); } }}>
             {p.refresh && !p.back && (
               <span className="rx-split2" role="group" aria-label={S.refreshGroup}>
@@ -157,7 +159,7 @@ export function TopBar(p: Props) {
               </div>
             )}
           </span>
-        <SearchBox value={p.search} onChange={p.onSearch} inputRef={p.searchRef} label={p.searchLabel} placeholder={p.searchPlaceholder} />
+        {!p.noSearch && <SearchBox value={p.search} onChange={p.onSearch} inputRef={p.searchRef} label={p.searchLabel} placeholder={p.searchPlaceholder} />}
       </div>
     </header>
   );

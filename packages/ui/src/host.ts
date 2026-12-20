@@ -161,6 +161,8 @@ export interface QueueHost {
   /** Ends the wait to quit with `false`. @req FR:reactor/sweep-driver/quit.toast */
   drainDriver?(on: boolean): Promise<void>;
   /** Answers the quit toast: quit now, keep the app open, or wait one more minute. */
+  /** Opens the session of a run in Claude Desktop. @req FR:reactor/board-page/act.talk */
+  talkToAgent?(runId: string): Promise<void>;
   quitDriver?(action: 'now' | 'cancel' | 'snooze'): Promise<void>;
   /** Dismisses the ack line of a PR. @req FR:reactor/board-page/row.ack.dismiss */
   dismissAck?(repo: string, number: number): Promise<void>;
@@ -173,7 +175,7 @@ export interface QueueHost {
   /** Each repo's last and next check of GitHub and the rate-limit budget. @req FR:reactor/github-connection/poll.view */
   polling?(): Promise<PollView>;
   /** What uses the machine now, read on request. @req FR:reactor/sweep-driver/governor.top.@http */
-  driverUsage?(): Promise<Usage>;
+  driverUsage?(top?: number): Promise<Usage>;
   /** The active and recent runs. @req FR:reactor/sweep-driver/registry.@http.list */
   runs?(): Promise<Run[]>;
   /** The check before the switch turns on. @req FR:reactor/sweep-driver/preflight.check.@http */
