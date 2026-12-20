@@ -18,6 +18,27 @@ export function flagsOf(pr: QueueFacts): FlagKind[] | undefined {
 }
 
 /**
+ * The live test of a PR for the Test details flyout: the steps as plain text, the report's context as the summary,
+ * and `done` when the PR body has checkboxes in its validation section and every one is checked.
+ * @req FR:reactor/queue/rows.fields.livetest
+ */
+export function liveTestOf(pr: QueueFacts, r: PrReport | undefined): { steps: string[]; summary?: string; done?: boolean } | undefined {
+  if (!flagsOf(pr)?.includes('live') && !awaitsLive(pr)) return undefined;
+  const plain = (s: string) => s.replace(/^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?/gm, '').replace(/[*_`]/g, '').replace(/\s*\n\s*/g, ' ').trim();
+  const steps = (r?.steps ?? []).map(plain).filter(Boolean);
+  const lines = (pr.body ?? '').split('\n');
+  const at = lines.findIndex((l) => /^\s{0,3}#{1,6}\s.*(live )?validat/i.test(l));
+  let boxes: string[] = [];
+  if (at >= 0) {
+    const end = lines.findIndex((l, i) => i > at && /^\s{0,3}#{1,6}\s/.test(l));
+    boxes = lines.slice(at + 1, end < 0 ? undefined : end).filter((l) => /^\s*(?:[-*+]|\d+[.)])\s+\[[ xX]\]/.test(l));
+  }
+  const summary = r?.context?.trim() || undefined;
+  if (!steps.length && !summary && !boxes.length) return undefined;
+  return { steps, ...(summary ? { summary } : {}), ...(boxes.length ? { done: boxes.every((l) => /\[[xX]\]/.test(l)) } : {}) };
+}
+
+/**
  * The importance label of a PR: the highest of Blocker, Priority, and Stretch its labels set. Setting one swaps it, and removing it clears it.
  * @req FR:reactor/queue/rows.fields.importance
  */
@@ -345,7 +366,7 @@ export function detailOf(pr: QueueFacts, ctx: RuleCtx, group: GroupId, s: SavedF
       items: r?.items?.map((i) => words(i, 9)),
       context: cut(r?.context, 19), problem: cut(r?.problem, 19), proposal: proposal ?? (longAsk ? cut(rawAsk, 19) : undefined),
       ask: answered || (longAsk && !proposal) ? undefined : cut(rawAsk, 19),
-      steps: r?.steps, server: r?.server, serverState: r?.serverState, serverStartedAt: r?.serverStartedAt, ack: r?.ack, serverNote: r?.serverNote, noTestPlan: r?.noTestPlan ? true : undefined, holder: r?.holder, eta: (group === 'unreviewed' || group === 'review') && !r?.verdict ? formatEta(r?.eta) : undefined,
+      liveTest: liveTestOf(pr, r), steps: r?.steps, server: r?.server, serverState: r?.serverState, serverStartedAt: r?.serverStartedAt, ack: r?.ack, serverNote: r?.serverNote, noTestPlan: r?.noTestPlan ? true : undefined, holder: r?.holder, eta: (group === 'unreviewed' || group === 'review') && !r?.verdict ? formatEta(r?.eta) : undefined,
       pending: s.action && !s.snoozed ? { kind: s.action.kind, at: s.action.at } : s.comment ? { kind: 'comment', at: s.comment.at } : undefined,
       // The page titles the Snoozed group by this end. @req FR:reactor/queue/groups.snoozed.until
       snoozedUntil: s.snoozed ? s.action?.until : undefined,

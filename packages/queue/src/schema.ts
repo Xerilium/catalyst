@@ -256,6 +256,7 @@ export interface RowDetail {
   latest?: boolean;
   /** The flags the PR's labels set. @req FR:reactor/queue/rows.fields.flags */
   flags?: FlagKind[];
+  liveTest?: { steps: string[]; summary?: string; done?: boolean };
   /** The one importance label the PR has, the highest when it has several. @req FR:reactor/queue/rows.fields.importance */
   importance?: 'blocker' | 'priority' | 'stretch';
   /** True when the signed-in user wrote the PR. @req FR:reactor/queue/rows.fields.mine */
@@ -272,6 +273,7 @@ export interface RowDetail {
   steps?: string[]; server?: string; /** The state of the dev server of a live test. @req FR:reactor/board-page/open.rows.extras.server.state */ serverState?: 'starting' | 'running' | 'queued' | 'blocked'; /** When the server began to start, ISO. @req FR:reactor/sweep-driver/live.started */ serverStartedAt?: string; /** The fix or comment of the owner was handled. @req FR:reactor/sweep-driver/live.ack */ ack?: { at: string; text: string }; /** Why no server runs, in plain words. @req FR:reactor/queue/groups.live.active */ serverNote?: string; /** The PR body has no test plan. @req FR:reactor/queue/groups.live.plan */ noTestPlan?: boolean; holder?: string; eta?: string;
   /** Why the row is stalled: no agent works on it. Set only on the owner's own PRs. @req FR:reactor/queue/rows.stalled */
   stalled?: string;
+  /** The live test for the Test details flyout: plain steps, a summary, and whether every box of the validation section is checked. @req FR:reactor/queue/rows.fields.livetest */
   /** The saved action or comment that put the row in Pending AI action. */
   pending?: { kind: string; at: string };
 }

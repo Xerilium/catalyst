@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { flagsOf, groupKey, importanceOf, inScope } from '../src/board';
+import { flagsOf, groupKey, importanceOf, inScope, liveTestOf } from '../src/board';
 import { buildQueue } from '../src/queue';
 import { GROUP_ORDER, GROUP_TREE, NEEDS_ME_GROUPS, PARENT_ORDER, isNeedsMe, parentOf, type RowDetail } from '../src/schema';
 import type { SavedActions } from '../src/schema';
@@ -250,6 +250,17 @@ describe('importance', () => {
     expect(importanceOf(pr({ labels: ['Release: Priority ⭐'] }))).toBe('priority');
     expect(importanceOf(pr({ labels: ['release stretch', 'release-blocker'] }))).toBe('blocker');
     expect(importanceOf(pr({ labels: ['Needs: Live test 🔬', 'bug'] }))).toBeUndefined();
+  });
+});
+
+// @req FR:reactor/queue/rows.fields.livetest
+describe('live test detail', () => {
+  const body = (a: string, b: string) => `## Live validation\n- [${a}] Open the page\n- [${b}] Click save\n\n## Notes\n- [ ] unrelated`;
+  it('gives plain steps, the summary, and done only when every box of the validation section is checked', () => {
+    const p = pr({ labels: ['Needs: Live test 🔬'], body: body('x', ' ') });
+    expect(liveTestOf(p, { owner: 'a', steps: ['**Open** the `page`', '- Click save\n  - then check'], context: 'Checks the save flow.' })).toEqual({ steps: ['Open the page', 'Click save then check'], summary: 'Checks the save flow.', done: false });
+    expect(liveTestOf(pr({ labels: ['Needs: Live test 🔬'], body: body('x', 'X') }), undefined)).toEqual({ steps: [], done: true });
+    expect(liveTestOf(pr({ labels: ['bug'], body: 'plain' }), { owner: 'a', steps: ['x'] })).toBeUndefined();
   });
 });
 
