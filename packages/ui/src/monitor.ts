@@ -109,7 +109,7 @@ export function checksFacts(v: PollView | null | undefined, now: number): Checks
 /** The plain name of each setting the Sweep card saves. */
 const SETTINGS: Record<string, string> = {
   'queue.agent.auto': 'cfgAuto', 'queue.agent.autoMin': 'cfgAutoMin', 'queue.agent.maxSessions': 'cfgSessions', 'queue.agent.maxWorkers': 'cfgSessions', 'queue.agent.maxServers': 'cfgServers',
-  'queue.agent.cpu': 'cfgCpu', 'queue.agent.mem': 'cfgMem', 'queue.driver.nearPercent': 'cfgNear', 'queue.agent.maxRetries': 'cfgRetries', 'queue.agent.stopAfter': 'cfgStopAfter',
+  'queue.agent.cpu': 'cfgCpu', 'queue.agent.mem': 'cfgMem', 'queue.driver.nearPercent': 'cfgNear', 'queue.agent.maxRetries': 'cfgRetries', 'queue.agent.worktreeGB': 'cfgWorktreeGB', 'queue.agent.stopAfter': 'cfgStopAfter',
   'queue.agent.runIn': 'cfgRunIn', 'queue.agent.cloudMax': 'cfgCloudMax', 'queue.agent.cloudTimeoutMin': 'cfgCloudTimeout', 'queue.agent.timeoutMin': 'cfgTimeout', 'queue.agent.serverPattern': 'cfgServerPattern',
 };
 /**

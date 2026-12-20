@@ -343,6 +343,7 @@ export function SweepCard({ host, driver, values, save, children }: { host: Queu
         <LimitRow label={S.sMemLimit} info={S.sMemInfo} min={10} max={100} step={5} unit="%" value={lim.mem[0]} onSave={(n) => put({ 'queue.agent.mem': withHigh(lim.mem, n) })} />
         {/* The host answers its default, so the page holds no near mark of its own. @req FR:reactor/sweep-driver/governor.near */}
         {(lim.near ?? driver?.view?.capacity.near) !== undefined && <LimitRow label={S.sNear} info={S.sNearInfo} min={50} max={95} step={5} unit="%" value={(lim.near ?? driver?.view?.capacity.near)!} onSave={(n) => put({ 'queue.driver.nearPercent': String(n) })} />}
+        <LimitRow label={S.sWorktreeGB} info={S.sWorktreeGBInfo} min={1} max={200} fieldMax={5000} unit=" GB" value={lim.worktreeGB} onSave={(n) => put({ 'queue.agent.worktreeGB': String(n) })} />
         <LimitRow label={S.sMaxRetries} info={S.sMaxRetriesHint} min={0} max={5} value={lim.retries} onSave={(n) => put({ 'queue.agent.maxRetries': String(n) })} />
       </Fold>}
       {children}

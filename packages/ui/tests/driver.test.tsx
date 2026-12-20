@@ -1,3 +1,5 @@
+import { S } from '../src/strings';
+import { settingName } from '../src/monitor';
 import { glyphFit } from '../src/CapacityGauge';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -1694,5 +1696,40 @@ describe('the ring glyphs', () => {
     const g = (await ring()).querySelector('.rx-ring-p') as SVGGElement;
     expect(g.getAttribute('data-icon')).toBe('pause');
     expect(Number(g.getAttribute('data-fit'))).toBeGreaterThan(0.46);
+  });
+});
+
+describe('the worktree size limit', () => {
+  const open = async (values: Record<string, string> = {}) => {
+    const user = userEvent.setup();
+    const d = drive();
+    const puts: Record<string, string>[] = [];
+    d.host.policy = vi.fn(async (next?: Record<string, string>) => { if (next) puts.push(next); return { file: '/x', values: { 'queue.owners': 'acme', ...values }, repos: [] }; }) as never;
+    history.replaceState(null, '', '#/settings');
+    await page(d);
+    const sweep = await screen.findByRole('region', { name: 'Sweep' });
+    await user.click(within(sweep).getByRole('button', { name: 'Show limits' }));
+    return { user, sweep, puts };
+  };
+  /** @req FR:reactor/sweep-driver/limits.worktree */
+  it('shows the limit in GB with its default of 20 and the reason in the info balloon', async () => {
+    const { sweep } = await open();
+    const sl = await within(sweep).findByRole('slider', { name: 'Worktree size limit' });
+    expect(sl).toHaveValue('20');
+    expect(S.sWorktreeGBInfo).toMatch(/until the PR closes/);
+    expect(S.sWorktreeGBInfo).toMatch(/least recently used/);
+  });
+  /** @req FR:reactor/sweep-driver/limits.worktree */
+  it('reads the saved value and saves a whole number of GB from 1 to 5000', async () => {
+    const { sweep, puts } = await open({ 'queue.agent.worktreeGB': '40' });
+    const sl = await within(sweep).findByRole('slider', { name: 'Worktree size limit' });
+    expect(sl).toHaveValue('40');
+    fireEvent.change(sl, { target: { value: '60' } });
+    fireEvent.keyUp(sl);
+    await waitFor(() => expect(puts).toContainEqual({ 'queue.agent.worktreeGB': '60' }));
+  });
+  /** @req FR:reactor/sweep-driver/limits.worktree */
+  it('names the setting in the Monitoring config list', () => {
+    expect(settingName('queue.agent.worktreeGB')).toBe('Worktree size limit');
   });
 });

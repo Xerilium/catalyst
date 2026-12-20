@@ -84,7 +84,7 @@ describe('the capacity view model', () => {
    * @req FR:reactor/sweep-driver/settings.card
    */
   it('reads the limits with their defaults, and accepts whole numbers in range only', () => {
-    expect(limitsOf({})).toEqual({ sessions: 3, servers: 1, cpu: [80, 60], mem: [85, 70], retries: 3 });
+    expect(limitsOf({})).toEqual({ sessions: 3, servers: 1, cpu: [80, 60], mem: [85, 70], retries: 3, worktreeGB: 20 });
     expect(limitsOf({ 'queue.agent.maxWorkers': '5' }).sessions).toBe(5);
     expect(limitsOf({ 'queue.agent.maxWorkers': '5', 'queue.agent.maxSessions': '4', 'queue.agent.cpu': '70/50' })).toMatchObject({ sessions: 4, cpu: [70, 50] });
     expect(autoOn({})).toBe(false);
