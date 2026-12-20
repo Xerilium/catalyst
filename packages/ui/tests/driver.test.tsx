@@ -1676,12 +1676,12 @@ describe('the draining banner', () => {
 
 describe('the ring glyphs', () => {
   /** @req FR:reactor/sweep-driver/gauge.ring.glyph */
-  it.each(['error', 'warn', 'pause'] as const)('sizes the %s glyph to about 55%% of the ring and keeps it clear of the ring stroke', (icon) => {
+  it.each(['error', 'warn', 'pause'] as const)('sizes the %s glyph to about 40%% of the ring and keeps it clear of the ring stroke', (icon) => {
     const m = glyphFit(icon);
-    expect(m.fit).toBeGreaterThanOrEqual(0.46);
-    expect(m.fit).toBeLessThanOrEqual(0.58);
+    expect(m.fit).toBeGreaterThanOrEqual(0.34);
+    expect(m.fit).toBeLessThanOrEqual(0.46);
     expect(Math.abs(m.cx - 10)).toBeLessThan(0.3);
-    expect(m.clear).toBeGreaterThanOrEqual(0.8);
+    expect(m.clear).toBeGreaterThanOrEqual(1.5);
   });
   /** @req FR:reactor/sweep-driver/gauge.ring.glyph */
   it('nudges the warning triangle down for the optical center and centers the others', () => {
@@ -1694,7 +1694,7 @@ describe('the ring glyphs', () => {
     await page(drive(view({ state: 'paused' })));
     const g = (await ring()).querySelector('.rx-ring-p') as SVGGElement;
     expect(g.getAttribute('data-icon')).toBe('pause');
-    expect(Number(g.getAttribute('data-fit'))).toBeGreaterThan(0.46);
+    expect(Number(g.getAttribute('data-fit'))).toBeGreaterThan(0.34);
   });
 });
 
