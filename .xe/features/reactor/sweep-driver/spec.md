@@ -93,14 +93,20 @@ Project Maintainer needs each Review, Sweep, Assist, and Autopilot request and e
   - ~~**FR:run.backend.manager**~~: [deprecated: FR:run.backend] Host MUST use the manager only for a repo it covers
   - **FR:run.backend.stub** (P3): Host MUST report a backend that is not built as one that cannot launch, so the next backend runs
 - **FR:run.comment** (P2): Host MUST run a saved comment as an Assist request with the comment as context
+- **FR:run.session** (P2): Host MUST record the id of the Claude session on the run record (`sessionId`) when the run ends, so a later action can resume it
 - **FR:run.worktree** (P1): Host MUST run each run in its own git worktree on a run-local branch `reactor/run-{run id}`, under the fixed root `~/.xe/reactor/worktrees`
   - **FR:run.worktree.owner** (P1): Host MUST NOT change the owner's checkout, the owner's branches, or a remote PR branch; it removes only the worktrees and branches it made
   - **FR:run.worktree.repo** (P1): Host MUST take the worktree from the owner's checkout only when its `origin` remote names the PR's `owner/repo`, and from a cache clone at `~/.xe/reactor/repos/{owner}/{repo}` otherwise
   - ~~**FR:run.worktree.root**~~: [deprecated: FR:run.worktree] Host MUST read the folder of the checkouts from `queue.checkouts`, with no default folder
   - **FR:run.worktree.checkouts** (P2): Host MUST find the owner's checkout in the folder of `queue.checkouts`, and use the cache clone when none is set
   - **FR:run.worktree.prune** (P3): Host MUST prune the worktree entries of the source repo when it removes a worktree
-  - **FR:run.worktree.clean** (P1): Host MUST remove the worktree and its run-local branch when the run ends, in every end state
-  - **FR:run.worktree.orphan** (P1): Host MUST remove, at start, each worktree under the root and each `reactor/run-*` branch of its source repos that no live run owns
+  - ~~**FR:run.worktree.clean**~~: [deprecated: FR:run.worktree.keep] Host MUST remove the worktree and its run-local branch when the run ends, in every end state
+  - **FR:run.worktree.keep** (P1): Host MUST keep the worktree and its run-local branch of a PR when a run ends, whatever its end state, so later runs reuse it and `claude --resume` of the session of the run keeps working; only the worktree of a status update, which has a path of its own per run, goes when the run ends
+  - **FR:run.worktree.reuse** (P1): A run of a PR with a kept worktree MUST fetch the PR head into it and reset it to that head, with no new clone and no new worktree; a kept worktree with uncommitted changes or commits that are not pushed MUST NOT be reset, and the run takes a worktree of its own, with a History entry that says why
+  - **FR:run.worktree.merged** (P1): Host MUST remove the worktrees of a PR once the PR is merged or closed, that is, when it is no longer an open PR of the board
+  - **FR:run.worktree.size** (P2): Host MUST keep the worktrees under the size set by `queue.agent.worktreeGB` (default 20 GB), and past it MUST remove the least recently used first, never one a live run uses
+  - **FR:run.worktree.safe** (P1): Host MUST NOT remove a worktree that has uncommitted changes or commits that are not pushed, whatever removes it (merged, orphan, size, or a refused read of its state); it MUST skip it and add one History entry for it that names the PR and says why
+  - **FR:run.worktree.orphan** (P1): Host MUST remove, at start and every 10 minutes, each folder under the root that matches no open PR of the board and no live run, and each `reactor/run-*` branch of its source repos that no worktree holds
   - **FR:run.worktree.stable** (P1): Host MUST put the worktree of each PR and action kind at the same path on every run, `{root}/{owner}_{repo}_{number}-{kind}`, and remove a leftover worktree at that path before it adds one, so a later run of the PR works in the folder where Claude Code saved its session; a status update keeps a path of its own per run
   - **FR:run.worktree.os** (P1): Host MUST build each path with the path rules of the OS and the home folder the OS names, so worktrees work on macOS and Windows
 - **FR:run.followups** (P2): Host MUST save the follow-up items of the agent's final report to the PR context (`FR:context.comment`) and add a History note (`FR:$note`)

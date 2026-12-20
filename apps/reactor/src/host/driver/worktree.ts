@@ -1,6 +1,6 @@
 /**
- * One ephemeral git worktree for each run, on a branch of its own, under a fixed root. A run never works in the owner's checkout,
- * and Reactor removes only the worktrees and branches it made.
+ * One git worktree for each PR and action kind, on a branch of its own, under a fixed root. A run never works in the owner's checkout,
+ * and Reactor removes only the worktrees and branches it made. A worktree stays after a run and the next run reuses it; it goes when its PR is gone, when it is an orphan, or when the folder is over its size, and never with work in it that is not saved.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -15,8 +15,8 @@ import type { Workspace } from './types';
 export interface Worktree { dir: string; cleanup(): Promise<void> }
 export interface Worktrees {
   prepare(w: Work, runId: string): Promise<Worktree>;
-  /** Removes each worktree under the root and each run-local branch that no run of this process uses. Answers the counts. @req FR:reactor/sweep-driver/run.worktree.orphan */
-  sweep?(): Promise<{ worktrees: number; branches: number }>;
+  /** Removes the worktrees of PRs that are gone, the orphans, and the least recently used past the size cap, and each run-local branch that no worktree holds. It skips a worktree with unsaved work. Answers the counts. @req FR:reactor/sweep-driver/run.worktree.orphan */
+  sweep?(): Promise<{ worktrees: number; branches: number; kept?: number }>;
   /** The worktrees, the run-local branches, and the disk use. @req FR:reactor/sweep-driver/view.workspace */
   stats?(): Promise<Workspace>;
 }
@@ -74,6 +74,14 @@ export interface WorktreeDeps {
   /** The disk use of the folders in KB; 0 when it cannot be read. */
   diskKB?: (dirs: string[]) => Promise<number>;
   now?: () => number;
+  /** The most the worktrees may use, in GB. @req FR:reactor/sweep-driver/run.worktree.size */
+  capGB?: () => number;
+  /** The keys (`owner/repo#number`, lower case) of the open PRs of the board; undefined while the board is not read. @req FR:reactor/sweep-driver/run.worktree.merged */
+  open?: () => Set<string> | undefined;
+  /** Tells History that a worktree stays or a run takes a new one, and why. @req FR:reactor/sweep-driver/run.worktree.safe */
+  notify?: (key: string, what: string, cause: string) => void;
+  /** The file that lists each worktree: its PR, source repo, and last use. */
+  indexFile?: string;
 }
 
 const realList = (d: string): string[] => { try { return readdirSync(d); } catch { return []; } };
@@ -97,11 +105,29 @@ export function createWorktrees({
   checkouts, root = () => reactorPath('worktrees'), repos = () => reactorPath('repos'), sourcesFile = reactorPath('worktree-sources.json'),
   git = run, exists = existsSync, mkdir = (d: string) => void mkdirSync(d, { recursive: true }), remove = (d: string) => rmSync(d, { recursive: true, force: true }),
   list = realList, read = (f: string) => readFileSync(f, 'utf8'), write = writeAtomic, diskKB = realDisk, now = Date.now,
+  capGB = () => 20, open = () => undefined, notify = () => undefined, indexFile = reactorPath('worktree-index.json'),
 }: WorktreeDeps): Worktrees {
   // The folders this process uses now; the sweep never touches them.
   const inUse = new Set<string>();
+  // The worktrees the owner was told about once, so each skip shows in History once.
+  const warnedBefore = new Set<string>();
   let cached: { at: number; ws: Workspace } | undefined;
   const sources = (): string[] => { try { const x: unknown = JSON.parse(read(sourcesFile)); return Array.isArray(x) ? x.filter((s): s is string => typeof s === 'string') : []; } catch { return []; } };
+  type Entry = { key: string; src: string; usedAt: number };
+  const readIndex = (): Record<string, Entry> => { try { const x: unknown = JSON.parse(read(indexFile)); return x && typeof x === 'object' && !Array.isArray(x) ? (x as Record<string, Entry>) : {}; } catch { return {}; } };
+  const touch = (name: string, e: Omit<Entry, 'usedAt'>) => { const all = readIndex(); all[name] = { ...e, usedAt: now() }; try { write(indexFile, all); } catch { /* the sweep takes the folder as unknown */ } };
+  const forget = (name: string) => { const all = readIndex(); if (name in all) { delete all[name]; try { write(indexFile, all); } catch { /* the entry is gone next time */ } } };
+  /** Why a worktree has work that is not saved, or undefined when it has none. @req FR:reactor/sweep-driver/run.worktree.safe */
+  const unsaved = async (dir: string, n?: string): Promise<string | undefined> => {
+    let status: string;
+    try { status = String((await git('git', ['-C', dir, 'status', '--porcelain'])) ?? ''); } catch { return 'its state cannot be read'; }
+    if (status.trim()) return 'it has uncommitted changes';
+    const fetched = n ? await git('git', ['-C', dir, 'fetch', '--quiet', 'origin', `refs/pull/${n}/head`]).then(() => true, () => false) : false;
+    try {
+      const count = Number(String((await git('git', ['-C', dir, 'rev-list', '--count', 'HEAD', '--not', '--remotes', ...(fetched ? ['FETCH_HEAD'] : [])])) ?? '').trim());
+      return count === 0 ? undefined : 'it has commits that are not pushed';
+    } catch { return 'its state cannot be read'; }
+  };
   const remember = (src: string) => { const all = sources(); if (!all.includes(src)) { try { write(sourcesFile, [...all, src]); } catch { /* the sweep finds cache clones anyway */ } } };
   const clones = (): string[] => list(repos()).flatMap((o) => list(join(repos(), o)).map((r) => join(repos(), o, r))).filter((d) => exists(join(d, '.git')));
   const known = (): string[] => [...new Set([...sources(), ...clones()])].filter((d) => exists(join(d, '.git')));
@@ -128,31 +154,58 @@ export function createWorktrees({
 
   return {
     async prepare(w, id) {
+      const ephemeral = w.kind === 'update-status';
       // A path a live run holds gets a name of its own. @req FR:reactor/sweep-driver/run.worktree.stable
-      const runId = inUse.has(id) ? `${id}-${now().toString(36)}` : id;
+      let runId = inUse.has(id) ? `${id}-${now().toString(36)}` : id;
       const [owner = '', repo = ''] = w.key.slice(0, w.key.indexOf('#')).split('/');
       const n = w.key.slice(w.key.indexOf('#') + 1);
-      const dir = join(root(), runId);
-      const branch = branchOf(runId);
+      let dir = join(root(), runId);
+      let branch = branchOf(runId);
       inUse.add(runId);
-      const empty = (): Worktree => { mkdir(dir); return { dir, cleanup: async () => { remove(dir); inUse.delete(runId); } }; };
+      const empty = (): Worktree => { const mine = runId; mkdir(dir); return { dir, cleanup: async () => { remove(dir); inUse.delete(mine); } }; };
       if (!isName(owner) || !isName(repo) || !/^\d+$/.test(n)) return empty();
       let src: string;
       try { src = (await ownerCheckout(owner, repo)) ?? (await cacheClone(owner, repo)); } catch { return empty(); }
+      /** A worktree that stays: the next run of the PR reuses it. @req FR:reactor/sweep-driver/run.worktree.keep */
+      const kept = (d: string, id2: string): Worktree => {
+        touch(nodePath.basename(d), { key: w.key.toLowerCase(), src });
+        return { dir: d, cleanup: async () => { touch(nodePath.basename(d), { key: w.key.toLowerCase(), src }); inUse.delete(id2); cached = undefined; } };
+      };
       try {
         mkdir(root());
-        // A leftover at the same path goes first, with its branch, so the add finds the path free. @req FR:reactor/sweep-driver/run.worktree.stable
         if (exists(dir)) {
-          await git('git', ['-C', src, 'worktree', 'remove', '--force', dir]).catch(() => undefined);
-          remove(dir);
-          await git('git', ['-C', src, 'worktree', 'prune']).catch(() => undefined);
-          await git('git', ['-C', src, 'branch', '-D', branch]).catch(() => undefined);
+          if (!ephemeral && exists(join(dir, '.git'))) {
+            // Fetch the PR head into the kept worktree and reset it there, unless it holds work that is not saved. @req FR:reactor/sweep-driver/run.worktree.reuse
+            const fetched = await git('git', ['-C', dir, 'fetch', '--quiet', 'origin', `refs/pull/${n}/head`]).then(() => true, () => false);
+            const dirty = String((await git('git', ['-C', dir, 'status', '--porcelain']).catch(() => 'unreadable')) ?? '').trim();
+            const ahead = fetched ? Number(String((await git('git', ['-C', dir, 'rev-list', '--count', 'FETCH_HEAD..HEAD']).catch(() => '1')) ?? '1').trim()) : 0;
+            if (!dirty && ahead === 0) {
+              if (fetched) await git('git', ['-C', dir, 'reset', '--hard', '--quiet', 'FETCH_HEAD']);
+              remember(src);
+              return kept(dir, runId);
+            }
+            const why = dirty ? 'it has uncommitted changes' : 'it has commits that are not pushed';
+            notify(w.key, `Reactor kept the worktree of ${w.key}: ${why}. This run works in a new one.`, why);
+            inUse.delete(runId);
+            runId = `${id}-${now().toString(36)}`;
+            dir = join(root(), runId);
+            branch = branchOf(runId);
+            inUse.add(runId);
+          } else {
+            // A leftover with no worktree in it, or of a status update, goes first, with its branch. @req FR:reactor/sweep-driver/run.worktree.stable
+            await git('git', ['-C', src, 'worktree', 'remove', '--force', dir]).catch(() => undefined);
+            remove(dir);
+            await git('git', ['-C', src, 'worktree', 'prune']).catch(() => undefined);
+            await git('git', ['-C', src, 'branch', '-D', branch]).catch(() => undefined);
+          }
         }
         // The run-local branch starts at the head of the PR; with no PR head, at the head of the source.
         const fetched = await git('git', ['-C', src, 'fetch', '--quiet', 'origin', `+refs/pull/${n}/head:refs/heads/${branch}`]).then(() => true, () => false);
         await git('git', ['-C', src, 'worktree', 'add', ...(fetched ? [dir, branch] : ['-b', branch, dir])]);
         remember(src);
       } catch { return empty(); }
+      if (!ephemeral) return kept(dir, runId);
+      const mine = runId;
       return {
         dir,
         cleanup: async () => {
@@ -160,7 +213,7 @@ export function createWorktrees({
           remove(dir);
           await git('git', ['-C', src, 'branch', '-D', branch]).catch(() => undefined);
           await git('git', ['-C', src, 'worktree', 'prune']).catch(() => undefined);
-          inUse.delete(runId);
+          inUse.delete(mine);
           cached = undefined;
         },
       };
@@ -168,25 +221,55 @@ export function createWorktrees({
     async sweep() {
       let worktrees = 0;
       let branches = 0;
-      for (const name of list(root())) {
-        if (inUse.has(name)) continue;
+      let skipped = 0;
+      const index = readIndex();
+      const board = open();
+      /** Removes one worktree unless it holds work that is not saved. */
+      const drop = async (name: string): Promise<boolean> => {
         const dir = join(root(), name);
         let src: string | undefined;
         try { src = sourceOf(read(join(dir, '.git'))); } catch { src = undefined; }
+        const key = index[name]?.key;
+        const why = src ? await unsaved(dir, key ? key.slice(key.indexOf('#') + 1) : undefined) : undefined;
+        if (why) {
+          skipped++;
+          if (!warnedBefore.has(name)) { warnedBefore.add(name); notify(key ?? name, `Reactor kept the worktree of ${key ?? name}: ${why}.`, why); }
+          return false;
+        }
         if (src) await git('git', ['-C', src, 'worktree', 'remove', '--force', dir]).catch(() => undefined);
         remove(dir);
+        forget(name);
         worktrees++;
+        return true;
+      };
+      const left: string[] = [];
+      for (const name of list(root())) {
+        if (inUse.has(name)) continue;
+        const key = index[name]?.key;
+        // With no board read yet, nothing is called gone. @req FR:reactor/sweep-driver/run.worktree.merged
+        const gone = board !== undefined && (!key || !board.has(key));
+        if (gone) { if (!(await drop(name))) left.push(name); } else left.push(name);
       }
-      const live = new Set([...inUse].map(branchOf));
+      // Past the size, the least recently used go first. @req FR:reactor/sweep-driver/run.worktree.size
+      const cap = capGB() * 1024 * 1024;
+      let total = await diskKB([root()]);
+      if (cap > 0 && total > cap) {
+        for (const name of left.sort((a, b) => (index[a]?.usedAt ?? 0) - (index[b]?.usedAt ?? 0))) {
+          if (total <= cap) break;
+          if (inUse.has(name)) continue;
+          const size = await diskKB([join(root(), name)]);
+          if (await drop(name)) total -= size;
+        }
+      }
+      // A branch that a worktree holds cannot go, so only the branches of removed worktrees do.
       for (const src of known()) {
+        await git('git', ['-C', src, 'worktree', 'prune']).catch(() => undefined);
         for (const b of await branchesOf(src)) {
-          if (live.has(b)) continue;
           if (await git('git', ['-C', src, 'branch', '-D', b]).then(() => true, () => false)) branches++;
         }
-        await git('git', ['-C', src, 'worktree', 'prune']).catch(() => undefined);
       }
       cached = undefined;
-      return { worktrees, branches };
+      return { worktrees, branches, kept: skipped };
     },
     async stats() {
       if (cached && now() - cached.at < STATS_MS) return cached.ws;

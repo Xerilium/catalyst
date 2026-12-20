@@ -938,6 +938,7 @@ export function createDriver(d: DriverDeps): Driver {
       if (w.decision) { if (status === 'done') d.decisions?.clear(w.key); else d.decisions?.reopen(w.key); }
       // The run went on despite the problem. @req FR:reactor/sweep-driver/severity @req FR:reactor/sweep-driver/context.resume.lost
       if (out.warning) addNote({ key: w.key, kind: 'context', level: 'warning', text: out.warning });
+      if (out.sessionId) d.registry.update(e.runId, { sessionId: out.sessionId });
       if (status === 'done') after(w, out);
     } finally { stopTimer(); }
     // A run let go at quit keeps working: the registry keeps it active, and the next host adopts it. @req FR:reactor/sweep-driver/run.survive
@@ -961,6 +962,7 @@ export function createDriver(d: DriverDeps): Driver {
     e.done = h.done.then((res) => {
       if (e.why === 'shutdown') return;
       const status = res.cancelled || e.ac.signal.aborted ? 'cancelled' : res.ok ? 'done' : 'failed';
+      if (res.sessionId) d.registry.update(r.id, { sessionId: res.sessionId });
       if (status === 'done') after(w, { status: 'done', ...(res.report ? { report: res.report } : {}), ...(res.sessionId ? { sessionId: res.sessionId } : {}) });
       end(w, e, status, res.error, res.exitCode);
     }).catch((x: unknown) => { d.registry.finish(r.id, 'failed'); log('driver.failure', { key: r.key, run: r.id, error: x instanceof Error ? x.message : String(x) }); }).finally(() => { inflight.delete(keyOf(r.key, r.kind)); entries.delete(r.id); emit(); if (!stopped) void api.tick(); });

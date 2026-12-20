@@ -265,6 +265,8 @@ export interface StopResult { id: string; key: string; result: 'saved' | 'stoppe
 export interface StopReport { mode: 'save' | 'force'; results: StopResult[] }
 export interface Run {
   id: string;
+  /** The Claude session of the run, set when it ends, so a later action can resume it. @req FR:reactor/sweep-driver/run.session */
+  sessionId?: string;
   /** When the run ended, or started when it runs, as a local date and time with the time zone. @req FR:reactor/sweep-driver/context.history.when */
   when?: string;
   /** `owner/repo#n` */

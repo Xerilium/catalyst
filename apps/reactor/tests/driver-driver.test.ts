@@ -1077,6 +1077,8 @@ describe('PR context and status in the driver', () => {
     await r.driver.idle();
     await flush();
     expect(saved).toEqual([{ report: 'Done.', sessionId: 'sess-7654321' }]);
+    // The run record keeps the session, so a later action can resume it. @req FR:reactor/sweep-driver/run.session
+    expect(r.registry.list()[0]!.sessionId).toBe('sess-7654321');
     expect(r.driver.view().notes).toEqual([expect.objectContaining({ key: 'o/r#1', kind: 'followups', items: ['Do Y'] })]);
     // The notes outlive a restart.
     expect(createDriver({ executors: [r.fx.ex], dispatcher: r.dispatcher, comments: { list: () => [], consume: () => undefined }, registry: r.registry, governor: r.governor, sampler: r.sampler, values: () => ({}), clock: r.clock, file: join(r.dir, 'driver.json') }).view().notes).toHaveLength(1);

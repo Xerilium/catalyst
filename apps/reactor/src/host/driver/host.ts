@@ -110,7 +110,13 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
   // With no checkouts folder set, each run takes its worktree from a cache clone. @req FR:reactor/sweep-driver/run.worktree.checkouts
   const checkouts = () => env.REACTOR_CHECKOUTS || values()['queue.checkouts']?.split(',')[0]?.trim() || '';
   // Each run works in its own worktree under the fixed root. @req FR:reactor/sweep-driver/run.worktree
-  const trees = createWorktrees({ checkouts });
+  // A worktree stays after its run; it goes when its PR is gone, as an orphan, or past the size. @req FR:reactor/sweep-driver/run.worktree.keep
+  const trees = createWorktrees({
+    checkouts,
+    capGB: () => { const n = Number(values()['queue.agent.worktreeGB']); return Number.isInteger(n) && n >= 1 && n <= 5000 ? n : 20; },
+    open: () => (board && board.rows.length ? new Set(board.rows.map((r) => `${r.repo}#${r.number}`.toLowerCase())) : undefined),
+    notify: (key, what, cause) => driver.record({ key, kind: 'check', action: 'worktree', what, outcome: 'done', cause }),
+  });
   const gh = (cmd: string, args: string[]) => proc(cmd, args, process.env).then((r) => { if (r.code !== 0) throw new Error('gh failed'); return r.out; });
   const executor = mock
     ? createUiExecutor({ runners: [mockRunner({ verifyFails: env.REACTOR_MOCK_VERIFY === 'fail' })], lists: () => readLists(values()), worktrees: mockWorktrees, scratch: async () => ({ dir: '', cleanup: async () => undefined }), log: write })
@@ -191,7 +197,8 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     }
     driver.start();
     // The worktrees and branches an earlier host left go before any run of this host. @req FR:reactor/sweep-driver/run.worktree.orphan
-    if (!mock) void trees.sweep?.().then((n) => { if (n.worktrees || n.branches) write('driver.orphans', n); }, (e: unknown) => write('driver.failure', { error: e instanceof Error ? e.message : String(e) }));
+    const tidy = () => { void trees.sweep?.().then((n) => { if (n.worktrees || n.branches || n.kept) write('driver.orphans', n); }, (e: unknown) => write('driver.failure', { error: e instanceof Error ? e.message : String(e) })); };
+    if (!mock) { tidy(); tidyStop = clock.every(tidy, 10 * 60_000); }
     return true;
   };
   // The test steps of a live test that the PR body has none for: an AI session derives them, and they stay in Reactor's state. @req FR:reactor/sweep-driver/live.steps.derive
@@ -321,6 +328,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
   (store as { onRuntime?: (fn: (c: RuntimeChange) => void) => void }).onRuntime?.((c) => driver.runtimeChange(c));
   driverRef = driver;
   let auto: (() => void) | undefined;
+  let tidyStop: (() => void) | undefined;
   // Each board change checks the queue again. @req FR:reactor/sweep-driver/clean.tick
   store.subscribe(keepBoard);
   keepBoard();
@@ -389,6 +397,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
       checking?.(); checking = undefined;
       reading?.(); reading = undefined;
       auto?.(); auto = undefined;
+      tidyStop?.(); tidyStop = undefined;
       if (running) { running = false; await driver.stop(); }
       lock.release();
     },
