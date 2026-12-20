@@ -809,9 +809,9 @@ describe('spec.md template validation', () => {
   describe('NFR:cost.tokens: Token optimization', () => {
     // Character count correlates better with AI token cost than line count.
     // Cap accommodates: external-scenario rule, pattern variations, slot semantics,
-    // user-story + interface-layering + behavior-verb authoring rules.
+    // user-story + interface-layering + behavior-verb + feature-shaping authoring rules.
     it('should be reasonably concise overall', () => {
-      expect(content.length).toBeLessThan(8500);
+      expect(content.length).toBeLessThan(9200);
     });
   });
 
@@ -861,4 +861,42 @@ describe('spec.md template validation', () => {
   // FR:index.* artifact contract is covered by end-to-end tests at
   // tests/cli/commands/index.test.ts, which exercise the generated output
   // behaviorally against the artifact contract defined here in feature-context.
+
+  describe('Feature shaping guidance', () => {
+    // @req FR:feature-context/spec.frontmatter.id
+    // @req FR:feature-context/spec.frontmatter.id.area
+    // @req FR:feature-context/spec.frontmatter.id.reuse
+    it('should direct one-word IDs, nesting by area, and reusing an area folder', () => {
+      expect(content).toMatch(/Generally one clear word/);
+      expect(content).toMatch(/nest in its folder/);
+      expect(content).toMatch(/Reuse an existing area folder/);
+    });
+
+    // @req FR:feature-context/spec.purpose.goal
+    // @req FR:feature-context/spec.purpose.goal.split
+    // @req FR:feature-context/spec.purpose.goal.narrow
+    it('should direct one purpose, split by purpose not layer', () => {
+      expect(content).toMatch(/One distinct goal per feature/);
+      expect(content).toMatch(/Each distinct purpose is its own feature/);
+      expect(content).toMatch(/no feature covers every capability of its area folder/);
+    });
+
+    // @req FR:feature-context/spec.template.now
+    // @req FR:feature-context/spec.template.now.no-guess
+    it('should direct define-only-what-is-needed-now', () => {
+      expect(content).toMatch(/Define only what is needed now; do not guess/);
+    });
+
+    // @req FR:feature-context/spec.template.end-state
+    it('should describe the end state', () => {
+      expect(content).toMatch(/desired end state, never current implementation state/);
+    });
+
+    // @req FR:feature-context/spec.scenarios.interfaces
+    // @req FR:feature-context/spec.scenarios.interfaces.isolated
+    it('should direct scenarios to own their interfaces without imposing on other scenarios', () => {
+      expect(content).toMatch(/Each scenario owns its interfaces and all product requirements for them/);
+      expect(content).toMatch(/no FR imposes a requirement on another scenario/);
+    });
+  });
 });

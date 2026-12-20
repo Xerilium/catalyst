@@ -50,6 +50,7 @@ Create or update feature specifications.
    - **Relied-on only**: confirm FRs define what users and dependent systems can rely on; implementation detail appears only when externally observable or must be exact for the outcome to hold (internal types, algorithm steps otherwise omitted)
    - **Scenario vs FR**: confirm decisions and single-scenario details are FRs (nested when refining another FR), not their own scenarios
    - **Constraint vs FR**: confirm Architecture Constraints hold no behavior a test can observe — move those to FRs
+   - **Shaping**: confirm ID is generally one clear word (nested in its area folder), the feature has one distinct purpose, nothing is guessed, and each scenario owns its interfaces with no FR imposing a requirement on another scenario
    - **Direct deps only**: confirm frontmatter `dependencies` and External Dependencies list only what this feature itself calls or reads
    - **Behavior verbs**: confirm behavior FRs use `{actor} MUST/SHOULD/MAY {behavior}` form; `{actor}` is the owner that IMPLEMENTS the behavior (not the element acted upon) and should stay consistent within a scenario
    - **Interface/input/output/schema verbs**: confirm these FRs do NOT use MUST/SHOULD/MAY — they declare addresses or data only

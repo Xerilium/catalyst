@@ -13,6 +13,10 @@ dependencies:
 > [INSTRUCTIONS]
 > Define feature WHAT and WHY — not HOW to implement it. Write as a living spec: desired end state, never current implementation state.
 >
+> **Feature ID**: Generally one clear word, e.g. `billing`, `auth`. Reuse an existing area folder (`.xe/features/README.md`) before adding one; features in one area nest in its folder (e.g. `portal/shell`).
+>
+> **Shape**: One distinct goal per feature. Each distinct purpose is its own feature; each interface of one purpose (UI, API, CLI) is its own scenario; no feature covers every capability of its area folder. Define only what is needed now; do not guess. Each scenario owns its interfaces and all product requirements for them; no FR imposes a requirement on another scenario.
+>
 > Only reference features listed in frontmatter `dependencies`. Never mention dependents.
 >
 > **Frontmatter `description`**: Required. A single-line sentence-fragment (≤120 chars) summarizing the feature's scope. Feeds the feature index at `.xe/features/README.md`; do NOT repeat the title.

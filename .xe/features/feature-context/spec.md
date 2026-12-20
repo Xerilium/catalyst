@@ -60,12 +60,20 @@ Developer needs a structured template for defining feature requirements so that 
 - **FR:spec.template** (P1): Input: Feature specs use a `src/resources/templates/specs/spec.md` template, following the template standard
   > - @req FR:context-storage/templates.framework
   > - @req FR:context-storage/standards.catalyst-templates
+  - **FR:spec.template.now** (P2): Template MUST direct that a spec defines only what the feature needs now
+    - **FR:spec.template.now.no-guess** (P2): Template MUST direct that a spec states only detail grounded in evidence
+    - **FR:spec.template.now.waves** (P2): Template MUST direct that a wave defines only what the wave goal needs
+      - Rationale: Later waves get defined when work reaches them.
+  - **FR:spec.template.end-state** (P2): Template MUST direct that a spec describes the current end state only
 - **FR:spec.purpose** (P1): Template MUST include Purpose section for the feature's mission statement defining what, why, and scope boundaries
   - **FR:spec.purpose.mission-only** (P2): Purpose MUST be a simple, high-level mission statement (1-3 sentences)
     - MUST NOT restate or enumerate scenarios/FRs
   - **FR:spec.purpose.vision-stable** (P2): Purpose MUST convey the feature's enduring vision
     - Rationale: Purpose stays valid as scenarios and FRs evolve.
     - MUST NOT document specific scenarios, flows, or capabilities that change as the feature grows
+  - **FR:spec.purpose.goal** (P2): Template MUST direct one distinct goal per feature
+    - **FR:spec.purpose.goal.split** (P2): Template MUST direct that each distinct purpose is its own feature and that each interface of one purpose, such as UI, API, or CLI, is its own scenario in that feature
+    - **FR:spec.purpose.goal.narrow** (P2): Template MUST direct that a feature covers one capability of its area folder, not every capability in that folder
 - **FR:spec.scenarios** (P2): Template MUST include a Scenarios section
   - **FR:spec.scenarios.id** (P2): Each scenario MUST be a functional requirement with a unique ID (`FR:{scenario-id}`)
   - **FR:spec.scenarios.need** (P2): Each scenario MUST describe what a recognized persona needs
@@ -153,6 +161,8 @@ Developer needs a structured template for defining feature requirements so that 
     > - @req FR:engineering-context/eng.quality.priority.defaults
   - **FR:spec.scenarios.personas** (P2): Scenario actors MUST be a recognized persona from `.xe/product.md § Personas`, OR the product by name; never "System"
     > - @req FR:product-context/product.personas
+  - **FR:spec.scenarios.interfaces** (P2): Template MUST direct that each scenario own its interfaces and hold all product requirements for them
+    - **FR:spec.scenarios.interfaces.isolated** (P2): Template MUST direct that no FR imposes a requirement on another scenario
 - **FR:spec.examples** (P3): Spec-authoring guidance MUST show a bad → good example for each rule that `catalyst check` enforces on specs
   - **FR:spec.examples.review-only** (P3): Spec-authoring guidance MUST show a bad → good example for each rule only review enforces
     - Rules: Purpose stays put, code comments link instead of restating, actor owns the behavior, no skill duplicates, and docs owned by the component feature.
@@ -234,6 +244,10 @@ Developer needs a structured template for defining feature requirements so that 
   - **FR:spec.frontmatter.description** (P2): `description` MUST be a required single-line summary of the feature's scope, up to 120 characters
     - **FR:spec.frontmatter.description.fragment** (P2): `description` MUST be a sentence fragment suitable for the feature index
     - **FR:spec.frontmatter.description.no-title** (P2): `description` MUST NOT repeat the title verbatim
+  - **FR:spec.frontmatter.id** (P2): Template MUST direct that a feature ID is generally one clear word
+    - **FR:spec.frontmatter.id.area** (P2): Template MUST direct that features in one area nest in that area's folder, such as `portal/shell`
+      > - @req FR:spec.@file.nesting
+    - **FR:spec.frontmatter.id.reuse** (P2): Template MUST direct reuse of an existing area folder before a new one
 
 - **FR:spec.ste** (P2): Feature specs MUST follow Simplified Technical English (STE) rules for FR prose.
   - **FR:spec.ste.sentence** (P2): Each FR SHOULD contain one sentence of 20 words or fewer.
