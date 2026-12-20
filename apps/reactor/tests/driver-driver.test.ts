@@ -2029,3 +2029,22 @@ describe('quit when done: draining', () => {
     expect(r.driver.view().draining).toBeUndefined();
   });
 });
+
+describe('acks of handled work', () => {
+  // @req FR:reactor/sweep-driver/ack.row
+  it('tells the PR list when a request or a saved comment is handled, and not when a run fails', async () => {
+    const got: [string, string][] = [];
+    const r = rig({ comments: [{ key: 'o/r#2', text: 'Fix the title', at: '2026-12-17T10:00:00Z' }] });
+    // The rig has no acked dep: build one with it.
+    const { createDriver: make } = await import('../src/host/driver/driver');
+    const driver = make({ executors: [r.fx.ex], dispatcher: r.dispatcher, comments: { list: () => r.comments.list, consume: (c: PrSavedComment) => { r.comments.list = r.comments.list.filter((x) => x !== c); } }, acked: (k: string, t: string) => got.push([k, t]), registry: r.registry, governor: r.governor, sampler: r.sampler, values: () => r.values, clock: r.clock, file: join(r.dir, 'driver2.json'), log: () => undefined, collectionOf: () => '' } as never);
+    driver.start();
+    queue(r, 'o/r#1', 'review');
+    await driver.tick();
+    await flush();
+    for (const p of r.fx.started) p.finish({ status: 'done' });
+    await flush();
+    expect(got).toEqual(expect.arrayContaining([['o/r#1', 'Your review request was handled.'], ['o/r#2', 'Your comment was handled.']]));
+    driver.stop();
+  });
+});

@@ -13,6 +13,7 @@ import type { RuntimeChange } from '@xerilium/catalyst-queue/poll';
 import { auditFile, auditTo, autopilotLabelOf, policyFile } from '../queue';
 import type { Store } from '../store';
 import { quotaOf } from './quota';
+import { ackStore } from '../acks';
 import type { HostStore } from '../queue';
 import { reactorPath } from '../userdir';
 import { configNote, createDriver, realClock, type ConfigChange, type Driver } from './driver';
@@ -286,7 +287,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     dispatcher,
     comments: {
       list: () => (mock ? [] : actions.get().comments),
-      consume: (c) => { live.acked(c.key, 'Your comment was handled.'); if (actions.get().comments.some((x) => x.key === c.key && x.at === c.at)) actions.clearComment(c.key); },
+      consume: (c) => { if (actions.get().comments.some((x) => x.key === c.key && x.at === c.at)) actions.clearComment(c.key); },
     },
     // The quota GitHub reported last: held, or under a tenth left of any resource until its reset. @req FR:reactor/sweep-driver/quick.cap.rate
     signingIn: () => signIn.running(),
@@ -299,6 +300,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
       const b = Object.values(p.budget).find((x) => x.limit > 0 && x.remaining < x.limit * 0.1 && Date.parse(x.resetAt) > t);
       return b ? `GitHub allows few requests until ${new Date(b.resetAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.` : undefined;
     },
+    acked: (key, text) => { ackStore(env).set(key, text); live.acked(key, text); void store.relist().catch(() => undefined); },
     registry, governor, sampler: mock ? mockSampler(env.REACTOR_MOCK_USAGE === 'real' ? { real: createSampler().usage } : {}) : createSampler(), values, clock, file: mock ? reactorPath('mock', 'driver.json') : undefined, log: write,
     blocked: () => (holder !== undefined ? `Another Reactor (process ${holder}) runs the sweep. Quit it to run the sweep here.` : undefined),
     ...(mock ? {} : { reap: (pids: number[]) => reapOrphans(pids), adopt: (r: Run) => adoptRun(r), kill: (r: Run) => { if (r.pid !== undefined && (r.procStart === undefined || sameProcess((p) => processStart(p), r.pid, r.procStart))) killTree({ pid: r.pid, graceMs: 0 }); } }),

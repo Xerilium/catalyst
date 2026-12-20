@@ -392,3 +392,16 @@ describe('page anonymize', () => {
     try { expect(await httpHost().anonymize!('mail a.b@c.io')).toBe('mail [email]'); } finally { vi.unstubAllGlobals(); }
   });
 });
+
+describe('ack route', () => {
+  // @req FR:reactor/sweep-driver/ack.row
+  it('clears the ack of a PR the owner saw, with a DELETE, and refuses any other method', async () => {
+    const { ackStore } = await import('../src/host/acks');
+    ackStore().set('o/r#7', 'Your comment was handled.');
+    const h = await start();
+    expect((await fetch(url(h, '/api/acks/o/r/7'), { method: 'GET' })).status).toBe(405);
+    expect(ackStore().get('o/r#7')).toBeDefined();
+    expect((await fetch(url(h, '/api/acks/o/r/7'), { method: 'DELETE' })).status).toBe(204);
+    expect(ackStore().get('o/r#7')).toBeUndefined();
+  });
+});

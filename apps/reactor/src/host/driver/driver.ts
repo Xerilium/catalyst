@@ -61,6 +61,8 @@ export interface DriverDeps {
   signingIn?: () => boolean;
   dispatcher: Pick<AgentDispatcher, 'list' | 'claim' | 'finish' | 'reclaim' | 'release'> & Partial<Pick<AgentDispatcher, 'dispatch'>>;
   comments: { list(): PrSavedComment[]; /** Called when a comment run is done. */ consume(c: PrSavedComment): void };
+  /** Tells the PR list that a comment or an action of the owner was handled. @req FR:reactor/sweep-driver/ack.row */
+  acked?: (key: string, text: string) => void;
   registry: Registry;
   governor: Governor;
   sampler: Sampler;
@@ -745,8 +747,8 @@ export function createDriver(d: DriverDeps): Driver {
       // A request with tries left goes back to queued, and a saved comment stays. @req FR:reactor/sweep-driver/run.retry
       // A worklist item has no request: it stays for a retry, and leaves the worklist once it ends for good. @req FR:reactor/sweep-driver/auto.retries
       if (isAuto(w.id)) { if (!(failed && !gaveUp)) d.auto?.ended(w.key, gaveUp ? 'gaveup' : status === 'done' ? 'done' : 'cancelled', clip(error)); }
-      else if (!comment) { if (failed && !gaveUp) d.dispatcher.release(w.id); else d.dispatcher.finish(w.id, status === 'done' ? 'done' : status === 'cancelled' ? 'cancelled' : 'failed'); }
-      else if (status === 'done') { const c = d.comments.list().find((x) => x.key === w.key && `comment:${x.key}:${x.at}` === w.id); if (c) d.comments.consume(c); }
+      else if (!comment) { if (failed && !gaveUp) d.dispatcher.release(w.id); else d.dispatcher.finish(w.id, status === 'done' ? 'done' : status === 'cancelled' ? 'cancelled' : 'failed'); if (status === 'done') d.acked?.(w.key, `Your ${w.kind === 'assist' ? 'request' : `${w.kind} request`} was handled.`); }
+      else if (status === 'done') { const c = d.comments.list().find((x) => x.key === w.key && `comment:${x.key}:${x.at}` === w.id); if (c) { d.comments.consume(c); d.acked?.(w.key, 'Your comment was handled.'); } }
     }
     // A failed action parks and holds no other PR; only the owner pauses. @req FR:reactor/sweep-driver/breaker @req FR:reactor/sweep-driver/park
     // A run that ended well proves AI actions work. @req FR:reactor/sweep-driver/verify.proof.drop

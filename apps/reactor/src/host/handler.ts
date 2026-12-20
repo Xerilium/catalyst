@@ -1,6 +1,7 @@
 /**
  * The host routes. A route writes to GitHub only for an owner action (an approval or a label), through one module, and no response carries a credential.
  */
+import { ackStore } from './acks';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { ActionError, readState, writeAtomic, type Actions } from './actions';
 import { bannersFile, readBanners } from './banners';
@@ -396,6 +397,17 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, store
       if (e instanceof ActionError) json(res, e.status, { message: e.message });
       else json(res, 502, { message: e instanceof Error ? e.message : 'That failed.' });
     }
+    return true;
+  }
+  // The owner saw an ack: it leaves the row. @req FR:reactor/sweep-driver/ack.row
+  const ackKey = path.match(/^\/api\/acks\/(.+)$/);
+  if (ackKey) {
+    const key = prKey(ackKey[1]!.split('/'));
+    if (!key) { json(res, 404, { message: 'Not found.' }); return true; }
+    if (method !== 'DELETE') { json(res, 405, { message: 'Method not allowed.' }); return true; }
+    ackStore().clear(key);
+    await store.relist();
+    res.writeHead(204).end();
     return true;
   }
   const { actions } = extras;

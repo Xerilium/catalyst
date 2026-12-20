@@ -11,6 +11,7 @@ import { buildQueue } from '@xerilium/catalyst-queue/queue';
 import { diskEtags } from './etag-disk';
 import { AutopilotCache, GitHub, LabelCache, etagStats, getToken } from '@xerilium/catalyst-queue/github';
 import { loadPolicy, readOnePr, readQueue, type ReadState } from '@xerilium/catalyst-queue/read';
+import { ackStore, withAcks } from './acks';
 import { decisionStore } from './decisions';
 import { liveHandle } from './live';
 import { Poller, type PollOptions, type PollSaved, type RuntimeChange } from '@xerilium/catalyst-queue/poll';
@@ -77,7 +78,7 @@ export function createReader(appDir: string, env: NodeJS.ProcessEnv = process.en
   let state: ReadState | undefined;
   /** Counts the full reads that began, so a one-PR read that a full read overtook is not put in place. */
   let gen = 0;
-  const decorate = (list: QueueList): QueueList => withPending(withSessions(list, readSessions(sessionsFile(env)), env.REACTOR_CHECKOUTS || policyList(appDir, env, 'queue.checkouts')[0] || ''), saved?.().pending);
+  const decorate = (list: QueueList): QueueList => withAcks(withPending(withSessions(list, readSessions(sessionsFile(env)), env.REACTOR_CHECKOUTS || policyList(appDir, env, 'queue.checkouts')[0] || ''), saved?.().pending), ackStore(env));
   return {
     async read(onStep?: (s: ReadStep) => void): Promise<QueueList> {
       const file = policyFile(env, appDir);
