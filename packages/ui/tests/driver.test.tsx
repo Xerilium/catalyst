@@ -1860,3 +1860,55 @@ describe('the quit toast look', () => {
     for (const b of within(bar).getAllByRole('button')) expect(b).toHaveAttribute('data-appearance', 'primary');
   });
 });
+
+describe('the queue of the host', () => {
+  const mon = () => screen.findByRole('main', { name: 'Monitoring' });
+  const withUsage = (d: ReturnType<typeof drive>) => ({ ...d, host: { ...d.host, driverUsage: vi.fn(async () => ({ ok: true, mem: [], cpu: [], servers: { reactor: 0, other: 0 }, sessions: { reactor: 0, other: 0 } })) } });
+  const queue = (over: Record<string, unknown> = {}) => ({
+    at: new Date(NOW).toISOString(),
+    counts: { running: 1, runningAi: 1, queuedRequests: 2, worklist: 3, parked: 1, groups: {} },
+    items: [
+      { key: 'acme/app#1', kind: 'review', source: 'request', state: 'waiting', why: 'waits for a free session' },
+      { key: 'acme/app#7', kind: 'sweep', source: 'worklist', state: 'waiting', why: 'parked until the PR changes' },
+    ],
+    sweepActive: [{ key: 'acme/app#3', reactorRun: true }, { key: 'acme/app#9', reactorRun: false, agent: 'desktop' }],
+    ...over,
+  });
+  /** @req FR:reactor/sweep-driver/monitor.queued.why */
+  it('shows the reason a request waits and the counts in Queued for AI', async () => {
+    history.replaceState(null, '', '#/monitoring/activity');
+    const d = withUsage(drive(view({ queue: queue() } as never)));
+    const saved = { actions: [{ key: 'acme/app#1', kind: 'review', at: new Date(NOW - 60_000).toISOString() }], comments: [] };
+    const host = { ...d.host, actions: vi.fn(async () => structuredClone(saved)), setAction: vi.fn(async () => undefined), setComment: vi.fn(async () => undefined) };
+    await page({ ...d, host });
+    const q = await within(await mon()).findByRole('region', { name: 'Queued for AI' });
+    expect(await within(q).findByText('waits for a free session')).toBeTruthy();
+    expect(within(q).getAllByRole('columnheader').map((h) => h.textContent)).toContain('Why waiting');
+    expect(q.textContent).toContain('1 running · 2 queued · 1 parked');
+  });
+  /** @req FR:reactor/sweep-driver/status.queue.waiting */
+  it('lists the first five waiting PRs with their reason in the Sweep flyout, friendly names, and +n more', async () => {
+    const user = userEvent.setup();
+    const items = Array.from({ length: 7 }, (_, i) => ({ key: `acme/app#${i + 10}`, kind: 'review', source: 'request', state: 'waiting', why: `reason ${i + 1}` }));
+    const d = drive(view({ queue: queue({ items }) } as never));
+    await page(d);
+    await user.click(await screen.findByRole('button', { name: /^Sweep: / }));
+    const list = await screen.findByRole('group', { name: 'Waiting' });
+    expect(within(list).getAllByRole('listitem')).toHaveLength(5);
+    expect(list.textContent).toContain('app #10');
+    expect(list.textContent).not.toContain('acme/');
+    expect(list.textContent).toContain('reason 1');
+    expect(list.textContent).toContain('+2 more');
+  });
+  /** @req FR:reactor/sweep-driver/board.sweep.real */
+  it('says how many PRs of Sweep in progress have a real run of Reactor', async () => {
+    history.replaceState(null, '', '#/');
+    const d = drive(view({ queue: queue() } as never));
+    const r = rig([mk(3, 'sweep-active'), mk(9, 'sweep-active')], { open: { 'grp-autopilot': true, 'sweep-active': true } }, {}, d.host as never);
+    render(<QueuePage host={r.h} now={() => NOW} />);
+    await ready();
+    const grp = await screen.findByRole('region', { name: /Sweep in progress/ });
+    expect(grp.querySelector('.rx-gc')).toHaveTextContent('2');
+    expect(grp.textContent).toContain('1 with a run');
+  });
+});

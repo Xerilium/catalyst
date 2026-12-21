@@ -535,6 +535,9 @@ Project Maintainer needs a Monitoring page so that the full list and the load hi
   - **FR:monitor.procs.server** (P2): A server row MUST open its details flyout: the origin session, the working folder, and the child processes; a server with no session shows only its own facts
   - **FR:monitor.procs.workspace** (P2): Sessions MUST show the worktrees, the branches, and the disk use of the workspace beside the session count
 - **FR:monitor.queued** (P1): Page MUST list each queued AI request and saved comment under `Queued for AI` with its PR (repo, number, and title), its kind, and its age, so no request waits unseen
+  - **FR:monitor.queued.why** (P2): Queued for AI MUST show a `Why waiting` column with the plain-words `why` of the matching item of `view.queue` (same PR and kind), and a line of the queue counts in its header: `{running} running · {queued} queued · {parked} parked`.
+  - **FR:status.queue.waiting** (P2): The Sweep flyout MUST list the PRs that wait (`view.queue.items` with state `waiting`), the first five, each with the friendly repo, the number, and its `why`, then `+{n} more`; with none waiting it MUST NOT show the list.
+  - **FR:board.sweep.real** (P2): The Sweep in progress group of the board MUST say how many of its PRs have a real Reactor run (`view.queue.sweepActive` with `reactorRun`), as `{n} with a run`; a PR in the group by a WIP label or an agent session counts as in progress but not as a run.
   - **FR:monitor.queued.auto** (P2): Queued for AI MUST show `Auto-sweep: {n} PRs waiting` as one line in its header while `autoWaiting` (`FR:auto.count`) is above 0, and MUST NOT list those PRs as rows
   - **FR:monitor.queued.card** (P2): Flyout MUST show a summary of the PR from the board row with no network read: title, author, state, reason, group, and last update
   - **FR:monitor.queued.detail** (P1): A request row MUST open its details flyout: the full text of a comment, or the command a request runs and why

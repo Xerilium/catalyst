@@ -527,7 +527,7 @@ function GroupInfo({ id }: { id: GroupId | ParentId }) {
  * @req FR:reactor/board-page/look.motion.collapse
  * @req FR:reactor/board-page/open.groups.info
  */
-export function GroupSection({ id, count, isOpen, onToggle, title, sub, parent, needs, children }: { id: GroupId | ParentId; count: number; isOpen: boolean; onToggle: () => void; title?: string; sub?: boolean; parent?: boolean; needs?: boolean; children: ReactNode }) {
+export function GroupSection({ note, id, count, isOpen, onToggle, title, sub, parent, needs, children }: { /** A line beside the count. */ note?: string; id: GroupId | ParentId; count: number; isOpen: boolean; onToggle: () => void; title?: string; sub?: boolean; parent?: boolean; needs?: boolean; children: ReactNode }) {
   const [closing, setClosing] = useState(false);
   const [was, setWas] = useState(isOpen);
   // A group that closes keeps its rows until the fade out ends; reduced motion removes them at once.
@@ -544,7 +544,7 @@ export function GroupSection({ id, count, isOpen, onToggle, title, sub, parent, 
       {/* A click in the free part of the line toggles too; the keyboard uses the toggle. */}
       <H className="rx-gt" onClick={(e) => { if (e.target === e.currentTarget) onToggle(); }}>
         <Button appearance="transparent" className="rx-gh" data-group={id} aria-expanded={isOpen} aria-controls={`rx-gb-${id}`} icon={<ChevronRight16Regular className="rx-gchev" data-open={isOpen || undefined} />} onClick={onToggle}>
-          <Emo text={name} /><span className="rx-gc">{count}</span>
+          <Emo text={name} /><span className="rx-gc">{count}</span>{note && <span className="rx-gn">{note}</span>}
         </Button>
         <GroupInfo id={id} />
       </H>

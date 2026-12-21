@@ -665,8 +665,10 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
 
 
   /** One group section; `sub` draws it under its parent. @req FR:reactor/board-page/open.groups.layered */
+  // In progress means a run of Reactor; a WIP label or an agent session alone is not a run. @req FR:reactor/sweep-driver/board.sweep.real
+  const runsOf = (rows: QueueRow[]) => rows.filter((r) => driver?.view?.queue?.sweepActive.some((x) => x.reactorRun && x.key.toLowerCase() === rowKey(r).toLowerCase())).length;
   const group = (g: { id: GroupId; rows: QueueRow[] }, title?: string, sub?: boolean) => (
-    <GroupSection key={g.id} id={g.id} title={g.id === 'snoozed' ? snoozedTitle(g.rows.map((r) => r.detail?.snoozedUntil)) : title} sub={sub} count={g.rows.length} isOpen={isOpen(ps.open ?? {}, g.id, layout)}
+    <GroupSection key={g.id} id={g.id} title={g.id === 'snoozed' ? snoozedTitle(g.rows.map((r) => r.detail?.snoozedUntil)) : title} sub={sub} count={g.rows.length} note={g.id === 'sweep-active' && driver?.view?.queue ? t('groupRuns', { n: runsOf(g.rows) }) : undefined} isOpen={isOpen(ps.open ?? {}, g.id, layout)}
       onToggle={() => navPatch({ open: { ...ps.open, [g.id]: !isOpen(ps.open ?? {}, g.id, layout) } })}>
       {g.rows.map((r) => {
           const key = rowKey(r);
