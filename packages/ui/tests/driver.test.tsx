@@ -1923,3 +1923,39 @@ describe('board states are not queued work', () => {
     expect(S.capChecks).toBe('Checking PRs');
   });
 });
+
+describe('Queued for AI subgroups', () => {
+  const q = (sub: string, why?: string) => ({ queued: { sub, ...(why ? { why } : {}) } }) as never;
+  /** @req FR:reactor/board-page/open.groups.pending.subs */
+  it('orders the rows into Running now, Checking PRs, Queued, Next up, and Waiting, with the reason on a waiting row', async () => {
+    history.replaceState(null, '', '#/');
+    const rows = [mk(1, 'pending', q('waiting', 'waits for a free session')), mk(2, 'pending', q('running')), mk(3, 'pending', q('queued')), mk(4, 'pending', q('next')), mk(5, 'pending', q('checking'))];
+    const r = rig(rows, { open: { pending: true } }, {}, drive().host as never);
+    render(<QueuePage host={r.h} now={() => NOW} />);
+    await ready();
+    const sec = await screen.findByRole('region', { name: /Queued for AI/ });
+    const heads = [...sec.querySelectorAll('.rx-qsubh')].map((h) => h.textContent);
+    expect(heads).toEqual(['Running now1', 'Checking PRs1', 'Queued1', 'Next up1', 'Waiting1']);
+    expect(sec.textContent).toContain('waits for a free session');
+  });
+  /** @req FR:reactor/board-page/open.groups.pending.wip */
+  it('shows the WIP note on a WIP row', async () => {
+    history.replaceState(null, '', '#/');
+    const r = rig([mk(1, 'sweep-active', { wipNote: 'WIP label, no Reactor run' } as never)], { open: { 'grp-autopilot': true, 'sweep-active': true } }, {}, drive().host as never);
+    render(<QueuePage host={r.h} now={() => NOW} />);
+    await ready();
+    expect(await screen.findByText('WIP label, no Reactor run')).toBeTruthy();
+  });
+  /** @req FR:reactor/board-page/state.queue.follow */
+  it('reads the queue again when the queue time of the driver changes', async () => {
+    history.replaceState(null, '', '#/');
+    const d = drive(view({ queue: { at: 'a', counts: { running: 0, runningAi: 0, queuedRequests: 0, worklist: 0, parked: 0, groups: {} }, items: [], sweepActive: [] } } as never));
+    const r = rig([mk(1, 'review')], {}, {}, d.host as never);
+    render(<QueuePage host={r.h} now={() => NOW} />);
+    await ready();
+    const n = (r.h.queue as ReturnType<typeof vi.fn>).mock.calls.length;
+    d.s.view = { ...d.s.view, queue: { ...(d.s.view as never as { queue: object }).queue, at: 'b' } } as never;
+    act(() => d.s.listeners.forEach((f) => f()));
+    await waitFor(() => expect((r.h.queue as ReturnType<typeof vi.fn>).mock.calls.length).toBeGreaterThan(n));
+  });
+});

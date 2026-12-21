@@ -1,8 +1,8 @@
 /**
  * The board page: PRs in attention groups with filters, row details, and one action per row.
  */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { FLAG_KINDS, parentOf, type ActionKind, type ActResult, type FlagKind, type GroupId, type Banner, type PageState, type QueueList, type QueueRow } from '@xerilium/catalyst-queue/schema';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { FLAG_KINDS, QUEUED_SUBS, parentOf, type ActionKind, type ActResult, type FlagKind, type GroupId, type Banner, type PageState, type QueueList, type QueueRow } from '@xerilium/catalyst-queue/schema';
 import { ArrowClockwise16Regular, Button, ErrorBoundary, ErrorCircle24Regular, Link, MessageBar, MessageBarActions, MessageBarBody, ProgressBar, TaskListSquareLtr24Regular, ThemeRegion, useTheme } from './genesis';
 import type { LoadStatus, QueueHost } from './host';
 import { PULLS, applyMarks, groupRows, isOpen, layers, ownOpen, rowsShown, milestoneChips, needsMeCount, repoName, rowKey, setRepoNames, visible, type Sel } from './board';
@@ -288,6 +288,11 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const needs = list ? needsMeCount(marked) : null;
   useEffect(() => { document.title = needs === null ? S.title : needs > 0 ? t('windowTitle', { n: needs }) : S.title; }, [needs]);
 
+  // The Queued for AI group follows the driver: read the queue again when its time changes. @req FR:reactor/board-page/state.queue.follow
+  const queueAt = driver?.view?.queue?.at;
+  const lastAt = useRef(queueAt);
+  const loadRef = useRef<() => Promise<unknown>>(async () => undefined);
+  useEffect(() => { if (queueAt && lastAt.current && queueAt !== lastAt.current) void loadRef.current(); lastAt.current = queueAt; }, [queueAt]);
   const load = useCallback(async (): Promise<QueueList | undefined> => {
     let next: QueueList;
     try { next = await host.queue(); setState({ phase: 'ready', list: next }); }
@@ -296,6 +301,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     host.banners?.().then((b) => setBanners(Array.isArray(b) ? b : [])).catch(() => setBanners([]));
     return next;
   }, [host]);
+  loadRef.current = load;
 
   // While the host works on intents, the page asks again until they end. @req FR:reactor/board-page/act.optimistic.journal
   const pendingN = Object.keys(intents).length;
@@ -667,20 +673,25 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   /** One group section; `sub` draws it under its parent. @req FR:reactor/board-page/open.groups.layered */
   // In progress means a run of Reactor; a WIP label or an agent session alone is not a run. @req FR:reactor/sweep-driver/board.sweep.real
   const runsOf = (rows: QueueRow[]) => rows.filter((r) => driver?.view?.queue?.sweepActive.some((x) => x.reactorRun && x.key.toLowerCase() === rowKey(r).toLowerCase())).length;
+  const subIndex = (r: QueueRow) => { const i = QUEUED_SUBS.indexOf(r.detail?.queued?.sub as never); return i < 0 ? QUEUED_SUBS.length : i; };
   const group = (g: { id: GroupId; rows: QueueRow[] }, title?: string, sub?: boolean) => (
     <GroupSection key={g.id} id={g.id} title={g.id === 'snoozed' ? snoozedTitle(g.rows.map((r) => r.detail?.snoozedUntil)) : title} sub={sub} count={g.rows.length} note={g.id === 'sweep-active' && driver?.view?.queue ? t('groupRuns', { n: runsOf(g.rows) }) : undefined} isOpen={isOpen(ps.open ?? {}, g.id, layout)}
       onToggle={() => navPatch({ open: { ...ps.open, [g.id]: !isOpen(ps.open ?? {}, g.id, layout) } })}>
-      {g.rows.map((r) => {
+      {(g.id === 'pending' ? [...g.rows].sort((a, b) => subIndex(a) - subIndex(b)) : g.rows).map((r, i, all) => {
           const key = rowKey(r);
           const v = ps.viewed?.[key];
+          const sub = g.id === 'pending' ? r.detail?.queued?.sub : undefined;
+          const head = sub && (i === 0 || all[i - 1]!.detail?.queued?.sub !== sub) ? <li key={`h-${sub}`} className="rx-qsubh" role="presentation">{S[`qsub_${sub}` as 'qsub_queued']}<span className="rx-gc">{all.filter((x) => x.detail?.queued?.sub === sub).length}</span></li> : null;
           const upd = r.detail?.updatedAt;
           return (
+            <Fragment key={key}>{head}
             <BoardRow key={key} row={acked.has(key) && r.detail?.ack ? { ...r, detail: { ...r.detail, ack: undefined } } : r} group={g.id} onAck={host.dismissAck ? () => { setAcked((s) => new Set(s).add(key)); void host.dismissAck!(r.repo, r.number).catch(() => setAcked((s) => { const n = new Set(s); n.delete(key); return n; })); } : undefined} now={now()} open={open} active={pane.active === key} tabbable={key === tabKey} expanded={!!ps.details?.[key]}
               viewed={v ? (upd && Date.parse(upd) > Date.parse(v) ? 'updated' : 'viewed') : undefined}
               onToggle={() => navPatch({ details: { ...ps.details, [key]: !ps.details?.[key] } })}
               saved={savedFor(key, r)}
               select={host.setAction ? { kind: saved.actions[key]?.kind, labels: r.labelActions, flags: r.detail?.flags, busy: busy[key] ?? intents[key] ?? r.intents?.find((i) => i.status !== 'failed')?.kind as ActionKind | undefined, hasComment: saved.comments[key] !== undefined, open: menuKey === key, onOpen: (o) => setMenuKey(o ? key : null), onPick: (x) => pick(r, x), ...(talkRun(r) && host.talkToAgent ? { talk: () => { const run = talkRun(r)!; host.talkToAgent!(run.id).catch((e: unknown) => say({ text: e instanceof Error ? e.message : S.talkFail, key, error: true })); } } : {}) } : undefined}
               comment={host.setComment ? { draft: drafts[key], saved: saved.comments[key]?.text, focus: commentFocus === key, onDraft: (text) => setDraft(key, text, true), onSave: (text) => setComment(key, text.trim() || null, r), onClear: () => setComment(key, null), onCancel: () => setDraft(key, undefined) } : undefined} />
+            </Fragment>
           );
         })}
 

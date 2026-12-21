@@ -124,6 +124,8 @@ function Extras({ row, group, now, open, saved }: { row: QueueRow; group: GroupI
     <>
       {(group === 'live' || group === 'live-active') && (() => { const sv = serverOf(d); return sv.state === 'running' ? (group === 'live' ? <Link href={sv.url} title={S.server} {...linkOpen(sv.url!, open, { server: row.url })}>{S.openServer}</Link> : null) : sv.state === 'starting' ? <span className="rx-lvst"><Spinner size="extra-tiny" />{S.liveStarting}</span> : <span title={S.noServer}>{S.liveNone}</span>; })()}
       {(group === 'sweep' || group === 'sweep-active') && d.updatedAt && <span title={S.sinceUpdate}>{age(now, d.updatedAt)}</span>}
+      {group === 'sweep-active' && d.wipNote && <span className="rx-qwhy" title={d.wipNote}>{d.wipNote}</span>}
+      {group === 'pending' && d.queued?.why && <span className="rx-qwhy" title={d.queued.why}>{d.queued.why}</span>}
       {park}
       {d.stalled && <span className="rx-stall" role="img" aria-label={stalledText(d.stalled)} title={stalledText(d.stalled)} tabIndex={0}><ClockAlarm16Regular /></span>}
       {group === 'waiting-draft' && d.draft && <Tag title={S.dDraftLine}>{S.draftChip}</Tag>}

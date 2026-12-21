@@ -29,6 +29,8 @@ export interface LiveServer { key: string; repo: string; name: string; number: n
 export interface FlyoutExtra { /** The sweep now: running with the repos checked so far, and the last result. @req FR:reactor/sweep-driver/sweep.run.show */ sweepRun?: { running: boolean; checked?: number; total?: number; last?: { at: string; changed: number; queued: number } }; /** The sessions the host counts against the one max, local and cloud. @req FR:reactor/sweep-driver/gauge.popover.kpi.source */ sessions?: { reactor: number; outside: number; limit: number; items: { id: string; key: string; kind: string; cloud?: boolean }[] }; /** The servers the host counts: live-test servers and servers of session trees. @req FR:reactor/sweep-driver/gauge.popover.kpi.source */ servers?: { reactor: number; outside: number; limit: number; items: { key: string; kind: 'live' | 'session'; count: number; name: string; url?: string }[] }; liveServers?: LiveServer[]; quick?: { running: number; queued: number }; nav?: { active: number; queued: number }; sweep?: { state: 'disabled' | 'running' | 'paused'; intervalMs: number; nextAt?: string } }
 /** The queue of the host: counts, each item with the reason it waits, and the PRs of the WIP label group. @req FR:reactor/sweep-driver/snapshot.view */
 export interface QueueView {
+  /** When the host read the queue; a new time means the board follows. @req FR:reactor/board-page/state.queue.follow */
+  at?: string;
   counts: { running: number; runningAi: number; queuedRequests: number; worklist: number; parked: number; groups: Record<string, number> };
   hold?: string;
   items: { key: string; kind: string; source: string; state: 'running' | 'waiting'; why?: string }[];
