@@ -71,6 +71,22 @@ describe('stale queue cleanup', () => {
     expect((await r.c.sweep()).map((x) => [x.key, x.reason])).toEqual([['o/r#1', 'Cleaned up: already reviewed']]);
     expect(r.a.s.actions.map((a) => a.key)).toEqual(['o/r#2', 'o/r#3']);
   });
+  /** @req FR:reactor/sweep-driver/clean.failed */
+  it('removes a saved AI action whose request failed or was cancelled and that nothing queues again, so the row stops saying it is pending', async () => {
+    const r = rig({ actions: [review(1), { key: 'o/r#2', kind: 'sweep', at: iso(T0) }, review(3), review(4)], list: board([row(1), row(2), row(3), row(4)]) });
+    const ask = (n: number, kind: 'review' | 'sweep', end: 'failed' | 'cancelled' | 'done' | 'open') => {
+      const q = r.dispatcher.dispatch({ key: `o/r#${n}`, kind, repoClass: 'other' });
+      if (end !== 'open') { r.dispatcher.claim(q.id); r.dispatcher.finish(q.id, end); }
+    };
+    ask(1, 'review', 'failed');
+    ask(2, 'sweep', 'cancelled');
+    ask(3, 'review', 'open');
+    expect((await r.c.sweep()).map((x) => [x.key, x.kind, x.reason])).toEqual([
+      ['o/r#1', 'review', 'Cleaned up: the request failed'],
+      ['o/r#2', 'sweep', 'Cleaned up: the request was cancelled'],
+    ]);
+    expect(r.a.s.actions.map((a) => a.key)).toEqual(['o/r#3', 'o/r#4']);
+  });
   /** @req FR:reactor/sweep-driver/clean.busy */
   it('removes a request while an agent session works on its PR, but never a comment', async () => {
     const r = rig({

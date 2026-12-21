@@ -47,6 +47,7 @@ interface Item { key: string; kind: string; at: string; source: 'action' | 'comm
  * @req FR:reactor/sweep-driver/clean.done
  * @req FR:reactor/sweep-driver/clean.busy
  * @req FR:reactor/sweep-driver/clean.keep
+ * @req FR:reactor/sweep-driver/clean.failed
  */
 export function createCleaner(d: CleanerDeps): Cleaner {
   const now = d.now ?? Date.now;
@@ -78,9 +79,19 @@ export function createCleaner(d: CleanerDeps): Cleaner {
     return !open;
   };
 
+  let requestsNow: ReturnType<AgentDispatcher['list']> = [];
+  /** `failed` or `cancelled` when the last request of the action ended so and none is open; the request is of the action's own time or later. */
+  const endedBad = (it: Item): 'failed' | 'cancelled' | undefined => {
+    const mine = requestsNow.filter((r) => same(r.key, it.key) && r.kind === it.kind && Date.parse(r.at) >= Date.parse(it.at) - 5000);
+    if (!mine.length || mine.some((r) => r.status === 'queued' || r.status === 'claimed')) return undefined;
+    const last = mine[mine.length - 1]!;
+    return last.status === 'failed' || last.status === 'cancelled' ? last.status : undefined;
+  };
+
   const once = async (): Promise<Cleanup[]> => {
     const saved = d.actions.get();
     const requests = d.dispatcher.list();
+    requestsNow = requests;
     const runs = d.runs();
     const list = d.board();
     const items: Item[] = [
@@ -103,6 +114,8 @@ export function createCleaner(d: CleanerDeps): Cleaner {
       let reason: string | undefined;
       // @req FR:reactor/sweep-driver/clean.done
       if (!comment && runs.some((r) => same(r.key, it.key) && r.kind === it.kind && r.status === 'done' && Date.parse(r.endedAt ?? '') > at)) reason = DONE_WORD[it.kind];
+      // A saved action whose request ended failed or cancelled, with no open request for it, waits for nothing. @req FR:reactor/sweep-driver/clean.failed
+      else if (!comment && it.source === 'action' && endedBad(it)) reason = endedBad(it) === 'failed' ? 'Cleaned up: the request failed' : 'Cleaned up: the request was cancelled';
       // @req FR:reactor/sweep-driver/clean.busy
       else if (!comment && (runs.some((r) => same(r.key, it.key) && isActive(r) && r.kind !== it.kind)
         || list?.rows.some((r) => same(`${r.repo}#${r.number}`, it.key) && !!r.detail?.agent))) reason = BUSY;

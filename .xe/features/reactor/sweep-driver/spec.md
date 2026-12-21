@@ -670,6 +670,7 @@ Project Maintainer needs the queue to drop the requests that no longer apply so 
 - **FR:clean.tick** (P1): Host MUST check each queued AI request and saved comment at each tick and each board change, and remove each one that no longer applies
   - **FR:clean.merged** (P1): A request or a comment no longer applies when its PR is merged or closed: the last board read lists no PR of that number in a repo it read, and a read of the PR confirms it
   - **FR:clean.done** (P1): A request no longer applies when a request of the same PR and kind ended well after it was queued
+  - **FR:clean.failed** (P1): A saved AI action no longer applies when its last request ended failed or cancelled and no request of it is open, so the row never shows a pending action that nothing will run
   - **FR:clean.busy** (P1): A request no longer applies when an agent session works on its PR: an active run of Reactor of another kind, or the agent the board shows on the PR
 - **FR:clean.keep** (P1): Host MUST NOT remove a request or a comment that is less than 2 minutes old, whose own run goes, or that the last board read is older than
 - **FR:clean.log** (P1): Host MUST record each removal with its PR, its kind, and the reason, such as `Cleaned up: PR merged`, keep the last 50 in `~/.xe/reactor/driver.json`, and answer them as `cleaned` in the view
