@@ -7,11 +7,12 @@ import { readFootprint } from './footprint';
 import type { CacheStat, Run } from './types';
 import { execTool } from '../proc';
 import { createDesktop } from './desktop';
+import { createStaleWip } from './stale-wip';
 import { actionsFile, type Actions } from '../actions';
 import { createDispatcher, dispatchFile } from '../dispatch';
 import { noLog, type Log } from '../log';
 import type { RuntimeChange } from '@xerilium/catalyst-queue/poll';
-import { auditFile, auditTo, autopilotLabelOf, policyFile } from '../queue';
+import { auditFile, auditTo, autopilotLabelOf, policyFile, wipLabelOf } from '../queue';
 import type { Store } from '../store';
 import { quotaOf } from './quota';
 import { ackStore } from '../acks';
@@ -239,7 +240,14 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     tidying = true;
     void trees.sweep().then((n) => { if (n.worktrees || n.branches || n.kept) write('driver.orphans', n); }, (e: unknown) => write('driver.failure', { error: e instanceof Error ? e.message : String(e) })).finally(() => { tidying = false; });
   };
-  const keepBoard = () => { store.get().then((l) => { board = l; tidy(); if (!mock) { learnRepos(l); void live.tick().catch(() => undefined); } scheduler.observe?.(); statusPlan.observe?.(); driver.poke(); }, () => undefined); };
+  // A WIP label nobody works on goes, with no AI, after each board read; the read made no extra call. @req FR:reactor/sweep-driver/stale.wip
+  const staleWip = createStaleWip({
+    board: () => board, now: () => Date.now(), wipLabel: () => wipLabelOf(env, appDir),
+    running: (k) => registry.active().some((r) => r.key.toLowerCase() === k.toLowerCase()),
+    drop: (k, l) => actions.dropLabel(k, l),
+    record: (e) => driver.record(e),
+  });
+  const keepBoard = () => { store.get().then((l) => { board = l; tidy(); if (!mock && tidyOn) void staleWip.sweep().catch(() => undefined); if (!mock) { learnRepos(l); void live.tick().catch(() => undefined); } scheduler.observe?.(); statusPlan.observe?.(); driver.poke(); }, () => undefined); };
   // The state of one PR that left the board, read only to confirm it merged or closed. @req FR:reactor/sweep-driver/clean.merged
   const prState = async (key: string): Promise<PrState | undefined> => {
     const [repo = '', n = ''] = key.split('#');

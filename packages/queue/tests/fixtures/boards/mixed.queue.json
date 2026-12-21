@@ -20,6 +20,7 @@
         "subject": "Review comments ready",
         "author": "dev",
         "updatedAt": "2026-11-11T11:00:00Z",
+        "headAt": "2026-11-11T11:30:00Z",
         "head": "abc1234def",
         "talk": 1,
         "latest": true
@@ -42,6 +43,7 @@
         "subject": "Fix login redirect loop",
         "author": "dev",
         "updatedAt": "2026-11-11T11:00:00Z",
+        "headAt": "2026-11-11T11:30:00Z",
         "head": "abc1234def",
         "talk": 1,
         "latest": true
@@ -66,6 +68,7 @@
         "needsMe": true,
         "tag": "Decide",
         "updatedAt": "2026-11-11T11:00:00Z",
+        "headAt": "2026-11-11T11:30:00Z",
         "head": "abc1234def",
         "talk": 2,
         "proposal": "Which license do we ship?",
@@ -103,6 +106,7 @@
           }
         },
         "updatedAt": "2026-11-11T11:00:00Z",
+        "headAt": "2026-11-11T11:30:00Z",
         "head": "abc1234def",
         "talk": 2,
         "proposal": "Sign-off: Hold until I ack the new limits",
@@ -127,6 +131,7 @@
         "subject": "Live check first",
         "needsMe": true,
         "updatedAt": "2026-11-11T11:00:00Z",
+        "headAt": "2026-11-11T11:30:00Z",
         "head": "abc1234def",
         "talk": 1,
         "liveTest": {
@@ -159,6 +164,7 @@
         "deleted": 0,
         "files": 1,
         "updatedAt": "2026-11-11T11:00:00Z",
+        "headAt": "2026-11-11T11:30:00Z",
         "head": "abc1234def",
         "talk": 1,
         "mine": true,
@@ -182,6 +188,7 @@
         "subject": "Unreviewed work",
         "needsMe": true,
         "updatedAt": "2026-11-11T11:00:00Z",
+        "headAt": "2026-11-11T11:30:00Z",
         "head": "abc1234def",
         "talk": 0,
         "mine": true,
@@ -205,6 +212,7 @@
         "subject": "Waits on a teammate",
         "needsMe": true,
         "updatedAt": "2026-11-11T11:00:00Z",
+        "headAt": "2026-11-11T11:30:00Z",
         "head": "abc1234def",
         "talk": 1,
         "mine": true,
@@ -232,6 +240,7 @@
           "stale": true
         },
         "updatedAt": "2026-11-11T11:00:00Z",
+        "headAt": "2026-11-11T11:30:00Z",
         "head": "abc1234def",
         "talk": 1,
         "mine": true,
@@ -264,6 +273,7 @@
           ]
         },
         "updatedAt": "2026-11-11T11:00:00Z",
+        "headAt": "2026-11-11T11:30:00Z",
         "head": "abc1234def",
         "talk": 1,
         "mine": true,
@@ -288,6 +298,7 @@
         "type": "other",
         "subject": "Release automation",
         "updatedAt": "2026-11-11T11:00:00Z",
+        "headAt": "2026-11-11T11:30:00Z",
         "head": "abc1234def",
         "talk": 1,
         "mine": true,

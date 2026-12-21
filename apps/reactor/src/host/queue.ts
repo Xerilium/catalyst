@@ -50,6 +50,11 @@ export function autopilotLabelOf(env: NodeJS.ProcessEnv, appDir: string): string
   try { return loadPolicy(policyFile(env, appDir), { readFile: (p) => readFileSync(p, 'utf8') }).labels.autopilot; } catch { return loadPolicy(undefined, { readFile: () => '{}' }).labels.autopilot; }
 }
 
+/** The WIP label name from the policy file, else the default. @req FR:reactor/sweep-driver/stale.wip */
+export function wipLabelOf(env: NodeJS.ProcessEnv, appDir: string): string {
+  try { return loadPolicy(policyFile(env, appDir), { readFile: (p) => readFileSync(p, 'utf8') }).labels.wip; } catch { return loadPolicy(undefined, { readFile: () => '{}' }).labels.wip; }
+}
+
 /**
  * The reader: GitHub through the PR library, on the owner's own sign-in.
  * @req FR:reactor/github-connection/auth.token.private

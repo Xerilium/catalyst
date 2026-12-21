@@ -6,6 +6,7 @@ const base = (over: Partial<Actions> = {}): Actions => ({
   get: () => ({ actions: [], comments: [] }) as never,
   act: async () => ({ message: 'ok' }) as never,
   clearAction: () => undefined,
+  dropLabel: async () => true,
   setComment: () => ({ key: 'o/r#1', text: 't', at: 'x' }),
   clearComment: () => undefined,
   subscribe: () => () => undefined,

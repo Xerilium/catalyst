@@ -157,6 +157,13 @@ describe('act', () => {
   });
   // @req FR:reactor/actions/label.toggle
   // @req FR:reactor/actions/label.undo
+  // @req FR:reactor/sweep-driver/stale.wip
+  it('takes a label off a PR by its name, and reads the PR again', async () => {
+    const { a, writer, refreshed } = make();
+    expect(await a.dropLabel('o/r#6', 'Status: WIP')).toBe(true);
+    expect(writer.setLabel).toHaveBeenLastCalledWith('o/r', 6, 'autopilot', 'remove', 'Status: WIP');
+    expect(refreshed).toContain('o/r#6');
+  });
   it('sets the label of each flag kind, with the op the page sends', async () => {
     const { a, writer, refreshed } = make();
     for (const kind of ['live', 'blocker', 'priority', 'stretch']) {

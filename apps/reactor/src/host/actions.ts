@@ -27,6 +27,8 @@ export interface Actions {
   act(key: string, body: unknown): Promise<ActResult>;
   /** Clears a saved snooze or queued request. */
   clearAction(key: string): void;
+  /** Takes a label off a PR by its name, through the same safe write; no error when the PR lacks it. @req FR:reactor/sweep-driver/stale.wip */
+  dropLabel(key: string, label: string): Promise<boolean>;
   setComment(key: string, body: unknown): PrSavedComment;
   clearComment(key: string): void;
   subscribe(fn: () => void): () => void;
@@ -243,6 +245,11 @@ export function createActions({ file, now = () => new Date(), writer, dispatcher
         } catch (e) { throw e instanceof WriteError ? new ActionError(statusOf(e), e.message) : e; }
         throw new ActionError(400, 'That is not an action.');
       } finally { busy.delete(key); }
+    },
+    async dropLabel(key, label) {
+      keyed(key);
+      const [repo = '', n = ''] = key.split('#');
+      try { const r = await (await signedIn()).setLabel(repo, Number(n), 'autopilot', 'remove', label); await reread(key); return !r.added; } catch (e) { throw e instanceof WriteError ? new ActionError(statusOf(e), e.message) : e; }
     },
     clearAction(key) {
       keyed(key);

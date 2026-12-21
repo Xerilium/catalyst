@@ -18,7 +18,7 @@ function inner(o: { fail?: string; gate?: Promise<void> } = {}) {
       if (o.fail) throw new ActionError(409, o.fail);
       return { key, kind: (body as { kind: ActResult['kind'] }).kind, message: 'Did it.' };
     },
-    clearAction: () => undefined, setComment: () => ({ key: KEY, text: '', at: '' }), clearComment: () => undefined, subscribe: () => () => undefined, bind: () => undefined,
+    clearAction: () => undefined, dropLabel: async () => true, setComment: () => ({ key: KEY, text: '', at: '' }), clearComment: () => undefined, subscribe: () => () => undefined, bind: () => undefined,
   } as unknown as Actions;
   return { a, calls };
 }

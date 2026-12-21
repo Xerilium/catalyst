@@ -11,7 +11,10 @@ export interface ReactorWork { key: string; sub: QueuedSub; kind?: string; why?:
 
 export const WIP_NOTE = 'WIP label, no Reactor run';
 
-export function withReactorWork(list: QueueList, work: ReactorWork[]): QueueList {
+/** A WIP label or an agent session with no work for this long is no work in progress. @req FR:reactor/queue/groups.pending.reactor */
+const FRESH_MS = 24 * 3_600_000;
+
+export function withReactorWork(list: QueueList, work: ReactorWork[], now: number = Date.now()): QueueList {
   // One subgroup for a PR: the first in the order of the subgroups wins.
   const best = new Map<string, ReactorWork>();
   for (const w of work) {
@@ -26,8 +29,15 @@ export function withReactorWork(list: QueueList, work: ReactorWork[]): QueueList
       changed = true;
       return { ...r, group: 'pending' as const, detail: { ...(r.detail ?? {}), queued: { sub: w.sub, ...(w.kind ? { kind: w.kind } : {}), ...(w.why ? { why: w.why } : {}) } } as NonNullable<typeof r.detail> };
     }
-    // A WIP label with no run of Reactor and no agent session is no work in progress.
-    if (r.group === 'sweep-active' && !r.detail?.agent) { changed = true; return { ...r, detail: { ...(r.detail ?? {}), wipNote: WIP_NOTE } as NonNullable<typeof r.detail> }; }
+    if (r.group === 'sweep-active') {
+      const within = (iso: string | undefined) => { const t = Date.parse(iso ?? ''); return Number.isFinite(t) && now - t < FRESH_MS; };
+      const d = r.detail;
+      // Work in progress: a fresh WIP label, or an agent session on a PR that moved lately. Else the PR waits for a sweep.
+      const fresh = (!!d?.wip && within(d.wipAt)) || (!!d?.agent && within(d.updatedAt));
+      const note = d?.wip && !d.agent ? { wipNote: WIP_NOTE } : {};
+      if (!fresh) { changed = true; return { ...r, group: 'sweep' as const, detail: { ...(d ?? {}), ...note } as NonNullable<typeof r.detail> }; }
+      if (note.wipNote) { changed = true; return { ...r, detail: { ...(d ?? {}), ...note } as NonNullable<typeof r.detail> }; }
+    }
     return r;
   });
   return changed ? { ...list, rows } : list;
