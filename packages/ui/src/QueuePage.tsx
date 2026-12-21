@@ -671,30 +671,36 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
 
 
   /** One group section; `sub` draws it under its parent. @req FR:reactor/board-page/open.groups.layered */
-  // In progress means a run of Reactor; a WIP label or an agent session alone is not a run. @req FR:reactor/sweep-driver/board.sweep.real
-  const runsOf = (rows: QueueRow[]) => rows.filter((r) => driver?.view?.queue?.sweepActive.some((x) => x.reactorRun && x.key.toLowerCase() === rowKey(r).toLowerCase())).length;
-  const subIndex = (r: QueueRow) => { const i = QUEUED_SUBS.indexOf(r.detail?.queued?.sub as never); return i < 0 ? QUEUED_SUBS.length : i; };
-  const group = (g: { id: GroupId; rows: QueueRow[] }, title?: string, sub?: boolean) => (
-    <GroupSection key={g.id} id={g.id} title={g.id === 'snoozed' ? snoozedTitle(g.rows.map((r) => r.detail?.snoozedUntil)) : title} sub={sub} count={g.rows.length} note={g.id === 'sweep-active' && driver?.view?.queue ? t('groupRuns', { n: runsOf(g.rows) }) : undefined} isOpen={isOpen(ps.open ?? {}, g.id, layout)}
-      onToggle={() => navPatch({ open: { ...ps.open, [g.id]: !isOpen(ps.open ?? {}, g.id, layout) } })}>
-      {(g.id === 'pending' ? [...g.rows].sort((a, b) => subIndex(a) - subIndex(b)) : g.rows).map((r, i, all) => {
+  const rowsOf = (gid: GroupId, rows: QueueRow[]) => rows.map((r) => {
           const key = rowKey(r);
           const v = ps.viewed?.[key];
-          const sub = g.id === 'pending' ? r.detail?.queued?.sub : undefined;
-          const head = sub && (i === 0 || all[i - 1]!.detail?.queued?.sub !== sub) ? <li key={`h-${sub}`} className="rx-qsubh" role="presentation">{S[`qsub_${sub}` as 'qsub_queued']}<span className="rx-gc">{all.filter((x) => x.detail?.queued?.sub === sub).length}</span></li> : null;
           const upd = r.detail?.updatedAt;
           return (
-            <Fragment key={key}>{head}
-            <BoardRow key={key} row={acked.has(key) && r.detail?.ack ? { ...r, detail: { ...r.detail, ack: undefined } } : r} group={g.id} onAck={host.dismissAck ? () => { setAcked((s) => new Set(s).add(key)); void host.dismissAck!(r.repo, r.number).catch(() => setAcked((s) => { const n = new Set(s); n.delete(key); return n; })); } : undefined} now={now()} open={open} active={pane.active === key} tabbable={key === tabKey} expanded={!!ps.details?.[key]}
+            <BoardRow key={key} row={acked.has(key) && r.detail?.ack ? { ...r, detail: { ...r.detail, ack: undefined } } : r} group={gid} onAck={host.dismissAck ? () => { setAcked((s) => new Set(s).add(key)); void host.dismissAck!(r.repo, r.number).catch(() => setAcked((s) => { const n = new Set(s); n.delete(key); return n; })); } : undefined} now={now()} open={open} active={pane.active === key} tabbable={key === tabKey} expanded={!!ps.details?.[key]}
               viewed={v ? (upd && Date.parse(upd) > Date.parse(v) ? 'updated' : 'viewed') : undefined}
               onToggle={() => navPatch({ details: { ...ps.details, [key]: !ps.details?.[key] } })}
               saved={savedFor(key, r)}
               select={host.setAction ? { kind: saved.actions[key]?.kind, labels: r.labelActions, flags: r.detail?.flags, busy: busy[key] ?? intents[key] ?? r.intents?.find((i) => i.status !== 'failed')?.kind as ActionKind | undefined, hasComment: saved.comments[key] !== undefined, open: menuKey === key, onOpen: (o) => setMenuKey(o ? key : null), onPick: (x) => pick(r, x), ...(talkRun(r) && host.talkToAgent ? { talk: () => { const run = talkRun(r)!; host.talkToAgent!(run.id).catch((e: unknown) => say({ text: e instanceof Error ? e.message : S.talkFail, key, error: true })); } } : {}) } : undefined}
               comment={host.setComment ? { draft: drafts[key], saved: saved.comments[key]?.text, focus: commentFocus === key, onDraft: (text) => setDraft(key, text, true), onSave: (text) => setComment(key, text.trim() || null, r), onClear: () => setComment(key, null), onCancel: () => setDraft(key, undefined) } : undefined} />
-            </Fragment>
           );
-        })}
-
+        });
+  // Queued for AI holds real subgroups, each collapsible like the others. @req FR:reactor/board-page/open.groups.pending.subs
+  const queuedGroup = (g: { id: GroupId; rows: QueueRow[] }, title?: string, sub?: boolean) => (
+    <GroupSection key={g.id} id={g.id} parent={!sub} sub={sub} title={title} count={g.rows.length} isOpen={isOpen(ps.open ?? {}, g.id, layout)}
+      onToggle={() => navPatch({ open: { ...ps.open, [g.id]: !isOpen(ps.open ?? {}, g.id, layout) } })}>
+      {QUEUED_SUBS.map((s) => {
+        const rows = g.rows.filter((r) => (r.detail?.queued?.sub ?? 'queued') === s);
+        if (rows.length === 0) return null;
+        const id = `pending:${s}` as GroupId;
+        const open = ps.open?.[id] ?? true;
+        return <GroupSection key={id} id={id} sub noInfo title={S[`qsub_${s}` as 'qsub_queued']} count={rows.length} isOpen={open} onToggle={() => navPatch({ open: { ...ps.open, [id]: !open } })}>{rowsOf('pending', rows)}</GroupSection>;
+      })}
+    </GroupSection>
+  );
+  const group = (g: { id: GroupId; rows: QueueRow[] }, title?: string, sub?: boolean) => g.id === 'pending' ? queuedGroup(g, title, sub) : (
+    <GroupSection key={g.id} id={g.id} title={g.id === 'snoozed' ? snoozedTitle(g.rows.map((r) => r.detail?.snoozedUntil)) : title} sub={sub} count={g.rows.length} isOpen={isOpen(ps.open ?? {}, g.id, layout)}
+      onToggle={() => navPatch({ open: { ...ps.open, [g.id]: !isOpen(ps.open ?? {}, g.id, layout) } })}>
+      {rowsOf(g.id, g.rows)}
     </GroupSection>
   );
 

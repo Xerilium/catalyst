@@ -711,3 +711,12 @@ describe('command bar', () => {
     expect(sweepNow).toHaveBeenCalled();
   });
 });
+
+describe('nav toggle height', () => {
+  /** @req FR:reactor/board-page/look.header.nav.center */
+  it('centers the nav toggle in the 48px header with no top padding on the rail, as the top bar does', () => {
+    expect(css).toMatch(/\.rx-rail, \.rx-rail\[data-wide\] \{ padding-top: 0; \}/);
+    expect(css).toMatch(/\.rx-rhead \{[^}]*align-items: center[^}]*height: var\(--rx-hh\)/);
+    expect(css).toMatch(/\.rx-hrow \{[^}]*align-items: center[^}]*height: var\(--rx-hh\)/);
+  });
+});

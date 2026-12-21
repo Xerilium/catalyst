@@ -1886,40 +1886,15 @@ describe('the queue of the host', () => {
     expect(within(q).getAllByRole('columnheader').map((h) => h.textContent)).toContain('Why waiting');
     expect(q.textContent).toContain('1 running · 2 queued · 1 parked');
   });
-  /** @req FR:reactor/sweep-driver/status.queue.waiting */
-  it('lists the first five waiting PRs with their reason in the Sweep flyout, friendly names, and +n more', async () => {
-    const user = userEvent.setup();
-    const items = Array.from({ length: 7 }, (_, i) => ({ key: `acme/app#${i + 10}`, kind: 'review', source: 'request', state: 'waiting', why: `reason ${i + 1}` }));
-    const d = drive(view({ queue: queue({ items }) } as never));
-    await page(d);
-    await user.click(await screen.findByRole('button', { name: /^Sweep: / }));
-    const list = await screen.findByRole('group', { name: 'Waiting' });
-    expect(within(list).getAllByRole('listitem')).toHaveLength(5);
-    expect(list.textContent).toContain('app #10');
-    expect(list.textContent).not.toContain('acme/');
-    expect(list.textContent).toContain('reason 1');
-    expect(list.textContent).toContain('+2 more');
-  });
-  /** @req FR:reactor/sweep-driver/board.sweep.real */
-  it('says how many PRs of WIP label have a real run of Reactor', async () => {
-    history.replaceState(null, '', '#/');
-    const d = drive(view({ queue: queue() } as never));
-    const r = rig([mk(3, 'sweep-active'), mk(9, 'sweep-active')], { open: { 'grp-autopilot': true, 'sweep-active': true } }, {}, d.host as never);
-    render(<QueuePage host={r.h} now={() => NOW} />);
-    await ready();
-    const grp = await screen.findByRole('region', { name: /WIP label/ });
-    expect(grp.querySelector('.rx-gc')).toHaveTextContent('2');
-    expect(grp.textContent).toContain('1 with a Reactor run');
-  });
 });
 
 describe('board states are not queued work', () => {
   /** @req FR:reactor/sweep-driver/board.states.label */
   it('names the board groups as states and the status checks as their own group', () => {
     expect(S.group_unreviewed).toBe('Reviewed, no change');
-    expect(S['group_sweep-active']).toBe('WIP label');
+    expect(S['group_sweep-active']).toBe('Queued for AI');
     expect(S.group_sweep).toBe('Awaiting next sweep');
-    for (const k of ['group_unreviewed', 'group_sweep-active', 'group_sweep'] as const) expect(S[k]).not.toMatch(/pending|in progress|queued/i);
+    for (const k of ['group_unreviewed', 'group_sweep'] as const) expect(S[k]).not.toMatch(/pending|in progress|queued/i);
     expect(S.capChecks).toBe('Checking PRs');
   });
 });
@@ -1934,8 +1909,16 @@ describe('Queued for AI subgroups', () => {
     render(<QueuePage host={r.h} now={() => NOW} />);
     await ready();
     const sec = await screen.findByRole('region', { name: /Queued for AI/ });
-    const heads = [...sec.querySelectorAll('.rx-qsubh')].map((h) => h.textContent);
-    expect(heads).toEqual(['Running now1', 'Checking PRs1', 'Queued1', 'Next up1', 'Waiting1']);
+    const subs = [...sec.querySelectorAll('section[data-sub]')];
+    expect(subs.map((s) => s.getAttribute('aria-label'))).toEqual(['Running now', 'Checking PRs', 'Queued', 'Next up', 'Waiting']);
+    // Real subgroups: a toggle with a count, like the other subgroups.
+    const user = userEvent.setup();
+    const waiting = within(subs[4] as HTMLElement).getByRole('button', { name: /Waiting/ });
+    expect(waiting).toHaveAttribute('aria-expanded', 'true');
+    expect(waiting.textContent).toContain('1');
+    await user.click(waiting);
+    expect(waiting).toHaveAttribute('aria-expanded', 'false');
+    await user.click(waiting);
     expect(sec.textContent).toContain('waits for a free session');
   });
   /** @req FR:reactor/board-page/open.groups.pending.wip */

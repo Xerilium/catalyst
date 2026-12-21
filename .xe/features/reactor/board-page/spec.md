@@ -41,9 +41,9 @@ Project Maintainer needs to open the page and see their PRs by group so that the
     - 🧭 Needs decision
     - 🔬 Needs live test
     - 🏷️ Needs Autopilot: Approved, Needs attention, Pending review, Draft
-    - 🤖 Autopilot: WIP label, Awaiting next sweep
+    - 🤖 Autopilot: Queued for AI, Awaiting next sweep
     - ⏸️ Paused
-    - ⌛ Waiting on others: Pending merge, Pending changes, Draft
+    - ⌛ Waiting on others: Approved, Pending changes, Draft
     - ❓ Does not fit a group
   - **FR:open.groups.layered** (P1): Page MUST show a parent group as a header with the sum of its sub-groups' counts, and its non-empty sub-groups under it, in the order of `FR:reactor/queue/groups.tree`; a group with no sub-groups stays one header level
     > - @req FR:reactor/queue/groups.tree
@@ -189,7 +189,7 @@ Project Maintainer needs the short text behind a row so that a one-line row stay
     - Value: at most 64 characters wide
     - **FR:details.grid.rule** (P3): Page MUST draw a hairline between fields
     - **FR:details.grid.narrow** (P3): Page MUST stack label above value when the board column is under 720px wide
-  - **FR:details.label** (P2): Page MUST label the blocker field `Blocker` in AI recommends changes, `Reason` in Does not fit a group, `Waiting on` in Pending merge, and `Why` elsewhere
+  - **FR:details.label** (P2): Page MUST label the blocker field `Blocker` in AI recommends changes, `Reason` in Does not fit a group, `Waiting on` in Approved, and `Why` elsewhere
   - **FR:details.action** (P3): Page MUST word the action field as the one-line description of the action, then `· set {age} ago`
   - ~~**FR:details.status**~~: [deprecated: FR:details.where] Page MUST label the status list `Status`, starting with the author of a PR the owner did not write
   - **FR:details.author** (P2): Page MUST show the author of a PR the owner did not write as its own field `Author`, with the login alone
@@ -815,10 +815,11 @@ Project Maintainer needs the page to look like every Genesis app so that it foll
   - **FR:look.header.search** (P1): The list header MUST hold a command bar under the title, with Refresh list at its start and a small search box at its end.
     - **FR:look.header.commandbar** (P2): The search box MUST be about 180px wide and grow to fit about 50 characters while it has focus; the command bar MUST hold `Refresh list` (icon and label) as a split button.
     - **FR:look.header.refresh.all** (P2): The split menu MUST offer `Refresh all`, which runs the sweep now, the same as Run now in the Sweep flyout.
-  - **FR:open.groups.pending.subs** (P1): The Queued for AI group MUST order its rows into the subgroups `Running now`, `Checking PRs`, `Queued`, `Next up`, and `Waiting` by `detail.queued.sub`, each with a subheading and its count, and a waiting row MUST show its `detail.queued.why` on the row; the Sweep count of the nav MUST equal the group totals.
+  - **FR:open.groups.pending.subs** (P1): The Queued for AI group MUST hold the subgroups `Running now`, `Checking PRs`, `Queued`, `Next up`, and `Waiting` by `detail.queued.sub`, each a real collapsible subgroup with the same look and behavior as the other subgroups (chevron, count, open state kept), none shown while empty, and a waiting row MUST show its `detail.queued.why` on the row; the Sweep count of the nav MUST equal the group totals.
   - **FR:open.groups.pending.wip** (P2): A row of the WIP label group MUST show its `detail.wipNote` (`WIP label, no Reactor run`) when the host sends it.
   - **FR:state.queue.follow** (P1): The page MUST read the queue again when `view.queue.at` of the driver changes, so the Queued for AI group follows the driver and not the board read.
   - **FR:look.header.filters** (P2): While the nav is hidden, the command bar MUST hold a `Filters` command with a chevron before Refresh list, which shows the nav.
+  - **FR:look.header.nav.center** (P2): The nav toggle MUST sit at the same height, centered in the 48px header, whether the nav shows or is hidden.
   - **FR:look.header.toggle** (P2): The pane toggle MUST be at the end of the pane's top bar while the pane is open, and at the far end of the list header while it is closed; the nav's right line MUST NOT show in the header while the nav is collapsed; the search box MUST fill the command bar height with no corner radius.
   - **FR:look.header.line** (P2): One horizontal line MUST run across the top bar over the nav, the list, and the browser; the nav toggle MUST stay clickable in the native window; Settings and Monitoring MUST hide Refresh and the browser toggle and keep the nav.
   - **FR:look.header.tools** (P2): The end of the list header MUST hold Notifications, the Sweep control, and the More menu while the nav is not expanded, then the browser toggle.

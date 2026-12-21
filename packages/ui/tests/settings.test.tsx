@@ -630,7 +630,7 @@ describe('appearance', () => {
     expect(balloon).toHaveTextContent('Layered: sub-groups sit under their parent.');
     await user.click(within(balloon).getByRole('button', { name: 'What are the groups?' }));
     const guide = await screen.findByRole('dialog', { name: 'PR groups' });
-    expect(within(guide).getByText('Pending merge')).toBeInTheDocument();
+    expect(within(guide).getAllByText('Approved').length).toBeGreaterThan(0);
     expect(within(guide).getByText("You approved another person's PR; you wait for its author to merge it.")).toBeInTheDocument();
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'PR groups' })).toBeNull());

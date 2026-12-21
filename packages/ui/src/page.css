@@ -743,16 +743,11 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-cbf.fui-Button { gap: var(--gen-space-xs); }
 
 /* The note beside a group count, and the waiting list of the Sweep flyout. @req FR:reactor/sweep-driver/board.sweep.real */
-.rx-gn { margin-inline-start: var(--gen-space-s); font-weight: var(--gen-type-weight-regular); font-size: var(--gen-type-caption1-size); color: var(--gen-color-text-secondary); }
-.rx-wait { display: grid; gap: var(--gen-space-xs); padding: var(--gen-space-s) 0; }
-.rx-waith { font-weight: var(--gen-type-weight-semibold); }
-.rx-wait ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--gen-space-xs); }
-.rx-wait li { display: flex; gap: var(--gen-space-s); justify-content: space-between; min-width: 0; font-size: var(--gen-type-caption1-size); }
-.rx-waitn { font-weight: var(--gen-type-weight-semibold); white-space: nowrap; }
-.rx-wait li > span:last-child { color: var(--gen-color-text-secondary); text-align: end; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rx-waitm { color: var(--gen-color-text-secondary); font-size: var(--gen-type-caption1-size); }
 .rx-why { color: var(--gen-color-text-secondary); }
 
 /* The subheadings of Queued for AI, and the reason on a row. @req FR:reactor/board-page/open.groups.pending.subs */
-.rx-qsubh { list-style: none; padding: var(--gen-space-s) var(--gen-space-m) var(--gen-space-xs); font-size: var(--gen-type-caption1-size); font-weight: var(--gen-type-weight-semibold); color: var(--gen-color-text-secondary); }
 .rx-qwhy { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--gen-type-caption1-size); color: var(--gen-color-text-secondary); }
+
+/* The nav toggle sits at the same height in the nav header and in the top bar: the rail starts at the top, and the header row centers it. @req FR:reactor/board-page/look.header.nav.center */
+.rx-rail, .rx-rail[data-wide] { padding-top: 0; }
+.rx-rhead + * { margin-top: var(--gen-space-m); }

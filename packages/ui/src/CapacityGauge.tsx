@@ -281,25 +281,6 @@ function SweepStatus({ run, sweeping, now }: { run?: NonNullable<DriverView['fly
   );
 }
 
-/**
- * The PRs that wait, the first five, each with the reason in plain words.
- * @req FR:reactor/sweep-driver/status.queue.waiting
- */
-function Waiting({ queue }: { queue?: DriverView['queue'] }) {
-  const list = (queue?.items ?? []).filter((x) => x.state === 'waiting' && x.why);
-  if (list.length === 0) return null;
-  const name = (key: string) => { const m = /^(.*)#(\d+)$/.exec(key); return m ? `${repoName(m[1]!)} #${m[2]}` : key; };
-  return (
-    <div className="rx-wait" role="group" aria-label={S.capWaiting}>
-      <div className="rx-waith">{S.capWaiting}</div>
-      <ul>
-        {list.slice(0, 5).map((x) => <li key={`${x.key}${x.kind}`}><span className="rx-waitn">{name(x.key)}</span><span className="rx-waity">{x.why}</span></li>)}
-      </ul>
-      {list.length > 5 && <div className="rx-waitm">{t('capWaitingMore', { n: list.length - 5 })}</div>}
-    </div>
-  );
-}
-
 /** One running test server: the friendly repo, the PR, the title, the tests, and the link to it. @req FR:reactor/sweep-driver/gauge.popover.servers */
 function Servers({ list, onOpen }: { list: LiveServer[]; onOpen: (r: LiveServer, options?: { external?: boolean }) => void }) {
   if (list.length === 0) return null;
@@ -474,7 +455,6 @@ export function CapacityGauge({ place = 'rail', driver, rows = [], monitoringOn,
                   {checks.length > 0 && <Group title={S.capChecks} figure={t('capNOfMax', { n: view.flyout?.quick?.running ?? checks.length, max: Math.max(checks.length, view.flyout?.quick?.queued ?? view.checksQueued ?? 0) })} runs={checks} onOpen={openPr} />}
                   {local.length > 0 && <Group title={S.capLocal} figure={String(local.length)} runs={local} onOpen={openPr} />}
                   {cloud.length > 0 && <Group title={S.capCloud} figure={String(cloud.length)} runs={cloud} onOpen={openPr} />}
-                  <Waiting queue={view.queue} />
                   <div className="rx-kpib" onClick={toMonitoring}>
                     <div className="rx-kpig">
                       <Kpi kind="sessions" meter={sessionsKpi} />

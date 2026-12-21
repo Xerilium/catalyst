@@ -209,7 +209,7 @@ describe('board', () => {
     const head = screen.getByRole('button', { name: /Waiting on others/ });
     expect(head).toHaveTextContent('⌛ Waiting on others3');
     expect(head).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByRole('button', { name: /Pending merge/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Approved/ })).toBeNull();
     expect(document.querySelectorAll('section[data-parent]')).toHaveLength(1);
     expect(document.querySelectorAll('section[data-sub]')).toHaveLength(0);
     await user.click(head);
@@ -217,9 +217,9 @@ describe('board', () => {
     expect(subs.map((x) => x.getAttribute('data-group-id'))).toEqual(['waiting', 'changes', 'waiting-draft']);
     expect(head.getAttribute('aria-controls')).toBe('rx-gb-grp-waiting');
     expect(screen.getByRole('link', { name: '1' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /Pending merge/ }));
+    await user.click(screen.getByRole('button', { name: /Approved/ }));
     await waitFor(() => expect(screen.queryByRole('link', { name: '1' })).toBeNull());
-    await user.click(screen.getByRole('button', { name: /Pending merge/ }));
+    await user.click(screen.getByRole('button', { name: /Approved/ }));
     expect(screen.getByRole('link', { name: '1' })).toBeInTheDocument();
     await user.click(head);
     expect(saves.at(-1)?.open).toMatchObject({ 'grp-waiting': false, waiting: true });
@@ -257,7 +257,7 @@ describe('board', () => {
   it('shows each sub-group as its own Parent: Child group in the Flat layout, and defaults to Layered', async () => {
     const rows = list([mk(1, 'autopilot-draft'), mk(2, 'sweep-active'), mk(3, 'fit')]);
     await show(host(rows, { state: async () => ({ layout: 'flat', open: { 'autopilot-draft': true, 'sweep-active': true } }) }));
-    expect(screen.getAllByRole('button').filter((b) => b.hasAttribute('data-group')).map((b) => b.textContent)).toEqual(['🏷️ Needs Autopilot: Draft1', '🤖 Autopilot: WIP label1', '❓ Does not fit a group1']);
+    expect(screen.getAllByRole('button').filter((b) => b.hasAttribute('data-group')).map((b) => b.textContent)).toEqual(['🏷️ Needs Autopilot: Draft1', '🤖 Autopilot: Queued for AI1', '❓ Does not fit a group1']);
     expect(document.querySelectorAll('section[data-parent], section[data-sub]')).toHaveLength(0);
     expect(screen.getByRole('link', { name: '1' })).toBeInTheDocument();
   });

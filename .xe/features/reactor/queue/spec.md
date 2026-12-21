@@ -60,9 +60,9 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
   - Needs decision
   - Needs live test
   - Needs Autopilot: Approved, Needs attention, Pending review, Draft
-  - Autopilot: WIP label, Awaiting next sweep
+  - Autopilot: Queued for AI, Awaiting next sweep
   - Paused: Paused, Snoozed
-  - Waiting on others: Pending merge, Pending changes, Draft
+  - Waiting on others: Approved, Pending changes, Draft
   - Does not fit a group
   - **FR:groups.tree.id** (P2): Row MUST carry the leaf id in `group`, and MUST NOT carry a parent, since the tree fixes the parent of each leaf
     - Leaf ids: `pending`, `approval`, `review`, `unreviewed`, `decision`, `live`, `autopilot-approved`, `autopilot-attention`, `autopilot`, `autopilot-draft`, `sweep-active`, `sweep`, `paused`, `snoozed`, `waiting`, `changes`, `waiting-draft`, `fit`
@@ -117,7 +117,7 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
   - **FR:groups.autopilot.sort** (P2): Queue MUST sort the four leaves by changed `.xe/` lines, fewest first, then by changed lines
   - ~~**FR:groups.autopilot-approved.sort**~~: [deprecated: FR:groups.autopilot.sort] Queue MUST sort this group by changed `.xe/` lines, fewest first, then by changed lines
 - **FR:groups.sweep** (P1): Autopilot: Queue MUST place the owner's non-draft PR with the Autopilot label in one of two leaves when it is not paused and not in live test
-  - **FR:groups.sweep.active** (P1): WIP label: the PR carries the WIP label, or its report holds an open agent session
+  - **FR:groups.sweep.active** (P1): Queued for AI: the PR carries the WIP label, or its report holds an open agent session
   - **FR:groups.sweep.pending** (P1): Awaiting next sweep: any other Autopilot PR, queued for the sweep, which works a few PRs at once
   - **FR:groups.sweep.sort** (P2): Queue MUST sort both leaves by time since update, oldest first
   - ~~**FR:groups.autopilot-review**~~: [deprecated: FR:groups.sweep.active] Autopilot in progress: Queue MUST place the owner's other Autopilot PR here when it is not paused and not in live test
@@ -128,7 +128,7 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
   - **FR:groups.snoozed.until** (P1): Row MUST carry the snooze end in `detail.snoozedUntil`, ISO 8601, so the page can title the group `Snoozed until {Mmm d}`
   - **FR:groups.snoozed.expire** (P1): Queue MUST place a PR whose snooze ended in its own group again
 - **FR:groups.others** (P1): Waiting on others: Queue MUST place a PR here in one of three leaves, when no group above takes it
-  - **FR:groups.others.merge** (P1): Pending merge: another person's non-draft PR the owner approved
+  - **FR:groups.others.merge** (P1): Approved: another person's non-draft PR the owner approved
   - **FR:groups.changes** (P1): Pending changes: Queue MUST place another person's non-draft PR here when it has an unresolved thread the owner started
   - **FR:groups.others.draft** (P1): Draft: another person's draft PR that concerns the owner
   - ~~**FR:groups.others.focus**~~: [deprecated: FR:groups.autopilot.off] Queue MUST place the owner's PR in a focus repo here, draft or not, unless a rule above places it, and never when the PR has the Autopilot label
@@ -204,6 +204,7 @@ Project Maintainer needs each row to carry the facts the board shows so that no 
 
 - **FR:rows.fields** (P1): Row MUST carry repo, number, link, subject, group, author, and changed lines
   - **FR:rows.fields.xe** (P2): Row MUST carry the changed lines under `.xe/`
+  - **FR:rows.fields.wip** (P2): Row MUST carry `detail.wip`, true while the PR has the WIP label, and `detail.headAt`, the time of the head commit
   - **FR:rows.fields.livetest** (P2): Row MUST carry `detail.liveTest` `{steps, summary?, done?}` for a PR with a live test: the steps as plain text, the report's context as `summary`, and `done` true only when the validation section of the PR body has checkboxes and all are checked, so the page can offer to remove the label as complete
   - **FR:rows.fields.importance** (P2): Row MUST carry `importance`: the one of `blocker`, `priority`, and `stretch` whose label the PR has, the highest when it has more than one, so the page shows one and a set of another swaps it (`FR:actions/label.importance`)
   - **FR:rows.fields.flags** (P2): Row MUST carry `flags`: each of `live`, `blocker`, `priority`, and `stretch` whose label the PR has, so the page can offer to remove it
