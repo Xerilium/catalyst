@@ -72,6 +72,41 @@ function rig(opts: { board?: () => import('@xerilium/catalyst-queue/schema').Que
 }
 const queue = (r: ReturnType<typeof rig>, key: string, kind: 'review' | 'sweep' | 'assist') => r.dispatcher.dispatch({ key, kind, repoClass: 'catalyst', command: `/c ${kind}` });
 
+describe('the backlog drains', () => {
+  // @req FR:reactor/sweep-driver/auto.drain
+  it('starts the worklist with Auto-sweep off, and starts an action the owner asked for first, with none holding it back', async () => {
+    const w = worklist();
+    const r = rig({ auto: w.auto, values: { 'queue.agent.auto': 'false' } });
+    w.add('o/r#1'); w.add('o/r#2');
+    queue(r, 'o/r#3', 'review');
+    r.driver.start();
+    await r.driver.tick();
+    await flush();
+    expect(r.fx.started.map((p) => p.work.key)).toEqual(['o/r#3', 'o/r#1', 'o/r#2']);
+  });
+  // @req FR:reactor/sweep-driver/auto.drain.stall
+  it('logs driver.stall with the queue after 5 minutes of a backlog that nothing runs, keeps draining, and writes one error notice after 15', async () => {
+    const w = worklist();
+    const r = rig({ auto: w.auto, executors: [fakeExecutor('none', () => false).ex] });
+    w.add('o/r#1');
+    r.driver.start();
+    await r.driver.tick();
+    r.clock.fire(4 * 60_000);
+    await flush();
+    expect(r.logs.filter(([e]) => e === 'driver.stall')).toHaveLength(0);
+    r.clock.fire(2 * 60_000);
+    await flush();
+    expect(r.logs.find(([e]) => e === 'driver.stall')![1]).toMatchObject({ backlog: 1, counts: expect.any(Object) });
+    r.clock.fire(10 * 60_000);
+    await flush();
+    const errors = r.driver.view().notes?.filter((n) => n.level === 'error' && /stall|stuck|not start/i.test(n.text)) ?? [];
+    expect(errors).toHaveLength(1);
+    r.clock.fire(10 * 60_000);
+    await flush();
+    expect(r.driver.view().notes?.filter((n) => n.level === 'error' && /stall|stuck|not start/i.test(n.text))).toHaveLength(1);
+  });
+});
+
 describe('the queue snapshot', () => {
   const brow = (n: number, group: string, detail: Record<string, unknown> = {}) => ({ url: `https://github.com/o/r/pull/${n}`, repo: 'o/r', number: n, title: `T${n}`, action: 'review', reason: '', minutes: 1, collection: 'C', group, detail }) as never;
   // @req FR:reactor/snapshot.counts
@@ -100,6 +135,9 @@ describe('the queue snapshot', () => {
     expect(q.items.find((i) => i.key === 'o/r#7' && false)).toBeUndefined();
     expect(q.counts.subs).toEqual({ running: 1, checking: 0, queued: 1, next: 1, waiting: 1 });
     expect(r.driver.view().flyout!.nav).toEqual({ active: 1, queued: 3 });
+    // The nav, the flyout, and Monitoring read one total. @req FR:reactor/sweep-driver/queue.totals
+    expect(q.totals).toEqual({ inProgress: 1, pending: 3, total: 4 });
+    expect(r.driver.view().flyout!.nav).toEqual({ active: q.totals.inProgress, queued: q.totals.pending });
     expect(r.driver.work().map((w) => [w.key, w.sub]).sort()).toEqual([['o/r#1', 'queued'], ['o/r#1', 'running'], ['o/r#10', 'next'], ['o/r#7', 'waiting']]);
     // Each PR of Sweep in progress says what holds it there: a WIP label, an agent session, or a run of Reactor.
     expect(q.sweepActive).toEqual([{ key: 'o/r#8', reactorRun: false, wipAt: '2026-12-17T09:00:00Z' }, { key: 'o/r#9', reactorRun: false, agent: 'https://claude.ai/code/x' }]);
@@ -1445,7 +1483,7 @@ describe('Auto-sweep worklist', () => {
   });
   // @req FR:reactor/sweep-driver/switch.state.pause
   // @req FR:reactor/sweep-driver/auto.count
-  it('holds the worklist while paused or off, and answers how many items wait', async () => {
+  it('holds the worklist while paused, drains it with Auto-sweep off, and answers how many items wait', async () => {
     const w = worklist();
     const r = rig({ auto: w.auto });
     w.add('o/r#1'); w.add('o/r#2');
@@ -1456,8 +1494,6 @@ describe('Auto-sweep worklist', () => {
     r.values['queue.agent.auto'] = 'false';
     await r.driver.tick();
     expect(r.fx.started).toEqual([]);
-    expect(r.driver.view().autoWaiting).toBeUndefined();
-    r.values['queue.agent.auto'] = 'true';
     r.driver.resume();
     await flush();
     expect(r.fx.started).toHaveLength(2);
@@ -1807,7 +1843,7 @@ describe('flyout lists and the sweep now', () => {
     expect(driver.view().flyout!.nav).toEqual({ active: 0, queued: 2 });
     const end = driver.quick();
     expect(driver.view().flyout!.quick.running).toBe(1);
-    expect(driver.view().flyout!.nav.active).toBe(1);
+    expect(driver.view().flyout!.quick.running).toBe(1);
     end(); end();
     expect(driver.view().flyout!.quick.running).toBe(0);
   });

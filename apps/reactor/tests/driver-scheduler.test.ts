@@ -153,7 +153,7 @@ describe('Auto-sweep', () => {
   });
   // @req FR:reactor/sweep-driver/auto.tick
   // @req FR:reactor/sweep-driver/switch.state.pause
-  it('adds nothing while paused, and empties the worklist when Auto-sweep is off', async () => {
+  it('adds nothing while paused, and keeps adding with Auto-sweep off: Auto-sweep only reads, it never gates the work', async () => {
     const p = rig();
     p.pause(true);
     expect(await p.s.tick()).toEqual([]);
@@ -162,9 +162,14 @@ describe('Auto-sweep', () => {
     p.pause(true);
     await p.s.tick();
     expect(p.s.pending()).toHaveLength(1);
+    p.pause(false);
     p.values['queue.agent.auto'] = 'false';
-    expect(await p.s.tick()).toEqual([]);
-    expect(p.s.pending()).toEqual([]);
+    p.setBoard([row(1, 'sweep'), row(4, 'sweep')]);
+    expect(await p.s.fill()).toEqual(['o/r#4']);
+    expect(p.s.pending().map((w) => w.key)).toEqual(['o/r#1', 'o/r#4']);
+    // A fill is no timed sweep: it writes nothing to the History and does not move the next look.
+    expect(p.sweeps).toHaveLength(2);
+    expect(p.s.due()).toBe(false);
   });
   // @req FR:reactor/sweep-driver/auto.cooldown
   it('waits 60 minutes after the start of the last item of a PR', async () => {

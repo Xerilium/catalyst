@@ -247,7 +247,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     drop: (k, l) => actions.dropLabel(k, l),
     record: (e) => driver.record(e),
   });
-  const keepBoard = () => { store.get().then((l) => { board = l; tidy(); if (!mock && tidyOn) void staleWip.sweep().catch(() => undefined); if (!mock) { learnRepos(l); void live.tick().catch(() => undefined); } scheduler.observe?.(); statusPlan.observe?.(); driver.poke(); }, () => undefined); };
+  const keepBoard = () => { store.get().then((l) => { board = l; tidy(); if (!mock && tidyOn) void staleWip.sweep().catch(() => undefined); if (!mock) { learnRepos(l); void live.tick().catch(() => undefined); } scheduler.observe?.(); statusPlan.observe?.(); if (!mock) void scheduler.fill().then(() => driver.poke(), () => driver.poke()); else driver.poke(); }, () => undefined); };
   // The state of one PR that left the board, read only to confirm it merged or closed. @req FR:reactor/sweep-driver/clean.merged
   const prState = async (key: string): Promise<PrState | undefined> => {
     const [repo = '', n = ''] = key.split('#');
@@ -424,7 +424,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
         const seen = new Map<string, (typeof recent)[number]>(recent.map((x) => [`${x.repo}#${x.number}`, x]));
         void cloud.scanStray([...seen.values()].map((x) => ({ key: `${x.repo}#${x.number}`, since: x.startedAt }))).then((hits) => driver.strays(hits.map((k) => ({ key: k, ...(seen.get(k)?.url ? { url: seen.get(k)!.url! } : {}) }))), () => undefined);
       }, CLOUD_READ_MS);
-      auto = clock.every(() => { if (!mock && scheduler.due()) void scheduler.tick().then((added) => { if (added.length) driver.poke(); }); }, AUTO_CHECK_MS);
+      auto = clock.every(() => { if (!mock && driver.autoOn() && scheduler.due()) void scheduler.tick().then((added) => { if (added.length) driver.poke(); }); }, AUTO_CHECK_MS);
       if (begin()) return;
       log.write('driver.locked', { pid: holder });
       retry = clock.every(() => { begin(); }, LOCK_RETRY_MS);

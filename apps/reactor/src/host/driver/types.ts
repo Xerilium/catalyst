@@ -207,6 +207,8 @@ export interface QueueItem {
  * What is queued, running, and on the board, with the cause for each item that waits.
  * @req FR:reactor/sweep-driver/snapshot.counts
  */
+/** Running AI sessions and checks, every held item, and both. */
+export interface QueueTotals { inProgress: number; pending: number; total: number }
 export interface QueueSnapshot {
   at: string;
   counts: {
@@ -223,6 +225,8 @@ export interface QueueSnapshot {
   };
   /** What holds all new runs, when something does. */
   hold?: string;
+  /** The totals the nav, the Sweep flyout, and Monitoring all show. @req FR:reactor/sweep-driver/queue.totals */
+  totals: QueueTotals;
   /** At most 200 items, running first. */
   items: QueueItem[];
   /** Each PR of Sweep in progress, and what puts it there: a run of Reactor, an agent session, or a WIP label. */

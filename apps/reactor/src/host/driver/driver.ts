@@ -24,6 +24,7 @@ import { parseSteps, type LiveSteps } from './steps';
 import { approxMB, STEP_MS, trim, type Memory } from './memory';
 import { UPGRADE_CATALYST_TASK, buildFixTask, STRAY_TASK } from './safety';
 import type { DispatchRequest } from '@xerilium/catalyst-queue/schema';
+import { queueTotals } from './totals';
 import { prLabel, repoLabel, settingName } from '@xerilium/catalyst-queue/settings';
 import type { RuntimeChange } from '@xerilium/catalyst-queue/poll';
 import { cloudMax as cloudLimit } from './executor-cloud';
@@ -589,7 +590,7 @@ export function createDriver(d: DriverDeps): Driver {
   const checksQueued = () => (d.status?.pending() ?? []).filter((w) => !busy(w.key)).length;
   const quickOf = () => ({ running: checksRunning() + quickNow, queued: checksQueued() });
   /** @req FR:reactor/sweep-driver/flyout.nav */
-  const navFromItems = () => { const q = queueNow(); return { active: q.counts.subs.running + q.items.filter((i) => i.sub === 'checking' && i.state === 'running').length + quickNow, queued: q.items.filter((i) => i.sub && i.state === 'waiting').length }; };
+  const navFromItems = () => { const t = queueNow().totals; return { active: t.inProgress, queued: t.pending }; };
   const navOf = () => ({ active: d.registry.active().filter((r) => r.kind !== 'server').length + quickNow, queued: d.dispatcher.list().filter((r) => r.status === 'queued').length + waitingAuto() + checksQueued() });
   /** Why nothing runs while Auto-sweep is on. @req FR:reactor/sweep-driver/flyout.idle */
   /** The sweep: running from the click, with its counts, and the last result. @req FR:reactor/sweep-driver/sweep.state */
@@ -667,14 +668,12 @@ export function createDriver(d: DriverDeps): Driver {
     // A pause holds the retries, which run on their own, and leaves a first try the owner asked for. @req FR:reactor/sweep-driver/switch.state.pause
     const ok = (w: Work) => (tries.get(w.id) ?? 0) < limit() && !(paused && (tries.get(w.id) ?? 0) > 0) && !(failedAt.has(w.id) && clock.now() - failedAt.get(w.id)! < BACKOFF_MS);
     const ready = out.filter(ok);
-    // The worklist starts only while Auto-sweep is on and not paused, and only when no action the owner asked for waits. @req FR:reactor/sweep-driver/auto.drain
-    // An action that waits for the owner's setup choice, or for the wait after a failed try, holds no one else back: it cannot start now. @req FR:reactor/sweep-driver/auto.drain.startable
-    const asked = ready.some((w) => !w.id.startsWith('status:') && !w.id.startsWith('steps:') && !d.executors.find((x) => x.canRun(w))?.setup?.(w));
-    if (enabled() && !paused && !asked) ready.push(...autoItems().filter(ok));
-    if (enabled() && !paused) for (const w of reruns.values()) ready.push(w);
-    if (enabled() && !paused) for (const r of resolves.values()) ready.push({ id: `resolve:${r.key}`, key: r.key, kind: 'assist', repoClass: r.repoClass, resolve: r.files, at: r.at });
+    // The backlog starts whenever the driver is not paused, with Auto-sweep on or off; an owner action goes first. @req FR:reactor/sweep-driver/auto.drain
+    if (!paused) ready.push(...autoItems().filter(ok));
+    if (!paused) for (const w of reruns.values()) ready.push(w);
+    if (!paused) for (const r of resolves.values()) ready.push({ id: `resolve:${r.key}`, key: r.key, kind: 'assist', repoClass: r.repoClass, resolve: r.files, at: r.at });
     // A request the owner made goes before the worklist, then the oldest. @req FR:reactor/sweep-driver/quick.cap
-    return ready.sort((a, b) => ORDER[a.kind] - ORDER[b.kind] || (a.kind === 'update-status' && isAuto(a.id) !== isAuto(b.id) ? (isAuto(a.id) ? 1 : -1) : 0) || a.at.localeCompare(b.at));
+    return ready.sort((a, b) => ORDER[a.kind] - ORDER[b.kind] || (isAuto(a.id) !== isAuto(b.id) ? (isAuto(a.id) ? 1 : -1) : 0) || a.at.localeCompare(b.at));
   };
 
   /**
@@ -1091,6 +1090,29 @@ export function createDriver(d: DriverDeps): Driver {
     return held;
   };
 
+  /**
+   * A backlog that nothing runs, with no cap and no hold, for 5 minutes: log the queue and keep draining; tell the owner after 15.
+   * @req FR:reactor/sweep-driver/auto.drain.stall
+   */
+  let backlogNow = 0;
+  let stallSince: number | undefined;
+  let stallLoggedAt = 0;
+  let stallNoticed = false;
+  const STALL_LOG_MS = 5 * 60_000;
+  const STALL_NOTE_MS = 15 * 60_000;
+  const watchStall = () => {
+    const backlog = stopped || draining || paused ? 0 : backlogNow;
+    const stuck = backlog > 0 && !d.registry.active().length && !lastWhy.size && !blocked() && !failing().length && !holding() && !d.governor.held() && !unproved();
+    if (!stuck) { stallSince = undefined; stallNoticed = false; return; }
+    stallSince ??= clock.now();
+    const for_ = clock.now() - stallSince;
+    if (for_ >= STALL_LOG_MS && clock.now() - stallLoggedAt >= STALL_LOG_MS) {
+      stallLoggedAt = clock.now();
+      const q = queueNow();
+      log('driver.stall', { backlog, minutes: Math.floor(for_ / 60_000), counts: q.counts, totals: q.totals, items: q.items.slice(0, 20) });
+    }
+    if (for_ >= STALL_NOTE_MS && !stallNoticed) { stallNoticed = true; addNote({ key: 'driver-stall', kind: 'status', level: 'error', text: `Reactor has not started queued work for ${Math.floor(for_ / 60_000)} minutes, with nothing holding it. The log has the queue.` }); }
+  };
   /** Says once why queued work does not start, so a silent wait leaves a trace in the log. @req FR:reactor/sweep-driver/run.wait.log */
   let lastWait = '';
   /** One reason for each class of held item: the cause of the hold, a setup choice, a run on the PR, a retry wait, a parked PR. @req FR:reactor/sweep-driver/run.wait.log */
@@ -1140,8 +1162,8 @@ export function createDriver(d: DriverDeps): Driver {
     for (const w of autoItems()) {
       if (ids.has(w.id)) continue;
       // Off: Reactor will not act on it. Paused: it waits. An action the owner asked for starts first: it is next.
-      const why = !enabled() ? 'Auto-sweep is off' : paused ? 'Auto-sweep is paused' : 'an action you asked for starts first';
-      items.push({ key: w.key, kind: w.kind, source: 'worklist', state: 'waiting', why, ...(!enabled() ? {} : { sub: paused ? 'waiting' as const : 'next' as const }) });
+      const why = paused ? 'Auto-sweep is paused' : 'waiting after a failed try';
+      items.push({ key: w.key, kind: w.kind, source: 'worklist', state: 'waiting', why, sub: 'waiting' as const });
     }
     const rows = d.board?.()?.rows ?? [];
     const groups: Record<string, number> = {};
@@ -1167,6 +1189,7 @@ export function createDriver(d: DriverDeps): Driver {
       at: new Date(clock.now()).toISOString(),
       counts: { running: runs.length, runningAi: runs.filter((e) => e.runKind !== 'update-status').length, queuedRequests: d.dispatcher.list().filter((r) => r.status === 'queued').length, worklist: autoItems().length, parked: d.auto?.parked?.().length ?? 0, subs, groups },
       ...(global ? { hold: global } : {}),
+      totals: queueTotals(items),
       items: items.slice(0, SNAPSHOT_ITEMS),
       sweepActive,
     };
@@ -1216,6 +1239,7 @@ export function createDriver(d: DriverDeps): Driver {
     for (;;) {
       // One run per PR at a time, of any kind. @req FR:reactor/sweep-driver/run.claim.once
       const all = pending();
+      backlogNow = all.length;
       const w = all.find((x) => !held.has(x.id) && !busy(x.key));
       if (!w) { waiting(() => waitClasses(all, held, why), () => all.length); return; }
       // The owner accepted that no live test is needed: no AI, the host settles it. @req FR:reactor/sweep-driver/live.steps.none
@@ -1241,7 +1265,7 @@ export function createDriver(d: DriverDeps): Driver {
   const query = (live: Run[], top?: number) => ({ runPids: live.map((r) => r.pid!), runs: live.map((r) => ({ pid: r.pid!, key: r.key })), hostPid: d.hostPid ?? process.pid, pattern: serverPattern(d.values()), ...(top ? { top } : {}) });
 
   /** The worklist items that wait to start. @req FR:reactor/sweep-driver/auto.count */
-  const waitingAuto = () => (enabled() ? autoItems().filter((w) => !busy(w.key)).length : 0);
+  const waitingAuto = () => autoItems().filter((w) => !busy(w.key)).length;
 
   /** The signed-in account, from the last check, with no new read. @req FR:reactor/sweep-driver/view.agent */
   const agentView = () => { const c = d.check?.(); return c?.checks.some((x) => x.id === 'auth' && x.ok) ? { agent: { ...(c.email ? { email: c.email } : {}), via: 'Claude CLI' } } : {}; };
@@ -1294,6 +1318,7 @@ export function createDriver(d: DriverDeps): Driver {
       if (looking) { again = true; return looking; }
       looking = look().catch((x: unknown) => log('driver.failure', { error: x instanceof Error ? x.message : String(x) })).finally(() => {
         looking = undefined;
+        watchStall();
         if (again) { again = false; void api.tick(); }
       });
       return looking;

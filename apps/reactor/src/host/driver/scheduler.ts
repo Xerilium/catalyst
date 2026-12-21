@@ -11,7 +11,6 @@ import { trim } from './memory';
 import type { Work } from './executor';
 import type { Parked } from './types';
 import { AUTO_MIN_DEFAULT } from '@xerilium/catalyst-queue/settings';
-import { isOn } from './driver';
 
 /**
  * The action of each group that needs one; no other group gets an action.
@@ -63,6 +62,8 @@ export interface Scheduler {
   due(): boolean;
   /** One look: answers the PRs it added to the worklist, as a check or as an AI session. */
   tick(): Promise<string[]>;
+  /** Adds what the last board read shows to the worklist, now, with Auto-sweep on or off. @req FR:reactor/sweep-driver/auto.drain.fill */
+  fill(report?: boolean): Promise<string[]>;
   /** When the next look is due, in ms since the epoch. @req FR:reactor/sweep-driver/flyout.idle */
   nextAt?(): number;
   /** A look now, whatever the interval says. @req FR:reactor/sweep-driver/sweep.now */
@@ -146,16 +147,19 @@ export function createScheduler(d: SchedulerDeps): Scheduler {
     /** A look now, whatever the interval says. @req FR:reactor/sweep-driver/sweep.now */
     async runNow() { last = undefined; return this.tick(); },
     due: () => last === undefined || d.now() - last >= autoMs(d.values()),
-    async tick() {
-      last = d.now();
-      // Off empties the worklist; a pause keeps it for Resume.
-      if (!isOn(d.values())) { items.clear(); return []; }
-      if (d.paused()) return [];
+    async tick() { last = d.now(); return this.fill(true); },
+    /**
+     * Adds the PRs of the last board read that need an action to the worklist, with no wait for the interval and with Auto-sweep on or off.
+     * Only a timed look (`report`) writes a sweep to the History. A pause adds nothing and keeps the worklist for Resume.
+     * @req FR:reactor/sweep-driver/auto.drain.fill
+     */
+    async fill(report = false) {
+      if (d.paused() || progress.running) return [];
       const rows = d.board()?.rows ?? [];
       const startedAt = new Date(d.now()).toISOString();
       sweepErrors = 0;
       progress = { running: true, checked: 0, total: rows.length, changed: 0, checksDone: 0 };
-      d.onSweep?.({ phase: 'start', at: startedAt });
+      if (report) d.onSweep?.({ phase: 'start', at: startedAt });
       const out: string[] = [];
       try {
       const want = new Map<string, { kind: AutoKind; group: GroupId; updatedAt?: string }>();
@@ -208,7 +212,7 @@ export function createScheduler(d: SchedulerDeps): Scheduler {
       } finally {
         lastResult = { at: new Date(d.now()).toISOString(), startedAt, changed: out.length, queued: items.size, checksDone: progress.checksDone, errors: sweepErrors };
         progress = { ...progress, running: false, changed: out.length };
-        d.onSweep?.({ phase: 'finish', result: lastResult });
+        if (report) d.onSweep?.({ phase: 'finish', result: lastResult });
       }
     },
     pending: () => [...items.values()].sort((a, b) => a.at.localeCompare(b.at)),
