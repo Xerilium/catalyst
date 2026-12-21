@@ -229,7 +229,7 @@ export interface QueueSnapshot {
   totals: QueueTotals;
   /** At most 200 items, running first. */
   items: QueueItem[];
-  /** Each PR of Sweep in progress, and what puts it there: a run of Reactor, an agent session, or a WIP label. */
+  /** Each PR of My WIP, and what puts it there: a run of Reactor, an agent session, or a WIP label. */
   sweepActive: Array<{ key: string; reactorRun: boolean; agent?: string; wipAt?: string }>;
 }
 

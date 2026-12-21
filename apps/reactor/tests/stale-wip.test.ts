@@ -4,7 +4,7 @@ import { createStaleWip, STALE_WIP_MS } from '../src/host/driver/stale-wip';
 
 const NOW = Date.UTC(2026, 11, 21, 12);
 const ago = (h: number) => new Date(NOW - h * 3_600_000).toISOString();
-const row = (n: number, d: Record<string, unknown> = {}): QueueRow => ({ url: `https://github.com/o/r/pull/${n}`, repo: 'o/r', number: n, title: `T${n}`, action: 'sweep', reason: '', minutes: 1, collection: 'C', group: 'sweep-active', detail: { subject: `T${n}`, wip: true, wipAt: ago(30), headAt: ago(30), ...d } }) as never;
+const row = (n: number, d: Record<string, unknown> = {}): QueueRow => ({ url: `https://github.com/o/r/pull/${n}`, repo: 'o/r', number: n, title: `T${n}`, action: 'sweep', reason: '', minutes: 1, collection: 'C', group: 'my-wip', detail: { subject: `T${n}`, wip: true, wipAt: ago(30), headAt: ago(30), ...d } }) as never;
 
 function rig(rows: QueueRow[], o: { running?: string[]; fails?: boolean } = {}) {
   const drops: string[] = [];

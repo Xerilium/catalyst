@@ -180,7 +180,10 @@ export function boardGroupOf(pr: QueueFacts, ctx: RuleCtx, s: SavedFor): GroupId
   if (forced) return forced;
   // The owner's own live validation checklist puts the PR here with no label; the app never writes the label.
   if (mine && !pr.draft && awaitsLive(pr)) return liveOf(r);
+  // A PR with the WIP label waits for its author. @req FR:reactor/queue/groups.wip.others
+  const wip = label(pr, p.labels.wip);
   if (!mine) {
+    if (wip) return 'waiting-wip';
     if (pr.draft) return 'waiting-draft';
     if (startedThread(pr, user)) return 'changes';
     // Another person's PR the owner approved waits for a merge. @req FR:reactor/queue/groups.others.merge
@@ -191,6 +194,8 @@ export function boardGroupOf(pr: QueueFacts, ctx: RuleCtx, s: SavedFor): GroupId
   // The owner's own PR never waits on others: a repo without the Autopilot label still lands in Needs Autopilot, with the reason on the row.
   // @req FR:reactor/queue/groups.others.mine
   // @req FR:reactor/queue/groups.autopilot.off
+  // The owner's PR with the WIP label or an open agent session is work in progress, Autopilot label or not. @req FR:reactor/queue/groups.wip.mine
+  if (wip || !!r?.sessions?.some((x) => !x.archived)) return 'my-wip';
   // The owner's draft is always Needs Autopilot > Draft, label or not. @req FR:reactor/queue/groups.autopilot.draft.mine
   if (pr.draft) return 'autopilot-draft';
   // A repo without the Autopilot label has no sweep to wait for: the owner decides and merges. @req FR:reactor/queue/groups.autopilot.off
@@ -202,13 +207,12 @@ export function boardGroupOf(pr: QueueFacts, ctx: RuleCtx, s: SavedFor): GroupId
     const approved = pr.reviews.some((v) => v.state === 'APPROVED');
     return approved ? 'autopilot-approved' : 'autopilot';
   }
-  // The WIP label or an open agent session shows a sweep at work. @req FR:reactor/queue/groups.sweep.active
-  return label(pr, p.labels.wip) || !!r?.sessions?.some((x) => !x.archived) ? 'sweep-active' : 'sweep';
+  return 'sweep';
 }
 
 const GROUP_ACTION: Record<GroupId, Action> = {
   pending: 'wait', approval: 'approve', unreviewed: 'wait', decision: 'decide', review: 'review', 'live-active': 'validate', live: 'validate', 'autopilot-approved': 'autopilot', 'autopilot-attention': 'autopilot', autopilot: 'autopilot',
-  'autopilot-draft': 'autopilot', 'sweep-active': 'wait', sweep: 'sweep', paused: 'wait', snoozed: 'wait', changes: 'wait', waiting: 'wait', 'waiting-draft': 'wait', fit: 'wait',
+  'autopilot-draft': 'autopilot', 'my-wip': 'wait', 'waiting-wip': 'wait', sweep: 'sweep', paused: 'wait', snoozed: 'wait', changes: 'wait', waiting: 'wait', 'waiting-draft': 'wait', fit: 'wait',
 };
 export const actionOfGroup = (g: GroupId): Action => GROUP_ACTION[g];
 
@@ -413,7 +417,7 @@ export function groupKey(group: GroupId, pr: QueueFacts, d: RowDetail, s: SavedF
     case 'approval': case 'review': case 'unreviewed': case 'changes': case 'waiting': case 'waiting-draft': return [d.lines ?? big];
     case 'live-active': case 'live': return [d.server ? 0 : 1, d.lines ?? big];
     case 'autopilot': case 'autopilot-approved': case 'autopilot-attention': case 'autopilot-draft': return [d.xeLines ?? big, d.lines ?? big];
-    case 'sweep': case 'sweep-active': return [t(pr.updatedAt)];
+    case 'sweep': case 'my-wip': case 'waiting-wip': return [t(pr.updatedAt)];
     case 'snoozed': return [t(s.action?.until), pr.repo.toLowerCase(), pr.number];
     case 'decision': case 'paused': case 'fit': {
       const p = ctx?.policy;

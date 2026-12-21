@@ -1,7 +1,7 @@
 /**
  * The status planner: it finds the rows whose label is stale and hands the driver an `update-status` work for each, once per cooldown.
  */
-import { parentOf, type QueueList, type QueueRow } from '@xerilium/catalyst-queue/schema';
+import { type QueueList, type QueueRow } from '@xerilium/catalyst-queue/schema';
 import { trim } from './memory';
 import { changedSince, type HandledMark } from './handled';
 import type { Work } from './executor';
@@ -29,7 +29,7 @@ export interface StatusPlanner {
  */
 export function wantsStatus(r: QueueRow): boolean {
   if (!r.stale || !r.group) return false;
-  if (parentOf(r.group) === 'grp-autopilot' || r.group === 'paused' || r.group.endsWith('-draft') || r.detail?.draft) return false;
+  if (r.group === 'sweep' || r.group === 'my-wip' || r.group === 'waiting-wip' || r.group === 'paused' || r.group.endsWith('-draft') || r.detail?.draft) return false;
   return true;
 }
 

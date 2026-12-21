@@ -59,17 +59,17 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
   - Needs review: AI recommends approval, AI recommends changes, Reviewed, no change
   - Needs decision
   - Needs live test
+  - My WIP
   - Needs Autopilot: Approved by others, Needs attention, Pending review, Draft
-  - Autopilot: WIP, Awaiting next sweep
   - Paused: Paused, Snoozed
-  - Waiting on others: Approved, Pending changes, Draft
+  - Waiting on others: Approved, Pending changes, WIP, Draft
   - Does not fit a group
   - **FR:groups.tree.id** (P2): Row MUST carry the leaf id in `group`, and MUST NOT carry a parent, since the tree fixes the parent of each leaf
-    - Leaf ids: `pending`, `approval`, `review`, `unreviewed`, `decision`, `live`, `autopilot-approved`, `autopilot-attention`, `autopilot`, `autopilot-draft`, `sweep-active`, `sweep`, `paused`, `snoozed`, `waiting`, `changes`, `waiting-draft`, `fit`
+    - Leaf ids: `pending`, `approval`, `review`, `unreviewed`, `decision`, `live`, `autopilot-approved`, `autopilot-attention`, `autopilot`, `my-wip`, `autopilot-draft`, `sweep`, `paused`, `snoozed`, `waiting`, `changes`, `waiting-wip`, `waiting-draft`, `fit`; `sweep` is a board leaf that Host shows in Queued for AI > Autopilot (`FR:groups.pending.autopilot`)
   - **FR:groups.tree.needs** (P1): Queue MUST count these leaves as Needs me: AI recommends approval, AI recommends changes, Needs decision, Needs live test, and the four Needs Autopilot leaves
 - **FR:groups.pending** (P1): WIP: Queue MUST place a PR here only while the owner has a queued request or a comment on it, so the group holds only work the owner queued
-  - **FR:groups.pending.reactor** (P1): Host MUST put into this group each PR Reactor does or will do work on, over the group the board gave it, so a PR shows once; a PR handled and unchanged, one in cooldown, and one when Auto-sweep is off stay in their own group; a Sweep in progress row with a WIP label and no run of Reactor and no agent session stays there with `detail.wipNote` `WIP label, no Reactor run`
-  - **FR:groups.pending.sub** (P1): A row here MUST carry `detail.queued` `{sub, kind?, why?}`, with `sub` one of `running`, `checking`, `queued`, `next`, `waiting`, and one subgroup for a PR, the first in that order
+  - **FR:groups.pending.reactor** (P1): Host MUST put into this group each PR Reactor does or will do work on, over the group the board gave it, so a PR shows once; a PR handled and unchanged, one in cooldown, and one when Auto-sweep is off stay in their own group; a My WIP row with a WIP label and no run of Reactor and no agent session stays there with `detail.wipNote` `WIP label, no Reactor run`
+  - **FR:groups.pending.sub** (P1): A row here MUST carry `detail.queued` `{sub, kind?, why?}`, with `sub` one of `running`, `checking`, `queued`, `author`, `next`, `wip`, `autopilot`, `waiting`, and one subgroup for a PR, the first in that order
   - **FR:groups.pending.except** (P1): Queue MUST leave a PR with Snooze out of this group
     - Queue MUST also leave out a PR with Live test once a server runs
   - **FR:groups.pending.live** (P1): Queue MUST place a PR with Live test and no running server here, never in Needs live test
@@ -117,7 +117,10 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
   - **FR:groups.autopilot.sort** (P2): Queue MUST sort the four leaves by changed `.xe/` lines, fewest first, then by changed lines
   - ~~**FR:groups.autopilot-approved.sort**~~: [deprecated: FR:groups.autopilot.sort] Queue MUST sort this group by changed `.xe/` lines, fewest first, then by changed lines
 - **FR:groups.sweep** (P1): Autopilot: Queue MUST place the owner's non-draft PR with the Autopilot label in one of two leaves when it is not paused and not in live test
-  - **FR:groups.sweep.active** (P1): WIP: the PR carries the WIP label, or its report holds an open agent session
+  - ~~**FR:groups.sweep.active**~~: [deprecated: FR:groups.wip.mine] WIP: the PR carries the WIP label, or its report holds an open agent session
+  - **FR:groups.wip.mine** (P1): My WIP: Queue MUST place the owner's PR with the WIP label or an open agent session in this top-level group, with no subgroups, between Needs live test and Needs Autopilot, Autopilot label or not
+  - **FR:groups.wip.others** (P1): Waiting on others > WIP: Queue MUST place another person's PR with the WIP label here, between Pending changes and Draft, draft or not
+  - **FR:groups.pending.autopilot** (P1): Queued for AI > Autopilot: Host MUST show each Autopilot PR of the owner that Reactor holds no other work on in this subgroup, so Autopilot is no top-level group
   - **FR:groups.sweep.pending** (P1): Awaiting next sweep: any other Autopilot PR, queued for the sweep, which works a few PRs at once
   - **FR:groups.sweep.sort** (P2): Queue MUST sort both leaves by time since update, oldest first
   - ~~**FR:groups.autopilot-review**~~: [deprecated: FR:groups.sweep.active] Autopilot in progress: Queue MUST place the owner's other Autopilot PR here when it is not paused and not in live test
@@ -204,7 +207,7 @@ Project Maintainer needs each row to carry the facts the board shows so that no 
 
 - **FR:rows.fields** (P1): Row MUST carry repo, number, link, subject, group, author, and changed lines
   - **FR:rows.fields.xe** (P2): Row MUST carry the changed lines under `.xe/`
-  - **FR:groups.pending.wip** (P1): A PR with a live run of Reactor MUST show only in Queued for AI > Running now, the WIP label expected and not tracked; every other PR with the WIP label, fresh or stale, MUST stay in Sweep in progress, with held work shown as `detail.queued` on the row
+  - **FR:groups.pending.wip** (P1): A PR with the WIP label that Reactor holds, running or queued, MUST show only in Queued for AI > WIP, the label expected and not tracked; every other PR with the WIP label, fresh or stale, stays in My WIP or Waiting on others > WIP
   - **FR:rows.fields.wip** (P2): Row MUST carry `detail.wip`, true while the PR has the WIP label, and `detail.headAt`, the time of the head commit
   - **FR:rows.fields.livetest** (P2): Row MUST carry `detail.liveTest` `{steps, summary?, done?}` for a PR with a live test: the steps as plain text, the report's context as `summary`, and `done` true only when the validation section of the PR body has checkboxes and all are checked, so the page can offer to remove the label as complete
   - **FR:rows.fields.importance** (P2): Row MUST carry `importance`: the one of `blocker`, `priority`, and `stretch` whose label the PR has, the highest when it has more than one, so the page shows one and a set of another swaps it (`FR:actions/label.importance`)

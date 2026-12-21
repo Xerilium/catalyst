@@ -113,7 +113,7 @@ describe('the queue snapshot', () => {
   // @req FR:reactor/snapshot.why
   // @req FR:reactor/snapshot.log
   it('counts what is queued, running and on the board, names why each item waits, and logs it every minute', async () => {
-    const rows = [brow(7, 'sweep'), brow(8, 'sweep-active', { wipAt: '2026-12-17T09:00:00Z' }), brow(9, 'sweep-active', { agent: 'https://claude.ai/code/x' }), brow(10, 'unreviewed')];
+    const rows = [brow(7, 'sweep'), brow(8, 'my-wip', { wipAt: '2026-12-17T09:00:00Z' }), brow(9, 'my-wip', { agent: 'https://claude.ai/code/x' }), brow(10, 'unreviewed')];
     const auto = { pending: () => [], started: () => undefined, ended: () => undefined, parked: () => [{ key: 'o/r#7', at: '2026-12-17T09:00:00Z', retryAt: '2026-12-17T10:00:00Z', level: 0 }], explain: (row: { number: number }) => (row.number === 7 ? 'parked until the PR changes' : row.number === 10 ? 'waits for the next look in 3 min' : undefined), nextAt: () => 0, runNow: async () => [], tick: async () => [], due: () => false } as never;
     const r = rig({ auto, board: () => ({ v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows, stalled: 0, hidden: 0 }) });
     r.driver.start();
@@ -122,7 +122,7 @@ describe('the queue snapshot', () => {
     await r.driver.tick();
     await flush();
     const q = r.driver.view().queue!;
-    expect(q.counts).toMatchObject({ running: 1, runningAi: 1, queuedRequests: 1, groups: { sweep: 1, 'sweep-active': 2, unreviewed: 1 } });
+    expect(q.counts).toMatchObject({ running: 1, runningAi: 1, queuedRequests: 1, groups: { sweep: 1, 'my-wip': 2, unreviewed: 1 } });
     expect(q.items.find((i) => i.state === 'running')).toMatchObject({ key: 'o/r#1', kind: 'sweep' });
     expect(q.items.find((i) => i.kind === 'review' && i.key === 'o/r#1')).toMatchObject({ state: 'waiting', why: 'a run on the PR' });
     expect(q.items.find((i) => i.key === 'o/r#7')).toMatchObject({ source: 'board', why: 'parked until the PR changes' });
@@ -133,7 +133,7 @@ describe('the queue snapshot', () => {
     expect(q.items.find((i) => i.key === 'o/r#7')!.sub).toBe('waiting');
     expect(q.items.find((i) => i.key === 'o/r#10')!.sub).toBe('next');
     expect(q.items.find((i) => i.key === 'o/r#7' && false)).toBeUndefined();
-    expect(q.counts.subs).toEqual({ running: 1, checking: 0, queued: 1, next: 1, waiting: 1 });
+    expect(q.counts.subs).toEqual({ running: 1, checking: 0, queued: 1, author: 0, next: 1, wip: 0, autopilot: 0, waiting: 1 });
     expect(r.driver.view().flyout!.nav).toEqual({ active: 1, queued: 3 });
     // The nav, the flyout, and Monitoring read one total. @req FR:reactor/sweep-driver/queue.totals
     expect(q.totals).toEqual({ inProgress: 1, pending: 3, total: 4 });

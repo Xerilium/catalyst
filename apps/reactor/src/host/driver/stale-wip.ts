@@ -30,7 +30,8 @@ export function createStaleWip(d: StaleWipDeps): { sweep(): Promise<string[]> } 
       for (const r of d.board()?.rows ?? []) {
         const x = r.detail;
         const key = `${r.repo}#${r.number}`;
-        if (!x?.wip || x.agent || !old(x.wipAt) || !old(x.headAt) || d.running(key)) continue;
+        // Only the WIP of the owner's own PR: the label of another person's PR is theirs. @req FR:reactor/sweep-driver/stale.wip
+        if (r.group !== 'my-wip' || !x?.wip || x.agent || !old(x.wipAt) || !old(x.headAt) || d.running(key)) continue;
         if (d.now() - (tried.get(key.toLowerCase()) ?? -Infinity) < RETRY_MS) continue;
         tried.set(key.toLowerCase(), d.now());
         const label = d.wipLabel();

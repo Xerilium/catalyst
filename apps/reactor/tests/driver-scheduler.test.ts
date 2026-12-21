@@ -11,7 +11,7 @@ const list = (rows: QueueRow[], at = '2026-12-17T10:00:00Z'): QueueList => ({ v:
 function rig(opts: { values?: Record<string, string>; rows?: QueueRow[]; file?: string; cls?: 'catalyst' | 'other' } = {}) {
   let t = Date.UTC(2026, 11, 17, 10);
   const values: Record<string, string> = { 'queue.agent.auto': 'true', ...(opts.values ?? {}) };
-  let board = list(opts.rows ?? [row(1, 'sweep'), row(2, 'sweep-active'), row(3, 'review')]);
+  let board = list(opts.rows ?? [row(1, 'sweep'), row(2, 'my-wip'), row(3, 'review')]);
   let paused = false;
   const open = new Set<string>();
   const ran = new Map<string, string>();
@@ -71,7 +71,7 @@ describe('Auto-sweep', () => {
    */
   it('adds the action of each group that needs one to its worklist, as work with no request, and skips a PR in a session', async () => {
     const inSession = { ...row(8, 'unreviewed'), detail: { subject: 's', agent: 'https://claude.ai/s/1' } };
-    const r = rig({ rows: [row(1, 'sweep'), row(2, 'sweep-active'), row(3, 'review'), row(4, 'unreviewed'), row(5, 'autopilot', '2026-12-17T09:00:00Z', { head: 'b1', talk: 0 }), row(6, 'autopilot-attention'), row(7, 'autopilot-draft'), row(9, 'autopilot-approved', '2026-12-17T09:00:00Z', { head: 'd1', talk: 0 }), row(10, 'approval'), row(11, 'waiting'), inSession] });
+    const r = rig({ rows: [row(1, 'sweep'), row(2, 'my-wip'), row(3, 'review'), row(4, 'unreviewed'), row(5, 'autopilot', '2026-12-17T09:00:00Z', { head: 'b1', talk: 0 }), row(6, 'autopilot-attention'), row(7, 'autopilot-draft'), row(9, 'autopilot-approved', '2026-12-17T09:00:00Z', { head: 'd1', talk: 0 }), row(10, 'approval'), row(11, 'waiting'), inSession] });
     // A Needs Autopilot PR that no run handled waits for its first change. @req FR:reactor/sweep-driver/auto.changed.first
     expect(await r.s.tick()).toEqual(['o/r#1', 'o/r#4']);
     expect(r.kinds()).toEqual(['sweep:o/r#1', 'review:o/r#4']);

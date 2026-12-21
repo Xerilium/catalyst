@@ -12,13 +12,13 @@ export type Action = 'autopilot' | 'publish' | 'approve' | 'signoff' | 'decide' 
  * @req FR:reactor/queue/groups.tree.id
  */
 export const GROUP_ORDER = [
-  'pending', 'approval', 'review', 'unreviewed', 'decision', 'live-active', 'live', 'autopilot-approved', 'autopilot-attention', 'autopilot', 'autopilot-draft',
-  'sweep-active', 'sweep', 'paused', 'snoozed', 'waiting', 'changes', 'waiting-draft', 'fit',
+  'pending', 'approval', 'review', 'unreviewed', 'decision', 'live-active', 'live', 'my-wip', 'autopilot-approved', 'autopilot-attention', 'autopilot', 'autopilot-draft',
+  'sweep', 'paused', 'snoozed', 'waiting', 'changes', 'waiting-wip', 'waiting-draft', 'fit',
 ] as const;
 export type GroupId = (typeof GROUP_ORDER)[number];
 
 /** The parents of the group tree. @req FR:reactor/queue/groups.tree */
-export const PARENT_ORDER = ['grp-review', 'grp-live', 'grp-needs-autopilot', 'grp-autopilot', 'grp-paused', 'grp-waiting'] as const;
+export const PARENT_ORDER = ['grp-review', 'grp-live', 'grp-needs-autopilot', 'grp-paused', 'grp-waiting'] as const;
 export type ParentId = (typeof PARENT_ORDER)[number];
 
 /**
@@ -29,18 +29,17 @@ export const GROUP_TREE: Record<ParentId, readonly GroupId[]> = {
   'grp-review': ['approval', 'review', 'unreviewed'],
   'grp-live': ['live-active', 'live'],
   'grp-needs-autopilot': ['autopilot-approved', 'autopilot-attention', 'autopilot', 'autopilot-draft'],
-  'grp-autopilot': ['sweep-active', 'sweep'],
   'grp-paused': ['paused', 'snoozed'],
-  'grp-waiting': ['waiting', 'changes', 'waiting-draft'],
+  'grp-waiting': ['waiting', 'changes', 'waiting-wip', 'waiting-draft'],
 };
 /** The parent of a leaf group, or undefined for a group that stands alone. */
 export const parentOf = (g: GroupId): ParentId | undefined => PARENT_ORDER.find((p) => GROUP_TREE[p].includes(g));
 
 /**
- * The subgroups of Queued for AI, in order: AI sessions running now, status checks, requests the owner made, what Auto-sweep does next, and work held back.
+ * The subgroups of Queued for AI, in order: AI sessions running now, status checks, requests the owner made, author replies the AI handles, what Auto-sweep does next, PRs Reactor holds with the WIP label, Autopilot PRs, and work held back.
  * @req FR:reactor/queue/groups.pending.sub
  */
-export const QUEUED_SUBS = ['running', 'checking', 'queued', 'next', 'waiting'] as const;
+export const QUEUED_SUBS = ['running', 'checking', 'queued', 'author', 'next', 'wip', 'autopilot', 'waiting'] as const;
 export type QueuedSub = (typeof QUEUED_SUBS)[number];
 
 /**

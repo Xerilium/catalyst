@@ -1173,17 +1173,17 @@ export function createDriver(d: DriverDeps): Driver {
       const why = d.auto?.explain?.(r);
       // Only a PR Reactor will act on goes in Queued for AI: a parked one waits, one for the next look is next; no change and a cooldown stay on the board.
       if (why && why !== 'in the worklist') {
-        const sub = why.startsWith('parked') ? 'waiting' as const : /^waits for/.test(why) ? 'next' as const : undefined;
+        const sub = why.startsWith('parked') ? 'waiting' as const : /^waits for/.test(why) ? 'next' as const : r.group === 'sweep' && why !== 'a run on the PR' ? 'autopilot' as const : undefined;
         items.push({ key: `${r.repo}#${r.number}`, kind: r.group ?? '', source: 'board', state: 'waiting', why, ...(sub ? { sub } : {}) });
       }
     }
     const active = d.registry.active();
-    const sweepActive = rows.filter((r) => r.group === 'sweep-active').map((r) => {
+    const sweepActive = rows.filter((r) => r.group === 'my-wip' || r.group === 'waiting-wip').map((r) => {
       const key = `${r.repo}#${r.number}`;
       return { key, reactorRun: active.some((x) => x.key.toLowerCase() === key.toLowerCase()), ...(r.detail?.agent ? { agent: r.detail.agent } : {}), ...(r.detail?.wipAt ? { wipAt: r.detail.wipAt } : {}) };
     });
     const runs = [...inflight.values()];
-    const subs = { running: 0, checking: 0, queued: 0, next: 0, waiting: 0 };
+    const subs = { running: 0, checking: 0, queued: 0, author: 0, next: 0, wip: 0, autopilot: 0, waiting: 0 };
     for (const i of items) if (i.sub) subs[i.sub]++;
     return {
       at: new Date(clock.now()).toISOString(),

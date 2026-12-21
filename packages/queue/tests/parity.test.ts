@@ -33,7 +33,8 @@ describe('Waiting on others', () => {
   it('lists the three leaves together, after Paused and before Does not fit', () => {
     expect(GROUP_ORDER.indexOf('waiting')).toBe(GROUP_ORDER.indexOf('snoozed') + 1);
     expect(GROUP_ORDER.indexOf('changes')).toBe(GROUP_ORDER.indexOf('waiting') + 1);
-    expect(GROUP_ORDER.indexOf('waiting-draft')).toBe(GROUP_ORDER.indexOf('changes') + 1);
+    expect(GROUP_ORDER.indexOf('waiting-wip')).toBe(GROUP_ORDER.indexOf('changes') + 1);
+    expect(GROUP_ORDER.indexOf('waiting-draft')).toBe(GROUP_ORDER.indexOf('waiting-wip') + 1);
     expect(GROUP_ORDER.indexOf('fit')).toBe(GROUP_ORDER.indexOf('waiting-draft') + 1);
   });
   // @req FR:reactor/queue/groups.others.sort
@@ -153,7 +154,7 @@ describe('sessions and tags', () => {
 describe('forced groups', () => {
   // @req FR:reactor/queue/overlay.group.any
   it('honors every group a report names, by name or board number', () => {
-    for (const g of ['pending', 'sweep', 'sweep-active', 'autopilot', 'autopilot-approved', 'autopilot-attention', 'unreviewed', 'waiting', 'waiting-draft'] as const) {
+    for (const g of ['pending', 'sweep', 'my-wip', 'waiting-wip', 'autopilot', 'autopilot-approved', 'autopilot-attention', 'unreviewed', 'waiting', 'waiting-draft'] as const) {
       const p = pr();
       expect(row(p, ctx({ reports: rep(p, { group: g }) })).group).toBe(g);
     }

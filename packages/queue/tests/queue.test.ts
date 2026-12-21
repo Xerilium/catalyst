@@ -35,7 +35,7 @@ describe('gate', () => {
   // @req FR:reactor/queue/groups.tree
   it('lists groups in tree order', () => {
     const l = buildQueue([pr({ author: 'dev', draft: true, requested: ['owner'] }), pr({ labels: [AP] }), pr(), pr({ labels: [AP, 'Status: 🚧 WIP'] }), pr({ draft: true })], ctx());
-    expect(l.rows.map((r) => r.group)).toEqual(['autopilot', 'autopilot-draft', 'sweep-active', 'sweep', 'waiting-draft']);
+    expect(l.rows.map((r) => r.group)).toEqual(['my-wip', 'autopilot', 'autopilot-draft', 'sweep', 'waiting-draft']);
   });
   // @req FR:reactor/queue/mine.waiting.unasked
   // @req FR:reactor/queue/hidden.why
