@@ -7,7 +7,7 @@ type Tab = 'overview' | 'activity' | 'github' | 'system' | 'history';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { QueueRow } from '@xerilium/catalyst-queue/schema';
 import { Tab, TabList, ArrowSync16Regular, Broom16Regular, Button, ArrowClockwise16Regular, Comment16Regular, Checkmark16Regular, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Save16Regular, CheckmarkCircle16Regular, Circle16Regular, ClockAlarm16Regular, Copy16Regular, Dismiss16Regular, Link, DismissCircle16Regular, ErrorCircle16Regular, InfoLabel, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, MoreHorizontal16Regular, Open16Regular, PauseCircle16Regular, Settings16Regular, Stop16Filled, ToggleButton } from './genesis';
-import { cpuText, durText, isActive, isFailed, memText, meterOf, meterTone, prUrl, runMs, shortId, shortKey, sparkPoints, statusText, type Meter, type MeterKind, type Run, type Usage } from './capacity';
+import { cpuText, durText, isActive, isFailed, queueTotals, memText, meterOf, meterTone, prUrl, runMs, shortId, shortKey, sparkPoints, statusText, type Meter, type MeterKind, type Run, type Usage } from './capacity';
 import type { DriverView } from './capacity';
 import { POLL_MS, type Driver, type LogLine, type Note, type Queued, type Server, type Session, type Workspace } from './driver';
 import { Flyout } from './flyout';
@@ -542,14 +542,14 @@ function QueuedFlyout({ q, row, runs, now, onCancel, onClose }: { q: Queued | nu
  * @req FR:reactor/sweep-driver/ai.queued
  * @req FR:reactor/sweep-driver/monitor.procs.empty
  */
-function QueuedSection({ items, rows, runs, now, waiting = 0, queue, onCancel }: { /** The queue of the host: the reason each item waits, and the counts. */ queue?: DriverView['queue']; items: Queued[]; rows: QueueRow[]; runs: Run[]; now: number; /** The Auto-sweep worklist items that wait to start. */ waiting?: number; onCancel: (q: Queued) => void }) {
+function QueuedSection({ items, rows, runs, now, waiting = 0, queue, totals, onCancel }: { /** The totals of the nav and the flyout. */ totals: { running: number; queued: number; parked: number }; /** The queue of the host: the reason each item waits, and the counts. */ queue?: DriverView['queue']; items: Queued[]; rows: QueueRow[]; runs: Run[]; now: number; /** The Auto-sweep worklist items that wait to start. */ waiting?: number; onCancel: (q: Queued) => void }) {
   const [open, setOpen] = useState<Queued | null>(null);
   const whyOf = (q: Queued) => queue?.items.find((x) => x.key.toLowerCase() === q.key.toLowerCase() && (x.kind === q.kind || x.source === 'comment'))?.why ?? queue?.items.find((x) => x.key.toLowerCase() === q.key.toLowerCase())?.why;
   const rowOf = (key: string) => rows.find((r) => `${r.repo}#${r.number}`.toLowerCase() === key.toLowerCase());
   return (
     <section aria-labelledby="rx-queued">
       {/* The worklist of Auto-sweep is a count, not rows: it starts by itself. @req FR:reactor/sweep-driver/monitor.queued.auto */}
-      <Lab id="rx-queued" title={S.queuedTitle}>{waiting > 0 && <span className="rx-qauto">{t(waiting === 1 ? 'queuedAutoOne' : 'queuedAuto', { n: waiting })}</span>}{queue && <span className="rx-qauto">{t('queueCounts', { running: queue.counts.running, queued: queue.counts.queuedRequests, parked: queue.counts.parked })}</span>}</Lab>
+      <Lab id="rx-queued" title={S.queuedTitle}>{waiting > 0 && <span className="rx-qauto">{t(waiting === 1 ? 'queuedAutoOne' : 'queuedAuto', { n: waiting })}</span>}{queue && <span className="rx-qauto">{t('queueCounts', totals)}</span>}</Lab>
       <div className="rx-card rx-tbl rx-mtbl">
         <table>
           <thead><tr>{[S.queuedColItem, S.queuedColTitle, S.queuedColKind, S.queuedColAge, ...(queue ? [S.queuedColWhy] : [])].map((h) => <th key={h} scope="col">{h}</th>)}</tr></thead>
@@ -833,6 +833,8 @@ export function MonitoringView({ driver, rows = [], onDone, onSettings }: { driv
   const system = <Kpis id="rx-mon-sys" title={S.monSystem} cards={[card('cpu'), card('mem'), storageSystem(view?.workspace)]} />;
   const cancel = async (q: Queued) => { await driver.cancelQueued(q); live.read(); };
   const [force, setForce] = useState(false);
+  // Another view can send Monitoring to a tab, such as the Servers of the Sweep flyout. @req FR:reactor/sweep-driver/gauge.popover.servers.open
+  useEffect(() => { const go = (e: Event) => { const k = (e as CustomEvent<string>).detail as Tab; if (['overview', 'activity', 'github', 'system', 'history'].includes(k)) setTab(k); }; window.addEventListener('rx-mon-tab', go); return () => window.removeEventListener('rx-mon-tab', go); }, []);
   return (
     <main className="rx-set rx-mon" aria-label={S.monTitle}>
       <div className="rx-sc rx-monc">
@@ -855,7 +857,7 @@ export function MonitoringView({ driver, rows = [], onDone, onSettings }: { driv
         {tab === 'overview' && <>{activity}{github}{system}</>}
         {tab === 'activity' && <>
           {activity}
-          <QueuedSection items={live.queued} rows={rows} runs={driver.runs} now={now} waiting={view?.autoWaiting ?? 0} queue={view?.queue} onCancel={(q) => void cancel(q)} />
+          <QueuedSection items={live.queued} rows={rows} runs={driver.runs} now={now} waiting={view?.autoWaiting ?? 0} queue={view?.queue} totals={view ? queueTotals(view, driver.runs.filter(isActive).length) : { running: 0, queued: 0, parked: 0 }} onCancel={(q) => void cancel(q)} />
           <SessionsSection driver={driver} rows={rows} meter={view ? meterOf(view, 'sessions') : undefined} />
           <ServersSection driver={driver} meter={view ? meterOf(view, 'servers') : undefined} />
         </>}

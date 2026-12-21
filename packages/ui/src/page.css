@@ -755,3 +755,9 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-wip { color: var(--gen-color-text-secondary); font-variant-numeric: tabular-nums; }
 .rx-wip[data-stale], .rx-gn { color: var(--gen-color-status-warning-fg); font-weight: var(--gen-type-weight-semibold); }
 .rx-gn { font-size: var(--gen-type-caption1-size); margin-inline-start: var(--gen-space-s); }
+.rx-srvs { border-block: 1px solid var(--gen-color-surface-stroke); margin-block: var(--gen-space-s); cursor: default; }
+.rx-srvs:hover { background: var(--rx-hov); }
+.rx-srvs .rx-sesh { align-items: center; gap: var(--gen-space-s); }
+.rx-srvs .rx-sesh > span:first-child { flex: 1; }
+.rx-sesq { border-block-end: 1px solid var(--gen-color-surface-stroke); }
+.rx-sesq .rx-sesh { margin-bottom: 0; }

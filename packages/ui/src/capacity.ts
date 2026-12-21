@@ -196,9 +196,21 @@ export const labelOf = (v: DriverView): string => tipOf(v);
  * @req FR:reactor/sweep-driver/gauge.progress
  */
 export const workOf = (v: DriverView, active = 0): { active: number; queued: number; remaining: number } => {
-  const a = v.flyout?.nav?.active ?? active;
-  const q = v.flyout?.nav?.queued ?? v.idle?.queued ?? 0;
-  return { active: a, queued: q, remaining: a + q };
+  const { running, queued } = queueTotals(v, active);
+  return { active: running, queued, remaining: running + queued };
+};
+/**
+ * The one set of totals for the nav count, the Queue line of the flyout, and Monitoring: the running work, the pending work (not the running), and the parked PRs.
+ * The nav counts of the host win; else the queue counts of the host give the same numbers.
+ * @req FR:reactor/sweep-driver/gauge.popover.queue
+ */
+export const queueTotals = (v: DriverView, active = 0): { running: number; queued: number; parked: number } => {
+  const c = v.queue?.counts;
+  return {
+    running: v.flyout?.nav?.active ?? c?.running ?? active,
+    queued: v.flyout?.nav?.queued ?? (c ? c.queuedRequests + c.worklist : v.idle?.queued ?? 0),
+    parked: c?.parked ?? 0,
+  };
 };
 /** The actions that run with no AI now; the ring shows them as one extra segment. @req FR:reactor/sweep-driver/gauge.ring.other */
 export const otherOf = (v: DriverView): number => v.flyout?.quick?.running ?? 0;

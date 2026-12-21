@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { QueuePage, SettingsView, type DriverView, type PolicyView, type Run } from '../src';
 import type { Cause, Preflight, Usage } from '../src/capacity';
+import { queueTotals, railText } from '../src/capacity';
 import { mk, NOW, rig, ready } from './rig';
 
 const view = (over: Partial<DriverView> = {}): DriverView => ({ enabled: true, state: 'running', capacity: { binding: 'sessions', meters: [{ kind: 'sessions', used: 2, limit: 3 }, { kind: 'servers', used: 1, limit: 2 }, { kind: 'cpu', used: 41, limit: 80 }, { kind: 'mem', used: 58, limit: 85 }] }, ...over });
@@ -87,7 +88,7 @@ describe('the Sweep flyout layout', () => {
   });
 
   /** @req FR:reactor/sweep-driver/gauge.popover.order @req FR:reactor/sweep-driver/gauge.popover.servers @req FR:reactor/sweep-driver/gauge.popover.checks */
-  it('orders Servers, Quick actions, Local sessions, Cloud sessions, then the meters, and lists a server with its repo, PR, title, tests and link', async () => {
+  it('orders Checking PRs, Local sessions, Cloud sessions, Servers, Queue, then the meters, and lists a server with its repo, PR, title, tests and link', async () => {
     const user = userEvent.setup();
     const live = mk(9, 'live-active', { server: 'http://localhost:4100', steps: ['a', 'b', 'c'] }, { repo: 'acme/web', title: 'Add search' });
     const d = drive(view({ checksQueued: 3 }), [run('l1'), run('k1', { key: 'acme/web#8', kind: 'status', backend: 'check' }), run('c1', { key: 'acme/api#5', backend: 'cloud' })]);
@@ -97,7 +98,7 @@ describe('the Sweep flyout layout', () => {
     await user.click(await ring());
     const dlg = await screen.findByRole('dialog');
     const names = [...dlg.querySelectorAll('section[aria-label], .rx-kpib')].map((e) => e.getAttribute('aria-label') ?? 'meters');
-    expect(names).toEqual(['Servers', 'Checking PRs', 'Local sessions', 'Cloud sessions', 'meters']);
+    expect(names).toEqual(['Checking PRs', 'Local sessions', 'Cloud sessions', 'Servers', 'Queue', 'meters']);
     const srv = within(dlg).getByRole('region', { name: 'Servers' });
     expect(srv.textContent).toContain('web');
     expect(srv.querySelector('.rx-srvm')?.textContent).toBe('web 9: Add search');
@@ -105,7 +106,7 @@ describe('the Sweep flyout layout', () => {
     expect(srv.textContent).toContain('Add search');
     expect(srv.textContent).toContain('3 tests');
     expect(within(srv).getAllByRole('link')).toHaveLength(1);
-    expect(srv.querySelector('svg')).toBeNull();
+    expect(srv.querySelector('ul svg')).toBeNull();
     await user.click(within(srv).getByRole('link', { name: '9' }));
     // The PR number opens the server in the pane, as the Server tab of the PR, and puts that PR in focus in the list. @req FR:reactor/sweep-driver/gauge.popover.servers.open
     expect(r.h.open).toHaveBeenCalledWith('http://localhost:4100', { server: live.url });
@@ -1884,7 +1885,7 @@ describe('the queue of the host', () => {
     const q = await within(await mon()).findByRole('region', { name: 'Queued for AI' });
     expect(await within(q).findByText('waits for a free session')).toBeTruthy();
     expect(within(q).getAllByRole('columnheader').map((h) => h.textContent)).toContain('Why waiting');
-    expect(q.textContent).toContain('1 running · 2 queued · 1 parked');
+    expect(q.textContent).toContain('1 running · 5 queued · 1 parked');
   });
 });
 
@@ -1967,5 +1968,56 @@ describe('WIP group age', () => {
     await ready();
     const sec = await screen.findByRole('region', { name: 'WIP' });
     expect(sec.querySelector('.rx-gt')!.textContent).not.toContain('stale');
+  });
+});
+
+describe('the Queue line and one set of totals', () => {
+  const totals = { at: new Date(NOW).toISOString(), counts: { running: 3, runningAi: 3, queuedRequests: 7, worklist: 20, parked: 0, groups: {} }, items: [], sweepActive: [] };
+  /** @req FR:reactor/sweep-driver/gauge.popover.queue */
+  it('shows the pending count on the Queue line, right-aligned, and the same totals in the nav count and in Monitoring', async () => {
+    const user = userEvent.setup();
+    history.replaceState(null, '', '#/');
+    const v = view({ queue: totals, flyout: { nav: { active: 3, queued: 27 } } } as never);
+    expect(railText(v, 3)).toBe('3 / 27');
+    const d = drive(v);
+    const r = rig([mk(1, 'review')], {}, {}, { ...d.host, driverUsage: vi.fn(async () => ({ ok: true, mem: [], cpu: [], servers: { reactor: 0, other: 0 }, sessions: { reactor: 0, other: 0 } })) } as never);
+    render(<QueuePage host={r.h} now={() => NOW} />);
+    await ready();
+    await user.click(await ring());
+    const dlg = await screen.findByRole('dialog');
+    const q = within(dlg).getByRole('region', { name: 'Queue' });
+    expect(q.textContent).toBe('Queue27');
+    expect(q.querySelector('.rx-m')?.textContent).toBe('27');
+    await user.click(within(dlg).getByRole('button', { name: 'Open monitoring' }));
+    history.replaceState(null, '', '#/monitoring/activity');
+    expect(queueTotals(v, 3)).toEqual({ running: 3, queued: 27, parked: 0 });
+  });
+  it('derives the same totals from the queue counts when the host sends no nav counts', () => {
+    const v = view({ queue: totals } as never);
+    expect(railText(v, 0)).toBe('3 / 27');
+    expect(queueTotals(v, 0)).toEqual({ running: 3, queued: 27, parked: 0 });
+  });
+  /** @req FR:reactor/sweep-driver/monitor.queued.why */
+  it('shows the same numbers in Monitoring', async () => {
+    history.replaceState(null, '', '#/monitoring/activity');
+    const d = drive(view({ queue: totals, flyout: { nav: { active: 3, queued: 27 } } } as never));
+    await page({ ...d, host: { ...d.host, driverUsage: vi.fn(async () => ({ ok: true, mem: [], cpu: [], servers: { reactor: 0, other: 0 }, sessions: { reactor: 0, other: 0 } })) } as never });
+    const q = await within(await screen.findByRole('main', { name: 'Monitoring' })).findByRole('region', { name: 'Queued for AI' });
+    expect(q.textContent).toContain('3 running · 27 queued · 0 parked');
+  });
+  /** @req FR:reactor/sweep-driver/gauge.popover.servers.open */
+  it('opens Monitoring at the Activity tab from the Servers section', async () => {
+    const user = userEvent.setup();
+    history.replaceState(null, '', '#/');
+    const live = mk(9, 'live-active', { server: 'http://localhost:4100', steps: ['a'] }, { repo: 'acme/web', title: 'Add search' });
+    const d = drive(view());
+    const r = rig([live], {}, {}, { ...d.host, driverUsage: vi.fn(async () => ({ ok: true, mem: [], cpu: [], servers: { reactor: 0, other: 0 }, sessions: { reactor: 0, other: 0 } })) } as never);
+    render(<QueuePage host={r.h} now={() => NOW} />);
+    await ready();
+    await user.click(await ring());
+    const srv = within(await screen.findByRole('dialog')).getByRole('region', { name: 'Servers' });
+    await user.click(within(srv).getByRole('button', { name: 'Open servers in monitoring' }));
+    expect(location.hash).toBe('#/monitoring/activity');
+    expect(await screen.findByRole('main', { name: 'Monitoring' })).toBeTruthy();
   });
 });

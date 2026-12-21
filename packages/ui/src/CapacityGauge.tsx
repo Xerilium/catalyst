@@ -6,7 +6,7 @@ import { useFlyoutRoot } from './flyout';
 import { cloneElement, useEffect, useRef, useState, type CSSProperties, type ReactElement } from 'react';
 import { ErrorCircle16Regular, ArrowSync20Regular, Person20Regular, Button, Settings20Regular, ChevronDown16Regular, ChevronRight20Regular, Link, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Pause12Filled, Pause20Regular, Play20Regular, Spinner, Stop20Regular, Tooltip } from './genesis';
 import { AutoSetup } from './autoRun';
-import { type LiveServer, statusOf, quotaCritical, durText, fillOf, heldReason, isActive, labelOf, meterOf, meterTone, otherOf, prUrl, railText, tipOf, toneOf, whyText, type DriverView, type Meter, type MeterKind, type Run } from './capacity';
+import { type LiveServer, statusOf, quotaCritical, durText, fillOf, heldReason, isActive, labelOf, queueTotals, meterOf, meterTone, otherOf, prUrl, railText, tipOf, toneOf, whyText, type DriverView, type Meter, type MeterKind, type Run } from './capacity';
 import type { QueueRow } from '@xerilium/catalyst-queue/schema';
 import { AUTO_MIN_DEFAULT } from '@xerilium/catalyst-queue/settings';
 import { repoName } from './board';
@@ -282,11 +282,11 @@ function SweepStatus({ run, sweeping, now }: { run?: NonNullable<DriverView['fly
 }
 
 /** One running test server: the friendly repo, the PR, the title, the tests, and the link to it. @req FR:reactor/sweep-driver/gauge.popover.servers */
-function Servers({ list, onOpen }: { list: LiveServer[]; onOpen: (r: LiveServer, options?: { external?: boolean }) => void }) {
+function Servers({ list, onOpen, onMonitoring }: { list: LiveServer[]; onOpen: (r: LiveServer, options?: { external?: boolean }) => void; /** Opens Monitoring at the Activity tab. */ onMonitoring: () => void }) {
   if (list.length === 0) return null;
   return (
-    <section className="rx-sesb" aria-label={S.capServers}>
-      <div className="rx-sesh"><span>{S.capServers}</span><span className="rx-m">{list.length}</span></div>
+    <section className="rx-sesb rx-srvs" aria-label={S.capServers} onClick={(e) => { if (!(e.target as Element).closest("a, button")) onMonitoring(); }}>
+      <div className="rx-sesh"><span>{S.capServers}</span><span className="rx-m">{list.length}</span><Button className="rx-srvc" size="small" appearance="subtle" icon={<ChevronRight20Regular />} aria-label={S.capOpenServers} onClick={(e) => { e.stopPropagation(); onMonitoring(); }} /></div>
       <ul className="rx-sesl">
         {list.map((r) => (
           <li key={r.key} className="rx-srv">
@@ -344,7 +344,7 @@ export function AutoSweepRow({ driver, onSetup, inline = false }: { driver: Driv
  * @req FR:reactor/sweep-driver/why.card.one
  * @req FR:reactor/sweep-driver/why.tip
  */
-export function CapacityGauge({ place = 'rail', driver, rows = [], monitoringOn, onMonitoring, onCloseMonitoring, onSettings, onSweepSettings, onFocusPr }: { /** Where the control sits: a rail tile, or a top bar button. @req FR:reactor/board-page/nav.tools.top */ place?: 'rail' | 'top'; /** Puts a PR in focus in the board list, by its key. */ onFocusPr?: (key: string) => void; driver: Driver; /** Opens Settings at the Sweep section, for the state menu. @req FR:reactor/sweep-driver/gauge.popover.auto */ onSweepSettings?: () => void; /** The board rows, for the servers. */ rows?: QueueRow[]; monitoringOn?: boolean; onMonitoring: () => void; onCloseMonitoring?: () => void; /** Opens Settings, for a hold by load. */ onSettings?: () => void }) {
+export function CapacityGauge({ place = 'rail', driver, rows = [], monitoringOn, onMonitoring, onCloseMonitoring, onSettings, onSweepSettings, onFocusPr }: { /** Where the control sits: a rail tile, or a top bar button. @req FR:reactor/board-page/nav.tools.top */ place?: 'rail' | 'top'; /** Puts a PR in focus in the board list, by its key. */ onFocusPr?: (key: string) => void; driver: Driver; /** Opens Settings at the Sweep section, for the state menu. @req FR:reactor/sweep-driver/gauge.popover.auto */ onSweepSettings?: () => void; /** The board rows, for the servers. */ rows?: QueueRow[]; monitoringOn?: boolean; onMonitoring: (tab?: string) => void; onCloseMonitoring?: () => void; /** Opens Settings, for a hold by load. */ onSettings?: () => void }) {
   // Open means pinned by a click. The flyout also shows while the pointer is over its button or itself. @req FR:reactor/sweep-driver/gauge.popover.open
   const [pinned, setOpen] = useState(false);
   const [hover, setHover] = useState(false);
@@ -385,7 +385,7 @@ export function CapacityGauge({ place = 'rail', driver, rows = [], monitoringOn,
   /** Closes the flyout, pinned or not, until the pointer leaves and comes back. */
   const hide = () => { dismissed.current = true; setOpen(false); setHover(false); };
   const close = () => { hide(); btn.current?.focus(); };
-  const toMonitoring = () => { hide(); onMonitoring(); };
+  const toMonitoring = (tab?: string) => { hide(); onMonitoring(tab); };
   const note = state === 'off' ? null : notice(driver, view, state);
   // One source for each list and its meter, so the two never disagree. @req FR:reactor/sweep-driver/gauge.popover.kpi.source
   const fromRows: LiveServer[] = rows.filter((r) => r.group === 'live-active' && serverOf(r.detail).state === 'running').map((r) => ({ key: `${r.repo}#${r.number}`, repo: r.repo, name: repoName(r.repo), number: r.number, title: r.title, tests: r.detail?.steps?.length ?? 0, url: serverOf(r.detail).url, prUrl: r.url, state: 'running' }));
@@ -450,12 +450,13 @@ export function CapacityGauge({ place = 'rail', driver, rows = [], monitoringOn,
                     </div>
                   )}
                   {quotaOpen && <ErrorFlyout open onClose={() => setQuotaOpen(false)} title={S.sQuotaTitle} what={S.sQuotaTitle}><p>{view.quota?.detail}</p></ErrorFlyout>}
-                  <Servers list={servers} onOpen={openServer} />
                   {checks.length === 0 && <SweepStatus run={view.flyout?.sweepRun} sweeping={driver.sweeping} now={driver.now()} />}
                   {checks.length > 0 && <Group title={S.capChecks} figure={t('capNOfMax', { n: view.flyout?.quick?.running ?? checks.length, max: Math.max(checks.length, view.flyout?.quick?.queued ?? view.checksQueued ?? 0) })} runs={checks} onOpen={openPr} />}
                   {local.length > 0 && <Group title={S.capLocal} figure={String(local.length)} runs={local} onOpen={openPr} />}
                   {cloud.length > 0 && <Group title={S.capCloud} figure={String(cloud.length)} runs={cloud} onOpen={openPr} />}
-                  <div className="rx-kpib" onClick={toMonitoring}>
+                  <Servers list={servers} onOpen={openServer} onMonitoring={() => toMonitoring('activity')} />
+                  <section className="rx-sesb rx-sesq" aria-label={S.capQueue}><div className="rx-sesh"><span>{S.capQueue}</span><span className="rx-m">{queueTotals(view, active.length).queued}</span></div></section>
+                  <div className="rx-kpib" onClick={() => toMonitoring()}>
                     <div className="rx-kpig">
                       <Kpi kind="sessions" meter={sessionsKpi} />
                       <Kpi kind="servers" meter={serversKpi} />

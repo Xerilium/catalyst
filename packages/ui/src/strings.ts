@@ -753,6 +753,8 @@ export const EN = {
   capChecking: 'Checking {{checked}} of {{total}} PRs',
   capFinished: 'Finished {{age}}: {{changed}} PRs changed, {{queued}} actions queued',
   capServers: 'Servers',
+  capQueue: 'Queue',
+  capOpenServers: 'Open servers in monitoring',
   capTests: '{{n}} tests',
   capTestsOne: '1 test',
   capPieTip: 'Next sweep in {{age}}',

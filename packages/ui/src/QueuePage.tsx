@@ -267,7 +267,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const openSettings = host.policy ? () => { setMonitoringOpen(false); setSettingsOpen(true); try { history.replaceState(null, '', '#/settings'); } catch { /* no history */ } } : undefined;
   const closeSettings = () => { setSettingsOpen(false); setSettingsSection(undefined); setSettingsSearch(''); try { history.replaceState(null, '', location.pathname + location.search); } catch { /* no history */ } };
 
-  const openMonitoring = driver ? () => { setSettingsOpen(false); setMonitoringOpen(true); try { history.replaceState(null, '', '#/monitoring'); } catch { /* no history */ } } : undefined;
+  const openMonitoring = driver ? (tab?: string) => { setSettingsOpen(false); setMonitoringOpen(true); try { history.replaceState(null, '', tab ? `#/monitoring/${tab}` : '#/monitoring'); } catch { /* no history */ } if (tab) window.dispatchEvent(new CustomEvent('rx-mon-tab', { detail: tab })); } : undefined;
   // The host says whether AI actions run; the menu offers the fix when they do not. @req FR:reactor/sweep-driver/ai.menu.off
   // The test runs from the menu and says how it went. @req FR:reactor/sweep-driver/verify.page
   const runTest = async () => {
