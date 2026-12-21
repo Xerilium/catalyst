@@ -452,9 +452,9 @@ export function CapacityGauge({ place = 'rail', driver, rows = [], monitoringOn,
                   {quotaOpen && <ErrorFlyout open onClose={() => setQuotaOpen(false)} title={S.sQuotaTitle} what={S.sQuotaTitle}><p>{view.quota?.detail}</p></ErrorFlyout>}
                   {checks.length === 0 && <SweepStatus run={view.flyout?.sweepRun} sweeping={driver.sweeping} now={driver.now()} />}
                   {checks.length > 0 && <Group title={S.capChecks} figure={t('capNOfMax', { n: view.flyout?.quick?.running ?? checks.length, max: Math.max(checks.length, view.flyout?.quick?.queued ?? view.checksQueued ?? 0) })} runs={checks} onOpen={openPr} />}
+                  <Servers list={servers} onOpen={openServer} onMonitoring={() => toMonitoring('activity')} />
                   {local.length > 0 && <Group title={S.capLocal} figure={String(local.length)} runs={local} onOpen={openPr} />}
                   {cloud.length > 0 && <Group title={S.capCloud} figure={String(cloud.length)} runs={cloud} onOpen={openPr} />}
-                  <Servers list={servers} onOpen={openServer} onMonitoring={() => toMonitoring('activity')} />
                   <section className="rx-sesb rx-sesq" aria-label={S.capQueue}><div className="rx-sesh"><span>{S.capQueue}</span><span className="rx-m">{queueTotals(view, active.length).queued}</span></div></section>
                   <div className="rx-kpib" onClick={() => toMonitoring()}>
                     <div className="rx-kpig">

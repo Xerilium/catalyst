@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import { S } from '../src/strings';
 import { settingName } from '../src/monitor';
 import { glyphFit } from '../src/CapacityGauge';
@@ -88,7 +89,7 @@ describe('the Sweep flyout layout', () => {
   });
 
   /** @req FR:reactor/sweep-driver/gauge.popover.order @req FR:reactor/sweep-driver/gauge.popover.servers @req FR:reactor/sweep-driver/gauge.popover.checks */
-  it('orders Checking PRs, Local sessions, Cloud sessions, Servers, Queue, then the meters, and lists a server with its repo, PR, title, tests and link', async () => {
+  it('orders Checking PRs, Servers, Local sessions, Cloud sessions, Queue, then the meters, and lists a server with its repo, PR, title, tests and link', async () => {
     const user = userEvent.setup();
     const live = mk(9, 'live-active', { server: 'http://localhost:4100', steps: ['a', 'b', 'c'] }, { repo: 'acme/web', title: 'Add search' });
     const d = drive(view({ checksQueued: 3 }), [run('l1'), run('k1', { key: 'acme/web#8', kind: 'status', backend: 'check' }), run('c1', { key: 'acme/api#5', backend: 'cloud' })]);
@@ -98,7 +99,7 @@ describe('the Sweep flyout layout', () => {
     await user.click(await ring());
     const dlg = await screen.findByRole('dialog');
     const names = [...dlg.querySelectorAll('section[aria-label], .rx-kpib')].map((e) => e.getAttribute('aria-label') ?? 'meters');
-    expect(names).toEqual(['Checking PRs', 'Local sessions', 'Cloud sessions', 'Servers', 'Queue', 'meters']);
+    expect(names).toEqual(['Checking PRs', 'Servers', 'Local sessions', 'Cloud sessions', 'Queue', 'meters']);
     const srv = within(dlg).getByRole('region', { name: 'Servers' });
     expect(srv.textContent).toContain('web');
     expect(srv.querySelector('.rx-srvm')?.textContent).toBe('web 9: Add search');
@@ -1969,6 +1970,22 @@ describe('WIP group age', () => {
     await ready();
     const sec = await screen.findByRole('region', { name: 'My WIP' });
     expect(sec.querySelector('.rx-gt')!.textContent).not.toContain('stale');
+  });
+});
+
+describe('the sections of the Sweep flyout share one border', () => {
+  const css = readFileSync(join(process.cwd(), 'src/page.css'), 'utf8');
+  const rules = (sel: string) => css.split('\n').filter((l) => l.startsWith(sel));
+  /** @req FR:reactor/sweep-driver/gauge.popover.borders */
+  it('draws one 1px divider between adjacent sections, with no margin gap and no second border', () => {
+    expect(rules('.rx-sesb + .rx-sesb').join('')).toMatch(/border-block-start: 1px solid/);
+    expect(rules('.rx-sesb + .rx-kpib').join('') + rules('.rx-kpib {').join('') + rules('.rx-kpib { border').join('')).toMatch(/border-block-start: 1px solid/);
+    for (const sel of ['.rx-srvs {', '.rx-sesq {', '.rx-kpib { border']) {
+      const r = rules(sel).join('');
+      expect(r).not.toMatch(/margin/);
+      expect(r).not.toMatch(/border-block-end|border-block:|border-bottom/);
+    }
+    expect(rules('.rx-sesb:last-child').join('')).toBe('');
   });
 });
 

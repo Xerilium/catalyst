@@ -606,7 +606,6 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-ses { display: grid; grid-template-columns: var(--rx-sesw) minmax(0, 1fr); column-gap: var(--gen-space-m); align-items: start; }
 .rx-sesr { display: block; white-space: nowrap; font-weight: var(--gen-type-weight-semibold); }
 .rx-sesp { display: flex; flex-wrap: nowrap; gap: var(--gen-space-xs) var(--gen-space-s); min-width: 0; overflow: hidden; white-space: nowrap; }
-.rx-sesb:last-child { padding-bottom: var(--gen-space-m); }
 .rx-nothing { padding: var(--gen-space-m) var(--gen-space-l) var(--gen-space-l); }
 .rx-nothing p { margin: 0; }
 /* Needs live test: the Active server and Pending headers, the starting state, and the larger row of an active server. @req FR:reactor/board-page/open.groups.live.split */
@@ -644,7 +643,8 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-srvm { display: block; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rx-srvt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--gen-color-text-secondary); }
 .rx-srvn { white-space: nowrap; font-size: var(--gen-type-caption1-size); }
-.rx-kpib { border-block-start: 1px solid var(--gen-color-surface-stroke); margin-top: var(--gen-space-m); }
+.rx-kpib { border-block-start: 1px solid var(--gen-color-surface-stroke); }
+.rx-sesb + .rx-sesb { border-block-start: 1px solid var(--gen-color-surface-stroke); }
 
 /* The Auto control takes the color of its state: green running, grey disabled, blue paused. @req FR:reactor/sweep-driver/gauge.popover.auto */
 .rx-aseg { background: var(--gen-color-surface-2); }
@@ -755,9 +755,8 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-wip { color: var(--gen-color-text-secondary); font-variant-numeric: tabular-nums; }
 .rx-wip[data-stale], .rx-gn { color: var(--gen-color-status-warning-fg); font-weight: var(--gen-type-weight-semibold); }
 .rx-gn { font-size: var(--gen-type-caption1-size); margin-inline-start: var(--gen-space-s); }
-.rx-srvs { border-block: 1px solid var(--gen-color-surface-stroke); margin-block: var(--gen-space-s); cursor: default; }
+.rx-srvs { cursor: default; }
 .rx-srvs:hover { background: var(--rx-hov); }
 .rx-srvs .rx-sesh { align-items: center; gap: var(--gen-space-s); }
 .rx-srvs .rx-sesh > span:first-child { flex: 1; }
-.rx-sesq { border-block-end: 1px solid var(--gen-color-surface-stroke); }
 .rx-sesq .rx-sesh { margin-bottom: 0; }
