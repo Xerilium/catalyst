@@ -512,6 +512,6 @@ export function hostStore(appDir: string, env: NodeJS.ProcessEnv = process.env, 
     refreshed: (view?: string[]) => { reader.force(view); return store.refreshed(); },
     refreshPr: (key) => refreshOne(key, { readOne: (k) => reader.readOne(k), ready: () => reader.relist() !== undefined, store, log }),
   };
-  actions?.bind({ refresh: async (key) => { await out.refreshPr(key); }, relist: () => void store.relist(), autopilotAvailable: (repo) => autopilot.available(repo) });
+  actions?.bind({ refresh: async (key) => { await out.refreshPr(key); }, relist: () => void store.relist(), autopilotAvailable: (repo) => autopilot.available(repo), draftReview: async (key) => (await store.get()).rows.some((r) => `${r.repo}#${r.number}`.toLowerCase() === key.toLowerCase() && r.detail?.draftReview === true) });
   return out;
 }

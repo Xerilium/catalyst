@@ -147,6 +147,17 @@ describe('act', () => {
     expect(refreshed).toEqual(['o/r#4']);
     expect(a.get().actions).toEqual([]);
   });
+  // @req FR:reactor/actions/draft.confirm
+  it('asks the owner to confirm an AI action on a PR with a draft review, and queues it once the owner confirms', async () => {
+    const { a, dispatcher } = make();
+    a.bind({ draftReview: (k) => k === 'o/r#4' });
+    await expect(a.act('o/r#4', { kind: 'review' })).rejects.toMatchObject({ status: 409, detail: { confirm: 'draft-review' }, message: expect.stringContaining('draft review') });
+    expect(dispatcher.list()).toHaveLength(0);
+    await a.act('o/r#4', { kind: 'review', confirm: true });
+    expect(dispatcher.list()).toHaveLength(1);
+    await a.act('o/r#5', { kind: 'review' });
+    expect(dispatcher.list()).toHaveLength(2);
+  });
   // @req FR:reactor/actions/request-changes
   it('submits a Request changes review through the writer, with the body the owner confirmed or a default that names the open comments, and reads the PR again', async () => {
     const requestChanges = vi.fn(async () => undefined);

@@ -22,6 +22,8 @@ const kindOf = (r: QueueList['rows'][number]): 'review' | 'sweep' | undefined =>
 /** The groups whose PR gets a mark at first sight, so a sweep waits for a change. @req FR:reactor/sweep-driver/auto.changed.first */
 const ON_CHANGE: ReadonlySet<GroupId> = new Set<GroupId>(['autopilot-approved', 'autopilot-attention', 'autopilot', 'autopilot-draft']);
 
+/** Why a PR with a draft review gets no action. @req FR:reactor/sweep-driver/auto.draft */
+export const DRAFT_WHY = 'You have a draft review';
 /** The least time between two actions the scheduler queues for one PR. @req FR:reactor/sweep-driver/auto.cooldown */
 export const COOLDOWN_MS = 60 * 60_000;
 
@@ -175,7 +177,8 @@ export function createScheduler(d: SchedulerDeps): Scheduler {
       if (rows.length) { const on = new Set(rows.map((r) => lc(`${r.repo}#${r.number}`))); for (const k of marks.keys()) if (!on.has(k)) marks.delete(k); for (const k of handled.keys()) if (!on.has(k)) { handled.delete(k); dirty = true; } }
       const boardAt = Date.parse(d.board()?.at ?? '') || d.now();
       // An item whose PR no longer needs its action leaves the worklist.
-      for (const [k, w] of items) if (w.kind === 'update-status' ? !want.has(lc(w.key)) : want.get(lc(w.key))?.kind !== w.kind) items.delete(k);
+      const drafted = new Set(rows.filter((r) => r.detail?.draftReview).map((r) => lc(`${r.repo}#${r.number}`)));
+      for (const [k, w] of items) if (drafted.has(lc(w.key)) || (w.kind === 'update-status' ? !want.has(lc(w.key)) : want.get(lc(w.key))?.kind !== w.kind)) items.delete(k);
       for (const k of checked.keys()) if (!want.has(k)) checked.delete(k);
       // The PRs a group wants an action on that this fill did not queue, with the reason. @req FR:reactor/sweep-driver/auto.skipped
       const skipped: { key: string; reason: string }[] = [];
@@ -187,6 +190,8 @@ export function createScheduler(d: SchedulerDeps): Scheduler {
         const w = want.get(lc(key));
         if (!w || items.has(lc(key)) || d.busy(key)) continue;
         // A PR with no change since the run that handled it has nothing new, in every group. @req FR:reactor/sweep-driver/auto.handled
+        // A PR with a draft review of the owner gets no action: a run could change the comments of the draft. @req FR:reactor/sweep-driver/auto.draft
+        if (r.detail?.draftReview) { skipped.push({ key, reason: DRAFT_WHY }); continue; }
         if (!fresh(key, r, w.group, boardAt)) { noChange++; continue; }
         const m = marks.get(lc(key));
         if (m?.at !== undefined && d.now() - m.at < COOLDOWN_MS) { skipped.push({ key, reason: `cooldown for another ${mins(COOLDOWN_MS - (d.now() - m.at))}` }); continue; }
@@ -251,6 +256,7 @@ export function createScheduler(d: SchedulerDeps): Scheduler {
       const key = `${r.repo}#${r.number}`;
       const k = lc(key);
       if (d.busy(key)) return 'a run on the PR';
+      if (r.detail?.draftReview) return DRAFT_WHY;
       if (items.has(k)) return 'in the worklist';
       const boardAt = Date.parse(d.board()?.at ?? '') || d.now();
       const m = handled.get(k);

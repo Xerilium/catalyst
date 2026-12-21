@@ -73,6 +73,7 @@ Project Maintainer needs to read one stale row again so that it is right without
 Project Maintainer needs one click to approve so that no agent is needed.
 
 - **FR:approve.review** (P1): Host MUST submit an approving review on the PR with the owner's own GitHub token, and answer the result
+  - **FR:draft.confirm** (P1): An action that asks an AI session to work on a PR with a draft review of the owner MUST answer 409 with `{message, confirm: 'draft-review'}` that names the risk, and MUST queue it only when the request repeats with `confirm: true`; the page asks the owner to confirm
   - **FR:request-changes** (P1): Host MUST submit a separate Request changes review on `POST /api/actions/{key}` with `{kind: 'request-changes', body?}`, with the owner's own GitHub token, the body the owner confirmed or a default that names the earlier comments as the blocker; the page MUST ask the owner to confirm first, and Host MUST NOT hold the PR
   - **FR:approve.review.own** (P2): Host MUST refuse with GitHub's plain reason when the owner cannot approve the PR, such as their own PR
 - **FR:approve.nomerge** (P1): Host MUST NOT merge, close, mark ready, or comment on a PR as part of an approval

@@ -155,6 +155,20 @@ describe('groups', () => {
     expect(NEEDS_ME_GROUPS).toContain('publish');
     expect(isNeedsMe('recommend-wait')).toBe(false);
   });
+  // @req FR:reactor/queue/rows.fields.labelkey
+  it('carries the labels the decision logic reads as one sorted key, and leaves the display labels out', () => {
+    const d = (labels: string[]) => buildQueue([pr({ labels })], ctx(), none).rows[0]!.detail!.labelKey;
+    expect(d([AP, 'Release: Blocker', 'Release: Priority', 'docs'])).toBe('status: autopilot');
+    expect(d([AP, 'Needs: Attention', 'Status: 🚧 WIP', 'Status: ⏸️ Paused'])).toBe('needs: attention|status: autopilot|status: paused|status: wip');
+    expect(d(['Needs: Live test'])).toBe('needs: live test');
+    expect(d([])).toBeUndefined();
+  });
+  // @req FR:reactor/queue/rows.fields.draftreview
+  it('says a PR has a draft review of the owner', () => {
+    const draft = { url: 'u', body: 'b', comments: [] };
+    expect(buildQueue([pr({ pendingReview: draft })], ctx(), none).rows[0]!.detail!.draftReview).toBe(true);
+    expect(buildQueue([pr()], ctx(), none).rows[0]!.detail!.draftReview).toBeUndefined();
+  });
   // @req FR:reactor/queue/groups.review.unknown
   it('puts an unknown verdict in Recommend: Request changes when the review left blocking comments, and in Needs decision when it did not', () => {
     const p = other({ requested: ['owner'] });

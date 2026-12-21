@@ -22,6 +22,7 @@
         "author": "dev",
         "updatedAt": "2026-11-11T11:00:00Z",
         "headAt": "2026-11-11T11:30:00Z",
+        "draftReview": true,
         "head": "abc1234def",
         "talk": 1,
         "latest": true
@@ -242,6 +243,7 @@
         },
         "updatedAt": "2026-11-11T11:00:00Z",
         "headAt": "2026-11-11T11:30:00Z",
+        "labelKey": "needs: attention",
         "head": "abc1234def",
         "talk": 1,
         "mine": true,
@@ -300,6 +302,7 @@
         "subject": "Release automation",
         "updatedAt": "2026-11-11T11:00:00Z",
         "headAt": "2026-11-11T11:30:00Z",
+        "labelKey": "status: autopilot",
         "head": "abc1234def",
         "talk": 1,
         "mine": true,

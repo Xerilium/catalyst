@@ -5,6 +5,7 @@ import { FLAG_KINDS, GROUP_ORDER, flagOfLabel, isNeedsMe, type Action, type Flag
 import { approvedByMe, autopilotIn, awaitsLive, ciOf, firstIndex, isAutopilot, same, stateOf, type RuleCtx } from './rules';
 import { words } from './strings';
 import { prExcluded } from './exclude';
+import type { PrPolicy } from './policy';
 
 const norm = (s: string) => s.replace(/[\p{Extended_Pictographic}︎️‍]/gu, '').replace(/\s+/g, ' ').trim().toLowerCase();
 /**
@@ -258,6 +259,12 @@ const linesOf = (pr: QueueFacts): number | undefined => (pr.files ? pr.files.red
 const sizeOf = (pr: QueueFacts) => (pr.files ? { added: pr.files.reduce((n, f) => n + f.additions, 0), deleted: pr.files.reduce((n, f) => n + f.deletions, 0), files: pr.files.length } : {});
 /** The reviews, comments, and thread comments read, so a reader tells a change from a new label. @req FR:reactor/queue/rows.fields.activity */
 const talkOf = (pr: QueueFacts): number => pr.reviews.length + (pr.comments?.length ?? 0) + (pr.threads ?? []).reduce((n, t) => n + Math.max(1, t.comments?.length ?? 0), 0);
+/** The labels the decision logic reads, normalized and sorted: the policy labels and any `Needs:` label. Release and importance labels only show. */
+export const labelKeyOf = (pr: QueueFacts, p: PrPolicy): string | undefined => {
+  const read = [p.labels.autopilot, p.labels.paused, p.labels.wip].map(norm);
+  const k = pr.labels.map(norm).filter((l) => read.includes(l) || /^needs\b/.test(l)).sort().join('|');
+  return k || undefined;
+};
 const attention = (pr: QueueFacts) => pr.labels.some((l) => /needs:?\s*attention/i.test(l));
 /**
  * Blockers from the current PR data, read again with each row, so they follow the PR's update time.
@@ -373,7 +380,7 @@ export function detailOf(pr: QueueFacts, ctx: RuleCtx, group: GroupId, s: SavedF
     ...parseTitle(pr.title),
     ...some({
       draft: pr.draft && same(pr.author, ctx.user) ? true : undefined, needsMe: isNeedsMe(group) ? true : undefined, tag: tag ? firstWords(tag, 3) : undefined,
-      author: same(pr.author, ctx.user) ? undefined : pr.author, lines: linesOf(pr), xeLines: xeLinesOf(pr), ...sizeOf(pr), blockers: blockersOf(pr, ctx.user), updatedAt: pr.updatedAt, headAt: pr.headAt, wip: label(pr, ctx.policy.labels.wip) || undefined, authorReplied: authorReplied(pr, ctx.user) || undefined, wipAt: pr.wipAt, head: pr.headOid || undefined, talk: talkOf(pr),
+      author: same(pr.author, ctx.user) ? undefined : pr.author, lines: linesOf(pr), xeLines: xeLinesOf(pr), ...sizeOf(pr), blockers: blockersOf(pr, ctx.user), updatedAt: pr.updatedAt, headAt: pr.headAt, wip: label(pr, ctx.policy.labels.wip) || undefined, labelKey: labelKeyOf(pr, ctx.policy), draftReview: pr.pendingReview ? true : undefined, authorReplied: authorReplied(pr, ctx.user) || undefined, wipAt: pr.wipAt, head: pr.headOid || undefined, talk: talkOf(pr),
       emoji: ctx.policy.emoji?.[pr.repo.toLowerCase()] ?? ctx.policy.emoji?.[pr.repo.slice(0, pr.repo.indexOf('/')).toLowerCase()], agent: session?.url, agentTitle: session?.title,
       milestone: pr.milestone,
       verdict: r?.verdict, why: cut(r?.why ?? (group === 'fit' ? fitWhy(r) : same(pr.author, ctx.user) && !autopilotIn(pr.repo, ctx) && !isAutopilot(pr, ctx.policy) ? NO_AUTOPILOT : undefined), 19), blocker,

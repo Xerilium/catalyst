@@ -212,6 +212,8 @@ Project Maintainer needs each row to carry the facts the board shows so that no 
 - **FR:rows.fields** (P1): Row MUST carry repo, number, link, subject, group, author, and changed lines
   - **FR:rows.fields.xe** (P2): Row MUST carry the changed lines under `.xe/`
   - **FR:groups.pending.wip** (P1): A PR with the WIP label that Reactor holds, running or queued, MUST show only in Queued for AI > WIP, the label expected and not tracked; every other PR with the WIP label, fresh or stale, stays in My WIP or Waiting on others > WIP
+  - **FR:rows.fields.labelkey** (P2): Row MUST carry `detail.labelKey`, the normalized, sorted labels the decision logic reads (the Autopilot, Paused, and WIP labels and any `Needs:` label), joined by `|`
+  - **FR:rows.fields.draftreview** (P1): Row MUST carry `detail.draftReview` while the owner has a draft (pending) review on the PR
   - **FR:rows.fields.wip** (P2): Row MUST carry `detail.wip`, true while the PR has the WIP label, and `detail.headAt`, the time of the head commit
   - **FR:rows.fields.livetest** (P2): Row MUST carry `detail.liveTest` `{steps, summary?, done?}` for a PR with a live test: the steps as plain text, the report's context as `summary`, and `done` true only when the validation section of the PR body has checkboxes and all are checked, so the page can offer to remove the label as complete
   - **FR:rows.fields.importance** (P2): Row MUST carry `importance`: the one of `blocker`, `priority`, and `stretch` whose label the PR has, the highest when it has more than one, so the page shows one and a set of another swaps it (`FR:actions/label.importance`)

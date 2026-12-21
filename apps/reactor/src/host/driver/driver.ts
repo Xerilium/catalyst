@@ -25,6 +25,7 @@ import { approxMB, STEP_MS, trim, type Memory } from './memory';
 import { UPGRADE_CATALYST_TASK, buildFixTask, STRAY_TASK } from './safety';
 import type { DispatchRequest } from '@xerilium/catalyst-queue/schema';
 import { queueTotals } from './totals';
+import { AUTO_ACTION, DRAFT_WHY } from './scheduler';
 import { prLabel, repoLabel, settingName } from '@xerilium/catalyst-queue/settings';
 import type { RuntimeChange } from '@xerilium/catalyst-queue/poll';
 import { cloudMax as cloudLimit } from './executor-cloud';
@@ -671,7 +672,9 @@ export function createDriver(d: DriverDeps): Driver {
     const ok = (w: Work) => (tries.get(w.id) ?? 0) < limit() && !(paused && (tries.get(w.id) ?? 0) > 0) && !(failedAt.has(w.id) && clock.now() - failedAt.get(w.id)! < BACKOFF_MS);
     const ready = out.filter(ok);
     // The backlog starts whenever the driver is not paused, with Auto-sweep on or off; an owner action goes first. @req FR:reactor/sweep-driver/auto.drain
-    if (!paused) ready.push(...autoItems().filter(ok));
+    // A PR with a draft review of the owner gets no worklist item to run. @req FR:reactor/sweep-driver/auto.draft
+    const drafted = new Set((d.board?.()?.rows ?? []).filter((r) => r.detail?.draftReview).map((r) => `${r.repo}#${r.number}`.toLowerCase()));
+    if (!paused) ready.push(...autoItems().filter((w) => ok(w) && !drafted.has(w.key.toLowerCase())));
     if (!paused) for (const w of reruns.values()) ready.push(w);
     if (!paused) for (const r of resolves.values()) ready.push({ id: `resolve:${r.key}`, key: r.key, kind: 'assist', repoClass: r.repoClass, resolve: r.files, at: r.at });
     // A request the owner made goes before the worklist, then the oldest. @req FR:reactor/sweep-driver/quick.cap
@@ -1144,6 +1147,8 @@ export function createDriver(d: DriverDeps): Driver {
   };
   /** The holds of the last look, by work id: the cause a governor or a gate gave. */
   let lastWhy = new Map<string, string>();
+  const draftNoted = new Set<string>();
+  const kindOfRow = (r: { group?: string }) => !!r.group && (r.group in AUTO_ACTION || r.group === 'changes');
   /**
    * The queue now: counts, each running item, each waiting item with its cause, and the PRs of Sweep in progress.
    * @req FR:reactor/sweep-driver/snapshot.counts
@@ -1172,8 +1177,9 @@ export function createDriver(d: DriverDeps): Driver {
     for (const w of autoItems()) {
       if (ids.has(w.id)) continue;
       // Off: Reactor will not act on it. Paused: it waits. An action the owner asked for starts first: it is next.
-      const why = paused ? 'Auto-sweep is paused' : 'waiting after a failed try';
-      items.push({ key: w.key, kind: w.kind, source: 'worklist', state: 'waiting', why, sub: 'waiting' as const });
+      const draft = (d.board?.()?.rows ?? []).some((r) => r.detail?.draftReview && `${r.repo}#${r.number}`.toLowerCase() === w.key.toLowerCase());
+      const why = draft ? DRAFT_WHY : paused ? 'Auto-sweep is paused' : 'waiting after a failed try';
+      items.push({ key: w.key, kind: w.kind, source: 'worklist', state: 'waiting', why, sub: 'waiting' as const, ...(draft ? { idle: true } : {}) });
     }
     const rows = d.board?.()?.rows ?? [];
     const groups: Record<string, number> = {};
@@ -1190,8 +1196,9 @@ export function createDriver(d: DriverDeps): Driver {
       } else if (why && why !== 'in the worklist') {
         const sub = why.startsWith('parked') ? 'waiting' as const : /^waits for/.test(why) ? 'next' as const : r.group === 'sweep' && why !== 'a run on the PR' ? 'autopilot' as const : undefined;
         // A PR with no change since its last run waits for a change outside Reactor. @req FR:reactor/sweep-driver/queue.totals.idle
-        const idle = sub === 'autopilot' && why.startsWith('no change');
-        items.push({ key: `${r.repo}#${r.number}`, kind: r.group ?? '', source: 'board', state: 'waiting', why: idle ? 'waiting for a change' : why, ...(sub ? { sub } : {}), ...(idle ? { idle } : {}) });
+        const drafted = why === DRAFT_WHY;
+        const idle = (sub === 'autopilot' && why.startsWith('no change')) || drafted;
+        items.push({ key: `${r.repo}#${r.number}`, kind: r.group ?? '', source: 'board', state: 'waiting', why: idle && !drafted ? 'waiting for a change' : why, ...(drafted ? { sub: 'waiting' as const } : sub ? { sub } : {}), ...(idle ? { idle } : {}) });
       }
     }
     const active = d.registry.active();
@@ -1225,6 +1232,10 @@ export function createDriver(d: DriverDeps): Driver {
     // A quit when done starts nothing new. @req FR:reactor/sweep-driver/run.stop.quit.done
     if (stopped || draining) return;
     deliver();
+    // A PR held for a draft review of the owner is told once, in the History. @req FR:reactor/sweep-driver/auto.draft
+    const heldNow = new Set((d.board?.()?.rows ?? []).filter((r) => r.detail?.draftReview && kindOfRow(r)).map((r) => `${r.repo}#${r.number}`));
+    for (const key of heldNow) if (!draftNoted.has(key)) { draftNoted.add(key); record({ key, kind: 'check', action: 'draft-review', what: 'Held: you have a draft review, so no AI action runs until you publish or delete it', outcome: 'done' }); }
+    for (const key of draftNoted) if (!heldNow.has(key)) draftNoted.delete(key);
     // Work whose place needs setup waits for the owner's choice, and starts on a later look. @req FR:reactor/sweep-driver/cloud.hold
     const setupHeld = holdForSetup(pending());
     // A systemic cause holds every run until its next try. @req FR:reactor/sweep-driver/breaker.recheck

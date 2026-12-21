@@ -125,6 +125,23 @@ describe('the verdict of a review run', () => {
   });
 });
 
+describe('a draft review of the owner', () => {
+  // @req FR:reactor/sweep-driver/auto.draft
+  it('starts no worklist item for a PR with a draft review, shows the reason on the row, and writes one History entry', async () => {
+    const w = worklist();
+    const row = { url: 'https://github.com/o/r/pull/1', repo: 'o/r', number: 1, title: 'T', action: 'sweep', reason: '', minutes: 1, collection: 'C', group: 'sweep', detail: { subject: 'T', draftReview: true } } as never;
+    const r = rig({ auto: { ...w.auto, explain: () => 'You have a draft review' }, board: () => ({ v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows: [row], stalled: 0, hidden: 0 }) });
+    w.add('o/r#1');
+    r.driver.start();
+    await r.driver.tick();
+    await r.driver.tick();
+    await flush();
+    expect(r.fx.started).toEqual([]);
+    expect(r.driver.view().queue!.items.find((i) => i.key === 'o/r#1')).toMatchObject({ why: 'You have a draft review', idle: true });
+    expect(r.driver.view().notes?.filter((n) => n.action === 'draft-review')).toHaveLength(1);
+  });
+});
+
 describe('the queue snapshot: idle Autopilot', () => {
   // @req FR:reactor/sweep-driver/queue.totals.idle
   it('lists an Autopilot PR that waits for a change as waiting for a change and leaves it out of the pending count', () => {

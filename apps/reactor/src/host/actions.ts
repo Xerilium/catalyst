@@ -33,7 +33,7 @@ export interface Actions {
   clearComment(key: string): void;
   subscribe(fn: () => void): () => void;
   /** Gives the actions the store's one-PR read, its relist, and the Autopilot check of a repo, once the store exists. */
-  bind(deps: { refresh?: (key: string) => Promise<void>; relist?: () => void; autopilotAvailable?: (repo: string) => Promise<boolean> }): void;
+  bind(deps: { refresh?: (key: string) => Promise<void>; relist?: () => void; autopilotAvailable?: (repo: string) => Promise<boolean>; draftReview?: (key: string) => Promise<boolean> | boolean }): void;
 }
 
 /** The saved actions file: `REACTOR_ACTIONS_FILE`, else `~/.xe/reactor/actions.json`. */
@@ -148,7 +148,7 @@ const statusOf = (e: WriteError): number => (e.status === 401 ? 401 : e.status >
  * @req FR:reactor/actions/comment.coexist
  */
 export function createActions({ file, now = () => new Date(), writer, dispatcher, settings = () => ({}), autopilotLabel = () => undefined, refresh: refresh0 = async () => undefined, relist: relist0 = () => undefined, autopilotAvailable: available0 = async () => true }: ActionsOptions): Actions {
-  let dep = { refresh: refresh0, relist: relist0, autopilotAvailable: available0 };
+  let dep = { refresh: refresh0, relist: relist0, autopilotAvailable: available0, draftReview: (_key: string): Promise<boolean> | boolean => false };
   const refresh = (key: string) => dep.refresh(key);
   const relist = () => dep.relist();
   const subs = new Set<() => void>();
@@ -216,6 +216,8 @@ export function createActions({ file, now = () => new Date(), writer, dispatcher
           return { key, kind: k, message: `Refreshed ${at}.` };
         }
         if (DISPATCH.has(k) || k === 'autopilot') {
+          // An AI run can change the comments of a draft review and break where they attach, so the owner confirms first. @req FR:reactor/actions/draft.confirm
+          if (!(obj(body) && body.confirm === true) && (await dep.draftReview(key))) throw new ActionError(409, `You have a draft review on ${at}. An AI run can change its comments and break where they attach. Confirm to run it anyway.`, { confirm: 'draft-review' });
           const w = await signedIn();
           let label: { label: string; added: boolean } | undefined;
           if (k === 'autopilot') label = await w.setLabel(repo, n, 'autopilot', 'add', autopilotLabel()).catch((e: unknown) => { throw e instanceof WriteError ? new ActionError(statusOf(e), e.message) : e; });
@@ -277,7 +279,7 @@ export function createActions({ file, now = () => new Date(), writer, dispatcher
     },
     clearComment(key) { keyed(key); const s = get(); save({ ...s, comments: s.comments.filter((x) => x.key !== key) }); },
     subscribe(fn) { subs.add(fn); return () => { subs.delete(fn); }; },
-    bind(d) { dep = { refresh: d.refresh ?? dep.refresh, relist: d.relist ?? dep.relist, autopilotAvailable: d.autopilotAvailable ?? dep.autopilotAvailable }; },
+    bind(d) { dep = { refresh: d.refresh ?? dep.refresh, relist: d.relist ?? dep.relist, autopilotAvailable: d.autopilotAvailable ?? dep.autopilotAvailable, draftReview: d.draftReview ?? dep.draftReview }; },
   };
 }
 

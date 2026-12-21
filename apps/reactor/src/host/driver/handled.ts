@@ -7,7 +7,7 @@ import type { QueueRow } from '@xerilium/catalyst-queue/schema';
 export interface HandledMark { end: number; fp?: string; upd?: string }
 
 /**
- * What a run can act on: the head commit, the reviews and comments, and the blockers. A new label leaves it the same.
+ * What a run can act on: the head commit, the reviews and comments, the blockers, and the labels the decision logic reads (Autopilot, Paused, WIP, `Needs:`). A display label leaves it the same.
  * Undefined when the row carries no activity, as a list saved by an older host.
  * @req FR:reactor/sweep-driver/auto.handled
  * @req FR:reactor/queue/rows.fields.activity
@@ -15,8 +15,18 @@ export interface HandledMark { end: number; fp?: string; upd?: string }
 export function activityOf(r: QueueRow): string | undefined {
   const x = r.detail;
   if (!x || (x.head === undefined && x.talk === undefined)) return undefined;
-  return JSON.stringify([x.head ?? '', x.talk ?? 0, x.blockers ?? {}]);
+  return JSON.stringify([x.head ?? '', x.talk ?? 0, x.blockers ?? {}, x.labelKey ?? '']);
 }
+
+/** Two fingerprints are the same; a mark saved before labels counted has no label part, and compares on the other three. @req FR:reactor/sweep-driver/auto.handled.labels */
+const sameFp = (saved: string, now: string): boolean => {
+  if (saved === now) return true;
+  try {
+    const a = JSON.parse(saved) as unknown[];
+    const b = JSON.parse(now) as unknown[];
+    return a.length === 3 && JSON.stringify(a) === JSON.stringify(b.slice(0, 3));
+  } catch { return false; }
+};
 
 /**
  * Whether the PR changed after the run of the mark. The first board read after the run sets the baseline, so the commits and comments of the run itself do not count.
@@ -31,7 +41,7 @@ export function changedSince(m: HandledMark, r: QueueRow, boardAt: number): { ch
     return { changed: false, mark: { ...m, fp: activityOf(r) ?? '', ...(upd ? { upd } : {}) } };
   }
   const fp = activityOf(r);
-  if (fp !== undefined && m.fp !== '') return { changed: fp !== m.fp };
+  if (fp !== undefined && m.fp !== '') return { changed: !sameFp(m.fp, fp) };
   // With no activity to compare, a later update time counts.
   return { changed: Date.parse(upd ?? '') > Date.parse(m.upd ?? '') || (!m.upd && Date.parse(upd ?? '') > m.end) };
 }

@@ -42,6 +42,20 @@ function rig(opts: { values?: Record<string, string>; rows?: QueueRow[]; file?: 
   };
 }
 
+describe('Auto-sweep and a draft review', () => {
+  // @req FR:reactor/sweep-driver/auto.draft
+  it('never queues an action for a PR with a draft review of the owner, drops its worklist item, and logs the reason once', async () => {
+    const held = (n: number) => ({ ...row(n, 'sweep'), detail: { subject: 'x', updatedAt: '2026-12-17T09:00:00Z', draftReview: true } }) as QueueRow;
+    const r = rig({ rows: [row(1, 'sweep'), held(2)] });
+    expect(await r.s.fill()).toEqual(['o/r#1']);
+    r.setBoard([held(1), held(2)]);
+    expect(await r.s.fill()).toEqual([]);
+    expect(r.s.pending()).toEqual([]);
+    expect(r.s.explain!(r.setBoardRow(1))).toBe('You have a draft review');
+    expect(r.logs.filter(([e]) => e === 'driver.auto.skipped').map(([, f]) => (f as { skipped: { reason: string }[] }).skipped.map((x) => x.reason))).toContainEqual(['You have a draft review', 'You have a draft review']);
+  });
+});
+
 describe('Auto-sweep skips', () => {
   // @req FR:reactor/sweep-driver/auto.skipped
   it('logs each changed PR it did not queue with the reason, and counts the PRs with no change', async () => {
