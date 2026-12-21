@@ -125,6 +125,21 @@ describe('the verdict of a review run', () => {
   });
 });
 
+describe('the queue snapshot: idle Autopilot', () => {
+  // @req FR:reactor/sweep-driver/queue.totals.idle
+  it('lists an Autopilot PR that waits for a change as waiting for a change and leaves it out of the pending count', () => {
+    const mk = (n: number) => ({ url: `https://github.com/o/r/pull/${n}`, repo: 'o/r', number: n, title: `T${n}`, action: 'sweep', reason: '', minutes: 1, collection: 'C', group: 'sweep', detail: { subject: `T${n}` } }) as never;
+    const auto = { pending: () => [], started: () => undefined, ended: () => undefined, parked: () => [], explain: () => 'no change since the run that handled it' };
+    const r = rig({ auto, executors: [fakeExecutor('none', () => false).ex], board: () => ({ v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows: [mk(1), mk(2)], stalled: 0, hidden: 0 }) });
+    const q = r.driver.view().queue!;
+    expect(q.items.map((i) => [i.sub, i.why, i.idle])).toEqual([['autopilot', 'waiting for a change', true], ['autopilot', 'waiting for a change', true]]);
+    expect(q.totals).toEqual({ inProgress: 0, pending: 0, total: 0 });
+    expect(q.counts.subs.autopilot).toBe(2);
+    expect(r.driver.view().flyout!.nav).toEqual({ active: 0, queued: 0 });
+    expect(r.driver.work().map((w) => w.idle)).toEqual([true, true]);
+  });
+});
+
 describe('the queue snapshot: author replies', () => {
   // @req FR:reactor/sweep-driver/auto.replied
   it('puts a worklist item of an author reply in Author replied, and a parked one out as an escalation with its cause', () => {

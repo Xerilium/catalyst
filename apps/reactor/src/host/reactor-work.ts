@@ -7,7 +7,7 @@
 import { QUEUED_SUBS, type QueueList, type QueuedSub } from '@xerilium/catalyst-queue/schema';
 
 /** One piece of work Reactor does or will do on a PR. */
-export interface ReactorWork { key: string; sub?: QueuedSub; kind?: string; why?: string; /** An author reply the owner must decide: the reason. */ escalate?: string }
+export interface ReactorWork { key: string; sub?: QueuedSub; kind?: string; why?: string; /** True when the PR starts only after a change outside Reactor. */ idle?: boolean; /** An author reply the owner must decide: the reason. */ escalate?: string }
 
 export const WIP_NOTE = 'WIP label, no Reactor run';
 
@@ -34,7 +34,7 @@ export function withReactorWork(list: QueueList, work: ReactorWork[]): QueueList
     const why = escalated.get(key);
     if (!w && r.detail?.authorReplied && r.group === 'changes') { changed = true; return { ...r, group: 'decision' as const, detail: { ...(r.detail ?? {}), ask: why ?? 'The author replied and nobody answered.', tag: 'Decide' } as NonNullable<typeof r.detail> }; }
     // Reactor's own agents add the WIP label: a PR with the label that Reactor holds shows in Queued for AI > WIP. @req FR:reactor/queue/groups.pending.wip
-    if (w) return queued(r, { sub: r.detail?.wip ? 'wip' : w.sub!, ...(w.kind ? { kind: w.kind } : {}), ...(w.why ? { why: w.why } : {}) });
+    if (w) return queued(r, { sub: r.detail?.wip ? 'wip' : w.sub!, ...(w.kind ? { kind: w.kind } : {}), ...(w.why ? { why: w.why } : {}), ...(w.idle ? { idle: true } : {}) });
     // An Autopilot PR that Reactor holds no work on yet still waits in Queued for AI > Autopilot. @req FR:reactor/queue/groups.pending.autopilot
     if (r.group === 'sweep') return queued(r, { sub: 'autopilot' });
     // The WIP label of the owner's PR with no run of Reactor and no agent session: the row says why it stays. @req FR:reactor/queue/groups.pending.reactor

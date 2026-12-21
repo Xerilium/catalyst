@@ -175,7 +175,7 @@ export interface Driver {
   /** The queue now, and a `driver.snapshot` line in the log. @req FR:reactor/sweep-driver/snapshot.log */
   snapshot(): import('./types').QueueSnapshot;
   /** The work Reactor does or will do, one entry for each piece, with its subgroup of Queued for AI. @req FR:reactor/sweep-driver/queued.subs */
-  work(): Array<{ key: string; sub?: import('@xerilium/catalyst-queue/schema').QueuedSub; kind: string; why?: string; escalate?: string }>;
+  work(): Array<{ key: string; sub?: import('@xerilium/catalyst-queue/schema').QueuedSub; kind: string; why?: string; idle?: boolean; escalate?: string }>;
   /** Opens the session of a run in Claude Desktop. @req FR:reactor/sweep-driver/talk.desktop */
   desktop(runId: string): Promise<import('./desktop').DesktopResult>;
   /** The usage now; `top` is how many groups to rank, from 1 to 10, 3 when it is left out. @req FR:reactor/sweep-driver/governor.top.count */
@@ -1189,7 +1189,9 @@ export function createDriver(d: DriverDeps): Driver {
         items.push({ key: `${r.repo}#${r.number}`, kind: r.group ?? '', source: 'board', state: 'waiting', why, ...(next ? { sub: 'author' as const } : { escalate: why.startsWith('parked') ? `The AI could not answer the author's reply, and stopped trying.${parkedNote?.error ? ` ${parkedNote.error}` : ''}` : 'The author replied and nobody answered.' }) });
       } else if (why && why !== 'in the worklist') {
         const sub = why.startsWith('parked') ? 'waiting' as const : /^waits for/.test(why) ? 'next' as const : r.group === 'sweep' && why !== 'a run on the PR' ? 'autopilot' as const : undefined;
-        items.push({ key: `${r.repo}#${r.number}`, kind: r.group ?? '', source: 'board', state: 'waiting', why, ...(sub ? { sub } : {}) });
+        // A PR with no change since its last run waits for a change outside Reactor. @req FR:reactor/sweep-driver/queue.totals.idle
+        const idle = sub === 'autopilot' && why.startsWith('no change');
+        items.push({ key: `${r.repo}#${r.number}`, kind: r.group ?? '', source: 'board', state: 'waiting', why: idle ? 'waiting for a change' : why, ...(sub ? { sub } : {}), ...(idle ? { idle } : {}) });
       }
     }
     const active = d.registry.active();
@@ -1573,7 +1575,7 @@ export function createDriver(d: DriverDeps): Driver {
     clearFailed: () => d.registry.clearFailed(),
     snapshot() { return logQueue(); },
     /** The work Reactor does or will do, by PR, for Queued for AI. @req FR:reactor/sweep-driver/queued.subs */
-    work() { return queueNow().items.filter((i) => i.sub || i.escalate).map((i) => ({ key: i.key, ...(i.sub ? { sub: i.sub } : {}), kind: i.kind, ...(i.why ? { why: i.why } : {}), ...(i.escalate ? { escalate: i.escalate } : {}) })); },
+    work() { return queueNow().items.filter((i) => i.sub || i.escalate).map((i) => ({ key: i.key, ...(i.sub ? { sub: i.sub } : {}), kind: i.kind, ...(i.why ? { why: i.why } : {}), ...(i.idle ? { idle: true } : {}), ...(i.escalate ? { escalate: i.escalate } : {}) })); },
     async desktop(runId) {
       if (!d.desktop) return { ok: false, status: 409, message: 'Claude Desktop cannot be opened from here.' };
       const r = await d.desktop.open(d.registry.list().find((x) => x.id === runId));

@@ -42,6 +42,22 @@ function rig(opts: { values?: Record<string, string>; rows?: QueueRow[]; file?: 
   };
 }
 
+describe('Auto-sweep skips', () => {
+  // @req FR:reactor/sweep-driver/auto.skipped
+  it('logs each changed PR it did not queue with the reason, and counts the PRs with no change', async () => {
+    const r = rig({ rows: [row(1, 'sweep'), row(2, 'sweep'), row(3, 'sweep'), row(4, 'autopilot')] });
+    await r.s.fill();
+    r.run('o/r#1');
+    r.s.ended('o/r#2', 'gaveup', 'boom');
+    r.logs.length = 0;
+    r.advance(1000);
+    await r.s.fill();
+    const skipped = r.logs.find(([e]) => e === 'driver.auto.skipped')![1] as { skipped: { key: string; reason: string }[]; noChange: number };
+    expect(skipped.skipped.find((x) => x.key === 'o/r#1')!.reason).toMatch(/^cooldown for another/);
+    expect(skipped.noChange).toBe(1);
+  });
+});
+
 describe('Auto-sweep author replies', () => {
   // @req FR:reactor/sweep-driver/auto.replied
   it('adds a review for a Pending changes PR whose author replied to the owner, and none when the owner spoke last', async () => {

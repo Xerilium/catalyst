@@ -288,7 +288,7 @@ export interface RowDetail {
   /** The saved action or comment that put the row in Pending AI action. */
   pending?: { kind: string; at: string };
   /** Set while Reactor does or will do work on the PR: the subgroup of Queued for AI, the kind of work, and why it waits. @req FR:reactor/queue/groups.pending.reactor */
-  queued?: { sub: QueuedSub; kind?: string; why?: string };
+  queued?: { sub: QueuedSub; /** True for a PR that starts only after a change outside Reactor; it is no pending work. @req FR:reactor/sweep-driver/queue.totals.idle */ idle?: boolean; kind?: string; why?: string };
   /** Set on a Sweep in progress row that has a WIP label and no run of Reactor. @req FR:reactor/queue/groups.pending.reactor */
   wipNote?: string;
 }

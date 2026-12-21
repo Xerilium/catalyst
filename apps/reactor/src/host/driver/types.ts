@@ -201,6 +201,8 @@ export interface QueueItem {
   why?: string;
   /** The subgroup of Queued for AI the item belongs to; none for work Reactor will not act on. @req FR:reactor/sweep-driver/queued.subs */
   sub?: import('@xerilium/catalyst-queue/schema').QueuedSub;
+  /** True for an item that starts only after a change outside Reactor: the totals leave it out. @req FR:reactor/sweep-driver/queue.totals.idle */
+  idle?: boolean;
   /** Why an author reply needs the owner: the AI could not handle it, or nobody answered. The row goes to Needs decision. @req FR:reactor/sweep-driver/auto.replied */
   escalate?: string;
 }

@@ -142,6 +142,7 @@ export function createScheduler(d: SchedulerDeps): Scheduler {
   let progress: SweepProgress = { running: false, checked: 0, total: 0, changed: 0, checksDone: 0 };
   let lastResult: SweepResult | undefined;
   let sweepErrors = 0;
+  let lastSkips = '';
   const updatedOf = (key: string) => d.board()?.rows.find((r) => lc(`${r.repo}#${r.number}`) === lc(key))?.detail?.updatedAt;
   return {
     sweep: () => ({ progress: { ...progress }, ...(lastResult ? { last: { ...lastResult } } : {}) }),
@@ -176,17 +177,21 @@ export function createScheduler(d: SchedulerDeps): Scheduler {
       // An item whose PR no longer needs its action leaves the worklist.
       for (const [k, w] of items) if (w.kind === 'update-status' ? !want.has(lc(w.key)) : want.get(lc(w.key))?.kind !== w.kind) items.delete(k);
       for (const k of checked.keys()) if (!want.has(k)) checked.delete(k);
+      // The PRs a group wants an action on that this fill did not queue, with the reason. @req FR:reactor/sweep-driver/auto.skipped
+      const skipped: { key: string; reason: string }[] = [];
+      let noChange = 0;
+      const mins = (ms: number) => `${Math.max(1, Math.ceil(ms / 60_000))} min`;
       for (const r of rows) {
         progress.checked++;
         const key = `${r.repo}#${r.number}`;
         const w = want.get(lc(key));
         if (!w || items.has(lc(key)) || d.busy(key)) continue;
         // A PR with no change since the run that handled it has nothing new, in every group. @req FR:reactor/sweep-driver/auto.handled
-        if (!fresh(key, r, w.group, boardAt)) continue;
+        if (!fresh(key, r, w.group, boardAt)) { noChange++; continue; }
         const m = marks.get(lc(key));
-        if (m?.at !== undefined && d.now() - m.at < COOLDOWN_MS) continue;
+        if (m?.at !== undefined && d.now() - m.at < COOLDOWN_MS) { skipped.push({ key, reason: `cooldown for another ${mins(COOLDOWN_MS - (d.now() - m.at))}` }); continue; }
         // A parked item waits for the PR to change or its park time. @req FR:reactor/sweep-driver/auto.retries @req FR:reactor/sweep-driver/park
-        if (m?.parked !== undefined && m.parked === (w.updatedAt ?? '') && d.now() - (m.parkedAt ?? 0) < parkWait(m.level)) continue;
+        if (m?.parked !== undefined && m.parked === (w.updatedAt ?? '') && d.now() - (m.parkedAt ?? 0) < parkWait(m.level)) { skipped.push({ key, reason: 'parked until the PR changes' }); continue; }
         try {
           const p = await d.plan(key, w.kind);
           const at = new Date(d.now()).toISOString();
@@ -199,7 +204,7 @@ export function createScheduler(d: SchedulerDeps): Scheduler {
             continue;
           }
           // The board must read again after the check, so its group shows what the check set. @req FR:reactor/sweep-driver/auto.sweep
-          if (p.repoClass === 'catalyst' && done !== undefined && boardAt <= done) continue;
+          if (p.repoClass === 'catalyst' && done !== undefined && boardAt <= done) { skipped.push({ key, reason: 'waits for a board read after its check' }); continue; }
           // Step 3: the board still shows an action. @req FR:reactor/sweep-driver/auto.sweep
           items.set(lc(key), { id: autoId(key), key, kind: w.kind, repoClass: p.repoClass, ...(p.command ? { command: p.command } : {}), at });
           d.log('driver.auto', { key, kind: w.kind, group: w.group });
@@ -210,6 +215,9 @@ export function createScheduler(d: SchedulerDeps): Scheduler {
         }
       }
       keep();
+      const sig = JSON.stringify([skipped, noChange]);
+      if ((skipped.length || noChange) && sig !== lastSkips) d.log('driver.auto.skipped', { skipped, noChange });
+      lastSkips = sig;
       return out;
       } finally {
         lastResult = { at: new Date(d.now()).toISOString(), startedAt, changed: out.length, queued: items.size, checksDone: progress.checksDone, errors: sweepErrors };
