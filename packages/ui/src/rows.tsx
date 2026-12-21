@@ -3,7 +3,7 @@
  */
 import { createContext, useRef, type KeyboardEvent, useContext, useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 import { ACTION_ICON, ACTION_KINDS, FLAG_KINDS, LABEL_ACTION_KINDS, isNeedsMe, type ActionKind, type LabelActionKind, type FlagKind, type GroupId, type ParentId, type QueueRow, type RowDetail } from '@xerilium/catalyst-queue/schema';
-import { ErrorCircle16Filled, MenuItemRadio, Rocket16Filled, Rocket16Regular, Star16Filled, Beaker16Regular, Bot16Regular, Broom16Regular, Checkmark16Regular, Comment16Regular, CommentEdit16Regular, DataUsage16Regular, Dismiss16Regular, Eye16Regular, Flag16Regular, Flash16Regular, Hourglass16Regular, Open16Regular, Person16Regular, Settings16Regular, Prohibited16Regular, Star16Regular, ThumbLike16Regular, Wand16Regular, ArrowClockwise16Regular, ErrorCircle16Regular, Button, ChevronRight16Regular, ClockAlarm16Regular, ArrowSyncDismiss16Regular, InfoBalloon, InfoLabel, Link, Spinner, MoreHorizontal16Regular, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, Textarea, Chat16Regular } from './genesis';
+import { ErrorCircle16Filled, MenuItemRadio, Rocket16Filled, Rocket16Regular, Star16Filled, Beaker16Regular, Bot16Regular, Broom16Regular, Checkmark16Regular, Comment16Regular, CommentEdit16Regular, DataUsage16Regular, Dismiss16Regular, Eye16Regular, Flag16Regular, Flash16Regular, Hourglass16Regular, Open16Regular, Person16Regular, Settings16Regular, Prohibited16Regular, Star16Regular, ThumbLike16Regular, ThumbDislike16Regular, Wand16Regular, ArrowClockwise16Regular, ErrorCircle16Regular, Button, ChevronRight16Regular, ClockAlarm16Regular, ArrowSyncDismiss16Regular, InfoBalloon, InfoLabel, Link, Spinner, MoreHorizontal16Regular, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, Textarea, Chat16Regular } from './genesis';
 import type { OpenOptions } from './pane';
 import { compactCount, fieldLines } from './format';
 import { Inline, Markdown } from './markdown';
@@ -62,7 +62,7 @@ export interface SavedFor { action?: { kind: ActionKind; at: string }; comment?:
 /** The lines of the Status field: only where the PR stands. @req FR:reactor/board-page/details.where */
 function statusLines(d: RowDetail | undefined, group: GroupId, now: number): string[] {
   const lines: string[] = [...(d?.items ?? [])];
-  if ((group === 'sweep' || group === 'sweep-active') && d?.wipAt) lines.push(t('dWipText', { age: age(now, d.wipAt) }));
+  if ((group === 'sweep' || isWipGroup(group)) && d?.wipAt) lines.push(t('dWipText', { age: age(now, d.wipAt) }));
   return lines;
 }
 
@@ -75,6 +75,8 @@ export function hasDetails(d: RowDetail | undefined, group: GroupId, saved?: Sav
 }
 
 /** A WIP label over 24 hours old is stale. @req FR:reactor/board-page/open.groups.wip.age */
+/** The groups of PRs that carry the WIP label. @req FR:reactor/board-page/open.groups.wip.age */
+export const isWipGroup = (g: GroupId): boolean => g === 'my-wip' || g === 'waiting-wip';
 export const isWipStale = (iso: string | undefined, now: number) => !!iso && now - Date.parse(iso) > 86_400_000;
 const age = (now: number, iso?: string) => (iso ? sinceText(now - Date.parse(iso)) : '');
 
@@ -125,9 +127,9 @@ function Extras({ row, group, now, open, saved }: { row: QueueRow; group: GroupI
   return (
     <>
       {(group === 'live' || group === 'live-active') && (() => { const sv = serverOf(d); return sv.state === 'running' ? (group === 'live' ? <Link href={sv.url} title={S.server} {...linkOpen(sv.url!, open, { server: row.url })}>{S.openServer}</Link> : null) : sv.state === 'starting' ? <span className="rx-lvst"><Spinner size="extra-tiny" />{S.liveStarting}</span> : <span title={S.noServer}>{S.liveNone}</span>; })()}
-      {(group === 'sweep' || group === 'sweep-active') && d.updatedAt && <span title={S.sinceUpdate}>{age(now, d.updatedAt)}</span>}
-      {group === 'sweep-active' && d.wipAt && <span className="rx-wip" data-stale={isWipStale(d.wipAt, now) || undefined} title={isWipStale(d.wipAt, now) ? S.wipStaleTip : S.sinceUpdate}>{t('wipAge', { age: age(now, d.wipAt) })}</span>}
-      {group === 'sweep-active' && d.wipNote && <span className="rx-qwhy" title={d.wipNote}>{d.wipNote}</span>}
+      {(group === 'sweep' || isWipGroup(group)) && d.updatedAt && <span title={S.sinceUpdate}>{age(now, d.updatedAt)}</span>}
+      {(isWipGroup(group) || d.queued?.sub === 'wip') && d.wipAt && <span className="rx-wip" data-stale={isWipStale(d.wipAt, now) || undefined} title={isWipStale(d.wipAt, now) ? S.wipStaleTip : S.sinceUpdate}>{t('wipAge', { age: age(now, d.wipAt) })}</span>}
+      {isWipGroup(group) && d.wipNote && <span className="rx-qwhy" title={d.wipNote}>{d.wipNote}</span>}
       {group === 'pending' && d.queued?.why && <span className="rx-qwhy" title={d.queued.why}>{d.queued.why}</span>}
       {park}
       {d.stalled && <span className="rx-stall" role="img" aria-label={stalledText(d.stalled)} title={stalledText(d.stalled)} tabIndex={0}><ClockAlarm16Regular /></span>}
@@ -296,7 +298,7 @@ export const AiGateContext = createContext<AiGate>({ ready: true });
 
 /** The flat icon of each action kind, in the menu and on the select. @req FR:reactor/board-page/act.select.words */
 const KIND_ICON: Record<ActionKind, typeof Eye16Regular> = {
-  done: Checkmark16Regular, review: Eye16Regular, snooze: ClockAlarm16Regular, approve: ThumbLike16Regular, autopilot: Bot16Regular, sweep: Broom16Regular,
+  done: Checkmark16Regular, review: Eye16Regular, snooze: ClockAlarm16Regular, approve: ThumbLike16Regular, 'request-changes': ThumbDislike16Regular, autopilot: Bot16Regular, sweep: Broom16Regular,
   live: Beaker16Regular, refresh: ArrowClockwise16Regular, assist: Wand16Regular, blocker: ErrorCircle16Regular, priority: Star16Regular, stretch: Rocket16Regular,
 };
 export const KindIcon = ({ kind }: { kind: ActionKind }) => { const I = KIND_ICON[kind] ?? Flash16Regular; return <I aria-hidden />; };

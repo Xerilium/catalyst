@@ -36,14 +36,15 @@ Project Maintainer needs to open the page and see their PRs by group so that the
 - **FR:open.groups** (P1): Page MUST show one section per non-empty group, in group order, with its title and count only
   > - @req FR:reactor/queue/groups.first
   - **FR:open.groups.titles** (P2): Page MUST title the groups, in order, with the sub-groups under their parent:
-    - ⏳ Queued for AI
-    - 👀 Needs review: AI recommends approval, AI recommends changes, Reviewed, no change
+    - ⏳ Queued for AI: Running now, Checking PRs, Queued, Author replied, Next up, WIP, Autopilot, Waiting
+    - 👀 Needs review: Publish draft review, Recommend: Approve, Recommend: Request changes, Not reviewed
     - 🧭 Needs decision
     - 🔬 Needs live test
-    - 🏷️ Needs Autopilot: Approved, Needs attention, Pending review, Draft
-    - 🤖 Autopilot: WIP, Awaiting next sweep
+    - My WIP
+    - 🏷️ Needs Autopilot: Approved by others, Needs attention, Pending review, Draft
+    - Awaiting next sweep (board only)
     - ⏸️ Paused
-    - ⌛ Waiting on others: Approved, Pending changes, Draft
+    - ⌛ Waiting on others: Approved, Pending changes, Recommend: Wait for changes, WIP, Draft
     - ❓ Does not fit a group
   - **FR:open.groups.layered** (P1): Page MUST show a parent group as a header with the sum of its sub-groups' counts, and its non-empty sub-groups under it, in the order of `FR:reactor/queue/groups.tree`; a group with no sub-groups stays one header level
     > - @req FR:reactor/queue/groups.tree
@@ -104,7 +105,7 @@ Project Maintainer needs to open the page and see their PRs by group so that the
     - Lines changed, or `.xe/` lines in the Needs Autopilot groups
     - `.xe ?` when the `.xe/` lines are unknown
     - Time since update in the two Autopilot groups
-    - The ETA in Reviewed, no change and AI recommends changes
+    - The ETA in Not reviewed and Recommend: Request changes
     - The ask tag in Needs decision
     - The pending action tag
     - The comment tag
@@ -189,7 +190,7 @@ Project Maintainer needs the short text behind a row so that a one-line row stay
     - Value: at most 64 characters wide
     - **FR:details.grid.rule** (P3): Page MUST draw a hairline between fields
     - **FR:details.grid.narrow** (P3): Page MUST stack label above value when the board column is under 720px wide
-  - **FR:details.label** (P2): Page MUST label the blocker field `Blocker` in AI recommends changes, `Reason` in Does not fit a group, `Waiting on` in Approved, and `Why` elsewhere
+  - **FR:details.label** (P2): Page MUST label the blocker field `Blocker` in Recommend: Request changes, `Reason` in Does not fit a group, `Waiting on` in Approved, and `Why` elsewhere
   - **FR:details.action** (P3): Page MUST word the action field as the one-line description of the action, then `· set {age} ago`
   - ~~**FR:details.status**~~: [deprecated: FR:details.where] Page MUST label the status list `Status`, starting with the author of a PR the owner did not write
   - **FR:details.author** (P2): Page MUST show the author of a PR the owner did not write as its own field `Author`, with the login alone
@@ -216,7 +217,7 @@ Project Maintainer needs to narrow the board to one repo, one milestone, or one 
 
 - **FR:filter.needs** (P1): Page MUST show one `Needs me` lens as the first item of the navigation, with the Needs me count in the accent color, and MUST show no Needs me or All control in the top bar; Needs me is a lens across every collection, not a collection
   - **FR:filter.needs.groups** (P1): Page MUST show only the Needs me groups while it is on
-    - Groups: AI recommends approval, AI recommends changes, Needs decision, Needs live test, and the four Needs Autopilot sub-groups
+    - Groups: Recommend: Approve, Recommend: Request changes, Needs decision, Needs live test, and the four Needs Autopilot sub-groups
   - **FR:filter.needs.tip** (P3): Lens MUST show `Groups where the next move is yours: approve, review, decide, live test, or turn on Autopilot` on hover
   - **FR:filter.needs.state** (P2): Lens MUST set `aria-pressed`, and a second click MUST clear it
   - **FR:filter.needs.keep** (P2): Page MUST save the toggle with the page state
@@ -306,6 +307,7 @@ Project Maintainer needs to pick what happens next on a PR in the row itself so 
     - 💤 Snooze
     - 👍 Approve
     - 🤖 Autopilot
+    - ✋ Request changes
     - 🧹 Sweep
     - 🔬 Live test
     - 🔄 Refresh
@@ -419,7 +421,7 @@ Project Maintainer needs every board action on the keyboard so that they clear t
 - **FR:keys.search** (P1): `/` MUST focus the search field
 - **FR:keys.scope** (P2): `s` MUST focus the scope rail
 - **FR:keys.group** (P2): `g` then a digit from 1 to 6 MUST move the focus to the first row of that group, in Flat and in Layered
-  - Groups 1 to 6 are AI recommends approval, Needs decision, AI recommends changes, Needs live test, Needs Autopilot Approved, and Needs Autopilot Pending review
+  - Groups 1 to 6 are Recommend: Approve, Needs decision, Recommend: Request changes, Needs live test, Needs Autopilot Approved, and Needs Autopilot Pending review
   - **FR:keys.group.open** (P2): Page MUST open a closed group it jumps to
 - **FR:keys.escape** (P2): `Esc` MUST clear the search first, then close an open menu
 - **FR:keys.help** (P2): `?` MUST open a cheat sheet that lists these keys
@@ -486,7 +488,7 @@ Project Maintainer needs the page to stay as they left it so that a refresh or a
   - The Needs me toggle
   - The comment drafts
   - The viewed PRs
-- **FR:keep.defaults** (P1): Page MUST open only the AI recommends approval, AI recommends changes, Needs decision, and Needs live test groups, and the parents that hold them, on first load
+- **FR:keep.defaults** (P1): Page MUST open only the Recommend: Approve, Recommend: Request changes, Needs decision, and Needs live test groups, and the parents that hold them, on first load
   - **FR:keep.defaults.queued** (P1): Page MUST show the Queued for AI group collapsed until the owner opens it, in both layouts, and keep the owner's choice
   - **FR:keep.defaults.top** (P1): Page MUST apply those defaults only to top-level groups: the parents and the groups with no parent in Layered, and every group in Flat
   - **FR:keep.defaults.sub** (P1): Page MUST open each sub-group of a parent by default in Layered
@@ -819,8 +821,8 @@ Project Maintainer needs the page to look like every Genesis app so that it foll
   - **FR:open.groups.pending.wip** (P2): A row of the WIP label group MUST show its `detail.wipNote` (`WIP label, no Reactor run`) when the host sends it.
   - **FR:state.queue.follow** (P1): The page MUST read the queue again when `view.queue.at` of the driver changes, so the Queued for AI group follows the driver and not the board read.
   - **FR:look.header.filters** (P2): While the nav is hidden, the command bar MUST hold a `Filters` command with a chevron before Refresh list, which shows the nav.
-  - **FR:open.groups.wip.age** (P1): Each row of the WIP group MUST show the age of its WIP label as `WIP {age}`, and MUST flag it with the warning tone when the label is over 24 hours old; the header MUST show the count and, when any row is stale, `{m} stale`. The group holds only WIP labels with no Reactor run; its guide text MUST say so.
-  - **FR:groups.names.unique** (P1): Every group and subgroup MUST have its own name: `WIP` (Autopilot), `Approved by others` (Needs Autopilot), `Approved` (Waiting on others), and the top-level `Queued for AI`.
+  - **FR:open.groups.wip.age** (P1): Each row of My WIP, of Waiting on others > WIP, and of Queued for AI > WIP MUST show the age of its WIP label as `WIP {age}`, and MUST flag it with the warning tone when the label is over 24 hours old; the header MUST show the count and, when any row is stale, `{m} stale`. My WIP holds the owner's PRs with the WIP label or an open agent session, with no subgroups; Waiting on others > WIP holds the PRs of others with the label.
+  - **FR:groups.names.unique** (P1): Every group and subgroup MUST have its own name: `My WIP`, `WIP` (Waiting on others), `Approved by others` (Needs Autopilot), `Approved` (Waiting on others), and the top-level `Queued for AI`.
   - **FR:look.header.nav.center** (P2): The nav toggle MUST sit at the same height, centered in the 48px header, whether the nav shows or is hidden.
   - **FR:look.header.toggle** (P2): The pane toggle MUST be at the end of the pane's top bar while the pane is open, and at the far end of the list header while it is closed; the nav's right line MUST NOT show in the header while the nav is collapsed; the search box MUST fill the command bar height with no corner radius.
   - **FR:look.header.line** (P2): One horizontal line MUST run across the top bar over the nav, the list, and the browser; the nav toggle MUST stay clickable in the native window; Settings and Monitoring MUST hide Refresh and the browser toggle and keep the nav.

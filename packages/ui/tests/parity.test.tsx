@@ -222,7 +222,7 @@ describe('rows', () => {
   });
   // @req FR:reactor/board-page/open.rows.extras.age
   it('shows the time since update in the sweep and progress groups, rounded', async () => {
-    await show(rig({ rows: [mk(1, 'sweep', { updatedAt: new Date(NOW - 29.6 * 60_000).toISOString() }), mk(2, 'sweep-active', { updatedAt: hoursAgo(26) })], state: ALL }));
+    await show(rig({ rows: [mk(1, 'sweep', { updatedAt: new Date(NOW - 29.6 * 60_000).toISOString() }), mk(2, 'my-wip', { updatedAt: hoursAgo(26) })], state: ALL }));
     expect(rowOf(1)).toHaveTextContent('30m');
     expect(rowOf(2)).toHaveTextContent('1d');
   });
@@ -269,7 +269,7 @@ describe('details', () => {
    */
   it('puts the WIP age in Status only in the Autopilot sweep groups, and shows no empty field', async () => {
     const wipAt = new Date(NOW - 5 * 86_400_000).toISOString();
-    const r = await show(rig({ rows: [mk(1, 'sweep', { wipAt }), mk(2, 'decision', { wipAt, context: 'Ctx' })], state: { open: { 'grp-autopilot': true, sweep: true, decision: true } } }));
+    const r = await show(rig({ rows: [mk(1, 'sweep', { wipAt }), mk(2, 'decision', { wipAt, context: 'Ctx' })], state: { open: { sweep: true, decision: true } } }));
     const one = await open(r, 1);
     expect([...one.querySelectorAll('.rx-kv')].map((e) => [e.querySelector('.rx-k')!.textContent, e.querySelector('.rx-v')!.textContent])).toEqual([['Status', 'WIP label added 5d ago']]);
     const two = await open(r, 2);
@@ -437,7 +437,7 @@ describe('filters', () => {
    */
   it('shows a Needs me lens in the rail, filters to the Needs me groups, toggles off, and saves', async () => {
     const user = userEvent.setup();
-    const r = await show(rig({ rows, state: { open: { approval: true, paused: true, 'grp-paused': true, autopilot: true, sweep: true, waiting: true, 'grp-review': true, 'grp-needs-autopilot': true, 'grp-autopilot': true, 'grp-waiting': true } } }));
+    const r = await show(rig({ rows, state: { open: { approval: true, paused: true, 'grp-paused': true, autopilot: true, sweep: true, waiting: true, 'grp-review': true, 'grp-needs-autopilot': true, 'grp-waiting': true } } }));
     const chip = tile(/^Needs me/);
     expect(chip.closest('.rx-rail')).not.toBeNull();
     expect(chip.closest('.rx-head')).toBeNull();
@@ -954,7 +954,7 @@ describe('marks move the row', () => {
   it('moves a marked row to Queued for AI at once, and a comment too', async () => {
     const user = userEvent.setup();
     await show(rig({ rows: [mk(1, 'approval', { author: 'bob' }), mk(2, 'decision')], state: ALL }));
-    expect(within(screen.getByRole('region', { name: /AI recommends approval/ })).getByRole('link', { name: '1' })).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: /Recommend: Approve/ })).getByRole('link', { name: '1' })).toBeInTheDocument();
     await pick(user, 1, /^Review/);
     await waitFor(() => expect(within(screen.getByRole('region', { name: /Queued for AI/ })).getByRole('link', { name: '1' })).toBeInTheDocument());
     await pick(user, 2, /^Comment/);

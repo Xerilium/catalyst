@@ -72,8 +72,8 @@ describe('board', () => {
     await show();
     const names = screen.getAllByRole('button').filter((b) => b.hasAttribute('data-group')).map((b) => [b.textContent, b.getAttribute('aria-expanded')]);
     expect(names).toEqual([
-      ['👀 Needs review3', 'true'], ['AI recommends approval2', 'true'], ['AI recommends changes1', 'true'], ['🧭 Needs decision1', 'true'], ['🔬 Needs live test1', 'true'], ['🔬 Pending1', 'true'],
-      ['🏷️ Needs Autopilot1', 'false'], ['🤖 Autopilot1', 'false'], ['⏸️ Paused1', 'false'],
+      ['👀 Needs review3', 'true'], ['Recommend: Approve2', 'true'], ['Recommend: Request changes1', 'true'], ['🧭 Needs decision1', 'true'], ['🔬 Needs live test1', 'true'], ['🔬 Pending1', 'true'],
+      ['🏷️ Needs Autopilot1', 'false'], ['Awaiting next sweep1', 'false'], ['⏸️ Paused1', 'false'],
     ]);
     expect(screen.queryByRole('link', { name: '6' })).toBeNull();
   });
@@ -90,7 +90,7 @@ describe('board', () => {
     expect(screen.getByRole('link', { name: '6' })).toBeInTheDocument();
     await act(async () => hh.fire());
     expect(screen.getByRole('link', { name: '6' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /AI recommends approval/ }));
+    await user.click(screen.getByRole('button', { name: /Recommend: Approve/ }));
     await waitFor(() => expect(screen.queryByRole('link', { name: '1' })).toBeNull());
   });
   /**
@@ -135,7 +135,7 @@ describe('board', () => {
     expect(rowOf(5)).toHaveTextContent('v1');
     // A sub-group opens with its parent. A click on it would close it, and its rows go when the fade timer ends.
     await user.click(screen.getByRole('button', { name: /Needs Autopilot\s?1/ }));
-    await user.click(screen.getByRole('button', { name: /^🤖 Autopilot\s?1/ }));
+    await user.click(screen.getByRole('button', { name: /^Awaiting next sweep\s?1/ }));
     expect(screen.getByRole('button', { name: /Pending review/ })).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByRole('button', { name: /Awaiting next sweep/ })).toHaveAttribute('aria-expanded', 'true');
     expect(rowOf(6)).toHaveTextContent('.xe 6');
@@ -255,9 +255,9 @@ describe('board', () => {
   // @req FR:reactor/board-page/open.groups.flat
   // @req FR:reactor/board-page/open.groups.layout
   it('shows each sub-group as its own Parent: Child group in the Flat layout, and defaults to Layered', async () => {
-    const rows = list([mk(1, 'autopilot-draft'), mk(2, 'sweep-active'), mk(3, 'fit')]);
-    await show(host(rows, { state: async () => ({ layout: 'flat', open: { 'autopilot-draft': true, 'sweep-active': true } }) }));
-    expect(screen.getAllByRole('button').filter((b) => b.hasAttribute('data-group')).map((b) => b.textContent)).toEqual(['🏷️ Needs Autopilot: Draft1', '🤖 Autopilot: WIP1', '❓ Does not fit a group1']);
+    const rows = list([mk(1, 'autopilot-draft'), mk(2, 'my-wip'), mk(3, 'fit')]);
+    await show(host(rows, { state: async () => ({ layout: 'flat', open: { 'autopilot-draft': true, 'my-wip': true } }) }));
+    expect(screen.getAllByRole('button').filter((b) => b.hasAttribute('data-group')).map((b) => b.textContent)).toEqual(['My WIP1', '🏷️ Needs Autopilot: Draft1', '❓ Does not fit a group1']);
     expect(document.querySelectorAll('section[data-parent], section[data-sub]')).toHaveLength(0);
     expect(screen.getByRole('link', { name: '1' })).toBeInTheDocument();
   });
@@ -818,7 +818,7 @@ describe('actions', () => {
     await choose(user, 1, /^Approve/);
     expect(await within(rowOf(1)).findByRole('button', { name: 'Working…' })).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: /Queued for AI/ })).toBeNull();
-    expect(rowOf(1).closest('section')).toHaveAccessibleName(/approval/i);
+    expect(rowOf(1).closest('section')).toHaveAccessibleName(/Recommend: Approve/);
     await act(async () => { free(); });
   });
   /** @req FR:reactor/board-page/act.optimistic.journal */
@@ -1041,7 +1041,7 @@ describe('board rows', () => {
   it('shows the age of the WIP label in the sweep group', async () => {
     const user = userEvent.setup();
     await show(host(rows));
-    await user.click(screen.getByRole('button', { name: /^🤖 Autopilot/ }));
+    await user.click(screen.getByRole('button', { name: /^Awaiting next sweep/ }));
     await user.click(rowOf(4).querySelector('[data-cell=subject]')!);
     expect(rowOf(4)).toHaveTextContent('WIP label added 5d ago');
   });

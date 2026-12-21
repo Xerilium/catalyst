@@ -239,7 +239,7 @@ Project Maintainer needs Auto-sweep to sweep the PRs that need AI action on a sc
 
     | Group | Action |
     | --- | --- |
-    | Needs review > Reviewed, no change (`FR:reactor/queue/groups.review.pending`) | review |
+    | Needs review > Not reviewed (`FR:reactor/queue/groups.review.pending`) | review |
     | Needs Autopilot > Approved, Needs attention, Pending review, Draft (`FR:reactor/queue/groups.autopilot`) | sweep, only when it changed after Reactor first saw it (`FR:auto.changed.first`) |
     | Autopilot > Awaiting next sweep (`FR:reactor/queue/groups.sweep.pending`) | sweep |
 
@@ -550,7 +550,7 @@ Project Maintainer needs a Monitoring page so that the full list and the load hi
   - **FR:monitor.queued.why** (P2): Queued for AI MUST show a `Why waiting` column with the plain-words `why` of the matching item of `view.queue` (same PR and kind), and a line of the queue counts in its header: `{running} running · {queued} queued · {parked} parked`, with the same totals as the nav count (`FR:gauge.popover.queue`).
   - ~~**FR:status.queue.waiting**~~: [removed: the Sweep flyout shows no Waiting list] The Sweep flyout MUST list the PRs that wait (`view.queue.items` with state `waiting`), the first five, each with the friendly repo, the number, and its `why`, then `+{n} more`; with none waiting it MUST NOT show the list.
   - **FR:monitor.table.step.wip** (P2): History MUST show the removal of a stale WIP label (`action: wip`) with a flat icon and the words `Removed stale WIP label` when the host sends no text.
-  - **FR:board.states.label** (P1): The flyout and Monitoring MUST NOT call a board group queued work: `Reviewed, no change` (no change since the AI review), `WIP` (the Autopilot subgroup of WIP labels with no Reactor run), and `Awaiting next sweep` are board states; `queued` and `running` MUST count driver items only; non-AI status checks MUST show as their own group, `Checking PRs {running} of {n}`.
+  - **FR:board.states.label** (P1): The flyout and Monitoring MUST NOT call a board group queued work: `Not reviewed` (no change since the AI review), `My WIP` and `WIP` (PRs that carry the WIP label), and `Awaiting next sweep` are board states; `queued` and `running` MUST count driver items only; non-AI status checks MUST show as their own group, `Checking PRs {running} of {n}`.
   - ~~**FR:board.sweep.real**~~: [removed: the group shows no run count] The `WIP label` group of the board (a board state, not queued work) MUST say how many of its PRs have a real Reactor run (`view.queue.sweepActive` with `reactorRun`), as `{n} with a Reactor run`; a PR in the group by a WIP label or an agent session counts as in progress but not as a run.
   - **FR:monitor.queued.auto** (P2): Queued for AI MUST show `Auto-sweep: {n} PRs waiting` as one line in its header while `autoWaiting` (`FR:auto.count`) is above 0, and MUST NOT list those PRs as rows
   - **FR:monitor.queued.card** (P2): Flyout MUST show a summary of the PR from the board row with no network read: title, author, state, reason, group, and last update

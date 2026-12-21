@@ -66,7 +66,7 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
   - Does not fit a group
   - **FR:groups.tree.id** (P2): Row MUST carry the leaf id in `group`, and MUST NOT carry a parent, since the tree fixes the parent of each leaf
     - Leaf ids: `pending`, `publish`, `approval`, `review`, `unreviewed`, `decision`, `live`, `autopilot-approved`, `autopilot-attention`, `autopilot`, `my-wip`, `autopilot-draft`, `sweep`, `paused`, `snoozed`, `waiting`, `changes`, `recommend-wait`, `waiting-wip`, `waiting-draft`, `fit`; `sweep` is a board leaf that Host shows in Queued for AI > Autopilot (`FR:groups.pending.autopilot`)
-  - **FR:groups.tree.needs** (P1): Queue MUST count these leaves as Needs me: AI recommends approval, AI recommends changes, Needs decision, Needs live test, and the four Needs Autopilot leaves
+  - **FR:groups.tree.needs** (P1): Queue MUST count these leaves as Needs me: Recommend: Approve, Recommend: Request changes, Needs decision, Needs live test, and the four Needs Autopilot leaves
 - **FR:groups.pending** (P1): WIP: Queue MUST place a PR here only while the owner has a queued request or a comment on it, so the group holds only work the owner queued
   - **FR:groups.pending.reactor** (P1): Host MUST put into this group each PR Reactor does or will do work on, over the group the board gave it, so a PR shows once; a PR handled and unchanged, one in cooldown, and one when Auto-sweep is off stay in their own group; a My WIP row with a WIP label and no run of Reactor and no agent session stays there with `detail.wipNote` `WIP label, no Reactor run`
   - **FR:groups.pending.sub** (P1): A row here MUST carry `detail.queued` `{sub, kind?, why?}`, with `sub` one of `running`, `checking`, `queued`, `author`, `next`, `wip`, `autopilot`, `waiting`, and one subgroup for a PR, the first in that order
@@ -79,9 +79,9 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
 - **FR:groups.review** (P1): Needs review: Queue MUST place another person's PR in one of three leaves when all of these hold:
   - It is not a draft and not paused
   - The owner has no approval on it and started no unresolved thread on it, whether or not an earlier thread of the owner is resolved
-  - **FR:groups.review.approve** (P1): AI recommends approval: the report verdict is `approve`; this is where an approval-ready PR lands, so there is no separate Needs approval group
-  - **FR:groups.review.changes** (P1): AI recommends changes: the report has a verdict other than `approve`
-  - **FR:groups.review.pending** (P1): Not reviewed: no report verdict exists yet; this replaces `Reviewed, no change`
+  - **FR:groups.review.approve** (P1): Recommend: Approve: the report verdict is `approve`; this is where an approval-ready PR lands, so there is no separate Needs approval group
+  - **FR:groups.review.changes** (P1): Recommend: Request changes: the report has a verdict other than `approve`
+  - **FR:groups.review.pending** (P1): Not reviewed: no report verdict exists yet; the label was `Reviewed, no change`
   - **FR:groups.review.publish** (P1): Publish draft review: another person's PR with a draft review the owner saved and did not publish (`pendingReview`) MUST land here, and counts as Needs me
   - **FR:groups.review.unknown** (P1): A verdict outside the set (`unknown`) MUST put another person's PR in Recommend: Request changes when the review left blocking comments (an open thread of the owner, a pending review comment, or a request for changes of the owner), and in Needs decision with the ask `The AI review gave no clear verdict` otherwise
   - **FR:groups.review.wait** (P1): Recommend: Wait for changes: the report verdict `wait` MUST put another person's PR in Waiting on others, with no ack from the owner

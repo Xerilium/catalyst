@@ -5,9 +5,9 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { ready } from './rig';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { GROUP_ORDER, LABEL_ACTION_KINDS, PARENT_ORDER, type GroupId, type PageState, type QueueList, type QueueRow, type RowDetail, type SavedActions } from '@xerilium/catalyst-queue/schema';
+import { GROUP_ORDER, LABEL_ACTION_KINDS, PARENT_ORDER, QUEUED_SUBS, type GroupId, type PageState, type QueueList, type QueueRow, type RowDetail, type SavedActions } from '@xerilium/catalyst-queue/schema';
 import { QueuePage, type PaneEvent, type QueueHost } from '../src';
-import { flatTitle, groupTitle } from '../src/strings';
+import { S, flatTitle, groupTitle } from '../src/strings';
 
 const NOW = Date.parse('2026-12-13T12:00:00Z');
 const css = readFileSync(join(__dirname, '..', 'src', 'page.css'), 'utf8');
@@ -85,16 +85,16 @@ describe('groups', () => {
   // @req FR:reactor/board-page/open.groups.titles
   it('titles the groups in order, sub-groups under their parent', () => {
     expect(GROUP_ORDER.map(groupTitle)).toEqual([
-      '⏳ Queued for AI', 'AI recommends approval', 'AI recommends changes', 'Reviewed, no change', '🧭 Needs decision', '🟢 Active server', '🔬 Pending', 'Approved by others', 'Needs attention', 'Pending review', 'Draft',
-      'WIP', 'Awaiting next sweep', 'Paused by label', 'Snoozed', 'Approved', 'Pending changes', 'Draft', '❓ Does not fit a group',
+      '⏳ Queued for AI', 'Publish draft review', 'Recommend: Approve', 'Recommend: Request changes', 'Not reviewed', '🧭 Needs decision', '🟢 Active server', '🔬 Pending', 'My WIP', 'Approved by others', 'Needs attention', 'Pending review', 'Draft',
+      'Awaiting next sweep', 'Paused by label', 'Snoozed', 'Approved', 'Pending changes', 'Recommend: Wait for changes', 'WIP', 'Draft', '❓ Does not fit a group',
     ]);
-    expect(PARENT_ORDER.map(groupTitle)).toEqual(['👀 Needs review', '🔬 Needs live test', '🏷️ Needs Autopilot', '🤖 Autopilot', '⏸️ Paused', '⌛ Waiting on others']);
+    expect(PARENT_ORDER.map(groupTitle)).toEqual(['👀 Needs review', '🔬 Needs live test', '🏷️ Needs Autopilot', '⏸️ Paused', '⌛ Waiting on others']);
   });
   // @req FR:reactor/board-page/open.groups.flat
   it('titles each sub-group Parent: Child in the Flat layout, and keeps a lone group title', () => {
     expect(flatTitle('autopilot-draft')).toBe('🏷️ Needs Autopilot: Draft');
     expect(flatTitle('waiting-draft')).toBe('⌛ Waiting on others: Draft');
-    expect(flatTitle('sweep-active')).toBe('🤖 Autopilot: WIP');
+    expect(flatTitle('my-wip')).toBe('My WIP');
     expect(flatTitle('paused')).toBe('⏸️ Paused: Paused by label');
     expect(flatTitle('snoozed')).toBe('⏸️ Paused: Snoozed');
   });
@@ -102,8 +102,8 @@ describe('groups', () => {
   // @req FR:reactor/board-page/open.groups.title.style
   it('shows a group with its title and a muted count, and no description', async () => {
     await show(rig({ rows: [mk(1, 'approval'), mk(2, 'approval')], state: { open: { approval: true, 'grp-review': true } } }));
-    const sec = screen.getByRole('region', { name: 'AI recommends approval' });
-    expect(sec.querySelector('.rx-gh')).toHaveTextContent('AI recommends approval2');
+    const sec = screen.getByRole('region', { name: 'Recommend: Approve' });
+    expect(sec.querySelector('.rx-gh')).toHaveTextContent('Recommend: Approve2');
     expect(sec.querySelector('.rx-gc')).toHaveTextContent('2');
     expect(sec.querySelectorAll('p, small')).toHaveLength(0);
     expect(css).toMatch(/\.rx-gc \{[^}]*color: var\(--gen-color-text-secondary\)[^}]*font-size: var\(--gen-type-caption1-size\)/);
@@ -298,5 +298,13 @@ describe('type', () => {
   it('makes the select 24px tall and dim until hover, focus, or a mark', () => {
     expect(css).toMatch(/\.rx-act\.fui-Button \{[^}]*height: 24px; min-height: 24px;[^}]*color: var\(--gen-color-text-secondary\)/);
     expect(css).toMatch(/\.rx-act\.fui-Button:hover, \.rx-act\.fui-Button\[data-on\][^{]*\{ color: var\(--gen-color-text-primary\)/);
+  });
+});
+
+describe('the group names of the host tree', () => {
+  /** @req FR:reactor/board-page/open.groups.titles */
+  it('names the subgroups of Queued for AI, and the groups of drafts, recommendations, and WIP', () => {
+    expect(QUEUED_SUBS.map((s) => S[`qsub_${s}` as 'qsub_queued'])).toEqual(['Running now', 'Checking PRs', 'Queued', 'Author replied', 'Next up', 'WIP', 'Autopilot', 'Waiting']);
+    expect(['publish', 'approval', 'review', 'unreviewed', 'my-wip', 'recommend-wait', 'waiting-wip'].map((g) => groupTitle(g as never))).toEqual(['Publish draft review', 'Recommend: Approve', 'Recommend: Request changes', 'Not reviewed', 'My WIP', 'Recommend: Wait for changes', 'WIP']);
   });
 });
