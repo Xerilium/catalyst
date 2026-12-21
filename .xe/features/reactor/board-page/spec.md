@@ -41,7 +41,7 @@ Project Maintainer needs to open the page and see their PRs by group so that the
     - 🧭 Needs decision
     - 🔬 Needs live test
     - 🏷️ Needs Autopilot: Approved, Needs attention, Pending review, Draft
-    - 🤖 Autopilot: Queued for AI, Awaiting next sweep
+    - 🤖 Autopilot: Agent at work, Awaiting next sweep
     - ⏸️ Paused
     - ⌛ Waiting on others: Approved, Pending changes, Draft
     - ❓ Does not fit a group
@@ -819,6 +819,7 @@ Project Maintainer needs the page to look like every Genesis app so that it foll
   - **FR:open.groups.pending.wip** (P2): A row of the WIP label group MUST show its `detail.wipNote` (`WIP label, no Reactor run`) when the host sends it.
   - **FR:state.queue.follow** (P1): The page MUST read the queue again when `view.queue.at` of the driver changes, so the Queued for AI group follows the driver and not the board read.
   - **FR:look.header.filters** (P2): While the nav is hidden, the command bar MUST hold a `Filters` command with a chevron before Refresh list, which shows the nav.
+  - **FR:groups.names.unique** (P1): Every group and subgroup MUST have its own name: `Agent at work` (Autopilot), `Approved by others` (Needs Autopilot), `Approved` (Waiting on others), and the top-level `Queued for AI`.
   - **FR:look.header.nav.center** (P2): The nav toggle MUST sit at the same height, centered in the 48px header, whether the nav shows or is hidden.
   - **FR:look.header.toggle** (P2): The pane toggle MUST be at the end of the pane's top bar while the pane is open, and at the far end of the list header while it is closed; the nav's right line MUST NOT show in the header while the nav is collapsed; the search box MUST fill the command bar height with no corner radius.
   - **FR:look.header.line** (P2): One horizontal line MUST run across the top bar over the nav, the list, and the browser; the nav toggle MUST stay clickable in the native window; Settings and Monitoring MUST hide Refresh and the browser toggle and keep the nav.

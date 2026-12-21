@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { S } from '../src/strings';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -766,5 +767,25 @@ describe('System lists', () => {
     const { main } = await open(drive(view()), 'overview');
     expect(within(await section(main, 'Activity')).getByRole('meter', { name: 'Storage' })).toHaveTextContent('–');
     expect(within(await section(main, 'System')).getByRole('meter', { name: 'Storage' })).toHaveTextContent('–');
+  });
+});
+
+describe('History of a stale WIP label', () => {
+  /** @req FR:reactor/sweep-driver/monitor.table.step.wip */
+  it('shows the removal of a stale WIP label in plain words with an icon, when the host sends no text', async () => {
+    const notes = [{ at: at(30_000), key: 'acme/app#3', kind: 'action' as const, text: '', action: 'wip', outcome: 'done' as const, repo: 'acme/app', number: 3, title: 'Add search' }];
+    const { main } = await open(drive(view({ notes }), []), 'history');
+    const hist = await within(main).findByRole('list', { name: 'History' }, SLOW);
+    const row = hist.querySelector('li[data-kind=step]')!;
+    expect(row.textContent).toContain('Removed stale WIP label');
+    expect(row.querySelector('.rx-hico svg')).not.toBeNull();
+  });
+});
+describe('unique group names', () => {
+  /** @req FR:reactor/board-page/groups.names.unique */
+  it('gives every group and subgroup its own title', () => {
+    const ids = Object.keys(S).filter((k) => k.startsWith('group_'));
+    const titles = ids.map((k) => (S as Record<string, string>)[k]!.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, ''));
+    expect(titles.filter((x, i) => titles.indexOf(x) !== i)).toEqual([]);
   });
 });

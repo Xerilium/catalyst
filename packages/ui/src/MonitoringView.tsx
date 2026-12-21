@@ -658,7 +658,9 @@ type Chip = 'runs' | 'pauses' | 'failures';
 type Entry = { at: number; kind: 'run'; run: Run } | { at: number; kind: 'pause'; line: LogLine } | { at: number; kind: 'clean'; line: LogLine } | { at: number; kind: 'config'; note: Note } | { at: number; kind: 'step'; note: Note };
 
 /** The flat icon of a click or a check. */
-const StepIcon = ({ action }: { action?: string }) => (action === 'update-status' ? <ArrowClockwise16Regular aria-hidden /> : action === 'clear' ? <Dismiss16Regular aria-hidden /> : action === 'comment' ? <Comment16Regular aria-hidden /> : <KindIcon kind={(action ?? '') as ActionKind} />);
+const StepIcon = ({ action }: { action?: string }) => (action === 'update-status' ? <ArrowClockwise16Regular aria-hidden /> : action === 'clear' || action === 'wip' ? <Dismiss16Regular aria-hidden /> : action === 'comment' ? <Comment16Regular aria-hidden /> : <KindIcon kind={(action ?? '') as ActionKind} />);
+/** The words of a step: the host text, or a plain label for a known action with no text. @req FR:reactor/sweep-driver/monitor.table.step.wip */
+const stepText = (n: Note): string => n.text || (n.action === 'wip' ? S.stepWip : n.text);
 const stepMs = (n: Note) => Date.parse(n.at) || 0;
 const absTime = (n: Note) => n.when ?? new Date(stepMs(n)).toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
 const stepPr = (n: Note, rows: QueueRow[]) => prOfRun({ key: n.key, repo: n.repo, number: n.number, title: n.title }, rows);
@@ -674,7 +676,7 @@ function StepRow({ note, rows, onOpen }: { note: Note; rows: QueueRow[]; onOpen:
       <button type="button" className="rx-hlrow" aria-haspopup="dialog" onClick={onOpen}>
         <span className="rx-hico"><StepIcon action={note.action} /></span>
         <time className="rx-m rx-mono">{clock(stepMs(note))}</time>
-        <span className="rx-grow rx-hname">{note.text}{pr && <span className="rx-m"> · {repoName(pr.repo)} #{pr.number}{pr.title ? ` ${pr.title}` : ''}</span>}</span>
+        <span className="rx-grow rx-hname">{stepText(note)}{pr && <span className="rx-m"> · {repoName(pr.repo)} #{pr.number}{pr.title ? ` ${pr.title}` : ''}</span>}</span>
         <span className="rx-hst">{note.outcome === 'failed' ? S.stepFailed : S.stepDone}</span>
       </button>
     </li>
@@ -687,7 +689,7 @@ function StepFlyout({ note, rows, onOpenPr, onClose }: { note: Note | null; rows
   const pr = stepPr(note, rows);
   const failed = note.outcome === 'failed';
   return (
-    <ErrorFlyout open pin onClose={onClose} title={note.text} className="rx-monfly" error={failed ? note.cause || S.runDetNoError : undefined} what={t('errStepWhat', { what: note.text })}>
+    <ErrorFlyout open pin onClose={onClose} title={stepText(note)} className="rx-monfly" error={failed ? note.cause || S.runDetNoError : undefined} what={t('errStepWhat', { what: stepText(note) })}>
       <p className="rx-hstat" data-status={failed ? 'failed' : 'done'}><span className="rx-hico"><StepIcon action={note.action} /></span>{failed ? S.stepFailed : S.stepDone}</p>
       {failed && <div className="rx-fsec"><div className="rx-qfly-h">{S.runDetError}</div><pre className="rx-det">{note.cause || S.runDetNoError}</pre></div>}
       {note.items && note.items.length > 0 && <ul className="rx-fsec">{note.items.map((x, i) => <li key={i}>{x}</li>)}</ul>}
