@@ -412,7 +412,7 @@ describe('monitoring', () => {
     expect(cpu.getAttribute('aria-valuenow')).toBe('41');
     expect(cpu.getAttribute('aria-valuemax')).toBe('80');
     expect(cpu.getAttribute('aria-valuetext')).toBe('41% of 80%');
-    expect(screen.getAllByRole('meter')).toHaveLength(5);
+    expect(screen.getAllByRole('meter')).toHaveLength(7);
     expect(screen.getByRole('meter', { name: 'Sessions' }).getAttribute('aria-valuetext')).toBe('2 of 3');
     expect(cpu.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
     expect(cpu.querySelector('polyline')).not.toBeNull();
@@ -893,30 +893,12 @@ describe('monitoring scope and Force stop', () => {
   const mon = () => screen.findByRole('main', { name: 'Monitoring' });
   beforeEach(() => { history.replaceState(null, '', '#/monitoring'); });
   /** @req FR:reactor/sweep-driver/monitor.scope */
-  it('has one Hybrid, System, Reactor toggle in the Activity heading, Hybrid first and by default, that sets the meters', async () => {
-    const user = userEvent.setup();
+  it('counts Reactor and outside work together, with no scope switch', async () => {
     const sess = (id: string) => ({ id, name: id, kind: 'cli', kindLabel: 'CLI', folder: 'x', startedAt: new Date(NOW).toISOString(), status: 'active', owner: 'outside', pid: 1, stoppable: false });
-    const d0 = drive(view({ sessions: [sess('a'), sess('b')] as never }));
-    const usage = { ok: true, mem: [], cpu: [], servers: { reactor: 0, other: 0 }, sessions: { reactor: 0, other: 0 }, reactor: { totalMB: 512, parts: [{ id: 'a', label: 'App', memMB: 300, cpu: 1.5 }, { id: 'b', label: 'Host', memMB: 212, cpu: 2 }], host: { rssMB: 1, heapMB: 1, externalMB: 1, arrayBuffersMB: 1, caches: [] }, trend: [] } };
-    (d0.host as Record<string, unknown>).driverUsage = vi.fn(async () => usage);
-    await page(d0);
+    await page(drive(view({ sessions: [sess('a'), sess('b')] as never })));
     const m = await mon();
-    const heading = m.querySelector('#rx-mon-act')!.parentElement!;
-    const tog = within(heading).getByRole('group', { name: 'Capacity scope' });
-    expect(within(tog).getAllByRole('button').map((b) => b.textContent)).toEqual(['Hybrid', 'Reactor', 'System']);
-    expect(within(tog).getByRole('button', { name: 'Hybrid' }).getAttribute('aria-pressed')).toBe('true');
-    expect(within(m).getAllByRole('group', { name: /scope/i })).toHaveLength(1);
+    expect(within(m).queryByRole('group', { name: /scope/i })).toBeNull();
     expect(within(m).getByRole('meter', { name: 'Sessions' }).textContent).toContain('+2');
-    await user.click(within(tog).getByRole('button', { name: 'System' }));
-    expect(within(m).getByRole('meter', { name: 'Sessions' }).getAttribute('aria-valuenow')).toBe('4');
-    expect(within(m).getByRole('meter', { name: 'Sessions' }).textContent).toContain('2 Reactor');
-    await user.click(within(tog).getByRole('button', { name: 'Reactor' }));
-    const r = (await within(m).findAllByRole('meter', { name: 'Memory used by Reactor' }))[0]!;
-    await waitFor(() => expect(r.textContent).toContain('512 MB'));
-    expect(within(m).getByRole('meter', { name: 'CPU used by Reactor' }).textContent).toContain('3.5% / 41%');
-    expect(r.textContent).toContain('/ 58%');
-    // Every scope draws the same cards.
-    expect(m.querySelectorAll('.rx-meter')).toHaveLength(5);
   });
   /** @req FR:reactor/sweep-driver/monitor.force */
   it('force stops every session only after a confirm', async () => {

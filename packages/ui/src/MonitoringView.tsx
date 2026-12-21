@@ -1,12 +1,12 @@
 /**
  * Monitoring, in the window in place of the board, in one column: the stop card, Capacity, Queued for AI, Sessions, Servers, History, and GitHub checks. Each detail opens in the full-height flyout.
  */
-import { PrimaryToggle, SecondaryToggle } from './toggles';
+import { SecondaryToggle } from './toggles';
 
 type Tab = 'overview' | 'activity' | 'github' | 'system' | 'history';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { QueueRow } from '@xerilium/catalyst-queue/schema';
-import { ArrowSync16Regular, Broom16Regular, Button, ArrowClockwise16Regular, Comment16Regular, Checkmark16Regular, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Save16Regular, CheckmarkCircle16Regular, Circle16Regular, ClockAlarm16Regular, Copy16Regular, Dismiss16Regular, Link, DismissCircle16Regular, ErrorCircle16Regular, InfoLabel, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, MoreHorizontal16Regular, Open16Regular, PauseCircle16Regular, Settings16Regular, Stop16Filled, ToggleButton } from './genesis';
+import { Tab, TabList, ArrowSync16Regular, Broom16Regular, Button, ArrowClockwise16Regular, Comment16Regular, Checkmark16Regular, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Save16Regular, CheckmarkCircle16Regular, Circle16Regular, ClockAlarm16Regular, Copy16Regular, Dismiss16Regular, Link, DismissCircle16Regular, ErrorCircle16Regular, InfoLabel, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, MoreHorizontal16Regular, Open16Regular, PauseCircle16Regular, Settings16Regular, Stop16Filled, ToggleButton } from './genesis';
 import { cpuText, durText, isActive, isFailed, memText, meterOf, meterTone, prUrl, runMs, shortId, shortKey, sparkPoints, statusText, type Meter, type MeterKind, type Run, type Usage } from './capacity';
 import { POLL_MS, type Driver, type LogLine, type Note, type Queued, type Server, type Session, type Workspace } from './driver';
 import { Flyout } from './flyout';
@@ -63,13 +63,6 @@ const NAMES: Record<MeterKind, 'monMeterSessions' | 'monMeterServers' | 'monMete
 
 type Scope = 'hybrid' | 'system' | 'reactor';
 
-/** The Hybrid, System, and Reactor toggle in the heading of Capacity, in the style of the filters of Sessions and Servers. One toggle sets all four meters. @req FR:reactor/sweep-driver/monitor.scope */
-function ScopeToggle({ value, onChange }: { value: Scope; onChange: (v: Scope) => void }) {
-  const opts: [Scope, string][] = [['hybrid', S.monScopeHybrid], ['reactor', S.monScopeReactor], ['system', S.monScopeSystem]];
-  return (
-    <SecondaryToggle label={S.monScope} value={value} onPick={onChange} items={opts} />
-  );
-}
 
 /** The seconds or minutes until a reset, as "12 min" or "40 sec". @req FR:reactor/sweep-driver/monitor.github */
 const resetIn = (iso: string | undefined, now: number): string | undefined => {
@@ -103,13 +96,13 @@ function useMeterCards(driver: Driver, scope: Scope, usage: Usage | null) {
 
 /** The storage cards: ours against its limit, and the system volume. @req FR:reactor/sweep-driver/monitor.storage */
 const storageOurs = (ws: Workspace | undefined) => {
-  if (ws?.worktreeMB === undefined || !ws.limitGB) return null;
+  if (ws?.worktreeMB === undefined || !ws.limitGB) return <MeterCard key="ours" name={S.monStorage} meter={{ kind: 'mem', used: 0, limit: 1 }} history={[]} value="–" limit={null} tone="ok" />;
   const m: Meter = { kind: 'mem', used: ws.worktreeMB, limit: ws.limitGB * 1024 };
   return <MeterCard key="ours" name={S.monStorage} meter={m} history={[]} value={memText(m.used)} limit={memText(m.limit)} tone={meterTone(m)} />;
 };
 const storageSystem = (ws: Workspace | undefined) => {
   const v = ws?.volume;
-  if (!v) return null;
+  if (!v) return <MeterCard key="sys" name={S.monStorage} meter={{ kind: 'mem', used: 0, limit: 1 }} history={[]} value="–" limit={null} tone="ok" />;
   const m: Meter = { kind: 'mem', used: v.usedMB, limit: v.totalMB };
   return <MeterCard key="sys" name={S.monStorage} meter={m} history={[]} value={memText(v.usedMB)} limit={memText(v.totalMB)} tone={meterTone(m)} />;
 };
@@ -826,12 +819,11 @@ export function MonitoringView({ driver, rows = [], onDone, onSettings }: { driv
   }, []);
   const { view } = driver;
   const [tab, setTab] = useState<Tab>(() => { const k = location.hash.replace(/^#\/?/, '').split('/')[1] as Tab; return (['overview', 'activity', 'github', 'system', 'history'] as string[]).includes(k) ? k : 'overview'; });
-  const [scope, setScope] = useState<Scope>('hybrid');
-  const live = useLive(driver, tab === 'system' || tab === 'overview' || scope === 'reactor');
-  const card = useMeterCards(driver, scope, live.usage);
+  // Monitoring counts Reactor and outside work together: Hybrid. @req FR:reactor/sweep-driver/monitor.scope
+  const live = useLive(driver, tab === 'system' || tab === 'overview');
+  const card = useMeterCards(driver, 'hybrid', live.usage);
   const now = driver.now();
-  const toggle = <ScopeToggle value={scope} onChange={setScope} />;
-  const activity = <Kpis id="rx-mon-act" title={S.monActivity} toggle={toggle} cards={[card('sessions'), card('servers'), storageOurs(view?.workspace), card('mem')]} />;
+  const activity = <Kpis id="rx-mon-act" title={S.monActivity} cards={[card('sessions'), card('servers'), storageOurs(view?.workspace), card('mem')]} />;
   const github = <Kpis id="rx-mon-gh" title={S.monGithub} cards={githubCards(view, now)} />;
   const system = <Kpis id="rx-mon-sys" title={S.monSystem} cards={[card('cpu'), card('mem'), storageSystem(view?.workspace)]} />;
   const cancel = async (q: Queued) => { await driver.cancelQueued(q); live.read(); };
@@ -851,7 +843,9 @@ export function MonitoringView({ driver, rows = [], onDone, onSettings }: { driv
         <ForceConfirm open={force} onForce={() => { setForce(false); void driver.forceStop(); }} onCancel={() => setForce(false)} />
         {driver.error && <p className="rx-err" role="alert">{driver.error}</p>}
         {view && view.enabled && view.state !== 'running' && view.state !== 'off' && <div className="rx-stopped"><StopCard driver={driver} onSettings={onSettings} /></div>}
-        <PrimaryToggle label={S.monTabs} role="tablist" className="rx-montabs" value={tab} onPick={setTab} items={[['overview', S.monTabOverview], ['activity', S.monTabActivity], ['github', S.monTabGithub], ['system', S.monTabSystem], ['history', S.monTabHistory]] as const} />
+        <TabList className="rx-montabs" aria-label={S.monTabs} selectedValue={tab} onTabSelect={(_, d) => setTab(d.value as Tab)}>
+          {([['overview', S.monTabOverview], ['activity', S.monTabActivity], ['github', S.monTabGithub], ['system', S.monTabSystem], ['history', S.monTabHistory]] as const).map(([k, label]) => <Tab key={k} value={k}>{label}</Tab>)}
+        </TabList>
         {view ? null : <p className="rx-note" role="status">{S.monLoading}</p>}
         {tab === 'overview' && <>{activity}{github}{system}</>}
         {tab === 'activity' && <>

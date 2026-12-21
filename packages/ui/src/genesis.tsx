@@ -11,6 +11,7 @@ import { Info16Regular } from '@fluentui/react-icons';
 export { AppError, Config, ErrorBoundary, getActiveI18n, initI18n, querystring, resolveString } from '@xerilium/genesis-core';
 export { ThemeRegion, useTheme } from '@xerilium/genesis-ui';
 /** Placeholder rows while a block reads; Genesis has no loading component yet. @req FR:reactor/board-page/settings.health.size */
+export { Tab, TabList } from '@fluentui/react-components';
 export { Skeleton, SkeletonItem } from '@fluentui/react-components';
 /** An area where the focus trap of a dialog does not move the focus, such as a terminal that takes its own keys. @req FR:reactor/sweep-driver/cloud.setup.terminal.focus */
 export { useUncontrolledFocus } from '@fluentui/react-components';

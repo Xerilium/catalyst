@@ -7,14 +7,14 @@
 .rx-mcol .rx-capmore.fui-Button { justify-self: start; }
 
 /* The details flyout: generous space between the header and each list; every row has the same height, so the list never moves. */
-.rx-topfly .rx-usew { margin-top: var(--gen-space-l); }
-.rx-topfly .rx-usew + .rx-usew { margin-top: var(--gen-space-xxl, 32px); }
-.rx-topfly .rx-useh { margin-bottom: var(--gen-space-m); }
-.rx-topfly .rx-ulist { gap: var(--gen-space-xs); margin: 0; }
-.rx-topfly .rx-urow { box-sizing: border-box; height: 56px; justify-content: center; padding: 0 var(--gen-space-s); border-inline-start: 3px solid transparent; border-radius: var(--gen-radius-s); }
-.rx-topfly .rx-urow[data-reactor] { border-inline-start-color: var(--gen-color-brand-50); background: var(--rx-sel); }
-.rx-topfly .rx-urow[data-reactor] .rx-urow-n { color: var(--gen-color-brand-50); }
-.rx-topfly .rx-urow[data-reactor] .rx-ubar-f { background: var(--gen-color-brand-50); }
+:is(.rx-topfly, .rx-sysl) .rx-usew { margin-top: var(--gen-space-l); }
+:is(.rx-topfly, .rx-sysl) .rx-usew + .rx-usew { margin-top: var(--gen-space-xxl, 32px); }
+:is(.rx-topfly, .rx-sysl) .rx-useh { margin-bottom: var(--gen-space-m); }
+:is(.rx-topfly, .rx-sysl) .rx-ulist { gap: var(--gen-space-xs); margin: 0; }
+:is(.rx-topfly, .rx-sysl) .rx-urow { box-sizing: border-box; height: 56px; justify-content: center; padding: 0 var(--gen-space-s); border-inline-start: 3px solid transparent; border-radius: var(--gen-radius-s); }
+:is(.rx-topfly, .rx-sysl) .rx-urow[data-reactor] { border-inline-start-color: var(--gen-color-brand-50); background: var(--rx-sel); }
+:is(.rx-topfly, .rx-sysl) .rx-urow[data-reactor] .rx-urow-n { color: var(--gen-color-brand-50); }
+:is(.rx-topfly, .rx-sysl) .rx-urow[data-reactor] .rx-ubar-f { background: var(--gen-color-brand-50); }
 .rx-umore { align-items: center; color: var(--gen-color-text-secondary); font-size: var(--gen-type-body1-size); letter-spacing: 2px; }
 
 /* The section header: the summary, then the All, Reactor, and Other toggle at the end. */
@@ -58,7 +58,7 @@
 .rx-meter-v { display: flex; align-items: baseline; gap: var(--gen-space-xs); }
 .rx-meter-x { margin-inline-start: auto; font-size: var(--gen-type-caption1-size); }
 /* The ellipsis row of a top list is smaller than the rows. @req FR:reactor/sweep-driver/monitor.usage.others */
-.rx-topfly .rx-urow.rx-umore { height: 32px; letter-spacing: 0; font-size: var(--gen-type-caption1-size); }
+:is(.rx-topfly) .rx-urow.rx-umore { height: 32px; letter-spacing: 0; font-size: var(--gen-type-caption1-size); }
 /* What Reactor uses: its own header, one flat segmented gauge, and one line for each part. @req FR:reactor/sweep-driver/monitor.usage.reactor */
 .rx-rx { margin-top: var(--gen-space-xxl, 32px); padding-top: var(--gen-space-l); border-top: 1px solid var(--gen-color-surface-stroke); }
 .rx-rxh { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: var(--gen-space-m); }
@@ -84,3 +84,11 @@
 .rx-rxs[data-i="7"], .rx-rxd[data-i="7"] { background: var(--gen-color-data-viz-8); }
 /* `See details` sits an extra-small step under its chart. @req FR:reactor/sweep-driver/monitor.meters */
 .rx-mcol .rx-capmore.fui-Button { margin-top: var(--gen-space-xs); }
+
+/* The System lists: two columns with room between them, every row the same height, the Reactor row in the brand accent. @req FR:reactor/sweep-driver/monitor.system */
+.rx-sysl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gen-space-xxl, 32px); align-items: start; }
+.rx-sysl .rx-usew { margin-top: 0; }
+.rx-sysl .rx-urow.rx-umore { height: 56px; letter-spacing: 0; font-size: var(--gen-type-caption1-size); }
+/* The KPI cards of a section sit on one line, and wrap only when the window is narrow. @req FR:reactor/sweep-driver/monitor.tabs */
+.rx-mres { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
+.rx-montabs { margin-bottom: var(--gen-space-m); }

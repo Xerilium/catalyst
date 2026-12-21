@@ -89,7 +89,7 @@ function Inside({ r, kind }: { r: ReactorMemory; kind: 'cpu' | 'mem' }) {
 }
 
 /** One ranked group: name and figure, a bar of its share of the machine, then its processes and who started it. The Reactor row has the accent, and in the memory list its trend. */
-function Row({ c, kind, reactor, mine }: { c: Consumer; kind: 'cpu' | 'mem'; reactor: boolean; /** What Reactor uses, on the Reactor row of the memory list. */ mine?: ReactorMemory }) {
+function Row({ c, kind, reactor, mine, empty }: { /** No figure: the row shows a dash. */ empty?: boolean; c: Consumer; kind: 'cpu' | 'mem'; reactor: boolean; /** What Reactor uses, on the Reactor row of the memory list. */ mine?: ReactorMemory }) {
   const by = byReactor(c);
   const pct = consumerShare(c, kind);
   const name = consumerName(c);
@@ -98,11 +98,11 @@ function Row({ c, kind, reactor, mine }: { c: Consumer; kind: 'cpu' | 'mem'; rea
       <span className="rx-urow-h">
         <span className="rx-urow-n" title={name}>{name}</span>
         {mine && <Trend points={mine.trend} />}
-        <span className="rx-urow-v">{consumerFigure(c, kind)}</span>
+        <span className="rx-urow-v">{empty ? '\uFE58' : consumerFigure(c, kind)}</span>
       </span>
       {/* The text says the same, so the bar is hidden from assistive technology. @req FR:reactor/sweep-driver/usage.a11y */}
       <span className="rx-ubar" aria-hidden="true"><span className="rx-ubar-f" style={{ width: `${pct}%` }} /></span>
-      <span className="rx-urow-c">{t(c.procs === 1 ? 'useProcOne' : 'useProcs', { n: c.procs, pct: Math.round(pct) })}{by && !reactor && <> · <span className="rx-ubadge">{by}</span></>}</span>
+      <span className="rx-urow-c">{empty ? '' : t(c.procs === 1 ? 'useProcOne' : 'useProcs', { n: c.procs, pct: Math.round(pct) })}{by && !reactor && <> · <span className="rx-ubadge">{by}</span></>}</span>
     </li>
   );
 }
@@ -137,7 +137,7 @@ export function TopList({ kind, view, usage, system }: { /** The System tab: sev
           <ol className="rx-ulist">
             {rows.map((r) => (r.kind === 'more'
               ? <li key="more" className="rx-urow rx-umore" aria-label={r.n ? t('useMoreN', { n: r.n }) : S.useMoreRow}>{r.n ? <span aria-hidden>{t('useMoreN', { n: r.n })}</span> : <span aria-hidden>⋯</span>}</li>
-              : <Row key={r.c.label.toLowerCase()} c={r.c} kind={kind} reactor={r.reactor} {...(kind === 'mem' && r.c.label.toLowerCase() === 'reactor' && u?.reactor ? { mine: u.reactor } : {})} />))}
+              : <Row key={r.c.label.toLowerCase()} c={r.c} kind={kind} reactor={r.reactor} empty={r.empty} {...(kind === 'mem' && r.c.label.toLowerCase() === 'reactor' && u?.reactor ? { mine: u.reactor } : {})} />))}
           </ol>
         )}
         {/* The parts show under the list, so each row keeps its height; CPU shows them only when the host reads the CPU of each part. @req FR:reactor/sweep-driver/monitor.usage.reactor */}

@@ -251,7 +251,7 @@ export const prUrl = (key: string): string => { const m = /^([^#]+)#(\d+)$/.exec
 export const shortId = (id: string): string => id.slice(0, 6);
 
 /** `340 MB`, or `1.2 GB`; a dash when unknown. */
-export const memText = (mb?: number): string => (mb === undefined ? '–' : mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${Math.round(mb)} MB`);
+export const memText = (mb?: number): string => (mb === undefined ? '–' : mb >= 1024 * 1024 ? `${(mb / 1024 / 1024).toFixed(1)} TB` : mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${Math.round(mb)} MB`);
 export const cpuText = (cpu?: number): string => (cpu === undefined ? '–' : `${pct(cpu)}%`);
 
 /** The figure of one consumer: memory, or CPU to one decimal. */

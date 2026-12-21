@@ -66,6 +66,7 @@ describe('the capacity view model', () => {
     expect(sparkPoints([0, 1], 100, 20)).toBe('0,20 100,0');
     expect(sparkPoints([], 100, 20)).toBe('');
     expect(memText(340)).toBe('340 MB');
+    expect(memText(3 * 1024 * 1024)).toBe('3.0 TB');
     expect(memText(2048)).toBe('2.0 GB');
   });
 

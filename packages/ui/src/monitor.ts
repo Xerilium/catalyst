@@ -7,7 +7,7 @@ import type { PollView } from '@xerilium/catalyst-queue/schema';
 import type { Server, Session } from './driver';
 
 /** The rows of a top list: the top groups, or the first ones, a `⋯` row, and the Reactor row. */
-export type TopRow = { kind: 'item'; c: Consumer; reactor: boolean } | { kind: 'more'; /** How many groups it stands for. */ n?: number };
+export type TopRow = { kind: 'item'; c: Consumer; reactor: boolean; /** Reactor is in no list: its row stays and shows no value. */ empty?: boolean } | { kind: 'more'; /** How many groups it stands for. */ n?: number };
 export const TOP_N = 5;
 
 const isReactor = (c: Pick<Consumer, 'label'>): boolean => c.label.toLowerCase() === 'reactor';
@@ -66,7 +66,10 @@ export function topRowsSystem(list: Consumer[], kind: 'cpu' | 'mem', others: num
   if (rank >= 0 && rank < 7) return all.slice(0, 7).map(item);
   const rest = all.filter((c) => !isReactor(c));
   const n = others + Math.max(0, rest.length - 5);
-  return [...rest.slice(0, 5).map(item), ...(n > 0 ? [{ kind: 'more' as const, n }] : []), ...all.filter(isReactor).map(item)];
+  const mine = all.filter(isReactor).map(item);
+  // Reactor always has its row; with no figure it shows a dash. @req FR:reactor/sweep-driver/monitor.system
+  const none: TopRow[] = [{ kind: 'item', empty: true, reactor: true, c: { label: 'Reactor', procs: 0, reactor: 0, memMB: 0, memPct: 0, cpu: 0 } }];
+  return [...rest.slice(0, 5).map(item), ...(n > 0 ? [{ kind: 'more' as const, n }] : []), ...(mine.length ? mine : none)];
 }
 
 /** The filter of Sessions and Servers. @req FR:reactor/sweep-driver/monitor.procs */

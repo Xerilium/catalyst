@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -93,13 +94,16 @@ describe('monitoring capacity', () => {
   it('shows five tabs, and the Overview holds the Activity, GitHub, and System KPI sections', async () => {
     const user = userEvent.setup();
     const { main } = await open();
-    expect(within(main).getAllByRole('tab').map((x) => x.textContent)).toEqual(['Overview', 'Activity', 'GitHub', 'System', 'History']);
+    // Real tabs: a tablist of five tab buttons, not a switch.
+    expect(within(main).getByRole('tablist')).toBeInTheDocument();
+    expect(within(main).getAllByRole('tab').map((x) => x.getAttribute('value'))).toEqual(['overview', 'activity', 'github', 'system', 'history']);
+    expect(within(main).queryByRole('group', { name: /scope/i })).toBeNull();
     expect(within(main).getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
     for (const name of ['Activity', 'System']) await section(main, name);
     const act = await section(main, 'Activity');
-    expect(within(act).getAllByRole('meter').map((m) => m.getAttribute('aria-label'))).toEqual(['Sessions', 'Servers', 'Memory']);
+    expect(within(act).getAllByRole('meter').map((m) => m.getAttribute('aria-label'))).toEqual(['Sessions', 'Servers', 'Storage', 'Memory']);
     const sys = await section(main, 'System');
-    expect(within(sys).getAllByRole('meter').map((m) => m.getAttribute('aria-label'))).toEqual(['CPU', 'Memory']);
+    expect(within(sys).getAllByRole('meter').map((m) => m.getAttribute('aria-label'))).toEqual(['CPU', 'Memory', 'Storage']);
     await user.click(within(main).getByRole('tab', { name: 'History' }));
     expect(await section(main, 'History')).toBeTruthy();
     expect(within(main).queryByRole('region', { name: 'Activity' })).toBeNull();
@@ -726,5 +730,41 @@ describe('Talk to agent', () => {
     await user.click((await screen.findAllByRole('button', { name: 'Action' }))[0]!);
     await screen.findByRole('menu');
     expect(screen.queryByRole('menuitem', { name: 'Talk to agent' })).toBeNull();
+  });
+});
+
+describe('System lists', () => {
+  const css = readFileSync('src/monitor.css', 'utf8');
+  /** @req FR:reactor/sweep-driver/monitor.system */
+  it('styles the Reactor row on the System tab with the brand accent, as the old flyout did', () => {
+    for (const rule of [
+      /:is\(\.rx-topfly, \.rx-sysl\) \.rx-urow\[data-reactor\] \{[^}]*border-inline-start-color: var\(--gen-color-brand-50\)/,
+      /:is\(\.rx-topfly, \.rx-sysl\) \.rx-urow\[data-reactor\] \.rx-urow-n \{[^}]*color: var\(--gen-color-brand-50\)/,
+      /:is\(\.rx-topfly, \.rx-sysl\) \.rx-urow\[data-reactor\] \.rx-ubar-f \{[^}]*background: var\(--gen-color-brand-50\)/,
+      /\.rx-sysl \.rx-urow\.rx-umore \{[^}]*height: 56px/,
+    ]) expect(css).toMatch(rule);
+    expect(css).toMatch(/\.rx-sysl \{[^}]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)[^}]*gap: var\(--gen-space-xxl/);
+  });
+  /** @req FR:reactor/sweep-driver/monitor.system */
+  it('always shows the Reactor row, with a dash when Reactor is in no list, and every row has one class', async () => {
+    const many = Array.from({ length: 10 }, (_, i) => c(`App ${i + 1}`, 1000 - i * 10));
+    const { main } = await open(drive(view(), [run('run-1')], usage(many)), 'system');
+    const mem = await within(main).findByRole('region', { name: 'Top memory users' });
+    const rows = await within(mem).findAllByRole('listitem');
+    expect(rows).toHaveLength(7);
+    const last = rows.at(-1)!;
+    expect(last).toHaveAttribute('data-reactor', 'true');
+    expect(last.textContent).toContain('﹘');
+    expect(rows.every((li) => li.classList.contains('rx-urow'))).toBe(true);
+  });
+  /** @req FR:reactor/sweep-driver/monitor.tabs */
+  it('puts every KPI of a section on one line, and wraps only when the window is narrow', () => {
+    expect(css).toMatch(/\.rx-mres \{[^}]*repeat\(auto-fit, minmax\(160px, 1fr\)\)/);
+  });
+  /** @req FR:reactor/sweep-driver/monitor.storage */
+  it('shows the Storage KPI in Activity and System, with a dash when the host sends none', async () => {
+    const { main } = await open(drive(view()), 'overview');
+    expect(within(await section(main, 'Activity')).getByRole('meter', { name: 'Storage' })).toHaveTextContent('–');
+    expect(within(await section(main, 'System')).getByRole('meter', { name: 'Storage' })).toHaveTextContent('–');
   });
 });
