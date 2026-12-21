@@ -199,6 +199,8 @@ export interface QueueItem {
   state: 'running' | 'waiting';
   /** Why a waiting item does not run, in plain words. */
   why?: string;
+  /** The subgroup of Queued for AI the item belongs to; none for work Reactor will not act on. @req FR:reactor/sweep-driver/queued.subs */
+  sub?: import('@xerilium/catalyst-queue/schema').QueuedSub;
 }
 
 /**
@@ -214,6 +216,8 @@ export interface QueueSnapshot {
     queuedRequests: number;
     /** Items of the Auto-sweep worklist, and the PRs parked. */
     worklist: number; parked: number;
+    /** Items of each subgroup of Queued for AI. @req FR:reactor/sweep-driver/queued.subs */
+    subs: Record<import('@xerilium/catalyst-queue/schema').QueuedSub, number>;
     /** The board rows of each group. */
     groups: Record<string, number>;
   };

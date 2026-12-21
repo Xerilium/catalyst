@@ -92,6 +92,15 @@ describe('the queue snapshot', () => {
     expect(q.items.find((i) => i.kind === 'review' && i.key === 'o/r#1')).toMatchObject({ state: 'waiting', why: 'a run on the PR' });
     expect(q.items.find((i) => i.key === 'o/r#7')).toMatchObject({ source: 'board', why: 'parked until the PR changes' });
     expect(q.items.find((i) => i.key === 'o/r#10')).toMatchObject({ why: 'waits for the next look in 3 min' });
+    // Each item has its subgroup of Queued for AI, and the counts of the subgroups are the counts of the nav.
+    expect(q.items.find((i) => i.state === 'running')!.sub).toBe('running');
+    expect(q.items.find((i) => i.kind === 'review' && i.key === 'o/r#1')!.sub).toBe('queued');
+    expect(q.items.find((i) => i.key === 'o/r#7')!.sub).toBe('waiting');
+    expect(q.items.find((i) => i.key === 'o/r#10')!.sub).toBe('next');
+    expect(q.items.find((i) => i.key === 'o/r#7' && false)).toBeUndefined();
+    expect(q.counts.subs).toEqual({ running: 1, checking: 0, queued: 1, next: 1, waiting: 1 });
+    expect(r.driver.view().flyout!.nav).toEqual({ active: 1, queued: 3 });
+    expect(r.driver.work().map((w) => [w.key, w.sub]).sort()).toEqual([['o/r#1', 'queued'], ['o/r#1', 'running'], ['o/r#10', 'next'], ['o/r#7', 'waiting']]);
     // Each PR of Sweep in progress says what holds it there: a WIP label, an agent session, or a run of Reactor.
     expect(q.sweepActive).toEqual([{ key: 'o/r#8', reactorRun: false, wipAt: '2026-12-17T09:00:00Z' }, { key: 'o/r#9', reactorRun: false, agent: 'https://claude.ai/code/x' }]);
     // One snapshot goes to the log each minute, and one on demand.

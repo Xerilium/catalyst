@@ -8,7 +8,7 @@ import { bannersFile, readBanners } from './banners';
 import type { AccountApi } from './account';
 import type { PolicyApi } from './policy';
 import type { Store } from './store';
-import type { PollView } from '@xerilium/catalyst-queue/schema';
+import type { PollView, QueueList } from '@xerilium/catalyst-queue/schema';
 import type { Log } from './log';
 import type { CatalystApi } from './catalyst';
 import type { CommandsApi } from './commands';
@@ -41,6 +41,8 @@ const stepper = (extras: object, repo: string, number?: number) => (step: Upgrad
 };
 
 export interface Extras {
+  /** Puts the work Reactor does or will do into Queued for AI, on each list the host serves. @req FR:reactor/queue/groups.pending.reactor */
+  overlay?: (list: QueueList) => QueueList;
   /** Writes each click and each non-AI step to History. @req FR:reactor/sweep-driver/context.history.complete */
   history?: History;
   /** Creates the feedback issue. @req FR:reactor/app/host.feedback */
@@ -138,7 +140,7 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, store
 
   if (path === '/api/queue') {
     if (method !== 'GET') { json(res, 405, { message: 'Method not allowed.' }); return true; }
-    try { json(res, 200, await store.get()); } catch (e) { json(res, 502, { message: e instanceof Error ? e.message : 'Read failed.' }); }
+    try { const l = await store.get(); json(res, 200, extras.overlay ? extras.overlay(l) : l); } catch (e) { json(res, 502, { message: e instanceof Error ? e.message : 'Read failed.' }); }
     return true;
   }
   if (path === '/api/refresh') {

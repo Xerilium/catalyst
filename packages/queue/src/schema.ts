@@ -37,6 +37,13 @@ export const GROUP_TREE: Record<ParentId, readonly GroupId[]> = {
 export const parentOf = (g: GroupId): ParentId | undefined => PARENT_ORDER.find((p) => GROUP_TREE[p].includes(g));
 
 /**
+ * The subgroups of Queued for AI, in order: AI sessions running now, status checks, requests the owner made, what Auto-sweep does next, and work held back.
+ * @req FR:reactor/queue/groups.pending.sub
+ */
+export const QUEUED_SUBS = ['running', 'checking', 'queued', 'next', 'waiting'] as const;
+export type QueuedSub = (typeof QUEUED_SUBS)[number];
+
+/**
  * The groups where the next move is the owner's: approve, decide, review, live test, Autopilot.
  * @req FR:reactor/board-page/filter.needs.groups
  * @req FR:reactor/queue/groups.tree.needs
@@ -276,6 +283,10 @@ export interface RowDetail {
   /** The live test for the Test details flyout: plain steps, a summary, and whether every box of the validation section is checked. @req FR:reactor/queue/rows.fields.livetest */
   /** The saved action or comment that put the row in Pending AI action. */
   pending?: { kind: string; at: string };
+  /** Set while Reactor does or will do work on the PR: the subgroup of Queued for AI, the kind of work, and why it waits. @req FR:reactor/queue/groups.pending.reactor */
+  queued?: { sub: QueuedSub; kind?: string; why?: string };
+  /** Set on a Sweep in progress row that has a WIP label and no run of Reactor. @req FR:reactor/queue/groups.pending.reactor */
+  wipNote?: string;
 }
 /**
  * What the host did for one refresh request.

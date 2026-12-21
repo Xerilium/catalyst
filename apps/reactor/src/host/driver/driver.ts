@@ -171,6 +171,8 @@ export interface Driver {
   /** What uses the machine now, read on request with the top 8. @req FR:reactor/sweep-driver/governor.top.@http */
   /** The queue now, and a `driver.snapshot` line in the log. @req FR:reactor/sweep-driver/snapshot.log */
   snapshot(): import('./types').QueueSnapshot;
+  /** The work Reactor does or will do, one entry for each piece, with its subgroup of Queued for AI. @req FR:reactor/sweep-driver/queued.subs */
+  work(): Array<{ key: string; sub: import('@xerilium/catalyst-queue/schema').QueuedSub; kind: string; why?: string }>;
   /** Opens the session of a run in Claude Desktop. @req FR:reactor/sweep-driver/talk.desktop */
   desktop(runId: string): Promise<import('./desktop').DesktopResult>;
   /** The usage now; `top` is how many groups to rank, from 1 to 10, 3 when it is left out. @req FR:reactor/sweep-driver/governor.top.count */
@@ -575,7 +577,7 @@ export function createDriver(d: DriverDeps): Driver {
         return { key: s.key, repo, name: repoLabel(repo, d.values()['queue.names']), number, ...(title ? { title } : {}), tests: s.steps?.length ?? 0, ...(s.url ? { url: s.url } : {}), prUrl: `https://github.com/${repo}/pull/${number}`, state: s.state, ...(s.startedAt ? { startedAt: s.startedAt } : {}), ...(s.note ? { note: s.note } : {}) };
       }),
       quick: quickOf(),
-      nav: navOf(),
+      nav: navFromItems(),
       sweepRun: sweepRunOf(),
       sweep: { state: !enabled() ? 'disabled' : paused ? 'paused' : 'running', intervalMs: autoMs(d.values()), ...(d.auto?.nextAt ? { nextAt: new Date(Math.max(d.auto.nextAt(), clock.now())).toISOString() } : {}) },
       ...idleOf(),
@@ -587,6 +589,7 @@ export function createDriver(d: DriverDeps): Driver {
   const checksQueued = () => (d.status?.pending() ?? []).filter((w) => !busy(w.key)).length;
   const quickOf = () => ({ running: checksRunning() + quickNow, queued: checksQueued() });
   /** @req FR:reactor/sweep-driver/flyout.nav */
+  const navFromItems = () => { const q = queueNow(); return { active: q.counts.subs.running + q.items.filter((i) => i.sub === 'checking' && i.state === 'running').length + quickNow, queued: q.items.filter((i) => i.sub && i.state === 'waiting').length }; };
   const navOf = () => ({ active: d.registry.active().filter((r) => r.kind !== 'server').length + quickNow, queued: d.dispatcher.list().filter((r) => r.status === 'queued').length + waitingAuto() + checksQueued() });
   /** Why nothing runs while Auto-sweep is on. @req FR:reactor/sweep-driver/flyout.idle */
   /** The sweep: running from the click, with its counts, and the last result. @req FR:reactor/sweep-driver/sweep.state */
@@ -1119,20 +1122,26 @@ export function createDriver(d: DriverDeps): Driver {
   const queueNow = (): import('./types').QueueSnapshot => {
     const items: import('./types').QueueItem[] = [];
     const sourceOf = (id: string): import('./types').QueueItem['source'] => (id.startsWith('auto:') ? 'worklist' : id.startsWith('status:') ? 'status' : id.startsWith('comment:') ? 'comment' : id.startsWith('steps:') ? 'steps' : 'request');
-    for (const e of inflight.values()) items.push({ key: e.key, kind: e.runKind, source: e.request ? sourceOf(e.request) : 'request', state: 'running' });
+    // The runs of Reactor, an AI session or a check, each in its subgroup. @req FR:reactor/sweep-driver/queued.subs
+    for (const r of d.registry.active().filter((x) => x.kind !== 'server')) items.push({ key: r.key, kind: r.kind, source: r.request ? sourceOf(r.request) : 'request', state: 'running', sub: isAiRun(r) ? 'running' : 'checking' });
     const all = pending();
     const ids = new Set(all.map((w) => w.id));
-    const running = new Set([...inflight.values()].map((e) => e.request));
+    const running = new Set(d.registry.active().map((r) => r.request));
     const global = blocked() ? 'another host runs the driver' : failing().length ? 'a required check fails' : holding() ? 'a systemic cause holds runs' : draining ? 'the app waits to quit' : undefined;
     for (const w of all) {
       if (running.has(w.id)) continue;
       const why = global ?? lastWhy.get(w.id) ?? (busy(w.key) ? 'a run on the PR' : failedAt.has(w.id) && clock.now() - failedAt.get(w.id)! < BACKOFF_MS ? 'waiting after a failed try' : 'starts at the next look');
-      items.push({ key: w.key, kind: w.kind, source: sourceOf(w.id), state: 'waiting', why });
+      const calm = why === 'a run on the PR' || why === 'starts at the next look';
+      const check = w.kind === 'update-status';
+      const sub: import('@xerilium/catalyst-queue/schema').QueuedSub = check ? 'checking' : isAuto(w.id) ? (calm ? 'next' : 'waiting') : calm ? 'queued' : 'waiting';
+      items.push({ key: w.key, kind: w.kind, source: sourceOf(w.id), state: 'waiting', why, sub });
     }
     // A worklist item that is left out of the pending work, with the cause.
     for (const w of autoItems()) {
       if (ids.has(w.id)) continue;
-      items.push({ key: w.key, kind: w.kind, source: 'worklist', state: 'waiting', why: !enabled() ? 'Auto-sweep is off' : paused ? 'Auto-sweep is paused' : 'an action you asked for starts first' });
+      // Off: Reactor will not act on it. Paused: it waits. An action the owner asked for starts first: it is next.
+      const why = !enabled() ? 'Auto-sweep is off' : paused ? 'Auto-sweep is paused' : 'an action you asked for starts first';
+      items.push({ key: w.key, kind: w.kind, source: 'worklist', state: 'waiting', why, ...(!enabled() ? {} : { sub: paused ? 'waiting' as const : 'next' as const }) });
     }
     const rows = d.board?.()?.rows ?? [];
     const groups: Record<string, number> = {};
@@ -1140,7 +1149,11 @@ export function createDriver(d: DriverDeps): Driver {
     // A board row the sweep acts on, with no item of its own, says why not. @req FR:reactor/sweep-driver/snapshot.why
     for (const r of rows) {
       const why = d.auto?.explain?.(r);
-      if (why && why !== 'in the worklist') items.push({ key: `${r.repo}#${r.number}`, kind: r.group ?? '', source: 'board', state: 'waiting', why });
+      // Only a PR Reactor will act on goes in Queued for AI: a parked one waits, one for the next look is next; no change and a cooldown stay on the board.
+      if (why && why !== 'in the worklist') {
+        const sub = why.startsWith('parked') ? 'waiting' as const : /^waits for/.test(why) ? 'next' as const : undefined;
+        items.push({ key: `${r.repo}#${r.number}`, kind: r.group ?? '', source: 'board', state: 'waiting', why, ...(sub ? { sub } : {}) });
+      }
     }
     const active = d.registry.active();
     const sweepActive = rows.filter((r) => r.group === 'sweep-active').map((r) => {
@@ -1148,9 +1161,11 @@ export function createDriver(d: DriverDeps): Driver {
       return { key, reactorRun: active.some((x) => x.key.toLowerCase() === key.toLowerCase()), ...(r.detail?.agent ? { agent: r.detail.agent } : {}), ...(r.detail?.wipAt ? { wipAt: r.detail.wipAt } : {}) };
     });
     const runs = [...inflight.values()];
+    const subs = { running: 0, checking: 0, queued: 0, next: 0, waiting: 0 };
+    for (const i of items) if (i.sub) subs[i.sub]++;
     return {
       at: new Date(clock.now()).toISOString(),
-      counts: { running: runs.length, runningAi: runs.filter((e) => e.runKind !== 'update-status').length, queuedRequests: d.dispatcher.list().filter((r) => r.status === 'queued').length, worklist: autoItems().length, parked: d.auto?.parked?.().length ?? 0, groups },
+      counts: { running: runs.length, runningAi: runs.filter((e) => e.runKind !== 'update-status').length, queuedRequests: d.dispatcher.list().filter((r) => r.status === 'queued').length, worklist: autoItems().length, parked: d.auto?.parked?.().length ?? 0, subs, groups },
       ...(global ? { hold: global } : {}),
       items: items.slice(0, SNAPSHOT_ITEMS),
       sweepActive,
@@ -1517,6 +1532,8 @@ export function createDriver(d: DriverDeps): Driver {
     canSaveStop: (runId) => !!entries.get(runId)?.live?.open(),
     clearFailed: () => d.registry.clearFailed(),
     snapshot() { return logQueue(); },
+    /** The work Reactor does or will do, by PR, for Queued for AI. @req FR:reactor/sweep-driver/queued.subs */
+    work() { return queueNow().items.filter((i) => i.sub).map((i) => ({ key: i.key, sub: i.sub!, kind: i.kind, ...(i.why ? { why: i.why } : {}) })); },
     async desktop(runId) {
       if (!d.desktop) return { ok: false, status: 409, message: 'Claude Desktop cannot be opened from here.' };
       const r = await d.desktop.open(d.registry.list().find((x) => x.id === runId));
