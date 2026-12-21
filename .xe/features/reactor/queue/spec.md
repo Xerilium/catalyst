@@ -204,7 +204,7 @@ Project Maintainer needs each row to carry the facts the board shows so that no 
 
 - **FR:rows.fields** (P1): Row MUST carry repo, number, link, subject, group, author, and changed lines
   - **FR:rows.fields.xe** (P2): Row MUST carry the changed lines under `.xe/`
-  - **FR:groups.pending.wip** (P1): Queued for AI MUST NOT take a PR with the WIP label, fresh or stale, with or without a run of Reactor; the PR stays in Sweep in progress and a run shows as `detail.queued` on the row
+  - **FR:groups.pending.wip** (P1): A PR with a live run of Reactor MUST show only in Queued for AI > Running now, the WIP label expected and not tracked; every other PR with the WIP label, fresh or stale, MUST stay in Sweep in progress, with held work shown as `detail.queued` on the row
   - **FR:rows.fields.wip** (P2): Row MUST carry `detail.wip`, true while the PR has the WIP label, and `detail.headAt`, the time of the head commit
   - **FR:rows.fields.livetest** (P2): Row MUST carry `detail.liveTest` `{steps, summary?, done?}` for a PR with a live test: the steps as plain text, the report's context as `summary`, and `done` true only when the validation section of the PR body has checkboxes and all are checked, so the page can offer to remove the label as complete
   - **FR:rows.fields.importance** (P2): Row MUST carry `importance`: the one of `blocker`, `priority`, and `stretch` whose label the PR has, the highest when it has more than one, so the page shows one and a set of another swaps it (`FR:actions/label.importance`)

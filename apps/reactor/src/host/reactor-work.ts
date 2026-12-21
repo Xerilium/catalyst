@@ -27,8 +27,8 @@ export function withReactorWork(list: QueueList, work: ReactorWork[], now: numbe
     const w = best.get(`${r.repo}#${r.number}`.toLowerCase());
     if (w) {
       changed = true;
-      // A PR with the WIP label keeps its group; the run shows as a marker on the row.
-      return { ...r, group: r.detail?.wip ? r.group : 'pending' as const, detail: { ...(r.detail ?? {}), queued: { sub: w.sub, ...(w.kind ? { kind: w.kind } : {}), ...(w.why ? { why: w.why } : {}) } } as NonNullable<typeof r.detail> };
+      // Reactor's own agents add the WIP label. A live run shows in Running now only; held work on a WIP PR is a marker on the row.
+      return { ...r, group: r.detail?.wip && w.sub !== 'running' ? r.group : 'pending' as const, detail: { ...(r.detail ?? {}), queued: { sub: w.sub, ...(w.kind ? { kind: w.kind } : {}), ...(w.why ? { why: w.why } : {}) } } as NonNullable<typeof r.detail> };
     }
     if (r.group === 'sweep-active') {
       const within = (iso: string | undefined) => { const t = Date.parse(iso ?? ''); return Number.isFinite(t) && now - t < FRESH_MS; };

@@ -45,14 +45,15 @@ describe('Queued for AI holds all the work Reactor does or will do', () => {
     expect(out.rows).toHaveLength(12);
   });
   // @req FR:reactor/queue/groups.pending.wip
-  it('keeps a PR with the WIP label in its group, fresh or stale, and shows a run of Reactor on it as a marker', () => {
+  it('shows a PR with a live run of Reactor only in Running now, and keeps the other PRs with the WIP label in their group, with a marker for held work', () => {
     const out = withReactorWork(list([row(1, 'sweep-active', { wip: true, wipAt: ago(2) }), row(2, 'sweep-active', { wip: true, wipAt: ago(40) })]), [
       { key: 'o/r#1', sub: 'running', kind: 'sweep' },
       { key: 'o/r#2', sub: 'queued', kind: 'review' },
     ], NOW);
-    expect(groupOf(out, 1)).toMatchObject({ group: 'sweep-active', detail: { queued: { sub: 'running', kind: 'sweep' } } });
+    expect(groupOf(out, 1)).toMatchObject({ group: 'pending', detail: { queued: { sub: 'running', kind: 'sweep' } } });
     expect(groupOf(out, 2)).toMatchObject({ group: 'sweep-active', detail: { queued: { sub: 'queued' } } });
     expect(groupOf(out, 1).detail!.wipNote).toBeUndefined();
+    expect(groupOf(out, 2).detail!.wipNote).toBeUndefined();
   });
   // @req FR:reactor/queue/groups.pending.reactor
   it('answers the same list when Reactor holds nothing', () => {
