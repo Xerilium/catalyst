@@ -341,6 +341,9 @@ Project Maintainer needs each run of a PR to start from what the last run learne
 
   - **FR:context.comment.prefix** (P1): A comment Reactor writes MUST start with `⚛️ [Catalyst][Reactor]`; Host MUST read a comment with the older prefix `🤖 [AI]` as Reactor's, open or closed, and write the new prefix when it edits it
   - **FR:context.comment.driver** (P1): Host MUST set `CATALYST_DRIVER=reactor` in the env of every run it starts on this Mac, and tell a cloud run in its prompt, so pr-update writes `[Reactor]` as the driver
+  - **FR:review.verdict.prompt** (P1): The prompt of a review run MUST ask for one final line `REACTOR-VERDICT: <approve | request-changes | wait | escalate | publish>`, and `publish` only when the run saved a draft review and did not submit it
+  - **FR:review.verdict.parse** (P1): Host MUST read the last such line of the report of a finished review run; `changes` and `request changes` mean `request-changes`, any other text is `unknown`, and a report with no line has no verdict
+  - **FR:review.verdict.store** (P1): Host MUST keep the verdict with the head commit the board showed when the run ended, in `~/.xe/reactor/verdicts.json` for at most 500 PRs, give it to the board as a report, read the board again, and write `driver.verdict` to the log; a new head commit drops the verdict
   - **FR:context.write** (P1): Host MUST write the comment itself from the agent's final report after each run, so the agent needs no file access
   - **FR:context.cache** (P2): Host MUST keep a cache of the comment at `~/.xe/reactor/context/{owner}/{repo}/{n}.md`, and read the comment when the cache is missing
 - **FR:context.prompt** (P1): Host MUST load the context into the prompt of every run, local or cloud

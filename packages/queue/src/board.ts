@@ -71,6 +71,8 @@ const reportOf = (pr: QueueFacts, ctx: RuleCtx): PrReport | undefined => {
 const startedThread = (pr: QueueFacts, user: string) => (pr.threads ?? []).some((t) => !t.resolved && same(t.comments?.[0]?.author ?? '', user));
 /** True when the last comment of a thread the owner started is the author's, and nobody answered. @req FR:reactor/queue/groups.changes.replied */
 export const authorReplied = (pr: QueueFacts, user: string): boolean => !same(pr.author, user) && (pr.threads ?? []).some((t) => !t.resolved && same(t.comments?.[0]?.author ?? '', user) && !!t.lastAuthor && same(t.lastAuthor, pr.author));
+/** True when the owner's review left comments that block: an open thread of the owner, a pending review comment, or a request for changes. */
+const blocking = (pr: QueueFacts, user: string): boolean => startedThread(pr, user) || !!pr.pendingReview?.comments.length || pr.reviews.some((v) => same(v.author, user) && v.state === 'CHANGES_REQUESTED');
 const startedAny = (pr: QueueFacts, user: string) => (pr.threads ?? []).some((t) => same(t.comments?.[0]?.author ?? '', user));
 
 /** The session of a report: an open session before an archived one. */
@@ -195,7 +197,10 @@ export function boardGroupOf(pr: QueueFacts, ctx: RuleCtx, s: SavedFor): GroupId
     if (pr.pendingReview) return 'publish';
     // The AI recommends to wait for the author: no ack needed. @req FR:reactor/queue/groups.review.wait
     if (r?.verdict === 'wait') return 'recommend-wait';
-    return r?.verdict === 'approve' ? 'approval' : r?.verdict ? 'review' : 'unreviewed';
+    if (r?.verdict === 'approve') return 'approval';
+    // A verdict outside the set is a request for changes only when the review left blocking comments; else the owner decides. @req FR:reactor/queue/groups.review.unknown
+    if (r?.verdict === 'unknown') return blocking(pr, user) ? 'review' : 'decision';
+    return r?.verdict ? 'review' : 'unreviewed';
   }
   // The owner's own PR never waits on others: a repo without the Autopilot label still lands in Needs Autopilot, with the reason on the row.
   // @req FR:reactor/queue/groups.others.mine

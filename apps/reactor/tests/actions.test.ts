@@ -16,7 +16,7 @@ let host: RunningHost | undefined;
 afterEach(async () => { await host?.close(); host = undefined; vi.useRealTimers(); });
 
 /** A writer that never reaches GitHub: every call is a spy. */
-const stubWriter = (over: Partial<Record<'approve' | 'setLabel' | 'repoInfo' | 'authored', unknown>> = {}) => {
+const stubWriter = (over: Partial<Record<'approve' | 'requestChanges' | 'setLabel' | 'repoInfo' | 'authored', unknown>> = {}) => {
   const w = {
     approve: vi.fn(async () => undefined),
     setLabel: vi.fn(async (_r: string, _n: number, kind: string, op?: string) => ({ label: `L-${kind}`, added: op !== 'remove' })),
@@ -145,6 +145,19 @@ describe('act', () => {
     expect(writer.approve).toHaveBeenCalledWith('o/r', 4);
     expect(r.message).toBe('Approved o/r #4.');
     expect(refreshed).toEqual(['o/r#4']);
+    expect(a.get().actions).toEqual([]);
+  });
+  // @req FR:reactor/actions/request-changes
+  it('submits a Request changes review through the writer, with the body the owner confirmed or a default that names the open comments, and reads the PR again', async () => {
+    const requestChanges = vi.fn(async () => undefined);
+    const writer = stubWriter({ requestChanges });
+    const { a, refreshed } = make({ writer: async () => writer });
+    const r = await a.act('o/r#4', { kind: 'request-changes' });
+    expect(requestChanges).toHaveBeenLastCalledWith('o/r', 4, expect.stringContaining('earlier comments'));
+    expect(r.message).toBe('Requested changes on o/r #4.');
+    await a.act('o/r#4', { kind: 'request-changes', body: 'Fix the null check first.' });
+    expect(requestChanges).toHaveBeenLastCalledWith('o/r', 4, 'Fix the null check first.');
+    expect(refreshed).toEqual(['o/r#4', 'o/r#4']);
     expect(a.get().actions).toEqual([]);
   });
   // @req FR:reactor/actions/approve.review.own

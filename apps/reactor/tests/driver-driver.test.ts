@@ -52,7 +52,7 @@ function fakeExecutor(name = 'ui', can: (w: Work) => boolean = () => true) {
 const tick = () => new Promise<void>((r) => setTimeout(r, 0));
 const flush = async () => { for (let i = 0; i < 5; i++) await tick(); };
 
-function rig(opts: { board?: () => import('@xerilium/catalyst-queue/schema').QueueList | undefined; decisions?: Parameters<typeof createDriver>[0]['decisions']; values?: Record<string, string>; executors?: SweepExecutor[]; comments?: PrSavedComment[]; context?: Parameters<typeof createDriver>[0]['context']; auto?: Parameters<typeof createDriver>[0]['auto']; rateLow?: () => string | undefined; check?: import('../src/host/driver/preflight').Preflight; quota?: () => { resetAt: string; detail?: string } | undefined; github?: () => import('../src/host/github-meter').GithubUse | undefined; verifyProof?: () => { ok: boolean; reason?: string }; titleOf?: (key: string) => string | undefined } = {}) {
+function rig(opts: { board?: () => import('@xerilium/catalyst-queue/schema').QueueList | undefined; decisions?: Parameters<typeof createDriver>[0]['decisions']; values?: Record<string, string>; executors?: SweepExecutor[]; comments?: PrSavedComment[]; context?: Parameters<typeof createDriver>[0]['context']; auto?: Parameters<typeof createDriver>[0]['auto']; rateLow?: () => string | undefined; check?: import('../src/host/driver/preflight').Preflight; quota?: () => { resetAt: string; detail?: string } | undefined; github?: () => import('../src/host/github-meter').GithubUse | undefined; verifyProof?: () => { ok: boolean; reason?: string }; titleOf?: (key: string) => string | undefined; verdicts?: Parameters<typeof createDriver>[0]['verdicts'] } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'reactor-drv-'));
   const clock = fakeClock();
   const values: Record<string, string> = { 'queue.agent.auto': 'true', ...(opts.values ?? {}) };
@@ -67,7 +67,7 @@ function rig(opts: { board?: () => import('@xerilium/catalyst-queue/schema').Que
   comments.list.push(...(opts.comments ?? []));
   const logs: [string, Record<string, unknown>][] = [];
   const fx = fakeExecutor();
-  const driver = createDriver({ executors: opts.executors ?? [fx.ex], dispatcher, comments: { list: () => comments.list, consume: (c) => { comments.consumed.push(c); comments.list = comments.list.filter((x) => x !== c); } }, registry, governor, sampler, values: () => values, clock, file: join(dir, 'driver.json'), log: (e, f) => logs.push([e, f]), ...(opts.context ? { context: opts.context } : {}), ...(opts.auto ? { auto: opts.auto } : {}), ...(opts.board ? { board: opts.board } : {}), ...(opts.rateLow ? { rateLow: opts.rateLow } : {}), ...(opts.check ? { check: () => opts.check } : {}), ...(opts.quota ? { quota: opts.quota } : {}), ...(opts.github ? { github: opts.github } : {}), ...(opts.titleOf ? { titleOf: opts.titleOf } : {}), ...(opts.decisions ? { decisions: opts.decisions } : {}) });
+  const driver = createDriver({ executors: opts.executors ?? [fx.ex], dispatcher, comments: { list: () => comments.list, consume: (c) => { comments.consumed.push(c); comments.list = comments.list.filter((x) => x !== c); } }, registry, governor, sampler, values: () => values, clock, file: join(dir, 'driver.json'), log: (e, f) => logs.push([e, f]), ...(opts.context ? { context: opts.context } : {}), ...(opts.auto ? { auto: opts.auto } : {}), ...(opts.board ? { board: opts.board } : {}), ...(opts.rateLow ? { rateLow: opts.rateLow } : {}), ...(opts.check ? { check: () => opts.check } : {}), ...(opts.quota ? { quota: opts.quota } : {}), ...(opts.github ? { github: opts.github } : {}), ...(opts.titleOf ? { titleOf: opts.titleOf } : {}), ...(opts.decisions ? { decisions: opts.decisions } : {}), ...(opts.verdicts ? { verdicts: opts.verdicts } : {}) });
   return { dir, clock, values, dispatcher, registry, governor, load, driver, fx, comments, logs, treeCalls, sampler };
 }
 const queue = (r: ReturnType<typeof rig>, key: string, kind: 'review' | 'sweep' | 'assist') => r.dispatcher.dispatch({ key, kind, repoClass: 'catalyst', command: `/c ${kind}` });
@@ -104,6 +104,24 @@ describe('the backlog drains', () => {
     r.clock.fire(10 * 60_000);
     await flush();
     expect(r.driver.view().notes?.filter((n) => n.level === 'error' && /stall|stuck|not start/i.test(n.text))).toHaveLength(1);
+  });
+});
+
+describe('the verdict of a review run', () => {
+  // @req FR:reactor/sweep-driver/review.verdict.store
+  it('keeps the verdict of a finished review with the head the board showed, and no verdict of another kind', async () => {
+    const saved: unknown[][] = [];
+    const row = { url: 'https://github.com/o/r/pull/1', repo: 'o/r', number: 1, title: 'T', action: 'review', reason: '', minutes: 1, collection: 'C', group: 'unreviewed', detail: { subject: 'T', head: 'abc1234' } } as never;
+    const r = rig({ verdicts: { record: (...a: unknown[]) => { saved.push(a); return 'approve'; } } as never, board: () => ({ v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows: [row], stalled: 0, hidden: 0 }) });
+    r.driver.start();
+    queue(r, 'o/r#1', 'review');
+    queue(r, 'o/r#2', 'sweep');
+    await r.driver.tick();
+    await flush();
+    for (const p of r.fx.started) p.finish({ status: 'done', report: 'Fine.\nREACTOR-VERDICT: approve' });
+    await flush();
+    expect(saved).toEqual([['o/r#1', 'Fine.\nREACTOR-VERDICT: approve', 'abc1234']]);
+    expect(r.logs.find(([e]) => e === 'driver.verdict')![1]).toMatchObject({ key: 'o/r#1', verdict: 'approve' });
   });
 });
 

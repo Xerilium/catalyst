@@ -69,6 +69,7 @@ export function contextLines(w: Work): string[] {
  * @req FR:reactor/sweep-driver/run.comment
  * @req FR:reactor/sweep-driver/run.trailer
  */
+import { verdictInstruction } from '../verdicts';
 export function buildPrompt(w: Work): string {
   const task = taskOf(w);
   return [
@@ -81,6 +82,7 @@ export function buildPrompt(w: Work): string {
     `End each commit message you write with this trailer line: ${REACTOR_TRAILER}. When a Catalyst playbook adds a plain "Co-authored-by: Catalyst AI" line, put this line in its place, so the commit has one.`,
     'Reactor takes every merge step itself. When you finish, stop and say what you did in a few lines.',
     'End your report with the headings Decisions, Open threads, and Follow-ups, each with a bullet list or "None". Reactor saves them to the PR context.',
+    ...(w.kind === 'review' ? [verdictInstruction()] : []),
   ].join('\n');
 }
 

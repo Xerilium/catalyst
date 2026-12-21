@@ -114,6 +114,15 @@ describe('GitHubWriter', () => {
     expect(audit).toEqual([{ repo: 'o/r', number: 5, step: 'approve' }]);
     expect(JSON.stringify(audit)).not.toContain('tok');
   });
+  // @req FR:reactor/actions/request-changes
+  // @req FR:reactor/queue-feed/private.write.allow
+  it('submits a separate Request changes review with a body, and nothing else', async () => {
+    const { w, calls, audit } = make({ 'POST /repos/o/r/pulls/5/reviews': { json: { id: 9 } } });
+    await w.requestChanges('o/r', 5, 'Please fix the open threads.');
+    expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual(['POST https://api.github.com/repos/o/r/pulls/5/reviews']);
+    expect(JSON.parse(calls[0]!.body!)).toEqual({ event: 'REQUEST_CHANGES', body: 'Please fix the open threads.' });
+    expect(audit).toEqual([{ repo: 'o/r', number: 5, step: 'request changes' }]);
+  });
   // @req FR:reactor/actions/approve.review.own
   it('says why GitHub refuses an approval', async () => {
     const { w } = make({ 'POST /repos/o/r/pulls/5/reviews': { status: 422, json: { message: 'Can not approve your own pull request' } } });

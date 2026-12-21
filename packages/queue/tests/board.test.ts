@@ -155,6 +155,17 @@ describe('groups', () => {
     expect(NEEDS_ME_GROUPS).toContain('publish');
     expect(isNeedsMe('recommend-wait')).toBe(false);
   });
+  // @req FR:reactor/queue/groups.review.unknown
+  it('puts an unknown verdict in Recommend: Request changes when the review left blocking comments, and in Needs decision when it did not', () => {
+    const p = other({ requested: ['owner'] });
+    const unknown = (x: ReturnType<typeof other>) => groupOf(x, ctx({ reports: rep(x, { verdict: 'unknown', state: 'x', ask: 'No clear verdict.' }) }));
+    expect(unknown(p)).toBe('decision');
+    const t = [{ resolved: false, lastAuthor: 'owner', lastBody: 'fix', comments: [{ author: 'owner', body: 'fix' }] }];
+    expect(unknown(other({ requested: ['owner'], threads: t }))).toBe('changes');
+    expect(unknown(other({ requested: ['owner'], pendingReview: { url: 'u', body: 'b', comments: [{ path: 'a', body: 'c' }] } }))).toBe('publish');
+    const rc = [{ author: 'owner', state: 'CHANGES_REQUESTED' }];
+    expect(unknown(other({ requested: ['owner'], reviews: rc }))).toBe('review');
+  });
   // @req FR:reactor/queue/groups.changes.replied
   it('says the author replied when the last comment of a thread the owner started is the author\'s, and not when the owner spoke last', () => {
     const replied = [{ resolved: false, lastAuthor: 'dev', lastBody: 'fixed?', comments: [{ author: 'owner', body: 'please fix' }, { author: 'dev', body: 'fixed?' }] }];

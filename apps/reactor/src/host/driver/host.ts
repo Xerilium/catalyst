@@ -23,6 +23,7 @@ import { createUiExecutor } from './executor';
 import { cloudSessions, collectionOfRepo, createCloudExecutor, runInOf, type CloudExec } from './executor-cloud';
 import { collectionNotes, type CollectionState } from './collections';
 import { decisionStore } from '../decisions';
+import { verdictStore } from '../verdicts';
 import { createLive, liveHandle, type ServerProc } from '../live';
 import { createSteps } from './steps';
 import { prLabel } from '@xerilium/catalyst-queue/settings';
@@ -318,6 +319,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
   const driver = createDriver({
     steps: liveSteps,
     decisions: decisionStore(env),
+    verdicts: verdictStore(env),
     // A cloud run goes first when the owner chose it; the UI executor stays the default. @req FR:reactor/sweep-driver/cloud.choose
     executors: [cloud, executor],
     dispatcher,

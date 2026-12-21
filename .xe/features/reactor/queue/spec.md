@@ -83,6 +83,7 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
   - **FR:groups.review.changes** (P1): AI recommends changes: the report has a verdict other than `approve`
   - **FR:groups.review.pending** (P1): Not reviewed: no report verdict exists yet; this replaces `Reviewed, no change`
   - **FR:groups.review.publish** (P1): Publish draft review: another person's PR with a draft review the owner saved and did not publish (`pendingReview`) MUST land here, and counts as Needs me
+  - **FR:groups.review.unknown** (P1): A verdict outside the set (`unknown`) MUST put another person's PR in Recommend: Request changes when the review left blocking comments (an open thread of the owner, a pending review comment, or a request for changes of the owner), and in Needs decision with the ask `The AI review gave no clear verdict` otherwise
   - **FR:groups.review.wait** (P1): Recommend: Wait for changes: the report verdict `wait` MUST put another person's PR in Waiting on others, with no ack from the owner
   - **FR:groups.changes.replied** (P1): A PR where the author answered the last comment of a thread the owner started MUST carry `detail.authorReplied`; Host MUST queue an AI review for it in Queued for AI > Author replied, MUST move it to Needs decision with the reason when the AI stopped trying or handled it and nobody answered, and a `escalate` verdict does the same through the report
     - Row MUST carry the review ETA while no verdict exists

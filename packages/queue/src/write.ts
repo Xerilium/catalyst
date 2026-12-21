@@ -160,6 +160,12 @@ export class GitHubWriter {
     this.opts.audit?.({ repo, number: n, step: 'approve' });
   }
 
+  /** Submits a separate review that requests changes; GitHub needs a body for it. */
+  async requestChanges(repo: string, n: number, body: string): Promise<void> {
+    await this.call('POST', `/repos/${repo}/pulls/${n}/reviews`, { event: 'REQUEST_CHANGES', body });
+    this.opts.audit?.({ repo, number: n, step: 'request changes' });
+  }
+
   /**
    * Adds or removes the label of a kind. Without `op`, the PR's own labels decide.
    * `name` replaces the repo's name for the label, such as the policy's Autopilot label.

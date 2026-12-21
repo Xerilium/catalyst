@@ -64,7 +64,7 @@ export const TYPE_NAME: Record<RowType, string> = {
 };
 
 /** The kinds of saved action. @req FR:reactor/actions/set.kinds */
-export const ACTION_KINDS = ['done', 'review', 'snooze', 'approve', 'autopilot', 'sweep', 'live', 'refresh', 'blocker', 'priority', 'stretch', 'assist'] as const;
+export const ACTION_KINDS = ['done', 'review', 'snooze', 'approve', 'request-changes', 'autopilot', 'sweep', 'live', 'refresh', 'blocker', 'priority', 'stretch', 'assist'] as const;
 export type ActionKind = (typeof ACTION_KINDS)[number];
 /** The kinds that set a label on the PR, one click to add and one to remove. @req FR:reactor/actions/label */
 export const FLAG_KINDS = ['live', 'blocker', 'priority', 'stretch'] as const;
@@ -85,7 +85,7 @@ export const DISPATCH_KINDS = ['review', 'sweep', 'assist'] as const;
 export type DispatchKind = (typeof DISPATCH_KINDS)[number];
 /** The icon of each kind. @req FR:reactor/actions/set.kinds.text */
 export const ACTION_ICON: Record<ActionKind, string> = {
-  done: '✅', review: '🔍', snooze: '💤', approve: '👍', autopilot: '🤖', sweep: '🧹', live: '🔬', refresh: '🔄', assist: '🪄', blocker: '⛔', priority: '⭐', stretch: '🍒',
+  done: '✅', review: '🔍', snooze: '💤', approve: '👍', 'request-changes': '✋', autopilot: '🤖', sweep: '🧹', live: '🔬', refresh: '🔄', assist: '🪄', blocker: '⛔', priority: '⭐', stretch: '🍒',
 };
 
 /** One-line description of each kind. @req FR:reactor/actions/set.kinds.text */
@@ -94,6 +94,7 @@ export const ACTION_TEXT: Record<ActionKind, string> = {
   review: 'Review: ask an agent to review it',
   snooze: 'Snooze: pause until Monday',
   approve: 'Approve: submit my approval',
+  'request-changes': 'Request changes: submit a separate review that requests changes',
   autopilot: 'Autopilot: add the label, then ask for a sweep',
   sweep: 'Sweep: ask an agent to sweep it',
   live: 'Needs live test: add or remove the label',

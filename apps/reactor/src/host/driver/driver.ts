@@ -120,6 +120,8 @@ export interface DriverDeps {
   /** The PR context: read before a run, written after it. @req FR:reactor/sweep-driver/context.seam */
   context?: Pick<ContextStore, 'load' | 'save'>;
   /** The decisions Reactor raises on a PR, answered by the owner's normal action. @req FR:reactor/sweep-driver/decision */
+  /** The store of the verdicts of review runs. @req FR:reactor/sweep-driver/review.verdict.store */
+  verdicts?: Pick<import('../verdicts').Verdicts, 'record'>;
   decisions?: Pick<Decisions, 'raise' | 'open' | 'answer' | 'reopen' | 'clear' | 'list'>;
   /** The test steps an AI session derives for a live test. @req FR:reactor/sweep-driver/live.steps.derive */
   steps?: LiveSteps;
@@ -836,6 +838,12 @@ export function createDriver(d: DriverDeps): Driver {
       if (d.decisions?.list().some((x) => x.kind === 'credential' && x.key.toLowerCase() === w.key.toLowerCase())) d.decisions.clear(w.key);
       record({ key: w.key, kind: 'check', action: 'update-status', what: out.skipped ? 'Status update skipped' : 'Status update', outcome: 'done', ...(out.skipped ? { items: [out.skipped] } : out.report ? { items: [out.report] } : {}) });
       return;
+    }
+    // The verdict of a review run, with the head the board showed when it ended. @req FR:reactor/sweep-driver/review.verdict.store
+    if (w.kind === 'review') {
+      const row = d.board?.()?.rows.find((r) => `${r.repo}#${r.number}`.toLowerCase() === w.key.toLowerCase());
+      const v = d.verdicts?.record(w.key, out.report, row?.detail?.head);
+      if (v) { log('driver.verdict', { key: w.key, verdict: v }); void d.readBoard?.().catch(() => undefined); }
     }
     if (!d.context || !out.report || !w.key.includes('#')) return;
     void d.context.save(w.key, { report: out.report, ...(out.sessionId ? { sessionId: out.sessionId } : {}) }).then(

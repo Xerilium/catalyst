@@ -236,6 +236,13 @@ export function createActions({ file, now = () => new Date(), writer, dispatcher
             await reread(key);
             return { key, kind: k, message: `Approved ${at}.` };
           }
+          // A separate Request changes review: the earlier comments are the blocker. The owner's click is the confirmation. @req FR:reactor/actions/request-changes
+          if (k === 'request-changes') {
+            const said = obj(body) && str(body.body) ? body.body.trim().slice(0, 2000) : '';
+            await w.requestChanges(repo, n, said || 'Changes requested: my earlier comments on this PR are still open. Please resolve them.');
+            await reread(key);
+            return { key, kind: k, message: `Requested changes on ${at}.` };
+          }
           if (FLAG.has(k)) {
             const replaces = obj(body) && typeof body.replaces === 'string' && FLAG.has(body.replaces) ? (body.replaces as FlagKind) : undefined;
             const r = await (replaces ? w.setLabel(repo, n, k as FlagKind, op, undefined, replaces) : w.setLabel(repo, n, k as FlagKind, op));
