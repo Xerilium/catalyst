@@ -27,13 +27,14 @@ export function withReactorWork(list: QueueList, work: ReactorWork[], now: numbe
     const w = best.get(`${r.repo}#${r.number}`.toLowerCase());
     if (w) {
       changed = true;
-      return { ...r, group: 'pending' as const, detail: { ...(r.detail ?? {}), queued: { sub: w.sub, ...(w.kind ? { kind: w.kind } : {}), ...(w.why ? { why: w.why } : {}) } } as NonNullable<typeof r.detail> };
+      // A PR with the WIP label keeps its group; the run shows as a marker on the row.
+      return { ...r, group: r.detail?.wip ? r.group : 'pending' as const, detail: { ...(r.detail ?? {}), queued: { sub: w.sub, ...(w.kind ? { kind: w.kind } : {}), ...(w.why ? { why: w.why } : {}) } } as NonNullable<typeof r.detail> };
     }
     if (r.group === 'sweep-active') {
       const within = (iso: string | undefined) => { const t = Date.parse(iso ?? ''); return Number.isFinite(t) && now - t < FRESH_MS; };
       const d = r.detail;
-      // Work in progress: a fresh WIP label, or an agent session on a PR that moved lately. Else the PR waits for a sweep.
-      const fresh = (!!d?.wip && within(d.wipAt)) || (!!d?.agent && within(d.updatedAt));
+      // Work in progress: a WIP label, fresh or stale (the host tracks and removes stale ones), or an agent session on a PR that moved lately.
+      const fresh = !!d?.wip || (!!d?.agent && within(d.updatedAt));
       const note = d?.wip && !d.agent ? { wipNote: WIP_NOTE } : {};
       if (!fresh) { changed = true; return { ...r, group: 'sweep' as const, detail: { ...(d ?? {}), ...note } as NonNullable<typeof r.detail> }; }
       if (note.wipNote) { changed = true; return { ...r, detail: { ...(d ?? {}), ...note } as NonNullable<typeof r.detail> }; }

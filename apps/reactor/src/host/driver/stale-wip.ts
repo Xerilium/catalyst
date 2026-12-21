@@ -34,7 +34,8 @@ export function createStaleWip(d: StaleWipDeps): { sweep(): Promise<string[]> } 
         if (d.now() - (tried.get(key.toLowerCase()) ?? -Infinity) < RETRY_MS) continue;
         tried.set(key.toLowerCase(), d.now());
         const label = d.wipLabel();
-        const what = `Removed the ${label} label: no work for 24 hours`;
+        const hrs = (iso: string | undefined) => { const h = Math.floor((d.now() - Date.parse(iso ?? '')) / 3_600_000); return `${h} hour${h === 1 ? '' : 's'} ago`; };
+        const what = `Removed the ${label} label: it was added ${hrs(x.wipAt)}, and the last commit was ${hrs(x.headAt)}`;
         try { await d.drop(key, label); out.push(key); d.record({ key, kind: 'action', action: 'wip', what, outcome: 'done' }); }
         catch (e) { d.record({ key, kind: 'action', action: 'wip', what, outcome: 'failed', cause: e instanceof Error ? e.message : String(e) }); }
       }

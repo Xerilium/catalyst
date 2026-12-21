@@ -32,17 +32,27 @@ describe('Queued for AI holds all the work Reactor does or will do', () => {
     expect(groupOf(out, 5).detail!.queued).toEqual({ sub: 'next', kind: 'review' });
     expect(groupOf(out, 9).group).toBe('pending');
     expect(groupOf(out, 8).detail!.queued).toMatchObject({ sub: 'waiting', why: 'parked until the PR changes' });
-    // A WIP label with no Reactor run is no work in progress: it stays, and the row says why.
+    // A WIP label with no Reactor run stays in its group, and the row says why.
     expect(groupOf(out, 6)).toMatchObject({ group: 'sweep-active', detail: { wipNote: 'WIP label, no Reactor run' } });
     // An agent session that is not Reactor's is left as it is.
     expect(groupOf(out, 7).detail!.wipNote).toBeUndefined();
     // Not held by Reactor: the PR stays where it was.
     expect(groupOf(out, 10).group).toBe('review');
-    // A label or a session with no work for 24 hours is not work in progress: the PR waits for a sweep, and a stale label says so.
-    expect(groupOf(out, 11)).toMatchObject({ group: 'sweep', detail: { wipNote: 'WIP label, no Reactor run' } });
+    // A stale WIP label stays in its group too, with the note: the host tracks it and removes it. A stale session alone leaves the group.
+    expect(groupOf(out, 11)).toMatchObject({ group: 'sweep-active', detail: { wipNote: 'WIP label, no Reactor run' } });
     expect(groupOf(out, 12).group).toBe('sweep');
     expect(groupOf(out, 12).detail!.wipNote).toBeUndefined();
     expect(out.rows).toHaveLength(12);
+  });
+  // @req FR:reactor/queue/groups.pending.wip
+  it('keeps a PR with the WIP label in its group, fresh or stale, and shows a run of Reactor on it as a marker', () => {
+    const out = withReactorWork(list([row(1, 'sweep-active', { wip: true, wipAt: ago(2) }), row(2, 'sweep-active', { wip: true, wipAt: ago(40) })]), [
+      { key: 'o/r#1', sub: 'running', kind: 'sweep' },
+      { key: 'o/r#2', sub: 'queued', kind: 'review' },
+    ], NOW);
+    expect(groupOf(out, 1)).toMatchObject({ group: 'sweep-active', detail: { queued: { sub: 'running', kind: 'sweep' } } });
+    expect(groupOf(out, 2)).toMatchObject({ group: 'sweep-active', detail: { queued: { sub: 'queued' } } });
+    expect(groupOf(out, 1).detail!.wipNote).toBeUndefined();
   });
   // @req FR:reactor/queue/groups.pending.reactor
   it('answers the same list when Reactor holds nothing', () => {
