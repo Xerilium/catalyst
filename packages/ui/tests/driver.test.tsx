@@ -1867,6 +1867,7 @@ describe('the queue of the host', () => {
   const withUsage = (d: ReturnType<typeof drive>) => ({ ...d, host: { ...d.host, driverUsage: vi.fn(async () => ({ ok: true, mem: [], cpu: [], servers: { reactor: 0, other: 0 }, sessions: { reactor: 0, other: 0 } })) } });
   const queue = (over: Record<string, unknown> = {}) => ({
     at: new Date(NOW).toISOString(),
+    totals: { inProgress: 1, pending: 5, total: 6 },
     counts: { running: 1, runningAi: 1, queuedRequests: 2, worklist: 3, parked: 1, groups: {} },
     items: [
       { key: 'acme/app#1', kind: 'review', source: 'request', state: 'waiting', why: 'waits for a free session' },
@@ -1972,7 +1973,7 @@ describe('WIP group age', () => {
 });
 
 describe('the Queue line and one set of totals', () => {
-  const totals = { at: new Date(NOW).toISOString(), counts: { running: 3, runningAi: 3, queuedRequests: 7, worklist: 20, parked: 0, groups: {} }, items: [], sweepActive: [] };
+  const totals = { at: new Date(NOW).toISOString(), totals: { inProgress: 3, pending: 27, total: 30 }, counts: { running: 3, runningAi: 3, queuedRequests: 7, worklist: 20, parked: 0, groups: {} }, items: [], sweepActive: [] };
   /** @req FR:reactor/sweep-driver/gauge.popover.queue */
   it('shows the pending count on the Queue line, right-aligned, and the same totals in the nav count and in Monitoring', async () => {
     const user = userEvent.setup();
@@ -1992,7 +1993,7 @@ describe('the Queue line and one set of totals', () => {
     history.replaceState(null, '', '#/monitoring/activity');
     expect(queueTotals(v, 3)).toEqual({ running: 3, queued: 27, parked: 0 });
   });
-  it('derives the same totals from the queue counts when the host sends no nav counts', () => {
+  it('reads the totals of the host queue when the host sends no nav counts', () => {
     const v = view({ queue: totals } as never);
     expect(railText(v, 0)).toBe('3 / 27');
     expect(queueTotals(v, 0)).toEqual({ running: 3, queued: 27, parked: 0 });

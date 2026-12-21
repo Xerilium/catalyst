@@ -31,6 +31,8 @@ export interface FlyoutExtra { /** The sweep now: running with the repos checked
 export interface QueueView {
   /** When the host read the queue; a new time means the board follows. @req FR:reactor/board-page/state.queue.follow */
   at?: string;
+  /** The one set of totals: in progress, pending (every held item), and both. @req FR:reactor/sweep-driver/gauge.popover.queue */
+  totals?: { inProgress: number; pending: number; total: number };
   counts: { running: number; runningAi: number; queuedRequests: number; worklist: number; parked: number; groups: Record<string, number> };
   hold?: string;
   items: { key: string; kind: string; source: string; state: 'running' | 'waiting'; why?: string }[];
@@ -201,14 +203,14 @@ export const workOf = (v: DriverView, active = 0): { active: number; queued: num
 };
 /**
  * The one set of totals for the nav count, the Queue line of the flyout, and Monitoring: the running work, the pending work (not the running), and the parked PRs.
- * The nav counts of the host win; else the queue counts of the host give the same numbers.
+ * The totals of the host queue win (`view.queue.totals`); the nav counts come from the same host function. The UI never derives them from the queue counts.
  * @req FR:reactor/sweep-driver/gauge.popover.queue
  */
 export const queueTotals = (v: DriverView, active = 0): { running: number; queued: number; parked: number } => {
   const c = v.queue?.counts;
   return {
-    running: v.flyout?.nav?.active ?? c?.running ?? active,
-    queued: v.flyout?.nav?.queued ?? (c ? c.queuedRequests + c.worklist : v.idle?.queued ?? 0),
+    running: v.queue?.totals?.inProgress ?? v.flyout?.nav?.active ?? active,
+    queued: v.queue?.totals?.pending ?? v.flyout?.nav?.queued ?? v.idle?.queued ?? 0,
     parked: c?.parked ?? 0,
   };
 };
