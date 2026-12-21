@@ -77,6 +77,8 @@ export interface Scheduler {
   ended(key: string, status: 'done' | 'cancelled' | 'gaveup', error?: string): void;
   /** The parked PRs. @req FR:reactor/sweep-driver/park */
   parked?(): Parked[];
+  /** Why a board row has no item in the worklist, in plain words; none for a row the sweep does not act on. @req FR:reactor/sweep-driver/snapshot.why */
+  explain?(row: QueueList['rows'][number]): string | undefined;
   /** A run of the PR ended done: its mark starts now. @req FR:reactor/sweep-driver/auto.handled.any */
   handled?(key: string): void;
   /** A new board read: sets the baseline of each mark that has none. @req FR:reactor/sweep-driver/auto.handled.baseline */
@@ -228,6 +230,26 @@ export function createScheduler(d: SchedulerDeps): Scheduler {
       const boardAt = Date.parse(list.at) || d.now();
       for (const r of list.rows) { const k = lc(`${r.repo}#${r.number}`); const m = handled.get(k); if (m && m.fp === undefined) { const c = changedSince(m, r, boardAt); if (c.mark) mark(k, c.mark); } }
       keep();
+    },
+    explain(r) {
+      const kind = r.group ? AUTO_ACTION[r.group] : undefined;
+      if (!kind || r.detail?.agent) return undefined;
+      const key = `${r.repo}#${r.number}`;
+      const k = lc(key);
+      if (d.busy(key)) return 'a run on the PR';
+      if (items.has(k)) return 'in the worklist';
+      const boardAt = Date.parse(d.board()?.at ?? '') || d.now();
+      const m = handled.get(k);
+      const mark = marks.get(k);
+      const mins = (ms: number) => `${Math.max(1, Math.ceil(ms / 60_000))} min`;
+      const changed = m ? changedSince(m, r, boardAt).changed : d.lastRun?.(key) ? Date.parse(r.detail?.updatedAt ?? '') > Date.parse(d.lastRun(key)!) : !(r.group && ON_CHANGE.has(r.group));
+      if (!changed) return 'no change since the run that handled it';
+      if (mark?.at !== undefined && d.now() - mark.at < COOLDOWN_MS) return `cooldown for another ${mins(COOLDOWN_MS - (d.now() - mark.at))}`;
+      if (mark?.parked !== undefined && mark.parked === (r.detail?.updatedAt ?? '') && d.now() - (mark.parkedAt ?? 0) < parkWait(mark.level)) return 'parked until the PR changes';
+      const done = checked.get(k);
+      if (done !== undefined && boardAt <= done) return 'waits for a board read after its check';
+      const at = last === undefined ? d.now() : last + autoMs(d.values());
+      return `waits for the next look in ${mins(at - d.now())}`;
     },
     parked() {
       const out: Parked[] = [];

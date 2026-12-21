@@ -3,7 +3,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { cpus, totalmem } from 'node:os';
-import type { PrSavedComment } from '@xerilium/catalyst-queue/schema';
+import type { PrSavedComment, QueueList } from '@xerilium/catalyst-queue/schema';
 import { writeAtomic } from '../actions';
 import type { AgentDispatcher } from '../dispatch';
 import { reactorPath } from '../userdir';
@@ -104,10 +104,12 @@ export interface DriverDeps {
   titleOf?: (key: string) => string | undefined;
   /** The worktrees root, its worktrees and branches, and its disk use, read at each sample. @req FR:reactor/sweep-driver/view.workspace */
   workspace?: () => Promise<Workspace>;
+  /** The last board read, with no new read. @req FR:reactor/sweep-driver/snapshot.counts */
+  board?: () => QueueList | undefined;
   /** Opens the session of a run in Claude Desktop. @req FR:reactor/sweep-driver/talk.desktop */
   desktop?: { open(run: Run | undefined): Promise<import('./desktop').DesktopResult> };
   /** The Auto-sweep worklist: items with the id `auto:{key}`, started with no request. @req FR:reactor/sweep-driver/auto.worklist */
-  auto?: Pick<Scheduler, 'pending' | 'started' | 'ended' | 'parked' | 'handled' | 'nextAt' | 'runNow' | 'sweep'>;
+  auto?: Pick<Scheduler, 'pending' | 'explain' | 'started' | 'ended' | 'parked' | 'handled' | 'nextAt' | 'runNow' | 'sweep'>;
   /** The live-test servers, as the live module reports them. @req FR:reactor/sweep-driver/flyout.servers */
   liveServers?: () => { key: string; state: LiveServerRow['state']; url?: string; note?: string; steps?: string[]; startedAt?: string }[];
   /** Reads every repo again, for Run now. @req FR:reactor/sweep-driver/sweep.now */
@@ -167,6 +169,8 @@ export interface Driver {
   /** Removes the failed runs from the registry. Answers how many. @req FR:reactor/sweep-driver/monitor.clear */
   clearFailed(): number;
   /** What uses the machine now, read on request with the top 8. @req FR:reactor/sweep-driver/governor.top.@http */
+  /** The queue now, and a `driver.snapshot` line in the log. @req FR:reactor/sweep-driver/snapshot.log */
+  snapshot(): import('./types').QueueSnapshot;
   /** Opens the session of a run in Claude Desktop. @req FR:reactor/sweep-driver/talk.desktop */
   desktop(runId: string): Promise<import('./desktop').DesktopResult>;
   /** The usage now; `top` is how many groups to rank, from 1 to 10, 3 when it is left out. @req FR:reactor/sweep-driver/governor.top.count */
@@ -209,6 +213,9 @@ const isAiRun = (r: { kind: string; backend: string }): boolean => r.kind !== 's
 /** The cleanups the view and the file keep. @req FR:reactor/sweep-driver/clean.log */
 const KEEP_CLEANED = 50;
 const SAMPLE_MS = 5_000;
+/** How often the queue snapshot goes to the log. @req FR:reactor/sweep-driver/snapshot.log */
+const SNAPSHOT_MS = 60_000;
+const SNAPSHOT_ITEMS = 200;
 /** The notes the view and the file keep. @req FR:reactor/sweep-driver/context.history */
 const KEEP_NOTES = 200;
 /** A repeat of the same action on the same PR within this time updates its note. @req FR:reactor/sweep-driver/context.history.merge */
@@ -1102,6 +1109,55 @@ export function createDriver(d: DriverDeps): Driver {
     if (parked) by.set('parked until the PR changes', parked);
     return [...by].map(([k, n]) => `${n} ${n === 1 ? 'item' : 'items'}: ${k}`).join('; ');
   };
+  /** The holds of the last look, by work id: the cause a governor or a gate gave. */
+  let lastWhy = new Map<string, string>();
+  /**
+   * The queue now: counts, each running item, each waiting item with its cause, and the PRs of Sweep in progress.
+   * @req FR:reactor/sweep-driver/snapshot.counts
+   * @req FR:reactor/sweep-driver/snapshot.why
+   */
+  const queueNow = (): import('./types').QueueSnapshot => {
+    const items: import('./types').QueueItem[] = [];
+    const sourceOf = (id: string): import('./types').QueueItem['source'] => (id.startsWith('auto:') ? 'worklist' : id.startsWith('status:') ? 'status' : id.startsWith('comment:') ? 'comment' : id.startsWith('steps:') ? 'steps' : 'request');
+    for (const e of inflight.values()) items.push({ key: e.key, kind: e.runKind, source: e.request ? sourceOf(e.request) : 'request', state: 'running' });
+    const all = pending();
+    const ids = new Set(all.map((w) => w.id));
+    const running = new Set([...inflight.values()].map((e) => e.request));
+    const global = blocked() ? 'another host runs the driver' : failing().length ? 'a required check fails' : holding() ? 'a systemic cause holds runs' : draining ? 'the app waits to quit' : undefined;
+    for (const w of all) {
+      if (running.has(w.id)) continue;
+      const why = global ?? lastWhy.get(w.id) ?? (busy(w.key) ? 'a run on the PR' : failedAt.has(w.id) && clock.now() - failedAt.get(w.id)! < BACKOFF_MS ? 'waiting after a failed try' : 'starts at the next look');
+      items.push({ key: w.key, kind: w.kind, source: sourceOf(w.id), state: 'waiting', why });
+    }
+    // A worklist item that is left out of the pending work, with the cause.
+    for (const w of autoItems()) {
+      if (ids.has(w.id)) continue;
+      items.push({ key: w.key, kind: w.kind, source: 'worklist', state: 'waiting', why: !enabled() ? 'Auto-sweep is off' : paused ? 'Auto-sweep is paused' : 'an action you asked for starts first' });
+    }
+    const rows = d.board?.()?.rows ?? [];
+    const groups: Record<string, number> = {};
+    for (const r of rows) if (r.group) groups[r.group] = (groups[r.group] ?? 0) + 1;
+    // A board row the sweep acts on, with no item of its own, says why not. @req FR:reactor/sweep-driver/snapshot.why
+    for (const r of rows) {
+      const why = d.auto?.explain?.(r);
+      if (why && why !== 'in the worklist') items.push({ key: `${r.repo}#${r.number}`, kind: r.group ?? '', source: 'board', state: 'waiting', why });
+    }
+    const active = d.registry.active();
+    const sweepActive = rows.filter((r) => r.group === 'sweep-active').map((r) => {
+      const key = `${r.repo}#${r.number}`;
+      return { key, reactorRun: active.some((x) => x.key.toLowerCase() === key.toLowerCase()), ...(r.detail?.agent ? { agent: r.detail.agent } : {}), ...(r.detail?.wipAt ? { wipAt: r.detail.wipAt } : {}) };
+    });
+    const runs = [...inflight.values()];
+    return {
+      at: new Date(clock.now()).toISOString(),
+      counts: { running: runs.length, runningAi: runs.filter((e) => e.runKind !== 'update-status').length, queuedRequests: d.dispatcher.list().filter((r) => r.status === 'queued').length, worklist: autoItems().length, parked: d.auto?.parked?.().length ?? 0, groups },
+      ...(global ? { hold: global } : {}),
+      items: items.slice(0, SNAPSHOT_ITEMS),
+      sweepActive,
+    };
+  };
+  /** Writes the queue to the log as one line. @req FR:reactor/sweep-driver/snapshot.log */
+  const logQueue = () => { const q = queueNow(); log('driver.snapshot', { counts: q.counts, ...(q.hold ? { hold: q.hold } : {}), items: q.items.slice(0, 60), more: Math.max(0, q.items.length - 60), sweepActive: q.sweepActive }); return q; };
   const waiting = (reason: () => string, queued: () => number) => {
     const text = reason();
     if (text === lastWait) return;
@@ -1127,6 +1183,7 @@ export function createDriver(d: DriverDeps): Driver {
     // A held item is passed over, so a full cloud limit does not hold a run on this Mac, nor the other way. @req FR:reactor/sweep-driver/cloud.capacity
     const held = new Set<string>(setupHeld);
     const why = new Map<string, string>();
+    lastWhy = why;
     // A worklist item passes the governor as any other run. @req FR:reactor/sweep-driver/auto.governor
     // An action the owner asked for never waits for a status update on its PR: the check stops, and the action starts when it ends. @req FR:reactor/sweep-driver/run.now.preempt
     for (const w of pending()) {
@@ -1206,9 +1263,9 @@ export function createDriver(d: DriverDeps): Driver {
       const stale = d.registry.reconcile(kept);
       const back = d.dispatcher.reclaim(keptRequests);
       if (stale.length || back.length) log('driver.reconcile', { runs: stale.length, requests: back.length });
-      stops = [clock.every(() => void api.tick(), TICK_MS), clock.every(() => void api.sample(), SAMPLE_MS), ...(d.memory ? [clock.every(() => d.memory!.sample(), STEP_MS)] : [])];
+      stops = [clock.every(() => void api.tick(), TICK_MS), clock.every(() => void api.sample(), SAMPLE_MS), clock.every(() => { logQueue(); }, SNAPSHOT_MS), ...(d.memory ? [clock.every(() => d.memory!.sample(), STEP_MS)] : [])];
       d.memory?.sample();
-      void api.sample().then(() => api.tick());
+      void api.sample().then(() => api.tick()).then(() => { logQueue(); });
     },
     stop() {
       stopped = true;
@@ -1314,7 +1371,7 @@ export function createDriver(d: DriverDeps): Driver {
       const on = enabled();
       const verify = d.verifier?.view();
       const fly = flyoutData();
-      return { flyout: fly, scoped: capacityOf(fly), ...(saving ? { stopping: { left: saving.filter((e) => entries.get(e.runId) === e).length } } : {}), enabled: on, state: s, ...(quitView ? { quit: quitView } : {}), ...(draining ? { draining: { left: d.registry.active().filter((r) => r.backend !== 'cloud').length } } : {}), ...(block ? { block } : {}), cloudDir: { path: cloudRoot(d.values()), default: defaultCloudDir(), custom: cloudRoot(d.values()) !== defaultCloudDir() }, ...(quota ? { quota: { ...quota, severity: quota.severity ?? 'warn' } } : {}), ...(gh ? { github: gh } : {}), ...(!on && !!signInOf(checks, ai ?? (sysSign ? sys!.reason : undefined)).signIn && aiQueuedN() ? { aiQueued: aiQueuedN() } : {}), ...signInOf(checks, ai ?? (sysSign ? sys!.reason : undefined)), ...(s === 'waiting' ? { hold, ...(held ? { reason: held } : {}) } : s === 'paused' ? { pausedBy: by, ...(why ? { reason: why, ...(trip ? { trip } : {}) } : {}) } : {}), capacity: d.governor.capacity(usage()), aiActions: aiActionsOf(d.check?.(), d.verifier?.proof()), ...(verify ? { verify } : {}), ...(cleaned.length ? { cleaned: cleaned.map((c) => ({ ...c, when: whenOf(c.at) })) } : {}), ...(cause ? { cause, causes } : {}), history: d.governor.history(), events: d.governor.events(), ...(notices.length ? { notices } : {}), ...(resolved.length ? { resolved } : {}), ...(blockedBy ? { blocked: { reason: blockedBy, ...(blockedNotice ? { notice: blockedNotice } : {}) } } : {}), ...(prompts.size ? { prompts: [...prompts.values()] } : {}), ...(notes.length ? { notes: notes.map((n) => ({ ...n, when: whenOf(n.at) })) } : {}), ...(waitingAuto() ? { autoWaiting: waitingAuto() } : {}), ...(parked.length ? { parked } : {}), ...agentView(), ...sessionsView() };
+      return { flyout: fly, scoped: capacityOf(fly), ...(saving ? { stopping: { left: saving.filter((e) => entries.get(e.runId) === e).length } } : {}), enabled: on, state: s, ...(quitView ? { quit: quitView } : {}), ...(d.board || d.auto ? { queue: queueNow() } : {}), ...(draining ? { draining: { left: d.registry.active().filter((r) => r.backend !== 'cloud').length } } : {}), ...(block ? { block } : {}), cloudDir: { path: cloudRoot(d.values()), default: defaultCloudDir(), custom: cloudRoot(d.values()) !== defaultCloudDir() }, ...(quota ? { quota: { ...quota, severity: quota.severity ?? 'warn' } } : {}), ...(gh ? { github: gh } : {}), ...(!on && !!signInOf(checks, ai ?? (sysSign ? sys!.reason : undefined)).signIn && aiQueuedN() ? { aiQueued: aiQueuedN() } : {}), ...signInOf(checks, ai ?? (sysSign ? sys!.reason : undefined)), ...(s === 'waiting' ? { hold, ...(held ? { reason: held } : {}) } : s === 'paused' ? { pausedBy: by, ...(why ? { reason: why, ...(trip ? { trip } : {}) } : {}) } : {}), capacity: d.governor.capacity(usage()), aiActions: aiActionsOf(d.check?.(), d.verifier?.proof()), ...(verify ? { verify } : {}), ...(cleaned.length ? { cleaned: cleaned.map((c) => ({ ...c, when: whenOf(c.at) })) } : {}), ...(cause ? { cause, causes } : {}), history: d.governor.history(), events: d.governor.events(), ...(notices.length ? { notices } : {}), ...(resolved.length ? { resolved } : {}), ...(blockedBy ? { blocked: { reason: blockedBy, ...(blockedNotice ? { notice: blockedNotice } : {}) } } : {}), ...(prompts.size ? { prompts: [...prompts.values()] } : {}), ...(notes.length ? { notes: notes.map((n) => ({ ...n, when: whenOf(n.at) })) } : {}), ...(waitingAuto() ? { autoWaiting: waitingAuto() } : {}), ...(parked.length ? { parked } : {}), ...agentView(), ...sessionsView() };
     },
     note: addNote,
     record,
@@ -1459,6 +1516,7 @@ export function createDriver(d: DriverDeps): Driver {
     },
     canSaveStop: (runId) => !!entries.get(runId)?.live?.open(),
     clearFailed: () => d.registry.clearFailed(),
+    snapshot() { return logQueue(); },
     async desktop(runId) {
       if (!d.desktop) return { ok: false, status: 409, message: 'Claude Desktop cannot be opened from here.' };
       const r = await d.desktop.open(d.registry.list().find((x) => x.id === runId));

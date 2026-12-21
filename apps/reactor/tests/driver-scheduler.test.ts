@@ -36,6 +36,7 @@ function rig(opts: { values?: Record<string, string>; rows?: QueueRow[]; file?: 
     kinds: () => s.pending().map((w) => `${w.kind}:${w.key}`),
     advance: (ms: number) => { t += ms; },
     setBoard: (rows: QueueRow[], at?: string) => { board = list(rows, at); },
+    setBoardRow: (n: number) => board.rows.find((x) => x.number === n)!,
     now: () => t,
     pause: (p: boolean) => { paused = p; },
   };
@@ -269,5 +270,31 @@ describe('Auto-sweep: check first, then AI', () => {
     r.s.started('o/r#1'); r.s.ended('o/r#1', 'gaveup', 'Catalyst 0.3.3 has no pr command.');
     expect(r.s.parked!()).toMatchObject([{ key: 'o/r#1', error: 'Catalyst 0.3.3 has no pr command.' }]);
     expect(await r.s.tick()).toEqual([]);
+  });
+});
+
+describe('why a board row is not in the worklist', () => {
+  // @req FR:reactor/sweep-driver/snapshot.why
+  it('names the cause for each row the scheduler passes over, and none for a row it does not act on', async () => {
+    const r = rig({ rows: [row(1, 'sweep'), row(2, 'sweep'), row(3, 'unreviewed'), row(4, 'paused'), row(5, 'sweep')] });
+    const pick = (n: number) => r.s.explain!(r.setBoardRow(n));
+    expect(pick(4)).toBeUndefined();
+    // Before a look, the row waits for the first look.
+    expect(pick(1)).toMatch(/next look/);
+    await r.s.tick();
+    expect(pick(1)).toMatch(/in the worklist/);
+    r.open.add('o/r#2');
+    r.run('o/r#1');
+    r.advance(1000);
+    // A started run holds the PR for a cooldown; a run on the PR holds it now.
+    expect(pick(2)).toBe('a run on the PR');
+    expect(pick(1)).toMatch(/cooldown/);
+    // A PR that did not change since the run that handled it has nothing new.
+    r.s.ended('o/r#5', 'done');
+    r.s.handled!('o/r#5');
+    expect(pick(5)).toMatch(/no change since/);
+    // A PR that gave up waits for a change.
+    r.s.ended('o/r#3', 'gaveup', 'x');
+    expect(pick(3)).toBe('parked until the PR changes');
   });
 });

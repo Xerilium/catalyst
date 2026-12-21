@@ -221,6 +221,13 @@ describe('driver routes', () => {
     expect(list.find((r) => r.id === a.id)).not.toHaveProperty('cwd');
     expect(list.find((r) => r.key === 'o/r#2')).not.toHaveProperty('sessionId');
   });
+  // @req FR:reactor/sweep-driver/snapshot.log
+  it('answers the queue on POST and refuses another method', async () => {
+    const { host } = await start();
+    const r = await fetch(url(host, '/api/driver/snapshot'), { method: 'POST' });
+    expect(await r.json()).toMatchObject({ counts: { running: 0, queuedRequests: 0 }, items: [], sweepActive: [] });
+    expect((await fetch(url(host, '/api/driver/snapshot'))).status).toBe(405);
+  });
   // @req FR:reactor/sweep-driver/talk.desktop
   it('opens the session of a run in Claude Desktop on POST with a run id, and says why when it cannot', async () => {
     const { host, driver } = await start();

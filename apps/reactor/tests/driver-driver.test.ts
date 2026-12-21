@@ -52,7 +52,7 @@ function fakeExecutor(name = 'ui', can: (w: Work) => boolean = () => true) {
 const tick = () => new Promise<void>((r) => setTimeout(r, 0));
 const flush = async () => { for (let i = 0; i < 5; i++) await tick(); };
 
-function rig(opts: { decisions?: Parameters<typeof createDriver>[0]['decisions']; values?: Record<string, string>; executors?: SweepExecutor[]; comments?: PrSavedComment[]; context?: Parameters<typeof createDriver>[0]['context']; auto?: Parameters<typeof createDriver>[0]['auto']; rateLow?: () => string | undefined; check?: import('../src/host/driver/preflight').Preflight; quota?: () => { resetAt: string; detail?: string } | undefined; github?: () => import('../src/host/github-meter').GithubUse | undefined; verifyProof?: () => { ok: boolean; reason?: string }; titleOf?: (key: string) => string | undefined } = {}) {
+function rig(opts: { board?: () => import('@xerilium/catalyst-queue/schema').QueueList | undefined; decisions?: Parameters<typeof createDriver>[0]['decisions']; values?: Record<string, string>; executors?: SweepExecutor[]; comments?: PrSavedComment[]; context?: Parameters<typeof createDriver>[0]['context']; auto?: Parameters<typeof createDriver>[0]['auto']; rateLow?: () => string | undefined; check?: import('../src/host/driver/preflight').Preflight; quota?: () => { resetAt: string; detail?: string } | undefined; github?: () => import('../src/host/github-meter').GithubUse | undefined; verifyProof?: () => { ok: boolean; reason?: string }; titleOf?: (key: string) => string | undefined } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'reactor-drv-'));
   const clock = fakeClock();
   const values: Record<string, string> = { 'queue.agent.auto': 'true', ...(opts.values ?? {}) };
@@ -67,10 +67,43 @@ function rig(opts: { decisions?: Parameters<typeof createDriver>[0]['decisions']
   comments.list.push(...(opts.comments ?? []));
   const logs: [string, Record<string, unknown>][] = [];
   const fx = fakeExecutor();
-  const driver = createDriver({ executors: opts.executors ?? [fx.ex], dispatcher, comments: { list: () => comments.list, consume: (c) => { comments.consumed.push(c); comments.list = comments.list.filter((x) => x !== c); } }, registry, governor, sampler, values: () => values, clock, file: join(dir, 'driver.json'), log: (e, f) => logs.push([e, f]), ...(opts.context ? { context: opts.context } : {}), ...(opts.auto ? { auto: opts.auto } : {}), ...(opts.rateLow ? { rateLow: opts.rateLow } : {}), ...(opts.check ? { check: () => opts.check } : {}), ...(opts.quota ? { quota: opts.quota } : {}), ...(opts.github ? { github: opts.github } : {}), ...(opts.titleOf ? { titleOf: opts.titleOf } : {}), ...(opts.decisions ? { decisions: opts.decisions } : {}) });
+  const driver = createDriver({ executors: opts.executors ?? [fx.ex], dispatcher, comments: { list: () => comments.list, consume: (c) => { comments.consumed.push(c); comments.list = comments.list.filter((x) => x !== c); } }, registry, governor, sampler, values: () => values, clock, file: join(dir, 'driver.json'), log: (e, f) => logs.push([e, f]), ...(opts.context ? { context: opts.context } : {}), ...(opts.auto ? { auto: opts.auto } : {}), ...(opts.board ? { board: opts.board } : {}), ...(opts.rateLow ? { rateLow: opts.rateLow } : {}), ...(opts.check ? { check: () => opts.check } : {}), ...(opts.quota ? { quota: opts.quota } : {}), ...(opts.github ? { github: opts.github } : {}), ...(opts.titleOf ? { titleOf: opts.titleOf } : {}), ...(opts.decisions ? { decisions: opts.decisions } : {}) });
   return { dir, clock, values, dispatcher, registry, governor, load, driver, fx, comments, logs, treeCalls, sampler };
 }
 const queue = (r: ReturnType<typeof rig>, key: string, kind: 'review' | 'sweep' | 'assist') => r.dispatcher.dispatch({ key, kind, repoClass: 'catalyst', command: `/c ${kind}` });
+
+describe('the queue snapshot', () => {
+  const brow = (n: number, group: string, detail: Record<string, unknown> = {}) => ({ url: `https://github.com/o/r/pull/${n}`, repo: 'o/r', number: n, title: `T${n}`, action: 'review', reason: '', minutes: 1, collection: 'C', group, detail }) as never;
+  // @req FR:reactor/snapshot.counts
+  // @req FR:reactor/snapshot.why
+  // @req FR:reactor/snapshot.log
+  it('counts what is queued, running and on the board, names why each item waits, and logs it every minute', async () => {
+    const rows = [brow(7, 'sweep'), brow(8, 'sweep-active', { wipAt: '2026-12-17T09:00:00Z' }), brow(9, 'sweep-active', { agent: 'https://claude.ai/code/x' }), brow(10, 'unreviewed')];
+    const auto = { pending: () => [], started: () => undefined, ended: () => undefined, parked: () => [{ key: 'o/r#7', at: '2026-12-17T09:00:00Z', retryAt: '2026-12-17T10:00:00Z', level: 0 }], explain: (row: { number: number }) => (row.number === 7 ? 'parked until the PR changes' : row.number === 10 ? 'waits for the next look in 3 min' : undefined), nextAt: () => 0, runNow: async () => [], tick: async () => [], due: () => false } as never;
+    const r = rig({ auto, board: () => ({ v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows, stalled: 0, hidden: 0 }) });
+    r.driver.start();
+    queue(r, 'o/r#1', 'sweep');
+    queue(r, 'o/r#1', 'review');
+    await r.driver.tick();
+    await flush();
+    const q = r.driver.view().queue!;
+    expect(q.counts).toMatchObject({ running: 1, runningAi: 1, queuedRequests: 1, groups: { sweep: 1, 'sweep-active': 2, unreviewed: 1 } });
+    expect(q.items.find((i) => i.state === 'running')).toMatchObject({ key: 'o/r#1', kind: 'sweep' });
+    expect(q.items.find((i) => i.kind === 'review' && i.key === 'o/r#1')).toMatchObject({ state: 'waiting', why: 'a run on the PR' });
+    expect(q.items.find((i) => i.key === 'o/r#7')).toMatchObject({ source: 'board', why: 'parked until the PR changes' });
+    expect(q.items.find((i) => i.key === 'o/r#10')).toMatchObject({ why: 'waits for the next look in 3 min' });
+    // Each PR of Sweep in progress says what holds it there: a WIP label, an agent session, or a run of Reactor.
+    expect(q.sweepActive).toEqual([{ key: 'o/r#8', reactorRun: false, wipAt: '2026-12-17T09:00:00Z' }, { key: 'o/r#9', reactorRun: false, agent: 'https://claude.ai/code/x' }]);
+    // One snapshot goes to the log each minute, and one on demand.
+    r.logs.length = 0;
+    r.clock.fire(60_000);
+    await flush();
+    expect(r.logs.filter(([e]) => e === 'driver.snapshot')).toHaveLength(1);
+    expect(r.logs.find(([e]) => e === 'driver.snapshot')![1]).toMatchObject({ counts: { running: 1 }, items: expect.any(Array) });
+    r.driver.snapshot();
+    expect(r.logs.filter(([e]) => e === 'driver.snapshot')).toHaveLength(2);
+  });
+});
 
 describe('sessions of runs', () => {
   /**

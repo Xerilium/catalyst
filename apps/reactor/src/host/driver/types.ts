@@ -187,7 +187,47 @@ export const CAPACITY_SCOPES = ['hybrid', 'reactor', 'system'] as const;
 export type CapacityScope = (typeof CAPACITY_SCOPES)[number];
 /** One capacity box, with its value for each scope: `hybrid` is Reactor plus the rest, `reactor` is Reactor, `system` is the machine. */
 export interface CapacityBox { id: 'sessions' | 'servers' | 'cpu' | 'mem'; limit: number; reactor: number; outside: number; system: number }
+/**
+ * One item of the queue: running now, or waiting with the cause.
+ * @req FR:reactor/sweep-driver/snapshot.why
+ */
+export interface QueueItem {
+  key: string;
+  kind: string;
+  /** A request, the worklist of Auto-sweep, a saved comment, a status update, or a board row the sweep has not queued. */
+  source: 'request' | 'worklist' | 'comment' | 'status' | 'steps' | 'board';
+  state: 'running' | 'waiting';
+  /** Why a waiting item does not run, in plain words. */
+  why?: string;
+}
+
+/**
+ * What is queued, running, and on the board, with the cause for each item that waits.
+ * @req FR:reactor/sweep-driver/snapshot.counts
+ */
+export interface QueueSnapshot {
+  at: string;
+  counts: {
+    /** Runs now, and of those, the AI sessions. */
+    running: number; runningAi: number;
+    /** Requests the owner asked for that wait to start. */
+    queuedRequests: number;
+    /** Items of the Auto-sweep worklist, and the PRs parked. */
+    worklist: number; parked: number;
+    /** The board rows of each group. */
+    groups: Record<string, number>;
+  };
+  /** What holds all new runs, when something does. */
+  hold?: string;
+  /** At most 200 items, running first. */
+  items: QueueItem[];
+  /** Each PR of Sweep in progress, and what puts it there: a run of Reactor, an agent session, or a WIP label. */
+  sweepActive: Array<{ key: string; reactorRun: boolean; agent?: string; wipAt?: string }>;
+}
+
 export interface DriverView {
+  /** @req FR:reactor/sweep-driver/snapshot.view */
+  queue?: QueueSnapshot;
   /** @req FR:reactor/sweep-driver/flyout.data */
   flyout?: FlyoutData;
   /** The four Monitoring capacity boxes and their scopes; `hybrid` is the default. @req FR:reactor/sweep-driver/monitor.scope */

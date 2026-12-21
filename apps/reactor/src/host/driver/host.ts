@@ -351,6 +351,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     titleOf: (key) => { const k = key.toLowerCase(); return board?.rows.find((r) => `${r.repo}#${r.number}`.toLowerCase() === k)?.title; },
     collectionOf: (repo) => collectionOfRepo(values(), repo),
     workspace: () => trees.stats!(),
+    board: () => board,
     desktop,
     memory,
   });
