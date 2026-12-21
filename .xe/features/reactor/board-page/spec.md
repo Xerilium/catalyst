@@ -37,11 +37,11 @@ Project Maintainer needs to open the page and see their PRs by group so that the
   > - @req FR:reactor/queue/groups.first
   - **FR:open.groups.titles** (P2): Page MUST title the groups, in order, with the sub-groups under their parent:
     - ⏳ Queued for AI
-    - 👀 Needs review: AI recommends approval, AI recommends changes, Pending AI review
+    - 👀 Needs review: AI recommends approval, AI recommends changes, Reviewed, no change
     - 🧭 Needs decision
     - 🔬 Needs live test
     - 🏷️ Needs Autopilot: Approved, Needs attention, Pending review, Draft
-    - 🤖 Autopilot: Sweep in progress, Pending sweep
+    - 🤖 Autopilot: WIP label, Awaiting next sweep
     - ⏸️ Paused
     - ⌛ Waiting on others: Pending merge, Pending changes, Draft
     - ❓ Does not fit a group
@@ -104,7 +104,7 @@ Project Maintainer needs to open the page and see their PRs by group so that the
     - Lines changed, or `.xe/` lines in the Needs Autopilot groups
     - `.xe ?` when the `.xe/` lines are unknown
     - Time since update in the two Autopilot groups
-    - The ETA in Pending AI review and AI recommends changes
+    - The ETA in Reviewed, no change and AI recommends changes
     - The ask tag in Needs decision
     - The pending action tag
     - The comment tag

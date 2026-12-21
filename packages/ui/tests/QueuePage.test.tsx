@@ -137,7 +137,7 @@ describe('board', () => {
     await user.click(screen.getByRole('button', { name: /Needs Autopilot\s?1/ }));
     await user.click(screen.getByRole('button', { name: /^🤖 Autopilot\s?1/ }));
     expect(screen.getByRole('button', { name: /Pending review/ })).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByRole('button', { name: /Pending sweep/ })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: /Awaiting next sweep/ })).toHaveAttribute('aria-expanded', 'true');
     expect(rowOf(6)).toHaveTextContent('.xe 6');
     expect(rowOf(6)).not.toHaveTextContent('99 ln');
     expect(rowOf(7)).toHaveTextContent('9h');
@@ -257,7 +257,7 @@ describe('board', () => {
   it('shows each sub-group as its own Parent: Child group in the Flat layout, and defaults to Layered', async () => {
     const rows = list([mk(1, 'autopilot-draft'), mk(2, 'sweep-active'), mk(3, 'fit')]);
     await show(host(rows, { state: async () => ({ layout: 'flat', open: { 'autopilot-draft': true, 'sweep-active': true } }) }));
-    expect(screen.getAllByRole('button').filter((b) => b.hasAttribute('data-group')).map((b) => b.textContent)).toEqual(['🏷️ Needs Autopilot: Draft1', '🤖 Autopilot: Sweep in progress1', '❓ Does not fit a group1']);
+    expect(screen.getAllByRole('button').filter((b) => b.hasAttribute('data-group')).map((b) => b.textContent)).toEqual(['🏷️ Needs Autopilot: Draft1', '🤖 Autopilot: WIP label1', '❓ Does not fit a group1']);
     expect(document.querySelectorAll('section[data-parent], section[data-sub]')).toHaveLength(0);
     expect(screen.getByRole('link', { name: '1' })).toBeInTheDocument();
   });

@@ -97,7 +97,7 @@ describe('the Sweep flyout layout', () => {
     await user.click(await ring());
     const dlg = await screen.findByRole('dialog');
     const names = [...dlg.querySelectorAll('section[aria-label], .rx-kpib')].map((e) => e.getAttribute('aria-label') ?? 'meters');
-    expect(names).toEqual(['Servers', 'Quick actions', 'Local sessions', 'Cloud sessions', 'meters']);
+    expect(names).toEqual(['Servers', 'Checking PRs', 'Local sessions', 'Cloud sessions', 'meters']);
     const srv = within(dlg).getByRole('region', { name: 'Servers' });
     expect(srv.textContent).toContain('web');
     expect(srv.querySelector('.rx-srvm')?.textContent).toBe('web 9: Add search');
@@ -110,7 +110,7 @@ describe('the Sweep flyout layout', () => {
     // The PR number opens the server in the pane, as the Server tab of the PR, and puts that PR in focus in the list. @req FR:reactor/sweep-driver/gauge.popover.servers.open
     expect(r.h.open).toHaveBeenCalledWith('http://localhost:4100', { server: live.url });
     await waitFor(() => expect((document.activeElement as HTMLElement | null)?.dataset?.key).toBe('acme/web#9'));
-    expect(within(dlg).getByRole('region', { name: 'Quick actions' }).textContent).toContain('1 of 3');
+    expect(within(dlg).getByRole('region', { name: 'Checking PRs' }).textContent).toContain('1 of 3');
   });
 });
 
@@ -355,7 +355,7 @@ describe('the capacity gauge', () => {
     await page(drive(view(), [run('x1', { status: 'done' })]));
     await user.click(await ring());
     const dlg = await screen.findByRole('dialog');
-    for (const n of ['Servers', 'Quick actions', 'Local sessions', 'Cloud sessions']) expect(within(dlg).queryByRole('region', { name: n })).toBeNull();
+    for (const n of ['Servers', 'Checking PRs', 'Local sessions', 'Cloud sessions']) expect(within(dlg).queryByRole('region', { name: n })).toBeNull();
     expect(within(dlg).queryByText('Nothing to sweep.')).toBeNull();
     expect(within(dlg).getByRole('meter', { name: 'CPU' })).toBeTruthy();
   });
@@ -1341,7 +1341,7 @@ describe('the ring other-actions segment', () => {
     await page(drive(view({ flyout: { sessions: { reactor: 0, outside: 0, limit: 4, items: [] }, servers: { reactor: 0, outside: 0, limit: 3, items: [] }, liveServers: [], quick: { running: 2, queued: 3 }, nav: { active: 2, queued: 3 }, sweep: { state: 'running', intervalMs: 600000 } } as never }), [run('c1', { key: 'acme/web#3', backend: 'check', kind: 'status' }), run('c2', { key: 'acme/web#4', backend: 'check', kind: 'status' })]));
     await user.click(await ring());
     const dlg = await screen.findByRole('dialog');
-    expect(within(dlg).getByRole('region', { name: 'Quick actions' }).textContent).toContain('2 of 3');
+    expect(within(dlg).getByRole('region', { name: 'Checking PRs' }).textContent).toContain('2 of 3');
   });
 });
 
@@ -1414,7 +1414,7 @@ describe('the sweep run state', () => {
     expect(seg.textContent).toContain('Sweeping…');
     expect(seg.querySelector('.fui-Spinner')).not.toBeNull();
     expect(seg.querySelector('.rx-pie')).toBeNull();
-    expect(within(dlg).getByRole('region', { name: 'Quick actions' }).textContent).toContain('Checking 2 of 5 PRs');
+    expect(within(dlg).getByRole('region', { name: 'Checking PRs' }).textContent).toContain('Checking 2 of 5 PRs');
   });
   /** @req FR:reactor/sweep-driver/sweep.run.last */
   it('hides the Quick actions area, and the last result, when no checks run', async () => {
@@ -1424,7 +1424,7 @@ describe('the sweep run state', () => {
     expect(b).not.toHaveAttribute('data-sweeping');
     await user.click(b);
     const dlg = await screen.findByRole('dialog');
-    expect(within(dlg).queryByRole('region', { name: 'Quick actions' })).toBeNull();
+    expect(within(dlg).queryByRole('region', { name: 'Checking PRs' })).toBeNull();
     expect(dlg.textContent).not.toMatch(/Finished/);
     expect(dlg.querySelector('.rx-aseg')?.textContent).not.toContain('Sweeping');
   });
@@ -1901,14 +1901,25 @@ describe('the queue of the host', () => {
     expect(list.textContent).toContain('+2 more');
   });
   /** @req FR:reactor/sweep-driver/board.sweep.real */
-  it('says how many PRs of Sweep in progress have a real run of Reactor', async () => {
+  it('says how many PRs of WIP label have a real run of Reactor', async () => {
     history.replaceState(null, '', '#/');
     const d = drive(view({ queue: queue() } as never));
     const r = rig([mk(3, 'sweep-active'), mk(9, 'sweep-active')], { open: { 'grp-autopilot': true, 'sweep-active': true } }, {}, d.host as never);
     render(<QueuePage host={r.h} now={() => NOW} />);
     await ready();
-    const grp = await screen.findByRole('region', { name: /Sweep in progress/ });
+    const grp = await screen.findByRole('region', { name: /WIP label/ });
     expect(grp.querySelector('.rx-gc')).toHaveTextContent('2');
-    expect(grp.textContent).toContain('1 with a run');
+    expect(grp.textContent).toContain('1 with a Reactor run');
+  });
+});
+
+describe('board states are not queued work', () => {
+  /** @req FR:reactor/sweep-driver/board.states.label */
+  it('names the board groups as states and the status checks as their own group', () => {
+    expect(S.group_unreviewed).toBe('Reviewed, no change');
+    expect(S['group_sweep-active']).toBe('WIP label');
+    expect(S.group_sweep).toBe('Awaiting next sweep');
+    for (const k of ['group_unreviewed', 'group_sweep-active', 'group_sweep'] as const) expect(S[k]).not.toMatch(/pending|in progress|queued/i);
+    expect(S.capChecks).toBe('Checking PRs');
   });
 });

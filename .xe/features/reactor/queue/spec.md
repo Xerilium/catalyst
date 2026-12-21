@@ -56,11 +56,11 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
   - The remaining groups, by who wrote the PR
 - **FR:groups.tree** (P1): Queue MUST place every PR in one leaf group, and MUST define each leaf under one parent or alone, in this order:
   - Queued for AI
-  - Needs review: AI recommends approval, AI recommends changes, Pending AI review
+  - Needs review: AI recommends approval, AI recommends changes, Reviewed, no change
   - Needs decision
   - Needs live test
   - Needs Autopilot: Approved, Needs attention, Pending review, Draft
-  - Autopilot: Sweep in progress, Pending sweep
+  - Autopilot: WIP label, Awaiting next sweep
   - Paused: Paused, Snoozed
   - Waiting on others: Pending merge, Pending changes, Draft
   - Does not fit a group
@@ -68,6 +68,8 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
     - Leaf ids: `pending`, `approval`, `review`, `unreviewed`, `decision`, `live`, `autopilot-approved`, `autopilot-attention`, `autopilot`, `autopilot-draft`, `sweep-active`, `sweep`, `paused`, `snoozed`, `waiting`, `changes`, `waiting-draft`, `fit`
   - **FR:groups.tree.needs** (P1): Queue MUST count these leaves as Needs me: AI recommends approval, AI recommends changes, Needs decision, Needs live test, and the four Needs Autopilot leaves
 - **FR:groups.pending** (P1): Queued for AI: Queue MUST place a PR here only while the owner has a queued request or a comment on it, so the group holds only work the owner queued
+  - **FR:groups.pending.reactor** (P1): Host MUST put into this group each PR Reactor does or will do work on, over the group the board gave it, so a PR shows once; a PR handled and unchanged, one in cooldown, and one when Auto-sweep is off stay in their own group; a Sweep in progress row with a WIP label and no run of Reactor and no agent session stays there with `detail.wipNote` `WIP label, no Reactor run`
+  - **FR:groups.pending.sub** (P1): A row here MUST carry `detail.queued` `{sub, kind?, why?}`, with `sub` one of `running`, `checking`, `queued`, `next`, `waiting`, and one subgroup for a PR, the first in that order
   - **FR:groups.pending.except** (P1): Queue MUST leave a PR with Snooze out of this group
     - Queue MUST also leave out a PR with Live test once a server runs
   - **FR:groups.pending.live** (P1): Queue MUST place a PR with Live test and no running server here, never in Needs live test
@@ -79,7 +81,7 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
   - The owner has no approval on it and started no unresolved thread on it, whether or not an earlier thread of the owner is resolved
   - **FR:groups.review.approve** (P1): AI recommends approval: the report verdict is `approve`; this is where an approval-ready PR lands, so there is no separate Needs approval group
   - **FR:groups.review.changes** (P1): AI recommends changes: the report has a verdict other than `approve`
-  - **FR:groups.review.pending** (P1): Pending AI review: no report verdict exists yet
+  - **FR:groups.review.pending** (P1): Reviewed, no change: no report verdict exists yet
     - Row MUST carry the review ETA while no verdict exists
   - **FR:groups.review.blocker** (P1): Row MUST carry the blocker in under 20 words
   - **FR:groups.review.eta** (P2): Row MUST carry the review ETA as `Mmm d hh:mm` only while no verdict exists
@@ -115,8 +117,8 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
   - **FR:groups.autopilot.sort** (P2): Queue MUST sort the four leaves by changed `.xe/` lines, fewest first, then by changed lines
   - ~~**FR:groups.autopilot-approved.sort**~~: [deprecated: FR:groups.autopilot.sort] Queue MUST sort this group by changed `.xe/` lines, fewest first, then by changed lines
 - **FR:groups.sweep** (P1): Autopilot: Queue MUST place the owner's non-draft PR with the Autopilot label in one of two leaves when it is not paused and not in live test
-  - **FR:groups.sweep.active** (P1): Sweep in progress: the PR carries the WIP label, or its report holds an open agent session
-  - **FR:groups.sweep.pending** (P1): Pending sweep: any other Autopilot PR, queued for the sweep, which works a few PRs at once
+  - **FR:groups.sweep.active** (P1): WIP label: the PR carries the WIP label, or its report holds an open agent session
+  - **FR:groups.sweep.pending** (P1): Awaiting next sweep: any other Autopilot PR, queued for the sweep, which works a few PRs at once
   - **FR:groups.sweep.sort** (P2): Queue MUST sort both leaves by time since update, oldest first
   - ~~**FR:groups.autopilot-review**~~: [deprecated: FR:groups.sweep.active] Autopilot in progress: Queue MUST place the owner's other Autopilot PR here when it is not paused and not in live test
     - ~~**FR:groups.autopilot-review.sort**~~: [deprecated: FR:groups.sweep.sort] Queue MUST sort this group by time since update, oldest first

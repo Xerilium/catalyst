@@ -85,8 +85,8 @@ describe('groups', () => {
   // @req FR:reactor/board-page/open.groups.titles
   it('titles the groups in order, sub-groups under their parent', () => {
     expect(GROUP_ORDER.map(groupTitle)).toEqual([
-      '⏳ Queued for AI', 'AI recommends approval', 'AI recommends changes', 'Pending AI review', '🧭 Needs decision', '🟢 Active server', '🔬 Pending', 'Approved', 'Needs attention', 'Pending review', 'Draft',
-      'Sweep in progress', 'Pending sweep', 'Paused by label', 'Snoozed', 'Pending merge', 'Pending changes', 'Draft', '❓ Does not fit a group',
+      '⏳ Queued for AI', 'AI recommends approval', 'AI recommends changes', 'Reviewed, no change', '🧭 Needs decision', '🟢 Active server', '🔬 Pending', 'Approved', 'Needs attention', 'Pending review', 'Draft',
+      'WIP label', 'Awaiting next sweep', 'Paused by label', 'Snoozed', 'Pending merge', 'Pending changes', 'Draft', '❓ Does not fit a group',
     ]);
     expect(PARENT_ORDER.map(groupTitle)).toEqual(['👀 Needs review', '🔬 Needs live test', '🏷️ Needs Autopilot', '🤖 Autopilot', '⏸️ Paused', '⌛ Waiting on others']);
   });
@@ -94,7 +94,7 @@ describe('groups', () => {
   it('titles each sub-group Parent: Child in the Flat layout, and keeps a lone group title', () => {
     expect(flatTitle('autopilot-draft')).toBe('🏷️ Needs Autopilot: Draft');
     expect(flatTitle('waiting-draft')).toBe('⌛ Waiting on others: Draft');
-    expect(flatTitle('sweep-active')).toBe('🤖 Autopilot: Sweep in progress');
+    expect(flatTitle('sweep-active')).toBe('🤖 Autopilot: WIP label');
     expect(flatTitle('paused')).toBe('⏸️ Paused: Paused by label');
     expect(flatTitle('snoozed')).toBe('⏸️ Paused: Snoozed');
   });
