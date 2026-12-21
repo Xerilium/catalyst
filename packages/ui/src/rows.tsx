@@ -321,11 +321,11 @@ export const KindIcon = ({ kind }: { kind: ActionKind }) => { const I = KIND_ICO
 const FLAG_ITEMS: readonly ActionKind[] = ['blocker', 'priority', 'stretch'];
 const OTHERS_ONLY: readonly ActionKind[] = ['review', 'approve'];
 const OWN_ONLY: readonly ActionKind[] = ['sweep', 'autopilot'];
-function ActionMenu({ talk, kind, labels, flags = [], busy, hasComment, open, onOpen, onPick, own = true, applied = [] }: SelectProps & { /** The owner wrote the PR. */ own?: boolean; /** The action labels the PR has. */ applied?: readonly string[] }) {
+function ActionMenu({ talk, kind, labels, flags = [], busy, hasComment, open, onOpen, onPick, own = true, applied = [], canRequest = false }: SelectProps & { /** The row is in Recommend: Request changes, so the owner can submit that review. @req FR:reactor/board-page/act.request */ canRequest?: boolean; /** The owner wrote the PR. */ own?: boolean; /** The action labels the PR has. */ applied?: readonly string[] }) {
   const column = useContext(BoardColumn);
   const gate = useContext(AiGateContext);
   // Only what applies: no Review or Approve on the owner's PR, no Sweep or Autopilot on another's, and no flag the PR already has. @req FR:reactor/board-page/act.select.applies
-  const choices = rowChoices(labels).filter((k) => (gate.ready || !AI_KINDS.includes(k)) && !(own ? OTHERS_ONLY : OWN_ONLY).includes(k) && !applied.includes(k));
+  const choices = rowChoices(labels).filter((k) => (gate.ready || !AI_KINDS.includes(k)) && !(own ? OTHERS_ONLY : OWN_ONLY).includes(k) && !applied.includes(k) && (k !== 'request-changes' || (canRequest && !own)));
   const fix = menuFix(gate.fix);
   const has = (k: ActionKind) => choices.includes(k);
   const barKinds = (['refresh', own ? 'sweep' : 'review', own ? 'autopilot' : 'approve', 'comment'] as const).filter((k) => (k === 'comment' ? gate.ready : has(k)));
@@ -364,7 +364,7 @@ function ActionMenu({ talk, kind, labels, flags = [], busy, hasComment, open, on
   // The flag shows only while no importance is set; a set one shows its own filled icon. @req FR:reactor/board-page/act.select.importance.state
   const importance = FLAG_ITEMS.find((k) => flags.includes(k as FlagKind));
   const ImportanceIcon = importance === 'blocker' ? ErrorCircle16Filled : importance === 'priority' ? Star16Filled : importance === 'stretch' ? Rocket16Filled : Flag16Regular;
-  const list = [has('live') && 'live', has('assist') && 'assist', flagKinds.length > 0 && 'flag'].filter(Boolean) as ('live' | 'assist' | 'flag')[];
+  const list = [has('live') && 'live', has('assist') && 'assist', has('request-changes') && 'request-changes', flagKinds.length > 0 && 'flag'].filter(Boolean) as ('live' | 'assist' | 'request-changes' | 'flag')[];
   return (
     <Menu open={open} onOpenChange={(_, d) => { if (!d.open && /MouseLeave/.test(String(d.type))) return; onOpen(d.open); }} mountNode={column} positioning={menuPlace(column, 'below', 'end')}>
       <MenuTrigger disableButtonEnhancement>
@@ -482,7 +482,7 @@ export function BoardRow({ row, group, now, open, active, tabbable, viewed, expa
           <span data-cell="extras" className="rx-ex"><Extras row={row} group={group} now={now} open={open} saved={saved} /></span>
         </span>
         <span data-cell="chips" className="rx-rpin"><Pinned row={row} group={group} /></span>
-        <span data-cell="action">{d?.agent && <Link data-cell="agent" href={d.agent} aria-label={agentName} title={agentName} {...outside(d.agent, open)}>🤖</Link>}{select && <ActionMenu {...select} own={d?.mine ?? !d?.author} applied={d?.applied} />}</span>
+        <span data-cell="action">{d?.agent && <Link data-cell="agent" href={d.agent} aria-label={agentName} title={agentName} {...outside(d.agent, open)}>🤖</Link>}{select && <ActionMenu {...select} own={d?.mine ?? !d?.author} applied={d?.applied} canRequest={group === 'review'} />}</span>
       </div>
       {/* The host handled a comment or request of the owner: a quiet line, for any PR. @req FR:reactor/board-page/row.ack */}
       {d?.ack && (

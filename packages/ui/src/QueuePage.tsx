@@ -436,8 +436,9 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const act = async (row: QueueRow, kind: ActionKind) => {
     const key = rowKey(row);
     if (busy[key] || !host.setAction) return;
-    if (kind === 'approve') {
-      const ask = { message: S.approveDialog, detail: t('approveDetail', { repo: repoName(row.repo), n: row.number, title: row.detail?.subject ?? row.title }), confirm: S.approveGo, cancel: S.approveCancel };
+    if (kind === 'approve' || kind === 'request-changes') {
+      const rc = kind === 'request-changes';
+      const ask = { message: rc ? S.requestDialog : S.approveDialog, detail: t(rc ? 'requestDetail' : 'approveDetail', { repo: repoName(row.repo), n: row.number, title: row.detail?.subject ?? row.title }), confirm: rc ? S.requestGo : S.approveGo, cancel: S.approveCancel };
       const ok = host.confirm ? await host.confirm(ask) : (globalThis.confirm?.(`${ask.message}\n${ask.detail}`) ?? true);
       if (!ok) return;
     }

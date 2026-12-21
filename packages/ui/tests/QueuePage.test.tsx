@@ -808,6 +808,20 @@ describe('actions', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Host refused.');
     await waitFor(() => expect(screen.queryByRole('region', { name: /Queued for AI/ })).toBeNull());
   });
+  /** @req FR:reactor/board-page/act.request */
+  it('offers Request changes only on another person\'s PR in Recommend: Request changes, asks first, and submits it', async () => {
+    const user = userEvent.setup();
+    const setAction = vi.fn(async () => ({ message: 'Requested changes on app 3.' })) as never;
+    const confirm = vi.fn(async () => true);
+    await show(host(list([mk(1, 'review', {}, { mine: false, author: 'bob' }), mk(2, 'approval', {}, { mine: false, author: 'bob' }), mk(3, 'review', {}, { mine: true })]), { actions: vi.fn(async () => saved()), setAction, setComment: vi.fn(async () => undefined), confirm, state: vi.fn(async (n?: PageState) => n ?? { open: { review: true, approval: true } }) as never }));
+    expect((await menu(user, 2)).some((o) => o.textContent?.startsWith('Request changes'))).toBe(false);
+    await user.keyboard('{Escape}');
+    expect((await menu(user, 3)).some((o) => o.textContent?.startsWith('Request changes'))).toBe(false);
+    await user.keyboard('{Escape}');
+    await choose(user, 1, /^Request changes/);
+    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ message: 'Request changes on this PR?', confirm: 'Request changes' }));
+    await waitFor(() => expect(setAction).toHaveBeenCalledWith('acme/app#1', expect.objectContaining({ kind: 'request-changes' })));
+  });
   /** @req FR:reactor/board-page/act.optimistic */
   // Approve is a direct GitHub call with no AI.
   it('keeps the row in place with the working marker on Approve, with no move to Queued for AI', async () => {
