@@ -253,11 +253,18 @@ describe('board', () => {
     expect(css).not.toMatch(/\.rx-gt \{ display: contents/);
   });
   // @req FR:reactor/board-page/open.groups.flat
+  // @req FR:reactor/board-page/open.groups.wip.format
+  it('formats My WIP like any other top-level group: the same parts, with an emoji in its title, through the same component', async () => {
+    await show(host(list([mk(1, 'decision'), mk(2, 'my-wip')]), { state: async () => ({ open: { decision: true, 'my-wip': true } }) }));
+    const shape = (id: string) => { const s = document.querySelector(`section[data-group-id="${id}"]`)!; const h = s.querySelector('.rx-gh')!; return { section: [...s.attributes].map((a) => a.name).filter((n) => n !== 'aria-label' && n !== 'data-group-id' && n !== 'data-needs').sort(), head: s.querySelector('.rx-gt')!.className, button: h.className, parts: [...h.querySelectorAll('*')].map((e) => e.className.toString()), info: !!s.querySelector('.rx-ginfo, [aria-label*="nfo"]'), body: s.querySelector('ul')!.className, emoji: /^\p{Extended_Pictographic}/u.test(h.textContent!) }; };
+    expect(shape('my-wip')).toEqual(shape('decision'));
+    expect(shape('my-wip').emoji).toBe(true);
+  });
   // @req FR:reactor/board-page/open.groups.layout
   it('shows each sub-group as its own Parent: Child group in the Flat layout, and defaults to Layered', async () => {
     const rows = list([mk(1, 'autopilot-draft'), mk(2, 'my-wip'), mk(3, 'fit')]);
     await show(host(rows, { state: async () => ({ layout: 'flat', open: { 'autopilot-draft': true, 'my-wip': true } }) }));
-    expect(screen.getAllByRole('button').filter((b) => b.hasAttribute('data-group')).map((b) => b.textContent)).toEqual(['My WIP1', '🏷️ Needs Autopilot: Draft1', '❓ Does not fit a group1']);
+    expect(screen.getAllByRole('button').filter((b) => b.hasAttribute('data-group')).map((b) => b.textContent)).toEqual(['🚧 My WIP1', '🏷️ Needs Autopilot: Draft1', '❓ Does not fit a group1']);
     expect(document.querySelectorAll('section[data-parent], section[data-sub]')).toHaveLength(0);
     expect(screen.getByRole('link', { name: '1' })).toBeInTheDocument();
   });

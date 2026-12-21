@@ -130,7 +130,7 @@ function Extras({ row, group, now, open, saved }: { row: QueueRow; group: GroupI
       {(group === 'sweep' || isWipGroup(group)) && d.updatedAt && <span title={S.sinceUpdate}>{age(now, d.updatedAt)}</span>}
       {(isWipGroup(group) || d.queued?.sub === 'wip') && d.wipAt && <span className="rx-wip" data-stale={isWipStale(d.wipAt, now) || undefined} title={isWipStale(d.wipAt, now) ? S.wipStaleTip : S.sinceUpdate}>{t('wipAge', { age: age(now, d.wipAt) })}</span>}
       {isWipGroup(group) && d.wipNote && <span className="rx-qwhy" title={d.wipNote}>{d.wipNote}</span>}
-      {group === 'pending' && d.queued?.why && <span className="rx-qwhy" title={d.queued.why}>{d.queued.why}</span>}
+      {group === 'pending' && (d.queued?.why || d.queued?.idle) && <span className="rx-qwhy" data-idle={d.queued.idle || undefined} title={d.queued.why ?? S.queuedIdle}>{d.queued.why ?? S.queuedIdle}</span>}
       {park}
       {d.stalled && <span className="rx-stall" role="img" aria-label={stalledText(d.stalled)} title={stalledText(d.stalled)} tabIndex={0}><ClockAlarm16Regular /></span>}
       {group === 'waiting-draft' && d.draft && <Tag title={S.dDraftLine}>{S.draftChip}</Tag>}

@@ -85,7 +85,7 @@ describe('groups', () => {
   // @req FR:reactor/board-page/open.groups.titles
   it('titles the groups in order, sub-groups under their parent', () => {
     expect(GROUP_ORDER.map(groupTitle)).toEqual([
-      '⏳ Queued for AI', 'Publish draft review', 'Recommend: Approve', 'Recommend: Request changes', 'Not reviewed', '🧭 Needs decision', '🟢 Active server', '🔬 Pending', 'My WIP', 'Approved by others', 'Needs attention', 'Pending review', 'Draft',
+      '⏳ Queued for AI', 'Publish draft review', 'Recommend: Approve', 'Recommend: Request changes', 'Not reviewed', '🧭 Needs decision', '🟢 Active server', '🔬 Pending', '🚧 My WIP', 'Approved by others', 'Needs attention', 'Pending review', 'Draft',
       'Awaiting next sweep', 'Paused by label', 'Snoozed', 'Approved', 'Pending changes', 'Recommend: Wait for changes', 'WIP', 'Draft', '❓ Does not fit a group',
     ]);
     expect(PARENT_ORDER.map(groupTitle)).toEqual(['👀 Needs review', '🔬 Needs live test', '🏷️ Needs Autopilot', '⏸️ Paused', '⌛ Waiting on others']);
@@ -94,7 +94,7 @@ describe('groups', () => {
   it('titles each sub-group Parent: Child in the Flat layout, and keeps a lone group title', () => {
     expect(flatTitle('autopilot-draft')).toBe('🏷️ Needs Autopilot: Draft');
     expect(flatTitle('waiting-draft')).toBe('⌛ Waiting on others: Draft');
-    expect(flatTitle('my-wip')).toBe('My WIP');
+    expect(flatTitle('my-wip')).toBe('🚧 My WIP');
     expect(flatTitle('paused')).toBe('⏸️ Paused: Paused by label');
     expect(flatTitle('snoozed')).toBe('⏸️ Paused: Snoozed');
   });
@@ -305,6 +305,6 @@ describe('the group names of the host tree', () => {
   /** @req FR:reactor/board-page/open.groups.titles */
   it('names the subgroups of Queued for AI, and the groups of drafts, recommendations, and WIP', () => {
     expect(QUEUED_SUBS.map((s) => S[`qsub_${s}` as 'qsub_queued'])).toEqual(['Running now', 'Checking PRs', 'Queued', 'Author replied', 'Next up', 'WIP', 'Autopilot', 'Waiting']);
-    expect(['publish', 'approval', 'review', 'unreviewed', 'my-wip', 'recommend-wait', 'waiting-wip'].map((g) => groupTitle(g as never))).toEqual(['Publish draft review', 'Recommend: Approve', 'Recommend: Request changes', 'Not reviewed', 'My WIP', 'Recommend: Wait for changes', 'WIP']);
+    expect(['publish', 'approval', 'review', 'unreviewed', 'my-wip', 'recommend-wait', 'waiting-wip'].map((g) => groupTitle(g as never))).toEqual(['Publish draft review', 'Recommend: Approve', 'Recommend: Request changes', 'Not reviewed', '🚧 My WIP', 'Recommend: Wait for changes', 'WIP']);
   });
 });

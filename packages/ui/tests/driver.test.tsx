@@ -1895,7 +1895,7 @@ describe('board states are not queued work', () => {
   /** @req FR:reactor/sweep-driver/board.states.label */
   it('names the board groups as states and the status checks as their own group', () => {
     expect(S.group_unreviewed).toBe('Not reviewed');
-    expect(S['group_my-wip']).toBe('My WIP');
+    expect(S['group_my-wip']).toBe('🚧 My WIP');
     expect(S.group_sweep).toBe('Awaiting next sweep');
     for (const k of ['group_unreviewed', 'group_sweep'] as const) expect(S[k]).not.toMatch(/pending|in progress|queued/i);
     expect(S.capChecks).toBe('Checking PRs');
@@ -1956,7 +1956,7 @@ describe('WIP group age', () => {
     const r = rig(rows, { open: { 'my-wip': true } }, {}, drive().host as never);
     render(<QueuePage host={r.h} now={() => NOW} />);
     await ready();
-    const sec = await screen.findByRole('region', { name: 'My WIP' });
+    const sec = await screen.findByRole('region', { name: /My WIP/ });
     const chips = [...sec.querySelectorAll('.rx-wip')];
     expect(chips.map((c) => c.textContent)).toEqual(['WIP 3d', 'WIP 2h']);
     expect(chips.map((c) => c.getAttribute('data-stale'))).toEqual(['true', null]);
@@ -1968,7 +1968,7 @@ describe('WIP group age', () => {
     const r = rig([mk(1, 'my-wip', { wip: true, wipAt: iso(3600_000) } as never)], { open: { 'my-wip': true } }, {}, drive().host as never);
     render(<QueuePage host={r.h} now={() => NOW} />);
     await ready();
-    const sec = await screen.findByRole('region', { name: 'My WIP' });
+    const sec = await screen.findByRole('region', { name: /My WIP/ });
     expect(sec.querySelector('.rx-gt')!.textContent).not.toContain('stale');
   });
 });
@@ -2037,5 +2037,17 @@ describe('the Queue line and one set of totals', () => {
     await user.click(within(srv).getByRole('button', { name: 'Open servers in monitoring' }));
     expect(location.hash).toBe('#/monitoring/activity');
     expect(await screen.findByRole('main', { name: 'Monitoring' })).toBeTruthy();
+  });
+});
+
+describe('an idle Autopilot PR in Queued for AI', () => {
+  /** @req FR:reactor/board-page/open.groups.pending.idle */
+  it('is tagged waiting for a change', async () => {
+    history.replaceState(null, '', '#/');
+    const d = drive();
+    const r = rig([mk(1, 'pending', { queued: { sub: 'autopilot', idle: true } } as never)], { open: { pending: true, 'pending:autopilot': true } }, {}, d.host as never);
+    render(<QueuePage host={r.h} now={() => NOW} />);
+    await ready();
+    expect((await screen.findByText('waiting for a change')).getAttribute('data-idle')).toBe('true');
   });
 });
