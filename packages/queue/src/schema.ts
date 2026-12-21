@@ -12,8 +12,8 @@ export type Action = 'autopilot' | 'publish' | 'approve' | 'signoff' | 'decide' 
  * @req FR:reactor/queue/groups.tree.id
  */
 export const GROUP_ORDER = [
-  'pending', 'approval', 'review', 'unreviewed', 'decision', 'live-active', 'live', 'my-wip', 'autopilot-approved', 'autopilot-attention', 'autopilot', 'autopilot-draft',
-  'sweep', 'paused', 'snoozed', 'waiting', 'changes', 'waiting-wip', 'waiting-draft', 'fit',
+  'pending', 'publish', 'approval', 'review', 'unreviewed', 'decision', 'live-active', 'live', 'my-wip', 'autopilot-approved', 'autopilot-attention', 'autopilot', 'autopilot-draft',
+  'sweep', 'paused', 'snoozed', 'waiting', 'changes', 'recommend-wait', 'waiting-wip', 'waiting-draft', 'fit',
 ] as const;
 export type GroupId = (typeof GROUP_ORDER)[number];
 
@@ -26,11 +26,11 @@ export type ParentId = (typeof PARENT_ORDER)[number];
  * @req FR:reactor/queue/groups.tree
  */
 export const GROUP_TREE: Record<ParentId, readonly GroupId[]> = {
-  'grp-review': ['approval', 'review', 'unreviewed'],
+  'grp-review': ['publish', 'approval', 'review', 'unreviewed'],
   'grp-live': ['live-active', 'live'],
   'grp-needs-autopilot': ['autopilot-approved', 'autopilot-attention', 'autopilot', 'autopilot-draft'],
   'grp-paused': ['paused', 'snoozed'],
-  'grp-waiting': ['waiting', 'changes', 'waiting-wip', 'waiting-draft'],
+  'grp-waiting': ['waiting', 'changes', 'recommend-wait', 'waiting-wip', 'waiting-draft'],
 };
 /** The parent of a leaf group, or undefined for a group that stands alone. */
 export const parentOf = (g: GroupId): ParentId | undefined => PARENT_ORDER.find((p) => GROUP_TREE[p].includes(g));
@@ -47,7 +47,7 @@ export type QueuedSub = (typeof QUEUED_SUBS)[number];
  * @req FR:reactor/board-page/filter.needs.groups
  * @req FR:reactor/queue/groups.tree.needs
  */
-export const NEEDS_ME_GROUPS: readonly GroupId[] = ['approval', 'review', 'decision', 'live-active', 'live', 'autopilot-approved', 'autopilot-attention', 'autopilot', 'autopilot-draft'];
+export const NEEDS_ME_GROUPS: readonly GroupId[] = ['publish', 'approval', 'review', 'decision', 'live-active', 'live', 'autopilot-approved', 'autopilot-attention', 'autopilot', 'autopilot-draft'];
 /** True when the group is a Needs me group. */
 export const isNeedsMe = (g: GroupId | undefined): boolean => !!g && NEEDS_ME_GROUPS.includes(g);
 
@@ -258,6 +258,8 @@ export interface RowDetail {
   updatedAt?: string; wipAt?: string;
   /** When the head commit was made, and whether the PR has the WIP label now. @req FR:reactor/queue/rows.fields.wip */
   headAt?: string; wip?: boolean;
+  /** The author answered a thread the owner started, and nobody answered back. @req FR:reactor/queue/groups.changes.replied */
+  authorReplied?: boolean;
   /** The head commit, and the count of reviews, comments, and thread comments read. @req FR:reactor/queue/rows.fields.activity */
   head?: string; talk?: number;
   milestone?: { name: string; dueOn?: string; /** GitHub reports the milestone closed. @req FR:reactor/queue/rows.milestone */ closed?: boolean };

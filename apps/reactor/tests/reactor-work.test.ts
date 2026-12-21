@@ -55,6 +55,18 @@ describe('Queued for AI holds all the work Reactor does or will do', () => {
     expect(groupOf(out, 2)).toMatchObject({ group: 'pending', detail: { queued: { sub: 'wip', kind: 'review' } } });
     expect(groupOf(out, 3).group).toBe('my-wip');
   });
+  // @req FR:reactor/queue/groups.changes.replied
+  it('moves an author reply to Needs decision when the AI could not handle it or nobody answered it, with the reason, and keeps one the AI works on in Author replied', () => {
+    const a = { authorReplied: true };
+    const out = withReactorWork(list([row(1, 'changes', a), row(2, 'changes', a), row(3, 'changes', a), row(4, 'changes')]), [
+      { key: 'o/r#1', sub: 'author', kind: 'review' },
+      { key: 'o/r#2', escalate: 'The AI could not answer the reply, and stopped trying.' },
+    ]);
+    expect(groupOf(out, 1)).toMatchObject({ group: 'pending', detail: { queued: { sub: 'author', kind: 'review' } } });
+    expect(groupOf(out, 2)).toMatchObject({ group: 'decision', detail: { ask: 'The AI could not answer the reply, and stopped trying.', tag: 'Decide' } });
+    expect(groupOf(out, 3)).toMatchObject({ group: 'decision', detail: { ask: 'The author replied and nobody answered.' } });
+    expect(groupOf(out, 4).group).toBe('changes');
+  });
   // @req FR:reactor/queue/groups.pending.reactor
   it('answers the same list when Reactor holds nothing', () => {
     const l = list([row(1, 'review')]);

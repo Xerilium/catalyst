@@ -33,7 +33,8 @@ describe('Waiting on others', () => {
   it('lists the three leaves together, after Paused and before Does not fit', () => {
     expect(GROUP_ORDER.indexOf('waiting')).toBe(GROUP_ORDER.indexOf('snoozed') + 1);
     expect(GROUP_ORDER.indexOf('changes')).toBe(GROUP_ORDER.indexOf('waiting') + 1);
-    expect(GROUP_ORDER.indexOf('waiting-wip')).toBe(GROUP_ORDER.indexOf('changes') + 1);
+    expect(GROUP_ORDER.indexOf('recommend-wait')).toBe(GROUP_ORDER.indexOf('changes') + 1);
+    expect(GROUP_ORDER.indexOf('waiting-wip')).toBe(GROUP_ORDER.indexOf('recommend-wait') + 1);
     expect(GROUP_ORDER.indexOf('waiting-draft')).toBe(GROUP_ORDER.indexOf('waiting-wip') + 1);
     expect(GROUP_ORDER.indexOf('fit')).toBe(GROUP_ORDER.indexOf('waiting-draft') + 1);
   });

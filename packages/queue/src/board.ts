@@ -69,6 +69,8 @@ const reportOf = (pr: QueueFacts, ctx: RuleCtx): PrReport | undefined => {
   return r && r.headSha && pr.headOid && (pr.headOid.toLowerCase().startsWith(r.headSha.toLowerCase()) || r.headSha.toLowerCase().startsWith(pr.headOid.toLowerCase())) ? r : undefined;
 };
 const startedThread = (pr: QueueFacts, user: string) => (pr.threads ?? []).some((t) => !t.resolved && same(t.comments?.[0]?.author ?? '', user));
+/** True when the last comment of a thread the owner started is the author's, and nobody answered. @req FR:reactor/queue/groups.changes.replied */
+export const authorReplied = (pr: QueueFacts, user: string): boolean => !same(pr.author, user) && (pr.threads ?? []).some((t) => !t.resolved && same(t.comments?.[0]?.author ?? '', user) && !!t.lastAuthor && same(t.lastAuthor, pr.author));
 const startedAny = (pr: QueueFacts, user: string) => (pr.threads ?? []).some((t) => same(t.comments?.[0]?.author ?? '', user));
 
 /** The session of a report: an open session before an archived one. */
@@ -189,6 +191,10 @@ export function boardGroupOf(pr: QueueFacts, ctx: RuleCtx, s: SavedFor): GroupId
     // Another person's PR the owner approved waits for a merge. @req FR:reactor/queue/groups.others.merge
     if (approvedByMe(pr, user)) return 'waiting';
     // An earlier thread of the owner, once resolved, leaves the PR where it was. @req FR:reactor/queue/groups.review.approve
+    // A draft review Reactor saved and nobody published waits for the owner. @req FR:reactor/queue/groups.review.publish
+    if (pr.pendingReview) return 'publish';
+    // The AI recommends to wait for the author: no ack needed. @req FR:reactor/queue/groups.review.wait
+    if (r?.verdict === 'wait') return 'recommend-wait';
     return r?.verdict === 'approve' ? 'approval' : r?.verdict ? 'review' : 'unreviewed';
   }
   // The owner's own PR never waits on others: a repo without the Autopilot label still lands in Needs Autopilot, with the reason on the row.
@@ -211,7 +217,7 @@ export function boardGroupOf(pr: QueueFacts, ctx: RuleCtx, s: SavedFor): GroupId
 }
 
 const GROUP_ACTION: Record<GroupId, Action> = {
-  pending: 'wait', approval: 'approve', unreviewed: 'wait', decision: 'decide', review: 'review', 'live-active': 'validate', live: 'validate', 'autopilot-approved': 'autopilot', 'autopilot-attention': 'autopilot', autopilot: 'autopilot',
+  pending: 'wait', publish: 'publish', 'recommend-wait': 'wait', approval: 'approve', unreviewed: 'wait', decision: 'decide', review: 'review', 'live-active': 'validate', live: 'validate', 'autopilot-approved': 'autopilot', 'autopilot-attention': 'autopilot', autopilot: 'autopilot',
   'autopilot-draft': 'autopilot', 'my-wip': 'wait', 'waiting-wip': 'wait', sweep: 'sweep', paused: 'wait', snoozed: 'wait', changes: 'wait', waiting: 'wait', 'waiting-draft': 'wait', fit: 'wait',
 };
 export const actionOfGroup = (g: GroupId): Action => GROUP_ACTION[g];
@@ -362,7 +368,7 @@ export function detailOf(pr: QueueFacts, ctx: RuleCtx, group: GroupId, s: SavedF
     ...parseTitle(pr.title),
     ...some({
       draft: pr.draft && same(pr.author, ctx.user) ? true : undefined, needsMe: isNeedsMe(group) ? true : undefined, tag: tag ? firstWords(tag, 3) : undefined,
-      author: same(pr.author, ctx.user) ? undefined : pr.author, lines: linesOf(pr), xeLines: xeLinesOf(pr), ...sizeOf(pr), blockers: blockersOf(pr, ctx.user), updatedAt: pr.updatedAt, headAt: pr.headAt, wip: label(pr, ctx.policy.labels.wip) || undefined, wipAt: pr.wipAt, head: pr.headOid || undefined, talk: talkOf(pr),
+      author: same(pr.author, ctx.user) ? undefined : pr.author, lines: linesOf(pr), xeLines: xeLinesOf(pr), ...sizeOf(pr), blockers: blockersOf(pr, ctx.user), updatedAt: pr.updatedAt, headAt: pr.headAt, wip: label(pr, ctx.policy.labels.wip) || undefined, authorReplied: authorReplied(pr, ctx.user) || undefined, wipAt: pr.wipAt, head: pr.headOid || undefined, talk: talkOf(pr),
       emoji: ctx.policy.emoji?.[pr.repo.toLowerCase()] ?? ctx.policy.emoji?.[pr.repo.slice(0, pr.repo.indexOf('/')).toLowerCase()], agent: session?.url, agentTitle: session?.title,
       milestone: pr.milestone,
       verdict: r?.verdict, why: cut(r?.why ?? (group === 'fit' ? fitWhy(r) : same(pr.author, ctx.user) && !autopilotIn(pr.repo, ctx) && !isAutopilot(pr, ctx.policy) ? NO_AUTOPILOT : undefined), 19), blocker,
@@ -414,7 +420,7 @@ export function groupKey(group: GroupId, pr: QueueFacts, d: RowDetail, s: SavedF
   const t = (x?: string) => Date.parse(x ?? '') || 0;
   switch (group) {
     case 'pending': return [t(s.action?.at ?? s.comment?.at)];
-    case 'approval': case 'review': case 'unreviewed': case 'changes': case 'waiting': case 'waiting-draft': return [d.lines ?? big];
+    case 'publish': case 'recommend-wait': case 'approval': case 'review': case 'unreviewed': case 'changes': case 'waiting': case 'waiting-draft': return [d.lines ?? big];
     case 'live-active': case 'live': return [d.server ? 0 : 1, d.lines ?? big];
     case 'autopilot': case 'autopilot-approved': case 'autopilot-attention': case 'autopilot-draft': return [d.xeLines ?? big, d.lines ?? big];
     case 'sweep': case 'my-wip': case 'waiting-wip': return [t(pr.updatedAt)];

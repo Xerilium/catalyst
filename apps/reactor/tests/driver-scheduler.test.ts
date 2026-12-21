@@ -42,6 +42,17 @@ function rig(opts: { values?: Record<string, string>; rows?: QueueRow[]; file?: 
   };
 }
 
+describe('Auto-sweep author replies', () => {
+  // @req FR:reactor/sweep-driver/auto.replied
+  it('adds a review for a Pending changes PR whose author replied to the owner, and none when the owner spoke last', async () => {
+    const replied = { ...row(1, 'changes'), detail: { subject: 'x', updatedAt: '2026-12-17T09:00:00Z', authorReplied: true } } as QueueRow;
+    const r = rig({ rows: [replied, row(2, 'changes')] });
+    expect(await r.s.fill()).toEqual(['o/r#1']);
+    expect(r.kinds()).toEqual(['review:o/r#1']);
+    expect(r.s.explain!(r.setBoardRow(2))).toBeUndefined();
+  });
+});
+
 describe('Auto-sweep', () => {
   // @req FR:reactor/sweep-driver/sweep.state
   // @req FR:reactor/sweep-driver/sweep.state.last

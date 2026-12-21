@@ -56,16 +56,16 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
   - The remaining groups, by who wrote the PR
 - **FR:groups.tree** (P1): Queue MUST place every PR in one leaf group, and MUST define each leaf under one parent or alone, in this order:
   - Queued for AI
-  - Needs review: AI recommends approval, AI recommends changes, Reviewed, no change
+  - Needs review: Publish draft review, Recommend: Approve, Recommend: Request changes, Not reviewed
   - Needs decision
   - Needs live test
   - My WIP
   - Needs Autopilot: Approved by others, Needs attention, Pending review, Draft
   - Paused: Paused, Snoozed
-  - Waiting on others: Approved, Pending changes, WIP, Draft
+  - Waiting on others: Approved, Pending changes, Recommend: Wait for changes, WIP, Draft
   - Does not fit a group
   - **FR:groups.tree.id** (P2): Row MUST carry the leaf id in `group`, and MUST NOT carry a parent, since the tree fixes the parent of each leaf
-    - Leaf ids: `pending`, `approval`, `review`, `unreviewed`, `decision`, `live`, `autopilot-approved`, `autopilot-attention`, `autopilot`, `my-wip`, `autopilot-draft`, `sweep`, `paused`, `snoozed`, `waiting`, `changes`, `waiting-wip`, `waiting-draft`, `fit`; `sweep` is a board leaf that Host shows in Queued for AI > Autopilot (`FR:groups.pending.autopilot`)
+    - Leaf ids: `pending`, `publish`, `approval`, `review`, `unreviewed`, `decision`, `live`, `autopilot-approved`, `autopilot-attention`, `autopilot`, `my-wip`, `autopilot-draft`, `sweep`, `paused`, `snoozed`, `waiting`, `changes`, `recommend-wait`, `waiting-wip`, `waiting-draft`, `fit`; `sweep` is a board leaf that Host shows in Queued for AI > Autopilot (`FR:groups.pending.autopilot`)
   - **FR:groups.tree.needs** (P1): Queue MUST count these leaves as Needs me: AI recommends approval, AI recommends changes, Needs decision, Needs live test, and the four Needs Autopilot leaves
 - **FR:groups.pending** (P1): WIP: Queue MUST place a PR here only while the owner has a queued request or a comment on it, so the group holds only work the owner queued
   - **FR:groups.pending.reactor** (P1): Host MUST put into this group each PR Reactor does or will do work on, over the group the board gave it, so a PR shows once; a PR handled and unchanged, one in cooldown, and one when Auto-sweep is off stay in their own group; a My WIP row with a WIP label and no run of Reactor and no agent session stays there with `detail.wipNote` `WIP label, no Reactor run`
@@ -81,7 +81,10 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
   - The owner has no approval on it and started no unresolved thread on it, whether or not an earlier thread of the owner is resolved
   - **FR:groups.review.approve** (P1): AI recommends approval: the report verdict is `approve`; this is where an approval-ready PR lands, so there is no separate Needs approval group
   - **FR:groups.review.changes** (P1): AI recommends changes: the report has a verdict other than `approve`
-  - **FR:groups.review.pending** (P1): Reviewed, no change: no report verdict exists yet
+  - **FR:groups.review.pending** (P1): Not reviewed: no report verdict exists yet; this replaces `Reviewed, no change`
+  - **FR:groups.review.publish** (P1): Publish draft review: another person's PR with a draft review the owner saved and did not publish (`pendingReview`) MUST land here, and counts as Needs me
+  - **FR:groups.review.wait** (P1): Recommend: Wait for changes: the report verdict `wait` MUST put another person's PR in Waiting on others, with no ack from the owner
+  - **FR:groups.changes.replied** (P1): A PR where the author answered the last comment of a thread the owner started MUST carry `detail.authorReplied`; Host MUST queue an AI review for it in Queued for AI > Author replied, MUST move it to Needs decision with the reason when the AI stopped trying or handled it and nobody answered, and a `escalate` verdict does the same through the report
     - Row MUST carry the review ETA while no verdict exists
   - **FR:groups.review.blocker** (P1): Row MUST carry the blocker in under 20 words
   - **FR:groups.review.eta** (P2): Row MUST carry the review ETA as `Mmm d hh:mm` only while no verdict exists

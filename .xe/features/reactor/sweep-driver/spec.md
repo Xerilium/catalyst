@@ -244,6 +244,7 @@ Project Maintainer needs Auto-sweep to sweep the PRs that need AI action on a sc
     | Autopilot > Awaiting next sweep (`FR:reactor/queue/groups.sweep.pending`) | sweep |
 
     The owner's drafts get a sweep, because they can have comments; a draft of another person gets an action only when the owner asks for it. A PR in a session gets none. The command of each action follows the repo (`FR:reactor/actions/dispatch.command.catalyst`)
+  - **FR:auto.replied** (P1): Host MUST map a Pending changes PR with `detail.authorReplied` to a review action, show it in Queued for AI > Author replied while it waits, and answer `escalate` with the reason for one the AI stopped trying or handled with no answer
   - **FR:auto.perpr** (P1): Auto-sweep MUST NOT write a queue request: its checks and its AI sessions run from the worklist (`FR:auto.worklist`), and an action the owner clicks stays a request that Host never clears except when it is stale
   - ~~**FR:auto.changed**~~: [deprecated: FR:auto.handled] Host MUST add a sweep for a Needs Autopilot PR only when the PR was updated after the start of its last run
   - **FR:auto.handled** (P1): In every group, Host MUST count a PR that a run handled before as changed only when the PR changed after the end of that run: a new head commit, a new review or comment (`FR:reactor/queue/rows.fields.activity`), or a new blocker (`FR:reactor/queue/rows.blockers`); a new label alone, or a later update time alone, MUST NOT count; a PR with no change MUST NOT enter the worklist

@@ -1,6 +1,6 @@
 | # | PR | Do | Why | Min |
 | --- | --- | --- | --- | --- |
-| 1 | [10](https://github.com/acme/app/pull/10) Review comments ready | Wait | Your decision is due. | 0 |
+| 1 | [10](https://github.com/acme/app/pull/10) Review comments ready | Publish review | Pending review has 1 comment. | 2 |
 | 2 | [2](https://github.com/acme/app/pull/2) Fix login redirect loop | Wait | Your decision is due. | 0 |
 | 3 | [11](https://github.com/acme/app/pull/11) License question | Decide | Which license do we ship? | 5 |
 | 4 | [3](https://github.com/acme/core/pull/3) Rework the retry policy | Decide | Sign-off: sign-off until I ack the new limits | 9 |

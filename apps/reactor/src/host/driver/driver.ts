@@ -173,7 +173,7 @@ export interface Driver {
   /** The queue now, and a `driver.snapshot` line in the log. @req FR:reactor/sweep-driver/snapshot.log */
   snapshot(): import('./types').QueueSnapshot;
   /** The work Reactor does or will do, one entry for each piece, with its subgroup of Queued for AI. @req FR:reactor/sweep-driver/queued.subs */
-  work(): Array<{ key: string; sub: import('@xerilium/catalyst-queue/schema').QueuedSub; kind: string; why?: string }>;
+  work(): Array<{ key: string; sub?: import('@xerilium/catalyst-queue/schema').QueuedSub; kind: string; why?: string; escalate?: string }>;
   /** Opens the session of a run in Claude Desktop. @req FR:reactor/sweep-driver/talk.desktop */
   desktop(runId: string): Promise<import('./desktop').DesktopResult>;
   /** The usage now; `top` is how many groups to rank, from 1 to 10, 3 when it is left out. @req FR:reactor/sweep-driver/governor.top.count */
@@ -1148,6 +1148,8 @@ export function createDriver(d: DriverDeps): Driver {
     for (const r of d.registry.active().filter((x) => x.kind !== 'server')) items.push({ key: r.key, kind: r.kind, source: r.request ? sourceOf(r.request) : 'request', state: 'running', sub: isAiRun(r) ? 'running' : 'checking' });
     const all = pending();
     const ids = new Set(all.map((w) => w.id));
+    // The PRs whose author replied to a thread of the owner. @req FR:reactor/sweep-driver/auto.replied
+    const replied = new Set((d.board?.()?.rows ?? []).filter((r) => r.detail?.authorReplied).map((r) => `${r.repo}#${r.number}`.toLowerCase()));
     const running = new Set(d.registry.active().map((r) => r.request));
     const global = blocked() ? 'another host runs the driver' : failing().length ? 'a required check fails' : holding() ? 'a systemic cause holds runs' : draining ? 'the app waits to quit' : undefined;
     for (const w of all) {
@@ -1155,7 +1157,7 @@ export function createDriver(d: DriverDeps): Driver {
       const why = global ?? lastWhy.get(w.id) ?? (busy(w.key) ? 'a run on the PR' : failedAt.has(w.id) && clock.now() - failedAt.get(w.id)! < BACKOFF_MS ? 'waiting after a failed try' : 'starts at the next look');
       const calm = why === 'a run on the PR' || why === 'starts at the next look';
       const check = w.kind === 'update-status';
-      const sub: import('@xerilium/catalyst-queue/schema').QueuedSub = check ? 'checking' : isAuto(w.id) ? (calm ? 'next' : 'waiting') : calm ? 'queued' : 'waiting';
+      const sub: import('@xerilium/catalyst-queue/schema').QueuedSub = check ? 'checking' : isAuto(w.id) ? (calm ? (replied.has(w.key.toLowerCase()) ? 'author' : 'next') : 'waiting') : calm ? 'queued' : 'waiting';
       items.push({ key: w.key, kind: w.kind, source: sourceOf(w.id), state: 'waiting', why, sub });
     }
     // A worklist item that is left out of the pending work, with the cause.
@@ -1172,7 +1174,12 @@ export function createDriver(d: DriverDeps): Driver {
     for (const r of rows) {
       const why = d.auto?.explain?.(r);
       // Only a PR Reactor will act on goes in Queued for AI: a parked one waits, one for the next look is next; no change and a cooldown stay on the board.
-      if (why && why !== 'in the worklist') {
+      if (why && why !== 'in the worklist' && r.detail?.authorReplied && why !== 'a run on the PR') {
+        // An author reply the AI waits to handle is Author replied; one it gave up on, or handled with no answer, goes to the owner.
+        const parkedNote = d.auto?.parked?.().find((p) => p.key.toLowerCase() === `${r.repo}#${r.number}`.toLowerCase());
+        const next = /^waits for/.test(why);
+        items.push({ key: `${r.repo}#${r.number}`, kind: r.group ?? '', source: 'board', state: 'waiting', why, ...(next ? { sub: 'author' as const } : { escalate: why.startsWith('parked') ? `The AI could not answer the author's reply, and stopped trying.${parkedNote?.error ? ` ${parkedNote.error}` : ''}` : 'The author replied and nobody answered.' }) });
+      } else if (why && why !== 'in the worklist') {
         const sub = why.startsWith('parked') ? 'waiting' as const : /^waits for/.test(why) ? 'next' as const : r.group === 'sweep' && why !== 'a run on the PR' ? 'autopilot' as const : undefined;
         items.push({ key: `${r.repo}#${r.number}`, kind: r.group ?? '', source: 'board', state: 'waiting', why, ...(sub ? { sub } : {}) });
       }
@@ -1558,7 +1565,7 @@ export function createDriver(d: DriverDeps): Driver {
     clearFailed: () => d.registry.clearFailed(),
     snapshot() { return logQueue(); },
     /** The work Reactor does or will do, by PR, for Queued for AI. @req FR:reactor/sweep-driver/queued.subs */
-    work() { return queueNow().items.filter((i) => i.sub).map((i) => ({ key: i.key, sub: i.sub!, kind: i.kind, ...(i.why ? { why: i.why } : {}) })); },
+    work() { return queueNow().items.filter((i) => i.sub || i.escalate).map((i) => ({ key: i.key, ...(i.sub ? { sub: i.sub } : {}), kind: i.kind, ...(i.why ? { why: i.why } : {}), ...(i.escalate ? { escalate: i.escalate } : {}) })); },
     async desktop(runId) {
       if (!d.desktop) return { ok: false, status: 409, message: 'Claude Desktop cannot be opened from here.' };
       const r = await d.desktop.open(d.registry.list().find((x) => x.id === runId));

@@ -35,7 +35,7 @@ describe('groups', () => {
   it('puts the PR of another person with the WIP label in Waiting on others > WIP, between Pending changes and Draft', () => {
     expect(groupOf(other({ labels: ['Status: 🚧 WIP'], requested: ['owner'] }))).toBe('waiting-wip');
     expect(groupOf(other({ labels: ['Status: 🚧 WIP'], draft: true, requested: ['owner'] }))).toBe('waiting-wip');
-    expect(GROUP_TREE['grp-waiting']).toEqual(['waiting', 'changes', 'waiting-wip', 'waiting-draft']);
+    expect(GROUP_TREE['grp-waiting']).toEqual(['waiting', 'changes', 'recommend-wait', 'waiting-wip', 'waiting-draft']);
     expect(GROUP_ORDER.indexOf('my-wip')).toBeGreaterThan(GROUP_ORDER.indexOf('live'));
     expect(GROUP_ORDER.indexOf('my-wip')).toBeLessThan(GROUP_ORDER.indexOf('autopilot-approved'));
     expect(parentOf('my-wip')).toBeUndefined();
@@ -142,6 +142,27 @@ describe('groups', () => {
     const t = [{ resolved: false, lastAuthor: 'dev', lastBody: 'fixed?', comments: [{ author: 'owner', body: 'please fix' }, { author: 'dev', body: 'fixed?' }] }];
     expect(groupOf(other({ requested: ['owner'], threads: t }))).toBe('changes');
   });
+  // @req FR:reactor/queue/groups.review.publish
+  // @req FR:reactor/queue/groups.review.wait
+  it('puts a saved draft review in Publish draft review, a wait verdict in Waiting on others, and keeps approve and change verdicts in the recommendation groups', () => {
+    const draft = { url: 'https://github.com/o/r/pull/1#review', body: 'x', comments: [] };
+    expect(groupOf(other({ requested: ['owner'], pendingReview: draft }))).toBe('publish');
+    const p = other({ requested: ['owner'] });
+    expect(groupOf(p, ctx({ reports: rep(p, { verdict: 'wait', state: 'x' }) }))).toBe('recommend-wait');
+    expect(groupOf(p, ctx({ reports: rep(p, { verdict: 'approve', state: 'x' }) }))).toBe('approval');
+    expect(groupOf(p, ctx({ reports: rep(p, { verdict: 'changes', state: 'x' }) }))).toBe('review');
+    expect(groupOf(p)).toBe('unreviewed');
+    expect(NEEDS_ME_GROUPS).toContain('publish');
+    expect(isNeedsMe('recommend-wait')).toBe(false);
+  });
+  // @req FR:reactor/queue/groups.changes.replied
+  it('says the author replied when the last comment of a thread the owner started is the author\'s, and not when the owner spoke last', () => {
+    const replied = [{ resolved: false, lastAuthor: 'dev', lastBody: 'fixed?', comments: [{ author: 'owner', body: 'please fix' }, { author: 'dev', body: 'fixed?' }] }];
+    const asked = [{ resolved: false, lastAuthor: 'owner', lastBody: 'still wrong', comments: [{ author: 'owner', body: 'please fix' }, { author: 'dev', body: 'fixed?' }, { author: 'owner', body: 'still wrong' }] }];
+    const detail = (threads: typeof replied) => buildQueue([other({ requested: ['owner'], threads })], ctx(), none).rows[0]!.detail!;
+    expect(detail(replied).authorReplied).toBe(true);
+    expect(detail(asked).authorReplied).toBeUndefined();
+  });
   // @req FR:reactor/queue/overlay.group
   it('honors a group the report forces', () => {
     const p = pr();
@@ -155,8 +176,8 @@ describe('group tree', () => {
   // @req FR:reactor/queue/groups.tree
   // @req FR:reactor/queue/groups.tree.id
   it('fixes the parent of each leaf, so a row carries a leaf id and no parent', () => {
-    expect(GROUP_ORDER).toHaveLength(20);
-    expect(PARENT_ORDER.flatMap((p) => GROUP_TREE[p])).toHaveLength(15);
+    expect(GROUP_ORDER).toHaveLength(22);
+    expect(PARENT_ORDER.flatMap((p) => GROUP_TREE[p])).toHaveLength(17);
     for (const p of PARENT_ORDER) for (const g of GROUP_TREE[p]) expect(parentOf(g)).toBe(p);
     expect(parentOf('paused')).toBe('grp-paused');
     expect(parentOf('snoozed')).toBe('grp-paused');

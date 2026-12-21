@@ -17,6 +17,8 @@ import { AUTO_MIN_DEFAULT } from '@xerilium/catalyst-queue/settings';
  * @req FR:reactor/sweep-driver/auto.map
  */
 export const AUTO_ACTION: Partial<Record<GroupId, 'review' | 'sweep'>> = { unreviewed: 'review', 'autopilot-approved': 'sweep', 'autopilot-attention': 'sweep', autopilot: 'sweep', 'autopilot-draft': 'sweep', sweep: 'sweep' };
+/** The action of a row: its group names it, and an author reply in Pending changes gets a review. @req FR:reactor/sweep-driver/auto.replied */
+const kindOf = (r: QueueList['rows'][number]): 'review' | 'sweep' | undefined => (r.group ? AUTO_ACTION[r.group] ?? (r.group === 'changes' && r.detail?.authorReplied ? 'review' : undefined) : undefined);
 /** The groups whose PR gets a mark at first sight, so a sweep waits for a change. @req FR:reactor/sweep-driver/auto.changed.first */
 const ON_CHANGE: ReadonlySet<GroupId> = new Set<GroupId>(['autopilot-approved', 'autopilot-attention', 'autopilot', 'autopilot-draft']);
 
@@ -165,7 +167,7 @@ export function createScheduler(d: SchedulerDeps): Scheduler {
       const want = new Map<string, { kind: AutoKind; group: GroupId; updatedAt?: string }>();
       for (const r of rows) {
         // The group names the action; a PR in a session gets none. @req FR:reactor/sweep-driver/auto.map
-        const kind = r.group ? AUTO_ACTION[r.group] : undefined;
+        const kind = kindOf(r);
         if (kind && !r.detail?.agent) want.set(lc(`${r.repo}#${r.number}`), { kind, group: r.group!, ...(r.detail?.updatedAt ? { updatedAt: r.detail.updatedAt } : {}) });
       }
       // A PR off the board drops its marks. @req FR:reactor/sweep-driver/memory.caps @req FR:reactor/sweep-driver/auto.handled.keep
@@ -236,7 +238,7 @@ export function createScheduler(d: SchedulerDeps): Scheduler {
       keep();
     },
     explain(r) {
-      const kind = r.group ? AUTO_ACTION[r.group] : undefined;
+      const kind = kindOf(r);
       if (!kind || r.detail?.agent) return undefined;
       const key = `${r.repo}#${r.number}`;
       const k = lc(key);

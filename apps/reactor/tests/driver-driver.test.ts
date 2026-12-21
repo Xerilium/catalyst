@@ -107,6 +107,22 @@ describe('the backlog drains', () => {
   });
 });
 
+describe('the queue snapshot: author replies', () => {
+  // @req FR:reactor/sweep-driver/auto.replied
+  it('puts a worklist item of an author reply in Author replied, and a parked one out as an escalation with its cause', () => {
+    const mk = (n: number, d: Record<string, unknown>) => ({ url: `https://github.com/o/r/pull/${n}`, repo: 'o/r', number: n, title: `T${n}`, action: 'review', reason: '', minutes: 1, collection: 'C', group: 'changes', detail: { subject: `T${n}`, authorReplied: true, ...d } }) as never;
+    const rows = [mk(1, {}), mk(2, {}), mk(3, {})];
+    const w: Work = { id: 'auto:o/r#1', key: 'o/r#1', kind: 'review', repoClass: 'other', at: '2026-12-17T10:00:00.000Z' };
+    const auto = { pending: () => [w], started: () => undefined, ended: () => undefined, parked: () => [{ key: 'o/r#2', at: '2026-12-17T09:00:00Z', retryAt: '2026-12-17T10:00:00Z', level: 0, error: 'no access' }], explain: (row: { number: number }) => (row.number === 1 ? 'in the worklist' : row.number === 2 ? 'parked until the PR changes' : 'no change since the run that handled it') };
+    const r = rig({ auto, executors: [fakeExecutor('none', () => false).ex], board: () => ({ v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows, stalled: 0, hidden: 0 }) });
+    const work = r.driver.work();
+    expect(work.find((x) => x.key === 'o/r#1')).toMatchObject({ sub: 'author' });
+    expect(work.find((x) => x.key === 'o/r#2')).toMatchObject({ escalate: expect.stringContaining('no access') });
+    expect(work.find((x) => x.key === 'o/r#3')).toMatchObject({ escalate: 'The author replied and nobody answered.' });
+    expect(r.driver.view().queue!.totals).toMatchObject({ pending: 1 });
+  });
+});
+
 describe('the queue snapshot', () => {
   const brow = (n: number, group: string, detail: Record<string, unknown> = {}) => ({ url: `https://github.com/o/r/pull/${n}`, repo: 'o/r', number: n, title: `T${n}`, action: 'review', reason: '', minutes: 1, collection: 'C', group, detail }) as never;
   // @req FR:reactor/snapshot.counts
