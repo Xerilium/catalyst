@@ -257,7 +257,7 @@ describe('board', () => {
   it('shows each sub-group as its own Parent: Child group in the Flat layout, and defaults to Layered', async () => {
     const rows = list([mk(1, 'autopilot-draft'), mk(2, 'sweep-active'), mk(3, 'fit')]);
     await show(host(rows, { state: async () => ({ layout: 'flat', open: { 'autopilot-draft': true, 'sweep-active': true } }) }));
-    expect(screen.getAllByRole('button').filter((b) => b.hasAttribute('data-group')).map((b) => b.textContent)).toEqual(['🏷️ Needs Autopilot: Draft1', '🤖 Autopilot: Agent at work1', '❓ Does not fit a group1']);
+    expect(screen.getAllByRole('button').filter((b) => b.hasAttribute('data-group')).map((b) => b.textContent)).toEqual(['🏷️ Needs Autopilot: Draft1', '🤖 Autopilot: WIP1', '❓ Does not fit a group1']);
     expect(document.querySelectorAll('section[data-parent], section[data-sub]')).toHaveLength(0);
     expect(screen.getByRole('link', { name: '1' })).toBeInTheDocument();
   });

@@ -1892,7 +1892,7 @@ describe('board states are not queued work', () => {
   /** @req FR:reactor/sweep-driver/board.states.label */
   it('names the board groups as states and the status checks as their own group', () => {
     expect(S.group_unreviewed).toBe('Reviewed, no change');
-    expect(S['group_sweep-active']).toBe('Agent at work');
+    expect(S['group_sweep-active']).toBe('WIP');
     expect(S.group_sweep).toBe('Awaiting next sweep');
     for (const k of ['group_unreviewed', 'group_sweep'] as const) expect(S[k]).not.toMatch(/pending|in progress|queued/i);
     expect(S.capChecks).toBe('Checking PRs');
@@ -1940,5 +1940,32 @@ describe('Queued for AI subgroups', () => {
     d.s.view = { ...d.s.view, queue: { ...(d.s.view as never as { queue: object }).queue, at: 'b' } } as never;
     act(() => d.s.listeners.forEach((f) => f()));
     await waitFor(() => expect((r.h.queue as ReturnType<typeof vi.fn>).mock.calls.length).toBeGreaterThan(n));
+  });
+});
+
+describe('WIP group age', () => {
+  const day = 86_400_000;
+  const iso = (ms: number) => new Date(NOW - ms).toISOString();
+  /** @req FR:reactor/board-page/open.groups.wip.age */
+  it('shows the label age on each WIP row, flags a label over 24 hours, and counts the stale rows in the header', async () => {
+    history.replaceState(null, '', '#/');
+    const rows = [mk(1, 'sweep-active', { wip: true, wipAt: iso(3 * day) } as never), mk(2, 'sweep-active', { wip: true, wipAt: iso(2 * 3600_000) } as never)];
+    const r = rig(rows, { open: { 'grp-autopilot': true, 'sweep-active': true } }, {}, drive().host as never);
+    render(<QueuePage host={r.h} now={() => NOW} />);
+    await ready();
+    const sec = await screen.findByRole('region', { name: 'WIP' });
+    const chips = [...sec.querySelectorAll('.rx-wip')];
+    expect(chips.map((c) => c.textContent)).toEqual(['WIP 3d', 'WIP 2h']);
+    expect(chips.map((c) => c.getAttribute('data-stale'))).toEqual(['true', null]);
+    expect(sec.querySelector('.rx-gt')!.textContent).toContain('1 stale');
+    expect(sec.querySelector('.rx-gc')).toHaveTextContent('2');
+  });
+  it('shows no stale note when no label is over 24 hours', async () => {
+    history.replaceState(null, '', '#/');
+    const r = rig([mk(1, 'sweep-active', { wip: true, wipAt: iso(3600_000) } as never)], { open: { 'grp-autopilot': true, 'sweep-active': true } }, {}, drive().host as never);
+    render(<QueuePage host={r.h} now={() => NOW} />);
+    await ready();
+    const sec = await screen.findByRole('region', { name: 'WIP' });
+    expect(sec.querySelector('.rx-gt')!.textContent).not.toContain('stale');
   });
 });

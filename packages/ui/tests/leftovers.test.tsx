@@ -86,7 +86,7 @@ describe('groups', () => {
   it('titles the groups in order, sub-groups under their parent', () => {
     expect(GROUP_ORDER.map(groupTitle)).toEqual([
       '⏳ Queued for AI', 'AI recommends approval', 'AI recommends changes', 'Reviewed, no change', '🧭 Needs decision', '🟢 Active server', '🔬 Pending', 'Approved by others', 'Needs attention', 'Pending review', 'Draft',
-      'Agent at work', 'Awaiting next sweep', 'Paused by label', 'Snoozed', 'Approved', 'Pending changes', 'Draft', '❓ Does not fit a group',
+      'WIP', 'Awaiting next sweep', 'Paused by label', 'Snoozed', 'Approved', 'Pending changes', 'Draft', '❓ Does not fit a group',
     ]);
     expect(PARENT_ORDER.map(groupTitle)).toEqual(['👀 Needs review', '🔬 Needs live test', '🏷️ Needs Autopilot', '🤖 Autopilot', '⏸️ Paused', '⌛ Waiting on others']);
   });
@@ -94,7 +94,7 @@ describe('groups', () => {
   it('titles each sub-group Parent: Child in the Flat layout, and keeps a lone group title', () => {
     expect(flatTitle('autopilot-draft')).toBe('🏷️ Needs Autopilot: Draft');
     expect(flatTitle('waiting-draft')).toBe('⌛ Waiting on others: Draft');
-    expect(flatTitle('sweep-active')).toBe('🤖 Autopilot: Agent at work');
+    expect(flatTitle('sweep-active')).toBe('🤖 Autopilot: WIP');
     expect(flatTitle('paused')).toBe('⏸️ Paused: Paused by label');
     expect(flatTitle('snoozed')).toBe('⏸️ Paused: Snoozed');
   });

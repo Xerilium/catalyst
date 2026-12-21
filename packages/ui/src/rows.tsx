@@ -74,6 +74,8 @@ export function hasDetails(d: RowDetail | undefined, group: GroupId, saved?: Sav
   return !!stale || !!saved?.error || !!saved?.action || !!saved?.comment || !!d && !!(d.pending || d.context || d.problem || d.proposal || d.blocker || d.why || (group === 'decision' && d.ask) || d.steps?.length) || !!d?.author || !!d?.draft || !!d?.blockers || d?.files !== undefined || statusLines(d, group, 0).length > 0;
 }
 
+/** A WIP label over 24 hours old is stale. @req FR:reactor/board-page/open.groups.wip.age */
+export const isWipStale = (iso: string | undefined, now: number) => !!iso && now - Date.parse(iso) > 86_400_000;
 const age = (now: number, iso?: string) => (iso ? sinceText(now - Date.parse(iso)) : '');
 
 /**
@@ -124,6 +126,7 @@ function Extras({ row, group, now, open, saved }: { row: QueueRow; group: GroupI
     <>
       {(group === 'live' || group === 'live-active') && (() => { const sv = serverOf(d); return sv.state === 'running' ? (group === 'live' ? <Link href={sv.url} title={S.server} {...linkOpen(sv.url!, open, { server: row.url })}>{S.openServer}</Link> : null) : sv.state === 'starting' ? <span className="rx-lvst"><Spinner size="extra-tiny" />{S.liveStarting}</span> : <span title={S.noServer}>{S.liveNone}</span>; })()}
       {(group === 'sweep' || group === 'sweep-active') && d.updatedAt && <span title={S.sinceUpdate}>{age(now, d.updatedAt)}</span>}
+      {group === 'sweep-active' && d.wipAt && <span className="rx-wip" data-stale={isWipStale(d.wipAt, now) || undefined} title={isWipStale(d.wipAt, now) ? S.wipStaleTip : S.sinceUpdate}>{t('wipAge', { age: age(now, d.wipAt) })}</span>}
       {group === 'sweep-active' && d.wipNote && <span className="rx-qwhy" title={d.wipNote}>{d.wipNote}</span>}
       {group === 'pending' && d.queued?.why && <span className="rx-qwhy" title={d.queued.why}>{d.queued.why}</span>}
       {park}
@@ -529,7 +532,7 @@ function GroupInfo({ id }: { id: GroupId | ParentId }) {
  * @req FR:reactor/board-page/look.motion.collapse
  * @req FR:reactor/board-page/open.groups.info
  */
-export function GroupSection({ noInfo, id, count, isOpen, onToggle, title, sub, parent, needs, children }: { /** Shows no info balloon: the subgroup has no guide entry. */ noInfo?: boolean; id: GroupId | ParentId; count: number; isOpen: boolean; onToggle: () => void; title?: string; sub?: boolean; parent?: boolean; needs?: boolean; children: ReactNode }) {
+export function GroupSection({ note, noInfo, id, count, isOpen, onToggle, title, sub, parent, needs, children }: { /** Warning text after the count. */ note?: string; /** Shows no info balloon: the subgroup has no guide entry. */ noInfo?: boolean; id: GroupId | ParentId; count: number; isOpen: boolean; onToggle: () => void; title?: string; sub?: boolean; parent?: boolean; needs?: boolean; children: ReactNode }) {
   const [closing, setClosing] = useState(false);
   const [was, setWas] = useState(isOpen);
   // A group that closes keeps its rows until the fade out ends; reduced motion removes them at once.
@@ -546,7 +549,7 @@ export function GroupSection({ noInfo, id, count, isOpen, onToggle, title, sub, 
       {/* A click in the free part of the line toggles too; the keyboard uses the toggle. */}
       <H className="rx-gt" onClick={(e) => { if (e.target === e.currentTarget) onToggle(); }}>
         <Button appearance="transparent" className="rx-gh" data-group={id} aria-expanded={isOpen} aria-controls={`rx-gb-${id}`} icon={<ChevronRight16Regular className="rx-gchev" data-open={isOpen || undefined} />} onClick={onToggle}>
-          <Emo text={name} /><span className="rx-gc">{count}</span>
+          <Emo text={name} /><span className="rx-gc">{count}</span>{note && <span className="rx-gn">{note}</span>}
         </Button>
         {!noInfo && <GroupInfo id={id} />}
       </H>
