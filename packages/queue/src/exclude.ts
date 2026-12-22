@@ -30,7 +30,7 @@ export function prExcluded(pr: { repo: string; number: number; url: string }, p:
 export function applyExclusions(list: QueueList, p: Pick<PrPolicy, 'excludeRepos' | 'exclude'>): QueueList {
   if (!p.excludeRepos.length && !p.exclude.length) return list;
   const repoOf = (url: string) => /^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)/i.exec(url);
-  const rows = list.rows.filter((r) => !prExcluded(r, p));
+  const rows = list.rows.filter((r) => r.detail?.pinnedHidden || !prExcluded(r, p));
   const pendingLive = list.pendingLive?.filter((u) => { const m = repoOf(u); return !m || !prExcluded({ repo: m[1]!, number: Number(m[2]), url: u }, p); });
   const repos = list.repos?.filter((r) => !repoExcluded(r.repo, p.excludeRepos));
   const keep = (url: string) => { const m = repoOf(url); return !m || !prExcluded({ repo: m[1]!, number: Number(m[2]), url }, p); };

@@ -64,14 +64,15 @@ export async function readQueue(io: ReadEnv, policy: PrPolicy, onStep: (s: ReadS
   let tags: Map<string, string> | undefined;
   // A missing or bad tags file only costs the tags: the fallback is Decide.
   try { tags = policy.tagsFile ? parseTags(JSON.parse(io.readFile(policy.tagsFile))) : undefined; } catch { tags = undefined; }
-  const ctx: RuleCtx = { policy, user, now: io.now(), agentPrs: new Set<string>(), reports, tags };
+  const pinKeys = io.pinned?.() ?? [];
+  const ctx: RuleCtx = { policy, user, now: io.now(), agentPrs: new Set<string>(), reports, tags, ...(pinKeys.length ? { pinned: new Set(pinKeys.map((k) => k.toLowerCase())) } : {}) };
   const keep = (f: QueueFacts) => inScope(f, ctx);
   const scope = { exclude: policy.excludeRepos };
   const facts = io.poll
     ? await readFactsPolled(gh, io.poll, { user, owners: policy.owners, keep, onStep, scope, force: opts.force, ...(opts.view ? { view: opts.view } : {}) })
     : await readFactsLight(gh, user, policy.owners, keep, onStep, scope);
   // The pinned PRs join the read: all of them on a manual refresh, else those the repo read did not return. @req FR:reactor/github-connection/read.pinned
-  const pins = io.pinned?.() ?? [];
+  const pins = pinKeys;
   const states: Record<string, 'open' | 'merged' | 'closed'> = {};
   if (pins.length) {
     const have = new Set(facts.map((f) => `${f.repo}#${f.number}`.toLowerCase()));

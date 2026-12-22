@@ -64,13 +64,16 @@ export function buildQueue(facts: QueueFacts[], ctx: RuleCtx, saved: SavedAction
     if (seen.has(url)) continue;
     seen.add(url);
     if (pr.unread) unread++;
+    const pinned = !!ctx.pinned?.has(`${pr.repo}#${pr.number}`.toLowerCase());
+    let pinnedHidden: 'hidden' | 'excluded' | undefined;
     const drop = scopeDrop(pr, ctx);
-    if (drop) { hiddenPrs.push({ url: pr.url, why: drop }); continue; }
+    // A pinned PR is hidden from the count but keeps its row. @req FR:reactor/queue/groups.pinned.always
+    if (drop) { hiddenPrs.push({ url: pr.url, why: drop }); if (!pinned) continue; pinnedHidden = 'excluded'; }
     const mine = same(pr.author, ctx.user);
     const waiting = !mine && (pr.requested.some((l) => same(l, ctx.user)) || ownsRepo(pr.repo, ctx));
     // A PR that does not ask the owner stays off the board. @req FR:reactor/queue/mine.waiting.unasked
     const unasked = !mine && !waiting && !isAutopilot(pr, ctx.policy) ? 'others' : undefined;
-    if (unasked) { hiddenPrs.push({ url: pr.url, why: unasked }); continue; }
+    if (unasked) { hiddenPrs.push({ url: pr.url, why: unasked }); if (!pinned) continue; pinnedHidden ??= 'hidden'; }
     const st = stateOf(pr, ctx);
     const s = savedFor(pr, saved, ctx.now);
     if (st.stalled) stalled++;
@@ -85,7 +88,7 @@ export function buildQueue(facts: QueueFacts[], ctx: RuleCtx, saved: SavedAction
       row: {
         url: pr.url, repo: pr.repo, number: pr.number, title: pr.title, action, group, collection: collectionOf(pr.repo, ctx.policy), autopilotAvailable: autopilotIn(pr.repo, ctx), labelActions: labelActionsOf(pr, ctx), ...staleOf(pr),
         reason: reasonOf(action, rawAskOf(pr, ctx, group) ?? d.blocker ?? d.why ?? st.blocker, { ci: ciOf(pr.checks), unresolved: (pr.threads ?? []).filter((t) => !t.resolved).length, reviewComments: pr.pendingReview?.comments.length ?? 0 }),
-        minutes: minutesOf(action, lines, ctx.policy), detail: { ...d, ...(isLatest ? { latest: true } : {}) },
+        minutes: minutesOf(action, lines, ctx.policy), detail: { ...d, ...(isLatest ? { latest: true } : {}), ...(pinned && (pinnedHidden ?? (s.snoozed ? 'snoozed' : undefined)) ? { pinnedHidden: pinnedHidden ?? 'snoozed' } : {}) },
       },
     });
   }

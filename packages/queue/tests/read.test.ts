@@ -37,6 +37,12 @@ describe('readQueue with pinned PRs', () => {
     expect(r.state.facts.map((f) => f.number)).toEqual([1]);
     expect(r.list.rows.map((x) => x.number)).toEqual([1]);
   });
+  // @req FR:reactor/queue/groups.pinned.always
+  it('gives an open pinned PR of an excluded repo a row that says why it would be hidden', async () => {
+    const io = make(() => ({ data: { p0: { pullRequest: pinnedNode(1, 'OPEN') }, p1: { pullRequest: pinnedNode(2, 'MERGED') }, p2: { pullRequest: pinnedNode(3, 'CLOSED', 'o/gone') } } }), []);
+    const r = await readQueue(io, { ...loadPolicy(undefined, io), excludeRepos: ['o/hidden'] });
+    expect(r.list.rows.map((x) => [x.number, x.detail?.pinnedHidden])).toEqual([[1, 'excluded']]);
+  });
   // @req FR:reactor/github-connection/read.pinned.state
   it('reports no state, and does not fail the read, when the request fails', async () => {
     const bodies: string[] = [];

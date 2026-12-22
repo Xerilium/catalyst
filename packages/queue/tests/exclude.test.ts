@@ -92,3 +92,13 @@ describe('old focus entries', () => {
     expect(a.hidden).toEqual(b.hidden);
   });
 });
+
+describe('a pinned PR in an excluded repo', () => {
+  // @req FR:reactor/queue/groups.pinned.always
+  it('keeps its row when the list is excluded again', () => {
+    const l = list();
+    const rows = l.rows.map((r) => (r.repo === 'acme/secret' ? { ...r, detail: { ...(r.detail ?? {}), pinnedHidden: 'excluded' as const } } : r)) as typeof l.rows;
+    const out = applyExclusions({ ...l, rows }, pol({ excludeRepos: ['acme/secret'] }));
+    expect(out.rows.map((r) => r.repo)).toEqual(['acme/app', 'acme/secret', 'other/thing']);
+  });
+});

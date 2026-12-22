@@ -21,6 +21,8 @@ export interface RuleCtx {
   noAutopilot?: Set<string>;
   /** The flag labels each lowercase `owner/repo` has; a repo not named is unknown. @req FR:reactor/queue/rows.labels */
   repoFlags?: Map<string, FlagKind[]>;
+  /** Lowercase `owner/repo#n` of the pinned PRs: each gets a row even when a list rule would hide it. @req FR:reactor/queue/groups.pinned.always */
+  pinned?: Set<string>;
 }
 
 /**

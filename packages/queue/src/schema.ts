@@ -262,6 +262,8 @@ export interface RowDetail {
   headAt?: string; wip?: boolean;
   /** True on a pinned row, which shows only in Pinned; the group it came from, and when it was pinned. @req FR:reactor/queue/groups.pinned */
   pinned?: boolean; pinnedFrom?: GroupId; pinnedAt?: string;
+  /** Why a list rule would hide this pinned PR; the row shows in Pinned anyway. @req FR:reactor/queue/groups.pinned.always */
+  pinnedHidden?: 'hidden' | 'snoozed' | 'excluded';
   /** The labels the decision logic reads (Autopilot, Paused, WIP, any `Needs:`), sorted; a change of it counts as a change of the PR. @req FR:reactor/queue/rows.fields.labelkey */
   labelKey?: string;
   /** The owner has a draft (pending) review on the PR. @req FR:reactor/queue/rows.fields.draftreview */

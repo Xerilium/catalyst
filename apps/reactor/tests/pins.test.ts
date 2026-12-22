@@ -33,6 +33,21 @@ describe('pins', () => {
     expect(out.rows[1]).toBe(l.rows[0]);
     expect(withPins(l, createPins({ file: file() }))).toBe(l);
   });
+  // @req FR:reactor/queue/groups.pinned.always
+  it('marks a pinned PR in a live snooze as snoozed, keeps the reason the build set, and never counts a pinned row as Needs me', () => {
+    const p = createPins({ file: file(), now: () => new Date(5_000) });
+    p.set('o/r#1', true);
+    p.set('o/r#2', true);
+    p.set('o/r#3', true);
+    const a = { ...row(1, 'snoozed'), detail: { needsMe: true } as never };
+    const b = { ...row(2, 'fit'), detail: { pinnedHidden: 'excluded' } as never };
+    const c = { ...row(3, 'review'), detail: { needsMe: true } as never };
+    const out = withPins(list([a, b, c]), p).rows;
+    expect(out.find((r) => r.number === 1)!.detail).toMatchObject({ pinnedHidden: 'snoozed' });
+    expect(out.find((r) => r.number === 2)!.detail).toMatchObject({ pinnedHidden: 'excluded' });
+    expect(out.map((r) => r.detail?.needsMe)).toEqual([undefined, undefined, undefined]);
+    expect(out.find((r) => r.number === 3)!.detail).not.toHaveProperty('pinnedHidden');
+  });
   // @req FR:reactor/queue/groups.pinned.gone
   it('unpins a PR that the pinned read answers as merged or closed, and answers the keys it unpinned', () => {
     const f = file();

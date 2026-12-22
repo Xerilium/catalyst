@@ -139,3 +139,25 @@ describe('gate review author and counts', () => {
     expect(reviewedAtHead(pr({ reviews: [{ author: 'owner', state: 'DISMISSED', body, commitOid: HEAD }] }), ctx())).toBe(false);
   });
 });
+
+describe('pinned PRs bypass the list rules', () => {
+  // @req FR:reactor/queue/groups.pinned.always
+  it('gives a pinned PR that is excluded, or that does not ask the owner, a row with detail.pinnedHidden, and still counts it as hidden', () => {
+    const asked = pr({ number: 901 });
+    const others = pr({ number: 902, author: 'other' });
+    const gone = pr({ number: 903, repo: 'acme/secret', url: 'https://github.com/acme/secret/pull/903' });
+    const c = ctx({ policy: { excludeRepos: ['acme/secret'] }, pinned: new Set(['acme/app#902', 'acme/secret#903']) });
+    const l = buildQueue([asked, others, gone], c);
+    expect(l.rows.map((r) => [r.number, r.detail?.pinnedHidden])).toEqual(expect.arrayContaining([[901, undefined], [902, 'hidden'], [903, 'excluded']]));
+    expect(l.rows).toHaveLength(3);
+    const free = buildQueue([asked, others, gone], ctx({ policy: { excludeRepos: ['acme/secret'] } }));
+    expect(free.rows.map((r) => r.number)).toEqual([901]);
+    expect(free.hidden).toBe(2);
+  });
+  // @req FR:reactor/queue/groups.pinned.always
+  it('marks a pinned PR with a live snooze', () => {
+    const saved = { actions: [{ key: 'acme/app#904', kind: 'snooze' as const, at: NOW.toISOString(), until: '2026-11-20T00:00:00Z' }], comments: [] };
+    const l = buildQueue([pr({ number: 904 })], ctx({ pinned: new Set(['acme/app#904']) }), saved as never);
+    expect(l.rows[0]!.detail).toMatchObject({ pinnedHidden: 'snoozed' });
+  });
+});

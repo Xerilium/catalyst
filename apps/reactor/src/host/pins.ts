@@ -66,7 +66,7 @@ export function withPins(list: QueueList, pins: Pick<Pins, 'list'>): QueueList {
     const r = live;
     if (!r) continue;
     taken.add(lc(p.key));
-    top.push({ ...r, group: 'pinned', detail: { ...(r.detail ?? {}), pinned: true, ...(r.group && r.group !== 'pinned' ? { pinnedFrom: r.group } : {}), pinnedAt: p.at } as NonNullable<QueueRow['detail']> });
+    top.push({ ...r, group: 'pinned', detail: { ...(r.detail ?? {}), pinned: true, ...(r.group && r.group !== 'pinned' ? { pinnedFrom: r.group } : {}), pinnedAt: p.at, needsMe: undefined, ...(r.group === 'snoozed' && !r.detail?.pinnedHidden ? { pinnedHidden: 'snoozed' } : {}) } as NonNullable<QueueRow['detail']> });
   }
   return { ...list, rows: [...top, ...list.rows.filter((r) => !taken.has(lc(keyOf(r))))] };
 }
