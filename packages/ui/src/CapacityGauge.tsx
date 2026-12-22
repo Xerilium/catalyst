@@ -286,7 +286,7 @@ function Servers({ list, onOpen, onMonitoring }: { list: LiveServer[]; onOpen: (
   if (list.length === 0) return null;
   return (
     <section className="rx-sesb rx-srvs" aria-label={S.capServers} onClick={(e) => { if (!(e.target as Element).closest("a, button")) onMonitoring(); }}>
-      <div className="rx-sesh"><span>{S.capServers}</span><span className="rx-m">{list.length}</span><Button className="rx-srvc" size="small" appearance="subtle" icon={<ChevronRight20Regular />} aria-label={S.capOpenServers} onClick={(e) => { e.stopPropagation(); onMonitoring(); }} /></div>
+      <div className="rx-sesh"><span>{S.capServers}</span><span className="rx-m">{list.length}</span></div>
       <ul className="rx-sesl">
         {list.map((r) => (
           <li key={r.key} className="rx-srv">
@@ -296,6 +296,7 @@ function Servers({ list, onOpen, onMonitoring }: { list: LiveServer[]; onOpen: (
               {r.number && r.title ? `: ${r.title}` : ''}
             </span>
             <span className="rx-m rx-srvn">{r.tests ? (r.tests === 1 ? S.capTestsOne : t('capTests', { n: r.tests })) : ''}</span>
+            <Button className="rx-srvc" size="small" appearance="subtle" icon={<ChevronRight20Regular />} aria-label={S.capOpenServers} onClick={(e) => { e.stopPropagation(); onMonitoring(); }} />
           </li>
         ))}
       </ul>

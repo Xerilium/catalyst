@@ -107,7 +107,7 @@ describe('the Sweep flyout layout', () => {
     expect(srv.textContent).toContain('Add search');
     expect(srv.textContent).toContain('3 tests');
     expect(within(srv).getAllByRole('link')).toHaveLength(1);
-    expect(srv.querySelector('ul svg')).toBeNull();
+    expect(srv.querySelector('.rx-srvm svg')).toBeNull();
     await user.click(within(srv).getByRole('link', { name: '9' }));
     // The PR number opens the server in the pane, as the Server tab of the PR, and puts that PR in focus in the list. @req FR:reactor/sweep-driver/gauge.popover.servers.open
     expect(r.h.open).toHaveBeenCalledWith('http://localhost:4100', { server: live.url });
@@ -2034,7 +2034,11 @@ describe('the Queue line and one set of totals', () => {
     await ready();
     await user.click(await ring());
     const srv = within(await screen.findByRole('dialog')).getByRole('region', { name: 'Servers' });
-    await user.click(within(srv).getByRole('button', { name: 'Open servers in monitoring' }));
+    const chev = within(srv).getByRole('button', { name: 'Open servers in monitoring' });
+    expect(chev.closest('li.rx-srv')).not.toBeNull();
+    expect(srv.querySelector('.rx-sesh')!.querySelector('button')).toBeNull();
+    expect(chev.previousElementSibling!.className).toContain('rx-srvn');
+    await user.click(chev);
     expect(location.hash).toBe('#/monitoring/activity');
     expect(await screen.findByRole('main', { name: 'Monitoring' })).toBeTruthy();
   });

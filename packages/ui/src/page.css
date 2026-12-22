@@ -640,7 +640,7 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-pie[data-state=running] { color: var(--gen-color-status-success-fg); }
 .rx-pie[data-state=off] { color: var(--gen-color-text-secondary); }
 .rx-pie[data-state=paused] { color: var(--gen-color-brand-50); }
-.rx-srv { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--gen-space-m); align-items: center; }
+.rx-srv { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; column-gap: var(--gen-space-m); align-items: center; }
 .rx-srvm { display: block; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rx-srvt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--gen-color-text-secondary); }
 .rx-srvn { white-space: nowrap; font-size: var(--gen-type-caption1-size); }
@@ -757,6 +757,6 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-gn { font-size: var(--gen-type-caption1-size); margin-inline-start: var(--gen-space-s); }
 .rx-srvs { cursor: default; }
 .rx-srvs:hover { background: var(--rx-hov); }
-.rx-srvs .rx-sesh { align-items: center; gap: var(--gen-space-s); }
-.rx-srvs .rx-sesh > span:first-child { flex: 1; }
+.rx-srvs .rx-sesh { align-items: center; }
+.rx-srvc { min-width: 0; padding: 0; }
 .rx-sesq .rx-sesh { margin-bottom: 0; }
