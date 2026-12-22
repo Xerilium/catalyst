@@ -160,10 +160,20 @@ export class GitHubWriter {
     this.opts.audit?.({ repo, number: n, step: 'approve' });
   }
 
-  /** The author of a PR, and whether it is a bot. */
-  async authoredBy(repo: string, n: number): Promise<{ login: string; bot: boolean }> {
-    const u = (await this.call('GET', `/repos/${repo}/pulls/${n}`)).json as { user?: { login?: string; type?: string } };
-    return { login: u.user?.login ?? '', bot: u.user?.type === 'Bot' || /\[bot\]$/.test(u.user?.login ?? '') };
+  /** The author of a PR, whether it is a bot, and whether its branch is in a fork. */
+  async authoredBy(repo: string, n: number): Promise<{ login: string; bot: boolean; fork: boolean }> {
+    const u = (await this.call('GET', `/repos/${repo}/pulls/${n}`)).json as { user?: { login?: string; type?: string }; head?: { repo?: { full_name?: string } | null } };
+    const head = u.head?.repo?.full_name;
+    return { login: u.user?.login ?? '', bot: u.user?.type === 'Bot' || /\[bot\]$/.test(u.user?.login ?? ''), fork: !head || head.toLowerCase() !== repo.toLowerCase() };
+  }
+
+  /**
+   * Posts a comment on a PR, such as the rebase command a bot listens for.
+   * @req FR:reactor/sweep-driver/bot.rebase
+   */
+  async comment(repo: string, n: number, body: string): Promise<void> {
+    await this.call('POST', `/repos/${repo}/issues/${n}/comments`, { body });
+    this.opts.audit?.({ repo, number: n, step: 'comment' });
   }
 
   /** The login of the signed-in owner. */

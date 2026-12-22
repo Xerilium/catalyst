@@ -12,6 +12,8 @@ export interface RuleCtx {
   user: string;
   /** Lowercase `owner/repo#n` of PRs by others that count as the owner's own: bot PRs adopted by policy or by the owner. @req FR:reactor/queue/rows.adopted */
   adopted?: ReadonlySet<string>;
+  /** Lowercase `owner/repo#n` of PRs the owner handed off, with the login each went to. The mark holds even when `catalyst pr` resets the assignee. @req FR:reactor/queue/groups.assignee.mark */
+  handedOff?: ReadonlyMap<string, string>;
   now: Date;
   /** Lowercase PR urls an active agent works on. */
   agentPrs: Set<string>;
@@ -159,7 +161,17 @@ export const botOwned = (pr: Pick<QueueFacts, 'author' | 'repo'>, ctx: Pick<Rule
  * The PR is with another person: an assignee is set and the owner is none of them. The assignee is whose turn it is.
  * @req FR:reactor/queue/groups.assignee
  */
-export const withOther = (pr: Pick<QueueFacts, 'assignees'>, ctx: Pick<RuleCtx, 'user'>): boolean => pr.assignees.length > 0 && !pr.assignees.some((a) => same(a, ctx.user));
+/**
+ * The person a PR was handed to, while the mark holds. The mark ends when a PR of another person is assigned to the owner and no longer to that person (a human took it back); a PR of the owner keeps it, since `catalyst pr` assigns the author.
+ * @req FR:reactor/queue/groups.assignee.mark
+ */
+export const handedTo = (pr: Pick<QueueFacts, 'repo' | 'number' | 'assignees' | 'author'>, ctx: Pick<RuleCtx, 'handedOff' | 'user' | 'adopted' | 'policy'>): string | undefined => {
+  const login = ctx.handedOff?.get(`${pr.repo}#${pr.number}`.toLowerCase());
+  if (login === undefined) return undefined;
+  const back = pr.assignees.some((a) => same(a, ctx.user)) && !pr.assignees.some((a) => same(a, login)) && !owned(pr, ctx);
+  return back ? undefined : login;
+};
+export const withOther = (pr: Pick<QueueFacts, 'assignees' | 'repo' | 'number' | 'author'>, ctx: Pick<RuleCtx, 'user' | 'handedOff' | 'adopted' | 'policy'>): boolean => handedTo(pr, ctx) !== undefined || (pr.assignees.length > 0 && !pr.assignees.some((a) => same(a, ctx.user)));
 
 export const ownsRepo = (repo: string, ctx: Pick<RuleCtx, 'user' | 'policy'>): boolean => {
   const owner = repo.slice(0, repo.indexOf('/'));

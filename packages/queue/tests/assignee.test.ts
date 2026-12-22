@@ -30,6 +30,28 @@ describe('whose turn it is', () => {
   });
 });
 
+// @req FR:reactor/queue/groups.assignee.mark
+describe('a hand-off mark', () => {
+  const mark = (p: ReturnType<typeof pr>, login = 'dev') => ctx({ handedOff: new Map([[`${p.repo}#${p.number}`.toLowerCase(), login]]) });
+  it('keeps the PR with the person when catalyst pr reset the assignee to the owner, and shows the person and the hand-off', () => {
+    const p = pr();
+    const r = row(p, mark(p));
+    expect(r.group).toBe('waiting');
+    expect(r.detail).toMatchObject({ assignee: 'dev', handedOff: true });
+  });
+  it('ends when a human assigned a PR of another person to the owner and no longer to that person', () => {
+    const p = pr({ author: 'dev2', requested: ['owner'], assignees: ['owner'] });
+    expect(row(p, mark(p)).group).not.toBe('waiting');
+    expect(row(p, mark(p)).detail?.handedOff).toBeUndefined();
+    const still = pr({ author: 'dev2', requested: ['owner'], assignees: ['owner', 'dev'] });
+    expect(row(still, mark(still)).group).toBe('waiting');
+  });
+  it('stays on a PR of the owner even when the assignee is the owner', () => {
+    const p = pr({ assignees: ['owner'] });
+    expect(row(p, mark(p)).detail?.handedOff).toBe(true);
+  });
+});
+
 // @req FR:reactor/queue/rows.adopted
 describe('adopted PRs', () => {
   const bot = (o = {}) => pr({ author: 'dependabot[bot]', requested: [], ...o });

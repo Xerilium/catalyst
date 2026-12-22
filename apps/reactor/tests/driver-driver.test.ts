@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { PrSavedComment } from '@xerilium/catalyst-queue/schema';
 import { createDecisions } from '../src/host/decisions';
 import { withReactorWork } from '../src/host/reactor-work';
@@ -53,7 +53,7 @@ function fakeExecutor(name = 'ui', can: (w: Work) => boolean = () => true) {
 const tick = () => new Promise<void>((r) => setTimeout(r, 0));
 const flush = async () => { for (let i = 0; i < 5; i++) await tick(); };
 
-function rig(opts: { board?: () => import('@xerilium/catalyst-queue/schema').QueueList | undefined; decisions?: Parameters<typeof createDriver>[0]['decisions']; values?: Record<string, string>; executors?: SweepExecutor[]; comments?: PrSavedComment[]; context?: Parameters<typeof createDriver>[0]['context']; auto?: Parameters<typeof createDriver>[0]['auto']; rateLow?: () => string | undefined; check?: import('../src/host/driver/preflight').Preflight; quota?: () => { resetAt: string; detail?: string } | undefined; github?: () => import('../src/host/github-meter').GithubUse | undefined; verifyProof?: () => { ok: boolean; reason?: string }; titleOf?: (key: string) => string | undefined; pinned?: () => string[]; verdicts?: Parameters<typeof createDriver>[0]['verdicts']; wip?: Parameters<typeof createDriver>[0]['wip']; status?: Parameters<typeof createDriver>[0]['status']; doctor?: Parameters<typeof createDriver>[0]['doctor'] } = {}) {
+function rig(opts: { board?: () => import('@xerilium/catalyst-queue/schema').QueueList | undefined; decisions?: Parameters<typeof createDriver>[0]['decisions']; values?: Record<string, string>; executors?: SweepExecutor[]; comments?: PrSavedComment[]; context?: Parameters<typeof createDriver>[0]['context']; auto?: Parameters<typeof createDriver>[0]['auto']; rateLow?: () => string | undefined; check?: import('../src/host/driver/preflight').Preflight; quota?: () => { resetAt: string; detail?: string } | undefined; github?: () => import('../src/host/github-meter').GithubUse | undefined; verifyProof?: () => { ok: boolean; reason?: string }; titleOf?: (key: string) => string | undefined; pinned?: () => string[]; verdicts?: Parameters<typeof createDriver>[0]['verdicts']; wip?: Parameters<typeof createDriver>[0]['wip']; status?: Parameters<typeof createDriver>[0]['status']; doctor?: Parameters<typeof createDriver>[0]['doctor']; botRebase?: Parameters<typeof createDriver>[0]['botRebase'] } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'reactor-drv-'));
   const clock = fakeClock();
   const values: Record<string, string> = { 'queue.agent.auto': 'true', ...(opts.values ?? {}) };
@@ -68,7 +68,7 @@ function rig(opts: { board?: () => import('@xerilium/catalyst-queue/schema').Que
   comments.list.push(...(opts.comments ?? []));
   const logs: [string, Record<string, unknown>][] = [];
   const fx = fakeExecutor();
-  const driver = createDriver({ executors: opts.executors ?? [fx.ex], dispatcher, comments: { list: () => comments.list, consume: (c) => { comments.consumed.push(c); comments.list = comments.list.filter((x) => x !== c); } }, registry, governor, sampler, values: () => values, clock, file: join(dir, 'driver.json'), log: (e, f) => logs.push([e, f]), ...(opts.context ? { context: opts.context } : {}), ...(opts.auto ? { auto: opts.auto } : {}), ...(opts.doctor ? { doctor: opts.doctor } : {}), ...(opts.board ? { board: opts.board } : {}), ...(opts.rateLow ? { rateLow: opts.rateLow } : {}), ...(opts.check ? { check: () => opts.check } : {}), ...(opts.quota ? { quota: opts.quota } : {}), ...(opts.github ? { github: opts.github } : {}), ...(opts.titleOf ? { titleOf: opts.titleOf } : {}), ...(opts.decisions ? { decisions: opts.decisions } : {}), ...(opts.verdicts ? { verdicts: opts.verdicts } : {}), ...(opts.pinned ? { pinned: opts.pinned } : {}), ...(opts.wip ? { wip: opts.wip } : {}), ...(opts.status ? { status: opts.status } : {}) });
+  const driver = createDriver({ executors: opts.executors ?? [fx.ex], dispatcher, comments: { list: () => comments.list, consume: (c) => { comments.consumed.push(c); comments.list = comments.list.filter((x) => x !== c); } }, registry, governor, sampler, values: () => values, clock, file: join(dir, 'driver.json'), log: (e, f) => logs.push([e, f]), ...(opts.context ? { context: opts.context } : {}), ...(opts.auto ? { auto: opts.auto } : {}), ...(opts.doctor ? { doctor: opts.doctor } : {}), ...(opts.botRebase ? { botRebase: opts.botRebase } : {}), ...(opts.board ? { board: opts.board } : {}), ...(opts.rateLow ? { rateLow: opts.rateLow } : {}), ...(opts.check ? { check: () => opts.check } : {}), ...(opts.quota ? { quota: opts.quota } : {}), ...(opts.github ? { github: opts.github } : {}), ...(opts.titleOf ? { titleOf: opts.titleOf } : {}), ...(opts.decisions ? { decisions: opts.decisions } : {}), ...(opts.verdicts ? { verdicts: opts.verdicts } : {}), ...(opts.pinned ? { pinned: opts.pinned } : {}), ...(opts.wip ? { wip: opts.wip } : {}), ...(opts.status ? { status: opts.status } : {}) });
   return { dir, clock, values, dispatcher, registry, governor, load, driver, fx, comments, logs, treeCalls, sampler };
 }
 const queue = (r: ReturnType<typeof rig>, key: string, kind: 'review' | 'sweep' | 'assist') => r.dispatcher.dispatch({ key, kind, repoClass: 'catalyst', command: `/c ${kind}` });
@@ -2755,5 +2755,82 @@ describe('a PR with another person', () => {
     await r.driver.idle();
     expect(r.registry.get(id)!.status).toBe('cancelled');
     expect(r.fx.started.map((s) => s.work.key)).toEqual(['o/r#1']);
+  });
+});
+
+describe('a bot PR that conflicts', () => {
+  const conflict = { status: 'failed' as const, error: 'Reactor could not rebase o/r 1 onto dev: conflicts in a.ts.', retryable: false, noRetry: true, conflicts: ['a.ts'] };
+  const board = () => ({ rows: [{ repo: 'o/r', number: 1, detail: { author: 'dependabot[bot]' } }] }) as never;
+  const resolves = (r: ReturnType<typeof rig>) => r.fx.started.filter((s) => s.work.id.startsWith('resolve:'));
+  // @req FR:reactor/sweep-driver/bot.rebase
+  it('asks the bot to rebase first and starts the AI resolve only after the wait, with a note that the bot stops managing the PR after a push', async () => {
+    const botRebase = vi.fn(async () => undefined);
+    const r = rig({ board, botRebase, values: { 'queue.names': 'o/r=FH' } });
+    r.driver.start();
+    queue(r, 'o/r#1', 'review');
+    await r.driver.tick();
+    await flush();
+    r.fx.started[0]!.finish(conflict);
+    await flush();
+    expect(botRebase).toHaveBeenCalledWith('o/r#1', 'dependabot[bot]');
+    r.clock.fire(5 * 60_000);
+    await r.driver.tick();
+    await flush();
+    expect(resolves(r)).toHaveLength(0);
+    const note = r.driver.view().notes?.find((h) => h.text.includes('Asked dependabot[bot] to rebase FH 1'));
+    expect(note?.items?.[0]).toContain('stops managing the PR after a push');
+    r.clock.fire(6 * 60_000);
+    await r.driver.tick();
+    await flush();
+    expect(resolves(r)[0]!.work).toMatchObject({ id: 'resolve:o/r#1', resolve: ['a.ts'] });
+    expect(botRebase).toHaveBeenCalledTimes(1);
+  });
+  // @req FR:reactor/sweep-driver/bot.rebase
+  it('starts the AI resolve at once when the bot cannot be asked, such as for a fork, and says why', async () => {
+    const botRebase = vi.fn(async () => { throw new Error('o/r #1 comes from a fork.'); });
+    const r = rig({ board, botRebase });
+    r.driver.start();
+    queue(r, 'o/r#1', 'review');
+    await r.driver.tick();
+    await flush();
+    r.fx.started[0]!.finish(conflict);
+    await flush();
+    await r.driver.tick();
+    await flush();
+    expect(resolves(r)).toHaveLength(1);
+    expect(r.driver.view().notes?.find((h) => h.text.includes('Could not ask dependabot[bot] to rebase'))).toMatchObject({ outcome: 'failed' });
+  });
+  // @req FR:reactor/sweep-driver/bot.rebase
+  it('leaves the PR of a person to the AI resolve with no bot asked', async () => {
+    const botRebase = vi.fn(async () => undefined);
+    const r = rig({ board: () => ({ rows: [{ repo: 'o/r', number: 1, detail: { author: 'dev' } }] }) as never, botRebase });
+    r.driver.start();
+    queue(r, 'o/r#1', 'review');
+    await r.driver.tick();
+    await flush();
+    r.fx.started[0]!.finish(conflict);
+    await flush();
+    await r.driver.tick();
+    await flush();
+    expect(botRebase).not.toHaveBeenCalled();
+    expect(resolves(r)).toHaveLength(1);
+  });
+});
+
+describe('a PR handed to another person with the WIP label', () => {
+  // @req FR:reactor/sweep-driver/release
+  it('takes the WIP label Reactor added off when the run is released, and never one that was there before', async () => {
+    for (const present of [false, true]) {
+      const calls: string[] = [];
+      const wip = { label: () => 'Status: WIP', ensure: async (k: string) => { calls.push(`add ${k}`); return { added: !present }; }, drop: async (k: string) => { calls.push(`drop ${k}`); } };
+      const r = rig({ wip });
+      r.driver.start();
+      queue(r, 'o/r#1', 'review');
+      await r.driver.tick();
+      await flush();
+      r.driver.release('o/r#1');
+      await flush();
+      expect(calls).toEqual(present ? ['add o/r#1'] : ['add o/r#1', 'drop o/r#1']);
+    }
   });
 });

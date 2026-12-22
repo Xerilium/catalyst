@@ -35,6 +35,8 @@ export interface Actions {
   clearComment(key: string): void;
   subscribe(fn: () => void): () => void;
   /** Gives the actions the store's one-PR read, its relist, and the Autopilot check of a repo, once the store exists. */
+  /** Asks a bot to rebase its own PR with the command the bot listens for. Refuses a PR from a fork. @req FR:reactor/sweep-driver/bot.rebase */
+  botRebase(key: string, bot: string): Promise<void>;
   /** The people who can be assigned in a repo, for the hand-off picker. @req FR:reactor/actions/assign.pick */
   collaborators(repo: string): Promise<{ login: string; name?: string }[]>;
   bind(deps: { release?: (key: string) => void; refresh?: (key: string) => Promise<void>; relist?: () => void; autopilotAvailable?: (repo: string) => Promise<boolean>; draftReview?: (key: string) => Promise<boolean> | boolean }): void;
@@ -231,6 +233,8 @@ export function createActions({ file, now = () => new Date(), writer, dispatcher
         if (k === 'assign-me' || k === 'hand-off' || k === 'assign-back') {
           const w = await signedIn();
           try {
+            // A PR from a fork is not the owner's to take over or hand off: Reactor cannot push to it. @req FR:reactor/actions/assign.fork
+            if (k !== 'assign-back' && (await w.authoredBy(repo, n)).fork) throw new ActionError(403, `${at} comes from a fork. Reactor cannot push to a fork, so it does not take over or hand off its PRs.`);
             const who = k === 'hand-off' ? (obj(body) && str(body.assignee) ? body.assignee.trim() : '') : await w.me();
             if (!/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38}|[A-Za-z0-9-]{0,34}\[bot\])$/.test(who)) throw new ActionError(400, 'Pick the person to hand it off to.');
             try { await w.assign(repo, n, [who]); } catch (e) {
@@ -240,7 +244,7 @@ export function createActions({ file, now = () => new Date(), writer, dispatcher
               await reread(key);
               return { key, kind: k, message: `Took over ${at}. GitHub would not assign it, so Reactor keeps the mark.` };
             }
-            if (k === 'hand-off') { adopted?.handOff(key, true); adopted?.adopt(key, false); dep.release(key); }
+            if (k === 'hand-off') { adopted?.handOff(key, true, who); adopted?.adopt(key, false); dep.release(key); }
             else { adopted?.handOff(key, false); }
             await reread(key);
             return { key, kind: k, message: k === 'hand-off' ? `Handed ${at} off to ${who}.` : `Assigned ${at} to you.` };
@@ -331,6 +335,18 @@ export function createActions({ file, now = () => new Date(), writer, dispatcher
       return c;
     },
     clearComment(key) { keyed(key); const s = get(); save({ ...s, comments: s.comments.filter((x) => x.key !== key) }); },
+    async botRebase(key, bot) {
+      keyed(key);
+      const [repo = '', n = ''] = key.split('#');
+      try {
+        const w = await signedIn();
+        const info = await w.authoredBy(repo, Number(n));
+        if (info.fork) throw new ActionError(403, `${repo} #${n} comes from a fork, so Reactor does not ask the bot to rebase it.`);
+        // Dependabot reads a comment; Renovate reads the rebase label. @req FR:reactor/sweep-driver/bot.rebase
+        if (/^renovate/i.test(bot)) await w.ensureLabel(repo, Number(n), 'rebase');
+        else await w.comment(repo, Number(n), '@dependabot rebase');
+      } catch (e) { throw e instanceof WriteError ? new ActionError(statusOf(e), e.message) : e; }
+    },
     async collaborators(repo) {
       if (!/^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/.test(repo)) throw new ActionError(400, 'That is not a repo.');
       try { return await (await signedIn()).collaborators(repo); } catch (e) { throw e instanceof WriteError ? new ActionError(statusOf(e), e.message) : e; }

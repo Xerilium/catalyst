@@ -133,6 +133,8 @@ export interface DriverDeps {
   verdicts?: Pick<import('../verdicts').Verdicts, 'record'>;
   /** Finds the cause of a failure of Reactor itself, and fixes what is known. @req FR:reactor/sweep-driver/doctor */
   doctor?: Pick<import('./doctor').Doctor, 'diagnose'>;
+  /** Asks a bot to rebase its own PR with the bot's command. Rejects for a PR from a fork. @req FR:reactor/sweep-driver/bot.rebase */
+  botRebase?: (key: string, bot: string) => Promise<void>;
   decisions?: Pick<Decisions, 'raise' | 'open' | 'answer' | 'reopen' | 'clear' | 'list' | 'takeLegacy'>;
   /** The test steps an AI session derives for a live test. @req FR:reactor/sweep-driver/live.steps.derive */
   steps?: LiveSteps;
@@ -312,6 +314,8 @@ export const BACKOFF_MS = 30_000;
 const MAX_RESOLVES = 3;
 /** The wait before the first new resolve session; it doubles for each one after. */
 const RESOLVE_WAIT_MS = 60_000;
+/** How long a bot has to rebase its own PR before Reactor resolves it. @req FR:reactor/sweep-driver/bot.rebase */
+const BOT_REBASE_WAIT_MS = 10 * 60_000;
 /** How long a PR rests after the AI gave up on its conflict. @req FR:reactor/sweep-driver/decision.rebase.fail */
 const RESOLVE_REST_MS = 30 * 60_000;
 /** The question a resolve session leaves for the owner. @req FR:reactor/sweep-driver/decision.rebase.ask */
@@ -1122,7 +1126,7 @@ export function createDriver(d: DriverDeps): Driver {
         // A branch that still conflicts after three resolve sessions is a fault of Reactor, never a task for the owner. @req FR:reactor/sweep-driver/prep.resolve.limit
         const tried = resolveRuns.get(w.key.toLowerCase()) ?? 0;
         if (!kept && tried >= MAX_RESOLVES) resolveFailed(w, out.conflicts, `The conflicts came back after ${tried} resolve sessions.`);
-        else if (!kept) resolves.set(w.key.toLowerCase(), { key: w.key, files: out.conflicts, repoClass: w.repoClass, at: new Date(clock.now()).toISOString(), orig: w });
+        else if (!kept) resolveOrAskBot(w, out.conflicts);
       }
       if (w.resolve) {
         const label = prLabel(w.key, d.values()['queue.names']);
@@ -1478,6 +1482,27 @@ export function createDriver(d: DriverDeps): Driver {
     lastWait = text;
     if (text) log('driver.wait', { reason: text, queued: queued() });
   };
+  /**
+   * A conflict on a bot PR goes to the bot first, with the bot's own command. The AI resolve waits for the bot, and runs when the bot did not rebase, or at once when the bot cannot be asked, such as for a fork.
+   * @req FR:reactor/sweep-driver/bot.rebase
+   */
+  function resolveOrAskBot(w: Work, files: string[]): void {
+    const k = w.key.toLowerCase();
+    const at = new Date(clock.now()).toISOString();
+    const bot = (d.board?.()?.rows ?? []).find((r) => `${r.repo}#${r.number}`.toLowerCase() === k)?.detail?.author;
+    if (!d.botRebase || !bot || !/\[bot\]$/.test(bot)) { resolves.set(k, { key: w.key, files, repoClass: w.repoClass, at, orig: w }); return; }
+    const label = prLabel(w.key, d.values()['queue.names']);
+    resolves.set(k, { key: w.key, files, repoClass: w.repoClass, at, orig: w, notBefore: clock.now() + BOT_REBASE_WAIT_MS });
+    void d.botRebase(w.key, bot).then(
+      () => record({ key: w.key, kind: 'check', action: 'bot-rebase', what: `Asked ${bot} to rebase ${label}`, outcome: 'done', items: [`If it does not in ${BOT_REBASE_WAIT_MS / 60_000} minutes, Reactor resolves it. ${bot} stops managing the PR after a push.`] }),
+      (x: unknown) => {
+        const r = resolves.get(k);
+        if (r) resolves.set(k, { ...r, notBefore: 0 });
+        record({ key: w.key, kind: 'check', action: 'bot-rebase', what: `Could not ask ${bot} to rebase ${label}`, outcome: 'failed', cause: x instanceof Error ? x.message : String(x), items: [`Reactor resolves it. ${bot} stops managing the PR after a push.`] });
+        void api.tick();
+      },
+    );
+  }
   /** The PRs that an assignee other than the owner holds, in lower case. @req FR:reactor/sweep-driver/release */
   function awayKeys(): Set<string> {
     return new Set((d.board?.()?.rows ?? []).filter((r) => r.detail?.assignee).map((r) => `${r.repo}#${r.number}`.toLowerCase()));

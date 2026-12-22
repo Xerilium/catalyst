@@ -83,7 +83,7 @@ export function createReader(appDir: string, env: NodeJS.ProcessEnv = process.en
   /** The PRs in view of the manual refresh, when it names them. */
   let forceView: string[] | undefined;
   const answers = diskEtags(join(dirname(cacheFile(env)), 'answers'));
-  const io = { pinned: () => pinStore(env).list().map((p) => p.key), adopted: () => adoptedStore(env).adopted(), extraReports: () => new Map([...verdictStore(env).reports(), ...decisionStore(env).reports(), ...(liveHandle.current?.reports() ?? [])]), stats, etags: answers, autopilot, labels: new LabelCache(), poll, fetch: githubMeter(env).wrap((url: string, init: Parameters<typeof fetch>[1]) => fetch(url, init)) as never, env, now: () => new Date(), readFile: (p: string) => readFileSync(p, 'utf8') };
+  const io = { pinned: () => pinStore(env).list().map((p) => p.key), adopted: () => adoptedStore(env).adopted(), handedOff: () => adoptedStore(env).handedOff(), extraReports: () => new Map([...verdictStore(env).reports(), ...decisionStore(env).reports(), ...(liveHandle.current?.reports() ?? [])]), stats, etags: answers, autopilot, labels: new LabelCache(), poll, fetch: githubMeter(env).wrap((url: string, init: Parameters<typeof fetch>[1]) => fetch(url, init)) as never, env, now: () => new Date(), readFile: (p: string) => readFileSync(p, 'utf8') };
   let state: ReadState | undefined;
   /** Counts the full reads that began, so a one-PR read that a full read overtook is not put in place. */
   let gen = 0;

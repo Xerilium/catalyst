@@ -16,12 +16,13 @@ let host: RunningHost | undefined;
 afterEach(async () => { await host?.close(); host = undefined; vi.useRealTimers(); });
 
 /** A writer that never reaches GitHub: every call is a spy. */
-const stubWriter = (over: Partial<Record<'approve' | 'markReady' | 'ensureLabel' | 'requestChanges' | 'setLabel' | 'repoInfo' | 'authored' | 'assign' | 'me' | 'authoredBy', unknown>> = {}) => {
+const stubWriter = (over: Partial<Record<'approve' | 'markReady' | 'ensureLabel' | 'requestChanges' | 'setLabel' | 'repoInfo' | 'authored' | 'assign' | 'me' | 'authoredBy' | 'comment', unknown>> = {}) => {
   const w = {
     approve: vi.fn(async () => undefined),
     setLabel: vi.fn(async (_r: string, _n: number, kind: string, op?: string) => ({ label: `L-${kind}`, added: op !== 'remove' })),
     repoInfo: vi.fn(async () => ({ catalyst: true, labels: {} })),
     authored: vi.fn(async () => false),
+    authoredBy: vi.fn(async () => ({ login: 'dev', bot: false, fork: false })),
     markReady: vi.fn(async () => { throw new WriteError(409, 'o/r #1 is not a draft.'); }),
     ...over,
   };
@@ -311,7 +312,7 @@ describe('act', () => {
     const r = await a.act('o/r#4', { kind: 'hand-off', assignee: 'dev-1' });
     expect(assign).toHaveBeenLastCalledWith('o/r', 4, ['dev-1']);
     expect(r.message).toBe('Handed o/r #4 off to dev-1.');
-    expect(handOff).toHaveBeenLastCalledWith('o/r#4', true);
+    expect(handOff).toHaveBeenLastCalledWith('o/r#4', true, 'dev-1');
     expect(release).toHaveBeenCalledWith('o/r#4');
     const back = await a.act('o/r#4', { kind: 'assign-back' });
     expect(assign).toHaveBeenLastCalledWith('o/r', 4, ['me']);
@@ -328,6 +329,26 @@ describe('act', () => {
     await expect(a.act('o/r#4', { kind: 'hand-off', assignee: 'a b; rm' })).rejects.toMatchObject({ status: 400 });
     await expect(a.act('o/r#4', { kind: 'hand-off', assignee: 'dev' })).rejects.toMatchObject({ status: 409, message: 'GitHub did not assign dev to o/r #4.' });
     expect(assign).toHaveBeenCalledTimes(1);
+  });
+  // @req FR:reactor/actions/assign.fork
+  it('refuses to take over or hand off a PR from a fork with a plain reason, and writes nothing', async () => {
+    const assign = vi.fn(async () => undefined);
+    const { a } = make({ writer: async () => stubWriter({ assign, me: vi.fn(async () => 'me'), authoredBy: vi.fn(async () => ({ login: 'dev', bot: false, fork: true })) }) });
+    await expect(a.act('o/r#6', { kind: 'assign-me' })).rejects.toMatchObject({ status: 403, message: expect.stringContaining('comes from a fork') });
+    await expect(a.act('o/r#6', { kind: 'hand-off', assignee: 'dev' })).rejects.toMatchObject({ status: 403 });
+    expect(assign).not.toHaveBeenCalled();
+  });
+  // @req FR:reactor/sweep-driver/bot.rebase
+  it('asks Dependabot with a comment and Renovate with the rebase label, and refuses a fork', async () => {
+    const comment = vi.fn(async () => undefined); const ensureLabel = vi.fn(async () => ({ label: 'rebase', added: true }));
+    const ok = make({ writer: async () => stubWriter({ comment, ensureLabel }) });
+    await ok.a.botRebase('o/r#7', 'dependabot[bot]');
+    expect(comment).toHaveBeenCalledWith('o/r', 7, '@dependabot rebase');
+    await ok.a.botRebase('o/r#7', 'renovate[bot]');
+    expect(ensureLabel).toHaveBeenCalledWith('o/r', 7, 'rebase');
+    const fork = make({ writer: async () => stubWriter({ comment, authoredBy: vi.fn(async () => ({ login: 'dependabot[bot]', bot: true, fork: true })) }) });
+    await expect(fork.a.botRebase('o/r#7', 'dependabot[bot]')).rejects.toMatchObject({ status: 403 });
+    expect(comment).toHaveBeenCalledTimes(1);
   });
   // @req FR:reactor/queue/rows.adopted
   it('marks a bot PR as the owner own when GitHub will not assign it, and refuses the same refusal for a person PR', async () => {

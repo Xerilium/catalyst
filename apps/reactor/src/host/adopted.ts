@@ -12,29 +12,35 @@ import { reactorPath } from './userdir';
 export interface Adopted {
   /** Keys of PRs by others that count as the owner's own. */
   adopted(): string[];
-  /** Keys of PRs the owner handed off. */
-  handedOff(): string[];
+  /** The PRs the owner handed off: the key, the login it went to, and when. Reactor keeps the mark when `catalyst pr` resets the assignee. @req FR:reactor/queue/groups.assignee.mark */
+  handedOff(): { key: string; login: string; at: string }[];
   adopt(key: string, on: boolean): void;
-  handOff(key: string, on: boolean): void;
+  handOff(key: string, on: boolean, login?: string): void;
 }
 
 const lc = (k: string) => k.toLowerCase();
 const KEY = /^[^/\s#]+\/[^/\s#]+#\d+$/;
 
-export function createAdopted({ file }: { file?: string } = {}): Adopted {
-  const sets = { adopted: new Map<string, string>(), handedOff: new Map<string, string>() };
+export function createAdopted({ file, now = () => new Date() }: { file?: string; now?: () => Date } = {}): Adopted {
+  const adopted = new Map<string, string>();
+  const handed = new Map<string, { key: string; login: string; at: string }>();
   if (file && existsSync(file)) {
     try {
       const x = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>;
-      for (const name of ['adopted', 'handedOff'] as const) for (const k of Array.isArray(x[name]) ? (x[name] as unknown[]) : []) if (typeof k === 'string' && KEY.test(k)) sets[name].set(lc(k), k);
+      for (const k of Array.isArray(x.adopted) ? (x.adopted as unknown[]) : []) if (typeof k === 'string' && KEY.test(k)) adopted.set(lc(k), k);
+      for (const h of Array.isArray(x.handedOff) ? (x.handedOff as unknown[]) : []) { const o = h as { key?: unknown; login?: unknown; at?: unknown }; if (o && typeof o.key === 'string' && KEY.test(o.key) && typeof o.login === 'string' && o.login) handed.set(lc(o.key), { key: o.key, login: o.login, at: typeof o.at === 'string' ? o.at : '' }); }
     } catch { /* no file yet */ }
   }
-  const save = () => { if (file) { try { writeAtomic(file, { v: 1, adopted: [...sets.adopted.values()], handedOff: [...sets.handedOff.values()] }); } catch { /* the next change saves again */ } } };
-  const put = (name: 'adopted' | 'handedOff', key: string, on: boolean) => {
-    if (on) { if (sets[name].has(lc(key))) return; sets[name].set(lc(key), key); } else if (!sets[name].delete(lc(key))) return;
-    save();
+  const save = () => { if (file) { try { writeAtomic(file, { v: 2, adopted: [...adopted.values()], handedOff: [...handed.values()] }); } catch { /* the next change saves again */ } } };
+  return {
+    adopted: () => [...adopted.values()],
+    handedOff: () => [...handed.values()],
+    adopt(key, on) { if (on) { if (adopted.has(lc(key))) return; adopted.set(lc(key), key); } else if (!adopted.delete(lc(key))) return; save(); },
+    handOff(key, on, login) {
+      if (on) { if (!login) return; handed.set(lc(key), { key, login, at: now().toISOString() }); } else if (!handed.delete(lc(key))) return;
+      save();
+    },
   };
-  return { adopted: () => [...sets.adopted.values()], handedOff: () => [...sets.handedOff.values()], adopt: (k, on) => put('adopted', k, on), handOff: (k, on) => put('handedOff', k, on) };
 }
 
 const shared = new Map<string, Adopted>();
@@ -46,11 +52,16 @@ export function adoptedStore(env: NodeJS.ProcessEnv = process.env): Adopted {
   return s;
 }
 
-/** Marks each row the owner handed off, so the page shows Assign back. A PR that moved back to the owner drops the mark. */
-export function withHandoffs(list: QueueList, a: Pick<Adopted, 'handedOff'>): QueueList {
-  const keys = new Set(a.handedOff().map(lc));
-  if (!keys.size) return list;
-  return { ...list, rows: list.rows.map((r) => (keys.has(lc(`${r.repo}#${r.number}`)) && r.detail?.assignee ? { ...r, detail: { ...r.detail, handedOff: true } } : r)) };
+/**
+ * Drops a mark that no longer holds: the PR left the list (merged or closed), or the board no longer shows it handed off (a human took it back). Answers the keys it dropped.
+ * @req FR:reactor/queue/groups.assignee.mark
+ */
+export function pruneHandoffs(list: QueueList, a: Pick<Adopted, 'handedOff' | 'handOff'>): string[] {
+  if (list.stale) return [];
+  const rows = new Map(list.rows.map((r) => [lc(`${r.repo}#${r.number}`), r]));
+  const gone = a.handedOff().filter((h) => !rows.get(lc(h.key))?.detail?.handedOff).map((h) => h.key);
+  for (const k of gone) a.handOff(k, false);
+  return gone;
 }
 
 /**

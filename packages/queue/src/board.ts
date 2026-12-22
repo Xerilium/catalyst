@@ -2,7 +2,7 @@
  * Board rules: scope, group, detail, and group order of each PR. Pure; no I/O.
  */
 import { FLAG_KINDS, GROUP_ORDER, flagOfLabel, isNeedsMe, type Action, type FlagKind, type LabelActionKind, type GroupId, type HiddenWhy, type PrAction, type PrReport, type QueueFacts, type RowBlockers, type RowDetail, type RowType, type SavedActions } from './schema';
-import { approvedByMe, autopilotIn, awaitsLive, ciOf, firstIndex, isAutopilot, owned, same, stateOf, withOther, type RuleCtx } from './rules';
+import { approvedByMe, autopilotIn, awaitsLive, ciOf, firstIndex, isAutopilot, handedTo, owned, same, stateOf, withOther, type RuleCtx } from './rules';
 import { words } from './strings';
 import { prExcluded } from './exclude';
 import type { PrPolicy } from './policy';
@@ -404,7 +404,7 @@ export function detailOf(pr: QueueFacts, ctx: RuleCtx, group: GroupId, s: SavedF
       waitingReview: group === 'sweep' && st.owner === 'reviewer' ? st.login : undefined,
       importance: importanceOf(pr),
       mine: owned(pr, ctx) ? true : undefined,
-      assignee: pr.assignees.length && !pr.assignees.some((a) => same(a, ctx.user)) ? pr.assignees[0] : undefined, assignedToMe: pr.assignees.some((a) => same(a, ctx.user)) || undefined, adopted: !same(pr.author, ctx.user) && owned(pr, ctx) ? 'bot' as const : undefined,
+      assignee: handedTo(pr, ctx) || (pr.assignees.length && !pr.assignees.some((a) => same(a, ctx.user)) ? pr.assignees[0] : undefined), assignedToMe: pr.assignees.some((a) => same(a, ctx.user)) || undefined, handedOff: handedTo(pr, ctx) !== undefined || undefined, adopted: !same(pr.author, ctx.user) && owned(pr, ctx) ? 'bot' as const : undefined,
       applied: appliedOf(pr, ctx),
     }),
   };

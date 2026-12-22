@@ -13,6 +13,7 @@ const base = (over: Partial<Actions> = {}): Actions => ({
   subscribe: () => () => undefined,
   bind: () => undefined,
   collaborators: async () => [],
+  botRebase: async () => undefined,
   ...over,
 });
 
