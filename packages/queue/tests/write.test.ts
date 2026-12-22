@@ -123,6 +123,27 @@ describe('GitHubWriter', () => {
     expect(JSON.parse(calls[0]!.body!)).toEqual({ event: 'REQUEST_CHANGES', body: 'Please fix the open threads.' });
     expect(audit).toEqual([{ repo: 'o/r', number: 5, step: 'request changes' }]);
   });
+  // @req FR:reactor/sweep-driver/wip.start
+  // @req FR:reactor/sweep-driver/wip.cost
+  describe('ensure a label', () => {
+    const WIP = 'Status: WIP';
+    it('adds a label the PR lacks with three calls, and never creates the label', async () => {
+      const a = make({ 'GET /repos/o/r/issues/5/labels?per_page=100': { json: [{ name: 'bug' }] }, [`GET /repos/o/r/labels/${encodeURIComponent(WIP)}`]: { json: { name: WIP } }, 'POST /repos/o/r/issues/5/labels': {} });
+      expect(await a.w.ensureLabel('o/r', 5, WIP)).toEqual({ label: WIP, added: true });
+      expect(a.calls.map((c) => c.method)).toEqual(['GET', 'GET', 'POST']);
+      expect(JSON.parse(a.calls[2]!.body!)).toEqual({ labels: [WIP] });
+      expect(a.audit).toEqual([{ repo: 'o/r', number: 5, step: `add label ${WIP}` }]);
+      const b = make({ 'GET /repos/o/r/issues/5/labels?per_page=100': { json: [] } });
+      await expect(b.w.ensureLabel('o/r', 5, WIP)).rejects.toMatchObject({ status: 404, message: expect.stringContaining('has no label') });
+      expect(b.calls.map((c) => c.method)).toEqual(['GET', 'GET']);
+    });
+    it('answers added false with one call when the PR has the label already, whatever its case', async () => {
+      const a = make({ 'GET /repos/o/r/issues/5/labels?per_page=100': { json: [{ name: 'status: wip' }] } });
+      expect(await a.w.ensureLabel('o/r', 5, WIP)).toEqual({ label: 'status: wip', added: false });
+      expect(a.calls).toHaveLength(1);
+      expect(a.audit).toEqual([]);
+    });
+  });
   // @req FR:reactor/actions/ready
   describe('mark ready', () => {
     /** A fake GraphQL: the read answers the PR, the mutation answers ok or an error. */

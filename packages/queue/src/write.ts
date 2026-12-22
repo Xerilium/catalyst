@@ -176,6 +176,23 @@ export class GitHubWriter {
     this.opts.audit?.({ repo, number: n, step: 'mark ready' });
   }
 
+  /**
+   * Adds a label the PR lacks, and says whether it did, so the caller knows to take it off later. Never creates the label.
+   * It reads the PR's labels, then the label, then adds: three calls, or one when the PR has the label.
+   * @req FR:reactor/sweep-driver/wip.start
+   */
+  async ensureLabel(repo: string, n: number, name: string): Promise<{ label: string; added: boolean }> {
+    const on = ((await this.call('GET', `/repos/${repo}/issues/${n}/labels?per_page=100`)).json as { name: string }[]).map((l) => l.name);
+    const held = on.find((l) => l.toLowerCase() === name.toLowerCase());
+    if (held) return { label: held, added: false };
+    let label = name;
+    try { label = ((await this.call('GET', `/repos/${repo}/labels/${enc(name)}`)).json as { name?: string }).name || name; }
+    catch (e) { if (e instanceof WriteError && e.status === 404) throw new WriteError(404, `${repo} has no label "${name}". Add the label to the repo first.`); throw e; }
+    await this.call('POST', `/repos/${repo}/issues/${n}/labels`, { labels: [label] });
+    this.opts.audit?.({ repo, number: n, step: `add label ${label}` });
+    return { label, added: true };
+  }
+
   /** Submits a separate review that requests changes; GitHub needs a body for it. */
   async requestChanges(repo: string, n: number, body: string): Promise<void> {
     await this.call('POST', `/repos/${repo}/pulls/${n}/reviews`, { event: 'REQUEST_CHANGES', body });

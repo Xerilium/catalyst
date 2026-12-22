@@ -364,6 +364,8 @@ export interface Run {
   number?: number;
   /** The PR title of the board row, when the board has it. */
   title?: string;
+  /** The WIP label Reactor added for this run, until Reactor takes it off; empty once it did. @req FR:reactor/sweep-driver/wip.start */
+  wip?: string;
   /** The literal command line, redacted, with only the task line of the prompt. @req FR:reactor/sweep-driver/registry.record.command */
   command?: string;
   /** What ran the run, such as `claude (local CLI)`. @req FR:reactor/sweep-driver/registry.record.with */

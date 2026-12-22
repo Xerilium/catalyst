@@ -52,7 +52,7 @@ function fakeExecutor(name = 'ui', can: (w: Work) => boolean = () => true) {
 const tick = () => new Promise<void>((r) => setTimeout(r, 0));
 const flush = async () => { for (let i = 0; i < 5; i++) await tick(); };
 
-function rig(opts: { board?: () => import('@xerilium/catalyst-queue/schema').QueueList | undefined; decisions?: Parameters<typeof createDriver>[0]['decisions']; values?: Record<string, string>; executors?: SweepExecutor[]; comments?: PrSavedComment[]; context?: Parameters<typeof createDriver>[0]['context']; auto?: Parameters<typeof createDriver>[0]['auto']; rateLow?: () => string | undefined; check?: import('../src/host/driver/preflight').Preflight; quota?: () => { resetAt: string; detail?: string } | undefined; github?: () => import('../src/host/github-meter').GithubUse | undefined; verifyProof?: () => { ok: boolean; reason?: string }; titleOf?: (key: string) => string | undefined; pinned?: () => string[]; verdicts?: Parameters<typeof createDriver>[0]['verdicts'] } = {}) {
+function rig(opts: { board?: () => import('@xerilium/catalyst-queue/schema').QueueList | undefined; decisions?: Parameters<typeof createDriver>[0]['decisions']; values?: Record<string, string>; executors?: SweepExecutor[]; comments?: PrSavedComment[]; context?: Parameters<typeof createDriver>[0]['context']; auto?: Parameters<typeof createDriver>[0]['auto']; rateLow?: () => string | undefined; check?: import('../src/host/driver/preflight').Preflight; quota?: () => { resetAt: string; detail?: string } | undefined; github?: () => import('../src/host/github-meter').GithubUse | undefined; verifyProof?: () => { ok: boolean; reason?: string }; titleOf?: (key: string) => string | undefined; pinned?: () => string[]; verdicts?: Parameters<typeof createDriver>[0]['verdicts']; wip?: Parameters<typeof createDriver>[0]['wip']; status?: Parameters<typeof createDriver>[0]['status'] } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'reactor-drv-'));
   const clock = fakeClock();
   const values: Record<string, string> = { 'queue.agent.auto': 'true', ...(opts.values ?? {}) };
@@ -67,7 +67,7 @@ function rig(opts: { board?: () => import('@xerilium/catalyst-queue/schema').Que
   comments.list.push(...(opts.comments ?? []));
   const logs: [string, Record<string, unknown>][] = [];
   const fx = fakeExecutor();
-  const driver = createDriver({ executors: opts.executors ?? [fx.ex], dispatcher, comments: { list: () => comments.list, consume: (c) => { comments.consumed.push(c); comments.list = comments.list.filter((x) => x !== c); } }, registry, governor, sampler, values: () => values, clock, file: join(dir, 'driver.json'), log: (e, f) => logs.push([e, f]), ...(opts.context ? { context: opts.context } : {}), ...(opts.auto ? { auto: opts.auto } : {}), ...(opts.board ? { board: opts.board } : {}), ...(opts.rateLow ? { rateLow: opts.rateLow } : {}), ...(opts.check ? { check: () => opts.check } : {}), ...(opts.quota ? { quota: opts.quota } : {}), ...(opts.github ? { github: opts.github } : {}), ...(opts.titleOf ? { titleOf: opts.titleOf } : {}), ...(opts.decisions ? { decisions: opts.decisions } : {}), ...(opts.verdicts ? { verdicts: opts.verdicts } : {}), ...(opts.pinned ? { pinned: opts.pinned } : {}) });
+  const driver = createDriver({ executors: opts.executors ?? [fx.ex], dispatcher, comments: { list: () => comments.list, consume: (c) => { comments.consumed.push(c); comments.list = comments.list.filter((x) => x !== c); } }, registry, governor, sampler, values: () => values, clock, file: join(dir, 'driver.json'), log: (e, f) => logs.push([e, f]), ...(opts.context ? { context: opts.context } : {}), ...(opts.auto ? { auto: opts.auto } : {}), ...(opts.board ? { board: opts.board } : {}), ...(opts.rateLow ? { rateLow: opts.rateLow } : {}), ...(opts.check ? { check: () => opts.check } : {}), ...(opts.quota ? { quota: opts.quota } : {}), ...(opts.github ? { github: opts.github } : {}), ...(opts.titleOf ? { titleOf: opts.titleOf } : {}), ...(opts.decisions ? { decisions: opts.decisions } : {}), ...(opts.verdicts ? { verdicts: opts.verdicts } : {}), ...(opts.pinned ? { pinned: opts.pinned } : {}), ...(opts.wip ? { wip: opts.wip } : {}), ...(opts.status ? { status: opts.status } : {}) });
   return { dir, clock, values, dispatcher, registry, governor, load, driver, fx, comments, logs, treeCalls, sampler };
 }
 const queue = (r: ReturnType<typeof rig>, key: string, kind: 'review' | 'sweep' | 'assist') => r.dispatcher.dispatch({ key, kind, repoClass: 'catalyst', command: `/c ${kind}` });
@@ -2360,5 +2360,157 @@ describe('a rebase conflict never loops', () => {
     r.clock.fire(61_000);
     await next(r);
     expect(r.fx.started).toHaveLength(2);
+  });
+});
+
+describe('the WIP label belongs to Reactor during an AI run', () => {
+  /** A WIP writer that notes each call and answers as the test says. */
+  const wipRig = (o: { present?: boolean; addFails?: boolean; dropFails?: boolean } = {}) => {
+    const calls: string[] = [];
+    const wip = {
+      label: () => 'Status: WIP',
+      ensure: async (key: string) => { calls.push(`add ${key}`); if (o.addFails) throw new Error('o/r has no label "Status: WIP".'); return { added: !o.present }; },
+      drop: async (key: string) => { calls.push(`drop ${key}`); if (o.dropFails) throw new Error('offline'); },
+    };
+    return { calls, wip };
+  };
+  const go = async (r: ReturnType<typeof rig>) => { await r.driver.tick(); await flush(); };
+
+  // @req FR:reactor/sweep-driver/wip.start
+  // @req FR:reactor/sweep-driver/wip.end
+  it('adds WIP before the run, records it on the run, and removes it before the run ends, for each status', async () => {
+    for (const out of [{ status: 'done' }, { status: 'failed', error: 'boom', noRetry: true }, { status: 'cancelled' }] as const) {
+      const w = wipRig();
+      const r = rig({ wip: w.wip });
+      r.driver.start();
+      queue(r, 'o/r#1', 'review');
+      await go(r);
+      expect(w.calls).toEqual(['add o/r#1']);
+      expect(r.registry.list()[0]!.wip).toBe('Status: WIP');
+      r.fx.started[0]!.finish(out as never);
+      await flush();
+      expect(w.calls).toEqual(['add o/r#1', 'drop o/r#1']);
+      expect(r.registry.list()[0]!.wip).toBe('');
+      expect(r.registry.list()[0]!.status).not.toBe('running');
+    }
+  });
+  // @req FR:reactor/sweep-driver/wip.end
+  it('removes WIP when the owner stops the run', async () => {
+    const w = wipRig();
+    const r = rig({ wip: w.wip });
+    r.driver.start();
+    queue(r, 'o/r#1', 'review');
+    await go(r);
+    r.driver.cancel(r.registry.list()[0]!.id);
+    await flush();
+    expect(w.calls).toEqual(['add o/r#1', 'drop o/r#1']);
+  });
+  // @req FR:reactor/sweep-driver/wip.start
+  it('adds no label for a status update', async () => {
+    const w = wipRig();
+    const s = rig({ wip: w.wip, status: { pending: () => [{ id: 'status:o/r#2', key: 'o/r#2', kind: 'update-status', repoClass: 'catalyst', at: 'x' }], started: () => undefined } });
+    s.driver.start();
+    await go(s);
+    expect(s.fx.started).toHaveLength(1);
+    expect(w.calls).toEqual([]);
+  });
+  // @req FR:reactor/sweep-driver/wip.held
+  it('does not start a run on a PR that has WIP that Reactor did not add, puts the work back, and tries again later, not in a loop', async () => {
+    const w = wipRig({ present: true });
+    const r = rig({ wip: w.wip });
+    r.driver.start();
+    const q = queue(r, 'o/r#1', 'review');
+    await go(r);
+    expect(r.fx.started).toHaveLength(0);
+    expect(w.calls).toEqual(['add o/r#1']);
+    expect(r.dispatcher.list().find((x) => x.id === q.id)?.status).toBe('queued');
+    expect(r.registry.list()[0]).toMatchObject({ status: 'cancelled' });
+    expect(r.registry.list()[0]!.wip).toBeUndefined();
+    for (let i = 0; i < 5; i++) { r.clock.fire(2_000); await go(r); }
+    expect(w.calls).toEqual(['add o/r#1']);
+    // The label is gone later: the work runs.
+    r.clock.fire(61_000);
+    (w.wip as { ensure: unknown }).ensure = async () => ({ added: true });
+    await go(r);
+    expect(r.fx.started).toHaveLength(1);
+  });
+  // @req FR:reactor/sweep-driver/wip.fail
+  it('never fails or blocks a run when the label cannot be added, logs driver.wip, and writes one History note', async () => {
+    const w = wipRig({ addFails: true });
+    const r = rig({ wip: w.wip });
+    r.driver.start();
+    queue(r, 'o/r#1', 'review');
+    await go(r);
+    expect(r.fx.started).toHaveLength(1);
+    expect(r.logs.some(([e]) => e === 'driver.wip')).toBe(true);
+    expect(r.driver.view().notes!.filter((n) => n.action === 'wip')).toHaveLength(1);
+    r.fx.started[0]!.finish({ status: 'done' });
+    await flush();
+    expect(w.calls).toEqual(['add o/r#1']);
+    expect(r.registry.list()[0]!.status).toBe('done');
+  });
+  // @req FR:reactor/sweep-driver/wip.fail
+  // @req FR:reactor/sweep-driver/wip.survive
+  it('ends a run done when the label cannot be removed, keeps the record, and removes the label at the next start', async () => {
+    const w = wipRig({ dropFails: true });
+    const r = rig({ wip: w.wip });
+    r.driver.start();
+    queue(r, 'o/r#1', 'review');
+    await go(r);
+    r.fx.started[0]!.finish({ status: 'done' });
+    await flush();
+    expect(r.registry.list()[0]).toMatchObject({ status: 'done', wip: 'Status: WIP' });
+    expect(r.logs.some(([e]) => e === 'driver.wip')).toBe(true);
+    // A later host starts: the run is gone, so the label Reactor added goes.
+    const ok = wipRig();
+    const r2 = rig({ wip: ok.wip });
+    r2.registry.start({ key: 'o/r#1', kind: 'review', backend: 'cli' });
+    const id = r2.registry.list()[0]!.id;
+    r2.registry.update(id, { wip: 'Status: WIP' });
+    r2.registry.finish(id, 'failed');
+    r2.driver.start();
+    await flush();
+    expect(ok.calls).toEqual(['drop o/r#1']);
+    expect(r2.registry.get(id)!.wip).toBe('');
+  });
+  // @req FR:reactor/sweep-driver/wip.survive
+  it('keeps the label of a run let go at quit', async () => {
+    const w = wipRig();
+    const ex: SweepExecutor = { name: 'ui', canRun: () => true, run: (_w, ctx) => new Promise<Outcome>((ok) => { ctx.signal.addEventListener('abort', () => ok({ status: 'cancelled', detached: true }), { once: true }); ctx.spawned({ backend: 'cli', pid: 77 }); }) };
+    const r = rig({ wip: w.wip, executors: [ex] });
+    r.driver.start();
+    queue(r, 'o/r#1', 'review');
+    await go(r);
+    await r.driver.stop();
+    expect(w.calls).toEqual(['add o/r#1']);
+    expect(r.registry.list()[0]!.wip).toBe('Status: WIP');
+  });
+  // @req FR:reactor/sweep-driver/wip.end
+  it('leaves the label to another live run of Reactor on the PR, which takes it over', async () => {
+    const w = wipRig();
+    const r = rig({ wip: w.wip });
+    r.driver.start();
+    queue(r, 'o/r#1', 'review');
+    await go(r);
+    const other = r.registry.start({ key: 'o/r#1', kind: 'update-status', backend: 'cli' });
+    r.fx.started[0]!.finish({ status: 'done' });
+    await flush();
+    expect(w.calls).toEqual(['add o/r#1']);
+    expect(r.registry.get(other.id)!.wip).toBe('Status: WIP');
+  });
+  // @req FR:reactor/sweep-driver/wip.end
+  it('removes the label before the run counts as handled, so the removal is not a change of the PR', async () => {
+    const order: string[] = [];
+    const w = wipRig();
+    const drop = w.wip.drop;
+    w.wip.drop = async (k: string) => { order.push('drop'); await drop(k); };
+    const auto = { pending: () => [], started: () => undefined, ended: () => undefined, handled: () => { order.push('handled'); } };
+    const r = rig({ wip: w.wip, auto });
+    r.driver.start();
+    queue(r, 'o/r#1', 'review');
+    await go(r);
+    r.fx.started[0]!.finish({ status: 'done' });
+    await flush();
+    expect(order).toEqual(['drop', 'handled']);
   });
 });

@@ -16,7 +16,7 @@ let host: RunningHost | undefined;
 afterEach(async () => { await host?.close(); host = undefined; vi.useRealTimers(); });
 
 /** A writer that never reaches GitHub: every call is a spy. */
-const stubWriter = (over: Partial<Record<'approve' | 'markReady' | 'requestChanges' | 'setLabel' | 'repoInfo' | 'authored', unknown>> = {}) => {
+const stubWriter = (over: Partial<Record<'approve' | 'markReady' | 'ensureLabel' | 'requestChanges' | 'setLabel' | 'repoInfo' | 'authored', unknown>> = {}) => {
   const w = {
     approve: vi.fn(async () => undefined),
     setLabel: vi.fn(async (_r: string, _n: number, kind: string, op?: string) => ({ label: `L-${kind}`, added: op !== 'remove' })),
@@ -171,6 +171,22 @@ describe('act', () => {
     expect(dispatcher.list()).toHaveLength(1);
     await a.act('o/r#5', { kind: 'review' });
     expect(dispatcher.list()).toHaveLength(2);
+  });
+  // @req FR:reactor/sweep-driver/wip.start
+  // @req FR:reactor/sweep-driver/wip.end
+  // @req FR:reactor/sweep-driver/wip.cost
+  it('adds and drops a label for a run with no PR re-read, and answers whether Reactor added it', async () => {
+    const ensureLabel = vi.fn(async () => ({ label: 'WIP', added: true }));
+    const setLabel = vi.fn(async () => ({ label: 'WIP', added: false }));
+    const writer = stubWriter({ ensureLabel, setLabel });
+    const { a, refreshed } = make({ writer: async () => writer });
+    expect(await a.ensureLabel('o/r#4', 'WIP')).toEqual({ added: true });
+    expect(ensureLabel).toHaveBeenCalledWith('o/r', 4, 'WIP');
+    await a.dropLabel('o/r#4', 'WIP', { reread: false });
+    expect(setLabel).toHaveBeenCalledWith('o/r', 4, 'autopilot', 'remove', 'WIP');
+    expect(refreshed).toEqual([]);
+    await a.dropLabel('o/r#4', 'WIP');
+    expect(refreshed).toEqual(['o/r#4']);
   });
   // @req FR:reactor/actions/ready
   it('marks a draft PR ready through the writer, reads the PR again, and saves nothing', async () => {

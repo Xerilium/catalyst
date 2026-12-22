@@ -351,6 +351,8 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     acked: (key, text) => { ackStore(env).set(key, text); live.acked(key, text); void store.relist().catch(() => undefined); },
     registry, governor, sampler: mock ? mockSampler(env.REACTOR_MOCK_USAGE === 'real' ? { real: createSampler().usage } : {}) : createSampler(), values, clock, file: mock ? reactorPath('mock', 'driver.json') : undefined, log: write,
     blocked: () => (holder !== undefined ? `Another Reactor (process ${holder}) runs the sweep. Quit it to run the sweep here.` : undefined),
+    // Reactor owns the WIP label of a PR while an AI run works on it, with the owner's own token. @req FR:reactor/sweep-driver/wip
+    ...(mock ? {} : { wip: { label: () => wipLabelOf(env, appDir), ensure: (k: string) => actions.ensureLabel(k, wipLabelOf(env, appDir)), drop: async (k: string) => { await actions.dropLabel(k, wipLabelOf(env, appDir), { reread: false }); } } }),
     ...(mock ? {} : { reap: (pids: number[]) => reapOrphans(pids), adopt: (r: Run) => adoptRun(r), kill: (r: Run) => { if (r.pid !== undefined && (r.procStart === undefined || sameProcess((p) => processStart(p), r.pid, r.procStart))) killTree({ pid: r.pid, graceMs: 0 }); } }),
     check: () => last,
     verifier: placed,

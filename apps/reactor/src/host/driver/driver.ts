@@ -31,7 +31,7 @@ import { prLabel, repoLabel, settingName } from '@xerilium/catalyst-queue/settin
 import type { RuntimeChange } from '@xerilium/catalyst-queue/poll';
 import { cloudMax as cloudLimit } from './executor-cloud';
 import { cloudRoot, defaultCloudDir } from './cloud-dir';
-import { isFailed, type HistoryEntry, type AiActions, type Cleanup, type DriverState, type DriverView, type Hold, type Note, type Notice, type NoticeDetail, type FlyoutData, type LiveServerRow, type Idle, CAPACITY_SCOPES, type CapacityBox, type PausedBy, type Prompt, type Server, type Session, type Workspace, type Run, type RunKind, type RunStatus, type StopReport, type StopResult, type Usage, type CacheStat, runFacts } from './types';
+import { isActive, isFailed, type HistoryEntry, type AiActions, type Cleanup, type DriverState, type DriverView, type Hold, type Note, type Notice, type NoticeDetail, type FlyoutData, type LiveServerRow, type Idle, CAPACITY_SCOPES, type CapacityBox, type PausedBy, type Prompt, type Server, type Session, type Workspace, type Run, type RunKind, type RunStatus, type StopReport, type StopResult, type Usage, type CacheStat, runFacts } from './types';
 import type { RunHandle } from './runner';
 import { worktreeCapGB } from './worktree';
 
@@ -85,6 +85,11 @@ export interface DriverDeps {
   reap?: (pids: number[]) => void;
   /** Takes over a run an earlier host left, when its process still runs. @req FR:reactor/sweep-driver/run.survive */
   adopt?: (run: Run) => RunHandle | undefined;
+  /**
+   * The WIP label of a PR, which Reactor owns during an AI run. `ensure` answers whether it added the label; `drop` takes it off.
+   * @req FR:reactor/sweep-driver/wip
+   */
+  wip?: { label(): string; ensure(key: string): Promise<{ added: boolean }>; drop(key: string): Promise<void> };
   /** Kills the process tree of a run Reactor started, and nothing else. @req FR:reactor/sweep-driver/stop.all.force */
   kill?: (run: Run) => void;
   /** The cores and the memory of this machine in MB, to turn the figures of a run into a percent of the machine. */
@@ -760,7 +765,17 @@ export function createDriver(d: DriverDeps): Driver {
   };
 
 
-  const end = (w: Work, e: Entry, status: Exclude<RunStatus, 'starting' | 'running'>, error?: string, exitCode?: number, noRetry?: boolean, more: { setup?: SetupNeed; offerLocal?: boolean } = {}) => {
+  const end = (w: Work, e: Entry, status: Exclude<RunStatus, 'starting' | 'running'>, error?: string, exitCode?: number, noRetry?: boolean, more: { setup?: SetupNeed; offerLocal?: boolean; wipHeld?: boolean } = {}) => {
+    // A PR that has someone else's WIP label holds the work: no try, back to pending, and a wait that doubles. @req FR:reactor/sweep-driver/wip.held
+    if (more.wipHeld) {
+      const label = d.wip?.label() ?? 'WIP';
+      const n = (cancelledAt.get(w.id)?.n ?? 0) + 1;
+      cancelledAt.set(w.id, { until: clock.now() + Math.min(CANCEL_WAIT_MS * 2 ** (n - 1), 30 * 60_000), n, logged: false });
+      d.registry.finish(e.runId, 'cancelled', { error: `${prLabel(w.key, d.values()['queue.names'])} has the ${label} label, so no run started. It tries again later.` });
+      if (e.why !== 'shutdown' && !isAuto(w.id) && !w.id.startsWith('comment:') && !w.id.startsWith('status:')) d.dispatcher.release(w.id);
+      log('driver.wip', { key: w.key, request: w.id, run: e.runId, what: 'held by the WIP label' });
+      return;
+    }
     // A place that needs setup holds the work: no try, no breaker, back to pending; the next look raises the prompt. @req FR:reactor/sweep-driver/cloud.hold.start @req FR:reactor/sweep-driver/cloud.hold.breaker
     if (more.setup && status === 'failed') {
       d.registry.finish(e.runId, 'cancelled', { error: clip(promptText(repoLabel(more.setup.repo, d.values()['queue.names']), more.setup.missing))! });
@@ -957,6 +972,44 @@ export function createDriver(d: DriverDeps): Driver {
     emit();
   };
 
+  /** A label step that failed: the run goes on, with one warning in the log and in History. @req FR:reactor/sweep-driver/wip.fail */
+  const wipFailed = (key: string, what: string, x: unknown) => {
+    const cause = clip(x instanceof Error ? x.message : String(x));
+    log('driver.wip', { key, what, ...(cause ? { error: cause } : {}) });
+    const pr = key.includes('#');
+    addNote({ key, kind: 'action', action: 'wip', outcome: 'failed', level: 'warning', text: `${prLabel(key, d.values()['queue.names'])}: ${what} failed${cause ? `: ${cause}` : ''}`, ...(cause ? { cause } : {}), ...(pr ? { repo: key.slice(0, key.indexOf('#')), number: Number(key.slice(key.indexOf('#') + 1)) } : {}) });
+  };
+
+  /**
+   * Adds the WIP label before an AI run. Answers true when the PR has the label and Reactor did not add it, so the run must not start.
+   * A failed add never blocks the run.
+   * @req FR:reactor/sweep-driver/wip.start
+   * @req FR:reactor/sweep-driver/wip.held
+   */
+  const wipOn = async (w: Work, e: Entry): Promise<boolean> => {
+    if (!d.wip || w.kind === 'update-status' || !w.key.includes('#')) return false;
+    try {
+      const r = await d.wip.ensure(w.key);
+      if (!r.added) return true;
+      d.registry.update(e.runId, { wip: d.wip.label() });
+    } catch (x) { wipFailed(w.key, `Adding the ${d.wip.label()} label`, x); }
+    return false;
+  };
+
+  /**
+   * Takes the WIP label off when this run added it and no other run of Reactor is live on the PR; another live run takes the label over.
+   * A failed removal keeps the record, so the next start tries again.
+   * @req FR:reactor/sweep-driver/wip.end
+   * @req FR:reactor/sweep-driver/wip.survive
+   */
+  const wipOff = async (runId: string): Promise<void> => {
+    const r = d.registry.get(runId);
+    if (!d.wip || !r?.wip) return;
+    const other = d.registry.active().find((x) => x.id !== runId && x.kind !== 'server' && x.key.toLowerCase() === r.key.toLowerCase());
+    if (other) { d.registry.update(other.id, { wip: r.wip }); d.registry.update(runId, { wip: '' }); return; }
+    try { await d.wip.drop(r.key); d.registry.update(runId, { wip: '' }); } catch (x) { wipFailed(r.key, `Removing the ${r.wip} label`, x); }
+  };
+
   const execute = async (w: Work, ex: SweepExecutor, e: Entry): Promise<void> => {
     // @req FR:reactor/sweep-driver/cloud.track.timeout
     // A cloud run past its wall clock ends only its tracking. A run on this Mac is never stopped by Reactor and gets no notice: a slow run is normal, and the owner may stop it. @req FR:reactor/sweep-driver/run.timeout.flag
@@ -972,6 +1025,8 @@ export function createDriver(d: DriverDeps): Driver {
     let more: { setup?: SetupNeed; offerLocal?: boolean } = {};
     let noCatalyst: Outcome['noCatalyst'];
     let detached = false;
+    // A PR with a WIP label of someone else is not worked on: the work goes back to pending and waits. @req FR:reactor/sweep-driver/wip.held
+    if (await wipOn(w, e)) { stopTimer(); end(w, e, 'failed', undefined, undefined, undefined, { wipHeld: true }); return; }
     try {
       let out: Outcome;
       // The context of the PR goes in the prompt; a run on this Mac may resume its session. @req FR:reactor/sweep-driver/context.prompt @req FR:reactor/sweep-driver/context.resume
@@ -1041,6 +1096,8 @@ export function createDriver(d: DriverDeps): Driver {
     // A run let go at quit keeps working: the registry keeps it active, and the next host adopts it. @req FR:reactor/sweep-driver/run.survive
     if (detached && e.why === 'shutdown') { log('driver.detached', { key: w.key, request: w.id, run: e.runId }); return; }
     if (w.kind === 'update-status' && status !== 'done' && status !== 'cancelled') statusFailed(w, error, output);
+    // The label goes before the run counts as handled, so its removal is no change of the PR. @req FR:reactor/sweep-driver/wip.end
+    await wipOff(e.runId);
     end(w, e, status, error, exitCode, noRetry, more);
   };
 
@@ -1061,7 +1118,8 @@ export function createDriver(d: DriverDeps): Driver {
       const status = res.cancelled || e.ac.signal.aborted ? 'cancelled' : res.ok ? 'done' : 'failed';
       if (res.sessionId) d.registry.update(r.id, { sessionId: res.sessionId });
       if (status === 'done') after(w, { status: 'done', ...(res.report ? { report: res.report } : {}), ...(res.sessionId ? { sessionId: res.sessionId } : {}) });
-      end(w, e, status, res.error, res.exitCode);
+      // The label an earlier host added for this run goes when the run ends. @req FR:reactor/sweep-driver/wip.survive
+      return wipOff(r.id).then(() => end(w, e, status, res.error, res.exitCode));
     }).catch((x: unknown) => { d.registry.finish(r.id, 'failed'); log('driver.failure', { key: r.key, run: r.id, error: x instanceof Error ? x.message : String(x) }); }).finally(() => { inflight.delete(keyOf(r.key, r.kind)); entries.delete(r.id); emit(); if (!stopped) void api.tick(); });
   };
 
@@ -1080,7 +1138,7 @@ export function createDriver(d: DriverDeps): Driver {
     const e: Entry = { runId: run.id, key: w.key, runKind: rk, ac: new AbortController(), request: w.id, done: Promise.resolve() };
     inflight.set(keyOf(w.key, rk), e);
     entries.set(run.id, e);
-    e.done = execute(w, ex, e).catch((x: unknown) => { d.registry.finish(run.id, 'failed'); log('driver.failure', { key: w.key, request: w.id, error: x instanceof Error ? x.message : String(x) }); }).finally(() => {
+    e.done = execute(w, ex, e).catch((x: unknown) => { d.registry.finish(run.id, 'failed'); log('driver.failure', { key: w.key, request: w.id, error: x instanceof Error ? x.message : String(x) }); }).then(() => { const r = d.registry.get(run.id); return r && !isActive(r) ? wipOff(run.id) : undefined; }).finally(() => {
       inflight.delete(keyOf(w.key, rk));
       entries.delete(run.id);
       emit();
@@ -1378,6 +1436,8 @@ export function createDriver(d: DriverDeps): Driver {
       const left = d.registry.active().filter((r) => !kept.has(r.id) && !r.outFile).map((r) => r.pid).filter((p): p is number => p !== undefined);
       if (left.length && d.reap) { try { d.reap(left); } catch (x) { log('driver.failure', { error: x instanceof Error ? x.message : String(x) }); } log('driver.orphans', { pids: left.length }); }
       const stale = d.registry.reconcile(kept);
+      // The label Reactor added for a run that is gone goes now. @req FR:reactor/sweep-driver/wip.survive
+      for (const r of d.registry.list()) if (r.wip && !isActive(r)) void wipOff(r.id).catch(() => undefined);
       const back = d.dispatcher.reclaim(keptRequests);
       if (stale.length || back.length) log('driver.reconcile', { runs: stale.length, requests: back.length });
       stops = [clock.every(() => void api.tick(), TICK_MS), clock.every(() => void api.sample(), SAMPLE_MS), clock.every(() => { logQueue(); }, SNAPSHOT_MS), ...(d.memory ? [clock.every(() => d.memory!.sample(), STEP_MS)] : [])];

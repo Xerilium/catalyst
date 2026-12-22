@@ -101,6 +101,8 @@ export function buildPrompt(w: Work): string {
     'You MUST NOT merge the PR by hand, mark it Ready, or add or remove any label (Autopilot, Ready, and "Needs: Review" included). Do not push to main.',
     // A resolve run leaves the push to Reactor, which checks the rebase first. @req FR:reactor/sweep-driver/prep.resolve.verify
     ...(w.resolve ? [] : ['You may push the PR branch with --force-with-lease after a rebase, and never with a plain --force.']),
+    // @req FR:reactor/sweep-driver/wip.prompt
+    'Reactor manages the WIP label. Do not add or remove it; skip any WIP step.',
     `End each commit message you write with this trailer line: ${REACTOR_TRAILER}. When a Catalyst playbook adds a plain "Co-authored-by: Catalyst AI" line, put this line in its place, so the commit has one.`,
     'Reactor takes every merge step itself. When you finish, stop and say what you did in a few lines.',
     'End your report with the headings Decisions, Open threads, and Follow-ups, each with a bullet list or "None". Reactor saves them to the PR context.',

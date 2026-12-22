@@ -79,6 +79,13 @@ describe('prompt and env', () => {
     expect(buildPrompt({ id: 'w', key: 'o/r#5', kind: 'assist', repoClass: 'other', at: 'x' })).toContain('--force-with-lease');
     expect(buildPrompt({ id: 'w', key: 'o/r#5', kind: 'assist', repoClass: 'other', at: 'x', resolve: ['a.ts'] })).not.toContain('--force-with-lease');
   });
+  // @req FR:reactor/sweep-driver/wip.prompt
+  it('tells every kind of run that Reactor manages the WIP label', () => {
+    for (const kind of ['review', 'assist', 'comment', 'sweep'] as const) {
+      expect(buildPrompt({ id: 'w', key: 'o/r#5', kind, repoClass: 'other', at: 'x' }), kind).toContain('Reactor manages the WIP label. Do not add or remove it; skip any WIP step.');
+    }
+    expect(buildPrompt({ id: 'w', key: 'o/r#5', kind: 'assist', repoClass: 'other', at: 'x', resolve: ['a.ts'] })).toContain('Reactor manages the WIP label.');
+  });
   // @req FR:reactor/sweep-driver/run.trailer
   it('tells each run, on this Mac and in the cloud, to end its commits with the one Reactor trailer', () => {
     const p = buildPrompt({ id: 'w', key: 'o/r#5', kind: 'assist', repoClass: 'other', at: 'x' });

@@ -28,7 +28,9 @@ export interface Actions {
   /** Clears a saved snooze or queued request. */
   clearAction(key: string): void;
   /** Takes a label off a PR by its name, through the same safe write; no error when the PR lacks it. @req FR:reactor/sweep-driver/stale.wip */
-  dropLabel(key: string, label: string): Promise<boolean>;
+  dropLabel(key: string, label: string, o?: { reread?: boolean }): Promise<boolean>;
+  /** Adds a label to a PR with no PR re-read, and says whether it was added (false when the PR had it). Never creates the label. @req FR:reactor/sweep-driver/wip.start */
+  ensureLabel(key: string, label: string): Promise<{ added: boolean }>;
   setComment(key: string, body: unknown): PrSavedComment;
   clearComment(key: string): void;
   subscribe(fn: () => void): () => void;
@@ -271,10 +273,15 @@ export function createActions({ file, now = () => new Date(), writer, dispatcher
         throw new ActionError(400, 'That is not an action.');
       } finally { busy.delete(key); }
     },
-    async dropLabel(key, label) {
+    async ensureLabel(key, label) {
       keyed(key);
       const [repo = '', n = ''] = key.split('#');
-      try { const r = await (await signedIn()).setLabel(repo, Number(n), 'autopilot', 'remove', label); await reread(key); return !r.added; } catch (e) { throw e instanceof WriteError ? new ActionError(statusOf(e), e.message) : e; }
+      try { const r = await (await signedIn()).ensureLabel(repo, Number(n), label); return { added: r.added }; } catch (e) { throw e instanceof WriteError ? new ActionError(statusOf(e), e.message) : e; }
+    },
+    async dropLabel(key, label, o) {
+      keyed(key);
+      const [repo = '', n = ''] = key.split('#');
+      try { const r = await (await signedIn()).setLabel(repo, Number(n), 'autopilot', 'remove', label); if (o?.reread !== false) await reread(key); return !r.added; } catch (e) { throw e instanceof WriteError ? new ActionError(statusOf(e), e.message) : e; }
     },
     clearAction(key) {
       keyed(key);
