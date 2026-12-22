@@ -142,7 +142,7 @@ describe('pane view layer', () => {
     const server = views[1]!;
     const a = server.open!({ url: 'https://login.microsoftonline.com/t/oauth2/v2.0/authorize' });
     expect(a.action).toBe('allow');
-    expect(a.overrideBrowserWindowOptions!.webPreferences.partition).toBe('reactor-server');
+    expect(a.overrideBrowserWindowOptions!.webPreferences.partition).toBe('persist:reactor-server');
     expect(server.open!({ url: 'about:blank' }).action).toBe('allow');
     expect(server.open!({ url: 'https://evil.example/' }).action).toBe('deny');
     // A frame, a popup, and a redirect to the sign-in host are not stopped.

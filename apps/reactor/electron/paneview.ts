@@ -10,7 +10,7 @@ import { MAX_HOSTS, forwardedKey, PANE_PARTITION, missingNotice, noticeFor, pane
 
 const ZOOM_STEP = 0.5;
 /** The Server tab's own session, apart from the GitHub pane and the board, kept for the run. */
-const SERVER_PARTITION = 'reactor-server';
+const SERVER_PARTITION = 'persist:reactor-server';
 /** Keys the page keeps for the pane: it gets them back, so one key map serves both. */
 
 /**
