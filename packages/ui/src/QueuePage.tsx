@@ -704,7 +704,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
         });
   // Queued for AI holds real subgroups, each collapsible like the others. @req FR:reactor/board-page/open.groups.pending.subs
   const queuedGroup = (g: { id: GroupId; rows: QueueRow[] }, title?: string, sub?: boolean) => (
-    <GroupSection key={g.id} id={g.id} parent={!sub} sub={sub} title={title} count={g.rows.filter((r) => isPendingRow(r, runningKeys)).length} isOpen={isOpen(ps.open ?? {}, g.id, layout)}
+    <GroupSection key={g.id} id={g.id} parent={!sub} sub={sub} title={title} count={g.rows.filter((r) => !r.detail?.queued?.idle).length} isOpen={isOpen(ps.open ?? {}, g.id, layout)}
       onToggle={() => navPatch({ open: { ...ps.open, [g.id]: !isOpen(ps.open ?? {}, g.id, layout) } })}>
       {QUEUED_SUBS.map((s) => {
         const rows = g.rows.filter((r) => (r.detail?.queued?.sub ?? 'queued') === s);

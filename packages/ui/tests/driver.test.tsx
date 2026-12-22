@@ -2065,7 +2065,7 @@ describe('the counts of Queued for AI', () => {
   ];
   const queue = { at, totals: { inProgress: 3, pending: 4, total: 7 }, counts: { running: 3, runningAi: 0, queuedRequests: 0, worklist: 0, parked: 0, groups: {} }, items: [1, 2, 3].map((n) => ({ key: `acme/app#${n}`, kind: 'status', source: 'check', state: 'running' })), sweepActive: [] };
   /** @req FR:reactor/board-page/open.groups.pending.counts */
-  it('counts the pending items like the nav: no idle PR and no running check, with idle rows kept and dimmed in their subgroup', async () => {
+  it('counts what is running or queued: no idle PR, with idle rows kept and dimmed in their subgroup', async () => {
     history.replaceState(null, '', '#/');
     const v = view({ queue, flyout: { nav: { active: 3, queued: 4 } } } as never);
     const d = drive(v);
@@ -2074,7 +2074,7 @@ describe('the counts of Queued for AI', () => {
     await ready();
     expect(queueTotals(v, 0).queued).toBe(4);
     const head = (await screen.findAllByRole('button')).find((b) => b.getAttribute('data-group') === 'pending')!;
-    expect(head.querySelector('.rx-gc')!.textContent).toBe(String(queueTotals(v, 0).queued));
+    expect(head.querySelector('.rx-gc')!.textContent).toBe(String(queueTotals(v, 0).queued + 3));
     const att = document.querySelector('section[data-group-id="pending:auto-attention"]')!;
     expect(att.querySelector('.rx-gc')!.textContent).toBe('0');
     expect(att.querySelector('.rx-gn')!.textContent).toContain('20 waiting for a change');
