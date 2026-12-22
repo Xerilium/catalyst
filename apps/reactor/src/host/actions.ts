@@ -232,6 +232,13 @@ export function createActions({ file, now = () => new Date(), writer, dispatcher
           if (!(obj(body) && body.confirm === true) && (await dep.draftReview(key))) throw new ActionError(409, `You have a draft review on ${at}. An AI run can change its comments and break where they attach. Confirm to run it anyway.`, { confirm: 'draft-review' });
           const w = await signedIn();
           let label: { label: string; added: boolean } | undefined;
+          // A draft never merges: the owner's Autopilot click takes it out of draft first, with the owner's token. A PR that is no draft skips this; a refusal stops before the label. @req FR:reactor/actions/autopilot.ready
+          let readied = false;
+          if (k === 'autopilot') {
+            try { await w.markReady(repo, n); readied = true; } catch (e) {
+              if (!(e instanceof WriteError && e.status === 409)) throw e instanceof WriteError ? new ActionError(e.status === 403 ? 403 : statusOf(e), `${e.message} Autopilot was not added.`) : e;
+            }
+          }
           if (k === 'autopilot') label = await w.setLabel(repo, n, 'autopilot', 'add', autopilotLabel()).catch((e: unknown) => { throw e instanceof WriteError ? new ActionError(statusOf(e), e.message) : e; });
           const dk: DispatchKind = k === 'autopilot' ? 'sweep' : (k as DispatchKind);
           const repoClass = repoClassOf(await w.repoInfo(repo));
@@ -241,7 +248,7 @@ export function createActions({ file, now = () => new Date(), writer, dispatcher
           const request = dispatcher.dispatch({ key, kind: dk, repoClass, ...(command ? { command } : {}) });
           setSaved({ key, kind: dk, at: now().toISOString() });
           if (label) await reread(key);
-          return { key, kind: k, request, ...(label ? { label: label.label, added: label.added } : {}), message: label ? `Added ${label.label} to ${at} and queued a sweep.` : `Queued ${A_AN[dk]} ${at}.` };
+          return { key, kind: k, request, ...(label ? { label: label.label, added: label.added } : {}), ...(readied ? { ready: true } : {}), message: label ? (readied ? `Marked ${at} ready, added ${label.label}, and queued a sweep.` : `Added ${label.label} to ${at} and queued a sweep.`) : `Queued ${A_AN[dk]} ${at}.` };
         }
         const w = await signedIn();
         try {

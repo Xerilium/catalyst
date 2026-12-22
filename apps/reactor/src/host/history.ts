@@ -47,7 +47,7 @@ export function withHistory(actions: Actions, h: History): Actions {
       const end = h.begin();
       try {
         const r = await actions.act(key, body);
-        h.record({ key, kind: 'action', action: kind, what, outcome: 'done' });
+        h.record({ key, kind: 'action', action: kind, what: (r as { ready?: boolean }).ready ? 'Mark ready and Autopilot label' : what, outcome: 'done' });
         return r;
       } catch (e) {
         h.record({ key, kind: 'action', action: kind, what, outcome: 'failed', cause: why(e) });

@@ -137,7 +137,7 @@ export interface DispatchRequest { id: string; key: string; kind: DispatchKind; 
  * What the host answers to an action: one plain line, and the details that apply.
  * @req FR:reactor/actions/set.result
  */
-export interface ActResult { key: string; kind: ActionKind; message: string; label?: string; added?: boolean; request?: DispatchRequest; until?: string; /** True when the host journaled the intent and works on it after this answer. @req FR:reactor/actions/intent */ pending?: boolean; /** The id of the journaled intent. */ intent?: string }
+export interface ActResult { key: string; kind: ActionKind; message: string; label?: string; added?: boolean; /** The action also took a draft out of draft first. @req FR:reactor/actions/autopilot.ready */ ready?: boolean; request?: DispatchRequest; until?: string; /** True when the host journaled the intent and works on it after this answer. @req FR:reactor/actions/intent */ pending?: boolean; /** The id of the journaled intent. */ intent?: string }
 /** @req FR:reactor/queue/$pr-action */
 export interface PrAction { key: string; kind: ActionKind; at: string; until?: string; error?: string }
 /** @req FR:reactor/queue/$pr-comment */

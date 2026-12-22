@@ -80,8 +80,9 @@ Project Maintainer needs one click to approve so that no agent is needed.
   - **FR:request-changes** (P1): Host MUST submit a separate Request changes review on `POST /api/actions/{key}` with `{kind: 'request-changes', body?}`, with the owner's own GitHub token, the body the owner confirmed or a default that names the earlier comments as the blocker; the page MUST ask the owner to confirm first, and Host MUST NOT hold the PR
   - **FR:ready** (P1): Host MUST mark a draft PR ready for review on `PUT /api/actions/{key}` with `{kind: 'ready'}`, with the owner's own GitHub token and no agent, answer `Marked {repo name} {n} ready for review.`, and read the PR again so the board moves it. It MUST refuse with 409 when the PR is not a draft, and with 403 and GitHub's plain reason when the owner cannot edit the PR. The page offers it only on a draft PR. Only an owner click starts it: no agent, no Auto-sweep run, and no queued request can
   - **FR:ready.history** (P1): Host MUST write one History entry for each `ready`, done or failed with its cause
+  - **FR:autopilot.ready** (P1): The owner's Autopilot action MUST take a draft PR out of draft first (the `ready` path, the owner's token, GraphQL) and then add the Autopilot label, because a draft never merges; a PR that is no draft (409) skips the first step, a refusal such as no right to edit (403) MUST stop the action with its reason and add no label, and the result `{ready: true}` and one History entry cover both steps; an agent and Auto-sweep never add the label or mark a PR ready
   - **FR:approve.review.own** (P2): Host MUST refuse with GitHub's plain reason when the owner cannot approve the PR, such as their own PR
-- **FR:approve.nomerge** (P1): Host MUST NOT merge, close, mark ready, or comment on a PR as part of an approval; `FR:ready` is its own action
+- **FR:approve.nomerge** (P1): Host MUST NOT merge, close, take a PR out of draft, or comment on a PR as part of an approval; `FR:ready` is its own action
   > - @req FR:reactor/queue-feed/private.write.allow
 
 ### FR:label: Set a label on a PR

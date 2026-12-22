@@ -22,6 +22,7 @@ const stubWriter = (over: Partial<Record<'approve' | 'markReady' | 'ensureLabel'
     setLabel: vi.fn(async (_r: string, _n: number, kind: string, op?: string) => ({ label: `L-${kind}`, added: op !== 'remove' })),
     repoInfo: vi.fn(async () => ({ catalyst: true, labels: {} })),
     authored: vi.fn(async () => false),
+    markReady: vi.fn(async () => { throw new WriteError(409, 'o/r #1 is not a draft.'); }),
     ...over,
   };
   return w as typeof w & GitHubWriter;
@@ -299,6 +300,27 @@ describe('act', () => {
     expect(writer.setLabel).toHaveBeenCalledWith('o/r', 11, 'autopilot', 'add', 'Custom AP');
     expect(r.message).toBe('Added L-autopilot to o/r #11 and queued a sweep.');
     expect(dispatcher.list().map((q) => q.kind)).toEqual(['sweep']);
+  });
+  // @req FR:reactor/actions/autopilot.ready
+  it('takes a draft out of draft before it adds the Autopilot label, and writes one result that says both', async () => {
+    const order: string[] = [];
+    const writer = stubWriter({ markReady: vi.fn(async () => { order.push('ready'); }), setLabel: vi.fn(async () => { order.push('label'); return { label: 'Autopilot', added: true }; }) });
+    const { a, dispatcher } = make({ writer: async () => writer });
+    const r = await a.act('o/r#12', { kind: 'autopilot' });
+    expect(order).toEqual(['ready', 'label']);
+    expect(r).toMatchObject({ ready: true, message: 'Marked o/r #12 ready, added Autopilot, and queued a sweep.' });
+    expect(dispatcher.list()).toHaveLength(1);
+  });
+  // @req FR:reactor/actions/autopilot.ready
+  it('skips the ready step for a PR that is no draft, and adds no label when the owner cannot edit the PR', async () => {
+    const a1 = make({ writer: async () => stubWriter() });
+    expect((await a1.a.act('o/r#13', { kind: 'autopilot' })).ready).toBeUndefined();
+    const setLabel = vi.fn(async () => ({ label: 'Autopilot', added: true }));
+    const writer = stubWriter({ setLabel, markReady: vi.fn(async () => { throw new WriteError(403, 'You cannot edit o/r #14, so you cannot mark it ready.'); }) });
+    const { a, dispatcher } = make({ writer: async () => writer });
+    await expect(a.act('o/r#14', { kind: 'autopilot' })).rejects.toMatchObject({ status: 403, message: 'You cannot edit o/r #14, so you cannot mark it ready. Autopilot was not added.' });
+    expect(setLabel).not.toHaveBeenCalled();
+    expect(dispatcher.list()).toHaveLength(0);
   });
   // @req FR:reactor/actions/set.kinds.autopilot
   it('refuses autopilot in a repo without the Autopilot label, and no other kind', async () => {
