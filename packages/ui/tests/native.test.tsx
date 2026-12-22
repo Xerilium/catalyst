@@ -239,8 +239,8 @@ describe('top bar', () => {
     expect(css).toMatch(/\.rx-head \{[^}]*-webkit-app-region: drag/);
     expect(css).toMatch(/\.rx-hrow \{[^}]*height: var\(--rx-hh\)/);
     expect(css).toMatch(/\.rx-head button[^{]*\{ -webkit-app-region: no-drag; \}/);
-    expect(css).toMatch(/html\[data-lights=on\] \.rx-head \.rx-hl \{ padding-inline-start: max\(0px, calc\(var\(--rx-lights\) - var\(--rx-rail-w, 0px\)\)\); \}/);
-    expect(css).toMatch(/html\[data-lights=on\] \{ --rx-lights: 78px; \}/);
+    expect(css).toMatch(/html\[data-lights=on\] \.rx-head \.rx-hl \{ padding-inline-start: max\(0px, calc\(var\(--rx-lights\) - var\(--gen-space-m\) - var\(--rx-rail-w, 0px\)\)\); \}/);
+    expect(css).toMatch(/html\[data-lights=on\] \{ --rx-lights: 80px; \}/);
     // The expanded nav (data-wide) sets its own start padding with a higher weight, so the lights rule must name it. @req FR:reactor/app/native.titlebar.lights
     expect(css).toMatch(/html\[data-lights=on\] \.rx-rail\[data-wide\] \.rx-rhead \{ padding-inline-start: var\(--rx-lights\); \}/);
     // The collapsed nav: the toggle starts at 80px, vertically centered, and the top bar clears it. @req FR:reactor/board-page/look.titlebar.collapsed
