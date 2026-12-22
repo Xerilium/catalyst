@@ -243,6 +243,9 @@ describe('top bar', () => {
     expect(css).toMatch(/html\[data-lights=on\] \{ --rx-lights: 78px; \}/);
     // The expanded nav (data-wide) sets its own start padding with a higher weight, so the lights rule must name it. @req FR:reactor/app/native.titlebar.lights
     expect(css).toMatch(/html\[data-lights=on\] \.rx-rail\[data-wide\] \.rx-rhead \{ padding-inline-start: var\(--rx-lights\); \}/);
+    // The collapsed nav: the toggle starts at 80px, vertically centered, and the top bar clears it. @req FR:reactor/board-page/look.titlebar.collapsed
+    expect(css).toMatch(/html\[data-lights=on\]\[data-nav=collapsed\] \.rx-rail \.rx-rhead > \* \{ position: fixed; inset-inline-start: 80px; top: 0; height: var\(--rx-hh\); display: flex; align-items: center;/);
+    expect(css).toMatch(/html\[data-lights=on\]\[data-nav=collapsed\] \.rx-head \.rx-hl \{ padding-inline-start: max\(0px, calc\(80px \+ 40px - var\(--rx-rail-w, 0px\)\)\); \}/);
     expect(css).toMatch(/html\[data-platform=win32\][^{]*\.rx-hr[^{]*\{ padding-inline-end: calc\(100vw - env\(titlebar-area-width/);
     expect(css).not.toMatch(/display-mode: fullscreen/);
     expect(css).not.toMatch(/\.rx-wtb/);

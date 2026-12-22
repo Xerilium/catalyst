@@ -215,6 +215,10 @@ html[data-lights=on] { --rx-lights: 78px; }
 html[data-lights=on] .rx-head .rx-hl { padding-inline-start: max(0px, calc(var(--rx-lights) - var(--rx-rail-w, 0px))); }
 /* The expanded nav sets its own padding with a higher weight; this rule must outweigh it. */
 html[data-lights=on] .rx-rail .rx-rhead, html[data-lights=on] .rx-rail[data-wide] .rx-rhead { padding-inline-start: var(--rx-lights); }
+/* A collapsed nav is 52px wide, narrower than the lights: its toggle starts after them, centered in the bar, and the top bar moves over to clear it. */
+html[data-lights=on][data-nav=collapsed] .rx-rail .rx-rhead { padding-inline-start: 0; }
+html[data-lights=on][data-nav=collapsed] .rx-rail .rx-rhead > * { position: fixed; inset-inline-start: 80px; top: 0; height: var(--rx-hh); display: flex; align-items: center; z-index: 2; }
+html[data-lights=on][data-nav=collapsed] .rx-head .rx-hl { padding-inline-start: max(0px, calc(80px + 40px - var(--rx-rail-w, 0px))); }
 html[data-platform=win32] .rx-shell:not([data-dock]) .rx-hr, html[data-platform=win32] .rx-shell[data-dock] .rx-tb { padding-inline-end: calc(100vw - env(titlebar-area-width, 100vw) + var(--gen-space-s)); }
 html[data-shell=native][data-platform=darwin] .rx-head, html[data-shell=native][data-platform=darwin] .rx-rail { background: transparent; }
 html[data-shell=native][data-platform=darwin] body, html[data-shell=native][data-platform=darwin] .rx-region { background: transparent; }

@@ -993,7 +993,7 @@ describe('action menu order', () => {
 });
 
 describe('traffic lights', () => {
-  afterEach(() => { delete document.documentElement.dataset.lights; });
+  afterEach(() => { delete document.documentElement.dataset.lights; delete document.documentElement.dataset.nav; });
   /**
    * @req FR:reactor/board-page/look.titlebar.toggle
    * @req FR:reactor/app/native.titlebar.lights
@@ -1004,6 +1004,7 @@ describe('traffic lights', () => {
     const { unmount } = render(<QueuePage host={mac.h} now={() => NOW} />);
     await ready();
     expect(document.documentElement.dataset.lights).toBe('on');
+    expect(['expanded', 'collapsed', 'hidden']).toContain(document.documentElement.dataset.nav);
     act(() => send(true));
     expect(document.documentElement.dataset.lights).toBeUndefined();
     act(() => send(false));

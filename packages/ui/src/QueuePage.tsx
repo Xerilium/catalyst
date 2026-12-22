@@ -264,6 +264,8 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     return () => { live = false; off?.(); };
   }, [host]);
   useEffect(() => { if (platform === 'darwin' && host.pane && !fullscreen) document.documentElement.dataset.lights = 'on'; else delete document.documentElement.dataset.lights; }, [platform, host, fullscreen]);
+  // The nav mode on the root: the collapsed nav is only 52px wide, so its toggle moves clear of the lights. @req FR:reactor/board-page/look.titlebar.collapsed
+  useEffect(() => { document.documentElement.dataset.nav = rail.mode; }, [rail.mode]);
   const openMenu = host.menu && platform === 'win32' ? () => host.menu!() : undefined;
   // Settings is a view in this window, in place of the board and the pane: @req FR:reactor/board-page/settings.@view
   // @req FR:reactor/board-page/settings.@page.open
