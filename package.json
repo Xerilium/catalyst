@@ -42,6 +42,7 @@
     "cli",
     "core",
     "playbooks",
+    "pr-state",
     "resources",
     "scripts/bootstrap.js",
     "skills",

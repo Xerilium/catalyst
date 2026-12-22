@@ -41,6 +41,8 @@ export { GitHubPRLocalCIAction } from './pr-local-ci-action';
 export { GitHubPRGatesAction } from './pr-gates-action';
 export { GitHubPRListAction } from './pr-list-action';
 export { GitHubCheckRunAction } from './check-run-action';
+export { GitHubPRStateGetAction } from './pr-state-get-action';
+export { GitHubPRStateSetAction } from './pr-state-set-action';
 
 /**
  * Configuration Interfaces
@@ -64,6 +66,8 @@ export type {
   GitHubPRGatesConfig,
   GitHubPRListConfig,
   GitHubCheckRunConfig,
+  GitHubPRStateGetConfig,
+  GitHubPRStateSetConfig,
   PRListItem,
   PRSnapshot,
   PRMergeResult,
