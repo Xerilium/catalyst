@@ -322,8 +322,20 @@ describe('assigning a PR', () => {
     await expect(no.w.assign('o/r', 5, ['dev'])).rejects.toMatchObject({ status: 403, message: expect.stringContaining('did not assign dev') });
   });
   it('lists the people a PR can go to and tells a bot author from a person', async () => {
-    const a = make({ 'GET /repos/o/r/assignees?per_page=100': { json: [{ login: 'a' }, { login: 'b' }] }, 'GET /repos/o/r/pulls/5': { json: { user: { login: 'dependabot[bot]', type: 'Bot' } } } });
+    const a = make({ 'GET /repos/o/r/assignees?per_page=100': { json: [{ login: 'a' }, { login: 'b' }] }, 'GET /repos/o/r/pulls/5': { json: { user: { login: 'dependabot[bot]', type: 'Bot' }, head: { repo: { full_name: 'o/r' } } } } });
     expect(await a.w.collaborators('o/r')).toEqual([{ login: 'a' }, { login: 'b' }]);
-    expect(await a.w.authoredBy('o/r', 5)).toEqual({ login: 'dependabot[bot]', bot: true });
+    expect(await a.w.authoredBy('o/r', 5)).toEqual({ login: 'dependabot[bot]', bot: true, fork: false });
+  });
+});
+
+// @req FR:reactor/actions/assign.fork
+describe('the branch of a PR', () => {
+  it('is a fork when its head repo is another repo or gone, and posts a comment for a bot command', async () => {
+    const x = fake({ 'GET /repos/o/r/pulls/6': { json: { user: { login: 'dev' }, head: { repo: { full_name: 'dev/r' } } } }, 'GET /repos/o/r/pulls/7': { json: { user: { login: 'dev' }, head: { repo: null } } }, 'POST /repos/o/r/issues/6/comments': {} });
+    const w = new GitHubWriter('tok', x.f);
+    expect((await w.authoredBy('o/r', 6)).fork).toBe(true);
+    expect((await w.authoredBy('o/r', 7)).fork).toBe(true);
+    await w.comment('o/r', 6, '@dependabot rebase');
+    expect(x.calls.at(-1)).toMatchObject({ method: 'POST', body: '{"body":"@dependabot rebase"}' });
   });
 });
