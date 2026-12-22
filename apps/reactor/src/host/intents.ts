@@ -59,7 +59,7 @@ export function workingOn(kind: string, op: string | undefined, label: string): 
   const off = op === 'remove';
   const flag: Record<string, string> = { live: 'Needs live test', blocker: 'Blocker', priority: 'Priority', stretch: 'Stretch' };
   const phrase = flag[kind] ? `${off ? 'removing' : 'adding'} the ${flag[kind]} label ${off ? 'from' : 'to'} ${label}`
-    : kind === 'approve' ? `approving ${label}` : kind === 'review' ? `asking for a review of ${label}` : kind === 'sweep' ? `asking for a sweep of ${label}`
+    : kind === 'approve' ? `approving ${label}` : kind === 'ready' ? `marking ${label} ready for review` : kind === 'review' ? `asking for a review of ${label}` : kind === 'sweep' ? `asking for a sweep of ${label}`
     : kind === 'assist' ? `asking for help with ${label}` : kind === 'autopilot' ? `${off ? 'turning off' : 'turning on'} Autopilot for ${label}` : kind === 'refresh' ? `reading ${label} again`
     : kind === 'done' ? `marking ${label} done` : `${kind} on ${label}`;
   return `Working on it: ${phrase}.`;

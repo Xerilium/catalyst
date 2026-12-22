@@ -32,7 +32,8 @@ describe('history of clicks', () => {
     const a = withHistory(base({ act: async (_k, b) => { if ((b as { kind: string }).kind === 'approve') throw new Error('Not allowed.'); return { message: 'ok' } as never; } }), h);
     await a.act('o/r#1', { kind: 'snooze' });
     await expect(a.act('o/r#1', { kind: 'approve' })).rejects.toThrow('Not allowed.');
+    await a.act('o/r#1', { kind: 'ready' });
     a.clearAction('o/r#1');
-    expect(sink.mock.calls.map((c) => [c[0].action, c[0].outcome, c[0].cause])).toEqual([['snooze', 'done', undefined], ['approve', 'failed', 'Not allowed.'], ['clear', 'done', undefined]]);
+    expect(sink.mock.calls.map((c) => [c[0].action, c[0].outcome, c[0].cause])).toEqual([['snooze', 'done', undefined], ['approve', 'failed', 'Not allowed.'], ['ready', 'done', undefined], ['clear', 'done', undefined]]);
   });
 });

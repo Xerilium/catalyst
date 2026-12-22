@@ -5,7 +5,7 @@
 import { execFileSync, spawn as nodeSpawn } from 'node:child_process';
 import { mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { agentError, killTree, readFrom, streamParser, type RunHandle, type RunResult } from './runner';
+import { agentError, killTree, readFrom, refusedError, streamParser, type RunHandle, type RunResult } from './runner';
 import type { Run } from './types';
 
 /** The start time of a pid in ms since the epoch, or undefined when no such process runs. */
@@ -70,6 +70,7 @@ export function adoptRun(run: Run, { startOf = (p) => processStart(p), read = re
     const s = parser.s;
     if (cancelled) settle({ ok: false, cancelled: true });
     // No exit code is known for a process another host started: a result that is not an error means it ended well.
+    else if (s.isError === false && s.denied.length) settle({ ok: false, error: refusedError(s)!, retryable: false });
     else if (s.isError === false) settle({ ok: true, ...(s.session ? { sessionId: s.session } : {}), ...(s.answer.trim() ? { report: s.answer.trim() } : {}) });
     else settle({ ok: false, error: s.isError ? (s.why.trim() ? `The agent reported an error: ${s.why.trim()}` : agentError(s.listed || s.err)) : 'The run ended while Reactor was closed, with no result.', retryable: s.isError !== true });
   }, 1000);

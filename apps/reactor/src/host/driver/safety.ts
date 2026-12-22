@@ -6,22 +6,39 @@ import { stepsTask } from './steps';
 import type { Work } from './executor';
 import { causeOf } from './errors';
 
-/** The steps a run never takes. The owner's own deny list adds to these. @req FR:reactor/sweep-driver/switch.never.tools */
+/**
+ * The steps a run never takes. The owner's own deny list adds to these.
+ * The guard hook is the exact check. These are patterns of the tool list, a hint to the agent:
+ * a `--force *` pattern needs a space after the flag, so it does not match `--force-with-lease`, which a rebase needs.
+ * @req FR:reactor/sweep-driver/switch.never.tools
+ */
 export const DEFAULT_DENY: string[] = [
   'Bash(gh pr merge:*)',
-  'Bash(git push origin main:*)', 'Bash(git push origin master:*)', 'Bash(git push origin HEAD:main:*)', 'Bash(git push origin HEAD:master:*)', 'Bash(git push --force:*)',
-  'Bash(gh pr ready:*)', 'Bash(gh pr close:*)',
-  // `gh pr edit` and `gh label` can add the Autopilot, Ready, or `Needs: Review` label; `gh api` can do the same and merge, and no pattern limits it to reads.
-  'Bash(gh pr edit:*)', 'Bash(gh issue edit:*)', 'Bash(gh label:*)', 'Bash(gh api:*)',
+  // Any push to main or master, in each form and with any flag, the lease forms too.
+  'Bash(git push origin main:*)', 'Bash(git push origin master:*)', 'Bash(git push origin HEAD:main:*)', 'Bash(git push origin HEAD:master:*)',
+  'Bash(git push * main)', 'Bash(git push * master)', 'Bash(git push * HEAD:main)', 'Bash(git push * HEAD:master)', 'Bash(git push * main *)', 'Bash(git push * master *)',
+  // A plain force push. `git push --force-with-lease` to the branch of the PR is allowed.
+  'Bash(git push --force)', 'Bash(git push --force *)', 'Bash(git push -f)', 'Bash(git push -f *)', 'Bash(git push * --force)', 'Bash(git push * --force *)', 'Bash(git push * -f)', 'Bash(git push * -f *)',
+  // The agent never marks a PR Ready; Reactor does, when the owner asks.
+  'Bash(gh pr ready:*)',
+  // A PR or issue edit may change text, but a label change goes through Reactor.
+  'Bash(gh pr edit --add-label*)', 'Bash(gh pr edit * --add-label*)', 'Bash(gh pr edit --remove-label*)', 'Bash(gh pr edit * --remove-label*)',
+  'Bash(gh issue edit --add-label*)', 'Bash(gh issue edit * --add-label*)', 'Bash(gh issue edit --remove-label*)', 'Bash(gh issue edit * --remove-label*)',
+  'Bash(gh label create:*)', 'Bash(gh label edit:*)', 'Bash(gh label delete:*)', 'Bash(gh label clone:*)',
+  // `gh api` can add a label and merge, and no pattern limits it to reads yet.
+  'Bash(gh api:*)',
   // The merge playbook merges with no Autopilot check; the only merge is `npx catalyst pr`. @req FR:reactor/sweep-driver/merge
   'Bash(npx catalyst run merge-pull-request:*)', 'Bash(catalyst run merge-pull-request:*)', 'Bash(npx @xerilium/catalyst run merge-pull-request:*)',
 ];
 
-/** @req FR:reactor/sweep-driver/merge.allow */
+/**
+ * Every git command and the common read tools. The deny list holds the git and gh steps that are not safe.
+ * @req FR:reactor/sweep-driver/merge.allow
+ */
 export const DEFAULT_ALLOW: string[] = [
   'Read', 'Glob', 'Grep', 'Edit', 'Write',
-  'Bash(git status:*)', 'Bash(git diff:*)', 'Bash(git log:*)', 'Bash(git add:*)', 'Bash(git commit:*)', 'Bash(git fetch:*)', 'Bash(git checkout:*)', 'Bash(git switch:*)', 'Bash(git push:*)',
-  'Bash(gh pr view:*)', 'Bash(gh pr diff:*)', 'Bash(gh pr checks:*)', 'Bash(gh pr checkout:*)', 'Bash(gh pr comment:*)', 'Bash(gh repo clone:*)',
+  'Bash(git:*)', 'Bash(ls:*)', 'Bash(cat:*)', 'Bash(find:*)', 'Bash(head:*)', 'Bash(tail:*)', 'Bash(wc:*)', 'Bash(diff:*)',
+  'Bash(gh pr view:*)', 'Bash(gh pr diff:*)', 'Bash(gh pr checks:*)', 'Bash(gh pr checkout:*)', 'Bash(gh pr comment:*)', 'Bash(gh pr list:*)', 'Bash(gh pr edit:*)', 'Bash(gh pr close:*)', 'Bash(gh issue edit:*)', 'Bash(gh label list:*)', 'Bash(gh repo clone:*)',
   'Bash(npx catalyst pr:*)',
   'Bash(npx catalyst:*)', 'Bash(npm test:*)', 'Bash(npm run:*)', 'Bash(pnpm:*)',
 ];
@@ -78,7 +95,9 @@ export function buildPrompt(w: Work): string {
     ...contextLines(w),
     '',
     `Work only on ${w.key}, in your own working folder.`,
-    'You MUST NOT merge the PR by hand, mark it Ready, close it, or add or remove any label (Autopilot, Ready, and "Needs: Review" included). Do not push to main.',
+    'You MUST NOT merge the PR by hand, mark it Ready, or add or remove any label (Autopilot, Ready, and "Needs: Review" included). Do not push to main.',
+    // A resolve run leaves the push to Reactor, which checks the rebase first. @req FR:reactor/sweep-driver/prep.resolve.verify
+    ...(w.resolve ? [] : ['You may push the PR branch with --force-with-lease after a rebase, and never with a plain --force.']),
     `End each commit message you write with this trailer line: ${REACTOR_TRAILER}. When a Catalyst playbook adds a plain "Co-authored-by: Catalyst AI" line, put this line in its place, so the commit has one.`,
     'Reactor takes every merge step itself. When you finish, stop and say what you did in a few lines.',
     'End your report with the headings Decisions, Open threads, and Follow-ups, each with a bullet list or "None". Reactor saves them to the PR context.',

@@ -16,14 +16,26 @@ const merger = (f: PrFacts, run: (cmd: string, args: string[], env: NodeJS.Proce
 
 describe('safety lists', () => {
   // @req FR:reactor/sweep-driver/switch.never.tools
-  it('denies merge, push to main, ready, close, and label writes by default', () => {
+  it('denies merge, push to main, ready, label writes, gh api, and the merge playbook by default', () => {
     const d = DEFAULT_DENY.join('\n');
-    for (const s of ['gh pr merge', 'git push origin main', 'gh pr ready', 'gh pr close', 'gh pr edit', 'gh label', 'npx catalyst run merge-pull-request']) expect(d).toContain(s);
+    for (const s of ['gh pr merge', 'git push origin main', 'gh pr ready', 'gh label create', 'gh label delete', 'gh api', 'npx catalyst run merge-pull-request']) expect(d).toContain(s);
+    for (const s of ['--add-label', '--remove-label']) expect(DEFAULT_DENY.filter((x) => x.includes(s) && x.includes('gh pr edit')).length).toBeGreaterThan(0);
+  });
+  // @req FR:reactor/sweep-driver/switch.never.tools
+  // @req FR:reactor/sweep-driver/merge.allow
+  it('allows every git command, the read tools, close, PR and issue edit, and label list; the lease push is not denied', () => {
+    for (const a of ['Bash(git:*)', 'Bash(ls:*)', 'Bash(cat:*)', 'Bash(find:*)', 'Bash(head:*)', 'Bash(tail:*)', 'Bash(wc:*)', 'Bash(diff:*)', 'Bash(gh pr close:*)', 'Bash(gh pr edit:*)', 'Bash(gh issue edit:*)', 'Bash(gh label list:*)']) expect(DEFAULT_ALLOW, a).toContain(a);
+    expect(DEFAULT_ALLOW).not.toContain('Bash(git status:*)');
+    // A prefix deny of `git push --force` also matched `--force-with-lease`, so it is gone; the word forms stay.
+    expect(DEFAULT_DENY).not.toContain('Bash(git push --force:*)');
+    for (const d of ['Bash(git push --force *)', 'Bash(git push -f *)', 'Bash(git push * --force *)', 'Bash(git push * -f *)']) expect(DEFAULT_DENY).toContain(d);
+    for (const d of ['Bash(git push * main)', 'Bash(git push * master)', 'Bash(git push * HEAD:main)', 'Bash(git push * HEAD:master)', 'Bash(git push origin HEAD:main:*)']) expect(DEFAULT_DENY).toContain(d);
+    for (const d of ['Bash(gh pr close:*)', 'Bash(gh pr edit:*)', 'Bash(gh issue edit:*)', 'Bash(gh label:*)']) expect(DEFAULT_DENY).not.toContain(d);
   });
   // @req FR:reactor/sweep-driver/switch.never.writer
   it('leaves approve and label writes to the host writer: no default allow entry can do either', () => {
     const a = DEFAULT_ALLOW.join('\n');
-    for (const s of ['gh pr review', 'gh pr edit', 'gh label', 'gh api', 'gh pr merge']) expect(a).not.toContain(s);
+    for (const s of ['gh pr review', 'gh label create', 'gh api', 'gh pr merge', 'gh pr ready']) expect(a).not.toContain(s);
   });
   // @req FR:reactor/sweep-driver/merge.noshim
   it('blocks no gh process: the deny list is tool patterns and the merge step passes the env on unchanged', async () => {
@@ -54,10 +66,15 @@ describe('prompt and env', () => {
   // @req FR:reactor/sweep-driver/run.comment
   it('forbids the steps, names the PR, and carries a comment as context', () => {
     const p = buildPrompt({ id: 'w', key: 'o/r#5', kind: 'assist', repoClass: 'other', at: 'x', comment: 'Please fix the typo.' });
-    for (const s of ['merge', 'ready', 'close', 'label']) expect(p.toLowerCase()).toContain(s);
+    for (const s of ['merge', 'ready', 'label']) expect(p.toLowerCase()).toContain(s);
     expect(p).toContain('o/r#5');
     expect(p).toContain('Please fix the typo.');
     expect(buildPrompt({ id: 'w', key: 'o/r#5', kind: 'review', repoClass: 'catalyst', command: '/catalyst:pr-review 5', at: 'x' })).toContain('/catalyst:pr-review 5');
+  });
+  // @req FR:reactor/sweep-driver/switch.never.prompt
+  it('lets a run push its PR branch with a lease, except a resolve run, which leaves the push to Reactor', () => {
+    expect(buildPrompt({ id: 'w', key: 'o/r#5', kind: 'assist', repoClass: 'other', at: 'x' })).toContain('--force-with-lease');
+    expect(buildPrompt({ id: 'w', key: 'o/r#5', kind: 'assist', repoClass: 'other', at: 'x', resolve: ['a.ts'] })).not.toContain('--force-with-lease');
   });
   // @req FR:reactor/sweep-driver/run.trailer
   it('tells each run, on this Mac and in the cloud, to end its commits with the one Reactor trailer', () => {

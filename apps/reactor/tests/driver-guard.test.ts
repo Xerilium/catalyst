@@ -12,10 +12,24 @@ describe('agent guard', () => {
   // @req FR:reactor/sweep-driver/switch.never.tools
   it('refuses merge, ready, close, label, API, merge-playbook, and push-to-main steps anywhere in a command', () => {
     for (const c of [
-      'gh pr merge 5 --squash', 'cd x && gh  pr merge 5', 'gh pr ready 5', 'gh pr close 5', 'gh pr edit 5 --add-label Autopilot', 'gh label create x',
+      'gh pr merge 5 --squash', 'cd x && gh  pr merge 5', 'gh pr ready 5', 'gh pr edit 5 --add-label Autopilot', 'gh pr edit 5 --remove-label=Ready', 'gh issue edit 5 --add-label x', 'gh label create x', 'gh label delete x',
       'gh api -X PUT repos/o/r/pulls/5/merge', 'curl -X PUT https://api.github.com/repos/o/r/pulls/5/merge', 'npx catalyst run merge-pull-request --input pr-number=5',
       'git push origin main', 'git push origin HEAD:main', 'git push --force origin feat', 'git push -f', 'git push origin +feat',
+      'git push --force-with-lease origin HEAD:main', 'git push --force-with-lease origin HEAD:refs/heads/master', 'git push --force-with-lease origin main',
     ]) expect(checkCommand(c, none), c).toBeDefined();
+  });
+  // @req FR:reactor/sweep-driver/switch.never.tools
+  it('lets a run push its own branch with a lease, which a rebase needs, and refuses a plain force push', () => {
+    for (const c of ['git push --force-with-lease', 'git push --force-with-lease origin feat/x', 'git push origin feat/x --force-with-lease', 'git push --force-with-lease=feat/x:abc123 origin feat/x', 'git push --force-with-lease --force-if-includes origin HEAD']) expect(checkCommand(c, none), c).toBeUndefined();
+    for (const c of ['git push --force', 'git push origin feat --force', 'git push -f origin feat', 'git push origin +feat']) expect(checkCommand(c, none), c).toMatch(/force/);
+  });
+  // @req FR:reactor/sweep-driver/switch.never.tools
+  it('lets a run close a PR, edit its text, edit an issue, and list labels', () => {
+    for (const c of ['gh pr close 5 --comment "no"', 'gh pr edit 5 --title "x" --body "y"', 'gh issue edit 7 --body "z"', 'gh label list', 'gh label list --json name']) expect(checkCommand(c, none), c).toBeUndefined();
+  });
+  // @req FR:reactor/sweep-driver/switch.never.tools
+  it('still refuses gh api until the owner decides', () => {
+    expect(checkCommand('gh api repos/o/r/pulls/5', none)).toBeDefined();
   });
   // @req FR:reactor/sweep-driver/merge
   it('lets the one merge path and ordinary work through', () => {

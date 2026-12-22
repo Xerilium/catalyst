@@ -248,6 +248,12 @@ export function createActions({ file, now = () => new Date(), writer, dispatcher
             await reread(key);
             return { key, kind: k, message: `Approved ${at}.` };
           }
+          // A draft goes ready for review by the owner's click and token only; no agent can. @req FR:reactor/actions/ready
+          if (k === 'ready') {
+            await w.markReady(repo, n);
+            await reread(key);
+            return { key, kind: k, message: `Marked ${at} ready for review.` };
+          }
           // A separate Request changes review: the earlier comments are the blocker. The owner's click is the confirmation. @req FR:reactor/actions/request-changes
           if (k === 'request-changes') {
             const said = obj(body) && str(body.body) ? body.body.trim().slice(0, 2000) : '';

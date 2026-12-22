@@ -15,14 +15,16 @@ import { dirname } from 'node:path';
 export function checkCommand(command: string, script: (name: string) => string | undefined, depth = 0): string | undefined {
   const rules: [RegExp, string][] = [
     [/\bgh\s+pr\s+merge\b/, 'A run MUST NOT merge a PR. Reactor merges only with `npx catalyst pr`.'],
-    [/\bgh\s+pr\s+(ready|close)\b/, 'A run MUST NOT mark a PR ready or close it.'],
-    [/\bgh\s+pr\s+edit\b/, 'A run MUST NOT edit a PR or its labels.'],
-    [/\bgh\s+(label|issue\s+edit)\b/, 'A run MUST NOT change labels.'],
+    [/\bgh\s+pr\s+ready\b/, 'A run MUST NOT mark a PR ready. Reactor does that when the owner asks.'],
+    // A PR or issue edit may change the body and the title. A label flag is refused, because Reactor changes labels.
+    [/\bgh\s+(?:pr|issue)\s+edit\b[^;&|\n]*\s--(?:add|remove)-label\b/, 'A run MUST NOT change labels. Reactor does that.'],
+    [/\bgh\s+label\s+(?!list\b)/, 'A run MUST NOT change labels. Only `gh label list` is allowed.'],
     [/\bgh\s+api\b/, 'A run MUST NOT call the GitHub API with gh api.'],
     [/api\.github\.com\/repos\/\S+\/(pulls\/\d+\/merge|merges)\b/i, 'A run MUST NOT merge through the GitHub API.'],
     [/\bcatalyst\s+run\s+merge-pull-request\b/, 'A run MUST NOT run the merge playbook. Reactor merges only with `npx catalyst pr`.'],
     [/\bgit\s+push\b[^;&|\n]*[\s:](?:refs\/heads\/)?(main|master)(?=\s|$|[;&|])/, 'A run MUST NOT push to main.'],
-    [/\bgit\s+push\b[^;&|\n]*(\s--force\b|\s-f\b|\s--force-with-lease\b|\s\+\S)/, 'A run MUST NOT force-push.'],
+    // A lease push to the branch of the PR is how a rebase lands, so `--force-with-lease` is not here.
+    [/\bgit\s+push\b[^;&|\n]*(\s--force(?![-\w])|\s-f(?![-\w])|\s\+\S)/, 'A run MUST NOT force-push without a lease. Use --force-with-lease on the branch of the PR.'],
   ];
   for (const [re, why] of rules) if (re.test(command)) return why;
   if (depth >= 3) return undefined;

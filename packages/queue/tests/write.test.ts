@@ -123,6 +123,42 @@ describe('GitHubWriter', () => {
     expect(JSON.parse(calls[0]!.body!)).toEqual({ event: 'REQUEST_CHANGES', body: 'Please fix the open threads.' });
     expect(audit).toEqual([{ repo: 'o/r', number: 5, step: 'request changes' }]);
   });
+  // @req FR:reactor/actions/ready
+  describe('mark ready', () => {
+    /** A fake GraphQL: the read answers the PR, the mutation answers ok or an error. */
+    const gql = (pr: unknown, mutation: unknown = { data: { markPullRequestReadyForReview: { pullRequest: { isDraft: false } } } }) => {
+      const calls: { query: string; variables: Record<string, unknown> }[] = [];
+      const f: Fetch = async (url, init) => {
+        const b = JSON.parse(init.body ?? '{}') as { query: string; variables: Record<string, unknown> };
+        calls.push({ query: b.query, variables: b.variables });
+        expect(url).toBe('https://api.github.com/graphql');
+        return { ok: true, status: 200, json: async () => (b.query.includes('mutation') ? mutation : { data: { repository: { pullRequest: pr } } }) };
+      };
+      const audit: unknown[] = [];
+      return { calls, audit, w: new GitHubWriter('tok', f, { audit: (e) => audit.push(e) }) };
+    };
+    it('reads the PR, marks a draft ready with the owner token, and audits it once', async () => {
+      const x = gql({ id: 'PR_1', isDraft: true, viewerCanUpdate: true });
+      await x.w.markReady('o/r', 5);
+      expect(x.calls).toHaveLength(2);
+      expect(x.calls[0]!.variables).toEqual({ o: 'o', r: 'r', n: 5 });
+      expect(x.calls[1]!.query).toContain('markPullRequestReadyForReview');
+      expect(x.calls[1]!.variables).toEqual({ id: 'PR_1' });
+      expect(x.audit).toEqual([{ repo: 'o/r', number: 5, step: 'mark ready' }]);
+    });
+    it('refuses a PR that is not a draft, one the owner cannot edit, a missing one, and a GraphQL error, and marks nothing', async () => {
+      const a = gql({ id: 'PR_1', isDraft: false, viewerCanUpdate: true });
+      await expect(a.w.markReady('o/r', 5)).rejects.toMatchObject({ status: 409 });
+      const b = gql({ id: 'PR_1', isDraft: true, viewerCanUpdate: false });
+      await expect(b.w.markReady('o/r', 5)).rejects.toMatchObject({ status: 403 });
+      const c = gql(null);
+      await expect(c.w.markReady('o/r', 5)).rejects.toMatchObject({ status: 404 });
+      for (const x of [a, b, c]) { expect(x.calls).toHaveLength(1); expect(x.audit).toEqual([]); }
+      const d = gql({ id: 'PR_1', isDraft: true, viewerCanUpdate: true }, { errors: [{ message: 'Resource not accessible' }] });
+      await expect(d.w.markReady('o/r', 5)).rejects.toMatchObject({ status: 403, message: 'Resource not accessible' });
+      expect(d.audit).toEqual([]);
+    });
+  });
   // @req FR:reactor/actions/approve.review.own
   it('says why GitHub refuses an approval', async () => {
     const { w } = make({ 'POST /repos/o/r/pulls/5/reviews': { status: 422, json: { message: 'Can not approve your own pull request' } } });

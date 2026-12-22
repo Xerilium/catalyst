@@ -16,7 +16,7 @@ let host: RunningHost | undefined;
 afterEach(async () => { await host?.close(); host = undefined; vi.useRealTimers(); });
 
 /** A writer that never reaches GitHub: every call is a spy. */
-const stubWriter = (over: Partial<Record<'approve' | 'requestChanges' | 'setLabel' | 'repoInfo' | 'authored', unknown>> = {}) => {
+const stubWriter = (over: Partial<Record<'approve' | 'markReady' | 'requestChanges' | 'setLabel' | 'repoInfo' | 'authored', unknown>> = {}) => {
   const w = {
     approve: vi.fn(async () => undefined),
     setLabel: vi.fn(async (_r: string, _n: number, kind: string, op?: string) => ({ label: `L-${kind}`, added: op !== 'remove' })),
@@ -171,6 +171,24 @@ describe('act', () => {
     expect(dispatcher.list()).toHaveLength(1);
     await a.act('o/r#5', { kind: 'review' });
     expect(dispatcher.list()).toHaveLength(2);
+  });
+  // @req FR:reactor/actions/ready
+  it('marks a draft PR ready through the writer, reads the PR again, and saves nothing', async () => {
+    const markReady = vi.fn(async () => undefined);
+    const writer = stubWriter({ markReady });
+    const { a, refreshed } = make({ writer: async () => writer });
+    const r = await a.act('o/r#4', { kind: 'ready' });
+    expect(markReady).toHaveBeenCalledWith('o/r', 4);
+    expect(r.message).toBe('Marked o/r #4 ready for review.');
+    expect(refreshed).toEqual(['o/r#4']);
+    expect(a.get().actions).toEqual([]);
+  });
+  // @req FR:reactor/actions/ready
+  it('passes the refusal of a PR that is no draft or that the owner cannot edit, and reads nothing again', async () => {
+    const markReady = vi.fn(async () => { throw new WriteError(409, 'o/r #4 is not a draft.'); });
+    const { a, refreshed } = make({ writer: async () => stubWriter({ markReady }) });
+    await expect(a.act('o/r#4', { kind: 'ready' })).rejects.toMatchObject({ status: 409, message: 'o/r #4 is not a draft.' });
+    expect(refreshed).toEqual([]);
   });
   // @req FR:reactor/actions/request-changes
   it('submits a Request changes review through the writer, with the body the owner confirmed or a default that names the open comments, and reads the PR again', async () => {

@@ -38,10 +38,11 @@ Project Maintainer needs one switch for Auto-sweep, the background sweeps, so th
   - **FR:switch.state.persist** (P2): Host MUST keep the pause flag in `~/.xe/reactor/driver.json` across restarts
   - **FR:switch.state.pause** (P1): Host MUST start or resume no background sweep and no retry while paused, MUST let each run that goes finish, and MUST still run the first try of each request the owner asks for
     - **FR:switch.state.keep** (P1): Host MUST NOT stop a run that is going when the owner pauses
-- **FR:switch.never** (P1): Host MUST NOT let a run merge by hand, mark a PR Ready, close a PR, or add a label
+- **FR:switch.never** (P1): Host MUST NOT let a run merge by hand, mark a PR Ready, add or remove a label, or push to the default branch
   - **FR:switch.never.prompt** (P1): Host MUST give every run a prompt that forbids those steps
   - **FR:run.trailer** (P1): The prompt of every run, on this Mac and in the cloud, MUST tell the agent to end each commit message it writes with the one Reactor trailer line (`FR:reactor/app/host.trailer`), and to put it in place of the plain `Catalyst AI` line that a Catalyst playbook adds, so each commit has one
-  - **FR:switch.never.tools** (P1): Host MUST pass every run a deny list for the agent's own tool calls: `gh pr merge`, `git push` to main, `gh pr ready`, `gh pr close`, `npx catalyst run merge-pull-request`, and writes of the labels Autopilot, Ready, and `Needs: Review`
+  - **FR:switch.never.tools** (P1): Host MUST pass every run a deny list for the agent's own tool calls: `gh pr merge`, any `git push` to main or master (the `HEAD:main` and `--force-with-lease` forms too), a plain `git push --force` or `-f`, `gh pr ready`, a label flag of `gh pr edit` or `gh issue edit` (`--add-label`, `--remove-label`), `gh label create`, `edit`, `delete`, and `clone`, `gh api`, and `npx catalyst run merge-pull-request`. A `git push --force-with-lease` to the branch of the PR, `gh pr close`, `gh pr edit` of the text, `gh issue edit` of the text, and `gh label list` are not denied. The guard hook is the exact check; the tool list is a hint, and a `--force *` pattern does not match `--force-with-lease`
+  - **FR:run.refused** (P1): Host MUST end a run as failed, never done, when the agent was refused a command during it, whether by the permission system or by the guard, and the error MUST name the refused command, so a run that did nothing cannot pass
   - **FR:switch.never.hook** (P1): Host MUST enforce the deny list with a `PreToolUse` hook that checks each Bash command and the script that an `npm`, `pnpm`, or `yarn` script command runs, so a run cannot reach a denied step through a script
   - ~~**FR:switch.never.manager**~~: [deprecated: FR:run.input] Host MUST start the Sweep Manager with the same clean environment, deny list, and hook as a run
   - **FR:switch.never.writer** (P1): Host MUST keep its own GitHub writer to approve and the labels of `FR:reactor/actions/label`
@@ -52,7 +53,7 @@ Project Maintainer needs one switch for Auto-sweep, the background sweeps, so th
   - **FR:merge.hold** (P1): Host MUST check for a hold right before that step: a comment of the owner or the chief of staff that asks to wait, or a hold label
   - **FR:merge.install** (P2): Host MUST set `NODE_AUTH_TOKEN` from `gh auth token` for that step when the install fails without it
   - **FR:merge.audit** (P2): Host MUST log each merge step with the request id
-  - **FR:merge.allow** (P1): Host MUST read the allow and deny lists of a run from `queue.agent.allow` and `queue.agent.deny`, with `npx catalyst pr` in the default allow list
+  - **FR:merge.allow** (P1): Host MUST read the allow and deny lists of a run from `queue.agent.allow` and `queue.agent.deny`, with `npx catalyst pr` in the default allow list. The default allow list holds every `git` command (the deny list holds the dangerous ones), the read tools `ls`, `cat`, `find`, `head`, `tail`, `wc`, and `diff`, the `gh pr` reads, `gh pr comment`, `gh pr close`, `gh pr edit`, `gh issue edit`, and `gh label list`
   - **FR:merge.noshim** (P1): Host MUST NOT block `gh` inside `npx catalyst pr` or the reconcile playbook, because the deny list covers only the tool calls an agent types
 - **FR:switch.audit** (P2): Host MUST log each claim, start, stop, retry, and failure with the request id, and each pause by the owner
   > - @req FR:reactor/queue-feed/fresh.log

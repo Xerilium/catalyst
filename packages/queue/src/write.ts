@@ -160,6 +160,22 @@ export class GitHubWriter {
     this.opts.audit?.({ repo, number: n, step: 'approve' });
   }
 
+  /**
+   * Marks a draft PR ready for review with the owner's own token. Only GraphQL can: the read checks the PR is a draft the owner may edit, so a refusal has a plain reason.
+   * @req FR:reactor/actions/ready
+   */
+  async markReady(repo: string, n: number): Promise<void> {
+    const [o = '', r = ''] = repo.split('/');
+    const read = (await this.call('POST', '/graphql', { query: 'query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){id isDraft viewerCanUpdate}}}', variables: { o, r, n } })).json as { data?: { repository?: { pullRequest?: { id?: string; isDraft?: boolean; viewerCanUpdate?: boolean } | null } | null }; errors?: { message?: string }[] };
+    const pr = read.data?.repository?.pullRequest;
+    if (!pr?.id) throw new WriteError(read.errors?.length ? 403 : 404, read.errors?.[0]?.message ?? `${repo} #${n} was not found.`);
+    if (!pr.isDraft) throw new WriteError(409, `${repo} #${n} is not a draft.`);
+    if (!pr.viewerCanUpdate) throw new WriteError(403, `You cannot edit ${repo} #${n}, so you cannot mark it ready.`);
+    const done = (await this.call('POST', '/graphql', { query: 'mutation($id:ID!){markPullRequestReadyForReview(input:{pullRequestId:$id}){pullRequest{isDraft}}}', variables: { id: pr.id } })).json as { errors?: { message?: string }[] };
+    if (done.errors?.length) throw new WriteError(403, done.errors[0]?.message ?? `GitHub did not mark ${repo} #${n} ready.`);
+    this.opts.audit?.({ repo, number: n, step: 'mark ready' });
+  }
+
   /** Submits a separate review that requests changes; GitHub needs a body for it. */
   async requestChanges(repo: string, n: number, body: string): Promise<void> {
     await this.call('POST', `/repos/${repo}/pulls/${n}/reviews`, { event: 'REQUEST_CHANGES', body });

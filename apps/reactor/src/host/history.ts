@@ -28,7 +28,7 @@ export function createHistory(): History {
 
 /** What each saved action reads as in History. */
 const WHAT: Record<string, string> = {
-  done: 'Mark done', review: 'Review request', snooze: 'Snooze', approve: 'Approve', autopilot: 'Autopilot label', sweep: 'Sweep request', live: 'Live test flag',
+  done: 'Mark done', review: 'Review request', snooze: 'Snooze', approve: 'Approve', ready: 'Mark ready', autopilot: 'Autopilot label', sweep: 'Sweep request', live: 'Live test flag',
   refresh: 'Refresh', blocker: 'Blocker flag', priority: 'Priority flag', stretch: 'Stretch flag', assist: 'Assist request',
 };
 
