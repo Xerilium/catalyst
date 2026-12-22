@@ -12,7 +12,7 @@ import type { Worktree, Worktrees } from './worktree';
 import { prLabel } from '@xerilium/catalyst-queue/settings';
 import { causeOf, crashed, detailLine, redact } from './errors';
 import { createDeps } from './deps';
-import { prepareBranch } from './prep';
+import { prepareBranch, verifyResolved, type Verified } from './prep';
 import { oldPinLine } from './safety';
 /** The first Catalyst release that reads a large PR. @req FR:reactor/sweep-driver/status.enobufs */
 const NEED_BUFFER = '0.4.2';
@@ -52,6 +52,10 @@ export interface Work {
   decision?: boolean;
   /** Whether this run may push the resolved branch. */
   resolvePush?: boolean;
+  /** The kind of the original action of a resolve run: it works in that action's folder, so the resolved branch is the one the rerun sees. @req FR:reactor/sweep-driver/prep.resolve.keep */
+  folderKind?: Work['kind'];
+  /** The rerun of an action after a resolve run that kept the resolved branch in its folder: the folder is not reset to the PR head. @req FR:reactor/sweep-driver/prep.resolve.keep */
+  resolved?: boolean;
 }
 
 /** Where a run goes: this Mac or a cloud session. @req FR:reactor/sweep-driver/cloud.choose */
@@ -126,6 +130,8 @@ export interface Outcome {
   conflicts?: string[];
   /** The run did nothing and says why; it is no failure. @req FR:reactor/sweep-driver/prep.oldpin */
   skipped?: string;
+  /** A resolve run that was not pushed: the resolved branch stays in the folder for the rerun. @req FR:reactor/sweep-driver/prep.resolve.keep */
+  kept?: boolean;
 }
 /** What the place of a run lacks before a run can start there. @req FR:reactor/sweep-driver/cloud.hold */
 export interface SetupNeed { repo: string; missing: string[] }
@@ -239,7 +245,13 @@ export function savedSession(env: NodeJS.ProcessEnv = process.env): (id: string,
  * The worktree name of a run: one path for each PR and action kind, so a later run works where Claude Code saved its session; a status update gets its own.
  * @req FR:reactor/sweep-driver/run.worktree.stable
  */
-export const stableFolder = (w: Work): string => (w.kind === 'update-status' ? `${w.id.replace(/[^\w-]/g, '_').slice(-60)}-${Date.now().toString(36)}` : `${w.key.replace(/[^\w-]/g, '_')}-${w.kind}`);
+export const stableFolder = (w: Work): string => (w.kind === 'update-status' ? `${w.id.replace(/[^\w-]/g, '_').slice(-60)}-${Date.now().toString(36)}` : `${w.key.replace(/[^\w-]/g, '_')}-${w.folderKind ?? w.kind}`);
+
+/** The action whose model and effort a run takes: a resolve run takes the sweep's, not the one of its own assist kind. @req FR:reactor/sweep-driver/settings.card.model */
+export const agentKindOf = (w: Pick<Work, 'kind' | 'resolve'>): string => (w.resolve ? 'sweep' : w.kind);
+
+/** The tools a resolve run adds to the allowed ones: the rebase itself. It never pushes; Reactor does. @req FR:reactor/sweep-driver/prep.resolve.verify */
+export const RESOLVE_TOOLS: readonly string[] = ['Bash(git rebase:*)', 'Bash(git rm:*)', 'Bash(git restore:*)', 'Bash(git mv:*)'];
 
 /**
  * @req FR:reactor/sweep-driver/run.backend
@@ -266,29 +278,44 @@ export function createUiExecutor({ names, runners, lists, settings = () => undef
     if (v) memo.set(key, { at: Date.now(), v });
     return v;
   };
+  /** What the PR says about its branch: the head and the base, whether Reactor may push to it, and the default branch. */
+  const prInfo = async (w: Work, dir: string, signal: AbortSignal) => {
+    const [repo = '', n = ''] = w.key.split('#');
+    const run = (c: string, a: string[], o: { cwd: string }) => exec!(c, a, { ...o, env: runEnv(env), signal });
+    const info = await run('gh', ['pr', 'view', n, '-R', repo, '--json', 'headRefName,baseRefName,isCrossRepository,author'], { cwd: dir });
+    if (info.code !== 0) return undefined;
+    const j = JSON.parse(info.out) as { headRefName?: string; baseRefName?: string; isCrossRepository?: boolean; author?: { login?: string } };
+    // A push goes only to a same-repo PR that the signed-in user wrote. @req FR:reactor/sweep-driver/prep.push
+    const me = await once('me', async () => (await run('gh', ['api', 'user', '--jq', '.login'], { cwd: dir })).out.trim());
+    const mine = !!me && j.author?.login?.toLowerCase() === me.toLowerCase();
+    if (!j.headRefName || !j.baseRefName) return undefined;
+    const def = await once(`default ${repo.toLowerCase()}`, async () => (await run('gh', ['repo', 'view', '-R', repo, '--json', 'defaultBranchRef', '--jq', '.defaultBranchRef.name'], { cwd: dir })).out.trim());
+    return { run, head: j.headRefName, base: j.baseRefName, canPush: !j.isCrossRepository && mine && canPush(w), def };
+  };
   /**
    * Before any AI, a PR branch that pins an older Catalyst than the default branch is rebased onto it.
    * @req FR:reactor/sweep-driver/prep
    */
-  const prep = async (w: Work, dir: string, signal: AbortSignal): Promise<{ error?: string; conflicts?: string[]; oldPin?: string } | undefined> => {
+  const prep = async (w: Work, dir: string, signal: AbortSignal, readOnly = false): Promise<{ error?: string; conflicts?: string[]; oldPin?: string } | undefined> => {
     if (!prepBranch || !exec || !dir || !w.key.includes('#') || w.fixCatalyst || w.resolve) return undefined;
-    const [repo = '', n = ''] = w.key.split('#');
-    const run = (c: string, a: string[], o: { cwd: string }) => exec(c, a, { ...o, env: runEnv(env), signal });
     try {
-      const info = await run('gh', ['pr', 'view', n, '-R', repo, '--json', 'headRefName,baseRefName,isCrossRepository,author'], { cwd: dir });
-      if (info.code !== 0) return undefined;
-      const j = JSON.parse(info.out) as { headRefName?: string; baseRefName?: string; isCrossRepository?: boolean; author?: { login?: string } };
-      // A push goes only to a same-repo PR that the signed-in user wrote. @req FR:reactor/sweep-driver/prep.push
-      const me = await once('me', async () => (await run('gh', ['api', 'user', '--jq', '.login'], { cwd: dir })).out.trim());
-      const mine = !!me && j.author?.login?.toLowerCase() === me.toLowerCase();
-      if (!j.headRefName || !j.baseRefName) return undefined;
-      const def = await once(`default ${repo.toLowerCase()}`, async () => (await run('gh', ['repo', 'view', '-R', repo, '--json', 'defaultBranchRef', '--jq', '.defaultBranchRef.name'], { cwd: dir })).out.trim());
-      const r = await prepareBranch({ dir, base: j.baseRefName, head: j.headRefName, ...(/^[\w./-]+$/.test(def) ? { defaultBranch: def } : {}), canPush: !j.isCrossRepository && mine && canPush(w), label: prLabel(w.key, names?.()), exec: run, branchPackage: readText(join(dir, 'package.json')) });
+      const p = await prInfo(w, dir, signal);
+      if (!p) return undefined;
+      const r = await prepareBranch({ dir, base: p.base, head: p.head, ...(/^[\w./-]+$/.test(p.def) ? { defaultBranch: p.def } : {}), canPush: p.canPush, readOnly, label: prLabel(w.key, names?.()), exec: p.run, branchPackage: readText(join(dir, 'package.json')) });
       log('driver.prep', { key: w.key, rebased: r.rebased, ...(r.pushed !== undefined ? { pushed: r.pushed } : {}), ...(r.conflicts ? { conflicts: r.conflicts } : {}), ...(r.note ? { note: r.note } : {}) });
       if (r.rebased || r.error) history?.({ key: w.key, kind: 'check', action: 'rebase', what: 'Rebase onto the default branch', outcome: r.error ? 'failed' : 'done', ...(r.error ? { cause: r.error } : {}) });
-      if (r.oldPin) history?.({ key: w.key, kind: 'check', action: 'rebase', what: `Rebase skipped: the PR is stacked on ${j.baseRefName} and pins Catalyst ${r.oldPin}`, outcome: 'done' });
+      if (r.oldPin) history?.({ key: w.key, kind: 'check', action: 'rebase', what: `Rebase skipped: the PR is stacked on ${p.base} and pins Catalyst ${r.oldPin}`, outcome: 'done' });
       return r.error ? { error: r.error, ...(r.conflicts?.length ? { conflicts: r.conflicts } : {}) } : r.oldPin ? { oldPin: r.oldPin } : undefined;
     } catch { return undefined; }
+  };
+  /** The check of a resolve run in its folder. @req FR:reactor/sweep-driver/prep.resolve.verify */
+  const verifyResolve = async (w: Work, dir: string, signal: AbortSignal): Promise<Verified> => {
+    const label = prLabel(w.key, names?.());
+    try {
+      const p = await prInfo(w, dir, signal);
+      if (!p) return { ok: false, error: `Reactor could not read the branch of ${label} to check the resolve run.` };
+      return await verifyResolved({ dir, base: p.base, head: p.head, canPush: p.canPush, label, exec: p.run });
+    } catch (e) { return { ok: false, error: `Reactor could not check the resolve run of ${label}: ${e instanceof Error ? e.message : String(e)}` }; }
   };
   /**
    * Starts the work through the first backend that launches, and waits for its end. A real run and the AI test both take this one path.
@@ -311,7 +338,9 @@ export function createUiExecutor({ names, runners, lists, settings = () => undef
     let warning: string | undefined;
     const said = (backend: string, s: Pick<LaunchSpec, 'resume' | 'maxTurns'>, h?: RunHandle) => launchLine(backend, s, prompt, h?.ranWith);
     try {
-      const { allow, deny } = lists();
+      const base = lists();
+      const allow = w.resolve ? [...base.allow, ...RESOLVE_TOOLS.filter((t) => !base.allow.includes(t))] : base.allow;
+      const deny = base.deny;
       let last = 'No backend could start the run.';
       for (const r of runners) {
         if (ctx.signal.aborted) return { status: 'cancelled' };
@@ -387,9 +416,16 @@ export function createUiExecutor({ names, runners, lists, settings = () => undef
     async run(w, ctx) {
       if (w.kind === 'update-status') return status(w, ctx);
       if (w.resolve) w = { ...w, resolvePush: canPush(w) };
-      const { status: st, error, retryable, exitCode, report, sessionId, warning, noCatalyst, output, detached, noRetry, conflicts } = await go(w, buildPrompt(w), ctx, () => worktrees.prepare(w, folderId(w)));
+      let folder = '';
+      const { status: st0, error: err0, retryable: retry0, exitCode, report, sessionId, warning, noCatalyst, output, detached, noRetry: noRetry0, conflicts: conf0 } = await go(w, buildPrompt(w), ctx, async () => { const t = await worktrees.prepare(w, folderId(w)); folder = t.dir; return t; });
+      let st = st0, error = err0, retryable = retry0, noRetry = noRetry0, conflicts = conf0, kept = false;
+      // A resolve run is done only when a fresh rebase of the branch is clean and the result is pushed, or kept in the folder when no push is allowed. @req FR:reactor/sweep-driver/prep.resolve.verify
+      if (w.resolve && st === 'done' && exec && folder) {
+        const verdict = await verifyResolve(w, folder, ctx.signal);
+        if (!verdict.ok) { st = 'failed'; error = verdict.error; retryable = false; noRetry = true; } else kept = !verdict.pushed;
+      }
       if (st === 'done') await finish(w);
-      return { status: st, ...(error ? { error } : {}), ...(retryable !== undefined ? { retryable } : {}), ...(exitCode !== undefined ? { exitCode } : {}), ...(report ? { report } : {}), ...(sessionId ? { sessionId } : {}), ...(warning ? { warning } : {}), ...(noCatalyst ? { noCatalyst } : {}), ...(conflicts ? { conflicts } : {}), ...(noRetry ? { noRetry } : {}), ...(output ? { output } : {}), ...(detached ? { detached: true } : {}) };
+      return { status: st, ...(error ? { error } : {}), ...(retryable !== undefined ? { retryable } : {}), ...(exitCode !== undefined ? { exitCode } : {}), ...(report ? { report } : {}), ...(sessionId ? { sessionId } : {}), ...(warning ? { warning } : {}), ...(noCatalyst ? { noCatalyst } : {}), ...(conflicts ? { conflicts } : {}), ...(noRetry ? { noRetry } : {}), ...(output ? { output } : {}), ...(detached ? { detached: true } : {}), ...(kept ? { kept: true } : {}) };
     },
     /** @req FR:reactor/sweep-driver/verify.same */
     verify: (signal) => go(VERIFY_WORK, VERIFY_PROMPT, { signal, spawned: () => undefined }, scratch, 1),
@@ -408,10 +444,9 @@ export function createUiExecutor({ names, runners, lists, settings = () => undef
     const wt = await worktrees.prepare(w, folderId(w));
     try {
       ctx.spawned({ backend: 'command', ranWith: RAN_WITH.command! });
-      // An old Catalyst on the branch is fixed before the check runs. @req FR:reactor/sweep-driver/prep.order
-      const stop = await prep(w, wt.dir, ctx.signal);
-      if (stop?.error) return { status: 'failed', error: stop.error, retryable: false, noRetry: true, ...(stop.conflicts ? { conflicts: stop.conflicts } : {}) };
+      // A status update only reads the state: it never rebases, so a conflict is no failure of it. @req FR:reactor/sweep-driver/status.run
       // A branch that pins a Catalyst with no `pr` command gets no status update; this is no failure. @req FR:reactor/sweep-driver/prep.oldpin
+      const stop = await prep(w, wt.dir, ctx.signal, true);
       if (stop?.oldPin) return { status: 'done', skipped: `The branch pins Catalyst ${stop.oldPin}, which has no pr command (0.4 or later has it).` };
       const ready = await ensure(wt.dir, w.key.slice(0, w.key.indexOf('#')), (c, a, o) => exec(c, a, { ...o, signal: ctx.signal }), runEnv(env), ctx.signal, 'pr');
       if (ctx.signal.aborted) return { status: 'cancelled' };

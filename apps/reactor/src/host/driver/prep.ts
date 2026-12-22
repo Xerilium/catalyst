@@ -39,6 +39,8 @@ export interface PrepInput {
   canPush: boolean;
   /** The friendly name of the PR, for the messages. */
   label: string;
+  /** A run that only reads the state: it never rebases. @req FR:reactor/sweep-driver/status.run */
+  readOnly?: boolean;
   exec: PrepExec;
   /** The package.json of the PR branch, from the worktree. */
   branchPackage: string | undefined;
@@ -55,6 +57,7 @@ export async function prepareBranch(i: PrepInput): Promise<PrepResult> {
   if (!theirs || !older(mine, theirs)) return { rebased: false };
   // A PR stacked on another branch is not rebased onto the default branch: that would pull in the whole stack. @req FR:reactor/sweep-driver/prep.oldpin
   if (def !== i.base) return { rebased: false, oldPin: mine.join('.') };
+  if (i.readOnly) return { rebased: false };
   const r = await git('rebase', `origin/${i.base}`);
   if (r.code !== 0) {
     const files = (await git('diff', '--name-only', '--diff-filter=U')).out.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
@@ -65,4 +68,27 @@ export async function prepareBranch(i: PrepInput): Promise<PrepResult> {
   if (!i.canPush) return { rebased: true, pushed: false, note: `Rebased ${i.label} onto ${i.base} in the working folder only, because the repo does not allow a push to its branch.` };
   const p = await git('push', '--force-with-lease', 'origin', `HEAD:${i.head}`);
   return p.code === 0 ? { rebased: true, pushed: true } : { rebased: true, pushed: false, note: `Rebased ${i.label} onto ${i.base} in the working folder, but the push of the branch failed.` };
+}
+
+export interface VerifyInput { dir: string; base: string; head: string; canPush: boolean; label: string; exec: PrepExec }
+export type Verified = { ok: true; pushed: boolean } | { ok: false; error: string; conflicts?: string[] };
+
+/**
+ * The check of a resolve run: the folder has no unsaved change, a fresh rebase of the branch onto the base is clean, and, when the repo allows it, the result is pushed with a lease.
+ * Without a push the folder keeps the resolved branch for the rerun.
+ * @req FR:reactor/sweep-driver/prep.resolve.verify
+ */
+export async function verifyResolved(i: VerifyInput): Promise<Verified> {
+  const git = (...a: string[]) => i.exec('git', ['-C', i.dir, ...a], { cwd: i.dir });
+  if ((await git('status', '--porcelain')).out.trim()) return { ok: false, error: `The working folder of ${i.label} still has uncommitted changes after the resolve run.` };
+  if ((await git('fetch', '--quiet', 'origin', i.base)).code !== 0) return { ok: false, error: `Reactor could not read ${i.base} to check the rebase of ${i.label}.` };
+  const r = await git('rebase', `origin/${i.base}`);
+  if (r.code !== 0) {
+    const files = (await git('diff', '--name-only', '--diff-filter=U')).out.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    await git('rebase', '--abort');
+    return { ok: false, error: `Rebase of ${i.label} onto ${i.base} still conflicts${files.length ? ` in ${filesText(files)}` : ''} after the resolve run.`, conflicts: files };
+  }
+  if (!i.canPush) return { ok: true, pushed: false };
+  const p = await git('push', '--force-with-lease', 'origin', `HEAD:${i.head}`);
+  return p.code === 0 ? { ok: true, pushed: true } : { ok: false, error: `The push of the resolved branch of ${i.label} failed.` };
 }

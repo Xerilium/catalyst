@@ -2332,6 +2332,21 @@ describe('a rebase conflict never loops', () => {
     expect(text).not.toContain('…');
     expect(text).toMatch(/Premiere/);
   });
+  // @req FR:reactor/sweep-driver/prep.resolve.keep
+  it('runs the resolve run in the folder of the original action, and the rerun keeps a resolved branch that was not pushed', async () => {
+    const r = rig({ comments: [{ key: 'o/r#1', text: 'fix it', at }] });
+    r.driver.start();
+    await next(r, true);
+    await next(r);
+    const res = r.fx.started.find((p) => p.work.id === 'resolve:o/r#1')!;
+    expect(res.work).toMatchObject({ kind: 'assist', folderKind: 'comment' });
+    res.finish({ status: 'done', kept: true } as never);
+    await flush();
+    await next(r);
+    const again = r.fx.started.find((p) => p.work.id === `rerun:${cid}`)!;
+    expect(again.work).toMatchObject({ kind: 'comment', resolved: true });
+    expect(again.work.folderKind).toBeUndefined();
+  });
   // @req FR:reactor/sweep-driver/run.retry.cancel
   it('does not start the same work again within 60 s of a run that was cancelled with nothing run, and logs driver.loop', async () => {
     const r = rig({ comments: [{ key: 'o/r#1', text: 'fix it', at }] });

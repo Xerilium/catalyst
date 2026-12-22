@@ -106,14 +106,12 @@ export const STRAY_TASK = 'A cloud session left a comment on this PR that holds 
  * The task of the run that resolves the conflicts of a rebase onto the default branch.
  * @req FR:reactor/sweep-driver/prep.resolve
  */
-export function resolveTask(files: string[], push: boolean): string {
+export function resolveTask(files: string[], _push: boolean): string {
   return [
     `The branch of this PR does not rebase cleanly onto the default branch: ${files.length ? `conflicts in ${files.join(', ')}` : 'the rebase failed'}.`,
-    'Rebase the branch onto the default branch (fetch origin first) and resolve each conflict so that both sides keep their intent. Then run the repo\'s own build and tests, and fix what the rebase broke.',
-    push
-      ? 'Push the result with `git push --force-with-lease` to the head branch of the PR only when the branch is in this repo itself (not a fork) and its author is the signed-in `gh` user (`gh api user --jq .login`). Otherwise leave the result in your working folder and say so.'
-      : 'Do not push: leave the result in your working folder and say so.',
-    'If a conflict cannot be resolved with certainty, stop and say which file and why.',
+    'Run `git fetch origin`, then `git rebase origin/<base>` (the base branch of the PR) in this working folder, and resolve each conflict so that both sides keep their intent. Continue the rebase with `git add` and `git rebase --continue` until it ends clean. Then run the repo\'s own build and tests, and fix what the rebase broke, in new commits.',
+    'Do not push, and do not leave a rebase half done or a change uncommitted: Reactor checks that a fresh rebase is clean, pushes the result when the repo allows it, and keeps this folder as it is when it does not.',
+    'If a conflict cannot be resolved with certainty, run `git rebase --abort` and say which file and why.',
   ].join('\n');
 }
 

@@ -19,7 +19,7 @@ import { ackStore } from '../acks';
 import type { HostStore } from '../queue';
 import { reactorPath } from '../userdir';
 import { configNote, createDriver, realClock, type ConfigChange, type Driver } from './driver';
-import { createUiExecutor } from './executor';
+import { agentKindOf, createUiExecutor } from './executor';
 import { cloudSessions, collectionOfRepo, createCloudExecutor, runInOf, type CloudExec } from './executor-cloud';
 import { collectionNotes, type CollectionState } from './collections';
 import { decisionStore } from '../decisions';
@@ -142,7 +142,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
       runs: prepareRuns(reactorPath('runs'), new Set(registry.active().map((r) => r.id))),
       procStart: (pid) => processStart(pid),
       // The model and the effort follow the saved settings at each start. @req FR:reactor/sweep-driver/settings.card.model
-      agent: (w) => agentChoice(values(), w.kind),
+      agent: (w) => agentChoice(values(), agentKindOf(w)),
       names: () => values()['queue.names'],
       // A status update runs `npx catalyst pr` with no agent. @req FR:reactor/sweep-driver/status.run
       exec: (cmd, args, o) => execTool(cmd, args, { cwd: o.cwd, env: o.env, maxBuffer: 8 * 1024 * 1024, timeout: 10 * 60_000 }).then((r) => ({ code: r.code, out: `${r.out}${r.err}` })),

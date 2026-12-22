@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { createDispatcher } from '../src/host/dispatch';
 import { agentChoice } from '@xerilium/catalyst-queue/settings';
 import { createDeps } from '../src/host/driver/deps';
-import { createUiExecutor, launchLine, projectName, savedSession, stableFolder, type Work } from '../src/host/driver/executor';
+import { agentKindOf, createUiExecutor, launchLine, projectName, savedSession, stableFolder, type Work } from '../src/host/driver/executor';
 import { LaunchError, cliRunner, killTree, sdkRunner, type LaunchSpec, type RunHandle, type RunResult, type Runner } from '../src/host/driver/runner';
 import { createWorktrees, sourceOf, tilde, worktreeCapGB } from '../src/host/driver/worktree';
 
@@ -390,6 +390,18 @@ describe('worktrees', () => {
     // While it runs, a second run of the same name works elsewhere.
     const other = await x.w.prepare(work(), 'o_r_5-sweep');
     expect(other.dir).not.toBe(again.dir);
+  });
+  // @req FR:reactor/sweep-driver/prep.resolve.keep
+  it('keeps the worktree of a resolved branch that was not pushed as it is for the rerun, with no fetch and no reset', async () => {
+    const x = world();
+    const first = await x.w.prepare(work({ kind: 'comment' }), 'o_r_5-comment');
+    await first.cleanup();
+    x.ahead.add(first.dir);
+    x.calls.length = 0;
+    const again = await x.w.prepare(work({ kind: 'comment', resolved: true }), 'o_r_5-comment');
+    expect(again.dir).toBe(first.dir);
+    expect(x.calls.some((c) => c[3] === 'fetch' || c[3] === 'reset')).toBe(false);
+    expect(x.notes).toEqual([]);
   });
   // @req FR:reactor/sweep-driver/run.worktree.reuse
   // @req FR:reactor/sweep-driver/run.worktree.safe
@@ -826,6 +838,70 @@ describe('PR prep in the ui executor', () => {
     expect(bad.specs).toHaveLength(0);
     // @req FR:reactor/sweep-driver/context.history.complete
     expect(hist).toEqual([{ action: 'rebase', outcome: 'failed', cause: expect.stringContaining('conflicts in a.ts') }]);
+  });
+});
+
+describe('a resolve run is done only when the branch rebases clean', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'reactor-res-'));
+  writeFileSync(join(dir, 'package.json'), JSON.stringify({ devDependencies: { '@xerilium/catalyst': '0.4.1' } }));
+  const wt = { prepare: async () => ({ dir, cleanup: async () => undefined }) };
+  const make = (o: { rebase?: number; push?: number; author?: string; dirty?: boolean } = {}) => {
+    const calls: string[][] = [];
+    const run = async (cmd: string, args: string[]) => {
+      const a = args[0] === '-C' ? args.slice(2) : args;
+      calls.push([cmd, ...a]);
+      if (args.includes('--version')) return { code: 0, out: '1.0.0' };
+      if (cmd === 'gh' && args[0] === 'api') return { code: 0, out: 'me\n' };
+      if (cmd === 'gh' && args[0] === 'repo') return { code: 0, out: 'dev\n' };
+      if (cmd === 'gh') return { code: 0, out: JSON.stringify({ headRefName: 'xe/b', baseRefName: 'dev', isCrossRepository: false, author: { login: o.author ?? 'me' } }) };
+      if (a[0] === 'status') return { code: 0, out: o.dirty ? ' M a.ts\n' : '' };
+      if (a[0] === 'rebase' && a[1] !== '--abort') return { code: o.rebase ?? 0, out: '' };
+      if (a[0] === 'diff') return { code: 0, out: 'a.ts\nb.ts\n' };
+      if (a[0] === 'push') return { code: o.push ?? 0, out: '' };
+      return { code: 0, out: '' };
+    };
+    const r = fakeRunner('cli', { result: { ok: true } });
+    const ex = exec([r.r], { worktrees: wt, prepBranch: true, canPush: () => true, exec: run, deps: createDeps({ exists: () => true, version: () => '1.0.0', stamp: () => 's' }) });
+    return { calls, r, ex };
+  };
+  const resolve = () => work({ id: 'resolve:o/r#5', kind: 'assist', resolve: ['a.ts'], command: undefined });
+  // @req FR:reactor/sweep-driver/prep.resolve.verify
+  it('is done after a fresh rebase of the branch is clean and Reactor pushed it with a lease; the session may rebase but never pushes', async () => {
+    const m = make();
+    const out = await m.ex.run(resolve(), ctx().c);
+    expect(out).toMatchObject({ status: 'done' });
+    expect(out.kept).toBeUndefined();
+    expect(m.calls).toContainEqual(['git', 'rebase', 'origin/dev']);
+    expect(m.calls).toContainEqual(['git', 'push', '--force-with-lease', 'origin', 'HEAD:xe/b']);
+    expect(m.r.specs[0]!.allow).toEqual(expect.arrayContaining(['Bash(git rebase:*)', 'Bash(git rm:*)', 'Bash(git restore:*)']));
+    expect(m.r.specs[0]!.prompt).not.toMatch(/--force-with-lease/);
+  });
+  // @req FR:reactor/sweep-driver/prep.resolve.verify
+  it('fails the resolve run, with the files, when the rebase still conflicts, when the folder has uncommitted changes, or when the push fails', async () => {
+    const conflict = await make({ rebase: 1 }).ex.run(resolve(), ctx().c);
+    expect(conflict).toMatchObject({ status: 'failed', error: expect.stringContaining('conflicts in a.ts, b.ts') });
+    const dirty = await make({ dirty: true }).ex.run(resolve(), ctx().c);
+    expect(dirty).toMatchObject({ status: 'failed', error: expect.stringContaining('uncommitted') });
+    const m = make({ push: 1 });
+    expect(await m.ex.run(resolve(), ctx().c)).toMatchObject({ status: 'failed', error: expect.stringContaining('push') });
+  });
+  // @req FR:reactor/sweep-driver/prep.resolve.keep
+  it('is done with the folder kept when the repo allows no push, so the rerun sees a clean rebase', async () => {
+    const m = make({ author: 'someone' });
+    const out = await m.ex.run(resolve(), ctx().c);
+    expect(out).toMatchObject({ status: 'done', kept: true });
+    expect(m.calls.some((c) => c[1] === 'push')).toBe(false);
+  });
+  // @req FR:reactor/sweep-driver/status.run
+  it('never rebases for a status update, so a conflict is no failure of it', async () => {
+    const m = make({ rebase: 1 });
+    await m.ex.run(work({ id: 'status:o/r#5', kind: 'update-status' }), ctx().c);
+    expect(m.calls.some((c) => c[1] === 'rebase')).toBe(false);
+  });
+  // @req FR:reactor/sweep-driver/settings.card.model
+  it('picks the effort of a resolve run from the sweep, not from the assist that may be set low', () => {
+    expect(agentKindOf(work({ kind: 'assist', resolve: ['a.ts'] }))).toBe('sweep');
+    expect(agentKindOf(work({ kind: 'assist' }))).toBe('assist');
   });
 });
 

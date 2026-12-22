@@ -681,7 +681,7 @@ export function createDriver(d: DriverDeps): Driver {
     const drafted = new Set((d.board?.()?.rows ?? []).filter((r) => r.detail?.draftReview).map((r) => `${r.repo}#${r.number}`.toLowerCase()));
     if (!paused) ready.push(...autoItems().filter((w) => ok(w) && !drafted.has(w.key.toLowerCase())));
     if (!paused) for (const w of reruns.values()) ready.push(w);
-    if (!paused) for (const r of resolves.values()) ready.push({ id: `resolve:${r.key}`, key: r.key, kind: 'assist', repoClass: r.repoClass, resolve: r.files, at: r.at });
+    if (!paused) for (const r of resolves.values()) ready.push({ id: `resolve:${r.key}`, key: r.key, kind: 'assist', repoClass: r.repoClass, resolve: r.files, at: r.at, ...(r.orig ? { folderKind: r.orig.kind } : {}) });
     // While a resolve run waits or runs for a PR, or its rebase decision is open, no other work of the PR is offered. @req FR:reactor/sweep-driver/prep.resolve.first
     const held = heldKeys();
     // Work cancelled with nothing run waits before it starts again. @req FR:reactor/sweep-driver/run.retry.cancel
@@ -1014,7 +1014,7 @@ export function createDriver(d: DriverDeps): Driver {
           resolveOrigin.delete(w.key.toLowerCase());
           // A resolved branch is a change of state: the rerun may start at once. @req FR:reactor/sweep-driver/run.retry.cancel
           if (orig) cancelledAt.delete(rerunOf(orig.id));
-          if (orig) { const { resolve: _r, resolvePush: _p, ...rest } = orig; reruns.set(w.key.toLowerCase(), { ...rest, id: rerunOf(orig.id), at: new Date(clock.now()).toISOString() }); }
+          if (orig) { const { resolve: _r, resolvePush: _p, folderKind: _f, ...rest } = orig; reruns.set(w.key.toLowerCase(), { ...rest, ...(out.kept ? { resolved: true } : {}), id: rerunOf(orig.id), at: new Date(clock.now()).toISOString() }); }
           d.decisions?.clear(w.key); record({ key: w.key, kind: 'check', action: 'rebase', what: 'Resolve the rebase conflicts', outcome: 'done' }); }
         else if (status === 'failed' && d.decisions) {
           const k = w.key.toLowerCase();

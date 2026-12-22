@@ -66,11 +66,12 @@ describe('PR prep before any AI', () => {
 
 describe('safety task of a resolve run', () => {
   // @req FR:reactor/sweep-driver/prep.resolve
-  it('names the files, and pushes with a lease only when the run may push', async () => {
+  it('names the files, asks for a clean rebase, and never lets the session push', async () => {
     const { resolveTask, taskOf } = await import('../src/host/driver/safety');
     const yes = resolveTask(['a.ts', 'b.ts'], true);
     expect(yes).toContain('conflicts in a.ts, b.ts');
-    expect(yes).toContain('--force-with-lease');
+    expect(yes).toContain('git rebase origin/<base>');
+    expect(yes).not.toContain('--force-with-lease');
     expect(resolveTask(['a.ts'], false)).toContain('Do not push');
     expect(taskOf({ id: 'resolve:o/r#1', key: 'o/r#1', kind: 'assist', repoClass: 'catalyst', at: '', resolve: ['a.ts'], resolvePush: true })).toContain('conflicts in a.ts');
   });

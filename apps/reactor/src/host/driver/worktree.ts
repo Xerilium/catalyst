@@ -194,6 +194,8 @@ export function createWorktrees({
         mkdir(root());
         if (exists(dir)) {
           if (!ephemeral && exists(join(dir, '.git'))) {
+            // The rerun after a resolve run that was not pushed keeps the resolved branch as it is: no fetch, no reset. @req FR:reactor/sweep-driver/prep.resolve.keep
+            if (w.resolved) { remember(src); return await kept(dir, runId); }
             // Fetch the PR head into the kept worktree and reset it there, unless it holds work that is not saved. @req FR:reactor/sweep-driver/run.worktree.reuse
             const fetched = await git('git', ['-C', dir, 'fetch', '--quiet', 'origin', `refs/pull/${n}/head`]).then(() => true, () => false);
             const dirty = String((await git('git', ['-C', dir, 'status', '--porcelain']).catch(() => 'unreadable')) ?? '').trim();
