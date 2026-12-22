@@ -94,10 +94,9 @@ describe('the menu when AI actions are off', () => {
     expect(screen.getByRole('menuitem', { name: 'Open settings' })).not.toHaveAttribute('aria-disabled', 'true');
   });
   /** @req FR:reactor/board-page/act.select.single */
-  it('renders one command as a normal item, with no command bar', async () => {
+  it('keeps Refresh and Pin in the bar when AI actions are off', async () => {
     await show({ aiActions: { ready: false, reason: 'Auto-sweep is off.' } }, [mk(1, 'review', { flags: ['blocker', 'priority', 'stretch'] } as never)]);
-    expect(document.querySelector('.rx-cbar')).toBeNull();
-    expect(screen.getAllByRole('menuitem').some((i) => i.textContent === 'Refresh' && !i.classList.contains('rx-cbi'))).toBe(true);
+    expect([...document.querySelectorAll('.rx-cbar [role=menuitem]')].map((i) => i.textContent)).toEqual(['Refresh', 'Pin']);
   });
   /** @req FR:reactor/board-page/act.select.bar */
   it('left-aligns the commands of the bar', () => {

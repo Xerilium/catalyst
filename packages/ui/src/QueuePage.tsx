@@ -219,6 +219,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const [acked, setAcked] = useState<Set<string>>(() => new Set());
   // What the host works on after it answered, from its intent journal: the rows show as working, also after a reload. @req FR:reactor/board-page/act.optimistic.journal
   const [intents, setIntents] = useState<Record<string, ActionKind>>({});
+  const [pinsNow, setPinsNow] = useState<Record<string, boolean>>({});
   const [flagsNow, setFlagsNow] = useState<Record<string, { kind: FlagKind; on: boolean; drop?: FlagKind[] }>>({});
   const [banners, setBanners] = useState<Banner[]>([]);
   // Each mark goes to the Notifications tray. @req FR:reactor/board-page/act.mark
@@ -286,7 +287,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const list = state.phase === 'ready' ? state.list : null;
   setRepoNames(list?.names);
   // The rows as the marks put them, before the host answers: @req FR:reactor/board-page/act.mark.group
-  const marked = useMemo(() => applyMarks(list ? list.rows : [], saved.actions, saved.comments, flagsNow, now()), [list, saved.actions, saved.comments, flagsNow]);
+  const marked = useMemo(() => applyMarks(list ? list.rows : [], saved.actions, saved.comments, flagsNow, now(), pinsNow), [list, saved.actions, saved.comments, flagsNow, pinsNow]);
   // The window title counts the rows that need the owner: @req FR:reactor/board-page/open.brand.window
   const needs = list ? needsMeCount(marked) : null;
   useEffect(() => { document.title = needs === null ? S.title : needs > 0 ? t('windowTitle', { n: needs }) : S.title; }, [needs]);
@@ -425,7 +426,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   /** Drops the row's failure note and sets it again when there is a new one. */
   const setErr = (key: string, message?: string) => setRowErr((s) => { const { [key]: _gone, ...rest } = s; return message ? { ...rest, [key]: message } : rest; });
   /** Does the host's answer to an action, then reads the list and the saved set again. */
-  const settle = async (key: string) => { await load(); setBusy((b) => { const { [key]: _x, ...rest } = b; return rest; }); setFlagsNow((f) => { const { [key]: _x, ...rest } = f; return rest; }); };
+  const settle = async (key: string) => { await load(); setBusy((b) => { const { [key]: _x, ...rest } = b; return rest; }); setFlagsNow((f) => { const { [key]: _x, ...rest } = f; return rest; }); setPinsNow((p) => { const { [key]: _x, ...rest } = p; return rest; }); };
   /**
    * The action acts when picked: the host does it and answers. A flag shows at once and goes back if the host refuses.
    * @req FR:reactor/board-page/act.now
@@ -446,7 +447,9 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       if (!ok) return;
     }
     const flag = (FLAG_KINDS as readonly string[]).includes(kind) ? (kind as FlagKind) : undefined;
-    const op = flag ? (row.detail?.flags?.includes(flag) ? 'remove' : 'add') : undefined;
+    const pin = kind === 'pin';
+    const op = flag ? (row.detail?.flags?.includes(flag) ? 'remove' : 'add') : pin ? (row.detail?.pinned ? 'remove' : 'add') : undefined;
+    if (pin) setPinsNow((p) => ({ ...p, [key]: op === 'add' }));
     setBusy((b) => ({ ...b, [key]: kind }));
     setErr(key);
     // The row moves at once from local state; it goes back if the host fails. @req FR:reactor/board-page/act.optimistic

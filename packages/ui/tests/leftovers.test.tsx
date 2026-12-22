@@ -85,7 +85,7 @@ describe('groups', () => {
   // @req FR:reactor/board-page/open.groups.titles
   it('titles the groups in order, sub-groups under their parent', () => {
     expect(GROUP_ORDER.map(groupTitle)).toEqual([
-      '⏳ Queued for AI', 'Draft review', 'Publish draft review', 'Recommend: Approve', 'Recommend: Request changes', 'Not reviewed', '🧭 Needs decision', '🟢 Active server', '🔬 Pending', '🚧 My WIP', 'Approved by others', 'Needs attention', 'Pending review', 'Draft',
+      '📌 Pinned', '⏳ Queued for AI', 'Draft review', 'Publish draft review', 'Recommend: Approve', 'Recommend: Request changes', 'Not reviewed', '🧭 Needs decision', '🟢 Active server', '🔬 Pending', '🚧 My WIP', 'Approved by others', 'Needs attention', 'Pending review', 'Draft',
       'Awaiting next sweep', 'Paused by label', 'Snoozed', 'Approved', 'Pending changes', 'Recommend: Wait for changes', 'WIP', 'Draft', '❓ Does not fit a group',
     ]);
     expect(PARENT_ORDER.map(groupTitle)).toEqual(['👀 Needs review', '🔬 Needs live test', '🏷️ Needs Autopilot', '⏸️ Paused', '⌛ Waiting on others']);

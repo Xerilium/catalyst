@@ -257,7 +257,7 @@ export const latestCount = (rows: QueueRow[], s: Sel, needsMe = false): number =
  * @req FR:reactor/board-page/act.mark.group
  * @req FR:reactor/board-page/open.groups.snoozed
  */
-export function applyMarks(rows: QueueRow[], actions: Record<string, { kind: ActionKind; until?: string }>, comments: Record<string, unknown>, flags: Record<string, { kind: FlagKind; on: boolean; drop?: FlagKind[] }> = {}, now = Date.now()): QueueRow[] {
+export function applyMarks(rows: QueueRow[], actions: Record<string, { kind: ActionKind; until?: string }>, comments: Record<string, unknown>, flags: Record<string, { kind: FlagKind; on: boolean; drop?: FlagKind[] }> = {}, now = Date.now(), pins: Record<string, boolean> = {}): QueueRow[] {
   const out: QueueRow[] = [];
   for (const r of rows) {
     const key = rowKey(r);
@@ -271,6 +271,11 @@ export function applyMarks(rows: QueueRow[], actions: Record<string, { kind: Act
       row = { ...row, detail: { ...(row.detail as RowDetail), flags: flag.on ? [...have, flag.kind] : have } };
       if (flag.kind === 'live' && flag.on && !act && comments[key] === undefined && row.group !== 'live' && row.group !== 'live-active') row = { ...row, group: 'live' };
     }
+    // A pin or unpin shows at once; the host answer replaces it. @req FR:reactor/board-page/act.pin
+    const pin = pins[key];
+    if (pin === true && row.group !== 'pinned') row = { ...row, group: 'pinned', detail: { ...(row.detail as RowDetail), pinned: true, pinnedFrom: row.group } };
+    else if (pin === false && row.group === 'pinned') row = { ...row, group: row.detail?.pinnedFrom ?? 'fit', detail: { ...(row.detail as RowDetail), pinned: false } };
+    if (pin !== undefined) { out.push(row); continue; }
     if (act?.kind === 'snooze') row = { ...row, group: 'snoozed', detail: { ...(row.detail as RowDetail), ...(act.until ? { snoozedUntil: act.until } : {}) } };
     else if (act || comments[key] !== undefined) row = row.group === 'pending' ? row : { ...row, group: 'pending' };
     out.push(row);

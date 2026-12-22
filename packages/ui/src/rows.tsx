@@ -3,14 +3,14 @@
  */
 import { createContext, useRef, type KeyboardEvent, useContext, useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 import { ACTION_ICON, ACTION_KINDS, FLAG_KINDS, LABEL_ACTION_KINDS, isNeedsMe, type ActionKind, type LabelActionKind, type FlagKind, type GroupId, type ParentId, type QueueRow, type RowDetail } from '@xerilium/catalyst-queue/schema';
-import { ErrorCircle16Filled, MenuItemRadio, Rocket16Filled, Rocket16Regular, Star16Filled, Beaker16Regular, Bot16Regular, Broom16Regular, Checkmark16Regular, Comment16Regular, CommentEdit16Regular, DataUsage16Regular, Dismiss16Regular, Eye16Regular, Flag16Regular, Flash16Regular, Hourglass16Regular, Open16Regular, Person16Regular, Settings16Regular, Prohibited16Regular, Star16Regular, ThumbLike16Regular, ThumbDislike16Regular, Wand16Regular, ArrowClockwise16Regular, ErrorCircle16Regular, Button, ChevronRight16Regular, ClockAlarm16Regular, ArrowSyncDismiss16Regular, InfoBalloon, InfoLabel, Link, Spinner, MoreHorizontal16Regular, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, Textarea, Chat16Regular } from './genesis';
+import { ErrorCircle16Filled, MenuItemRadio, Rocket16Filled, Rocket16Regular, Star16Filled, Beaker16Regular, Bot16Regular, Broom16Regular, Checkmark16Regular, Comment16Regular, CommentEdit16Regular, DataUsage16Regular, Dismiss16Regular, Eye16Regular, Flag16Regular, Flash16Regular, Hourglass16Regular, Open16Regular, Person16Regular, Settings16Regular, Prohibited16Regular, Star16Regular, ThumbLike16Regular, ThumbDislike16Regular, Pin16Regular, Pin16Filled, Wand16Regular, ArrowClockwise16Regular, ErrorCircle16Regular, Button, ChevronRight16Regular, ClockAlarm16Regular, ArrowSyncDismiss16Regular, InfoBalloon, InfoLabel, Link, Spinner, MoreHorizontal16Regular, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, Textarea, Chat16Regular } from './genesis';
 import type { OpenOptions } from './pane';
 import { compactCount, fieldLines } from './format';
 import { Inline, Markdown } from './markdown';
 import { menuPlace } from './menuPlace';
 import { emojiOf, repoName } from './board';
 import { Emo, RepoIcon, TypeIcon } from './icons';
-import { S, actionHint, actionName, actionText, etaText, groupDesc, groupTitle, sinceText, stalledText, t, typeName } from './strings';
+import { S, actionHint, actionName, actionText, etaText, flatTitle, groupDesc, groupTitle, sinceText, stalledText, t, typeName } from './strings';
 import { useGuide } from './guide';
 
 /** Loads a url in the pane, or in the default browser with `external`. */
@@ -131,6 +131,8 @@ function Extras({ row, group, now, open, saved }: { row: QueueRow; group: GroupI
       {(isWipGroup(group) || d.queued?.sub === 'wip') && d.wipAt && <span className="rx-wip" data-stale={isWipStale(d.wipAt, now) || undefined} title={isWipStale(d.wipAt, now) ? S.wipStaleTip : S.sinceUpdate}>{t('wipAge', { age: age(now, d.wipAt) })}</span>}
       {isWipGroup(group) && d.wipNote && <span className="rx-qwhy" title={d.wipNote}>{d.wipNote}</span>}
       {group === 'pending' && (d.queued?.why || d.queued?.idle) && <span className="rx-qwhy" data-idle={d.queued.idle || undefined} title={d.queued.why ?? S.queuedIdle}>{d.queued.why ?? S.queuedIdle}</span>}
+      {group === 'pinned' && d.pinnedFrom && <span className="rx-pinfrom" title={t('pinFrom', { group: flatTitle(d.pinnedFrom) })}>{flatTitle(d.pinnedFrom)}</span>}
+      {group === 'pinned' && d.pinnedGone && <span className="rx-pingone" data-tone="warn">{S.pinGone}</span>}
       {d.draftReview && <span className="rx-qwhy" title={S.draftReview}>{S.draftReview}</span>}
       {park}
       {d.stalled && <span className="rx-stall" role="img" aria-label={stalledText(d.stalled)} title={stalledText(d.stalled)} tabIndex={0}><ClockAlarm16Regular /></span>}
@@ -299,7 +301,7 @@ export const AiGateContext = createContext<AiGate>({ ready: true });
 
 /** The flat icon of each action kind, in the menu and on the select. @req FR:reactor/board-page/act.select.words */
 const KIND_ICON: Record<ActionKind, typeof Eye16Regular> = {
-  done: Checkmark16Regular, review: Eye16Regular, snooze: ClockAlarm16Regular, approve: ThumbLike16Regular, 'request-changes': ThumbDislike16Regular, autopilot: Bot16Regular, sweep: Broom16Regular,
+  done: Checkmark16Regular, review: Eye16Regular, snooze: ClockAlarm16Regular, approve: ThumbLike16Regular, 'request-changes': ThumbDislike16Regular, pin: Pin16Regular, autopilot: Bot16Regular, sweep: Broom16Regular,
   live: Beaker16Regular, refresh: ArrowClockwise16Regular, assist: Wand16Regular, blocker: ErrorCircle16Regular, priority: Star16Regular, stretch: Rocket16Regular,
 };
 export const KindIcon = ({ kind }: { kind: ActionKind }) => { const I = KIND_ICON[kind] ?? Flash16Regular; return <I aria-hidden />; };
@@ -322,21 +324,21 @@ export const KindIcon = ({ kind }: { kind: ActionKind }) => { const I = KIND_ICO
 const FLAG_ITEMS: readonly ActionKind[] = ['blocker', 'priority', 'stretch'];
 const OTHERS_ONLY: readonly ActionKind[] = ['review', 'approve'];
 const OWN_ONLY: readonly ActionKind[] = ['sweep', 'autopilot'];
-function ActionMenu({ talk, kind, labels, flags = [], busy, hasComment, open, onOpen, onPick, own = true, applied = [], canRequest = false }: SelectProps & { /** The row is in Recommend: Request changes, so the owner can submit that review. @req FR:reactor/board-page/act.request */ canRequest?: boolean; /** The owner wrote the PR. */ own?: boolean; /** The action labels the PR has. */ applied?: readonly string[] }) {
+function ActionMenu({ talk, kind, labels, flags = [], busy, hasComment, open, onOpen, onPick, own = true, applied = [], canRequest = false, pinned = false }: SelectProps & { /** The PR is pinned: the command reads Unpin, with a filled pin. @req FR:reactor/board-page/act.pin */ pinned?: boolean; /** The row is in Recommend: Request changes, so the owner can submit that review. @req FR:reactor/board-page/act.request */ canRequest?: boolean; /** The owner wrote the PR. */ own?: boolean; /** The action labels the PR has. */ applied?: readonly string[] }) {
   const column = useContext(BoardColumn);
   const gate = useContext(AiGateContext);
   // Only what applies: no Review or Approve on the owner's PR, no Sweep or Autopilot on another's, and no flag the PR already has. @req FR:reactor/board-page/act.select.applies
   const choices = rowChoices(labels).filter((k) => (gate.ready || !AI_KINDS.includes(k)) && !(own ? OTHERS_ONLY : OWN_ONLY).includes(k) && !applied.includes(k) && (k !== 'request-changes' || (canRequest && !own)));
   const fix = menuFix(gate.fix);
   const has = (k: ActionKind) => choices.includes(k);
-  const barKinds = (['refresh', own ? 'sweep' : 'review', own ? 'autopilot' : 'approve', 'comment'] as const).filter((k) => (k === 'comment' ? gate.ready : has(k)));
+  const barKinds = (['refresh', 'pin', own ? 'autopilot' : 'review', 'comment'] as const).filter((k) => (k === 'comment' ? gate.ready : has(k)));
   const bar = useRef<HTMLDivElement>(null);
   const barItems = () => [...(bar.current?.querySelectorAll<HTMLElement>('[role=menuitem]') ?? [])];
   // One command alone is a normal item, with no bar. @req FR:reactor/board-page/act.select.single
   const barButton = (k: (typeof barKinds)[number], plain = false) => {
-    const label = k === 'comment' ? (hasComment ? S.act_editComment : S.act_comment) : actionName(k);
+    const label = k === 'comment' ? (hasComment ? S.act_editComment : S.act_comment) : k === 'pin' ? (pinned ? S.act_unpin : S.act_pin) : actionName(k);
     const tip = k === 'comment' ? `${S.commentHint} (c)` : actionHint(k);
-    const icon = k === 'comment' ? (hasComment ? <CommentEdit16Regular /> : <Comment16Regular />) : <KindIcon kind={k} />;
+    const icon = k === 'comment' ? (hasComment ? <CommentEdit16Regular /> : <Comment16Regular />) : k === 'pin' ? (pinned ? <Pin16Filled /> : <Pin16Regular />) : <KindIcon kind={k} />;
     return <MenuItem key={k} className={plain ? undefined : 'rx-cbi'} icon={icon} title={tip} disabled={!!busy} onClick={() => onPick(k)}>{label}</MenuItem>;
   };
   // The live test label shows as its removal; the importance labels show which one the PR has, and a pick of another swaps it. @req FR:reactor/board-page/act.select.importance
@@ -365,7 +367,7 @@ function ActionMenu({ talk, kind, labels, flags = [], busy, hasComment, open, on
   // The flag shows only while no importance is set; a set one shows its own filled icon. @req FR:reactor/board-page/act.select.importance.state
   const importance = FLAG_ITEMS.find((k) => flags.includes(k as FlagKind));
   const ImportanceIcon = importance === 'blocker' ? ErrorCircle16Filled : importance === 'priority' ? Star16Filled : importance === 'stretch' ? Rocket16Filled : Flag16Regular;
-  const list = [has('live') && 'live', has('assist') && 'assist', has('request-changes') && 'request-changes', flagKinds.length > 0 && 'flag'].filter(Boolean) as ('live' | 'assist' | 'request-changes' | 'flag')[];
+  const list = [has('sweep') && 'sweep', has('approve') && 'approve', has('live') && 'live', has('assist') && 'assist', has('request-changes') && 'request-changes', flagKinds.length > 0 && 'flag'].filter(Boolean) as ('sweep' | 'approve' | 'live' | 'assist' | 'request-changes' | 'flag')[];
   return (
     <Menu open={open} onOpenChange={(_, d) => { if (!d.open && /MouseLeave/.test(String(d.type))) return; onOpen(d.open); }} mountNode={column} positioning={menuPlace(column, 'below', 'end')}>
       <MenuTrigger disableButtonEnhancement>
@@ -483,7 +485,7 @@ export function BoardRow({ row, group, now, open, active, tabbable, viewed, expa
           <span data-cell="extras" className="rx-ex"><Extras row={row} group={group} now={now} open={open} saved={saved} /></span>
         </span>
         <span data-cell="chips" className="rx-rpin"><Pinned row={row} group={group} /></span>
-        <span data-cell="action">{d?.agent && <Link data-cell="agent" href={d.agent} aria-label={agentName} title={agentName} {...outside(d.agent, open)}>🤖</Link>}{select && <ActionMenu {...select} own={d?.mine ?? !d?.author} applied={d?.applied} canRequest={group === 'review'} />}</span>
+        <span data-cell="action">{d?.agent && <Link data-cell="agent" href={d.agent} aria-label={agentName} title={agentName} {...outside(d.agent, open)}>🤖</Link>}{select && <ActionMenu {...select} own={d?.mine ?? !d?.author} applied={d?.applied} canRequest={group === 'review'} pinned={!!d?.pinned} />}</span>
       </div>
       {/* The host handled a comment or request of the owner: a quiet line, for any PR. @req FR:reactor/board-page/row.ack */}
       {d?.ack && (

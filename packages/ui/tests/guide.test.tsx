@@ -70,7 +70,8 @@ describe('group header info', () => {
     await user.click(await screen.findByRole('button', { name: 'Learn more' }));
     const guide = await screen.findByRole('dialog', { name: 'PR groups' });
     const heads = within(guide).getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
-    expect(heads[0]).toBe(groupTitle('pending'));
+    expect(heads[0]).toBe(groupTitle('pinned'));
+    expect(heads[1]).toBe(groupTitle('pending'));
     expect(heads).toContain(groupTitle('grp-waiting'));
     const waiting = within(guide).getByRole('region', { name: groupTitle('grp-waiting') });
     expect(within(waiting).getAllByRole('heading', { level: 4 }).map((h) => h.textContent)).toEqual(GROUP_TREE['grp-waiting'].map(groupTitle));
