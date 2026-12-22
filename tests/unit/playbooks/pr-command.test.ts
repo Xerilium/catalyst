@@ -1644,9 +1644,7 @@ describe("pr command: finops-hubs parity", () => {
     // @req FR:pull-request-workflow/review.skip-merge
     // @req FR:pull-request-workflow/update.skip-merge
     // @req FR:pull-request-workflow/loop.skip-merge
-    // @req FR:pull-request-workflow/sweep.lifecycle.skip-merge
-    // @req FR:pull-request-workflow/sweep.lifecycle.skip-merge.warn
-    it.each(["review-pull-request.md", "update-pull-request.md", "loop-pull-request.md", "sweep-pull-requests.md"])(
+    it.each(["review-pull-request.md", "update-pull-request.md", "loop-pull-request.md"])(
       "%s never runs catalyst pr without --skip-merge",
       (name) => {
         const calls = pb(name).match(/npx catalyst pr[^\n`]*/g) ?? [];
@@ -1656,6 +1654,18 @@ describe("pr command: finops-hubs parity", () => {
         expect(pb(name)).toMatch(/merges Autopilot PRs/);
       },
     );
+
+    // @req FR:pull-request-workflow/sweep.lifecycle.before.skip-merge
+    // @req FR:pull-request-workflow/sweep.lifecycle.after.merge
+    // @req FR:pull-request-workflow/sweep.lifecycle.after.merge.warn
+    it("sweep-pull-requests.md skips the merge before review and merges at the final reconcile", () => {
+      const text = pb("sweep-pull-requests.md");
+      const calls = (text.match(/npx catalyst pr \{pr-number\}[^\n`]*/g) ?? []);
+      expect(calls.filter((c) => c.includes("--skip-merge"))).toHaveLength(1);
+      expect(text).toMatch(/Per candidate, first run `npx catalyst pr \{pr-number\} --skip-merge`/);
+      expect(text).toMatch(/then run `npx catalyst pr \{pr-number\}` without `--skip-merge`/);
+      expect(text).toMatch(/merges an Autopilot PR that meets every gate/);
+    });
   });
 
   describe("merge", () => {
