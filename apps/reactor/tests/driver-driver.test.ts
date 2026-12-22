@@ -1980,19 +1980,26 @@ describe('escalation by decision', () => {
     expect(r.driver.view().notices ?? []).toEqual([]);
     expect(r.fx.started[1]!.work).toMatchObject({ id: 'resolve:o/r#1', kind: 'assist', resolve: ['a.ts'] });
     r.fx.started[1]!.finish({ status: 'failed', error: 'A conflict in a.ts could not be resolved.' });
+    await flush();
+    // The first failed resolve run is tried once more; the second leaves the decision row. @req FR:reactor/sweep-driver/prep.resolve.limit
+    expect(decisions.list()).toEqual([]);
+    await r.driver.tick();
+    await flush();
+    expect(r.fx.started[2]!.work.id).toBe('resolve:o/r#1');
+    r.fx.started[2]!.finish({ status: 'failed', error: 'A conflict in a.ts could not be resolved.' });
     await r.driver.idle();
     await flush();
     expect(decisions.list()).toMatchObject([{ key: 'o/r#1', kind: 'rebase-conflict', files: ['a.ts'], tag: 'Rebase conflict' }]);
-    expect(decisions.list()[0]!.problem).toContain('conflicts in a.ts');
-    // The decision stops a second resolve run for the same conflict.
+    expect(decisions.list()[0]!.problem).toBe('Rebase of Premiere 1 onto the default branch conflicts in 1 file: a.ts. AI tried 2 times.');
+    // The decision stops a third resolve run for the same conflict.
     queue(r, 'o/r#1', 'review');
     await r.driver.tick();
     await flush();
-    r.fx.started[2]?.finish(conflict);
+    r.fx.started[3]?.finish(conflict);
     await flush();
     await r.driver.tick();
     await flush();
-    expect(r.fx.started.filter((p) => p.work.id.startsWith('resolve:'))).toHaveLength(1);
+    expect(r.fx.started.filter((p) => p.work.id.startsWith('resolve:'))).toHaveLength(2);
   });
   // @req FR:reactor/sweep-driver/governor.top.count
   it('ranks 3 groups, or the number asked from 1 to 10', async () => {
@@ -2259,5 +2266,84 @@ describe('acks of handled work', () => {
     await flush();
     expect(got).toEqual(expect.arrayContaining([['o/r#1', 'Your review request was handled.'], ['o/r#2', 'Your comment was handled.']]));
     driver.stop();
+  });
+});
+
+describe('a rebase conflict never loops', () => {
+  const files = ['a.ts', 'b.ts', 'c.ts', 'd.ts', 'e.ts'];
+  const conflict = { status: 'failed' as const, error: 'Reactor could not rebase o/r 1 onto dev: conflicts in a.ts.', retryable: false, noRetry: true, conflicts: files };
+  // Older than the fake clock, so the comment sorts before the resolve run, as in the log.
+  const at = '1960-01-01T00:00:00.000Z';
+  const cid = `comment:o/r#1:${at}`;
+  // The executor always conflicts for a comment, as the host did in the log.
+  const seen = new WeakSet<object>();
+  const next = async (r: ReturnType<typeof rig>, always = false) => { await r.driver.tick(); await flush(); if (always) for (const p of r.fx.started) if (p.work.id.startsWith('comment:') && !seen.has(p)) { seen.add(p); p.finish(conflict); await flush(); } };
+  // @req FR:reactor/sweep-driver/prep.resolve.first
+  // @req FR:reactor/sweep-driver/prep.resolve.rerun
+  it('starts one comment run, then the resolve run, then the comment once more, while the rest of the queue gets slots', async () => {
+    const decisions = createDecisions();
+    const r = rig({ decisions, comments: [{ key: 'o/r#1', text: 'fix it', at }] });
+    r.driver.start();
+    queue(r, 'o/r#2', 'review');
+    queue(r, 'o/r#3', 'review');
+    await next(r, true);
+    expect(r.fx.started.filter((p) => p.work.id === cid)).toHaveLength(1);
+    // The cancelled comment is held: the resolve run is next, and the other PRs take the slots meanwhile.
+    for (let i = 0; i < 4; i++) { r.clock.fire(2_000); await next(r, true); }
+    expect(r.fx.started.filter((p) => p.work.id === cid)).toHaveLength(1);
+    expect(r.fx.started.filter((p) => p.work.id === 'resolve:o/r#1')).toHaveLength(1);
+    expect(r.fx.started.some((p) => p.work.key === 'o/r#2' || p.work.key === 'o/r#3')).toBe(true);
+    r.fx.started.find((p) => p.work.id === 'resolve:o/r#1')!.finish({ status: 'done', report: 'Resolved.' });
+    await flush();
+    await next(r);
+    const again = r.fx.started.filter((p) => p.work.id === `rerun:${cid}`);
+    expect(again).toHaveLength(1);
+    // The comment is carried by the rerun alone: no second answer.
+    for (let i = 0; i < 3; i++) { r.clock.fire(2_000); await next(r); }
+    expect(r.fx.started.filter((p) => p.work.id === cid)).toHaveLength(1);
+    again[0]!.finish({ status: 'done', report: 'Answered.' });
+    await flush();
+    expect(r.comments.consumed).toHaveLength(1);
+    expect(r.comments.list).toEqual([]);
+  });
+  // @req FR:reactor/sweep-driver/prep.resolve.held
+  it('raises one decision row when the resolve run fails, with at most three files named, and starts nothing more for the PR', async () => {
+    const decisions = createDecisions();
+    const r = rig({ decisions, comments: [{ key: 'o/r#1', text: 'fix it', at }], values: { 'queue.names': 'o/r=Premiere' } });
+    r.driver.start();
+    await next(r);
+    r.fx.started[0]!.finish(conflict);
+    await flush();
+    // The first failed resolve run is tried once more; the second leaves the decision row.
+    for (let i = 0; i < 2; i++) {
+      await next(r);
+      const run = r.fx.started.filter((p) => p.work.id === 'resolve:o/r#1')[i]!;
+      run.finish({ status: 'failed', error: 'could not resolve' });
+      await flush();
+    }
+    await next(r);
+    expect(r.fx.started.filter((p) => p.work.id === 'resolve:o/r#1')).toHaveLength(2);
+    const n = r.fx.started.length;
+    for (let i = 0; i < 5; i++) { r.clock.fire(61_000); await next(r); }
+    expect(r.fx.started).toHaveLength(n);
+    expect(decisions.list()).toHaveLength(1);
+    const text = decisions.list()[0]!.problem;
+    expect(text).toContain('a.ts, b.ts, c.ts, +2 more');
+    expect(text).not.toContain('…');
+    expect(text).toMatch(/Premiere/);
+  });
+  // @req FR:reactor/sweep-driver/run.retry.cancel
+  it('does not start the same work again within 60 s of a run that was cancelled with nothing run, and logs driver.loop', async () => {
+    const r = rig({ comments: [{ key: 'o/r#1', text: 'fix it', at }] });
+    r.driver.start();
+    await next(r);
+    r.fx.started[0]!.finish({ status: 'failed', error: 'no Catalyst', noCatalyst: { kind: 'missing' } } as never);
+    await flush();
+    for (let i = 0; i < 5; i++) { r.clock.fire(2_000); await next(r); }
+    expect(r.fx.started).toHaveLength(1);
+    expect(r.logs.some(([e]) => e === 'driver.loop')).toBe(true);
+    r.clock.fire(61_000);
+    await next(r);
+    expect(r.fx.started).toHaveLength(2);
   });
 });

@@ -47,6 +47,13 @@ describe('PR prep before any AI', () => {
     expect(push.calls.at(-1)).toBe('push --force-with-lease origin HEAD:xe/auth');
     expect(await prepareBranch(input(git({ push: 1 }), { canPush: true }))).toMatchObject({ rebased: true, pushed: false, note: expect.stringContaining('push of the branch failed') });
   });
+  // @req FR:reactor/sweep-driver/prep.resolve.text
+  it('names at most three conflict files in the error, then how many more, and keeps the full list', async () => {
+    const g = git({ rebase: 1, conflicts: 'a.ts\nb.ts\nc.ts\nd.ts\ne.ts\n' });
+    const r = await prepareBranch(input(g, { canPush: true }));
+    expect(r.conflicts).toHaveLength(5);
+    expect(r.error).toContain('conflicts in a.ts, b.ts, c.ts, +2 more.');
+  });
   // @req FR:reactor/sweep-driver/prep.conflict
   it('aborts a rebase that conflicts, and escalates with the exact file list', async () => {
     const g = git({ rebase: 1, conflicts: 'src/a.ts\npnpm-lock.yaml\n' });

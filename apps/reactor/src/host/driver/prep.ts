@@ -4,6 +4,9 @@
  * The rebase comes BEFORE the sweep or the status check, and the install comes after it.
  * @req FR:reactor/sweep-driver/prep
  */
+/** At most three files by name, then how many more, so no text ends mid-name. @req FR:reactor/sweep-driver/prep.resolve.text */
+export const filesText = (files: string[]): string => (files.length > 3 ? `${files.slice(0, 3).join(', ')}, +${files.length - 3} more` : files.join(', '));
+
 export type PrepExec = (cmd: string, args: string[], o: { cwd: string }) => Promise<{ code: number; out: string }>;
 
 export interface PrepResult { /** The pin of the branch when it is older than the default branch and was not rebased: `catalyst pr` needs 0.4 or later. @req FR:reactor/sweep-driver/prep.oldpin */ oldPin?: string; rebased: boolean; pushed?: boolean; /** A plain reason the run must not go on, with the conflict files. */ error?: string; conflicts?: string[]; note?: string }
@@ -56,7 +59,7 @@ export async function prepareBranch(i: PrepInput): Promise<PrepResult> {
   if (r.code !== 0) {
     const files = (await git('diff', '--name-only', '--diff-filter=U')).out.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
     await git('rebase', '--abort');
-    return { rebased: false, conflicts: files, error: `Reactor could not rebase ${i.label} onto ${i.base}: ${files.length ? `conflicts in ${files.join(', ')}` : 'the rebase failed'}. An AI session resolves them.` };
+    return { rebased: false, conflicts: files, error: `Reactor could not rebase ${i.label} onto ${i.base}: ${files.length ? `conflicts in ${filesText(files)}` : 'the rebase failed'}. An AI session resolves them.` };
   }
   // The push of the PR's own branch only, with a lease, and only when the repo allows it. @req FR:reactor/sweep-driver/prep.push
   if (!i.canPush) return { rebased: true, pushed: false, note: `Rebased ${i.label} onto ${i.base} in the working folder only, because the repo does not allow a push to its branch.` };
