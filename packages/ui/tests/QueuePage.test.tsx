@@ -851,18 +851,22 @@ describe('actions', () => {
     expect(rowOf(1)).toHaveTextContent('Waiting on Roland');
   });
   /** @req FR:reactor/board-page/act.ready */
-  it('offers Mark ready in the list, only on the owner\'s draft PR, and sends it', async () => {
+  it('offers Take out of draft in the list, only on the owner\'s draft PR, and sends it', async () => {
     const user = userEvent.setup();
     const setAction = vi.fn(async () => ({ message: 'Marked ready.' })) as never;
     await show(host(list([mk(1, 'autopilot-draft', {}, { mine: true, draft: true }), mk(2, 'approval', {}, { mine: true }), mk(3, 'waiting-draft', {}, { author: 'bob', mine: false, draft: true })]), { actions: vi.fn(async () => saved()), setAction, setComment: vi.fn(async () => undefined), state: vi.fn(async (n?: PageState) => n ?? { open: { 'grp-needs-autopilot': true, 'autopilot-draft': true, approval: true, 'grp-waiting': true, 'waiting-draft': true } }) as never }));
-    expect((await menu(user, 2)).some((o) => o.textContent === 'Mark ready')).toBe(false);
+    expect((await menu(user, 2)).some((o) => o.textContent === 'Take out of draft')).toBe(false);
     await user.keyboard('{Escape}');
-    expect((await menu(user, 3)).some((o) => o.textContent === 'Mark ready')).toBe(false);
+    expect((await menu(user, 3)).some((o) => o.textContent === 'Take out of draft')).toBe(false);
     await user.keyboard('{Escape}');
     const items = await menu(user, 1);
-    expect(items.find((o) => o.textContent === 'Mark ready')!.closest('.rx-cbar')).toBeNull();
-    await user.click(items.find((o) => o.textContent === 'Mark ready')!);
+    expect(items.find((o) => o.textContent === 'Take out of draft')!.closest('.rx-cbar')).toBeNull();
+    await user.click(items.find((o) => o.textContent === 'Take out of draft')!);
     await waitFor(() => expect(setAction).toHaveBeenCalledWith('acme/app#1', { kind: 'ready' }));
+    // The Autopilot item of a draft PR says it also takes the PR out of draft.
+    await user.keyboard('{Escape}');
+    const ap = (await menu(user, 1)).find((o) => o.textContent === 'Autopilot');
+    expect(ap?.getAttribute('title')).toBe('Adds the Autopilot label and takes the PR out of draft.');
   });
   // @req FR:reactor/board-page/act.draft
   it('shows the draft review reason, asks again when the host names the risk, and sends the same call with confirm', async () => {

@@ -13,9 +13,9 @@ import { S, sinceText, t } from './strings';
 import './notify.css';
 
 export type NoticeKind = 'done' | 'info' | 'warning' | 'error';
-export interface Notice { id: string; text: string; kind: NoticeKind; at: number; read: boolean; /** Takes back what the notice says, while the window stays open. */ undo?: () => void; /** The `id` of a notice of the host. @req FR:reactor/board-page/notify.host */ hostId?: string; /** The group the host gives: a code and a repo, with no PR number. @req FR:reactor/board-page/notify.group.host */ group?: string; /** The title of the host group. */ groupTitle?: string; /** The label of the action of a host notice; the page runs it. @req FR:reactor/board-page/notify.action */ action?: string; /** What fixed the cause of a host notice. @req FR:reactor/board-page/notify.resolved */ resolved?: string }
+export interface Notice { id: string; text: string; kind: NoticeKind; at: number; read: boolean; /** Set for a state of the host, which shows no toast. */ persistent?: boolean; /** Takes back what the notice says, while the window stays open. */ undo?: () => void; /** The `id` of a notice of the host. @req FR:reactor/board-page/notify.host */ hostId?: string; /** The group the host gives: a code and a repo, with no PR number. @req FR:reactor/board-page/notify.group.host */ group?: string; /** The title of the host group. */ groupTitle?: string; /** The label of the action of a host notice; the page runs it. @req FR:reactor/board-page/notify.action */ action?: string; /** What fixed the cause of a host notice. @req FR:reactor/board-page/notify.resolved */ resolved?: string }
 /** A notice of the host, as the tray keeps it. @req FR:reactor/board-page/notify.host */
-export interface HostNotice { id: string; text: string; kind: 'warning' | 'error'; at: string; /** The group the host gives: a code and a repo, with no PR number. @req FR:reactor/board-page/notify.group.host */ group?: string; /** The title of the host group. */ groupTitle?: string; /** The label of its action. */ action?: string; /** What fixed its cause, once the host resolved it. @req FR:reactor/board-page/notify.resolved */ resolved?: string }
+export interface HostNotice { id: string; text: string; kind: 'warning' | 'error'; at: string; /** The group the host gives: a code and a repo, with no PR number. @req FR:reactor/board-page/notify.group.host */ group?: string; /** The title of the host group. */ groupTitle?: string; /** The label of its action. */ action?: string; /** What fixed its cause, once the host resolved it. @req FR:reactor/board-page/notify.resolved */ resolved?: string; /** A state, not an event (signed out, rate limited, paused, stalled): it shows in the tray and the Sweep status, with no toast. @req FR:reactor/board-page/notify.persistent */ persistent?: boolean }
 export interface NoticeInput { text: string; kind?: NoticeKind; undo?: () => void }
 
 /** How long a toast shows; an error toast stays until dismissed. @req FR:reactor/board-page/notify.toast */
@@ -42,6 +42,8 @@ interface Api {
   pin: PinnedToast | null;
   setPin: (p: PinnedToast | null) => void;
   undo: (id: string) => void;
+  /** Tells the tray whether its list is open: a resolved notice stays while it is, and clears when it closes or while it is shut. @req FR:reactor/board-page/notify.resolved.clear */
+  setListOpen: (open: boolean) => void;
   /** Matches the host notices in the tray to the list of the host. */
   sync: (list: HostNotice[]) => void;
   /** Sets what opens the details of host notices. @req FR:reactor/board-page/notify.details */
@@ -56,13 +58,24 @@ interface Api {
 const Ctx = createContext<Api | undefined>(undefined);
 
 /** A group starts at this many notices of the same error in one repo; fewer stay one by one. @req FR:reactor/board-page/notify.group */
-export const GROUP_MIN = 4;
+export const GROUP_MIN = 2;
 /** The words of a notice with the PR number left out, so the same error on two PRs reads the same. */
 const noPr = (s: string) => s.replace(/\bPRs?\s+#?\d+/gi, 'PR #').replace(/\b(for|on)\s+[^.\d]*?\d+(?=\.)/gi, '$1 #').replace(/#\d+/g, '#');
 /** What groups a notice: its kind and the group of the host, else its words without the PR number; only a warning or an error groups. @req FR:reactor/board-page/notify.group.host The words name the repo, so two repos stay apart. */
 export const groupKeyOf = (n: Pick<Notice, 'kind' | 'text' | 'group'>): string | undefined => (n.kind === 'error' || n.kind === 'warning' ? `${n.kind}\n${n.group ? `@${n.group}` : noPr(n.text).toLowerCase()}` : undefined);
 /** The title of a group: the first sentence of a notice, with `PR {n}` as `PRs`, such as `Could not update FinOps hubs PRs`. */
 export const groupTitleOf = (n: Pick<Notice, 'text' | 'groupTitle'>): string => n.groupTitle || (n.text.split(/(?<=[.!?])\s/)[0] ?? n.text).replace(/\bPR\s+#?\d+/i, 'PRs').replace(/(\bfor\s+[^.\d]*?)\s\d+(?=[.!?]?$)/i, '$1 PRs').replace(/[.!?]$/, '');
+/**
+ * The words of a host notice as the owner reads them: no blame boilerplate, no raw command with a heredoc.
+ * @req FR:reactor/board-page/notify.copy
+ */
+export const plainText = (s: string): string => s
+  .replace(/\s*This is a fault of (?:Reactor|this app)\.?/gi, '')
+  .replace(/\s*<<-?\s*'?\w+'?[\s\S]*$/, '')
+  .replace(/\s+/g, ' ')
+  .trim();
+/** The place of a notice in the list: errors first, then warnings, then the rest. @req FR:reactor/board-page/notify.list.order */
+const level = (k: NoticeKind): number => (k === 'error' ? 0 : k === 'warning' ? 1 : 2);
 /** One row of the list: a notice, or a group of the same error. */
 export type Entry = { type: 'one'; n: Notice } | { type: 'group'; key: string; title: string; items: Notice[] };
 /**
@@ -82,7 +95,9 @@ export function groupNotices(items: Notice[]): Entry[] {
     done.add(k);
     out.push({ type: 'group', key: k, title: groupTitleOf(n), items: same });
   }
-  return out;
+  // Severity first, then the newest inside a level. @req FR:reactor/board-page/notify.list.order
+  const top = (e: Entry) => (e.type === 'one' ? e.n : e.items.reduce((a, b) => (b.at > a.at ? b : a)));
+  return out.map((e, i) => ({ e, i })).sort((a, b) => level(top(a.e).kind) - level(top(b.e).kind) || top(b.e).at - top(a.e).at || a.i - b.i).map((x) => x.e);
 }
 /** The notices of a row. */
 export const entryItems = (e: Entry): Notice[] => (e.type === 'one' ? [e.n] : e.items);
@@ -124,6 +139,7 @@ export function NotifyProvider({ children }: { children: ReactNode }) {
   const latest = useRef(items);
   latest.current = items;
   const gone = useRef<Set<string>>(loadGone());
+  const listOpen = useRef(false);
   const hostRun = useRef<((hostId: string) => void) | undefined>(undefined);
   const hostDetails = useRef<((hostIds: string[], title?: string) => void) | undefined>(undefined);
   useEffect(() => { save(items); }, [items]);
@@ -150,18 +166,23 @@ export function NotifyProvider({ children }: { children: ReactNode }) {
     // A resolved notice stays after the host drops it, until the owner dismisses or clears it. @req FR:reactor/board-page/notify.resolved.keep
     const kept = all.filter((n) => { const keep = !n.hostId || live.has(n.hostId) || !!n.resolved; if (!keep) changed = true; return keep; }).map((n) => {
       const h = n.hostId ? list.find((x) => x.id === n.hostId) : undefined;
-      if (!h || (h.text === n.text && h.kind === n.kind && h.action === n.action && h.resolved === n.resolved && h.group === n.group && h.groupTitle === n.groupTitle)) return n;
+      if (!h || (plainText(h.text) === n.text && h.kind === n.kind && h.action === n.action && h.resolved === n.resolved && h.group === n.group && h.groupTitle === n.groupTitle)) return n;
       changed = true;
       const { action: _a, resolved: _r, ...rest } = n;
       // A resolved notice is read, and offers no action. @req FR:reactor/board-page/notify.resolved
       const grp = { ...(h.group ? { group: h.group } : {}), ...(h.groupTitle ? { groupTitle: h.groupTitle } : {}) };
-      if (h.resolved) return { ...rest, ...grp, text: h.text, kind: h.kind, resolved: h.resolved, read: true };
-      return { ...rest, ...grp, text: h.text, kind: h.kind, ...(h.action ? { action: h.action } : {}) };
+      if (h.resolved) return { ...rest, ...grp, text: plainText(h.text), kind: h.kind, resolved: h.resolved, read: true };
+      return { ...rest, ...grp, text: plainText(h.text), kind: h.kind, ...(h.persistent ? { persistent: true } : {}), ...(h.action ? { action: h.action } : {}) };
     });
+    // A resolved notice clears itself: at once while the list is shut. @req FR:reactor/board-page/notify.resolved.clear
+    const shut = (n: Notice) => !!n.resolved && !listOpen.current;
+    const cleared = kept.filter((n) => !shut(n));
+    if (cleared.length !== kept.length) changed = true;
+    kept.splice(0, kept.length, ...cleared);
     // A notice that is resolved before the page saw it open is no news.
     const fresh = list.filter((h) => !h.resolved && !gone.current.has(h.id) && !kept.some((n) => n.hostId === h.id)).map((h): Notice => {
       const at = Date.parse(h.at);
-      return { id: `host-${(seq.current += 1)}-${h.id}`, hostId: h.id, text: h.text, kind: h.kind, at: Number.isNaN(at) ? Date.now() : at, read: false, ...(h.action ? { action: h.action } : {}), ...(h.group ? { group: h.group } : {}), ...(h.groupTitle ? { groupTitle: h.groupTitle } : {}) };
+      return { id: `host-${(seq.current += 1)}-${h.id}`, hostId: h.id, text: plainText(h.text), kind: h.kind, at: Number.isNaN(at) ? Date.now() : at, read: false, ...(h.persistent ? { persistent: true } : {}), ...(h.action ? { action: h.action } : {}), ...(h.group ? { group: h.group } : {}), ...(h.groupTitle ? { groupTitle: h.groupTitle } : {}) };
     });
     if (!changed && !fresh.length) return;
     const next = [...fresh.sort((a, b) => b.at - a.at), ...kept].slice(0, MAX);
@@ -169,7 +190,8 @@ export function NotifyProvider({ children }: { children: ReactNode }) {
     setItems(next);
     // The toast of a notice that is resolved now goes.
     if (next.some((n) => n.id === toastIdRef.current && n.resolved)) { clearTimeout(timer.current); setToastId(null); }
-    const top = fresh[0];
+    // A state shows in the tray and the Sweep status, not as a toast. @req FR:reactor/board-page/notify.persistent
+    const top = fresh.find((n) => !n.persistent);
     // One toast for a group: when the group forms, and none for each later notice of it. @req FR:reactor/board-page/notify.group.toast
     const key = top && groupKeyOf(top);
     const size = key ? next.filter((n) => groupKeyOf(n) === key).length : 0;
@@ -192,6 +214,7 @@ export function NotifyProvider({ children }: { children: ReactNode }) {
     dismiss: (id) => { forget(items.filter((n) => n.id === id)); setItems((all) => all.filter((n) => n.id !== id)); if (id === toastId) hideToast(); },
     clear: () => { forget(items); setItems([]); hideToast(); },
     sync,
+    setListOpen: (open) => { listOpen.current = open; if (!open) setItems((all) => (all.some((n) => n.resolved) ? all.filter((n) => !n.resolved) : all)); },
     onAction: (fn) => { hostRun.current = fn; },
     onDetails: (fn) => { hostDetails.current = fn; },
     details: (ids, title) => hostDetails.current?.(ids, title),
@@ -330,6 +353,7 @@ export function NotifyTray({ place, blocked }: { place: 'rail' | 'top'; /** Set 
   }, [toast, pinned, open, measure]);
   useEffect(() => { if (!open) return; setNow(Date.now()); const id = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(id); }, [open]);
 
+  useEffect(() => { api?.setListOpen(open); }, [open, api?.setListOpen]);
   if (!api) return null;
   // The notice of the block shows once, at the top. @req FR:reactor/board-page/notify.blocked
   const shown = blocked?.notice ? api.items.filter((n) => n.hostId !== blocked.notice) : api.items;
@@ -406,7 +430,7 @@ export function NotifyTray({ place, blocked }: { place: 'rail' | 'top'; /** Set 
                   </span>
                 )}
               </span>
-              <button type="button" className="rx-nx" aria-label={S.notifyDismiss} onClick={api.hideToast}><Dismiss12Regular aria-hidden /></button>
+              <button type="button" className="rx-nx" aria-label={S.notifyClose} onClick={api.hideToast}><Dismiss12Regular aria-hidden /></button>
             </span>
           )}
         </div>,
@@ -450,7 +474,7 @@ export function NotifyTray({ place, blocked }: { place: 'rail' | 'top'; /** Set 
                             <Button size="small" appearance="transparent" className="rx-nundo" aria-expanded={open1} aria-controls={sub} onClick={() => toggle(e.key)}>{open1 ? S.notifyGroupHide : t('notifyGroupShow', { n: e.items.length })}</Button></span>
                           {open1 && <ul className="rx-nlist rx-nsub" id={sub}>{e.items.map((n) => item(n, false))}</ul>}
                         </span>
-                        <Button size="small" appearance="subtle" className="rx-ndis" data-autofocus={(i === 0 && !blocked) || undefined} icon={<Dismiss12Regular />} aria-label={`${S.notifyDismissAll}: ${e.title}`}
+                        <Button size="small" appearance="subtle" className="rx-ndis" data-autofocus={(i === 0 && !blocked) || undefined} icon={<Delete16Regular />} aria-label={`${S.notifyDismissAll}: ${e.title}`}
                           onClick={() => { api.dismissMany(e.items.map((n) => n.id)); requestAnimationFrame(() => bell.current?.focus()); }} />
                       </li>
                     );

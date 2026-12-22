@@ -62,7 +62,7 @@ describe('notifications tray', () => {
     await act(async () => { vi.advanceTimersByTime(TOAST_MS * 3); });
     const alert = screen.getByRole('alert');
     expect(alert).toHaveTextContent('GitHub refused the label.');
-    await user.click(within(alert).getByRole('button', { name: 'Dismiss' }));
+    await user.click(within(alert).getByRole('button', { name: 'Close' }));
     expect(screen.queryByRole('alert')).toBeNull();
     expect(bell()).toHaveAccessibleName('Notifications, 1 unread');
   });
@@ -101,7 +101,7 @@ describe('notifications tray', () => {
     say({ text: 'Two.' });
     await user.click(bell());
     const list = screen.getByRole('dialog', { name: 'Notifications' });
-    await user.click(within(list).getByRole('button', { name: 'Dismiss: Two.' }));
+    await user.click(within(list).getByRole('button', { name: 'Delete: Two.' }));
     expect(within(list).getAllByRole('listitem')).toHaveLength(1);
     await user.click(within(list).getByRole('button', { name: 'Mark all read' }));
     expect(within(list).queryByRole('button', { name: 'Mark all read' })).toBeNull();
@@ -139,9 +139,9 @@ describe('notifications tray', () => {
     expect([...body.children].map((c) => c.className)).toEqual(['rx-ntext', 'rx-nact']);
     const cta = within(body as HTMLElement).getByRole('button', { name: 'Undo' });
     expect(cta).toHaveAttribute('data-appearance', 'primary');
-    expect(toast.querySelector('.rx-markin')!.lastElementChild).toBe(within(toast).getByRole('button', { name: 'Dismiss' }));
+    expect(toast.querySelector('.rx-markin')!.lastElementChild).toBe(within(toast).getByRole('button', { name: 'Close' }));
     expect(within(toast).queryByRole('button', { name: /delete|remove/i })).toBeNull();
-    await user.click(within(toast).getByRole('button', { name: 'Dismiss' }));
+    await user.click(within(toast).getByRole('button', { name: 'Close' }));
     expect(screen.queryByRole('alert')?.textContent ?? '').toBe('');
     await user.click(bell());
     expect(within(screen.getByRole('dialog', { name: 'Notifications' })).getByText('The AI test failed.')).toBeInTheDocument();
@@ -268,7 +268,7 @@ describe('host notices', () => {
     await user.click(bell());
     const l = screen.getByRole('dialog', { name: 'Notifications' });
     expect(within(l).getAllByRole('listitem').map((li) => li.querySelector('.rx-ntext')?.textContent)).toEqual(['Auto-sweep paused: Boom again.']);
-    await user.click(within(l).getByRole('button', { name: /^Dismiss: Auto-sweep paused/ }));
+    await user.click(within(l).getByRole('button', { name: /^Delete: Auto-sweep paused/ }));
     sync([h('breaker', undefined, 'Resume')]);
     expect(screen.queryByText(/Auto-sweep paused/)).toBeNull();
     // Once the host drops it, the same cause shows again when it comes back.
@@ -306,11 +306,10 @@ describe('host notices', () => {
     render(<Rig />);
     sync([h(id, text, action)]);
     expect(bell()).toHaveAccessibleName('Notifications, 1 unread');
+    await user.click(bell());
     sync([{ ...h(id, text), resolved: outcome }]);
-    expect(bell()).toHaveAccessibleName('Notifications');
     // The toast of the open notice goes once it is resolved.
     expect(screen.queryByRole('alert')).toBeNull();
-    await user.click(bell());
     const l = screen.getByRole('dialog', { name: 'Notifications' });
     const item = within(l).getByRole('listitem');
     expect(item).toHaveAttribute('data-resolved', 'true');
@@ -319,7 +318,7 @@ describe('host notices', () => {
     expect(item).toHaveTextContent(text);
     expect(item).toHaveTextContent(`Resolved: ${outcome}`);
     expect(within(item).queryByRole('button', { name: action })).toBeNull();
-    // It stays after the host drops it, until the owner clears the list.
+    // It stays after the host drops it, while the list is open.
     sync([]);
     expect(within(l).getAllByRole('listitem')).toHaveLength(1);
     await user.click(within(l).getByRole('button', { name: 'Clear all' }));
@@ -343,25 +342,28 @@ describe('grouped notices', () => {
   const sync = (list: HostNotice[]) => act(() => tray!.sync(list));
   const rows = () => within(screen.getByRole('dialog', { name: 'Notifications' })).getAllByRole('listitem').filter((li) => !li.closest('.rx-nsub'));
   /** @req FR:reactor/board-page/notify.group */
-  it('keeps 3 notices of the same error one by one', async () => {
+  it('keeps one notice of an error one row, and joins a second of the same cause into a group', async () => {
     const user = userEvent.setup();
     render(<Rig />);
-    sync([1, 2, 3].map((n) => fail('FinOps hubs', n)));
-    expect(bell()).toHaveAccessibleName('Notifications, 3 unread');
+    sync([fail('FinOps hubs', 1)]);
+    expect(bell()).toHaveAccessibleName('Notifications, 1 unread');
+    sync([1, 2].map((n) => fail('FinOps hubs', n)));
+    expect(bell()).toHaveAccessibleName('Notifications, 1 unread');
     await user.click(bell());
-    expect(rows()).toHaveLength(3);
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0]).toHaveTextContent('· 2 times');
   });
   /** @req FR:reactor/board-page/notify.group @req FR:reactor/board-page/notify.group.toast */
-  it('groups 4 notices of the same error in one repo into one row with the count, which opens to each PR and dismisses them all', async () => {
+  it('groups 2 notices of the same error in one repo into one row with the count, which opens to each PR and dismisses them all', async () => {
     const user = userEvent.setup();
     render(<Rig />);
-    sync([1, 2, 3].map((n) => fail('FinOps hubs', n)));
-    sync([1, 2, 3, 4].map((n) => fail('FinOps hubs', n)));
+    sync([1].map((n) => fail('FinOps hubs', n)));
+    sync([1, 2].map((n) => fail('FinOps hubs', n)));
     // One toast for the group, as it forms.
-    expect(screen.getByRole('alert')).toHaveTextContent('Could not update FinOps hubs PRs · 4 times');
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not update FinOps hubs PRs · 2 times');
     sync([1, 2, 3, 4, 5].map((n) => fail('FinOps hubs', n)));
     // No toast for a later notice of the group: the toast still names the group.
-    expect(screen.getByRole('alert')).toHaveTextContent('Could not update FinOps hubs PRs · 4 times');
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not update FinOps hubs PRs · 2 times');
     expect(bell()).toHaveAccessibleName('Notifications, 1 unread');
     await user.click(bell());
     const [row] = rows();
@@ -378,7 +380,7 @@ describe('grouped notices', () => {
     expect(seen).toHaveBeenCalledWith([5, 4, 3, 2, 1].map((n) => `status:FinOps hubs#${n}`), 'Could not update FinOps hubs PRs');
     await user.click(bell());
     const [again] = rows();
-    await user.click(within(again!).getByRole('button', { name: 'Dismiss all: Could not update FinOps hubs PRs' }));
+    await user.click(within(again!).getByRole('button', { name: 'Delete all: Could not update FinOps hubs PRs' }));
     expect(tray!.items).toHaveLength(0);
   });
   /** @req FR:reactor/board-page/notify.group */
@@ -421,7 +423,7 @@ describe('host notice group', () => {
     expect(groupTitleOf({ text: 'Status update failed for FH 1213.' })).toBe('Status update failed for FH PRs');
   });
   /** @req FR:reactor/board-page/notify.group.host */
-  it('groups 4 notices by the host group whatever their words, titles the group with the host title, and keeps a resolved member in it', async () => {
+  it('groups notices by the host group whatever their words, titles the group with the host title, and keeps a resolved member in it', async () => {
     const user = userEvent.setup();
     render(<Rig />);
     sync([1, 2, 3, 4].map((n) => g(n)));
@@ -438,12 +440,13 @@ describe('host notice group', () => {
     await user.click(within(rows()[0]!).getAllByRole('button').find((b) => b.getAttribute('aria-expanded') === 'false')!);
     expect(within(screen.getByRole('dialog', { name: 'Notifications' })).getAllByText(/PR 1/).length).toBeGreaterThan(0);
   });
-  it('keeps 3 notices of one host group one by one', async () => {
+  it('keeps one notice of a host group one row', async () => {
     const user = userEvent.setup();
     render(<Rig />);
-    sync([1, 2, 3].map((n) => g(n)));
+    sync([g(1)]);
     await user.click(bell());
-    expect(rows()).toHaveLength(3);
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0]).not.toHaveTextContent('times');
   });
 });
 
@@ -560,5 +563,81 @@ describe('notice grouping key', () => {
     expect(groupKeyOf(t('FH 1213', 'allytehq/finops-hubs'))).toBe(groupKeyOf(t('FH 404', 'allytehq/finops-hubs')));
     expect(groupKeyOf(t('FH 1213', 'allytehq/finops-hubs'))).not.toBe(groupKeyOf(t('Web 357', 'allytehq/allyte-web')));
     expect(groupTitleOf(t('FH 1213', 'x'))).toBe('Status update failed for FH PRs');
+  });
+});
+
+describe('notice rules', () => {
+  const sync = (list: HostNotice[]) => act(() => tray!.sync(list));
+  const h = (id: string, over: Partial<HostNotice> = {}): HostNotice => ({ id, text: `Notice ${id}.`, kind: 'error', at: '2026-12-17T10:00:00.000Z', ...over });
+  const list = () => within(screen.getByRole('dialog', { name: 'Notifications' }));
+  /** @req FR:reactor/board-page/notify.list.order */
+  it('orders the list by severity, errors then warnings then the rest, newest first inside a level', async () => {
+    const user = userEvent.setup();
+    render(<Rig />);
+    sync([h('w1', { kind: 'warning', at: '2026-12-17T10:05:00.000Z', text: 'Warn new.' }), h('e1', { at: '2026-12-17T10:01:00.000Z', text: 'Err old.' }), h('e2', { at: '2026-12-17T10:03:00.000Z', text: 'Err new.' }), h('w2', { kind: 'warning', at: '2026-12-17T10:02:00.000Z', text: 'Warn old.' })]);
+    say({ text: 'Saved.', kind: 'done' });
+    await user.click(bell());
+    expect(list().getAllByRole('listitem').map((li) => li.querySelector('.rx-ntext')!.textContent)).toEqual(['Err new.', 'Err old.', 'Warn new.', 'Warn old.', 'Saved.']);
+  });
+  /** @req FR:reactor/board-page/notify.resolved.clear */
+  it('clears a resolved notice by itself: at once when the list is closed, and when the list closes if it was open', async () => {
+    const user = userEvent.setup();
+    render(<Rig />);
+    sync([h('a'), h('b')]);
+    sync([{ ...h('a'), resolved: 'Signed in' }, h('b')]);
+    expect(tray!.items.map((n) => n.hostId)).toEqual(['b']);
+    await user.click(bell());
+    sync([{ ...h('b'), resolved: 'Fixed' }]);
+    expect(list().getByText('Resolved: Fixed')).toBeTruthy();
+    await user.keyboard('{Escape}');
+    expect(tray!.items).toHaveLength(0);
+  });
+  /** @req FR:reactor/board-page/notify.persistent */
+  it('shows a notice of a persistent state in the tray once, with no toast', async () => {
+    const user = userEvent.setup();
+    render(<Rig />);
+    sync([h('signin', { persistent: true, text: 'Sign in expired.' })]);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(bell()).toHaveAccessibleName('Notifications, 1 unread');
+    sync([h('signin', { persistent: true, text: 'Sign in expired.' })]);
+    await user.click(bell());
+    expect(list().getAllByRole('listitem')).toHaveLength(1);
+  });
+  /** @req FR:reactor/board-page/notify.copy */
+  it('drops blame boilerplate and raw commands from the words of a host notice', () => {
+    render(<Rig />);
+    sync([h('stall', { text: 'Reactor has not started work for 6 minutes. This is a fault of Reactor. The log has the queue.' }), h('cmd', { text: 'Could not post the review: gh pr review 5 --body-file - <<EOF\nline\nEOF' })]);
+    const words = tray!.items.map((n) => n.text).join(' ');
+    expect(words).not.toMatch(/fault of Reactor/i);
+    expect(words).not.toContain('<<');
+    expect(words).toContain('The log has the queue.');
+  });
+  /** @req FR:reactor/board-page/notify.copy */
+  it('keeps the strings of the tray free of blame and raw commands, and wraps long words inside the container', () => {
+    const src = readFileSync(join(process.cwd(), 'src/strings.ts'), 'utf8');
+    expect(src).not.toMatch(/fault of Reactor/i);
+    const css = readFileSync(join(process.cwd(), 'src/notify.css'), 'utf8');
+    expect(css).toMatch(/\.rx-ntext[^}]*overflow-wrap:\s*anywhere/);
+  });
+  /** @req FR:reactor/board-page/notify.dismiss */
+  it('closes a toast with its close icon at the top end, and deletes from the tray with a trash icon, for a notice and for a group', async () => {
+    const user = userEvent.setup();
+    render(<Rig />);
+    sync([1, 2].map((n) => h(`s${n}`, { text: `Could not update A PR ${n}.`, group: 'status:a', groupTitle: 'Could not update A PRs' })));
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    expect(tray!.items).toHaveLength(2);
+    await user.click(bell());
+    const del = list().getByRole('button', { name: 'Delete all: Could not update A PRs' });
+    expect(del.querySelector('svg')).toBeTruthy();
+    await user.click(del);
+    expect(tray!.items).toHaveLength(0);
+  });
+});
+
+describe('notice status', () => {
+  /** @req FR:reactor/board-page/notify.status */
+  it('keeps no notice for a bare status, such as the start of the AI test', () => {
+    const src = readFileSync(join(process.cwd(), 'src/QueuePage.tsx'), 'utf8');
+    expect(src).not.toMatch(/flash\(\{ text: t\('aiTesting'\)/);
   });
 });

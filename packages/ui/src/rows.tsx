@@ -341,7 +341,7 @@ function ActionMenu({ talk, kind, labels, flags = [], busy, hasComment, open, on
   // One command alone is a normal item, with no bar. @req FR:reactor/board-page/act.select.single
   const barButton = (k: (typeof barKinds)[number], plain = false) => {
     const label = k === 'comment' ? (hasComment ? S.act_editComment : S.act_comment) : k === 'pin' ? (pinned ? S.act_unpin : S.act_pin) : actionName(k);
-    const tip = k === 'comment' ? `${S.commentHint} (c)` : actionHint(k);
+    const tip = k === 'comment' ? `${S.commentHint} (c)` : k === 'autopilot' && draft ? S.autopilotDraftHint : actionHint(k);
     const icon = k === 'comment' ? (hasComment ? <CommentEdit16Regular /> : <Comment16Regular />) : k === 'pin' ? (pinned ? <Pin16Filled /> : <Pin16Regular />) : <KindIcon kind={k} />;
     return <MenuItem key={k} className={plain ? undefined : 'rx-cbi'} icon={icon} title={tip} disabled={!!busy} onClick={() => onPick(k)}>{label}</MenuItem>;
   };
@@ -353,7 +353,7 @@ function ActionMenu({ talk, kind, labels, flags = [], busy, hasComment, open, on
       return <MenuItemRadio key={k} name="importance" value={k} icon={<Icon aria-hidden />} data-radio={on ? 'on' : 'off'} title={on ? S.relClear : actionHint(k)} disabled={!!busy} onClick={() => onPick(k)}>{S[`rel_${k}` as 'rel_blocker']}</MenuItemRadio>;
     }
     if (k === 'live' && flags.includes('live')) return <MenuItem key={k} icon={<Dismiss16Regular />} title={actionHint(k)} disabled={!!busy} onClick={() => onPick(k)}>{S.act_unlive}</MenuItem>;
-    return <MenuItem key={k} icon={<KindIcon kind={k} />} title={actionHint(k)} disabled={!!busy} onClick={() => onPick(k)}>{actionName(k)}</MenuItem>;
+    return <MenuItem key={k} icon={<KindIcon kind={k} />} title={k === 'autopilot' && draft ? S.autopilotDraftHint : actionHint(k)} disabled={!!busy} onClick={() => onPick(k)}>{actionName(k)}</MenuItem>;
   };
   // Left and Right move along the bar, Down leaves it for the list, and Up from the first list item comes back. @req FR:reactor/board-page/act.select.bar.keys
   const onBarKey = (e: KeyboardEvent<HTMLDivElement>) => {

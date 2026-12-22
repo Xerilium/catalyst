@@ -277,7 +277,6 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   // The host says whether AI actions run; the menu offers the fix when they do not. @req FR:reactor/sweep-driver/ai.menu.off
   // The test runs from the menu and says how it went. @req FR:reactor/sweep-driver/verify.page
   const runTest = async () => {
-    flash({ text: t('aiTesting'), key: 'ai-test' });
     const v = await driver?.verify();
     if (v) flash(v.ok ? { text: t('aiVerified', { s: Math.max(1, Math.round(v.durationMs / 1000)) }), key: 'ai-test' } : { text: t('aiVerifyFailed', { error: v.error ?? '' }), key: 'ai-test', error: true });
   };
