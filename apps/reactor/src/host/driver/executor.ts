@@ -114,6 +114,8 @@ export interface Outcome {
   exitCode?: number;
   /** The final report of the agent, which the host turns into the PR context. @req FR:reactor/sweep-driver/context.write */
   report?: string;
+  /** The steps the run was refused: the host does not try again, and the doctor looks at the cause. @req FR:reactor/sweep-driver/run.refused */
+  refused?: import('./runner').Refusal[];
   /** The output of a command that failed, already cut and redacted, for the details of its notice. @req FR:reactor/sweep-driver/status.details.keep */
   output?: string;
   /** The session id the run used, for a later resume. @req FR:reactor/sweep-driver/context.resume */
@@ -145,6 +147,7 @@ export interface TestOutcome extends Outcome { backend?: string; text?: string }
 /** The prompt of the AI test: one short answer, no tool, no file. @req FR:reactor/sweep-driver/verify.same */
 export const VERIFY_PROMPT = 'This is a Reactor self-test. Do not use any tool, and do not read or change any file. Reply with the single word OK.';
 /** The work of the AI test. It names no real PR. */
+export const DOCTOR_WORK: Work = { id: 'doctor', key: 'reactor/doctor#0', kind: 'assist', repoClass: 'other', at: '' };
 export const VERIFY_WORK: Work = { id: 'verify', key: 'reactor/verify#0', kind: 'assist', repoClass: 'other', at: '' };
 
 /** An empty folder for the AI test, removed after it. */
@@ -165,6 +168,8 @@ export interface SweepExecutor {
   run(work: Work, ctx: RunContext): Promise<Outcome>;
   /** Runs the AI test through the same backends as a run. Leave out when the executor cannot test. @req FR:reactor/sweep-driver/verify.same */
   verify?(signal: AbortSignal): Promise<TestOutcome>;
+  /** Runs the doctor: one session that may only read, in the folder `dir`. @req FR:reactor/sweep-driver/doctor.ai */
+  doctor?(prompt: string, dir: string, signal: AbortSignal): Promise<TestOutcome>;
   /** `cloud` when a run uses no session, server, CPU, or memory of this Mac; the governor then does not admit it. Default `local`. @req FR:reactor/sweep-driver/cloud.capacity */
   place?: RunIn;
   /** Why a new run must wait, such as a full cloud limit; undefined when it may start. Only a `cloud` executor asks. @req FR:reactor/sweep-driver/cloud.capacity */
@@ -179,6 +184,8 @@ export interface UiExecutorDeps {
   /** Backends in order: sdk, cli. @req FR:reactor/sweep-driver/run.backend */
   runners: Runner[];
   lists: () => { allow: string[]; deny: string[] };
+  /** What the doctor allowed for this install: more tools, and the bypass of the prompt for a protected path in the folder of a run. @req FR:reactor/sweep-driver/doctor.known */
+  runtime?: () => { allow: string[]; bypass: boolean };
   /** The `--settings` JSON of the guard hook. @req FR:reactor/sweep-driver/switch.never.hook */
   settings?: () => string | undefined;
   worktrees: Worktrees;
@@ -256,6 +263,12 @@ export const agentKindOf = (w: Pick<Work, 'kind' | 'resolve'>): string => (w.res
 
 /** The tools a resolve run adds to the allowed ones: the rebase itself. It never pushes; Reactor does. @req FR:reactor/sweep-driver/prep.resolve.verify */
 export const RESOLVE_TOOLS: readonly string[] = ['Bash(git rebase:*)', 'Bash(git rm:*)', 'Bash(git restore:*)', 'Bash(git mv:*)'];
+/**
+ * A run that changes or answers a PR works in its own folder of the PR branch: it may run any command and change any file there, `.claude` and `.xe` too. The deny list and the guard hook stay.
+ * @req FR:reactor/sweep-driver/switch.worktree
+ */
+export const WORKTREE_TOOLS: readonly string[] = ['Bash', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit'];
+export const isWorktreeRun = (w: Pick<Work, 'kind' | 'resolve'>): boolean => !!w.resolve || w.kind === 'assist' || w.kind === 'comment';
 
 /**
  * @req FR:reactor/sweep-driver/run.backend
@@ -266,7 +279,7 @@ export const RESOLVE_TOOLS: readonly string[] = ['Bash(git rebase:*)', 'Bash(git
  * @req FR:reactor/sweep-driver/switch.never.tools
  * @req FR:reactor/sweep-driver/live.send
  */
-export function createUiExecutor({ names, runners, lists, settings = () => undefined, worktrees, env = process.env, merge, log = () => undefined, folderId = stableFolder, scratch = emptyFolder, exec, deps = createDeps(), sessionKnown = savedSession(env), runs, procStart = () => undefined, agent = () => ({}), canPush = () => false, prepBranch = false, history }: UiExecutorDeps): SweepExecutor {
+export function createUiExecutor({ names, runners, lists, runtime, settings = () => undefined, worktrees, env = process.env, merge, log = () => undefined, folderId = stableFolder, scratch = emptyFolder, exec, deps = createDeps(), sessionKnown = savedSession(env), runs, procStart = () => undefined, agent = () => ({}), canPush = () => false, prepBranch = false, history }: UiExecutorDeps): SweepExecutor {
   // An install that failed is a History entry; each step with no AI reports. @req FR:reactor/sweep-driver/context.history.complete
   const ensure: typeof deps.ensure = async (...a) => {
     const r = await deps.ensure(...a);
@@ -325,7 +338,7 @@ export function createUiExecutor({ names, runners, lists, settings = () => undef
    * Starts the work through the first backend that launches, and waits for its end. A real run and the AI test both take this one path.
    * @req FR:reactor/sweep-driver/verify.same
    */
-  const go = async (w: Work, prompt: string, ctx: RunContext, folder: () => Promise<Worktree>, maxTurns?: number): Promise<TestOutcome & { warning?: string }> => {
+  const go = async (w: Work, prompt: string, ctx: RunContext, folder: () => Promise<Worktree>, maxTurns?: number, only?: { allow: string[]; deny: string[] }): Promise<TestOutcome & { warning?: string }> => {
     let wt: Worktree | undefined;
     let handle: RunHandle | undefined;
     // The driver talks to whichever handle runs now: a resume that failed starts a second one. @req FR:reactor/sweep-driver/live.send
@@ -342,8 +355,10 @@ export function createUiExecutor({ names, runners, lists, settings = () => undef
     let warning: string | undefined;
     const said = (backend: string, s: Pick<LaunchSpec, 'resume' | 'maxTurns'>, h?: RunHandle) => launchLine(backend, s, prompt, h?.ranWith);
     try {
-      const base = lists();
-      const allow = w.resolve ? [...base.allow, ...RESOLVE_TOOLS.filter((t) => !base.allow.includes(t))] : base.allow;
+      const base = only ?? lists();
+      const own = w !== VERIFY_WORK && w !== DOCTOR_WORK;
+      const tools = !own || only ? [] : isWorktreeRun(w) ? [...WORKTREE_TOOLS, ...(w.resolve ? RESOLVE_TOOLS : [])] : [...(runtime?.().bypass ? WORKTREE_TOOLS : [])];
+      const allow = [...new Set([...base.allow, ...tools, ...(!own || only ? [] : runtime?.().allow ?? [])])].filter((a) => !base.deny.includes(a));
       const deny = base.deny;
       let last = 'No backend could start the run.';
       for (const r of runners) {
@@ -368,7 +383,7 @@ export function createUiExecutor({ names, runners, lists, settings = () => undef
           }
           const hook = settings();
           const pick = r.name === 'cli' ? agent(w) : {};
-          spec = { ...pick, prompt, cwd: wt?.dir ?? '', ...(ctx.session ? { onSession: ctx.session } : {}), ...(runs && ctx.runId && r.name === 'cli' ? { outFile: join(runs, `${ctx.runId}.jsonl`) } : {}), allow, deny, env: runEnv(env), work: w, ...(hook ? { settings: hook } : {}), ...(maxTurns ? { maxTurns } : {}), ...(resume ? { resume } : {}) };
+          spec = { ...pick, prompt, cwd: wt?.dir ?? '', ...(ctx.session ? { onSession: ctx.session } : {}), ...(runs && ctx.runId && r.name === 'cli' ? { outFile: join(runs, `${ctx.runId}.jsonl`) } : {}), allow, deny, env: runEnv(env), work: w, ...(hook ? { settings: hook } : {}), ...(own && !only && !r.ownFolder && wt?.dir && (isWorktreeRun(w) || runtime?.().bypass) ? { bypass: true } : {}), ...(maxTurns ? { maxTurns } : {}), ...(resume ? { resume } : {}) };
           handle = await r.launch(spec);
         } catch (e) {
           // Only a launch that failed moves to the next backend. @req FR:reactor/sweep-driver/run.backend.fallback
@@ -405,7 +420,7 @@ export function createUiExecutor({ names, runners, lists, settings = () => undef
         if (res.detached) return { status: 'cancelled', backend: r.name, detached: true };
         if (res.cancelled || ctx.signal.aborted) return { status: 'cancelled', backend: r.name, ...warned };
         const exit = res.exitCode !== undefined ? { exitCode: res.exitCode } : {};
-        if (!res.ok) return { status: 'failed', backend: r.name, ...exit, ...warned, ...(res.error ? { error: res.error } : {}), ...(res.retryable !== undefined ? { retryable: res.retryable } : {}) };
+        if (!res.ok) return { status: 'failed', backend: r.name, ...exit, ...warned, ...(res.error ? { error: res.error } : {}), ...(res.retryable !== undefined ? { retryable: res.retryable } : {}), ...(res.refused?.length ? { refused: res.refused } : {}) };
         return { status: 'done', backend: r.name, ...exit, ...warned, ...(res.text ? { text: res.text } : {}), ...(res.report ? { report: res.report } : {}), ...(res.sessionId ? { sessionId: res.sessionId } : {}) };
       }
       return { status: 'failed', error: last, retryable: false };
@@ -421,7 +436,7 @@ export function createUiExecutor({ names, runners, lists, settings = () => undef
       if (w.kind === 'update-status') return status(w, ctx);
       if (w.resolve) w = { ...w, resolvePush: canPush(w) };
       let folder = '';
-      const { status: st0, error: err0, retryable: retry0, exitCode, report, sessionId, warning, noCatalyst, output, detached, noRetry: noRetry0, conflicts: conf0 } = await go(w, buildPrompt(w), ctx, async () => { const t = await worktrees.prepare(w, folderId(w)); folder = t.dir; return t; });
+      const { status: st0, error: err0, retryable: retry0, exitCode, report, sessionId, warning, noCatalyst, output, detached, noRetry: noRetry0, conflicts: conf0, refused: refused0 } = await go(w, buildPrompt(w), ctx, async () => { const t = await worktrees.prepare(w, folderId(w)); folder = t.dir; return t; });
       let st = st0, error = err0, retryable = retry0, noRetry = noRetry0, conflicts = conf0, kept = false;
       // A resolve run is done only when a fresh rebase of the branch is clean and the result is pushed, or kept in the folder when no push is allowed. @req FR:reactor/sweep-driver/prep.resolve.verify
       if (w.resolve && st === 'done' && exec && folder) {
@@ -429,10 +444,12 @@ export function createUiExecutor({ names, runners, lists, settings = () => undef
         if (!verdict.ok) { st = 'failed'; error = verdict.error; retryable = false; noRetry = true; } else kept = !verdict.pushed;
       }
       if (st === 'done') await finish(w);
-      return { status: st, ...(error ? { error } : {}), ...(retryable !== undefined ? { retryable } : {}), ...(exitCode !== undefined ? { exitCode } : {}), ...(report ? { report } : {}), ...(sessionId ? { sessionId } : {}), ...(warning ? { warning } : {}), ...(noCatalyst ? { noCatalyst } : {}), ...(conflicts ? { conflicts } : {}), ...(noRetry ? { noRetry } : {}), ...(output ? { output } : {}), ...(detached ? { detached: true } : {}), ...(kept ? { kept: true } : {}) };
+      return { status: st, ...(error ? { error } : {}), ...(retryable !== undefined ? { retryable } : {}), ...(exitCode !== undefined ? { exitCode } : {}), ...(report ? { report } : {}), ...(sessionId ? { sessionId } : {}), ...(warning ? { warning } : {}), ...(noCatalyst ? { noCatalyst } : {}), ...(refused0 ? { refused: refused0 } : {}), ...(conflicts ? { conflicts } : {}), ...(noRetry ? { noRetry } : {}), ...(output ? { output } : {}), ...(detached ? { detached: true } : {}), ...(kept ? { kept: true } : {}) };
     },
     /** @req FR:reactor/sweep-driver/verify.same */
     verify: (signal) => go(VERIFY_WORK, VERIFY_PROMPT, { signal, spawned: () => undefined }, scratch, 1),
+    // The doctor reads the logs and the config, and changes nothing: no shell, no edit, no web. @req FR:reactor/sweep-driver/doctor.ai
+    doctor: (prompt, dir, signal) => go(DOCTOR_WORK, prompt, { signal, spawned: () => undefined }, async () => ({ dir, cleanup: async () => undefined }) as Worktree, undefined, { allow: ['Read', 'Grep', 'Glob'], deny: ['Bash', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'WebFetch', 'WebSearch', 'Task'] }),
   };
 
   /**

@@ -131,6 +131,8 @@ export interface DriverDeps {
   pinned?: () => string[];
   /** The store of the verdicts of review runs. @req FR:reactor/sweep-driver/review.verdict.store */
   verdicts?: Pick<import('../verdicts').Verdicts, 'record'>;
+  /** Finds the cause of a failure of Reactor itself, and fixes what is known. @req FR:reactor/sweep-driver/doctor */
+  doctor?: Pick<import('./doctor').Doctor, 'diagnose'>;
   decisions?: Pick<Decisions, 'raise' | 'open' | 'answer' | 'reopen' | 'clear' | 'list' | 'takeLegacy'>;
   /** The test steps an AI session derives for a live test. @req FR:reactor/sweep-driver/live.steps.derive */
   steps?: LiveSteps;
@@ -176,6 +178,10 @@ export interface Driver {
   quick(): () => void;
   /** Reads every repo and runs a look now; false while Auto-sweep is off or paused. @req FR:reactor/sweep-driver/sweep.now */
   sweepNow(): Promise<boolean>;
+  /** Clears the cooldown and the park of the work of a PR, so it may start again. @req FR:reactor/sweep-driver/doctor.fix.set */
+  clearWait(key: string): void;
+  /** Waits until no work waits and none runs; false when the wait ends first. The doctor session takes a slot only then. @req FR:reactor/sweep-driver/doctor.slot */
+  whenIdle(signal?: AbortSignal): Promise<boolean>;
   /** Clears the parked, handled, and idle marks and the cooldowns, reads the board once, and writes one History entry; owner click only. @req FR:reactor/sweep-driver/queue.rebuild */
   rebuildQueue(): Promise<void>;
   /** True while Save and stop can reach the run. @req FR:reactor/sweep-driver/live.savestop */
@@ -387,6 +393,8 @@ export function configNote(c: ConfigChange): Omit<Note, 'at'> {
   return { key: c.key, kind: 'config', text, from: c.from, to: c.to, by: 'owner' };
 }
 
+/** Ends text with one full stop and never cuts a word. */
+const sentence = (s: string): string => { const t = s.replace(/\s+/g, ' ').trim(); return /[.!?]$/.test(t) ? t : `${t}.`; };
 const clip = (s: string | undefined): string | undefined => { const t = s?.replace(/\s+/g, ' ').trim(); return t ? (t.length > 200 ? `${t.slice(0, 199)}…` : t) : undefined; };
 
 /** A pause an older build of the driver saved. */
@@ -815,7 +823,7 @@ export function createDriver(d: DriverDeps): Driver {
   };
 
 
-  const end = (w: Work, e: Entry, status: Exclude<RunStatus, 'starting' | 'running'>, error?: string, exitCode?: number, noRetry?: boolean, more: { setup?: SetupNeed; offerLocal?: boolean; wipHeld?: boolean } = {}) => {
+  const end = (w: Work, e: Entry, status: Exclude<RunStatus, 'starting' | 'running'>, error?: string, exitCode?: number, noRetry?: boolean, more: { setup?: SetupNeed; offerLocal?: boolean; wipHeld?: boolean; refused?: boolean } = {}) => {
     // A PR that has someone else's WIP label holds the work: no try, back to pending, and a wait that doubles. @req FR:reactor/sweep-driver/wip.held
     if (more.wipHeld) {
       const label = d.wip?.label() ?? 'WIP';
@@ -893,7 +901,7 @@ export function createDriver(d: DriverDeps): Driver {
     // A run that ended done handled the PR: it comes back only once the PR changes. @req FR:reactor/sweep-driver/auto.handled.any
     if (status === 'done' && w.kind !== 'update-status' && e.why !== 'shutdown') d.auto?.handled?.(w.key);
     // A cloud run the owner may run on this Mac asks in a notice in its place. @req FR:reactor/sweep-driver/cloud.local.breaker
-    if (gaveUp && !more.offerLocal && e.why !== 'shutdown') addNote({ key: w.key, kind: 'status', level: 'error', text: `Stopped retrying ${prLabel(w.key, d.values()['queue.names'])}. Auto-sweep tries again later.`, ...(clip(error) ? { items: [clip(error)!] } : {}) });
+    if (gaveUp && !more.offerLocal && !more.refused && e.why !== 'shutdown') addNote({ key: w.key, kind: 'status', level: 'error', text: `Reactor stopped trying ${prLabel(w.key, d.values()['queue.names'])} after repeated failures. Auto-sweep tries again later.`, ...(clip(error) ? { items: [clip(error)!] } : {}) });
     if (gaveUp && more.offerLocal && e.why !== 'shutdown') offer(w, e.runId, error);
     if (status === 'done') for (const [id, o] of offers) if (o.key.toLowerCase() === w.key.toLowerCase()) { offers.delete(id); runNotices.delete(`local:${id}`); }
     if (failed && !gaveUp) log('driver.retry', { key: w.key, request: w.id, run: e.runId, attempt: n, ...(clip(error) ? { error: clip(error) } : {}) });
@@ -1071,6 +1079,7 @@ export function createDriver(d: DriverDeps): Driver {
     let error: string | undefined;
     let exitCode: number | undefined;
     let noRetry: boolean | undefined;
+    let refused: import('./runner').Refusal[] | undefined;
     let output: string | undefined;
     let more: { setup?: SetupNeed; offerLocal?: boolean } = {};
     let noCatalyst: Outcome['noCatalyst'];
@@ -1091,11 +1100,13 @@ export function createDriver(d: DriverDeps): Driver {
       } catch (x) { out = { status: 'failed', error: x instanceof Error ? x.message : String(x) }; }
       error = out.error;
       exitCode = out.exitCode;
-      noRetry = out.noRetry;
+      // A refused step is no try: the doctor looks at the cause, and nothing runs again until it fixed it. @req FR:reactor/sweep-driver/run.refused.noretry
+      noRetry = out.noRetry || !!out.refused?.length;
+      refused = out.refused;
       output = out.output;
       noCatalyst = out.noCatalyst;
       detached = !!out.detached;
-      more = { ...(out.setup ? { setup: out.setup } : {}), ...(out.offerLocal ? { offerLocal: true } : {}) };
+      more = { ...(out.setup ? { setup: out.setup } : {}), ...(out.offerLocal ? { offerLocal: true } : {}), ...(out.refused?.length ? { refused: true } : {}) };
       status = e.ac.signal.aborted ? (e.why === 'timeout' ? 'timeout' : 'cancelled') : out.status;
       // Nothing ran: no try, no park, and one notice for the repo. @req FR:reactor/sweep-driver/status.deps.version
       if (noCatalyst && status === 'failed') { status = 'cancelled'; noCatalystNotice(w, noCatalyst, error); }
@@ -1117,6 +1128,7 @@ export function createDriver(d: DriverDeps): Driver {
           if (orig) cancelledAt.delete(rerunOf(orig.id));
           if (orig) { const { resolve: _r, resolvePush: _p, folderKind: _f, ...rest } = orig; reruns.set(w.key.toLowerCase(), { ...rest, ...(out.kept ? { resolved: true } : {}), id: rerunOf(orig.id), at: new Date(clock.now()).toISOString() }); }
           d.decisions?.clear(w.key); record({ key: w.key, kind: 'check', action: 'rebase', what: 'Resolve the rebase conflicts', outcome: 'done' }); }
+        else if (status === 'failed' && out.refused?.length) { resolveOrigin.delete(w.key.toLowerCase()); }
         else if (status === 'failed') {
           const k = w.key.toLowerCase();
           const tried = resolveRuns.get(k) ?? 1;
@@ -1147,6 +1159,7 @@ export function createDriver(d: DriverDeps): Driver {
     // The label goes before the run counts as handled, so its removal is no change of the PR. @req FR:reactor/sweep-driver/wip.end
     await wipOff(e.runId);
     end(w, e, status, error, exitCode, noRetry, more);
+    if (refused?.length && status === 'failed') void doctorRefused(w, e.runId, refused, error);
   };
 
   /**
@@ -1292,7 +1305,7 @@ export function createDriver(d: DriverDeps): Driver {
       stallNoticed = true;
       const q = queueNow();
       log('driver.stall', { backlog, minutes: Math.floor(for_ / 60_000), recovered: true, counts: q.counts, totals: q.totals, items: q.items.slice(0, 20) });
-      addNote({ key: 'driver-stall', kind: 'status', level: 'error', text: `Reactor has not started queued work for ${Math.floor(for_ / 60_000)} minutes, with nothing holding it, and a retry did not help. This is a fault of Reactor. The log has the queue.` });
+      addNote({ key: 'driver-stall', kind: 'status', level: 'error', text: `Reactor has not started queued work for ${Math.floor(for_ / 60_000)} minutes, and nothing is holding it. A retry did not help. The log has the queue.` });
     }
   };
   /** Says once why queued work does not start, so a silent wait leaves a trace in the log. @req FR:reactor/sweep-driver/run.wait.log */
@@ -1325,14 +1338,46 @@ export function createDriver(d: DriverDeps): Driver {
    * @req FR:reactor/sweep-driver/snapshot.counts
    * @req FR:reactor/sweep-driver/snapshot.why
    */
+  /**
+   * A run that was refused a step: no retry. The doctor finds the cause; a known fix applies to the next runs, and the work comes back as normal pending work once the fix is recorded.
+   * @req FR:reactor/sweep-driver/doctor.refused
+   */
+  const doctorRefused = async (w: Work, runId: string, refused: import('./runner').Refusal[], error?: string) => {
+    const k = w.key.toLowerCase();
+    const f = { key: w.key, kind: 'refused' as const, refused, ...(error ? { error } : {}), runId };
+    const res = await (d.doctor?.diagnose(f) ?? Promise.resolve(undefined)).catch((x: unknown) => { log('driver.failure', { error: x instanceof Error ? x.message : String(x) }); return undefined; });
+    if (res?.action === 'fixed') {
+      // The work returns to its group: a resolve session again, a worklist item free of its park, a saved comment unhalted.
+      if (w.resolve) resolves.set(k, { key: w.key, files: w.resolve, repoClass: w.repoClass, at: new Date(clock.now()).toISOString() });
+      else if (isAuto(w.id)) d.auto?.reset?.(w.key);
+      else if (baseId(w.id).startsWith('comment:')) halted.delete(baseId(w.id));
+      cancelledAt.delete(w.id); failedAt.delete(w.id); tries.delete(w.id);
+      log('driver.doctor', { key: w.key, run: runId, result: 'work back in its group' });
+      emit();
+      api.poke();
+      return;
+    }
+    failureNotice(w, runId, error, res?.cause ?? error, res?.question);
+  };
+  /** One plain notice for a run that failed for a cause of Reactor: what failed, why, and the run log. @req FR:reactor/sweep-driver/doctor.escalate @req FR:reactor/sweep-driver/notice.copy */
+  const failureNotice = (w: Work, runId: string, error: string | undefined, cause: string | undefined, question?: string) => {
+    const id = `doctor:${w.key.toLowerCase()}`;
+    const verb = w.resolve ? 'rebase' : w.kind === 'review' ? 'review' : baseId(w.id).startsWith('comment:') ? 'answer a comment on' : 'update';
+    const label = prLabel(w.key, d.values()['queue.names']);
+    details.set(id, { key: w.key, output: error ?? '' });
+    const text = `Reactor could not ${verb} ${label}. ${sentence(cause ?? error ?? 'The AI session did not finish.')}`;
+    runNotices.set(id, { id, at: new Date(clock.now()).toISOString(), kind: 'error', text, ...(question ? { fix: question } : {}), group: `run.failed:${repoOfKey(w.key)}`, groupTitle: `Runs failed in ${repoLabel(repoOfKey(w.key), d.values()['queue.names'])}`, action: { label: 'Open run log', open: 'details' } });
+    record({ key: w.key, kind: 'check', action: 'doctor', what: 'Doctor looked at a failed run', outcome: 'failed', cause: cause ?? error });
+    log('driver.doctor', { key: w.key, run: runId, result: 'told the owner' });
+    emit();
+  };
   /** The AI gave up on a conflict and asked nothing: a Reactor failure with the run log, and the PR rests. @req FR:reactor/sweep-driver/decision.rebase.fail */
   const resolveFailed = (w: Work, files: string[], error?: string) => {
     const k = w.key.toLowerCase();
     const label = prLabel(w.key, d.values()['queue.names']);
-    const tried = resolveRuns.get(k) ?? MAX_RESOLVES;
     const id = `resolve:${k}`;
     details.set(id, { key: w.key, output: error ?? '' });
-    runNotices.set(id, { id, at: new Date(clock.now()).toISOString(), kind: 'error', text: `The AI could not resolve the rebase of ${label} in ${tried} tries, and asked no question. This is a fault of Reactor.`, fix: `${clip(error ?? `The conflict is in ${filesText(files)}.`)} The run log has the rest.`, action: { label: 'Run log', open: 'details' } });
+    runNotices.set(id, { id, at: new Date(clock.now()).toISOString(), kind: 'error', text: `Reactor could not rebase ${label}. The AI session did not resolve the conflict in ${filesText(files)}.`, ...(clip(error) ? { fix: clip(error)! } : {}), group: `run.failed:${repoOfKey(w.key)}`, groupTitle: `Runs failed in ${repoLabel(repoOfKey(w.key), d.values()['queue.names'])}`, action: { label: 'Open run log', open: 'details' } });
     record({ key: w.key, kind: 'check', action: 'rebase', what: 'Resolve the rebase conflicts', outcome: 'failed', ...(error ? { cause: error } : {}) });
     gaveUp.set(k, clock.now() + RESOLVE_REST_MS);
     resolveOrigin.delete(k);
@@ -1774,6 +1819,25 @@ export function createDriver(d: DriverDeps): Driver {
       return { mode, results };
     },
     quick() { quickNow++; emit(); let done = false; return () => { if (done) return; done = true; quickNow = Math.max(0, quickNow - 1); emit(); }; },
+    clearWait(key) {
+      const k = key.toLowerCase();
+      for (const id of [...cancelledAt.keys()]) if (id.toLowerCase().includes(k)) cancelledAt.delete(id);
+      for (const id of [...failedAt.keys()]) if (id.toLowerCase().includes(k)) failedAt.delete(id);
+      gaveUp.delete(k);
+      d.auto?.reset?.(key);
+      api.poke();
+    },
+    whenIdle(signal) {
+      return new Promise<boolean>((ok) => {
+        const started = clock.now();
+        const look = () => {
+          if (signal?.aborted || stopped || clock.now() - started > 30 * 60_000) { ok(false); return; }
+          if (!pending().length && !d.registry.active().length) { ok(true); return; }
+          clock.after(look, 30_000);
+        };
+        look();
+      });
+    },
     async rebuildQueue() {
       d.auto?.reset?.();
       cancelledAt.clear();

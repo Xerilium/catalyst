@@ -10,8 +10,8 @@ import type { Work } from './executor';
 import { causeOf, errorLine, redact } from './errors';
 
 /** What a runner needs to start one run. The prompt never leaves the process. */
-export interface LaunchSpec { /** The file that takes the output of the run, so the run keeps working when this process ends. @req FR:reactor/sweep-driver/run.survive */ outFile?: string; /** The model and the effort for `claude --model` and `--effort`; none for the Claude Code default. @req FR:reactor/sweep-driver/settings.card.model */ model?: string; effort?: string; prompt: string; cwd: string; allow: string[]; deny: string[]; env: NodeJS.ProcessEnv; work: Work; /** The `--settings` JSON of the guard hook. @req FR:reactor/sweep-driver/switch.never.hook */ settings?: string; /** The most turns the agent takes; none for no limit. @req FR:reactor/sweep-driver/verify.same */ maxTurns?: number; /** The session to resume. @req FR:reactor/sweep-driver/context.resume */ resume?: string; /** Tells the session id once, as soon as the output names it. @req FR:reactor/sweep-driver/run.session.early */ onSession?: (id: string) => void }
-export interface RunResult { ok: boolean; cancelled?: boolean; /** The run was let go and keeps working. @req FR:reactor/sweep-driver/run.survive */ detached?: boolean; error?: string; retryable?: boolean; /** The final answer of the agent, for the AI test only; never kept. @req FR:reactor/sweep-driver/verify.pass */ text?: string; /** The exit code of the agent process, when it exited. @req FR:reactor/sweep-driver/registry.record */ exitCode?: number; /** The final report of the agent. @req FR:reactor/sweep-driver/context.write */ report?: string; /** The session id from the output. @req FR:reactor/sweep-driver/context.resume */ sessionId?: string; /** True when the resume failed before the session started, so a new session may run. @req FR:reactor/sweep-driver/context.resume.fallback */ resumeFailed?: boolean }
+export interface LaunchSpec { /** Skips the permission prompt; the deny list and the guard hook still refuse. Only for a run in its own folder. @req FR:reactor/sweep-driver/switch.worktree */ bypass?: boolean; /** The file that takes the output of the run, so the run keeps working when this process ends. @req FR:reactor/sweep-driver/run.survive */ outFile?: string; /** The model and the effort for `claude --model` and `--effort`; none for the Claude Code default. @req FR:reactor/sweep-driver/settings.card.model */ model?: string; effort?: string; prompt: string; cwd: string; allow: string[]; deny: string[]; env: NodeJS.ProcessEnv; work: Work; /** The `--settings` JSON of the guard hook. @req FR:reactor/sweep-driver/switch.never.hook */ settings?: string; /** The most turns the agent takes; none for no limit. @req FR:reactor/sweep-driver/verify.same */ maxTurns?: number; /** The session to resume. @req FR:reactor/sweep-driver/context.resume */ resume?: string; /** Tells the session id once, as soon as the output names it. @req FR:reactor/sweep-driver/run.session.early */ onSession?: (id: string) => void }
+export interface RunResult { ok: boolean; /** The steps the run was refused; the host does not try again, and the doctor looks at the cause. @req FR:reactor/sweep-driver/run.refused */ refused?: Refusal[]; cancelled?: boolean; /** The run was let go and keeps working. @req FR:reactor/sweep-driver/run.survive */ detached?: boolean; error?: string; retryable?: boolean; /** The final answer of the agent, for the AI test only; never kept. @req FR:reactor/sweep-driver/verify.pass */ text?: string; /** The exit code of the agent process, when it exited. @req FR:reactor/sweep-driver/registry.record */ exitCode?: number; /** The final report of the agent. @req FR:reactor/sweep-driver/context.write */ report?: string; /** The session id from the output. @req FR:reactor/sweep-driver/context.resume */ sessionId?: string; /** True when the resume failed before the session started, so a new session may run. @req FR:reactor/sweep-driver/context.resume.fallback */ resumeFailed?: boolean }
 export interface RunHandle {
   pid?: number;
   /** Settles when the run ends. It never rejects. */
@@ -113,6 +113,7 @@ export function cliRunner({ spawn = spawnTool as Spawn, command = 'claude', plat
       if (spec.allow.length) args.push('--allowedTools', spec.allow.join(','));
       if (spec.deny.length) args.push('--disallowedTools', spec.deny.join(','));
       if (spec.settings) args.push('--settings', spec.settings);
+      if (spec.bypass) args.push('--permission-mode', 'bypassPermissions');
       if (spec.maxTurns) args.push('--max-turns', String(spec.maxTurns));
       if (spec.resume) args.push('--resume', spec.resume);
       let child: ChildProcess;
@@ -188,7 +189,7 @@ export function cliRunner({ spawn = spawnTool as Spawn, command = 'claude', plat
         const exit = typeof code === 'number' ? { exitCode: code } : {};
         const sid = st.session ? { sessionId: st.session } : {};
         if (cancelled) settle({ ok: false, cancelled: true });
-        else if (code === 0 && st.isError !== true && st.denied.length) settle({ ok: false, error: refusedError(st)!, retryable: false, ...exit, ...sid });
+        else if (code === 0 && st.isError !== true && st.denied.length) settle({ ok: false, error: refusedError(st)!, retryable: false, refused: st.refused, ...exit, ...sid });
         else if (code === 0 && st.isError !== true) settle({ ok: true, ...exit, ...sid, ...(spec.maxTurns && st.answer ? { text: st.answer.slice(0, 200) } : {}), ...(!spec.maxTurns && st.answer.trim() ? { report: st.answer.trim() } : {}) });
         // A resume of a lost session ends with no session and no result, or with `No conversation found`. @req FR:reactor/sweep-driver/context.resume.fallback @req FR:reactor/sweep-driver/context.resume.lost
         else if (spec.resume && ((!st.session && st.isError === undefined) || LOST_SESSION.test(`${st.why}\n${st.listed}\n${st.err}`))) settle({ ok: false, resumeFailed: true, error: 'The session could not resume.', retryable: true, ...exit });
@@ -205,15 +206,16 @@ export function cliRunner({ spawn = spawnTool as Spawn, command = 'claude', plat
  * @req FR:reactor/sweep-driver/run.survive
  */
 export function streamParser(onAnswered?: (ids: unknown) => void) {
-  const s = { isError: undefined as boolean | undefined, why: '', listed: '', err: '', answer: '', session: undefined as string | undefined, denied: [] as string[] };
+  const s = { isError: undefined as boolean | undefined, why: '', listed: '', err: '', answer: '', session: undefined as string | undefined, denied: [] as string[], refused: [] as Refusal[] };
   const uses = new Map<string, string>();
+  const calls = new Map<string, Refusal>();
   const decoder = new StringDecoder('utf8');
   let buf = '';
   const feed = (l: string) => {
     try {
       const j = JSON.parse(l) as { type?: string; is_error?: boolean; result?: unknown; session_id?: unknown; user_message_uuids?: unknown; errors?: unknown; subtype?: unknown };
       if (typeof j.session_id === 'string' && /^[\w-]{8,}$/.test(j.session_id)) s.session = j.session_id;
-      refusals(j as Record<string, unknown>, uses, s.denied);
+      refusals(j as Record<string, unknown>, uses, s.denied, s.refused, calls);
       if (j.type === 'result') { s.isError = !!j.is_error; if (Array.isArray(j.errors)) s.listed = j.errors.map(String).join('\n'); else if (typeof j.subtype === 'string' && j.subtype.startsWith('error')) s.listed = j.subtype.replace(/_/g, ' '); if (typeof j.result === 'string') { if (s.isError) s.why = j.result; else s.answer = j.result; } onAnswered?.(j.user_message_uuids); }
     } catch { /* not a JSON line */ }
   };
@@ -230,6 +232,22 @@ export function streamParser(onAnswered?: (ids: unknown) => void) {
 }
 
 /** What a tool call did, in a few words: the command of a Bash call, or the tool and its file. */
+/**
+ * A tool call the permission system or the guard refused: the tool, its file or pattern, and the command of a Bash call. `guard` marks a step the deny list forbids.
+ * @req FR:reactor/sweep-driver/doctor.known
+ */
+export interface Refusal { tool: string; target?: string; command?: string; guard?: boolean }
+const structured = (tool: unknown, input: unknown): Refusal => {
+  const i = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
+  const command = typeof i.command === 'string' ? i.command : undefined;
+  const target = [i.file_path, i.path, i.pattern, i.url].find((v) => typeof v === 'string') as string | undefined;
+  return { tool: typeof tool === 'string' ? tool : 'a tool', ...(target ? { target } : {}), ...(command ? { command } : {}) };
+};
+/** One blocked step in a few words, with no script text: the tool and its path, or the program of a command. */
+export const shortRefusal = (r: Refusal): string => {
+  if (r.command) { const prog = redact(r.command)?.trim().split(/\s+/)[0] ?? 'a command'; return `${r.tool} ${prog.slice(0, 40)}`; }
+  return [r.tool, r.target?.slice(0, 80)].filter(Boolean).join(' ');
+};
 const describeCall = (tool: unknown, input: unknown): string => {
   const i = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
   const cmd = typeof i.command === 'string' ? i.command : undefined;
@@ -242,31 +260,30 @@ const describeCall = (tool: unknown, input: unknown): string => {
 const REFUSED = /requires approval|requested permissions? to use|has been denied|haven't granted it|Reactor blocked this step/i;
 
 /** Keeps the tool calls an agent made, and notes each one that was refused. @req FR:reactor/sweep-driver/run.refused */
-function refusals(j: Record<string, unknown>, uses: Map<string, string>, denied: string[]): void {
-  const note = (what: string) => { if (!denied.includes(what)) denied.push(what); };
+function refusals(j: Record<string, unknown>, uses: Map<string, string>, denied: string[], refused: Refusal[], calls: Map<string, Refusal>): void {
+  const note = (what: string, call?: Refusal, guard = false) => { if (!denied.includes(what)) { denied.push(what); if (call) refused.push({ ...call, ...(guard ? { guard: true } : {}) }); } };
   const parts = (j.message as { content?: unknown } | undefined)?.content;
   if (Array.isArray(parts)) {
     for (const p of parts as Record<string, unknown>[]) {
-      if (j.type === 'assistant' && p.type === 'tool_use' && typeof p.id === 'string') uses.set(p.id, describeCall(p.name, p.input));
+      if (j.type === 'assistant' && p.type === 'tool_use' && typeof p.id === 'string') { uses.set(p.id, describeCall(p.name, p.input)); calls.set(p.id, structured(p.name, p.input)); }
       else if (j.type === 'user' && p.type === 'tool_result' && p.is_error === true) {
         const text = typeof p.content === 'string' ? p.content : Array.isArray(p.content) ? (p.content as { text?: unknown }[]).map((c) => (typeof c.text === 'string' ? c.text : '')).join(' ') : '';
-        if (REFUSED.test(text)) note(uses.get(String(p.tool_use_id)) ?? 'a command');
+        if (REFUSED.test(text)) note(uses.get(String(p.tool_use_id)) ?? 'a command', calls.get(String(p.tool_use_id)), /Reactor blocked this step/i.test(text));
       }
     }
   }
-  if (j.type === 'result' && Array.isArray(j.permission_denials)) for (const d of j.permission_denials as { tool_name?: unknown; tool_input?: unknown }[]) note(describeCall(d.tool_name, d.tool_input));
+  if (j.type === 'result' && Array.isArray(j.permission_denials)) for (const d of j.permission_denials as { tool_name?: unknown; tool_input?: unknown }[]) note(describeCall(d.tool_name, d.tool_input), structured(d.tool_name, d.tool_input));
 }
 
 /**
  * The error of a run that ended well but was refused a command, or undefined. A run that was refused did not do its work, so it never counts as done.
  * @req FR:reactor/sweep-driver/run.refused
  */
-export function refusedError(s: { denied: string[] }): string | undefined {
+export function refusedError(s: { denied: string[]; refused?: Refusal[] }): string | undefined {
   if (!s.denied.length) return undefined;
-  const one = (c: string) => { const t = (redact(c.replace(/\s+/g, ' ').trim()) ?? c).slice(0, 120); return `\`${t}\``; };
-  const shown = s.denied.slice(0, 3).map(one).join(', ');
-  const more = s.denied.length > 3 ? `, +${s.denied.length - 3} more` : '';
-  return `The agent was refused ${s.denied.length === 1 ? 'a command' : 'commands'} and did not finish: ${shown}${more}.`;
+  const one = s.refused?.[0];
+  const what = one ? shortRefusal(one) : (redact(s.denied[0]!.replace(/\s+/g, ' ').trim()) ?? '').split(' ').slice(0, 2).join(' ');
+  return `The AI session was blocked from running a command${what ? ` (${what})` : ''}.`;
 }
 
 /** Reads the new bytes of a file from an offset; empty when there are none. */

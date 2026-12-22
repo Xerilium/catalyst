@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { checkCommand, hookSettings, installHook } from '../src/host/driver/guard';
+import { checkCommand, checkPath, hookSettings, installHook } from '../src/host/driver/guard';
 
 const none = () => undefined;
 
@@ -59,7 +59,7 @@ describe('agent guard', () => {
     const dir = mkdtempSync(join(tmpdir(), 'reactor-guard-'));
     const file = join(dir, 'hooks', 'guard.cjs');
     const settings = JSON.parse(installHook(file)) as { hooks: { PreToolUse: { matcher: string; hooks: { command: string }[] }[] } };
-    expect(settings.hooks.PreToolUse[0]!.matcher).toBe('Bash');
+    expect(settings.hooks.PreToolUse[0]!.matcher).toBe('Bash|Edit|Write|MultiEdit|NotebookEdit');
     expect(settings.hooks.PreToolUse[0]!.hooks[0]!.command).toBe(`node ${JSON.stringify(file)}`);
     expect(hookSettings(file)).toBe(JSON.stringify(settings));
     writeFileSync(join(dir, 'package.json'), JSON.stringify({ scripts: { ship: 'gh pr merge 1' } }));
@@ -70,5 +70,28 @@ describe('agent guard', () => {
     expect(run('npm run ship').status).toBe(2);
     expect(run('gh pr view 5').status).toBe(0);
     expect(run('gh pr merge 5', 'Read').status).toBe(0);
+  });
+});
+
+describe('the guard of file changes', () => {
+  // @req FR:reactor/sweep-driver/switch.worktree
+  it('allows any file of the folder, .claude and .xe too, and refuses a path outside it', () => {
+    expect(checkPath('.claude/commands/x.md', '/w/o_r_5')).toBeUndefined();
+    expect(checkPath('/w/o_r_5/.xe/config/a.json', '/w/o_r_5')).toBeUndefined();
+    expect(checkPath('src/a.ts', '/w/o_r_5')).toBeUndefined();
+    expect(checkPath('/w/o_r_5/../other/a.ts', '/w/o_r_5')).toMatch(/outside/);
+    expect(checkPath('../x.ts', '/w/o_r_5')).toMatch(/outside/);
+    expect(checkPath('/etc/hosts', '/w/o_r_5')).toMatch(/outside/);
+    expect(checkPath('/w/o_r_5-other/a.ts', '/w/o_r_5')).toMatch(/outside/);
+  });
+  // @req FR:reactor/sweep-driver/switch.worktree
+  it('the hook refuses an Edit outside the folder with exit 2, and lets one inside through', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'reactor-guard-'));
+    const file = join(dir, 'hooks', 'guard.cjs');
+    installHook(file);
+    const run = (file_path: string) => spawnSync(process.execPath, [file], { input: JSON.stringify({ tool_name: 'Edit', tool_input: { file_path }, cwd: dir }), encoding: 'utf8' });
+    expect(run(join(dir, '.claude', 'commands', 'x.md')).status).toBe(0);
+    expect(run(join(dir, '..', 'x.md')).status).toBe(2);
+    expect(run('/etc/hosts').stderr).toMatch(/outside its working folder/);
   });
 });

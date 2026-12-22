@@ -50,19 +50,37 @@ export function checkCommand(command: string, script: (name: string) => string |
  * The hook file: Node reads the tool call on stdin and exits 2 with the reason for a denied step, which Claude Code turns into a refusal.
  * @req FR:reactor/sweep-driver/switch.never.hook
  */
+/**
+ * Why a file change is refused, or undefined: a path outside the folder of the run.
+ * @req FR:reactor/sweep-driver/switch.worktree
+ */
+export function checkPath(file: string, cwd: string): string | undefined {
+  const norm = (p: string) => p.replace(/\\/g, '/').replace(/\/+$/, '');
+  const abs = (p: string) => { const q = norm(p); const parts: string[] = []; for (const s of (/^([a-zA-Z]:)?\//.test(q) ? q : norm(cwd) + '/' + q).split('/')) { if (s === '..') parts.pop(); else if (s && s !== '.') parts.push(s); } return (/^\//.test(q) || !/^[a-zA-Z]:/.test(q) ? '/' : '') + parts.join('/'); };
+  const f = abs(file);
+  const root = abs(cwd);
+  return f === root || f.startsWith(root + '/') ? undefined : 'A run MUST NOT change a file outside its working folder.';
+}
+
 export function hookSource(): string {
   return `// Written by Reactor at each start. Do not edit: the next start writes it again.
 'use strict';
 const fs = require('fs');
 const path = require('path');
 const checkCommand = ${checkCommand.toString()};
+const checkPath = ${checkPath.toString()};
 let raw = '';
 process.stdin.on('data', (d) => { raw += d; });
 process.stdin.on('end', () => {
   let input;
   try { input = JSON.parse(raw); } catch { process.exit(0); }
+  const cwd = input && typeof input.cwd === 'string' ? input.cwd : process.cwd();
+  if (input && ['Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(input.tool_name) && input.tool_input && typeof (input.tool_input.file_path || input.tool_input.notebook_path) === 'string') {
+    const bad = checkPath(input.tool_input.file_path || input.tool_input.notebook_path, cwd);
+    if (bad) { process.stderr.write('Reactor blocked this step: ' + bad + '\\n'); process.exit(2); }
+    process.exit(0);
+  }
   if (!input || input.tool_name !== 'Bash' || !input.tool_input || typeof input.tool_input.command !== 'string') process.exit(0);
-  const cwd = typeof input.cwd === 'string' ? input.cwd : process.cwd();
   let scripts = {};
   try { scripts = JSON.parse(fs.readFileSync(path.join(cwd, 'package.json'), 'utf8')).scripts || {}; } catch { /* no package */ }
   const why = checkCommand(input.tool_input.command, (n) => (typeof scripts[n] === 'string' ? scripts[n] : undefined));
@@ -79,4 +97,4 @@ export function installHook(file: string, write: (f: string, text: string) => vo
 }
 
 /** The `--settings` JSON that runs the hook file with Node before each Bash call. */
-export const hookSettings = (file: string): string => JSON.stringify({ hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: `node ${JSON.stringify(file)}` }] }] } });
+export const hookSettings = (file: string): string => JSON.stringify({ hooks: { PreToolUse: [{ matcher: 'Bash|Edit|Write|MultiEdit|NotebookEdit', hooks: [{ type: 'command', command: `node ${JSON.stringify(file)}` }] }] } });

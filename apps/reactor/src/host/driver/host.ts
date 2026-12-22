@@ -20,6 +20,7 @@ import type { HostStore } from '../queue';
 import { reactorPath } from '../userdir';
 import { configNote, createDriver, realClock, type ConfigChange, type Driver } from './driver';
 import { agentKindOf, createUiExecutor } from './executor';
+import { createDoctor } from './doctor';
 import { cloudSessions, collectionOfRepo, createCloudExecutor, runInOf, type CloudExec } from './executor-cloud';
 import { collectionNotes, type CollectionState } from './collections';
 import { decisionStore } from '../decisions';
@@ -123,12 +124,23 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     notify: (key, what, cause) => driver.record({ key, kind: 'check', action: 'worktree', what, outcome: 'done', cause }),
   });
   const gh = (cmd: string, args: string[]) => proc(cmd, args, process.env).then((r) => { if (r.code !== 0) throw new Error('gh failed'); return r.out; });
+  // The doctor finds the cause of a failure of Reactor, and fixes what is known. It keeps what it allowed for this install in one file. @req FR:reactor/sweep-driver/doctor
+  const doctor = createDoctor({
+    file: reactorPath('runtime.json'),
+    now: () => Date.now(),
+    log: write,
+    record: (text, key, ok) => driver.record({ key, kind: 'check', action: 'doctor', what: text, outcome: ok ? 'done' : 'failed' }),
+    // The session runs only when no work waits, and only one at a time. @req FR:reactor/sweep-driver/doctor.slot
+    ask: async (prompt, signal) => { if (!(await driver.whenIdle(signal))) return undefined; const r = await executor.doctor?.(prompt, reactorPath(), signal ?? new AbortController().signal); return r?.report; },
+    apply: { retry: (key) => driver.clearWait(key), clear: (key) => driver.clearWait(key), reread: () => { void driver.rebuildQueue(); } },
+  });
   const executor = mock
     ? createUiExecutor({ runners: [mockRunner({ verifyFails: env.REACTOR_MOCK_VERIFY === 'fail' })], lists: () => readLists(values()), worktrees: mockWorktrees, scratch: async () => ({ dir: '', cleanup: async () => undefined }), log: write })
     : createUiExecutor({
       // Stream input lets a comment reach the live run; `queue.agent.input` = `text` falls back. @req FR:reactor/sweep-driver/live.input @req FR:reactor/sweep-driver/live.input.text
       runners: [sdkRunner(), cliRunner({ input: () => (values()['queue.agent.input'] === 'text' ? 'text' : 'stream') })],
       lists: () => readLists(values()),
+      runtime: () => doctor.runtime(),
       // The hook file is written again before each run; a run with no hook does not start. @req FR:reactor/sweep-driver/switch.never.hook
       settings: () => installHook(reactorPath('hooks', 'guard.cjs')),
       worktrees: trees,
@@ -143,7 +155,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
       procStart: (pid) => processStart(pid),
       // The model and the effort follow the saved settings at each start. @req FR:reactor/sweep-driver/settings.card.model
       // The third resolve session of a PR runs at the highest effort. @req FR:reactor/sweep-driver/prep.resolve.limit
-      agent: (w) => ({ ...agentChoice(values(), agentKindOf(w)), ...(w.resolve && (w.level ?? 1) >= 3 ? { effort: 'max' } : {}) }),
+      agent: (w) => ({ ...agentChoice(values(), agentKindOf(w)), ...(doctor.runtime().effort ? { effort: doctor.runtime().effort } : {}), ...(w.resolve && (w.level ?? 1) >= 3 ? { effort: 'max' } : {}) }),
       names: () => values()['queue.names'],
       // A status update runs `npx catalyst pr` with no agent. @req FR:reactor/sweep-driver/status.run
       exec: (cmd, args, o) => execTool(cmd, args, { cwd: o.cwd, env: o.env, maxBuffer: 8 * 1024 * 1024, timeout: 10 * 60_000 }).then((r) => ({ code: r.code, out: `${r.out}${r.err}` })),
@@ -319,6 +331,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     },
   });
   const driver = createDriver({
+    doctor,
     steps: liveSteps,
     decisions: decisionStore(env),
     verdicts: verdictStore(env),

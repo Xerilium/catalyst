@@ -27,28 +27,28 @@ async function finish(lines: string[], code = 0) {
 
 describe('a refused command ends the run as failed', () => {
   // @req FR:reactor/sweep-driver/run.refused
-  it('fails a run whose tool call needed approval, and names the command, though the agent said done', async () => {
+  it('fails a run whose tool call needed approval, and names the blocked step in a few words, though the agent said done', async () => {
     const r = await finish([use('t1', 'git rebase origin/dev'), refusal('t1', 'This command requires approval'), ok]);
     expect(r.ok).toBe(false);
-    expect(r).toMatchObject({ error: expect.stringContaining('git rebase origin/dev'), retryable: false });
+    expect(r).toMatchObject({ error: 'The AI session was blocked from running a command (Bash git).', retryable: false, refused: [{ tool: 'Bash', command: 'git rebase origin/dev' }] });
     expect(r.ok === false && r.error).not.toMatch(/npm|pnpm|yarn/);
   });
   // @req FR:reactor/sweep-driver/run.refused
   it('fails on a permission_denials list in the result, and on a refusal by the guard', async () => {
     const a = await finish([line({ type: 'result', subtype: 'success', is_error: false, result: 'ok', permission_denials: [{ tool_name: 'Bash', tool_use_id: 't9', tool_input: { command: 'rm -rf build' } }] })]);
-    expect(a).toMatchObject({ ok: false, error: expect.stringContaining('rm -rf build') });
+    expect(a).toMatchObject({ ok: false, error: expect.stringContaining('Bash rm') });
     const b = await finish([use('t2', 'gh pr ready 5'), refusal('t2', 'Reactor blocked this step: A run MUST NOT mark a PR ready or close it.'), ok]);
-    expect(b).toMatchObject({ ok: false, error: expect.stringContaining('gh pr ready 5') });
+    expect(b).toMatchObject({ ok: false, error: expect.stringContaining('Bash gh'), refused: [{ tool: 'Bash', guard: true }] });
   });
   // @req FR:reactor/sweep-driver/run.refused
-  it('names the tool when a non-Bash tool was refused, lists each command once, and shortens a long list', async () => {
+  it('names the tool and the path when a non-Bash tool was refused, shows one blocked step, and keeps each refusal once in the list', async () => {
     const denials = ['a', 'b', 'c', 'd', 'a'].map((n, i) => ({ tool_name: 'Bash', tool_use_id: `t${i}`, tool_input: { command: `cmd-${n}` } }));
     const r = await finish([line({ type: 'result', is_error: false, result: 'ok', permission_denials: [{ tool_name: 'Write', tool_input: { file_path: '/x/y.txt' } }, ...denials] })]);
     expect(r.ok).toBe(false);
     const e = r.ok === false ? r.error ?? '' : '';
-    expect(e).toContain('Write /x/y.txt');
-    expect(e.match(/cmd-a/g)).toHaveLength(1);
-    expect(e).toMatch(/\+\d+ more/);
+    expect(e).toBe('The AI session was blocked from running a command (Write /x/y.txt).');
+    expect(r.ok === false && r.refused).toHaveLength(5);
+    expect(r.ok === false && r.refused!.filter((x) => x.command === 'cmd-a')).toHaveLength(1);
   });
   // @req FR:reactor/sweep-driver/run.refused
   it('leaves a run with no refusal done, and an error with no refusal keeps its own words', async () => {
@@ -65,5 +65,21 @@ describe('a refused command ends the run as failed', () => {
     p.push(refusal('t1', 'This command requires approval'));
     expect(refusedError(p.s)).not.toContain('ghp_abcdefghijklmnopqrstuvwxyz0123456789');
     expect(refusedError(p.s)).toContain('curl');
+  });
+});
+
+describe('the arguments of a run in its own folder', () => {
+  // @req FR:reactor/sweep-driver/switch.worktree
+  it('skips the permission prompt only when the spec says so, and the deny list stays on the command line', async () => {
+    const run = async (extra: Partial<LaunchSpec>) => {
+      const seen: string[][] = [];
+      const c = child();
+      await cliRunner({ spawn: ((_cmd: string, args: string[]) => { seen.push(args); setTimeout(() => c.emit('spawn'), 0); return c; }) as never }).launch({ ...spec(), deny: ['Bash(gh pr merge:*)'], ...extra });
+      return seen[0]!;
+    };
+    const on = await run({ bypass: true });
+    expect(on.join(' ')).toContain('--permission-mode bypassPermissions');
+    expect(on.join(' ')).toContain('--disallowedTools Bash(gh pr merge:*)');
+    expect((await run({})).join(' ')).not.toContain('--permission-mode');
   });
 });

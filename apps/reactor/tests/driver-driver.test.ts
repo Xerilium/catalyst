@@ -53,7 +53,7 @@ function fakeExecutor(name = 'ui', can: (w: Work) => boolean = () => true) {
 const tick = () => new Promise<void>((r) => setTimeout(r, 0));
 const flush = async () => { for (let i = 0; i < 5; i++) await tick(); };
 
-function rig(opts: { board?: () => import('@xerilium/catalyst-queue/schema').QueueList | undefined; decisions?: Parameters<typeof createDriver>[0]['decisions']; values?: Record<string, string>; executors?: SweepExecutor[]; comments?: PrSavedComment[]; context?: Parameters<typeof createDriver>[0]['context']; auto?: Parameters<typeof createDriver>[0]['auto']; rateLow?: () => string | undefined; check?: import('../src/host/driver/preflight').Preflight; quota?: () => { resetAt: string; detail?: string } | undefined; github?: () => import('../src/host/github-meter').GithubUse | undefined; verifyProof?: () => { ok: boolean; reason?: string }; titleOf?: (key: string) => string | undefined; pinned?: () => string[]; verdicts?: Parameters<typeof createDriver>[0]['verdicts']; wip?: Parameters<typeof createDriver>[0]['wip']; status?: Parameters<typeof createDriver>[0]['status'] } = {}) {
+function rig(opts: { board?: () => import('@xerilium/catalyst-queue/schema').QueueList | undefined; decisions?: Parameters<typeof createDriver>[0]['decisions']; values?: Record<string, string>; executors?: SweepExecutor[]; comments?: PrSavedComment[]; context?: Parameters<typeof createDriver>[0]['context']; auto?: Parameters<typeof createDriver>[0]['auto']; rateLow?: () => string | undefined; check?: import('../src/host/driver/preflight').Preflight; quota?: () => { resetAt: string; detail?: string } | undefined; github?: () => import('../src/host/github-meter').GithubUse | undefined; verifyProof?: () => { ok: boolean; reason?: string }; titleOf?: (key: string) => string | undefined; pinned?: () => string[]; verdicts?: Parameters<typeof createDriver>[0]['verdicts']; wip?: Parameters<typeof createDriver>[0]['wip']; status?: Parameters<typeof createDriver>[0]['status']; doctor?: Parameters<typeof createDriver>[0]['doctor'] } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'reactor-drv-'));
   const clock = fakeClock();
   const values: Record<string, string> = { 'queue.agent.auto': 'true', ...(opts.values ?? {}) };
@@ -68,7 +68,7 @@ function rig(opts: { board?: () => import('@xerilium/catalyst-queue/schema').Que
   comments.list.push(...(opts.comments ?? []));
   const logs: [string, Record<string, unknown>][] = [];
   const fx = fakeExecutor();
-  const driver = createDriver({ executors: opts.executors ?? [fx.ex], dispatcher, comments: { list: () => comments.list, consume: (c) => { comments.consumed.push(c); comments.list = comments.list.filter((x) => x !== c); } }, registry, governor, sampler, values: () => values, clock, file: join(dir, 'driver.json'), log: (e, f) => logs.push([e, f]), ...(opts.context ? { context: opts.context } : {}), ...(opts.auto ? { auto: opts.auto } : {}), ...(opts.board ? { board: opts.board } : {}), ...(opts.rateLow ? { rateLow: opts.rateLow } : {}), ...(opts.check ? { check: () => opts.check } : {}), ...(opts.quota ? { quota: opts.quota } : {}), ...(opts.github ? { github: opts.github } : {}), ...(opts.titleOf ? { titleOf: opts.titleOf } : {}), ...(opts.decisions ? { decisions: opts.decisions } : {}), ...(opts.verdicts ? { verdicts: opts.verdicts } : {}), ...(opts.pinned ? { pinned: opts.pinned } : {}), ...(opts.wip ? { wip: opts.wip } : {}), ...(opts.status ? { status: opts.status } : {}) });
+  const driver = createDriver({ executors: opts.executors ?? [fx.ex], dispatcher, comments: { list: () => comments.list, consume: (c) => { comments.consumed.push(c); comments.list = comments.list.filter((x) => x !== c); } }, registry, governor, sampler, values: () => values, clock, file: join(dir, 'driver.json'), log: (e, f) => logs.push([e, f]), ...(opts.context ? { context: opts.context } : {}), ...(opts.auto ? { auto: opts.auto } : {}), ...(opts.doctor ? { doctor: opts.doctor } : {}), ...(opts.board ? { board: opts.board } : {}), ...(opts.rateLow ? { rateLow: opts.rateLow } : {}), ...(opts.check ? { check: () => opts.check } : {}), ...(opts.quota ? { quota: opts.quota } : {}), ...(opts.github ? { github: opts.github } : {}), ...(opts.titleOf ? { titleOf: opts.titleOf } : {}), ...(opts.decisions ? { decisions: opts.decisions } : {}), ...(opts.verdicts ? { verdicts: opts.verdicts } : {}), ...(opts.pinned ? { pinned: opts.pinned } : {}), ...(opts.wip ? { wip: opts.wip } : {}), ...(opts.status ? { status: opts.status } : {}) });
   return { dir, clock, values, dispatcher, registry, governor, load, driver, fx, comments, logs, treeCalls, sampler };
 }
 const queue = (r: ReturnType<typeof rig>, key: string, kind: 'review' | 'sweep' | 'assist') => r.dispatcher.dispatch({ key, kind, repoClass: 'catalyst', command: `/c ${kind}` });
@@ -86,7 +86,7 @@ describe('the backlog drains', () => {
     expect(r.fx.started.map((p) => p.work.key)).toEqual(['o/r#3', 'o/r#1', 'o/r#2']);
   });
   // @req FR:reactor/sweep-driver/auto.drain.stall
-  it('after 3 minutes of a backlog that nothing runs, logs driver.stall with a reason for each item and clears its cooldown, and after 3 more writes one error notice that says it is a fault of Reactor', async () => {
+  it('after 3 minutes of a backlog that nothing runs, logs driver.stall with a reason for each item and clears its cooldown, and after 3 more writes one error notice that says a retry did not help', async () => {
     const w = worklist();
     const r = rig({ auto: w.auto, executors: [fakeExecutor('none', () => false).ex] });
     w.add('o/r#1');
@@ -103,7 +103,8 @@ describe('the backlog drains', () => {
     r.clock.fire(4 * 60_000);
     await flush();
     expect(errors()).toHaveLength(1);
-    expect(errors()[0]!.text).toMatch(/fault of Reactor/);
+    expect(errors()[0]!.text).toMatch(/A retry did not help/);
+    expect(errors()[0]!.text).not.toMatch(/fault/);
     r.clock.fire(10 * 60_000);
     await flush();
     expect(errors()).toHaveLength(1);
@@ -940,8 +941,8 @@ describe('the breaker', () => {
     expect(r.driver.paused()).toBe(false);
     expect(r.driver.view()).toMatchObject({ state: 'running' });
     expect(r.driver.view().blocked).toBeUndefined();
-    expect(r.driver.view().notes!.filter((n) => n.text.startsWith('Stopped retrying '))).toHaveLength(4);
-    expect(r.driver.view().notes!.find((n) => n.key === 'o/r#1' && n.text.startsWith('Stopped retrying '))).toMatchObject({ items: ['boom'] });
+    expect(r.driver.view().notes!.filter((n) => n.text.startsWith('Reactor stopped trying '))).toHaveLength(4);
+    expect(r.driver.view().notes!.find((n) => n.key === 'o/r#1' && n.text.startsWith('Reactor stopped trying '))).toMatchObject({ items: ['boom'] });
     queue(r, 'o/r#5', 'sweep');
     await r.driver.tick();
     await flush();
@@ -2057,7 +2058,7 @@ describe('escalation by decision', () => {
   // @req FR:reactor/sweep-driver/prep.resolve
   // @req FR:reactor/sweep-driver/prep.resolve.limit
   // @req FR:reactor/sweep-driver/decision.rebase.fail
-  it('resolves a rebase conflict by AI, tries a fresh session after a wait that doubles, runs the third at the highest effort, and raises a Reactor failure notice, never a decision row', async () => {
+  it('resolves a rebase conflict by AI, tries a fresh session after a wait that doubles, runs the third at the highest effort, and tells the owner in one plain notice, never a decision row', async () => {
     const decisions = createDecisions({ now: () => new Date(Date.UTC(2026, 11, 17, 10, 0, 0)) });
     const r = rig({ decisions, values: { 'queue.names': 'o/r=Premiere' } });
     r.driver.start();
@@ -2097,8 +2098,8 @@ describe('escalation by decision', () => {
     // No decision row: one error notice names the PR and the cause, and opens the run log. @req FR:reactor/sweep-driver/decision.rebase
     expect(decisions.list()).toEqual([]);
     const notice = r.driver.view().notices!.find((n) => n.id === 'resolve:o/r#1')!;
-    expect(notice).toMatchObject({ kind: 'error', text: expect.stringContaining('Premiere 1'), action: { label: 'Run log' } });
-    expect(notice.text).toMatch(/fault of Reactor/);
+    expect(notice).toMatchObject({ kind: 'error', text: expect.stringMatching(/^Reactor could not rebase Premiere 1\. /), action: { label: 'Open run log', open: 'details' } });
+    expect(notice.text).not.toMatch(/fault|asked no question|tries/i);
     expect(r.driver.view().notes!.some((n) => n.action === 'rebase' && n.outcome === 'failed')).toBe(true);
     // The PR rests: no fourth session.
     queue(r, 'o/r#1', 'review');
@@ -2660,5 +2661,65 @@ describe('the WIP label belongs to Reactor during an AI run', () => {
     r.fx.started[0]!.finish({ status: 'done' });
     await flush();
     expect(order).toEqual(['drop', 'handled']);
+  });
+});
+
+describe('a refused step', () => {
+  const refusedOut = { status: 'failed' as const, error: 'The AI session was blocked from running a command (Edit .claude/commands/help-wanted.md).', retryable: false, refused: [{ tool: 'Edit', target: '.claude/commands/help-wanted.md' }] };
+  const notDone = { diagnose: async () => ({ signature: 'refused:Edit:.claude', action: 'ask' as const, cause: refusedOut.error }) };
+  // @req FR:reactor/sweep-driver/run.refused.noretry
+  // @req FR:reactor/sweep-driver/notice.copy
+  it('starts no second run, and tells the owner in plain words with the one blocked step and the run log', async () => {
+    const r = rig({ values: { 'queue.names': 'o/r=FH' }, doctor: notDone });
+    const driver = r.driver;
+    driver.start();
+    queue(r, 'o/r#640', 'sweep');
+    await driver.tick();
+    await flush();
+    r.fx.started[0]!.finish(refusedOut);
+    await flush();
+    for (let i = 0; i < 5; i++) { r.clock.fire(130_000); await driver.tick(); await flush(); }
+    expect(r.fx.started).toHaveLength(1);
+    const n = driver.view().notices!.find((x) => x.id === 'doctor:o/r#640')!;
+    expect(n).toMatchObject({ kind: 'error', text: 'Reactor could not update FH 640. The AI session was blocked from running a command (Edit .claude/commands/help-wanted.md).', action: { label: 'Open run log', open: 'details' } });
+    expect(n.text).not.toMatch(/fault|asked no question|tries/i);
+  });
+  // @req FR:reactor/sweep-driver/run.refused.noretry
+  it('skips the whole resolve ladder: one resolve session, no wait, no rerun, no decision row', async () => {
+    const decisions = createDecisions();
+    const r = rig({ decisions, values: { 'queue.names': 'o/r=FH' }, doctor: notDone });
+    const driver = r.driver;
+    driver.start();
+    queue(r, 'o/r#640', 'review');
+    await driver.tick();
+    await flush();
+    r.fx.started[0]!.finish({ status: 'failed', error: 'Reactor could not rebase o/r 640 onto dev: conflicts in a.ts.', retryable: false, noRetry: true, conflicts: ['a.ts'] });
+    await flush();
+    await driver.tick();
+    await flush();
+    const resolve = r.fx.started.find((p) => p.work.id === 'resolve:o/r#640')!;
+    resolve.finish(refusedOut);
+    await flush();
+    for (let i = 0; i < 6; i++) { r.clock.fire(200_000); await driver.tick(); await flush(); }
+    expect(r.fx.started.filter((p) => p.work.id.startsWith('resolve:'))).toHaveLength(1);
+    expect(r.fx.started.some((p) => p.work.id.startsWith('rerun:'))).toBe(false);
+    expect(decisions.list()).toEqual([]);
+    expect(driver.view().notices!.find((x) => x.id === 'doctor:o/r#640')!.text).toMatch(/^Reactor could not rebase FH 640\. /);
+  });
+  // @req FR:reactor/sweep-driver/doctor.refused
+  it('returns the work to its group only after the doctor recorded its fix, and claims it once', async () => {
+    let fixed = false;
+    const w = worklist();
+    w.add('o/r#640');
+    const r = rig({ auto: w.auto, doctor: { diagnose: async () => { fixed = true; return { signature: 's', action: 'fixed' as const, cause: 'c', applied: { kind: 'allow' as const, text: 'allowed `Edit`' } }; } } });
+    r.driver.start();
+    await r.driver.tick();
+    await flush();
+    expect(r.fx.started).toHaveLength(1);
+    r.fx.started[0]!.finish(refusedOut);
+    await flush();
+    expect(fixed).toBe(true);
+    expect(r.driver.view().notices?.find((x) => x.id === 'doctor:o/r#640')).toBeUndefined();
+    expect(w.calls).toContain('ended o/r#640 gaveup');
   });
 });

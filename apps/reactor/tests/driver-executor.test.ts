@@ -841,6 +841,45 @@ describe('PR prep in the ui executor', () => {
   });
 });
 
+describe('the tools of a run in its own folder', () => {
+  // @req FR:reactor/sweep-driver/switch.worktree
+  it('lets a resolve, assist, or comment run use any command and any file of its folder, .claude and .xe too, with the deny list kept', async () => {
+    for (const w of [work({ kind: 'assist' }), work({ kind: 'comment', comment: 'x' }), work({ kind: 'assist', resolve: ['a.ts'] })]) {
+      const c = fakeRunner('cli', { result: { ok: true } });
+      await exec([c.r]).run(w, ctx().c);
+      const spec = c.specs[0]!;
+      expect(spec.allow).toEqual(expect.arrayContaining(['Bash', 'Edit', 'Write', 'MultiEdit']));
+      expect(spec.bypass).toBe(true);
+      expect(spec.deny).toContain('Bash(gh pr merge:*)');
+      expect(spec.deny).not.toContain('Bash');
+    }
+  });
+  // @req FR:reactor/sweep-driver/switch.worktree
+  it('keeps the tool list of a review and a sweep as it was, with no bypass', async () => {
+    const c = fakeRunner('cli', { result: { ok: true } });
+    await exec([c.r]).run(work({ kind: 'review' }), ctx().c);
+    expect(c.specs[0]!.bypass).toBeUndefined();
+    expect(c.specs[0]!.allow).not.toContain('Bash');
+  });
+  // @req FR:reactor/sweep-driver/doctor.known
+  it('adds what the doctor allowed for this install to every run, and the bypass with it', async () => {
+    const c = fakeRunner('cli', { result: { ok: true } });
+    await exec([c.r], { runtime: () => ({ allow: ['Edit'], bypass: true }) }).run(work({ kind: 'review' }), ctx().c);
+    expect(c.specs[0]!.allow).toContain('Edit');
+    expect(c.specs[0]!.bypass).toBe(true);
+  });
+  // @req FR:reactor/sweep-driver/doctor.ai
+  it('starts the doctor session with the read tools only, in the folder it is given, and no bypass', async () => {
+    const c = fakeRunner('cli', { result: { ok: true, report: 'REACTOR-VERDICT-JSON: {}' } });
+    const out = await exec([c.r], { runtime: () => ({ allow: ['Bash'], bypass: true }) }).doctor!('look', '/home/x/.xe/reactor', new AbortController().signal);
+    expect(out).toMatchObject({ status: 'done', report: 'REACTOR-VERDICT-JSON: {}' });
+    expect(c.specs[0]!.allow).toEqual(['Read', 'Grep', 'Glob']);
+    expect(c.specs[0]!.deny).toEqual(expect.arrayContaining(['Bash', 'Edit', 'Write']));
+    expect(c.specs[0]!.bypass).toBeUndefined();
+    expect(c.specs[0]!.cwd).toBe('/home/x/.xe/reactor');
+  });
+});
+
 describe('a resolve run is done only when the branch rebases clean', () => {
   const dir = mkdtempSync(join(tmpdir(), 'reactor-res-'));
   writeFileSync(join(dir, 'package.json'), JSON.stringify({ devDependencies: { '@xerilium/catalyst': '0.4.1' } }));
