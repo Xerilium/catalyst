@@ -447,7 +447,6 @@ export const EN = {
   act_approve: 'Approve',
   act_pin: 'Pin',
   act_unpin: 'Unpin',
-  pinGone: 'Merged or closed',
   pinFrom: 'Group before it was pinned: {{group}}',
   'act_request-changes': 'Request changes',
   act_autopilot: 'Autopilot',
