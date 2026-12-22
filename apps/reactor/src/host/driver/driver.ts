@@ -24,7 +24,7 @@ import { parseSteps, type LiveSteps } from './steps';
 import { approxMB, STEP_MS, trim, type Memory } from './memory';
 import { UPGRADE_CATALYST_TASK, buildFixTask, STRAY_TASK } from './safety';
 import { filesText } from './prep';
-import { autopilotSub, waitOf, type DispatchRequest } from '@xerilium/catalyst-queue/schema';
+import { approvedClean, waitOf, type DispatchRequest } from '@xerilium/catalyst-queue/schema';
 import { queueTotals } from './totals';
 import { AUTO_ACTION, DRAFT_WHY } from './scheduler';
 import { prLabel, repoLabel, settingName } from '@xerilium/catalyst-queue/settings';
@@ -219,7 +219,10 @@ export interface Driver {
 /** A status update starts no agent, so it goes first; the rest go oldest first. @req FR:reactor/sweep-driver/run.order.oldest */
 /** The most actions with no AI that run at once. @req FR:reactor/sweep-driver/quick.cap */
 export const QUICK_CAP = 3;
-const ORDER: Record<Work['kind'], number> = { 'update-status': -1, sweep: 0, review: 0, assist: 0, comment: 0 };
+/** Updates of Auto-sweep that start for each review when both lanes have work. @req FR:reactor/sweep-driver/run.order.balance */
+export const UPDATE_REVIEW_RATIO = 2;
+/** The last tier of updates: no board row, or another update. @req FR:reactor/sweep-driver/run.order.tier */
+const UPDATE_TIERS = 5;
 const runKind = (w: Work): RunKind => (w.kind === 'comment' ? 'assist' : w.kind);
 const TICK_MS = 10_000;
 /** A local date and time with the time zone, for an entry of History. @req FR:reactor/sweep-driver/context.history.when */
@@ -708,7 +711,7 @@ export function createDriver(d: DriverDeps): Driver {
       return true;
     });
     // A request the owner made goes before the worklist, then the oldest; a resolve run and its rerun go first. @req FR:reactor/sweep-driver/quick.cap
-    return free.sort((a, b) => ORDER[a.kind] - ORDER[b.kind] || lead(a) - lead(b) || (isAuto(a.id) !== isAuto(b.id) ? (isAuto(a.id) ? 1 : -1) : 0) || a.at.localeCompare(b.at));
+    return inOrder(free);
   };
 
   /**
@@ -731,7 +734,40 @@ export function createDriver(d: DriverDeps): Driver {
   /** The work id without the `rerun:` prefix. */
   const baseId = (id: string): string => id.replace(/^(rerun:)+/, '');
   /** A resolve run and its rerun go before other work. */
-  const lead = (w: Work): number => (/^(resolve|rerun):/.test(w.id) ? 0 : 1);
+  const isResolve = (w: Work): boolean => /^(resolve|rerun):/.test(w.id);
+  const byAge = (a: Work, b: Work): number => a.at.localeCompare(b.at);
+  /** Updates of Auto-sweep started since the last review: with `UPDATE_REVIEW_RATIO` of them, a review is next. @req FR:reactor/sweep-driver/run.order.balance */
+  let updatesSinceReview = 0;
+  /**
+   * The processing order: status checks, then resolve runs and their reruns, then what the owner asked for, then the worklist of Auto-sweep in two lanes, updates and reviews, each oldest first (updates by tier), mixed by the ratio of updates to reviews.
+   * @req FR:reactor/sweep-driver/run.order.tier
+   * @req FR:reactor/sweep-driver/run.order.balance
+   */
+  const inOrder = (free: Work[]): Work[] => {
+    const rows = new Map((d.board?.()?.rows ?? []).map((r) => [`${r.repo}#${r.number}`.toLowerCase(), r]));
+    const tier = (w: Work): number => {
+      const r = rows.get(w.key.toLowerCase());
+      if (!r) return UPDATE_TIERS;
+      const autopilot = r.group === 'sweep';
+      return autopilot && approvedClean(r) ? 2 : !autopilot && r.detail?.approved ? 3 : autopilot ? 4 : 5;
+    };
+    const checks = free.filter((w) => w.kind === 'update-status').sort(byAge);
+    const resolves = free.filter((w) => w.kind !== 'update-status' && isResolve(w)).sort(byAge);
+    const rest = free.filter((w) => w.kind !== 'update-status' && !isResolve(w));
+    const asked = rest.filter((w) => !isAuto(w.id)).sort(byAge);
+    // A PR with a run now takes no slot: it goes last, so the cycle counts only work that can start.
+    const auto = rest.filter((w) => isAuto(w.id) && !busy(w.key));
+    const reviews = auto.filter((w) => w.kind === 'review').sort(byAge);
+    const updates = auto.filter((w) => w.kind !== 'review').sort((a, b) => tier(a) - tier(b) || byAge(a, b));
+    const idle = rest.filter((w) => isAuto(w.id) && busy(w.key)).sort(byAge);
+    // Both lanes get slots: a review is next after UPDATE_REVIEW_RATIO updates, and a lane with no work gives every slot to the other.
+    const mixed: Work[] = [];
+    let s = updatesSinceReview;
+    while (updates.length || reviews.length) {
+      if (reviews.length && (s >= UPDATE_REVIEW_RATIO || !updates.length)) { mixed.push(reviews.shift()!); s = 0; } else { mixed.push(updates.shift()!); s++; }
+    }
+    return [...checks, ...resolves, ...asked, ...mixed, ...idle];
+  };
   /** Work cancelled with nothing run: when it may start again, how often in a row, and whether the loop was logged. @req FR:reactor/sweep-driver/run.retry.cancel */
   const cancelledAt = new Map<string, { until: number; n: number; logged: boolean }>();
   const CANCEL_WAIT_MS = 60_000;
@@ -1138,7 +1174,7 @@ export function createDriver(d: DriverDeps): Driver {
   const begin = (w: Work, ex: SweepExecutor): void => {
     const rk = runKind(w);
     if (w.id.startsWith('status:')) d.status?.started(w.key);
-    else if (isAuto(w.id)) d.auto?.started(w.key);
+    else if (isAuto(w.id)) { d.auto?.started(w.key); updatesSinceReview = w.kind === 'review' ? 0 : updatesSinceReview + 1; }
     else if (w.id.startsWith('resolve:')) { resolveRuns.set(w.key.toLowerCase(), (resolveRuns.get(w.key.toLowerCase()) ?? 0) + 1); const r = resolves.get(w.key.toLowerCase()); if (r?.orig) resolveOrigin.set(w.key.toLowerCase(), r.orig); resolves.delete(w.key.toLowerCase()); }
     else if (w.id.startsWith('rerun:')) reruns.delete(w.key.toLowerCase());
     else if (w.id.startsWith('steps:')) { /* no request: the steps state holds it */ }
@@ -1312,16 +1348,22 @@ export function createDriver(d: DriverDeps): Driver {
     for (const r of d.registry.active().filter((x) => x.kind !== 'server')) items.push({ key: r.key, kind: r.kind, source: r.request ? sourceOf(r.request) : 'request', state: 'running', sub: isAiRun(r) ? 'running' : 'checking' });
     const all = pending();
     const ids = new Set(all.map((w) => w.id));
+    const running = new Set(d.registry.active().map((r) => r.request));
+    // The place of each AI work in the processing order; a status check starts apart, so it has none. @req FR:reactor/sweep-driver/queue.rank
+    const rankOf = new Map(all.filter((w) => w.kind !== 'update-status' && !running.has(w.id)).map((w, i) => [w.id, i + 1]));
+    const boardRows = new Map((d.board?.()?.rows ?? []).map((r) => [`${r.repo}#${r.number}`.toLowerCase(), r]));
+    // The tag of an item: who started it, and the Autopilot marks of its PR. @req FR:reactor/sweep-driver/queue.tag
+    const tagOf = (key: string, auto: boolean) => { const r = boardRows.get(key.toLowerCase()); const ap = r?.group === 'sweep'; return { origin: auto ? 'auto' as const : 'asked' as const, ...(ap ? { autopilot: true, approved: approvedClean(r) } : {}) }; };
     // The PRs whose author replied to a thread of the owner. @req FR:reactor/sweep-driver/auto.replied
     const replied = new Set((d.board?.()?.rows ?? []).filter((r) => r.detail?.authorReplied).map((r) => `${r.repo}#${r.number}`.toLowerCase()));
-    const running = new Set(d.registry.active().map((r) => r.request));
     const global = blocked() ? 'another host runs the driver' : failing().length ? 'a required check fails' : holding() ? 'a systemic cause holds runs' : draining ? 'the app waits to quit' : undefined;
     for (const w of all) {
       if (running.has(w.id)) continue;
       const why = global ?? lastWhy.get(w.id) ?? (busy(w.key) ? 'a run on the PR' : failedAt.has(w.id) && clock.now() - failedAt.get(w.id)! < BACKOFF_MS ? 'waiting after a failed try' : 'starts at the next look');
       const check = w.kind === 'update-status';
-      const sub: import('@xerilium/catalyst-queue/schema').QueuedSub = check ? 'checking' : isAuto(w.id) ? (replied.has(w.key.toLowerCase()) ? 'author' : 'next') : 'queued';
-      items.push({ key: w.key, kind: w.kind, source: sourceOf(w.id), state: 'waiting', why, sub });
+      // The subgroup is the action type: a review, or an update of any other kind. @req FR:reactor/sweep-driver/queued.subs
+      const sub: import('@xerilium/catalyst-queue/schema').QueuedSub = check ? 'checking' : w.kind === 'review' ? 'review' : 'update';
+      items.push({ key: w.key, kind: w.kind, source: sourceOf(w.id), state: 'waiting', why, sub, ...(rankOf.has(w.id) ? { rank: rankOf.get(w.id)! } : {}), ...tagOf(w.key, isAuto(w.id)) });
     }
     // A worklist item that is left out of the pending work, with the cause.
     for (const w of autoItems()) {
@@ -1329,7 +1371,7 @@ export function createDriver(d: DriverDeps): Driver {
       // A draft review puts the PR in Needs review > Draft review, and a pause shows only in the flyout state: neither is an item. A failed try keeps the item where it was. @req FR:reactor/sweep-driver/queue.waiting.gone
       const draft = (d.board?.()?.rows ?? []).some((r) => r.detail?.draftReview && `${r.repo}#${r.number}`.toLowerCase() === w.key.toLowerCase());
       if (draft || paused) continue;
-      items.push({ key: w.key, kind: w.kind, source: 'worklist', state: 'waiting', why: 'waiting after a failed try', sub: replied.has(w.key.toLowerCase()) ? 'author' as const : 'next' as const });
+      items.push({ key: w.key, kind: w.kind, source: 'worklist', state: 'waiting', why: 'waiting after a failed try', sub: w.kind === 'review' ? 'review' as const : 'update' as const, ...tagOf(w.key, true) });
     }
     const rows = d.board?.()?.rows ?? [];
     const groups: Record<string, number> = {};
@@ -1346,7 +1388,7 @@ export function createDriver(d: DriverDeps): Driver {
         // An author reply the AI waits to handle is Author replied; one it gave up on, or handled with no answer, goes to the owner.
         const parkedNote = d.auto?.parked?.().find((p) => p.key.toLowerCase() === `${r.repo}#${r.number}`.toLowerCase());
         const next = /^waits for/.test(why);
-        items.push({ key: `${r.repo}#${r.number}`, kind: r.group ?? '', source: 'board', state: 'waiting', why, ...(next ? { sub: 'author' as const } : { escalate: why.startsWith('parked') ? `The AI could not answer the author's reply, and stopped trying.${parkedNote?.error ? ` ${parkedNote.error}` : ''}` : 'The author replied and nobody answered.' }) });
+        items.push({ key: `${r.repo}#${r.number}`, kind: r.group ?? '', source: 'board', state: 'waiting', why, ...(next ? { sub: 'update' as const, ...tagOf(`${r.repo}#${r.number}`, true) } : { escalate: why.startsWith('parked') ? `The AI could not answer the author's reply, and stopped trying.${parkedNote?.error ? ` ${parkedNote.error}` : ''}` : 'The author replied and nobody answered.' }) });
       } else if (why && why !== 'in the worklist') {
         const parked = why.startsWith('parked');
         // The draft-review guard puts the PR in Needs review > Draft review; it has no item. @req FR:reactor/sweep-driver/queue.waiting.gone
@@ -1355,9 +1397,10 @@ export function createDriver(d: DriverDeps): Driver {
         // A parked PR is the owner's, with a precise question. @req FR:reactor/sweep-driver/queue.waiting.gone
         if (parked) { const note = d.auto?.parked?.().find((p) => p.key.toLowerCase() === key.toLowerCase()); items.push({ key, kind: r.group ?? '', source: 'board', state: 'waiting', why, escalate: parkedQuestion(key, note?.error) }); continue; }
         // A PR with no change since its last run waits for CI, a review, or a merge: it stays listed, with that wait, and is no pending work. @req FR:reactor/sweep-driver/queue.totals.idle
-        if (r.group === 'sweep' && why.startsWith('no change')) { const wt = waitOf(r); items.push({ key, kind: r.group, source: 'board', state: 'waiting', why: wt.why, sub: wt.sub, idle: true }); continue; }
-        const sub = /^waits for/.test(why) ? 'next' as const : r.group === 'sweep' && why !== 'a run on the PR' ? autopilotSub(r) : undefined;
-        items.push({ key, kind: r.group ?? '', source: 'board', state: 'waiting', why, ...(sub ? { sub } : {}) });
+        if (r.group === 'sweep' && why.startsWith('no change')) { const wt = waitOf(r); items.push({ key, kind: r.group, source: 'board', state: 'waiting', why: wt.why, sub: wt.sub, idle: true, ...tagOf(key, true) }); continue; }
+        // The next look of Auto-sweep acts on it: a review or an update by its action. @req FR:reactor/sweep-driver/queued.subs
+        const sub = /^waits for/.test(why) ? (r.action === 'review' ? 'review' as const : 'update' as const) : undefined;
+        items.push({ key, kind: r.group ?? '', source: 'board', state: 'waiting', why, ...(sub ? { sub, ...tagOf(key, true) } : {}) });
       }
     }
     const active = d.registry.active();
@@ -1366,7 +1409,7 @@ export function createDriver(d: DriverDeps): Driver {
       return { key, reactorRun: active.some((x) => x.key.toLowerCase() === key.toLowerCase()), ...(r.detail?.agent ? { agent: r.detail.agent } : {}), ...(r.detail?.wipAt ? { wipAt: r.detail.wipAt } : {}) };
     });
     const runs = [...inflight.values()];
-    const subs = { running: 0, checking: 0, queued: 0, author: 0, next: 0, wip: 0, 'auto-approved': 0, 'auto-attention': 0, 'wait-ci': 0 };
+    const subs = { running: 0, checking: 0, review: 0, update: 0, 'wait-ci': 0, wip: 0 };
     for (const i of items) if (i.sub) subs[i.sub]++;
     return {
       at: new Date(clock.now()).toISOString(),
@@ -1760,7 +1803,7 @@ export function createDriver(d: DriverDeps): Driver {
     clearFailed: () => d.registry.clearFailed(),
     snapshot() { return logQueue(); },
     /** The work Reactor does or will do, by PR, for Queued for AI. @req FR:reactor/sweep-driver/queued.subs */
-    work() { return queueNow().items.filter((i) => i.sub || i.escalate).map((i) => ({ key: i.key, ...(i.sub ? { sub: i.sub } : {}), kind: i.kind, ...(i.why ? { why: i.why } : {}), ...(i.idle ? { idle: true } : {}), ...(i.escalate ? { escalate: i.escalate } : {}) })); },
+    work() { return queueNow().items.filter((i) => i.sub || i.escalate).map((i) => ({ key: i.key, ...(i.sub ? { sub: i.sub } : {}), kind: i.kind, ...(i.why ? { why: i.why } : {}), ...(i.idle ? { idle: true } : {}), ...(i.rank ? { rank: i.rank } : {}), ...(i.origin ? { origin: i.origin } : {}), ...(i.autopilot ? { autopilot: true, approved: !!i.approved } : {}), ...(i.escalate ? { escalate: i.escalate } : {}) })); },
     async desktop(runId) {
       if (!d.desktop) return { ok: false, status: 409, message: 'Claude Desktop cannot be opened from here.' };
       const r = await d.desktop.open(d.registry.list().find((x) => x.id === runId));

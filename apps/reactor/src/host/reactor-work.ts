@@ -4,10 +4,10 @@
  * @req FR:reactor/queue/groups.pending.reactor
  * @req FR:reactor/queue/groups.pending.sub
  */
-import { QUEUED_SUBS, waitOf, type QueueList, type QueuedSub } from '@xerilium/catalyst-queue/schema';
+import { QUEUED_SUBS, approvedClean, waitOf, type QueueList, type QueuedSub } from '@xerilium/catalyst-queue/schema';
 
 /** One piece of work Reactor does or will do on a PR. */
-export interface ReactorWork { key: string; sub?: QueuedSub; kind?: string; why?: string; /** True when the PR starts only after a change outside Reactor. */ idle?: boolean; /** An author reply the owner must decide: the reason. */ escalate?: string }
+export interface ReactorWork { key: string; sub?: QueuedSub; kind?: string; why?: string; rank?: number; origin?: 'asked' | 'auto'; autopilot?: boolean; approved?: boolean; /** True when the PR starts only after a change outside Reactor. */ idle?: boolean; /** An author reply the owner must decide: the reason. */ escalate?: string }
 
 /** The groups that already ask the owner or hold the PR apart: a parked PR does not move out of them. */
 const NOT_DECIDED = new Set<string | undefined>(['decision', 'pinned', 'snoozed', 'paused', 'my-wip', 'waiting-wip', 'draft-review', 'pending']);
@@ -41,12 +41,18 @@ export function withReactorWork(list: QueueList, work: ReactorWork[]): QueueList
     // A parked or gave-up PR is the owner's: Needs decision, with a precise question. @req FR:reactor/sweep-driver/queue.waiting.gone
     if (!w && why && !NOT_DECIDED.has(r.group)) { changed = true; return { ...r, group: 'decision' as const, detail: { ...(r.detail ?? {}), ask: why, tag: 'Decide' } as NonNullable<typeof r.detail> }; }
     // Reactor's own agents add the WIP label: a PR with the label that Reactor holds shows in Queued for AI > WIP. @req FR:reactor/queue/groups.pending.wip
-    if (w) return queued(r, { sub: r.detail?.wip ? 'wip' : w.sub!, ...(w.kind ? { kind: w.kind } : {}), ...(w.why ? { why: w.why } : {}), ...(w.idle ? { idle: true } : {}) });
+    if (w) return queued(r, { sub: r.detail?.wip ? 'wip' : w.sub!, ...(w.kind ? { kind: w.kind } : {}), ...(w.why ? { why: w.why } : {}), ...(w.idle ? { idle: true } : {}), ...(w.rank ? { rank: w.rank } : {}), ...(w.origin ? { origin: w.origin } : {}), ...(w.autopilot || r.group === 'sweep' ? { autopilot: true, approved: approvedClean(r) } : {}) });
     // An Autopilot PR that Reactor holds no work on yet waits in Queued for AI, with what it waits for. @req FR:reactor/queue/groups.pending.autopilot
-    if (r.group === 'sweep') { const wt = waitOf(r); return queued(r, { sub: wt.sub, why: wt.why, idle: true }); }
+    if (r.group === 'sweep') { const wt = waitOf(r); return queued(r, { sub: wt.sub, why: wt.why, idle: true, origin: 'auto', autopilot: true, approved: approvedClean(r) }); }
     // The WIP label of the owner's PR with no run of Reactor and no agent session: the row says why it stays. @req FR:reactor/queue/groups.pending.reactor
     if (r.group === 'my-wip' && r.detail?.wip && !r.detail.agent) { changed = true; return { ...r, detail: { ...(r.detail ?? {}), wipNote: WIP_NOTE } as NonNullable<typeof r.detail> }; }
     return r;
   });
+  // The rows of Queued for AI go in processing order: the ranked ones first by rank, the rest after in their place. @req FR:reactor/sweep-driver/queue.rank
+  if (changed) {
+    const slots = rows.map((r, i) => (r.group === 'pending' ? i : -1)).filter((i) => i >= 0);
+    const sorted = slots.map((i) => rows[i]!).sort((a, b) => (a.detail?.queued?.rank ?? Infinity) - (b.detail?.queued?.rank ?? Infinity));
+    slots.forEach((i, n) => { rows[i] = sorted[n]!; });
+  }
   return changed ? { ...list, rows } : list;
 }

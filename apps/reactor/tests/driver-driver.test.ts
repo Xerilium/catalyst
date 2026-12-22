@@ -173,9 +173,9 @@ describe('the queue snapshot: idle Autopilot', () => {
     const auto = { pending: () => [], started: () => undefined, ended: () => undefined, parked: () => [], explain: () => 'no change since the run that handled it' };
     const r = rig({ auto, executors: [fakeExecutor('none', () => false).ex], board: () => ({ v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows: [mk(1), mk(2)], stalled: 0, hidden: 0 }) });
     const q = r.driver.view().queue!;
-    expect(q.items.map((i) => [i.sub, i.why, i.idle])).toEqual([['auto-attention', 'Waiting for review', true], ['auto-attention', 'Waiting for review', true]]);
+    expect(q.items.map((i) => [i.sub, i.why, i.idle])).toEqual([['update', 'Waiting for review', true], ['update', 'Waiting for review', true]]);
     expect(q.totals).toEqual({ inProgress: 0, pending: 0, watching: 2, total: 0 });
-    expect(q.counts.subs['auto-attention']).toBe(2);
+    expect(q.counts.subs.update).toBe(2);
     expect(r.driver.view().flyout!.nav).toEqual({ active: 0, queued: 0 });
     expect(r.driver.work().map((w) => w.idle)).toEqual([true, true]);
   });
@@ -199,7 +199,7 @@ describe('the queue totals and the rebuild', () => {
     expect(inQueue.filter((x) => !x.detail!.queued!.idle).length).toBe(t.pending);
     expect(inQueue.filter((x) => x.detail!.queued!.idle).length).toBe(t.watching);
     expect(inQueue.find((x) => x.number === 1)!.detail!.queued).toMatchObject({ sub: 'wait-ci', why: 'Waiting for CI' });
-    expect(inQueue.find((x) => x.number === 2)!.detail!.queued).toMatchObject({ sub: 'auto-approved', why: 'Waiting for merge' });
+    expect(inQueue.find((x) => x.number === 2)!.detail!.queued).toMatchObject({ sub: 'update', why: 'Waiting for merge' });
     expect(inQueue.find((x) => x.number === 3)!.detail!.queued).toMatchObject({ why: 'Waiting for review' });
   });
 });
@@ -213,7 +213,7 @@ describe('the queue snapshot: author replies', () => {
     const auto = { pending: () => [w], started: () => undefined, ended: () => undefined, parked: () => [{ key: 'o/r#2', at: '2026-12-17T09:00:00Z', retryAt: '2026-12-17T10:00:00Z', level: 0, error: 'no access' }], explain: (row: { number: number }) => (row.number === 1 ? 'in the worklist' : row.number === 2 ? 'parked until the PR changes' : 'no change since the run that handled it') };
     const r = rig({ auto, executors: [fakeExecutor('none', () => false).ex], board: () => ({ v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows, stalled: 0, hidden: 0 }) });
     const work = r.driver.work();
-    expect(work.find((x) => x.key === 'o/r#1')).toMatchObject({ sub: 'author' });
+    expect(work.find((x) => x.key === 'o/r#1')).toMatchObject({ sub: 'review' });
     expect(work.find((x) => x.key === 'o/r#2')).toMatchObject({ escalate: expect.stringContaining('no access') });
     expect(work.find((x) => x.key === 'o/r#3')).toMatchObject({ escalate: 'The author replied and nobody answered.' });
     expect(r.driver.view().queue!.totals).toMatchObject({ pending: 1 });
@@ -242,17 +242,17 @@ describe('the queue snapshot', () => {
     expect(q.items.find((i) => i.key === 'o/r#10')).toMatchObject({ why: 'waits for the next look in 3 min' });
     // Each item has its subgroup of Queued for AI, and the counts of the subgroups are the counts of the nav.
     expect(q.items.find((i) => i.state === 'running')!.sub).toBe('running');
-    expect(q.items.find((i) => i.kind === 'review' && i.key === 'o/r#1')!.sub).toBe('queued');
+    expect(q.items.find((i) => i.kind === 'review' && i.key === 'o/r#1')!.sub).toBe('review');
     // A parked PR is the owner's: an escalation to Needs decision with a precise question, never a queue item. @req FR:reactor/sweep-driver/queue.waiting.gone
     expect(q.items.find((i) => i.key === 'o/r#7')).toMatchObject({ escalate: expect.stringMatching(/stopped working on .* after repeated failures/) });
-    expect(q.items.find((i) => i.key === 'o/r#10')!.sub).toBe('next');
+    expect(q.items.find((i) => i.key === 'o/r#10')!.sub).toBe('review');
     expect(q.items.find((i) => i.key === 'o/r#7' && false)).toBeUndefined();
-    expect(q.counts.subs).toEqual({ running: 1, checking: 0, queued: 1, author: 0, next: 1, wip: 0, 'auto-approved': 0, 'auto-attention': 0, 'wait-ci': 0 });
+    expect(q.counts.subs).toEqual({ running: 1, checking: 0, review: 2, update: 0, 'wait-ci': 0, wip: 0 });
     expect(r.driver.view().flyout!.nav).toEqual({ active: 1, queued: 2 });
     // The nav, the flyout, and Monitoring read one total. @req FR:reactor/sweep-driver/queue.totals
     expect(q.totals).toEqual({ inProgress: 1, pending: 2, watching: 0, total: 3 });
     expect(r.driver.view().flyout!.nav).toEqual({ active: q.totals.inProgress, queued: q.totals.pending });
-    expect(r.driver.work().map((w) => [w.key, w.sub]).sort()).toEqual([['o/r#1', 'queued'], ['o/r#1', 'running'], ['o/r#10', 'next'], ['o/r#7', undefined]]);
+    expect(r.driver.work().map((w) => [w.key, w.sub]).sort()).toEqual([['o/r#1', 'review'], ['o/r#1', 'running'], ['o/r#10', 'review'], ['o/r#7', undefined]]);
     // Each PR of Sweep in progress says what holds it there: a WIP label, an agent session, or a run of Reactor.
     expect(q.sweepActive).toEqual([{ key: 'o/r#8', reactorRun: false, wipAt: '2026-12-17T09:00:00Z' }, { key: 'o/r#9', reactorRun: false, agent: 'https://claude.ai/code/x' }]);
     // One snapshot goes to the log each minute, and one on demand.
@@ -1537,6 +1537,60 @@ function worklist() {
     },
   };
 }
+
+describe('the processing order', () => {
+  const at = (n: number) => `2026-12-17T09:${String(n).padStart(2, '0')}:00Z`;
+  const prow = (n: number, group: string, detail: Record<string, unknown> = {}) => ({ url: `https://github.com/o/r/pull/${n}`, repo: 'o/r', number: n, title: `T${n}`, action: 'sweep', reason: '', minutes: 1, collection: 'C', group, detail: { subject: `T${n}`, ...detail } }) as never;
+  const setup = (items: Work[], rows: unknown[]) => {
+    const auto = { pending: () => [...items], started: () => undefined, ended: () => undefined, parked: () => [], explain: () => 'in the worklist' };
+    const r = rig({ auto, executors: [fakeExecutor('none', () => false).ex], board: () => ({ v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows: rows as never, stalled: 0, hidden: 0 }) });
+    const order = () => r.driver.view().queue!.items.filter((i) => i.rank).sort((a, b) => a.rank! - b.rank!).map((i) => i.key);
+    return { r, order };
+  };
+  const wk = (n: number, kind: 'review' | 'sweep', minute = n): Work => ({ id: `auto:o/r#${n}`, key: `o/r#${n}`, kind, repoClass: 'other', at: at(minute) });
+  // @req FR:reactor/sweep-driver/run.order.tier
+  it('starts what the owner asked for first, then updates on Autopilot-approved PRs, other approved PRs, Autopilot PRs not approved, and the rest, oldest first inside a tier', () => {
+    const items = [wk(1, 'sweep', 1), wk(2, 'sweep', 2), wk(3, 'sweep', 3), wk(4, 'sweep', 4), wk(5, 'sweep', 5)];
+    const rows = [prow(1, 'unreviewed'), prow(2, 'sweep'), prow(3, 'approval', { approved: true }), prow(4, 'sweep', { approved: true }), prow(5, 'unreviewed')];
+    const { r, order } = setup(items, rows);
+    queue(r, 'o/r#9', 'sweep');
+    expect(order()).toEqual(['o/r#9', 'o/r#4', 'o/r#3', 'o/r#2', 'o/r#1', 'o/r#5']);
+    // The rank of each item is its place, and the subgroup is the action type.
+    const q = r.driver.view().queue!.items;
+    expect(q.find((i) => i.key === 'o/r#4')).toMatchObject({ rank: 2, sub: 'update', origin: 'auto', autopilot: true, approved: true });
+    expect(q.find((i) => i.key === 'o/r#9')).toMatchObject({ rank: 1, sub: 'update', origin: 'asked' });
+  });
+  // @req FR:reactor/sweep-driver/run.order.balance
+  it('gives a review every third slot when 20 updates wait, so reviews are not starved', () => {
+    const items = [...Array.from({ length: 20 }, (_, i) => wk(100 + i, 'sweep', i)), wk(1, 'review', 30), wk(2, 'review', 31), wk(3, 'review', 32)];
+    const { order } = setup(items, []);
+    const o = order();
+    expect(o.slice(0, 9)).toEqual(['o/r#100', 'o/r#101', 'o/r#1', 'o/r#102', 'o/r#103', 'o/r#2', 'o/r#104', 'o/r#105', 'o/r#3']);
+    expect(o).toHaveLength(23);
+  });
+  // @req FR:reactor/sweep-driver/run.order.balance
+  it('gives updates their slots when 20 reviews wait, so updates are not starved, and a lane with no work gives every slot to the other', () => {
+    const items = [...Array.from({ length: 20 }, (_, i) => wk(100 + i, 'review', i)), wk(1, 'sweep', 30), wk(2, 'sweep', 31), wk(3, 'sweep', 32)];
+    const o = setup(items, []).order();
+    expect(o.slice(0, 5)).toEqual(['o/r#1', 'o/r#2', 'o/r#100', 'o/r#3', 'o/r#101']);
+    expect(o.slice(5).every((k) => k.startsWith('o/r#1'))).toBe(true);
+    expect(setup(items.filter((w) => w.kind === 'review'), []).order().slice(0, 3)).toEqual(['o/r#100', 'o/r#101', 'o/r#102']);
+  });
+  // @req FR:reactor/sweep-driver/run.order.balance
+  it('takes the next pick from the cycle when a run ends: two updates, then a review', async () => {
+    const items = [wk(1, 'sweep', 1), wk(2, 'sweep', 2), wk(3, 'sweep', 3), wk(10, 'review', 4), wk(11, 'review', 5)];
+    const w = worklist();
+    for (const i of items) w.items.push(i);
+    const r = rig({ auto: w.auto });
+    for (let i = 0; i < 5; i++) {
+      await r.driver.tick();
+      await flush();
+      for (const p of r.fx.started) if (!(p as { done?: boolean }).done) { (p as { done?: boolean }).done = true; p.finish({ status: 'done', report: 'ok' }); await flush(); }
+    }
+    const keys = r.fx.started.map((p) => p.work.key);
+    expect(keys.slice(0, 3)).toEqual(['o/r#1', 'o/r#2', 'o/r#10']);
+  });
+});
 
 describe('Auto-sweep worklist', () => {
   // @req FR:reactor/sweep-driver/auto.worklist

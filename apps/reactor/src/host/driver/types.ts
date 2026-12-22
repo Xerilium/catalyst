@@ -203,6 +203,13 @@ export interface QueueItem {
   sub?: import('@xerilium/catalyst-queue/schema').QueuedSub;
   /** True for an item that starts only after a change outside Reactor: the totals leave it out. @req FR:reactor/sweep-driver/queue.totals.idle */
   idle?: boolean;
+  /** The place in the processing order of the AI work, 1 first. @req FR:reactor/sweep-driver/queue.rank */
+  rank?: number;
+  /** Who started it. @req FR:reactor/sweep-driver/queue.tag */
+  origin?: 'asked' | 'auto';
+  /** The PR is an Autopilot PR, and whether it is approved with no blocker. */
+  autopilot?: boolean;
+  approved?: boolean;
   /** Why an author reply needs the owner: the AI could not handle it, or nobody answered. The row goes to Needs decision. @req FR:reactor/sweep-driver/auto.replied */
   escalate?: string;
 }
