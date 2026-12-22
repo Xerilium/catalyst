@@ -135,6 +135,8 @@ export interface DriverDeps {
   doctor?: Pick<import('./doctor').Doctor, 'diagnose'>;
   /** Asks a bot to rebase its own PR with the bot's command. Rejects for a PR from a fork. @req FR:reactor/sweep-driver/bot.rebase */
   botRebase?: (key: string, bot: string) => Promise<void>;
+  /** Reads whether a PR is open and whether it still conflicts. @req FR:reactor/sweep-driver/bot.rebase.check */
+  prInfo?: (key: string) => Promise<{ state: 'open' | 'closed' | 'merged'; mergeable: 'MERGEABLE' | 'CONFLICTING' | 'UNKNOWN' }>;
   decisions?: Pick<Decisions, 'raise' | 'open' | 'answer' | 'reopen' | 'clear' | 'list' | 'takeLegacy'>;
   /** The test steps an AI session derives for a live test. @req FR:reactor/sweep-driver/live.steps.derive */
   steps?: LiveSteps;
@@ -313,9 +315,13 @@ export const BACKOFF_MS = 30_000;
 /** Resolve sessions for one PR before the AI gives up; the third runs at the highest effort. @req FR:reactor/sweep-driver/prep.resolve.limit */
 const MAX_RESOLVES = 3;
 /** The wait before the first new resolve session; it doubles for each one after. */
+/** The notices of the whole driver: sign-in, hold, check, AI test, rate limit, pause, and stall. @req FR:reactor/sweep-driver/notice.persistent */
+const PERSISTENT = /^(signin|breaker|check|verify:ai|rate-?limit|pause|paused|driver-stall)$/;
 const RESOLVE_WAIT_MS = 60_000;
 /** How long a bot has to rebase its own PR before Reactor resolves it. @req FR:reactor/sweep-driver/bot.rebase */
 const BOT_REBASE_WAIT_MS = 10 * 60_000;
+/** How often Driver reads a bot PR to see whether the bot rebased it. */
+const BOT_POLL_MS = 60_000;
 /** How long a PR rests after the AI gave up on its conflict. @req FR:reactor/sweep-driver/decision.rebase.fail */
 const RESOLVE_REST_MS = 30 * 60_000;
 /** The question a resolve session leaves for the owner. @req FR:reactor/sweep-driver/decision.rebase.ask */
@@ -1482,6 +1488,24 @@ export function createDriver(d: DriverDeps): Driver {
     lastWait = text;
     if (text) log('driver.wait', { reason: text, queued: queued() });
   };
+  /** Resolves that wait for a bot to rebase its own PR: the PR is read every minute, and the resolve starts only if it still conflicts at the end. */
+  const botWait = new Map<string, { entry: Parameters<typeof resolves.set>[1]; label: string; bot: string; until: number; next: number }>();
+  async function watchBots(): Promise<void> {
+    for (const [k, b] of [...botWait]) {
+      if (clock.now() < b.next) continue;
+      b.next = clock.now() + BOT_POLL_MS;
+      const info = await d.prInfo?.(b.entry.key).catch(() => undefined);
+      if (!botWait.has(k)) continue;
+      if (info && (info.state !== 'open' || info.mergeable === 'MERGEABLE')) {
+        botWait.delete(k);
+        record({ key: b.entry.key, kind: 'check', action: 'bot-rebase', what: info.state === 'open' ? `${b.bot} rebased ${b.label}, so Reactor resolves nothing` : `${b.label} is ${info.state}, so Reactor resolves nothing`, outcome: 'done' });
+      } else if (clock.now() >= b.until) {
+        botWait.delete(k);
+        if (info?.mergeable === 'CONFLICTING') { resolves.set(k, b.entry); record({ key: b.entry.key, kind: 'check', action: 'bot-rebase', what: `${b.bot} did not rebase ${b.label}, so Reactor resolves it`, outcome: 'done', items: [`${b.bot} stops managing the PR after a push.`] }); }
+        else record({ key: b.entry.key, kind: 'check', action: 'bot-rebase', what: `Could not tell whether ${b.bot} rebased ${b.label}`, outcome: 'failed', cause: 'GitHub did not say yet. The next status check asks again.' });
+      }
+    }
+  }
   /**
    * A conflict on a bot PR goes to the bot first, with the bot's own command. The AI resolve waits for the bot, and runs when the bot did not rebase, or at once when the bot cannot be asked, such as for a fork.
    * @req FR:reactor/sweep-driver/bot.rebase
@@ -1492,12 +1516,15 @@ export function createDriver(d: DriverDeps): Driver {
     const bot = (d.board?.()?.rows ?? []).find((r) => `${r.repo}#${r.number}`.toLowerCase() === k)?.detail?.author;
     if (!d.botRebase || !bot || !/\[bot\]$/.test(bot)) { resolves.set(k, { key: w.key, files, repoClass: w.repoClass, at, orig: w }); return; }
     const label = prLabel(w.key, d.values()['queue.names']);
-    resolves.set(k, { key: w.key, files, repoClass: w.repoClass, at, orig: w, notBefore: clock.now() + BOT_REBASE_WAIT_MS });
+    const entry = { key: w.key, files, repoClass: w.repoClass, at, orig: w };
+    // With a way to read the PR, the resolve waits in botWait and starts only if the PR still conflicts at the end. @req FR:reactor/sweep-driver/bot.rebase.check
+    if (d.prInfo) botWait.set(k, { entry, label, bot, until: clock.now() + BOT_REBASE_WAIT_MS, next: clock.now() + BOT_POLL_MS });
+    else resolves.set(k, { ...entry, notBefore: clock.now() + BOT_REBASE_WAIT_MS });
     void d.botRebase(w.key, bot).then(
       () => record({ key: w.key, kind: 'check', action: 'bot-rebase', what: `Asked ${bot} to rebase ${label}`, outcome: 'done', items: [`If it does not in ${BOT_REBASE_WAIT_MS / 60_000} minutes, Reactor resolves it. ${bot} stops managing the PR after a push.`] }),
       (x: unknown) => {
-        const r = resolves.get(k);
-        if (r) resolves.set(k, { ...r, notBefore: 0 });
+        if (botWait.delete(k)) resolves.set(k, entry);
+        else { const r = resolves.get(k); if (r) resolves.set(k, { ...r, notBefore: 0 }); }
         record({ key: w.key, kind: 'check', action: 'bot-rebase', what: `Could not ask ${bot} to rebase ${label}`, outcome: 'failed', cause: x instanceof Error ? x.message : String(x), items: [`Reactor resolves it. ${bot} stops managing the PR after a push.`] });
         void api.tick();
       },
@@ -1508,6 +1535,7 @@ export function createDriver(d: DriverDeps): Driver {
     return new Set((d.board?.()?.rows ?? []).filter((r) => r.detail?.assignee).map((r) => `${r.repo}#${r.number}`.toLowerCase()));
   }
   const look = async () => {
+    await watchBots();
     // A run on a PR that went to another person ends as Stop does, and its WIP label comes off when the run ends. @req FR:reactor/sweep-driver/release
     if (!stopped) for (const k of awayKeys()) if (busy(k)) api.release(k);
     if (!stopped) await tidyQueue().catch((x: unknown) => log('driver.failure', { error: x instanceof Error ? x.message : String(x) }));
@@ -1710,7 +1738,8 @@ export function createDriver(d: DriverDeps): Driver {
           groups.set(n0.id, g);
           for (const k of groups.keys()) { if (groups.size <= 200) break; groups.delete(k); }
         }
-        byId.set(n0.id, n0.group ? n0 : { ...n0, ...g! });
+        const whole = PERSISTENT.test(n0.id) ? { persistent: true } : {};
+        byId.set(n0.id, { ...(n0.group ? n0 : { ...n0, ...g! }), ...whole });
       }
       const notices = [...byId.values()];
       // A notice whose cause cleared stays as resolved, with what fixed it. @req FR:reactor/sweep-driver/block.resolve @req FR:reactor/sweep-driver/block.resolve.outcome

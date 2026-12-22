@@ -53,15 +53,27 @@ export function adoptedStore(env: NodeJS.ProcessEnv = process.env): Adopted {
 }
 
 /**
- * Drops a mark that no longer holds: the PR left the list (merged or closed), or the board no longer shows it handed off (a human took it back). Answers the keys it dropped.
+ * Drops a mark that no longer holds: the board no longer shows the PR handed off (a human took it back), or GitHub says the PR is closed or merged.
+ * A PR that is only missing from the list keeps its mark, since a filter, a rate limit, or a partial read drops PRs too; GitHub is asked at most once in ten minutes for each. Answers the keys it dropped.
  * @req FR:reactor/queue/groups.assignee.mark
  */
-export function pruneHandoffs(list: QueueList, a: Pick<Adopted, 'handedOff' | 'handOff'>): string[] {
-  if (list.stale) return [];
-  const rows = new Map(list.rows.map((r) => [lc(`${r.repo}#${r.number}`), r]));
-  const gone = a.handedOff().filter((h) => !rows.get(lc(h.key))?.detail?.handedOff).map((h) => h.key);
-  for (const k of gone) a.handOff(k, false);
-  return gone;
+export function createHandoffPruner({ store, state, now = () => Date.now() }: { store: Pick<Adopted, 'handedOff' | 'handOff'>; state: (key: string) => Promise<{ state: 'open' | 'closed' | 'merged' }>; now?: () => number }): (list: QueueList) => Promise<string[]> {
+  const asked = new Map<string, number>();
+  return async (list) => {
+    if (list.stale) return [];
+    const rows = new Map(list.rows.map((r) => [lc(`${r.repo}#${r.number}`), r]));
+    const gone: string[] = [];
+    for (const h of store.handedOff()) {
+      const r = rows.get(lc(h.key));
+      if (r) { if (!r.detail?.handedOff) gone.push(h.key); continue; }
+      if (now() - (asked.get(lc(h.key)) ?? -Infinity) < 10 * 60_000) continue;
+      asked.set(lc(h.key), now());
+      const s = await state(h.key).catch(() => undefined);
+      if (s && s.state !== 'open') gone.push(h.key);
+    }
+    for (const k of gone) store.handOff(k, false);
+    return gone;
+  };
 }
 
 /**

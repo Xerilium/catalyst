@@ -333,6 +333,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
   const driver = createDriver({
     doctor,
     botRebase: (key, bot) => actions.botRebase(key, bot),
+    prInfo: (key) => actions.prInfo(key),
     steps: liveSteps,
     decisions: decisionStore(env),
     verdicts: verdictStore(env),

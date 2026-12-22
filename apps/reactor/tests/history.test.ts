@@ -14,6 +14,7 @@ const base = (over: Partial<Actions> = {}): Actions => ({
   bind: () => undefined,
   collaborators: async () => [],
   botRebase: async () => undefined,
+  prInfo: async () => ({ state: 'open', mergeable: 'MERGEABLE' }),
   ...over,
 });
 

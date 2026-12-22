@@ -145,7 +145,7 @@ describe('GitHubWriter', () => {
     });
   });
   // @req FR:reactor/actions/ready
-  describe('mark ready', () => {
+  describe('take out of draft', () => {
     /** A fake GraphQL: the read answers the PR, the mutation answers ok or an error. */
     const gql = (pr: unknown, mutation: unknown = { data: { markPullRequestReadyForReview: { pullRequest: { isDraft: false } } } }) => {
       const calls: { query: string; variables: Record<string, unknown> }[] = [];
@@ -158,14 +158,14 @@ describe('GitHubWriter', () => {
       const audit: unknown[] = [];
       return { calls, audit, w: new GitHubWriter('tok', f, { audit: (e) => audit.push(e) }) };
     };
-    it('reads the PR, marks a draft ready with the owner token, and audits it once', async () => {
+    it('reads the PR, takes a draft out of draft with the owner token, and audits it once', async () => {
       const x = gql({ id: 'PR_1', isDraft: true, viewerCanUpdate: true });
       await x.w.markReady('o/r', 5);
       expect(x.calls).toHaveLength(2);
       expect(x.calls[0]!.variables).toEqual({ o: 'o', r: 'r', n: 5 });
       expect(x.calls[1]!.query).toContain('markPullRequestReadyForReview');
       expect(x.calls[1]!.variables).toEqual({ id: 'PR_1' });
-      expect(x.audit).toEqual([{ repo: 'o/r', number: 5, step: 'mark ready' }]);
+      expect(x.audit).toEqual([{ repo: 'o/r', number: 5, step: 'take out of draft' }]);
     });
     it('refuses a PR that is not a draft, one the owner cannot edit, a missing one, and a GraphQL error, and marks nothing', async () => {
       const a = gql({ id: 'PR_1', isDraft: false, viewerCanUpdate: true });

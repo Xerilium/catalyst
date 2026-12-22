@@ -168,6 +168,15 @@ export class GitHubWriter {
   }
 
   /**
+   * Whether a PR is open, closed, or merged, and whether it still conflicts with its base. GitHub answers `mergeable` null while it works it out.
+   * @req FR:reactor/sweep-driver/bot.rebase.check
+   */
+  async prInfo(repo: string, n: number): Promise<{ state: 'open' | 'closed' | 'merged'; mergeable: 'MERGEABLE' | 'CONFLICTING' | 'UNKNOWN' }> {
+    const p = (await this.call('GET', `/repos/${repo}/pulls/${n}`)).json as { state?: string; merged?: boolean; mergeable?: boolean | null };
+    return { state: p.merged ? 'merged' : p.state === 'closed' ? 'closed' : 'open', mergeable: p.mergeable === true ? 'MERGEABLE' : p.mergeable === false ? 'CONFLICTING' : 'UNKNOWN' };
+  }
+
+  /**
    * Posts a comment on a PR, such as the rebase command a bot listens for.
    * @req FR:reactor/sweep-driver/bot.rebase
    */
@@ -206,7 +215,7 @@ export class GitHubWriter {
   }
 
   /**
-   * Marks a draft PR ready for review with the owner's own token. Only GraphQL can: the read checks the PR is a draft the owner may edit, so a refusal has a plain reason.
+   * Takes a draft PR out of draft (ready for review) with the owner's own token. Only GraphQL can: the read checks the PR is a draft the owner may edit, so a refusal has a plain reason.
    * @req FR:reactor/actions/ready
    */
   async markReady(repo: string, n: number): Promise<void> {
@@ -218,7 +227,7 @@ export class GitHubWriter {
     if (!pr.viewerCanUpdate) throw new WriteError(403, `You cannot edit ${repo} #${n}, so you cannot mark it ready.`);
     const done = (await this.call('POST', '/graphql', { query: 'mutation($id:ID!){markPullRequestReadyForReview(input:{pullRequestId:$id}){pullRequest{isDraft}}}', variables: { id: pr.id } })).json as { errors?: { message?: string }[] };
     if (done.errors?.length) throw new WriteError(403, done.errors[0]?.message ?? `GitHub did not mark ${repo} #${n} ready.`);
-    this.opts.audit?.({ repo, number: n, step: 'mark ready' });
+    this.opts.audit?.({ repo, number: n, step: 'take out of draft' });
   }
 
   /**

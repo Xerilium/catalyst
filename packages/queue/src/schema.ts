@@ -119,7 +119,7 @@ export const ACTION_TEXT: Record<ActionKind, string> = {
   review: 'Review: ask an agent to review it',
   snooze: 'Snooze: pause until Monday',
   approve: 'Approve: submit my approval',
-  ready: 'Mark ready: take the draft out of draft',
+  ready: 'Take out of draft: make the draft ready for review',
   'assign-me': 'Assign to me: it is my turn',
   'hand-off': 'Hand off: assign it to someone else',
   'assign-back': 'Assign back to me: take it back',

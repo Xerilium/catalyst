@@ -28,7 +28,7 @@ import { createInstall } from '../src/host/install';
 import { createHistory, withHistory } from '../src/host/history';
 import { intentsFile, withIntents } from '../src/host/intents';
 import { withReactorWork } from '../src/host/reactor-work';
-import { adoptedStore, createBotAssigner, pruneHandoffs } from '../src/host/adopted';
+import { adoptedStore, createBotAssigner, createHandoffPruner } from '../src/host/adopted';
 import { pinStore, withPins } from '../src/host/pins';
 import { createDispatcher, dispatchFile } from '../src/host/dispatch';
 import { importPolicy, migrateLegacy } from '../src/host/userdir';
@@ -162,6 +162,7 @@ async function open() {
   });
   const store = hostStore(__dirname, process.env, actions, log);
   const assignBots = createBotAssigner({ act: (key, body) => actions.act(key, body) });
+  const pruneHandoffs = createHandoffPruner({ store: adoptedStore(process.env), state: (key) => actions.prInfo(key) });
   relist = () => { void store.relist().catch(() => undefined); };
   actions.resume();
   // Catch up on GitHub after a sleep or when the owner comes back to the app. @req FR:reactor/github-connection/poll.catchup @req FR:reactor/github-connection/poll.catchup.focus
@@ -177,7 +178,7 @@ async function open() {
   store.setQuiet(() => !sweep.driver.autoOn() && !BrowserWindow.getAllWindows().some((w) => !w.isDestroyed() && w.isFocused()));
   const policy = createPolicy({ appDir: __dirname, env: process.env, store, changed: (c) => sweep.settingsChanged(c) });
   sweep.bindSettings((p) => { policy.put(p); });
-  const host = await startHost({ store, extras: { overlay: (l) => { const pins = pinStore(process.env); for (const key of pins.prune(l)) sweep.driver.record({ key, kind: 'action', action: 'unpin', what: 'Unpinned: PR merged or closed', outcome: 'done' }); assignBots(l); for (const key of pruneHandoffs(l, adoptedStore(process.env))) sweep.driver.record({ key, kind: 'action', action: 'assign-back', what: 'Hand-off ended: the PR is no longer with the other person', outcome: 'done' }); return withPins(withReactorWork(l, sweep.driver.work()), pins); }, actions, history, log, policy, polling: () => store.polling(), driver: sweep.routes, preflight: sweep.preflight, account: createAccount({ env: process.env, store }), catalyst: createCatalyst({ env: process.env, current: CATALYST_VERSION, held: () => !!store.polling().heldUntil, autopilotLabel: () => autopilotLabelOf(process.env, __dirname) }), commands: createCommands({ checkouts: () => process.env.REACTOR_CHECKOUTS || policy.get().values['queue.checkouts']?.split(',')[0]?.trim() || '' }), install: createInstall({ env: process.env, names: () => policy.get().values['queue.names'] }), refreshPr: (key) => store.refreshPr(key), autopilot: store.autopilot, stateFile: stateFile() }, staticDir: join(__dirname, '..', 'renderer'), secret: randomBytes(32).toString('hex') });
+  const host = await startHost({ store, extras: { overlay: (l) => { const pins = pinStore(process.env); for (const key of pins.prune(l)) sweep.driver.record({ key, kind: 'action', action: 'unpin', what: 'Unpinned: PR merged or closed', outcome: 'done' }); assignBots(l); void pruneHandoffs(l).then((keys) => { for (const key of keys) sweep.driver.record({ key, kind: 'action', action: 'assign-back', what: 'Hand-off ended: the PR is no longer with the other person', outcome: 'done' }); }); return withPins(withReactorWork(l, sweep.driver.work()), pins); }, actions, history, log, policy, polling: () => store.polling(), driver: sweep.routes, preflight: sweep.preflight, account: createAccount({ env: process.env, store }), catalyst: createCatalyst({ env: process.env, current: CATALYST_VERSION, held: () => !!store.polling().heldUntil, autopilotLabel: () => autopilotLabelOf(process.env, __dirname) }), commands: createCommands({ checkouts: () => process.env.REACTOR_CHECKOUTS || policy.get().values['queue.checkouts']?.split(',')[0]?.trim() || '' }), install: createInstall({ env: process.env, names: () => policy.get().values['queue.names'] }), refreshPr: (key) => store.refreshPr(key), autopilot: store.autopilot, stateFile: stateFile() }, staticDir: join(__dirname, '..', 'renderer'), secret: randomBytes(32).toString('hex') });
   const origin = host.origin;
   trusted = origin;
   session.defaultSession.setPermissionRequestHandler((_wc, _permission, done) => done(false));

@@ -28,7 +28,7 @@ export function createHistory(): History {
 
 /** What each saved action reads as in History. */
 const WHAT: Record<string, string> = {
-  done: 'Mark done', review: 'Review request', snooze: 'Snooze', approve: 'Approve', ready: 'Mark ready', autopilot: 'Autopilot label', 'assign-me': 'Assign to me', 'hand-off': 'Hand off', 'assign-back': 'Assign back to me', sweep: 'Sweep request', live: 'Live test flag',
+  done: 'Mark done', review: 'Review request', snooze: 'Snooze', approve: 'Approve', ready: 'Take out of draft', autopilot: 'Autopilot label', 'assign-me': 'Assign to me', 'hand-off': 'Hand off', 'assign-back': 'Assign back to me', sweep: 'Sweep request', live: 'Live test flag',
   refresh: 'Refresh', blocker: 'Blocker flag', priority: 'Priority flag', stretch: 'Stretch flag', assist: 'Assist request',
 };
 
@@ -47,7 +47,7 @@ export function withHistory(actions: Actions, h: History): Actions {
       const end = h.begin();
       try {
         const r = await actions.act(key, body);
-        h.record({ key, kind: 'action', action: kind, what: (r as { ready?: boolean }).ready ? 'Mark ready and Autopilot label' : what, outcome: 'done' });
+        h.record({ key, kind: 'action', action: kind, what: (r as { ready?: boolean }).ready ? 'Take out of draft and Autopilot label' : what, outcome: 'done' });
         return r;
       } catch (e) {
         h.record({ key, kind: 'action', action: kind, what, outcome: 'failed', cause: why(e) });

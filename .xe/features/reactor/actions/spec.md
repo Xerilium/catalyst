@@ -34,7 +34,7 @@ Project Maintainer needs to pick an action on a PR so that it happens now, with 
   - `review`: ask an agent to review the PR (`FR:dispatch`)
   - `snooze`: move the PR to Snoozed until the coming Monday at 00:00 local time (`FR:snooze`)
   - `approve`: submit an approving review (`FR:approve`)
-  - `ready`: mark a draft PR ready for review (`FR:ready`)
+  - `ready`: take a draft PR out of draft (`FR:ready`)
   - `autopilot`: add the Autopilot label, then ask an agent to sweep the PR
   - `sweep`: ask an agent to sweep the PR (`FR:dispatch`)
   - `live`: add or remove the label `Needs: Live test` (`FR:label`)
@@ -78,7 +78,7 @@ Project Maintainer needs one click to approve so that no agent is needed.
     - **FR:pin.keep** (P1): Host MUST keep the pins in `~/.xe/reactor/pins.json`, written in one step so a crash leaves the old file or the new one, for at most 200 PRs, newest first
   - **FR:draft.confirm** (P1): An action that asks an AI session to work on a PR with a draft review of the owner MUST answer 409 with `{message, confirm: 'draft-review'}` that names the risk, and MUST queue it only when the request repeats with `confirm: true`; the page asks the owner to confirm
   - **FR:request-changes** (P1): Host MUST submit a separate Request changes review on `POST /api/actions/{key}` with `{kind: 'request-changes', body?}`, with the owner's own GitHub token, the body the owner confirmed or a default that names the earlier comments as the blocker; the page MUST ask the owner to confirm first, and Host MUST NOT hold the PR
-  - **FR:ready** (P1): Host MUST mark a draft PR ready for review on `PUT /api/actions/{key}` with `{kind: 'ready'}`, with the owner's own GitHub token and no agent, answer `Marked {repo name} {n} ready for review.`, and read the PR again so the board moves it. It MUST refuse with 409 when the PR is not a draft, and with 403 and GitHub's plain reason when the owner cannot edit the PR. The page offers it only on a draft PR. Only an owner click starts it: no agent, no Auto-sweep run, and no queued request can
+  - **FR:ready** (P1): Host MUST take a draft PR out of draft on `PUT /api/actions/{key}` with `{kind: 'ready'}`, with the owner's own GitHub token and no agent, answer `Took {repo name} {n} out of draft.`, and read the PR again so the board moves it. It MUST refuse with 409 when the PR is not a draft, and with 403 and GitHub's plain reason when the owner cannot edit the PR. The page offers it only on a draft PR. Only an owner click starts it: no agent, no Auto-sweep run, and no queued request can
   - **FR:ready.history** (P1): Host MUST write one History entry for each `ready`, done or failed with its cause
 - **FR:assign** (P1): Host MUST set whose turn a PR is on `PUT /api/actions/{key}` with `{kind: 'assign-me'}`, `{kind: 'hand-off', assignee}`, or `{kind: 'assign-back'}`, with one write to GitHub with the owner's own token and one History entry; a hand-off MUST also let Reactor go of the PR (`FR:sweep-driver/release`) and mark it handed off, and assign-me on a bot PR that GitHub will not assign MUST keep the local mark of `FR:queue/rows.adopted` and say so
   - **FR:assign.pick** (P2): Host MUST answer `GET /api/collaborators?repo=` with the people who can be assigned in the repo, for the hand-off picker

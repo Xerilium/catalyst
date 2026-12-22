@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { QueueList, QueueRow } from '@xerilium/catalyst-queue/schema';
-import { createAdopted, createBotAssigner, pruneHandoffs } from '../src/host/adopted';
+import { createAdopted, createBotAssigner, createHandoffPruner } from '../src/host/adopted';
 
 const dirs: string[] = [];
 afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
@@ -23,14 +23,27 @@ describe('adopted and handed-off PRs', () => {
     expect(createAdopted({ file: f }).handedOff()).toEqual([]);
   });
   // @req FR:reactor/queue/groups.assignee.mark
-  it('drops a mark when the PR left the list or the board no longer shows it handed off, and none while the list is stale', () => {
+  it('drops a mark when the board no longer shows the PR handed off, or when GitHub says the PR is closed or merged, and never because the list lacks it', async () => {
     const a = createAdopted();
-    a.handOff('o/r#1', true, 'dev'); a.handOff('o/r#2', true, 'dev'); a.handOff('o/r#3', true, 'dev');
+    for (const n of [1, 2, 3, 4, 5]) a.handOff(`o/r#${n}`, true, 'dev');
+    const states: Record<string, 'open' | 'closed' | 'merged'> = { 'o/r#3': 'merged', 'o/r#4': 'open' };
+    const asked: string[] = [];
+    let at = 0;
+    const prune = createHandoffPruner({ store: a, now: () => at, state: async (k) => { asked.push(k); if (k === 'o/r#5') throw new Error('rate limit'); return { state: states[k]! }; } });
     const row = (n: number, handedOff?: boolean) => ({ repo: 'o/r', number: n, detail: { handedOff } });
     const list = { rows: [row(1, true), row(2)] } as unknown as QueueList;
-    expect(pruneHandoffs({ ...list, stale: true } as QueueList, a)).toEqual([]);
-    expect(pruneHandoffs(list, a)).toEqual(['o/r#2', 'o/r#3']);
-    expect(a.handedOff().map((h) => h.key)).toEqual(['o/r#1']);
+    expect(await prune({ ...list, stale: true } as QueueList)).toEqual([]);
+    expect(await prune(list)).toEqual(['o/r#2', 'o/r#3']);
+    expect(asked).toEqual(['o/r#3', 'o/r#4', 'o/r#5']);
+    expect(a.handedOff().map((h) => h.key)).toEqual(['o/r#1', 'o/r#4', 'o/r#5']);
+    // The same PRs are not asked again for ten minutes, and a read that failed keeps the mark.
+    at = 5 * 60_000;
+    await prune(list);
+    expect(asked).toHaveLength(3);
+    at = 11 * 60_000;
+    states['o/r#4'] = 'closed';
+    expect(await prune(list)).toEqual(['o/r#4']);
+    expect(a.handedOff().map((h) => h.key)).toEqual(['o/r#1', 'o/r#5']);
   });
 });
 

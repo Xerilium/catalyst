@@ -35,6 +35,8 @@ export interface Actions {
   clearComment(key: string): void;
   subscribe(fn: () => void): () => void;
   /** Gives the actions the store's one-PR read, its relist, and the Autopilot check of a repo, once the store exists. */
+  /** Reads whether a PR is open and whether it conflicts, straight from GitHub. @req FR:reactor/sweep-driver/bot.rebase.check */
+  prInfo(key: string): Promise<{ state: 'open' | 'closed' | 'merged'; mergeable: 'MERGEABLE' | 'CONFLICTING' | 'UNKNOWN' }>;
   /** Asks a bot to rebase its own PR with the command the bot listens for. Refuses a PR from a fork. @req FR:reactor/sweep-driver/bot.rebase */
   botRebase(key: string, bot: string): Promise<void>;
   /** The people who can be assigned in a repo, for the hand-off picker. @req FR:reactor/actions/assign.pick */
@@ -275,7 +277,7 @@ export function createActions({ file, now = () => new Date(), writer, dispatcher
           const request = dispatcher.dispatch({ key, kind: dk, repoClass, ...(command ? { command } : {}) });
           setSaved({ key, kind: dk, at: now().toISOString() });
           if (label) await reread(key);
-          return { key, kind: k, request, ...(label ? { label: label.label, added: label.added } : {}), ...(readied ? { ready: true } : {}), message: label ? (readied ? `Marked ${at} ready, added ${label.label}, and queued a sweep.` : `Added ${label.label} to ${at} and queued a sweep.`) : `Queued ${A_AN[dk]} ${at}.` };
+          return { key, kind: k, request, ...(label ? { label: label.label, added: label.added } : {}), ...(readied ? { ready: true } : {}), message: label ? (readied ? `Took ${at} out of draft, added ${label.label}, and queued a sweep.` : `Added ${label.label} to ${at} and queued a sweep.`) : `Queued ${A_AN[dk]} ${at}.` };
         }
         const w = await signedIn();
         try {
@@ -288,7 +290,7 @@ export function createActions({ file, now = () => new Date(), writer, dispatcher
           if (k === 'ready') {
             await w.markReady(repo, n);
             await reread(key);
-            return { key, kind: k, message: `Marked ${at} ready for review.` };
+            return { key, kind: k, message: `Took ${at} out of draft.` };
           }
           // A separate Request changes review: the earlier comments are the blocker. The owner's click is the confirmation. @req FR:reactor/actions/request-changes
           if (k === 'request-changes') {
@@ -335,6 +337,11 @@ export function createActions({ file, now = () => new Date(), writer, dispatcher
       return c;
     },
     clearComment(key) { keyed(key); const s = get(); save({ ...s, comments: s.comments.filter((x) => x.key !== key) }); },
+    async prInfo(key) {
+      keyed(key);
+      const [repo = '', n = ''] = key.split('#');
+      try { return await (await signedIn()).prInfo(repo, Number(n)); } catch (e) { throw e instanceof WriteError ? new ActionError(statusOf(e), e.message) : e; }
+    },
     async botRebase(key, bot) {
       keyed(key);
       const [repo = '', n = ''] = key.split('#');

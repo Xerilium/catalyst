@@ -191,13 +191,13 @@ describe('act', () => {
     expect(refreshed).toEqual(['o/r#4']);
   });
   // @req FR:reactor/actions/ready
-  it('marks a draft PR ready through the writer, reads the PR again, and saves nothing', async () => {
+  it('takes a draft PR out of draft through the writer, reads the PR again, and saves nothing', async () => {
     const markReady = vi.fn(async () => undefined);
     const writer = stubWriter({ markReady });
     const { a, refreshed } = make({ writer: async () => writer });
     const r = await a.act('o/r#4', { kind: 'ready' });
     expect(markReady).toHaveBeenCalledWith('o/r', 4);
-    expect(r.message).toBe('Marked o/r #4 ready for review.');
+    expect(r.message).toBe('Took o/r #4 out of draft.');
     expect(refreshed).toEqual(['o/r#4']);
     expect(a.get().actions).toEqual([]);
   });
@@ -369,7 +369,7 @@ describe('act', () => {
     const { a, dispatcher } = make({ writer: async () => writer });
     const r = await a.act('o/r#12', { kind: 'autopilot' });
     expect(order).toEqual(['ready', 'label']);
-    expect(r).toMatchObject({ ready: true, message: 'Marked o/r #12 ready, added Autopilot, and queued a sweep.' });
+    expect(r).toMatchObject({ ready: true, message: 'Took o/r #12 out of draft, added Autopilot, and queued a sweep.' });
     expect(dispatcher.list()).toHaveLength(1);
   });
   // @req FR:reactor/actions/autopilot.ready
