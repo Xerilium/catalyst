@@ -11,15 +11,18 @@ import type { QueueList, QueueRow } from '@xerilium/catalyst-queue/schema';
 import { writeAtomic } from './actions';
 import { reactorPath } from './userdir';
 
-interface Pin { key: string; at: string; /** The last row the board showed, for a PR that later merged or closed. */ row?: QueueRow }
+interface Pin { key: string; at: string }
 
 export interface Pins {
   list(): Pin[];
   has(key: string): boolean;
   /** Pins or unpins; a pin that exists keeps its time. */
   set(key: string, on: boolean): void;
-  /** Learns the row of each pinned PR from a board read, and keeps it when it changed. */
-  remember(list: QueueList): void;
+  /**
+   * Unpins each PR that a good read of its repo no longer shows: the repo is in the list, the list is newer than the pin and not an old shape,
+   * and the PR is on no row and not hidden. Answers the keys it unpinned.
+   */
+  prune(list: QueueList): string[];
 }
 
 const lc = (k: string) => k.toLowerCase();
@@ -42,19 +45,20 @@ export function createPins({ file, now = () => new Date() }: { file?: string; no
       if (on) { if (!items.has(lc(key)) && items.size < MAX) items.set(lc(key), { key, at: now().toISOString() }); else return; } else if (!items.delete(lc(key))) return;
       save();
     },
-    remember(list) {
-      let dirty = false;
-      for (const r of list.rows) {
-        const p = items.get(lc(keyOf(r)));
-        if (!p) continue;
-        if (JSON.stringify(p.row) !== JSON.stringify(r)) { p.row = r; dirty = true; }
-      }
-      if (dirty) save();
+    prune(list) {
+      if (list.stale || !list.repos?.length) return [];
+      const at = Date.parse(list.at);
+      const repos = new Set(list.repos.map((r) => lc(r.repo)));
+      const seen = new Set([...list.rows.map((r) => lc(keyOf(r))), ...(list.hiddenPrs ?? []).map((h) => lc(h.url.replace(/^https:\/\/github\.com\//i, '').replace('/pull/', '#')))]);
+      const gone = [...items.values()].filter((p) => repos.has(lc(p.key.slice(0, p.key.indexOf('#')))) && at > Date.parse(p.at) && !seen.has(lc(p.key)));
+      for (const p of gone) items.delete(lc(p.key));
+      if (gone.length) save();
+      return gone.map((p) => p.key);
     },
   };
 }
 
-/** Moves each pinned PR into the Pinned group, newest pin first, and keeps the last known row of one that left the board. */
+/** Moves each pinned PR that is on the board into the Pinned group, newest pin first. */
 export function withPins(list: QueueList, pins: Pick<Pins, 'list'>): QueueList {
   const pinned = pins.list();
   if (!pinned.length) return list;
@@ -63,10 +67,10 @@ export function withPins(list: QueueList, pins: Pick<Pins, 'list'>): QueueList {
   const taken = new Set<string>();
   for (const p of pinned) {
     const live = onBoard.get(lc(p.key));
-    const r = live ?? p.row;
+    const r = live;
     if (!r) continue;
     taken.add(lc(p.key));
-    top.push({ ...r, group: 'pinned', detail: { ...(r.detail ?? {}), pinned: true, ...(r.group && r.group !== 'pinned' ? { pinnedFrom: r.group } : {}), pinnedAt: p.at, ...(live ? {} : { pinnedGone: true }) } as NonNullable<QueueRow['detail']> });
+    top.push({ ...r, group: 'pinned', detail: { ...(r.detail ?? {}), pinned: true, ...(r.group && r.group !== 'pinned' ? { pinnedFrom: r.group } : {}), pinnedAt: p.at } as NonNullable<QueueRow['detail']> });
   }
   return { ...list, rows: [...top, ...list.rows.filter((r) => !taken.has(lc(keyOf(r))))] };
 }

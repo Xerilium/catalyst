@@ -1190,8 +1190,6 @@ export function createDriver(d: DriverDeps): Driver {
       const g = pinned.delete(`${r.repo}#${r.number}`.toLowerCase()) ? 'pinned' : r.group;
       if (g) groups[g] = (groups[g] ?? 0) + 1;
     }
-    // A pinned PR that left the board shows as its last known row, and counts. @req FR:reactor/queue/groups.pinned.gone
-    if (pinned.size) groups.pinned = (groups.pinned ?? 0) + pinned.size;
     // A board row the sweep acts on, with no item of its own, says why not. @req FR:reactor/sweep-driver/snapshot.why
     for (const r of rows) {
       const why = d.auto?.explain?.(r);

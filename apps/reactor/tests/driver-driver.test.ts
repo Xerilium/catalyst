@@ -136,11 +136,11 @@ describe('the snapshot counts Draft review', () => {
 
 describe('the snapshot counts Pinned', () => {
   // @req FR:reactor/queue/groups.pinned
-  it('counts a pinned PR in Pinned and not in its real group, counts one that left the board, and leaves the totals as they are', () => {
+  it('counts a pinned PR in Pinned and not in its real group, leaves one that is not on the board out, and leaves the totals as they are', () => {
     const mk = (n: number, group: string) => ({ url: `https://github.com/o/r/pull/${n}`, repo: 'o/r', number: n, title: `T${n}`, action: 'review', reason: '', minutes: 1, collection: 'C', group, detail: { subject: `T${n}` } }) as never;
     const r = rig({ pinned: () => ['o/r#1', 'o/r#9'], board: () => ({ v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows: [mk(1, 'review'), mk(2, 'review')], stalled: 0, hidden: 0 }) });
     const q = r.driver.view().queue!;
-    expect(q.counts.groups).toEqual({ pinned: 2, review: 1 });
+    expect(q.counts.groups).toEqual({ pinned: 1, review: 1 });
     expect(q.totals).toEqual({ inProgress: 0, pending: 0, total: 0 });
   });
 });

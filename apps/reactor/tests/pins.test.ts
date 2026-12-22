@@ -34,25 +34,28 @@ describe('pins', () => {
     expect(withPins(l, createPins({ file: file() }))).toBe(l);
   });
   // @req FR:reactor/queue/groups.pinned.gone
-  it('keeps a pinned PR that left the board as its last known row, marked gone, with no read of GitHub', () => {
-    const p = createPins({ file: file() });
+  it('unpins a PR that is absent from a good read of an included repo, and answers the keys it unpinned', () => {
+    const f = file();
+    const p = createPins({ file: f, now: () => new Date('2026-12-17T09:00:00Z') });
     p.set('o/r#1', true);
-    p.remember(list([row(1, 'review'), row(2, 'review')]));
-    const out = withPins(list([row(2, 'review')]), p);
-    expect(out.rows.map((r) => [r.number, r.group])).toEqual([[1, 'pinned'], [2, 'review']]);
-    expect(out.rows[0]!.detail).toMatchObject({ pinnedFrom: 'review', pinnedGone: true });
-    // A PR with no known row cannot show.
-    p.set('o/r#9', true);
-    expect(withPins(list([]), p).rows.map((r) => r.number)).toEqual([1]);
+    p.set('o/r#2', true);
+    const read = { ...list([row(2, 'review')]), repos: [{ repo: 'O/R', collection: 'C' }] };
+    expect(p.prune(read)).toEqual(['o/r#1']);
+    expect(createPins({ file: f }).list().map((x) => x.key)).toEqual(['o/r#2']);
+    expect(withPins(read, p).rows.map((r) => [r.number, r.group])).toEqual([[2, 'pinned']]);
   });
   // @req FR:reactor/queue/groups.pinned.gone
-  it('keeps the last known row across a restart, and learns a new row at each read', () => {
-    const f = file();
-    const p = createPins({ file: f });
+  it('never unpins on a read that is not a good read of its repo: an excluded repo, an older list, an old row shape, a hidden open PR, or a list that still has the PR', () => {
+    const p = createPins({ file: file(), now: () => new Date('2026-12-17T09:00:00Z') });
     p.set('o/r#1', true);
-    p.remember(list([row(1, 'review')]));
-    p.remember(list([{ ...row(1, 'sweep'), title: 'New' }]));
-    const again = createPins({ file: f });
-    expect(withPins(list([]), again).rows[0]).toMatchObject({ title: 'New', group: 'pinned', detail: { pinnedFrom: 'sweep', pinnedGone: true } });
+    const base = { ...list([]), repos: [{ repo: 'o/r', collection: 'C' }] };
+    expect(p.prune({ ...base, repos: [{ repo: 'x/y', collection: 'C' }] })).toEqual([]);
+    expect(p.prune({ ...base, repos: undefined })).toEqual([]);
+    expect(p.prune({ ...base, at: '2026-12-17T08:00:00Z' })).toEqual([]);
+    expect(p.prune({ ...base, stale: true })).toEqual([]);
+    expect(p.prune({ ...base, hidden: 1, hiddenPrs: [{ url: 'https://github.com/o/r/pull/1', why: 'excluded' as never }] })).toEqual([]);
+    expect(p.prune({ ...base, rows: [row(1, 'review')] })).toEqual([]);
+    expect(p.list().map((x) => x.key)).toEqual(['o/r#1']);
+    expect(p.prune(base)).toEqual(['o/r#1']);
   });
 });

@@ -260,8 +260,8 @@ export interface RowDetail {
   updatedAt?: string; wipAt?: string;
   /** When the head commit was made, and whether the PR has the WIP label now. @req FR:reactor/queue/rows.fields.wip */
   headAt?: string; wip?: boolean;
-  /** True on a pinned row, which shows only in Pinned; the group it came from, when it was pinned, and whether it left the board (merged or closed). @req FR:reactor/queue/groups.pinned */
-  pinned?: boolean; pinnedFrom?: GroupId; pinnedAt?: string; pinnedGone?: boolean;
+  /** True on a pinned row, which shows only in Pinned; the group it came from, and when it was pinned. @req FR:reactor/queue/groups.pinned */
+  pinned?: boolean; pinnedFrom?: GroupId; pinnedAt?: string;
   /** The labels the decision logic reads (Autopilot, Paused, WIP, any `Needs:`), sorted; a change of it counts as a change of the PR. @req FR:reactor/queue/rows.fields.labelkey */
   labelKey?: string;
   /** The owner has a draft (pending) review on the PR. @req FR:reactor/queue/rows.fields.draftreview */
