@@ -37,7 +37,7 @@ Project Maintainer needs to open the page and see their PRs by group so that the
   > - @req FR:reactor/queue/groups.first
   - **FR:open.groups.titles** (P2): Page MUST title the groups, in order, with the sub-groups under their parent:
     - ⏳ Queued for AI: Running now, Checking PRs, Queued, Author replied, Next up, WIP, Autopilot, Waiting
-    - 👀 Needs review: Publish draft review, Recommend: Approve, Recommend: Request changes, Not reviewed
+    - 👀 Needs review: Draft review, Publish draft review, Recommend: Approve, Recommend: Request changes, Not reviewed
     - 🧭 Needs decision
     - 🔬 Needs live test
     - My WIP

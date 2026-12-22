@@ -478,6 +478,7 @@ export const EN = {
   qsub_waiting: 'Waiting',
   group_pending: '⏳ Queued for AI',
   'group_grp-review': '👀 Needs review',
+  'group_draft-review': 'Draft review',
   group_publish: 'Publish draft review',
   group_approval: 'Recommend: Approve',
   group_review: 'Recommend: Request changes',
@@ -505,7 +506,8 @@ export const EN = {
   group_fit: '❓ Does not fit a group',
   // One description for each group id of the group tree: the guide, the header balloons, and the Settings balloon read these. @req FR:reactor/board-page/guide.source
   gdesc_pending: 'You queued an AI action or comment; it runs when capacity is free.',
-  gdesc_publish: "You saved a draft review of another person's PR. Publish it.",
+  'gdesc_draft-review': 'Your own review is in progress on these PRs. Reactor does not touch them.',
+  gdesc_publish: 'The AI wrote a review and left it as a draft. Publish it.',
   gdesc_approval: "The Recommend: Approve of another person's PR; you review and approve it.",
   gdesc_review: "The Recommend: Request changes to another person's PR; you review its findings.",
   gdesc_unreviewed: 'The AI reviewed this PR and nothing changed since. Nothing is queued.',
