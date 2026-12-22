@@ -33,7 +33,7 @@ export const groupOfRow = (r: Pick<QueueRow, 'group'>): GroupId => (GROUP_ORDER.
  * @req FR:reactor/board-page/open.groups
  */
 export function groupRows(rows: QueueRow[], needsMe = false): { id: GroupId; rows: QueueRow[] }[] {
-  return GROUP_ORDER.filter((id) => !needsMe || NEEDS_ME_GROUPS.includes(id)).map((id) => ({ id, rows: rows.filter((r) => groupOfRow(r) === id) })).filter((g) => g.rows.length > 0);
+  return GROUP_ORDER.filter((id) => !needsMe || id === 'pinned' || NEEDS_ME_GROUPS.includes(id)).map((id) => ({ id, rows: rows.filter((r) => groupOfRow(r) === id) })).filter((g) => g.rows.length > 0);
 }
 
 /** One entry of the Layered board: a group that stands alone, or a parent with its non-empty sub-groups. */
@@ -112,7 +112,8 @@ const hasText = (s: Sel, r: QueueRow) => {
  * @req FR:reactor/board-page/filter.milestone.latest
  */
 export function visible(rows: QueueRow[], s: Sel, skip?: 'repos' | 'milestones'): QueueRow[] {
-  return rows.filter((r) => (skip === 'repos' || hasRepo(s, r)) && (skip === 'milestones' || hasMs(s, r)) && hasText(s, r));
+  // A pinned row ignores the filters. @req FR:reactor/board-page/act.pin.filters
+  return rows.filter((r) => r.group === 'pinned' || (skip === 'repos' || hasRepo(s, r)) && (skip === 'milestones' || hasMs(s, r)) && hasText(s, r));
 }
 
 const tally = (rows: QueueRow[], by: (r: QueueRow) => string) => rows.reduce((m, r) => m.set(by(r), (m.get(by(r)) ?? 0) + 1), new Map<string, number>());

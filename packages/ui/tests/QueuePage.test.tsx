@@ -837,6 +837,13 @@ describe('actions', () => {
     expect(rowOf(2)).toHaveTextContent('Needs review: Recommend: Request changes');
     expect(rowOf(3)).toHaveTextContent('Needs decision');
   });
+  /** @req FR:reactor/board-page/act.pin.filters */
+  it('keeps a pinned row through the repo filter, with a chip for why it is hidden', async () => {
+    await show(host(list([mk(1, 'approval', { repo: 'acme/app' }), mk(2, 'pinned', { repo: 'acme/zed' }, { pinned: true, pinnedFrom: 'paused', pinnedHidden: 'snoozed' }), mk(3, 'approval', { repo: 'acme/other' })]), { state: async () => ({ open: { pinned: true, approval: true }, repos: ['acme/app'] }) }));
+    expect(rowOf(2)).toHaveTextContent('Snoozed');
+    expect(rowOf(1)).toBeTruthy();
+    expect(screen.queryByRole('link', { name: '3' })).toBeNull();
+  });
   // @req FR:reactor/board-page/act.draft
   it('shows the draft review reason, asks again when the host names the risk, and sends the same call with confirm', async () => {
     const user = userEvent.setup();
