@@ -34,28 +34,29 @@ describe('pins', () => {
     expect(withPins(l, createPins({ file: file() }))).toBe(l);
   });
   // @req FR:reactor/queue/groups.pinned.gone
-  it('unpins a PR that is absent from a good read of an included repo, and answers the keys it unpinned', () => {
+  it('unpins a PR that the pinned read answers as merged or closed, and answers the keys it unpinned', () => {
     const f = file();
     const p = createPins({ file: f, now: () => new Date('2026-12-17T09:00:00Z') });
     p.set('o/r#1', true);
     p.set('o/r#2', true);
-    const read = { ...list([row(2, 'review')]), repos: [{ repo: 'O/R', collection: 'C' }] };
-    expect(p.prune(read)).toEqual(['o/r#1']);
-    expect(createPins({ file: f }).list().map((x) => x.key)).toEqual(['o/r#2']);
+    p.set('o/r#3', true);
+    p.set('o/r#4', true);
+    const read = { ...list([row(2, 'review')]), pinStates: { 'o/r#1': 'merged', 'O/R#2': 'open', 'o/r#3': 'closed' } as const };
+    expect(p.prune(read)).toEqual(['o/r#1', 'o/r#3']);
+    expect(createPins({ file: f }).list().map((x) => x.key).sort()).toEqual(['o/r#2', 'o/r#4']);
     expect(withPins(read, p).rows.map((r) => [r.number, r.group])).toEqual([[2, 'pinned']]);
   });
   // @req FR:reactor/queue/groups.pinned.gone
-  it('never unpins on a read that is not a good read of its repo: an excluded repo, an older list, an old row shape, a hidden open PR, or a list that still has the PR', () => {
+  it('keeps the pin of a PR that is absent from the list, hidden, open, or without an answer, and never unpins on an older list or an old row shape', () => {
     const p = createPins({ file: file(), now: () => new Date('2026-12-17T09:00:00Z') });
     p.set('o/r#1', true);
-    const base = { ...list([]), repos: [{ repo: 'o/r', collection: 'C' }] };
-    expect(p.prune({ ...base, repos: [{ repo: 'x/y', collection: 'C' }] })).toEqual([]);
-    expect(p.prune({ ...base, repos: undefined })).toEqual([]);
-    expect(p.prune({ ...base, at: '2026-12-17T08:00:00Z' })).toEqual([]);
-    expect(p.prune({ ...base, stale: true })).toEqual([]);
-    expect(p.prune({ ...base, hidden: 1, hiddenPrs: [{ url: 'https://github.com/o/r/pull/1', why: 'excluded' as never }] })).toEqual([]);
-    expect(p.prune({ ...base, rows: [row(1, 'review')] })).toEqual([]);
+    const gone = { ...list([]), repos: [{ repo: 'o/r', collection: 'C' }], hidden: 1, hiddenPrs: [{ url: 'https://github.com/o/r/pull/1', why: 'excluded' as never }] };
+    expect(p.prune(gone)).toEqual([]);
+    expect(p.prune({ ...gone, pinStates: { 'o/r#1': 'open' } })).toEqual([]);
+    expect(p.prune({ ...gone, pinStates: {} })).toEqual([]);
+    expect(p.prune({ ...gone, pinStates: { 'o/r#1': 'merged' }, at: '2026-12-17T08:00:00Z' })).toEqual([]);
+    expect(p.prune({ ...gone, pinStates: { 'o/r#1': 'merged' }, stale: true })).toEqual([]);
     expect(p.list().map((x) => x.key)).toEqual(['o/r#1']);
-    expect(p.prune(base)).toEqual(['o/r#1']);
+    expect(p.prune({ ...gone, pinStates: { 'o/r#1': 'closed' } })).toEqual(['o/r#1']);
   });
 });

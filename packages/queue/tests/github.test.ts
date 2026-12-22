@@ -170,6 +170,25 @@ describe('readFacts', () => {
     // A name that is not a repo is never put in a query.
     expect((await gh.checksBatch([{ repo: 'o/r"x', number: 1 }])).size).toBe(0);
   });
+  // @req FR:reactor/github-connection/read.pinned
+  // @req FR:reactor/github-connection/read.pinned.state
+  it('reads many pinned PRs in one request with an aliased node each, and answers the state, the facts and the CI of each open one', async () => {
+    const bodies: string[] = [];
+    const run = { __typename: 'CheckRun', name: 'build', status: 'COMPLETED', conclusion: 'SUCCESS', startedAt: '2026-12-01T00:00:00Z', completedAt: '2026-12-01T00:02:00Z' };
+    const f: Fetch = async (_url, init) => {
+      bodies.push(init.body!);
+      const head = { nodes: [{ commit: { oid: 'sha2', statusCheckRollup: { contexts: { pageInfo: { hasNextPage: false }, nodes: [run] } } } }] };
+      const data = { p0: { pullRequest: { ...node(1), state: 'MERGED' } }, p1: { pullRequest: { ...node(2), state: 'OPEN', head } }, p2: { pullRequest: { ...node(3), state: 'CLOSED' } }, p3: { pullRequest: null } };
+      return { ok: true, status: 200, json: async () => ({ data }) };
+    };
+    const got = await new GitHub('t', f).pinned(['o/r#1', 'o/r#2', 'o/r#3', 'o/r#4', 'bad"repo#5']);
+    expect(bodies).toHaveLength(1);
+    expect((JSON.parse(bodies[0]!) as { query: string }).query).toContain('p3: repository(owner: "o", name: "r") { pullRequest(number: 4)');
+    expect(bodies[0]).not.toContain('bad');
+    expect([...got].map(([k, v]) => [k, v.state])).toEqual([['o/r#1', 'merged'], ['o/r#2', 'open'], ['o/r#3', 'closed']]);
+    expect(got.get('o/r#1')!.facts).toBeUndefined();
+    expect(got.get('o/r#2')!.facts).toMatchObject({ number: 2, title: 'T2', checks: [{ name: 'build', state: 'pass' }] });
+  });
   // @req FR:reactor/github-connection/poll.mass
   it('searches the open PRs of many repos in groups of at most 240 characters, and lists a repo with none as empty', async () => {
     const queries: string[] = [];

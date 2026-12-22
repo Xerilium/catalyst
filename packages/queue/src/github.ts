@@ -540,6 +540,49 @@ export class GitHub {
     return out;
   }
 
+  /** The checks of one head commit node; undefined when its checks do not fit one page. */
+  private checksOfCommit(repo: string, commit: Node): PrCheck[] | undefined {
+    const ctx = commit.statusCheckRollup?.contexts as Node | undefined;
+    if (ctx?.pageInfo?.hasNextPage) return undefined;
+    const list = nodes(ctx);
+    const runs = list.filter((c) => c.__typename === 'CheckRun').map((c) => ({
+      name: c.name, status: c.status === 'COMPLETED' ? 'completed' : 'in_progress', conclusion: c.conclusion ? String(c.conclusion).toLowerCase() : null,
+      started_at: c.startedAt, completed_at: c.completedAt, html_url: c.permalink, details_url: c.detailsUrl,
+    }));
+    // @req FR:reactor/github-connection/poll.learn
+    for (const x of runs) { const ms = Date.parse(x.completed_at) - Date.parse(x.started_at); if (x.status === 'completed' && ms > 0) this.observe?.(repo, String(x.name), ms); }
+    const statuses = list.filter((c) => c.__typename === 'StatusContext').map((c) => ({ context: c.context, state: c.state === 'SUCCESS' ? 'success' : c.state === 'PENDING' || c.state === 'EXPECTED' ? 'pending' : 'failure', target_url: c.targetUrl }));
+    return [...checksOf(runs), ...statusesOf(statuses)];
+  }
+
+  /**
+   * Pinned PRs by key (`owner/repo#n`), in one request with an aliased node each: the state of each, and for an open one its facts with the CI of its head commit.
+   * A PR the request does not answer is left out. A key that is not a PR of a repo is never put in a query.
+   * @req FR:reactor/github-connection/read.pinned
+   * @req FR:reactor/github-connection/read.pinned.state
+   */
+  async pinned(keys: string[]): Promise<Map<string, { state: 'open' | 'merged' | 'closed'; facts?: QueueFacts }>> {
+    const out = new Map<string, { state: 'open' | 'merged' | 'closed'; facts?: QueueFacts }>();
+    const safe = keys.flatMap((k) => { const m = /^([^#]+)#(\d+)$/.exec(k); return m && REPO_NAME.test(m[1]!) ? [{ key: k, repo: m[1]!, number: Number(m[2]) }] : []; });
+    for (let i = 0; i < safe.length; i += 40) {
+      const group = safe.slice(i, i + 40);
+      const parts = group.map((p, j) => { const [owner, name] = p.repo.split('/'); return `p${j}: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) { pullRequest(number: ${p.number}) { state ${FIELDS} head: ${CHECKS} } }`; });
+      const r = (await this.call('https://api.github.com/graphql', { query: `query { ${parts.join(' ')} }` })) as Node;
+      if (!r.data) throw new Error(`GitHub read failed: ${String(r.errors?.[0]?.message ?? 'no data').slice(0, 120)}`);
+      for (const [j, p] of group.entries()) {
+        const n = r.data[`p${j}`]?.pullRequest as Node | undefined;
+        if (!n) continue;
+        if (n.state !== 'OPEN') { out.set(p.key, { state: n.state === 'MERGED' ? 'merged' : 'closed' }); continue; }
+        await this.complete(n);
+        const facts = factsOf(n);
+        const commit = nodes(n.head)[0]?.commit as Node | undefined;
+        facts.checks = (commit && this.checksOfCommit(p.repo, commit)) || UNKNOWN_CI;
+        out.set(p.key, { state: 'open', facts });
+      }
+    }
+    return out;
+  }
+
   /**
    * CI of many PRs in one GraphQL request for each 20: the check runs and commit statuses of the head commit.
    * A PR with more than 100 checks, or with no answer, is left out of the map; the caller reads it with `checks`.
@@ -557,17 +600,8 @@ export class GitHub {
         const commit = r.data[`p${j}`]?.pullRequest?.commits?.nodes?.[0]?.commit as Node | undefined;
         if (!commit) return;
         const key = `${p.repo.toLowerCase()}#${p.number}`;
-        const ctx = commit.statusCheckRollup?.contexts as Node | undefined;
-        if (ctx?.pageInfo?.hasNextPage) return;
-        const list = nodes(ctx);
-        const runs = list.filter((c) => c.__typename === 'CheckRun').map((c) => ({
-          name: c.name, status: c.status === 'COMPLETED' ? 'completed' : 'in_progress', conclusion: c.conclusion ? String(c.conclusion).toLowerCase() : null,
-          started_at: c.startedAt, completed_at: c.completedAt, html_url: c.permalink, details_url: c.detailsUrl,
-        }));
-        // @req FR:reactor/github-connection/poll.learn
-        for (const x of runs) { const ms = Date.parse(x.completed_at) - Date.parse(x.started_at); if (x.status === 'completed' && ms > 0) this.observe?.(p.repo, String(x.name), ms); }
-        const statuses = list.filter((c) => c.__typename === 'StatusContext').map((c) => ({ context: c.context, state: c.state === 'SUCCESS' ? 'success' : c.state === 'PENDING' || c.state === 'EXPECTED' ? 'pending' : 'failure', target_url: c.targetUrl }));
-        out.set(key, [...checksOf(runs), ...statusesOf(statuses)]);
+        const got = this.checksOfCommit(p.repo, commit);
+        if (got) out.set(key, got);
       });
     }
     return out;

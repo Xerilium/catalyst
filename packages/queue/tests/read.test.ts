@@ -17,6 +17,37 @@ describe('readQueue', () => {
   });
 });
 
+describe('readQueue with pinned PRs', () => {
+  const pinnedNode = (n: number, state: string, repo = 'o/hidden') => ({ url: `https://github.com/${repo}/pull/${n}`, number: n, title: `T${n}`, state, repository: { nameWithOwner: repo }, author: { login: 'me' }, headRefOid: 'h', labels: { nodes: [] }, isDraft: false, createdAt: 'c', updatedAt: 'u' });
+  const make = (answer: (n: number) => unknown, bodies: string[]) => {
+    const f: Fetch = async (url, init) => {
+      if (init.body?.includes('p0: repository')) { bodies.push(init.body); return { ok: true, status: 200, json: async () => answer(bodies.length) }; }
+      return { ok: true, status: 200, json: async () => (url.endsWith('/user') ? { login: 'me' } : url.includes('/search/issues') ? { total_count: 0, items: [] } : { data: { search: { issueCount: 0, pageInfo: { hasNextPage: false }, nodes: [] } } }) };
+    };
+    return { fetch: f, env: { GITHUB_TOKEN: 'x' }, now: () => new Date(), readFile: () => '{}', searchGapMs: 0, pinned: () => ['o/hidden#1', 'o/hidden#2', 'o/gone#3'] };
+  };
+  // @req FR:reactor/github-connection/read.pinned
+  // @req FR:reactor/github-connection/read.pinned.state
+  it('adds the pinned PRs the repo read did not return in one request, keeps the open ones as rows, and reports the state of each', async () => {
+    const bodies: string[] = [];
+    const io = make(() => ({ data: { p0: { pullRequest: pinnedNode(1, 'OPEN') }, p1: { pullRequest: pinnedNode(2, 'MERGED') }, p2: { pullRequest: pinnedNode(3, 'CLOSED', 'o/gone') } } }), bodies);
+    const r = await readQueue(io, loadPolicy(undefined, io));
+    expect(bodies).toHaveLength(1);
+    expect(r.list.pinStates).toEqual({ 'o/hidden#1': 'open', 'o/hidden#2': 'merged', 'o/gone#3': 'closed' });
+    expect(r.state.facts.map((f) => f.number)).toEqual([1]);
+    expect(r.list.rows.map((x) => x.number)).toEqual([1]);
+  });
+  // @req FR:reactor/github-connection/read.pinned.state
+  it('reports no state, and does not fail the read, when the request fails', async () => {
+    const bodies: string[] = [];
+    const io = make(() => ({ errors: [{ message: 'boom' }] }), bodies);
+    const r = await readQueue(io, loadPolicy(undefined, io));
+    expect(bodies).toHaveLength(1);
+    expect(r.list.pinStates).toBeUndefined();
+    expect(r.list.rows).toEqual([]);
+  });
+});
+
 describe('readQueue with a poll state', () => {
   // @req FR:reactor/github-connection/poll.repo
   // @req FR:reactor/github-connection/poll.manual

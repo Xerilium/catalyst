@@ -358,6 +358,8 @@ export interface QueueList {
   hiddenPrs?: { url: string; why: HiddenWhy }[];
   /** Of those, PRs whose head read failed; omitted when none. */
   unread?: number;
+  /** The state GitHub answered for each pinned PR (`owner/repo#n`) in this read; a PR with no answer is left out. @req FR:reactor/github-connection/read.pinned.state */
+  pinStates?: Record<string, 'open' | 'merged' | 'closed'>;
   /** Set by a host while GitHub's rate limit holds reads: when reads resume. */
   limitedUntil?: string;
 }

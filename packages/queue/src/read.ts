@@ -15,7 +15,7 @@ import type { RuleCtx } from './rules';
 import type { PrPolicy } from './policy';
 
 
-export interface ReadEnv { /** Reports the host adds to the file of the agents, by PR page in lowercase. */ extraReports?: () => Map<string, PrReport>; fetch: Fetch; env: NodeJS.ProcessEnv; now(): Date; readFile(p: string): string; etags?: EtagCache; /** The least time between search requests; defaults to 2.1 s. */ searchGapMs?: number; /** Filled with the request counts of each read. */ stats?: ReadStats; /** Which repos have the Autopilot label; a host keeps one for its life. */ autopilot?: AutopilotCache; /** The flag labels of each repo; a host keeps one for its life. */ labels?: LabelCache; /** The per-repo read state a host keeps for its life; with none, every PR is read. */ poll?: Poller }
+export interface ReadEnv { /** The keys (`owner/repo#n`) of the PRs the owner pinned; each is read with the list. */ pinned?: () => string[]; /** Reports the host adds to the file of the agents, by PR page in lowercase. */ extraReports?: () => Map<string, PrReport>; fetch: Fetch; env: NodeJS.ProcessEnv; now(): Date; readFile(p: string): string; etags?: EtagCache; /** The least time between search requests; defaults to 2.1 s. */ searchGapMs?: number; /** Filled with the request counts of each read. */ stats?: ReadStats; /** Which repos have the Autopilot label; a host keeps one for its life. */ autopilot?: AutopilotCache; /** The flag labels of each repo; a host keeps one for its life. */ labels?: LabelCache; /** The per-repo read state a host keeps for its life; with none, every PR is read. */ poll?: Poller }
 
 /** Policy from an optional JSON file of flat `queue.*` keys over the defaults. */
 export function loadPolicy(file: string | undefined, io: Pick<ReadEnv, 'readFile'>): PrPolicy {
@@ -70,11 +70,28 @@ export async function readQueue(io: ReadEnv, policy: PrPolicy, onStep: (s: ReadS
   const facts = io.poll
     ? await readFactsPolled(gh, io.poll, { user, owners: policy.owners, keep, onStep, scope, force: opts.force, ...(opts.view ? { view: opts.view } : {}) })
     : await readFactsLight(gh, user, policy.owners, keep, onStep, scope);
+  // The pinned PRs join the read: all of them on a manual refresh, else those the repo read did not return. @req FR:reactor/github-connection/read.pinned
+  const pins = io.pinned?.() ?? [];
+  const states: Record<string, 'open' | 'merged' | 'closed'> = {};
+  if (pins.length) {
+    const have = new Set(facts.map((f) => `${f.repo}#${f.number}`.toLowerCase()));
+    const ask = opts.force ? pins : pins.filter((k) => !have.has(k.toLowerCase()));
+    try {
+      for (const [k, v] of await gh.pinned(ask)) {
+        states[k] = v.state;
+        if (!v.facts) continue;
+        const at = facts.findIndex((f) => f.url.toLowerCase() === v.facts!.url.toLowerCase());
+        if (at >= 0) facts[at] = v.facts; else facts.push(v.facts);
+        io.poll?.replace(v.facts.url.toLowerCase(), v.facts);
+      }
+    } catch (e) { if (e instanceof RateLimitError) throw e; /* no answer: the pins stay */ }
+  }
   // One request for the label of every repo the read kept. @req FR:reactor/github-connection/read.autopilot
   const repos = facts.filter((f) => inScope(f, ctx)).map((f) => f.repo);
   // Both label reads ask GitHub at once. @req FR:reactor/github-connection/read.labels
   [ctx.noAutopilot, ctx.repoFlags] = await Promise.all([(io.autopilot ?? new AutopilotCache()).missing(gh, repos, policy.labels.autopilot), (io.labels ?? new LabelCache()).flags(gh, repos)]);
-  return { list: buildQueue(facts, ctx, saved), policy, state: { facts, ctx } };
+  const list = buildQueue(facts, ctx, saved);
+  return { list: Object.keys(states).length ? { ...list, pinStates: states } : list, policy, state: { facts, ctx } };
 }
 
 /**

@@ -18,10 +18,7 @@ export interface Pins {
   has(key: string): boolean;
   /** Pins or unpins; a pin that exists keeps its time. */
   set(key: string, on: boolean): void;
-  /**
-   * Unpins each PR that a good read of its repo no longer shows: the repo is in the list, the list is newer than the pin and not an old shape,
-   * and the PR is on no row and not hidden. Answers the keys it unpinned.
-   */
+  /** Unpins each PR that the pinned read of the list answers as merged or closed, when the list is newer than the pin. Answers the keys it unpinned. */
   prune(list: QueueList): string[];
 }
 
@@ -46,11 +43,10 @@ export function createPins({ file, now = () => new Date() }: { file?: string; no
       save();
     },
     prune(list) {
-      if (list.stale || !list.repos?.length) return [];
+      if (list.stale || !list.pinStates) return [];
       const at = Date.parse(list.at);
-      const repos = new Set(list.repos.map((r) => lc(r.repo)));
-      const seen = new Set([...list.rows.map((r) => lc(keyOf(r))), ...(list.hiddenPrs ?? []).map((h) => lc(h.url.replace(/^https:\/\/github\.com\//i, '').replace('/pull/', '#')))]);
-      const gone = [...items.values()].filter((p) => repos.has(lc(p.key.slice(0, p.key.indexOf('#')))) && at > Date.parse(p.at) && !seen.has(lc(p.key)));
+      const states = new Map(Object.entries(list.pinStates).map(([k, v]) => [lc(k), v]));
+      const gone = [...items.values()].filter((p) => at > Date.parse(p.at) && ['merged', 'closed'].includes(states.get(lc(p.key)) ?? ''));
       for (const p of gone) items.delete(lc(p.key));
       if (gone.length) save();
       return gone.map((p) => p.key);
