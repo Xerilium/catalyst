@@ -234,7 +234,8 @@ html[data-shell=native][data-platform=darwin] body, html[data-shell=native][data
 .rx-head .fui-Button:focus:not(:focus-visible):not([data-fui-focus-visible]), .rx-tb .fui-Button:focus:not(:focus-visible):not([data-fui-focus-visible]) { outline: none; box-shadow: none; }
 .rx-ttl { display: flex; align-items: baseline; gap: var(--gen-space-s); min-width: 0; line-height: 18px; }
 .rx-ttl > span { flex: none; }
-.rx-hage { color: var(--gen-color-text-secondary); }
+.rx-hage { color: var(--gen-color-text-secondary); margin-inline-start: auto; flex: none; align-self: center; font-size: var(--gen-type-caption1-size); line-height: 16px; white-space: nowrap; padding-inline-end: var(--gen-space-s); }
+.rx-hage.rx-stale { color: var(--gen-color-status-warning-fg); }
 .rx-ttl h1 { margin: 0; font-family: var(--gen-type-family); font-size: var(--gen-type-body1-size); line-height: 18px; font-weight: var(--gen-type-weight-semibold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rx-ttl span { font-size: var(--gen-type-caption1-size); line-height: 16px; color: var(--gen-color-text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rx-search { display: flex; align-items: center; gap: var(--gen-space-s); height: 32px; box-sizing: border-box; width: clamp(260px, 30vw, 440px); padding: 0 10px; border: 1px solid transparent; border-radius: var(--gen-radius-m); background: var(--rx-hov); color: var(--gen-color-text-secondary); transition: background var(--gen-duration-quick) var(--gen-ease-deliberate), box-shadow var(--gen-duration-quick) var(--gen-ease-deliberate); }
@@ -739,7 +740,6 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-tb2 { padding-inline-end: 0; }
 .rx-tb2 .rx-addr { align-self: stretch; height: auto; border-radius: 0; }
 .rx-tb2 .rx-tbb:last-child { margin-inline-end: var(--gen-space-s); }
-.rx-hupd { display: flex; justify-content: flex-end; padding: 2px var(--gen-space-m) var(--gen-space-xs); font-size: var(--gen-type-caption1-size); color: var(--gen-color-text-secondary); }
 .rx-cbf.fui-Button { gap: var(--gen-space-xs); }
 
 /* The note beside a group count, and the waiting list of the Sweep flyout. @req FR:reactor/sweep-driver/board.sweep.real */

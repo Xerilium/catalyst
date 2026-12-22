@@ -275,9 +275,11 @@ describe('top bar', () => {
     const ttl = screen.getByRole('banner').querySelector('.rx-ttl') as HTMLElement;
     expect([...ttl.children].map((c) => c.tagName)).toEqual(['H1', 'SPAN']);
     expect(ttl.children[1]).toHaveTextContent('4 of 4 open');
-    const upd = screen.getByRole('banner').querySelector('.rx-hupd .rx-hage') as HTMLElement;
+    const upd = screen.getByRole('banner').querySelector('.rx-hl .rx-hage') as HTMLElement;
     expect(upd).toHaveTextContent(/^Updated /);
     expect(upd.closest('.rx-cmdbar')).toBeNull();
+    expect(upd.closest('.rx-hrow')).not.toBeNull();
+    expect(screen.getByRole('banner').querySelector('.rx-hupd')).toBeNull();
     expect(css).toMatch(/\.rx-hage \{[^}]*color: var\(--gen-color-text-secondary\)/);
     expect(css).toMatch(/\.rx-stale \{[^}]*color: var\(--gen-color-status-warning-fg\)/);
   });

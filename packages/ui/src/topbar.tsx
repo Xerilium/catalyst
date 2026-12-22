@@ -113,6 +113,8 @@ export function TopBar(p: Props) {
             {p.back ? <h1>{p.heading ?? S.settingsTitle}</h1> : <h1>{p.title}</h1>}
             {!p.back && p.subtitle && <span role="status" className="rx-hmeta">{p.subtitle}</span>}
           </div>
+          {/* The time of the last read sits at the right end of the title row, yellow when stale. @req FR:reactor/board-page/look.header.list.age */}
+          {!p.back && p.refresh && !p.refresh.note && (p.refresh.stale ? <span className="rx-hage rx-stale">{p.refresh.stale}</span> : p.refresh.age && <span className="rx-hage">{p.refresh.age}</span>)}
   
         </div>
         <div className="rx-hr">
@@ -148,9 +150,7 @@ export function TopBar(p: Props) {
                 )}
               </span>
             )}
-            {p.refresh?.note
-              ? <span className={p.refresh.note.error ? 'rx-stale rx-rferr' : 'rx-rfnote'} role={p.refresh.note.error ? 'alert' : 'status'}>{p.refresh.note.text}</span>
-              : p.refresh?.stale && <span className="rx-stale">{p.refresh.stale}</span>}
+            {p.refresh?.note && <span className={p.refresh.note.error ? 'rx-stale rx-rferr' : 'rx-rfnote'} role={p.refresh.note.error ? 'alert' : 'status'}>{p.refresh.note.text}</span>}
             {fly && p.refresh?.panel && (
               <div className="rx-rfpop" role="group" aria-label={S.refreshPanel}>
                 {p.refresh.panel.lines.map((l, i) => <p key={i} className={i === 1 && p.refresh!.panel!.error ? 'rx-rferr2' : undefined}>{l}</p>)}
@@ -163,7 +163,6 @@ export function TopBar(p: Props) {
           </span>
         {!p.noSearch && <SearchBox value={p.search} onChange={p.onSearch} inputRef={p.searchRef} label={p.searchLabel} placeholder={p.searchPlaceholder} />}
       </div>
-      {!p.back && p.refresh && !p.refresh.stale && !p.refresh.note && p.refresh.age && <div className="rx-hupd"><span className="rx-hage">{p.refresh.age}</span></div>}
     </header>
   );
 }
