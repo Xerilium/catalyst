@@ -908,6 +908,7 @@ export const EN = {
   cfgCloudTimeout: 'Cloud time limit',
   cfgTimeout: 'Run time limit',
   cfgServerPattern: 'Server pattern',
+  draftReview: 'You have a draft review',
   queuedIdle: 'waiting for a change',
   queuedAuto: 'Auto-sweep: {{n}} PRs waiting',
   queuedAutoOne: 'Auto-sweep: 1 PR waiting',

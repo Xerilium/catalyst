@@ -815,6 +815,25 @@ describe('actions', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Host refused.');
     await waitFor(() => expect(screen.queryByRole('region', { name: /Queued for AI/ })).toBeNull());
   });
+  // @req FR:reactor/board-page/act.draft
+  it('shows the draft review reason, asks again when the host names the risk, and sends the same call with confirm', async () => {
+    const user = userEvent.setup();
+    const setAction = vi.fn(async (_k: string, a: { confirm?: boolean } | null) => { if (!a?.confirm) throw Object.assign(new Error('You have a draft review. Sweep may post over it.'), { confirm: 'draft-review' }); return { message: 'Done.' }; }) as never;
+    const confirm = vi.fn(async () => true);
+    await show(host(list([mk(1, 'approval', {}, { mine: true, draftReview: true })]), { actions: vi.fn(async () => saved()), setAction, setComment: vi.fn(async () => undefined), confirm, state: vi.fn(async (n?: PageState) => n ?? { open: { approval: true } }) as never }));
+    expect(rowOf(1)).toHaveTextContent('You have a draft review');
+    await choose(user, 1, /^Sweep/);
+    await waitFor(() => expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ message: 'You have a draft review. Sweep may post over it.' })));
+    await waitFor(() => expect(setAction).toHaveBeenLastCalledWith('acme/app#1', expect.objectContaining({ kind: 'sweep', confirm: true })));
+  });
+  it('sends no second call when the owner declines the risk', async () => {
+    const user = userEvent.setup();
+    const setAction = vi.fn(async () => { throw Object.assign(new Error('Risk.'), { confirm: 'draft-review' }); }) as never;
+    await show(host(list([mk(1, 'approval', {}, { mine: true })]), { actions: vi.fn(async () => saved()), setAction, setComment: vi.fn(async () => undefined), confirm: vi.fn(async () => false), state: vi.fn(async (n?: PageState) => n ?? { open: { approval: true } }) as never }));
+    await choose(user, 1, /^Sweep/);
+    await waitFor(() => expect(setAction).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
   /** @req FR:reactor/board-page/act.request */
   it('offers Request changes only on another person\'s PR in Recommend: Request changes, asks first, and submits it', async () => {
     const user = userEvent.setup();

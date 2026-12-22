@@ -148,6 +148,9 @@ function EmptyNote({ first, onRefresh, onSettings }: { first: boolean; onRefresh
   );
 }
 
+/** The owner declined a risk the host named. */
+class Declined extends Error {}
+
 /**
  * The queue page. It takes a host, never a token, and offers no merge, approve, or close.
  * @req FR:reactor/board-page/open.@page
@@ -455,14 +458,21 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     const drop = flag && op === 'add' ? IMPORTANCE.filter((x) => x !== flag && row.detail?.flags?.includes(x)) : [];
     if (flag) setFlagsNow((f) => ({ ...f, [key]: { kind: flag, on: op === 'add', ...(drop.length ? { drop } : {}) } }));
     try {
-      const r = (await host.setAction(key, { kind, ...(op ? { op } : {}), ...(drop[0] ? { replaces: drop[0] } : {}) })) as ActResult | void;
+      const body: { kind: ActionKind; op?: 'add' | 'remove'; replaces?: FlagKind } = { kind, ...(op ? { op } : {}), ...(drop[0] ? { replaces: drop[0] } : {}) };
+      // The host names a risk, such as a pending draft review; the owner confirms it and the same call goes again. @req FR:reactor/board-page/act.draft
+      const r = (await host.setAction(key, body).catch(async (e: unknown) => {
+        if ((e as { confirm?: string }).confirm !== 'draft-review') throw e;
+        const ask = { message: (e as Error).message, detail: '', confirm: actionName(kind), cancel: S.approveCancel };
+        const ok = host.confirm ? await host.confirm(ask) : (globalThis.confirm?.(ask.message) ?? true);
+        if (!ok) throw new Declined();
+        return host.setAction!(key, { ...body, confirm: true });
+      })) as ActResult | void;
       const undo = flag ? () => { void (async () => { setBusy((b) => ({ ...b, [key]: kind })); try { await host.setAction!(key, drop[0] ? { kind: drop[0], op: 'add', replaces: kind as FlagKind } : { kind, op: op === 'add' ? 'remove' : 'add' }); } catch (e) { say({ text: e instanceof Error ? e.message : String(e), key, error: true }); } await settle(key); })(); }
         : kind === 'snooze' || kind === 'review' || kind === 'sweep' || kind === 'assist' || kind === 'autopilot' ? () => { void (async () => { try { await host.setAction!(key, null); } catch { /* the page reads the list again */ } await load(); })(); } : undefined;
       say({ text: (r && r.message) || actionName(kind), key, ...(undo ? { undo } : {}) });
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
-      setErr(key, message);
-      say({ text: message, key, error: true });
+      if (!(e instanceof Declined)) { setErr(key, message); say({ text: message, key, error: true }); }
       // @req FR:reactor/board-page/act.optimistic.rollback
       if (SAVED_KINDS.includes(kind)) setSaved((s) => { const { [key]: _gone, ...rest } = s.actions; return { ...s, actions: before ? { ...rest, [key]: before } : rest }; });
     }
