@@ -89,7 +89,8 @@ html:not([data-platform=darwin]) * { scrollbar-width: thin; scrollbar-color: col
 .rx-ex { display: flex; gap: var(--gen-space-s); justify-content: flex-end; white-space: nowrap; font-size: var(--gen-type-caption1-size); color: var(--gen-color-text-secondary); align-items: baseline; }
 .rx-ex > * { flex: none; }
 .rx-ask { background: var(--gen-color-status-warning-bg); color: var(--gen-color-status-warning-fg); font-weight: var(--gen-type-weight-semibold); }
-.rx-ms { max-width: 9ch; overflow: hidden; text-overflow: ellipsis; }
+.rx-ms { max-width: 9ch; overflow: hidden; white-space: nowrap; }
+.rx-ms .fui-Tag__primaryText { display: block; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 /* The action select: an emoji, 2rem wide, 24px tall at least, dim until hover, focus, or set. @req FR:reactor/board-page/act.select.shape */
 /* A leading emoji: its own box and a real gap, so it does not touch the word. */
 .rx-emo { display: inline-block; min-width: 1.25em; margin-inline-end: var(--gen-space-xxs); text-align: center; }
