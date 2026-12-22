@@ -42,6 +42,8 @@ export function changedSince(m: HandledMark, r: QueueRow, boardAt: number): { ch
   }
   const fp = activityOf(r);
   if (fp !== undefined && m.fp !== '') return { changed: !sameFp(m.fp, fp) };
+  // A mark with no activity takes the activity of the first row that has some, unless the PR was updated after the mark. @req FR:reactor/sweep-driver/auto.handled.upgrade
+  if (fp !== undefined && !(Date.parse(upd ?? '') > Date.parse(m.upd ?? '') || (!m.upd && Date.parse(upd ?? '') > m.end))) return { changed: false, mark: { ...m, fp, ...(upd ? { upd } : {}) } };
   // With no activity to compare, a later update time counts.
   return { changed: Date.parse(upd ?? '') > Date.parse(m.upd ?? '') || (!m.upd && Date.parse(upd ?? '') > m.end) };
 }

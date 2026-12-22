@@ -13,6 +13,17 @@ describe('what counts as a change', () => {
     expect(changedSince(m, row({ labelKey: '' }), 2).changed).toBe(true);
     expect(changedSince(m, row({ labelKey: 'needs: attention|status: autopilot' }), 2).changed).toBe(true);
   });
+  // @req FR:reactor/sweep-driver/auto.handled.upgrade
+  it('gives a mark with no activity the activity of the first row that has some, and counts a later change from there', () => {
+    const empty = { end: 1, fp: '', upd: '2026-12-01T00:00:00Z' };
+    const now = row({ head: 'abc', talk: 2, updatedAt: '2026-12-01T00:00:00Z' });
+    const up = changedSince(empty, now, 2);
+    expect(up.changed).toBe(false);
+    expect(up.mark).toMatchObject({ end: 1, fp: activityOf(now) });
+    expect(changedSince(up.mark!, row({ head: 'abc', talk: 3, updatedAt: '2026-12-01T00:00:00Z' }), 3).changed).toBe(true);
+    expect(changedSince(up.mark!, row({ head: 'abc', talk: 2, blockers: { conflict: true }, updatedAt: '2026-12-01T00:00:00Z' }), 3).changed).toBe(true);
+    expect(changedSince(empty, row({ head: 'abc', talk: 2, updatedAt: '2026-12-02T00:00:00Z' }), 2)).toEqual({ changed: true });
+  });
   // @req FR:reactor/sweep-driver/auto.handled.labels
   it('reads a mark saved before labels counted as the same PR when its other parts are the same', () => {
     const old = { end: 1, fp: JSON.stringify(['abc', 2, {}]) };
