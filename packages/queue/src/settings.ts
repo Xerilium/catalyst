@@ -20,6 +20,8 @@ export const RULE_KEYS = ['queue.owners', 'queue.exclude-repos', 'queue.emoji', 
  */
 export const SETTING_KEYS = [
   ...RULE_KEYS, 'queue.checkouts',
+  // Adopt bot PRs of the owner's repos, and which bots. @req FR:reactor/queue/rows.adopted
+  'queue.adoptBots', 'queue.bots',
   // The sweep driver.
   'queue.agent.maxWorkers', 'queue.agent.auto', 'queue.agent.autoMin', 'queue.agent.maxSessions', 'queue.agent.maxServers', 'queue.agent.pushRebase', 'queue.agent.cpu', 'queue.agent.mem',
   'queue.agent.timeoutMin', 'queue.agent.maxRetries', 'queue.agent.serverPattern', 'queue.agent.allow', 'queue.agent.deny', 'queue.agent.chief', 'queue.agent.input',

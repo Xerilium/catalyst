@@ -413,6 +413,11 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, store
     return true;
   }
   const { actions } = extras;
+  // The people a PR of a repo can be handed to. @req FR:reactor/actions/assign.pick
+  if (path === '/api/collaborators' && actions && method === 'GET') {
+    try { json(res, 200, { people: await actions.collaborators(new URL(req.url ?? '', 'http://x').searchParams.get('repo') ?? '') }); } catch (e) { json(res, e instanceof ActionError ? e.status : 500, { message: e instanceof Error ? e.message : 'Could not read the people.' }); }
+    return true;
+  }
   const sub = path.match(/^\/api\/(actions|comments)\/(.+)$/);
   if ((sub || path === '/api/actions') && actions) {
     try {

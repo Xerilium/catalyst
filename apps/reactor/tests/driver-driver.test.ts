@@ -817,6 +817,21 @@ describe('timeout, retry, cancel', () => {
     expect(r.dispatcher.list().find((x) => x.id === q.id)!.status).toBe('cancelled');
     expect(r.driver.cancel('nope')).toBeUndefined();
   });
+  // @req FR:reactor/sweep-driver/release
+  it('lets go of a PR handed to another person: stops its run as Stop does, and drops the queued work', async () => {
+    const r = rig();
+    queue(r, 'o/r#1', 'sweep');
+    await r.driver.tick();
+    const id = r.registry.active()[0]!.id;
+    r.driver.release('o/r#1');
+    await r.driver.idle();
+    r.driver.pause();
+    const other = queue(r, 'o/r#2', 'review');
+    expect(r.registry.get(id)!.status).toBe('cancelled');
+    expect(r.logs.some(([e, f]) => e === 'driver.release' && (f as { stopped: number }).stopped === 1)).toBe(true);
+    r.driver.release('o/r#2');
+    expect(r.dispatcher.list().find((x) => x.id === other.id)!.status).toBe('cancelled');
+  });
   // @req FR:reactor/sweep-driver/run.cancel
   it('lets a run finish when the owner clears its request, and when the owner pauses', async () => {
     const r = rig();
@@ -2721,5 +2736,24 @@ describe('a refused step', () => {
     expect(fixed).toBe(true);
     expect(r.driver.view().notices?.find((x) => x.id === 'doctor:o/r#640')).toBeUndefined();
     expect(w.calls).toContain('ended o/r#640 gaveup');
+  });
+});
+
+describe('a PR with another person', () => {
+  // @req FR:reactor/sweep-driver/release
+  it('queues nothing for a PR the board shows with an assignee, and stops a run that is going when the assignee appears', async () => {
+    const rows: { repo: string; number: number; detail?: Record<string, unknown> }[] = [{ repo: 'o', number: 1 }];
+    const r = rig({ board: () => ({ rows } as never) });
+    queue(r, 'o/r#1', 'sweep');
+    queue(r, 'o/r#2', 'review');
+    rows.splice(0, rows.length, { repo: 'o/r', number: 1 }, { repo: 'o/r', number: 2, detail: { assignee: 'dev' } });
+    await r.driver.tick();
+    expect(r.fx.started.map((s) => s.work.key)).toEqual(['o/r#1']);
+    const id = r.registry.active()[0]!.id;
+    rows[0]!.detail = { assignee: 'dev' };
+    await r.driver.tick();
+    await r.driver.idle();
+    expect(r.registry.get(id)!.status).toBe('cancelled');
+    expect(r.fx.started.map((s) => s.work.key)).toEqual(['o/r#1']);
   });
 });

@@ -1,0 +1,55 @@
+import { describe, expect, it } from 'vitest';
+import { buildQueue } from '../src/queue';
+import type { SavedActions } from '../src/schema';
+import { ctx, pr } from './helpers';
+
+const none: SavedActions = { actions: [], comments: [] };
+const row = (p: ReturnType<typeof pr>, c = ctx()) => buildQueue([p], c, none).rows[0] ?? ({} as { group?: string; detail?: Record<string, unknown> });
+
+// @req FR:reactor/queue/groups.assignee
+describe('whose turn it is', () => {
+  it('keeps a PR of the owner where it was when it is assigned to the owner, or to no one', () => {
+    expect(row(pr({ assignees: ['owner'] })).group).toBe('autopilot');
+    expect(row(pr()).group).toBe('autopilot');
+  });
+  it('puts a PR with another person in Waiting, with the assignee on the row, whoever wrote it', () => {
+    const mine = row(pr({ assignees: ['dev'] }));
+    expect(mine.group).toBe('waiting');
+    expect(mine.detail).toMatchObject({ assignee: 'dev' });
+    expect(mine.detail?.assignedToMe).toBeUndefined();
+    expect(row(pr({ author: 'dev', requested: ['owner'], assignees: ['dev'] })).group).toBe('waiting');
+  });
+  it('takes the turn back when the owner is among the assignees', () => {
+    const r = row(pr({ author: 'dev', requested: ['owner'], assignees: ['dev', 'owner'] }));
+    expect(r.group).not.toBe('waiting');
+    expect(r.detail?.assignee).toBeUndefined();
+    expect(r.detail?.assignedToMe).toBe(true);
+  });
+  it('leaves a paused PR paused', () => {
+    expect(row(pr({ labels: ['Status: ⏸️ Paused'], assignees: ['dev'] })).group).toBe('paused');
+  });
+});
+
+// @req FR:reactor/queue/rows.adopted
+describe('adopted PRs', () => {
+  const bot = (o = {}) => pr({ author: 'dependabot[bot]', requested: [], ...o });
+  it('treats a bot PR in a repo of the owner as the owner own, and tags it', () => {
+    const r = row(bot(), ctx({ policy: { owners: ['acme'] } }));
+    expect(r.group).toBe('autopilot');
+    expect(r.detail).toMatchObject({ adopted: 'bot', mine: true });
+  });
+  it('does not adopt a bot PR when the policy says no, in a repo of someone else, or for a bot that is not listed', () => {
+    expect(row(bot(), ctx({ policy: { owners: ['acme'], adoptBots: false } })).detail?.adopted).toBeUndefined();
+    expect(row(bot({ repo: 'other/app' }), ctx({ policy: { owners: ['acme'] } })).detail?.adopted).toBeUndefined();
+    expect(row(bot({ author: 'some-bot[bot]' }), ctx({ policy: { owners: ['acme'] } })).detail?.adopted).toBeUndefined();
+  });
+  it('adopts the PR of a person only when the owner marked it, never by policy', () => {
+    const p = pr({ author: 'dev' });
+    expect(row(p, ctx({ policy: { owners: ['acme'] } })).detail?.adopted).toBeUndefined();
+    const marked = row(p, ctx({ policy: { owners: ['acme'] }, adopted: new Set([`${p.repo}#${p.number}`.toLowerCase()]) }));
+    expect(marked.detail?.adopted).toBe('bot');
+  });
+  it('lets an assignee that is another person take an adopted PR out of the owner turn', () => {
+    expect(row(bot({ assignees: ['dev'] }), ctx({ policy: { owners: ['acme'] } })).group).toBe('waiting');
+  });
+});

@@ -89,7 +89,7 @@ export const TYPE_NAME: Record<RowType, string> = {
 };
 
 /** The kinds of saved action. @req FR:reactor/actions/set.kinds */
-export const ACTION_KINDS = ['done', 'review', 'snooze', 'approve', 'ready', 'request-changes', 'pin', 'autopilot', 'sweep', 'live', 'refresh', 'blocker', 'priority', 'stretch', 'assist'] as const;
+export const ACTION_KINDS = ['done', 'review', 'snooze', 'approve', 'ready', 'request-changes', 'pin', 'autopilot', 'sweep', 'live', 'refresh', 'blocker', 'priority', 'stretch', 'assist', 'assign-me', 'hand-off', 'assign-back'] as const;
 export type ActionKind = (typeof ACTION_KINDS)[number];
 /** The kinds that set a label on the PR, one click to add and one to remove. @req FR:reactor/actions/label */
 export const FLAG_KINDS = ['live', 'blocker', 'priority', 'stretch'] as const;
@@ -110,7 +110,7 @@ export const DISPATCH_KINDS = ['review', 'sweep', 'assist'] as const;
 export type DispatchKind = (typeof DISPATCH_KINDS)[number];
 /** The icon of each kind. @req FR:reactor/actions/set.kinds.text */
 export const ACTION_ICON: Record<ActionKind, string> = {
-  done: '✅', review: '🔍', snooze: '💤', approve: '👍', ready: '🚀', 'request-changes': '✋', pin: '📌', autopilot: '🤖', sweep: '🧹', live: '🔬', refresh: '🔄', assist: '🪄', blocker: '⛔', priority: '⭐', stretch: '🍒',
+  done: '✅', review: '🔍', snooze: '💤', approve: '👍', ready: '🚀', 'request-changes': '✋', pin: '📌', autopilot: '🤖', sweep: '🧹', live: '🔬', refresh: '🔄', 'assign-me': '🙋', 'hand-off': '🤝', 'assign-back': '↩️', assist: '🪄', blocker: '⛔', priority: '⭐', stretch: '🍒',
 };
 
 /** One-line description of each kind. @req FR:reactor/actions/set.kinds.text */
@@ -120,6 +120,9 @@ export const ACTION_TEXT: Record<ActionKind, string> = {
   snooze: 'Snooze: pause until Monday',
   approve: 'Approve: submit my approval',
   ready: 'Mark ready: take the draft out of draft',
+  'assign-me': 'Assign to me: it is my turn',
+  'hand-off': 'Hand off: assign it to someone else',
+  'assign-back': 'Assign back to me: take it back',
   'request-changes': 'Request changes: submit a separate review that requests changes',
   pin: 'Pin: keep it in Pinned, first on the page',
   autopilot: 'Autopilot: add the label, then ask for a sweep',
@@ -317,6 +320,14 @@ export interface RowDetail {
   importance?: 'blocker' | 'priority' | 'stretch';
   /** True when the signed-in user wrote the PR. @req FR:reactor/queue/rows.fields.mine */
   mine?: boolean;
+  /** Another person's turn: the login of the assignee, set only when it is not the owner. @req FR:reactor/queue/rows.assignee */
+  assignee?: string;
+  /** The PR is assigned to the owner. @req FR:reactor/queue/rows.assignee */
+  assignedToMe?: boolean;
+  /** The owner handed it off, so Assign back shows. @req FR:reactor/queue/rows.assignee */
+  handedOff?: boolean;
+  /** A bot PR that Reactor assigned to the owner, or marked as the owner's own. @req FR:reactor/queue/rows.adopted */
+  adopted?: 'bot';
   /** Each action label the PR has: Autopilot and the flags, so the menu can hide an applied one. @req FR:reactor/queue/rows.fields.applied */
   applied?: LabelActionKind[];
   /** When the owner's snooze ends, ISO 8601. @req FR:reactor/queue/groups.snoozed.until */

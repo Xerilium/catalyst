@@ -299,3 +299,31 @@ describe('marked comment', () => {
     expect(calls).toEqual([]);
   });
 });
+
+// @req FR:reactor/actions/assign
+describe('assigning a PR', () => {
+  const make = (routes: Parameters<typeof fake>[0]) => { const x = fake(routes); return { ...x, w: new GitHubWriter('tok', x.f) }; };
+  it('sets exactly the named people: takes the others off, adds the new one, and says who is signed in', async () => {
+    const a = make({
+      'GET /repos/o/r/issues/5': { json: { assignees: [{ login: 'Old' }] } },
+      'DELETE /repos/o/r/issues/5/assignees': {},
+      'POST /repos/o/r/issues/5/assignees': { json: { assignees: [{ login: 'dev' }] } },
+      'GET /user': { json: { login: 'me' } },
+    });
+    await a.w.assign('o/r', 5, ['dev']);
+    expect(a.calls.filter((c) => c.method !== 'GET').map((c) => [c.method, c.body])).toEqual([['DELETE', '{"assignees":["Old"]}'], ['POST', '{"assignees":["dev"]}']]);
+    expect(await a.w.me()).toBe('me');
+  });
+  it('writes nothing when the PR is already with that person, and refuses with a plain reason when GitHub does not assign', async () => {
+    const same = make({ 'GET /repos/o/r/issues/5': { json: { assignees: [{ login: 'Dev' }] } } });
+    await same.w.assign('o/r', 5, ['dev']);
+    expect(same.calls.map((c) => c.method)).toEqual(['GET']);
+    const no = make({ 'GET /repos/o/r/issues/5': { json: { assignees: [] } }, 'POST /repos/o/r/issues/5/assignees': { json: { assignees: [] } } });
+    await expect(no.w.assign('o/r', 5, ['dev'])).rejects.toMatchObject({ status: 403, message: expect.stringContaining('did not assign dev') });
+  });
+  it('lists the people a PR can go to and tells a bot author from a person', async () => {
+    const a = make({ 'GET /repos/o/r/assignees?per_page=100': { json: [{ login: 'a' }, { login: 'b' }] }, 'GET /repos/o/r/pulls/5': { json: { user: { login: 'dependabot[bot]', type: 'Bot' } } } });
+    expect(await a.w.collaborators('o/r')).toEqual([{ login: 'a' }, { login: 'b' }]);
+    expect(await a.w.authoredBy('o/r', 5)).toEqual({ login: 'dependabot[bot]', bot: true });
+  });
+});

@@ -35,7 +35,9 @@ export interface Actions {
   clearComment(key: string): void;
   subscribe(fn: () => void): () => void;
   /** Gives the actions the store's one-PR read, its relist, and the Autopilot check of a repo, once the store exists. */
-  bind(deps: { refresh?: (key: string) => Promise<void>; relist?: () => void; autopilotAvailable?: (repo: string) => Promise<boolean>; draftReview?: (key: string) => Promise<boolean> | boolean }): void;
+  /** The people who can be assigned in a repo, for the hand-off picker. @req FR:reactor/actions/assign.pick */
+  collaborators(repo: string): Promise<{ login: string; name?: string }[]>;
+  bind(deps: { release?: (key: string) => void; refresh?: (key: string) => Promise<void>; relist?: () => void; autopilotAvailable?: (repo: string) => Promise<boolean>; draftReview?: (key: string) => Promise<boolean> | boolean }): void;
 }
 
 /** The saved actions file: `REACTOR_ACTIONS_FILE`, else `~/.xe/reactor/actions.json`. */
@@ -115,6 +117,8 @@ export interface ActionsOptions {
   relist?: () => void;
   /** False when the repo does not have the Autopilot label. */
   autopilotAvailable?: (repo: string) => Promise<boolean>;
+  /** The PRs of others the owner took on or handed off. @req FR:reactor/actions/assign */
+  adopted?: Pick<import('./adopted').Adopted, 'adopt' | 'handOff'>;
 }
 
 const FLAG = new Set<string>(FLAG_KINDS);
@@ -151,8 +155,8 @@ const statusOf = (e: WriteError): number => (e.status === 401 ? 401 : e.status >
  * @req FR:reactor/actions/comment.edit
  * @req FR:reactor/actions/comment.coexist
  */
-export function createActions({ file, now = () => new Date(), writer, dispatcher, settings = () => ({}), autopilotLabel = () => undefined, refresh: refresh0 = async () => undefined, relist: relist0 = () => undefined, autopilotAvailable: available0 = async () => true, pins }: ActionsOptions): Actions {
-  let dep = { refresh: refresh0, relist: relist0, autopilotAvailable: available0, draftReview: (_key: string): Promise<boolean> | boolean => false };
+export function createActions({ file, now = () => new Date(), writer, dispatcher, settings = () => ({}), autopilotLabel = () => undefined, refresh: refresh0 = async () => undefined, relist: relist0 = () => undefined, autopilotAvailable: available0 = async () => true, pins, adopted }: ActionsOptions): Actions {
+  let dep = { release: (_key: string): void => undefined, refresh: refresh0, relist: relist0, autopilotAvailable: available0, draftReview: (_key: string): Promise<boolean> | boolean => false };
   const refresh = (key: string) => dep.refresh(key);
   const relist = () => dep.relist();
   const subs = new Set<() => void>();
@@ -222,6 +226,25 @@ export function createActions({ file, now = () => new Date(), writer, dispatcher
           pins.set(key, on);
           relist();
           return { key, kind: k, message: `${on ? 'Pinned' : 'Unpinned'} ${at}.` };
+        }
+        // The owner's click sets whose turn a PR is: one GitHub write with the owner's token. Reactor drops its own work for a PR that is not the owner's turn. @req FR:reactor/actions/assign
+        if (k === 'assign-me' || k === 'hand-off' || k === 'assign-back') {
+          const w = await signedIn();
+          try {
+            const who = k === 'hand-off' ? (obj(body) && str(body.assignee) ? body.assignee.trim() : '') : await w.me();
+            if (!/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38}|[A-Za-z0-9-]{0,34}\[bot\])$/.test(who)) throw new ActionError(400, 'Pick the person to hand it off to.');
+            try { await w.assign(repo, n, [who]); } catch (e) {
+              // A bot PR that GitHub will not assign stays the owner's by a local mark. @req FR:reactor/queue/rows.adopted
+              if (k !== 'assign-me' || !(e instanceof WriteError) || ![403, 404, 422].includes(e.status) || !(adopted && (await w.authoredBy(repo, n)).bot)) throw e;
+              adopted.adopt(key, true);
+              await reread(key);
+              return { key, kind: k, message: `Took over ${at}. GitHub would not assign it, so Reactor keeps the mark.` };
+            }
+            if (k === 'hand-off') { adopted?.handOff(key, true); adopted?.adopt(key, false); dep.release(key); }
+            else { adopted?.handOff(key, false); }
+            await reread(key);
+            return { key, kind: k, message: k === 'hand-off' ? `Handed ${at} off to ${who}.` : `Assigned ${at} to you.` };
+          } catch (e) { throw e instanceof WriteError ? new ActionError(statusOf(e), e.message) : e; }
         }
         if (k === 'done' || k === 'refresh') {
           await refresh(key).catch((e: unknown) => { throw new ActionError(502, e instanceof Error ? e.message : 'The read failed.'); });
@@ -308,8 +331,12 @@ export function createActions({ file, now = () => new Date(), writer, dispatcher
       return c;
     },
     clearComment(key) { keyed(key); const s = get(); save({ ...s, comments: s.comments.filter((x) => x.key !== key) }); },
+    async collaborators(repo) {
+      if (!/^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/.test(repo)) throw new ActionError(400, 'That is not a repo.');
+      try { return await (await signedIn()).collaborators(repo); } catch (e) { throw e instanceof WriteError ? new ActionError(statusOf(e), e.message) : e; }
+    },
     subscribe(fn) { subs.add(fn); return () => { subs.delete(fn); }; },
-    bind(d) { dep = { refresh: d.refresh ?? dep.refresh, relist: d.relist ?? dep.relist, autopilotAvailable: d.autopilotAvailable ?? dep.autopilotAvailable, draftReview: d.draftReview ?? dep.draftReview }; },
+    bind(d) { dep = { release: d.release ?? dep.release, refresh: d.refresh ?? dep.refresh, relist: d.relist ?? dep.relist, autopilotAvailable: d.autopilotAvailable ?? dep.autopilotAvailable, draftReview: d.draftReview ?? dep.draftReview }; },
   };
 }
 

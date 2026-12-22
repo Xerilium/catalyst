@@ -16,7 +16,7 @@ let host: RunningHost | undefined;
 afterEach(async () => { await host?.close(); host = undefined; vi.useRealTimers(); });
 
 /** A writer that never reaches GitHub: every call is a spy. */
-const stubWriter = (over: Partial<Record<'approve' | 'markReady' | 'ensureLabel' | 'requestChanges' | 'setLabel' | 'repoInfo' | 'authored', unknown>> = {}) => {
+const stubWriter = (over: Partial<Record<'approve' | 'markReady' | 'ensureLabel' | 'requestChanges' | 'setLabel' | 'repoInfo' | 'authored' | 'assign' | 'me' | 'authoredBy', unknown>> = {}) => {
   const w = {
     approve: vi.fn(async () => undefined),
     setLabel: vi.fn(async (_r: string, _n: number, kind: string, op?: string) => ({ label: `L-${kind}`, added: op !== 'remove' })),
@@ -300,6 +300,46 @@ describe('act', () => {
     expect(writer.setLabel).toHaveBeenCalledWith('o/r', 11, 'autopilot', 'add', 'Custom AP');
     expect(r.message).toBe('Added L-autopilot to o/r #11 and queued a sweep.');
     expect(dispatcher.list().map((q) => q.kind)).toEqual(['sweep']);
+  });
+  // @req FR:reactor/actions/assign
+  it('hands a PR off with one GitHub write, drops Reactor work for it, remembers the hand-off, and takes it back with one more', async () => {
+    const assign = vi.fn(async () => undefined);
+    const writer = stubWriter({ assign, me: vi.fn(async () => 'me') });
+    const handOff = vi.fn(); const adopt = vi.fn(); const release = vi.fn();
+    const { a, refreshed } = make({ writer: async () => writer, adopted: { handOff, adopt } });
+    a.bind({ release });
+    const r = await a.act('o/r#4', { kind: 'hand-off', assignee: 'dev-1' });
+    expect(assign).toHaveBeenLastCalledWith('o/r', 4, ['dev-1']);
+    expect(r.message).toBe('Handed o/r #4 off to dev-1.');
+    expect(handOff).toHaveBeenLastCalledWith('o/r#4', true);
+    expect(release).toHaveBeenCalledWith('o/r#4');
+    const back = await a.act('o/r#4', { kind: 'assign-back' });
+    expect(assign).toHaveBeenLastCalledWith('o/r', 4, ['me']);
+    expect(back.message).toBe('Assigned o/r #4 to you.');
+    expect(handOff).toHaveBeenLastCalledWith('o/r#4', false);
+    expect(refreshed).toEqual(['o/r#4', 'o/r#4']);
+    expect(a.get().actions).toEqual([]);
+  });
+  // @req FR:reactor/actions/assign
+  it('refuses a hand-off with no person or a bad login, and passes on a refusal of GitHub', async () => {
+    const assign = vi.fn(async () => { throw new WriteError(403, 'GitHub did not assign dev to o/r #4.'); });
+    const { a } = make({ writer: async () => stubWriter({ assign, me: vi.fn(async () => 'me') }) });
+    await expect(a.act('o/r#4', { kind: 'hand-off' })).rejects.toMatchObject({ status: 400 });
+    await expect(a.act('o/r#4', { kind: 'hand-off', assignee: 'a b; rm' })).rejects.toMatchObject({ status: 400 });
+    await expect(a.act('o/r#4', { kind: 'hand-off', assignee: 'dev' })).rejects.toMatchObject({ status: 409, message: 'GitHub did not assign dev to o/r #4.' });
+    expect(assign).toHaveBeenCalledTimes(1);
+  });
+  // @req FR:reactor/queue/rows.adopted
+  it('marks a bot PR as the owner own when GitHub will not assign it, and refuses the same refusal for a person PR', async () => {
+    const refuse = vi.fn(async () => { throw new WriteError(403, 'Not allowed.'); });
+    const adopt = vi.fn();
+    const bot = make({ writer: async () => stubWriter({ assign: refuse, me: vi.fn(async () => 'me'), authoredBy: vi.fn(async () => ({ login: 'dependabot[bot]', bot: true })) }), adopted: { adopt, handOff: vi.fn() } });
+    const r = await bot.a.act('o/r#5', { kind: 'assign-me' });
+    expect(adopt).toHaveBeenCalledWith('o/r#5', true);
+    expect(r.message).toContain('Reactor keeps the mark');
+    const person = make({ writer: async () => stubWriter({ assign: refuse, me: vi.fn(async () => 'me'), authoredBy: vi.fn(async () => ({ login: 'dev', bot: false })) }), adopted: { adopt, handOff: vi.fn() } });
+    await expect(person.a.act('o/r#5', { kind: 'assign-me' })).rejects.toMatchObject({ status: 409 });
+    expect(adopt).toHaveBeenCalledTimes(1);
   });
   // @req FR:reactor/actions/autopilot.ready
   it('takes a draft out of draft before it adds the Autopilot label, and writes one result that says both', async () => {

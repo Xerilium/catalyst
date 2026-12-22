@@ -205,6 +205,11 @@ export function httpHost(): ReactorHost {
     async openLog() { await fetch('/api/log/open', { method: 'POST' }); },
     async revealLog() { await fetch('/api/log/reveal', { method: 'POST' }); },
     async actions() { return (await fetch('/api/actions')).json(); },
+    async collaborators(repo) {
+      const res = await fetch(`/api/collaborators?repo=${encodeURIComponent(repo)}`);
+      if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { message?: string }).message ?? 'Could not read the people.');
+      return ((await res.json()) as { people: { login: string; name?: string }[] }).people;
+    },
     async setAction(key, action) {
       const res = await fetch(route('actions', key), action ? { method: 'PUT', body: JSON.stringify(action) } : { method: 'DELETE' });
       if (!res.ok) await fail(res);

@@ -2,7 +2,7 @@
  * Board rules: scope, group, detail, and group order of each PR. Pure; no I/O.
  */
 import { FLAG_KINDS, GROUP_ORDER, flagOfLabel, isNeedsMe, type Action, type FlagKind, type LabelActionKind, type GroupId, type HiddenWhy, type PrAction, type PrReport, type QueueFacts, type RowBlockers, type RowDetail, type RowType, type SavedActions } from './schema';
-import { approvedByMe, autopilotIn, awaitsLive, ciOf, firstIndex, isAutopilot, same, stateOf, type RuleCtx } from './rules';
+import { approvedByMe, autopilotIn, awaitsLive, ciOf, firstIndex, isAutopilot, owned, same, stateOf, withOther, type RuleCtx } from './rules';
 import { words } from './strings';
 import { prExcluded } from './exclude';
 import type { PrPolicy } from './policy';
@@ -167,13 +167,15 @@ const liveOf = (r: PrReport | undefined): GroupId => (r?.serverState === 'runnin
 export function boardGroupOf(pr: QueueFacts, ctx: RuleCtx, s: SavedFor): GroupId {
   const p = ctx.policy;
   const user = ctx.user;
-  const mine = same(pr.author, user);
+  const mine = owned(pr, ctx);
   // A live snooze holds the PR in its own group. @req FR:reactor/queue/groups.snoozed @req FR:reactor/actions/snooze.group
   if (s.snoozed) return 'snoozed';
   const r = reportOf(pr, ctx);
   // A live test mark moves the PR to its group only once a server runs. @req FR:reactor/queue/groups.pending.except
   if (s.action?.kind === 'live') return r?.server ? liveOf(r) : 'pending';
   if (s.action || s.comment) return 'pending';
+  // Another person holds the turn: nothing for the owner or Reactor to do. @req FR:reactor/queue/groups.assignee
+  if (withOther(pr, ctx) && !label(pr, p.labels.paused)) return 'waiting';
   const forced = forcedGroup(r?.group);
   const paused = label(pr, p.labels.paused);
   if (paused) return 'paused';
@@ -384,11 +386,11 @@ export function detailOf(pr: QueueFacts, ctx: RuleCtx, group: GroupId, s: SavedF
   return {
     ...parseTitle(pr.title),
     ...some({
-      draft: pr.draft && same(pr.author, ctx.user) ? true : undefined, needsMe: isNeedsMe(group) ? true : undefined, tag: tag ? firstWords(tag, 3) : undefined,
+      draft: pr.draft && owned(pr, ctx) ? true : undefined, needsMe: isNeedsMe(group) ? true : undefined, tag: tag ? firstWords(tag, 3) : undefined,
       author: same(pr.author, ctx.user) ? undefined : pr.author, lines: linesOf(pr), xeLines: xeLinesOf(pr), ...sizeOf(pr), blockers: blockersOf(pr, ctx.user), updatedAt: pr.updatedAt, headAt: pr.headAt, wip: label(pr, ctx.policy.labels.wip) || undefined, labelKey: labelKeyOf(pr, ctx.policy), ci: ciOf(pr.checks), decisionKind: r?.decisionKind, draftReview: pr.pendingReview ? true : undefined, authorReplied: authorReplied(pr, ctx.user) || undefined, wipAt: pr.wipAt, head: pr.headOid || undefined, talk: talkOf(pr),
       emoji: ctx.policy.emoji?.[pr.repo.toLowerCase()] ?? ctx.policy.emoji?.[pr.repo.slice(0, pr.repo.indexOf('/')).toLowerCase()], agent: session?.url, agentTitle: session?.title,
       milestone: pr.milestone,
-      verdict: r?.verdict, why: cut(r?.why ?? (group === 'fit' ? fitWhy(r) : same(pr.author, ctx.user) && !autopilotIn(pr.repo, ctx) && !isAutopilot(pr, ctx.policy) ? NO_AUTOPILOT : undefined), 19), blocker,
+      verdict: r?.verdict, why: cut(r?.why ?? (group === 'fit' ? fitWhy(r) : owned(pr, ctx) && !autopilotIn(pr.repo, ctx) && !isAutopilot(pr, ctx.policy) ? NO_AUTOPILOT : undefined), 19), blocker,
       stalled: st.stalled ? `${st.blocker.replace(/^No agent:\s*/, '')}. No agent works on it.` : undefined,
       items: r?.items?.map((i) => words(i, 9)),
       context: cut(r?.context, 19), problem: cut(r?.problem, 19), proposal: proposal ?? (longAsk ? cut(rawAsk, 19) : undefined),
@@ -401,7 +403,8 @@ export function detailOf(pr: QueueFacts, ctx: RuleCtx, group: GroupId, s: SavedF
       approved: approvedOf(pr) || undefined,
       waitingReview: group === 'sweep' && st.owner === 'reviewer' ? st.login : undefined,
       importance: importanceOf(pr),
-      mine: same(pr.author, ctx.user) ? true : undefined,
+      mine: owned(pr, ctx) ? true : undefined,
+      assignee: pr.assignees.length && !pr.assignees.some((a) => same(a, ctx.user)) ? pr.assignees[0] : undefined, assignedToMe: pr.assignees.some((a) => same(a, ctx.user)) || undefined, adopted: !same(pr.author, ctx.user) && owned(pr, ctx) ? 'bot' as const : undefined,
       applied: appliedOf(pr, ctx),
     }),
   };

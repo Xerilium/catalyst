@@ -160,6 +160,41 @@ export class GitHubWriter {
     this.opts.audit?.({ repo, number: n, step: 'approve' });
   }
 
+  /** The author of a PR, and whether it is a bot. */
+  async authoredBy(repo: string, n: number): Promise<{ login: string; bot: boolean }> {
+    const u = (await this.call('GET', `/repos/${repo}/pulls/${n}`)).json as { user?: { login?: string; type?: string } };
+    return { login: u.user?.login ?? '', bot: u.user?.type === 'Bot' || /\[bot\]$/.test(u.user?.login ?? '') };
+  }
+
+  /** The login of the signed-in owner. */
+  async me(): Promise<string> {
+    const login = ((await this.call('GET', '/user')).json as { login?: string }).login;
+    if (!login) throw new WriteError(401, 'GitHub did not say who is signed in.');
+    return login;
+  }
+
+  /**
+   * Sets who a PR is assigned to: adds the logins and takes the others off, so the PR is with exactly them. A refusal has GitHub's own reason.
+   * @req FR:reactor/actions/assign
+   */
+  async assign(repo: string, n: number, logins: string[]): Promise<void> {
+    const now = ((await this.call('GET', `/repos/${repo}/issues/${n}`)).json as { assignees?: { login: string }[] }).assignees?.map((a) => a.login) ?? [];
+    const drop = now.filter((l) => !logins.some((x) => x.toLowerCase() === l.toLowerCase()));
+    if (drop.length) await this.call('DELETE', `/repos/${repo}/issues/${n}/assignees`, { assignees: drop });
+    const add = logins.filter((l) => !now.some((x) => x.toLowerCase() === l.toLowerCase()));
+    if (add.length) {
+      const r = (await this.call('POST', `/repos/${repo}/issues/${n}/assignees`, { assignees: add })).json as { assignees?: { login: string }[] };
+      if (!logins.every((l) => r.assignees?.some((a) => a.login.toLowerCase() === l.toLowerCase()))) throw new WriteError(403, `GitHub did not assign ${logins.join(', ')} to ${repo} #${n}. The person may not have access to the repo.`);
+    }
+    this.opts.audit?.({ repo, number: n, step: `assign ${logins.join(', ') || 'no one'}` });
+  }
+
+  /** The people who can be assigned in a repo, for the hand-off picker. @req FR:reactor/actions/assign.pick */
+  async collaborators(repo: string): Promise<{ login: string; name?: string }[]> {
+    const r = (await this.call('GET', `/repos/${repo}/assignees?per_page=100`)).json as { login?: string }[];
+    return Array.isArray(r) ? r.filter((x) => typeof x.login === 'string').map((x) => ({ login: String(x.login) })) : [];
+  }
+
   /**
    * Marks a draft PR ready for review with the owner's own token. Only GraphQL can: the read checks the PR is a draft the owner may edit, so a refusal has a plain reason.
    * @req FR:reactor/actions/ready

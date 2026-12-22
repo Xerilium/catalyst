@@ -18,6 +18,10 @@ export interface PrPolicy {
   /** Phrases in the owner's own words that ask an agent to wait. */
   waitPhrases: string[];
   labels: { autopilot: string; wip: string; paused: string };
+  /** A bot PR in a repo of the owner counts as the owner's own. @req FR:reactor/queue/rows.adopted */
+  adoptBots: boolean;
+  /** The logins of the bots to adopt. @req FR:reactor/queue/rows.adopted */
+  bots: string[];
   /** Repos (`owner/repo`) whose PRs are never read or placed. @req FR:reactor/queue/policy.exclude-repos */
   excludeRepos: string[];
   /** Repo emoji by `owner/repo` or `owner`. @req FR:reactor/queue/policy.emoji */
@@ -50,6 +54,8 @@ export const DEFAULT_POLICY: PrPolicy = {
   agentPrefixes: ['🤖 [AI]', '⚛️ [Catalyst]'],
   waitPhrases: ['hold', 'on hold', 'wait for', 'wait until', 'my ack', 'ack first', 'until i ack', "don't merge", 'do not merge'],
   labels: { autopilot: 'Status: 🤖 Autopilot', wip: 'Status: 🚧 WIP', paused: 'Status: ⏸️ Paused' },
+  adoptBots: true,
+  bots: ['dependabot[bot]', 'renovate[bot]'],
   excludeRepos: [],
   emoji: {},
   names: {},
@@ -159,6 +165,8 @@ export function policyFromConfig(): PrPolicy {
     agentPrefixes: csv('queue.agent-prefixes', d.agentPrefixes),
     waitPhrases: csv('queue.wait-phrases', d.waitPhrases),
     labels: { autopilot: str('queue.label.autopilot', d.labels.autopilot), wip: str('queue.label.wip', d.labels.wip), paused: str('queue.label.paused', d.labels.paused) },
+    adoptBots: Config.get('queue.adoptBots') ? !/^(false|0|no|off)$/i.test(Config.get('queue.adoptBots')) : d.adoptBots,
+    bots: csv('queue.bots', d.bots),
     excludeRepos: [...csv('queue.exclude-repos', d.excludeRepos), ...old.filter((x) => !x.includes('#'))],
     emoji: Config.get('queue.emoji') ? parseEmoji(Config.get('queue.emoji')) : d.emoji,
     names: Config.get('queue.names') ? parseNames(Config.get('queue.names')) : d.names,

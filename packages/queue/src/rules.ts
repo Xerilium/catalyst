@@ -10,6 +10,8 @@ export type PrGroup = (typeof PR_GROUPS)[number];
 export interface RuleCtx {
   policy: PrPolicy;
   user: string;
+  /** Lowercase `owner/repo#n` of PRs by others that count as the owner's own: bot PRs adopted by policy or by the owner. @req FR:reactor/queue/rows.adopted */
+  adopted?: ReadonlySet<string>;
   now: Date;
   /** Lowercase PR urls an active agent works on. */
   agentPrs: Set<string>;
@@ -125,7 +127,7 @@ export function stateOf(pr: QueueFacts, ctx: RuleCtx): PrState {
   const signal = failing ? `Failing check ${failing.name}` : pr.mergeable === 'CONFLICTING' ? 'Merge conflict' : waiting ? 'Thread waits for a reply' : '';
   if (signal) {
     // Only the owner's own live PR is stalled: agents drive it, and a recent push has not had time to fail. @req FR:reactor/queue/rows.stalled
-    const drives = same(pr.author, ctx.user) && !pr.draft && !hasLabel(pr, p.labels.paused) && now - (Date.parse(pr.updatedAt) || now) > HOUR;
+    const drives = owned(pr, ctx) && !pr.draft && !hasLabel(pr, p.labels.paused) && now - (Date.parse(pr.updatedAt) || now) > HOUR;
     const link = failing ? `${pr.url}/checks` : pr.mergeable !== 'CONFLICTING' && waiting?.url ? waiting.url : pr.url;
     return ctx.agentPrs.has(pr.url.toLowerCase())
       ? { owner: 'none', blocker: `Agent on it: ${signal}`, link, stalled: false, source: 'rule' }
@@ -147,6 +149,18 @@ export function excluded(pr: QueueFacts, list: string[] = []): boolean {
 }
 
 /** True when the repo belongs to an owner the policy reads (the user's own when none). */
+/** The PR is the owner's: they wrote it, or adopted it. @req FR:reactor/queue/rows.adopted */
+export const owned = (pr: Pick<QueueFacts, 'author' | 'repo' | 'number'>, ctx: Pick<RuleCtx, 'user' | 'adopted' | 'policy'>): boolean => same(pr.author, ctx.user) || !!ctx.adopted?.has(`${pr.repo}#${pr.number}`.toLowerCase()) || botOwned(pr, ctx);
+
+/** A bot PR in a repo of the owner counts as the owner's own when the policy adopts bots. @req FR:reactor/queue/rows.adopted */
+export const botOwned = (pr: Pick<QueueFacts, 'author' | 'repo'>, ctx: Pick<RuleCtx, 'user' | 'policy'>): boolean => !!ctx.policy.adoptBots && !same(pr.author, ctx.user) && ctx.policy.bots.some((b) => same(b, pr.author)) && ownsRepo(pr.repo, ctx);
+
+/**
+ * The PR is with another person: an assignee is set and the owner is none of them. The assignee is whose turn it is.
+ * @req FR:reactor/queue/groups.assignee
+ */
+export const withOther = (pr: Pick<QueueFacts, 'assignees'>, ctx: Pick<RuleCtx, 'user'>): boolean => pr.assignees.length > 0 && !pr.assignees.some((a) => same(a, ctx.user));
+
 export const ownsRepo = (repo: string, ctx: Pick<RuleCtx, 'user' | 'policy'>): boolean => {
   const owner = repo.slice(0, repo.indexOf('/'));
   const list = ctx.policy.owners;
@@ -172,7 +186,7 @@ export const approvedByMe = (pr: QueueFacts, user: string): boolean => {
  */
 export function groupOf(pr: QueueFacts, ctx: RuleCtx): PrGroup | null {
   if (excluded(pr, ctx.policy.exclude)) return null;
-  const authored = same(pr.author, ctx.user);
+  const authored = owned(pr, ctx);
   if (authored && hasLabel(pr, ctx.policy.labels.paused)) return 'paused';
   if (isAutopilot(pr, ctx.policy) && (authored || pr.assignees.some((a) => same(a, ctx.user)))) return 'processing';
   if (!authored && !pr.draft) {
@@ -227,14 +241,14 @@ export function signoffThreads(pr: QueueFacts, ctx: RuleCtx): PrThread[] {
  * @req FR:reactor/queue/list.action
  */
 export function nextActionOf(pr: QueueFacts, ctx: RuleCtx, group: PrGroup): Action | null {
-  if (group === 'pending' && awaitsLive(pr) && !pr.draft && same(pr.author, ctx.user)) return 'validate';
+  if (group === 'pending' && awaitsLive(pr) && !pr.draft && owned(pr, ctx)) return 'validate';
   if (signoffThreads(pr, ctx).length) return 'signoff';
   const rv = pr.pendingReview;
   if (rv && (rv.body.trim() || rv.comments.length)) return 'publish';
   const ci = ciOf(pr.checks);
   // Only another person's PR waits for the owner's approval; the owner never approves their own. @req FR:reactor/queue/groups.others.mine
   if (group === 'waiting' && !same(pr.author, ctx.user) && !pr.draft && (ci === 'passing' || ci === 'none') && pr.mergeable !== 'CONFLICTING' && !approvedByMe(pr, ctx.user)) return 'approve';
-  if (same(pr.author, ctx.user) && !isAutopilot(pr, ctx.policy) && !hasLabel(pr, ctx.policy.labels.paused) && !pr.draft) {
+  if (owned(pr, ctx) && !isAutopilot(pr, ctx.policy) && !hasLabel(pr, ctx.policy.labels.paused) && !pr.draft) {
     const open = unresolvedOf(pr);
     const only = open[0];
     if (open.length === 0 || (only && open.length === 1 && !isHuman(only.lastAuthor, only.lastBody, ctx.user, ctx.policy))) return 'autopilot';

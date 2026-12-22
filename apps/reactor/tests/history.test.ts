@@ -12,6 +12,7 @@ const base = (over: Partial<Actions> = {}): Actions => ({
   clearComment: () => undefined,
   subscribe: () => () => undefined,
   bind: () => undefined,
+  collaborators: async () => [],
   ...over,
 });
 

@@ -65,7 +65,7 @@ export interface DriverDeps {
   quota?: () => { resetAt: string; severity?: 'warn' | 'critical'; detail?: string; resource?: string; remaining?: number; limit?: number } | undefined;
   /** True while the sign-in of Claude Code runs. @req FR:reactor/sweep-driver/signin.start */
   signingIn?: () => boolean;
-  dispatcher: Pick<AgentDispatcher, 'list' | 'claim' | 'finish' | 'reclaim' | 'release'> & Partial<Pick<AgentDispatcher, 'dispatch'>>;
+  dispatcher: Pick<AgentDispatcher, 'list' | 'claim' | 'finish' | 'reclaim' | 'release'> & Partial<Pick<AgentDispatcher, 'cancel'>> & Partial<Pick<AgentDispatcher, 'dispatch'>>;
   comments: { list(): PrSavedComment[]; /** Called when a comment run is done. */ consume(c: PrSavedComment): void };
   /** Tells the PR list that a comment or an action of the owner was handled. @req FR:reactor/sweep-driver/ack.row */
   acked?: (key: string, text: string) => void;
@@ -172,6 +172,8 @@ export interface Driver {
   onQuitAction?: (a: 'now' | 'cancel' | 'snooze') => void;
   /** Stops one run; with `save`, it asks the run to save its work and stop, when the run takes a message. Answers it, or undefined when there is none. @req FR:reactor/sweep-driver/live.savestop */
   cancel(runId: string, opts?: { save?: boolean }): Run | undefined;
+  /** Lets go of a PR that is no longer the owner's turn: stops its runs as Stop does, and drops its queued work. @req FR:reactor/sweep-driver/release */
+  release(key: string): void;
   /** Stops every run Reactor started: `save` asks each local run to save and stop, then stops what is left after a wait; `force` kills their process trees. Pauses the driver first. @req FR:reactor/sweep-driver/stop.all */
   stopAll(mode: 'save' | 'force'): Promise<StopReport>;
   /** Marks a click that takes time as running until the returned function is called. @req FR:reactor/sweep-driver/flyout.quick */
@@ -700,6 +702,8 @@ export function createDriver(d: DriverDeps): Driver {
     // A request that used its tries stays out, and one that failed lately waits. @req FR:reactor/sweep-driver/run.retry.giveup
     // A pause holds the retries, which run on their own, and leaves a first try the owner asked for. @req FR:reactor/sweep-driver/switch.state.pause
     const ok = (w: Work) => (tries.get(w.id) ?? 0) < limit() && !(paused && (tries.get(w.id) ?? 0) > 0) && !(failedAt.has(w.id) && clock.now() - failedAt.get(w.id)! < BACKOFF_MS);
+    // A PR with another person is not the owner's turn: Reactor queues nothing for it. @req FR:reactor/sweep-driver/release
+    const away = awayKeys();
     const ready = out.filter(ok);
     // The backlog starts whenever the driver is not paused, with Auto-sweep on or off; an owner action goes first. @req FR:reactor/sweep-driver/auto.drain
     // A PR with a draft review of the owner gets no worklist item to run. @req FR:reactor/sweep-driver/auto.draft
@@ -713,6 +717,7 @@ export function createDriver(d: DriverDeps): Driver {
     const held = heldKeys();
     // Work cancelled with nothing run waits before it starts again. @req FR:reactor/sweep-driver/run.retry.cancel
     const free = ready.filter((w) => {
+      if (away.has(w.key.toLowerCase())) return false;
       if (!/^(resolve|rerun):/.test(w.id) && !w.decision && held.has(w.key.toLowerCase())) return false;
       const c = cancelledAt.get(w.id);
       if (c && clock.now() < c.until) { if (!c.logged) { c.logged = true; log('driver.loop', { key: w.key, request: w.id, times: c.n, waitMs: c.until - clock.now() }); } return false; }
@@ -1473,7 +1478,13 @@ export function createDriver(d: DriverDeps): Driver {
     lastWait = text;
     if (text) log('driver.wait', { reason: text, queued: queued() });
   };
+  /** The PRs that an assignee other than the owner holds, in lower case. @req FR:reactor/sweep-driver/release */
+  function awayKeys(): Set<string> {
+    return new Set((d.board?.()?.rows ?? []).filter((r) => r.detail?.assignee).map((r) => `${r.repo}#${r.number}`.toLowerCase()));
+  }
   const look = async () => {
+    // A run on a PR that went to another person ends as Stop does, and its WIP label comes off when the run ends. @req FR:reactor/sweep-driver/release
+    if (!stopped) for (const k of awayKeys()) if (busy(k)) api.release(k);
     if (!stopped) await tidyQueue().catch((x: unknown) => log('driver.failure', { error: x instanceof Error ? x.message : String(x) }));
     // A request the owner asks for runs at once, whatever Auto-sweep says; Pause holds only the background sweeps. @req FR:reactor/sweep-driver/run.now
     // A quit when done starts nothing new. @req FR:reactor/sweep-driver/run.stop.quit.done
@@ -1771,6 +1782,16 @@ export function createDriver(d: DriverDeps): Driver {
       };
     },
     paused: () => paused,
+    release(key) {
+      const k = key.toLowerCase();
+      resolves.delete(k);
+      reruns.delete(k);
+      for (const r of d.dispatcher.list()) if (r.key.toLowerCase() === k && (r.status === 'queued' || r.status === 'claimed')) d.dispatcher.cancel?.(r.key, r.kind);
+      let stopped = 0;
+      for (const e of inflight.values()) if (e.key.toLowerCase() === k && !e.ac.signal.aborted) { e.why = 'cancel'; e.ac.abort(); stopped++; }
+      log('driver.release', { key, stopped });
+      emit();
+    },
     cancel(runId, opts) {
       const run = d.registry.get(runId);
       const e = entries.get(runId);
