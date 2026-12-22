@@ -225,7 +225,7 @@ export function boardGroupOf(pr: QueueFacts, ctx: RuleCtx, s: SavedFor): GroupId
 }
 
 const GROUP_ACTION: Record<GroupId, Action> = {
-  pending: 'wait', 'draft-review': 'publish', publish: 'publish', 'recommend-wait': 'wait', approval: 'approve', unreviewed: 'wait', decision: 'decide', review: 'review', 'live-active': 'validate', live: 'validate', 'autopilot-approved': 'autopilot', 'autopilot-attention': 'autopilot', autopilot: 'autopilot',
+  pinned: 'wait', pending: 'wait', 'draft-review': 'publish', publish: 'publish', 'recommend-wait': 'wait', approval: 'approve', unreviewed: 'wait', decision: 'decide', review: 'review', 'live-active': 'validate', live: 'validate', 'autopilot-approved': 'autopilot', 'autopilot-attention': 'autopilot', autopilot: 'autopilot',
   'autopilot-draft': 'autopilot', 'my-wip': 'wait', 'waiting-wip': 'wait', sweep: 'sweep', paused: 'wait', snoozed: 'wait', changes: 'wait', waiting: 'wait', 'waiting-draft': 'wait', fit: 'wait',
 };
 export const actionOfGroup = (g: GroupId): Action => GROUP_ACTION[g];
@@ -437,7 +437,7 @@ export function groupKey(group: GroupId, pr: QueueFacts, d: RowDetail, s: SavedF
     case 'draft-review': case 'publish': case 'recommend-wait': case 'approval': case 'review': case 'unreviewed': case 'changes': case 'waiting': case 'waiting-draft': return [d.lines ?? big];
     case 'live-active': case 'live': return [d.server ? 0 : 1, d.lines ?? big];
     case 'autopilot': case 'autopilot-approved': case 'autopilot-attention': case 'autopilot-draft': return [d.xeLines ?? big, d.lines ?? big];
-    case 'sweep': case 'my-wip': case 'waiting-wip': return [t(pr.updatedAt)];
+    case 'pinned': case 'sweep': case 'my-wip': case 'waiting-wip': return [t(pr.updatedAt)];
     case 'snoozed': return [t(s.action?.until), pr.repo.toLowerCase(), pr.number];
     case 'decision': case 'paused': case 'fit': {
       const p = ctx?.policy;

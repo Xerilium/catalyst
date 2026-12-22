@@ -209,7 +209,10 @@ describe('group tree', () => {
   // @req FR:reactor/queue/groups.tree
   // @req FR:reactor/queue/groups.tree.id
   it('fixes the parent of each leaf, so a row carries a leaf id and no parent', () => {
-    expect(GROUP_ORDER).toHaveLength(23);
+    expect(GROUP_ORDER).toHaveLength(24);
+    expect(GROUP_ORDER[0]).toBe('pinned');
+    expect(parentOf('pinned')).toBeUndefined();
+    expect(isNeedsMe('pinned')).toBe(false);
     expect(PARENT_ORDER.flatMap((p) => GROUP_TREE[p])).toHaveLength(18);
     for (const p of PARENT_ORDER) for (const g of GROUP_TREE[p]) expect(parentOf(g)).toBe(p);
     expect(parentOf('paused')).toBe('grp-paused');

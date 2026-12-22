@@ -24,6 +24,7 @@ import { cloudSessions, collectionOfRepo, createCloudExecutor, runInOf, type Clo
 import { collectionNotes, type CollectionState } from './collections';
 import { decisionStore } from '../decisions';
 import { verdictStore } from '../verdicts';
+import { pinStore } from '../pins';
 import { createLive, liveHandle, type ServerProc } from '../live';
 import { createSteps } from './steps';
 import { prLabel } from '@xerilium/catalyst-queue/settings';
@@ -320,6 +321,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     steps: liveSteps,
     decisions: decisionStore(env),
     verdicts: verdictStore(env),
+    pinned: () => pinStore(env).list().map((p) => p.key),
     // A cloud run goes first when the owner chose it; the UI executor stays the default. @req FR:reactor/sweep-driver/cloud.choose
     executors: [cloud, executor],
     dispatcher,

@@ -121,6 +121,8 @@ export interface DriverDeps {
   /** The PR context: read before a run, written after it. @req FR:reactor/sweep-driver/context.seam */
   context?: Pick<ContextStore, 'load' | 'save'>;
   /** The decisions Reactor raises on a PR, answered by the owner's normal action. @req FR:reactor/sweep-driver/decision */
+  /** The pinned PRs: the snapshot counts them in `pinned`, and nothing else reads them. @req FR:reactor/queue/groups.pinned */
+  pinned?: () => string[];
   /** The store of the verdicts of review runs. @req FR:reactor/sweep-driver/review.verdict.store */
   verdicts?: Pick<import('../verdicts').Verdicts, 'record'>;
   decisions?: Pick<Decisions, 'raise' | 'open' | 'answer' | 'reopen' | 'clear' | 'list'>;
@@ -1183,7 +1185,13 @@ export function createDriver(d: DriverDeps): Driver {
     }
     const rows = d.board?.()?.rows ?? [];
     const groups: Record<string, number> = {};
-    for (const r of rows) if (r.group) groups[r.group] = (groups[r.group] ?? 0) + 1;
+    const pinned = new Set((d.pinned?.() ?? []).map((k) => k.toLowerCase()));
+    for (const r of rows) {
+      const g = pinned.delete(`${r.repo}#${r.number}`.toLowerCase()) ? 'pinned' : r.group;
+      if (g) groups[g] = (groups[g] ?? 0) + 1;
+    }
+    // A pinned PR that left the board shows as its last known row, and counts. @req FR:reactor/queue/groups.pinned.gone
+    if (pinned.size) groups.pinned = (groups.pinned ?? 0) + pinned.size;
     // A board row the sweep acts on, with no item of its own, says why not. @req FR:reactor/sweep-driver/snapshot.why
     for (const r of rows) {
       const why = d.auto?.explain?.(r);

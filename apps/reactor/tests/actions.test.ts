@@ -147,6 +147,20 @@ describe('act', () => {
     expect(refreshed).toEqual(['o/r#4']);
     expect(a.get().actions).toEqual([]);
   });
+  // @req FR:reactor/actions/pin
+  it('pins and unpins a PR at once, with no GitHub call and no agent, and reads the list again', async () => {
+    const pinned: string[] = [];
+    const { a, writer, dispatcher, relists } = make({ pins: { set: (k: string, on: boolean) => { if (on) pinned.push(k); else pinned.splice(pinned.indexOf(k), 1); }, has: (k: string) => pinned.includes(k) } as never });
+    const r = await a.act('o/r#4', { kind: 'pin', op: 'add' });
+    expect(r.message).toBe('Pinned o/r #4.');
+    expect(pinned).toEqual(['o/r#4']);
+    expect((await a.act('o/r#4', { kind: 'pin', op: 'remove' })).message).toBe('Unpinned o/r #4.');
+    expect(pinned).toEqual([]);
+    expect(writer.setLabel).not.toHaveBeenCalled();
+    expect(dispatcher.list()).toHaveLength(0);
+    expect(a.get().actions).toEqual([]);
+    expect(relists.n).toBe(2);
+  });
   // @req FR:reactor/actions/draft.confirm
   it('asks the owner to confirm an AI action on a PR with a draft review, and queues it once the owner confirms', async () => {
     const { a, dispatcher } = make();

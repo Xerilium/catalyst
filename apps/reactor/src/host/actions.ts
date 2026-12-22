@@ -96,6 +96,8 @@ export function readState(f: string): Record<string, unknown> {
 
 export interface ActionsOptions {
   file: string;
+  /** The pinned PRs. @req FR:reactor/actions/pin */
+  pins?: Pick<import('./pins').Pins, 'set' | 'has'>;
   now?: () => Date;
   /** The GitHub writer, signed in as the owner. Rejects when there is no sign-in. */
   writer?: () => Promise<GitHubWriter>;
@@ -147,7 +149,7 @@ const statusOf = (e: WriteError): number => (e.status === 401 ? 401 : e.status >
  * @req FR:reactor/actions/comment.edit
  * @req FR:reactor/actions/comment.coexist
  */
-export function createActions({ file, now = () => new Date(), writer, dispatcher, settings = () => ({}), autopilotLabel = () => undefined, refresh: refresh0 = async () => undefined, relist: relist0 = () => undefined, autopilotAvailable: available0 = async () => true }: ActionsOptions): Actions {
+export function createActions({ file, now = () => new Date(), writer, dispatcher, settings = () => ({}), autopilotLabel = () => undefined, refresh: refresh0 = async () => undefined, relist: relist0 = () => undefined, autopilotAvailable: available0 = async () => true, pins }: ActionsOptions): Actions {
   let dep = { refresh: refresh0, relist: relist0, autopilotAvailable: available0, draftReview: (_key: string): Promise<boolean> | boolean => false };
   const refresh = (key: string) => dep.refresh(key);
   const relist = () => dep.relist();
@@ -210,6 +212,14 @@ export function createActions({ file, now = () => new Date(), writer, dispatcher
           setSaved({ key, kind: k, at: now().toISOString(), until: until.toISOString() });
           watch(key, until.toISOString());
           return { key, kind: k, until: until.toISOString(), message: `Snoozed ${at} until ${short(until)}.` };
+        }
+        // A pin is no AI and no GitHub call: it changes a file and the list. @req FR:reactor/actions/pin
+        if (k === 'pin') {
+          const on = !(obj(body) && body.op === 'remove');
+          if (!pins) throw new ActionError(503, 'This version of Reactor cannot pin.');
+          pins.set(key, on);
+          relist();
+          return { key, kind: k, message: `${on ? 'Pinned' : 'Unpinned'} ${at}.` };
         }
         if (k === 'done' || k === 'refresh') {
           await refresh(key).catch((e: unknown) => { throw new ActionError(502, e instanceof Error ? e.message : 'The read failed.'); });

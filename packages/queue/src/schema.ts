@@ -12,7 +12,7 @@ export type Action = 'autopilot' | 'publish' | 'approve' | 'signoff' | 'decide' 
  * @req FR:reactor/queue/groups.tree.id
  */
 export const GROUP_ORDER = [
-  'pending', 'draft-review', 'publish', 'approval', 'review', 'unreviewed', 'decision', 'live-active', 'live', 'my-wip', 'autopilot-approved', 'autopilot-attention', 'autopilot', 'autopilot-draft',
+  'pinned', 'pending', 'draft-review', 'publish', 'approval', 'review', 'unreviewed', 'decision', 'live-active', 'live', 'my-wip', 'autopilot-approved', 'autopilot-attention', 'autopilot', 'autopilot-draft',
   'sweep', 'paused', 'snoozed', 'waiting', 'changes', 'recommend-wait', 'waiting-wip', 'waiting-draft', 'fit',
 ] as const;
 export type GroupId = (typeof GROUP_ORDER)[number];
@@ -64,7 +64,7 @@ export const TYPE_NAME: Record<RowType, string> = {
 };
 
 /** The kinds of saved action. @req FR:reactor/actions/set.kinds */
-export const ACTION_KINDS = ['done', 'review', 'snooze', 'approve', 'request-changes', 'autopilot', 'sweep', 'live', 'refresh', 'blocker', 'priority', 'stretch', 'assist'] as const;
+export const ACTION_KINDS = ['done', 'review', 'snooze', 'approve', 'request-changes', 'pin', 'autopilot', 'sweep', 'live', 'refresh', 'blocker', 'priority', 'stretch', 'assist'] as const;
 export type ActionKind = (typeof ACTION_KINDS)[number];
 /** The kinds that set a label on the PR, one click to add and one to remove. @req FR:reactor/actions/label */
 export const FLAG_KINDS = ['live', 'blocker', 'priority', 'stretch'] as const;
@@ -85,7 +85,7 @@ export const DISPATCH_KINDS = ['review', 'sweep', 'assist'] as const;
 export type DispatchKind = (typeof DISPATCH_KINDS)[number];
 /** The icon of each kind. @req FR:reactor/actions/set.kinds.text */
 export const ACTION_ICON: Record<ActionKind, string> = {
-  done: '✅', review: '🔍', snooze: '💤', approve: '👍', 'request-changes': '✋', autopilot: '🤖', sweep: '🧹', live: '🔬', refresh: '🔄', assist: '🪄', blocker: '⛔', priority: '⭐', stretch: '🍒',
+  done: '✅', review: '🔍', snooze: '💤', approve: '👍', 'request-changes': '✋', pin: '📌', autopilot: '🤖', sweep: '🧹', live: '🔬', refresh: '🔄', assist: '🪄', blocker: '⛔', priority: '⭐', stretch: '🍒',
 };
 
 /** One-line description of each kind. @req FR:reactor/actions/set.kinds.text */
@@ -95,6 +95,7 @@ export const ACTION_TEXT: Record<ActionKind, string> = {
   snooze: 'Snooze: pause until Monday',
   approve: 'Approve: submit my approval',
   'request-changes': 'Request changes: submit a separate review that requests changes',
+  pin: 'Pin: keep it in Pinned, first on the page',
   autopilot: 'Autopilot: add the label, then ask for a sweep',
   sweep: 'Sweep: ask an agent to sweep it',
   live: 'Needs live test: add or remove the label',
@@ -259,6 +260,8 @@ export interface RowDetail {
   updatedAt?: string; wipAt?: string;
   /** When the head commit was made, and whether the PR has the WIP label now. @req FR:reactor/queue/rows.fields.wip */
   headAt?: string; wip?: boolean;
+  /** True on a pinned row, which shows only in Pinned; the group it came from, when it was pinned, and whether it left the board (merged or closed). @req FR:reactor/queue/groups.pinned */
+  pinned?: boolean; pinnedFrom?: GroupId; pinnedAt?: string; pinnedGone?: boolean;
   /** The labels the decision logic reads (Autopilot, Paused, WIP, any `Needs:`), sorted; a change of it counts as a change of the PR. @req FR:reactor/queue/rows.fields.labelkey */
   labelKey?: string;
   /** The owner has a draft (pending) review on the PR. @req FR:reactor/queue/rows.fields.draftreview */

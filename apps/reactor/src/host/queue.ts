@@ -13,6 +13,7 @@ import { AutopilotCache, GitHub, LabelCache, etagStats, getToken } from '@xerili
 import { loadPolicy, readOnePr, readQueue, type ReadState } from '@xerilium/catalyst-queue/read';
 import { ackStore, withAcks } from './acks';
 import { verdictStore } from './verdicts';
+import { pinStore } from './pins';
 import { decisionStore } from './decisions';
 import { liveHandle } from './live';
 import { Poller, type PollOptions, type PollSaved, type RuntimeChange } from '@xerilium/catalyst-queue/poll';
@@ -329,6 +330,7 @@ export function hostActions(appDir: string, env: NodeJS.ProcessEnv = process.env
       return writer.w;
     },
     dispatcher: createDispatcher({ file: dispatchFile(env) }),
+    pins: pinStore(env),
     settings: () => policyValues(appDir, env, CMD_KEYS),
     autopilotLabel: () => policyValues(appDir, env, ['queue.label.autopilot'])['queue.label.autopilot'],
   });
