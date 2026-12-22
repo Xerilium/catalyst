@@ -56,7 +56,7 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
   - The remaining groups, by who wrote the PR
 - **FR:groups.tree** (P1): Queue MUST place every PR in one leaf group, and MUST define each leaf under one parent or alone, in this order:
   - Queued for AI
-  - Needs review: Publish draft review, Recommend: Approve, Recommend: Request changes, Not reviewed
+  - Needs review: Draft review, Publish draft review, Recommend: Approve, Recommend: Request changes, Not reviewed
   - Needs decision
   - Needs live test
   - My WIP
@@ -82,7 +82,8 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
   - **FR:groups.review.approve** (P1): Recommend: Approve: the report verdict is `approve`; this is where an approval-ready PR lands, so there is no separate Needs approval group
   - **FR:groups.review.changes** (P1): Recommend: Request changes: the report has a verdict other than `approve`
   - **FR:groups.review.pending** (P1): Not reviewed: no report verdict exists yet; the label was `Reviewed, no change`
-  - **FR:groups.review.publish** (P1): Publish draft review: another person's PR with a draft review the owner saved and did not publish (`pendingReview`) MUST land here, and counts as Needs me
+  - **FR:groups.review.draft** (P1): Draft review: another person's PR where the owner has a pending (draft) review (`detail.draftReview`) MUST land here, first in Needs review, ahead of every other subgroup, and counts as Needs me; the owner's own review in progress is the meaning, and a PR leaves Recommend: Approve, Recommend: Request changes, and Not reviewed while it holds one
+  - **FR:groups.review.publish** (P1): Publish draft review: a draft review that Reactor saved and did not submit (the verdict `publish` of the review run, with the draft still pending) MUST land here instead of Draft review, and counts as Needs me; it means the AI wrote it and waits for the owner to publish
   - **FR:groups.review.unknown** (P1): A verdict outside the set (`unknown`) MUST put another person's PR in Recommend: Request changes when the review left blocking comments (an open thread of the owner, a pending review comment, or a request for changes of the owner), and in Needs decision with the ask `The AI review gave no clear verdict` otherwise
   - **FR:groups.review.wait** (P1): Recommend: Wait for changes: the report verdict `wait` MUST put another person's PR in Waiting on others, with no ack from the owner
   - **FR:groups.changes.replied** (P1): A PR where the author answered the last comment of a thread the owner started MUST carry `detail.authorReplied`; Host MUST queue an AI review for it in Queued for AI > Author replied, MUST move it to Needs decision with the reason when the AI stopped trying or handled it and nobody answered, and a `escalate` verdict does the same through the report

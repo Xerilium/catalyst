@@ -9,7 +9,7 @@
       "number": 10,
       "title": "Review comments ready",
       "action": "publish",
-      "group": "publish",
+      "group": "draft-review",
       "collection": "Core",
       "autopilotAvailable": true,
       "labelActions": [],

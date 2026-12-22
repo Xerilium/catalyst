@@ -194,11 +194,13 @@ export function boardGroupOf(pr: QueueFacts, ctx: RuleCtx, s: SavedFor): GroupId
     // Another person's PR the owner approved waits for a merge. @req FR:reactor/queue/groups.others.merge
     if (approvedByMe(pr, user)) return 'waiting';
     // An earlier thread of the owner, once resolved, leaves the PR where it was. @req FR:reactor/queue/groups.review.approve
-    // A draft review Reactor saved and nobody published waits for the owner. @req FR:reactor/queue/groups.review.publish
-    if (pr.pendingReview) return 'publish';
+    // The owner's draft review shows first; one Reactor saved and nobody published stays in Publish. @req FR:reactor/queue/groups.review.draft @req FR:reactor/queue/groups.review.publish
+    if (pr.pendingReview) return r?.verdict === 'publish' ? 'publish' : 'draft-review';
     // The AI recommends to wait for the author: no ack needed. @req FR:reactor/queue/groups.review.wait
     if (r?.verdict === 'wait') return 'recommend-wait';
     if (r?.verdict === 'approve') return 'approval';
+    // A publish verdict with no draft review left means the review was published or deleted.
+    if (r?.verdict === 'publish') return 'unreviewed';
     // A verdict outside the set is a request for changes only when the review left blocking comments; else the owner decides. @req FR:reactor/queue/groups.review.unknown
     if (r?.verdict === 'unknown') return blocking(pr, user) ? 'review' : 'decision';
     return r?.verdict ? 'review' : 'unreviewed';
@@ -223,7 +225,7 @@ export function boardGroupOf(pr: QueueFacts, ctx: RuleCtx, s: SavedFor): GroupId
 }
 
 const GROUP_ACTION: Record<GroupId, Action> = {
-  pending: 'wait', publish: 'publish', 'recommend-wait': 'wait', approval: 'approve', unreviewed: 'wait', decision: 'decide', review: 'review', 'live-active': 'validate', live: 'validate', 'autopilot-approved': 'autopilot', 'autopilot-attention': 'autopilot', autopilot: 'autopilot',
+  pending: 'wait', 'draft-review': 'publish', publish: 'publish', 'recommend-wait': 'wait', approval: 'approve', unreviewed: 'wait', decision: 'decide', review: 'review', 'live-active': 'validate', live: 'validate', 'autopilot-approved': 'autopilot', 'autopilot-attention': 'autopilot', autopilot: 'autopilot',
   'autopilot-draft': 'autopilot', 'my-wip': 'wait', 'waiting-wip': 'wait', sweep: 'sweep', paused: 'wait', snoozed: 'wait', changes: 'wait', waiting: 'wait', 'waiting-draft': 'wait', fit: 'wait',
 };
 export const actionOfGroup = (g: GroupId): Action => GROUP_ACTION[g];
@@ -432,7 +434,7 @@ export function groupKey(group: GroupId, pr: QueueFacts, d: RowDetail, s: SavedF
   const t = (x?: string) => Date.parse(x ?? '') || 0;
   switch (group) {
     case 'pending': return [t(s.action?.at ?? s.comment?.at)];
-    case 'publish': case 'recommend-wait': case 'approval': case 'review': case 'unreviewed': case 'changes': case 'waiting': case 'waiting-draft': return [d.lines ?? big];
+    case 'draft-review': case 'publish': case 'recommend-wait': case 'approval': case 'review': case 'unreviewed': case 'changes': case 'waiting': case 'waiting-draft': return [d.lines ?? big];
     case 'live-active': case 'live': return [d.server ? 0 : 1, d.lines ?? big];
     case 'autopilot': case 'autopilot-approved': case 'autopilot-attention': case 'autopilot-draft': return [d.xeLines ?? big, d.lines ?? big];
     case 'sweep': case 'my-wip': case 'waiting-wip': return [t(pr.updatedAt)];

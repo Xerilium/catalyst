@@ -125,6 +125,15 @@ describe('the verdict of a review run', () => {
   });
 });
 
+describe('the snapshot counts Draft review', () => {
+  // @req FR:reactor/sweep-driver/snapshot.counts
+  it('counts the rows of Draft review with the other board groups', () => {
+    const mk = (n: number, group: string) => ({ url: `https://github.com/o/r/pull/${n}`, repo: 'o/r', number: n, title: `T${n}`, action: 'publish', reason: '', minutes: 1, collection: 'C', group, detail: { subject: `T${n}`, draftReview: true } }) as never;
+    const r = rig({ board: () => ({ v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows: [mk(1, 'draft-review'), mk(2, 'draft-review'), mk(3, 'publish')], stalled: 0, hidden: 0 }) });
+    expect(r.driver.view().queue!.counts.groups).toEqual({ 'draft-review': 2, publish: 1 });
+  });
+});
+
 describe('a draft review of the owner', () => {
   // @req FR:reactor/sweep-driver/auto.draft
   it('starts no worklist item for a PR with a draft review, shows the reason on the row, and writes one History entry', async () => {

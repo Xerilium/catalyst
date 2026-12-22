@@ -144,9 +144,17 @@ describe('groups', () => {
   });
   // @req FR:reactor/queue/groups.review.publish
   // @req FR:reactor/queue/groups.review.wait
-  it('puts a saved draft review in Publish draft review, a wait verdict in Waiting on others, and keeps approve and change verdicts in the recommendation groups', () => {
+  it('puts a draft review of the owner in Draft review, one Reactor saved in Publish draft review, a wait verdict in Waiting on others, and keeps approve and change verdicts in the recommendation groups', () => {
     const draft = { url: 'https://github.com/o/r/pull/1#review', body: 'x', comments: [] };
-    expect(groupOf(other({ requested: ['owner'], pendingReview: draft }))).toBe('publish');
+    expect(groupOf(other({ requested: ['owner'], pendingReview: draft }))).toBe('draft-review');
+    const saved = other({ requested: ['owner'], pendingReview: draft });
+    expect(groupOf(saved, ctx({ reports: rep(saved, { verdict: 'publish', state: 'x' }) }))).toBe('publish');
+    // A PR with a draft review leaves Recommend: Approve, Request changes, and the others.
+    expect(groupOf(saved, ctx({ reports: rep(saved, { verdict: 'approve', state: 'x' }) }))).toBe('draft-review');
+    const none2 = other({ requested: ['owner'] });
+    expect(groupOf(none2, ctx({ reports: rep(none2, { verdict: 'publish', state: 'x' }) }))).toBe('unreviewed');
+    expect(GROUP_TREE['grp-review'][0]).toBe('draft-review');
+    expect(NEEDS_ME_GROUPS).toContain('draft-review');
     const p = other({ requested: ['owner'] });
     expect(groupOf(p, ctx({ reports: rep(p, { verdict: 'wait', state: 'x' }) }))).toBe('recommend-wait');
     expect(groupOf(p, ctx({ reports: rep(p, { verdict: 'approve', state: 'x' }) }))).toBe('approval');
@@ -176,7 +184,7 @@ describe('groups', () => {
     expect(unknown(p)).toBe('decision');
     const t = [{ resolved: false, lastAuthor: 'owner', lastBody: 'fix', comments: [{ author: 'owner', body: 'fix' }] }];
     expect(unknown(other({ requested: ['owner'], threads: t }))).toBe('changes');
-    expect(unknown(other({ requested: ['owner'], pendingReview: { url: 'u', body: 'b', comments: [{ path: 'a', body: 'c' }] } }))).toBe('publish');
+    expect(unknown(other({ requested: ['owner'], pendingReview: { url: 'u', body: 'b', comments: [{ path: 'a', body: 'c' }] } }))).toBe('draft-review');
     const rc = [{ author: 'owner', state: 'CHANGES_REQUESTED' }];
     expect(unknown(other({ requested: ['owner'], reviews: rc }))).toBe('review');
   });
@@ -201,8 +209,8 @@ describe('group tree', () => {
   // @req FR:reactor/queue/groups.tree
   // @req FR:reactor/queue/groups.tree.id
   it('fixes the parent of each leaf, so a row carries a leaf id and no parent', () => {
-    expect(GROUP_ORDER).toHaveLength(22);
-    expect(PARENT_ORDER.flatMap((p) => GROUP_TREE[p])).toHaveLength(17);
+    expect(GROUP_ORDER).toHaveLength(23);
+    expect(PARENT_ORDER.flatMap((p) => GROUP_TREE[p])).toHaveLength(18);
     for (const p of PARENT_ORDER) for (const g of GROUP_TREE[p]) expect(parentOf(g)).toBe(p);
     expect(parentOf('paused')).toBe('grp-paused');
     expect(parentOf('snoozed')).toBe('grp-paused');

@@ -42,8 +42,8 @@ export interface Verdicts {
 }
 
 const lc = (k: string) => k.toLowerCase();
-/** The board's word for each verdict. `publish` is no verdict for the board: the saved draft review decides. */
-const BOARD: Record<Verdict | 'unknown', string> = { approve: 'approve', 'request-changes': 'changes', wait: 'wait', escalate: 'escalate', publish: 'unknown', unknown: 'unknown' };
+/** The board's word for each verdict. */
+const BOARD: Record<Verdict | 'unknown', string> = { approve: 'approve', 'request-changes': 'changes', wait: 'wait', escalate: 'escalate', publish: 'publish', unknown: 'unknown' };
 
 export function createVerdicts({ file, now = () => new Date() }: { file?: string; now?: () => Date } = {}): Verdicts {
   const items = new Map<string, Stored>();
@@ -67,7 +67,7 @@ export function createVerdicts({ file, now = () => new Date() }: { file?: string
       const out = new Map<string, PrReport>();
       for (const [k, v] of items) {
         const url = `https://github.com/${k.slice(0, k.indexOf('#'))}/pull/${k.slice(k.indexOf('#') + 1)}`;
-        const ask = v.verdict === 'escalate' ? 'The AI review needs your decision.' : v.verdict === 'unknown' || v.verdict === 'publish' ? `The AI review gave no clear verdict${v.raw ? ` (${v.raw})` : ''}.` : undefined;
+        const ask = v.verdict === 'escalate' ? 'The AI review needs your decision.' : v.verdict === 'unknown' ? `The AI review gave no clear verdict${v.raw ? ` (${v.raw})` : ''}.` : undefined;
         out.set(url, { owner: 'none', state: 'reviewed', verdict: BOARD[v.verdict], headSha: v.headSha, ...(ask ? { ask } : {}) });
       }
       return out;

@@ -12,7 +12,7 @@ export type Action = 'autopilot' | 'publish' | 'approve' | 'signoff' | 'decide' 
  * @req FR:reactor/queue/groups.tree.id
  */
 export const GROUP_ORDER = [
-  'pending', 'publish', 'approval', 'review', 'unreviewed', 'decision', 'live-active', 'live', 'my-wip', 'autopilot-approved', 'autopilot-attention', 'autopilot', 'autopilot-draft',
+  'pending', 'draft-review', 'publish', 'approval', 'review', 'unreviewed', 'decision', 'live-active', 'live', 'my-wip', 'autopilot-approved', 'autopilot-attention', 'autopilot', 'autopilot-draft',
   'sweep', 'paused', 'snoozed', 'waiting', 'changes', 'recommend-wait', 'waiting-wip', 'waiting-draft', 'fit',
 ] as const;
 export type GroupId = (typeof GROUP_ORDER)[number];
@@ -26,7 +26,7 @@ export type ParentId = (typeof PARENT_ORDER)[number];
  * @req FR:reactor/queue/groups.tree
  */
 export const GROUP_TREE: Record<ParentId, readonly GroupId[]> = {
-  'grp-review': ['publish', 'approval', 'review', 'unreviewed'],
+  'grp-review': ['draft-review', 'publish', 'approval', 'review', 'unreviewed'],
   'grp-live': ['live-active', 'live'],
   'grp-needs-autopilot': ['autopilot-approved', 'autopilot-attention', 'autopilot', 'autopilot-draft'],
   'grp-paused': ['paused', 'snoozed'],
@@ -47,7 +47,7 @@ export type QueuedSub = (typeof QUEUED_SUBS)[number];
  * @req FR:reactor/board-page/filter.needs.groups
  * @req FR:reactor/queue/groups.tree.needs
  */
-export const NEEDS_ME_GROUPS: readonly GroupId[] = ['publish', 'approval', 'review', 'decision', 'live-active', 'live', 'autopilot-approved', 'autopilot-attention', 'autopilot', 'autopilot-draft'];
+export const NEEDS_ME_GROUPS: readonly GroupId[] = ['draft-review', 'publish', 'approval', 'review', 'decision', 'live-active', 'live', 'autopilot-approved', 'autopilot-attention', 'autopilot', 'autopilot-draft'];
 /** True when the group is a Needs me group. */
 export const isNeedsMe = (g: GroupId | undefined): boolean => !!g && NEEDS_ME_GROUPS.includes(g);
 
