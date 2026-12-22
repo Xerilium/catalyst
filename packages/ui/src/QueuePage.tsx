@@ -705,11 +705,11 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     <GroupSection key={g.id} id={g.id} parent={!sub} sub={sub} title={title} count={queuedCount(g.rows.filter((r) => !r.detail?.queued?.idle).length)} isOpen={isOpen(ps.open ?? {}, g.id, layout)}
       onToggle={() => navPatch({ open: { ...ps.open, [g.id]: !isOpen(ps.open ?? {}, g.id, layout) } })}>
       {QUEUED_SUBS.map((s) => {
-        const rows = g.rows.filter((r) => (r.detail?.queued?.sub ?? 'queued') === s);
+        const rows = g.rows.filter((r) => (r.detail?.queued?.sub ?? 'update') === s);
         if (rows.length === 0) return null;
         const id = `pending:${s}` as GroupId;
         const open = ps.open?.[id] ?? true;
-        return <GroupSection key={id} id={id} sub noInfo title={S[`qsub_${s}` as 'qsub_queued']} count={rows.filter((r) => !r.detail?.queued?.idle).length} note={s === 'wip' ? staleNote({ id: 'my-wip', rows }) : idleNote(rows)} quiet isOpen={open} onToggle={() => navPatch({ open: { ...ps.open, [id]: !open } })}>{rowsOf('pending', rows)}</GroupSection>;
+        return <GroupSection key={id} id={id} sub noInfo={s === 'wip'} desc={s === 'wip' ? undefined : S[`qdesc_${s}` as 'qdesc_review']} title={S[`qsub_${s}` as 'qsub_review']} count={rows.filter((r) => !r.detail?.queued?.idle).length} note={s === 'wip' ? staleNote({ id: 'my-wip', rows }) : idleNote(rows)} quiet isOpen={open} onToggle={() => navPatch({ open: { ...ps.open, [id]: !open } })}>{rowsOf('pending', rows)}</GroupSection>;
       })}
     </GroupSection>
   );

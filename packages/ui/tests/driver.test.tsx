@@ -1905,25 +1905,63 @@ describe('board states are not queued work', () => {
 
 describe('Queued for AI subgroups', () => {
   const q = (sub: string, why?: string) => ({ queued: { sub, ...(why ? { why } : {}) } }) as never;
+  // The info balloon of a subgroup: its own one-line description.
   /** @req FR:reactor/board-page/open.groups.pending.subs */
-  it('orders the rows into Running now, Checking PRs, Queued, Next up, and Waiting for CI, with the reason on a waiting row', async () => {
+  it('orders the rows into Running now, Refreshing PR status, Reviews, Updates, and Waiting for CI, each with an info balloon, and hides an empty one', async () => {
     history.replaceState(null, '', '#/');
-    const rows = [mk(1, 'pending', q('wait-ci', 'waits for a free session')), mk(2, 'pending', q('running')), mk(3, 'pending', q('queued')), mk(4, 'pending', q('next')), mk(5, 'pending', q('checking'))];
+    const rows = [mk(1, 'pending', q('wait-ci', 'Waiting for CI')), mk(2, 'pending', q('running')), mk(3, 'pending', q('update')), mk(4, 'pending', q('review')), mk(5, 'pending', q('checking'))];
     const r = rig(rows, { open: { pending: true } }, {}, drive().host as never);
     render(<QueuePage host={r.h} now={() => NOW} />);
     await ready();
     const sec = await screen.findByRole('region', { name: /Queued for AI/ });
     const subs = [...sec.querySelectorAll('section[data-sub]')];
-    expect(subs.map((s) => s.getAttribute('aria-label'))).toEqual(['Running now', 'Checking PRs', 'Queued', 'Next up', 'Waiting for CI']);
-    // Real subgroups: a toggle with a count, like the other subgroups.
+    expect(subs.map((s) => s.getAttribute('aria-label'))).toEqual(['Running now', 'Refreshing PR status', 'Reviews', 'Updates', 'Waiting for CI']);
+    for (const k of ['review', 'update', 'checking'] as const) expect((S as Record<string, string>)[`qdesc_${k}`]!.split(/\s+/).length).toBeLessThan(15);
+    expect(S.qdesc_review).toBe('The AI reviews each PR when a session is free.');
+    expect(S.qdesc_checking).toBe('Reactor re-reads each PR to decide what is next. No AI session.');
+    expect(within(subs[2] as HTMLElement).getByRole('button', { name: 'About this group' })).toBeTruthy();
     const user = userEvent.setup();
     const waiting = within(subs[4] as HTMLElement).getByRole('button', { name: /Waiting for CI/ });
     expect(waiting).toHaveAttribute('aria-expanded', 'true');
-    expect(waiting.textContent).toContain('1');
     await user.click(waiting);
     expect(waiting).toHaveAttribute('aria-expanded', 'false');
     await user.click(waiting);
-    expect(sec.textContent).toContain('waits for a free session');
+    expect(sec.textContent).toContain('Waiting for CI');
+  });
+  /** @req FR:reactor/board-page/open.rows.queued.tags */
+  it('tags a queued row with who asked, the Autopilot mark, and its place in the order for Reviews and Updates only', async () => {
+    history.replaceState(null, '', '#/');
+    const rows = [
+      mk(1, 'pending', { queued: { sub: 'review', rank: 1, origin: 'asked' } } as never),
+      mk(2, 'pending', { queued: { sub: 'update', rank: 2, origin: 'auto', autopilot: true, approved: true } } as never),
+      mk(3, 'pending', { queued: { sub: 'update', rank: 3, origin: 'auto', autopilot: true, approved: false } } as never),
+      mk(4, 'pending', { queued: { sub: 'wait-ci', origin: 'auto', why: 'Waiting for CI' } } as never),
+    ];
+    const r = rig(rows, { open: { pending: true } }, {}, drive().host as never);
+    render(<QueuePage host={r.h} now={() => NOW} />);
+    await ready();
+    const rowOf = (n: number) => document.querySelector(`li[data-key="acme/app#${n}"]`) as HTMLElement;
+    expect(rowOf(1)).toHaveTextContent('You asked');
+    expect(rowOf(1).querySelector('.rx-rank')!.textContent).toBe('#1');
+    expect(rowOf(2)).toHaveTextContent('Found by Auto-sweep');
+    expect(rowOf(2)).toHaveTextContent('Autopilot approved');
+    expect(rowOf(3)).toHaveTextContent('Autopilot not approved');
+    expect(rowOf(3).querySelector('.rx-rank')!.textContent).toBe('#3');
+    expect(rowOf(4).querySelector('.rx-rank')).toBeNull();
+    expect([...document.querySelectorAll('section[data-group-id="pending:update"] li[data-key]')].map((l) => l.getAttribute('data-key'))).toEqual(['acme/app#2', 'acme/app#3']);
+  });
+  /** @req FR:reactor/sweep-driver/gauge.popover.queue */
+  it('lists the next three by rank under the Queue line of the flyout', async () => {
+    history.replaceState(null, '', '#/');
+    const user = userEvent.setup();
+    const items = [4, 2, 5, 1, 3].map((n) => ({ key: `acme/app#${n}`, kind: 'review', source: 'request', state: 'waiting', rank: n }));
+    const v = view({ queue: { at: new Date(NOW).toISOString(), totals: { inProgress: 0, pending: 5, watching: 0, total: 5 }, counts: { running: 0, runningAi: 0, queuedRequests: 0, worklist: 0, parked: 0, groups: {} }, items, sweepActive: [] } } as never);
+    const r = rig([mk(1, 'approval')], {}, {}, drive(v).host as never);
+    render(<QueuePage host={r.h} now={() => NOW} />);
+    await ready();
+    await user.click(await ring());
+    const q = within(await screen.findByRole('dialog')).getByRole('region', { name: 'Queue' });
+    expect([...q.querySelectorAll('li')].map((l) => l.textContent)).toEqual(['1 app #1', '2 app #2', '3 app #3']);
   });
   /** @req FR:reactor/board-page/open.groups.pending.wip */
   it('shows the WIP note on a WIP row', async () => {
@@ -2084,12 +2122,12 @@ describe('the counts of Queued for AI', () => {
   /** @req FR:reactor/board-page/open.groups.pending.counts */
   it('counts watching rows apart: the header and subgroup counts exclude them, dim them, and say how many watch', async () => {
     history.replaceState(null, '', '#/');
-    const rows = [mk(1, 'pending', { queued: { sub: 'auto-approved' } } as never), mk(2, 'pending', { queued: { sub: 'auto-approved', idle: true, why: 'Waiting for CI' } } as never), mk(3, 'pending', { queued: { sub: 'auto-approved', idle: true, why: 'Waiting for review' } } as never)];
+    const rows = [mk(1, 'pending', { queued: { sub: 'update' } } as never), mk(2, 'pending', { queued: { sub: 'update', idle: true, why: 'Waiting for CI' } } as never), mk(3, 'pending', { queued: { sub: 'update', idle: true, why: 'Waiting for review' } } as never)];
     const d = drive(view({ queue: { at: new Date(NOW).toISOString(), totals: { inProgress: 0, pending: 1, total: 1 }, counts: { running: 0, runningAi: 0, queuedRequests: 0, worklist: 0, parked: 0, groups: {} }, items: [], sweepActive: [] } } as never));
-    const r = rig(rows, { open: { pending: true, 'pending:auto-approved': true } }, {}, d.host as never);
+    const r = rig(rows, { open: { pending: true, 'pending:update': true } }, {}, d.host as never);
     render(<QueuePage host={r.h} now={() => NOW} />);
     await ready();
-    const sub = document.querySelector('section[data-group-id="pending:auto-approved"]')!;
+    const sub = document.querySelector('section[data-group-id="pending:update"]')!;
     expect(sub.querySelector('.rx-gc')!.textContent).toBe('1');
     expect(sub.querySelector('.rx-gn')!.textContent).toBe('· 2 watching');
     expect(sub.querySelectorAll('li[data-idle]')).toHaveLength(2);

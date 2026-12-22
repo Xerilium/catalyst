@@ -459,7 +459,7 @@ export function CapacityGauge({ place = 'rail', driver, rows = [], monitoringOn,
                   <Servers list={servers} onOpen={openServer} onMonitoring={() => toMonitoring('activity')} />
                   {local.length > 0 && <Group title={S.capLocal} figure={String(local.length)} runs={local} onOpen={openPr} />}
                   {cloud.length > 0 && <Group title={S.capCloud} figure={String(cloud.length)} runs={cloud} onOpen={openPr} />}
-                  <section className="rx-sesb rx-sesq" aria-label={S.capQueue}><div className="rx-sesh"><span>{S.capQueue}</span><span className="rx-m">{queueTotals(view, active.length).queued}</span></div></section>
+                  <section className="rx-sesb rx-sesq" aria-label={S.capQueue}><div className="rx-sesh"><span>{S.capQueue}</span><span className="rx-m">{queueTotals(view, active.length).queued}</span></div>{nextThree(view).length > 0 && <ol className="rx-nextq">{nextThree(view).map((i) => <li key={i.key}><span className="rx-m">{i.rank}</span> {i.repo} #{i.pr}</li>)}</ol>}</section>
                   <div className="rx-kpib" onClick={() => toMonitoring()}>
                     <div className="rx-kpig">
                       <Kpi kind="sessions" meter={sessionsKpi} />
@@ -476,4 +476,18 @@ export function CapacityGauge({ place = 'rail', driver, rows = [], monitoringOn,
       {driver.autoRun.sheet}
     </>
   );
+}
+
+/**
+ * The next three waiting items by their place in the processing order, for the Queue line of the flyout.
+ * @req FR:reactor/sweep-driver/gauge.popover.queue
+ */
+function nextThree(view: DriverView): { key: string; rank: number; repo: string; pr: string }[] {
+  const out: { key: string; rank: number; repo: string; pr: string }[] = [];
+  for (const i of view.queue?.items ?? []) {
+    if (i.state !== 'waiting' || i.rank === undefined) continue;
+    const [repo = '', pr = ''] = i.key.split('#');
+    out.push({ key: i.key, rank: i.rank, repo: repoName(repo), pr });
+  }
+  return out.sort((a, b) => a.rank - b.rank).slice(0, 3);
 }

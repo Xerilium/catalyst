@@ -304,7 +304,7 @@ describe('type', () => {
 describe('the group names of the host tree', () => {
   /** @req FR:reactor/board-page/open.groups.titles */
   it('names the subgroups of Queued for AI, and the groups of drafts, recommendations, and WIP', () => {
-    expect(QUEUED_SUBS.map((s) => S[`qsub_${s}` as 'qsub_queued'])).toEqual(['Running now', 'Checking PRs', 'Queued', 'Author replied', 'Next up', 'WIP', 'Autopilot · Approved', 'Autopilot · Needs attention', 'Waiting for CI']);
+    expect(QUEUED_SUBS.map((s) => S[`qsub_${s}` as 'qsub_review'])).toEqual(['Running now', 'Refreshing PR status', 'Reviews', 'Updates', 'Waiting for CI', 'WIP']);
     expect(['draft-review', 'publish', 'approval', 'review', 'unreviewed', 'my-wip', 'recommend-wait', 'waiting-wip'].map((g) => groupTitle(g as never))).toEqual(['Draft review', 'Publish draft review', 'Recommend: Approve', 'Recommend: Request changes', 'Not reviewed', '🚧 My WIP', 'Recommend: Wait for changes', 'WIP']);
   });
 });

@@ -751,6 +751,8 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-why { color: var(--gen-color-text-secondary); }
 
 /* The subheadings of Queued for AI, and the reason on a row. @req FR:reactor/board-page/open.groups.pending.subs */
+.rx-rank { font-size: var(--gen-type-caption1-size); color: var(--gen-color-text-secondary); font-variant-numeric: tabular-nums; }
+.rx-qtag { font-size: var(--gen-type-caption1-size); color: var(--gen-color-text-secondary); white-space: nowrap; }
 .rx-qwhy { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--gen-type-caption1-size); color: var(--gen-color-text-secondary); }
 
 /* The nav toggle sits at the same height in the nav header and in the top bar: the rail starts at the top, and the header row centers it. @req FR:reactor/board-page/look.header.nav.center */
@@ -772,3 +774,5 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-tc[data-warn] { background: var(--gen-color-status-warning-bg); color: var(--gen-color-status-warning-fg); }
 .rx-row[data-idle] .rx-rl, .rx-row[data-idle] .rx-bt { color: var(--gen-color-text-secondary); }
 .rx-gn[data-quiet] { color: var(--gen-color-text-secondary); font-weight: var(--gen-type-weight-regular); }
+.rx-nextq { margin: 4px 0 0; padding: 0; list-style: none; font-size: var(--gen-type-caption1-size); color: var(--gen-color-text-secondary); }
+.rx-nextq li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
