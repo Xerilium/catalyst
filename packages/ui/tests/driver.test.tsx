@@ -2055,3 +2055,32 @@ describe('an idle Autopilot PR in Queued for AI', () => {
     expect((await screen.findByText('waiting for a change')).getAttribute('data-idle')).toBe('true');
   });
 });
+
+describe('the counts of Queued for AI', () => {
+  const at = new Date(NOW).toISOString();
+  const rows = () => [
+    ...[1, 2, 3, 4, 5, 6, 7].map((n) => mk(n, 'pending', { queued: { sub: 'checking' } } as never)),
+    mk(8, 'pending', { queued: { sub: 'auto-approved', idle: true } } as never),
+    ...Array.from({ length: 20 }, (_, i) => mk(20 + i, 'pending', { queued: { sub: 'auto-attention', idle: true } } as never)),
+  ];
+  const queue = { at, totals: { inProgress: 3, pending: 4, total: 7 }, counts: { running: 3, runningAi: 0, queuedRequests: 0, worklist: 0, parked: 0, groups: {} }, items: [1, 2, 3].map((n) => ({ key: `acme/app#${n}`, kind: 'status', source: 'check', state: 'running' })), sweepActive: [] };
+  /** @req FR:reactor/board-page/open.groups.pending.counts */
+  it('counts the pending items like the nav: no idle PR and no running check, with idle rows kept and dimmed in their subgroup', async () => {
+    history.replaceState(null, '', '#/');
+    const v = view({ queue, flyout: { nav: { active: 3, queued: 4 } } } as never);
+    const d = drive(v);
+    const r = rig(rows(), { open: { pending: true, 'pending:auto-approved': true, 'pending:auto-attention': true, 'pending:checking': true } }, {}, d.host as never);
+    render(<QueuePage host={r.h} now={() => NOW} />);
+    await ready();
+    expect(queueTotals(v, 0).queued).toBe(4);
+    const head = (await screen.findAllByRole('button')).find((b) => b.getAttribute('data-group') === 'pending')!;
+    expect(head.querySelector('.rx-gc')!.textContent).toBe(String(queueTotals(v, 0).queued));
+    const att = document.querySelector('section[data-group-id="pending:auto-attention"]')!;
+    expect(att.querySelector('.rx-gc')!.textContent).toBe('0');
+    expect(att.querySelector('.rx-gn')!.textContent).toContain('20 waiting for a change');
+    expect(att.querySelectorAll('li[data-idle]')).toHaveLength(20);
+    const chk = document.querySelector('section[data-group-id="pending:checking"]')!;
+    expect(chk.querySelector('.rx-gc')!.textContent).toBe('4');
+    expect(chk.querySelector('.rx-gn')).toBeNull();
+  });
+});

@@ -474,7 +474,7 @@ export function BoardRow({ row, group, now, open, active, tabbable, viewed, expa
   };
   return (
     <li className="rx-row" data-key={`${row.repo}#${row.number}`} tabIndex={tabbable ? 0 : -1} data-more={more || undefined} data-open={(more && expanded) || undefined} data-active={active || undefined} data-draft={d?.draft || undefined}
-      aria-current={active ? 'true' : undefined} data-viewed={viewed} aria-description={viewed === 'updated' ? S.rowUpdated : undefined} onClick={onRow}>
+      aria-current={active ? 'true' : undefined} data-viewed={viewed} data-idle={(group === 'pending' && d?.queued?.idle) || undefined} aria-description={viewed === 'updated' ? S.rowUpdated : undefined} onClick={onRow}>
       <div className="rx-rl" title={viewed === 'updated' ? S.rowUpdated : undefined}>
         <span data-cell="chevron">{more && <Button size="small" appearance="transparent" className="rx-chev" data-open={expanded || undefined} aria-label={S.toggle} title={S.details} aria-expanded={expanded} aria-controls={detailId(row)} icon={<ChevronRight16Regular />} onClick={onToggle} />}</span>
         <span data-cell="repo" role="img" aria-label={repo} title={repo}><RepoIcon value={emojiOf(row)} /></span>
@@ -538,7 +538,7 @@ function GroupInfo({ id }: { id: GroupId | ParentId }) {
  * @req FR:reactor/board-page/look.motion.collapse
  * @req FR:reactor/board-page/open.groups.info
  */
-export function GroupSection({ note, noInfo, id, count, isOpen, onToggle, title, sub, parent, needs, children }: { /** Warning text after the count. */ note?: string; /** Shows no info balloon: the subgroup has no guide entry. */ noInfo?: boolean; id: GroupId | ParentId; count: number; isOpen: boolean; onToggle: () => void; title?: string; sub?: boolean; parent?: boolean; needs?: boolean; children: ReactNode }) {
+export function GroupSection({ note, quiet, noInfo, id, count, isOpen, onToggle, title, sub, parent, needs, children }: { /** Warning text after the count. */ note?: string; /** The note is plain secondary text, not a warning. */ quiet?: boolean; /** Shows no info balloon: the subgroup has no guide entry. */ noInfo?: boolean; id: GroupId | ParentId; count: number; isOpen: boolean; onToggle: () => void; title?: string; sub?: boolean; parent?: boolean; needs?: boolean; children: ReactNode }) {
   const [closing, setClosing] = useState(false);
   const [was, setWas] = useState(isOpen);
   // A group that closes keeps its rows until the fade out ends; reduced motion removes them at once.
@@ -555,7 +555,7 @@ export function GroupSection({ note, noInfo, id, count, isOpen, onToggle, title,
       {/* A click in the free part of the line toggles too; the keyboard uses the toggle. */}
       <H className="rx-gt" onClick={(e) => { if (e.target === e.currentTarget) onToggle(); }}>
         <Button appearance="transparent" className="rx-gh" data-group={id} aria-expanded={isOpen} aria-controls={`rx-gb-${id}`} icon={<ChevronRight16Regular className="rx-gchev" data-open={isOpen || undefined} />} onClick={onToggle}>
-          <Emo text={name} /><span className="rx-gc">{count}</span>{note && <span className="rx-gn">{note}</span>}
+          <Emo text={name} /><span className="rx-gc">{count}</span>{note && <span className="rx-gn" data-quiet={quiet || undefined}>{note}</span>}
         </Button>
         {!noInfo && <GroupInfo id={id} />}
       </H>

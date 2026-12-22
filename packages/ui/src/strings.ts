@@ -338,6 +338,7 @@ export const EN = {
   dWip: 'WIP label',
   wipAge: 'WIP {{age}}',
   wipStaleTip: 'The WIP label is over 24 hours old',
+  groupIdle: '· {{n}} waiting for a change',
   groupStale: '{{n}} stale',
   dWipText: 'WIP label added {{age}} ago',
   dFailed: 'Failed',

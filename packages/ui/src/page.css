@@ -764,3 +764,5 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-srvs .rx-sesh { align-items: center; }
 .rx-srvc { min-width: 0; padding: 0; }
 .rx-sesq .rx-sesh { margin-bottom: 0; }
+.rx-row[data-idle] .rx-rl, .rx-row[data-idle] .rx-bt { color: var(--gen-color-text-secondary); }
+.rx-gn[data-quiet] { color: var(--gen-color-text-secondary); font-weight: var(--gen-type-weight-regular); }
