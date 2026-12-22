@@ -152,7 +152,7 @@ describe('groups', () => {
     // A PR with a draft review leaves Recommend: Approve, Request changes, and the others.
     expect(groupOf(saved, ctx({ reports: rep(saved, { verdict: 'approve', state: 'x' }) }))).toBe('draft-review');
     const none2 = other({ requested: ['owner'] });
-    expect(groupOf(none2, ctx({ reports: rep(none2, { verdict: 'publish', state: 'x' }) }))).toBe('unreviewed');
+    expect(groupOf(none2, ctx({ reports: rep(none2, { verdict: 'publish', state: 'x' }) }))).toBe('changes');
     expect(GROUP_TREE['grp-review'][0]).toBe('draft-review');
     expect(NEEDS_ME_GROUPS).toContain('draft-review');
     const p = other({ requested: ['owner'] });

@@ -24,6 +24,20 @@ describe('what counts as a change', () => {
     expect(changedSince(up.mark!, row({ head: 'abc', talk: 2, blockers: { conflict: true }, updatedAt: '2026-12-01T00:00:00Z' }), 3).changed).toBe(true);
     expect(changedSince(empty, row({ head: 'abc', talk: 2, updatedAt: '2026-12-02T00:00:00Z' }), 2)).toEqual({ changed: true });
   });
+  // @req FR:reactor/sweep-driver/auto.noverdict
+  it('counts a handled PR in Not reviewed with no verdict as changed once for each head commit, and never twice for the same head', () => {
+    const r = (d: Record<string, unknown>) => ({ ...row({ head: 'h1', talk: 1, ...d }), group: 'unreviewed' as const });
+    const m = { end: 1, fp: activityOf(r({}))! };
+    const first = changedSince(m, r({}), 2);
+    expect(first).toEqual({ changed: true, mark: { ...m, nv: 'h1' } });
+    // The run that follows ends with no verdict again: the same head does not run again.
+    expect(changedSince(first.mark!, r({}), 3).changed).toBe(false);
+    // A new head is a change by itself, and a verdict ends the rule.
+    expect(changedSince(first.mark!, r({ head: 'h2' }), 3).changed).toBe(true);
+    expect(changedSince(m, r({ verdict: 'approve' }), 2).changed).toBe(false);
+    // Other groups are not touched.
+    expect(changedSince(m, { ...r({}), group: 'sweep' as const }, 2).changed).toBe(false);
+  });
   // @req FR:reactor/sweep-driver/auto.handled.labels
   it('reads a mark saved before labels counted as the same PR when its other parts are the same', () => {
     const old = { end: 1, fp: JSON.stringify(['abc', 2, {}]) };

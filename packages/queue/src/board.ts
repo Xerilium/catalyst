@@ -199,8 +199,8 @@ export function boardGroupOf(pr: QueueFacts, ctx: RuleCtx, s: SavedFor): GroupId
     // The AI recommends to wait for the author: no ack needed. @req FR:reactor/queue/groups.review.wait
     if (r?.verdict === 'wait') return 'recommend-wait';
     if (r?.verdict === 'approve') return 'approval';
-    // A publish verdict with no draft review left means the review was published or deleted.
-    if (r?.verdict === 'publish') return 'unreviewed';
+    // A publish verdict with no draft review left means the review was published or deleted: the PR waits for its author. @req FR:reactor/queue/groups.review.published
+    if (r?.verdict === 'publish') return 'changes';
     // A verdict outside the set is a request for changes only when the review left blocking comments; else the owner decides. @req FR:reactor/queue/groups.review.unknown
     if (r?.verdict === 'unknown') return blocking(pr, user) ? 'review' : 'decision';
     return r?.verdict ? 'review' : 'unreviewed';

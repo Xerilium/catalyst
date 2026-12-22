@@ -42,6 +42,29 @@ function rig(opts: { values?: Record<string, string>; rows?: QueueRow[]; file?: 
   };
 }
 
+describe('Not reviewed is queued for a review', () => {
+  // @req FR:reactor/sweep-driver/auto.noverdict
+  it('queues a handled PR that has no verdict for one more review, and keeps the first review of a PR with no mark', async () => {
+    const r = rig({ rows: [row(1, 'unreviewed', '2026-12-17T09:00:00Z', { head: 'h1', talk: 1 }), row(2, 'unreviewed', '2026-12-17T09:00:00Z', { head: 'h2', talk: 1 })] });
+    const board = () => [row(1, 'unreviewed', '2026-12-17T09:00:00Z', { head: 'h1', talk: 1 }), row(2, 'unreviewed', '2026-12-17T09:00:00Z', { head: 'h2', talk: 1 })];
+    r.s.handled!('o/r#1');
+    r.advance(60_000);
+    r.setBoard(board(), new Date(r.now()).toISOString());
+    r.s.observe!();
+    // A look: #1 was handled with no verdict and gets one more review; #2 has no mark and gets its first.
+    expect((await r.s.tick()).sort()).toEqual(['o/r#1', 'o/r#2']);
+    r.run('o/r#1');
+    r.s.handled!('o/r#1');
+    r.advance(2 * 60 * 60_000);
+    r.setBoard(board(), new Date(r.now()).toISOString());
+    r.s.observe!();
+    r.advance(2 * 60 * 60_000);
+    r.setBoard(board(), new Date(r.now()).toISOString());
+    // The run left no verdict again, and the head is the same: it does not run a third time.
+    expect(await r.s.tick()).not.toContain('o/r#1');
+  });
+});
+
 describe('Auto-sweep and a draft review', () => {
   // @req FR:reactor/sweep-driver/auto.draft
   it('never queues an action for a PR with a draft review of the owner, drops its worklist item, and logs the reason once', async () => {
@@ -133,19 +156,19 @@ describe('Auto-sweep', () => {
    * @req FR:reactor/sweep-driver/auto.handled.any
    */
   it('adds a handled PR again only for a new commit, review, or comment, never for a new label, and the run itself is no change', async () => {
-    const r = rig({ rows: [row(1, 'sweep', '2026-12-17T09:00:00Z', { head: 'a1', talk: 2 }), row(4, 'unreviewed', '2026-12-17T09:00:00Z', { head: 'c1', talk: 0 })] });
+    const r = rig({ rows: [row(1, 'sweep', '2026-12-17T09:00:00Z', { head: 'a1', talk: 2 }), row(4, 'sweep', '2026-12-17T09:00:00Z', { head: 'c1', talk: 0 })] });
     expect(await r.s.tick()).toEqual(['o/r#1', 'o/r#4']);
     for (const k of ['o/r#1', 'o/r#4']) { r.s.started(k); r.s.ended(k, 'done'); r.s.handled!(k); }
     // The first read after the runs shows their own commit and review: that is the baseline.
     r.advance(60_000);
-    r.setBoard([row(1, 'sweep', '2026-12-17T10:01:00Z', { head: 'a2', talk: 3 }), row(4, 'unreviewed', '2026-12-17T10:01:00Z', { head: 'c1', talk: 1 })], new Date(r.now()).toISOString());
+    r.setBoard([row(1, 'sweep', '2026-12-17T10:01:00Z', { head: 'a2', talk: 3 }), row(4, 'sweep', '2026-12-17T10:01:00Z', { head: 'c1', talk: 1 })], new Date(r.now()).toISOString());
     r.s.observe!();
     r.advance(COOLDOWN_MS);
     // A new label moves the update time only.
-    r.setBoard([row(1, 'sweep', '2026-12-17T11:00:00Z', { head: 'a2', talk: 3 }), row(4, 'unreviewed', '2026-12-17T11:00:00Z', { head: 'c1', talk: 1 })], new Date(r.now()).toISOString());
+    r.setBoard([row(1, 'sweep', '2026-12-17T11:00:00Z', { head: 'a2', talk: 3 }), row(4, 'sweep', '2026-12-17T11:00:00Z', { head: 'c1', talk: 1 })], new Date(r.now()).toISOString());
     expect(await r.s.tick()).toEqual([]);
     // A new comment on #4 brings it back; #1 stays out.
-    r.setBoard([row(1, 'sweep', '2026-12-17T11:00:00Z', { head: 'a2', talk: 3 }), row(4, 'unreviewed', '2026-12-17T11:05:00Z', { head: 'c1', talk: 2 })], new Date(r.now()).toISOString());
+    r.setBoard([row(1, 'sweep', '2026-12-17T11:00:00Z', { head: 'a2', talk: 3 }), row(4, 'autopilot', '2026-12-17T11:05:00Z', { head: 'c1', talk: 2 })], new Date(r.now()).toISOString());
     expect(await r.s.tick()).toEqual(['o/r#4']);
   });
   // @req FR:reactor/sweep-driver/auto.handled.keep

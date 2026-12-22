@@ -4,7 +4,7 @@
 import type { QueueRow } from '@xerilium/catalyst-queue/schema';
 
 /** The end of the last run (ms), and the activity and update time the first board read after it showed. */
-export interface HandledMark { end: number; fp?: string; upd?: string }
+export interface HandledMark { end: number; fp?: string; upd?: string; /** The head commit a PR with no verdict was reviewed again for. @req FR:reactor/sweep-driver/auto.noverdict */ nv?: string }
 
 /**
  * What a run can act on: the head commit, the reviews and comments, the blockers, and the labels the decision logic reads (Autopilot, Paused, WIP, `Needs:`). A display label leaves it the same.
@@ -36,6 +36,9 @@ const sameFp = (saved: string, now: string): boolean => {
  */
 export function changedSince(m: HandledMark, r: QueueRow, boardAt: number): { changed: boolean; mark?: HandledMark } {
   const upd = r.detail?.updatedAt;
+  // A PR in Not reviewed with no verdict is reviewed once more for each head commit, so the review leaves a verdict. @req FR:reactor/sweep-driver/auto.noverdict
+  const head = r.detail?.head;
+  if (m.fp !== undefined && r.group === 'unreviewed' && !r.detail?.verdict && head && m.nv !== head) return { changed: true, mark: { ...m, nv: head } };
   if (m.fp === undefined) {
     if (!(boardAt > m.end)) return { changed: false };
     return { changed: false, mark: { ...m, fp: activityOf(r) ?? '', ...(upd ? { upd } : {}) } };
