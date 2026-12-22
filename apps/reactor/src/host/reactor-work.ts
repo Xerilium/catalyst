@@ -4,7 +4,7 @@
  * @req FR:reactor/queue/groups.pending.reactor
  * @req FR:reactor/queue/groups.pending.sub
  */
-import { QUEUED_SUBS, type QueueList, type QueuedSub } from '@xerilium/catalyst-queue/schema';
+import { QUEUED_SUBS, autopilotSub, type QueueList, type QueuedSub } from '@xerilium/catalyst-queue/schema';
 
 /** One piece of work Reactor does or will do on a PR. */
 export interface ReactorWork { key: string; sub?: QueuedSub; kind?: string; why?: string; /** True when the PR starts only after a change outside Reactor. */ idle?: boolean; /** An author reply the owner must decide: the reason. */ escalate?: string }
@@ -33,10 +33,12 @@ export function withReactorWork(list: QueueList, work: ReactorWork[]): QueueList
     // An author reply the AI cannot handle, or handled with no answer, goes to Needs decision, so the owner never misses it. @req FR:reactor/queue/groups.changes.replied
     const why = escalated.get(key);
     if (!w && r.detail?.authorReplied && r.group === 'changes') { changed = true; return { ...r, group: 'decision' as const, detail: { ...(r.detail ?? {}), ask: why ?? 'The author replied and nobody answered.', tag: 'Decide' } as NonNullable<typeof r.detail> }; }
+    // An Autopilot PR that waits on a reviewer, and that Reactor starts nothing on, waits on others. @req FR:reactor/queue/groups.others.review
+    if (r.group === 'sweep' && r.detail?.waitingReview && (!w || w.idle)) { changed = true; return { ...r, group: 'waiting-review' as const }; }
     // Reactor's own agents add the WIP label: a PR with the label that Reactor holds shows in Queued for AI > WIP. @req FR:reactor/queue/groups.pending.wip
     if (w) return queued(r, { sub: r.detail?.wip ? 'wip' : w.sub!, ...(w.kind ? { kind: w.kind } : {}), ...(w.why ? { why: w.why } : {}), ...(w.idle ? { idle: true } : {}) });
     // An Autopilot PR that Reactor holds no work on yet still waits in Queued for AI > Autopilot. @req FR:reactor/queue/groups.pending.autopilot
-    if (r.group === 'sweep') return queued(r, { sub: 'autopilot' });
+    if (r.group === 'sweep') return queued(r, { sub: autopilotSub(r) });
     // The WIP label of the owner's PR with no run of Reactor and no agent session: the row says why it stays. @req FR:reactor/queue/groups.pending.reactor
     if (r.group === 'my-wip' && r.detail?.wip && !r.detail.agent) { changed = true; return { ...r, detail: { ...(r.detail ?? {}), wipNote: WIP_NOTE } as NonNullable<typeof r.detail> }; }
     return r;

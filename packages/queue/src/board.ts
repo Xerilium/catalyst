@@ -226,7 +226,7 @@ export function boardGroupOf(pr: QueueFacts, ctx: RuleCtx, s: SavedFor): GroupId
 
 const GROUP_ACTION: Record<GroupId, Action> = {
   pinned: 'wait', pending: 'wait', 'draft-review': 'publish', publish: 'publish', 'recommend-wait': 'wait', approval: 'approve', unreviewed: 'wait', decision: 'decide', review: 'review', 'live-active': 'validate', live: 'validate', 'autopilot-approved': 'autopilot', 'autopilot-attention': 'autopilot', autopilot: 'autopilot',
-  'autopilot-draft': 'autopilot', 'my-wip': 'wait', 'waiting-wip': 'wait', sweep: 'sweep', paused: 'wait', snoozed: 'wait', changes: 'wait', waiting: 'wait', 'waiting-draft': 'wait', fit: 'wait',
+  'autopilot-draft': 'autopilot', 'my-wip': 'wait', 'waiting-wip': 'wait', sweep: 'sweep', paused: 'wait', snoozed: 'wait', changes: 'wait', waiting: 'wait', 'waiting-review': 'wait', 'waiting-draft': 'wait', fit: 'wait',
 };
 export const actionOfGroup = (g: GroupId): Action => GROUP_ACTION[g];
 
@@ -366,6 +366,9 @@ const some = <T extends object>(o: T): Partial<T> => Object.fromEntries(Object.e
  * @req FR:reactor/queue/overlay.eta
  * @req FR:reactor/queue/rows.stalled
  */
+/** The PR is approved: GitHub's decision, or an approval and no request for changes when GitHub gives none. */
+const approvedOf = (pr: QueueFacts): boolean => pr.reviewDecision ? pr.reviewDecision === 'APPROVED' : pr.reviews.some((v) => v.state === 'APPROVED') && !pr.reviews.some((v) => v.state === 'CHANGES_REQUESTED');
+
 export function detailOf(pr: QueueFacts, ctx: RuleCtx, group: GroupId, s: SavedFor): RowDetail {
   const r = reportOf(pr, ctx);
   const st = stateOf(pr, ctx);
@@ -395,6 +398,8 @@ export function detailOf(pr: QueueFacts, ctx: RuleCtx, group: GroupId, s: SavedF
       // The page titles the Snoozed group by this end. @req FR:reactor/queue/groups.snoozed.until
       snoozedUntil: s.snoozed ? s.action?.until : undefined,
       flags: flagsOf(pr),
+      approved: approvedOf(pr) || undefined,
+      waitingReview: group === 'sweep' && st.owner === 'reviewer' ? st.login : undefined,
       importance: importanceOf(pr),
       mine: same(pr.author, ctx.user) ? true : undefined,
       applied: appliedOf(pr, ctx),

@@ -7,7 +7,7 @@ const item = (n: number, sub: NonNullable<QueueItem['sub']>, state: QueueItem['s
 describe('the totals of the queue', () => {
   // @req FR:reactor/sweep-driver/queue.totals.idle
   it('counts no idle Autopilot PR as pending: 21 idle, 1 next, 0 running is 1 pending', () => {
-    const items = [...Array.from({ length: 21 }, (_, i) => ({ ...item(40 + i, 'autopilot', 'waiting'), idle: true })), item(1, 'next', 'waiting')];
+    const items = [...Array.from({ length: 21 }, (_, i) => ({ ...item(40 + i, 'auto-attention', 'waiting'), idle: true })), item(1, 'next', 'waiting')];
     expect(queueTotals(items)).toEqual({ inProgress: 0, pending: 1, total: 1 });
   });
   // @req FR:reactor/sweep-driver/queue.totals

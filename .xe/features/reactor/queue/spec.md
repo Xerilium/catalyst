@@ -63,17 +63,17 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
   - My WIP
   - Needs Autopilot: Approved by others, Needs attention, Pending review, Draft
   - Paused: Paused, Snoozed
-  - Waiting on others: Approved, Pending changes, Recommend: Wait for changes, WIP, Draft
+  - Waiting on others: Approved, Needs review, Pending changes, Recommend: Wait for changes, WIP, Draft
   - Does not fit a group
   - **FR:groups.tree.id** (P2): Row MUST carry the leaf id in `group`, and MUST NOT carry a parent, since the tree fixes the parent of each leaf
-    - Leaf ids: `pinned`, `pending`, `draft-review`, `publish`, `approval`, `review`, `unreviewed`, `decision`, `live`, `autopilot-approved`, `autopilot-attention`, `autopilot`, `my-wip`, `autopilot-draft`, `sweep`, `paused`, `snoozed`, `waiting`, `changes`, `recommend-wait`, `waiting-wip`, `waiting-draft`, `fit`; `sweep` is a board leaf that Host shows in Queued for AI > Autopilot (`FR:groups.pending.autopilot`)
+    - Leaf ids: `pinned`, `pending`, `draft-review`, `publish`, `approval`, `review`, `unreviewed`, `decision`, `live`, `autopilot-approved`, `autopilot-attention`, `autopilot`, `my-wip`, `autopilot-draft`, `sweep`, `paused`, `snoozed`, `waiting`, `waiting-review`, `changes`, `recommend-wait`, `waiting-wip`, `waiting-draft`, `fit`; `sweep` is a board leaf that Host shows in Queued for AI > Autopilot (`FR:groups.pending.autopilot`)
   - **FR:groups.pinned** (P1): Pinned: Host MUST show each pinned PR (`FR:reactor/actions/pin`) only in this top-level group, first on the page, with no subgroup and not as Needs me, newest pin first; the row MUST carry `detail.pinned: true`, `detail.pinnedFrom` (the group it would be in), and `detail.pinnedAt`; the sweep and the queue MUST ignore the pin and process the PR by its real group
     - **FR:groups.pinned.always** (P1): Queue MUST give a pinned PR a row in Pinned even when a list rule would hide it: an excluded repo or PR, a PR that does not ask the owner, or a live snooze; the row MUST carry `detail.pinnedHidden` as `excluded`, `hidden`, or `snoozed` for the rule that would hide it, and MUST NOT change the Needs me count or the totals of the queue
     - **FR:groups.pinned.gone** (P1): Host MUST unpin a PR by itself, and write `Unpinned: PR merged or closed` to the History, only when the pinned-PR read of GitHub answers that the PR is merged or closed and the list is newer than the pin; it MUST NOT unpin on a failed read, an open PR, or an old row shape, and a PR with no answer keeps its pin
   - **FR:groups.tree.needs** (P1): Queue MUST count these leaves as Needs me: Recommend: Approve, Recommend: Request changes, Needs decision, Needs live test, and the four Needs Autopilot leaves
 - **FR:groups.pending** (P1): WIP: Queue MUST place a PR here only while the owner has a queued request or a comment on it, so the group holds only work the owner queued
   - **FR:groups.pending.reactor** (P1): Host MUST put into this group each PR Reactor does or will do work on, over the group the board gave it, so a PR shows once; a PR handled and unchanged, one in cooldown, and one when Auto-sweep is off stay in their own group; a My WIP row with a WIP label and no run of Reactor and no agent session stays there with `detail.wipNote` `WIP label, no Reactor run`
-  - **FR:groups.pending.sub** (P1): A row here MUST carry `detail.queued` `{sub, kind?, why?}`, with `sub` one of `running`, `checking`, `queued`, `author`, `next`, `wip`, `autopilot`, `waiting`, and one subgroup for a PR, the first in that order
+  - **FR:groups.pending.sub** (P1): A row here MUST carry `detail.queued` `{sub, kind?, why?}`, with `sub` one of `running`, `checking`, `queued`, `author`, `next`, `wip`, `autopilot-approved`, `autopilot-attention`, `waiting`, and one subgroup for a PR, the first in that order
   - **FR:groups.pending.except** (P1): Queue MUST leave a PR with Snooze out of this group
     - Queue MUST also leave out a PR with Live test once a server runs
   - **FR:groups.pending.live** (P1): Queue MUST place a PR with Live test and no running server here, never in Needs live test
@@ -129,7 +129,8 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
   - ~~**FR:groups.sweep.active**~~: [deprecated: FR:groups.wip.mine] WIP: the PR carries the WIP label, or its report holds an open agent session
   - **FR:groups.wip.mine** (P1): My WIP: Queue MUST place the owner's PR with the WIP label or an open agent session in this top-level group, with no subgroups, between Needs live test and Needs Autopilot, Autopilot label or not
   - **FR:groups.wip.others** (P1): Waiting on others > WIP: Queue MUST place another person's PR with the WIP label here, between Pending changes and Draft, draft or not
-  - **FR:groups.pending.autopilot** (P1): Queued for AI > Autopilot: Host MUST show each Autopilot PR of the owner that Reactor holds no other work on in this subgroup, so Autopilot is no top-level group
+  - **FR:groups.pending.autopilot** (P1): Queued for AI > Autopilot: Host MUST show each Autopilot PR of the owner that Reactor holds no other work on, and that does not wait on another person's review (`FR:groups.others.review`), in one of two subgroups, so Autopilot is no top-level group
+    - **FR:groups.pending.autopilot.split** (P1): Host MUST put an Autopilot PR in `autopilot-approved` (Autopilot · Approved), first, when its row says it is approved and shows no failing check, conflict, open thread, or requested change, and in `autopilot-attention` (Autopilot · Needs attention) otherwise; the split MUST use only what the board read shows (`detail.approved`, `detail.blockers`), with no extra GitHub call
   - **FR:groups.sweep.pending** (P1): Awaiting next sweep: any other Autopilot PR, queued for the sweep, which works a few PRs at once
   - **FR:groups.sweep.sort** (P2): Queue MUST sort both leaves by time since update, oldest first
   - ~~**FR:groups.autopilot-review**~~: [deprecated: FR:groups.sweep.active] Autopilot in progress: Queue MUST place the owner's other Autopilot PR here when it is not paused and not in live test
@@ -141,11 +142,12 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
   - **FR:groups.snoozed.expire** (P1): Queue MUST place a PR whose snooze ended in its own group again
 - **FR:groups.others** (P1): Waiting on others: Queue MUST place a PR here in one of three leaves, when no group above takes it
   - **FR:groups.others.merge** (P1): Approved: another person's non-draft PR the owner approved
+  - **FR:groups.others.review** (P1): Needs review: Queue MUST show here, before Pending changes, a PR that waits on another person's review: the owner's Autopilot PR whose state is waiting on a reviewer (`detail.waitingReview` names them), when Reactor has no work on it that starts now; a PR here MUST NOT be a PR the owner can act on, and the sweep MUST treat it as an Autopilot PR
   - **FR:groups.changes** (P1): Pending changes: Queue MUST place another person's non-draft PR here when it has an unresolved thread the owner started
   - **FR:groups.others.draft** (P1): Draft: another person's draft PR that concerns the owner
   - ~~**FR:groups.others.focus**~~: [deprecated: FR:groups.autopilot.off] Queue MUST place the owner's PR in a focus repo here, draft or not, unless a rule above places it, and never when the PR has the Autopilot label
   - ~~**FR:groups.others.off**~~: [deprecated: FR:groups.autopilot.off] Queue MUST place the owner's PR here, draft or not, when its repo does not support Autopilot, unless a rule above places it, and never when the PR has the Autopilot label
-  - **FR:groups.others.mine** (P1): Queue MUST NOT place the owner's own PR in any leaf of this group, in any repo, with or without the Autopilot label
+  - **FR:groups.others.mine** (P1): Queue MUST NOT place the owner's own PR in any leaf of this group but Needs review (`FR:groups.others.review`), in any repo, with or without the Autopilot label
   - **FR:groups.others.never** (P2): Queue MUST NOT place a PR here in an Autopilot group
   - **FR:groups.others.sort** (P2): Queue MUST sort each of the three leaves by changed lines, fewest first
 - ~~**FR:groups.unasked**~~: [deprecated: FR:groups.others] Others' PRs: Queue MUST place a PR here that no rule above places and that the policy would otherwise drop

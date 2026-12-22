@@ -169,9 +169,9 @@ describe('the queue snapshot: idle Autopilot', () => {
     const auto = { pending: () => [], started: () => undefined, ended: () => undefined, parked: () => [], explain: () => 'no change since the run that handled it' };
     const r = rig({ auto, executors: [fakeExecutor('none', () => false).ex], board: () => ({ v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows: [mk(1), mk(2)], stalled: 0, hidden: 0 }) });
     const q = r.driver.view().queue!;
-    expect(q.items.map((i) => [i.sub, i.why, i.idle])).toEqual([['autopilot', 'waiting for a change', true], ['autopilot', 'waiting for a change', true]]);
+    expect(q.items.map((i) => [i.sub, i.why, i.idle])).toEqual([['auto-attention', 'waiting for a change', true], ['auto-attention', 'waiting for a change', true]]);
     expect(q.totals).toEqual({ inProgress: 0, pending: 0, total: 0 });
-    expect(q.counts.subs.autopilot).toBe(2);
+    expect(q.counts.subs['auto-attention']).toBe(2);
     expect(r.driver.view().flyout!.nav).toEqual({ active: 0, queued: 0 });
     expect(r.driver.work().map((w) => w.idle)).toEqual([true, true]);
   });
@@ -219,7 +219,7 @@ describe('the queue snapshot', () => {
     expect(q.items.find((i) => i.key === 'o/r#7')!.sub).toBe('waiting');
     expect(q.items.find((i) => i.key === 'o/r#10')!.sub).toBe('next');
     expect(q.items.find((i) => i.key === 'o/r#7' && false)).toBeUndefined();
-    expect(q.counts.subs).toEqual({ running: 1, checking: 0, queued: 1, author: 0, next: 1, wip: 0, autopilot: 0, waiting: 1 });
+    expect(q.counts.subs).toEqual({ running: 1, checking: 0, queued: 1, author: 0, next: 1, wip: 0, 'auto-approved': 0, 'auto-attention': 0, waiting: 1 });
     expect(r.driver.view().flyout!.nav).toEqual({ active: 1, queued: 3 });
     // The nav, the flyout, and Monitoring read one total. @req FR:reactor/sweep-driver/queue.totals
     expect(q.totals).toEqual({ inProgress: 1, pending: 3, total: 4 });

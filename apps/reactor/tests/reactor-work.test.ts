@@ -42,8 +42,29 @@ describe('Queued for AI holds all the work Reactor does or will do', () => {
     // Not held by Reactor: the PR stays where it was.
     expect(groupOf(out, 10).group).toBe('review');
     // An Autopilot PR with no work waits in Queued for AI > Autopilot.
-    expect(groupOf(out, 13)).toMatchObject({ group: 'pending', detail: { queued: { sub: 'autopilot' } } });
+    expect(groupOf(out, 13)).toMatchObject({ group: 'pending', detail: { queued: { sub: 'auto-attention' } } });
     expect(out.rows).toHaveLength(13);
+  });
+  // @req FR:reactor/queue/groups.pending.autopilot.split
+  it('splits Queued for AI > Autopilot in Approved, for an approved PR with no blocker, and Needs attention, for the rest', () => {
+    const ok = { approved: true };
+    const out = withReactorWork(list([
+      row(1, 'sweep', ok), row(2, 'sweep', { approved: true, blockers: { conflict: true } }), row(3, 'sweep', { approved: true, blockers: { checks: [{ name: 'x', state: 'fail' }] } }),
+      row(4, 'sweep', {}), row(5, 'sweep', { blockers: { threads: { count: 1 } } }), row(6, 'sweep', ok),
+    ]), [{ key: 'o/r#6', sub: 'auto-approved', kind: 'sweep', why: 'no change since the run that handled it', idle: true }]);
+    expect(out.rows.map((r) => r.detail!.queued!.sub)).toEqual(['auto-approved', 'auto-attention', 'auto-attention', 'auto-attention', 'auto-attention', 'auto-approved']);
+  });
+  // @req FR:reactor/queue/groups.others.review
+  it('moves an Autopilot PR that waits on a reviewer to Waiting on others > Needs review, also one Reactor holds only idle, and keeps one Reactor works on in Queued for AI', () => {
+    const w = { waitingReview: 'Roland' };
+    const out = withReactorWork(list([row(1, 'sweep', w), row(2, 'sweep', w), row(3, 'sweep', w), row(4, 'sweep', w), row(5, 'sweep')]), [
+      { key: 'o/r#2', sub: 'waiting', kind: 'sweep', why: 'You have a draft review', idle: true },
+      { key: 'o/r#3', sub: 'auto-attention', kind: 'sweep', why: 'waiting for a change', idle: true },
+      { key: 'o/r#4', sub: 'running', kind: 'sweep' },
+    ]);
+    expect(out.rows.map((r) => r.group)).toEqual(['waiting-review', 'waiting-review', 'waiting-review', 'pending', 'pending']);
+    expect(groupOf(out, 1).detail).toMatchObject({ waitingReview: 'Roland' });
+    expect(groupOf(out, 4).detail!.queued).toMatchObject({ sub: 'running' });
   });
   // @req FR:reactor/queue/groups.pending.wip
   it('shows a PR with the WIP label that Reactor holds in Queued for AI > WIP, and leaves the other WIP PRs in their group', () => {

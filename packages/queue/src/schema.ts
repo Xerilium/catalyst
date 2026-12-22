@@ -13,7 +13,7 @@ export type Action = 'autopilot' | 'publish' | 'approve' | 'signoff' | 'decide' 
  */
 export const GROUP_ORDER = [
   'pinned', 'pending', 'draft-review', 'publish', 'approval', 'review', 'unreviewed', 'decision', 'live-active', 'live', 'my-wip', 'autopilot-approved', 'autopilot-attention', 'autopilot', 'autopilot-draft',
-  'sweep', 'paused', 'snoozed', 'waiting', 'changes', 'recommend-wait', 'waiting-wip', 'waiting-draft', 'fit',
+  'sweep', 'paused', 'snoozed', 'waiting', 'waiting-review', 'changes', 'recommend-wait', 'waiting-wip', 'waiting-draft', 'fit',
 ] as const;
 export type GroupId = (typeof GROUP_ORDER)[number];
 
@@ -30,7 +30,7 @@ export const GROUP_TREE: Record<ParentId, readonly GroupId[]> = {
   'grp-live': ['live-active', 'live'],
   'grp-needs-autopilot': ['autopilot-approved', 'autopilot-attention', 'autopilot', 'autopilot-draft'],
   'grp-paused': ['paused', 'snoozed'],
-  'grp-waiting': ['waiting', 'changes', 'recommend-wait', 'waiting-wip', 'waiting-draft'],
+  'grp-waiting': ['waiting', 'waiting-review', 'changes', 'recommend-wait', 'waiting-wip', 'waiting-draft'],
 };
 /** The parent of a leaf group, or undefined for a group that stands alone. */
 export const parentOf = (g: GroupId): ParentId | undefined => PARENT_ORDER.find((p) => GROUP_TREE[p].includes(g));
@@ -39,8 +39,17 @@ export const parentOf = (g: GroupId): ParentId | undefined => PARENT_ORDER.find(
  * The subgroups of Queued for AI, in order: AI sessions running now, status checks, requests the owner made, author replies the AI handles, what Auto-sweep does next, PRs Reactor holds with the WIP label, Autopilot PRs, and work held back.
  * @req FR:reactor/queue/groups.pending.sub
  */
-export const QUEUED_SUBS = ['running', 'checking', 'queued', 'author', 'next', 'wip', 'autopilot', 'waiting'] as const;
+export const QUEUED_SUBS = ['running', 'checking', 'queued', 'author', 'next', 'wip', 'auto-approved', 'auto-attention', 'waiting'] as const;
 export type QueuedSub = (typeof QUEUED_SUBS)[number];
+
+/**
+ * The subgroup of an Autopilot PR: Approved when it is approved with no failing check, conflict, open thread, or requested change; else Needs attention.
+ * @req FR:reactor/queue/groups.pending.autopilot.split
+ */
+export function autopilotSub(r: { detail?: { approved?: boolean; blockers?: { checks?: unknown; threads?: unknown; conflict?: boolean; changes?: unknown; stale?: boolean } } }): 'auto-approved' | 'auto-attention' {
+  const b = r.detail?.blockers;
+  return r.detail?.approved && !(b && (b.checks || b.threads || b.conflict || b.changes || b.stale)) ? 'auto-approved' : 'auto-attention';
+}
 
 /**
  * The groups where the next move is the owner's: approve, decide, review, live test, Autopilot.
@@ -264,6 +273,10 @@ export interface RowDetail {
   pinned?: boolean; pinnedFrom?: GroupId; pinnedAt?: string;
   /** Why a list rule would hide this pinned PR; the row shows in Pinned anyway. @req FR:reactor/queue/groups.pinned.always */
   pinnedHidden?: 'hidden' | 'snoozed' | 'excluded';
+  /** True when the PR is approved: the review decision, or an approval and no request for changes. @req FR:reactor/queue/groups.pending.autopilot.split */
+  approved?: boolean;
+  /** The reviewer an Autopilot PR waits on. @req FR:reactor/queue/groups.others.review */
+  waitingReview?: string;
   /** The labels the decision logic reads (Autopilot, Paused, WIP, any `Needs:`), sorted; a change of it counts as a change of the PR. @req FR:reactor/queue/rows.fields.labelkey */
   labelKey?: string;
   /** The owner has a draft (pending) review on the PR. @req FR:reactor/queue/rows.fields.draftreview */

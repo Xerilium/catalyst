@@ -23,7 +23,7 @@ import type { Decisions } from '../decisions';
 import { parseSteps, type LiveSteps } from './steps';
 import { approxMB, STEP_MS, trim, type Memory } from './memory';
 import { UPGRADE_CATALYST_TASK, buildFixTask, STRAY_TASK } from './safety';
-import type { DispatchRequest } from '@xerilium/catalyst-queue/schema';
+import { autopilotSub, type DispatchRequest } from '@xerilium/catalyst-queue/schema';
 import { queueTotals } from './totals';
 import { AUTO_ACTION, DRAFT_WHY } from './scheduler';
 import { prLabel, repoLabel, settingName } from '@xerilium/catalyst-queue/settings';
@@ -1200,10 +1200,10 @@ export function createDriver(d: DriverDeps): Driver {
         const next = /^waits for/.test(why);
         items.push({ key: `${r.repo}#${r.number}`, kind: r.group ?? '', source: 'board', state: 'waiting', why, ...(next ? { sub: 'author' as const } : { escalate: why.startsWith('parked') ? `The AI could not answer the author's reply, and stopped trying.${parkedNote?.error ? ` ${parkedNote.error}` : ''}` : 'The author replied and nobody answered.' }) });
       } else if (why && why !== 'in the worklist') {
-        const sub = why.startsWith('parked') ? 'waiting' as const : /^waits for/.test(why) ? 'next' as const : r.group === 'sweep' && why !== 'a run on the PR' ? 'autopilot' as const : undefined;
+        const sub = why.startsWith('parked') ? 'waiting' as const : /^waits for/.test(why) ? 'next' as const : r.group === 'sweep' && why !== 'a run on the PR' ? autopilotSub(r) : undefined;
         // A PR with no change since its last run waits for a change outside Reactor. @req FR:reactor/sweep-driver/queue.totals.idle
         const drafted = why === DRAFT_WHY;
-        const idle = (sub === 'autopilot' && why.startsWith('no change')) || drafted;
+        const idle = ((sub === 'auto-approved' || sub === 'auto-attention') && why.startsWith('no change')) || drafted;
         items.push({ key: `${r.repo}#${r.number}`, kind: r.group ?? '', source: 'board', state: 'waiting', why: idle && !drafted ? 'waiting for a change' : why, ...(drafted ? { sub: 'waiting' as const } : sub ? { sub } : {}), ...(idle ? { idle } : {}) });
       }
     }
@@ -1213,7 +1213,7 @@ export function createDriver(d: DriverDeps): Driver {
       return { key, reactorRun: active.some((x) => x.key.toLowerCase() === key.toLowerCase()), ...(r.detail?.agent ? { agent: r.detail.agent } : {}), ...(r.detail?.wipAt ? { wipAt: r.detail.wipAt } : {}) };
     });
     const runs = [...inflight.values()];
-    const subs = { running: 0, checking: 0, queued: 0, author: 0, next: 0, wip: 0, autopilot: 0, waiting: 0 };
+    const subs = { running: 0, checking: 0, queued: 0, author: 0, next: 0, wip: 0, 'auto-approved': 0, 'auto-attention': 0, waiting: 0 };
     for (const i of items) if (i.sub) subs[i.sub]++;
     return {
       at: new Date(clock.now()).toISOString(),

@@ -161,3 +161,20 @@ describe('pinned PRs bypass the list rules', () => {
     expect(l.rows[0]!.detail).toMatchObject({ pinnedHidden: 'snoozed' });
   });
 });
+
+describe('Autopilot PR fields for the queue overlay', () => {
+  // @req FR:reactor/queue/groups.pending.autopilot.split
+  // @req FR:reactor/queue/groups.others.review
+  it('marks an approved PR, and names the reviewer an Autopilot PR waits on', () => {
+    const a = pr({ number: 951, labels: ['Status: 🤖 Autopilot'], reviewDecision: 'APPROVED' });
+    const b = pr({ number: 952, labels: ['Status: 🤖 Autopilot'], reviewDecision: 'CHANGES_REQUESTED', reviews: [{ author: 'roland', state: 'CHANGES_REQUESTED', body: 'x', commitOid: HEAD }] });
+    const c = pr({ number: 953, labels: ['Status: 🤖 Autopilot'], reviews: [{ author: 'x', state: 'APPROVED', body: '', commitOid: HEAD }] });
+    const rows = buildQueue([a, b, c], ctx()).rows;
+    const by = (n: number) => rows.find((r) => r.number === n)!.detail!;
+    expect(by(951)).toMatchObject({ approved: true });
+    expect(by(951).waitingReview).toBeUndefined();
+    expect(by(952)).toMatchObject({ waitingReview: 'roland' });
+    expect(by(952).approved).toBeUndefined();
+    expect(by(953)).toMatchObject({ approved: true });
+  });
+});
