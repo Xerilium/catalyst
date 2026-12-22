@@ -1229,7 +1229,7 @@ describe('AI actions offered only when they can run now', () => {
   ] as const)('%s', async (_name, v, ready, fix) => {
     const { items } = await open(v);
     const text = names(items);
-    for (const k of ['Snooze', 'Approve', 'Refresh', 'Importance']) expect(text.some((x) => x.includes(k))).toBe(true);
+    for (const k of ['More', 'Approve', 'Refresh', 'Importance']) expect(text.some((x) => x.includes(k))).toBe(true);
     if (ready) {
       for (const k of ['Review', 'Assist', 'Comment']) expect(text.some((x) => x.includes(k))).toBe(true);
       expect(screen.queryByText(/AI actions are off/)).toBeNull();

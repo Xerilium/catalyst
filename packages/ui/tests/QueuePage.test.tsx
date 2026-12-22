@@ -446,7 +446,12 @@ describe('actions', () => {
     if (rel) await user.click(rel);
     return [...screen.getAllByRole('menuitem'), ...screen.queryAllByRole('menuitemradio')];
   };
-  const choose = async (user: ReturnType<typeof userEvent.setup>, n: number, name: RegExp | string) => { await menu(user, n); await user.click(screen.queryByRole('menuitem', { name }) ?? screen.getByRole('menuitemradio', { name })); };
+  const choose = async (user: ReturnType<typeof userEvent.setup>, n: number, name: RegExp | string) => {
+    await menu(user, n);
+    // Assign… and Snooze sit in the More submenu.
+    if (!screen.queryByRole('menuitem', { name }) && !screen.queryByRole('menuitemradio', { name })) await user.click(screen.getByRole('menuitem', { name: 'More' }));
+    await user.click(screen.queryByRole('menuitem', { name }) ?? screen.getByRole('menuitemradio', { name }));
+  };
   /**
    * @req FR:reactor/board-page/act.select
    * @req FR:reactor/board-page/act.select.kinds
@@ -458,7 +463,7 @@ describe('actions', () => {
     await show(withActions());
     const items = await menu(user, 1);
     expect(items.map((o) => o.textContent)).toEqual([
-      'Refresh', 'Review', 'Comment…', 'Pin', 'Approve', 'Assist', 'Assign…', 'Importance', 'Snooze', 'Live test', 'Blocker', 'Priority', 'Stretch',
+      'Refresh', 'Review', 'Comment…', 'Pin', 'Approve', 'Live test', 'Assist', 'Importance', 'More', 'Blocker', 'Priority', 'Stretch',
     ]);
     // Flat icons and a tooltip each, with no description line and no emoji.
     for (const o of items) { expect(o.querySelector('svg')).not.toBeNull(); expect(o.querySelector('.rx-md')).toBeNull(); expect(o.textContent).not.toMatch(/\p{Extended_Pictographic}/u); }
@@ -485,7 +490,7 @@ describe('actions', () => {
     expect(top[2]).toHaveAttribute('title', expect.stringContaining('(c)'));
     const menuEl = screen.getByRole('menu');
     const list = [...menuEl.children].filter((c) => c !== bar).map((c) => (c.getAttribute('role') === 'separator' || c.className.includes('Divider') ? '|' : c.textContent)).filter((x) => x !== '');
-    expect(list.join(',')).toBe('|,Approve,Assist,Assign…,Importance,|,Snooze');
+    expect(list.join(',')).toBe('|,Approve,Live test,Assist,Importance,More');
     expect(screen.queryByRole('menuitem', { name: 'Done' })).toBeNull();
     const rel = screen.getByRole('menuitem', { name: 'Importance' });
     expect(rel).toHaveAttribute('aria-haspopup', 'menu');
@@ -558,7 +563,7 @@ describe('actions', () => {
     expect(two.some((x) => /^Review/.test(x))).toBe(true);
     expect(two.some((x) => /^Sweep/.test(x))).toBe(false);
   });
-  const KEEP = ['Snooze', 'Refresh', 'Assist', 'Comment…', 'Sweep'];
+  const KEEP = ['More', 'Refresh', 'Assist', 'Comment…', 'Sweep'];
   const LABELED = { autopilot: 'Autopilot', live: 'Live test', blocker: 'Blocker', priority: 'Priority', stretch: 'Stretch' } as const;
   /** @req FR:reactor/board-page/act.select.labels */
   it.each(Object.keys(LABELED) as (keyof typeof LABELED)[])('offers %s only in a repo that has its label', async (kind) => {
@@ -869,7 +874,7 @@ describe('actions', () => {
     expect(ap?.getAttribute('title')).toBe('Adds the Autopilot label and takes the PR out of draft.');
   });
   /** @req FR:reactor/board-page/act.assign */
-  it('offers one Assign… item in the list, never in the command row, whose picker lists Me first and marks who has the turn', async () => {
+  it('offers one Assign… item inside More, never in the command row, whose picker lists Me first and marks who has the turn', async () => {
     const user = userEvent.setup();
     const setAction = vi.fn(async () => undefined) as never;
     const collaborators = vi.fn(async () => [{ login: 'ada', name: 'Ada Lovelace' }]);
@@ -877,9 +882,12 @@ describe('actions', () => {
       mk(1, 'approval', {}, { author: 'bob', mine: false }),
     ]), { actions: vi.fn(async () => saved()), setAction, collaborators, setComment: vi.fn(async () => undefined), state: vi.fn(async (n?: PageState) => n ?? ({ layout: 'flat', open: { approval: true, waiting: true } } as PageState)) } as never));
     const items = await menu(user, 1);
-    const one = items.filter((o) => o.textContent === 'Assign…');
+    expect(items.some((o) => o.textContent === 'Assign…')).toBe(false);
+    await user.click(screen.getByRole('menuitem', { name: 'More' }));
+    const one = (await screen.findAllByRole('menuitem')).filter((o) => o.textContent === 'Assign…');
     expect(one).toHaveLength(1);
     expect(one[0]!.closest('.rx-cbar')).toBeNull();
+    expect(screen.getAllByRole('menuitem').map((o) => o.textContent).slice(-2)).toEqual(['Assign…', 'Snooze']);
     expect(items.some((o) => /^(Assign to me|Assign back to me|Hand off)/.test(o.textContent ?? ''))).toBe(false);
     await user.click(one[0]!);
     let dlg = await screen.findByRole('alertdialog', { name: /Assign/ });

@@ -373,7 +373,7 @@ function ActionMenu({ talk, kind, labels, flags = [], busy, hasComment, open, on
   // The flag shows only while no importance is set; a set one shows its own filled icon. @req FR:reactor/board-page/act.select.importance.state
   const importance = FLAG_ITEMS.find((k) => flags.includes(k as FlagKind));
   const ImportanceIcon = importance === 'blocker' ? ErrorCircle16Filled : importance === 'priority' ? Star16Filled : importance === 'stretch' ? Rocket16Filled : Flag16Regular;
-  const list = [has('sweep') && 'sweep', has('approve') && 'approve', has('ready') && 'ready', has('assist') && 'assist', has('request-changes') && 'request-changes', has('hand-off') && 'assign', (flagKinds.length > 0 || has('live')) && 'flag'].filter(Boolean) as ('sweep' | 'approve' | 'ready' | 'assist' | 'request-changes' | 'assign' | 'flag')[];
+  const list = [has('sweep') && 'sweep', has('approve') && 'approve', has('ready') && 'ready', has('live') && 'live', has('assist') && 'assist', has('request-changes') && 'request-changes', flagKinds.length > 0 && 'flag'].filter(Boolean) as ('sweep' | 'approve' | 'ready' | 'live' | 'assist' | 'request-changes' | 'flag')[];
   return (
     <Menu open={open} onOpenChange={(_, d) => { if (!d.open && /MouseLeave/.test(String(d.type))) return; onOpen(d.open); }} mountNode={column} positioning={menuPlace(column, 'below', 'end')}>
       <MenuTrigger disableButtonEnhancement>
@@ -383,7 +383,7 @@ function ActionMenu({ talk, kind, labels, flags = [], busy, hasComment, open, on
         <MenuList>
           {barKinds.length === 1 ? barButton(barKinds[0]!, true) : barKinds.length > 1 && <div ref={bar} role="group" aria-label={S.actQuick} className="rx-cbar" onKeyDownCapture={onBarKey}>{barKinds.map((k) => barButton(k))}</div>}
           {kind && <MenuItem key="clear" icon={<Dismiss16Regular />} disabled={!!busy} onClick={() => onPick('')}>{t('act_clear', { name: actionName(kind) })}</MenuItem>}
-          {(list.length > 0 || has('snooze') || kind) && <MenuDivider />}
+          <MenuDivider />
           {list.map((k) => (k === 'flag'
             ? (
               <Menu key="flag" mountNode={column} positioning={menuPlace(column, 'after', 'start')}>
@@ -391,14 +391,23 @@ function ActionMenu({ talk, kind, labels, flags = [], busy, hasComment, open, on
                   <MenuItem icon={<ImportanceIcon aria-hidden />} data-importance={importance ?? 'none'} aria-description={S.releaseHint} disabled={!!busy}>{S.act_release}</MenuItem>
                 </MenuTrigger>
                 <MenuPopover className="rx-menu">
-                  <MenuList checkedValues={{ importance: importance ? [importance] : [] }}>{flagKinds.map((r) => listItem(r))}{has('live') && <>{flagKinds.length > 0 && <MenuDivider />}{listItem('live')}</>}{importance && <><MenuDivider /><MenuItem icon={<Dismiss16Regular />} disabled={!!busy} onClick={() => onPick(importance)}>{S.relRemove}</MenuItem></>}</MenuList>
+                  <MenuList checkedValues={{ importance: importance ? [importance] : [] }}>{flagKinds.map((r) => listItem(r))}{importance && <><MenuDivider /><MenuItem icon={<Dismiss16Regular />} disabled={!!busy} onClick={() => onPick(importance)}>{S.relRemove}</MenuItem></>}</MenuList>
                 </MenuPopover>
               </Menu>
             )
-            : k === 'assign' ? <MenuItem key="assign" icon={<PersonArrowRight16Regular aria-hidden />} title={S.assignHint} disabled={!!busy} onClick={() => onPick('hand-off')}>{S['act_hand-off']}</MenuItem>
             : listItem(k)))}
-          {list.length > 0 && has('snooze') && <MenuDivider />}
-          {has('snooze') && listItem('snooze')}
+          {/* The least used actions share one last item, so the list stays short. @req FR:reactor/board-page/act.select.more */}
+          <Menu key="more" mountNode={column} positioning={menuPlace(column, 'after', 'start')}>
+            <MenuTrigger disableButtonEnhancement>
+              <MenuItem icon={<MoreHorizontal16Regular aria-hidden />} disabled={!!busy}>{S.actMore}</MenuItem>
+            </MenuTrigger>
+            <MenuPopover className="rx-menu">
+              <MenuList>
+                {has('hand-off') && <MenuItem key="assign" icon={<PersonArrowRight16Regular aria-hidden />} title={S.assignHint} disabled={!!busy} onClick={() => onPick('hand-off')}>{S['act_hand-off']}</MenuItem>}
+                {has('snooze') && listItem('snooze')}
+              </MenuList>
+            </MenuPopover>
+          </Menu>
           {talk && <><MenuDivider /><MenuItem icon={<Chat16Regular aria-hidden />} onClick={talk}>{S.act_talk}</MenuItem></>}
           {!gate.ready && (
             <>

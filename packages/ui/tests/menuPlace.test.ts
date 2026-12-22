@@ -17,9 +17,9 @@ describe('menu placement beside the pane', () => {
     expect(menuPlace(null, 'below', 'end').fallbackPositions).toContain('above-end');
   });
   /** @req FR:reactor/board-page/act.select.pane */
-  it('is the placement of the action menu and its Importance submenu, which keeps no hover hint that the pane would clip', () => {
+  it('is the placement of the action menu and its Importance and More submenus, which keeps no hover hint that the pane would clip', () => {
     const rows = readFileSync(join(__dirname, '../src/rows.tsx'), 'utf8');
-    expect(rows.match(/positioning=\{menuPlace\(column,/g)).toHaveLength(2);
+    expect(rows.match(/positioning=\{menuPlace\(column,/g)).toHaveLength(3);
     expect(rows).not.toMatch(/title=\{S\.releaseHint\}/);
   });
 });

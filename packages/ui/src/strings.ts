@@ -452,6 +452,7 @@ export const EN = {
   'act_hand-off': 'Assign…',
   'act_assign-back': 'Assign back to me',
   handOffTitle: 'Assign {{ref}}',
+  actMore: 'More',
   assignHint: 'Pick who acts next on this PR.',
   handOffMe: 'Me',
   handOffCurrent: 'Assigned',
