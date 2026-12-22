@@ -92,6 +92,8 @@ export interface Driver {
   forceStop: () => Promise<void>;
   /** Reads every repo and looks for work now. @req FR:reactor/sweep-driver/sweep.now */
   sweepNow: () => Promise<void>;
+  /** Rebuilds the queue; absent when the host cannot. @req FR:reactor/sweep-driver/rebuild */
+  rebuildQueue?: () => Promise<void>;
   /** A sweep runs now, or Run now was just picked and the host has not answered. @req FR:reactor/sweep-driver/sweep.run.now */
   sweeping: boolean;
   /** The sessions left while a stop and save runs, else null. */
@@ -177,6 +179,7 @@ export function useDriver(host: QueueHost, now: () => number = Date.now): Driver
       } catch (e) { setSaving(false); fail(e); }
     },
     sweeping: asked || view?.flyout?.sweepRun?.running === true,
+    rebuildQueue: host.rebuildQueue ? async () => { try { take(await host.rebuildQueue!()); refresh(); } catch (e) { fail(e); } } : undefined,
     sweepNow: async () => { setAsked(true); try { if (host.sweepNow) { const v = await host.sweepNow(); take(v); if (v?.flyout?.sweepRun?.running !== true) setAsked(false); } else setAsked(false); refresh(); } catch (e) { setAsked(false); fail(e); } },
     forceStop: async () => { try { if (host.forceStop) take(await host.forceStop()); else { take(await host.pauseDriver!(true)); await Promise.all(runs.filter((r) => r.status === 'starting' || r.status === 'running').map((r) => host.stopRun?.(r.id))); } refresh(); } catch (e) { fail(e); } }, runs, history, log, error, now, refresh, resumeBlock, recheck, setEnabled, autoRun,
     verify: async () => { if (!host.verifyAi) return undefined; refresh(); try { return await host.verifyAi(); } catch (e) { fail(e); return undefined; } finally { refresh(); } },

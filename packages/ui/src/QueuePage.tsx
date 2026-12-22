@@ -23,7 +23,6 @@ import { gateOf } from './capacity';
 import { STALE_MS, TopBar } from './topbar';
 import { AI_KINDS, AiGateContext, ParkedContext, parkedMap, rowChoices, type AiGate, BoardColumn, BoardRow, GroupSection, hasDetails, isWipGroup, isWipStale, type Open, type SavedFor } from './rows';
 import { usePane } from './paneDock';
-import { isPendingRow } from './queued';
 import { S, ageText, actionName, flatTitle, limitText, shownText, snoozedTitle, stepText, t } from './strings';
 // The styles read Genesis `--gen-` values only.
 // @req FR:reactor/board-page/look.values.none
@@ -283,7 +282,6 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     if (v) flash(v.ok ? { text: t('aiVerified', { s: Math.max(1, Math.round(v.durationMs / 1000)) }), key: 'ai-test' } : { text: t('aiVerifyFailed', { error: v.error ?? '' }), key: 'ai-test', error: true });
   };
   // The PRs Auto-sweep parked, for their row chip and details. @req FR:reactor/board-page/open.rows.parked
-  const runningKeys = useMemo(() => new Set((driver?.view?.queue?.items ?? []).filter((x) => x.state === 'running').map((x) => x.key.toLowerCase())), [driver?.view?.queue?.items]);
   const parked = useMemo(() => parkedMap(driver?.view?.parked), [driver?.view?.parked]);
   const aiGate: AiGate = { ...gateOf(driver), signIn: driver?.view?.signIn, signingIn: !!driver?.view?.signingIn, onSignIn: () => void driver?.setPaused(false), onSettings: driver?.view?.aiActions && openSettings ? openSettings : undefined, onFix: (fix) => { if (fix === 'monitoring') openMonitoring?.(); else void runTest(); } };
   const closeMonitoring = () => { setMonitoringOpen(false); try { history.replaceState(null, '', location.pathname + location.search); } catch { /* no history */ } };
@@ -704,18 +702,19 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
         });
   // Queued for AI holds real subgroups, each collapsible like the others. @req FR:reactor/board-page/open.groups.pending.subs
   const queuedGroup = (g: { id: GroupId; rows: QueueRow[] }, title?: string, sub?: boolean) => (
-    <GroupSection key={g.id} id={g.id} parent={!sub} sub={sub} title={title} count={g.rows.filter((r) => !r.detail?.queued?.idle).length} isOpen={isOpen(ps.open ?? {}, g.id, layout)}
+    <GroupSection key={g.id} id={g.id} parent={!sub} sub={sub} title={title} count={queuedCount(g.rows.length)} isOpen={isOpen(ps.open ?? {}, g.id, layout)}
       onToggle={() => navPatch({ open: { ...ps.open, [g.id]: !isOpen(ps.open ?? {}, g.id, layout) } })}>
       {QUEUED_SUBS.map((s) => {
         const rows = g.rows.filter((r) => (r.detail?.queued?.sub ?? 'queued') === s);
         if (rows.length === 0) return null;
         const id = `pending:${s}` as GroupId;
         const open = ps.open?.[id] ?? true;
-        return <GroupSection key={id} id={id} sub noInfo title={S[`qsub_${s}` as 'qsub_queued']} count={s === 'running' ? rows.length : rows.filter((r) => isPendingRow(r, runningKeys)).length} note={s === 'wip' ? staleNote({ id: 'my-wip', rows }) : idleNote(rows)} quiet={s !== 'wip'} isOpen={open} onToggle={() => navPatch({ open: { ...ps.open, [id]: !open } })}>{rowsOf('pending', rows)}</GroupSection>;
+        return <GroupSection key={id} id={id} sub noInfo title={S[`qsub_${s}` as 'qsub_queued']} count={rows.length} note={s === 'wip' ? staleNote({ id: 'my-wip', rows }) : undefined} isOpen={open} onToggle={() => navPatch({ open: { ...ps.open, [id]: !open } })}>{rowsOf('pending', rows)}</GroupSection>;
       })}
     </GroupSection>
   );
-  const idleNote = (rows: QueueRow[]) => { const n = rows.filter((r) => r.detail?.queued?.idle).length; return n ? t('groupIdle', { n }) : undefined; };
+  // The header reads the same totals as the nav, the flyout, and Monitoring; the rows only stand in while the host sends none. @req FR:reactor/board-page/open.groups.pending.counts
+  const queuedCount = (rows: number) => { const tt = driver?.view?.queue?.totals; return tt ? tt.inProgress + tt.pending : rows; };
   const staleNote = (g: { id: GroupId; rows: QueueRow[] }) => { if (!isWipGroup(g.id)) return undefined; const n = g.rows.filter((r) => isWipStale(r.detail?.wipAt, now())).length; return n ? t('groupStale', { n }) : undefined; };
   const group = (g: { id: GroupId; rows: QueueRow[] }, title?: string, sub?: boolean) => g.id === 'pending' ? queuedGroup(g, title, sub) : (
     <GroupSection key={g.id} id={g.id} title={g.id === 'snoozed' ? snoozedTitle(g.rows.map((r) => r.detail?.snoozedUntil)) : title} sub={sub} count={g.rows.length} note={staleNote(g)} isOpen={isOpen(ps.open ?? {}, g.id, layout)}

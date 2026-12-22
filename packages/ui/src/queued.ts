@@ -46,14 +46,3 @@ export function queuedCommand(q: Queued): string {
   if (q.kind === 'assist') return S.queuedCmdAssist;
   return S.queuedCmdComment;
 }
-
-/**
- * Whether a row of Queued for AI is pending work: not idle (waiting for a change), not a running AI session, and not a running check.
- * The header counts use it, so they match the nav count.
- * @req FR:reactor/board-page/open.groups.pending.counts
- */
-export const isPendingRow = (r: QueueRow, running: ReadonlySet<string>): boolean => {
-  const q = r.detail?.queued;
-  if (!q) return true;
-  return !q.idle && q.sub !== 'running' && !(q.sub === 'checking' && running.has(`${r.repo}#${r.number}`.toLowerCase()));
-};

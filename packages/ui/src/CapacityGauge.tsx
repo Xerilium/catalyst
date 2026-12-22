@@ -4,9 +4,9 @@
 import { menuPlace } from './menuPlace';
 import { useFlyoutRoot } from './flyout';
 import { cloneElement, useEffect, useRef, useState, type CSSProperties, type ReactElement } from 'react';
-import { ErrorCircle16Regular, ArrowSync20Regular, Person20Regular, Button, Settings20Regular, ChevronDown16Regular, ChevronRight20Regular, Link, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Pause12Filled, Pause20Regular, Play20Regular, Spinner, Stop20Regular, Tooltip } from './genesis';
+import { ErrorCircle16Regular, ArrowClockwise20Regular, ArrowSync20Regular, Person20Regular, Button, Settings20Regular, ChevronDown16Regular, ChevronRight20Regular, Link, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Pause12Filled, Pause20Regular, Play20Regular, Spinner, Stop20Regular, Tooltip } from './genesis';
 import { AutoSetup } from './autoRun';
-import { type LiveServer, statusOf, quotaCritical, durText, fillOf, heldReason, isActive, labelOf, queueTotals, meterOf, meterTone, otherOf, prUrl, railText, tipOf, toneOf, whyText, type DriverView, type Meter, type MeterKind, type Run } from './capacity';
+import { type LiveServer, statusOf, quotaCritical, durText, fillOf, heldReason, isActive, labelOf, badgeOf, queueTotals, meterOf, meterTone, otherOf, prUrl, railText, tipOf, toneOf, whyText, type DriverView, type Meter, type MeterKind, type Run } from './capacity';
 import type { QueueRow } from '@xerilium/catalyst-queue/schema';
 import { AUTO_MIN_DEFAULT } from '@xerilium/catalyst-queue/settings';
 import { repoName } from './board';
@@ -202,6 +202,8 @@ function StateMenu({ driver, state, close, mark = true, onSettings }: { driver: 
   const stop = item('stop', <Stop20Regular />, S.capStopSave, S.capStopSaveDesc, () => void driver.stopAndSave(), stopping);
   const start = item('start', <Play20Regular />, S.capStart, S.capStartDesc, () => void driver.setEnabled(true), noStart);
   const check = item('check', <ArrowSync20Regular />, state === 'off' ? S.capRunOnce : S.capRunNow, S.capRunNowDesc, () => void driver.sweepNow(), locked);
+  // Rebuild queue asks first: it clears the marks and reads every PR once. @req FR:reactor/sweep-driver/rebuild
+  const rebuild = driver.rebuildQueue ? [item('rebuild', <ArrowClockwise20Regular />, S.capRebuild, S.capRebuildDesc, () => { void (async () => { const ask = { message: S.capRebuild, detail: S.capRebuildAsk, confirm: S.capRebuild, cancel: S.approveCancel }; const ok = driver.host.confirm ? await driver.host.confirm(ask) : (globalThis.confirm?.(`${ask.message}\n${ask.detail}`) ?? true); if (ok) await driver.rebuildQueue!(); })(); }, locked)] : [];
   const root = useFlyoutRoot();
   const menuOf = (list: ReactElement[]) => (
     <Menu mountNode={root} positioning={menuPlace(root, 'below', 'start')}>
@@ -213,7 +215,7 @@ function StateMenu({ driver, state, close, mark = true, onSettings }: { driver: 
   );
   const settings = onSettings ? [item('settings', <Settings20Regular />, S.capSettings, S.capSettingsDesc, () => { close(); onSettings(); })] : [];
   const items = state === 'running' ? [check, pause, stop] : state === 'paused' || state === 'stopping' ? [check, resume, stop] : [check, start];
-  return menuOf([...items, ...settings]);
+  return menuOf([...items, ...rebuild, ...settings]);
 }
 
 
@@ -383,6 +385,7 @@ export function CapacityGauge({ place = 'rail', driver, rows = [], monitoringOn,
   const checks = active.filter((r) => r.backend === 'check');
   const state = stateOf(view, driver.stopping);
   const count = railText(view, active.length);
+  const badge = badgeOf(view, active.length);
   /** Closes the flyout, pinned or not, until the pointer leaves and comes back. */
   const hide = () => { dismissed.current = true; setOpen(false); setHover(false); };
   const close = () => { hide(); btn.current?.focus(); };
@@ -427,7 +430,7 @@ export function CapacityGauge({ place = 'rail', driver, rows = [], monitoringOn,
             onClick={(e) => { if (e.detail >= 2) { toMonitoring(); return; } if (monitoringOn && onCloseMonitoring) { hide(); onCloseMonitoring(); } else if (pinned) hide(); else setOpen(true); }}
             onKeyDown={(e) => { if (e.key === 'Enter' && e.shiftKey) { e.preventDefault(); toMonitoring(); } }}>
             {/* The dot says the state in color; the ring glyph and the tip say it in shape and words. @req FR:reactor/sweep-driver/gauge.label */}
-            <span className="rx-tg rx-capg">{driver.sweeping ? <Spinner size="tiny" /> : <Ring view={view} />}</span><span className="rx-tl">{S.capLabel}</span>{count && <span className="rx-tc" aria-hidden>{count}</span>}
+            <span className="rx-tg rx-capg">{driver.sweeping ? <Spinner size="tiny" /> : <Ring view={view} />}</span><span className="rx-tl">{S.capLabel}</span>{badge.text && <span className="rx-tc" data-warn={badge.warn || undefined} aria-hidden>{badge.text}</span>}{count && <span className="rx-tc rx-tcw" aria-hidden>{count}</span>}
           </button>
         </Tooltip>
         )}

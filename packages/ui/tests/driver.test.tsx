@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { QueuePage, SettingsView, type DriverView, type PolicyView, type Run } from '../src';
 import type { Cause, Preflight, Usage } from '../src/capacity';
-import { queueTotals, railText } from '../src/capacity';
+import { badgeOf, queueTotals, railText } from '../src/capacity';
 import { mk, NOW, rig, ready } from './rig';
 
 const view = (over: Partial<DriverView> = {}): DriverView => ({ enabled: true, state: 'running', capacity: { binding: 'sessions', meters: [{ kind: 'sessions', used: 2, limit: 3 }, { kind: 'servers', used: 1, limit: 2 }, { kind: 'cpu', used: 41, limit: 80 }, { kind: 'mem', used: 58, limit: 85 }] }, ...over });
@@ -50,7 +50,8 @@ describe('the Sweep flyout layout', () => {
   it('counts active and queued on the Sweep button, with no badge', async () => {
     await page(drive(view({ idle: { queued: 4 } }), [run('a1'), run('a2', { key: 'acme/web#2' }), run('c1', { key: 'acme/web#3', backend: 'check', kind: 'status' })]));
     const b = await ring();
-    expect(b.textContent).toBe('Sweep3 / 4');
+    expect(b.querySelector('.rx-tc:not(.rx-tcw)')!.textContent).toBe('3');
+    expect(b.querySelector('.rx-tcw')!.textContent).toBe('3 / 4');
     expect(b.querySelector('.rx-capdot')).toBeNull();
     expect(b.querySelector('.rx-ring-p')).toBeNull();
   });
@@ -134,7 +135,7 @@ describe('the capacity gauge', () => {
     expect(b.getAttribute('aria-haspopup')).toBe('dialog');
     expect(b.getAttribute('aria-expanded')).toBe('false');
     expect(b.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
-    expect(b.textContent).toBe('Sweep1');
+    expect(b.querySelector('.rx-tc:not(.rx-tcw)')!.textContent).toBe('1');
     expect(b.textContent).not.toContain('Capacity');
     expect(b.querySelector('.rx-ring')?.getAttribute('data-tone')).toBe('ok');
     expect(b.querySelector('.rx-capdot')).toBeNull();
@@ -1905,18 +1906,18 @@ describe('board states are not queued work', () => {
 describe('Queued for AI subgroups', () => {
   const q = (sub: string, why?: string) => ({ queued: { sub, ...(why ? { why } : {}) } }) as never;
   /** @req FR:reactor/board-page/open.groups.pending.subs */
-  it('orders the rows into Running now, Checking PRs, Queued, Next up, and Waiting, with the reason on a waiting row', async () => {
+  it('orders the rows into Running now, Checking PRs, Queued, Next up, and Retrying, with the reason on a waiting row', async () => {
     history.replaceState(null, '', '#/');
-    const rows = [mk(1, 'pending', q('waiting', 'waits for a free session')), mk(2, 'pending', q('running')), mk(3, 'pending', q('queued')), mk(4, 'pending', q('next')), mk(5, 'pending', q('checking'))];
+    const rows = [mk(1, 'pending', q('retry', 'waits for a free session')), mk(2, 'pending', q('running')), mk(3, 'pending', q('queued')), mk(4, 'pending', q('next')), mk(5, 'pending', q('checking'))];
     const r = rig(rows, { open: { pending: true } }, {}, drive().host as never);
     render(<QueuePage host={r.h} now={() => NOW} />);
     await ready();
     const sec = await screen.findByRole('region', { name: /Queued for AI/ });
     const subs = [...sec.querySelectorAll('section[data-sub]')];
-    expect(subs.map((s) => s.getAttribute('aria-label'))).toEqual(['Running now', 'Checking PRs', 'Queued', 'Next up', 'Waiting']);
+    expect(subs.map((s) => s.getAttribute('aria-label'))).toEqual(['Running now', 'Checking PRs', 'Queued', 'Next up', 'Retrying']);
     // Real subgroups: a toggle with a count, like the other subgroups.
     const user = userEvent.setup();
-    const waiting = within(subs[4] as HTMLElement).getByRole('button', { name: /Waiting/ });
+    const waiting = within(subs[4] as HTMLElement).getByRole('button', { name: /Retrying/ });
     expect(waiting).toHaveAttribute('aria-expanded', 'true');
     expect(waiting.textContent).toContain('1');
     await user.click(waiting);
@@ -2044,43 +2045,53 @@ describe('the Queue line and one set of totals', () => {
   });
 });
 
-describe('an idle Autopilot PR in Queued for AI', () => {
-  /** @req FR:reactor/board-page/open.groups.pending.idle */
-  it('is tagged waiting for a change', async () => {
-    history.replaceState(null, '', '#/');
-    const d = drive();
-    const r = rig([mk(1, 'pending', { queued: { sub: 'auto-approved', idle: true } } as never)], { open: { pending: true, 'pending:auto-approved': true } }, {}, d.host as never);
-    render(<QueuePage host={r.h} now={() => NOW} />);
-    await ready();
-    expect((await screen.findByText('waiting for a change')).getAttribute('data-idle')).toBe('true');
-  });
-});
-
 describe('the counts of Queued for AI', () => {
   const at = new Date(NOW).toISOString();
-  const rows = () => [
-    ...[1, 2, 3, 4, 5, 6, 7].map((n) => mk(n, 'pending', { queued: { sub: 'checking' } } as never)),
-    mk(8, 'pending', { queued: { sub: 'auto-approved', idle: true } } as never),
-    ...Array.from({ length: 20 }, (_, i) => mk(20 + i, 'pending', { queued: { sub: 'auto-attention', idle: true } } as never)),
-  ];
-  const queue = { at, totals: { inProgress: 3, pending: 4, total: 7 }, counts: { running: 3, runningAi: 0, queuedRequests: 0, worklist: 0, parked: 0, groups: {} }, items: [1, 2, 3].map((n) => ({ key: `acme/app#${n}`, kind: 'status', source: 'check', state: 'running' })), sweepActive: [] };
+  const queue = { at, totals: { inProgress: 3, pending: 4, total: 7 }, counts: { running: 3, runningAi: 0, queuedRequests: 0, worklist: 0, parked: 0, groups: {} }, items: [], sweepActive: [] };
+  const rows = () => [...[1, 2, 3].map((n) => mk(n, 'pending', { queued: { sub: 'running' } } as never)), ...[4, 5, 6, 7].map((n) => mk(n, 'pending', { queued: { sub: 'checking' } } as never))];
   /** @req FR:reactor/board-page/open.groups.pending.counts */
-  it('counts what is running or queued: no idle PR, with idle rows kept and dimmed in their subgroup', async () => {
+  it('reads the header count from the same totals as the nav, the flyout, and Monitoring', async () => {
     history.replaceState(null, '', '#/');
     const v = view({ queue, flyout: { nav: { active: 3, queued: 4 } } } as never);
     const d = drive(v);
-    const r = rig(rows(), { open: { pending: true, 'pending:auto-approved': true, 'pending:auto-attention': true, 'pending:checking': true } }, {}, d.host as never);
+    const r = rig(rows(), { open: { pending: true } }, {}, d.host as never);
     render(<QueuePage host={r.h} now={() => NOW} />);
     await ready();
-    expect(queueTotals(v, 0).queued).toBe(4);
     const head = (await screen.findAllByRole('button')).find((b) => b.getAttribute('data-group') === 'pending')!;
-    expect(head.querySelector('.rx-gc')!.textContent).toBe(String(queueTotals(v, 0).queued + 3));
-    const att = document.querySelector('section[data-group-id="pending:auto-attention"]')!;
-    expect(att.querySelector('.rx-gc')!.textContent).toBe('0');
-    expect(att.querySelector('.rx-gn')!.textContent).toContain('20 waiting for a change');
-    expect(att.querySelectorAll('li[data-idle]')).toHaveLength(20);
-    const chk = document.querySelector('section[data-group-id="pending:checking"]')!;
-    expect(chk.querySelector('.rx-gc')!.textContent).toBe('4');
-    expect(chk.querySelector('.rx-gn')).toBeNull();
+    const tt = queueTotals(v, 0);
+    expect(head.querySelector('.rx-gc')!.textContent).toBe(String(tt.running + tt.queued));
+    expect(document.querySelector('section[data-group-id="pending:checking"] .rx-gc')!.textContent).toBe('4');
+  });
+  /** @req FR:reactor/board-page/act.retry */
+  it('offers Try again on a rebase-conflict decision row, and Rebuild queue asks first', async () => {
+    history.replaceState(null, '', '#/');
+    const user = userEvent.setup();
+    const rebuild = vi.fn(async () => view());
+    const confirm = vi.fn(async () => true);
+    const d = drive();
+    const setAction = vi.fn(async () => ({ message: 'Trying again.' })) as never;
+    const r = rig([mk(1, 'decision', { ask: 'Rebase of PR 1 onto main conflicts in 2 files: a, b. AI tried 2 times.' } as never)], { open: { decision: true } }, {}, { ...d.host, rebuildQueue: rebuild, confirm, setAction, actions: vi.fn(async () => ({ actions: [], comments: [] })), setComment: vi.fn(async () => undefined) } as never);
+    render(<QueuePage host={r.h} now={() => NOW} />);
+    await ready();
+    await user.click(await screen.findByRole('button', { name: 'Action' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Try again' }));
+    await waitFor(() => expect(setAction).toHaveBeenCalledWith('acme/app#1', { kind: 'retry-rebase' }));
+    await user.click(await ring());
+    const dlg = await screen.findByRole('dialog');
+    await user.click(within(dlg).getByRole('button', { name: /Auto-sweep: Running. Open menu/ }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Rebuild queue' }));
+    await waitFor(() => expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ detail: 'Clears parked and handled marks and re-reads every PR once. Requests and runs are kept.' })));
+    await waitFor(() => expect(rebuild).toHaveBeenCalled());
+  });
+});
+
+describe('the badge of the collapsed Sweep button', () => {
+  /** @req FR:reactor/sweep-driver/gauge.tip.count */
+  it('shows the active number alone, else the queued number in the warning tone, else nothing', () => {
+    const nav = (active: number, queued: number) => view({ flyout: { nav: { active, queued } } } as never);
+    expect(badgeOf(nav(3, 27))).toEqual({ text: '3', warn: false });
+    expect(badgeOf(nav(0, 4))).toEqual({ text: '4', warn: true });
+    expect(badgeOf(nav(0, 0))).toEqual({ text: '', warn: false });
+    expect(railText(nav(3, 27), 0)).toBe('3 / 27');
   });
 });

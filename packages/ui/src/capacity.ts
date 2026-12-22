@@ -216,6 +216,14 @@ export const queueTotals = (v: DriverView, active = 0): { running: number; queue
 };
 /** The actions that run with no AI now; the ring shows them as one extra segment. @req FR:reactor/sweep-driver/gauge.ring.other */
 export const otherOf = (v: DriverView): number => v.flyout?.quick?.running ?? 0;
+/**
+ * The badge of the collapsed Sweep button: the active number alone while work runs; else the queued number in the warning tone; else nothing.
+ * @req FR:reactor/sweep-driver/gauge.tip.count
+ */
+export const badgeOf = (v: DriverView, active = 0): { text: string; warn: boolean } => {
+  const { active: a, queued: q } = workOf(v, active);
+  return a > 0 ? { text: String(a), warn: false } : q > 0 ? { text: String(q), warn: true } : { text: '', warn: false };
+};
 /** The text beside the ring in a wide rail: `{active} / {queued}`; the ring and the tip say the state. @req FR:reactor/sweep-driver/gauge.tip.count */
 export const railText = (v: DriverView, active = 0): string => {
   const { active: a, queued: q } = workOf(v, active);
