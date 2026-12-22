@@ -330,11 +330,11 @@ export const KindIcon = ({ kind }: { kind: ActionKind }) => { const I = KIND_ICO
 const FLAG_ITEMS: readonly ActionKind[] = ['blocker', 'priority', 'stretch'];
 const OTHERS_ONLY: readonly ActionKind[] = ['review', 'approve'];
 const OWN_ONLY: readonly ActionKind[] = ['sweep', 'autopilot'];
-function ActionMenu({ talk, kind, labels, flags = [], busy, hasComment, open, onOpen, onPick, own = true, applied = [], canRequest = false, pinned = false, draft = false, turn }: SelectProps & { /** Whose turn it is, from the row. @req FR:reactor/board-page/act.assign */ turn?: { assignedToMe?: boolean; handedOff?: boolean }; /** The PR is a draft of the owner, so Mark ready shows. @req FR:reactor/board-page/act.ready */ draft?: boolean; /** The PR is pinned: the command reads Unpin, with a filled pin. @req FR:reactor/board-page/act.pin */ pinned?: boolean; /** The row is in Recommend: Request changes, so the owner can submit that review. @req FR:reactor/board-page/act.request */ canRequest?: boolean; /** The owner wrote the PR. */ own?: boolean; /** The action labels the PR has. */ applied?: readonly string[] }) {
+function ActionMenu({ talk, kind, labels, flags = [], busy, hasComment, open, onOpen, onPick, own = true, applied = [], canRequest = false, pinned = false, draft = false }: SelectProps & { /** The PR is a draft of the owner, so Mark ready shows. @req FR:reactor/board-page/act.ready */ draft?: boolean; /** The PR is pinned: the command reads Unpin, with a filled pin. @req FR:reactor/board-page/act.pin */ pinned?: boolean; /** The row is in Recommend: Request changes, so the owner can submit that review. @req FR:reactor/board-page/act.request */ canRequest?: boolean; /** The owner wrote the PR. */ own?: boolean; /** The action labels the PR has. */ applied?: readonly string[] }) {
   const column = useContext(BoardColumn);
   const gate = useContext(AiGateContext);
   // Only what applies: no Review or Approve on the owner's PR, no Sweep or Autopilot on another's, and no flag the PR already has. @req FR:reactor/board-page/act.select.applies
-  const choices = rowChoices(labels).filter((k) => (gate.ready || !AI_KINDS.includes(k)) && !(own ? OTHERS_ONLY : OWN_ONLY).includes(k) && !applied.includes(k) && (k !== 'request-changes' || (canRequest && !own)) && (k !== 'ready' || (draft && own)) && (k !== 'assign-me' || (!own && !turn?.assignedToMe && !turn?.handedOff)) && (k !== 'hand-off' || (!turn?.handedOff && (own || !!turn?.assignedToMe))) && (k !== 'assign-back' || !!turn?.handedOff));
+  const choices = rowChoices(labels).filter((k) => (gate.ready || !AI_KINDS.includes(k)) && !(own ? OTHERS_ONLY : OWN_ONLY).includes(k) && !applied.includes(k) && (k !== 'request-changes' || (canRequest && !own)) && (k !== 'ready' || (draft && own)) && k !== 'assign-me' && k !== 'assign-back');
   const fix = menuFix(gate.fix);
   const has = (k: ActionKind) => choices.includes(k);
   const barKinds = (['refresh', own ? 'autopilot' : 'review', 'comment', 'pin'] as const).filter((k) => (k === 'comment' ? gate.ready : has(k)));
@@ -373,7 +373,7 @@ function ActionMenu({ talk, kind, labels, flags = [], busy, hasComment, open, on
   // The flag shows only while no importance is set; a set one shows its own filled icon. @req FR:reactor/board-page/act.select.importance.state
   const importance = FLAG_ITEMS.find((k) => flags.includes(k as FlagKind));
   const ImportanceIcon = importance === 'blocker' ? ErrorCircle16Filled : importance === 'priority' ? Star16Filled : importance === 'stretch' ? Rocket16Filled : Flag16Regular;
-  const list = [has('sweep') && 'sweep', has('approve') && 'approve', has('ready') && 'ready', has('live') && 'live', has('assist') && 'assist', has('request-changes') && 'request-changes', has('assign-me') && 'assign-me', has('hand-off') && 'hand-off', has('assign-back') && 'assign-back', flagKinds.length > 0 && 'flag'].filter(Boolean) as ('sweep' | 'approve' | 'ready' | 'live' | 'assist' | 'request-changes' | 'assign-me' | 'hand-off' | 'assign-back' | 'flag')[];
+  const list = [has('sweep') && 'sweep', has('approve') && 'approve', has('ready') && 'ready', has('assist') && 'assist', has('request-changes') && 'request-changes', has('hand-off') && 'assign', (flagKinds.length > 0 || has('live')) && 'flag'].filter(Boolean) as ('sweep' | 'approve' | 'ready' | 'assist' | 'request-changes' | 'assign' | 'flag')[];
   return (
     <Menu open={open} onOpenChange={(_, d) => { if (!d.open && /MouseLeave/.test(String(d.type))) return; onOpen(d.open); }} mountNode={column} positioning={menuPlace(column, 'below', 'end')}>
       <MenuTrigger disableButtonEnhancement>
@@ -391,10 +391,11 @@ function ActionMenu({ talk, kind, labels, flags = [], busy, hasComment, open, on
                   <MenuItem icon={<ImportanceIcon aria-hidden />} data-importance={importance ?? 'none'} aria-description={S.releaseHint} disabled={!!busy}>{S.act_release}</MenuItem>
                 </MenuTrigger>
                 <MenuPopover className="rx-menu">
-                  <MenuList checkedValues={{ importance: importance ? [importance] : [] }}>{flagKinds.map((r) => listItem(r))}{importance && <><MenuDivider /><MenuItem icon={<Dismiss16Regular />} disabled={!!busy} onClick={() => onPick(importance)}>{S.relRemove}</MenuItem></>}</MenuList>
+                  <MenuList checkedValues={{ importance: importance ? [importance] : [] }}>{flagKinds.map((r) => listItem(r))}{has('live') && <>{flagKinds.length > 0 && <MenuDivider />}{listItem('live')}</>}{importance && <><MenuDivider /><MenuItem icon={<Dismiss16Regular />} disabled={!!busy} onClick={() => onPick(importance)}>{S.relRemove}</MenuItem></>}</MenuList>
                 </MenuPopover>
               </Menu>
             )
+            : k === 'assign' ? <MenuItem key="assign" icon={<PersonArrowRight16Regular aria-hidden />} title={S.assignHint} disabled={!!busy} onClick={() => onPick('hand-off')}>{S['act_hand-off']}</MenuItem>
             : listItem(k)))}
           {list.length > 0 && has('snooze') && <MenuDivider />}
           {has('snooze') && listItem('snooze')}
@@ -491,7 +492,7 @@ export function BoardRow({ row, group, now, open, active, tabbable, viewed, expa
           <span data-cell="extras" className="rx-ex"><Extras row={row} group={group} now={now} open={open} saved={saved} /></span>
         </span>
         <span data-cell="chips" className="rx-rpin"><Pinned row={row} group={group} /></span>
-        <span data-cell="action">{d?.agent && <Link data-cell="agent" href={d.agent} aria-label={agentName} title={agentName} {...outside(d.agent, open)}>🤖</Link>}{select && <ActionMenu {...select} turn={{ assignedToMe: d?.assignedToMe, handedOff: d?.handedOff }} own={d?.mine ?? !d?.author} applied={d?.applied} canRequest={group === 'review'} pinned={!!d?.pinned} draft={!!d?.draft} />}</span>
+        <span data-cell="action">{d?.agent && <Link data-cell="agent" href={d.agent} aria-label={agentName} title={agentName} {...outside(d.agent, open)}>🤖</Link>}{select && <ActionMenu {...select} own={d?.mine ?? !d?.author} applied={d?.applied} canRequest={group === 'review'} pinned={!!d?.pinned} draft={!!d?.draft} />}</span>
       </div>
       {/* The host handled a comment or request of the owner: a quiet line, for any PR. @req FR:reactor/board-page/row.ack */}
       {d?.ack && (

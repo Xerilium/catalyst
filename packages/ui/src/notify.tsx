@@ -62,7 +62,9 @@ export const GROUP_MIN = 2;
 /** The words of a notice with the PR number left out, so the same error on two PRs reads the same. */
 const noPr = (s: string) => s.replace(/\bPRs?\s+#?\d+/gi, 'PR #').replace(/\b(for|on)\s+[^.\d]*?\d+(?=\.)/gi, '$1 #').replace(/#\d+/g, '#');
 /** What groups a notice: its kind and the group of the host, else its words without the PR number; only a warning or an error groups. @req FR:reactor/board-page/notify.group.host The words name the repo, so two repos stay apart. */
-export const groupKeyOf = (n: Pick<Notice, 'kind' | 'text' | 'group'>): string | undefined => (n.kind === 'error' || n.kind === 'warning' ? `${n.kind}\n${n.group ? `@${n.group}` : noPr(n.text).toLowerCase()}` : undefined);
+export const groupKeyOf = (n: Pick<Notice, 'kind' | 'text' | 'group'> & { action?: string }): string | undefined => (n.kind === 'error' || n.kind === 'warning' ? `${n.kind}\n${n.group ? `@${n.group}` : n.action && FIX_ACTIONS.includes(n.action) ? `#${n.action}` : noPr(n.text).toLowerCase()}` : undefined);
+/** An action that fixes one shared cause for every notice that offers it, so those notices are one group. @req FR:reactor/board-page/notify.group.action */
+const FIX_ACTIONS = ['Sign in', 'Check again', 'Open setup', 'Resume'];
 /** The title of a group: the first sentence of a notice, with `PR {n}` as `PRs`, such as `Could not update FinOps hubs PRs`. */
 export const groupTitleOf = (n: Pick<Notice, 'text' | 'groupTitle'>): string => n.groupTitle || (n.text.split(/(?<=[.!?])\s/)[0] ?? n.text).replace(/\bPR\s+#?\d+/i, 'PRs').replace(/(\bfor\s+[^.\d]*?)\s\d+(?=[.!?]?$)/i, '$1 PRs').replace(/[.!?]$/, '');
 /**

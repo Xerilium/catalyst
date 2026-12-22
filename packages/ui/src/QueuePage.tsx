@@ -662,10 +662,13 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       {hostUi.dialog}
       {handOff && host.collaborators && (
         <HandOffDialog title={refOf(handOff)} load={() => host.collaborators!(handOff.repo)} onCancel={() => setHandOff(null)}
+          meCurrent={!handOff.detail?.handedOff && !handOff.detail?.assignee && (handOff.detail?.mine ?? !handOff.detail?.author ? true : !!handOff.detail?.assignedToMe)} current={handOff.detail?.assignee}
           onPick={async (p) => {
             const row = handOff;
             setHandOff(null);
-            const ask = { message: t('handOffAsk', { ref: refOf(row) }), detail: t('handOffDetail', { name: p.name ?? p.login }), confirm: S.handOffGo, cancel: S.approveCancel };
+            // Me takes the turn back, or takes it; any other person gets a confirm first. @req FR:reactor/board-page/act.assign
+            if (!p) { if (row.detail?.handedOff || row.detail?.assignee) await act(row, row.detail?.handedOff ? 'assign-back' : 'assign-me'); else if (!(row.detail?.mine ?? !row.detail?.author) && !row.detail?.assignedToMe) await act(row, 'assign-me'); return; }
+            const ask = { message: t('handOffAsk', { ref: refOf(row) }), detail: t('handOffDetail', { name: p.name ?? p.login }), confirm: S.handOffConfirm, cancel: S.approveCancel };
             const ok = host.confirm ? await host.confirm(ask) : (globalThis.confirm?.(`${ask.message}\n${ask.detail}`) ?? true);
             if (ok) await act(row, 'hand-off', p.login);
           }} />

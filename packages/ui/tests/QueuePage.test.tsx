@@ -458,7 +458,7 @@ describe('actions', () => {
     await show(withActions());
     const items = await menu(user, 1);
     expect(items.map((o) => o.textContent)).toEqual([
-      'Refresh', 'Review', 'Comment…', 'Pin', 'Approve', 'Live test', 'Assist', 'Assign to me', 'Importance', 'Snooze', 'Blocker', 'Priority', 'Stretch',
+      'Refresh', 'Review', 'Comment…', 'Pin', 'Approve', 'Assist', 'Assign…', 'Importance', 'Snooze', 'Live test', 'Blocker', 'Priority', 'Stretch',
     ]);
     // Flat icons and a tooltip each, with no description line and no emoji.
     for (const o of items) { expect(o.querySelector('svg')).not.toBeNull(); expect(o.querySelector('.rx-md')).toBeNull(); expect(o.textContent).not.toMatch(/\p{Extended_Pictographic}/u); }
@@ -485,7 +485,7 @@ describe('actions', () => {
     expect(top[2]).toHaveAttribute('title', expect.stringContaining('(c)'));
     const menuEl = screen.getByRole('menu');
     const list = [...menuEl.children].filter((c) => c !== bar).map((c) => (c.getAttribute('role') === 'separator' || c.className.includes('Divider') ? '|' : c.textContent)).filter((x) => x !== '');
-    expect(list.join(',')).toBe('|,Approve,Live test,Assist,Assign to me,Importance,|,Snooze');
+    expect(list.join(',')).toBe('|,Approve,Assist,Assign…,Importance,|,Snooze');
     expect(screen.queryByRole('menuitem', { name: 'Done' })).toBeNull();
     const rel = screen.getByRole('menuitem', { name: 'Importance' });
     expect(rel).toHaveAttribute('aria-haspopup', 'menu');
@@ -518,7 +518,7 @@ describe('actions', () => {
    * The command bar holds at most 4 buttons and the list at most 5 items (9 in all, within 7 plus or minus 2), for every mix of authorship, labels, and flags; Review and Approve only on another's PR, Sweep and Autopilot only on the owner's.
    * @req FR:reactor/board-page/act.select.applies
    */
-  it('never lists more than 4 bar buttons, 6 list items, and 10 in all, and shows only what applies to the PR', async () => {
+  it('never lists more than 4 bar buttons, 5 list items, and 9 in all, and shows only what applies to the PR', async () => {
     const user = userEvent.setup();
     const all = [...LABEL_ACTION_KINDS];
     const cases = [
@@ -534,8 +534,8 @@ describe('actions', () => {
       const barItems = within(screen.getByRole('group', { name: 'Quick actions' })).queryAllByRole('menuitem');
       const listItems = [...screen.getByRole('menu').children].filter((e) => e.getAttribute('role') === 'menuitem');
       expect(barItems.length).toBeLessThanOrEqual(4);
-      expect(listItems.length).toBeLessThanOrEqual(6);
-      expect(barItems.length + listItems.length).toBeLessThanOrEqual(10);
+      expect(listItems.length).toBeLessThanOrEqual(5);
+      expect(barItems.length + listItems.length).toBeLessThanOrEqual(9);
       const names = screen.getAllByRole('menuitem').map((o) => o.textContent ?? '');
       expect(names.some((n) => /^(Review|Approve)/.test(n))).toBe(!!c.author);
       expect(names.some((n) => /^(Sweep|Autopilot)/.test(n))).toBe(!c.author);
@@ -869,38 +869,54 @@ describe('actions', () => {
     expect(ap?.getAttribute('title')).toBe('Adds the Autopilot label and takes the PR out of draft.');
   });
   /** @req FR:reactor/board-page/act.assign */
-  it('offers Assign to me, Hand off to, and Assign back to me by whose turn it is, never in the command row, and sends Assign to me', async () => {
+  it('offers one Assign… item in the list, never in the command row, whose picker lists Me first and marks who has the turn', async () => {
     const user = userEvent.setup();
     const setAction = vi.fn(async () => undefined) as never;
+    const collaborators = vi.fn(async () => [{ login: 'ada', name: 'Ada Lovelace' }]);
     await show(host(list([
       mk(1, 'approval', {}, { author: 'bob', mine: false }),
-      mk(2, 'approval', {}, { author: 'bob', mine: false, assignedToMe: true }),
-      mk(3, 'waiting', {}, { author: 'bob', mine: false, assignee: 'ada', handedOff: true }),
-      mk(4, 'approval', {}, { mine: true }),
-    ]), { actions: vi.fn(async () => saved()), setAction, setComment: vi.fn(async () => undefined), state: vi.fn(async (n?: PageState) => n ?? ({ layout: 'flat', open: { approval: true, waiting: true } } as PageState)) }));
-    const names = async (n: number) => { const items = await menu(user, n); const out = items.filter((o) => /^(Assign to me|Hand off to…|Assign back to me)$/.test(o.textContent ?? '')); expect(out.every((o) => o.closest('.rx-cbar') === null)).toBe(true); const r = out.map((o) => o.textContent); await user.keyboard('{Escape}'); return r; };
-    expect(await names(1)).toEqual(['Assign to me']);
-    expect(await names(2)).toEqual(['Hand off to…']);
-    expect(await names(3)).toEqual(['Assign back to me']);
-    expect(await names(4)).toEqual(['Hand off to…']);
-    await choose(user, 1, 'Assign to me');
+    ]), { actions: vi.fn(async () => saved()), setAction, collaborators, setComment: vi.fn(async () => undefined), state: vi.fn(async (n?: PageState) => n ?? ({ layout: 'flat', open: { approval: true, waiting: true } } as PageState)) } as never));
+    const items = await menu(user, 1);
+    const one = items.filter((o) => o.textContent === 'Assign…');
+    expect(one).toHaveLength(1);
+    expect(one[0]!.closest('.rx-cbar')).toBeNull();
+    expect(items.some((o) => /^(Assign to me|Assign back to me|Hand off)/.test(o.textContent ?? ''))).toBe(false);
+    await user.click(one[0]!);
+    let dlg = await screen.findByRole('alertdialog', { name: /Assign/ });
+    expect(within(dlg).getAllByRole('button').map((b) => b.textContent)).toEqual(expect.arrayContaining(['Me']));
+    expect(within(dlg).getAllByRole('listitem')[0]).toHaveTextContent('Me');
+    // Me takes the turn on another person's PR.
+    await user.click(within(dlg).getByRole('button', { name: 'Me' }));
+    await user.click(within(dlg).getByRole('button', { name: 'Assign' }));
     await waitFor(() => expect(setAction).toHaveBeenCalledWith('acme/app#1', { kind: 'assign-me' }));
   });
+  /** @req FR:reactor/board-page/act.assign */
+  it('marks the assignee of a handed-off PR in the picker, and Me takes the turn back', async () => {
+    const user = userEvent.setup();
+    const setAction = vi.fn(async () => undefined) as never;
+    await show(host(list([mk(1, 'waiting', {}, { author: 'bob', mine: false, assignee: 'ada', handedOff: true })]), { actions: vi.fn(async () => saved()), setAction, collaborators: vi.fn(async () => [{ login: 'ada', name: 'Ada Lovelace' }]), setComment: vi.fn(async () => undefined), state: vi.fn(async (n?: PageState) => n ?? ({ layout: 'flat', open: { waiting: true } } as PageState)) } as never));
+    await choose(user, 1, 'Assign…');
+    const dlg = await screen.findByRole('alertdialog', { name: /Assign/ });
+    await waitFor(() => expect(within(dlg).getByText('Assigned')).toBeTruthy());
+    await user.click(within(dlg).getByRole('button', { name: 'Me' }));
+    await user.click(within(dlg).getByRole('button', { name: 'Assign' }));
+    await waitFor(() => expect(setAction).toHaveBeenCalledWith('acme/app#1', { kind: 'assign-back' }));
+  });
   /** @req FR:reactor/board-page/act.handoff */
-  it('hands off to a collaborator chosen in a searchable picker, after a confirm that says who acts next', async () => {
+  it('assigns to a collaborator chosen in a searchable picker, after a confirm that says who acts next', async () => {
     const user = userEvent.setup();
     const setAction = vi.fn(async () => undefined) as never;
     const collaborators = vi.fn(async () => [{ login: 'ada', name: 'Ada Lovelace' }, { login: 'bob' }]);
     const confirm = vi.fn(async () => true);
     await show(host(list([mk(1, 'approval', {}, { author: 'bob', mine: false, assignedToMe: true })]), { actions: vi.fn(async () => saved()), setAction, collaborators, confirm, setComment: vi.fn(async () => undefined), state: vi.fn(async (n?: PageState) => n ?? ({ layout: 'flat', open: { approval: true } } as PageState)) } as never));
-    await choose(user, 1, 'Hand off to…');
-    const dlg = await screen.findByRole('alertdialog', { name: /Hand off/ });
+    await choose(user, 1, 'Assign…');
+    const dlg = await screen.findByRole('alertdialog', { name: /Assign/ });
     await waitFor(() => expect(within(dlg).getByText('Ada Lovelace')).toBeTruthy());
     expect(collaborators).toHaveBeenCalledWith('acme/app');
     await user.type(within(dlg).getByRole('searchbox'), 'ad');
     expect(within(dlg).queryByText('bob')).toBeNull();
     await user.click(within(dlg).getByRole('button', { name: /Ada Lovelace/ }));
-    await user.click(within(dlg).getByRole('button', { name: 'Hand off' }));
+    await user.click(within(dlg).getByRole('button', { name: 'Assign' }));
     await waitFor(() => expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ detail: 'Reactor stops working on this PR. Ada Lovelace acts next.' })));
     await waitFor(() => expect(setAction).toHaveBeenCalledWith('acme/app#1', { kind: 'hand-off', assignee: 'ada' }));
   });

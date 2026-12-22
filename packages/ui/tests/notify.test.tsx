@@ -589,7 +589,7 @@ describe('notice rules', () => {
     await user.click(bell());
     sync([{ ...h('b'), resolved: 'Fixed' }]);
     expect(list().getByText('Resolved: Fixed')).toBeTruthy();
-    await user.keyboard('{Escape}');
+    await user.click(bell());
     await waitFor(() => expect(tray!.items).toHaveLength(0));
   });
   /** @req FR:reactor/board-page/notify.persistent */
@@ -639,5 +639,20 @@ describe('notice status', () => {
   it('keeps no notice for a bare status, such as the start of the AI test', () => {
     const src = readFileSync(join(process.cwd(), 'src/QueuePage.tsx'), 'utf8');
     expect(src).not.toMatch(/flash\(\{ text: t\('aiTesting'\)/);
+  });
+});
+
+describe('notices that ask for the same action', () => {
+  const sync = (list: HostNotice[]) => act(() => tray!.sync(list));
+  const h = (id: string, text: string, action: string): HostNotice => ({ id, text, kind: 'error', at: '2026-12-17T10:00:00.000Z', action });
+  /** @req FR:reactor/board-page/notify.group.action */
+  it('joins notices with the same fix action and cause into one group row, and keeps run logs apart', async () => {
+    const user = userEvent.setup();
+    render(<Rig />);
+    sync([h('a', 'Sign in expired. AI actions wait.', 'Sign in'), h('b', 'The AI test failed: not signed in.', 'Sign in'), h('c', 'The run of FH 1 failed.', 'Open run log'), h('d', 'The run of FH 2 failed with another cause.', 'Open run log')]);
+    await user.click(bell());
+    const rows = within(screen.getByRole('dialog', { name: 'Notifications' })).getAllByRole('listitem').filter((li) => !li.closest('.rx-nsub'));
+    expect(rows).toHaveLength(3);
+    expect(rows.some((r) => /· 2 times/.test(r.textContent ?? ''))).toBe(true);
   });
 });
