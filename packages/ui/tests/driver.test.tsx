@@ -2049,7 +2049,7 @@ describe('an idle Autopilot PR in Queued for AI', () => {
   it('is tagged waiting for a change', async () => {
     history.replaceState(null, '', '#/');
     const d = drive();
-    const r = rig([mk(1, 'pending', { queued: { sub: 'autopilot', idle: true } } as never)], { open: { pending: true, 'pending:autopilot': true } }, {}, d.host as never);
+    const r = rig([mk(1, 'pending', { queued: { sub: 'auto-approved', idle: true } } as never)], { open: { pending: true, 'pending:auto-approved': true } }, {}, d.host as never);
     render(<QueuePage host={r.h} now={() => NOW} />);
     await ready();
     expect((await screen.findByText('waiting for a change')).getAttribute('data-idle')).toBe('true');

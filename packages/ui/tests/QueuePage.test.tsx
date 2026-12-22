@@ -844,6 +844,12 @@ describe('actions', () => {
     expect(rowOf(1)).toBeTruthy();
     expect(screen.queryByRole('link', { name: '3' })).toBeNull();
   });
+  /** @req FR:reactor/board-page/open.groups.waiting.review */
+  it('shows the reviewer an Autopilot PR waits on, in Waiting for review', async () => {
+    await show(host(list([mk(1, 'waiting-review', {}, { waitingReview: 'Waiting on Roland' })]), { state: async () => ({ layout: 'flat', open: { 'waiting-review': true } }) }));
+    expect(screen.getByRole('button', { name: /Waiting on others: Waiting for review/ })).toBeTruthy();
+    expect(rowOf(1)).toHaveTextContent('Waiting on Roland');
+  });
   // @req FR:reactor/board-page/act.draft
   it('shows the draft review reason, asks again when the host names the risk, and sends the same call with confirm', async () => {
     const user = userEvent.setup();

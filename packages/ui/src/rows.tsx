@@ -133,6 +133,7 @@ function Extras({ row, group, now, open, saved }: { row: QueueRow; group: GroupI
       {group === 'pending' && (d.queued?.why || d.queued?.idle) && <span className="rx-qwhy" data-idle={d.queued.idle || undefined} title={d.queued.why ?? S.queuedIdle}>{d.queued.why ?? S.queuedIdle}</span>}
       {group === 'pinned' && d.pinnedFrom && <span className="rx-pinfrom" title={t('pinFrom', { group: flatTitle(d.pinnedFrom) })}>{flatTitle(d.pinnedFrom)}</span>}
       {group === 'pinned' && d.pinnedHidden && <span className="rx-pinhid" title={S[`pinHidden_${d.pinnedHidden}` as 'pinHidden_hidden']}>{S[`pinHidden_${d.pinnedHidden}` as 'pinHidden_hidden']}</span>}
+      {group === 'waiting-review' && d.waitingReview && <span className="rx-qwhy" title={d.waitingReview}>{d.waitingReview}</span>}
       {d.draftReview && <span className="rx-qwhy" title={S.draftReview}>{S.draftReview}</span>}
       {park}
       {d.stalled && <span className="rx-stall" role="img" aria-label={stalledText(d.stalled)} title={stalledText(d.stalled)} tabIndex={0}><ClockAlarm16Regular /></span>}

@@ -37,7 +37,7 @@ Project Maintainer needs to open the page and see their PRs by group so that the
   > - @req FR:reactor/queue/groups.first
   - **FR:open.groups.titles** (P2): Page MUST title the groups, in order, with the sub-groups under their parent:
     - 📌 Pinned
-    - ⏳ Queued for AI: Running now, Checking PRs, Queued, Author replied, Next up, WIP, Autopilot, Waiting
+    - ⏳ Queued for AI: Running now, Checking PRs, Queued, Author replied, Next up, WIP, Autopilot · Approved, Autopilot · Needs attention, Waiting
     - 👀 Needs review: Draft review, Publish draft review, Recommend: Approve, Recommend: Request changes, Not reviewed
     - 🧭 Needs decision
     - 🔬 Needs live test
@@ -45,7 +45,7 @@ Project Maintainer needs to open the page and see their PRs by group so that the
     - 🏷️ Needs Autopilot: Approved by others, Needs attention, Pending review, Draft
     - Awaiting next sweep (board only)
     - ⏸️ Paused
-    - ⌛ Waiting on others: Approved, Pending changes, Recommend: Wait for changes, WIP, Draft
+    - ⌛ Waiting on others: Approved, Waiting for review, Pending changes, Recommend: Wait for changes, WIP, Draft
     - ❓ Does not fit a group
   - **FR:open.groups.layered** (P1): Page MUST show a parent group as a header with the sum of its sub-groups' counts, and its non-empty sub-groups under it, in the order of `FR:reactor/queue/groups.tree`; a group with no sub-groups stays one header level
     > - @req FR:reactor/queue/groups.tree
@@ -827,6 +827,7 @@ Project Maintainer needs the page to look like every Genesis app so that it foll
   - **FR:open.groups.wip.format** (P1): `My WIP` MUST render as any other top-level group, through the same component, with the same header, count, chevron, rows, and border, and an emoji in its title (`🚧 My WIP`).
   - **FR:act.pin** (P1): The top command set MUST be Refresh, the main AI action (Autopilot on the owner's PR, Review on another's), Comment, and Pin last, left-aligned; Pin MUST have a flat pin icon, filled and named `Unpin` while the PR is pinned, with a tooltip; a click MUST send `{kind: 'pin', op}`, move the row to or from `Pinned` at once, and go back if the host fails; Sweep and Approve MUST sit in the list below, Snooze last, and the menu MUST hold at most 9 items (7 plus or minus 2). A row of `Pinned` MUST show a chip with the group in `detail.pinnedFrom`.
   - **FR:act.pin.filters** (P1): A pinned row MUST ignore the nav filters (collection, repo, milestone, Needs me, and search) and MUST show a small chip when `detail.pinnedHidden` says the PR is hidden, snoozed, or in a repo not included.
+  - **FR:open.groups.waiting.review** (P2): `Waiting for review` (Waiting on others, between Approved and Pending changes) MUST hold an Autopilot PR that waits on a reviewer, with the reviewer from `detail.waitingReview` on the row; its title MUST differ from the parent `Needs review`.
   - **FR:open.groups.pinned** (P1): `📌 Pinned` MUST be the first top-level group, above Needs review, with the title, count, and guide text of other top-level groups.
   - **FR:act.draft** (P1): A row with `detail.draftReview` MUST show the reason `You have a draft review`; when the host answers an AI action with `confirm: 'draft-review'`, Page MUST show a confirm dialog with the host message and, on confirm, send the same call with `confirm: true`, and on decline send nothing more and show no error.
   - **FR:open.groups.pending.idle** (P2): A row of Queued for AI > Autopilot with `detail.queued.idle` MUST show the tag `waiting for a change`.
