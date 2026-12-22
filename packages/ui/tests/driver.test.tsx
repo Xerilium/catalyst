@@ -51,7 +51,7 @@ describe('the Sweep flyout layout', () => {
     await page(drive(view({ idle: { queued: 4 } }), [run('a1'), run('a2', { key: 'acme/web#2' }), run('c1', { key: 'acme/web#3', backend: 'check', kind: 'status' })]));
     const b = await ring();
     expect(b.querySelector('.rx-tc:not(.rx-tcw)')!.textContent).toBe('3');
-    expect(b.querySelector('.rx-tcw')!.textContent).toBe('3 / 4');
+    expect(b.querySelector('.rx-tcw')!.textContent).toBe('3 + 4');
     expect(b.querySelector('.rx-capdot')).toBeNull();
     expect(b.querySelector('.rx-ring-p')).toBeNull();
   });
@@ -1906,18 +1906,18 @@ describe('board states are not queued work', () => {
 describe('Queued for AI subgroups', () => {
   const q = (sub: string, why?: string) => ({ queued: { sub, ...(why ? { why } : {}) } }) as never;
   /** @req FR:reactor/board-page/open.groups.pending.subs */
-  it('orders the rows into Running now, Checking PRs, Queued, Next up, and Retrying, with the reason on a waiting row', async () => {
+  it('orders the rows into Running now, Checking PRs, Queued, Next up, and Waiting for CI, with the reason on a waiting row', async () => {
     history.replaceState(null, '', '#/');
-    const rows = [mk(1, 'pending', q('retry', 'waits for a free session')), mk(2, 'pending', q('running')), mk(3, 'pending', q('queued')), mk(4, 'pending', q('next')), mk(5, 'pending', q('checking'))];
+    const rows = [mk(1, 'pending', q('wait-ci', 'waits for a free session')), mk(2, 'pending', q('running')), mk(3, 'pending', q('queued')), mk(4, 'pending', q('next')), mk(5, 'pending', q('checking'))];
     const r = rig(rows, { open: { pending: true } }, {}, drive().host as never);
     render(<QueuePage host={r.h} now={() => NOW} />);
     await ready();
     const sec = await screen.findByRole('region', { name: /Queued for AI/ });
     const subs = [...sec.querySelectorAll('section[data-sub]')];
-    expect(subs.map((s) => s.getAttribute('aria-label'))).toEqual(['Running now', 'Checking PRs', 'Queued', 'Next up', 'Retrying']);
+    expect(subs.map((s) => s.getAttribute('aria-label'))).toEqual(['Running now', 'Checking PRs', 'Queued', 'Next up', 'Waiting for CI']);
     // Real subgroups: a toggle with a count, like the other subgroups.
     const user = userEvent.setup();
-    const waiting = within(subs[4] as HTMLElement).getByRole('button', { name: /Retrying/ });
+    const waiting = within(subs[4] as HTMLElement).getByRole('button', { name: /Waiting for CI/ });
     expect(waiting).toHaveAttribute('aria-expanded', 'true');
     expect(waiting.textContent).toContain('1');
     await user.click(waiting);
@@ -1997,7 +1997,7 @@ describe('the Queue line and one set of totals', () => {
     const user = userEvent.setup();
     history.replaceState(null, '', '#/');
     const v = view({ queue: totals, flyout: { nav: { active: 3, queued: 27 } } } as never);
-    expect(railText(v, 3)).toBe('3 / 27');
+    expect(railText(v, 3)).toBe('3 + 27');
     const d = drive(v);
     const r = rig([mk(1, 'review')], {}, {}, { ...d.host, driverUsage: vi.fn(async () => ({ ok: true, mem: [], cpu: [], servers: { reactor: 0, other: 0 }, sessions: { reactor: 0, other: 0 } })) } as never);
     render(<QueuePage host={r.h} now={() => NOW} />);
@@ -2013,7 +2013,7 @@ describe('the Queue line and one set of totals', () => {
   });
   it('reads the totals of the host queue when the host sends no nav counts', () => {
     const v = view({ queue: totals } as never);
-    expect(railText(v, 0)).toBe('3 / 27');
+    expect(railText(v, 0)).toBe('3 + 27');
     expect(queueTotals(v, 0)).toEqual({ running: 3, queued: 27, parked: 0 });
   });
   /** @req FR:reactor/sweep-driver/monitor.queued.why */
@@ -2062,26 +2062,38 @@ describe('the counts of Queued for AI', () => {
     expect(head.querySelector('.rx-gc')!.textContent).toBe(String(tt.running + tt.queued));
     expect(document.querySelector('section[data-group-id="pending:checking"] .rx-gc')!.textContent).toBe('4');
   });
-  /** @req FR:reactor/board-page/act.retry */
-  it('offers Try again on a rebase-conflict decision row, and Rebuild queue asks first', async () => {
+  /** @req FR:reactor/sweep-driver/rebuild */
+  it('offers Rebuild queue last in the Auto-sweep menu and asks first', async () => {
     history.replaceState(null, '', '#/');
     const user = userEvent.setup();
     const rebuild = vi.fn(async () => view());
     const confirm = vi.fn(async () => true);
     const d = drive();
-    const setAction = vi.fn(async () => ({ message: 'Trying again.' })) as never;
-    const r = rig([mk(1, 'decision', { ask: 'Rebase of PR 1 onto main conflicts in 2 files: a, b. AI tried 2 times.' } as never)], { open: { decision: true } }, {}, { ...d.host, rebuildQueue: rebuild, confirm, setAction, actions: vi.fn(async () => ({ actions: [], comments: [] })), setComment: vi.fn(async () => undefined) } as never);
+    const r = rig([mk(1, 'approval')], {}, {}, { ...d.host, rebuildQueue: rebuild, confirm } as never);
     render(<QueuePage host={r.h} now={() => NOW} />);
     await ready();
-    await user.click(await screen.findByRole('button', { name: 'Action' }));
-    await user.click(await screen.findByRole('menuitem', { name: 'Try again' }));
-    await waitFor(() => expect(setAction).toHaveBeenCalledWith('acme/app#1', { kind: 'retry-rebase' }));
     await user.click(await ring());
     const dlg = await screen.findByRole('dialog');
     await user.click(within(dlg).getByRole('button', { name: /Auto-sweep: Running. Open menu/ }));
+    const items = (await screen.findAllByRole('menuitem')).map((i) => i.textContent);
+    expect(items[items.length - 1]).toBe('Rebuild queue');
     await user.click(await screen.findByRole('menuitem', { name: 'Rebuild queue' }));
     await waitFor(() => expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ detail: 'Clears parked and handled marks and re-reads every PR once. Requests and runs are kept.' })));
     await waitFor(() => expect(rebuild).toHaveBeenCalled());
+  });
+  /** @req FR:reactor/board-page/open.groups.pending.counts */
+  it('counts watching rows apart: the header and subgroup counts exclude them, dim them, and say how many watch', async () => {
+    history.replaceState(null, '', '#/');
+    const rows = [mk(1, 'pending', { queued: { sub: 'auto-approved' } } as never), mk(2, 'pending', { queued: { sub: 'auto-approved', idle: true, why: 'Waiting for CI' } } as never), mk(3, 'pending', { queued: { sub: 'auto-approved', idle: true, why: 'Waiting for review' } } as never)];
+    const d = drive(view({ queue: { at: new Date(NOW).toISOString(), totals: { inProgress: 0, pending: 1, total: 1 }, counts: { running: 0, runningAi: 0, queuedRequests: 0, worklist: 0, parked: 0, groups: {} }, items: [], sweepActive: [] } } as never));
+    const r = rig(rows, { open: { pending: true, 'pending:auto-approved': true } }, {}, d.host as never);
+    render(<QueuePage host={r.h} now={() => NOW} />);
+    await ready();
+    const sub = document.querySelector('section[data-group-id="pending:auto-approved"]')!;
+    expect(sub.querySelector('.rx-gc')!.textContent).toBe('1');
+    expect(sub.querySelector('.rx-gn')!.textContent).toBe('· 2 watching');
+    expect(sub.querySelectorAll('li[data-idle]')).toHaveLength(2);
+    expect(sub.textContent).toContain('Waiting for CI');
   });
 });
 
@@ -2092,6 +2104,6 @@ describe('the badge of the collapsed Sweep button', () => {
     expect(badgeOf(nav(3, 27))).toEqual({ text: '3', warn: false });
     expect(badgeOf(nav(0, 4))).toEqual({ text: '4', warn: true });
     expect(badgeOf(nav(0, 0))).toEqual({ text: '', warn: false });
-    expect(railText(nav(3, 27), 0)).toBe('3 / 27');
+    expect(railText(nav(3, 27), 0)).toBe('3 + 27');
   });
 });

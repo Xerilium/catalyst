@@ -770,3 +770,5 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-rail[data-wide] .rx-tcw, .rx-rail[data-over] .rx-tcw { display: block; }
 .rx-rail[data-wide] .rx-tc:not(.rx-tcw), .rx-rail[data-over] .rx-tc:not(.rx-tcw) { display: none; }
 .rx-tc[data-warn] { background: var(--gen-color-status-warning-bg); color: var(--gen-color-status-warning-fg); }
+.rx-row[data-idle] .rx-rl, .rx-row[data-idle] .rx-bt { color: var(--gen-color-text-secondary); }
+.rx-gn[data-quiet] { color: var(--gen-color-text-secondary); font-weight: var(--gen-type-weight-regular); }

@@ -224,10 +224,10 @@ export const badgeOf = (v: DriverView, active = 0): { text: string; warn: boolea
   const { active: a, queued: q } = workOf(v, active);
   return a > 0 ? { text: String(a), warn: false } : q > 0 ? { text: String(q), warn: true } : { text: '', warn: false };
 };
-/** The text beside the ring in a wide rail: `{active} / {queued}`; the ring and the tip say the state. @req FR:reactor/sweep-driver/gauge.tip.count */
+/** The text beside the ring in a wide rail: `{active} + {queued}`, one number alone when the other is 0; the ring and the tip say the state. @req FR:reactor/sweep-driver/gauge.tip.count */
 export const railText = (v: DriverView, active = 0): string => {
   const { active: a, queued: q } = workOf(v, active);
-  return q > 0 ? `${a} / ${q}` : a > 0 ? String(a) : '';
+  return a > 0 && q > 0 ? `${a} + ${q}` : a > 0 ? String(a) : q > 0 ? String(q) : '';
 };
 
 /** The two lines of the popover meters. */
