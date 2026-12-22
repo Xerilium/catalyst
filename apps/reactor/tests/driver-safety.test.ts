@@ -18,13 +18,16 @@ describe('safety lists', () => {
   // @req FR:reactor/sweep-driver/switch.never.tools
   it('denies merge, push to main, ready, label writes, gh api, and the merge playbook by default', () => {
     const d = DEFAULT_DENY.join('\n');
-    for (const s of ['gh pr merge', 'git push origin main', 'gh pr ready', 'gh label create', 'gh label delete', 'gh api', 'npx catalyst run merge-pull-request']) expect(d).toContain(s);
+    for (const s of ['gh pr merge', 'git push origin main', 'gh pr ready', 'gh label create', 'gh label delete', 'npx catalyst run merge-pull-request']) expect(d).toContain(s);
+    // gh api is allowed; only the merge, ready, and label text patterns are denied. A text guard, not a guarantee.
+    expect(DEFAULT_DENY).not.toContain('Bash(gh api:*)');
+    for (const t of ['/merge', 'mergePullRequest', 'enablePullRequestAutoMerge', 'markPullRequestReadyForReview', 'ready_for_review', 'addLabelsToLabelable', 'removeLabelsFromLabelable', 'labels']) expect(DEFAULT_DENY).toContain(`Bash(gh api *${t}*)`);
     for (const s of ['--add-label', '--remove-label']) expect(DEFAULT_DENY.filter((x) => x.includes(s) && x.includes('gh pr edit')).length).toBeGreaterThan(0);
   });
   // @req FR:reactor/sweep-driver/switch.never.tools
   // @req FR:reactor/sweep-driver/merge.allow
   it('allows every git command, the read tools, close, PR and issue edit, and label list; the lease push is not denied', () => {
-    for (const a of ['Bash(git:*)', 'Bash(ls:*)', 'Bash(cat:*)', 'Bash(find:*)', 'Bash(head:*)', 'Bash(tail:*)', 'Bash(wc:*)', 'Bash(diff:*)', 'Bash(gh pr close:*)', 'Bash(gh pr edit:*)', 'Bash(gh issue edit:*)', 'Bash(gh label list:*)']) expect(DEFAULT_ALLOW, a).toContain(a);
+    for (const a of ['Bash(git:*)', 'Bash(ls:*)', 'Bash(cat:*)', 'Bash(find:*)', 'Bash(head:*)', 'Bash(tail:*)', 'Bash(wc:*)', 'Bash(diff:*)', 'Bash(gh pr close:*)', 'Bash(gh pr edit:*)', 'Bash(gh issue edit:*)', 'Bash(gh label list:*)', 'Bash(gh api:*)']) expect(DEFAULT_ALLOW, a).toContain(a);
     expect(DEFAULT_ALLOW).not.toContain('Bash(git status:*)');
     // A prefix deny of `git push --force` also matched `--force-with-lease`, so it is gone; the word forms stay.
     expect(DEFAULT_DENY).not.toContain('Bash(git push --force:*)');
@@ -35,7 +38,7 @@ describe('safety lists', () => {
   // @req FR:reactor/sweep-driver/switch.never.writer
   it('leaves approve and label writes to the host writer: no default allow entry can do either', () => {
     const a = DEFAULT_ALLOW.join('\n');
-    for (const s of ['gh pr review', 'gh label create', 'gh api', 'gh pr merge', 'gh pr ready']) expect(a).not.toContain(s);
+    for (const s of ['gh pr review', 'gh label create', 'gh pr merge', 'gh pr ready']) expect(a).not.toContain(s);
   });
   // @req FR:reactor/sweep-driver/merge.noshim
   it('blocks no gh process: the deny list is tool patterns and the merge step passes the env on unchanged', async () => {

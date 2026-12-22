@@ -28,8 +28,16 @@ describe('agent guard', () => {
     for (const c of ['gh pr close 5 --comment "no"', 'gh pr edit 5 --title "x" --body "y"', 'gh issue edit 7 --body "z"', 'gh label list', 'gh label list --json name']) expect(checkCommand(c, none), c).toBeUndefined();
   });
   // @req FR:reactor/sweep-driver/switch.never.tools
-  it('still refuses gh api until the owner decides', () => {
-    expect(checkCommand('gh api repos/o/r/pulls/5', none)).toBeDefined();
+  it('lets gh api read and write, and refuses a call that names a merge, a ready mark, or a label', () => {
+    for (const c of ['gh api repos/o/r/pulls/5', 'gh api repos/o/r/pulls/5/comments --paginate', 'gh api -X POST repos/o/r/issues/5/comments -f body=hi', 'gh api graphql -f query=\'{viewer{login}}\'', 'gh api repos/o/r/pulls/5 --jq .title']) expect(checkCommand(c, none), c).toBeUndefined();
+    for (const c of [
+      'gh api -X PUT repos/o/r/pulls/5/merge', 'gh api repos/o/r/pulls/5/merge', 'gh api graphql -f query=\'mutation{mergePullRequest(input:{pullRequestId:"x"}){clientMutationId}}\'',
+      'gh api graphql -f query=\'mutation{enablePullRequestAutoMerge(input:{pullRequestId:"x"}){clientMutationId}}\'', 'gh api graphql -f query=\'mutation { markPullRequestReadyForReview(input:{pullRequestId:"x"}){clientMutationId} }\'',
+      'gh api -X POST repos/o/r/pulls/5 -f state=ready_for_review', 'gh api graphql -f query=\'mutation{addLabelsToLabelable(input:{}){clientMutationId}}\'', 'gh api graphql -f query=\'mutation{removeLabelsFromLabelable(input:{}){clientMutationId}}\'',
+      'gh api repos/o/r/issues/5/labels', 'gh api -X POST repos/o/r/issues/5/labels -f labels[]=x', 'cd x && gh api repos/o/r/labels',
+    ]) expect(checkCommand(c, none), c).toBeDefined();
+    // Text after the call in another command does not count.
+    expect(checkCommand('gh api repos/o/r/pulls/5 && git commit -m "fix labels"', none)).toBeUndefined();
   });
   // @req FR:reactor/sweep-driver/merge
   it('lets the one merge path and ordinary work through', () => {

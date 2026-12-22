@@ -19,7 +19,6 @@ export function checkCommand(command: string, script: (name: string) => string |
     // A PR or issue edit may change the body and the title. A label flag is refused, because Reactor changes labels.
     [/\bgh\s+(?:pr|issue)\s+edit\b[^;&|\n]*\s--(?:add|remove)-label\b/, 'A run MUST NOT change labels. Reactor does that.'],
     [/\bgh\s+label\s+(?!list\b)/, 'A run MUST NOT change labels. Only `gh label list` is allowed.'],
-    [/\bgh\s+api\b/, 'A run MUST NOT call the GitHub API with gh api.'],
     [/api\.github\.com\/repos\/\S+\/(pulls\/\d+\/merge|merges)\b/i, 'A run MUST NOT merge through the GitHub API.'],
     [/\bcatalyst\s+run\s+merge-pull-request\b/, 'A run MUST NOT run the merge playbook. Reactor merges only with `npx catalyst pr`.'],
     [/\bgit\s+push\b[^;&|\n]*[\s:](?:refs\/heads\/)?(main|master)(?=\s|$|[;&|])/, 'A run MUST NOT push to main.'],
@@ -27,6 +26,10 @@ export function checkCommand(command: string, script: (name: string) => string |
     [/\bgit\s+push\b[^;&|\n]*(\s--force(?![-\w])|\s-f(?![-\w])|\s\+\S)/, 'A run MUST NOT force-push without a lease. Use --force-with-lease on the branch of the PR.'],
   ];
   for (const [re, why] of rules) if (re.test(command)) return why;
+  // gh api is allowed. This is a text check, not a guarantee: a call whose arguments name a merge, a ready mark, or a label is refused.
+  for (const m of command.matchAll(/\bgh\s+api\b([^;&|]*)/g)) {
+    if (/\/merge|mergePullRequest|enablePullRequestAutoMerge|markPullRequestReadyForReview|ready_for_review|addLabelsToLabelable|removeLabelsFromLabelable|labels/i.test(m[1]!)) return 'A run MUST NOT merge, mark ready, or change labels with gh api. Reactor does that.';
+  }
   if (depth >= 3) return undefined;
   // A script runs what its package says, so check that too.
   // Every word after the package manager that names a script counts, so flags such as `--filter x` hide none.

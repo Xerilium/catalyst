@@ -6,6 +6,9 @@ import { stepsTask } from './steps';
 import type { Work } from './executor';
 import { causeOf } from './errors';
 
+/** What a `gh api` call may not name: a merge, a ready mark, or a label change. */
+const API_DENY = ['/merge', 'mergePullRequest', 'enablePullRequestAutoMerge', 'markPullRequestReadyForReview', 'ready_for_review', 'addLabelsToLabelable', 'removeLabelsFromLabelable', 'labels'];
+
 /**
  * The steps a run never takes. The owner's own deny list adds to these.
  * The guard hook is the exact check. These are patterns of the tool list, a hint to the agent:
@@ -25,8 +28,8 @@ export const DEFAULT_DENY: string[] = [
   'Bash(gh pr edit --add-label*)', 'Bash(gh pr edit * --add-label*)', 'Bash(gh pr edit --remove-label*)', 'Bash(gh pr edit * --remove-label*)',
   'Bash(gh issue edit --add-label*)', 'Bash(gh issue edit * --add-label*)', 'Bash(gh issue edit --remove-label*)', 'Bash(gh issue edit * --remove-label*)',
   'Bash(gh label create:*)', 'Bash(gh label edit:*)', 'Bash(gh label delete:*)', 'Bash(gh label clone:*)',
-  // `gh api` can add a label and merge, and no pattern limits it to reads yet.
-  'Bash(gh api:*)',
+  // `gh api` is allowed. These text patterns are a guard against mistakes, not a guarantee. @req FR:reactor/sweep-driver/switch.never.tools
+  ...API_DENY.map((t) => `Bash(gh api *${t}*)`),
   // The merge playbook merges with no Autopilot check; the only merge is `npx catalyst pr`. @req FR:reactor/sweep-driver/merge
   'Bash(npx catalyst run merge-pull-request:*)', 'Bash(catalyst run merge-pull-request:*)', 'Bash(npx @xerilium/catalyst run merge-pull-request:*)',
 ];
@@ -38,7 +41,7 @@ export const DEFAULT_DENY: string[] = [
 export const DEFAULT_ALLOW: string[] = [
   'Read', 'Glob', 'Grep', 'Edit', 'Write',
   'Bash(git:*)', 'Bash(ls:*)', 'Bash(cat:*)', 'Bash(find:*)', 'Bash(head:*)', 'Bash(tail:*)', 'Bash(wc:*)', 'Bash(diff:*)',
-  'Bash(gh pr view:*)', 'Bash(gh pr diff:*)', 'Bash(gh pr checks:*)', 'Bash(gh pr checkout:*)', 'Bash(gh pr comment:*)', 'Bash(gh pr list:*)', 'Bash(gh pr edit:*)', 'Bash(gh pr close:*)', 'Bash(gh issue edit:*)', 'Bash(gh label list:*)', 'Bash(gh repo clone:*)',
+  'Bash(gh pr view:*)', 'Bash(gh pr diff:*)', 'Bash(gh pr checks:*)', 'Bash(gh pr checkout:*)', 'Bash(gh pr comment:*)', 'Bash(gh pr list:*)', 'Bash(gh pr edit:*)', 'Bash(gh pr close:*)', 'Bash(gh issue edit:*)', 'Bash(gh label list:*)', 'Bash(gh api:*)', 'Bash(gh repo clone:*)',
   'Bash(npx catalyst pr:*)',
   'Bash(npx catalyst:*)', 'Bash(npm test:*)', 'Bash(npm run:*)', 'Bash(pnpm:*)',
 ];
