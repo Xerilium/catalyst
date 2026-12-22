@@ -3,7 +3,7 @@
  */
 import { createContext, useRef, type KeyboardEvent, useContext, useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 import { ACTION_ICON, ACTION_KINDS, FLAG_KINDS, LABEL_ACTION_KINDS, isNeedsMe, type ActionKind, type LabelActionKind, type FlagKind, type GroupId, type ParentId, type QueueRow, type RowDetail } from '@xerilium/catalyst-queue/schema';
-import { ErrorCircle16Filled, MenuItemRadio, Rocket16Filled, Rocket16Regular, Star16Filled, Beaker16Regular, Bot16Regular, Broom16Regular, Checkmark16Regular, Comment16Regular, CommentEdit16Regular, DataUsage16Regular, Dismiss16Regular, Eye16Regular, Flag16Regular, Flash16Regular, Hourglass16Regular, Open16Regular, Person16Regular, Settings16Regular, Prohibited16Regular, Star16Regular, ThumbLike16Regular, ThumbDislike16Regular, Pin16Regular, Pin16Filled, Wand16Regular, ArrowClockwise16Regular, ErrorCircle16Regular, Button, ChevronRight16Regular, ClockAlarm16Regular, ArrowSyncDismiss16Regular, InfoBalloon, InfoLabel, Link, Spinner, MoreHorizontal16Regular, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, Textarea, Chat16Regular } from './genesis';
+import { ErrorCircle16Filled, MenuItemRadio, Rocket16Filled, Rocket16Regular, Star16Filled, Beaker16Regular, Bot16Regular, Broom16Regular, Checkmark16Regular, Comment16Regular, CommentEdit16Regular, DataUsage16Regular, Dismiss16Regular, Eye16Regular, Flag16Regular, Flash16Regular, Hourglass16Regular, Open16Regular, Person16Regular, Settings16Regular, Prohibited16Regular, Star16Regular, ThumbLike16Regular, ThumbDislike16Regular, Pin16Regular, Pin16Filled, CheckmarkCircle16Regular, Wand16Regular, ArrowClockwise16Regular, ErrorCircle16Regular, Button, ChevronRight16Regular, ClockAlarm16Regular, ArrowSyncDismiss16Regular, InfoBalloon, InfoLabel, Link, Spinner, MoreHorizontal16Regular, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, Textarea, Chat16Regular } from './genesis';
 import type { OpenOptions } from './pane';
 import { compactCount, fieldLines } from './format';
 import { Inline, Markdown } from './markdown';
@@ -302,7 +302,7 @@ export const AiGateContext = createContext<AiGate>({ ready: true });
 
 /** The flat icon of each action kind, in the menu and on the select. @req FR:reactor/board-page/act.select.words */
 const KIND_ICON: Record<ActionKind, typeof Eye16Regular> = {
-  done: Checkmark16Regular, review: Eye16Regular, snooze: ClockAlarm16Regular, approve: ThumbLike16Regular, 'request-changes': ThumbDislike16Regular, pin: Pin16Regular, autopilot: Bot16Regular, sweep: Broom16Regular,
+  done: Checkmark16Regular, review: Eye16Regular, snooze: ClockAlarm16Regular, approve: ThumbLike16Regular, 'request-changes': ThumbDislike16Regular, pin: Pin16Regular, ready: CheckmarkCircle16Regular, autopilot: Bot16Regular, sweep: Broom16Regular,
   live: Beaker16Regular, refresh: ArrowClockwise16Regular, assist: Wand16Regular, blocker: ErrorCircle16Regular, priority: Star16Regular, stretch: Rocket16Regular,
 };
 export const KindIcon = ({ kind }: { kind: ActionKind }) => { const I = KIND_ICON[kind] ?? Flash16Regular; return <I aria-hidden />; };
@@ -325,11 +325,11 @@ export const KindIcon = ({ kind }: { kind: ActionKind }) => { const I = KIND_ICO
 const FLAG_ITEMS: readonly ActionKind[] = ['blocker', 'priority', 'stretch'];
 const OTHERS_ONLY: readonly ActionKind[] = ['review', 'approve'];
 const OWN_ONLY: readonly ActionKind[] = ['sweep', 'autopilot'];
-function ActionMenu({ talk, kind, labels, flags = [], busy, hasComment, open, onOpen, onPick, own = true, applied = [], canRequest = false, pinned = false }: SelectProps & { /** The PR is pinned: the command reads Unpin, with a filled pin. @req FR:reactor/board-page/act.pin */ pinned?: boolean; /** The row is in Recommend: Request changes, so the owner can submit that review. @req FR:reactor/board-page/act.request */ canRequest?: boolean; /** The owner wrote the PR. */ own?: boolean; /** The action labels the PR has. */ applied?: readonly string[] }) {
+function ActionMenu({ talk, kind, labels, flags = [], busy, hasComment, open, onOpen, onPick, own = true, applied = [], canRequest = false, pinned = false, draft = false }: SelectProps & { /** The PR is a draft of the owner, so Mark ready shows. @req FR:reactor/board-page/act.ready */ draft?: boolean; /** The PR is pinned: the command reads Unpin, with a filled pin. @req FR:reactor/board-page/act.pin */ pinned?: boolean; /** The row is in Recommend: Request changes, so the owner can submit that review. @req FR:reactor/board-page/act.request */ canRequest?: boolean; /** The owner wrote the PR. */ own?: boolean; /** The action labels the PR has. */ applied?: readonly string[] }) {
   const column = useContext(BoardColumn);
   const gate = useContext(AiGateContext);
   // Only what applies: no Review or Approve on the owner's PR, no Sweep or Autopilot on another's, and no flag the PR already has. @req FR:reactor/board-page/act.select.applies
-  const choices = rowChoices(labels).filter((k) => (gate.ready || !AI_KINDS.includes(k)) && !(own ? OTHERS_ONLY : OWN_ONLY).includes(k) && !applied.includes(k) && (k !== 'request-changes' || (canRequest && !own)));
+  const choices = rowChoices(labels).filter((k) => (gate.ready || !AI_KINDS.includes(k)) && !(own ? OTHERS_ONLY : OWN_ONLY).includes(k) && !applied.includes(k) && (k !== 'request-changes' || (canRequest && !own)) && (k !== 'ready' || (draft && own)));
   const fix = menuFix(gate.fix);
   const has = (k: ActionKind) => choices.includes(k);
   const barKinds = (['refresh', own ? 'autopilot' : 'review', 'comment', 'pin'] as const).filter((k) => (k === 'comment' ? gate.ready : has(k)));
@@ -368,7 +368,7 @@ function ActionMenu({ talk, kind, labels, flags = [], busy, hasComment, open, on
   // The flag shows only while no importance is set; a set one shows its own filled icon. @req FR:reactor/board-page/act.select.importance.state
   const importance = FLAG_ITEMS.find((k) => flags.includes(k as FlagKind));
   const ImportanceIcon = importance === 'blocker' ? ErrorCircle16Filled : importance === 'priority' ? Star16Filled : importance === 'stretch' ? Rocket16Filled : Flag16Regular;
-  const list = [has('sweep') && 'sweep', has('approve') && 'approve', has('live') && 'live', has('assist') && 'assist', has('request-changes') && 'request-changes', flagKinds.length > 0 && 'flag'].filter(Boolean) as ('sweep' | 'approve' | 'live' | 'assist' | 'request-changes' | 'flag')[];
+  const list = [has('sweep') && 'sweep', has('approve') && 'approve', has('ready') && 'ready', has('live') && 'live', has('assist') && 'assist', has('request-changes') && 'request-changes', flagKinds.length > 0 && 'flag'].filter(Boolean) as ('sweep' | 'approve' | 'ready' | 'live' | 'assist' | 'request-changes' | 'flag')[];
   return (
     <Menu open={open} onOpenChange={(_, d) => { if (!d.open && /MouseLeave/.test(String(d.type))) return; onOpen(d.open); }} mountNode={column} positioning={menuPlace(column, 'below', 'end')}>
       <MenuTrigger disableButtonEnhancement>
@@ -486,7 +486,7 @@ export function BoardRow({ row, group, now, open, active, tabbable, viewed, expa
           <span data-cell="extras" className="rx-ex"><Extras row={row} group={group} now={now} open={open} saved={saved} /></span>
         </span>
         <span data-cell="chips" className="rx-rpin"><Pinned row={row} group={group} /></span>
-        <span data-cell="action">{d?.agent && <Link data-cell="agent" href={d.agent} aria-label={agentName} title={agentName} {...outside(d.agent, open)}>🤖</Link>}{select && <ActionMenu {...select} own={d?.mine ?? !d?.author} applied={d?.applied} canRequest={group === 'review'} pinned={!!d?.pinned} />}</span>
+        <span data-cell="action">{d?.agent && <Link data-cell="agent" href={d.agent} aria-label={agentName} title={agentName} {...outside(d.agent, open)}>🤖</Link>}{select && <ActionMenu {...select} own={d?.mine ?? !d?.author} applied={d?.applied} canRequest={group === 'review'} pinned={!!d?.pinned} draft={!!d?.draft} />}</span>
       </div>
       {/* The host handled a comment or request of the owner: a quiet line, for any PR. @req FR:reactor/board-page/row.ack */}
       {d?.ack && (

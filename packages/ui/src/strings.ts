@@ -446,6 +446,7 @@ export const EN = {
   act_snooze: 'Snooze',
   act_approve: 'Approve',
   act_pin: 'Pin',
+  act_ready: 'Mark ready',
   act_unpin: 'Unpin',
   pinHidden_hidden: 'Hidden',
   pinHidden_snoozed: 'Snoozed',
