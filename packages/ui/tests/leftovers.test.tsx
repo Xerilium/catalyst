@@ -308,3 +308,12 @@ describe('the group names of the host tree', () => {
     expect(['draft-review', 'publish', 'approval', 'review', 'unreviewed', 'my-wip', 'recommend-wait', 'waiting-wip'].map((g) => groupTitle(g as never))).toEqual(['Draft review', 'Publish draft review', 'Recommend: Approve', 'Recommend: Request changes', 'Not reviewed', '🚧 My WIP', 'Recommend: Wait for changes', 'WIP']);
   });
 });
+
+describe('the guide text of Not reviewed and Pending changes', () => {
+  /** @req FR:reactor/board-page/guide.source */
+  it('says Not reviewed waits for a slot and Pending changes also holds a published review', async () => {
+    const { groupDesc } = await import('../src/strings');
+    expect(groupDesc('unreviewed')).toBe('No AI review yet. It waits for a free slot.');
+    expect(groupDesc('changes')).toMatch(/published a review/);
+  });
+});
