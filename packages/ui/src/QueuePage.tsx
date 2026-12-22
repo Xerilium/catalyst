@@ -21,6 +21,7 @@ import { MonitoringView } from './MonitoringView';
 import { useDriver, type Driver } from './driver';
 import { gateOf } from './capacity';
 import { STALE_MS, TopBar } from './topbar';
+import { HandOffDialog } from './HandOff';
 import { AI_KINDS, AiGateContext, ParkedContext, parkedMap, rowChoices, type AiGate, BoardColumn, BoardRow, GroupSection, hasDetails, isWipGroup, isWipStale, type Open, type SavedFor } from './rows';
 import { usePane } from './paneDock';
 import { S, ageText, actionName, flatTitle, limitText, shownText, snoozedTitle, stepText, t } from './strings';
@@ -232,6 +233,9 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   // Focus the page owes a row after the next render: a jump, or a new comment box.
   const owe = useRef<{ key: string; comment?: boolean } | null>(null);
   const [commentFocus, setCommentFocus] = useState<string | null>(null);
+  // The row whose hand-off picker is open. @req FR:reactor/board-page/act.handoff
+  const [handOff, setHandOff] = useState<QueueRow | null>(null);
+  const refOf = (r: QueueRow) => `${repoName(r.repo)} ${r.number}`;
   const draftTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const wroteDefaults = useRef(false);
   const platform: Platform = host.platform ?? detectPlatform();
@@ -438,9 +442,10 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   // Approve is a direct GitHub call, not queued for AI: its row stays in place with the working marker until the host answers. @req FR:reactor/board-page/act.optimistic
   const SAVED_KINDS: readonly ActionKind[] = AI_KINDS;
   const IMPORTANCE: readonly FlagKind[] = ['blocker', 'priority', 'stretch'];
-  const act = async (row: QueueRow, kind: ActionKind) => {
+  const act = async (row: QueueRow, kind: ActionKind, assignee?: string) => {
     const key = rowKey(row);
     if (busy[key] || !host.setAction) return;
+    if (kind === 'hand-off' && !assignee) { setHandOff(row); return; }
     if (kind === 'approve' || kind === 'request-changes') {
       const rc = kind === 'request-changes';
       const ask = { message: rc ? S.requestDialog : S.approveDialog, detail: t(rc ? 'requestDetail' : 'approveDetail', { repo: repoName(row.repo), n: row.number, title: row.detail?.subject ?? row.title }), confirm: rc ? S.requestGo : S.approveGo, cancel: S.approveCancel };
@@ -462,7 +467,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     const drop = flag && op === 'add' ? IMPORTANCE.filter((x) => x !== flag && row.detail?.flags?.includes(x)) : [];
     if (flag) setFlagsNow((f) => ({ ...f, [key]: { kind: flag, on: op === 'add', ...(drop.length ? { drop } : {}) } }));
     try {
-      const body: { kind: ActionKind; op?: 'add' | 'remove'; replaces?: FlagKind } = { kind, ...(op ? { op } : {}), ...(drop[0] ? { replaces: drop[0] } : {}) };
+      const body: { kind: ActionKind; op?: 'add' | 'remove'; replaces?: FlagKind; assignee?: string } = { kind, ...(assignee ? { assignee } : {}), ...(op ? { op } : {}), ...(drop[0] ? { replaces: drop[0] } : {}) };
       // The host names a risk, such as a pending draft review; the owner confirms it and the same call goes again. @req FR:reactor/board-page/act.draft
       const r = (await host.setAction(key, body).catch(async (e: unknown) => {
         if ((e as { confirm?: string }).confirm !== 'draft-review') throw e;
@@ -655,6 +660,16 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       <BoardColumn.Provider value={column}><AiGateContext.Provider value={aiGate}><ParkedContext.Provider value={parked}><div className="rx-bd">{body}</div></ParkedContext.Provider></AiGateContext.Provider></BoardColumn.Provider>
       {/* The prompt and Set up cloud open from the board too; Settings has its own Set up cloud. @req FR:reactor/sweep-driver/cloud.setup.prompt */}
       {hostUi.dialog}
+      {handOff && host.collaborators && (
+        <HandOffDialog title={refOf(handOff)} load={() => host.collaborators!(handOff.repo)} onCancel={() => setHandOff(null)}
+          onPick={async (p) => {
+            const row = handOff;
+            setHandOff(null);
+            const ask = { message: t('handOffAsk', { ref: refOf(row) }), detail: t('handOffDetail', { name: p.name ?? p.login }), confirm: S.handOffGo, cancel: S.approveCancel };
+            const ok = host.confirm ? await host.confirm(ask) : (globalThis.confirm?.(`${ask.message}\n${ask.detail}`) ?? true);
+            if (ok) await act(row, 'hand-off', p.login);
+          }} />
+      )}
       {!settingsOpen && host.setupCloud && <CloudSetupDialog host={host} onDone={() => driver?.refresh()} />}
     </div>,
     setColumn, top, settingsOpen ? <SettingsView host={host} driver={driver} section={settingsSection} search={settingsSearch} onDone={closeSettings} onOpenPr={(url, o) => { closeSettings(); open(url, o); }} layout={layout} onLayout={(l) => patch({ layout: l })} /> : monitoringOpen && driver ? <MonitoringView driver={driver} rows={list?.rows} onDone={closeMonitoring} onSettings={openSettings} /> : undefined, side, railOn && rail.shown ? rail.width : 0,

@@ -590,7 +590,7 @@ describe('notice rules', () => {
     sync([{ ...h('b'), resolved: 'Fixed' }]);
     expect(list().getByText('Resolved: Fixed')).toBeTruthy();
     await user.keyboard('{Escape}');
-    expect(tray!.items).toHaveLength(0);
+    await waitFor(() => expect(tray!.items).toHaveLength(0));
   });
   /** @req FR:reactor/board-page/notify.persistent */
   it('shows a notice of a persistent state in the tray once, with no toast', async () => {

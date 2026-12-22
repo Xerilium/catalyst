@@ -5,7 +5,7 @@
  */
 import { PrimaryToggle } from './toggles';
 import { useContext, useEffect, useId, useState, type ReactElement, type ReactNode } from 'react';
-import { ArrowSync16Regular, ChevronRight16Regular, Beaker16Regular, Button, Edit16Regular, InfoLabel, Input, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Slider, Warning16Regular, Bot16Regular, ChevronDown16Regular, Cloud16Regular, Desktop16Regular, DataUsage16Regular, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, MenuItemRadio, MenuDivider, ToggleButton, MenuButton } from './genesis';
+import { Switch, ArrowSync16Regular, ChevronRight16Regular, Beaker16Regular, Button, Edit16Regular, InfoLabel, Input, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Slider, Warning16Regular, Bot16Regular, ChevronDown16Regular, Cloud16Regular, Desktop16Regular, DataUsage16Regular, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, MenuItemRadio, MenuDivider, ToggleButton, MenuButton } from './genesis';
 import { ErrorFlyout } from './errorReport';
 import { AiToolIcon, aiToolOf } from './aiTool';
 import { runInOf, useCloudReady } from './RunInRow';
@@ -273,6 +273,11 @@ function Options({ host, driver, values, save, testing, onTest }: { host: QueueH
       </div>}
       {where === 'cloud' && driver?.view?.cloudDir && <div className="rx-srow"><span className="rx-grow"><Labeled info={S.sCloudDirInfo}>{S.sCloudDir}</Labeled></span><CloudDir path={driver.view.cloudDir.path} onSave={(v) => void save({ 'queue.agent.cloudDir': v }, S.sToastAuto)} /></div>}
       {root && <div className="rx-srow"><span className="rx-grow"><Labeled info={S.sWorktreesInfo}>{S.sWorktrees}</Labeled></span><code className="rx-path" data-testid="worktrees-root"><bdi>{root}</bdi></code></div>}
+      {/* Bot PRs count as the owner's, so they do not wait forever. @req FR:reactor/board-page/settings.adoptbots */}
+      <div className="rx-srow">
+        <span className="rx-grow"><Labeled info={S.sAdoptBotsInfo}>{S.sAdoptBots}</Labeled></span>
+        <Switch checked={values['queue.adoptBots'] !== 'false'} aria-label={S.sAdoptBots} onChange={(_, d) => void save({ 'queue.adoptBots': String(d.checked) }, S.sToastAuto)} />
+      </div>
       <div className="rx-srow">
         <span className="rx-grow rx-m">{canTest ? S.sVerifyTip : S.sVerifyNone}</span>
         <Button size="small" appearance="subtle" icon={<Beaker16Regular />} disabledFocusable={!canTest || testing || !!driver?.view?.verify?.running} title={canTest ? S.sVerifyTip : S.sVerifyNone} onClick={onTest}>{S.sVerifyTest}</Button>

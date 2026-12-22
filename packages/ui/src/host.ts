@@ -87,7 +87,7 @@ export interface QueueHost {
    * Rejects with the host's plain message when the step fails. `op` says add or remove for a flag.
    * @req FR:reactor/actions/set.result
    */
-  setAction?(key: string, action: { kind: ActionKind; op?: 'add' | 'remove'; /** The importance label this one swaps out: the host removes it and adds this one in one step. @req FR:reactor/board-page/act.select.importance */ replaces?: FlagKind; /** True after the owner confirmed the risk the host named, such as a pending draft review. @req FR:reactor/board-page/act.draft */ confirm?: boolean } | null): Promise<ActResult | void>;
+  setAction?(key: string, action: { kind: ActionKind; /** The login of the person whose turn it is, for `hand-off`. @req FR:reactor/board-page/act.handoff */ assignee?: string; op?: 'add' | 'remove'; /** The importance label this one swaps out: the host removes it and adds this one in one step. @req FR:reactor/board-page/act.select.importance */ replaces?: FlagKind; /** True after the owner confirmed the risk the host named, such as a pending draft review. @req FR:reactor/board-page/act.draft */ confirm?: boolean } | null): Promise<ActResult | void>;
   /** Saves the comment of one PR, or clears it with null. */
   setComment?(key: string, text: string | null): Promise<void>;
   /** Without an argument, reads the saved page state; with one, saves it. */
@@ -99,6 +99,8 @@ export interface QueueHost {
   /** Calls `fn` for a menu command of the shell. Returns the unsubscribe. @req FR:reactor/board-page/keys.settings */
   onCommand?(fn: (c: ShellCommand) => void): () => void;
   /** Asks the owner in a native sheet; the page uses its own dialog without one. @req FR:reactor/app/host.bridge.confirm */
+  /** The people of a repo the owner can hand a PR to. @req FR:reactor/board-page/act.handoff */
+  collaborators?(repo: string): Promise<{ login: string; name?: string }[]>;
   confirm?(o: { message: string; detail?: string; confirm: string; cancel: string }): Promise<boolean>;
   /** Sets the system theme of the window: system, light, or dark. */
   setTheme?(mode: 'system' | 'light' | 'dark'): void;

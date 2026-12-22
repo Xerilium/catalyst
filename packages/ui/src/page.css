@@ -776,3 +776,5 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-gn[data-quiet] { color: var(--gen-color-text-secondary); font-weight: var(--gen-type-weight-regular); }
 .rx-nextq { margin: 4px 0 0; padding: 0; list-style: none; font-size: var(--gen-type-caption1-size); color: var(--gen-color-text-secondary); }
 .rx-nextq li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rx-people { margin: 8px 0 0; padding: 0; list-style: none; max-height: 240px; overflow: auto; }
+.rx-person { width: 100%; justify-content: flex-start; gap: var(--gen-space-s); }
