@@ -1655,16 +1655,12 @@ describe("pr command: finops-hubs parity", () => {
       },
     );
 
-    // @req FR:pull-request-workflow/sweep.lifecycle.before.skip-merge
-    // @req FR:pull-request-workflow/sweep.lifecycle.after.merge
-    // @req FR:pull-request-workflow/sweep.lifecycle.after.merge.warn
-    it("sweep-pull-requests.md skips the merge before review and merges at the final reconcile", () => {
+    // @req FR:pull-request-workflow/sweep.lifecycle.plain
+    it("sweep-pull-requests.md never mentions --skip-merge and reconciles with plain catalyst pr", () => {
       const text = pb("sweep-pull-requests.md");
-      const calls = (text.match(/npx catalyst pr \{pr-number\}[^\n`]*/g) ?? []);
-      expect(calls.filter((c) => c.includes("--skip-merge"))).toHaveLength(1);
-      expect(text).toMatch(/Per candidate, first run `npx catalyst pr \{pr-number\} --skip-merge`/);
-      expect(text).toMatch(/then run `npx catalyst pr \{pr-number\}` without `--skip-merge`/);
-      expect(text).toMatch(/merges an Autopilot PR that meets every gate/);
+      expect(text).not.toContain("skip-merge");
+      expect(text).toMatch(/Per candidate, first run `npx catalyst pr \{pr-number\}` to reconcile it/);
+      expect(text).toMatch(/then run `npx catalyst pr \{pr-number\}` to reconcile labels/);
     });
   });
 

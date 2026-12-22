@@ -40,7 +40,7 @@ gh search prs --state open --author @me -- -label:"{paused}" --json repository,n
 gh search prs --state open --review-requested @me --draft=false -- -label:"{paused}" --json repository,number,title,url,labels,updatedAt
 ```
 
-Per candidate, first run `npx catalyst pr {pr-number} --skip-merge` to reconcile it, so labels are current. Pass `--skip-merge` here: plain `catalyst pr` merges Autopilot PRs that meet every gate, and nothing may merge before this pass reviews or fixes it. Then fetch once: `gh pr view {pr} --json reviews,title,url,author,isDraft,reviewDecision,mergeable,mergeStateStatus,statusCheckRollup,headRefOid,isCrossRepository,labels,updatedAt`. Fetch unresolved threads for authored PRs only.
+Per candidate, first run `npx catalyst pr {pr-number}` to reconcile it, so labels are current. Then fetch once: `gh pr view {pr} --json reviews,title,url,author,isDraft,reviewDecision,mergeable,mergeStateStatus,statusCheckRollup,headRefOid,isCrossRepository,labels,updatedAt`. Fetch unresolved threads for authored PRs only.
 
 Then drop what the query can't express:
 
@@ -100,7 +100,7 @@ Never discard or overwrite uncommitted work you did not create. If the PR's bran
 
 Stash only in this pass's own worktree, on a PR whose WIP label this run added. Never stash in the main repo folder.
 
-Never approve a PR. Never merge a PR yourself, and never add the Autopilot label. Only the final `npx catalyst pr {pr-number}` in Reconcile merges, and only a PR a human labeled Autopilot that meets every gate.
+Never approve a PR, never add the Autopilot label yourself, and never merge the base branch in. Never merge a PR except through `npx catalyst pr {pr-number}` and its own gates.
 
 Fork PRs from someone without write access to the repo: never execute their code without confirmation. If no one can answer (an unattended run), treat it as declined: review by reading only, never run the head another way, and report that checks were not run locally.
 
@@ -117,7 +117,7 @@ Part of every PR's one pass, authored or reviewed, even when nothing else needs 
 
 #### Reconcile
 
-After a PR's last change (push, reply, or review), and for every other PR in scope: remove this run's WIP label first, then run `npx catalyst pr {pr-number}` without `--skip-merge` to reconcile labels/assignees before the report. Plain `catalyst pr` merges an Autopilot PR that meets every gate and whose label a human applied; it never merges any other PR.
+After a PR's last change (push, reply, or review), and for every other PR in scope: remove this run's WIP label first, then run `npx catalyst pr {pr-number}` to reconcile labels/assignees before the report. It merges an Autopilot PR that meets every gate.
 
 When it says `isn't merging` on an Autopilot PR you authored, fix the blocker the PR owns, push, and run it again: an unresolved thread, a failing or pending check, a failing Playwright test or console error, a `catalyst check` finding, or a merge state other than `CLEAN`. Per `mergeStateStatus`: `BEHIND` or `DIRTY` → rebase (resolve the conflict); `UNSTABLE` → fix the failing non-required check; `BLOCKED` → name the unmet rule after the other fixes; `UNKNOWN` → read again after a short wait, and report it if it persists; any other state, such as `DRAFT` → report it. Report any other hold, such as a missing code-owner approval, as the next action.
 
@@ -163,7 +163,7 @@ Statuses: `🧭 Decide` (your call), `👀 Review` (your approval), `⏳ Author`
 - [ ] One survey, after reconciling each candidate, built the queue; no subagents spent surveying
 - [ ] Each PR claimed with WIP, then took one pass by role, in its own fresh worktree and subagent, plus at most one retry
 - [ ] Only non-controversial fixes applied; escalations in the report only
-- [ ] Never approved or merged a PR, merged the base branch in, or stashed outside this run's own worktree
+- [ ] Never approved a PR, added the Autopilot label, merged except through `catalyst pr`, merged the base branch in, or stashed outside this run's own worktree
 - [ ] Every WIP label this run added was removed when its PR was done
 - [ ] Every PR in scope was reconciled before it was worked and again before the report
 - [ ] Escalations asked through AUQ when someone could answer
