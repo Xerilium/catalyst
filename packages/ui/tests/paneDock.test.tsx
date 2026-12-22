@@ -177,6 +177,15 @@ describe('pane dock', () => {
     expect(within(toolbar()).getByRole('tab', { name: 'PR' })).toHaveAttribute('aria-selected', 'true');
     expect(readFileSync('src/settings.css', 'utf8')).toMatch(/\.rx-segb\[aria-selected=true\]/);
   });
+  /** @req FR:reactor/app/pane.toolbar.commands */
+  it('offers Autopilot on a draft PR, and not once the label is on', async () => {
+    const user = userEvent.setup();
+    const draft = await show(rig({ rows: [mk(1, 'autopilot-draft', { detail: { subject: 'S', draft: true, flags: [] } })], saved: { open: { 'autopilot-draft': true, 'grp-needs-autopilot': true } } as PageState }));
+    await user.click(within(rowOf(1)).getByRole('link', { name: '1' }));
+    await draft.push(state({}));
+    await user.click(within(toolbar()).getByRole('button', { name: 'Autopilot' }));
+    expect(draft.h.act).toHaveBeenCalledWith(expect.objectContaining({ number: 1 }), 'autopilot', expect.anything());
+  });
   /**
    * @req FR:reactor/app/pane.toolbar.menu
    * @req FR:reactor/app/pane.toolbar.menu.native

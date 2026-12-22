@@ -346,7 +346,7 @@ function Toolbar({ state, address, row, repos, icons, onFilter, pane, onAct, tog
         </div>
         <div className="rx-tbr">
           {row && mine && onAct && <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.act_sweep} title={S.act_sweep} icon={<Broom24Regular />} onClick={() => onAct(row, 'sweep')} />}
-          {row && mine && onAct && !has('autopilot') && !/^autopilot/.test(String(row.group ?? '')) && <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.act_autopilot} title={S.act_autopilot} icon={<Bot24Regular />} onClick={() => onAct(row, 'autopilot')} />}
+          {row && mine && onAct && !has('autopilot') && (row.group === 'autopilot-draft' || !/^autopilot/.test(String(row.group ?? ''))) && <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.act_autopilot} title={S.act_autopilot} icon={<Bot24Regular />} onClick={() => onAct(row, 'autopilot')} />}
           {state.tabs && (
             <PrimaryToggle label={S.paneTabs} role="tablist" className="rx-pvtabs" value={state.tabs.active} onPick={(k) => pane({ type: 'tab', tab: k })} items={[['pr', S.paneTabPr], ['server', S.paneTabServer]] as const} />
           )}
