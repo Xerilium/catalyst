@@ -88,6 +88,8 @@ export interface Scheduler {
   handled?(key: string): void;
   /** A new board read: sets the baseline of each mark that has none. @req FR:reactor/sweep-driver/auto.handled.baseline */
   observe?(): void;
+  /** Forgets the parked, handled, and idle marks and the checks of the worklist; it keeps every request and run. @req FR:reactor/sweep-driver/queue.rebuild */
+  reset?(key?: string): void;
 }
 
 /** The id of the worklist item of a PR. */
@@ -242,6 +244,7 @@ export function createScheduler(d: SchedulerDeps): Scheduler {
       if (status === 'gaveup') marks.set(lc(key), { ...m, parked: updatedOf(key) ?? '', parkedAt: d.now(), level: m.parked !== undefined ? (m.level ?? 0) + 1 : 0, ...(error ? { error } : {}) });
       else { delete m.parked; delete m.parkedAt; delete m.level; delete m.error; marks.set(lc(key), m); }
     },
+    reset(key) { if (key) { marks.delete(lc(key)); checked.delete(lc(key)); return; } marks.clear(); handled.clear(); checked.clear(); dirty = true; keep(); },
     handled(key) { const nv = handled.get(lc(key))?.nv; mark(lc(key), { end: d.now(), ...(nv ? { nv } : {}) }); keep(); },
     observe() {
       const list = d.board();

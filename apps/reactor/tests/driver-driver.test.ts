@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { PrSavedComment } from '@xerilium/catalyst-queue/schema';
 import { createDecisions } from '../src/host/decisions';
+import { withReactorWork } from '../src/host/reactor-work';
 import { createDispatcher } from '../src/host/dispatch';
 import { BACKOFF_MS, configNote, createDriver, fatalReason, isOn, maxRetries, RECHECK_MS, timeoutMs, type Clock } from '../src/host/driver/driver';
 import type { Outcome, RunContext, SweepExecutor, Work } from '../src/host/driver/executor';
@@ -85,25 +86,27 @@ describe('the backlog drains', () => {
     expect(r.fx.started.map((p) => p.work.key)).toEqual(['o/r#3', 'o/r#1', 'o/r#2']);
   });
   // @req FR:reactor/sweep-driver/auto.drain.stall
-  it('logs driver.stall with the queue after 5 minutes of a backlog that nothing runs, keeps draining, and writes one error notice after 15', async () => {
+  it('after 3 minutes of a backlog that nothing runs, logs driver.stall with a reason for each item and clears its cooldown, and after 3 more writes one error notice that says it is a fault of Reactor', async () => {
     const w = worklist();
     const r = rig({ auto: w.auto, executors: [fakeExecutor('none', () => false).ex] });
     w.add('o/r#1');
     r.driver.start();
     await r.driver.tick();
-    r.clock.fire(4 * 60_000);
+    r.clock.fire(2 * 60_000);
     await flush();
     expect(r.logs.filter(([e]) => e === 'driver.stall')).toHaveLength(0);
     r.clock.fire(2 * 60_000);
     await flush();
-    expect(r.logs.find(([e]) => e === 'driver.stall')![1]).toMatchObject({ backlog: 1, counts: expect.any(Object) });
+    expect(r.logs.find(([e]) => e === 'driver.stall')![1]).toMatchObject({ backlog: 1, items: [expect.objectContaining({ key: 'o/r#1', why: expect.any(String) })] });
+    const errors = () => r.driver.view().notes?.filter((n) => n.level === 'error' && /not started queued work/i.test(n.text)) ?? [];
+    expect(errors()).toHaveLength(0);
+    r.clock.fire(4 * 60_000);
+    await flush();
+    expect(errors()).toHaveLength(1);
+    expect(errors()[0]!.text).toMatch(/fault of Reactor/);
     r.clock.fire(10 * 60_000);
     await flush();
-    const errors = r.driver.view().notes?.filter((n) => n.level === 'error' && /stall|stuck|not start/i.test(n.text)) ?? [];
-    expect(errors).toHaveLength(1);
-    r.clock.fire(10 * 60_000);
-    await flush();
-    expect(r.driver.view().notes?.filter((n) => n.level === 'error' && /stall|stuck|not start/i.test(n.text))).toHaveLength(1);
+    expect(errors()).toHaveLength(1);
   });
 });
 
@@ -141,7 +144,7 @@ describe('the snapshot counts Pinned', () => {
     const r = rig({ pinned: () => ['o/r#1', 'o/r#9'], board: () => ({ v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows: [mk(1, 'review'), mk(2, 'review')], stalled: 0, hidden: 0 }) });
     const q = r.driver.view().queue!;
     expect(q.counts.groups).toEqual({ pinned: 1, review: 1 });
-    expect(q.totals).toEqual({ inProgress: 0, pending: 0, total: 0 });
+    expect(q.totals).toEqual({ inProgress: 0, pending: 0, watching: 0, total: 0 });
   });
 });
 
@@ -157,23 +160,47 @@ describe('a draft review of the owner', () => {
     await r.driver.tick();
     await flush();
     expect(r.fx.started).toEqual([]);
-    expect(r.driver.view().queue!.items.find((i) => i.key === 'o/r#1')).toMatchObject({ why: 'You have a draft review', idle: true });
+    // The draft review puts the PR in Needs review > Draft review: it has no item. @req FR:reactor/sweep-driver/queue.waiting.gone
+    expect(r.driver.view().queue!.items.find((i) => i.key === 'o/r#1')).toBeUndefined();
     expect(r.driver.view().notes?.filter((n) => n.action === 'draft-review')).toHaveLength(1);
   });
 });
 
 describe('the queue snapshot: idle Autopilot', () => {
   // @req FR:reactor/sweep-driver/queue.totals.idle
-  it('lists an Autopilot PR that waits for a change as waiting for a change and leaves it out of the pending count', () => {
+  it('lists an Autopilot PR that nothing starts with the real wait, in its subgroup, and leaves it out of the pending count', () => {
     const mk = (n: number) => ({ url: `https://github.com/o/r/pull/${n}`, repo: 'o/r', number: n, title: `T${n}`, action: 'sweep', reason: '', minutes: 1, collection: 'C', group: 'sweep', detail: { subject: `T${n}` } }) as never;
     const auto = { pending: () => [], started: () => undefined, ended: () => undefined, parked: () => [], explain: () => 'no change since the run that handled it' };
     const r = rig({ auto, executors: [fakeExecutor('none', () => false).ex], board: () => ({ v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows: [mk(1), mk(2)], stalled: 0, hidden: 0 }) });
     const q = r.driver.view().queue!;
-    expect(q.items.map((i) => [i.sub, i.why, i.idle])).toEqual([['auto-attention', 'waiting for a change', true], ['auto-attention', 'waiting for a change', true]]);
-    expect(q.totals).toEqual({ inProgress: 0, pending: 0, total: 0 });
+    expect(q.items.map((i) => [i.sub, i.why, i.idle])).toEqual([['auto-attention', 'Waiting for review', true], ['auto-attention', 'Waiting for review', true]]);
+    expect(q.totals).toEqual({ inProgress: 0, pending: 0, watching: 2, total: 0 });
     expect(q.counts.subs['auto-attention']).toBe(2);
     expect(r.driver.view().flyout!.nav).toEqual({ active: 0, queued: 0 });
     expect(r.driver.work().map((w) => w.idle)).toEqual([true, true]);
+  });
+});
+
+describe('the queue totals and the rebuild', () => {
+  const mk = (n: number, group: string, detail: Record<string, unknown> = {}) => ({ url: `https://github.com/o/r/pull/${n}`, repo: 'o/r', number: n, title: `T${n}`, action: 'sweep', reason: '', minutes: 1, collection: 'C', group, detail: { subject: `T${n}`, ...detail } }) as never;
+  // @req FR:reactor/sweep-driver/queue.totals.one
+  it('shows the same totals in the nav, the flyout, the Monitoring queue, and the Queued for AI header, with idle PRs as watching', async () => {
+    const rows = [mk(1, 'sweep', { ci: 'pending' }), mk(2, 'sweep', { approved: true }), mk(3, 'sweep', { approved: false }), mk(4, 'unreviewed')];
+    const w: Work = { id: 'auto:o/r#4', key: 'o/r#4', kind: 'review', repoClass: 'other', at: '2026-12-17T10:00:00.000Z' };
+    const auto = { pending: () => [w], started: () => undefined, ended: () => undefined, parked: () => [], explain: (row: { number: number }) => (row.number === 4 ? 'in the worklist' : 'no change since the run that handled it') };
+    const r = rig({ auto, executors: [fakeExecutor('none', () => false).ex], board: () => ({ v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows, stalled: 0, hidden: 0 }) });
+    const v = r.driver.view();
+    const t = v.queue!.totals;
+    expect(t).toEqual({ inProgress: 0, pending: 1, watching: 3, total: 1 });
+    expect(v.flyout!.nav).toEqual({ active: t.inProgress, queued: t.pending });
+    // The header of Queued for AI counts the rows the overlay puts there; the idle ones are the watching note.
+    const list = withReactorWork({ v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows, stalled: 0, hidden: 0 } as never, r.driver.work());
+    const inQueue = list.rows.filter((x) => x.group === 'pending');
+    expect(inQueue.filter((x) => !x.detail!.queued!.idle).length).toBe(t.pending);
+    expect(inQueue.filter((x) => x.detail!.queued!.idle).length).toBe(t.watching);
+    expect(inQueue.find((x) => x.number === 1)!.detail!.queued).toMatchObject({ sub: 'wait-ci', why: 'Waiting for CI' });
+    expect(inQueue.find((x) => x.number === 2)!.detail!.queued).toMatchObject({ sub: 'auto-approved', why: 'Waiting for merge' });
+    expect(inQueue.find((x) => x.number === 3)!.detail!.queued).toMatchObject({ why: 'Waiting for review' });
   });
 });
 
@@ -216,15 +243,16 @@ describe('the queue snapshot', () => {
     // Each item has its subgroup of Queued for AI, and the counts of the subgroups are the counts of the nav.
     expect(q.items.find((i) => i.state === 'running')!.sub).toBe('running');
     expect(q.items.find((i) => i.kind === 'review' && i.key === 'o/r#1')!.sub).toBe('queued');
-    expect(q.items.find((i) => i.key === 'o/r#7')!.sub).toBe('waiting');
+    // A parked PR is the owner's: an escalation to Needs decision with a precise question, never a queue item. @req FR:reactor/sweep-driver/queue.waiting.gone
+    expect(q.items.find((i) => i.key === 'o/r#7')).toMatchObject({ escalate: expect.stringMatching(/stopped working on .* after repeated failures/) });
     expect(q.items.find((i) => i.key === 'o/r#10')!.sub).toBe('next');
     expect(q.items.find((i) => i.key === 'o/r#7' && false)).toBeUndefined();
-    expect(q.counts.subs).toEqual({ running: 1, checking: 0, queued: 1, author: 0, next: 1, wip: 0, 'auto-approved': 0, 'auto-attention': 0, waiting: 1 });
-    expect(r.driver.view().flyout!.nav).toEqual({ active: 1, queued: 3 });
+    expect(q.counts.subs).toEqual({ running: 1, checking: 0, queued: 1, author: 0, next: 1, wip: 0, 'auto-approved': 0, 'auto-attention': 0, 'wait-ci': 0 });
+    expect(r.driver.view().flyout!.nav).toEqual({ active: 1, queued: 2 });
     // The nav, the flyout, and Monitoring read one total. @req FR:reactor/sweep-driver/queue.totals
-    expect(q.totals).toEqual({ inProgress: 1, pending: 3, total: 4 });
+    expect(q.totals).toEqual({ inProgress: 1, pending: 2, watching: 0, total: 3 });
     expect(r.driver.view().flyout!.nav).toEqual({ active: q.totals.inProgress, queued: q.totals.pending });
-    expect(r.driver.work().map((w) => [w.key, w.sub]).sort()).toEqual([['o/r#1', 'queued'], ['o/r#1', 'running'], ['o/r#10', 'next'], ['o/r#7', 'waiting']]);
+    expect(r.driver.work().map((w) => [w.key, w.sub]).sort()).toEqual([['o/r#1', 'queued'], ['o/r#1', 'running'], ['o/r#10', 'next'], ['o/r#7', undefined]]);
     // Each PR of Sweep in progress says what holds it there: a WIP label, an agent session, or a run of Reactor.
     expect(q.sweepActive).toEqual([{ key: 'o/r#8', reactorRun: false, wipAt: '2026-12-17T09:00:00Z' }, { key: 'o/r#9', reactorRun: false, agent: 'https://claude.ai/code/x' }]);
     // One snapshot goes to the log each minute, and one on demand.
@@ -1943,6 +1971,16 @@ describe('flyout lists and the sweep now', () => {
     driver.pause();
     expect(driver.view().flyout!.sweep.state).toBe('paused');
   });
+  // @req FR:reactor/sweep-driver/queue.rebuild
+  it('rebuilds the queue: it resets the marks and the cooldowns, reads the board once, and writes one History entry', async () => {
+    let reset = 0, reads = 0;
+    const auto = { pending: () => [], started: () => undefined, ended: () => undefined, parked: () => [], explain: () => undefined, reset: () => { reset++; } };
+    const r = rig();
+    const driver = build(r, { readBoard: async () => { reads++; }, auto });
+    await driver.rebuildQueue();
+    expect([reset, reads]).toEqual([1, 1]);
+    expect(driver.view().notes!.filter((n) => n.action === 'rebuild-queue')).toHaveLength(1);
+  });
   // @req FR:reactor/sweep-driver/sweep.now
   it('reads every repo and looks now, and does nothing while the sweep is off or paused', async () => {
     const r = rig();
@@ -1963,8 +2001,9 @@ describe('flyout lists and the sweep now', () => {
 describe('escalation by decision', () => {
   const conflict = { status: 'failed' as const, error: 'Reactor could not rebase o/r 1 onto dev: conflicts in a.ts.', retryable: false, noRetry: true, conflicts: ['a.ts'] };
   // @req FR:reactor/sweep-driver/prep.resolve
-  // @req FR:reactor/sweep-driver/decision.rebase
-  it('starts an AI session that resolves a rebase conflict, and raises one decision row only when that fails', async () => {
+  // @req FR:reactor/sweep-driver/prep.resolve.limit
+  // @req FR:reactor/sweep-driver/decision.rebase.fail
+  it('resolves a rebase conflict by AI, tries a fresh session after a wait that doubles, runs the third at the highest effort, and raises a Reactor failure notice, never a decision row', async () => {
     const decisions = createDecisions({ now: () => new Date(Date.UTC(2026, 11, 17, 10, 0, 0)) });
     const r = rig({ decisions, values: { 'queue.names': 'o/r=Premiere' } });
     r.driver.start();
@@ -1975,31 +2014,88 @@ describe('escalation by decision', () => {
     await flush();
     await r.driver.tick();
     await flush();
-    // No notice and no decision yet: the resolve run starts by itself.
     expect(decisions.list()).toEqual([]);
-    expect(r.driver.view().notices ?? []).toEqual([]);
-    expect(r.fx.started[1]!.work).toMatchObject({ id: 'resolve:o/r#1', kind: 'assist', resolve: ['a.ts'] });
+    expect(r.fx.started[1]!.work).toMatchObject({ id: 'resolve:o/r#1', kind: 'assist', resolve: ['a.ts'], level: 1 });
     r.fx.started[1]!.finish({ status: 'failed', error: 'A conflict in a.ts could not be resolved.' });
     await flush();
-    // The first failed resolve run is tried once more; the second leaves the decision row. @req FR:reactor/sweep-driver/prep.resolve.limit
-    expect(decisions.list()).toEqual([]);
+    // The next session waits 60 s, and is a fresh one.
     await r.driver.tick();
     await flush();
-    expect(r.fx.started[2]!.work.id).toBe('resolve:o/r#1');
+    expect(r.fx.started).toHaveLength(2);
+    r.clock.fire(61_000);
+    await r.driver.tick();
+    await flush();
+    expect(r.fx.started[2]!.work).toMatchObject({ id: 'resolve:o/r#1', level: 2 });
     r.fx.started[2]!.finish({ status: 'failed', error: 'A conflict in a.ts could not be resolved.' });
+    await flush();
+    // The wait doubles.
+    r.clock.fire(61_000);
+    await r.driver.tick();
+    await flush();
+    expect(r.fx.started).toHaveLength(3);
+    r.clock.fire(61_000);
+    await r.driver.tick();
+    await flush();
+    expect(r.fx.started[3]!.work).toMatchObject({ id: 'resolve:o/r#1', level: 3 });
+    r.fx.started[3]!.finish({ status: 'failed', error: 'A conflict in a.ts could not be resolved.' });
     await r.driver.idle();
     await flush();
-    expect(decisions.list()).toMatchObject([{ key: 'o/r#1', kind: 'rebase-conflict', files: ['a.ts'], tag: 'Rebase conflict' }]);
-    expect(decisions.list()[0]!.problem).toBe('Rebase of Premiere 1 onto the default branch conflicts in 1 file: a.ts. AI tried 2 times.');
-    // The decision stops a third resolve run for the same conflict.
+    // No decision row: one error notice names the PR and the cause, and opens the run log. @req FR:reactor/sweep-driver/decision.rebase
+    expect(decisions.list()).toEqual([]);
+    const notice = r.driver.view().notices!.find((n) => n.id === 'resolve:o/r#1')!;
+    expect(notice).toMatchObject({ kind: 'error', text: expect.stringContaining('Premiere 1'), action: { label: 'Run log' } });
+    expect(notice.text).toMatch(/fault of Reactor/);
+    expect(r.driver.view().notes!.some((n) => n.action === 'rebase' && n.outcome === 'failed')).toBe(true);
+    // The PR rests: no fourth session.
+    queue(r, 'o/r#1', 'review');
+    for (let i = 0; i < 3; i++) { r.clock.fire(61_000); await r.driver.tick(); await flush(); }
+    expect(r.fx.started.filter((p) => p.work.id.startsWith('resolve:'))).toHaveLength(3);
+  });
+  // @req FR:reactor/sweep-driver/prep.resolve.limit
+  it('puts the answer and the question protocol in the resolve task', async () => {
+    const { resolveTask } = await import('../src/host/driver/safety');
+    expect(resolveTask(['a.ts'], false)).toContain('REACTOR-QUESTION:');
+    expect(resolveTask(['a.ts'], false, 'keep both')).toContain('"keep both"');
+  });
+  // @req FR:reactor/sweep-driver/decision.rebase.ask
+  it('raises one Needs decision row with the question of the AI, and the owner comment goes back to the AI as the answer', async () => {
+    const decisions = createDecisions({ now: () => new Date(Date.UTC(2026, 11, 17, 10, 0, 0)) });
+    const r = rig({ decisions, values: { 'queue.names': 'o/r=Premiere' } });
+    r.driver.start();
     queue(r, 'o/r#1', 'review');
     await r.driver.tick();
     await flush();
-    r.fx.started[3]?.finish(conflict);
+    r.fx.started[0]!.finish(conflict);
     await flush();
     await r.driver.tick();
     await flush();
-    expect(r.fx.started.filter((p) => p.work.id.startsWith('resolve:'))).toHaveLength(2);
+    r.fx.started[1]!.finish({ status: 'failed', error: 'stopped', report: 'Stopped.\nREACTOR-QUESTION: a.ts; keep the new API; keep the old API; I recommend the new API because callers moved. Which one?' });
+    await r.driver.idle();
+    await flush();
+    expect(decisions.list()).toMatchObject([{ key: 'o/r#1', kind: 'ai-question', files: ['a.ts'], tag: 'Decide' }]);
+    expect(decisions.list()[0]!.ask).toContain('keep the new API');
+    expect(r.driver.view().notices ?? []).toEqual([]);
+    // The row is a decision of the board, with its kind as a flag. @req FR:reactor/sweep-driver/decision.rebase
+    expect([...decisions.reports().values()][0]).toMatchObject({ group: 'decision', decisionKind: 'ai-question' });
+    // No other session starts while the question is open.
+    r.clock.fire(61_000);
+    await r.driver.tick();
+    await flush();
+    expect(r.fx.started.filter((p) => p.work.id.startsWith('resolve:'))).toHaveLength(1);
+  });
+  // @req FR:reactor/sweep-driver/decision.rebase
+  it('turns a rebase-conflict decision of an earlier build into a queued resolve session at start, with no action of the owner', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'dec-'));
+    const file = join(dir, 'decisions.json');
+    writeFileSync(file, JSON.stringify({ v: 1, decisions: [{ key: 'o/r#1', kind: 'rebase-conflict', files: ['a.ts'], at: '2026-12-17T09:00:00Z', ask: 'Resolve', problem: 'p', proposal: 'q', tag: 'Rebase conflict' }] }));
+    const decisions = createDecisions({ file });
+    expect(decisions.list()).toEqual([]);
+    const r = rig({ decisions });
+    r.driver.start();
+    await r.driver.tick();
+    await flush();
+    expect(r.fx.started[0]!.work).toMatchObject({ id: 'resolve:o/r#1', resolve: ['a.ts'] });
+    expect(JSON.parse(readFileSync(file, 'utf8')).decisions).toEqual([]);
   });
   // @req FR:reactor/sweep-driver/governor.top.count
   it('ranks 3 groups, or the number asked from 1 to 10', async () => {
@@ -2010,17 +2106,16 @@ describe('escalation by decision', () => {
     expect(asked).toEqual([3, 7, 10, 3, 3]);
   });
   // @req FR:reactor/sweep-driver/prep.resolve.limit
-  it('stops after two resolve runs when the rerun conflicts again, raises one decision row, and never grows the request id', async () => {
+  it('stops after three resolve sessions when the rerun conflicts again, raises one notice, and never grows the request id', async () => {
     const decisions = createDecisions();
     const r = rig({ decisions, values: { 'queue.names': 'o/r=Premiere' } });
     r.driver.start();
     queue(r, 'o/r#1', 'review');
-    const next = async () => { await r.driver.tick(); await flush(); };
+    const next = async () => { r.clock.fire(61_000); await r.driver.tick(); await flush(); };
     await next();
     r.fx.started[0]!.finish(conflict);
     await flush();
-    // Each round: a resolve run that says done, then the original action again, which conflicts again.
-    for (let round = 0; round < 4; round++) {
+    for (let round = 0; round < 5; round++) {
       await next();
       const resolve = r.fx.started.at(-1)!;
       if (!resolve.work.id.startsWith('resolve:')) break;
@@ -2033,10 +2128,9 @@ describe('escalation by decision', () => {
       await flush();
     }
     await next();
-    expect(r.fx.started.filter((p) => p.work.id.startsWith('resolve:'))).toHaveLength(2);
-    expect(decisions.list()).toMatchObject([{ key: 'o/r#1', kind: 'rebase-conflict', tag: 'Rebase conflict' }]);
-    expect(decisions.list()[0]!.problem).toContain('2 times');
-    // The rerun conflicts no more: nothing starts again for this PR.
+    expect(r.fx.started.filter((p) => p.work.id.startsWith('resolve:'))).toHaveLength(3);
+    expect(decisions.list()).toEqual([]);
+    expect(r.driver.view().notices!.find((n) => n.id === 'resolve:o/r#1')).toMatchObject({ kind: 'error' });
     const n = r.fx.started.length;
     await next();
     await next();
@@ -2307,30 +2401,30 @@ describe('a rebase conflict never loops', () => {
     expect(r.comments.list).toEqual([]);
   });
   // @req FR:reactor/sweep-driver/prep.resolve.held
-  it('raises one decision row when the resolve run fails, with at most three files named, and starts nothing more for the PR', async () => {
+  // @req FR:reactor/sweep-driver/prep.resolve.text
+  it('raises one failure notice when the resolve sessions fail, with at most three files named, and starts nothing more for the PR', async () => {
     const decisions = createDecisions();
     const r = rig({ decisions, comments: [{ key: 'o/r#1', text: 'fix it', at }], values: { 'queue.names': 'o/r=Premiere' } });
     r.driver.start();
     await next(r);
     r.fx.started[0]!.finish(conflict);
     await flush();
-    // The first failed resolve run is tried once more; the second leaves the decision row.
-    for (let i = 0; i < 2; i++) {
+    for (let i = 0; i < 3; i++) {
+      r.clock.fire(130_000);
       await next(r);
       const run = r.fx.started.filter((p) => p.work.id === 'resolve:o/r#1')[i]!;
       run.finish({ status: 'failed', error: 'could not resolve' });
       await flush();
     }
     await next(r);
-    expect(r.fx.started.filter((p) => p.work.id === 'resolve:o/r#1')).toHaveLength(2);
+    expect(r.fx.started.filter((p) => p.work.id === 'resolve:o/r#1')).toHaveLength(3);
     const n = r.fx.started.length;
     for (let i = 0; i < 5; i++) { r.clock.fire(61_000); await next(r); }
     expect(r.fx.started).toHaveLength(n);
-    expect(decisions.list()).toHaveLength(1);
-    const text = decisions.list()[0]!.problem;
-    expect(text).toContain('a.ts, b.ts, c.ts, +2 more');
-    expect(text).not.toContain('…');
-    expect(text).toMatch(/Premiere/);
+    expect(decisions.list()).toEqual([]);
+    const text = r.driver.view().notices!.find((x) => x.id === 'resolve:o/r#1')!;
+    expect(text.text).toMatch(/Premiere/);
+    expect(`${text.text} ${text.fix}`).not.toContain('…');
   });
   // @req FR:reactor/sweep-driver/prep.resolve.keep
   it('runs the resolve run in the folder of the original action, and the rerun keeps a resolved branch that was not pushed', async () => {

@@ -8,7 +8,7 @@ import type { PrReport } from '@xerilium/catalyst-queue/schema';
 import { writeAtomic } from './actions';
 import { reactorPath } from './userdir';
 
-export const DECISION_KINDS = ['wrong-catalyst', 'rebase-conflict', 'credential', 'catalyst-build', 'old-catalyst', 'stray-comment', 'cloud-stopped', 'no-live-test'] as const;
+export const DECISION_KINDS = ['wrong-catalyst', 'ai-question', 'credential', 'catalyst-build', 'old-catalyst', 'stray-comment', 'cloud-stopped', 'no-live-test'] as const;
 export type DecisionKind = (typeof DECISION_KINDS)[number];
 
 export interface Decision {
@@ -18,7 +18,7 @@ export interface Decision {
   task?: string;
   /** The action that stopped, for `cloud-stopped`: Assist runs it again on this Mac. @req FR:reactor/sweep-driver/decision.cloud */
   work?: { kind: 'review' | 'sweep' | 'assist' | 'comment'; repoClass: 'catalyst' | 'other'; command?: string };
-  /** The files that conflict, for a `rebase-conflict`. @req FR:reactor/sweep-driver/decision.rebase */
+  /** The files that conflict, for a rebase conflict an earlier build raised as a decision, which the host turns into a resolve session. @req FR:reactor/sweep-driver/decision.rebase */
   files?: string[];
   at: string;
   /** The ask on the row, and what the agent proposes. */
@@ -43,6 +43,8 @@ export interface Decisions {
   /** The run replaced the package: the decision is gone. */
   clear(key: string): void;
   list(): Decision[];
+  /** The rebase-conflict decisions an earlier build saved, taken out of the store once: the host queues a resolve session for each. @req FR:reactor/sweep-driver/decision.rebase */
+  takeLegacy(): Decision[];
   /** The decisions that wait, as reports the board reads. */
   reports(): Map<string, PrReport>;
 }
@@ -52,10 +54,15 @@ const lc = (k: string) => k.toLowerCase();
 /** The store of one file; none keeps the decisions in memory. */
 export function createDecisions({ file, now = () => new Date() }: { file?: string; now?: () => Date } = {}): Decisions {
   const items = new Map<string, Decision>();
+  const legacy: Decision[] = [];
   if (file) {
     try {
       const x = JSON.parse(readFileSync(file, 'utf8')) as { decisions?: Decision[] };
-      for (const d of x.decisions ?? []) if (d && typeof d.key === 'string' && (DECISION_KINDS as readonly string[]).includes(d.kind)) items.set(lc(d.key), d);
+      for (const d of x.decisions ?? []) {
+        if (!d || typeof d.key !== 'string') continue;
+        if ((d.kind as string) === 'rebase-conflict') legacy.push(d);
+        else if ((DECISION_KINDS as readonly string[]).includes(d.kind)) items.set(lc(d.key), d);
+      }
     } catch { /* no file yet */ }
   }
   const save = () => { if (file) { try { writeAtomic(file, { v: 1, decisions: [...items.values()] }); } catch { /* the next change saves again */ } } };
@@ -70,9 +77,10 @@ export function createDecisions({ file, now = () => new Date() }: { file?: strin
     reopen(key) { const d = items.get(lc(key)); if (d) { const { answered: _a, ...rest } = d; items.set(lc(key), rest); save(); } },
     clear(key) { if (items.delete(lc(key))) save(); },
     list: () => [...items.values()],
+    takeLegacy() { const out = legacy.splice(0); if (out.length) save(); return out; },
     reports() {
       const out = new Map<string, PrReport>();
-      for (const d of items.values()) if (!d.answered) out.set(`https://github.com/${lc(d.key.slice(0, d.key.indexOf('#')))}/pull/${d.key.slice(d.key.indexOf('#') + 1)}`, { owner: 'me', state: 'escalated', verdict: 'escalate', group: 'decision', ask: d.ask, problem: d.problem, proposal: d.proposal, tag: d.tag, pinned: true });
+      for (const d of items.values()) if (!d.answered) out.set(`https://github.com/${lc(d.key.slice(0, d.key.indexOf('#')))}/pull/${d.key.slice(d.key.indexOf('#') + 1)}`, { owner: 'me', state: 'escalated', verdict: 'escalate', group: 'decision', decisionKind: d.kind, ask: d.ask, problem: d.problem, proposal: d.proposal, tag: d.tag, pinned: true });
       return out;
     },
   };

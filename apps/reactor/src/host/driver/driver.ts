@@ -24,7 +24,7 @@ import { parseSteps, type LiveSteps } from './steps';
 import { approxMB, STEP_MS, trim, type Memory } from './memory';
 import { UPGRADE_CATALYST_TASK, buildFixTask, STRAY_TASK } from './safety';
 import { filesText } from './prep';
-import { autopilotSub, type DispatchRequest } from '@xerilium/catalyst-queue/schema';
+import { autopilotSub, waitOf, type DispatchRequest } from '@xerilium/catalyst-queue/schema';
 import { queueTotals } from './totals';
 import { AUTO_ACTION, DRAFT_WHY } from './scheduler';
 import { prLabel, repoLabel, settingName } from '@xerilium/catalyst-queue/settings';
@@ -117,7 +117,7 @@ export interface DriverDeps {
   /** Opens the session of a run in Claude Desktop. @req FR:reactor/sweep-driver/talk.desktop */
   desktop?: { open(run: Run | undefined): Promise<import('./desktop').DesktopResult> };
   /** The Auto-sweep worklist: items with the id `auto:{key}`, started with no request. @req FR:reactor/sweep-driver/auto.worklist */
-  auto?: Pick<Scheduler, 'pending' | 'explain' | 'started' | 'ended' | 'parked' | 'handled' | 'nextAt' | 'runNow' | 'sweep'>;
+  auto?: Pick<Scheduler, 'pending' | 'explain' | 'started' | 'ended' | 'parked' | 'handled' | 'nextAt' | 'runNow' | 'sweep' | 'reset'>;
   /** The live-test servers, as the live module reports them. @req FR:reactor/sweep-driver/flyout.servers */
   liveServers?: () => { key: string; state: LiveServerRow['state']; url?: string; note?: string; steps?: string[]; startedAt?: string }[];
   /** Reads every repo again, for Run now. @req FR:reactor/sweep-driver/sweep.now */
@@ -131,7 +131,7 @@ export interface DriverDeps {
   pinned?: () => string[];
   /** The store of the verdicts of review runs. @req FR:reactor/sweep-driver/review.verdict.store */
   verdicts?: Pick<import('../verdicts').Verdicts, 'record'>;
-  decisions?: Pick<Decisions, 'raise' | 'open' | 'answer' | 'reopen' | 'clear' | 'list'>;
+  decisions?: Pick<Decisions, 'raise' | 'open' | 'answer' | 'reopen' | 'clear' | 'list' | 'takeLegacy'>;
   /** The test steps an AI session derives for a live test. @req FR:reactor/sweep-driver/live.steps.derive */
   steps?: LiveSteps;
   /** The collection of a repo, as the board names it, for a setup prompt. @req FR:reactor/sweep-driver/cloud.hold.choices */
@@ -176,6 +176,8 @@ export interface Driver {
   quick(): () => void;
   /** Reads every repo and runs a look now; false while Auto-sweep is off or paused. @req FR:reactor/sweep-driver/sweep.now */
   sweepNow(): Promise<boolean>;
+  /** Clears the parked, handled, and idle marks and the cooldowns, reads the board once, and writes one History entry; owner click only. @req FR:reactor/sweep-driver/queue.rebuild */
+  rebuildQueue(): Promise<void>;
   /** True while Save and stop can reach the run. @req FR:reactor/sweep-driver/live.savestop */
   canSaveStop(runId: string): boolean;
   /** Removes the failed runs from the registry. Answers how many. @req FR:reactor/sweep-driver/monitor.clear */
@@ -295,7 +297,14 @@ export const RECHECK_MS = 5 * 60_000;
 /** The wait before a retry. @req FR:reactor/sweep-driver/run.retry.backoff */
 export const BACKOFF_MS = 30_000;
 /** The most resolve runs for one PR before the owner decides. @req FR:reactor/sweep-driver/prep.resolve.limit */
-const MAX_RESOLVES = 2;
+/** Resolve sessions for one PR before the AI gives up; the third runs at the highest effort. @req FR:reactor/sweep-driver/prep.resolve.limit */
+const MAX_RESOLVES = 3;
+/** The wait before the first new resolve session; it doubles for each one after. */
+const RESOLVE_WAIT_MS = 60_000;
+/** How long a PR rests after the AI gave up on its conflict. @req FR:reactor/sweep-driver/decision.rebase.fail */
+const RESOLVE_REST_MS = 30 * 60_000;
+/** The question a resolve session leaves for the owner. @req FR:reactor/sweep-driver/decision.rebase.ask */
+const QUESTION = /^\s*REACTOR-QUESTION:\s*(.+)$/m;
 
 /** The words of the first fix, by check. @req FR:reactor/sweep-driver/ai.view.reason */
 const FIX: Partial<Record<Preflight['checks'][number]['id'], string>> = { claude: 'Install Claude Code', auth: 'Sign in to Claude Code', limits: 'Fix the Auto-sweep limits', cloud: 'Set up cloud runs' };
@@ -686,7 +695,9 @@ export function createDriver(d: DriverDeps): Driver {
     const drafted = new Set((d.board?.()?.rows ?? []).filter((r) => r.detail?.draftReview).map((r) => `${r.repo}#${r.number}`.toLowerCase()));
     if (!paused) ready.push(...autoItems().filter((w) => ok(w) && !drafted.has(w.key.toLowerCase())));
     if (!paused) for (const w of reruns.values()) ready.push(w);
-    if (!paused) for (const r of resolves.values()) ready.push({ id: `resolve:${r.key}`, key: r.key, kind: 'assist', repoClass: r.repoClass, resolve: r.files, at: r.at, ...(r.orig ? { folderKind: r.orig.kind } : {}) });
+    if (!paused) for (const r of resolves.values()) if (!r.notBefore || clock.now() >= r.notBefore) ready.push({ id: `resolve:${r.key}`, key: r.key, kind: 'assist', repoClass: r.repoClass, resolve: r.files, at: r.at, level: (resolveRuns.get(r.key.toLowerCase()) ?? 0) + 1, ...(r.answer ? { answer: r.answer } : {}), ...(r.orig ? { folderKind: r.orig.kind } : {}) });
+    // The owner's comment on a PR with an open question of the AI is the answer: the AI goes on with it. @req FR:reactor/sweep-driver/decision.rebase.ask
+    for (const w of out) if (w.kind === 'comment' && d.decisions?.open(w.key)?.kind === 'ai-question') { w.resolve = d.decisions.open(w.key)!.files ?? []; w.decision = true; w.answer = w.comment; }
     // While a resolve run waits or runs for a PR, or its rebase decision is open, no other work of the PR is offered. @req FR:reactor/sweep-driver/prep.resolve.first
     const held = heldKeys();
     // Work cancelled with nothing run waits before it starts again. @req FR:reactor/sweep-driver/run.retry.cancel
@@ -707,7 +718,9 @@ export function createDriver(d: DriverDeps): Driver {
    * @req FR:reactor/sweep-driver/run.retry.giveup.comment
    */
   // A branch that did not rebase has an AI session resolve it; the files wait here until it starts. @req FR:reactor/sweep-driver/prep.resolve
-  const resolves = new Map<string, { key: string; files: string[]; repoClass: Work['repoClass']; at: string; orig?: Work }>();
+  const resolves = new Map<string, { key: string; files: string[]; repoClass: Work['repoClass']; at: string; orig?: Work; notBefore?: number; answer?: string }>();
+  /** A PR the AI gave up on: no other work of it starts until this time. @req FR:reactor/sweep-driver/decision.rebase.fail */
+  const gaveUp = new Map<string, number>();
   // The original action runs again once its resolve run succeeded. @req FR:reactor/sweep-driver/prep.resolve.rerun
   const reruns = new Map<string, Work>();
   /** The id of a run again: one `rerun:` prefix, never more, so a loop cannot grow the id. @req FR:reactor/sweep-driver/prep.resolve.limit */
@@ -729,7 +742,8 @@ export function createDriver(d: DriverDeps): Driver {
    * @req FR:reactor/sweep-driver/prep.resolve.held
    */
   const heldKeys = (): Set<string> => {
-    const decided = new Set((d.decisions?.list() ?? []).filter((x) => x.kind === 'rebase-conflict').map((x) => x.key.toLowerCase()));
+    const decided = new Set((d.decisions?.list() ?? []).filter((x) => x.kind === 'ai-question').map((x) => x.key.toLowerCase()));
+    for (const [k, until] of [...gaveUp]) { if (clock.now() >= until) { gaveUp.delete(k); resolveRuns.delete(k); } else decided.add(k); }
     for (const k of [...resolveOrigin.keys()]) if (!resolves.has(k) && !decided.has(k) && ![...inflight.values()].some((e) => e.key.toLowerCase() === k)) resolveOrigin.delete(k);
     return new Set([...resolves.keys(), ...resolveOrigin.keys(), ...decided]);
   };
@@ -744,7 +758,7 @@ export function createDriver(d: DriverDeps): Driver {
       case 'wrong-catalyst': return { fixCatalyst: true, decision: true };
       case 'no-live-test': return { ack: true };
       case 'old-catalyst': case 'catalyst-build': return { fixCatalyst: true, decision: true, ...(dec.task ? { task: dec.task } : {}) };
-      case 'rebase-conflict': return { resolve: dec.files ?? [], decision: true };
+      case 'ai-question': return { resolve: dec.files ?? [], decision: true };
       case 'stray-comment': return { decision: true, ...(dec.task ? { task: dec.task } : {}) };
       case 'cloud-stopped': return { decision: true, runIn: 'local', ...(dec.work ? { kind: dec.work.kind, repoClass: dec.work.repoClass, ...(dec.work.command ? { command: dec.work.command } : {}) } : {}) };
       default: return {};
@@ -1052,15 +1066,11 @@ export function createDriver(d: DriverDeps): Driver {
       // A branch that did not rebase: an AI session resolves it; when that fails, one Needs decision row lists the files. @req FR:reactor/sweep-driver/prep.resolve @req FR:reactor/sweep-driver/decision.rebase
       if (out.conflicts && status === 'failed' && !w.resolve) {
         status = 'cancelled';
-        const kept = d.decisions?.list().some((x) => x.key.toLowerCase() === w.key.toLowerCase());
-        // A branch that still conflicts after two resolve runs is the owner's: one decision row, and no third run. @req FR:reactor/sweep-driver/prep.resolve.limit
+        const kept = d.decisions?.open(w.key)?.kind === 'ai-question' || gaveUp.has(w.key.toLowerCase());
+        // A branch that still conflicts after three resolve sessions is a fault of Reactor, never a task for the owner. @req FR:reactor/sweep-driver/prep.resolve.limit
         const tried = resolveRuns.get(w.key.toLowerCase()) ?? 0;
-        if (!kept && tried >= MAX_RESOLVES && d.decisions) {
-          const label = prLabel(w.key, d.values()['queue.names']);
-          d.decisions.raise({ key: w.key, kind: 'rebase-conflict', files: out.conflicts, tag: 'Rebase conflict', ask: `Resolve the rebase of ${label}`, problem: `Rebase of ${label} onto the default branch conflicts in ${out.conflicts.length} ${out.conflicts.length === 1 ? 'file' : 'files'}: ${filesText(out.conflicts)}. AI tried ${tried} times.`, proposal: 'Run Assist on this PR to try again, or resolve the conflicts by hand.' });
-          record({ key: w.key, kind: 'check', action: 'rebase', what: 'Resolve the rebase conflicts', outcome: 'failed', cause: `The conflicts came back after ${tried} resolve runs.` });
-          resolveRuns.delete(w.key.toLowerCase());
-        } else if (!kept) resolves.set(w.key.toLowerCase(), { key: w.key, files: out.conflicts, repoClass: w.repoClass, at: new Date(clock.now()).toISOString(), orig: w });
+        if (!kept && tried >= MAX_RESOLVES) resolveFailed(w, out.conflicts, `The conflicts came back after ${tried} resolve sessions.`);
+        else if (!kept) resolves.set(w.key.toLowerCase(), { key: w.key, files: out.conflicts, repoClass: w.repoClass, at: new Date(clock.now()).toISOString(), orig: w });
       }
       if (w.resolve) {
         const label = prLabel(w.key, d.values()['queue.names']);
@@ -1071,18 +1081,20 @@ export function createDriver(d: DriverDeps): Driver {
           if (orig) cancelledAt.delete(rerunOf(orig.id));
           if (orig) { const { resolve: _r, resolvePush: _p, folderKind: _f, ...rest } = orig; reruns.set(w.key.toLowerCase(), { ...rest, ...(out.kept ? { resolved: true } : {}), id: rerunOf(orig.id), at: new Date(clock.now()).toISOString() }); }
           d.decisions?.clear(w.key); record({ key: w.key, kind: 'check', action: 'rebase', what: 'Resolve the rebase conflicts', outcome: 'done' }); }
-        else if (status === 'failed' && d.decisions) {
+        else if (status === 'failed') {
           const k = w.key.toLowerCase();
           const tried = resolveRuns.get(k) ?? 1;
-          // The first failed resolve run is tried once more; the second leaves one decision row, and the PR waits for the owner. @req FR:reactor/sweep-driver/prep.resolve.limit
-          if (tried < MAX_RESOLVES && !w.decision) {
+          const ask = QUESTION.exec(out.report ?? '')?.[1]?.trim();
+          // A choice only the owner can make is one precise question. @req FR:reactor/sweep-driver/decision.rebase.ask
+          if (ask && d.decisions) {
+            d.decisions.raise({ key: w.key, kind: 'ai-question', files: w.resolve, tag: 'Decide', ask: clip(ask)!, problem: `The AI cannot resolve the rebase of ${label} without a choice of yours. ${ask}`, proposal: 'Reply with a comment on the PR. The AI then goes on with your answer.' });
+            record({ key: w.key, kind: 'check', action: 'rebase', what: 'Resolve the rebase conflicts', outcome: 'failed', cause: 'The AI asked a question.' });
+          } else if (tried < MAX_RESOLVES) {
+            // Another fresh session, after a wait that doubles. @req FR:reactor/sweep-driver/prep.resolve.limit
             const orig = resolveOrigin.get(k);
-            resolves.set(k, { key: w.key, files: w.resolve, repoClass: w.repoClass, at: new Date(clock.now()).toISOString(), ...(orig ? { orig } : {}) });
-          } else {
-            d.decisions.raise({ key: w.key, kind: 'rebase-conflict', files: w.resolve, tag: 'Rebase conflict', ask: `Resolve the rebase of ${label}`, problem: `Rebase of ${label} onto the default branch conflicts in ${w.resolve.length} ${w.resolve.length === 1 ? 'file' : 'files'}: ${filesText(w.resolve)}. AI tried ${tried} ${tried === 1 ? 'time' : 'times'}.`, proposal: 'Run Assist on this PR to try again, or resolve the conflicts by hand.' });
-            record({ key: w.key, kind: 'check', action: 'rebase', what: 'Resolve the rebase conflicts', outcome: 'failed', ...(error ? { cause: error } : {}) });
-          }
-        } else if ((status as string) !== 'done') d.decisions?.reopen(w.key);
+            resolves.set(k, { key: w.key, files: w.resolve, repoClass: w.repoClass, at: new Date(clock.now()).toISOString(), notBefore: clock.now() + RESOLVE_WAIT_MS * 2 ** (tried - 1), ...(orig ? { orig } : {}) });
+          } else resolveFailed(w, w.resolve, error);
+        } else if ((status as string) !== 'done' && w.decision) d.decisions?.reopen(w.key);
       }
       // A run that replaces the package settles its decision. @req FR:reactor/sweep-driver/decision.replace
       if (w.decision) { if (status === 'done') d.decisions?.clear(w.key); else d.decisions?.reopen(w.key); }
@@ -1213,20 +1225,39 @@ export function createDriver(d: DriverDeps): Driver {
   let stallSince: number | undefined;
   let stallLoggedAt = 0;
   let stallNoticed = false;
-  const STALL_LOG_MS = 5 * 60_000;
-  const STALL_NOTE_MS = 15 * 60_000;
+  /** The watchdog acts when queued work waits this long with free slots; a second try after the same time is a failure notice. @req FR:reactor/sweep-driver/auto.drain.stall */
+  const STALL_LOG_MS = 3 * 60_000;
+  let stallRecovered = false;
   const watchStall = () => {
     const backlog = stopped || draining || paused ? 0 : backlogNow;
     const stuck = backlog > 0 && !d.registry.active().length && !lastWhy.size && !blocked() && !failing().length && !holding() && !d.governor.held() && !unproved();
-    if (!stuck) { stallSince = undefined; stallNoticed = false; return; }
+    if (!stuck) { stallSince = undefined; stallNoticed = false; stallRecovered = false; return; }
     stallSince ??= clock.now();
     const for_ = clock.now() - stallSince;
-    if (for_ >= STALL_LOG_MS && clock.now() - stallLoggedAt >= STALL_LOG_MS) {
+    // At 3 minutes: log why each item waits, clear the cooldown and the park of each, and let the next tick claim them again.
+    if (!stallRecovered && for_ >= STALL_LOG_MS) {
+      stallRecovered = true;
       stallLoggedAt = clock.now();
       const q = queueNow();
-      log('driver.stall', { backlog, minutes: Math.floor(for_ / 60_000), counts: q.counts, totals: q.totals, items: q.items.slice(0, 20) });
+      const blocked = q.items.filter((i) => i.state !== 'running' && !i.idle && !i.escalate);
+      log('driver.stall', { backlog, minutes: Math.floor(for_ / 60_000), counts: q.counts, totals: q.totals, items: blocked.slice(0, 20).map((i) => ({ key: i.key, kind: i.kind, why: i.why })) });
+      for (const i of blocked) {
+        const k = i.key.toLowerCase();
+        for (const id of [...cancelledAt.keys()]) if (id.toLowerCase().includes(k)) cancelledAt.delete(id);
+        for (const id of [...failedAt.keys()]) if (id.toLowerCase().includes(k)) failedAt.delete(id);
+        gaveUp.delete(k);
+        d.auto?.reset?.(i.key);
+      }
+      api.poke();
+      return;
     }
-    if (for_ >= STALL_NOTE_MS && !stallNoticed) { stallNoticed = true; addNote({ key: 'driver-stall', kind: 'status', level: 'error', text: `Reactor has not started queued work for ${Math.floor(for_ / 60_000)} minutes, with nothing holding it. The log has the queue.` }); }
+    // Still stuck 3 minutes after the recovery: a fault of Reactor, with the queue in the log.
+    if (stallRecovered && !stallNoticed && for_ >= 2 * STALL_LOG_MS) {
+      stallNoticed = true;
+      const q = queueNow();
+      log('driver.stall', { backlog, minutes: Math.floor(for_ / 60_000), recovered: true, counts: q.counts, totals: q.totals, items: q.items.slice(0, 20) });
+      addNote({ key: 'driver-stall', kind: 'status', level: 'error', text: `Reactor has not started queued work for ${Math.floor(for_ / 60_000)} minutes, with nothing holding it, and a retry did not help. This is a fault of Reactor. The log has the queue.` });
+    }
   };
   /** Says once why queued work does not start, so a silent wait leaves a trace in the log. @req FR:reactor/sweep-driver/run.wait.log */
   let lastWait = '';
@@ -1258,6 +1289,22 @@ export function createDriver(d: DriverDeps): Driver {
    * @req FR:reactor/sweep-driver/snapshot.counts
    * @req FR:reactor/sweep-driver/snapshot.why
    */
+  /** The AI gave up on a conflict and asked nothing: a Reactor failure with the run log, and the PR rests. @req FR:reactor/sweep-driver/decision.rebase.fail */
+  const resolveFailed = (w: Work, files: string[], error?: string) => {
+    const k = w.key.toLowerCase();
+    const label = prLabel(w.key, d.values()['queue.names']);
+    const tried = resolveRuns.get(k) ?? MAX_RESOLVES;
+    const id = `resolve:${k}`;
+    details.set(id, { key: w.key, output: error ?? '' });
+    runNotices.set(id, { id, at: new Date(clock.now()).toISOString(), kind: 'error', text: `The AI could not resolve the rebase of ${label} in ${tried} tries, and asked no question. This is a fault of Reactor.`, fix: `${clip(error ?? `The conflict is in ${filesText(files)}.`)} The run log has the rest.`, action: { label: 'Run log', open: 'details' } });
+    record({ key: w.key, kind: 'check', action: 'rebase', what: 'Resolve the rebase conflicts', outcome: 'failed', ...(error ? { cause: error } : {}) });
+    gaveUp.set(k, clock.now() + RESOLVE_REST_MS);
+    resolveOrigin.delete(k);
+    emit();
+  };
+  /** The question of a PR the AI gave up on: what happened, and what the owner can say. @req FR:reactor/sweep-driver/queue.waiting.gone */
+  const parkedQuestion = (key: string, error?: string): string => `The AI stopped working on ${prLabel(key, d.values()['queue.names'])} after repeated failures${error ? `: ${clip(error)}` : ''}. Should it try a different way? Reply with a comment that says how, or close the PR to stop.`;
+
   const queueNow = (): import('./types').QueueSnapshot => {
     const items: import('./types').QueueItem[] = [];
     const sourceOf = (id: string): import('./types').QueueItem['source'] => (id.startsWith('auto:') ? 'worklist' : id.startsWith('status:') ? 'status' : id.startsWith('comment:') ? 'comment' : id.startsWith('steps:') ? 'steps' : 'request');
@@ -1272,18 +1319,17 @@ export function createDriver(d: DriverDeps): Driver {
     for (const w of all) {
       if (running.has(w.id)) continue;
       const why = global ?? lastWhy.get(w.id) ?? (busy(w.key) ? 'a run on the PR' : failedAt.has(w.id) && clock.now() - failedAt.get(w.id)! < BACKOFF_MS ? 'waiting after a failed try' : 'starts at the next look');
-      const calm = why === 'a run on the PR' || why === 'starts at the next look';
       const check = w.kind === 'update-status';
-      const sub: import('@xerilium/catalyst-queue/schema').QueuedSub = check ? 'checking' : isAuto(w.id) ? (calm ? (replied.has(w.key.toLowerCase()) ? 'author' : 'next') : 'waiting') : calm ? 'queued' : 'waiting';
+      const sub: import('@xerilium/catalyst-queue/schema').QueuedSub = check ? 'checking' : isAuto(w.id) ? (replied.has(w.key.toLowerCase()) ? 'author' : 'next') : 'queued';
       items.push({ key: w.key, kind: w.kind, source: sourceOf(w.id), state: 'waiting', why, sub });
     }
     // A worklist item that is left out of the pending work, with the cause.
     for (const w of autoItems()) {
       if (ids.has(w.id)) continue;
-      // Off: Reactor will not act on it. Paused: it waits. An action the owner asked for starts first: it is next.
+      // A draft review puts the PR in Needs review > Draft review, and a pause shows only in the flyout state: neither is an item. A failed try keeps the item where it was. @req FR:reactor/sweep-driver/queue.waiting.gone
       const draft = (d.board?.()?.rows ?? []).some((r) => r.detail?.draftReview && `${r.repo}#${r.number}`.toLowerCase() === w.key.toLowerCase());
-      const why = draft ? DRAFT_WHY : paused ? 'Auto-sweep is paused' : 'waiting after a failed try';
-      items.push({ key: w.key, kind: w.kind, source: 'worklist', state: 'waiting', why, sub: 'waiting' as const, ...(draft ? { idle: true } : {}) });
+      if (draft || paused) continue;
+      items.push({ key: w.key, kind: w.kind, source: 'worklist', state: 'waiting', why: 'waiting after a failed try', sub: replied.has(w.key.toLowerCase()) ? 'author' as const : 'next' as const });
     }
     const rows = d.board?.()?.rows ?? [];
     const groups: Record<string, number> = {};
@@ -1302,11 +1348,16 @@ export function createDriver(d: DriverDeps): Driver {
         const next = /^waits for/.test(why);
         items.push({ key: `${r.repo}#${r.number}`, kind: r.group ?? '', source: 'board', state: 'waiting', why, ...(next ? { sub: 'author' as const } : { escalate: why.startsWith('parked') ? `The AI could not answer the author's reply, and stopped trying.${parkedNote?.error ? ` ${parkedNote.error}` : ''}` : 'The author replied and nobody answered.' }) });
       } else if (why && why !== 'in the worklist') {
-        const sub = why.startsWith('parked') ? 'waiting' as const : /^waits for/.test(why) ? 'next' as const : r.group === 'sweep' && why !== 'a run on the PR' ? autopilotSub(r) : undefined;
-        // A PR with no change since its last run waits for a change outside Reactor. @req FR:reactor/sweep-driver/queue.totals.idle
-        const drafted = why === DRAFT_WHY;
-        const idle = ((sub === 'auto-approved' || sub === 'auto-attention') && why.startsWith('no change')) || drafted;
-        items.push({ key: `${r.repo}#${r.number}`, kind: r.group ?? '', source: 'board', state: 'waiting', why: idle && !drafted ? 'waiting for a change' : why, ...(drafted ? { sub: 'waiting' as const } : sub ? { sub } : {}), ...(idle ? { idle } : {}) });
+        const parked = why.startsWith('parked');
+        // The draft-review guard puts the PR in Needs review > Draft review; it has no item. @req FR:reactor/sweep-driver/queue.waiting.gone
+        if (why === DRAFT_WHY) continue;
+        const key = `${r.repo}#${r.number}`;
+        // A parked PR is the owner's, with a precise question. @req FR:reactor/sweep-driver/queue.waiting.gone
+        if (parked) { const note = d.auto?.parked?.().find((p) => p.key.toLowerCase() === key.toLowerCase()); items.push({ key, kind: r.group ?? '', source: 'board', state: 'waiting', why, escalate: parkedQuestion(key, note?.error) }); continue; }
+        // A PR with no change since its last run waits for CI, a review, or a merge: it stays listed, with that wait, and is no pending work. @req FR:reactor/sweep-driver/queue.totals.idle
+        if (r.group === 'sweep' && why.startsWith('no change')) { const wt = waitOf(r); items.push({ key, kind: r.group, source: 'board', state: 'waiting', why: wt.why, sub: wt.sub, idle: true }); continue; }
+        const sub = /^waits for/.test(why) ? 'next' as const : r.group === 'sweep' && why !== 'a run on the PR' ? autopilotSub(r) : undefined;
+        items.push({ key, kind: r.group ?? '', source: 'board', state: 'waiting', why, ...(sub ? { sub } : {}) });
       }
     }
     const active = d.registry.active();
@@ -1315,7 +1366,7 @@ export function createDriver(d: DriverDeps): Driver {
       return { key, reactorRun: active.some((x) => x.key.toLowerCase() === key.toLowerCase()), ...(r.detail?.agent ? { agent: r.detail.agent } : {}), ...(r.detail?.wipAt ? { wipAt: r.detail.wipAt } : {}) };
     });
     const runs = [...inflight.values()];
-    const subs = { running: 0, checking: 0, queued: 0, author: 0, next: 0, wip: 0, 'auto-approved': 0, 'auto-attention': 0, waiting: 0 };
+    const subs = { running: 0, checking: 0, queued: 0, author: 0, next: 0, wip: 0, 'auto-approved': 0, 'auto-attention': 0, 'wait-ci': 0 };
     for (const i of items) if (i.sub) subs[i.sub]++;
     return {
       at: new Date(clock.now()).toISOString(),
@@ -1425,6 +1476,8 @@ export function createDriver(d: DriverDeps): Driver {
   const api: Driver = {
     start() {
       stopped = false;
+      // A rebase decision an earlier build raised is now a queued resolve session, with no action of the owner. @req FR:reactor/sweep-driver/decision.rebase
+      for (const x of d.decisions?.takeLegacy() ?? []) { resolves.set(x.key.toLowerCase(), { key: x.key, files: x.files ?? [], repoClass: 'other', at: new Date(clock.now()).toISOString() }); record({ key: x.key, kind: 'check', action: 'rebase', what: 'Resolve the rebase conflicts', outcome: 'done', cause: 'Reactor queued the AI to resolve it.' }); }
       // A run an earlier host left keeps working: its process and start time match, so this host adopts it. @req FR:reactor/sweep-driver/run.survive
       const kept = new Set<string>();
       const keptRequests = new Set<string>();
@@ -1678,6 +1731,17 @@ export function createDriver(d: DriverDeps): Driver {
       return { mode, results };
     },
     quick() { quickNow++; emit(); let done = false; return () => { if (done) return; done = true; quickNow = Math.max(0, quickNow - 1); emit(); }; },
+    async rebuildQueue() {
+      d.auto?.reset?.();
+      cancelledAt.clear();
+      failedAt.clear();
+      gaveUp.clear();
+      for (const r of resolves.values()) delete r.notBefore;
+      await d.readBoard?.().catch(() => undefined);
+      record({ key: 'queue', kind: 'action', action: 'rebuild-queue', what: 'Rebuild queue', outcome: 'done' });
+      emit();
+      api.poke();
+    },
     async sweepNow() {
       if (!enabled() || paused || draining) return false;
       // The sweep shows as running from the click, and the answer does not wait for it. @req FR:reactor/sweep-driver/sweep.state

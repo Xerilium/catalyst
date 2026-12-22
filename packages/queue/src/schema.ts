@@ -36,10 +36,10 @@ export const GROUP_TREE: Record<ParentId, readonly GroupId[]> = {
 export const parentOf = (g: GroupId): ParentId | undefined => PARENT_ORDER.find((p) => GROUP_TREE[p].includes(g));
 
 /**
- * The subgroups of Queued for AI, in order: AI sessions running now, status checks, requests the owner made, author replies the AI handles, what Auto-sweep does next, PRs Reactor holds with the WIP label, Autopilot PRs, and work held back.
+ * The subgroups of Queued for AI, in order: AI sessions running now, status checks, requests the owner made, author replies the AI handles, what Auto-sweep does next, PRs Reactor holds with the WIP label, Autopilot PRs, and Autopilot PRs that wait for CI.
  * @req FR:reactor/queue/groups.pending.sub
  */
-export const QUEUED_SUBS = ['running', 'checking', 'queued', 'author', 'next', 'wip', 'auto-approved', 'auto-attention', 'waiting'] as const;
+export const QUEUED_SUBS = ['running', 'checking', 'queued', 'author', 'next', 'wip', 'auto-approved', 'auto-attention', 'wait-ci'] as const;
 export type QueuedSub = (typeof QUEUED_SUBS)[number];
 
 /**
@@ -49,6 +49,22 @@ export type QueuedSub = (typeof QUEUED_SUBS)[number];
 export function autopilotSub(r: { detail?: { approved?: boolean; blockers?: { checks?: unknown; threads?: unknown; conflict?: boolean; changes?: unknown; stale?: boolean } } }): 'auto-approved' | 'auto-attention' {
   const b = r.detail?.blockers;
   return r.detail?.approved && !(b && (b.checks || b.threads || b.conflict || b.changes || b.stale)) ? 'auto-approved' : 'auto-attention';
+}
+
+/**
+ * What an Autopilot PR that nothing starts now waits for, in plain words, and its subgroup. A PR waits for CI, a fix, a review, or a merge, and never for "a change".
+ * @req FR:reactor/sweep-driver/queue.totals.idle
+ */
+export function waitOf(r: { detail?: { ci?: CiState; approved?: boolean; waitingReview?: string; blockers?: { checks?: { state: string }[]; threads?: unknown; conflict?: boolean; changes?: unknown; stale?: boolean } } }): { why: string; sub: 'wait-ci' | 'auto-approved' | 'auto-attention' } {
+  const x = r.detail;
+  const b = x?.blockers;
+  const sub = autopilotSub(r);
+  if (x?.ci === 'pending') return { why: 'Waiting for CI', sub: 'wait-ci' };
+  if (b?.conflict) return { why: 'Waiting for a conflict fix', sub };
+  if (b?.checks) return { why: 'Waiting for a CI fix', sub };
+  if (b?.threads) return { why: 'Waiting for a reply on a thread', sub };
+  if (b?.changes) return { why: 'Waiting for the requested changes', sub };
+  return { why: x?.approved && !x.waitingReview ? 'Waiting for merge' : 'Waiting for review', sub };
 }
 
 /**
@@ -187,6 +203,8 @@ export interface PrReport {
   sessions?: { url: string; title?: string; archived?: boolean }[];
   /** The ask tag, one to three words. @req FR:reactor/queue/rows.tag.source */
   tag?: string;
+  /** What the report asks about, when the host raised it: a decision kind, so no page matches the text of a row. @req FR:reactor/sweep-driver/decision.rebase */
+  decisionKind?: string;
   /** Raised by the host, not an agent: it holds for any head commit. @req FR:reactor/queue/overlay.pinned */
   pinned?: boolean;
 }
@@ -255,6 +273,8 @@ export interface RowDetail {
   draft?: boolean;
   /** One to three words that name the ask. @req FR:reactor/queue/rows.tag */
   tag?: string;
+  /** The kind of the decision this row asks, when the host raised it. @req FR:reactor/sweep-driver/decision.rebase */
+  decisionKind?: string;
   /** Title of the session that owns the PR. @req FR:reactor/queue/rows.agent.title */
   agentTitle?: string;
   /** True in a Needs me group. @req FR:reactor/board-page/filter.needs.groups */
@@ -274,6 +294,8 @@ export interface RowDetail {
   pinned?: boolean; pinnedFrom?: GroupId; pinnedAt?: string;
   /** Why a list rule would hide this pinned PR; the row shows in Pinned anyway. @req FR:reactor/queue/groups.pinned.always */
   pinnedHidden?: 'hidden' | 'snoozed' | 'excluded';
+  /** The state of CI. @req FR:reactor/sweep-driver/queue.totals.idle */
+  ci?: CiState;
   /** True when the PR is approved: the review decision, or an approval and no request for changes. @req FR:reactor/queue/groups.pending.autopilot.split */
   approved?: boolean;
   /** The reviewer an Autopilot PR waits on. @req FR:reactor/queue/groups.others.review */

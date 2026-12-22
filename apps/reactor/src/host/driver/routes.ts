@@ -122,6 +122,13 @@ export function createDriverRoutes(driver: Driver, preflight?: () => Promise<Pre
         json(res, 200, driver.view());
         return true;
       }
+      // The fallback of the flyout menu: an owner click only. @req FR:reactor/sweep-driver/queue.rebuild
+      if (path === '/api/driver/rebuild-queue') {
+        if (method !== 'POST') { no(res); return true; }
+        await driver.rebuildQueue();
+        json(res, 200, driver.view());
+        return true;
+      }
       if (path === '/api/driver/sweep-now') {
         if (method !== 'POST') { no(res); return true; }
         if (!await driver.sweepNow()) { json(res, 409, { message: 'Auto-sweep is off or paused.' }); return true; }

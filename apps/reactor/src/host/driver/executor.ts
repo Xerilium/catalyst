@@ -46,6 +46,10 @@ export interface Work {
   ack?: boolean;
   /** A run that resolves the conflicts of a rebase of the PR branch: the files that conflict. @req FR:reactor/sweep-driver/prep.resolve */
   resolve?: string[];
+  /** The number of the resolve session of the PR: the third runs at the highest effort. @req FR:reactor/sweep-driver/prep.resolve.limit */
+  level?: number;
+  /** The owner's answer to a question of the AI, for the resolve session that goes on. @req FR:reactor/sweep-driver/decision.rebase.ask */
+  answer?: string;
   /** The task of a run that answers a decision by AI; with `fixCatalyst` it replaces the Catalyst check. @req FR:reactor/sweep-driver/decision.fix */
   task?: string;
   /** The run answers the decision of its PR: it settles it on success, and reopens it on failure. */

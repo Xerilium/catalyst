@@ -130,17 +130,18 @@ export const STRAY_TASK = 'A cloud session left a comment on this PR that holds 
  * The task of the run that resolves the conflicts of a rebase onto the default branch.
  * @req FR:reactor/sweep-driver/prep.resolve
  */
-export function resolveTask(files: string[], _push: boolean): string {
+export function resolveTask(files: string[], _push: boolean, answer?: string): string {
   return [
     `The branch of this PR does not rebase cleanly onto the default branch: ${files.length ? `conflicts in ${files.join(', ')}` : 'the rebase failed'}.`,
     'Run `git fetch origin`, then `git rebase origin/<base>` (the base branch of the PR) in this working folder, and resolve each conflict so that both sides keep their intent. Continue the rebase with `git add` and `git rebase --continue` until it ends clean. Then run the repo\'s own build and tests, and fix what the rebase broke, in new commits.',
     'Do not push, and do not leave a rebase half done or a change uncommitted: Reactor checks that a fresh rebase is clean, pushes the result when the repo allows it, and keeps this folder as it is when it does not.',
-    'If a conflict cannot be resolved with certainty, run `git rebase --abort` and say which file and why.',
+    ...(answer ? [`The owner answered your earlier question: "${answer}". Apply that answer.`] : []),
+    'If a conflict cannot be resolved with certainty, run `git rebase --abort`. If only a choice of the owner settles it, end your report with one line: `REACTOR-QUESTION: <file>; <option A>; <option B>; I recommend <A or B> because <reason>. Which one?`. Otherwise say which file and why.',
   ].join('\n');
 }
 
 export function taskOf(w: Work): string {
-  return w.task ? w.task : w.steps ? stepsTask() : w.fixCatalyst ? REPLACE_CATALYST_TASK : w.resolve ? resolveTask(w.resolve, !!w.resolvePush) : w.command?.trim()
+  return w.task ? w.task : w.steps ? stepsTask() : w.fixCatalyst ? REPLACE_CATALYST_TASK : w.resolve ? resolveTask(w.resolve, !!w.resolvePush, w.answer) : w.command?.trim()
     ? w.command
     : w.kind === 'assist' || w.kind === 'comment'
       ? `Move PR ${w.key} forward: read it, find the next step, and do it.`

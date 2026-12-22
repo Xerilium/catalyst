@@ -19,8 +19,8 @@ describe('Queued for AI holds all the work Reactor does or will do', () => {
       { key: 'o/r#2', sub: 'checking', kind: 'update-status' },
       { key: 'o/r#3', sub: 'queued', kind: 'review', why: 'a run on the PR' },
       { key: 'o/r#4', sub: 'next', kind: 'sweep', why: 'waits for the next look in 3 min' },
-      { key: 'o/r#5', sub: 'waiting', kind: 'review', why: 'Memory 81% of 80%' },
-      { key: 'o/r#8', sub: 'waiting', kind: 'sweep', why: 'parked until the PR changes' },
+      { key: 'o/r#5', sub: 'next', kind: 'review', why: 'Memory 81% of 80%' },
+      { key: 'o/r#8', sub: 'next', kind: 'sweep', why: 'parked until the PR changes' },
       // The same PR twice: the first subgroup in the order wins.
       { key: 'o/r#5', sub: 'next', kind: 'review' },
       { key: 'o/r#9', sub: 'running', kind: 'sweep' },
@@ -29,9 +29,9 @@ describe('Queued for AI holds all the work Reactor does or will do', () => {
     expect(groupOf(out, 2).detail!.queued).toMatchObject({ sub: 'checking' });
     expect(groupOf(out, 3).detail!.queued).toEqual({ sub: 'queued', kind: 'review', why: 'a run on the PR' });
     expect(groupOf(out, 4).detail!.queued).toMatchObject({ sub: 'next', why: 'waits for the next look in 3 min' });
-    expect(groupOf(out, 5).detail!.queued).toEqual({ sub: 'next', kind: 'review' });
+    expect(groupOf(out, 5).detail!.queued).toMatchObject({ sub: 'next', kind: 'review' });
     expect(groupOf(out, 9).group).toBe('pending');
-    expect(groupOf(out, 8).detail!.queued).toMatchObject({ sub: 'waiting', why: 'parked until the PR changes' });
+    expect(groupOf(out, 8).detail!.queued).toMatchObject({ sub: 'next', why: 'parked until the PR changes' });
     // A WIP label with no Reactor run stays in My WIP, fresh or stale, and the row says why.
     expect(groupOf(out, 6)).toMatchObject({ group: 'my-wip', detail: { wipNote: 'WIP label, no Reactor run' } });
     expect(groupOf(out, 11)).toMatchObject({ group: 'my-wip', detail: { wipNote: 'WIP label, no Reactor run' } });
@@ -58,7 +58,7 @@ describe('Queued for AI holds all the work Reactor does or will do', () => {
   it('moves an Autopilot PR that waits on a reviewer to Waiting on others > Needs review, also one Reactor holds only idle, and keeps one Reactor works on in Queued for AI', () => {
     const w = { waitingReview: 'Roland' };
     const out = withReactorWork(list([row(1, 'sweep', w), row(2, 'sweep', w), row(3, 'sweep', w), row(4, 'sweep', w), row(5, 'sweep')]), [
-      { key: 'o/r#2', sub: 'waiting', kind: 'sweep', why: 'You have a draft review', idle: true },
+      { key: 'o/r#2', sub: 'next', kind: 'sweep', why: 'You have a draft review', idle: true },
       { key: 'o/r#3', sub: 'auto-attention', kind: 'sweep', why: 'waiting for a change', idle: true },
       { key: 'o/r#4', sub: 'running', kind: 'sweep' },
     ]);

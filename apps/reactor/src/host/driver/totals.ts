@@ -7,7 +7,8 @@ import type { QueueItem, QueueTotals } from './types';
 export function queueTotals(items: QueueItem[]): QueueTotals {
   const held = items.filter((i) => i.sub);
   const inProgress = held.filter((i) => i.state === 'running').length;
-  // An idle item starts only after a change outside Reactor, so it is no pending work. @req FR:reactor/sweep-driver/queue.totals.idle
+  // An idle item waits for CI, a review, or a merge, so it is watched and no pending work. @req FR:reactor/sweep-driver/queue.totals.idle
   const pending = held.filter((i) => i.state !== 'running' && !i.idle).length;
-  return { inProgress, pending, total: inProgress + pending };
+  const watching = held.filter((i) => i.state !== 'running' && i.idle).length;
+  return { inProgress, pending, watching, total: inProgress + pending };
 }

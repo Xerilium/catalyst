@@ -212,7 +212,7 @@ export interface QueueItem {
  * @req FR:reactor/sweep-driver/snapshot.counts
  */
 /** Running AI sessions and checks, every held item, and both. */
-export interface QueueTotals { inProgress: number; pending: number; total: number }
+export interface QueueTotals { inProgress: number; pending: number; /** Idle items: they wait for CI, a review, or a merge. @req FR:reactor/sweep-driver/queue.totals.idle */ watching: number; total: number }
 export interface QueueSnapshot {
   at: string;
   counts: {
