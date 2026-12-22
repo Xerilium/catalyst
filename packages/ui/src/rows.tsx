@@ -331,7 +331,7 @@ function ActionMenu({ talk, kind, labels, flags = [], busy, hasComment, open, on
   const choices = rowChoices(labels).filter((k) => (gate.ready || !AI_KINDS.includes(k)) && !(own ? OTHERS_ONLY : OWN_ONLY).includes(k) && !applied.includes(k) && (k !== 'request-changes' || (canRequest && !own)));
   const fix = menuFix(gate.fix);
   const has = (k: ActionKind) => choices.includes(k);
-  const barKinds = (['refresh', 'pin', own ? 'autopilot' : 'review', 'comment'] as const).filter((k) => (k === 'comment' ? gate.ready : has(k)));
+  const barKinds = (['refresh', own ? 'autopilot' : 'review', 'comment', 'pin'] as const).filter((k) => (k === 'comment' ? gate.ready : has(k)));
   const bar = useRef<HTMLDivElement>(null);
   const barItems = () => [...(bar.current?.querySelectorAll<HTMLElement>('[role=menuitem]') ?? [])];
   // One command alone is a normal item, with no bar. @req FR:reactor/board-page/act.select.single

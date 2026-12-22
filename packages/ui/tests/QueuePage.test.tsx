@@ -458,7 +458,7 @@ describe('actions', () => {
     await show(withActions());
     const items = await menu(user, 1);
     expect(items.map((o) => o.textContent)).toEqual([
-      'Refresh', 'Pin', 'Review', 'Comment…', 'Approve', 'Live test', 'Assist', 'Importance', 'Snooze', 'Blocker', 'Priority', 'Stretch',
+      'Refresh', 'Review', 'Comment…', 'Pin', 'Approve', 'Live test', 'Assist', 'Importance', 'Snooze', 'Blocker', 'Priority', 'Stretch',
     ]);
     // Flat icons and a tooltip each, with no description line and no emoji.
     for (const o of items) { expect(o.querySelector('svg')).not.toBeNull(); expect(o.querySelector('.rx-md')).toBeNull(); expect(o.textContent).not.toMatch(/\p{Extended_Pictographic}/u); }
@@ -479,10 +479,10 @@ describe('actions', () => {
     await user.click(within(rowOf(1)).getByRole('button', { name: 'Action' }));
     const bar = screen.getByRole('group', { name: 'Quick actions' });
     const top = within(bar).getAllByRole('menuitem');
-    // Another author's PR: Refresh, Pin, Review, Comment; Approve is in the list. Each has an icon, a label, and a tooltip.
-    expect(top.map((o) => o.textContent)).toEqual(['Refresh', 'Pin', 'Review', 'Comment…']);
+    // Another author's PR: Refresh, Review, Comment, Pin; Approve is in the list. Each has an icon, a label, and a tooltip.
+    expect(top.map((o) => o.textContent)).toEqual(['Refresh', 'Review', 'Comment…', 'Pin']);
     for (const o of top) { expect(o.querySelector('svg')).not.toBeNull(); expect(o).toHaveAttribute('title'); }
-    expect(top[3]).toHaveAttribute('title', expect.stringContaining('(c)'));
+    expect(top[2]).toHaveAttribute('title', expect.stringContaining('(c)'));
     const menuEl = screen.getByRole('menu');
     const list = [...menuEl.children].filter((c) => c !== bar).map((c) => (c.getAttribute('role') === 'separator' || c.className.includes('Divider') ? '|' : c.textContent)).filter((x) => x !== '');
     expect(list.join(',')).toBe('|,Approve,Live test,Assist,Importance,|,Snooze');
@@ -505,9 +505,9 @@ describe('actions', () => {
     const bar = within(screen.getByRole('group', { name: 'Quick actions' }));
     bar.getByRole('menuitem', { name: 'Refresh' }).focus();
     await user.keyboard('{ArrowRight}');
-    expect(bar.getByRole('menuitem', { name: 'Pin' })).toHaveFocus();
+    expect(bar.getByRole('menuitem', { name: 'Review' })).toHaveFocus();
     await user.keyboard('{ArrowLeft}{ArrowLeft}');
-    expect(bar.getByRole('menuitem', { name: 'Comment…' })).toHaveFocus();
+    expect(bar.getByRole('menuitem', { name: 'Pin' })).toHaveFocus();
     await user.keyboard('{ArrowDown}');
     expect(screen.getByRole('menuitem', { name: 'Approve' })).toHaveFocus();
     await user.keyboard('{ArrowUp}');
@@ -823,7 +823,7 @@ describe('actions', () => {
     await show(host(list([mk(1, 'approval', {}, { mine: true })]), { actions: vi.fn(async () => saved()), setAction, setComment: vi.fn(async () => undefined), state: vi.fn(async (n?: PageState) => n ?? { open: { pinned: true, approval: true } }) as never }));
     await user.click(within(rowOf(1)).getByRole('button', { name: 'Action' }));
     const bar = within(screen.getByRole('group', { name: 'Quick actions' }));
-    expect(bar.getAllByRole('menuitem').map((o) => o.textContent)).toEqual(['Refresh', 'Pin', 'Autopilot', 'Comment…']);
+    expect(bar.getAllByRole('menuitem').map((o) => o.textContent)).toEqual(['Refresh', 'Autopilot', 'Comment…', 'Pin']);
     expect(bar.getByRole('menuitem', { name: 'Pin' })).toHaveAttribute('title', expect.stringContaining('Pinned'));
     expect(screen.getByRole('menuitem', { name: 'Sweep' }).closest('.rx-cbar')).toBeNull();
     await user.click(bar.getByRole('menuitem', { name: 'Pin' }));
