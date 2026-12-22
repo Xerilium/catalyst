@@ -25,7 +25,10 @@ Analyzes PR feedback, implements agreed changes, and posts responses. Discussion
 ## Inputs
 
 - **pr-number** (optional) — GitHub PR number to update. If omitted, resolved via Phase 0.
-- **ai-platform** (optional) — AI platform name for comment prefixes. Defaults to "AI".
+- **ai-platform** (optional) — AI platform name for commit trailers. Defaults to "AI". Never used in comment prefixes.
+- **driver** (optional) — Name of the app driving this run (e.g. a sweeper). Falls back to env `CATALYST_DRIVER`. If neither is set, no driver is recorded.
+
+**Comment prefix** — every comment MUST start with `⚛️ [Catalyst]`. Append `[{driver}]` only when a driver is set: `⚛️ [Catalyst][{driver}]`.
 
 ## Process
 
@@ -85,7 +88,25 @@ If `pr-number` known, go to Phase 1
 
    From thread data, identify threads that need a response. Two kinds count: (1) the latest reply is from a user; (2) a Catalyst review finding (a `⚛️ [Catalyst]` comment with a 🚫/⚠️/💡 label) that no Catalyst response (`✅ Implemented`, `🤔 Needs discussion`, `❓ Question`, `✅ Force-accepted`) has answered. Track: thread preview, `#force-accept` tags, file/line context, comment `databaseId` values.
 
-3. **Fetch check-run annotations** for the PR's head commit — inline CI findings (e.g. lint/test errors) that GitHub attaches to specific diff lines and surfaces only in the Checks view, not in `gh pr view`/`gh pr diff` or the review-comment API:
+3. **Ensure PR context comment** — on EVERY PR, whether or not threads need replies and whichever driver runs this, leave one context comment so other agents can read it. Find an existing one:
+
+   ```bash
+   gh api repos/{owner}/{repo}/issues/{pr-number}/comments --jq '.[] | select(.body | contains("**PR Context**")) | {id, body}'
+   ```
+
+   Update it in place (`gh api -X PATCH repos/{owner}/{repo}/issues/comments/{id} -f body="..."`); create it (`gh pr comment`) only when none exists. Format:
+
+   ```markdown
+   ⚛️ [Catalyst][{driver}]
+   **PR Context**
+
+   - **Purpose:** {what the PR does}
+   - **State:** {current state}
+   - **Open decisions / blockers:** {list or "none"}
+   - **Last action:** {what was just done}
+   ```
+
+4. **Fetch check-run annotations** for the PR's head commit — inline CI findings (e.g. lint/test errors) that GitHub attaches to specific diff lines and surfaces only in the Checks view, not in `gh pr view`/`gh pr diff` or the review-comment API:
 
    ```bash
    HEAD_SHA=$(gh pr view {pr-number} --json headRefOid -q .headRefOid)
@@ -100,11 +121,11 @@ If `pr-number` known, go to Phase 1
 
    Track each annotation's `path`, `start_line`/`end_line`, `annotation_level` (`notice`/`warning`/`failure`), `title`, and `message`. Annotations have no comment `databaseId` and no review thread to resolve — carry them into Phase 3–5 as feedback items alongside threads, but skip the Phase 5 reply-posting step for them since there is no thread. Confirm each fixed annotation in the Phase 7 summary comment instead.
 
-4. **Check for a pending review** — `reviews.totalCount > 0` means the executing account has an unsubmitted review (GitHub shows pending reviews only to their author), which blocks threaded replies. Execute @node_modules/@xerilium/catalyst/playbooks/actions/auq.md to ask the user to choose: "I'll submit or discard it" (Recommended; re-check once they confirm), "Continue with unthreaded replies" (use the fallback in Error Handling), or "Cancel".
+5. **Check for a pending review** — `reviews.totalCount > 0` means the executing account has an unsubmitted review (GitHub shows pending reviews only to their author), which blocks threaded replies. Execute @node_modules/@xerilium/catalyst/playbooks/actions/auq.md to ask the user to choose: "I'll submit or discard it" (Recommended; re-check once they confirm), "Continue with unthreaded replies" (use the fallback in Error Handling), or "Cancel".
 
-5. **Check for unaddressed feedback** — if there are no unresponded threads and no outstanding annotations, run the Phase 8 title check, summarize PR state, and stop.
+6. **Check for unaddressed feedback** — if there are no unresponded threads and no outstanding annotations, run the Phase 8 title check, summarize PR state, and stop.
 
-6. **Read project context** — `CLAUDE.md` and referenced guidelines, `.xe/features/` specs and `.xe/rollouts/` rollout plans if applicable, linked issues if referenced.
+7. **Read project context** — `CLAUDE.md` and referenced guidelines, `.xe/features/` specs and `.xe/rollouts/` rollout plans if applicable, linked issues if referenced.
 
 ### Phase 3: Classification
 
@@ -144,7 +165,7 @@ NEVER use cryptic shorthand (e.g., "S1: Refuse `-SkipBuild` for prod") — a rea
 
 1. **Post autonomous responses first** — questions and needs-discussion replies do not require user approval.
 2. **Implement approved changes** following project conventions. Track explicitly changed files. Includes batch-approved routine fixes.
-3. **Response templates** — every response MUST use `⚛️ [Catalyst][{ai-platform}]` prefix. The prefix applies to comment and review bodies ONLY; NEVER add it to PR, issue or discussion titles or commit messages. NOTE: GitHub attributes comments to the executing user's `gh` token; the `⚛️ [Catalyst]` body marker is the only signal that the comment came from Catalyst (commit-style `Co-authored-by` trailers do not apply to comments).
+3. **Response templates** — every response MUST use the comment prefix (see Inputs). The prefix applies to comment and review bodies ONLY; NEVER add it to PR, issue or discussion titles or commit messages. NOTE: GitHub attributes comments to the executing user's `gh` token; the `⚛️ [Catalyst]` body marker is the only signal that the comment came from Catalyst (commit-style `Co-authored-by` trailers do not apply to comments).
    - **✅ Implemented** — brief summary if deviating from request
    - **🤔 Needs discussion** (post autonomously) — concerns and alternative. Include: `Reply with #force-accept if you'd like me to implement this anyway.`
    - **✅ Force-accepted** — implemented as requested, note original concern
@@ -184,7 +205,7 @@ Only if implementation changes were made:
 5. **Post summary comment:**
 
    ```markdown
-   ⚛️ [Catalyst][{ai-platform}] **PR Update Summary**
+   ⚛️ [Catalyst][{driver}] **PR Update Summary**
 
    **Addressed:** {count} thread(s), {count} check-run annotation(s)
 
@@ -244,7 +265,8 @@ After the last push or reply: Run `npx catalyst pr {pr-number} --skip-merge` to 
 
 ## Success Criteria
 
-- [ ] All threads have responses with `⚛️ [Catalyst]` prefix — in-thread, or in one consolidated comment when a pending review blocks replies; check-run annotations are fixed and confirmed in the summary comment
+- [ ] All threads have responses with `⚛️ [Catalyst]` prefix (plus `[{driver}]` only when set) — in-thread, or in one consolidated comment when a pending review blocks replies; check-run annotations are fixed and confirmed in the summary comment
+- [ ] PR context comment exists and is current
 - [ ] User approved implementation plan before file changes
 - [ ] Agreed changes are implemented
 - [ ] Tests pass with no errors
