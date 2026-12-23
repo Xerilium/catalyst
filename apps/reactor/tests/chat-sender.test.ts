@@ -1,0 +1,39 @@
+import { describe, expect, it } from 'vitest';
+import { fromTranscript, senderOf } from '../src/host/chat/history';
+
+const user = (content: unknown, extra: Record<string, unknown> = {}) => ({ type: 'user', uuid: `u${Math.random()}`, message: { content }, ...extra });
+
+describe('chat message senders', () => {
+  // @req FR:reactor/chat/who.owner
+  it('names the owner only for text the owner typed', () => {
+    expect(senderOf('Why is CI red?')).toBe('owner');
+    expect(senderOf('Claude, please look at this')).toBe('owner');
+    expect(fromTranscript([user('Fix the test')])[0]).toMatchObject({ role: 'owner', from: 'owner' });
+  });
+  // @req FR:reactor/chat/who.automation
+  it('names Catalyst for command and skill prompts', () => {
+    expect(senderOf('<command-message>catalyst:pr-update</command-message>\n<command-name>/catalyst:pr-update</command-name>\n<command-args>acme/app#7</command-args>')).toBe('catalyst');
+    expect(senderOf('Base directory for this skill: /x/skills/pr-update\n\nUpdate the PR')).toBe('catalyst');
+    expect(senderOf('/catalyst:pr-review acme/app#7')).toBe('catalyst');
+    expect(fromTranscript([user('x', { isMeta: true })])[0]).toMatchObject({ from: 'catalyst' });
+  });
+  // @req FR:reactor/chat/who.automation
+  it('names Reactor for sweep prompts and other command prompts', () => {
+    expect(senderOf('[Reactor] Sweep acme/app#7. Do not merge.')).toBe('reactor');
+    expect(senderOf('<command-args>sweep acme/app#7</command-args>')).toBe('reactor');
+    expect(senderOf('The context of this PR:\n#7')).toBe('owner');
+  });
+  // @req FR:reactor/chat/who.agents
+  it('names the AI that wrote a prompt when the text says so', () => {
+    expect(senderOf('[Gemini] Please check the build')).toBe('gemini');
+    expect(senderOf('<copilot>Review this</copilot>')).toBe('copilot');
+    expect(senderOf('[Codex] Run the tests')).toBe('codex');
+    expect(senderOf('[Claude] Hand-off notes')).toBe('claude');
+    expect(senderOf('[Some Agent] hello')).toBe('agent');
+  });
+  // @req FR:reactor/chat/who.agents
+  it('treats a message of another origin as an agent', () => {
+    expect(fromTranscript([user('done', { origin: { kind: 'task-notification' } })])[0]).toMatchObject({ from: 'agent' });
+    expect(fromTranscript([user('hi', { origin: { kind: 'human' } })])[0]).toMatchObject({ from: 'owner' });
+  });
+});

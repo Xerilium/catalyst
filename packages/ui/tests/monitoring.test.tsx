@@ -745,7 +745,14 @@ describe('Chat with agent', () => {
     await user.click((await screen.findAllByRole('button', { name: 'Action' }))[0]!);
     await user.click(await screen.findByRole('menuitem', { name: 'Chat with agent' }));
     expect(chat.open).toHaveBeenCalledWith('acme/app', 1);
-    expect(await screen.findByRole('dialog', { name: /Chat with agent/ })).toBeInTheDocument();
+    // The chat is a tab of the pane, not a dialog over the list. @req FR:reactor/chat/tab.pane
+    expect(await screen.findByRole('region', { name: /Chat with agent/ })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('tab', { name: 'Chat' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getAllByRole('button', { name: 'Action' }).length).toBeGreaterThan(0);
+    await user.click(screen.getByRole('button', { name: 'Close chat' }));
+    expect(screen.queryByRole('region', { name: /Chat with agent/ })).toBeNull();
+    expect(screen.queryByRole('tab', { name: 'Chat' })).toBeNull();
   });
   /** @req FR:reactor/board-page/act.chat */
   it('hides Chat with agent when the host has no chat', async () => {

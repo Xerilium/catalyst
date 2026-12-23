@@ -3,7 +3,7 @@
  * @req FR:reactor/chat/parity.history
  * @req FR:reactor/chat/parity.stream
  */
-import type { ChatMessage, SdkMessage } from './types';
+import type { ChatMessage, ChatSender, SdkMessage } from './types';
 
 const MAX_RESULT = 2000;
 
@@ -12,6 +12,29 @@ export function targetOf(input: unknown): string | undefined {
   const i = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
   const v = [i.file_path, i.notebook_path, i.path, i.pattern, i.url, i.command, i.description].find((x) => typeof x === 'string') as string | undefined;
   return v ? v.split('\n')[0]!.slice(0, 160) : undefined;
+}
+
+const AI = /^\s*(?:\[(gemini|copilot|codex|claude)\b[^\]]*\]|<(gemini|copilot|codex|claude)[\s>-])/i;
+const OTHER = /^\s*\[([A-Za-z][\w .-]{0,30})\]/;
+
+/**
+ * Who wrote a user-side message: the owner, or a sender found in the text (command and skill prompts, sweep prompts, a named AI). Text with no marker is the owner's.
+ * @req FR:reactor/chat/who.owner
+ * @req FR:reactor/chat/who.automation
+ * @req FR:reactor/chat/who.agents
+ */
+export function senderOf(text: string, m?: Record<string, unknown>): ChatSender {
+  const ai = AI.exec(text);
+  if (ai) return (ai[1] ?? ai[2])!.toLowerCase() as ChatSender;
+  if (/^\s*\[Reactor\]/i.test(text)) return 'reactor';
+  if (/^\s*<command-(name|message|args)>/.test(text) || /^\s*\/catalyst:/.test(text) || /^Base directory for this skill:/.test(text)) {
+    return /catalyst/i.test(text.slice(0, 400)) || /^Base directory/.test(text) ? 'catalyst' : 'reactor';
+  }
+  if (OTHER.test(text)) return 'agent';
+  if (m?.isMeta === true) return 'catalyst';
+  const kind = (m?.origin as { kind?: unknown } | undefined)?.kind;
+  if (typeof kind === 'string' && kind !== 'human') return 'agent';
+  return 'owner';
 }
 
 const flat = (c: unknown): string => (typeof c === 'string' ? c : Array.isArray(c) ? c.map((p) => (p && typeof (p as { text?: unknown }).text === 'string' ? (p as { text: string }).text : '')).join('') : '');
@@ -25,7 +48,7 @@ export function absorb(list: ChatMessage[], m: SdkMessage): void {
   const uuid = typeof m.uuid === 'string' ? m.uuid : `m${list.length}`;
   const content = msg?.content;
   if (m.type === 'user') {
-    if (typeof content === 'string') { if (content.trim()) list.push({ id: uuid, role: 'owner', text: content }); return; }
+    if (typeof content === 'string') { if (content.trim()) list.push({ id: uuid, role: 'owner', text: content, from: senderOf(content, m) }); return; }
     if (!Array.isArray(content)) return;
     const texts: string[] = [];
     for (const b of content as Record<string, unknown>[]) {
@@ -34,7 +57,7 @@ export function absorb(list: ChatMessage[], m: SdkMessage): void {
         if (tool) { tool.result = flat(b.content).slice(0, MAX_RESULT); if (b.is_error === true) tool.failed = true; }
       } else if (b.type === 'text' && typeof b.text === 'string') texts.push(b.text);
     }
-    if (texts.join('').trim()) list.push({ id: uuid, role: 'owner', text: texts.join('\n') });
+    if (texts.join('').trim()) list.push({ id: uuid, role: 'owner', text: texts.join('\n'), from: senderOf(texts.join('\n'), m) });
     return;
   }
   if (m.type === 'assistant' && Array.isArray(content)) {

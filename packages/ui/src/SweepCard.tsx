@@ -18,6 +18,7 @@ import { type DriverView, autoOn, limitsOf, quotaCritical, statusOf, wholeIn, wi
 import type { QueueHost } from './host';
 import type { Values } from './policy';
 import { S, ageText, t } from './strings';
+import { MODELS, EFFORTS, plain } from './models';
 
 type Save = (patch: Values, text: string) => Promise<void>;
 /** The minutes between looks when the owner set none: the default of the host. @req FR:reactor/sweep-driver/auto.tick */
@@ -188,12 +189,6 @@ function Platform({ host, driver, values, save, testing, onTest, onLimits, auto 
   );
 }
 
-/** The model choices after Default, as the value saved and the words shown. */
-const MODELS = [['sonnet', 'sModelSonnet'], ['opus', 'sModelOpus'], ['haiku', 'sModelHaiku'], ['fable', 'sModelFable']] as const;
-/** The effort choices after Default. */
-const EFFORTS = [['low', 'sEffortLow'], ['medium', 'sEffortMedium'], ['high', 'sEffortHigh'], ['xhigh', 'sEffortXhigh'], ['max', 'sEffortMax']] as const;
-/** The name of a choice with its capacity note cut off: `Opus`. */
-const plain = (w: string): string => w.split(' · ')[0]!;
 
 /** A dialog for any other model id. */
 function CustomModel({ open, value, onSave, onClose }: { open: boolean; value: string; onSave: (v: string) => void; onClose: () => void }) {

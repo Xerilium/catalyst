@@ -96,6 +96,46 @@ Project Maintainer needs the chat and a run never to use the same session at onc
 - **FR:own.never** (P1): Host MUST NOT start a run on a PR while a chat turn goes; the run waits as work waits for any hold
 - **FR:own.release** (P1): Host MUST free the session when a turn ends, the owner interrupts it, or the chat closes
 
+### FR:tab: Show the chat as a tab of the pane
+
+Project Maintainer needs the chat beside the PR so that the list, the nav, and the PR stay in view.
+
+- **FR:tab.pane** (P1): Chat MUST open as a Chat tab beside the PR and Server tabs of the pane, and MUST NOT cover the list or the nav
+  - **FR:tab.pane.keep** (P1): The PR page MUST stay where it was while the Chat tab shows; the PR tab shows it again
+  - **FR:tab.pane.reactor** (P2): Chat with Reactor MUST use the same tab
+- **FR:tab.header** (P1): The chat header MUST hold one Open in Claude Desktop icon button with a tooltip, and one Close button that closes the Chat tab; it MUST NOT hold a menu
+  - **FR:tab.header.click** (P1): Every control of the header MUST take clicks: the header style MUST mark its buttons and links no-drag so the window drag region never takes them
+- **FR:tab.keys** (P1): The message list MUST be one tab stop, so Tab goes from the header to the composer in 3 stops or fewer however many messages exist
+  - **FR:tab.keys.feed** (P1): The list MUST be a feed; each message MUST be an article with its position and the count, and focus MUST rove between messages
+  - **FR:tab.keys.move** (P1): Up and Down, and J and K, MUST move between messages; Home and End MUST go to the first and the last; Enter and Space MUST expand or collapse the message
+  - **FR:tab.keys.enter** (P2): Right Arrow or Enter on a message with controls MUST reach its controls; Esc MUST return to the message, and Esc on the list MUST focus the composer; Cmd or Ctrl with Up in the composer MUST focus the latest message
+  - **FR:tab.keys.live** (P2): A new agent message MUST be announced politely, and the focused message MUST show a visible focus style
+
+### FR:composer: Write like Claude Desktop
+
+Project Maintainer needs the composer to work as the Code tab of Claude Desktop does.
+
+- **FR:composer.box** (P1): The composer MUST be one rounded full-width box; Enter MUST send, Shift+Enter MUST add a line, and an icon-only round Send button MUST stay disabled until there is text
+- **FR:composer.menu** (P1): A Plus menu at the left MUST offer Add files or photos, Add folder, Slash commands, Plugins, and Permission mode with Plan; the composer MUST NOT show a separate Attach button or Plan toggle
+- **FR:composer.model** (P1): The model and the effort MUST be selects in the bottom row of the composer, with the list and the words of Settings, and Default MUST show the value it uses as Default (value)
+  - **FR:composer.default** (P2): Host MUST give the model and the effort of the Claude settings of the user as the default values of the view
+
+### FR:read: Read long chats easily
+
+Project Maintainer needs a long chat to stay readable.
+
+- **FR:read.markdown** (P1): Agent messages MUST render headings, lists, tables, and code blocks, and a code block MUST have a Copy button
+- **FR:read.collapse** (P1): A message of more than 12 lines, and every prompt sent by automation, MUST collapse to its first lines with Show more; a tool call MUST be one collapsed line with its output folded
+- **FR:read.layout** (P2): Messages MUST use compact spacing and a width cap; the list MUST keep the bottom in view while new text arrives, and MUST show Jump to latest when the owner scrolled up
+
+### FR:who: Name who wrote each message
+
+Project Maintainer needs to tell what they typed from what automation sent.
+
+- **FR:who.owner** (P1): Chat MUST name You only for a message the owner typed
+- **FR:who.automation** (P1): Chat MUST name Reactor or Catalyst, with its icon, for a prompt that Reactor or Catalyst sent, found from the message origin, its command and skill markers, or its run kind
+- **FR:who.agents** (P2): Chat MUST name the AI that wrote a prompt, with its icon, for Claude, Gemini, Copilot, and Codex, and a generic robot icon for any other agent
+
 ### FR:work: Count chat work like other AI work
 
 Project Maintainer needs chat work to show in Monitoring and History so that nothing hides.

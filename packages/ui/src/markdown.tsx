@@ -5,7 +5,8 @@
  * @req FR:reactor/board-page/details.markdown.safe
  */
 import type { ReactNode } from 'react';
-import { Link } from './genesis';
+import { Button, Copy16Regular, Link } from './genesis';
+import { S } from './strings';
 import { linkOpen, type Open } from './links';
 
 const SAFE = /^https?:\/\/[^\s<>"']+$/i;
@@ -59,8 +60,26 @@ function List({ items, open }: { items: Item[]; open: Open }) {
   return <Tag>{items.map((it, i) => <li key={i}><Inline text={it.text} open={open} /><List items={it.kids} open={open} /></li>)}</Tag>;
 }
 
-/** A block of markdown: paragraphs, lists, and fenced code. */
-export function Markdown({ text, open, className }: { text: string; open: Open; className?: string }) {
+const HEAD = /^(#{1,6})\s+(.*?)\s*#*\s*$/;
+const ROW = /^\s*\|.*\|\s*$/;
+const RULE = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
+const cells = (l: string): string[] => l.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim());
+
+/** A code block with a Copy button. @req FR:reactor/chat/read.markdown */
+function Code({ body }: { body: string }) {
+  return (
+    <div className="rx-mdcode">
+      <Button size="small" appearance="subtle" className="rx-codecopy" icon={<Copy16Regular />} aria-label={S.chatCopy} title={S.chatCopy} onClick={() => void navigator.clipboard?.writeText(body)} />
+      <pre><code>{body}</code></pre>
+    </div>
+  );
+}
+
+/**
+ * A block of markdown: paragraphs, lists, and fenced code. With `rich`, also headings, tables, and a Copy button on code.
+ * @req FR:reactor/chat/read.markdown
+ */
+export function Markdown({ text, open, className, rich }: { text: string; open: Open; className?: string; rich?: boolean }) {
   const blocks: ReactNode[] = [];
   const lines = text.replace(/\r\n?/g, '\n').split('\n');
   let k = 0;
@@ -70,15 +89,31 @@ export function Markdown({ text, open, className }: { text: string; open: Open; 
       const body: string[] = [];
       for (i += 1; i < lines.length && !/^\s*```/.test(lines[i]!); i += 1) body.push(lines[i]!);
       i += 1;
-      blocks.push(<pre key={k++}><code>{body.join('\n')}</code></pre>);
+      blocks.push(rich ? <Code key={k++} body={body.join('\n')} /> : <pre key={k++}><code>{body.join('\n')}</code></pre>);
+    } else if (rich && HEAD.test(line)) {
+      const [, hashes = '#', title = ''] = HEAD.exec(line) ?? [];
+      const H = `h${Math.min(6, hashes.length)}` as 'h1';
+      blocks.push(<H key={k++}><Inline text={title} open={open} /></H>);
+      i += 1;
+    } else if (rich && ROW.test(line) && i + 1 < lines.length && RULE.test(lines[i + 1]!)) {
+      const head = cells(line);
+      const body: string[][] = [];
+      for (i += 2; i < lines.length && ROW.test(lines[i]!); i += 1) body.push(cells(lines[i]!));
+      blocks.push(
+        <div key={k++} className="rx-mdtable"><table>
+          <thead><tr>{head.map((c, j) => <th key={j} scope="col"><Inline text={c} open={open} /></th>)}</tr></thead>
+          <tbody>{body.map((r, j) => <tr key={j}>{head.map((_, x) => <td key={x}><Inline text={r[x] ?? ''} open={open} /></td>)}</tr>)}</tbody>
+        </table></div>,
+      );
     } else if (BULLET.test(line)) {
       const run: string[] = [];
       for (; i < lines.length && lines[i]!.trim() !== '' && !/^\s*```/.test(lines[i]!); i += 1) run.push(lines[i]!);
       blocks.push(<List key={k++} items={lists(run)} open={open} />);
     } else if (line.trim() === '') i += 1;
     else {
-      const run: string[] = [];
-      for (; i < lines.length && lines[i]!.trim() !== '' && !BULLET.test(lines[i]!) && !/^\s*```/.test(lines[i]!); i += 1) run.push(lines[i]!.trim());
+      const run: string[] = [line.trim()];
+      i += 1;
+      for (; i < lines.length && lines[i]!.trim() !== "" && !BULLET.test(lines[i]!) && !/^\s*```/.test(lines[i]!) && !(rich && (HEAD.test(lines[i]!) || ROW.test(lines[i]!))); i += 1) run.push(lines[i]!.trim());
       blocks.push(<p key={k++}><Inline text={run.join(' ')} open={open} /></p>);
     }
   }

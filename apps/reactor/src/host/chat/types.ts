@@ -7,10 +7,15 @@ import type { ChatSeam } from '../driver/types';
 export type ChatState = 'idle' | 'busy' | 'turn' | 'error';
 export type ChatNext = 'Try again' | 'Sign in to Claude Code' | 'Wait for the run' | 'Open monitoring';
 
+/** Who wrote a message the owner side shows: the owner, Reactor, Catalyst, an AI by name, or another agent. @req FR:reactor/chat/who.agents */
+export type ChatSender = 'owner' | 'reactor' | 'catalyst' | 'claude' | 'gemini' | 'copilot' | 'codex' | 'agent';
+
 /** One line of the conversation: the owner, the agent, or a tool step with its result. */
 export interface ChatMessage {
   id: string;
   role: 'owner' | 'agent' | 'tool';
+  /** The writer of an owner-side message; the owner when absent. */
+  from?: ChatSender;
   text: string;
   /** A tool step: the tool and its target. */
   tool?: { name: string; target?: string; id?: string };
@@ -47,6 +52,9 @@ export interface ChatView {
   spawned: { chatId: string; repo: string }[];
   /** True when the session can open in Claude Desktop. */
   canDesktop: boolean;
+  /** The model and the effort used when the chat sets none. */
+  defaultModel?: string;
+  defaultEffort?: string;
   /** One plain sentence about the history or the session, such as a missing transcript. */
   notice?: string;
   error?: ChatError;
@@ -95,6 +103,8 @@ export interface ChatDeps {
   /** The PR context as text, for a new session; undefined when none. */
   context?: (key: string) => Promise<string | undefined>;
   env?: () => NodeJS.ProcessEnv;
+  /** The model and effort of the user's Claude settings. */
+  defaults?: () => { model?: string; effort?: string };
   /** The package scripts of a folder, so the guard reads what `npm run` runs. */
   scripts?: (cwd: string) => Record<string, string>;
   /** The head commit of a folder, and the commit subjects since a head. */

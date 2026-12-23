@@ -420,6 +420,32 @@ describe('pane layers of the app', () => {
   });
 });
 
+describe('the Chat tab', () => {
+  /** @req FR:reactor/chat/tab.pane @req FR:reactor/chat/tab.pane.keep */
+  it('shows the chat as a tab beside PR and Server, hides the native view while it shows, and returns to the PR on the PR tab', async () => {
+    const user = userEvent.setup();
+    const command = vi.fn();
+    const host = { pane: { command, onState: () => () => undefined }, open: () => undefined } as unknown as QueueHost;
+    function Page({ chat }: { chat: boolean }) {
+      const p = usePane({ host, saved: { open: true, url: URL1 }, save: () => undefined, ready: true, rows: [], chat: chat ? <section aria-label="The chat">hello</section> : undefined });
+      return p.wrap(<div>board</div>);
+    }
+    const { rerender } = render(<Page chat={false} />);
+    expect(screen.queryByRole('tab', { name: 'Chat' })).toBeNull();
+    rerender(<Page chat />);
+    expect(await screen.findByRole('region', { name: 'The chat' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Chat' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText('board')).toBeInTheDocument();
+    await waitFor(() => expect(command).toHaveBeenLastCalledWith({ type: 'bounds', bounds: null }));
+    await user.click(screen.getByRole('tab', { name: 'PR' }));
+    expect(screen.queryByRole('region', { name: 'The chat' })).toBeNull();
+    expect(command).toHaveBeenCalledWith({ type: 'tab', tab: 'pr' });
+    expect(screen.getByRole('tab', { name: 'Chat' })).toHaveAttribute('aria-selected', 'false');
+    rerender(<Page chat={false} />);
+    expect(screen.queryByRole('tab', { name: 'Chat' })).toBeNull();
+  });
+});
+
 describe('a PR that is not on the board', () => {
   /** @req FR:reactor/board-page/settings.pr.open.plain */
   it('opens as a plain page with no stale note when asked, and as a board PR with the note otherwise', async () => {

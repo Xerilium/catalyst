@@ -4,7 +4,10 @@
  */
 export type ChatNext = 'Try again' | 'Sign in to Claude Code' | 'Wait for the run' | 'Open monitoring';
 
-export interface ChatMessage { id: string; role: 'owner' | 'agent' | 'tool'; text: string; tool?: { name: string; target?: string }; result?: string; failed?: boolean; streaming?: boolean }
+/** Who wrote a message: the owner, Reactor, Catalyst, an AI by name, or another agent. @req FR:reactor/chat/who.agents */
+export type ChatSender = 'owner' | 'reactor' | 'catalyst' | 'claude' | 'gemini' | 'copilot' | 'codex' | 'agent';
+
+export interface ChatMessage { id: string; role: 'owner' | 'agent' | 'tool'; /** Who wrote an owner-side message; the owner when absent. */ from?: ChatSender; text: string; tool?: { name: string; target?: string }; result?: string; failed?: boolean; streaming?: boolean }
 export interface ChatPermission { id: string; tool: string; target?: string }
 
 export interface ChatView {
@@ -14,6 +17,8 @@ export interface ChatView {
   messages: ChatMessage[]; pending: ChatPermission[]; queued: string[];
   model?: string; effort?: string; plan: boolean; commands: string[];
   spawned: { chatId: string; repo: string }[]; canDesktop: boolean;
+  /** The model and effort in use when the chat sets none. */
+  defaultModel?: string; defaultEffort?: string;
   notice?: string; error?: { text: string; next: ChatNext };
 }
 

@@ -5,7 +5,9 @@
  * @req FR:reactor/chat/parity
  * @req FR:reactor/chat/own
  */
-import { basename, dirname } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { basename, dirname, join } from 'node:path';
 import { REACTOR_TRAILER } from '../trailer';
 import { runEnv } from '../driver/safety';
 import { plainError } from './errors';
@@ -67,6 +69,13 @@ export function createChat(d: ChatDeps): ChatApi {
   const newId = d.id ?? (() => `c${Date.now().toString(36)}${(seq++).toString(36)}`);
   const log = d.log ?? (() => undefined);
 
+  /** What Claude Code uses when the chat sets none, read from the user's settings. @req FR:reactor/chat/composer.default */
+  const defaults = (): { model?: string; effort?: string } => {
+    try {
+      const s = JSON.parse(readFileSync(join(homedir(), '.claude', 'settings.json'), 'utf8')) as { model?: unknown; effortLevel?: unknown };
+      return { ...(typeof s.model === 'string' ? { model: s.model } : {}), ...(typeof s.effortLevel === 'string' ? { effort: s.effortLevel } : {}) };
+    } catch { return {}; }
+  };
   const viewOf = (c: Chat): ChatView => ({
     chatId: c.id, kind: c.kind, title: c.kind === 'reactor' ? 'Reactor' : c.kind === 'repo' ? c.repo : `${c.repo}#${c.prNumber}`, ...(c.prNumber !== undefined ? { prNumber: c.prNumber } : {}), repo: c.repo,
     state: c.turn || c.loop ? 'turn' : c.error ? 'error' : c.busyBy ? 'busy' : 'idle',
@@ -75,7 +84,7 @@ export function createChat(d: ChatDeps): ChatApi {
     pending: [...c.pending.values()].map((p) => ({ ...p.perm })),
     queued: c.queued.map((q) => q.text),
     ...(c.model ? { model: c.model } : {}), ...(c.effort ? { effort: c.effort } : {}),
-    plan: c.plan, commands: [...c.commands], spawned: c.spawned.map((x) => ({ ...x })), canDesktop: !!c.sessionId && !!d.desktop,
+    ...(() => { const x = (d.defaults ?? defaults)(); return { ...(x.model ? { defaultModel: x.model } : {}), ...(x.effort ? { defaultEffort: x.effort } : {}) }; })(), plan: c.plan, commands: [...c.commands], spawned: c.spawned.map((x) => ({ ...x })), canDesktop: !!c.sessionId && !!d.desktop,
     ...(c.notice ? { notice: c.notice } : {}), ...(c.error ? { error: c.error } : {}),
   });
   const emit = (c: Chat) => { const view = viewOf(c); for (const fn of [...c.listeners]) fn({ type: 'view', view }); };
@@ -268,7 +277,7 @@ export function createChat(d: ChatDeps): ChatApi {
         let next: SendInput | undefined = first;
         while (next && !turn.stopped && !result.error) {
           const fresh = !c.sessionId;
-          c.messages.push({ id: `o${c.messages.length}-${Date.now()}`, role: 'owner', text: next.text });
+          c.messages.push({ id: `o${c.messages.length}-${Date.now()}`, role: 'owner', from: 'owner', text: next.text });
           emit(c);
           result = await runQuery(c, turn, next, fresh);
           last = [...c.messages].reverse().find((m) => m.role === 'agent')?.text ?? last;

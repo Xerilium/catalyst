@@ -457,7 +457,13 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   }, [loading]); // eslint-disable-line react-hooks/exhaustive-deps
   const layout = ps.layout ?? 'layered';
   const nextRow = groups[0]?.rows[0];
-  const pane = usePane({ host, saved: ps.pane ?? {}, save: savePane, ready: !loading, rows: rowsNow, next: nextRow, hidden: settingsOpen || monitoringOpen, reserve: rail.shown && railOn ? rail.width : 0, onSites: openSettings, icons, onFilter: (repos) => patch({ repos }), onAct: (r, k) => void act(r, k as ActionKind) });
+  // The chat is a tab of the pane, and its links open through the page's own opener. @req FR:reactor/chat/tab.pane
+  const openLink = useRef<Open>(() => undefined);
+  const chat = (chatRow || chatTarget) && host.chat ? (
+    <ChatPanel key={chatRow ? rowKey(chatRow) : 'reactor'} host={host.chat} target={chatRow ? { kind: 'pr', repo: chatRow.repo, prNumber: chatRow.number } : { kind: 'reactor' }} title={chatRow ? refOf(chatRow) : S.chatReactor} open={(u, o) => openLink.current(u, o)}
+      onClose={() => { setChatRow(null); setChatTarget(null); setChatDraft(undefined); }} {...(chatDraft ? { draft: chatDraft } : {})} {...(openMonitoring ? { onMonitoring: () => { setChatRow(null); setChatTarget(null); openMonitoring(); } } : {})} />
+  ) : undefined;
+  const pane = usePane({ chat, host, saved: ps.pane ?? {}, save: savePane, ready: !loading, rows: rowsNow, next: nextRow, hidden: settingsOpen || monitoringOpen, reserve: rail.shown && railOn ? rail.width : 0, onSites: openSettings, icons, onFilter: (repos) => patch({ repos }), onAct: (r, k) => void act(r, k as ActionKind) });
 
   /** A plain click loads the PR; the page keeps the number so a later update shows. @req FR:reactor/board-page/read.viewed.keep */
   const open: Open = (url, o) => {
@@ -465,6 +471,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     const row = !o?.external && rowsNow.find((r) => r.url === url);
     if (row) patch({ viewed: { ...ps.viewed, [rowKey(row)]: row.detail?.updatedAt ?? list!.at } });
   };
+  openLink.current = open;
 
   const drafts = ps.drafts ?? {};
 
@@ -747,7 +754,6 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       <BoardColumn.Provider value={column}><AiGateContext.Provider value={aiGate}><ParkedContext.Provider value={parked}><div className="rx-bd">{body}</div></ParkedContext.Provider></AiGateContext.Provider></BoardColumn.Provider>
       {/* The prompt and Set up cloud open from the board too; Settings has its own Set up cloud. @req FR:reactor/sweep-driver/cloud.setup.prompt */}
       {hostUi.dialog}
-      {(chatRow || chatTarget) && host.chat && <ChatPanel host={host.chat} target={chatRow ? { kind: 'pr', repo: chatRow.repo, prNumber: chatRow.number } : { kind: 'reactor' }} title={chatRow ? refOf(chatRow) : S.chatReactor} open={open} onClose={() => { setChatRow(null); setChatTarget(null); setChatDraft(undefined); }} {...(chatDraft ? { draft: chatDraft } : {})} {...(openMonitoring ? { onMonitoring: () => { setChatRow(null); setChatTarget(null); openMonitoring(); } } : {})} />}
       {handOff && host.collaborators && (
         <HandOffDialog title={refOf(handOff)} load={() => host.collaborators!(handOff.repo)} onCancel={() => setHandOff(null)}
           meCurrent={!handOff.detail?.handedOff && !handOff.detail?.assignee && (handOff.detail?.mine ?? !handOff.detail?.author ? true : !!handOff.detail?.assignedToMe)} current={handOff.detail?.assignee}

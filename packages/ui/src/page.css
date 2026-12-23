@@ -86,8 +86,8 @@ html:not([data-platform=darwin]) * { scrollbar-width: thin; scrollbar-color: col
 .rx-ex { display: flex; gap: var(--gen-space-s); justify-content: flex-end; white-space: nowrap; font-size: var(--gen-type-caption1-size); color: var(--gen-color-text-secondary); align-items: baseline; }
 .rx-ex > * { flex: none; }
 .rx-ask { background: var(--gen-color-status-warning-bg); color: var(--gen-color-status-warning-fg); font-weight: var(--gen-type-weight-semibold); }
-.rx-ms { max-width: 9ch; overflow: hidden; white-space: nowrap; }
-.rx-ms .fui-Tag__primaryText { display: block; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.rx-ms { display: inline-flex; flex: 0 1 auto; min-width: 0; max-width: 9ch; overflow: hidden; white-space: nowrap; }
+.rx-ms .fui-Tag__primaryText { display: block; flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 /* The action select: an emoji, 2rem wide, 24px tall at least, dim until hover, focus, or set. @req FR:reactor/board-page/act.select.shape */
 /* A leading emoji: its own box and a real gap, so it does not touch the word. */
 .rx-emo { display: inline-block; min-width: 1.25em; margin-inline-end: var(--gen-space-xxs); text-align: center; }
@@ -801,21 +801,43 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-pstripm .rx-cbar { grid-column: 1 / -1; padding: 0; }
 .rx-pstripm .fui-MenuDivider { display: none; }
 
-/* The chat with the agent of a PR. @req FR:reactor/chat/parity */
-.rx-chat { width: min(760px, 94vw); max-width: 94vw; height: min(760px, 90vh); }
-.rx-chatbody { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
-.rx-chatset { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.rx-chatlog { flex: 1 1 auto; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; min-height: 200px; padding: 4px; border: 1px solid var(--gen-color-surface-2); border-radius: var(--gen-radius-m); }
-.rx-chatmsg { max-width: 92%; }
-.rx-chatmsg[data-role='owner'] { align-self: flex-end; background: var(--rx-sel); border-radius: var(--gen-radius-m); padding: 4px 8px; }
+/* The chat with the agent of a PR, a tab of the pane. Every control takes clicks inside the window drag region. @req FR:reactor/chat/tab.header.click */
+.rx-chat { -webkit-app-region: no-drag; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 6px; padding: 8px; box-sizing: border-box; background: var(--gen-color-surface-1); }
+.rx-chathead { -webkit-app-region: no-drag; display: flex; align-items: center; gap: 4px; }
+.rx-chathead button, .rx-chathead a { -webkit-app-region: no-drag; }
+.rx-chattitle { flex: 1 1 auto; margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--gen-type-body1-size); font-weight: 600; }
+.rx-chatlogw { position: relative; flex: 1 1 auto; min-height: 120px; display: flex; flex-direction: column; }
+.rx-chatlog { flex: 1 1 auto; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; padding: 4px; border: 1px solid var(--gen-color-surface-2); border-radius: var(--gen-radius-m); }
+.rx-chatmsg { max-width: min(72ch, 94%); padding: 2px 6px; border-radius: var(--gen-radius-m); outline-offset: -2px; }
+.rx-chatmsg:focus-visible { outline: 2px solid var(--gen-color-brand-50); }
+.rx-chatmsg[data-role='owner'] { align-self: flex-end; background: var(--rx-sel); }
+.rx-chatmsg[data-role='owner'][data-from]:not([data-from='owner']) { align-self: flex-start; background: var(--rx-hov); }
 .rx-chatmsg[data-queued] { opacity: 0.6; }
-.rx-chatmsg p { margin: 0; white-space: pre-wrap; }
-.rx-chattool { font-family: var(--gen-type-code-family); font-size: 0.85em; color: var(--gen-color-text-secondary); }
-.rx-chattool[data-failed] summary { color: var(--gen-color-text-primary); }
-.rx-chattool pre { margin: 4px 0; max-height: 160px; overflow: auto; white-space: pre-wrap; }
+.rx-chatmsg p { margin: 2px 0; white-space: pre-wrap; }
+.rx-chatmsg .rx-md p, .rx-chatmsg .rx-md ul, .rx-chatmsg .rx-md ol { margin: 2px 0; }
+.rx-chatmsg .rx-md h1, .rx-chatmsg .rx-md h2, .rx-chatmsg .rx-md h3, .rx-chatmsg .rx-md h4 { margin: 6px 0 2px; font-size: var(--gen-type-body1-size); font-weight: 600; }
+.rx-chatmsg .rx-md pre { margin: 0; overflow: auto; padding: 6px 8px; background: var(--gen-color-surface-2); border-radius: var(--gen-radius-m); font-family: var(--gen-type-code-family); font-size: 0.85em; }
+.rx-who { display: inline-flex; align-items: center; gap: 4px; }
+.rx-whoi { display: inline-flex; color: var(--gen-color-text-secondary); }
+.rx-chatmore { min-width: 0; padding: 0 4px; }
+.rx-toolline { all: unset; box-sizing: border-box; display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; font-family: var(--gen-type-code-family); font-size: 0.85em; color: var(--gen-color-text-secondary); }
+.rx-toolline[data-failed] { color: var(--gen-color-text-primary); }
+.rx-toolline:disabled { cursor: default; }
+.rx-chatmsg[data-role='tool'] pre { margin: 2px 0; max-height: 160px; overflow: auto; white-space: pre-wrap; font-family: var(--gen-type-code-family); font-size: 0.85em; }
+.rx-mdcode { position: relative; }
+.rx-codecopy { position: absolute; inset-block-start: 2px; inset-inline-end: 2px; }
+.rx-mdtable { overflow-x: auto; }
+.rx-mdtable table { border-collapse: collapse; font-size: 0.9em; }
+.rx-mdtable th, .rx-mdtable td { border: 1px solid var(--gen-color-surface-stroke); padding: 2px 8px; text-align: start; }
+.rx-chatjump { position: absolute; inset-block-end: 8px; inset-inline-end: 12px; }
 .rx-chatperm { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; padding: 6px 8px; background: var(--rx-hov); border-radius: var(--gen-radius-m); }
-.rx-chatbar { display: flex; gap: 6px; align-items: flex-end; }
-.rx-chatbar textarea { flex: 1 1 auto; }
+.rx-composer { display: flex; flex-direction: column; gap: 4px; padding: 8px; border: 1px solid var(--gen-color-surface-stroke); border-radius: 16px; background: var(--gen-color-surface-1); }
+.rx-composer:focus-within { border-color: var(--gen-color-brand-50); }
+.rx-composerbox { width: 100%; box-sizing: border-box; resize: none; border: 0; outline: 0; background: transparent; color: inherit; font-family: var(--gen-type-family); font-size: inherit; max-height: 30vh; }
+.rx-composerrow { display: flex; align-items: center; gap: 4px; }
+.rx-composerfill { flex: 1 1 auto; }
+.rx-composersel { max-width: 150px; }
+.rx-composersend { min-width: 28px; }
 .rx-chathints, .rx-chatfiles { display: flex; gap: 4px; margin: 0; padding: 0; list-style: none; flex-wrap: wrap; }
 
 /* The answer panel of an AI question. @req FR:reactor/decisions/panel.options */
