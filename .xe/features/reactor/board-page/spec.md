@@ -332,6 +332,19 @@ Project Maintainer needs to pick what happens next on a PR in the row itself so 
   - **FR:act.request** (P1): The action menu MUST offer `Request changes` (flat icon) only on the PR of another person in Recommend: Request changes; Page MUST ask the owner to confirm first, send `{kind: 'request-changes'}`, show the host message, and not hold the PR.
     > - @req FR:reactor/actions/approve.review
 
+### FR:cta: Read one action on each Needs decision row
+
+Project Maintainer needs each Needs decision row to show one clear action so that the group reads as a list, not as a row of buttons.
+
+- **FR:cta.one** (P1): Page MUST show exactly one primary button on a Needs decision row: `Answer n` for a row with n open questions, and `Review` for any other row
+  > - @req FR:reactor/decisions/interview
+  - **FR:cta.one.followup** (P1): A follow-up row MUST show `Review` as its primary button
+- **FR:cta.details** (P1): Page MUST show every other action of the row, such as `Start`, `Dismiss`, `Reply`, and `Leave it as it is`, in the details of the row and in the PR strip, and MUST NOT show them in the row
+  > - @req FR:reactor/followups/list.start
+  > - @req FR:reactor/followups/list.dismiss
+  - **FR:cta.details.same** (P1): The details and the strip MUST run each action with the same effect as before
+- **FR:cta.clutter** (P2): Page MUST show no more than one button and the action select in a row of the group
+
 ### FR:read: Read a PR beside the board
 
 Project Maintainer needs a clicked PR to open beside the list so that they read it without losing their place.
