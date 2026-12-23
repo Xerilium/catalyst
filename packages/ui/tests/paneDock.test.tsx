@@ -136,7 +136,7 @@ describe('pane dock', () => {
     await user.click(within(rowOf(1)).getByRole('link', { name: '1' }));
     await r.push(state({ title: 'Page title by octocat · Pull Request #1 · acme/app' }));
     const addr = within(toolbar()).getByRole('group', { name: 'Address' });
-    expect(addr.querySelector('.rx-gh')).not.toBeNull();
+    expect(addr.querySelector('.rx-ghmark')).not.toBeNull();
     const chips = [...addr.querySelectorAll('.rx-cr')].map((c) => c.getAttribute('data-kind'));
     expect(chips).toEqual(['collection', 'repo', 'pr']);
     expect(within(addr).getByText('Core')).toBeInTheDocument();

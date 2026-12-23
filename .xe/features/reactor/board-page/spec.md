@@ -40,6 +40,8 @@ Project Maintainer needs to open the page and see their PRs by group so that the
       - A parent opens by default when one of its sub-groups does
     - **FR:open.groups.layered.count** (P2): Page MUST show the rolled-up count on a closed parent
     - **FR:open.groups.layered.filtered** (P2): Page MUST drop a parent with no row after the filters, and MUST count only the rows left in a sub-group and its parent
+  - **FR:open.groups.sub.rule** (P1): Page MUST show the rows of any group all in sub-groups or all flat, MUST show sub-group headers only when two or more sub-groups are not empty, and MUST fail the build when a row sits loose beside sub-groups
+  - **FR:open.groups.decision.subs** (P1): Page MUST split Needs decision by kind into Questions, Approvals, Follow-ups, and Escalations, each with a row home, and hide an empty kind
   - **FR:open.groups.flat** (P1): Page MUST show each sub-group as its own group, titled `Parent: Child` with the parent's emoji, when the owner sets the layout to Flat, and MUST reuse the saved open state of each sub-group
     - A group with no sub-groups keeps its title
   - **FR:open.groups.layout** (P1): Page MUST offer the layout in Settings (`FR:settings.layout`), keep it across visits, and default it to Layered
@@ -740,6 +742,8 @@ Project Maintainer needs the page to look like every Genesis app so that it foll
   - **FR:look.native.focus** (P2): Page MUST show a 2px accent focus ring on every focusable control
   - **FR:look.native.links** (P3): Page MUST NOT style chrome controls as underlined links
 - **FR:look.motion** (P3): Page MUST use the Genesis motion values for expand, chevron, toggle, toast, and dialog changes
+  - **FR:look.group.shared** (P1): Page MUST draw every group and sub-group header through the one `GroupSection` component, and MUST fail a test on a header built by hand, as set in `.xe/standards/design.md`
+  - **FR:look.callout.shared** (P1): Page MUST draw every colored state block through the one `Callout` component, with a tone of info, warn, critical, or success, each in one color
   - **FR:look.motion.collapse** (P3): Page MUST fade a group's rows out when the group closes, then remove them
   - **FR:look.motion.reduced** (P2): Page MUST turn every transition and animation off under `prefers-reduced-motion: reduce`
 - **FR:look.states** (P3): Page MUST show a skeleton of three groups while it loads

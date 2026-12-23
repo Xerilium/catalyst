@@ -169,7 +169,7 @@ html:not([data-platform=darwin]) * { scrollbar-width: thin; scrollbar-color: col
 .rx-tbb.fui-Button { flex: none; width: 32px; min-width: 32px; height: 32px; padding: 0; color: var(--gen-color-text-secondary); }
 .rx-tbb.fui-Button:hover:not(:disabled) { color: var(--gen-color-text-primary); }
 .rx-pill { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: var(--gen-space-xs); height: 28px; padding: 0 2px 0 var(--gen-space-xs); font-size: var(--gen-type-caption1-size); }
-.rx-gh { flex: none; color: var(--gen-color-text-primary); }
+.rx-ghmark { flex: none; color: var(--gen-color-text-primary); }
 .rx-csep { flex: none; margin: 0 var(--gen-space-xs); color: var(--gen-color-text-secondary); }
 .rx-cr { flex: 0 1 auto; min-width: 0; max-width: 24%; display: inline-flex; align-items: center; gap: var(--gen-space-xs); height: 22px; padding: 0; border: 0; border-radius: var(--gen-radius-s); background: transparent; color: var(--gen-color-text-primary); font-family: var(--gen-type-family); font-size: inherit; cursor: pointer; }
 .rx-cr:hover { text-decoration: underline; text-underline-offset: 3px; }
@@ -608,10 +608,10 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-kpiv { display: flex; align-items: center; gap: var(--gen-space-xs); font-family: var(--gen-type-subtitle1-family, var(--gen-type-family)); font-size: var(--gen-type-subtitle1-size, 20px); font-weight: var(--gen-type-weight-semibold); font-variant-numeric: tabular-nums; }
 .rx-kpis { font-size: var(--gen-type-caption1-size); font-variant-numeric: tabular-nums; }
 .rx-capn { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--gen-space-s); margin: 0; padding: var(--gen-space-s) var(--gen-space-l); font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); color: var(--gen-color-text-primary); }
-.rx-capn[data-tone=error] { background: color-mix(in srgb, var(--gen-color-status-error-fg) 14%, transparent); }
+.rx-capn[data-tone=error], .rx-capn[data-tone=critical] { background: color-mix(in srgb, var(--gen-color-status-error-fg) 14%, transparent); }
 .rx-capn[data-tone=warn] { background: color-mix(in srgb, var(--gen-color-status-warning-fg) 14%, transparent); }
 .rx-capn .rx-glyph { flex: none; }
-.rx-capn[data-tone=error] .rx-glyph { color: var(--gen-color-status-error-fg); }
+.rx-capn[data-tone=error] .rx-glyph, .rx-capn[data-tone=critical] .rx-glyph { color: var(--gen-color-status-error-fg); }
 .rx-capn[data-tone=warn] .rx-glyph { color: var(--gen-color-status-warning-fg); }
 .rx-glyph .rx-ring-p rect, .rx-glyph .rx-ring-p circle { fill: currentColor; }
 .rx-glyph .rx-ring-p path { fill: currentColor; stroke: currentColor; stroke-width: 0.8; }
@@ -845,7 +845,7 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 
 /* The banner of the Sweep state: a solid tint, a border, and the icon, so it never blends into the page. @req FR:reactor/sweep-driver/status.banner */
 .rx-sb { border-inline-start: 3px solid transparent; align-items: center; justify-content: flex-start; }
-.rx-sb[data-tone=error] { background: color-mix(in srgb, var(--gen-color-status-error-fg) 24%, var(--gen-color-surface-raised)); border-inline-start-color: var(--gen-color-status-error-fg); }
+.rx-sb[data-tone=error], .rx-sb[data-tone=critical] { background: color-mix(in srgb, var(--gen-color-status-error-fg) 24%, var(--gen-color-surface-raised)); border-inline-start-color: var(--gen-color-status-error-fg); }
 .rx-sb[data-tone=warn] { background: color-mix(in srgb, var(--gen-color-status-warning-fg) 26%, var(--gen-color-surface-raised)); border-inline-start-color: var(--gen-color-status-warning-fg); }
 .rx-sb > .rx-sbt { flex: 1 1 14ch; min-width: min-content; font-weight: var(--gen-type-weight-semibold); }
 .rx-sb .rx-sbc { flex: none; }
@@ -868,3 +868,6 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-iv-n { color: var(--gen-color-text-secondary); }
 .rx-iv-f { display: flex; justify-content: flex-end; gap: var(--gen-space-s); }
 .rx-iv-q h3 { margin: 0 0 var(--gen-space-s); font-size: var(--gen-type-body1-size); }
+
+.rx-callout[data-tone=info] { background: color-mix(in srgb, var(--gen-color-brand-50) 14%, var(--gen-color-surface-raised)); border-inline-start-color: var(--gen-color-brand-50); }
+.rx-callout[data-tone=success] { background: color-mix(in srgb, var(--gen-color-status-success-fg) 18%, var(--gen-color-surface-raised)); border-inline-start-color: var(--gen-color-status-success-fg); }

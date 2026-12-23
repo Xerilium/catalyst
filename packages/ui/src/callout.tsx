@@ -1,0 +1,16 @@
+/**
+ * The one callout: a colored block with a tone, for a state the owner should see (the Sweep banner, the stop card, a note in a flyout).
+ * The tone is one of four words, and each has one color for every use. Build no other colored banner by hand.
+ * @req FR:reactor/board-page/look.callout.shared
+ */
+import type { HTMLAttributes, ReactNode } from 'react';
+
+export type Tone = 'info' | 'warn' | 'critical' | 'success';
+
+/** The tone of a cause or a note, in the words of the tone vocabulary. */
+export const calloutTone = (t: 'warn' | 'error' | 'critical' | 'info' | 'success'): Tone => (t === 'error' ? 'critical' : t);
+
+/** The container: a tone, a role that follows it, and the shared look. Critical is an alert; the rest are status. */
+export function Callout({ tone, as: As = 'div', className = '', children, ...rest }: { tone: Tone; as?: 'div' | 'section'; className?: string; children: ReactNode } & Omit<HTMLAttributes<HTMLElement>, 'className' | 'children'>) {
+  return <As className={`rx-callout rx-capn rx-sb ${className}`.trim()} data-tone={tone} role={As === 'section' ? undefined : tone === 'critical' ? 'alert' : 'status'} {...rest}>{children}</As>;
+}

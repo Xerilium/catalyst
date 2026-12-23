@@ -1577,7 +1577,7 @@ describe('the flyout Auto control by state', () => {
     expect(enabled(await menu(part.user, part.seg, /Running/))).toMatchObject({ 'Run now': true });
   });
   /** @req FR:reactor/sweep-driver/status.quota.severity */
-  it.each([['yellow while holding', 5, 'warn'], ['red when the reset is far', 40, 'error']] as const)('the quota banner is %s, first in the flyout, with the glyph of the ring', async (_n, mins, tone) => {
+  it.each([['yellow while holding', 5, 'warn'], ['red when the reset is far', 40, 'critical']] as const)('the quota banner is %s, first in the flyout, with the glyph of the ring', async (_n, mins, tone) => {
     const { dlg } = await open(view({ state: 'waiting', quota: { resetAt: new Date(Date.now() + mins * 60_000).toISOString() } } as never));
     const body = dlg.querySelector('.rx-capbody') as HTMLElement;
     const banner = dlg.querySelector('.rx-capn') as HTMLElement;
@@ -2147,7 +2147,7 @@ describe('the counts of Queued for AI', () => {
   /** @req FR:reactor/board-page/open.groups.pending.counts */
   it('counts every row of a subgroup and shows no watching note', async () => {
     history.replaceState(null, '', '#/');
-    const rows = [mk(1, 'pending', { queued: { sub: 'update' } } as never), mk(2, 'pending', { queued: { sub: 'update' } } as never)];
+    const rows = [mk(1, 'pending', { queued: { sub: 'update' } } as never), mk(2, 'pending', { queued: { sub: 'update' } } as never), mk(3, 'pending', { queued: { sub: 'review' } } as never)];
     const d = drive(view({ queue: { at: new Date(NOW).toISOString(), totals: { inProgress: 0, pending: 2, total: 2 }, counts: { running: 0, runningAi: 0, queuedRequests: 0, worklist: 0, parked: 0, groups: {} }, items: [], sweepActive: [] } } as never));
     const r = rig(rows, { open: { pending: true, 'pending:update': true } }, {}, d.host as never);
     render(<QueuePage host={r.h} now={() => NOW} />);
@@ -2176,7 +2176,7 @@ describe('the Sweep status banner', () => {
   it('says no network in red with no action, never the vague systemic cause', async () => {
     const { dlg } = await OPEN(view({ state: 'waiting', hold: 'cause', reason: 'No network. Reactor retries when it is back.', holdCause: { code: 'network', text: 'x' } } as never));
     const b = dlg.querySelector('.rx-sb') as HTMLElement;
-    expect(b.getAttribute('data-tone')).toBe('error');
+    expect(b.getAttribute('data-tone')).toBe('critical');
     expect(b.textContent).toBe('No network. Reactor retries when it is back.');
     expect(within(b).queryByRole('button')).toBeNull();
     expect(dlg.textContent).not.toMatch(/systemic/i);
@@ -2194,7 +2194,7 @@ describe('the Sweep status banner', () => {
   it('shows the most severe cause, offers +N more with the rest, and opens storage for a full disk', async () => {
     const { user, dlg } = await OPEN(view({ state: 'paused', pausedBy: 'owner', workspace: { root: '~', worktrees: 0, branches: 0, diskMB: 0, volume: { usedMB: 98, totalMB: 100 } } } as never));
     const b = dlg.querySelector('.rx-sb') as HTMLElement;
-    expect(b.getAttribute('data-tone')).toBe('error');
+    expect(b.getAttribute('data-tone')).toBe('critical');
     expect(b.textContent).toContain('Disk almost full.');
     expect(within(b).getByRole('button', { name: 'Open storage' })).toBeInTheDocument();
     await user.click(within(b).getByRole('button', { name: '+1 more' }));

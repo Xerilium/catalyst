@@ -5,6 +5,7 @@
 import { Button } from './genesis';
 import { whyText } from './capacity';
 import { GlyphIcon } from './CapacityGauge';
+import { Callout, calloutTone } from './callout';
 import { causesOf } from './sweepCause';
 import type { Driver } from './driver';
 import { S, t } from './strings';
@@ -35,7 +36,7 @@ export function StopCard({ driver, onSettings }: {
   // The reason takes the colored look of the banner, and the real cause when one holds runs. @req FR:reactor/sweep-driver/status.banner.monitoring
   const top = causesOf(view)[0];
   return (
-    <section className="rx-trip rx-sb" aria-label={S.whyTitle} data-state={view.state} data-tone={top?.tone ?? 'warn'}>
+    <Callout as="section" tone={calloutTone(top?.tone ?? 'warn')} className="rx-trip" aria-label={S.whyTitle} data-state={view.state}>
       <span className="rx-trip-h"><GlyphIcon icon={top?.tone ?? 'warn'} /><span className="rx-trip-r" role="status">{top && top.id !== 'paused' && top.id !== 'wait' ? top.text : whyText(view)}</span></span>
       {trip && (
         <ul className="rx-trip-d rx-m">
@@ -59,6 +60,6 @@ export function StopCard({ driver, onSettings }: {
                 {view.hold !== 'lock' && view.hold !== 'stop' && onSettings && <Button size="small" appearance="subtle" onClick={onSettings}>{S.whyLimits}</Button>}
               </>}
       </span>
-    </section>
+    </Callout>
   );
 }

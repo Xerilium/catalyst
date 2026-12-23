@@ -5,6 +5,7 @@ import { menuPlace } from './menuPlace';
 import { useFlyoutRoot } from './flyout';
 import { cloneElement, useEffect, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from 'react';
 import { causesOf, type Cause, type CauseAction } from './sweepCause';
+import { Callout, calloutTone } from './callout';
 import { ErrorCircle16Regular, ArrowClockwise20Regular, ArrowSync20Regular, Person20Regular, Button, Settings20Regular, ChevronDown16Regular, ChevronRight20Regular, Link, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Pause12Filled, Pause20Regular, Play20Regular, Spinner, Stop20Regular, Tooltip } from './genesis';
 import { AutoSetup } from './autoRun';
 import { type LiveServer, statusOf, quotaCritical, durText, fillOf, heldReason, isActive, labelOf, badgeOf, queueTotals, meterOf, meterTone, otherOf, prUrl, railText, tipOf, toneOf, whyText, type DriverView, type Meter, type MeterKind, type Run } from './capacity';
@@ -67,7 +68,7 @@ export function SweepBanner({ causes, onAction, extra }: { causes: Cause[]; onAc
   const top = causes[0];
   if (!top) return null;
   return (
-    <div className="rx-capn rx-sb" data-tone={top.tone} data-cause={top.id} role={top.tone === 'error' ? 'alert' : 'status'}>
+    <Callout tone={calloutTone(top.tone)} data-cause={top.id}>
       <GlyphIcon icon={top.tone} />
       <span className="rx-sbt">{top.text}</span>
       {top.cta && <Button size="small" appearance="primary" data-appearance="primary" className="rx-sbc" onClick={() => onAction(top.cta!.action)}>{top.cta.label}</Button>}
@@ -78,7 +79,7 @@ export function SweepBanner({ causes, onAction, extra }: { causes: Cause[]; onAc
           <ul className="rx-sbl">{causes.map((c) => <li key={c.id} data-tone={c.tone}><GlyphIcon icon={c.tone} /><span>{c.text}</span>{c.cta && <Button size="small" appearance="subtle" onClick={() => { setMore(false); onAction(c.cta!.action); }}>{c.cta.label}</Button>}</li>)}</ul>
         </ErrorFlyout>
       )}
-    </div>
+    </Callout>
   );
 }
 
@@ -483,9 +484,9 @@ export function CapacityGauge({ place = 'rail', driver, rows = [], monitoringOn,
               : <>
                   {/* The most severe cause, in one colored line. @req FR:reactor/sweep-driver/status.banner */}
                   {note && (
-                    <div className="rx-capn" data-tone={note.tone} role={note.tone === 'error' ? 'alert' : 'status'}>
+                    <Callout tone={calloutTone(note.tone)}>
                       <span>{note.text}</span>
-                    </div>
+                    </Callout>
                   )}
                   {!note && causes.length > 0 && (
                     <SweepBanner causes={causes} onAction={runCause} extra={<>

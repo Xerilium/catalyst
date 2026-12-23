@@ -12,6 +12,7 @@ import { useInterview } from './interview';
 import { linkOpen, type Open } from './links';
 import { S, t } from './strings';
 
+
 /** A board row that stands for one follow-up, so the counts and the filters treat it as any row of Needs decision. */
 export type FollowupRow = QueueRow & { followup: Followup };
 
@@ -26,24 +27,18 @@ export function followupRows(items: Followup[] | undefined, rows: QueueRow[]): F
   });
 }
 
-/** The sub-group heading and the rows of the follow-ups, inside the list of Needs decision. */
-export function FollowupItems({ rows, open }: { rows: FollowupRow[]; open: Open }) {
+/** One follow-up as a row of Needs decision. */
+export function FollowupRowItem({ row, open }: { row: FollowupRow; open: Open }) {
   const api = useContext(FollowupsContext);
   const interview = useInterview();
-  if (!api || !rows.length) return null;
+  const f = row.followup;
+  if (!api) return null;
+  const src = f.sources[0];
+  const link = src ? prUrl(src.pr) : undefined;
   return (
-    <>
-      <li className="rx-fuh" role="presentation"><span>{S.fuTitle}</span><span className="rx-gc">{rows.length}</span></li>
-      {rows.map(({ followup: f }) => {
-        const src = f.sources[0];
-        const link = src ? prUrl(src.pr) : undefined;
-        return (
-          <li key={f.id} className="rx-row rx-fur" data-key={src?.pr}>
-            {interview && <Button size="small" appearance="primary" className="rx-answer" onClick={() => interview.start([`followup:${f.id}`])}>{S.ivTitle}</Button>}
-            <ul className="rx-fus"><FollowupLine f={f} api={api} open={open} from={src && link ? <Link href={link} {...linkOpen(link, open)}>{t('fuFrom', { pr: src.pr })}</Link> : undefined} /></ul>
-          </li>
-        );
-      })}
-    </>
+    <li className="rx-row rx-fur" data-key={src?.pr}>
+      {interview && <Button size="small" appearance="primary" className="rx-answer" onClick={() => interview.start([`followup:${f.id}`])}>{S.ivTitle}</Button>}
+      <ul className="rx-fus"><FollowupLine f={f} api={api} open={open} from={src && link ? <Link href={link} {...linkOpen(link, open)}>{t('fuFrom', { pr: src.pr })}</Link> : undefined} /></ul>
+    </li>
   );
 }

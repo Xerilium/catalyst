@@ -1,9 +1,10 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
+import { useState } from 'react';
 import type { Followup } from '@xerilium/catalyst-queue/followups';
 import { FollowupsContext, StartFollowup, type FollowupsApi, type StartResult } from '../src/followups';
-import { FollowupItems, followupRows } from '../src/FollowupsGroup';
+import { FollowupRowItem, followupRows } from '../src/FollowupsGroup';
 import { mk, rig, show } from './rig';
 
 const fu = (over: Partial<Followup> = {}): Followup => ({ id: 'aaaaaaaaaaaa', repo: 'acme/app', kind: 'pr', title: 'Fix the cache', brief: 'The cache never expires.', sources: [{ pr: 'acme/app#1', origin: 'report' }], state: 'waiting', at: '2026-12-13T12:00:00Z', ...over });
@@ -13,16 +14,15 @@ const api = (items: Followup[], over: Partial<FollowupsApi> = {}): FollowupsApi 
 const withApi = (a: FollowupsApi, ui: React.ReactNode) => render(<FollowupsContext.Provider value={a}>{ui}</FollowupsContext.Provider>);
 const open = vi.fn();
 /** The follow-up rows inside the list of Needs decision. */
-const Group = ({ a }: { a: FollowupsApi }) => <section role="region" aria-label="Needs decision"><ul><FollowupItems rows={followupRows(a.items, [])} open={open} /></ul></section>;
+const Group = ({ a }: { a: FollowupsApi }) => <section role="region" aria-label="Needs decision"><ul>{followupRows(a.items, []).map((r) => <FollowupRowItem key={r.followup.id} row={r} open={open} />)}</ul></section>;
 
-describe('the Follow-ups sub-group of Needs decision', () => {
+describe('the follow-up rows of Needs decision', () => {
   /** @req FR:reactor/followups/list.group @req FR:reactor/followups/list.start @req FR:reactor/followups/list.dismiss */
   it('shows one row for each follow-up that waits, with the source PR, the repo, and the title, and Start and Dismiss in one click', async () => {
     const user = userEvent.setup();
     const a = api([fu(), fu({ id: 'bbbbbbbbbbbb', title: 'Done thing', state: 'done' }), fu({ id: 'cccccccccccc', title: 'Other repo', repo: 'acme/api', kind: 'issue' })]);
     withApi(a, <Group a={a} />);
     const sec = screen.getByRole('region', { name: 'Needs decision' });
-    expect(within(sec).getByText('↪️ Follow-ups')).toBeInTheDocument();
     expect(within(sec).getAllByRole('listitem').filter((li) => li.classList.contains('rx-row'))).toHaveLength(2);
     expect(within(sec).getByText('Fix the cache')).toBeInTheDocument();
     expect(within(sec).queryByText('Done thing')).toBeNull();
@@ -36,7 +36,7 @@ describe('the Follow-ups sub-group of Needs decision', () => {
   it('shows nothing when no follow-up waits', () => {
     const a = api([fu({ state: 'done' })]);
     withApi(a, <Group a={a} />);
-    expect(screen.queryByText('↪️ Follow-ups')).toBeNull();
+    expect(screen.queryByRole('listitem')).toBeNull();
   });
   /** @req FR:reactor/followups/list.edit */
   it('lets the owner edit the brief before Start', async () => {

@@ -36,8 +36,33 @@ export function groupRows(rows: QueueRow[], needsMe = false): { id: GroupId; row
   return GROUP_ORDER.filter((id) => !needsMe || id === 'pinned' || NEEDS_ME_GROUPS.includes(id)).map((id) => ({ id, rows: rows.filter((r) => groupOfRow(r) === id) })).filter((g) => g.rows.length > 0);
 }
 
+/**
+ * The one rule of sub-groups, for every group: rows are all in sub-groups or all flat, never mixed; sub-groups show only when two or more are not empty; a lone one shows flat.
+ * Returns the non-empty sub-groups in order, or undefined for a flat list. A row with no sub-group beside rows that have one is a defect, and fails the build.
+ * @req FR:reactor/board-page/open.groups.sub.rule
+ */
+export function subgroups<T>(rows: T[], order: readonly string[], classify: (r: T) => string | undefined): { id: string; rows: T[] }[] | undefined {
+  const keyed = rows.map((r) => [classify(r), r] as const);
+  const homeless = keyed.filter(([k]) => k === undefined || !order.includes(k));
+  if (homeless.length === rows.length) return undefined;
+  if (homeless.length) throw new Error('A group has loose rows beside its sub-groups.');
+  const subs = order.map((id) => ({ id, rows: keyed.filter(([k]) => k === id).map(([, r]) => r) })).filter((s) => s.rows.length);
+  return subs.length >= 2 ? subs : undefined;
+}
+
+/** The sub-groups of Needs decision, in order. @req FR:reactor/board-page/open.groups.decision.subs */
+export const DECISION_SUBS = ['questions', 'approvals', 'followups', 'escalations'] as const;
+export type DecisionSub = (typeof DECISION_SUBS)[number];
+/** The sub-group of a row of Needs decision: every row has one. */
+export function decisionKind(r: QueueRow): DecisionSub {
+  if ('followup' in r && (r as { followup?: unknown }).followup) return 'followups';
+  const a = r.detail?.question?.action;
+  if (r.detail?.question && !a) return 'questions';
+  return a === 'assist' ? 'approvals' : 'escalations';
+}
+
 /** One entry of the Layered board: a group that stands alone, or a parent with its non-empty sub-groups. */
-export type Layer = { id: GroupId; rows: QueueRow[] } & { parent?: undefined } | { id: ParentId; parent: true; count: number; needs: boolean; groups: { id: GroupId; rows: QueueRow[] }[] };
+export type Layer = { id: GroupId; rows: QueueRow[]; /** The title of the parent, for a lone sub-group shown flat. */ title?: string } & { parent?: undefined } | { id: ParentId; parent: true; count: number; needs: boolean; groups: { id: GroupId; rows: QueueRow[] }[] };
 
 /**
  * The board in order: each parent group stands where its first sub-group stands, with the rolled-up count.
