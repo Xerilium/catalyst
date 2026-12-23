@@ -20,7 +20,6 @@ import type { ActionKind } from '@xerilium/catalyst-queue/schema';
 import { linkOpen } from './links';
 import { StopCard } from './StopCard';
 import { SweepBanner } from './CapacityGauge';
-import { ServerAddress, ServerPr, StopServer, serverKind } from './serverContext';
 import { causesOf, diskTone, runCauseAction, DISK_TILE } from './sweepCause';
 import { HIGHLIGHT_MS, takeHighlight } from './highlight';
 import { TopList } from './UsageBlock';
@@ -477,8 +476,7 @@ function ServersSection({ driver, meter }: { driver: Driver; meter?: Meter }) {
                 <tr key={s.pid} {...rowProps(() => setOpen(s.pid))}>
                   <td className="rx-cmd"><Opener label={t('srvOpen', { command: s.command })}><code className="rx-mono" title={s.command}>{s.command}</code></Opener></td>
                   <td className="rx-num">{s.port ?? '–'}</td>
-                  <td>{origin ? <span className="rx-orig" title={origin.name}>{origin.name}</span> : <span className="rx-m" title={s.project ?? s.cwd}>{S.srvOutside}{s.project ?? s.cwd ? ` · ${s.project ?? s.cwd}` : ''}</span>}{s.repo && s.number ? <> <ServerPr s={s} driver={driver} /></> : null}{s.kind ? <span className="rx-qtag"> {serverKind(s)}</span> : null}</td>
-                  <td><ServerAddress s={s} driver={driver} /> <StopServer s={s} driver={driver} /></td>
+                  <td>{origin ? <span className="rx-orig" title={origin.name}>{origin.name}</span> : <span className="rx-m">{S.srvOutside}</span>}</td>
                 </tr>
               );
             })}

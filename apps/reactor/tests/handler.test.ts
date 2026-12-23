@@ -64,10 +64,10 @@ describe('autopilot route', () => {
     vi.stubGlobal('fetch', (p: string, init?: RequestInit) => real(url(h, p), init));
     await expect(httpHost().enableAutopilot!('o/off')).rejects.toThrow('GitHub says this sign-in cannot do that here.');
   });
-  it('answers 404 with no autopilot extra, and rejects a foreign Host header', async () => {
+  it('answers 404 with no autopilot extra, serves the Focus routes, and rejects a foreign Host header', async () => {
     host = await startHost({ store: createStore({ read: async () => golden, ttlMs: 60_000, now: Date.now }), port: 0 });
     expect((await fetch(url(host, '/api/autopilot'))).status).toBe(404);
-    expect((await fetch(url(host, '/api/focus'))).status).toBe(404);
+    expect(await (await fetch(url(host, '/api/focus'))).json()).toEqual({ on: false });
     expect(await raw(host, { host: 'evil.test' }, '/api/autopilot')).toBe(403);
   });
 });
