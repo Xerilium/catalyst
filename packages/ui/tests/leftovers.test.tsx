@@ -212,7 +212,7 @@ describe('the pane', () => {
       w = 500;
       act(() => { wide(1200); });
       expect(bounds().length).toBe(first + 1);
-      expect(bounds().at(-1)![0]).toEqual({ type: 'bounds', bounds: { x: 700, y: 88, width: 500, height: 600 } });
+      expect(bounds().at(-1)![0]).toMatchObject({ type: 'bounds', bounds: { x: 700, y: 88, width: 500, height: 600 } });
     } finally { rect.mockRestore(); }
   });
   // @req FR:reactor/board-page/read.active.aria

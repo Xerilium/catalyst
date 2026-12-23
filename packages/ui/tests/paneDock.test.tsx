@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { useState } from 'react';
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { ready } from './rig';
@@ -326,6 +327,36 @@ describe('pane dock', () => {
     expect(r.saved.at(-1)?.pane).toMatchObject({ open: true, url: URL1 });
     fireEvent.keyDown(document.body, { key: '\\', metaKey: true });
     expect(screen.queryByRole('toolbar', { name: 'PR pane' })).toBeNull();
+  });
+  // @req FR:reactor/app/pane.bounds.track
+  it('places the view at the slot top, which the height of the open PR strip moves, and never caps the strip by a percentage', async () => {
+    const user = userEvent.setup();
+    const css = readFileSync(join(__dirname, '..', 'src', 'page.css'), 'utf8');
+    expect(css.match(/\.rx-pstrip \{[^}]*\}/)![0]).not.toMatch(/max-height: *\d+%/);
+    const orig = HTMLElement.prototype.getBoundingClientRect;
+    const rect = (top: number, height: number) => ({ x: 0, y: top, top, left: 0, right: 400, bottom: top + height, width: 400, height, toJSON: () => ({}) }) as DOMRect;
+    const spy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const cls = (this as HTMLElement).className ?? '';
+      const strip = document.querySelector('.rx-pstrip') ? 120 : 0;
+      if (typeof cls === 'string' && cls.includes('rx-pstrip')) return rect(88, 120);
+      if (typeof cls === 'string' && cls.includes('rx-tb-wrap')) return rect(0, 128 + strip);
+      if ((this as HTMLElement).classList?.contains('rx-slot')) return rect(128 + strip, 600);
+      return orig.call(this);
+    });
+    try {
+      const r = rig({ rows: [mk(1, 'review', { detail: { subject: 'S', context: 'c' } })] });
+      (r.h as QueueHost).setAction = vi.fn(async () => undefined);
+      await show(r);
+      await user.click(within(rowOf(1)).getByRole('link', { name: '1' }));
+      await r.push(state({}));
+      const last = () => (r.command.mock.calls.filter((c) => c[0].type === 'bounds' && c[0].bounds).at(-1)?.[0] as { bounds: { y: number }; diag: Record<string, number | boolean> });
+      await waitFor(() => expect(last()).toBeDefined());
+      await waitFor(() => expect(last().bounds.y).toBe(128));
+      await user.click(within(toolbar()).getByRole('button', { name: 'Show PR details' }));
+      // The view starts where the toolbar and the strip end, and the host log gets the facts of the layout.
+      await waitFor(() => expect(last().bounds.y).toBe(248));
+      expect(last().diag).toMatchObject({ slotTop: 248, wrapBottom: 248, stripOpen: true, stripHeight: 120 });
+    } finally { spy.mockRestore(); }
   });
   // @req FR:reactor/app/pane.layout.keep
   it('restores the saved pane on launch', async () => {

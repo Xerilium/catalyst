@@ -83,6 +83,20 @@ describe('scope rail', () => {
     await user.keyboard('{ArrowDown}');
     expect(within(rail()).getByRole('button', { name: 'Other 1' }).compareDocumentPosition(document.activeElement!)).toBeDefined();
   });
+  /** @req FR:reactor/board-page/filter.scope.repos.chevron */
+  it('opens the repo flyout from the chevron of a collection tile, with no filter change, and keeps the tile click for the whole collection', async () => {
+    const user = userEvent.setup();
+    const r = await show(shell());
+    const before = r.saves.length;
+    await user.click(within(rail()).getByRole('button', { name: 'Repos: Core' }));
+    const fly = screen.getByRole('group', { name: 'Core' });
+    expect(within(fly).getByRole('checkbox', { name: 'app 1' })).toBeInTheDocument();
+    expect(r.saves.length).toBe(before);
+    expect(within(rail()).getByRole('button', { name: 'Core 3' })).not.toHaveAttribute('aria-pressed', 'true');
+    await user.keyboard('{Escape}');
+    await user.click(within(rail()).getByRole('button', { name: 'Core 3' }));
+    expect(within(rail()).getByRole('button', { name: 'Core 3' })).toHaveAttribute('aria-pressed', 'true');
+  });
   /**
    * @req FR:reactor/board-page/filter.milestone
    * @req FR:reactor/board-page/filter.milestone.menu.stay

@@ -236,6 +236,7 @@ Project Maintainer needs to narrow the board to one repo, one milestone, or one 
     - **FR:filter.scope.state.menu** (P2): View menu MUST offer `Toggle Navigation` with `Cmd+B` or `Ctrl+B`, and `Expand or Collapse Navigation` with `Alt+Cmd+B` or `Alt+Ctrl+B`
   - **FR:filter.scope.project** (P1): A collection tile MUST toggle all its repos on a click, add to the selection on a modified click, and open a 280px flyout of its repos on a right-click or the Right key
     - **FR:filter.scope.flyout** (P1): Flyout MUST list each repo with a checkbox, its icon, its name, and its count, plus Select all and Select none
+    - **FR:filter.scope.repos.chevron** (P1): A collection tile MUST have its own chevron button (`Choose repos`) at its right tip that opens the repo flyout, shown on hover and keyboard focus, in line with the right edge of the count when the rail is wide and as a small corner mark when it is narrow; a click on the tile body MUST still filter to the whole collection, and the right-click and `Right` arrow MUST still open the flyout
   - **FR:filter.scope.keys** (P2): Rail MUST be one tab stop with roving arrow keys, toggle on `Space`, open the flyout on `Right`, and close it on `Esc` with the focus back on the tile
   - **FR:filter.scope.zero** (P3): Rail MUST dim a tile or row with a zero count and keep it listed
   - **FR:filter.scope.narrow** (P2): Window under 900px wide or with the rail hidden MUST offer one Filters button in the top bar that opens the same items in a popover

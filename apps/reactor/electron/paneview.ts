@@ -50,7 +50,7 @@ function lockSession(extra: ReadonlySet<string>) {
  * @req FR:reactor/app/pane.notice.hidden
  * @req FR:reactor/app/pane.layer
  */
-export function createPane(win: BrowserWindow, send: (e: PaneEvent) => void) {
+export function createPane(win: BrowserWindow, send: (e: PaneEvent) => void, log?: (event: string, fields?: Record<string, unknown>) => void) {
   // The sign-in hosts the owner confirmed. The page sends the kept ones again at launch.
   const extra = new Set<string>();
   let blocked = '';
@@ -260,6 +260,8 @@ export function createPane(win: BrowserWindow, send: (e: PaneEvent) => void) {
         ensure();
         last = c.bounds;
         place();
+        // One line when the sent rectangle changes: what the page sent, what Electron holds, and the layout facts. Diagnostic; remove with `diag`.
+        if (log && c.diag) { const zoom = win.webContents.getZoomFactor(); log('pane.bounds', { sent: c.bounds, applied: view?.getBounds(), zoom, content: win.getContentBounds(), ...c.diag }); }
         visible = true;
         apply();
         return;

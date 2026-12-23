@@ -201,6 +201,8 @@ export const EN = {
   pinRemoveKey: 'Remove from navigation (Delete)',
   milestoneSearch: 'Search milestones',
   milestoneNoMatch: 'No milestone matches.',
+  railChooseRepos: 'Repos',
+  railChooseReposTip: 'Choose repos',
   railCollectionTip: '{{name}} · {{needs}} waiting on you · {{open}} open',
   railSelectAll: 'Select all',
   railSelectNone: 'Select none',

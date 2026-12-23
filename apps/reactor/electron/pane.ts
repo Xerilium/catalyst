@@ -192,7 +192,8 @@ export function parsePaneCommand(c: unknown): PaneCommand | null {
     case 'bounds': {
       if (o.bounds === null) return { type: 'bounds', bounds: null };
       const bounds = sanitizeBounds(o.bounds);
-      return bounds ? { type: 'bounds', bounds } : null;
+      const diag = o.diag && typeof o.diag === 'object' ? Object.fromEntries(Object.entries(o.diag as Record<string, unknown>).filter(([, v]) => typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v))).slice(0, 12)) as Record<string, number | boolean> : undefined;
+      return bounds ? { type: 'bounds', bounds, ...(diag ? { diag } : {}) } : null;
     }
     default: return null;
   }

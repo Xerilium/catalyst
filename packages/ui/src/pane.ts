@@ -26,7 +26,8 @@ export type PaneCommand =
   | { type: 'menu'; x: number; y: number }
   | { type: 'zoom'; value: 'in' | 'out' | 'reset' }
   | { type: 'find'; text: string; forward?: boolean }
-  | { type: 'bounds'; bounds: PaneBounds | null };
+  /** `diag` is a few numbers of the page layout for the host log (`pane.bounds`); it changes nothing. */
+  | { type: 'bounds'; bounds: PaneBounds | null; diag?: Record<string, number | boolean> };
 
 /** A key pressed while the pane has focus, sent back so the page keeps one key map. */
 export interface PaneKeyEvent { type: 'key'; key: string; meta: boolean; ctrl: boolean; shift: boolean }

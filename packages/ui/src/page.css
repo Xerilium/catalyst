@@ -333,6 +333,16 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-rail[data-wide] .rx-px:hover, .rx-rail[data-over] .rx-px:hover { background: var(--rx-press); }
 .rx-pw:hover .rx-px, .rx-pw:focus-within .rx-px { display: grid; }
 .rx-pw:hover .rx-tc, .rx-pw:focus-within .rx-tc { visibility: hidden; }
+/* The chevron of a collection tile opens its repo flyout: shown on hover and focus, on the right tip, over the count, with the right edge of the count. @req FR:reactor/board-page/filter.scope.repos.chevron */
+.rx-cw { position: relative; }
+.rx-fb { position: absolute; top: -1px; inset-inline-end: -3px; width: 16px; height: 16px; display: none; place-items: center; padding: 0; border: 0; border-radius: var(--gen-radius-pill); background: var(--gen-color-surface-raised); color: var(--gen-color-text-primary); box-shadow: 0 0 0 1px var(--gen-color-surface-stroke); cursor: pointer; }
+.rx-fb svg { width: 12px; height: 12px; }
+.rx-fb:hover { background: var(--rx-press); }
+.rx-rail[data-wide] .rx-fb, .rx-rail[data-over] .rx-fb { top: 6px; inset-inline-end: 10px; width: 24px; height: 24px; margin-inline-end: -4px; border-radius: var(--gen-radius-s); background: none; box-shadow: none; }
+.rx-rail[data-wide] .rx-fb:hover, .rx-rail[data-over] .rx-fb:hover { background: var(--rx-press); }
+.rx-cw:hover .rx-fb, .rx-cw:focus-within .rx-fb { display: grid; }
+.rx-rail[data-wide] .rx-cw:hover .rx-tc, .rx-rail[data-over] .rx-cw:hover .rx-tc, .rx-rail[data-wide] .rx-cw:focus-within .rx-tc, .rx-rail[data-over] .rx-cw:focus-within .rx-tc { visibility: hidden; }
+.rx-fb:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: 0; }
 .rx-px:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: 0; }
 .rx-fs { display: flex; align-items: center; gap: var(--gen-space-s); margin: 0 var(--gen-space-xs) var(--gen-space-s); padding: 0 var(--gen-space-s); height: 28px; border: 1px solid var(--gen-color-surface-stroke); border-radius: 6px; color: var(--gen-color-text-secondary); }
 .rx-fs input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--gen-color-text-primary); font-family: var(--gen-type-family); font-size: inherit; }
@@ -784,8 +794,11 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-person { width: 100%; justify-content: flex-start; gap: var(--gen-space-s); }
 
 /* The PR strip under the toolbar: the row's details and its action menu. */
-.rx-pstrip { display: flex; align-items: flex-start; gap: var(--gen-space-s); padding: var(--gen-space-xs) var(--gen-space-s); max-height: 40%; overflow: auto; border-block: 1px solid var(--gen-color-surface-stroke); background: var(--gen-color-surface-1); }
+.rx-pstrip { display: flex; align-items: flex-start; gap: var(--gen-space-s); padding: var(--gen-space-xs) var(--gen-space-s); max-height: min(45vh, 360px); overflow-y: auto; overscroll-behavior: contain; border-block: 1px solid var(--gen-color-surface-stroke); background: var(--gen-color-surface-1); }
 .rx-pstrip .rx-dt { flex: 1 1 0; min-width: 0; margin-inline-start: 0; padding: 0; }
 .rx-pstrip .rx-dti { padding-inline-start: 0; border-inline-start: 0; }
 .rx-pstripa { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: var(--gen-space-xs); margin-inline-start: auto; }
-.rx-pstripm { min-width: 220px; max-width: 280px; align-self: stretch; }
+/* The actions sit in two columns beside the props, so the strip stays short. The cap is in viewport units: a percentage of the auto-height toolbar is cyclic, clamps the strip after the toolbar was sized, and leaves a blank gap above the page. */
+.rx-pstripm { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gen-space-xxs); width: 320px; max-width: 100%; align-self: stretch; padding: 0; }
+.rx-pstripm .rx-cbar { grid-column: 1 / -1; padding: 0; }
+.rx-pstripm .fui-MenuDivider { display: none; }

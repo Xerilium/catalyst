@@ -204,7 +204,7 @@ async function open() {
   win.on('closed', () => { board = null; });
   // The window never closes, hides, or minimizes on its own: a close is a quit, which the guard may hold, and the window stays. @req FR:reactor/sweep-driver/run.stop.quit.window
   win.on('close', (e) => { if (!windowMayClose) { e.preventDefault(); app.quit(); } });
-  pane = createPane(win, (e) => { if (!win.isDestroyed()) win.webContents.send('reactor:pane', e); });
+  pane = createPane(win, (e) => { if (!win.isDestroyed()) win.webContents.send('reactor:pane', e); }, (e, f) => log.write(e, f));
   // The first address carries the secret of this launch once. @req FR:reactor/queue-feed/private.session.cookie
   await win.loadURL(host.entry);
   offerUpdates(win, (e, f) => log.write(e, f));

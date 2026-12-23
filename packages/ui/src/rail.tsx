@@ -208,6 +208,15 @@ export function Rail({ tray, disabled, pins = [], onPins, settingsOn, capacity, 
       </button>
     </Tooltip>
     );
+    // A collection tile has its own chevron button for the repo flyout, shown on hover and focus. Right-click and Right arrow open the same flyout. @req FR:reactor/board-page/filter.scope.repos.chevron
+    if (!it.pin && it.flyout && it.onMore) return (
+      <div key={it.key} className="rx-cw">
+        {el}
+        <Tooltip relationship="label" positioning="after" withArrow content={S.railChooseReposTip}>
+          <button type="button" className="rx-fb" tabIndex={-1} inert={disabled || undefined} aria-haspopup="dialog" aria-label={`${S.railChooseRepos}: ${it.label}`} onClick={(e) => { e.stopPropagation(); it.onMore!(); }}><ChevronRight16Regular aria-hidden /></button>
+        </Tooltip>
+      </div>
+    );
     if (!it.pin) return el;
     return (
       <div key={it.key} className="rx-pw">
