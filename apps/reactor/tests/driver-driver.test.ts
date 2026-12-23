@@ -53,7 +53,7 @@ function fakeExecutor(name = 'ui', can: (w: Work) => boolean = () => true) {
 const tick = () => new Promise<void>((r) => setTimeout(r, 0));
 const flush = async () => { for (let i = 0; i < 5; i++) await tick(); };
 
-function rig(opts: { board?: () => import('@xerilium/catalyst-queue/schema').QueueList | undefined; decisions?: Parameters<typeof createDriver>[0]['decisions']; values?: Record<string, string>; executors?: SweepExecutor[]; comments?: PrSavedComment[]; context?: Parameters<typeof createDriver>[0]['context']; auto?: Parameters<typeof createDriver>[0]['auto']; rateLow?: () => string | undefined; check?: import('../src/host/driver/preflight').Preflight; quota?: () => { resetAt: string; detail?: string } | undefined; github?: () => import('../src/host/github-meter').GithubUse | undefined; verifyProof?: () => { ok: boolean; reason?: string }; titleOf?: (key: string) => string | undefined; pinned?: () => string[]; verdicts?: Parameters<typeof createDriver>[0]['verdicts']; wip?: Parameters<typeof createDriver>[0]['wip']; status?: Parameters<typeof createDriver>[0]['status']; doctor?: Parameters<typeof createDriver>[0]['doctor']; botRebase?: Parameters<typeof createDriver>[0]['botRebase']; prInfo?: Parameters<typeof createDriver>[0]['prInfo'] } = {}) {
+function rig(opts: { postComment?: (key: string, text: string) => Promise<void>; board?: () => import('@xerilium/catalyst-queue/schema').QueueList | undefined; decisions?: Parameters<typeof createDriver>[0]['decisions']; values?: Record<string, string>; executors?: SweepExecutor[]; comments?: PrSavedComment[]; context?: Parameters<typeof createDriver>[0]['context']; auto?: Parameters<typeof createDriver>[0]['auto']; rateLow?: () => string | undefined; check?: import('../src/host/driver/preflight').Preflight; quota?: () => { resetAt: string; detail?: string } | undefined; github?: () => import('../src/host/github-meter').GithubUse | undefined; verifyProof?: () => { ok: boolean; reason?: string }; titleOf?: (key: string) => string | undefined; pinned?: () => string[]; verdicts?: Parameters<typeof createDriver>[0]['verdicts']; wip?: Parameters<typeof createDriver>[0]['wip']; status?: Parameters<typeof createDriver>[0]['status']; doctor?: Parameters<typeof createDriver>[0]['doctor']; botRebase?: Parameters<typeof createDriver>[0]['botRebase']; prInfo?: Parameters<typeof createDriver>[0]['prInfo'] } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'reactor-drv-'));
   const clock = fakeClock();
   const values: Record<string, string> = { 'queue.agent.auto': 'true', ...(opts.values ?? {}) };
@@ -68,7 +68,7 @@ function rig(opts: { board?: () => import('@xerilium/catalyst-queue/schema').Que
   comments.list.push(...(opts.comments ?? []));
   const logs: [string, Record<string, unknown>][] = [];
   const fx = fakeExecutor();
-  const driver = createDriver({ executors: opts.executors ?? [fx.ex], dispatcher, comments: { list: () => comments.list, consume: (c) => { comments.consumed.push(c); comments.list = comments.list.filter((x) => x !== c); } }, registry, governor, sampler, values: () => values, clock, file: join(dir, 'driver.json'), log: (e, f) => logs.push([e, f]), ...(opts.context ? { context: opts.context } : {}), ...(opts.auto ? { auto: opts.auto } : {}), ...(opts.doctor ? { doctor: opts.doctor } : {}), ...(opts.botRebase ? { botRebase: opts.botRebase } : {}), ...(opts.prInfo ? { prInfo: opts.prInfo } : {}), ...(opts.board ? { board: opts.board } : {}), ...(opts.rateLow ? { rateLow: opts.rateLow } : {}), ...(opts.check ? { check: () => opts.check } : {}), ...(opts.quota ? { quota: opts.quota } : {}), ...(opts.github ? { github: opts.github } : {}), ...(opts.titleOf ? { titleOf: opts.titleOf } : {}), ...(opts.decisions ? { decisions: opts.decisions } : {}), ...(opts.verdicts ? { verdicts: opts.verdicts } : {}), ...(opts.pinned ? { pinned: opts.pinned } : {}), ...(opts.wip ? { wip: opts.wip } : {}), ...(opts.status ? { status: opts.status } : {}) });
+  const driver = createDriver({ executors: opts.executors ?? [fx.ex], dispatcher, comments: { list: () => comments.list, consume: (c) => { comments.consumed.push(c); comments.list = comments.list.filter((x) => x !== c); } }, registry, governor, sampler, values: () => values, clock, file: join(dir, 'driver.json'), log: (e, f) => logs.push([e, f]), ...(opts.postComment ? { postComment: opts.postComment } : {}), ...(opts.context ? { context: opts.context } : {}), ...(opts.auto ? { auto: opts.auto } : {}), ...(opts.doctor ? { doctor: opts.doctor } : {}), ...(opts.botRebase ? { botRebase: opts.botRebase } : {}), ...(opts.prInfo ? { prInfo: opts.prInfo } : {}), ...(opts.board ? { board: opts.board } : {}), ...(opts.rateLow ? { rateLow: opts.rateLow } : {}), ...(opts.check ? { check: () => opts.check } : {}), ...(opts.quota ? { quota: opts.quota } : {}), ...(opts.github ? { github: opts.github } : {}), ...(opts.titleOf ? { titleOf: opts.titleOf } : {}), ...(opts.decisions ? { decisions: opts.decisions } : {}), ...(opts.verdicts ? { verdicts: opts.verdicts } : {}), ...(opts.pinned ? { pinned: opts.pinned } : {}), ...(opts.wip ? { wip: opts.wip } : {}), ...(opts.status ? { status: opts.status } : {}) });
   return { dir, clock, values, dispatcher, registry, governor, load, driver, fx, comments, logs, treeCalls, sampler };
 }
 const queue = (r: ReturnType<typeof rig>, key: string, kind: 'review' | 'sweep' | 'assist') => r.dispatcher.dispatch({ key, kind, repoClass: 'catalyst', command: `/c ${kind}` });
@@ -990,7 +990,7 @@ describe('the breaker', () => {
     const v = r.driver.view();
     expect(v).toMatchObject({ state: 'waiting', hold: 'cause', reason: 'Claude cannot take more runs now. Reactor retries in 5 min.' });
     expect(r.driver.paused()).toBe(false);
-    expect(v.notices).toEqual(expect.arrayContaining([expect.objectContaining({ id: 'breaker', kind: 'error', text: 'Runs are on hold: Claude cannot take more runs now. Reactor retries in 5 min.', fix: 'The agent reported an error: overloaded_error' })]));
+    expect(v.notices).toEqual(expect.arrayContaining([expect.objectContaining({ id: 'breaker', kind: 'error', text: 'Runs are on hold.', details: expect.objectContaining({ explain: 'Runs are on hold: Claude cannot take more runs now. Reactor retries in 5 min.' }), fix: 'The agent reported an error: overloaded_error' })]));
     expect(v.notices!.find((n) => n.id === 'breaker')!.action).toBeUndefined();
     // The notice has its group, and the resolved copy keeps it. @req FR:reactor/sweep-driver/notice.group
     expect(v.notices!.find((n) => n.id === 'breaker')).toMatchObject({ group: 'runs.on-hold', groupTitle: 'Runs are on hold' });
@@ -1311,7 +1311,7 @@ describe('PR context and status in the driver', () => {
     r.fx.started[0]!.finish({ status: 'failed', error: 'Catalyst in o/r is not the Catalyst package. Reactor did not run.', retryable: false, noCatalyst: { kind: 'wrong', details: 'Installed @xerilium/catalyst 0.4.1. `pnpm exec catalyst --version` printed 1.3.0.' } });
     await driver.idle();
     await flush();
-    expect(driver.view().notices).toEqual([{ id: 'catalyst:o/r', at: expect.any(String), kind: 'error', text: 'Catalyst in FinOps hubs is not the Catalyst package. Reactor did not run.', group: 'catalyst.missing:o/r', groupTitle: 'FinOps hubs has no Catalyst', action: { label: 'Details', open: 'details' } }]);
+    expect(driver.view().notices).toEqual([{ id: 'catalyst:o/r', at: expect.any(String), kind: 'error', text: '❌ FinOps hubs: Catalyst is not ready.', details: expect.objectContaining({ explain: 'Catalyst in FinOps hubs is not the Catalyst package. Reactor did not run.' }), group: 'catalyst.missing:o/r', groupTitle: 'FinOps hubs has no Catalyst', action: { label: 'Open run log', open: 'details' } }]);
     expect(driver.noticeDetail('catalyst:o/r')).toMatchObject({ output: expect.stringContaining('printed 1.3.0') });
     expect(driver.view().parked ?? []).toEqual([]);
     expect(r.registry.list()[0]!.status).toBe('cancelled');
@@ -1321,7 +1321,7 @@ describe('PR context and status in the driver', () => {
     const r = rig({ values: { 'queue.names': 'o/b=Board' } });
     r.driver.strays([{ key: 'o/b#28', url: 'https://claude.ai/code/s1' }]);
     r.driver.strays([{ key: 'o/b#28', url: 'https://claude.ai/code/s1' }]);
-    expect(r.driver.view().notices).toMatchObject([{ id: 'stray:o/b#28', kind: 'warning', text: 'A cloud session left a comment on Board 28 that holds only a file name and no result.' }]);
+    expect(r.driver.view().notices).toMatchObject([{ id: 'stray:o/b#28', kind: 'warning', text: '⚠️ Board 28: Cloud session left no result.' }]);
     r.driver.strays([]);
     expect(r.driver.view().notices ?? []).toEqual([]);
   });
@@ -1335,7 +1335,7 @@ describe('PR context and status in the driver', () => {
     r.fx.started[0]!.finish({ status: 'failed', error: 'Catalyst could not build itself in o/r. Reactor did not run.', retryable: false, noCatalyst: { kind: 'build', details: 'error TS2322: bad type' } });
     await r.driver.idle();
     await flush();
-    expect(r.driver.view().notices).toMatchObject([{ id: 'catalyst:o/r', kind: 'error', text: 'Catalyst could not build itself in Catalyst. Reactor did not run.' }]);
+    expect(r.driver.view().notices).toMatchObject([{ id: 'catalyst:o/r', kind: 'error', text: '❌ Catalyst: Catalyst is not ready.', details: expect.objectContaining({ explain: 'Catalyst could not build itself in Catalyst. Reactor did not run.' }) }]);
     expect(r.driver.noticeDetail('catalyst:o/r')).toMatchObject({ output: expect.stringContaining('TS2322') });
   });
   // @req FR:reactor/sweep-driver/status.deps.branch
@@ -1348,7 +1348,7 @@ describe('PR context and status in the driver', () => {
     r.fx.started[0]!.finish({ status: 'failed', error: 'Catalyst 0.3.3 in o/r has no pr command. Upgrade Catalyst in the repo. Reactor did not run.', retryable: false, noCatalyst: { kind: 'old', details: '`catalyst --help` lists no pr command.' } });
     await r.driver.idle();
     await flush();
-    expect(r.driver.view().notices).toMatchObject([{ id: 'catalyst:o/r#918', kind: 'error', text: 'The branch of FinOps hubs 918 uses Catalyst 0.3.3, which has no pr command. Reactor did not update its status.' }]);
+    expect(r.driver.view().notices).toMatchObject([{ id: 'catalyst:o/r#918', kind: 'error', text: '❌ FinOps hubs 918: Catalyst is not ready.', details: expect.objectContaining({ explain: 'The branch of FinOps hubs 918 uses Catalyst 0.3.3, which has no pr command. Reactor did not update its status.' }) }]);
   });
   // @req FR:reactor/sweep-driver/status.enobufs
   it('raises an upgrade decision that names the needed release when the status update overflows the output buffer', async () => {
@@ -1515,7 +1515,7 @@ describe('PR context and status in the driver', () => {
     await driver.idle();
     await flush();
     // The friendly name of the PR, one plain sentence, and Details for the log. @req FR:reactor/sweep-driver/status.history.plain @req FR:reactor/sweep-driver/block.notice.names.pr
-    expect(driver.view().notices).toEqual([{ id: 'status:o/r#2', at: expect.any(String), kind: 'warning', text: 'Status update failed for FinOps hubs 2.', group: 'status.failed:o/r', groupTitle: 'Status update failed for FinOps hubs PRs', fix: 'catalyst pr 2 failed: Error: gh api failed: HTTP 502 Bad Gateway.', action: { label: 'Details', open: 'details' } }]);
+    expect(driver.view().notices).toEqual([{ id: 'status:o/r#2', at: expect.any(String), kind: 'warning', text: '⚠️ FinOps hubs 2: Status update failed.', details: expect.objectContaining({ runLog: true }), group: 'status.failed:o/r', groupTitle: 'Status update failed for FinOps hubs PRs', fix: 'catalyst pr 2 failed: Error: gh api failed: HTTP 502 Bad Gateway.', action: { label: 'Open run log', open: 'details' } }]);
     expect(driver.view().notes?.[0]).toMatchObject({ kind: 'check', action: 'update-status', outcome: 'failed', level: 'error', text: 'FinOps hubs 2: Status update failed: catalyst pr 2 failed: Error: gh api failed: HTTP 502 Bad Gateway.' });
     // The details of the notice: the PR, its link, and the output. @req FR:reactor/sweep-driver/status.details
     expect(driver.noticeDetail('status:o/r#2')).toMatchObject({ id: 'status:o/r#2', key: 'o/r#2', label: 'FinOps hubs 2', url: 'https://github.com/o/r/pull/2', output: expect.stringContaining('HTTP 502') });
@@ -2163,7 +2163,7 @@ describe('escalation by decision', () => {
     // No decision row: one error notice names the PR and the cause, and opens the run log. @req FR:reactor/sweep-driver/decision.rebase
     expect(decisions.list()).toEqual([]);
     const notice = r.driver.view().notices!.find((n) => n.id === 'resolve:o/r#1')!;
-    expect(notice).toMatchObject({ kind: 'error', text: expect.stringMatching(/^Reactor could not rebase Premiere 1\. /), action: { label: 'Open run log', open: 'details' } });
+    expect(notice).toMatchObject({ kind: 'error', text: expect.stringMatching(/^❌ Premiere 1: Rebase failed\./), action: { label: 'Open run log', open: 'details' } });
     expect(notice.text).not.toMatch(/fault|asked no question|tries/i);
     expect(r.driver.view().notes!.some((n) => n.action === 'rebase' && n.outcome === 'failed')).toBe(true);
     // The PR rests: no fourth session.
@@ -2202,6 +2202,46 @@ describe('escalation by decision', () => {
     await r.driver.tick();
     await flush();
     expect(r.fx.started.filter((p) => p.work.id.startsWith('resolve:'))).toHaveLength(1);
+  });
+  // @req FR:reactor/decisions/format.raise
+  // @req FR:reactor/decisions/submit.comment
+  // @req FR:reactor/decisions/submit.resume
+  it('raises the structured question whole, then posts one answer comment, resumes the AI with it, and keeps a second submit from posting again', async () => {
+    const decisions = createDecisions({ now: () => new Date(Date.UTC(2026, 11, 17, 10, 0, 0)) });
+    const posted: string[] = [];
+    const r = rig({ decisions, values: { 'queue.names': 'o/r=Premiere' }, postComment: async (k, text) => { posted.push(`${k}\n${text}`); } });
+    r.driver.start();
+    queue(r, 'o/r#1', 'review');
+    await r.driver.tick(); await flush();
+    r.fx.started[0]!.finish(conflict); await flush();
+    await r.driver.tick(); await flush();
+    const block = { version: 1, questions: [{ id: 'a', header: 'Side', question: 'Which side wins?', context: 'Long **context**', options: [{ label: 'Keep new', recommended: true, consequence: 'Callers move.' }, { label: 'Keep old' }] }] };
+    r.fx.started[1]!.finish({ status: 'failed', error: 'stopped', report: `Stopped.\nREACTOR-QUESTION: Which side wins?\n\`\`\`json reactor-question\n${JSON.stringify(block)}\n\`\`\`` });
+    await r.driver.idle(); await flush();
+    const set = decisions.list()[0]!.set!;
+    expect(set.legacy).toBeUndefined();
+    expect(set.questions[0]!.options[0]!.recommended).toBe(true);
+    expect([...decisions.reports().values()][0]).toMatchObject({ group: 'decision', question: { id: set.id } });
+    expect(await r.driver.questionAnswer(set.id, [])).toMatchObject({ status: 400 });
+    expect(posted).toEqual([]);
+    const ok = await r.driver.questionAnswer(set.id, [{ question: 'a', options: ['Keep new'], note: 'ship it' }]);
+    expect(ok).toMatchObject({ status: 200, posted: true });
+    expect(posted).toHaveLength(1);
+    expect(posted[0]).toMatch(/^o\/r#1\n⚛️ \[Catalyst\]\[Reactor\]/);
+    expect(posted[0]).toContain(`<!-- reactor-answer:${set.id} -->`);
+    expect((await r.driver.questionAnswer(set.id, [{ question: 'a', options: ['Keep new'] }])).posted).toBe(false);
+    expect(posted).toHaveLength(1);
+    expect(decisions.list()[0]!.set!.state).toBe('answered');
+  });
+  it('keeps the draft and posts nothing when the post fails', async () => {
+    const decisions = createDecisions({});
+    decisions.raise({ key: 'o/r#1', kind: 'ai-question', tag: 'Decide', ask: 'Q', problem: 'p', proposal: '', set: { version: 1, id: 'q1', summary: 'Q', state: 'open', questions: [{ id: 'a', header: 'H', question: 'Q?', options: [{ label: 'X' }, { label: 'Y' }] }] } });
+    const r = rig({ decisions, postComment: async () => { throw new Error('gh down'); } });
+    expect(decisions.draft!('q1', [{ question: 'a', options: ['X'] }])).toBe(true);
+    expect(await r.driver.questionAnswer('q1', [{ question: 'a', options: ['X'] }])).toMatchObject({ status: 502 });
+    expect(decisions.list()[0]!.set).toMatchObject({ state: 'open', draft: [{ question: 'a', options: ['X'] }] });
+    expect(r.driver.questionDismiss('q1')).toBe(true);
+    expect(decisions.open('o/r#1')).toBeUndefined();
   });
   // @req FR:reactor/sweep-driver/decision.rebase
   it('turns a rebase-conflict decision of an earlier build into a queued resolve session at start, with no action of the owner', async () => {
@@ -2746,7 +2786,7 @@ describe('a refused step', () => {
     for (let i = 0; i < 5; i++) { r.clock.fire(130_000); await driver.tick(); await flush(); }
     expect(r.fx.started).toHaveLength(1);
     const n = driver.view().notices!.find((x) => x.id === 'doctor:o/r#640')!;
-    expect(n).toMatchObject({ kind: 'error', text: 'Reactor could not update FH 640. The AI session was blocked from running a command (Edit .claude/commands/help-wanted.md).', action: { label: 'Open run log', open: 'details' } });
+    expect(n).toMatchObject({ kind: 'error', text: '⚠️ FH 640: Update failed. AI was refused a step.', details: expect.objectContaining({ step: expect.stringContaining('help-wanted.md') }), action: { label: 'Open run log', open: 'details' } });
     expect(n.text).not.toMatch(/fault|asked no question|tries/i);
   });
   // @req FR:reactor/sweep-driver/run.refused.noretry
@@ -2769,7 +2809,7 @@ describe('a refused step', () => {
     expect(r.fx.started.filter((p) => p.work.id.startsWith('resolve:'))).toHaveLength(1);
     expect(r.fx.started.some((p) => p.work.id.startsWith('rerun:'))).toBe(false);
     expect(decisions.list()).toEqual([]);
-    expect(driver.view().notices!.find((x) => x.id === 'doctor:o/r#640')!.text).toMatch(/^Reactor could not rebase FH 640\. /);
+    expect(driver.view().notices!.find((x) => x.id === 'doctor:o/r#640')!.text).toBe('⚠️ FH 640: Rebase failed. AI was refused a step.');
   });
   // @req FR:reactor/sweep-driver/doctor.refused
   it('returns the work to its group only after the doctor recorded its fix, and claims it once', async () => {

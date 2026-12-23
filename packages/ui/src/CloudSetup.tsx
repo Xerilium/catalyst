@@ -2,7 +2,7 @@
  * The cloud setup dialog: for each repo, clone it, let the owner allow Claude Code in the folder in a terminal panel, and verify cloud.
  * Reactor shows the trust question of Claude Code and never answers it.
  */
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ArrowRight16Regular, ArrowSync16Regular, Button, CheckmarkCircle24Filled, ChevronRight16Regular, Copy16Regular, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, DismissCircle24Filled, InfoLabel, Link, Window20Regular, useUncontrolledFocus } from './genesis';
 import { repoFriendly } from './board';
 import type { CloudSetupCause, CloudSetupState, QueueHost } from './host';
@@ -43,7 +43,9 @@ export const fitCols = (width: number, cell = 7.8): number => Math.max(MIN_COLS,
  * @req FR:reactor/sweep-driver/cloud.setup.terminal.focus
  * @req FR:reactor/sweep-driver/cloud.setup.terminal.fit
  */
-function TerminalPanel({ host, repo, onLeave }: { host: QueueHost; repo: string; onLeave: () => void }) {
+export interface TermIo { /** Calls `fn` with the output of the terminal; answers the stop. */ subscribe(fn: (data: string) => void): (() => void) | undefined; input(data: string): void; resize(cols: number, rows: number): void }
+
+export function TermView({ io, label, onLeave }: { io: TermIo; label: string; onLeave: () => void }) {
   const el = useRef<HTMLDivElement>(null);
   const term = useRef<Xterm | undefined>(undefined);
   const leave = useRef(onLeave);
@@ -55,7 +57,7 @@ function TerminalPanel({ host, repo, onLeave }: { host: QueueHost; repo: string;
     let frame = 0;
     let watch: ResizeObserver | undefined;
     const early: string[] = [];
-    off = host.onCloudSetup?.(repo, (e) => { if (e.type === 'out') { if (term.current) term.current.write(e.data); else early.push(e.data); } });
+    off = io.subscribe((d) => { if (term.current) term.current.write(d); else early.push(d); });
     void (async () => {
       const [{ Terminal }] = await Promise.all([import('@xterm/xterm'), import('@xterm/xterm/css/xterm.css')]);
       if (gone || !el.current) return;
@@ -67,11 +69,11 @@ function TerminalPanel({ host, repo, onLeave }: { host: QueueHost; repo: string;
       term.current = x;
       x.open(el.current);
       // Fit the width, and tell the host the size.
-      const fit = () => { const w = el.current?.clientWidth ?? 0; if (w > 0) x.resize?.(fitCols(w - 16), Math.floor((TERM_H - 16) / 17)); void host.cloudSetupResize?.(repo, x.cols, x.rows); };
+      const fit = () => { const w = el.current?.clientWidth ?? 0; if (w > 0) x.resize?.(fitCols(w - 16), Math.floor((TERM_H - 16) / 17)); io.resize(x.cols, x.rows); };
       fit();
       if (typeof ResizeObserver !== 'undefined') { watch = new ResizeObserver(fit); watch.observe(el.current); }
       for (const d of early.splice(0)) x.write(d);
-      x.onData((d) => void host.cloudSetupInput?.(repo, d));
+      x.onData((d) => io.input(d));
       x.attachCustomKeyEventHandler?.((e) => { if (e.type === 'keydown' && e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'm') { leave.current(); return false; } return true; });
       x.focus();
       frame = requestAnimationFrame(() => { if (!gone) x.focus(); });
@@ -83,8 +85,18 @@ function TerminalPanel({ host, repo, onLeave }: { host: QueueHost; repo: string;
     box?.addEventListener('focusout', lost);
     box?.addEventListener('keydown', key, true);
     return () => { gone = true; cancelAnimationFrame(frame); watch?.disconnect(); box?.removeEventListener('focusout', lost); box?.removeEventListener('keydown', key, true); off?.(); term.current?.dispose(); term.current = undefined; };
-  }, [host, repo]);
-  return <div ref={el} {...free} className="rx-term" role="group" aria-label={S.sSetupTerminal} onClick={() => term.current?.focus()} />;
+  }, [io]);
+  return <div ref={el} {...free} className="rx-term" role="group" aria-label={label} onClick={() => term.current?.focus()} />;
+}
+
+/** The terminal of the cloud setup of one repo. */
+function TerminalPanel({ host, repo, onLeave }: { host: QueueHost; repo: string; onLeave: () => void }) {
+  const io = useMemo<TermIo>(() => ({
+    subscribe: (fn) => host.onCloudSetup?.(repo, (e) => { if (e.type === 'out') fn(e.data); }),
+    input: (d) => void host.cloudSetupInput?.(repo, d),
+    resize: (c, r) => void host.cloudSetupResize?.(repo, c, r),
+  }), [host, repo]);
+  return <TermView io={io} label={S.sSetupTerminal} onLeave={onLeave} />;
 }
 
 const STEPS = ['copy', 'trust', 'check'] as const;

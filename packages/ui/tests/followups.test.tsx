@@ -1,0 +1,161 @@
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
+import type { Followup } from '@xerilium/catalyst-queue/followups';
+import { FollowupsContext, StartFollowup, type FollowupsApi, type StartResult } from '../src/followups';
+import { FollowupsGroup } from '../src/FollowupsGroup';
+import { mk, rig, show } from './rig';
+
+const fu = (over: Partial<Followup> = {}): Followup => ({ id: 'aaaaaaaaaaaa', repo: 'acme/app', kind: 'pr', title: 'Fix the cache', brief: 'The cache never expires.', sources: [{ pr: 'acme/app#1', origin: 'report' }], state: 'waiting', at: '2026-12-13T12:00:00Z', ...over });
+const api = (items: Followup[], over: Partial<FollowupsApi> = {}): FollowupsApi => ({
+  items, refresh: () => undefined, forPr: (k) => items.filter((f) => f.sources.some((s) => s.pr === k)), act: vi.fn(async () => undefined), ...over,
+});
+const withApi = (a: FollowupsApi, ui: React.ReactNode) => render(<FollowupsContext.Provider value={a}>{ui}</FollowupsContext.Provider>);
+const open = vi.fn();
+
+describe('the Follow-ups board group', () => {
+  /** @req FR:reactor/followups/list.group @req FR:reactor/followups/list.start @req FR:reactor/followups/list.dismiss */
+  it('shows one row for each follow-up that waits, with the source PR, the repo, and the title, and Start and Dismiss in one click', async () => {
+    const user = userEvent.setup();
+    const a = api([fu(), fu({ id: 'bbbbbbbbbbbb', title: 'Done thing', state: 'done' }), fu({ id: 'cccccccccccc', title: 'Other repo', repo: 'acme/api', kind: 'issue' })]);
+    withApi(a, <FollowupsGroup isOpen onToggle={() => undefined} open={open} />);
+    const sec = screen.getByRole('region', { name: 'Follow-ups' });
+    expect(within(sec).getAllByRole('listitem').filter((li) => li.classList.contains('rx-row'))).toHaveLength(2);
+    expect(within(sec).getByText('Fix the cache')).toBeInTheDocument();
+    expect(within(sec).queryByText('Done thing')).toBeNull();
+    expect(within(sec).getAllByRole('link', { name: 'From acme/app#1' })[0]).toHaveAttribute('href', 'https://github.com/acme/app/pull/1');
+    expect(within(sec).getByText(/acme\/api · Issue/)).toBeInTheDocument();
+    await user.click(within(sec).getAllByRole('button', { name: 'Start' })[0]!);
+    expect(a.act).toHaveBeenCalledWith('aaaaaaaaaaaa', 'start', undefined);
+    await user.click(within(sec).getAllByRole('button', { name: 'Dismiss' })[1]!);
+    expect(a.act).toHaveBeenLastCalledWith('cccccccccccc', 'dismiss', undefined);
+  });
+  it('shows nothing when no follow-up waits', () => {
+    withApi(api([fu({ state: 'done' })]), <FollowupsGroup isOpen onToggle={() => undefined} open={open} />);
+    expect(screen.queryByRole('region')).toBeNull();
+  });
+  /** @req FR:reactor/followups/list.edit */
+  it('lets the owner edit the brief before Start', async () => {
+    const user = userEvent.setup();
+    const a = api([fu()]);
+    withApi(a, <FollowupsGroup isOpen onToggle={() => undefined} open={open} />);
+    await user.click(screen.getByRole('button', { name: 'Edit brief' }));
+    const box = screen.getByRole('textbox', { name: 'Brief' });
+    await user.clear(box); await user.type(box, 'New brief');
+    await user.click(screen.getByRole('button', { name: 'Save brief' }));
+    expect(a.act).toHaveBeenCalledWith('aaaaaaaaaaaa', 'edit', { brief: 'New brief' });
+  });
+});
+
+describe('the Follow-ups field of a row', () => {
+  const rows = [mk(1, 'approval')];
+  const items = [fu({ state: 'failed', reason: 'No access to acme/app' }), fu({ id: 'dddddddddddd', title: 'Open already', state: 'already-open', reason: 'https://github.com/acme/app/pull/9', url: 'https://github.com/acme/app/pull/9', sources: [{ pr: 'acme/app#1', origin: 'owner' }] })];
+  /** @req FR:reactor/followups/list.details @req FR:reactor/followups/list.states @req FR:reactor/followups/list.a11y @req FR:reactor/followups/own.source @req FR:reactor/followups/start.link */
+  it('lists each follow-up of the PR in its details with repo, kind, title, state as text, reason, source, and link', async () => {
+    const r = rig(rows, { open: { approval: true } }, {}, { followups: vi.fn(async () => items), onRuns: () => () => undefined });
+    await show(r);
+    const li = screen.getByRole('link', { name: '1' }).closest('li') as HTMLElement;
+    await userEvent.setup().click(within(li).getByRole('button', { name: /details/i }));
+    const field = await within(li).findByText('Follow-ups');
+    const dt = field.closest('.rx-kv') as HTMLElement;
+    expect(within(dt).getByText('Failed')).toBeInTheDocument();
+    expect(within(dt).getByText('No access to acme/app')).toBeInTheDocument();
+    expect(within(dt).getByText('Already open')).toBeInTheDocument();
+    expect(within(dt).getByRole('link', { name: 'acme/app/pull/9' })).toHaveAttribute('href', 'https://github.com/acme/app/pull/9');
+    expect(within(dt).getByText(/Session report/)).toBeInTheDocument();
+    expect(within(dt).getByText(/You/)).toBeInTheDocument();
+    expect(within(dt).getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+  });
+  it('shows no field and no chevron for a PR with no follow-up', async () => {
+    await show(rig(rows, { open: { approval: true } }, {}, { followups: vi.fn(async () => []), onRuns: () => () => undefined }));
+    expect(screen.queryByText('Follow-ups')).toBeNull();
+  });
+});
+
+describe('Start follow-up in the Comment box', () => {
+  const own = (over: Partial<NonNullable<FollowupsApi['own']>> = {}): FollowupsApi['own'] => ({ options: vi.fn(async () => ({ repos: ['acme/app', 'acme/api', 'xerilium/catalyst'], catalyst: 'xerilium/catalyst' })), start: vi.fn(async (): Promise<StartResult> => ({ ok: true })), ...over });
+  const mount = (o: FollowupsApi['own'], text = 'Add a retry') => { const done = vi.fn(); withApi(api([], { own: o }), <StartFollowup pr="acme/app#1" text={text} onStarted={done} />); return done; };
+  /** @req FR:reactor/followups/own.option @req FR:reactor/followups/own.option.repos @req FR:reactor/followups/own.option.kind @req FR:reactor/followups/own.start */
+  it('adds a repo picker and a kind picker with pr first and catalyst-fix for the Catalyst repo only, and starts with the comment as the brief', async () => {
+    const user = userEvent.setup();
+    const o = own();
+    const done = mount(o);
+    await user.click(screen.getByRole('checkbox', { name: 'Start follow-up' }));
+    const repo = await screen.findByRole('combobox', { name: 'Repo' });
+    await waitFor(() => expect(within(repo).getAllByRole('option').map((x) => x.textContent)).toEqual(['Repo', 'acme/app', 'acme/api', 'xerilium/catalyst']));
+    const kind = screen.getByRole('combobox', { name: 'Kind' });
+    expect(within(kind).getAllByRole('option').map((x) => x.textContent)).toEqual(['pr', 'issue']);
+    await user.selectOptions(repo, 'xerilium/catalyst');
+    expect(within(kind).getAllByRole('option').map((x) => x.textContent)).toEqual(['pr', 'issue', 'catalyst-fix']);
+    await user.selectOptions(kind, 'catalyst-fix');
+    await user.click(screen.getByRole('button', { name: 'Start follow-up' }));
+    expect(o!.start).toHaveBeenCalledWith({ key: 'acme/app#1', repo: 'xerilium/catalyst', kind: 'catalyst-fix', text: 'Add a retry' });
+    await waitFor(() => expect(done).toHaveBeenCalled());
+  });
+  /** @req FR:reactor/followups/own.option.empty */
+  it('holds the button while the comment is empty or no repo is picked, and says why', async () => {
+    const user = userEvent.setup();
+    mount(own(), '  ');
+    await user.click(screen.getByRole('checkbox', { name: 'Start follow-up' }));
+    expect(screen.getByRole('button', { name: 'Start follow-up' })).toBeDisabled();
+    expect(screen.getByText('Write the comment first. It is the brief.')).toBeInTheDocument();
+  });
+  it('holds the button until a repo is picked', async () => {
+    const user = userEvent.setup();
+    mount(own());
+    await user.click(screen.getByRole('checkbox', { name: 'Start follow-up' }));
+    expect(screen.getByRole('button', { name: 'Start follow-up' })).toBeDisabled();
+    expect(screen.getByText('Pick a repo first.')).toBeInTheDocument();
+  });
+  /** @req FR:reactor/followups/own.post.fail */
+  it('keeps the box and says the plain cause when the post fails', async () => {
+    const user = userEvent.setup();
+    const done = mount(own({ start: vi.fn(async () => ({ ok: false as const, message: 'The comment was not posted: GitHub said 403' })) }));
+    await user.click(screen.getByRole('checkbox', { name: 'Start follow-up' }));
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Repo' }), 'acme/api');
+    await user.click(screen.getByRole('button', { name: 'Start follow-up' }));
+    expect(await screen.findByText(/GitHub said 403/)).toBeInTheDocument();
+    expect(done).not.toHaveBeenCalled();
+  });
+  /** @req FR:reactor/followups/own.dedupe */
+  it('shows the match with Start anyway and Cancel, and Start anyway starts it', async () => {
+    const user = userEvent.setup();
+    const start = vi.fn<NonNullable<FollowupsApi['own']>['start']>()
+      .mockResolvedValueOnce({ ok: false, message: 'A follow-up like this exists.', match: fu({ state: 'queued' }) })
+      .mockResolvedValueOnce({ ok: true });
+    const done = mount(own({ start }));
+    await user.click(screen.getByRole('checkbox', { name: 'Start follow-up' }));
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Repo' }), 'acme/api');
+    await user.click(screen.getByRole('button', { name: 'Start follow-up' }));
+    expect(await screen.findByText('A follow-up like this exists: Fix the cache (Queued).')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Start anyway' }));
+    expect(start).toHaveBeenLastCalledWith(expect.objectContaining({ anyway: true }));
+    await waitFor(() => expect(done).toHaveBeenCalled());
+  });
+  it('shows nothing when the host cannot start a follow-up', () => {
+    withApi(api([]), <StartFollowup pr="acme/app#1" text="x" onStarted={() => undefined} />);
+    expect(screen.queryByRole('checkbox')).toBeNull();
+  });
+});
+
+describe('the Comment box of a row', () => {
+  it('offers the option, and posts through the host', async () => {
+    const user = userEvent.setup();
+    const startFollowup = vi.fn(async () => ({ ok: true as const }));
+    const r = rig([mk(1, 'approval')], { open: { approval: true } }, {}, {
+      followups: vi.fn(async () => []), onRuns: () => () => undefined, followupOptions: vi.fn(async () => ({ repos: ['acme/app'] })), startFollowup,
+      actions: vi.fn(async () => ({ actions: [], comments: [] })), setAction: vi.fn(async () => undefined), setComment: vi.fn(async () => undefined),
+    });
+    await show(r);
+    const li = screen.getByRole('link', { name: '1' }).closest('li') as HTMLElement;
+    await user.click(within(li).getByRole('button', { name: /action/i }));
+    await user.click(await screen.findByRole('menuitem', { name: /^Comment…/ }));
+    await user.type(within(li).getByRole('textbox'), 'Add a retry');
+    await user.click(within(li).getByRole('checkbox', { name: 'Start follow-up' }));
+    await user.selectOptions(await within(li).findByRole('combobox', { name: 'Repo' }), 'acme/app');
+    await user.click(within(li).getByRole('button', { name: 'Start follow-up' }));
+    await waitFor(() => expect(startFollowup).toHaveBeenCalledWith({ key: 'acme/app#1', repo: 'acme/app', kind: 'pr', text: 'Add a retry' }));
+    expect(act).toBeDefined();
+    expect(fireEvent).toBeDefined();
+  });
+});

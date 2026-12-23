@@ -23,6 +23,7 @@ import { gateOf } from './capacity';
 import { STALE_MS, TopBar } from './topbar';
 import { HandOffDialog } from './HandOff';
 import { ChatPanel } from './ChatPanel';
+import { DecisionsProvider } from './decisionPanel';
 import { AI_KINDS, AiGateContext, ParkedContext, parkedMap, rowChoices, type AiGate, BoardColumn, BoardRow, GroupSection, hasDetails, isWipGroup, isWipStale, type Open, type SavedFor, type SelectProps } from './rows';
 import { usePane, type StripData } from './paneDock';
 import { S, ageText, actionName, flatTitle, limitText, shownText, snoozedTitle, stepText, t } from './strings';
@@ -33,7 +34,10 @@ import './page.css';
 import { GroupsGuideProvider, guideCounts, useGuideCounts } from './guide';
 import { NotifyProvider, NotifyTray, useNotify, useNotifyApi } from './notify';
 import { useHostNotices } from './prompt';
+import { FollowupsContext, useFollowups } from './followups';
+import { FOLLOWUPS_GROUP, FollowupsGroup } from './FollowupsGroup';
 import { CloudSetupDialog } from './CloudSetup';
+import { SetupDialog } from './SetupDialog';
 
 type Phase = { phase: 'loading' } | { phase: 'error'; message: string } | { phase: 'ready'; list: QueueList };
 
@@ -238,6 +242,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const [handOff, setHandOff] = useState<QueueRow | null>(null);
   /** The PR whose chat is open. @req FR:reactor/board-page/act.chat */
   const [chatRow, setChatRow] = useState<QueueRow | null>(null);
+  const [chatDraft, setChatDraft] = useState<string | undefined>();
   /** The Reactor chat, which is not on a PR. @req FR:reactor/chat/kinds.reactor */
   const [chatTarget, setChatTarget] = useState<'reactor' | null>(null);
   const refOf = (r: QueueRow) => `${repoName(r.repo)} ${r.number}`;
@@ -252,6 +257,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const driver = useDriver(host, now);
   // The notices of the host in the tray, and the setup prompt of held cloud work. @req FR:reactor/board-page/notify.host @req FR:reactor/board-page/prompt.open
   const hostUi = useHostNotices(host, driver, now);
+  const followups = useFollowups(host);
   const [refreshing, setRefreshing] = useState(false);
   /** What the last refresh did or why it failed; a result fades, an error stays until the next refresh. @req FR:reactor/board-page/state.refresh.result */
   const [note, setNote] = useState<{ text: string; error: boolean } | undefined>();
@@ -662,12 +668,14 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
    * @req FR:reactor/board-page/look.native
    * @req FR:reactor/board-page/look.fill
    */
-  const frame = (body: ReactNode, top: ReactNode, side?: ReactNode) => <ReportContext.Provider value={report}>{pane.wrap(
+  /** The draft the owner sends in the chat, from the decision panel. @req FR:reactor/decisions/panel.discuss */
+  const discuss = host.chat ? (key: string, draft: string) => { const r = all.find((x) => `${x.repo}#${x.number}`.toLowerCase() === key.toLowerCase()); if (r) { setChatDraft(draft); setChatRow(r); } } : undefined;
+  const frame = (body: ReactNode, top: ReactNode, side?: ReactNode) => <DecisionsProvider post={(p, b) => host.post!(p, b)} {...(discuss ? { discuss } : {})} onChange={() => void load()}><FollowupsContext.Provider value={followups}><ReportContext.Provider value={report}>{pane.wrap(
     <div className="rx-page" data-platform={platform}>
       <BoardColumn.Provider value={column}><AiGateContext.Provider value={aiGate}><ParkedContext.Provider value={parked}><div className="rx-bd">{body}</div></ParkedContext.Provider></AiGateContext.Provider></BoardColumn.Provider>
       {/* The prompt and Set up cloud open from the board too; Settings has its own Set up cloud. @req FR:reactor/sweep-driver/cloud.setup.prompt */}
       {hostUi.dialog}
-      {(chatRow || chatTarget) && host.chat && <ChatPanel host={host.chat} target={chatRow ? { kind: 'pr', repo: chatRow.repo, prNumber: chatRow.number } : { kind: 'reactor' }} title={chatRow ? refOf(chatRow) : S.chatReactor} open={open} onClose={() => { setChatRow(null); setChatTarget(null); }} {...(openMonitoring ? { onMonitoring: () => { setChatRow(null); setChatTarget(null); openMonitoring(); } } : {})} />}
+      {(chatRow || chatTarget) && host.chat && <ChatPanel host={host.chat} target={chatRow ? { kind: 'pr', repo: chatRow.repo, prNumber: chatRow.number } : { kind: 'reactor' }} title={chatRow ? refOf(chatRow) : S.chatReactor} open={open} onClose={() => { setChatRow(null); setChatTarget(null); setChatDraft(undefined); }} {...(chatDraft ? { draft: chatDraft } : {})} {...(openMonitoring ? { onMonitoring: () => { setChatRow(null); setChatTarget(null); openMonitoring(); } } : {})} />}
       {handOff && host.collaborators && (
         <HandOffDialog title={refOf(handOff)} load={() => host.collaborators!(handOff.repo)} onCancel={() => setHandOff(null)}
           meCurrent={!handOff.detail?.handedOff && !handOff.detail?.assignee && (handOff.detail?.mine ?? !handOff.detail?.author ? true : !!handOff.detail?.assignedToMe)} current={handOff.detail?.assignee}
@@ -681,10 +689,11 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
             if (ok) await act(row, 'hand-off', p.login);
           }} />
       )}
+      {host.setup && <SetupDialog host={host} />}
       {!settingsOpen && host.setupCloud && <CloudSetupDialog host={host} onDone={() => driver?.refresh()} />}
     </div>,
     setColumn, top, settingsOpen ? <SettingsView host={host} driver={driver} section={settingsSection} search={settingsSearch} onDone={closeSettings} onOpenPr={(url, o) => { closeSettings(); open(url, o); }} layout={layout} onLayout={(l) => patch({ layout: l })} /> : monitoringOpen && driver ? <MonitoringView driver={driver} rows={list?.rows} onDone={closeMonitoring} onSettings={openSettings} /> : undefined, side, railOn && rail.shown ? rail.width : 0, stripOf,
-  )}</ReportContext.Provider>;
+  )}</ReportContext.Provider></FollowupsContext.Provider></DecisionsProvider>;
   // The expanded rail holds Notifications, Sweep, Feedback, and Settings; any other nav state moves them to the top bar. @req FR:reactor/board-page/nav.tools.top
   const toolsInRail = railOn && rail.shown;
   const railState = { on: rail.fits ? rail.shown : rail.over, toggle: rail.toggle, narrow: !rail.fits, inNav: toolsInRail };
@@ -764,6 +773,8 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
                   {l.groups.map((g) => group(g, undefined, true))}
                 </GroupSection>
               ) : group(l)))}
+            {/* The follow-ups that wait for the owner, one row each. @req FR:reactor/followups/list.group */}
+            <FollowupsGroup isOpen={ps.open?.[FOLLOWUPS_GROUP] ?? true} onToggle={() => navPatch({ open: { ...ps.open, [FOLLOWUPS_GROUP]: !(ps.open?.[FOLLOWUPS_GROUP] ?? true) } })} open={open} />
           </div>
         </>
       )}

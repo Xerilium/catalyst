@@ -1,6 +1,7 @@
 /**
  * The account route: which source the sign-in token comes from, and a pick of the source. The token never leaves this process.
  */
+import { getToken, type RunGh } from '@xerilium/catalyst-queue/github';
 import { execTool } from './proc';
 import { ActionError } from './actions';
 
@@ -19,15 +20,15 @@ export interface AccountApi { get(): Promise<AccountView>; pick(source: unknown)
 const ORDER: SourceId[] = ['env', 'gh'];
 const LABEL: Record<SourceId, string> = { env: 'GITHUB_TOKEN', gh: 'GitHub CLI' };
 
-/** True when `gh auth token` answers a token. */
-const ghHasToken = () => execTool('gh', ['auth', 'token'], { timeout: 4000 }).then((r) => r.code === 0 && r.out.trim() !== '');
+/** Runs `gh` through the launcher, so it finds the tool where the board does. */
+const runGh: RunGh = (args) => execTool('gh', args, { timeout: 4000 }).then((r) => { if (r.code !== 0) throw new Error('gh failed. Run `gh auth login`.'); return r.out; });
 
 /**
  * @req FR:reactor/github-connection/auth.account
  * @req FR:reactor/github-connection/auth.account.source
  * @req FR:reactor/github-connection/auth.account.private
  */
-export function createAccount({ env, store, hasGh = ghHasToken }: { env: NodeJS.ProcessEnv; store: { refresh(): Promise<unknown> }; hasGh?: () => Promise<boolean> }): AccountApi {
+export function createAccount({ env, store, ghRun = runGh, hasGh = () => getToken({}, ghRun).then(() => true, () => false) }: { env: NodeJS.ProcessEnv; store: { refresh(): Promise<unknown> }; /** Runs `gh`; a test replaces it. */ ghRun?: RunGh; /** True when the board's own lookup finds a `gh` token. */ hasGh?: () => Promise<boolean> }): AccountApi {
   const saved = env.GITHUB_TOKEN;
   let picked: SourceId | 'auto' = 'auto';
   const view = async (): Promise<AccountView> => {

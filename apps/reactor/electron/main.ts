@@ -18,6 +18,9 @@ import { aboutOptions, HELP_LINKS, menuTemplate, OVERLAY_HEIGHT, overlayColors, 
 import { confirmOptions, parseTheme } from './bridge';
 import { parseWindowState, placeWindow, type WindowState } from './windowstate';
 import { createAccount } from '../src/host/account';
+import { loadPty } from '../src/host/driver/executor-cloud-setup';
+import { execTool } from '../src/host/proc';
+import { createSetup, createSetupRoutes, terminalLine } from '../src/host/setup';
 import { createPolicy } from '../src/host/policy';
 import { policyFile } from '../src/host/queue';
 import { readValues } from '../src/host/driver/host';
@@ -178,7 +181,14 @@ async function open() {
   store.setQuiet(() => !sweep.driver.autoOn() && !BrowserWindow.getAllWindows().some((w) => !w.isDestroyed() && w.isFocused()));
   const policy = createPolicy({ appDir: __dirname, env: process.env, store, changed: (c) => sweep.settingsChanged(c) });
   sweep.bindSettings((p) => { policy.put(p); });
-  const host = await startHost({ store, extras: { overlay: (l) => { const pins = pinStore(process.env); for (const key of pins.prune(l)) sweep.driver.record({ key, kind: 'action', action: 'unpin', what: 'Unpinned: PR merged or closed', outcome: 'done' }); assignBots(l); void pruneHandoffs(l).then((keys) => { for (const key of keys) sweep.driver.record({ key, kind: 'action', action: 'assign-back', what: 'Hand-off ended: the PR is no longer with the other person', outcome: 'done' }); }); return withPins(withReactorWork(l, sweep.driver.work()), pins); }, actions, history, log, policy, polling: () => store.polling(), driver: sweep.routes, preflight: sweep.preflight, account: createAccount({ env: process.env, store }), catalyst: createCatalyst({ env: process.env, current: CATALYST_VERSION, held: () => !!store.polling().heldUntil, autopilotLabel: () => autopilotLabelOf(process.env, __dirname) }), commands: createCommands({ checkouts: () => process.env.REACTOR_CHECKOUTS || policy.get().values['queue.checkouts']?.split(',')[0]?.trim() || '' }), install: createInstall({ env: process.env, names: () => policy.get().values['queue.names'] }), refreshPr: (key) => store.refreshPr(key), autopilot: store.autopilot, stateFile: stateFile() }, staticDir: join(__dirname, '..', 'renderer'), secret: randomBytes(32).toString('hex') });
+  const catalystApi = createCatalyst({ env: process.env, current: CATALYST_VERSION, held: () => !!store.polling().heldUntil, autopilotLabel: () => autopilotLabelOf(process.env, __dirname) });
+  // First-run setup: detect, install on one click, and sign in in a terminal. @req FR:reactor/setup/first.@http
+  const setup = createSetup({
+    env: process.env, preflight: sweep.preflight, pty: loadPty(),
+    openApp: async (text) => { const c = terminalLine(process.platform, text); return !!c && (await execTool(c.cmd, c.args, { env: process.env, timeout: 20_000 })).code === 0; },
+    catalystRepos: async () => { const repos = [...new Set((await store.get()).rows.map((r) => r.repo))]; if (!repos.length) return undefined; const v = await catalystApi.get(repos); return repos.filter((r) => { const x = v.repos[r] ?? v.repos[r.toLowerCase()]; return x && !x.catalyst; }); },
+  });
+  const host = await startHost({ store, extras: { overlay: (l) => { const pins = pinStore(process.env); for (const key of pins.prune(l)) sweep.driver.record({ key, kind: 'action', action: 'unpin', what: 'Unpinned: PR merged or closed', outcome: 'done' }); assignBots(l); void pruneHandoffs(l).then((keys) => { for (const key of keys) sweep.driver.record({ key, kind: 'action', action: 'assign-back', what: 'Hand-off ended: the PR is no longer with the other person', outcome: 'done' }); }); return withPins(withReactorWork(l, sweep.driver.work()), pins); }, actions, history, log, policy, polling: () => store.polling(), driver: sweep.routes, preflight: sweep.preflight, account: createAccount({ env: process.env, store }), setup: createSetupRoutes(setup), catalyst: catalystApi, commands: createCommands({ checkouts: () => process.env.REACTOR_CHECKOUTS || policy.get().values['queue.checkouts']?.split(',')[0]?.trim() || '' }), install: createInstall({ env: process.env, names: () => policy.get().values['queue.names'] }), refreshPr: (key) => store.refreshPr(key), autopilot: store.autopilot, stateFile: stateFile() }, staticDir: join(__dirname, '..', 'renderer'), secret: randomBytes(32).toString('hex') });
   const origin = host.origin;
   trusted = origin;
   session.defaultSession.setPermissionRequestHandler((_wc, _permission, done) => done(false));

@@ -1,0 +1,211 @@
+---
+id: reactor/decisions
+title: Reactor Decisions
+description: Shows the structured question of an AI session as an answer panel in the row and the PR strip, posts the answer, and resumes the AI.
+dependencies:
+  - reactor/actions
+  - reactor/board-page
+  - reactor/chat
+  - reactor/github-connection
+  - reactor/queue
+  - reactor/sweep-driver
+---
+
+<!-- markdownlint-disable single-title -->
+
+# Feature: Reactor Decisions
+
+## Purpose
+
+Let the owner answer the question of an AI session in the place where it shows, with the full context, the options, and the consequence of each, and let the AI go on with that answer. The answer is one PR comment, so the PR keeps the record. Reactor never answers for the owner.
+
+## Scenarios
+
+### FR:format: Ask a structured question
+
+AI session needs to end its report with a question in a fixed machine format so that Reactor shows the question with full context and options, not as one truncated line.
+
+- **FR:format.@line** (P1): Interface: the final report of a run, local or cloud, with the line `REACTOR-QUESTION: {summary}` followed by one fenced block that starts <code>```json reactor-question</code>
+  > - @req FR:reactor/sweep-driver/decision.rebase.ask
+  - **FR:format.@line.summary** (P1): The line MUST hold a one-line plain summary, which is the ask tag source and the fallback for a block that fails to read
+- **FR:format.@json** (P1): Interface: the JSON of the block, `FR:$question-set`
+- **FR:format.input** (P1): Question set (@req FR:$question-set) — `version` 1 and one to four questions
+  - **FR:format.input.question** (P1): Each question MUST hold an `id` that is unique in the set, a `header` of at most 24 characters, a `question` of at most 300 characters, and `context` as Markdown of at most 6000 characters
+  - **FR:format.input.options** (P1): Each question MUST hold two to six options with a `label` of at most 60 characters, a one-sentence `description`, a `recommended` flag, and a one-sentence `consequence`
+  - **FR:format.input.flags** (P1): Each question MAY set `multiSelect` and `allowOther`, which default to `false` and `true`
+  - **FR:format.input.links** (P2): Each question MAY hold `links` of `label` and `url`, and Host MUST keep only `https` links
+- **FR:format.parse** (P1): Host MUST read the block of the final report of each finished run into one question set of its PR
+  - **FR:format.parse.bad** (P1): Host MUST fall back to the legacy view (`FR:legacy`) for a block that is not valid, cut at a limit, or has a version it does not know, and MUST write one History note with the reason
+  - **FR:format.parse.recommend** (P2): Host MUST drop the `recommended` mark from every option but the first when a single-select question marks more than one
+  - **FR:format.parse.cut** (P2): Host MUST keep at most four questions, and MUST cut a text over its limit at a word with no ellipsis added to a label
+- **FR:format.raise** (P1): Host MUST raise one Needs decision row (`ai-question`) for each open question set, whose ask tag and word-limited fields come from the summary line
+  > - @req FR:reactor/queue/groups.decision
+- **FR:format.id** (P0): Host MUST give each set a stable id from its PR, run, and normalized summary, and MUST NOT raise it again after a restart or a rerun of the same run
+- **FR:format.private** (P0): Host MUST treat the whole block as untrusted agent text: it MUST NOT run, fetch, or follow anything in it, and MUST NOT load an image from it
+
+### FR:prompt: Tell every session how to ask
+
+Project Maintainer needs every Reactor-run session to ask in the format so that a question never lands as free text.
+
+- **FR:prompt.all** (P1): The prompt of every review, update, resolve, assist, and comment run, on this Mac and in the cloud, MUST tell the agent to ask the owner only through the `REACTOR-QUESTION:` line and block, and never to wait for an answer in the session
+  > - @req FR:reactor/sweep-driver/context.prompt
+- **FR:prompt.rules** (P1): The prompt MUST state the limits of `FR:format.input`, say that one question set per run is the maximum, and say to ask only when no safe default exists
+  - **FR:prompt.rules.recommend** (P1): The prompt MUST ask the agent to mark its recommended option, and to say the consequence of each option in one sentence
+  - **FR:prompt.rules.ask** (P2): The prompt MUST tell the agent to end the run after the question with its work saved, and to treat the answer as a new instruction when the run resumes
+- **FR:prompt.chat** (P2): The startup prompt of a chat session of a PR MUST NOT ask for the format, because the chat shows the question of the agent as it is
+  > - @req FR:reactor/chat/open.session.fresh
+- **FR:prompt.resume** (P1): Host MUST put the answer of the owner, and the question it answers, into the prompt of the run that resumes (`FR:submit.resume`)
+
+### FR:panel: Read the question in full and decide
+
+Project Maintainer needs to read the full context and each option with its consequence in the row and in the PR strip so that the decision needs no PR comment, no log, and no second tab.
+
+- **FR:panel.where** (P1): Page MUST show the same panel in the details of a Needs decision row that holds a question set and in the PR strip of that PR
+  > - @req FR:reactor/board-page/details.content
+  - **FR:panel.where.row** (P1): The row MUST keep its one-line ask tag, and the panel MUST replace the Context, problem, and proposal fields of that row in the details
+  - **FR:panel.where.sync** (P1): The row and the strip MUST share one answer state, so a choice or a draft in one shows in the other at once
+- **FR:panel.content** (P1): Panel MUST show the header, the question, the full context as rendered Markdown, the links, and the answer area of each question
+  - **FR:panel.content.markdown** (P0): Page MUST render Markdown with no raw HTML, no script, no remote image, and no autoplay, and MUST show the host of a link before it opens, outside the pane
+  - **FR:panel.content.long** (P2): Page MUST show a context over 12 lines cut with `Show more` and the first lines kept, and MUST keep the page scroll position
+  - **FR:panel.content.ask** (P2): Panel MUST show the age of the question and the run that asked
+- **FR:panel.options** (P1): Panel MUST show each option as a card with its label, description, and consequence, and MUST mark the recommended option with `Recommended` as text and an icon
+  > - Single-select shows a radio group, multi-select a checkbox group
+  - **FR:panel.options.none** (P1): Panel MUST preselect no option, including the recommended one
+  - **FR:panel.options.other** (P1): Panel MUST show `Other` with a text field when `allowOther` holds, and the text MUST count as an answer when it is not empty
+  - **FR:panel.options.note** (P2): Panel MUST offer one optional note per question that Host adds to the answer whatever option is chosen
+  - **FR:panel.options.multi** (P1): A multi-select question MUST accept zero, one, or many options, and MUST need at least one option or an `Other` text to count as answered
+- **FR:panel.progress** (P1): For a set of more than one question, Panel MUST show one step per question with its answered state and the count, and MUST let the owner move between steps in any order
+- **FR:panel.review** (P2): Panel MUST show a summary of every answer before Submit for a set of more than one question
+- **FR:panel.discuss** (P1): Panel MUST offer `Discuss with the agent`, which opens the chat of the PR (`FR:reactor/chat/open`) on the session that asked, with the question and its options as a draft the owner sends, and MUST send nothing by itself
+  > - @req FR:reactor/chat/open.entry
+  - **FR:panel.discuss.cloud** (P1): For a cloud run, Panel MUST say in one sentence that the run has no chat in Reactor, and MUST keep the answer path
+  - **FR:panel.discuss.back** (P2): Panel MUST keep every choice and note while the owner talks in the chat, and MUST show them again when the owner returns
+- **FR:panel.answered** (P1): After a submit, Panel MUST show the answer read-only with its time and a link to the comment, and the row MUST leave Needs decision on the next read
+  > - @req FR:reactor/queue/overlay.answered
+- **FR:panel.dismiss** (P2): Panel MUST offer `Dismiss`, which closes the set with no comment and no run, and MUST ask once to confirm
+
+### FR:use: Answer by keyboard
+
+Project Maintainer needs the panel to work by keyboard and by screen reader so that triage never needs a mouse.
+
+- **FR:use.focus** (P1): The panel MUST be reachable by `Tab`, and Space and Right on the row MUST move the focus into the panel of a row that holds a question
+  > - @req FR:reactor/board-page/keys.details
+- **FR:use.keys** (P1): While the focus is in the panel and no text field has it, a digit from 1 to 6 MUST choose the option of that number, `o` MUST focus `Other`, `n` MUST focus the note, `d` MUST start `Discuss with the agent`, and `Esc` MUST return the focus to the row
+  - **FR:use.keys.move** (P1): Up and Down MUST move between options, Space MUST choose or clear one, and `[` and `]` MUST move between the questions of a set
+  - **FR:use.keys.submit** (P1): `Cmd+Enter` or `Ctrl+Enter` MUST submit, and MUST do nothing while a question is unanswered
+- **FR:use.next** (P2): `n` with the focus on the board MUST jump to the next row that waits on a question, and Panel MUST offer `Next decision` after a submit
+- **FR:use.aria** (P1): Panel MUST use a `radiogroup` or a group of checkboxes with a label for each question, name the recommended option and the answered state as text, and announce a submit, an error, and a stale question in a polite live region
+  - **FR:use.aria.contrast** (P2): Panel MUST keep every text at a contrast of 4.5 to 1 in both looks, and MUST NOT carry a meaning in color alone
+  - **FR:use.aria.motion** (P3): Panel MUST show no motion when the system asks for reduced motion
+
+### FR:submit: Submit the answer and resume the AI
+
+Project Maintainer needs one Submit to post the answer on the PR and send the AI on with it so that nothing is copied by hand.
+
+- **FR:submit.@http** (P1): Interface: HTTP on the loopback address
+  - **FR:submit.@http.view** (P1): `GET /api/decisions/{id}` answers `FR:$question-set` with the state, the draft, and the stale flag
+  - **FR:submit.@http.draft** (P1): `PUT /api/decisions/{id}/draft {answers}` saves the draft
+  - **FR:submit.@http.answer** (P1): `POST /api/decisions/{id}/answer {answers, version}` posts the answer and resumes the AI
+  - **FR:submit.@http.again** (P2): `POST /api/decisions/{id}/ask-again` runs the AI on the PR again so it asks on the current state
+  - **FR:submit.@http.dismiss** (P2): `POST /api/decisions/{id}/dismiss` closes the set
+- **FR:submit.input** (P1): Answers (@req FR:$answer[]) — one for each question, from the owner only
+- **FR:submit.validate** (P1): Host MUST reject a submit with an unanswered question, an option that the question does not hold, or a text over 4000 characters, and Page MUST keep every choice
+- **FR:submit.comment** (P0): Host MUST post one PR comment that starts with the Reactor prefix, names each question and its answer and note, and ends with the hidden marker `<!-- reactor-answer:{id} -->`
+  > - @req FR:reactor/sweep-driver/context.comment.prefix
+  - **FR:submit.comment.text** (P1): The comment MUST read as plain Markdown to a person, with the label of each chosen option and the text of `Other`, and MUST hold no other text of the agent
+  - **FR:submit.comment.once** (P0): Host MUST post one comment for one set, and a second submit of the same id MUST find the first comment and post none
+  - **FR:submit.comment.fail** (P1): When the post fails, Host MUST post nothing, resume nothing, keep the draft, and Page MUST show the plain cause with `Try again`
+- **FR:submit.resume** (P1): Host MUST queue a run that resumes the session that asked, or a fresh one with the PR context when the session is gone, and the prompt MUST hold the question and the answer
+  > - @req FR:reactor/sweep-driver/run.comment
+  - **FR:submit.resume.rest** (P1): The run MUST follow the same guard and capacity rules as any run, and a held run MUST show as `Queued` in the panel
+  - **FR:submit.resume.again** (P1): When the AI asks a second question set on the same PR, Host MUST raise it as a new set and MUST keep the answered one in History
+- **FR:submit.history** (P1): Host MUST write one History entry for a raise, a submit, a dismiss, and a stale close, with the PR, the header of each question, and the outcome
+  - **FR:submit.history.answer** (P2): The entry of a submit MUST carry the chosen labels and a link to the comment
+- **FR:submit.output** (P1): Result `{posted: true, commentUrl, run}`
+
+### FR:draft: Keep my answer until I submit it
+
+Project Maintainer needs half an answer to survive a refresh, a restart, and a trip to the chat so that no thinking is lost.
+
+- **FR:draft.save** (P1): Host MUST save the draft of a set on each change, at most 400 ms later, in `~/.xe/reactor/decisions.json` written atomically
+  > - @req FR:reactor/board-page/act.comment.draft
+- **FR:draft.restore** (P1): Page MUST reopen a row with a draft in its panel, with every choice, `Other` text, and note, after a refresh or a restart
+- **FR:draft.drop** (P1): Host MUST discard the draft on a submit and on a dismiss, and MUST keep it when a submit fails
+- **FR:draft.private** (P1): Host MUST keep no token in the file, and MUST drop the sets and drafts of a closed or merged PR after 30 days
+
+### FR:legacy: Show a free-text question well
+
+Project Maintainer needs a question with no block, such as one of an older run, to read well and still be answerable.
+
+- **FR:legacy.render** (P1): Page MUST render the text of a question with no valid block as Markdown with the same rules as `FR:panel.content.markdown`, and MUST show it in full
+- **FR:legacy.options** (P2): Host MUST detect lettered or numbered choices, such as `A)`, `(B)`, `1.`, or `Option C:`, in the text as options with a label and no consequence, and MUST show them as cards on a best-effort basis
+  - **FR:legacy.options.recommend** (P2): Host MUST mark the option that a phrase such as `I recommend A` names as recommended
+  - **FR:legacy.options.none** (P1): When Host detects fewer than two options, Page MUST show the text and one answer field only
+- **FR:legacy.answer** (P1): Page MUST offer the answer field, and the post of `FR:submit` MUST name the chosen option letter and label with the text of the owner
+  - **FR:legacy.answer.free** (P1): An answer by comment on the PR outside Reactor MUST still count, and Host MUST mark the set answered when a comment of the owner follows the question
+- **FR:legacy.resolve** (P2): A question of a resolve session (`FR:reactor/sweep-driver/decision.rebase.ask`) MUST use the same views
+
+### FR:stale: Handle a question the PR outgrew
+
+Project Maintainer needs to know when a question no longer matches the PR so that the answer never goes to a changed problem.
+
+- **FR:stale.detect** (P1): Host MUST mark a set stale when the head of its PR changed, the PR closed or merged, or a later run reported on the PR after the question
+  - **FR:stale.detect.read** (P2): Host MUST mark a set that an owner comment already answered (`FR:legacy.answer.free`) as answered, not stale
+- **FR:stale.panel** (P1): Panel MUST say `This PR changed since the AI asked`, keep the question readable, and offer `Answer anyway`, `Ask again`, and `Dismiss`
+  - **FR:stale.panel.again** (P1): `Ask again` MUST run the AI on the PR again, MUST close the set as stale, and MUST keep the draft text in the History entry
+  - **FR:stale.panel.anyway** (P1): `Answer anyway` MUST post the answer with the line `Answered against an older head of the PR` in the comment
+- **FR:stale.closed** (P1): Host MUST close the set of a closed or merged PR as stale with no comment and no run, and MUST write one History entry
+- **FR:stale.never** (P0): Host MUST NOT resume a run from a stale set without an owner click
+
+### FR:many: Work through several pending questions
+
+Project Maintainer needs to move through every pending question in order so that the decisions of a day are one pass.
+
+- **FR:many.order** (P2): Page MUST order the question rows of the group by age, oldest first, within the order of `FR:reactor/queue/groups.sort.repo`
+- **FR:many.count** (P2): Page MUST show the count of pending questions in the Needs decision group title and in the PR strip
+- **FR:many.one** (P1): A PR MUST hold at most one open question set; a new set from a later run MUST close the older one as `Replaced` with a History entry
+- **FR:many.next** (P2): After a submit, Panel MUST offer `Next decision`, which opens the panel of the next question and keeps the focus in it
+
+## Non-Functional Requirements
+
+- **NFR:safe** (P0): Host MUST NOT post, answer, or resume for the owner without a submit click or `Cmd+Enter` of the owner
+- **NFR:render** (P2): Page MUST show the panel for a set within 200 ms of the open of its row
+- **NFR:test** (P1): A test MUST run no real session, no GitHub call, and no network
+
+## Data Model
+
+### FR:$question-set: Question set
+
+- **FR:$question-set** (P1): **`QuestionSet`** — The question of one run, as the AI emits it.
+  - `version` (number) — `1`
+  - `questions` (Question[]) — One to four
+  - Host adds `id` (string), `repo` and `pr` (string, number), `run` (string), `head` (string), `state` (string: `open`, `answered`, `stale`, `dismissed`, `replaced`), `asked` (string, time), `legacy` (boolean)
+- **FR:$question** (P1): **`Question`**
+  - `id` (string) — Unique in the set
+  - `header` (string) — At most 24 characters
+  - `question` (string) — At most 300 characters
+  - `context` (string, optional) — Markdown, at most 6000 characters
+  - `options` (Option[]) — Two to six
+  - `multiSelect` (boolean) — Default `false`
+  - `allowOther` (boolean) — Default `true`
+  - `links` (object[], optional) — `label` and `url`
+- **FR:$option** (P1): **`Option`**
+  - `label` (string) — At most 60 characters
+  - `description` (string)
+  - `recommended` (boolean, optional)
+  - `consequence` (string, optional)
+- **FR:$answer** (P1): **`Answer`**
+  - `question` (string) — The id of the question
+  - `options` (string[]) — The chosen labels
+  - `other` (string, optional)
+  - `note` (string, optional)
+
+## Architecture Constraints
+
+- Host reads and writes the sets, the drafts, and the answers; Page holds no state of its own beyond the open panel
+- The format is versioned, and a reader ignores fields it does not know
+- Only the comment that Submit posts reaches the AI as an answer
+
+## External Dependencies
+
+- GitHub CLI (`gh`), Claude Code, and the Catalyst actions that run the reviews and updates

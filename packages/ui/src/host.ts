@@ -212,10 +212,32 @@ export interface QueueHost {
   cloudSetupResize?(repo: string, cols: number, rows: number): Promise<void>;
   /** Stops the setup of a repo. */
   stopCloudSetup?(repo: string): Promise<void>;
+  /** The setup items and their states. @req FR:reactor/setup/first.@http */
+  setup?(): Promise<SetupView>;
+  setupRecheck?(): Promise<SetupView>;
+  setupSkip?(id: SetupId, on: boolean): Promise<SetupView>;
+  /** Starts one install, only on a click. */
+  setupInstall?(id: SetupId, via?: 'npm'): Promise<SetupView>;
+  /** Starts one sign-in in the terminal, only on a click. */
+  setupSignin?(id: SetupId): Promise<SetupView>;
+  setupStop?(id: SetupId): Promise<void>;
+  setupStep?(id: SetupId): Promise<void>;
+  /** Calls `fn` with the terminal output of a row. Returns the unsubscribe. */
+  onSetupOut?(id: SetupId, fn: (data: string) => void): () => void;
+  setupInput?(id: SetupId, data: string): Promise<void>;
+  setupResize?(id: SetupId, cols: number, rows: number): Promise<void>;
   /** Posts to a route the host named, such as the action of a notice or a choice of a setup prompt, and answers its JSON. @req FR:reactor/board-page/notify.action */
   post?(path: string, body?: Record<string, unknown>): Promise<Record<string, unknown>>;
   /** The details of a host notice by its id, or undefined when it is gone. @req FR:reactor/board-page/notify.details */
   noticeDetail?(id: string): Promise<import('./driver').NoticeDetail | undefined>;
+  /** The follow-ups: separate work a session found or the owner named. @req FR:reactor/followups/list */
+  followups?(): Promise<import('@xerilium/catalyst-queue/followups').Followup[]>;
+  /** Starts, dismisses, or edits one follow-up; rejects with the host's plain message. @req FR:reactor/followups/list.start */
+  followupAct?(id: string, act: 'start' | 'dismiss' | 'edit', body?: { brief?: string }): Promise<void>;
+  /** The repos the Comment box offers for a PR, and the Catalyst repo. @req FR:reactor/followups/own.option.repos */
+  followupOptions?(key: string): Promise<{ repos: string[]; catalyst?: string }>;
+  /** Posts the comment and starts a fresh follow-up session, with no approval. A match answers `match` and starts nothing. @req FR:reactor/followups/own.start */
+  startFollowup?(input: { key: string; repo: string; kind: string; text: string; anyway?: boolean }): Promise<{ ok: true } | { ok: false; message: string; match?: import('@xerilium/catalyst-queue/followups').Followup }>;
 }
 
 /** The last cloud check of a repo. Mirrors the host. @req FR:reactor/sweep-driver/cloud.validate.keep */
@@ -227,3 +249,14 @@ export interface CloudView { repos: Record<string, RepoCloudCheck>; waiting: str
 export type CloudSetupCause = 'no-network' | 'no-access' | 'folder-exists' | 'disk' | 'declined' | 'no-answer' | 'no-claude' | 'timeout' | 'signed-out' | 'no-pr' | 'usage';
 export interface CloudSetupState { repo: string; step: 'copy' | 'trust' | 'check' | 'done' | 'fail'; terminal?: 'panel' | 'app' | 'none'; dir?: string; reason?: string; /** The typed cause of a failure; an older host leaves it out. */ cause?: CloudSetupCause; check?: RepoCloudCheck }
 export type CloudSetupEvent = { type: 'out'; data: string } | { type: 'state'; state: CloudSetupState };
+
+/** One item of the setup check. Mirrors the host. @req FR:reactor/setup/$item */
+export type SetupId = 'git' | 'node' | 'gh' | 'claude' | 'github-auth' | 'claude-auth' | 'catalyst';
+export interface SetupItem {
+  id: SetupId; state: 'ready' | 'missing' | 'needs-signin' | 'checking' | 'skipped' | 'blocked'; actual: 'ready' | 'missing' | 'needs-signin' | 'checking' | 'blocked';
+  version?: string; needs: SetupId[]; purpose: 'board' | 'ai' | 'catalyst';
+  install?: { command: string; source: string; channel: string; page?: string; channelMissing?: 'brew' | 'winget' };
+  reason: string; hold?: SetupId | 'offline'; repos?: string[]; skipped: boolean; via?: string; expired?: boolean;
+  session?: { kind: 'install' | 'signin'; terminal: 'panel' | 'app' | 'none'; command: string; failed?: string };
+}
+export interface SetupView { platform: string; offline: boolean; items: SetupItem[]; ready: number; done: boolean; step?: SetupId; lastPass?: string }

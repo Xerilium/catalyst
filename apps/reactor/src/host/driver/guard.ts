@@ -54,11 +54,15 @@ export function checkCommand(command: string, script: (name: string) => string |
  * Why a file change is refused, or undefined: a path outside the folder of the run.
  * @req FR:reactor/sweep-driver/switch.worktree
  */
-export function checkPath(file: string, cwd: string): string | undefined {
+// @req FR:reactor/sweep-driver/switch.memory
+export function checkPath(file: string, cwd: string, home: string = (typeof process !== 'undefined' && (process.env.HOME || process.env.USERPROFILE)) || ''): string | undefined {
   const norm = (p: string) => p.replace(/\\/g, '/').replace(/\/+$/, '');
   const abs = (p: string) => { const q = norm(p); const parts: string[] = []; for (const s of (/^([a-zA-Z]:)?\//.test(q) ? q : norm(cwd) + '/' + q).split('/')) { if (s === '..') parts.pop(); else if (s && s !== '.') parts.push(s); } return (/^\//.test(q) || !/^[a-zA-Z]:/.test(q) ? '/' : '') + parts.join('/'); };
   const f = abs(file);
   const root = abs(cwd);
+  // The memory folder Claude Code keeps for this folder is the session's own state, never a step to refuse.
+  const own = home ? abs(norm(home) + '/.claude/projects/' + root.replace(/[^A-Za-z0-9]/g, '-')) : '';
+  if (own && (f === own || f.startsWith(own + '/'))) return undefined;
   return f === root || f.startsWith(root + '/') ? undefined : 'A run MUST NOT change a file outside its working folder.';
 }
 

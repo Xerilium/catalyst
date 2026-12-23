@@ -34,7 +34,7 @@ export function Inline({ text, open }: { text: string; open: Open }) {
 }
 
 interface Item { text: string; ordered: boolean; kids: Item[] }
-const BULLET = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/;
+const BULLET = /^(\s*)([-*+]|\d+[.)]|[A-Da-d]\))\s+(.*)$/;
 
 /** Lists by indent: an item with a deeper indent is a sub-item of the one above. */
 function lists(lines: string[]): Item[] {

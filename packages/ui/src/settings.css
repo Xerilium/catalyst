@@ -406,3 +406,12 @@ td[data-status=failed] .rx-gave, td[data-status=timeout] .rx-gave { color: inher
 .fui-DialogActions { flex-direction: row; flex-wrap: nowrap; justify-content: flex-end; }
 .fui-DialogActions .fui-Button { flex: none; white-space: nowrap; }
 .fui-DialogBody code, .fui-DialogContent code { white-space: nowrap; }
+
+/* The setup dialog: the rows of the setup check. @req FR:reactor/setup/walk.dialog */
+.rx-setupall .rx-steps li { padding-block: var(--gen-space-m); }
+.rx-setupall .rx-steps li:not(:last-child)::after { display: none; }
+.rx-sstate { font-size: var(--gen-type-caption1-size); font-weight: var(--gen-type-weight-regular); }
+.rx-sact { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gen-space-s); margin-top: var(--gen-space-s); }
+.rx-sconseq { font-size: var(--gen-type-caption1-size); }
+.rx-setup-count { margin: 0 0 var(--gen-space-m); }
+.rx-stepd[data-fail] { color: var(--gen-color-status-error-fg); }

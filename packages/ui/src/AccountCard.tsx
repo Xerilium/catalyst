@@ -52,7 +52,7 @@ export function AccountCard({ host, user, onDone }: { host: QueueHost; user: str
               <MenuPopover>
                 <MenuList>
                   <MenuItem icon={<PersonSwap16Regular />} disabled={!pane} title={none} onClick={() => { pane?.command({ type: 'signin' }); onDone(); }}>{S.sAcctSwitch}</MenuItem>
-                  <MenuItem icon={<ArrowExit16Regular />} disabled={!pane} title={source ? t('sAcctOutNote', { source: source.label }) : none} onClick={() => pane?.command({ type: 'clear' })}>{S.sAcctOut}</MenuItem>
+                  <MenuItem icon={<ArrowExit16Regular />} disabled={!pane || !source} title={source ? t('sAcctOutNote', { source: source.label }) : pane ? S.sAcctOutNone : none} onClick={() => pane?.command({ type: 'clear' })}>{S.sAcctOut}</MenuItem>
                   {acct && (
                     <>
                       <MenuDivider />

@@ -38,4 +38,16 @@ describe('account', () => {
   it('refuses a source that holds no token', async () => {
     await expect(make({}, true).account.pick('env')).rejects.toThrow(/GITHUB_TOKEN is empty/);
   });
+  // @req FR:reactor/github-connection/auth.account
+  it('reads the GitHub CLI with the same lookup as the board, so Settings and the board agree', async () => {
+    const asked: string[][] = [];
+    const store = { refresh: vi.fn(async () => undefined) };
+    const signed = createAccount({ env: {}, store, ghRun: async (a) => { asked.push(a); return 'tok\n'; } });
+    expect((await signed.get()).source).toBe('gh');
+    expect(asked).toEqual([['auth', 'token']]);
+    const out = createAccount({ env: {}, store, ghRun: async () => { throw new Error('gh failed'); } });
+    expect((await out.get()).source).toBeNull();
+    const empty = createAccount({ env: {}, store, ghRun: async () => '  ' });
+    expect((await empty.get()).source).toBeNull();
+  });
 });

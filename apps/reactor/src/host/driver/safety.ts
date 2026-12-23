@@ -90,6 +90,7 @@ export function contextLines(w: Work): string[] {
  * @req FR:reactor/sweep-driver/run.trailer
  */
 import { verdictInstruction } from '../verdicts';
+import { FOLLOWUP_PROMPT } from '@xerilium/catalyst-queue/followups';
 export function buildPrompt(w: Work): string {
   const task = taskOf(w);
   return [
@@ -100,12 +101,14 @@ export function buildPrompt(w: Work): string {
     `Work only on ${w.key}, in your own working folder.`,
     'You MUST NOT merge the PR by hand, mark it Ready, or add or remove any label (Autopilot, Ready, and "Needs: Review" included). Do not push to main.',
     // A resolve run leaves the push to Reactor, which checks the rebase first. @req FR:reactor/sweep-driver/prep.resolve.verify
-    ...(w.resolve ? [] : ['You may push the PR branch with --force-with-lease after a rebase, and never with a plain --force.']),
+    ...(w.resolve || w.followup ? [] : ['You may push the PR branch with --force-with-lease after a rebase, and never with a plain --force.']),
     // @req FR:reactor/sweep-driver/wip.prompt
     'Reactor manages the WIP label. Do not add or remove it; skip any WIP step.',
     `End each commit message you write with this trailer line: ${REACTOR_TRAILER}. When a Catalyst playbook adds a plain "Co-authored-by: Catalyst AI" line, put this line in its place, so the commit has one.`,
     'Reactor takes every merge step itself. When you finish, stop and say what you did in a few lines.',
     'End your report with the headings Decisions, Open threads, and Follow-ups, each with a bullet list or "None". Reactor saves them to the PR context.',
+    // Separate work goes to Reactor as a line, never to a PR comment. @req FR:reactor/followups/report.line
+    ...(w.steps ? [] : [FOLLOWUP_PROMPT]),
     ...(w.kind === 'review' ? [verdictInstruction()] : []),
   ].join('\n');
 }
@@ -136,11 +139,29 @@ export function resolveTask(files: string[], _push: boolean, answer?: string): s
     'Run `git fetch origin`, then `git rebase origin/<base>` (the base branch of the PR) in this working folder, and resolve each conflict so that both sides keep their intent. Continue the rebase with `git add` and `git rebase --continue` until it ends clean. Then run the repo\'s own build and tests, and fix what the rebase broke, in new commits.',
     'Do not push, and do not leave a rebase half done or a change uncommitted: Reactor checks that a fresh rebase is clean, pushes the result when the repo allows it, and keeps this folder as it is when it does not.',
     ...(answer ? [`The owner answered your earlier question: "${answer}". Apply that answer.`] : []),
-    'If a conflict cannot be resolved with certainty, run `git rebase --abort`. If only a choice of the owner settles it, end your report with one line: `REACTOR-QUESTION: <file>; <option A>; <option B>; I recommend <A or B> because <reason>. Which one?`. Otherwise say which file and why.',
+    'If a conflict cannot be resolved with certainty, run `git rebase --abort`. If only a choice of the owner settles it, ask with the `REACTOR-QUESTION:` line and block below, naming the file and each option. Otherwise say which file and why.',
   ].join('\n');
 }
 
+/**
+ * How a run asks the owner: one line and one block at the end of its report, never a wait in the session.
+ * Reactor's own run prompt carries it; no Catalyst resource changes.
+ * @req FR:reactor/decisions/prompt.all
+ * @req FR:reactor/decisions/prompt.rules
+ */
+export const QUESTION_RULES = [
+  'Ask the owner only when no safe default exists, and never wait for an answer in this session. Save your work, then end your report with one line `REACTOR-QUESTION: <one-line summary>` and one fenced block that starts with ```json reactor-question.',
+  'The block holds {"version":1,"questions":[...]} with one to four questions at most, and one question set for the whole run. Each question has: id (unique), header (at most 24 characters), question (at most 300), context (Markdown, at most 6000), options (two to six), and optional multiSelect, allowOther, and links (https only).',
+  'Each option has: label (at most 60 characters), description (one sentence), recommended (true for the one you recommend), and consequence (one sentence on what happens if the owner picks it).',
+  'The owner answers with one PR comment. Treat that answer as a new instruction when your run resumes.',
+].join('\n');
+
 export function taskOf(w: Work): string {
+  const task = taskBody(w);
+  return w.task || w.steps || w.fixCatalyst ? task : `${task}\n${QUESTION_RULES}`;
+}
+
+function taskBody(w: Work): string {
   return w.task ? w.task : w.steps ? stepsTask() : w.fixCatalyst ? REPLACE_CATALYST_TASK : w.resolve ? resolveTask(w.resolve, !!w.resolvePush, w.answer) : w.command?.trim()
     ? w.command
     : w.kind === 'assist' || w.kind === 'comment'

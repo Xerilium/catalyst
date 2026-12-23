@@ -103,11 +103,11 @@ describe('groups', () => {
    * @req FR:reactor/queue/groups.decision.items
    * @req FR:reactor/queue/overlay.fields.words
    */
-  it('caps the decision fields and items at their word limits', () => {
+  it('keeps the decision context, problem, and proposal whole and caps its items', () => {
     const p = other({ requested: ['owner'] });
     const long = Array.from({ length: 30 }, (_, i) => `w${i}`).join(' ');
     const d = buildQueue([p], ctx({ reports: rep(p, { verdict: 'escalate', state: 'x', context: long, problem: long, proposal: long, items: [long] }) }), none).rows[0]!.detail!;
-    for (const f of [d.context, d.problem, d.proposal]) expect(f!.replace('…', '').trim().split(/\s+/).length).toBeLessThanOrEqual(20);
+    for (const f of [d.context, d.problem, d.proposal]) expect(f).toBe(long);
     expect(d.items![0]!.replace('…', '').trim().split(/\s+/).length).toBeLessThanOrEqual(10);
   });
   // @req FR:reactor/queue/groups.review.blocker
@@ -642,5 +642,17 @@ describe('mine and applied labels', () => {
     expect(theirs.mine).toBeUndefined();
     expect(theirs.applied).toEqual(['live']);
     expect(buildQueue([pr({ labels: ['bug'] })], ctx(), none).rows[0]!.detail?.applied).toBeUndefined();
+  });
+});
+
+describe('decision text', () => {
+  // @req FR:reactor/queue/overlay.full
+  it('keeps the whole problem and context of a decision, with its line breaks, while the ask stays short', () => {
+    const p = pr();
+    const problem = `The AI cannot resolve the rebase without a choice of yours. Which side wins for the whole branch?\nA) collapse the two migrations into one and drop the older file\nB) keep both and rename the newer one\nC) stop and let you do it by hand`;
+    const row = buildQueue([p], ctx({ reports: new Map([[p.url.toLowerCase(), { owner: 'me', state: 'escalated', verdict: 'escalate', group: 'decision', ask: 'Which side wins?', tag: 'Decide', problem, context: problem, pinned: true }]]) }), none).rows[0]!;
+    expect(row.detail?.problem).toBe(problem);
+    expect(row.detail?.context).toBe(problem);
+    expect(row.detail?.problem).not.toMatch(/…/);
   });
 });

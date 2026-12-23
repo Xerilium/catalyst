@@ -58,6 +58,8 @@ export interface Work {
   resolvePush?: boolean;
   /** The kind of the original action of a resolve run: it works in that action's folder, so the resolved branch is the one the rerun sees. @req FR:reactor/sweep-driver/prep.resolve.keep */
   folderKind?: Work['kind'];
+  /** The id of the follow-up this run starts: a fresh session in the target repo, never on a PR. @req FR:reactor/followups/start.session */
+  followup?: string;
   /** The rerun of an action after a resolve run that kept the resolved branch in its folder: the folder is not reset to the PR head. @req FR:reactor/sweep-driver/prep.resolve.keep */
   resolved?: boolean;
 }
@@ -256,7 +258,7 @@ export function savedSession(env: NodeJS.ProcessEnv = process.env): (id: string,
  * The worktree name of a run: one path for each PR and action kind, so a later run works where Claude Code saved its session; a status update gets its own.
  * @req FR:reactor/sweep-driver/run.worktree.stable
  */
-export const stableFolder = (w: Work): string => (w.kind === 'update-status' ? `${w.id.replace(/[^\w-]/g, '_').slice(-60)}-${Date.now().toString(36)}` : `${w.key.replace(/[^\w-]/g, '_')}-${w.folderKind ?? w.kind}`);
+export const stableFolder = (w: Work): string => (w.followup ? `followup-${w.followup.replace(/[^\w-]/g, '_')}` : w.kind === 'update-status' ? `${w.id.replace(/[^\w-]/g, '_').slice(-60)}-${Date.now().toString(36)}` : `${w.key.replace(/[^\w-]/g, '_')}-${w.folderKind ?? w.kind}`);
 
 /** The action whose model and effort a run takes: a resolve run takes the sweep's, not the one of its own assist kind. @req FR:reactor/sweep-driver/settings.card.model */
 export const agentKindOf = (w: Pick<Work, 'kind' | 'resolve'>): string => (w.resolve ? 'sweep' : w.kind);

@@ -43,6 +43,8 @@
     "./commands": "./src/commands.ts",
     "./versions": "./src/versions.ts",
     "./policy": "./src/policy.ts",
-    "./settings": "./src/settings.ts"
+    "./settings": "./src/settings.ts",
+    "./followups": "./src/followups.ts",
+    "./question": "./src/question.ts"
   }
 }

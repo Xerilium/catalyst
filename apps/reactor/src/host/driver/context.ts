@@ -23,6 +23,8 @@ const MAX_REPORT = 4000;
 /** The line that ends the context comment of a cloud run. */
 const RUN_LINE = /^\s*reactor-run:\S+\s*$/m;
 
+/** The start of each line of the Follow-ups section that Reactor writes for a follow-up. @req FR:reactor/followups/report.context */
+export const FOLLOWUP_LINE = '[Follow-up ';
 export const EMPTY_CONTEXT: PrContext = { decisions: [], threads: [], lastReport: '', followups: [] };
 
 /** The comment text of a context. @req FR:reactor/sweep-driver/context.comment */
@@ -98,7 +100,8 @@ export function mergeReport(old: PrContext, report: string, sessionId?: string):
     decisions: uniq([...old.decisions, ...(r.decisions ?? [])]),
     threads: (r.threads ?? old.threads).slice(0, MAX_ITEMS),
     lastReport: report.replace(/^\s*reactor-run:\S+\s*$/m, '').trim().slice(0, MAX_REPORT),
-    followups: (r.followups ?? old.followups).slice(0, MAX_ITEMS),
+    // The lines Reactor wrote for its follow-ups stay when the report names its own list. @req FR:reactor/followups/report.context
+    followups: [...old.followups.filter((x) => x.startsWith(FOLLOWUP_LINE)), ...(r.followups ?? old.followups).filter((x) => !x.startsWith(FOLLOWUP_LINE))].slice(0, MAX_ITEMS),
     ...(sid ? { sessionId: sid } : {}),
   };
 }
@@ -112,6 +115,8 @@ export interface ContextStore {
   close(key: string): Promise<boolean>;
   /** The PRs with a cached context. @req FR:reactor/sweep-driver/context.clean */
   keys(): string[];
+  /** Replaces the lines Reactor wrote in the Follow-ups section; the lines of the agent stay. @req FR:reactor/followups/report.context */
+  setFollowups?(key: string, lines: string[]): Promise<void>;
 }
 
 type CommentIo = Pick<GitHubWriter, 'findComment' | 'putComment'>;
@@ -170,6 +175,19 @@ export function createContextStore({
       try { write(cacheOf(p), body); } catch { /* the comment stays the source */ }
       await (await writer()).putComment(`${p.owner}/${p.repo}`, p.n, CONTEXT_MARKER, body);
       return next;
+    },
+    async setFollowups(key, lines) {
+      const p = partsOf(key);
+      if (!p) return;
+      const old = read(cacheOf(p)) ?? (await fromComment(p).catch(() => undefined));
+      const c = old !== undefined ? parseContext(old) : EMPTY_CONTEXT;
+      if (c.closed) return;
+      const ours = (x: string) => x.startsWith(FOLLOWUP_LINE);
+      const next = { ...c, followups: [...c.followups.filter((x) => !ours(x)), ...lines].slice(0, MAX_ITEMS) };
+      const line = old !== undefined ? RUN_LINE.exec(old)?.[0] : undefined;
+      const body = `${renderContext(next)}${line ? `\n\n${line.trim()}` : ''}`;
+      try { write(cacheOf(p), body); } catch { /* the comment stays the source */ }
+      await (await writer()).putComment(`${p.owner}/${p.repo}`, p.n, CONTEXT_MARKER, body);
     },
     async close(key) {
       const p = partsOf(key);

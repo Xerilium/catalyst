@@ -5,6 +5,7 @@
  */
 import { readFileSync } from 'node:fs';
 import type { PrReport } from '@xerilium/catalyst-queue/schema';
+import type { Answer, QuestionSet } from '@xerilium/catalyst-queue/question';
 import { writeAtomic } from './actions';
 import { reactorPath } from './userdir';
 
@@ -29,6 +30,8 @@ export interface Decision {
   tag: string;
   /** The owner acked it: a run that replaces the package works on it now. */
   answered?: boolean;
+  /** The structured question of the AI, with its state and draft. @req FR:reactor/decisions/format.raise */
+  set?: QuestionSet;
 }
 
 export interface Decisions {
@@ -38,6 +41,12 @@ export interface Decisions {
   open(key: string): Decision | undefined;
   /** The owner acked it: the row leaves Needs decision while the run works. */
   answer(key: string): void;
+  /** The set with this id, and its PR key. @req FR:reactor/decisions/submit.@http.view */
+  byId(id: string): { key: string; set: QuestionSet } | undefined;
+  /** Saves the draft of a set. @req FR:reactor/decisions/draft.save */
+  draft(id: string, answers: Answer[]): boolean;
+  /** Closes a set with a state, and the comment of an answer. */
+  close(id: string, state: 'answered' | 'dismissed', commentUrl?: string): boolean;
   /** The run failed: the decision waits for the owner again. */
   reopen(key: string): void;
   /** The run replaced the package: the decision is gone. */
@@ -69,9 +78,14 @@ export function createDecisions({ file, now = () => new Date() }: { file?: strin
   return {
     raise(d) {
       const had = items.get(lc(d.key));
-      items.set(lc(d.key), { ...d, at: had?.at ?? now().toISOString(), ...(had?.answered ? { answered: true } : {}) });
+      // The same set keeps its draft and state; a new set replaces the older one. @req FR:reactor/decisions/many.one
+      const keep = had?.set && d.set && had.set.id === d.set.id ? { set: had.set } : {};
+      items.set(lc(d.key), { ...d, ...keep, at: had?.at ?? now().toISOString(), ...(had?.answered && (!d.set || keep.set) ? { answered: true } : {}) });
       save();
     },
+    byId(id) { for (const d of items.values()) if (d.set?.id === id) return { key: d.key, set: d.set }; return undefined; },
+    draft(id, answers) { for (const d of items.values()) if (d.set?.id === id) { items.set(lc(d.key), { ...d, set: { ...d.set, draft: answers } }); save(); return true; } return false; },
+    close(id, state, commentUrl) { for (const d of items.values()) if (d.set?.id === id) { items.set(lc(d.key), { ...d, answered: true, set: { ...d.set, state, answeredAt: now().toISOString(), ...(commentUrl ? { commentUrl } : {}), draft: undefined } }); save(); return true; } return false; },
     open: (key) => { const d = items.get(lc(key)); return d && !d.answered ? d : undefined; },
     answer(key) { const d = items.get(lc(key)); if (d) { items.set(lc(key), { ...d, answered: true }); save(); } },
     reopen(key) { const d = items.get(lc(key)); if (d) { const { answered: _a, ...rest } = d; items.set(lc(key), rest); save(); } },
@@ -80,7 +94,7 @@ export function createDecisions({ file, now = () => new Date() }: { file?: strin
     takeLegacy() { const out = legacy.splice(0); if (out.length) save(); return out; },
     reports() {
       const out = new Map<string, PrReport>();
-      for (const d of items.values()) if (!d.answered) out.set(`https://github.com/${lc(d.key.slice(0, d.key.indexOf('#')))}/pull/${d.key.slice(d.key.indexOf('#') + 1)}`, { owner: 'me', state: 'escalated', verdict: 'escalate', group: 'decision', decisionKind: d.kind, ask: d.ask, problem: d.problem, proposal: d.proposal, tag: d.tag, pinned: true });
+      for (const d of items.values()) if (!d.answered) out.set(`https://github.com/${lc(d.key.slice(0, d.key.indexOf('#')))}/pull/${d.key.slice(d.key.indexOf('#') + 1)}`, { owner: 'me', state: 'escalated', verdict: 'escalate', group: 'decision', decisionKind: d.kind, ask: d.ask, problem: d.problem, proposal: d.proposal, tag: d.tag, ...(d.set ? { question: d.set } : {}), pinned: true });
       return out;
     },
   };

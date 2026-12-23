@@ -143,7 +143,7 @@ export function createVerifier({ executor, file = verifyFile(), now = Date.now, 
     notice() {
       if (!failedLast()) return undefined;
       const last = state.last!;
-      return { id: 'verify:ai', at: last.at, kind: 'error', text: (last.error ? `The AI test failed: ${last.error.replace(/\.$/, '')}.` : 'The AI test failed. No reason was given.'), fix: fixOf(last.error), action: { label: 'Check again', path: '/api/driver/verify' } };
+      return { id: 'verify:ai', at: last.at, kind: 'error', text: 'The AI test failed.', details: { explain: last.error ? `The AI test failed: ${last.error.replace(/\.$/, '')}.` : 'The AI test failed. No reason was given.', runLog: true }, fix: fixOf(last.error), action: { label: 'Check again', path: '/api/driver/verify' } };
     },
   };
 }

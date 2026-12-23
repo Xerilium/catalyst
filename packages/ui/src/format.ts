@@ -15,7 +15,7 @@ export interface TextPart { text: string; code: boolean }
  */
 export function fieldLines(raw: string): TextLine[] {
   const text = String(raw ?? '');
-  const parts = text.split(/(?<=[.?!])\s+(?=Recommend|Options?:)|(?<=Options?:)\s+|\s+(?=\([a-d]\)\s)|\s+(?=[A-C]:\s)/).map((x) => x.trim()).filter(Boolean);
+  const parts = text.split(/(?<=[.?!])\s+(?=Recommend|Options?:)|(?<=Options?:)\s+|\s+(?=\([a-d]\)\s)|\s+(?=[A-C]:\s)|\s+(?=[A-D]\)\s)/).map((x) => x.trim()).filter(Boolean);
   return (parts.length ? parts : [text]).map((x) => ({ text: x, rec: /^Recommend/.test(x) }));
 }
 

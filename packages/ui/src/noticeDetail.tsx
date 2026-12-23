@@ -25,7 +25,9 @@ const errorOf = (d: NoticeDetail) => d.fix ?? d.text.split(/(?<=[.!?])\s/).slice
  * @req FR:reactor/board-page/notify.details
  * @req FR:reactor/board-page/notify.details.group
  */
-export function NoticeDetails({ host, ids, title, onClose, onAction, now = Date.now }: {
+export function NoticeDetails({ host, ids, title, onClose, onAction, now = Date.now, post }: {
+  /** Posts to a host route, for a choice button. */
+  post?: (path: string) => Promise<unknown>;
   host: QueueHost;
   /** The host ids of the notices, newest first. */
   ids: string[];
@@ -38,6 +40,7 @@ export function NoticeDetails({ host, ids, title, onClose, onAction, now = Date.
 }) {
   const [list, setList] = useState<NoticeDetail[] | undefined>();
   const [copied, setCopied] = useState(false);
+  const [stepCopied, setStepCopied] = useState(false);
   useEffect(() => {
     let gone = false;
     void Promise.all(ids.slice(0, 50).map((id) => host.noticeDetail?.(id).catch(() => undefined))).then((xs) => { if (!gone) setList(xs.filter((x): x is NoticeDetail => !!x)); });
@@ -48,6 +51,8 @@ export function NoticeDetails({ host, ids, title, onClose, onAction, now = Date.
   /** A link to the PR that opens it in the pane. */
   const prLink = (url: string, text: string) => <Link href={url} {...linkOpen(url, (u, o) => (o ? host.open(u, o) : host.open(u)))}>{text}</Link>;
   const copy = async () => { if (!top?.output) return; try { await navigator.clipboard.writeText(top.output); setCopied(true); } catch { setCopied(false); } };
+  const p = top?.details;
+  const copyStep = async () => { if (!p?.step) return; try { await navigator.clipboard.writeText(p.step); setStepCopied(true); } catch { setStepCopied(false); } };
   const status = top?.resolved ? t('notifyResolved', { outcome: top.resolved.outcome }) : S.ndActive;
   return (
     <ErrorFlyout open onClose={onClose} title={group ? title ?? S.ndTitle : top?.text.split(/(?<=[.!?])\s/)[0] ?? S.ndTitle} width="lg" className="rx-ndfly" error={top ? (top.output ? `${top.text}\n${top.output}` : top.text) : undefined} what={top?.text.split(/(?<=[.!?])\s/)[0] ?? S.ndTitle}>
@@ -66,6 +71,19 @@ export function NoticeDetails({ host, ids, title, onClose, onAction, now = Date.
                 <li key={d.id}>{d.url ? prLink(d.url, d.label ?? d.key ?? d.id) : <span>{d.label ?? d.key ?? d.id}</span>}<span className="rx-nd-msg">{errorOf(d)}</span></li>
               ))}
             </ul>
+          )}
+          {p && !group && (
+            <section className="rx-nd-more" aria-label={S.ndExplain}>
+              <p>{p.explain}</p>
+              {p.step && <div className="rx-nd-outh"><code className="rx-nd-step">{p.step}</code><Button size="small" appearance="subtle" icon={<Copy16Regular />} onClick={() => void copyStep()}>{stepCopied ? S.ndCopied : S.ndCopy}</Button></div>}
+              {p.cause && <p><b>{S.ndCause}</b> {p.cause}</p>}
+              {p.tried && <p><b>{S.ndTried}</b> {p.tried}</p>}
+              <div className="rx-nd-act">
+                {p.choices?.map((c, i) => <Button key={c.label} appearance={i === 0 ? 'primary' : 'secondary'} onClick={() => { void post?.(c.path); onClose(); }}>{c.label}</Button>)}
+                {p.runLog && host.revealLog && <Button appearance="secondary" onClick={() => void host.revealLog?.()}>{S.ndOpenLog}</Button>}
+                <Button appearance="subtle" onClick={onClose}>{S.ndDismiss}</Button>
+              </div>
+            </section>
           )}
           {top.output && (
             <section className="rx-nd-out" aria-label={S.ndOutput}>

@@ -176,7 +176,7 @@ html:not([data-platform=darwin]) * { scrollbar-width: thin; scrollbar-color: col
 .rx-cr:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: 1px; }
 .rx-cr > span:not(.rx-em):not(.rx-fi) { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .rx-cr .rx-em, .rx-cr .rx-fi { flex: none; }
-.rx-cr-pr { flex: 1 1 0; min-width: 96px; max-width: none; justify-content: flex-start; }
+.rx-cr-pr { flex: 1 1 0; min-width: 0; max-width: none; justify-content: flex-start; }
 .rx-cr-pr b { flex: none; font-weight: var(--gen-type-weight-semibold); }
 .rx-cr-fill { flex: 1 1 0; }
 .rx-pdiv { flex: none; width: 1px; height: 12px; background: var(--gen-color-surface-stroke); }
@@ -750,7 +750,7 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-rhead { margin-bottom: 0; align-items: center; }
 .rx-rhead + * { margin-top: var(--gen-space-xs); }
 .rx-rail:not([data-wide]) { border-inline-end: 1px solid transparent; border-image: linear-gradient(to bottom, transparent var(--rx-hh), var(--gen-color-surface-stroke) var(--rx-hh)) 1; }
-.rx-tb .rx-pill { flex: 1 1 0; min-width: 0; }
+.rx-tb .rx-pill { flex: 1 1 0; min-width: 0; overflow: hidden; }
 .rx-tbr { flex: none; display: flex; align-items: center; gap: var(--gen-space-xs); margin-inline-start: auto; }
 .rx-tbb.fui-Button, .rx-tbr .fui-Button { display: inline-flex; align-items: center; justify-content: center; }
 .rx-cb.fui-Button .fui-Button__icon { font-size: 24px; display: inline-flex; align-items: center; }
@@ -819,3 +819,25 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-chatbar { display: flex; gap: 6px; align-items: flex-end; }
 .rx-chatbar textarea { flex: 1 1 auto; }
 .rx-chathints, .rx-chatfiles { display: flex; gap: 4px; margin: 0; padding: 0; list-style: none; flex-wrap: wrap; }
+
+/* The answer panel of an AI question. @req FR:reactor/decisions/panel.options */
+.rx-dq { display: flex; flex-direction: column; gap: var(--gen-space-s); margin-block: var(--gen-space-xs); min-width: 0; }
+.rx-dq h4 { margin: 0; font-size: var(--gen-type-body1-size); font-weight: var(--gen-type-weight-semibold); overflow-wrap: anywhere; }
+.rx-dq-opts { display: flex; flex-direction: column; gap: var(--gen-space-xs); }
+.rx-dq-opt { display: flex; gap: var(--gen-space-s); align-items: flex-start; padding: var(--gen-space-s); border: 1px solid var(--gen-color-surface-stroke); border-radius: var(--gen-radius-m); cursor: pointer; min-width: 0; }
+.rx-dq-opt[data-on] { border-color: var(--gen-color-brand-50); background: var(--gen-color-surface-raised); }
+.rx-dq-opt:focus-within { outline: 2px solid var(--gen-color-brand-50); outline-offset: 1px; }
+.rx-dq-ot { display: flex; flex-wrap: wrap; gap: 2px var(--gen-space-xs); min-width: 0; overflow-wrap: anywhere; }
+.rx-dq-key { color: var(--gen-color-text-secondary); font-variant-numeric: tabular-nums; }
+.rx-dq-rec { font-size: var(--gen-type-caption1-size); color: var(--gen-color-text-primary); font-weight: var(--gen-type-weight-semibold); }
+.rx-dq-od { flex-basis: 100%; color: var(--gen-color-text-secondary); font-size: var(--gen-type-caption1-size); }
+.rx-dq-other, .rx-dq-note { display: flex; flex-direction: column; gap: 2px; font-size: var(--gen-type-caption1-size); }
+.rx-dq-other input, .rx-dq-note textarea { font-family: var(--gen-type-family); font-size: inherit; padding: var(--gen-space-xs); border: 1px solid var(--gen-color-surface-stroke); border-radius: var(--gen-radius-s); background: transparent; color: inherit; resize: vertical; }
+.rx-dq-act { display: flex; flex-wrap: wrap; gap: var(--gen-space-xs); align-items: center; }
+.rx-dq-steps { display: flex; flex-wrap: wrap; gap: var(--gen-space-xs); list-style: none; margin: 0; padding: 0; }
+.rx-dq-steps button { font-family: var(--gen-type-family); font-size: inherit; padding: 2px var(--gen-space-s); border: 1px solid var(--gen-color-surface-stroke); border-radius: var(--gen-radius-s); background: transparent; color: inherit; cursor: pointer; }
+.rx-dq-steps button[aria-current] { border-color: var(--gen-color-brand-50); font-weight: var(--gen-type-weight-semibold); }
+.rx-dq-stale { margin: 0; padding: var(--gen-space-xs) var(--gen-space-s); border-inline-start: 3px solid var(--gen-color-brand-50); }
+.rx-dq-ctx .rx-md { max-width: 100%; overflow-wrap: anywhere; }
+.rx-dq-live { margin: 0; min-height: 1em; font-size: var(--gen-type-caption1-size); }
+@media (prefers-reduced-motion: reduce) { .rx-dq * { transition: none !important; animation: none !important; } }

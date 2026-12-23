@@ -179,6 +179,8 @@ export interface QueueFacts {
 export interface PrReport {
   state?: string; blocker?: string; nextAction?: string; owner: string; headSha?: string; link?: string;
   verdict?: string; why?: string; items?: string[]; context?: string; problem?: string; proposal?: string; ask?: string;
+  /** The structured question of the AI that the row answers. @req FR:reactor/decisions/panel.where */
+  question?: import('./question').QuestionSet;
   steps?: string[]; server?: string; eta?: string; holder?: string;
   /** The state of the dev server Reactor runs for a live test, and why none runs. @req FR:reactor/queue/groups.live.active */
   serverState?: 'starting' | 'running' | 'queued' | 'blocked'; /** When the server began to start, ISO. */ serverStartedAt?: string; /** The fix or comment of the owner was handled. @req FR:reactor/sweep-driver/live.ack */ ack?: { at: string; text: string }; serverNote?: string; /** The PR body has no test plan. @req FR:reactor/queue/groups.live.plan */ noTestPlan?: boolean;
@@ -321,6 +323,8 @@ export interface RowDetail {
   emoji?: string;
   verdict?: string; why?: string; blocker?: string; items?: string[];
   context?: string; problem?: string; proposal?: string; ask?: string;
+  /** The structured question of the AI, shown as a panel. @req FR:reactor/decisions/panel.where */
+  question?: import('./question').QuestionSet;
   steps?: string[]; server?: string; /** The state of the dev server of a live test. @req FR:reactor/board-page/open.rows.extras.server.state */ serverState?: 'starting' | 'running' | 'queued' | 'blocked'; /** When the server began to start, ISO. @req FR:reactor/sweep-driver/live.started */ serverStartedAt?: string; /** The fix or comment of the owner was handled. @req FR:reactor/sweep-driver/live.ack */ ack?: { at: string; text: string }; /** Why no server runs, in plain words. @req FR:reactor/queue/groups.live.active */ serverNote?: string; /** The PR body has no test plan. @req FR:reactor/queue/groups.live.plan */ noTestPlan?: boolean; holder?: string; eta?: string;
   /** Why the row is stalled: no agent works on it. Set only on the owner's own PRs. @req FR:reactor/queue/rows.stalled */
   stalled?: string;

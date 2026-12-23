@@ -20,6 +20,10 @@ export interface Worktrees {
   sweep?(): Promise<{ worktrees: number; branches: number; kept?: number }>;
   /** The worktrees, the run-local branches, and the disk use. @req FR:reactor/sweep-driver/view.workspace */
   stats?(): Promise<Workspace>;
+  /** True when the repo has a copy here: the owner's checkout or the cache clone. @req FR:reactor/followups/repo.checkout */
+  hasRepo?(repo: string): Promise<boolean>;
+  /** Clones the repo into the cache folder with the sign-in of the owner; the plain cause when it fails. @req FR:reactor/followups/repo.clone */
+  cloneRepo?(repo: string): Promise<{ ok: true } | { ok: false; error: string }>;
 }
 
 const run = (cmd: string, args: string[]): Promise<string> => execTool(cmd, args, { timeout: 5 * 60_000 }).then((r) => { if (r.code !== 0) throw new Error(r.err.trim() || `${cmd} failed`); return r.out; });
@@ -170,17 +174,29 @@ export function createWorktrees({
   const branchesOf = async (src: string): Promise<string[]> => String((await git('git', ['-C', src, 'for-each-ref', '--format=%(refname:short)', `refs/heads/${BRANCH_PREFIX}*`]).catch(() => '')) ?? '').split('\n').map((s) => s.trim()).filter((b) => b.startsWith(BRANCH_PREFIX));
 
   return {
+    async hasRepo(repo) {
+      const [owner = '', name = ''] = repo.split('/');
+      if (!isName(owner) || !isName(name)) return false;
+      return !!(await ownerCheckout(owner, name)) || exists(join(repos(), owner, name, '.git'));
+    },
+    async cloneRepo(repo) {
+      const [owner = '', name = ''] = repo.split('/');
+      if (!isName(owner) || !isName(name)) return { ok: false, error: `${repo} is not a repo name.` };
+      try { await cacheClone(owner, name); return { ok: true }; } catch { return { ok: false, error: `No access to ${repo}` }; }
+    },
     async prepare(w, id) {
       const ephemeral = w.kind === 'update-status';
       // A path a live run holds gets a name of its own. @req FR:reactor/sweep-driver/run.worktree.stable
       let runId = inUse.has(id) ? `${id}-${now().toString(36)}` : id;
-      const [owner = '', repo = ''] = w.key.slice(0, w.key.indexOf('#')).split('/');
-      const n = w.key.slice(w.key.indexOf('#') + 1);
+      // A follow-up has a repo for its key and no PR. @req FR:reactor/followups/repo.checkout
+      const hash = w.key.indexOf('#');
+      const [owner = '', repo = ''] = (hash < 0 ? w.key : w.key.slice(0, hash)).split('/');
+      const n = hash < 0 ? '' : w.key.slice(hash + 1);
       let dir = join(root(), runId);
       let branch = branchOf(runId);
       inUse.add(runId);
       const empty = (): Worktree => { const mine = runId; mkdir(dir); return { dir, cleanup: async () => { remove(dir); inUse.delete(mine); } }; };
-      if (!isName(owner) || !isName(repo) || !/^\d+$/.test(n)) return empty();
+      if (!isName(owner) || !isName(repo) || (!w.followup && !/^\d+$/.test(n))) return empty();
       let src: string;
       try { src = (await ownerCheckout(owner, repo)) ?? (await cacheClone(owner, repo)); } catch { return empty(); }
       /** A worktree that stays: the next run of the PR reuses it. @req FR:reactor/sweep-driver/run.worktree.keep */
@@ -192,6 +208,17 @@ export function createWorktrees({
       };
       try {
         mkdir(root());
+        // A follow-up works in a worktree of its own on a new branch from the default branch; a kept one is reused as it is. @req FR:reactor/followups/repo.checkout @req FR:reactor/followups/repo.worktree
+        if (w.followup) {
+          if (exists(dir) && exists(join(dir, '.git'))) { remember(src); return await kept(dir, runId); }
+          if (exists(dir)) { remove(dir); await git('git', ['-C', src, 'worktree', 'prune']).catch(() => undefined); }
+          await git('git', ['-C', src, 'fetch', '--quiet', 'origin']).catch(() => undefined);
+          const start = String((await git('git', ['-C', src, 'symbolic-ref', '--short', 'refs/remotes/origin/HEAD']).catch(() => '')) ?? '').trim();
+          await git('git', ['-C', src, 'branch', '-D', branch]).catch(() => undefined);
+          await git('git', ['-C', src, 'worktree', 'add', '-b', branch, dir, ...(/^[\w./-]+$/.test(start) ? [start] : [])]);
+          remember(src);
+          return await kept(dir, runId);
+        }
         if (exists(dir)) {
           if (!ephemeral && exists(join(dir, '.git'))) {
             // The rerun after a resolve run that was not pushed keeps the resolved branch as it is: no fetch, no reset. @req FR:reactor/sweep-driver/prep.resolve.keep

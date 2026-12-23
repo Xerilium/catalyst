@@ -377,7 +377,9 @@ export function detailOf(pr: QueueFacts, ctx: RuleCtx, group: GroupId, s: SavedF
   const answered = !!r?.answered;
   const key = keyOf(pr).toLowerCase();
   const rawAsk = rawAskOf(pr, ctx, group);
-  const proposal = cut(r?.proposal, 19);
+  // A decision shows its whole text: the owner must read the question to answer it. @req FR:reactor/queue/overlay.full
+  const full = (t: string | undefined) => (group === 'decision' ? t?.trim() || undefined : cut(t, 19));
+  const proposal = full(r?.proposal);
   // An ask longer than a tag is a proposal, when the row has none. @req FR:reactor/queue/overlay.ask
   const longAsk = !!rawAsk && rawAsk.split(/\s+/).length > 3;
   const tag = r?.tag ?? ctx.tags?.get(key) ?? (group === 'decision' ? 'Decide' : undefined);
@@ -393,7 +395,7 @@ export function detailOf(pr: QueueFacts, ctx: RuleCtx, group: GroupId, s: SavedF
       verdict: r?.verdict, why: cut(r?.why ?? (group === 'fit' ? fitWhy(r) : owned(pr, ctx) && !autopilotIn(pr.repo, ctx) && !isAutopilot(pr, ctx.policy) ? NO_AUTOPILOT : undefined), 19), blocker,
       stalled: st.stalled ? `${st.blocker.replace(/^No agent:\s*/, '')}. No agent works on it.` : undefined,
       items: r?.items?.map((i) => words(i, 9)),
-      context: cut(r?.context, 19), problem: cut(r?.problem, 19), proposal: proposal ?? (longAsk ? cut(rawAsk, 19) : undefined),
+      ...(r?.question ? { question: r.question } : {}), context: full(r?.context), problem: full(r?.problem), proposal: proposal ?? (longAsk ? cut(rawAsk, 19) : undefined),
       ask: answered || (longAsk && !proposal) ? undefined : cut(rawAsk, 19),
       liveTest: liveTestOf(pr, r), steps: r?.steps, server: r?.server, serverState: r?.serverState, serverStartedAt: r?.serverStartedAt, ack: r?.ack, serverNote: r?.serverNote, noTestPlan: r?.noTestPlan ? true : undefined, holder: r?.holder, eta: (group === 'unreviewed' || group === 'review') && !r?.verdict ? formatEta(r?.eta) : undefined,
       pending: s.action && !s.snoozed ? { kind: s.action.kind, at: s.action.at } : s.comment ? { kind: 'comment', at: s.comment.at } : undefined,

@@ -7,6 +7,7 @@ import { ErrorCircle16Filled, MenuItemRadio, Rocket16Filled, Rocket16Regular, St
 import type { OpenOptions } from './pane';
 import { compactCount, fieldLines } from './format';
 import { Inline, Markdown } from './markdown';
+import { DecisionPanel } from './decisionPanel';
 import { menuPlace } from './menuPlace';
 import { emojiOf, repoName } from './board';
 import { Emo, RepoIcon, TypeIcon } from './icons';
@@ -37,6 +38,7 @@ export const parkedText = (p: ParkedPr) => [S.parkedChip, p.error].filter(Boolea
  */
 export { linkOpen } from './links';
 import { linkOpen } from './links';
+import { FollowupsContext, FollowupsField, StartFollowup } from './followups';
 
 /** A link that always leaves the pane: a session or a running server. @req FR:reactor/board-page/open.rows.agent.open */
 const outside = (url: string, open: Open) => ({ onClick: (e: MouseEvent) => { e.preventDefault(); open(url, { external: true }); }, onAuxClick: (e: MouseEvent) => { if (e.button === 1) { e.preventDefault(); open(url, { external: true }); } } });
@@ -71,7 +73,7 @@ function statusLines(d: RowDetail | undefined, group: GroupId, now: number): str
  * @req FR:reactor/board-page/details.toggle.none
  */
 export function hasDetails(d: RowDetail | undefined, group: GroupId, saved?: SavedFor, stale?: boolean): boolean {
-  return !!stale || !!saved?.error || !!saved?.action || !!saved?.comment || !!d && !!(d.pending || d.context || d.problem || d.proposal || d.blocker || d.why || (group === 'decision' && d.ask) || d.steps?.length) || !!d?.author || !!d?.draft || !!d?.blockers || d?.files !== undefined || statusLines(d, group, 0).length > 0;
+  return !!stale || !!saved?.error || !!saved?.action || !!saved?.comment || !!d && !!(d.pending || d.question || d.context || d.problem || d.proposal || d.blocker || d.why || (group === 'decision' && d.ask) || d.steps?.length) || !!d?.author || !!d?.draft || !!d?.blockers || d?.files !== undefined || statusLines(d, group, 0).length > 0;
 }
 
 /** A WIP label over 24 hours old is stale. @req FR:reactor/board-page/open.groups.wip.age */
@@ -162,6 +164,8 @@ function Elapsed({ since }: { since: string }) {
 
 /** One field text: a line each, the Recommend line apart, backticks as code. */
 function Text({ value, open }: { value: string; open: Open }) {
+  // Text with line breaks, such as an AI question with options, shows whole as lists and code. @req FR:reactor/board-page/details.full
+  if (/\n/.test(value.trim())) return <Markdown text={value} open={open} />;
   return <>{fieldLines(value).map((l, i) => <div key={i} className="rx-ln" data-rec={l.rec || undefined}><Inline text={l.text} open={open} /></div>)}</>;
 }
 
@@ -213,6 +217,7 @@ export function Details({ row, group, now, saved, open }: { row: QueueRow; group
   const why = group === 'review' ? d.blocker ?? d.why : d.why ?? d.blocker;
   const proposal = d.proposal ?? (group === 'decision' ? d.ask : undefined);
   const status = statusLines(d, group, now);
+  const fus = useContext(FollowupsContext)?.forPr(`${row.repo}#${row.number}`) ?? [];
   return (
     <div className="rx-dt" id={detailId(row)}><div className="rx-dti">
       {saved.error && <Kv label={S.dFailed}><Text value={saved.error} open={open} /></Kv>}
@@ -220,9 +225,13 @@ export function Details({ row, group, now, saved, open }: { row: QueueRow; group
       {parked && <Kv label={S.dParked}>{[t('dParkedText', { when: retry && retry > 0 ? t('dParkedIn', { age: sinceText(retry) }) : S.dParkedSoon }), parked.error].filter(Boolean).join(' ')}</Kv>}
       {action && <Kv label={S.dAction}>{t('dActionText', { text: actionText(action.kind), age: age(now, action.at) })}</Kv>}
       {saved.comment && <Kv label={S.dComment}><span className="rx-pre">{saved.comment.text}</span></Kv>}
-      {d.context && <Kv label={S.dContext}><Text value={d.context} open={open} /></Kv>}
-      {d.problem && <Kv label={S.dProblem}><Text value={d.problem} open={open} /></Kv>}
-      {proposal && <Kv label={S.dProposal}><Text value={proposal} open={open} /></Kv>}
+      {/* A question of the AI replaces the context, problem, and proposal fields. @req FR:reactor/decisions/panel.where.row */}
+      {d.question && <DecisionPanel set={d.question} open={open} prKey={`${row.repo}#${row.number}`} idPrefix={`dq-${detailId(row)}`} />}
+      {!d.question && d.context && <Kv label={S.dContext}><Text value={d.context} open={open} /></Kv>}
+      {/* @req FR:reactor/followups/list.details */}
+      {fus.length > 0 && <Kv label={S.fuField}><FollowupsField items={fus} open={open} /></Kv>}
+      {!d.question && d.problem && <Kv label={S.dProblem}><Text value={d.problem} open={open} /></Kv>}
+      {!d.question && proposal && <Kv label={S.dProposal}><Text value={proposal} open={open} /></Kv>}
       {why && <Kv label={group === 'review' ? S.dBlocker : group === 'fit' ? S.dReason : group === 'waiting' || group === 'waiting-draft' ? S.dWaitingOn : S.dWhy}><Text value={why} open={open} /></Kv>}
       {row.stale && <Kv label={S.dStaleLabel}><span data-testid="stale">{[row.staleReason, S.dStaleText].filter(Boolean).join(' ')}</span></Kv>}
       {!!d.steps?.length && <Kv label={S.dSteps}><Markdown text={d.steps.map((x, i) => `${i + 1}. ${x.replace(/\n/g, '\n   ')}`).join('\n')} open={open} /></Kv>}
@@ -253,7 +262,7 @@ export function Details({ row, group, now, saved, open }: { row: QueueRow; group
 /** The height the owner dragged a comment box to, kept for the session. @req FR:reactor/board-page/act.comment.resize */
 let commentHeight: number | undefined;
 
-function CommentArea({ draft, saved, onDraft, onSave, onClear, onCancel, autoFocus }: { draft?: string; saved?: string; onDraft: (text: string) => void; onSave: (text: string) => void; onClear: () => void; onCancel: () => void; autoFocus?: boolean }) {
+function CommentArea({ draft, saved, onDraft, onSave, onClear, onCancel, autoFocus, prKey }: { /** The PR, for the Start follow-up option. */ prKey?: string; draft?: string; saved?: string; onDraft: (text: string) => void; onSave: (text: string) => void; onClear: () => void; onCancel: () => void; autoFocus?: boolean }) {
   if (draft !== undefined) {
     return (
       <div className="rx-cm" data-editing>
@@ -265,6 +274,8 @@ function CommentArea({ draft, saved, onDraft, onSave, onClear, onCancel, autoFoc
           <Button size="small" onClick={onCancel}>{S.cancel}</Button>
           {saved !== undefined && <Button size="small" appearance="subtle" onClick={onClear}>{S.clear}</Button>}
         </div>
+        {/* @req FR:reactor/followups/own.option */}
+        {prKey && <StartFollowup pr={prKey} text={draft} onStarted={onClear} />}
       </div>
     );
   }
@@ -481,7 +492,8 @@ export interface RowProps {
  */
 export function BoardRow({ row, group, now, open, active, tabbable, viewed, expanded, onToggle, select, comment, saved, onAck }: RowProps) {
   const d = row.detail;
-  const more = hasDetails(d, group, saved, row.stale) || !!parkedOf(useContext(ParkedContext), row);
+  const fuCount = useContext(FollowupsContext)?.forPr(`${row.repo}#${row.number}`).length ?? 0;
+  const more = hasDetails(d, group, saved, row.stale) || !!parkedOf(useContext(ParkedContext), row) || fuCount > 0;
   const feature = d?.feature ?? '';
   const subject = `${d?.draft ? S.draftPrefix : ''}${d?.subject ?? row.title}`;
   const type = d?.type;
@@ -527,7 +539,7 @@ export function BoardRow({ row, group, now, open, active, tabbable, viewed, expa
           {!!d?.steps?.length && <span className="rx-lvn">{d.steps.length === 1 ? S.testCountOne : t('testCount', { n: d.steps.length })}</span>}
         </div>
       )}
-      {comment && <CommentArea {...comment} autoFocus={comment.focus} />}
+      {comment && <CommentArea {...comment} prKey={`${row.repo}#${row.number}`} autoFocus={comment.focus} />}
       {more && expanded && <Details row={row} group={group} now={now} saved={saved} open={open} />}
     </li>
   );

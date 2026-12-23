@@ -50,6 +50,10 @@ import { cliRunner, killTree, reapOrphans, sdkRunner } from './runner';
 import { createLock, lockFile } from './lock';
 import { createDesktop } from './desktop';
 import { createDriverRoutes, type DriverRoutes } from './routes';
+import { createFollowups } from '../followups';
+import { createFollowupRoutes } from '../followups-routes';
+import { RELEASES } from '../catalyst';
+import { knownRepos } from '@xerilium/catalyst-queue/policy';
 import { createChat } from '../chat/chat';
 import { createChatRoutes } from '../chat/routes';
 import { realSdk } from '../chat/sdk';
@@ -357,12 +361,49 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     log: write,
   });
   const chatRoutes = createChatRoutes(chat);
+  // The follow-ups: listed for the owner, started as fresh sessions in the target repo by the one driver. @req FR:reactor/followups/start
+  const followups = createFollowups({
+    ...(mock ? { file: reactorPath('mock', 'followups.json') } : {}),
+    values,
+    // The known repos of Reactor: the emoji and owner entries and the repos of the board, less the excluded ones. @req FR:reactor/queue/policy.repos
+    repos: () => {
+      const v = values();
+      const out = [...knownRepos(v['queue.emoji'] ?? '', (v['queue.owners'] ?? '').split(/[;,]/).map((x) => x.trim()).filter(Boolean)), ...(board?.rows.map((r) => r.repo) ?? [])];
+      const skip = new Set((v['queue.exclude-repos'] ?? '').split(/[;,]/).map((x) => x.trim().toLowerCase()).filter(Boolean));
+      const seen = new Set<string>();
+      return out.filter((r) => r.includes('/') && !skip.has(r.toLowerCase()) && !seen.has(r.toLowerCase()) && !!seen.add(r.toLowerCase()));
+    },
+    catalystRepo: () => env.REACTOR_CATALYST_REPO || RELEASES,
+    autoOn: () => driver.autoOn() && !driver.paused(),
+    sourceClosed: (pr) => !!board && board.rows.length > 0 && !board.rows.some((r) => `${r.repo}#${r.number}`.toLowerCase() === pr.toLowerCase()),
+    ...(mock ? {} : {
+      // A marker in an open PR or issue means the work exists. @req FR:reactor/followups/report.dedupe.open
+      openMatch: async (repo: string, id: string) => {
+        for (const what of ['prs', 'issues']) {
+          const r = await proc('gh', ['search', what, `reactor-followup:${id}`, '--repo', repo, '--state', 'open', '--json', 'url', '--limit', '1'], process.env).catch(() => undefined);
+          const url = r?.code === 0 ? (JSON.parse(r.out || '[]') as { url?: string }[])[0]?.url : undefined;
+          if (url) return url;
+        }
+        return undefined;
+      },
+      hasRepo: (repo: string) => trees.hasRepo!(repo),
+      clone: (repo: string) => trees.cloneRepo!(repo),
+      post: async (pr: string, text: string) => { const [repo = '', n = ''] = pr.split('#'); await (await writer()).comment(repo, Number(n), text); },
+      ...(contexts ? { context: contexts as { setFollowups(key: string, lines: string[]): Promise<void> } } : {}),
+    }),
+    history: (e) => driver.record(e),
+    changed: () => driver.poke(),
+    log: write,
+  });
   const driver = createDriver({
+    followups,
+    notices: () => followups.notices(),
     doctor,
     botRebase: (key, bot) => actions.botRebase(key, bot),
     prInfo: (key) => actions.prInfo(key),
     steps: liveSteps,
     decisions: decisionStore(env),
+    postComment: async (key: string, text: string) => { const [repo = '', n = ''] = key.split('#'); await (await writer()).comment(repo, Number(n), text); },
     verdicts: verdictStore(env),
     pinned: () => pinStore(env).list().map((p) => p.key),
     // A cloud run goes first when the owner chose it; the UI executor stays the default. @req FR:reactor/sweep-driver/cloud.choose
@@ -457,7 +498,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     // One entry for each collection; the other settings keep one entry each. @req FR:reactor/sweep-driver/config.history.collection
     settingsChanged: (c) => { const { notes, rest } = collectionNotes(c, collections, collectionNames); for (const n of notes) driver.note(n); for (const x of rest) driver.note(configNote(x)); },
     bindSettings: (put) => { putSettings = put; },
-    routes: both(chatRoutes, both(createCloudRoutes(cloud, registry, () => driver.poke(), setup), createDriverRoutes(driver, preflight, verify, { values, put: (p) => { if (!putSettings) throw new Error('This version of Reactor cannot save settings.'); putSettings(p); } }, signIn))), preflight,
+    routes: both(createFollowupRoutes(followups, () => driver.poke()), both(chatRoutes, both(createCloudRoutes(cloud, registry, () => driver.poke(), setup), createDriverRoutes(driver, preflight, verify, { values, put: (p) => { if (!putSettings) throw new Error('This version of Reactor cannot save settings.'); putSettings(p); } }, signIn)))), preflight,
     start() {
       recheck();
       // The host checks the AI connection by itself at start when no proof holds. @req FR:reactor/sweep-driver/verify.auto

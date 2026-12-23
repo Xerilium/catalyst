@@ -163,7 +163,7 @@ export function useHostNotices(host: QueueHost, driver: Driver | undefined, now:
     watch,
     dialog: <>
       {prompt && <PromptDialog prompt={prompt} onChoose={choose} onClose={() => setOpenId(null)} />}
-      {detail && <NoticeDetails host={host} ids={detail.ids} {...(detail.title ? { title: detail.title } : {})} onClose={() => setDetail(null)} onAction={run} now={now} />}
+      {detail && <NoticeDetails host={host} ids={detail.ids} {...(detail.title ? { title: detail.title } : {})} onClose={() => setDetail(null)} onAction={run} now={now} {...(host.post ? { post: (p: string) => host.post!(p) } : {})} />}
     </>,
   };
 }

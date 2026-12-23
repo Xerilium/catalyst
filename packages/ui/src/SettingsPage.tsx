@@ -14,6 +14,7 @@ import { IconPicker } from './IconPicker';
 import { repoIcon } from './emoji';
 import { DEFAULT_COLLECTION_ICON, RepoIcon } from './icons';
 import { AccountCard } from './AccountCard';
+import { SetupCard } from './SetupDialog';
 import { SweepCard } from './SweepCard';
 import { CloudSetupDialog } from './CloudSetup';
 import { CloudCheckItem, RunInItem, RunInState, reloadCloud } from './RunInRow';
@@ -151,6 +152,7 @@ function Settings({ host, driver, onDone, section, search = '', layout = 'layere
         {!view ? <p className="rx-note" role="status">{error ? '' : S.sLoading}</p> : (
           <>
             <AccountCard host={host} user={user} onDone={() => done.current()} />
+            <SetupCard host={host} />
             {none && (
               <>
                 <Label>{S.sFirstLabel}</Label>

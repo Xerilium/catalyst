@@ -168,6 +168,7 @@ Project Maintainer needs the short text behind a row so that a one-line row stay
     - **FR:details.blockers.stale** (P1): Details MUST say `Needs attention label may be outdated: no failing checks or open threads.` for a PR that `FR:reactor/queue/rows.blockers.label` marks
   - **FR:details.size** (P2): Details MUST show the size as labeled numbers, never one bare `Size` field: `Lines` as `+{added} −{deleted}`, `Files changed` as a count, and `.xe lines` in the Needs Autopilot leaves with a tooltip that says what it counts
   - **FR:details.attrs** (P2): Page MUST show each attribute the queue carries as its own field, in sentence case, in the grid of `FR:details.grid`, and MUST NOT show a field with no value
+  - **FR:details.full** (P1): Page MUST show the full text of a Needs decision row in its details, wrapped, with line breaks, `A)` and `B)` options and bullets as lists, and backticks as code; it MUST NOT cut the text
   - **FR:details.format** (P2): Page MUST put each of these on its own line in a field text:
     - Each option of `(a) (b) (c)`
     - Each of `A:`, `B:`, and `C:`
@@ -640,6 +641,10 @@ Project Maintainer needs every notice in one place so that a notice they missed 
     - **FR:notify.group.toast** (P2): Page MUST show one toast for a group when it forms, with the words of the group, and no toast for each later notice of it
   - **FR:notify.details** (P2): Details of a notice MUST open a full-height flyout that shows its repo, PR, time, status, error, output, and action, with an Open full log button
     - **FR:notify.details.group** (P2): Details of a group MUST list each PR of it with its error
+    - **FR:notify.details.flyout** (P2): A notice that carries `details` MUST show a Details link that opens a flyout with the plain explanation, the exact refused step with a Copy button, the cause, what Reactor tried, a run log button, and the choice buttons; a notice with no `details` MUST show no Details link
+  - **FR:notify.pr.prefix** (P1): Every notice about a PR MUST start with `{emoji} {repo} {pr}: ` (❌ failed, ⚠️ needs attention, ❓ question, ✅ done, 🔒 sign-in), a group MUST list its PRs or say `{n} PRs`, and a notice with no PR MUST have no prefix
+  - **FR:notify.pr.short** (P1): The text of a notice after its prefix MUST be at most 12 words and 2 sentences, and MUST NOT hold a path, command, URL, or id; the rest goes in `details` and the run log, and a test MUST hold every template to this
+  - **FR:pane.toolbar.fit** (P2): The crumb pill of the pane toolbar MUST shrink and ellipsize before the right icon group, and MUST NOT overlap it
   - **FR:notify.toast.place** (P2): The toast MUST open on the bell: above a rail bell and below a top bar bell, with its start edge at the start edge of the bell and its arrow at the icon of the bell, inside the window, and never over the pane
   - **FR:notify.toast.layout** (P2): A toast MUST show the text first and its action under it as a filled button; its close icon (named `Close`) sits at the top end and only closes the toast, and the notice stays in the tray.
   - **FR:notify.status** (P1): A bare status (the AI test started, work started) MUST NOT be a notice; History and Monitoring hold it.

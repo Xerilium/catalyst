@@ -23,9 +23,9 @@ const readFile = (f: File): Promise<{ mediaType: string; data: string }> => new 
 
 /** What a chat is about: a PR, Reactor itself, or a chat that is open already. */
 export type ChatTarget = { kind: 'pr'; repo: string; prNumber: number } | { kind: 'reactor' } | { kind: 'chat'; chatId: string; title: string };
-export interface ChatPanelProps { host: ChatHost; target: ChatTarget; title: string; open: Open; onClose: () => void; onMonitoring?: () => void }
+export interface ChatPanelProps { host: ChatHost; target: ChatTarget; title: string; open: Open; onClose: () => void; onMonitoring?: () => void; /** Text the composer starts with; the owner sends it. */ draft?: string }
 
-export function ChatPanel({ host, target, title: first, open, onClose, onMonitoring }: ChatPanelProps) {
+export function ChatPanel({ host, target, title: first, open, onClose, onMonitoring, draft }: ChatPanelProps) {
   // A chat opens from a PR or Reactor; a session it started opens on top, and Back returns. @req FR:reactor/chat/kinds.spawn.link
   const [stack, setStack] = useState<{ target: ChatTarget; title: string }[]>([{ target, title: first }]);
   const here = stack[stack.length - 1]!;
@@ -33,7 +33,7 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
   const opened = useRef(new Set<string>());
   const [view, setView] = useState<ChatView | null>(null);
   const [fail, setFail] = useState<{ text: string; next?: ChatNext } | null>(null);
-  const [text, setText] = useState('');
+  const [text, setText] = useState(draft ?? '');
   const [files, setFiles] = useState<File[]>([]);
   const id = useRef<string | undefined>(undefined);
   const end = useRef<HTMLDivElement>(null);

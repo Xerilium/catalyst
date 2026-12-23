@@ -94,3 +94,26 @@ describe('notice details', () => {
     expect(await screen.findByText('This notice is gone.')).toBeInTheDocument();
   });
 });
+
+describe('notice details payload', () => {
+  /** @req FR:reactor/board-page/notify.details.flyout */
+  it('shows the explanation, the exact step with Copy, the cause, the tries, the choices, and posts a choice', async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    const h = hostOf([detail(9, { text: '⚠️ FH 9: Rebase failed.', output: undefined, details: { explain: 'Reactor could not rebase FH 9.', step: 'Write /Users/me/.claude/x.md', cause: 'The step is not allowed.', tried: 'Reactor asked the doctor.', runLog: true, choices: [{ label: 'Let the AI do it by hand', path: '/api/driver/notices/x/retry' }] } })]);
+    const post = vi.fn(async () => undefined);
+    const close = vi.fn();
+    render(<NoticeDetails host={h.host} ids={['status:o/r#9']} onClose={close} now={NOW} post={post} />);
+    const fly = await screen.findByRole('dialog');
+    expect(await within(fly).findByText('Reactor could not rebase FH 9.')).toBeInTheDocument();
+    expect(within(fly).getByText('The step is not allowed.')).toBeInTheDocument();
+    expect(within(fly).getByText('Reactor asked the doctor.')).toBeInTheDocument();
+    await user.click(within(fly).getAllByRole('button', { name: 'Copy' })[0]!);
+    expect(writeText).toHaveBeenCalledWith('Write /Users/me/.claude/x.md');
+    await user.click(within(fly).getByRole('button', { name: 'Open run log' }));
+    expect(h.revealLog).toHaveBeenCalled();
+    await user.click(within(fly).getByRole('button', { name: 'Let the AI do it by hand' }));
+    expect(post).toHaveBeenCalledWith('/api/driver/notices/x/retry');
+  });
+});

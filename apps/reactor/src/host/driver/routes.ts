@@ -67,6 +67,21 @@ export function createDriverRoutes(driver: Driver, preflight?: () => Promise<Pre
   return {
     async handle(req, res, path) {
       const method = req.method ?? 'GET';
+      // The decision panel: read a set, save its draft, answer it, or dismiss it. @req FR:reactor/decisions/submit.@http
+      const dq = /^\/api\/decisions\/([^/]+)(?:\/(draft|answer|dismiss))?$/.exec(path);
+      if (dq) {
+        const id = decodeURIComponent(dq[1]!);
+        const act = dq[2];
+        if (!act) { const s = driver.questionView(id); if (method !== 'GET') no(res); else if (!s) json(res, 404, { message: 'This question is gone.' }); else json(res, 200, s); return true; }
+        if (method !== 'POST' && !(act === 'draft' && method === 'PUT')) { no(res); return true; }
+        const b = await body(req);
+        const answers = Array.isArray(b.answers) ? (b.answers as import('@xerilium/catalyst-queue/question').Answer[]) : [];
+        if (act === 'draft') { json(res, driver.questionDraft(id, answers) ? 200 : 404, { saved: true }); return true; }
+        if (act === 'dismiss') { json(res, driver.questionDismiss(id) ? 200 : 404, {}); return true; }
+        const r = await driver.questionAnswer(id, answers, { stale: b.stale === true });
+        json(res, r.status, r.message ? { message: r.message } : { posted: r.posted, commentUrl: r.commentUrl });
+        return true;
+      }
       if (path === '/api/driver') { if (method !== 'GET') no(res); else json(res, 200, driver.view()); return true; }
       if (path === '/api/driver/usage') { if (method !== 'GET') no(res); else json(res, 200, await driver.usage(Number(new URL(req.url ?? path, 'http://host').searchParams.get('top') ?? undefined) || undefined)); return true; }
       if (path === '/api/driver/preflight') {
@@ -151,6 +166,16 @@ export function createDriverRoutes(driver: Driver, preflight?: () => Promise<Pre
         const b = await body(req);
         const r = typeof b.runId === 'string' ? await driver.desktop(b.runId) : { ok: false as const, status: 400, message: 'Send the id of the run.' };
         json(res, r.ok ? 200 : r.status, r.ok ? r : { message: r.message });
+        return true;
+      }
+      // Lets the AI try again the work a notice is about. @req FR:reactor/board-page/notify.details.flyout
+      const nr = /^\/api\/driver\/notices\/([^/]+)\/retry$/.exec(path);
+      if (nr) {
+        if (method !== 'POST') { no(res); return true; }
+        let id = '';
+        try { id = decodeURIComponent(nr[1]!); } catch { json(res, 404, { message: 'Not found.' }); return true; }
+        if (!driver.retryNotice(id)) { json(res, 404, { message: 'This notice is gone.' }); return true; }
+        json(res, 200, driver.view());
         return true;
       }
       // The details of one notice, by its id. @req FR:reactor/sweep-driver/status.details

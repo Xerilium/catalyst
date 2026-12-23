@@ -8,6 +8,7 @@ import { writeAtomic } from '../actions';
 import type { AgentDispatcher } from '../dispatch';
 import { reactorPath } from '../userdir';
 import type { ContextStore } from './context';
+import { REACTOR_PREFIX } from './context';
 import { SAVE_STOP_PROMPT, type Work, type SweepExecutor, type Outcome, type LiveRun, type SetupNeed, repoOfKey } from './executor';
 import type { Governor } from './governor';
 import type { ChatSeam } from './types';
@@ -19,6 +20,7 @@ import type { Proof, Verifier } from './verify';
 import { autoMs, type Scheduler } from './scheduler';
 import { NoticeLog, OUTCOME } from './resolved';
 import { groupOfNotice, type NoticeGroup } from './notice-group';
+import { prNotice } from './notice-text';
 import { errorLine } from './errors';
 import type { Decisions } from '../decisions';
 import { parseSteps, type LiveSteps } from './steps';
@@ -27,6 +29,7 @@ import { UPGRADE_CATALYST_TASK, buildFixTask, STRAY_TASK } from './safety';
 import { filesText } from './prep';
 import { approvedClean, type DispatchRequest } from '@xerilium/catalyst-queue/schema';
 import { queueTotals } from './totals';
+import { answerComment, answerProblem, questionSetOf, questionText } from '@xerilium/catalyst-queue/question';
 import { AUTO_ACTION, DRAFT_WHY } from './scheduler';
 import { prLabel, repoLabel, settingName } from '@xerilium/catalyst-queue/settings';
 import type { RuntimeChange } from '@xerilium/catalyst-queue/poll';
@@ -103,6 +106,8 @@ export interface DriverDeps {
   verifier?: Pick<Verifier, 'proof' | 'view' | 'ran' | 'broke'> & Partial<Pick<Verifier, 'needed' | 'run' | 'notice' | 'everProven'>>;
   /** The notices of other parts, such as a status update that failed. @req FR:reactor/sweep-driver/status.history */
   notices?: () => Notice[];
+  /** The follow-ups: fresh sessions in a target repo that the owner approved or a narrow policy started. @req FR:reactor/followups/start */
+  followups?: Pick<import('../followups').Followups, 'pending' | 'tick' | 'started' | 'ended' | 'report'>;
   /** Removes the requests and comments that no longer apply, and answers them. @req FR:reactor/sweep-driver/clean.tick */
   clean?: () => Promise<Cleanup[]>;
   /** The status updates due now, as `update-status` work with the id `status:{key}`; `started` begins the cooldown of the PR. @req FR:reactor/sweep-driver/status.run */
@@ -138,7 +143,9 @@ export interface DriverDeps {
   botRebase?: (key: string, bot: string) => Promise<void>;
   /** Reads whether a PR is open and whether it still conflicts. @req FR:reactor/sweep-driver/bot.rebase.check */
   prInfo?: (key: string) => Promise<{ state: 'open' | 'closed' | 'merged'; mergeable: 'MERGEABLE' | 'CONFLICTING' | 'UNKNOWN' }>;
-  decisions?: Pick<Decisions, 'raise' | 'open' | 'answer' | 'reopen' | 'clear' | 'list' | 'takeLegacy'>;
+  decisions?: Pick<Decisions, 'raise' | 'open' | 'answer' | 'reopen' | 'clear' | 'list' | 'takeLegacy'> & Partial<Pick<Decisions, 'byId' | 'draft' | 'close'>>;
+  /** Posts a comment on a PR as the owner, for the answer of a decision panel. @req FR:reactor/decisions/submit.comment */
+  postComment?: (key: string, text: string) => Promise<void>;
   /** The test steps an AI session derives for a live test. @req FR:reactor/sweep-driver/live.steps.derive */
   steps?: LiveSteps;
   /** The collection of a repo, as the board names it, for a setup prompt. @req FR:reactor/sweep-driver/cloud.hold.choices */
@@ -231,6 +238,16 @@ export interface Driver {
   resolveNotice(id: string, outcome: string): void;
   /** The details of an open or resolved notice, or undefined. @req FR:reactor/sweep-driver/status.details */
   noticeDetail(id: string): NoticeDetail | undefined;
+  /** The set with this id, for the panel. @req FR:reactor/decisions/submit.@http.view */
+  questionView(id: string): import('@xerilium/catalyst-queue/question').QuestionSet | undefined;
+  /** Saves a draft. @req FR:reactor/decisions/draft.save */
+  questionDraft(id: string, answers: import('@xerilium/catalyst-queue/question').Answer[]): boolean;
+  /** Posts the answer as one PR comment and resumes the AI. @req FR:reactor/decisions/submit.@http.answer */
+  questionAnswer(id: string, answers: import('@xerilium/catalyst-queue/question').Answer[], opts?: { stale?: boolean }): Promise<{ status: number; message?: string; posted?: boolean; commentUrl?: string }>;
+  /** Closes a set with no comment and no run. @req FR:reactor/decisions/submit.@http.dismiss */
+  questionDismiss(id: string): boolean;
+  /** Clears the wait of the work a notice is about, so the AI tries again; false when the notice has no PR. */
+  retryNotice(id: string): boolean;
 }
 
 /** A status update starts no agent, so it goes first; the rest go oldest first. @req FR:reactor/sweep-driver/run.order.tier */
@@ -334,7 +351,6 @@ const BOT_POLL_MS = 60_000;
 /** How long a PR rests after the AI gave up on its conflict. @req FR:reactor/sweep-driver/decision.rebase.fail */
 const RESOLVE_REST_MS = 30 * 60_000;
 /** The question a resolve session leaves for the owner. @req FR:reactor/sweep-driver/decision.rebase.ask */
-const QUESTION = /^\s*REACTOR-QUESTION:\s*(.+)$/m;
 
 /** The words of the first fix, by check. @req FR:reactor/sweep-driver/ai.view.reason */
 const FIX: Partial<Record<Preflight['checks'][number]['id'], string>> = { claude: 'Install Claude Code', auth: 'Sign in to Claude Code', limits: 'Fix the Auto-sweep limits', cloud: 'Set up cloud runs' };
@@ -760,7 +776,8 @@ export function createDriver(d: DriverDeps): Driver {
       return true;
     });
     // A request the owner made goes before the worklist, then the oldest; a resolve run and its rerun go first. @req FR:reactor/sweep-driver/quick.cap
-    return inOrder(free);
+    // A follow-up starts after the work of an open PR that waits. @req FR:reactor/followups/start.cap.order
+    return [...inOrder(free), ...(d.followups?.pending() ?? [])];
   };
 
   /**
@@ -913,6 +930,14 @@ export function createDriver(d: DriverDeps): Driver {
       log(status === 'done' ? 'driver.stop' : 'driver.failure', { key: w.key, request: w.id, run: e.runId, status, ...(clip(error) ? { error: clip(error) } : {}) });
       return;
     }
+    // A follow-up session has no request and no retry: it ends done or Failed, and the owner may try again. @req FR:reactor/followups/start.fail
+    if (w.followup) {
+      d.registry.finish(e.runId, status, { ...(clip(error) ? { error: clip(error)! } : {}), ...(exitCode !== undefined ? { exitCode } : {}) });
+      d.followups?.ended(w.followup, { status, ...(error ? { error } : {}) });
+      if (status === 'done') d.verifier?.ran();
+      log(status === 'done' ? 'driver.stop' : 'driver.failure', { key: w.key, request: w.id, run: e.runId, status, ...(clip(error) ? { error: clip(error) } : {}) });
+      return;
+    }
     const cid = baseId(w.id);
     const comment = cid.startsWith('comment:');
     const failed = status === 'failed' || status === 'timeout';
@@ -966,7 +991,8 @@ export function createDriver(d: DriverDeps): Driver {
       emit();
       return;
     }
-    runNotices.set(`local:${runId}`, { id: `local:${runId}`, at: new Date(clock.now()).toISOString(), kind: 'error', text: `The cloud run of ${prLabel(w.key, d.values()['queue.names'])} stopped${clip(error) ? `: ${clip(error)!.replace(/\.$/, '')}.` : ' with no result.'}`, fix: 'Run it locally, or open the session to take over.', action: { label: 'Run locally', path: `/api/runs/${encodeURIComponent(runId)}/local` } });
+    // Short text; the cause and the fix go in the details. @req FR:reactor/board-page/notify.pr.short
+    runNotices.set(`local:${runId}`, { id: `local:${runId}`, at: new Date(clock.now()).toISOString(), kind: 'error', text: prNotice('failed', prLabel(w.key, d.values()['queue.names']), 'Cloud run stopped.'), details: { explain: `The cloud run of ${prLabel(w.key, d.values()['queue.names'])} stopped${clip(error) ? `: ${clip(error)!.replace(/\.$/, '')}.` : ' with no result.'} Run it on this Mac, or open the session to take over.`, ...(clip(error) ? { cause: clip(error)! } : {}), runLog: true }, fix: 'Run it locally, or open the session to take over.', action: { label: 'Run locally', path: `/api/runs/${encodeURIComponent(runId)}/local` } });
     emit();
   };
 
@@ -985,6 +1011,8 @@ export function createDriver(d: DriverDeps): Driver {
       record({ key: w.key, kind: 'check', action: 'live', what: r?.none ? 'No live test needed' : 'Wrote the live test steps', outcome: r ? 'done' : 'failed', ...(r?.steps ? { items: r.steps } : r?.none ? { items: [r.none] } : {}) });
       return;
     }
+    // The follow-up lines of the report, of a follow-up session too. @req FR:reactor/followups/report.parse @req FR:reactor/followups/start.session.nospawn
+    if (d.followups && out.report) void d.followups.report(w.key, out.report, w.followup ? { followup: w.followup } : {}).catch((x: unknown) => log('driver.followups', { key: w.key, error: x instanceof Error ? x.message : String(x) }));
     if (w.kind === 'update-status') {
       runNotices.delete(`status:${w.key}`);
       // A passed check settles a credential decision that the same check raised. @req FR:reactor/sweep-driver/decision.credential
@@ -1024,8 +1052,8 @@ export function createDriver(d: DriverDeps): Driver {
       runNotices.delete(`status:${w.key}`);
       return;
     }
-    const text = `Status update failed for ${prLabel(w.key, d.values()['queue.names'])}.`;
-    runNotices.set(`status:${w.key}`, { id: `status:${w.key}`, at: new Date(clock.now()).toISOString(), kind: 'warning', text, fix: error ? clip(error)! : 'Reactor tries again at the next status update.', action: { label: 'Details', open: 'details' } });
+    const text = prNotice('attention', prLabel(w.key, d.values()['queue.names']), 'Status update failed.');
+    runNotices.set(`status:${w.key}`, { id: `status:${w.key}`, at: new Date(clock.now()).toISOString(), kind: 'warning', text, details: { explain: `The status update of ${prLabel(w.key, d.values()['queue.names'])} failed. Reactor tries again at the next status update.`, ...(error ? { cause: clip(error)! } : {}), runLog: true }, fix: error ? clip(error)! : 'Reactor tries again at the next status update.', action: { label: 'Open run log', open: 'details' } });
     record({ key: w.key, kind: 'check', action: 'update-status', what: `Status update`, outcome: 'failed', ...(error ? { cause: error } : {}) });
   };
 
@@ -1066,7 +1094,7 @@ export function createDriver(d: DriverDeps): Driver {
       emit();
       return;
     }
-    runNotices.set(id, { id, at: new Date(clock.now()).toISOString(), kind: 'error', text, action: { label: 'Details', open: 'details' } });
+    runNotices.set(id, { id, at: new Date(clock.now()).toISOString(), kind: 'error', text: prNotice('failed', branchOld ? prLabel(w.key, d.values()['queue.names']) : name, 'Catalyst is not ready.'), details: { explain: text, ...(n.details ? { cause: n.details } : {}), runLog: true }, action: { label: 'Open run log', open: 'details' } });
     if (!notes.some((x) => x.key === w.key && x.text === text)) addNote({ key: w.key, kind: 'status', level: 'error', text, ...(n.details ? { items: [n.details] } : {}) });
     emit();
   };
@@ -1173,10 +1201,12 @@ export function createDriver(d: DriverDeps): Driver {
         else if (status === 'failed') {
           const k = w.key.toLowerCase();
           const tried = resolveRuns.get(k) ?? 1;
-          const ask = QUESTION.exec(out.report ?? '')?.[1]?.trim();
+          // The block, else the whole text, so the owner reads the full question. @req FR:reactor/decisions/format.parse
+          const qs = questionSetOf(w.key, out.report, w.id);
+          const ask = qs ? questionText(out.report)!.rest : undefined;
           // A choice only the owner can make is one precise question. @req FR:reactor/sweep-driver/decision.rebase.ask
           if (ask && d.decisions) {
-            d.decisions.raise({ key: w.key, kind: 'ai-question', files: w.resolve, tag: 'Decide', ask: clip(ask)!, problem: `The AI cannot resolve the rebase of ${label} without a choice of yours. ${ask}`, proposal: 'Reply with a comment on the PR. The AI then goes on with your answer.' });
+            d.decisions.raise({ key: w.key, kind: 'ai-question', files: w.resolve, tag: 'Decide', ...(qs ? { set: qs.set } : {}), ask: clip(qs!.set.summary)!, problem: `The AI cannot resolve the rebase of ${label} without a choice of yours. ${ask}`, proposal: 'Reply with a comment on the PR. The AI then goes on with your answer.' });
             record({ key: w.key, kind: 'check', action: 'rebase', what: 'Resolve the rebase conflicts', outcome: 'failed', cause: 'The AI asked a question.' });
           } else if (tried < MAX_RESOLVES) {
             // Another fresh session, after a wait that doubles. @req FR:reactor/sweep-driver/prep.resolve.limit
@@ -1231,10 +1261,11 @@ export function createDriver(d: DriverDeps): Driver {
     else if (isAuto(w.id)) { d.auto?.started(w.key); updatesSinceReview = w.kind === 'review' ? 0 : updatesSinceReview + 1; }
     else if (w.id.startsWith('resolve:')) { resolveRuns.set(w.key.toLowerCase(), (resolveRuns.get(w.key.toLowerCase()) ?? 0) + 1); const r = resolves.get(w.key.toLowerCase()); if (r?.orig) resolveOrigin.set(w.key.toLowerCase(), r.orig); resolves.delete(w.key.toLowerCase()); }
     else if (w.id.startsWith('rerun:')) reruns.delete(w.key.toLowerCase());
-    else if (w.id.startsWith('steps:')) { /* no request: the steps state holds it */ }
+    else if (w.id.startsWith('steps:') || w.id.startsWith('followup:')) { /* no request: the steps state or the follow-up store holds it */ }
     else if (!w.id.startsWith('comment:') && !d.dispatcher.claim(w.id)) return;
     const title = d.titleOf?.(w.key);
     const run = d.registry.start({ key: w.key, kind: rk, backend: ex.name, request: w.id, attempt: (tries.get(w.id) ?? 0) + 1, ...(title ? { title } : {}) });
+    if (w.followup) d.followups?.started(w.followup, run.id);
     log('driver.claim', { key: w.key, request: w.id, run: run.id, kind: w.kind });
     log('driver.start', { key: w.key, request: w.id, run: run.id, executor: ex.name });
     const e: Entry = { runId: run.id, key: w.key, runKind: rk, ac: new AbortController(), request: w.id, done: Promise.resolve() };
@@ -1398,16 +1429,18 @@ export function createDriver(d: DriverDeps): Driver {
       api.poke();
       return;
     }
-    failureNotice(w, runId, error, res?.cause ?? error, res?.question);
+    failureNotice(w, runId, error, res?.cause ?? error, res?.question, refused[0] ? [refused[0].tool, refused[0].target ?? refused[0].command].filter(Boolean).join(' ') : undefined);
   };
   /** One plain notice for a run that failed for a cause of Reactor: what failed, why, and the run log. @req FR:reactor/sweep-driver/doctor.escalate @req FR:reactor/sweep-driver/notice.copy */
-  const failureNotice = (w: Work, runId: string, error: string | undefined, cause: string | undefined, question?: string) => {
+  const failureNotice = (w: Work, runId: string, error: string | undefined, cause: string | undefined, question?: string, step?: string) => {
     const id = `doctor:${w.key.toLowerCase()}`;
     const verb = w.resolve ? 'rebase' : w.kind === 'review' ? 'review' : baseId(w.id).startsWith('comment:') ? 'answer a comment on' : 'update';
     const label = prLabel(w.key, d.values()['queue.names']);
     details.set(id, { key: w.key, output: error ?? '' });
-    const text = `Reactor could not ${verb} ${label}. ${sentence(cause ?? error ?? 'The AI session did not finish.')}`;
-    runNotices.set(id, { id, at: new Date(clock.now()).toISOString(), kind: 'error', text, ...(question ? { fix: question } : {}), group: `run.failed:${repoOfKey(w.key)}`, groupTitle: `Runs failed in ${repoLabel(repoOfKey(w.key), d.values()['queue.names'])}`, action: { label: 'Open run log', open: 'details' } });
+    // One short line; the full cause, the exact step, and the choices are in the details. @req FR:reactor/board-page/notify.pr.short @req FR:reactor/board-page/notify.details.flyout
+    const noun = w.resolve ? 'Rebase' : w.kind === 'review' ? 'Review' : baseId(w.id).startsWith('comment:') ? 'Answer' : 'Update';
+    const text = prNotice(step || question ? 'attention' : 'failed', label, `${noun} failed.${step ? ' AI was refused a step.' : ''}`);
+    runNotices.set(id, { id, at: new Date(clock.now()).toISOString(), kind: 'error', text, details: { explain: `Reactor could not ${verb} ${label}. ${sentence(cause ?? error ?? 'The AI session did not finish.')}`, ...(step ? { step } : {}), ...(cause ? { cause: sentence(cause) } : {}), tried: 'Reactor ran an AI session, then asked the doctor to look at the failure.', runLog: true, choices: [...(question ? [{ label: 'Let the AI do it by hand', path: `/api/driver/notices/${encodeURIComponent(id)}/retry` }] : [])] }, ...(question ? { fix: question } : {}), group: `run.failed:${repoOfKey(w.key)}`, groupTitle: `Runs failed in ${repoLabel(repoOfKey(w.key), d.values()['queue.names'])}`, action: { label: 'Open run log', open: 'details' } });
     record({ key: w.key, kind: 'check', action: 'doctor', what: 'Doctor looked at a failed run', outcome: 'failed', cause: cause ?? error });
     log('driver.doctor', { key: w.key, run: runId, result: 'told the owner' });
     emit();
@@ -1418,7 +1451,7 @@ export function createDriver(d: DriverDeps): Driver {
     const label = prLabel(w.key, d.values()['queue.names']);
     const id = `resolve:${k}`;
     details.set(id, { key: w.key, output: error ?? '' });
-    runNotices.set(id, { id, at: new Date(clock.now()).toISOString(), kind: 'error', text: `Reactor could not rebase ${label}. The AI session did not resolve the conflict in ${filesText(files)}.`, ...(clip(error) ? { fix: clip(error)! } : {}), group: `run.failed:${repoOfKey(w.key)}`, groupTitle: `Runs failed in ${repoLabel(repoOfKey(w.key), d.values()['queue.names'])}`, action: { label: 'Open run log', open: 'details' } });
+    runNotices.set(id, { id, at: new Date(clock.now()).toISOString(), kind: 'error', text: prNotice('failed', label, 'Rebase failed.'), details: { explain: `Reactor could not rebase ${label}. The AI session did not resolve the conflict in ${filesText(files)}.`, ...(clip(error) ? { cause: clip(error)! } : {}), runLog: true }, ...(clip(error) ? { fix: clip(error)! } : {}), group: `run.failed:${repoOfKey(w.key)}`, groupTitle: `Runs failed in ${repoLabel(repoOfKey(w.key), d.values()['queue.names'])}`, action: { label: 'Open run log', open: 'details' } });
     record({ key: w.key, kind: 'check', action: 'rebase', what: 'Resolve the rebase conflicts', outcome: 'failed', ...(error ? { cause: error } : {}) });
     gaveUp.set(k, clock.now() + RESOLVE_REST_MS);
     resolveOrigin.delete(k);
@@ -1569,6 +1602,8 @@ export function createDriver(d: DriverDeps): Driver {
     // A quit when done starts nothing new. @req FR:reactor/sweep-driver/run.stop.quit.done
     if (stopped || draining) return;
     deliver();
+    // The steps of the follow-ups: clone, auto-start, restart, and drop. @req FR:reactor/followups/policy
+    d.followups?.tick();
     // A PR held for a draft review of the owner is told once, in the History. @req FR:reactor/sweep-driver/auto.draft
     const heldNow = new Set((d.board?.()?.rows ?? []).filter((r) => r.detail?.draftReview && kindOfRow(r)).map((r) => `${r.repo}#${r.number}`));
     for (const key of heldNow) if (!draftNoted.has(key)) { draftNoted.add(key); record({ key, kind: 'check', action: 'draft-review', what: 'Held: you have a draft review, so no AI action runs until you publish or delete it', outcome: 'done' }); }
@@ -1804,22 +1839,24 @@ export function createDriver(d: DriverDeps): Driver {
       // One cause, one notice: a failed sign-in check and a failed AI test about the sign-in become one Sign in notice. @req FR:reactor/sweep-driver/signin.notice
       const sysSign = !!sys && /^Claude Code is not signed in/.test(sys.reason);
       const aiNotice0 = d.verifier?.notice?.();
+      // The short text holds no cause, so the checks read the explanation.
+      const aiText0 = aiNotice0 ? (aiNotice0.details?.explain ?? aiNotice0.text) : '';
       const authCheck = checks.find((c) => c.id === 'auth');
-      const aiSign = !!aiNotice0 && SIGNIN_ERROR.test(aiNotice0.text);
+      const aiSign = !!aiNotice0 && SIGNIN_ERROR.test(aiText0);
       const signNotice: Notice | undefined = authCheck || aiSign || sysSign ? (() => {
-        const kind = authCheck?.signIn ?? (EXPIRED_ERROR.test(aiNotice0?.text ?? '') || d.verifier?.everProven?.() ? 'expired' : 'none');
-        const detail = aiSign ? aiNotice0!.text.replace(/^The AI test failed:\s*/, '') : sysSign ? (sys!.error ?? '') : '';
-        return { id: 'signin', at: aiNotice0?.at ?? stamp, kind: 'error', text: kind === 'expired' ? 'Sign in expired. AI actions wait until you sign in to Claude Code.' : 'Not signed in. AI actions wait until you sign in to Claude Code.', ...(detail ? { fix: detail } : {}), action: { label: 'Sign in', path: '/api/driver/sign-in' } };
+        const kind = authCheck?.signIn ?? (EXPIRED_ERROR.test(aiText0 ?? '') || d.verifier?.everProven?.() ? 'expired' : 'none');
+        const detail = aiSign ? aiText0.replace(/^The AI test failed:\s*/, '') : sysSign ? (sys!.error ?? '') : '';
+        return { id: 'signin', at: aiNotice0?.at ?? stamp, kind: 'error', text: kind === 'expired' ? 'Sign in expired. AI actions wait for sign-in.' : 'Not signed in. AI actions wait for sign-in.', details: { explain: 'Claude Code is not signed in, so AI actions wait. Sign in to Claude Code to continue.', ...(detail ? { cause: detail } : {}), runLog: true }, ...(detail ? { fix: detail } : {}), action: { label: 'Sign in', path: '/api/driver/sign-in' } };
       })() : undefined;
       const otherChecks = checks.filter((c) => c.id !== 'auth' || !signNotice);
       const checkText = otherChecks.length ? `AI actions cannot run: ${otherChecks.map((c) => c.reason).join(' ')}` : undefined;
       const blockNotices: Notice[] = [
-        ...(sys && !sysSign ? [{ id: 'breaker', at: sys.at, kind: 'error' as const, text: `Runs are on hold: ${sys.reason}`, ...(sys.error ? { fix: sys.error } : {}) }] : []),
-        ...(checkText ? [{ id: 'check', at: stamp, kind: 'error' as const, text: checkText, action: { label: 'Open setup', open: 'auto-setup' as const } }] : []),
+        ...(sys && !sysSign ? [{ id: 'breaker', at: sys.at, kind: 'error' as const, text: 'Runs are on hold.', details: { explain: `Runs are on hold: ${sys.reason}`, runLog: true }, ...(sys.error ? { fix: sys.error } : {}) }] : []),
+        ...(checkText ? [{ id: 'check', at: stamp, kind: 'error' as const, text: 'AI actions cannot run.', details: { explain: checkText, runLog: false }, action: { label: 'Open setup', open: 'auto-setup' as const } }] : []),
         ...[...prompts.values()].map((p): Notice => ({ id: p.id, at: p.at, kind: 'error', text: p.text, action: { label: 'Set up', path: `/api/driver/prompts/${encodeURIComponent(p.id)}` } })),
       ];
       // A failed AI test that only says Claude Code is missing repeats the check notice: one cause, one notice. @req FR:reactor/sweep-driver/signin.notice
-      const aiMissing = !!aiNotice0 && checks.some((c) => c.id === 'claude') && /not installed|not found|ENOENT/i.test(aiNotice0.text);
+      const aiMissing = !!aiNotice0 && checks.some((c) => c.id === 'claude') && /not installed|not found|ENOENT/i.test(aiText0);
       const aiNotice = aiSign || aiMissing ? undefined : aiNotice0;
       if (signNotice) blockNotices.push(signNotice);
       // A notice never repeats: the same id updates the entry in its place. @req FR:reactor/sweep-driver/notice.once
@@ -1875,7 +1912,7 @@ export function createDriver(d: DriverDeps): Driver {
       for (const x of list) {
         const id = `stray:${x.key.toLowerCase()}`;
         if (runNotices.has(id)) continue;
-        runNotices.set(id, { id, at: new Date(clock.now()).toISOString(), kind: 'warning', text: `A cloud session left a comment on ${prLabel(x.key, d.values()['queue.names'])} that holds only a file name and no result.` });
+        runNotices.set(id, { id, at: new Date(clock.now()).toISOString(), kind: 'warning', text: prNotice('attention', prLabel(x.key, d.values()['queue.names']), 'Cloud session left no result.'), details: { explain: `A cloud session left a comment on ${prLabel(x.key, d.values()['queue.names'])} that holds only a file name and no result.`, runLog: false } });
         details.set(id, { key: x.key, output: 'The comment text is a path such as @/tmp/report.md. The session posted the path and not the file. Reactor does not edit the comment.' });
       }
       emit();
@@ -1931,6 +1968,40 @@ export function createDriver(d: DriverDeps): Driver {
         ...(run?.url ? { session: run.url } : {}),
         ...(x?.output ? { output: x.output } : {}),
       };
+    },
+    /** Lets the AI try again the work a notice is about: clears its cooldown and its park. @req FR:reactor/board-page/notify.details.flyout */
+    retryNotice(id) { const k = details.get(id)?.key; if (!k) return false; api.clearWait(k); return true; },
+    questionView: (id) => d.decisions?.byId?.(id)?.set,
+    questionDraft: (id, answers) => d.decisions?.draft?.(id, answers) ?? false,
+    async questionAnswer(id, answers, opts) {
+      const f = d.decisions?.byId?.(id);
+      if (!f) return { status: 404, message: 'This question is gone.' };
+      // A second submit finds the first comment and posts none. @req FR:reactor/decisions/submit.comment.once
+      if (f.set.state === 'answered') return { status: 200, posted: false, ...(f.set.commentUrl ? { commentUrl: f.set.commentUrl } : {}) };
+      if (f.set.state && f.set.state !== 'open') return { status: 409, message: 'This question is closed.' };
+      const bad = answerProblem(f.set, answers);
+      if (bad) return { status: 400, message: bad };
+      if (!d.postComment) return { status: 503, message: 'Reactor cannot post to GitHub now.' };
+      try { await d.postComment(f.key, answerComment(REACTOR_PREFIX, f.set, answers, !!opts?.stale)); }
+      catch (e) { return { status: 502, message: `Reactor could not post the answer: ${e instanceof Error ? e.message.split('\n')[0] : String(e)}` }; }
+      const [repo = '', n = ''] = f.key.split('#');
+      const url = `https://github.com/${repo}/pull/${n}`;
+      d.decisions!.close!(id, 'answered', url);
+      // The AI goes on with the answer. @req FR:reactor/decisions/submit.resume
+      const dec = d.decisions!.list().find((x) => x.set?.id === id);
+      const text = f.set.questions.map((q) => { const a = answers.find((x) => x.question === q.id); return `${q.question} ${[...(a?.options ?? []), a?.other?.trim(), a?.note?.trim() ? `(${a.note.trim()})` : ''].filter(Boolean).join('; ')}`; }).join(' ');
+      resolves.set(f.key.toLowerCase(), { key: f.key, files: dec?.files ?? [], repoClass: 'other', at: new Date(clock.now()).toISOString(), answer: text });
+      record({ key: f.key, kind: 'action', action: 'answer', what: `Answered the question of the AI: ${f.set.questions.map((q) => q.header).join(', ')}`, outcome: 'done', cause: [...new Set(answers.flatMap((a) => a.options))].join(', ') || 'A written answer' });
+      emit();
+      api.poke();
+      return { status: 200, posted: true, commentUrl: url };
+    },
+    questionDismiss(id) {
+      const f = d.decisions?.byId?.(id);
+      if (!f || !d.decisions?.close?.(id, 'dismissed')) return false;
+      record({ key: f.key, kind: 'action', action: 'dismiss', what: 'Dismissed the question of the AI', outcome: 'done' });
+      emit();
+      return true;
     },
     paused: () => paused,
     release(key) {

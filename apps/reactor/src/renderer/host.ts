@@ -2,7 +2,7 @@
  * The page's host over the local HTTP routes. The shell bridge opens links when there is one.
  */
 import type { ActResult, ActionKind, Banner, PageState, PollView, RefreshResult, SavedActions } from '@xerilium/catalyst-queue/schema';
-import { detectPlatform, type AccountView, type AutopilotView, type CatalystPr, type UpgradeCheck, type CatalystView, type RepoCatalyst, type PmView, type CloudSetupEvent, type CloudSetupState, type CloudView, type CommandsView, type DriverView, type RepoCloudCheck, type Preflight, type Run, type Usage, type Verification, type OpenOptions, type PaneCommand, type PaneEvent, type PaneHost, type Platform, type PolicyView, type QueueHost, type ShellCommand } from '@xerilium/catalyst-ui';
+import { detectPlatform, type AccountView, type AutopilotView, type CatalystPr, type UpgradeCheck, type CatalystView, type RepoCatalyst, type PmView, type CloudSetupEvent, type CloudSetupState, type CloudView, type CommandsView, type DriverView, type RepoCloudCheck, type Preflight, type Run, type Usage, type Verification, type OpenOptions, type PaneCommand, type PaneEvent, type PaneHost, type Platform, type PolicyView, type QueueHost, type SetupId, type SetupView, type ShellCommand } from '@xerilium/catalyst-ui';
 import { ChatFail, type ChatEvent, type ChatNext, type ChatView } from '@xerilium/catalyst-ui';
 import { CATALYST_VERSION } from '../version';
 import { createKeyQueue, createStreams } from './streams';
@@ -10,6 +10,7 @@ import { createKeyQueue, createStreams } from './streams';
 /** One event stream per address for the whole page, so open streams never take every connection to the host. */
 const listen = createStreams((url) => new EventSource(url) as never);
 /** The keys of the terminal panel, one request at a time. @req FR:reactor/sweep-driver/cloud.setup.terminal.keys */
+const sendSetupKeys = createKeyQueue((id, data) => fetch('/api/setup/input', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, data }) }));
 const sendKeys = createKeyQueue((repo, data) => fetch('/api/cloud/setup/input', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ repo, data }) }));
 
 /** What the page asks the host to do. */
@@ -39,6 +40,13 @@ async function fail(res: Response): Promise<never> {
   const body = (await res.json().catch(() => ({}))) as { message?: string } & Record<string, unknown>;
   const { message, ...rest } = body;
   throw Object.assign(new Error(message ?? 'That failed.'), rest);
+}
+
+/** One POST of the setup routes; answers the new view. */
+async function setupPost(path: string, body: Record<string, unknown> = {}): Promise<SetupView> {
+  const res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  if (!res.ok) await fail(res);
+  return (await res.json()) as SetupView;
 }
 
 /** `owner/repo#n` as the route path. */
@@ -179,6 +187,17 @@ export function httpHost(): ReactorHost {
     async cloudSetupInput(repo: string, data: string) { await sendKeys(repo, data); },
     async cloudSetupResize(repo: string, cols: number, rows: number) { await fetch('/api/cloud/setup/resize', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ repo, cols, rows }) }); },
     async stopCloudSetup(repo: string) { await fetch('/api/cloud/setup/stop', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ repo }) }); },
+    // First-run setup. @req FR:reactor/setup/first.@http
+    async setup() { const res = await fetch('/api/setup'); if (!res.ok) await fail(res); return (await res.json()) as SetupView; },
+    async setupRecheck() { return setupPost('/api/setup/recheck'); },
+    async setupSkip(id: SetupId, on: boolean) { return setupPost(on ? '/api/setup/skip' : '/api/setup/unskip', { id }); },
+    async setupInstall(id: SetupId, via?: 'npm') { return setupPost('/api/setup/install', { id, ...(via ? { via } : {}) }); },
+    async setupSignin(id: SetupId) { return setupPost('/api/setup/signin', { id }); },
+    async setupStop(id: SetupId) { await fetch('/api/setup/stop', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) }); },
+    async setupStep(id: SetupId) { await fetch('/api/setup/step', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) }); },
+    onSetupOut(id: SetupId, fn: (data: string) => void) { return listen(`/api/setup/events?id=${encodeURIComponent(id)}`, ['out'], (_type, data) => fn(JSON.parse(data) as string), { out: 'all' }); },
+    async setupInput(id: SetupId, data: string) { await sendSetupKeys(id, data); },
+    async setupResize(id: SetupId, cols: number, rows: number) { await fetch('/api/setup/resize', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, cols, rows }) }); },
     async recheckCloudRun(id: string) { const res = await fetch(`/api/cloud/runs/${encodeURIComponent(id)}/check`, { method: 'POST' }); if (!res.ok) await fail(res); return (await res.json()) as { found: boolean; message?: string }; },
     // Only a route of this host: a path the host named, never another address. @req FR:reactor/board-page/notify.action
     async post(path: string, body?: Record<string, unknown>) {
@@ -217,6 +236,27 @@ export function httpHost(): ReactorHost {
       if (res.status === 404) return undefined;
       if (!res.ok) await fail(res);
       return (await res.json()) as never;
+    },
+    /** The follow-ups and their actions. @req FR:reactor/followups/list */
+    async followups() {
+      const res = await fetch('/api/driver/followups');
+      if (!res.ok) await fail(res);
+      return ((await res.json()) as { items: never[] }).items;
+    },
+    async followupAct(id: string, act: 'start' | 'dismiss' | 'edit', body: { brief?: string } = {}) {
+      const res = await fetch(`/api/driver/followups/${encodeURIComponent(id)}/${act}`, { method: 'POST', body: JSON.stringify(body) });
+      if (!res.ok) await fail(res);
+    },
+    async followupOptions(key: string) {
+      const res = await fetch(`/api/driver/followups/options?key=${encodeURIComponent(key)}`);
+      if (!res.ok) await fail(res);
+      return (await res.json()) as { repos: string[]; catalyst?: string };
+    },
+    async startFollowup(input: { key: string; repo: string; kind: string; text: string; anyway?: boolean }) {
+      const res = await fetch('/api/driver/followups/start-own', { method: 'POST', body: JSON.stringify(input) });
+      if (res.ok) return { ok: true as const };
+      const b = (await res.json().catch(() => ({}))) as { message?: string; match?: never };
+      return { ok: false as const, message: b.message ?? 'That failed.', ...(b.match ? { match: b.match } : {}) };
     },
     /** Details made safe for a bug report. @req FR:reactor/app/host.report.anonymize */
     async anonymize(text: string) {

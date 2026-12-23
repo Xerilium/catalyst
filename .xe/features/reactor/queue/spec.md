@@ -267,10 +267,11 @@ Project Maintainer needs each PR's AI review to reach the board so that the boar
   - Test steps and server
   - Holder and ETA
   - The tag of the ask
-  - **FR:overlay.fields.words** (P2): Queue MUST cap each field at the word limit of the group that shows it
+  - **FR:overlay.fields.words** (P2): Queue MUST cap each field at the word limit of the group that shows it, except the context, problem, and proposal of a Needs decision row (`FR:overlay.full`)
 - **FR:overlay.group** (P2): Queue MUST honor a group the report forces
   - **FR:overlay.group.any** (P2): Queue MUST honor every group, Queued for AI, the sweep, Autopilot, and Waiting on others included
 - **FR:overlay.ask** (P2): Queue MUST move an ask that exceeds the tag into the proposal when the row has no proposal
+- **FR:overlay.full** (P1): Queue MUST keep the whole context, problem, and proposal of a Needs decision row, with its line breaks, and cut no word of it; the row summary stays short
   - **FR:overlay.ask.self** (P3): Queue MUST drop an ask that holds only a link or a pointer to a thread
 - **FR:overlay.eta** (P3): Queue MUST format every ETA as `Mmm d hh:mm`
 - **FR:overlay.answered** (P2): Queue MUST drop the decision ask from a row whose report marks it answered
