@@ -141,6 +141,8 @@ export function createDriverRoutes(driver: Driver, preflight?: () => Promise<Pre
         json(res, 200, await driver.stopAll(path.endsWith('/force-stop') ? 'force' : 'save'));
         return true;
       }
+      // Finish current work, then stop. @req FR:reactor/sweep-driver/stop.finish
+      if (path === '/api/driver/stop-finish') { if (method !== 'POST') no(res); else { driver.stopFinish(); json(res, 200, driver.view()); } return true; }
       // The queue now, and a line in the log. @req FR:reactor/sweep-driver/snapshot.log
       if (path === '/api/driver/snapshot') { if (method !== 'POST') no(res); else json(res, 200, driver.snapshot()); return true; }
       // Talk to the agent: the session of a run opens in Claude Desktop. @req FR:reactor/sweep-driver/talk.desktop

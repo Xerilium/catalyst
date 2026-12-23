@@ -88,6 +88,8 @@ export interface Driver {
   setPaused: (paused: boolean) => Promise<void>;
   /** Pauses, then asks every running session to save and stop. @req FR:reactor/sweep-driver/gauge.popover.state */
   stopAndSave: () => Promise<void>;
+  /** Pauses, ends the sweep step, and lets running work finish. @req FR:reactor/sweep-driver/stop.finish */
+  stopFinish: () => Promise<void>;
   /** Ends every session now. @req FR:reactor/sweep-driver/monitor.force */
   forceStop: () => Promise<void>;
   /** Reads every repo and looks for work now. @req FR:reactor/sweep-driver/sweep.now */
@@ -178,6 +180,7 @@ export function useDriver(host: QueueHost, now: () => number = Date.now): Driver
         refresh();
       } catch (e) { setSaving(false); fail(e); }
     },
+    stopFinish: async () => { try { if (host.stopFinish) take(await host.stopFinish()); else take(await host.pauseDriver!(true)); setAsked(false); refresh(); } catch (e) { fail(e); } },
     sweeping: asked || view?.flyout?.sweepRun?.running === true,
     rebuildQueue: host.rebuildQueue ? async () => { try { take(await host.rebuildQueue!()); refresh(); } catch (e) { fail(e); } } : undefined,
     sweepNow: async () => { setAsked(true); try { if (host.sweepNow) { const v = await host.sweepNow(); take(v); if (v?.flyout?.sweepRun?.running !== true) setAsked(false); } else setAsked(false); refresh(); } catch (e) { setAsked(false); fail(e); } },

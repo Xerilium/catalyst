@@ -683,7 +683,9 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-cbar .rx-cbi.fui-MenuItem { flex: 0 0 auto; min-width: 64px; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: var(--gen-space-xxs); padding: var(--gen-space-s) var(--gen-space-xs); border-radius: var(--gen-radius-m); text-align: center; white-space: nowrap; }
 .rx-cbar .rx-cbi .fui-MenuItem__icon { margin: 0; }
 .rx-cbar .rx-cbi .fui-MenuItem__content { padding: 0; font-size: var(--gen-type-caption1-size); }
-.rx-swst { display: flex; align-items: center; gap: var(--gen-space-xs); margin: 0; }
+.rx-swst { display: flex; align-items: center; gap: var(--gen-space-xs); margin: 0; min-width: 0; }
+/* One line: the step of the sweep never wraps, and a long one ends in an ellipsis. @req FR:reactor/sweep-driver/sweep.status */
+.rx-swst > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* A link in a detail value wraps with its text; the no-wrap rule is for buttons and short links. @req FR:reactor/board-page/details.wrap */
 .rx-v .fui-Link { white-space: normal; overflow-wrap: anywhere; text-align: start; }
@@ -768,7 +770,7 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-srvs { cursor: default; }
 .rx-srvs:hover { background: var(--rx-hov); }
 .rx-srvs .rx-sesh { align-items: center; }
-.rx-srvc { min-width: 0; padding: 0; }
+.rx-srvc.fui-Button { width: 20px; min-width: 20px; height: 20px; padding: 0; margin: 0; }
 .rx-sesq .rx-sesh { margin-bottom: 0; }
 /* The collapsed Sweep button shows one number; the wide nav shows `active / queued`. @req FR:reactor/sweep-driver/gauge.tip.count */
 .rx-tcw { display: none; }

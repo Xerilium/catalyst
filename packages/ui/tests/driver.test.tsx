@@ -70,7 +70,7 @@ describe('the Sweep flyout layout', () => {
     expect(seg.textContent).toContain('Auto');
     await user.click(within(seg).getByRole('button', { name: 'Auto-sweep: Running. Open menu' }));
     const items = await screen.findAllByRole('menuitem');
-    expect(items.map((i) => i.textContent)).toEqual(['Run now', 'Pause', 'Stop and save', 'Settings']);
+    expect(items.map((i) => i.textContent)).toEqual(['Run now', 'Pause', 'Finish current work, then stop', 'Stop and save', 'Settings']);
     await user.click(items[2]!);
     expect(d.host.driver).toHaveBeenCalled();
   });
@@ -240,6 +240,7 @@ describe('the capacity gauge', () => {
     expect((await screen.findAllByRole('menuitem')).map((m) => m.textContent)).toEqual([
       'Run now',
       'Pause',
+      'Finish current work, then stop',
       'Stop and save',
       'Settings',
     ]);
@@ -282,7 +283,7 @@ describe('the capacity gauge', () => {
     await user.click(await ring());
     const dlg = await screen.findByRole('dialog');
     await user.click(within(dlg).getByRole('button', { name: 'Auto-sweep: Running. Open menu' }));
-    expect(await screen.findAllByRole('menuitem')).toHaveLength(4);
+    expect(await screen.findAllByRole('menuitem')).toHaveLength(5);
     expect(screen.getByRole('menuitem', { name: /^Run now/ })).not.toHaveAttribute('aria-disabled', 'true');
   });
 
@@ -1419,6 +1420,31 @@ describe('the sweep run state', () => {
     expect(seg.querySelector('.rx-pie')).toBeNull();
     expect(within(dlg).getByRole('region', { name: 'Checking PRs' }).textContent).toContain('Checking 2 of 5 PRs');
   });
+  /** @req FR:reactor/sweep-driver/sweep.status */
+  it('shows the step of the sweep on one line, in place of the bare Sweeping…', async () => {
+    const user = userEvent.setup();
+    await page(drive(sw({ running: true, checked: 0, total: 0, status: 'Running 3 of 24: FH 640 rebase' } as never)));
+    await user.click(await ring());
+    const dlg = await screen.findByRole('dialog');
+    const line = within(dlg).getByRole('region', { name: 'Checking PRs' }).querySelector('.rx-swst > span') as HTMLElement;
+    expect(line.textContent).toBe('Running 3 of 24: FH 640 rebase');
+    expect(line).toHaveAttribute('title', 'Running 3 of 24: FH 640 rebase');
+  });
+  /** @req FR:reactor/sweep-driver/stop.finish */
+  it('offers Finish current work, then stop first, and calls the host without stopping any session', async () => {
+    const user = userEvent.setup();
+    const d = drive(view());
+    (d.host as unknown as Record<string, unknown>).stopFinish = vi.fn(async () => structuredClone(d.s.view));
+    await page(d);
+    await user.click(await ring());
+    const dlg = await screen.findByRole('dialog');
+    await user.click(within(dlg).getByRole('button', { name: 'Auto-sweep: Running. Open menu' }));
+    const items = (await screen.findAllByRole('menuitem')).map((m) => m.textContent);
+    expect(items.indexOf('Finish current work, then stop')).toBeLessThan(items.indexOf('Stop and save'));
+    await user.click(screen.getByRole('menuitem', { name: /^Finish current work/ }));
+    await waitFor(() => expect((d.host as unknown as { stopFinish: ReturnType<typeof vi.fn> }).stopFinish).toHaveBeenCalled());
+    expect((d.host as unknown as { stopAndSave?: unknown }).stopAndSave).toBeUndefined();
+  });
   /** @req FR:reactor/sweep-driver/sweep.run.last */
   it('hides the Quick actions area, and the last result, when no checks run', async () => {
     const user = userEvent.setup();
@@ -1520,7 +1546,7 @@ describe('the flyout Auto control by state', () => {
   it('3: running shows Running with Pause, Stop and save, Run now, and Settings', async () => {
     const { user, seg } = await open(view());
     expect(seg.querySelector('.rx-asa')!.textContent).toBe('Auto');
-    expect((await menu(user, seg, /Running/)).map((i) => i.textContent)).toEqual(['Run now', 'Pause', 'Stop and save', 'Settings']);
+    expect((await menu(user, seg, /Running/)).map((i) => i.textContent)).toEqual(['Run now', 'Pause', 'Finish current work, then stop', 'Stop and save', 'Settings']);
   });
   /** @req FR:reactor/sweep-driver/status.menu */
   it('4: paused shows Paused with Resume, Stop and save, Run now', async () => {

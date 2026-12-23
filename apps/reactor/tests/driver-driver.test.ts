@@ -2062,6 +2062,60 @@ describe('flyout lists and the sweep now', () => {
     driver.pause();
     expect(await driver.sweepNow()).toBe(false);
   });
+  // @req FR:reactor/sweep-driver/sweep.status
+  it('says the step of the sweep: reading, finding, found, then the queue run, and ends it when the queue is done', async () => {
+    const r = rig();
+    const seen: (string | undefined)[] = [];
+    let release!: () => void;
+    const gate = new Promise<void>((ok) => { release = ok; });
+    const row = (n: number) => ({ url: `https://github.com/o/r/pull/${n}`, repo: n % 2 ? 'o/r' : 'o/s', number: n, title: `T${n}`, action: 'sweep', reason: '', minutes: 1, collection: 'C', group: 'review', detail: { subject: `T${n}` } }) as never;
+    const driver = build(r, { board: () => ({ v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows: [row(1), row(2), row(3)], stalled: 0, hidden: 0 }), readBoard: async () => { seen.push(driver.view().flyout!.sweepRun.status); await gate; }, auto: { pending: () => [], started: () => undefined, ended: () => undefined, handled: () => 0, sweep: () => ({ progress: { running: false, checked: 0, total: 0, changed: 0, checksDone: 0 }, last: { at: 'x', startedAt: 'x', changed: 9, queued: 24, checksDone: 0, errors: 0 } }), runNow: async () => { seen.push(driver.view().flyout!.sweepRun.status); return []; } } }, { 'queue.agent.auto': 'true' });
+    await driver.sweepNow();
+    await flush();
+    expect(driver.view().flyout!.sweepRun.status).toBe('Reading 2 repos…');
+    release();
+    await flush();
+    expect(seen).toEqual(['Reading 2 repos…', 'Finding new work…']);
+    // No queued work: the sweep ends with the found step, and the status is gone.
+    expect(driver.view().flyout!.sweepRun.running).toBe(false);
+    expect(driver.view().flyout!.sweepRun.status).toBeUndefined();
+  });
+  // @req FR:reactor/sweep-driver/sweep.status
+  it('keeps the sweep running through the queue run with Running n of m and the PR, and ends it with the last run', async () => {
+    const r = rig({ values: { 'queue.agent.maxSessions': '1' } });
+    queue(r, 'o/r#1', 'review');
+    queue(r, 'o/r#2', 'review');
+    expect(await r.driver.sweepNow()).toBe(true);
+    await flush();
+    await r.driver.tick();
+    await flush();
+    expect(r.driver.view().flyout!.sweepRun.status).toMatch(/^Running 1 of 2: .*#?1 review$/);
+    for (const p of r.fx.started) p.finish({ status: 'done' });
+    await flush();
+    await r.driver.tick();
+    await flush();
+    for (const p of r.fx.started) p.finish({ status: 'done' });
+    await flush();
+    expect(r.driver.view().flyout!.sweepRun.running).toBe(false);
+  });
+  // @req FR:reactor/sweep-driver/stop.finish @req FR:reactor/sweep-driver/sweep.cancel
+  it('finishes current work then stops: it pauses, ends the sweep step, and starts nothing after the read', async () => {
+    const r = rig();
+    const calls: string[] = [];
+    let release!: () => void;
+    const gate = new Promise<void>((ok) => { release = ok; });
+    const driver = build(r, { readBoard: async () => { calls.push('read'); await gate; }, auto: { pending: () => [], started: () => undefined, ended: () => undefined, handled: () => 0, runNow: async () => { calls.push('look'); return []; } } }, { 'queue.agent.auto': 'true' });
+    await driver.sweepNow();
+    await flush();
+    expect(driver.view().flyout!.sweepRun.running).toBe(true);
+    driver.stopFinish();
+    expect(driver.view().flyout!.sweepRun.running).toBe(false);
+    expect(driver.view().state).toBe('paused');
+    release();
+    await flush();
+    // The read finished into its cache; the look never started.
+    expect(calls).toEqual(['read']);
+  });
 });
 
 describe('escalation by decision', () => {

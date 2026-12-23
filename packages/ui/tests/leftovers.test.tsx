@@ -298,6 +298,10 @@ describe('type', () => {
     const settings = readFileSync(join(__dirname, '..', 'src', 'settings.css'), 'utf8');
     expect(settings).not.toMatch(/^\.rx-chev\[data-open\] \{/m);
   });
+  // @req FR:reactor/sweep-driver/gauge.popover.servers
+  it('sets the server chevron to the width of the number in the section header, so both end on the same edge', () => {
+    expect(css).toMatch(/\.rx-srvc\.fui-Button \{ width: 20px; min-width: 20px; height: 20px; padding: 0; margin: 0; \}/);
+  });
   // @req FR:reactor/board-page/open.rows.title.width
   it('lets the extras of a row wrap inside the row, so they never run under the chips', () => {
     expect(css).toMatch(/\.rx-rtitle \{[^}]*flex-wrap: wrap/);

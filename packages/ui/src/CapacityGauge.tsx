@@ -199,6 +199,8 @@ function StateMenu({ driver, state, close, mark = true, onSettings }: { driver: 
   const noStart = locked || st?.setup === 'partial';
   const resume = item('resume', <Play20Regular />, S.capResume, S.capResumeDesc, () => void driver.setPaused(false), (!!driver.resumeBlock && state === 'paused') || noStart);
   const pause = item('pause', <Pause20Regular />, S.capPause, S.capPauseDesc, () => void driver.setPaused(true));
+  // While a sweep or a run works, the first choice ends nothing by force: it finishes what started, then stops. @req FR:reactor/sweep-driver/stop.finish
+  const finish = item('finish', <Stop20Regular />, S.capStopFinish, S.capStopFinishDesc, () => void driver.stopFinish(), stopping);
   const stop = item('stop', <Stop20Regular />, S.capStopSave, S.capStopSaveDesc, () => void driver.stopAndSave(), stopping);
   const start = item('start', <Play20Regular />, S.capStart, S.capStartDesc, () => void driver.setEnabled(true), noStart);
   const check = item('check', <ArrowSync20Regular />, state === 'off' ? S.capRunOnce : S.capRunNow, S.capRunNowDesc, () => void driver.sweepNow(), locked);
@@ -214,7 +216,7 @@ function StateMenu({ driver, state, close, mark = true, onSettings }: { driver: 
     </Menu>
   );
   const settings = onSettings ? [item('settings', <Settings20Regular />, S.capSettings, S.capSettingsDesc, () => { close(); onSettings(); })] : [];
-  const items = state === 'running' ? [check, pause, stop] : state === 'paused' || state === 'stopping' ? [check, resume, stop] : [check, start];
+  const items = state === 'running' ? [check, pause, finish, stop] : state === 'paused' || state === 'stopping' ? [check, resume, finish, stop] : [check, start];
   return menuOf([...items, ...settings, ...rebuild]);
 }
 
@@ -272,13 +274,13 @@ function AutoSeg({ driver, state, onSettings }: { driver: Driver; state: FState;
  */
 function SweepStatus({ run, sweeping, now }: { run?: NonNullable<DriverView['flyout']>['sweepRun']; sweeping: boolean; now: number }) {
   const text = sweeping
-    ? (run?.running && run.total ? t('capChecking', { checked: run.checked ?? 0, total: run.total }) : S.capSweeping)
+    ? (run?.status ?? (run?.running && run.total ? t('capChecking', { checked: run.checked ?? 0, total: run.total }) : S.capSweeping))
     : '';
   if (!text) return null;
   return (
     <section className="rx-sesb" aria-label={S.capChecks}>
       <div className="rx-sesh"><span>{S.capChecks}</span></div>
-      <p className="rx-m rx-swst" role="status">{sweeping && <Spinner size="extra-tiny" />}{text}</p>
+      <p className="rx-m rx-swst" role="status">{sweeping && <Spinner size="extra-tiny" />}<span title={text}>{text}</span></p>
     </section>
   );
 }

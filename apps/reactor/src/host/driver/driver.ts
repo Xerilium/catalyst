@@ -184,6 +184,8 @@ export interface Driver {
   quick(): () => void;
   /** Reads every repo and runs a look now; false while Auto-sweep is off or paused. @req FR:reactor/sweep-driver/sweep.now */
   sweepNow(): Promise<boolean>;
+  /** Pauses and ends the sweep step; running work finishes and nothing is lost. @req FR:reactor/sweep-driver/stop.finish */
+  stopFinish(): void;
   /** Clears the cooldown and the park of the work of a PR, so it may start again. @req FR:reactor/sweep-driver/doctor.fix.set */
   clearWait(key: string): void;
   /** Waits until no work waits and none runs; false when the wait ends first. The doctor session takes a slot only then. @req FR:reactor/sweep-driver/doctor.slot */
@@ -560,7 +562,7 @@ export function createDriver(d: DriverDeps): Driver {
   // What uses the machine, read only while a metric is near or over. @req FR:reactor/sweep-driver/governor.top.idle
   let used: Usage | undefined;
 
-  const emit = () => { for (const fn of subs) fn(); };
+  const emit = () => { settleSweep(); for (const fn of subs) fn(); };
   // Only the runs of Reactor count; the servers and sessions it did not start never do. @req FR:reactor/sweep-driver/governor.census.limit
   // A cloud run uses nothing of this Mac. @req FR:reactor/sweep-driver/cloud.capacity
   const remote = new Set(d.executors.filter((x) => x.place === 'cloud').map((x) => x.name));
@@ -638,13 +640,30 @@ export function createDriver(d: DriverDeps): Driver {
   /** Why nothing runs while Auto-sweep is on. @req FR:reactor/sweep-driver/flyout.idle */
   /** The sweep: running from the click, with its counts, and the last result. @req FR:reactor/sweep-driver/sweep.state */
   let sweeping = false;
+  /** The live step of the sweep, in plain words: the phase of `sweepNow`, so the flyout never shows a bare spinner. @req FR:reactor/sweep-driver/sweep.status */
+  let sweepPhase: { kind: 'read' | 'find' | 'found' | 'queue'; text?: string; total?: number } | undefined;
+  let sweepId = 0;
+  const endSweep = () => { sweepId++; sweeping = false; sweepPhase = undefined; };
+  /** The queue step ends with the queue: nothing waits and no AI run is active, or the driver paused or stopped. */
+  function settleSweep() { if (sweeping && sweepPhase?.kind === 'queue' && (paused || stopped || (!pending().length && !d.registry.active().some(isAiRun)))) endSweep(); }
+  const sweepText = (): string | undefined => {
+    if (!sweeping || !sweepPhase) return undefined;
+    if (sweepPhase.kind !== 'queue') return sweepPhase.text;
+    const act = d.registry.active().filter(isAiRun);
+    const left = pending().length + act.length;
+    const total = Math.max(sweepPhase.total ?? 0, left);
+    const n = Math.min(total, total - left + 1);
+    const cur = act[0];
+    return cur ? `Running ${n} of ${total}: ${prLabel(cur.key, d.values()['queue.names'])} ${cur.kind}` : `${left} of ${total} queued`;
+  };
   /** Run now: starts that pass the load limits once, as many as were queued at the click. @req FR:reactor/sweep-driver/run.now.override */
   let override = { left: 0, at: 0 };
   const overridden = (): boolean => { if (override.left > 0 && clock.now() - override.at < 120_000) { override.left--; return true; } override.left = 0; return false; };
   const sweepRunOf = (): FlyoutData['sweepRun'] => {
     const s = d.auto?.sweep?.();
     const p = s?.progress ?? { running: false, checked: 0, total: 0, changed: 0, checksDone: 0 };
-    return { ...p, running: p.running || sweeping, ...(s?.last ? { last: s.last } : {}) };
+    const status = sweepText();
+    return { ...p, running: p.running || sweeping, ...(status ? { status } : {}), ...(s?.last ? { last: s.last } : {}) };
   };
   /** The kind of sign-in problem while Claude Code is not signed in. @req FR:reactor/sweep-driver/signin.kind */
   const signInOf = (checks: ReturnType<typeof failing>, ai: string | undefined): { signIn?: 'expired' | 'none'; signingIn?: boolean } => {
@@ -1855,6 +1874,7 @@ export function createDriver(d: DriverDeps): Driver {
       return run ? d.registry.get(runId) : undefined;
     },
     async stopAll(mode) {
+      endSweep();
       if (!paused) api.pause();
       const results: StopResult[] = [];
       const waiting: Entry[] = [];
@@ -1927,17 +1947,33 @@ export function createDriver(d: DriverDeps): Driver {
     async sweepNow() {
       if (!enabled() || paused || draining) return false;
       // The sweep shows as running from the click, and the answer does not wait for it. @req FR:reactor/sweep-driver/sweep.state
+      const id = ++sweepId;
       sweeping = true;
+      const repos = new Set((d.board?.()?.rows ?? []).map((x) => x.repo)).size;
+      sweepPhase = { kind: 'read', text: repos ? `Reading ${repos} repos…` : 'Reading repos…' };
       emit();
       void (async () => {
+        // A stop or pause bumps the id: the read keeps its cache, and nothing after it starts. @req FR:reactor/sweep-driver/sweep.cancel
+        const live = () => id === sweepId;
         try {
           await d.readBoard?.().catch(() => undefined);
+          if (!live()) return;
+          sweepPhase = { kind: 'find', text: 'Finding new work…' }; emit();
           await d.auto?.runNow?.();
+          if (!live()) return;
           override = { left: pending().length, at: clock.now() };
-        } catch (x) { log('driver.failure', { error: x instanceof Error ? x.message : String(x) }); } finally { sweeping = false; emit(); api.poke(); }
+          const last = d.auto?.sweep?.().last;
+          const work = pending().length + d.registry.active().filter(isAiRun).length;
+          sweepPhase = { kind: 'found', text: `Found ${last?.changed ?? 0} PRs, ${last?.queued ?? work} queued` }; emit();
+          if (work > 0) { sweepPhase = { kind: 'queue', total: work }; emit(); return; }
+        } catch (x) { log('driver.failure', { error: x instanceof Error ? x.message : String(x) }); }
+        if (live()) endSweep();
+        emit(); api.poke();
       })();
       return true;
     },
+    /** Finish current work, then stop: nothing new starts, the sweep step ends, and running work ends by itself. @req FR:reactor/sweep-driver/stop.finish */
+    stopFinish() { endSweep(); api.pause(); },
     canSaveStop: (runId) => !!entries.get(runId)?.live?.open(),
     clearFailed: () => d.registry.clearFailed(),
     snapshot() { return logQueue(); },

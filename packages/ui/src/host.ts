@@ -170,6 +170,8 @@ export interface QueueHost {
   dismissAck?(repo: string, number: number): Promise<void>;
   /** Pauses Auto-sweep, then asks every running session to save and stop. An older host leaves it out; the page then pauses and stops each run with save. @req FR:reactor/sweep-driver/gauge.popover.state */
   stopAndSave?(): Promise<DriverView>;
+  /** Pauses and lets running work finish; an older host leaves it out and the page only pauses. @req FR:reactor/sweep-driver/stop.finish */
+  stopFinish?(): Promise<DriverView>;
   /** Ends every session now, with no save. @req FR:reactor/sweep-driver/monitor.force */
   forceStop?(): Promise<DriverView>;
   /** Reads every repo and looks for work now; fails while Auto-sweep is off or paused. @req FR:reactor/sweep-driver/sweep.now */

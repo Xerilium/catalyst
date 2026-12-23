@@ -163,7 +163,7 @@ export interface FlyoutData {
   /** The sweep: its state, its interval, and its next look, for a remaining-time pie. @req FR:reactor/sweep-driver/flyout.sweep */
   sweep: { state: 'disabled' | 'running' | 'paused'; intervalMs: number; nextAt?: string };
   /** The sweep now and the last one; the last result stays until the next sweep ends. @req FR:reactor/sweep-driver/sweep.state */
-  sweepRun: { running: boolean; checked: number; total: number; changed: number; checksDone: number; last?: { at: string; startedAt: string; changed: number; queued: number; checksDone: number; errors: number } };
+  sweepRun: { running: boolean; checked: number; total: number; changed: number; checksDone: number; /** One line for the step now: reading, finding, found, or running. @req FR:reactor/sweep-driver/sweep.status */ status?: string; last?: { at: string; startedAt: string; changed: number; queued: number; checksDone: number; errors: number } };
 }
 
 /** One live-test server for the flyout. @req FR:reactor/sweep-driver/flyout.servers */
