@@ -17,22 +17,23 @@ describe('the Answer button', () => {
     expect(screen.getAllByText('Decide')).toHaveLength(1);
   });
   // @req FR:reactor/decisions/interview.all
-  it('opens the interview of one PR from its row, and of every open question from Answer all', async () => {
+  it('opens Focus on one PR from its row, and on the group from Answer next', async () => {
     const user = userEvent.setup();
     await show(rig(rows(), { open: { decision: true } } as never));
     await user.click(screen.getByRole('button', { name: 'Answer 3' }));
-    expect(within(screen.getByRole('dialog', { name: 'Answer' })).getByText('1 of 3')).toBeInTheDocument();
+    expect(within(screen.getByRole('group', { name: 'Answer' })).getByText('1 of 3')).toBeInTheDocument();
     await user.keyboard('{Escape}');
-    expect(screen.queryByRole('dialog', { name: 'Answer' })).toBeNull();
-    await user.click(screen.getByRole('button', { name: 'Answer all (2)' }));
-    expect(within(screen.getByRole('dialog', { name: 'Answer' })).getByText('1 of 4')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Focus' })).toBeNull();
+    // The group header has one primary action: Answer next, which starts Focus on the group.
+    await user.click(screen.getByRole('button', { name: 'Answer next' }));
+    expect(screen.getByRole('region', { name: 'Focus' })).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Answer' })).toBeInTheDocument();
   });
   it('posts one comment for a single-question PR from the interview', async () => {
     const user = userEvent.setup();
     const post = vi.fn(async (..._a: unknown[]) => ({}));
     await show(rig(rows(), { open: { decision: true } } as never, {}, { post } as never));
     await user.click(screen.getByRole('button', { name: 'Answer' }));
-    await user.click(screen.getByRole('button', { name: 'Next' }));
     await user.click(screen.getByRole('button', { name: 'Submit' }));
     expect(post.mock.calls.filter((c) => String(c[0]).endsWith('/answer'))).toHaveLength(1);
   });

@@ -22,7 +22,12 @@ export const useInterview = () => useContext(InterviewContext);
 
 const TEXT = (e: KeyboardEvent) => e.target instanceof HTMLElement && /^(INPUT|TEXTAREA)$/.test(e.target.tagName) && !/^(radio|checkbox)$/.test((e.target as HTMLInputElement).type);
 
-export function DecisionInterview({ items, open, onClose }: { items: InterviewItem[]; open: Open; onClose: () => void }) {
+/**
+ * The interview of one or more question sets. It has no review page: the last question holds Submit, with Back and a short list of the answers, and a set with one question shows Submit at once.
+ * In Focus it draws inline in the card; `onClose` runs after the last set is sent.
+ * @req FR:reactor/decisions/interview.submit
+ */
+export function DecisionInterview({ items, open, onClose, inline }: { items: InterviewItem[]; open: Open; onClose: () => void; /** Draws in the page, not as a dialog over it. @req FR:reactor/focus/card.decision */ inline?: boolean }) {
   const api = useDecisions();
   const [at, setAt] = useState(0);
   const [qi, setQi] = useState(0);
@@ -32,7 +37,7 @@ export function DecisionInterview({ items, open, onClose }: { items: InterviewIt
   const set = item?.set;
   const total = items.reduce((n, i) => n + i.set.questions.length, 0);
   const before = items.slice(0, at).reduce((n, i) => n + i.set.questions.length, 0);
-  const review = !!set && qi >= set.questions.length;
+  const last = !!set && qi >= set.questions.length - 1;
   const q: Question | undefined = set?.questions[qi];
   const answers = set ? api?.answers(set) ?? [] : [];
   const mine = (id: string): Answer => answers.find((a) => a.question === id) ?? { question: id, options: [] };
@@ -58,22 +63,22 @@ export function DecisionInterview({ items, open, onClose }: { items: InterviewIt
     if (at + 1 < items.length) { setAt(at + 1); setQi(0); } else onClose();
   };
   const keys = (e: KeyboardEvent) => {
-    if (e.key === 'Escape') { e.stopPropagation(); onClose(); return; }
+    if (e.key === 'Escape') { if (inline) return; e.stopPropagation(); onClose(); return; }
     if (TEXT(e) || e.altKey || e.metaKey || e.ctrlKey) return;
     if (q && /^[1-6]$/.test(e.key)) { const o = q.options[Number(e.key) - 1]; if (o) { e.preventDefault(); pick(q, o.label); } }
-    else if (e.key === 'Enter' || e.key === 'ArrowRight') { e.preventDefault(); if (review) void submit(); else next(); }
+    else if (e.key === 'Enter' || e.key === 'ArrowRight') { e.preventDefault(); if (last) void submit(); else next(); }
     else if (e.key === 'ArrowLeft') { e.preventDefault(); back(); }
   };
   const id = `iv-${set.id}-${qi}`;
   return (
-    <div className="rx-iv-scrim">
-      <div ref={root} className="rx-iv" role="dialog" aria-modal="true" aria-label={S.ivTitle} tabIndex={-1} onKeyDown={keys}>
+    <div className={inline ? 'rx-iv-inline' : 'rx-iv-scrim'}>
+      <div ref={root} className="rx-iv" {...(inline ? { role: 'group' } : { role: 'dialog', 'aria-modal': 'true' as const })} aria-label={S.ivTitle} tabIndex={-1} onKeyDown={keys}>
         <header className="rx-iv-h">
           <span className="rx-iv-pr">{item.label}</span>
-          <span className="rx-iv-n">{t('ivOf', { n: Math.min(total, before + Math.min(qi, set.questions.length - 1) + 1), total })}</span>
-          <Button size="small" appearance="subtle" onClick={onClose}>{S.ivClose}</Button>
+          {total > 1 && <span className="rx-iv-n">{t('ivOf', { n: Math.min(total, before + Math.min(qi, set.questions.length - 1) + 1), total })}</span>}
+          {!inline && <Button size="small" appearance="subtle" onClick={onClose}>{S.ivClose}</Button>}
         </header>
-        {q && !review && (
+        {q && (
           <div className="rx-iv-q">
             <h3 id={`${id}-q`}>{q.question}</h3>
             {q.context && <Context text={q.context} open={open} />}
@@ -96,14 +101,14 @@ export function DecisionInterview({ items, open, onClose }: { items: InterviewIt
             <label className="rx-dq-note">{S.dqNote}<textarea rows={2} value={mine(q.id).note ?? ''} onChange={(e) => patch(q.id, { note: e.target.value })} maxLength={4000} /></label>
           </div>
         )}
-        {review && (
+        {last && set.questions.length > 1 && (
           <ul className="rx-dq-review" aria-label={S.ivReviewTitle}>
             {set.questions.map((x) => <li key={x.id}><b>{x.header}:</b> {[...mine(x.id).options, mine(x.id).other?.trim()].filter(Boolean).join('; ') || '-'}{mine(x.id).note?.trim() ? ` (${mine(x.id).note!.trim()})` : ''}</li>)}
           </ul>
         )}
         <footer className="rx-iv-f">
           <Button size="small" appearance="secondary" disabled={at === 0 && qi === 0} onClick={back}>{S.ivBack}</Button>
-          {review
+          {last
             ? <Button size="small" appearance="primary" disabledFocusable={!!answerProblem(set, answers) || !!st?.busy} onClick={() => void submit()}>{st?.busy ? S.dqSending : S.ivSubmit}</Button>
             : <Button size="small" appearance="primary" disabledFocusable={!q || !ok(q)} onClick={next}>{S.ivNext}</Button>}
         </footer>

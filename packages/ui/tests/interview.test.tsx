@@ -30,7 +30,7 @@ describe('decision interview', () => {
     expect(within(dlg).getByRole('radio', { name: /Beta/ })).toBeChecked();
     expect(within(dlg).getByRole('radio', { name: /Alpha/ })).not.toBeChecked();
   });
-  it('goes Next and Back, keeps the answers, and reaches a review before Submit', async () => {
+  it('goes Next and Back, keeps the answers, and holds Submit on the last question, with the answers beside it', async () => {
     const { user } = setup();
     await user.click(screen.getByRole('radio', { name: /Alpha/ }));
     await user.click(screen.getByRole('button', { name: 'Next' }));
@@ -40,7 +40,7 @@ describe('decision interview', () => {
     expect(screen.getByRole('radio', { name: /Alpha/ })).toBeChecked();
     await user.click(screen.getByRole('button', { name: 'Next' }));
     await user.click(screen.getByRole('radio', { name: /Beta/ }));
-    await user.click(screen.getByRole('button', { name: 'Next' }));
+    expect(screen.queryByRole('button', { name: 'Next' })).toBeNull();
     const review = screen.getByRole('list', { name: 'Review' });
     expect(within(review).getByText(/Alpha/)).toBeInTheDocument();
     expect(within(review).getByText(/Beta/)).toBeInTheDocument();
@@ -50,7 +50,6 @@ describe('decision interview', () => {
     const { user, post, onClose } = setup();
     await user.click(screen.getByRole('button', { name: 'Next' }));
     await user.click(screen.getByRole('radio', { name: /Alpha/ }));
-    await user.click(screen.getByRole('button', { name: 'Next' }));
     await user.click(screen.getByRole('button', { name: 'Submit' }));
     const answers = post.mock.calls.filter((c) => String(c[0]).endsWith('/answer'));
     expect(answers).toHaveLength(1);
@@ -59,7 +58,6 @@ describe('decision interview', () => {
     expect(await screen.findByText('3 of 3')).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
     await user.click(screen.getByRole('radio', { name: /Beta/ }));
-    await user.click(screen.getByRole('button', { name: 'Next' }));
     await user.click(screen.getByRole('button', { name: 'Submit' }));
     expect(post.mock.calls.filter((c) => String(c[0]).endsWith('/answer'))).toHaveLength(2);
     await vi.waitFor(() => expect(onClose).toHaveBeenCalled());
@@ -78,9 +76,16 @@ describe('decision interview', () => {
     const { user } = setup(post);
     await user.click(screen.getByRole('button', { name: 'Next' }));
     await user.click(screen.getByRole('radio', { name: /Alpha/ }));
-    await user.click(screen.getByRole('button', { name: 'Next' }));
     await user.click(screen.getByRole('button', { name: 'Submit' }));
     expect(await screen.findByText('GitHub is down')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Submit' })).toBeInTheDocument();
+  });
+  // @req FR:reactor/decisions/interview.submit
+  it('shows Submit at once for one question, with no count and no Next', () => {
+    render(<DecisionsProvider post={vi.fn(async () => ({}))}><DecisionInterview inline items={[{ set: two, prKey: 'o/r#2', label: 'FH 2' }]} open={open} onClose={vi.fn()} /></DecisionsProvider>);
+    expect(screen.getByRole('button', { name: 'Submit' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Next' })).toBeNull();
+    expect(screen.queryByText(/of 1/)).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });

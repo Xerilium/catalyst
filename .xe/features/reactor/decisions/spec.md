@@ -151,10 +151,12 @@ Project Maintainer needs a question with no block, such as one of an older run, 
   - **FR:structured.actions.reply** (P1): An escalated or parked PR MUST offer `Reply to the AI`, which saves the text of the owner as the comment of the PR, and `Leave it as it is`
   - **FR:structured.actions.followup** (P1): A follow-up MUST offer `Start` and `Dismiss` as options, with the same effects as the buttons of its row
   - **FR:structured.actions.chat** (P2): A permission prompt of the chat MUST show as the panel, with Allow, Allow always for this session, and Deny
-- **FR:interview** (P1): Page MUST show a prominent primary button `Answer` on a row with an open question, with the count of its questions when more than one, in place of a dim tag, and the button MUST open the panel in interview mode
-  - **FR:interview.steps** (P1): Interview MUST show one question at a time with its short context, the progress (`2 of 3`), Back and Next, the recommended option preselected and confirmed by Next, and a final review step
+- **FR:interview** (P1): Page MUST show a prominent primary button `Answer` on a row with an open question, with the count of its questions when more than one, in place of a dim tag, and the button MUST start Focus on that PR, which shows the interview inline in its card and never as a popup
+  - **FR:interview.steps** (P1): Interview MUST show one question at a time with its short context, the progress (`2 of 3`), Back and Next, and the recommended option preselected and confirmed by Next
   - **FR:interview.submit** (P1): Interview MUST post one comment for each set at Submit, and resume the AI as `FR:submit` does
-  - **FR:interview.all** (P1): The Needs decision group MUST offer `Answer all`, which walks every open question of every PR in sequence, with the keyboard
+  - **FR:interview.submit.last** (P1): Interview MUST hold `Submit` on the last question of a set, `Next` on every question before it, and a short list of the answers beside Back on the last step, with no review page
+  - **FR:interview.submit.single** (P1): Interview MUST show `Submit` at once for a set with one question, with no count and no `Next`
+  - **FR:interview.all** (P1): The Needs decision group MUST offer `Answer next`, which starts Focus on the group and walks every open question of every PR in sequence, with the keyboard
   - **FR:interview.where** (P2): The row, the PR strip, and the Details of a notice MUST open the same interview
   - **FR:interview.notice** (P2): The Details of a notice about a PR with an open question MUST show an `Answer` button that opens the interview of that PR
 - **FR:legacy.answer** (P1): Page MUST offer the answer field, and the post of `FR:submit` MUST name the chosen option letter and label with the text of the owner

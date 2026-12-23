@@ -37,7 +37,7 @@ export function FollowupRowItem({ row, open }: { row: FollowupRow; open: Open })
   const link = src ? prUrl(src.pr) : undefined;
   return (
     <li className="rx-row rx-fur" data-key={src?.pr}>
-      {interview && <Button size="small" appearance="primary" className="rx-answer" onClick={() => interview.start([`followup:${f.id}`])}>{S.ivTitle}</Button>}
+      {interview && <Button size="small" appearance="subtle" className="rx-answer" onClick={() => interview.start([`followup:${f.id}`])}>{S.ivTitle}</Button>}
       <ul className="rx-fus"><FollowupLine f={f} api={api} open={open} from={src && link ? <Link href={link} {...linkOpen(link, open)}>{t('fuFrom', { pr: src.pr })}</Link> : undefined} /></ul>
     </li>
   );

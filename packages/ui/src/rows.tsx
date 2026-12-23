@@ -3,7 +3,7 @@
  */
 import { createContext, useRef, type KeyboardEvent, useContext, useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 import { ACTION_ICON, ACTION_KINDS, FLAG_KINDS, LABEL_ACTION_KINDS, isNeedsMe, type ActionKind, type LabelActionKind, type FlagKind, type GroupId, type ParentId, type QueueRow, type RowDetail } from '@xerilium/catalyst-queue/schema';
-import { ErrorCircle16Filled, MenuItemRadio, Rocket16Filled, Rocket16Regular, Star16Filled, Beaker16Regular, Bot16Regular, Broom16Regular, Checkmark16Regular, Comment16Regular, CommentEdit16Regular, DataUsage16Regular, Dismiss16Regular, Eye16Regular, Flag16Regular, Flash16Regular, Hourglass16Regular, Open16Regular, Person16Regular, Settings16Regular, Prohibited16Regular, Star16Regular, ThumbLike16Regular, ThumbDislike16Regular, Pin16Regular, Pin16Filled, CheckmarkCircle16Regular, Wand16Regular, ArrowClockwise16Regular, ErrorCircle16Regular, Button, ChevronRight16Regular, ClockAlarm16Regular, ArrowSyncDismiss16Regular, InfoBalloon, InfoLabel, Link, Spinner, MoreHorizontal16Regular, MoreHorizontal24Regular, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, Textarea, Chat16Regular, PersonAdd16Regular, PersonArrowRight16Regular, ArrowUndo16Regular } from './genesis';
+import { Play16Regular, ErrorCircle16Filled, MenuItemRadio, Rocket16Filled, Rocket16Regular, Star16Filled, Beaker16Regular, Bot16Regular, Broom16Regular, Checkmark16Regular, Comment16Regular, CommentEdit16Regular, DataUsage16Regular, Dismiss16Regular, Eye16Regular, Flag16Regular, Flash16Regular, Hourglass16Regular, Open16Regular, Person16Regular, Settings16Regular, Prohibited16Regular, Star16Regular, ThumbLike16Regular, ThumbDislike16Regular, Pin16Regular, Pin16Filled, CheckmarkCircle16Regular, Wand16Regular, ArrowClockwise16Regular, ErrorCircle16Regular, Button, ChevronRight16Regular, ClockAlarm16Regular, ArrowSyncDismiss16Regular, InfoBalloon, InfoLabel, Link, Spinner, MoreHorizontal16Regular, MoreHorizontal24Regular, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, Textarea, Chat16Regular, PersonAdd16Regular, PersonArrowRight16Regular, ArrowUndo16Regular } from './genesis';
 import type { OpenOptions } from './pane';
 import { compactCount, fieldLines } from './format';
 import { Inline, Markdown } from './markdown';
@@ -150,7 +150,7 @@ function Extras({ row, group, now, open, saved }: { row: QueueRow; group: GroupI
       {(group === 'review' || group === 'unreviewed') && d.eta && !d.verdict && <Tag title={S.etaWord}>{t('eta', { eta: etaText(d.eta) })}</Tag>}
       {/* An open question is a prominent Answer button, not a dim tag. @req FR:reactor/decisions/interview */}
       {group === 'decision' && d.question && (d.question.state === 'open' || d.question.state === 'stale') && interview
-        ? <Button size="small" appearance="primary" className="rx-answer" onClick={(e) => { e.stopPropagation(); interview.start([`${row.repo}#${row.number}`]); }}>{d.question.questions.length > 1 ? t('ivAnswerN', { n: d.question.questions.length }) : S.ivTitle}</Button>
+        ? <Button size="small" appearance="subtle" className="rx-answer" onClick={(e) => { e.stopPropagation(); interview.start([`${row.repo}#${row.number}`]); }}>{d.question.questions.length > 1 ? t('ivAnswerN', { n: d.question.questions.length }) : S.ivTitle}</Button>
         : group === 'decision' && d.ask && <Tag className="rx-ask" title={d.ask}>{d.tag || d.ask.split(/\s+/).slice(0, 3).join(' ')}</Tag>}
       {action && <Tag title={actionText(action.kind)}>{ACTION_ICON[action.kind] ?? '⚡'} {age(now, action.at)}</Tag>}
       {comment && !action && <Tag title={comment.text}>💬 {age(now, comment.at)}</Tag>}
@@ -575,7 +575,7 @@ function GroupInfo({ id }: { id: GroupId | ParentId }) {
  * @req FR:reactor/board-page/look.motion.collapse
  * @req FR:reactor/board-page/open.groups.info
  */
-export function GroupSection({ note, quiet, noInfo, desc, id, count, isOpen, onToggle, title, sub, parent, needs, action, children }: { /** A button after the title, such as Answer all. */ action?: ReactNode; /** Warning text after the count. */ note?: string; /** The note is plain secondary text, not a warning. */ quiet?: boolean; /** Shows no info balloon: the subgroup has no guide entry. */ noInfo?: boolean; /** The info text of a subgroup with no guide entry. */ desc?: string; id: GroupId | ParentId; count: number; isOpen: boolean; onToggle: () => void; title?: string; sub?: boolean; parent?: boolean; needs?: boolean; children: ReactNode }) {
+export function GroupSection({ onFocus, note, quiet, noInfo, desc, id, count, isOpen, onToggle, title, sub, parent, needs, action, children }: { /** A button after the title, such as Answer next. */ action?: ReactNode; /** Starts Focus on the rows of this group; shows on hover or focus. @req FR:reactor/focus/enter.group */ onFocus?: () => void; /** Warning text after the count. */ note?: string; /** The note is plain secondary text, not a warning. */ quiet?: boolean; /** Shows no info balloon: the subgroup has no guide entry. */ noInfo?: boolean; /** The info text of a subgroup with no guide entry. */ desc?: string; id: GroupId | ParentId; count: number; isOpen: boolean; onToggle: () => void; title?: string; sub?: boolean; parent?: boolean; needs?: boolean; children: ReactNode }) {
   const [closing, setClosing] = useState(false);
   const [was, setWas] = useState(isOpen);
   // A group that closes keeps its rows until the fade out ends; reduced motion removes them at once.
@@ -595,6 +595,7 @@ export function GroupSection({ note, quiet, noInfo, desc, id, count, isOpen, onT
           <Emo text={name} /><span className="rx-gc">{count}</span>{note && <span className="rx-gn" data-quiet={quiet || undefined}>{note}</span>}
         </Button>
         {!noInfo && (desc ? <InfoLabel info={desc} label={S.gAbout} /> : <GroupInfo id={id} />)}
+        {onFocus && <Button size="small" appearance="subtle" className="rx-gfocus" icon={<Play16Regular />} aria-label={S.focusThese} title={S.focusThese} onClick={onFocus} />}
         {action}
       </H>
       {parent ? isOpen && <div id={`rx-gb-${id}`} className="rx-subs">{children}</div>

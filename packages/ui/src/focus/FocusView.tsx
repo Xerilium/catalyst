@@ -1,0 +1,224 @@
+/**
+ * Focus: the PRs that wait on the owner, one card at a time, in an explained order.
+ * @req FR:reactor/focus/enter.@page
+ */
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { ActionKind, QueueRow } from '@xerilium/catalyst-queue/schema';
+import { focusKey, focusQueue, timeLeft, MAX_PINNED, type FocusMode } from '@xerilium/catalyst-queue/focus';
+import { Button } from '../genesis';
+import { Callout } from '../callout';
+import { DecisionInterview, type InterviewItem } from '../interview';
+import type { Open } from '../links';
+import { repoName } from '../board';
+import { S, t } from '../strings';
+import { cardActions, type CardAction } from './actions';
+import './focus.css';
+
+/** How long an action waits before the host gets it. @req FR:reactor/focus/undo.hold */
+export const HOLD_MS = 8000;
+const MAX_HELD = 5;
+
+interface Held { key: string; row: QueueRow; label: string; kind: ActionKind; timer: ReturnType<typeof setTimeout>; at: number }
+
+export interface FocusProps {
+  /** The rows in scope: the board's selection, or the group or PRs the owner picked. */
+  rows: QueueRow[];
+  now: number;
+  scope?: string;
+  /** The open question of a row as an interview item. */
+  item: (r: QueueRow) => InterviewItem | undefined;
+  open: Open;
+  act: (row: QueueRow, kind: ActionKind) => Promise<unknown> | void;
+  /** Loads the PR of the current card in the pane. */
+  onShow: (r: QueueRow | undefined) => void;
+  onExit: (last?: QueueRow) => void;
+  onClearScope?: () => void;
+  mode?: FocusMode; boxMinutes?: number;
+}
+
+const word = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+export function FocusView({ rows, now, scope, item, open, act, onShow, onExit, onClearScope, mode: mode0 = 'all', boxMinutes: box0 }: FocusProps) {
+  const [mode, setMode] = useState<FocusMode>(mode0);
+  const [boxMinutes, setBox] = useState<number | undefined>(box0);
+  const [done, setDone] = useState<string[]>([]);
+  const [skipped, setSkipped] = useState<string[]>([]);
+  const [snoozed, setSnoozed] = useState<string[]>([]);
+  const [pinned, setPinned] = useState<string[]>([]);
+  const [next, setNext] = useState<string | undefined>();
+  const [held, setHeld] = useState<Held[]>([]);
+  const [msg, setMsg] = useState('');
+  const [why, setWhy] = useState(false);
+  const [started] = useState(() => Date.now());
+  const [spent, setSpent] = useState(0);
+  const root = useRef<HTMLDivElement>(null);
+  const heldRef = useRef<Held[]>([]);
+  heldRef.current = held;
+  const seen = useRef(new Map<string, QueueRow>());
+
+  // The order is built here and when the owner moves on, never behind them. @req FR:reactor/focus/order.stable
+  const opts = { now, mode, ...(boxMinutes ? { boxMinutes } : {}), pinned, skipped, done, snoozed };
+  const [order, setOrder] = useState<string[]>(() => focusQueue(rows, opts).map((c) => c.key));
+  const [cur, setCur] = useState(0);
+  const live = useMemo(() => focusQueue(rows, opts), [rows, mode, boxMinutes, pinned, skipped, done, snoozed]); // eslint-disable-line react-hooks/exhaustive-deps
+  for (const r of rows) seen.current.set(focusKey(r), r);
+  const byKey = new Map(live.map((c) => [c.key, c] as const));
+  const fresh = live.filter((c) => !order.includes(c.key) && !done.includes(c.key));
+  const rebuild = (o: typeof opts & { current?: string; next?: string }) => { const q = focusQueue(rows, o); setOrder(q.map((c) => c.key)); return q; };
+
+  const key = order[cur];
+  const card = key ? byKey.get(key) : undefined;
+  const row = key ? byKey.get(key)?.row ?? seen.current.get(key) : undefined;
+  const gone = !!key && !byKey.has(key) && !done.includes(key);
+  useEffect(() => { onShow(row); }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { const id = setInterval(() => setSpent(Date.now() - started), 1000); return () => clearInterval(id); }, [started]);
+  // The keyboard focus moves to the primary button of a new card. @req FR:reactor/focus/a11y.focus
+  useEffect(() => { root.current?.querySelector<HTMLElement>('[data-primary]')?.focus(); }, [key]);
+  // Held actions go out when Focus ends. @req FR:reactor/focus/undo.hold.send
+  useEffect(() => () => { for (const h of heldRef.current) { clearTimeout(h.timer); void act(h.row, h.kind); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const advance = (extra: Partial<{ done: string[]; skipped: string[]; snoozed: string[] }> = {}) => {
+    const q = rebuild({ ...opts, ...extra, current: undefined, next: undefined });
+    setNext(undefined);
+    setCur(0);
+    return q;
+  };
+  const hold = (r: QueueRow, kind: ActionKind, label: string) => {
+    const k = focusKey(r);
+    const send = () => { setHeld((h) => h.filter((x) => x.key !== k)); Promise.resolve(act(r, kind)).catch((e) => { setDone((d) => d.filter((x) => x !== k)); setMsg(String(e instanceof Error ? e.message : e)); }); };
+    const timer = setTimeout(send, HOLD_MS);
+    setHeld((h) => [...h.slice(-(MAX_HELD - 1)), { key: k, row: r, label, kind, timer, at: Date.now() }]);
+    const nextDone = [...done, k];
+    setDone(nextDone);
+    setMsg('');
+    advance({ done: nextDone });
+  };
+  const undo = () => {
+    const h = heldRef.current.at(-1);
+    if (!h) return;
+    clearTimeout(h.timer);
+    setHeld((x) => x.filter((y) => y !== h));
+    const d = done.filter((x) => x !== h.key);
+    setDone(d);
+    const q = focusQueue(rows, { ...opts, done: d });
+    const at = q.findIndex((c) => c.key === h.key);
+    setOrder([h.key, ...q.map((c) => c.key).filter((k) => k !== h.key)]);
+    setCur(0);
+    void at;
+  };
+  const sendNow = () => { for (const h of heldRef.current) { clearTimeout(h.timer); void act(h.row, h.kind); } setHeld([]); };
+  const skip = () => { if (!key) return; const s = [...skipped, key]; setSkipped(s); advance({ skipped: s }); };
+  const later = () => { if (!row || !key) return; const s = [...snoozed, key]; setSnoozed(s); hold(row, 'snooze', 'Later'); };
+  const move = (d: number) => setCur((c) => Math.max(0, Math.min(order.length - 1, c + d)));
+  const run = (a: CardAction) => {
+    if (!row) return;
+    if (a.run === 'review') { open(row.url, { external: true }); const s = [...skipped]; void s; return; }
+    if (a.run === 'answer') return;
+    hold(row, a.kind!, a.label);
+  };
+  const doNext = () => { if (key && cur === 0 && order.length > 1) return; };
+  void doNext;
+  const pin = () => { if (!key) return; const p = pinned.includes(key) ? pinned.filter((x) => x !== key) : [...pinned, key].slice(-MAX_PINNED); setPinned(p); rebuild({ ...opts, pinned: p }); setCur(0); };
+
+  const q = key ? item(row!) : undefined;
+  const { primary, alternatives } = row ? cardActions(row, !!q) : { primary: undefined, alternatives: [] };
+  const all = [primary, ...alternatives].filter((a): a is CardAction => !!a);
+
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const el = e.target as HTMLElement | null;
+      if (el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable)) return;
+      if (e.key === 'Escape') { e.preventDefault(); sendNow(); onExit(row); return; }
+      if (el?.closest('.rx-iv') && /^([1-9]|Enter|Arrow.*)$/.test(e.key)) return;
+      // A focused button runs its own click on Enter.
+      if (e.key === 'Enter' && el?.tagName === 'BUTTON') return;
+      const k = e.key;
+      if (k === 'Enter' && primary) { e.preventDefault(); run(primary); }
+      else if (/^[1-4]$/.test(k)) { const a = all[Number(k) - 1]; if (a) { e.preventDefault(); run(a); } }
+      else if (k === 'j' || k === 'ArrowRight') move(1);
+      else if (k === 'k' || k === 'ArrowLeft') move(-1);
+      else if (k === 's') skip();
+      else if (k === 'l') later();
+      else if (k === 'o' && row) open(row.url, { external: true });
+      else if (k === 'u') undo();
+      else if (k === 'p') pin();
+      else if (k === 'w' || k === '?') setWhy((w) => !w);
+    };
+    document.addEventListener('keydown', down);
+    return () => document.removeEventListener('keydown', down);
+  });
+
+  const left = timeLeft(live.filter((c) => !skipped.includes(c.key)), 0);
+  const total = order.length + done.length;
+  const empty = live.length === 0 && order.length === 0;
+  const finished = !card && !gone && !row;
+
+  return (
+    <div className="rx-focus" ref={root} role="region" aria-label={S.focusTitle}>
+      <header className="rx-fo-h">
+        <h2>{S.focusTitle}</h2>
+        {scope && <span className="rx-fo-scope">{scope}{onClearScope && <Button size="small" appearance="subtle" onClick={onClearScope}>{S.focusClear}</Button>}</span>}
+        <span className="rx-fo-prog" role="status">{finished ? '' : t('focusProgress', { n: Math.min(done.length + cur + 1, total), total, m: left })}</span>
+        {fresh.length > 0 && <Button size="small" appearance="secondary" className="rx-fo-new" onClick={() => { rebuild(opts); setCur(0); }}>{t('focusNew', { n: fresh.length })}</Button>}
+        <label className="rx-fo-mode">{S.focusMode}
+          <select value={mode === 'box' ? `box${boxMinutes}` : mode} onChange={(e) => { const v = e.target.value; const m = v === 'all' ? 'all' : v === 'quick' ? 'quick' : 'box'; setMode(m); setBox(m === 'box' ? Number(v.slice(3)) : undefined); rebuild({ ...opts, mode: m, ...(m === 'box' ? { boxMinutes: Number(v.slice(3)) } : {}) }); setCur(0); }}>
+            <option value="all">{S.focusAll}</option><option value="quick">{S.focusQuick}</option>
+            {[5, 10, 15, 30, 60].map((m) => <option key={m} value={`box${m}`}>{t('focusBox', { m })}</option>)}
+          </select>
+        </label>
+        <Button size="small" appearance="subtle" onClick={() => { sendNow(); onExit(row); }}>{S.focusLeave}</Button>
+      </header>
+      <p className="rx-fo-live" role="status" aria-live="polite">{row ? t('focusLive', { title: row.detail?.subject ?? row.title, why: card?.why ?? '', n: done.length + cur + 1, total }) : ''}</p>
+      {held.map((h) => (
+        <Callout key={h.key} tone="info" className="rx-fo-held">
+          <span className="rx-sbt">{t('focusHeld', { action: h.label, pr: `${repoName(h.row.repo)} ${h.row.number}`, s: Math.round(HOLD_MS / 1000) })}</span>
+          <Button size="small" appearance="secondary" onClick={undo}>{S.focusUndo}</Button>
+          <Button size="small" appearance="subtle" onClick={sendNow}>{S.focusSendNow}</Button>
+        </Callout>
+      ))}
+      {msg && <Callout tone="critical"><span className="rx-sbt">{msg}</span></Callout>}
+      {empty && done.length === 0 && <div className="rx-fo-empty"><h3>{S.focusClear2}</h3><Button appearance="primary" onClick={() => onExit()}>{S.focusBack}</Button></div>}
+      {(finished && !(empty && done.length === 0)) && (
+        <div className="rx-fo-sum" role="status">
+          <h3>{S.focusSummary}</h3>
+          <ul>
+            <li>{word(done.length - snoozed.length, S.focusDone1, S.focusDoneN)}</li>
+            <li>{word(skipped.length, S.focusSkipped1, S.focusSkippedN)}</li>
+            <li>{word(snoozed.length, S.focusSnoozed1, S.focusSnoozedN)}</li>
+            <li>{t('focusSpent', { m: Math.max(1, Math.round(spent / 60000)) })}</li>
+          </ul>
+          <Button appearance="primary" onClick={() => { setSkipped([]); const q2 = focusQueue(rows, { ...opts, skipped: [] }); setOrder(q2.map((c) => c.key)); setCur(0); }}>{S.focusAgain}</Button>
+          <Button appearance="secondary" onClick={() => onExit()}>{S.focusBack}</Button>
+        </div>
+      )}
+      {row && (
+        <article className="rx-fo-card" aria-label={row.detail?.subject ?? row.title}>
+          <h3>{row.detail?.subject ?? row.title}</h3>
+          <p className="rx-fo-meta">{repoName(row.repo)} #{row.number} · {row.reason}</p>
+          {gone && <Callout tone="warn"><span className="rx-sbt">{S.focusChanged}</span></Callout>}
+          <p className="rx-fo-why" title={S.focusWhyTip}>{card?.why}{card && <Button size="small" appearance="transparent" aria-label={S.focusWhyOpen} onClick={() => setWhy(!why)}>?</Button>}</p>
+          {why && card && <p className="rx-fo-whyd" role="note">{t('focusWhyDetail', { tier: card.tier, unblock: card.unblock, minutes: card.minutes })}</p>}
+          <p className="rx-fo-rec">{row.detail?.verdict ?? row.detail?.why ?? S.focusNoRec}</p>
+          {q && <DecisionInterview inline items={[q]} open={open} onClose={() => { hold(row, 'done', 'Answered'); }} />}
+          <div className="rx-fo-acts">
+            {primary && primary.run !== 'answer' && <Button appearance="primary" size="large" data-primary aria-keyshortcuts="Enter" onClick={() => run(primary)}>{primary.label} <kbd>Enter</kbd></Button>}
+            {alternatives.map((a, i) => <Button key={a.id} appearance="secondary" aria-keyshortcuts={String(i + 2)} onClick={() => run(a)}>{a.label} <kbd>{i + 2}</kbd></Button>)}
+          </div>
+          <div className="rx-fo-more">
+            <Button size="small" appearance="subtle" aria-keyshortcuts="s" onClick={skip}>{S.focusSkip} <kbd>s</kbd></Button>
+            <Button size="small" appearance="subtle" aria-keyshortcuts="l" onClick={later}>{S.focusLater} <kbd>l</kbd></Button>
+            <Button size="small" appearance="subtle" aria-keyshortcuts="o" onClick={() => open(row.url, { external: true })}>{S.focusOpen} <kbd>o</kbd></Button>
+            <Button size="small" appearance="subtle" aria-keyshortcuts="p" onClick={pin}>{pinned.includes(key!) ? S.focusUnpin : S.focusPin} <kbd>p</kbd></Button>
+            <Button size="small" appearance="subtle" aria-keyshortcuts="u" disabled={!held.length} onClick={undo}>{S.focusUndo} <kbd>u</kbd></Button>
+          </div>
+        </article>
+      )}
+      {row && order.length > 1 && (
+        <ol className="rx-fo-next" aria-label={S.focusNext}>
+          {order.slice(cur + 1, cur + 4).map((k) => { const c = byKey.get(k); return c ? <li key={k}><b>{c.row.detail?.subject ?? c.row.title}</b> <span>{c.why}</span></li> : null; })}
+        </ol>
+      )}
+    </div>
+  );
+}

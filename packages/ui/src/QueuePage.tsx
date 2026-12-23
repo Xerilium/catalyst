@@ -24,7 +24,10 @@ import { STALE_MS, TopBar } from './topbar';
 import { HandOffDialog } from './HandOff';
 import { ChatPanel } from './ChatPanel';
 import { DecisionsProvider } from './decisionPanel';
-import { DecisionInterview, InterviewContext, type InterviewItem } from './interview';
+import { InterviewContext, type InterviewItem } from './interview';
+import { isNeedsMe } from '@xerilium/catalyst-queue/schema';
+import { FocusView } from './focus/FocusView';
+import { focusQueue } from '@xerilium/catalyst-queue/focus';
 import { AI_KINDS, AiGateContext, ParkedContext, parkedMap, rowChoices, type AiGate, BoardColumn, BoardRow, GroupSection, hasDetails, isWipGroup, isWipStale, type Open, type SavedFor, type SelectProps } from './rows';
 import { usePane, type StripData } from './paneDock';
 import { S, ageText, actionName, flatTitle, limitText, shownText, snoozedTitle, stepText, t } from './strings';
@@ -382,18 +385,14 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const boardRows = useMemo(() => [...marked, ...followupRows(followups?.items, marked)], [marked, followups?.items]);
   const needsMe = !!ps.act;
   // The interview walks the open questions of the PRs it got, one after another. @req FR:reactor/decisions/interview.all
-  const [interview, setInterview] = useState<InterviewItem[] | undefined>();
+  // Focus walks the PRs that wait on the owner, one card at a time. It replaces the interview popup. @req FR:reactor/focus/enter.@page
+  const [focus, setFocus] = useState<{ scope?: string; keys?: string[]; group?: GroupId } | undefined>();
   const askOpen = (r: QueueRow) => !!r.detail?.question && (r.detail.question.state === 'open' || r.detail.question.state === 'stale');
   /** The key of a row for the interview: a follow-up has its own id. */
   const keyOf = (r: QueueRow) => (isFollowupRow(r) ? `followup:${r.followup.id}` : rowKey(r));
-  const startInterview = (keys: string[]) => {
-    const items = keys.flatMap((k) => {
-      const r = boardRows.find((x) => keyOf(x).toLowerCase() === k.toLowerCase());
-      if (!r || !askOpen(r)) return [];
-      return [{ set: r.detail!.question!, prKey: isFollowupRow(r) ? r.followup.sources[0]?.pr ?? rowKey(r) : rowKey(r), label: isFollowupRow(r) ? r.followup.title : `${repoName(r.repo)} ${r.number}` }];
-    });
-    if (items.length) setInterview(items);
-  };
+  const startInterview = (keys: string[]) => { if (keys.length) setFocus({ keys }); };
+  /** The open question of a row as an interview item. */
+  const itemOf = (r: QueueRow): InterviewItem | undefined => (askOpen(r) ? { set: r.detail!.question!, prKey: isFollowupRow(r) ? r.followup.sources[0]?.pr ?? rowKey(r) : rowKey(r), label: isFollowupRow(r) ? r.followup.title : `${repoName(r.repo)} ${r.number}` } : undefined);
   /** Runs the effect of a set with an action: the action the row had before. @req FR:reactor/decisions/structured.actions */
   const actSet = async (set: import('@xerilium/catalyst-queue/question').QuestionSet, answers: import('@xerilium/catalyst-queue/question').Answer[], key?: string): Promise<string | undefined> => {
     const first = choseFirst(set, answers);
@@ -415,6 +414,15 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   // @req FR:reactor/board-page/open.groups.filtered.keep
   // @req FR:reactor/board-page/open.groups.filtered.back
   const groups = groupRows(shown, needsMe);
+  /** The rows Focus walks: the board selection with the Needs me lens off, then the group or PRs the owner picked. @req FR:reactor/focus/queue.scope */
+  const focusRows = (f: NonNullable<typeof focus> | undefined) => {
+    const base = visible(boardRows, { ...sel, needs: false });
+    if (f?.keys) return base.filter((r) => f.keys!.some((k) => keyOf(r).toLowerCase() === k.toLowerCase()));
+    if (f?.group) return groupRows(base, false).find((g) => g.id === f.group)?.rows ?? [];
+    return base;
+  };
+  const focusCount = useMemo(() => focusQueue(focusRows(undefined), { now: now() }).length, [boardRows, ps.repos, ps.milestones, search]); // eslint-disable-line react-hooks/exhaustive-deps
+  const startFocus = (f: NonNullable<typeof focus> = {}) => { setFocus(f); };
   const layout = ps.layout ?? 'layered';
   const nextRow = groups[0]?.rows[0];
   const pane = usePane({ host, saved: ps.pane ?? {}, save: savePane, ready: !loading, rows: rowsNow, next: nextRow, hidden: settingsOpen || monitoringOpen, reserve: rail.shown && railOn ? rail.width : 0, onSites: openSettings, icons, onFilter: (repos) => patch({ repos }), onAct: (r, k) => void act(r, k as ActionKind) });
@@ -622,6 +630,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const keys = useRef<(e: KeyboardEvent) => void>(undefined);
   keys.current = (e) => {
     if (e.defaultPrevented || isTyping(e.target as Element)) return;
+    if (focus) return;
     const k = keyAction({ key: e.key, meta: e.metaKey, ctrl: e.ctrlKey, alt: e.altKey, shift: e.shiftKey }, Date.now() - chord.current < 1500);
     chord.current = 0;
     if (!k) return;
@@ -631,6 +640,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     const cur = view.find((v) => v.key === (here ? here.dataset.key : (focusKey ?? undefined)));
     const stop = () => e.preventDefault();
     if (k.type === 'help') { stop(); setHelpOpen(true); return; }
+    if (k.type === 'focus') { stop(); if (!focus && focusQueue(focusRows(undefined), { now: now() }).length) startFocus(); return; }
     if (k.type === 'search') { stop(); searchRef.current?.focus(); return; }
     if (k.type === 'scope') { stop(); document.querySelector<HTMLElement>('.rx-rail [data-tile]')?.focus(); return; }
     if (k.type === 'chord') { chord.current = Date.now(); return; }
@@ -700,7 +710,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
    */
   /** The draft the owner sends in the chat, from the decision panel. @req FR:reactor/decisions/panel.discuss */
   const discuss = host.chat ? (key: string, draft: string) => { const r = all.find((x) => `${x.repo}#${x.number}`.toLowerCase() === key.toLowerCase()); if (r) { setChatDraft(draft); setChatRow(r); } } : undefined;
-  const frame = (body: ReactNode, top: ReactNode, side?: ReactNode) => <DecisionsProvider act={actSet} post={(p, b) => host.post!(p, b)} {...(discuss ? { discuss } : {})} onChange={() => void load()}><InterviewContext.Provider value={{ start: startInterview, has: (k) => boardRows.some((r) => keyOf(r).toLowerCase() === k.toLowerCase() && askOpen(r)) }}>{interview && <DecisionInterview items={interview} open={open} onClose={() => setInterview(undefined)} />}<FollowupsContext.Provider value={followups}><ReportContext.Provider value={report}>{pane.wrap(
+  const frame = (body: ReactNode, top: ReactNode, side?: ReactNode) => <DecisionsProvider act={actSet} post={(p, b) => host.post ? host.post(p, b) : Promise.resolve({})} {...(discuss ? { discuss } : {})} onChange={() => void load()}><InterviewContext.Provider value={{ start: startInterview, has: (k) => boardRows.some((r) => keyOf(r).toLowerCase() === k.toLowerCase() && askOpen(r)) }}><FollowupsContext.Provider value={followups}><ReportContext.Provider value={report}>{pane.wrap(
     <div className="rx-page" data-platform={platform}>
       <BoardColumn.Provider value={column}><AiGateContext.Provider value={aiGate}><ParkedContext.Provider value={parked}><div className="rx-bd">{body}</div></ParkedContext.Provider></AiGateContext.Provider></BoardColumn.Provider>
       {/* The prompt and Set up cloud open from the board too; Settings has its own Set up cloud. @req FR:reactor/sweep-driver/cloud.setup.prompt */}
@@ -765,6 +775,8 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
           );
         })}{all.filter(isFollowupRow).map((r) => <FollowupRowItem key={r.followup.id} row={r} open={open} />)}</>;
   // Queued for AI holds real subgroups, each collapsible like the others. @req FR:reactor/board-page/open.groups.pending.subs
+  /** The one primary action of a group header: Answer next, or Review next. @req FR:reactor/board-page/cta.group */
+  const nextCta = (g: { id: GroupId; rows: QueueRow[] }) => (g.id === 'decision' && g.rows.some(askOpen)) || g.id === 'review' ? <Button size="small" appearance="primary" className="rx-next-cta" onClick={() => startFocus({ group: g.id })}>{g.id === 'decision' ? S.answerNext : S.reviewNext}</Button> : undefined;
   const queuedGroup = (g: { id: GroupId; rows: QueueRow[] }, title?: string, sub?: boolean) => QUEUED_SUBS.filter((s) => g.rows.some((r) => (r.detail?.queued?.sub ?? 'update') === s)).length < 2 ? (
     // One kind alone shows flat, with no sub-group header. @req FR:reactor/board-page/open.groups.sub.rule
     <GroupSection key={g.id} id={g.id} sub={sub} title={title} count={queuedCount(g.rows.length)} isOpen={isOpen(ps.open ?? {}, g.id, layout)}
@@ -789,7 +801,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   // Needs decision splits by kind when two or more kinds have rows, else it stays flat. @req FR:reactor/board-page/open.groups.decision.subs
   const decisionGroup = (g: { id: GroupId; rows: QueueRow[] }, title: string | undefined, sub: boolean | undefined, subs: { id: string; rows: QueueRow[] }[]) => (
     <GroupSection key={g.id} id={g.id} parent={!sub} sub={sub} title={title} count={g.rows.length} isOpen={isOpen(ps.open ?? {}, g.id, layout)}
-      action={g.rows.some(askOpen) ? <Button size="small" appearance="primary" className="rx-answer-all" onClick={() => startInterview(g.rows.filter(askOpen).map(keyOf))}>{t('ivAllN', { n: g.rows.filter(askOpen).length })}</Button> : undefined}
+      action={nextCta(g)} onFocus={() => startFocus({ group: g.id })}
       onToggle={() => navPatch({ open: { ...ps.open, [g.id]: !isOpen(ps.open ?? {}, g.id, layout) } })}>
       {subs.map((s) => {
         const id = `decision-${s.id}` as GroupId;
@@ -799,7 +811,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     </GroupSection>
   );
   const group = (g: { id: GroupId; rows: QueueRow[] }, title?: string, sub?: boolean) => g.id === 'pending' ? queuedGroup(g, title, sub) : g.id === 'decision' && subgroups(g.rows, DECISION_SUBS, decisionKind) ? decisionGroup(g, title, sub, subgroups(g.rows, DECISION_SUBS, decisionKind)!) : (
-    <GroupSection key={g.id} id={g.id} action={g.id === 'decision' && g.rows.some(askOpen) ? <Button size="small" appearance="primary" className="rx-answer-all" onClick={() => startInterview(g.rows.filter(askOpen).map(keyOf))}>{t('ivAllN', { n: g.rows.filter(askOpen).length })}</Button> : undefined} title={g.id === 'snoozed' ? snoozedTitle(g.rows.map((r) => r.detail?.snoozedUntil)) : title} sub={sub} count={g.rows.length} note={staleNote(g)} isOpen={isOpen(ps.open ?? {}, g.id, layout)}
+    <GroupSection key={g.id} id={g.id} action={nextCta(g)} onFocus={isNeedsMe(g.id) ? () => startFocus({ group: g.id }) : undefined} title={g.id === 'snoozed' ? snoozedTitle(g.rows.map((r) => r.detail?.snoozedUntil)) : title} sub={sub} count={g.rows.length} note={staleNote(g)} isOpen={isOpen(ps.open ?? {}, g.id, layout)}
       onToggle={() => navPatch({ open: { ...ps.open, [g.id]: !isOpen(ps.open ?? {}, g.id, layout) } })}>
       {rowsOf(g.id, g.rows)}
     </GroupSection>
@@ -811,8 +823,13 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       {state.list.limitedUntil && <LimitBanner until={state.list.limitedUntil} />}
       <QuitPin driver={driver} host={host} />
       <Banners banners={banners} open={open} />
-      {all.length === 0 ? <><EmptyNote first={first} onRefresh={() => void refresh()} onSettings={openSettings} /><OwnNote status={status} onSettings={openSettings} /></> : (
+      {focus ? <FocusView rows={focusRows(focus)} now={now()} {...(focus.group ? { scope: flatTitle(focus.group) } : focus.keys ? { scope: t('focusKeys', { n: focus.keys.length }) } : {})} item={itemOf} open={open} act={(row, kind) => (isFollowupRow(row) ? undefined : act(row, kind))} onShow={(r) => { if (r?.url && host.pane) host.open(r.url); }} onExit={(r) => { setFocus(undefined); void r; }} onClearScope={() => setFocus({})} />
+      : all.length === 0 ? <><EmptyNote first={first} onRefresh={() => void refresh()} onSettings={openSettings} /><OwnNote status={status} onSettings={openSettings} /></> : (
         <>
+          <div className="rx-fbar">
+            <Button appearance="primary" className="rx-focus-btn" disabled={focusCount === 0} title={focusCount === 0 ? S.focusNothing : undefined} aria-keyshortcuts="f" onClick={() => startFocus()}>{S.focusBtn}{focusCount > 0 && <span className="rx-gc">{focusCount}</span>}</Button>
+            {focusCount === 0 && <span className="rx-note">{S.focusNothing}</span>}
+          </div>
           <div className="rx-groups">
             {groups.length === 0 && <NoMatch sel={sel} needsMe={needsMe} onNeedsMe={(on) => navPatch({ act: on })} onRepos={(repos) => navPatch({ repos })} onMilestones={(milestones) => navPatch({ milestones })} onSearch={setSearch} onClear={clearAll} />}
             {layout === 'flat' ? groups.map((g) => group(g, flatTitle(g.id))) : layers(groups).map((l) => (l.parent

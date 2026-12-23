@@ -107,7 +107,7 @@ Project Maintainer needs the card to say what the PR is, why it is theirs, and w
 - **FR:card.always** (P1): Card MUST show `Skip`, `Later`, and `Open in browser` on every card
   - **FR:card.always.open** (P2): `Open in browser` MUST open the PR in the default browser through the host
     > - @req FR:reactor/board-page/act.open
-- **FR:card.decision** (P1): Card MUST render the question set of a decision inline as the interview of the decision panel, and MUST use no second panel
+- **FR:card.decision** (P1): Card MUST render the question set of a decision inline as the interview of the decision panel, and MUST use no second panel and no popup
   > - @req FR:reactor/decisions/interview
   - **FR:card.decision.default** (P1): `Enter` on a decision with a recommended option MUST accept the recommended option for each question and submit
   - **FR:card.decision.edit** (P1): Card MUST keep every choice and note while the owner works, and MUST NOT submit a question set that has an unanswered question

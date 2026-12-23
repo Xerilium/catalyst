@@ -35,6 +35,7 @@ describe('Needs decision keeps every row', () => {
     const first = document.querySelector('section[data-group-id="decision"] .rx-row') as HTMLElement;
     const btn = within(first).queryAllByRole('button', { name: /Answer|Fix|Dismiss|Start/ })[0];
     if (btn) await user.click(btn);
+    await user.keyboard('{Escape}');
     await waitFor(() => expect(document.querySelectorAll('section[data-group-id="decision"] .rx-row').length).toBeGreaterThanOrEqual(22));
   });
 });

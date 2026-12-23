@@ -15,9 +15,8 @@ describe('decisions with an action go through the interview', () => {
     const setAction = vi.fn(async () => undefined);
     await show(rig([mk(1, 'decision', q({ question: assist('acme/app#1') }))], { open: { decision: true } } as never, {}, { setAction } as never));
     await user.click(screen.getByRole('button', { name: 'Answer' }));
-    const dlg = screen.getByRole('dialog', { name: 'Answer' });
+    const dlg = screen.getByRole('group', { name: 'Answer' });
     expect(within(dlg).getByText(/An AI session fixes the build/)).toBeInTheDocument();
-    await user.click(within(dlg).getByRole('button', { name: 'Next' }));
     await user.click(within(dlg).getByRole('button', { name: 'Submit' }));
     await vi.waitFor(() => expect(setAction).toHaveBeenCalledWith('acme/app#1', expect.objectContaining({ kind: 'assist' })));
   });
@@ -27,9 +26,8 @@ describe('decisions with an action go through the interview', () => {
     await show(rig([mk(1, 'decision', q({ question: assist('acme/app#1') }))], { open: { decision: true } } as never, {}, { setAction } as never));
     await user.click(screen.getByRole('button', { name: 'Answer' }));
     await user.click(screen.getByRole('radio', { name: /Leave it as it is/ }));
-    await user.click(screen.getByRole('button', { name: 'Next' }));
     await user.click(screen.getByRole('button', { name: 'Submit' }));
-    await vi.waitFor(() => expect(screen.queryByRole('dialog', { name: 'Answer' })).toBeNull());
+    await vi.waitFor(() => expect(screen.queryByRole('group', { name: 'Answer' })).toBeNull());
     expect(setAction).not.toHaveBeenCalled();
   });
   // @req FR:reactor/decisions/structured.actions.reply
@@ -40,7 +38,6 @@ describe('decisions with an action go through the interview', () => {
     await user.click(screen.getByRole('button', { name: 'Answer' }));
     await user.click(screen.getByRole('radio', { name: /Reply to the AI/ }));
     await user.type(screen.getByRole('textbox', { name: /Other/ }), 'Use a rebase');
-    await user.click(screen.getByRole('button', { name: 'Next' }));
     await user.click(screen.getByRole('button', { name: 'Submit' }));
     await vi.waitFor(() => expect(setComment).toHaveBeenCalledWith('acme/app#1', expect.stringContaining('Use a rebase')));
   });

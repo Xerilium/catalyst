@@ -872,3 +872,7 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-callout[data-tone=info] { background: color-mix(in srgb, var(--gen-color-brand-50) 14%, var(--gen-color-surface-raised)); border-inline-start-color: var(--gen-color-brand-50); }
 .rx-callout[data-tone=success] { background: color-mix(in srgb, var(--gen-color-status-success-fg) 18%, var(--gen-color-surface-raised)); border-inline-start-color: var(--gen-color-status-success-fg); }
 .rx-snap { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top left; pointer-events: none; }
+.rx-gfocus { opacity: 0; }
+.rx-gt:hover .rx-gfocus, .rx-gfocus:focus-visible, .rx-gt:has(:focus-visible) .rx-gfocus { opacity: 1; }
+li:not(:hover):not(:focus-within):not([aria-selected=true]) .rx-answer { opacity: 0; }
+.rx-fbar { display: flex; align-items: center; gap: var(--gen-space-m); padding: var(--gen-space-s) var(--gen-space-l); }

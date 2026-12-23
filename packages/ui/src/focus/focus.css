@@ -1,0 +1,15 @@
+.rx-focus { display: flex; flex-direction: column; gap: var(--gen-space-m); padding: var(--gen-space-l); max-width: 760px; margin: 0 auto; width: 100%; box-sizing: border-box; }
+.rx-fo-h { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gen-space-m); }
+.rx-fo-h h2 { margin: 0; font-size: var(--gen-type-subtitle1-size); font-weight: var(--gen-type-weight-semibold); }
+.rx-fo-prog { flex: 1 1 auto; color: var(--gen-color-text-secondary); }
+.rx-fo-mode { display: flex; align-items: center; gap: var(--gen-space-xs); color: var(--gen-color-text-secondary); }
+.rx-fo-card { display: flex; flex-direction: column; gap: var(--gen-space-s); padding: var(--gen-space-l); border: 1px solid var(--gen-color-surface-stroke); border-radius: var(--gen-radius-m); background: var(--gen-color-surface-raised); }
+.rx-fo-card h3 { margin: 0; font-size: var(--gen-type-subtitle2-size); font-weight: var(--gen-type-weight-semibold); }
+.rx-fo-meta, .rx-fo-why, .rx-fo-whyd { margin: 0; color: var(--gen-color-text-secondary); }
+.rx-fo-rec { margin: 0; }
+.rx-fo-acts, .rx-fo-more { display: flex; flex-wrap: wrap; gap: var(--gen-space-s); }
+.rx-fo-card kbd { margin-inline-start: var(--gen-space-xs); opacity: .75; font-family: var(--gen-type-family); }
+.rx-fo-next { display: flex; flex-direction: column; gap: var(--gen-space-xs); margin: 0; padding: 0; list-style: none; color: var(--gen-color-text-secondary); }
+.rx-fo-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.rx-iv-inline .rx-iv { position: static; max-width: none; box-shadow: none; border: 0; padding: 0; }
+@media (prefers-reduced-motion: reduce) { .rx-fo-card { transition: none; } }

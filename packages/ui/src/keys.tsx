@@ -8,7 +8,7 @@ import { S } from './strings';
 /** What a key asks of the board. */
 export type KeyAction =
   | { type: 'move'; by: 1 | -1 }
-  | { type: 'open' | 'scope' | 'external' | 'toggle' | 'expand' | 'collapse' | 'action' | 'comment' | 'search' | 'help' | 'chord' }
+  | { type: 'open' | 'scope' | 'external' | 'toggle' | 'expand' | 'collapse' | 'action' | 'comment' | 'search' | 'help' | 'chord' | 'focus' }
   | { type: 'group'; n: number };
 
 /** A key press, reduced to what the map reads. */
@@ -48,14 +48,15 @@ export function keyAction(k: KeyInput, chord: boolean): KeyAction | null {
     case '/': return { type: 'search' };
     case 's': return { type: 'scope' };
     case 'g': return { type: 'chord' };
+    case 'f': return { type: 'focus' };
     default: return null;
   }
 }
 
 /** The keys the cheat sheet lists, each with its words. */
-const LIST: [string[], 'keyMove' | 'keyOpen' | 'keyExternal' | 'keyDetails' | 'keyAction' | 'keyComment' | 'keySearch' | 'keyScope' | 'keyGroup' | 'keyEscape' | 'keyPane' | 'keySwitch' | 'keyHelp' | 'keySettings' | 'keyNav'][] = [
+const LIST: [string[], 'keyMove' | 'keyOpen' | 'keyExternal' | 'keyDetails' | 'keyAction' | 'keyComment' | 'keySearch' | 'keyScope' | 'keyGroup' | 'keyEscape' | 'keyPane' | 'keySwitch' | 'keyHelp' | 'keyFocus' | 'keySettings' | 'keyNav'][] = [
   [['j', 'k'], 'keyMove'], [['Enter'], 'keyOpen'], [['Space', '→', '←'], 'keyDetails'], [['a'], 'keyAction'], [['c'], 'keyComment'], [['o'], 'keyExternal'],
-  [['/'], 'keySearch'], [['s'], 'keyScope'], [['g', '1-6'], 'keyGroup'], [['Esc'], 'keyEscape'], [['Cmd+\\'], 'keyPane'], [['Cmd+B'], 'keyNav'], [['F6'], 'keySwitch'], [['?'], 'keyHelp'], [['Cmd+,'], 'keySettings'],
+  [['/'], 'keySearch'], [['s'], 'keyScope'], [['g', '1-6'], 'keyGroup'], [['Esc'], 'keyEscape'], [['Cmd+\\'], 'keyPane'], [['Cmd+B'], 'keyNav'], [['F6'], 'keySwitch'], [['f'], 'keyFocus'], [['?'], 'keyHelp'], [['Cmd+,'], 'keySettings'],
 ];
 
 /**
