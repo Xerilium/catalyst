@@ -823,7 +823,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       {state.list.limitedUntil && <LimitBanner until={state.list.limitedUntil} />}
       <QuitPin driver={driver} host={host} />
       <Banners banners={banners} open={open} />
-      {focus ? <FocusView rows={focusRows(focus)} now={now()} {...(focus.group ? { scope: flatTitle(focus.group) } : focus.keys ? { scope: t('focusKeys', { n: focus.keys.length }) } : {})} item={itemOf} open={open} act={(row, kind) => (isFollowupRow(row) ? undefined : act(row, kind))} onShow={(r) => { if (r?.url && host.pane) host.open(r.url); }} onExit={(r) => { setFocus(undefined); void r; }} onClearScope={() => setFocus({})} />
+      {focus ? <FocusView rows={focusRows(focus)} now={now()} {...(focus.group ? { scope: flatTitle(focus.group) } : focus.keys ? { scope: t('focusKeys', { n: focus.keys.length }) } : {})} item={itemOf} open={open} act={(row, kind) => (isFollowupRow(row) ? undefined : act(row, kind))} onShow={(r) => { if (r?.url && host.pane) host.open(r.url); }} onExit={(r) => { setFocus(undefined); void r; }} onClearScope={() => setFocus({})} onRestate={host.setComment ? (r) => { setComment(rowKey(r), S.restateComment, r); void act(r, 'assist'); } : undefined} />
       : all.length === 0 ? <><EmptyNote first={first} onRefresh={() => void refresh()} onSettings={openSettings} /><OwnNote status={status} onSettings={openSettings} /></> : (
         <>
           <div className="rx-fbar">

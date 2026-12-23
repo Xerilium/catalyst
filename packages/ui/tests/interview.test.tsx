@@ -88,4 +88,35 @@ describe('decision interview', () => {
     expect(screen.queryByText(/of 1/)).toBeNull();
     expect(screen.queryByRole('dialog')).toBeNull();
   });
+
+  // @req FR:reactor/decisions/interview.skip
+  it("always offers Skip as a button, never as an option, and Skip leaves the item without any post", async () => {
+    const onSkip = vi.fn();
+    const post = vi.fn(async (..._a: unknown[]) => ({}));
+    const user = userEvent.setup();
+    render(<DecisionsProvider post={post}><DecisionInterview inline items={[{ set: two, prKey: "o/r#2", label: "FH 2" }]} open={open} onClose={vi.fn()} onSkip={onSkip} /></DecisionsProvider>);
+    expect(screen.queryByRole("radio", { name: /Skip/ })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Skip" }));
+    expect(onSkip).toHaveBeenCalled();
+    expect(post.mock.calls.filter((c) => !String(c[0]).endsWith("/draft"))).toHaveLength(0);
+  });
+  // @req FR:reactor/decisions/legacy.confidence
+  it("shows the original text, preselects nothing, and offers to ask the AI to restate, when the reader was not sure", async () => {
+    const unsure: QuestionSet = { version: 1, id: "s9", summary: "s", state: "open", legacy: true, original: "whole branch; Which side?", questions: [{ id: "a", header: "Question", question: "Which side?", unsure: true, options: [{ label: "collapse", recommended: true }, { label: "keep both" }] }] };
+    const onRestate = vi.fn();
+    const user = userEvent.setup();
+    render(<DecisionsProvider post={vi.fn(async () => ({}))}><DecisionInterview inline items={[{ set: unsure, prKey: "o/r#9", label: "FH 9" }]} open={open} onClose={vi.fn()} onRestate={onRestate} /></DecisionsProvider>);
+    expect(screen.getByText("Original text")).toBeInTheDocument();
+    expect(screen.getByText(/whole branch; Which side\?/)).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /collapse/ })).not.toBeChecked();
+    await user.click(screen.getByRole("button", { name: "Ask the AI to restate" }));
+    expect(onRestate).toHaveBeenCalled();
+  });
+  // @req FR:reactor/decisions/legacy.options.label
+  it("shows the reason on the recommended option as Why, and numbers the options from 1", () => {
+    const set: QuestionSet = { version: 1, id: "s8", summary: "s", state: "open", questions: [{ id: "a", header: "H", question: "Which?", options: [{ label: "collapse", recommended: true, why: "It leaves one migration." }, { label: "keep both" }] }] };
+    render(<DecisionsProvider post={vi.fn(async () => ({}))}><DecisionInterview inline items={[{ set, prKey: "o/r#8", label: "FH 8" }]} open={open} onClose={vi.fn()} /></DecisionsProvider>);
+    expect(screen.getByText(/Why: It leaves one migration/)).toBeInTheDocument();
+    expect([...document.querySelectorAll(".rx-dq-key")].map((k) => k.textContent)).toEqual(["1", "2"]);
+  });
 });

@@ -50,6 +50,7 @@ Project Maintainer needs every Reactor-run session to ask in the format so that 
 - **FR:prompt.all** (P1): The prompt of every review, update, resolve, assist, and comment run, on this Mac and in the cloud, MUST tell the agent to ask the owner only through the `REACTOR-QUESTION:` line and block, and never to wait for an answer in the session
   > - @req FR:reactor/sweep-driver/context.prompt
 - **FR:prompt.rules** (P1): The prompt MUST state the limits of `FR:format.input`, say that one question set per run is the maximum, and say to ask only when no safe default exists
+  - **FR:prompt.rules.label** (P1): The prompt MUST ask for a label of at most 8 words with no `A)` or `1.` prefix, a description that does not repeat the label, a consequence for every option, and the reason of the recommendation in its description, and MUST forbid a question in plain prose
   - **FR:prompt.rules.recommend** (P1): The prompt MUST ask the agent to mark its recommended option, and to say the consequence of each option in one sentence
   - **FR:prompt.rules.ask** (P2): The prompt MUST tell the agent to end the run after the question with its work saved, and to treat the answer as a new instruction when the run resumes
 - **FR:prompt.chat** (P2): The startup prompt of a chat session of a PR MUST NOT ask for the format, because the chat shows the question of the agent as it is
@@ -144,6 +145,10 @@ Project Maintainer needs a question with no block, such as one of an older run, 
   - **FR:legacy.options.parse** (P1): Host MUST read options written as `A)`, `(A)`, `A:`, `Option A:`, or `1.`, in one line or in lines, with any separator such as `;`, and MUST keep no option in the problem text
   - **FR:legacy.options.rationale** (P1): Host MUST read a phrase such as `I recommend A because ...` as the recommended option and its rationale, and MUST NOT leave that phrase in the problem text
   - **FR:legacy.options.tail** (P1): Host MUST remove a closing generic question such as `Which one?` from the problem text
+  - **FR:legacy.options.label** (P1): Host MUST give each option a label of at most 8 words cut at a clause boundary, MUST put the whole sentence in the description once, and MUST put the reason of the recommendation on the recommended option only
+  - **FR:legacy.options.strip** (P1): Host MUST remove the `A)`, `(A)`, or `1.` marker from every label, and the page MUST number the options from 1
+  - **FR:legacy.options.orphan** (P2): Host MUST drop a short fragment with no end mark, such as `whole branch;`, from the question text
+  - **FR:legacy.confidence** (P1): Host MUST keep the original text and mark the question not sure when it dropped a fragment or found unbalanced options, and the page MUST then show the text in a collapsed `Original text`, preselect no option, and offer `Ask the AI to restate`
 - **FR:structured** (P1): Host MUST raise every question for the owner as a structured set with the question, the context, the options with a label and a consequence, and the recommended option, and MUST NOT write the options as prose in the problem text; a decision that has none MUST get a set from its text when the text holds two or more options, including a decision kept by an earlier build
 - **FR:structured.actions** (P1): Host MUST give every decision that has its own action (a Catalyst fix, a cloud run that stopped, no live test, a registry credential), every escalated or parked PR, every follow-up that waits, and every permission prompt of the chat a structured set whose options are the actions with their consequences, and choosing an option MUST have the effect the action had before
   - **FR:structured.actions.assist** (P1): The first option of a Catalyst, cloud, or live test decision MUST run Assist on the PR; the second MUST leave the decision as it is and close the set
@@ -157,7 +162,8 @@ Project Maintainer needs a question with no block, such as one of an older run, 
   - **FR:interview.submit.last** (P1): Interview MUST hold `Submit` on the last question of a set, `Next` on every question before it, and a short list of the answers beside Back on the last step, with no review page
   - **FR:interview.submit.single** (P1): Interview MUST show `Submit` at once for a set with one question, with no count and no `Next`
   - **FR:interview.all** (P1): The Needs decision group MUST offer `Answer next`, which starts Focus on the group and walks every open question of every PR in sequence, with the keyboard
-  - **FR:interview.where** (P2): The row, the PR strip, and the Details of a notice MUST open the same interview
+    - **FR:interview.skip** (P1): Interview MUST show `Skip` as a text button beside Back and Next on every question, never as an option and never preselected, and Skip MUST leave the item as it is with no action and no comment, move to the next question or PR, and keep the item in Needs decision, marked skipped for the walkthrough only
+- **FR:interview.where** (P2): The row, the PR strip, and the Details of a notice MUST open the same interview
   - **FR:interview.notice** (P2): The Details of a notice about a PR with an open question MUST show an `Answer` button that opens the interview of that PR
 - **FR:legacy.answer** (P1): Page MUST offer the answer field, and the post of `FR:submit` MUST name the chosen option letter and label with the text of the owner
   - **FR:legacy.answer.free** (P1): An answer by comment on the PR outside Reactor MUST still count, and Host MUST mark the set answered when a comment of the owner follows the question

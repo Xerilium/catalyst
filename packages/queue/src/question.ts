@@ -5,14 +5,14 @@
  * @req FR:reactor/decisions/legacy
  */
 
-export interface QuestionOption { label: string; description?: string; recommended?: boolean; consequence?: string }
-export interface Question { id: string; header: string; question: string; context?: string; options: QuestionOption[]; multiSelect?: boolean; allowOther?: boolean; links?: { label: string; url: string }[] }
+export interface QuestionOption { label: string; description?: string; recommended?: boolean; consequence?: string; /** Why the AI recommends it; set on the recommended option only. */ why?: string }
+export interface Question { /** The reader was not sure of the text: the original shows, and no option is preselected. @req FR:reactor/decisions/legacy.confidence */ unsure?: boolean; id: string; header: string; question: string; context?: string; options: QuestionOption[]; multiSelect?: boolean; allowOther?: boolean; links?: { label: string; url: string }[] }
 export interface Answer { question: string; options: string[]; other?: string; note?: string }
 export type QuestionState = 'open' | 'answered' | 'stale' | 'dismissed' | 'replaced';
 /** The question of one run, with what Host adds. @req FR:reactor/decisions/$question-set */
 /** What the answer does when it is no comment of the AI: Assist, Settings, a comment of the owner, a follow-up, or a permission of the chat. @req FR:reactor/decisions/structured.actions */
 export type SetAction = 'assist' | 'settings' | 'comment' | 'followup' | 'chat';
-export interface QuestionSet { action?: SetAction; version: 1; id: string; summary: string; questions: Question[]; legacy?: boolean; state?: QuestionState; asked?: string; run?: string; head?: string; draft?: Answer[]; answeredAt?: string; commentUrl?: string }
+export interface QuestionSet { /** The text as the agent wrote it, kept when the reader was not sure. @req FR:reactor/decisions/legacy.confidence */ original?: string; action?: SetAction; version: 1; id: string; summary: string; questions: Question[]; legacy?: boolean; state?: QuestionState; asked?: string; run?: string; head?: string; draft?: Answer[]; answeredAt?: string; commentUrl?: string }
 
 export const LIMITS = { questions: 4, header: 24, question: 300, context: 6000, label: 60, text: 4000, optionsMin: 2, optionsMax: 6 } as const;
 
@@ -66,7 +66,7 @@ export function parseBlock(report: string | undefined): { questions: Question[] 
     const multi = q.multiSelect === true;
     let marked = false;
     const options = opts.slice(0, LIMITS.optionsMax).flatMap((x): QuestionOption[] => {
-      const label = cutWord(str(x?.label), LIMITS.label);
+      const label = cutWord(stripMarker(str(x?.label)), LIMITS.label);
       if (!label) return [];
       // One recommended option for a single choice. @req FR:reactor/decisions/format.parse.recommend
       const rec = x.recommended === true && (multi || !marked);
@@ -98,7 +98,21 @@ function marks(text: string, re: RegExp, first: string, next: (k: string) => str
   return out;
 }
 
-export interface Prose { question: string; context?: string; options: QuestionOption[]; rationale?: string }
+export interface Prose { question: string; context?: string; options: QuestionOption[]; rationale?: string; /** False when the reader dropped a fragment, or the text has no clean question or option list. */ confident: boolean }
+
+const WORDS = 8;
+const STOP = new Set(['the', 'a', 'an', 'of', 'to', 'and', 'or', 'which', 'that', 'with', 'in', 'on', 'for', 'is', 'are', 'by', 'then', 'but']);
+/** The short label of an option: its first clause, at most 8 words, cut at a clause boundary and never at a function word. @req FR:reactor/decisions/legacy.options.label */
+export function clauseLabel(text: string): string {
+  const t = text.trim().replace(/\s+/g, ' ');
+  const m = /^(.*?)(?:\s+[-–—]\s+|[;:,.(]\s*|\s+(?:which|so that|because|since|but)\s+)/.exec(t + '.');
+  let head = (m?.[1] ?? t).trim();
+  let w = head.split(' ');
+  if (w.length > WORDS) { w = w.slice(0, WORDS); while (w.length > 2 && STOP.has(w.at(-1)!.toLowerCase())) w.pop(); head = w.join(' '); }
+  return head.replace(/[\s;,.:]+$/, '');
+}
+/** Drops a leading A) or (A) or 1. marker from a label. @req FR:reactor/decisions/legacy.options.strip */
+export const stripMarker = (l: string): string => l.replace(/^\s*(?:\(([A-F]|\d)\)|([A-F]|\d)[).:])\s+/, '');
 
 /**
  * Reads a free-text question: the stem, the options, the recommendation with its reason, and no generic closing question.
@@ -117,24 +131,29 @@ export function proseQuestion(input: string): Prose | undefined {
   if (list.length < 2) return undefined;
   const clip = (t: string) => t.trim().replace(/[\s;,.:]+$/, '').replace(/\s+/g, ' ');
   const chosen = list.slice(0, LIMITS.optionsMax);
+  let confident = chosen.every((m, i) => m.key === (found.length >= 2 ? String.fromCharCode(65 + i) : String(i + 1)));
   const options = chosen.map((m, i): QuestionOption => {
     let body = text.slice(m.end, chosen[i + 1]?.at ?? (list[chosen.length]?.at ?? text.length));
     // A closing generic question belongs to no option. @req FR:reactor/decisions/legacy.options.tail
     if (i === chosen.length - 1) body = body.replace(GENERIC, '');
     const t = clip(body);
-    const label = cutWord(`${m.key}) ${t}`, LIMITS.label);
+    if (t.split(' ').length < 2) confident = false;
+    const label = clauseLabel(t) || cutWord(t, LIMITS.label);
     const isRec = recKey === m.key;
     const why = isRec && rationale ? `${rationale[0]!.toUpperCase()}${rationale.slice(1)}.` : undefined;
-    const full = label.length < `${m.key}) ${t}`.length ? t : undefined;
-    const description = [full, why].filter(Boolean).join(' ');
-    return { label, ...(description ? { description } : {}), ...(isRec ? { recommended: true } : {}) };
+    // The whole sentence is the description, once; a label that is the whole sentence needs none.
+    const description = t.length > label.length ? t : undefined;
+    return { label: cutWord(label, LIMITS.label), ...(description ? { description } : {}), ...(isRec ? { recommended: true } : {}), ...(why ? { why } : {}) };
   });
   const stem = text.slice(0, list[0]!.at).replace(GENERIC, '').trim().replace(/[\s;,:]+$/, '').trim();
-  const sentences = stem.split(/(?<=[.?!])\s+/).filter(Boolean);
-  const last = sentences.at(-1) ?? '';
-  const q = !sentences.length ? 'Choose one option.' : last.endsWith('?') ? last : sentences[0]!;
-  const rest = sentences.filter((x) => x !== q).join(' ');
-  return { question: cutWord(q.replace(/[;,:]+$/, ''), LIMITS.question), ...(rest ? { context: rest } : {}), options, ...(rationale ? { rationale } : {}) };
+  const sentences = stem.split(/(?<=[.?!;])\s+/).filter(Boolean);
+  // A short orphan with no end mark, such as "whole branch;", is a fragment: it is dropped. @req FR:reactor/decisions/legacy.options.orphan
+  const solid = sentences.filter((x) => /[.?!]$/.test(x) || x.split(/\s+/).length > 4).map((x) => x.replace(/;$/, ''));
+  if (solid.length !== sentences.length) confident = false;
+  const last = solid.at(-1) ?? '';
+  const q = !solid.length ? 'Choose one option.' : last.endsWith('?') ? last : solid[0]!;
+  const rest = solid.filter((x) => x !== q).join(' ');
+  return { question: cutWord(q.replace(/[;,:]+$/, ''), LIMITS.question), ...(rest ? { context: rest } : {}), options, ...(rationale ? { rationale } : {}), confident };
 }
 
 /** Best-effort options from a free-text question. @req FR:reactor/decisions/legacy.options */
@@ -145,8 +164,8 @@ export function questionFromProse(key: string, text: string, run?: string): Ques
   const p = proseQuestion(text);
   if (!p) return undefined;
   const summary = cutWord(p.question, LIMITS.question);
-  const q: Question = { id: 'q1', header: 'Question', question: p.question, ...(p.context ? { context: p.context } : {}), options: p.options, multiSelect: false, allowOther: true };
-  return { version: 1, id: setId(key, run, summary), summary, questions: [q], legacy: true, state: 'open', ...(run ? { run } : {}) };
+  const q: Question = { id: 'q1', header: 'Question', question: p.question, ...(p.context ? { context: p.context } : {}), options: p.options, multiSelect: false, allowOther: true, ...(p.confident ? {} : { unsure: true }) };
+  return { version: 1, id: setId(key, run, summary), summary, questions: [q], legacy: true, state: 'open', ...(p.confident ? {} : { original: text }), ...(run ? { run } : {}) };
 }
 
 /** The set of a decision with its own action: the action and the option to leave it. @req FR:reactor/decisions/structured.actions */
@@ -173,9 +192,9 @@ export function questionSetOf(key: string, report: string | undefined, run?: str
   // The options and the closing question leave the problem text. @req FR:reactor/decisions/legacy.options.parse
   const p = proseQuestion(t.rest);
   const q: Question = p
-    ? { id: 'q1', header: 'Question', question: p.question, ...(p.context ? { context: p.context } : {}), options: p.options, multiSelect: false, allowOther: true }
+    ? { id: 'q1', header: 'Question', question: p.question, ...(p.context ? { context: p.context } : {}), options: p.options, multiSelect: false, allowOther: true, ...(p.confident ? {} : { unsure: true }) }
     : { id: 'q1', header: 'Question', question: cutWord(t.summary, LIMITS.question), context: t.rest, options: [], multiSelect: false, allowOther: true };
-  return { set: { version: 1, id, summary: t.summary, questions: [q], legacy: true, state: 'open', ...(run ? { run } : {}) }, ...(block ? { bad: block.bad } : {}) };
+  return { set: { version: 1, id, summary: t.summary, questions: [q], legacy: true, state: 'open', ...(!p || !p.confident ? { original: t.rest } : {}), ...(run ? { run } : {}) }, ...(block ? { bad: block.bad } : {}) };
 }
 
 /** Why the answers do not fit the set, or undefined. @req FR:reactor/decisions/submit.validate */

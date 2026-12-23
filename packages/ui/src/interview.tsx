@@ -27,7 +27,7 @@ const TEXT = (e: KeyboardEvent) => e.target instanceof HTMLElement && /^(INPUT|T
  * In Focus it draws inline in the card; `onClose` runs after the last set is sent.
  * @req FR:reactor/decisions/interview.submit
  */
-export function DecisionInterview({ items, open, onClose, inline }: { items: InterviewItem[]; open: Open; onClose: () => void; /** Draws in the page, not as a dialog over it. @req FR:reactor/focus/card.decision */ inline?: boolean }) {
+export function DecisionInterview({ items, open, onClose, inline, onSkip, onRestate }: { items: InterviewItem[]; open: Open; onClose: () => void; /** Leaves the item as it is: no action and no comment. Runs after the last question. @req FR:reactor/decisions/interview.skip */ onSkip?: () => void; /** Asks the AI to restate its question as a block. @req FR:reactor/decisions/legacy.confidence */ onRestate?: () => void; /** Draws in the page, not as a dialog over it. @req FR:reactor/focus/card.decision */ inline?: boolean }) {
   const api = useDecisions();
   const [at, setAt] = useState(0);
   const [qi, setQi] = useState(0);
@@ -44,7 +44,8 @@ export function DecisionInterview({ items, open, onClose, inline }: { items: Int
   const patch = (id: string, p: Partial<Answer>) => set && api?.change(set, [...answers.filter((a) => a.question !== id), { ...mine(id), ...p }]);
   // The recommended option is preselected, and the owner confirms it with Next. @req FR:reactor/decisions/interview.steps
   useEffect(() => {
-    if (!q || !set) return;
+    // A question the reader was not sure of preselects nothing. @req FR:reactor/decisions/legacy.confidence
+    if (!q || !set || q.unsure) return;
     const a = answers.find((x) => x.question === q.id);
     const rec = q.options.filter((o) => o.recommended).map((o) => o.label);
     if (!a?.options.length && !a?.other?.trim() && rec.length) api?.change(set, [...answers.filter((x) => x.question !== q.id), { ...mine(q.id), options: q.multiSelect ? rec : rec.slice(0, 1) }]);
@@ -55,6 +56,7 @@ export function DecisionInterview({ items, open, onClose, inline }: { items: Int
   const pick = (qq: Question, label: string) => { const a = mine(qq.id); patch(qq.id, { options: qq.multiSelect ? (a.options.includes(label) ? a.options.filter((x) => x !== label) : [...a.options, label]) : [label] }); };
   const ok = (qq: Question) => { const a = mine(qq.id); return a.options.length > 0 || (qq.allowOther !== false && !!a.other?.trim()); };
   const next = () => { if (q && ok(q)) setQi(qi + 1); };
+  const skip = () => { if (!last) setQi(qi + 1); else if (at + 1 < items.length) { setAt(at + 1); setQi(0); } else (onSkip ?? onClose)(); };
   const back = () => { if (qi > 0) setQi(qi - 1); else if (at > 0) { setAt(at - 1); setQi(items[at - 1]!.set.questions.length); } };
   const submit = async () => {
     if (answerProblem(set, answers) || st?.busy) return;
@@ -80,6 +82,12 @@ export function DecisionInterview({ items, open, onClose, inline }: { items: Int
         </header>
         {q && (
           <div className="rx-iv-q">
+            {(set.original || q.unsure) && (
+              <>
+                <details className="rx-iv-orig"><summary>{S.ivOriginal}</summary><pre>{set.original}</pre></details>
+                {onRestate && <Button size="small" appearance="secondary" onClick={onRestate}>{S.ivRestate}</Button>}
+              </>
+            )}
             <h3 id={`${id}-q`}>{q.question}</h3>
             {q.context && <Context text={q.context} open={open} />}
             <div role={q.multiSelect ? 'group' : 'radiogroup'} aria-labelledby={`${id}-q`} className="rx-dq-opts">
@@ -91,7 +99,7 @@ export function DecisionInterview({ items, open, onClose, inline }: { items: Int
                     <span className="rx-dq-ot">
                       <span className="rx-dq-key" aria-hidden>{i + 1}</span><b>{o.label}</b>
                       {o.recommended && <span className="rx-dq-rec"><span aria-hidden>★ </span>{S.dqRecommended}</span>}
-                      <span className="rx-dq-od">{o.description}{o.consequence && <i> {t('dqConsequence', { text: o.consequence })}</i>}</span>
+                      <span className="rx-dq-od">{o.description}{o.why && <i> {t('dqWhy', { text: o.why })}</i>}{o.consequence && <i> {t('dqConsequence', { text: o.consequence })}</i>}</span>
                     </span>
                   </label>
                 );
@@ -108,6 +116,7 @@ export function DecisionInterview({ items, open, onClose, inline }: { items: Int
         )}
         <footer className="rx-iv-f">
           <Button size="small" appearance="secondary" disabled={at === 0 && qi === 0} onClick={back}>{S.ivBack}</Button>
+          <Button size="small" appearance="subtle" className="rx-iv-skip" onClick={skip}>{S.ivSkip}</Button>
           {last
             ? <Button size="small" appearance="primary" disabledFocusable={!!answerProblem(set, answers) || !!st?.busy} onClick={() => void submit()}>{st?.busy ? S.dqSending : S.ivSubmit}</Button>
             : <Button size="small" appearance="primary" disabledFocusable={!q || !ok(q)} onClick={next}>{S.ivNext}</Button>}

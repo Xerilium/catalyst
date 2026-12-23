@@ -34,11 +34,13 @@ export interface FocusProps {
   onExit: (last?: QueueRow) => void;
   onClearScope?: () => void;
   mode?: FocusMode; boxMinutes?: number;
+  /** Asks the AI of a PR to restate its question as a block. @req FR:reactor/decisions/legacy.confidence */
+  onRestate?: (r: QueueRow) => void;
 }
 
 const word = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-export function FocusView({ rows, now, scope, item, open, act, onShow, onExit, onClearScope, mode: mode0 = 'all', boxMinutes: box0 }: FocusProps) {
+export function FocusView({ rows, now, scope, item, open, act, onShow, onExit, onClearScope, mode: mode0 = 'all', boxMinutes: box0, onRestate }: FocusProps) {
   const [mode, setMode] = useState<FocusMode>(mode0);
   const [boxMinutes, setBox] = useState<number | undefined>(box0);
   const [done, setDone] = useState<string[]>([]);
@@ -200,7 +202,7 @@ export function FocusView({ rows, now, scope, item, open, act, onShow, onExit, o
           <p className="rx-fo-why" title={S.focusWhyTip}>{card?.why}{card && <Button size="small" appearance="transparent" aria-label={S.focusWhyOpen} onClick={() => setWhy(!why)}>?</Button>}</p>
           {why && card && <p className="rx-fo-whyd" role="note">{t('focusWhyDetail', { tier: card.tier, unblock: card.unblock, minutes: card.minutes })}</p>}
           <p className="rx-fo-rec">{row.detail?.verdict ?? row.detail?.why ?? S.focusNoRec}</p>
-          {q && <DecisionInterview inline items={[q]} open={open} onClose={() => { hold(row, 'done', 'Answered'); }} />}
+          {q && <DecisionInterview inline items={[q]} open={open} onClose={() => { hold(row, 'done', 'Answered'); }} onSkip={skip} {...(onRestate ? { onRestate: () => onRestate(row) } : {})} />}
           <div className="rx-fo-acts">
             {primary && primary.run !== 'answer' && <Button appearance="primary" size="large" data-primary aria-keyshortcuts="Enter" onClick={() => run(primary)}>{primary.label} <kbd>Enter</kbd></Button>}
             {alternatives.map((a, i) => <Button key={a.id} appearance="secondary" aria-keyshortcuts={String(i + 2)} onClick={() => run(a)}>{a.label} <kbd>{i + 2}</kbd></Button>)}

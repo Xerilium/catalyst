@@ -41,9 +41,9 @@ describe('legacy question', () => {
     const r = questionSetOf('o/r#1', text)!;
     expect(r.set.legacy).toBe(true);
     const o = r.set.questions[0]!.options;
-    expect(o.map((x) => x.label.slice(0, 2))).toEqual(['A)', 'B)', 'C)']);
-    expect(o.find((x) => x.recommended)?.label).toMatch(/^B\)/);
-    expect(o.find((x) => x.label.startsWith('B)'))!.label).toContain('keep both and rename the newer');
+    expect(o.map((x) => x.label)).toEqual(['collapse the two migrations into one', 'keep both and rename the newer', 'stop']);
+    expect(o.find((x) => x.recommended)?.label).toBe('keep both and rename the newer');
+    
     expect(r.set.questions[0]!.context ?? '').not.toContain('keep both');
   });
   it('detects numbered and Option C: choices, and none when fewer than two', () => {

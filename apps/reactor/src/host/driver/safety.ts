@@ -152,13 +152,14 @@ export function resolveTask(files: string[], _push: boolean, answer?: string): s
 export const QUESTION_RULES = [
   'Ask the owner only when no safe default exists, and never wait for an answer in this session. Save your work, then end your report with one line `REACTOR-QUESTION: <one-line summary>` and one fenced block that starts with ```json reactor-question.',
   'The block holds {"version":1,"questions":[...]} with one to four questions at most, and one question set for the whole run. Each question has: id (unique), header (at most 24 characters), question (at most 300), context (Markdown, at most 6000), options (two to six), and optional multiSelect, allowOther, and links (https only).',
-  'Each option has: label (at most 60 characters), description (one sentence), recommended (true for the one you recommend), and consequence (one sentence on what happens if the owner picks it).',
+  'Each option has: label (a short phrase of at most 8 words, with no A) or 1. prefix), description (one sentence that does not repeat the label), recommended (true for the one you recommend), and consequence (one sentence on what happens if the owner picks it). Give every option a consequence.',
+  'Never ask in plain prose: a question without the block reaches the owner as raw text, and Reactor cannot read it. Never put a fragment of the question outside the block. Put your reason for the recommended option in its description, not in the question.',
   'The owner answers with one PR comment. Treat that answer as a new instruction when your run resumes.',
 ].join('\n');
 
 export function taskOf(w: Work): string {
   const task = taskBody(w);
-  return w.task || w.steps || w.fixCatalyst ? task : `${task}\n${QUESTION_RULES}`;
+  return w.steps ? task : `${task}\n${QUESTION_RULES}`;
 }
 
 function taskBody(w: Work): string {

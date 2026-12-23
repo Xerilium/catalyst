@@ -10,7 +10,7 @@ describe('prose questions', () => {
   // @req FR:reactor/decisions/legacy.options.tail
   it('reads the text of FH 633: two options, the recommendation with its reason, and no option or tail in the problem', () => {
     const p = proseQuestion(FH)!;
-    expect(p.options.map((o) => o.label.slice(0, 2))).toEqual(['A)', 'B)']);
+    expect(p.options.map((o) => /^[A-F]\)/.test(o.label))).toEqual([false, false]);
     expect(p.options[0]!.description).toContain('drop the older file');
     expect(p.options[1]!.description ?? p.options[1]!.label).toContain('keep the history');
     expect(p.options[0]).toMatchObject({ recommended: true });
@@ -92,5 +92,40 @@ describe('action sets', () => {
     expect(c).toContain('Answer to the AI\u2019s question.');
     expect(c).toContain('The PR changed after the AI asked.');
     expect(c).not.toMatch(/head/);
+  });
+  // @req FR:reactor/decisions/legacy.options.label
+  it("gives each option a short clause label, the whole sentence once as the description, and the reason on the recommended option only", () => {
+    const p = proseQuestion(FH)!;
+    for (const o of p.options) {
+      expect(o.label.split(" ").length).toBeLessThanOrEqual(8);
+      expect(o.label).not.toMatch(/[,;:]$| (?:and|which|the|of|to)$/i);
+      if (o.description) expect(o.description.startsWith(o.label)).toBe(true);
+      expect(o.description).not.toBe(o.label);
+    }
+    expect(p.options[0]!.why).toBe("It leaves one clean migration.");
+    expect(p.options[1]!.why).toBeUndefined();
+    expect(p.options.some((o) => o.consequence)).toBe(false);
+    expect(p.confident).toBe(true);
+  });
+  // @req FR:reactor/decisions/legacy.options.orphan
+  // @req FR:reactor/decisions/legacy.confidence
+  it("drops an orphan fragment such as whole branch; and marks the text as not sure", () => {
+    const p = proseQuestion("whole branch; Which side wins? A) collapse the two migrations into one B) keep both and rename the newer. I recommend B because it is safe.")!;
+    expect([p.question, p.context].join(" ")).not.toMatch(/whole branch/);
+    expect(p.confident).toBe(false);
+    const set = questionFromProse("a/b#1", "whole branch; Which side wins? A) collapse the two migrations into one B) keep both and rename the newer.")!;
+    expect(set.questions[0]!.unsure).toBe(true);
+    expect(set.original).toContain("whole branch");
+  });
+  // @req FR:reactor/decisions/legacy.confidence
+  it("keeps the original text and marks a text with no clean options", () => {
+    const { set } = questionSetOf("a/b#1", "REACTOR-QUESTION: What now?\nWe could do one thing or the other.")!;
+    expect(set.questions[0]!.unsure ?? set.original).toBeTruthy();
+    expect(set.original).toContain("one thing or the other");
+  });
+  // @req FR:reactor/decisions/legacy.options.strip
+  it("strips a marker from the label of a structured option", () => {
+    const block = "REACTOR-QUESTION: x\n```json reactor-question\n" + JSON.stringify({ version: 1, questions: [{ id: "a", header: "H", question: "Which?", options: [{ label: "A) one" }, { label: "(B) two" }] }] }) + "\n```";
+    expect(questionSetOf("a/b#1", block)!.set.questions[0]!.options.map((o) => o.label)).toEqual(["one", "two"]);
   });
 });

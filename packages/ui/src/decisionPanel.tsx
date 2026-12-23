@@ -119,7 +119,7 @@ export function DecisionPanel({ set, open, prKey, idPrefix = 'dq' }: { set: Ques
               <span className="rx-dq-key" aria-hidden>{i + 1}</span>
               <b>{o.label}</b>
               {o.recommended && <span className="rx-dq-rec"><span aria-hidden>★ </span>{S.dqRecommended}</span>}
-              <span id={`${idPrefix}-${set.id}-${qq.id}-${i}`} className="rx-dq-od">{o.description}{o.consequence && <i> {t('dqConsequence', { text: o.consequence })}</i>}</span>
+              <span id={`${idPrefix}-${set.id}-${qq.id}-${i}`} className="rx-dq-od">{o.description}{o.why && <i> {t('dqWhy', { text: o.why })}</i>}{o.consequence && <i> {t('dqConsequence', { text: o.consequence })}</i>}</span>
             </span>
           </label>
         );

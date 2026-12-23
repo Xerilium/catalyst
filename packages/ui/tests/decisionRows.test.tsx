@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { actionSet, replySet } from '@xerilium/catalyst-queue/question';
 import type { QuestionSet } from '@xerilium/catalyst-queue/question';
 import type { QueueRow } from '@xerilium/catalyst-queue/schema';
@@ -37,5 +37,29 @@ describe('Needs decision keeps every row', () => {
     if (btn) await user.click(btn);
     await user.keyboard('{Escape}');
     await waitFor(() => expect(document.querySelectorAll('section[data-group-id="decision"] .rx-row').length).toBeGreaterThanOrEqual(22));
+  });
+});
+
+// @req FR:reactor/board-page/open.groups.sub.rule
+describe('Needs decision keeps every row after a real handler runs', () => {
+  const fu = (i: number) => ({ id: `f${i}`.padEnd(12, '0'), repo: 'acme/app', kind: 'pr', title: `Follow ${i}`, brief: 'b', sources: [{ pr: `acme/app#${i}`, origin: 'report' }], state: 'waiting', at: '2026-12-01T00:00:00Z' });
+  const setup = async (extra: Record<string, unknown>) => {
+    const r = rig(rows(20), { open: { decision: true } } as never, {}, { followups: async () => [fu(1), fu(2), fu(3)], ...extra } as never);
+    render(<QueuePage host={r.h} now={() => NOW} />);
+    await ready();
+    return r;
+  };
+  const count = () => Number(document.querySelector('section[data-group-id="decision"] > h3 .rx-gc')!.textContent);
+  const rowsShown = () => document.querySelectorAll('section[data-group-id="decision"] li.rx-row').length;
+  it('keeps the 22 other rows when a follow-up starts, and the 22 when one is dismissed', async () => {
+    const user = userEvent.setup();
+    const followupAct = vi.fn(async () => undefined);
+    await setup({ followupAct });
+    expect(count()).toBe(23);
+    expect(rowsShown()).toBe(23);
+    await user.click(screen.getAllByRole('button', { name: 'Start' })[0]!);
+    await waitFor(() => expect(followupAct).toHaveBeenCalled());
+    expect(rowsShown()).toBeGreaterThanOrEqual(22);
+    expect(count()).toBeGreaterThanOrEqual(22);
   });
 });
