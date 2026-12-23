@@ -1,0 +1,151 @@
+/**
+ * Focus: the pure scoring of the PRs that wait on the owner, so the order is the same everywhere and every position explains itself.
+ * @req FR:reactor/focus/order.score
+ */
+import { isNeedsMe, type GroupId, type QueueRow } from './schema';
+
+export type FocusMode = 'all' | 'quick' | 'box';
+
+/** One card of the walkthrough: the row and the values that placed it. @req FR:reactor/focus/$focus-card */
+export interface FocusCard {
+  key: string; row: QueueRow; tier: number; unblock: number; minutes: number; why: string; action: string;
+  /** One click settles it: a clear approve, or a decision with a recommended option. */
+  quick: boolean;
+}
+
+export interface FocusOptions {
+  now: number; mode?: FocusMode; boxMinutes?: number;
+  pinned?: string[]; skipped?: string[]; done?: string[]; snoozed?: string[];
+  /** The card on screen, which stays first. */
+  current?: string;
+  /** A card the owner moved to the place after the current one. */
+  next?: string;
+}
+
+const DAY = 86_400_000;
+export const QUICK_MINUTES = 2;
+export const MAX_PINNED = 3;
+export const MAX_RUN = 2;
+
+export const focusKey = (r: Pick<QueueRow, 'repo' | 'number'>): string => `${r.repo}#${r.number}`;
+
+const groupOf = (r: QueueRow): GroupId | undefined => (r.detail?.pinned ? r.detail.pinnedFrom : r.group);
+
+/** True while the PR sits in a group that waits on the owner. @req FR:reactor/focus/queue.set @req FR:reactor/focus/queue.set.never @req FR:reactor/focus/queue.set.group */
+export const waitsOnOwner = (r: QueueRow): boolean => isNeedsMe(groupOf(r));
+
+const questionsOf = (r: QueueRow) => r.detail?.question?.questions ?? [];
+
+/** @req FR:reactor/focus/order.score.effort */
+export function effortOf(r: QueueRow): number {
+  const qs = questionsOf(r);
+  if (!qs.length) return r.minutes;
+  const recommended = qs.every((q) => q.options?.some((o) => o.recommended));
+  return recommended ? 1 : qs.length;
+}
+
+const quickOf = (r: QueueRow): boolean => {
+  const qs = questionsOf(r);
+  return qs.length ? qs.every((q) => q.options?.some((o) => o.recommended)) : r.action === 'approve' && r.minutes <= 1;
+};
+
+const tierBy = (days: number): number => (days <= 3 ? 0 : days <= 14 ? 1 : 2);
+
+/** The base tier from the importance label and the milestone, before aging. */
+function baseTier(r: QueueRow, now: number): number {
+  const d = r.detail;
+  const parts: number[] = [3];
+  if (d?.importance) parts.push({ blocker: 0, priority: 1, stretch: 2 }[d.importance]);
+  const due = d?.milestone?.dueOn ? Date.parse(d.milestone.dueOn) : NaN;
+  if (!Number.isNaN(due) && !d?.milestone?.closed) parts.push(tierBy((due - now) / DAY));
+  return Math.min(...parts);
+}
+
+/** @req FR:reactor/focus/order.score.tier @req FR:reactor/focus/order.score.age */
+export function tierOf(r: QueueRow, now: number): number {
+  const since = r.detail?.updatedAt ? Date.parse(r.detail.updatedAt) : NaN;
+  const aged = Number.isNaN(since) ? 0 : Math.floor(Math.max(0, now - since) / (3 * DAY));
+  return Math.max(0, baseTier(r, now) - aged);
+}
+
+/** @req FR:reactor/focus/order.score.unblock */
+export function unblockOf(r: QueueRow, all: QueueRow[]): number {
+  if (groupOf(r)?.startsWith('autopilot')) return 2;
+  const k = focusKey(r);
+  return all.some((o) => o !== r && o.detail?.stackedOn === k) ? 1 : 0;
+}
+
+const LABEL = { blocker: 'Blocker', priority: 'Priority', stretch: 'Stretch' } as const;
+
+/** One line of at most 8 words: the release or milestone, what it unblocks, and the minutes. @req FR:reactor/focus/order.why @req FR:reactor/focus/order.why.parts */
+export function whyLine(c: Pick<FocusCard, 'tier' | 'unblock' | 'minutes' | 'action'>, r: QueueRow, all: QueueRow[] = []): string {
+  const parts: string[] = [];
+  const d = r.detail;
+  if (c.tier < 3) parts.push(d?.importance ? LABEL[d.importance] : d?.milestone?.name ?? 'Due soon');
+  if (c.unblock === 2) parts.push('unblocks Autopilot');
+  else if (c.unblock === 1) { const k = focusKey(r); const o = all.find((x) => x.detail?.stackedOn === k); parts.push(o ? `unblocks #${o.number}` : 'unblocks a PR'); }
+  if (!parts.length) parts.push(c.action);
+  parts.push(`${c.minutes} min`);
+  return parts.join(' · ');
+}
+
+function build(r: QueueRow, all: QueueRow[], now: number): FocusCard {
+  const tier = tierOf(r, now);
+  const unblock = unblockOf(r, all);
+  const minutes = effortOf(r);
+  const c = { key: focusKey(r), row: r, tier, unblock, minutes, action: r.action, quick: quickOf(r), why: '' };
+  // A milestone is named in place of the label when no importance label sets the tier.
+  return { ...c, why: whyLine(c, r, all) };
+}
+
+const cmp = (a: FocusCard, b: FocusCard): number =>
+  a.tier - b.tier || b.unblock - a.unblock || +b.quick - +a.quick || a.minutes - b.minutes || a.key.localeCompare(b.key);
+
+/** Limits a run of one repo to MAX_RUN while another repo of the same tier waits. @req FR:reactor/focus/order.mix */
+function mix(cards: FocusCard[]): FocusCard[] {
+  const out: FocusCard[] = [];
+  const rest = [...cards];
+  while (rest.length) {
+    const last = out.slice(-MAX_RUN);
+    const run = last.length === MAX_RUN && last.every((c) => c.row.repo === last[0]!.row.repo);
+    let i = 0;
+    if (run) {
+      const j = rest.findIndex((c) => c.row.repo !== last[0]!.row.repo && c.tier === rest[0]!.tier);
+      if (j > 0) i = j;
+    }
+    out.push(rest.splice(i, 1)[0]!);
+  }
+  return out;
+}
+
+/**
+ * The queue in order for one walkthrough. Pinned cards lead, then the rest by tier, unblock value, and effort; skipped cards go last, and done or snoozed ones leave.
+ * @req FR:reactor/focus/order.stable
+ * @req FR:reactor/focus/batch.quick
+ * @req FR:reactor/focus/batch.box
+ */
+export function focusQueue(rows: QueueRow[], o: FocusOptions): FocusCard[] {
+  const gone = new Set([...(o.done ?? []), ...(o.snoozed ?? [])]);
+  const skipped = new Set(o.skipped ?? []);
+  const waiting = rows.filter(waitsOnOwner);
+  let cards = waiting.map((r) => build(r, waiting, o.now)).filter((c) => !gone.has(c.key));
+  if (o.mode === 'quick') cards = cards.filter((c) => c.minutes <= QUICK_MINUTES);
+  const pins = (o.pinned ?? []).slice(0, MAX_PINNED);
+  const pinned = pins.map((k) => cards.find((c) => c.key === k)).filter((c): c is FocusCard => !!c);
+  const free = mix(cards.filter((c) => !pins.includes(c.key) && !skipped.has(c.key)).sort(cmp));
+  const late = cards.filter((c) => !pins.includes(c.key) && skipped.has(c.key)).sort(cmp);
+  let q = [...pinned, ...free, ...late];
+  if (o.mode === 'box') {
+    let left = o.boxMinutes ?? 0;
+    q = q.filter((c) => { if (c.minutes > left) return false; left -= c.minutes; return true; });
+  }
+  if (o.current && o.next && o.current !== o.next) {
+    const n = q.find((c) => c.key === o.next);
+    const at = q.findIndex((c) => c.key === o.current);
+    if (n && at >= 0) { q = q.filter((c) => c !== n); q.splice(q.findIndex((c) => c.key === o.current) + 1, 0, n); }
+  }
+  return q;
+}
+
+/** Minutes left: the effort of the cards from the position on. @req FR:reactor/focus/progress.line */
+export const timeLeft = (q: FocusCard[], from: number): number => q.slice(from).reduce((n, c) => n + c.minutes, 0);

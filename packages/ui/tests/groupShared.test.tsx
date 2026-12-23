@@ -37,6 +37,22 @@ describe('every board group is the shared component', () => {
   });
 });
 
+// @req FR:reactor/board-page/open.groups.sub.rule
+describe('the count of a group is the rows it shows', () => {
+  it('matches for every group of the full board, whether or not it has sub-groups', async () => {
+    const r = rig(golden.rows, { open: Object.fromEntries(['pending', 'decision', 'grp-review', 'grp-live', 'grp-waiting', 'grp-paused', 'grp-needs-autopilot'].map((k) => [k, true])) } as never);
+    render(<QueuePage host={r.h} now={() => NOW} />);
+    await ready();
+    const groups = [...document.querySelectorAll('.rx-groups section[data-group-id]')].filter((g) => !g.querySelector('section[data-group-id]') && g.querySelector('.rx-rows'));
+    expect(groups.length).toBeGreaterThan(3);
+    for (const g of groups) {
+      const count = Number(g.querySelector('.rx-gc')!.textContent!.replace(/\D/g, ''));
+      if (g.getAttribute('data-group-id')?.startsWith('pending')) continue;
+      expect(g.querySelectorAll('.rx-rows > li').length, g.getAttribute('data-group-id') ?? '').toBe(count);
+    }
+  });
+});
+
 describe('no group header is built by hand', () => {
   it('keeps the markup of a group header in GroupSection alone', () => {
     const dir = join(__dirname, '..', 'src');

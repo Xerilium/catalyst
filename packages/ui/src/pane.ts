@@ -27,6 +27,8 @@ export type PaneCommand =
   | { type: 'zoom'; value: 'in' | 'out' | 'reset' }
   | { type: 'find'; text: string; forward?: boolean }
   /** `diag` is a few numbers of the page layout for the host log (`pane.bounds`); it changes nothing. */
+  /** A dialog opens over the pane (on) or closes (off): the shell sends a snapshot and hides the view, because a native view paints above the page. @req FR:reactor/app/pane.cover */
+  | { type: 'cover'; on: boolean }
   | { type: 'bounds'; bounds: PaneBounds | null; diag?: Record<string, number | boolean> };
 
 /** A key pressed while the pane has focus, sent back so the page keeps one key map. */
@@ -38,7 +40,9 @@ export interface PaneFindEvent { type: 'find' }
 /** The owner picked Allowed sign-in sites in the native menu. */
 export interface PaneSitesEvent { type: 'sites' }
 
-export type PaneEvent = { type: 'state'; state: PaneState } | PaneKeyEvent | PaneFindEvent | PaneSitesEvent;
+/** The snapshot of the pane the page shows under a dialog, or null once the view is back. @req FR:reactor/app/pane.cover */
+export interface PaneCoverEvent { type: 'cover'; image: string | null }
+export type PaneEvent = { type: 'state'; state: PaneState } | PaneCoverEvent | PaneKeyEvent | PaneFindEvent | PaneSitesEvent;
 
 /** What a shell with a pane gives the page. */
 export interface PaneHost {

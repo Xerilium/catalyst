@@ -2,6 +2,7 @@
  * The PR pane beside the board: toolbar, divider, notice, empty state, and keys. The shell owns the browser view;
  * the page owns everything around it and tells the shell where the view goes.
  */
+import { useModalCover } from './modalCover';
 import { PrimaryToggle } from './toggles';
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKey, type PointerEvent, type ReactNode } from 'react';
 import type { PageState, QueueRow } from '@xerilium/catalyst-queue/schema';
@@ -77,6 +78,9 @@ export function usePane({ host, saved, save, ready, rows, next, reserve = 0, hid
   const [layer, setLayer] = useState<HTMLElement | null>(null);
   const [flyRoot, setFlyRoot] = useState<HTMLElement | null>(null);
   const [finding, setFinding] = useState(false);
+  // The snapshot shown under a dialog while the shell hides the view. @req FR:reactor/app/pane.cover
+  const [snap, setSnap] = useState<string | null>(null);
+  useModalCover(pane);
   const [dismissed, setDismissed] = useState('');
   const slot = useRef<HTMLDivElement>(null);
   const savedRef = useRef(saved);
@@ -131,6 +135,7 @@ export function usePane({ host, saved, save, ready, rows, next, reserve = 0, hid
       if (e.type === 'key') { keyRef.current(e, true); return; }
       if (e.type === 'find') { setFinding(true); return; }
       if (e.type === 'sites') { sitesRef.current?.(); return; }
+      if (e.type === 'cover') { setSnap(e.image); return; }
       setState(e.state);
       if (e.state.url.startsWith(GITHUB) && e.state.url !== savedRef.current.url) patch({ url: e.state.url });
     });
@@ -196,6 +201,7 @@ export function usePane({ host, saved, save, ready, rows, next, reserve = 0, hid
         {finding && <Find onFind={(text, forward) => pane.command({ type: 'find', text, forward })} onDone={() => { pane.command({ type: 'find', text: '' }); setFinding(false); }} />}
         {notice && <Notice notice={notice} onAllow={(h) => { pane.command({ type: 'allow', host: h }); if (!(savedRef.current.hosts ?? []).includes(h)) patch({ hosts: [...(savedRef.current.hosts ?? []), h] }); }} onRetry={() => pane.command({ type: 'reload' })} onBrowser={() => host.open(url, { external: true })} onDismiss={() => setDismissed(noticeId)} />}
         <div className="rx-slot" ref={slot}>
+          {snap && <img className="rx-snap" src={snap} alt="" />}
           <div className="rx-slotin">
             {!url && <Empty next={next} onNext={() => next && openUrl(next.url)} />}
             {!!url && state.load === 'loading' && !missing && <Loading />}

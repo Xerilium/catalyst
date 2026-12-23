@@ -282,6 +282,9 @@ Project Maintainer needs the PR to open beside the list, signed in to GitHub onc
 - **FR:pane.server.bar** (P1): On the Server tab the toolbar MUST keep the PR header, naming the PR, and add under it one editable address bar that shows the page of the server and loads what the owner types on Enter (`{type: 'navigate', url}`); the open-in-browser action and each pane action MUST act on the tab shown, and an address of another site MUST be refused with a notice
 - **FR:pane.layer** (P1): Page MUST hide the pane only while Settings or Monitoring shows, and show it again with its address, history, and scroll when that closes
   - **FR:pane.layer.region** (P1): Page MUST open every popover, menu, tooltip, dialog, flyout, and toast in the region beside the pane, so no layer covers the pane or makes it hide
+- **FR:pane.cover** (P1): Page MUST dim the pane under any dialog, and any flyout that overlaps the pane, by sending `{type: 'cover', on}` once for each change
+  - **FR:pane.cover.snapshot** (P1): Shell MUST send a snapshot of the view, hide the view, show the view again with the same bounds and no reload when the cover ends, and send `image: null` after the view is back, so nothing flashes
+  - **FR:pane.cover.shared** (P1): Page MUST send the signal from one shared hook for every kind of dialog, and MUST NOT build a modal by hand
 - **FR:pane.notice** (P1): Page MUST show a one-line notice above the pane for sign-in needed, blocked address, load failure, and a stale PR
   - **FR:pane.notice.signin** (P1): Page MUST show a sign-in state in place of the pane, with a Sign in button, when a PR address answers 404 and the owner is not signed in to GitHub
     - Button MUST load the GitHub sign-in page in the pane, and return to the PR after sign-in

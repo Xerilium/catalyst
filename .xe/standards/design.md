@@ -8,6 +8,7 @@ Build the UI from shared components. Never hand-build one of them.
 | --- | --- | --- |
 | Group or sub-group of rows | `GroupSection` (`packages/ui/src/rows.tsx`) | A header with `rx-gt`, `rx-gh` or `data-group-id` in another file |
 | Colored state block | `Callout` (`packages/ui/src/callout.tsx`) | A `div` with `rx-capn`, `rx-sb` or a color of its own |
+| Dialog, confirm, setup, flyout over the pane | Fluent `Dialog` or a surface marked `aria-modal` or `data-rx-modal` (the cover signal of `useModalCover` reads them) | A fixed `div` that overlays the window with no such mark |
 | Decision with options | Decision panel and interview | A bespoke prompt |
 
 ## Tone

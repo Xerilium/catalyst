@@ -22,9 +22,11 @@ class FakeView {
     close: vi.fn(),
     setZoomLevel: vi.fn(),
     setVisualZoomLevelLimits: vi.fn(),
+    capturePage: () => { this.shots += 1; return Promise.resolve({ toDataURL: () => 'data:image/png;base64,SNAP' }); },
   };
   constructor() { views.push(this); }
   setVisible(v: boolean) { this.visible = v; }
+  shots = 0;
   setBounds(b: unknown) { this.bounds = b; }
 }
 vi.mock('electron', () => {
@@ -36,6 +38,50 @@ const { createPane } = await import('../electron/paneview');
 const removed: unknown[] = [];
 const win = () => ({ on: () => undefined, isDestroyed: () => false, contentView: { addChildView: () => undefined, removeChildView: (v: unknown) => { removed.push(v); } }, webContents: { getZoomFactor: () => 1 } }) as never;
 const URL1 = 'https://github.com/acme/app/pull/1';
+
+/**
+ * A dialog over the pane dims it: the host takes a snapshot of the view and hides the view, because a native view paints above the page.
+ * @req FR:reactor/app/pane.cover
+ */
+describe('pane cover', () => {
+  beforeEach(() => { views.length = 0; vi.useFakeTimers(); });
+  const setup = () => {
+    const sent: unknown[] = [];
+    const p = createPane(win(), (e) => sent.push(e));
+    p.load(URL1);
+    p.run({ type: 'bounds', bounds: { x: 720, y: 40, width: 700, height: 600 } });
+    return { p, sent, v: views[0]! };
+  };
+  it('sends a snapshot, then hides the view, and brings it back with the same bounds and no reload', async () => {
+    const { p, sent, v } = setup();
+    p.run({ type: 'cover', on: true });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(v.shots).toBe(1);
+    expect(sent).toContainEqual({ type: 'cover', image: 'data:image/png;base64,SNAP' });
+    expect(v.visible).toBe(false);
+    p.run({ type: 'cover', on: false });
+    expect(v.visible).toBe(true);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(sent.at(-1)).toEqual({ type: 'cover', image: null });
+    expect(v.bounds).toEqual({ x: 720, y: 40, width: 700, height: 600 });
+    expect(v.loads).toEqual([URL1]);
+    expect(v.webContents.reload).not.toHaveBeenCalled();
+    vi.useRealTimers();
+  });
+  it('keeps the view hidden when bounds arrive while covered, and shows nothing when the pane is hidden', async () => {
+    const { p, v } = setup();
+    p.run({ type: 'cover', on: true });
+    await vi.advanceTimersByTimeAsync(0);
+    p.run({ type: 'bounds', bounds: { x: 700, y: 40, width: 720, height: 600 } });
+    expect(v.visible).toBe(false);
+    p.run({ type: 'cover', on: false });
+    p.run({ type: 'bounds', bounds: null });
+    p.run({ type: 'cover', on: true });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(v.shots).toBe(1);
+    vi.useRealTimers();
+  });
+});
 
 describe('pane view layer', () => {
   beforeEach(() => { views.length = 0; });

@@ -63,7 +63,24 @@ export function createPane(win: BrowserWindow, send: (e: PaneEvent) => void, log
   /** The view the page sees: the Server tab when it is active. */
   const shown = (): WebContentsView | null => (tab === 'server' && serverView ? serverView : view);
   let visible = false;
-  const apply = () => { view?.setVisible(visible && shown() === view); serverView?.setVisible(visible && shown() === serverView); };
+  // A dialog over the pane: the view is hidden and the page shows its snapshot. @req FR:reactor/app/pane.cover
+  let covered = false;
+  const apply = () => { view?.setVisible(visible && !covered && shown() === view); serverView?.setVisible(visible && !covered && shown() === serverView); };
+  const cover = (on: boolean) => {
+    if (on === covered) return;
+    if (!on) {
+      covered = false;
+      apply();
+      // The page drops the snapshot a moment after the view is back, so nothing flashes.
+      setTimeout(() => { if (!covered && !win.isDestroyed()) send({ type: 'cover', image: null }); }, 60);
+      return;
+    }
+    const v = shown();
+    if (!v || !visible) return;
+    covered = true;
+    const hide = () => { if (covered) apply(); };
+    v.webContents.capturePage().then((img) => { if (covered) send({ type: 'cover', image: img.toDataURL() }); setTimeout(hide, 0); }, hide);
+  };
   const closeServer = () => { if (serverView) { win.contentView.removeChildView(serverView); (serverView.webContents as { close?: () => void }).close?.(); serverView = null; serverOrigin = ''; } tab = 'pr'; apply(); };
   let notice: PaneNotice | undefined;
   // The zoom of each tab, kept apart; a new PR resets both. @req FR:reactor/app/pane.zoom
@@ -254,6 +271,7 @@ export function createPane(win: BrowserWindow, send: (e: PaneEvent) => void, log
     },
     /** Runs one page command. */
     run(c: PaneCommand) {
+      if (c.type === 'cover') { cover(c.on); return; }
       if (c.type === 'bounds') {
         // A hide keeps the page, so the view comes back with its address, history, and scroll. @req FR:reactor/app/pane.layer
         if (!c.bounds) { last = null; visible = false; apply(); return; }

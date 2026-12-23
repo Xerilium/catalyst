@@ -279,6 +279,8 @@ export interface RowDetail {
   updatedAt?: string; wipAt?: string;
   /** When the head commit was made, and whether the PR has the WIP label now. @req FR:reactor/queue/rows.fields.wip */
   headAt?: string; wip?: boolean;
+  /** The PR this one is stacked on, as `owner/repo#n`: merging that PR unblocks this one. @req FR:reactor/focus/order.score.unblock */
+  stackedOn?: string;
   /** True on a pinned row, which shows only in Pinned; the group it came from, and when it was pinned. @req FR:reactor/queue/groups.pinned */
   pinned?: boolean; pinnedFrom?: GroupId; pinnedAt?: string;
   /** Why a list rule would hide this pinned PR; the row shows in Pinned anyway. @req FR:reactor/queue/groups.pinned.always */

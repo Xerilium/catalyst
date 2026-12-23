@@ -1,0 +1,57 @@
+import { render, screen, waitFor } from '@testing-library/react';
+import { Dialog, DialogBody, DialogSurface, DialogTitle } from '@fluentui/react-components';
+import { useState } from 'react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
+import { useModalCover } from '../src/modalCover';
+import type { PaneHost } from '../src/pane';
+
+const host = () => ({ command: vi.fn(), onState: () => () => undefined }) satisfies PaneHost;
+function Probe({ pane, children }: { pane: PaneHost; children?: React.ReactNode }) { useModalCover(pane); return <div className="rx-slot">{children}</div>; }
+const covers = (p: PaneHost) => (p.command as ReturnType<typeof vi.fn>).mock.calls.map((c) => (c[0] as { on: boolean }).on);
+
+// @req FR:reactor/app/pane.cover
+describe('the shared cover signal', () => {
+  it('fires on and off for a Fluent dialog', async () => {
+    const pane = host();
+    const user = userEvent.setup();
+    function T() { const [o, setO] = useState(false); return <Probe pane={pane}><button onClick={() => setO(!o)}>toggle</button><Dialog open={o} onOpenChange={(_, d) => setO(d.open)}><DialogSurface><DialogBody><DialogTitle>Hi</DialogTitle></DialogBody></DialogSurface></Dialog></Probe>; }
+    render(<T />);
+    await user.click(screen.getByText('toggle'));
+    await waitFor(() => expect(covers(pane)).toEqual([true]));
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(covers(pane)).toEqual([true, false]));
+  });
+  it.each([['aria-modal', { 'aria-modal': 'true' }], ['data-rx-modal', { 'data-rx-modal': '' }]])('fires for a surface marked %s', async (_n, attrs) => {
+    const pane = host();
+    const { rerender } = render(<Probe pane={pane} />);
+    
+    document.body.appendChild(Object.assign(document.createElement('div'), {}));
+    const el = document.createElement('div');
+    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+    document.body.appendChild(el);
+    await waitFor(() => expect(covers(pane)).toContain(true));
+    el.remove();
+  });
+  it('does not fire for a popover beside the pane', async () => {
+    const pane = host();
+    render(<Probe pane={pane} />);
+    const el = document.createElement('div');
+    el.setAttribute('role', 'dialog');
+    document.body.appendChild(el);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(covers(pane)).toEqual([]);
+    el.remove();
+  });
+  it('lifts the cover when the page unmounts while a dialog is open', async () => {
+    const pane = host();
+    const { unmount } = render(<Probe pane={pane} />);
+    const el = document.createElement('div');
+    el.setAttribute('aria-modal', 'true');
+    document.body.appendChild(el);
+    await waitFor(() => expect(covers(pane)).toEqual([true]));
+    unmount();
+    expect(covers(pane)).toEqual([true, false]);
+    el.remove();
+  });
+});
