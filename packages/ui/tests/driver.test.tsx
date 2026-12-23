@@ -1908,14 +1908,19 @@ describe('the queue of the host', () => {
   /** @req FR:reactor/sweep-driver/monitor.queued.why */
   it('shows the reason a request waits and the counts in Queued for AI', async () => {
     history.replaceState(null, '', '#/monitoring/activity');
-    const d = withUsage(drive(view({ queue: queue() } as never)));
+    const d = withUsage(drive(view({ queue: queue(), parked: [{ key: 'acme/app#7', at: new Date(NOW).toISOString(), retryAt: new Date(NOW + 600000).toISOString(), error: 'rate limited' }] } as never)));
     const saved = { actions: [{ key: 'acme/app#1', kind: 'review', at: new Date(NOW - 60_000).toISOString() }], comments: [] };
     const host = { ...d.host, actions: vi.fn(async () => structuredClone(saved)), setAction: vi.fn(async () => undefined), setComment: vi.fn(async () => undefined) };
     await page({ ...d, host });
     const q = await within(await mon()).findByRole('region', { name: 'Queued for AI' });
     expect(await within(q).findByText('waits for a free session')).toBeTruthy();
-    expect(within(q).getAllByRole('columnheader').map((h) => h.textContent)).toContain('Why waiting');
-    expect(q.textContent).toContain('1 running · 5 queued · 1 retrying later');
+    expect(within(q).getAllByRole('columnheader').map((h) => h.textContent)).toContain('Why queued');
+    // The summary sums the list: the queued rows and the Auto-sweep line, then the parked rows. @req FR:reactor/sweep-driver/monitor.queued.canonical
+    expect(q.textContent).toContain('1 queued · 1 parked');
+    expect(within(q).getByText('Parked')).toBeTruthy();
+    expect(within(q).getByText('rate limited')).toBeTruthy();
+    expect(q.textContent).not.toContain('running');
+    expect(q.textContent).toContain('Why waiting'.replace('waiting', 'queued'));
   });
 });
 
@@ -2085,7 +2090,25 @@ describe('the Queue line and one set of totals', () => {
     const d = drive(view({ queue: totals, flyout: { nav: { active: 3, queued: 27 } } } as never));
     await page({ ...d, host: { ...d.host, driverUsage: vi.fn(async () => ({ ok: true, mem: [], cpu: [], servers: { reactor: 0, other: 0 }, sessions: { reactor: 0, other: 0 } })) } as never });
     const q = await within(await screen.findByRole('main', { name: 'Monitoring' })).findByRole('region', { name: 'Queued for AI' });
-    expect(q.textContent).toContain('3 running · 27 queued · 0 retrying later');
+    expect(q.textContent).toContain('0 queued · 0 parked');
+  });
+  /** @req FR:reactor/sweep-driver/servers.context
+   *  @req FR:reactor/sweep-driver/servers.stop */
+  it('shows the kind and port of a server in its flyout row, with Stop only for one Reactor started', async () => {
+    const user = userEvent.setup();
+    history.replaceState(null, '', '#/');
+    const live = mk(9, 'live-active', { server: 'http://localhost:4100', steps: ['a'] }, { repo: 'acme/web', title: 'Add search' });
+    const d = drive(view({ servers: [{ pid: 77, command: 'node dev', port: 4100, owner: 'reactor', cpu: 0, memMB: 1, startedAt: new Date(NOW).toISOString(), key: 'acme/web#9', repo: 'acme/web', number: 9, kind: 'live', url: 'http://localhost:4100', stoppable: true }] } as never));
+    const stopServer = vi.fn(async () => ({ ok: true }));
+    const r = rig([live], {}, {}, { ...d.host, stopServer, confirm: vi.fn(async () => true) } as never);
+    render(<QueuePage host={r.h} now={() => NOW} />);
+    await ready();
+    await user.click(await ring());
+    const srv = within(await screen.findByRole('dialog')).getByRole('region', { name: 'Servers' });
+    expect(srv.textContent).toContain('Live test');
+    expect(srv.textContent).toContain(':4100');
+    await user.click(within(srv).getByRole('button', { name: /Stop the server/ }));
+    await waitFor(() => expect(stopServer).toHaveBeenCalledWith(77));
   });
   /** @req FR:reactor/sweep-driver/gauge.popover.servers.open */
   it('opens Monitoring at the Activity tab from the Servers section', async () => {
@@ -2155,6 +2178,18 @@ describe('the counts of Queued for AI', () => {
     const sub = document.querySelector('section[data-group-id="pending:update"]')!;
     expect(sub.querySelector('.rx-gc')!.textContent).toBe('2');
     expect(sub.textContent).not.toContain('watching');
+  });
+  /** @req FR:reactor/board-page/open.groups.pending.counts.filtered */
+  it('counts Queued for AI from the rows in view when a repo is filtered, not from the totals of every repo', async () => {
+    history.replaceState(null, '', '#/');
+    const rows = [mk(1, 'pending', { queued: { sub: 'update' } } as never), mk(2, 'pending', { queued: { sub: 'review' } } as never), mk(3, 'pending', { queued: { sub: 'update' } } as never, { repo: 'acme/api' })];
+    const d = drive(view({ queue: { at: new Date(NOW).toISOString(), totals: { inProgress: 0, pending: 3, total: 3 }, counts: { running: 0, runningAi: 0, queuedRequests: 0, worklist: 0, parked: 0, groups: {} }, items: [], sweepActive: [] } } as never));
+    const r = rig(rows, { open: { pending: true }, repos: ['acme/app'] } as never, {}, d.host as never);
+    render(<QueuePage host={r.h} now={() => NOW} />);
+    await ready();
+    const head = document.querySelector('section[data-group-id="pending"] > h3 .rx-gc')!;
+    expect(head.textContent).toBe('2');
+    expect(document.querySelectorAll('section[data-group-id="pending"] li.rx-row')).toHaveLength(2);
   });
 });
 

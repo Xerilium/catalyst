@@ -360,7 +360,7 @@ describe('monitoring servers', () => {
   });
   it('shows the command, port, and origin, Reactor only by default, and opens the details of a server', async () => {
     const user = userEvent.setup();
-    const { main } = await open(undefined, 'activity');
+    const { main, r } = await open(undefined, 'activity');
     const srv = await section(main, 'Servers');
     const pick = (name: string) => within(within(srv).getByRole('group', { name: 'Show' })).getByRole('button', { name });
     expect(pick('Reactor (1 of 2)')).toHaveAttribute('aria-pressed', 'true');
@@ -429,7 +429,8 @@ describe('the Auto-sweep worklist and setting changes', () => {
   it('shows the PRs Auto-sweep waits to start as one line in the Queued for AI header, with no rows', async () => {
     const { main } = await open(drive(view({ autoWaiting: 4 })), 'activity');
     const q = await section(main, 'Queued for AI');
-    expect(q.querySelector('.rx-lab')?.textContent).toContain('Auto-sweep: 4 PRs waiting');
+    expect(q.querySelector('.rx-lab')?.textContent).toContain('Auto-sweep: 4 PRs queued');
+    expect(q.querySelector('.rx-lab')?.textContent).toMatch(/Auto-sweep: 4 PRs queued · 4 queued · 0 parked/);
     expect(within(q).getByText('None')).toBeTruthy();
     cleanup();
     const none = await open(drive(view({ autoWaiting: 0 })), 'activity');

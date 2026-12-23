@@ -39,8 +39,9 @@ describe('every board group is the shared component', () => {
 
 // @req FR:reactor/board-page/open.groups.sub.rule
 describe('the count of a group is the rows it shows', () => {
-  it('matches for every group of the full board, whether or not it has sub-groups', async () => {
-    const r = rig(golden.rows, { open: Object.fromEntries(['pending', 'decision', 'grp-review', 'grp-live', 'grp-waiting', 'grp-paused', 'grp-needs-autopilot'].map((k) => [k, true])) } as never);
+  const repos = [...new Set(golden.rows.map((r) => r.repo))];
+  it.each([['no filter', []], ['one repo', repos.slice(0, 1)], ['two repos', repos.slice(0, 2)]] as const)('matches for every group of the full board, with %s', async (_n, sel) => {
+    const r = rig(golden.rows, { repos: [...sel], open: Object.fromEntries(['pending', 'decision', 'grp-review', 'grp-live', 'grp-waiting', 'grp-paused', 'grp-needs-autopilot'].map((k) => [k, true])) } as never);
     render(<QueuePage host={r.h} now={() => NOW} />);
     await ready();
     const groups = [...document.querySelectorAll('.rx-groups section[data-group-id]')].filter((g) => !g.querySelector('section[data-group-id]') && g.querySelector('.rx-rows'));
@@ -62,5 +63,15 @@ describe('no group header is built by hand', () => {
       if (/className=["'`][^"'`]*\b(rx-gt|rx-gh|rx-grp-sec|rx-fuh)\b/.test(src) || /data-group-id=/.test(src)) bad.push(f);
     }
     expect(bad).toEqual([]);
+  });
+});
+
+// @req FR:reactor/board-page/open.rows.extras.milestone
+describe('the milestone chip of a row', () => {
+  it('cuts a long name with an ellipsis, keeps the full name in the tooltip, and cannot move the line', () => {
+    const css = readFileSync(join(__dirname, '..', 'src', 'page.css'), 'utf8');
+    expect(css).toMatch(/\.rx-ms \{[^}]*max-width: 9ch[^}]*min-width: 0|\.rx-ms \{[^}]*min-width: 0[^}]*max-width: 9ch/);
+    expect(css).toMatch(/\.rx-ms \.fui-Tag__primaryText \{[^}]*min-width: 0[^}]*text-overflow: ellipsis/);
+    expect(readFileSync(join(__dirname, '..', 'src', 'rows.tsx'), 'utf8')).toMatch(/className="rx-ms" title=\{`\$\{repoName\(row\.repo\)\} · \$\{d\.milestone\.name\}`\}/);
   });
 });
