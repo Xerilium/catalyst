@@ -841,3 +841,20 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-dq-ctx .rx-md { max-width: 100%; overflow-wrap: anywhere; }
 .rx-dq-live { margin: 0; min-height: 1em; font-size: var(--gen-type-caption1-size); }
 @media (prefers-reduced-motion: reduce) { .rx-dq * { transition: none !important; animation: none !important; } }
+
+/* The banner of the Sweep state: a solid tint, a border, and the icon, so it never blends into the page. @req FR:reactor/sweep-driver/status.banner */
+.rx-sb { border-inline-start: 3px solid transparent; align-items: center; justify-content: flex-start; }
+.rx-sb[data-tone=error] { background: color-mix(in srgb, var(--gen-color-status-error-fg) 24%, var(--gen-color-surface-raised)); border-inline-start-color: var(--gen-color-status-error-fg); }
+.rx-sb[data-tone=warn] { background: color-mix(in srgb, var(--gen-color-status-warning-fg) 26%, var(--gen-color-surface-raised)); border-inline-start-color: var(--gen-color-status-warning-fg); }
+.rx-sb > .rx-sbt { flex: 1 1 14ch; min-width: min-content; font-weight: var(--gen-type-weight-semibold); }
+.rx-sb .rx-sbc { flex: none; }
+.rx-sbl { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--gen-space-s); }
+.rx-sbl li { display: flex; align-items: center; gap: var(--gen-space-s); }
+.rx-capwhy { display: block; font-size: var(--gen-type-caption1-size); color: var(--gen-color-text-secondary); }
+.rx-capwhy[data-tone=error] { color: var(--gen-color-status-error-fg); }
+.rx-capwhy[data-tone=warn] { color: var(--gen-color-status-warning-fg); }
+.rx-meter-h { font-size: var(--gen-type-caption1-size); }
+.rx-meter-h[data-tone=warn] { color: var(--gen-color-status-warning-fg); }
+.rx-meter-h[data-tone=over] { color: var(--gen-color-status-error-fg); }
+.rx-trip-h { display: flex; align-items: center; gap: var(--gen-space-s); }
+.rx-trip[data-tone] .rx-trip-r { color: var(--gen-color-text-primary); }

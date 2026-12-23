@@ -311,7 +311,8 @@ describe('the capacity gauge', () => {
     d.s.view = view({ state: 'paused', pausedBy: 'owner' });
     await act(async () => { d.s.listeners.forEach((f) => f()); });
     await waitFor(() => expect(within(dlg).getByRole('button', { name: 'Auto-sweep: Paused. Open menu' })).toBeTruthy());
-    expect(dlg.querySelector('.rx-capn')).toBeNull();
+    // A pause shows its banner with Resume. @req FR:reactor/sweep-driver/status.banner
+    expect(dlg.querySelector('.rx-capn')!.textContent).toMatch(/^Paused\./);
   });
 
   /** @req FR:reactor/sweep-driver/gauge.popover.list */
@@ -943,7 +944,7 @@ describe('why auto-sweep does not run', () => {
     const d = await page(drive(view({ state: 'paused', pausedBy: 'owner' })));
     expect((await ring()).getAttribute('aria-label')).toBe('Sweep: Paused by you. Open to resume.');
     const p = await pop(user);
-    expect(p.querySelector('.rx-capn')).toBeNull();
+    expect(p.querySelector('.rx-capn')!.textContent).toMatch(/^Paused\./);
     await user.click(within(p).getByRole('button', { name: 'Auto-sweep: Paused. Open menu' }));
     expect(await screen.findAllByRole('menuitem', { name: /^Resume/ })).toHaveLength(1);
     expect(screen.queryByRole('menuitem', { name: /^Pause/ })).toBeNull();
@@ -1587,7 +1588,7 @@ describe('the flyout Auto control by state', () => {
   /** @req FR:reactor/sweep-driver/status.quota */
   it('9: the GitHub quota shows a banner with the reset time and keeps Running', async () => {
     const { dlg, seg } = await open(view({ state: 'waiting', quota: { resetAt: '2026-12-13T12:30:00Z' } } as never));
-    expect(dlg.querySelector('.rx-capn')!.textContent).toMatch(/^GitHub limit reached\. Resumes /);
+    expect(dlg.querySelector('.rx-capn')!.textContent).toMatch(/^GitHub limit reached\. Resets in \d+ min\./);
     expect(within(seg).getByRole('button', { name: /Running/ })).toBeInTheDocument();
   });
 });
@@ -2165,5 +2166,43 @@ describe('the badge of the collapsed Sweep button', () => {
     expect(badgeOf(nav(0, 4))).toEqual({ text: '4', warn: true });
     expect(badgeOf(nav(0, 0))).toEqual({ text: '', warn: false });
     expect(railText(nav(3, 27), 0)).toBe('3 + 27');
+  });
+});
+
+// @req FR:reactor/sweep-driver/status.banner
+describe('the Sweep status banner', () => {
+  const OPEN = async (v: DriverView) => { const user = userEvent.setup(); await page(drive(v)); await user.click(await ring()); return { user, dlg: await screen.findByRole('dialog') }; };
+  // @req FR:reactor/sweep-driver/status.banner.cause
+  it('says no network in red with no action, never the vague systemic cause', async () => {
+    const { dlg } = await OPEN(view({ state: 'waiting', hold: 'cause', reason: 'No network. Reactor retries when it is back.', holdCause: { code: 'network', text: 'x' } } as never));
+    const b = dlg.querySelector('.rx-sb') as HTMLElement;
+    expect(b.getAttribute('data-tone')).toBe('error');
+    expect(b.textContent).toBe('No network. Reactor retries when it is back.');
+    expect(within(b).queryByRole('button')).toBeNull();
+    expect(dlg.textContent).not.toMatch(/systemic/i);
+  });
+  // @req FR:reactor/sweep-driver/status.banner.cta
+  it('offers Resume in the paused banner', async () => {
+    const { user, dlg } = await OPEN(view({ state: 'paused', pausedBy: 'owner' }));
+    const b = dlg.querySelector('.rx-sb') as HTMLElement;
+    expect(b.getAttribute('data-tone')).toBe('warn');
+    expect(within(b).getByRole('button', { name: 'Resume' })).toBeInTheDocument();
+    await user.click(within(b).getByRole('button', { name: 'Resume' }));
+  });
+  // @req FR:reactor/sweep-driver/status.banner.disk
+  // @req FR:reactor/sweep-driver/status.banner.more
+  it('shows the most severe cause, offers +N more with the rest, and opens storage for a full disk', async () => {
+    const { user, dlg } = await OPEN(view({ state: 'paused', pausedBy: 'owner', workspace: { root: '~', worktrees: 0, branches: 0, diskMB: 0, volume: { usedMB: 98, totalMB: 100 } } } as never));
+    const b = dlg.querySelector('.rx-sb') as HTMLElement;
+    expect(b.getAttribute('data-tone')).toBe('error');
+    expect(b.textContent).toContain('Disk almost full.');
+    expect(within(b).getByRole('button', { name: 'Open storage' })).toBeInTheDocument();
+    await user.click(within(b).getByRole('button', { name: '+1 more' }));
+    expect(await screen.findByText('Paused.')).toBeInTheDocument();
+  });
+  // @req FR:reactor/sweep-driver/status.banner.menu
+  it('says the same reason on the state button', async () => {
+    await page(drive(view({ state: 'waiting', holdCause: { code: 'network', text: 'x' }, reason: 'No network. Reactor retries when it is back.' } as never)));
+    expect((await ring()).getAttribute('aria-label')).toMatch(/No network/);
   });
 });

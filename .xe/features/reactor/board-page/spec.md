@@ -642,6 +642,8 @@ Project Maintainer needs every notice in one place so that a notice they missed 
   - **FR:notify.details** (P2): Details of a notice MUST open a full-height flyout that shows its repo, PR, time, status, error, output, and action, with an Open full log button
     - **FR:notify.details.group** (P2): Details of a group MUST list each PR of it with its error
     - **FR:notify.details.flyout** (P2): A notice that carries `details` MUST show a Details link that opens a flyout with the plain explanation, the exact refused step with a Copy button, the cause, what Reactor tried, a run log button, and the choice buttons; a notice with no `details` MUST show no Details link
+  - **FR:notify.emoji** (P2): A notice whose text starts with an emoji MUST show no icon, so the row never shows two marks
+  - **FR:notify.group.title** (P2): Host groups of one title MUST be one group in the tray, whichever repo holds the PRs
   - **FR:notify.pr.prefix** (P1): Every notice about a PR MUST start with `{emoji} {repo} {pr}: ` (❌ failed, ⚠️ needs attention, ❓ question, ✅ done, 🔒 sign-in), a group MUST list its PRs or say `{n} PRs`, and a notice with no PR MUST have no prefix
   - **FR:notify.pr.short** (P1): The text of a notice after its prefix MUST be at most 12 words and 2 sentences, and MUST NOT hold a path, command, URL, or id; the rest goes in `details` and the run log, and a test MUST hold every template to this
   - **FR:pane.toolbar.fit** (P2): The crumb pill of the pane toolbar MUST shrink and ellipsize before the right icon group, and MUST NOT overlap it

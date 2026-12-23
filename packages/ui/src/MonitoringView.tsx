@@ -19,6 +19,8 @@ import { KindIcon } from './rows';
 import type { ActionKind } from '@xerilium/catalyst-queue/schema';
 import { linkOpen } from './links';
 import { StopCard } from './StopCard';
+import { SweepBanner } from './CapacityGauge';
+import { causesOf, diskTone } from './sweepCause';
 import { TopList } from './UsageBlock';
 import { repoName } from './board';
 import { S, actionName, ageText, flatTitle, t } from './strings';
@@ -37,13 +39,14 @@ const age = (now: number, iso: string) => { const ms = now - Date.parse(iso); re
  * @req FR:reactor/sweep-driver/monitor.meters
  * @req FR:reactor/sweep-driver/monitor.meters.tone
  */
-function MeterCard({ name, meter, history, aria, value, limit, extra, tone }: { /** The tone, when the card is not one of the four meters. */ tone?: 'ok' | 'warn' | 'over'; name: string; meter: Meter; history: number[]; /** The accessible name, when it says more than the name. */ aria?: string; /** The value, in place of the used figure. */ value?: string; /** The limit, in place of the threshold. */ limit?: string | null; /** A small figure on the row of the numbers, with its tooltip. */ extra?: { text: string; tip: string } }) {
+function MeterCard({ name, meter, history, aria, value, limit, extra, tone, hint }: { /** One line under the value, such as why the tone is not green. */ hint?: string; /** The tone, when the card is not one of the four meters. */ tone?: 'ok' | 'warn' | 'over'; name: string; meter: Meter; history: number[]; /** The accessible name, when it says more than the name. */ aria?: string; /** The value, in place of the used figure. */ value?: string; /** The limit, in place of the threshold. */ limit?: string | null; /** A small figure on the row of the numbers, with its tooltip. */ extra?: { text: string; tip: string } }) {
   const pct = meter.kind === 'cpu' || meter.kind === 'mem';
   const text = t(pct ? 'monValuePct' : 'monValue', { used: Math.round(meter.used), limit: Math.round(meter.limit) });
   return (
     <div className="rx-meter" role="meter" data-tone={tone ?? (value ? 'ok' : meterTone(meter))} aria-label={aria ?? name} aria-valuemin={0} aria-valuemax={meter.limit} aria-valuenow={meter.used} aria-valuetext={extra ? `${text}, ${extra.tip}` : text}>
       <div className="rx-meter-n">{name}</div>
       <div className="rx-meter-v">{value ?? (pct ? `${Math.round(meter.used)}%` : meter.used)}{limit !== null && <span className="rx-m"> / {limit ?? (pct ? `${Math.round(meter.limit)}%` : meter.limit)}</span>}{extra && <span className="rx-m rx-meter-x" title={extra.tip}>{extra.text}</span>}</div>
+      {hint && <div className="rx-m rx-meter-h" data-tone={tone}>{hint}</div>}
       <svg className="rx-spark" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden focusable="false">
         <line className="rx-spark-l" x1="0" x2={W} y1="1" y2="1" />
         {history.length > 0 && <polyline className="rx-spark-p" points={sparkPoints(history, W, H)} fill="none" />}
@@ -97,15 +100,17 @@ function useMeterCards(driver: Driver, scope: Scope, usage: Usage | null) {
 
 /** The storage cards: ours against its limit, and the system volume. @req FR:reactor/sweep-driver/monitor.storage */
 const storageOurs = (ws: Workspace | undefined) => {
-  if (ws?.worktreeMB === undefined || !ws.limitGB) return <MeterCard key="ours" name={S.monStorage} meter={{ kind: 'mem', used: 0, limit: 1 }} history={[]} value="–" limit={null} tone="ok" />;
+  if (ws?.worktreeMB === undefined || !ws.limitGB) return <MeterCard key="ours" name={S.monStorageReactor} meter={{ kind: 'mem', used: 0, limit: 1 }} history={[]} value="–" limit={null} tone="ok" />;
   const m: Meter = { kind: 'mem', used: ws.worktreeMB, limit: ws.limitGB * 1024 };
-  return <MeterCard key="ours" name={S.monStorage} meter={m} history={[]} value={memText(m.used)} limit={memText(m.limit)} tone={meterTone(m)} />;
+  return <MeterCard key="ours" name={S.monStorageReactor} meter={m} history={[]} value={memText(m.used)} limit={memText(m.limit)} tone={meterTone(m)} />;
 };
 const storageSystem = (ws: Workspace | undefined) => {
   const v = ws?.volume;
-  if (!v) return <MeterCard key="sys" name={S.monStorage} meter={{ kind: 'mem', used: 0, limit: 1 }} history={[]} value="–" limit={null} tone="ok" />;
+  if (!v) return <MeterCard key="sys" name={S.monStorageSystem} meter={{ kind: 'mem', used: 0, limit: 1 }} history={[]} value="–" limit={null} tone="ok" />;
   const m: Meter = { kind: 'mem', used: v.usedMB, limit: v.totalMB };
-  return <MeterCard key="sys" name={S.monStorage} meter={m} history={[]} value={memText(v.usedMB)} limit={memText(v.totalMB)} tone={meterTone(m)} />;
+  // The disk is yellow from 90% and red from 97%, and says why. @req FR:reactor/sweep-driver/status.banner.disk
+  const dt = diskTone((v.usedMB / (v.totalMB || 1)) * 100);
+  return <MeterCard key="sys" name={S.monStorageSystem} meter={m} history={[]} value={memText(v.usedMB)} limit={memText(v.totalMB)} tone={dt === 'ok' ? meterTone(m) : dt === 'error' ? 'over' : 'warn'} {...(dt !== 'ok' ? { hint: S.causeDiskHint } : {})} />;
 };
 
 /** The GitHub cards: the requests of the last hour with a 24 hour line, then the quota of each resource with its reset. */
@@ -823,6 +828,7 @@ export function MonitoringView({ driver, rows = [], onDone, onSettings }: { driv
     return () => document.removeEventListener('keydown', down);
   }, []);
   const { view } = driver;
+  const causes = view ? causesOf(view) : [];
   const [tab, setTab] = useState<Tab>(() => { const k = location.hash.replace(/^#\/?/, '').split('/')[1] as Tab; return (['overview', 'activity', 'github', 'system', 'history'] as string[]).includes(k) ? k : 'overview'; });
   // Monitoring counts Reactor and outside work together: Hybrid. @req FR:reactor/sweep-driver/monitor.scope
   const live = useLive(driver, tab === 'system' || tab === 'overview');
@@ -849,6 +855,8 @@ export function MonitoringView({ driver, rows = [], onDone, onSettings }: { driv
         </div>
         <ForceConfirm open={force} onForce={() => { setForce(false); void driver.forceStop(); }} onCancel={() => setForce(false)} />
         {driver.error && <p className="rx-err" role="alert">{driver.error}</p>}
+        {/* The same colored banner as the flyout, so a held or limited Auto-sweep draws the eye. @req FR:reactor/sweep-driver/status.banner.monitoring */}
+        {causes.length > 0 && view?.state === 'running' && <SweepBanner causes={causes} onAction={(a) => { if (a === 'storage') setTab('system'); else if (a === 'setup') void driver.autoRun.setup(); else void driver.setPaused(false); }} />}
         {view && view.enabled && view.state !== 'running' && view.state !== 'off' && <div className="rx-stopped"><StopCard driver={driver} onSettings={onSettings} /></div>}
         <TabList className="rx-montabs" aria-label={S.monTabs} selectedValue={tab} onTabSelect={(_, d) => setTab(d.value as Tab)}>
           {([['overview', S.monTabOverview], ['activity', S.monTabActivity], ['github', S.monTabGithub], ['system', S.monTabSystem], ['history', S.monTabHistory]] as const).map(([k, label]) => <Tab key={k} value={k}>{label}</Tab>)}

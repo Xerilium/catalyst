@@ -102,9 +102,9 @@ describe('monitoring capacity', () => {
     expect(within(main).getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
     for (const name of ['Activity', 'System']) await section(main, name);
     const act = await section(main, 'Activity');
-    expect(within(act).getAllByRole('meter').map((m) => m.getAttribute('aria-label'))).toEqual(['Sessions', 'Servers', 'Storage', 'Memory']);
+    expect(within(act).getAllByRole('meter').map((m) => m.getAttribute('aria-label'))).toEqual(['Sessions', 'Servers', 'Reactor worktrees', 'Memory']);
     const sys = await section(main, 'System');
-    expect(within(sys).getAllByRole('meter').map((m) => m.getAttribute('aria-label'))).toEqual(['CPU', 'Memory', 'Storage']);
+    expect(within(sys).getAllByRole('meter').map((m) => m.getAttribute('aria-label'))).toEqual(['CPU', 'Memory', 'System disk']);
     await user.click(within(main).getByRole('tab', { name: 'History' }));
     expect(await section(main, 'History')).toBeTruthy();
     expect(within(main).queryByRole('region', { name: 'Activity' })).toBeNull();
@@ -681,7 +681,7 @@ describe('monitoring GitHub and storage', () => {
   it.each([[8000, 'ok'], [19000, 'warn'], [21000, 'over']] as const)('shows the worktrees (%s MB) against the limit with the %s tone', async (mb, tone) => {
     const { main } = await open(drive(view({ workspace: { root: '~/w', worktrees: 2, branches: 5, diskMB: mb + 500, worktreeMB: mb, limitGB: 20 } } as never)), 'activity');
     const sec = await section(main, 'Activity');
-    const m = within(sec).getByRole('meter', { name: 'Storage' });
+    const m = within(sec).getByRole('meter', { name: 'Reactor worktrees' });
     expect(m).toHaveAttribute('data-tone', tone);
     expect(m).toHaveTextContent('/ 20.0 GB');
   });
@@ -696,7 +696,7 @@ describe('monitoring GitHub and storage', () => {
   /** @req FR:reactor/sweep-driver/monitor.storage */
   it('shows the system storage against its total on the System tab', async () => {
     const { main } = await open(drive(view({ workspace: { root: '~/w', worktrees: 2, branches: 5, diskMB: 500, volume: { usedMB: 200_000, totalMB: 500_000 } } } as never)), 'system');
-    const m = within(await section(main, 'System')).getByRole('meter', { name: 'Storage' });
+    const m = within(await section(main, 'System')).getByRole('meter', { name: 'System disk' });
     expect(m).toHaveTextContent('/ ');
   });
   /** @req FR:reactor/sweep-driver/monitor.github.card */
@@ -767,8 +767,8 @@ describe('System lists', () => {
   /** @req FR:reactor/sweep-driver/monitor.storage */
   it('shows the Storage KPI in Activity and System, with a dash when the host sends none', async () => {
     const { main } = await open(drive(view()), 'overview');
-    expect(within(await section(main, 'Activity')).getByRole('meter', { name: 'Storage' })).toHaveTextContent('–');
-    expect(within(await section(main, 'System')).getByRole('meter', { name: 'Storage' })).toHaveTextContent('–');
+    expect(within(await section(main, 'Activity')).getByRole('meter', { name: 'Reactor worktrees' })).toHaveTextContent('–');
+    expect(within(await section(main, 'System')).getByRole('meter', { name: 'System disk' })).toHaveTextContent('–');
   });
 });
 

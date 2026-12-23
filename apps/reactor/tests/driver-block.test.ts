@@ -220,8 +220,8 @@ describe('causes that block runs', () => {
     await flush();
     const v = r.driver.view();
     expect(v.state).toBe('waiting');
-    expect(v.notices).toEqual([expect.objectContaining({ id: 'breaker', kind: 'error', text: 'Runs are on hold.', details: expect.objectContaining({ explain: 'Runs are on hold: Reactor cannot reach the network. It retries when the network is back.' }), fix: 'npm error code ENOTFOUND' })]);
-    expect(v.blocked).toEqual({ reason: 'Reactor cannot reach the network. It retries when the network is back.', notice: 'breaker' });
+    expect(v.notices).toEqual([expect.objectContaining({ id: 'network', kind: 'error', persistent: true, text: 'No network. Reactor retries when it is back.', fix: 'npm error code ENOTFOUND' })]);
+    expect(v.blocked).toEqual({ reason: 'No network. Reactor retries when it is back.', notice: 'network' });
     nowMs += RECHECK_MS;
     await r.driver.tick();
     await flush();

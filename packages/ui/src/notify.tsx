@@ -62,7 +62,10 @@ export const GROUP_MIN = 2;
 /** The words of a notice with the PR number left out, so the same error on two PRs reads the same. */
 const noPr = (s: string) => s.replace(/\bPRs?\s+#?\d+/gi, 'PR #').replace(/\b(for|on)\s+[^.\d]*?\d+(?=\.)/gi, '$1 #').replace(/#\d+/g, '#');
 /** What groups a notice: its kind and the group of the host, else its words without the PR number; only a warning or an error groups. @req FR:reactor/board-page/notify.group.host The words name the repo, so two repos stay apart. */
-export const groupKeyOf = (n: Pick<Notice, 'kind' | 'text' | 'group'> & { action?: string }): string | undefined => (n.kind === 'error' || n.kind === 'warning' ? `${n.kind}\n${n.group ? `@${n.group}` : n.action && FIX_ACTIONS.includes(n.action) ? `#${n.action}` : noPr(n.text).toLowerCase()}` : undefined);
+/** True for a text that starts with an emoji, which already says the kind, so no icon shows too. @req FR:reactor/board-page/notify.emoji */
+export const leadsWithEmoji = (text: string): boolean => /^\p{Extended_Pictographic}/u.test(text);
+/** The groups of the host with one title are one group, whichever repo holds the PRs. @req FR:reactor/board-page/notify.group.title */
+export const groupKeyOf = (n: Pick<Notice, 'kind' | 'text' | 'group'> & { groupTitle?: string; action?: string }): string | undefined => (n.kind === 'error' || n.kind === 'warning' ? `${n.kind}\n${n.groupTitle ? `%${n.groupTitle}` : n.group ? `@${n.group}` : n.action && FIX_ACTIONS.includes(n.action) ? `#${n.action}` : noPr(n.text).toLowerCase()}` : undefined);
 /** An action that fixes one shared cause for every notice that offers it, so those notices are one group. @req FR:reactor/board-page/notify.group.action */
 const FIX_ACTIONS = ['Sign in', 'Check again', 'Open setup', 'Resume'];
 /** The title of a group: the first sentence of a notice, with `PR {n}` as `PRs`, such as `Could not update FinOps hubs PRs`. */
@@ -391,7 +394,7 @@ export function NotifyTray({ place, blocked }: { place: 'rail' | 'top'; /** Set 
   /** One notice of the list. */
   const item = (n: Notice, first: boolean) => (
     <li key={n.id} className="rx-nitem" data-kind={n.kind} data-unread={!n.read || undefined} data-resolved={n.resolved ? true : undefined}>
-      <span className="rx-nico" role="img" aria-label={n.resolved ? S.notifyKind_resolved : t(`notifyKind_${n.kind}`)}>{n.resolved ? <CheckmarkCircle16Regular /> : ICON[n.kind]}</span>
+      {(n.resolved || !leadsWithEmoji(n.text)) && <span className="rx-nico" role="img" aria-label={n.resolved ? S.notifyKind_resolved : t(`notifyKind_${n.kind}`)}>{n.resolved ? <CheckmarkCircle16Regular /> : ICON[n.kind]}</span>}
       <span className="rx-nbody">
         <span className="rx-ntext">{n.text}</span>
         {n.resolved && <span className="rx-nout">{t('notifyResolved', { outcome: n.resolved })}</span>}
@@ -423,7 +426,7 @@ export function NotifyTray({ place, blocked }: { place: 'rail' | 'top'; /** Set 
           {toast && !open && (
             <span className="rx-markin" data-kind={toast.kind} data-error={toast.kind === 'error' || undefined}>
               <i className="rx-narrow" data-to={place === 'rail' ? 'down' : 'up'} aria-hidden style={{ insetInlineStart: (pos.arrow ?? 20) - 5 }} />
-              <span className="rx-nico" aria-hidden>{ICON[toast.kind]}</span>
+              {!leadsWithEmoji(toast.text) && <span className="rx-nico" aria-hidden>{ICON[toast.kind]}</span>}
               <span className="rx-nbody">
                 <span className="rx-ntext">{api.toastText ?? toast.text}</span>
                 {!api.toastText && (toast.undo || toast.action) && (

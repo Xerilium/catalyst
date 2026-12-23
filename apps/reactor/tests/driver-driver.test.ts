@@ -965,8 +965,8 @@ describe('the breaker', () => {
     expect(fatalReason('The agent reported an error: Not logged in · Please run /login')).toBe('Claude Code is not signed in. Sign in and Reactor retries.');
     expect(fatalReason('Claude Code is not installed.')).toContain('not installed');
     expect(fatalReason('No backend could start the run.')).toContain('Runs cannot start');
-    expect(fatalReason('npm error code ENOTFOUND')).toContain('cannot reach the network');
-    expect(fatalReason('Reactor could not reach the package registry. Check your network.')).toContain('cannot reach the network');
+    expect(fatalReason('npm error code ENOTFOUND')).toContain('No network');
+    expect(fatalReason('Reactor could not reach the package registry. Check your network.')).toContain('No network');
     expect(fatalReason('gh: API rate limit exceeded for user')).toContain('GitHub rate limit reached');
     expect(fatalReason('Error: ENOSPC: no space left on device')).toContain('disk is full');
     expect(fatalReason('API Error: 529 {"type":"overloaded_error"}')).toContain('cannot take more runs');
@@ -1500,6 +1500,34 @@ describe('PR context and status in the driver', () => {
     expect(r.dispatcher.list().find((q) => q.key === 'o/r#9')!.status).toBe('done');
   });
   // @req FR:reactor/sweep-driver/status.history
+
+  // @req FR:reactor/sweep-driver/notice.network
+  // @req FR:reactor/sweep-driver/status.banner.cause
+  it('says one network notice and the cause for a status update that fails with no network, and adds no note or notice for the PR', async () => {
+    let due = true;
+    let up = false;
+    const r = rig();
+    const driver = createDriver({ probe: async () => up, executors: [r.fx.ex], dispatcher: r.dispatcher, comments: { list: () => [], consume: () => undefined }, registry: r.registry, governor: r.governor, sampler: r.sampler, values: () => ({ 'queue.names': 'o/r=FinOps hubs' }), clock: r.clock, file: join(r.dir, 'd3.json'), status: { pending: () => (due ? [{ id: 'status:o/r#2', key: 'o/r#2', kind: 'update-status', repoClass: 'catalyst', at: '' }] : []), started: () => { due = false; } } });
+    driver.start();
+    await driver.tick();
+    await flush();
+    r.fx.started[0]!.finish({ status: 'failed', error: 'catalyst pr 2 failed: getaddrinfo ENOTFOUND api.github.com' });
+    await driver.idle();
+    await flush();
+    const v = driver.view();
+    expect(v.notices).toMatchObject([{ id: 'network', kind: 'error', persistent: true, text: 'No network. Reactor retries when it is back.' }]);
+    expect(v.notes ?? []).toEqual([]);
+    expect(v.holdCause).toEqual({ code: 'network', text: 'No network. Reactor retries when it is back.' });
+    // It asks again every 30 s, stays down while the probe fails, and clears at the first answer. @req FR:reactor/sweep-driver/notice.network.probe
+    r.clock.fire(31_000); await driver.tick(); await flush();
+    expect(driver.view().holdCause?.code).toBe('network');
+    up = true;
+    r.clock.fire(10_000); await driver.tick(); await flush();
+    expect(driver.view().holdCause?.code).toBe('network');
+    r.clock.fire(31_000); await driver.tick(); await flush(); await flush();
+    expect(driver.view().holdCause).toBeUndefined();
+    expect(driver.view().notices ?? []).toEqual([]);
+  });
   // @req FR:reactor/sweep-driver/$notice
   it('notes each status update, and adds a notice for a failure until the next one ends well', async () => {
     const started: string[] = [];

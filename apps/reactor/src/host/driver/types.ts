@@ -243,6 +243,8 @@ export interface QueueSnapshot {
 }
 
 export interface DriverView {
+  /** The cause that holds runs, by kind, with its words. @req FR:reactor/sweep-driver/status.banner.cause */
+  holdCause?: { code: 'network' | 'github-limit' | 'disk' | 'signin' | 'not-installed' | 'usage' | 'overloaded' | 'cannot-start' | 'other'; text: string };
   /** @req FR:reactor/sweep-driver/snapshot.view */
   queue?: QueueSnapshot;
   /** @req FR:reactor/sweep-driver/flyout.data */

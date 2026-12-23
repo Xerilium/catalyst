@@ -3,7 +3,8 @@
  */
 import { menuPlace } from './menuPlace';
 import { useFlyoutRoot } from './flyout';
-import { cloneElement, useEffect, useRef, useState, type CSSProperties, type ReactElement } from 'react';
+import { cloneElement, useEffect, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from 'react';
+import { causesOf, type Cause, type CauseAction } from './sweepCause';
 import { ErrorCircle16Regular, ArrowClockwise20Regular, ArrowSync20Regular, Person20Regular, Button, Settings20Regular, ChevronDown16Regular, ChevronRight20Regular, Link, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Pause12Filled, Pause20Regular, Play20Regular, Spinner, Stop20Regular, Tooltip } from './genesis';
 import { AutoSetup } from './autoRun';
 import { type LiveServer, statusOf, quotaCritical, durText, fillOf, heldReason, isActive, labelOf, badgeOf, queueTotals, meterOf, meterTone, otherOf, prUrl, railText, tipOf, toneOf, whyText, type DriverView, type Meter, type MeterKind, type Run } from './capacity';
@@ -52,6 +53,33 @@ function GlyphShape({ icon }: { icon: 'error' | 'warn' | 'pause' }) {
 /** The ring glyph alone, for a banner: the same shape, cropped and sized for text. @req FR:reactor/sweep-driver/status.quota.severity */
 export function GlyphIcon({ icon }: { icon: 'error' | 'warn' }) {
   return <svg className="rx-glyph" data-icon={icon} width="16" height="16" viewBox="4 4 12 12" aria-hidden focusable="false"><GlyphShape icon={icon} /></svg>;
+}
+
+/**
+ * The banner of the Sweep state: a solid tinted bar with an icon, the one-line reason of the most severe cause, and its action.
+ * The action sits at the end of the line when it fits, else alone at the start of the next line. No action shows for a cause the owner cannot fix.
+ * @req FR:reactor/sweep-driver/status.banner
+ * @req FR:reactor/sweep-driver/status.banner.cta
+ * @req FR:reactor/sweep-driver/status.banner.more
+ */
+export function SweepBanner({ causes, onAction, extra }: { causes: Cause[]; onAction: (a: CauseAction) => void; /** More buttons of the top cause, after its own. */ extra?: ReactNode }) {
+  const [more, setMore] = useState(false);
+  const top = causes[0];
+  if (!top) return null;
+  return (
+    <div className="rx-capn rx-sb" data-tone={top.tone} data-cause={top.id} role={top.tone === 'error' ? 'alert' : 'status'}>
+      <GlyphIcon icon={top.tone} />
+      <span className="rx-sbt">{top.text}</span>
+      {top.cta && <Button size="small" appearance="primary" data-appearance="primary" className="rx-sbc" onClick={() => onAction(top.cta!.action)}>{top.cta.label}</Button>}
+      {extra}
+      {causes.length > 1 && <Button size="small" appearance="subtle" className="rx-sbm" aria-haspopup="dialog" onClick={() => setMore(true)}>{t('causeMore', { n: causes.length - 1 })}</Button>}
+      {more && (
+        <ErrorFlyout open onClose={() => setMore(false)} title={S.causeMoreTitle} what={S.causeMoreTitle}>
+          <ul className="rx-sbl">{causes.map((c) => <li key={c.id} data-tone={c.tone}><GlyphIcon icon={c.tone} /><span>{c.text}</span>{c.cta && <Button size="small" appearance="subtle" onClick={() => { setMore(false); onAction(c.cta!.action); }}>{c.cta.label}</Button>}</li>)}</ul>
+        </ErrorFlyout>
+      )}
+    </div>
+  );
 }
 
 const MAX_SEG = 12;
@@ -132,8 +160,8 @@ function notice(driver: Driver, view: DriverView, state: FState): { tone: 'error
   if (driver.error) return { tone: 'error', text: driver.error };
   if (state === 'stopping') return { tone: 'info', text: t('capNoticeStopping', { n: driver.stopping ?? 0 }) };
   // The GitHub quota says so in a banner, with when it resets. A capacity cause or a sign-in adds no line. @req FR:reactor/sweep-driver/status.quota
-  if (view.quota && state !== 'off') return { tone: quotaCritical(view.quota) ? 'error' : 'warn', text: view.quota.resetAt ? t('capQuotaTip', { time: new Date(view.quota.resetAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }) : S.capQuotaTipNone };
-  if (state === 'paused') { const text = [view.reason ? whyText(view) : '', driver.resumeBlock ? t('tripBlocked', { reason: driver.resumeBlock }) : ''].filter(Boolean).join(' '); return text ? { tone: 'info', text } : null; }
+  // The paused block names why Resume does not work. The causes show in the banner. @req FR:reactor/sweep-driver/status.banner
+  if (state === 'paused' && driver.resumeBlock) return { tone: 'info', text: t('tripBlocked', { reason: driver.resumeBlock }) };
   return null;
 }
 
@@ -186,6 +214,7 @@ function Group({ title, figure, runs, onOpen }: { title: string; figure: string;
 function StateMenu({ driver, state, close, mark = true, onSettings }: { driver: Driver; state: FState; close: () => void; /** False in the flyout, where the color of the control says the state. */ mark?: boolean; /** Opens Settings > Sweep from the menu. @req FR:reactor/sweep-driver/gauge.popover.auto */ onSettings?: () => void }) {
   const { view } = driver;
   const word = state === 'off' ? S.capDisabled : S[WORD[state]];
+  const why = view && state !== 'off' ? causesOf(view)[0] : undefined;
   const stopping = state === 'stopping';
   // The text of an item is its name; the hover balloon explains it. @req FR:reactor/sweep-driver/gauge.popover.auto
   const item = (key: string, icon: ReactElement, name: string, desc: string, run: () => void, disabled = false) => (
@@ -210,9 +239,9 @@ function StateMenu({ driver, state, close, mark = true, onSettings }: { driver: 
   const menuOf = (list: ReactElement[]) => (
     <Menu mountNode={root} positioning={menuPlace(root, 'below', 'start')}>
       <MenuTrigger disableButtonEnhancement>
-        <button type="button" className="rx-capst" data-state={state} data-tone={driver.view ? toneOf(driver.view) : undefined} aria-label={t('capStateMenu', { state: word })}>{mark && state !== 'off' && <StateMark state={state} />}<span>{word}</span><ChevronDown16Regular aria-hidden /></button>
+        <button type="button" className="rx-capst" data-state={state} data-tone={driver.view ? toneOf(driver.view) : undefined} aria-label={t('capStateMenu', { state: word })} {...(why ? { title: why.text } : {})}>{mark && state !== 'off' && <StateMark state={state} />}<span>{word}</span><ChevronDown16Regular aria-hidden /></button>
       </MenuTrigger>
-      <MenuPopover><MenuList>{list}</MenuList></MenuPopover>
+      <MenuPopover><MenuList>{why && <div className="rx-capwhy" data-tone={why.tone} role="note">{why.text}</div>}{list}</MenuList></MenuPopover>
     </Menu>
   );
   const settings = onSettings ? [item('settings', <Settings20Regular />, S.capSettings, S.capSettingsDesc, () => { close(); onSettings(); })] : [];
@@ -322,6 +351,8 @@ export function AutoSweepRow({ driver, onSetup, inline = false }: { driver: Driv
       {state === 'off'
         ? <span className="rx-capoff"><span className="rx-m" role="status">{S.capDisabled}</span>{onSetup && <Button size="small" appearance="subtle" onClick={onSetup}>{S.capStart}</Button>}</span>
         : <StateMenu driver={driver} state={state} close={() => undefined} mark={false} />}
+      {/* The reason shows beside the state, so a yellow or red state is never unexplained. @req FR:reactor/sweep-driver/status.banner.menu */}
+      {!inline && state !== 'off' && causesOf(view)[0] && <span className="rx-capwhy" data-tone={causesOf(view)[0]!.tone} role="status">{causesOf(view)[0]!.text}</span>}
     </div>
   );
 }
@@ -393,6 +424,10 @@ export function CapacityGauge({ place = 'rail', driver, rows = [], monitoringOn,
   const close = () => { hide(); btn.current?.focus(); };
   const toMonitoring = (tab?: string) => { hide(); onMonitoring(tab); };
   const note = state === 'off' ? null : notice(driver, view, state);
+  // The state control already offers Sign in and Set up, so the banner leaves those causes to it. @req FR:reactor/sweep-driver/status.banner.cta
+  const causes = (state === 'off' || state === 'stopping' ? [] : causesOf(view)).filter((c) => !(c.cta && (c.cta.action === 'signin' || c.cta.action === 'setup')));
+  /** What the action of a banner does. */
+  const runCause = (a: CauseAction) => { if (a === 'resume' || a === 'signin') void driver.setPaused(false); else if (a === 'storage') toMonitoring('system'); else if (a === 'setup') void driver.autoRun.setup(); };
   // One source for each list and its meter, so the two never disagree. @req FR:reactor/sweep-driver/gauge.popover.kpi.source
   const fromRows: LiveServer[] = rows.filter((r) => r.group === 'live-active' && serverOf(r.detail).state === 'running').map((r) => ({ key: `${r.repo}#${r.number}`, repo: r.repo, name: repoName(r.repo), number: r.number, title: r.title, tests: r.detail?.steps?.length ?? 0, url: serverOf(r.detail).url, prUrl: r.url, state: 'running' }));
   const hostServers = view.flyout?.servers;
@@ -446,14 +481,18 @@ export function CapacityGauge({ place = 'rail', driver, rows = [], monitoringOn,
                   <AutoSetup host={driver.host} onStart={() => driver.setEnabled(true)} onCancel={close} />
                 </>
               : <>
+                  {/* The most severe cause, in one colored line. @req FR:reactor/sweep-driver/status.banner */}
                   {note && (
                     <div className="rx-capn" data-tone={note.tone} role={note.tone === 'error' ? 'alert' : 'status'}>
-                      {view.quota && !driver.error && state !== 'stopping' && (note.tone === 'warn' || note.tone === 'error') && <GlyphIcon icon={note.tone} />}
                       <span>{note.text}</span>
-                      {view.quota?.detail && <Button size="small" appearance="subtle" onClick={() => setQuotaOpen(true)}>{S.sAiDetails}</Button>}
+                    </div>
+                  )}
+                  {!note && causes.length > 0 && (
+                    <SweepBanner causes={causes} onAction={runCause} extra={<>
+                      {causes[0]!.id === 'github-limit' && view.quota?.detail && <Button size="small" appearance="subtle" onClick={() => setQuotaOpen(true)}>{S.sAiDetails}</Button>}
                       {view.state === 'waiting' && view.hold === 'check' && <Button size="small" appearance="subtle" onClick={() => void driver.autoRun.setup()}>{S.capSetupLink}</Button>}
                       {view.state === 'waiting' && view.hold === 'load' && onSettings && <Button size="small" appearance="subtle" onClick={() => { hide(); onSettings(); }}>{S.whyLimits}</Button>}
-                    </div>
+                    </>} />
                   )}
                   {quotaOpen && <ErrorFlyout open onClose={() => setQuotaOpen(false)} title={S.sQuotaTitle} what={S.sQuotaTitle}><p>{view.quota?.detail}</p></ErrorFlyout>}
                   {checks.length === 0 && <SweepStatus run={view.flyout?.sweepRun} sweeping={driver.sweeping} now={driver.now()} />}

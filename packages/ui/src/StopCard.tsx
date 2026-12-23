@@ -4,6 +4,8 @@
  */
 import { Button } from './genesis';
 import { whyText } from './capacity';
+import { GlyphIcon } from './CapacityGauge';
+import { causesOf } from './sweepCause';
 import type { Driver } from './driver';
 import { S, t } from './strings';
 
@@ -30,9 +32,11 @@ export function StopCard({ driver, onSettings }: {
   if (off || view.state === 'running') return null;
   const trip = view.state === 'paused' ? view.trip : undefined;
   const when = trip ? new Date(trip.at) : undefined;
+  // The reason takes the colored look of the banner, and the real cause when one holds runs. @req FR:reactor/sweep-driver/status.banner.monitoring
+  const top = causesOf(view)[0];
   return (
-    <section className="rx-trip" aria-label={S.whyTitle} data-state={view.state}>
-      <span className="rx-trip-r" role="status">{whyText(view)}</span>
+    <section className="rx-trip rx-sb" aria-label={S.whyTitle} data-state={view.state} data-tone={top?.tone ?? 'warn'}>
+      <span className="rx-trip-h"><GlyphIcon icon={top?.tone ?? 'warn'} /><span className="rx-trip-r" role="status">{top && top.id !== 'paused' && top.id !== 'wait' ? top.text : whyText(view)}</span></span>
       {trip && (
         <ul className="rx-trip-d rx-m">
           <li>{trip.failures === 1 ? S.tripOne : t('tripMany', { n: trip.failures })}</li>

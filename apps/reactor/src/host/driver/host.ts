@@ -403,6 +403,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     prInfo: (key) => actions.prInfo(key),
     steps: liveSteps,
     decisions: decisionStore(env),
+    probe: async () => { const ac = new AbortController(); const t = setTimeout(() => ac.abort(), 5000); try { await fetch('https://api.github.com/zen', { method: 'HEAD', signal: ac.signal }); return true; } catch { return false; } finally { clearTimeout(t); } },
     postComment: async (key: string, text: string) => { const [repo = '', n = ''] = key.split('#'); await (await writer()).comment(repo, Number(n), text); },
     verdicts: verdictStore(env),
     pinned: () => pinStore(env).list().map((p) => p.key),

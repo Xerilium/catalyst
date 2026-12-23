@@ -144,6 +144,8 @@ export interface DriverDeps {
   /** Reads whether a PR is open and whether it still conflicts. @req FR:reactor/sweep-driver/bot.rebase.check */
   prInfo?: (key: string) => Promise<{ state: 'open' | 'closed' | 'merged'; mergeable: 'MERGEABLE' | 'CONFLICTING' | 'UNKNOWN' }>;
   decisions?: Pick<Decisions, 'raise' | 'open' | 'answer' | 'reopen' | 'clear' | 'list' | 'takeLegacy'> & Partial<Pick<Decisions, 'byId' | 'draft' | 'close'>>;
+  /** True when the network answers: any reply from GitHub counts. While the network is down, Host asks every 30 s. @req FR:reactor/sweep-driver/notice.network.probe */
+  probe?: () => Promise<boolean>;
   /** Posts a comment on a PR as the owner, for the answer of a decision panel. @req FR:reactor/decisions/submit.comment */
   postComment?: (key: string, text: string) => Promise<void>;
   /** The test steps an AI session derives for a live test. @req FR:reactor/sweep-driver/live.steps.derive */
@@ -301,6 +303,23 @@ export function maxRetries(values: Record<string, string>): number {
   const n = Number(v);
   return v && Number.isInteger(n) && n >= 0 && n <= 5 ? n : 3;
 }
+/** An error that says the network is down. */
+const NETWORK_ERROR = /ENOTFOUND|EAI_AGAIN|ENETUNREACH|getaddrinfo|network is unreachable|could not resolve host|could not be reached|could not reach|fetch failed|ETIMEDOUT|ECONNRESET/i;
+/** The kind of a systemic cause, for the page. @req FR:reactor/sweep-driver/status.banner.cause */
+export function fatalCode(error: string | undefined): 'network' | 'github-limit' | 'disk' | 'signin' | 'not-installed' | 'usage' | 'overloaded' | 'cannot-start' | 'other' | undefined {
+  if (!fatalReason(error)) return undefined;
+  const e = error!;
+  if (/not logged in|\/login|not signed in|invalid api key|authentication_error|unauthorized/i.test(e)) return 'signin';
+  if (/Claude Code is not installed|`claude` command was not found|spawn claude ENOENT/i.test(e)) return 'not-installed';
+  if (/no backend could start|did not start/i.test(e)) return 'cannot-start';
+  if (/ENOSPC|no space left|disk is full/i.test(e)) return 'disk';
+  if (/API rate limit exceeded|secondary rate limit|GitHub quota/i.test(e)) return 'github-limit';
+  if (NETWORK_ERROR.test(e)) return 'network';
+  if (/usage limit/i.test(e)) return 'usage';
+  if (/overloaded|rate_limit_error|\b529\b|no capacity/i.test(e)) return 'overloaded';
+  return 'other';
+}
+
 /**
  * A systemic cause in a failure, as the words the owner reads: one that holds every run, not one PR. Undefined for a failure of one PR or one repo.
  * A cause that names one repo, such as Catalyst not installed in it, is not systemic.
@@ -313,7 +332,7 @@ export function fatalReason(error: string | undefined): string | undefined {
   if (/no backend could start|did not start/i.test(error)) return `Runs cannot start: ${error.replace(/\.$/, '')}.`;
   if (/ENOSPC|no space left|disk is full/i.test(error)) return 'The disk is full. Free some space and Reactor retries.';
   if (/API rate limit exceeded|secondary rate limit|GitHub quota/i.test(error)) return 'GitHub rate limit reached. Reactor retries when it resets.';
-  if (/ENOTFOUND|EAI_AGAIN|ENETUNREACH|getaddrinfo|network is unreachable|could not resolve host|could not be reached|could not reach/i.test(error)) return 'Reactor cannot reach the network. It retries when the network is back.';
+  if (NETWORK_ERROR.test(error)) return 'No network. Reactor retries when it is back.';
   // A usage limit is the owner's own quota, and the output may say when it resets; no capacity is Claude's load. @req FR:reactor/sweep-driver/breaker.fatal
   if (/usage limit/i.test(error)) { const at = /resets?\s+(?:at\s+|in\s+)?([^.\n]{1,40})/i.exec(error)?.[1]?.trim(); return at ? `Your Claude usage limit is reached. It resets ${at}. Reactor retries every ${RECHECK_MS / 60_000} min.` : `Your Claude usage limit is reached. Reactor retries every ${RECHECK_MS / 60_000} min.`; }
   if (/overloaded|rate_limit_error|\b529\b|no capacity/i.test(error)) return `Claude cannot take more runs now. Reactor retries in ${RECHECK_MS / 60_000} min.`;
@@ -342,7 +361,7 @@ export const BACKOFF_MS = 30_000;
 const MAX_RESOLVES = 3;
 /** The wait before the first new resolve session; it doubles for each one after. */
 /** The notices of the whole driver: sign-in, hold, check, AI test, rate limit, pause, and stall. @req FR:reactor/sweep-driver/notice.persistent */
-const PERSISTENT = /^(signin|breaker|check|verify:ai|rate-?limit|pause|paused|driver-stall)$/;
+const PERSISTENT = /^(signin|network|breaker|check|verify:ai|rate-?limit|pause|paused|driver-stall)$/;
 const RESOLVE_WAIT_MS = 60_000;
 /** How long a bot has to rebase its own PR before Reactor resolves it. @req FR:reactor/sweep-driver/bot.rebase */
 const BOT_REBASE_WAIT_MS = 10 * 60_000;
@@ -437,7 +456,7 @@ const clip = (s: string | undefined): string | undefined => { const t = s?.repla
 /** A pause an older build of the driver saved. */
 interface Trip { failures: number; error?: string; at: string }
 /** A systemic cause that holds new runs, its last error, and when one run may try again. @req FR:reactor/sweep-driver/breaker.fatal */
-interface Cause { reason: string; error?: string; at: string; until: number }
+interface Cause { reason: string; /** The kind, for the page. */ code?: NonNullable<ReturnType<typeof fatalCode>>; error?: string; at: string; until: number }
 
 interface Entry { runId: string; key: string; runKind: RunKind; ac: AbortController; why?: 'timeout' | 'cancel' | 'shutdown'; request?: string; done: Promise<void>; /** The channel to the running agent, when it takes messages. @req FR:reactor/sweep-driver/live.send */ live?: LiveRun }
 
@@ -904,7 +923,7 @@ export function createDriver(d: DriverDeps): Driver {
     if (fatal) {
       d.verifier?.broke(fatal);
       const first = !sys;
-      sys = { reason: fatal, ...(clip(error) ? { error: clip(error)! } : {}), at: sys?.at ?? new Date(clock.now()).toISOString(), until: clock.now() + RECHECK_MS };
+      sys = { reason: fatal, ...(fatalCode(error) ? { code: fatalCode(error)! } : {}), ...(clip(error) ? { error: clip(error)! } : {}), at: sys?.at ?? new Date(clock.now()).toISOString(), until: clock.now() + RECHECK_MS };
       d.registry.finish(e.runId, 'failed', { ...(clip(error) ? { error: clip(error)! } : {}), ...(exitCode !== undefined ? { exitCode } : {}) });
       if (!w.id.startsWith('status:') && !isAuto(w.id) && !w.id.startsWith('comment:')) d.dispatcher.release(w.id);
       log(first ? 'driver.hold' : 'driver.failure', { key: w.key, request: w.id, run: e.runId, reason: fatal, ...(clip(error) ? { error: clip(error) } : {}) });
@@ -1014,6 +1033,7 @@ export function createDriver(d: DriverDeps): Driver {
     // The follow-up lines of the report, of a follow-up session too. @req FR:reactor/followups/report.parse @req FR:reactor/followups/start.session.nospawn
     if (d.followups && out.report) void d.followups.report(w.key, out.report, w.followup ? { followup: w.followup } : {}).catch((x: unknown) => log('driver.followups', { key: w.key, error: x instanceof Error ? x.message : String(x) }));
     if (w.kind === 'update-status') {
+      netAt = undefined;
       runNotices.delete(`status:${w.key}`);
       // A passed check settles a credential decision that the same check raised. @req FR:reactor/sweep-driver/decision.credential
       if (d.decisions?.list().some((x) => x.kind === 'credential' && x.key.toLowerCase() === w.key.toLowerCase())) d.decisions.clear(w.key);
@@ -1033,6 +1053,31 @@ export function createDriver(d: DriverDeps): Driver {
     );
   };
   /** A status update that failed: a History note and a notice. @req FR:reactor/sweep-driver/status.history */
+  /** When a status update last failed for want of a network; the network notice shows while it is recent. @req FR:reactor/sweep-driver/notice.network */
+  let netAt: number | undefined;
+  const NET_MS = 10 * 60_000;
+  const netDown = () => (netAt !== undefined && clock.now() - netAt < NET_MS) || (!!sys && holding() && sys.code === 'network');
+  // The hold clears only when a run ends, and a held driver starts none, so a probe says when the network is back. @req FR:reactor/sweep-driver/notice.network.probe
+  const PROBE_MS = 30_000;
+  let probing = false;
+  let probedAt = -Infinity;
+  const probeNetwork = () => {
+    if (!d.probe || probing || !(netAt !== undefined || (sys && sys.code === 'network'))) return;
+    if (clock.now() - probedAt < PROBE_MS) return;
+    probing = true;
+    probedAt = clock.now();
+    void d.probe().then((up) => {
+      if (!up) return;
+      // Back: drop the hold and every wait at once, and run what was parked for the network. @req FR:reactor/sweep-driver/notice.network.retry
+      if (sys?.code === 'network') sys = undefined;
+      netAt = undefined;
+      failedAt.clear();
+      for (const p of d.auto?.parked?.() ?? []) if (NETWORK_ERROR.test(p.error ?? '')) d.auto?.reset?.(p.key);
+      log('driver.network.up', {});
+      emit();
+      api.poke();
+    }, () => undefined).finally(() => { probing = false; });
+  };
   const statusFailed = (w: Work, error?: string, output?: string) => {
     const id = `status:${w.key}`;
     details.delete(id);
@@ -1042,6 +1087,8 @@ export function createDriver(d: DriverDeps): Driver {
     const n = w.key.slice(w.key.indexOf('#') + 1);
     // With no error text, the first error line of the output says why. @req FR:reactor/sweep-driver/status.history.plain
     error ||= errorLine(output);
+    // With no network every PR fails the same way: the one network notice says it, and no PR gets a note. @req FR:reactor/sweep-driver/notice.network
+    if (NETWORK_ERROR.test(`${error ?? ''} ${output ?? ''}`)) { netAt = clock.now(); runNotices.delete(id); log('driver.network', { key: w.key }); return; }
     // The notice names the PR by its friendly name, says the first error line, and opens the log for the rest. @req FR:reactor/sweep-driver/status.history.plain @req FR:reactor/sweep-driver/block.notice.names.pr
     // A registry that refuses the sign-in needs a credential only the owner has: one Needs decision row names it, never a notice. @req FR:reactor/sweep-driver/decision.credential
     const registry = /^The package registry (\S+) denied access\.$/.exec(error ?? '')?.[1];
@@ -1475,7 +1522,7 @@ export function createDriver(d: DriverDeps): Driver {
     const tagOf = (key: string, auto: boolean) => { const r = boardRows.get(key.toLowerCase()); const ap = r?.group === 'sweep'; return { origin: auto ? 'auto' as const : 'asked' as const, ...(ap ? { autopilot: true, approved: approvedClean(r) } : {}) }; };
     // The PRs whose author replied to a thread of the owner. @req FR:reactor/sweep-driver/auto.replied
     const replied = new Set((d.board?.()?.rows ?? []).filter((r) => r.detail?.authorReplied).map((r) => `${r.repo}#${r.number}`.toLowerCase()));
-    const global = blocked() ? 'another host runs the driver' : failing().length ? 'a required check fails' : holding() ? 'a systemic cause holds runs' : draining ? 'the app waits to quit' : undefined;
+    const global = blocked() ? 'another host runs the driver' : failing().length ? 'a required check fails' : holding() ? sys!.reason : draining ? 'the app waits to quit' : undefined;
     for (const w of all) {
       if (running.has(w.id)) continue;
       const why = global ?? lastWhy.get(w.id) ?? (busy(w.key) ? 'a run on the PR' : failedAt.has(w.id) && clock.now() - failedAt.get(w.id)! < BACKOFF_MS ? 'waiting after a failed try' : 'starts at the next look');
@@ -1611,7 +1658,7 @@ export function createDriver(d: DriverDeps): Driver {
     // Work whose place needs setup waits for the owner's choice, and starts on a later look. @req FR:reactor/sweep-driver/cloud.hold
     const setupHeld = holdForSetup(pending());
     // A systemic cause holds every run until its next try. @req FR:reactor/sweep-driver/breaker.recheck
-    if (blocked() || failing().length || holding()) { waiting(() => (blocked() ? 'another host runs the driver' : failing().length ? 'a required check fails' : 'a systemic cause holds runs'), () => d.dispatcher.list().filter((r) => r.status === 'queued').length + autoItems().length); return; }
+    if (blocked() || failing().length || holding()) { waiting(() => (blocked() ? 'another host runs the driver' : failing().length ? 'a required check fails' : sys!.reason), () => d.dispatcher.list().filter((r) => r.status === 'queued').length + autoItems().length); return; }
     // The host checks the AI connection by itself before the first run that needs it. @req FR:reactor/sweep-driver/verify.auto
     const v = d.verifier;
     if (v && pending().length) {
@@ -1790,6 +1837,7 @@ export function createDriver(d: DriverDeps): Driver {
     },
     poke() { if (!stopped) void api.tick(); },
     tick() {
+      probeNetwork();
       if (looking) { again = true; return looking; }
       looking = look().catch((x: unknown) => log('driver.failure', { error: x instanceof Error ? x.message : String(x) })).finally(() => {
         looking = undefined;
@@ -1851,7 +1899,9 @@ export function createDriver(d: DriverDeps): Driver {
       const otherChecks = checks.filter((c) => c.id !== 'auth' || !signNotice);
       const checkText = otherChecks.length ? `AI actions cannot run: ${otherChecks.map((c) => c.reason).join(' ')}` : undefined;
       const blockNotices: Notice[] = [
-        ...(sys && !sysSign ? [{ id: 'breaker', at: sys.at, kind: 'error' as const, text: 'Runs are on hold.', details: { explain: `Runs are on hold: ${sys.reason}`, runLog: true }, ...(sys.error ? { fix: sys.error } : {}) }] : []),
+        // One network notice stands for every failure while the network is down. @req FR:reactor/sweep-driver/notice.network
+        ...(netDown() ? [{ id: 'network', at: (sys?.code === 'network' ? sys.at : undefined) ?? new Date(netAt ?? clock.now()).toISOString(), kind: 'error' as const, text: 'No network. Reactor retries when it is back.', ...(sys?.code === 'network' && sys.error ? { fix: sys.error } : {}) }] : []),
+        ...(sys && !sysSign && sys.code !== 'network' ? [{ id: 'breaker', at: sys.at, kind: 'error' as const, text: 'Runs are on hold.', details: { explain: `Runs are on hold: ${sys.reason}`, runLog: true }, ...(sys.error ? { fix: sys.error } : {}) }] : []),
         ...(checkText ? [{ id: 'check', at: stamp, kind: 'error' as const, text: 'AI actions cannot run.', details: { explain: checkText, runLog: false }, action: { label: 'Open setup', open: 'auto-setup' as const } }] : []),
         ...[...prompts.values()].map((p): Notice => ({ id: p.id, at: p.at, kind: 'error', text: p.text, action: { label: 'Set up', path: `/api/driver/prompts/${encodeURIComponent(p.id)}` } })),
       ];
@@ -1882,14 +1932,15 @@ export function createDriver(d: DriverDeps): Driver {
       // The first cause, for the red mark of Notifications; it clears with its cause. @req FR:reactor/sweep-driver/block.flag @req FR:reactor/sweep-driver/block.flag.clear
       const firstPrompt = [...prompts.values()][0];
       const blockedBy = (sysSign ? undefined : tripped) ?? checkText ?? (signNotice ? signNotice.text : undefined) ?? ai ?? firstPrompt?.text;
-      const blockedNotice = tripped && !sysSign ? 'breaker' : checkText ? 'check' : signNotice ? 'signin' : ai ? aiNotice?.id : firstPrompt?.id;
+      const blockedNotice = tripped && !sysSign ? (sys?.code === 'network' ? 'network' : 'breaker') : checkText ? 'check' : signNotice ? 'signin' : ai ? aiNotice?.id : firstPrompt?.id;
       // @req FR:reactor/sweep-driver/governor.cause
       const causes = d.governor.causes(usage(), used);
       const cause = causes[0];
       const on = enabled();
       const verify = d.verifier?.view();
       const fly = flyoutData();
-      return { flyout: fly, scoped: capacityOf(fly), ...(saving ? { stopping: { left: saving.filter((e) => entries.get(e.runId) === e).length } } : {}), enabled: on, state: s, ...(quitView ? { quit: quitView } : {}), ...(d.board || d.auto ? { queue: queueNow() } : {}), ...(draining ? { draining: { left: d.registry.active().filter((r) => r.backend !== 'cloud').length } } : {}), ...(block ? { block } : {}), cloudDir: { path: cloudRoot(d.values()), default: defaultCloudDir(), custom: cloudRoot(d.values()) !== defaultCloudDir() }, ...(quota ? { quota: { ...quota, severity: quota.severity ?? 'warn' } } : {}), ...(gh ? { github: gh } : {}), ...(!on && !!signInOf(checks, ai ?? (sysSign ? sys!.reason : undefined)).signIn && aiQueuedN() ? { aiQueued: aiQueuedN() } : {}), ...signInOf(checks, ai ?? (sysSign ? sys!.reason : undefined)), ...(s === 'waiting' ? { hold, ...(held ? { reason: held } : {}) } : s === 'paused' ? { pausedBy: by, ...(why ? { reason: why, ...(trip ? { trip } : {}) } : {}) } : {}), capacity: d.governor.capacity(usage()), aiActions: aiActionsOf(d.check?.(), d.verifier?.proof()), ...(verify ? { verify } : {}), ...(cleaned.length ? { cleaned: cleaned.map((c) => ({ ...c, when: whenOf(c.at) })) } : {}), ...(cause ? { cause, causes } : {}), history: d.governor.history(), events: d.governor.events(), ...(notices.length ? { notices } : {}), ...(resolved.length ? { resolved } : {}), ...(blockedBy ? { blocked: { reason: blockedBy, ...(blockedNotice ? { notice: blockedNotice } : {}) } } : {}), ...(prompts.size ? { prompts: [...prompts.values()] } : {}), ...(notes.length ? { notes: notes.map((n) => ({ ...n, when: whenOf(n.at) })) } : {}), ...(waitingAuto() ? { autoWaiting: waitingAuto() } : {}), ...(parked.length ? { parked } : {}), ...agentView(), ...sessionsView() };
+      const holdCause = netDown() ? { code: 'network' as const, text: 'No network. Reactor retries when it is back.' } : sys && holding() ? { code: sys.code ?? 'other' as const, text: sys.reason } : undefined;
+      return { ...(holdCause ? { holdCause } : {}), flyout: fly, scoped: capacityOf(fly), ...(saving ? { stopping: { left: saving.filter((e) => entries.get(e.runId) === e).length } } : {}), enabled: on, state: s, ...(quitView ? { quit: quitView } : {}), ...(d.board || d.auto ? { queue: queueNow() } : {}), ...(draining ? { draining: { left: d.registry.active().filter((r) => r.backend !== 'cloud').length } } : {}), ...(block ? { block } : {}), cloudDir: { path: cloudRoot(d.values()), default: defaultCloudDir(), custom: cloudRoot(d.values()) !== defaultCloudDir() }, ...(quota ? { quota: { ...quota, severity: quota.severity ?? 'warn' } } : {}), ...(gh ? { github: gh } : {}), ...(!on && !!signInOf(checks, ai ?? (sysSign ? sys!.reason : undefined)).signIn && aiQueuedN() ? { aiQueued: aiQueuedN() } : {}), ...signInOf(checks, ai ?? (sysSign ? sys!.reason : undefined)), ...(s === 'waiting' ? { hold, ...(held ? { reason: held } : {}) } : s === 'paused' ? { pausedBy: by, ...(why ? { reason: why, ...(trip ? { trip } : {}) } : {}) } : {}), capacity: d.governor.capacity(usage()), aiActions: aiActionsOf(d.check?.(), d.verifier?.proof()), ...(verify ? { verify } : {}), ...(cleaned.length ? { cleaned: cleaned.map((c) => ({ ...c, when: whenOf(c.at) })) } : {}), ...(cause ? { cause, causes } : {}), history: d.governor.history(), events: d.governor.events(), ...(notices.length ? { notices } : {}), ...(resolved.length ? { resolved } : {}), ...(blockedBy ? { blocked: { reason: blockedBy, ...(blockedNotice ? { notice: blockedNotice } : {}) } } : {}), ...(prompts.size ? { prompts: [...prompts.values()] } : {}), ...(notes.length ? { notes: notes.map((n) => ({ ...n, when: whenOf(n.at) })) } : {}), ...(waitingAuto() ? { autoWaiting: waitingAuto() } : {}), ...(parked.length ? { parked } : {}), ...agentView(), ...sessionsView() };
     },
     note: addNote,
     record,

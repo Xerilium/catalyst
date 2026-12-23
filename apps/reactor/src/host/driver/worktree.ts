@@ -106,8 +106,12 @@ const realVolume = async (dir: string): Promise<{ usedMB: number; totalMB: numbe
 const realDisk = async (dirs: string[]): Promise<number> => {
   const there = dirs.filter((d) => existsSync(d));
   if (!there.length || process.platform === 'win32') return 0;
-  try { return (await run('du', ['-sk', ...there])).split('\n').reduce((a, l) => a + (Number(/^(\d+)/.exec(l)?.[1]) || 0), 0); } catch { return 0; }
+  // du exits non-zero when it cannot read one file, but its sizes still count. @req FR:reactor/sweep-driver/monitor.storage
+  try { return duKB((await execTool('du', ['-sk', ...there], { timeout: 5 * 60_000 })).out); } catch { return 0; }
 };
+
+/** The total of the `du -sk` lines, in KB. */
+export const duKB = (out: string): number => out.split('\n').reduce((a, l) => a + (Number(/^(\d+)/.exec(l)?.[1]) || 0), 0);
 
 /**
  * @req FR:reactor/sweep-driver/run.worktree
