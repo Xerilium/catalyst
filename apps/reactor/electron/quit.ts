@@ -7,6 +7,8 @@
 export const QUIT_WAIT_MS = 8000;
 /** How often a quit when done looks for the end of the runs. */
 export const DONE_POLL_MS = 2000;
+/** The longest a quit when done waits for runs: the runs go on after the app quits and the next start takes them back, so a longer wait only idles the free slots. @req FR:reactor/sweep-driver/run.stop.quit.cap */
+export const DRAIN_CAP_MS = 5 * 60_000;
 
 /** How long the keyboard must be quiet before the countdown starts, and how often the wait looks again. @req FR:reactor/sweep-driver/run.stop.quit.settle */
 export const IDLE_MS = 10_000;
@@ -76,11 +78,12 @@ export function quitGuard({ stop, close, quit, active = () => 0, ask = async () 
   const choice = (c: QuitChoice | boolean): QuitChoice => (c === true ? 'quit' : c === false ? 'cancel' : c);
   // Looks for the end of the runs; a cancel in between stops the wait.
   let loop = 0;
+  let drainedAt = 0;
   const watch = () => {
     const mine = ++loop;
     timer(() => {
       if (phase !== 'draining' || mine !== loop) return;
-      if (busy() <= 0) { settle(); return; }
+      if (busy() <= 0 || now() - drainedAt >= DRAIN_CAP_MS) { settle(); return; }
       watch();
     }, DONE_POLL_MS);
   };
@@ -140,6 +143,7 @@ export function quitGuard({ stop, close, quit, active = () => 0, ask = async () 
       else if (pick === 'when-done') {
         chosen();
         drain(true);
+        drainedAt = now();
         // With nothing to wait for, the countdown starts now. @req FR:reactor/sweep-driver/run.stop.quit.settle
         if (was === 'settling' || busy() <= 0) { settle(); } else { phase = 'draining'; watch(); }
       }
