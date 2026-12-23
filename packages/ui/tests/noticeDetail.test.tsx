@@ -117,3 +117,25 @@ describe('notice details payload', () => {
     expect(post).toHaveBeenCalledWith('/api/driver/notices/x/retry');
   });
 });
+
+// @req FR:reactor/decisions/interview.notice
+describe('the Answer button of notice details', () => {
+  it('shows Answer for a PR with an open question, and opens its interview', async () => {
+    const { InterviewContext } = await import('../src/interview');
+    const user = userEvent.setup();
+    const start = vi.fn();
+    const h = hostOf([detail(7, { details: { explain: 'It needs you.' } as never })]);
+    const onClose = vi.fn();
+    render(<InterviewContext.Provider value={{ start, has: (k) => k === 'o/r#7' }}><NoticeDetails host={h.host} ids={['status:o/r#7']} onClose={onClose} now={NOW} /></InterviewContext.Provider>);
+    await user.click(await screen.findByRole('button', { name: 'Answer' }));
+    expect(start).toHaveBeenCalledWith(['o/r#7']);
+    expect(onClose).toHaveBeenCalled();
+  });
+  it('shows no Answer for a PR with no open question', async () => {
+    const { InterviewContext } = await import('../src/interview');
+    const h = hostOf([detail(7, { details: { explain: 'It needs you.' } as never })]);
+    render(<InterviewContext.Provider value={{ start: vi.fn(), has: () => false }}><NoticeDetails host={h.host} ids={['status:o/r#7']} onClose={() => undefined} now={NOW} /></InterviewContext.Provider>);
+    await screen.findByText('It needs you.');
+    expect(screen.queryByRole('button', { name: 'Answer' })).toBeNull();
+  });
+});

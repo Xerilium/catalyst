@@ -145,11 +145,18 @@ Project Maintainer needs a question with no block, such as one of an older run, 
   - **FR:legacy.options.rationale** (P1): Host MUST read a phrase such as `I recommend A because ...` as the recommended option and its rationale, and MUST NOT leave that phrase in the problem text
   - **FR:legacy.options.tail** (P1): Host MUST remove a closing generic question such as `Which one?` from the problem text
 - **FR:structured** (P1): Host MUST raise every question for the owner as a structured set with the question, the context, the options with a label and a consequence, and the recommended option, and MUST NOT write the options as prose in the problem text; a decision that has none MUST get a set from its text when the text holds two or more options, including a decision kept by an earlier build
+- **FR:structured.actions** (P1): Host MUST give every decision that has its own action (a Catalyst fix, a cloud run that stopped, no live test, a registry credential), every escalated or parked PR, every follow-up that waits, and every permission prompt of the chat a structured set whose options are the actions with their consequences, and choosing an option MUST have the effect the action had before
+  - **FR:structured.actions.assist** (P1): The first option of a Catalyst, cloud, or live test decision MUST run Assist on the PR; the second MUST leave the decision as it is and close the set
+  - **FR:structured.actions.settings** (P2): The first option of a registry credential decision MUST open Settings
+  - **FR:structured.actions.reply** (P1): An escalated or parked PR MUST offer `Reply to the AI`, which saves the text of the owner as the comment of the PR, and `Leave it as it is`
+  - **FR:structured.actions.followup** (P1): A follow-up MUST offer `Start` and `Dismiss` as options, with the same effects as the buttons of its row
+  - **FR:structured.actions.chat** (P2): A permission prompt of the chat MUST show as the panel, with Allow, Allow always for this session, and Deny
 - **FR:interview** (P1): Page MUST show a prominent primary button `Answer` on a row with an open question, with the count of its questions when more than one, in place of a dim tag, and the button MUST open the panel in interview mode
   - **FR:interview.steps** (P1): Interview MUST show one question at a time with its short context, the progress (`2 of 3`), Back and Next, the recommended option preselected and confirmed by Next, and a final review step
   - **FR:interview.submit** (P1): Interview MUST post one comment for each set at Submit, and resume the AI as `FR:submit` does
   - **FR:interview.all** (P1): The Needs decision group MUST offer `Answer all`, which walks every open question of every PR in sequence, with the keyboard
   - **FR:interview.where** (P2): The row, the PR strip, and the Details of a notice MUST open the same interview
+  - **FR:interview.notice** (P2): The Details of a notice about a PR with an open question MUST show an `Answer` button that opens the interview of that PR
 - **FR:legacy.answer** (P1): Page MUST offer the answer field, and the post of `FR:submit` MUST name the chosen option letter and label with the text of the owner
   - **FR:legacy.answer.free** (P1): An answer by comment on the PR outside Reactor MUST still count, and Host MUST mark the set answered when a comment of the owner follows the question
 - **FR:legacy.resolve** (P2): A question of a resolve session (`FR:reactor/sweep-driver/decision.rebase.ask`) MUST use the same views

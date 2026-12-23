@@ -37,6 +37,7 @@ import { NotifyProvider, NotifyTray, useNotify, useNotifyApi } from './notify';
 import { useHostNotices } from './prompt';
 import { FollowupsContext, useFollowups } from './followups';
 import { FollowupItems, followupRows, isFollowupRow } from './FollowupsGroup';
+import { choseFirst, replyText } from './actionSets';
 import { CloudSetupDialog } from './CloudSetup';
 import { SetupDialog } from './SetupDialog';
 
@@ -382,9 +383,27 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   // The interview walks the open questions of the PRs it got, one after another. @req FR:reactor/decisions/interview.all
   const [interview, setInterview] = useState<InterviewItem[] | undefined>();
   const askOpen = (r: QueueRow) => !!r.detail?.question && (r.detail.question.state === 'open' || r.detail.question.state === 'stale');
+  /** The key of a row for the interview: a follow-up has its own id. */
+  const keyOf = (r: QueueRow) => (isFollowupRow(r) ? `followup:${r.followup.id}` : rowKey(r));
   const startInterview = (keys: string[]) => {
-    const items = keys.flatMap((k) => { const r = marked.find((x) => rowKey(x).toLowerCase() === k.toLowerCase()); return r && askOpen(r) ? [{ set: r.detail!.question!, prKey: rowKey(r), label: `${repoName(r.repo)} ${r.number}` }] : []; });
+    const items = keys.flatMap((k) => {
+      const r = boardRows.find((x) => keyOf(x).toLowerCase() === k.toLowerCase());
+      if (!r || !askOpen(r)) return [];
+      return [{ set: r.detail!.question!, prKey: isFollowupRow(r) ? r.followup.sources[0]?.pr ?? rowKey(r) : rowKey(r), label: isFollowupRow(r) ? r.followup.title : `${repoName(r.repo)} ${r.number}` }];
+    });
     if (items.length) setInterview(items);
+  };
+  /** Runs the effect of a set with an action: the action the row had before. @req FR:reactor/decisions/structured.actions */
+  const actSet = async (set: import('@xerilium/catalyst-queue/question').QuestionSet, answers: import('@xerilium/catalyst-queue/question').Answer[], key?: string): Promise<string | undefined> => {
+    const first = choseFirst(set, answers);
+    try {
+      if (set.action === 'followup') { const id = set.id.slice('followup:'.length); return await followups?.act(id, first ? 'start' : 'dismiss'); }
+      const row = key ? marked.find((x) => rowKey(x).toLowerCase() === key.toLowerCase()) : undefined;
+      if (set.action === 'assist') { if (first && row) await act(row, 'assist'); else if (!first) await host.post?.(`/api/decisions/${encodeURIComponent(set.id)}/dismiss`, {}).catch(() => undefined); return undefined; }
+      if (set.action === 'settings') { if (first) openSettings?.(); return undefined; }
+      if (set.action === 'comment') { const text = replyText(set, answers); if (text && key) setComment(key, text, row); return undefined; }
+    } catch (e) { return e instanceof Error ? e.message : String(e); }
+    return undefined;
   };
   const railOn = (rail.shown || rail.over) && (!list || list.rows.length > 0);
   const rowsNow = marked;
@@ -680,7 +699,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
    */
   /** The draft the owner sends in the chat, from the decision panel. @req FR:reactor/decisions/panel.discuss */
   const discuss = host.chat ? (key: string, draft: string) => { const r = all.find((x) => `${x.repo}#${x.number}`.toLowerCase() === key.toLowerCase()); if (r) { setChatDraft(draft); setChatRow(r); } } : undefined;
-  const frame = (body: ReactNode, top: ReactNode, side?: ReactNode) => <DecisionsProvider post={(p, b) => host.post!(p, b)} {...(discuss ? { discuss } : {})} onChange={() => void load()}><InterviewContext.Provider value={{ start: startInterview }}>{interview && <DecisionInterview items={interview} open={open} onClose={() => setInterview(undefined)} />}<FollowupsContext.Provider value={followups}><ReportContext.Provider value={report}>{pane.wrap(
+  const frame = (body: ReactNode, top: ReactNode, side?: ReactNode) => <DecisionsProvider act={actSet} post={(p, b) => host.post!(p, b)} {...(discuss ? { discuss } : {})} onChange={() => void load()}><InterviewContext.Provider value={{ start: startInterview, has: (k) => boardRows.some((r) => keyOf(r).toLowerCase() === k.toLowerCase() && askOpen(r)) }}>{interview && <DecisionInterview items={interview} open={open} onClose={() => setInterview(undefined)} />}<FollowupsContext.Provider value={followups}><ReportContext.Provider value={report}>{pane.wrap(
     <div className="rx-page" data-platform={platform}>
       <BoardColumn.Provider value={column}><AiGateContext.Provider value={aiGate}><ParkedContext.Provider value={parked}><div className="rx-bd">{body}</div></ParkedContext.Provider></AiGateContext.Provider></BoardColumn.Provider>
       {/* The prompt and Set up cloud open from the board too; Settings has its own Set up cloud. @req FR:reactor/sweep-driver/cloud.setup.prompt */}
@@ -761,7 +780,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const queuedCount = (rows: number) => { const tt = driver?.view?.queue?.totals; return tt ? tt.inProgress + tt.pending : rows; };
   const staleNote = (g: { id: GroupId; rows: QueueRow[] }) => { if (!isWipGroup(g.id)) return undefined; const n = g.rows.filter((r) => isWipStale(r.detail?.wipAt, now())).length; return n ? t('groupStale', { n }) : undefined; };
   const group = (g: { id: GroupId; rows: QueueRow[] }, title?: string, sub?: boolean) => g.id === 'pending' ? queuedGroup(g, title, sub) : (
-    <GroupSection key={g.id} id={g.id} action={g.id === 'decision' && g.rows.some(askOpen) ? <Button size="small" appearance="primary" className="rx-answer-all" onClick={() => startInterview(g.rows.filter(askOpen).map(rowKey))}>{t('ivAllN', { n: g.rows.filter(askOpen).length })}</Button> : undefined} title={g.id === 'snoozed' ? snoozedTitle(g.rows.map((r) => r.detail?.snoozedUntil)) : title} sub={sub} count={g.rows.length} note={staleNote(g)} isOpen={isOpen(ps.open ?? {}, g.id, layout)}
+    <GroupSection key={g.id} id={g.id} action={g.id === 'decision' && g.rows.some(askOpen) ? <Button size="small" appearance="primary" className="rx-answer-all" onClick={() => startInterview(g.rows.filter(askOpen).map(keyOf))}>{t('ivAllN', { n: g.rows.filter(askOpen).length })}</Button> : undefined} title={g.id === 'snoozed' ? snoozedTitle(g.rows.map((r) => r.detail?.snoozedUntil)) : title} sub={sub} count={g.rows.length} note={staleNote(g)} isOpen={isOpen(ps.open ?? {}, g.id, layout)}
       onToggle={() => navPatch({ open: { ...ps.open, [g.id]: !isOpen(ps.open ?? {}, g.id, layout) } })}>
       {rowsOf(g.id, g.rows)}
     </GroupSection>

@@ -63,3 +63,34 @@ describe('prose questions', () => {
     expect(q.context ?? '').not.toMatch(/A\)|B\)/);
   });
 });
+
+// @req FR:reactor/decisions/structured.actions
+describe('action sets', () => {
+  it('turns an action into two options with consequences, and keeps the effect in the set', async () => {
+    const { actionSet } = await import('../src/question');
+    const s = actionSet('o/r#7', { action: 'assist', ask: 'Fix the Catalyst build in FH', context: 'The build fails.', doLabel: 'Fix the build', doConsequence: 'An AI session fixes the build.' });
+    expect(s.action).toBe('assist');
+    const q = s.questions[0]!;
+    expect(q.question).toBe('Fix the Catalyst build in FH');
+    expect(q.options.map((o) => o.label)).toEqual(['Fix the build', 'Leave it as it is']);
+    expect(q.options[0]).toMatchObject({ recommended: true, consequence: 'An AI session fixes the build.' });
+    expect(q.allowOther).toBe(false);
+    expect(actionSet('o/r#7', { action: 'assist', ask: 'Fix the Catalyst build in FH', doLabel: 'x', doConsequence: 'y' }).id).toBe(s.id);
+  });
+  // @req FR:reactor/decisions/structured.actions.reply
+  it('offers a reply to the AI with a free text, for a PR that waits for the owner', async () => {
+    const { replySet } = await import('../src/question');
+    const s = replySet('o/r#7', 'Should it try a different way?');
+    expect(s.action).toBe('comment');
+    expect(s.questions[0]!.options.map((o) => o.label)).toEqual(['Reply to the AI', 'Leave it as it is']);
+    expect(s.questions[0]!.allowOther).toBe(true);
+  });
+  it('posts the answer comment in plain words', async () => {
+    const { answerComment } = await import('../src/question');
+    const s = questionFromProse('o/r#1', 'Pick. A) one B) two')!;
+    const c = answerComment('P', s, [{ question: 'q1', options: [s.questions[0]!.options[0]!.label] }], true);
+    expect(c).toContain('Answer to the AI\u2019s question.');
+    expect(c).toContain('The PR changed after the AI asked.');
+    expect(c).not.toMatch(/head/);
+  });
+});

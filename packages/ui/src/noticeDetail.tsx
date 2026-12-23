@@ -8,6 +8,7 @@ import type { NoticeDetail } from './driver';
 import type { QueueHost } from './host';
 import { repoName } from './board';
 import { linkOpen } from './links';
+import { useInterview } from './interview';
 import { S, sinceText, t } from './strings';
 import './notify.css';
 
@@ -38,6 +39,7 @@ export function NoticeDetails({ host, ids, title, onClose, onAction, now = Date.
   onAction?: (id: string) => void;
   now?: () => number;
 }) {
+  const iv = useInterview();
   const [list, setList] = useState<NoticeDetail[] | undefined>();
   const [copied, setCopied] = useState(false);
   const [stepCopied, setStepCopied] = useState(false);
@@ -79,6 +81,8 @@ export function NoticeDetails({ host, ids, title, onClose, onAction, now = Date.
               {p.cause && <p><b>{S.ndCause}</b> {p.cause}</p>}
               {p.tried && <p><b>{S.ndTried}</b> {p.tried}</p>}
               <div className="rx-nd-act">
+                {/* A PR with an open question opens the interview from here. @req FR:reactor/decisions/interview.notice */}
+                {!group && top.key && iv?.has(top.key) && <Button appearance="primary" onClick={() => { onClose(); iv.start([top.key!]); }}>{S.ivTitle}</Button>}
                 {p.choices?.map((c, i) => <Button key={c.label} appearance={i === 0 ? 'primary' : 'secondary'} onClick={() => { void post?.(c.path); onClose(); }}>{c.label}</Button>)}
                 {p.runLog && host.revealLog && <Button appearance="secondary" onClick={() => void host.revealLog?.()}>{S.ndOpenLog}</Button>}
                 <Button appearance="subtle" onClick={onClose}>{S.ndDismiss}</Button>

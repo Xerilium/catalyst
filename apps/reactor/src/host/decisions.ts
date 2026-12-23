@@ -5,7 +5,7 @@
  */
 import { readFileSync } from 'node:fs';
 import type { PrReport } from '@xerilium/catalyst-queue/schema';
-import { questionFromProse, type Answer, type QuestionSet } from '@xerilium/catalyst-queue/question';
+import { actionSet, questionFromProse, type Answer, type QuestionSet } from '@xerilium/catalyst-queue/question';
 import { writeAtomic } from './actions';
 import { reactorPath } from './userdir';
 
@@ -34,8 +34,17 @@ export interface Decision {
   set?: QuestionSet;
 }
 
-/** A question of the AI with no structured set gets one from its text, when the text holds two or more options. @req FR:reactor/decisions/structured */
-export const withSet = <T extends { key: string; kind: string; problem: string; ask: string; set?: QuestionSet }>(d: T): T => (d.kind === 'ai-question' && !d.set ? ((s) => (s ? { ...d, set: s } : d))(questionFromProse(d.key, d.problem || d.ask)) : d);
+/**
+ * Every decision gets a structured set: a question of the AI from its text, any other from its own action as an option with its consequence.
+ * @req FR:reactor/decisions/structured
+ * @req FR:reactor/decisions/structured.actions
+ */
+export const withSet = <T extends { key: string; kind: string; problem: string; ask: string; proposal?: string; tag?: string; set?: QuestionSet }>(d: T): T => {
+  if (d.set) return d;
+  if (d.kind === 'ai-question') { const s = questionFromProse(d.key, d.problem || d.ask); return s ? { ...d, set: s } : d; }
+  const action = d.kind === 'credential' ? 'settings' : 'assist';
+  return { ...d, set: actionSet(d.key, { action, ask: d.ask, ...(d.problem ? { context: d.problem } : {}), doLabel: d.tag || d.ask, doConsequence: d.proposal || d.ask }) };
+};
 
 export interface Decisions {
   /** Raises or updates the decision of a PR; the same key never makes a second one. */

@@ -69,7 +69,7 @@ describe('answer', () => {
     expect(c).toContain('- Collapse');
     expect(c).toContain('- but keep the index');
     expect(c).toContain('Note: thanks');
-    expect(c).toContain('Answered against an older head of the PR.');
+    expect(c).toContain('The PR changed after the AI asked.');
     expect(c.trimEnd().endsWith(answerMarker(set.id))).toBe(true);
   });
 });

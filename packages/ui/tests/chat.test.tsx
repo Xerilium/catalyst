@@ -62,10 +62,12 @@ describe('chat panel', () => {
     const user = userEvent.setup();
     const r = rig(base({ state: 'turn', pending: [{ id: 'p1', tool: 'Bash', target: 'pnpm test' }] }));
     const prompt = await screen.findByRole('group', { name: /Permission for Bash/ });
-    expect(prompt).toHaveTextContent('Allow Bash pnpm test?');
-    await user.click(within(prompt).getByRole('button', { name: 'Allow always for this session' }));
-    await user.click(within(prompt).getByRole('button', { name: 'Allow' }));
-    await user.click(within(prompt).getByRole('button', { name: 'Deny' }));
+    expect(prompt).toHaveTextContent('Allow Bash: pnpm test?');
+    // The prompt is the decision panel: pick an option, then submit. @req FR:reactor/decisions/structured.actions.chat
+    for (const name of [/^Allow always/, /^Allow(?! always)/, /Deny/]) {
+      await user.click(within(prompt).getByRole('radio', { name }));
+      await user.click(within(prompt).getByRole('button', { name: 'Submit answer' }));
+    }
     expect(vi.mocked(r.host.answer).mock.calls.map((c) => c[2])).toEqual(['always', 'allow', 'deny']);
   });
   // @req FR:reactor/chat/parity.commands

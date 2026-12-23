@@ -20,7 +20,7 @@ export interface DecisionsApi {
   answers(set: QuestionSet): Answer[];
   change(set: QuestionSet, answers: Answer[]): void;
   /** Posts the answer; resolves with the plain cause when it fails. */
-  submit(set: QuestionSet, answers: Answer[], stale?: boolean): Promise<string | undefined>;
+  submit(set: QuestionSet, answers: Answer[], stale?: boolean, key?: string): Promise<string | undefined>;
   dismiss(set: QuestionSet): Promise<void>;
   /** Opens the chat of the PR with a draft the owner sends. Absent for a PR with no chat. */
   discuss?(key: string, draft: string): void;
@@ -39,6 +39,8 @@ const host = (url: string) => { try { return new URL(url).host; } catch { return
 const NO_TEXT = (e: KeyboardEvent) => !(e.target instanceof HTMLElement) || !/^(INPUT|TEXTAREA)$/.test(e.target.tagName) || (e.target as HTMLInputElement).type === 'radio' || (e.target as HTMLInputElement).type === 'checkbox';
 const answered = (q: Question, a: Answer | undefined) => !!a && (a.options.length > 0 || (q.allowOther !== false && !!a.other?.trim()));
 const LONG = 12;
+/** Sets with an effect of their own have no Dismiss: the owner picks the option that leaves them. @req FR:reactor/decisions/structured.actions */
+export const OWN_EFFECT = ['comment', 'followup', 'chat'];
 
 /** The context of a question: Markdown, cut after 12 lines with Show more. @req FR:reactor/decisions/panel.content.long */
 export function Context({ text, open }: { text: string; open: Open }) {
@@ -73,7 +75,7 @@ export function DecisionPanel({ set, open, prKey, idPrefix = 'dq' }: { set: Ques
     const a = mine(qq.id);
     patch(qq.id, { options: qq.multiSelect ? (a.options.includes(label) ? a.options.filter((x) => x !== label) : [...a.options, label]) : [label] });
   };
-  const send = () => { if (ready) void api?.submit(set, answers, stale); };
+  const send = () => { if (ready) void api?.submit(set, answers, stale, prKey); };
 
   const keys = (e: KeyboardEvent) => {
     if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); send(); return; }
@@ -159,9 +161,9 @@ export function DecisionPanel({ set, open, prKey, idPrefix = 'dq' }: { set: Ques
         {many && !review && <Button size="small" appearance="secondary" onClick={() => setReview(true)}>{S.dqReview}</Button>}
         <Button size="small" appearance="primary" disabledFocusable={!ready} onClick={send}>{stale ? S.dqAnswerAnyway : st?.busy ? S.dqSending : S.dqSubmit}</Button>
         {api?.discuss && <Button size="small" appearance="secondary" onClick={() => api.discuss!(prKey, discussDraft(set))}>{S.dqDiscuss}</Button>}
-        {confirmDismiss
+        {!OWN_EFFECT.includes(set.action as never) && confirmDismiss
           ? <><span>{S.dqDismissAsk}</span><Button size="small" appearance="secondary" onClick={() => void api?.dismiss(set)}>{S.dqDismissYes}</Button><Button size="small" appearance="subtle" onClick={() => setConfirmDismiss(false)}>{S.dqDismissNo}</Button></>
-          : <Button size="small" appearance="subtle" onClick={() => setConfirmDismiss(true)}>{S.dqDismiss}</Button>}
+          : !OWN_EFFECT.includes(set.action as never) && <Button size="small" appearance="subtle" onClick={() => setConfirmDismiss(true)}>{S.dqDismiss}</Button>}
       </div>
       <p className="rx-dq-live" role="status" aria-live="polite">{st?.error ?? (st?.done ? S.dqPosted : stale ? '' : missing && many ? '' : '')}</p>
       {st?.error && <Button size="small" appearance="secondary" onClick={send}>{S.dqTryAgain}</Button>}
@@ -170,7 +172,7 @@ export function DecisionPanel({ set, open, prKey, idPrefix = 'dq' }: { set: Ques
 }
 
 /** Keeps the answers of every set in one place, so the row and the strip agree, and saves a draft after 400 ms. @req FR:reactor/decisions/panel.where.sync */
-export function DecisionsProvider({ post, discuss, onChange, children }: { post: (path: string, body?: Record<string, unknown>) => Promise<Record<string, unknown>>; discuss?: (key: string, draft: string) => void; onChange?: () => void; children: ReactNode }) {
+export function DecisionsProvider({ post, discuss, onChange, act, children }: { /** Runs the effect of a set with an action; answers the plain cause when it fails. @req FR:reactor/decisions/structured.actions */ act?: (set: QuestionSet, answers: Answer[], key?: string) => Promise<string | undefined>; post: (path: string, body?: Record<string, unknown>) => Promise<Record<string, unknown>>; discuss?: (key: string, draft: string) => void; onChange?: () => void; children: ReactNode }) {
   const [local, setLocal] = useState<Record<string, Answer[]>>({});
   const [state, setState] = useState<Record<string, { busy?: boolean; error?: string; done?: boolean }>>({});
   const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
@@ -180,11 +182,19 @@ export function DecisionsProvider({ post, discuss, onChange, children }: { post:
     change(set, answers) {
       setLocal((l) => ({ ...l, [set.id]: answers }));
       clearTimeout(timers.current[set.id]);
+      if (set.action && OWN_EFFECT.includes(set.action)) return;
       timers.current[set.id] = setTimeout(() => { void post(`/api/decisions/${encodeURIComponent(set.id)}/draft`, { answers }).catch(() => undefined); }, 400);
     },
-    async submit(set, answers, stale) {
+    async submit(set, answers, stale, key) {
       setState((s) => ({ ...s, [set.id]: { busy: true } }));
       try {
+        if (set.action && act) {
+          const why = await act(set, answers, key);
+          if (why) throw new Error(why);
+          setState((s) => ({ ...s, [set.id]: { done: true } }));
+          onChange?.();
+          return undefined;
+        }
         await post(`/api/decisions/${encodeURIComponent(set.id)}/answer`, { answers, ...(stale ? { stale: true } : {}) });
         setState((s) => ({ ...s, [set.id]: { done: true } }));
         onChange?.();
@@ -195,10 +205,10 @@ export function DecisionsProvider({ post, discuss, onChange, children }: { post:
         return message;
       }
     },
-    async dismiss(set) { await post(`/api/decisions/${encodeURIComponent(set.id)}/dismiss`, {}).catch(() => undefined); onChange?.(); },
+    async dismiss(set) { if (set.action && OWN_EFFECT.includes(set.action)) return; await post(`/api/decisions/${encodeURIComponent(set.id)}/dismiss`, {}).catch(() => undefined); onChange?.(); },
     ...(discuss ? { discuss } : {}),
     status: (id) => state[id],
-  }), [local, state, post, discuss, onChange]);
+  }), [local, state, post, discuss, onChange, act]);
   return <DecisionsContext.Provider value={api}>{children}</DecisionsContext.Provider>;
 }
 

@@ -102,3 +102,18 @@ describe('Queued for AI holds all the work Reactor does or will do', () => {
     expect(withReactorWork(l, [])).toBe(l);
   });
 });
+
+// @req FR:reactor/decisions/structured.actions.reply
+describe('an escalated or parked PR is a structured question', () => {
+  it('gets a reply set, or the options of its text, with the comment as the effect', () => {
+    const l = list([row(2, 'sweep'), row(3, 'sweep')]);
+    const out = withReactorWork(l, [{ key: 'o/r#2', escalate: 'The AI stopped. Should it try a different way?' }, { key: 'o/r#3', escalate: 'Pick one. A) rebase B) merge; I recommend A because it is clean. Which one?' }]);
+    const a = out.rows.find((r) => r.number === 2)!.detail!.question!;
+    expect(a.action).toBe('comment');
+    expect(a.questions[0]!.options.map((o) => o.label)).toEqual(['Reply to the AI', 'Leave it as it is']);
+    const b = out.rows.find((r) => r.number === 3)!.detail!.question!;
+    expect(b.action).toBe('comment');
+    expect(b.questions[0]!.options).toHaveLength(2);
+    expect(b.questions[0]!.options[0]!.recommended).toBe(true);
+  });
+});

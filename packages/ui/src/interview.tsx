@@ -17,7 +17,7 @@ import type { Open } from './rows';
 export interface InterviewItem { set: QuestionSet; prKey: string; /** The name of the PR for the title. */ label: string }
 
 /** Starts an interview for these PR keys; absent where no interview can open. @req FR:reactor/decisions/interview.where */
-export const InterviewContext = createContext<{ start(keys: string[]): void } | undefined>(undefined);
+export const InterviewContext = createContext<{ start(keys: string[]): void; /** True when the PR has an open question. */ has(key: string): boolean } | undefined>(undefined);
 export const useInterview = () => useContext(InterviewContext);
 
 const TEXT = (e: KeyboardEvent) => e.target instanceof HTMLElement && /^(INPUT|TEXTAREA)$/.test(e.target.tagName) && !/^(radio|checkbox)$/.test((e.target as HTMLInputElement).type);
@@ -53,7 +53,7 @@ export function DecisionInterview({ items, open, onClose }: { items: InterviewIt
   const back = () => { if (qi > 0) setQi(qi - 1); else if (at > 0) { setAt(at - 1); setQi(items[at - 1]!.set.questions.length); } };
   const submit = async () => {
     if (answerProblem(set, answers) || st?.busy) return;
-    const err = await api?.submit(set, answers, set.state === 'stale');
+    const err = await api?.submit(set, answers, set.state === 'stale', item.prKey);
     if (err) return;
     if (at + 1 < items.length) { setAt(at + 1); setQi(0); } else onClose();
   };

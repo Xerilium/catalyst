@@ -43,3 +43,17 @@ describe('a question of the AI with no set', () => {
     expect(createDecisions({ file }).open('o/r#633')!.set!.questions[0]!.options).toHaveLength(2);
   });
 });
+
+// @req FR:reactor/decisions/structured.actions
+describe('a decision with its own action', () => {
+  const base = { key: 'o/r#5', tag: 'Fix Catalyst', ask: 'Replace the wrong Catalyst package', problem: 'The package is wrong.', proposal: 'An AI session replaces it when you run Assist.' };
+  it.each([['wrong-catalyst', 'assist'], ['catalyst-build', 'assist'], ['old-catalyst', 'assist'], ['cloud-stopped', 'assist'], ['no-live-test', 'assist'], ['stray-comment', 'assist'], ['credential', 'settings']] as const)('gets a set with the action as an option: %s', (kind, action) => {
+    const d = createDecisions();
+    d.raise({ ...base, kind });
+    const set = d.open('o/r#5')!.set!;
+    expect(set.action).toBe(action);
+    expect(set.questions[0]!.options).toHaveLength(2);
+    expect(set.questions[0]!.options[0]!.consequence).toBe(base.proposal);
+    expect(d.reports().size).toBe(1);
+  });
+});

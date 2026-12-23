@@ -10,6 +10,8 @@ import { ChatFail, type ChatHost, type ChatNext, type ChatView } from './chat';
 import { Markdown } from './markdown';
 import type { Open } from './links';
 import { S, t } from './strings';
+import { DecisionPanel, DecisionsProvider } from './decisionPanel';
+import { permAnswer, permSet } from './actionSets';
 
 const MODELS: readonly [string, string][] = [['', 'chatModelDefault'], ['opus', 'Opus'], ['sonnet', 'Sonnet'], ['haiku', 'Haiku']];
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
@@ -129,11 +131,11 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
                 </div>
               ))}
               {view?.pending.map((p) => (
+                // A permission prompt is a question of the one decision panel. @req FR:reactor/decisions/structured.actions.chat
                 <div key={p.id} className="rx-chatperm" role="group" aria-label={t('chatPermAria', { tool: p.tool })}>
-                  <span>{t('chatPerm', { tool: p.tool, target: p.target ?? '' })}</span>
-                  <Button appearance="primary" size="small" onClick={() => void host.answer(view.chatId, p.id, 'allow')}>{S.chatAllow}</Button>
-                  <Button size="small" onClick={() => void host.answer(view.chatId, p.id, 'always')}>{S.chatAlways}</Button>
-                  <Button size="small" onClick={() => void host.answer(view.chatId, p.id, 'deny')}>{S.chatDeny}</Button>
+                  <DecisionsProvider post={async () => ({})} act={async (set, answers) => { try { await host.answer(view.chatId, p.id, permAnswer(set, answers)); return undefined; } catch (e) { return e instanceof Error ? e.message : String(e); } }}>
+                    <DecisionPanel set={permSet(p)} open={open} prKey={view.chatId} idPrefix={`chat-${p.id}`} />
+                  </DecisionsProvider>
                 </div>
               ))}
               {view?.queued.map((q, i) => <div key={`q${i}`} className="rx-chatmsg" data-role="owner" data-queued><span className="rx-m">{S.chatQueued}</span><p>{q}</p></div>)}
