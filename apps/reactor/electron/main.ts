@@ -299,7 +299,7 @@ ipcMain.handle('reactor:pane', handlePane);
 
 /**
  * The page asks for a folder with the native picker.
- * @req FR:reactor/board-page/settings.manager.folder
+ * @req FR:reactor/sweep-driver/settings.card.details
  */
 ipcMain.handle('reactor:pick-folder', async (e) => {
   if (!fromPage(e)) return null;

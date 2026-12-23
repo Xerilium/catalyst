@@ -223,9 +223,9 @@ describe('the queue snapshot: author replies', () => {
 
 describe('the queue snapshot', () => {
   const brow = (n: number, group: string, detail: Record<string, unknown> = {}) => ({ url: `https://github.com/o/r/pull/${n}`, repo: 'o/r', number: n, title: `T${n}`, action: 'review', reason: '', minutes: 1, collection: 'C', group, detail }) as never;
-  // @req FR:reactor/snapshot.counts
-  // @req FR:reactor/snapshot.why
-  // @req FR:reactor/snapshot.log
+  // @req FR:reactor/sweep-driver/snapshot.counts
+  // @req FR:reactor/sweep-driver/snapshot.why
+  // @req FR:reactor/sweep-driver/snapshot.log
   it('counts what is queued, running and on the board, names why each item waits, and logs it every minute', async () => {
     const rows = [brow(7, 'sweep'), brow(8, 'my-wip', { wipAt: '2026-12-17T09:00:00Z' }), brow(9, 'my-wip', { agent: 'https://claude.ai/code/x' }), brow(10, 'unreviewed')];
     const auto = { pending: () => [], started: () => undefined, ended: () => undefined, parked: () => [{ key: 'o/r#7', at: '2026-12-17T09:00:00Z', retryAt: '2026-12-17T10:00:00Z', level: 0 }], explain: (row: { number: number }) => (row.number === 7 ? 'parked until the PR changes' : row.number === 10 ? 'waits for the next look in 3 min' : undefined), nextAt: () => 0, runNow: async () => [], tick: async () => [], due: () => false } as never;
@@ -438,7 +438,7 @@ describe('run loop', () => {
     expect(r.dispatcher.list().find((x) => x.id === q.id)!.status).toBe('failed');
     expect(r.registry.list()[0]!.status).toBe('gaveup');
   });
-  // @req FR:reactor/sweep-driver/run.order.oldest
+  // @req FR:reactor/sweep-driver/run.order.tier
   it('takes the queued work oldest first, of any kind', async () => {
     const r = rig({ values: { 'queue.agent.maxSessions': '16' }, comments: [{ key: 'o/r#9', text: 'fix it', at: '2026-12-17T09:00:00.000Z' }] });
     queue(r, 'o/r#1', 'assist');
@@ -693,7 +693,7 @@ describe('timeout, retry, cancel', () => {
     expect(r.registry.list()[0]!.status).toBe('gaveup');
     expect(r.dispatcher.list().find((x) => x.id === q.id)!.status).toBe('failed');
   });
-  // @req FR:reactor/sweep-driver/run.timeout
+  // @req FR:reactor/sweep-driver/run.timeout.flag
   it('defaults to 15 minutes', () => {
     expect(timeoutMs({})).toBe(900_000);
     expect(timeoutMs({ 'queue.agent.timeoutMin': 'x' })).toBe(900_000);
@@ -1653,7 +1653,7 @@ describe('Auto-sweep worklist', () => {
     await flush();
     expect(r.fx.started.map((p) => p.work.key)).toEqual(['o/r#3', 'o/r#2', 'o/r#1']);
   });
-  // @req FR:reactor/sweep-driver/auto.drain.startable
+  // @req FR:reactor/sweep-driver/auto.drain
   it('starts the worklist while an action the owner asked for waits only for a setup choice', async () => {
     const w = worklist();
     const fx = fakeExecutor();

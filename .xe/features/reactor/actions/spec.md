@@ -40,7 +40,6 @@ Project Maintainer needs to pick an action on a PR so that it happens now, with 
   - `live`: add or remove the label `Needs: Live test` (`FR:label`)
   - `blocker`, `priority`, `stretch`: add or remove the label `Release: Blocker`, `Release: Priority`, or `Release: Stretch` (`FR:label`)
   - `assist`: ask an agent to move the PR forward (`FR:dispatch`)
-  - ~~**FR:set.kinds.focus**~~: [deprecated: FR:set.kinds.autopilot] Host MUST refuse `autopilot` for a PR in a `queue.focus` repo
   - **FR:set.kinds.autopilot** (P2): Host MUST refuse `autopilot` with status 409 and `Autopilot isn't available in this repo.` for a PR whose repo does not have the Autopilot label
     > - @req FR:reactor/queue/groups.autopilot.repo
   - **FR:set.kinds.text** (P3): Host MUST give each kind a one-line description, such as `Done: I did it, refresh the row`
@@ -74,18 +73,27 @@ Project Maintainer needs to read one stale row again so that it is right without
 Project Maintainer needs one click to approve so that no agent is needed.
 
 - **FR:approve.review** (P1): Host MUST submit an approving review on the PR with the owner's own GitHub token, and answer the result
-  - **FR:pin** (P1): Host MUST pin or unpin a PR on `PUT /api/actions/{key}` with `{kind: 'pin', op: 'add' | 'remove'}` (no `op` means add), at once, with no agent and no GitHub call, and answer `Pinned {repo name} {n}.` or `Unpinned {repo name} {n}.`
-    - **FR:pin.keep** (P1): Host MUST keep the pins in `~/.xe/reactor/pins.json`, written in one step so a crash leaves the old file or the new one, for at most 200 PRs, newest first
-  - **FR:draft.confirm** (P1): An action that asks an AI session to work on a PR with a draft review of the owner MUST answer 409 with `{message, confirm: 'draft-review'}` that names the risk, and MUST queue it only when the request repeats with `confirm: true`; the page asks the owner to confirm
-  - **FR:request-changes** (P1): Host MUST submit a separate Request changes review on `POST /api/actions/{key}` with `{kind: 'request-changes', body?}`, with the owner's own GitHub token, the body the owner confirmed or a default that names the earlier comments as the blocker; the page MUST ask the owner to confirm first, and Host MUST NOT hold the PR
-  - **FR:ready** (P1): Host MUST take a draft PR out of draft on `PUT /api/actions/{key}` with `{kind: 'ready'}`, with the owner's own GitHub token and no agent, answer `Took {repo name} {n} out of draft.`, and read the PR again so the board moves it. It MUST refuse with 409 when the PR is not a draft, and with 403 and GitHub's plain reason when the owner cannot edit the PR. The page offers it only on a draft PR. Only an owner click starts it: no agent, no Auto-sweep run, and no queued request can
+  - **FR:pin** (P1): Host MUST pin or unpin a PR on `PUT /api/actions/{key}` with `{kind: 'pin', op: 'add' | 'remove'}`, at once, with no agent and no GitHub call
+    - **FR:pin.keep** (P1): Host MUST keep the pins in `~/.xe/reactor/pins.json`, written in one step, for at most 200 PRs, newest first
+  - **FR:draft.confirm** (P1): Host MUST answer 409 with `{message, confirm: 'draft-review'}` to an action that asks an AI session to work on a PR with a draft review of the owner, and MUST queue it only when the request repeats with `confirm: true`
+  - **FR:request-changes** (P1): Host MUST submit a separate Request changes review on `POST /api/actions/{key}` with `{kind: 'request-changes', body?}`, with the owner's own GitHub token and without holding the PR
+  - **FR:ready** (P1): Host MUST take a draft PR out of draft on `PUT /api/actions/{key}` with `{kind: 'ready'}`, with the owner's own GitHub token and no agent, and read the PR again
+    - It answers `Took {repo name} {n} out of draft.`
+    - It refuses with 409 when the PR is not a draft, and with 403 and GitHub's plain reason when the owner cannot edit the PR
+    - Only an owner click starts it: no agent, no Auto-sweep run, and no queued request
   - **FR:ready.history** (P1): Host MUST write one History entry for each `ready`, done or failed with its cause
-- **FR:assign** (P1): Host MUST set whose turn a PR is on `PUT /api/actions/{key}` with `{kind: 'assign-me'}`, `{kind: 'hand-off', assignee}`, or `{kind: 'assign-back'}`, with one write to GitHub with the owner's own token and one History entry; a hand-off MUST also let Reactor go of the PR (`FR:sweep-driver/release`) and mark it handed off, and assign-me on a bot PR that GitHub will not assign MUST keep the local mark of `FR:queue/rows.adopted` and say so
+- **FR:assign** (P1): Host MUST set whose turn a PR is on `PUT /api/actions/{key}` with `{kind: 'assign-me'}`, `{kind: 'hand-off', assignee}`, or `{kind: 'assign-back'}`, with one write to GitHub with the owner's own token and one History entry
+    - A hand-off MUST also let Reactor let go of the PR and mark it handed off
+    - Assign-me on a bot PR that GitHub will not assign MUST keep the local mark of `FR:queue/rows.adopted` and say so
   - **FR:assign.pick** (P2): Host MUST answer `GET /api/collaborators?repo=` with the people who can be assigned in the repo, for the hand-off picker
-  - **FR:assign.fork** (P1): Host MUST refuse `assign-me` and `hand-off` on a PR whose branch is in a fork with 403 and a plain reason, and write nothing, since Reactor cannot push to a fork
-  - **FR:autopilot.ready** (P1): The owner's Autopilot action MUST take a draft PR out of draft first (the `ready` path, the owner's token, GraphQL) and then add the Autopilot label, because a draft never merges; a PR that is no draft (409) skips the first step, a refusal such as no right to edit (403) MUST stop the action with its reason and add no label, and the result `{ready: true}` and one History entry cover both steps; an agent and Auto-sweep never add the label or mark a PR ready
+  - **FR:assign.fork** (P1): Host MUST refuse `assign-me` and `hand-off` on a PR whose branch is in a fork with 403 and a plain reason, and write nothing
+  - **FR:autopilot.ready** (P1): The owner's Autopilot action MUST take a draft PR out of draft first, then add the Autopilot label, then ask an agent to sweep the PR
+    - A PR that is not a draft (409) skips the first step
+    - A refusal such as no right to edit (403) stops the action with its reason and adds no label
+    - The result `{ready: true}` and one History entry cover both steps
+    - An agent and Auto-sweep never add the label or take a PR out of draft
   - **FR:approve.review.own** (P2): Host MUST refuse with GitHub's plain reason when the owner cannot approve the PR, such as their own PR
-- **FR:approve.nomerge** (P1): Host MUST NOT merge, close, take a PR out of draft, or comment on a PR as part of an approval; `FR:ready` is its own action
+- **FR:approve.nomerge** (P1): Host MUST NOT merge, close, take a PR out of draft, or comment on a PR as part of an approval
   > - @req FR:reactor/queue-feed/private.write.allow
 
 ### FR:label: Set a label on a PR
@@ -119,8 +127,6 @@ Project Maintainer needs to hand a step to an agent with one click so that each 
 - **FR:dispatch.command** (P1): Host MUST name the command of a `review` or `sweep` request by the repo's class
   - **FR:dispatch.command.catalyst** (P1): A Catalyst repo (one with `.xe/config/catalyst.json`) MUST default to `/catalyst:pr-review {pr}` and `/catalyst:pr-sweep {pr}`
   - **FR:dispatch.command.catalyst.fixed** (P2): A Catalyst repo's commands MUST stay fixed: no setting changes them
-  - ~~**FR:dispatch.command.other**~~: [deprecated: FR:dispatch.command.repo] Any other repo MUST default to `/pr-review {pr}` for review, and `/pr-update {pr}` then `/pr-review {pr}` for sweep
-  - ~~**FR:dispatch.command.setting**~~: [deprecated: FR:dispatch.command.repo] The owner MUST be able to set the command of each class and kind with the keys `queue.cmd.review.catalyst`, `queue.cmd.sweep.catalyst`, `queue.cmd.review.other`, and `queue.cmd.sweep.other`
   - **FR:dispatch.command.repo** (P1): The owner MUST be able to set a Sweep, Review, and Update command for each repo that is not a Catalyst repo, saved as JSON text in the key `queue.repo-commands`
     - `{pr}` stands for the PR number and `{repo}` for `owner/repo`
   - **FR:dispatch.command.sweep** (P1): With no Sweep command for the repo, a sweep MUST run the Update command on a PR the signed-in owner authored and the Review command on any other PR
@@ -148,7 +154,7 @@ Project Maintainer needs to leave a note on a PR so that AI acts on it as an ins
   - `kind` (string) — `review`, `sweep`, or `assist`
   - `repoClass` (string) — `catalyst` or `other`
   - `command` (string, optional) — The command with `{pr}` and `{repo}` filled in
-  - `runIn` (string, optional) — `local` or `cloud`: where this one request runs, over the setting (@req FR:reactor/sweep-driver/cloud.local)
+  - `runIn` (string, optional) — `local` or `cloud`: where this one request runs, over the setting
   - `status` (string) — `queued`, `claimed`, `done`, `failed`, or `cancelled`
   - `at` (string) — Record time, ISO 8601
 

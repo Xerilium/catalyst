@@ -5,12 +5,12 @@ import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'rea
 import { ArrowClockwise24Regular, ArrowSync24Regular, ChevronDown16Regular, ArrowLeft24Regular, Button, Dismiss16Regular, Dismiss24Regular, Filter24Regular, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, MoreHorizontal24Regular, Navigation24Regular, PanelLeft24Regular, PanelRight24Regular, PersonFeedback24Regular, Search16Regular, Settings24Regular } from './genesis';
 import { S, t } from './strings';
 
-/** The queue is old enough to say so. @req FR:reactor/board-page/state.age.place */
+/** The queue is old enough to say so. @req FR:reactor/board-page/look.header.list.age */
 export const STALE_MS = 10 * 60_000;
 
 /**
  * The search box: the focus ring wraps the whole box, never the inner field.
- * @req FR:reactor/board-page/filter.search.place
+ * @req FR:reactor/board-page/look.header.search
  * @req FR:reactor/board-page/filter.search.ring
  * @req FR:reactor/board-page/filter.search.keys
  * @req FR:reactor/board-page/keys.escape
@@ -67,13 +67,13 @@ interface Props {
 
 /**
  * The band. It is a drag region, and its controls are not.
- * @req FR:reactor/board-page/look.titlebar
+ * @req FR:reactor/board-page/look.header.panels
  * @req FR:reactor/board-page/look.titlebar.title
- * @req FR:reactor/board-page/look.titlebar.layout
+ * @req FR:reactor/board-page/look.header.list
  * @req FR:reactor/board-page/look.titlebar.height
- * @req FR:reactor/board-page/look.titlebar.controls
+ * @req FR:reactor/board-page/look.header.icons
  * @req FR:reactor/board-page/look.titlebar.windows
- * @req FR:reactor/board-page/look.titlebar.toggle
+ * @req FR:reactor/board-page/look.header.nav
  * @req FR:reactor/board-page/open.brand
  * @req FR:reactor/board-page/look.controls
  * @req FR:reactor/board-page/state.refresh
@@ -81,7 +81,7 @@ interface Props {
  * @req FR:reactor/board-page/state.refresh.result
  * @req FR:reactor/board-page/state.refresh.error
  * @req FR:reactor/board-page/state.refresh.panel
- * @req FR:reactor/board-page/state.age.place
+ * @req FR:reactor/board-page/look.header.list.age
  * @req FR:reactor/board-page/act.now
  * @req FR:reactor/board-page/filter.scope.active
  * @req FR:reactor/board-page/settings.@view.bar

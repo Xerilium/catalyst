@@ -84,7 +84,7 @@ export function createPane(win: BrowserWindow, send: (e: PaneEvent) => void) {
   const place = () => { if (last) for (const v of [view, serverView]) v?.setBounds(scaleBounds(last, win.webContents.getZoomFactor())); };
   for (const ev of ['resize', 'enter-full-screen', 'leave-full-screen', 'maximize', 'unmaximize'] as const) win.on(ev as 'resize', place);
 
-  // The load phase of each page, set when a load begins and ended by the page's own events. @req FR:reactor/app/pane.load
+  // The load phase of each page, set when a load begins and ended by the page's own events. @req FR:reactor/app/pane.state.load
   const phase = new Map<unknown, 'loading' | 'loaded' | 'failed'>();
   const nav = (wc: { loadURL(u: string): Promise<void> }, url: string) => { phase.set(wc, 'loading'); if (view && !win.isDestroyed()) send({ type: 'state', state: state() }); return wc.loadURL(url); };
   const track = (wc: { on(ev: string, fn: (...a: never[]) => void): unknown }) => {

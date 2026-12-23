@@ -342,7 +342,7 @@ export function AutoSweepRow({ driver, onSetup, inline = false }: { driver: Driv
  * @req FR:reactor/sweep-driver/gauge.popover.usage
  * @req FR:reactor/sweep-driver/gauge.dblclick
  * @req FR:reactor/sweep-driver/gauge.toggle
- * @req FR:reactor/sweep-driver/breaker.page
+ * @req FR:reactor/sweep-driver/breaker.notice
  * @req FR:reactor/sweep-driver/why.card
  * @req FR:reactor/sweep-driver/why.card.one
  * @req FR:reactor/sweep-driver/why.tip

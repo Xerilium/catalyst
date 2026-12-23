@@ -140,7 +140,7 @@ describe('rows and details', () => {
   it('shows the footer in muted small text', () => {
     expect(css).toMatch(/\.rx-foot \{[^}]*color: var\(--gen-color-text-secondary\); font-size: var\(--gen-type-caption1-size\)/);
   });
-  // @req FR:reactor/board-page/filter.repo.label
+  // @req FR:reactor/board-page/filter.scope.flyout
   it('shows the emoji, the name, and the count on a repo row of the collection flyout', async () => {
     localStorage.removeItem('reactor.rail');
     await show(rig({ rows: [mk(1, 'approval', { emoji: '🧊' }), mk(2, 'approval', { emoji: '🧊' })] }));

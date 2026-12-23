@@ -162,7 +162,7 @@ export interface PageState { /** The groups the owner opened or closed, by group
   /** Update time (ISO 8601) of each PR when the page loaded it, by `owner/repo#n`. @req FR:reactor/board-page/read.viewed.keep */
   viewed?: Record<string, string>;
   /** The pane state; `hosts` are the extra sign-in hosts the owner confirmed. @req FR:reactor/app/pane.secure.auth.keep */
-  pane?: { open?: boolean; width?: number; url?: string; hosts?: string[] } }
+  pane?: { open?: boolean; width?: number; url?: string; hosts?: string[]; /** The PR strip under the toolbar is open; closed when absent. */ strip?: boolean } }
 
 export interface PrCheck { name: string; state: 'pass' | 'fail' | 'pending' | 'action' | 'skip'; startedAt?: string; required?: boolean; /** The run or status page. @req FR:reactor/github-connection/read.ci.link */ url?: string }
 export interface PrComment { author: string; body: string; url?: string; at?: string }

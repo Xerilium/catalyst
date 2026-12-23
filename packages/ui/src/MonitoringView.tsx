@@ -65,7 +65,7 @@ const NAMES: Record<MeterKind, 'monMeterSessions' | 'monMeterServers' | 'monMete
 type Scope = 'hybrid' | 'system' | 'reactor';
 
 
-/** The seconds or minutes until a reset, as "12 min" or "40 sec". @req FR:reactor/sweep-driver/monitor.github */
+/** The seconds or minutes until a reset, as "12 min" or "40 sec". @req FR:reactor/sweep-driver/monitor.github.card */
 const resetIn = (iso: string | undefined, now: number): string | undefined => {
   if (!iso) return undefined;
   const s = Math.max(0, Math.round((Date.parse(iso) - now) / 1000));
@@ -810,8 +810,8 @@ function useLive(driver: Driver, usageOn: boolean) {
  * The Monitoring view. Esc closes it when nothing else took the key.
  * @req FR:reactor/sweep-driver/monitor.page
  * @req FR:reactor/sweep-driver/monitor.order
- * @req FR:reactor/sweep-driver/breaker.reason
- * @req FR:reactor/sweep-driver/breaker.page
+ * @req FR:reactor/sweep-driver/breaker.fatal
+ * @req FR:reactor/sweep-driver/breaker.notice
  * @req FR:reactor/sweep-driver/why.card
  */
 export function MonitoringView({ driver, rows = [], onDone, onSettings }: { driver: Driver; /** The board rows, for the queued requests. */ rows?: QueueRow[]; onDone: () => void; /** Opens Settings, for a hold by load. */ onSettings?: () => void }) {

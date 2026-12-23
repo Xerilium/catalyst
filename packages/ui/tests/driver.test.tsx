@@ -509,7 +509,7 @@ describe('the Auto-sweep card', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  /** @req FR:reactor/sweep-driver/settings.card.slider */
+  /** @req FR:reactor/sweep-driver/settings.card.edit */
   it('puts each helper in an info icon with a tooltip, and no helper text beside a control', async () => {
     const user = userEvent.setup();
     await open();
@@ -760,7 +760,7 @@ describe('the process tables look', () => {
 
 describe('a driver that stopped itself', () => {
   const stopped = () => view({ state: 'paused', reason: '3 runs failed. Fix the cause, then resume.' });
-  /** @req FR:reactor/sweep-driver/breaker.reason */
+  /** @req FR:reactor/sweep-driver/breaker.fatal */
   it('shows the reason in the ring tip and the popover, and Resume asks the host', async () => {
     const user = userEvent.setup();
     const d = await page(drive(stopped()));
@@ -773,7 +773,7 @@ describe('a driver that stopped itself', () => {
     await user.click(await screen.findByRole('menuitem', { name: /^Resume/ }));
     await waitFor(() => expect(d.host.pauseDriver).toHaveBeenCalledWith(false));
   });
-  /** @req FR:reactor/sweep-driver/breaker.reason */
+  /** @req FR:reactor/sweep-driver/breaker.fatal */
   it('shows the reason on Monitoring with a Resume button, and the host refusal when the fix is not done', async () => {
     const user = userEvent.setup();
     history.replaceState(null, '', '#/monitoring');
@@ -789,7 +789,7 @@ describe('a driver that stopped itself', () => {
 describe('the stop card', () => {
   const TRIP = { failures: 3, error: 'The agent reported an error: boom', at: new Date(NOW - 120_000).toISOString() };
   const stopped = () => view({ state: 'paused', reason: '3 runs failed. Fix the cause, then resume.', trip: TRIP });
-  /** @req FR:reactor/sweep-driver/breaker.page */
+  /** @req FR:reactor/sweep-driver/breaker.notice */
   it('shows the reason in the popover with one Resume in its menu; the count, error, and time are on Monitoring', async () => {
     const user = userEvent.setup();
     const d = await page(drive(stopped()));
@@ -801,7 +801,7 @@ describe('the stop card', () => {
     await user.click(screen.getByRole('menuitem', { name: /^Resume/ }));
     await waitFor(() => expect(d.host.pauseDriver).toHaveBeenCalledWith(false));
   });
-  /** @req FR:reactor/sweep-driver/breaker.page */
+  /** @req FR:reactor/sweep-driver/breaker.notice */
   it('shows the same card on Monitoring', async () => {
     history.replaceState(null, '', '#/monitoring');
     await page(drive(stopped()));
@@ -810,7 +810,7 @@ describe('the stop card', () => {
     expect(within(mon).getByText(/Last error: The agent reported an error: boom/)).toBeTruthy();
     expect(within(mon).getByRole('button', { name: 'Resume' })).toBeTruthy();
   });
-  /** @req FR:reactor/sweep-driver/breaker.page.blocked */
+  /** @req FR:reactor/sweep-driver/breaker.resume */
   it('disables Resume with the reason while the check fails, and enables it after Recheck', async () => {
     const user = userEvent.setup();
     history.replaceState(null, '', '#/monitoring');
@@ -825,7 +825,7 @@ describe('the stop card', () => {
     await waitFor(() => expect((within(mon).getByRole('button', { name: 'Resume' }) as HTMLButtonElement).disabled).toBe(false));
     expect(within(mon).queryByText(/Cannot resume yet/)).toBeNull();
   });
-  /** @req FR:reactor/sweep-driver/breaker.page */
+  /** @req FR:reactor/sweep-driver/breaker.notice */
   it('shows no stop card while running', async () => {
     const user = userEvent.setup();
     history.replaceState(null, '', '#/monitoring');
@@ -1743,32 +1743,32 @@ describe('the state menu runs its items', () => {
     await user.click(await screen.findByRole('menuitem', { name: new RegExp('^' + item) }));
     return d;
   };
-  /** @req FR:reactor/sweep-driver/status.menu.run */
+  /** @req FR:reactor/sweep-driver/status.menu */
   it.each([['flyout'], ['settings']] as const)('Pause calls the host in the %s', async (place) => {
     const d = await run(view(), /Running/, 'Pause', place);
     await waitFor(() => expect(d.host.pauseDriver).toHaveBeenCalledWith(true));
   });
-  /** @req FR:reactor/sweep-driver/status.menu.run */
+  /** @req FR:reactor/sweep-driver/status.menu */
   it.each([['flyout'], ['settings']] as const)('Run now calls the host in the %s', async (place) => {
     const d = await run(view(), /Running/, 'Run now', place);
     await waitFor(() => expect(d.host.sweepNow).toHaveBeenCalled());
   });
-  /** @req FR:reactor/sweep-driver/status.menu.run */
+  /** @req FR:reactor/sweep-driver/status.menu */
   it.each([['flyout'], ['settings']] as const)('Resume calls the host in the %s', async (place) => {
     const d = await run(view({ state: 'paused' }), /Paused/, 'Resume', place);
     await waitFor(() => expect(d.host.pauseDriver).toHaveBeenCalledWith(false));
   });
-  /** @req FR:reactor/sweep-driver/status.menu.run */
+  /** @req FR:reactor/sweep-driver/status.menu */
   it.each([['flyout'], ['settings']] as const)('Stop and save calls the host in the %s', async (place) => {
     const d = await run(view(), /Running/, 'Stop and save', place);
     await waitFor(() => expect((d.host as unknown as { stopAndSave: ReturnType<typeof vi.fn> }).stopAndSave).toHaveBeenCalled());
   });
-  /** @req FR:reactor/sweep-driver/status.menu.run */
+  /** @req FR:reactor/sweep-driver/status.menu */
   it('Start turns Auto-sweep on in the flyout', async () => {
     const d = await run(view({ enabled: false, state: 'off' }), /Disabled/, 'Start');
     await waitFor(() => expect(d.host.policy).toHaveBeenCalledWith(expect.objectContaining({ 'queue.agent.auto': 'true' })));
   });
-  /** @req FR:reactor/sweep-driver/status.menu.run */
+  /** @req FR:reactor/sweep-driver/status.menu */
   it('Settings in the flyout opens Settings at the Sweep section', async () => {
     await run(view(), /Running/, 'Settings');
     expect(await screen.findByRole('main', { name: 'Settings' })).toBeTruthy();

@@ -98,7 +98,7 @@ export interface Driver {
   sweeping: boolean;
   /** The sessions left while a stop and save runs, else null. */
   stopping: number | null;
-  /** Why Resume cannot work now (the failed required checks), or an empty text. @req FR:reactor/sweep-driver/breaker.page.blocked */
+  /** Why Resume cannot work now (the failed required checks), or an empty text. @req FR:reactor/sweep-driver/breaker.resume */
   resumeBlock: string;
   /** Runs the check again. */
   recheck: () => Promise<void>;
@@ -153,7 +153,7 @@ export function useDriver(host: QueueHost, now: () => number = Date.now): Driver
   }, [has, host, refresh]);
 
   const setEnabled = async (on: boolean) => { try { await host.policy?.({ 'queue.agent.auto': on ? 'true' : 'false' }); refresh(); } catch (e) { fail(e); } };
-  // Resume needs the check to pass, so the page asks first and says why when it fails. @req FR:reactor/sweep-driver/breaker.page.blocked
+  // Resume needs the check to pass, so the page asks first and says why when it fails. @req FR:reactor/sweep-driver/breaker.resume
   const [resumeBlock, setResumeBlock] = useState('');
   const recheck = useCallback(async () => {
     if (!host.preflight) { setResumeBlock(''); return; }

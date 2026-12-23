@@ -205,7 +205,7 @@ function Blockers({ b, open }: { b: NonNullable<RowDetail['blockers']>; open: Op
  * @req FR:reactor/board-page/details.stale
  * @req FR:reactor/board-page/details.parked
  */
-function Details({ row, group, now, saved, open }: { row: QueueRow; group: GroupId; now: number; saved: SavedFor; open: Open }) {
+export function Details({ row, group, now, saved, open }: { row: QueueRow; group: GroupId; now: number; saved: SavedFor; open: Open }) {
   const d = row.detail ?? { subject: row.title };
   const parked = parkedOf(useContext(ParkedContext), row);
   const retry = parked && Date.parse(parked.retryAt) - now;
@@ -330,7 +330,7 @@ export const KindIcon = ({ kind }: { kind: ActionKind }) => { const I = KIND_ICO
 const FLAG_ITEMS: readonly ActionKind[] = ['blocker', 'priority', 'stretch'];
 const OTHERS_ONLY: readonly ActionKind[] = ['review', 'approve'];
 const OWN_ONLY: readonly ActionKind[] = ['sweep', 'autopilot'];
-function ActionMenu({ talk, kind, labels, flags = [], busy, hasComment, open, onOpen, onPick, own = true, applied = [], canRequest = false, pinned = false, draft = false }: SelectProps & { /** The PR is a draft of the owner, so Mark ready shows. @req FR:reactor/board-page/act.ready */ draft?: boolean; /** The PR is pinned: the command reads Unpin, with a filled pin. @req FR:reactor/board-page/act.pin */ pinned?: boolean; /** The row is in Recommend: Request changes, so the owner can submit that review. @req FR:reactor/board-page/act.request */ canRequest?: boolean; /** The owner wrote the PR. */ own?: boolean; /** The action labels the PR has. */ applied?: readonly string[] }) {
+export function ActionMenu({ talk, kind, labels, flags = [], busy, hasComment, open, onOpen, onPick, own = true, applied = [], canRequest = false, pinned = false, draft = false }: SelectProps & { /** The PR is a draft of the owner, so Mark ready shows. @req FR:reactor/board-page/act.ready */ draft?: boolean; /** The PR is pinned: the command reads Unpin, with a filled pin. @req FR:reactor/board-page/act.pin */ pinned?: boolean; /** The row is in Recommend: Request changes, so the owner can submit that review. @req FR:reactor/board-page/act.request */ canRequest?: boolean; /** The owner wrote the PR. */ own?: boolean; /** The action labels the PR has. */ applied?: readonly string[] }) {
   const column = useContext(BoardColumn);
   const gate = useContext(AiGateContext);
   // Only what applies: no Review or Approve on the owner's PR, no Sweep or Autopilot on another's, and no flag the PR already has. @req FR:reactor/board-page/act.select.applies

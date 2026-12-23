@@ -3,8 +3,11 @@ id: reactor/app
 title: Reactor App
 description: Desktop app that hosts the Reactor pages in one locked-down window and installs on macOS, Windows, and Linux.
 dependencies:
+  - reactor/actions
   - reactor/board-page
+  - reactor/github-connection
   - reactor/queue-feed
+  - reactor/sweep-driver
   - repo-labels
 ---
 
@@ -59,11 +62,8 @@ Project Maintainer needs one window that hosts the Reactor pages so that the que
   - **FR:host.bridge.pane** (P1): `pane(command)` MUST accept `back`, `forward`, `reload`, `stop`, `close`, `bounds`, `focus`, `zoom`, `find`, `allow`, `clear`, `signin`, and `menu`
   - **FR:host.bridge.state** (P1): `onPane(listener)` MUST send the pane's address, title, loading flag, history flags, and notice
   - **FR:host.bridge.confirm** (P2): `confirm(options)` MUST ask the owner in a native sheet on the window, and resolve true only when the owner confirms
-  - ~~**FR:host.bridge.version**~~: [deprecated: FR:host.version] `version` MUST be the app version, for the About card of the page
   - **FR:host.version** (P3): Host MUST give the page the Catalyst version of the repo root package, in a browser and in the shell, for the About card
   - **FR:host.bridge.theme** (P3): `setTheme(mode)` MUST set the system theme of the window to `system`, `light`, or `dark`
-- ~~**FR:host.focus**~~: [deprecated: FR:host.autopilot] Host MUST give the page the `queue.focus` repos, where Autopilot is left out
-  - ~~**FR:host.focus.@http**~~: [deprecated: FR:host.autopilot.@http] Interface: `GET /api/focus` returns the repos as a JSON list
 - **FR:host.autopilot** (P2): Host MUST answer which of the named repos do not have the Autopilot label, from the cache of `FR:reactor/github-connection/read.autopilot`
   > - @req FR:reactor/board-page/settings.health.autopilot
   - **FR:host.autopilot.@http** (P2): Interface: `GET /api/autopilot?repos=a/b,c/d` returns `{ missing }`, the repos without the label; `POST /api/autopilot` takes `{ repo }` and returns the label it created
@@ -84,7 +84,6 @@ Project Maintainer needs one window that hosts the Reactor pages so that the que
   - **FR:host.isolation.sandbox** (P1): Window MUST turn the sandbox on
 - **FR:host.navigate** (P1): Window MUST refuse navigation away from the host address
   - **FR:host.navigate.popup** (P1): Window MUST deny every new window
-- ~~**FR:host.fonts**~~: [deprecated: FR:native.font]
 - **FR:host.name** (P2): Shell MUST name the app `Reactor` in the window title, the menu, the installer, and the launcher
   - **FR:host.name.dev** (P2): Shell MUST name the app `Reactor` before it builds the menu, so the menu and About panel read `Reactor` and not `Electron`
   - **FR:host.name.dev.bundle** (P2): The macOS dev launcher MUST run a copy of the Electron bundle named `Reactor`, with the Reactor icon, kept under `node_modules/.cache`, so the menu bar, the Dock, Activity Monitor, and `ps` read `Reactor`; it MUST NOT change the installed Electron
@@ -103,43 +102,69 @@ Project Maintainer needs one window that hosts the Reactor pages so that the que
   - **FR:host.catalyst.version** (P2): Host MUST read the installed version from the `@xerilium/catalyst` entry of the repo's `package-lock.json`, else `pnpm-lock.yaml`, else the lower bound of its `package.json` range, through the GitHub contents API, and answer none when no file names it
   - **FR:host.catalyst.cache** (P3): Host MUST keep each repo's answer for 10 minutes and read at most 4 repos at once
   - **FR:host.catalyst.private** (P1): Host MUST read only; no token or file body leaves the host
-  - **FR:host.catalyst.install** (P1): For a repo that is not a Catalyst repo, Host MUST also answer its install state from one GraphQL call: `installBranch` when the install branch (`FR:host.install.branch`) is on GitHub, and `installPr` `{number, url, state}` for the newest PR whose head is that branch or whose title is the install title, open first; a merged or closed PR MUST be answered with its state, and the branch only while it is on GitHub
+  - **FR:host.catalyst.install** (P1): For a repo that is not a Catalyst repo, Host MUST also answer its install state from one GraphQL call
+    - `installBranch` when the install branch (`FR:host.install.branch`) is on GitHub
+    - `installPr` `{number, url, state}` for the newest PR whose head is that branch or whose title is the install title, open first, with its state when merged or closed
     - **FR:host.catalyst.install.budget** (P1): While less than 10% of the GraphQL quota remains (`FR:reactor/github-connection/poll.budget.guard`), Host MUST NOT read the install state and MUST answer `installUnknown: true` in its place
-  - **FR:host.catalyst.upgrade** (P1): For a Catalyst repo with a version below `current`, Host MUST also answer its upgrade state from one GraphQL call, as for the install state: `upgradeBranch` when the upgrade branch for `current` (`chore/upgrade-catalyst-{version}`) is on GitHub, and `upgradePr` `{number, url, state}` for the newest PR whose head is that branch or whose title is the upgrade title, open first; it MUST NOT read the state of a repo at or above `current`, and while the quota is low (`FR:host.catalyst.install.budget`) it MUST answer `upgradeUnknown: true` in its place
-  - **FR:host.catalyst.refresh** (P1): `POST /api/catalyst/refresh` with a repo MUST drop the kept answer of that repo, read it again (Catalyst config, install branch, and install PR), and answer it as `GET /api/catalyst` does for that repo; an open install PR MUST be read into the board as one PR (`FR:host.install.refresh`), with `key` and `listed`
-- ~~**FR:host.manager**~~: [deprecated: FR:reactor/sweep-driver/run.worktree] Host MUST report the Sweep Manager over `GET /api/manager` and start it over `POST /api/manager/start`
-  > - @req FR:reactor/board-page/settings.manager
-  - ~~**FR:host.manager.discover**~~: [deprecated: FR:reactor/sweep-driver/run.worktree] Host MUST find a manager as a Claude Code session whose name says Sweep Manager, `running` when it changed in the last 2 minutes and `idle` when it changed in the last 24 hours, and keep the answer 30 seconds; a pinned session id wins; no hardcoded path; the answer MUST carry the session name
-  - ~~**FR:host.manager.folder**~~: [deprecated: FR:reactor/sweep-driver/run.worktree] Host MUST default the working folder to `.xe/reactor/sweep-manager` in the user's home folder, let the setting `queue.agent.manager.repo` change it, and create the folder when the owner starts the manager or opens it
-    > - @req FR:reactor/board-page/settings.manager.folder
-  - ~~**FR:host.manager.start**~~: [deprecated: FR:reactor/sweep-driver/run.worktree] Host MUST start the manager only on a start request the owner confirmed in the page, through the agent runner, and keep the new session id in `~/.xe/reactor/manager.json`; `queue.agent.manager.session` stays the owner's own pin
-    - The runner is the only code that starts a process, and a test replaces it
-  - ~~**FR:host.manager.template**~~: [deprecated: FR:reactor/sweep-driver/run.worktree] Host MUST write the manager agent definition from bundled data into the folder on the first start, and keep a file that is already there
-  - ~~**FR:host.manager.workers**~~: [deprecated: FR:reactor/sweep-driver/governor.config] Host MUST keep `queue.agent.maxWorkers` as the most sessions at once, a whole number from 1 to 16, 3 by default; the capacity governor stays the real limit
+  - **FR:host.catalyst.upgrade** (P1): For a Catalyst repo with a version below `current`, Host MUST also answer its upgrade state from one GraphQL call, as for the install state
+    - `upgradeBranch` when the branch `chore/upgrade-catalyst-{version}` is on GitHub
+    - `upgradePr` `{number, url, state}` for the newest PR whose head is that branch or whose title is the upgrade title, open first
+    - Host MUST NOT read the state of a repo at or above `current`
+    - Host MUST answer `upgradeUnknown: true` while the quota is low (`FR:host.catalyst.install.budget`)
+  - **FR:host.catalyst.refresh** (P1): `POST /api/catalyst/refresh` with a repo MUST drop the kept answer of that repo, read it again, and answer it as `GET /api/catalyst` does
+    - An open install PR MUST be read into the board as one PR (`FR:host.install.refresh`), with `key` and `listed`
 - **FR:host.commands** (P2): Host MUST list the commands and skills the owner has over `GET /api/commands`, each with its source and its platform, from every agent platform it finds, by folder and file names only, and MUST NOT read a file body
   > - @req FR:reactor/board-page/settings.commands.suggest
   - **FR:host.commands.platform** (P2): Host MUST find each platform (Claude Code, Cursor, Codex, GitHub Copilot) by its folder in the home folder or in a repo clone, list only the platforms it finds, and answer for each whether Reactor can run it yet, with the reason when it cannot
   - **FR:host.commands.others** (P2): The Cursor provider MUST list `.cursor/commands`; the Codex provider MUST list the prompts in `prompts` of `CODEX_HOME` (default `~/.codex`) as `/prompts:{name}` and its `skills`; the GitHub Copilot provider MUST list `~/.copilot/skills` and, in a repo, `.github/prompts/*.prompt.md` and `.github/skills`
-  - **FR:host.commands.claude** (P2): The Claude Code provider MUST list user commands and skills from `.claude/commands` and `.claude/skills` in the user's home folder (or `CLAUDE_CONFIG_DIR`), the commands and skills of each plugin that the user settings enable, from the install path that `plugins/installed_plugins.json` names, and the Claude Code built-in commands; a disabled plugin MUST NOT show
-  - **FR:host.commands.repo** (P2): For each repo the page names, Host MUST find a local clone, first in the `queue.checkouts` folder, then in the common code folders of the home folder, and only where the clone's `origin` remote is that repo; it MUST list the repo's own `.claude/commands` and `.claude/skills` and the plugins its `.claude/settings.json` enables, and answer the clone path, or no path when none is found
-- **FR:host.install** (P2): Host MUST install Catalyst in a repo over `POST /api/catalyst/install` with no AI: it clones the repo to a temp folder, installs the `@xerilium/catalyst` package, runs `catalyst init` from the copy the install put in the clone, with no download (`FR:reactor/sweep-driver/status.deps`), with the chosen platforms and setup mode, commits what init changed, pushes a branch, opens a pull request, answers its number and link, and removes the temp folder
-  > - @req FR:reactor/board-page/settings.health.install
+  - **FR:host.commands.claude** (P2): The Claude Code provider MUST list user commands and skills, the commands and skills of each plugin that the user settings enable, and the Claude Code built-in commands
+    - User commands and skills come from `.claude/commands` and `.claude/skills` in the user's home folder (or `CLAUDE_CONFIG_DIR`)
+    - Plugin commands and skills come from the install path that `plugins/installed_plugins.json` names
+    - A disabled plugin MUST NOT show
+  - **FR:host.commands.repo** (P2): For each repo the page names, Host MUST find a local clone, and list the repo's own `.claude/commands` and `.claude/skills` and the plugins its `.claude/settings.json` enables
+    - Host looks first in the `queue.checkouts` folder, then in the common code folders of the home folder, and only where the clone's `origin` remote is that repo
+    - Host answers the clone path, or no path when none is found
+- **FR:host.install** (P2): Host MUST install Catalyst in a repo over `POST /api/catalyst/install` with no AI, and answer the number and link of the pull request it opens
+    - It clones the repo to a temp folder, installs the `@xerilium/catalyst` package, and runs `catalyst init` from the copy in the clone with no download (`FR:reactor/sweep-driver/status.deps`)
+    - It commits what init changed, pushes a branch, opens the pull request, and removes the temp folder
+  > - @req FR:reactor/board-page/settings.commands.repos.install
   - **FR:host.install.ignore** (P1): Host MUST NOT commit `node_modules`, `.git`, or build output: it MUST add them to the clone's local `.git/info/exclude` before it stages, add `node_modules/` to the repo's `.gitignore` when no rule ignores it, and refuse to commit when a staged path is under `node_modules`
-  - **FR:host.install.labels** (P2): Host MUST run `catalyst init` without GitHub access, so init changes no label, and, when the owner leaves `labels` on (the default), MUST then run Catalyst's `sync-repo-labels` playbook in the clone with GitHub access; it MUST answer each label that failed with the reason, and a label failure MUST NOT stop the pull request
-  - **FR:host.install.inputs** (P2): Host MUST pass the inputs of `catalyst init`: `platform` (any of `claude`, `cursor`, `copilot`, `other`; default `claude`) and `setup` (`auto` or `manual`; default `auto`), and refuse any other value; and `labels` (`true` or `false`; default `true`); and `pm` (`npm`, `pnpm`, `yarn`, or `bun`), which adds the package and runs `catalyst init` with that tool, else the tool of the repo's lock file, else npm
-  - **FR:host.install.pm** (P2): Host MUST answer `GET /api/catalyst/pm?repo=owner/repo` with the package manager of the repo's lock file, else the one most used across a sample of the owner's repos, else `npm`, and where it came from (`repo`, `owner`, or `default`); it MUST read only lock file names through the GitHub contents API, keep each answer for 10 minutes, and send no file body or token out
-    > - @req FR:reactor/board-page/settings.health.install.pm
-  - **FR:host.install.root** (P1): Host MUST add Catalyst at the root of a workspace, and only of a workspace (a `pnpm-workspace.yaml` file or a `workspaces` field in the root package), with no root flag in a plain repo, and MUST try again with no flag when the tool says the flag needs a workspace: `pnpm add -D -w`, Yarn 1 `add -D -W`, and Yarn Berry with no flag; a failure that still names the workspace root MUST say so as its cause, and no message names a package manager
+  - **FR:host.install.labels** (P2): Host MUST run `catalyst init` without GitHub access, then run the `sync-repo-labels` playbook in the clone with GitHub access when `labels` is on (the default)
+    - Host MUST answer each label that failed with the reason
+    - A label failure MUST NOT stop the pull request
+  - **FR:host.install.inputs** (P2): Host MUST pass the inputs of `catalyst init` and refuse any other value
+    - `platform`: any of `claude`, `cursor`, `copilot`, `other` (default `claude`)
+    - `setup`: `auto` or `manual` (default `auto`)
+    - `labels`: `true` or `false` (default `true`)
+    - `pm`: `npm`, `pnpm`, `yarn`, or `bun`; else the tool of the repo's lock file, else npm
+  - **FR:host.install.pm** (P2): Host MUST answer `GET /api/catalyst/pm?repo=owner/repo` with the package manager of the repo's lock file, else the one most used across a sample of the owner's repos, else `npm`, and where it came from (`repo`, `owner`, or `default`)
+    - Host MUST read only lock file names through the GitHub contents API, keep each answer for 10 minutes, and send no file body or token out
+    > - @req FR:reactor/board-page/settings.commands.repos.install.pm
+  - **FR:host.install.root** (P1): Host MUST add Catalyst at the root of a workspace, and only of a workspace, with no root flag in a plain repo
+    - A workspace has a `pnpm-workspace.yaml` file or a `workspaces` field in the root package
+    - Host MUST try again with no flag when the tool says the flag needs a workspace: `pnpm add -D -w`, Yarn 1 `add -D -W`, and Yarn Berry with no flag
+    - A failure that still names the workspace root MUST say so as its cause, and no message names a package manager
   - **FR:host.install.title** (P1): Host MUST title the commit and the pull request as a plain conventional commit with a capital first word after the colon: `feat(init): Install Catalyst`
   - **FR:host.install.token** (P2): Host MUST retry the package install once with `NODE_AUTH_TOKEN` set from `gh auth token` when it fails without it
-  - **FR:host.install.can** (P1): Host MUST answer `GET /api/catalyst/install` with whether `git`, `npx`, and `gh` run, and the reason when one does not, so the page disables Install with that reason
-  - **FR:host.trailer** (P1): Each commit Host makes, for an install and an upgrade too, MUST end with exactly one Catalyst trailer line `Co-authored-by: Catalyst Reactor <catalyst-noreply@xerilium.com>`, from one shared constant; it MUST take the place of a `Catalyst AI` line with the same address, so no commit has two
+  - **FR:host.install.can** (P1): Host MUST answer `GET /api/catalyst/install` with whether `git`, `npx`, and `gh` run, and the reason when one does not
+  - **FR:host.trailer** (P1): Each commit Host makes, for an install and an upgrade too, MUST end with exactly one Catalyst trailer line `Co-authored-by: Catalyst Reactor <catalyst-noreply@xerilium.com>`, in place of a `Catalyst AI` line with the same address
   - **FR:host.install.safe** (P1): Host MUST refuse a repo that already has `.xe/config/catalyst.json`, MUST clean up the temp folder on any failure, and MUST run no process or GitHub call in a test
-  - **FR:host.install.branch** (P1): Before it clones, Host MUST look for the branch on GitHub: with an open pull request from it, MUST answer 409 with that pull request and change nothing; with no open pull request, MUST answer 409 with the branch, then on `branch: "reuse"` open the pull request from it, or on `branch: "new"` use the branch name with the next free `-{n}` suffix
+  - **FR:host.install.branch** (P1): Before it clones, Host MUST look for the install branch on GitHub
+    - With an open pull request from it, Host MUST answer 409 with that pull request and change nothing
+    - With no open pull request, Host MUST answer 409 with the branch; then `branch: "reuse"` opens the pull request from it, and `branch: "new"` uses the branch name with the next free `-{n}` suffix
     > - @req FR:reactor/board-page/settings.pr.branch
-  - **FR:host.install.refresh** (P1): Host MUST read the new or the open pull request into the board as one PR (`FR:reactor/actions/refresh.one`) and wait for that read to end before it answers, and answer its `key`, its number and link, and `listed`: whether its row is on the board, so the page opens it inside Reactor and the board shows it with no full read; a read that fails, takes over 30 seconds, or leaves the PR off the board MUST answer `listed: false`, and Page MUST then open the link in the pane as a plain page, with no note that the PR left the list
-  - **FR:host.install.error** (P1): Host MUST answer a failure with one short sentence that names the cause (`FR:reactor/sweep-driver/cause`) only when the output shows it, else `Could not install Catalyst in {repo}.` or `Could not upgrade Catalyst in {repo}.` with `generic: true`, never a guessed cause and no package manager command or advice, and the first error line of the output, redacted and short, apart as `details`; a version the registry does not have MUST say `Catalyst {version} is not published yet.`; a repo already at or above the version MUST answer the code `up-to-date`
-- **FR:host.upgrade** (P2): Host MUST upgrade Catalyst in a repo over `POST /api/catalyst/upgrade` with no AI: it clones the repo to a temp folder, sets the `@xerilium/catalyst` package to the requested version, runs `npx catalyst init --setup manual`, commits what changed, pushes a branch, opens a pull request, answers its number and link, and removes the temp folder; `GET /api/catalyst/upgrade` answers whether the tools run, as for an install; it takes `pm` as an install does
+  - **FR:host.install.refresh** (P1): Host MUST read the new or the open pull request into the board as one PR (`FR:reactor/actions/refresh.one`), wait for that read to end, and answer its `key`, number, link, and `listed` (whether its row is on the board)
+    - A read that fails, takes over 30 seconds, or leaves the PR off the board MUST answer `listed: false`
+    - Page MUST then open the link in the pane as a plain page
+  - **FR:host.install.error** (P1): Host MUST answer a failure with one short sentence that names the cause (`FR:reactor/sweep-driver/cause`) only when the output shows it
+    - Otherwise it answers `Could not install Catalyst in {repo}.` or `Could not upgrade Catalyst in {repo}.` with `generic: true`, never a guessed cause and no package manager advice
+    - The first error line of the output, redacted and short, goes apart as `details`
+    - A version the registry does not have MUST say `Catalyst {version} is not published yet.`
+    - A repo already at or above the version MUST answer the code `up-to-date`
+- **FR:host.upgrade** (P2): Host MUST upgrade Catalyst in a repo over `POST /api/catalyst/upgrade` with no AI, and answer the number and link of the pull request it opens
+    - It clones the repo to a temp folder, sets the `@xerilium/catalyst` package to the requested version, and runs `npx catalyst init --setup manual`
+    - It commits what changed, pushes a branch, opens the pull request, and removes the temp folder
+    - `GET /api/catalyst/upgrade` answers whether the tools run, as for an install, and `pm` works as for an install
   > - @req FR:reactor/board-page/settings.catalyst.upgrade
   - **FR:host.upgrade.options** (P2): `POST /api/catalyst/upgrade` MUST take `autopilot` (add the Autopilot label to the new PR) and `mode`: `reuse` opens a PR from the branch that is there, `reset` resets that branch to the default branch and then upgrades, and `new` starts a new branch
   - **FR:host.upgrade.check** (P2): `GET /api/catalyst/upgrade-check?repo=` MUST answer `{branch, pr?: {number, url, autopilot}, targetsLatest, version}` for the upgrade branch of a repo: whether it targets the latest release
@@ -148,7 +173,8 @@ Project Maintainer needs one window that hosts the Reactor pages so that the que
   - **FR:host.report.anonymize** (P1): Host MUST answer `POST /api/anonymize {text}` with `{text}` that has each home folder as `~`, each token and secret value hidden, each email as `[email]`, and each name of the signed-in person as `[user]`, keeping every line, so the Report bug form sends no personal detail
   - **FR:host.upgrade.progress** (P2): Host MUST answer `GET /api/catalyst/progress?repo=owner/repo` with `{repo, step, number?, note?, at?}`, where `step` is `idle`, `upgrading`, `autopilot` (while it adds the label), `done`, or `failed` (with the plain `note`), for an upgrade and for `POST /api/catalyst/autopilot`, so the page can show a spinner while it runs
   - **FR:host.upgrade.title** (P1): Host MUST title the commit and the pull request `chore(catalyst): Upgrade Catalyst to v{version}`
-  - **FR:host.upgrade.safe** (P1): Host MUST refuse a repo with no `.xe/config/catalyst.json`, a version that is not `X.Y.Z`, and a repo whose installed version is at or above it (a `-dev` version compares by its base), and MUST keep the rules of `host.install.ignore`, `host.install.labels` (with no label sync), `host.install.safe`, `host.install.branch`, `host.install.refresh`, `host.trailer`, and `host.install.error`
+  - **FR:host.upgrade.safe** (P1): Host MUST refuse a repo with no `.xe/config/catalyst.json`, a version that is not `X.Y.Z`, and a repo whose installed version is at or above it (a `-dev` version compares by its base)
+    - Host MUST keep the rules of `host.install.ignore`, `host.install.labels` (with no label sync), `host.install.safe`, `host.install.branch`, `host.install.refresh`, `host.trailer`, and `host.install.error`
 
 ### FR:native: Feel like a native app
 
@@ -160,16 +186,15 @@ Project Maintainer needs Reactor to look and act like the other apps on their co
   - **FR:native.titlebar.drag** (P1): Page MUST make the top bar a drag region, and leave its controls clickable
   - **FR:native.titlebar.inset** (P2): Page MUST keep the top bar content clear of the window controls
   - **FR:native.titlebar.lights** (P1): Shell MUST tell the page whether the traffic lights show; the page MUST reserve a 78px inset at the start of the nav header, expanded or collapsed, so the nav toggle sits right of the lights on the same row and never under them, and MUST reserve the Windows controls inset at the end of the top bar
-    > - @req FR:reactor/board-page/look.titlebar.toggle
+    > - @req FR:reactor/board-page/look.header.nav
   - **FR:native.titlebar.full** (P1): Shell MUST give the window one top bar across its full width, with the traffic lights or the Windows overlay inside it
-    > - @req FR:reactor/board-page/look.titlebar
+    > - @req FR:reactor/board-page/look.header.panels
 - **FR:native.window** (P1): Shell MUST open the window at 1280x820 or larger, never below 800x520, and restore the last bounds and maximized state
 - **FR:native.menu** (P1): Shell MUST set a native menu bar with App (macOS only), File, Edit, View, Window, and Help menus
   - **FR:native.menu.settings** (P1): Shell MUST open Settings in the main window from the `Settings…` item, bound to `CommandOrControl+,`, and open no second window
   - **FR:native.menu.edit** (P1): Edit menu MUST offer the standard cut, copy, paste, select all, undo, and redo roles
   - **FR:native.menu.view** (P2): View menu MUST offer Reload, Toggle developer tools, Refresh queue, Toggle pane, Toggle navigation, Expand or collapse navigation, Filter by scope, Zoom in, Zoom out, Actual size, and full screen
     > - @req FR:reactor/board-page/filter.scope.state.menu
-  - ~~**FR:native.menu.tools**~~: [deprecated: FR:native.menu.devtools] View menu MUST offer DevTools only in unpackaged builds
   - **FR:native.menu.devtools** (P2): View menu MUST offer `Toggle developer tools` in every build
   - **FR:native.menu.help** (P3): Help menu MUST offer Keyboard shortcuts, which opens the cheat sheet
   - **FR:native.menu.help.role** (P2): Help menu MUST use the system `help` role, so macOS adds its menu search field
@@ -191,7 +216,6 @@ Project Maintainer needs the PR to open beside the list, signed in to GitHub onc
 - **FR:pane.load** (P1): Shell MUST load a clicked PR address in the pane and open the pane when it is closed
   - **FR:pane.load.same** (P2): Shell MUST keep the history when the pane already shows the address
   - **FR:pane.load.history** (P1): Shell MUST add a new address to the pane history
-  - ~~**FR:pane.load.footer**~~: [deprecated: FR:reactor/board-page/read.links] Shell MUST load footer and Latest links the same way
 - **FR:pane.external** (P1): Shell MUST open the address in the default browser on `Cmd`-click, `Ctrl`-click, middle-click, or the toolbar button
 - **FR:pane.session** (P1): Pane MUST use its own persistent GitHub partition, apart from the board window
   - **FR:pane.session.keep** (P1): Pane MUST keep the GitHub sign-in across restarts
@@ -207,7 +231,10 @@ Project Maintainer needs the PR to open beside the list, signed in to GitHub onc
   - **FR:pane.toolbar.address** (P1): The toolbar MUST show an editable address bar styled like the search box, with no magnifier, for the PR and Server tabs; while idle it MUST show the address without scheme, `www.`, or trailing slash, left-aligned, and Enter MUST go to the address typed (`{type: 'go', url}`).
     - **FR:pane.toolbar.address.focus** (P2): `Cmd`+L on macOS, and `Ctrl`+L or `Alt`+D elsewhere, MUST focus the address bar and select it, and focus MUST show the full address; Host MUST send these keys back to the page when the pane has focus, because the page cannot see keys inside the pane.
     - **FR:pane.address.pr** (P1): The `go` command MUST load an address on GitHub or on an allowed host on the PR tab, and an address on the origin of the server on the Server tab, and MUST refuse any other address with a blocked notice
-  - **FR:pane.toolbar.commands** (P2): The toolbar MUST have two rows: the first row, on the line of the top bar, holds the PR header (the address chips) at the start, and at the end, right-aligned beside the pane toggle, icon-only Sweep and Autopilot commands (Autopilot only while the PR is not on Autopilot), then the PR and Server tabs with the selected one in the brand fill, then the pane toggle; the address bar and the command bar MUST fill their row height with no corner radius; the second row holds Back, Forward, Reload, the address bar, Open in browser, and the menu.
+  - **FR:pane.toolbar.commands** (P2): The toolbar MUST have two rows, and the address bar and the command bar MUST fill their row height with no corner radius
+    - The first row, on the line of the top bar, holds the PR header (the address chips) at the start
+    - At its end it holds icon-only Sweep and Autopilot commands (Autopilot only while the PR is not on Autopilot), the PR and Server tabs with the selected one in the brand fill, and the pane toggle
+    - The second row holds Back, Forward, Reload, the address bar, Open in browser, and the menu
   - **FR:pane.test.details** (P2): With the Server tab present and a live test on the PR, the toolbar MUST show an icon-only Test details button after the tabs; hover MUST open and click MUST pin a wide, vertically scrolling flyout with the test steps and a bottom button, `Remove live test label` or, when the test is done, `Live test complete`, that removes the live label.
   - **FR:pane.toolbar.chip.look** (P2): Toolbar MUST show each address part as plain text with no container, fill or outline, underline it on hover, and show focus with a ring
   - **FR:pane.toolbar.chip** (P2): Toolbar MUST show the collection chip with the collection's icon, the repo chip with the repo's icon and name, and the PR chip with `#n`, a divider, and the title; each truncated text MUST show its full text as a tooltip
@@ -239,16 +266,20 @@ Project Maintainer needs the PR to open beside the list, signed in to GitHub onc
   - `Cmd+]` goes forward
   - `F6` moves focus between board and pane
   - `Esc` in the pane returns focus to the active row
-- **FR:pane.server** (P1): Shell MUST open a live-test server that the page opens with a PR address (`open(url, {server: prUrl})`) in the same pane as that PR, as a second view with two tabs, PR and Server, that the owner toggles; the Server tab MUST load only an http or https address on this machine with no sign-in in it, MUST stay on the origin of its server, MUST show or hide with the pane, and MUST close when the pane closes or another PR loads
+- **FR:pane.server** (P1): Shell MUST open a live-test server that the page opens with a PR address (`open(url, {server: prUrl})`) in the same pane as that PR, as a second view with two tabs, PR and Server
+    - The Server tab MUST load only an http or https address on this machine with no sign-in in it, and MUST stay on the origin of its server
+    - It MUST show or hide with the pane, and close when the pane closes or another PR loads
   - **FR:pane.zoom** (P2): Shell MUST enable pinch zoom (1x to 3x) and the wheel zoom gesture in the PR and Server views, keep the page zoom of each tab apart, and reset both to actual size when another PR loads; Cmd or Ctrl with plus, minus, and 0 zoom the tab shown.
   - **FR:pane.server.browser** (P1): Open in browser MUST open a local server address in the default browser only when sent beside its PR; a bare local address MUST be refused.
-  - **FR:pane.server.auth** (P1): The Server tab MUST let a server app sign in with Microsoft Entra: it MAY navigate, by main frame, frame, or redirect, to `login.microsoftonline.com`, `login.microsoft.com`, `login.windows.net`, `login.live.com`, `sts.windows.net`, and `*.b2clogin.com` and `*.ciamlogin.com` over https and back, and a popup it opens to one of them, or to a blank page, MUST open as a child window in the session of the Server tab, so the app gets the answer; any other popup or address MUST be refused
+  - **FR:pane.server.auth** (P1): The Server tab MUST let a server app sign in with Microsoft Entra
+    - It MAY navigate, by main frame, frame, or redirect, to `login.microsoftonline.com`, `login.microsoft.com`, `login.windows.net`, `login.live.com`, `sts.windows.net`, `*.b2clogin.com`, and `*.ciamlogin.com` over https and back
+    - A popup to one of them, or to a blank page, MUST open as a child window in the session of the Server tab
+    - Any other popup or address MUST be refused
     - **FR:pane.server.state** (P1): The pane state MUST carry the address of the PR view (`prUrl`) and, while a Server tab exists, the address of the Server view (`serverUrl`), whatever tab is shown, so the PR header and the address bar are exact
-    - **FR:pane.load** (P1): Pane state MUST carry `load` for the tab shown: `loading` the moment an open or a navigation begins, `loaded` at the end of the load, `failed` when the load fails (a load the page cancelled is not a failure), so the page shows a loading screen at once
-    - **FR:pane.server.bar** (P1): The Server tab MUST add an editable address bar below the PR header; Enter MUST go to that address inside the pane, a path or query from the origin of the server, and an address of another site MUST be refused with a notice; the PR header MUST stay on the Server tab
+    - **FR:pane.state.load** (P1): Pane state MUST carry `load` for the tab shown: `loading` the moment an open or a navigation begins, `loaded` at the end of the load, `failed` when the load fails (a load the page cancelled is not a failure), so the page shows a loading screen at once
   - **FR:pane.tab.actions** (P1): Shell MUST do each pane action, Open in browser, Copy link, Reload, Back, Forward, Zoom, and Find, on the tab shown: the PR address on the PR tab, the server address on the Server tab; the page MUST ask for Open in browser and Copy link with the `external` and `copy` pane commands, so the shell reads the address of the tab
 - **FR:pane.server.tabs** (P1): While the PR has a server, the toolbar of the pane MUST show a `PR` and a `Server` tab as one segmented control after the address, with the shown one selected and neither label wrapping; a click MUST send `{type: 'tab', tab}`; with no server the tabs MUST NOT show
-- **FR:pane.server.bar** (P1): On the Server tab the toolbar MUST keep the PR header, naming the PR, and add under it one editable address bar that shows the page of the server and loads what the owner types on Enter (`{type: 'navigate', url}`); the open-in-browser action and each pane action MUST act on the tab shown
+- **FR:pane.server.bar** (P1): On the Server tab the toolbar MUST keep the PR header, naming the PR, and add under it one editable address bar that shows the page of the server and loads what the owner types on Enter (`{type: 'navigate', url}`); the open-in-browser action and each pane action MUST act on the tab shown, and an address of another site MUST be refused with a notice
 - **FR:pane.layer** (P1): Page MUST hide the pane only while Settings or Monitoring shows, and show it again with its address, history, and scroll when that closes
   - **FR:pane.layer.region** (P1): Page MUST open every popover, menu, tooltip, dialog, flyout, and toast in the region beside the pane, so no layer covers the pane or makes it hide
 - **FR:pane.notice** (P1): Page MUST show a one-line notice above the pane for sign-in needed, blocked address, load failure, and a stale PR
@@ -271,6 +302,10 @@ Project Maintainer needs the PR to open beside the list, signed in to GitHub onc
     - The shell allows only a plain host name, over `https:`, and at most 10 hosts
   - **FR:pane.secure.auth.keep** (P2): Page MUST keep each confirmed host in the page state and send it to the shell at launch
 - **FR:pane.bridge** (P1): Shell MUST answer the pane calls only for the window's own origin
+
+### Non-functional Requirements
+
+- **NFR:privacy** (P1): Reactor MUST send no data off the machine except to GitHub, to Claude, and over the opt-in feedback path
 
 ## Data Model
 

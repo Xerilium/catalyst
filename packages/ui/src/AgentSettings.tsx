@@ -642,7 +642,7 @@ export function CatalystHealth({ host, cat: loaded, loading, names = {}, icons =
   /**
    * Upgrade all: the picked repos one at a time, past any failure, then a count and the repos that failed.
    * @req FR:reactor/board-page/settings.catalyst.all.run
-   * @req FR:reactor/board-page/settings.catalyst.all.end
+   * @req FR:reactor/board-page/settings.catalyst.all.retry
    */
   const upgradeAll = async (repos: string[], autopilot: boolean) => {
     ap0.current = autopilot;

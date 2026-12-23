@@ -51,7 +51,7 @@ describe('mock runner and sampler', () => {
     const u = await mockSampler({ real: async () => real }).usage!({ runPids: [], pattern: /x/ });
     expect(u).toBe(real);
   });
-  // @req FR:reactor/sweep-driver/switch.off
+  // @req FR:reactor/sweep-driver/run.now
   it('feeds demo requests into a file of its own', () => {
     const file = join(mkdtempSync(join(tmpdir(), 'reactor-mock-')), 'd.json');
     const timers: (() => void)[] = [];

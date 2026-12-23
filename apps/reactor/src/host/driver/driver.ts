@@ -228,7 +228,7 @@ export interface Driver {
   noticeDetail(id: string): NoticeDetail | undefined;
 }
 
-/** A status update starts no agent, so it goes first; the rest go oldest first. @req FR:reactor/sweep-driver/run.order.oldest */
+/** A status update starts no agent, so it goes first; the rest go oldest first. @req FR:reactor/sweep-driver/run.order.tier */
 /** The most actions with no AI that run at once. @req FR:reactor/sweep-driver/quick.cap */
 export const QUICK_CAP = 3;
 /** Updates of Auto-sweep that start for each review when both lanes have work. @req FR:reactor/sweep-driver/run.order.balance */
@@ -263,7 +263,7 @@ const INVENTORY_MS = 15_000;
 /** @req FR:reactor/sweep-driver/switch.config */
 export const isOn = (values: Record<string, string>): boolean => /^(true|on|yes|1)$/i.test((values['queue.agent.auto'] ?? '').trim());
 
-/** The wall clock of a run, in ms. @req FR:reactor/sweep-driver/run.timeout */
+/** The wall clock of a run, in ms. @req FR:reactor/sweep-driver/run.timeout.flag */
 export function timeoutMs(values: Record<string, string>): number {
   const n = Number(values['queue.agent.timeoutMin']);
   return (Number.isInteger(n) && n >= 1 && n <= 240 ? n : 15) * 60_000;
@@ -424,14 +424,14 @@ interface Entry { runId: string; key: string; runKind: RunKind; ac: AbortControl
  * @req FR:reactor/sweep-driver/switch.state.keep
  * @req FR:reactor/sweep-driver/switch.audit
  * @req FR:reactor/sweep-driver/run.input
- * @req FR:reactor/sweep-driver/run.order.oldest
+ * @req FR:reactor/sweep-driver/run.order.tier
  * @req FR:reactor/sweep-driver/run.claim
  * @req FR:reactor/sweep-driver/run.claim.once
  * @req FR:reactor/sweep-driver/run.claim.reconcile
  * @req FR:reactor/sweep-driver/run.tick
  * @req FR:reactor/sweep-driver/run.tick.single
  * @req FR:reactor/sweep-driver/run.comment
- * @req FR:reactor/sweep-driver/run.timeout
+ * @req FR:reactor/sweep-driver/run.timeout.flag
  * @req FR:reactor/sweep-driver/run.retry
  * @req FR:reactor/sweep-driver/run.retry.count
  * @req FR:reactor/sweep-driver/run.retry.giveup
@@ -695,7 +695,7 @@ export function createDriver(d: DriverDeps): Driver {
 
   const autoItems = (): Work[] => d.auto?.pending() ?? [];
   const isAuto = (id: string) => id.startsWith('auto:');
-  /** The pending work: status updates first, then the rest oldest first, of any kind. @req FR:reactor/sweep-driver/run.order.oldest */
+  /** The pending work: status updates first, then the rest oldest first, of any kind. @req FR:reactor/sweep-driver/run.order.tier */
   const pending = (): Work[] => {
     const requests = d.dispatcher.list();
     tidy([...requests.filter((r) => r.status === 'queued' || r.status === 'claimed').map((r) => r.id), ...autoItems().map((w) => w.id), ...(d.steps?.wanting() ?? []).map((k) => `steps:${k}`)]);

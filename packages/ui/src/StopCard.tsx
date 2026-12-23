@@ -15,8 +15,8 @@ export const stoppedByDriver = (driver: Driver): boolean => driver.view?.state =
  * @req FR:reactor/sweep-driver/why.card.paused
  * @req FR:reactor/sweep-driver/why.card.held
  * @req FR:reactor/sweep-driver/why.card.off
- * @req FR:reactor/sweep-driver/breaker.page
- * @req FR:reactor/sweep-driver/breaker.page.blocked
+ * @req FR:reactor/sweep-driver/breaker.notice
+ * @req FR:reactor/sweep-driver/breaker.resume
  * @req FR:reactor/sweep-driver/switch.state.check
  */
 export function StopCard({ driver, onSettings }: {

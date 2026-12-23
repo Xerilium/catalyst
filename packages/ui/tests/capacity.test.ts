@@ -220,7 +220,7 @@ describe('the GitHub quota severity', () => {
     expect(statusOf(q({ resetAt: soon, severity: 'critical' }))).toMatchObject({ icon: 'error', tone: 'error' });
     expect(statusOf(q({ resetAt: late, severity: 'warn' }))).toMatchObject({ icon: 'warn', tone: 'warn' });
   });
-  /** @req FR:reactor/sweep-driver/status.tip.cause */
+  /** @req FR:reactor/sweep-driver/status.tip */
   it('names a cause in the tip for every warning and error, never a bare state', () => {
     const cases: Record<string, unknown>[] = [
       { quota: { resetAt: late } },

@@ -623,7 +623,7 @@ describe('Catalyst repos', () => {
    * @req FR:reactor/board-page/settings.catalyst.all
    * @req FR:reactor/board-page/settings.catalyst.all.pick
    * @req FR:reactor/board-page/settings.catalyst.all.run
-   * @req FR:reactor/board-page/settings.catalyst.all.end
+   * @req FR:reactor/board-page/settings.catalyst.all.retry
    */
   it('upgrades every picked out-of-date repo one at a time after one confirm, goes on past a failure, and names it at the end', async () => {
     const user = userEvent.setup();

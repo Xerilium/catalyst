@@ -776,7 +776,7 @@ describe('keys', () => {
    * @req FR:reactor/board-page/look.type.min
    * @req FR:reactor/board-page/look.fill
    * @req FR:reactor/board-page/look.chevron
-   * @req FR:reactor/board-page/look.header
+   * @req FR:reactor/board-page/look.header.icons
    * @req FR:reactor/board-page/details.grid.narrow
    * @req FR:reactor/board-page/look.rows.narrow
    * @req FR:reactor/board-page/details.grid.rule
@@ -995,7 +995,7 @@ describe('action menu order', () => {
 describe('traffic lights', () => {
   afterEach(() => { delete document.documentElement.dataset.lights; delete document.documentElement.dataset.nav; });
   /**
-   * @req FR:reactor/board-page/look.titlebar.toggle
+   * @req FR:reactor/board-page/look.header.nav
    * @req FR:reactor/app/native.titlebar.lights
    */
   it('moves the toggle beside the traffic lights on a Mac window, and to the left edge in full screen and on other platforms', async () => {

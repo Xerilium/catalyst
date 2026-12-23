@@ -193,10 +193,10 @@ describe('board parity logic', () => {
     expect(names(['gamma', 'beta'])).toEqual(['o/alpha', 'o/gamma', 'o/beta']);
   });
   /**
-   * @req FR:reactor/board-page/open.footer.repos
-   * @req FR:reactor/board-page/open.footer.repos.sort
-   * @req FR:reactor/board-page/open.footer.repos.link
-   * @req FR:reactor/board-page/open.footer.repos.wide
+   * @req FR:reactor/board-page/filter.scope.flyout
+   * @req FR:reactor/board-page/filter.scope.flyout
+   * @req FR:reactor/board-page/filter.scope.flyout
+   * @req FR:reactor/board-page/filter.scope.flyout
    */
   it('lists repo names by collection, alphabetical, linked to the open PR list, wide above 8 repos', () => {
     const rows = [row(1, { repo: 'o/zed', collection: 'B' }), row(2, { repo: 'o/Alpha', collection: 'A' }), row(3, { repo: 'o/beta', collection: 'A' }), ...Array.from({ length: 9 }, (_, i) => row(10 + i, { repo: `o/many${i}`, collection: 'W' }))];
@@ -206,7 +206,7 @@ describe('board parity logic', () => {
     expect(cols[0]!.repos[0]!.url).toBe('https://github.com/o/Alpha/pulls');
     expect(cols.map((c) => c.wide)).toEqual([false, false, true]);
   });
-  // @req FR:reactor/board-page/open.footer.filtered
+  // @req FR:reactor/board-page/filter.scope.flyout
   it('links each filtered repo, narrowed to the selected milestone or to none', () => {
     const rows = [row(1, { ms: { name: 'v1' } }), row(2, { repo: 'x/y' }), row(3, { repo: 'x/y', ms: { name: 'v1' } })];
     expect(filteredLinks(rows, none)).toEqual([]);

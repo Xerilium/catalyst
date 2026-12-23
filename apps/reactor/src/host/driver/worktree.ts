@@ -111,7 +111,7 @@ const realDisk = async (dirs: string[]): Promise<number> => {
  * @req FR:reactor/sweep-driver/run.worktree.repo
  * @req FR:reactor/sweep-driver/run.worktree.checkouts
  * @req FR:reactor/sweep-driver/run.worktree.prune
- * @req FR:reactor/sweep-driver/run.worktree.clean
+ * @req FR:reactor/sweep-driver/run.worktree.keep
  * @req FR:reactor/sweep-driver/run.worktree.orphan
  * @req FR:reactor/sweep-driver/view.workspace
  */

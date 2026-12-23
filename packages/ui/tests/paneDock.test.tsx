@@ -58,6 +58,24 @@ describe('pane dock', () => {
     expect(rowOf(1)).toHaveAttribute('data-active');
     expect(rowOf(2)).not.toHaveAttribute('data-active');
   });
+  // The PR strip is a spike: no requirement yet.
+  it('keeps the PR strip shut, then shows the row detail and one action menu in place of the native More', async () => {
+    const user = userEvent.setup();
+    const r = rig({ rows: [mk(1, 'review', { detail: { subject: 'Subject 1', context: 'Strip context' } }), mk(2)] });
+    (r.h as QueueHost).setAction = vi.fn(async () => undefined);
+    await show(r);
+    await user.click(within(rowOf(1)).getByRole('link', { name: '1' }));
+    await r.push(state({}));
+    expect(within(toolbar()).queryByText('Strip context')).toBeNull();
+    await user.click(within(toolbar()).getByRole('button', { name: 'Show PR details' }));
+    const strip = screen.getByRole('region', { name: 'PR details' });
+    expect(within(strip).getByText('Strip context')).toBeInTheDocument();
+    expect(within(strip).getAllByRole('button', { name: 'Action' }).length).toBe(1);
+    expect(within(toolbar()).queryByRole('button', { name: 'More' })).toBeNull();
+    expect(r.saved.at(-1)?.pane).toMatchObject({ strip: true });
+    await user.click(within(toolbar()).getByRole('button', { name: 'Hide PR details' }));
+    expect(screen.queryByRole('region', { name: 'PR details' })).toBeNull();
+  });
   // @req FR:reactor/app/pane.external
   it('opens the default browser on Cmd-click, Ctrl-click, and middle-click, and leaves the pane shut', async () => {
     const user = userEvent.setup();
@@ -85,7 +103,7 @@ describe('pane dock', () => {
     await user.click(within(rowOf(1)).getByRole('link', { name: '1' }));
     await r.push(state({ canBack: false, canForward: true }));
     const names = within(toolbar()).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent);
-    expect(names).toEqual(['Core', 'app', 'Copy link: #1 Title 1', 'Sweep', 'Autopilot', 'Show or hide the PR pane', 'Back', 'Forward', 'Reload', 'Open in default browser', 'More']);
+    expect(names).toEqual(['Core', 'app', 'Copy link: #1 Title 1', 'Sweep', 'Autopilot', 'Show or hide the PR pane', 'Back', 'Forward', 'Reload', 'Open in default browser', 'Show PR details', 'More']);
     expect(within(toolbar()).queryByRole('button', { name: 'Close pane' })).toBeNull();
     // Reload sits right after Forward. @req FR:reactor/app/pane.toolbar.menu.reload
     expect(within(toolbar()).getByRole('button', { name: 'Back' })).toHaveAttribute('aria-disabled', 'true');

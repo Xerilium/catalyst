@@ -75,7 +75,7 @@ export function createPreflight({ proc, values, env = process.env, signedBefore 
     const bad = invalidLimits(values());
     checks.push({ id: 'limits', ok: bad.length === 0, reason: bad.length ? `These limits are not valid: ${bad.map((k) => LIMIT_NAMES[k] ?? k).join(', ')}.` : '' });
     // @req FR:reactor/sweep-driver/cloud.ready
-    // It holds no run on this Mac: while it fails, every run goes to this Mac. @req FR:reactor/sweep-driver/cloud.choose.ready
+    // It holds no run on this Mac: while it fails, every run goes to this Mac. @req FR:reactor/sweep-driver/cloud.hold
     if (anyCloud(values())) checks.push({ ...(await cloudCheck((c, a) => proc(c, a, env), found ? ver!.out : undefined, auth)), optional: true });
     return { ok: checks.every((c) => c.ok || c.optional), checks, ...(version ? { version } : {}), ...(email ? { email } : {}) };
   };

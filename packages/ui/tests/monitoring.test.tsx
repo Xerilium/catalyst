@@ -664,7 +664,7 @@ describe('Report bug in an error flyout', () => {
 
 describe('monitoring GitHub and storage', () => {
   const github = { lastHour: { requests: 412, notModified: 130, graphql: 58 }, hours: Array.from({ length: 24 }, (_, i) => i * 10), quota: [{ resource: 'core', used: 1200, limit: 5000, resetAt: at(-1_800_000) }, { resource: 'graphql', used: 4800, limit: 5000, resetAt: at(-600_000) }] };
-  /** @req FR:reactor/sweep-driver/monitor.github */
+  /** @req FR:reactor/sweep-driver/monitor.github.card */
   it('shows the GitHub requests of the last hour with the cached and GraphQL counts, a 24 hour line, and the quota of each resource', async () => {
     const { main } = await open(drive(view({ github } as never)), 'github');
     const sec = await section(main, 'GitHub');
@@ -685,7 +685,7 @@ describe('monitoring GitHub and storage', () => {
     expect(m).toHaveAttribute('data-tone', tone);
     expect(m).toHaveTextContent('/ 20.0 GB');
   });
-  /** @req FR:reactor/sweep-driver/monitor.github */
+  /** @req FR:reactor/sweep-driver/monitor.github.card */
   it('names each quota card by its label and says when it resets in minutes or seconds', async () => {
     const q = [{ resource: 'core', label: 'REST', used: 10, limit: 5000, resetAt: new Date(NOW + 12 * 60_000).toISOString() }, { resource: 'search', label: 'Search', used: 1, limit: 30, resetAt: new Date(NOW + 40_000).toISOString() }];
     const { main } = await open(drive(view({ github: { ...github, quota: q } } as never)), 'github');
@@ -699,7 +699,7 @@ describe('monitoring GitHub and storage', () => {
     const m = within(await section(main, 'System')).getByRole('meter', { name: 'Storage' });
     expect(m).toHaveTextContent('/ ');
   });
-  /** @req FR:reactor/sweep-driver/monitor.github */
+  /** @req FR:reactor/sweep-driver/monitor.github.card */
   it('shows no section when the host sends neither', async () => {
     const { main } = await open(drive(view()), 'activity');
     await within(main).findByRole('tab', { name: 'GitHub' });

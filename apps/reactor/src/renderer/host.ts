@@ -129,7 +129,7 @@ export function httpHost(): ReactorHost {
     // The sweep driver. @req FR:reactor/sweep-driver/switch.@http
     async driver() { const res = await fetch('/api/driver'); if (!res.ok) await fail(res); return (await res.json()) as DriverView; },
     async pauseDriver(paused) { const res = await fetch(`/api/driver/${paused ? 'pause' : 'resume'}`, { method: 'POST' }); if (!res.ok) await fail(res); const now = await fetch('/api/driver'); if (!now.ok) await fail(now); return (await now.json()) as DriverView; },
-    /** @req FR:reactor/sweep-driver/drain.banner */
+    /** @req FR:reactor/sweep-driver/talk.desktop */
     async talkToAgent(runId) { const res = await fetch('/api/driver/desktop', { method: 'POST', body: JSON.stringify({ runId }) }); if (!res.ok) await fail(res); },
     async quitDriver(action) { const res = await fetch('/api/driver/quit', { method: 'POST', body: JSON.stringify({ action }) }); if (!res.ok && res.status !== 409) await fail(res); },
     async drainDriver(on) { const res = await fetch('/api/driver/drain', { method: 'POST', body: JSON.stringify({ on }) }); if (!res.ok) await fail(res); },

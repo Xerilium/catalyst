@@ -79,7 +79,6 @@ Project Maintainer needs the queue to appear at once and stay current so that th
     - **FR:fresh.userdir.override** (P2): The Reactor folder MUST follow `REACTOR_DIR` when it is set; every test, and the mock runner of the web shell, MUST set it to a temp folder, so none writes a log or state to the real `~/.xe`
   - **FR:fresh.userdir.atomic** (P3): Host MUST write each state file beside it, then rename it in place, and retry the rename up to 5 times when another program holds the file
   - **FR:fresh.userdir.migrate** (P2): Host MUST move each file an earlier build kept in `.catalyst` of the home folder to its new place once, copy then remove, never over a file that is there, log each move, and leave a file whose `REACTOR_*_FILE` override is set
-  - ~~**FR:fresh.config.walk**~~: [deprecated: FR:fresh.config] Host MUST search from the app's own folder up to the root, never from the working folder
   - **FR:fresh.config.import** (P2): Host MUST copy the first `.xe/config/reactor.json` found from the app's own folder up (else `.catalyst/reactor.json` of the home folder) to the user-level file once when that file does not exist, never overwrite it, and never change or remove the original
   - **FR:fresh.config.user** (P2): Host MUST read and write only the user-level file; a project `.xe/config/reactor.json` is not looked up
   - **FR:fresh.config.path** (P2): Host MUST build every path with `node:path`, with no fixed separator and no `~`

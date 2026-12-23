@@ -215,12 +215,12 @@ export interface FooterColumn { name: string; repos: { repo: string; name: strin
 
 /**
  * The repo links of the footer: one column per collection, repo names alphabetical, each to its open PR list.
- * @req FR:reactor/board-page/open.footer.repos
- * @req FR:reactor/board-page/open.footer.repos.sort
- * @req FR:reactor/board-page/open.footer.repos.link
- * @req FR:reactor/board-page/open.footer.repos.wide
- * @req FR:reactor/board-page/open.footer.repos.known
- * @req FR:reactor/board-page/open.footer.repos.other
+ * @req FR:reactor/board-page/filter.scope.flyout
+ * @req FR:reactor/board-page/filter.scope.flyout
+ * @req FR:reactor/board-page/filter.scope.flyout
+ * @req FR:reactor/board-page/filter.scope.flyout
+ * @req FR:reactor/board-page/filter.scope.flyout
+ * @req FR:reactor/board-page/filter.scope.flyout
  */
 export function footerColumns(rows: QueueRow[], collections: string[] = [], known: { repo: string; collection: string }[] = []): FooterColumn[] {
   const collection = new Map<string, string>();
@@ -228,7 +228,7 @@ export function footerColumns(rows: QueueRow[], collections: string[] = [], know
   for (const r of rows) { for (const k of [...collection.keys()]) if (k.toLowerCase() === r.repo.toLowerCase()) collection.delete(k); collection.set(r.repo, r.collection); }
   const rank = (n: string) => { const i = collections.indexOf(n); return i < 0 ? collections.length : i; };
   const cols = [...new Set(collection.values())].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b)).map((name) => ({ name, repos: [...collection].filter(([, p]) => p === name).map(([repo]) => ({ repo, name: baseName(repo), url: PULLS(repo) })) }));
-  // The Other collection joins the column before it. @req FR:reactor/board-page/open.footer.repos.other
+  // The Other collection joins the column before it. @req FR:reactor/board-page/filter.scope.flyout
   const at = cols.findIndex((c) => c.name === OTHER);
   if (at > 0) { cols[at - 1] = { name: `${cols[at - 1]!.name} & other`, repos: [...cols[at - 1]!.repos, ...cols[at]!.repos] }; cols.splice(at, 1); }
   return cols.map((c) => { const repos = c.repos.sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()) || a.repo.localeCompare(b.repo)); return { name: c.name, repos, wide: repos.length > 8 }; });
@@ -238,7 +238,7 @@ const OTHER = 'Other';
 
 /**
  * The links of the Filtered row: each selected repo, narrowed to each selected milestone or to none.
- * @req FR:reactor/board-page/open.footer.filtered
+ * @req FR:reactor/board-page/filter.scope.flyout
  */
 export function filteredLinks(rows: QueueRow[], s: Sel): { repo: string; name: string; ms?: string; url: string }[] {
   if (!s.repos.length && !s.milestones.length) return [];

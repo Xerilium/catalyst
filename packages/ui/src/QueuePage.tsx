@@ -22,8 +22,8 @@ import { useDriver, type Driver } from './driver';
 import { gateOf } from './capacity';
 import { STALE_MS, TopBar } from './topbar';
 import { HandOffDialog } from './HandOff';
-import { AI_KINDS, AiGateContext, ParkedContext, parkedMap, rowChoices, type AiGate, BoardColumn, BoardRow, GroupSection, hasDetails, isWipGroup, isWipStale, type Open, type SavedFor } from './rows';
-import { usePane } from './paneDock';
+import { AI_KINDS, AiGateContext, ParkedContext, parkedMap, rowChoices, type AiGate, BoardColumn, BoardRow, GroupSection, hasDetails, isWipGroup, isWipStale, type Open, type SavedFor, type SelectProps } from './rows';
+import { usePane, type StripData } from './paneDock';
 import { S, ageText, actionName, flatTitle, limitText, shownText, snoozedTitle, stepText, t } from './strings';
 // The styles read Genesis `--gen-` values only.
 // @req FR:reactor/board-page/look.values.none
@@ -650,6 +650,10 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const tiles = list ? collectionTiles(rowsNow, sel, list.collections, list.firstRepos, icons) : [];
   const filtered = needsMe || sel.repos.length > 0 || sel.milestones.length > 0;
 
+  /** The action menu props of a row, shared by the row and the pane strip. */
+  const selectOf = (r: QueueRow, key: string): SelectProps => ({ kind: saved.actions[key]?.kind, labels: r.labelActions, flags: r.detail?.flags, busy: busy[key] ?? intents[key] ?? r.intents?.find((i) => i.status !== 'failed')?.kind as ActionKind | undefined, hasComment: saved.comments[key] !== undefined, open: menuKey === key, onOpen: (o) => setMenuKey(o ? key : null), onPick: (x) => pick(r, x), ...(talkRun(r) && host.talkToAgent ? { talk: () => { const run = talkRun(r)!; host.talkToAgent!(run.id).catch((e: unknown) => say({ text: e instanceof Error ? e.message : S.talkFail, key, error: true })); } } : {}) });
+  const stripOf = (r: QueueRow): StripData => ({ now: now(), saved: savedFor(rowKey(r), r), select: host.setAction ? selectOf(r, rowKey(r)) : undefined, open });
+
   /**
    * The top bar, then the rail and the body, in one frame with the pane. Every state keeps the bar, so the window stays draggable.
    * @req FR:reactor/board-page/look.native
@@ -675,7 +679,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       )}
       {!settingsOpen && host.setupCloud && <CloudSetupDialog host={host} onDone={() => driver?.refresh()} />}
     </div>,
-    setColumn, top, settingsOpen ? <SettingsView host={host} driver={driver} section={settingsSection} search={settingsSearch} onDone={closeSettings} onOpenPr={(url, o) => { closeSettings(); open(url, o); }} layout={layout} onLayout={(l) => patch({ layout: l })} /> : monitoringOpen && driver ? <MonitoringView driver={driver} rows={list?.rows} onDone={closeMonitoring} onSettings={openSettings} /> : undefined, side, railOn && rail.shown ? rail.width : 0,
+    setColumn, top, settingsOpen ? <SettingsView host={host} driver={driver} section={settingsSection} search={settingsSearch} onDone={closeSettings} onOpenPr={(url, o) => { closeSettings(); open(url, o); }} layout={layout} onLayout={(l) => patch({ layout: l })} /> : monitoringOpen && driver ? <MonitoringView driver={driver} rows={list?.rows} onDone={closeMonitoring} onSettings={openSettings} /> : undefined, side, railOn && rail.shown ? rail.width : 0, stripOf,
   )}</ReportContext.Provider>;
   // The expanded rail holds Notifications, Sweep, Feedback, and Settings; any other nav state moves them to the top bar. @req FR:reactor/board-page/nav.tools.top
   const toolsInRail = railOn && rail.shown;
@@ -713,7 +717,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
               viewed={v ? (upd && Date.parse(upd) > Date.parse(v) ? 'updated' : 'viewed') : undefined}
               onToggle={() => navPatch({ details: { ...ps.details, [key]: !ps.details?.[key] } })}
               saved={savedFor(key, r)}
-              select={host.setAction ? { kind: saved.actions[key]?.kind, labels: r.labelActions, flags: r.detail?.flags, busy: busy[key] ?? intents[key] ?? r.intents?.find((i) => i.status !== 'failed')?.kind as ActionKind | undefined, hasComment: saved.comments[key] !== undefined, open: menuKey === key, onOpen: (o) => setMenuKey(o ? key : null), onPick: (x) => pick(r, x), ...(talkRun(r) && host.talkToAgent ? { talk: () => { const run = talkRun(r)!; host.talkToAgent!(run.id).catch((e: unknown) => say({ text: e instanceof Error ? e.message : S.talkFail, key, error: true })); } } : {}) } : undefined}
+              select={host.setAction ? selectOf(r, key) : undefined}
               comment={host.setComment ? { draft: drafts[key], saved: saved.comments[key]?.text, focus: commentFocus === key, onDraft: (text) => setDraft(key, text, true), onSave: (text) => setComment(key, text.trim() || null, r), onClear: () => setComment(key, null), onCancel: () => setDraft(key, undefined) } : undefined} />
           );
         });

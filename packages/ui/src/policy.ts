@@ -166,7 +166,7 @@ export function moveToNewCollection(v: Values, repo: string, from: string, name 
   return { 'queue.collections': ser([...list, { name: newCollectionName(v, name), match: [repo] }]) };
 }
 
-/** Adds an owner or owner/repo entry to a collection's match rules only. @req FR:reactor/board-page/settings.structure.rules */
+/** Adds an owner or owner/repo entry to a collection's match rules only. @req FR:reactor/board-page/settings.includes */
 export function addMatch(v: Values, collection: string, token: string): Values {
   const list = parseCollections(v['queue.collections']);
   const next = placeSource(list, collection, token.trim());
@@ -255,7 +255,7 @@ function placeSource(list: Collection[], collection: string, src: string): Colle
 
 /**
  * Adds a source (owner or owner/repo) to queue.owners and to the collection that holds it.
- * @req FR:reactor/board-page/settings.structure.source
+ * @req FR:reactor/board-page/settings.includes.add
  */
 export function addSource(v: Values, collection: string, src: string): Values {
   const s = src.trim();
@@ -269,7 +269,7 @@ export function addSource(v: Values, collection: string, src: string): Values {
 
 /**
  * Removes a source from its collection and from queue.owners.
- * @req FR:reactor/board-page/settings.structure.source
+ * @req FR:reactor/board-page/settings.includes.add
  */
 export function removeSource(v: Values, collection: string, src: string): Values {
   const out: Values = setFlag(v, 'queue.owners', src, false);

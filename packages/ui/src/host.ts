@@ -50,7 +50,7 @@ export interface PmView { pm: Pm; from: 'repo' | 'owner' | 'default' }
 export interface RepoCatalyst { catalyst: boolean; version?: string; installBranch?: string; installPr?: { number: number; url: string; state: 'open' | 'merged' | 'closed'; listed?: boolean }; installUnknown?: boolean; /** The upgrade branch to the current version, while it is on GitHub. @req FR:reactor/app/host.catalyst.upgrade */ upgradeBranch?: string; /** The newest upgrade PR to the current version. */ upgradePr?: { number: number; url: string; state: 'open' | 'merged' | 'closed'; listed?: boolean; /** True when the PR has the Autopilot label; unknown when missing. */ autopilot?: boolean }; upgradeUnknown?: boolean }
 export interface CatalystView { current: string; repos: Record<string, RepoCatalyst>; reactor?: { latest: string; url: string } }
 
-/** The Sweep Manager: whether one runs, where it works, and the most workers. @req FR:reactor/app/host.manager */
+/** The Sweep Manager: whether one runs, where it works, and the most workers. @req FR:reactor/sweep-driver/run.worktree */
 export interface ManagerView { status: 'running' | 'idle' | 'not-found'; session?: string; sessionName?: string; pinned?: string; folder: string; defaultFolder: string; maxWorkers: number }
 
 /** What the page asks of the host. Nothing here merges or closes a PR. */
@@ -114,7 +114,7 @@ export interface QueueHost {
   /** Makes error details safe for a bug report: no personal paths, names, or emails, and no secrets. @req FR:reactor/board-page/error.report.anon */
   anonymize?(text: string): Promise<string>;
   createIssue?(issue: { title: string; body: string }): Promise<{ number: number; url: string }>;
-  /** The app version, when the shell has one. @req FR:reactor/app/host.bridge.version */
+  /** The app version, when the shell has one. @req FR:reactor/app/host.version */
   version?: string;
   /** Opens the About panel, when the shell has one. */
   about?(): void;
@@ -126,9 +126,9 @@ export interface QueueHost {
   catalyst?(repos: string[]): Promise<CatalystView>;
   /** Reads one repo again: its Catalyst config, install branch, and install PR. @req FR:reactor/app/host.catalyst.refresh */
   refreshCatalyst?(repo: string): Promise<RepoCatalyst>;
-  /** The Sweep Manager now. @req FR:reactor/app/host.manager */
+  /** The Sweep Manager now. @req FR:reactor/sweep-driver/run.worktree */
   manager?(): Promise<ManagerView>;
-  /** Starts the Sweep Manager; the page asks the owner first. @req FR:reactor/app/host.manager.start */
+  /** Starts the Sweep Manager; the page asks the owner first. @req FR:reactor/sweep-driver/run.worktree */
   startManager?(): Promise<ManagerView>;
   /** The commands and skills the owner has, with their source, and those of each named repo. @req FR:reactor/app/host.commands */
   commands?(repos: string[]): Promise<CommandsView>;

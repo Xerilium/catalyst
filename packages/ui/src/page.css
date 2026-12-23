@@ -778,3 +778,8 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-nextq li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rx-people { margin: 8px 0 0; padding: 0; list-style: none; max-height: 240px; overflow: auto; }
 .rx-person { width: 100%; justify-content: flex-start; gap: var(--gen-space-s); }
+
+/* The PR strip under the toolbar: the row's details and its action menu. */
+.rx-pstrip { display: flex; align-items: flex-start; gap: var(--gen-space-s); padding: var(--gen-space-xs) var(--gen-space-s); max-height: 40%; overflow: auto; border-top: 1px solid var(--gen-color-surface-stroke); background: var(--gen-color-surface-1); }
+.rx-pstrip .rx-dt { flex: 1 1 0; min-width: 0; margin-inline-start: 0; padding: 0; }
+.rx-pstripa { flex: none; }

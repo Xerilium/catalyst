@@ -253,7 +253,7 @@ describe('top bar', () => {
   });
   /**
    * @req FR:reactor/board-page/look.header.nav
-   * @req FR:reactor/board-page/look.titlebar.toggle
+   * @req FR:reactor/board-page/look.header.nav
    */
   it('holds the nav toggle in the nav header while the nav shows, expanded or collapsed, and at the start of the list header while it is hidden', async () => {
     await show(shell());
@@ -308,7 +308,7 @@ describe('top bar', () => {
     expect(screen.queryByRole('button', { name: /^Run/ })).toBeNull();
     expect(screen.getByRole('button', { name: 'Refresh' }).textContent).toBe('Refresh list');
   });
-  /** @req FR:reactor/board-page/state.age.place */
+  /** @req FR:reactor/board-page/look.header.list.age */
   it('shows the as-of age beside Refresh only when the queue is over 10 minutes old', async () => {
     const r = rig(rows);
     render(<QueuePage host={r.h} now={() => NOW + 11 * 60_000} />);

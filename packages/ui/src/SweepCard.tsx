@@ -103,7 +103,7 @@ type Health = 'running' | 'waiting' | 'paused' | 'off' | 'busy' | 'fail';
  * @req FR:reactor/sweep-driver/settings.card.live
  * @req FR:reactor/sweep-driver/cloud.settings
  * @req FR:reactor/sweep-driver/why.card.paused
- * @req FR:reactor/sweep-driver/breaker.page.blocked
+ * @req FR:reactor/sweep-driver/breaker.resume
  */
 /** Turns Auto-sweep on after the check passes, or off; keeps the first fix when the check fails. */
 function useTurn(host: QueueHost, driver: Driver | undefined, save: Save) {

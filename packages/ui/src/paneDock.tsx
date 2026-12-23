@@ -5,13 +5,14 @@
 import { PrimaryToggle } from './toggles';
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKey, type PointerEvent, type ReactNode } from 'react';
 import type { PageState, QueueRow } from '@xerilium/catalyst-queue/schema';
-import { PanelRight24Regular, ArrowClockwise24Regular, ArrowLeft24Regular, ArrowRight24Regular, Bot24Regular, Broom24Regular, Button, ClipboardTaskListLtr24Regular, PortalMountNodeProvider, Dismiss16Regular, Input, LockClosed16Regular, MoreHorizontal24Regular, Open16Regular, Open24Regular, ProgressBar, Spinner, ToggleButton } from './genesis';
+import { PanelRight24Regular, ArrowClockwise24Regular, ArrowLeft24Regular, ArrowRight24Regular, Bot24Regular, Broom24Regular, Button, ChevronDown16Regular, ChevronRight16Regular, ClipboardTaskListLtr24Regular, PortalMountNodeProvider, Dismiss16Regular, Input, LockClosed16Regular, MoreHorizontal24Regular, Open16Regular, Open24Regular, ProgressBar, Spinner, ToggleButton } from './genesis';
 import type { QueueHost } from './host';
 import type { Platform } from './platform';
 import { DEFAULT_COLLECTION_ICON, RepoIcon } from './icons';
 import { crumbOf, chipOf, paneKey, paneReserve, paneLayout, prKeyOf, stepWidth, toolbarState, type PaneCommand, type PaneEvent, type PaneNotice, type PaneState, type OpenOptions } from './pane';
 import { repoName, rowKey } from './board';
 import { FlyoutRoot } from './flyout';
+import { ActionMenu, Details, type SavedFor, type SelectProps } from './rows';
 import { S, t } from './strings';
 
 type SavedPane = NonNullable<PageState['pane']>;
@@ -43,7 +44,12 @@ interface PaneInput {
   onFilter?: (repos: string[]) => void;
   /** The Sweep, Autopilot, and live test commands of the toolbar act on the PR shown. @req FR:reactor/app/pane.toolbar.commands */
   onAct?: (row: QueueRow, kind: string) => void;
+  /** The detail and the action menu of a listed PR, for the strip under the toolbar. A PR that is not listed has no strip. */
+  strip?: (row: QueueRow) => StripData;
 }
+
+/** What the strip shows for a row: the host's own saved state and menu props, so the strip and the row share one menu. */
+export interface StripData { now: number; saved: SavedFor; select?: SelectProps; open: (url: string) => void }
 
 /**
  * The pane's state and the page around it. Without a shell pane, a link goes straight to the host.
@@ -176,12 +182,13 @@ export function usePane({ host, saved, save, ready, rows, next, reserve = 0, hid
 
   const current = rows.find((r) => r.url === prAddress) ?? rows.find((r) => prKeyOf(r.url) === prKeyOf(prAddress));
   const stateKind = state.notice;
-  const dock = pane && open ? (
+  /** The dock is built in `wrap`, where the page has its strip data. */
+  const mkDock = (strip?: PaneInput['strip']) => pane && open ? (
     <>
       {layout.mode === 'overlay' && <div className="rx-scrim" data-testid="pane-scrim" onClick={close} />}
       <aside className="rx-dock" data-testid="pane-dock" data-mode={layout.mode} style={{ width: layout.width }}>
         <Divider win={win} reserve={reserve} width={layout.width} onWidth={(w) => patch({ width: w })} />
-        <Toolbar state={{ ...state, url: state.url || url }} address={prAddress} row={current} repos={current ? [...new Set(rows.filter((r) => r.collection === current.collection).map((r) => r.repo))] : []} icons={icons} onFilter={onFilter} pane={pane.command} onAct={onAct} toggle={() => { pane.command({ type: 'close' }); patch({ open: false }); }} />
+        <Toolbar state={{ ...state, url: state.url || url }} address={prAddress} row={current} repos={current ? [...new Set(rows.filter((r) => r.collection === current.collection).map((r) => r.repo))] : []} icons={icons} onFilter={onFilter} pane={pane.command} onAct={onAct} strip={current && strip ? { data: strip(current), open: !!saved.strip, toggle: () => patch({ strip: !saved.strip }) } : undefined} toggle={() => { pane.command({ type: 'close' }); patch({ open: false }); }} />
         {finding && <Find onFind={(text, forward) => pane.command({ type: 'find', text, forward })} onDone={() => { pane.command({ type: 'find', text: '' }); setFinding(false); }} />}
         {notice && <Notice notice={notice} onAllow={(h) => { pane.command({ type: 'allow', host: h }); if (!(savedRef.current.hosts ?? []).includes(h)) patch({ hosts: [...(savedRef.current.hosts ?? []), h] }); }} onRetry={() => pane.command({ type: 'reload' })} onBrowser={() => host.open(url, { external: true })} onDismiss={() => setDismissed(noticeId)} />}
         <div className="rx-slot" ref={slot}>
@@ -194,6 +201,7 @@ export function usePane({ host, saved, save, ready, rows, next, reserve = 0, hid
       </aside>
     </>
   ) : null;
+  const docked = !!pane && open;
 
   /**
    * The top bar spans the window above the board and the pane. Every layer opens beside the pane, never over it: Fluent popovers, menus,
@@ -204,15 +212,15 @@ export function usePane({ host, saved, save, ready, rows, next, reserve = 0, hid
    * @req FR:reactor/app/pane.layer.region
    */
   const reserved = paneReserve({ open: !!pane && open, hidden, width: layout.width });
-  const wrap = (page: ReactNode, ref?: (el: HTMLElement | null) => void, top?: ReactNode, over?: ReactNode, side?: ReactNode, railW = 0) => (
-    <div className="rx-shell" data-dock={(!!dock && !hidden) || undefined} style={{ '--rx-pane-w': `${reserved}px`, '--rx-rail-w': `${railW}px` } as CSSProperties}>
+  const wrap = (page: ReactNode, ref?: (el: HTMLElement | null) => void, top?: ReactNode, over?: ReactNode, side?: ReactNode, railW = 0, strip?: PaneInput['strip']) => (
+    <div className="rx-shell" data-dock={(docked && !hidden) || undefined} style={{ '--rx-pane-w': `${reserved}px`, '--rx-rail-w': `${railW}px` } as CSSProperties}>
       {/* The page waits one commit for the layer, so no portal opens on the body before it exists. */}
       {layer && <PortalMountNodeProvider value={layer}>
         <FlyoutRoot value={flyRoot}>
           <div className="rx-main">
             {side}
             <div className="rx-work">
-              <div className="rx-split" data-mode={pane ? layout.mode : 'solo'} data-hidden={hidden || undefined}><div className="rx-bcol">{!hidden && top}<div className="rx-board" ref={ref}>{page}</div></div>{dock}</div>
+              <div className="rx-split" data-mode={pane ? layout.mode : 'solo'} data-hidden={hidden || undefined}><div className="rx-bcol">{!hidden && top}<div className="rx-board" ref={ref}>{page}</div></div>{mkDock(strip)}</div>
               {hidden && over && <div className="rx-over">{top}<div className="rx-obody">{over}</div></div>}
               <div className="rx-flyroot" ref={setFlyRoot} data-testid="flyout-root" />
             </div>
@@ -317,8 +325,9 @@ function TestDetails({ row, onAct }: { row: QueueRow; onAct?: (row: QueueRow, ki
  * @req FR:reactor/app/pane.toolbar.loading
  * @req FR:reactor/app/pane.toolbar.commands
  * @req FR:reactor/app/pane.test.details
+ * The PR strip is a spike: no requirement yet.
  */
-function Toolbar({ state, address, row, repos, icons, onFilter, pane, onAct, toggle }: { state: PaneState; /** The PR the header names, on either tab. */ address: string; row?: QueueRow; /** Every repo of the row's collection. */ repos: string[]; icons?: Record<string, string>; onFilter?: (repos: string[]) => void; pane: (c: PaneCommand) => void; onAct?: (row: QueueRow, kind: string) => void; /** The pane toggle, at the end of the first row. */ toggle: () => void }) {
+function Toolbar({ state, address, row, repos, icons, onFilter, pane, onAct, toggle, strip }: { state: PaneState; /** The PR strip: absent when the PR is not listed. */ strip?: { data: StripData; open: boolean; toggle: () => void }; /** The PR the header names, on either tab. */ address: string; row?: QueueRow; /** Every repo of the row's collection. */ repos: string[]; icons?: Record<string, string>; onFilter?: (repos: string[]) => void; pane: (c: PaneCommand) => void; onAct?: (row: QueueRow, kind: string) => void; /** The pane toggle, at the end of the first row. */ toggle: () => void }) {
   const s = toolbarState(state);
   const pr = address;
   const crumb = crumbOf(pr, state.tabs?.active === 'server' ? '' : state.title);
@@ -360,9 +369,16 @@ function Toolbar({ state, address, row, repos, icons, onFilter, pane, onAct, tog
         <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.paneReload} title={S.paneReload} icon={<ArrowClockwise24Regular />} onClick={() => pane({ type: 'reload' })} />
         <AddressBar url={state.url ?? ""} label={S.paneAddress} onGo={(u) => pane({ type: 'go', url: u })} loading={s.reload === 'stop'} onStop={() => pane({ type: 'stop' })} />
         <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.paneExternal} icon={<Open24Regular />} onClick={() => pane({ type: 'external' })} />
-        <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.paneMore} aria-haspopup="menu" icon={<MoreHorizontal24Regular />}
-          onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); pane({ type: 'menu', x: Math.round(r.left), y: Math.round(r.bottom) }); }} />
+        {strip && <Button size="small" appearance="subtle" className="rx-tbb" aria-label={strip.open ? S.paneStripHide : S.paneStripShow} title={strip.open ? S.paneStripHide : S.paneStripShow} aria-expanded={strip.open} icon={strip.open ? <ChevronDown16Regular /> : <ChevronRight16Regular />} onClick={strip.toggle} />}
+        {!strip?.open && <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.paneMore} aria-haspopup="menu" icon={<MoreHorizontal24Regular />}
+          onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); pane({ type: 'menu', x: Math.round(r.left), y: Math.round(r.bottom) }); }} />}
       </div>
+      {strip?.open && row && (
+        <div className="rx-pstrip" role="region" aria-label={S.paneStrip}>
+          <Details row={row} group={row.group ?? "fit"} now={strip.data.now} saved={strip.data.saved} open={strip.data.open} />
+          {strip.data.select && <div className="rx-pstripa"><ActionMenu {...strip.data.select} own={row.detail?.mine ?? !row.detail?.author} applied={row.detail?.applied} canRequest={row.group === 'review'} pinned={!!row.detail?.pinned} draft={!!row.detail?.draft} /></div>}
+        </div>
+      )}
       {s.bar && <ProgressBar className="rx-load" thickness="medium" />}
     </div>
   );

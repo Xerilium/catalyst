@@ -253,7 +253,7 @@ describe('icons', () => {
   const open = async (user: User, repo = 'acme/web') => { await user.click(within(rowOf(repo)).getByRole('button', { name: /^Icon for/ })); return screen.findByRole('dialog', { name: 'Choose an icon' }); };
   /**
    * @req FR:reactor/board-page/settings.repos.icon
-   * @req FR:reactor/board-page/settings.repos.icon.all
+   * @req FR:reactor/board-page/settings.repos.icon.set
    */
   it('offers the whole emoji set in categories with a tab each, searches it, and saves the pick in queue.emoji', async () => {
     const user = userEvent.setup();

@@ -40,7 +40,7 @@ describe('policy edits', () => {
     expect(removeRepo({ 'queue.owners': 'acme' }, 'acme/app')).toBeNull();
   });
   /**
-   * @req FR:reactor/board-page/settings.structure.source
+   * @req FR:reactor/board-page/settings.includes.add
    */
   it('adds and removes an owner in queue.owners', () => {
     expect(addOwner({}, ' acme ')).toEqual({ 'queue.owners': 'acme' });
@@ -143,7 +143,7 @@ describe('structure', () => {
     expect(removeCollection(v.values, 'Tools')).toEqual({ 'queue.collections': 'Core=acme' });
     expect(removeCollection(v.values, 'gamma')).toEqual({});
   });
-  /** @req FR:reactor/board-page/settings.structure.source */
+  /** @req FR:reactor/board-page/settings.includes.add */
   it('adds a source to queue.owners and to its collection, and removes it from both', () => {
     expect(addSource(v.values, 'Core', 'delta')).toEqual({ 'queue.owners': 'acme,beta/lib,gamma,delta', 'queue.collections': 'Core=acme|delta;Tools=beta' });
     expect(addSource(v.values, 'gamma', 'delta/x')).toEqual({ 'queue.owners': 'acme,beta/lib,gamma,delta/x', 'queue.collections': 'Core=acme;Tools=beta;gamma=gamma|delta/x' });
@@ -193,7 +193,7 @@ describe('v2 structure', () => {
     expect(moved.find((p) => p.name === 'Tools')!.repos.map((r) => r.repo)).toContain('acme/app');
     expect(moved.find((p) => p.name === 'Core')!.repos.map((r) => r.repo)).not.toContain('acme/app');
   });
-  /** @req FR:reactor/board-page/settings.structure.rules */
+  /** @req FR:reactor/board-page/settings.includes */
   it('edits the match rules of a collection without touching queue.owners', () => {
     expect(addMatch(v.values, 'Core', 'gamma/x')).toEqual({ 'queue.collections': 'Core=acme|gamma/x;Tools=beta' });
     expect(removeMatch(v.values, 'Core', 'ACME')).toEqual({ 'queue.collections': 'Core=;Tools=beta' });
