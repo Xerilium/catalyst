@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { GroupId, QueueRow } from '../src/schema';
-import { effortOf, focusKey, focusQueue, tierOf, timeLeft, unblockOf, whyLine, waitsOnOwner } from '../src/focus';
+import { effortOf, focusKey, focusQueue, resumeFocus, RESUME_MS, tierOf, timeLeft, unblockOf, whyLine, waitsOnOwner } from '../src/focus';
+import type { FocusSaved } from '../src/schema';
 
 const NOW = Date.parse('2026-12-20T12:00:00Z');
 const DAY = 86_400_000;
@@ -141,6 +142,12 @@ describe('modes', () => {
     expect(q.map((c) => c.minutes)).toEqual([1, 2, 3]);
     expect(q.reduce((n, c) => n + c.minutes, 0)).toBeLessThanOrEqual(6);
   });
+  // @req FR:reactor/focus/batch.box.used
+  it('counts the effort of the done cards against the box', () => {
+    const q = focusQueue(rs, { now: NOW, mode: 'box', boxMinutes: 6, usedMin: 3 });
+    expect(q.map((c) => c.minutes)).toEqual([1, 2]);
+    expect(focusQueue(rs, { now: NOW, mode: 'box', boxMinutes: 6, usedMin: 6 })).toEqual([]);
+  });
   // @req FR:reactor/focus/batch.rest
   it('counts the cards a mode leaves out as the rest', () => {
     expect(focusQueue(rs, { now: NOW, mode: 'quick' }).length + 3).toBe(5);
@@ -170,5 +177,26 @@ describe('speed', () => {
     const t = Date.now();
     focusQueue(rs, { now: NOW });
     expect(Date.now() - t).toBeLessThan(200);
+  });
+});
+
+// @req FR:reactor/focus/enter.resume
+describe('resume', () => {
+  const saved = (o: Partial<FocusSaved> = {}): FocusSaved => ({ on: true, mode: 'all', current: 'a/r#1', skipped: ['a/r#2'], snoozed: [], done: [], pinned: [], usedMin: 0, startedAt: new Date(NOW).toISOString(), spentMs: 0, savedAt: new Date(NOW).toISOString(), ...o });
+  // @req FR:reactor/focus/enter.resume.card
+  it('keeps the saved walkthrough for the same scope', () => {
+    expect(resumeFocus(saved(), undefined, NOW + 1000)?.current).toBe('a/r#1');
+    expect(resumeFocus(saved({ scope: { group: 'decision' } }), { group: 'decision' }, NOW)?.skipped).toEqual(['a/r#2']);
+  });
+  // @req FR:reactor/focus/enter.resume.scope
+  it('drops a walkthrough of another scope', () => {
+    expect(resumeFocus(saved({ scope: { group: 'decision' } }), { group: 'approval' }, NOW)).toBeUndefined();
+    expect(resumeFocus(saved(), { group: 'approval' }, NOW)).toBeUndefined();
+    expect(resumeFocus(saved({ scope: { keys: ['a/r#1', 'a/r#2'] } }), { keys: ['a/r#2', 'a/r#1'] }, NOW)).toBeDefined();
+  });
+  // @req FR:reactor/focus/enter.resume.expire
+  it('drops a walkthrough idle for 12 hours', () => {
+    expect(resumeFocus(saved(), undefined, NOW + RESUME_MS)).toBeDefined();
+    expect(resumeFocus(saved(), undefined, NOW + RESUME_MS + 1)).toBeUndefined();
   });
 });

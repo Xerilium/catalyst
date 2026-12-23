@@ -3,8 +3,8 @@
  * @req FR:reactor/focus/enter.@page
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { ActionKind, QueueRow } from '@xerilium/catalyst-queue/schema';
-import { focusKey, focusQueue, timeLeft, MAX_PINNED, type FocusMode } from '@xerilium/catalyst-queue/focus';
+import type { ActionKind, FocusSaved, FocusScope, QueueRow } from '@xerilium/catalyst-queue/schema';
+import { focusKey, focusQueue, timeLeft, waitsOnOwner, MAX_PINNED, type FocusMode } from '@xerilium/catalyst-queue/focus';
 import { Button } from '../genesis';
 import { Callout } from '../callout';
 import { DecisionInterview, type InterviewItem } from '../interview';
@@ -17,8 +17,10 @@ import './focus.css';
 /** How long an action waits before the host gets it. @req FR:reactor/focus/undo.hold */
 export const HOLD_MS = 8000;
 const MAX_HELD = 5;
+/** The time `Add more time` adds to a box. */
+const MORE_MINUTES = 15;
 
-interface Held { key: string; row: QueueRow; label: string; kind: ActionKind; timer: ReturnType<typeof setTimeout>; at: number }
+interface Held { key: string; row: QueueRow; label: string; kind: ActionKind; timer: ReturnType<typeof setTimeout>; at: number; mins: number }
 
 export interface FocusProps {
   /** The rows in scope: the board's selection, or the group or PRs the owner picked. */
@@ -34,66 +36,83 @@ export interface FocusProps {
   onExit: (last?: QueueRow) => void;
   onClearScope?: () => void;
   mode?: FocusMode; boxMinutes?: number;
+  /** The walkthrough to continue: the saved state of the same scope. @req FR:reactor/focus/enter.resume.card */
+  saved?: FocusSaved;
+  /** What the walkthrough covers, saved with it. @req FR:reactor/focus/enter.resume.scope */
+  scopeOf?: FocusScope;
+  /** Gets the state of the walkthrough each time it changes. @req FR:reactor/focus/enter.resume */
+  onSave?: (s: FocusSaved) => void;
   /** Asks the AI of a PR to restate its question as a block. @req FR:reactor/decisions/legacy.confidence */
   onRestate?: (r: QueueRow) => void;
 }
 
 const word = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-export function FocusView({ rows, now, scope, item, open, act, onShow, onExit, onClearScope, mode: mode0 = 'all', boxMinutes: box0, onRestate }: FocusProps) {
+export function FocusView({ rows, now, scope, item, open, act, onShow, onExit, onClearScope, mode: mode0 = 'all', boxMinutes: box0, saved, scopeOf, onSave, onRestate }: FocusProps) {
   const [mode, setMode] = useState<FocusMode>(mode0);
   const [boxMinutes, setBox] = useState<number | undefined>(box0);
-  const [done, setDone] = useState<string[]>([]);
-  const [skipped, setSkipped] = useState<string[]>([]);
-  const [snoozed, setSnoozed] = useState<string[]>([]);
-  const [pinned, setPinned] = useState<string[]>([]);
-  const [next, setNext] = useState<string | undefined>();
+  const [done, setDone] = useState<string[]>(saved?.done ?? []);
+  const [skipped, setSkipped] = useState<string[]>(saved?.skipped ?? []);
+  const [snoozed, setSnoozed] = useState<string[]>(saved?.snoozed ?? []);
+  const [pinned, setPinned] = useState<string[]>(saved?.pinned ?? []);
+  const [used, setUsed] = useState(saved?.usedMin ?? 0);
   const [held, setHeld] = useState<Held[]>([]);
   const [msg, setMsg] = useState('');
   const [why, setWhy] = useState(false);
-  const [started] = useState(() => Date.now());
-  const [spent, setSpent] = useState(0);
+  const startedAt = useRef(saved?.startedAt ?? new Date(now).toISOString());
+  const spentBase = useRef(saved?.spentMs ?? 0);
+  const since = useRef(Date.now());
+  const [spent, setSpent] = useState(spentBase.current);
   const root = useRef<HTMLDivElement>(null);
   const heldRef = useRef<Held[]>([]);
   heldRef.current = held;
   const seen = useRef(new Map<string, QueueRow>());
+  const saveRef = useRef(onSave);
+  saveRef.current = onSave;
 
   // The order is built here and when the owner moves on, never behind them. @req FR:reactor/focus/order.stable
-  const opts = { now, mode, ...(boxMinutes ? { boxMinutes } : {}), pinned, skipped, done, snoozed };
-  const [order, setOrder] = useState<string[]>(() => focusQueue(rows, opts).map((c) => c.key));
-  const [cur, setCur] = useState(0);
-  const live = useMemo(() => focusQueue(rows, opts), [rows, mode, boxMinutes, pinned, skipped, done, snoozed]); // eslint-disable-line react-hooks/exhaustive-deps
+  const opts = { now, mode, ...(boxMinutes ? { boxMinutes } : {}), pinned, skipped, done, snoozed, usedMin: used };
+  const [init] = useState(() => {
+    const keys = focusQueue(rows, opts).map((c) => c.key);
+    // A saved card that no longer waits on the owner drops out, so the walk continues at the next card. @req FR:reactor/focus/enter.resume.stale
+    return { keys, at: Math.max(0, saved?.current ? keys.indexOf(saved.current) : -1) };
+  });
+  const [order, setOrder] = useState<string[]>(init.keys);
+  const [cur, setCur] = useState(init.at);
+  const live = useMemo(() => focusQueue(rows, opts), [rows, mode, boxMinutes, pinned, skipped, done, snoozed, used]); // eslint-disable-line react-hooks/exhaustive-deps
   for (const r of rows) seen.current.set(focusKey(r), r);
   const byKey = new Map(live.map((c) => [c.key, c] as const));
   const fresh = live.filter((c) => !order.includes(c.key) && !done.includes(c.key));
-  const rebuild = (o: typeof opts & { current?: string; next?: string }) => { const q = focusQueue(rows, o); setOrder(q.map((c) => c.key)); return q; };
+  const rebuild = (o: typeof opts) => { const q = focusQueue(rows, o); setOrder(q.map((c) => c.key)); return q; };
 
   const key = order[cur];
   const card = key ? byKey.get(key) : undefined;
   const row = key ? byKey.get(key)?.row ?? seen.current.get(key) : undefined;
   const gone = !!key && !byKey.has(key) && !done.includes(key);
   useEffect(() => { onShow(row); }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { const id = setInterval(() => setSpent(Date.now() - started), 1000); return () => clearInterval(id); }, [started]);
+  useEffect(() => { const id = setInterval(() => setSpent(spentBase.current + Date.now() - since.current), 1000); return () => clearInterval(id); }, []);
   // The keyboard focus moves to the primary button of a new card. @req FR:reactor/focus/a11y.focus
-  useEffect(() => { root.current?.querySelector<HTMLElement>('[data-primary]')?.focus(); }, [key]);
+  useEffect(() => { root.current?.querySelector<HTMLElement>('[data-primary]')?.focus(); }, [key, mode, boxMinutes]);
   // Held actions go out when Focus ends. @req FR:reactor/focus/undo.hold.send
   useEffect(() => () => { for (const h of heldRef.current) { clearTimeout(h.timer); void act(h.row, h.kind); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const advance = (extra: Partial<{ done: string[]; skipped: string[]; snoozed: string[] }> = {}) => {
-    const q = rebuild({ ...opts, ...extra, current: undefined, next: undefined });
-    setNext(undefined);
+  const advance = (extra: Partial<typeof opts> = {}) => {
+    const q = rebuild({ ...opts, ...extra });
     setCur(0);
     return q;
   };
   const hold = (r: QueueRow, kind: ActionKind, label: string) => {
     const k = focusKey(r);
-    const send = () => { setHeld((h) => h.filter((x) => x.key !== k)); Promise.resolve(act(r, kind)).catch((e) => { setDone((d) => d.filter((x) => x !== k)); setMsg(String(e instanceof Error ? e.message : e)); }); };
+    // A snooze moves the PR out of the walkthrough, but costs no effort of the owner.
+    const mins = kind === 'snooze' ? 0 : byKey.get(k)?.minutes ?? 0;
+    const send = () => { setHeld((h) => h.filter((x) => x.key !== k)); Promise.resolve(act(r, kind)).catch((e) => { setDone((d) => d.filter((x) => x !== k)); setUsed((u) => Math.max(0, u - mins)); setMsg(String(e instanceof Error ? e.message : e)); }); };
     const timer = setTimeout(send, HOLD_MS);
-    setHeld((h) => [...h.slice(-(MAX_HELD - 1)), { key: k, row: r, label, kind, timer, at: Date.now() }]);
+    setHeld((h) => [...h.slice(-(MAX_HELD - 1)), { key: k, row: r, label, kind, timer, at: Date.now(), mins }]);
     const nextDone = [...done, k];
     setDone(nextDone);
+    setUsed(used + mins);
     setMsg('');
-    advance({ done: nextDone });
+    advance({ done: nextDone, usedMin: used + mins });
   };
   const undo = () => {
     const h = heldRef.current.at(-1);
@@ -102,25 +121,35 @@ export function FocusView({ rows, now, scope, item, open, act, onShow, onExit, o
     setHeld((x) => x.filter((y) => y !== h));
     const d = done.filter((x) => x !== h.key);
     setDone(d);
-    const q = focusQueue(rows, { ...opts, done: d });
-    const at = q.findIndex((c) => c.key === h.key);
+    setUsed(Math.max(0, used - h.mins));
+    setSnoozed((s) => s.filter((x) => x !== h.key));
+    const q = focusQueue(rows, { ...opts, done: d, usedMin: Math.max(0, used - h.mins) });
     setOrder([h.key, ...q.map((c) => c.key).filter((k) => k !== h.key)]);
     setCur(0);
-    void at;
   };
-  const sendNow = () => { for (const h of heldRef.current) { clearTimeout(h.timer); void act(h.row, h.kind); } setHeld([]); };
+  const sendNow = () => { const all = heldRef.current; heldRef.current = []; for (const h of all) { clearTimeout(h.timer); void act(h.row, h.kind); } setHeld([]); };
   const skip = () => { if (!key) return; const s = [...skipped, key]; setSkipped(s); advance({ skipped: s }); };
   const later = () => { if (!row || !key) return; const s = [...snoozed, key]; setSnoozed(s); hold(row, 'snooze', 'Later'); };
   const move = (d: number) => setCur((c) => Math.max(0, Math.min(order.length - 1, c + d)));
   const run = (a: CardAction) => {
     if (!row) return;
-    if (a.run === 'review') { open(row.url, { external: true }); const s = [...skipped]; void s; return; }
+    if (a.run === 'review') { open(row.url, { external: true }); return; }
     if (a.run === 'answer') return;
     hold(row, a.kind!, a.label);
   };
-  const doNext = () => { if (key && cur === 0 && order.length > 1) return; };
-  void doNext;
   const pin = () => { if (!key) return; const p = pinned.includes(key) ? pinned.filter((x) => x !== key) : [...pinned, key].slice(-MAX_PINNED); setPinned(p); rebuild({ ...opts, pinned: p }); setCur(0); };
+  /** Folds the added PRs in at their scored place; the card on screen stays. @req FR:reactor/focus/queue.live.fold */
+  const fold = () => { const q = focusQueue(rows, opts).map((c) => c.key); setOrder(key ? [key, ...q.filter((k) => k !== key)] : q); setCur(0); };
+  /** @req FR:reactor/focus/enter.resume.clear */
+  const startOver = () => {
+    const o = { now, mode, ...(boxMinutes ? { boxMinutes } : {}) };
+    setSkipped([]); setSnoozed([]); setDone([]); setPinned([]); setUsed(0); setMsg('');
+    spentBase.current = 0; since.current = Date.now(); setSpent(0); startedAt.current = new Date(now).toISOString();
+    setOrder(focusQueue(rows, o).map((c) => c.key));
+    setCur(0);
+  };
+  /** @req FR:reactor/focus/batch.box.over */
+  const moreTime = () => { const m = (boxMinutes ?? 0) + MORE_MINUTES; setBox(m); setOrder(focusQueue(rows, { ...opts, boxMinutes: m }).map((c) => c.key)); setCur(0); };
 
   const q = key ? item(row!) : undefined;
   const { primary, alternatives } = row ? cardActions(row, !!q) : { primary: undefined, alternatives: [] };
@@ -131,7 +160,8 @@ export function FocusView({ rows, now, scope, item, open, act, onShow, onExit, o
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const el = e.target as HTMLElement | null;
       if (el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable)) return;
-      if (e.key === 'Escape') { e.preventDefault(); sendNow(); onExit(row); return; }
+      // Esc closes the popover first, then leaves. @req FR:reactor/focus/keys.exit
+      if (e.key === 'Escape') { e.preventDefault(); if (why) { setWhy(false); return; } sendNow(); onExit(row); return; }
       if (el?.closest('.rx-iv') && /^([1-9]|Enter|Arrow.*)$/.test(e.key)) return;
       // A focused button runs its own click on Enter.
       if (e.key === 'Enter' && el?.tagName === 'BUTTON') return;
@@ -153,8 +183,21 @@ export function FocusView({ rows, now, scope, item, open, act, onShow, onExit, o
 
   const left = timeLeft(live.filter((c) => !skipped.includes(c.key)), 0);
   const total = order.length + done.length;
-  const empty = live.length === 0 && order.length === 0;
+  const waiting = rows.some(waitsOnOwner);
+  const empty = !waiting && order.length === 0;
   const finished = !card && !gone && !row;
+  const more = mode === 'box' && finished && focusQueue(rows, { ...opts, mode: 'all' }).length > 0;
+  const doneMin = Math.round(spent / 60000);
+
+  // The walkthrough is saved at each change; a finished one starts clean next time. @req FR:reactor/focus/enter.resume
+  useEffect(() => {
+    const at = new Date(now).toISOString();
+    const choice = { mode, ...(boxMinutes ? { boxMinutes } : {}) };
+    if (finished || empty) saveRef.current?.({ on: false, ...choice, skipped: [], snoozed: [], done: [], pinned: [], usedMin: 0, startedAt: at, spentMs: 0, savedAt: at });
+    else saveRef.current?.({ on: true, ...(scopeOf ? { scope: scopeOf } : {}), ...choice, ...(key ? { current: key } : {}), skipped, snoozed, done, pinned, usedMin: used, startedAt: startedAt.current, spentMs: spentBase.current + Date.now() - since.current, savedAt: at });
+  }, [key, mode, boxMinutes, skipped, snoozed, done, pinned, used, finished, empty]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A closing page sends the held actions at once. @req FR:reactor/focus/undo.hold.send
+  useEffect(() => { const bye = () => sendNow(); window.addEventListener('pagehide', bye); return () => window.removeEventListener('pagehide', bye); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="rx-focus" ref={root} role="region" aria-label={S.focusTitle}>
@@ -162,13 +205,14 @@ export function FocusView({ rows, now, scope, item, open, act, onShow, onExit, o
         <h2>{S.focusTitle}</h2>
         {scope && <span className="rx-fo-scope">{scope}{onClearScope && <Button size="small" appearance="subtle" onClick={onClearScope}>{S.focusClear}</Button>}</span>}
         <span className="rx-fo-prog" role="status">{finished ? '' : t('focusProgress', { n: Math.min(done.length + cur + 1, total), total, m: left })}</span>
-        {fresh.length > 0 && <Button size="small" appearance="secondary" className="rx-fo-new" onClick={() => { rebuild(opts); setCur(0); }}>{t('focusNew', { n: fresh.length })}</Button>}
+        {fresh.length > 0 && <Button size="small" appearance="secondary" className="rx-fo-new" onClick={fold}>{t('focusNew', { n: fresh.length })}</Button>}
         <label className="rx-fo-mode">{S.focusMode}
           <select value={mode === 'box' ? `box${boxMinutes}` : mode} onChange={(e) => { const v = e.target.value; const m = v === 'all' ? 'all' : v === 'quick' ? 'quick' : 'box'; setMode(m); setBox(m === 'box' ? Number(v.slice(3)) : undefined); rebuild({ ...opts, mode: m, ...(m === 'box' ? { boxMinutes: Number(v.slice(3)) } : {}) }); setCur(0); }}>
             <option value="all">{S.focusAll}</option><option value="quick">{S.focusQuick}</option>
             {[5, 10, 15, 30, 60].map((m) => <option key={m} value={`box${m}`}>{t('focusBox', { m })}</option>)}
           </select>
         </label>
+        <Button size="small" appearance="subtle" onClick={startOver}>{S.focusStartOver}</Button>
         <Button size="small" appearance="subtle" onClick={() => { sendNow(); onExit(row); }}>{S.focusLeave}</Button>
       </header>
       <p className="rx-fo-live" role="status" aria-live="polite">{row ? t('focusLive', { title: row.detail?.subject ?? row.title, why: card?.why ?? '', n: done.length + cur + 1, total }) : ''}</p>
@@ -188,9 +232,11 @@ export function FocusView({ rows, now, scope, item, open, act, onShow, onExit, o
             <li>{word(done.length - snoozed.length, S.focusDone1, S.focusDoneN)}</li>
             <li>{word(skipped.length, S.focusSkipped1, S.focusSkippedN)}</li>
             <li>{word(snoozed.length, S.focusSnoozed1, S.focusSnoozedN)}</li>
-            <li>{t('focusSpent', { m: Math.max(1, Math.round(spent / 60000)) })}</li>
+            <li>{t('focusSpent', { m: Math.max(1, doneMin) })}</li>
+            <li>{t('focusSaved', { m: Math.max(0, used - doneMin) })}</li>
           </ul>
-          <Button appearance="primary" onClick={() => { setSkipped([]); const q2 = focusQueue(rows, { ...opts, skipped: [] }); setOrder(q2.map((c) => c.key)); setCur(0); }}>{S.focusAgain}</Button>
+          {more && <Button appearance="primary" onClick={moreTime}>{S.focusMore}</Button>}
+          <Button appearance={more ? 'secondary' : 'primary'} onClick={() => { setSkipped([]); const q2 = focusQueue(rows, { ...opts, skipped: [] }); setOrder(q2.map((c) => c.key)); setCur(0); }}>{S.focusAgain}</Button>
           <Button appearance="secondary" onClick={() => onExit()}>{S.focusBack}</Button>
         </div>
       )}

@@ -3,7 +3,7 @@
  */
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { isNeedsMe, type QueueRow } from '@xerilium/catalyst-queue/schema';
-import { Chat16Regular, ChevronRight16Regular, Dismiss12Regular, Flag20Regular, PersonAlert20Regular, Search16Regular, PersonFeedback20Regular, Settings20Regular, Tooltip } from './genesis';
+import { Chat16Regular, ChevronRight16Regular, Dismiss12Regular, Flag20Regular, PersonAlert20Regular, Play16Regular, Play20Regular, Search16Regular, PersonFeedback20Regular, Settings20Regular, Tooltip } from './genesis';
 import { DEFAULT_COLLECTION_ICON, RepoIcon } from './icons';
 import { LATEST, NONE, latestCount, latestTip, milestoneChips, milestoneMenu, repoChips, repoName, counted, visible, type Container, type MilestoneChip, type Sel } from './board';
 import { Pop } from './pop';
@@ -104,7 +104,7 @@ export function pinGlyph(name: string): string {
  */
 export const closedPins = (rows: QueueRow[], pins: string[]): string[] => pins.filter((k) => rows.some((r) => r.detail?.milestone?.name === k && r.detail.milestone.closed));
 
-interface Item { key: string; label: string; count?: number; needs?: number; glyph: ReactNode; on: boolean; partial?: boolean; zero?: boolean; tip: string; onClick: (e: MouseEvent) => void; onMore?: () => void; /** Adds or removes the tile in a multi-selection: Space. @req FR:reactor/board-page/filter.scope.select */ onMulti?: () => void; flyout?: boolean; gear?: boolean; /** A pinned milestone: the glyph is text, and the tile can drop its pin. */ pin?: { remove: () => void } }
+interface Item { key: string; label: string; count?: number; needs?: number; glyph: ReactNode; on: boolean; partial?: boolean; zero?: boolean; tip: string; onClick: (e: MouseEvent) => void; onMore?: () => void; /** Adds or removes the tile in a multi-selection: Space. @req FR:reactor/board-page/filter.scope.select */ onMulti?: () => void; flyout?: boolean; /** Starts Focus: a play icon shown on hover and keyboard focus. @req FR:reactor/focus/enter.tile */ play?: () => void; gear?: boolean; /** A pinned milestone: the glyph is text, and the tile can drop its pin. */ pin?: { remove: () => void } }
 
 /** The count pill of a tile: the real number, `12k` only above 9,999. @req FR:reactor/board-page/filter.scope.tile */
 export const countText = (n: number): string => (n > 9999 ? `${Math.floor(n / 1000)}k` : String(n));
@@ -145,7 +145,7 @@ export const countText = (n: number): string => (n > 9999 ? `${Math.floor(n / 10
  * @req FR:reactor/board-page/filter.milestone.more.glyph
  * @req FR:reactor/board-page/notify.place
  */
-export function Rail({ tray, disabled, pins = [], onPins, settingsOn, capacity, lens, rows, sel, collections, firstRepos, icons, wide, over, navRef, onRepos, onMilestones, onSettings, onFeedback, onChat, onOpenRepo, navToggle }: { /** The nav toggle, shown in the nav header while the nav is expanded. @req FR:reactor/board-page/look.header.nav */ navToggle?: RailState; /** Opens the feedback form; no button without it. @req FR:reactor/board-page/feedback */ onFeedback?: () => void; /** Opens the Reactor chat; no button without it. @req FR:reactor/chat/kinds.reactor */ onChat?: () => void; /** The Notifications tray, above the capacity gauge. @req FR:reactor/board-page/notify */ tray?: ReactNode; /** Settings shows: the rail does nothing but its Settings button. @req FR:reactor/board-page/settings.busy */ disabled?: boolean; /** Settings shows, so its button is pressed. @req FR:reactor/board-page/settings.gear */ settingsOn?: boolean; /** The sweep driver, for the capacity ring above Settings. @req FR:reactor/sweep-driver/gauge.ring */ capacity?: { driver: Driver | undefined; monitoringOn?: boolean; onMonitoring: (tab?: string) => void; /** Closes Monitoring: the ring toggles it like the Settings gear. @req FR:reactor/sweep-driver/gauge.toggle */ onCloseMonitoring?: () => void; onSweepSettings?: () => void; onFocusPr?: (key: string) => void }; /** The Needs me lens. @req FR:reactor/board-page/filter.needs */ lens?: { on: boolean; count: number; onChange: (on: boolean) => void }; rows: QueueRow[]; sel: Sel; collections?: string[]; firstRepos?: string[]; icons?: Record<string, string>; wide: boolean; over?: boolean; navRef?: { current: HTMLElement | null }; /** The pinned milestone names. */ pins?: string[]; /** Saves the pins, and the milestone selection when it changes with them. */ onPins?: (pins: string[], milestones?: string[]) => void; onRepos: (r: string[]) => void; onMilestones: (m: string[]) => void; onSettings?: () => void; onOpenRepo?: (repo: string) => void }) {
+export function Rail({ tray, disabled, pins = [], onPins, settingsOn, capacity, lens, focus, rows, sel, collections, firstRepos, icons, wide, over, navRef, onRepos, onMilestones, onSettings, onFeedback, onChat, onOpenRepo, navToggle }: { /** The nav toggle, shown in the nav header while the nav is expanded. @req FR:reactor/board-page/look.header.nav */ navToggle?: RailState; /** Opens the feedback form; no button without it. @req FR:reactor/board-page/feedback */ onFeedback?: () => void; /** Opens the Reactor chat; no button without it. @req FR:reactor/chat/kinds.reactor */ onChat?: () => void; /** The Notifications tray, above the capacity gauge. @req FR:reactor/board-page/notify */ tray?: ReactNode; /** Settings shows: the rail does nothing but its Settings button. @req FR:reactor/board-page/settings.busy */ disabled?: boolean; /** Settings shows, so its button is pressed. @req FR:reactor/board-page/settings.gear */ settingsOn?: boolean; /** The sweep driver, for the capacity ring above Settings. @req FR:reactor/sweep-driver/gauge.ring */ capacity?: { driver: Driver | undefined; monitoringOn?: boolean; onMonitoring: (tab?: string) => void; /** Closes Monitoring: the ring toggles it like the Settings gear. @req FR:reactor/sweep-driver/gauge.toggle */ onCloseMonitoring?: () => void; onSweepSettings?: () => void; onFocusPr?: (key: string) => void }; /** The Focus item, and the play icon of the Needs me tile. @req FR:reactor/focus/enter.nav */ focus?: { on: boolean; count: number; onStart: () => void; onToggle: () => void }; /** The Needs me lens. @req FR:reactor/board-page/filter.needs */ lens?: { on: boolean; count: number; onChange: (on: boolean) => void }; rows: QueueRow[]; sel: Sel; collections?: string[]; firstRepos?: string[]; icons?: Record<string, string>; wide: boolean; over?: boolean; navRef?: { current: HTMLElement | null }; /** The pinned milestone names. */ pins?: string[]; /** Saves the pins, and the milestone selection when it changes with them. */ onPins?: (pins: string[], milestones?: string[]) => void; onRepos: (r: string[]) => void; onMilestones: (m: string[]) => void; onSettings?: () => void; onOpenRepo?: (repo: string) => void }) {
   const [fly, setFly] = useState<string | null>(null);
   const [ms, setMs] = useState(false);
   const [q, setQ] = useState('');
@@ -185,7 +185,8 @@ export function Rail({ tray, disabled, pins = [], onPins, settingsOn, capacity, 
       tip: t('railCollectionTip', { name: p.name, needs: p.needs, open: p.count }), onClick: (e) => collection(p, e), onMore: () => setFly(fly === p.name ? null : p.name), onMulti: () => multi(p), flyout: true,
     };
   });
-  const lensItem: Item[] = lens ? [{ key: 'lens', label: S.railNeeds, count: lens.count, needs: lens.count, glyph: <PersonAlert20Regular />, on: lens.on, zero: lens.count === 0, tip: `${S.needsMeTip}\n${t('navTipNeeds', { n: lens.count })}`, onClick: () => lens.onChange(!lens.on) }] : [];
+  const lensItem: Item[] = lens ? [{ key: 'lens', label: S.railNeeds, count: lens.count, needs: lens.count, glyph: <PersonAlert20Regular />, on: lens.on, zero: lens.count === 0, tip: `${S.needsMeTip}\n${t('navTipNeeds', { n: lens.count })}`, onClick: () => lens.onChange(!lens.on), ...(focus && focus.count > 0 ? { play: focus.onStart } : {}) }] : [];
+  const focusItem: Item[] = focus ? [{ key: 'focus', label: S.focusTitle, count: focus.count, needs: focus.count, glyph: <Play20Regular />, on: focus.on, zero: focus.count === 0, tip: t('focusNavTip', { n: focus.count }), onClick: () => focus.onToggle() }] : [];
   const latestItem: Item = { key: 'm:latest', label: S.latest, count: latestCount(rows, sel, !!lens?.on), glyph: '⭐', on: sel.milestones.includes(LATEST), zero: latestCount(rows, sel, !!lens?.on) === 0, tip: [S.latestTip, ...latestTip(rows), S.latestNone].join('\n'), onClick: () => onMilestones(toggle(sel.milestones, LATEST)) };
   const pinItems: Item[] = pinned.map((k) => {
     const chip = chips.find((c) => c.key === k);
@@ -196,7 +197,8 @@ export function Rail({ tray, disabled, pins = [], onPins, settingsOn, capacity, 
     return { key: `m:${k}`, label: k, count: n, glyph, on: sel.milestones.includes(k), zero: n === 0, tip: [t('pinTip', { name: k, open: n }), ...(repos.length ? [repos.map((r) => repoName(r.repo)).join(', ')] : [])].join('\n'), onClick: () => onMilestones(toggle(sel.milestones, k)), pin: { remove: () => unpin(k) } };
   });
   const msItems = [latestItem, ...pinItems];
-  const all = [...lensItem, ...collectionItems, ...msItems];
+  const top = [...lensItem, ...focusItem];
+  const all = [...top, ...collectionItems, ...msItems];
   const focusAt = (i: number) => { const el = document.querySelectorAll<HTMLButtonElement>('.rx-rail [data-tile]')[Math.max(0, i)]; el?.focus(); };
   const tileKey = (e: KeyboardEvent, i: number, it: Item) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const n = document.querySelectorAll('.rx-rail [data-tile]').length; focusAt(Math.min(n - 1, Math.max(0, i + (e.key === 'ArrowDown' ? 1 : -1)))); }
@@ -225,6 +227,15 @@ export function Rail({ tray, disabled, pins = [], onPins, settingsOn, capacity, 
         </Tooltip>
       </div>
     );
+    // The Needs me tile has a play icon that starts Focus, shown on hover and keyboard focus only, as the chevron is. @req FR:reactor/focus/enter.tile.hover
+    if (!it.pin && it.play) return (
+      <div key={it.key} className="rx-cw">
+        {el}
+        <Tooltip relationship="label" positioning="after" withArrow content={S.focusThese}>
+          <button type="button" className="rx-fb" tabIndex={-1} inert={disabled || undefined} aria-label={S.focusThese} onClick={(e) => { e.stopPropagation(); it.play!(); }}><Play16Regular aria-hidden /></button>
+        </Tooltip>
+      </div>
+    );
     if (!it.pin) return el;
     return (
       <div key={it.key} className="rx-pw">
@@ -242,12 +253,12 @@ export function Rail({ tray, disabled, pins = [], onPins, settingsOn, capacity, 
   return (
     <nav ref={navRef as { current: HTMLElement | null }} className="rx-rail" data-disabled={disabled || undefined} data-wide={wide || undefined} data-over={over || undefined} aria-label={S.railLabel}>
       <div className="rx-rhead">{navToggle && <RailToggle rail={navToggle} />}</div>
-      {lensItem.map((it, i) => tile(it, i))}
-      {lensItem.length > 0 && <div className="rx-rs" role="separator" />}
-      {collectionItems.map((it, i) => tile(it, i + lensItem.length))}
+      {top.map((it, i) => tile(it, i))}
+      {top.length > 0 && <div className="rx-rs" role="separator" />}
+      {collectionItems.map((it, i) => tile(it, i + top.length))}
       <div className="rx-rs" role="separator" />
       <div className="rx-rsh" aria-hidden>{S.railMilestones}</div>
-      {msItems.map((it, i) => tile(it, i + lensItem.length + collectionItems.length))}
+      {msItems.map((it, i) => tile(it, i + top.length + collectionItems.length))}
       <Tooltip relationship="description" positioning="after" withArrow content={S.milestoneMenu}>
         <button type="button" className="rx-tile" data-tile tabIndex={all.length === 0 ? 0 : -1} inert={disabled || undefined} ref={(el) => { anchors.current.set('ms', el); }} aria-expanded={ms} aria-haspopup="dialog" aria-label={S.railMore} onClick={() => { setMs(!ms); setQ(''); setFly(null); }}
           onKeyDown={(e) => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const n = document.querySelectorAll('.rx-rail [data-tile]'); const i = [...n].indexOf(e.currentTarget); focusAt(Math.min(n.length - 1, Math.max(0, i + (e.key === 'ArrowDown' ? 1 : -1)))); } }}>

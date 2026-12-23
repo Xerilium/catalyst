@@ -131,6 +131,13 @@ export interface PrAction { key: string; kind: ActionKind; at: string; until?: s
 export interface PrSavedComment { key: string; text: string; at: string }
 /** The saved actions and comments of every PR. */
 export interface SavedActions { actions: PrAction[]; comments: PrSavedComment[]; /** Intents the host works on or failed lately, so a reloaded page shows the rows as pending. @req FR:reactor/actions/intent.pending */ pending?: { id: string; key: string; kind: string; op?: 'add' | 'remove'; replaces?: FlagKind; at: string; status: 'pending' | 'running' | 'done' | 'failed'; error?: string }[] }
+/** What a Focus walkthrough covers when it is not the whole selection. @req FR:reactor/focus/$focus-state */
+export interface FocusScope { group?: GroupId; parent?: string; keys?: string[] }
+/** The walkthrough the owner left or stopped, kept with the page state. @req FR:reactor/focus/$focus-state */
+export interface FocusSaved {
+  on: boolean; scope?: FocusScope; mode: 'all' | 'quick' | 'box'; boxMinutes?: number; current?: string;
+  skipped: string[]; snoozed: string[]; done: string[]; pinned: string[]; usedMin: number; startedAt: string; spentMs: number; savedAt: string;
+}
 /** The page state the owner keeps. @req FR:reactor/board-page/keep.save */
 export interface PageState { /** The groups the owner opened or closed, by group id; a group not here takes its default. @req FR:reactor/board-page/keep.owner.only */ open?: Record<string, boolean>;
   /** 2 once the open states an older build wrote as defaults were dropped. @req FR:reactor/board-page/keep.owner.migrate */
@@ -146,6 +153,8 @@ export interface PageState { /** The groups the owner opened or closed, by group
   /** Update time (ISO 8601) of each PR when the page loaded it, by `owner/repo#n`. @req FR:reactor/board-page/read.viewed.keep */
   viewed?: Record<string, string>;
   /** The pane state; `hosts` are the extra sign-in hosts the owner confirmed. @req FR:reactor/app/pane.secure.auth.keep */
+  /** The Focus walkthrough. @req FR:reactor/focus/enter.resume */
+  focus?: FocusSaved;
   pane?: { open?: boolean; width?: number; url?: string; hosts?: string[]; /** The PR strip under the toolbar is open; closed when absent. */ strip?: boolean } }
 
 export interface PrCheck { name: string; state: 'pass' | 'fail' | 'pending' | 'action' | 'skip'; startedAt?: string; required?: boolean; /** The run or status page. @req FR:reactor/github-connection/read.ci.link */ url?: string }

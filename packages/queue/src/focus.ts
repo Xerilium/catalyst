@@ -2,7 +2,7 @@
  * Focus: the pure scoring of the PRs that wait on the owner, so the order is the same everywhere and every position explains itself.
  * @req FR:reactor/focus/order.score
  */
-import { isNeedsMe, type GroupId, type QueueRow } from './schema';
+import { isNeedsMe, type FocusSaved, type FocusScope, type GroupId, type QueueRow } from './schema';
 
 export type FocusMode = 'all' | 'quick' | 'box';
 
@@ -16,6 +16,8 @@ export interface FocusCard {
 export interface FocusOptions {
   now: number; mode?: FocusMode; boxMinutes?: number;
   pinned?: string[]; skipped?: string[]; done?: string[]; snoozed?: string[];
+  /** Minutes of effort the done cards used, which count against a time box. @req FR:reactor/focus/batch.box.used */
+  usedMin?: number;
   /** The card on screen, which stays first. */
   current?: string;
   /** A card the owner moved to the place after the current one. */
@@ -136,7 +138,7 @@ export function focusQueue(rows: QueueRow[], o: FocusOptions): FocusCard[] {
   const late = cards.filter((c) => !pins.includes(c.key) && skipped.has(c.key)).sort(cmp);
   let q = [...pinned, ...free, ...late];
   if (o.mode === 'box') {
-    let left = o.boxMinutes ?? 0;
+    let left = (o.boxMinutes ?? 0) - (o.usedMin ?? 0);
     q = q.filter((c) => { if (c.minutes > left) return false; left -= c.minutes; return true; });
   }
   if (o.current && o.next && o.current !== o.next) {
@@ -149,3 +151,21 @@ export function focusQueue(rows: QueueRow[], o: FocusOptions): FocusCard[] {
 
 /** Minutes left: the effort of the cards from the position on. @req FR:reactor/focus/progress.line */
 export const timeLeft = (q: FocusCard[], from: number): number => q.slice(from).reduce((n, c) => n + c.minutes, 0);
+
+/** A saved walkthrough is dropped after this long with no activity. @req FR:reactor/focus/enter.resume.expire */
+export const RESUME_MS = 12 * 3_600_000;
+
+/** True when two scopes cover the same cards. */
+export const sameScope = (a?: FocusScope, b?: FocusScope): boolean =>
+  (a?.group ?? '') === (b?.group ?? '') && (a?.parent ?? '') === (b?.parent ?? '') && [...(a?.keys ?? [])].sort().join('\n').toLowerCase() === [...(b?.keys ?? [])].sort().join('\n').toLowerCase();
+
+/**
+ * The saved walkthrough when it still applies: the same scope, and not idle for 12 hours.
+ * @req FR:reactor/focus/enter.resume.card
+ * @req FR:reactor/focus/enter.resume.scope
+ */
+export function resumeFocus(saved: FocusSaved | undefined, scope: FocusScope | undefined, now: number): FocusSaved | undefined {
+  if (!saved || !sameScope(saved.scope, scope)) return undefined;
+  const at = Date.parse(saved.savedAt);
+  return Number.isNaN(at) || now - at > RESUME_MS ? undefined : saved;
+}
