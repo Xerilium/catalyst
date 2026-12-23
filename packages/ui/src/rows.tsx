@@ -575,7 +575,7 @@ function GroupInfo({ id }: { id: GroupId | ParentId }) {
  * @req FR:reactor/board-page/look.motion.collapse
  * @req FR:reactor/board-page/open.groups.info
  */
-export function GroupSection({ onFocus, note, quiet, noInfo, desc, id, count, isOpen, onToggle, title, sub, parent, needs, action, children }: { /** A button after the title, such as Answer next. */ action?: ReactNode; /** Starts Focus on the rows of this group; shows on hover or focus. @req FR:reactor/focus/enter.group */ onFocus?: () => void; /** Warning text after the count. */ note?: string; /** The note is plain secondary text, not a warning. */ quiet?: boolean; /** Shows no info balloon: the subgroup has no guide entry. */ noInfo?: boolean; /** The info text of a subgroup with no guide entry. */ desc?: string; id: GroupId | ParentId; count: number; isOpen: boolean; onToggle: () => void; title?: string; sub?: boolean; parent?: boolean; needs?: boolean; children: ReactNode }) {
+export function GroupSection({ onFocus, focusN, note, quiet, noInfo, desc, id, count, isOpen, onToggle, title, sub, parent, needs, action, children }: { /** A button after the title, such as Answer next. */ action?: ReactNode; /** Starts Focus on the rows of this group; shows on hover or focus. @req FR:reactor/focus/enter.group */ onFocus?: () => void; /** The count of cards that Focus walks in this group, for the tooltip. @req FR:reactor/focus/enter.group.tip */ focusN?: number; /** Warning text after the count. */ note?: string; /** The note is plain secondary text, not a warning. */ quiet?: boolean; /** Shows no info balloon: the subgroup has no guide entry. */ noInfo?: boolean; /** The info text of a subgroup with no guide entry. */ desc?: string; id: GroupId | ParentId; count: number; isOpen: boolean; onToggle: () => void; title?: string; sub?: boolean; parent?: boolean; needs?: boolean; children: ReactNode }) {
   const [closing, setClosing] = useState(false);
   const [was, setWas] = useState(isOpen);
   // A group that closes keeps its rows until the fade out ends; reduced motion removes them at once.
@@ -595,7 +595,7 @@ export function GroupSection({ onFocus, note, quiet, noInfo, desc, id, count, is
           <Emo text={name} /><span className="rx-gc">{count}</span>{note && <span className="rx-gn" data-quiet={quiet || undefined}>{note}</span>}
         </Button>
         {!noInfo && (desc ? <InfoLabel info={desc} label={S.gAbout} /> : <GroupInfo id={id} />)}
-        {onFocus && <Button size="small" appearance="subtle" className="rx-gfocus" icon={<Play16Regular />} aria-label={S.focusThese} title={S.focusThese} onClick={onFocus} />}
+        {onFocus && <Button size="small" appearance="subtle" className="rx-gfocus" icon={<Play16Regular />} data-testid={`focus-these-${id}`} aria-label={S.focusThese} title={focusN === undefined ? S.focusThese : t('focusTheseN', { n: focusN })} onClick={onFocus} />}
         {action}
       </H>
       {parent ? isOpen && <div id={`rx-gb-${id}`} className="rx-subs">{children}</div>

@@ -192,6 +192,9 @@ describe('resume', () => {
   it('drops a walkthrough of another scope', () => {
     expect(resumeFocus(saved({ scope: { group: 'decision' } }), { group: 'approval' }, NOW)).toBeUndefined();
     expect(resumeFocus(saved(), { group: 'approval' }, NOW)).toBeUndefined();
+    // @req FR:reactor/focus/enter.button.menu
+    expect(resumeFocus(saved({ scope: { all: true } }), { all: true }, NOW)).toBeDefined();
+    expect(resumeFocus(saved({ scope: { all: true } }), undefined, NOW)).toBeUndefined();
     expect(resumeFocus(saved({ scope: { keys: ['a/r#1', 'a/r#2'] } }), { keys: ['a/r#2', 'a/r#1'] }, NOW)).toBeDefined();
   });
   // @req FR:reactor/focus/enter.resume.expire

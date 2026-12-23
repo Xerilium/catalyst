@@ -438,7 +438,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     blocked: () => (holder !== undefined ? `Another Reactor (process ${holder}) runs the sweep. Quit it to run the sweep here.` : undefined),
     // Reactor owns the WIP label of a PR while an AI run works on it, with the owner's own token. @req FR:reactor/sweep-driver/wip
     ...(mock ? {} : { wip: { label: () => wipLabelOf(env, appDir), ensure: (k: string) => actions.ensureLabel(k, wipLabelOf(env, appDir)), drop: async (k: string) => { await actions.dropLabel(k, wipLabelOf(env, appDir), { reread: false }); } } }),
-    ...(mock ? {} : { reap: (pids: number[]) => reapOrphans(pids), adopt: (r: Run) => adoptRun(r), kill: (r: Run) => { if (r.pid !== undefined && (r.procStart === undefined || sameProcess((p) => processStart(p), r.pid, r.procStart))) killTree({ pid: r.pid, graceMs: 0 }); } }),
+    ...(mock ? {} : { reap: (pids: number[]) => reapOrphans(pids), adopt: (r: Run) => adoptRun(r), killServer: (pid: number) => { killTree({ pid, alive: () => { try { process.kill(pid, 0); return true; } catch { return false; } } }); }, kill: (r: Run) => { if (r.pid !== undefined && (r.procStart === undefined || sameProcess((p) => processStart(p), r.pid, r.procStart))) killTree({ pid: r.pid, graceMs: 0 }); } }),
     check: () => last,
     verifier: placed,
     clean: () => cleaner.sweep(),

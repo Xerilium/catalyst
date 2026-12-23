@@ -53,7 +53,7 @@ function fakeExecutor(name = 'ui', can: (w: Work) => boolean = () => true) {
 const tick = () => new Promise<void>((r) => setTimeout(r, 0));
 const flush = async () => { for (let i = 0; i < 5; i++) await tick(); };
 
-function rig(opts: { postComment?: (key: string, text: string) => Promise<void>; board?: () => import('@xerilium/catalyst-queue/schema').QueueList | undefined; decisions?: Parameters<typeof createDriver>[0]['decisions']; values?: Record<string, string>; executors?: SweepExecutor[]; comments?: PrSavedComment[]; context?: Parameters<typeof createDriver>[0]['context']; auto?: Parameters<typeof createDriver>[0]['auto']; rateLow?: () => string | undefined; check?: import('../src/host/driver/preflight').Preflight; quota?: () => { resetAt: string; detail?: string } | undefined; github?: () => import('../src/host/github-meter').GithubUse | undefined; verifyProof?: () => { ok: boolean; reason?: string }; titleOf?: (key: string) => string | undefined; pinned?: () => string[]; verdicts?: Parameters<typeof createDriver>[0]['verdicts']; wip?: Parameters<typeof createDriver>[0]['wip']; status?: Parameters<typeof createDriver>[0]['status']; doctor?: Parameters<typeof createDriver>[0]['doctor']; botRebase?: Parameters<typeof createDriver>[0]['botRebase']; prInfo?: Parameters<typeof createDriver>[0]['prInfo'] } = {}) {
+function rig(opts: { killServer?: (pid: number) => void; postComment?: (key: string, text: string) => Promise<void>; board?: () => import('@xerilium/catalyst-queue/schema').QueueList | undefined; decisions?: Parameters<typeof createDriver>[0]['decisions']; values?: Record<string, string>; executors?: SweepExecutor[]; comments?: PrSavedComment[]; context?: Parameters<typeof createDriver>[0]['context']; auto?: Parameters<typeof createDriver>[0]['auto']; rateLow?: () => string | undefined; check?: import('../src/host/driver/preflight').Preflight; quota?: () => { resetAt: string; detail?: string } | undefined; github?: () => import('../src/host/github-meter').GithubUse | undefined; verifyProof?: () => { ok: boolean; reason?: string }; titleOf?: (key: string) => string | undefined; pinned?: () => string[]; verdicts?: Parameters<typeof createDriver>[0]['verdicts']; wip?: Parameters<typeof createDriver>[0]['wip']; status?: Parameters<typeof createDriver>[0]['status']; doctor?: Parameters<typeof createDriver>[0]['doctor']; botRebase?: Parameters<typeof createDriver>[0]['botRebase']; prInfo?: Parameters<typeof createDriver>[0]['prInfo'] } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'reactor-drv-'));
   const clock = fakeClock();
   const values: Record<string, string> = { 'queue.agent.auto': 'true', ...(opts.values ?? {}) };
@@ -68,7 +68,7 @@ function rig(opts: { postComment?: (key: string, text: string) => Promise<void>;
   comments.list.push(...(opts.comments ?? []));
   const logs: [string, Record<string, unknown>][] = [];
   const fx = fakeExecutor();
-  const driver = createDriver({ executors: opts.executors ?? [fx.ex], dispatcher, comments: { list: () => comments.list, consume: (c) => { comments.consumed.push(c); comments.list = comments.list.filter((x) => x !== c); } }, registry, governor, sampler, values: () => values, clock, file: join(dir, 'driver.json'), log: (e, f) => logs.push([e, f]), ...(opts.postComment ? { postComment: opts.postComment } : {}), ...(opts.context ? { context: opts.context } : {}), ...(opts.auto ? { auto: opts.auto } : {}), ...(opts.doctor ? { doctor: opts.doctor } : {}), ...(opts.botRebase ? { botRebase: opts.botRebase } : {}), ...(opts.prInfo ? { prInfo: opts.prInfo } : {}), ...(opts.board ? { board: opts.board } : {}), ...(opts.rateLow ? { rateLow: opts.rateLow } : {}), ...(opts.check ? { check: () => opts.check } : {}), ...(opts.quota ? { quota: opts.quota } : {}), ...(opts.github ? { github: opts.github } : {}), ...(opts.titleOf ? { titleOf: opts.titleOf } : {}), ...(opts.decisions ? { decisions: opts.decisions } : {}), ...(opts.verdicts ? { verdicts: opts.verdicts } : {}), ...(opts.pinned ? { pinned: opts.pinned } : {}), ...(opts.wip ? { wip: opts.wip } : {}), ...(opts.status ? { status: opts.status } : {}) });
+  const driver = createDriver({ executors: opts.executors ?? [fx.ex], dispatcher, comments: { list: () => comments.list, consume: (c) => { comments.consumed.push(c); comments.list = comments.list.filter((x) => x !== c); } }, registry, governor, sampler, values: () => values, clock, file: join(dir, 'driver.json'), log: (e, f) => logs.push([e, f]), ...(opts.killServer ? { killServer: opts.killServer } : {}), ...(opts.postComment ? { postComment: opts.postComment } : {}), ...(opts.context ? { context: opts.context } : {}), ...(opts.auto ? { auto: opts.auto } : {}), ...(opts.doctor ? { doctor: opts.doctor } : {}), ...(opts.botRebase ? { botRebase: opts.botRebase } : {}), ...(opts.prInfo ? { prInfo: opts.prInfo } : {}), ...(opts.board ? { board: opts.board } : {}), ...(opts.rateLow ? { rateLow: opts.rateLow } : {}), ...(opts.check ? { check: () => opts.check } : {}), ...(opts.quota ? { quota: opts.quota } : {}), ...(opts.github ? { github: opts.github } : {}), ...(opts.titleOf ? { titleOf: opts.titleOf } : {}), ...(opts.decisions ? { decisions: opts.decisions } : {}), ...(opts.verdicts ? { verdicts: opts.verdicts } : {}), ...(opts.pinned ? { pinned: opts.pinned } : {}), ...(opts.wip ? { wip: opts.wip } : {}), ...(opts.status ? { status: opts.status } : {}) });
   return { dir, clock, values, dispatcher, registry, governor, load, driver, fx, comments, logs, treeCalls, sampler };
 }
 const queue = (r: ReturnType<typeof rig>, key: string, kind: 'review' | 'sweep' | 'assist') => r.dispatcher.dispatch({ key, kind, repoClass: 'catalyst', command: `/c ${kind}` });
@@ -286,6 +286,27 @@ describe('sessions of runs', () => {
     // The second comes from the registry, with the tree figures of the sample.
     expect(ses.find((s) => s.id === b!.id)).toMatchObject({ kind: 'reactor', cpu: 5, memMB: 100, pid: b!.pid, repo: 'o/r', number: 2, command: 'claude -p "/c review"' });
     expect(r.registry.get(b!.id)!.title).toBeUndefined();
+  });
+  // @req FR:reactor/sweep-driver/servers.context
+  it('gives each server its PR, kind, port, url, and origin, and stops only a server Reactor started', async () => {
+    const killed: number[] = [];
+    const r = rig({ killServer: (p) => killed.push(p) });
+    queue(r, 'o/r#1', 'sweep');
+    await r.driver.tick();
+    const a = r.registry.active()[0]!;
+    const srv = (pid: number, owner: 'reactor' | 'outside', port: number, sessionId?: string) => ({ pid, command: 'node server.js', port, cwd: 'proj', owner, ...(sessionId ? { sessionId } : {}), cpu: 1, memMB: 50, startedAt: '2026-12-17T10:00:00Z' });
+    r.sampler.inventory = async () => ({ sessions: [], servers: [srv(11, 'reactor', 3000, a.id), srv(12, 'outside', 4000)] });
+    await r.driver.sample();
+    const list = r.driver.view().servers!;
+    expect(list.find((s) => s.pid === 11)).toMatchObject({ key: 'o/r#1', repo: 'o/r', number: 1, kind: 'session', url: 'http://localhost:3000', project: 'proj', stoppable: true });
+    expect(list.find((s) => s.pid === 12)).toMatchObject({ kind: 'other', url: 'http://localhost:4000', stoppable: false });
+    expect(list.find((s) => s.pid === 12)!.key).toBeUndefined();
+    expect(await r.driver.stopServer(11)).toEqual({ ok: true });
+    expect(killed).toEqual([11]);
+    expect(await r.driver.stopServer(12)).toMatchObject({ ok: false, reason: expect.stringMatching(/not started by Reactor/) });
+    expect(await r.driver.stopServer(99)).toMatchObject({ ok: false });
+    expect(killed).toEqual([11]);
+    expect(r.driver.view().notes?.some((n) => /Stopped .*server/i.test(n.text))).toBe(true);
   });
   /**
    * @req FR:reactor/sweep-driver/severity

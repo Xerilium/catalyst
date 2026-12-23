@@ -132,7 +132,7 @@ export interface PrSavedComment { key: string; text: string; at: string }
 /** The saved actions and comments of every PR. */
 export interface SavedActions { actions: PrAction[]; comments: PrSavedComment[]; /** Intents the host works on or failed lately, so a reloaded page shows the rows as pending. @req FR:reactor/actions/intent.pending */ pending?: { id: string; key: string; kind: string; op?: 'add' | 'remove'; replaces?: FlagKind; at: string; status: 'pending' | 'running' | 'done' | 'failed'; error?: string }[] }
 /** What a Focus walkthrough covers when it is not the whole selection. @req FR:reactor/focus/$focus-state */
-export interface FocusScope { group?: GroupId; parent?: string; keys?: string[] }
+export interface FocusScope { group?: GroupId; parent?: string; keys?: string[]; /** Every repo, whatever the filter. @req FR:reactor/focus/enter.button.menu */ all?: boolean }
 /** The walkthrough the owner left or stopped, kept with the page state. @req FR:reactor/focus/$focus-state */
 export interface FocusSaved {
   on: boolean; scope?: FocusScope; mode: 'all' | 'quick' | 'box'; boxMinutes?: number; current?: string;

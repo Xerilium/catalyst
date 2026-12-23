@@ -161,7 +161,7 @@ Project Maintainer needs a question with no block, such as one of an older run, 
   - **FR:interview.submit** (P1): Interview MUST post one comment for each set at Submit, and resume the AI as `FR:submit` does
   - **FR:interview.submit.last** (P1): Interview MUST hold `Submit` on the last question of a set, `Next` on every question before it, and a short list of the answers beside Back on the last step, with no review page
   - **FR:interview.submit.single** (P1): Interview MUST show `Submit` at once for a set with one question, with no count and no `Next`
-  - **FR:interview.all** (P1): The Needs decision group MUST offer `Answer next`, which starts Focus on the group and walks every open question of every PR in sequence, with the keyboard
+  - **FR:interview.all** (P1): The Needs decision group MUST offer a Focus icon, which starts Focus on the group and walks every open question of every PR in sequence, with the keyboard
     - **FR:interview.skip** (P1): Interview MUST show `Skip` as a text button beside Back and Next on every question, never as an option and never preselected, and Skip MUST leave the item as it is with no action and no comment, move to the next question or PR, and keep the item in Needs decision, marked skipped for the walkthrough only
 - **FR:interview.where** (P2): The row, the PR strip, and the Details of a notice MUST open the same interview
   - **FR:interview.notice** (P2): The Details of a notice about a PR with an open question MUST show an `Answer` button that opens the interview of that PR

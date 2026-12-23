@@ -827,8 +827,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     </GroupSection>
   );
   // The header reads the same totals as the nav, the flyout, and Monitoring; the rows only stand in while the host sends none. @req FR:reactor/board-page/open.groups.pending.counts
-  // With a filter on, the totals of every repo no longer apply: the header counts the rows in view. @req FR:reactor/board-page/open.groups.pending.counts.filtered
-  const queuedCount = (rows: number) => { const tt = driver?.view?.queue?.totals; return tt && !filtered && !search.trim() ? tt.inProgress + tt.pending : rows; };
+  const queuedCount = (rows: number) => { const tt = driver?.view?.queue?.totals; return tt ? tt.inProgress + tt.pending : rows; };
   const staleNote = (g: { id: GroupId; rows: QueueRow[] }) => { if (!isWipGroup(g.id)) return undefined; const n = g.rows.filter((r) => isWipStale(r.detail?.wipAt, now())).length; return n ? t('groupStale', { n }) : undefined; };
   // Needs decision splits by kind when two or more kinds have rows, else it stays flat. @req FR:reactor/board-page/open.groups.decision.subs
   const decisionGroup = (g: { id: GroupId; rows: QueueRow[] }, title: string | undefined, sub: boolean | undefined, subs: { id: string; rows: QueueRow[] }[]) => (

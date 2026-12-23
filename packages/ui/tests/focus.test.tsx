@@ -16,8 +16,8 @@ const start = async (setAction = vi.fn(async () => undefined)) => {
   await show(rig(rows(), { open: { approval: true, decision: true } } as never, {}, { setAction, confirm: vi.fn(async () => true) } as never));
   return { user, setAction };
 };
-/** The Focus button of the list header; the navigation has a Focus item of the same name. */
-const fbtn = () => within(document.querySelector('.rx-fbar') as HTMLElement).getByRole('button', { name: /^Focus\s?\d*$/ });
+/** The Focus button of the command bar; the navigation has a Focus item of the same name. */
+const fbtn = () => screen.getByTestId('focus-start');
 afterEach(() => { vi.useRealTimers(); });
 
 // @req FR:reactor/focus/enter.button
@@ -100,11 +100,12 @@ describe('Focus', () => {
     await user.click(screen.getAllByRole('button', { name: 'Focus these' })[0]!);
     expect(screen.getByRole('region', { name: 'Focus' })).toBeInTheDocument();
   });
-  // @req FR:reactor/board-page/cta.group
-  it('gives Needs decision one primary action, Answer next, and keeps the rows quiet', async () => {
+  // @req FR:reactor/board-page/cta.group.none
+  it('shows no text button in a group header, only the Focus icon', async () => {
     await start();
     const sec = document.querySelector('section[data-group-id="decision"]') as HTMLElement;
-    expect(within(sec).getAllByRole('button', { name: 'Answer next' })).toHaveLength(1);
+    expect(within(sec).queryByRole('button', { name: 'Answer next' })).toBeNull();
+    expect(within(sec).getAllByRole('button', { name: 'Focus these' })).toHaveLength(1);
     expect(sec.querySelector('.rx-row .rx-answer[class*=primary]')).toBeNull();
   });
 });

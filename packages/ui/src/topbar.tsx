@@ -2,7 +2,7 @@
  * The top bar: one band across the window, with the rail toggle, the title and Refresh, the search box, and the pane toggle.
  */
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { Chat16Regular, ArrowClockwise24Regular, ArrowSync24Regular, ChevronDown16Regular, ArrowLeft24Regular, Button, Dismiss16Regular, Dismiss24Regular, Filter24Regular, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, MoreHorizontal24Regular, Navigation24Regular, PanelLeft24Regular, PanelRight24Regular, PersonFeedback24Regular, Search16Regular, Settings24Regular } from './genesis';
+import { Play24Regular, Chat16Regular, ArrowClockwise24Regular, ArrowSync24Regular, ChevronDown16Regular, ArrowLeft24Regular, Button, Dismiss16Regular, Dismiss24Regular, Filter24Regular, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, MoreHorizontal24Regular, Navigation24Regular, PanelLeft24Regular, PanelRight24Regular, PersonFeedback24Regular, Search16Regular, Settings24Regular } from './genesis';
 import { S, t } from './strings';
 
 /** The queue is old enough to say so. @req FR:reactor/board-page/look.header.list.age */
@@ -61,6 +61,8 @@ interface Props {
   tray?: ReactNode;
   refresh?: { onClick: () => void; /** Refresh all: runs the sweep now, as Run now does. */ onAll?: () => void; busy: boolean; tip: string; stale?: string; /** The updated time, always, such as `Updated 3 min ago`. */ age?: string; /** What the last refresh did, or why it failed. */ note?: { text: string; error: boolean }; /** The flyout: what the last refresh did, and the log buttons. */ panel?: { lines: string[]; error: boolean; onOpenLog?: () => void; onRevealLog?: () => void } };
   pane?: { on: boolean; toggle: () => void };
+  /** The Focus split button, next to Refresh list. @req FR:reactor/focus/enter.button */
+  focus?: { count: number; viewLine: string; /** The count and line of the item for every repo; none when the view already covers every repo. */ all?: { count: number; line: string }; onView: () => void; onAll: () => void };
   /** The tools the rail does not hold: the Sweep control, and the More menu with Feedback and Settings. @req FR:reactor/board-page/nav.tools.top */
   tools?: { sweep?: ReactNode; onChat?: () => void; onFeedback?: () => void; onSettings?: () => void; settingsOn?: boolean };
 }
@@ -149,6 +151,18 @@ export function TopBar(p: Props) {
                     <MenuPopover className="rx-menu"><MenuList><MenuItem icon={<ArrowSync24Regular />} onClick={p.refresh.onAll}>{S.refreshAll}</MenuItem></MenuList></MenuPopover>
                   </Menu>
                 )}
+              </span>
+            )}
+            {p.focus && !p.back && (
+              <span className="rx-split2 rx-fsplit" role="group" aria-label={S.focusSplit} data-testid="focus-split">
+                <Button appearance="subtle" className="rx-cb" data-testid="focus-start" icon={<Play24Regular />} disabled={p.focus.count === 0} title={p.focus.count === 0 ? S.focusNothing : undefined} aria-keyshortcuts="f" onClick={p.focus.onView}>{S.focusSplit}{p.focus.count > 0 && <span className="rx-gc">{p.focus.count}</span>}</Button>
+                <Menu>
+                  <MenuTrigger disableButtonEnhancement><Button appearance="subtle" className="rx-cb rx-cbm" data-testid="focus-menu" icon={<ChevronDown16Regular />} disabled={p.focus.count === 0 && !p.focus.all?.count} aria-label={S.focusMenuMore} title={S.focusMenuMore} /></MenuTrigger>
+                  <MenuPopover className="rx-menu"><MenuList>
+                    <MenuItem data-testid="focus-this-view" disabled={p.focus.count === 0} onClick={p.focus.onView}><span className="rx-fmi">{t('focusThisView', { n: p.focus.count })}<span className="rx-fsl">{p.focus.viewLine}</span></span></MenuItem>
+                    {p.focus.all && <MenuItem data-testid="focus-all" disabled={p.focus.all.count === 0} onClick={p.focus.onAll}><span className="rx-fmi">{t('focusAllRepos', { n: p.focus.all.count })}<span className="rx-fsl">{p.focus.all.line}</span></span></MenuItem>}
+                  </MenuList></MenuPopover>
+                </Menu>
               </span>
             )}
             {p.refresh?.note && <span className={p.refresh.note.error ? 'rx-stale rx-rferr' : 'rx-rfnote'} role={p.refresh.note.error ? 'alert' : 'status'}>{p.refresh.note.text}</span>}

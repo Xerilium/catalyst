@@ -156,6 +156,14 @@ export function createDriverRoutes(driver: Driver, preflight?: () => Promise<Pre
         json(res, 200, await driver.stopAll(path.endsWith('/force-stop') ? 'force' : 'save'));
         return true;
       }
+      // Stop one server that Reactor started. @req FR:reactor/sweep-driver/servers.stop
+      if (path === '/api/driver/server/stop') {
+        if (method !== 'POST') { no(res); return true; }
+        const pid = Number((await body(req) as { pid?: unknown } | undefined)?.pid);
+        const out = Number.isInteger(pid) && pid > 0 ? await driver.stopServer(pid) : { ok: false, reason: 'Give the pid of a server.' };
+        json(res, out.ok ? 200 : 409, out);
+        return true;
+      }
       // Finish current work, then stop. @req FR:reactor/sweep-driver/stop.finish
       if (path === '/api/driver/stop-finish') { if (method !== 'POST') no(res); else { driver.stopFinish(); json(res, 200, driver.view()); } return true; }
       // The queue now, and a line in the log. @req FR:reactor/sweep-driver/snapshot.log

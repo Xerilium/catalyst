@@ -142,7 +142,7 @@ export interface FlyoutData {
   /** `reactor` is always the length of `items`: the one census of the host. @req FR:reactor/sweep-driver/flyout.census */
   sessions: { reactor: number; outside: number; limit: number; items: { id: string; key: string; kind: RunKind; cloud: boolean }[] };
   /** `reactor` is always the sum of the `count` of `items`, and the live-test servers count with the servers of sessions. */
-  servers: { reactor: number; outside: number; limit: number; items: { key: string; kind: 'live' | 'session'; count: number; name: string; url?: string }[] };
+  servers: { reactor: number; outside: number; limit: number; items: { key: string; kind: 'live' | 'session'; count: number; name: string; url?: string }[]; /** Each server with its PR, kind, port, url, origin, and whether Reactor can stop it. @req FR:reactor/sweep-driver/servers.context */ list: Server[] };
   /** Percent of the machine for Reactor and for the rest, the threshold of the metric, and each as a percent of that threshold. */
   cpu: { reactor: number; outside: number; limit: number; reactorOfLimit: number; outsideOfLimit: number };
   mem: { reactor: number; outside: number; limit: number; reactorOfLimit: number; outsideOfLimit: number };
@@ -446,6 +446,18 @@ export interface Server {
   memMB: number;
   /** ISO 8601, from the process start time. */
   startedAt: string;
+  /** The PR the server serves, `owner/repo#n`, with its parts; none for a server outside Reactor. @req FR:reactor/sweep-driver/servers.context */
+  key?: string;
+  repo?: string;
+  number?: number;
+  /** What it serves: a live test of a PR, the session of a run, or something else. */
+  kind?: 'live' | 'session' | 'other';
+  /** The address on this machine, from the port. */
+  url?: string;
+  /** The project folder it runs in. */
+  project?: string;
+  /** Only a server Reactor started can be stopped. */
+  stoppable?: boolean;
 }
 
 /** The folders Reactor works in. @req FR:reactor/sweep-driver/view.workspace */

@@ -71,11 +71,11 @@ describe('entry points', () => {
     expect(prog()).toMatch(/1 of 2/);
   });
   // @req FR:reactor/board-page/cta.group
-  it('gives Needs review one primary button, Review next, and no persistent button in its rows', async () => {
+  it('gives Needs review no text button in its header and none in its rows', async () => {
     const r = [mk(1, 'review', {}, { action: 'signoff', minutes: 2 }), mk(2, 'review', {}, { action: 'signoff', minutes: 2 })];
     await show(rig(r, { open: { review: true } } as never));
     const sec = document.querySelector('section[data-group-id="review"]') as HTMLElement;
-    expect(within(sec).getAllByRole('button', { name: 'Review next' })).toHaveLength(1);
+    expect(within(sec).queryByRole('button', { name: 'Review next' })).toBeNull();
     expect(sec.querySelectorAll('.rx-row .rx-next-cta, .rx-row [class*=primary]')).toHaveLength(0);
   });
   it('keeps the quiet Answer of a row hidden until hover, focus, or selection', () => {
@@ -149,6 +149,7 @@ describe('leave and resume', () => {
     const { user, saves } = await start();
     await user.keyboard('s');
     expect(card()).toHaveTextContent('Subject 3');
+    await user.click(screen.getByRole('button', { name: 'Shortcuts' }));
     await user.click(screen.getByRole('button', { name: 'Start over' }));
     expect(card()).toHaveTextContent('Subject 1');
     await waitFor(() => expect(last(saves)).toMatchObject({ skipped: [], pinned: [], done: [] }));
@@ -173,11 +174,11 @@ describe('leave and resume', () => {
 
 // @req FR:reactor/focus/batch.choose
 describe('time fit', () => {
-  const pick = async (user: ReturnType<typeof userEvent.setup>, value: string) => user.selectOptions(screen.getByLabelText('Take'), value);
+  const pick = async (user: ReturnType<typeof userEvent.setup>, value: string) => user.selectOptions(screen.getByTestId('focus-scope'), value);
   it('offers All, Quick wins only, and a box of 5, 10, 15, 30, and 60 minutes', async () => {
     await start();
-    const sel = screen.getByLabelText('Take');
-    expect([...sel.querySelectorAll('option')].map((o) => o.textContent)).toEqual(['All', 'Quick wins only (≤2 min)', 'I have 5 min', 'I have 10 min', 'I have 15 min', 'I have 30 min', 'I have 60 min']);
+    const sel = screen.getByTestId('focus-scope');
+    expect([...sel.querySelectorAll('option')].map((o) => o.textContent)).toEqual(['All · 3', 'Quick wins only (≤2 min) · 2', 'I have 5 min · 2', 'I have 10 min · 3', 'I have 15 min · 3', 'I have 30 min · 3', 'I have 60 min · 3']);
   });
   // @req FR:reactor/focus/batch.quick
   it('keeps the cards of at most 2 minutes in quick mode', async () => {
@@ -208,7 +209,7 @@ describe('time fit', () => {
     await pick(user, 'quick');
     await user.keyboard('{Escape}');
     await user.keyboard('f');
-    expect(screen.getByLabelText('Take')).toHaveValue('quick');
+    expect(screen.getByTestId('focus-scope')).toHaveValue('quick');
   });
   // @req FR:reactor/focus/progress.summary
   it('ends with a summary of done, skipped, snoozed, and time', async () => {
@@ -233,7 +234,7 @@ describe('time fit', () => {
     const r = [mk(1, 'approval', { importance: 'blocker' }, { action: 'approve', minutes: 1 }), mk(2, 'approval', {}, { action: 'approve', minutes: 4 }), mk(3, 'approval', {}, { action: 'approve', minutes: 4 })];
     await show(rig(r, { open: { approval: true } } as never, {}, { setAction: vi.fn(async () => undefined) } as never));
     await user.keyboard('f');
-    await user.selectOptions(screen.getByLabelText('Take'), 'box5');
+    await user.selectOptions(screen.getByTestId('focus-scope'), 'box5');
     await user.keyboard('{Enter}');
     await user.keyboard('{Enter}');
     const box = document.querySelector('.rx-fo-sum') as HTMLElement;

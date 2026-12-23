@@ -2,6 +2,7 @@
  * The page's host over the local HTTP routes. The shell bridge opens links when there is one.
  */
 import type { ActResult, ActionKind, Banner, PageState, PollView, RefreshResult, SavedActions } from '@xerilium/catalyst-queue/schema';
+import type { FocusCommand } from '@xerilium/catalyst-queue/focus';
 import { detectPlatform, type AccountView, type AutopilotView, type CatalystPr, type UpgradeCheck, type CatalystView, type RepoCatalyst, type PmView, type CloudSetupEvent, type CloudSetupState, type CloudView, type CommandsView, type DriverView, type RepoCloudCheck, type Preflight, type Run, type Usage, type Verification, type OpenOptions, type PaneCommand, type PaneEvent, type PaneHost, type Platform, type PolicyView, type QueueHost, type SetupId, type SetupOptionId, type SetupView, type ShellCommand } from '@xerilium/catalyst-ui';
 import { ChatFail, type ChatEvent, type ChatNext, type ChatView } from '@xerilium/catalyst-ui';
 import { CATALYST_VERSION } from '../version';
@@ -212,6 +213,16 @@ export function httpHost(): ReactorHost {
     async clearFailedRuns() { const res = await fetch('/api/runs/clear-failed', { method: 'POST' }); if (!res.ok) await fail(res); return ((await res.json()) as { cleared: number }).cleared; },
     async stopRun(id, opts) { const res = await fetch(`/api/runs/${encodeURIComponent(id)}/cancel${opts?.save ? '?save=1' : ''}`, { method: 'POST' }); if (!res.ok) await fail(res); },
     onRuns(fn) { return listen('/api/runs/events', ['change', 'message'], () => fn()); },
+    /** @req FR:reactor/focus/agent.read @req FR:reactor/focus/agent.act */
+    focus: {
+      publish(snap) { void fetch('/api/focus', { method: 'PUT', body: JSON.stringify(snap) }).catch(() => undefined); },
+      onCommand(fn) {
+        const id = setInterval(() => {
+          void fetch('/api/focus/commands').then((r) => r.json()).then((x: { commands?: FocusCommand[] }) => { for (const c of x.commands ?? []) fn(c); }).catch(() => undefined);
+        }, 700);
+        return () => clearInterval(id);
+      },
+    },
     /** @req FR:reactor/board-page/banner.input */
     async banners() {
       const x: unknown = await fetch('/api/banners').then((r) => r.json()).catch(() => []);

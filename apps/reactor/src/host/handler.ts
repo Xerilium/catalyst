@@ -1,6 +1,7 @@
 /**
  * The host routes. A route writes to GitHub only for an owner action (an approval or a label), through one module, and no response carries a credential.
  */
+import { handleFocus } from './focus-routes';
 import { ackStore } from './acks';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { ActionError, readState, writeAtomic, type Actions } from './actions';
@@ -135,6 +136,8 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, store
   if (!path.startsWith('/api/')) return false;
   if (!sameOrigin(req, own)) { json(res, 403, { message: 'Forbidden.' }); return true; }
   const method = req.method ?? 'GET';
+  // The Focus routes sit behind the same check. @req FR:reactor/focus/agent.private
+  if (path.startsWith('/api/focus') && await handleFocus(req, res, path)) return true;
   // The driver routes sit behind the origin check above. @req FR:reactor/sweep-driver/registry.private
   if (extras.setup && path.startsWith('/api/setup') && await extras.setup.handle(req, res, path)) return true;
   if (extras.driver && (path.startsWith('/api/driver') || path.startsWith('/api/decisions') || path.startsWith('/api/runs') || path.startsWith('/api/cloud') || path.startsWith('/api/chat')) && await extras.driver.handle(req, res, path)) return true;

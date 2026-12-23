@@ -99,6 +99,8 @@ export interface DriverDeps {
   wip?: { label(): string; ensure(key: string): Promise<{ added: boolean }>; drop(key: string): Promise<void> };
   /** Kills the process tree of a run Reactor started, and nothing else. @req FR:reactor/sweep-driver/stop.all.force */
   kill?: (run: Run) => void;
+  /** Stops one server process, gracefully. @req FR:reactor/sweep-driver/servers.stop */
+  killServer?: (pid: number) => void;
   /** The cores and the memory of this machine in MB, to turn the figures of a run into a percent of the machine. */
   machine?: () => { cores: number; memMB: number };
   /** How long Stop and save waits for the runs to save, in ms. @req FR:reactor/sweep-driver/stop.all.save */
@@ -195,6 +197,8 @@ export interface Driver {
   release(key: string): void;
   /** Stops every run Reactor started: `save` asks each local run to save and stop, then stops what is left after a wait; `force` kills their process trees. Pauses the driver first. @req FR:reactor/sweep-driver/stop.all */
   stopAll(mode: 'save' | 'force'): Promise<StopReport>;
+  /** Stops one server that Reactor started; never one outside Reactor. @req FR:reactor/sweep-driver/servers.stop */
+  stopServer(pid: number): Promise<{ ok: boolean; reason?: string }>;
   /** Marks a click that takes time as running until the returned function is called. @req FR:reactor/sweep-driver/flyout.quick */
   quick(): () => void;
   /** Reads every repo and runs a look now; false while Auto-sweep is off or paused. @req FR:reactor/sweep-driver/sweep.now */
@@ -672,7 +676,7 @@ export function createDriver(d: DriverDeps): Driver {
     const cloudNow = d.registry.active().filter((r) => remote.has(r.backend)).length;
     return {
       sessions,
-      servers: { reactor: census().servers, outside: outside(inv?.servers), limit: lim('servers'), items: [...census().live.map((s) => ({ key: s.key, kind: 'live' as const, count: 1, name: prLabel(s.key, d.values()['queue.names']), ...(s.url ? { url: s.url } : {}) })), ...census().tree.map((r) => ({ key: r.key, kind: 'session' as const, count: r.servers, name: prLabel(r.key, d.values()['queue.names']) }))] },
+      servers: { reactor: census().servers, outside: outside(inv?.servers), limit: lim('servers'), items: [...census().live.map((s) => ({ key: s.key, kind: 'live' as const, count: 1, name: prLabel(s.key, d.values()['queue.names']), ...(s.url ? { url: s.url } : {}) })), ...census().tree.map((r) => ({ key: r.key, kind: 'session' as const, count: r.servers, name: prLabel(r.key, d.values()['queue.names']) }))], list: serversNow() },
       cpu, mem, gauge,
       cloud: { sessions: cloudNow, limit: cloudLimit(d.values()) },
       active: [...by.values()],
@@ -1786,6 +1790,21 @@ export function createDriver(d: DriverDeps): Driver {
     }
   };
 
+  /** Each server with its PR, kind, address, and origin. @req FR:reactor/sweep-driver/servers.context */
+  const serversNow = (): Server[] => {
+    const runs = new Map(d.registry.active().map((r) => [r.id, r]));
+    const live = d.liveServers?.() ?? [];
+    return (inv?.servers ?? []).map((s) => {
+      const url = s.port ? `http://localhost:${s.port}` : undefined;
+      const lv = s.port ? live.find((x) => { try { return new URL(x.url ?? '').port === String(s.port); } catch { return false; } }) : undefined;
+      const run = s.sessionId ? runs.get(s.sessionId) : undefined;
+      const key = lv?.key ?? (s.owner === 'reactor' ? run?.key : undefined);
+      const kind: Server['kind'] = lv ? 'live' : s.owner === 'reactor' ? 'session' : 'other';
+      const hash = key?.indexOf('#') ?? -1;
+      return { ...s, kind, ...(url ? { url } : {}), ...(s.cwd ? { project: s.cwd } : {}), stoppable: s.owner === 'reactor', ...(key && hash > 0 ? { key, repo: key.slice(0, hash), number: Number(key.slice(hash + 1)) } : {}) };
+    });
+  };
+
   const query = (live: Run[], top?: number) => ({ runPids: live.map((r) => r.pid!), runs: live.map((r) => ({ pid: r.pid!, key: r.key })), hostPid: d.hostPid ?? process.pid, pattern: serverPattern(d.values()), ...(top ? { top } : {}) });
 
   /** The worklist items that wait to start. @req FR:reactor/sweep-driver/auto.count */
@@ -1811,7 +1830,7 @@ export function createDriver(d: DriverDeps): Driver {
       id: r.id, name: r.title ?? r.key, kind: 'reactor', kindLabel: 'Chat', folder: '', startedAt: r.startedAt, cpu: 0, memMB: 0, status: 'active', owner: 'reactor', pid: 0, stoppable: true, ...runFacts(r),
     }));
     const mine = [...unseen, ...chats, ...listed].map((s) => (entries.get(s.id)?.live?.open() ? { ...s, canSaveStop: true } : s));
-    return { ...(inv || other.length || mine.length ? { sessions: [...other, ...mine], servers: inv?.servers ?? [] } : {}), ...(ws ? { workspace: { ...ws, limitGB: worktreeCapGB(d.values()) } } : {}) };
+    return { ...(inv || other.length || mine.length ? { sessions: [...other, ...mine], servers: serversNow() } : {}), ...(ws ? { workspace: { ...ws, limitGB: worktreeCapGB(d.values()) } } : {}) };
   };
 
   /**
@@ -2152,6 +2171,16 @@ export function createDriver(d: DriverDeps): Driver {
       if (opts?.save && e?.live?.open() && e.live.send(SAVE_STOP_PROMPT)) { log('driver.savestop', { key: e.key, run: runId }); return run ? d.registry.get(runId) : undefined; }
       if (e && !e.ac.signal.aborted) { e.why = 'cancel'; e.ac.abort(); }
       return run ? d.registry.get(runId) : undefined;
+    },
+    async stopServer(pid) {
+      const s = serversNow().find((x) => x.pid === pid);
+      if (!s) return { ok: false, reason: 'No such server.' };
+      if (!s.stoppable) return { ok: false, reason: 'This server was not started by Reactor, so Reactor does not stop it.' };
+      if (!d.killServer) return { ok: false, reason: 'Stopping a server is not available here.' };
+      try { d.killServer(pid); } catch (x) { return { ok: false, reason: x instanceof Error ? x.message : String(x) }; }
+      log('driver.server-stop', { pid, key: s.key });
+      addNote({ key: s.key ?? 'servers', kind: 'config', level: 'info', text: `Stopped the server${s.port ? ` on port ${s.port}` : ''}${s.key ? ` for ${prLabel(s.key, d.values()['queue.names'])}` : ''}.`, by: 'owner' });
+      return { ok: true };
     },
     async stopAll(mode) {
       endSweep();

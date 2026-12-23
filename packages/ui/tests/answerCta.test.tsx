@@ -17,15 +17,15 @@ describe('the Answer button', () => {
     expect(screen.getAllByText('Decide')).toHaveLength(1);
   });
   // @req FR:reactor/decisions/interview.all
-  it('opens Focus on one PR from its row, and on the group from Answer next', async () => {
+  it('opens Focus on one PR from its row, and on the group from the Focus icon of its header', async () => {
     const user = userEvent.setup();
     await show(rig(rows(), { open: { decision: true } } as never));
     await user.click(screen.getByRole('button', { name: 'Answer 3' }));
     expect(within(screen.getByRole('group', { name: 'Answer' })).getByText('1 of 3')).toBeInTheDocument();
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('region', { name: 'Focus' })).toBeNull();
-    // The group header has one primary action: Answer next, which starts Focus on the group.
-    await user.click(screen.getByRole('button', { name: 'Answer next' }));
+    // The group header has the Focus icon, which starts Focus on the group.
+    await user.click(within(document.querySelector('section[data-group-id="decision"]') as HTMLElement).getByRole('button', { name: 'Focus these' }));
     expect(screen.getByRole('region', { name: 'Focus' })).toBeInTheDocument();
     expect(screen.getByRole('group', { name: 'Answer' })).toBeInTheDocument();
   });

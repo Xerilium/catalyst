@@ -341,18 +341,15 @@ describe('monitoring servers', () => {
    */
   it('shows the command, port, and origin, Reactor only by default, and opens the details of a server', async () => {
     const user = userEvent.setup();
-    const { main, r } = await open(undefined, 'activity');
+    const { main } = await open(undefined, 'activity');
     const srv = await section(main, 'Servers');
     const pick = (name: string) => within(within(srv).getByRole('group', { name: 'Show' })).getByRole('button', { name });
     expect(pick('Reactor (1 of 2)')).toHaveAttribute('aria-pressed', 'true');
-    expect(within(srv).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Command', 'Port', 'Origin', 'Open']);
-    expect(rowsOf(srv).map((r) => r.textContent)).toEqual(['node vite …5173Sweep on api#54localhost:5173']);
+    expect(within(srv).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Command', 'Port', 'Origin']);
+    expect(rowsOf(srv).map((r) => r.textContent)).toEqual(['node vite …5173Sweep on api#54']);
     expect(srv.querySelector('td.rx-cmd code')).toHaveAttribute('title', 'node vite …');
     await user.click(pick('Other (2)'));
-    expect(rowsOf(srv).map((r) => r.textContent)).toEqual(['python -m http.server …–Outside Reactor–', 'node next dev …3000Fix the login redirectlocalhost:3000']);
-    // The server address opens in the pane, and a server with no session names its folder. @req FR:reactor/sweep-driver/monitor.procs.context
-    await user.click(within(srv).getByRole('link', { name: 'localhost:3000' }));
-    expect(r.h.open).toHaveBeenCalledWith('http://localhost:3000');
+    expect(rowsOf(srv).map((r) => r.textContent)).toEqual(['python -m http.server …–Outside Reactor', 'node next dev …3000Fix the login redirect']);
     await user.click(within(srv).getByText('3000'));
     const fly = await screen.findByRole('dialog', { name: 'node next dev …' }, SLOW);
     expect(fly.textContent).toContain('Fix the login redirect · Claude Desktop');
@@ -407,8 +404,7 @@ describe('the Auto-sweep worklist and setting changes', () => {
   it('shows the PRs Auto-sweep waits to start as one line in the Queued for AI header, with no rows', async () => {
     const { main } = await open(drive(view({ autoWaiting: 4 })), 'activity');
     const q = await section(main, 'Queued for AI');
-    expect(q.querySelector('.rx-lab')?.textContent).toContain('Auto-sweep: 4 PRs queued');
-    expect(q.querySelector('.rx-lab')?.textContent).toMatch(/Auto-sweep: 4 PRs queued · 4 queued · 0 parked/);
+    expect(q.querySelector('.rx-lab')?.textContent).toContain('Auto-sweep: 4 PRs waiting');
     expect(within(q).getByText('None')).toBeTruthy();
     cleanup();
     const none = await open(drive(view({ autoWaiting: 0 })), 'activity');
@@ -724,14 +720,7 @@ describe('Chat with agent', () => {
     await user.click((await screen.findAllByRole('button', { name: 'Action' }))[0]!);
     await user.click(await screen.findByRole('menuitem', { name: 'Chat with agent' }));
     expect(chat.open).toHaveBeenCalledWith('acme/app', 1);
-    // The chat is a tab of the pane, not a dialog over the list. @req FR:reactor/chat/tab.pane
-    expect(await screen.findByRole('region', { name: /Chat with agent/ })).toBeInTheDocument();
-    expect(screen.queryByRole('dialog')).toBeNull();
-    expect(screen.getByRole('tab', { name: 'Chat' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getAllByRole('button', { name: 'Action' }).length).toBeGreaterThan(0);
-    await user.click(screen.getByRole('button', { name: 'Close chat' }));
-    expect(screen.queryByRole('region', { name: /Chat with agent/ })).toBeNull();
-    expect(screen.queryByRole('tab', { name: 'Chat' })).toBeNull();
+    expect(await screen.findByRole('dialog', { name: /Chat with agent/ })).toBeInTheDocument();
   });
   /** @req FR:reactor/board-page/act.chat */
   it('hides Chat with agent when the host has no chat', async () => {

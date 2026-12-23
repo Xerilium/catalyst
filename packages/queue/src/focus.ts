@@ -157,7 +157,7 @@ export const RESUME_MS = 12 * 3_600_000;
 
 /** True when two scopes cover the same cards. */
 export const sameScope = (a?: FocusScope, b?: FocusScope): boolean =>
-  (a?.group ?? '') === (b?.group ?? '') && (a?.parent ?? '') === (b?.parent ?? '') && [...(a?.keys ?? [])].sort().join('\n').toLowerCase() === [...(b?.keys ?? [])].sort().join('\n').toLowerCase();
+  !!a?.all === !!b?.all && (a?.group ?? '') === (b?.group ?? '') && (a?.parent ?? '') === (b?.parent ?? '') && [...(a?.keys ?? [])].sort().join('\n').toLowerCase() === [...(b?.keys ?? [])].sort().join('\n').toLowerCase();
 
 /**
  * The saved walkthrough when it still applies: the same scope, and not idle for 12 hours.
@@ -169,3 +169,14 @@ export function resumeFocus(saved: FocusSaved | undefined, scope: FocusScope | u
   const at = Date.parse(saved.savedAt);
   return Number.isNaN(at) || now - at > RESUME_MS ? undefined : saved;
 }
+
+/** One action of the card as an agent reads it. @req FR:reactor/focus/agent.read.card */
+export interface FocusActionView { id: string; label: string }
+/** What Focus shows, as the page publishes it for an agent. @req FR:reactor/focus/$focus-snapshot */
+export interface FocusSnapshot {
+  on: boolean; position?: number; total?: number; minutesLeft?: number; mode?: FocusMode;
+  queue?: { pr: string; title: string; why: string; minutes: number }[];
+  current?: { pr: string; title: string; why: string; recommendation: string; primary?: FocusActionView; alternatives: FocusActionView[]; question?: boolean };
+}
+/** The commands an agent sends; none merges a PR. @req FR:reactor/focus/agent.act.kinds */
+export type FocusCommand = { id?: number; type: 'run' | 'skip' | 'later' | 'next' | 'prev' | 'undo' | 'pin' | 'answer' | 'exit'; action?: string; option?: number; button?: string };
