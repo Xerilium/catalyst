@@ -3074,13 +3074,26 @@ describe('queue is one source of truth', () => {
   const sweepRow = (n: number, extra: Record<string, unknown> = {}) => ({ repo: 'o/r', number: n, group: 'sweep', action: 'sweep', detail: { head: 'h', talk: 1, ...extra } });
   // @req FR:reactor/sweep-driver/auto.idle.cause
   it('shows a PR with blockers whose last run changed nothing as the owner decision with the cause, never as idle', async () => {
-    const rows = [{ ...sweepRow(1, { blockers: { changes: ['rev'] }, ci: 'passing' }) }];
+    const rows = [{ ...sweepRow(1, { blockers: { threads: { count: 2 } }, ci: 'passing' }) }];
     const auto = { tick: async () => [], pending: () => [], items: () => [], explain: () => 'the last run changed nothing', parked: () => [], start: () => undefined } as unknown as Parameters<typeof createDriver>[0]['auto'];
     const r = rig({ auto, board: () => ({ v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows: rows as never, stalled: 0, hidden: 0 }) });
     r.driver.start();
     const item = r.driver.view().queue!.items.find((i) => i.key === 'o/r#1');
     expect(item).toMatchObject({ why: 'the last run changed nothing', escalate: expect.stringMatching(/changed nothing/) });
     expect(item!.sub).toBeUndefined();
+  });
+  // @req FR:reactor/sweep-driver/auto.idle.cause
+  it('leaves a no-effect PR that waits on a reviewer or on checks in Waiting on others, with no decision', async () => {
+    const mk = (detail: Record<string, unknown>) => {
+      const rows = [{ ...sweepRow(1, detail) }];
+      const auto = { tick: async () => [], pending: () => [], items: () => [], explain: () => 'the last run changed nothing', parked: () => [], start: () => undefined } as unknown as Parameters<typeof createDriver>[0]['auto'];
+      return rig({ auto, board: () => ({ v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows: rows as never, stalled: 0, hidden: 0 }) });
+    };
+    for (const detail of [{ waitingReview: true, blockers: { threads: { count: 1 } } }, { blockers: { changes: ['rev'] } }, { blockers: { checks: [{ name: 'x', state: 'pending' }] }, ci: 'pending' }]) {
+      const r = mk(detail);
+      r.driver.start();
+      expect(r.driver.view().queue!.items.find((i) => i.key === 'o/r#1')?.escalate).toBeUndefined();
+    }
   });
   // @req FR:reactor/sweep-driver/park.repeat
   it('parks a request of the owner that is held by the same WIP label twice, and shows the cause', async () => {

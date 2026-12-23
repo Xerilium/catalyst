@@ -1,7 +1,7 @@
 /**
  * The sweep driver: it looks for pending work, asks the governor, and runs each item through an executor. Every edge is injected.
  */
-import { activityOf } from './handled';
+import { activityOf, ownerBlocked } from './handled';
 import { readFileSync } from 'node:fs';
 import { cpus, totalmem } from 'node:os';
 import type { PrSavedComment, QueueList } from '@xerilium/catalyst-queue/schema';
@@ -32,6 +32,8 @@ import { approvedClean, type DispatchRequest } from '@xerilium/catalyst-queue/sc
 import { queueTotals } from './totals';
 import { answerComment, answerProblem, questionSetOf, questionText } from '@xerilium/catalyst-queue/question';
 import { AUTO_ACTION, DRAFT_WHY, NOOP_WHY } from './scheduler';
+// A conflict, an open thread, or a failing check is the owner's to act on; a request for changes, a review, or a pending check is someone else's.
+const ownerActionable = (r: import('@xerilium/catalyst-queue/schema').QueueRow) => ownerBlocked(r);
 import { prLabel, repoLabel, settingName } from '@xerilium/catalyst-queue/settings';
 import type { RuntimeChange } from '@xerilium/catalyst-queue/poll';
 import { cloudMax as cloudLimit } from './executor-cloud';
@@ -1587,6 +1589,8 @@ export function createDriver(d: DriverDeps): Driver {
         // A parked PR is the owner's, with a precise question. @req FR:reactor/sweep-driver/queue.waiting.gone
         if (parked) { const note = d.auto?.parked?.().find((p) => p.key.toLowerCase() === key.toLowerCase()); items.push({ key, kind: r.group ?? '', source: 'board', state: 'waiting', why, escalate: parkedQuestion(key, note?.error) }); continue; }
         // A run that changed nothing on a PR that still has blockers goes to the owner with the cause, never idle. @req FR:reactor/sweep-driver/auto.idle.cause
+        // Only a blocker the owner can act on goes to the owner: a PR that waits on a reviewer or on checks stays in Waiting on others. @req FR:reactor/sweep-driver/auto.idle.cause
+        if (why === NOOP_WHY && (r.detail?.waitingReview || !ownerActionable(r))) continue;
         if (why === NOOP_WHY) { const key = `${r.repo}#${r.number}`; items.push({ key, kind: r.group ?? '', source: 'board', state: 'waiting', why, escalate: `The AI ran on ${prLabel(key, d.values()['queue.names'])} and changed nothing, and the PR still has open blockers. Reply with a comment that says what to do, or handle the blockers yourself.` }); continue; }
         // A PR with no change since its last run waits for CI, a review, or a merge: it is no work, so it stays in its own group and out of Queued for AI. @req FR:reactor/sweep-driver/queue.totals.idle
         if (why.startsWith('no change')) continue;
