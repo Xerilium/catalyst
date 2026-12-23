@@ -467,16 +467,17 @@ function ServersSection({ driver, meter }: { driver: Driver; meter?: Meter }) {
       </Lab>
       <div className="rx-card rx-tbl rx-mtbl">
         <table>
-          <thead><tr>{[S.procColCommand, S.srvColPort, S.srvColOrigin].map((h, i) => <th key={h} scope="col" className={i === 1 ? 'rx-num' : undefined}>{h}</th>)}</tr></thead>
+          <thead><tr>{[S.procColCommand, S.srvColPort, S.srvColOrigin, S.srvColOpen].map((h, i) => <th key={h} scope="col" className={i === 1 ? 'rx-num' : undefined}>{h}</th>)}</tr></thead>
           <tbody>
-            {list.length === 0 && <tr><td colSpan={3} className="rx-note">{empty}</td></tr>}
+            {list.length === 0 && <tr><td colSpan={4} className="rx-note">{empty}</td></tr>}
             {list.map((s) => {
               const origin = originOf(s, sessions);
               return (
                 <tr key={s.pid} {...rowProps(() => setOpen(s.pid))}>
                   <td className="rx-cmd"><Opener label={t('srvOpen', { command: s.command })}><code className="rx-mono" title={s.command}>{s.command}</code></Opener></td>
                   <td className="rx-num">{s.port ?? '–'}</td>
-                  <td>{origin ? <span className="rx-orig" title={origin.name}>{origin.name}</span> : <span className="rx-m">{S.srvOutside}</span>}</td>
+                  <td>{origin ? <span className="rx-orig" title={origin.name}>{origin.name}</span> : <span className="rx-m" title={s.cwd}>{S.srvOutside}{s.cwd ? ` · ${s.cwd}` : ''}</span>}</td>
+                  <td>{s.port !== undefined ? <Link href={`http://localhost:${s.port}`} {...linkOpen(`http://localhost:${s.port}`, (u) => driver.host.open(u))}>{`localhost:${s.port}`}</Link> : <span className="rx-m">–</span>}</td>
                 </tr>
               );
             })}
@@ -549,19 +550,21 @@ function QueuedFlyout({ q, row, runs, now, onCancel, onClose }: { q: Queued | nu
  * @req FR:reactor/sweep-driver/ai.queued
  * @req FR:reactor/sweep-driver/monitor.procs.empty
  */
-function QueuedSection({ items, rows, runs, now, waiting = 0, queue, totals, onCancel }: { /** The totals of the nav and the flyout. */ totals: { running: number; queued: number; parked: number }; /** The queue of the host: the reason each item waits, and the counts. */ queue?: DriverView['queue']; items: Queued[]; rows: QueueRow[]; runs: Run[]; now: number; /** The Auto-sweep worklist items that wait to start. */ waiting?: number; onCancel: (q: Queued) => void }) {
+function QueuedSection({ items, rows, runs, now, waiting = 0, queue, totals, parked = [], onCancel }: { parked?: { key: string; error?: string }[]; /** The totals of the nav and the flyout. */ totals: { running: number; queued: number; parked: number }; /** The queue of the host: the reason each item waits, and the counts. */ queue?: DriverView['queue']; items: Queued[]; rows: QueueRow[]; runs: Run[]; now: number; /** The Auto-sweep worklist items that wait to start. */ waiting?: number; onCancel: (q: Queued) => void }) {
   const [open, setOpen] = useState<Queued | null>(null);
+  // Parked PRs show here with a badge and the reason; running work lives in Sessions. @req FR:reactor/sweep-driver/monitor.queued.canonical
+  const parkedRows = parked.filter((p) => !items.some((q) => q.key.toLowerCase() === p.key.toLowerCase()));
   const whyOf = (q: Queued) => queue?.items.find((x) => x.key.toLowerCase() === q.key.toLowerCase() && (x.kind === q.kind || x.source === 'comment'))?.why ?? queue?.items.find((x) => x.key.toLowerCase() === q.key.toLowerCase())?.why;
   const rowOf = (key: string) => rows.find((r) => `${r.repo}#${r.number}`.toLowerCase() === key.toLowerCase());
   return (
     <section aria-labelledby="rx-queued">
       {/* The worklist of Auto-sweep is a count, not rows: it starts by itself. @req FR:reactor/sweep-driver/monitor.queued.auto */}
-      <Lab id="rx-queued" title={S.queuedTitle}>{waiting > 0 && <span className="rx-qauto">{t(waiting === 1 ? 'queuedAutoOne' : 'queuedAuto', { n: waiting })}</span>}{queue && <span className="rx-qauto">{t('queueCounts', totals)}</span>}</Lab>
+      <Lab id="rx-queued" title={S.queuedTitle}><span className="rx-qauto">{[waiting > 0 ? t(waiting === 1 ? 'queuedAutoOne' : 'queuedAuto', { n: waiting }) : '', t('queueCounts', { queued: items.length + waiting, parked: parkedRows.length })].filter(Boolean).join(' · ')}</span></Lab>
       <div className="rx-card rx-tbl rx-mtbl">
         <table>
           <thead><tr>{[S.queuedColItem, S.queuedColTitle, S.queuedColKind, S.queuedColAge, ...(queue ? [S.queuedColWhy] : [])].map((h) => <th key={h} scope="col">{h}</th>)}</tr></thead>
           <tbody>
-            {items.length === 0 && <tr><td colSpan={queue ? 5 : 4} className="rx-note">{S.listNone}</td></tr>}
+            {items.length + parkedRows.length === 0 && <tr><td colSpan={queue ? 5 : 4} className="rx-note">{S.listNone}</td></tr>}
             {items.map((q) => {
               const row = rowOf(q.key);
               const kind = queuedKind(q);
@@ -571,7 +574,19 @@ function QueuedSection({ items, rows, runs, now, waiting = 0, queue, totals, onC
                   <td className="rx-cmd"><button type="button" className="rx-qopen rx-cut" title={row?.title} aria-label={t('queuedOpen', { kind: kind.toLowerCase(), key: q.key })} aria-haspopup="dialog">{row ? row.title : S.queuedCardGone}</button></td>
                   <td>{kind}</td>
                   <td>{age(now, q.at)}</td>
-                  {queue && <td className="rx-why">{whyOf(q)}</td>}
+                  {queue && <td className="rx-why">{whyOf(q) ?? S.queuedWhyFree}</td>}
+                </tr>
+              );
+            })}
+            {parkedRows.map((p) => {
+              const row = rowOf(p.key);
+              return (
+                <tr key={`parked|${p.key}`} className="rx-qrow" data-parked>
+                  <th scope="row"><span className="rx-m">{p.key.replace(/#.*$/, '')}</span><span className="rx-qnum">#{queuedNumber(p.key)}</span></th>
+                  <td className="rx-cmd"><span className="rx-cut" title={row?.title}>{row ? row.title : S.queuedCardGone}</span></td>
+                  <td><span className="rx-qtag">{S.queuedParked}</span></td>
+                  <td>–</td>
+                  {queue && <td className="rx-why">{p.error ?? S.parkedChip}</td>}
                 </tr>
               );
             })}
@@ -871,7 +886,7 @@ export function MonitoringView({ driver, rows = [], onDone, onSettings }: { driv
         {tab === 'overview' && <>{activity}{github}{system}</>}
         {tab === 'activity' && <>
           {activity}
-          <QueuedSection items={live.queued} rows={rows} runs={driver.runs} now={now} waiting={view?.autoWaiting ?? 0} queue={view?.queue} totals={view ? queueTotals(view, driver.runs.filter(isActive).length) : { running: 0, queued: 0, parked: 0 }} onCancel={(q) => void cancel(q)} />
+          <QueuedSection items={live.queued} rows={rows} runs={driver.runs} now={now} waiting={view?.autoWaiting ?? 0} parked={view?.parked ?? []} queue={view?.queue} totals={view ? queueTotals(view, driver.runs.filter(isActive).length) : { running: 0, queued: 0, parked: 0 }} onCancel={(q) => void cancel(q)} />
           <SessionsSection driver={driver} rows={rows} meter={view ? meterOf(view, 'sessions') : undefined} />
           <ServersSection driver={driver} meter={view ? meterOf(view, 'servers') : undefined} />
         </>}
