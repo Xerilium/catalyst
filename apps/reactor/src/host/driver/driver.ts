@@ -31,7 +31,7 @@ import { filesText } from './prep';
 import { approvedClean, type DispatchRequest } from '@xerilium/catalyst-queue/schema';
 import { queueTotals } from './totals';
 import { answerComment, answerProblem, questionSetOf, questionText } from '@xerilium/catalyst-queue/question';
-import { AUTO_ACTION, DRAFT_WHY } from './scheduler';
+import { AUTO_ACTION, DRAFT_WHY, NOOP_WHY } from './scheduler';
 import { prLabel, repoLabel, settingName } from '@xerilium/catalyst-queue/settings';
 import type { RuntimeChange } from '@xerilium/catalyst-queue/poll';
 import { cloudMax as cloudLimit } from './executor-cloud';
@@ -926,6 +926,8 @@ export function createDriver(d: DriverDeps): Driver {
       d.registry.finish(e.runId, 'cancelled', { error: `${prLabel(w.key, d.values()['queue.names'])} has the ${label} label, so no run started. It tries again later.` });
       if (e.why !== 'shutdown' && !isAuto(w.id) && !w.id.startsWith('comment:') && !w.id.startsWith('status:')) d.dispatcher.release(w.id);
       log('driver.wip', { key: w.key, request: w.id, run: e.runId, what: 'held by the WIP label' });
+      // The same hold twice parks the work with its cause, until the label goes. @req FR:reactor/sweep-driver/park.repeat
+      repeatSeen(w, e.runId, 'failed', `${prLabel(w.key, d.values()['queue.names'])} has the ${label} label, and Reactor did not add it. Remove the label and Reactor starts the work.`);
       return;
     }
     // A place that needs setup holds the work: no try, no breaker, back to pending; the next look raises the prompt. @req FR:reactor/sweep-driver/cloud.hold.start @req FR:reactor/sweep-driver/cloud.hold.breaker
@@ -1557,6 +1559,8 @@ export function createDriver(d: DriverDeps): Driver {
       if (draft || paused) continue;
       items.push({ key: w.key, kind: w.kind, source: 'worklist', state: 'waiting', why: 'waiting after a failed try', sub: w.kind === 'review' ? 'review' as const : 'update' as const, ...tagOf(w.key, true) });
     }
+    // Parked work is no item to run: it shows with its cause and is no count. @req FR:reactor/sweep-driver/park.repeat
+    for (const p of repeats.values()) if (p.parked && !ids.has(`${p.src === 'worklist' ? 'auto:' : ''}${p.key}`)) items.push({ key: p.key, kind: p.kind, source: p.src === 'worklist' ? 'worklist' : p.src === 'status' ? 'status' : 'request', state: 'waiting', why: `parked: ${p.error}` });
     const rows = d.board?.()?.rows ?? [];
     const groups: Record<string, number> = {};
     const pinned = new Set((d.pinned?.() ?? []).map((k) => k.toLowerCase()));
@@ -1567,6 +1571,8 @@ export function createDriver(d: DriverDeps): Driver {
     // A board row the sweep acts on, with no item of its own, says why not. @req FR:reactor/sweep-driver/snapshot.why
     for (const r of rows) {
       const why = d.auto?.explain?.(r);
+      // A PR the next look will act on is not queued: the worklist is the queue, so Queued for AI is exactly what starts when a place is free. @req FR:reactor/sweep-driver/queue.one
+      if (why && /^waits for/.test(why)) continue;
       // Only a PR Reactor will act on goes in Queued for AI: a parked one waits, one for the next look is next; no change and a cooldown stay on the board.
       if (why && why !== 'in the worklist' && r.detail?.authorReplied && why !== 'a run on the PR') {
         // An author reply the AI waits to handle is Author replied; one it gave up on, or handled with no answer, goes to the owner.
@@ -1580,6 +1586,8 @@ export function createDriver(d: DriverDeps): Driver {
         const key = `${r.repo}#${r.number}`;
         // A parked PR is the owner's, with a precise question. @req FR:reactor/sweep-driver/queue.waiting.gone
         if (parked) { const note = d.auto?.parked?.().find((p) => p.key.toLowerCase() === key.toLowerCase()); items.push({ key, kind: r.group ?? '', source: 'board', state: 'waiting', why, escalate: parkedQuestion(key, note?.error) }); continue; }
+        // A run that changed nothing on a PR that still has blockers goes to the owner with the cause, never idle. @req FR:reactor/sweep-driver/auto.idle.cause
+        if (why === NOOP_WHY) { const key = `${r.repo}#${r.number}`; items.push({ key, kind: r.group ?? '', source: 'board', state: 'waiting', why, escalate: `The AI ran on ${prLabel(key, d.values()['queue.names'])} and changed nothing, and the PR still has open blockers. Reply with a comment that says what to do, or handle the blockers yourself.` }); continue; }
         // A PR with no change since its last run waits for CI, a review, or a merge: it is no work, so it stays in its own group and out of Queued for AI. @req FR:reactor/sweep-driver/queue.totals.idle
         if (why.startsWith('no change')) continue;
         // The next look of Auto-sweep acts on it: a review or an update by its action. @req FR:reactor/sweep-driver/queued.subs
@@ -1659,13 +1667,15 @@ export function createDriver(d: DriverDeps): Driver {
    * The owner's own request is never parked.
    * @req FR:reactor/sweep-driver/park.repeat
    */
-  const repeats = new Map<string, { sig: string; n: number; error: string; fp?: string; at: number; parked: boolean }>();
+  const repeats = new Map<string, { key: string; kind: string; src: 'request' | 'worklist' | 'status'; sig: string; n: number; error: string; fp?: string; at: number; parked: boolean }>();
   const REPEAT_TRIES = 2;
   const REPEAT_WAIT_MS = 4 * 60 * 60_000;
   const sigOf = (error?: string): string => (error ?? '').toLowerCase().replace(/\b[0-9a-f]{7,40}\b/g, '#').replace(/\d+/g, '#').replace(/\s+/g, ' ').trim().slice(0, 160);
   const rowFpOf = (key: string): string | undefined => { const r = d.board?.()?.rows.find((x) => `${x.repo}#${x.number}`.toLowerCase() === key.toLowerCase()); return r ? activityOf(r) : undefined; };
   const repeatId = (w: Work) => `${w.key}|${w.kind}`.toLowerCase();
-  const parkable = (w: Work) => isAuto(w.id) || w.id.startsWith('status:');
+  // A saved comment has its own stop, and a resolve or a rerun its own ladder. A request of the owner parks too, with its cause shown, so it never starts again and again. @req FR:reactor/sweep-driver/park.repeat
+  const parkable = (w: Work) => !w.id.startsWith('comment:') && !/^(resolve|rerun|steps):/.test(w.id);
+  const srcOf = (w: Work): 'request' | 'worklist' | 'status' => (isAuto(w.id) ? 'worklist' : w.id.startsWith('status:') ? 'status' : 'request');
   function repeatSeen(w: Work, runId: string, status: string, error: string | undefined, why?: string): void {
     const id = repeatId(w);
     if (status === 'done') { repeats.delete(id); return; }
@@ -1675,9 +1685,9 @@ export function createDriver(d: DriverDeps): Driver {
     const n = prev && prev.sig === sig && !prev.parked ? prev.n + 1 : 1;
     const label = prLabel(w.key, d.values()['queue.names']);
     const fp = rowFpOf(w.key);
-    repeats.set(id, { sig, n, error: clip(error) ?? error, ...(fp !== undefined ? { fp } : {}), at: clock.now(), parked: n >= REPEAT_TRIES });
+    repeats.set(id, { key: w.key, kind: w.kind, src: srcOf(w), sig, n, error: clip(error) ?? error, ...(fp !== undefined ? { fp } : {}), at: clock.now(), parked: n >= REPEAT_TRIES });
     if (n < REPEAT_TRIES) return;
-    log('driver.repeat-park', { key: w.key, kind: w.kind, times: n, error: clip(error) });
+    log('driver.repeat-park', { key: w.key, request: w.id, kind: w.kind, times: n, error: clip(error) });
     record({ key: w.key, kind: 'check', action: 'park', what: `Parked ${label}: the same failure ${n} times`, outcome: 'failed', cause: clip(error) ?? error, items: ['Reactor tries again when the PR changes, or in 4 hours.'] });
     if (!w.id.startsWith('status:')) failureNotice(w, runId, error, clip(error), undefined);
     emit();
@@ -2200,7 +2210,8 @@ export function createDriver(d: DriverDeps): Driver {
       });
     },
     async rebuildQueue() {
-      d.auto?.reset?.();
+      // The marks of what a run handled stay: clearing them would turn every quiet PR into work. @req FR:reactor/sweep-driver/queue.one
+      d.auto?.reset?.(undefined, { keepHandled: true });
       cancelledAt.clear();
       failedAt.clear();
       gaveUp.clear();

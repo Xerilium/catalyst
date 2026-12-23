@@ -401,7 +401,7 @@ describe('an Autopilot PR the owner side must fix', () => {
     r.s.observe!();
     r.advance(COOLDOWN_MS + 1000);
     r.setBoard(rows(), new Date(r.now()).toISOString());
-    expect(r.s.explain!(r.setBoardRow(1))).toBe('no change since the run that handled it');
+    expect(r.s.explain!(r.setBoardRow(1))).toBe('the last run changed nothing');
     expect(await r.s.tick()).toEqual([]);
     // A push is a change: the PR is queued again.
     r.setBoard(rows('h2'), new Date(r.now()).toISOString());

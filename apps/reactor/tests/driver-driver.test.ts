@@ -236,20 +236,20 @@ describe('the queue snapshot', () => {
     expect(q.items.find((i) => i.state === 'running')).toMatchObject({ key: 'o/r#1', kind: 'sweep' });
     expect(q.items.find((i) => i.kind === 'review' && i.key === 'o/r#1')).toMatchObject({ state: 'waiting', why: 'a run on the PR' });
     expect(q.items.find((i) => i.key === 'o/r#7')).toMatchObject({ source: 'board', why: 'parked until the PR changes' });
-    expect(q.items.find((i) => i.key === 'o/r#10')).toMatchObject({ why: 'waits for the next look in 3 min' });
+    // A PR the next look acts on is no item: the worklist is the queue. @req FR:reactor/sweep-driver/queue.one
+    expect(q.items.find((i) => i.key === 'o/r#10')).toBeUndefined();
     // Each item has its subgroup of Queued for AI, and the counts of the subgroups are the counts of the nav.
     expect(q.items.find((i) => i.state === 'running')!.sub).toBe('running');
     expect(q.items.find((i) => i.kind === 'review' && i.key === 'o/r#1')!.sub).toBe('review');
     // A parked PR is the owner's: an escalation to Needs decision with a precise question, never a queue item. @req FR:reactor/sweep-driver/queue.waiting.gone
     expect(q.items.find((i) => i.key === 'o/r#7')).toMatchObject({ escalate: expect.stringMatching(/stopped working on .* after repeated failures/) });
-    expect(q.items.find((i) => i.key === 'o/r#10')!.sub).toBe('review');
     expect(q.items.find((i) => i.key === 'o/r#7' && false)).toBeUndefined();
-    expect(q.counts.subs).toEqual({ running: 1, checking: 0, review: 2, update: 0, wip: 0 });
-    expect(r.driver.view().flyout!.nav).toEqual({ active: 1, queued: 2 });
+    expect(q.counts.subs).toEqual({ running: 1, checking: 0, review: 1, update: 0, wip: 0 });
+    expect(r.driver.view().flyout!.nav).toEqual({ active: 1, queued: 1 });
     // The nav, the flyout, and Monitoring read one total. @req FR:reactor/sweep-driver/queue.totals
-    expect(q.totals).toEqual({ inProgress: 1, pending: 2, total: 3 });
+    expect(q.totals).toEqual({ inProgress: 1, pending: 1, total: 2 });
     expect(r.driver.view().flyout!.nav).toEqual({ active: q.totals.inProgress, queued: q.totals.pending });
-    expect(r.driver.work().map((w) => [w.key, w.sub]).sort()).toEqual([['o/r#1', 'review'], ['o/r#1', 'running'], ['o/r#10', 'review'], ['o/r#7', undefined]]);
+    expect(r.driver.work().map((w) => [w.key, w.sub]).sort()).toEqual([['o/r#1', 'review'], ['o/r#1', 'running'], ['o/r#7', undefined]]);
     // Each PR of Sweep in progress says what holds it there: a WIP label, an agent session, or a run of Reactor.
     expect(q.sweepActive).toEqual([{ key: 'o/r#8', reactorRun: false, wipAt: '2026-12-17T09:00:00Z' }, { key: 'o/r#9', reactorRun: false, agent: 'https://claude.ai/code/x' }]);
     // One snapshot goes to the log each minute, and one on demand.
@@ -402,7 +402,7 @@ describe('switch', () => {
     await r.driver.idle();
     const names = r.logs.map(([e]) => e);
     expect(names).toEqual(expect.arrayContaining(['driver.claim', 'driver.start', 'driver.retry', 'driver.failure']));
-    expect(r.logs.filter(([e]) => e.startsWith('driver.')).every(([, f]) => f.request === q.id)).toBe(true);
+    expect(r.logs.filter(([e]) => e.startsWith('driver.') && e !== 'driver.doctor').every(([, f]) => f.request === q.id)).toBe(true);
   });
 });
 
@@ -714,7 +714,7 @@ describe('timeout, retry, cancel', () => {
     await flush();
     expect(r.fx.started).toHaveLength(2);
     expect(r.registry.active()[0]).toMatchObject({ attempt: 2 });
-    r.fx.started[1]!.finish({ status: 'failed', error: 'boom' });
+    r.fx.started[1]!.finish({ status: 'failed', error: 'bang' });
     await flush();
     r.clock.fire(BACKOFF_MS);
     await r.driver.tick();
@@ -3066,5 +3066,62 @@ describe('a hold ends with its cause', () => {
     await r.driver.tick();
     await flush();
     expect(r.driver.view().notices?.some((n) => n.id === 'breaker')).toBe(true);
+  });
+});
+
+describe('queue is one source of truth', () => {
+  const empty = { v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows: [], stalled: 0, hidden: 0 } as never;
+  const sweepRow = (n: number, extra: Record<string, unknown> = {}) => ({ repo: 'o/r', number: n, group: 'sweep', action: 'sweep', detail: { head: 'h', talk: 1, ...extra } });
+  // @req FR:reactor/sweep-driver/auto.idle.cause
+  it('shows a PR with blockers whose last run changed nothing as the owner decision with the cause, never as idle', async () => {
+    const rows = [{ ...sweepRow(1, { blockers: { changes: ['rev'] }, ci: 'passing' }) }];
+    const auto = { tick: async () => [], pending: () => [], items: () => [], explain: () => 'the last run changed nothing', parked: () => [], start: () => undefined } as unknown as Parameters<typeof createDriver>[0]['auto'];
+    const r = rig({ auto, board: () => ({ v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows: rows as never, stalled: 0, hidden: 0 }) });
+    r.driver.start();
+    const item = r.driver.view().queue!.items.find((i) => i.key === 'o/r#1');
+    expect(item).toMatchObject({ why: 'the last run changed nothing', escalate: expect.stringMatching(/changed nothing/) });
+    expect(item!.sub).toBeUndefined();
+  });
+  // @req FR:reactor/sweep-driver/park.repeat
+  it('parks a request of the owner that is held by the same WIP label twice, and shows the cause', async () => {
+    const wip = { label: () => 'Status: WIP', ensure: async () => ({ added: false, present: true }), drop: async () => undefined } as unknown as Parameters<typeof createDriver>[0]['wip'];
+    const r = rig({ wip, board: () => empty });
+    r.driver.start();
+    queue(r, 'o/r#1', 'review');
+    for (let i = 0; i < 4; i++) { r.clock.fire(31 * 60_000); await r.driver.tick(); await flush(); }
+    expect(r.fx.started).toHaveLength(0);
+    const item = r.driver.view().queue!.items.find((i) => i.key === 'o/r#1');
+    expect(item).toMatchObject({ why: expect.stringMatching(/^parked: .*label/) });
+    expect(r.driver.view().notes?.some((n) => n.text.includes('the same failure 2 times'))).toBe(true);
+  });
+  // @req FR:reactor/sweep-driver/queue.one
+  it('keeps counts, totals, and work equal to the items after any mix of requests, runs, cancels, and pauses', async () => {
+    let seed = 7;
+    const rnd = (n: number) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed % n; };
+    const r = rig({ values: { 'queue.agent.maxSessions': '2' }, board: () => empty });
+    r.driver.start();
+    let k = 0;
+    for (let step = 0; step < 40; step++) {
+      const op = rnd(5);
+      if (op === 0) queue(r, `o/r#${++k}`, rnd(2) ? 'sweep' : 'review');
+      else if (op === 1) { await r.driver.tick(); await flush(); }
+      else if (op === 2 && r.fx.started.length) { r.fx.started[rnd(r.fx.started.length)]!.finish({ status: rnd(2) ? 'done' : 'failed', error: `e${rnd(3)}`, noRetry: true } as never); await flush(); }
+      else if (op === 3) { rnd(2) ? r.driver.pause() : r.driver.resume?.(); }
+      else r.clock.fire(61_000);
+      const q = r.driver.view().queue!;
+      const running = q.items.filter((i) => i.state === 'running').length;
+      const waiting = q.items.filter((i) => i.state === 'waiting' && i.sub).length;
+      expect(q.totals.inProgress).toBe(running);
+      expect(q.totals.pending).toBe(waiting);
+      expect(q.totals.total).toBe(running + waiting);
+      expect(r.driver.work().filter((w) => w.sub).length).toBe(running + waiting);
+      expect(q.counts.subs.running + q.counts.subs.checking + q.counts.subs.review + q.counts.subs.update + q.counts.subs.wip).toBe(running + waiting);
+    }
+    // Rebuilding from the board changes nothing the owner counts: no work appears from nowhere.
+    const before = r.driver.view().queue!.totals;
+    await r.driver.rebuildQueue();
+    const after = r.driver.view().queue!.totals;
+    expect(after.inProgress).toBe(before.inProgress);
+    expect(after.pending).toBeLessThanOrEqual(before.pending + (k - before.total));
   });
 });

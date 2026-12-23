@@ -23,6 +23,7 @@ const kindOf = (r: QueueList['rows'][number]): 'review' | 'sweep' | undefined =>
 const ON_CHANGE: ReadonlySet<GroupId> = new Set<GroupId>(['autopilot-approved', 'autopilot-attention', 'autopilot', 'autopilot-draft']);
 
 /** Why a PR with a draft review gets no action. @req FR:reactor/sweep-driver/auto.draft */
+export const NOOP_WHY = 'the last run changed nothing';
 export const DRAFT_WHY = 'You have a draft review';
 /** The least time between two actions the scheduler queues for one PR. @req FR:reactor/sweep-driver/auto.cooldown */
 export const COOLDOWN_MS = 60 * 60_000;
@@ -89,7 +90,7 @@ export interface Scheduler {
   /** A new board read: sets the baseline of each mark that has none. @req FR:reactor/sweep-driver/auto.handled.baseline */
   observe?(): void;
   /** Forgets the parked, handled, and idle marks and the checks of the worklist; it keeps every request and run. @req FR:reactor/sweep-driver/queue.rebuild */
-  reset?(key?: string): void;
+  reset?(key?: string, o?: { keepHandled?: boolean }): void;
 }
 
 /** The id of the worklist item of a PR. */
@@ -247,7 +248,7 @@ export function createScheduler(d: SchedulerDeps): Scheduler {
       if (status === 'gaveup') marks.set(lc(key), { ...m, parked: updatedOf(key) ?? '', parkedAt: d.now(), level: m.parked !== undefined ? (m.level ?? 0) + 1 : 0, ...(error ? { error } : {}) });
       else { delete m.parked; delete m.parkedAt; delete m.level; delete m.error; marks.set(lc(key), m); }
     },
-    reset(key) { if (key) { marks.delete(lc(key)); checked.delete(lc(key)); return; } marks.clear(); handled.clear(); checked.clear(); dirty = true; keep(); },
+    reset(key, o) { if (key) { marks.delete(lc(key)); checked.delete(lc(key)); return; } marks.clear(); if (!o?.keepHandled) { handled.clear(); dirty = true; } checked.clear(); keep(); },
     handled(key) { const nv = handled.get(lc(key))?.nv; const pre = seen.get(lc(key)); mark(lc(key), { end: d.now(), ...(nv ? { nv } : {}), ...(pre ? { pre } : {}) }); keep(); },
     observe() {
       const list = d.board();
@@ -269,6 +270,8 @@ export function createScheduler(d: SchedulerDeps): Scheduler {
       const mark = marks.get(k);
       const mins = (ms: number) => `${Math.max(1, Math.ceil(ms / 60_000))} min`;
       const changed = m ? changedSince(m, r, boardAt).changed : d.lastRun?.(key) ? Date.parse(r.detail?.updatedAt ?? '') > Date.parse(d.lastRun(key)!) : !(r.group && ON_CHANGE.has(r.group));
+      // A run that changed nothing on a PR with blockers is a cause, not quiet: the owner sees it. @req FR:reactor/sweep-driver/auto.idle.cause
+      if (!changed && ownerBlocked(r) && m?.noop) return NOOP_WHY;
       if (!changed && !(ownerBlocked(r) && !m?.noop)) return 'no change since the run that handled it';
       if (mark?.at !== undefined && d.now() - mark.at < COOLDOWN_MS) return `cooldown for another ${mins(COOLDOWN_MS - (d.now() - mark.at))}`;
       if (mark?.parked !== undefined && mark.parked === (r.detail?.updatedAt ?? '') && d.now() - (mark.parkedAt ?? 0) < parkWait(mark.level)) return 'parked until the PR changes';
