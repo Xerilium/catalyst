@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { Followup } from '@xerilium/catalyst-queue/followups';
 import { FollowupsContext, StartFollowup, type FollowupsApi, type StartResult } from '../src/followups';
-import { FollowupsGroup } from '../src/FollowupsGroup';
+import { FollowupItems, followupRows } from '../src/FollowupsGroup';
 import { mk, rig, show } from './rig';
 
 const fu = (over: Partial<Followup> = {}): Followup => ({ id: 'aaaaaaaaaaaa', repo: 'acme/app', kind: 'pr', title: 'Fix the cache', brief: 'The cache never expires.', sources: [{ pr: 'acme/app#1', origin: 'report' }], state: 'waiting', at: '2026-12-13T12:00:00Z', ...over });
@@ -12,14 +12,17 @@ const api = (items: Followup[], over: Partial<FollowupsApi> = {}): FollowupsApi 
 });
 const withApi = (a: FollowupsApi, ui: React.ReactNode) => render(<FollowupsContext.Provider value={a}>{ui}</FollowupsContext.Provider>);
 const open = vi.fn();
+/** The follow-up rows inside the list of Needs decision. */
+const Group = ({ a }: { a: FollowupsApi }) => <section role="region" aria-label="Needs decision"><ul><FollowupItems rows={followupRows(a.items, [])} open={open} /></ul></section>;
 
-describe('the Follow-ups board group', () => {
+describe('the Follow-ups sub-group of Needs decision', () => {
   /** @req FR:reactor/followups/list.group @req FR:reactor/followups/list.start @req FR:reactor/followups/list.dismiss */
   it('shows one row for each follow-up that waits, with the source PR, the repo, and the title, and Start and Dismiss in one click', async () => {
     const user = userEvent.setup();
     const a = api([fu(), fu({ id: 'bbbbbbbbbbbb', title: 'Done thing', state: 'done' }), fu({ id: 'cccccccccccc', title: 'Other repo', repo: 'acme/api', kind: 'issue' })]);
-    withApi(a, <FollowupsGroup isOpen onToggle={() => undefined} open={open} />);
-    const sec = screen.getByRole('region', { name: 'Follow-ups' });
+    withApi(a, <Group a={a} />);
+    const sec = screen.getByRole('region', { name: 'Needs decision' });
+    expect(within(sec).getByText('↪️ Follow-ups')).toBeInTheDocument();
     expect(within(sec).getAllByRole('listitem').filter((li) => li.classList.contains('rx-row'))).toHaveLength(2);
     expect(within(sec).getByText('Fix the cache')).toBeInTheDocument();
     expect(within(sec).queryByText('Done thing')).toBeNull();
@@ -31,14 +34,15 @@ describe('the Follow-ups board group', () => {
     expect(a.act).toHaveBeenLastCalledWith('cccccccccccc', 'dismiss', undefined);
   });
   it('shows nothing when no follow-up waits', () => {
-    withApi(api([fu({ state: 'done' })]), <FollowupsGroup isOpen onToggle={() => undefined} open={open} />);
-    expect(screen.queryByRole('region')).toBeNull();
+    const a = api([fu({ state: 'done' })]);
+    withApi(a, <Group a={a} />);
+    expect(screen.queryByText('↪️ Follow-ups')).toBeNull();
   });
   /** @req FR:reactor/followups/list.edit */
   it('lets the owner edit the brief before Start', async () => {
     const user = userEvent.setup();
     const a = api([fu()]);
-    withApi(a, <FollowupsGroup isOpen onToggle={() => undefined} open={open} />);
+    withApi(a, <Group a={a} />);
     await user.click(screen.getByRole('button', { name: 'Edit brief' }));
     const box = screen.getByRole('textbox', { name: 'Brief' });
     await user.clear(box); await user.type(box, 'New brief');

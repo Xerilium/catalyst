@@ -628,7 +628,8 @@ describe('rail tiles', () => {
     expect(core.querySelector('.rx-tg svg')).not.toBeNull();
     expect(core.querySelector('.rx-tc')).toHaveAttribute('data-needs');
     expect(css).toMatch(/\.rx-tc \{ position: absolute; top: -4px; inset-inline-end: -6px/);
-    expect(countText(150)).toBe('99+');
+    expect(countText(150)).toBe('150');
+    expect(countText(12345)).toBe('12k');
     expect(countText(7)).toBe('7');
   });
   /** @req FR:reactor/board-page/filter.scope.milestones.label */

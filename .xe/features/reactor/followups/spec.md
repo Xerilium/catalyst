@@ -42,7 +42,7 @@ Project Maintainer needs to see each follow-up with its repo, kind, and brief, a
 
 - **FR:list.details** (P1): Page MUST show the follow-ups of a PR as a `Follow-ups` field in the details of its row, each with its repo, kind, title, state, and brief
   > - @req FR:reactor/board-page/details.content
-- **FR:list.group** (P1): Page MUST show a board group `Follow-ups` for each follow-up that waits for the owner, as one row per follow-up with the source PR, the repo, and the title
+- **FR:list.group** (P1): Page MUST show each follow-up that waits for the owner as a row of the board group `Needs decision`, under the sub-group `Follow-ups`, with the source PR, the repo, and the title, and MUST NOT show a standalone group; the row MUST count in the tile, the header, and the flyout of Needs decision, and follow the repo filter of its source PR
 - **FR:list.start** (P1): Page MUST offer `Start` on each follow-up that waits, which starts it (`FR:start`) with one click and no other confirm
 - **FR:list.dismiss** (P1): Page MUST offer `Dismiss` on each follow-up that waits, and a dismissed follow-up MUST NOT return for the same source and title
 - **FR:list.edit** (P2): Page MUST let the owner edit the brief before `Start`

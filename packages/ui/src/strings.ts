@@ -609,7 +609,7 @@ export const EN = {
   'group_autopilot-draft': 'Draft',
   'group_my-wip': '🚧 My WIP',
   'group_waiting-wip': 'WIP',
-  group_sweep: 'Awaiting next sweep',
+  group_sweep: '🔄 Awaiting next sweep',
   'group_grp-paused': '⏸️ Paused',
   group_paused: 'Paused by label',
   group_snoozed: 'Snoozed',
@@ -1514,7 +1514,7 @@ export const EN = {
   pfView: 'View checks',
   pfPassed: 'All checks passed.',
   // Follow-ups. @req FR:reactor/followups/list
-  fuTitle: 'Follow-ups',
+  fuTitle: '↪️ Follow-ups',
   fuField: 'Follow-ups',
   fuGroupInfo: 'Separate work that a session found. Start it, or dismiss it.',
   fuFrom: 'From {{pr}}',

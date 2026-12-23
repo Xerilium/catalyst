@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type 
 import { isNeedsMe, type QueueRow } from '@xerilium/catalyst-queue/schema';
 import { Chat16Regular, ChevronRight16Regular, Dismiss12Regular, Flag20Regular, PersonAlert20Regular, Search16Regular, PersonFeedback20Regular, Settings20Regular, Tooltip } from './genesis';
 import { DEFAULT_COLLECTION_ICON, RepoIcon } from './icons';
-import { LATEST, NONE, latestCount, latestTip, milestoneChips, milestoneMenu, repoChips, repoName, visible, type Container, type MilestoneChip, type Sel } from './board';
+import { LATEST, NONE, latestCount, latestTip, milestoneChips, milestoneMenu, repoChips, repoName, counted, visible, type Container, type MilestoneChip, type Sel } from './board';
 import { Pop } from './pop';
 import { CapacityGauge } from './CapacityGauge';
 import type { Driver } from './driver';
@@ -57,7 +57,7 @@ export function useRail() {
 }
 
 /** The count of a needs-me tile: the Needs me rows under the repo, milestone, and search filters. */
-export const needsCount = (rows: QueueRow[], sel: Sel): number => visible(rows, sel).filter((r) => isNeedsMe(r.group)).length;
+export const needsCount = (rows: QueueRow[], sel: Sel): number => counted(rows, { ...sel, needs: true }).length;
 
 /** One collection of the rail: its repos, its count, and its Needs me count. */
 export interface CollectionTile { name: string; repos: Container['chips']; count: number; needs: number; icon?: string }
@@ -67,10 +67,10 @@ export interface CollectionTile { name: string; repos: Container['chips']; count
  * @req FR:reactor/board-page/filter.scope.tiles
  */
 export function collectionTiles(rows: QueueRow[], sel: Sel, collections: string[] = [], firstRepos: string[] = [], icons: Record<string, string> = {}): CollectionTile[] {
-  const shown = visible(rows, sel, 'repos');
+  const shown = counted(rows, { ...sel, needs: true }, 'repos');
   return repoChips(rows, sel, collections, firstRepos).map((c) => ({
     name: c.name, repos: c.chips, count: c.chips.reduce((n, x) => n + x.count, 0),
-    needs: shown.filter((r) => r.collection === c.name && isNeedsMe(r.group)).length, icon: icons[c.name],
+    needs: shown.filter((r) => r.collection === c.name).length, icon: icons[c.name],
   }));
 }
 
@@ -106,8 +106,8 @@ export const closedPins = (rows: QueueRow[], pins: string[]): string[] => pins.f
 
 interface Item { key: string; label: string; count?: number; needs?: number; glyph: ReactNode; on: boolean; partial?: boolean; zero?: boolean; tip: string; onClick: (e: MouseEvent) => void; onMore?: () => void; flyout?: boolean; gear?: boolean; /** A pinned milestone: the glyph is text, and the tile can drop its pin. */ pin?: { remove: () => void } }
 
-/** The count pill of a collapsed tile: `99+` above 99. @req FR:reactor/board-page/filter.scope.tile */
-export const countText = (n: number): string => (n > 99 ? '99+' : String(n));
+/** The count pill of a tile: the real number, `12k` only above 9,999. @req FR:reactor/board-page/filter.scope.tile */
+export const countText = (n: number): string => (n > 9999 ? `${Math.floor(n / 1000)}k` : String(n));
 
 /**
  * The rail, with the collection flyout and the milestones popover.

@@ -9,7 +9,7 @@ import { repoIcon } from './emoji';
 export const LATEST = 'latest';
 export const NONE = 'none';
 
-export interface Sel { repos: string[]; milestones: string[]; search: string }
+export interface Sel { repos: string[]; milestones: string[]; search: string; /** The Needs me view is on. Counts only: the list takes it through `groupRows`. */ needs?: boolean }
 export interface RepoChip { repo: string; emoji: string; count: number }
 export interface Container { name: string; chips: RepoChip[] }
 export interface MilestoneChip { key: string; name: string; /** Each repo that has the milestone, with its emoji. */ repos: { repo: string; emoji: string }[]; dueOn?: string; count: number }
@@ -116,6 +116,15 @@ export function visible(rows: QueueRow[], s: Sel, skip?: 'repos' | 'milestones')
   return rows.filter((r) => r.group === 'pinned' || (skip === 'repos' || hasRepo(s, r)) && (skip === 'milestones' || hasMs(s, r)) && hasText(s, r));
 }
 
+/**
+ * The rows a count stands for: those the list shows under the filters and the view, with no pinned and no snoozed row. The tiles and the header count only through this.
+ * @req FR:reactor/board-page/filter.counts.same
+ * @req FR:reactor/board-page/filter.counts.one-source
+ */
+export function counted(rows: QueueRow[], s: Sel, skip?: 'repos' | 'milestones'): QueueRow[] {
+  return visible(rows, s, skip).filter((r) => { const g = groupOfRow(r); return g !== 'pinned' && g !== 'snoozed' && (!s.needs || isNeedsMe(g)); });
+}
+
 const tally = (rows: QueueRow[], by: (r: QueueRow) => string) => rows.reduce((m, r) => m.set(by(r), (m.get(by(r)) ?? 0) + 1), new Map<string, number>());
 
 const firstRank = (first: string[], repo: string) => { const i = first.findIndex((f) => f.toLowerCase() === repo.toLowerCase() || f.toLowerCase() === (repo.split('/')[1] ?? '').toLowerCase()); return i; };
@@ -134,7 +143,7 @@ const firstRank = (first: string[], repo: string) => { const i = first.findIndex
  */
 export function repoChips(rows: QueueRow[], s: Sel, collections: string[] = [], firstRepos: string[] = []): Container[] {
   const all = tally(rows, (r) => r.repo);
-  const shown = tally(visible(rows, s, 'repos'), (r) => r.repo);
+  const shown = tally(counted(rows, s, 'repos'), (r) => r.repo);
   const collection = new Map(rows.map((r) => [r.repo, r.collection] as const));
   const names = [...new Set(collection.values())];
   const emoji = new Map(rows.map((r) => [r.repo, emojiOf(r)] as const));
@@ -155,7 +164,7 @@ export function repoChips(rows: QueueRow[], s: Sel, collections: string[] = [], 
  */
 export function milestoneChips(rows: QueueRow[], s: Sel): MilestoneChip[] {
   const all = tally(rows, msKey);
-  const shown = tally(visible(rows, s, 'milestones'), msKey);
+  const shown = tally(counted(rows, s, 'milestones'), msKey);
   const chips = new Map<string, MilestoneChip>();
   for (const r of rows) {
     const key = msKey(r);
@@ -250,7 +259,7 @@ export function filteredLinks(rows: QueueRow[], s: Sel): { repo: string; name: s
 }
 
 /** Rows marked `latest` under the repo and search filters. @req FR:reactor/board-page/filter.milestone.latest */
-export const latestCount = (rows: QueueRow[], s: Sel, needsMe = false): number => visible(rows, s, 'milestones').filter((r) => r.detail?.latest && (!needsMe || isNeedsMe(groupOfRow(r)))).length;
+export const latestCount = (rows: QueueRow[], s: Sel, needsMe = false): number => counted(rows, { ...s, needs: needsMe || s.needs }, 'milestones').filter((r) => r.detail?.latest).length;
 
 /**
  * The rows as the owner's marks put them, before the host answers: a row with a queued request or a comment sits in Queued for AI,

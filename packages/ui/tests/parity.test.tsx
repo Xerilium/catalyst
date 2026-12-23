@@ -971,12 +971,12 @@ describe('marks move the row', () => {
     await waitFor(() => expect(within(screen.getByRole('region', { name: /Needs live test/ })).getByRole('link', { name: '2' })).toBeInTheDocument());
   });
   /** @req FR:reactor/board-page/act.mark.group */
-  it('moves a snoozed row to Snoozed under Paused, still counted', async () => {
+  it('moves a snoozed row to Snoozed under Paused, and counts it in no tile', async () => {
     const user = userEvent.setup();
     await show(rig({ rows: [mk(1, 'approval', { author: 'bob' }), mk(2, 'approval')], state: { open: { ...ALL.open } } }));
     await pick(user, 1, /^Snooze/);
     await waitFor(() => expect(within(screen.getByRole('region', { name: /Snoozed/ })).getByRole('link', { name: '1' })).toBeInTheDocument());
-    subtitle(/^2 of 2 open$/);
+    subtitle(/^1 of 2 open$/);
   });
 });
 

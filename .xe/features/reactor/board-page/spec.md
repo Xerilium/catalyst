@@ -122,7 +122,7 @@ Project Maintainer needs to open the page and see their PRs by group so that the
   - **FR:open.rows.extras.milestone** (P3): Row MUST show the milestone at no more than 9 characters, with `{repo name} · {milestone}` on hover
 - **FR:open.shown** (P2): Page MUST show `n of N open PRs shown.` in the subtitle, with the filters applied to n
   - **FR:open.shown.total** (P3): N MUST count every in-scope PR
-  - **FR:open.shown.count** (P3): n MUST count the rows in the groups the page shows
+  - **FR:open.shown.count** (P3): n MUST count the rows the list shows under the filters, the view, and the search, and MUST NOT count a pinned or snoozed row
 - **FR:open.empty** (P2): Page MUST say nothing waits on the owner when the queue has no rows
 - **FR:open.none** (P3): Page MUST say `No PRs match.` when the filters hide every row
   - **FR:open.none.chips** (P3): Page MUST show one removable chip for each active filter beside that line
@@ -229,7 +229,7 @@ Project Maintainer needs to narrow the board to one repo, one milestone, or one 
 - **FR:filter.scope** (P1): Page MUST show a scope rail at the left of the window, under the top bar, in place of the sidebar and the chip bars
   - Where this scenario says chip, it means a rail tile, a flyout row, or an active-filter token.
   - **FR:filter.scope.tiles** (P1): Rail MUST list the Needs me lens, one tile per collection, the Milestones tiles of `FR:filter.milestone`, each with its count, and Settings at its foot, and MUST NOT list All PRs
-    - **FR:filter.scope.tile** (P1): Collapsed tile MUST show a 24px icon with its count as a 16px pill on the icon's top-right corner, only when the count is above 0 and `99+` above 99, in a neutral tint, and in the accent while the collection has rows that need the owner
+    - **FR:filter.scope.tile** (P1): Collapsed tile MUST show a 24px icon with its count as a 16px pill on the icon's top-right corner, only when the count is above 0 and the real number, shortened (`12k`) only above 9,999, in a neutral tint, and in the accent while the collection has rows that need the owner
     - **FR:filter.scope.tile.badge** (P2): The count badge of a collapsed tile MUST be a brand fill for the selected tile and a dark fill for every other tile, for collections and milestones alike, with text that keeps AA contrast.
     - **FR:filter.scope.tip** (P2): Every rail item, collapsed or expanded, MUST show a Fluent tooltip to the right of the item with its name and count, and its name in `aria-label`
     - **FR:filter.scope.milestones.label** (P2): Milestones group MUST sit under a hairline, with the label `Milestones` when the rail is expanded; the `More` tile MUST show a flag icon, and the flyout MUST title itself with the same flag
@@ -249,6 +249,8 @@ Project Maintainer needs to narrow the board to one repo, one milestone, or one 
   - **FR:filter.search.keys** (P2): `/` and `Cmd+F` or `Ctrl+F` MUST focus the search box, and `Esc` MUST clear it, then leave it
 - **FR:filter.combine** (P1): Page MUST combine repo, milestone, and search with AND
 - **FR:filter.counts** (P1): Chip counts MUST reflect the other active filters and the search
+  - **FR:filter.counts.same** (P1): The count of every tile (view, collection, repo, milestone, Sweep) MUST be the number of rows the list would show if that tile were picked, with the rest of the selection held fixed, and the header count MUST be the same function of the current selection; with several collections picked, a view tile MUST count the union once per PR; a pinned or snoozed row MUST count in none
+  - **FR:filter.counts.one-source** (P1): Tiles and header MUST take their rows from the one function the list filters with
   - **FR:filter.counts.order** (P2): Chip order MUST use the unfiltered counts
   - **FR:filter.counts.zero** (P2): Page MUST keep a zero-count chip visible, in muted color at full strength with a dashed border
     - Page MUST NOT lower the opacity of the text

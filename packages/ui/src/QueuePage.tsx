@@ -5,7 +5,7 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, use
 import { FLAG_KINDS, QUEUED_SUBS, parentOf, type ActionKind, type ActResult, type FlagKind, type GroupId, type Banner, type PageState, type QueueList, type QueueRow } from '@xerilium/catalyst-queue/schema';
 import { ArrowClockwise16Regular, Button, ErrorBoundary, ErrorCircle24Regular, Link, MessageBar, MessageBarActions, MessageBarBody, ProgressBar, TaskListSquareLtr24Regular, ThemeRegion, useTheme } from './genesis';
 import type { LoadStatus, QueueHost } from './host';
-import { PULLS, applyMarks, groupRows, isOpen, layers, ownOpen, rowsShown, milestoneChips, needsMeCount, repoName, rowKey, setRepoNames, visible, type Sel } from './board';
+import { PULLS, applyMarks, groupRows, isOpen, layers, ownOpen, rowsShown, milestoneChips, needsMeCount, repoName, rowKey, setRepoNames, visible, counted, type Sel } from './board';
 import { Banners } from './banner';
 import { pinTheme, subscribeTheme, themeSnapshot } from './theme';
 import { NoMatch } from './filters';
@@ -35,7 +35,7 @@ import { GroupsGuideProvider, guideCounts, useGuideCounts } from './guide';
 import { NotifyProvider, NotifyTray, useNotify, useNotifyApi } from './notify';
 import { useHostNotices } from './prompt';
 import { FollowupsContext, useFollowups } from './followups';
-import { FOLLOWUPS_GROUP, FollowupsGroup } from './FollowupsGroup';
+import { FollowupItems, followupRows, isFollowupRow } from './FollowupsGroup';
 import { CloudSetupDialog } from './CloudSetup';
 import { SetupDialog } from './SetupDialog';
 
@@ -375,11 +375,13 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     if ((psRef.current.openV ?? 0) < 2) patch({ open: ownOpen(psRef.current.open ?? {}), openV: 2 });
   }, [host, psReady, list, patch]);
 
+  // A follow-up that waits is a row of Needs decision for the counts, the filters, and the list. @req FR:reactor/followups/list.group
+  const boardRows = useMemo(() => [...marked, ...followupRows(followups?.items, marked)], [marked, followups?.items]);
   const needsMe = !!ps.act;
   const railOn = (rail.shown || rail.over) && (!list || list.rows.length > 0);
   const rowsNow = marked;
-  const sel: Sel = { repos: ps.repos ?? [], milestones: ps.milestones ?? [], search };
-  const shown = visible(rowsNow, sel);
+  const sel: Sel = { repos: ps.repos ?? [], milestones: ps.milestones ?? [], search, needs: needsMe };
+  const shown = visible(boardRows, sel);
   // A group with no row after the filters drops out of this list. Its saved open state and order stay in the page state, so it returns as it was:
   // @req FR:reactor/board-page/open.groups.filtered.kinds
   // @req FR:reactor/board-page/open.groups.filtered.keep
@@ -645,18 +647,18 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
 
   const all = marked;
   /** @req FR:reactor/board-page/open.shown.total */
-  const total = all.length;
+  const total = boardRows.length;
   /**
    * @req FR:reactor/board-page/open.shown.count
    * @req FR:reactor/board-page/open.none
    * @req FR:reactor/board-page/open.groups.none
    */
-  const shownCount = groups.reduce((n, g) => n + g.rows.length, 0);
+  const shownCount = counted(boardRows, sel).length;
   const clearAll = () => { setSearch(''); patch({ act: false, repos: [], milestones: [] }); };
   const ageMs = list ? now() - Math.max(Date.parse(list.at), readAt ?? 0) : 0;
   const refreshPanel = { lines: last ? [t('refreshLast', { time: new Date(last.at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) }), last.text] : [t('refreshNone', { age: ageText(ageMs) })], error: !!last?.error, onOpenLog: host.openLog && (() => void host.openLog?.()), onRevealLog: host.revealLog && (() => void host.revealLog?.()) };
   const at = list ? new Date(list.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
-  const tiles = list ? collectionTiles(rowsNow, sel, list.collections, list.firstRepos, icons) : [];
+  const tiles = list ? collectionTiles(boardRows, sel, list.collections, list.firstRepos, icons) : [];
   const filtered = needsMe || sel.repos.length > 0 || sel.milestones.length > 0;
 
   /** The action menu props of a row, shared by the row and the pane strip. */
@@ -699,7 +701,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const railState = { on: rail.fits ? rail.shown : rail.over, toggle: rail.toggle, narrow: !rail.fits, inNav: toolsInRail };
   const capacity = openMonitoring && driver ? { driver, monitoringOn: monitoringOpen, onMonitoring: openMonitoring, onCloseMonitoring: closeMonitoring, onSweepSettings: openSettings ? () => { setSettingsSection('sweep'); if (!settingsOpen) openSettings(); } : undefined, onFocusPr: focusPr } : undefined;
   const bar = (extra: Partial<Parameters<typeof TopBar>[0]> = {}) => (
-    <TopBar title={list ? scopeName(tiles, sel, needsMe, milestoneChips(rowsNow, sel)) : S.title} subtitle={list ? (loading ? undefined : shownText(shownCount, total)) : undefined}
+    <TopBar title={list ? scopeName(tiles, sel, needsMe, milestoneChips(boardRows, sel)) : S.title} subtitle={list ? (loading ? undefined : shownText(shownCount, total)) : undefined}
       filtered={filtered} onClear={clearAll} search={settingsOpen ? settingsSearch : search} onSearch={settingsOpen ? setSettingsSearch : setSearch} searchRef={searchRef}
       searchLabel={settingsOpen ? S.settingsSearchLabel : S.searchLabel} searchPlaceholder={settingsOpen ? S.settingsSearch : S.search}
       menu={openMenu} back={settingsOpen ? closeSettings : monitoringOpen ? closeMonitoring : undefined} heading={monitoringOpen && !settingsOpen ? S.monTitle : undefined} noSearch={monitoringOpen && !settingsOpen} filters={list && list.rows.length > 0 && !railOn && rail.fits ? () => rail.toggle({}) : undefined}
@@ -711,7 +713,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   // The nav shows while the first queue loads and when it fails, so the window never looks half built. @req FR:reactor/board-page/nav.loading
   // A pick in the nav leaves Settings or Monitoring and shows the list. @req FR:reactor/board-page/look.header.line
   const navPatch = (p: Parameters<typeof patch>[0]) => { if (settingsOpen) closeSettings(); if (monitoringOpen) closeMonitoring(); patch(p); };
-  const side = railOn ? <Rail tray={toolsInRail ? <NotifyTray place="rail" blocked={hostUi.blocked} /> : undefined} settingsOn={settingsOpen} navToggle={toolsInRail && list && list.rows.length > 0 ? railState : undefined} capacity={toolsInRail ? capacity : undefined} lens={{ on: needsMe, count: needsCount(rowsNow, sel), onChange: (on) => navPatch({ act: on }) }} rows={all} sel={sel} pins={ps.pins ?? []} onPins={(pins, milestones) => navPatch({ pins, ...(milestones ? { milestones } : {}) })} collections={list?.collections} firstRepos={list?.firstRepos} icons={icons} wide={rail.wide} over={rail.over}
+  const side = railOn ? <Rail tray={toolsInRail ? <NotifyTray place="rail" blocked={hostUi.blocked} /> : undefined} settingsOn={settingsOpen} navToggle={toolsInRail && list && list.rows.length > 0 ? railState : undefined} capacity={toolsInRail ? capacity : undefined} lens={{ on: needsMe, count: needsCount(boardRows, sel), onChange: (on) => navPatch({ act: on }) }} rows={boardRows} sel={sel} pins={ps.pins ?? []} onPins={(pins, milestones) => navPatch({ pins, ...(milestones ? { milestones } : {}) })} collections={list?.collections} firstRepos={list?.firstRepos} icons={icons} wide={rail.wide} over={rail.over}
     onRepos={(repos) => navPatch({ repos })} onMilestones={(milestones) => navPatch({ milestones })} onSettings={toolsInRail && openSettings ? (settingsOpen ? closeSettings : openSettings) : undefined} onChat={toolsInRail && host.chat ? () => setChatTarget('reactor') : undefined} onFeedback={toolsInRail && host.createIssue ? () => setFeedback(true) : undefined} onOpenRepo={(repo) => open(PULLS(repo))} /> : undefined;
 
   if (state.phase === 'error') return frame(<><ErrorNote message={state.message} onRetry={() => void load()} onSettings={openSettings} /><OwnNote status={status} onSettings={openSettings} /></>, bar(), side);
@@ -721,7 +723,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
 
 
   /** One group section; `sub` draws it under its parent. @req FR:reactor/board-page/open.groups.layered */
-  const rowsOf = (gid: GroupId, rows: QueueRow[]) => rows.map((r) => {
+  const rowsOf = (gid: GroupId, all: QueueRow[]) => <>{all.filter((r) => !isFollowupRow(r)).map((r) => {
           const key = rowKey(r);
           const v = ps.viewed?.[key];
           const upd = r.detail?.updatedAt;
@@ -733,7 +735,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
               select={host.setAction ? selectOf(r, key) : undefined}
               comment={host.setComment ? { draft: drafts[key], saved: saved.comments[key]?.text, focus: commentFocus === key, onDraft: (text) => setDraft(key, text, true), onSave: (text) => setComment(key, text.trim() || null, r), onClear: () => setComment(key, null), onCancel: () => setDraft(key, undefined) } : undefined} />
           );
-        });
+        })}{gid === 'decision' && <FollowupItems rows={all.filter(isFollowupRow)} open={open} />}</>;
   // Queued for AI holds real subgroups, each collapsible like the others. @req FR:reactor/board-page/open.groups.pending.subs
   const queuedGroup = (g: { id: GroupId; rows: QueueRow[] }, title?: string, sub?: boolean) => (
     <GroupSection key={g.id} id={g.id} parent={!sub} sub={sub} title={title} count={queuedCount(g.rows.length)} isOpen={isOpen(ps.open ?? {}, g.id, layout)}
@@ -773,8 +775,6 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
                   {l.groups.map((g) => group(g, undefined, true))}
                 </GroupSection>
               ) : group(l)))}
-            {/* The follow-ups that wait for the owner, one row each. @req FR:reactor/followups/list.group */}
-            <FollowupsGroup isOpen={ps.open?.[FOLLOWUPS_GROUP] ?? true} onToggle={() => navPatch({ open: { ...ps.open, [FOLLOWUPS_GROUP]: !(ps.open?.[FOLLOWUPS_GROUP] ?? true) } })} open={open} />
           </div>
         </>
       )}

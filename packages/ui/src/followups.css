@@ -14,3 +14,4 @@
 .rx-fuo { display: grid; gap: var(--gen-space-s); padding-top: var(--gen-space-s); }
 .rx-fuo-pick { display: flex; flex-wrap: wrap; gap: var(--gen-space-s); align-items: center; }
 .rx-fuo-note { font-size: var(--gen-type-body1-size); overflow-wrap: anywhere; }
+.rx-fuh { display: flex; align-items: center; gap: var(--gen-space-s); padding: var(--gen-space-xs) var(--gen-space-m); font-weight: var(--gen-type-weight-semibold); color: var(--gen-color-text-secondary); }
