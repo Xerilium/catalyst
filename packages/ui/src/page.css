@@ -858,3 +858,12 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-meter-h[data-tone=over] { color: var(--gen-color-status-error-fg); }
 .rx-trip-h { display: flex; align-items: center; gap: var(--gen-space-s); }
 .rx-trip[data-tone] .rx-trip-r { color: var(--gen-color-text-primary); }
+.rx-answer { flex: none; }
+.rx-answer-all { margin-inline-start: auto; }
+.rx-iv-scrim { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: color-mix(in srgb, var(--gen-color-text-primary) 35%, transparent); }
+.rx-iv { width: min(640px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow: auto; box-sizing: border-box; padding: var(--gen-space-l); border-radius: var(--gen-radius-l); background: var(--gen-color-surface-raised); border: 1px solid var(--gen-color-surface-stroke); display: flex; flex-direction: column; gap: var(--gen-space-m); outline: none; }
+.rx-iv-h { display: flex; align-items: center; gap: var(--gen-space-s); }
+.rx-iv-pr { font-weight: var(--gen-type-weight-semibold); flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rx-iv-n { color: var(--gen-color-text-secondary); }
+.rx-iv-f { display: flex; justify-content: flex-end; gap: var(--gen-space-s); }
+.rx-iv-q h3 { margin: 0 0 var(--gen-space-s); font-size: var(--gen-type-body1-size); }

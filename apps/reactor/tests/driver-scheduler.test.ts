@@ -389,6 +389,38 @@ describe('an Autopilot PR the owner side must fix', () => {
     r.setBoard(rows(), new Date(r.now()).toISOString());
     expect(await r.s.tick()).toEqual(['o/r#1']);
   });
+  // @req FR:reactor/sweep-driver/auto.noop
+  it('queues no new run for an owner-blocked PR whose last run changed nothing, until the PR shows a change', async () => {
+    const rows = (head = 'h') => [{ ...blocked(1, { checks: [{ name: 'x', state: 'fail' }] }, 'fail'), detail: { subject: 'P1', head, talk: 1, ci: 'fail', blockers: { checks: [{ name: 'x', state: 'fail' }] } } } as unknown as QueueRow];
+    const r = rig({ rows: rows() });
+    expect(await r.s.tick()).toEqual(['o/r#1']);
+    r.run('o/r#1');
+    r.s.handled!('o/r#1');
+    r.advance(60_000);
+    r.setBoard(rows(), new Date(r.now()).toISOString());
+    r.s.observe!();
+    r.advance(COOLDOWN_MS + 1000);
+    r.setBoard(rows(), new Date(r.now()).toISOString());
+    expect(r.s.explain!(r.setBoardRow(1))).toBe('no change since the run that handled it');
+    expect(await r.s.tick()).toEqual([]);
+    // A push is a change: the PR is queued again.
+    r.setBoard(rows('h2'), new Date(r.now()).toISOString());
+    expect(await r.s.tick()).toEqual(['o/r#1']);
+  });
+  // @req FR:reactor/sweep-driver/auto.noop
+  it('queues an owner-blocked PR again when the run changed the PR, such as with a push', async () => {
+    const rows = (head: string) => [{ ...blocked(1, { conflict: true }), detail: { subject: 'P1', head, talk: 1, blockers: { conflict: true } } } as unknown as QueueRow];
+    const r = rig({ rows: rows('h') });
+    expect(await r.s.tick()).toEqual(['o/r#1']);
+    r.run('o/r#1');
+    r.s.handled!('o/r#1');
+    r.advance(60_000);
+    r.setBoard(rows('pushed'), new Date(r.now()).toISOString());
+    r.s.observe!();
+    r.advance(COOLDOWN_MS + 1000);
+    r.setBoard(rows('pushed'), new Date(r.now()).toISOString());
+    expect(await r.s.tick()).toEqual(['o/r#1']);
+  });
   it('still idles a handled PR that waits for CI, a review, or a merge', async () => {
     const rows = () => [{ ...row(1, 'sweep'), detail: { subject: 'P1', head: 'h', talk: 1, ci: 'pending', blockers: { checks: [{ name: 'x', state: 'pending' }] } } } as unknown as QueueRow, { ...row(2, 'sweep'), detail: { subject: 'P2', head: 'h', talk: 1 } } as QueueRow];
     const r = rig({ rows: rows() });

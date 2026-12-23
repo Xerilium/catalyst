@@ -24,6 +24,7 @@ import { STALE_MS, TopBar } from './topbar';
 import { HandOffDialog } from './HandOff';
 import { ChatPanel } from './ChatPanel';
 import { DecisionsProvider } from './decisionPanel';
+import { DecisionInterview, InterviewContext, type InterviewItem } from './interview';
 import { AI_KINDS, AiGateContext, ParkedContext, parkedMap, rowChoices, type AiGate, BoardColumn, BoardRow, GroupSection, hasDetails, isWipGroup, isWipStale, type Open, type SavedFor, type SelectProps } from './rows';
 import { usePane, type StripData } from './paneDock';
 import { S, ageText, actionName, flatTitle, limitText, shownText, snoozedTitle, stepText, t } from './strings';
@@ -378,6 +379,13 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   // A follow-up that waits is a row of Needs decision for the counts, the filters, and the list. @req FR:reactor/followups/list.group
   const boardRows = useMemo(() => [...marked, ...followupRows(followups?.items, marked)], [marked, followups?.items]);
   const needsMe = !!ps.act;
+  // The interview walks the open questions of the PRs it got, one after another. @req FR:reactor/decisions/interview.all
+  const [interview, setInterview] = useState<InterviewItem[] | undefined>();
+  const askOpen = (r: QueueRow) => !!r.detail?.question && (r.detail.question.state === 'open' || r.detail.question.state === 'stale');
+  const startInterview = (keys: string[]) => {
+    const items = keys.flatMap((k) => { const r = marked.find((x) => rowKey(x).toLowerCase() === k.toLowerCase()); return r && askOpen(r) ? [{ set: r.detail!.question!, prKey: rowKey(r), label: `${repoName(r.repo)} ${r.number}` }] : []; });
+    if (items.length) setInterview(items);
+  };
   const railOn = (rail.shown || rail.over) && (!list || list.rows.length > 0);
   const rowsNow = marked;
   const sel: Sel = { repos: ps.repos ?? [], milestones: ps.milestones ?? [], search, needs: needsMe };
@@ -672,7 +680,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
    */
   /** The draft the owner sends in the chat, from the decision panel. @req FR:reactor/decisions/panel.discuss */
   const discuss = host.chat ? (key: string, draft: string) => { const r = all.find((x) => `${x.repo}#${x.number}`.toLowerCase() === key.toLowerCase()); if (r) { setChatDraft(draft); setChatRow(r); } } : undefined;
-  const frame = (body: ReactNode, top: ReactNode, side?: ReactNode) => <DecisionsProvider post={(p, b) => host.post!(p, b)} {...(discuss ? { discuss } : {})} onChange={() => void load()}><FollowupsContext.Provider value={followups}><ReportContext.Provider value={report}>{pane.wrap(
+  const frame = (body: ReactNode, top: ReactNode, side?: ReactNode) => <DecisionsProvider post={(p, b) => host.post!(p, b)} {...(discuss ? { discuss } : {})} onChange={() => void load()}><InterviewContext.Provider value={{ start: startInterview }}>{interview && <DecisionInterview items={interview} open={open} onClose={() => setInterview(undefined)} />}<FollowupsContext.Provider value={followups}><ReportContext.Provider value={report}>{pane.wrap(
     <div className="rx-page" data-platform={platform}>
       <BoardColumn.Provider value={column}><AiGateContext.Provider value={aiGate}><ParkedContext.Provider value={parked}><div className="rx-bd">{body}</div></ParkedContext.Provider></AiGateContext.Provider></BoardColumn.Provider>
       {/* The prompt and Set up cloud open from the board too; Settings has its own Set up cloud. @req FR:reactor/sweep-driver/cloud.setup.prompt */}
@@ -695,7 +703,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       {!settingsOpen && host.setupCloud && <CloudSetupDialog host={host} onDone={() => driver?.refresh()} />}
     </div>,
     setColumn, top, settingsOpen ? <SettingsView host={host} driver={driver} section={settingsSection} search={settingsSearch} onDone={closeSettings} onOpenPr={(url, o) => { closeSettings(); open(url, o); }} layout={layout} onLayout={(l) => patch({ layout: l })} /> : monitoringOpen && driver ? <MonitoringView driver={driver} rows={list?.rows} onDone={closeMonitoring} onSettings={openSettings} /> : undefined, side, railOn && rail.shown ? rail.width : 0, stripOf,
-  )}</ReportContext.Provider></FollowupsContext.Provider></DecisionsProvider>;
+  )}</ReportContext.Provider></FollowupsContext.Provider></InterviewContext.Provider></DecisionsProvider>;
   // The expanded rail holds Notifications, Sweep, Feedback, and Settings; any other nav state moves them to the top bar. @req FR:reactor/board-page/nav.tools.top
   const toolsInRail = railOn && rail.shown;
   const railState = { on: rail.fits ? rail.shown : rail.over, toggle: rail.toggle, narrow: !rail.fits, inNav: toolsInRail };
@@ -753,7 +761,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const queuedCount = (rows: number) => { const tt = driver?.view?.queue?.totals; return tt ? tt.inProgress + tt.pending : rows; };
   const staleNote = (g: { id: GroupId; rows: QueueRow[] }) => { if (!isWipGroup(g.id)) return undefined; const n = g.rows.filter((r) => isWipStale(r.detail?.wipAt, now())).length; return n ? t('groupStale', { n }) : undefined; };
   const group = (g: { id: GroupId; rows: QueueRow[] }, title?: string, sub?: boolean) => g.id === 'pending' ? queuedGroup(g, title, sub) : (
-    <GroupSection key={g.id} id={g.id} title={g.id === 'snoozed' ? snoozedTitle(g.rows.map((r) => r.detail?.snoozedUntil)) : title} sub={sub} count={g.rows.length} note={staleNote(g)} isOpen={isOpen(ps.open ?? {}, g.id, layout)}
+    <GroupSection key={g.id} id={g.id} action={g.id === 'decision' && g.rows.some(askOpen) ? <Button size="small" appearance="primary" className="rx-answer-all" onClick={() => startInterview(g.rows.filter(askOpen).map(rowKey))}>{t('ivAllN', { n: g.rows.filter(askOpen).length })}</Button> : undefined} title={g.id === 'snoozed' ? snoozedTitle(g.rows.map((r) => r.detail?.snoozedUntil)) : title} sub={sub} count={g.rows.length} note={staleNote(g)} isOpen={isOpen(ps.open ?? {}, g.id, layout)}
       onToggle={() => navPatch({ open: { ...ps.open, [g.id]: !isOpen(ps.open ?? {}, g.id, layout) } })}>
       {rowsOf(g.id, g.rows)}
     </GroupSection>

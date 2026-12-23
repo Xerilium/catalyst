@@ -5,7 +5,7 @@
  */
 import { readFileSync } from 'node:fs';
 import type { PrReport } from '@xerilium/catalyst-queue/schema';
-import type { Answer, QuestionSet } from '@xerilium/catalyst-queue/question';
+import { questionFromProse, type Answer, type QuestionSet } from '@xerilium/catalyst-queue/question';
 import { writeAtomic } from './actions';
 import { reactorPath } from './userdir';
 
@@ -33,6 +33,9 @@ export interface Decision {
   /** The structured question of the AI, with its state and draft. @req FR:reactor/decisions/format.raise */
   set?: QuestionSet;
 }
+
+/** A question of the AI with no structured set gets one from its text, when the text holds two or more options. @req FR:reactor/decisions/structured */
+export const withSet = <T extends { key: string; kind: string; problem: string; ask: string; set?: QuestionSet }>(d: T): T => (d.kind === 'ai-question' && !d.set ? ((s) => (s ? { ...d, set: s } : d))(questionFromProse(d.key, d.problem || d.ask)) : d);
 
 export interface Decisions {
   /** Raises or updates the decision of a PR; the same key never makes a second one. */
@@ -70,7 +73,7 @@ export function createDecisions({ file, now = () => new Date() }: { file?: strin
       for (const d of x.decisions ?? []) {
         if (!d || typeof d.key !== 'string') continue;
         if ((d.kind as string) === 'rebase-conflict') legacy.push(d);
-        else if ((DECISION_KINDS as readonly string[]).includes(d.kind)) items.set(lc(d.key), d);
+        else if ((DECISION_KINDS as readonly string[]).includes(d.kind)) items.set(lc(d.key), withSet(d));
       }
     } catch { /* no file yet */ }
   }
@@ -78,6 +81,7 @@ export function createDecisions({ file, now = () => new Date() }: { file?: strin
   return {
     raise(d) {
       const had = items.get(lc(d.key));
+      d = withSet(d);
       // The same set keeps its draft and state; a new set replaces the older one. @req FR:reactor/decisions/many.one
       const keep = had?.set && d.set && had.set.id === d.set.id ? { set: had.set } : {};
       items.set(lc(d.key), { ...d, ...keep, at: had?.at ?? now().toISOString(), ...(had?.answered && (!d.set || keep.set) ? { answered: true } : {}) });

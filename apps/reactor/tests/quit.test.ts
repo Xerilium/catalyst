@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TYPING_SCRIPT, isOwnerInput, quitAsk, quitGuard, QUIT_WAIT_MS } from '../electron/quit';
+import { DRAIN_CAP_MS, TYPING_SCRIPT, isOwnerInput, quitAsk, quitGuard, QUIT_WAIT_MS } from '../electron/quit';
 
 const flush = async () => { for (let i = 0; i < 5; i++) await new Promise<void>((r) => setTimeout(r, 0)); };
 
@@ -103,6 +103,23 @@ describe('quit when done', () => {
     r.timers.shift()!();
     await flush();
     expect(r.order).toEqual(['drain', 'undrain', 'stop', 'close', 'quit']);
+  });
+  // @req FR:reactor/sweep-driver/run.stop.quit.cap
+  it('quits after five minutes of waiting though runs are left, since they go on and the next start takes them back', async () => {
+    const order: string[] = [];
+    const timers: (() => void)[] = [];
+    let t = 0;
+    const on = quitGuard({ stop: async () => { order.push('stop'); }, close: async () => { order.push('close'); }, quit: () => order.push('quit'), active: () => 2, busy: () => 2, ask: async () => 'when-done', drain: (v) => order.push(v ? 'drain' : 'undrain'), timer: (fn) => { timers.push(fn); }, now: () => t });
+    on({ preventDefault: () => undefined });
+    await flush();
+    t = DRAIN_CAP_MS - 1000;
+    timers.shift()!();
+    await flush();
+    expect(order).toEqual(['drain']);
+    t = DRAIN_CAP_MS;
+    timers.shift()!();
+    await flush();
+    expect(order).toEqual(['drain', 'undrain', 'stop', 'close', 'quit']);
   });
   // @req FR:reactor/sweep-driver/run.stop.quit.done
   it('asks again on a second quit: Cancel starts runs again, and Quit goes at once', async () => {

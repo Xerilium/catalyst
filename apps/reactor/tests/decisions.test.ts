@@ -1,4 +1,4 @@
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -23,5 +23,23 @@ describe('decisions', () => {
     expect([...a.reports().keys()]).toEqual(['https://github.com/o/r/pull/4']);
     a.clear('o/r#4');
     expect(createDecisions({ file }).list()).toEqual([]);
+  });
+});
+
+// @req FR:reactor/decisions/structured
+describe('a question of the AI with no set', () => {
+  const prose = 'The AI cannot resolve the rebase of FH 633 without a choice of yours. A) collapse the migrations; B) hand-merge them; I recommend A because it is clean. Which one?';
+  const ask = { key: 'o/r#633', kind: 'ai-question' as const, tag: 'Decide', ask: 'Rebase choice', problem: prose, proposal: 'Reply with a comment on the PR.' };
+  it('gets a structured set from its text when raised, and from the file when an earlier build saved none', () => {
+    const file = join(mkdtempSync(join(tmpdir(), 'reactor-dec-')), 'decisions.json');
+    const a = createDecisions({ file });
+    a.raise(ask);
+    const set = a.open('o/r#633')!.set!;
+    expect(set.questions[0]!.options).toHaveLength(2);
+    expect(set.questions[0]!.options[0]!.recommended).toBe(true);
+    expect(a.raise({ ...ask, key: 'o/r#9', problem: 'No options in this text.' })).toBeUndefined();
+    expect(a.open('o/r#9')!.set).toBeUndefined();
+    writeFileSync(file, JSON.stringify({ v: 1, decisions: [{ ...ask, at: 'x' }] }));
+    expect(createDecisions({ file }).open('o/r#633')!.set!.questions[0]!.options).toHaveLength(2);
   });
 });

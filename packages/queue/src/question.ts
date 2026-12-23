@@ -81,19 +81,70 @@ export function parseBlock(report: string | undefined): { questions: Question[] 
   return questions.length ? { questions } : { bad: 'The block holds no usable question.' };
 }
 
-const OPT = /^\s*(?:\(?([A-Fa-f])[.):]|\(?(\d)[.)]|Option\s+([A-F])\s*[:.)-])\s+(.+)$/;
+const RECO = /(?:[;,]\s*|\s+)?\b(?:I\s+recommend|I\s+suggest|my\s+recommendation\s+is|recommend)\s+(?:option\s+)?\(?([A-F]|\d)\)?(?:\s+(?:because|since)\s+([^.?!]*))?[.?!]?/i;
+const GENERIC = /\s*\b(?:Which\s+(?:one|option|do\s+you[^?]*|should\s+[^?]*)|What\s+should\s+(?:I|we)\s+do|Your\s+call|Please\s+(?:choose|pick|decide))\s*[?.]?\s*$/i;
+const LETTER = /(?<![A-Za-z0-9])(?:\(([A-F])\)|([A-F])\)|Option\s+([A-F])\s*[:.)-])\s*(?=\S)/g;
+const NUMBER = /(?:^|\n)[ \t]*(\d)[.)][ \t]+/g;
+
+interface Mark { key: string; at: number; end: number }
+/** The markers of one run A, B, C... (or 1, 2, 3...) in order, starting at the first. */
+function marks(text: string, re: RegExp, first: string, next: (k: string) => string): Mark[] {
+  const all = [...text.matchAll(re)].map((m) => ({ key: (m[1] ?? m[2] ?? m[3])!.toUpperCase(), at: m.index!, end: m.index! + m[0].length }));
+  const out: Mark[] = [];
+  let want = first;
+  for (const m of all) if (m.key === want && m.at >= (out.at(-1)?.end ?? 0)) { out.push(m); want = next(want); }
+  return out;
+}
+
+export interface Prose { question: string; context?: string; options: QuestionOption[]; rationale?: string }
+
+/**
+ * Reads a free-text question: the stem, the options, the recommendation with its reason, and no generic closing question.
+ * Undefined when the text holds fewer than two options.
+ * @req FR:reactor/decisions/legacy.options.parse
+ */
+export function proseQuestion(input: string): Prose | undefined {
+  let text = input.replace(/\r\n?/g, '\n');
+  // The recommendation leaves the text and becomes the recommended option and its reason. @req FR:reactor/decisions/legacy.options.rationale
+  const rec = RECO.exec(text);
+  let recKey: string | undefined;
+  let rationale: string | undefined;
+  if (rec) { recKey = rec[1]!.toUpperCase(); rationale = rec[2]?.trim(); text = text.slice(0, rec.index) + text.slice(rec.index + rec[0].length); }
+  const found = marks(text, LETTER, 'A', (k) => String.fromCharCode(k.charCodeAt(0) + 1));
+  const list = found.length >= 2 ? found : marks(text, NUMBER, '1', (k) => String(Number(k) + 1));
+  if (list.length < 2) return undefined;
+  const clip = (t: string) => t.trim().replace(/[\s;,.:]+$/, '').replace(/\s+/g, ' ');
+  const chosen = list.slice(0, LIMITS.optionsMax);
+  const options = chosen.map((m, i): QuestionOption => {
+    let body = text.slice(m.end, chosen[i + 1]?.at ?? (list[chosen.length]?.at ?? text.length));
+    // A closing generic question belongs to no option. @req FR:reactor/decisions/legacy.options.tail
+    if (i === chosen.length - 1) body = body.replace(GENERIC, '');
+    const t = clip(body);
+    const label = cutWord(`${m.key}) ${t}`, LIMITS.label);
+    const isRec = recKey === m.key;
+    const why = isRec && rationale ? `${rationale[0]!.toUpperCase()}${rationale.slice(1)}.` : undefined;
+    const full = label.length < `${m.key}) ${t}`.length ? t : undefined;
+    const description = [full, why].filter(Boolean).join(' ');
+    return { label, ...(description ? { description } : {}), ...(isRec ? { recommended: true } : {}) };
+  });
+  const stem = text.slice(0, list[0]!.at).replace(GENERIC, '').trim().replace(/[\s;,:]+$/, '').trim();
+  const sentences = stem.split(/(?<=[.?!])\s+/).filter(Boolean);
+  const last = sentences.at(-1) ?? '';
+  const q = !sentences.length ? 'Choose one option.' : last.endsWith('?') ? last : sentences[0]!;
+  const rest = sentences.filter((x) => x !== q).join(' ');
+  return { question: cutWord(q.replace(/[;,:]+$/, ''), LIMITS.question), ...(rest ? { context: rest } : {}), options, ...(rationale ? { rationale } : {}) };
+}
+
 /** Best-effort options from a free-text question. @req FR:reactor/decisions/legacy.options */
-export function legacyOptions(text: string): QuestionOption[] {
-  const flat = text.replace(/\r\n?/g, '\n').replace(/\s+(?=(?:\([A-D]\)|[A-D]\))\s)/g, '\n');
-  const list: QuestionOption[] = [];
-  for (const line of flat.split('\n')) {
-    const m = OPT.exec(line);
-    if (m) list.push({ label: cutWord(`${(m[1] ?? m[2] ?? m[3])!.toUpperCase()}) ${m[4]!.replace(/[.;]\s*$/, '')}`, LIMITS.label) });
-  }
-  if (list.length < 2) return [];
-  // "I recommend A" marks the option. @req FR:reactor/decisions/legacy.options.recommend
-  const r = /\brecommend\s+(?:option\s+)?\(?([A-F1-6])\b/i.exec(text)?.[1]?.toUpperCase();
-  return list.slice(0, LIMITS.optionsMax).map((o) => (r && o.label.startsWith(`${r})`) ? { ...o, recommended: true } : o));
+export const legacyOptions = (text: string): QuestionOption[] => proseQuestion(text)?.options ?? [];
+
+/** A set from the prose of a decision, or undefined when the prose holds fewer than two options. @req FR:reactor/decisions/structured */
+export function questionFromProse(key: string, text: string, run?: string): QuestionSet | undefined {
+  const p = proseQuestion(text);
+  if (!p) return undefined;
+  const summary = cutWord(p.question, LIMITS.question);
+  const q: Question = { id: 'q1', header: 'Question', question: p.question, ...(p.context ? { context: p.context } : {}), options: p.options, multiSelect: false, allowOther: true };
+  return { version: 1, id: setId(key, run, summary), summary, questions: [q], legacy: true, state: 'open', ...(run ? { run } : {}) };
 }
 
 /** The question set of a report: the block, else the legacy text; undefined when the report asks nothing. @req FR:reactor/decisions/format.parse.bad */
@@ -103,8 +154,11 @@ export function questionSetOf(key: string, report: string | undefined, run?: str
   const id = setId(key, run, t.summary);
   const block = parseBlock(report);
   if (block && 'questions' in block) return { set: { version: 1, id, summary: t.summary, questions: block.questions, state: 'open', ...(run ? { run } : {}) } };
-  const options = legacyOptions(t.rest);
-  const q: Question = { id: 'q1', header: 'Question', question: cutWord(t.summary, LIMITS.question), context: t.rest, options, multiSelect: false, allowOther: true };
+  // The options and the closing question leave the problem text. @req FR:reactor/decisions/legacy.options.parse
+  const p = proseQuestion(t.rest);
+  const q: Question = p
+    ? { id: 'q1', header: 'Question', question: p.question, ...(p.context ? { context: p.context } : {}), options: p.options, multiSelect: false, allowOther: true }
+    : { id: 'q1', header: 'Question', question: cutWord(t.summary, LIMITS.question), context: t.rest, options: [], multiSelect: false, allowOther: true };
   return { set: { version: 1, id, summary: t.summary, questions: [q], legacy: true, state: 'open', ...(run ? { run } : {}) }, ...(block ? { bad: block.bad } : {}) };
 }
 

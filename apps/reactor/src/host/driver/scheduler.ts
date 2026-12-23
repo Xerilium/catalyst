@@ -127,12 +127,14 @@ export function createScheduler(d: SchedulerDeps): Scheduler {
   if (d.file) { try { const x = JSON.parse(readFileSync(d.file, 'utf8')) as { handled?: Record<string, HandledMark> }; for (const [k, m] of Object.entries(x.handled ?? {})) if (typeof m?.end === 'number') handled.set(k, m); } catch { /* none yet */ } }
   let dirty = false;
   const keep = () => { if (!dirty || !d.file) return; dirty = false; trim(handled, MAX_HANDLED); try { writeAtomic(d.file, { v: 1, handled: Object.fromEntries(handled) }); } catch (e) { d.log('driver.failure', { error: e instanceof Error ? e.message : String(e) }); } };
+  /** What each PR showed when the sweep last looked at it, so the end of a run can tell whether the run changed anything. @req FR:reactor/sweep-driver/auto.noop */
+  const seen = new Map<string, string>();
   const mark = (k: string, m: HandledMark) => { handled.delete(k); handled.set(k, m); dirty = true; };
   /** True when the PR has something new for a run. @req FR:reactor/sweep-driver/auto.handled */
   const fresh = (key: string, r: QueueList['rows'][number], group: GroupId, boardAt: number): boolean => {
     const k = lc(key);
     const m = handled.get(k);
-    if (m) { const c = changedSince(m, r, boardAt); if (c.mark) mark(k, c.mark); return c.changed || ownerBlocked(r); }
+    if (m) { const c = changedSince(m, r, boardAt); if (c.mark) mark(k, c.mark); return c.changed || (ownerBlocked(r) && !m.noop); }
     // A run the registry knows, from before the marks: only an update after its end counts. @req FR:reactor/sweep-driver/auto.handled.fallback
     const ran = d.lastRun?.(key);
     if (ran) return Date.parse(r.detail?.updatedAt ?? '') > Date.parse(ran);
@@ -195,6 +197,7 @@ export function createScheduler(d: SchedulerDeps): Scheduler {
         // A PR with a draft review of the owner gets no action: a run could change the comments of the draft. @req FR:reactor/sweep-driver/auto.draft
         if (r.detail?.draftReview) { skipped.push({ key, reason: DRAFT_WHY }); continue; }
         if (!fresh(key, r, w.group, boardAt)) { noChange++; continue; }
+        seen.set(lc(key), activityOf(r) ?? ''); trim(seen, MAX_HANDLED);
         const m = marks.get(lc(key));
         if (m?.at !== undefined && d.now() - m.at < COOLDOWN_MS) { skipped.push({ key, reason: `cooldown for another ${mins(COOLDOWN_MS - (d.now() - m.at))}` }); continue; }
         // A parked item waits for the PR to change or its park time. @req FR:reactor/sweep-driver/auto.retries @req FR:reactor/sweep-driver/park
@@ -245,7 +248,7 @@ export function createScheduler(d: SchedulerDeps): Scheduler {
       else { delete m.parked; delete m.parkedAt; delete m.level; delete m.error; marks.set(lc(key), m); }
     },
     reset(key) { if (key) { marks.delete(lc(key)); checked.delete(lc(key)); return; } marks.clear(); handled.clear(); checked.clear(); dirty = true; keep(); },
-    handled(key) { const nv = handled.get(lc(key))?.nv; mark(lc(key), { end: d.now(), ...(nv ? { nv } : {}) }); keep(); },
+    handled(key) { const nv = handled.get(lc(key))?.nv; const pre = seen.get(lc(key)); mark(lc(key), { end: d.now(), ...(nv ? { nv } : {}), ...(pre ? { pre } : {}) }); keep(); },
     observe() {
       const list = d.board();
       if (!list) return;
@@ -266,7 +269,7 @@ export function createScheduler(d: SchedulerDeps): Scheduler {
       const mark = marks.get(k);
       const mins = (ms: number) => `${Math.max(1, Math.ceil(ms / 60_000))} min`;
       const changed = m ? changedSince(m, r, boardAt).changed : d.lastRun?.(key) ? Date.parse(r.detail?.updatedAt ?? '') > Date.parse(d.lastRun(key)!) : !(r.group && ON_CHANGE.has(r.group));
-      if (!changed && !ownerBlocked(r)) return 'no change since the run that handled it';
+      if (!changed && !(ownerBlocked(r) && !m?.noop)) return 'no change since the run that handled it';
       if (mark?.at !== undefined && d.now() - mark.at < COOLDOWN_MS) return `cooldown for another ${mins(COOLDOWN_MS - (d.now() - mark.at))}`;
       if (mark?.parked !== undefined && mark.parked === (r.detail?.updatedAt ?? '') && d.now() - (mark.parkedAt ?? 0) < parkWait(mark.level)) return 'parked until the PR changes';
       const done = checked.get(k);

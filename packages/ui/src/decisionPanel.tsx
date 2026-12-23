@@ -41,7 +41,7 @@ const answered = (q: Question, a: Answer | undefined) => !!a && (a.options.lengt
 const LONG = 12;
 
 /** The context of a question: Markdown, cut after 12 lines with Show more. @req FR:reactor/decisions/panel.content.long */
-function Context({ text, open }: { text: string; open: Open }) {
+export function Context({ text, open }: { text: string; open: Open }) {
   const [all, setAll] = useState(false);
   const lines = text.split('\n');
   const cut = lines.length > LONG && !all;

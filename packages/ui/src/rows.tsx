@@ -8,6 +8,7 @@ import type { OpenOptions } from './pane';
 import { compactCount, fieldLines } from './format';
 import { Inline, Markdown } from './markdown';
 import { DecisionPanel } from './decisionPanel';
+import { useInterview } from './interview';
 import { menuPlace } from './menuPlace';
 import { emojiOf, repoName } from './board';
 import { Emo, RepoIcon, TypeIcon } from './icons';
@@ -120,6 +121,7 @@ function Pinned({ row, group }: { row: QueueRow; group: GroupId }) {
  */
 function Extras({ row, group, now, open, saved }: { row: QueueRow; group: GroupId; now: number; open: Open; saved: SavedFor }) {
   const d = row.detail;
+  const interview = useInterview();
   const parked = parkedOf(useContext(ParkedContext), row);
   // A PR Auto-sweep parked: a flat chip, like the stalled chip. @req FR:reactor/board-page/open.rows.parked
   const park = parked && <span className="rx-stall rx-park" role="img" aria-label={parkedText(parked)} title={parkedText(parked)} tabIndex={0}><ArrowSyncDismiss16Regular /></span>;
@@ -146,7 +148,10 @@ function Extras({ row, group, now, open, saved }: { row: QueueRow; group: GroupI
       {d.stalled && <span className="rx-stall" role="img" aria-label={stalledText(d.stalled)} title={stalledText(d.stalled)} tabIndex={0}><ClockAlarm16Regular /></span>}
       {group === 'waiting-draft' && d.draft && <Tag title={S.dDraftLine}>{S.draftChip}</Tag>}
       {(group === 'review' || group === 'unreviewed') && d.eta && !d.verdict && <Tag title={S.etaWord}>{t('eta', { eta: etaText(d.eta) })}</Tag>}
-      {group === 'decision' && d.ask && <Tag className="rx-ask" title={d.ask}>{d.tag || d.ask.split(/\s+/).slice(0, 3).join(' ')}</Tag>}
+      {/* An open question is a prominent Answer button, not a dim tag. @req FR:reactor/decisions/interview */}
+      {group === 'decision' && d.question && (d.question.state === 'open' || d.question.state === 'stale') && interview
+        ? <Button size="small" appearance="primary" className="rx-answer" onClick={(e) => { e.stopPropagation(); interview.start([`${row.repo}#${row.number}`]); }}>{d.question.questions.length > 1 ? t('ivAnswerN', { n: d.question.questions.length }) : S.ivTitle}</Button>
+        : group === 'decision' && d.ask && <Tag className="rx-ask" title={d.ask}>{d.tag || d.ask.split(/\s+/).slice(0, 3).join(' ')}</Tag>}
       {action && <Tag title={actionText(action.kind)}>{ACTION_ICON[action.kind] ?? '⚡'} {age(now, action.at)}</Tag>}
       {comment && !action && <Tag title={comment.text}>💬 {age(now, comment.at)}</Tag>}
       {saved.error && <Tag className="rx-ask" title={saved.error}>{S.dFailed}</Tag>}
@@ -570,7 +575,7 @@ function GroupInfo({ id }: { id: GroupId | ParentId }) {
  * @req FR:reactor/board-page/look.motion.collapse
  * @req FR:reactor/board-page/open.groups.info
  */
-export function GroupSection({ note, quiet, noInfo, desc, id, count, isOpen, onToggle, title, sub, parent, needs, children }: { /** Warning text after the count. */ note?: string; /** The note is plain secondary text, not a warning. */ quiet?: boolean; /** Shows no info balloon: the subgroup has no guide entry. */ noInfo?: boolean; /** The info text of a subgroup with no guide entry. */ desc?: string; id: GroupId | ParentId; count: number; isOpen: boolean; onToggle: () => void; title?: string; sub?: boolean; parent?: boolean; needs?: boolean; children: ReactNode }) {
+export function GroupSection({ note, quiet, noInfo, desc, id, count, isOpen, onToggle, title, sub, parent, needs, action, children }: { /** A button after the title, such as Answer all. */ action?: ReactNode; /** Warning text after the count. */ note?: string; /** The note is plain secondary text, not a warning. */ quiet?: boolean; /** Shows no info balloon: the subgroup has no guide entry. */ noInfo?: boolean; /** The info text of a subgroup with no guide entry. */ desc?: string; id: GroupId | ParentId; count: number; isOpen: boolean; onToggle: () => void; title?: string; sub?: boolean; parent?: boolean; needs?: boolean; children: ReactNode }) {
   const [closing, setClosing] = useState(false);
   const [was, setWas] = useState(isOpen);
   // A group that closes keeps its rows until the fade out ends; reduced motion removes them at once.
@@ -590,6 +595,7 @@ export function GroupSection({ note, quiet, noInfo, desc, id, count, isOpen, onT
           <Emo text={name} /><span className="rx-gc">{count}</span>{note && <span className="rx-gn" data-quiet={quiet || undefined}>{note}</span>}
         </Button>
         {!noInfo && (desc ? <InfoLabel info={desc} label={S.gAbout} /> : <GroupInfo id={id} />)}
+        {action}
       </H>
       {parent ? isOpen && <div id={`rx-gb-${id}`} className="rx-subs">{children}</div>
         : (isOpen || closing) && <ul id={`rx-gb-${id}`} className="rx-rows" data-closing={closing && !isOpen || undefined} onAnimationEnd={(e) => { if (closing && e.target === e.currentTarget) setClosing(false); }}>{children}</ul>}

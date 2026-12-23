@@ -83,3 +83,21 @@ describe('the arguments of a run in its own folder', () => {
     expect((await run({})).join(' ')).not.toContain('--permission-mode');
   });
 });
+
+describe('a run stops at its first refused step', () => {
+  // @req FR:reactor/sweep-driver/run.refused.first
+  it('signals the process tree at the first refusal, before the agent goes on, and ends the run as refused with no retry', async () => {
+    const c = child(4242);
+    const signals: [number, string][] = [];
+    const h = await cliRunner({ platform: 'linux', kill: (p: number, s: string) => { signals.push([p, s]); }, timer: () => undefined, spawn: (() => { setTimeout(() => c.emit('spawn'), 0); return c; }) as never } as never).launch(spec());
+    c.stdout.emit('data', Buffer.from(use('t1', 'python3 - <<EOF')));
+    expect(signals).toEqual([]);
+    c.stdout.emit('data', Buffer.from(refusal('t1', 'This command requires approval')));
+    expect(signals).toEqual([[-4242, 'SIGTERM']]);
+    // Output that comes after the refusal changes nothing.
+    c.stdout.emit('data', Buffer.from(use('t2', 'ls')));
+    expect(signals).toHaveLength(1);
+    c.emit('close', null);
+    expect(await h.done).toMatchObject({ ok: false, retryable: false, error: expect.stringContaining('blocked'), refused: [{ tool: 'Bash' }] });
+  });
+});

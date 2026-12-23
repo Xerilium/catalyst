@@ -4,7 +4,7 @@
 import type { QueueRow } from '@xerilium/catalyst-queue/schema';
 
 /** The end of the last run (ms), and the activity and update time the first board read after it showed. */
-export interface HandledMark { end: number; fp?: string; upd?: string; /** The head commit a PR with no verdict was reviewed again for. @req FR:reactor/sweep-driver/auto.noverdict */ nv?: string }
+export interface HandledMark { end: number; fp?: string; upd?: string; /** The head commit a PR with no verdict was reviewed again for. @req FR:reactor/sweep-driver/auto.noverdict */ nv?: string; /** What the PR showed when the run started. @req FR:reactor/sweep-driver/auto.noop */ pre?: string; /** True when the run changed nothing the PR shows: the baseline after it equals what it started with. A PR that is owner blocked then waits for a change like any other. @req FR:reactor/sweep-driver/auto.noop */ noop?: boolean }
 
 /**
  * What a run can act on: the head commit, the reviews and comments, the blockers, and the labels the decision logic reads (Autopilot, Paused, WIP, `Needs:`). A display label leaves it the same.
@@ -41,7 +41,8 @@ export function changedSince(m: HandledMark, r: QueueRow, boardAt: number): { ch
   if (m.fp !== undefined && r.group === 'unreviewed' && !r.detail?.verdict && head && m.nv !== head) return { changed: true, mark: { ...m, nv: head } };
   if (m.fp === undefined) {
     if (!(boardAt > m.end)) return { changed: false };
-    return { changed: false, mark: { ...m, fp: activityOf(r) ?? '', ...(upd ? { upd } : {}) } };
+    const fp = activityOf(r) ?? '';
+    return { changed: false, mark: { ...m, fp, ...(upd ? { upd } : {}), ...(m.pre !== undefined && fp !== '' && m.pre !== '' && sameFp(m.pre, fp) ? { noop: true } : {}) } };
   }
   const fp = activityOf(r);
   if (fp !== undefined && m.fp !== '') return { changed: !sameFp(m.fp, fp) };

@@ -990,7 +990,7 @@ describe('the breaker', () => {
     const v = r.driver.view();
     expect(v).toMatchObject({ state: 'waiting', hold: 'cause', reason: 'Claude cannot take more runs now. Reactor retries in 5 min.' });
     expect(r.driver.paused()).toBe(false);
-    expect(v.notices).toEqual(expect.arrayContaining([expect.objectContaining({ id: 'breaker', kind: 'error', text: 'Runs are on hold.', details: expect.objectContaining({ explain: 'Runs are on hold: Claude cannot take more runs now. Reactor retries in 5 min.' }), fix: 'The agent reported an error: overloaded_error' })]));
+    expect(v.notices).toEqual(expect.arrayContaining([expect.objectContaining({ id: 'breaker', kind: 'error', text: 'Claude cannot take more runs now. Reactor retries in 5 min.', details: expect.objectContaining({ explain: 'Runs are on hold: Claude cannot take more runs now. Reactor retries in 5 min.' }), fix: 'The agent reported an error: overloaded_error' })]));
     expect(v.notices!.find((n) => n.id === 'breaker')!.action).toBeUndefined();
     // The notice has its group, and the resolved copy keeps it. @req FR:reactor/sweep-driver/notice.group
     expect(v.notices!.find((n) => n.id === 'breaker')).toMatchObject({ group: 'runs.on-hold', groupTitle: 'Runs are on hold' });
@@ -2983,5 +2983,88 @@ describe('a PR handed to another person with the WIP label', () => {
       await flush();
       expect(calls).toEqual(present ? ['add o/r#1'] : ['add o/r#1', 'drop o/r#1']);
     }
+  });
+});
+
+describe('an identical failure repeats', () => {
+  const REG = 'A package version was not found in the registry.';
+  const stat = { pending: () => [{ id: 'status:o/r#2', key: 'o/r#2', kind: 'update-status' as const, repoClass: 'catalyst' as const, at: 'x' }], started: () => undefined };
+  const rows = (head: string) => ({ rows: [{ repo: 'o/r', number: 2, group: 'sweep', detail: { head, talk: 1 } }] }) as never;
+  const fail = async (r: ReturnType<typeof rig>, error: string) => { await r.driver.tick(); await flush(); r.fx.started.at(-1)!.finish({ status: 'failed', error, retryable: false, noRetry: true }); await flush(); };
+  // @req FR:reactor/sweep-driver/park.repeat
+  it('parks the work after the second identical failure, says so in History, and starts it again when the PR changes', async () => {
+    let head = 'h1';
+    const r = rig({ board: () => rows(head), status: stat, values: { 'queue.names': 'o/r=FH' } });
+    r.driver.start();
+    await fail(r, `${REG} (v1.2.3)`);
+    // Only digits differ: the same failure.
+    await fail(r, `${REG} (v1.2.4)`);
+    expect(r.fx.started).toHaveLength(2);
+    const note = r.driver.view().notes?.find((n) => n.text.includes('Parked FH 2: the same failure 2 times'));
+    expect(note).toMatchObject({ outcome: 'failed' });
+    for (let i = 0; i < 5; i++) { r.clock.fire(61_000); await r.driver.tick(); await flush(); }
+    expect(r.fx.started).toHaveLength(2);
+    head = 'h2';
+    await r.driver.tick();
+    await flush();
+    expect(r.fx.started).toHaveLength(3);
+    expect(r.driver.view().notes?.some((n) => n.text.includes('Unparked FH 2: the PR changed'))).toBe(true);
+  });
+  // @req FR:reactor/sweep-driver/park.repeat
+  it('does not park a different failure, and lets a parked item go after four hours', async () => {
+    const r = rig({ board: () => rows('h1'), status: stat });
+    r.driver.start();
+    await fail(r, REG);
+    await fail(r, 'Network was unreachable.');
+    await fail(r, REG);
+    expect(r.driver.view().notes?.some((n) => n.text.includes('Parked'))).toBe(false);
+    await fail(r, REG);
+    expect(r.driver.view().notes?.some((n) => n.text.includes('Parked'))).toBe(true);
+    const held = r.fx.started.length;
+    r.clock.fire(61_000);
+    await r.driver.tick();
+    await flush();
+    expect(r.fx.started).toHaveLength(held);
+    r.clock.fire(4 * 60 * 60_000);
+    await r.driver.tick();
+    await flush();
+    expect(r.fx.started).toHaveLength(held + 1);
+  });
+});
+
+describe('a hold ends with its cause', () => {
+  // @req FR:reactor/sweep-driver/breaker.clear
+  it('names the cause in the notice, and clears the notice and the state when the wait ends with nothing queued', async () => {
+    const r = rig();
+    r.driver.start();
+    queue(r, 'o/r#1', 'sweep');
+    await r.driver.tick();
+    await flush();
+    r.fx.started[0]!.finish({ status: 'failed', error: 'The agent reported an error: overloaded_error' });
+    await flush();
+    expect(r.driver.view().notices?.find((n) => n.id === 'breaker')?.text).toBe('Claude cannot take more runs now. Reactor retries in 5 min.');
+    // The request went back to queued, so the retry waits; take it away, as the owner would.
+    r.dispatcher.cancel('o/r#1', 'sweep');
+    r.clock.fire(6 * 60_000);
+    await r.driver.tick();
+    await flush();
+    const v = r.driver.view();
+    expect(v.notices?.find((n) => n.id === 'breaker')).toBeUndefined();
+    expect(v.state).toBe('running');
+    expect(r.logs.some(([e, f]) => e === 'driver.unhold' && (f as { why?: string }).why === 'expired')).toBe(true);
+  });
+  // @req FR:reactor/sweep-driver/breaker.clear
+  it('keeps the notice while work waits to prove the cause is gone', async () => {
+    const r = rig();
+    r.driver.start();
+    queue(r, 'o/r#1', 'sweep');
+    await r.driver.tick();
+    await flush();
+    r.fx.started[0]!.finish({ status: 'failed', error: 'The agent reported an error: overloaded_error' });
+    await flush();
+    r.clock.fire(2 * 60_000);
+    await r.driver.tick();
+    await flush();
+    expect(r.driver.view().notices?.some((n) => n.id === 'breaker')).toBe(true);
   });
 });

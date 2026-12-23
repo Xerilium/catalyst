@@ -130,7 +130,20 @@ export function cliRunner({ spawn = spawnTool as Spawn, command = 'claude', plat
       const st = parser.s;
       // The session id goes out once, as soon as the output names it, so a running run can be opened in Claude Desktop. @req FR:reactor/sweep-driver/run.session.early
       let told: string | undefined;
-      const sync = () => { if (st.session && st.session !== told) { told = st.session; try { spec.onSession?.(told); } catch { /* the callback never stops the run */ } } };
+      /** Set when the run was stopped at its first refused step. @req FR:reactor/sweep-driver/run.refused.first */
+      let refusedStop = false;
+      const stopTree = () => {
+        if (cancelled || exited || child.pid === undefined) return;
+        cancelled = true;
+        // The input ends before the signal, so a pending prompt cancels at once.
+        endInput();
+        drop = killTree({ pid: child.pid, platform, alive: () => !exited, ...(kill ? { kill } : {}), ...(taskkill ? { taskkill } : {}), ...(timer ? { timer } : {}), ...(graceMs !== undefined ? { graceMs } : {}) });
+      };
+      const sync = () => {
+        if (st.session && st.session !== told) { told = st.session; try { spec.onSession?.(told); } catch { /* the callback never stops the run */ } }
+        // A refused step ends the run at once: the work cannot finish, and the rest of its time is lost. @req FR:reactor/sweep-driver/run.refused.first
+        if (st.refused.length && !refusedStop && !cancelled && !exited) { refusedStop = true; stopTree(); }
+      };
       let drop: (() => void) | undefined;
       let settle: (r: RunResult) => void = () => undefined;
       const done = new Promise<RunResult>((r) => { settle = r; });
@@ -172,13 +185,7 @@ export function cliRunner({ spawn = spawnTool as Spawn, command = 'claude', plat
           ...(spec.outFile ? { release() { if (exited || cancelled) return; stopPoll(); child.unref(); (child.stdin as unknown as { unref?: () => void } | null)?.unref?.(); settle({ ok: false, cancelled: true, detached: true }); } } : {}),
           done,
           ...(stream ? { send: write, open: () => open && !cancelled && !exited } : {}),
-          cancel() {
-            if (cancelled || exited || child.pid === undefined) return;
-            cancelled = true;
-            // The input ends before the signal, so a pending prompt cancels at once.
-            endInput();
-            drop = killTree({ pid: child.pid, platform, alive: () => !exited, ...(kill ? { kill } : {}), ...(taskkill ? { taskkill } : {}), ...(timer ? { timer } : {}), ...(graceMs !== undefined ? { graceMs } : {}) });
-          },
+          cancel() { stopTree(); },
         });
       });
       child.once('close', (code: number | null) => {
@@ -188,7 +195,8 @@ export function cliRunner({ spawn = spawnTool as Spawn, command = 'claude', plat
         drop?.();
         const exit = typeof code === 'number' ? { exitCode: code } : {};
         const sid = st.session ? { sessionId: st.session } : {};
-        if (cancelled) settle({ ok: false, cancelled: true });
+        if (refusedStop) settle({ ok: false, error: refusedError(st)!, retryable: false, refused: st.refused, ...exit, ...sid });
+        else if (cancelled) settle({ ok: false, cancelled: true });
         else if (code === 0 && st.isError !== true && st.denied.length) settle({ ok: false, error: refusedError(st)!, retryable: false, refused: st.refused, ...exit, ...sid });
         else if (code === 0 && st.isError !== true) settle({ ok: true, ...exit, ...sid, ...(spec.maxTurns && st.answer ? { text: st.answer.slice(0, 200) } : {}), ...(!spec.maxTurns && st.answer.trim() ? { report: st.answer.trim() } : {}) });
         // A resume of a lost session ends with no session and no result, or with `No conversation found`. @req FR:reactor/sweep-driver/context.resume.fallback @req FR:reactor/sweep-driver/context.resume.lost

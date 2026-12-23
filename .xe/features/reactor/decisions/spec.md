@@ -141,6 +141,15 @@ Project Maintainer needs a question with no block, such as one of an older run, 
 - **FR:legacy.options** (P2): Host MUST detect lettered or numbered choices, such as `A)`, `(B)`, `1.`, or `Option C:`, in the text as options with a label and no consequence, and MUST show them as cards on a best-effort basis
   - **FR:legacy.options.recommend** (P2): Host MUST mark the option that a phrase such as `I recommend A` names as recommended
   - **FR:legacy.options.none** (P1): When Host detects fewer than two options, Page MUST show the text and one answer field only
+  - **FR:legacy.options.parse** (P1): Host MUST read options written as `A)`, `(A)`, `A:`, `Option A:`, or `1.`, in one line or in lines, with any separator such as `;`, and MUST keep no option in the problem text
+  - **FR:legacy.options.rationale** (P1): Host MUST read a phrase such as `I recommend A because ...` as the recommended option and its rationale, and MUST NOT leave that phrase in the problem text
+  - **FR:legacy.options.tail** (P1): Host MUST remove a closing generic question such as `Which one?` from the problem text
+- **FR:structured** (P1): Host MUST raise every question for the owner as a structured set with the question, the context, the options with a label and a consequence, and the recommended option, and MUST NOT write the options as prose in the problem text; a decision that has none MUST get a set from its text when the text holds two or more options, including a decision kept by an earlier build
+- **FR:interview** (P1): Page MUST show a prominent primary button `Answer` on a row with an open question, with the count of its questions when more than one, in place of a dim tag, and the button MUST open the panel in interview mode
+  - **FR:interview.steps** (P1): Interview MUST show one question at a time with its short context, the progress (`2 of 3`), Back and Next, the recommended option preselected and confirmed by Next, and a final review step
+  - **FR:interview.submit** (P1): Interview MUST post one comment for each set at Submit, and resume the AI as `FR:submit` does
+  - **FR:interview.all** (P1): The Needs decision group MUST offer `Answer all`, which walks every open question of every PR in sequence, with the keyboard
+  - **FR:interview.where** (P2): The row, the PR strip, and the Details of a notice MUST open the same interview
 - **FR:legacy.answer** (P1): Page MUST offer the answer field, and the post of `FR:submit` MUST name the chosen option letter and label with the text of the owner
   - **FR:legacy.answer.free** (P1): An answer by comment on the PR outside Reactor MUST still count, and Host MUST mark the set answered when a comment of the owner follows the question
 - **FR:legacy.resolve** (P2): A question of a resolve session (`FR:reactor/sweep-driver/decision.rebase.ask`) MUST use the same views

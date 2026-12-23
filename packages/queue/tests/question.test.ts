@@ -43,7 +43,8 @@ describe('legacy question', () => {
     const o = r.set.questions[0]!.options;
     expect(o.map((x) => x.label.slice(0, 2))).toEqual(['A)', 'B)', 'C)']);
     expect(o.find((x) => x.recommended)?.label).toMatch(/^B\)/);
-    expect(r.set.questions[0]!.context).toContain('keep both and rename the newer');
+    expect(o.find((x) => x.label.startsWith('B)'))!.label).toContain('keep both and rename the newer');
+    expect(r.set.questions[0]!.context ?? '').not.toContain('keep both');
   });
   it('detects numbered and Option C: choices, and none when fewer than two', () => {
     expect(legacyOptions('Pick:\n1. alpha\n2. beta')).toHaveLength(2);

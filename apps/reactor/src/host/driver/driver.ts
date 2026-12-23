@@ -1,6 +1,7 @@
 /**
  * The sweep driver: it looks for pending work, asks the governor, and runs each item through an executor. Every edge is injected.
  */
+import { activityOf } from './handled';
 import { readFileSync } from 'node:fs';
 import { cpus, totalmem } from 'node:os';
 import type { PrSavedComment, QueueList } from '@xerilium/catalyst-queue/schema';
@@ -789,6 +790,7 @@ export function createDriver(d: DriverDeps): Driver {
     // Work cancelled with nothing run waits before it starts again. @req FR:reactor/sweep-driver/run.retry.cancel
     const free = ready.filter((w) => {
       if (away.has(w.key.toLowerCase())) return false;
+      if (repeatHeld(w)) return false;
       if (!/^(resolve|rerun):/.test(w.id) && !w.decision && held.has(w.key.toLowerCase())) return false;
       const c = cancelledAt.get(w.id);
       if (c && clock.now() < c.until) { if (!c.logged) { c.logged = true; log('driver.loop', { key: w.key, request: w.id, times: c.n, waitMs: c.until - clock.now() }); } return false; }
@@ -943,6 +945,7 @@ export function createDriver(d: DriverDeps): Driver {
       log(status === 'done' ? 'driver.stop' : 'driver.failure', { key: w.key, request: w.id, run: e.runId, status, ...(clip(error) ? { error: clip(error) } : {}) });
       return;
     }
+    repeatSeen(w, e.runId, status, error, e.why);
     // A status update has no request, no retry, and no part in the breaker. @req FR:reactor/sweep-driver/status.cooldown
     if (w.id.startsWith('status:')) {
       d.registry.finish(e.runId, status, { ...(clip(error) ? { error: clip(error)! } : {}), ...(exitCode !== undefined ? { exitCode } : {}) });
@@ -1636,12 +1639,57 @@ export function createDriver(d: DriverDeps): Driver {
       },
     );
   }
+  /**
+   * The same failure twice on one PR and action parks the work: the signature is the error with its numbers and hashes taken out. The work waits until the PR shows a change, or four hours pass.
+   * The owner's own request is never parked.
+   * @req FR:reactor/sweep-driver/park.repeat
+   */
+  const repeats = new Map<string, { sig: string; n: number; error: string; fp?: string; at: number; parked: boolean }>();
+  const REPEAT_TRIES = 2;
+  const REPEAT_WAIT_MS = 4 * 60 * 60_000;
+  const sigOf = (error?: string): string => (error ?? '').toLowerCase().replace(/\b[0-9a-f]{7,40}\b/g, '#').replace(/\d+/g, '#').replace(/\s+/g, ' ').trim().slice(0, 160);
+  const rowFpOf = (key: string): string | undefined => { const r = d.board?.()?.rows.find((x) => `${x.repo}#${x.number}`.toLowerCase() === key.toLowerCase()); return r ? activityOf(r) : undefined; };
+  const repeatId = (w: Work) => `${w.key}|${w.kind}`.toLowerCase();
+  const parkable = (w: Work) => isAuto(w.id) || w.id.startsWith('status:');
+  function repeatSeen(w: Work, runId: string, status: string, error: string | undefined, why?: string): void {
+    const id = repeatId(w);
+    if (status === 'done') { repeats.delete(id); return; }
+    if ((status !== 'failed' && status !== 'timeout') || why === 'shutdown' || !parkable(w) || !error) return;
+    const sig = sigOf(error);
+    const prev = repeats.get(id);
+    const n = prev && prev.sig === sig && !prev.parked ? prev.n + 1 : 1;
+    const label = prLabel(w.key, d.values()['queue.names']);
+    const fp = rowFpOf(w.key);
+    repeats.set(id, { sig, n, error: clip(error) ?? error, ...(fp !== undefined ? { fp } : {}), at: clock.now(), parked: n >= REPEAT_TRIES });
+    if (n < REPEAT_TRIES) return;
+    log('driver.repeat-park', { key: w.key, kind: w.kind, times: n, error: clip(error) });
+    record({ key: w.key, kind: 'check', action: 'park', what: `Parked ${label}: the same failure ${n} times`, outcome: 'failed', cause: clip(error) ?? error, items: ['Reactor tries again when the PR changes, or in 4 hours.'] });
+    if (!w.id.startsWith('status:')) failureNotice(w, runId, error, clip(error), undefined);
+    emit();
+  }
+  /** True while parked work has no reason to run: the PR shows no change. A change lets it go. */
+  function repeatHeld(w: Work): boolean {
+    if (!parkable(w)) return false;
+    const id = repeatId(w);
+    const p = repeats.get(id);
+    if (!p?.parked) return false;
+    const fp = rowFpOf(w.key);
+    if ((fp !== undefined && p.fp !== undefined && fp !== p.fp) || clock.now() - p.at >= REPEAT_WAIT_MS) {
+      repeats.delete(id);
+      runNotices.delete(`doctor:${w.key.toLowerCase()}`);
+      record({ key: w.key, kind: 'check', action: 'park', what: `Unparked ${prLabel(w.key, d.values()['queue.names'])}: ${fp !== p.fp ? 'the PR changed' : 'the wait is over'}`, outcome: 'done' });
+      return false;
+    }
+    return true;
+  }
   /** The PRs that an assignee other than the owner holds, in lower case. @req FR:reactor/sweep-driver/release */
   function awayKeys(): Set<string> {
     return new Set((d.board?.()?.rows ?? []).filter((r) => r.detail?.assignee).map((r) => `${r.repo}#${r.number}`.toLowerCase()));
   }
   const look = async () => {
     await watchBots();
+    // A hold ends on evidence: a run that passes, or the end of the wait with nothing queued to prove it, so the notice never outlives its cause. @req FR:reactor/sweep-driver/breaker.clear
+    if (sys && !holding() && !inflight.size && !stopped && !pending().length) { log('driver.unhold', { reason: sys.reason, why: 'expired' }); sys = undefined; emit(); }
     // A run on a PR that went to another person ends as Stop does, and its WIP label comes off when the run ends. @req FR:reactor/sweep-driver/release
     if (!stopped) for (const k of awayKeys()) if (busy(k)) api.release(k);
     if (!stopped) await tidyQueue().catch((x: unknown) => log('driver.failure', { error: x instanceof Error ? x.message : String(x) }));
@@ -1901,7 +1949,7 @@ export function createDriver(d: DriverDeps): Driver {
       const blockNotices: Notice[] = [
         // One network notice stands for every failure while the network is down. @req FR:reactor/sweep-driver/notice.network
         ...(netDown() ? [{ id: 'network', at: (sys?.code === 'network' ? sys.at : undefined) ?? new Date(netAt ?? clock.now()).toISOString(), kind: 'error' as const, text: 'No network. Reactor retries when it is back.', ...(sys?.code === 'network' && sys.error ? { fix: sys.error } : {}) }] : []),
-        ...(sys && !sysSign && sys.code !== 'network' ? [{ id: 'breaker', at: sys.at, kind: 'error' as const, text: 'Runs are on hold.', details: { explain: `Runs are on hold: ${sys.reason}`, runLog: true }, ...(sys.error ? { fix: sys.error } : {}) }] : []),
+        ...(sys && !sysSign && sys.code !== 'network' ? [{ id: 'breaker', at: sys.at, kind: 'error' as const, text: sys.reason, details: { explain: `Runs are on hold: ${sys.reason}`, runLog: true }, ...(sys.error ? { fix: sys.error } : {}) }] : []),
         ...(checkText ? [{ id: 'check', at: stamp, kind: 'error' as const, text: 'AI actions cannot run.', details: { explain: checkText, runLog: false }, action: { label: 'Open setup', open: 'auto-setup' as const } }] : []),
         ...[...prompts.values()].map((p): Notice => ({ id: p.id, at: p.at, kind: 'error', text: p.text, action: { label: 'Set up', path: `/api/driver/prompts/${encodeURIComponent(p.id)}` } })),
       ];
@@ -2138,6 +2186,7 @@ export function createDriver(d: DriverDeps): Driver {
       cancelledAt.clear();
       failedAt.clear();
       gaveUp.clear();
+      repeats.clear();
       for (const r of resolves.values()) delete r.notBefore;
       await d.readBoard?.().catch(() => undefined);
       record({ key: 'queue', kind: 'action', action: 'rebuild-queue', what: 'Rebuild queue', outcome: 'done' });
