@@ -8,6 +8,7 @@ import { Alert20Filled, Alert20Regular, ArrowSync16Regular, Button, Checkmark16R
 import type { Driver, NoticeAction } from './driver';
 import { useFlyoutRoot } from './flyout';
 import { Pop } from './pop';
+import { Callout, CalloutAction, noticeTone } from './callout';
 import { countText } from './rail';
 import { S, sinceText, t } from './strings';
 import './notify.css';
@@ -450,13 +451,11 @@ export function NotifyTray({ place, blocked }: { place: 'rail' | 'top'; /** Set 
               {api.items.length > 0 && <Button size="small" appearance="subtle" icon={<Delete16Regular />} onClick={api.clear}>{S.notifyClear}</Button>}
             </div>
             {blocked && (
-              <div className="rx-nblock" role="alert">
-                <span className="rx-nico" aria-hidden><ErrorCircle16Regular /></span>
-                <span className="rx-nbody">
-                  <span className="rx-ntext">{blocked.reason}</span>
-                  <span className="rx-nact">{blocked.actions.map((a, i) => <Button key={a.label} size="small" appearance={i === 0 ? 'primary' : 'subtle'} icon={a.icon} data-autofocus={i === 0 || undefined} onClick={() => { close(); a.run(); }}>{a.label}</Button>)}</span>
-                </span>
-              </div>
+              <Callout tone="critical" className="rx-nblock">
+                <ErrorCircle16Regular aria-hidden />
+                <span className="rx-sbt">{blocked.reason}</span>
+                {blocked.actions.map((a, i) => i === 0 ? <CalloutAction key={a.label} data-autofocus onClick={() => { close(); a.run(); }}>{a.label}</CalloutAction> : <CalloutAction key={a.label} secondary onClick={() => { close(); a.run(); }}>{a.label}</CalloutAction>)}
+              </Callout>
             )}
             {entries.length === 0
               ? <p className="rx-nempty" data-autofocus={blocked ? undefined : true} tabIndex={-1}>{S.listEmpty}</p>

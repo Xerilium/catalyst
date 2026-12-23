@@ -5,7 +5,8 @@
  * @req FR:reactor/chat/open.entry
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Dialog, DialogBody, DialogContent, DialogSurface, DialogTitle, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, MessageBar, MessageBarBody, MoreHorizontal24Regular, Select, Spinner, Stop16Filled, Switch, Textarea } from './genesis';
+import { Button, Dialog, DialogBody, DialogContent, DialogSurface, DialogTitle, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, MoreHorizontal24Regular, Select, Spinner, Stop16Filled, Switch, Textarea } from './genesis';
+import { Callout, CalloutAction } from './callout';
 import { ChatFail, type ChatHost, type ChatNext, type ChatView } from './chat';
 import { Markdown } from './markdown';
 import type { Open } from './links';
@@ -117,7 +118,7 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
             {view && view.spawned.length > 0 && (
               <ul className="rx-chathints" aria-label={S.chatSpawned}>{view.spawned.map((x) => <li key={x.chatId}><Button size="small" appearance="outline" onClick={() => setStack((st) => [...st, { target: { kind: 'chat', chatId: x.chatId, title: x.repo }, title: x.repo }])}>{t('chatOpenSpawned', { repo: x.repo })}</Button></li>)}</ul>
             )}
-            {view?.notice && <MessageBar intent="info"><MessageBarBody>{view.notice}</MessageBarBody></MessageBar>}
+            {view?.notice && <Callout tone="info"><span className="rx-sbt">{view.notice}</span></Callout>}
             <div className="rx-chatlog" role="log" aria-label={S.chatLog}>
               {view?.messages.map((m) => m.role === 'tool' ? (
                 <details key={m.id} className="rx-chattool" data-failed={m.failed || undefined}>
@@ -142,9 +143,9 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
               {turn && !view?.pending.length && <Spinner size="tiny" label={S.chatWorking} />}
               <div ref={end} />
             </div>
-            {busy && <MessageBar intent="warning"><MessageBarBody>{t('chatRunning', { action: view?.busyBy?.action ?? '' })}</MessageBarBody></MessageBar>}
+            {busy && <Callout tone="warn"><span className="rx-sbt">{t('chatRunning', { action: view?.busyBy?.action ?? '' })}</span></Callout>}
             {shown && (
-              <MessageBar intent="error" role="alert"><MessageBarBody>{shown.text}{shown.next && <> <Button size="small" appearance="transparent" onClick={() => next(shown.next!)}>{shown.next}</Button></>}</MessageBarBody></MessageBar>
+              <Callout tone="critical"><span className="rx-sbt">{shown.text}</span>{shown.next && <CalloutAction onClick={() => next(shown.next!)}>{shown.next}</CalloutAction>}</Callout>
             )}
             {hints.length > 0 && <ul className="rx-chathints" aria-label={S.chatCommands}>{hints.map((c) => <li key={c}><Button size="small" appearance="subtle" onClick={() => setText(`/${c} `)}>{`/${c}`}</Button></li>)}</ul>}
             {files.length > 0 && <ul className="rx-chatfiles">{files.map((f, i) => <li key={`${f.name}${i}`}>{f.name} <Button size="small" appearance="transparent" onClick={() => setFiles((x) => x.filter((_, j) => j !== i))}>{S.chatRemove}</Button></li>)}</ul>}

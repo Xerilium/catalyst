@@ -2200,6 +2200,14 @@ describe('the Sweep status banner', () => {
     await user.click(within(b).getByRole('button', { name: '+1 more' }));
     expect(await screen.findByText('Paused.')).toBeInTheDocument();
   });
+  // @req FR:reactor/sweep-driver/status.banner.target
+  it('opens Monitoring at the System tab and lights the disk tile from the flyout', async () => {
+    const { user, dlg } = await OPEN(view({ state: 'running', workspace: { root: '~', worktrees: 0, branches: 0, diskMB: 0, volume: { usedMB: 95, totalMB: 100 } } } as never));
+    await user.click(within(dlg.querySelector('.rx-sb') as HTMLElement).getByRole('button', { name: 'Open storage' }));
+    const main = await screen.findByRole('main', { name: 'Monitoring' });
+    expect(within(main).getByRole('tab', { name: 'System', selected: true })).toBeInTheDocument();
+    expect(main.querySelector('[data-tile="system-disk"]')?.getAttribute('data-hl')).toBe('on');
+  });
   // @req FR:reactor/sweep-driver/status.banner.menu
   it('says the same reason on the state button', async () => {
     await page(drive(view({ state: 'waiting', holdCause: { code: 'network', text: 'x' }, reason: 'No network. Reactor retries when it is back.' } as never)));

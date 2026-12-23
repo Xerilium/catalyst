@@ -524,6 +524,8 @@ Project Maintainer needs a capacity ring in the left nav so that the load and th
       - **FR:status.banner.order** (P1): Banner MUST show the most severe cause, red before yellow, and offer `+N more` that opens the others in a flyout when there are several
       - **FR:status.banner.cta** (P2): Banner MUST put the action at the end of the line when it fits and alone below it when it does not, and MUST show none for a cause the owner cannot fix, such as no network
       - **FR:status.banner.disk** (P2): The system disk MUST be a cause from 90% used (yellow) and from 97% (red), with the action `Open storage`
+      - **FR:status.banner.target** (P1): Every banner action MUST change what the owner sees or hide: `Open storage` MUST hide in Monitoring at the System tab, and else MUST open Monitoring at the System tab and highlight the system disk tile for 2 seconds, in the flyout too
+      - **FR:status.banner.folder** (P2): When the system disk is the cause, the banner MUST offer a second action `Show Reactor folder` that shows the Reactor folder in the file manager
       - **FR:status.banner.menu** (P2): The Auto-sweep menu, the Settings state button, and the Sweep tip MUST give the same reason
       - **FR:status.banner.monitoring** (P2): Monitoring MUST show the reason in the same banner look
     - **FR:status.settings** (P1): In Settings the summary MUST show a simple error and swap the model picker for a Sign in button while sign-in is needed, MUST show the required action as the button for a full setup block, and MUST keep the model picker and say what is needed for a partial block

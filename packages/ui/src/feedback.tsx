@@ -3,7 +3,8 @@
  */
 import { SecondaryToggle } from './toggles';
 import { useState } from 'react';
-import { Button, Checkbox, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Input, Link, MessageBar, MessageBarBody, Textarea, ToggleButton } from './genesis';
+import { Button, Checkbox, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Input, Link, Textarea, ToggleButton } from './genesis';
+import { Callout } from './callout';
 import type { QueueHost } from './host';
 import { linkOpen } from './links';
 import { S, t } from './strings';
@@ -74,7 +75,7 @@ export function FeedbackDialog({ host, onClose, prefill }: { host: QueueHost; on
                   <Input aria-label={S.fbTitleField} placeholder={S.fbTitleField} value={f.title} onChange={(_, d) => set('title', d.value)} />
                   {fields.map(([k, label]) => <Textarea key={k} aria-label={label} placeholder={label} rows={3} value={f[k]} onChange={(_, d) => set(k, d.value)} />)}
                   <Checkbox label={S.fbInfo} checked={f.info} onChange={(_, d) => set('info', !!d.checked)} />
-                  {error && <MessageBar intent="error" role="alert"><MessageBarBody>{error}</MessageBarBody></MessageBar>}
+                  {error && <Callout tone="critical"><span className="rx-sbt">{error}</span></Callout>}
                 </DialogContent>
                 <DialogActions>
                   <Button appearance="primary" disabledFocusable={!ready || busy} onClick={() => { if (ready && !busy) setAsking(true); }}>{S.fbSend}</Button>

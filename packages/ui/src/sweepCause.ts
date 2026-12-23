@@ -9,8 +9,37 @@ export { diskPct, diskTone };
 import { S, t } from './strings';
 
 /** What a button of a banner does; the page maps it. */
-export type CauseAction = 'resume' | 'storage' | 'signin' | 'setup';
-export interface Cause { id: string; tone: 'warn' | 'error'; text: string; /** Absent when the owner can do nothing, such as with no network. @req FR:reactor/sweep-driver/status.banner.cta */ cta?: { label: string; action: CauseAction } }
+export type CauseAction = 'resume' | 'storage' | 'signin' | 'setup' | 'folder';
+export interface Cause { id: string; tone: 'warn' | 'error'; text: string; /** Absent when the owner can do nothing, such as with no network. @req FR:reactor/sweep-driver/status.banner.cta */ cta?: { label: string; action: CauseAction }; /** The quiet second action, such as showing the Reactor folder for a full disk. @req FR:reactor/sweep-driver/status.banner.folder */ cta2?: { label: string; action: CauseAction } }
+
+/** Where the owner is, so no action points there. @req FR:reactor/sweep-driver/status.banner.target */
+export interface Here { /** Monitoring shows. */ monitoring?: boolean; /** The tab of Monitoring. */ tab?: string; /** The host can show a folder in the file manager. */ canReveal?: boolean }
+/** What an action does from here: `hide` when it would change nothing the owner sees, `go` to switch the view and light its target, `act` to change the state. */
+export type CauseStep = 'hide' | 'go' | 'act';
+
+/** The one rule for every action: never point at where the owner already is. @req FR:reactor/sweep-driver/status.banner.target */
+export function causeStep(a: CauseAction, here: Here = {}): CauseStep {
+  if (a === 'storage') return here.monitoring && here.tab === 'system' ? 'hide' : 'go';
+  if (a === 'folder') return here.canReveal ? 'act' : 'hide';
+  return 'act';
+}
+
+/** The causes with each action that would change nothing taken out. */
+export function visibleCauses(causes: Cause[], here: Here = {}): Cause[] {
+  const keep = (x?: { label: string; action: CauseAction }) => (x && causeStep(x.action, here) !== 'hide' ? x : undefined);
+  return causes.map((c) => { const { cta, cta2, ...rest } = c; const a = keep(cta); const b = keep(cta2); return { ...rest, ...(a ? { cta: a } : {}), ...(b ? { cta2: b } : {}) }; });
+}
+
+/** What the page does for each action; `storage` opens Monitoring at the System tab and lights the disk tile. */
+export interface CauseHandlers { resume(): void; signin(): void; setup(): void; storage(): void; folder(): void }
+/** Runs an action, or does nothing when it hides; true when it did something. @req FR:reactor/sweep-driver/status.banner.target */
+export function runCauseAction(a: CauseAction, h: CauseHandlers, here: Here = {}): boolean {
+  if (causeStep(a, here) === 'hide') return false;
+  h[a]();
+  return true;
+}
+/** The tile that `storage` lights. */
+export const DISK_TILE = 'system-disk';
 
 const minutes = (iso: string, now: number) => Math.max(1, Math.ceil((Date.parse(iso) - now) / 60_000));
 
@@ -29,7 +58,7 @@ export function causesOf(v: DriverView | undefined, now = Date.now()): Cause[] {
   if (st.setup && v.block) out.push({ id: 'setup', tone: st.setup === 'full' ? 'error' : 'warn', text: v.block.label ?? S.capTipSetup, cta: { label: S.capSetupLink, action: 'setup' } });
   if (v.quota) out.push({ id: 'github-limit', tone: quotaCritical(v.quota, now) ? 'error' : 'warn', text: v.quota.resetAt ? t('causeGithubLimit', { time: t('causeInMin', { n: minutes(v.quota.resetAt, now) }) }) : S.causeGithubLimitNone });
   const dp = diskPct(v);
-  if (diskTone(dp) !== 'ok') out.push({ id: 'disk', tone: diskTone(dp) as 'warn' | 'error', text: S.causeDisk, cta: { label: S.causeOpenStorage, action: 'storage' } });
+  if (diskTone(dp) !== 'ok') out.push({ id: 'disk', tone: diskTone(dp) as 'warn' | 'error', text: S.causeDisk, cta: { label: S.causeOpenStorage, action: 'storage' }, cta2: { label: S.causeShowFolder, action: 'folder' } });
   for (const k of ['cpu', 'mem'] as const) { const m = meterOf(v, k); if (m && meterTone(m) === 'over') out.push({ id: k, tone: 'warn', text: t('capOver', { name: t(k === 'cpu' ? 'capCpuName' : 'capMemName'), used: `${Math.round((m.used / (m.limit || 1)) * 100)}%`, limit: '100%' }) }); }
   if (v.state === 'paused') out.push({ id: 'paused', tone: 'warn', text: v.reason ? t('capPausedGov', { reason: v.reason }) : S.causePaused, cta: { label: S.capResume, action: 'resume' } });
   // A cause the host names for a wait that no cause above explains.

@@ -791,3 +791,27 @@ describe('unique group names', () => {
     expect(titles.filter((x, i) => titles.indexOf(x) !== i)).toEqual([]);
   });
 });
+
+// @req FR:reactor/sweep-driver/status.banner.target
+describe('the Open storage action of the Monitoring banner', () => {
+  const full = () => drive(view({ workspace: { root: '~/.xe/reactor/worktrees', worktrees: 2, branches: 5, diskMB: 640, volume: { usedMB: 95, totalMB: 100 } } } as never));
+  it('hides at the System tab, where the disk tile already shows', async () => {
+    const { main } = await open(full(), 'system');
+    expect(await within(main).findByText('Disk almost full.')).toBeInTheDocument();
+    expect(within(main).queryByRole('button', { name: 'Open storage' })).toBeNull();
+  });
+  it('switches to the System tab and lights the disk tile for 2 seconds from another tab', async () => {
+    const user = userEvent.setup();
+    const { main } = await open(full(), 'activity');
+    await user.click(await within(main).findByRole('button', { name: 'Open storage' }));
+    expect(await within(main).findByRole('tab', { name: 'System', selected: true })).toBeInTheDocument();
+    const tile = main.querySelector('[data-tile="system-disk"]') as HTMLElement;
+    expect(tile.getAttribute('data-hl')).toBe('on');
+    await waitFor(() => expect(tile.getAttribute('data-hl')).toBe('off'), { timeout: 4000 });
+    expect(within(main).queryByRole('button', { name: 'Open storage' })).toBeNull();
+  });
+  it('offers Show Reactor folder only when the host can show a folder', async () => {
+    const { main } = await open(full(), 'activity');
+    expect(within(main).queryByRole('button', { name: 'Show Reactor folder' })).toBeNull();
+  });
+});

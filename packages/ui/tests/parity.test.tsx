@@ -518,7 +518,7 @@ describe('banner', () => {
   it('shows one status line with the first title and the rest as a count, under the top bar', async () => {
     const { container } = render(<QueuePage host={rig({ rows: [mk(1, 'approval')], banners }).h} now={() => NOW} />);
     const bn = await screen.findByRole('status', { name: 'Banners' });
-    expect(bn).toHaveTextContent('🛑Actions queue is backed up+1 more · details');
+    expect(bn).toHaveTextContent('Actions queue is backed up+1 more · details');
     expect(bn).toHaveAttribute('data-sev', 'critical');
     const order = [...container.querySelectorAll('.rx-head, .rx-bn')].map((e) => e.className.split(' ')[0]);
     expect(order).toEqual(['rx-head', 'rx-bn']);
@@ -537,7 +537,7 @@ describe('banner', () => {
     await user.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
     const body = document.getElementById(toggle.getAttribute('aria-controls')!)!;
-    expect(body).toHaveTextContent('🛑 Actions queue is backed upRunner pool is full.Retries add load.Affected: app #1, other #2ℹ️ Freeze starts MondayOnly blockers merge.');
+    expect(body).toHaveTextContent('Actions queue is backed upRunner pool is full.Retries add load.Affected: app #1, other #2 Freeze starts MondayOnly blockers merge.');
     await user.click(within(body).getByRole('link', { name: 'other #2' }));
     expect(r.h.open).toHaveBeenCalledWith('https://github.com/acme/other/pull/2');
     toggle.focus();

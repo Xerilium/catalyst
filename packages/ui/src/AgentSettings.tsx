@@ -4,7 +4,8 @@
  */
 import { Fragment, createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { repoLabel } from '@xerilium/catalyst-queue/settings';
-import { ArrowClockwise16Regular, Spinner, ArrowDownload16Regular, Bot16Regular, Button, CheckmarkCircle16Regular, Circle16Regular, Warning16Regular, ChevronRight16Regular, Combobox, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Dismiss16Regular, InfoLabel, Link, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, MessageBar, MessageBarActions, MessageBarBody, MoreHorizontal16Regular, Option, OptionGroup, ProgressBar, Skeleton, SkeletonItem } from './genesis';
+import { ArrowClockwise16Regular, Spinner, ArrowDownload16Regular, Bot16Regular, Button, CheckmarkCircle16Regular, Circle16Regular, Warning16Regular, ChevronRight16Regular, Combobox, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Dismiss16Regular, InfoLabel, Link, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, MoreHorizontal16Regular, Option, OptionGroup, ProgressBar, Skeleton, SkeletonItem } from './genesis';
+import { Callout, CalloutAction } from './callout';
 import { COMMAND_STEPS, REPO_COMMANDS_KEY, fallbackCommand, parseRepoCommands, stringifyRepoCommands, type CommandStep } from '@xerilium/catalyst-queue/commands';
 import { cleanVersion, compareVersions, isBehind } from '@xerilium/catalyst-queue/versions';
 import type { AutopilotView, BranchMode, CatalystPr, CatalystPrFailure, CatalystView, CommandSource, CommandSuggestion, CommandsView, Pm, PmView, QueueHost, RepoCatalyst, UpgradeCheck, UpgradeMode } from './host';
@@ -139,14 +140,12 @@ function PrRun({ run, host, busy, done, current = '', failure, onRetry, onBranch
   }
   return (
     <div className={`rx-prerr ${className}`}>
-      <MessageBar intent="error" role="alert">
+      <Callout tone="critical">
         {/* With no clear cause, the sentence names the repo by its friendly name and nothing more. @req FR:reactor/board-page/settings.pr.error */}
-        <MessageBarBody>{run.generic ? failure('').trim() : failure(run.message)}</MessageBarBody>
-        <MessageBarActions>
-          {run.details && <Button size="small" appearance="transparent" aria-expanded={more} aria-controls={id} onClick={() => setMore(!more)}>{S.sPrDetails}</Button>}
-          <Button size="small" onClick={onRetry}>{S.sUpgradeRetry}</Button>
-        </MessageBarActions>
-      </MessageBar>
+        <span className="rx-sbt">{run.generic ? failure('').trim() : failure(run.message)}</span>
+        {run.details && <CalloutAction secondary aria-expanded={more} aria-controls={id} onClick={() => setMore(!more)}>{S.sPrDetails}</CalloutAction>}
+        <CalloutAction onClick={onRetry}>{S.sUpgradeRetry}</CalloutAction>
+      </Callout>
       {more && run.details && <pre id={id} className="rx-det">{run.details}</pre>}
     </div>
   );
@@ -161,12 +160,12 @@ function LabelsNote({ labels }: { labels: CatalystPr['labels'] }) {
   if (!labels.applied) return <p className="rx-m rx-vbehind" role="status">{t('sInstallLabelsSkipped', { reason: labels.note ?? '' })}</p>;
   if (labels.failed.length === 0) return <p className="rx-m" role="status">{S.sInstallLabelsDone}</p>;
   return (
-    <MessageBar intent="warning" role="status">
-      <MessageBarBody>
+    <Callout tone="warn">
+      <div className="rx-sbt">
         {t('sInstallLabelsFailed', { n: labels.failed.length })}
         <ul className="rx-pfl rx-lblf">{labels.failed.map((f) => <li key={f.label} className="rx-pfr"><span className="rx-pfi" aria-hidden><Dismiss16Regular /></span><span><b>{f.label}</b> <span className="rx-m">{f.reason}</span></span></li>)}</ul>
-      </MessageBarBody>
-    </MessageBar>
+      </div>
+    </Callout>
   );
 }
 

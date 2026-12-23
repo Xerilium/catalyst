@@ -4,7 +4,8 @@
  * and every change reaches the board through the policy file.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Add16Regular, ArrowClockwise16Regular, ArrowDown16Regular, ArrowUp16Regular, Button, ChevronRight16Regular, Delete16Regular, Desktop16Regular, Dismiss16Regular, Emoji16Regular, ErrorCircle16Regular, Folder16Regular, FolderArrowRight16Regular, InfoLabel, Input, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, MessageBar, MessageBarBody, MoreHorizontal16Regular, Open16Regular, Rename16Regular, Switch, TextBulletListLtr16Regular, WeatherMoon16Regular, WeatherSunny16Regular } from './genesis';
+import { Add16Regular, ArrowClockwise16Regular, ArrowDown16Regular, ArrowUp16Regular, Button, ChevronRight16Regular, Delete16Regular, Desktop16Regular, Dismiss16Regular, Emoji16Regular, ErrorCircle16Regular, Folder16Regular, FolderArrowRight16Regular, InfoLabel, Input, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, MoreHorizontal16Regular, Open16Regular, Rename16Regular, Switch, TextBulletListLtr16Regular, WeatherMoon16Regular, WeatherSunny16Regular } from './genesis';
+import { Callout } from './callout';
 import type { CatalystView, PolicyView, QueueHost } from './host';
 import type { Driver } from './driver';
 import type { OpenOptions } from './pane';
@@ -148,7 +149,7 @@ function Settings({ host, driver, onDone, section, search = '', layout = 'layere
       <div className="rx-sc">
         <h2 className="rx-st">{S.settingsTitle}</h2>
         <p className="rx-hint"><span className="rx-saved" role="status">{toast ? S.sSaved : ''}</span></p>
-        {error && <MessageBar intent="error" className="rx-serr" role="alert"><MessageBarBody>{error}</MessageBarBody></MessageBar>}
+        {error && <Callout tone="critical" className="rx-serr"><span className="rx-sbt">{error}</span></Callout>}
         {!view ? <p className="rx-note" role="status">{error ? '' : S.sLoading}</p> : (
           <>
             <AccountCard host={host} user={user} onDone={() => done.current()} />

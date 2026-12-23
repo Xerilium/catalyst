@@ -745,6 +745,8 @@ Project Maintainer needs the page to look like every Genesis app so that it foll
 - **FR:look.motion** (P3): Page MUST use the Genesis motion values for expand, chevron, toggle, toast, and dialog changes
   - **FR:look.group.shared** (P1): Page MUST draw every group and sub-group header through the one `GroupSection` component, and MUST fail a test on a header built by hand, as set in `.xe/standards/design.md`
   - **FR:look.callout.shared** (P1): Page MUST draw every colored state block through the one `Callout` component, with a tone of info, warn, critical, or success, each in one color
+    - **FR:look.callout.cta** (P1): A `Callout` MUST draw its action as a button in the tone of the callout (dark amber for warn, dark red for critical, neutral accent for info, dark green for success), at a text contrast of at least 4.5 to 1 in the dark and the light theme, with a visible focus ring, and the tokens of those colors MUST live in the shared `Callout` alone
+    - **FR:look.callout.cta.target** (P1): An action of a `Callout` MUST NOT target where the owner already is: it MUST hide when the owner is at the target, and else MUST switch to the target and highlight it for 2 seconds
   - **FR:look.motion.collapse** (P3): Page MUST fade a group's rows out when the group closes, then remove them
   - **FR:look.motion.reduced** (P2): Page MUST turn every transition and animation off under `prefers-reduced-motion: reduce`
 - **FR:look.states** (P3): Page MUST show a skeleton of three groups while it loads

@@ -23,11 +23,8 @@ html:not([data-platform=darwin]) * { scrollbar-width: thin; scrollbar-color: col
 .rx-banner { margin-top: var(--gen-space-m); }
 /* The banner: severity colors from the Genesis status values. @req FR:reactor/board-page/banner.severity.color */
 .rx-bn { margin-top: var(--gen-space-m); font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); }
-.rx-bn .rx-bnbar { border: 1px solid var(--gen-color-status-info-border); background: var(--gen-color-status-info-bg); color: var(--gen-color-status-info-fg); display: block; padding: 0; }
-.rx-bn[data-sev=critical] .rx-bnbar { border-color: var(--gen-color-status-error-border); background: var(--gen-color-status-error-bg); color: var(--gen-color-status-error-fg); }
-.rx-bn[data-sev=warning] .rx-bnbar { border-color: var(--gen-color-status-warning-border); background: var(--gen-color-status-warning-bg); color: var(--gen-color-status-warning-fg); }
-.rx-bn .fui-MessageBar__icon { display: none; }
-.rx-bn .fui-MessageBarBody { width: 100%; padding: 0; display: block; }
+.rx-bn .rx-bnbar { display: block; padding: 0; font-size: inherit; line-height: inherit; }
+.rx-bi { display: inline-flex; flex: none; vertical-align: -3px; }
 .rx-bl { all: unset; box-sizing: border-box; display: flex; gap: var(--gen-space-s); width: 100%; min-height: 32px; align-items: center; padding: 6px var(--gen-space-m); cursor: pointer; }
 .rx-bl:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: -2px; }
 .rx-bt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--gen-type-weight-semibold); }

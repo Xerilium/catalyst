@@ -4,8 +4,9 @@
 import { menuPlace } from './menuPlace';
 import { useFlyoutRoot } from './flyout';
 import { cloneElement, useEffect, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from 'react';
-import { causesOf, type Cause, type CauseAction } from './sweepCause';
-import { Callout, calloutTone } from './callout';
+import { causesOf, runCauseAction, visibleCauses, DISK_TILE, type Cause, type CauseAction, type Here } from './sweepCause';
+import { Callout, CalloutAction, calloutTone } from './callout';
+import { requestHighlight } from './highlight';
 import { ErrorCircle16Regular, ArrowClockwise20Regular, ArrowSync20Regular, Person20Regular, Button, Settings20Regular, ChevronDown16Regular, ChevronRight20Regular, Link, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Pause12Filled, Pause20Regular, Play20Regular, Spinner, Stop20Regular, Tooltip } from './genesis';
 import { AutoSetup } from './autoRun';
 import { type LiveServer, statusOf, quotaCritical, durText, fillOf, heldReason, isActive, labelOf, badgeOf, queueTotals, meterOf, meterTone, otherOf, prUrl, railText, tipOf, toneOf, whyText, type DriverView, type Meter, type MeterKind, type Run } from './capacity';
@@ -63,20 +64,22 @@ export function GlyphIcon({ icon }: { icon: 'error' | 'warn' }) {
  * @req FR:reactor/sweep-driver/status.banner.cta
  * @req FR:reactor/sweep-driver/status.banner.more
  */
-export function SweepBanner({ causes, onAction, extra }: { causes: Cause[]; onAction: (a: CauseAction) => void; /** More buttons of the top cause, after its own. */ extra?: ReactNode }) {
+export function SweepBanner({ causes: all, onAction, extra, here }: { causes: Cause[]; onAction: (a: CauseAction) => void; /** Where the owner is: an action that would point there hides. @req FR:reactor/sweep-driver/status.banner.target */ here?: Here; /** More buttons of the top cause, after its own. */ extra?: ReactNode }) {
   const [more, setMore] = useState(false);
+  const causes = visibleCauses(all, here);
   const top = causes[0];
   if (!top) return null;
   return (
     <Callout tone={calloutTone(top.tone)} data-cause={top.id}>
       <GlyphIcon icon={top.tone} />
       <span className="rx-sbt">{top.text}</span>
-      {top.cta && <Button size="small" appearance="primary" data-appearance="primary" className="rx-sbc" onClick={() => onAction(top.cta!.action)}>{top.cta.label}</Button>}
+      {top.cta && <CalloutAction onClick={() => onAction(top.cta!.action)}>{top.cta.label}</CalloutAction>}
+      {top.cta2 && <CalloutAction secondary onClick={() => onAction(top.cta2!.action)}>{top.cta2.label}</CalloutAction>}
       {extra}
       {causes.length > 1 && <Button size="small" appearance="subtle" className="rx-sbm" aria-haspopup="dialog" onClick={() => setMore(true)}>{t('causeMore', { n: causes.length - 1 })}</Button>}
       {more && (
         <ErrorFlyout open onClose={() => setMore(false)} title={S.causeMoreTitle} what={S.causeMoreTitle}>
-          <ul className="rx-sbl">{causes.map((c) => <li key={c.id} data-tone={c.tone}><GlyphIcon icon={c.tone} /><span>{c.text}</span>{c.cta && <Button size="small" appearance="subtle" onClick={() => { setMore(false); onAction(c.cta!.action); }}>{c.cta.label}</Button>}</li>)}</ul>
+          <ul className="rx-sbl">{causes.map((c) => <li key={c.id} data-tone={c.tone}><GlyphIcon icon={c.tone} /><span>{c.text}</span>{c.cta && <Button size="small" appearance="subtle" onClick={() => { setMore(false); onAction(c.cta!.action); }}>{c.cta.label}</Button>}{c.cta2 && <Button size="small" appearance="subtle" onClick={() => { setMore(false); onAction(c.cta2!.action); }}>{c.cta2.label}</Button>}</li>)}</ul>
         </ErrorFlyout>
       )}
     </Callout>
@@ -428,7 +431,7 @@ export function CapacityGauge({ place = 'rail', driver, rows = [], monitoringOn,
   // The state control already offers Sign in and Set up, so the banner leaves those causes to it. @req FR:reactor/sweep-driver/status.banner.cta
   const causes = (state === 'off' || state === 'stopping' ? [] : causesOf(view)).filter((c) => !(c.cta && (c.cta.action === 'signin' || c.cta.action === 'setup')));
   /** What the action of a banner does. */
-  const runCause = (a: CauseAction) => { if (a === 'resume' || a === 'signin') void driver.setPaused(false); else if (a === 'storage') toMonitoring('system'); else if (a === 'setup') void driver.autoRun.setup(); };
+  const runCause = (a: CauseAction) => runCauseAction(a, { resume: () => void driver.setPaused(false), signin: () => void driver.setPaused(false), setup: () => void driver.autoRun.setup(), storage: () => { toMonitoring('system'); requestHighlight(DISK_TILE); }, folder: () => void driver.host.revealLog?.() }, { canReveal: !!driver.host.revealLog });
   // One source for each list and its meter, so the two never disagree. @req FR:reactor/sweep-driver/gauge.popover.kpi.source
   const fromRows: LiveServer[] = rows.filter((r) => r.group === 'live-active' && serverOf(r.detail).state === 'running').map((r) => ({ key: `${r.repo}#${r.number}`, repo: r.repo, name: repoName(r.repo), number: r.number, title: r.title, tests: r.detail?.steps?.length ?? 0, url: serverOf(r.detail).url, prUrl: r.url, state: 'running' }));
   const hostServers = view.flyout?.servers;
