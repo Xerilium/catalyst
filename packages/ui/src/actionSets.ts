@@ -25,7 +25,7 @@ export function replyText(set: QuestionSet, answers: Answer[]): string {
 export function followupSet(f: Followup): QuestionSet {
   const base = actionSet(`followup:${f.id}`, { action: 'followup', ask: f.title, ...(f.brief ? { context: f.brief } : {}), doLabel: S.fuStart, doConsequence: S.fuStartNote });
   const q = base.questions[0]!;
-  return { ...base, id: `followup:${f.id}`, questions: [{ ...q, header: 'Follow-up', options: [q.options[0]!, { label: S.fuDismiss, consequence: S.fuDismissNote }] }] };
+  return { ...base, id: `followup:${f.id}`, questions: [{ ...q, header: 'Suggested task', options: [q.options[0]!, { label: S.fuDismiss, consequence: S.fuDismissNote }] }] };
 }
 
 /** A permission prompt of the chat. @req FR:reactor/decisions/structured.actions.chat */

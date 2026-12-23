@@ -67,8 +67,8 @@ describe('tile counts', () => {
 });
 
 // @req FR:reactor/followups/list.group
-describe('follow-ups in Needs decision', () => {
-  it('counts a waiting follow-up as a row of Needs decision, in the repo of its source PR', async () => {
+describe('suggested tasks in Needs decision', () => {
+  it('counts a waiting suggested task as a row of Needs decision, in the repo of its source PR', async () => {
     const { followupRows } = await import('../src/FollowupsGroup');
     const fu = [{ id: 'a', repo: 'o/a', kind: 'pr', title: 'Fix', brief: '', sources: [{ pr: 'o/a#1', origin: 'report' }], state: 'waiting' }, { id: 'b', repo: 'o/a', kind: 'pr', title: 'Done', brief: '', sources: [{ pr: 'o/a#1', origin: 'report' }], state: 'done' }] as never;
     const all = [...rows, ...followupRows(fu, rows)];

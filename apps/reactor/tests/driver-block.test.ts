@@ -191,7 +191,7 @@ describe('a cloud run that stops or has no result', () => {
     await flush();
     const v = r.driver.view();
     expect(v.state).toBe('running');
-    expect(v.notices).toEqual([expect.objectContaining({ id: `local:${runId}`, kind: 'error', text: '❌ c / r 1: Cloud run stopped.', details: expect.objectContaining({ cause: expect.stringContaining('The tests need a secret') }), action: { label: 'Run locally', path: `/api/runs/${runId}/local` } })]);
+    expect(v.notices).toEqual([expect.objectContaining({ id: `local:${runId}`, kind: 'error', text: 'c / r 1: Cloud run stopped.', details: expect.objectContaining({ cause: expect.stringContaining('The tests need a secret') }), action: { label: 'Run locally', path: `/api/runs/${runId}/local` } })]);
     // The offer is a choice, not a cause that blocks Auto-sweep.
     expect(v.blocked).toBeUndefined();
     // Nothing runs on this Mac by itself.
@@ -220,7 +220,7 @@ describe('causes that block runs', () => {
     await flush();
     const v = r.driver.view();
     expect(v.state).toBe('waiting');
-    expect(v.notices).toEqual([expect.objectContaining({ id: 'network', kind: 'error', persistent: true, text: 'No network. Reactor retries when it is back.', fix: 'npm error code ENOTFOUND' })]);
+    expect(v.notices).toEqual([expect.objectContaining({ id: 'network', kind: 'info', persistent: true, text: 'No network. Reactor retries when it is back.', details: expect.objectContaining({ cause: 'npm error code ENOTFOUND' }) })]);
     expect(v.blocked).toEqual({ reason: 'No network. Reactor retries when it is back.', notice: 'network' });
     nowMs += RECHECK_MS;
     await r.driver.tick();
@@ -244,7 +244,7 @@ describe('causes that block runs', () => {
     expect(v.blocked).toMatchObject({ notice: 'signin' });
     // Another failed check keeps its own notice.
     const o = rig({ check: { ok: false, checks: [{ id: 'limits', ok: false, reason: 'Bad limits.' }] } }).driver.view();
-    expect(o.notices).toEqual([expect.objectContaining({ id: 'check', text: 'AI actions cannot run.', details: expect.objectContaining({ explain: 'AI actions cannot run: Bad limits.' }), action: { label: 'Open setup', open: 'auto-setup' } })]);
+    expect(o.notices).toEqual([expect.objectContaining({ id: 'check', text: 'AI actions are off. Open Setup to fix it.', details: expect.objectContaining({ explain: 'AI actions are off. Bad limits.' }), action: { label: 'Open setup', open: 'auto-setup' } })]);
   });
 });
 

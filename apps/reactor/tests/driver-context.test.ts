@@ -2,7 +2,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { CONTEXT_MARKER, EMPTY_CONTEXT, createContextStore, mergeReport, parseContext, partsOf, readReport, renderContext } from '../src/host/driver/context';
 
-const REPORT = ['Fixed the flaky test and pushed.', '', '## Decisions', '- Keep the retry at 3', '', '## Open threads', '- Ask about the API name', '', '## Follow-ups', '- Add a test for Windows paths', '- Update the docs'].join('\n');
+const REPORT = ['Fixed the flaky test and pushed.', '', '## Decisions', '- Keep the retry at 3', '', '## Open threads', '- Ask about the API name', '', '## Suggested tasks', '- Add a test for Windows paths', '- Update the docs'].join('\n');
 
 /** A fake GitHub comment list and a fake cache folder. */
 const rig = (comment?: string) => {
@@ -24,7 +24,7 @@ describe('PR context', () => {
     const c = { decisions: ['a'], threads: ['b'], lastReport: 'did it', followups: ['c', 'd'], sessionId: 'abc-12345678' };
     const body = renderContext(c);
     expect(body.startsWith(`${CONTEXT_MARKER}\n⚛️ [Catalyst][Reactor]`)).toBe(true);
-    for (const h of ['### Decisions', '### Open threads', '### Last report', '### Follow-ups', '### Session']) expect(body).toContain(h);
+    for (const h of ['### Decisions', '### Open threads', '### Last report', '### Suggested tasks', '### Session']) expect(body).toContain(h);
     expect(parseContext(body)).toEqual(c);
     expect(parseContext(renderContext(EMPTY_CONTEXT))).toEqual(EMPTY_CONTEXT);
   });

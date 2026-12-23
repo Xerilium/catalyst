@@ -14,12 +14,12 @@ const rig = (comment?: string) => {
   return { store, gh };
 };
 
-describe('the Follow-ups section of the PR context', () => {
+describe('the Suggested tasks section of the PR context', () => {
   const ours = `${FOLLOWUP_LINE}Waiting] acme/web (pr): Fix the cache`;
   /** @req FR:reactor/followups/report.context @req FR:reactor/followups/start.link */
-  it('writes the follow-up lines and keeps the lines of the agent', async () => {
+  it('writes the suggested task lines and keeps the lines of the agent', async () => {
     const r = rig();
-    await r.store.save('o/r#5', { report: '## Follow-ups\n- Ask the team' });
+    await r.store.save('o/r#5', { report: '## Suggested tasks\n- Ask the team' });
     await r.store.setFollowups!('o/r#5', [ours]);
     expect(parseContext(r.gh.body!).followups).toEqual(['Ask the team', ours]);
     await r.store.setFollowups!('o/r#5', [`${FOLLOWUP_LINE}Done] acme/web (pr): Fix the cache https://github.com/acme/web/pull/9`]);
@@ -31,12 +31,23 @@ describe('the Follow-ups section of the PR context', () => {
     expect(parseContext(r.gh.body!).followups).toEqual([ours]);
     await r.store.close('o/r#6');
     const before = r.gh.body;
-    await r.store.setFollowups!('o/r#6', ['[Follow-up Done] x']);
+    await r.store.setFollowups!('o/r#6', ['[Suggested task Done] x']);
     expect(r.gh.body).toBe(before);
   });
   /** @req FR:reactor/followups/report.context */
-  it('keeps the lines Reactor wrote when a later report names its own follow-ups', () => {
-    const next = mergeReport({ ...EMPTY_CONTEXT, followups: [ours, 'old item'] }, '## Follow-ups\n- New item');
+  it('keeps the lines Reactor wrote when a later report names its own suggested tasks', () => {
+    const next = mergeReport({ ...EMPTY_CONTEXT, followups: [ours, 'old item'] }, '## Suggested tasks\n- New item');
     expect(next.followups).toEqual([ours, 'New item']);
+  });
+  /** @req FR:reactor/followups/report.context */
+  it('still reads the old name of the section and of the lines that Reactor wrote', () => {
+    const legacy = '[Follow-up Waiting] acme/web (pr): Fix the cache';
+    expect(parseContext('### Decisions\n- a\n\n### Follow-ups\n- ' + legacy).followups).toEqual([legacy]);
+    expect(mergeReport({ ...EMPTY_CONTEXT, followups: [legacy, 'old item'] }, '## Follow-ups\n- New item').followups).toEqual([legacy, 'New item']);
+  });
+  /** @req FR:reactor/followups/report.context */
+  it('writes the new name of the section', () => {
+    const next = mergeReport(EMPTY_CONTEXT, '## Suggested tasks\n- One');
+    expect(next.followups).toEqual(['One']);
   });
 });

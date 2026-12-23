@@ -16,15 +16,19 @@ const OPEN_HEAD = `${REACTOR_PREFIX} Reactor context for this PR. Reactor edits 
 const CLOSED_HEAD = `${REACTOR_PREFIX} Reactor context for this PR. Closed: the PR is merged or closed.`;
 const CLOSED_HEADS = [CLOSED_HEAD, '🤖 [AI] Reactor context for this PR. Closed: the PR is merged or closed.'];
 const isClosed = (body: string) => CLOSED_HEADS.some((h) => body.includes(h));
-const SECTIONS = { decisions: 'Decisions', threads: 'Open threads', lastReport: 'Last report', followups: 'Follow-ups', sessionId: 'Session' } as const;
+const SECTIONS = { decisions: 'Decisions', threads: 'Open threads', lastReport: 'Last report', followups: 'Suggested tasks', sessionId: 'Session' } as const;
 /** The most items a list keeps, and the longest report kept. */
 const MAX_ITEMS = 20;
 const MAX_REPORT = 4000;
 /** The line that ends the context comment of a cloud run. */
 const RUN_LINE = /^\s*reactor-run:\S+\s*$/m;
 
-/** The start of each line of the Follow-ups section that Reactor writes for a follow-up. @req FR:reactor/followups/report.context */
-export const FOLLOWUP_LINE = '[Follow-up ';
+/** The start of each line of the Suggested tasks section that Reactor writes for a suggested task. @req FR:reactor/followups/report.context */
+export const FOLLOWUP_LINE = '[Suggested task ';
+/** The start Reactor wrote before the rename; a line with it still counts as ours. */
+const LEGACY_LINE = '[Follow-up ';
+/** True for a line that Reactor wrote for a suggested task. */
+export const isFollowupLine = (x: string): boolean => x.startsWith(FOLLOWUP_LINE) || x.startsWith(LEGACY_LINE);
 export const EMPTY_CONTEXT: PrContext = { decisions: [], threads: [], lastReport: '', followups: [] };
 
 /** The comment text of a context. @req FR:reactor/sweep-driver/context.comment */
@@ -72,7 +76,7 @@ export function parseContext(body: string): PrContext {
     decisions: itemsOf(pick(s, ['decisions'])) ?? [],
     threads: itemsOf(pick(s, ['open threads'])) ?? [],
     lastReport: /^none\.?$/i.test(report) ? '' : report,
-    followups: itemsOf(pick(s, ['follow-ups', 'followups', 'follow ups'])) ?? [],
+    followups: itemsOf(pick(s, ['suggested tasks', 'follow-ups', 'followups', 'follow ups'])) ?? [],
     ...(session ? { sessionId: session } : {}),
     ...(isClosed(body) ? { closed: true } : {}),
   };
@@ -83,12 +87,12 @@ export function readReport(report: string): { decisions?: string[]; threads?: st
   const s = sectionsOf(report);
   const decisions = itemsOf(pick(s, ['decisions', 'decisions made']));
   const threads = itemsOf(pick(s, ['open threads', 'open questions']));
-  const followups = itemsOf(pick(s, ['follow-ups', 'followups', 'follow ups', 'follow-up items', 'next steps']));
+  const followups = itemsOf(pick(s, ['suggested tasks', 'follow-ups', 'followups', 'follow ups', 'follow-up items', 'next steps']));
   return { ...(decisions ? { decisions } : {}), ...(threads ? { threads } : {}), ...(followups ? { followups } : {}) };
 }
 
 /**
- * The context after a run: the new decisions join the old ones, and the threads and follow-ups the report names replace the old ones.
+ * The context after a run: the new decisions join the old ones, and the threads and suggested tasks the report names replace the old ones.
  * @req FR:reactor/sweep-driver/context.write
  * @req FR:reactor/sweep-driver/run.followups
  */
@@ -100,8 +104,8 @@ export function mergeReport(old: PrContext, report: string, sessionId?: string):
     decisions: uniq([...old.decisions, ...(r.decisions ?? [])]),
     threads: (r.threads ?? old.threads).slice(0, MAX_ITEMS),
     lastReport: report.replace(/^\s*reactor-run:\S+\s*$/m, '').trim().slice(0, MAX_REPORT),
-    // The lines Reactor wrote for its follow-ups stay when the report names its own list. @req FR:reactor/followups/report.context
-    followups: [...old.followups.filter((x) => x.startsWith(FOLLOWUP_LINE)), ...(r.followups ?? old.followups).filter((x) => !x.startsWith(FOLLOWUP_LINE))].slice(0, MAX_ITEMS),
+    // The lines Reactor wrote for its suggested tasks stay when the report names its own list. @req FR:reactor/followups/report.context
+    followups: [...old.followups.filter((x) => isFollowupLine(x)), ...(r.followups ?? old.followups).filter((x) => !isFollowupLine(x))].slice(0, MAX_ITEMS),
     ...(sid ? { sessionId: sid } : {}),
   };
 }
@@ -115,7 +119,7 @@ export interface ContextStore {
   close(key: string): Promise<boolean>;
   /** The PRs with a cached context. @req FR:reactor/sweep-driver/context.clean */
   keys(): string[];
-  /** Replaces the lines Reactor wrote in the Follow-ups section; the lines of the agent stay. @req FR:reactor/followups/report.context */
+  /** Replaces the lines Reactor wrote in the Suggested tasks section; the lines of the agent stay. @req FR:reactor/followups/report.context */
   setFollowups?(key: string, lines: string[]): Promise<void>;
 }
 
@@ -182,7 +186,7 @@ export function createContextStore({
       const old = read(cacheOf(p)) ?? (await fromComment(p).catch(() => undefined));
       const c = old !== undefined ? parseContext(old) : EMPTY_CONTEXT;
       if (c.closed) return;
-      const ours = (x: string) => x.startsWith(FOLLOWUP_LINE);
+      const ours = (x: string) => isFollowupLine(x);
       const next = { ...c, followups: [...c.followups.filter((x) => !ours(x)), ...lines].slice(0, MAX_ITEMS) };
       const line = old !== undefined ? RUN_LINE.exec(old)?.[0] : undefined;
       const body = `${renderContext(next)}${line ? `\n\n${line.trim()}` : ''}`;

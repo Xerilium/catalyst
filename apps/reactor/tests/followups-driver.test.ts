@@ -20,7 +20,7 @@ const flush = async () => { for (let i = 0; i < 6; i++) await tick(); };
 
 const clock: Clock = { now: () => Date.UTC(2026, 11, 23, 10), every: () => () => undefined, after: () => () => undefined };
 
-/** A driver with a fake executor and a real follow-up store: no agent, no git, no GitHub. */
+/** A driver with a fake executor and a real suggested task store: no agent, no git, no GitHub. */
 function rig(values: Record<string, string> = {}, maxSessions = '5') {
   const dir = mkdtempSync(join(tmpdir(), 'reactor-fud-'));
   const all = { 'queue.agent.auto': 'true', 'queue.agent.maxSessions': maxSessions, ...values };
@@ -37,9 +37,9 @@ function rig(values: Record<string, string> = {}, maxSessions = '5') {
   return { dir, driver, fu, started, registry, dispatcher, history };
 }
 
-describe('follow-ups through the driver', () => {
+describe('suggested tasks through the driver', () => {
   /** @req FR:reactor/followups/report.parse */
-  it('reads the follow-up lines of a finished review into the list', async () => {
+  it('reads the suggested task lines of a finished review into the list', async () => {
     const r = rig();
     r.driver.start();
     r.dispatcher.dispatch({ key: 'acme/web#640', kind: 'review', repoClass: 'catalyst', command: '/c review' });
@@ -50,7 +50,7 @@ describe('follow-ups through the driver', () => {
     expect(r.fu.list()).toMatchObject([{ title: 'Fix the cache', state: 'waiting', sources: [{ pr: 'acme/web#640' }] }]);
   });
   /** @req FR:reactor/followups/start.session @req FR:reactor/followups/start.monitor @req FR:reactor/followups/start.never */
-  it('runs a started follow-up as a fresh session in the target repo, shows it in Monitoring, and marks it done with the link', async () => {
+  it('runs a started suggested task as a fresh session in the target repo, shows it in Monitoring, and marks it done with the link', async () => {
     const r = rig();
     r.driver.start();
     await r.fu.report('acme/web#640', line(web));
@@ -84,7 +84,7 @@ describe('follow-ups through the driver', () => {
     expect(r.started).toHaveLength(1);
   });
   /** @req FR:reactor/followups/start.cap */
-  it('counts a follow-up in the session limit and queues it while the limit holds', async () => {
+  it('counts a suggested task in the session limit and queues it while the limit holds', async () => {
     const r = rig({}, '1');
     r.driver.start();
     r.dispatcher.dispatch({ key: 'acme/web#640', kind: 'review', repoClass: 'catalyst', command: '/c review' });
@@ -99,7 +99,7 @@ describe('follow-ups through the driver', () => {
     expect(r.started.map((s) => s.work.key)).toEqual(['acme/web#640', 'acme/web']);
   });
   /** @req FR:reactor/followups/start.cap.order */
-  it('starts a queued follow-up after the work of an open PR that waits', async () => {
+  it('starts a queued suggested task after the work of an open PR that waits', async () => {
     const r = rig({}, '1');
     await r.fu.report('acme/web#640', line(web));
     r.fu.start(r.fu.list()[0]!.id);
@@ -109,7 +109,7 @@ describe('follow-ups through the driver', () => {
     expect(r.started.map((s) => s.work.key)).toEqual(['acme/web#641']);
   });
   /** @req FR:reactor/followups/start.session.nospawn */
-  it('lists the lines of a follow-up session as waiting items, and never starts a session for them', async () => {
+  it('lists the lines of a suggested task session as waiting items, and never starts a session for them', async () => {
     const r = rig({ 'queue.followups.auto': 'safe' });
     r.driver.start();
     await r.fu.report('acme/web#640', line(web));
@@ -129,17 +129,17 @@ describe('the prompts and the folder', () => {
     expect(buildPrompt({ id: 'x', key: 'o/r#1', kind: 'assist', repoClass: 'other', at: '', resolve: ['a.ts'] })).toContain('REACTOR-FOLLOWUP:');
   });
   /** @req FR:reactor/followups/start.session.guard */
-  it('puts the no-merge, no-Ready, and no-label rules in the prompt of a follow-up session', () => {
+  it('puts the no-merge, no-Ready, and no-label rules in the prompt of a suggested task session', () => {
     const p = buildPrompt({ id: 'followup:abc', key: 'acme/web', kind: 'assist', repoClass: 'other', at: '', task: '/catalyst:fix x', followup: 'abc' });
     expect(p).toMatch(/MUST NOT merge the PR by hand, mark it Ready, or add or remove any label/);
     expect(p).not.toMatch(/force-with-lease/);
   });
-  it('gives each follow-up its own folder', () => {
+  it('gives each suggested task its own folder', () => {
     expect(stableFolder({ id: 'followup:abc', key: 'acme/web', kind: 'assist', repoClass: 'other', at: '', followup: 'abc' })).toBe('followup-abc');
   });
 });
 
-describe('the worktree of a follow-up', () => {
+describe('the worktree of a suggested task', () => {
   const rigTrees = (own: boolean) => {
     const calls: string[][] = [];
     const exists = new Set<string>();
@@ -172,7 +172,7 @@ describe('the worktree of a follow-up', () => {
   });
 });
 
-describe('the repo copy of a follow-up', () => {
+describe('the repo copy of a suggested task', () => {
   const mk = (own: boolean, cloneFails = false) => {
     const calls: string[][] = [];
     const cloned = new Set<string>();

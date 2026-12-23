@@ -79,7 +79,7 @@ export function contextLines(w: Work): string[] {
   const c = w.context;
   if (!c) return [];
   const list = (name: string, xs: string[]) => (xs.length ? [`${name}:`, ...xs.map((x) => `- ${x}`)] : []);
-  const body = [...list('Decisions', c.decisions), ...list('Open threads', c.threads), ...(c.lastReport.trim() ? ['Last report:', c.lastReport.trim()] : []), ...list('Follow-ups', c.followups)];
+  const body = [...list('Decisions', c.decisions), ...list('Open threads', c.threads), ...(c.lastReport.trim() ? ['Last report:', c.lastReport.trim()] : []), ...list('Suggested tasks', c.followups)];
   return body.length ? ['', `What earlier runs of ${w.key} learned:`, ...body] : [];
 }
 
@@ -106,7 +106,7 @@ export function buildPrompt(w: Work): string {
     'Reactor manages the WIP label. Do not add or remove it; skip any WIP step.',
     `End each commit message you write with this trailer line: ${REACTOR_TRAILER}. When a Catalyst playbook adds a plain "Co-authored-by: Catalyst AI" line, put this line in its place, so the commit has one.`,
     'Reactor takes every merge step itself. When you finish, stop and say what you did in a few lines.',
-    'End your report with the headings Decisions, Open threads, and Follow-ups, each with a bullet list or "None". Reactor saves them to the PR context.',
+    'End your report with the headings Decisions, Open threads, and Suggested tasks, each with a bullet list or "None". Reactor saves them to the PR context.',
     // Separate work goes to Reactor as a line, never to a PR comment. @req FR:reactor/followups/report.line
     ...(w.steps ? [] : [FOLLOWUP_PROMPT]),
     ...(w.kind === 'review' ? [verdictInstruction()] : []),

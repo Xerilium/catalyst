@@ -102,11 +102,11 @@ describe('values', () => {
 
 // @req FR:reactor/board-page/look.controls
 describe('controls', () => {
-  it('builds buttons, links, and banners from Fluent UI', async () => {
+  it('builds buttons and links from Fluent UI, and banners from the shared Callout', async () => {
     await show(host({ queue: async () => ({ ...golden, limitedUntil: new Date(2026, 11, 1, 14, 5).toISOString() }) }));
     expect(screen.getByRole('button', { name: 'Refresh' })).toHaveClass('fui-Button');
     expect(screen.getAllByRole('link')[0]).toHaveClass('fui-Link');
-    expect(screen.getByText(/GitHub rate limit reached/).closest('.fui-MessageBar')).not.toBeNull();
+    expect(screen.getByText(/GitHub rate limit reached/).closest('.rx-callout')).not.toBeNull();
   });
 });
 

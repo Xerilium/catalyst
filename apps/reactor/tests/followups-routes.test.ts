@@ -23,9 +23,9 @@ async function rig() {
   return { fu, call, posted };
 }
 
-describe('the follow-up routes', () => {
+describe('the suggested task routes', () => {
   /** @req FR:reactor/followups/list.details @req FR:reactor/followups/list.start @req FR:reactor/followups/list.dismiss @req FR:reactor/followups/list.edit */
-  it('lists the follow-ups, edits the brief, starts with one POST, and dismisses', async () => {
+  it('lists the suggested tasks, edits the brief, starts with one POST, and dismisses', async () => {
     const r = await rig();
     await r.fu.report('acme/web#640', `${line({ repo: 'acme/web', kind: 'pr', title: 'One', brief: 'b' })}\n${line({ repo: 'acme/web', kind: 'pr', title: 'Two', brief: 'c' })}`);
     const list = (await r.call('GET', '/api/driver/followups')).json.items as { id: string; state: string }[];
@@ -43,7 +43,7 @@ describe('the follow-up routes', () => {
     expect((await r.call('GET', '/api/driver/followups/options?key=acme%2Fother%236')).json).toEqual({ repos: ['acme/other', 'acme/web', 'acme/api', 'xerilium/catalyst'], catalyst: 'xerilium/catalyst' });
   });
   /** @req FR:reactor/followups/own.post @req FR:reactor/followups/own.dedupe @req FR:reactor/followups/own.dedupe.allow */
-  it('starts an owner follow-up, answers a match with 409, and refuses a repo outside the list', async () => {
+  it('starts an owner suggested task, answers a match with 409, and refuses a repo outside the list', async () => {
     const r = await rig();
     const own = { key: 'acme/web#640', repo: 'acme/api', kind: 'pr', text: 'Add a retry to the client.' };
     expect((await r.call('POST', '/api/driver/followups/start-own', own)).json.followup.state).toBe('queued');

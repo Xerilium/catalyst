@@ -95,7 +95,10 @@ export interface HostNotices {
  * @req FR:reactor/sweep-driver/verify.page
  * @req FR:reactor/sweep-driver/cloud.setup.prompt
  */
-export function useHostNotices(host: QueueHost, driver: Driver | undefined, now: () => number = Date.now): HostNotices {
+/** A step of the page that a notice action opens. @req FR:reactor/followups/list.notice.focus @req FR:reactor/followups/list.notice.list @req FR:reactor/sweep-driver/status.banner.target */
+export type PageStep = 'storage' | 'focus-suggested' | 'suggested-list';
+
+export function useHostNotices(host: QueueHost, driver: Driver | undefined, now: () => number = Date.now, onStep?: (step: PageStep) => void): HostNotices {
   const api = useNotifyApi();
   const view = driver?.view;
   const [openId, setOpenId] = useState<string | null>(null);
@@ -108,16 +111,18 @@ export function useHostNotices(host: QueueHost, driver: Driver | undefined, now:
   useEffect(() => {
     if (!api || !driver || !view) return;
     // The fix goes with the reason, so the notice says what to do. A resolved notice says what fixed it. @req FR:reactor/board-page/notify.resolved
-    api.sync([...(notices ?? []), ...(resolved ?? [])].map((n) => ({ id: n.id, text: n.fix && !n.resolved ? `${n.text} ${n.fix}` : n.text, kind: n.kind, at: n.at, ...(n.group ? { group: n.group } : {}), ...(n.groupTitle ? { groupTitle: n.groupTitle } : {}), ...(n.action && !n.resolved ? { action: n.action.label } : {}), ...(n.resolved ? { resolved: n.resolved.outcome } : {}), ...(n.persistent ?? STATE_IDS.test(n.id) ? { persistent: true } : {}) })));
+    api.sync([...(notices ?? []), ...(resolved ?? [])].map((n) => ({ id: n.id, text: n.fix && !n.resolved ? `${n.text} ${n.fix}` : n.text, kind: n.kind, at: n.at, ...(n.group ? { group: n.group } : {}), ...(n.groupTitle ? { groupTitle: n.groupTitle } : {}), ...(n.action && !n.resolved ? { action: n.action.label } : {}), ...(n.action2 && !n.resolved ? { action2: n.action2.label } : {}), ...(n.resolved ? { resolved: n.resolved.outcome } : {}), ...(n.persistent ?? STATE_IDS.test(n.id) ? { persistent: true } : {}) })));
   }, [api, driver, view, notices, resolved]);
 
   // The action of a host notice: its prompt, its page step, or its route.
-  const run = useCallback((hostId: string) => {
+  const run = useCallback((hostId: string, second?: boolean) => {
     const v = driver?.view;
     if (!driver || !v) return;
     if (v.prompts?.some((p) => p.id === hostId)) { setOpenId(hostId); return; }
-    const a = v.notices?.find((n) => n.id === hostId)?.action;
+    const found = v.notices?.find((n) => n.id === hostId);
+    const a = second ? found?.action2 : found?.action;
     if (!a) return;
+    if (a.open === 'storage' || a.open === 'focus-suggested' || a.open === 'suggested-list') { onStep?.(a.open); return; }
     if (a.open === 'auto-setup') { void driver.autoRun.setup(); return; }
     // Details opens a flyout, never the log file. @req FR:reactor/board-page/notify.details
     if (a.open === 'details') { setDetail({ ids: [hostId] }); return; }
@@ -125,10 +130,10 @@ export function useHostNotices(host: QueueHost, driver: Driver | undefined, now:
     void host.post(a.path).then((r) => {
       if (r.open === 'cloud-setup' && typeof r.repo === 'string') openCloudSetup([r.repo]);
     }, fail).finally(() => driver.refresh());
-  }, [driver, host, fail]);
+  }, [driver, host, fail, onStep]);
   const runRef = useRef(run);
   runRef.current = run;
-  useEffect(() => { api?.onAction((id) => runRef.current(id)); return () => api?.onAction(undefined); }, [api]);
+  useEffect(() => { api?.onAction((id, second) => runRef.current(id, second)); return () => api?.onAction(undefined); }, [api]);
   useEffect(() => { api?.onDetails((ids, title) => setDetail({ ids, ...(title ? { title } : {}) })); return () => api?.onDetails(undefined); }, [api]);
 
   // A prompt for a PR the owner just asked for opens once. @req FR:reactor/board-page/prompt.open

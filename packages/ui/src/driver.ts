@@ -28,9 +28,9 @@ export interface Note { at: string; key: string; kind: 'followups' | 'context' |
 /** One thing the owner must fix; the page puts each new `id` in the Notifications tray. @req FR:reactor/sweep-driver/verify.notice */
 /** What a notice offers beyond its short text. Mirrors the host. @req FR:reactor/board-page/notify.details.flyout */
 export interface NoticePayload { explain: string; step?: string; cause?: string; tried?: string; prs?: string[]; runLog?: boolean; choices?: { label: string; path: string }[] }
-export interface DriverNotice { id: string; /** More than the short text: a notice with none shows no Details link. */ details?: NoticePayload; /** A state, not an event: the tray shows it once, with no toast. @req FR:reactor/board-page/notify.persistent */ persistent?: boolean; at: string; kind: 'warning' | 'error'; text: string; /** The group of the host: a code and a repo, with no PR number; an older host has none. @req FR:reactor/board-page/notify.group.host */ group?: string; /** The title of the group. */ groupTitle?: string; fix?: string; /** The one action that fixes it. @req FR:reactor/board-page/notify.action */ action?: NoticeAction; /** When its cause cleared, and what fixed it. @req FR:reactor/board-page/notify.resolved */ resolved?: { at: string; outcome: string } }
+export interface DriverNotice { id: string; /** More than the short text: a notice with none shows no Details link. */ details?: NoticePayload; /** A state, not an event: the tray shows it once, with no toast. @req FR:reactor/board-page/notify.persistent */ persistent?: boolean; at: string; kind: 'info' | 'warning' | 'error'; text: string; /** The group of the host: a code and a repo, with no PR number; an older host has none. @req FR:reactor/board-page/notify.group.host */ group?: string; /** The title of the group. */ groupTitle?: string; fix?: string; /** The one action that fixes it. @req FR:reactor/board-page/notify.action */ action?: NoticeAction; /** A second, quiet action. @req FR:reactor/board-page/notify.cta */ action2?: NoticeAction; /** When its cause cleared, and what fixed it. @req FR:reactor/board-page/notify.resolved */ resolved?: { at: string; outcome: string } }
 /** A host route the page posts to, or a page step it opens. Mirrors the host. @req FR:reactor/sweep-driver/block.notice.action */
-export interface NoticeAction { label: string; path?: string; open?: 'auto-setup' | 'details' }
+export interface NoticeAction { label: string; path?: string; open?: 'auto-setup' | 'details' | 'storage' | 'focus-suggested' | 'suggested-list' }
 /** The details of a notice. Mirrors the host. @req FR:reactor/board-page/notify.details */
 export interface NoticeDetail extends DriverNotice { key?: string; label?: string; url?: string; output?: string }
 /** The choices of a setup prompt. Mirrors the host. @req FR:reactor/sweep-driver/cloud.hold.choices */
@@ -53,7 +53,7 @@ export const FIXTURE_SERVERS: Server[] = [
 export const FIXTURE_WORKSPACE: Workspace = { root: '~/.xe/reactor/worktrees', worktrees: 1, branches: 1, diskMB: 640 };
 /** Sample notes for tests and previews. */
 export const FIXTURE_NOTES: Note[] = [
-  { at: '2026-12-17T10:20:00.000Z', key: 'acme/api#54', kind: 'followups', text: '2 follow-up items', items: ['Add a test for the retry path', 'Update the API docs'] },
+  { at: '2026-12-17T10:20:00.000Z', key: 'acme/api#54', kind: 'followups', text: '2 suggested tasks', items: ['Add a test for the retry path', 'Update the API docs'] },
   { at: '2026-12-17T10:30:00.000Z', key: 'acme/web#12', kind: 'context', text: 'Closed the saved context: PR merged' },
   { at: '2026-12-17T10:40:00.000Z', key: 'acme/api#61', kind: 'status', text: 'Updated the status: the label was out of date' },
 ];

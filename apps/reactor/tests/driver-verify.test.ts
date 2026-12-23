@@ -223,7 +223,7 @@ describe('silent AI check', () => {
     await vi.waitFor(() => expect(verifier.view()?.running).toBeFalsy());
     await driver.tick();
     expect(order).toEqual(['test']);
-    expect(driver.view()).toMatchObject({ state: 'off', aiActions: { ready: false, fix: 'verify' }, notices: [{ id: 'signin', kind: 'error', fix: expect.stringMatching(/Not logged in/), action: { label: 'Sign in', path: '/api/driver/sign-in' } }] });
+    expect(driver.view()).toMatchObject({ state: 'off', aiActions: { ready: false, fix: 'verify' }, notices: [{ id: 'signin', kind: 'error', details: expect.objectContaining({ cause: expect.stringMatching(/Not logged in/) }), action: { label: 'Sign in', path: '/api/driver/sign-in' } }] });
     pass = true;
     t += RETEST_MS;
     await driver.tick();

@@ -3,7 +3,7 @@
  */
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { FLAG_KINDS, GROUP_TREE, QUEUED_SUBS, parentOf, type ActionKind, type FocusScope, type ParentId, type ActResult, type FlagKind, type GroupId, type Banner, type PageState, type QueueList, type QueueRow } from '@xerilium/catalyst-queue/schema';
-import { ArrowClockwise16Regular, Button, ErrorBoundary, ErrorCircle24Regular, Link, MessageBar, MessageBarActions, MessageBarBody, ProgressBar, TaskListSquareLtr24Regular, ThemeRegion, useTheme } from './genesis';
+import { ArrowClockwise16Regular, Button, ErrorBoundary, ErrorCircle24Regular, Link, ProgressBar, TaskListSquareLtr24Regular, ThemeRegion, useTheme } from './genesis';
 import type { LoadStatus, QueueHost } from './host';
 import { DECISION_SUBS, decisionKind, subgroups, PULLS, applyMarks, groupRows, isOpen, layers, ownOpen, rowsShown, milestoneChips, needsMeCount, repoName, rowKey, setRepoNames, visible, counted, type Sel } from './board';
 import { Banners } from './banner';
@@ -37,7 +37,10 @@ import { S, ageText, actionName, flatTitle, groupTitle, limitText, shownText, sn
 import './page.css';
 import { GroupsGuideProvider, guideCounts, useGuideCounts } from './guide';
 import { NotifyProvider, NotifyTray, useNotify, useNotifyApi } from './notify';
-import { useHostNotices } from './prompt';
+import { useHostNotices, type PageStep } from './prompt';
+import { requestHighlight } from './highlight';
+import { Callout } from './callout';
+import { DISK_TILE } from './sweepCause';
 import { FollowupsContext, useFollowups } from './followups';
 
 import { FollowupRowItem, followupRows, isFollowupRow } from './FollowupsGroup';
@@ -131,7 +134,7 @@ function QuitPin({ driver, host }: { driver: Driver | undefined; host: QueueHost
 }
 
 function LimitBanner({ until }: { until: string }) {
-  return <div className="rx-banner" role="status"><MessageBar intent="warning"><MessageBarBody>{limitText(until)}</MessageBarBody></MessageBar></div>;
+  return <div className="rx-banner" role="status"><Callout tone="warn"><span className="rx-sbt">{limitText(until)}</span></Callout></div>;
 }
 
 /**
@@ -262,7 +265,9 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const [monitoringOpen, setMonitoringOpen] = useState(() => location.hash.replace(/^#\/?/, '').startsWith('monitoring'));
   const driver = useDriver(host, now);
   // The notices of the host in the tray, and the setup prompt of held cloud work. @req FR:reactor/board-page/notify.host @req FR:reactor/board-page/prompt.open
-  const hostUi = useHostNotices(host, driver, now);
+  // What a notice action opens in the page; set below, where the views are known. @req FR:reactor/followups/list.notice.focus
+  const stepRef = useRef<(s: PageStep) => void>(() => undefined);
+  const hostUi = useHostNotices(host, driver, now, (s) => stepRef.current(s));
   const followups = useFollowups(host);
   const [refreshing, setRefreshing] = useState(false);
   /** What the last refresh did or why it failed; a result fades, an error stays until the next refresh. @req FR:reactor/board-page/state.refresh.result */
@@ -767,6 +772,16 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   // The nav shows while the first queue loads and when it fails, so the window never looks half built. @req FR:reactor/board-page/nav.loading
   // A pick in the nav leaves Settings or Monitoring and shows the list. @req FR:reactor/board-page/look.header.line
   const navPatch = (p: Parameters<typeof patch>[0]) => { if (settingsOpen) closeSettings(); if (monitoringOpen) closeMonitoring(); patch(p); };
+  // Review in Focus walks the suggested tasks alone; Open list opens their sub-group and scrolls to it; Open storage lights the disk tile. @req FR:reactor/followups/list.notice.focus @req FR:reactor/followups/list.notice.list
+  stepRef.current = (step) => {
+    if (step === 'storage') { openMonitoring?.('system'); requestHighlight(DISK_TILE); return; }
+    if (settingsOpen) closeSettings();
+    if (monitoringOpen) closeMonitoring();
+    if (step === 'focus-suggested') { const keys = (followups?.items ?? []).filter((f) => f.state === 'waiting').map((f) => `followup:${f.id}`); if (keys.length) startFocus({ keys }); return; }
+    setFocus(undefined);
+    patch({ open: { ...ps.open, decision: true, 'decision-followups': true } });
+    setTimeout(() => [...document.querySelectorAll<HTMLElement>('section.rx-grp-sec')].find((e) => e.dataset.groupId === 'decision-followups')?.scrollIntoView?.({ block: 'start' }), 50);
+  };
   const side = railOn ? <Rail tray={toolsInRail ? <NotifyTray place="rail" blocked={hostUi.blocked} /> : undefined} settingsOn={settingsOpen} navToggle={toolsInRail && list && list.rows.length > 0 ? railState : undefined} capacity={toolsInRail ? capacity : undefined} lens={{ on: needsMe, count: needsCount(boardRows, sel), onChange: (on) => navPatch({ act: on }) }} focus={{ on: !!focus, count: focusCount, onStart: () => startFocus(), onToggle: () => (focus ? leaveFocus() : startFocus()) }} rows={boardRows} sel={sel} pins={ps.pins ?? []} onPins={(pins, milestones) => navPatch({ pins, ...(milestones ? { milestones } : {}) })} collections={list?.collections} firstRepos={list?.firstRepos} icons={icons} wide={rail.wide} over={rail.over}
     onRepos={(repos) => navPatch({ repos })} onMilestones={(milestones) => navPatch({ milestones })} onSettings={toolsInRail && openSettings ? (settingsOpen ? closeSettings : openSettings) : undefined} onChat={toolsInRail && host.chat ? () => setChatTarget('reactor') : undefined} onFeedback={toolsInRail && host.createIssue ? () => setFeedback(true) : undefined} onOpenRepo={(repo) => open(PULLS(repo))} /> : undefined;
 

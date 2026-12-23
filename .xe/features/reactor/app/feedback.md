@@ -1,6 +1,6 @@
 # Feedback: reactor/app
 
-## Follow-ups
+## Suggested tasks
 
 - A browser-only run (`pnpm dev`) for developers
   - **Why**: It helps developers only, so it has no requirement.

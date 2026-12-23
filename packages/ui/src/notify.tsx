@@ -14,9 +14,9 @@ import { S, sinceText, t } from './strings';
 import './notify.css';
 
 export type NoticeKind = 'done' | 'info' | 'warning' | 'error';
-export interface Notice { id: string; text: string; kind: NoticeKind; at: number; read: boolean; /** Set for a state of the host, which shows no toast. */ persistent?: boolean; /** Takes back what the notice says, while the window stays open. */ undo?: () => void; /** The `id` of a notice of the host. @req FR:reactor/board-page/notify.host */ hostId?: string; /** The host gave details, so the notice shows a Details link. @req FR:reactor/board-page/notify.details.flyout */ hasDetails?: boolean; /** The group the host gives: a code and a repo, with no PR number. @req FR:reactor/board-page/notify.group.host */ group?: string; /** The title of the host group. */ groupTitle?: string; /** The label of the action of a host notice; the page runs it. @req FR:reactor/board-page/notify.action */ action?: string; /** What fixed the cause of a host notice. @req FR:reactor/board-page/notify.resolved */ resolved?: string }
+export interface Notice { id: string; text: string; kind: NoticeKind; at: number; read: boolean; /** Set for a state of the host, which shows no toast. */ persistent?: boolean; /** Takes back what the notice says, while the window stays open. */ undo?: () => void; /** The `id` of a notice of the host. @req FR:reactor/board-page/notify.host */ hostId?: string; /** The host gave details, so the notice shows a Details link. @req FR:reactor/board-page/notify.details.flyout */ hasDetails?: boolean; /** The group the host gives: a code and a repo, with no PR number. @req FR:reactor/board-page/notify.group.host */ group?: string; /** The title of the host group. */ groupTitle?: string; /** The label of the action of a host notice; the page runs it. @req FR:reactor/board-page/notify.action */ action?: string; /** The label of its second, quiet action. @req FR:reactor/board-page/notify.cta */ action2?: string; /** What fixed the cause of a host notice. @req FR:reactor/board-page/notify.resolved */ resolved?: string }
 /** A notice of the host, as the tray keeps it. @req FR:reactor/board-page/notify.host */
-export interface HostNotice { id: string; text: string; /** Set when the host has details for the notice. */ details?: unknown; kind: 'warning' | 'error'; at: string; /** The group the host gives: a code and a repo, with no PR number. @req FR:reactor/board-page/notify.group.host */ group?: string; /** The title of the host group. */ groupTitle?: string; /** The label of its action. */ action?: string; /** What fixed its cause, once the host resolved it. @req FR:reactor/board-page/notify.resolved */ resolved?: string; /** A state, not an event (signed out, rate limited, paused, stalled): it shows in the tray and the Sweep status, with no toast. @req FR:reactor/board-page/notify.persistent */ persistent?: boolean }
+export interface HostNotice { id: string; text: string; /** Set when the host has details for the notice. */ details?: unknown; kind: 'info' | 'warning' | 'error'; at: string; /** The label of its second, quiet action. @req FR:reactor/board-page/notify.cta */ action2?: string; /** The group the host gives: a code and a repo, with no PR number. @req FR:reactor/board-page/notify.group.host */ group?: string; /** The title of the host group. */ groupTitle?: string; /** The label of its action. */ action?: string; /** What fixed its cause, once the host resolved it. @req FR:reactor/board-page/notify.resolved */ resolved?: string; /** A state, not an event (signed out, rate limited, paused, stalled): it shows in the tray and the Sweep status, with no toast. @req FR:reactor/board-page/notify.persistent */ persistent?: boolean }
 export interface NoticeInput { text: string; kind?: NoticeKind; undo?: () => void }
 
 /** How long a toast shows; an error toast stays until dismissed. @req FR:reactor/board-page/notify.toast */
@@ -52,9 +52,9 @@ interface Api {
   /** Opens the details of host notices. */
   details: (hostIds: string[], title?: string) => void;
   /** Sets what runs the action of a host notice. */
-  onAction: (fn: ((hostId: string) => void) | undefined) => void;
+  onAction: (fn: ((hostId: string, second?: boolean) => void) | undefined) => void;
   /** Runs the action of a notice. */
-  act: (id: string) => void;
+  act: (id: string, second?: boolean) => void;
 }
 const Ctx = createContext<Api | undefined>(undefined);
 
@@ -63,8 +63,6 @@ export const GROUP_MIN = 2;
 /** The words of a notice with the PR number left out, so the same error on two PRs reads the same. */
 const noPr = (s: string) => s.replace(/\bPRs?\s+#?\d+/gi, 'PR #').replace(/\b(for|on)\s+[^.\d]*?\d+(?=\.)/gi, '$1 #').replace(/#\d+/g, '#');
 /** What groups a notice: its kind and the group of the host, else its words without the PR number; only a warning or an error groups. @req FR:reactor/board-page/notify.group.host The words name the repo, so two repos stay apart. */
-/** True for a text that starts with an emoji, which already says the kind, so no icon shows too. @req FR:reactor/board-page/notify.emoji */
-export const leadsWithEmoji = (text: string): boolean => /^\p{Extended_Pictographic}/u.test(text);
 /** The groups of the host with one title are one group, whichever repo holds the PRs. @req FR:reactor/board-page/notify.group.title */
 export const groupKeyOf = (n: Pick<Notice, 'kind' | 'text' | 'group'> & { groupTitle?: string; action?: string }): string | undefined => (n.kind === 'error' || n.kind === 'warning' ? `${n.kind}\n${n.groupTitle ? `%${n.groupTitle}` : n.group ? `@${n.group}` : n.action && FIX_ACTIONS.includes(n.action) ? `#${n.action}` : noPr(n.text).toLowerCase()}` : undefined);
 /** An action that fixes one shared cause for every notice that offers it, so those notices are one group. @req FR:reactor/board-page/notify.group.action */
@@ -76,6 +74,8 @@ export const groupTitleOf = (n: Pick<Notice, 'text' | 'groupTitle'>): string => 
  * @req FR:reactor/board-page/notify.copy
  */
 export const plainText = (s: string): string => s
+  // The icon carries the tone, so an emoji from an older host never shows. @req FR:reactor/board-page/notify.pr.prefix
+  .replace(/^(?:\p{Extended_Pictographic}\uFE0F?\s*)+/u, '')
   .replace(/\s*This is a fault of (?:Reactor|this app)\.?/gi, '')
   .replace(/\s*<<-?\s*'?\w+'?[\s\S]*$/, '')
   .replace(/\s+/g, ' ')
@@ -146,7 +146,7 @@ export function NotifyProvider({ children }: { children: ReactNode }) {
   latest.current = items;
   const gone = useRef<Set<string>>(loadGone());
   const listOpen = useRef(false);
-  const hostRun = useRef<((hostId: string) => void) | undefined>(undefined);
+  const hostRun = useRef<((hostId: string, second?: boolean) => void) | undefined>(undefined);
   const hostDetails = useRef<((hostIds: string[], title?: string) => void) | undefined>(undefined);
   useEffect(() => { save(items); }, [items]);
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -172,13 +172,13 @@ export function NotifyProvider({ children }: { children: ReactNode }) {
     // A resolved notice stays after the host drops it, until the owner dismisses or clears it. @req FR:reactor/board-page/notify.resolved.keep
     const kept = all.filter((n) => { const keep = !n.hostId || live.has(n.hostId) || !!n.resolved; if (!keep) changed = true; return keep; }).map((n) => {
       const h = n.hostId ? list.find((x) => x.id === n.hostId) : undefined;
-      if (!h || (plainText(h.text) === n.text && h.kind === n.kind && h.action === n.action && h.resolved === n.resolved && h.group === n.group && h.groupTitle === n.groupTitle)) return n;
+      if (!h || (plainText(h.text) === n.text && h.kind === n.kind && h.action === n.action && h.action2 === n.action2 && h.resolved === n.resolved && h.group === n.group && h.groupTitle === n.groupTitle)) return n;
       changed = true;
-      const { action: _a, resolved: _r, ...rest } = n;
+      const { action: _a, action2: _a2, resolved: _r, ...rest } = n;
       // A resolved notice is read, and offers no action. @req FR:reactor/board-page/notify.resolved
       const grp = { ...(h.group ? { group: h.group } : {}), ...(h.groupTitle ? { groupTitle: h.groupTitle } : {}) };
       if (h.resolved) return { ...rest, ...grp, text: plainText(h.text), kind: h.kind, resolved: h.resolved, read: true };
-      return { ...rest, ...grp, text: plainText(h.text), kind: h.kind, ...(h.persistent ? { persistent: true } : {}), ...(h.action ? { action: h.action } : {}) };
+      return { ...rest, ...grp, text: plainText(h.text), kind: h.kind, ...(h.persistent ? { persistent: true } : {}), ...(h.action ? { action: h.action } : {}), ...(h.action2 ? { action2: h.action2 } : {}) };
     });
     // A resolved notice clears itself: at once while the list is shut. @req FR:reactor/board-page/notify.resolved.clear
     const shut = (n: Notice) => !!n.resolved && !listOpen.current;
@@ -188,7 +188,7 @@ export function NotifyProvider({ children }: { children: ReactNode }) {
     // A notice that is resolved before the page saw it open is no news.
     const fresh = list.filter((h) => !h.resolved && !gone.current.has(h.id) && !kept.some((n) => n.hostId === h.id)).map((h): Notice => {
       const at = Date.parse(h.at);
-      return { id: `host-${(seq.current += 1)}-${h.id}`, hostId: h.id, text: plainText(h.text), kind: h.kind, at: Number.isNaN(at) ? Date.now() : at, read: false, ...(h.details ? { hasDetails: true } : {}), ...(h.persistent ? { persistent: true } : {}), ...(h.action ? { action: h.action } : {}), ...(h.group ? { group: h.group } : {}), ...(h.groupTitle ? { groupTitle: h.groupTitle } : {}) };
+      return { id: `host-${(seq.current += 1)}-${h.id}`, hostId: h.id, text: plainText(h.text), kind: h.kind, at: Number.isNaN(at) ? Date.now() : at, read: false, ...(h.details ? { hasDetails: true } : {}), ...(h.persistent ? { persistent: true } : {}), ...(h.action ? { action: h.action } : {}), ...(h.action2 ? { action2: h.action2 } : {}), ...(h.group ? { group: h.group } : {}), ...(h.groupTitle ? { groupTitle: h.groupTitle } : {}) };
     });
     if (!changed && !fresh.length) return;
     const next = [...fresh.sort((a, b) => b.at - a.at), ...kept].slice(0, MAX);
@@ -224,7 +224,7 @@ export function NotifyProvider({ children }: { children: ReactNode }) {
     onAction: (fn) => { hostRun.current = fn; },
     onDetails: (fn) => { hostDetails.current = fn; },
     details: (ids, title) => hostDetails.current?.(ids, title),
-    act: (id) => { const n = items.find((x) => x.id === id); if (n?.hostId) hostRun.current?.(n.hostId); if (id === toastId) hideToast(); },
+    act: (id, second) => { const n = items.find((x) => x.id === id); if (n?.hostId) hostRun.current?.(n.hostId, second); if (id === toastId) hideToast(); },
     readAll: () => setItems((all) => (all.some((n) => !n.read) ? all.map((n) => (n.read ? n : { ...n, read: true })) : all)),
     undo: (id) => {
       const n = items.find((x) => x.id === id);
@@ -394,15 +394,16 @@ export function NotifyTray({ place, blocked }: { place: 'rail' | 'top'; /** Set 
 
   /** One notice of the list. */
   const item = (n: Notice, first: boolean) => (
-    <li key={n.id} className="rx-nitem" data-kind={n.kind} data-unread={!n.read || undefined} data-resolved={n.resolved ? true : undefined}>
-      {(n.resolved || !leadsWithEmoji(n.text)) && <span className="rx-nico" role="img" aria-label={n.resolved ? S.notifyKind_resolved : t(`notifyKind_${n.kind}`)}>{n.resolved ? <CheckmarkCircle16Regular /> : ICON[n.kind]}</span>}
+    <li key={n.id} className="rx-nitem" data-kind={n.kind} data-tone={noticeTone(n.kind)} data-unread={!n.read || undefined} data-resolved={n.resolved ? true : undefined}>
+      <span className="rx-nico" role="img" aria-label={n.resolved ? S.notifyKind_resolved : t(`notifyKind_${n.kind}`)}>{n.resolved ? <CheckmarkCircle16Regular /> : ICON[n.kind]}</span>
       <span className="rx-nbody">
         <span className="rx-ntext">{n.text}</span>
         {n.resolved && <span className="rx-nout">{t('notifyResolved', { outcome: n.resolved })}</span>}
         <span className="rx-nmeta"><time dateTime={new Date(n.at).toISOString()} title={new Date(n.at).toLocaleString()}>{when(n.at, now)}</time>
           {n.undo && <Button size="small" appearance="transparent" className="rx-nundo" onClick={() => api.undo(n.id)}>{S.undo}</Button>}
           {n.hasDetails && n.hostId && <Button size="small" appearance="transparent" className="rx-nundo" onClick={() => { close(); api.details([n.hostId!]); }}>{S.notifyDetails}</Button>}
-          {n.action && !n.resolved && <Button size="small" appearance="transparent" className="rx-nundo" onClick={() => { close(); api.act(n.id); }}>{n.action}</Button>}</span>
+          {n.action && !n.resolved && <Button size="small" appearance="transparent" className="rx-nundo" onClick={() => { close(); api.act(n.id); }}>{n.action}</Button>}
+          {n.action2 && !n.resolved && <Button size="small" appearance="transparent" className="rx-nundo" onClick={() => { close(); api.act(n.id, true); }}>{n.action2}</Button>}</span>
       </span>
       <Button size="small" appearance="subtle" className="rx-ndis" data-autofocus={first || undefined} icon={<Delete16Regular />} aria-label={`${S.notifyDismiss}: ${n.text}`}
         onClick={(e) => { const next = (e.currentTarget.closest('li')?.nextElementSibling ?? e.currentTarget.closest('li')?.previousElementSibling)?.querySelector<HTMLElement>('.rx-ndis'); api.dismiss(n.id); requestAnimationFrame(() => (next ?? bell.current)?.focus()); }} />
@@ -425,15 +426,16 @@ export function NotifyTray({ place, blocked }: { place: 'rail' | 'top'; /** Set 
             </span>
           )}
           {toast && !open && (
-            <span className="rx-markin" data-kind={toast.kind} data-error={toast.kind === 'error' || undefined}>
+            <span className="rx-markin" data-kind={toast.kind} data-tone={noticeTone(toast.kind)} data-error={toast.kind === 'error' || undefined}>
               <i className="rx-narrow" data-to={place === 'rail' ? 'down' : 'up'} aria-hidden style={{ insetInlineStart: (pos.arrow ?? 20) - 5 }} />
-              {!leadsWithEmoji(toast.text) && <span className="rx-nico" aria-hidden>{ICON[toast.kind]}</span>}
+              <span className="rx-nico" aria-hidden>{ICON[toast.kind]}</span>
               <span className="rx-nbody">
                 <span className="rx-ntext">{api.toastText ?? toast.text}</span>
                 {!api.toastText && (toast.undo || toast.action) && (
                   <span className="rx-nact">
                     {toast.undo && <Button size="small" appearance="primary" data-appearance="primary" onClick={() => api.undo(toast.id)}>{S.undo}</Button>}
                     {toast.action && <Button size="small" appearance="primary" data-appearance="primary" onClick={() => api.act(toast.id)}>{toast.action}</Button>}
+                    {toast.action2 && <Button size="small" appearance="subtle" onClick={() => api.act(toast.id, true)}>{toast.action2}</Button>}
                   </span>
                 )}
               </span>

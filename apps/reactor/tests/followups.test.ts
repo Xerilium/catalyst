@@ -29,9 +29,9 @@ function rig(opts: Partial<Omit<FollowupDeps, 'values'>> & { values?: Record<str
 }
 const flush = () => new Promise<void>((r) => setTimeout(r, 0));
 
-describe('collecting follow-ups', () => {
+describe('collecting suggested tasks', () => {
   /** @req FR:reactor/followups/report.parse @req FR:reactor/followups/list.states */
-  it('lists each line of a report as a waiting follow-up with its source', async () => {
+  it('lists each line of a report as a waiting suggested task with its source', async () => {
     const r = rig();
     await r.fu.report(PR, `Done.\n${line(web)}\n${line({ ...web, repo: 'acme/api', kind: 'issue', title: 'Doc the API' })}`);
     const l = r.fu.list();
@@ -47,7 +47,7 @@ describe('collecting follow-ups', () => {
     expect(r.fu.list()).toEqual([]);
     expect(r.history).toHaveLength(3);
     expect(r.history[0]).toMatchObject({ key: PR, action: 'followup' });
-    expect(r.history.map((h) => h.what)).toEqual(['Dropped a follow-up line: The line has no repo.', 'Dropped a follow-up line: The kind is not pr, issue, or catalyst-fix.', 'Dropped a follow-up line: The line has no title.']);
+    expect(r.history.map((h) => h.what)).toEqual(['Dropped a suggested task line: The line has no repo.', 'Dropped a suggested task line: The kind is not pr, issue, or catalyst-fix.', 'Dropped a suggested task line: The line has no title.']);
   });
   /** @req FR:reactor/followups/report.allow @req NFR:reactor/followups/safe */
   it('holds a repo outside the allow-list as Not allowed, and never queues or starts it', async () => {
@@ -96,29 +96,35 @@ describe('collecting follow-ups', () => {
     expect(b.fu.list()[0]).toMatchObject({ state: 'not-allowed', reason: 'Catalyst repo is not set' });
   });
   /** @req FR:reactor/followups/report.context */
-  it('writes the follow-ups of a PR to the Follow-ups section of its context', async () => {
+  it('writes the suggested tasks of a PR to the Suggested tasks section of its context', async () => {
     const r = rig();
     await r.fu.report(PR, line(web));
     await flush();
-    expect(r.context.at(-1)).toEqual(['[Follow-up Waiting] acme/web (pr): Fix the cache']);
+    expect(r.context.at(-1)).toEqual(['[Suggested task Waiting] acme/web (pr): Fix the cache']);
   });
 });
 
 describe('the list and its notice', () => {
-  /** @req FR:reactor/followups/list.notice @req FR:reactor/followups/list.notice.repo */
-  it('raises one plain notice for a report, names another repo, and raises none twice for the same items', async () => {
+  /** @req FR:reactor/followups/list.notice @req FR:reactor/followups/list.notice.focus @req FR:reactor/followups/list.notice.list */
+  it('raises one info notice for all suggested tasks, with Review in Focus and Open list, that updates in place and clears when none waits', async () => {
     const r = rig({ values: { 'queue.names': 'acme/web=FH' } });
     await r.fu.report(PR, `${line(web)}\n${line({ ...web, title: 'Two' })}`);
     expect(r.fu.notices()).toHaveLength(1);
-    expect(r.fu.notices()[0]!.text).toBe('⚠️ FH 640: 2 follow-ups found.');
+    expect(r.fu.notices()[0]).toMatchObject({ id: 'followups', kind: 'info', text: '2 suggested tasks from AI', action: { label: 'Review in Focus', open: 'focus-suggested' }, action2: { label: 'Open list', open: 'suggested-list' } });
+    // The same items raise no second notice, and a new report from another PR updates the one notice.
     await r.fu.report(PR, `${line(web)}\n${line({ ...web, title: 'Two' })}`);
     expect(r.fu.notices()).toHaveLength(1);
-    const c = rig({ values: { 'queue.names': 'acme/web=FH' } });
-    await c.fu.report(PR, line({ ...web, repo: 'xerilium/catalyst', kind: 'catalyst-fix' }));
-    expect(c.fu.notices()[0]!.text).toBe('⚠️ FH 640: 1 follow-up in the Catalyst repo.');
+    await r.fu.report('acme/web#641', line({ ...web, title: 'Three' }));
+    expect(r.fu.notices()).toHaveLength(1);
+    expect(r.fu.notices()[0]!.text).toBe('3 suggested tasks from AI');
+    for (const f of r.fu.list()) r.fu.dismiss(f.id);
+    expect(r.fu.notices()).toEqual([]);
+    const one = rig();
+    await one.fu.report(PR, line(web));
+    expect(one.fu.notices()[0]!.text).toBe('1 suggested task from AI');
   });
   /** @req FR:reactor/followups/list.dismiss */
-  it('keeps a dismissed follow-up out of the way, and it does not return for the same source and title', async () => {
+  it('keeps a dismissed suggested task out of the way, and it does not return for the same source and title', async () => {
     const r = rig();
     await r.fu.report(PR, line(web));
     const id = r.fu.list()[0]!.id;
@@ -140,7 +146,7 @@ describe('the list and its notice', () => {
   });
 });
 
-describe('starting a follow-up', () => {
+describe('starting a suggested task', () => {
   const started = async () => {
     const r = rig();
     await r.fu.report(PR, line(web));
@@ -182,13 +188,13 @@ describe('starting a follow-up', () => {
     r.fu.start(id);
     r.fu.started(id, 'run1');
     expect(r.fu.list()[0]).toMatchObject({ state: 'running', run: 'run1' });
-    expect(r.history.at(-1)).toMatchObject({ key: 'acme/web', action: 'followup', what: 'Started a follow-up: Fix the cache', items: ['Source: acme / web 640', 'Repo: acme/web', 'Kind: pr'] });
+    expect(r.history.at(-1)).toMatchObject({ key: 'acme/web', action: 'followup', what: 'Started a suggested task: Fix the cache', items: ['Source: acme / web 640', 'Repo: acme/web', 'Kind: pr'] });
     await r.fu.report(PR, 'Opened https://github.com/acme/web/pull/650 as a draft.', { followup: id });
     r.fu.ended(id, { status: 'done' });
     expect(r.fu.list()[0]).toMatchObject({ state: 'done', url: 'https://github.com/acme/web/pull/650' });
-    expect(r.history.at(-1)).toMatchObject({ what: 'Finished a follow-up: Fix the cache', outcome: 'done' });
+    expect(r.history.at(-1)).toMatchObject({ what: 'Finished a suggested task: Fix the cache', outcome: 'done' });
     await flush();
-    expect(r.context.at(-1)).toEqual(['[Follow-up Done] acme/web (pr): Fix the cache https://github.com/acme/web/pull/650']);
+    expect(r.context.at(-1)).toEqual(['[Suggested task Done] acme/web (pr): Fix the cache https://github.com/acme/web/pull/650']);
   });
   /** @req FR:reactor/followups/start.fail */
   it('marks a failed session Failed with the one-line cause, offers Try again, and never starts it by itself', async () => {
@@ -204,7 +210,7 @@ describe('starting a follow-up', () => {
     expect(r.fu.pending()).toHaveLength(1);
   });
   /** @req FR:reactor/followups/start.session.nospawn */
-  it('lists the lines of a follow-up session as items that wait, and never starts them by itself', async () => {
+  it('lists the lines of a suggested task session as items that wait, and never starts them by itself', async () => {
     const r = rig({ values: { 'queue.followups.auto': 'safe' } });
     await r.fu.report(PR, line(web));
     const id = r.fu.list()[0]!.id;
@@ -236,7 +242,7 @@ describe('the repo folder', () => {
     expect(r.fu.pending()).toHaveLength(1);
   });
   /** @req FR:reactor/followups/repo.clone.fail */
-  it('fails the follow-up with the plain cause when the clone fails, and starts no session', async () => {
+  it('fails the suggested task with the plain cause when the clone fails, and starts no session', async () => {
     const r = rig({ hasRepo: () => false, clone: async () => ({ ok: false, error: 'No access to acme/api' }) });
     await r.fu.report(PR, line({ ...web, repo: 'acme/api' }));
     const id = r.fu.list()[0]!.id;
@@ -286,7 +292,7 @@ describe('auto-start', () => {
   });
 });
 
-describe('the owner starts a follow-up from the Comment box', () => {
+describe('the owner starts a suggested task from the Comment box', () => {
   const own = { pr: PR, repo: 'acme/api', kind: 'pr', text: 'Add a retry to the client.\nIt fails on a flaky network.' };
   /** @req FR:reactor/followups/own.option.repos */
   it('offers the repo of the PR, the known repos, and the Catalyst repo, and no other', () => {
@@ -299,7 +305,7 @@ describe('the owner starts a follow-up from the Comment box', () => {
     expect(res).toMatchObject({ ok: true, followup: { state: 'queued', repo: 'acme/api', kind: 'pr', sources: [{ pr: PR, origin: 'owner' }] } });
     expect(r.posted).toHaveLength(1);
     expect(r.posted[0]![0]).toBe(PR);
-    expect(r.posted[0]![1]).toMatch(/^⚛️ \[Catalyst\]\[Reactor\] Starting a follow-up \(pr\) in acme\/api\./);
+    expect(r.posted[0]![1]).toMatch(/^⚛️ \[Catalyst\]\[Reactor\] Starting a suggested task \(pr\) in acme\/api\./);
     expect(r.posted[0]![1]).toContain('It fails on a flaky network.');
     r.fu.tick();
     expect(r.fu.pending()).toHaveLength(1);
@@ -336,7 +342,7 @@ describe('the owner starts a follow-up from the Comment box', () => {
   });
 });
 
-describe('never the same follow-up twice', () => {
+describe('never the same suggested task twice', () => {
   /** @req FR:reactor/followups/track.keep @req FR:reactor/followups/track.private */
   it('saves to the file, keeps Queued and Done on a restart, and holds no secret', async () => {
     const r = rig();
@@ -351,7 +357,7 @@ describe('never the same follow-up twice', () => {
     expect(readFileSync(r.file, 'utf8')).not.toMatch(/token|password|secret/i);
   });
   /** @req FR:reactor/followups/track.keep.restart */
-  it('marks a Running follow-up whose session is gone Failed with a line, and does not start it again', async () => {
+  it('marks a Running suggested task whose session is gone Failed with a line, and does not start it again', async () => {
     const r = rig();
     await r.fu.report(PR, line(web));
     const id = r.fu.list()[0]!.id;
@@ -362,7 +368,7 @@ describe('never the same follow-up twice', () => {
     expect(again.pending()).toEqual([]);
   });
   /** @req FR:reactor/followups/track.drop */
-  it('drops the follow-up of a closed source PR after 30 days, and keeps one that runs', async () => {
+  it('drops the suggested task of a closed source PR after 30 days, and keeps one that runs', async () => {
     let closed = false;
     const r = rig({ sourceClosed: () => closed });
     await r.fu.report(PR, [line(web), line({ ...web, title: 'Two' })].join('\n'));

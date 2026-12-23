@@ -150,7 +150,7 @@ Project Maintainer needs each Review, Sweep, Assist, and Autopilot request and e
   - **FR:run.worktree.orphan** (P1): Host MUST remove, at start and after each board read, each folder under the root that matches no open PR of the board and no live run, and each `reactor/run-*` branch of its source repos that no worktree holds
   - **FR:run.worktree.stable** (P1): Host MUST put the worktree of each PR and action kind at the same path on every run, `{root}/{owner}_{repo}_{number}-{kind}`, and remove a leftover worktree at that path before it adds one; a status update keeps a path of its own per run
   - **FR:run.worktree.os** (P1): Host MUST build each path with the path rules of the OS and the home folder the OS names
-- **FR:run.followups** (P2): Host MUST save the follow-up items of the agent's final report to the PR context (`FR:context.comment`) and add a History note (`FR:$note`)
+- **FR:run.followups** (P2): Host MUST save the suggested task items of the agent's final report to the PR context (`FR:context.comment`) and add a History note (`FR:$note`)
 - **FR:run.timeout.flag** (P1): Host MUST NOT stop a run on this Mac when it passes the wall clock in `queue.agent.timeoutMin` (default 15 minutes) and MUST show no notice for it; a cloud run past its wall clock ends only its tracking (`FR:cloud.track.timeout`)
 - **FR:run.retry** (P1): Host MUST retry a failed action at most `queue.agent.maxRetries` times (default 3, range 0-5), never forever, whether the owner or Auto-sweep asked for it
   - **FR:run.retry.count** (P1): Host MUST count every failed or timed-out run of a request, a saved comment included, and keep the count across restarts in `~/.xe/reactor/driver.json`
@@ -382,7 +382,7 @@ Project Maintainer needs Monitoring to name each session and server in plain wor
 
 Project Maintainer needs each run of a PR to start from what the last run learned so that no run starts cold.
 
-- **FR:context.comment** (P1): Host MUST keep the context of a PR in one PR comment that it edits in place, marked `<!-- reactor-context -->` and starting `🤖 [AI]`, with the sections Decisions, Open threads, Last report, Follow-ups, and Session
+- **FR:context.comment** (P1): Host MUST keep the context of a PR in one PR comment that it edits in place, marked `<!-- reactor-context -->` and starting `🤖 [AI]`, with the sections Decisions, Open threads, Last report, Suggested tasks, and Session
 
   - **FR:context.comment.prefix** (P1): A comment Reactor writes MUST start with `⚛️ [Catalyst][Reactor]`; Host MUST read a comment with the older prefix `🤖 [AI]` as Reactor's, open or closed, and write the new prefix when it edits it
   - **FR:context.comment.driver** (P1): Host MUST set `CATALYST_DRIVER=reactor` in the env of every run it starts on this Mac, and tell a cloud run in its prompt

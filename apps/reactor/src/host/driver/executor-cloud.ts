@@ -193,7 +193,7 @@ const list = (title: string, items: string[]) => (items.length ? [`${title}:`, .
  */
 export function cloudPrompt(w: Work, runId: string, branch: string): string {
   const c: PrContext | undefined = w.context;
-  const context = c ? ['', `What earlier runs of ${w.key} learned:`, ...list('Decisions', c.decisions), ...list('Open threads', c.threads), ...(c.lastReport.trim() ? ['Last report:', c.lastReport.trim()] : []), ...list('Follow-ups', c.followups)] : [];
+  const context = c ? ['', `What earlier runs of ${w.key} learned:`, ...list('Decisions', c.decisions), ...list('Open threads', c.threads), ...(c.lastReport.trim() ? ['Last report:', c.lastReport.trim()] : []), ...list('Suggested tasks', c.followups)] : [];
   return [
     ...(usesCatalyst(w) ? [...catalystSteps(), ''] : []),
     buildPrompt(w),
@@ -204,7 +204,7 @@ export function cloudPrompt(w: Work, runId: string, branch: string): string {
     // The cloud session has no env of ours, so the prompt names the driver. @req FR:reactor/sweep-driver/context.comment.driver
     'Reactor is the driver of this run: set `CATALYST_DRIVER=reactor` in your shell before any Catalyst command, and use driver=reactor when a playbook takes it as an input.',
     `When you finish, write your final report into the PR context comment of ${w.key}: edit the one comment that contains ${CONTEXT_MARKER}, or add it if there is none.`,
-    `Keep its first line ${CONTEXT_MARKER} and its sections Decisions, Open threads, Last report, Follow-ups, and Session. Put your report under Last report and the next steps under Follow-ups.`,
+    `Keep its first line ${CONTEXT_MARKER} and its sections Decisions, Open threads, Last report, Suggested tasks, and Session. Put your report under Last report and the next steps under Suggested tasks.`,
     `The last line of that comment MUST always be the status of this run. Right after you start, write the comment with the last line exactly: ${runLine(runId)} working`,
     `When you finish, set that line to exactly: ${runLine(runId)} done`,
     `When you cannot finish, such as when a step fails or you need the owner, set that line to: ${runLine(runId)} blocked: {the reason in one sentence}`,

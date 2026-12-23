@@ -9,8 +9,8 @@ describe('notice group', () => {
   /** @req FR:reactor/sweep-driver/notice.group */
   it('gives each notice source a stable code and the repo, with no PR number, and a title', () => {
     const g = (id: string, o: Partial<Notice> = {}, key?: string) => groupOfNotice(n(id, o), { key, names });
-    expect(g('breaker')).toEqual({ group: 'runs.on-hold', groupTitle: 'Runs are on hold' });
-    expect(g('check')).toEqual({ group: 'runs.check-failed', groupTitle: 'AI actions cannot run' });
+    expect(g('breaker')).toEqual({ group: 'runs.on-hold', groupTitle: 'Auto-sweep is waiting' });
+    expect(g('check')).toEqual({ group: 'runs.check-failed', groupTitle: 'AI actions are off' });
     expect(g('signin')).toEqual({ group: 'ai.signin', groupTitle: 'Not signed in' });
     expect(g('verify:ai')).toEqual({ group: 'ai.test-failed', groupTitle: 'The AI test failed' });
     expect(g('setup:o/hub')).toEqual({ group: 'cloud.setup:o/hub', groupTitle: 'Cloud setup needed for Hub' });

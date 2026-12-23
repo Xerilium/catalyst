@@ -41,7 +41,7 @@ Project Maintainer needs to open the page and see their PRs by group so that the
     - **FR:open.groups.layered.count** (P2): Page MUST show the rolled-up count on a closed parent
     - **FR:open.groups.layered.filtered** (P2): Page MUST drop a parent with no row after the filters, and MUST count only the rows left in a sub-group and its parent
   - **FR:open.groups.sub.rule** (P1): Page MUST show the rows of any group all in sub-groups or all flat, MUST show sub-group headers only when two or more sub-groups are not empty, and MUST fail the build when a row sits loose beside sub-groups
-  - **FR:open.groups.decision.subs** (P1): Page MUST split Needs decision by kind into Questions, Approvals, Follow-ups, and Escalations, each with a row home, and hide an empty kind
+  - **FR:open.groups.decision.subs** (P1): Page MUST split Needs decision by kind into Questions, Approvals, Suggested tasks, and Escalations, each with a row home, and hide an empty kind
   - **FR:open.groups.flat** (P1): Page MUST show each sub-group as its own group, titled `Parent: Child` with the parent's emoji, when the owner sets the layout to Flat, and MUST reuse the saved open state of each sub-group
     - A group with no sub-groups keeps its title
   - **FR:open.groups.layout** (P1): Page MUST offer the layout in Settings (`FR:settings.layout`), keep it across visits, and default it to Layered
@@ -340,7 +340,7 @@ Project Maintainer needs each Needs decision row to show one clear action so tha
 
 - **FR:cta.one** (P1): Page MUST show exactly one primary button on a Needs decision row: `Answer n` for a row with n open questions, and `Review` for any other row
   > - @req FR:reactor/decisions/interview
-  - **FR:cta.one.followup** (P1): A follow-up row MUST show `Review` as its primary button
+  - **FR:cta.one.followup** (P1): A suggested task row MUST show `Review` as its primary button
 - **FR:cta.details** (P1): Page MUST show every other action of the row, such as `Start`, `Dismiss`, `Reply`, and `Leave it as it is`, in the details of the row and in the PR strip, and MUST NOT show them in the row
   > - @req FR:reactor/followups/list.start
   > - @req FR:reactor/followups/list.dismiss
@@ -661,10 +661,13 @@ Project Maintainer needs every notice in one place so that a notice they missed 
   - **FR:notify.details** (P2): Details of a notice MUST open a full-height flyout that shows its repo, PR, time, status, error, output, and action, with an Open full log button
     - **FR:notify.details.group** (P2): Details of a group MUST list each PR of it with its error
     - **FR:notify.details.flyout** (P2): A notice that carries `details` MUST show a Details link that opens a flyout with the plain explanation, the exact refused step with a Copy button, the cause, what Reactor tried, a run log button, and the choice buttons; a notice with no `details` MUST show no Details link
-  - **FR:notify.emoji** (P2): A notice whose text starts with an emoji MUST show no icon, so the row never shows two marks
+  - ~~**FR:notify.emoji**~~: [deprecated: FR:notify.tone] A notice whose text starts with an emoji MUST show no icon, so the row never shows two marks
   - **FR:notify.group.title** (P2): Host groups of one title MUST be one group in the tray, whichever repo holds the PRs
-  - **FR:notify.pr.prefix** (P1): Every notice about a PR MUST start with `{emoji} {repo} {pr}: ` (❌ failed, ⚠️ needs attention, ❓ question, ✅ done, 🔒 sign-in), a group MUST list its PRs or say `{n} PRs`, and a notice with no PR MUST have no prefix
+  - **FR:notify.pr.prefix** (P1): Every notice about a PR MUST start with `{repo} {pr}: `, a group MUST list its PRs or say `{n} PRs`, and a notice with no PR MUST have no prefix; the text of a notice MUST hold no emoji, because its icon carries the tone
   - **FR:notify.pr.short** (P1): The text of a notice after its prefix MUST be at most 12 words and 2 sentences, and MUST NOT hold a path, command, URL, or id; the rest goes in `details` and the run log, and a test MUST hold every template to this
+  - **FR:notify.tone** (P1): A notice MUST be a warning or an error only when the owner must act; else it MUST be info (a neutral icon) or success, and a test MUST hold every notice of the host to this
+  - **FR:notify.cta** (P1): A notice MUST offer an action, or be purely informative and leave when its cause clears or after a time; it MAY offer a second, quiet action
+  - **FR:notify.once** (P1): The tray MUST hold one notice for each kind of event, and that notice MUST update in place with a count, not repeat for each item
   - **FR:pane.toolbar.fit** (P2): The crumb pill of the pane toolbar MUST shrink and ellipsize before the right icon group, and MUST NOT overlap it
   - **FR:notify.toast.place** (P2): The toast MUST open on the bell: above a rail bell and below a top bar bell, with its start edge at the start edge of the bell and its arrow at the icon of the bell, inside the window, and never over the pane
   - **FR:notify.toast.layout** (P2): A toast MUST show the text first and its action under it as a filled button; its close icon (named `Close`) sits at the top end and only closes the toast, and the notice stays in the tray.

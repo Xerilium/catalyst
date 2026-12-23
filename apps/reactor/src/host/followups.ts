@@ -1,5 +1,5 @@
 /**
- * Follow-ups: separate work that a PR session finds or the owner names. Reactor lists it, the owner approves it (or a narrow policy does),
+ * Suggested tasks: separate work that a PR session finds or the owner names. Reactor lists it, the owner approves it (or a narrow policy does),
  * and each one starts as a fresh session in the target repo through the one driver, guard, and governor.
  * @req FR:reactor/followups/report
  * @req FR:reactor/followups/list
@@ -10,20 +10,19 @@
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { AUTO_PER_HOUR, FOLLOWUP_KINDS, autoSafe, followupId, followupMarker, followupsAuto, parseFollowupLines, repoAllowed, repoOf, sameCause, type Followup, type FollowupKind } from '@xerilium/catalyst-queue/followups';
-import { prLabel, repoLabel } from '@xerilium/catalyst-queue/settings';
+import { prLabel } from '@xerilium/catalyst-queue/settings';
 import { writeAtomic } from './actions';
 import { REACTOR_PREFIX } from './driver/context';
 import type { Work } from './driver/executor';
-import { prNotice } from './driver/notice-text';
 import type { HistoryEntry, Notice } from './driver/types';
 import { reactorPath } from './userdir';
 
 export type { Followup } from '@xerilium/catalyst-queue/followups';
 
-/** The file of the follow-ups: `REACTOR_FOLLOWUPS_FILE`, else `~/.xe/reactor/followups.json`. @req FR:reactor/followups/track.keep */
+/** The file of the suggested tasks: `REACTOR_FOLLOWUPS_FILE`, else `~/.xe/reactor/followups.json`. @req FR:reactor/followups/track.keep */
 export const followupsFile = (env: NodeJS.ProcessEnv = process.env): string => env.REACTOR_FOLLOWUPS_FILE || reactorPath('followups.json');
 
-/** How long a follow-up of a closed or merged PR stays. @req FR:reactor/followups/track.drop */
+/** How long a suggested task of a closed or merged PR stays. @req FR:reactor/followups/track.drop */
 export const DROP_MS = 30 * 24 * 3_600_000;
 const HOUR_MS = 3_600_000;
 
@@ -51,7 +50,7 @@ export interface FollowupDeps {
   names?: () => string | undefined;
   /** Called when the state changed, so the driver looks again. */
   changed?: () => void;
-  /** Writes the Follow-ups section of the PR context. @req FR:reactor/followups/report.context */
+  /** Writes the Suggested tasks section of the PR context. @req FR:reactor/followups/report.context */
   context?: { setFollowups(key: string, lines: string[]): Promise<void> };
   log?: (event: string, fields: Record<string, unknown>) => void;
 }
@@ -62,13 +61,13 @@ export type ActResult = { ok: true; followup: Followup } | { ok: false; status: 
 
 export interface Followups {
   list(): Followup[];
-  /** The follow-ups a PR found or started. */
+  /** The suggested tasks a PR found or started. */
   forPr(pr: string): Followup[];
-  /** Reads the follow-up lines of a finished run of the PR `pr`. `followup` is the id when a follow-up session wrote the report. @req FR:reactor/followups/report.parse */
+  /** Reads the suggested task lines of a finished run of the PR `pr`. `followup` is the id when a suggested task session wrote the report. @req FR:reactor/followups/report.parse */
   report(pr: string, text: string | undefined, o?: { followup?: string }): Promise<void>;
   /** Auto-start, clone, restart, and drop steps; cheap, and safe to call at each look. */
   tick(): void;
-  /** The follow-ups that wait to start, as work for the driver. @req FR:reactor/followups/start.session */
+  /** The suggested tasks that wait to start, as work for the driver. @req FR:reactor/followups/start.session */
   pending(): Work[];
   started(id: string, run: string): void;
   ended(id: string, o: { status: 'done' | 'failed' | 'cancelled' | 'timeout' | 'gaveup'; error?: string }): void;
@@ -78,7 +77,7 @@ export interface Followups {
   startOwn(i: OwnInput): Promise<OwnResult>;
   /** The repos the Comment box offers for a PR, and the Catalyst repo. @req FR:reactor/followups/own.option.repos */
   options(pr: string): { repos: string[]; catalyst?: string };
-  /** One notice for each source PR with follow-ups that wait. @req FR:reactor/followups/list.notice */
+  /** One notice for each source PR with suggested tasks that wait. @req FR:reactor/followups/list.notice */
   notices(): Notice[];
 }
 
@@ -91,7 +90,7 @@ const LINK = /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/(?:pull|issues)\/\d+/;
 const STATE_WORD: Record<Followup['state'], string> = { waiting: 'Waiting', 'not-allowed': 'Not allowed', 'already-open': 'Already open', queued: 'Queued', running: 'Running', done: 'Done', failed: 'Failed', dismissed: 'Dismissed' };
 
 /**
- * The action of a follow-up by its kind: a fix, a change of an existing feature, or a new feature. An issue takes the action of the matching change and ends with an issue.
+ * The action of a suggested task by its kind: a fix, a change of an existing feature, or a new feature. An issue takes the action of the matching change and ends with an issue.
  * @req FR:reactor/followups/start.session.action
  */
 export function followupAction(f: Pick<Followup, 'kind' | 'title' | 'brief'>): '/catalyst:fix' | '/catalyst:change' | '/catalyst:create' {
@@ -101,7 +100,7 @@ export function followupAction(f: Pick<Followup, 'kind' | 'title' | 'brief'>): '
 }
 
 /**
- * The task of the fresh session of a follow-up: the action, the brief, the link to the source PR, and the rules.
+ * The task of the fresh session of a suggested task: the action, the brief, the link to the source PR, and the rules.
  * @req FR:reactor/followups/start.session
  * @req FR:reactor/followups/start.session.draft
  * @req FR:reactor/followups/start.session.create
@@ -114,7 +113,7 @@ export function followupTask(f: Followup): string {
     '',
     f.brief || f.title,
     '',
-    `This is a follow-up. You start fresh with no other context. The work belongs in ${f.repo}.${source ? ` The PR that found it: ${prUrl(source.pr)}.` : ''}`,
+    `This is a suggested task. You start fresh with no other context. The work belongs in ${f.repo}.${source ? ` The PR that found it: ${prUrl(source.pr)}.` : ''}`,
     f.kind === 'issue'
       ? `End with one GitHub issue in ${f.repo} that states the work. Open no PR and change no code.`
       : `Do the work in this working folder, push a branch, and open one PR in ${f.repo} as a draft. Never mark it Ready, add a label, add Autopilot, or merge it.`,
@@ -127,7 +126,7 @@ export function createFollowups(d: FollowupDeps): Followups {
   const file = d.file ?? followupsFile();
   const log = d.log ?? (() => undefined);
   let items: Followup[] = [];
-  /** When all sources of a follow-up were first seen closed. */
+  /** When all sources of a suggested task were first seen closed. */
   const closedAt = new Map<string, number>();
   const ready = new Set<string>();
   const cloning = new Set<string>();
@@ -152,8 +151,8 @@ export function createFollowups(d: FollowupDeps): Followups {
     for (const pr of new Set(prs)) syncContext(pr);
   };
 
-  /** The Follow-ups section of the PR context of a source PR. @req FR:reactor/followups/report.context @req FR:reactor/followups/start.link */
-  const lineOf = (f: Followup): string => `[Follow-up ${STATE_WORD[f.state]}] ${f.repo} (${f.kind}): ${f.title}${f.url ? ` ${f.url}` : f.reason && (f.state === 'failed' || f.state === 'already-open' || f.state === 'not-allowed') ? ` - ${f.reason}` : ''}`;
+  /** The Suggested tasks section of the PR context of a source PR. @req FR:reactor/followups/report.context @req FR:reactor/followups/start.link */
+  const lineOf = (f: Followup): string => `[Suggested task ${STATE_WORD[f.state]}] ${f.repo} (${f.kind}): ${f.title}${f.url ? ` ${f.url}` : f.reason && (f.state === 'failed' || f.state === 'already-open' || f.state === 'not-allowed') ? ` - ${f.reason}` : ''}`;
   const syncContext = (pr: string) => {
     if (!d.context || !pr.includes('#')) return;
     const lines = items.filter((f) => f.sources.some((s) => lc(s.pr) === lc(pr)) && f.state !== 'dismissed').map(lineOf);
@@ -171,17 +170,17 @@ export function createFollowups(d: FollowupDeps): Followups {
     const src = f.sources[0]?.pr;
     d.history?.({ key: f.repo, kind: 'action', action: 'followup', what, outcome, ...(cause ? { cause } : {}), items: [`Source: ${src ? label(src) : 'you'}`, `Repo: ${f.repo}`, `Kind: ${f.kind}`, ...(f.url ? [f.url] : [])] });
   };
-  /** Another follow-up that is the same item: the same id, or the same kind and repo with the same cause. @req FR:reactor/followups/report.dedupe */
+  /** Another suggested task that is the same item: the same id, or the same kind and repo with the same cause. @req FR:reactor/followups/report.dedupe */
   const match = (f: Pick<Followup, 'id' | 'repo' | 'kind' | 'brief'>): Followup | undefined =>
     items.find((x) => x.id === f.id) ?? (f.brief ? items.find((x) => x.kind === f.kind && lc(x.repo) === lc(f.repo) && x.brief && sameCause(x.brief, f.brief)) : undefined);
 
   const ingest = async (pr: string, text: string | undefined, o: { followup?: string }): Promise<void> => {
     const parent = o.followup ? find(o.followup) : undefined;
-    // The URL of what a follow-up session created. @req FR:reactor/followups/start.link
+    // The URL of what a suggested task session created. @req FR:reactor/followups/start.link
     if (parent) { const url = LINK.exec(text ?? '')?.[0]; if (url) { parent.url = url; save(); } }
     const { items: lines, bad } = parseFollowupLines(text);
     const source = parent?.sources[0]?.pr ?? pr;
-    for (const reason of bad) d.history?.({ key: source, kind: 'check', action: 'followup', what: `Dropped a follow-up line: ${reason}`, outcome: 'done' });
+    for (const reason of bad) d.history?.({ key: source, kind: 'check', action: 'followup', what: `Dropped a suggested task line: ${reason}`, outcome: 'done' });
     const touched: string[] = [source];
     for (const l of lines) {
       const repo = l.kind === 'catalyst-fix' && catalyst() ? catalyst()! : l.repo;
@@ -223,7 +222,7 @@ export function createFollowups(d: FollowupDeps): Followups {
     tick() {
       let changed = false;
       const prs: string[] = [];
-      // A follow-up of a closed or merged PR goes after 30 days. @req FR:reactor/followups/track.drop
+      // A suggested task of a closed or merged PR goes after 30 days. @req FR:reactor/followups/track.drop
       if (d.sourceClosed) {
         for (const f of [...items]) {
           if (f.state === 'queued' || f.state === 'running') continue;
@@ -247,7 +246,7 @@ export function createFollowups(d: FollowupDeps): Followups {
           touch(f.sources.map((s) => s.pr));
           void clone(f.repo).then((r) => {
             cloning.delete(f.id);
-            if (r.ok) { ready.add(f.id); delete f.reason; } else { f.state = 'failed'; f.reason = clip(r.error) ?? `No access to ${f.repo}`; note(f, 'Follow-up not started', 'failed', f.reason); }
+            if (r.ok) { ready.add(f.id); delete f.reason; } else { f.state = 'failed'; f.reason = clip(r.error) ?? `No access to ${f.repo}`; note(f, 'Suggested task not started', 'failed', f.reason); }
             touch(f.sources.map((s) => s.pr));
           });
         };
@@ -263,7 +262,7 @@ export function createFollowups(d: FollowupDeps): Followups {
           const samePr = items.some((x) => x.autoAt && lc(x.sources[0]?.pr) === lc(src.pr));
           if (recent >= AUTO_PER_HOUR || samePr) continue;
           startNow(f, 'auto');
-          note(f, `Started a follow-up by itself: ${f.title}`, 'done');
+          note(f, `Started a suggested task by itself: ${f.title}`, 'done');
           prs.push(src.pr);
           changed = true;
         }
@@ -285,7 +284,7 @@ export function createFollowups(d: FollowupDeps): Followups {
       const f = find(id);
       if (!f) return;
       f.state = 'running'; f.run = run; delete f.reason;
-      note(f, `Started a follow-up: ${f.title}`, 'done');
+      note(f, `Started a suggested task: ${f.title}`, 'done');
       touch(f.sources.map((s) => s.pr));
     },
 
@@ -293,11 +292,11 @@ export function createFollowups(d: FollowupDeps): Followups {
       const f = find(id);
       if (!f) return;
       delete f.run;
-      if (o.status === 'done') { f.state = 'done'; delete f.reason; note(f, `Finished a follow-up: ${f.title}`, 'done'); }
+      if (o.status === 'done') { f.state = 'done'; delete f.reason; note(f, `Finished a suggested task: ${f.title}`, 'done'); }
       else {
         f.state = 'failed';
         f.reason = clip(o.error) ?? (o.status === 'cancelled' ? 'The session was stopped.' : 'The session did not finish.');
-        note(f, `Follow-up: ${f.title}`, 'failed', f.reason);
+        note(f, `Suggested task: ${f.title}`, 'failed', f.reason);
       }
       ready.delete(id);
       touch(f.sources.map((s) => s.pr));
@@ -305,8 +304,8 @@ export function createFollowups(d: FollowupDeps): Followups {
 
     start(id) {
       const f = find(id);
-      if (!f) return { ok: false, status: 404, message: 'That follow-up is gone.' };
-      if (f.state !== 'waiting' && f.state !== 'failed') return { ok: false, status: 409, message: `A follow-up that is ${STATE_WORD[f.state].toLowerCase()} cannot start.` };
+      if (!f) return { ok: false, status: 404, message: 'That suggested task is gone.' };
+      if (f.state !== 'waiting' && f.state !== 'failed') return { ok: false, status: 409, message: `A suggested task that is ${STATE_WORD[f.state].toLowerCase()} cannot start.` };
       if (!allowedNow(f)) { f.state = 'not-allowed'; f.reason = 'That repo is not one Reactor works in'; touch(f.sources.map((s) => s.pr)); return { ok: false, status: 403, message: f.reason }; }
       ready.delete(f.id);
       startNow(f, 'owner');
@@ -316,7 +315,7 @@ export function createFollowups(d: FollowupDeps): Followups {
 
     dismiss(id) {
       const f = find(id);
-      if (!f) return { ok: false, status: 404, message: 'That follow-up is gone.' };
+      if (!f) return { ok: false, status: 404, message: 'That suggested task is gone.' };
       if (f.state === 'queued' || f.state === 'running') return { ok: false, status: 409, message: 'It already started.' };
       f.state = 'dismissed'; delete f.reason;
       touch(f.sources.map((s) => s.pr));
@@ -325,8 +324,8 @@ export function createFollowups(d: FollowupDeps): Followups {
 
     edit(id, brief) {
       const f = find(id);
-      if (!f) return { ok: false, status: 404, message: 'That follow-up is gone.' };
-      if (f.state !== 'waiting') return { ok: false, status: 409, message: 'Only a follow-up that waits can change.' };
+      if (!f) return { ok: false, status: 404, message: 'That suggested task is gone.' };
+      if (f.state !== 'waiting') return { ok: false, status: 409, message: 'Only a suggested task that waits can change.' };
       f.brief = brief.trim().slice(0, 4000);
       save();
       d.changed?.();
@@ -342,7 +341,7 @@ export function createFollowups(d: FollowupDeps): Followups {
 
     async startOwn(i) {
       const text = i.text?.trim() ?? '';
-      if (!text) return { ok: false, status: 400, message: 'Write the comment first. It is the brief of the follow-up.' };
+      if (!text) return { ok: false, status: 400, message: 'Write the comment first. It is the brief of the suggested task.' };
       if (!(FOLLOWUP_KINDS as readonly string[]).includes(i.kind)) return { ok: false, status: 400, message: 'Pick pr, issue, or catalyst-fix.' };
       const kind = i.kind as FollowupKind;
       if (!/^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+#\d+$/.test(i.pr)) return { ok: false, status: 400, message: 'That is not a PR.' };
@@ -353,14 +352,14 @@ export function createFollowups(d: FollowupDeps): Followups {
       const id = followupId(i.repo, kind, title);
       const have = match({ id, repo: i.repo, kind, brief: text });
       // A match is shown, never merged away in silence. @req FR:reactor/followups/own.dedupe
-      if (have && !i.anyway) return { ok: false, status: 409, message: 'A follow-up like this exists.', match: fresh(have) };
+      if (have && !i.anyway) return { ok: false, status: 409, message: 'A suggested task like this exists.', match: fresh(have) };
       let open: string | undefined;
       if (!have && !i.anyway) open = await d.openMatch?.(i.repo, id).catch(() => undefined);
       if (open) return { ok: false, status: 409, message: 'An open PR or issue already tracks this.', match: { id, repo: i.repo, kind, title, brief: text, sources: [{ pr: i.pr, origin: 'owner' }], state: 'already-open', reason: open, url: open, at: new Date(now()).toISOString() } };
-      if (have && (have.state === 'queued' || have.state === 'running')) return { ok: false, status: 409, message: 'That follow-up is already running.', match: fresh(have) };
+      if (have && (have.state === 'queued' || have.state === 'running')) return { ok: false, status: 409, message: 'That suggested task is already running.', match: fresh(have) };
       // The comment goes first, with the Reactor prefix. @req FR:reactor/followups/own.post
       if (!d.post) return { ok: false, status: 501, message: 'This version of Reactor cannot post comments.' };
-      try { await d.post(i.pr, `${REACTOR_PREFIX} Starting a follow-up (${kind}) in ${i.repo}.\n\n${text}`); }
+      try { await d.post(i.pr, `${REACTOR_PREFIX} Starting a suggested task (${kind}) in ${i.repo}.\n\n${text}`); }
       catch (e) { return { ok: false, status: 502, message: `The comment was not posted: ${clip(e instanceof Error ? e.message : String(e)) ?? 'GitHub did not answer.'}` }; }
       let f = have && have.id === id ? have : undefined;
       if (!f) { f = { id, repo: i.repo, kind, title, brief: text, sources: [], state: 'waiting', at: new Date(now()).toISOString() }; items.push(f); }
@@ -373,21 +372,21 @@ export function createFollowups(d: FollowupDeps): Followups {
       return { ok: true, followup: fresh(f) };
     },
 
+    /** One info notice for every suggested task that waits; it updates in place and leaves when none waits. @req FR:reactor/followups/list.notice */
     notices() {
-      const names = d.values()['queue.names'];
-      const by = new Map<string, Followup[]>();
-      for (const f of items) {
-        if (f.state !== 'waiting' || !f.noticed) continue;
-        const pr = f.sources[0]?.pr;
-        if (pr) by.set(pr, [...(by.get(pr) ?? []), f]);
-      }
-      return [...by].map(([pr, fs]) => {
-        const other = [...new Set(fs.filter((f) => lc(f.repo) !== lc(repoOf(pr))).map((f) => (lc(f.repo) === lc(catalyst()) ? 'the Catalyst repo' : repoLabel(f.repo, names))))];
-        const n = fs.length;
-        const count = `${n} ${n === 1 ? 'follow-up' : 'follow-ups'}`;
-        const text = other.length ? `${count} in ${other.join(' and ')}.` : `${count} found.`;
-        return { id: `followups:${pr.toLowerCase()}`, at: fs[0]!.at, kind: 'warning' as const, text: prNotice('attention', label(pr), text), details: { explain: `${label(pr)} found ${count} that wait for you. Open the PR details to start or dismiss each one.`, prs: [label(pr)] } };
-      });
+      const waiting = items.filter((f) => f.state === 'waiting' && f.noticed);
+      if (!waiting.length) return [];
+      const n = waiting.length;
+      const prs = [...new Set(waiting.flatMap((f) => (f.sources[0] ? [label(f.sources[0].pr)] : [])))];
+      const at = waiting.map((f) => f.at).sort().at(-1)!;
+      return [{
+        id: 'followups', at, kind: 'info' as const,
+        text: `${n} suggested ${n === 1 ? 'task' : 'tasks'} from AI`,
+        details: { explain: `The AI found ${n} suggested ${n === 1 ? 'task' : 'tasks'} that wait for you. Review them in Focus, or open the list to start or dismiss each one.`, prs },
+        // @req FR:reactor/followups/list.notice.focus @req FR:reactor/followups/list.notice.list
+        action: { label: 'Review in Focus', open: 'focus-suggested' as const },
+        action2: { label: 'Open list', open: 'suggested-list' as const },
+      }];
     },
   };
 }

@@ -48,7 +48,7 @@ const SETTING_NAMES: Record<string, string> = {
   'queue.agent.cpu': 'CPU limit', 'queue.agent.mem': 'Memory limit', 'queue.agent.timeoutMin': 'Run time limit', 'queue.agent.maxRetries': 'Max retries',
   'queue.agent.cloudDir': 'Cloud folder', 'queue.agent.worktreeGB': 'Worktree size limit', 'queue.agent.cloudMax': 'Max cloud sessions', 'queue.agent.cloudTimeoutMin': 'Cloud run time limit', 'queue.agent.runIn': 'Where runs go',
   'queue.agent.model': 'Model', 'queue.agent.effort': 'Effort', 'queue.driver.nearPercent': 'Near-limit percent', 'queue.names': 'Repo names', 'queue.checkouts': 'Checkouts',
-  'queue.poll.runtimeChangePct': 'CI run time change that notifies', 'queue.followups.auto': 'Follow-ups',
+  'queue.poll.runtimeChangePct': 'CI run time change that notifies', 'queue.followups.auto': 'Suggested tasks',
 };
 export const settingName = (key: string): string => SETTING_NAMES[key] ?? key;
 

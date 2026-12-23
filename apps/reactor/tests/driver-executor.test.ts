@@ -610,7 +610,7 @@ describe('context and status in the ui executor', () => {
     expect(out).toEqual({ status: 'done', report: 'Did it', sessionId: 'sess-7654321' });
     expect(c.specs[0]!.resume).toBe('sess-1234567');
     expect(c.specs[0]!.prompt).toMatch(/learned:[\s\S]*Keep X[\s\S]*Earlier[\s\S]*Do Y/);
-    expect(c.specs[0]!.prompt).toMatch(/Decisions, Open threads, and Follow-ups/);
+    expect(c.specs[0]!.prompt).toMatch(/Decisions, Open threads, and Suggested tasks/);
   });
   // @req FR:reactor/sweep-driver/context.resume.fallback
   // @req FR:reactor/sweep-driver/context.resume.lost

@@ -1,6 +1,6 @@
 # Feedback: reactor/board-page
 
-## Follow-ups
+## Suggested tasks
 
 - A next-in-queue line
 - A read count on the loading line

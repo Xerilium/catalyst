@@ -24,8 +24,8 @@ export function groupOfNotice(n: Notice, { key, names }: { key?: string | undefi
   const repo = repoOf(key, id);
   const name = repo ? repoLabel(repo, names) : '';
   const at = (code: string) => (repo ? `${code}:${repo}` : code);
-  if (id === 'breaker') return { group: 'runs.on-hold', groupTitle: 'Runs are on hold' };
-  if (id === 'check') return { group: 'runs.check-failed', groupTitle: 'AI actions cannot run' };
+  if (id === 'breaker') return { group: 'runs.on-hold', groupTitle: 'Auto-sweep is waiting' };
+  if (id === 'check') return { group: 'runs.check-failed', groupTitle: 'AI actions are off' };
   if (id === 'signin') return { group: 'ai.signin', groupTitle: n.text.startsWith('Sign in expired') ? 'Sign in expired' : 'Not signed in' };
   if (id === 'verify:ai') return { group: 'ai.test-failed', groupTitle: 'The AI test failed' };
   if (id.startsWith('setup:')) return { group: at('cloud.setup'), groupTitle: `Cloud setup needed for ${name}` };

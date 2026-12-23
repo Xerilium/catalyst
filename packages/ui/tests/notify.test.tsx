@@ -263,7 +263,7 @@ describe('host notices', () => {
     sync([h('breaker', undefined, 'Resume')]);
     expect(bell()).toHaveAccessibleName('Notifications, 1 unread');
     await user.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Resume' }));
-    expect(run).toHaveBeenCalledWith('breaker');
+    expect(run).toHaveBeenCalledWith('breaker', undefined);
     sync([h('breaker', 'Auto-sweep paused: Boom again.', 'Resume')]);
     await user.click(bell());
     const l = screen.getByRole('dialog', { name: 'Notifications' });
@@ -478,7 +478,7 @@ describe('a blocked Auto-sweep', () => {
     render(<Rig blocked={{ reason: 'Claude Code is not signed in.', actions: [{ label: 'Set up', icon: <span />, run: fix }] }} />);
     say({ text: 'Older.' });
     expect(bell()).toHaveAttribute('data-blocked', 'true');
-    expect(bell()).toHaveAccessibleName(/^Notifications\. Runs are on hold/);
+    expect(bell()).toHaveAccessibleName(/^Notifications\. Auto-sweep is waiting/);
     await user.click(bell());
     const list = screen.getByRole('dialog', { name: 'Notifications' });
     const alert = within(list).getByRole('alert');

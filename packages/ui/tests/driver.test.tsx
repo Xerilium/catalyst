@@ -1193,7 +1193,7 @@ describe("what's using it", () => {
     await waitFor(() => expect(d.s.policy).toMatchObject({ 'queue.driver.nearPercent': '90' }));
     const row = sl.closest('.rx-srow') as HTMLElement;
     await user.click(within(row).getByRole('button', { name: /information/i }));
-    expect(await screen.findByText('Flag the CPU or memory limit is close to its threshold when exceeding this amount of the limit.')).toBeTruthy();
+    expect(await screen.findByText('Reactor warns you when CPU or memory use passes this percent of its limit.')).toBeTruthy();
   });
 });
 
@@ -1915,7 +1915,7 @@ describe('the queue of the host', () => {
     const q = await within(await mon()).findByRole('region', { name: 'Queued for AI' });
     expect(await within(q).findByText('waits for a free session')).toBeTruthy();
     expect(within(q).getAllByRole('columnheader').map((h) => h.textContent)).toContain('Why waiting');
-    expect(q.textContent).toContain('1 running · 5 queued · 1 parked');
+    expect(q.textContent).toContain('1 running · 5 queued · 1 retrying later');
   });
 });
 
@@ -2085,7 +2085,7 @@ describe('the Queue line and one set of totals', () => {
     const d = drive(view({ queue: totals, flyout: { nav: { active: 3, queued: 27 } } } as never));
     await page({ ...d, host: { ...d.host, driverUsage: vi.fn(async () => ({ ok: true, mem: [], cpu: [], servers: { reactor: 0, other: 0 }, sessions: { reactor: 0, other: 0 } })) } as never });
     const q = await within(await screen.findByRole('main', { name: 'Monitoring' })).findByRole('region', { name: 'Queued for AI' });
-    expect(q.textContent).toContain('3 running · 27 queued · 0 parked');
+    expect(q.textContent).toContain('3 running · 27 queued · 0 retrying later');
   });
   /** @req FR:reactor/sweep-driver/gauge.popover.servers.open */
   it('opens Monitoring at the Activity tab from the Servers section', async () => {
@@ -2141,7 +2141,7 @@ describe('the counts of Queued for AI', () => {
     const items = (await screen.findAllByRole('menuitem')).map((i) => i.textContent);
     expect(items[items.length - 1]).toBe('Rebuild queue');
     await user.click(await screen.findByRole('menuitem', { name: 'Rebuild queue' }));
-    await waitFor(() => expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ detail: 'Clears parked and handled marks and re-reads every PR once. Requests and runs are kept.' })));
+    await waitFor(() => expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ detail: 'Forgets which PRs Reactor stopped retrying, and reads every PR from GitHub once. Requests and runs stay.' })));
     await waitFor(() => expect(rebuild).toHaveBeenCalled());
   });
   /** @req FR:reactor/board-page/open.groups.pending.counts */

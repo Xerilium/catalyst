@@ -9,7 +9,8 @@ import type { ChatError } from './types';
 export function plainError(e: unknown): ChatError {
   const s = e instanceof Error ? `${e.message} ${(e as { code?: string }).code ?? ''}` : String(e);
   if (/not logged in|\/login|invalid api key|authentication|unauthorized|\b401\b/i.test(s)) return { text: 'Claude Code is not signed in.', next: 'Sign in to Claude Code' };
-  if (/ENOENT|not installed|executable not found/i.test(s)) return { text: 'Claude Code is not installed.', next: 'Open monitoring' };
-  if (/usage limit|rate.?limit|overloaded|\b529\b|no capacity/i.test(s)) return { text: 'Claude cannot take this message right now.', next: 'Try again' };
-  return { text: 'The agent stopped before it finished.', next: 'Try again' };
+  if (/ENOENT|not installed|executable not found/i.test(s)) return { text: 'Claude Code is not installed. Install it, then try again.', next: 'Try again' };
+  if (/usage limit/i.test(s)) return { text: 'Your Claude usage limit is reached. Try again after it resets.', next: 'Try again' };
+  if (/rate.?limit|overloaded|\b529\b|no capacity/i.test(s)) return { text: 'Claude is busy. Try again in a minute.', next: 'Try again' };
+  return { text: 'The AI stopped, and Reactor does not know why. Try again.', next: 'Try again' };
 }

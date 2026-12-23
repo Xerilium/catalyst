@@ -20,7 +20,7 @@ import type { Run } from '../src/host/driver/types';
 const work = (over: Partial<Work> = {}): Work => ({ id: 'q1', key: 'o/r#7', kind: 'review', repoClass: 'catalyst', command: '/catalyst:pr-review 7', at: '2026-12-17T10:00:00Z', ...over });
 const START_OUT = 'Created cloud session: Review PR 7\nView: https://claude.ai/code/session_01ABC?from=cli&m=0\nResume with: claude --teleport session_01ABC\n';
 const AUTH_OK = JSON.stringify({ loggedIn: true, authMethod: 'claude.ai' });
-const comment = (runId: string) => `${CONTEXT_MARKER}\n⚛️ [Catalyst][Reactor] Reactor context\n## Decisions\n- none\n## Last report\nReviewed the PR. Two nits.\n## Follow-ups\n- fix nits\n${runLine(runId)}`;
+const comment = (runId: string) => `${CONTEXT_MARKER}\n⚛️ [Catalyst][Reactor] Reactor context\n## Decisions\n- none\n## Last report\nReviewed the PR. Two nits.\n## Suggested tasks\n- fix nits\n${runLine(runId)}`;
 
 /** A scripted `gh` and `git`, and a fake pseudo terminal for `claude`. Each call is kept; no real command starts. */
 function fakeExec(o: { pr?: { code: number; out: string }; clone?: number; cloneOut?: string; start?: { code: number; out: string }; polls?: string[]; list?: Record<string, string>; stray?: string } = {}) {
@@ -550,7 +550,7 @@ describe('Catalyst in the cloud', () => {
   it('ends a run that could not load Catalyst as failed, with the fix and no retry', async () => {
     expect(catalystFix('o/r', 'All good.')).toBeUndefined();
     expect(catalystFix('o/r', 'Catalyst did not load: npm 403.')).toBe('Catalyst did not load in the cloud: npm 403. Add Catalyst to the dev dependencies of o/r, or let the cloud environment reach registry.npmjs.org.');
-    const body = `${CONTEXT_MARKER}\n## Last report\nCatalyst did not load: npm 403\n## Follow-ups\n- none\n${runLine('run9')}`;
+    const body = `${CONTEXT_MARKER}\n## Last report\nCatalyst did not load: npm 403\n## Suggested tasks\n- none\n${runLine('run9')}`;
     const r = cloudRig({ polls: [body] });
     expect(await r.ex.run(work(), r.ctx())).toMatchObject({ status: 'failed', error: expect.stringMatching(/^Catalyst did not load in the cloud: npm 403\./), noRetry: true });
   });

@@ -1,6 +1,6 @@
 # Feedback: reactor/sweep-driver
 
-## Follow-ups
+## Suggested tasks
 
 - A Catalyst-side PR context standard: the `<!-- reactor-context -->` comment, with its sections, written by `/catalyst:pr-sweep` and the other PR commands
   - **Why**: Then a session with no Reactor reads and writes the same context.

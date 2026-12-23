@@ -101,7 +101,7 @@ describe('notice details payload', () => {
     const user = userEvent.setup();
     const writeText = vi.fn(async () => undefined);
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
-    const h = hostOf([detail(9, { text: '⚠️ FH 9: Rebase failed.', output: undefined, details: { explain: 'Reactor could not rebase FH 9.', step: 'Write /Users/me/.claude/x.md', cause: 'The step is not allowed.', tried: 'Reactor asked the doctor.', runLog: true, choices: [{ label: 'Let the AI do it by hand', path: '/api/driver/notices/x/retry' }] } })]);
+    const h = hostOf([detail(9, { text: 'FH 9: Rebase failed.', output: undefined, details: { explain: 'Reactor could not rebase FH 9.', step: 'Write /Users/me/.claude/x.md', cause: 'The step is not allowed.', tried: 'Reactor asked the doctor.', runLog: true, choices: [{ label: 'Let the AI do it by hand', path: '/api/driver/notices/x/retry' }] } })]);
     const post = vi.fn(async () => undefined);
     const close = vi.fn();
     render(<NoticeDetails host={h.host} ids={['status:o/r#9']} onClose={close} now={NOW} post={post} />);
