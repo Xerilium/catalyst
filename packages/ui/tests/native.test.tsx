@@ -169,7 +169,7 @@ describe('scope rail', () => {
     expect(pinGlyph('v1.12')).toBe('1.12');
     expect(pinGlyph('Q3 Launch')).toBe('QL');
     expect(pinGlyph('GA')).toBe('GA');
-    expect(css).toMatch(/\.rx-pw:hover \.rx-px, \.rx-pw:focus-within \.rx-px/);
+    expect(css).toMatch(/\.rx-pw:hover \.rx-px, \.rx-pw:has\(:focus-visible\) \.rx-px/);
   });
   /** @req FR:reactor/board-page/filter.needs.state */
   it('sets aria-pressed on Needs me, filters to its groups, and names the scope in the title with a clear button', async () => {

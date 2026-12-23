@@ -104,7 +104,7 @@ export function pinGlyph(name: string): string {
  */
 export const closedPins = (rows: QueueRow[], pins: string[]): string[] => pins.filter((k) => rows.some((r) => r.detail?.milestone?.name === k && r.detail.milestone.closed));
 
-interface Item { key: string; label: string; count?: number; needs?: number; glyph: ReactNode; on: boolean; partial?: boolean; zero?: boolean; tip: string; onClick: (e: MouseEvent) => void; onMore?: () => void; flyout?: boolean; gear?: boolean; /** A pinned milestone: the glyph is text, and the tile can drop its pin. */ pin?: { remove: () => void } }
+interface Item { key: string; label: string; count?: number; needs?: number; glyph: ReactNode; on: boolean; partial?: boolean; zero?: boolean; tip: string; onClick: (e: MouseEvent) => void; onMore?: () => void; /** Adds or removes the tile in a multi-selection: Space. @req FR:reactor/board-page/filter.scope.select */ onMulti?: () => void; flyout?: boolean; gear?: boolean; /** A pinned milestone: the glyph is text, and the tile can drop its pin. */ pin?: { remove: () => void } }
 
 /** The count pill of a tile: the real number, `12k` only above 9,999. @req FR:reactor/board-page/filter.scope.tile */
 export const countText = (n: number): string => (n > 9999 ? `${Math.floor(n / 1000)}k` : String(n));
@@ -165,10 +165,16 @@ export function Rail({ tray, disabled, pins = [], onPins, settingsOn, capacity, 
     else onMilestones(toggle(sel.milestones, key));
   };
 
+  /** Adds the collection to the selection, or removes it. */
+  const multi = (p: CollectionTile) => {
+    const names = p.repos.map((r) => r.repo);
+    const all = names.every((r) => sel.repos.includes(r));
+    onRepos(all ? sel.repos.filter((r) => !names.includes(r)) : [...new Set([...sel.repos, ...names])]);
+  };
   const collection = (p: CollectionTile, e: MouseEvent) => {
     const names = p.repos.map((r) => r.repo);
     const all = names.every((r) => sel.repos.includes(r));
-    if (e.metaKey || e.ctrlKey || e.shiftKey) onRepos(all ? sel.repos.filter((r) => !names.includes(r)) : [...new Set([...sel.repos, ...names])]);
+    if (e.metaKey || e.ctrlKey || e.shiftKey) multi(p);
     else onRepos(all && sel.repos.length === names.length ? [] : names);
   };
   const collectionItems: Item[] = tiles.map((p) => {
@@ -176,7 +182,7 @@ export function Rail({ tray, disabled, pins = [], onPins, settingsOn, capacity, 
     const picked = names.filter((r) => sel.repos.includes(r)).length;
     return {
       key: `p:${p.name}`, label: p.name, count: p.count, needs: p.needs, glyph: <RepoIcon value={p.icon ?? DEFAULT_COLLECTION_ICON} />, on: names.length > 0 && picked === names.length, partial: picked > 0 && picked < names.length, zero: p.count === 0,
-      tip: t('railCollectionTip', { name: p.name, needs: p.needs, open: p.count }), onClick: (e) => collection(p, e), onMore: () => setFly(fly === p.name ? null : p.name), flyout: true,
+      tip: t('railCollectionTip', { name: p.name, needs: p.needs, open: p.count }), onClick: (e) => collection(p, e), onMore: () => setFly(fly === p.name ? null : p.name), onMulti: () => multi(p), flyout: true,
     };
   });
   const lensItem: Item[] = lens ? [{ key: 'lens', label: S.railNeeds, count: lens.count, needs: lens.count, glyph: <PersonAlert20Regular />, on: lens.on, zero: lens.count === 0, tip: `${S.needsMeTip}\n${t('navTipNeeds', { n: lens.count })}`, onClick: () => lens.onChange(!lens.on) }] : [];
@@ -194,6 +200,7 @@ export function Rail({ tray, disabled, pins = [], onPins, settingsOn, capacity, 
   const focusAt = (i: number) => { const el = document.querySelectorAll<HTMLButtonElement>('.rx-rail [data-tile]')[Math.max(0, i)]; el?.focus(); };
   const tileKey = (e: KeyboardEvent, i: number, it: Item) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const n = document.querySelectorAll('.rx-rail [data-tile]').length; focusAt(Math.min(n - 1, Math.max(0, i + (e.key === 'ArrowDown' ? 1 : -1)))); }
+    else if (e.key === ' ' && it.onMulti) { e.preventDefault(); it.onMulti(); }
     else if (e.key === 'ArrowRight' && it.onMore) { e.preventDefault(); it.onMore(); }
   };
   /** One nav item in a Fluent tooltip to its right, with its name and count. @req FR:reactor/board-page/filter.scope.tip */
@@ -202,7 +209,8 @@ export function Rail({ tray, disabled, pins = [], onPins, settingsOn, capacity, 
     <Tooltip key={it.key} relationship="description" positioning="after" withArrow content={it.tip}>
       <button type="button" data-tile data-gear={it.gear || undefined} ref={(el) => { anchors.current.set(it.key, el); }} className="rx-tile" aria-pressed={it.on} data-partial={it.partial || undefined} data-zero={it.zero || undefined}
         aria-label={`${it.label}${it.count !== undefined ? ` ${it.count}` : ''}`} tabIndex={i === 0 ? 0 : -1} inert={(disabled && !it.gear) || undefined}
-        onClick={(e) => it.onClick(e)} onContextMenu={(e) => { if (it.onMore) { e.preventDefault(); it.onMore(); } }} onKeyDown={(e) => { if (it.pin && (e.key === 'Delete' || e.key === 'Backspace')) { e.preventDefault(); const next = e.currentTarget.closest('.rx-pw')?.nextElementSibling?.querySelector<HTMLButtonElement>('[data-tile]') ?? e.currentTarget.closest('.rx-pw')?.previousElementSibling?.querySelector<HTMLButtonElement>('[data-tile]'); it.pin.remove(); next?.focus(); } else tileKey(e, i, it); }}>
+        onClick={(e) => it.onClick(e)} onContextMenu={(e) => { if (it.onMore) { e.preventDefault(); it.onMore(); } }} onKeyDown={(e) => { if (it.pin && (e.key === 'Delete' || e.key === 'Backspace')) { e.preventDefault(); const next = e.currentTarget.closest('.rx-pw')?.nextElementSibling?.querySelector<HTMLButtonElement>('[data-tile]') ?? e.currentTarget.closest('.rx-pw')?.previousElementSibling?.querySelector<HTMLButtonElement>('[data-tile]'); it.pin.remove(); next?.focus(); } else tileKey(e, i, it); }}
+        onKeyUp={(e) => { if (e.key === ' ' && it.onMulti) e.preventDefault(); }}>
         <span className="rx-tg">{it.glyph}</span><span className="rx-tl">{it.label}</span>
         {it.count !== undefined && <span className="rx-tc" data-needs={(it.needs ?? 0) > 0 || undefined} data-empty={it.count === 0 || undefined} aria-hidden>{countText(it.count)}</span>}
       </button>
