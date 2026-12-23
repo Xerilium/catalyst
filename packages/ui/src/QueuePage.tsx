@@ -27,7 +27,7 @@ import { DecisionsProvider } from './decisionPanel';
 import { InterviewContext, type InterviewItem } from './interview';
 import { isNeedsMe } from '@xerilium/catalyst-queue/schema';
 import { FocusView } from './focus/FocusView';
-import { focusQueue, resumeFocus } from '@xerilium/catalyst-queue/focus';
+import { focusQueue, resumeFocus, waitsOnOwner } from '@xerilium/catalyst-queue/focus';
 import { AI_KINDS, AiGateContext, ParkedContext, parkedMap, rowChoices, type AiGate, BoardColumn, BoardRow, GroupSection, hasDetails, isWipGroup, isWipStale, type Open, type SavedFor, type SelectProps } from './rows';
 import { usePane, type StripData } from './paneDock';
 import { S, ageText, actionName, flatTitle, groupTitle, limitText, shownText, snoozedTitle, stepText, t } from './strings';
@@ -421,6 +421,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const groups = groupRows(shown, needsMe);
   /** The rows Focus walks: the board selection with the Needs me lens off, then the group or PRs the owner picked. @req FR:reactor/focus/queue.scope */
   const focusRows = (f: NonNullable<typeof focus> | undefined) => {
+    if (f?.all) return boardRows;
     const base = visible(boardRows, { ...sel, needs: false });
     if (f?.keys) return base.filter((r) => f.keys!.some((k) => keyOf(r).toLowerCase() === k.toLowerCase()));
     if (f?.group) return groupRows(base, false).find((g) => g.id === f.group)?.rows ?? [];
@@ -428,10 +429,20 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     return base;
   };
   const focusCount = useMemo(() => focusQueue(focusRows(undefined), { now: now() }).length, [boardRows, ps.repos, ps.milestones, search]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** The Focus button counts the current filter; the menu also offers every repo. @req FR:reactor/focus/enter.button.menu */
+  const focusAll = useMemo(() => focusQueue(boardRows, { now: now() }).length, [boardRows]); // eslint-disable-line react-hooks/exhaustive-deps
+  const filterOn = (ps.repos ?? []).length > 0 || (ps.milestones ?? []).length > 0 || !!search.trim();
+  const viewLine = (() => {
+    const repos = (ps.repos ?? []).map(repoName);
+    const parts = [repos.length === 0 ? S.focusEveryRepo : repos.length <= 2 ? repos.join(', ') : t('focusRepos', { n: repos.length }), ...((ps.milestones ?? []).length ? [(ps.milestones ?? []).join(', ')] : []), ...(search.trim() ? [`“${search.trim()}”`] : [])];
+    return parts.join(' · ');
+  })();
   const startFocus = (f: NonNullable<typeof focus> = {}) => { setFocus(f); };
   /** Leaves Focus and keeps the walkthrough for a return, with the focus on the row of the last card. @req FR:reactor/focus/enter.exit */
+  const focusPane = useRef(false);
   const leaveFocus = (last?: QueueRow) => {
     setFocus(undefined);
+    focusPane.current = false;
     const kept = psRef.current.focus;
     if (kept?.on) patch({ focus: { ...kept, on: false } });
     if (last) focusPr(rowKey(last));
@@ -765,6 +776,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       searchLabel={settingsOpen ? S.settingsSearchLabel : S.searchLabel} searchPlaceholder={settingsOpen ? S.settingsSearch : S.search}
       menu={openMenu} back={settingsOpen ? closeSettings : monitoringOpen ? closeMonitoring : undefined} heading={monitoringOpen && !settingsOpen ? S.monTitle : undefined} noSearch={monitoringOpen && !settingsOpen} filters={list && list.rows.length > 0 && !railOn && rail.fits ? () => rail.toggle({}) : undefined}
       rail={list && list.rows.length > 0 ? railState : undefined}
+      focus={list && list.rows.length > 0 ? { count: focusCount, viewLine, ...(filterOn ? { all: { count: focusAll, line: S.focusAllLine } } : {}), onView: () => startFocus(), onAll: () => startFocus({ all: true }) } : undefined}
       refresh={list ? { onClick: () => void refresh(), onAll: driver?.view ? () => void driver.sweepNow() : undefined, busy: refreshing, tip: t('refreshTip', { age: ageText(ageMs), time: at }), note, panel: refreshPanel, stale: ageMs > STALE_MS ? t('staleAge', { age: ageText(ageMs) }) : undefined, age: t('staleAge', { age: ageText(ageMs) }) } : undefined}
       pane={host.pane ? { on: pane.isOpen, toggle: pane.toggle } : undefined} tray={toolsInRail ? undefined : <NotifyTray place="top" blocked={hostUi.blocked} />}
       tools={toolsInRail ? undefined : { sweep: capacity && <CapacityGauge place="top" driver={capacity.driver} rows={all} monitoringOn={capacity.monitoringOn} onMonitoring={capacity.onMonitoring} onCloseMonitoring={capacity.onCloseMonitoring} onSettings={openSettings} onSweepSettings={capacity.onSweepSettings} onFocusPr={capacity.onFocusPr} />, onChat: host.chat ? () => setChatTarget('reactor') : undefined, onFeedback: host.createIssue ? () => setFeedback(true) : undefined, onSettings: openSettings ? (settingsOpen ? closeSettings : openSettings) : undefined, settingsOn: settingsOpen }} {...extra} />
@@ -806,8 +818,8 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
           );
         })}{all.filter(isFollowupRow).map((r) => <FollowupRowItem key={r.followup.id} row={r} open={open} />)}</>;
   // Queued for AI holds real subgroups, each collapsible like the others. @req FR:reactor/board-page/open.groups.pending.subs
-  /** The one primary action of a group header: Answer next, or Review next. @req FR:reactor/board-page/cta.group */
-  const nextCta = (g: { id: GroupId; rows: QueueRow[] }) => (g.id === 'decision' && g.rows.some(askOpen)) || g.id === 'review' ? <Button size="small" appearance="primary" className="rx-next-cta" onClick={() => startFocus({ group: g.id })}>{g.id === 'decision' ? S.answerNext : S.reviewNext}</Button> : undefined;
+  /** The Focus icon of a group header: the count of cards it walks, for the tooltip. @req FR:reactor/focus/enter.group.tip */
+  const focusN = (rows: QueueRow[]) => rows.filter(waitsOnOwner).length;
   const queuedGroup = (g: { id: GroupId; rows: QueueRow[] }, title?: string, sub?: boolean) => QUEUED_SUBS.filter((s) => g.rows.some((r) => (r.detail?.queued?.sub ?? 'update') === s)).length < 2 ? (
     // One kind alone shows flat, with no sub-group header. @req FR:reactor/board-page/open.groups.sub.rule
     <GroupSection key={g.id} id={g.id} sub={sub} title={title} count={queuedCount(g.rows.length)} isOpen={isOpen(ps.open ?? {}, g.id, layout)}
@@ -832,7 +844,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   // Needs decision splits by kind when two or more kinds have rows, else it stays flat. @req FR:reactor/board-page/open.groups.decision.subs
   const decisionGroup = (g: { id: GroupId; rows: QueueRow[] }, title: string | undefined, sub: boolean | undefined, subs: { id: string; rows: QueueRow[] }[]) => (
     <GroupSection key={g.id} id={g.id} parent={!sub} sub={sub} title={title} count={g.rows.length} isOpen={isOpen(ps.open ?? {}, g.id, layout)}
-      action={nextCta(g)} onFocus={() => startFocus({ group: g.id })}
+      onFocus={() => startFocus({ group: g.id })} focusN={focusN(g.rows)}
       onToggle={() => navPatch({ open: { ...ps.open, [g.id]: !isOpen(ps.open ?? {}, g.id, layout) } })}>
       {subs.map((s) => {
         const id = `decision-${s.id}` as GroupId;
@@ -842,7 +854,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     </GroupSection>
   );
   const group = (g: { id: GroupId; rows: QueueRow[] }, title?: string, sub?: boolean) => g.id === 'pending' ? queuedGroup(g, title, sub) : g.id === 'decision' && subgroups(g.rows, DECISION_SUBS, decisionKind) ? decisionGroup(g, title, sub, subgroups(g.rows, DECISION_SUBS, decisionKind)!) : (
-    <GroupSection key={g.id} id={g.id} action={nextCta(g)} onFocus={isNeedsMe(g.id) ? () => startFocus({ group: g.id }) : undefined} title={g.id === 'snoozed' ? snoozedTitle(g.rows.map((r) => r.detail?.snoozedUntil)) : title} sub={sub} count={g.rows.length} note={staleNote(g)} isOpen={isOpen(ps.open ?? {}, g.id, layout)}
+    <GroupSection key={g.id} id={g.id} onFocus={isNeedsMe(g.id) ? () => startFocus({ group: g.id }) : undefined} focusN={focusN(g.rows)} title={g.id === 'snoozed' ? snoozedTitle(g.rows.map((r) => r.detail?.snoozedUntil)) : title} sub={sub} count={g.rows.length} note={staleNote(g)} isOpen={isOpen(ps.open ?? {}, g.id, layout)}
       onToggle={() => navPatch({ open: { ...ps.open, [g.id]: !isOpen(ps.open ?? {}, g.id, layout) } })}>
       {rowsOf(g.id, g.rows)}
     </GroupSection>
@@ -854,18 +866,14 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       {state.list.limitedUntil && <LimitBanner until={state.list.limitedUntil} />}
       <QuitPin driver={driver} host={host} />
       <Banners banners={banners} open={open} />
-      {focus ? <FocusView key={JSON.stringify(focus)} rows={focusRows(focus)} now={now()} {...(focus.group ? { scope: flatTitle(focus.group) } : focus.parent ? { scope: groupTitle(focus.parent as ParentId) } : focus.keys ? { scope: t('focusKeys', { n: focus.keys.length }) } : {})} {...(Object.keys(focus).length ? { scopeOf: focus } : {})} {...(resumeFocus(ps.focus, focus, now()) ? { saved: resumeFocus(ps.focus, focus, now()) } : {})} mode={ps.focus?.mode} boxMinutes={ps.focus?.boxMinutes} onSave={(k) => patch({ focus: k })} item={itemOf} open={open} act={(row, kind) => (isFollowupRow(row) ? undefined : act(row, kind))} onShow={(r) => { if (r?.url && host.pane) host.open(r.url); }} onExit={leaveFocus} onClearScope={() => setFocus({})} onRestate={host.setComment ? (r) => { setComment(rowKey(r), S.restateComment, r); void act(r, 'assist'); } : undefined} />
+      {focus ? <FocusView key={JSON.stringify(focus)} rows={focusRows(focus)} now={now()} {...(focus.all ? { scope: S.focusAllScope } : focus.group ? { scope: groupTitle(focus.group) } : focus.parent ? { scope: groupTitle(focus.parent as ParentId) } : focus.keys ? { scope: t('focusKeys', { n: focus.keys.length }) } : {})} {...(Object.keys(focus).length ? { scopeOf: focus } : {})} {...(resumeFocus(ps.focus, focus, now()) ? { saved: resumeFocus(ps.focus, focus, now()) } : {})} mode={ps.focus?.mode} boxMinutes={ps.focus?.boxMinutes} onSave={(k) => patch({ focus: k })} item={itemOf} open={open} act={(row, kind) => (isFollowupRow(row) ? undefined : act(row, kind))} onShow={(r) => { if (!r?.url || !host.pane) return; if (!focusPane.current) { focusPane.current = true; pane.openUrl(r.url); } else if (pane.isOpen) host.open(r.url); }} agent={host.focus} onExit={leaveFocus} onClearScope={() => setFocus({})} onRestate={host.setComment ? (r) => { setComment(rowKey(r), S.restateComment, r); void act(r, 'assist'); } : undefined} />
       : all.length === 0 ? <><EmptyNote first={first} onRefresh={() => void refresh()} onSettings={openSettings} /><OwnNote status={status} onSettings={openSettings} /></> : (
         <>
-          <div className="rx-fbar">
-            <Button appearance="primary" className="rx-focus-btn" disabled={focusCount === 0} title={focusCount === 0 ? S.focusNothing : undefined} aria-keyshortcuts="f" onClick={() => startFocus()}>{S.focusBtn}{focusCount > 0 && <span className="rx-gc">{focusCount}</span>}</Button>
-            {focusCount === 0 && <span className="rx-note">{S.focusNothing}</span>}
-          </div>
           <div className="rx-groups">
             {groups.length === 0 && <NoMatch sel={sel} needsMe={needsMe} onNeedsMe={(on) => navPatch({ act: on })} onRepos={(repos) => navPatch({ repos })} onMilestones={(milestones) => navPatch({ milestones })} onSearch={setSearch} onClear={clearAll} />}
             {layout === 'flat' ? groups.map((g) => group(g, flatTitle(g.id))) : layers(groups).map((l) => (l.parent
               ? (
-                <GroupSection key={l.id} id={l.id} parent needs={l.needs} count={l.count} onFocus={l.needs ? () => startFocus({ parent: l.id }) : undefined} isOpen={isOpen(ps.open ?? {}, l.id, layout)} onToggle={() => navPatch({ open: { ...ps.open, [l.id]: !isOpen(ps.open ?? {}, l.id, layout) } })}>
+                <GroupSection key={l.id} id={l.id} parent needs={l.needs} count={l.count} onFocus={l.needs ? () => startFocus({ parent: l.id }) : undefined} focusN={focusN(l.groups.flatMap((k) => k.rows))} isOpen={isOpen(ps.open ?? {}, l.id, layout)} onToggle={() => navPatch({ open: { ...ps.open, [l.id]: !isOpen(ps.open ?? {}, l.id, layout) } })}>
                   {l.groups.map((g) => group(g, undefined, true))}
                 </GroupSection>
               ) : group(l)))}

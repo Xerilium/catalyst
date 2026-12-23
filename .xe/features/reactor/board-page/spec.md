@@ -345,7 +345,11 @@ Project Maintainer needs each Needs decision row to show one clear action so tha
   > - @req FR:reactor/followups/list.start
   > - @req FR:reactor/followups/list.dismiss
   - **FR:cta.details.same** (P1): The details and the strip MUST run each action with the same effect as before
-- **FR:cta.group** (P1): Page MUST show one primary button in the header of Needs decision, `Answer next`, and in the header of Needs review, `Review next`, each starting Focus on its group, and MUST show the row button `Answer` only on hover, focus, or selection of the row
+- **FR:cta.group** (P1): Page MUST show the row button `Answer` only on hover, focus, or selection of the row
+  - **FR:cta.group.none** (P1): Page MUST NOT show a text button in a group header, as the Focus icon starts Focus on the group
+    > - @req FR:reactor/focus/enter.group.text
+- **FR:cta.split** (P1): Page MUST show the Focus split button in the command bar, next to `Refresh list`
+  > - @req FR:reactor/focus/enter.button.place
 - **FR:cta.clutter** (P2): Page MUST show no more than one button and the action select in a row of the group
 
 ### FR:read: Read a PR beside the board
