@@ -15,7 +15,6 @@ const bridge = {
   confirm: (options: { message: string; detail?: string; confirm: string; cancel: string }): Promise<boolean> => ipcRenderer.invoke('reactor:confirm', options),
   pickFolder: (): Promise<string | null> => ipcRenderer.invoke('reactor:pick-folder'),
   setTheme: (theme: 'system' | 'light' | 'dark') => ipcRenderer.invoke('reactor:theme', theme),
-  menu: () => ipcRenderer.invoke('reactor:menu'),
   fullscreen: (): Promise<boolean> => ipcRenderer.invoke('reactor:fullscreen'),
   onFullscreen: (listener: (on: boolean) => void) => {
     const on = (_e: unknown, value: boolean) => listener(value);
