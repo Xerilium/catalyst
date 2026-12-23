@@ -195,6 +195,8 @@ export interface QueueHost {
   clearFailedRuns?(): Promise<number>;
   /** Stops one run; with `save`, it saves the work of the session first, when the session reports `canSaveStop`. @req FR:reactor/sweep-driver/registry.@http.stop @req FR:reactor/sweep-driver/monitor.procs.stop */
   stopRun?(id: string, opts?: { save?: boolean }): Promise<void>;
+  /** Stops a server that Reactor started; a refusal answers `ok: false` with the reason. @req FR:reactor/sweep-driver/servers.stop */
+  stopServer?(pid: number): Promise<{ ok: boolean; reason?: string }>;
   /** Calls `fn` when a run or the capacity changed. Returns the unsubscribe. @req FR:reactor/sweep-driver/registry.@http.events */
   onRuns?(fn: () => void): () => void;
   /** Whether cloud runs can set a model and effort; `cloud: false` turns those controls off for cloud runs. @req FR:reactor/sweep-driver/settings.card.model.cloud */

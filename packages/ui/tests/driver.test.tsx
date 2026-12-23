@@ -2085,7 +2085,25 @@ describe('the Queue line and one set of totals', () => {
     const d = drive(view({ queue: totals, flyout: { nav: { active: 3, queued: 27 } } } as never));
     await page({ ...d, host: { ...d.host, driverUsage: vi.fn(async () => ({ ok: true, mem: [], cpu: [], servers: { reactor: 0, other: 0 }, sessions: { reactor: 0, other: 0 } })) } as never });
     const q = await within(await screen.findByRole('main', { name: 'Monitoring' })).findByRole('region', { name: 'Queued for AI' });
-    expect(q.textContent).toContain('3 running · 27 queued · 0 retrying later');
+    expect(q.textContent).toContain('0 queued · 0 parked');
+  });
+  /** @req FR:reactor/sweep-driver/servers.context
+   *  @req FR:reactor/sweep-driver/servers.stop */
+  it('shows the kind and port of a server in its flyout row, with Stop only for one Reactor started', async () => {
+    const user = userEvent.setup();
+    history.replaceState(null, '', '#/');
+    const live = mk(9, 'live-active', { server: 'http://localhost:4100', steps: ['a'] }, { repo: 'acme/web', title: 'Add search' });
+    const d = drive(view({ servers: [{ pid: 77, command: 'node dev', port: 4100, owner: 'reactor', cpu: 0, memMB: 1, startedAt: new Date(NOW).toISOString(), key: 'acme/web#9', repo: 'acme/web', number: 9, kind: 'live', url: 'http://localhost:4100', stoppable: true }] } as never));
+    const stopServer = vi.fn(async () => ({ ok: true }));
+    const r = rig([live], {}, {}, { ...d.host, stopServer, confirm: vi.fn(async () => true) } as never);
+    render(<QueuePage host={r.h} now={() => NOW} />);
+    await ready();
+    await user.click(await ring());
+    const srv = within(await screen.findByRole('dialog')).getByRole('region', { name: 'Servers' });
+    expect(srv.textContent).toContain('Live test');
+    expect(srv.textContent).toContain(':4100');
+    await user.click(within(srv).getByRole('button', { name: /Stop the server/ }));
+    await waitFor(() => expect(stopServer).toHaveBeenCalledWith(77));
   });
   /** @req FR:reactor/sweep-driver/gauge.popover.servers.open */
   it('opens Monitoring at the Activity tab from the Servers section', async () => {

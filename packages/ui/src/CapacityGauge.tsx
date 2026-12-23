@@ -14,7 +14,8 @@ import type { QueueRow } from '@xerilium/catalyst-queue/schema';
 import { AUTO_MIN_DEFAULT } from '@xerilium/catalyst-queue/settings';
 import { repoName } from './board';
 import { serverOf } from './rows';
-import type { Driver } from './driver';
+import type { Driver, Server } from './driver';
+import { StopServer, serverKind } from './serverContext';
 import { Pop } from './pop';
 import { ErrorFlyout } from './errorReport';
 import { linkOpen } from './links';
@@ -319,7 +320,7 @@ function SweepStatus({ run, sweeping, now }: { run?: NonNullable<DriverView['fly
 }
 
 /** One running test server: the friendly repo, the PR, the title, the tests, and the link to it. @req FR:reactor/sweep-driver/gauge.popover.servers */
-function Servers({ list, onOpen, onMonitoring }: { list: LiveServer[]; onOpen: (r: LiveServer, options?: { external?: boolean }) => void; /** Opens Monitoring at the Activity tab. */ onMonitoring: () => void }) {
+function Servers({ list, ctx, driver, onOpen, onMonitoring }: { /** The host server of each PR, for its kind, address, and Stop. @req FR:reactor/sweep-driver/servers.context */ ctx: Map<string, Server>; driver: Driver; list: LiveServer[]; onOpen: (r: LiveServer, options?: { external?: boolean }) => void; /** Opens Monitoring at the Activity tab. */ onMonitoring: () => void }) {
   if (list.length === 0) return null;
   return (
     <section className="rx-sesb rx-srvs" aria-label={S.capServers} onClick={(e) => { if (!(e.target as Element).closest("a, button")) onMonitoring(); }}>
@@ -332,7 +333,8 @@ function Servers({ list, onOpen, onMonitoring }: { list: LiveServer[]; onOpen: (
               {r.url && r.number ? <Link href={r.url} {...linkOpen(r.url, (_u, o) => onOpen(r, o))}>{r.number}</Link> : r.number ? r.number : null}
               {r.number && r.title ? `: ${r.title}` : ''}
             </span>
-            <span className="rx-m rx-srvn">{r.tests ? (r.tests === 1 ? S.capTestsOne : t('capTests', { n: r.tests })) : ''}</span>
+            <span className="rx-m rx-srvn">{r.tests ? (r.tests === 1 ? S.capTestsOne : t('capTests', { n: r.tests })) : ''}{(() => { const h = ctx.get(r.key.toLowerCase()); return h ? <> {serverKind(h)}{h.port !== undefined ? ` :${h.port}` : ''}</> : null; })()}</span>
+            {(() => { const h = ctx.get(r.key.toLowerCase()); return h ? <StopServer s={h} driver={driver} /> : null; })()}
             <Button className="rx-srvc" size="small" appearance="subtle" icon={<ChevronRight20Regular />} aria-label={S.capOpenServers} onClick={(e) => { e.stopPropagation(); onMonitoring(); }} />
           </li>
         ))}
@@ -501,7 +503,7 @@ export function CapacityGauge({ place = 'rail', driver, rows = [], monitoringOn,
                   {quotaOpen && <ErrorFlyout open onClose={() => setQuotaOpen(false)} title={S.sQuotaTitle} what={S.sQuotaTitle}><p>{view.quota?.detail}</p></ErrorFlyout>}
                   {checks.length === 0 && <SweepStatus run={view.flyout?.sweepRun} sweeping={driver.sweeping} now={driver.now()} />}
                   {checks.length > 0 && <Group title={S.capChecks} figure={t('capNOfMax', { n: view.flyout?.quick?.running ?? checks.length, max: Math.max(checks.length, view.flyout?.quick?.queued ?? view.checksQueued ?? 0) })} runs={checks} onOpen={openPr} />}
-                  <Servers list={servers} onOpen={openServer} onMonitoring={() => toMonitoring('activity')} />
+                  <Servers list={servers} ctx={new Map((view.servers ?? []).filter((x) => x.key).map((x) => [x.key!.toLowerCase(), x] as const))} driver={driver} onOpen={openServer} onMonitoring={() => toMonitoring('activity')} />
                   {local.length > 0 && <Group title={S.capLocal} figure={String(local.length)} runs={local} onOpen={openPr} />}
                   {cloud.length > 0 && <Group title={S.capCloud} figure={String(cloud.length)} runs={cloud} onOpen={openPr} />}
                   <section className="rx-sesb rx-sesq" aria-label={S.capQueue}><div className="rx-sesh"><span>{S.capQueue}</span><span className="rx-m">{queueTotals(view, active.length).queued}</span></div>{nextThree(view).length > 0 && <ol className="rx-nextq">{nextThree(view).map((i) => <li key={i.key}><span className="rx-m">{i.rank}</span> {i.repo} #{i.pr}</li>)}</ol>}</section>

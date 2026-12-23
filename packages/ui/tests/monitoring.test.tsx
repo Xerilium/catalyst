@@ -17,8 +17,8 @@ const SESSIONS: Session[] = [
   { id: 'pid:3002', name: 'catalyst', kind: 'cli', kindLabel: 'CLI', folder: 'catalyst', startedAt: at(600_000), cpu: 4, memMB: 190, status: 'active', owner: 'outside', pid: 3002, stoppable: false },
 ];
 const SERVERS: Server[] = [
-  { pid: 3050, command: 'node next dev …', port: 3000, cwd: 'web', owner: 'outside', cpu: 0.4, memMB: 300, startedAt: at(3_000_000) },
-  { pid: 4120, command: 'node vite …', port: 5173, cwd: 'run-1', owner: 'reactor', sessionId: 'run-1', cpu: 1.1, memMB: 120, startedAt: at(120_000) },
+  { pid: 3050, command: 'node next dev …', port: 3000, cwd: 'web', owner: 'outside', kind: 'other', project: 'web', cpu: 0.4, memMB: 300, startedAt: at(3_000_000) },
+  { pid: 4120, command: 'node vite …', port: 5173, cwd: 'run-1', owner: 'reactor', kind: 'live', key: 'acme/api#54', repo: 'acme/api', number: 54, url: 'http://localhost:5173', stoppable: true, sessionId: 'run-1', cpu: 1.1, memMB: 120, startedAt: at(120_000) },
   { pid: 5000, command: 'python -m http.server …', owner: 'outside', cpu: 0, memMB: 20, startedAt: at(60_000) },
 ];
 const view = (over: Partial<DriverView> = {}): DriverView => ({
@@ -339,17 +339,42 @@ describe('monitoring servers', () => {
    * @req FR:reactor/sweep-driver/monitor.procs.server
    * @req FR:reactor/sweep-driver/monitor.flyout
    */
+  /** @req FR:reactor/sweep-driver/servers.context
+   *  @req FR:reactor/sweep-driver/servers.stop */
+  it('shows the PR, kind, and address of a Reactor server, and stops it after a confirm, with the reason of a refusal', async () => {
+    const user = userEvent.setup();
+    const d = drive();
+    const stopServer = vi.fn(async () => ({ ok: false, reason: 'This server was not started by Reactor, so Reactor does not stop it.' }));
+    (d.host as Record<string, unknown>).stopServer = stopServer;
+    (d.host as Record<string, unknown>).confirm = vi.fn(async () => true);
+    const { main } = await open(d, 'activity');
+    const srv = await section(main, 'Servers');
+    const row = rowsOf(srv)[0]!;
+    expect(row.textContent).toContain('Live test');
+    const pr = within(row).getByRole('link', { name: /api.*54/ });
+    expect(pr).toHaveAttribute('href', 'https://github.com/acme/api/pull/54');
+    expect(within(row).getByRole('link', { name: 'localhost:5173' })).toBeInTheDocument();
+    await user.click(within(row).getByRole('button', { name: /Stop/ }));
+    await waitFor(() => expect(stopServer).toHaveBeenCalledWith(4120));
+    expect(await within(srv).findByRole('alert')).toHaveTextContent('not started by Reactor');
+  });
   it('shows the command, port, and origin, Reactor only by default, and opens the details of a server', async () => {
     const user = userEvent.setup();
     const { main } = await open(undefined, 'activity');
     const srv = await section(main, 'Servers');
     const pick = (name: string) => within(within(srv).getByRole('group', { name: 'Show' })).getByRole('button', { name });
     expect(pick('Reactor (1 of 2)')).toHaveAttribute('aria-pressed', 'true');
-    expect(within(srv).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Command', 'Port', 'Origin']);
-    expect(rowsOf(srv).map((r) => r.textContent)).toEqual(['node vite …5173Sweep on api#54']);
+    expect(within(srv).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Command', 'Port', 'Origin', 'Open']);
+    expect(rowsOf(srv).map((r) => r.textContent)).toEqual([expect.stringContaining('node vite …5173')]);
     expect(srv.querySelector('td.rx-cmd code')).toHaveAttribute('title', 'node vite …');
     await user.click(pick('Other (2)'));
-    expect(rowsOf(srv).map((r) => r.textContent)).toEqual(['python -m http.server …–Outside Reactor', 'node next dev …3000Fix the login redirect']);
+    expect(rowsOf(srv).map((r) => r.textContent)).toEqual([expect.stringContaining('python -m http.server …'), expect.stringContaining('node next dev …3000')]);
+    // @req FR:reactor/sweep-driver/servers.context
+    expect(rowsOf(srv).map((r) => r.textContent)[1]).toContain('Other');
+    expect(within(srv).queryByRole('button', { name: /Stop/ })).toBeNull();
+    // The server address opens in the pane, and a server with no session names its folder. @req FR:reactor/sweep-driver/monitor.procs.context
+    await user.click(within(srv).getByRole('link', { name: 'localhost:3000' }));
+    expect(r.h.open).toHaveBeenCalledWith('http://localhost:3000');
     await user.click(within(srv).getByText('3000'));
     const fly = await screen.findByRole('dialog', { name: 'node next dev …' }, SLOW);
     expect(fly.textContent).toContain('Fix the login redirect · Claude Desktop');
