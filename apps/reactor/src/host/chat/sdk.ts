@@ -1,0 +1,68 @@
+/**
+ * The Claude Agent SDK edge: the only code that starts an agent for a chat. A test replaces it.
+ * The SDK runs the Claude Code of the owner, so it uses the sign-in of the machine and asks for no key.
+ * @req FR:reactor/chat/parity.auth
+ */
+import type { AgentSdk, SdkMessage, SdkOptions, SdkQuery } from './types';
+
+import { z } from 'zod';
+
+type Sdk = typeof import('@anthropic-ai/claude-agent-sdk');
+
+export function realSdk(load: () => Promise<Sdk> = () => import('@anthropic-ai/claude-agent-sdk')): AgentSdk {
+  let mod: Promise<Sdk> | undefined;
+  const sdk = () => (mod ??= load());
+  return {
+    query(prompt, o: SdkOptions): SdkQuery {
+      let real: ReturnType<Sdk['query']> | undefined;
+      const start = async () => {
+        if (real) return real;
+        const m = await sdk();
+        real = m.query({
+          prompt: prompt as never,
+          options: {
+            cwd: o.cwd,
+            ...(o.resume ? { resume: o.resume } : {}),
+            ...(o.model ? { model: o.model } : {}),
+            ...(o.effort ? { effort: o.effort as never } : {}),
+            permissionMode: o.permissionMode,
+            includePartialMessages: true,
+            abortController: o.abort,
+            env: o.env as Record<string, string | undefined>,
+            // The user, project, and local settings give the CLAUDE.md, the skills, and the commands the Code tab has.
+            settingSources: ['user', 'project', 'local'],
+            systemPrompt: { type: 'preset', preset: 'claude_code', append: o.appendSystemPrompt },
+            // The tool that starts a session in another repo; it asks the owner like any other tool. @req FR:reactor/chat/kinds.spawn
+            mcpServers: {
+              reactor: m.createSdkMcpServer({
+                name: 'reactor', version: '1.0.0',
+                tools: [m.tool('spawn_session', 'Start a new Claude session in another repo that Reactor knows. It runs in the folder of that repo and shows in Reactor.', { repo: z.string().describe('owner/repo'), prompt: z.string().describe('What the new session should do') },
+                  async (a) => ({ content: [{ type: 'text' as const, text: (await o.spawn(a.repo, a.prompt)).message }] }))],
+              }),
+            },
+            // The permission prompt of the page, after the hard rules. @req FR:reactor/chat/parity.permission
+            canUseTool: async (tool, input, ctx) => o.canUseTool(tool, input, { signal: ctx.signal }),
+            // The hook runs before the prompt, so no answer allows a refused step. @req FR:reactor/chat/guard.hook
+            hooks: {
+              PreToolUse: [{ hooks: [async (input) => {
+                const i = input as { tool_name?: string; tool_input?: unknown };
+                const why = await o.preToolUse(String(i.tool_name ?? ''), (i.tool_input && typeof i.tool_input === 'object' ? i.tool_input : {}) as Record<string, unknown>);
+                return why ? { decision: 'block', reason: why, hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: why } } : {};
+              }] }],
+            },
+          },
+        });
+        return real;
+      };
+      return {
+        async *[Symbol.asyncIterator]() { const q = await start(); for await (const m of q) yield m as unknown as SdkMessage; },
+        async interrupt() { return real?.interrupt(); },
+        async supportedCommands() { return (await start()).supportedCommands(); },
+      };
+    },
+    async transcript(sessionId, cwd) {
+      const m = await sdk();
+      return (await m.getSessionMessages(sessionId, { dir: cwd })) as unknown as SdkMessage[];
+    },
+  };
+}

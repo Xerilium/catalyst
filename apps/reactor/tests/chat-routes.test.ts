@@ -1,0 +1,82 @@
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createChatRoutes } from '../src/host/chat/routes';
+import type { ChatView } from '../src/host/chat/types';
+
+const view = (o: Partial<ChatView> = {}): ChatView => ({ chatId: 'c1', kind: 'pr', title: 'acme/app#7', prNumber: 7, repo: 'acme/app', state: 'idle', messages: [], pending: [], queued: [], plan: false, commands: [], spawned: [], canDesktop: false, ...o });
+let server: Server | undefined;
+afterEach(() => { server?.close(); server = undefined; });
+
+async function start(chat: Record<string, unknown>) {
+  const routes = createChatRoutes(chat as never);
+  server = createServer((req, res) => { void routes.handle(req, res, (req.url ?? '').split('?')[0]!).then((ok) => { if (!ok) { res.writeHead(404); res.end(); } }); });
+  await new Promise<void>((ok) => server!.listen(0, '127.0.0.1', ok));
+  const base = `http://127.0.0.1:${(server!.address() as AddressInfo).port}`;
+  return { base, post: (p: string, b: unknown) => fetch(base + p, { method: 'POST', body: JSON.stringify(b) }) };
+}
+
+describe('chat routes', () => {
+  // @req FR:reactor/chat/open.@http.open
+  it('opens a chat on POST /api/chat and answers the view, or the plain reason', async () => {
+    const open = vi.fn(async (repo: string, n: number) => (n === 7 ? { ok: true as const, view: view() } : { ok: false as const, status: 409, message: 'A cloud run has no chat in Reactor.', next: 'Open monitoring' }));
+    const { post, base } = await start({ open });
+    expect(await (await post('/api/chat', { prNumber: 7, repo: 'acme/app' })).json()).toMatchObject({ chatId: 'c1', prNumber: 7 });
+    const no = await post('/api/chat', { prNumber: 8, repo: 'acme/app' });
+    expect([no.status, await no.json()]).toEqual([409, { message: 'A cloud run has no chat in Reactor.', next: 'Open monitoring' }]);
+    expect((await post('/api/chat', { prNumber: 'x', repo: 'acme/app' })).status).toBe(400);
+    expect((await post('/api/chat', { prNumber: 7, repo: '../../etc' })).status).toBe(400);
+    expect((await fetch(`${base}/api/chat`)).status).toBe(405);
+  });
+  // @req FR:reactor/chat/open.@http.send
+  // @req FR:reactor/chat/open.@http.interrupt
+  // @req FR:reactor/chat/open.@http.answer
+  // @req FR:reactor/chat/open.@http.settings
+  it('sends, interrupts, answers a prompt, and sets the settings by chat id', async () => {
+    const chat = { send: vi.fn(async () => ({ ok: true })), interrupt: vi.fn(async () => undefined), answer: vi.fn(() => true), settings: vi.fn(() => view({ plan: true })), view: () => view(), close: vi.fn(async () => undefined) };
+    const { post, base } = await start(chat);
+    expect(await (await post('/api/chat/c1/messages', { text: 'hi', interruptRun: true })).json()).toEqual({ ok: true });
+    expect(chat.send).toHaveBeenCalledWith('c1', { text: 'hi', interruptRun: true });
+    expect((await post('/api/chat/c1/messages', { text: '' })).status).toBe(400);
+    expect((await post('/api/chat/c1/interrupt', {})).status).toBe(200);
+    expect(chat.interrupt).toHaveBeenCalledWith('c1');
+    expect((await post('/api/chat/c1/permissions/p1', { decision: 'always' })).status).toBe(200);
+    expect(chat.answer).toHaveBeenCalledWith('c1', 'p1', 'always');
+    expect((await post('/api/chat/c1/permissions/p1', { decision: 'maybe' })).status).toBe(400);
+    expect((await post('/api/chat/c1/settings', { plan: true })).status).toBe(200);
+    expect((await fetch(`${base}/api/chat/c1`, { method: 'DELETE' })).status).toBe(200);
+    expect(chat.close).toHaveBeenCalledWith('c1');
+  });
+  // @req FR:reactor/chat/open.@http.open
+  // @req FR:reactor/chat/open.@http.view
+  // @req FR:reactor/chat/open.@http.desktop
+  it('opens the Reactor chat, reads a chat by id, and opens its session in Claude Desktop on an explicit POST', async () => {
+    const chat = { openReactor: vi.fn(async () => ({ ok: true as const, view: view({ kind: 'reactor', title: 'Reactor' }) })), view: (id: string) => (id === 'c1' ? view() : undefined), desktop: vi.fn(async (id: string) => (id === 'c1' ? { ok: true as const } : { ok: false as const, status: 409, message: 'This chat has no saved session to open yet.' })) };
+    const { post, base } = await start(chat);
+    expect(await (await post('/api/chat', { reactor: true })).json()).toMatchObject({ kind: 'reactor' });
+    expect(await (await fetch(`${base}/api/chat/c1`)).json()).toMatchObject({ chatId: 'c1' });
+    expect((await fetch(`${base}/api/chat/zzz`)).status).toBe(404);
+    expect((await post('/api/chat/c1/desktop', {})).status).toBe(200);
+    chat.view = () => view();
+    const no = await post('/api/chat/c2/desktop', {});
+    expect(no.status).toBe(409);
+    expect((await fetch(`${base}/api/chat/c1/desktop`)).status).toBe(405);
+  });
+  // @req FR:reactor/chat/open.@http.stream
+  // @req NFR:reactor/chat/local
+  it('streams the events of a chat as server-sent events, and answers 404 for a chat that is gone', async () => {
+    let push: (e: unknown) => void = () => undefined;
+    const chat = { subscribe: vi.fn((_id: string, fn: (e: unknown) => void) => { push = fn; fn({ type: 'view', view: view() }); return () => undefined; }), view: (id: string) => (id === 'c1' ? view() : undefined) };
+    const { base } = await start(chat);
+    expect((await fetch(`${base}/api/chat/zzz/events`)).status).toBe(404);
+    const res = await fetch(`${base}/api/chat/c1/events`);
+    expect(res.headers.get('content-type')).toContain('text/event-stream');
+    const reader = res.body!.getReader();
+    push({ type: 'delta', id: 'm1', text: 'Hi' });
+    let got = '';
+    while (!got.includes('delta')) got += new TextDecoder().decode((await reader.read()).value);
+    expect(got).toContain('event: view');
+    expect(got).toContain('"text":"Hi"');
+    await reader.cancel();
+  });
+});

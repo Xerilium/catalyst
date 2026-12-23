@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { build } from 'esbuild';
 
-const common = { bundle: true, platform: 'node', format: 'cjs', target: 'node22', external: ['electron', 'node-pty'], logLevel: 'info', sourcemap: true };
+const common = { bundle: true, platform: 'node', format: 'cjs', target: 'node22', external: ['electron', 'node-pty', '@anthropic-ai/claude-agent-sdk'], logLevel: 'info', sourcemap: true };
 await build({ ...common, entryPoints: ['electron/main.ts'], outfile: 'dist/electron/main.cjs' });
 await build({ ...common, entryPoints: ['electron/preload.ts'], outfile: 'dist/electron/preload.cjs' });
 // The window, the About panel, and the dev Dock read the icon next to the main bundle. @req FR:reactor/app/host.icon

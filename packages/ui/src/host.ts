@@ -163,8 +163,8 @@ export interface QueueHost {
   /** Ends the wait to quit with `false`. @req FR:reactor/sweep-driver/quit.toast */
   drainDriver?(on: boolean): Promise<void>;
   /** Answers the quit toast: quit now, keep the app open, or wait one more minute. */
-  /** Opens the session of a run in Claude Desktop. @req FR:reactor/board-page/act.talk */
-  talkToAgent?(runId: string): Promise<void>;
+  /** The in-app chat with the agent of a PR. @req FR:reactor/board-page/act.chat */
+  chat?: import('./chat').ChatHost;
   quitDriver?(action: 'now' | 'cancel' | 'snooze'): Promise<void>;
   /** Dismisses the ack line of a PR. @req FR:reactor/board-page/row.ack.dismiss */
   dismissAck?(repo: string, number: number): Promise<void>;

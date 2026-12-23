@@ -707,30 +707,32 @@ describe('monitoring GitHub and storage', () => {
   });
 });
 
-describe('Talk to agent', () => {
-  /** @req FR:reactor/board-page/act.talk */
-  it('shows Talk to agent only for a PR with a local run that has a session, and opens that session', async () => {
+describe('Chat with agent', () => {
+  /** @req FR:reactor/board-page/act.chat @req FR:reactor/chat/open.entry */
+  it('shows Chat with agent when the host has a chat, and opens the chat panel for that PR', async () => {
     const user = userEvent.setup();
-    const talkToAgent = vi.fn(async () => undefined);
-    const d = drive(view(), [run('r-1', { key: 'acme/app#1', sessionId: 'sess-1', status: 'done', endedAt: at(1000) })]);
+    const chat = { open: vi.fn(async () => ({ chatId: 'c1', kind: 'pr', title: 'acme/app#1', prNumber: 1, repo: 'acme/app', state: 'idle', messages: [], pending: [], queued: [], plan: false, commands: [], spawned: [], canDesktop: false })), close: vi.fn(async () => undefined), stream: vi.fn(() => () => undefined), send: vi.fn(), interrupt: vi.fn(), answer: vi.fn(), settings: vi.fn() };
+    const d = drive(view(), []);
     history.replaceState(null, '', '#/');
-    const r = rig([mk(1, 'review')], {}, {}, { ...d.host, talkToAgent, setAction: vi.fn(async () => undefined) } as never);
+    const r = rig([mk(1, 'review')], {}, {}, { ...d.host, chat, setAction: vi.fn(async () => undefined) } as never);
     render(<QueuePage host={r.h} now={() => NOW} />);
     await ready();
     await user.click((await screen.findAllByRole('button', { name: 'Action' }))[0]!);
-    await user.click(await screen.findByRole('menuitem', { name: 'Talk to agent' }));
-    expect(talkToAgent).toHaveBeenCalledWith('r-1');
+    await user.click(await screen.findByRole('menuitem', { name: 'Chat with agent' }));
+    expect(chat.open).toHaveBeenCalledWith('acme/app', 1);
+    expect(await screen.findByRole('dialog', { name: /Chat with agent/ })).toBeInTheDocument();
   });
-  it('hides Talk to agent for a PR with no local session', async () => {
+  /** @req FR:reactor/board-page/act.chat */
+  it('hides Chat with agent when the host has no chat', async () => {
     const user = userEvent.setup();
-    const d = drive(view(), [run('r-2', { key: 'acme/app#1', backend: 'cloud', sessionId: 'x' })]);
+    const d = drive(view(), []);
     history.replaceState(null, '', '#/');
-    const r = rig([mk(1, 'review')], {}, {}, { ...d.host, talkToAgent: vi.fn(), setAction: vi.fn(async () => undefined) } as never);
+    const r = rig([mk(1, 'review')], {}, {}, { ...d.host, setAction: vi.fn(async () => undefined) } as never);
     render(<QueuePage host={r.h} now={() => NOW} />);
     await ready();
     await user.click((await screen.findAllByRole('button', { name: 'Action' }))[0]!);
     await screen.findByRole('menu');
-    expect(screen.queryByRole('menuitem', { name: 'Talk to agent' })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: 'Chat with agent' })).toBeNull();
   });
 });
 

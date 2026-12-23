@@ -1,0 +1,414 @@
+/**
+ * The in-app chat: one chat for each PR, resumed from the saved session, with the behavior of the Claude Desktop Code tab.
+ * The owner hard rules run before the permission prompt, and a chat turn holds the PR like any run, so no run starts on it.
+ * @req FR:reactor/chat/open
+ * @req FR:reactor/chat/parity
+ * @req FR:reactor/chat/own
+ */
+import { basename, dirname } from 'node:path';
+import { REACTOR_TRAILER } from '../trailer';
+import { runEnv } from '../driver/safety';
+import { plainError } from './errors';
+import { changesPr, hardRule, refusedText } from './guard';
+import { absorb, fromTranscript, targetOf } from './history';
+import type { ChatDeps, ChatError, ChatEvent, ChatMessage, ChatPermission, ChatView, SdkMessage, SdkOptions, SdkQuery } from './types';
+
+export type ChatResult = { ok: true } | { ok: false; status: number; message: string; next?: ChatError['next'] };
+export interface Attachment { mediaType: string; data: string }
+export interface SendInput { text: string; attachments?: Attachment[]; interruptRun?: boolean }
+type Decision = 'allow' | 'always' | 'deny';
+
+const IMAGES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
+/** The most base64 text of one image: about 5 MB of picture. */
+const MAX_IMAGE = 7_000_000;
+const EFFORTS = new Set(['low', 'medium', 'high', 'xhigh', 'max']);
+const MODEL = /^[\w.[\]-]{1,60}$/;
+const COMMANDS_WAIT_MS = 3000;
+
+interface Turn { runId: string; abort: AbortController; query?: SdkQuery; stopped: boolean; changed: boolean }
+interface Chat {
+  id: string; kind: 'pr' | 'reactor' | 'repo'; key: string; repo: string; prNumber?: number;
+  spawned: { chatId: string; repo: string }[];
+  sessionId?: string; cwd?: string;
+  messages: ChatMessage[]; streaming?: ChatMessage;
+  pending: Map<string, { perm: ChatPermission; resolve: (d: Decision) => void }>;
+  queued: SendInput[];
+  waiting?: SendInput;
+  allowed: Set<string>;
+  model?: string; effort?: string; plan: boolean;
+  commands: string[]; notice?: string; error?: ChatError;
+  busyBy?: { runId: string; action: string };
+  turn?: Turn; loop?: Promise<void>;
+  listeners: Set<(e: ChatEvent) => void>;
+  off?: () => void;
+  seed?: string;
+}
+
+export interface ChatApi {
+  open(repo: string, prNumber: number): Promise<{ ok: true; view: ChatView } | { ok: false; status: number; message: string; next?: ChatError['next'] }>;
+  /** Opens the Reactor chat, which keeps one session of its own. @req FR:reactor/chat/kinds.reactor */
+  openReactor(): Promise<{ ok: true; view: ChatView } | { ok: false; status: number; message: string; next?: ChatError['next'] }>;
+  /** Opens the session of the chat in Claude Desktop. @req FR:reactor/chat/open.@http.desktop */
+  desktop(chatId: string): Promise<ChatResult>;
+  view(chatId: string): ChatView | undefined;
+  send(chatId: string, input: SendInput): Promise<ChatResult>;
+  interrupt(chatId: string): Promise<void>;
+  answer(chatId: string, requestId: string, decision: Decision): boolean;
+  settings(chatId: string, patch: { model?: string; effort?: string; plan?: boolean }): ChatView | undefined;
+  subscribe(chatId: string, fn: (e: ChatEvent) => void): () => void;
+  close(chatId: string): Promise<void>;
+}
+
+const sentence = (s: string) => s.replace(/\s+/g, ' ').trim();
+
+export function createChat(d: ChatDeps): ChatApi {
+  const chats = new Map<string, Chat>();
+  let seq = 0;
+  const newId = d.id ?? (() => `c${Date.now().toString(36)}${(seq++).toString(36)}`);
+  const log = d.log ?? (() => undefined);
+
+  const viewOf = (c: Chat): ChatView => ({
+    chatId: c.id, kind: c.kind, title: c.kind === 'reactor' ? 'Reactor' : c.kind === 'repo' ? c.repo : `${c.repo}#${c.prNumber}`, ...(c.prNumber !== undefined ? { prNumber: c.prNumber } : {}), repo: c.repo,
+    state: c.turn || c.loop ? 'turn' : c.error ? 'error' : c.busyBy ? 'busy' : 'idle',
+    ...(c.busyBy ? { busyBy: c.busyBy } : {}),
+    messages: [...c.messages, ...(c.streaming ? [c.streaming] : [])].map((m) => ({ ...m })),
+    pending: [...c.pending.values()].map((p) => ({ ...p.perm })),
+    queued: c.queued.map((q) => q.text),
+    ...(c.model ? { model: c.model } : {}), ...(c.effort ? { effort: c.effort } : {}),
+    plan: c.plan, commands: [...c.commands], spawned: c.spawned.map((x) => ({ ...x })), canDesktop: !!c.sessionId && !!d.desktop,
+    ...(c.notice ? { notice: c.notice } : {}), ...(c.error ? { error: c.error } : {}),
+  });
+  const emit = (c: Chat) => { const view = viewOf(c); for (const fn of [...c.listeners]) fn({ type: 'view', view }); };
+  const note = (c: Chat, text: string) => {
+    const last = c.messages.at(-1);
+    if (last?.text === text) return;
+    c.messages.push({ id: `n${c.messages.length}-${Date.now()}`, role: 'tool', text, failed: true });
+  };
+
+  const loadHistory = async (c: Chat): Promise<ChatMessage[]> => {
+    if (!c.sessionId || !c.cwd) return [];
+    try { return fromTranscript(await d.sdk.transcript(c.sessionId, c.cwd)); } catch { return []; }
+  };
+  /** Reads the transcript again after a run ends on the session. @req FR:reactor/chat/parity.history */
+  const reload = async (c: Chat) => {
+    const list = await loadHistory(c);
+    if (list.length && !c.turn && !c.loop) { c.messages = list; emit(c); }
+  };
+
+  /** A run frees the session, or takes it: the chat shows `Agent is running` or sends what waits. @req FR:reactor/chat/own.busy */
+  const onDriver = (c: Chat) => {
+    if (c.turn || c.loop) return;
+    const b = d.driver.busyBy(c.key);
+    if (b) { if (!c.busyBy || c.busyBy.runId !== b.runId) { c.busyBy = b; emit(c); } return; }
+    if (!c.busyBy) return;
+    delete c.busyBy;
+    emit(c);
+    const next = c.waiting;
+    delete c.waiting;
+    void reload(c).then(() => { if (next) void begin(c, next); });
+  };
+
+  const system = (c: Chat, fresh: boolean): string => {
+    const known = d.repos?.() ?? [];
+    const lines = [
+      c.kind === 'reactor'
+        ? 'You are the Reactor chat: the manager session of Reactor, the Catalyst pull request queue. Help the owner manage PRs, catch problems in how Reactor and Catalyst run, and file a feedback issue (gh issue create -R Xerilium/catalyst) for a Catalyst or Reactor problem so execution gets smoother. Every outward write, such as an issue, a comment, or a push, needs the approval of the owner.'
+        : c.kind === 'repo' ? `You are a session in the repo ${c.repo}, started from a Reactor chat. Work in the working folder you were started in.`
+        : `You are chatting with the owner about the pull request ${c.key}. Work in the working folder you were started in.`,
+      ...(known.length ? [`You may start a session in another repo with the reactor spawn_session tool. Repos Reactor knows: ${known.slice(0, 40).join(', ')}.`] : []),
+      `End each commit message you write with this trailer line: ${REACTOR_TRAILER}`,
+      'Push only to the branch of this PR, with a lease. Never merge, never mark ready, never change labels, never push to the default branch, never read or print a secret.',
+    ];
+    // A PR with no session loads through the Catalyst action of a sweep run, with the same context. @req FR:reactor/chat/open.session.fresh
+    if (fresh && c.kind === 'pr') lines.push(`Before you answer, load this PR the way a Reactor sweep run does: use the Skill tool to run the Catalyst action catalyst:pr-update for ${c.key} (catalyst:pr-review when the PR is by another author), read-only. Do not push or comment until the owner asks.`);
+    if (fresh && c.seed) lines.push('The context of this PR:', c.seed);
+    return lines.join('\n');
+  };
+
+  // The tool call hook runs before the permission prompt, so no answer allows a refused step. @req FR:reactor/chat/guard.hook
+  const guard = async (c: Chat, tool: string, input: Record<string, unknown>): Promise<string | undefined> => {
+    const scripts = c.cwd ? (d.scripts?.(c.cwd) ?? {}) : {};
+    const why = hardRule(tool, input, (n) => scripts[n]);
+    if (why) { const text = refusedText(why); note(c, text); emit(c); return text; }
+    const t = c.turn;
+    if (t && !t.changed && changesPr(tool, input)) {
+      // The WIP label goes on once, for a turn that changes the PR. @req FR:reactor/chat/work.wip
+      if (!(await d.driver.changed(t.runId))) {
+        const text = 'The PR has the WIP label of someone else, so a chat turn cannot change it.';
+        note(c, text); emit(c);
+        return text;
+      }
+      t.changed = true;
+    }
+    return undefined;
+  };
+
+  const canUse: (c: Chat) => SdkOptions['canUseTool'] = (c) => async (tool, input, { signal }) => {
+    const why = hardRule(tool, input, (n) => (c.cwd ? d.scripts?.(c.cwd)?.[n] : undefined));
+    if (why) { note(c, refusedText(why)); emit(c); return { behavior: 'deny', message: why }; }
+    const target = targetOf(input);
+    const key = `${tool}\u0000${target ?? ''}`;
+    if (c.allowed.has(key)) return { behavior: 'allow', updatedInput: input };
+    const id = newId();
+    const perm: ChatPermission = { id, tool, ...(target ? { target } : {}) };
+    const answer = await new Promise<Decision>((resolve) => {
+      c.pending.set(id, { perm, resolve });
+      signal.addEventListener('abort', () => resolve('deny'), { once: true });
+      emit(c);
+    });
+    c.pending.delete(id);
+    emit(c);
+    if (answer === 'always') c.allowed.add(key);
+    return answer === 'deny' ? { behavior: 'deny', message: 'The owner denied this step.' } : { behavior: 'allow', updatedInput: input };
+  };
+
+  const denyAll = (c: Chat) => { for (const p of [...c.pending.values()]) p.resolve('deny'); };
+
+  const promptOf = (m: SendInput): string | AsyncIterable<unknown> => {
+    if (!m.attachments?.length) return m.text;
+    const content = [{ type: 'text', text: m.text }, ...m.attachments.map((a) => ({ type: 'image', source: { type: 'base64', media_type: a.mediaType, data: a.data } }))];
+    return (async function* () { yield { type: 'user', message: { role: 'user', content }, parent_tool_use_id: null, session_id: '' }; })();
+  };
+
+  /** One query of the SDK for one message. Returns the text of the last agent line and whether it failed. */
+  const runQuery = async (c: Chat, t: Turn, m: SendInput, fresh: boolean): Promise<{ error?: ChatError }> => {
+    t.abort = new AbortController();
+    const opts: SdkOptions = {
+      cwd: c.cwd!, ...(c.sessionId ? { resume: c.sessionId } : {}), ...(c.model ? { model: c.model } : {}), ...(c.effort ? { effort: c.effort } : {}),
+      permissionMode: c.plan ? 'plan' : 'default', canUseTool: canUse(c), preToolUse: (tool, input) => guard(c, tool, input),
+      abort: t.abort, env: runEnv(d.env?.() ?? process.env), appendSystemPrompt: system(c, fresh), spawn: (repo, prompt) => spawnFrom(c, repo, prompt),
+    };
+    let q: SdkQuery;
+    try { q = d.sdk.query(promptOf(m), opts); } catch (e) { return { error: plainError(e) }; }
+    t.query = q;
+    let told: string | undefined = c.sessionId;
+    let error: ChatError | undefined;
+    try {
+      for await (const msg of q) {
+        const sid = typeof msg.session_id === 'string' ? msg.session_id : undefined;
+        if (sid && sid !== told) { told = sid; c.sessionId = sid; d.driver.update(t.runId, { sessionId: sid }); }
+        if (msg.type === 'system' && msg.subtype === 'init' && !c.commands.length) {
+          const names = Array.isArray(msg.slash_commands) ? (msg.slash_commands as unknown[]).filter((x): x is string => typeof x === 'string') : undefined;
+          if (names?.length) c.commands = names;
+          else if (q.supportedCommands) {
+            const list = await Promise.race([q.supportedCommands().catch(() => []), new Promise<never[]>((ok) => setTimeout(() => ok([]), COMMANDS_WAIT_MS).unref?.())]);
+            c.commands = list.map((x) => x.name);
+          }
+        }
+        feed(c, msg);
+        if (msg.type === 'result' && msg.is_error === true && !t.stopped) error = plainError(typeof msg.result === 'string' ? msg.result : 'error');
+        emit(c);
+      }
+    } catch (e) {
+      if (!t.stopped) { log('chat.failure', { key: c.key, error: e instanceof Error ? e.message : String(e) }); error = plainError(e); }
+    }
+    if (c.streaming) { c.streaming.streaming = false; if (c.streaming.text) c.messages.push(c.streaming); c.streaming = undefined; }
+    return error ? { error } : {};
+  };
+
+  /** Folds one live SDK message into the chat: streamed text first, then the whole line replaces it. @req FR:reactor/chat/parity.stream */
+  const feed = (c: Chat, msg: SdkMessage) => {
+    if (msg.type === 'stream_event') {
+      const ev = msg.event as { type?: string; delta?: { type?: string; text?: string } } | undefined;
+      if (ev?.type === 'content_block_delta' && ev.delta?.type === 'text_delta' && ev.delta.text) {
+        c.streaming ??= { id: `s${c.messages.length}-${Date.now()}`, role: 'agent', text: '', streaming: true };
+        c.streaming.text += ev.delta.text;
+        for (const fn of [...c.listeners]) fn({ type: 'delta', id: c.streaming.id, text: ev.delta.text });
+      }
+      return;
+    }
+    if (msg.type === 'assistant') {
+      const hadText = Array.isArray((msg.message as { content?: unknown[] } | undefined)?.content) && ((msg.message as { content: { type?: string }[] }).content).some((b) => b.type === 'text');
+      if (hadText) c.streaming = undefined;
+      else if (c.streaming?.text) { c.streaming.streaming = false; c.messages.push(c.streaming); c.streaming = undefined; }
+    }
+    if (msg.type === 'assistant' || msg.type === 'user') absorb(c.messages, msg);
+  };
+
+  const ensureFolder = async (c: Chat): Promise<void> => {
+    if (c.cwd) return;
+    if (c.kind !== 'pr') { c.cwd = d.reactorFolder?.() ?? d.folder.root(); return; }
+    c.cwd = await d.folder.make(c.key, `${c.key.replace(/[^\w-]/g, '_')}-chat`);
+    c.seed = await d.context?.(c.key).catch(() => undefined);
+  };
+
+  /** Starts a session in another repo, in the folder of that repo, as a chat of its own. @req FR:reactor/chat/kinds.spawn */
+  const spawnFrom = async (parent: Chat, repo: string, prompt: string): Promise<{ ok: boolean; message: string }> => {
+    const name = (d.repos?.() ?? []).find((r) => r.toLowerCase() === repo.trim().toLowerCase());
+    if (!name) return { ok: false, message: `Reactor does not know the repo ${repo}.` };
+    const cwd = d.repoFolder?.(name);
+    if (!cwd || !d.folder.exists(cwd)) return { ok: false, message: `Reactor has no folder for ${name}. Set the checkouts folder, then try again.` };
+    if (!prompt.trim()) return { ok: false, message: 'Say what the new session should do.' };
+    const child: Chat = { id: newId(), kind: 'repo', key: name, repo: name, cwd, spawned: [], messages: [], pending: new Map(), queued: [], allowed: new Set(), plan: false, commands: [], listeners: new Set() };
+    chats.set(child.id, child);
+    await begin(child, { text: prompt.trim() });
+    if (child.waiting) { chats.delete(child.id); return { ok: false, message: `A chat session is already running in ${name}.` }; }
+    child.off = d.driver.subscribe(() => onDriver(child));
+    parent.spawned.push({ chatId: child.id, repo: name });
+    emit(parent);
+    return { ok: true, message: `Started a session in ${name}. The owner can open it from the chat.` };
+  };
+
+  /** Starts the run of the PR and sends the messages one after another, until none waits. @req FR:reactor/chat/parity.send */
+  const begin = async (c: Chat, first: SendInput): Promise<void> => {
+    const claim = d.driver.begin(c.key);
+    if (!claim.ok) { c.busyBy = claim.busyBy; c.waiting = first; emit(c); return; }
+    const turn: Turn = { runId: claim.runId, abort: new AbortController(), stopped: false, changed: false };
+    c.turn = turn;
+    delete c.error;
+    claim.signal.addEventListener('abort', () => { void stop(c); }, { once: true });
+    c.loop = (async () => {
+      let head: string | undefined;
+      let result: { error?: ChatError } = {};
+      let last = '';
+      try {
+        await ensureFolder(c);
+        d.driver.update(turn.runId, { cwd: c.cwd!, ...(c.model ? { model: c.model } : {}), ...(c.effort ? { effort: c.effort } : {}) });
+        head = await d.git?.head(c.cwd!).catch(() => undefined);
+        let next: SendInput | undefined = first;
+        while (next && !turn.stopped && !result.error) {
+          const fresh = !c.sessionId;
+          c.messages.push({ id: `o${c.messages.length}-${Date.now()}`, role: 'owner', text: next.text });
+          emit(c);
+          result = await runQuery(c, turn, next, fresh);
+          last = [...c.messages].reverse().find((m) => m.role === 'agent')?.text ?? last;
+          next = turn.stopped || result.error ? undefined : c.queued.shift();
+        }
+      } catch (e) {
+        log('chat.failure', { key: c.key, error: e instanceof Error ? e.message : String(e) });
+        result = { error: plainError(e) };
+      }
+      c.queued = [];
+      denyAll(c);
+      const commits = turn.changed && head ? await d.git?.since(c.cwd!, head).catch(() => []) : undefined;
+      if (result.error) c.error = result.error;
+      c.turn = undefined;
+      await d.driver.end(turn.runId, {
+        ok: !result.error, ...(turn.stopped ? { cancelled: true } : {}), ...(result.error ? { error: result.error.text } : {}),
+        changed: turn.changed, ...(turn.changed ? { summary: sentence(last).slice(0, 120) } : {}), ...(commits?.length ? { commits } : {}),
+      });
+      c.loop = undefined;
+      onDriver(c);
+      emit(c);
+    })();
+  };
+
+  const stop = async (c: Chat) => {
+    const t = c.turn;
+    if (!t) return;
+    t.stopped = true;
+    c.queued = [];
+    denyAll(c);
+    try { await t.query?.interrupt(); } catch { /* the abort below ends it */ }
+    t.abort.abort();
+    emit(c);
+  };
+
+  return {
+    /** @req FR:reactor/chat/open.@http.open */
+    async open(repo, prNumber) {
+      const key = `${repo}#${prNumber}`;
+      const have = [...chats.values()].find((x) => x.key.toLowerCase() === key.toLowerCase());
+      if (have) { onDriver(have); if (!have.turn && !have.loop) await reload(have); return { ok: true, view: viewOf(have) }; }
+      const s = d.driver.lastSession(key);
+      if (s.cloudOnly) return { ok: false, status: 409, message: 'A cloud run has no chat in Reactor. Open its session on the web.', next: 'Open monitoring' };
+      const c: Chat = { id: newId(), kind: 'pr', key, repo, prNumber, spawned: [], messages: [], pending: new Map(), queued: [], allowed: new Set(), plan: false, commands: [], listeners: new Set() };
+      if (s.sessionId && s.cwd) {
+        c.sessionId = s.sessionId;
+        c.cwd = s.cwd;
+        // Only a folder under the worktrees root is made again; any other folder is the owner's. @req FR:reactor/chat/open.folder
+        if (!d.folder.exists(s.cwd) && dirname(s.cwd) === d.folder.root()) { try { await d.folder.make(key, basename(s.cwd)); } catch { /* the session cannot resume without it */ } }
+        const list = await loadHistory(c);
+        if (list.length) c.messages = list;
+        else { c.notice = 'The saved transcript is gone, so this chat starts a new session from the PR context.'; delete c.sessionId; c.seed = await d.context?.(key).catch(() => undefined); }
+      }
+      c.off = d.driver.subscribe(() => onDriver(c));
+      c.busyBy = d.driver.busyBy(key);
+      chats.set(c.id, c);
+      return { ok: true, view: viewOf(c) };
+    },
+    /** @req FR:reactor/chat/kinds.reactor */
+    async openReactor() {
+      const key = 'reactor';
+      const have = [...chats.values()].find((x) => x.kind === 'reactor');
+      if (have) { if (!have.turn && !have.loop) await reload(have); return { ok: true, view: viewOf(have) }; }
+      const s = d.driver.lastSession(key);
+      const c: Chat = { id: newId(), kind: 'reactor', key, repo: '', spawned: [], messages: [], pending: new Map(), queued: [], allowed: new Set(), plan: false, commands: [], listeners: new Set(), cwd: s.cwd ?? d.reactorFolder?.() ?? d.folder.root() };
+      if (s.sessionId) {
+        c.sessionId = s.sessionId;
+        const list = await loadHistory(c);
+        if (list.length) c.messages = list; else { c.notice = 'The saved transcript is gone, so this chat starts a new session.'; delete c.sessionId; }
+      }
+      c.off = d.driver.subscribe(() => onDriver(c));
+      chats.set(c.id, c);
+      return { ok: true, view: viewOf(c) };
+    },
+    /** @req FR:reactor/chat/open.@http.desktop */
+    async desktop(id) {
+      const c = chats.get(id);
+      if (!c) return { ok: false, status: 404, message: 'This chat is closed.' };
+      const run = c.sessionId ? d.driver.lastSession(c.key).runId : undefined;
+      if (!d.desktop || !run) return { ok: false, status: 409, message: 'This chat has no saved session to open yet.' };
+      const r = await d.desktop(run);
+      return r.ok ? { ok: true } : { ok: false, status: 409, message: r.message };
+    },
+    view: (id) => { const c = chats.get(id); return c ? viewOf(c) : undefined; },
+    /** @req FR:reactor/chat/open.@http.send */
+    async send(id, input) {
+      const c = chats.get(id);
+      if (!c) return { ok: false, status: 404, message: 'This chat is closed.' };
+      const text = input.text.trim();
+      if (!text && !input.attachments?.length) return { ok: false, status: 400, message: 'Write a message first.' };
+      for (const a of input.attachments ?? []) {
+        if (!IMAGES.has(a.mediaType) || typeof a.data !== 'string' || !a.data) return { ok: false, status: 400, message: 'Attach a PNG, JPEG, GIF, or WebP image.' };
+        if (a.data.length > MAX_IMAGE) return { ok: false, status: 400, message: 'That image is too large. Use one under 5 MB.' };
+      }
+      const msg: SendInput = { text, ...(input.attachments?.length ? { attachments: input.attachments } : {}) };
+      if (c.turn || c.loop) { c.queued.push(msg); emit(c); return { ok: true }; }
+      const b = d.driver.busyBy(c.key);
+      if (b) {
+        c.busyBy = b;
+        if (!input.interruptRun) { emit(c); return { ok: false, status: 409, message: 'The agent is running. Wait for the run, or stop it and send.', next: 'Wait for the run' }; }
+        c.waiting = msg;
+        d.driver.stopRun(b.runId);
+        emit(c);
+        return { ok: true };
+      }
+      delete c.error;
+      void begin(c, msg);
+      return { ok: true };
+    },
+    async interrupt(id) { const c = chats.get(id); if (c) await stop(c); },
+    answer(id, requestId, decision) {
+      const p = chats.get(id)?.pending.get(requestId);
+      if (!p || !['allow', 'always', 'deny'].includes(decision)) return false;
+      p.resolve(decision);
+      return true;
+    },
+    settings(id, patch) {
+      const c = chats.get(id);
+      if (!c) return undefined;
+      if (typeof patch.model === 'string') { if (!patch.model) delete c.model; else if (MODEL.test(patch.model)) c.model = patch.model; }
+      if (typeof patch.effort === 'string') { if (!patch.effort) delete c.effort; else if (EFFORTS.has(patch.effort)) c.effort = patch.effort; }
+      if (typeof patch.plan === 'boolean') c.plan = patch.plan;
+      emit(c);
+      return viewOf(c);
+    },
+    subscribe(id, fn) {
+      const c = chats.get(id);
+      if (!c) return () => undefined;
+      c.listeners.add(fn);
+      fn({ type: 'view', view: viewOf(c) });
+      return () => { c.listeners.delete(fn); };
+    },
+    /** Frees the session and keeps it for the next chat. @req FR:reactor/chat/parity.close @req FR:reactor/chat/own.release */
+    async close(id) {
+      const c = chats.get(id);
+      if (!c) return;
+      await stop(c);
+      await c.loop;
+      c.off?.();
+      chats.delete(id);
+    },
+  };
+}

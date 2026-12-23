@@ -4,6 +4,7 @@ title: Reactor Board Page
 description: Host-agnostic page that shows every PR in attention groups, with filters, row details, and one action per row.
 dependencies:
   - reactor/actions
+  - reactor/chat
   - reactor/queue
   - reactor/queue-feed
   - reactor/sweep-driver
@@ -272,7 +273,9 @@ Project Maintainer needs to pick what happens next on a PR in the row itself so 
   - **FR:act.optimistic** (P1): Page MUST update a row at once from local state when the owner picks an action (the move and the working marker), before the host answers
   - **FR:act.optimistic.rollback** (P1): Page MUST put the row back and show a notice only when the host fails
   - **FR:act.optimistic.journal** (P1): Page MUST read the host's intent journal on load and show each pending or running intent as a working row, and read again while any remains
-  - **FR:act.talk** (P2): Select MUST show `Talk to agent` only when the PR has a local run with a session; it MUST open that session in Claude Desktop (`POST /api/driver/desktop {runId}`) and say why when the host refuses.
+  - ~~**FR:act.talk**~~: [deprecated: FR:act.chat] Select MUST show `Talk to agent` only when the PR has a local run with a session; it MUST open that session in Claude Desktop
+  - **FR:act.chat** (P2): Select MUST show `Chat with agent` only when the PR has a local run with a session; it MUST open the in-app chat.
+    > - @req FR:reactor/chat/open.entry
   - **FR:monitor.search.none** (P2): Monitoring MUST NOT show a search box.
   - **FR:act.select.applies** (P1): Select MUST list only what applies, at most 4 bar buttons and 8 list items: Review and Approve only on another author's PR, Sweep and Autopilot only on the owner's, and no label action the repo lacks or the PR already has, nor an Importance entry for a flag already applied
   - **FR:act.select.bar** (P1): Select MUST open as a command bar of icon buttons over a short list, with a flat icon and a tooltip on each item, and MUST NOT offer Done

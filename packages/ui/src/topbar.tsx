@@ -2,7 +2,7 @@
  * The top bar: one band across the window, with the rail toggle, the title and Refresh, the search box, and the pane toggle.
  */
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { ArrowClockwise24Regular, ArrowSync24Regular, ChevronDown16Regular, ArrowLeft24Regular, Button, Dismiss16Regular, Dismiss24Regular, Filter24Regular, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, MoreHorizontal24Regular, Navigation24Regular, PanelLeft24Regular, PanelRight24Regular, PersonFeedback24Regular, Search16Regular, Settings24Regular } from './genesis';
+import { Chat16Regular, ArrowClockwise24Regular, ArrowSync24Regular, ChevronDown16Regular, ArrowLeft24Regular, Button, Dismiss16Regular, Dismiss24Regular, Filter24Regular, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, MoreHorizontal24Regular, Navigation24Regular, PanelLeft24Regular, PanelRight24Regular, PersonFeedback24Regular, Search16Regular, Settings24Regular } from './genesis';
 import { S, t } from './strings';
 
 /** The queue is old enough to say so. @req FR:reactor/board-page/look.header.list.age */
@@ -62,7 +62,7 @@ interface Props {
   refresh?: { onClick: () => void; /** Refresh all: runs the sweep now, as Run now does. */ onAll?: () => void; busy: boolean; tip: string; stale?: string; /** The updated time, always, such as `Updated 3 min ago`. */ age?: string; /** What the last refresh did, or why it failed. */ note?: { text: string; error: boolean }; /** The flyout: what the last refresh did, and the log buttons. */ panel?: { lines: string[]; error: boolean; onOpenLog?: () => void; onRevealLog?: () => void } };
   pane?: { on: boolean; toggle: () => void };
   /** The tools the rail does not hold: the Sweep control, and the More menu with Feedback and Settings. @req FR:reactor/board-page/nav.tools.top */
-  tools?: { sweep?: ReactNode; onFeedback?: () => void; onSettings?: () => void; settingsOn?: boolean };
+  tools?: { sweep?: ReactNode; onChat?: () => void; onFeedback?: () => void; onSettings?: () => void; settingsOn?: boolean };
 }
 
 /**
@@ -120,13 +120,14 @@ export function TopBar(p: Props) {
         <div className="rx-hr">
           {p.tray}
           {p.tools?.sweep}
-          {p.tools && (p.tools.onFeedback || p.tools.onSettings) && (
+          {p.tools && (p.tools.onFeedback || p.tools.onSettings || p.tools.onChat) && (
             <Menu>
               <MenuTrigger disableButtonEnhancement>
                 <Button appearance="subtle" className="rx-hb rx-hi" icon={<MoreHorizontal24Regular />} aria-label={S.moreTools} title={S.moreTools} />
               </MenuTrigger>
               <MenuPopover className="rx-menu">
                 <MenuList>
+                  {p.tools.onChat && <MenuItem icon={<Chat16Regular />} onClick={p.tools.onChat}>{S.chatReactor}</MenuItem>}
                   {p.tools.onFeedback && <MenuItem icon={<PersonFeedback24Regular />} onClick={p.tools.onFeedback}>{S.fbButton}</MenuItem>}
                   {p.tools.onSettings && <MenuItem icon={<Settings24Regular />} onClick={p.tools.onSettings}>{S.settings}</MenuItem>}
                 </MenuList>

@@ -6,7 +6,6 @@ import { approxMB, createMemory, type AppMetric } from './memory';
 import { readFootprint } from './footprint';
 import type { CacheStat, Run } from './types';
 import { execTool } from '../proc';
-import { createDesktop } from './desktop';
 import { createStaleWip } from './stale-wip';
 import { actionsFile, type Actions } from '../actions';
 import { createDispatcher, dispatchFile } from '../dispatch';
@@ -49,7 +48,12 @@ import { agentChoice } from '@xerilium/catalyst-queue/settings';
 import { adoptRun, prepareRuns, processStart, sameProcess } from './adopt';
 import { cliRunner, killTree, reapOrphans, sdkRunner } from './runner';
 import { createLock, lockFile } from './lock';
+import { createDesktop } from './desktop';
 import { createDriverRoutes, type DriverRoutes } from './routes';
+import { createChat } from '../chat/chat';
+import { createChatRoutes } from '../chat/routes';
+import { realSdk } from '../chat/sdk';
+import { mockSdk } from '../chat/mock';
 import { createSampler } from './sampler';
 import { ghFacts, readLists, type Proc } from './safety';
 import { createWorktrees, worktreeCapGB } from './worktree';
@@ -330,6 +334,29 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
       if (r.code !== 0) throw new Error((r.err || r.out).trim().split('\n').pop() || `claude ended with code ${r.code}`);
     },
   });
+  // The in-app chat resumes the session of a PR with the Agent SDK, from the working folder of its last run; a removed worktree is made again at the same path. @req FR:reactor/chat/open.folder
+  const gitOut = (cwd: string, args: string[]) => execTool('git', ['-C', cwd, ...args], { env: process.env, timeout: 20_000 }).then((r) => (r.code === 0 ? r.out.trim() : ''));
+  const chat = createChat({
+    sdk: mock ? mockSdk() : realSdk(),
+    get driver() { return driver.chat; },
+    folder: {
+      root: () => reactorPath('worktrees'),
+      exists: (dir) => existsSync(dir),
+      make: async (key, name) => { const wt = await trees.prepare({ id: `chat:${key}`, key, kind: 'assist', repoClass: 'other', at: new Date().toISOString() }, name ?? `${key.replace(/[^\w-]/g, '_')}-chat`); await wt.cleanup(); return wt.dir; },
+    },
+    ...(contexts ? { context: async (key: string) => { const c = await contexts.load(key); return c ? [c.lastReport, ...c.decisions.map((x) => `Decision: ${x}`), ...c.threads.map((x) => `Open thread: ${x}`)].filter(Boolean).join('\n') : undefined; } } : {}),
+    // The repos Reactor knows are the repos of the board; a session starts in the checkout folder of the repo. @req FR:reactor/chat/kinds.spawn.known
+    repos: () => [...new Set((board?.rows ?? []).map((r) => r.repo))],
+    repoFolder: (repo) => { const root = checkouts(); const dir = root ? join(root, repo.split('/')[1] ?? '') : ''; return dir && existsSync(dir) ? dir : undefined; },
+    reactorFolder: () => reactorPath(),
+    // Claude Desktop opens only on the explicit choice of the owner in the menu of the chat. @req FR:reactor/chat/open.@http.desktop
+    desktop: async (runId) => { const r = await driver.desktop(runId); return r.ok ? { ok: true } : { ok: false, message: r.message }; },
+    env: () => process.env,
+    scripts: (cwd) => { try { return (JSON.parse(readFileSync(join(cwd, 'package.json'), 'utf8')) as { scripts?: Record<string, string> }).scripts ?? {}; } catch { return {}; } },
+    git: { head: async (cwd) => (await gitOut(cwd, ['rev-parse', 'HEAD'])) || undefined, since: async (cwd, head) => (await gitOut(cwd, ['log', '--format=%h %s', `${head}..HEAD`])).split('\n').filter(Boolean).slice(0, 20) },
+    log: write,
+  });
+  const chatRoutes = createChatRoutes(chat);
   const driver = createDriver({
     doctor,
     botRebase: (key, bot) => actions.botRebase(key, bot),
@@ -430,7 +457,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     // One entry for each collection; the other settings keep one entry each. @req FR:reactor/sweep-driver/config.history.collection
     settingsChanged: (c) => { const { notes, rest } = collectionNotes(c, collections, collectionNames); for (const n of notes) driver.note(n); for (const x of rest) driver.note(configNote(x)); },
     bindSettings: (put) => { putSettings = put; },
-    routes: both(createCloudRoutes(cloud, registry, () => driver.poke(), setup), createDriverRoutes(driver, preflight, verify, { values, put: (p) => { if (!putSettings) throw new Error('This version of Reactor cannot save settings.'); putSettings(p); } }, signIn)), preflight,
+    routes: both(chatRoutes, both(createCloudRoutes(cloud, registry, () => driver.poke(), setup), createDriverRoutes(driver, preflight, verify, { values, put: (p) => { if (!putSettings) throw new Error('This version of Reactor cannot save settings.'); putSettings(p); } }, signIn))), preflight,
     start() {
       recheck();
       // The host checks the AI connection by itself at start when no proof holds. @req FR:reactor/sweep-driver/verify.auto

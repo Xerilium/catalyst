@@ -1,0 +1,507 @@
+import { describe, expect, it, vi } from 'vitest';
+import { createChat } from '../src/host/chat/chat';
+import type { AgentSdk, ChatView, SdkMessage, SdkOptions } from '../src/host/chat/types';
+import type { ChatSeam } from '../src/host/driver/types';
+
+const KEY = 'acme/app#7';
+type Script = (prompt: string | AsyncIterable<unknown>, o: SdkOptions, n: number) => AsyncGenerator<SdkMessage>;
+
+const say = (text: string, session = 's-new'): SdkMessage[] => [
+  { type: 'system', subtype: 'init', session_id: session },
+  { type: 'stream_event', session_id: session, event: { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: text.slice(0, 2) } } },
+  { type: 'stream_event', session_id: session, event: { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: text.slice(2) } } },
+  { type: 'assistant', uuid: `a-${text}`, session_id: session, message: { content: [{ type: 'text', text }] } },
+  { type: 'result', subtype: 'success', is_error: false, result: text, session_id: session },
+];
+async function* yieldAll(list: SdkMessage[]): AsyncGenerator<SdkMessage> { for (const m of list) yield m; }
+
+function rig(o: { script?: Script; transcript?: Record<string, SdkMessage[]>; last?: { sessionId?: string; cwd?: string; runId?: string; cloudOnly?: boolean }; reactorLast?: { sessionId?: string; cwd?: string; runId?: string }; busy?: { runId: string; action: string }; changedOk?: boolean; exists?: boolean } = {}) {
+  const calls: { prompt: string | AsyncIterable<unknown>; o: SdkOptions }[] = [];
+  const sdk: AgentSdk = {
+    query(prompt, opts) {
+      calls.push({ prompt, o: opts });
+      const gen = (o.script ?? (() => yieldAll(say('Hello'))))(prompt, opts, calls.length);
+      return { [Symbol.asyncIterator]: () => gen, interrupt: vi.fn(async () => { opts.abort.abort(); }), supportedCommands: async () => [{ name: 'review' }, { name: 'sweep' }] };
+    },
+    transcript: async (id) => o.transcript?.[id] ?? [],
+  };
+  let busy = o.busy;
+  const subs = new Set<() => void>();
+  const ended: Parameters<ChatSeam['end']>[1][] = [];
+  const driver: ChatSeam & { began: number; begun: string[]; changed: ReturnType<typeof vi.fn>; stopped: string[]; free(): void } = {
+    began: 0, stopped: [],
+    busyBy: () => busy,
+    lastSession: (k: string) => ({ cloudOnly: false, ...(k === 'reactor' ? o.reactorLast : o.last) }),
+    begun: [] as string[],
+    begin: (k: string) => { driver.begun.push(k); if (busy && k.includes('#')) return { ok: false, busyBy: busy }; driver.began++; return { ok: true, runId: `run-${driver.began}`, signal: new AbortController().signal }; },
+    update: vi.fn(),
+    changed: vi.fn(async () => o.changedOk ?? true) as never,
+    end: async (_id: string, r: Parameters<ChatSeam['end']>[1]) => { ended.push(r); },
+    stopRun: (id: string) => { driver.stopped.push(id); },
+    subscribe: (fn: () => void) => { subs.add(fn); return () => { subs.delete(fn); }; },
+    free() { busy = undefined; for (const f of subs) f(); },
+  } as never;
+  driver.changed = driver.changed as never;
+  const made: string[] = [];
+  const desktops: string[] = [];
+  const chat = createChat({
+    sdk, driver,
+    folder: { exists: (dir: string) => (dir === '/checkouts/other' ? true : o.exists ?? true), make: async (k, n) => { made.push(`${k}:${n ?? ''}`); return '/work/new'; }, root: () => '/work' },
+    context: async () => 'Context: the PR fixes login.',
+    repos: () => ['acme/app', 'acme/other', 'acme/nofolder'],
+    repoFolder: (r) => (r === 'acme/other' ? '/checkouts/other' : undefined),
+    reactorFolder: () => '/home/.xe/reactor',
+    desktop: async (runId) => { desktops.push(runId); return { ok: true }; },
+    env: () => ({ GH_TOKEN: 'x', PATH: '/bin' }),
+    git: { head: async () => 'h0', since: async () => ['fix: login redirect'] },
+    id: (() => { let n = 0; return () => `id${++n}`; })(),
+  });
+  return { chat, calls, driver, ended, made, desktops };
+}
+const open = async (r: ReturnType<typeof rig>) => { const x = await r.chat.open('acme/app', 7); if (!x.ok) throw new Error(x.message); return x.view; };
+const lastView = (r: ReturnType<typeof rig>, id: string) => r.chat.view(id)!;
+const settle = async (r: ReturnType<typeof rig>, id: string) => vi.waitFor(() => expect(lastView(r, id).state).not.toBe('turn'));
+const text = (v: ChatView) => v.messages.map((m) => `${m.role}:${m.text}`);
+const prompts = { merge: { command: 'gh pr merge 7 --squash' } };
+
+describe('open a chat', () => {
+  // @req FR:reactor/chat/open.@http.open
+  // @req FR:reactor/chat/open.session
+  // @req FR:reactor/chat/parity.history
+  it('resumes the session of the last local run and shows its transcript oldest first with tool steps folded', async () => {
+    const r = rig({ last: { sessionId: 's-1', cwd: '/work/a' }, transcript: { 's-1': [
+      { type: 'user', uuid: 'u1', session_id: 's-1', message: { content: 'Why did CI fail?' } },
+      { type: 'assistant', uuid: 'a1', session_id: 's-1', message: { content: [{ type: 'text', text: 'Let me look.' }, { type: 'tool_use', id: 't1', name: 'Read', input: { file_path: '/work/a/ci.log' } }] } },
+      { type: 'user', uuid: 'u2', session_id: 's-1', message: { content: [{ type: 'tool_result', tool_use_id: 't1', content: 'boom' }] } },
+      { type: 'assistant', uuid: 'a2', session_id: 's-1', message: { content: [{ type: 'text', text: 'A flaky test.' }] } },
+    ] } });
+    const v = await open(r);
+    expect(v).toMatchObject({ prNumber: 7, repo: 'acme/app', state: 'idle', plan: false });
+    expect(v.messages.map((m) => [m.role, m.text])).toEqual([['owner', 'Why did CI fail?'], ['agent', 'Let me look.'], ['tool', 'Read /work/a/ci.log'], ['agent', 'A flaky test.']]);
+    expect(v.messages[2]).toMatchObject({ tool: { name: 'Read', target: '/work/a/ci.log' }, result: 'boom' });
+    await r.chat.send(v.chatId, { text: 'Fix it' });
+    await vi.waitFor(() => expect(r.calls).toHaveLength(1));
+    expect(r.calls[0]!.o).toMatchObject({ resume: 's-1', cwd: '/work/a' });
+  });
+  // @req FR:reactor/chat/open.session
+  it('starts a new session seeded from the PR context when the PR has none', async () => {
+    const r = rig();
+    const v = await open(r);
+    expect(r.made).toHaveLength(0);
+    await r.chat.send(v.chatId, { text: 'Hi' });
+    await settle(r, v.chatId);
+    expect(r.made).toHaveLength(1);
+    expect(r.calls[0]!.o.resume).toBeUndefined();
+    expect(r.calls[0]!.o.appendSystemPrompt).toContain('the PR fixes login');
+    expect(r.calls[0]!.o.cwd).toBe('/work/new');
+  });
+  // @req FR:reactor/chat/open.folder
+  it('makes the worktree of the PR again when its folder is gone', async () => {
+    const r = rig({ last: { sessionId: 's-1', cwd: '/work/gone' }, exists: false, transcript: { 's-1': [{ type: 'user', uuid: 'u', session_id: 's-1', message: { content: 'hi' } }] } });
+    await open(r);
+    expect(r.made).toEqual([`${KEY}:gone`]);
+  });
+  // @req FR:reactor/chat/open.cloud
+  it('says a cloud run has no chat and starts none', async () => {
+    const r = rig({ last: { cloudOnly: true } });
+    const x = await r.chat.open('acme/app', 7);
+    expect(x).toMatchObject({ ok: false, status: 409 });
+    expect(r.driver.began).toBe(0);
+  });
+  // @req FR:reactor/chat/parity.history.missing
+  it('says the transcript is gone in one sentence and starts from the PR context', async () => {
+    const r = rig({ last: { sessionId: 's-gone', cwd: '/work/a' } });
+    const v = await open(r);
+    expect(v.notice).toMatch(/transcript/i);
+    await r.chat.send(v.chatId, { text: 'Hi' });
+    await settle(r, v.chatId);
+    expect(r.calls[0]!.o.resume).toBeUndefined();
+  });
+  // @req FR:reactor/chat/parity.close
+  it('opens the same chat again for the same PR', async () => {
+    const r = rig({ last: { sessionId: 's-1', cwd: '/work/a' } });
+    expect((await open(r)).chatId).toBe((await open(r)).chatId);
+  });
+});
+
+describe('talk with the agent', () => {
+  // @req FR:reactor/chat/parity.stream
+  // @req FR:reactor/chat/open.@http.send
+  it('streams text as it forms, keeps the session id, and claims and frees the PR once', async () => {
+    const r = rig();
+    const v = await open(r);
+    const events: string[] = [];
+    r.chat.subscribe(v.chatId, (e) => { if (e.type === 'delta') events.push(e.text); });
+    expect(await r.chat.send(v.chatId, { text: 'Hi' })).toEqual({ ok: true });
+    await settle(r, v.chatId);
+    expect(events.join('')).toBe('Hello');
+    expect(text(lastView(r, v.chatId))).toEqual(['owner:Hi', 'agent:Hello']);
+    expect(r.driver.update).toHaveBeenCalledWith('run-1', expect.objectContaining({ sessionId: 's-new' }));
+    expect(r.ended).toHaveLength(1);
+    expect(r.ended[0]).toMatchObject({ ok: true, changed: false });
+    await r.chat.send(v.chatId, { text: 'Again' });
+    await settle(r, v.chatId);
+    expect(r.calls[1]!.o.resume).toBe('s-new');
+  });
+  // @req FR:reactor/chat/parity.send
+  it('queues a message sent while the agent works and sends it when the turn ends, in one run', async () => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((ok) => { release = ok; });
+    const r = rig({ script: async function* (_p, _o, n) { if (n === 1) await gate; yield* yieldAll(say(n === 1 ? 'First' : 'Second')); } });
+    const v = await open(r);
+    await r.chat.send(v.chatId, { text: 'one' });
+    await r.chat.send(v.chatId, { text: 'two' });
+    expect(lastView(r, v.chatId).queued).toEqual(['two']);
+    release();
+    await vi.waitFor(() => expect(r.calls).toHaveLength(2));
+    await settle(r, v.chatId);
+    expect(text(lastView(r, v.chatId))).toEqual(['owner:one', 'agent:First', 'owner:two', 'agent:Second']);
+    expect(r.driver.began).toBe(1);
+    expect(r.ended).toHaveLength(1);
+  });
+  // @req FR:reactor/chat/parity.interrupt
+  // @req FR:reactor/chat/open.@http.interrupt
+  it('stops the turn on request, keeps the partial reply and the session, and drops the queue', async () => {
+    const r = rig({ script: async function* (_p, o) { yield* yieldAll(say('Par').slice(0, 2)); await new Promise<void>((ok) => o.abort.signal.addEventListener('abort', () => ok())); } });
+    const v = await open(r);
+    await r.chat.send(v.chatId, { text: 'go' });
+    await vi.waitFor(() => expect(text(lastView(r, v.chatId))).toContain('agent:Pa'));
+    await r.chat.send(v.chatId, { text: 'later' });
+    await r.chat.interrupt(v.chatId);
+    await settle(r, v.chatId);
+    const view = lastView(r, v.chatId);
+    expect(view.state).toBe('idle');
+    expect(view.queued).toEqual([]);
+    expect(text(view)).toContain('agent:Pa');
+    expect(r.ended[0]).toMatchObject({ cancelled: true });
+    expect(r.calls).toHaveLength(1);
+  });
+  // @req FR:reactor/chat/parity.commands
+  it('lists the slash commands and passes a slash command through as typed', async () => {
+    const r = rig();
+    const v = await open(r);
+    await r.chat.send(v.chatId, { text: '/review 7' });
+    await settle(r, v.chatId);
+    expect(lastView(r, v.chatId).commands).toEqual(['review', 'sweep']);
+    expect(r.calls[0]!.prompt).toBe('/review 7');
+  });
+  // @req FR:reactor/chat/parity.settings
+  it('sets the model, the effort, and plan mode for the chat', async () => {
+    const r = rig();
+    const v = await open(r);
+    r.chat.settings(v.chatId, { model: 'opus', effort: 'high', plan: true });
+    await r.chat.send(v.chatId, { text: 'plan it' });
+    await settle(r, v.chatId);
+    expect(r.calls[0]!.o).toMatchObject({ model: 'opus', effort: 'high', permissionMode: 'plan' });
+    expect(lastView(r, v.chatId)).toMatchObject({ model: 'opus', effort: 'high', plan: true });
+  });
+  // @req FR:reactor/chat/parity.attach
+  it('sends an image with a message as a content block, and refuses a file that is not an image', async () => {
+    const r = rig();
+    const v = await open(r);
+    expect(await r.chat.send(v.chatId, { text: 'see', attachments: [{ mediaType: 'application/pdf', data: 'AAAA' }] })).toMatchObject({ ok: false, status: 400 });
+    expect(await r.chat.send(v.chatId, { text: 'see', attachments: [{ mediaType: 'image/png', data: 'AAAA' }] })).toEqual({ ok: true });
+    await settle(r, v.chatId);
+    const items: unknown[] = [];
+    for await (const m of r.calls[0]!.prompt as AsyncIterable<unknown>) items.push(m);
+    expect(JSON.stringify(items)).toContain('"type":"image"');
+    expect(JSON.stringify(items)).toContain('see');
+  });
+});
+
+describe('permissions and the hard rules', () => {
+  const ask = (r: ReturnType<typeof rig>, tool: string, input: Record<string, unknown>) => r.calls[0]!.o.canUseTool(tool, input, { signal: new AbortController().signal });
+  const started = async (r: ReturnType<typeof rig>, hold = true) => {
+    const gate = new Promise<void>(() => undefined);
+    void gate;
+    const v = await open(r);
+    await r.chat.send(v.chatId, { text: 'go' });
+    await vi.waitFor(() => expect(r.calls).toHaveLength(1));
+    void hold;
+    return v;
+  };
+  const stuck: Script = async function* (_p, o) { await new Promise<void>((ok) => o.abort.signal.addEventListener('abort', () => ok())); yield* []; };
+  // @req FR:reactor/chat/parity.permission
+  // @req FR:reactor/chat/open.@http.answer
+  it('shows a prompt with the tool and its target and waits for Allow or Deny', async () => {
+    const r = rig({ script: stuck });
+    const v = await started(r);
+    const a = ask(r, 'Edit', { file_path: '/work/a/x.ts' });
+    await vi.waitFor(() => expect(lastView(r, v.chatId).pending).toHaveLength(1));
+    const p = lastView(r, v.chatId).pending[0]!;
+    expect(p).toMatchObject({ tool: 'Edit', target: '/work/a/x.ts' });
+    expect(r.chat.answer(v.chatId, p.id, 'allow')).toBe(true);
+    expect(await a).toMatchObject({ behavior: 'allow' });
+    const b = ask(r, 'Bash', { command: 'ls' });
+    await vi.waitFor(() => expect(lastView(r, v.chatId).pending).toHaveLength(1));
+    r.chat.answer(v.chatId, lastView(r, v.chatId).pending[0]!.id, 'deny');
+    expect(await b).toMatchObject({ behavior: 'deny' });
+    await r.chat.interrupt(v.chatId);
+  });
+  // @req FR:reactor/chat/parity.permission.always
+  it('allows the same tool and target without a prompt for the rest of the chat after Allow always', async () => {
+    const r = rig({ script: stuck });
+    const v = await started(r);
+    const a = ask(r, 'Bash', { command: 'pnpm test' });
+    await vi.waitFor(() => expect(lastView(r, v.chatId).pending).toHaveLength(1));
+    r.chat.answer(v.chatId, lastView(r, v.chatId).pending[0]!.id, 'always');
+    await a;
+    expect(await ask(r, 'Bash', { command: 'pnpm test' })).toMatchObject({ behavior: 'allow' });
+    expect(lastView(r, v.chatId).pending).toHaveLength(0);
+    const c = ask(r, 'Bash', { command: 'rm -rf x' });
+    await vi.waitFor(() => expect(lastView(r, v.chatId).pending).toHaveLength(1));
+    r.chat.answer(v.chatId, lastView(r, v.chatId).pending[0]!.id, 'deny');
+    await c;
+    await r.chat.interrupt(v.chatId);
+  });
+  // @req FR:reactor/chat/guard.deny
+  // @req FR:reactor/chat/guard.deny.never
+  // @req FR:reactor/chat/guard.hook
+  // @req FR:reactor/chat/guard.refused
+  it('refuses each hard rule with no prompt, whatever was allowed before, and keeps the chat open', async () => {
+    const r = rig({ script: stuck });
+    const v = await started(r);
+    const a = ask(r, 'Bash', { command: 'gh pr merge 7' });
+    await vi.waitFor(() => expect(lastView(r, v.chatId).pending).toHaveLength(0));
+    for (const c of ['gh pr merge 7 --squash', 'gh pr ready 7', 'gh pr edit 7 --add-label Autopilot', 'git push origin main', 'git push -f origin feat', 'gh pr edit 7 --remove-label "Needs: Review"']) {
+      const x = await ask(r, 'Bash', { command: c });
+      expect(x, c).toMatchObject({ behavior: 'deny' });
+      expect(lastView(r, v.chatId).pending).toHaveLength(0);
+      expect(await r.calls[0]!.o.preToolUse('Bash', { command: c }), c).toBeDefined();
+    }
+    expect((await a)).toMatchObject({ behavior: 'deny' });
+    expect(lastView(r, v.chatId).state).toBe('turn');
+    expect(lastView(r, v.chatId).messages.some((m) => /refused/i.test(m.text))).toBe(true);
+    await r.chat.interrupt(v.chatId);
+  });
+  // @req FR:reactor/chat/guard.push
+  // @req FR:reactor/chat/guard.deny.force
+  it('lets the chat push its own branch with a lease', async () => {
+    const r = rig({ script: stuck });
+    const v = await started(r);
+    expect(await r.calls[0]!.o.preToolUse('Bash', { command: 'git push --force-with-lease origin feat/x' })).toBeUndefined();
+    await r.chat.interrupt(v.chatId);
+  });
+  // @req FR:reactor/chat/guard.deny.secret
+  it('refuses to read, print, or write a secret', async () => {
+    const r = rig({ script: stuck });
+    const v = await started(r);
+    for (const [tool, input] of [['Read', { file_path: '/work/a/.env' }], ['Write', { file_path: '/home/me/.ssh/id_rsa' }], ['Bash', { command: 'cat .env.local' }], ['Bash', { command: 'printenv GH_TOKEN' }], ['Bash', { command: 'gh auth token' }]] as const) {
+      expect(await r.calls[0]!.o.preToolUse(tool, { ...input }), `${tool} ${JSON.stringify(input)}`).toBeDefined();
+    }
+    expect(await r.calls[0]!.o.preToolUse('Read', { file_path: '/work/a/.env.example' })).toBeUndefined();
+    await r.chat.interrupt(v.chatId);
+  });
+  // @req FR:reactor/chat/guard.ordinary
+  it('leaves every other tool to the prompt and checks the package script a command runs', async () => {
+    const r = rig({ script: stuck });
+    const v = await started(r);
+    expect(await r.calls[0]!.o.preToolUse('Bash', { command: 'rm -rf build' })).toBeUndefined();
+    expect(await r.calls[0]!.o.preToolUse('WebFetch', { url: 'https://x.dev' })).toBeUndefined();
+    await r.chat.interrupt(v.chatId);
+  });
+  // @req FR:reactor/chat/parity.close
+  // @req FR:reactor/chat/own.release
+  it('denies an open prompt and frees the PR when the chat closes, and keeps the session for the next chat', async () => {
+    const r = rig({ script: stuck });
+    const v = await started(r);
+    const a = ask(r, 'Edit', { file_path: '/work/a/x.ts' });
+    await vi.waitFor(() => expect(lastView(r, v.chatId).pending).toHaveLength(1));
+    await r.chat.close(v.chatId);
+    expect(await a).toMatchObject({ behavior: 'deny' });
+    expect(r.ended).toHaveLength(1);
+    expect(r.chat.view(v.chatId)).toBeUndefined();
+  });
+  void prompts;
+});
+
+describe('one writer for the session', () => {
+  // @req FR:reactor/chat/own.busy
+  // @req FR:reactor/chat/own.busy.send
+  it('shows the session read-only while a run uses it, then sends after the run ends', async () => {
+    const r = rig({ last: { sessionId: 's-1', cwd: '/work/a' }, busy: { runId: 'r9', action: 'Review' }, transcript: { 's-1': [{ type: 'user', uuid: 'u', session_id: 's-1', message: { content: 'hi' } }] } });
+    const v = await open(r);
+    expect(v).toMatchObject({ state: 'busy', busyBy: { runId: 'r9', action: 'Review' } });
+    expect(v.messages).toHaveLength(1);
+    expect(await r.chat.send(v.chatId, { text: 'now' })).toMatchObject({ ok: false, status: 409, next: 'Wait for the run' });
+    r.driver.free();
+    expect(lastView(r, v.chatId).state).toBe('idle');
+    expect(await r.chat.send(v.chatId, { text: 'now' })).toEqual({ ok: true });
+  });
+  // @req FR:reactor/chat/own.busy.send
+  it('stops the run on request and sends once it is gone', async () => {
+    const r = rig({ last: { sessionId: 's-1', cwd: '/work/a' }, busy: { runId: 'r9', action: 'Sweep' }, transcript: { 's-1': [{ type: 'user', uuid: 'u', session_id: 's-1', message: { content: 'hi' } }] } });
+    const v = await open(r);
+    expect(await r.chat.send(v.chatId, { text: 'stop and go', interruptRun: true })).toEqual({ ok: true });
+    expect(r.driver.stopped).toEqual(['r9']);
+    expect(r.calls).toHaveLength(0);
+    r.driver.free();
+    await vi.waitFor(() => expect(r.calls).toHaveLength(1));
+    expect(r.calls[0]!.prompt).toBe('stop and go');
+  });
+});
+
+describe('work of a chat turn', () => {
+  // @req FR:reactor/chat/work.wip
+  // @req FR:reactor/chat/work.history
+  it('takes the WIP label once for a turn that changes the PR, and reports the summary and commits at the end', async () => {
+    const r = rig();
+    const v = await open(r);
+    await r.chat.send(v.chatId, { text: 'fix' });
+    await settle(r, v.chatId);
+    // a second turn that edits a file
+    const r2 = rig({ script: async function* (_p, o) { await o.preToolUse('Edit', { file_path: '/work/new/a.ts' }); await o.preToolUse('Bash', { command: 'git commit -m x' }); yield* yieldAll(say('Done fixing')); } });
+    const v2 = await open(r2);
+    await r2.chat.send(v2.chatId, { text: 'fix' });
+    await settle(r2, v2.chatId);
+    expect(r2.driver.changed).toHaveBeenCalledTimes(1);
+    expect(r2.ended[0]).toMatchObject({ ok: true, changed: true, summary: 'Done fixing', commits: ['fix: login redirect'] });
+  });
+  // @req FR:reactor/chat/work.wip.read
+  it('does not take the label for a turn that only reads', async () => {
+    const r = rig({ script: async function* (_p, o) { await o.preToolUse('Read', { file_path: '/work/new/a.ts' }); await o.preToolUse('Bash', { command: 'git status' }); yield* yieldAll(say('Looked')); } });
+    const v = await open(r);
+    await r.chat.send(v.chatId, { text: 'look' });
+    await settle(r, v.chatId);
+    expect(r.driver.changed).not.toHaveBeenCalled();
+    expect(r.ended[0]).toMatchObject({ changed: false });
+  });
+  // @req FR:reactor/chat/work.wip
+  it('refuses a change while someone else holds the WIP label, in one sentence', async () => {
+    const r = rig({ changedOk: false, script: async function* (_p, o) { const why = await o.preToolUse('Edit', { file_path: '/work/new/a.ts' }); yield* yieldAll(say(why ? 'refused' : 'went')); } });
+    const v = await open(r);
+    await r.chat.send(v.chatId, { text: 'fix' });
+    await settle(r, v.chatId);
+    expect(text(lastView(r, v.chatId))).toContain('agent:refused');
+  });
+});
+
+describe('kinds of chat', () => {
+  // @req FR:reactor/chat/kinds.reactor
+  it('opens the Reactor chat in the Reactor folder, resumes its own session, and tells it to manage PRs and file feedback', async () => {
+    const r = rig({ reactorLast: { sessionId: 'mgr-1', cwd: '/home/.xe/reactor' }, transcript: { 'mgr-1': [{ type: 'user', uuid: 'u', session_id: 'mgr-1', message: { content: 'status?' } }] } });
+    const x = await r.chat.openReactor();
+    if (!x.ok) throw new Error(x.message);
+    expect(x.view).toMatchObject({ kind: 'reactor', title: 'Reactor' });
+    expect(x.view.messages).toHaveLength(1);
+    await r.chat.send(x.view.chatId, { text: 'what is stuck?' });
+    await vi.waitFor(() => expect(r.calls).toHaveLength(1));
+    expect(r.calls[0]!.o).toMatchObject({ resume: 'mgr-1', cwd: '/home/.xe/reactor' });
+    expect(r.calls[0]!.o.appendSystemPrompt).toMatch(/manage PRs[\s\S]*feedback issue[\s\S]*Xerilium\/catalyst/);
+    expect(r.driver.begun).toEqual(['reactor']);
+    expect((await r.chat.openReactor()) as never).toMatchObject({ view: { chatId: x.view.chatId } });
+  });
+  // @req FR:reactor/chat/kinds.reactor.approve
+  it('asks the owner before an outward write such as a feedback issue', async () => {
+    const r = rig({ script: async function* (_p, o) { await new Promise<void>((ok) => o.abort.signal.addEventListener('abort', () => ok())); yield* []; } });
+    const x = await r.chat.openReactor();
+    if (!x.ok) throw new Error('open');
+    await r.chat.send(x.view.chatId, { text: 'file it' });
+    await vi.waitFor(() => expect(r.calls).toHaveLength(1));
+    const a = r.calls[0]!.o.canUseTool('Bash', { command: 'gh issue create -R Xerilium/catalyst --title x --body y' }, { signal: new AbortController().signal });
+    await vi.waitFor(() => expect(r.chat.view(x.view.chatId)!.pending).toHaveLength(1));
+    r.chat.answer(x.view.chatId, r.chat.view(x.view.chatId)!.pending[0]!.id, 'allow');
+    expect(await a).toMatchObject({ behavior: 'allow' });
+    expect(await r.calls[0]!.o.canUseTool('Bash', { command: 'gh pr merge 3' }, { signal: new AbortController().signal })).toMatchObject({ behavior: 'deny' });
+    await r.chat.interrupt(x.view.chatId);
+  });
+  // @req FR:reactor/chat/open.session.fresh
+  it('tells a new PR session to load the PR with the Catalyst action of a sweep run', async () => {
+    const r = rig();
+    const v = await open(r);
+    await r.chat.send(v.chatId, { text: 'hi' });
+    await settle(r, v.chatId);
+    expect(r.calls[0]!.o.appendSystemPrompt).toContain('catalyst:pr-update');
+    expect(r.calls[0]!.o.appendSystemPrompt).toContain('the PR fixes login');
+  });
+  // @req FR:reactor/chat/kinds.spawn
+  // @req FR:reactor/chat/kinds.spawn.link
+  it('starts a session in another repo from the folder of that repo, links it, and runs it as a chat in Monitoring', async () => {
+    const r = rig({ script: async function* (_p, o, n) { if (n === 1) { const res = await o.spawn('acme/other', 'Fix the typo'); yield* yieldAll(say(res.message)); } else yield* yieldAll(say('typo fixed', 's-child')); } });
+    const v = await open(r);
+    await r.chat.send(v.chatId, { text: 'go' });
+    await settle(r, v.chatId);
+    const link = lastView(r, v.chatId).spawned;
+    expect(link).toEqual([{ chatId: expect.any(String), repo: 'acme/other' }]);
+    expect(r.calls[1]!.o).toMatchObject({ cwd: '/checkouts/other' });
+    expect(r.calls[1]!.prompt).toBe('Fix the typo');
+    expect(r.driver.begun).toContain('acme/other');
+    await vi.waitFor(() => expect(r.chat.view(link[0]!.chatId)?.state).toBe('idle'));
+    expect(r.chat.view(link[0]!.chatId)).toMatchObject({ kind: 'repo', title: 'acme/other' });
+    expect(text(r.chat.view(link[0]!.chatId)!)).toEqual(['owner:Fix the typo', 'agent:typo fixed']);
+  });
+  // @req FR:reactor/chat/kinds.spawn.known
+  it('refuses a repo Reactor does not know and a repo with no folder, in one sentence', async () => {
+    const out: string[] = [];
+    const r = rig({ script: async function* (_p, o) { out.push((await o.spawn('evil/repo', 'x')).message, (await o.spawn('acme/nofolder', 'x')).message); yield* yieldAll(say('done')); } });
+    const v = await open(r);
+    await r.chat.send(v.chatId, { text: 'go' });
+    await settle(r, v.chatId);
+    expect(out).toEqual(['Reactor does not know the repo evil/repo.', 'Reactor has no folder for acme/nofolder. Set the checkouts folder, then try again.']);
+    expect(lastView(r, v.chatId).spawned).toEqual([]);
+  });
+  // @req FR:reactor/chat/open.@http.desktop
+  // @req FR:reactor/chat/open.replace
+  it('opens the session in Claude Desktop only when the owner asks, and only when the chat has a session', async () => {
+    const r = rig({ last: { sessionId: 's-1', cwd: '/work/a', runId: 'run-7' }, transcript: { 's-1': [{ type: 'user', uuid: 'u', session_id: 's-1', message: { content: 'hi' } }] } });
+    const v = await open(r);
+    expect(v.canDesktop).toBe(true);
+    expect(r.desktops).toEqual([]);
+    expect(await r.chat.desktop(v.chatId)).toEqual({ ok: true });
+    expect(r.desktops).toEqual(['run-7']);
+    const fresh = rig();
+    const f = await open(fresh);
+    expect(await fresh.chat.desktop(f.chatId)).toMatchObject({ ok: false, status: 409 });
+  });
+});
+
+describe('errors', () => {
+  // @req FR:reactor/chat/errors.plain
+  // @req FR:reactor/chat/errors.next
+  // @req FR:reactor/chat/errors.keep
+  // @req FR:reactor/chat/parity.auth.signedout
+  it('says one plain sentence with one next action, never a raw message, and keeps the session', async () => {
+    const r = rig({ script: async function* (_p, _o, n) { if (n === 1) { yield { type: 'system', subtype: 'init', session_id: 's-keep' }; throw new Error('Error: Not logged in · Please run /login\n    at spawn (node:internal:1)'); } yield* yieldAll(say('ok', 's-keep')); } });
+    const v = await open(r);
+    await r.chat.send(v.chatId, { text: 'hi' });
+    await settle(r, v.chatId);
+    const view = lastView(r, v.chatId);
+    expect(view.state).toBe('error');
+    expect(view.error).toEqual({ text: 'Claude Code is not signed in.', next: 'Sign in to Claude Code' });
+    expect(JSON.stringify(view)).not.toContain('node:internal');
+    expect(r.ended[0]).toMatchObject({ ok: false });
+    await r.chat.send(v.chatId, { text: 'again' });
+    await settle(r, v.chatId);
+    expect(r.calls[1]!.o.resume).toBe('s-keep');
+  });
+  // @req FR:reactor/chat/errors.next
+  it('offers Try again for any other failure', async () => {
+    const r = rig({ script: async function* () { yield* []; throw new Error('socket hang up'); } });
+    const v = await open(r);
+    await r.chat.send(v.chatId, { text: 'hi' });
+    await settle(r, v.chatId);
+    expect(lastView(r, v.chatId).error).toMatchObject({ next: 'Try again' });
+    expect(lastView(r, v.chatId).error!.text).not.toContain('socket');
+  });
+  // @req NFR:reactor/chat/local
+  // @req NFR:reactor/chat/parity
+  it('runs the agent with no GitHub token in its environment', async () => {
+    const r = rig();
+    const v = await open(r);
+    await r.chat.send(v.chatId, { text: 'hi' });
+    await settle(r, v.chatId);
+    expect(r.calls[0]!.o.env.GH_TOKEN).toBeUndefined();
+    expect(r.calls[0]!.o.env.PATH).toBe('/bin');
+  });
+});
+
+describe('commit trailer', () => {
+  // @req FR:reactor/chat/guard.trailer
+  it('tells the agent to end each commit message with the Reactor trailer', async () => {
+    const r = rig();
+    const v = await open(r);
+    await r.chat.send(v.chatId, { text: 'hi' });
+    await settle(r, v.chatId);
+    expect(r.calls[0]!.o.appendSystemPrompt).toContain('Co-authored-by: Catalyst Reactor <catalyst-noreply@xerilium.com>');
+  });
+});

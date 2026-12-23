@@ -1,0 +1,111 @@
+/**
+ * The shapes of the chat: what the page shows, and the edges the host injects so no test starts a real agent.
+ * @req FR:reactor/chat/$chat-view
+ */
+import type { ChatSeam } from '../driver/types';
+
+export type ChatState = 'idle' | 'busy' | 'turn' | 'error';
+export type ChatNext = 'Try again' | 'Sign in to Claude Code' | 'Wait for the run' | 'Open monitoring';
+
+/** One line of the conversation: the owner, the agent, or a tool step with its result. */
+export interface ChatMessage {
+  id: string;
+  role: 'owner' | 'agent' | 'tool';
+  text: string;
+  /** A tool step: the tool and its target. */
+  tool?: { name: string; target?: string; id?: string };
+  /** The result of a tool step, kept short. */
+  result?: string;
+  /** True when the result is an error. */
+  failed?: boolean;
+  /** True while the agent still writes it. */
+  streaming?: boolean;
+}
+
+export interface ChatPermission { id: string; tool: string; target?: string; detail?: string }
+export interface ChatError { text: string; next: ChatNext }
+
+/** @req FR:reactor/chat/$chat-view */
+export interface ChatView {
+  chatId: string;
+  /** `pr` for one PR, `reactor` for the Reactor chat, `repo` for a session a chat started. */
+  kind: 'pr' | 'reactor' | 'repo';
+  /** A short name for the header. */
+  title: string;
+  prNumber?: number;
+  repo: string;
+  state: ChatState;
+  busyBy?: { runId: string; action: string };
+  messages: ChatMessage[];
+  pending: ChatPermission[];
+  queued: string[];
+  model?: string;
+  effort?: string;
+  plan: boolean;
+  commands: string[];
+  /** The sessions this chat started. @req FR:reactor/chat/kinds.spawn.link */
+  spawned: { chatId: string; repo: string }[];
+  /** True when the session can open in Claude Desktop. */
+  canDesktop: boolean;
+  /** One plain sentence about the history or the session, such as a missing transcript. */
+  notice?: string;
+  error?: ChatError;
+}
+
+/** What the page streams: a whole view, or the text the agent adds to one message. */
+export type ChatEvent = { type: 'view'; view: ChatView } | { type: 'delta'; id: string; text: string };
+
+/** The part of an SDK message the chat reads. */
+export interface SdkMessage { type: string; [k: string]: unknown }
+
+/** One running query of the SDK. */
+export interface SdkQuery extends AsyncIterable<SdkMessage> {
+  interrupt(): Promise<unknown>;
+  /** The slash commands and skills of the session. */
+  supportedCommands?(): Promise<{ name: string }[]>;
+}
+
+export interface SdkOptions {
+  cwd: string;
+  resume?: string;
+  model?: string;
+  effort?: string;
+  permissionMode: 'default' | 'plan';
+  canUseTool: (tool: string, input: Record<string, unknown>, o: { signal: AbortSignal }) => Promise<{ behavior: 'allow'; updatedInput?: Record<string, unknown> } | { behavior: 'deny'; message: string }>;
+  preToolUse: (tool: string, input: Record<string, unknown>) => Promise<string | undefined>;
+  abort: AbortController;
+  env: NodeJS.ProcessEnv;
+  appendSystemPrompt: string;
+  /** Starts a session in another repo; answers one plain sentence. @req FR:reactor/chat/kinds.spawn */
+  spawn: (repo: string, prompt: string) => Promise<{ ok: boolean; message: string }>;
+}
+
+/** The Agent SDK edge. @req FR:reactor/chat/parity.auth */
+export interface AgentSdk {
+  query(prompt: string | AsyncIterable<unknown>, o: SdkOptions): SdkQuery;
+  /** The saved transcript of a session, oldest first. */
+  transcript(sessionId: string, cwd: string): Promise<SdkMessage[]>;
+}
+
+export interface ChatDeps {
+  sdk: AgentSdk;
+  driver: ChatSeam;
+  /** Makes the working folder of the PR again, or a new one; answers its path. */
+  folder: { exists(dir: string): boolean; make(key: string, name?: string): Promise<string>; root(): string };
+  /** The PR context as text, for a new session; undefined when none. */
+  context?: (key: string) => Promise<string | undefined>;
+  env?: () => NodeJS.ProcessEnv;
+  /** The package scripts of a folder, so the guard reads what `npm run` runs. */
+  scripts?: (cwd: string) => Record<string, string>;
+  /** The head commit of a folder, and the commit subjects since a head. */
+  git?: { head(cwd: string): Promise<string | undefined>; since(cwd: string, head: string): Promise<string[]> };
+  /** The repos Reactor knows, and the folder of each. @req FR:reactor/chat/kinds.spawn.known */
+  repos?: () => string[];
+  repoFolder?: (repo: string) => string | undefined;
+  /** The folder of the Reactor chat. @req FR:reactor/chat/kinds.reactor */
+  reactorFolder?: () => string;
+  /** Opens the session of a run in Claude Desktop, on the explicit choice of the owner. @req FR:reactor/chat/open.@http.desktop */
+  desktop?: (runId: string) => Promise<{ ok: true } | { ok: false; message: string }>;
+  id?: () => string;
+  log?: (event: string, fields: Record<string, unknown>) => void;
+}

@@ -1,0 +1,88 @@
+/**
+ * The chat routes. The host handler checks the origin before it calls them, and the host listens on the loopback address only.
+ * @req FR:reactor/chat/open.@http
+ * @req NFR:reactor/chat/local
+ */
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { ChatApi } from './chat';
+
+export interface ChatRoutes { handle(req: IncomingMessage, res: ServerResponse, path: string): Promise<boolean> }
+
+const json = (res: ServerResponse, status: number, body: unknown) => {
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(JSON.stringify(body));
+};
+const no = (res: ServerResponse) => json(res, 405, { message: 'Method not allowed.' });
+/** A message with an image can be large. */
+const MAX_BODY = 10_000_000;
+const body = (req: IncomingMessage): Promise<Record<string, unknown>> => new Promise((ok) => {
+  let s = '';
+  req.on('data', (c: Buffer) => { s += c.toString('utf8'); if (s.length > MAX_BODY) { req.destroy(); ok({}); } });
+  req.on('end', () => { try { const x: unknown = JSON.parse(s || '{}'); ok(x && typeof x === 'object' && !Array.isArray(x) ? x as Record<string, unknown> : {}); } catch { ok({}); } });
+  req.on('error', () => ok({}));
+});
+const REPO = /^[\w.-]+\/[\w.-]+$/;
+
+export function createChatRoutes(chat: ChatApi): ChatRoutes {
+  return {
+    async handle(req, res, path) {
+      if (path !== '/api/chat' && !path.startsWith('/api/chat/')) return false;
+      const method = req.method ?? 'GET';
+      if (path === '/api/chat') {
+        if (method !== 'POST') { no(res); return true; }
+        const b = await body(req);
+        if (b.reactor === true) {
+          const r = await chat.openReactor();
+          if (r.ok) json(res, 200, r.view); else json(res, r.status, { message: r.message, ...(r.next ? { next: r.next } : {}) });
+          return true;
+        }
+        if (typeof b.repo !== 'string' || !REPO.test(b.repo) || !Number.isInteger(b.prNumber) || (b.prNumber as number) < 1) { json(res, 400, { message: 'Send the repo and the number of the PR.' }); return true; }
+        const r = await chat.open(b.repo, b.prNumber as number);
+        if (r.ok) json(res, 200, r.view); else json(res, r.status, { message: r.message, ...(r.next ? { next: r.next } : {}) });
+        return true;
+      }
+      const m = /^\/api\/chat\/([\w-]+)(?:\/(messages|events|interrupt|settings|desktop)|\/permissions\/([\w-]+))?$/.exec(path);
+      if (!m) { json(res, 404, { message: 'Not found.' }); return true; }
+      const id = m[1]!;
+      if (!m[2] && !m[3]) {
+        if (method === 'GET') { const v = chat.view(id); if (v) json(res, 200, v); else json(res, 404, { message: 'This chat is closed.' }); return true; }
+        if (method !== 'DELETE') { no(res); return true; }
+        await chat.close(id);
+        json(res, 200, { ok: true });
+        return true;
+      }
+      if (m[2] === 'events') {
+        if (method !== 'GET') { no(res); return true; }
+        if (!chat.view(id)) { json(res, 404, { message: 'This chat is closed.' }); return true; }
+        res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
+        res.write(': ready\n\n');
+        const off = chat.subscribe(id, (e) => { res.write(`event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`); });
+        req.on('close', off);
+        return true;
+      }
+      if (method !== 'POST') { no(res); return true; }
+      if (!chat.view(id)) { json(res, 404, { message: 'This chat is closed.' }); return true; }
+      const b = await body(req);
+      if (m[2] === 'messages') {
+        const text = typeof b.text === 'string' ? b.text : '';
+        const attachments = Array.isArray(b.attachments) ? (b.attachments as { mediaType?: unknown; data?: unknown }[]).map((a) => ({ mediaType: String(a.mediaType), data: String(a.data) })) : undefined;
+        if (!text.trim() && !attachments?.length) { json(res, 400, { message: 'Write a message first.' }); return true; }
+        const r = await chat.send(id, { text, ...(attachments ? { attachments } : {}), ...(b.interruptRun === true ? { interruptRun: true } : {}) });
+        if (r.ok) json(res, 200, r); else json(res, r.status, { message: r.message, ...(r.next ? { next: r.next } : {}) });
+        return true;
+      }
+      if (m[2] === 'desktop') {
+        const r = await chat.desktop(id);
+        if (r.ok) json(res, 200, r); else json(res, r.status, { message: r.message });
+        return true;
+      }
+      if (m[2] === 'interrupt') { await chat.interrupt(id); json(res, 200, { ok: true }); return true; }
+      if (m[2] === 'settings') { json(res, 200, chat.settings(id, { ...(typeof b.model === 'string' ? { model: b.model } : {}), ...(typeof b.effort === 'string' ? { effort: b.effort } : {}), ...(typeof b.plan === 'boolean' ? { plan: b.plan } : {}) })); return true; }
+      const d = b.decision;
+      if (d !== 'allow' && d !== 'always' && d !== 'deny') { json(res, 400, { message: 'Answer allow, always, or deny.' }); return true; }
+      if (!chat.answer(id, m[3]!, d)) { json(res, 404, { message: 'That prompt is closed.' }); return true; }
+      json(res, 200, { ok: true });
+      return true;
+    },
+  };
+}

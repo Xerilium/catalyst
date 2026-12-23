@@ -16,6 +16,7 @@
     "package:dir": "pnpm build && tsx scripts/package.ts --dir"
   },
   "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "^0.3.355",
     "@fluentui/react-components": "^9.74.1",
     "@fluentui/react-icons": "^2.0.328",
     "@xerilium/catalyst-queue": "workspace:*",
@@ -24,7 +25,8 @@
     "@xerilium/genesis-ui": "0.1.0",
     "node-pty": "1.1.0",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react-dom": "^19.0.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@testing-library/jest-dom": "^6.9.1",

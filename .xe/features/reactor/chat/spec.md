@@ -1,0 +1,152 @@
+---
+id: reactor/chat
+title: Reactor Chat
+description: In-app chats that match the Claude Desktop Code tab: one for each PR, one for Reactor, and one for each repo session they start, with only the owner hard rules fixed.
+dependencies:
+  - reactor/queue
+  - reactor/sweep-driver
+---
+
+<!-- markdownlint-disable single-title -->
+
+# Feature: Reactor Chat
+
+## Purpose
+
+Let the owner talk to the agent of a PR, and to Reactor itself, without leaving Reactor. The chat matches the Code tab of Claude Desktop: the owner sends a message at any time, sees text, tool calls, and results as they stream, answers permission prompts inline, and resumes the saved session of the PR. The owner hard rules stay fixed.
+
+## Scenarios
+
+### FR:open: Open a chat on a PR
+
+Project Maintainer needs to open a chat with the agent of a PR from the PR itself so that follow-up questions stay in Reactor.
+
+- **FR:open.@http** (P1): Interface: HTTP on the loopback address
+  - **FR:open.@http.open** (P1): `POST /api/chat {prNumber, repo}` opens the chat of a PR, and `POST /api/chat {reactor: true}` opens the Reactor chat; both answer `FR:$chat-view`
+  - **FR:open.@http.view** (P2): `GET /api/chat/{chatId}` answers the view of an open chat, such as one a chat started
+  - **FR:open.@http.desktop** (P2): `POST /api/chat/{chatId}/desktop` opens the session of the chat in Claude Desktop
+  - **FR:open.@http.send** (P1): `POST /api/chat/{chatId}/messages {text, attachments?, interruptRun?}` sends one message
+  - **FR:open.@http.stream** (P1): `GET /api/chat/{chatId}/events` streams the events of the chat
+  - **FR:open.@http.interrupt** (P1): `POST /api/chat/{chatId}/interrupt` stops the turn that goes
+  - **FR:open.@http.answer** (P1): `POST /api/chat/{chatId}/permissions/{requestId} {decision}` answers one permission prompt with `allow`, `always`, or `deny`
+  - **FR:open.@http.settings** (P2): `POST /api/chat/{chatId}/settings {model?, effort?, plan?}` sets the model, the effort, and plan mode of the chat
+- **FR:open.entry** (P1): Page MUST offer `Chat with agent` in the PR strip, the action menu, and the row
+  > - @req FR:reactor/sweep-driver/run.session
+  - **FR:open.entry.none** (P2): Page MUST say in one plain sentence why a PR has no chat, such as a cloud run, and MUST offer the next action
+- **FR:open.session** (P1): Host MUST resume the session of the last local run of the PR, and MUST NOT start a second session while one exists
+  - **FR:open.session.fresh** (P1): For a PR with no session, Host MUST start a new session and tell the agent to load the PR with the Catalyst action of a sweep run, with the same startup context
+- **FR:open.folder** (P2): Host MUST run the chat in the working folder of that run, and MUST make the worktree of the PR again when the folder is gone
+- **FR:open.replace** (P1): Page MUST NOT open Claude Desktop by itself, and MUST offer `Open in Claude Desktop` in the menu of the chat as an explicit choice
+- **FR:open.cloud** (P1): Host MUST say that a cloud run has no chat in Reactor, and MUST NOT start one
+- **FR:open.out** (P3): Out of scope: several chats at once on one PR, and a chat for a cloud run
+
+### FR:kinds: Chat with the PR, with Reactor, and with a repo session
+
+Project Maintainer needs a chat for one PR, a chat to run Reactor, and a link to each session a chat starts so that every conversation stays in Reactor.
+
+- **FR:kinds.pr** (P1): A PR chat MUST resume the session of that PR with full access under the same rules
+- **FR:kinds.reactor** (P1): The Reactor chat MUST keep one session of its own, MUST start in the Reactor folder, and MUST be able to manage PRs, catch problems, and file a Catalyst or Reactor feedback issue
+  - **FR:kinds.reactor.approve** (P1): Chat MUST show an approval prompt for each outward write, such as an issue, a comment, or a push
+- **FR:kinds.spawn** (P1): A chat MUST be able to start a new session in another repo that Reactor knows, in the folder of that repo
+  - **FR:kinds.spawn.link** (P1): Chat MUST link each session it started, and Monitoring MUST list it with the action `Chat`
+  - **FR:kinds.spawn.known** (P1): Host MUST refuse a repo that Reactor does not know, and a repo with no folder, in one plain sentence
+
+### FR:parity: Match Claude Desktop
+
+Project Maintainer needs the chat to behave as the Code tab of Claude Desktop so that nothing has to be relearned.
+
+- **FR:parity.send** (P1): Chat MUST take a message at any time, MUST queue it while the agent works, and MUST send it when the turn ends
+- **FR:parity.stream** (P1): Chat MUST stream the text of the agent, each tool call with its target, and each tool result, in order
+- **FR:parity.permission** (P1): Chat MUST show a permission prompt inline with `Allow`, `Allow always for this session`, and `Deny`, through the SDK `canUseTool`
+  - **FR:parity.permission.always** (P1): `Allow always` MUST allow the same tool and target without a prompt for the rest of the chat
+- **FR:parity.commands** (P2): Chat MUST pass a slash command or a skill name to the agent, and MUST list the commands the SDK reports
+- **FR:parity.settings** (P2): Chat MUST set the model and the effort for each chat, and MUST offer plan mode
+- **FR:parity.attach** (P3): Chat MUST attach an image to a message
+- **FR:parity.history** (P1): Chat MUST show the earlier messages of the session from its saved transcript, oldest first, each marked as the owner, the agent, or a tool step
+  - **FR:parity.history.missing** (P1): Chat MUST say in one plain sentence when the transcript is gone, and MUST start a new session from the PR context
+- **FR:parity.interrupt** (P1): Chat MUST stop the turn on request within 2 seconds, MUST keep the partial reply and the session, and MUST end the turn
+- **FR:parity.auth** (P1): Host MUST use the Claude sign-in of the owner on the machine, and MUST NOT ask for a key
+  - **FR:parity.auth.signedout** (P1): Host MUST show `Sign in to Claude Code` as the next action when the owner is not signed in
+- **FR:parity.close** (P1): Closing the chat MUST NOT lose, end, or fork the session, and the next chat on the PR MUST resume it
+
+### FR:guard: Keep the owner hard rules
+
+Project Maintainer needs a chat that never does what the owner forbids, even with an approval, so that talking never widens the risk.
+
+- **FR:guard.deny** (P1): Host MUST refuse each step of the owner hard rules, and the owner MUST NOT be able to allow it
+  > - @req FR:reactor/sweep-driver/switch.never.tools
+  - **FR:guard.deny.never** (P1): Host MUST refuse to merge a PR, to take a PR out of draft, to add or remove a label such as Autopilot, Ready, or Needs: Review, and to push to the default branch
+  - **FR:guard.deny.force** (P1): Host MUST refuse a force push, except one with a lease to the PR's own branch
+  - **FR:guard.deny.secret** (P1): Host MUST refuse to read, print, or write a secret
+- **FR:guard.hook** (P1): Host MUST check each tool call before the permission prompt with the same check as a sweep run
+  > - @req FR:reactor/sweep-driver/switch.never.hook
+- **FR:guard.ordinary** (P1): Host MUST leave every other tool to the permission prompt, and MUST NOT apply the sweep allow list or the owner deny list
+- **FR:guard.push** (P2): Chat MAY push to the branch of the PR, with a lease, and MUST NOT push to the default branch
+- **FR:guard.trailer** (P2): Host MUST tell the agent to end each commit message with the trailer of a sweep run
+  > - @req FR:reactor/sweep-driver/run.trailer
+- **FR:guard.refused** (P1): Host MUST say in one plain sentence what the guard refused, and MUST keep the chat open
+
+### FR:own: Give the session one writer
+
+Project Maintainer needs the chat and a run never to use the same session at once so that the history stays whole.
+
+- **FR:own.one** (P1): Host MUST let one writer use a session at a time: a run of Reactor, or a chat turn
+- **FR:own.busy** (P1): Chat MUST show the session read-only with `Agent is running` and the action of the run while a run uses the session, and MUST still show the history
+  - **FR:own.busy.send** (P1): Chat MUST send a message after the run ends, or stop the run and send it when the owner asks
+- **FR:own.never** (P1): Host MUST NOT start a run on a PR while a chat turn goes; the run waits as work waits for any hold
+- **FR:own.release** (P1): Host MUST free the session when a turn ends, the owner interrupts it, or the chat closes
+
+### FR:work: Count chat work like other AI work
+
+Project Maintainer needs chat work to show in Monitoring and History so that nothing hides.
+
+- **FR:work.count** (P1): Host MUST show a chat as an AI session in Monitoring and in the capacity ring, as `Chat`, and MUST count it toward the cap of Reactor on parallel AI runs
+  > - @req FR:reactor/sweep-driver/governor.sessions
+  - **FR:work.count.over** (P1): Host MUST start a chat at once even when the cap is full, MUST start no automated run while the count is at or over the cap, and MUST keep the slot of the chat so the count settles back to the cap as automated runs end
+- **FR:work.wip** (P1): Host MUST own the WIP label while a chat turn changes the PR, and MUST remove it when the turn ends only if Reactor added it
+  > - @req FR:reactor/sweep-driver/wip
+  - **FR:work.wip.read** (P2): Host MUST NOT add the label for a turn that only reads
+- **FR:work.history** (P1): Host MUST add one History note for each turn that changed the PR, with a one-line summary and the commits it made
+  > - @req FR:reactor/sweep-driver/$note
+- **FR:work.monitor** (P2): Monitoring MUST list a chat turn that goes, with the PR and the action `Chat`
+
+### FR:errors: Say what went wrong and what to do
+
+Project Maintainer needs plain errors with a next action so that no failure is a dead end.
+
+- **FR:errors.plain** (P1): Chat MUST show each error as one plain sentence with one next action, and MUST NOT show a stack or a raw SDK message
+- **FR:errors.next** (P1): The next action MUST be one of `Try again`, `Sign in to Claude Code`, `Wait for the run`, or `Open monitoring`
+- **FR:errors.keep** (P1): Host MUST keep the session and the history after an error
+
+## Non-functional Requirements
+
+- **NFR:parity** (P1): Chat MUST behave the same on macOS and Windows
+- **NFR:first-token** (P3): Host SHOULD show the first streamed text within 3 seconds of a send when the machine has capacity
+- **NFR:local** (P1): Host MUST serve the chat on the loopback address only
+
+## Data Model
+
+- **FR:$chat-view** (P2): **Chat View** — What the page shows for one chat.
+  - `chatId` (string)
+  - `kind` (string) — `pr`, `reactor`, or `repo`
+  - `prNumber` (number?)
+  - `state` (string) — `idle`, `busy`, `turn`, or `error`
+  - `busyBy` (object?) — the run and its action while `state` is `busy`
+  - `messages` (object[]) — the history, oldest first
+  - `pending` (object[]) — open permission prompts
+  - `queued` (string[]) — messages that wait for the turn to end
+  - `model`, `effort`, `plan` — the settings of the chat
+  - `commands` (string[]) — slash commands and skills
+  - `spawned` (object[]) — the sessions this chat started, each with its chat id and repo
+  - `canDesktop` (boolean) — whether the session can open in Claude Desktop
+  - `error` (object?) — the plain sentence and the next action
+
+## Architecture Constraints
+
+- Host MUST build the chat on the Claude Agent SDK and resume the saved session by id; it MUST NOT use another protocol
+- Host MUST route each permission request of the SDK to the page and MUST keep the hard rules ahead of the owner's answer
+- Host MUST keep chat code behind injected edges, so no test starts a real agent
+
+## External Dependencies
+
+- `@anthropic-ai/claude-agent-sdk` — runs and resumes the agent session

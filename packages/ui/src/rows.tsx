@@ -278,7 +278,7 @@ function CommentArea({ draft, saved, onDraft, onSave, onClear, onCancel, autoFoc
 }
 
 /** What the row does with the action menu. */
-export interface SelectProps { /** Opens the session of the PR's local run in Claude Desktop; absent when the PR has none. @req FR:reactor/board-page/act.talk */ talk?: () => void; kind?: ActionKind; /** The label actions the repo or the PR has a label for; the others are left out. */ labels?: readonly LabelActionKind[]; /** The flags the PR has now. */ flags?: FlagKind[]; /** The action the host is doing. */ busy?: ActionKind; hasComment: boolean; open: boolean; onOpen: (open: boolean) => void; onPick: (v: ActionKind | 'comment' | '') => void }
+export interface SelectProps { /** Opens the in-app chat with the agent of the PR; absent when the host has no chat. @req FR:reactor/board-page/act.chat */ chat?: () => void; kind?: ActionKind; /** The label actions the repo or the PR has a label for; the others are left out. */ labels?: readonly LabelActionKind[]; /** The flags the PR has now. */ flags?: FlagKind[]; /** The action the host is doing. */ busy?: ActionKind; hasComment: boolean; open: boolean; onOpen: (open: boolean) => void; onPick: (v: ActionKind | 'comment' | '') => void }
 
 /**
  * The action menu: an emoji button, then each action with its name and its one-line description.
@@ -330,7 +330,7 @@ export const KindIcon = ({ kind }: { kind: ActionKind }) => { const I = KIND_ICO
 const FLAG_ITEMS: readonly ActionKind[] = ['blocker', 'priority', 'stretch'];
 const OTHERS_ONLY: readonly ActionKind[] = ['review', 'approve'];
 const OWN_ONLY: readonly ActionKind[] = ['sweep', 'autopilot'];
-export function ActionMenu({ talk, kind, labels, flags = [], busy, hasComment, open, onOpen, onPick, own = true, applied = [], canRequest = false, pinned = false, draft = false, inline = false, omit = [] }: SelectProps & { /** Render the items in place, under one icon button, so nothing pops over the board or the browser. The PR strip is a spike: no requirement yet. */ inline?: boolean; /** Kinds to leave out: the ones the host already shows. */ omit?: readonly ActionKind[]; /** The PR is a draft of the owner, so Mark ready shows. @req FR:reactor/board-page/act.ready */ draft?: boolean; /** The PR is pinned: the command reads Unpin, with a filled pin. @req FR:reactor/board-page/act.pin */ pinned?: boolean; /** The row is in Recommend: Request changes, so the owner can submit that review. @req FR:reactor/board-page/act.request */ canRequest?: boolean; /** The owner wrote the PR. */ own?: boolean; /** The action labels the PR has. */ applied?: readonly string[] }) {
+export function ActionMenu({ chat, kind, labels, flags = [], busy, hasComment, open, onOpen, onPick, own = true, applied = [], canRequest = false, pinned = false, draft = false, inline = false, omit = [] }: SelectProps & { /** Render the items in place, under one icon button, so nothing pops over the board or the browser. The PR strip is a spike: no requirement yet. */ inline?: boolean; /** Kinds to leave out: the ones the host already shows. */ omit?: readonly ActionKind[]; /** The PR is a draft of the owner, so Mark ready shows. @req FR:reactor/board-page/act.ready */ draft?: boolean; /** The PR is pinned: the command reads Unpin, with a filled pin. @req FR:reactor/board-page/act.pin */ pinned?: boolean; /** The row is in Recommend: Request changes, so the owner can submit that review. @req FR:reactor/board-page/act.request */ canRequest?: boolean; /** The owner wrote the PR. */ own?: boolean; /** The action labels the PR has. */ applied?: readonly string[] }) {
   const column = useContext(BoardColumn);
   const gate = useContext(AiGateContext);
   // Only what applies: no Review or Approve on the owner's PR, no Sweep or Autopilot on another's, and no flag the PR already has. @req FR:reactor/board-page/act.select.applies
@@ -395,7 +395,7 @@ export function ActionMenu({ talk, kind, labels, flags = [], busy, hasComment, o
           {/* Assign… and Snooze close the list, Snooze last. @req FR:reactor/board-page/act.assign */}
           {has('hand-off') && <MenuItem key="assign" icon={<PersonArrowRight16Regular aria-hidden />} title={S.assignHint} disabled={!!busy} onClick={() => onPick('hand-off')}>{S['act_hand-off']}</MenuItem>}
           {has('snooze') && listItem('snooze')}
-          {talk && <><MenuDivider /><MenuItem icon={<Chat16Regular aria-hidden />} onClick={talk}>{S.act_talk}</MenuItem></>}
+          {chat && <><MenuDivider /><MenuItem icon={<Chat16Regular aria-hidden />} onClick={chat}>{S.act_chat}</MenuItem></>}
           {!gate.ready && (
             <>
               <MenuDivider />

@@ -22,6 +22,7 @@ import { useDriver, type Driver } from './driver';
 import { gateOf } from './capacity';
 import { STALE_MS, TopBar } from './topbar';
 import { HandOffDialog } from './HandOff';
+import { ChatPanel } from './ChatPanel';
 import { AI_KINDS, AiGateContext, ParkedContext, parkedMap, rowChoices, type AiGate, BoardColumn, BoardRow, GroupSection, hasDetails, isWipGroup, isWipStale, type Open, type SavedFor, type SelectProps } from './rows';
 import { usePane, type StripData } from './paneDock';
 import { S, ageText, actionName, flatTitle, limitText, shownText, snoozedTitle, stepText, t } from './strings';
@@ -235,6 +236,10 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const [commentFocus, setCommentFocus] = useState<string | null>(null);
   // The row whose hand-off picker is open. @req FR:reactor/board-page/act.handoff
   const [handOff, setHandOff] = useState<QueueRow | null>(null);
+  /** The PR whose chat is open. @req FR:reactor/board-page/act.chat */
+  const [chatRow, setChatRow] = useState<QueueRow | null>(null);
+  /** The Reactor chat, which is not on a PR. @req FR:reactor/chat/kinds.reactor */
+  const [chatTarget, setChatTarget] = useState<'reactor' | null>(null);
   const refOf = (r: QueueRow) => `${repoName(r.repo)} ${r.number}`;
   const draftTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const wroteDefaults = useRef(false);
@@ -426,8 +431,6 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   };
   /** Shows the host's message, or its refusal, in the line under the header. */
   const say = (m: Mark) => flash(m);
-  // The newest local run of the PR that has a session. @req FR:reactor/board-page/act.talk
-  const talkRun = (r: QueueRow) => [...(driver?.runs ?? [])].reverse().find((x) => x.key === rowKey(r) && x.sessionId && x.backend !== 'cloud');
   /** Drops the row's failure note and sets it again when there is a new one. */
   const setErr = (key: string, message?: string) => setRowErr((s) => { const { [key]: _gone, ...rest } = s; return message ? { ...rest, [key]: message } : rest; });
   /** Does the host's answer to an action, then reads the list and the saved set again. */
@@ -651,7 +654,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const filtered = needsMe || sel.repos.length > 0 || sel.milestones.length > 0;
 
   /** The action menu props of a row, shared by the row and the pane strip. */
-  const selectOf = (r: QueueRow, key: string): SelectProps => ({ kind: saved.actions[key]?.kind, labels: r.labelActions, flags: r.detail?.flags, busy: busy[key] ?? intents[key] ?? r.intents?.find((i) => i.status !== 'failed')?.kind as ActionKind | undefined, hasComment: saved.comments[key] !== undefined, open: menuKey === key, onOpen: (o) => setMenuKey(o ? key : null), onPick: (x) => pick(r, x), ...(talkRun(r) && host.talkToAgent ? { talk: () => { const run = talkRun(r)!; host.talkToAgent!(run.id).catch((e: unknown) => say({ text: e instanceof Error ? e.message : S.talkFail, key, error: true })); } } : {}) });
+  const selectOf = (r: QueueRow, key: string): SelectProps => ({ kind: saved.actions[key]?.kind, labels: r.labelActions, flags: r.detail?.flags, busy: busy[key] ?? intents[key] ?? r.intents?.find((i) => i.status !== 'failed')?.kind as ActionKind | undefined, hasComment: saved.comments[key] !== undefined, open: menuKey === key, onOpen: (o) => setMenuKey(o ? key : null), onPick: (x) => pick(r, x), ...(host.chat ? { chat: () => setChatRow(r) } : {}) });
   const stripOf = (r: QueueRow): StripData => ({ now: now(), saved: savedFor(rowKey(r), r), select: host.setAction ? selectOf(r, rowKey(r)) : undefined, open });
 
   /**
@@ -664,6 +667,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       <BoardColumn.Provider value={column}><AiGateContext.Provider value={aiGate}><ParkedContext.Provider value={parked}><div className="rx-bd">{body}</div></ParkedContext.Provider></AiGateContext.Provider></BoardColumn.Provider>
       {/* The prompt and Set up cloud open from the board too; Settings has its own Set up cloud. @req FR:reactor/sweep-driver/cloud.setup.prompt */}
       {hostUi.dialog}
+      {(chatRow || chatTarget) && host.chat && <ChatPanel host={host.chat} target={chatRow ? { kind: 'pr', repo: chatRow.repo, prNumber: chatRow.number } : { kind: 'reactor' }} title={chatRow ? refOf(chatRow) : S.chatReactor} open={open} onClose={() => { setChatRow(null); setChatTarget(null); }} {...(openMonitoring ? { onMonitoring: () => { setChatRow(null); setChatTarget(null); openMonitoring(); } } : {})} />}
       {handOff && host.collaborators && (
         <HandOffDialog title={refOf(handOff)} load={() => host.collaborators!(handOff.repo)} onCancel={() => setHandOff(null)}
           meCurrent={!handOff.detail?.handedOff && !handOff.detail?.assignee && (handOff.detail?.mine ?? !handOff.detail?.author ? true : !!handOff.detail?.assignedToMe)} current={handOff.detail?.assignee}
@@ -693,13 +697,13 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       rail={list && list.rows.length > 0 ? railState : undefined}
       refresh={list ? { onClick: () => void refresh(), onAll: driver?.view ? () => void driver.sweepNow() : undefined, busy: refreshing, tip: t('refreshTip', { age: ageText(ageMs), time: at }), note, panel: refreshPanel, stale: ageMs > STALE_MS ? t('staleAge', { age: ageText(ageMs) }) : undefined, age: t('staleAge', { age: ageText(ageMs) }) } : undefined}
       pane={host.pane ? { on: pane.isOpen, toggle: pane.toggle } : undefined} tray={toolsInRail ? undefined : <NotifyTray place="top" blocked={hostUi.blocked} />}
-      tools={toolsInRail ? undefined : { sweep: capacity && <CapacityGauge place="top" driver={capacity.driver} rows={all} monitoringOn={capacity.monitoringOn} onMonitoring={capacity.onMonitoring} onCloseMonitoring={capacity.onCloseMonitoring} onSettings={openSettings} onSweepSettings={capacity.onSweepSettings} onFocusPr={capacity.onFocusPr} />, onFeedback: host.createIssue ? () => setFeedback(true) : undefined, onSettings: openSettings ? (settingsOpen ? closeSettings : openSettings) : undefined, settingsOn: settingsOpen }} {...extra} />
+      tools={toolsInRail ? undefined : { sweep: capacity && <CapacityGauge place="top" driver={capacity.driver} rows={all} monitoringOn={capacity.monitoringOn} onMonitoring={capacity.onMonitoring} onCloseMonitoring={capacity.onCloseMonitoring} onSettings={openSettings} onSweepSettings={capacity.onSweepSettings} onFocusPr={capacity.onFocusPr} />, onChat: host.chat ? () => setChatTarget('reactor') : undefined, onFeedback: host.createIssue ? () => setFeedback(true) : undefined, onSettings: openSettings ? (settingsOpen ? closeSettings : openSettings) : undefined, settingsOn: settingsOpen }} {...extra} />
   );
   // The nav shows while the first queue loads and when it fails, so the window never looks half built. @req FR:reactor/board-page/nav.loading
   // A pick in the nav leaves Settings or Monitoring and shows the list. @req FR:reactor/board-page/look.header.line
   const navPatch = (p: Parameters<typeof patch>[0]) => { if (settingsOpen) closeSettings(); if (monitoringOpen) closeMonitoring(); patch(p); };
   const side = railOn ? <Rail tray={toolsInRail ? <NotifyTray place="rail" blocked={hostUi.blocked} /> : undefined} settingsOn={settingsOpen} navToggle={toolsInRail && list && list.rows.length > 0 ? railState : undefined} capacity={toolsInRail ? capacity : undefined} lens={{ on: needsMe, count: needsCount(rowsNow, sel), onChange: (on) => navPatch({ act: on }) }} rows={all} sel={sel} pins={ps.pins ?? []} onPins={(pins, milestones) => navPatch({ pins, ...(milestones ? { milestones } : {}) })} collections={list?.collections} firstRepos={list?.firstRepos} icons={icons} wide={rail.wide} over={rail.over}
-    onRepos={(repos) => navPatch({ repos })} onMilestones={(milestones) => navPatch({ milestones })} onSettings={toolsInRail && openSettings ? (settingsOpen ? closeSettings : openSettings) : undefined} onFeedback={toolsInRail && host.createIssue ? () => setFeedback(true) : undefined} onOpenRepo={(repo) => open(PULLS(repo))} /> : undefined;
+    onRepos={(repos) => navPatch({ repos })} onMilestones={(milestones) => navPatch({ milestones })} onSettings={toolsInRail && openSettings ? (settingsOpen ? closeSettings : openSettings) : undefined} onChat={toolsInRail && host.chat ? () => setChatTarget('reactor') : undefined} onFeedback={toolsInRail && host.createIssue ? () => setFeedback(true) : undefined} onOpenRepo={(repo) => open(PULLS(repo))} /> : undefined;
 
   if (state.phase === 'error') return frame(<><ErrorNote message={state.message} onRetry={() => void load()} onSettings={openSettings} /><OwnNote status={status} onSettings={openSettings} /></>, bar(), side);
   if (state.phase === 'loading' || !psReady) return frame(<LoadingNote status={status} onSettings={openSettings} />, bar(), side);

@@ -10,6 +10,7 @@ import { reactorPath } from '../userdir';
 import type { ContextStore } from './context';
 import { SAVE_STOP_PROMPT, type Work, type SweepExecutor, type Outcome, type LiveRun, type SetupNeed, repoOfKey } from './executor';
 import type { Governor } from './governor';
+import type { ChatSeam } from './types';
 import type { Preflight } from './preflight';
 import type { Registry } from './registry';
 import { DEFAULT_SERVER_PATTERN, type Sampler } from './sampler';
@@ -112,10 +113,10 @@ export interface DriverDeps {
   titleOf?: (key: string) => string | undefined;
   /** The worktrees root, its worktrees and branches, and its disk use, read at each sample. @req FR:reactor/sweep-driver/view.workspace */
   workspace?: () => Promise<Workspace>;
-  /** The last board read, with no new read. @req FR:reactor/sweep-driver/snapshot.counts */
-  board?: () => QueueList | undefined;
   /** Opens the session of a run in Claude Desktop. @req FR:reactor/sweep-driver/talk.desktop */
   desktop?: { open(run: Run | undefined): Promise<import('./desktop').DesktopResult> };
+  /** The last board read, with no new read. @req FR:reactor/sweep-driver/snapshot.counts */
+  board?: () => QueueList | undefined;
   /** The Auto-sweep worklist: items with the id `auto:{key}`, started with no request. @req FR:reactor/sweep-driver/auto.worklist */
   auto?: Pick<Scheduler, 'pending' | 'explain' | 'started' | 'ended' | 'parked' | 'handled' | 'nextAt' | 'runNow' | 'sweep' | 'reset'>;
   /** The live-test servers, as the live module reports them. @req FR:reactor/sweep-driver/flyout.servers */
@@ -145,6 +146,8 @@ export interface DriverDeps {
 }
 
 export interface Driver {
+  /** The seam of the in-app chat. @req FR:reactor/chat/own.one */
+  chat: ChatSeam;
   /** Reconciles, then starts the tick and the sampling. */
   start(): void;
   /** The in-memory lists of the driver, with their entries and rough size. @req FR:reactor/sweep-driver/memory */
@@ -241,7 +244,11 @@ const runKind = (w: Work): RunKind => (w.kind === 'comment' ? 'assist' : w.kind)
 const TICK_MS = 10_000;
 /** A local date and time with the time zone, for an entry of History. @req FR:reactor/sweep-driver/context.history.when */
 export const whenOf = (iso: string): string => new Date(iso).toLocaleString([], { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit', timeZoneName: 'short' });
-/** A run that uses an AI session; a check with no AI never counts as a session. @req FR:reactor/sweep-driver/governor.sessions.ai */
+/**
+ * A run that uses an AI session of Reactor's cap on parallel AI runs; a check with no AI never counts as a session, and a chat the owner opened does.
+ * @req FR:reactor/sweep-driver/governor.sessions.ai
+ * @req FR:reactor/chat/work.count
+ */
 const isAiRun = (r: { kind: string; backend: string }): boolean => r.kind !== 'server' && r.kind !== 'update-status' && r.backend !== 'check';
 /** The cleanups the view and the file keep. @req FR:reactor/sweep-driver/clean.log */
 const KEEP_CLEANED = 50;
@@ -1640,11 +1647,82 @@ export function createDriver(d: DriverDeps): Driver {
       id: r.id, name: r.key, kind: 'reactor', kindLabel: 'Reactor run', folder: '', startedAt: r.startedAt, cpu: r.cpu ?? 0, memMB: r.memMB ?? 0,
       status: 'active', owner: 'reactor', pid: r.pid!, stoppable: true, ...runFacts(r),
     }));
-    const mine = [...unseen, ...listed].map((s) => (entries.get(s.id)?.live?.open() ? { ...s, canSaveStop: true } : s));
+    // A chat has no process of its own; it shows as the session Chat. @req FR:reactor/chat/work.monitor
+    const chats = [...runs.values()].filter((r) => r.kind === 'chat' && !have.has(r.id)).map((r): Session => ({
+      id: r.id, name: r.title ?? r.key, kind: 'reactor', kindLabel: 'Chat', folder: '', startedAt: r.startedAt, cpu: 0, memMB: 0, status: 'active', owner: 'reactor', pid: 0, stoppable: true, ...runFacts(r),
+    }));
+    const mine = [...unseen, ...chats, ...listed].map((s) => (entries.get(s.id)?.live?.open() ? { ...s, canSaveStop: true } : s));
     return { ...(inv || other.length || mine.length ? { sessions: [...other, ...mine], servers: inv?.servers ?? [] } : {}), ...(ws ? { workspace: { ...ws, limitGB: worktreeCapGB(d.values()) } } : {}) };
   };
 
+  /**
+   * The chat seam: a chat run holds the PR in `inflight`, so no sweep run starts on it. It starts at once, even over the cap, and it counts toward the cap, so automation starts nothing new until the count is back under it.
+   * @req FR:reactor/chat/own.one
+   * @req FR:reactor/chat/own.never
+   * @req FR:reactor/chat/work.count
+   * @req FR:reactor/chat/work.wip
+   * @req FR:reactor/chat/work.history
+   */
+  const sameKey = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+  const chatSeam: ChatSeam = {
+    busyBy(key) {
+      const e = [...inflight.values()].find((x) => sameKey(x.key, key) && x.runKind !== 'chat');
+      return e ? { runId: e.runId, action: e.runKind === 'update-status' ? 'Status update' : e.runKind.charAt(0).toUpperCase() + e.runKind.slice(1) } : undefined;
+    },
+    lastSession(key) {
+      const mine = d.registry.list().filter((r) => sameKey(r.key, key) && r.kind !== 'server' && r.kind !== 'update-status');
+      const local = mine.filter((r) => r.backend !== 'cloud');
+      const last = [...local].reverse().find((r) => r.sessionId);
+      return { ...(last?.sessionId ? { sessionId: last.sessionId, runId: last.id } : {}), ...(last?.cwd ? { cwd: last.cwd } : {}), cloudOnly: mine.length > 0 && local.length === 0 };
+    },
+    begin(key) {
+      const other = chatSeam.busyBy(key);
+      if (other) return { ok: false, busyBy: other };
+      if ([...inflight.values()].some((x) => sameKey(x.key, key))) return { ok: false, busyBy: { runId: '', action: 'Chat' } };
+      const title = d.titleOf?.(key);
+      const run = d.registry.start({ key, kind: 'chat', backend: 'sdk', ...(title ? { title } : {}) });
+      d.registry.update(run.id, { status: 'running' });
+      let release: () => void = () => undefined;
+      const done = new Promise<void>((ok) => { release = ok; });
+      const e: Entry = { runId: run.id, key, runKind: 'chat', ac: new AbortController(), done };
+      (e as Entry & { release?: () => void }).release = release;
+      inflight.set(keyOf(key, 'chat'), e);
+      entries.set(run.id, e);
+      log('driver.start', { key, run: run.id, executor: 'chat' });
+      emit();
+      return { ok: true, runId: run.id, signal: e.ac.signal };
+    },
+    update(runId, patch) { d.registry.update(runId, patch); },
+    async changed(runId) {
+      const r = d.registry.get(runId);
+      // Only a PR has a WIP label; the Reactor chat and a repo session have none.
+      if (!d.wip || !r || r.wip || !r.key.includes('#')) return true;
+      try {
+        const x = await d.wip.ensure(r.key);
+        if (!x.added) return false;
+        d.registry.update(runId, { wip: d.wip.label() });
+      } catch (x) { wipFailed(r.key, `Adding the ${d.wip.label()} label`, x); }
+      return true;
+    },
+    async end(runId, o) {
+      const r = d.registry.get(runId);
+      const e = entries.get(runId);
+      if (!r || !e) return;
+      d.registry.finish(runId, o.cancelled ? 'cancelled' : o.ok ? 'done' : 'failed', o.error ? { error: clip(o.error)! } : undefined);
+      await wipOff(runId);
+      if (o.changed) record({ key: r.key, kind: 'action', action: 'chat', what: `Chat: ${o.summary?.trim() || 'changed the PR'}`, outcome: 'done', ...(o.commits?.length ? { items: o.commits } : {}) });
+      inflight.delete(keyOf(r.key, 'chat'));
+      entries.delete(runId);
+      (e as Entry & { release?: () => void }).release?.();
+      emit();
+      if (!stopped) void api.tick();
+    },
+    stopRun(runId) { api.cancel(runId); },
+    subscribe: (fn) => api.subscribe(fn),
+  };
+
   const api: Driver = {
+    chat: chatSeam,
     start() {
       stopped = false;
       // A rebase decision an earlier build raised is now a queued resolve session, with no action of the owner. @req FR:reactor/sweep-driver/decision.rebase

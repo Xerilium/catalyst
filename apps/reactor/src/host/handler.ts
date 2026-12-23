@@ -136,7 +136,7 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, store
   if (!sameOrigin(req, own)) { json(res, 403, { message: 'Forbidden.' }); return true; }
   const method = req.method ?? 'GET';
   // The driver routes sit behind the origin check above. @req FR:reactor/sweep-driver/registry.private
-  if (extras.driver && (path.startsWith('/api/driver') || path.startsWith('/api/runs') || path.startsWith('/api/cloud')) && await extras.driver.handle(req, res, path)) return true;
+  if (extras.driver && (path.startsWith('/api/driver') || path.startsWith('/api/runs') || path.startsWith('/api/cloud') || path.startsWith('/api/chat')) && await extras.driver.handle(req, res, path)) return true;
 
   if (path === '/api/queue') {
     if (method !== 'GET') { json(res, 405, { message: 'Method not allowed.' }); return true; }

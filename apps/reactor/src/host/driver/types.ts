@@ -317,7 +317,7 @@ export interface DriverView {
   prompts?: Prompt[];
 }
 
-export type RunKind = 'review' | 'sweep' | 'assist' | 'update-status' | 'server';
+export type RunKind = 'review' | 'sweep' | 'assist' | 'update-status' | 'server' | 'chat';
 export type RunStatus = 'starting' | 'running' | 'done' | 'failed' | 'gaveup' | 'cancelled' | 'timeout';
 
 /** @req FR:reactor/sweep-driver/$run */
@@ -504,4 +504,30 @@ export interface Prompt {
   choices: { id: PromptChoiceId; label: string }[];
   /** True once the owner chose `Set up now`. */
   started?: boolean;
+}
+
+/**
+ * What a chat needs of the driver: who uses a PR, the session of its last local run, and one run record for the turns of a chat.
+ * A chat run skips the session limit, still counts in Monitoring, and holds the PR so no sweep run starts on it.
+ * @req FR:reactor/chat/own.one
+ * @req FR:reactor/chat/own.never
+ * @req FR:reactor/chat/work.count
+ */
+export interface ChatSeam {
+  /** The run that uses the PR now, with its action; a chat run is not listed. */
+  busyBy(key: string): { runId: string; action: string } | undefined;
+  /** The session of the last local run of the PR; `cloudOnly` when every run of the PR was a cloud run. */
+  lastSession(key: string): { sessionId?: string; cwd?: string; /** The run that holds the session. */ runId?: string; cloudOnly: boolean };
+  /** Claims the PR for a chat run, or says who uses it. */
+  begin(key: string): { ok: true; runId: string; signal: AbortSignal } | { ok: false; busyBy: { runId: string; action: string } };
+  /** Keeps the session id, the folder, the model, and the effort of the chat run. */
+  update(runId: string, patch: { sessionId?: string; cwd?: string; model?: string; effort?: string }): void;
+  /** The turn changes the PR: adds the WIP label. False when the PR has the label of someone else. */
+  changed(runId: string): Promise<boolean>;
+  /** Frees the PR, takes the WIP label off when Reactor added it, and writes one History note when the turn changed the PR. */
+  end(runId: string, o: { ok: boolean; cancelled?: boolean; error?: string; changed: boolean; summary?: string; commits?: string[] }): Promise<void>;
+  /** Stops the run that uses the PR. */
+  stopRun(runId: string): void;
+  /** Calls `fn` when a run starts or ends. */
+  subscribe(fn: () => void): () => void;
 }

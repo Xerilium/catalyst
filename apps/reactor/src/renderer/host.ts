@@ -3,6 +3,7 @@
  */
 import type { ActResult, ActionKind, Banner, PageState, PollView, RefreshResult, SavedActions } from '@xerilium/catalyst-queue/schema';
 import { detectPlatform, type AccountView, type AutopilotView, type CatalystPr, type UpgradeCheck, type CatalystView, type RepoCatalyst, type PmView, type CloudSetupEvent, type CloudSetupState, type CloudView, type CommandsView, type DriverView, type RepoCloudCheck, type Preflight, type Run, type Usage, type Verification, type OpenOptions, type PaneCommand, type PaneEvent, type PaneHost, type Platform, type PolicyView, type QueueHost, type ShellCommand } from '@xerilium/catalyst-ui';
+import { ChatFail, type ChatEvent, type ChatNext, type ChatView } from '@xerilium/catalyst-ui';
 import { CATALYST_VERSION } from '../version';
 import { createKeyQueue, createStreams } from './streams';
 
@@ -26,6 +27,14 @@ export type ReactorHost = Omit<QueueHost, 'act'> & {
 };
 
 /** Throws the host's plain message, with the rest of the answer (such as `details`, `code`, and `pr`) on the error. */
+/** A chat call: the host answers a refusal with a plain sentence and the next action. */
+async function chatCall(url: string, body: unknown): Promise<unknown> {
+  const res = await fetch(url, { method: 'POST', body: JSON.stringify(body) });
+  if (res.ok) return res.json();
+  const b = (await res.json().catch(() => ({}))) as { message?: string; next?: ChatNext };
+  throw new ChatFail(b.message ?? 'Could not reach the chat.', b.next);
+}
+
 async function fail(res: Response): Promise<never> {
   const body = (await res.json().catch(() => ({}))) as { message?: string } & Record<string, unknown>;
   const { message, ...rest } = body;
@@ -129,8 +138,20 @@ export function httpHost(): ReactorHost {
     // The sweep driver. @req FR:reactor/sweep-driver/switch.@http
     async driver() { const res = await fetch('/api/driver'); if (!res.ok) await fail(res); return (await res.json()) as DriverView; },
     async pauseDriver(paused) { const res = await fetch(`/api/driver/${paused ? 'pause' : 'resume'}`, { method: 'POST' }); if (!res.ok) await fail(res); const now = await fetch('/api/driver'); if (!now.ok) await fail(now); return (await now.json()) as DriverView; },
-    /** @req FR:reactor/sweep-driver/talk.desktop */
-    async talkToAgent(runId) { const res = await fetch('/api/driver/desktop', { method: 'POST', body: JSON.stringify({ runId }) }); if (!res.ok) await fail(res); },
+    /** The in-app chat with the agent of a PR. @req FR:reactor/chat/open.@http */
+    chat: {
+      async open(repo, prNumber) { return (await chatCall('/api/chat', { repo, prNumber })) as ChatView; },
+      async openReactor() { return (await chatCall('/api/chat', { reactor: true })) as ChatView; },
+      async attach(id) { const res = await fetch(`/api/chat/${id}`); if (!res.ok) await fail(res); return (await res.json()) as ChatView; },
+      async desktop(id) { await chatCall(`/api/chat/${id}/desktop`, {}); },
+      async send(id, input) { await chatCall(`/api/chat/${id}/messages`, input); },
+      async interrupt(id) { await chatCall(`/api/chat/${id}/interrupt`, {}); },
+      async answer(id, requestId, decision) { await chatCall(`/api/chat/${id}/permissions/${requestId}`, { decision }); },
+      async settings(id, patch) { return (await chatCall(`/api/chat/${id}/settings`, patch)) as ChatView; },
+      async close(id) { await fetch(`/api/chat/${id}`, { method: 'DELETE' }); },
+      stream(id, fn) { return listen(`/api/chat/${id}/events`, ['view', 'delta'], (_type, data) => { try { fn(JSON.parse(data) as ChatEvent); } catch { /* a bad line is skipped */ } }); },
+      async signIn() { const res = await fetch('/api/driver/sign-in', { method: 'POST' }); if (!res.ok) await fail(res); },
+    },
     async quitDriver(action) { const res = await fetch('/api/driver/quit', { method: 'POST', body: JSON.stringify({ action }) }); if (!res.ok && res.status !== 409) await fail(res); },
     async drainDriver(on) { const res = await fetch('/api/driver/drain', { method: 'POST', body: JSON.stringify({ on }) }); if (!res.ok) await fail(res); },
     /** @req FR:reactor/board-page/row.ack.dismiss */
