@@ -293,6 +293,16 @@ describe('type', () => {
   it('turns the chevrons 90 degrees when open', () => {
     expect(css).toMatch(/\.rx-gchev\[data-open\], \.rx-chev\[data-open\] svg \{ transform: rotate\(90deg\); \}/);
   });
+  // @req FR:reactor/board-page/look.chevron
+  it('turns a row chevron once: the button itself is never rotated, only its icon', () => {
+    const settings = readFileSync(join(__dirname, '..', 'src', 'settings.css'), 'utf8');
+    expect(settings).not.toMatch(/^\.rx-chev\[data-open\] \{/m);
+  });
+  // @req FR:reactor/board-page/open.rows.title.width
+  it('lets the extras of a row wrap inside the row, so they never run under the chips', () => {
+    expect(css).toMatch(/\.rx-rtitle \{[^}]*flex-wrap: wrap/);
+    expect(css).toMatch(/\.rx-rtitle > \[data-cell=extras\] \{ flex: 0 1 auto; min-width: 0;/);
+  });
   // @req FR:reactor/board-page/act.select.shape.target
   // @req FR:reactor/board-page/act.select.shape.dim
   it('makes the select 24px tall and dim until hover, focus, or a mark', () => {
@@ -304,7 +314,7 @@ describe('type', () => {
 describe('the group names of the host tree', () => {
   /** @req FR:reactor/board-page/open.groups.titles */
   it('names the subgroups of Queued for AI, and the groups of drafts, recommendations, and WIP', () => {
-    expect(QUEUED_SUBS.map((s) => S[`qsub_${s}` as 'qsub_review'])).toEqual(['Running now', 'Refreshing PR status', 'Reviews', 'Updates', 'Waiting for CI', 'WIP']);
+    expect(QUEUED_SUBS.map((s) => S[`qsub_${s}` as 'qsub_review'])).toEqual(['Running now', 'Refreshing PR status', 'Reviews', 'Updates', 'WIP']);
     expect(['draft-review', 'publish', 'approval', 'review', 'unreviewed', 'my-wip', 'recommend-wait', 'waiting-wip'].map((g) => groupTitle(g as never))).toEqual(['Draft review', 'Publish draft review', 'Recommend: Approve', 'Recommend: Request changes', 'Not reviewed', '🚧 My WIP', 'Recommend: Wait for changes', 'WIP']);
   });
 });

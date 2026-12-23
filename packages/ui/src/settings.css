@@ -386,7 +386,7 @@ td[data-status=failed] .rx-gave, td[data-status=timeout] .rx-gave { color: inher
 .rx-setup-fail { margin: 0; color: var(--gen-color-status-error-fg); }
 .rx-setup-more.fui-Link { display: inline-flex; align-items: center; gap: var(--gen-space-xxs, 2px); margin-top: var(--gen-space-xs); }
 .rx-chev { transition: transform var(--gen-duration-quick, 120ms); }
-.rx-chev[data-open] { transform: rotate(90deg); }
+.rx-chev[data-open]:not(.fui-Button) { transform: rotate(90deg); }
 .rx-setup-how { display: flex; align-items: center; gap: var(--gen-space-xs); margin: var(--gen-space-s) 0 0; font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); }
 .rx-code { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--gen-space-s); margin-top: var(--gen-space-s); padding: var(--gen-space-s); border-radius: var(--gen-radius-s); background: var(--gen-color-surface-2); font-family: var(--gen-type-code-family); font-size: var(--gen-type-code-size); }
 .rx-code pre { margin: 0; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }

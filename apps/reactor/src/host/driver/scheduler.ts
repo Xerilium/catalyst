@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs';
 import type { DispatchRequest, GroupId, QueueList } from '@xerilium/catalyst-queue/schema';
 import { writeAtomic } from '../actions';
-import { activityOf, changedSince, type HandledMark } from './handled';
+import { activityOf, changedSince, ownerBlocked, type HandledMark } from './handled';
 import { trim } from './memory';
 import type { Work } from './executor';
 import type { Parked } from './types';
@@ -132,7 +132,7 @@ export function createScheduler(d: SchedulerDeps): Scheduler {
   const fresh = (key: string, r: QueueList['rows'][number], group: GroupId, boardAt: number): boolean => {
     const k = lc(key);
     const m = handled.get(k);
-    if (m) { const c = changedSince(m, r, boardAt); if (c.mark) mark(k, c.mark); return c.changed; }
+    if (m) { const c = changedSince(m, r, boardAt); if (c.mark) mark(k, c.mark); return c.changed || ownerBlocked(r); }
     // A run the registry knows, from before the marks: only an update after its end counts. @req FR:reactor/sweep-driver/auto.handled.fallback
     const ran = d.lastRun?.(key);
     if (ran) return Date.parse(r.detail?.updatedAt ?? '') > Date.parse(ran);
@@ -266,7 +266,7 @@ export function createScheduler(d: SchedulerDeps): Scheduler {
       const mark = marks.get(k);
       const mins = (ms: number) => `${Math.max(1, Math.ceil(ms / 60_000))} min`;
       const changed = m ? changedSince(m, r, boardAt).changed : d.lastRun?.(key) ? Date.parse(r.detail?.updatedAt ?? '') > Date.parse(d.lastRun(key)!) : !(r.group && ON_CHANGE.has(r.group));
-      if (!changed) return 'no change since the run that handled it';
+      if (!changed && !ownerBlocked(r)) return 'no change since the run that handled it';
       if (mark?.at !== undefined && d.now() - mark.at < COOLDOWN_MS) return `cooldown for another ${mins(COOLDOWN_MS - (d.now() - mark.at))}`;
       if (mark?.parked !== undefined && mark.parked === (r.detail?.updatedAt ?? '') && d.now() - (mark.parkedAt ?? 0) < parkWait(mark.level)) return 'parked until the PR changes';
       const done = checked.get(k);

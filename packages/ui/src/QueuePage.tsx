@@ -259,7 +259,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const [icons, setIcons] = useState<Record<string, string>>({});
   // The platform on the root, so the styles pick the band height, the focus ring, and the scrollbars. @req FR:reactor/app/native.titlebar.inset
   useEffect(() => { document.documentElement.dataset.platform = platform; document.documentElement.dataset.shell = host.pane ? 'native' : 'web'; }, [platform, host]);
-  // The traffic lights show on a Mac window, until it goes full screen: the toggle sits beside them, or at the left edge. @req FR:reactor/board-page/look.titlebar.toggle @req FR:reactor/app/native.titlebar.lights
+  // The traffic lights show on a Mac window, until it goes full screen: the toggle sits beside them, or at the left edge. @req FR:reactor/board-page/look.header.nav @req FR:reactor/app/native.titlebar.lights
   const [fullscreen, setFullscreen] = useState(false);
   useEffect(() => {
     let live = true;
@@ -723,19 +723,18 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
         });
   // Queued for AI holds real subgroups, each collapsible like the others. @req FR:reactor/board-page/open.groups.pending.subs
   const queuedGroup = (g: { id: GroupId; rows: QueueRow[] }, title?: string, sub?: boolean) => (
-    <GroupSection key={g.id} id={g.id} parent={!sub} sub={sub} title={title} count={queuedCount(g.rows.filter((r) => !r.detail?.queued?.idle).length)} isOpen={isOpen(ps.open ?? {}, g.id, layout)}
+    <GroupSection key={g.id} id={g.id} parent={!sub} sub={sub} title={title} count={queuedCount(g.rows.length)} isOpen={isOpen(ps.open ?? {}, g.id, layout)}
       onToggle={() => navPatch({ open: { ...ps.open, [g.id]: !isOpen(ps.open ?? {}, g.id, layout) } })}>
       {QUEUED_SUBS.map((s) => {
         const rows = g.rows.filter((r) => (r.detail?.queued?.sub ?? 'update') === s);
         if (rows.length === 0) return null;
         const id = `pending:${s}` as GroupId;
         const open = ps.open?.[id] ?? true;
-        return <GroupSection key={id} id={id} sub noInfo={s === 'wip'} desc={s === 'wip' ? undefined : S[`qdesc_${s}` as 'qdesc_review']} title={S[`qsub_${s}` as 'qsub_review']} count={rows.filter((r) => !r.detail?.queued?.idle).length} note={s === 'wip' ? staleNote({ id: 'my-wip', rows }) : idleNote(rows)} quiet isOpen={open} onToggle={() => navPatch({ open: { ...ps.open, [id]: !open } })}>{rowsOf('pending', rows)}</GroupSection>;
+        return <GroupSection key={id} id={id} sub noInfo={s === 'wip'} desc={s === 'wip' ? undefined : S[`qdesc_${s}` as 'qdesc_review']} title={S[`qsub_${s}` as 'qsub_review']} count={rows.length} note={s === 'wip' ? staleNote({ id: 'my-wip', rows }) : undefined} quiet isOpen={open} onToggle={() => navPatch({ open: { ...ps.open, [id]: !open } })}>{rowsOf('pending', rows)}</GroupSection>;
       })}
     </GroupSection>
   );
   // The header reads the same totals as the nav, the flyout, and Monitoring; the rows only stand in while the host sends none. @req FR:reactor/board-page/open.groups.pending.counts
-  const idleNote = (rows: QueueRow[]) => { const n = rows.filter((r) => r.detail?.queued?.idle).length; return n ? t('groupIdle', { n }) : undefined; };
   const queuedCount = (rows: number) => { const tt = driver?.view?.queue?.totals; return tt ? tt.inProgress + tt.pending : rows; };
   const staleNote = (g: { id: GroupId; rows: QueueRow[] }) => { if (!isWipGroup(g.id)) return undefined; const n = g.rows.filter((r) => isWipStale(r.detail?.wipAt, now())).length; return n ? t('groupStale', { n }) : undefined; };
   const group = (g: { id: GroupId; rows: QueueRow[] }, title?: string, sub?: boolean) => g.id === 'pending' ? queuedGroup(g, title, sub) : (

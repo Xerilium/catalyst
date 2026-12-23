@@ -17,6 +17,8 @@ export interface Acks {
 }
 
 const MAX = 200;
+/** An ack leaves the row an hour after the handled comment, so a finished action never stays. @req FR:reactor/sweep-driver/ack.row */
+export const ACK_MS = 60 * 60_000;
 
 export function createAcks({ file, now = () => new Date() }: { file?: string; now?: () => Date } = {}): Acks {
   const items = new Map<string, Ack>();
@@ -50,15 +52,16 @@ export function ackStore(env: NodeJS.ProcessEnv = process.env): Acks {
 }
 
 /**
- * The list with each ack on its row. A row with a new action or comment pending loses its ack for good; a newer ack that the row has stays.
+ * The list with each ack on its row. A row with a new action or comment pending loses its ack for good; a newer ack that the row has stays; an ack older than an hour is dropped.
  * @req FR:reactor/sweep-driver/ack.row
  */
-export function withAcks(list: QueueList, acks: Acks): QueueList {
+export function withAcks(list: QueueList, acks: Acks, now: () => Date = () => new Date()): QueueList {
   let changed = false;
   const rows = list.rows.map((r) => {
     const key = `${r.repo}#${r.number}`;
     const a = acks.get(key);
     if (!a) return r;
+    if (now().getTime() - Date.parse(a.at) > ACK_MS) { acks.clear(key); return r; }
     if (r.detail?.pending) { acks.clear(key); return r; }
     const have = r.detail?.ack;
     if (have && have.at >= a.at) return r;

@@ -550,7 +550,7 @@ describe('banner', () => {
 
 describe('marks', () => {
   const rows = [mk(1, 'approval', { author: 'bob' })];
-  const pickAction = async (user: ReturnType<typeof userEvent.setup>, n: number, name: RegExp) => { await user.click(trigger(n)); if (!screen.queryByRole('menuitem', { name })) await user.click(screen.getByRole('menuitem', { name: 'More' })); await user.click(screen.getByRole('menuitem', { name })); };
+  const pickAction = async (user: ReturnType<typeof userEvent.setup>, n: number, name: RegExp) => { await user.click(trigger(n)); await user.click(screen.getByRole('menuitem', { name })); };
   /**
    * @req FR:reactor/board-page/act.mark
    * @req FR:reactor/board-page/act.mark.text
@@ -949,7 +949,7 @@ describe('board order and names', () => {
 });
 
 describe('marks move the row', () => {
-  const pick = async (user: ReturnType<typeof userEvent.setup>, n: number, name: RegExp) => { await user.click(trigger(n)); if (!screen.queryByRole('menuitem', { name })) await user.click(screen.getByRole('menuitem', { name: 'More' })); await user.click(screen.getByRole('menuitem', { name })); };
+  const pick = async (user: ReturnType<typeof userEvent.setup>, n: number, name: RegExp) => { await user.click(trigger(n)); await user.click(screen.getByRole('menuitem', { name })); };
   /** @req FR:reactor/board-page/act.mark.group */
   it('moves a marked row to Queued for AI at once, and a comment too', async () => {
     const user = userEvent.setup();
@@ -982,12 +982,12 @@ describe('marks move the row', () => {
 
 describe('action menu order', () => {
   // @req FR:reactor/board-page/act.select.bar
-  it('lists Sweep, Live test, Assist, Importance, then More below the command bar, with the flags inside the Importance submenu', async () => {
+  it('lists Sweep, Live test, Assist, Importance, Assign…, then Snooze below the command bar, with the flags inside the Importance submenu', async () => {
     const user = userEvent.setup();
     await show(rig({ rows: [mk(1, 'approval')], }));
     await user.click(trigger(1));
     const list = [...screen.getByRole('menu').children].filter((e) => e.getAttribute('role') === 'menuitem').map((m) => m.textContent);
-    expect(list).toEqual(['Sweep', 'Live test', 'Assist', 'Importance', 'More']);
+    expect(list).toEqual(['Sweep', 'Live test', 'Assist', 'Importance', 'Assign…', 'Snooze']);
     expect(screen.queryByRole('menuitem', { name: 'Blocker' })).toBeNull();
   });
 });

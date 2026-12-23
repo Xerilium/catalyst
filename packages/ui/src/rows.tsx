@@ -3,7 +3,7 @@
  */
 import { createContext, useRef, type KeyboardEvent, useContext, useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 import { ACTION_ICON, ACTION_KINDS, FLAG_KINDS, LABEL_ACTION_KINDS, isNeedsMe, type ActionKind, type LabelActionKind, type FlagKind, type GroupId, type ParentId, type QueueRow, type RowDetail } from '@xerilium/catalyst-queue/schema';
-import { ErrorCircle16Filled, MenuItemRadio, Rocket16Filled, Rocket16Regular, Star16Filled, Beaker16Regular, Bot16Regular, Broom16Regular, Checkmark16Regular, Comment16Regular, CommentEdit16Regular, DataUsage16Regular, Dismiss16Regular, Eye16Regular, Flag16Regular, Flash16Regular, Hourglass16Regular, Open16Regular, Person16Regular, Settings16Regular, Prohibited16Regular, Star16Regular, ThumbLike16Regular, ThumbDislike16Regular, Pin16Regular, Pin16Filled, CheckmarkCircle16Regular, Wand16Regular, ArrowClockwise16Regular, ErrorCircle16Regular, Button, ChevronRight16Regular, ClockAlarm16Regular, ArrowSyncDismiss16Regular, InfoBalloon, InfoLabel, Link, Spinner, MoreHorizontal16Regular, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, Textarea, Chat16Regular, PersonAdd16Regular, PersonArrowRight16Regular, ArrowUndo16Regular } from './genesis';
+import { ErrorCircle16Filled, MenuItemRadio, Rocket16Filled, Rocket16Regular, Star16Filled, Beaker16Regular, Bot16Regular, Broom16Regular, Checkmark16Regular, Comment16Regular, CommentEdit16Regular, DataUsage16Regular, Dismiss16Regular, Eye16Regular, Flag16Regular, Flash16Regular, Hourglass16Regular, Open16Regular, Person16Regular, Settings16Regular, Prohibited16Regular, Star16Regular, ThumbLike16Regular, ThumbDislike16Regular, Pin16Regular, Pin16Filled, CheckmarkCircle16Regular, Wand16Regular, ArrowClockwise16Regular, ErrorCircle16Regular, Button, ChevronRight16Regular, ClockAlarm16Regular, ArrowSyncDismiss16Regular, InfoBalloon, InfoLabel, Link, Spinner, MoreHorizontal16Regular, MoreHorizontal24Regular, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, Textarea, Chat16Regular, PersonAdd16Regular, PersonArrowRight16Regular, ArrowUndo16Regular } from './genesis';
 import type { OpenOptions } from './pane';
 import { compactCount, fieldLines } from './format';
 import { Inline, Markdown } from './markdown';
@@ -44,7 +44,7 @@ const outside = (url: string, open: Open) => ({ onClick: (e: MouseEvent) => { e.
 /**
  * The choices of the action select, every kind in order.
  * @req FR:reactor/board-page/act.select.kinds
- * @req FR:reactor/board-page/act.select.release
+ * @req FR:reactor/board-page/act.select.labels
  */
 export const actionChoices = (): ActionKind[] => [...ACTION_KINDS];
 /**
@@ -322,7 +322,7 @@ export const KindIcon = ({ kind }: { kind: ActionKind }) => { const I = KIND_ICO
  */
 /**
  * The action menu as a command bar: icon buttons with a label under each, then a short list. The bar holds Refresh, Sweep or Review,
- * Comment, and Autopilot or Approve; the list holds Live test, Assist, the Flag submenu, and Snooze last. Done is not offered: it did what
+ * Comment, and Autopilot or Approve; the list holds Live test, Assist, the Importance submenu, Assign…, and Snooze last. Done is not offered: it did what
  * Refresh does, so the host keeps `done` as an alias of Refresh.
  * @req FR:reactor/board-page/act.select.bar
  * @req FR:reactor/board-page/act.select.groups
@@ -330,11 +330,11 @@ export const KindIcon = ({ kind }: { kind: ActionKind }) => { const I = KIND_ICO
 const FLAG_ITEMS: readonly ActionKind[] = ['blocker', 'priority', 'stretch'];
 const OTHERS_ONLY: readonly ActionKind[] = ['review', 'approve'];
 const OWN_ONLY: readonly ActionKind[] = ['sweep', 'autopilot'];
-export function ActionMenu({ talk, kind, labels, flags = [], busy, hasComment, open, onOpen, onPick, own = true, applied = [], canRequest = false, pinned = false, draft = false }: SelectProps & { /** The PR is a draft of the owner, so Mark ready shows. @req FR:reactor/board-page/act.ready */ draft?: boolean; /** The PR is pinned: the command reads Unpin, with a filled pin. @req FR:reactor/board-page/act.pin */ pinned?: boolean; /** The row is in Recommend: Request changes, so the owner can submit that review. @req FR:reactor/board-page/act.request */ canRequest?: boolean; /** The owner wrote the PR. */ own?: boolean; /** The action labels the PR has. */ applied?: readonly string[] }) {
+export function ActionMenu({ talk, kind, labels, flags = [], busy, hasComment, open, onOpen, onPick, own = true, applied = [], canRequest = false, pinned = false, draft = false, inline = false, omit = [] }: SelectProps & { /** Render the items in place, under one icon button, so nothing pops over the board or the browser. The PR strip is a spike: no requirement yet. */ inline?: boolean; /** Kinds to leave out: the ones the host already shows. */ omit?: readonly ActionKind[]; /** The PR is a draft of the owner, so Mark ready shows. @req FR:reactor/board-page/act.ready */ draft?: boolean; /** The PR is pinned: the command reads Unpin, with a filled pin. @req FR:reactor/board-page/act.pin */ pinned?: boolean; /** The row is in Recommend: Request changes, so the owner can submit that review. @req FR:reactor/board-page/act.request */ canRequest?: boolean; /** The owner wrote the PR. */ own?: boolean; /** The action labels the PR has. */ applied?: readonly string[] }) {
   const column = useContext(BoardColumn);
   const gate = useContext(AiGateContext);
   // Only what applies: no Review or Approve on the owner's PR, no Sweep or Autopilot on another's, and no flag the PR already has. @req FR:reactor/board-page/act.select.applies
-  const choices = rowChoices(labels).filter((k) => (gate.ready || !AI_KINDS.includes(k)) && !(own ? OTHERS_ONLY : OWN_ONLY).includes(k) && !applied.includes(k) && (k !== 'request-changes' || (canRequest && !own)) && (k !== 'ready' || (draft && own)) && k !== 'assign-me' && k !== 'assign-back');
+  const choices = rowChoices(labels).filter((k) => (gate.ready || !AI_KINDS.includes(k)) && !(own ? OTHERS_ONLY : OWN_ONLY).includes(k) && !applied.includes(k) && (k !== 'request-changes' || (canRequest && !own)) && (k !== 'ready' || (draft && own)) && k !== 'assign-me' && k !== 'assign-back' && !omit.includes(k));
   const fix = menuFix(gate.fix);
   const has = (k: ActionKind) => choices.includes(k);
   const barKinds = (['refresh', own ? 'autopilot' : 'review', 'comment', 'pin'] as const).filter((k) => (k === 'comment' ? gate.ready : has(k)));
@@ -374,17 +374,13 @@ export function ActionMenu({ talk, kind, labels, flags = [], busy, hasComment, o
   const importance = FLAG_ITEMS.find((k) => flags.includes(k as FlagKind));
   const ImportanceIcon = importance === 'blocker' ? ErrorCircle16Filled : importance === 'priority' ? Star16Filled : importance === 'stretch' ? Rocket16Filled : Flag16Regular;
   const list = [has('sweep') && 'sweep', has('approve') && 'approve', has('ready') && 'ready', has('live') && 'live', has('assist') && 'assist', has('request-changes') && 'request-changes', flagKinds.length > 0 && 'flag'].filter(Boolean) as ('sweep' | 'approve' | 'ready' | 'live' | 'assist' | 'request-changes' | 'flag')[];
-  return (
-    <Menu open={open} onOpenChange={(_, d) => { if (!d.open && /MouseLeave/.test(String(d.type))) return; onOpen(d.open); }} mountNode={column} positioning={menuPlace(column, 'below', 'end')}>
-      <MenuTrigger disableButtonEnhancement>
-        <Button size="small" appearance="subtle" className="rx-act" data-on={kind || hasComment || undefined} data-busy={busy || undefined} aria-busy={!!busy || undefined} aria-label={busy ? S.actBusy : S.actionLabel} title={busy ? S.actBusy : S.actionTitle} icon={busy ? <Hourglass16Regular /> : kind ? <KindIcon kind={kind} /> : <MoreHorizontal16Regular />} data-kind={kind || undefined} />
-      </MenuTrigger>
-      <MenuPopover className="rx-menu rx-cbar-menu" onKeyDownCapture={onListKey}>
-        <MenuList>
+  const [shown, setShown] = useState(false);
+  const rows = (flat: boolean) => (
+    <>
           {barKinds.length === 1 ? barButton(barKinds[0]!, true) : barKinds.length > 1 && <div ref={bar} role="group" aria-label={S.actQuick} className="rx-cbar" onKeyDownCapture={onBarKey}>{barKinds.map((k) => barButton(k))}</div>}
           {kind && <MenuItem key="clear" icon={<Dismiss16Regular />} disabled={!!busy} onClick={() => onPick('')}>{t('act_clear', { name: actionName(kind) })}</MenuItem>}
           <MenuDivider />
-          {list.map((k) => (k === 'flag'
+          {list.map((k) => (k === 'flag' && flat ? flagKinds.map((r) => listItem(r)) : k === 'flag'
             ? (
               <Menu key="flag" mountNode={column} positioning={menuPlace(column, 'after', 'start')}>
                 <MenuTrigger disableButtonEnhancement>
@@ -396,18 +392,9 @@ export function ActionMenu({ talk, kind, labels, flags = [], busy, hasComment, o
               </Menu>
             )
             : listItem(k)))}
-          {/* The least used actions share one last item, so the list stays short. @req FR:reactor/board-page/act.select.more */}
-          <Menu key="more" mountNode={column} positioning={menuPlace(column, 'after', 'start')}>
-            <MenuTrigger disableButtonEnhancement>
-              <MenuItem icon={<MoreHorizontal16Regular aria-hidden />} disabled={!!busy}>{S.actMore}</MenuItem>
-            </MenuTrigger>
-            <MenuPopover className="rx-menu">
-              <MenuList>
-                {has('hand-off') && <MenuItem key="assign" icon={<PersonArrowRight16Regular aria-hidden />} title={S.assignHint} disabled={!!busy} onClick={() => onPick('hand-off')}>{S['act_hand-off']}</MenuItem>}
-                {has('snooze') && listItem('snooze')}
-              </MenuList>
-            </MenuPopover>
-          </Menu>
+          {/* Assign… and Snooze close the list, Snooze last. @req FR:reactor/board-page/act.assign */}
+          {has('hand-off') && <MenuItem key="assign" icon={<PersonArrowRight16Regular aria-hidden />} title={S.assignHint} disabled={!!busy} onClick={() => onPick('hand-off')}>{S['act_hand-off']}</MenuItem>}
+          {has('snooze') && listItem('snooze')}
           {talk && <><MenuDivider /><MenuItem icon={<Chat16Regular aria-hidden />} onClick={talk}>{S.act_talk}</MenuItem></>}
           {!gate.ready && (
             <>
@@ -419,6 +406,24 @@ export function ActionMenu({ talk, kind, labels, flags = [], busy, hasComment, o
               {fix && gate.onFix && <MenuItem key="ai-fix" icon={fix === 'verify' ? <Beaker16Regular /> : <DataUsage16Regular />} onClick={() => gate.onFix!(fix)}>{fix === 'verify' ? S.aiVerify : S.aiMonitoring}</MenuItem>}
             </>
           )}
+    </>
+  );
+  if (inline) {
+    return (
+      <div className="rx-pstripa" onKeyDownCapture={onListKey}>
+        <Button size="small" appearance="subtle" className="rx-tbb" aria-label={busy ? S.actBusy : S.actionLabel} title={busy ? S.actBusy : S.actionTitle} aria-haspopup="menu" aria-expanded={shown} data-busy={busy || undefined} icon={busy ? <Hourglass16Regular /> : <MoreHorizontal24Regular />} onClick={() => setShown((v) => !v)} />
+        {shown && <MenuList className="rx-pstripm" checkedValues={{ importance: importance ? [importance] : [] }}>{rows(true)}</MenuList>}
+      </div>
+    );
+  }
+  return (
+    <Menu open={open} onOpenChange={(_, d) => { if (!d.open && /MouseLeave/.test(String(d.type))) return; onOpen(d.open); }} mountNode={column} positioning={menuPlace(column, 'below', 'end')}>
+      <MenuTrigger disableButtonEnhancement>
+        <Button size="small" appearance="subtle" className="rx-act" data-on={kind || hasComment || undefined} data-busy={busy || undefined} aria-busy={!!busy || undefined} aria-label={busy ? S.actBusy : S.actionLabel} title={busy ? S.actBusy : S.actionTitle} icon={busy ? <Hourglass16Regular /> : kind ? <KindIcon kind={kind} /> : <MoreHorizontal16Regular />} data-kind={kind || undefined} />
+      </MenuTrigger>
+      <MenuPopover className="rx-menu rx-cbar-menu" onKeyDownCapture={onListKey}>
+        <MenuList>
+          {rows(false)}
         </MenuList>
       </MenuPopover>
     </Menu>
@@ -489,7 +494,7 @@ export function BoardRow({ row, group, now, open, active, tabbable, viewed, expa
   };
   return (
     <li className="rx-row" data-key={`${row.repo}#${row.number}`} tabIndex={tabbable ? 0 : -1} data-more={more || undefined} data-open={(more && expanded) || undefined} data-active={active || undefined} data-draft={d?.draft || undefined}
-      aria-current={active ? 'true' : undefined} data-viewed={viewed} data-idle={(group === 'pending' && d?.queued?.idle) || undefined} aria-description={viewed === 'updated' ? S.rowUpdated : undefined} onClick={onRow}>
+      aria-current={active ? 'true' : undefined} data-viewed={viewed} aria-description={viewed === 'updated' ? S.rowUpdated : undefined} onClick={onRow}>
       <div className="rx-rl" title={viewed === 'updated' ? S.rowUpdated : undefined}>
         <span data-cell="chevron">{more && <Button size="small" appearance="transparent" className="rx-chev" data-open={expanded || undefined} aria-label={S.toggle} title={S.details} aria-expanded={expanded} aria-controls={detailId(row)} icon={<ChevronRight16Regular />} onClick={onToggle} />}</span>
         <span data-cell="repo" role="img" aria-label={repo} title={repo}><RepoIcon value={emojiOf(row)} /></span>

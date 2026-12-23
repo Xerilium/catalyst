@@ -41,19 +41,18 @@ describe('Queued for AI holds all the work Reactor does or will do', () => {
     expect(groupOf(out, 12).group).toBe('my-wip');
     // Not held by Reactor: the PR stays where it was.
     expect(groupOf(out, 10).group).toBe('review');
-    // An Autopilot PR with no work waits in Queued for AI > Autopilot.
-    expect(groupOf(out, 13)).toMatchObject({ group: 'pending', detail: { queued: { sub: 'update' } } });
+    // An Autopilot PR with no work stays in its own group.
+    expect(groupOf(out, 13).group).toBe('sweep');
     expect(out.rows).toHaveLength(13);
   });
   // @req FR:reactor/queue/groups.pending.autopilot.split
-  it('puts every Autopilot PR in Updates, and marks it approved when it is approved with no blocker', () => {
+  it('keeps an Autopilot PR with no work in its own group, and marks the one with work approved when it is approved with no blocker', () => {
     const ok = { approved: true };
     const out = withReactorWork(list([
-      row(1, 'sweep', ok), row(2, 'sweep', { approved: true, blockers: { conflict: true } }), row(3, 'sweep', { approved: true, blockers: { checks: [{ name: 'x', state: 'fail' }] } }),
-      row(4, 'sweep', {}), row(5, 'sweep', { blockers: { threads: { count: 1 } } }), row(6, 'sweep', ok),
-    ]), [{ key: 'o/r#6', sub: 'update', kind: 'sweep', why: 'no change since the run that handled it', idle: true }]);
-    expect(out.rows.map((r) => r.detail!.queued!.sub)).toEqual(['update', 'update', 'update', 'update', 'update', 'update']);
-    expect(out.rows.map((r) => r.detail!.queued!.approved)).toEqual([true, false, false, false, false, true]);
+      row(1, 'sweep', ok), row(2, 'sweep', { approved: true, blockers: { conflict: true } }), row(3, 'sweep', {}), row(4, 'sweep', ok),
+    ]), [{ key: 'o/r#2', sub: 'update', kind: 'sweep', why: 'starts at the next look' }, { key: 'o/r#4', sub: 'update', kind: 'sweep' }]);
+    expect(out.rows.map((r) => r.group)).toEqual(['sweep', 'pending', 'sweep', 'pending']);
+    expect(out.rows.filter((r) => r.group === 'pending').map((r) => r.detail!.queued!.approved)).toEqual([false, true]);
   });
   // @req FR:reactor/sweep-driver/queue.rank
   it('lists the rows of Queued for AI in processing order and carries the rank, the origin, and the Autopilot marks', () => {
@@ -66,14 +65,12 @@ describe('Queued for AI holds all the work Reactor does or will do', () => {
     expect(out.rows[0]!.detail!.queued).toMatchObject({ rank: 1, origin: 'asked', autopilot: true, approved: true });
   });
   // @req FR:reactor/queue/groups.others.review
-  it('moves an Autopilot PR that waits on a reviewer to Waiting on others > Needs review, also one Reactor holds only idle, and keeps one Reactor works on in Queued for AI', () => {
+  it('moves an Autopilot PR that waits on a reviewer to Waiting on others > Needs review, also when Reactor holds no work on it, and keeps one Reactor works on in Queued for AI', () => {
     const w = { waitingReview: 'Roland' };
     const out = withReactorWork(list([row(1, 'sweep', w), row(2, 'sweep', w), row(3, 'sweep', w), row(4, 'sweep', w), row(5, 'sweep')]), [
-      { key: 'o/r#2', sub: 'update', kind: 'sweep', why: 'You have a draft review', idle: true },
-      { key: 'o/r#3', sub: 'update', kind: 'sweep', why: 'waiting for a change', idle: true },
       { key: 'o/r#4', sub: 'running', kind: 'sweep' },
     ]);
-    expect(out.rows.map((r) => r.group)).toEqual(['waiting-review', 'waiting-review', 'waiting-review', 'pending', 'pending']);
+    expect(out.rows.map((r) => r.group)).toEqual(['waiting-review', 'waiting-review', 'waiting-review', 'pending', 'sweep']);
     expect(groupOf(out, 1).detail).toMatchObject({ waitingReview: 'Roland' });
     expect(groupOf(out, 4).detail!.queued).toMatchObject({ sub: 'running' });
   });

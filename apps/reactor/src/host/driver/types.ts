@@ -201,8 +201,6 @@ export interface QueueItem {
   why?: string;
   /** The subgroup of Queued for AI the item belongs to; none for work Reactor will not act on. @req FR:reactor/sweep-driver/queued.subs */
   sub?: import('@xerilium/catalyst-queue/schema').QueuedSub;
-  /** True for an item that starts only after a change outside Reactor: the totals leave it out. @req FR:reactor/sweep-driver/queue.totals.idle */
-  idle?: boolean;
   /** The place in the processing order of the AI work, 1 first. @req FR:reactor/sweep-driver/queue.rank */
   rank?: number;
   /** Who started it. @req FR:reactor/sweep-driver/queue.tag */
@@ -219,7 +217,7 @@ export interface QueueItem {
  * @req FR:reactor/sweep-driver/snapshot.counts
  */
 /** Running AI sessions and checks, every held item, and both. */
-export interface QueueTotals { inProgress: number; pending: number; /** Idle items: they wait for CI, a review, or a merge. @req FR:reactor/sweep-driver/queue.totals.idle */ watching: number; total: number }
+export interface QueueTotals { inProgress: number; pending: number; total: number }
 export interface QueueSnapshot {
   at: string;
   counts: {

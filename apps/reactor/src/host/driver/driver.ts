@@ -24,7 +24,7 @@ import { parseSteps, type LiveSteps } from './steps';
 import { approxMB, STEP_MS, trim, type Memory } from './memory';
 import { UPGRADE_CATALYST_TASK, buildFixTask, STRAY_TASK } from './safety';
 import { filesText } from './prep';
-import { approvedClean, waitOf, type DispatchRequest } from '@xerilium/catalyst-queue/schema';
+import { approvedClean, type DispatchRequest } from '@xerilium/catalyst-queue/schema';
 import { queueTotals } from './totals';
 import { AUTO_ACTION, DRAFT_WHY } from './scheduler';
 import { prLabel, repoLabel, settingName } from '@xerilium/catalyst-queue/settings';
@@ -198,7 +198,7 @@ export interface Driver {
   /** The queue now, and a `driver.snapshot` line in the log. @req FR:reactor/sweep-driver/snapshot.log */
   snapshot(): import('./types').QueueSnapshot;
   /** The work Reactor does or will do, one entry for each piece, with its subgroup of Queued for AI. @req FR:reactor/sweep-driver/queued.subs */
-  work(): Array<{ key: string; sub?: import('@xerilium/catalyst-queue/schema').QueuedSub; kind: string; why?: string; idle?: boolean; escalate?: string }>;
+  work(): Array<{ key: string; sub?: import('@xerilium/catalyst-queue/schema').QueuedSub; kind: string; why?: string; escalate?: string }>;
   /** Opens the session of a run in Claude Desktop. @req FR:reactor/sweep-driver/talk.desktop */
   desktop(runId: string): Promise<import('./desktop').DesktopResult>;
   /** The usage now; `top` is how many groups to rank, from 1 to 10, 3 when it is left out. @req FR:reactor/sweep-driver/governor.top.count */
@@ -907,7 +907,7 @@ export function createDriver(d: DriverDeps): Driver {
       // A request with tries left goes back to queued, and a saved comment stays. @req FR:reactor/sweep-driver/run.retry
       // A worklist item has no request: it stays for a retry, and leaves the worklist once it ends for good. @req FR:reactor/sweep-driver/auto.retries
       if (isAuto(w.id)) { if (!(failed && !gaveUp)) d.auto?.ended(w.key, gaveUp ? 'gaveup' : status === 'done' ? 'done' : 'cancelled', clip(error)); }
-      else if (!comment) { if (failed && !gaveUp) d.dispatcher.release(w.id); else d.dispatcher.finish(w.id, status === 'done' ? 'done' : status === 'cancelled' ? 'cancelled' : 'failed'); if (status === 'done') d.acked?.(w.key, `Your ${w.kind === 'assist' ? 'request' : `${w.kind} request`} was handled.`); }
+      else if (!comment) { if (failed && !gaveUp) d.dispatcher.release(w.id); else d.dispatcher.finish(w.id, status === 'done' ? 'done' : status === 'cancelled' ? 'cancelled' : 'failed'); }
       else if (status === 'done') { const c = d.comments.list().find((x) => x.key === w.key && `comment:${x.key}:${x.at}` === cid); if (c) { d.comments.consume(c); d.acked?.(w.key, 'Your comment was handled.'); } }
     }
     // A failed action parks and holds no other PR; only the owner pauses. @req FR:reactor/sweep-driver/breaker @req FR:reactor/sweep-driver/park
@@ -1303,7 +1303,7 @@ export function createDriver(d: DriverDeps): Driver {
       stallRecovered = true;
       stallLoggedAt = clock.now();
       const q = queueNow();
-      const blocked = q.items.filter((i) => i.state !== 'running' && !i.idle && !i.escalate);
+      const blocked = q.items.filter((i) => i.state !== 'running' && !i.escalate);
       log('driver.stall', { backlog, minutes: Math.floor(for_ / 60_000), counts: q.counts, totals: q.totals, items: blocked.slice(0, 20).map((i) => ({ key: i.key, kind: i.kind, why: i.why })) });
       for (const i of blocked) {
         const k = i.key.toLowerCase();
@@ -1456,8 +1456,8 @@ export function createDriver(d: DriverDeps): Driver {
         const key = `${r.repo}#${r.number}`;
         // A parked PR is the owner's, with a precise question. @req FR:reactor/sweep-driver/queue.waiting.gone
         if (parked) { const note = d.auto?.parked?.().find((p) => p.key.toLowerCase() === key.toLowerCase()); items.push({ key, kind: r.group ?? '', source: 'board', state: 'waiting', why, escalate: parkedQuestion(key, note?.error) }); continue; }
-        // A PR with no change since its last run waits for CI, a review, or a merge: it stays listed, with that wait, and is no pending work. @req FR:reactor/sweep-driver/queue.totals.idle
-        if (r.group === 'sweep' && why.startsWith('no change')) { const wt = waitOf(r); items.push({ key, kind: r.group, source: 'board', state: 'waiting', why: wt.why, sub: wt.sub, idle: true, ...tagOf(key, true) }); continue; }
+        // A PR with no change since its last run waits for CI, a review, or a merge: it is no work, so it stays in its own group and out of Queued for AI. @req FR:reactor/sweep-driver/queue.totals.idle
+        if (why.startsWith('no change')) continue;
         // The next look of Auto-sweep acts on it: a review or an update by its action. @req FR:reactor/sweep-driver/queued.subs
         const sub = /^waits for/.test(why) ? (r.action === 'review' ? 'review' as const : 'update' as const) : undefined;
         items.push({ key, kind: r.group ?? '', source: 'board', state: 'waiting', why, ...(sub ? { sub, ...tagOf(key, true) } : {}) });
@@ -1469,7 +1469,7 @@ export function createDriver(d: DriverDeps): Driver {
       return { key, reactorRun: active.some((x) => x.key.toLowerCase() === key.toLowerCase()), ...(r.detail?.agent ? { agent: r.detail.agent } : {}), ...(r.detail?.wipAt ? { wipAt: r.detail.wipAt } : {}) };
     });
     const runs = [...inflight.values()];
-    const subs = { running: 0, checking: 0, review: 0, update: 0, 'wait-ci': 0, wip: 0 };
+    const subs = { running: 0, checking: 0, review: 0, update: 0, wip: 0 };
     for (const i of items) if (i.sub) subs[i.sub]++;
     return {
       at: new Date(clock.now()).toISOString(),
@@ -1942,7 +1942,7 @@ export function createDriver(d: DriverDeps): Driver {
     clearFailed: () => d.registry.clearFailed(),
     snapshot() { return logQueue(); },
     /** The work Reactor does or will do, by PR, for Queued for AI. @req FR:reactor/sweep-driver/queued.subs */
-    work() { return queueNow().items.filter((i) => i.sub || i.escalate).map((i) => ({ key: i.key, ...(i.sub ? { sub: i.sub } : {}), kind: i.kind, ...(i.why ? { why: i.why } : {}), ...(i.idle ? { idle: true } : {}), ...(i.rank ? { rank: i.rank } : {}), ...(i.origin ? { origin: i.origin } : {}), ...(i.autopilot ? { autopilot: true, approved: !!i.approved } : {}), ...(i.escalate ? { escalate: i.escalate } : {}) })); },
+    work() { return queueNow().items.filter((i) => i.sub || i.escalate).map((i) => ({ key: i.key, ...(i.sub ? { sub: i.sub } : {}), kind: i.kind, ...(i.why ? { why: i.why } : {}), ...(i.rank ? { rank: i.rank } : {}), ...(i.origin ? { origin: i.origin } : {}), ...(i.autopilot ? { autopilot: true, approved: !!i.approved } : {}), ...(i.escalate ? { escalate: i.escalate } : {}) })); },
     async desktop(runId) {
       if (!d.desktop) return { ok: false, status: 409, message: 'Claude Desktop cannot be opened from here.' };
       const r = await d.desktop.open(d.registry.list().find((x) => x.id === runId));

@@ -145,7 +145,7 @@ describe('the snapshot counts Pinned', () => {
     const r = rig({ pinned: () => ['o/r#1', 'o/r#9'], board: () => ({ v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows: [mk(1, 'review'), mk(2, 'review')], stalled: 0, hidden: 0 }) });
     const q = r.driver.view().queue!;
     expect(q.counts.groups).toEqual({ pinned: 1, review: 1 });
-    expect(q.totals).toEqual({ inProgress: 0, pending: 0, watching: 0, total: 0 });
+    expect(q.totals).toEqual({ inProgress: 0, pending: 0, total: 0 });
   });
 });
 
@@ -167,41 +167,37 @@ describe('a draft review of the owner', () => {
   });
 });
 
-describe('the queue snapshot: idle Autopilot', () => {
+describe('the queue snapshot: Autopilot that waits', () => {
   // @req FR:reactor/sweep-driver/queue.totals.idle
-  it('lists an Autopilot PR that nothing starts with the real wait, in its subgroup, and leaves it out of the pending count', () => {
+  it('lists no Autopilot PR that nothing starts, and counts none', () => {
     const mk = (n: number) => ({ url: `https://github.com/o/r/pull/${n}`, repo: 'o/r', number: n, title: `T${n}`, action: 'sweep', reason: '', minutes: 1, collection: 'C', group: 'sweep', detail: { subject: `T${n}` } }) as never;
     const auto = { pending: () => [], started: () => undefined, ended: () => undefined, parked: () => [], explain: () => 'no change since the run that handled it' };
     const r = rig({ auto, executors: [fakeExecutor('none', () => false).ex], board: () => ({ v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows: [mk(1), mk(2)], stalled: 0, hidden: 0 }) });
     const q = r.driver.view().queue!;
-    expect(q.items.map((i) => [i.sub, i.why, i.idle])).toEqual([['update', 'Waiting for review', true], ['update', 'Waiting for review', true]]);
-    expect(q.totals).toEqual({ inProgress: 0, pending: 0, watching: 2, total: 0 });
-    expect(q.counts.subs.update).toBe(2);
+    expect(q.items).toEqual([]);
+    expect(q.totals).toEqual({ inProgress: 0, pending: 0, total: 0 });
     expect(r.driver.view().flyout!.nav).toEqual({ active: 0, queued: 0 });
-    expect(r.driver.work().map((w) => w.idle)).toEqual([true, true]);
+    expect(r.driver.work()).toEqual([]);
   });
 });
 
 describe('the queue totals and the rebuild', () => {
   const mk = (n: number, group: string, detail: Record<string, unknown> = {}) => ({ url: `https://github.com/o/r/pull/${n}`, repo: 'o/r', number: n, title: `T${n}`, action: 'sweep', reason: '', minutes: 1, collection: 'C', group, detail: { subject: `T${n}`, ...detail } }) as never;
   // @req FR:reactor/sweep-driver/queue.totals.one
-  it('shows the same totals in the nav, the flyout, the Monitoring queue, and the Queued for AI header, with idle PRs as watching', async () => {
+  it('shows the same totals in the nav, the flyout, the Monitoring queue, and the Queued for AI header, with no watching count', async () => {
     const rows = [mk(1, 'sweep', { ci: 'pending' }), mk(2, 'sweep', { approved: true }), mk(3, 'sweep', { approved: false }), mk(4, 'unreviewed')];
     const w: Work = { id: 'auto:o/r#4', key: 'o/r#4', kind: 'review', repoClass: 'other', at: '2026-12-17T10:00:00.000Z' };
     const auto = { pending: () => [w], started: () => undefined, ended: () => undefined, parked: () => [], explain: (row: { number: number }) => (row.number === 4 ? 'in the worklist' : 'no change since the run that handled it') };
     const r = rig({ auto, executors: [fakeExecutor('none', () => false).ex], board: () => ({ v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows, stalled: 0, hidden: 0 }) });
     const v = r.driver.view();
     const t = v.queue!.totals;
-    expect(t).toEqual({ inProgress: 0, pending: 1, watching: 3, total: 1 });
+    expect(t).toEqual({ inProgress: 0, pending: 1, total: 1 });
     expect(v.flyout!.nav).toEqual({ active: t.inProgress, queued: t.pending });
-    // The header of Queued for AI counts the rows the overlay puts there; the idle ones are the watching note.
+    // The header of Queued for AI counts the rows the overlay puts there; a PR that waits stays in its own group.
     const list = withReactorWork({ v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows, stalled: 0, hidden: 0 } as never, r.driver.work());
     const inQueue = list.rows.filter((x) => x.group === 'pending');
-    expect(inQueue.filter((x) => !x.detail!.queued!.idle).length).toBe(t.pending);
-    expect(inQueue.filter((x) => x.detail!.queued!.idle).length).toBe(t.watching);
-    expect(inQueue.find((x) => x.number === 1)!.detail!.queued).toMatchObject({ sub: 'wait-ci', why: 'Waiting for CI' });
-    expect(inQueue.find((x) => x.number === 2)!.detail!.queued).toMatchObject({ sub: 'update', why: 'Waiting for merge' });
-    expect(inQueue.find((x) => x.number === 3)!.detail!.queued).toMatchObject({ why: 'Waiting for review' });
+    expect(inQueue.length).toBe(t.pending);
+    expect(list.rows.filter((x) => x.group === 'sweep')).toHaveLength(3);
   });
 });
 
@@ -248,10 +244,10 @@ describe('the queue snapshot', () => {
     expect(q.items.find((i) => i.key === 'o/r#7')).toMatchObject({ escalate: expect.stringMatching(/stopped working on .* after repeated failures/) });
     expect(q.items.find((i) => i.key === 'o/r#10')!.sub).toBe('review');
     expect(q.items.find((i) => i.key === 'o/r#7' && false)).toBeUndefined();
-    expect(q.counts.subs).toEqual({ running: 1, checking: 0, review: 2, update: 0, 'wait-ci': 0, wip: 0 });
+    expect(q.counts.subs).toEqual({ running: 1, checking: 0, review: 2, update: 0, wip: 0 });
     expect(r.driver.view().flyout!.nav).toEqual({ active: 1, queued: 2 });
     // The nav, the flyout, and Monitoring read one total. @req FR:reactor/sweep-driver/queue.totals
-    expect(q.totals).toEqual({ inProgress: 1, pending: 2, watching: 0, total: 3 });
+    expect(q.totals).toEqual({ inProgress: 1, pending: 2, total: 3 });
     expect(r.driver.view().flyout!.nav).toEqual({ active: q.totals.inProgress, queued: q.totals.pending });
     expect(r.driver.work().map((w) => [w.key, w.sub]).sort()).toEqual([['o/r#1', 'review'], ['o/r#1', 'running'], ['o/r#10', 'review'], ['o/r#7', undefined]]);
     // Each PR of Sweep in progress says what holds it there: a WIP label, an agent session, or a run of Reactor.
@@ -2416,7 +2412,7 @@ describe('quit when done: draining', () => {
 
 describe('acks of handled work', () => {
   // @req FR:reactor/sweep-driver/ack.row
-  it('tells the PR list when a request or a saved comment is handled, and not when a run fails', async () => {
+  it('tells the PR list when a saved comment is handled, leaves no ack for a finished request, and none when a run fails', async () => {
     const got: [string, string][] = [];
     const r = rig({ comments: [{ key: 'o/r#2', text: 'Fix the title', at: '2026-12-17T10:00:00Z' }] });
     // The rig has no acked dep: build one with it.
@@ -2428,7 +2424,7 @@ describe('acks of handled work', () => {
     await flush();
     for (const p of r.fx.started) p.finish({ status: 'done' });
     await flush();
-    expect(got).toEqual(expect.arrayContaining([['o/r#1', 'Your review request was handled.'], ['o/r#2', 'Your comment was handled.']]));
+    expect(got).toEqual([['o/r#2', 'Your comment was handled.']]);
     driver.stop();
   });
 });

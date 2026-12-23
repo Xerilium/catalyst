@@ -36,10 +36,10 @@ export const GROUP_TREE: Record<ParentId, readonly GroupId[]> = {
 export const parentOf = (g: GroupId): ParentId | undefined => PARENT_ORDER.find((p) => GROUP_TREE[p].includes(g));
 
 /**
- * The subgroups of Queued for AI, by action type, in order: AI sessions running now, status checks (Refreshing PR status), reviews, updates (any AI action that changes or answers a PR), PRs that wait for CI, and PRs Reactor holds with the WIP label.
+ * The subgroups of Queued for AI, by action type, in order: AI sessions running now, status checks (Refreshing PR status), reviews, updates (any AI action that changes or answers a PR), and PRs Reactor holds with the WIP label.
  * @req FR:reactor/queue/groups.pending.sub
  */
-export const QUEUED_SUBS = ['running', 'checking', 'review', 'update', 'wait-ci', 'wip'] as const;
+export const QUEUED_SUBS = ['running', 'checking', 'review', 'update', 'wip'] as const;
 export type QueuedSub = (typeof QUEUED_SUBS)[number];
 
 /**
@@ -49,22 +49,6 @@ export type QueuedSub = (typeof QUEUED_SUBS)[number];
 export function approvedClean(r: { detail?: { approved?: boolean; blockers?: { checks?: unknown; threads?: unknown; conflict?: boolean; changes?: unknown; stale?: boolean } } }): boolean {
   const b = r.detail?.blockers;
   return !!r.detail?.approved && !(b && (b.checks || b.threads || b.conflict || b.changes || b.stale));
-}
-
-/**
- * What an Autopilot PR that nothing starts now waits for, in plain words, and its subgroup. A PR waits for CI, a fix, a review, or a merge, and never for "a change".
- * @req FR:reactor/sweep-driver/queue.totals.idle
- */
-export function waitOf(r: { detail?: { ci?: CiState; approved?: boolean; waitingReview?: string; blockers?: { checks?: { state: string }[]; threads?: unknown; conflict?: boolean; changes?: unknown; stale?: boolean } } }): { why: string; sub: 'wait-ci' | 'update' } {
-  const x = r.detail;
-  const b = x?.blockers;
-  const sub = 'update' as const;
-  if (x?.ci === 'pending') return { why: 'Waiting for CI', sub: 'wait-ci' };
-  if (b?.conflict) return { why: 'Waiting for a conflict fix', sub };
-  if (b?.checks) return { why: 'Waiting for a CI fix', sub };
-  if (b?.threads) return { why: 'Waiting for a reply on a thread', sub };
-  if (b?.changes) return { why: 'Waiting for the requested changes', sub };
-  return { why: x?.approved && !x.waitingReview ? 'Waiting for merge' : 'Waiting for review', sub };
 }
 
 /**
@@ -344,7 +328,7 @@ export interface RowDetail {
   /** The saved action or comment that put the row in Pending AI action. */
   pending?: { kind: string; at: string };
   /** Set while Reactor does or will do work on the PR: the subgroup of Queued for AI, the kind of work, and why it waits. @req FR:reactor/queue/groups.pending.reactor */
-  queued?: { sub: QueuedSub; /** True for a PR that starts only after a change outside Reactor; it is no pending work. @req FR:reactor/sweep-driver/queue.totals.idle */ idle?: boolean; kind?: string; why?: string; /** The place in the processing order of the whole backlog, 1 first. @req FR:reactor/sweep-driver/queue.rank */ rank?: number; /** Who started it: the owner asked, or Auto-sweep found it. @req FR:reactor/sweep-driver/queue.tag */ origin?: 'asked' | 'auto'; /** An Autopilot PR. */ autopilot?: boolean; /** An Autopilot PR that is approved with no blocker. */ approved?: boolean };
+  queued?: { sub: QueuedSub; kind?: string; why?: string; /** The place in the processing order of the whole backlog, 1 first. @req FR:reactor/sweep-driver/queue.rank */ rank?: number; /** Who started it: the owner asked, or Auto-sweep found it. @req FR:reactor/sweep-driver/queue.tag */ origin?: 'asked' | 'auto'; /** An Autopilot PR. */ autopilot?: boolean; /** An Autopilot PR that is approved with no blocker. */ approved?: boolean };
   /** Set on a Sweep in progress row that has a WIP label and no run of Reactor. @req FR:reactor/queue/groups.pending.reactor */
   wipNote?: string;
 }

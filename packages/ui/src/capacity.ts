@@ -32,7 +32,7 @@ export interface QueueView {
   /** When the host read the queue; a new time means the board follows. @req FR:reactor/board-page/state.queue.follow */
   at?: string;
   /** The one set of totals: in progress, pending (every held item), and both. @req FR:reactor/sweep-driver/gauge.popover.queue */
-  totals?: { inProgress: number; pending: number; /** The watching (idle) rows, which no other count includes. */ watching?: number; total: number };
+  totals?: { inProgress: number; pending: number; total: number };
   counts: { running: number; runningAi: number; queuedRequests: number; worklist: number; parked: number; groups: Record<string, number> };
   hold?: string;
   items: { key: string; kind: string; source: string; state: 'running' | 'waiting'; why?: string; /** The place in the processing order, 1 first; status checks and runs have none. */ rank?: number; origin?: 'asked' | 'auto'; autopilot?: boolean; approved?: boolean }[];

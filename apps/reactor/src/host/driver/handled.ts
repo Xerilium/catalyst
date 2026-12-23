@@ -50,3 +50,13 @@ export function changedSince(m: HandledMark, r: QueueRow, boardAt: number): { ch
   // With no activity to compare, a later update time counts.
   return { changed: Date.parse(upd ?? '') > Date.parse(m.upd ?? '') || (!m.upd && Date.parse(upd ?? '') > m.end) };
 }
+
+/**
+ * True when an Autopilot PR has a state only its owner side can clear: a merge conflict, open threads, or a failing check (a running check is a wait, not a fault).
+ * Such a PR always has work for a run, whatever the fingerprint says, so no change mark idles it.
+ * @req FR:reactor/sweep-driver/auto.handled
+ */
+export function ownerBlocked(r: QueueRow): boolean {
+  const b = r.detail?.blockers;
+  return r.group === 'sweep' && !!b && (!!b.conflict || !!b.threads || (!!b.checks && r.detail?.ci !== 'pending'));
+}

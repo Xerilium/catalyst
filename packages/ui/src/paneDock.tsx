@@ -207,7 +207,7 @@ export function usePane({ host, saved, save, ready, rows, next, reserve = 0, hid
    * The top bar spans the window above the board and the pane. Every layer opens beside the pane, never over it: Fluent popovers, menus,
    * tooltips, and dialogs mount in `.rx-layer`, and flyouts in `.rx-flyroot`. Both end where the pane starts, and `.rx-layer` holds fixed
    * layers too, so a dialog centers on, and its backdrop dims, the region beside the pane. The pane never hides for a layer.
-   * @req FR:reactor/board-page/look.titlebar
+   * @req FR:reactor/board-page/look.header.panels
    * @req FR:reactor/app/pane.layer
    * @req FR:reactor/app/pane.layer.region
    */
@@ -354,6 +354,7 @@ function Toolbar({ state, address, row, repos, icons, onFilter, pane, onAct, tog
           {!crumb && <span className="rx-cr-fill" />}
         </div>
         <div className="rx-tbr">
+          {strip && <Button size="small" appearance="subtle" className="rx-tbb" aria-label={strip.open ? S.paneStripHide : S.paneStripShow} title={strip.open ? S.paneStripHide : S.paneStripShow} aria-expanded={strip.open} icon={strip.open ? <ChevronDown16Regular /> : <ChevronRight16Regular />} onClick={strip.toggle} />}
           {row && mine && onAct && <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.act_sweep} title={S.act_sweep} icon={<Broom24Regular />} onClick={() => onAct(row, 'sweep')} />}
           {row && mine && onAct && !has('autopilot') && (row.group === 'autopilot-draft' || !/^autopilot/.test(String(row.group ?? ''))) && <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.act_autopilot} title={S.act_autopilot} icon={<Bot24Regular />} onClick={() => onAct(row, 'autopilot')} />}
           {state.tabs && (
@@ -363,22 +364,22 @@ function Toolbar({ state, address, row, repos, icons, onFilter, pane, onAct, tog
           <Button size="small" appearance="subtle" className="rx-tbb rx-tbw" aria-label={S.togglePane} aria-pressed title={S.togglePane} icon={<PanelRight24Regular />} onClick={toggle} />
         </div>
       </div>
+      {strip?.open && row && (
+        <div className="rx-pstrip" role="region" aria-label={S.paneStrip}>
+          <Details row={row} group={row.group ?? "fit"} now={strip.data.now} saved={strip.data.saved} open={strip.data.open} />
+          {/* Inline, so no popup covers the list or hides behind the native view; Sweep and Autopilot are in the top bar. */}
+          {strip.data.select && <ActionMenu {...strip.data.select} inline omit={['sweep', 'autopilot']} own={row.detail?.mine ?? !row.detail?.author} applied={row.detail?.applied} canRequest={row.group === 'review'} pinned={!!row.detail?.pinned} draft={!!row.detail?.draft} />}
+        </div>
+      )}
       <div className="rx-tb rx-tb2">
         <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.paneBack} icon={<ArrowLeft24Regular />} disabledFocusable={s.backDisabled} onClick={() => pane({ type: 'back' })} />
         <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.paneForward} icon={<ArrowRight24Regular />} disabledFocusable={s.forwardDisabled} onClick={() => pane({ type: 'forward' })} />
         <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.paneReload} title={S.paneReload} icon={<ArrowClockwise24Regular />} onClick={() => pane({ type: 'reload' })} />
         <AddressBar url={state.url ?? ""} label={S.paneAddress} onGo={(u) => pane({ type: 'go', url: u })} loading={s.reload === 'stop'} onStop={() => pane({ type: 'stop' })} />
         <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.paneExternal} icon={<Open24Regular />} onClick={() => pane({ type: 'external' })} />
-        {strip && <Button size="small" appearance="subtle" className="rx-tbb" aria-label={strip.open ? S.paneStripHide : S.paneStripShow} title={strip.open ? S.paneStripHide : S.paneStripShow} aria-expanded={strip.open} icon={strip.open ? <ChevronDown16Regular /> : <ChevronRight16Regular />} onClick={strip.toggle} />}
-        {!strip?.open && <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.paneMore} aria-haspopup="menu" icon={<MoreHorizontal24Regular />}
-          onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); pane({ type: 'menu', x: Math.round(r.left), y: Math.round(r.bottom) }); }} />}
+        <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.paneMore} aria-haspopup="menu" icon={<MoreHorizontal24Regular />}
+          onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); pane({ type: 'menu', x: Math.round(r.left), y: Math.round(r.bottom) }); }} />
       </div>
-      {strip?.open && row && (
-        <div className="rx-pstrip" role="region" aria-label={S.paneStrip}>
-          <Details row={row} group={row.group ?? "fit"} now={strip.data.now} saved={strip.data.saved} open={strip.data.open} />
-          {strip.data.select && <div className="rx-pstripa"><ActionMenu {...strip.data.select} own={row.detail?.mine ?? !row.detail?.author} applied={row.detail?.applied} canRequest={row.group === 'review'} pinned={!!row.detail?.pinned} draft={!!row.detail?.draft} /></div>}
-        </div>
-      )}
       {s.bar && <ProgressBar className="rx-load" thickness="medium" />}
     </div>
   );

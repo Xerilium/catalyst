@@ -370,9 +370,12 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 /* The right region: milestone, lines, and actions have fixed widths that align down every row; the other chips take only their own width, so the subject gets the rest. @req FR:reactor/board-page/open.rows.pinned @req FR:reactor/board-page/open.rows.widths.grow */
 .rx-rl [data-cell=extras] { min-width: 0; justify-self: end; }
 /* The title and the extras share one cell: the title shrinks only for its own row's extras. @req FR:reactor/board-page/open.rows.title.width */
-.rx-rtitle { display: flex; align-items: center; gap: var(--gen-space-s); min-width: 0; }
+.rx-rtitle { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--gen-space-s); row-gap: 0; min-width: 0; }
 .rx-rtitle > [data-cell=subject] { flex: 0 1 auto; min-width: 0; }
-.rx-rtitle > [data-cell=extras] { flex: none; margin-inline-start: auto; }
+.rx-rtitle > [data-cell=extras] { flex: 0 1 auto; min-width: 0; margin-inline-start: auto; }
+/* The extras wrap inside the cell, so the reason and the tags never run under the chips or the age. */
+.rx-rtitle > [data-cell=extras].rx-ex { flex-wrap: wrap; white-space: normal; row-gap: 0; }
+.rx-rtitle .rx-ex > .rx-qwhy { flex: 0 1 auto; overflow: visible; text-overflow: clip; white-space: normal; overflow-wrap: anywhere; }
 .rx-rl [data-cell=milestone] { display: flex; justify-content: flex-end; }
 .rx-rl [data-cell=lines] { text-align: end; white-space: nowrap; font-size: var(--gen-type-caption1-size); color: var(--gen-color-text-secondary); font-variant-numeric: tabular-nums; }
 .rx-act.fui-Button { width: 24px; min-width: 24px; height: 24px; min-height: 24px; padding: 0; border: 0; background: transparent; color: var(--gen-color-text-secondary); }
@@ -772,7 +775,6 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-rail[data-wide] .rx-tcw, .rx-rail[data-over] .rx-tcw { display: block; }
 .rx-rail[data-wide] .rx-tc:not(.rx-tcw), .rx-rail[data-over] .rx-tc:not(.rx-tcw) { display: none; }
 .rx-tc[data-warn] { background: var(--gen-color-status-warning-bg); color: var(--gen-color-status-warning-fg); }
-.rx-row[data-idle] .rx-rl, .rx-row[data-idle] .rx-bt { color: var(--gen-color-text-secondary); }
 .rx-gn[data-quiet] { color: var(--gen-color-text-secondary); font-weight: var(--gen-type-weight-regular); }
 .rx-nextq { margin: 4px 0 0; padding: 0; list-style: none; font-size: var(--gen-type-caption1-size); color: var(--gen-color-text-secondary); }
 .rx-nextq li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -780,6 +782,8 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-person { width: 100%; justify-content: flex-start; gap: var(--gen-space-s); }
 
 /* The PR strip under the toolbar: the row's details and its action menu. */
-.rx-pstrip { display: flex; align-items: flex-start; gap: var(--gen-space-s); padding: var(--gen-space-xs) var(--gen-space-s); max-height: 40%; overflow: auto; border-top: 1px solid var(--gen-color-surface-stroke); background: var(--gen-color-surface-1); }
+.rx-pstrip { display: flex; align-items: flex-start; gap: var(--gen-space-s); padding: var(--gen-space-xs) var(--gen-space-s); max-height: 40%; overflow: auto; border-block: 1px solid var(--gen-color-surface-stroke); background: var(--gen-color-surface-1); }
 .rx-pstrip .rx-dt { flex: 1 1 0; min-width: 0; margin-inline-start: 0; padding: 0; }
-.rx-pstripa { flex: none; }
+.rx-pstrip .rx-dti { padding-inline-start: 0; border-inline-start: 0; }
+.rx-pstripa { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: var(--gen-space-xs); margin-inline-start: auto; }
+.rx-pstripm { min-width: 220px; max-width: 280px; align-self: stretch; }

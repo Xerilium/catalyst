@@ -76,8 +76,7 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
   - **FR:groups.pending.reactor** (P1): Host MUST put into this group each PR that Reactor does or will do work on, over the group the board gave it, so a PR shows once
   - A PR that is handled and unchanged, in cooldown, or held while Auto-sweep is off stays in its own group
   - A My WIP row with a WIP label, no Reactor run, and no agent session stays there with `detail.wipNote` `WIP label, no Reactor run`
-  - **FR:groups.pending.sub** (P1): A row here MUST carry `detail.queued` with one `sub` of `running`, `checking`, `review`, `update`, `wait-ci`, or `wip`, the first that fits by next action (Autopilot is no subgroup)
-  - An `idle` row waits for CI, a review, or a merge, and `why` names which, never `waiting for a change`
+  - **FR:groups.pending.sub** (P1): A row here MUST carry `detail.queued` with one `sub` of `running`, `checking`, `review`, `update`, or `wip`, the first that fits by next action (Autopilot is no subgroup)
   - The other `detail.queued` fields are `kind`, `why`, `idle`, `rank` (place in the processing order), `origin`, `autopilot`, and `approved`; a decision the host raised carries `detail.decisionKind`
   - **FR:groups.pending.except** (P1): Queue MUST leave a PR with Snooze out of this group
     - Queue MUST also leave out a PR with Live test once a server runs
@@ -131,7 +130,7 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
 - **FR:groups.sweep** (P1): Autopilot: Queue MUST place the owner's non-draft PR with the Autopilot label in one of two leaves when it is not paused and not in live test
   - **FR:groups.wip.mine** (P1): My WIP: Queue MUST place the owner's PR with the WIP label or an open agent session in this top-level group, with no subgroups, between Needs live test and Needs Autopilot, Autopilot label or not
   - **FR:groups.wip.others** (P1): Waiting on others > WIP: Queue MUST place another person's PR with the WIP label here, between Pending changes and Draft, draft or not
-  - **FR:groups.pending.autopilot** (P1): Queued for AI MUST show each Autopilot PR of the owner that waits for CI, a review, or a merge and has no other Reactor work, in `wait-ci` or `update`, with `idle: true`, `autopilot: true`, and the real wait as `why`
+  - **FR:groups.pending.autopilot** (P1): An Autopilot PR of the owner that waits for CI, a review, or a merge and has no Reactor work MUST stay in its own group, not in Queued for AI; one with a merge conflict, open threads, or a failing check has work, so it shows in `update`
     - **FR:groups.pending.autopilot.split** (P1): Host MUST mark an Autopilot PR `approved` in `detail.queued` when the board read shows it approved with no failing check, conflict, open thread, or requested change, with no extra GitHub call
   - **FR:groups.sweep.pending** (P1): Awaiting next sweep: Queue MUST place any other Autopilot PR here
   - **FR:groups.sweep.sort** (P2): Queue MUST sort both leaves by time since update, oldest first

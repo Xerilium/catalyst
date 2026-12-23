@@ -367,3 +367,38 @@ describe('why a board row is not in the worklist', () => {
     expect(pick(3)).toBe('parked until the PR changes');
   });
 });
+
+describe('an Autopilot PR the owner side must fix', () => {
+  const blocked = (n: number, b: Record<string, unknown>, ci?: string) => ({ ...row(n, 'sweep'), detail: { subject: `P${n}`, head: 'h', talk: 1, blockers: b, ...(ci ? { ci } : {}) } }) as QueueRow;
+  // @req FR:reactor/sweep-driver/auto.handled
+  it.each([
+    ['a merge conflict', { conflict: true }, undefined],
+    ['an open thread', { threads: { count: 1 } }, undefined],
+    ['a failing check', { checks: [{ name: 'x', state: 'fail' }] }, 'fail'],
+  ])('queues a handled PR with %s again after the cooldown, though nothing changed since the run', async (_n, b, ci) => {
+    const rows = () => [blocked(1, b, ci)];
+    const r = rig({ rows: rows() });
+    r.s.handled!('o/r#1');
+    r.advance(60_000);
+    r.setBoard(rows(), new Date(r.now()).toISOString());
+    r.s.observe!();
+    // The fingerprint is the same as after the run, yet the conflict, thread, or check is the owner side's to fix.
+    expect(r.s.explain!(r.setBoardRow(1))).toMatch(/cooldown|next look/);
+    expect(r.s.explain!(r.setBoardRow(1))).not.toMatch(/no change/);
+    r.advance(COOLDOWN_MS + 1000);
+    r.setBoard(rows(), new Date(r.now()).toISOString());
+    expect(await r.s.tick()).toEqual(['o/r#1']);
+  });
+  it('still idles a handled PR that waits for CI, a review, or a merge', async () => {
+    const rows = () => [{ ...row(1, 'sweep'), detail: { subject: 'P1', head: 'h', talk: 1, ci: 'pending', blockers: { checks: [{ name: 'x', state: 'pending' }] } } } as unknown as QueueRow, { ...row(2, 'sweep'), detail: { subject: 'P2', head: 'h', talk: 1 } } as QueueRow];
+    const r = rig({ rows: rows() });
+    r.s.handled!('o/r#1'); r.s.handled!('o/r#2');
+    r.advance(60_000);
+    r.setBoard(rows(), new Date(r.now()).toISOString());
+    r.s.observe!();
+    r.advance(COOLDOWN_MS + 1000);
+    r.setBoard(rows(), new Date(r.now()).toISOString());
+    expect(await r.s.tick()).toEqual([]);
+    expect(r.s.explain!(r.setBoardRow(1))).toMatch(/no change/);
+  });
+});
