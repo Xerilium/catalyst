@@ -415,3 +415,24 @@ td[data-status=failed] .rx-gave, td[data-status=timeout] .rx-gave { color: inher
 .rx-sconseq { font-size: var(--gen-type-caption1-size); }
 .rx-setup-count { margin: 0 0 var(--gen-space-m); }
 .rx-stepd[data-fail] { color: var(--gen-color-status-error-fg); }
+
+/* The wizard: step indicator, one step at a time. @req FR:reactor/setup/wizard.indicator */
+.rx-wiz-ind { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--gen-space-s); margin-bottom: var(--gen-space-m); font-size: var(--gen-type-caption1-size); }
+.rx-wiz-dots { display: flex; gap: var(--gen-space-l); list-style: none; margin: 0; padding: 0; }
+.rx-wiz-dots li { display: inline-flex; align-items: center; gap: var(--gen-space-xs); color: var(--gen-color-text-secondary); }
+.rx-wiz-dots li[data-on] { color: var(--gen-color-text-primary); font-weight: var(--gen-type-weight-semibold); }
+.rx-wiz-dot { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--gen-color-text-secondary); box-sizing: border-box; }
+.rx-wiz-dots li[data-on] .rx-wiz-dot { border-color: var(--gen-color-primary-on-surface); background: var(--gen-color-primary-on-surface); }
+.rx-wiz-dots li[data-done] .rx-wiz-dot { border-color: var(--gen-color-status-success-fg); background: var(--gen-color-status-success-fg); }
+.rx-wiz-h { margin: 0 0 var(--gen-space-xxs); font-size: var(--gen-type-subtitle2-size, 16px); }
+.rx-wiz-sub { margin-bottom: var(--gen-space-m); }
+.rx-wiz-bar { margin-bottom: var(--gen-space-m); }
+.rx-wiz-ok { margin-top: var(--gen-space-m); color: var(--gen-color-status-success-fg); }
+.rx-wiz-chk { margin-inline-end: auto; }
+.rx-setupall .rx-setup-foot { flex-wrap: wrap; }
+
+/* The gate: setup fills the window while a required tool is missing. @req FR:reactor/setup/wizard.gate */
+.rx-gate { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; overflow: auto; padding: var(--gen-space-xl); background: var(--gen-color-surface-1, var(--gen-color-surface-raised)); }
+.rx-gate-box { box-sizing: border-box; width: min(720px, 100%); max-height: none; }
+.rx-gate-title { margin: 0 0 var(--gen-space-l); font-size: var(--gen-type-title3-size, 20px); }
+.rx-gate-foot { display: flex; justify-content: flex-end; margin-top: var(--gen-space-l); }

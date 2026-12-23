@@ -375,6 +375,28 @@ describe('setup skip and state', () => {
   });
 });
 
+describe('setup repo options', () => {
+  // @req FR:reactor/setup/wizard.repos.keep
+  it('keeps the choice of each option across a restart, and refuses an unknown option or choice', async () => {
+    const r = rig();
+    expect((await r.setup.get()).options).toEqual({});
+    const v = await r.setup.option('autopilot', 'chosen');
+    expect(v.options).toEqual({ autopilot: 'chosen' });
+    await r.setup.option('cloud', 'skipped');
+    const again = createSetup({ env: {}, platform: 'darwin', file: r.file, run: async () => ({ code: 1, out: '' }), preflight: async () => ({ checks: [] }), path: async () => '/bin', reach: async () => true });
+    expect((await again.get()).options).toEqual({ autopilot: 'chosen', cloud: 'skipped' });
+    await expect(r.setup.option('nope', 'chosen')).rejects.toMatchObject({ status: 400 });
+    await expect(r.setup.option('cloud', 'maybe')).rejects.toMatchObject({ status: 400 });
+  });
+  // @req FR:reactor/setup/wizard.repos.keep
+  it('keeps skips and options together', async () => {
+    const r = rig();
+    await r.setup.skip('gh');
+    await r.setup.option('commands', 'chosen');
+    expect(JSON.parse(readFileSync(r.file, 'utf8'))).toMatchObject({ skipped: ['gh'], options: { commands: 'chosen' } });
+  });
+});
+
 describe('setup routes', () => {
   let host: RunningHost | undefined;
   afterEach(async () => { await host?.close(); host = undefined; });
@@ -397,5 +419,7 @@ describe('setup routes', () => {
     expect((await f('/api/setup/install', 'POST', { id: 'nope' })).status).toBe(400);
     expect((await f('/api/setup/recheck')).status).toBe(405);
     expect((await f('/api/setup/stop', 'POST', { id: 'gh' })).status).toBe(200);
+    expect((await f('/api/setup/option', 'POST', { id: 'cloud', choice: 'skipped' })).status).toBe(200);
+    expect((await f('/api/setup/option', 'POST', { id: 'x', choice: 'skipped' })).status).toBe(400);
   });
 });

@@ -59,8 +59,13 @@ export interface SetupView {
   done: boolean;
   step?: ItemId;
   lastPass?: string;
+  options: Partial<Record<OptionId, OptionChoice>>;
 }
-export interface SetupSaved { skipped: ItemId[]; step?: ItemId; lastPass?: string }
+/** The optional choices of step 3. @req FR:reactor/setup/wizard.repos */
+export const OPTION_IDS = ['collections', 'catalyst', 'autopilot', 'commands', 'cloud'] as const;
+export type OptionId = (typeof OPTION_IDS)[number];
+export type OptionChoice = 'chosen' | 'skipped';
+export interface SetupSaved { skipped: ItemId[]; step?: ItemId; lastPass?: string; options?: Partial<Record<OptionId, OptionChoice>> }
 
 const NEEDS: Record<ItemId, ItemId[]> = {
   git: [], node: [], gh: [], claude: [], 'github-auth': ['gh'], 'claude-auth': ['claude'], catalyst: ['git', 'node', 'gh', 'github-auth'],
@@ -174,6 +179,7 @@ export interface SetupApi {
   skip(id: unknown): Promise<SetupView>;
   unskip(id: unknown): Promise<SetupView>;
   step(id: unknown): void;
+  option(id: unknown, choice: unknown): Promise<SetupView>;
   install(id: unknown, via?: unknown): Promise<SetupView>;
   signin(id: unknown): Promise<SetupView>;
   input(id: string, data: string): boolean;
@@ -218,7 +224,7 @@ export function createSetup(deps: SetupDeps): SetupApi {
   const load = (): SetupSaved => {
     try {
       const j = JSON.parse(readFileSync(file, 'utf8')) as Partial<SetupSaved>;
-      return { skipped: (j.skipped ?? []).filter((s): s is ItemId => ITEM_IDS.includes(s as ItemId)), ...(j.step && ITEM_IDS.includes(j.step) ? { step: j.step } : {}), ...(typeof j.lastPass === 'string' ? { lastPass: j.lastPass } : {}) };
+      return { skipped: (j.skipped ?? []).filter((s): s is ItemId => ITEM_IDS.includes(s as ItemId)), ...(j.step && ITEM_IDS.includes(j.step) ? { step: j.step } : {}), ...(typeof j.lastPass === 'string' ? { lastPass: j.lastPass } : {}), ...(j.options && typeof j.options === 'object' ? { options: Object.fromEntries(Object.entries(j.options).filter(([k, v]) => (OPTION_IDS as readonly string[]).includes(k) && (v === 'chosen' || v === 'skipped'))) } : {}) };
     } catch { return { skipped: [] }; }
   };
   const save = (s: SetupSaved) => { mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, `${JSON.stringify(s)}\n`); };
@@ -317,7 +323,7 @@ export function createSetup(deps: SetupDeps): SetupApi {
     const done = items.every((i) => i.state === 'ready' || i.state === 'skipped');
     if (done && !offline) { const s = load(); if (!s.lastPass || s.lastPass < now().toISOString()) save({ ...s, lastPass: now().toISOString() }); }
     const s2 = load();
-    last = { platform, offline, items, ready, done, ...(s2.step ? { step: s2.step } : {}), ...(s2.lastPass ? { lastPass: s2.lastPass } : {}) };
+    last = { platform, offline, items, ready, done, options: s2.options ?? {}, ...(s2.step ? { step: s2.step } : {}), ...(s2.lastPass ? { lastPass: s2.lastPass } : {}) };
     return last;
   };
 
@@ -369,6 +375,13 @@ export function createSetup(deps: SetupDeps): SetupApi {
     recheck: build,
     async skip(id) { const i = asId(id); const s = load(); if (!s.skipped.includes(i)) save({ ...s, skipped: [...s.skipped, i] }); return build(); },
     async unskip(id) { const i = asId(id); const s = load(); save({ ...s, skipped: s.skipped.filter((x) => x !== i) }); return build(); },
+    async option(id, choice) {
+      if (typeof id !== 'string' || !(OPTION_IDS as readonly string[]).includes(id)) throw new SetupError(400, 'That option is not known.');
+      if (choice !== 'chosen' && choice !== 'skipped') throw new SetupError(400, 'That choice is not known.');
+      const s = load();
+      save({ ...s, options: { ...s.options, [id]: choice } });
+      return build();
+    },
     step(id) { const i = asId(id); save({ ...load(), step: i }); },
     async install(id, via) {
       const i = asId(id);
@@ -465,6 +478,7 @@ export function createSetupRoutes(setup: SetupApi): DriverRoutes {
           case '/api/setup/skip': json(res, 200, await setup.skip(b.id)); return true;
           case '/api/setup/unskip': json(res, 200, await setup.unskip(b.id)); return true;
           case '/api/setup/step': setup.step(b.id); json(res, 200, {}); return true;
+          case '/api/setup/option': json(res, 200, await setup.option(b.id, b.choice)); return true;
           case '/api/setup/install': json(res, 200, await setup.install(b.id, b.via)); return true;
           case '/api/setup/signin': json(res, 200, await setup.signin(b.id)); return true;
           case '/api/setup/input': json(res, setup.input(String(b.id), String(b.data ?? '').slice(0, 4096)) ? 200 : 409, {}); return true;

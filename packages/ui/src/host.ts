@@ -222,6 +222,8 @@ export interface QueueHost {
   setupSignin?(id: SetupId): Promise<SetupView>;
   setupStop?(id: SetupId): Promise<void>;
   setupStep?(id: SetupId): Promise<void>;
+  /** Keeps the choice of one optional repo step. @req FR:reactor/setup/wizard.repos.keep */
+  setupOption?(id: SetupOptionId, choice: 'chosen' | 'skipped'): Promise<SetupView>;
   /** Calls `fn` with the terminal output of a row. Returns the unsubscribe. */
   onSetupOut?(id: SetupId, fn: (data: string) => void): () => void;
   setupInput?(id: SetupId, data: string): Promise<void>;
@@ -259,4 +261,5 @@ export interface SetupItem {
   reason: string; hold?: SetupId | 'offline'; repos?: string[]; skipped: boolean; via?: string; expired?: boolean;
   session?: { kind: 'install' | 'signin'; terminal: 'panel' | 'app' | 'none'; command: string; failed?: string };
 }
-export interface SetupView { platform: string; offline: boolean; items: SetupItem[]; ready: number; done: boolean; step?: SetupId; lastPass?: string }
+export type SetupOptionId = 'collections' | 'catalyst' | 'autopilot' | 'commands' | 'cloud';
+export interface SetupView { platform: string; offline: boolean; items: SetupItem[]; ready: number; done: boolean; step?: SetupId; lastPass?: string; options?: Partial<Record<SetupOptionId, 'chosen' | 'skipped'>> }

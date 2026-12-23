@@ -689,7 +689,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
             if (ok) await act(row, 'hand-off', p.login);
           }} />
       )}
-      {host.setup && <SetupDialog host={host} />}
+      {host.setup && <SetupDialog host={host} onSettings={openSettings} />}
       {!settingsOpen && host.setupCloud && <CloudSetupDialog host={host} onDone={() => driver?.refresh()} />}
     </div>,
     setColumn, top, settingsOpen ? <SettingsView host={host} driver={driver} section={settingsSection} search={settingsSearch} onDone={closeSettings} onOpenPr={(url, o) => { closeSettings(); open(url, o); }} layout={layout} onLayout={(l) => patch({ layout: l })} /> : monitoringOpen && driver ? <MonitoringView driver={driver} rows={list?.rows} onDone={closeMonitoring} onSettings={openSettings} /> : undefined, side, railOn && rail.shown ? rail.width : 0, stripOf,

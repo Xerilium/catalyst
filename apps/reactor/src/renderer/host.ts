@@ -2,7 +2,7 @@
  * The page's host over the local HTTP routes. The shell bridge opens links when there is one.
  */
 import type { ActResult, ActionKind, Banner, PageState, PollView, RefreshResult, SavedActions } from '@xerilium/catalyst-queue/schema';
-import { detectPlatform, type AccountView, type AutopilotView, type CatalystPr, type UpgradeCheck, type CatalystView, type RepoCatalyst, type PmView, type CloudSetupEvent, type CloudSetupState, type CloudView, type CommandsView, type DriverView, type RepoCloudCheck, type Preflight, type Run, type Usage, type Verification, type OpenOptions, type PaneCommand, type PaneEvent, type PaneHost, type Platform, type PolicyView, type QueueHost, type SetupId, type SetupView, type ShellCommand } from '@xerilium/catalyst-ui';
+import { detectPlatform, type AccountView, type AutopilotView, type CatalystPr, type UpgradeCheck, type CatalystView, type RepoCatalyst, type PmView, type CloudSetupEvent, type CloudSetupState, type CloudView, type CommandsView, type DriverView, type RepoCloudCheck, type Preflight, type Run, type Usage, type Verification, type OpenOptions, type PaneCommand, type PaneEvent, type PaneHost, type Platform, type PolicyView, type QueueHost, type SetupId, type SetupOptionId, type SetupView, type ShellCommand } from '@xerilium/catalyst-ui';
 import { ChatFail, type ChatEvent, type ChatNext, type ChatView } from '@xerilium/catalyst-ui';
 import { CATALYST_VERSION } from '../version';
 import { createKeyQueue, createStreams } from './streams';
@@ -194,6 +194,7 @@ export function httpHost(): ReactorHost {
     async setupInstall(id: SetupId, via?: 'npm') { return setupPost('/api/setup/install', { id, ...(via ? { via } : {}) }); },
     async setupSignin(id: SetupId) { return setupPost('/api/setup/signin', { id }); },
     async setupStop(id: SetupId) { await fetch('/api/setup/stop', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) }); },
+    async setupOption(id: SetupOptionId, choice: 'chosen' | 'skipped') { return setupPost('/api/setup/option', { id, choice }); },
     async setupStep(id: SetupId) { await fetch('/api/setup/step', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) }); },
     onSetupOut(id: SetupId, fn: (data: string) => void) { return listen(`/api/setup/events?id=${encodeURIComponent(id)}`, ['out'], (_type, data) => fn(JSON.parse(data) as string), { out: 'all' }); },
     async setupInput(id: SetupId, data: string) { await sendSetupKeys(id, data); },
