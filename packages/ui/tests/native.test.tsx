@@ -739,3 +739,12 @@ describe('nav toggle height', () => {
     expect(css).toMatch(/\.rx-hrow \{[^}]*align-items: center[^}]*height: var\(--rx-hh\)/);
   });
 });
+
+describe('rail counts', () => {
+  /** @req FR:reactor/board-page/filter.scope.tile */
+  it('hides the plain count only on the Sweep tile in the expanded nav, so every other tile keeps its count', () => {
+    const css = readFileSync('src/page.css', 'utf8');
+    expect(css).toMatch(/\.rx-tile:has\(\.rx-capg\) \.rx-tc:not\(\.rx-tcw\)/);
+    expect(css).not.toMatch(/\.rx-rail\[data-wide\] \.rx-tc:not\(\.rx-tcw\)/);
+  });
+});

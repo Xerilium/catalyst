@@ -785,7 +785,7 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 /* The collapsed Sweep button shows one number; the wide nav shows `active / queued`. @req FR:reactor/sweep-driver/gauge.tip.count */
 .rx-tcw { display: none; }
 .rx-rail[data-wide] .rx-tcw, .rx-rail[data-over] .rx-tcw { display: block; }
-.rx-rail[data-wide] .rx-tc:not(.rx-tcw), .rx-rail[data-over] .rx-tc:not(.rx-tcw) { display: none; }
+.rx-rail[data-wide] .rx-tile:has(.rx-capg) .rx-tc:not(.rx-tcw), .rx-rail[data-over] .rx-tile:has(.rx-capg) .rx-tc:not(.rx-tcw) { display: none; }
 .rx-tc[data-warn] { background: var(--gen-color-status-warning-bg); color: var(--gen-color-status-warning-fg); }
 .rx-gn[data-quiet] { color: var(--gen-color-text-secondary); font-weight: var(--gen-type-weight-regular); }
 .rx-nextq { margin: 4px 0 0; padding: 0; list-style: none; font-size: var(--gen-type-caption1-size); color: var(--gen-color-text-secondary); }
