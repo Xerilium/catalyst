@@ -58,6 +58,7 @@ describe('host notices in the tray', () => {
    * @req FR:reactor/sweep-driver/verify.page
    */
   it('shows a host notice once with its action, posts its route, and drops it when the host does', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     const local: DriverNotice = { id: 'local:run-9', at: AT, kind: 'warning', text: 'The cloud run of acme/app#1 stopped: No result.', action: { label: 'Run on this computer', path: '/api/runs/run-9/local' } };
     const { s, host, user } = await board({ notices: [local] });
     await waitFor(() => expect(document.querySelector('.rx-ntoast')).toHaveTextContent('The cloud run'));
@@ -68,7 +69,7 @@ describe('host notices in the tray', () => {
     await user.click(within(l).getByRole('button', { name: 'Run on this computer' }));
     await waitFor(() => expect(host.post).toHaveBeenCalledWith('/api/runs/run-9/local'));
     s.view = view();
-    await act(async () => { await new Promise((f) => setTimeout(f, 5100)); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(5100); });
     await user.click(bell());
     await waitFor(() => expect(screen.queryByText('The cloud run of acme/app#1 stopped: No result.')).toBeNull());
   }, 20_000);
@@ -157,14 +158,15 @@ describe('setup prompt', () => {
 
   /** @req FR:reactor/board-page/prompt.open */
   it('opens once when a prompt holds a PR the owner just asked an AI action for on the board', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     const { s, user } = await board({});
     await user.click((await screen.findAllByRole('button', { name: /^Action/ }))[0]!);
     await user.click(await screen.findByRole('menuitem', { name: /^Review/ }));
     s.view = view({ notices: [PROMPT_NOTICE], prompts: [PROMPT] });
-    await act(async () => { await new Promise((f) => setTimeout(f, 5100)); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(5100); });
     const d = await dialog(PROMPT_NAME);
     await user.click(within(d).getByRole('button', { name: 'Not now', hidden: true }));
-    await act(async () => { await new Promise((f) => setTimeout(f, 5100)); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(5100); });
     expect(dialogNow(PROMPT_NAME)).toBeNull();
   }, 20_000);
 });

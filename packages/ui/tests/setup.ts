@@ -2,6 +2,13 @@ import '@testing-library/jest-dom/vitest';
 import { cleanup, configure } from '@testing-library/react';
 import { afterEach, vi } from 'vitest';
 
+/** A simulated click needs no real pause between its events, so every user session runs with no delay. */
+vi.mock('@testing-library/user-event', async (orig) => {
+  const m = await orig<typeof import('@testing-library/user-event')>();
+  const patched = { ...m.default, setup: (o?: Parameters<typeof m.default.setup>[0]) => m.default.setup({ delay: null, ...o }) };
+  return { ...m, default: patched, userEvent: patched };
+});
+
 /** A full parallel run slows each jsdom worker, and Fluent dialogs mount slowly, so each `find` and `waitFor` waits up to 5 s. */
 configure({ asyncUtilTimeout: 5000 });
 
@@ -17,7 +24,7 @@ vi.stubGlobal('matchMedia', (query: string) => ({
 /** jsdom has no `ResizeObserver`; Fluent's message bar reads it. */
 vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
 
-afterEach(() => { cleanup(); media.dark = false; });
+afterEach(() => { cleanup(); vi.useRealTimers(); media.dark = false; });
 
 /**
  * jsdom has no layout: the body has a 0 x 0 box and each `offsetParent` is null.
