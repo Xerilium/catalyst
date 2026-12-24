@@ -39,7 +39,6 @@ export function AgentsCard({ host, collections, repos, now = Date.now }: { host:
   const options: AgentScope[] = [...collections.map((name) => ({ kind: 'collection' as const, name })), ...repos.map((name) => ({ kind: 'repo' as const, name })), ...releases.map((name) => ({ kind: 'release' as const, name }))];
   return (
     <section className="rx-card rx-agents" role="region" aria-label={S.agTitle}>
-      <div className="rx-srow"><span className="rx-grow"><InfoLabel info={S.agInfo}>{S.agTitle}</InfoLabel></span></div>
       {bridge && !bridge.available && <Callout tone="info" className="rx-agb">{bridge.reason || S.agBridge}</Callout>}
       {agents && agents.length === 0 && !(bridge && !bridge.available) && <p className="rx-note rx-srow" role="status">{S.agEmpty}</p>}
       <ul className="rx-agl">
