@@ -158,6 +158,8 @@ export interface FlyoutData {
   liveServers: LiveServerRow[];
   /** Work with no AI: `{running} of {queued}`. @req FR:reactor/sweep-driver/flyout.quick */
   quick: { running: number; queued: number };
+  /** The places for status updates, the most and fewest, and the reason with its numbers. @req FR:reactor/sweep-driver/quick.cap.view */
+  quickSlots?: import('./pace').QuickPlan;
   /** All actions and sessions: `{active} / {queued}`. @req FR:reactor/sweep-driver/flyout.nav */
   nav: { active: number; queued: number };
   /** The sweep: its state, its interval, and its next look, for a remaining-time pie. @req FR:reactor/sweep-driver/flyout.sweep */

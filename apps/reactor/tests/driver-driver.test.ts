@@ -1497,6 +1497,18 @@ describe('PR context and status in the driver', () => {
     }
     expect(r.fx.started).toHaveLength(10);
   });
+  // @req FR:reactor/sweep-driver/quick.cap.view
+  it('keeps the set number of places when Auto is off, and says so in the view', async () => {
+    const w = worklist();
+    for (let n = 1; n <= 10; n++) w.items.push({ id: `auto:o/r#${n}`, key: `o/r#${n}`, kind: 'update-status', repoClass: 'catalyst', at: `2026-12-17T09:00:${String(n).padStart(2, '0')}Z` });
+    const r = rig({ auto: w.auto, values: { 'queue.agent.quickSlots': '5', 'queue.agent.quickSlotsAuto': 'false' } });
+    await r.driver.tick();
+    await flush();
+    expect(r.fx.started).toHaveLength(5);
+    expect(r.driver.view().flyout!.quickSlots).toMatchObject({ effective: 5, auto: false, reason: { code: 'fixed' } });
+    r.driver.snapshot();
+    expect(r.logs.filter(([e]) => e === 'driver.snapshot').pop()![1].quickSlots).toMatchObject({ effective: 5 });
+  });
   // @req FR:reactor/sweep-driver/run.phases
   it('records the time of each phase on the run, logs it when the run ends, and puts the medians in the snapshot', async () => {
     const r = rig();
@@ -1524,9 +1536,10 @@ describe('PR context and status in the driver', () => {
     const r = rig({ auto: w.auto });
     await r.driver.tick();
     await flush();
-    // 20 checks of 3 min over 3 places take 20 min, within the 30 min sweep period: 3 places.
+    // 20 checks of 3 min over 3 places take 20 min, within the 20 min sweep period: 3 places.
     expect(r.fx.started).toHaveLength(3);
     expect(r.driver.view().flyout!.sweepRun.drainMin).toBe(20);
+    expect(r.driver.view().flyout!.quickSlots).toMatchObject({ effective: 3, base: 3, ceiling: 12, auto: true, reason: { code: 'base', drainMin: 20, periodMin: 20 } });
     // With 90 checks the queue outlasts the period: the places grow.
     for (let n = 21; n <= 90; n++) w.items.push({ id: `auto:o/r#${n}`, key: `o/r#${n}`, kind: 'update-status', repoClass: 'catalyst', at: `2026-12-17T09:01:${String(n % 60).padStart(2, '0')}Z` });
     r.fx.started[0]!.finish({ status: 'done' });

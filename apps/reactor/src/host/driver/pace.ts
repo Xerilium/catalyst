@@ -37,20 +37,47 @@ export function drainMin(o: { checks: number; ai: number; checkSlots: number; ai
 export const QUICK_DEFAULT = 3;
 export const QUICK_MAX = 12;
 
+export type QuickCode = 'backlog' | 'quota-low' | 'cpu-high' | 'mem-high' | 'base' | 'fixed';
+export interface QuickPlan {
+  /** The places in use now. */
+  effective: number;
+  /** The places with no backlog: 3 (reason unknown, kept), or the set number when it is under 3. */
+  base: number;
+  /** The most places: 12, or the set number. */
+  ceiling: number;
+  /** True while the places follow the queue; false when the owner fixed the number. */
+  auto: boolean;
+  reason: { code: QuickCode; drainMin: number; periodMin: number; cpuPct: number; memPct: number; quotaRemaining?: number };
+}
+
 /**
  * How many actions with no AI run at once.
- * The base is 3 (the reason for 3 is unknown, kept). The places grow to the ceiling, `queue.agent.quickSlots` (1 to 12, 12 with no setting), only while the queue takes longer to clear than the sweep period and CPU, memory, and the GitHub quota have room.
- * CPU or memory near its limit, or a low quota, returns the base; at the limit, one place. A setting under 3 is the cap.
+ * With `queue.agent.quickSlotsAuto` on (the default), the base is 3 and the places grow to the ceiling (`queue.agent.quickSlots`, 1 to 12, 12 when unset) only while the queue takes longer to clear than the sweep period and CPU, memory, and the GitHub quota have room.
+ * CPU or memory near its limit, or a low quota, returns the base; at the limit, one place.
+ * With it off, the set number is the places, and only a CPU or memory limit reached lowers them to one.
  * @req FR:reactor/sweep-driver/quick.cap
+ * @req FR:reactor/sweep-driver/quick.cap.view
  */
-export function quickCap(o: { setting?: string; pressure: number; nearRatio: number; drainMin: number; periodMin: number; rateLow?: boolean }): number {
+export function quickPlan(o: { setting?: string; auto?: boolean; cpu: number; mem: number; nearRatio: number; drainMin: number; periodMin: number; rateLow?: boolean; quotaRemaining?: number }): QuickPlan {
   const n = Number(o.setting);
-  const ceiling = Number.isInteger(n) && n >= 1 && n <= QUICK_MAX ? n : QUICK_MAX;
-  const base = Math.min(QUICK_DEFAULT, ceiling);
-  if (o.pressure >= 1) return 1;
-  if (o.pressure >= o.nearRatio || o.rateLow) return base;
-  return o.drainMin > o.periodMin ? ceiling : base;
+  const set = Number.isInteger(n) && n >= 1 && n <= QUICK_MAX ? n : undefined;
+  const auto = o.auto !== false;
+  const ceiling = auto ? (set ?? QUICK_MAX) : (set ?? QUICK_DEFAULT);
+  const base = auto ? Math.min(QUICK_DEFAULT, ceiling) : ceiling;
+  const pressure = Math.max(o.cpu, o.mem);
+  const cpuPct = Math.round(o.cpu * 100);
+  const memPct = Math.round(o.mem * 100);
+  const why = (code: QuickCode, effective: number): QuickPlan => ({ effective, base, ceiling, auto, reason: { code, drainMin: o.drainMin, periodMin: Math.round(o.periodMin), cpuPct, memPct, ...(o.quotaRemaining !== undefined ? { quotaRemaining: o.quotaRemaining } : {}) } });
+  const high = o.cpu >= o.mem ? 'cpu-high' as const : 'mem-high' as const;
+  if (pressure >= 1) return why(high, 1);
+  if (!auto) return why('fixed', ceiling);
+  if (pressure >= o.nearRatio) return why(high, base);
+  if (o.rateLow) return why('quota-low', base);
+  return o.drainMin > o.periodMin ? why('backlog', ceiling) : why('base', base);
 }
+
+/** The places only, for the gate. */
+export const quickCap = (o: Parameters<typeof quickPlan>[0]): number => quickPlan(o).effective;
 
 /** The median time of each phase of recent runs, in seconds, for status updates and for AI runs. @req FR:reactor/sweep-driver/run.phases */
 export function phaseSummary(runs: Run[]): Record<'check' | 'ai', Record<string, number>> {

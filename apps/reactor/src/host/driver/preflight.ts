@@ -11,7 +11,7 @@ export interface Preflight { ok: boolean; checks: Check[]; /** The version line 
 /** The name of each limit as the Settings page shows it. @req FR:reactor/sweep-driver/preflight.check */
 export const LIMIT_NAMES: Record<string, string> = {
   'queue.agent.maxSessions': 'Max sessions', 'queue.agent.maxServers': 'Max servers', 'queue.agent.maxRetries': 'Max retries', 'queue.agent.timeoutMin': 'Run time limit',
-  'queue.agent.cloudMax': 'Max cloud runs', 'queue.agent.cloudTimeoutMin': 'Cloud run time limit', 'queue.agent.quickSlots': 'Status updates at once', 'queue.agent.localTimeoutMin': 'Local run time limit', 'queue.driver.nearPercent': 'Near-limit percent', 'queue.agent.cpu': 'CPU limit', 'queue.agent.mem': 'Memory limit',
+  'queue.agent.cloudMax': 'Max cloud runs', 'queue.agent.cloudTimeoutMin': 'Cloud run time limit', 'queue.agent.quickSlots': 'Status updates at once', 'queue.agent.quickSlotsAuto': 'Status updates at once, automatic', 'queue.agent.localTimeoutMin': 'Local run time limit', 'queue.driver.nearPercent': 'Near-limit percent', 'queue.agent.cpu': 'CPU limit', 'queue.agent.mem': 'Memory limit',
 };
 
 /** The saved limits that are present but not valid, by key. @req FR:reactor/sweep-driver/preflight.check */

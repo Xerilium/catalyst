@@ -32,7 +32,7 @@ import { approvedClean, type DispatchRequest } from '@xerilium/catalyst-queue/sc
 import { queueTotals } from './totals';
 import { answerComment, answerProblem, questionSetOf, questionText } from '@xerilium/catalyst-queue/question';
 import { AUTO_ACTION, DRAFT_WHY, NOOP_WHY } from './scheduler';
-import { QUICK_DEFAULT, drainMin as drainOf, paceOf, phaseSummary, quickCap as quickCapOf } from './pace';
+import { QUICK_DEFAULT, drainMin as drainOf, paceOf, phaseSummary, quickPlan as quickPlanOf, type QuickPlan } from './pace';
 import { prLabel, repoLabel, settingName } from '@xerilium/catalyst-queue/settings';
 import type { RuntimeChange } from '@xerilium/catalyst-queue/poll';
 import { cloudMax as cloudLimit } from './executor-cloud';
@@ -65,6 +65,8 @@ export interface DriverDeps {
   executors: SweepExecutor[];
   /** Says why GitHub allows few requests now, or nothing when there is room. @req FR:reactor/sweep-driver/quick.cap.rate */
   rateLow?: () => string | undefined;
+  /** The requests GitHub still allows now, the least of its budgets; none when unknown. @req FR:reactor/sweep-driver/quick.cap.view */
+  rateRemaining?: () => number | undefined;
   /** While the GitHub quota holds reads and quick runs: when it resets. @req FR:reactor/sweep-driver/view.quota */
   /** The GitHub requests and quota for Monitoring. @req FR:reactor/sweep-driver/monitor.github */
   github?: () => import('../github-meter').GithubUse | undefined;
@@ -723,6 +725,7 @@ export function createDriver(d: DriverDeps): Driver {
         return { key: s.key, repo, name: repoLabel(repo, d.values()['queue.names']), number, ...(title ? { title } : {}), tests: s.steps?.length ?? 0, ...(s.url ? { url: s.url } : {}), prUrl: `https://github.com/${repo}/pull/${number}`, state: s.state, ...(s.startedAt ? { startedAt: s.startedAt } : {}), ...(s.note ? { note: s.note } : {}) };
       }),
       quick: quickOf(),
+      quickSlots: quickPlanNow(),
       nav: navFromItems(),
       sweepRun: sweepRunOf(),
       sweep: { state: !enabled() ? 'disabled' : paused ? 'paused' : 'running', intervalMs: autoMs(d.values()), ...(d.auto?.nextAt ? { nextAt: new Date(Math.max(d.auto.nextAt(), clock.now())).toISOString() } : {}) },
@@ -890,8 +893,15 @@ export function createDriver(d: DriverDeps): Driver {
     const runs = d.registry.list();
     return drainOf({ checks: list.filter((w) => w.kind === 'update-status').length, ai: list.filter((w) => w.kind !== 'update-status').length, checkSlots: base, aiSlots: d.governor.capacity(usage()).meters.find((m) => m.kind === 'sessions')?.limit ?? 1, checkPace: paceOf(runs, 'check'), aiPace: paceOf(runs, 'ai') });
   };
+  /** The plan of the places for actions with no AI, with the reason. @req FR:reactor/sweep-driver/quick.cap.view */
+  const quickPlanNow = (): QuickPlan => {
+    const m = d.governor.capacity(usage()).meters;
+    const ratio = (k: string) => { const x = m.find((q) => q.kind === k); return x && x.limit > 0 ? x.used / x.limit : 0; };
+    const left = d.rateRemaining?.();
+    return quickPlanOf({ ...(d.values()['queue.agent.quickSlots'] ? { setting: d.values()['queue.agent.quickSlots'] } : {}), auto: !/^(false|off|no|0)$/i.test((d.values()['queue.agent.quickSlotsAuto'] ?? '').trim()), cpu: ratio('cpu'), mem: ratio('mem'), nearRatio: Number(d.values()['queue.driver.nearPercent'] ?? 85) / 100 || 0.85, drainMin: drainNow(), periodMin: autoMs(d.values()) / 60_000, rateLow: !!d.rateLow?.(), ...(left !== undefined ? { quotaRemaining: left } : {}) });
+  };
   /** The places for actions with no AI now: the setting or 6, up to 12 while the queue outlasts the sweep period, less under CPU or memory pressure. @req FR:reactor/sweep-driver/quick.cap */
-  const quickSlots = (): number => quickCapOf({ ...(d.values()['queue.agent.quickSlots'] ? { setting: d.values()['queue.agent.quickSlots'] } : {}), pressure: pressure(), nearRatio: Number(d.values()['queue.driver.nearPercent'] ?? 85) / 100 || 0.85, drainMin: drainNow(), periodMin: autoMs(d.values()) / 60_000, rateLow: !!d.rateLow?.() });
+  const quickSlots = (): number => quickPlanNow().effective;
   /** Updates of Auto-sweep started since the last review: with `UPDATE_REVIEW_RATIO` of them, a review is next. @req FR:reactor/sweep-driver/run.order.balance */
   let updatesSinceReview = 0;
   /**
@@ -1710,7 +1720,7 @@ export function createDriver(d: DriverDeps): Driver {
   /** The snapshot goes to the log when the queue changed, and as a heartbeat every 5 minutes. @req FR:reactor/sweep-driver/nfr.snapshot.log */
   let lastShape = '';
   let lastLogAt = -Infinity;
-  const logQueue = (force = false) => { const q = queueNow(); const shape = JSON.stringify([q.counts, q.hold, q.sweepActive, q.items.slice(0, 60).map((i) => [i.key, i.state, i.kind, i.sub, i.why])]); const t = clock.now(); if (!force && shape === lastShape && t - lastLogAt < HEARTBEAT_MS) return q; lastShape = shape; lastLogAt = t; log('driver.snapshot', { counts: q.counts, ...(q.hold ? { hold: q.hold } : {}), items: q.items.slice(0, 60), more: Math.max(0, q.items.length - 60), sweepActive: q.sweepActive, phases: phaseSummary(d.registry.list()) }); return q; };
+  const logQueue = (force = false) => { const q = queueNow(); const shape = JSON.stringify([q.counts, q.hold, q.sweepActive, q.items.slice(0, 60).map((i) => [i.key, i.state, i.kind, i.sub, i.why])]); const t = clock.now(); if (!force && shape === lastShape && t - lastLogAt < HEARTBEAT_MS) return q; lastShape = shape; lastLogAt = t; log('driver.snapshot', { counts: q.counts, ...(q.hold ? { hold: q.hold } : {}), items: q.items.slice(0, 60), more: Math.max(0, q.items.length - 60), sweepActive: q.sweepActive, phases: phaseSummary(d.registry.list()), quickSlots: quickPlanNow() }); return q; };
   const waiting = (reason: () => string, queued: () => number) => {
     const text = reason();
     if (text === lastWait) return;

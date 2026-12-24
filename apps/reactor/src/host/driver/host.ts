@@ -446,6 +446,11 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
       while (hits.length && t - hits[0]! > 60 * 60_000) hits.shift();
       return quotaOf(p, t, Math.max(0, hits.length - 1));
     },
+    rateRemaining: () => {
+      const p = (store as Partial<Pick<HostStore, 'polling'>>).polling?.();
+      const left = Object.values(p?.budget ?? {}).filter((x) => x.limit > 0).map((x) => x.remaining);
+      return left.length ? Math.min(...left) : undefined;
+    },
     rateLow: () => {
       const p = (store as Partial<Pick<HostStore, 'polling'>>).polling?.();
       if (!p) return undefined;

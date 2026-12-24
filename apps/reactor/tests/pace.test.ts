@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { drainMin, paceOf, phaseSummary, quickCap } from '../src/host/driver/pace';
+import { drainMin, paceOf, phaseSummary, quickPlan } from '../src/host/driver/pace';
 import type { Run } from '../src/host/driver/types';
 
 const run = (kind: Run['kind'], min: number, status: Run['status'] = 'done'): Run => ({ id: `r${Math.random()}`, key: 'o/r#1', kind, backend: 'cli', startedAt: '2026-12-24T10:00:00.000Z', endedAt: new Date(Date.parse('2026-12-24T10:00:00.000Z') + min * 60_000).toISOString(), status, servers: 0, attempt: 1 });
@@ -28,20 +28,28 @@ describe('the pace of recent runs', () => {
 });
 
 // @req FR:reactor/sweep-driver/quick.cap
+// @req FR:reactor/sweep-driver/quick.cap.view
 describe('the places for actions with no AI', () => {
-  const o = { pressure: 0.2, nearRatio: 0.85, drainMin: 10, periodMin: 30 };
-  it('is 3 while the queue clears within the sweep period, and grows to the ceiling only while it outlasts it', () => {
-    expect(quickCap(o)).toBe(3);
-    expect(quickCap({ ...o, drainMin: 90 })).toBe(12);
-    expect(quickCap({ ...o, drainMin: 90, setting: '5' })).toBe(5);
-    expect(quickCap({ ...o, drainMin: 90, setting: '1' })).toBe(1);
-    expect(quickCap({ ...o, setting: '5' })).toBe(3);
-    expect(quickCap({ ...o, drainMin: 90, setting: '13' })).toBe(12);
+  const o = { cpu: 0.2, mem: 0.3, nearRatio: 0.85, drainMin: 10, periodMin: 30 };
+  it('is 3 while the queue clears within the sweep period, and grows to the ceiling only while it outlasts it, with the reason', () => {
+    expect(quickPlan(o)).toMatchObject({ effective: 3, base: 3, ceiling: 12, auto: true, reason: { code: 'base', drainMin: 10, periodMin: 30, cpuPct: 20, memPct: 30 } });
+    expect(quickPlan({ ...o, drainMin: 90 })).toMatchObject({ effective: 12, reason: { code: 'backlog', drainMin: 90 } });
+    expect(quickPlan({ ...o, drainMin: 90, setting: '5' })).toMatchObject({ effective: 5, ceiling: 5 });
+    expect(quickPlan({ ...o, drainMin: 90, setting: '1' })).toMatchObject({ effective: 1, base: 1 });
+    expect(quickPlan({ ...o, setting: '5' }).effective).toBe(3);
+    expect(quickPlan({ ...o, drainMin: 90, setting: '13' }).effective).toBe(12);
   });
-  it('returns to 3 near the CPU or memory limit or with a low GitHub quota, and leaves one at the limit', () => {
-    expect(quickCap({ ...o, drainMin: 90, pressure: 0.9 })).toBe(3);
-    expect(quickCap({ ...o, drainMin: 90, rateLow: true })).toBe(3);
-    expect(quickCap({ ...o, drainMin: 90, pressure: 1.2 })).toBe(1);
+  it('returns to 3 near the CPU or memory limit or with a low quota, names the cause, and leaves one at the limit', () => {
+    expect(quickPlan({ ...o, drainMin: 90, cpu: 0.9 })).toMatchObject({ effective: 3, reason: { code: 'cpu-high', cpuPct: 90 } });
+    expect(quickPlan({ ...o, drainMin: 90, mem: 0.9 })).toMatchObject({ effective: 3, reason: { code: 'mem-high' } });
+    expect(quickPlan({ ...o, drainMin: 90, rateLow: true, quotaRemaining: 40 })).toMatchObject({ effective: 3, reason: { code: 'quota-low', quotaRemaining: 40 } });
+    expect(quickPlan({ ...o, drainMin: 90, cpu: 1.2 })).toMatchObject({ effective: 1, reason: { code: 'cpu-high' } });
+  });
+  it('uses the set number as is when the owner turns Auto off, and lowers it to one only at a CPU or memory limit', () => {
+    expect(quickPlan({ ...o, auto: false, setting: '7' })).toMatchObject({ effective: 7, base: 7, ceiling: 7, auto: false, reason: { code: 'fixed' } });
+    expect(quickPlan({ ...o, auto: false })).toMatchObject({ effective: 3, ceiling: 3 });
+    expect(quickPlan({ ...o, auto: false, setting: '7', drainMin: 90, rateLow: true }).effective).toBe(7);
+    expect(quickPlan({ ...o, auto: false, setting: '7', mem: 1 }).effective).toBe(1);
   });
 });
 
