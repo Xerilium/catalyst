@@ -716,6 +716,8 @@ export const EN = {
   chatRunningStrip: 'The AI is running · {{action}}',
   chatOfflineStrip: 'No session yet. Your first message starts one from the PR.',
   chatNew: 'New',
+  chatToday: 'Today',
+  chatYesterday: 'Yesterday',
   chatToriOfferLabel: 'Tori offer',
   chatToriOn: 'Turn on',
   chatToriNotNow: 'Not now',

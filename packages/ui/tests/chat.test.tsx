@@ -481,7 +481,7 @@ describe('chat panel', () => {
     expect(within(arts[2]!).getByTestId('sender-icon')).toHaveAttribute('data-sender', 'catalyst');
     expect(within(arts[3]!).queryByTestId('sender-icon')).toBeNull();
     expect(within(arts[3]!).queryByText('Catalyst')).toBeNull();
-    expect(css).toMatch(/\.rx-chatmsg\[data-look='agent'\]\[data-role='agent'\][^{]*\{[^}]*background: var\(--rx-agentbg\)/);
+    expect(css).toMatch(/\.rx-bubble \{[^}]*background: var\(--rx-agentbg\)/);
     expect(css).not.toMatch(/dashed|drop-shadow|linear-gradient\(135deg, color-mix/);
   });
   // @req FR:reactor/chat/think
@@ -651,5 +651,24 @@ describe('chat panel', () => {
     rig(base({ kind: 'reactor', chatId: 'rx', messages: [] }), { kind: 'reactor' });
     await user.click(await screen.findByRole('button', { name: 'Chat menu' }));
     expect(await screen.findByRole('menuitem', { name: 'Reset chat' })).toBeInTheDocument();
+  });
+  // @req FR:reactor/chat/read.who
+  // @req FR:reactor/chat/read.day
+  it('puts the name and time above the bubble, and names the day above the first post of each day', async () => {
+    const day = 86400000;
+    const now = Date.now();
+    rig(base({ messages: [{ id: 'a', role: 'agent', text: 'old', at: now - 2 * day }, { id: 'b', role: 'agent', text: 'yesterday', at: now - day }, { id: 'c', role: 'agent', text: 'today', at: now }, { id: 'd', role: 'agent', text: 'same day', at: now + 1000 }] }));
+    const feed = await feedOf();
+    const lines = within(feed).getAllByTestId('day-line').map((x) => x.textContent);
+    expect(lines).toHaveLength(3);
+    expect(lines.slice(1)).toEqual(['Yesterday', 'Today']);
+    const first = within(feed).getAllByRole('article')[0]!;
+    const head = first.querySelector('.rx-agenthead')!;
+    const bubble = first.querySelector('.rx-bubble')!;
+    expect(head).toHaveTextContent('Catalyst');
+    expect(bubble).not.toContainElement(head as HTMLElement);
+    expect(head.compareDocumentPosition(bubble) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(first.querySelector('.rx-avslot')).not.toBeNull();
+    expect(within(feed).getAllByRole('article')[3]!.querySelector('.rx-agenthead')).toBeNull();
   });
 });

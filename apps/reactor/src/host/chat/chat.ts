@@ -242,7 +242,12 @@ export function createChat(d: ChatDeps): ChatApi {
       if (hadText) c.streaming = undefined;
       else if (c.streaming?.text) { c.streaming.streaming = false; c.messages.push(c.streaming); c.streaming = undefined; }
     }
-    if (msg.type === 'assistant' || msg.type === 'user') absorb(c.messages, msg);
+    if (msg.type === 'assistant' || msg.type === 'user') {
+      // A line that arrives live is stamped now when the message has no time. @req FR:reactor/chat/read.who
+      const before = c.messages.length;
+      absorb(c.messages, msg);
+      for (const m of c.messages.slice(before)) m.at ??= Date.now();
+    }
   };
 
   const ensureFolder = async (c: Chat): Promise<void> => {

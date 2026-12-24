@@ -84,6 +84,16 @@ describe('open a chat', () => {
     await vi.waitFor(() => expect(r.calls).toHaveLength(1));
     expect(r.calls[0]!.o).toMatchObject({ resume: 's-1', cwd: '/work/a' });
   });
+  // @req FR:reactor/chat/read.who
+  it('stamps a line that arrives live with the time it came', async () => {
+    const r = rig();
+    const v = await open(r);
+    await r.chat.send(v.chatId, { text: 'Hi' });
+    await settle(r, v.chatId);
+    const view = r.chat.view(v.chatId)!;
+    expect(view.messages.length).toBeGreaterThan(0);
+    for (const m of view.messages) expect(m.at).toBeGreaterThan(0);
+  });
   // @req FR:reactor/chat/open.session
   it('starts a new session seeded from the PR context when the PR has none', async () => {
     const r = rig();
@@ -552,6 +562,24 @@ describe('Tori', () => {
     expect(TORI_PERSONA_VERSION).toBe(1);
     for (const re of [/concise, fun, and professional/, /straight to the point/, /one sentence/, /Do not guess/, /cached or stale state/, /manage the agent sessions/, /file_catalyst_issue/, /fully anonymous/]) expect(TORI_PERSONA).toMatch(re);
     expect(TORI_INTRO).toBe("Hi, I'm Tori 👋\n\nI'm here to help you be more productive with Catalyst and Reactor. Let me know if you have any questions!");
+  });
+  // @req FR:reactor/chat/tori.persona.model
+  // @req FR:reactor/chat/tori.persona.sessions
+  it('never states a model version, and denies the tools that message or control another session at once', async () => {
+    const { TORI_PERSONA } = await import('../src/host/chat/persona');
+    expect(TORI_PERSONA).toMatch(/Never state a model name or version/);
+    expect(TORI_PERSONA).toMatch(/cannot message, start, stop, or change another session/);
+    const { decide } = await import('../src/host/chat/guard');
+    for (const tool of ['mcp__ccd_session_mgmt__send_message', 'mcp__ccd_session__start_session', 'mcp__ccd_session_mgmt__stop_session', 'SendMessage']) expect(decide(tool, {}, {})).toMatch(/another session/);
+    expect(decide('Read', { file_path: 'a.ts' }, {})).toBeUndefined();
+    const r = rig({ script: async function* (_p, o) { await new Promise<void>((ok) => o.abort.signal.addEventListener('abort', () => ok())); yield* []; } });
+    const x = await r.chat.openReactor();
+    if (!x.ok) throw new Error('open');
+    await r.chat.send(x.view.chatId, { text: 'hi' });
+    await vi.waitFor(() => expect(r.calls).toHaveLength(1));
+    const res = await r.calls[0]!.o.canUseTool('mcp__ccd_session_mgmt__send_message', { to: 'x', message: 'y' }, { signal: new AbortController().signal });
+    expect(res).toMatchObject({ behavior: 'deny' });
+    expect(JSON.stringify(res)).toMatch(/Not allowed: .*Try /);
   });
   // @req FR:reactor/chat/tori.issue
   it('offers the issue tool to Tori only, anonymizes the text, and files it in the Catalyst repo through the mock', async () => {

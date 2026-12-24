@@ -304,6 +304,18 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
   const stamp = (r: Row | undefined) => (r && r.kind === 'msg' ? r.m.at : undefined);
   // A post opens a group when the sender changes or 2 minutes pass; only the first of a group shows name and time. @req FR:reactor/chat/read.who
   const groupHead = (i: number, lane: Row['lane']) => (lane === 'agent' || lane === 'me') && (rows[i - 1]?.lane !== lane || (stamp(rows[i]) ?? 0) - (stamp(rows[i - 1]) ?? 0) > 120000);
+  // A centered line names the day above the first post of each day. @req FR:reactor/chat/read.day
+  const dayLine = (i: number): string | null => {
+    const at = stamp(rows[i]);
+    if (!at) return null;
+    const prev = rows.slice(0, i).map(stamp).filter(Boolean).at(-1);
+    const key = (n: number) => new Date(n).toDateString();
+    if (prev && key(prev) === key(at)) return null;
+    const now = Date.now();
+    if (key(at) === key(now)) return S.chatToday;
+    if (key(at) === key(now - 86400000)) return S.chatYesterday;
+    return new Date(at).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+  };
   const clock = (at: number | undefined) => at ? <time className="rx-posttime" dateTime={new Date(at).toISOString()} title={new Date(at).toLocaleString()}>{new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</time> : null;
   const body = (r: Row, i: number) => {
     const open_ = !!folded[r.id];
@@ -343,9 +355,12 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
     const txt = long && !open_ ? headOf(m.text) : m.text;
     return (
       <>
+        {/* The name and the time sit above the bubble, the avatar beside them. @req FR:reactor/chat/read.who */}
         {groupHead(i, 'agent') && <div className="rx-agenthead"><span className="rx-agentname">{agentName}</span>{clock(stamp(r))}</div>}
-        <div className="rx-fade" data-folded={long && !open_ ? '' : undefined}><Markdown text={txt} open={open} rich /></div>
-        {long && <Button size="small" appearance="transparent" className="rx-chatmore" aria-label={open_ ? S.chatShowLess : S.chatShowMore} onClick={() => flip(r.id)}>{open_ ? S.chatShowLess : t('chatShowMoreN', { n: lineCount(m.text) - SHOWN })}</Button>}
+        <div className="rx-bubble">
+          <div className="rx-fade" data-folded={long && !open_ ? '' : undefined}><Markdown text={txt} open={open} rich /></div>
+          {long && <Button size="small" appearance="transparent" className="rx-chatmore" aria-label={open_ ? S.chatShowLess : S.chatShowMore} onClick={() => flip(r.id)}>{open_ ? S.chatShowLess : t('chatShowMoreN', { n: lineCount(m.text) - SHOWN })}</Button>}
+        </div>
       </>
     );
   };
@@ -391,7 +406,7 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
               <div className="rx-chatempty" data-state={offline ? 'offline' : 'ready'}>
                 {tori ? (
                   // A fresh Tori chat opens with her own greeting. @req FR:reactor/chat/tori.intro
-                  <div className="rx-intro" data-testid="tori-intro"><span className="rx-avslot"><Avatar from={agent} size={24} /></span><div className="rx-agenthead"><span className="rx-agentname">{agentName}</span></div><p>{S.chatToriIntro1}</p><p>{S.chatToriIntro2}</p></div>
+                  <div className="rx-intro" data-testid="tori-intro"><span className="rx-avslot"><Avatar from={agent} size={24} /></span><div className="rx-agenthead"><span className="rx-agentname">{agentName}</span></div><div className="rx-bubble"><p>{S.chatToriIntro1}</p><p>{S.chatToriIntro2}</p></div></div>
                 ) : <>
                   <Avatar from={agent} size={48} presence={view.presence} />
                   <h3 className="rx-emptytitle">{offline ? t('chatNoSession', { n: num ?? '' }) : t('chatReady', { name: agentName, n: num ?? '' })}</h3>
@@ -403,6 +418,7 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
             {tori && host.tori && <ToriLive tori={host.tori} />}
             {rows.map((r, i) => (
               <Fragment key={r.id}>
+              {dayLine(i) && <div className="rx-dateline" role="separator" data-testid="day-line"><span>{dayLine(i)}</span></div>}
               {firstNew === r.id && <div className="rx-newdiv" role="separator" data-testid="new-divider"><span>{S.chatNew}</span></div>}
               <article className="rx-chatmsg" data-id={r.id} data-look={r.lane === 'sys' ? 'system' : r.lane} data-role={r.kind === 'msg' ? r.m.role : r.kind} data-from={r.kind === 'msg' ? r.m.from ?? 'owner' : undefined}
                 data-streaming={r.kind === 'msg' && r.m.streaming ? '' : undefined} data-queued={r.kind === 'msg' && r.m.queued ? '' : undefined} data-head={groupHead(i, r.lane) || undefined}

@@ -140,7 +140,8 @@ Project Maintainer needs a long chat to stay readable.
 - **FR:read.collapse** (P1): Only a tool command row and a long message that is history MUST fold, where history is what sits above the view when the feed is pinned to its bottom; anything in that view MUST show in full, a message the owner expanded MUST stay expanded, and an automation prompt MUST fold to 2 lines with Show prompt. Folding MUST NOT shift the scroll position.
 - **FR:read.collapse.recent** (P1): A message that just arrived or streams MUST NOT fold.
 - **FR:read.pin** (P0): The feed MUST stay at its true bottom whenever its content changes size, MUST stop following when the owner scrolls up, and MUST return to the bottom when the owner sends.
-- **FR:read.who** (P1): An agent or automation post MUST show its avatar with a presence badge and a name and time line above the first post of a group; posts of one sender within 2 minutes MUST group, the owner's posts MUST sit at the end with the time above, and a hover MUST show the full time.
+- **FR:read.who** (P1): An agent or automation post MUST show its avatar beside a name and time line that sits above the bubble, never inside it, on the first post of a group; posts of one sender within 2 minutes MUST group, the owner's posts MUST sit at the end with the time above, and a hover MUST show the full time.
+- **FR:read.day** (P1): A centered line MUST name the day (`Today`, `Yesterday`, or a weekday with the date) above the first post of each day, before its time.
 - **FR:read.new** (P1): When messages arrive while the owner has scrolled up, the feed MUST show a New divider above the first unread message until the feed returns to the bottom.
 - **FR:read.look** (P1): Chat MUST give each voice its own lane: the owner as a flat brand-tint bubble at the end; automation as a quiet card with its mark, its name, and its command; the agent as flat text beside a 24px avatar; and Tori with the Reactor logo on a brand gradient
   - **FR:read.look.group** (P2): Chat MUST show the avatar and the name once for a run of messages by one sender
@@ -185,6 +186,8 @@ Project Maintainer needs one agent that knows Reactor and every PR, apart from t
 - **FR:tori.look** (P2): Tori MUST show the Reactor logo as its avatar
 - **FR:tori.intro** (P1): A fresh Tori chat MUST open with a warm greeting in her own voice: `Hi, I'm Tori 👋`, then a line that she helps the owner be more productive with Catalyst and Reactor, and that questions are welcome; Tori alone MAY use an emoji
 - **FR:tori.persona** (P1): Tori MUST follow a versioned persona file: concise, fun, and professional; straight to the point; one sentence when one is enough; a little fun now and then, never in every message; no guessing; never an answer from cached or stale state without saying so; managing the agent sessions is her primary job
+- **FR:tori.persona.model** (P1): Tori MUST NOT state a model name or version as a fact about herself; the model shows only in the model menu.
+- **FR:tori.persona.sessions** (P1): Tori MUST NOT message or control another session; the guard MUST deny those tools at once, with no prompt, under the same denial text as any hard rule.
 - **FR:tori.issue** (P1): Tori MUST have a tool that files an issue in the Catalyst repo for something she lacks, saying what is needed and why, fully anonymous: no PR, repo, file, person, or content from the repos of the owner
   - **FR:tori.issue.confirm** (P1): The tool MUST refuse until the owner confirmed in the chat while the confirm flag is on, which is the default; the refusal MUST be a plain sentence for the agent, never a prompt
 - **FR:tori.kb** (P3): Tori SHOULD later use a knowledge base of Catalyst and Reactor issues, to answer from known issues and to avoid a duplicate
