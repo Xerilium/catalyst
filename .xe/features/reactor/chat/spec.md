@@ -47,7 +47,7 @@ Project Maintainer needs a chat for one PR, a chat to run Reactor, and a link to
 
 - **FR:kinds.pr** (P1): A PR chat MUST resume the session of that PR with full access under the same rules
 - **FR:kinds.reactor** (P1): The Reactor chat MUST keep one session of its own, MUST start in the Reactor folder, and MUST be able to manage PRs, catch problems, and file a Catalyst or Reactor feedback issue
-  - **FR:kinds.reactor.approve** (P1): Chat MUST show an approval prompt for each outward write, such as an issue, a comment, or a push
+  - **FR:kinds.reactor.approve** (P1): The Reactor agent MUST ask the owner in a message before each outward write, such as a comment or a push
 - **FR:kinds.spawn** (P1): A chat MUST be able to start a new session in another repo that Reactor knows, in the folder of that repo
   - **FR:kinds.spawn.link** (P1): Chat MUST link each session it started, and Monitoring MUST list it with the action `Chat`
   - **FR:kinds.spawn.known** (P1): Host MUST refuse a repo that Reactor does not know, and a repo with no folder, in one plain sentence
@@ -107,7 +107,7 @@ Project Maintainer needs the chat beside the PR so that the list, the nav, and t
   - **FR:tab.toggle** (P2): The PR, Chat, and Server toggle MUST follow the command bar height rules, with no segment taller than 32px
   - **FR:tab.landing** (P1): Opening or switching to another PR MUST show the PR tab, even when the pane showed Chat or Server for the previous PR; Chat or Server MUST show only when the entry point asks for it, such as a Chat command or a Server link from Monitoring
 - **FR:tab.header** (P1): The chat header MUST hold the presence icon with the agent name as its title, such as `FH 1239 agent`, then icon buttons for Open in Claude Desktop, the Chat menu, and Close; every icon of the header MUST have a tooltip and a label, and the header MUST NOT show the presence a second time
-  - **FR:tab.header.desktop** (P1): Open in Claude Desktop MUST start Claude Desktop with a terminal of its own and no redirected output; when Reactor cannot start it, the host MUST say so in plain words
+  - **FR:tab.header.desktop** (P1): Open in Claude Desktop MUST stay disabled, with a tip that says why, until the host offers it (`REACTOR_DESKTOP_OPEN=1`), because its launch is not proven; a failed open MUST show no error text.
   - **FR:tab.header.menu** (P1): The Chat menu MUST hold Reset chat, which asks to confirm, then clears the history and starts a fresh session; the Tori panel MUST have it, and a PR chat MAY
   - **FR:tab.header.click** (P1): Every control of the header MUST take clicks: the header style MUST mark its buttons and links no-drag so the window drag region never takes them
 - **FR:tab.keys** (P1): The message list MUST be one tab stop, so Tab goes from the header to the composer in 3 stops or fewer however many messages exist
