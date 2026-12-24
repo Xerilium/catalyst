@@ -9,6 +9,7 @@ import { CODE_RULES } from './rules/code';
 import { PR_RULES } from './rules/pr';
 import { ROLLOUT_RULES } from './rules/rollout';
 import { SPEC_RULES } from './rules/spec';
+import { UI_RULES } from './rules/ui';
 import type { Rule } from './types';
 
 /** Namespaces no registry rule may use. `catalyst traceability` keeps its own command. */
@@ -29,7 +30,7 @@ export function validateRules(rules: Rule[]): string[] {
   return problems;
 }
 
-export const RULES: Rule[] = [...SPEC_RULES, ...ROLLOUT_RULES, ...PR_RULES, ...CODE_RULES];
+export const RULES: Rule[] = [...SPEC_RULES, ...ROLLOUT_RULES, ...PR_RULES, ...CODE_RULES, ...UI_RULES];
 
 const problems = validateRules(RULES);
 if (problems.length > 0) {

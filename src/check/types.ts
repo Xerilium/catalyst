@@ -4,6 +4,8 @@
  * @req FR:cli-check/registry.output
  */
 
+import type { CanonicalEntry } from './canonical';
+
 /** Configured severity for a rule. */
 export type Severity = 'error' | 'warning' | 'disable';
 
@@ -19,6 +21,8 @@ export interface Document {
   scopes?: string[];
   /** True when the pull request for the current branch is open and not a draft; set on pull request and rollout documents */
   pullRequestReady?: boolean;
+  /** Shared components and the patterns that mark an ad-hoc build of each; set on code documents so rules stay pure */
+  canonical?: CanonicalEntry[];
   /** Current UTC date, `YYYY-MM-DD`; set on rollout documents so rules stay pure */
   today?: string;
 }

@@ -33,6 +33,16 @@ Send each handoff to the agent that owns it. When you cannot start that agent, l
 6. Run the tests and checks the project defines before you finish.
 7. Past decisions are not final. When researched evidence shows a better implementation, recommend the change with the evidence. Make the change once the caller approves.
 
+## Reuse before you build
+
+Before you write UI, run `playbooks/actions/ui-consistency.md` with `mode: build`.
+
+- Read the canonical components table in `.xe/standards/design.md`. Reuse the shared component for each pattern. Extend it; never copy it.
+- Take every color, radius, and space from a token. Use the project's icon set, never a text glyph. Give each icon-only button a tooltip.
+- Never reuse another component's class to borrow its layout.
+- Run `npx catalyst check --rules "ui.*"` and fix each finding at its cause.
+- Send a pattern with no shared component to the `creative-director` agent, to add to the table.
+
 ## Code comments
 
 - Use an `@req` link instead of a comment that restates the requirement. The spec is the source of truth for what the code must do.

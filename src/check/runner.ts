@@ -7,6 +7,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { loadPullRequest as loadPullRequestDocument, loadSpecs, loadTrackedCode, loadTrackedRollouts } from './documents';
 import { loadConfig } from '../core/config';
+import { loadCanonical } from './canonical';
 import { selectRules } from './registry';
 import { loadSeverityConfig, resolveSeverity } from './severity';
 import type { Document, Finding, Rule, Severity } from './types';
@@ -58,6 +59,12 @@ export async function runChecks({
     !feature && active.some((r) => r.rule.documents === 'code')
       ? await loadTrackedCode(root, (await loadConfig(root)).traceability.paths)
       : [];
+
+  // @req FR:cli-check/ui.canonical.input
+  if (code.length > 0 && active.some((r) => r.rule.id === 'ui.canonical')) {
+    const canonical = loadCanonical((await loadConfig(root)).check.canonical);
+    for (const doc of code) {doc.canonical = canonical;}
+  }
 
   // The pull request loads once, for its title or for the ready state that rollout rules read.
   // @req FR:cli-check/pr-title.filter
