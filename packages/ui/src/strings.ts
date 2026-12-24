@@ -1465,6 +1465,7 @@ export const EN = {
   agScopeRepo: 'Repo {{name}}',
   agScopeCollection: 'Collection {{name}}',
   agScopeRelease: 'Release {{name}}',
+  agRoleNone: 'No role',
   agGone: 'Session gone',
   agActive: 'Active {{age}}',
   agRole_cos: 'Chief of Staff',

@@ -64,12 +64,8 @@ export type QueueAction = { type: 'refresh'; /** The PRs of the current view as 
  * @req FR:reactor/board-page/read.@host
  * @req FR:reactor/board-page/read.input
  */
-/** The role of an agent session. @req FR:reactor/releases/agents.role */
-export type AgentRole = 'cos' | 'cio' | 'cto' | 'architect' | 'lead' | 'manager' | 'release-manager' | 'release';
-/** What an agent covers: a collection, a repo, or a release. @req FR:reactor/releases/agents.scope */
-export interface AgentScope { kind: 'collection' | 'repo' | 'release'; name: string }
-/** One agent session. @req FR:reactor/releases/agents.list.row */
-export interface AgentInfo { id: string; title: string; folder: string; role: AgentRole; scopes: AgentScope[]; lastAt?: string; /** The session no longer exists. */ gone?: boolean }
+import type { AgentInfo, AgentRole, AgentScope } from './agents';
+export type { AgentInfo, AgentRole, AgentScope } from './agents';
 
 export interface QueueHost {
   /** The queue. Rejects with a readable message when the read fails. */

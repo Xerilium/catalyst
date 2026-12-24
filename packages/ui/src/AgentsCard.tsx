@@ -38,7 +38,8 @@ export function AgentsCard({ host, collections, repos, now = Date.now }: { host:
           <li key={a.id} className="rx-srow rx-agr" data-gone={a.gone || undefined}>
             <span className="rx-grow rx-agt"><b>{a.title}</b><span className="rx-m">{a.folder}{a.lastAt && ` · ${t('agActive', { age: ageText(now() - Date.parse(a.lastAt)) })}`}</span></span>
             {a.gone && <span className="rx-agg"><StatusIcon tone="warning" />{S.agGone}</span>}
-            <Select aria-label={t('agRole', { title: a.title })} value={a.role} onChange={(_, d) => set(a, { role: d.value as AgentRole })}>
+            <Select aria-label={t('agRole', { title: a.title })} value={a.role ?? ''} onChange={(_, d) => d.value && set(a, { role: d.value as AgentRole })}>
+              {!a.role && <option value="">{S.agRoleNone}</option>}
               {ROLES.map((r) => <option key={r} value={r}>{roleName(r)}</option>)}
             </Select>
             <span className="rx-ags">

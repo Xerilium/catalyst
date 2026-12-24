@@ -78,6 +78,8 @@ describe('Focus on a release', () => {
     const view = await release();
     expect(within(view).getByRole('button', { name: /^Focus \(\d+\)$/ })).toBeInTheDocument();
     expect(within(view).queryByRole('button', { name: 'Focus release' })).toBeNull();
+    // The release has the one Focus control; the toolbar one is hidden.
+    expect(screen.getAllByRole('button', { name: /^Focus \(/ })).toHaveLength(1);
   });
   /** @req FR:reactor/releases/focus.button.publishing */
   it('shows Focus release as the primary action for a Publishing release', async () => {
