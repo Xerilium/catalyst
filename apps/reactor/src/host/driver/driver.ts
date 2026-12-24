@@ -128,7 +128,7 @@ export interface DriverDeps {
   /** The last board read, with no new read. @req FR:reactor/sweep-driver/snapshot.counts */
   board?: () => QueueList | undefined;
   /** The Auto-sweep worklist: items with the id `auto:{key}`, started with no request. @req FR:reactor/sweep-driver/auto.worklist */
-  auto?: Pick<Scheduler, 'pending' | 'explain' | 'started' | 'ended' | 'parked' | 'handled' | 'nextAt' | 'runNow' | 'sweep' | 'reset'>;
+  auto?: Pick<Scheduler, 'pending' | 'explain' | 'started' | 'ended' | 'parked' | 'handled' | 'nextAt' | 'runNow' | 'sweep' | 'reset'> & { fill?: Scheduler['fill'] };
   /** The live-test servers, as the live module reports them. @req FR:reactor/sweep-driver/flyout.servers */
   liveServers?: () => { key: string; state: LiveServerRow['state']; url?: string; note?: string; steps?: string[]; startedAt?: string }[];
   /** Reads every repo again, for Run now. @req FR:reactor/sweep-driver/sweep.now */
@@ -1715,8 +1715,11 @@ export function createDriver(d: DriverDeps): Driver {
   function awayKeys(): Set<string> {
     return new Set((d.board?.()?.rows ?? []).filter((r) => r.detail?.assignee).map((r) => `${r.repo}#${r.number}`.toLowerCase()));
   }
+  let filledAt = -Infinity;
   const look = async () => {
     await watchBots();
+    // A PR the sweep acts on starts when a place is free, not at the next timed look: the worklist fills from the board each minute. @req FR:reactor/sweep-driver/auto.idle.never
+    if (d.auto?.fill && enabled() && !paused && !draining && !holding() && clock.now() - filledAt >= 60_000 && inflight.size < (d.governor.capacity(usage()).meters.find((m) => m.kind === 'sessions')?.limit ?? Infinity) && !d.auto.pending().length) { filledAt = clock.now(); await d.auto.fill().catch(() => undefined); }
     // The brief of the next three Focus cards is asked once, never for the whole board. @req FR:reactor/sweep-driver/brief.lazy
     if (d.briefs && !paused && enabled()) await d.briefs.run().catch(() => undefined);
     // A hold ends on evidence: a run that passes, or the end of the wait with nothing queued to prove it, so the notice never outlives its cause. @req FR:reactor/sweep-driver/breaker.clear

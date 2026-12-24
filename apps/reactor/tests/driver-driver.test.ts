@@ -3159,3 +3159,19 @@ describe('queue is one source of truth', () => {
     expect(after.pending).toBeLessThanOrEqual(before.pending + (k - before.total));
   });
 });
+
+describe('the worklist fills when there is room', () => {
+  // @req FR:reactor/sweep-driver/auto.idle.never
+  it('fills from the board each minute while sessions are free and nothing waits, with no wait for the interval', async () => {
+    let fills = 0;
+    const auto = { pending: () => [], items: () => [], explain: () => undefined, parked: () => [], fill: async () => { fills++; return []; }, started: () => undefined, ended: () => undefined } as unknown as Parameters<typeof createDriver>[0]['auto'];
+    const r = rig({ auto, values: { 'queue.agent.auto': 'true' }, board: () => ({ v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows: [], stalled: 0, hidden: 0 }) });
+    r.driver.start();
+    await r.driver.tick();
+    await r.driver.tick();
+    expect(fills).toBe(1);
+    r.clock.fire(61_000);
+    await r.driver.tick();
+    expect(fills).toBe(2);
+  });
+});

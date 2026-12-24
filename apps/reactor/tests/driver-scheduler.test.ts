@@ -445,3 +445,22 @@ describe('an Autopilot PR the owner side must fix', () => {
     expect(r.s.explain!(r.setBoardRow(1))).toMatch(/no change/);
   });
 });
+
+// @req FR:reactor/sweep-driver/auto.idle.never
+describe('a PR the sweep acts on is queued or has a cause that ends', () => {
+  const stuck = (n: number, extra: Record<string, unknown> = {}) => ({ ...row(n, 'sweep'), detail: { subject: `P${n}`, head: 'h', talk: 1, updatedAt: '2026-12-17T08:00:00Z', blockers: { threads: { count: 2 } }, ci: 'passing', ...extra } }) as unknown as QueueRow;
+  // The real case: a run in the registry from before the marks, the PR not updated since, and open threads.
+  it('queues an owner-blocked PR that only the registry knows a run for, and agrees with the explanation', async () => {
+    const r = rig({ rows: [stuck(1), stuck(2)] });
+    r.ran.set('o/r#1', '2026-12-17T09:00:00Z');
+    expect(await r.s.tick()).toEqual(expect.arrayContaining(['o/r#1', 'o/r#2']));
+    expect(r.s.explain!(r.setBoardRow(1))).toBe('in the worklist');
+  });
+  it('never says waits for the next look about a PR that a look would not queue', async () => {
+    const r = rig({ rows: [stuck(1, { blockers: undefined, ci: 'pending' })] });
+    r.ran.set('o/r#1', '2026-12-17T09:00:00Z');
+    const why = r.s.explain!(r.setBoardRow(1));
+    const queued = await r.s.tick();
+    expect(queued.includes('o/r#1')).toBe(!/no change/.test(why ?? ''));
+  });
+});

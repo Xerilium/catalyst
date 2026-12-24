@@ -139,7 +139,8 @@ export function createScheduler(d: SchedulerDeps): Scheduler {
     if (m) { const c = changedSince(m, r, boardAt); if (c.mark) mark(k, c.mark); return c.changed || (ownerBlocked(r) && (!m.noop || !m.targeted)); }
     // A run the registry knows, from before the marks: only an update after its end counts. @req FR:reactor/sweep-driver/auto.handled.fallback
     const ran = d.lastRun?.(key);
-    if (ran) return Date.parse(r.detail?.updatedAt ?? '') > Date.parse(ran);
+    // A PR with a blocker only its owner side can clear always has work, whatever the registry says: the explanation says the same. @req FR:reactor/sweep-driver/auto.idle.never
+    if (ran) return Date.parse(r.detail?.updatedAt ?? '') > Date.parse(ran) || ownerBlocked(r);
     // A Needs Autopilot PR gets its mark at first sight, and waits for a change. @req FR:reactor/sweep-driver/auto.changed.first
     if (ON_CHANGE.has(group)) { const upd = r.detail?.updatedAt; mark(k, { end: d.now(), fp: activityOf(r) ?? '', ...(upd ? { upd } : {}) }); return false; }
     return true;
@@ -271,7 +272,7 @@ export function createScheduler(d: SchedulerDeps): Scheduler {
       const m = handled.get(k);
       const mark = marks.get(k);
       const mins = (ms: number) => `${Math.max(1, Math.ceil(ms / 60_000))} min`;
-      const changed = m ? changedSince(m, r, boardAt).changed : d.lastRun?.(key) ? Date.parse(r.detail?.updatedAt ?? '') > Date.parse(d.lastRun(key)!) : !(r.group && ON_CHANGE.has(r.group));
+      const changed = m ? changedSince(m, r, boardAt).changed : d.lastRun?.(key) ? Date.parse(r.detail?.updatedAt ?? '') > Date.parse(d.lastRun(key)!) || ownerBlocked(r) : !(r.group && ON_CHANGE.has(r.group));
       // A run that changed nothing on a PR with blockers is a cause, not quiet: the owner sees it. @req FR:reactor/sweep-driver/auto.idle.cause
       if (!changed && ownerBlocked(r) && m?.noop && m.targeted) return NOOP_WHY;
       if (!changed && !(ownerBlocked(r) && (!m?.noop || !m.targeted))) return 'no change since the run that handled it';
