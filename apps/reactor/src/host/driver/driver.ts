@@ -32,6 +32,7 @@ import { approvedClean, type DispatchRequest } from '@xerilium/catalyst-queue/sc
 import { queueTotals } from './totals';
 import { answerComment, answerProblem, questionSetOf, questionText } from '@xerilium/catalyst-queue/question';
 import { AUTO_ACTION, DRAFT_WHY, NOOP_WHY } from './scheduler';
+import { QUICK_DEFAULT, drainMin as drainOf, paceOf, quickCap as quickCapOf } from './pace';
 import { prLabel, repoLabel, settingName } from '@xerilium/catalyst-queue/settings';
 import type { RuntimeChange } from '@xerilium/catalyst-queue/poll';
 import { cloudMax as cloudLimit } from './executor-cloud';
@@ -223,7 +224,7 @@ export interface Driver {
   /** The queue now, and a `driver.snapshot` line in the log. @req FR:reactor/sweep-driver/snapshot.log */
   snapshot(): import('./types').QueueSnapshot;
   /** The work Reactor does or will do, one entry for each piece, with its subgroup of Queued for AI. @req FR:reactor/sweep-driver/queued.subs */
-  work(): Array<{ key: string; sub?: import('@xerilium/catalyst-queue/schema').QueuedSub; kind: string; why?: string }>;
+  work(): Array<{ key: string; sub?: import('@xerilium/catalyst-queue/schema').QueuedSub; kind: string; why?: string; since?: string; nextReason?: 'request' | 'pinned' | 'blocker' | 'priority' | 'waited' }>;
   /** Opens the session of a run in Claude Desktop. @req FR:reactor/sweep-driver/talk.desktop */
   desktop(runId: string): Promise<import('./desktop').DesktopResult>;
   /** The usage now; `top` is how many groups to rank, from 1 to 10, 3 when it is left out. @req FR:reactor/sweep-driver/governor.top.count */
@@ -267,7 +268,6 @@ export interface Driver {
 
 /** A status update starts no agent, so it goes first; the rest go oldest first. @req FR:reactor/sweep-driver/run.order.tier */
 /** The most actions with no AI that run at once. @req FR:reactor/sweep-driver/quick.cap */
-export const QUICK_CAP = 3;
 /** Updates of Auto-sweep that start for each review when both lanes have work. @req FR:reactor/sweep-driver/run.order.balance */
 export const UPDATE_REVIEW_RATIO = 2;
 /** The last tier of updates: no board row, or another update. @req FR:reactor/sweep-driver/run.order.tier */
@@ -763,7 +763,7 @@ export function createDriver(d: DriverDeps): Driver {
     const s = d.auto?.sweep?.();
     const p = s?.progress ?? { running: false, checked: 0, total: 0, changed: 0, checksDone: 0 };
     const status = sweepText();
-    return { ...p, running: p.running || sweeping, ...(status ? { status } : {}), ...(s?.last ? { last: s.last } : {}) };
+    return { ...p, drainMin: drainNow(), running: p.running || sweeping, ...(status ? { status } : {}), ...(s?.last ? { last: s.last } : {}) };
   };
   /** The kind of sign-in problem while Claude Code is not signed in. @req FR:reactor/sweep-driver/signin.kind */
   const signInOf = (checks: ReturnType<typeof failing>, ai: string | undefined): { signIn?: 'expired' | 'none'; signingIn?: boolean } => {
@@ -880,6 +880,18 @@ export function createDriver(d: DriverDeps): Driver {
   /** A resolve run and its rerun go before other work. */
   const isResolve = (w: Work): boolean => /^(resolve|rerun):/.test(w.id);
   const byAge = (a: Work, b: Work): number => a.at.localeCompare(b.at);
+  /** The highest use of CPU or memory against its limit, 0 to 1 and over. */
+  const pressure = (): number => d.governor.capacity(usage()).meters.filter((m) => m.kind === 'cpu' || m.kind === 'mem').reduce((a, m) => Math.max(a, m.limit > 0 ? m.used / m.limit : 1), 0);
+  /** Minutes to clear the queue at the pace of recent runs. @req FR:reactor/sweep-driver/pace.drain */
+  const drainNow = (): number => {
+    const list = pending();
+    const n = Number(d.values()['queue.agent.quickSlots']);
+    const base = Number.isInteger(n) && n >= 1 && n <= 12 ? n : QUICK_DEFAULT;
+    const runs = d.registry.list();
+    return drainOf({ checks: list.filter((w) => w.kind === 'update-status').length, ai: list.filter((w) => w.kind !== 'update-status').length, checkSlots: base, aiSlots: d.governor.capacity(usage()).meters.find((m) => m.kind === 'sessions')?.limit ?? 1, checkPace: paceOf(runs, 'check'), aiPace: paceOf(runs, 'ai') });
+  };
+  /** The places for actions with no AI now: the setting or 6, up to 12 while the queue outlasts the sweep period, less under CPU or memory pressure. @req FR:reactor/sweep-driver/quick.cap */
+  const quickSlots = (): number => quickCapOf({ ...(d.values()['queue.agent.quickSlots'] ? { setting: d.values()['queue.agent.quickSlots'] } : {}), pressure: pressure(), nearRatio: Number(d.values()['queue.driver.nearPercent'] ?? 85) / 100 || 0.85, drainMin: drainNow(), periodMin: autoMs(d.values()) / 60_000 });
   /** Updates of Auto-sweep started since the last review: with `UPDATE_REVIEW_RATIO` of them, a review is next. @req FR:reactor/sweep-driver/run.order.balance */
   let updatesSinceReview = 0;
   /**
@@ -1604,6 +1616,15 @@ export function createDriver(d: DriverDeps): Driver {
     const rankOf = new Map(all.filter((w) => w.kind !== 'update-status' && !running.has(w.id)).map((w, i) => [w.id, i + 1]));
     const boardRows = new Map((d.board?.()?.rows ?? []).map((r) => [`${r.repo}#${r.number}`.toLowerCase(), r]));
     // The tag of an item: who started it, and the Autopilot marks of its PR. @req FR:reactor/sweep-driver/queue.tag
+    // The reason the order put the work where it is. @req FR:reactor/sweep-driver/queue.reason
+    const pinSet = new Set((d.pinned?.() ?? []).map((k) => k.toLowerCase()));
+    const reasonOf = (w: Work): 'request' | 'pinned' | 'blocker' | 'priority' | 'waited' | undefined => {
+      if (!isAuto(w.id) && !w.id.startsWith('status:')) return 'request';
+      if (clock.now() - Date.parse(w.at) > STARVE_MS) return 'waited';
+      if (pinSet.has(w.key.toLowerCase())) return 'pinned';
+      const fl = boardRows.get(w.key.toLowerCase())?.detail?.flags ?? [];
+      return fl.includes('blocker') ? 'blocker' : fl.includes('priority') ? 'priority' : undefined;
+    };
     const tagOf = (key: string, auto: boolean) => { const r = boardRows.get(key.toLowerCase()); const ap = r?.group === 'sweep'; return { origin: auto ? 'auto' as const : 'asked' as const, ...(ap ? { autopilot: true, approved: approvedClean(r) } : {}) }; };
     // The PRs whose author replied to a thread of the owner. @req FR:reactor/sweep-driver/auto.replied
     const replied = new Set((d.board?.()?.rows ?? []).filter((r) => r.detail?.authorReplied).map((r) => `${r.repo}#${r.number}`.toLowerCase()));
@@ -1614,7 +1635,8 @@ export function createDriver(d: DriverDeps): Driver {
       const check = w.kind === 'update-status';
       // The subgroup is the action type: a review, or an update of any other kind. @req FR:reactor/sweep-driver/queued.subs
       const sub: import('@xerilium/catalyst-queue/schema').QueuedSub = check ? 'checking' : w.kind === 'review' ? 'review' : 'update';
-      items.push({ key: w.key, kind: w.kind, source: sourceOf(w.id), state: 'waiting', why, sub, ...(rankOf.has(w.id) ? { rank: rankOf.get(w.id)! } : {}), ...tagOf(w.key, isAuto(w.id)) });
+      const nr = reasonOf(w);
+      items.push({ key: w.key, kind: w.kind, source: sourceOf(w.id), state: 'waiting', why, sub, ...(rankOf.has(w.id) ? { rank: rankOf.get(w.id)! } : {}), since: w.at, ...(nr ? { nextReason: nr } : {}), ...tagOf(w.key, isAuto(w.id)) });
     }
     // A worklist item that is left out of the pending work, with the cause.
     for (const w of autoItems()) {
@@ -1857,7 +1879,7 @@ export function createDriver(d: DriverDeps): Driver {
       if (!ex) { log('driver.skip', { key: w.key, request: w.id, reason: 'no executor' }); return; }
       // Actions with no AI wait for a free place of three, and for room in the GitHub quota. @req FR:reactor/sweep-driver/quick.cap
       const quick = w.kind === 'update-status' && ex.place !== 'cloud';
-      const quickGate = quick ? ([...inflight.values()].filter((e) => e.runKind === 'update-status').length >= QUICK_CAP ? `${QUICK_CAP} status updates run at once` : d.rateLow?.()) : undefined;
+      const quickGate = quick ? ([...inflight.values()].filter((e) => e.runKind === 'update-status').length >= quickSlots() ? `${quickSlots()} status updates run at once` : d.rateLow?.()) : undefined;
       const gate = quickGate ?? (ex.place === 'cloud' ? ex.admit?.() || (usage().sessions >= (d.governor.capacity(usage()).meters.find((m) => m.kind === 'sessions')?.limit ?? Infinity) && !overridden() ? 'the session limit is reached' : undefined) : (() => { const a = d.governor.admit(usage(), { ai: w.kind !== 'update-status' }); return a.ok || overridden() ? undefined : a.reason; })());
       if (gate) { held.add(w.id); why.set(w.id, gate); continue; }
       lastWait = '';
@@ -2375,7 +2397,7 @@ export function createDriver(d: DriverDeps): Driver {
     clearFailed: () => d.registry.clearFailed(),
     snapshot() { return logQueue(true); },
     /** The work Reactor does or will do, by PR, for Queued for AI. @req FR:reactor/sweep-driver/queued.subs */
-    work() { return queueNow().items.filter((i) => i.sub).map((i) => ({ key: i.key, ...(i.sub ? { sub: i.sub } : {}), kind: i.kind, ...(i.why ? { why: i.why } : {}), ...(i.rank ? { rank: i.rank } : {}), ...(i.origin ? { origin: i.origin } : {}), ...(i.autopilot ? { autopilot: true, approved: !!i.approved } : {}) })); },
+    work() { return queueNow().items.filter((i) => i.sub).map((i) => ({ key: i.key, ...(i.sub ? { sub: i.sub } : {}), kind: i.kind, ...(i.why ? { why: i.why } : {}), ...(i.rank ? { rank: i.rank } : {}), ...(i.origin ? { origin: i.origin } : {}), ...(i.since ? { since: i.since } : {}), ...(i.nextReason ? { nextReason: i.nextReason } : {}), ...(i.autopilot ? { autopilot: true, approved: !!i.approved } : {}) })); },
     async desktop(runId) {
       if (!d.desktop) return { ok: false, status: 409, message: 'Claude Desktop cannot be opened from here.' };
       const r = await d.desktop.open(d.registry.list().find((x) => x.id === runId));

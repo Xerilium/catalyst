@@ -37,7 +37,7 @@ export const SETTING_KEYS = [
   // Accepted so an older save does not fail; Host no longer reads it (`FR:reactor/sweep-driver/breaker.parked`).
   'queue.agent.stopAfter',
   // Where runs go.
-  'queue.agent.runIn', 'queue.agent.runIn.prs', 'queue.agent.runIn.repos', 'queue.agent.runIn.collections', 'queue.agent.cloudMax', 'queue.agent.cloudTimeoutMin', 'queue.agent.localTimeoutMin', 'queue.agent.cloudDir', 'queue.agent.worktreeGB',
+  'queue.agent.runIn', 'queue.agent.runIn.prs', 'queue.agent.runIn.repos', 'queue.agent.runIn.collections', 'queue.agent.cloudMax', 'queue.agent.cloudTimeoutMin', 'queue.agent.localTimeoutMin', 'queue.agent.quickSlots', 'queue.agent.cloudDir', 'queue.agent.worktreeGB',
   // How often the board polls GitHub.
   'queue.poll.fast-floor', 'queue.poll.idle', 'queue.poll.max', 'queue.poll.discover', 'queue.poll.runtimeChangePct',
 ] as const;
@@ -50,7 +50,7 @@ export type SettingKey = (typeof SETTING_KEYS)[number];
 const SETTING_NAMES: Record<string, string> = {
   'queue.agent.auto': 'Auto-sweep', 'queue.agent.autoMin': 'Auto-sweep interval', 'queue.agent.maxSessions': 'Max sessions', 'queue.agent.maxServers': 'Max servers', 'queue.agent.pushRebase': 'Push rebased branches',
   'queue.agent.cpu': 'CPU limit', 'queue.agent.mem': 'Memory limit', 'queue.agent.timeoutMin': 'Run time limit', 'queue.agent.maxRetries': 'Max retries',
-  'queue.agent.cloudDir': 'Cloud folder', 'queue.agent.worktreeGB': 'Worktree size limit', 'queue.agent.cloudMax': 'Max cloud sessions', 'queue.agent.cloudTimeoutMin': 'Cloud run time limit', 'queue.agent.localTimeoutMin': 'Local run time limit', 'queue.agent.runIn': 'Where runs go',
+  'queue.agent.cloudDir': 'Cloud folder', 'queue.agent.worktreeGB': 'Worktree size limit', 'queue.agent.cloudMax': 'Max cloud sessions', 'queue.agent.cloudTimeoutMin': 'Cloud run time limit', 'queue.agent.localTimeoutMin': 'Local run time limit', 'queue.agent.quickSlots': 'Status updates at once', 'queue.agent.runIn': 'Where runs go',
   'queue.briefModel': 'Brief model', 'queue.agent.model': 'Model', 'queue.agent.effort': 'Effort', 'queue.driver.nearPercent': 'Near-limit percent', 'queue.names': 'Repo names', 'queue.checkouts': 'Checkouts',
   'queue.poll.runtimeChangePct': 'CI run time change that notifies', 'queue.followups.auto': 'Suggested tasks', 'tori.fix': 'Let Tori fix problems',
 };

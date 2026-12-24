@@ -321,6 +321,33 @@ describe('Auto-sweep: check first, then AI', () => {
     expect(await r.s.tick()).toEqual(['o/r#1']);
     expect(r.s.pending()[0]!.kind).toBe('update-status');
   });
+  // @req FR:reactor/sweep-driver/auto.check.skip
+  it('starts no second check for a PR in the same state as at its last clean check, and checks again when it changed or after 6 hours', async () => {
+    const same = () => [row(1, 'sweep', '2026-12-17T09:00:00Z', { head: 'a1', talk: 1 })];
+    const r = rig({ cls: 'catalyst', rows: same() });
+    expect(await r.s.tick()).toEqual(['o/r#1']);
+    r.s.started('o/r#1'); r.s.ended('o/r#1', 'done');
+    // A board read after the check: the PR still shows an action, so the AI step queues.
+    r.advance(60_000);
+    r.setBoard(same(), new Date(r.now()).toISOString());
+    expect(await r.s.tick()).toEqual(['o/r#1']);
+    expect(r.s.pending()[0]!.kind).toBe('sweep');
+    // The PR leaves the worklist and comes back in the same state: no second check.
+    r.s.started('o/r#1'); r.s.ended('o/r#1', 'cancelled');
+    r.advance(COOLDOWN_MS + 60_000);
+    r.setBoard([row(1, 'waiting')], new Date(r.now()).toISOString());
+    await r.s.tick();
+    r.advance(60_000);
+    r.setBoard(same(), new Date(r.now()).toISOString());
+    expect(await r.s.tick()).toEqual(['o/r#1']);
+    expect(r.s.pending()[0]!.kind).toBe('sweep');
+    // A change of the head starts a check again.
+    r.s.started('o/r#1'); r.s.ended('o/r#1', 'cancelled');
+    r.advance(COOLDOWN_MS + 60_000);
+    r.setBoard([row(1, 'sweep', '2026-12-17T11:00:00Z', { head: 'b2', talk: 1 })], new Date(r.now()).toISOString());
+    expect(await r.s.tick()).toEqual(['o/r#1']);
+    expect(r.s.pending()[0]!.kind).toBe('update-status');
+  });
   // @req FR:reactor/sweep-driver/auto.sweep
   it('adds nothing for a PR that did not change, and starts no check for it', async () => {
     const r = rig({ cls: 'catalyst', rows: [row(1, 'sweep', '2026-12-17T09:00:00Z', { head: 'a1', talk: 0 })] });

@@ -1476,10 +1476,10 @@ describe('PR context and status in the driver', () => {
     expect(r.registry.list().filter((x) => x.kind === 'review' && x.status === 'running')).toHaveLength(1);
   });
   // @req FR:reactor/sweep-driver/quick.cap
-  it('runs at most 3 actions with no AI at once, owner requests first, and finishes all of them', async () => {
+  it('runs at most the set number of actions with no AI at once, and finishes all of them', async () => {
     const w = worklist();
     for (let n = 1; n <= 10; n++) w.items.push({ id: `auto:o/r#${n}`, key: `o/r#${n}`, kind: 'update-status', repoClass: 'catalyst', at: `2026-12-17T09:00:${String(n).padStart(2, '0')}Z` });
-    const r = rig({ auto: w.auto });
+    const r = rig({ auto: w.auto, values: { 'queue.agent.quickSlots': '3' } });
     await r.driver.tick();
     await flush();
     expect(r.fx.started).toHaveLength(3);
@@ -1496,6 +1496,18 @@ describe('PR context and status in the driver', () => {
       expect(r.registry.active().length).toBeLessThanOrEqual(3);
     }
     expect(r.fx.started).toHaveLength(10);
+  });
+  // @req FR:reactor/sweep-driver/quick.cap
+  // @req FR:reactor/sweep-driver/pace.drain
+  it('runs 6 actions with no AI at once with no setting, and says in minutes how long the queue takes to clear', async () => {
+    const w = worklist();
+    for (let n = 1; n <= 20; n++) w.items.push({ id: `auto:o/r#${n}`, key: `o/r#${n}`, kind: 'update-status', repoClass: 'catalyst', at: `2026-12-17T09:00:${String(n).padStart(2, '0')}Z` });
+    const r = rig({ auto: w.auto });
+    await r.driver.tick();
+    await flush();
+    expect(r.fx.started).toHaveLength(6);
+    // 20 checks in the queue; with no history a check takes 3 min, over 6 places: 10 min.
+    expect(r.driver.view().flyout!.sweepRun.drainMin).toBe(10);
   });
   // @req FR:reactor/sweep-driver/quick.cap.rate
   it('holds the actions with no AI while the GitHub quota is low, says why, and starts them when it recovers', async () => {
@@ -1665,6 +1677,24 @@ describe('the processing order', () => {
     expect(order).toHaveLength(80);
     expect(order.slice(0, 3)).toEqual(['o/r#57', 'o/r#32', 'o/r#36']);
     // Pinned first; the blocker and the priority follow by age (#36 is older than #32 only by minute).
+  });
+  // @req FR:reactor/sweep-driver/queue.reason
+  it('gives each queue item the time it entered and the reason of its place: request, pinned, blocker, priority, or waited', () => {
+    const items = [wk(1, 'sweep', 1), wk(2, 'sweep', 2), wk(3, 'sweep', 3), wk(4, 'sweep', 4), wk(5, 'sweep', 5)];
+    items[4]!.at = '1970-01-01T00:00:00Z';
+    const rows = [prow(1, 'sweep', { flags: ['blocker'] }), prow(2, 'sweep', { flags: ['priority'] }), prow(3, 'sweep'), prow(4, 'sweep'), prow(5, 'sweep')];
+    const auto = { pending: () => [...items], started: () => undefined, ended: () => undefined, parked: () => [], explain: () => 'in the worklist' };
+    const r = rig({ auto, executors: [fakeExecutor('none', () => false).ex], pinned: () => ['o/r#3'], board: () => ({ v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows: rows as never, stalled: 0, hidden: 0 }) });
+    queue(r, 'o/r#9', 'sweep');
+    r.clock.fire(5 * 3_600_000);
+    const q = r.driver.view().queue!.items;
+    expect(q.find((i) => i.key === 'o/r#9')).toMatchObject({ nextReason: 'request' });
+    expect(q.find((i) => i.key === 'o/r#5')).toMatchObject({ nextReason: 'waited', since: '1970-01-01T00:00:00Z' });
+    expect(q.find((i) => i.key === 'o/r#3')!.nextReason).toBe('pinned');
+    expect(q.find((i) => i.key === 'o/r#1')!.nextReason).toBe('blocker');
+    expect(q.find((i) => i.key === 'o/r#2')!.nextReason).toBe('priority');
+    expect(q.find((i) => i.key === 'o/r#4')!.nextReason).toBeUndefined();
+    expect(q.find((i) => i.key === 'o/r#4')!.since).toBeDefined();
   });
   // @req FR:reactor/sweep-driver/run.order.starve
   it('puts work that waited more than 4 hours before the rest, so no Autopilot PR starves', () => {

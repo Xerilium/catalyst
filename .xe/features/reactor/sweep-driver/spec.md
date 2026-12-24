@@ -97,7 +97,10 @@ Project Maintainer needs each Review, Sweep, Assist, and Autopilot request and e
 - **FR:signin.kind** (P1): While runs wait because Claude Code is not signed in, Host MUST answer `signIn` on the driver view: `expired` when `claude auth status` still names a sign-in method, or an AI check or run passed earlier on this Mac, and `none` when neither is true or Host cannot tell
 - **FR:signin.start** (P1): Host MUST start `claude auth login` on `POST /api/driver/sign-in` and on a Resume that the sign-in blocks, answer `signingIn` while it runs, then check again and resume by itself when the sign-in is valid; Host MUST NOT answer the trust dialog or edit the Claude settings file
 - **FR:signin.notice** (P1): Host MUST show one `Sign in` notice (`Sign in expired` or `Not signed in`) in the group `ai.signin`, with the action that starts the sign-in, for a failed sign-in check, a failed AI test about the sign-in, or a hold for a sign-out, and MUST resolve it when the sign-in works; a failed AI test that only says Claude Code is missing MUST NOT repeat it
-  - **FR:quick.cap** (P1): Host MUST run at most 3 actions with no AI at once (no setting), start an owner request before the worklist, then the oldest first, and start the rest as these end
+  - **FR:quick.cap** (P1): Host MUST run actions with no AI (status updates) at a pace set by `queue.agent.quickSlots` (1-12). With no setting the base is 6, and it grows to 12 while the queue takes longer to clear than the sweep period (`FR:pace.drain`). CPU or memory near its limit halves the places, and at the limit leaves one. Owner requests start before the worklist, then the oldest first. This limit protects the CPU, the disk, and the GitHub quota of the machine, because each action prepares a folder and installs and reads the PR. The commit that set the old fixed 3 (`20fb4bf2`) records no reason, so this is inferred; the GitHub quota gate that came with it and the CPU and memory gate of the governor protect the same resources, and the cap now scales with both
+  - **FR:pace.drain** (P1): Host MUST measure the median and the 90th percentile of the last 60 runs that ended well, for status updates and for AI runs, estimate the minutes to clear the queue as the queued count times the median over the places of its lane (the slower lane counts), and expose it as `flyout.sweepRun.drainMin`; with fewer than 5 runs it MUST use 3 minutes for a status update and 10 for an AI run
+  - **FR:auto.check.skip** (P1): Host MUST NOT start a status check for a PR in the same state (head, comment counts, blockers, labels) as at its last clean check, for 6 hours, and MUST check again when the state changed
+  - **FR:queue.reason** (P1): Each item of the queue MUST carry `since` (when it entered) and `nextReason` (`request`, `pinned`, `blocker`, `priority`, or `waited`, the reason of its place), and the row detail `queued` carries both
   - **FR:quick.cap.rate** (P1): Host MUST read the GitHub quota before it starts an action with no AI, hold it while GitHub allows few requests with the reason in `driver.wait`, and start it again by itself when the quota recovers
 - **FR:run.wait.log** (P2): When work is queued and none starts, Host MUST write the reason to the log once as `driver.wait`, and again only when the reason changes
   > - @req FR:reactor/actions/dispatch.record
@@ -866,6 +869,34 @@ Project Maintainer needs the executor to be replaceable so that an Arc playbook 
 - **FR:arc.seam** (P2): Host MUST pick the executor by `canRun`, with the UI executor as the default
   - **FR:arc.seam.same** (P2): Host MUST keep the governor, registry, and pages the same for any executor
 - **FR:arc.backend** (P3): Registry MUST accept any backend name
+
+### FR:limits: Every limit has a reason
+
+Each limit below says what it protects and whether it adapts. A limit whose reason no commit, test, or spec records is marked `reason unknown, kept`, and Host MUST keep it unchanged until evidence shows what it protects and a better rule protects it as well.
+
+- **FR:limits.sessions** (P0): `queue.agent.maxSessions` (1-16) purpose inferred from its name (the CPU, memory, and Claude quota); reason unknown, kept; fixed by the owner
+- **FR:limits.servers** (P0): `queue.agent.maxServers` (0-16) purpose inferred from its name; reason unknown, kept; fixed by the owner
+- **FR:limits.load** (P0): The CPU and memory thresholds hold new runs above the high mark and release 5 points lower; the hysteresis stops a start and stop loop (stated in `governor.ts`); what the marks protect is inferred as the owner's other work, reason unknown, kept
+- **FR:limits.quick** (P1): `queue.agent.quickSlots` and `FR:quick.cap` protect the disk, CPU, and GitHub quota from status updates; adaptive (quota, pressure, drain)
+- **FR:limits.quota** (P0): The GitHub quota gate holds status updates while GitHub allows few requests, because a spent quota stops every action; it adapts to the quota read
+- **FR:limits.cloud** (P1): `queue.agent.cloudMax` (1-20) purpose inferred from its name; reason unknown, kept; fixed by the owner
+- **FR:limits.timeout.local** (P0): `queue.agent.localTimeoutMin` (60) stops a hung agent from holding a place all night; fixed, because a run longer than the limit is not normal
+- **FR:limits.timeout.status** (P1): 10 minutes for a status update, because the median is about 3 minutes and a longer one is hung; fixed
+- **FR:limits.timeout.cloud** (P1): `queue.agent.cloudTimeoutMin` (60) ends the tracking of a cloud run with no result; fixed by the owner
+- **FR:limits.result.exit** (P1): 30 seconds after a result, a process that stays is stopped; fixed, because the result is final (new with this change)
+- **FR:limits.retries** (P1): `queue.agent.maxRetries` (0-5, default 3) with a 30 s backoff limits the tries of one failing run; reason unknown beyond `FR:run.retry`, kept; fixed by the owner
+- **FR:limits.cancel.wait** (P1): Work cancelled with nothing run waits 60 s, doubling to 30 min, so it never spins (the spec of `FR:run.retry.cancel` says so); adaptive by repeats
+- **FR:limits.park** (P1): The same failure twice parks a PR for 4 hours or until it changes, reason unknown beyond `FR:park.repeat`, kept; fixed
+- **FR:limits.resolve** (P1): At most 3 resolve sessions for one rebase conflict, then a 30 min rest, reason for 3 unknown, kept; the rest after the third session is the rule of `FR:prep.resolve.limit`
+- **FR:limits.bot** (P1): A bot PR waits 10 minutes for its bot to rebase set with `FR:bot.rebase`; reason for 10 minutes unknown, kept
+- **FR:limits.ratio** (P1): Two updates for each review keeps reviews from starving (commit `aef549b9`); a lane with no work gives its places to the other
+- **FR:limits.starve** (P0): Work that waited 4 hours goes first, so no PR starves (new with this change; the log showed Autopilot PRs waiting for days)
+- **FR:limits.cooldown** (P1): One hour between AI sessions on one PR, reason unknown, kept (`FR:auto.cooldown` states the rule only)
+- **FR:limits.fill** (P1): The worklist fills once a minute, reason unknown, kept (`FR:auto.idle.never` states the rule only)
+- **FR:limits.stall** (P1): The watchdog acts after 5 minutes of a backlog that nothing runs, and tells the owner after 15; reason for the times unknown, kept
+- **FR:limits.tori** (P1): Tori asks at most 4 times an hour and 24 times a day, with a doubling wait for a repeated problem, so she never uses AI without bound (`FR:ask.budget`); the doubling wait from 10 minutes has no recorded reason, kept
+- **FR:limits.brief** (P2): The brief of the next 3 Focus cards is asked, never the whole board, reason for 3 unknown, kept (`FR:brief.lazy` states the rule only)
+- **FR:limits.log** (P2): Log, notes, history, and cache sizes are capped so the files never grow without end (`FR:memory.caps`)
 
 ### Non-functional Requirements
 

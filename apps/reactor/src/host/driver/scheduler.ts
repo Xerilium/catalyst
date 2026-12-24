@@ -21,6 +21,8 @@ export const AUTO_ACTION: Partial<Record<GroupId, 'review' | 'sweep'>> = { unrev
 /** The action of a row: its group names it, and an author reply in Pending changes gets a review. @req FR:reactor/sweep-driver/auto.replied */
 const kindOf = (r: QueueList['rows'][number]): 'review' | 'sweep' | undefined => (r.group ? AUTO_ACTION[r.group] ?? (r.group === 'changes' && r.detail?.authorReplied ? 'review' : undefined) : undefined);
 /** The groups whose PR gets a mark at first sight, so a sweep waits for a change. @req FR:reactor/sweep-driver/auto.changed.first */
+/** A status check holds for a PR in the same state this long. */
+export const CHECK_FRESH_MS = 6 * 3_600_000;
 const ON_CHANGE: ReadonlySet<GroupId> = new Set<GroupId>(['autopilot-approved', 'autopilot-attention', 'autopilot', 'autopilot-draft']);
 
 /** Why a PR with a draft review gets no action. @req FR:reactor/sweep-driver/auto.draft */
@@ -147,6 +149,8 @@ export function createScheduler(d: SchedulerDeps): Scheduler {
   };
   // The PRs whose programmatic check ended, with the time it ended. A check is no AI session. @req FR:reactor/sweep-driver/auto.sweep
   const checked = new Map<string, number>();
+  /** The state of a PR when its status check last ended well, read on the next board: a PR with the same state needs no second check. @req FR:reactor/sweep-driver/auto.check.skip */
+  const checkedFp = new Map<string, { fp: string; at: number }>();
   let last: number | undefined;
   let progress: SweepProgress = { running: false, checked: 0, total: 0, changed: 0, checksDone: 0 };
   let lastResult: SweepResult | undefined;
@@ -181,7 +185,7 @@ export function createScheduler(d: SchedulerDeps): Scheduler {
         if (kind && !r.detail?.agent) want.set(lc(`${r.repo}#${r.number}`), { kind, group: r.group!, ...(r.detail?.updatedAt ? { updatedAt: r.detail.updatedAt } : {}) });
       }
       // A PR off the board drops its marks. @req FR:reactor/sweep-driver/memory.caps @req FR:reactor/sweep-driver/auto.handled.keep
-      if (rows.length) { const on = new Set(rows.map((r) => lc(`${r.repo}#${r.number}`))); for (const k of marks.keys()) if (!on.has(k)) marks.delete(k); for (const k of handled.keys()) if (!on.has(k)) { handled.delete(k); dirty = true; } }
+      if (rows.length) { const on = new Set(rows.map((r) => lc(`${r.repo}#${r.number}`))); for (const k of checkedFp.keys()) if (!on.has(k)) checkedFp.delete(k); for (const k of marks.keys()) if (!on.has(k)) marks.delete(k); for (const k of handled.keys()) if (!on.has(k)) { handled.delete(k); dirty = true; } }
       const boardAt = Date.parse(d.board()?.at ?? '') || d.now();
       // An item whose PR no longer needs its action leaves the worklist.
       const drafted = new Set(rows.filter((r) => r.detail?.draftReview).map((r) => lc(`${r.repo}#${r.number}`)));
@@ -210,7 +214,9 @@ export function createScheduler(d: SchedulerDeps): Scheduler {
           const at = new Date(d.now()).toISOString();
           const done = checked.get(lc(key));
           // Step 2: the programmatic check comes first, in a Catalyst repo. @req FR:reactor/sweep-driver/auto.sweep
-          if (p.repoClass === 'catalyst' && done === undefined) {
+          const known = checkedFp.get(lc(key));
+          const sameState = done === undefined && known !== undefined && known.fp === (activityOf(r) ?? '') && d.now() - known.at < CHECK_FRESH_MS;
+          if (p.repoClass === 'catalyst' && done === undefined && !sameState) {
             items.set(lc(key), { id: autoId(key), key, kind: 'update-status', repoClass: 'catalyst', at });
             d.log('driver.auto', { key, kind: 'check', group: w.group });
             out.push(key); progress.changed = out.length;
@@ -218,6 +224,7 @@ export function createScheduler(d: SchedulerDeps): Scheduler {
           }
           // The board must read again after the check, so its group shows what the check set. @req FR:reactor/sweep-driver/auto.sweep
           if (p.repoClass === 'catalyst' && done !== undefined && boardAt <= done) { skipped.push({ key, reason: 'waits for a board read after its check' }); continue; }
+          if (p.repoClass === 'catalyst' && done !== undefined) { checkedFp.set(lc(key), { fp: activityOf(r) ?? '', at: done }); trim(checkedFp, MAX_HANDLED); }
           // Step 3: the board still shows an action. @req FR:reactor/sweep-driver/auto.sweep
           const aim = handled.get(lc(key))?.noop && !handled.get(lc(key))?.targeted && ownerBlocked(r) ? targetedTask(r, key) : undefined;
           items.set(lc(key), { id: autoId(key), key, kind: w.kind, repoClass: p.repoClass, ...(p.command ? { command: p.command } : {}), ...(aim ? { task: aim, lean: true } : {}), at });

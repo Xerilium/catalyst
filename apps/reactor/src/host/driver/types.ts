@@ -163,7 +163,7 @@ export interface FlyoutData {
   /** The sweep: its state, its interval, and its next look, for a remaining-time pie. @req FR:reactor/sweep-driver/flyout.sweep */
   sweep: { state: 'disabled' | 'running' | 'paused'; intervalMs: number; nextAt?: string };
   /** The sweep now and the last one; the last result stays until the next sweep ends. @req FR:reactor/sweep-driver/sweep.state */
-  sweepRun: { running: boolean; checked: number; total: number; changed: number; checksDone: number; /** One line for the step now: reading, finding, found, or running. @req FR:reactor/sweep-driver/sweep.status */ status?: string; last?: { at: string; startedAt: string; changed: number; queued: number; checksDone: number; errors: number } };
+  sweepRun: { /** Minutes to clear the queue at the pace of recent runs; 0 when it is empty. @req FR:reactor/sweep-driver/pace.drain */ drainMin?: number; running: boolean; checked: number; total: number; changed: number; checksDone: number; /** One line for the step now: reading, finding, found, or running. @req FR:reactor/sweep-driver/sweep.status */ status?: string; last?: { at: string; startedAt: string; changed: number; queued: number; checksDone: number; errors: number } };
 }
 
 /** One live-test server for the flyout. @req FR:reactor/sweep-driver/flyout.servers */
@@ -205,6 +205,9 @@ export interface QueueItem {
   rank?: number;
   /** Who started it. @req FR:reactor/sweep-driver/queue.tag */
   origin?: 'asked' | 'auto';
+  /** When the work entered the queue, and why it sits where it does. @req FR:reactor/sweep-driver/queue.reason */
+  since?: string;
+  nextReason?: 'request' | 'pinned' | 'blocker' | 'priority' | 'waited';
   /** The PR is an Autopilot PR, and whether it is approved with no blocker. */
   autopilot?: boolean;
   approved?: boolean;
