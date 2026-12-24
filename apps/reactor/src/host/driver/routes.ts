@@ -156,6 +156,14 @@ export function createDriverRoutes(driver: Driver, preflight?: () => Promise<Pre
         json(res, 200, await driver.stopAll(path.endsWith('/force-stop') ? 'force' : 'save'));
         return true;
       }
+      // Remove the WIP label that Reactor added and could not remove. @req FR:reactor/sweep-driver/wip.stale
+      if (path === '/api/driver/wip/remove') {
+        if (method !== 'POST') { no(res); return true; }
+        const key = String((await body(req) as { key?: unknown } | undefined)?.key ?? '');
+        const out = key.includes('#') ? await driver.removeWip(key) : { ok: false, reason: 'Give the PR key.' };
+        json(res, out.ok ? 200 : 409, out);
+        return true;
+      }
       // Stop one server that Reactor started. @req FR:reactor/sweep-driver/servers.stop
       if (path === '/api/driver/server/stop') {
         if (method !== 'POST') { no(res); return true; }

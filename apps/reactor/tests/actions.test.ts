@@ -287,6 +287,14 @@ describe('act', () => {
     ]);
     expect(a.get().actions.map((x) => [x.key, x.kind])).toEqual([['o/r#7', 'review'], ['o/r#8', 'sweep'], ['o/x#9', 'sweep'], ['o/r#10', 'assist'], ['o/y#12', 'sweep']]);
   });
+  // @req FR:reactor/actions/run-now
+  it('queues the next AI action of the PR as an owner request for Run now: a review by its group, a sweep by default', async () => {
+    const { a, dispatcher } = make();
+    a.bind({ nextKind: (key) => (key === 'o/r#7' ? 'review' : undefined) });
+    await a.act('o/r#7', { kind: 'run-now' } as never);
+    await a.act('o/r#8', { kind: 'run-now' } as never);
+    expect(dispatcher.list().map((q) => [q.key, q.kind, q.status])).toEqual([['o/r#7', 'review', 'queued'], ['o/r#8', 'sweep', 'queued']]);
+  });
   it('does not queue a second request, and cancels the open one when the mark is cleared', async () => {
     const { a, dispatcher } = make();
     await a.act('o/r#7', { kind: 'review' });

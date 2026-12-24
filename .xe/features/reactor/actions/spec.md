@@ -124,6 +124,7 @@ Project Maintainer needs to park a PR until Monday so that it leaves the work gr
 
 Project Maintainer needs to hand a step to an agent with one click so that each kind of repo runs the right command.
 
+- **FR:run-now** (P0): Host MUST accept the action `run-now` on a PR and queue its next AI action (a review for an unreviewed PR, a sweep for the rest) as an owner request, which starts before all Auto-sweep work and ends a hold by the WIP label that waits for it
 - **FR:dispatch.record** (P1): Host MUST record each agent step as a request with `id`, `key`, `kind`, `repoClass`, `command`, `status`, and `at`, in a file in `.xe/reactor` of the user's home folder
   - **FR:dispatch.record.once** (P2): Host MUST keep one open request per PR and kind, so a second click does not queue it twice
   - **FR:dispatch.record.atomic** (P2): Host MUST write the file atomically

@@ -201,6 +201,8 @@ export interface Driver {
   stopServer(pid: number): Promise<{ ok: boolean; reason?: string }>;
   /** Marks a click that takes time as running until the returned function is called. @req FR:reactor/sweep-driver/flyout.quick */
   quick(): () => void;
+  /** Takes the WIP label that Reactor added off a PR, after a failed removal. @req FR:reactor/sweep-driver/wip.stale */
+  removeWip(key: string): Promise<{ ok: boolean; reason?: string }>;
   /** Calls `fn` after each pass of the sweep: the worklist fill of Auto-sweep, and a manual sweep. @req FR:reactor/tori/run.sweep */
   onPass(fn: () => void | Promise<void>): void;
   /** Reads every repo and runs a look now; false while Auto-sweep is off or paused. @req FR:reactor/sweep-driver/sweep.now */
@@ -270,6 +272,10 @@ export const QUICK_CAP = 3;
 export const UPDATE_REVIEW_RATIO = 2;
 /** The last tier of updates: no board row, or another update. @req FR:reactor/sweep-driver/run.order.tier */
 const UPDATE_TIERS = 5;
+/** Auto-sweep work that waited this long goes before the rest, so no PR starves. @req FR:reactor/sweep-driver/run.order.starve */
+export const STARVE_MS = 4 * 3_600_000;
+/** A status update past this wall clock stops, so a hung one never holds one of the few status places. @req FR:reactor/sweep-driver/run.timeout.status */
+export const STATUS_LIMIT_MS = 10 * 60_000;
 const runKind = (w: Work): RunKind => (w.kind === 'comment' ? 'assist' : w.kind);
 const TICK_MS = 10_000;
 /** A local date and time with the time zone, for an entry of History. @req FR:reactor/sweep-driver/context.history.when */
@@ -889,14 +895,23 @@ export function createDriver(d: DriverDeps): Driver {
       const autopilot = r.group === 'sweep';
       return autopilot && approvedClean(r) ? 2 : !autopilot && r.detail?.approved ? 3 : autopilot ? 4 : 5;
     };
-    const checks = free.filter((w) => w.kind === 'update-status').sort(byAge);
+    // What the owner cares about first: work that waited too long, pinned PRs, then release blockers and priorities; age breaks a tie. @req FR:reactor/sweep-driver/run.order.urgency
+    const pins = new Set((d.pinned?.() ?? []).map((k) => k.toLowerCase()));
+    const urgency = (w: Work): number => {
+      if (clock.now() - Date.parse(w.at) > STARVE_MS) return 0;
+      if (pins.has(w.key.toLowerCase())) return 1;
+      const fl = rows.get(w.key.toLowerCase())?.detail?.flags ?? [];
+      return fl.includes('blocker') || fl.includes('priority') ? 2 : 3;
+    };
+    const byUrgency = (a: Work, b: Work): number => urgency(a) - urgency(b) || byAge(a, b);
+    const checks = free.filter((w) => w.kind === 'update-status').sort(byUrgency);
     const resolves = free.filter((w) => w.kind !== 'update-status' && isResolve(w)).sort(byAge);
     const rest = free.filter((w) => w.kind !== 'update-status' && !isResolve(w));
     const asked = rest.filter((w) => !isAuto(w.id)).sort(byAge);
     // A PR with a run now takes no slot: it goes last, so the cycle counts only work that can start.
     const auto = rest.filter((w) => isAuto(w.id) && !busy(w.key));
-    const reviews = auto.filter((w) => w.kind === 'review').sort(byAge);
-    const updates = auto.filter((w) => w.kind !== 'review').sort((a, b) => tier(a) - tier(b) || byAge(a, b));
+    const reviews = auto.filter((w) => w.kind === 'review').sort(byUrgency);
+    const updates = auto.filter((w) => w.kind !== 'review').sort((a, b) => urgency(a) - urgency(b) || tier(a) - tier(b) || byAge(a, b));
     const idle = rest.filter((w) => isAuto(w.id) && busy(w.key)).sort(byAge);
     // Both lanes get slots: a review is next after UPDATE_REVIEW_RATIO updates, and a lane with no work gives every slot to the other.
     const mixed: Work[] = [];
@@ -1204,6 +1219,13 @@ export function createDriver(d: DriverDeps): Driver {
   /** A label step that failed: the run goes on, with one warning in the log and in History. @req FR:reactor/sweep-driver/wip.fail */
   const wipFailed = (key: string, what: string, x: unknown) => {
     const cause = clip(x instanceof Error ? x.message : String(x));
+    // A label that Reactor added and could not remove is a fault of Reactor: one error notice, with a Remove action. @req FR:reactor/sweep-driver/wip.stale
+    if (/^Removing/.test(what) && key.includes('#')) {
+      const nid = `wip:${key.toLowerCase()}`;
+      const label = prLabel(key, d.values()['queue.names']);
+      details.set(nid, { key, output: cause ?? '' });
+      runNotices.set(nid, { id: nid, at: new Date(clock.now()).toISOString(), kind: 'error', text: prNotice(label, 'Reactor could not remove its WIP label.'), details: { explain: `Reactor added the WIP label to ${label} for a run and could not take it off.${cause ? ` ${sentence(cause)}` : ''}` }, action: { label: 'Remove label', path: '/api/driver/wip/remove' } } as never);
+    }
     log('driver.wip', { key, what, ...(cause ? { error: cause } : {}) });
     const pr = key.includes('#');
     addNote({ key, kind: 'action', action: 'wip', outcome: 'failed', level: 'warning', text: `${prLabel(key, d.values()['queue.names'])}: ${what} failed${cause ? `: ${cause}` : ''}`, ...(cause ? { cause } : {}), ...(pr ? { repo: key.slice(0, key.indexOf('#')), number: Number(key.slice(key.indexOf('#') + 1)) } : {}) });
@@ -1244,7 +1266,7 @@ export function createDriver(d: DriverDeps): Driver {
   const execute = async (w: Work, ex: SweepExecutor, e: Entry): Promise<void> => {
     // @req FR:reactor/sweep-driver/cloud.track.timeout
     // A cloud run past its wall clock ends only its tracking. A run on this Mac has a generous safety limit: a slow run is normal, but a hung agent never holds a slot. @req FR:reactor/sweep-driver/run.timeout.flag @req FR:reactor/sweep-driver/run.timeout.local
-    const wall = ex.place === 'cloud' ? (ex.timeoutMs?.() ?? timeoutMs(d.values())) : localTimeoutMs(d.values());
+    const wall = ex.place === 'cloud' ? (ex.timeoutMs?.() ?? timeoutMs(d.values())) : w.kind === 'update-status' ? Math.min(STATUS_LIMIT_MS, localTimeoutMs(d.values())) : localTimeoutMs(d.values());
     const stopTimer = clock.after(() => { e.why = 'timeout'; e.ac.abort(); }, wall);
     let status: Exclude<RunStatus, 'starting' | 'running'> = 'failed';
     let error: string | undefined;
@@ -1603,7 +1625,7 @@ export function createDriver(d: DriverDeps): Driver {
       items.push({ key: w.key, kind: w.kind, source: 'worklist', state: 'waiting', why: 'waiting after a failed try', sub: w.kind === 'review' ? 'review' as const : 'update' as const, ...tagOf(w.key, true) });
     }
     // Parked work is no item to run: it shows with its cause and is no count. @req FR:reactor/sweep-driver/park.repeat
-    for (const p of repeats.values()) if (p.parked && !ids.has(`${p.src === 'worklist' ? 'auto:' : ''}${p.key}`)) items.push({ key: p.key, kind: p.kind, source: p.src === 'worklist' ? 'worklist' : p.src === 'status' ? 'status' : 'request', state: 'waiting', why: `parked: ${p.error}` });
+    for (const p of repeats.values()) if (p.parked && !ids.has(`${p.src === 'worklist' ? 'auto:' : ''}${p.key}`)) items.push({ key: p.key, kind: p.kind, source: p.src === 'worklist' ? 'worklist' : p.src === 'status' ? 'status' : 'request', state: 'waiting', why: p.wip ? 'held by the WIP label' : `parked: ${p.error}` });
     const rows = d.board?.()?.rows ?? [];
     const groups: Record<string, number> = {};
     const pinned = new Set((d.pinned?.() ?? []).map((k) => k.toLowerCase()));
@@ -1734,6 +1756,13 @@ export function createDriver(d: DriverDeps): Driver {
     repeats.set(id, { key: w.key, kind: w.kind, src: srcOf(w), sig, n, error: clip(error) ?? error, ...(fp !== undefined ? { fp } : {}), at: clock.now(), parked: n >= REPEAT_TRIES, ...(wip ? { wip: true, asked: w.asked ?? 0 } : {}) });
     if (n < REPEAT_TRIES) return;
     save();
+    // A hold by someone else's WIP label is expected, never a failure: a quiet History line, no notice, no doctor. @req FR:reactor/sweep-driver/wip.held.quiet
+    if (wip) {
+      log('driver.wip', { key: w.key, request: w.id, what: 'held by the WIP label' });
+      record({ key: w.key, kind: 'check', action: 'park', what: `${label} is held by the WIP label`, outcome: 'done', items: ['Reactor starts the work when the label goes, or when you ask again.'] });
+      emit();
+      return;
+    }
     log('driver.repeat-park', { key: w.key, request: w.id, kind: w.kind, times: n, error: clip(error) });
     record({ key: w.key, kind: 'check', action: 'park', what: `Parked ${label}: the same failure ${n} times`, outcome: 'failed', cause: clip(error) ?? error, items: ['Reactor tries again when the PR changes, or in 4 hours.'] });
     if (!w.id.startsWith('status:')) failureNotice(w, runId, error, clip(error), undefined);
@@ -2305,6 +2334,10 @@ export function createDriver(d: DriverDeps): Driver {
       record({ key: 'queue', kind: 'action', action: 'rebuild-queue', what: 'Rebuild queue', outcome: 'done' });
       emit();
       api.poke();
+    },
+    async removeWip(key) {
+      if (!d.wip) return { ok: false, reason: 'Reactor has no WIP label to remove.' };
+      try { await d.wip.drop(key); runNotices.delete(`wip:${key.toLowerCase()}`); details.delete(`wip:${key.toLowerCase()}`); for (const r of d.registry.list()) if (r.key.toLowerCase() === key.toLowerCase() && r.wip) d.registry.update(r.id, { wip: '' }); emit(); return { ok: true }; } catch (x) { return { ok: false, reason: x instanceof Error ? x.message : String(x) }; }
     },
     onPass(fn) { passFn = fn; },
     async sweepNow() {

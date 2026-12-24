@@ -43,7 +43,7 @@ export interface Actions {
   botRebase(key: string, bot: string): Promise<void>;
   /** The people who can be assigned in a repo, for the hand-off picker. @req FR:reactor/actions/assign.pick */
   collaborators(repo: string): Promise<{ login: string; name?: string }[]>;
-  bind(deps: { release?: (key: string) => void; refresh?: (key: string) => Promise<void>; relist?: () => void; autopilotAvailable?: (repo: string) => Promise<boolean>; draftReview?: (key: string) => Promise<boolean> | boolean }): void;
+  bind(deps: { release?: (key: string) => void; refresh?: (key: string) => Promise<void>; relist?: () => void; autopilotAvailable?: (repo: string) => Promise<boolean>; draftReview?: (key: string) => Promise<boolean> | boolean; /** The next AI action of a PR by its group: `review` or `sweep`. @req FR:reactor/actions/run-now */ nextKind?: (key: string) => Promise<'review' | 'sweep' | undefined> | 'review' | 'sweep' | undefined }): void;
 }
 
 /** The saved actions file: `REACTOR_ACTIONS_FILE`, else `~/.xe/reactor/actions.json`. */
@@ -162,7 +162,7 @@ const statusOf = (e: WriteError): number => (e.status === 401 ? 401 : e.status >
  * @req FR:reactor/actions/comment.coexist
  */
 export function createActions({ file, now = () => new Date(), writer, dispatcher, settings = () => ({}), autopilotLabel = () => undefined, refresh: refresh0 = async () => undefined, relist: relist0 = () => undefined, autopilotAvailable: available0 = async () => true, pins, adopted }: ActionsOptions): Actions {
-  let dep = { release: (_key: string): void => undefined, refresh: refresh0, relist: relist0, autopilotAvailable: available0, draftReview: (_key: string): Promise<boolean> | boolean => false };
+  let dep = { release: (_key: string): void => undefined, refresh: refresh0, relist: relist0, autopilotAvailable: available0, draftReview: (_key: string): Promise<boolean> | boolean => false, nextKind: (_key: string): Promise<'review' | 'sweep' | undefined> | 'review' | 'sweep' | undefined => undefined };
   const refresh = (key: string) => dep.refresh(key);
   const relist = () => dep.relist();
   const subs = new Set<() => void>();
@@ -267,7 +267,8 @@ export function createActions({ file, now = () => new Date(), writer, dispatcher
           await refresh(key).catch((e: unknown) => { throw new ActionError(502, e instanceof Error ? e.message : 'The read failed.'); });
           return { key, kind: k, message: `Refreshed ${at}.` };
         }
-        if (DISPATCH.has(k) || k === 'autopilot') {
+        // Run now: the next AI action of the PR as an owner request, which starts before all Auto-sweep work. @req FR:reactor/actions/run-now
+        if (DISPATCH.has(k) || k === 'autopilot' || (k as string) === 'run-now') {
           // An AI run can change the comments of a draft review and break where they attach, so the owner confirms first. @req FR:reactor/actions/draft.confirm
           if (!(obj(body) && body.confirm === true) && (await dep.draftReview(key))) throw new ActionError(409, `You have a draft review on ${at}. An AI run can change its comments and break where they attach. Confirm to run it anyway.`, { confirm: 'draft-review' });
           const w = await signedIn();
@@ -280,7 +281,7 @@ export function createActions({ file, now = () => new Date(), writer, dispatcher
             }
           }
           if (k === 'autopilot') label = await w.setLabel(repo, n, 'autopilot', 'add', autopilotLabel()).catch((e: unknown) => { throw e instanceof WriteError ? new ActionError(statusOf(e), e.message) : e; });
-          const dk: DispatchKind = k === 'autopilot' ? 'sweep' : (k as DispatchKind);
+          const dk: DispatchKind = k === 'autopilot' ? 'sweep' : (k as string) === 'run-now' ? ((await dep.nextKind?.(key)) ?? 'sweep') : (k as DispatchKind);
           const repoClass = repoClassOf(await w.repoInfo(repo));
           const authored = dk === 'sweep' && repoClass === 'other' ? await w.authored(repo, n) : false;
           const command = dk === 'assist' ? undefined : commandFor(dk, repoClass, repo, n, settings(), authored);
@@ -377,7 +378,7 @@ export function createActions({ file, now = () => new Date(), writer, dispatcher
       try { return await (await signedIn()).collaborators(repo); } catch (e) { throw e instanceof WriteError ? new ActionError(statusOf(e), e.message) : e; }
     },
     subscribe(fn) { subs.add(fn); return () => { subs.delete(fn); }; },
-    bind(d) { dep = { release: d.release ?? dep.release, refresh: d.refresh ?? dep.refresh, relist: d.relist ?? dep.relist, autopilotAvailable: d.autopilotAvailable ?? dep.autopilotAvailable, draftReview: d.draftReview ?? dep.draftReview }; },
+    bind(d) { dep = { release: d.release ?? dep.release, refresh: d.refresh ?? dep.refresh, relist: d.relist ?? dep.relist, autopilotAvailable: d.autopilotAvailable ?? dep.autopilotAvailable, draftReview: d.draftReview ?? dep.draftReview, nextKind: d.nextKind ?? dep.nextKind }; },
   };
 }
 

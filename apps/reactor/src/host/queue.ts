@@ -2,6 +2,7 @@
  * The queue reader the host runs: the PR library with the owner's own GitHub sign-in. The token stays in this process.
  */
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { AUTO_ACTION } from './driver/scheduler';
 import type { CacheStat } from './driver/types';
 import { approxMB } from './driver/memory';
 import { homedir } from 'node:os';
@@ -537,6 +538,6 @@ export function hostStore(appDir: string, env: NodeJS.ProcessEnv = process.env, 
     refreshed: (view?: string[]) => { reader.force(view); return store.refreshed(); },
     refreshPr: (key) => refreshOne(key, { readOne: (k) => reader.readOne(k), ready: () => reader.relist() !== undefined, store, log }),
   };
-  actions?.bind({ refresh: async (key) => { await out.refreshPr(key); }, relist: () => void store.relist(), autopilotAvailable: (repo) => autopilot.available(repo), draftReview: async (key) => (await store.get()).rows.some((r) => `${r.repo}#${r.number}`.toLowerCase() === key.toLowerCase() && r.detail?.draftReview === true) });
+  actions?.bind({ refresh: async (key) => { await out.refreshPr(key); }, relist: () => void store.relist(), autopilotAvailable: (repo) => autopilot.available(repo), nextKind: async (key) => { const g = (await store.get()).rows.find((r) => `${r.repo}#${r.number}`.toLowerCase() === key.toLowerCase())?.group; const a = g ? AUTO_ACTION[g as keyof typeof AUTO_ACTION] : undefined; return a; }, draftReview: async (key) => (await store.get()).rows.some((r) => `${r.repo}#${r.number}`.toLowerCase() === key.toLowerCase() && r.detail?.draftReview === true) });
   return out;
 }

@@ -1654,6 +1654,41 @@ describe('the processing order', () => {
     expect(q.find((i) => i.key === 'o/r#4')).toMatchObject({ rank: 2, sub: 'update', origin: 'auto', autopilot: true, approved: true });
     expect(q.find((i) => i.key === 'o/r#9')).toMatchObject({ rank: 1, sub: 'update', origin: 'asked' });
   });
+  // @req FR:reactor/sweep-driver/run.order.urgency
+  it('runs release blockers and pinned PRs before the other 77 of an 80-PR worklist, and keeps the tier and age order inside each class', () => {
+    const items = Array.from({ length: 80 }, (_, i) => wk(i + 1, 'sweep', i % 60));
+    // The three the owner cares about are the newest in the worklist.
+    const rows = Array.from({ length: 80 }, (_, i) => prow(i + 1, 'sweep', i + 1 === 36 ? { flags: ['blocker'] } : i + 1 === 32 ? { flags: ['priority'] } : {}));
+    const auto = { pending: () => [...items], started: () => undefined, ended: () => undefined, parked: () => [], explain: () => 'in the worklist' };
+    const r = rig({ auto, executors: [fakeExecutor('none', () => false).ex], pinned: () => ['o/r#57'], board: () => ({ v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows: rows as never, stalled: 0, hidden: 0 }) });
+    const order = r.driver.view().queue!.items.filter((i) => i.rank).sort((a, b) => a.rank! - b.rank!).map((i) => i.key);
+    expect(order).toHaveLength(80);
+    expect(order.slice(0, 3)).toEqual(['o/r#57', 'o/r#32', 'o/r#36']);
+    // Pinned first; the blocker and the priority follow by age (#36 is older than #32 only by minute).
+  });
+  // @req FR:reactor/sweep-driver/run.order.starve
+  it('puts work that waited more than 4 hours before the rest, so no Autopilot PR starves', () => {
+    const items = [wk(1, 'sweep', 1), wk(2, 'sweep', 2), wk(3, 'sweep', 3)];
+    items[2]!.at = '1970-01-01T00:00:00Z';
+    const rows = [prow(1, 'sweep', { approved: true }), prow(2, 'sweep', { approved: true }), prow(3, 'sweep')];
+    const { r, order } = setup(items, rows);
+    r.clock.fire(5 * 3_600_000);
+    expect(order()).toEqual(['o/r#3', 'o/r#1', 'o/r#2']);
+  });
+  // @req FR:reactor/sweep-driver/run.timeout.status
+  it('stops a status update at its own short limit, not the long limit of an AI run', async () => {
+    const r = rig();
+    r.driver.start();
+    const status = { id: 'status:o/r#2', key: 'o/r#2', kind: 'update-status' as const, repoClass: 'catalyst' as const, at: 'x' };
+    const rr = rig({ status: { pending: () => [status], started: () => undefined } });
+    await rr.driver.tick();
+    await flush();
+    expect(rr.fx.started).toHaveLength(1);
+    rr.clock.fire(9 * 60_000);
+    expect(rr.fx.started[0]!.ctx.signal.aborted).toBe(false);
+    rr.clock.fire(61_000);
+    expect(rr.fx.started[0]!.ctx.signal.aborted).toBe(true);
+  });
   // @req FR:reactor/sweep-driver/run.order.balance
   it('gives a review every third slot when 20 updates wait, so reviews are not starved', () => {
     const items = [...Array.from({ length: 20 }, (_, i) => wk(100 + i, 'sweep', i)), wk(1, 'review', 30), wk(2, 'review', 31), wk(3, 'review', 32)];
@@ -2835,6 +2870,10 @@ describe('the WIP label belongs to Reactor during an AI run', () => {
     await flush();
     expect(r.registry.list()[0]).toMatchObject({ status: 'done', wip: 'Status: WIP' });
     expect(r.logs.some(([e]) => e === 'driver.wip')).toBe(true);
+    // A label that Reactor added and could not remove is a fault of Reactor, with a Remove action. @req FR:reactor/sweep-driver/wip.stale
+    const stale = r.driver.view().notices?.find((n) => n.id === 'wip:o/r#1');
+    expect(stale).toMatchObject({ kind: 'error', action: { label: 'Remove label', path: '/api/driver/wip/remove' } });
+    expect(stale!.text).not.toMatch(/npm|pnpm|yarn/);
     // A later host starts: the run is gone, so the label Reactor added goes.
     const ok = wipRig();
     const r2 = rig({ wip: ok.wip });
@@ -3238,8 +3277,8 @@ describe('queue is one source of truth', () => {
     for (let i = 0; i < 4; i++) { r.clock.fire(31 * 60_000); await r.driver.tick(); await flush(); }
     expect(r.fx.started).toHaveLength(0);
     const item = r.driver.view().queue!.items.find((i) => i.key === 'o/r#1');
-    expect(item).toMatchObject({ why: expect.stringMatching(/^parked: .*label/) });
-    expect(r.driver.view().notes?.some((n) => n.text.includes('the same failure 2 times'))).toBe(true);
+    expect(item).toMatchObject({ why: 'held by the WIP label' });
+    expect(r.driver.view().notes?.some((n) => n.text.includes('is held by the WIP label'))).toBe(true);
   });
   // @req FR:reactor/sweep-driver/wip.held.park
   it('parks a request held by the WIP label at the first hold, with one run record, no retry, and no write to the PR or its branch', async () => {
@@ -3253,7 +3292,7 @@ describe('queue is one source of truth', () => {
     expect(r.fx.started).toHaveLength(0);
     expect(ensure).toHaveBeenCalledTimes(1);
     expect(r.registry.list().filter((x) => x.key === 'o/r#1')).toHaveLength(1);
-    expect(r.driver.view().queue!.items.find((i) => i.key === 'o/r#1')).toMatchObject({ why: expect.stringMatching(/^parked: .*label/) });
+    expect(r.driver.view().queue!.items.find((i) => i.key === 'o/r#1')).toMatchObject({ why: 'held by the WIP label' });
     expect(r.logs.filter(([e]) => e === 'driver.loop')).toHaveLength(0);
   });
   // @req FR:reactor/sweep-driver/wip.held.park
@@ -3330,14 +3369,14 @@ describe('a park that survives a restart', () => {
     queue(a, 'o/r#1', 'sweep');
     await a.driver.tick();
     await flush();
-    expect(a.driver.view().queue!.items.find((i) => i.key === 'o/r#1')).toMatchObject({ why: expect.stringMatching(/^parked/) });
+    expect(a.driver.view().queue!.items.find((i) => i.key === 'o/r#1')).toMatchObject({ why: 'held by the WIP label' });
     await a.driver.stop();
     const b = rig({ dir, wip, board: () => empty });
     b.driver.start();
     for (let i = 0; i < 3; i++) { await b.driver.tick(); await flush(); }
     expect(b.fx.started).toHaveLength(0);
     expect(b.registry.list().filter((x) => x.key === 'o/r#1')).toHaveLength(1);
-    expect(b.driver.view().queue!.items.find((i) => i.key === 'o/r#1')).toMatchObject({ why: expect.stringMatching(/^parked/) });
+    expect(b.driver.view().queue!.items.find((i) => i.key === 'o/r#1')).toMatchObject({ why: 'held by the WIP label' });
   });
 });
 

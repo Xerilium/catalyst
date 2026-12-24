@@ -104,6 +104,9 @@ Project Maintainer needs each Review, Sweep, Assist, and Autopilot request and e
 - **FR:run.input** (P1): Pending work (@req FR:reactor/actions/$dispatch-request) — each queued request, and each saved comment (@req FR:reactor/queue/$pr-comment)
 - **FR:run.order.tier** (P1): Host MUST take work in this order: status updates, resolve runs and their reruns, work the owner asked for, then the Auto-sweep worklist in an update lane and a review lane; the update lane goes by tier (approved Autopilot PRs, other approved PRs, unapproved Autopilot PRs, other PRs), each oldest first, and a PR with a run now takes no slot
 - **FR:run.order.balance** (P1): When both lanes have work, Host MUST start `UPDATE_REVIEW_RATIO` (2) updates, then 1 review, and repeat; a lane with no work gives every slot to the other, and a slot freed by a finished run takes the next pick of the same cycle
+- **FR:run.order.urgency** (P1): Within status updates, updates, and reviews, Host MUST start work in this order: work that waited past `FR:run.order.starve`, pinned PRs, PRs with a release blocker or release priority label, then the rest, each by its tier and age; what the owner asked for still goes first
+- **FR:run.order.starve** (P0): Auto-sweep work that waited more than 4 hours MUST go before all other Auto-sweep work, so no PR starves behind newer work
+- **FR:run.timeout.status** (P1): A status update MUST stop after 10 minutes (or the local limit, when shorter), so a hung one never holds one of the few status places
 - **FR:run.claim** (P1): Host MUST claim a request before it starts a run
   - **FR:run.claim.once** (P1): Host MUST NOT start two runs for one PR at once, of any kind
   - **FR:run.claim.reconcile** (P2): Host MUST return a claimed request that has no live run to queued at start
@@ -122,6 +125,8 @@ Project Maintainer needs each Review, Sweep, Assist, and Autopilot request and e
   - **FR:wip.start** (P1): Before an AI run starts (review, assist, comment, resolve, rerun, steps, sweep; not a status update), Host MUST add the WIP label to the PR with the owner's own GitHub token when the PR lacks it, and MUST record that Reactor added it on the run (`wip` in `GET /api/runs`)
   - **FR:wip.held** (P1): Host MUST NOT start an AI run on a PR that already has the WIP label when Reactor did not add it; the work goes back to pending with one note, and tries again later, never in a loop
   - **FR:wip.held.park** (P1): A request held by the WIP label of someone else MUST park at the first hold, with one run record, no retry, and its cause in the row, until the label or the PR changes, four hours pass, or the owner asks for the work again; a run on a PR held this way MUST write nothing to the PR or its branch
+  - **FR:wip.held.quiet** (P0): A hold by the WIP label of someone else MUST be an expected state, not a failure: no notice, no failed History line, no doctor run, and the row says `held by the WIP label`
+  - **FR:wip.stale** (P0): A WIP label that Reactor added and could not remove MUST raise one error notice that names the PR, with a Remove label action (`POST /api/driver/wip/remove` with `{key}`)
   - **FR:wip.held.status** (P0): A status update MUST read the WIP label and never add it, and MUST NOT run on a PR that has the label of someone else, so `catalyst pr` writes nothing to such a PR
   - **FR:wip.end** (P1): When a run ends, whatever its status, Host MUST remove the WIP label before the run counts as handled, only when Reactor added it for that run and no other run of Reactor is live on the PR; when another run is live, that run takes over the label
   - **FR:wip.survive** (P1): A run let go at quit keeps the label. The next host removes it when the adopted run ends, and at start removes the label that Reactor added for each run that is gone
@@ -559,12 +564,12 @@ Project Maintainer needs a capacity ring in the left nav so that the load and th
       - **FR:status.banner.target** (P1): Every banner action MUST change what the owner sees or hide: `Open storage` MUST hide in Monitoring at the System tab, and else MUST open Monitoring at the System tab and highlight the system disk tile for 2 seconds, in the flyout too
       - **FR:status.banner.folder** (P2): When the system disk is the cause, the banner MUST offer a second action `Show Reactor folder` that shows the Reactor folder in the file manager
       - **FR:status.banner.menu** (P2): The Auto-sweep menu, the Settings state button, and the Sweep tip MUST give the same reason
+  - **FR:status.banner.icon** (P2): State menu MUST NOT hold the reason text; a warning or critical icon button at the start of the state button MUST show the same cause text and its action in a popover, from the one cause source
       - **FR:status.banner.monitoring** (P2): Monitoring MUST show the reason in the same banner look
     - **FR:status.settings** (P1): In Settings the summary MUST show a simple error and swap the model picker for a Sign in button while sign-in is needed, MUST show the required action as the button for a full setup block, and MUST keep the model picker and say what is needed for a partial block
     - **FR:status.settings.fix** (P2): The setup button MUST open the fix of the failed check: the Limits group, the connection test, or the fix text.
     - **FR:status.settings.state** (P3): The state button of the Auto-sweep group MUST be a rounded square with no state dot, tinted red for a full block (a sign-in hides the group), yellow for a partial block, the quota or a limit warning, green when running, and grey otherwise, with its text in the matching status color from the same token pair so it is always readable.
     - **FR:status.settings.cloud** (P3): Options MUST show the cloud folder as an editable field with an info balloon when runs go to the cloud, and MUST flag a path that is not a full path.
-  - **FR:status.banner.icon** (P2): State menu MUST NOT hold the reason text; a warning or critical icon button at the start of the state button MUST show the same cause text and its action in a popover, from the one cause source
     - **FR:settings.options** (P2): Settings > Sweep MUST group Run in, the worktrees folder, and Test connection under Options, with the run location as its summary; Auto-sweep MUST be a group holding the sweep frequency; the limit warning MUST step by 5%.
     - **FR:settings.options.group** (P2): Settings > Sweep MUST hold Run in, the worktrees folder, and Test connection under Options, with the run location as its summary.
     - **FR:settings.autosweep.group** (P2): Settings > Sweep MUST show one Auto-sweep group, with the state button in its header and the sweep frequency inside; it MUST NOT repeat Auto-sweep as a separate row.
@@ -689,12 +694,12 @@ Project Maintainer needs an Auto-sweep card in Settings so that the limits chang
     - **FR:settings.card.edit.field** (P1): The value MUST show a pencil on hover and keyboard focus, and a click MUST turn it into a number field: `Enter` or leaving the field saves, `Esc` cancels, and a value out of range saves nothing and says the range
     - **FR:settings.card.edit.nest** (P2): A warning under a limit MUST sit in the nested block at the indent of the limit text
   - **FR:settings.card.save** (P1): Page MUST save a change to `~/.xe/config/reactor.json` and tell the owner
+  - **FR:settings.card.timeout** (P2): Limits MUST edit `queue.agent.localTimeoutMin`, labeled Stop a run after, default 60 and range 5 to 1440 (the slider stops at 240, the field takes up to 1440), next to Max retries
   - **FR:settings.card.range** (P2): Page MUST keep a limit a whole number in its range: sessions 1-16, servers 0-16, percent 10-100, near mark 50-99, retries 0-5 (default 3); the field takes sessions and servers above the slider range up to 16
 
 ### FR:why: See why Auto-sweep does not run, and fix it
 
 Project Maintainer needs every place that shows Auto-sweep to say why no run starts and to offer the fix, so that a pause never hides its way out.
-  - **FR:settings.card.timeout** (P2): Limits MUST edit `queue.agent.localTimeoutMin`, labeled Stop a run after, default 60 and range 5 to 1440 (the slider stops at 240, the field takes up to 1440), next to Max retries
 
 - **FR:why.card** (P1): Page MUST show a stop card while Auto-sweep is on and not running, in the popover and on Monitoring, with the reason and one primary action beside it; Settings shows a pause in its status row (`FR:settings.card.status`)
   - **FR:why.card.paused** (P1): Card MUST offer Resume as the primary action for every pause: by the owner (`Paused by you`) or by an older build
