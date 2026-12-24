@@ -5,7 +5,7 @@
  */
 import { PrimaryToggle } from './toggles';
 import { useContext, useEffect, useId, useState, type ReactElement, type ReactNode } from 'react';
-import { Switch, ArrowSync16Regular, ChevronRight16Regular, Beaker16Regular, Button, Edit16Regular, InfoLabel, Input, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Slider, Warning16Regular, Bot16Regular, ChevronDown16Regular, Cloud16Regular, Desktop16Regular, DataUsage16Regular, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, MenuItemRadio, MenuDivider, ToggleButton, MenuButton } from './genesis';
+import { Checkbox, Switch, ArrowSync16Regular, ChevronRight16Regular, Beaker16Regular, Button, Edit16Regular, InfoLabel, Input, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Slider, Warning16Regular, Bot16Regular, ChevronDown16Regular, Cloud16Regular, Desktop16Regular, DataUsage16Regular, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, MenuItemRadio, MenuDivider, ToggleButton, MenuButton } from './genesis';
 import { ErrorFlyout } from './errorReport';
 import { AiToolIcon, aiToolOf } from './aiTool';
 import { runInOf, useCloudReady } from './RunInRow';
@@ -69,28 +69,9 @@ function InPlace({ label, min, max, value, shown = value, unit = '', onSave }: {
  * @req FR:reactor/sweep-driver/settings.card.edit.field
  * @req FR:reactor/sweep-driver/settings.card.edit.nest
  */
-/** Status checks at once: 1 to 12, or empty to let Reactor choose. @req FR:reactor/sweep-driver/settings.card.quick */
-function QuickSlots({ value, onSave }: { value?: number; onSave: (v: string) => void }) {
-  const [text, setText] = useState<string | null>(null);
-  const [bad, setBad] = useState(false);
-  const commit = () => {
-    const raw = (text ?? '').trim();
-    if (raw !== '' && wholeIn(raw, 1, 12) === undefined) { setBad(true); return; }
-    setText(null); setBad(false);
-    if (raw !== (value === undefined ? '' : String(value))) onSave(raw);
-  };
-  return (
-    <div className="rx-srow rx-wk">
-      <span className="rx-grow"><Labeled info={S.sQuickSlotsInfo}>{S.sQuickSlots}</Labeled></span>
-      <Input size="small" type="number" className="rx-num" min={1} max={12} placeholder={S.sQuickAuto} aria-label={S.sQuickSlots} aria-invalid={bad || undefined} value={text ?? (value === undefined ? '' : String(value))}
-        onChange={(_, d) => { setText(d.value); setBad(false); }} onBlur={() => text !== null && commit()} onKeyDown={(e) => { if (e.key === 'Enter') commit(); else if (e.key === 'Escape') { setText(null); setBad(false); } }} />
-    </div>
-  );
-}
-
-export function LimitRow({ label, info, min, max, step = 1, value, unit = '', fieldMax, warnAbove, warn, onSave }: {
+export function LimitRow({ label, info, min, max, step = 1, value, unit = '', fieldMax, warnAbove, warn, onSave, disabled, note, auto }: {
   label: string; info?: string; min: number; max: number; step?: number; value: number; unit?: string;
-  fieldMax?: number; warnAbove?: number; warn?: string; onSave: (n: number) => void;
+  fieldMax?: number; warnAbove?: number; warn?: string; onSave: (n: number) => void; /** The slider is locked. */ disabled?: boolean; /** Replaces the value field, such as Now 5. */ note?: string; /** An Auto box beside the slider. */ auto?: { on: boolean; label: string; onChange: (on: boolean) => void };
 }) {
   const [n, setN] = useState<number | null>(null);
   const now = n ?? value;
@@ -100,9 +81,10 @@ export function LimitRow({ label, info, min, max, step = 1, value, unit = '', fi
       <div className="rx-srow rx-wk">
         <span className="rx-grow"><Labeled info={info}>{label}</Labeled></span>
         <div className="rx-slw" onPointerUp={() => n !== null && slid(n)} onKeyUp={() => n !== null && slid(n)}>
-          <Slider min={min} max={max} step={step} value={Math.min(now, max)} input={{ 'aria-label': label }} onChange={(_, d) => setN(d.value)} />
+          <Slider min={min} max={max} step={step} disabled={disabled} value={Math.min(now, max)} input={{ 'aria-label': label }} onChange={(_, d) => setN(d.value)} />
         </div>
-        <InPlace label={label} min={min} max={fieldMax ?? max} value={value} shown={now} unit={unit} onSave={onSave} />
+        {note ? <span className="rx-m">{note}</span> : <InPlace label={label} min={min} max={fieldMax ?? max} value={value} shown={now} unit={unit} onSave={onSave} />}
+        {auto && <Checkbox label={auto.label} checked={auto.on} onChange={(_, d) => auto.onChange(!!d.checked)} />}
       </div>
       {warnAbove !== undefined && now > warnAbove && warn && <p className="rx-warn rx-m" role="status"><Warning16Regular aria-hidden />{warn}</p>}
     </>
@@ -373,7 +355,7 @@ export function SweepCard({ host, driver, values, save, children }: { host: Queu
         <LimitRow label={S.sWorktreeGB} info={S.sWorktreeGBInfo} min={1} max={200} fieldMax={5000} unit=" GB" value={lim.worktreeGB} onSave={(n) => put({ 'queue.agent.worktreeGB': String(n) })} />
         {/* The host answers its default, so the page holds no near mark of its own. @req FR:reactor/sweep-driver/governor.near */}
         {(lim.near ?? driver?.view?.capacity.near) !== undefined && <LimitRow label={S.sNear} info={S.sNearInfo} min={50} max={95} step={5} unit="%" value={(lim.near ?? driver?.view?.capacity.near)!} onSave={(n) => put({ 'queue.driver.nearPercent': String(n) })} />}
-        <QuickSlots value={lim.quickSlots} onSave={(v) => put({ 'queue.agent.quickSlots': v })} />
+        <LimitRow label={S.sQuickSlots} info={S.sQuickSlotsInfo} min={1} max={12} value={lim.quickAuto ? (driver?.view?.flyout?.quickSlots?.effective ?? lim.quickSlots ?? 3) : (lim.quickSlots ?? 3)} disabled={lim.quickAuto} note={lim.quickAuto ? t('sQuickNow', { n: driver?.view?.flyout?.quickSlots?.effective ?? lim.quickSlots ?? 3 }) : undefined} auto={{ on: lim.quickAuto, label: S.sQuickAuto, onChange: (on) => put({ 'queue.agent.quickSlotsAuto': String(on) }) }} onSave={(n) => put({ 'queue.agent.quickSlots': String(n) })} />
         <LimitRow label={S.sLocalTimeout} info={S.sLocalTimeoutInfo} min={5} max={240} fieldMax={1440} step={5} unit=" min" value={lim.localTimeoutMin} onSave={(n) => put({ 'queue.agent.localTimeoutMin': String(n) })} />
         <LimitRow label={S.sMaxRetries} info={S.sMaxRetriesHint} min={0} max={5} value={lim.retries} onSave={(n) => put({ 'queue.agent.maxRetries': String(n) })} />
       </Fold>}

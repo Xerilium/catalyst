@@ -249,6 +249,21 @@ function workspaceText(w: Workspace): string {
   return [t(w.worktrees === 1 ? 'wsTreeOne' : 'wsTrees', { n: w.worktrees }), t(w.branches === 1 ? 'wsBranchOne' : 'wsBranches', { n: w.branches }), t('wsDisk', { size: memText(w.diskMB) })].join(' · ');
 }
 
+/**
+ * The adaptive limit of status checks: how many now, the most, whether Auto, and the reason now.
+ * @req FR:reactor/sweep-driver/monitor.quick
+ */
+function QuickRow({ q }: { q?: NonNullable<NonNullable<Driver['view']>['flyout']>['quickSlots'] }) {
+  if (!q) return null;
+  const r = q.reason;
+  const n = q.effective;
+  const why = r.code === 'backlog' ? t('monQuickBacklog', { min: r.drainMin ?? 0, n }) : r.code === 'quota-low' ? t('monQuickQuota', { n }) : r.code === 'cpu-high' ? t('monQuickCpu', { n }) : r.code === 'mem-high' ? t('monQuickMem', { n }) : r.code === 'fixed' ? t('monQuickFixedWhy', { n }) : t('monQuickBase', { n });
+  const head = q.auto ? t('monQuick', { n, max: q.ceiling, auto: ' · ' + S.sQuickAuto }) : t('monQuickFixed', { n });
+  return (
+    <p className="rx-m rx-quickrow"><InfoLabel info={`${q.auto ? t('monQuickInfo', { base: q.base }) + ' ' : ''}${why}`}>{head}</InfoLabel></p>
+  );
+}
+
 /** One labelled fact of a flyout. */
 const Fact = ({ name, children }: { name: string; children: ReactNode }) => <><dt>{name}</dt><dd>{children}</dd></>;
 
@@ -856,7 +871,7 @@ export function MonitoringView({ driver, rows = [], onDone, onSettings }: { driv
   const live = useLive(driver, tab === 'system' || tab === 'overview');
   const card = useMeterCards(driver, 'hybrid', live.usage);
   const now = driver.now();
-  const activity = <Kpis id="rx-mon-act" title={S.monActivity} cards={[card('sessions'), card('servers'), storageOurs(view?.workspace)]} />;
+  const activity = <><Kpis id="rx-mon-act" title={S.monActivity} cards={[card('sessions'), card('servers'), storageOurs(view?.workspace)]} /><QuickRow q={view?.flyout?.quickSlots} /></>;
   const github = <Kpis id="rx-mon-gh" title={S.monGithub} cards={githubCards(view, now)} />;
   const system = <Kpis id="rx-mon-sys" title={S.monSystem} cards={[card('cpu'), card('mem'), storageSystem(view?.workspace, hl === DISK_TILE)]} />;
   const cancel = async (q: Queued) => { await driver.cancelQueued(q); live.read(); };

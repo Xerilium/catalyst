@@ -538,18 +538,34 @@ describe('the Auto-sweep card', () => {
   });
 
   /** @req FR:reactor/sweep-driver/settings.card.quick */
-  it('edits Status checks at once: 1 to 12, empty for automatic, saved to queue.agent.quickSlots', async () => {
+  it('edits Status checks at once as a slider of 1 to 12 with an Auto box: Auto locks the slider at the current value', async () => {
     const user = userEvent.setup();
     const r = await open();
     await limits(user);
-    const f = screen.getByRole('spinbutton', { name: 'Status checks at once' });
-    expect(f).toHaveValue(null);
-    expect(f).toHaveAttribute('placeholder', 'Auto');
-    await user.type(f, '8{Enter}');
+    const auto = screen.getByRole('checkbox', { name: 'Auto' });
+    expect(auto).toBeChecked();
+    const f = screen.getByRole('slider', { name: 'Status checks at once' });
+    expect(f).toBeDisabled();
+    expect(f).toHaveAttribute('min', '1');
+    expect(f).toHaveAttribute('max', '12');
+    expect(screen.getByText('Now 3')).toBeInTheDocument();
+    await user.click(auto);
+    await waitFor(() => expect(r.puts).toContainEqual({ 'queue.agent.quickSlotsAuto': 'false' }));
+    await waitFor(() => expect(screen.getByRole('slider', { name: 'Status checks at once' })).toBeEnabled());
+    slide('Status checks at once', '8');
     await waitFor(() => expect(r.puts).toContainEqual({ 'queue.agent.quickSlots': '8' }));
-    await user.clear(f);
-    await user.type(f, '30{Enter}');
-    expect(f).toHaveAttribute('aria-invalid', 'true');
+  });
+
+  /** @req FR:reactor/sweep-driver/monitor.quick */
+  it('explains the adaptive limit of status checks in Monitoring, with the reason now', async () => {
+    const user = userEvent.setup();
+    history.replaceState(null, '', '#/monitoring/overview');
+    await page(drive(view({ flyout: { ...view().flyout, quickSlots: { effective: 5, base: 3, ceiling: 12, auto: true, reason: { code: 'backlog', drainMin: 35, periodMin: 15 } } } as never })));
+    const row = await screen.findByText('Status checks at once: 5 of up to 12 · Auto');
+    expect(row).toBeInTheDocument();
+    await user.click(within(row.closest('p')!).getByRole('button'));
+    expect(await screen.findByText(/Backlog: ~35 min to clear, using 5/)).toBeInTheDocument();
+    expect(screen.getByText(/starts at 3/i)).toBeInTheDocument();
   });
 
   /** @req FR:reactor/sweep-driver/settings.card.save */
