@@ -471,8 +471,8 @@ describe('chat panel', () => {
     expect(within(art).getByText('Tori')).toBeInTheDocument();
     expect(within(art).getByTestId('sender-icon')).toHaveAttribute('data-sender', 'reactor');
     expect(screen.queryByRole('button', { name: 'Ask Tori about this chat' })).toBeNull();
-    // A clean one-color mark on a solid brand tile.
-    expect(css).toMatch(/\.rx-av\[data-agent='reactor'\][^{]*\{[^}]*background: var\(--gen-color-brand-60\)/);
+    // A clean white mark on a dark gradient tile.
+    expect(css).toMatch(/\.rx-av\[data-agent='reactor'\] \{ background: linear-gradient\(135deg[^;]*black/);
   });
   // @req FR:reactor/chat/read.look
   it('puts the owner at the end in a bubble, the automation as a card, and the agent in flat text with one avatar for a run of messages', async () => {
@@ -483,7 +483,8 @@ describe('chat panel', () => {
     expect(within(arts[3]!).queryByTestId('sender-icon')).toBeNull();
     expect(within(arts[3]!).queryByText('Catalyst')).toBeNull();
     expect(css).toMatch(/\.rx-bubble \{[^}]*background: var\(--rx-agentbg\)/);
-    expect(css).not.toMatch(/dashed|drop-shadow|linear-gradient\(135deg, color-mix/);
+    expect(css).not.toMatch(/dashed|drop-shadow/);
+    expect(/\.rx-bubble \{[^}]*\}/.exec(css)?.[0]).not.toMatch(/gradient/);
   });
   // @req FR:reactor/chat/think
   // @req FR:reactor/chat/think.still
@@ -542,6 +543,14 @@ describe('chat panel', () => {
     const intro = await screen.findByTestId('tori-intro');
     expect(intro).toHaveTextContent("Hi, I'm Tori 👋");
     expect(intro).toHaveTextContent('help you get more done with Catalyst and Reactor');
+    // Placeholder content: an icon, a heading, a muted line, and the chips, with no bubble and no name line.
+    expect(within(intro).getByRole('heading', { name: /Hi, I'm Tori/ })).toBeInTheDocument();
+    expect(intro.querySelector('.rx-bubble, .rx-agenthead, .rx-chatmsg')).toBeNull();
+    expect(intro.querySelector('[data-testid=sender-icon]')).not.toBeNull();
+    expect(screen.getByRole('button', { name: 'What is stuck?' })).toBeInTheDocument();
+    // The agent tile is a dark gradient, so the white mark keeps its contrast.
+    expect(css).toMatch(/\.rx-av\[data-agent='reactor'\] \{ background: linear-gradient\(135deg, color-mix\([^;]*black\)/);
+    expect(css).toMatch(/\.rx-av\[data-agent='catalyst'\][^{]*\{ background: linear-gradient\(135deg/);
   });
   // @req FR:reactor/chat/read.tables
   it('keeps a table in its own labeled scroll area with headers on one line and numbers on the right, and never folds through it', async () => {

@@ -411,7 +411,8 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
               <div className="rx-chatempty" data-state={offline ? 'offline' : 'ready'}>
                 {tori ? (
                   // A fresh Tori chat opens with her own greeting. @req FR:reactor/chat/tori.intro
-                  <div className="rx-intro" data-testid="tori-intro"><span className="rx-avslot"><Avatar from={agent} size={24} /></span><div className="rx-agenthead"><span className="rx-agentname">{agentName}</span></div><div className="rx-bubble"><p>{S.chatToriIntro1}</p><p>{S.chatToriIntro2}</p></div></div>
+                  // Placeholder content, not a message: no bubble, no name line, gone with the first message.
+                  <div className="rx-intro" data-testid="tori-intro"><Avatar from={agent} size={48} presence={view.presence} /><h3 className="rx-emptytitle">{S.chatToriIntro1}</h3><p className="rx-emptysub">{S.chatToriIntro2}</p></div>
                 ) : <>
                   <Avatar from={agent} size={48} presence={view.presence} />
                   <h3 className="rx-emptytitle">{offline ? t('chatNoSession', { n: num ?? '' }) : t('chatReady', { name: agentName, n: num ?? '' })}</h3>

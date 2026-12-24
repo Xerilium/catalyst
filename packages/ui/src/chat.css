@@ -29,7 +29,9 @@
 .rx-avm { display: inline-flex; width: 14px; height: 14px; }
 .rx-av[data-size='48'] .rx-avm { width: 26px; height: 26px; }
 .rx-avm svg { width: 100%; height: auto; max-height: 100%; }
-.rx-av[data-agent='reactor'], .rx-av[data-agent='catalyst'], .rx-av[data-agent='claude'] { background: var(--gen-color-brand-60); color: var(--gen-color-text-on-brand); }
+.rx-av[data-agent='reactor'], .rx-av[data-agent='catalyst'], .rx-av[data-agent='claude'] { color: var(--gen-color-text-on-brand); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gen-color-text-on-brand) 14%, transparent); }
+.rx-av[data-agent='reactor'] { background: linear-gradient(135deg, color-mix(in srgb, var(--gen-color-brand-110) 45%, black), color-mix(in srgb, var(--gen-color-accent) 55%, black)); }
+.rx-av[data-agent='catalyst'], .rx-av[data-agent='claude'] { background: linear-gradient(135deg, color-mix(in srgb, var(--gen-color-accent) 50%, black), color-mix(in srgb, var(--gen-color-brand-110) 40%, black)); }
 .rx-av[data-agent='reactor'] .rx-avm, .rx-av[data-agent='catalyst'] .rx-avm, .rx-av[data-agent='claude'] .rx-avm { width: 78%; height: 78%; }
 .rx-av .rx-toriico { width: 100%; height: 100%; }
 .rx-av[data-agent='gemini'] { background: var(--rx-ag-gemini-bg); color: var(--rx-ag-gemini-fg); }
@@ -224,12 +226,9 @@
 .rx-avslot { position: absolute; inset-inline-start: -32px; inset-block-start: 0; }
 .rx-chatmsg[data-look='agent'] { margin-inline-start: 32px; max-width: calc(100% - 32px); }
 .rx-bubble { padding: 8px 12px; border-radius: var(--gen-radius-l); background: var(--rx-agentbg); border: 1px solid var(--rx-agentln); }
-.rx-intro { position: relative; margin-inline-start: 32px; text-align: start; }
+.rx-intro { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
 .rx-agenthead { margin-block-end: 2px; }
 .rx-bubble { width: fit-content; max-width: 100%; box-sizing: border-box; }
-.rx-intro p { margin: 0 0 0.75em; }
-.rx-intro p:last-child { margin-block-end: 0; }
-.rx-intro .rx-avslot { inset-inline-start: -32px; }
 .rx-chatmsg[data-look='automation'] { margin-inline-start: 32px; }
 .rx-think { padding-inline-start: 32px; }
 .rx-chatmsg .rx-md p, .rx-chatmsg .rx-md ul, .rx-chatmsg .rx-md ol { margin: 0 0 0.75em; }
