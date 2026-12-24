@@ -99,7 +99,8 @@ export function createToriHost(d: ToriHostDeps): { tori: Tori; routes: { handle(
         let s = ''; for await (const c of req) s += String(c);
         let on: unknown; try { on = (JSON.parse(s || '{}') as { on?: unknown }).on; } catch { /* none */ }
         if (typeof on !== 'boolean') { send(res, 400, { message: 'Send on as true or false.' }); return true; }
-        d.put?.({ 'tori.fix': on ? 'true' : 'false' }); send(res, 200, tori.status()); return true;
+        try { d.put?.({ 'tori.fix': on ? 'true' : 'false' }); } catch (e) { send(res, 409, { message: e instanceof Error ? e.message : 'Could not save that.' }); return true; }
+        send(res, 200, tori.status()); return true;
       }
       if ((path === '/api/tori/offer' || path === '/api/tori/start-auto') && method === 'POST') {
         let s = ''; for await (const c of req) s += String(c);
@@ -117,5 +118,8 @@ export function createToriHost(d: ToriHostDeps): { tori: Tori; routes: { handle(
       send(res, 404, { message: 'Not found.' }); return true;
     },
   };
+  // A save that fails answers a plain sentence; it never ends the host.
+  const inner = routes.handle.bind(routes);
+  routes.handle = async (req, res, path) => { try { return await inner(req, res, path); } catch (e) { if (!res.headersSent) send(res, 409, { message: e instanceof Error ? e.message : 'Could not save that.' }); return true; } };
   return { tori, routes, stop: () => clearInterval(timer) };
 }

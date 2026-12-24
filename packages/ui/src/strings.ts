@@ -759,7 +759,7 @@ export const EN = {
   chatSlashList: 'Commands',
   chatAgentMsg: '{{name}}, message {{n}} of {{m}}',
   chatDesktop: 'Open in Claude Desktop',
-  chatDesktopFail: 'Could not open Claude Desktop.',
+  chatDesktopOff: 'Claude Desktop opens a chat once its launch is turned on for this app.',
   chatSpawned: 'Sessions started',
   chatOpenSpawned: 'Open chat: {{repo}}',
   chatBack: 'Back',

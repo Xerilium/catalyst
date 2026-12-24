@@ -207,18 +207,19 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
     if (grew) bump((n) => n + 1);
   }, [rows.length, msgs.at(-1)?.text.length, ready]);
   // The first row that came while the owner read above: a New divider marks it until the feed is at its bottom again. @req FR:reactor/chat/read.new
-  const seenLast = useRef<string | undefined>(undefined);
+  const seenCount = useRef(0);
   const [firstNew, setFirstNew] = useState<string | null>(null);
   useEffect(() => {
-    if (stick.current) { seenLast.current = rows.at(-1)?.id; setFirstNew(null); return; }
-    setFirstNew((cur) => { if (cur) return cur; const i = rows.findIndex((r) => r.id === seenLast.current); return i >= 0 ? rows[i + 1]?.id ?? null : null; });
+    if (stick.current) { seenCount.current = rows.length; setFirstNew(null); return; }
+    // A streamed row changes its id when it ends, so the count of rows seen marks the line, not an id.
+    setFirstNew((cur) => cur ?? rows[seenCount.current]?.id ?? null);
   }, [rows]);
   const onScroll = () => {
     const el = feed.current;
     if (!el) return;
     const end = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
     stick.current = end;
-    if (end) { seenLast.current = rows.at(-1)?.id; setFirstNew(null); }
+    if (end) { seenCount.current = rows.length; setFirstNew(null); }
     setAtEnd(end);
     setScrolled(el.scrollTop > 4);
   };
@@ -357,8 +358,11 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
       {view && <span className="rx-kindpill">{view.kind === 'reactor' ? S.chatKindReactor : view.kind === 'repo' ? S.chatKindRepo : S.chatKindPr}</span>}
       <span className="rx-chatfill" />
       {dock && <Button size="small" appearance="subtle" className="rx-tbb" icon={<PanelLeft24Regular />} aria-label={dock.docked ? S.chatUndock : S.chatDock} title={dock.docked ? S.chatUndock : S.chatDock} aria-pressed={dock.docked} onClick={dock.flip} />}
-      <Button size="small" appearance="subtle" className="rx-tbb" icon={<Open24Regular />} aria-label={S.chatDesktop} title={S.chatDesktop} disabled={!view?.canDesktop}
-        onClick={() => { if (view) host.desktop(view.chatId).catch((e: unknown) => setFail({ text: e instanceof Error ? e.message : S.chatDesktopFail })); }} />
+      {/* The tip sits on a wrapper, since a disabled button gets no pointer events. An open that fails says nothing. @req FR:reactor/chat/tab.header.desktop */}
+      <span className="rx-desktopw" title={view?.canDesktop ? S.chatDesktop : S.chatDesktopOff}>
+        <Button size="small" appearance="subtle" className="rx-tbb" icon={<Open24Regular />} aria-label={S.chatDesktop} disabled={!view?.canDesktop}
+          onClick={() => { if (view) host.desktop(view.chatId).catch(() => undefined); }} />
+      </span>
       <Menu>
         <MenuTrigger disableButtonEnhancement><Button size="small" appearance="subtle" className="rx-tbb" icon={<MoreHorizontal24Regular />} aria-label={S.chatMenu} title={S.chatMenu} aria-haspopup="menu" disabled={!view} /></MenuTrigger>
         <MenuPopover><MenuList><MenuItem icon={<Delete16Regular />} onClick={() => setResetting(true)}>{S.chatReset}</MenuItem></MenuList></MenuPopover>
@@ -383,7 +387,6 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
         {view && !signedOut && (
           <div className="rx-chatlog" role="feed" aria-label={S.chatLog} aria-busy={turn || undefined} ref={feed} onScroll={onScroll} onKeyDown={onFeedKey}>
             {view.notice && <SysRow text={view.notice} icon="info" />}
-            {tori && host.tori && <ToriLive tori={host.tori} />}
             {empty && !shown && (
               <div className="rx-chatempty" data-state={offline ? 'offline' : 'ready'}>
                 {tori ? (
@@ -397,6 +400,7 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
                 <ul className="rx-chips">{chips.map((c) => <li key={c}><button type="button" className="rx-chip" onClick={() => { setText(c); box.current?.focus(); }}>{c}</button></li>)}</ul>
               </div>
             )}
+            {tori && host.tori && <ToriLive tori={host.tori} />}
             {rows.map((r, i) => (
               <Fragment key={r.id}>
               {firstNew === r.id && <div className="rx-newdiv" role="separator" data-testid="new-divider"><span>{S.chatNew}</span></div>}

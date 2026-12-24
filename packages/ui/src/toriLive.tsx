@@ -82,7 +82,8 @@ export function ToriFix({ tori }: { tori: ToriHost }) {
   const [fail, setFail] = useState('');
   useEffect(() => { void tori.status().then(setStatus, () => undefined); }, [tori]);
   if (!status) return null;
-  const flip = (on: boolean) => { setFail(''); tori.fix(on).then(setStatus, (e: unknown) => setFail(e instanceof Error ? e.message : t('chatToriFixFail'))); };
+  const flip = (on: boolean) => { setFail(''); // The answer of the save can lag the saved value, so the status is read again.
+    tori.fix(on).then(() => tori.status()).then(setStatus, (e: unknown) => setFail(e instanceof Error ? e.message : t('chatToriFixFail'))); };
   return (
     <div className="rx-tfix" data-testid="tori-fix">
       <Switch checked={status.fixing} label={S.chatToriFix} onChange={(_, d) => flip(d.checked)} />

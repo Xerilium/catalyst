@@ -364,7 +364,8 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     // Claude Desktop opens only on the explicit choice of the owner in the menu of the chat. @req FR:reactor/chat/open.@http.desktop
     // Tori files an anonymous issue in the Catalyst repo with the gh of the owner; the mock files none. @req FR:reactor/chat/tori.issue
     ...(mock ? {} : { issues: { create: async (repo: string, title: string, body: string) => { const r = await proc('gh', ['issue', 'create', '-R', repo, '--title', title, '--body', body], process.env); if (r.code !== 0) throw new Error(r.out.trim().split('\n').pop() || 'gh failed'); return { url: r.out.trim().split('\n').pop() ?? '' }; } } }),
-    desktop: async (runId) => { const r = await driver.desktop(runId); return r.ok ? { ok: true } : { ok: false, message: r.message }; },
+    // The launch of Claude Desktop is not proven, so the chat offers it only when the owner sets REACTOR_DESKTOP_OPEN=1. @req FR:reactor/chat/open.@http.desktop
+    ...(process.env.REACTOR_DESKTOP_OPEN === '1' ? { desktop: async (runId: string) => { const r = await driver.desktop(runId); return r.ok ? { ok: true as const } : { ok: false as const, message: r.message }; } } : {}),
     env: () => process.env,
     scripts: (cwd) => { try { return (JSON.parse(readFileSync(join(cwd, 'package.json'), 'utf8')) as { scripts?: Record<string, string> }).scripts ?? {}; } catch { return {}; } },
     git: { head: async (cwd) => (await gitOut(cwd, ['rev-parse', 'HEAD'])) || undefined, since: async (cwd, head) => (await gitOut(cwd, ['log', '--format=%h %s', `${head}..HEAD`])).split('\n').filter(Boolean).slice(0, 20) },

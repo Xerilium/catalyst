@@ -221,6 +221,14 @@ describe('chat panel', () => {
     await user.click(screen.getByRole('button', { name: 'Open in Claude Desktop' }));
     expect(r.host.desktop).toHaveBeenCalledWith('c1');
   });
+  // @req FR:reactor/chat/tab.header.desktop
+  it('disables Open in Claude Desktop with a tip and shows no error when the host does not offer it', async () => {
+    rig(base({ canDesktop: false }));
+    await feedOf();
+    const b = screen.getByRole('button', { name: 'Open in Claude Desktop' });
+    expect(b).toBeDisabled();
+    expect(b.closest('.rx-desktopw')).toHaveAttribute('title', expect.stringContaining('launch is turned on'));
+  });
   // @req FR:reactor/chat/tab.header
   // @req FR:reactor/chat/tab.header.click
   it('has a Close button in the header that closes the chat, and every control of the chat takes clicks in the drag region', async () => {
@@ -243,7 +251,7 @@ describe('chat panel', () => {
     expect(within(head).getByTestId('presence-icon')).toHaveAttribute('aria-label', 'Agent: Working · Reading FocusView.tsx');
     expect(head.querySelector('[role=status]')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Ask Tori about this chat' })).toBeNull();
-    for (const b of within(head).getAllByRole('button')) { expect(b.getAttribute('aria-label')).toBeTruthy(); expect(b.getAttribute('title')).toBe(b.getAttribute('aria-label')); }
+    for (const b of within(head).getAllByRole('button')) { expect(b.getAttribute('aria-label')).toBeTruthy(); expect((b.closest('.rx-desktopw') ?? b).getAttribute('title')).toBe(b.getAttribute('aria-label')); }
   });
   // @req FR:reactor/chat/tab.pr.top
   it('puts the header in the host element it is given, and nowhere else', async () => {
@@ -611,7 +619,8 @@ describe('chat panel', () => {
     const user = userEvent.setup();
     const { ToriFix } = await import('../src/toriLive');
     const status = { fixing: false, copy: 'Uses AI. At most 4 checks per hour.', offers: [], budget: { max: 4, used: 0, left: 4, day: { max: 24, used: 0 } } };
-    const tori = { status: vi.fn(async () => status), activity: vi.fn(async () => []), fix: vi.fn(async () => ({ ...status, fixing: true })), offer: vi.fn(), startAuto: vi.fn() };
+    let on = false;
+    const tori = { status: vi.fn(async () => ({ ...status, fixing: on })), activity: vi.fn(async () => []), fix: vi.fn(async (v: boolean) => { on = v; return { ...status, fixing: false }; }), offer: vi.fn(), startAuto: vi.fn() };
     render(<ToriFix tori={tori} />);
     const sw = await screen.findByRole('switch', { name: 'Let Tori fix problems' });
     expect(sw).not.toBeChecked();
@@ -631,7 +640,7 @@ describe('chat panel', () => {
     await r.push({ type: 'view', view: base({ messages: [{ id: 'a', role: 'agent', text: 'one' }, { id: 'b', role: 'agent', text: 'two' }, { id: 'c', role: 'agent', text: 'three' }] }) });
     const div = await screen.findByTestId('new-divider');
     expect(div).toHaveTextContent('New');
-    expect(div.nextElementSibling).toHaveTextContent('three');
+    await waitFor(() => expect(screen.getByTestId('new-divider').nextElementSibling).toHaveTextContent('three'));
     feed.scrollTop = 800;
     act(() => { feed.dispatchEvent(new Event('scroll')); });
     await waitFor(() => expect(screen.queryByTestId('new-divider')).toBeNull());
