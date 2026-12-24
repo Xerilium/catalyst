@@ -82,6 +82,19 @@ export const loginOf = (a: Node | null | undefined): string => {
   const l = String(a?.login ?? '');
   return l && a?.__typename === 'Bot' && !/\[bot\]$/i.test(l) ? `${l}[bot]` : l;
 };
+/** The most text kept of what no rule reads: a review, and a thread that is resolved or outdated. @req FR:reactor/queue-feed/NFR:perf.facts */
+const CAP = 500;
+/** The most text kept of a comment in a resolved or outdated thread: no rule reads it, so it stays a short note. */
+const SPENT = 200;
+const cap = (t: string, n = CAP): string => (t.length > n ? t.slice(0, n) : t);
+/** Facts saved by an older run, cut to the same cap, so the first save after an upgrade is small. */
+export function trimFacts(f: QueueFacts): QueueFacts {
+  return {
+    ...f,
+    reviews: f.reviews.map((r) => (r.body && r.body.length > CAP ? { ...r, body: cap(r.body) } : r)),
+    ...(f.threads ? { threads: f.threads.map((t) => (t.resolved || t.outdated) ? { ...t, lastBody: cap(t.lastBody, SPENT), ...(t.comments ? { comments: t.comments.map((c) => ({ ...c, body: cap(c.body, SPENT) })) } : {}) } : t) } : {}),
+  };
+}
 const comment = (c: Node): PrComment => ({ author: loginOf(c.author), body: c.body ?? '', url: c.url, at: c.createdAt });
 
 /** When the WIP label was last added, from the label events of a PR node. */
@@ -98,7 +111,8 @@ const wipAtOf = (n: Node): { wipAt?: string } => {
  */
 export function factsOf(n: Node): QueueFacts {
   const threads: PrThread[] = nodes(n.reviewThreads).map((t) => {
-    const cs = nodes(t.comments).map(comment);
+    const spent = !!t.isResolved || !!t.isOutdated;
+    const cs = nodes(t.comments).map(comment).map((c) => (spent ? { ...c, body: cap(c.body, SPENT) } : c));
     const last = cs[cs.length - 1];
     return { resolved: !!t.isResolved, ...(t.isOutdated ? { outdated: true } : {}), lastAuthor: last?.author ?? '', lastBody: last?.body ?? '', url: last?.url, comments: cs };
   });
@@ -109,7 +123,7 @@ export function factsOf(n: Node): QueueFacts {
     labels: nodes(n.labels).map((l) => l.name), labelColors: Object.fromEntries(nodes(n.labels).filter((l) => l.color).map((l) => [l.name, l.color as string])), assignees: nodes(n.assignees).map((a) => a.login),
     requested: nodes(n.reviewRequests).flatMap((r) => (r.requestedReviewer?.login ? [r.requestedReviewer.login] : [])),
     ...(pending ? { pendingReview: { url: pending.url ?? n.url, body: pending.body ?? '', comments: nodes(pending.comments).map((c) => ({ path: c.path, body: c.body })) } } : {}),
-    reviews: nodes(n.reviews).filter((r) => r.state !== 'PENDING').map((r) => ({ author: loginOf(r.author), state: r.state, body: r.body ?? '', commitOid: r.commit?.oid })),
+    reviews: nodes(n.reviews).filter((r) => r.state !== 'PENDING').map((r) => ({ author: loginOf(r.author), state: r.state, body: cap(r.body ?? ''), commitOid: r.commit?.oid })),
     ...(n.milestone ? { milestone: { name: n.milestone.title, ...(n.milestone.dueOn ? { dueOn: n.milestone.dueOn } : {}), ...(n.milestone.closed ? { closed: true } : {}) } } : {}),
     ...wipAtOf(n),
     ...(n.reviewDecision ? { reviewDecision: String(n.reviewDecision) } : {}),
@@ -475,7 +489,7 @@ export class GitHub {
       ...f, draft: !!pr.draft, headOid: pr.head?.sha ?? '',
       requested: ((pr.requested_reviewers ?? []) as Node[]).map((r) => r.login),
       mergeable: pr.mergeable === true ? 'MERGEABLE' : pr.mergeable === false ? 'CONFLICTING' : 'UNKNOWN',
-      reviews: reviews.filter((r) => r.state !== 'PENDING').map((r) => ({ author: r.user?.login ?? '', state: r.state, body: r.body ?? '', commitOid: r.commit_id })),
+      reviews: reviews.filter((r) => r.state !== 'PENDING').map((r) => ({ author: r.user?.login ?? '', state: r.state, body: cap(r.body ?? ''), commitOid: r.commit_id })),
     };
   }
 

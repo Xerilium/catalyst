@@ -1,7 +1,7 @@
 /**
  * The per-repo read: which repos are due, a free 304 check first, one batched summary per group of repos, and full facts only for PRs that changed.
  */
-import { GitHub, RateLimitError, UNKNOWN_CI, pool, searchPlan, type RateBudget, type ReadScope, type SummaryNode } from './github';
+import { GitHub, RateLimitError, UNKNOWN_CI, pool, searchPlan, trimFacts, type RateBudget, type ReadScope, type SummaryNode } from './github';
 import { repoExcluded } from './exclude';
 import type { PollView, PrCheck, QueueFacts, ReadStep } from './schema';
 
@@ -232,7 +232,7 @@ export class Poller {
   restore(s: unknown, now: number): void {
     const o = s as Partial<PollState> | null;
     if (!o || o.v !== 1) return;
-    for (const e of Array.isArray(o.prs) ? o.prs : []) if (e && typeof e.repo === 'string' && typeof e.meta === 'string' && e.facts && typeof e.facts.url === 'string') this.prs.set(lc(e.facts.url), { repo: lc(e.repo), meta: e.meta, ci: String(e.ci ?? ''), facts: e.facts, seenAt: Number(e.seenAt) || now, checked: e.checked === true });
+    for (const e of Array.isArray(o.prs) ? o.prs : []) if (e && typeof e.repo === 'string' && typeof e.meta === 'string' && e.facts && typeof e.facts.url === 'string') this.prs.set(lc(e.facts.url), { repo: lc(e.repo), meta: e.meta, ci: String(e.ci ?? ''), facts: trimFacts(e.facts), seenAt: Number(e.seenAt) || now, checked: e.checked === true });
     const repos = (Array.isArray(o.repos) ? o.repos : []).filter((r) => r && typeof r.name === 'string' && Number.isFinite(r.nextAt)).sort((a, b) => a.nextAt - b.nextAt);
     const overdue = repos.filter((r) => r.nextAt <= now).length;
     let i = 0;
