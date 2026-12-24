@@ -1,7 +1,7 @@
 /**
  * The sweep driver: it looks for pending work, asks the governor, and runs each item through an executor. Every edge is injected.
  */
-import { buildQueueSnapshot } from './view';
+import { FIX, EXPIRED_ERROR, SIGNIN_ERROR, blockOf, buildQueueSnapshot, capacityOf, failedChecks, idleOf, signInOf } from './view';
 import { configNote, isOn, localTimeoutMs, maxRetries, serverPattern, timeoutMs, type ConfigChange } from './config';
 export { configNote, isOn, localTimeoutMs, maxRetries, serverPattern, timeoutMs, type ConfigChange };
 import { NETWORK_ERROR, RECHECK_MS, causeCode, causeLook, causeReason } from './causes';
@@ -41,7 +41,7 @@ import { prLabel, repoLabel } from '@xerilium/catalyst-queue/settings';
 import type { RuntimeChange } from '@xerilium/catalyst-queue/poll';
 import { cloudMax as cloudLimit } from './executor-cloud';
 import { cloudRoot, defaultCloudDir } from './cloud-dir';
-import { isActive, isFailed, type HistoryEntry, type AiActions, type Cleanup, type DriverState, type DriverView, type Hold, type Note, type Notice, type NoticeDetail, type FlyoutData, type LiveServerRow, type Idle, CAPACITY_SCOPES, type CapacityBox, type PausedBy, type Prompt, type Server, type Session, type Workspace, type Run, type RunKind, type RunStatus, type StopReport, type StopResult, type Usage, type CacheStat, runFacts } from './types';
+import { isActive, isFailed, type HistoryEntry, type AiActions, type Cleanup, type DriverState, type DriverView, type Hold, type Note, type Notice, type NoticeDetail, type FlyoutData, type LiveServerRow, type Idle, type PausedBy, type Prompt, type Server, type Session, type Workspace, type Run, type RunKind, type RunStatus, type StopReport, type StopResult, type Usage, type CacheStat, runFacts } from './types';
 import type { RunHandle } from './runner';
 import { worktreeCapGB } from './worktree';
 
@@ -366,8 +366,6 @@ const BOT_POLL_MS = 60_000;
 const RESOLVE_REST_MS = 30 * 60_000;
 /** The question a resolve session leaves for the owner. @req FR:reactor/sweep-driver/decision.rebase.ask */
 
-/** The words of the first fix, by check. @req FR:reactor/sweep-driver/ai.view.reason */
-const FIX: Partial<Record<Preflight['checks'][number]['id'], string>> = { claude: 'Install Claude Code', auth: 'Sign in to Claude Code', limits: 'Fix the Auto-sweep limits', cloud: 'Set up cloud runs' };
 
 /**
  * The outcome of a notice if its cause clears with no hint from the owner.
@@ -384,12 +382,7 @@ export function outcomeOf(n: Pick<Notice, 'id'>, checks: string[], prompts: Read
   return OUTCOME.other;
 }
 
-/** The error of an AI test that is about the sign-in, and the part of it that says it ran out. @req FR:reactor/sweep-driver/signin.notice */
-const SIGNIN_ERROR = /not (logged|signed) in|\/login|oauth|session expired|token (has )?expired|could not be refreshed|unauthorized|authentication/i;
-const EXPIRED_ERROR = /expired|could not be refreshed/i;
 
-/** The required checks that failed and block runs. */
-const failedChecks = (p: Preflight | undefined) => (p && !p.ok ? p.checks.filter((c) => !c.ok && !c.optional && c.id in FIX) : []);
 
 /**
  * Whether the board may offer AI actions: when every required check passes and a test or a real run proved they work, whatever Auto-sweep says.
@@ -665,7 +658,7 @@ export function createDriver(d: DriverDeps): Driver {
       nav: navFromItems(),
       sweepRun: sweepRunOf(),
       sweep: { state: !enabled() ? 'disabled' : paused ? 'paused' : 'running', intervalMs: autoMs(d.values()), ...(d.auto?.nextAt ? { nextAt: new Date(Math.max(d.auto.nextAt(), clock.now())).toISOString() } : {}) },
-      ...idleOf(),
+      ...idleOf({ d, clock, get paused() { return paused; }, autoItems }),
     };
   };
   // A click that takes time counts as quick work while it runs. @req FR:reactor/sweep-driver/flyout.quick
@@ -704,41 +697,8 @@ export function createDriver(d: DriverDeps): Driver {
     const status = sweepText();
     return { ...p, drainMin: drainNow(), running: p.running || sweeping, ...(status ? { status } : {}), ...(s?.last ? { last: s.last } : {}) };
   };
-  /** The kind of sign-in problem while Claude Code is not signed in. @req FR:reactor/sweep-driver/signin.kind */
-  const signInOf = (checks: ReturnType<typeof failing>, ai: string | undefined): { signIn?: 'expired' | 'none'; signingIn?: boolean } => {
-    const auth = checks.find((c) => c.id === 'auth');
-    const aiAuth = !auth && !!ai && (SIGNIN_ERROR.test(ai) || /sign in to claude/i.test(ai));
-    if (!auth && !aiAuth) return {};
-    const kind = auth?.signIn ?? (EXPIRED_ERROR.test(ai ?? '') || d.verifier?.everProven?.() ? 'expired' : 'none');
-    return { signIn: kind, ...(d.signingIn?.() ? { signingIn: true } : {}) };
-  };
-  /** The setup problem that holds AI actions: `full` holds all of them, `partial` only a place (cloud), and local runs go on. Sign-in has `signIn`. @req FR:reactor/sweep-driver/view.block */
-  const blockOf = (checks: ReturnType<typeof failing>, ai: string | undefined): DriverView['block'] => {
-    const setup = checks.filter((c) => c.id !== 'auth');
-    if (setup.length) return { kind: 'setup', level: 'full', check: setup[0]!.id, label: FIX[setup[0]!.id] ?? 'Fix the setup', fix: setup.map((c) => c.reason).join(' ') };
-    if (ai && !signInOf(checks, ai).signIn) return { kind: 'setup', level: 'full', check: 'ai', label: 'Fix the AI test', fix: ai };
-    const optional = (d.check?.()?.checks ?? []).filter((c) => !c.ok && c.optional && c.id !== 'auth');
-    return optional.length ? { kind: 'setup', level: 'partial', check: optional[0]!.id, label: FIX[optional[0]!.id] ?? 'Fix the setup', fix: optional.map((c) => c.reason).join(' ') } : undefined;
-  };
   /** The AI actions that wait while Auto-sweep is off and Claude Code is not signed in. @req FR:reactor/sweep-driver/view.aiqueued */
   const aiQueuedN = (): number => d.dispatcher.list().filter((r) => r.status === 'queued').length;
-  const idleOf = (): { idle: Idle } | Record<string, never> => {
-    if (!isOn(d.values()) || paused || d.registry.active().length) return {};
-    const queued = d.dispatcher.list().filter((r) => r.status === 'queued').length + autoItems().length;
-    const when = (ms: number) => new Date(ms).toLocaleString([], { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
-    const nextAt = d.auto?.nextAt?.();
-    const park = d.auto?.parked?.().map((p) => Date.parse(p.retryAt)).filter((t) => Number.isFinite(t) && t > clock.now()).sort((a, b) => a - b)[0];
-    const check = nextAt !== undefined ? { nextCheckAt: new Date(Math.max(nextAt, clock.now())).toISOString() } : {};
-    const sweep = park !== undefined ? { nextSweepAt: new Date(park).toISOString() } : {};
-    if (queued) return { idle: { why: 'queued', queued, text: `${queued} ${queued === 1 ? 'action is' : 'actions are'} queued and none runs yet.${nextAt !== undefined ? ` Next check ${when(Math.max(nextAt, clock.now()))}.` : ''}`, ...check, ...sweep } };
-    return { idle: { why: 'nothing', queued: 0, text: `Nothing to sweep.${nextAt !== undefined ? ` Next check ${when(Math.max(nextAt, clock.now()))}.` : ''}${park !== undefined ? ` A parked PR may run again ${when(park)}.` : ''}`, ...check, ...sweep } };
-  };
-  /** The four capacity boxes, each with a value for every scope. @req FR:reactor/sweep-driver/monitor.scope */
-  const capacityOf = (f: FlyoutData): NonNullable<DriverView['scoped']> => {
-    const box = (id: CapacityBox['id'], x: { reactor: number; outside: number; limit: number }): CapacityBox => ({ id, limit: x.limit, reactor: x.reactor, outside: x.outside, system: Math.round((x.reactor + x.outside) * 10) / 10 });
-    const mm = d.machine?.() ?? { cores: Math.max(1, cpus().length), memMB: totalmem() / 1048576 };
-    return { scopes: CAPACITY_SCOPES, default: 'hybrid', totals: { cores: mm.cores, memMB: Math.round(mm.memMB) }, boxes: [box('sessions', f.sessions), box('servers', f.servers), box('cpu', f.cpu), box('mem', f.mem)] };
-  };
   const enabled = () => isOn(d.values());
   const blocked = () => d.blocked?.();
   // A failed required check holds runs, so none starts only to fail. @req FR:reactor/sweep-driver/switch.state.check
@@ -1934,7 +1894,7 @@ export function createDriver(d: DriverDeps): Driver {
       const lock = blocked();
       const checks = failing();
       const ai = unproved();
-      const block = blockOf(checks, ai);
+      const block = blockOf(d, checks, ai);
       const quota = d.quota?.();
       const gh = d.github?.();
       const hold: Hold = stopped ? 'stop' : lock ? 'lock' : checks.length || ai ? 'check' : holding() ? 'cause' : 'load';
@@ -2003,7 +1963,7 @@ export function createDriver(d: DriverDeps): Driver {
       const verify = d.verifier?.view();
       const fly = flyoutData();
       const holdCause = netDown() ? { code: 'network' as const, text: 'No network. Reactor retries when it is back.' } : sys && holding() ? { code: sys.code ?? 'other' as const, text: sys.reason } : undefined;
-      return { ...(holdCause ? { holdCause } : {}), flyout: fly, scoped: capacityOf(fly), ...(saving ? { stopping: { left: saving.filter((e) => entries.get(e.runId) === e).length } } : {}), enabled: on, state: s, ...(quitView ? { quit: quitView } : {}), ...(d.board || d.auto ? { queue: queueNow() } : {}), ...(draining ? { draining: { left: d.registry.active().filter((r) => r.backend !== 'cloud').length } } : {}), ...(block ? { block } : {}), cloudDir: { path: cloudRoot(d.values()), default: defaultCloudDir(), custom: cloudRoot(d.values()) !== defaultCloudDir() }, ...(quota ? { quota: { ...quota, severity: quota.severity ?? 'warn' } } : {}), ...(gh ? { github: gh } : {}), ...(!on && !!signInOf(checks, ai ?? (sysSign ? sys!.reason : undefined)).signIn && aiQueuedN() ? { aiQueued: aiQueuedN() } : {}), ...signInOf(checks, ai ?? (sysSign ? sys!.reason : undefined)), ...(s === 'waiting' ? { hold, ...(held ? { reason: held } : {}) } : s === 'paused' ? { pausedBy: by, ...(why ? { reason: why, ...(trip ? { trip } : {}) } : {}) } : {}), capacity: d.governor.capacity(usage()), aiActions: aiActionsOf(d.check?.(), d.verifier?.proof()), ...(verify ? { verify } : {}), ...(cleaned.length ? { cleaned: cleaned.map((c) => ({ ...c, when: whenOf(c.at) })) } : {}), ...(cause ? { cause, causes } : {}), history: d.governor.history(), events: d.governor.events(), ...(notices.length ? { notices } : {}), ...(resolved.length ? { resolved } : {}), ...(blockedBy ? { blocked: { reason: blockedBy, ...(blockedNotice ? { notice: blockedNotice } : {}) } } : {}), ...(prompts.size ? { prompts: [...prompts.values()] } : {}), ...(notes.length ? { notes: notes.map((n) => ({ ...n, when: whenOf(n.at) })) } : {}), ...(waitingAuto() ? { autoWaiting: waitingAuto() } : {}), ...(parked.length ? { parked } : {}), ...agentView(), ...sessionsView() };
+      return { ...(holdCause ? { holdCause } : {}), flyout: fly, scoped: capacityOf(d, fly), ...(saving ? { stopping: { left: saving.filter((e) => entries.get(e.runId) === e).length } } : {}), enabled: on, state: s, ...(quitView ? { quit: quitView } : {}), ...(d.board || d.auto ? { queue: queueNow() } : {}), ...(draining ? { draining: { left: d.registry.active().filter((r) => r.backend !== 'cloud').length } } : {}), ...(block ? { block } : {}), cloudDir: { path: cloudRoot(d.values()), default: defaultCloudDir(), custom: cloudRoot(d.values()) !== defaultCloudDir() }, ...(quota ? { quota: { ...quota, severity: quota.severity ?? 'warn' } } : {}), ...(gh ? { github: gh } : {}), ...(!on && !!signInOf(d, checks, ai ?? (sysSign ? sys!.reason : undefined)).signIn && aiQueuedN() ? { aiQueued: aiQueuedN() } : {}), ...signInOf(d, checks, ai ?? (sysSign ? sys!.reason : undefined)), ...(s === 'waiting' ? { hold, ...(held ? { reason: held } : {}) } : s === 'paused' ? { pausedBy: by, ...(why ? { reason: why, ...(trip ? { trip } : {}) } : {}) } : {}), capacity: d.governor.capacity(usage()), aiActions: aiActionsOf(d.check?.(), d.verifier?.proof()), ...(verify ? { verify } : {}), ...(cleaned.length ? { cleaned: cleaned.map((c) => ({ ...c, when: whenOf(c.at) })) } : {}), ...(cause ? { cause, causes } : {}), history: d.governor.history(), events: d.governor.events(), ...(notices.length ? { notices } : {}), ...(resolved.length ? { resolved } : {}), ...(blockedBy ? { blocked: { reason: blockedBy, ...(blockedNotice ? { notice: blockedNotice } : {}) } } : {}), ...(prompts.size ? { prompts: [...prompts.values()] } : {}), ...(notes.length ? { notes: notes.map((n) => ({ ...n, when: whenOf(n.at) })) } : {}), ...(waitingAuto() ? { autoWaiting: waitingAuto() } : {}), ...(parked.length ? { parked } : {}), ...agentView(), ...sessionsView() };
     },
     note: addNote,
     record,

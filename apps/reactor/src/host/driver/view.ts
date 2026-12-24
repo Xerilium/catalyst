@@ -9,6 +9,11 @@ import type { Work } from './executor';
 import type { Clock, DriverDeps } from './driver';
 import type { QueueItem, QueueSnapshot } from './types';
 import { queueTotals } from './totals';
+import { prLabel } from '@xerilium/catalyst-queue/settings';
+import { cpus, totalmem } from 'node:os';
+import { isOn } from './config';
+import type { Preflight } from './preflight';
+import { CAPACITY_SCOPES, type CapacityBox, type DriverView, type FlyoutData, type Idle } from './types';
 
 /** What the queue view reads from the driver, as of one call. */
 export interface QueueFacts {
@@ -136,3 +141,51 @@ export function buildQueueSnapshot(f: QueueFacts): QueueSnapshot {
       sweepActive,
     };
 }
+
+/** The words of the first fix, by check. @req FR:reactor/sweep-driver/ai.view.reason */
+export const FIX: Partial<Record<Preflight['checks'][number]['id'], string>> = { claude: 'Install Claude Code', auth: 'Sign in to Claude Code', limits: 'Fix the Auto-sweep limits', cloud: 'Set up cloud runs' };
+
+/** The error of an AI test that is about the sign-in, and the part of it that says it ran out. @req FR:reactor/sweep-driver/signin.notice */
+export const SIGNIN_ERROR = /not (logged|signed) in|\/login|oauth|session expired|token (has )?expired|could not be refreshed|unauthorized|authentication/i;
+export const EXPIRED_ERROR = /expired|could not be refreshed/i;
+
+/** The required checks that failed and block runs. */
+export const failedChecks = (p: Preflight | undefined) => (p && !p.ok ? p.checks.filter((c) => !c.ok && !c.optional && c.id in FIX) : []);
+
+/** The kind of sign-in problem while Claude Code is not signed in. @req FR:reactor/sweep-driver/signin.kind */
+export const signInOf = (d: DriverDeps, checks: ReturnType<typeof failedChecks>, ai: string | undefined): { signIn?: 'expired' | 'none'; signingIn?: boolean } => {
+  const auth = checks.find((c) => c.id === 'auth');
+  const aiAuth = !auth && !!ai && (SIGNIN_ERROR.test(ai) || /sign in to claude/i.test(ai));
+  if (!auth && !aiAuth) return {};
+  const kind = auth?.signIn ?? (EXPIRED_ERROR.test(ai ?? '') || d.verifier?.everProven?.() ? 'expired' : 'none');
+  return { signIn: kind, ...(d.signingIn?.() ? { signingIn: true } : {}) };
+};
+
+/** The setup problem that holds AI actions: `full` holds all of them, `partial` only a place (cloud), and local runs go on. Sign-in has `signIn`. @req FR:reactor/sweep-driver/view.block */
+export const blockOf = (d: DriverDeps, checks: ReturnType<typeof failedChecks>, ai: string | undefined): DriverView['block'] => {
+  const setup = checks.filter((c) => c.id !== 'auth');
+  if (setup.length) return { kind: 'setup', level: 'full', check: setup[0]!.id, label: FIX[setup[0]!.id] ?? 'Fix the setup', fix: setup.map((c) => c.reason).join(' ') };
+  if (ai && !signInOf(d, checks, ai).signIn) return { kind: 'setup', level: 'full', check: 'ai', label: 'Fix the AI test', fix: ai };
+  const optional = (d.check?.()?.checks ?? []).filter((c) => !c.ok && c.optional && c.id !== 'auth');
+  return optional.length ? { kind: 'setup', level: 'partial', check: optional[0]!.id, label: FIX[optional[0]!.id] ?? 'Fix the setup', fix: optional.map((c) => c.reason).join(' ') } : undefined;
+};
+
+export const idleOf = (f: { d: DriverDeps; clock: Pick<Clock, 'now'>; paused: boolean; autoItems: () => Work[] }): { idle: Idle } | Record<string, never> => {
+  const { d, clock, paused, autoItems } = f;
+  if (!isOn(d.values()) || paused || d.registry.active().length) return {};
+  const queued = d.dispatcher.list().filter((r) => r.status === 'queued').length + autoItems().length;
+  const when = (ms: number) => new Date(ms).toLocaleString([], { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
+  const nextAt = d.auto?.nextAt?.();
+  const park = d.auto?.parked?.().map((p) => Date.parse(p.retryAt)).filter((t) => Number.isFinite(t) && t > clock.now()).sort((a, b) => a - b)[0];
+  const check = nextAt !== undefined ? { nextCheckAt: new Date(Math.max(nextAt, clock.now())).toISOString() } : {};
+  const sweep = park !== undefined ? { nextSweepAt: new Date(park).toISOString() } : {};
+  if (queued) return { idle: { why: 'queued', queued, text: `${queued} ${queued === 1 ? 'action is' : 'actions are'} queued and none runs yet.${nextAt !== undefined ? ` Next check ${when(Math.max(nextAt, clock.now()))}.` : ''}`, ...check, ...sweep } };
+  return { idle: { why: 'nothing', queued: 0, text: `Nothing to sweep.${nextAt !== undefined ? ` Next check ${when(Math.max(nextAt, clock.now()))}.` : ''}${park !== undefined ? ` A parked PR may run again ${when(park)}.` : ''}`, ...check, ...sweep } };
+};
+
+/** The four capacity boxes, each with a value for every scope. @req FR:reactor/sweep-driver/monitor.scope */
+export const capacityOf = (d: DriverDeps, f: FlyoutData): NonNullable<DriverView['scoped']> => {
+  const box = (id: CapacityBox['id'], x: { reactor: number; outside: number; limit: number }): CapacityBox => ({ id, limit: x.limit, reactor: x.reactor, outside: x.outside, system: Math.round((x.reactor + x.outside) * 10) / 10 });
+  const mm = d.machine?.() ?? { cores: Math.max(1, cpus().length), memMB: totalmem() / 1048576 };
+  return { scopes: CAPACITY_SCOPES, default: 'hybrid', totals: { cores: mm.cores, memMB: Math.round(mm.memMB) }, boxes: [box('sessions', f.sessions), box('servers', f.servers), box('cpu', f.cpu), box('mem', f.mem)] };
+};
