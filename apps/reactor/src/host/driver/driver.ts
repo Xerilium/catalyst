@@ -201,6 +201,8 @@ export interface Driver {
   stopServer(pid: number): Promise<{ ok: boolean; reason?: string }>;
   /** Marks a click that takes time as running until the returned function is called. @req FR:reactor/sweep-driver/flyout.quick */
   quick(): () => void;
+  /** Calls `fn` after each pass of the sweep: the worklist fill of Auto-sweep, and a manual sweep. @req FR:reactor/tori/run.sweep */
+  onPass(fn: () => void | Promise<void>): void;
   /** Reads every repo and runs a look now; false while Auto-sweep is off or paused. @req FR:reactor/sweep-driver/sweep.now */
   sweepNow(): Promise<boolean>;
   /** Pauses and ends the sweep step; running work finishes and nothing is lost. @req FR:reactor/sweep-driver/stop.finish */
@@ -1760,10 +1762,12 @@ export function createDriver(d: DriverDeps): Driver {
     return new Set((d.board?.()?.rows ?? []).filter((r) => r.detail?.assignee).map((r) => `${r.repo}#${r.number}`.toLowerCase()));
   }
   let filledAt = -Infinity;
+  let passFn: (() => void | Promise<void>) | undefined;
+  const passed = () => { try { void Promise.resolve(passFn?.()).catch(() => undefined); } catch { /* a watcher never stops the sweep */ } };
   const look = async () => {
     await watchBots();
     // A PR the sweep acts on starts when a place is free, not at the next timed look: the worklist fills from the board each minute. @req FR:reactor/sweep-driver/auto.idle.never
-    if (d.auto?.fill && enabled() && !paused && !draining && !holding() && clock.now() - filledAt >= 60_000 && inflight.size < (d.governor.capacity(usage()).meters.find((m) => m.kind === 'sessions')?.limit ?? Infinity) && !d.auto.pending().length) { filledAt = clock.now(); await d.auto.fill().catch(() => undefined); }
+    if (d.auto?.fill && enabled() && !paused && !draining && !holding() && clock.now() - filledAt >= 60_000 && inflight.size < (d.governor.capacity(usage()).meters.find((m) => m.kind === 'sessions')?.limit ?? Infinity) && !d.auto.pending().length) { filledAt = clock.now(); await d.auto.fill().catch(() => undefined); passed(); }
     // The brief of the next three Focus cards is asked once, never for the whole board. @req FR:reactor/sweep-driver/brief.lazy
     if (d.briefs && !paused && enabled()) await d.briefs.run().catch(() => undefined);
     // A hold ends on evidence: a run that passes, or the end of the wait with nothing queued to prove it, so the notice never outlives its cause. @req FR:reactor/sweep-driver/breaker.clear
@@ -2302,6 +2306,7 @@ export function createDriver(d: DriverDeps): Driver {
       emit();
       api.poke();
     },
+    onPass(fn) { passFn = fn; },
     async sweepNow() {
       if (!enabled() || paused || draining) return false;
       // The sweep shows as running from the click, and the answer does not wait for it. @req FR:reactor/sweep-driver/sweep.state
@@ -2318,6 +2323,7 @@ export function createDriver(d: DriverDeps): Driver {
           if (!live()) return;
           sweepPhase = { kind: 'find', text: 'Finding new work…' }; emit();
           await d.auto?.runNow?.();
+          passed();
           if (!live()) return;
           override = { left: pending().length, at: clock.now() };
           const last = d.auto?.sweep?.().last;

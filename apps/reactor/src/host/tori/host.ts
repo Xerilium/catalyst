@@ -28,7 +28,6 @@ export interface ToriHostDeps {
   notify: (n: { fingerprint: string; text: string; key?: string; tried?: string }) => void;
 }
 
-const MIN = 60_000;
 
 /** The detector input from the driver. */
 export function snapshotOf(driver: Driver, now: number): DetectInput {
@@ -83,8 +82,8 @@ export function createToriHost(d: ToriHostDeps): { tori: Tori; routes: { handle(
     ask: async (b) => callsOf(await d.complete(PROMPT(b), b.model)),
     tools, notify: d.notify, log: d.log,
   });
-  const timer = setInterval(() => { void tori.tick().catch((e) => d.log('driver.failure', { error: e instanceof Error ? e.message : String(e) })); }, MIN / 2);
-  timer.unref?.();
+  // Tori checks on each pass of the sweep, never on a timer of her own. @req FR:reactor/tori/run.sweep
+  d.driver.onPass(() => tori.tick().catch((e) => d.log('driver.failure', { error: e instanceof Error ? e.message : String(e) })));
   const send = (res: ServerResponse, status: number, body: unknown) => { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(body)); };
   const routes = {
     async handle(req: IncomingMessage, res: ServerResponse, path: string): Promise<boolean> {
@@ -121,5 +120,5 @@ export function createToriHost(d: ToriHostDeps): { tori: Tori; routes: { handle(
   // A save that fails answers a plain sentence; it never ends the host.
   const inner = routes.handle.bind(routes);
   routes.handle = async (req, res, path) => { try { return await inner(req, res, path); } catch (e) { if (!res.headersSent) send(res, 409, { message: e instanceof Error ? e.message : 'Could not save that.' }); return true; } };
-  return { tori, routes, stop: () => clearInterval(timer) };
+  return { tori, routes, stop: () => { d.driver.onPass(() => undefined); } };
 }

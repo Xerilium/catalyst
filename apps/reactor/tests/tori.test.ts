@@ -78,7 +78,7 @@ describe('Tori with Auto-sweep off, and with fixing off', () => {
     const r = rig({ fix: '' });
     await r.tori.tick();
     expect(r.asked).toHaveLength(0);
-    expect(r.tori.status()).toMatchObject({ fixing: false, offer: { text: expect.stringMatching(/Uses AI\. At most 4 checks per hour/) }, copy: 'Uses AI. At most 4 checks per hour.' });
+    expect(r.tori.status()).toMatchObject({ fixing: false, offer: { text: expect.stringMatching(/Uses AI, only while a sweep runs\. At most 4 checks per hour/) }, copy: 'Uses AI, only while a sweep runs. At most 4 checks per hour.' });
   });
   // @req FR:reactor/tori/run.offer
   it('remembers Not now, and turns the setting on for Turn on', async () => {

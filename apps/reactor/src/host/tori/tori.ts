@@ -115,7 +115,7 @@ export function createTori(d: ToriDeps) {
     status() {
       const max = maxTurns();
       const c = capped();
-      return { active: d.active(), fixing: fixing(), working: api.fixing(), findings: open.map((f) => ({ ...f })), budget: { max, used: usedNow(), left: Math.max(0, max - usedNow()), day: { max: maxDay(), used: usedDay() } }, turns24h: usedDay(), ...(c ? { capped: c } : {}), ...(!fixing() && s.offer !== 'declined' ? { offer: { text: `Want me to watch for stuck PRs and fix them? Uses AI. At most ${max} checks per hour.` } } : {}), copy: `Uses AI. At most ${max} checks per hour.`, offers: open.filter((f) => f.kind === 'auto-off').map((f) => ({ id: 'start-auto', text: f.evidence[0] ?? '' })), ...(checkedAt !== undefined ? { checkedAt: iso(checkedAt) } : {}) };
+      return { active: d.active(), fixing: fixing(), working: api.fixing(), findings: open.map((f) => ({ ...f })), budget: { max, used: usedNow(), left: Math.max(0, max - usedNow()), day: { max: maxDay(), used: usedDay() } }, turns24h: usedDay(), ...(c ? { capped: c } : {}), ...(!fixing() && s.offer !== 'declined' ? { offer: { text: `Want me to watch for stuck PRs and fix them? Uses AI, only while a sweep runs. At most ${max} checks per hour.` } } : {}), copy: `Uses AI, only while a sweep runs. At most ${max} checks per hour.`, offers: open.filter((f) => f.kind === 'auto-off').map((f) => ({ id: 'start-auto', text: f.evidence[0] ?? '' })), ...(checkedAt !== undefined ? { checkedAt: iso(checkedAt) } : {}) };
     },
     /** The PRs Tori works on now, for the cause line of a row. @req FR:reactor/tori/rows.cause */
     fixing(): Record<string, { state: 'fixing' | 'watching'; since: string; what: string }> {

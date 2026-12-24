@@ -2144,6 +2144,23 @@ describe('flyout lists and the sweep now', () => {
     driver.pause();
     expect(await driver.sweepNow()).toBe(false);
   });
+  // @req FR:reactor/tori/run.sweep
+  it('tells its watcher after each sweep pass, and after none while the sweep is off or paused', async () => {
+    const r = rig();
+    let passes = 0;
+    const auto = { pending: () => [], started: () => undefined, ended: () => undefined, handled: () => 0, runNow: async () => [], fill: async () => undefined };
+    const driver = build(r, { readBoard: async () => undefined, auto }, { 'queue.agent.auto': 'true' });
+    driver.onPass(() => { passes++; });
+    await driver.sweepNow();
+    await flush();
+    expect(passes).toBeGreaterThanOrEqual(1);
+    const seen = passes;
+    driver.pause();
+    await driver.sweepNow();
+    await driver.tick();
+    await flush();
+    expect(passes).toBe(seen);
+  });
   // @req FR:reactor/sweep-driver/sweep.status
   it('says the step of the sweep: reading, finding, found, then the queue run, and ends it when the queue is done', async () => {
     const r = rig();

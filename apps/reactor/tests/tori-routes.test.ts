@@ -2,11 +2,12 @@ import { mkdtempSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createToriHost } from '../src/host/tori/host';
 import type { Driver } from '../src/host/driver/driver';
 
-const driver = { view: () => ({ queue: { items: [], counts: { running: 0, worklist: 0 } } }), runs: () => [], autoOn: () => false, poke: () => undefined } as unknown as Driver;
+let onPass: (() => void | Promise<void>) | undefined;
+const driver = { onPass: (fn: () => void | Promise<void>) => { onPass = fn; }, view: () => ({ queue: { items: [], counts: { running: 0, worklist: 0 } } }), runs: () => [], autoOn: () => false, poke: () => undefined } as unknown as Driver;
 
 let server: Server | undefined;
 let stop = () => undefined as void;
@@ -26,6 +27,23 @@ async function rig(values: Record<string, string> = {}) {
   return { call, saved, values };
 }
 
+// @req FR:reactor/tori/run.sweep
+describe('Tori checks on each sweep pass', () => {
+  it('checks only when the driver reports a pass, never on a timer of her own', async () => {
+    vi.useFakeTimers();
+    try {
+      onPass = undefined;
+      const r = await rig();
+      expect(onPass).toBeDefined();
+      const before = (await r.call('/api/tori/status')).body.checkedAt;
+      await vi.advanceTimersByTimeAsync(3 * 3_600_000);
+      expect((await r.call('/api/tori/status')).body.checkedAt).toBe(before);
+      await onPass!();
+      expect((await r.call('/api/tori/status')).body.checkedAt).not.toBe(before);
+    } finally { vi.useRealTimers(); }
+  });
+});
+
 // @req FR:reactor/tori/run.fix
 // @req FR:reactor/tori/run.cost
 describe('the Tori fix route', () => {
@@ -33,7 +51,7 @@ describe('the Tori fix route', () => {
     const r = await rig();
     const s = (await r.call('/api/tori/status')).body;
     expect(s.fixing).toBe(false);
-    expect(s.copy).toBe('Uses AI. At most 4 checks per hour.');
+    expect(s.copy).toBe('Uses AI, only while a sweep runs. At most 4 checks per hour.');
     expect(s.offer.text).toContain('At most 4 checks per hour');
     expect(s.budget).toMatchObject({ max: 4, day: { max: 24 } });
   });
@@ -53,7 +71,7 @@ describe('the Tori fix route', () => {
   it('reads the caps the owner set', async () => {
     const r = await rig({ 'tori.maxTurnsPerHour': '2', 'tori.maxTurnsPerDay': '6' });
     const s = (await r.call('/api/tori/status')).body;
-    expect(s.copy).toBe('Uses AI. At most 2 checks per hour.');
+    expect(s.copy).toBe('Uses AI, only while a sweep runs. At most 2 checks per hour.');
     expect(s.budget).toMatchObject({ max: 2, day: { max: 6 } });
   });
   it('answers a plain sentence, and keeps running, when the save fails', async () => {
