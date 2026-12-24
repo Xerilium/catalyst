@@ -22,6 +22,8 @@ export const SETTING_KEYS = [
   ...RULE_KEYS, 'queue.checkouts',
   // Adopt bot PRs of the owner's repos, and which bots. @req FR:reactor/queue/rows.adopted
   'queue.adoptBots', 'queue.bots',
+  // The model of the lean passes that write a review brief or resolve a blocker. @req FR:reactor/sweep-driver/brief.model
+  'queue.briefModel',
   // The sweep driver.
   'queue.agent.maxWorkers', 'queue.agent.auto', 'queue.agent.autoMin', 'queue.agent.maxSessions', 'queue.agent.maxServers', 'queue.agent.pushRebase', 'queue.agent.cpu', 'queue.agent.mem',
   'queue.agent.timeoutMin', 'queue.agent.maxRetries', 'queue.agent.serverPattern', 'queue.agent.allow', 'queue.agent.deny', 'queue.agent.chief', 'queue.agent.input',
@@ -47,7 +49,7 @@ const SETTING_NAMES: Record<string, string> = {
   'queue.agent.auto': 'Auto-sweep', 'queue.agent.autoMin': 'Auto-sweep interval', 'queue.agent.maxSessions': 'Max sessions', 'queue.agent.maxServers': 'Max servers', 'queue.agent.pushRebase': 'Push rebased branches',
   'queue.agent.cpu': 'CPU limit', 'queue.agent.mem': 'Memory limit', 'queue.agent.timeoutMin': 'Run time limit', 'queue.agent.maxRetries': 'Max retries',
   'queue.agent.cloudDir': 'Cloud folder', 'queue.agent.worktreeGB': 'Worktree size limit', 'queue.agent.cloudMax': 'Max cloud sessions', 'queue.agent.cloudTimeoutMin': 'Cloud run time limit', 'queue.agent.runIn': 'Where runs go',
-  'queue.agent.model': 'Model', 'queue.agent.effort': 'Effort', 'queue.driver.nearPercent': 'Near-limit percent', 'queue.names': 'Repo names', 'queue.checkouts': 'Checkouts',
+  'queue.briefModel': 'Brief model', 'queue.agent.model': 'Model', 'queue.agent.effort': 'Effort', 'queue.driver.nearPercent': 'Near-limit percent', 'queue.names': 'Repo names', 'queue.checkouts': 'Checkouts',
   'queue.poll.runtimeChangePct': 'CI run time change that notifies', 'queue.followups.auto': 'Suggested tasks',
 };
 export const settingName = (key: string): string => SETTING_NAMES[key] ?? key;
@@ -73,6 +75,12 @@ export const actionOf = (kind: string): 'sweep' | 'review' | 'update' => (kind =
  * The model and the effort of a run: the one for its action, else the global one, else none. A saved value that is not valid is left out, so a bad file never starts a run with a bad flag.
  * @req FR:reactor/sweep-driver/settings.card.model
  */
+/** The smallest sufficient model for a brief: the setting, else Haiku. @req FR:reactor/sweep-driver/brief.model */
+export function briefModel(values: Record<string, string | undefined>): string {
+  const v = (values['queue.briefModel'] ?? '').trim();
+  return /^[\w.\-\[\]]{1,60}$/.test(v) ? v : 'haiku';
+}
+
 export function agentChoice(values: Record<string, string | undefined>, kind: string): { model?: string; effort?: string } {
   const pick = (base: 'model' | 'effort'): string | undefined => {
     for (const k of [`queue.agent.${base}.${actionOf(kind)}`, `queue.agent.${base}`]) {

@@ -396,6 +396,7 @@ export function detailOf(pr: QueueFacts, ctx: RuleCtx, group: GroupId, s: SavedF
       verdict: r?.verdict, why: cut(r?.why ?? (group === 'fit' ? fitWhy(r) : owned(pr, ctx) && !autopilotIn(pr.repo, ctx) && !isAutopilot(pr, ctx.policy) ? NO_AUTOPILOT : undefined), 19), blocker,
       stalled: st.stalled ? `${st.blocker.replace(/^No agent:\s*/, '')}. No agent works on it.` : undefined,
       items: r?.items?.map((i) => words(i, 9)),
+      ...(r?.cta ? { cta: r.cta } : {}),
       ...(r?.question ? { question: r.question } : {}), context: full(r?.context), problem: full(r?.problem), proposal: proposal ?? (longAsk ? cut(rawAsk, 19) : undefined),
       ask: answered || (longAsk && !proposal) ? undefined : cut(rawAsk, 19),
       liveTest: liveTestOf(pr, r), steps: r?.steps, server: r?.server, serverState: r?.serverState, serverStartedAt: r?.serverStartedAt, ack: r?.ack, serverNote: r?.serverNote, noTestPlan: r?.noTestPlan ? true : undefined, holder: r?.holder, eta: (group === 'unreviewed' || group === 'review') && !r?.verdict ? formatEta(r?.eta) : undefined,

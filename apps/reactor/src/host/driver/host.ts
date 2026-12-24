@@ -44,7 +44,8 @@ import { createSignIn } from './signin';
 import { createGovernor, parseLimits } from './governor';
 import { mockCloudSetup, mockDispatcher, mockRunner, mockSampler, mockWorktrees } from './mock';
 import { createRegistry, runsFile } from './registry';
-import { agentChoice } from '@xerilium/catalyst-queue/settings';
+import { createBriefs } from '../briefs';
+import { agentChoice, briefModel } from '@xerilium/catalyst-queue/settings';
 import { adoptRun, prepareRuns, processStart, sameProcess } from './adopt';
 import { cliRunner, killTree, reapOrphans, sdkRunner } from './runner';
 import { createLock, lockFile } from './lock';
@@ -163,7 +164,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
       procStart: (pid) => processStart(pid),
       // The model and the effort follow the saved settings at each start. @req FR:reactor/sweep-driver/settings.card.model
       // The third resolve session of a PR runs at the highest effort. @req FR:reactor/sweep-driver/prep.resolve.limit
-      agent: (w) => ({ ...agentChoice(values(), agentKindOf(w)), ...(doctor.runtime().effort ? { effort: doctor.runtime().effort } : {}), ...(w.resolve && (w.level ?? 1) >= 3 ? { effort: 'max' } : {}) }),
+      agent: (w) => (w.lean ? { model: briefModel(values()), effort: 'low' } : { ...agentChoice(values(), agentKindOf(w)), ...(doctor.runtime().effort ? { effort: doctor.runtime().effort } : {}), ...(w.resolve && (w.level ?? 1) >= 3 ? { effort: 'max' } : {}) }),
       names: () => values()['queue.names'],
       // A status update runs `npx catalyst pr` with no agent. @req FR:reactor/sweep-driver/status.run
       exec: (cmd, args, o) => execTool(cmd, args, { cwd: o.cwd, env: o.env, maxBuffer: 8 * 1024 * 1024, timeout: 10 * 60_000 }).then((r) => ({ code: r.code, out: `${r.out}${r.err}` })),
@@ -395,7 +396,17 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     changed: () => driver.poke(),
     log: write,
   });
+  // The lazy briefs of the next three Focus cards. @req FR:reactor/sweep-driver/brief.lazy
+  const briefs = createBriefs({
+    ...(mock ? {} : { file: reactorPath('briefs.json') }),
+    rows: () => board?.rows ?? [],
+    now: clock.now,
+    plan: async (key) => { const [repo = '', n = ''] = key.split('#'); const w = await writer(); const repoClass = repoClassOf(await w.repoInfo(repo)); return { repoClass, command: commandFor('review', repoClass, repo, Number(n), values(), false) }; },
+    dispatch: (i) => { dispatcher.dispatch(i); },
+    log: write,
+  });
   const driver = createDriver({
+    briefs,
     followups,
     notices: () => followups.notices(),
     doctor,

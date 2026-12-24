@@ -63,3 +63,21 @@ describe('the review card of a PR', () => {
     expect(withValid(row(3, 'sweep')).detail!.preparing).toBeUndefined();
   });
 });
+
+// @req FR:reactor/sweep-driver/brief.model
+describe('the brief model', () => {
+  it('is the setting, else the smallest model', async () => {
+    const { briefModel } = await import('../src/settings');
+    expect(briefModel({})).toBe('haiku');
+    expect(briefModel({ 'queue.briefModel': 'sonnet' })).toBe('sonnet');
+    expect(briefModel({ 'queue.briefModel': 'bad value; rm' })).toBe('haiku');
+  });
+});
+
+// @req FR:reactor/queue/rows.review
+describe('the review object for Focus', () => {
+  it('names the verdict, the concerns with file and line, and the size', () => {
+    const r = withValid(row(1, 'review', { why: 'Adds a route.', verdict: 'Request changes: a.ts needs a test', items: ['a.ts:3 no test', 'general note'], files: 2, added: 10, deleted: 1 }));
+    expect(r.detail!.review).toEqual({ brief: 'Adds a route.', verdict: 'request-changes', concerns: [{ text: 'no test', file: 'a.ts', line: 3 }, { text: 'general note' }], concernsTotal: 2, size: '+10 -1, 2 files' });
+  });
+});

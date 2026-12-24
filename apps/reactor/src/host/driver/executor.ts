@@ -38,6 +38,8 @@ export interface Work {
   resume?: string;
   /** Where this one run goes, over the setting. @req FR:reactor/sweep-driver/cloud.choose */
   runIn?: RunIn;
+  /** A lean pass for a brief: it takes the brief model. @req FR:reactor/sweep-driver/brief.model */
+  lean?: boolean;
   /** The owner acked the decision to replace a `catalyst` command that is not the Catalyst package: this run replaces it, and the Catalyst check does not block it. @req FR:reactor/sweep-driver/decision.replace */
   fixCatalyst?: boolean;
   /** A run that derives the test steps of a live test from the linked issue and the diff. @req FR:reactor/sweep-driver/live.steps.derive */

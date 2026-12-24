@@ -60,7 +60,8 @@ export const shaAtHead = (sha: string | undefined, head: string): boolean => {
   const a = (sha ?? '').toLowerCase(), h = head.toLowerCase();
   return a.length >= 7 && h.length >= 7 && (h.startsWith(a) || a.startsWith(h));
 };
-const unresolvedOf = (pr: QueueFacts) => (pr.threads ?? []).filter((t) => !t.resolved);
+/** An outdated thread is answered by the push. @req FR:reactor/queue/rows.blockers.answered */
+const unresolvedOf = (pr: QueueFacts) => (pr.threads ?? []).filter((t) => !t.resolved && !t.outdated);
 
 export function ciOf(checks: PrCheck[]): CiState {
   const live = checks.filter((c) => c.state !== 'skip');

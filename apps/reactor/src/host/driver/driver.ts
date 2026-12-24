@@ -97,6 +97,8 @@ export interface DriverDeps {
   wip?: { label(): string; ensure(key: string): Promise<{ added: boolean }>; drop(key: string): Promise<void> };
   /** Kills the process tree of a run Reactor started, and nothing else. @req FR:reactor/sweep-driver/stop.all.force */
   kill?: (run: Run) => void;
+  /** The lazy review briefs. @req FR:reactor/sweep-driver/brief.lazy */
+  briefs?: { run(): Promise<void> };
   /** Stops one server process, gracefully. @req FR:reactor/sweep-driver/servers.stop */
   killServer?: (pid: number) => void;
   /** The cores and the memory of this machine in MB, to turn the figures of a run into a percent of the machine. */
@@ -781,7 +783,7 @@ export function createDriver(d: DriverDeps): Driver {
     const requests = d.dispatcher.list();
     tidy([...requests.filter((r) => r.status === 'queued' || r.status === 'claimed').map((r) => r.id), ...autoItems().map((w) => w.id), ...(d.steps?.wanting() ?? []).map((k) => `steps:${k}`)]);
     // A request may name its own place. @req FR:reactor/sweep-driver/cloud.local
-    const out: Work[] = requests.filter((r) => r.status === 'queued').map((r) => ({ id: r.id, key: r.key, kind: r.kind, repoClass: r.repoClass, ...(r.command ? { command: r.command } : {}), ...(r.runIn ? { runIn: r.runIn } : {}), ...decisionWork(r.key, r.kind), at: r.at }));
+    const out: Work[] = requests.filter((r) => r.status === 'queued').map((r) => ({ id: r.id, key: r.key, kind: r.kind, repoClass: r.repoClass, ...(r.command ? { command: r.command } : {}), ...(r.runIn ? { runIn: r.runIn } : {}), ...(r.lean ? { lean: true } : {}), ...decisionWork(r.key, r.kind), at: r.at }));
     const comments = d.comments.list();
     // A comment a rerun carries is never offered twice. @req FR:reactor/sweep-driver/prep.resolve.rerun
     const carried = new Set([...reruns.values()].map((w) => baseId(w.id)));
@@ -1715,6 +1717,8 @@ export function createDriver(d: DriverDeps): Driver {
   }
   const look = async () => {
     await watchBots();
+    // The brief of the next three Focus cards is asked once, never for the whole board. @req FR:reactor/sweep-driver/brief.lazy
+    if (d.briefs && !paused && enabled()) await d.briefs.run().catch(() => undefined);
     // A hold ends on evidence: a run that passes, or the end of the wait with nothing queued to prove it, so the notice never outlives its cause. @req FR:reactor/sweep-driver/breaker.clear
     if (sys && !holding() && !inflight.size && !stopped && !pending().length) { log('driver.unhold', { reason: sys.reason, why: 'expired' }); sys = undefined; emit(); }
     // A run on a PR that went to another person ends as Stop does, and its WIP label comes off when the run ends. @req FR:reactor/sweep-driver/release

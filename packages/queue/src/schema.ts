@@ -119,7 +119,7 @@ export const ACTION_TEXT: Record<ActionKind, string> = {
   stretch: 'Release stretch: add or remove the label',
 };
 /** @req FR:reactor/actions/$dispatch-request */
-export interface DispatchRequest { id: string; key: string; kind: DispatchKind; repoClass: 'catalyst' | 'other'; command?: string; /** Where this one request runs, over the setting. @req FR:reactor/sweep-driver/cloud.local */ runIn?: 'local' | 'cloud'; status: 'queued' | 'claimed' | 'done' | 'failed' | 'cancelled'; at: string }
+export interface DispatchRequest { id: string; key: string; kind: DispatchKind; repoClass: 'catalyst' | 'other'; command?: string; /** Where this one request runs, over the setting. @req FR:reactor/sweep-driver/cloud.local */ runIn?: 'local' | 'cloud'; /** A lean pass for a brief: the smallest sufficient model. @req FR:reactor/sweep-driver/brief.model */ lean?: boolean; status: 'queued' | 'claimed' | 'done' | 'failed' | 'cancelled'; at: string }
 /**
  * What the host answers to an action: one plain line, and the details that apply.
  * @req FR:reactor/actions/set.result
@@ -188,6 +188,8 @@ export interface QueueFacts {
 export interface PrReport {
   state?: string; blocker?: string; nextAction?: string; owner: string; headSha?: string; link?: string;
   verdict?: string; why?: string; items?: string[]; context?: string; problem?: string; proposal?: string; ask?: string;
+  /** The button of a fix that Reactor offers, such as Sign in: no question. @req FR:reactor/sweep-driver/decision.cta */
+  cta?: string;
   /** The structured question of the AI that the row answers. @req FR:reactor/decisions/panel.where */
   question?: import('./question').QuestionSet;
   steps?: string[]; server?: string; eta?: string; holder?: string;
@@ -321,6 +323,8 @@ export interface RowDetail {
   labels?: { name: string; color?: string }[];
   unblocks?: { repo: string; number: number; num: number; title: string }[];
   /** The review card: the AI's brief, all its concerns ranked by severity with their total, the size, and true while the review is not done. @req FR:reactor/queue/rows.review */
+  /** The review card as one object. @req FR:reactor/queue/rows.review */
+  review?: { brief?: string; verdict?: 'approve' | 'request-changes' | 'discuss'; concerns?: { text: string; file?: string; line?: number }[]; concernsTotal?: number; size?: string };
   brief?: string;
   concerns?: string[];
   concernsTotal?: number;
@@ -349,6 +353,8 @@ export interface RowDetail {
   emoji?: string;
   verdict?: string; why?: string; blocker?: string; items?: string[];
   context?: string; problem?: string; proposal?: string; ask?: string;
+  /** The button of a fix that Reactor offers, such as Sign in: no question. @req FR:reactor/sweep-driver/decision.cta */
+  cta?: string;
   /** The structured question of the AI, shown as a panel. @req FR:reactor/decisions/panel.where */
   question?: import('./question').QuestionSet;
   steps?: string[]; server?: string; /** The state of the dev server of a live test. @req FR:reactor/board-page/open.rows.extras.server.state */ serverState?: 'starting' | 'running' | 'queued' | 'blocked'; /** When the server began to start, ISO. @req FR:reactor/sweep-driver/live.started */ serverStartedAt?: string; /** The fix or comment of the owner was handled. @req FR:reactor/sweep-driver/live.ack */ ack?: { at: string; text: string }; /** Why no server runs, in plain words. @req FR:reactor/queue/groups.live.active */ serverNote?: string; /** The PR body has no test plan. @req FR:reactor/queue/groups.live.plan */ noTestPlan?: boolean; holder?: string; eta?: string;

@@ -12,6 +12,9 @@ import { reactorPath } from './userdir';
 export const DECISION_KINDS = ['wrong-catalyst', 'ai-question', 'credential', 'catalyst-build', 'old-catalyst', 'stray-comment', 'cloud-stopped', 'no-live-test'] as const;
 export type DecisionKind = (typeof DECISION_KINDS)[number];
 
+/** The button of each fix that Reactor offers: these are actions, not questions. @req FR:reactor/sweep-driver/decision.cta */
+const CTA: Partial<Record<DecisionKind, string>> = { credential: 'Sign in', 'old-catalyst': 'Update Catalyst', 'catalyst-build': 'Fix the build', 'wrong-catalyst': 'Fix the command', 'cloud-stopped': 'Run on this Mac', 'stray-comment': 'Post the result', 'no-live-test': 'Skip the live test' };
+
 export interface Decision {
   key: string;
   kind: DecisionKind;
@@ -107,7 +110,7 @@ export function createDecisions({ file, now = () => new Date() }: { file?: strin
     takeLegacy() { const out = legacy.splice(0); if (out.length) save(); return out; },
     reports() {
       const out = new Map<string, PrReport>();
-      for (const d of items.values()) if (!d.answered) out.set(`https://github.com/${lc(d.key.slice(0, d.key.indexOf('#')))}/pull/${d.key.slice(d.key.indexOf('#') + 1)}`, { owner: 'me', state: 'escalated', verdict: 'escalate', group: 'decision', decisionKind: d.kind, ask: d.ask, problem: d.problem, proposal: d.proposal, tag: d.tag, ...(d.set ? { question: d.set } : {}), pinned: true });
+      for (const d of items.values()) if (!d.answered) out.set(`https://github.com/${lc(d.key.slice(0, d.key.indexOf('#')))}/pull/${d.key.slice(d.key.indexOf('#') + 1)}`, { owner: 'me', state: 'escalated', verdict: 'escalate', group: 'decision', decisionKind: d.kind, ask: d.ask, problem: d.problem, proposal: d.proposal, tag: d.tag, ...(d.kind === 'ai-question' ? (d.set ? { question: d.set } : {}) : { cta: CTA[d.kind] ?? d.tag }), pinned: true });
       return out;
     },
   };

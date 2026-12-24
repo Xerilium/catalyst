@@ -57,6 +57,9 @@ export function unblocksOf(r: QueueRow, all: QueueRow[]): { repo: string; number
   return all.filter((o) => o.detail?.stackedOn?.toLowerCase() === k).map((o) => ({ repo: o.repo, number: o.number, num: o.number, title: o.title }));
 }
 
+const verdictOf = (v: string | undefined): 'approve' | 'request-changes' | 'discuss' | undefined => (!v ? undefined : /request/i.test(v) ? 'request-changes' : /approve|ok|lgtm/i.test(v) ? 'approve' : /discuss|question|unsure/i.test(v) ? 'discuss' : undefined);
+const concernOf = (c: string): { text: string; file?: string; line?: number } => { const m = /^(\S+\.\w+):(\d+)\s+(.*)$/.exec(c); return m ? { text: m[3]!, file: m[1]!, line: Number(m[2]) } : { text: c }; };
+
 /** The row with the actions that are valid for it and the phrase of what to do. */
 export function withValid(r: QueueRow, all: QueueRow[] = [], labels: { name: string; color?: string }[] = []): QueueRow {
   const unblocks = unblocksOf(r, all);
@@ -64,5 +67,6 @@ export function withValid(r: QueueRow, all: QueueRow[] = [], labels: { name: str
   const waits = ['draft-review', 'publish', 'approval', 'review', 'unreviewed'].includes(r.group ?? '');
   const brief = cleanText(d?.why) || undefined;
   const concerns = (d?.items ?? []).map((c) => cleanText(c)).filter(Boolean);
-  return { ...r, detail: { ...(r.detail ?? { subject: r.title }), validActions: validActionsOf(r), doNext: doNextOf(r), ...(brief && waits ? { brief } : {}), ...(waits && concerns.length ? { concerns, concernsTotal: concerns.length } : {}), ...(waits && d?.files !== undefined ? { size: { files: d.files, added: d.added ?? 0, deleted: d.deleted ?? 0 } } : {}), ...(waits && !brief && !d?.verdict ? { preparing: true } : {}), ...(labels.length ? { labels } : {}), ...(unblocks.length ? { unblocks } : {}) } };
+  return { ...r, detail: { ...(r.detail ?? { subject: r.title }), validActions: validActionsOf(r), doNext: doNextOf(r), ...(brief && waits ? { brief } : {}), ...(waits && concerns.length ? { concerns, concernsTotal: concerns.length } : {}), ...(waits && d?.files !== undefined ? { size: { files: d.files, added: d.added ?? 0, deleted: d.deleted ?? 0 } } : {}), ...(waits && !brief && !d?.verdict ? { preparing: true } : {}),
+    ...(waits && (brief || concerns.length || verdictOf(d?.verdict)) ? { review: { ...(brief ? { brief } : {}), ...(verdictOf(d?.verdict) ? { verdict: verdictOf(d?.verdict)! } : {}), ...(concerns.length ? { concerns: concerns.map(concernOf), concernsTotal: concerns.length } : {}), ...(d?.files !== undefined ? { size: `+${d.added ?? 0} -${d.deleted ?? 0}, ${d.files} files` } : {}) } } : {}), ...(labels.length ? { labels } : {}), ...(unblocks.length ? { unblocks } : {}) } };
 }

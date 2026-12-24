@@ -57,3 +57,18 @@ describe('a decision with its own action', () => {
     expect(d.reports().size).toBe(1);
   });
 });
+
+// @req FR:reactor/sweep-driver/decision.cta
+describe('a decision of Reactor is no question', () => {
+  it('reports a button for a fix of Reactor, and a question only for the AI', () => {
+    const d = createDecisions({ now: () => new Date('2026-12-17T10:00:00Z') });
+    d.raise({ key: 'o/r#1', kind: 'credential', tag: 'Registry access', ask: 'Give Reactor access', problem: 'p', proposal: 'q' });
+    d.raise({ key: 'o/r#2', kind: 'old-catalyst', tag: 'Upgrade Catalyst', ask: 'Upgrade', problem: 'p', proposal: 'q' });
+    d.raise({ key: 'o/r#3', kind: 'ai-question', tag: 'Q', ask: 'Pick one', problem: 'Pick one. A) x B) y', proposal: '' });
+    const r = d.reports();
+    expect(r.get('https://github.com/o/r/pull/1')).toMatchObject({ cta: 'Sign in' });
+    expect(r.get('https://github.com/o/r/pull/1')!.question).toBeUndefined();
+    expect(r.get('https://github.com/o/r/pull/2')).toMatchObject({ cta: 'Update Catalyst' });
+    expect(r.get('https://github.com/o/r/pull/3')!.cta).toBeUndefined();
+  });
+});

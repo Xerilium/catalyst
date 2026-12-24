@@ -22,3 +22,18 @@ describe('a thread that is answered is no blocker', () => {
     expect(b?.changes).toEqual(['Roland']);
   });
 });
+
+// @req FR:reactor/queue/groups.others.review
+describe('a change request after answered threads', () => {
+  it('waits on that reviewer, in Waiting on others', async () => {
+    const { buildQueue } = await import('../src/queue');
+    const { ctx } = await import('./helpers');
+    const f = pr({
+      number: 957, labels: ['Status: 🤖 Autopilot'], reviewDecision: 'CHANGES_REQUESTED',
+      threads: [1, 2, 3, 4].map(() => thread({ outdated: true, lastAuthor: 'someone', lastBody: 'x' })) as never,
+      reviews: [{ author: 'Roland', state: 'CHANGES_REQUESTED', body: 'Merge blocker: the description contradicts this diff', commitOid: 'old' }],
+    });
+    const row = buildQueue([f], ctx()).rows[0]!;
+    expect(row.detail).toMatchObject({ waitingReview: 'Roland' });
+  });
+});
