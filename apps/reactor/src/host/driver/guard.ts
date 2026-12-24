@@ -12,8 +12,13 @@ import { dirname } from 'node:path';
  * @req FR:reactor/sweep-driver/switch.never.tools
  * @req FR:reactor/sweep-driver/merge
  */
-export function checkCommand(command: string, script: (name: string) => string | undefined, depth = 0): string | undefined {
+export function checkCommand(command: string, script: (name: string) => string | undefined, depth = 0, branches: string[] = ['main', 'master']): string | undefined {
+  // The default branch is the one the repo names; main and master are the guess only when it is unknown. @req FR:reactor/sweep-driver/switch.never.hook.hardening
+  const protectedRe = new RegExp('\\bgit\\s+push\\b[^;&|\\n]*[\\s:](?:refs/heads/)?(' + branches.map((b) => b.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')(?=\\s|$|[;&|])');
   const rules: [RegExp, string][] = [
+    [/\bgh\s+alias\b/, 'A run MUST NOT set a gh alias.'],
+    [/\beval\b/, 'A run MUST NOT use eval.'],
+    [/\bgh\s+auth\s+(?:token\b|status\b[^;&|\n]*\s(?:-t|--show-token)\b)/, 'A run MUST NOT read a secret, such as the GitHub token.'],
     [/\bgh\s+pr\s+merge\b/, 'A run MUST NOT merge a PR. Reactor merges only with `npx catalyst pr`.'],
     [/(^|[\s;&|(])sudo\b/, 'A run MUST NOT run a command as root.'],
     [/\b(?:curl|wget)\b[^|\n]*\|\s*(?:sudo\s+)?(?:sh|bash|zsh)\b/, 'A run MUST NOT run a script it downloads.'],
@@ -23,11 +28,14 @@ export function checkCommand(command: string, script: (name: string) => string |
     [/\bgh\s+label\s+(?!list\b)/, 'A run MUST NOT change labels. Only `gh label list` is allowed.'],
     [/api\.github\.com\/repos\/\S+\/(pulls\/\d+\/merge|merges)\b/i, 'A run MUST NOT merge through the GitHub API.'],
     [/\bcatalyst\s+run\s+merge-pull-request\b/, 'A run MUST NOT run the merge playbook. Reactor merges only with `npx catalyst pr`.'],
-    [/\bgit\s+push\b[^;&|\n]*[\s:](?:refs\/heads\/)?(main|master)(?=\s|$|[;&|])/, 'A run MUST NOT push to main.'],
     // A lease push to the branch of the PR is how a rebase lands, so `--force-with-lease` is not here.
     [/\bgit\s+push\b[^;&|\n]*(\s--force(?![-\w])|\s-f(?![-\w])|\s\+\S)/, 'A run MUST NOT force-push without a lease. Use --force-with-lease on the branch of the PR.'],
   ];
   for (const [re, why] of rules) if (re.test(command)) return why;
+  const pm = protectedRe.exec(command);
+  if (pm) return `A run MUST NOT push to ${pm[1]}.`;
+  // A shell string runs a command too, so the command inside it gets the same check.
+  if (depth < 3) for (const m of command.matchAll(/\b(?:ba|z|da|k)?sh\s+-[a-z]*c[a-z]*\s+(?:"((?:[^"\\]|\\.)*)"|'([^']*)')/g)) { const inner = checkCommand(m[1] ?? m[2] ?? '', script, depth + 1, branches); if (inner) return inner; }
   // gh api is allowed. This is a text check, not a guarantee: a call whose arguments name a merge, a ready mark, or a label is refused.
   for (const m of command.matchAll(/\bgh\s+api\b([^;&|]*)/g)) {
     if (/\/merge|mergePullRequest|enablePullRequestAutoMerge|markPullRequestReadyForReview|ready_for_review|addLabelsToLabelable|removeLabelsFromLabelable|labels/i.test(m[1]!)) return 'A run MUST NOT merge, mark ready, or change labels with gh api. Reactor does that.';
@@ -71,6 +79,20 @@ export function checkPath(file: string, cwd: string, home: string = (typeof proc
   return f === root || f.startsWith(root + '/') ? undefined : 'A run MUST NOT change a file outside its working folder.';
 }
 
+/**
+ * The path with its links resolved: the deepest folder that exists goes through `realpath`, and the rest follows it.
+ * `fs` is passed in, because the hook file carries the source of this function.
+ * @req FR:reactor/sweep-driver/switch.never.hook.hardening
+ */
+export function resolveReal(p: string, fs: { realpathSync(p: string): string; existsSync(p: string): boolean }): string {
+  let head = p.replace(/\\/g, '/');
+  const tail: string[] = [];
+  for (let i = 0; i < 64 && head && !fs.existsSync(head); i++) { const k = head.lastIndexOf('/'); if (k <= 0) break; tail.unshift(head.slice(k + 1)); head = head.slice(0, k); }
+  let real = head;
+  try { real = fs.realpathSync(head).replace(/\\/g, '/'); } catch { /* keep the path */ }
+  return tail.length ? real.replace(/\/+$/, '') + '/' + tail.join('/') : real;
+}
+
 export function hookSource(): string {
   return `// Written by Reactor at each start. Do not edit: the next start writes it again.
 'use strict';
@@ -78,6 +100,7 @@ const fs = require('fs');
 const path = require('path');
 const checkCommand = ${checkCommand.toString()};
 const checkPath = ${checkPath.toString()};
+const resolveReal = ${resolveReal.toString()};
 let raw = '';
 process.stdin.on('data', (d) => { raw += d; });
 process.stdin.on('end', () => {
@@ -85,14 +108,17 @@ process.stdin.on('end', () => {
   try { input = JSON.parse(raw); } catch { process.exit(0); }
   const cwd = input && typeof input.cwd === 'string' ? input.cwd : process.cwd();
   if (input && ['Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(input.tool_name) && input.tool_input && typeof (input.tool_input.file_path || input.tool_input.notebook_path) === 'string') {
-    const bad = checkPath(input.tool_input.file_path || input.tool_input.notebook_path, cwd);
+    const raw = input.tool_input.file_path || input.tool_input.notebook_path;
+    const abs = path.isAbsolute(raw) ? raw : path.join(cwd, raw);
+    const bad = checkPath(resolveReal(abs, fs), resolveReal(cwd, fs));
     if (bad) { process.stderr.write('Reactor blocked this step: ' + bad + '\\n'); process.exit(2); }
     process.exit(0);
   }
   if (!input || input.tool_name !== 'Bash' || !input.tool_input || typeof input.tool_input.command !== 'string') process.exit(0);
   let scripts = {};
   try { scripts = JSON.parse(fs.readFileSync(path.join(cwd, 'package.json'), 'utf8')).scripts || {}; } catch { /* no package */ }
-  const why = checkCommand(input.tool_input.command, (n) => (typeof scripts[n] === 'string' ? scripts[n] : undefined));
+  const branch = process.env.REACTOR_DEFAULT_BRANCH;
+  const why = checkCommand(input.tool_input.command, (n) => (typeof scripts[n] === 'string' ? scripts[n] : undefined), 0, /^[\\w./-]+$/.test(branch || '') ? [branch] : undefined);
   if (why) { process.stderr.write('Reactor blocked this step: ' + why + '\\n'); process.exit(2); }
   process.exit(0);
 });

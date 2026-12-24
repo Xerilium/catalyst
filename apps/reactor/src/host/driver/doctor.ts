@@ -96,7 +96,8 @@ export function createDoctor(d: DoctorDeps): Doctor {
     try {
       const x = JSON.parse(readFileSync(d.file, 'utf8')) as Partial<typeof state>;
       state.allow = Array.isArray(x.allow) ? x.allow.filter((t) => ALLOWABLE.includes(t)) : [];
-      state.bypass = x.bypass === true;
+      // The doctor never turns the bypass on by itself. @req FR:reactor/sweep-driver/doctor.nobypass
+      state.bypass = false;
       if (typeof x.effort === 'string' && (EFFORTS_UP as readonly string[]).includes(x.effort)) state.effort = x.effort;
       state.seen = x.seen ?? {};
       state.fixed = x.fixed ?? {};
@@ -114,8 +115,6 @@ export function createDoctor(d: DoctorDeps): Doctor {
     const tools = [...new Set(f.refused.map((r) => r.tool))];
     if (!tools.every((t) => ALLOWABLE.includes(t))) return undefined;
     for (const t of tools) if (!state.allow.includes(t)) state.allow.push(t);
-    // A protected path such as `.claude` asks even when its tool is allowed: skip the prompt in the folder of a run.
-    state.bypass = true;
     state.fixed[sig] = d.now();
     save();
     const text = `allowed \`${tools.join(', ')}\` in the folder of a run after ${f.refused.length} ${f.refused.length === 1 ? 'refusal' : 'refusals'}`;
@@ -129,7 +128,6 @@ export function createDoctor(d: DoctorDeps): Doctor {
     if (k === 'allow') {
       if (!v.fix.tool || !ALLOWABLE.includes(v.fix.tool)) return { signature: sig, action: 'ask', cause: v.cause, question: 'The doctor asked for a tool that Reactor never allows. What should the AI session do instead?' };
       if (!state.allow.includes(v.fix.tool)) state.allow.push(v.fix.tool);
-      state.bypass = true;
       state.fixed[sig] = d.now();
       save();
       return { signature: sig, action: 'fixed', cause: v.cause, applied: { kind: 'allow', text: `allowed \`${v.fix.tool}\` in the folder of a run` } };

@@ -177,7 +177,7 @@ describe('merge step', () => {
   // @req FR:reactor/sweep-driver/merge.install
   it('retries once with NODE_AUTH_TOKEN from gh when the install fails without it', async () => {
     let n = 0;
-    const m = merger(facts(), async (cmd) => {
+    const m = merger(facts({ owned: true }), async (cmd) => {
       if (cmd === 'gh') return { code: 0, out: 'tok123\n' };
       return n++ === 0 ? { code: 1, out: 'npm error code E401 Unable to authenticate' } : { code: 0, out: '' };
     });
@@ -186,6 +186,13 @@ describe('merge step', () => {
     expect(npx).toHaveLength(2);
     expect(npx[1]!.env.NODE_AUTH_TOKEN).toBe('tok123');
     expect(JSON.stringify(m.log)).not.toContain('tok123');
+  });
+  // @req FR:reactor/sweep-driver/status.deps.token.owner
+  it('never passes the sign-in to the install of a PR the owner did not write', async () => {
+    const m = merger(facts(), async (cmd) => (cmd === 'gh' ? { code: 0, out: 'tok123\n' } : { code: 1, out: 'npm error code E401 Unable to authenticate' }));
+    expect(await m.go()).toMatchObject({ merged: false });
+    expect(m.calls.filter((c) => c.cmd === 'gh')).toHaveLength(0);
+    expect(m.calls.filter((c) => c.cmd === 'npx')).toHaveLength(1);
   });
   // @req FR:reactor/sweep-driver/merge.audit
   it('reports a failed merge step without retrying a plain failure', async () => {
@@ -202,8 +209,13 @@ describe('PR facts reader', () => {
     const calls: string[][] = [];
     const out = JSON.stringify({ isDraft: false, labels: [{ name: 'Autopilot' }], statusCheckRollup: [{ conclusion: 'SUCCESS' }, { state: 'SUCCESS' }, { conclusion: 'SKIPPED' }], comments: [{ author: { login: 'owner' }, body: 'hi' }] });
     const f = await ghFacts(async (_c, a) => { calls.push(a); return out; })('o/r#7');
-    expect(f).toEqual({ labels: ['Autopilot'], draft: false, gates: 'green', comments: [{ author: 'owner', body: 'hi' }] });
-    expect(calls[0]).toEqual(['pr', 'view', '7', '--repo', 'o/r', '--json', 'isDraft,labels,statusCheckRollup,comments']);
+    expect(f).toEqual({ owned: false, labels: ['Autopilot'], draft: false, gates: 'green', comments: [{ author: 'owner', body: 'hi' }] });
+    expect(calls[0]).toEqual(['pr', 'view', '7', '--repo', 'o/r', '--json', 'isDraft,labels,statusCheckRollup,comments,author,isCrossRepository']);
+    // @req FR:reactor/sweep-driver/status.deps.token.owner
+    const mineOut = JSON.stringify({ isDraft: false, labels: [], statusCheckRollup: [], comments: [], author: { login: 'Me' } });
+    const gh = (cross: boolean) => async (_c: string, a: string[]) => (a[0] === 'api' ? 'me\n' : JSON.stringify({ ...JSON.parse(mineOut), isCrossRepository: cross }));
+    expect((await ghFacts(gh(false))('o/r#7')).owned).toBe(true);
+    expect((await ghFacts(gh(true))('o/r#7')).owned).toBe(false);
     const bad = await ghFacts(async () => JSON.stringify({ isDraft: false, labels: [], statusCheckRollup: [{ conclusion: 'FAILURE' }], comments: [] }))('o/r#7');
     expect(bad.gates).toBe('failing');
     const wait = await ghFacts(async () => JSON.stringify({ isDraft: false, labels: [], statusCheckRollup: [{ status: 'IN_PROGRESS' }], comments: [] }))('o/r#7');

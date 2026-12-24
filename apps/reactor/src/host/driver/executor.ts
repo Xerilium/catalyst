@@ -301,6 +301,10 @@ export function createUiExecutor({ names, runners, lists, runtime, settings = ()
     if (v) memo.set(key, { at: Date.now(), v });
     return v;
   };
+  /** The default branch of the repo of a PR, as the last read said; the guard hook refuses a push to it. @req FR:reactor/sweep-driver/switch.never.hook.hardening */
+  const defaultBranch = (w: Work): string | undefined => { const v = memo.get(`default ${w.key.slice(0, w.key.indexOf('#')).toLowerCase()}`)?.v; return v && /^[\w./-]+$/.test(v) ? v : undefined; };
+  /** Whether the owner wrote the PR in the repo itself, as the last read of the PR said. */
+  const ownedMemo = new Map<string, { at: number; v: boolean }>();
   /** What the PR says about its branch: the head and the base, whether Reactor may push to it, and the default branch. */
   const prInfo = async (w: Work, dir: string, signal: AbortSignal) => {
     const [repo = '', n = ''] = w.key.split('#');
@@ -313,8 +317,11 @@ export function createUiExecutor({ names, runners, lists, runtime, settings = ()
     const mine = !!me && j.author?.login?.toLowerCase() === me.toLowerCase();
     if (!j.headRefName || !j.baseRefName) return undefined;
     const def = await once(`default ${repo.toLowerCase()}`, async () => (await run('gh', ['repo', 'view', '-R', repo, '--json', 'defaultBranchRef', '--jq', '.defaultBranchRef.name'], { cwd: dir })).out.trim());
-    return { run, head: j.headRefName, base: j.baseRefName, canPush: !j.isCrossRepository && mine && canPush(w), def };
+    ownedMemo.set(w.key.toLowerCase(), { at: Date.now(), v: !j.isCrossRepository && mine });
+    return { run, head: j.headRefName, base: j.baseRefName, canPush: !j.isCrossRepository && mine && canPush(w), owned: !j.isCrossRepository && mine, def };
   };
+  /** True when the PR is in the repo itself and the signed-in owner wrote it; any doubt is false. @req FR:reactor/sweep-driver/status.deps.token.owner */
+  const isOwned = async (w: Work, dir: string, signal: AbortSignal): Promise<boolean> => { const hit = ownedMemo.get(w.key.toLowerCase()); if (hit && Date.now() - hit.at < 2 * 60_000) return hit.v; try { return !!(await prInfo(w, dir, signal))?.owned; } catch { return false; } };
   /**
    * Before any AI, a PR branch that pins an older Catalyst than the default branch is rebased onto it.
    * @req FR:reactor/sweep-driver/prep
@@ -383,14 +390,16 @@ export function createUiExecutor({ names, runners, lists, runtime, settings = ()
           }
           // A folder with no Catalyst of ours starts no session. @req FR:reactor/sweep-driver/status.deps.version
           if (wt?.dir && exec && w.repoClass === 'catalyst' && !w.fixCatalyst) {
-            const ready = await ensure(wt.dir, repoOfKey(w.key), (c, a, o) => exec(c, a, { ...o, signal: ctx.signal }), runEnv(env), ctx.signal);
+            const ready = await ensure(wt.dir, repoOfKey(w.key), (c, a, o) => exec(c, a, { ...o, signal: ctx.signal }), runEnv(env), ctx.signal, undefined, () => isOwned(w, wt!.dir, ctx.signal));
             if (ctx.signal.aborted) return { status: 'cancelled' };
             if (!ready.ok && ready.catalyst) return { status: 'failed', error: ready.error, retryable: false, noCatalyst: { kind: ready.catalyst, ...(ready.details ? { details: ready.details } : {}) } };
             if (!ready.ok) return { status: 'failed', error: ready.error, retryable: false, ...(ready.output ? { output: redact(ready.output) } : {}) };
           }
           const hook = settings();
           const pick = r.name === 'cli' ? agent(w) : {};
-          spec = { ...pick, prompt, cwd: wt?.dir ?? '', ...(ctx.session ? { onSession: ctx.session } : {}), ...(runs && ctx.runId && r.name === 'cli' ? { outFile: join(runs, `${ctx.runId}.jsonl`) } : {}), allow, deny, env: runEnv(env), work: w, ...(hook ? { settings: hook } : {}), ...(own && !only && !r.ownFolder && wt?.dir ? { bypass: true } : {}), ...(maxTurns ? { maxTurns } : {}), ...(resume ? { resume } : {}) };
+          // The prompt is skipped only in a run on a PR the owner wrote in the repo itself; any other PR keeps the allow list, so its own text cannot widen what a run does. @req FR:reactor/sweep-driver/run.bypass.owner
+          const ownPr = !exec || !w.key.includes('#') || !wt?.dir || (await isOwned(w, wt.dir, ctx.signal));
+          spec = { ...pick, prompt, cwd: wt?.dir ?? '', ...(ctx.session ? { onSession: ctx.session } : {}), ...(runs && ctx.runId && r.name === 'cli' ? { outFile: join(runs, `${ctx.runId}.jsonl`) } : {}), allow, deny, env: { ...runEnv(env), ...(defaultBranch(w) ? { REACTOR_DEFAULT_BRANCH: defaultBranch(w)! } : {}) }, work: w, ...(hook ? { settings: hook } : {}), ...(own && !only && !r.ownFolder && wt?.dir && ownPr ? { bypass: true } : {}), ...(maxTurns ? { maxTurns } : {}), ...(resume ? { resume } : {}) };
           handle = await r.launch(spec);
         } catch (e) {
           // Only a launch that failed moves to the next backend. @req FR:reactor/sweep-driver/run.backend.fallback
@@ -479,7 +488,7 @@ export function createUiExecutor({ names, runners, lists, runtime, settings = ()
       // A branch that pins a Catalyst with no `pr` command gets no status update; this is no failure. @req FR:reactor/sweep-driver/prep.oldpin
       const stop = await prep(w, wt.dir, ctx.signal, true);
       if (stop?.oldPin) return { status: 'done', skipped: `The branch pins Catalyst ${stop.oldPin}, which has no pr command (0.4 or later has it).` };
-      const ready = await ensure(wt.dir, w.key.slice(0, w.key.indexOf('#')), (c, a, o) => exec(c, a, { ...o, signal: ctx.signal }), runEnv(env), ctx.signal, 'pr');
+      const ready = await ensure(wt.dir, w.key.slice(0, w.key.indexOf('#')), (c, a, o) => exec(c, a, { ...o, signal: ctx.signal }), runEnv(env), ctx.signal, 'pr', () => isOwned(w, wt.dir, ctx.signal));
       if (ctx.signal.aborted) return { status: 'cancelled' };
       if (!ready.ok) {
         const output = redact(ready.output);
@@ -513,7 +522,7 @@ export function createUiExecutor({ names, runners, lists, runtime, settings = ()
     const inRepo = exec ? async () => {
       const wt = await worktrees.prepare(w, folderId(w));
       const run = (cmd: string, args: string[], e: NodeJS.ProcessEnv) => exec(cmd, args, { cwd: wt.dir, env: e, signal: new AbortController().signal });
-      const ready = await ensure(wt.dir, w.key.slice(0, w.key.indexOf('#')), (c, a, o) => exec(c, a, { ...o, signal: new AbortController().signal }), runEnv(env), undefined, 'pr');
+      const ready = await ensure(wt.dir, w.key.slice(0, w.key.indexOf('#')), (c, a, o) => exec(c, a, { ...o, signal: new AbortController().signal }), runEnv(env), undefined, 'pr', () => isOwned(w, wt.dir, new AbortController().signal));
       if (!ready.ok) { await wt.cleanup().catch(() => undefined); return { error: ready.error }; }
       return { run, cmd: ready.cmd, cleanup: () => wt.cleanup() };
     } : undefined;

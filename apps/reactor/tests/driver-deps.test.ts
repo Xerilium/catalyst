@@ -22,7 +22,7 @@ describe('a Catalyst that has no pr command', () => {
     const calls: string[] = [];
     const plain = await mk().ensure('/b', 'o/a', async (c, a) => { calls.push(a.at(-1)!); return { code: 0, out: '0.4.1' }; }, {});
     expect(plain.ok).toBe(true);
-    expect(calls).toEqual(['install', '--version']);
+    expect(calls).toEqual(['--ignore-scripts', '--version']);
   });
 });
 
@@ -30,11 +30,11 @@ describe('install of the repo before catalyst runs', () => {
   // @req FR:reactor/sweep-driver/status.deps
   it('runs the install its lock file names, else npm, and never a fetch of catalyst', () => {
     const has = (...files: string[]) => (p: string) => files.some((f) => p.endsWith(f));
-    expect(installOf('/r', has('pnpm-lock.yaml'))).toEqual(['pnpm', ['install']]);
-    expect(installOf('/r', has('yarn.lock'))).toEqual(['yarn', ['install']]);
-    expect(installOf('/r', has('bun.lock'))).toEqual(['bun', ['install']]);
-    expect(installOf('/r', has('package-lock.json'))).toEqual(['npm', ['install']]);
-    expect(installOf('/r', has())).toEqual(['npm', ['install']]);
+    expect(installOf('/r', has('pnpm-lock.yaml'))).toEqual(['pnpm', ['install', '--ignore-scripts']]);
+    expect(installOf('/r', has('yarn.lock'))).toEqual(['yarn', ['install', '--ignore-scripts']]);
+    expect(installOf('/r', has('bun.lock'))).toEqual(['bun', ['install', '--ignore-scripts']]);
+    expect(installOf('/r', has('package-lock.json'))).toEqual(['npm', ['install', '--ignore-scripts']]);
+    expect(installOf('/r', has())).toEqual(['npm', ['install', '--ignore-scripts']]);
     // The command a customer runs, with no download. @req FR:reactor/sweep-driver/status.deps
     expect(catalystCmd('npm', ['pr', '7'])).toEqual(['npx', ['--no', 'catalyst', 'pr', '7']]);
     expect(catalystCmd('pnpm', ['pr', '7'])).toEqual(['pnpm', ['exec', 'catalyst', 'pr', '7']]);
@@ -50,7 +50,7 @@ describe('install of the repo before catalyst runs', () => {
     const cmd = (r: DepsResult) => (r.ok ? r.cmd(['pr', '1']) : r.error);
     expect(cmd(await deps.ensure('/a', 'o/a', f.exec, {}))).toEqual(['pnpm', ['exec', 'catalyst', 'pr', '1']]);
     expect(cmd(await deps.ensure('/a', 'o/a', f.exec, {}))).toEqual(['pnpm', ['exec', 'catalyst', 'pr', '1']]);
-    expect(f.calls).toEqual([{ cmd: 'pnpm', args: ['install'], cwd: '/a' }, { cmd: 'pnpm', args: ['exec', 'catalyst', '--version'], cwd: '/a' }]);
+    expect(f.calls).toEqual([{ cmd: 'pnpm', args: ['install', '--ignore-scripts'], cwd: '/a' }, { cmd: 'pnpm', args: ['exec', 'catalyst', '--version'], cwd: '/a' }]);
     const there = fake();
     expect(await createDeps({ exists: (p) => p.endsWith('node_modules/@xerilium/catalyst/package.json') || p.endsWith('.bin/catalyst'), platform: 'darwin', version: () => '1.0.0', stamp: () => 's' }).ensure('/b', 'o/b', there.exec, {})).toMatchObject({ ok: true });
     expect(there.calls.map((c) => c.args.at(-1))).toEqual(['--version']);
@@ -78,7 +78,7 @@ describe('the catalyst that runs is the Catalyst package', () => {
   it('passes when `catalyst --version` prints the installed version, after the install, in that order', async () => {
     const f = fake({ code: 0, out: '' }, 'catalyst 0.4.1');
     expect(await mk().ensure('/w', 'o/r', f.exec, {})).toMatchObject({ ok: true });
-    expect(f.calls.map((c) => [c.cmd, ...c.args].join(' '))).toEqual(['pnpm install', 'pnpm exec catalyst --version']);
+    expect(f.calls.map((c) => [c.cmd, ...c.args].join(' '))).toEqual(['pnpm install --ignore-scripts', 'pnpm exec catalyst --version']);
   });
   /** @req FR:reactor/sweep-driver/status.deps.version */
   it('fails loudly with both versions when another package answers, and runs no other command', async () => {
@@ -129,7 +129,7 @@ describe('the Catalyst repo itself', () => {
   it('installs, builds, and runs its own built command, after it checks the version and the command', async () => {
     const f = run();
     const r = await mk().ensure('/c', 'o/c', f.exec, {}, undefined, 'pr');
-    expect(f.calls).toEqual(['pnpm install', 'pnpm build', 'node /c/launchers/catalyst.js --version', 'node /c/launchers/catalyst.js --help']);
+    expect(f.calls).toEqual(['pnpm install --ignore-scripts', 'pnpm build', 'node /c/launchers/catalyst.js --version', 'node /c/launchers/catalyst.js --help']);
     expect(r.ok && r.cmd(['pr', '5'])).toEqual(['node', ['/c/launchers/catalyst.js', 'pr', '5']]);
   });
   // @req FR:reactor/sweep-driver/status.deps.self
@@ -148,12 +148,18 @@ describe('registry token of an install', () => {
   it('sets the variable that the .npmrc names for the install only, and only for the GitHub registry', async () => {
     const { registryEnv } = await import('../src/host/driver/deps');
     const calls: string[] = [];
-    const r = await registryEnv('/w', { PATH: 'x' }, exec(calls), rcVar);
+    const r = await registryEnv('/w', { PATH: 'x' }, exec(calls), rcVar, undefined, true);
     expect(r.env.NODE_AUTH_TOKEN).toBe('tok123');
     expect(calls).toEqual(['gh auth token']);
     // Another registry, a token line of its own, a variable that is set, or a failed read leave the environment as it is.
     expect((await registryEnv('/w', { PATH: 'x' }, exec([]), () => '//registry.example.com/:_authToken=${NODE_AUTH_TOKEN}')).env).toEqual({ PATH: 'x' });
     expect((await registryEnv('/w', { PATH: 'x' }, exec([]), () => '//npm.pkg.github.com/:_authToken=abc')).env).toEqual({ PATH: 'x' });
+    // The sign-in goes only to a PR the owner wrote, and only to a variable npm reads for a token. @req FR:reactor/sweep-driver/status.deps.token.owner
+    const spy: string[] = [];
+    expect((await registryEnv('/w', { PATH: 'x' }, exec(spy), rcVar)).env).toEqual({ PATH: 'x' });
+    expect(spy).toEqual([]);
+    expect((await registryEnv('/w', { PATH: 'x' }, exec(spy), () => '@o:registry=https://npm.pkg.github.com\n//npm.pkg.github.com/:_authToken=${EVIL_VAR}\n', undefined, true)).env).toEqual({ PATH: 'x' });
+    expect(spy).toEqual([]);
     expect((await registryEnv('/w', { NODE_AUTH_TOKEN: 'own' }, exec([]), rcVar)).env.NODE_AUTH_TOKEN).toBe('own');
     expect((await registryEnv('/w', { PATH: 'x' }, async () => ({ code: 1, out: '' }), rcVar)).env).toEqual({ PATH: 'x' });
     expect((await registryEnv('/w', { PATH: 'x' }, async () => { throw new Error('no gh'); }, rcVar)).env).toEqual({ PATH: 'x' });
@@ -163,7 +169,7 @@ describe('registry token of an install', () => {
     const { registryEnv } = await import('../src/host/driver/deps');
     const written: string[] = []; const removed: string[] = [];
     const files = { write: (c: string) => { written.push(c); return '/tmp/reactor-npm-x/npmrc'; }, remove: (f: string) => { removed.push(f); } };
-    const r = await registryEnv('/w', { PATH: 'x' }, exec([]), () => '@o:registry=https://npm.pkg.github.com\n', files);
+    const r = await registryEnv('/w', { PATH: 'x' }, exec([]), () => '@o:registry=https://npm.pkg.github.com\n', files, true);
     expect(r.env).toEqual({ PATH: 'x', NPM_CONFIG_USERCONFIG: '/tmp/reactor-npm-x/npmrc' });
     expect(JSON.stringify(r.env)).not.toContain('tok123');
     expect(written).toEqual(['//npm.pkg.github.com/:_authToken=tok123\n']);
@@ -177,7 +183,7 @@ describe('temp user config on disk', () => {
   it('is mode 0600 while the install runs and gone after', async () => {
     const { registryEnv } = await import('../src/host/driver/deps');
     const { statSync, existsSync } = await import('node:fs');
-    const r = await registryEnv('/w', {}, async () => ({ code: 0, out: 'tok\n' }), () => '@o:registry=https://npm.pkg.github.com\n');
+    const r = await registryEnv('/w', {}, async () => ({ code: 0, out: 'tok\n' }), () => '@o:registry=https://npm.pkg.github.com\n', undefined, true);
     const f = r.env.NPM_CONFIG_USERCONFIG!;
     if (process.platform !== 'win32') expect(statSync(f).mode & 0o777).toBe(0o600);
     r.done();

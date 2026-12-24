@@ -115,12 +115,12 @@ describe('ui executor', () => {
     // The step runs the copy of the repo in a worktree of the PR, with no download. @req FR:reactor/sweep-driver/status.deps
     const inRepo = { exec: async (cmd: string, args: string[]) => { if (args.includes('--help')) return { code: 0, out: 'Commands:\n  pr  Update a PR' }; if (args.includes('--version')) return { code: 0, out: 'catalyst 1.0.0' }; calls.push([cmd, ...args].join(' ')); return { code: 0, out: '' }; }, deps: createDeps({ exists: (p) => p.endsWith('package-lock.json') || p.includes('node_modules'), version: () => '1.0.0', stamp: () => 's' }) };
     await exec([c.r], { merge, ...inRepo }).run(work(), ctx().c);
-    expect(calls).toEqual(['npx --no catalyst pr 5']);
+    expect(calls.filter((c) => !c.startsWith('gh pr view'))).toEqual(['npx --no catalyst pr 5']);
     await exec([c.r], { merge, ...inRepo }).run(work({ kind: 'review' }), ctx().c);
-    expect(calls).toHaveLength(1);
+    expect(calls.filter((c) => c.startsWith('npx'))).toHaveLength(1);
     const f = fakeRunner('cli', { result: { ok: false } });
     await exec([f.r], { merge, ...inRepo }).run(work(), ctx().c);
-    expect(calls).toHaveLength(1);
+    expect(calls.filter((c) => c.startsWith('npx'))).toHaveLength(1);
   });
 });
 
@@ -666,7 +666,7 @@ describe('context and status in the ui executor', () => {
     const run = (code: number) => exec([c.r], { merge, deps: createDeps({ exists: (p) => p.endsWith('/.bin/catalyst'), version: () => '1.0.0', stamp: () => 's' }), exec: async (cmd, args, o) => { if (args.includes('--help')) return { code: 0, out: 'Commands:\n  pr  Update a PR' }; if (args.includes('--version')) return { code: 0, out: '1.0.0' }; calls.push({ cmd, args, cwd: o.cwd }); return cmd === 'npm' ? { code: 0, out: '' } : { code, out: 'line 1\nLabels updated.' }; } }).run(work({ kind: 'update-status' }), ctx().c);
     expect(await run(0)).toEqual({ status: 'done', exitCode: 0, report: 'line 1 Labels updated.' });
     // The install of the repo runs first, in the same folder, and npx runs only the copy it installed. @req FR:reactor/sweep-driver/status.deps
-    expect(calls).toEqual([{ cmd: 'npm', args: ['install'], cwd: '/w/1' }, { cmd: 'npx', args: ['--no', 'catalyst', 'pr', '5'], cwd: '/w/1' }]);
+    expect(calls).toEqual([{ cmd: 'npm', args: ['install', '--ignore-scripts'], cwd: '/w/1' }, { cmd: 'npx', args: ['--no', 'catalyst', 'pr', '5'], cwd: '/w/1' }]);
     expect(c.specs).toHaveLength(0);
     expect(merged).toEqual([]);
     expect(cleaned).toBe(1);
@@ -717,7 +717,7 @@ describe('Catalyst of the repo before any command or session', () => {
     const t = tree('0.4.1');
     const res = await exec([fakeRunner('cli').r], { deps: t.deps, exec: t.run }).run(work({ kind: 'update-status', key: 'o/r#918' }), ctx().c);
     expect(res).toMatchObject({ status: 'done' });
-    expect(t.calls).toEqual(['pnpm install', 'pnpm exec catalyst --version', 'pnpm exec catalyst --help', 'pnpm exec catalyst pr 918']);
+    expect(t.calls).toEqual(['pnpm install --ignore-scripts', 'pnpm exec catalyst --version', 'pnpm exec catalyst --help', 'pnpm exec catalyst pr 918']);
   });
   /** @req FR:reactor/sweep-driver/status.deps.version */
   it('runs no catalyst pr and no session when another package answers or no copy is installed', async () => {
@@ -738,7 +738,7 @@ describe('Catalyst of the repo before any command or session', () => {
     const t = tree('0.4.1');
     const c = fakeRunner('cli', { result: { ok: true } });
     expect(await exec([c.r], { deps: t.deps, exec: t.run }).run(work({ kind: 'review' }), ctx().c)).toMatchObject({ status: 'done' });
-    expect(t.calls).toEqual(['pnpm install', 'pnpm exec catalyst --version']);
+    expect(t.calls.filter((c) => !c.startsWith('gh pr view'))).toEqual(['pnpm install --ignore-scripts', 'pnpm exec catalyst --version']);
     expect(c.specs).toHaveLength(1);
   });
 });
@@ -802,6 +802,31 @@ describe('PR prep in the ui executor', () => {
     expect(gh.filter((x) => x === 'repo')).toHaveLength(1);
     // The PR itself is read at each run.
     expect(gh.filter((x) => x === 'pr')).toHaveLength(2);
+  });
+  // @req FR:reactor/sweep-driver/run.bypass.owner
+  it('skips the permission prompt only on a PR the owner wrote in the repo itself, and keeps the allow list for any other PR', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'reactor-own-'));
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ devDependencies: { '@xerilium/catalyst': '0.3.3' } }));
+    const bypassFor = async (author: string, cross: boolean) => {
+      const run = async (cmd: string, args: string[]) => {
+        if (args.includes('--version')) return { code: 0, out: '1.0.0' };
+        if (cmd === 'gh' && args[0] === 'api') return { code: 0, out: 'me\n' };
+        if (cmd === 'gh' && args[0] === 'repo') return { code: 0, out: 'dev\n' };
+        if (cmd === 'gh') return { code: 0, out: JSON.stringify({ headRefName: 'xe/b', baseRefName: 'dev', isCrossRepository: cross, author: { login: author } }) };
+        return { code: 0, out: '' };
+      };
+      const c = fakeRunner('cli', { result: { ok: true } });
+      const ex = exec([c.r], { worktrees: { prepare: async () => ({ dir, cleanup: async () => undefined }) }, canPush: () => false, exec: run, deps: createDeps({ exists: () => true, version: () => '1.0.0', stamp: () => 's' }) });
+      await ex.run(work(), ctx().c);
+      seen.push(c.specs[0]!.env?.REACTOR_DEFAULT_BRANCH);
+      return c.specs[0]!.bypass;
+    };
+    const seen: (string | undefined)[] = [];
+    expect(await bypassFor('me', false)).toBe(true);
+    // The guard hook learns the real default branch of the repo. @req FR:reactor/sweep-driver/switch.never.hook.hardening
+    expect(seen[0]).toBe('dev');
+    expect(await bypassFor('someone', false)).toBeUndefined();
+    expect(await bypassFor('me', true)).toBeUndefined();
   });
   // @req FR:reactor/sweep-driver/prep.order
   it('rebases a branch with an old Catalyst before the session starts, and stops the run with the conflict files when the rebase conflicts', async () => {

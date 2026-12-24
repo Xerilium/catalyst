@@ -17,17 +17,17 @@ export type DepsResult = { ok: true; cmd: (args: string[]) => [string, string[]]
 /** The install command of each package manager, by the lock file that names it. @req FR:reactor/sweep-driver/status.deps */
 export type Pm = 'npm' | 'pnpm' | 'yarn' | 'bun';
 const LOCKS: [string, Pm, string[]][] = [
-  ['pnpm-lock.yaml', 'pnpm', ['install']],
-  ['yarn.lock', 'yarn', ['install']],
-  ['bun.lockb', 'bun', ['install']],
-  ['bun.lock', 'bun', ['install']],
-  ['package-lock.json', 'npm', ['install']],
+  ['pnpm-lock.yaml', 'pnpm', ['install', '--ignore-scripts']],
+  ['yarn.lock', 'yarn', ['install', '--ignore-scripts']],
+  ['bun.lockb', 'bun', ['install', '--ignore-scripts']],
+  ['bun.lock', 'bun', ['install', '--ignore-scripts']],
+  ['package-lock.json', 'npm', ['install', '--ignore-scripts']],
 ];
 
 /** The install command of the repo in `dir`: the one its lock file names, else npm. */
 export function installOf(dir: string, exists: (p: string) => boolean = existsSync): [Pm, string[]] {
   const hit = LOCKS.find(([f]) => exists(join(dir, f)));
-  return hit ? [hit[1], hit[2]] : ['npm', ['install']];
+  return hit ? [hit[1], hit[2]] : ['npm', ['install', '--ignore-scripts']];
 }
 
 /**
@@ -74,8 +74,10 @@ const realFiles: TempFiles = {
  * A repo that names the registry with no token line gets a temp user config of mode 0600 for that host only, removed after the install.
  * @req FR:reactor/sweep-driver/status.deps.registry
  */
-export async function registryEnv(dir: string, env: NodeJS.ProcessEnv, exec: DepsExec, read: (f: string) => string | undefined = (f) => { try { return readFileSync(f, 'utf8'); } catch { return undefined; } }, files: TempFiles = realFiles): Promise<{ env: NodeJS.ProcessEnv; done: () => void }> {
+export async function registryEnv(dir: string, env: NodeJS.ProcessEnv, exec: DepsExec, read: (f: string) => string | undefined = (f) => { try { return readFileSync(f, 'utf8'); } catch { return undefined; } }, files: TempFiles = realFiles, trusted: boolean | (() => Promise<boolean>) = false): Promise<{ env: NodeJS.ProcessEnv; done: () => void }> {
   const none = { env, done: () => undefined };
+  // The sign-in of the owner goes only to the install of a PR the owner wrote in the repo itself. @req FR:reactor/sweep-driver/status.deps.token.owner
+  if (trusted === false) return none;
   const rc = read(join(dir, '.npmrc'));
   if (!rc || !rc.includes(GITHUB_REGISTRY)) return none;
   const host = GITHUB_REGISTRY.replace(/\./g, '\\.');
@@ -83,7 +85,10 @@ export async function registryEnv(dir: string, env: NodeJS.ProcessEnv, exec: Dep
   const variable = line ? /^\$\{(\w+)\}\s*$/.exec(line[1]!.trim())?.[1] : undefined;
   // A line with its own token needs nothing.
   if (line && !variable) return none;
+  // Only a variable that npm reads for a registry token gets the sign-in. @req FR:reactor/sweep-driver/status.deps.token.owner
+  if (variable && !TOKEN_VARS.has(variable)) return none;
   if (variable && env[variable]) return none;
+  if (typeof trusted === 'function' && !(await trusted().catch(() => false))) return none;
   const t = await exec('gh', ['auth', 'token'], { cwd: dir, env }).catch(() => undefined);
   const token = t && t.code === 0 ? t.out.trim() : '';
   if (!token || /\s/.test(token)) return none;
@@ -92,9 +97,11 @@ export async function registryEnv(dir: string, env: NodeJS.ProcessEnv, exec: Dep
   return { env: { ...env, NPM_CONFIG_USERCONFIG: f }, done: () => files.remove(f) };
 }
 
+const TOKEN_VARS = new Set(['NODE_AUTH_TOKEN', 'NPM_TOKEN']);
+
 /** Runs an install with the registry sign-in of the repo, and removes the temp config after it. */
-const withRegistry = async <T>(dir: string, env: NodeJS.ProcessEnv, exec: DepsExec, read: ((f: string) => string | undefined) | undefined, run: (e: NodeJS.ProcessEnv) => Promise<T>): Promise<T> => {
-  const r = await registryEnv(dir, env, exec, read);
+const withRegistry = async <T>(dir: string, env: NodeJS.ProcessEnv, exec: DepsExec, read: ((f: string) => string | undefined) | undefined, trusted: boolean | (() => Promise<boolean>), run: (e: NodeJS.ProcessEnv) => Promise<T>): Promise<T> => {
+  const r = await registryEnv(dir, env, exec, read, undefined, trusted);
   try { return await run(r.env); } finally { r.done(); }
 };
 
@@ -111,7 +118,7 @@ export function createDeps({ own = ownCatalyst, exists = existsSync, platform = 
   const done = new Map<string, Promise<DepsResult>>();
   const valid = new Map<string, string>();
   return {
-    ensure(dir: string, repo: string, exec: DepsExec, env: NodeJS.ProcessEnv, signal?: AbortSignal, need?: string): Promise<DepsResult> {
+    ensure(dir: string, repo: string, exec: DepsExec, env: NodeJS.ProcessEnv, signal?: AbortSignal, need?: string, trusted: boolean | (() => Promise<boolean>) = false): Promise<DepsResult> {
       const bin = localBin(dir, platform);
       const pm = installOf(dir, exists)[0];
       // After the install, a missing copy is a plain cause, not a retry. @req FR:reactor/sweep-driver/cause
@@ -156,12 +163,12 @@ export function createDeps({ own = ownCatalyst, exists = existsSync, platform = 
         }
         return { ok: true, cmd: (args) => ['node', [bin, ...args]] };
       };
-      if (self) { const hit = done.get(dir); if (hit) return hit; const [ic, ia] = installOf(dir, exists); const p = withRegistry(dir, env, exec, read, (ienv) => exec(ic, ia, { cwd: dir, env: ienv, ...(signal ? { signal } : {}) })).catch((e: unknown) => ({ code: 1, out: e instanceof Error ? e.message : String(e) })).then((r): Promise<DepsResult> | DepsResult => r.code === 0 ? built(self) : { ok: false, error: causeOf(r.out, repo) ?? `Could not install the dependencies of ${repo}.`, output: r.out }); done.set(dir, p); trim(done, MAX_DIRS); void p.then((r) => { if (!r.ok) done.delete(dir); }); return p; }
+      if (self) { const hit = done.get(dir); if (hit) return hit; const [ic, ia] = installOf(dir, exists); const p = withRegistry(dir, env, exec, read, trusted, (ienv) => exec(ic, ia, { cwd: dir, env: ienv, ...(signal ? { signal } : {}) })).catch((e: unknown) => ({ code: 1, out: e instanceof Error ? e.message : String(e) })).then((r): Promise<DepsResult> | DepsResult => r.code === 0 ? built(self) : { ok: false, error: causeOf(r.out, repo) ?? `Could not install the dependencies of ${repo}.`, output: r.out }); done.set(dir, p); trim(done, MAX_DIRS); void p.then((r) => { if (!r.ok) done.delete(dir); }); return p; }
       if (exists(join(dir, 'node_modules', '@xerilium', 'catalyst', 'package.json'))) return ready();
       const hit = done.get(dir);
       if (hit) return hit;
       const [cmd, args] = installOf(dir, exists);
-      const p = withRegistry(dir, env, exec, read, (ienv) => exec(cmd, args, { cwd: dir, env: ienv, ...(signal ? { signal } : {}) }))
+      const p = withRegistry(dir, env, exec, read, trusted, (ienv) => exec(cmd, args, { cwd: dir, env: ienv, ...(signal ? { signal } : {}) }))
         .catch((e: unknown) => ({ code: 1, out: e instanceof Error ? e.message : String(e) }))
         .then((r): Promise<DepsResult> | DepsResult => {
           if (r.code === 0) return ready();

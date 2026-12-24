@@ -174,7 +174,7 @@ function taskBody(w: Work): string {
 }
 
 /** What the guard reads of a PR. */
-export interface PrFacts { labels: string[]; draft: boolean; gates: 'green' | 'pending' | 'failing' | 'none'; comments: { author: string; body: string }[] }
+export interface PrFacts { /** The PR is in the repo itself and the signed-in owner wrote it: only then does Reactor pass the sign-in to the install. @req FR:reactor/sweep-driver/status.deps.token.owner */ owned?: boolean; labels: string[]; draft: boolean; gates: 'green' | 'pending' | 'failing' | 'none'; comments: { author: string; body: string }[] }
 
 const HOLD_LABEL = /^(hold|on hold|do not merge|don'?t merge)$/i;
 const HOLD_TEXT = /\b(hold|wait|don'?t merge|do not merge|not yet|stop)\b/i;
@@ -238,7 +238,7 @@ export async function mergeStep(o: { key: string; request?: string }, d: MergeDe
   const [cmd, args] = place.cmd(['pr', n]);
   try {
     let r = await run(cmd, args, d.env);
-    if (r.code !== 0 && !d.env.NODE_AUTH_TOKEN && /E401|ENEEDAUTH|Unable to authenticate|need auth|NODE_AUTH_TOKEN/i.test(r.out)) {
+    if (f.owned === true && r.code !== 0 && !d.env.NODE_AUTH_TOKEN && /E401|ENEEDAUTH|Unable to authenticate|need auth|NODE_AUTH_TOKEN/i.test(r.out)) {
       const t = await d.run('gh', ['auth', 'token'], d.env);
       const token = t.code === 0 ? t.out.trim() : '';
       if (token) r = await run(cmd, args, { ...d.env, NODE_AUTH_TOKEN: token });
@@ -257,8 +257,8 @@ export async function mergeStep(o: { key: string; request?: string }, d: MergeDe
 export function ghFacts(gh: (cmd: string, args: string[]) => Promise<string>): (key: string) => Promise<PrFacts> {
   return async (key) => {
     const i = key.indexOf('#');
-    const raw = JSON.parse(await gh('gh', ['pr', 'view', key.slice(i + 1), '--repo', key.slice(0, i), '--json', 'isDraft,labels,statusCheckRollup,comments'])) as {
-      isDraft?: boolean; labels?: { name: string }[]; statusCheckRollup?: { conclusion?: string; state?: string; status?: string }[]; comments?: { author?: { login?: string }; body?: string }[];
+    const raw = JSON.parse(await gh('gh', ['pr', 'view', key.slice(i + 1), '--repo', key.slice(0, i), '--json', 'isDraft,labels,statusCheckRollup,comments,author,isCrossRepository'])) as {
+      author?: { login?: string }; isCrossRepository?: boolean; isDraft?: boolean; labels?: { name: string }[]; statusCheckRollup?: { conclusion?: string; state?: string; status?: string }[]; comments?: { author?: { login?: string }; body?: string }[];
     };
     const checks = raw.statusCheckRollup ?? [];
     const verdict = (c: { conclusion?: string; state?: string; status?: string }) => {
@@ -269,6 +269,7 @@ export function ghFacts(gh: (cmd: string, args: string[]) => Promise<string>): (
     };
     const vs = checks.map(verdict);
     const gates = !vs.length ? 'none' : vs.includes('failing') ? 'failing' : vs.includes('pending') ? 'pending' : 'green';
-    return { labels: (raw.labels ?? []).map((l) => l.name), draft: !!raw.isDraft, gates, comments: (raw.comments ?? []).map((c) => ({ author: c.author?.login ?? '', body: c.body ?? '' })) };
+    const me = raw.author?.login ? (await gh('gh', ['api', 'user', '--jq', '.login']).catch(() => '')).trim() : '';
+    return { owned: !!me && !raw.isCrossRepository && raw.author?.login?.toLowerCase() === me.toLowerCase(), labels: (raw.labels ?? []).map((l) => l.name), draft: !!raw.isDraft, gates, comments: (raw.comments ?? []).map((c) => ({ author: c.author?.login ?? '', body: c.body ?? '' })) };
   };
 }

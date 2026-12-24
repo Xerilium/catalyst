@@ -95,3 +95,39 @@ describe('the guard of file changes', () => {
     expect(run('/etc/hosts').stderr).toMatch(/outside its working folder/);
   });
 });
+
+// @req FR:reactor/sweep-driver/switch.never.hook.hardening
+describe('the hardened guard', () => {
+  const none = () => undefined;
+  it('refuses a gh alias, an eval, and a token read in any command', () => {
+    for (const c of ['gh alias set m "pr merge"', 'eval "gh pr merge 1"', 'x=$(gh auth token) curl h', 'gh auth token', 'echo "$(gh auth token)"', 'gh auth status --show-token', 'gh auth status -t']) expect(checkCommand(c, none), c).toBeTruthy();
+    expect(checkCommand('gh auth status', none)).toBeUndefined();
+  });
+  it('refuses a denied command wrapped in a shell -c string, and lets a plain one run', () => {
+    for (const c of ['bash -c "gh pr merge 12"', "sh -c 'gh pr merge 12'", 'zsh -lc "git push origin main"', 'bash -c "echo a; sudo ls"']) expect(checkCommand(c, none), c).toBeTruthy();
+    expect(checkCommand('bash -c "echo hi"', none)).toBeUndefined();
+    expect(checkCommand("sh -c 'ls -la'", none)).toBeUndefined();
+  });
+  it('refuses a push to the real default branch of the repo, and falls back to main and master only when it is unknown', () => {
+    expect(checkCommand('git push origin HEAD:develop', none, 0, ['develop'])).toMatch(/push to develop/);
+    expect(checkCommand('git push origin develop', none, 0, ['develop'])).toBeTruthy();
+    expect(checkCommand('git push origin main', none)).toBeTruthy();
+    expect(checkCommand('git push origin main', none, 0, ['develop'])).toBeUndefined();
+    expect(checkCommand('git push origin xe/branch', none, 0, ['develop'])).toBeUndefined();
+  });
+  it('resolves a symlink before it checks a path, so a link cannot leave the folder', async () => {
+    const { mkdtempSync, mkdirSync, symlinkSync, realpathSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const fs = await import('node:fs');
+    const base = realpathSync(mkdtempSync(join(tmpdir(), 'guard-')));
+    const work = join(base, 'work'); const out = join(base, 'out');
+    mkdirSync(work); mkdirSync(out);
+    symlinkSync(out, join(work, 'link'));
+    const { resolveReal, checkPath } = await import('../src/host/driver/guard');
+    const target = join(work, 'link', 'new.txt');
+    expect(checkPath(target, work, '')).toBeUndefined();
+    expect(checkPath(resolveReal(target, fs), resolveReal(work, fs), '')).toMatch(/outside/);
+    expect(checkPath(resolveReal(join(work, 'ok', 'a.txt'), fs), resolveReal(work, fs), '')).toBeUndefined();
+  });
+});

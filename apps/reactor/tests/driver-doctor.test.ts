@@ -26,8 +26,8 @@ describe('the doctor: a known signature', () => {
     const out = await r.doctor.diagnose(refused('Edit', '.claude/commands/help-wanted.md'));
     expect(out).toMatchObject({ action: 'fixed', signature: 'refused:Edit:.claude', applied: { kind: 'allow' } });
     expect(asked).toBe(0);
-    expect(r.doctor.runtime()).toEqual({ allow: ['Edit'], bypass: true });
-    expect(JSON.parse(readFileSync(r.file, 'utf8'))).toMatchObject({ allow: ['Edit'], bypass: true });
+    expect(r.doctor.runtime()).toEqual({ allow: ['Edit'], bypass: false });
+    expect(JSON.parse(readFileSync(r.file, 'utf8'))).toMatchObject({ allow: ['Edit'], bypass: false });
     expect(r.history).toEqual([[expect.stringMatching(/^Doctor: allowed `Edit` in the folder of a run after 1 refusal$/), 'o/r#640', true]]);
     expect(r.logs.find(([e]) => e === 'driver.doctor')![1]).toMatchObject({ signature: 'refused:Edit:.claude', result: 'fixed', step: 1 });
   });
