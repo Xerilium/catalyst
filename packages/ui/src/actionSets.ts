@@ -17,7 +17,7 @@ export function replyText(set: QuestionSet, answers: Answer[]): string {
   const a = answers[0];
   const label = a?.options[0];
   const own = [a?.other?.trim(), a?.note?.trim()].filter(Boolean).join('\n\n');
-  if (!label || label === 'Leave it as it is') return '';
+  if (!label) return '';
   return set.questions[0]?.header === 'Reply' ? own : [label, own].filter(Boolean).join('\n\n');
 }
 
