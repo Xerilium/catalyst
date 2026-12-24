@@ -9,7 +9,7 @@ import { extraOf } from './extra';
 import { S } from '../strings';
 
 /** What a button of a card does: a board action, the interview, or the PR in the pane. */
-export type CardAction = { id: string; label: string; kind?: ActionKind; /** A second action that follows the first, as in Approve + Autopilot. */ then?: ActionKind; run: 'act' | 'answer' | 'review' };
+export type CardAction = { id: string; label: string; kind?: ActionKind; /** A second action that follows the first, as in Approve + Autopilot. */ then?: ActionKind; run: 'act' | 'answer' | 'review' | 'fix' };
 
 export type Verdict = 'approve' | 'request-changes' | 'discuss';
 /** The verdict in the one-line verdict of the AI. @req FR:reactor/focus/review.verdict.words */
@@ -36,7 +36,7 @@ export function cardActions(r: QueueRow, hasQuestion: boolean): { primary: CardA
   const combo = !!valid?.includes('autopilot') && !draft && applies('autopilot');
   // The primary button follows the verdict. @req FR:reactor/focus/review.primary
   // A fix that Reactor offers has a button and no question. @req FR:reactor/focus/review.fix
-  const fix: CardAction | undefined = !hasQuestion && r.detail?.cta ? { id: 'review', label: r.detail.cta, run: 'review' } : undefined;
+  const fix: CardAction | undefined = !hasQuestion && r.detail?.cta ? { id: 'fix', label: r.detail.cta, run: 'fix' } : undefined;
   const byVerdict: CardAction | undefined =
     verdict === 'approve' && applies('approve') ? { ...A('approve', combo ? 'Approve + Autopilot' : 'Approve'), ...(combo ? { then: 'autopilot' as ActionKind } : {}) }
     : verdict === 'request-changes' && applies('request-changes') ? A('request-changes', 'Request changes')

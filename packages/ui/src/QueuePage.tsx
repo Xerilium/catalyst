@@ -652,6 +652,18 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     if (pane.active === key && (kind === 'approve' || kind === 'autopilot' || flag)) pane.reload();
     return failed === undefined ? undefined : { failed };
   };
+  /** The button of a fix that Reactor offers: its route, else its page link. @req FR:reactor/focus/review.fix */
+  const runFix = async (row: QueueRow) => {
+    const a = row.detail?.ctaAction;
+    if (a?.route) {
+      if (a.route.method === 'PUT' && a.route.body?.kind === 'assist') { const res = await act(row, 'assist'); if (res) throw new Error(res.failed); return; }
+      await host.post?.(a.route.path, a.route.body);
+      return;
+    }
+    if (a?.link === 'settings' || a?.link === 'settings:account') openSettings?.();
+    else if (a?.link === 'monitoring') openMonitoring?.();
+    else host.open(row.url, { external: true });
+  };
   const clear = async (key: string) => {
     setSaved((s) => { const { [key]: _gone, ...rest } = s.actions; return { ...s, actions: rest }; });
     try { await host.setAction?.(key, null); } catch (e) { say({ text: e instanceof Error ? e.message : String(e), key, error: true }); }
@@ -954,7 +966,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       {state.list.limitedUntil && <LimitBanner until={state.list.limitedUntil} />}
       <QuitPin driver={driver} host={host} />
       <Banners banners={banners} open={open} />
-      {focus ? <FocusView key={JSON.stringify(focus)} {...(host.chat ? { renderAgent: (row: QueueRow) => <AgentTalk host={host.chat} repo={row.repo} prNumber={row.number} onOpen={() => requestChat(row)} /> } : {})} rows={focusRows(focus)} now={now()} {...(focus.all ? { scope: S.focusAllScope } : focus.group ? { scope: groupTitle(focus.group) } : focus.parent ? { scope: groupTitle(focus.parent as ParentId) } : focus.keys ? { scope: t('focusKeys', { n: focus.keys.length }) } : {})} {...(Object.keys(focus).length ? { scopeOf: focus } : {})} {...(resumeFocus(ps.focus, focus, now()) ? { saved: resumeFocus(ps.focus, focus, now()) } : {})} mode={ps.focus?.mode} boxMinutes={ps.focus?.boxMinutes} onSave={(k) => patch({ focus: k })} item={itemOf} open={open} act={(row, kind) => (isFollowupRow(row) ? undefined : act(row, kind))} onShow={(r) => { if (!r?.url || !host.pane) return; if (!focusPane.current) { focusPane.current = true; pane.openUrl(r.url); } else if (pane.isOpen) host.open(r.url); }} agent={host.focus} onChrome={setChrome} onExit={leaveFocus} onClearScope={() => setFocus({})} onRestate={host.setComment ? (r) => { setComment(rowKey(r), S.restateComment, r); void act(r, 'assist'); } : undefined} />
+      {focus ? <FocusView key={JSON.stringify(focus)} onFix={runFix} {...(host.chat ? { renderAgent: (row: QueueRow) => <AgentTalk host={host.chat} repo={row.repo} prNumber={row.number} onOpen={() => requestChat(row)} /> } : {})} rows={focusRows(focus)} now={now()} {...(focus.all ? { scope: S.focusAllScope } : focus.group ? { scope: groupTitle(focus.group) } : focus.parent ? { scope: groupTitle(focus.parent as ParentId) } : focus.keys ? { scope: t('focusKeys', { n: focus.keys.length }) } : {})} {...(Object.keys(focus).length ? { scopeOf: focus } : {})} {...(resumeFocus(ps.focus, focus, now()) ? { saved: resumeFocus(ps.focus, focus, now()) } : {})} mode={ps.focus?.mode} boxMinutes={ps.focus?.boxMinutes} onSave={(k) => patch({ focus: k })} item={itemOf} open={open} act={(row, kind) => (isFollowupRow(row) ? undefined : act(row, kind))} onShow={(r) => { if (!r?.url || !host.pane) return; if (!focusPane.current) { focusPane.current = true; pane.openUrl(r.url); } else if (pane.isOpen) host.open(r.url); }} agent={host.focus} onChrome={setChrome} onExit={leaveFocus} onClearScope={() => setFocus({})} onRestate={host.setComment ? (r) => { setComment(rowKey(r), S.restateComment, r); void act(r, 'assist'); } : undefined} />
       : all.length === 0 ? <><EmptyNote first={first} onRefresh={() => void refresh()} onSettings={openSettings} /><OwnNote status={status} onSettings={openSettings} /></> : (
         <>
           <div className="rx-groups">

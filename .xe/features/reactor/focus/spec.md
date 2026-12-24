@@ -196,7 +196,7 @@ Project Maintainer needs a short AI review on a card with no question, so that a
 - **FR:review.size** (P2): The status line MUST show the files, added, and deleted lines of the PR
 - **FR:review.primary** (P0): The primary button MUST follow the verdict, from the valid actions of the PR
   - **FR:review.primary.combo** (P2): An approving verdict MUST show `Approve + Autopilot` when both actions are valid
-- **FR:review.fix** (P1): Card MUST show the button of a fix that Reactor offers as the primary button, when the PR has no question
+- **FR:review.fix** (P1): Card MUST show the button of a fix that Reactor offers as the primary button, and run its route or link
 - **FR:review.preparing** (P0): Card MUST show `Preparing review` with a spinner while the AI review is not done
   - **FR:review.preparing.none** (P0): Card MUST NOT show a verdict action or a blank body while the review is not done
 

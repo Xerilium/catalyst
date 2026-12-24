@@ -106,3 +106,26 @@ describe('a fix that Reactor offers', () => {
     expect(within(card()).queryAllByRole('radio')).toHaveLength(0);
   });
 });
+
+// @req FR:reactor/focus/review.fix
+describe('the button of a fix', () => {
+  const fix = (ctaAction: unknown) => mk(1, 'decision', { cta: 'Sign in', ctaAction, ask: 'Sign in to Claude', brief: 'Claude needs you to sign in.' } as never, { action: 'decide' } as never);
+  it('calls the route of the fix, and moves on', async () => {
+    const user = userEvent.setup();
+    const post = vi.fn(async () => ({}));
+    await show(rig([fix({ kind: 'sign-in', label: 'Sign in', route: { method: 'POST', path: '/api/driver/sign-in' } }), mk(2, 'approval', {}, { action: 'approve' })], { open: { approval: true, decision: true } } as never, {}, { post } as never));
+    await user.keyboard('f');
+    await user.keyboard('j');
+    await user.click(screen.getByTestId('focus-primary'));
+    expect(post).toHaveBeenCalledWith('/api/driver/sign-in', undefined);
+    expect(screen.getByTestId('focus-title')).toHaveTextContent('Subject 2');
+  });
+  it('opens the PR when the link of the fix is pr', async () => {
+    const user = userEvent.setup();
+    const open = vi.fn();
+    await show(rig([fix({ kind: 'open-pr', label: 'Open the PR', link: 'pr' })], { open: { decision: true } } as never, {}, { open } as never));
+    await user.keyboard('f');
+    await user.click(screen.getByTestId('focus-primary'));
+    expect(open).toHaveBeenCalled();
+  });
+});

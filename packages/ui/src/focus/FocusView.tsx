@@ -62,10 +62,12 @@ export interface FocusProps {
   onSave?: (s: FocusSaved) => void;
   /** Asks the AI of a PR to restate its question as a block. @req FR:reactor/decisions/legacy.confidence */
   onRestate?: (r: QueueRow) => void;
+  /** Runs the button of a fix that Reactor offers: its route, or its page link. @req FR:reactor/focus/review.fix */
+  onFix?: (r: QueueRow) => Promise<unknown> | void;
 }
 
 
-export function FocusView({ rows, now, scope, item, open, act, onShow, onExit, onClearScope, mode: mode0 = 'all', boxMinutes: box0, saved, scopeOf, onSave, agent, onChrome, renderAgent, onRestate }: FocusProps) {
+export function FocusView({ rows, now, scope, item, open, act, onShow, onExit, onClearScope, onFix, mode: mode0 = 'all', boxMinutes: box0, saved, scopeOf, onSave, agent, onChrome, renderAgent, onRestate }: FocusProps) {
   const [mode, setMode] = useState<FocusMode>(mode0);
   const [boxMinutes, setBox] = useState<number | undefined>(box0);
   const [done, setDone] = useState<string[]>(saved?.done ?? []);
@@ -179,10 +181,20 @@ export function FocusView({ rows, now, scope, item, open, act, onShow, onExit, o
   const skip = () => { if (!key) return; setSkipped([...skipped, key]); setCur(cur + 1); };
   const snooze = () => { if (!row || !key) return; const s = [...snoozed, key]; setSnoozed(s); hold(row, 'snooze', S.focusSnooze); };
   const move = (d: number) => setCur((c) => Math.max(0, Math.min(order.length - 1, c + d)));
+  /** The fix runs, and the card is done: the PR leaves the walkthrough. */
+  const doFix = async () => {
+    if (!row || !key) return;
+    try { await onFix?.(row); } catch (e) { setMsg(String(e instanceof Error ? e.message : e)); return; }
+    setOutcomes((o) => ({ ...o, [key]: { label: 'Done', title: plain(row.detail?.subject || row.title) } }));
+    const nd = [...done, key];
+    setDone(nd);
+    advance({ done: nd });
+  };
   const run = (a: CardAction) => {
     if (!row) return;
     if (a.run === 'review') { open(row.url, { external: true }); return; }
     if (a.run === 'answer') return;
+    if (a.run === 'fix') { void doFix(); return; }
     hold(row, a.kind!, a.label, a.then);
   };
   /** Folds the added PRs in at their scored place; the card on screen stays. @req FR:reactor/focus/queue.live.fold */
