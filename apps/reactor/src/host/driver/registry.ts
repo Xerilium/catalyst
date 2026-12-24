@@ -3,7 +3,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { writeAtomic } from '../actions';
+import { createSaver } from './saver';
 import { reactorPath } from '../userdir';
 import { isActive, isFailed, type Run, type RunKind, type RunStatus } from './types';
 
@@ -21,6 +21,8 @@ export interface Registry {
   /** Ends each run an earlier process left active, as failed. Answers their ids. */
   reconcile(keep?: Set<string>): string[];
   subscribe(fn: () => void): () => void;
+  /** Writes a change that waits for the end of its window. */
+  flush?(): void;
 }
 
 /** The runs file: `REACTOR_RUNS_FILE`, else `~/.xe/reactor/runs.json`. @req FR:reactor/sweep-driver/registry.persist */
@@ -66,7 +68,9 @@ export function createRegistry({ file, now = () => new Date(), id = randomUUID, 
     const drop = new Set(done.slice(0, Math.max(0, done.length - max)).map((r) => r.id));
     if (drop.size) runs = runs.filter((r) => !drop.has(r.id));
   };
-  const save = () => { prune(); try { writeAtomic(file, { v: 1, runs }); } catch { /* a registry that cannot be saved never stops a run */ } };
+  // The registry writes each change at once, since a pid must not be lost to a crash; a write with no change is skipped.
+  const saver = createSaver(file, { windowMs: 0 });
+  const save = () => { prune(); saver.save({ v: 1, runs }); };
   const patch = (rid: string, p: Partial<Run>, persist: boolean): Run | undefined => {
     const i = runs.findIndex((r) => r.id === rid);
     if (i < 0) return undefined;
@@ -76,6 +80,7 @@ export function createRegistry({ file, now = () => new Date(), id = randomUUID, 
     return runs[i];
   };
   return {
+    flush: () => saver.flush(),
     start(o) {
       const hash = o.key.lastIndexOf('#');
       const n = Number(o.key.slice(hash + 1));

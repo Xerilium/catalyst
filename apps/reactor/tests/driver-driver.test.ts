@@ -254,13 +254,20 @@ describe('the queue snapshot', () => {
     // Each PR of Sweep in progress says what holds it there: a WIP label, an agent session, or a run of Reactor.
     expect(q.sweepActive).toEqual([{ key: 'o/r#8', reactorRun: false, wipAt: '2026-12-17T09:00:00Z' }, { key: 'o/r#9', reactorRun: false, agent: 'https://claude.ai/code/x' }]);
     // One snapshot goes to the log each minute, and one on demand.
-    r.logs.length = 0;
+    // @req FR:reactor/sweep-driver/nfr.snapshot.log
     r.clock.fire(60_000);
     await flush();
-    expect(r.logs.filter(([e]) => e === 'driver.snapshot')).toHaveLength(1);
+    r.logs.length = 0;
+    // A minute with no change writes no line; the heartbeat writes one each 5 minutes.
+    r.clock.fire(60_000);
+    await flush();
+    expect(r.logs.filter(([e]) => e === 'driver.snapshot')).toHaveLength(0);
+    r.clock.fire(5 * 60_000);
+    await flush();
     expect(r.logs.find(([e]) => e === 'driver.snapshot')![1]).toMatchObject({ counts: { running: 1 }, items: expect.any(Array) });
+    r.logs.length = 0;
     r.driver.snapshot();
-    expect(r.logs.filter(([e]) => e === 'driver.snapshot')).toHaveLength(2);
+    expect(r.logs.filter(([e]) => e === 'driver.snapshot')).toHaveLength(1);
   });
 });
 

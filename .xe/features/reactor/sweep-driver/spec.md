@@ -846,6 +846,9 @@ Project Maintainer needs the executor to be replaceable so that an Arc playbook 
 - **NFR:cost** (P3): Host MUST use no more than 1% of one CPU core on average for sampling and the tick while idle
 - **NFR:deps** (P3): Host MUST add no runtime dependency for sampling
 - **NFR:safe** (P1): Host MUST pass no GitHub write token to a run
+- **NFR:writes** (P1): Host MUST write a state file only when its content changed; `driver.json` also at most once a second (the first change at once, the rest of the second as one write, and the waiting change at stop), and `runs.json` at once so a pid is never lost
+- **NFR:snapshot.log** (P1): Host MUST log `driver.snapshot` only when the counts, the hold, the sweep list, or the items changed, with a heartbeat every 5 minutes, and a snapshot on demand always; the log keeps what Doctor and Tori read
+
 
 ## Data Model
 

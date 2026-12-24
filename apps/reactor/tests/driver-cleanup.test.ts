@@ -146,6 +146,7 @@ describe('cleanup in the driver', () => {
     expect(v.cleaned![0]!.key).toBe('o/r#11');
     expect(v.cleaned![49]!.key).toBe('o/r#60');
     expect(logs.filter((e) => e === 'driver.clean')).toHaveLength(60);
+    await driver.stop();
     expect(JSON.parse(readFileSync(join(dir, 'drv.json'), 'utf8')).cleaned).toHaveLength(50);
   });
 });

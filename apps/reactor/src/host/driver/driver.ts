@@ -5,7 +5,7 @@ import { activityOf, ownerBlocked } from './handled';
 import { readFileSync } from 'node:fs';
 import { cpus, totalmem } from 'node:os';
 import type { PrSavedComment, QueueList } from '@xerilium/catalyst-queue/schema';
-import { writeAtomic } from '../actions';
+import { createSaver } from './saver';
 import type { AgentDispatcher } from '../dispatch';
 import { reactorPath } from '../userdir';
 import type { ContextStore } from './context';
@@ -282,6 +282,8 @@ const SAMPLE_MS = 5_000;
 /** How often the queue snapshot goes to the log. @req FR:reactor/sweep-driver/snapshot.log */
 const SNAPSHOT_MS = 60_000;
 const SNAPSHOT_ITEMS = 200;
+/** A snapshot with no change still goes to the log this often. */
+export const HEARTBEAT_MS = 5 * 60_000;
 /** The notes the view and the file keep. @req FR:reactor/sweep-driver/context.history */
 const KEEP_NOTES = 200;
 /** A repeat of the same action on the same PR within this time updates its note. @req FR:reactor/sweep-driver/context.history.merge */
@@ -588,7 +590,10 @@ export function createDriver(d: DriverDeps): Driver {
   } catch { /* not paused */ }
   // A run an older build left counts too, so a request that failed in a loop is not tried again.
   for (const r of d.registry.list()) if (r.request && isFailed(r) && (tries.get(r.request) ?? 0) < r.attempt) tries.set(r.request, r.attempt);
-  const save = () => { try { writeAtomic(file, { paused, ...(paused ? { by } : {}), ...(why ? { why } : {}), ...(trip ? { trip } : {}), tries: Object.fromEntries(tries), ...(halted.size ? { stopped: [...halted] } : {}), ...(cleaned.length ? { cleaned } : {}), ...(notes.length ? { notes } : {}) }); } catch { /* the flag lives until restart */ } };
+  const saver = createSaver(file);
+  const save = () => { try { saver.save({ paused, ...(paused ? { by } : {}), ...(why ? { why } : {}), ...(trip ? { trip } : {}), tries: Object.fromEntries(tries), ...(halted.size ? { stopped: [...halted] } : {}), ...(cleaned.length ? { cleaned } : {}), ...(notes.length ? { notes } : {}) }); } catch { /* the flag lives until restart */ } };
+  /** Writes what waits in the files, at stop. @req FR:reactor/sweep-driver/nfr.writes */
+  const flushFiles = () => { saver.flush(); d.registry.flush?.(); };
   // Only the owner pauses: a pause the driver saved is cleared, and a pause by the owner stays. @req FR:reactor/sweep-driver/breaker.migrate
   if (paused && by === 'driver') { log('driver.unpause', { reason: why }); paused = false; why = ''; trip = undefined; by = 'unknown'; save(); }
   // A collection has one entry that its next edit updates in place. @req FR:reactor/sweep-driver/config.history.collection
@@ -1617,7 +1622,10 @@ export function createDriver(d: DriverDeps): Driver {
     };
   };
   /** Writes the queue to the log as one line. @req FR:reactor/sweep-driver/snapshot.log */
-  const logQueue = () => { const q = queueNow(); log('driver.snapshot', { counts: q.counts, ...(q.hold ? { hold: q.hold } : {}), items: q.items.slice(0, 60), more: Math.max(0, q.items.length - 60), sweepActive: q.sweepActive }); return q; };
+  /** The snapshot goes to the log when the queue changed, and as a heartbeat every 5 minutes. @req FR:reactor/sweep-driver/nfr.snapshot.log */
+  let lastShape = '';
+  let lastLogAt = -Infinity;
+  const logQueue = (force = false) => { const q = queueNow(); const shape = JSON.stringify([q.counts, q.hold, q.sweepActive, q.items.slice(0, 60).map((i) => [i.key, i.state, i.kind, i.sub, i.why])]); const t = clock.now(); if (!force && shape === lastShape && t - lastLogAt < HEARTBEAT_MS) return q; lastShape = shape; lastLogAt = t; log('driver.snapshot', { counts: q.counts, ...(q.hold ? { hold: q.hold } : {}), items: q.items.slice(0, 60), more: Math.max(0, q.items.length - 60), sweepActive: q.sweepActive }); return q; };
   const waiting = (reason: () => string, queued: () => number) => {
     const text = reason();
     if (text === lastWait) return;
@@ -1930,7 +1938,7 @@ export function createDriver(d: DriverDeps): Driver {
       for (const s of stops) s();
       stops = [];
       for (const e of inflight.values()) { e.why = 'shutdown'; e.ac.abort('shutdown'); }
-      return api.idle();
+      return api.idle().finally(flushFiles);
     },
     poke() { if (!stopped) void api.tick(); },
     tick() {
@@ -2288,7 +2296,7 @@ export function createDriver(d: DriverDeps): Driver {
     stopFinish() { endSweep(); api.pause(); },
     canSaveStop: (runId) => !!entries.get(runId)?.live?.open(),
     clearFailed: () => d.registry.clearFailed(),
-    snapshot() { return logQueue(); },
+    snapshot() { return logQueue(true); },
     /** The work Reactor does or will do, by PR, for Queued for AI. @req FR:reactor/sweep-driver/queued.subs */
     work() { return queueNow().items.filter((i) => i.sub).map((i) => ({ key: i.key, ...(i.sub ? { sub: i.sub } : {}), kind: i.kind, ...(i.why ? { why: i.why } : {}), ...(i.rank ? { rank: i.rank } : {}), ...(i.origin ? { origin: i.origin } : {}), ...(i.autopilot ? { autopilot: true, approved: !!i.approved } : {}) })); },
     async desktop(runId) {
