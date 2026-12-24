@@ -323,7 +323,7 @@ export const AiGateContext = createContext<AiGate>({ ready: true });
 
 /** The flat icon of each action kind, in the menu and on the select. @req FR:reactor/board-page/act.select.words */
 const KIND_ICON: Record<ActionKind, typeof Eye16Regular> = {
-  done: Checkmark16Regular, review: Eye16Regular, snooze: ClockAlarm16Regular, approve: ThumbLike16Regular, 'request-changes': ThumbDislike16Regular, pin: Pin16Regular, 'assign-me': PersonAdd16Regular, 'hand-off': PersonArrowRight16Regular, 'assign-back': ArrowUndo16Regular, ready: CheckmarkCircle16Regular, autopilot: Bot16Regular, sweep: Broom16Regular,
+  're-request-review': Eye16Regular, done: Checkmark16Regular, review: Eye16Regular, snooze: ClockAlarm16Regular, approve: ThumbLike16Regular, 'request-changes': ThumbDislike16Regular, pin: Pin16Regular, 'assign-me': PersonAdd16Regular, 'hand-off': PersonArrowRight16Regular, 'assign-back': ArrowUndo16Regular, ready: CheckmarkCircle16Regular, autopilot: Bot16Regular, sweep: Broom16Regular,
   live: Beaker16Regular, refresh: ArrowClockwise16Regular, assist: Wand16Regular, blocker: ErrorCircle16Regular, priority: Star16Regular, stretch: Rocket16Regular,
 };
 export const KindIcon = ({ kind }: { kind: ActionKind }) => { const I = KIND_ICON[kind] ?? Flash16Regular; return <I aria-hidden />; };
