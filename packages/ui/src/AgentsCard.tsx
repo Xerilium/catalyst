@@ -11,6 +11,7 @@ import { Add16Regular, Button, Dismiss16Regular, InfoLabel, Link, Menu, MenuItem
 import type { AgentInfo, AgentList, AgentRole, AgentScope } from './agents';
 import type { QueueHost } from './host';
 import { Callout } from './callout';
+import { linkOpen } from './links';
 import { StatusIcon } from './statusIcon';
 import { S, ageText, t } from './strings';
 
@@ -44,7 +45,7 @@ export function AgentsCard({ host, collections, repos, now = Date.now }: { host:
       <ul className="rx-agl">
         {(agents ?? []).map((a) => (
           <li key={a.id} className="rx-srow rx-agr" data-gone={a.gone || undefined}>
-            <span className="rx-grow rx-agt"><b>{a.title}{a.prNumber ? <> {prRepo(a) ? <Link href={prUrl(prRepo(a)!, a.prNumber)} onClick={(e) => { e.preventDefault(); host.open(prUrl(prRepo(a)!, a.prNumber!)); }}>{t('agPr', { n: a.prNumber })}</Link> : <span className="rx-m">{t('agPr', { n: a.prNumber })}</span>}</> : null}</b>
+            <span className="rx-grow rx-agt"><b>{a.title}{a.prNumber ? <> {prRepo(a) ? <Link href={prUrl(prRepo(a)!, a.prNumber)} {...linkOpen(prUrl(prRepo(a)!, a.prNumber), host.open)}>{t('agPr', { n: a.prNumber })}</Link> : <span className="rx-m">{t('agPr', { n: a.prNumber })}</span>}</> : null}</b>
               <span className="rx-m">{a.folder}{a.lastAt && ` · ${t('agActive', { age: ageText(now() - Date.parse(a.lastAt)) })}`}</span>
               <span className="rx-m"><InfoLabel info={S.agModeInfo}>{t('agMode', { mode: !a.mode || a.mode === 'unknown' ? S.agModeUnknown : a.mode })}</InfoLabel></span></span>
             {a.needsInput && <span className="rx-agn" data-testid="needs-you">{S.agNeedsInput}</span>}
