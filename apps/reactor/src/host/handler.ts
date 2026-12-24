@@ -130,7 +130,7 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, store
     if (path.startsWith('/api/focus') && await handleFocus(req, res, path)) return true;
     // The driver routes sit behind the origin check above. @req FR:reactor/sweep-driver/registry.private
     if (extras.setup && path.startsWith('/api/setup') && await extras.setup.handle(req, res, path)) return true;
-    if (extras.driver && (path.startsWith('/api/driver') || path.startsWith('/api/decisions') || path.startsWith('/api/runs') || path.startsWith('/api/cloud') || path.startsWith('/api/chat') || path.startsWith('/api/tori')) && await extras.driver.handle(req, res, path)) return true;
+    if (extras.driver && (path.startsWith('/api/driver') || path.startsWith('/api/decisions') || path.startsWith('/api/runs') || path.startsWith('/api/cloud') || path.startsWith('/api/chat') || path.startsWith('/api/tori') || path.startsWith('/api/agents')) && await extras.driver.handle(req, res, path)) return true;
   } catch (e) { if (e instanceof BodyError) { json(res, e.status, { message: e.message }); return true; } throw e; }
 
   if (path === '/api/queue') {

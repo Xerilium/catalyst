@@ -1,6 +1,8 @@
 /**
  * Builds the sweep driver for a host: the real edges, or the scripted ones when `REACTOR_MOCK_RUNNER=1`. `REACTOR_MOCK_USAGE=real` reads the real process list with the scripted runner.
  */
+import { createAgents, noSessionTools, type SessionTools } from '../agents';
+import { createAgentRoutes } from '../agents-routes';
 import { claudeComplete } from '../tori/complete';
 import { setStateLog } from '../atomic';
 import { copyFileSync, existsSync, readFileSync } from 'node:fs';
@@ -121,7 +123,7 @@ const AUTO_CHECK_MS = 60_000;
  * @req FR:reactor/sweep-driver/switch.never.writer
  * @req FR:reactor/sweep-driver/arc.seam
  */
-export function createHostDriver({ appDir, env = process.env, actions, store, log = noLog, metrics, kindOf }: { appDir: string; env?: NodeJS.ProcessEnv; actions: Actions; store: Store; log?: Log; /** Electron's process list, for the parts of Reactor. @req FR:reactor/sweep-driver/memory */ metrics?: () => AppMetric[]; /** Whether a renderer pid is the board window or the PR browser. */ kindOf?: (pid: number) => 'board' | 'pane' | undefined }): HostDriver {
+export function createHostDriver({ appDir, env = process.env, actions, store, log = noLog, metrics, kindOf, sessionTools }: { appDir: string; env?: NodeJS.ProcessEnv; actions: Actions; store: Store; log?: Log; /** Electron's process list, for the parts of Reactor. @req FR:reactor/sweep-driver/memory */ metrics?: () => AppMetric[]; /** Whether a renderer pid is the board window or the PR browser. */ sessionTools?: SessionTools; kindOf?: (pid: number) => 'board' | 'pane' | undefined }): HostDriver {
   // The launch overrides of Tori and Auto-sweep sit over the saved settings for this launch. @req FR:reactor/tori/run.launch
   const launch = createLaunch(env);
   const values = () => launch.apply(readValues(policyFile(env, appDir)));
@@ -532,13 +534,19 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     log: (e, f) => write(e, f ?? {}),
   });
   setToriSource(() => toriHost.tori.fixing());
+  // The agents of the owner, reached only through the session tools. The adapter of the session tools is injected; with none, the list is empty. @req FR:reactor/releases/agents.list.private
+  const agents = createAgents({
+    ...(mock ? {} : { file: reactorPath('agents.json') }), tools: sessionTools ?? noSessionTools,
+    raise: (n) => driver.raise({ id: n.id, text: n.text, kind: 'warning', explain: n.text, ...(n.action ? { action: n.action } : {}) }), clear: (id) => driver.clearNotice(id),
+  });
+  driver.onPass(() => agents.pump());
   const recheck = () => { preflight().catch((e: unknown) => log.write('driver.failure', { error: e instanceof Error ? e.message : String(e) })); };
   return {
     driver,
     // One entry for each collection; the other settings keep one entry each. @req FR:reactor/sweep-driver/config.history.collection
     settingsChanged: (c) => { launch.changed(c.map((x) => x.key)); const { notes, rest } = collectionNotes(c, collections, collectionNames); for (const n of notes) driver.note(n); for (const x of rest) driver.note(configNote(x)); },
     bindSettings: (put) => { putSettings = put; },
-    routes: both(toriHost.routes, both(createFollowupRoutes(followups, () => driver.poke()), both(chatRoutes, both(createCloudRoutes(cloud, registry, () => driver.poke(), setup), createDriverRoutes(driver, preflight, verify, { values, put: (p) => { if (!putSettings) throw new Error('This version of Reactor cannot save settings.'); putSettings(p); } }, signIn))))), preflight,
+    routes: both(createAgentRoutes(agents), both(toriHost.routes, both(createFollowupRoutes(followups, () => driver.poke()), both(chatRoutes, both(createCloudRoutes(cloud, registry, () => driver.poke(), setup), createDriverRoutes(driver, preflight, verify, { values, put: (p) => { if (!putSettings) throw new Error('This version of Reactor cannot save settings.'); putSettings(p); } }, signIn)))))), preflight,
     start() {
       // A launch that forces Auto-sweep on also clears a pause. @req FR:reactor/tori/run.launch
       if (launch.autoOn() && driver.paused()) driver.resume();

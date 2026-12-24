@@ -65,6 +65,7 @@ Project Maintainer needs one list of their agent sessions with a role and a scop
   - **FR:agents.role.store** (P1): Host MUST save the changed role in the page state
 - **FR:agents.scope** (P1): The owner MUST be able to give an agent one or more scopes, each a collection, a repo, or a release
   - **FR:agents.scope.many** (P1): Page MUST allow several agents on one scope, such as a lead, a release manager, and a release agent on one repo
+- **FR:agents.@http** (P1): Host MUST serve the list at `GET /api/agents?scope=`, a role or scope change at `PUT /api/agents/:id`, a status at `GET /api/agents/:id/status`, a send at `POST /api/agents/:id/send`, and the unread count at `GET /api/agents/unread` and `POST /api/agents/read`
 - **FR:agents.stale** (P1): Page MUST mark an agent `Session gone` when its session no longer exists
 - **FR:agents.private** (P1): Host MUST keep the transcript of a session out of the logs, the queue, and the page state
 
@@ -149,7 +150,7 @@ Project Maintainer needs to reach an agent that runs in the cloud so that locati
 ## Data Model
 
 - `release` — milestone name, collection or repo, and publish state; kept in the page state
-- `agent` — session id, role, and scopes; kept in the page state
+- `agent` — session id, role, and scopes; kept in `agents.json` beside the page state, so a page save never drops them
 
 ## Architecture Constraints
 

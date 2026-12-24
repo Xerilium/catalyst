@@ -269,7 +269,9 @@ export interface Driver {
   /** Clears the wait of the work a notice is about, so the AI tries again; false when the notice has no PR. */
   retryNotice(id: string): boolean;
   /** Raises or updates one notice of the tray by id, with its cause and what was tried; the same id updates it in place. @req FR:reactor/tori/activity.notice */
-  raise(n: { id: string; text: string; kind?: 'info' | 'warning' | 'error'; explain: string; tried?: string }): void;
+  raise(n: { id: string; text: string; kind?: 'info' | 'warning' | 'error'; explain: string; tried?: string; /** One action the page posts to a host route. */ action?: { label: string; path: string } }): void;
+  /** Removes a raised notice. */
+  clearNotice(id: string): void;
 }
 
 /** A status update starts no agent, so it goes first; the rest go oldest first. @req FR:reactor/sweep-driver/run.order.tier */
@@ -1998,7 +2000,8 @@ export function createDriver(d: DriverDeps): Driver {
       };
     },
     /** Lets the AI try again the work a notice is about: clears its cooldown and its park. @req FR:reactor/board-page/notify.details.flyout */
-    raise(n) { runNotices.set(n.id, { id: n.id, at: new Date(clock.now()).toISOString(), kind: n.kind ?? 'warning', text: n.text, details: { explain: n.explain, ...(n.tried ? { tried: n.tried } : {}) }, fix: n.explain, action: { label: 'See details', open: 'details' } }); emit(); },
+    raise(n) { runNotices.set(n.id, { id: n.id, at: new Date(clock.now()).toISOString(), kind: n.kind ?? 'warning', text: n.text, details: { explain: n.explain, ...(n.tried ? { tried: n.tried } : {}) }, fix: n.explain, action: n.action ?? { label: 'See details', open: 'details' } }); emit(); },
+    clearNotice(id) { if (runNotices.delete(id)) emit(); },
     retryNotice(id) { const k = details.get(id)?.key; if (!k) return false; api.clearWait(k); return true; },
     questionView: (id) => d.decisions?.byId?.(id)?.set,
     questionDraft: (id, answers) => d.decisions?.draft?.(id, answers) ?? false,
