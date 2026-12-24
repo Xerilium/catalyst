@@ -1,6 +1,7 @@
 /**
  * The sweep driver: it looks for pending work, asks the governor, and runs each item through an executor. Every edge is injected.
  */
+import { NETWORK_ERROR, RECHECK_MS, causeCode, causeLook, causeReason } from './causes';
 import { readJsonFile } from '../atomic';
 import { activityOf, ownerBlocked } from './handled';
 import { readFileSync } from 'node:fs';
@@ -331,41 +332,16 @@ export function maxRetries(values: Record<string, string>): number {
   const n = Number(v);
   return v && Number.isInteger(n) && n >= 0 && n <= 5 ? n : 3;
 }
-/** An error that says the network is down. */
-const NETWORK_ERROR = /ENOTFOUND|EAI_AGAIN|ENETUNREACH|getaddrinfo|network is unreachable|could not resolve host|could not be reached|could not reach|fetch failed|ETIMEDOUT|ECONNRESET/i;
 /** The kind of a systemic cause, for the page. @req FR:reactor/sweep-driver/status.banner.cause */
-export function fatalCode(error: string | undefined): 'network' | 'github-limit' | 'disk' | 'signin' | 'not-installed' | 'usage' | 'overloaded' | 'cannot-start' | 'other' | undefined {
-  if (!fatalReason(error)) return undefined;
-  const e = error!;
-  if (/not logged in|please run \/login|not signed in|invalid api key|authentication_error/i.test(e)) return 'signin';
-  if (/Claude Code is not installed|`claude` command was not found|spawn claude ENOENT/i.test(e)) return 'not-installed';
-  if (/no backend could start|did not start/i.test(e)) return 'cannot-start';
-  if (/ENOSPC|no space left|disk is full/i.test(e)) return 'disk';
-  if (/API rate limit exceeded|secondary rate limit|GitHub quota/i.test(e)) return 'github-limit';
-  if (NETWORK_ERROR.test(e)) return 'network';
-  if (/usage limit/i.test(e)) return 'usage';
-  if (/overloaded|rate_limit_error|\b529\b|no capacity/i.test(e)) return 'overloaded';
-  return 'other';
-}
+export const fatalCode = causeCode;
 
 /**
  * A systemic cause in a failure, as the words the owner reads: one that holds every run, not one PR. Undefined for a failure of one PR or one repo.
  * A cause that names one repo, such as Catalyst not installed in it, is not systemic.
  * @req FR:reactor/sweep-driver/breaker.fatal
  */
-export function fatalReason(error: string | undefined): string | undefined {
-  if (!error) return undefined;
-  if (/not logged in|please run \/login|not signed in|invalid api key|authentication_error/i.test(error)) return 'Claude Code is not signed in. Sign in and Reactor retries.';
-  if (/Claude Code is not installed|`claude` command was not found|spawn claude ENOENT/i.test(error)) return 'Claude Code is not installed. Install it and Reactor retries.';
-  if (/no backend could start|did not start/i.test(error)) return `Runs cannot start: ${error.replace(/\.$/, '')}.`;
-  if (/ENOSPC|no space left|disk is full/i.test(error)) return 'The disk is full. Free some space and Reactor retries.';
-  if (/API rate limit exceeded|secondary rate limit|GitHub quota/i.test(error)) return 'GitHub rate limit reached. Reactor retries when it resets.';
-  if (NETWORK_ERROR.test(error)) return 'No network. Reactor retries when it is back.';
-  // A usage limit is the owner's own quota, and the output may say when it resets; no capacity is Claude's load. @req FR:reactor/sweep-driver/breaker.fatal
-  if (/usage limit/i.test(error)) { const at = /resets?\s+(?:at\s+|in\s+)?([^.\n]{1,40})/i.exec(error)?.[1]?.trim(); return at ? `Your Claude usage limit is reached. It resets ${at}. Reactor retries every ${RECHECK_MS / 60_000} min.` : `Your Claude usage limit is reached. Reactor retries every ${RECHECK_MS / 60_000} min.`; }
-  if (/overloaded|rate_limit_error|\b529\b|no capacity/i.test(error)) return `Claude cannot take more runs now. Reactor retries in ${RECHECK_MS / 60_000} min.`;
-  return undefined;
-}
+export const fatalReason = causeReason;
+export { RECHECK_MS };
 
 /** The most offers to run locally that stay. @req FR:reactor/sweep-driver/memory.caps */
 const MAX_OFFERS = 50;
@@ -378,9 +354,6 @@ export function promptText(name: string, missing: readonly string[], waiting?: n
   const head = `${name} needs cloud setup. Steps left: ${missing.join(', ')}.`;
   return waiting === undefined ? head : `${head} ${plural(waiting, '1 PR is waiting', '{n} PRs are waiting')}.`;
 }
-
-/** The wait before one run tries again while a systemic cause holds. @req FR:reactor/sweep-driver/breaker.recheck */
-export const RECHECK_MS = 5 * 60_000;
 
 /** The wait before a retry. @req FR:reactor/sweep-driver/run.retry.backoff */
 export const BACKOFF_MS = 30_000;
@@ -396,12 +369,10 @@ const MAX_RESOLVES = 3;
  * @req FR:reactor/sweep-driver/status.banner.cause
  */
 const breakerNotice = (sys: { reason: string; code?: string; error?: string; at: string }): Notice => {
-  const code = sys.code ?? 'other';
+  const { severity, fix } = causeLook(sys.code);
   const base = { id: 'breaker', at: sys.at, text: sys.reason, details: { explain: `Auto-sweep started no new runs. ${sys.reason}`, ...(sys.error ? { cause: sys.error } : {}), runLog: true } };
-  if (code === 'usage' || code === 'overloaded' || code === 'github-limit') return { ...base, kind: 'info' };
-  if (code === 'not-installed') return { ...base, kind: 'error', action: { label: 'Open setup', open: 'auto-setup' } };
-  if (code === 'disk') return { ...base, kind: 'error', action: { label: 'Open storage', open: 'storage' } };
-  return { ...base, kind: 'error', action: { label: 'Open run log', open: 'details' } };
+  if (severity === 'info') return { ...base, kind: 'info' };
+  return { ...base, kind: 'error', action: { label: fix.label, open: fix.open as 'auto-setup' | 'details' | 'storage' } };
 };
 
 const PERSISTENT = /^(signin|network|breaker|check|verify:ai|rate-?limit|pause|paused|driver-stall)$/;
