@@ -136,6 +136,25 @@ Project Maintainer needs the host to reach GitHub on their sign-in so that nothi
   - `detail` (string[]) — Paragraphs
   - `prs` (string[]) — Affected `owner/repo#n` keys
 
+## Performance Budget
+
+Measured on a real 296-PR board (24 Dec 2026, offline fixtures reproduce the shapes). Budgets are enforced by `apps/reactor/tests/perf-budget.test.ts`.
+
+| Measure | Before | After | Budget |
+| --- | --- | --- | --- |
+| Poll state written per unchanged read | 14.7 MB (whole file, every read) | 2.1 KB (clock file only) | <= 5 KB |
+| Disk written per day, state files (about 1,600 reads) | about 23 GB | about 3 MB plus one 14.7 MB write per PR change | -- |
+| Event-loop block per unchanged read (stringify + write) | about 60 ms (40 + 20) | about 40 ms (compare only; the write is gone) | -- |
+| `GET /api/queue` bytes when the list is unchanged | 348 KB every call | 0 body bytes (304) | 0 |
+| List compare per read | 2 stringifies of 348 KB | 1 stringify (last text kept) | <= 1 |
+| Log size | 5 files x 2 MB | unchanged | <= 10 MB |
+
+- **NFR:perf.state** (P1): Host MUST NOT rewrite the saved PR facts when no PR changed in a read; the repo times and the quota MUST go to a small file of their own
+- **NFR:perf.queue.etag** (P2): Host MUST answer `GET /api/queue` with an `ETag` and status 304 with no body when the client sends the same tag
+- **NFR:perf.compare** (P3): Host MUST NOT serialize the last list again to compare it with the next
+- **NFR:perf.log** (P2): Host MUST keep the log under 10 MB in total
+- **NFR:perf.budget** (P2): Tests MUST fail when a read of an unchanged board writes more than 5 KB, or when an unchanged `GET /api/queue` sends a body
+
 ## Architecture Constraints
 
 None

@@ -1,0 +1,122 @@
+import { mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { request } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { Poller } from '@xerilium/catalyst-queue/poll';
+import type { QueueList } from '@xerilium/catalyst-queue/schema';
+import { pollStore } from '../src/host/queue';
+import { startHost, type RunningHost } from '../src/host/serve';
+import { createStore } from '../src/host/store';
+
+/** Offline fixtures only: a board shaped like a real 300-PR board, with heavy PR facts. */
+const dir = () => mkdtempSync(join(tmpdir(), 'reactor-perf-'));
+const NOW = Date.parse('2026-12-24T00:00:00Z');
+const facts = (i: number) => ({ url: `https://github.com/o/r/pull/${i}`, repo: 'o/r', number: i, title: `PR ${i}`, author: 'a', draft: false, createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-02T00:00:00Z', headOid: 'abc', headAt: '2026-12-02T00:00:00Z', body: 'x'.repeat(8000), labels: [], assignees: [], requested: [], reviews: Array.from({ length: 40 }, (_, k) => ({ id: k, body: 'y'.repeat(400) })), milestone: null, reviewDecision: '', mergeable: '', checks: { state: 'SUCCESS' }, threads: [], comments: [], files: [] });
+const state = (lastReadAt: number) => ({ v: 1, prs: Array.from({ length: 300 }, (_, i) => ({ repo: 'o/r', meta: 'm', ci: 'c', facts: facts(i + 1), seenAt: NOW, checked: true })), repos: [{ name: 'o/r', nextAt: NOW + 60_000, checkedAt: NOW }], budget: {}, lastReadAt });
+const total = (d: string) => readdirSync(d).reduce((n, f) => n + statSync(join(d, f)).size, 0);
+const env = (d: string) => ({ REACTOR_POLL_FILE: join(d, 'poll.json') }) as NodeJS.ProcessEnv;
+
+describe('poll state write budget', () => {
+  // @req FR:reactor/queue-feed/NFR:perf.state
+  it('does not rewrite the PR facts when a read changed no PR, and the clock file stays small', () => {
+    const d = dir();
+    const p = new Poller({}, () => NOW);
+    p.restore(state(NOW - 1000), NOW);
+    const s = pollStore(env(d));
+    s.save(p);
+    const full = statSync(join(d, 'poll-state.json')).size;
+    expect(full).toBeGreaterThan(2_000_000);
+    // A mark in the facts file shows a rewrite.
+    const mark = readFileSync(join(d, 'poll-state.json'), 'utf8');
+    writeFileSync(join(d, 'poll-state.json'), `${mark} `);
+    const before = statSync(join(d, 'poll-state.json')).mtimeMs;
+    p.restore(state(NOW - 500), NOW);
+    s.save(p);
+    expect(statSync(join(d, 'poll-state.json')).size).toBe(full + 1);
+    expect(statSync(join(d, 'poll-state.json')).mtimeMs).toBe(before);
+    expect(statSync(join(d, 'poll-clock.json')).size).toBeLessThan(5_000);
+  });
+
+  // @req FR:reactor/queue-feed/NFR:perf.state
+  it('writes the facts again when a PR changed, and a restart reads facts and clock together', () => {
+    const d = dir();
+    const p = new Poller({}, () => NOW);
+    p.restore(state(NOW - 1000), NOW);
+    const s = pollStore(env(d));
+    s.save(p);
+    const next = state(NOW - 200);
+    next.prs[0]!.facts.title = 'Changed';
+    p.restore(next, NOW);
+    s.save(p);
+    const back = pollStore(env(d)).loadState() as ReturnType<typeof state>;
+    expect(back.prs[0]!.facts.title).toBe('Changed');
+    expect(back.lastReadAt).toBe(NOW - 200);
+    expect(back.repos).toEqual(p.state().repos);
+    expect(back.prs).toHaveLength(300);
+  });
+
+  // @req FR:reactor/queue-feed/NFR:perf.state
+  it('still reads the older single file of facts and clock', () => {
+    const d = dir();
+    writeFileSync(join(d, 'poll-state.json'), JSON.stringify(state(NOW - 7)));
+    const back = pollStore(env(d)).loadState() as ReturnType<typeof state>;
+    expect(back.lastReadAt).toBe(NOW - 7);
+    expect(back.prs).toHaveLength(300);
+  });
+
+  // @req FR:reactor/queue-feed/NFR:perf.budget
+  it('writes at most 5 KB for a read of an unchanged board', () => {
+    const d = dir();
+    const p = new Poller({}, () => NOW);
+    p.restore(state(NOW - 1000), NOW);
+    const s = pollStore(env(d));
+    s.save(p);
+    const sizes = () => Object.fromEntries(readdirSync(d).map((f) => [f, statSync(join(d, f)).mtimeMs]));
+    const was = sizes();
+    p.restore(state(NOW - 10), NOW);
+    s.save(p);
+    const changed = Object.keys(sizes()).filter((f) => sizes()[f] !== was[f]);
+    expect(changed.every((f) => statSync(join(d, f)).size < 5_000)).toBe(true);
+    expect(total(d)).toBeGreaterThan(2_000_000);
+  });
+});
+
+describe('queue answer', () => {
+  let host: RunningHost | undefined;
+  afterEach(async () => { await host?.close(); host = undefined; });
+  const list: QueueList = { v: 1, at: '2026-12-24T00:00:00Z', user: 'me', rows: [], stalled: 0, hidden: 0 };
+  const get = (h: RunningHost, headers: Record<string, string> = {}) => new Promise<{ status: number; etag?: string; bytes: number }>((ok) => {
+    request({ host: '127.0.0.1', port: h.port, path: '/api/queue', headers }, (res) => { let n = 0; res.on('data', (c: Buffer) => { n += c.length; }); res.on('end', () => ok({ status: res.statusCode ?? 0, etag: res.headers.etag as string | undefined, bytes: n })); }).end();
+  });
+
+  // @req FR:reactor/queue-feed/NFR:perf.queue.etag
+  // @req FR:reactor/queue-feed/NFR:perf.budget
+  it('answers 304 with no body when the tag matches, and the full list when it changed', async () => {
+    let cur = list;
+    const store = createStore({ read: async () => cur, ttlMs: 60_000, now: Date.now });
+    host = await startHost({ store, port: 0 });
+    const a = await get(host);
+    expect(a.status).toBe(200);
+    expect(a.etag).toBeTruthy();
+    const b = await get(host, { 'if-none-match': a.etag! });
+    expect(b).toMatchObject({ status: 304, bytes: 0 });
+    cur = { ...list, user: 'other' };
+    await store.refresh();
+    const c = await get(host, { 'if-none-match': a.etag! });
+    expect(c.status).toBe(200);
+  });
+});
+
+describe('store compare', () => {
+  // @req FR:reactor/queue-feed/NFR:perf.compare
+  it('serializes a list once for the compare, not twice, per read', async () => {
+    let n = 0;
+    const spy = { toJSON() { n++; return { a: 1 }; } };
+    const read = async () => ({ v: 1, at: 'x', user: 'u', rows: [], stalled: 0, hidden: 0, spy }) as unknown as QueueList;
+    const s = createStore({ read, ttlMs: 0, now: Date.now });
+    for (let i = 0; i < 5; i++) await s.refresh();
+    // Each list is serialized once; the last one is kept for the next compare.
+    expect(n).toBeLessThanOrEqual(5);
+  });
+});

@@ -193,18 +193,34 @@ export function pollOptions(appDir: string, env: NodeJS.ProcessEnv = process.env
 export const pollFile = (env: NodeJS.ProcessEnv = process.env): string => env.REACTOR_POLL_FILE || join(dirname(cacheFile(env)), 'poll.json');
 
 /**
- * Loads and saves the learned check times and gaps between changes. A save writes only when they changed: beside the file, then a rename.
+ * Loads and saves the learned check times and gaps between changes. A save writes only what changed: beside the file, then a rename.
+ * The PR facts (megabytes) and the clock (repo times, quota) sit in two files, so a read that changed no PR writes only the small one.
  * @req FR:reactor/github-connection/poll.learn.keep
  * @req FR:reactor/github-connection/poll.due.quiet.keep
+ * @req FR:reactor/queue-feed/NFR:perf.state
  */
 export function pollStore(env: NodeJS.ProcessEnv = process.env): { load(): PollSaved; loadState(): unknown; save(p: Pick<Poller, 'saved' | 'state'>): void } {
   const f = pollFile(env);
   let last = '';
   const sf = join(dirname(f), 'poll-state.json');
-  let lastState = '';
+  const cf = join(dirname(f), 'poll-clock.json');
+  let lastPrs = '';
+  let lastClock = '';
+  /** Writes beside the file, then renames; true when it is in place. */
+  const put = (file: string, text: string): boolean => {
+    const tmp = `${file}.${process.pid}.tmp`;
+    try { mkdirSync(dirname(file), { recursive: true }); writeFileSync(tmp, text, { mode: 0o600 }); renameRetry(tmp, file); return true; } catch { rmSync(tmp, { force: true }); return false; }
+  };
   return {
-    /** The state of the last run: facts, repo times, quota. @req FR:reactor/github-connection/poll.start.state */
-    loadState(): unknown { try { const t = readFileSync(sf, 'utf8'); lastState = t; return JSON.parse(t); } catch { return undefined; } },
+    /** The state of the last run: facts, repo times, quota. The clock file wins over an older single file. @req FR:reactor/github-connection/poll.start.state */
+    loadState(): unknown {
+      try {
+        const t = readFileSync(sf, 'utf8');
+        const x = JSON.parse(t) as Record<string, unknown>;
+        lastPrs = JSON.stringify(x.prs ?? []);
+        try { const c = readFileSync(cf, 'utf8'); lastClock = c; return { ...x, ...(JSON.parse(c) as object) }; } catch { return x; }
+      } catch { return undefined; }
+    },
     load() {
       try {
         const x: unknown = JSON.parse(readFileSync(f, 'utf8'));
@@ -214,20 +230,14 @@ export function pollStore(env: NodeJS.ProcessEnv = process.env): { load(): PollS
       } catch { return {}; }
     },
     save(p) {
-      const st = JSON.stringify(p.state());
-      if (st !== lastState) {
-        const t2 = `${sf}.${process.pid}.tmp`;
-        try { mkdirSync(dirname(sf), { recursive: true }); writeFileSync(t2, st, { mode: 0o600 }); renameRetry(t2, sf); lastState = st; } catch { rmSync(t2, { force: true }); }
-      }
+      const { prs, ...clock } = p.state();
+      const prsText = JSON.stringify(prs);
+      if (prsText !== lastPrs && put(sf, `{"v":1,"prs":${prsText}}`)) lastPrs = prsText;
+      const clockText = JSON.stringify(clock);
+      if (clockText !== lastClock && put(cf, clockText)) lastClock = clockText;
       const text = JSON.stringify(p.saved());
-      if (text === last) return;
-      const tmp = `${f}.${process.pid}.tmp`;
-      try {
-        mkdirSync(dirname(f), { recursive: true });
-        writeFileSync(tmp, text, { mode: 0o600 });
-        renameRetry(tmp, f);
-        last = text;
-      } catch { rmSync(tmp, { force: true }); /* A failed save only loses what was learned since the last one. */ }
+      // A failed save only loses what was learned since the last one.
+      if (text !== last && put(f, text)) last = text;
     },
   };
 }

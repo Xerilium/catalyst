@@ -67,6 +67,11 @@ export interface Store {
 export function createStore({ relistFn, read, ttlMs, now, seed, save, refreshCapMs = 0, ownOnly = false, guard = (l) => l, log = noLog }: { /** The app log. */ log?: Log; /** A list rebuilt from the last read with the saved actions, or undefined when there is no read yet. */ relistFn?: () => QueueList | undefined; /** Applied to every list the store answers, so a list built under an older policy never shows an excluded PR. */ guard?: (list: QueueList) => QueueList; read: (onStep?: (s: ReadStep) => void) => Promise<QueueList>; /** True when no policy file was found, so only the owner's own repos are read. A function is asked at each answer. */ ownOnly?: boolean | (() => boolean); ttlMs: number; now: () => number; /** A list from an earlier run: shown at once, then refreshed. */ seed?: QueueList; /** Called with each good list. */ save?: (list: QueueList) => void; /** The least time between manual refresh reads; a refresh sooner answers from the last list. */ refreshCapMs?: number }): Store {
   let last: { list: QueueList; at: number } | undefined = seed ? { list: seed, at: Number.NEGATIVE_INFINITY } : undefined;
   let inflight: Promise<QueueList> | undefined;
+  /** The last list as text, less its age and hold, so the next read compares with no second serialization. @req FR:reactor/queue-feed/NFR:perf.compare */
+  const sig = (l: QueueList): string => JSON.stringify({ ...l, at: '', limitedUntil: '' });
+  let memo: { list: QueueList; text: string } | undefined;
+  /** The text of a list, kept for the list the store holds, so a list put in place is serialized once, only when compared. */
+  const textOf = (l: QueueList): string => (memo?.list === l ? memo.text : (memo = { list: l, text: sig(l) }).text);
   /** When the last read began. */
   let readAt = Number.NEGATIVE_INFINITY;
   /** When the last read failed for a reason other than a rate limit; background reads wait one ttl after it. */
@@ -94,7 +99,7 @@ export function createStore({ relistFn, read, ttlMs, now, seed, save, refreshCap
       limit = undefined;
       lastError = undefined;
       failedAt = Number.NEGATIVE_INFINITY;
-      const changed = !last || JSON.stringify({ ...last.list, at: '', limitedUntil: '' }) !== JSON.stringify({ ...list, at: '', limitedUntil: '' }) || wasLimited;
+      const changed = !last || textOf(last.list) !== textOf(list) || wasLimited;
       last = { list, at: now() };
       try { save?.(list); } catch { /* a failed save never hides a good list */ }
       if (changed) for (const fn of subs) fn();
