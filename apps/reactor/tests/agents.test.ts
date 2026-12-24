@@ -136,6 +136,7 @@ describe('the agent routes', () => {
       const handled = await routes.handle(req, res, path.split('?')[0]!);
       return { handled, status: out.status, json: out.text ? JSON.parse(out.text) : undefined };
     };
+    expect((await call('GET', '/api/agents')).json.hint).toBeUndefined();
     expect((await call('GET', '/api/agents')).json.agents[0]).toMatchObject({ id: 'a', role: 'lead', unread: 1 });
     expect((await call('PUT', '/api/agents/a', { scopes: [{ kind: 'repo', name: 'acme/hub' }] })).json.scopes).toEqual([{ kind: 'repo', name: 'acme/hub' }]);
     expect((await call('GET', '/api/agents?scope=acme/hub')).json.agents).toHaveLength(1);
@@ -147,5 +148,16 @@ describe('the agent routes', () => {
     expect((await call('GET', '/api/agents/a/status')).json).toMatchObject({ presence: 'available', role: 'lead' });
     expect((await call('POST', '/api/agents/a/desktop')).status).toBe(409);
     expect((await call('POST', '/api/agents/open', {})).handled).toBe(false);
+  });
+});
+
+// @req FR:reactor/releases/agents.list
+describe('a host with no session tools', () => {
+  it('answers an empty list with the reason in plain words', async () => {
+    const { noSessionTools, createAgents } = await import('../src/host/agents');
+    const a = createAgents({ tools: noSessionTools, raise: () => undefined, clear: () => undefined });
+    expect(await a.list()).toEqual([]);
+    expect(a.hint()).toBe('Open Reactor from Claude Desktop to list its sessions.');
+    expect(await a.send('x', 'hi')).toEqual({ state: 'gone' });
   });
 });

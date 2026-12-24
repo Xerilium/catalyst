@@ -156,6 +156,7 @@ Project Maintainer needs to reach an agent that runs in the cloud so that locati
 ## Architecture Constraints
 
 - Reactor reads and writes agent sessions only through the supported session tools.
+- The session tools exist only in sessions Claude Desktop starts. A plain `claude -p` that Reactor starts has none, so a Reactor opened outside Desktop shows an empty Agents list with the hint `Open Reactor from Claude Desktop to list its sessions.`
 
 ## External Dependencies
 

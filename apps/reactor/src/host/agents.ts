@@ -17,13 +17,15 @@ export interface SessionInfo { id: string; title: string; folder: string; lastAc
 export interface SessionEvent { at: string; kind: 'message' | 'held' | 'read'; from?: 'agent' | 'owner'; text?: string; level?: 'needs-you' | 'fyi' }
 /** The supported session tools. Reactor reads and writes a session only through these. */
 export interface SessionTools {
+  /** Why the tools cannot reach Claude Desktop, or undefined when they can. */
+  unavailable?: () => string | undefined;
   list(): Promise<SessionInfo[]>;
   events(id: string): Promise<SessionEvent[]>;
   send(id: string, text: string): Promise<void>;
 }
 
 /** Tools for a host with no session tools: nothing is listed and nothing is sent. */
-export const noSessionTools: SessionTools = { list: async () => [], events: async () => [], send: async () => { throw new Error('Claude Desktop session tools are not available.'); } };
+export const noSessionTools: SessionTools = { unavailable: () => 'Open Reactor from Claude Desktop to list its sessions.', list: async () => [], events: async () => [], send: async () => { throw new Error('Claude Desktop session tools are not available.'); } };
 
 /** The role a title names, or undefined. @req FR:reactor/releases/agents.role */
 export function classifyRole(title: string): AgentRole | undefined {
@@ -53,6 +55,8 @@ export type SendResult = { state: 'sent' | 'queued' | 'gone' | 'empty' } | { sta
 
 interface Saved { role?: AgentRole; scopes?: AgentScope[]; title?: string; folder?: string; lastAt?: string; readAt?: string }
 export interface Agents {
+  /** Why the list is empty although sessions may exist, in plain words. */
+  hint(): string | undefined;
   list(scope?: string): Promise<AgentView[]>;
   update(id: string, patch: { role?: AgentRole; scopes?: AgentScope[] }): Promise<AgentView | undefined>;
   unread(): Promise<{ count: number; needsYou: number }>;
@@ -119,6 +123,7 @@ export function createAgents(d: {
   };
 
   const api: Agents = {
+    hint: () => d.tools.unavailable?.(),
     async list(scope) {
       const live = await sessions();
       const ids = new Set(live.map((s) => s.id));
