@@ -2743,8 +2743,8 @@ describe('the WIP label belongs to Reactor during an AI run', () => {
     expect(r.registry.list()[0]!.wip).toBeUndefined();
     for (let i = 0; i < 5; i++) { r.clock.fire(2_000); await go(r); }
     expect(w.calls).toEqual(['add o/r#1']);
-    // The label is gone later: the work runs.
-    r.clock.fire(61_000);
+    // The label is gone later: the work runs, when the park ends.
+    r.clock.fire(4 * 60 * 60_000 + 1);
     (w.wip as { ensure: unknown }).ensure = async () => ({ added: true });
     await go(r);
     expect(r.fx.started).toHaveLength(1);
@@ -3176,6 +3176,36 @@ describe('queue is one source of truth', () => {
     const item = r.driver.view().queue!.items.find((i) => i.key === 'o/r#1');
     expect(item).toMatchObject({ why: expect.stringMatching(/^parked: .*label/) });
     expect(r.driver.view().notes?.some((n) => n.text.includes('the same failure 2 times'))).toBe(true);
+  });
+  // @req FR:reactor/sweep-driver/wip.held.park
+  it('parks a request held by the WIP label at the first hold, with one run record, no retry, and no write to the PR or its branch', async () => {
+    const ensure = vi.fn(async () => ({ added: false, present: true }));
+    const wip = { label: () => 'Status: WIP', ensure, drop: async () => undefined } as unknown as Parameters<typeof createDriver>[0]['wip'];
+    const r = rig({ wip, board: () => empty });
+    r.driver.start();
+    queue(r, 'o/r#1', 'sweep');
+    for (let i = 0; i < 6; i++) { r.clock.fire(31 * 60_000); await r.driver.tick(); await flush(); }
+    // The executor never started, so nothing wrote to the PR or its branch; the label was read once.
+    expect(r.fx.started).toHaveLength(0);
+    expect(ensure).toHaveBeenCalledTimes(1);
+    expect(r.registry.list().filter((x) => x.key === 'o/r#1')).toHaveLength(1);
+    expect(r.driver.view().queue!.items.find((i) => i.key === 'o/r#1')).toMatchObject({ why: expect.stringMatching(/^parked: .*label/) });
+    expect(r.logs.filter(([e]) => e === 'driver.loop')).toHaveLength(0);
+  });
+  // @req FR:reactor/sweep-driver/wip.held.park
+  it('lets the owner ask again for a parked request, and runs it once the label is gone', async () => {
+    let present = true;
+    const wip = { label: () => 'Status: WIP', ensure: async () => ({ added: !present, present }), drop: async () => undefined } as unknown as Parameters<typeof createDriver>[0]['wip'];
+    const r = rig({ wip, board: () => empty });
+    r.driver.start();
+    queue(r, 'o/r#1', 'sweep');
+    await r.driver.tick(); await flush();
+    expect(r.fx.started).toHaveLength(0);
+    present = false;
+    queue(r, 'o/r#1', 'sweep');
+    r.clock.fire(61_000);
+    await r.driver.tick(); await flush();
+    expect(r.fx.started.map((s) => s.work.key)).toEqual(['o/r#1']);
   });
   // @req FR:reactor/sweep-driver/queue.one
   it('keeps counts, totals, and work equal to the items after any mix of requests, runs, cancels, and pauses', async () => {

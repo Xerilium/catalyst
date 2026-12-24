@@ -65,7 +65,8 @@ export function createDispatcher({ file, now = () => new Date(), id = randomUUID
       const all = load();
       const same = (r: DispatchRequest) => r.key.toLowerCase() === input.key.toLowerCase() && r.kind === input.kind && OPEN.has(r.status);
       const open = all.find(same);
-      if (open) return open;
+      // An ask for work that is open already counts, so a park of that work ends. @req FR:reactor/sweep-driver/wip.held.park
+      if (open) { const again = { ...open, asked: (open.asked ?? 0) + 1 }; save(all.map((r) => (r.id === open.id ? again : r))); return again; }
       // An assist request carries no command: the agent decides what the PR needs.
       const req: DispatchRequest = { id: id(), key: input.key, kind: input.kind, repoClass: input.repoClass, ...(input.kind !== 'assist' && input.command ? { command: input.command } : {}), ...(input.runIn ? { runIn: input.runIn } : {}), ...(input.lean ? { lean: true } : {}), status: 'queued', at: now().toISOString() };
       save([...all, req]);

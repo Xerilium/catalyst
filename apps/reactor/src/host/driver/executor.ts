@@ -23,6 +23,8 @@ export const repoOfKey = (key: string): string => (key.includes('#') ? key.slice
 
 /** One unit of pending work: a queued request, or a saved comment run as an assist. @req FR:reactor/sweep-driver/run.input */
 export interface Work {
+  /** How many times the owner asked again for this request. */
+  asked?: number;
   /** The id of the request, or `comment:{key}:{at}` for a comment. */
   id: string;
   key: string;

@@ -791,7 +791,7 @@ export function createDriver(d: DriverDeps): Driver {
     const requests = d.dispatcher.list();
     tidy([...requests.filter((r) => r.status === 'queued' || r.status === 'claimed').map((r) => r.id), ...autoItems().map((w) => w.id), ...(d.steps?.wanting() ?? []).map((k) => `steps:${k}`)]);
     // A request may name its own place. @req FR:reactor/sweep-driver/cloud.local
-    const out: Work[] = requests.filter((r) => r.status === 'queued').map((r) => ({ id: r.id, key: r.key, kind: r.kind, repoClass: r.repoClass, ...(r.command ? { command: r.command } : {}), ...(r.runIn ? { runIn: r.runIn } : {}), ...(r.lean ? { lean: true } : {}), ...decisionWork(r.key, r.kind), at: r.at }));
+    const out: Work[] = requests.filter((r) => r.status === 'queued').map((r) => ({ id: r.id, key: r.key, kind: r.kind, repoClass: r.repoClass, ...(r.command ? { command: r.command } : {}), ...(r.runIn ? { runIn: r.runIn } : {}), ...(r.lean ? { lean: true } : {}), ...(r.asked ? { asked: r.asked } : {}), ...decisionWork(r.key, r.kind), at: r.at }));
     const comments = d.comments.list();
     // A comment a rerun carries is never offered twice. @req FR:reactor/sweep-driver/prep.resolve.rerun
     const carried = new Set([...reruns.values()].map((w) => baseId(w.id)));
@@ -936,12 +936,12 @@ export function createDriver(d: DriverDeps): Driver {
     if (more.wipHeld) {
       const label = d.wip?.label() ?? 'WIP';
       const n = (cancelledAt.get(w.id)?.n ?? 0) + 1;
-      cancelledAt.set(w.id, { until: clock.now() + Math.min(CANCEL_WAIT_MS * 2 ** (n - 1), 30 * 60_000), n, logged: false });
+      if (!parkable(w)) cancelledAt.set(w.id, { until: clock.now() + Math.min(CANCEL_WAIT_MS * 2 ** (n - 1), 30 * 60_000), n, logged: false });
       d.registry.finish(e.runId, 'cancelled', { error: `${prLabel(w.key, d.values()['queue.names'])} has the ${label} label, so no run started. It tries again later.` });
       if (e.why !== 'shutdown' && !isAuto(w.id) && !w.id.startsWith('comment:') && !w.id.startsWith('status:')) d.dispatcher.release(w.id);
       log('driver.wip', { key: w.key, request: w.id, run: e.runId, what: 'held by the WIP label' });
       // The same hold twice parks the work with its cause, until the label goes. @req FR:reactor/sweep-driver/park.repeat
-      repeatSeen(w, e.runId, 'failed', `${prLabel(w.key, d.values()['queue.names'])} has the ${label} label, and Reactor did not add it. Remove the label and Reactor starts the work.`);
+      repeatSeen(w, e.runId, 'failed', `${prLabel(w.key, d.values()['queue.names'])} has the ${label} label, and Reactor did not add it. Remove the label and Reactor starts the work.`, undefined, true);
       return;
     }
     // A place that needs setup holds the work: no try, no breaker, back to pending; the next look raises the prompt. @req FR:reactor/sweep-driver/cloud.hold.start @req FR:reactor/sweep-driver/cloud.hold.breaker
@@ -1683,7 +1683,7 @@ export function createDriver(d: DriverDeps): Driver {
    * The owner's own request is never parked.
    * @req FR:reactor/sweep-driver/park.repeat
    */
-  const repeats = new Map<string, { key: string; kind: string; src: 'request' | 'worklist' | 'status'; sig: string; n: number; error: string; fp?: string; at: number; parked: boolean }>();
+  const repeats = new Map<string, { key: string; kind: string; src: 'request' | 'worklist' | 'status'; sig: string; n: number; error: string; fp?: string; at: number; parked: boolean; wip?: boolean; asked?: number }>();
   const REPEAT_TRIES = 2;
   const REPEAT_WAIT_MS = 4 * 60 * 60_000;
   const sigOf = (error?: string): string => (error ?? '').toLowerCase().replace(/\b[0-9a-f]{7,40}\b/g, '#').replace(/\d+/g, '#').replace(/\s+/g, ' ').trim().slice(0, 160);
@@ -1692,16 +1692,17 @@ export function createDriver(d: DriverDeps): Driver {
   // A saved comment has its own stop, and a resolve or a rerun its own ladder. A request of the owner parks too, with its cause shown, so it never starts again and again. @req FR:reactor/sweep-driver/park.repeat
   const parkable = (w: Work) => !w.id.startsWith('comment:') && !/^(resolve|rerun|steps):/.test(w.id);
   const srcOf = (w: Work): 'request' | 'worklist' | 'status' => (isAuto(w.id) ? 'worklist' : w.id.startsWith('status:') ? 'status' : 'request');
-  function repeatSeen(w: Work, runId: string, status: string, error: string | undefined, why?: string): void {
+  function repeatSeen(w: Work, runId: string, status: string, error: string | undefined, why?: string, wip = false): void {
     const id = repeatId(w);
     if (status === 'done') { repeats.delete(id); return; }
     if ((status !== 'failed' && status !== 'timeout') || why === 'shutdown' || !parkable(w) || !error) return;
     const sig = sigOf(error);
     const prev = repeats.get(id);
-    const n = prev && prev.sig === sig && !prev.parked ? prev.n + 1 : 1;
+    // A hold by the WIP label parks at the first hold: the label is someone else's, and a second try would change nothing. @req FR:reactor/sweep-driver/wip.held.park
+    const n = wip ? REPEAT_TRIES : prev && prev.sig === sig && !prev.parked ? prev.n + 1 : 1;
     const label = prLabel(w.key, d.values()['queue.names']);
     const fp = rowFpOf(w.key);
-    repeats.set(id, { key: w.key, kind: w.kind, src: srcOf(w), sig, n, error: clip(error) ?? error, ...(fp !== undefined ? { fp } : {}), at: clock.now(), parked: n >= REPEAT_TRIES });
+    repeats.set(id, { key: w.key, kind: w.kind, src: srcOf(w), sig, n, error: clip(error) ?? error, ...(fp !== undefined ? { fp } : {}), at: clock.now(), parked: n >= REPEAT_TRIES, ...(wip ? { wip: true, asked: w.asked ?? 0 } : {}) });
     if (n < REPEAT_TRIES) return;
     log('driver.repeat-park', { key: w.key, request: w.id, kind: w.kind, times: n, error: clip(error) });
     record({ key: w.key, kind: 'check', action: 'park', what: `Parked ${label}: the same failure ${n} times`, outcome: 'failed', cause: clip(error) ?? error, items: ['Reactor tries again when the PR changes, or in 4 hours.'] });
@@ -1715,10 +1716,12 @@ export function createDriver(d: DriverDeps): Driver {
     const p = repeats.get(id);
     if (!p?.parked) return false;
     const fp = rowFpOf(w.key);
-    if ((fp !== undefined && p.fp !== undefined && fp !== p.fp) || clock.now() - p.at >= REPEAT_WAIT_MS) {
+    // A new request of the owner for the same work ends a hold by the WIP label. @req FR:reactor/sweep-driver/wip.held.park
+    const asked = p.wip === true && (w.asked ?? 0) !== (p.asked ?? 0);
+    if (asked || (fp !== undefined && p.fp !== undefined && fp !== p.fp) || clock.now() - p.at >= REPEAT_WAIT_MS) {
       repeats.delete(id);
       runNotices.delete(`doctor:${w.key.toLowerCase()}`);
-      record({ key: w.key, kind: 'check', action: 'park', what: `Unparked ${prLabel(w.key, d.values()['queue.names'])}: ${fp !== p.fp ? 'the PR changed' : 'the wait is over'}`, outcome: 'done' });
+      record({ key: w.key, kind: 'check', action: 'park', what: `Unparked ${prLabel(w.key, d.values()['queue.names'])}: ${asked ? 'you asked again' : fp !== p.fp ? 'the PR changed' : 'the wait is over'}`, outcome: 'done' });
       return false;
     }
     return true;

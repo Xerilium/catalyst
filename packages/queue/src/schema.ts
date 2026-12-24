@@ -123,7 +123,7 @@ export const ACTION_TEXT: Record<ActionKind, string> = {
   stretch: 'Release stretch: add or remove the label',
 };
 /** @req FR:reactor/actions/$dispatch-request */
-export interface DispatchRequest { id: string; key: string; kind: DispatchKind; repoClass: 'catalyst' | 'other'; command?: string; /** Where this one request runs, over the setting. @req FR:reactor/sweep-driver/cloud.local */ runIn?: 'local' | 'cloud'; /** A lean pass for a brief: the smallest sufficient model. @req FR:reactor/sweep-driver/brief.model */ lean?: boolean; status: 'queued' | 'claimed' | 'done' | 'failed' | 'cancelled'; at: string }
+export interface DispatchRequest { id: string; key: string; kind: DispatchKind; repoClass: 'catalyst' | 'other'; command?: string; /** Where this one request runs, over the setting. @req FR:reactor/sweep-driver/cloud.local */ runIn?: 'local' | 'cloud'; /** A lean pass for a brief: the smallest sufficient model. @req FR:reactor/sweep-driver/brief.model */ lean?: boolean; /** How many times the owner asked again while this request was open; an ask ends a park. @req FR:reactor/sweep-driver/wip.held.park */ asked?: number; status: 'queued' | 'claimed' | 'done' | 'failed' | 'cancelled'; at: string }
 /**
  * What the host answers to an action: one plain line, and the details that apply.
  * @req FR:reactor/actions/set.result

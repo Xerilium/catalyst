@@ -26,7 +26,7 @@ describe('dispatcher', () => {
   it('keeps one open request for a PR and kind', () => {
     const { d } = make();
     const a = d.dispatch({ key: 'o/r#5', kind: 'sweep', repoClass: 'other', command: 'x' });
-    expect(d.dispatch({ key: 'O/R#5', kind: 'sweep', repoClass: 'other', command: 'x' })).toEqual(a);
+    expect(d.dispatch({ key: 'O/R#5', kind: 'sweep', repoClass: 'other', command: 'x' })).toEqual({ ...a, asked: 1 });
     d.dispatch({ key: 'o/r#5', kind: 'review', repoClass: 'other', command: 'y' });
     expect(d.list()).toHaveLength(2);
     d.cancel('o/r#5', 'sweep');
