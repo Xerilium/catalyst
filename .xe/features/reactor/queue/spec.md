@@ -223,6 +223,9 @@ Project Maintainer needs each row to carry the facts the board shows so that no 
   - **FR:valid.actions** (P1): Row detail MUST carry `validActions`, the actions that apply to the PR: never approve or request changes on a PR the signed-in user wrote, autopilot also on a draft and never on a PR that has it, and snooze always
   - **FR:rows.doNext** (P1): Row detail MUST carry `doNext`, one plain phrase of what to do next that is never empty and never says there is no recommendation, such as "Review and add Autopilot"
   - **FR:rows.estimate** (P1): The minutes of a card in Focus MUST be whole minutes, at least one, with one more minute for two open threads and for each 25 files, and the time left MUST be the sum of those minutes
+  - **FR:rows.review** (P1): Row detail of a PR that waits for review MUST carry `brief` (from the AI report that exists), `concerns` (all of them, ranked, with `concernsTotal`), `size`, and `preparing` while no brief exists; code writes no prose for them
+  - **FR:rows.blockers.answered** (P1): A thread that the push outdated, or whose last comment is by the owner side, MUST NOT count as a blocker
+  - **FR:rows.labels.colors** (P1): Row detail MUST carry `labels` with their colors, and `unblocks`, the PRs stacked on this one
   - **FR:rows.fields.applied** (P1): Row MUST carry `applied`: each of `autopilot`, `live`, `blocker`, `priority`, and `stretch` whose label the PR has
   - **FR:rows.fields.age** (P2): Row MUST carry the time of the last update and the age of the WIP label
   - **FR:rows.fields.size** (P2): Row MUST carry the added lines, the deleted lines, and the count of changed files, as GitHub counts them

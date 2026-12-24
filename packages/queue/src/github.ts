@@ -53,7 +53,7 @@ const SEARCH_CAP = 1000;
 const LISTS = {
   reviews: { dir: 'last', size: 30, sel: 'state body url author { login } commit { oid } comments(first: 20) { nodes { path body } }' },
   comments: { dir: 'last', size: 20, sel: 'body url createdAt author { login }' },
-  reviewThreads: { dir: 'first', size: 30, sel: 'isResolved comments(last: 3) { nodes { body url databaseId createdAt author { login } } }' },
+  reviewThreads: { dir: 'first', size: 30, sel: 'isResolved isOutdated comments(last: 3) { nodes { body url databaseId createdAt author { login } } }' },
   files: { dir: 'first', size: 100, sel: 'path additions deletions' },
 } as const;
 type ListName = keyof typeof LISTS;
@@ -65,7 +65,7 @@ const FIELDS = `
     timelineItems(last: 30, itemTypes: [LABELED_EVENT]) { nodes { ... on LabeledEvent { createdAt label { name } } } }
     repository { nameWithOwner }
     author { login }
-    labels(first: 30) { nodes { name } }
+    labels(first: 30) { nodes { name color } }
     assignees(first: 10) { nodes { login } }
     reviewRequests(first: 10) { nodes { requestedReviewer { ... on User { login } } } }
     ${(Object.keys(LISTS) as ListName[]).map((n) => listOf(n)).join('\n    ')}
@@ -94,13 +94,13 @@ export function factsOf(n: Node): QueueFacts {
   const threads: PrThread[] = nodes(n.reviewThreads).map((t) => {
     const cs = nodes(t.comments).map(comment);
     const last = cs[cs.length - 1];
-    return { resolved: !!t.isResolved, lastAuthor: last?.author ?? '', lastBody: last?.body ?? '', url: last?.url, comments: cs };
+    return { resolved: !!t.isResolved, ...(t.isOutdated ? { outdated: true } : {}), lastAuthor: last?.author ?? '', lastBody: last?.body ?? '', url: last?.url, comments: cs };
   });
   const pending = nodes(n.reviews).find((r) => r.state === 'PENDING');
   return {
     url: n.url, repo: n.repository.nameWithOwner, number: n.number, title: n.title, author: n.author?.login ?? '', draft: !!n.isDraft,
     createdAt: n.createdAt, updatedAt: n.updatedAt, headOid: n.headRefOid ?? '', headAt: nodes(n.commits)[0]?.commit?.committedDate, body: n.body ?? '',
-    labels: nodes(n.labels).map((l) => l.name), assignees: nodes(n.assignees).map((a) => a.login),
+    labels: nodes(n.labels).map((l) => l.name), labelColors: Object.fromEntries(nodes(n.labels).filter((l) => l.color).map((l) => [l.name, l.color as string])), assignees: nodes(n.assignees).map((a) => a.login),
     requested: nodes(n.reviewRequests).flatMap((r) => (r.requestedReviewer?.login ? [r.requestedReviewer.login] : [])),
     ...(pending ? { pendingReview: { url: pending.url ?? n.url, body: pending.body ?? '', comments: nodes(pending.comments).map((c) => ({ path: c.path, body: c.body })) } } : {}),
     reviews: nodes(n.reviews).filter((r) => r.state !== 'PENDING').map((r) => ({ author: r.author?.login ?? '', state: r.state, body: r.body ?? '', commitOid: r.commit?.oid })),
@@ -176,7 +176,7 @@ export type RateBudget = Record<string, { remaining: number; limit: number; rese
 /** One open PR of a repo summary: the fields that show a change. */
 export type SummaryNode = Node;
 /** The fields of one PR in a repo summary. */
-const SUMMARY = 'id url number title createdAt updatedAt headRefOid isDraft mergeable reviewDecision author { login } labels(first: 30) { nodes { name } } reviewThreads(first: 100) { nodes { isResolved } } commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }';
+const SUMMARY = 'id url number title createdAt updatedAt headRefOid isDraft mergeable reviewDecision author { login } labels(first: 30) { nodes { name color } } reviewThreads(first: 100) { nodes { isResolved } } commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }';
 const SUMMARY_PAGE = 100;
 /** The most characters of `repo:` qualifiers in one search; GitHub documents 256 for a whole query. */
 const MASS_QUERY = 240;

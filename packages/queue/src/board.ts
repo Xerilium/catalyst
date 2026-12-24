@@ -277,7 +277,8 @@ const attention = (pr: QueueFacts) => pr.labels.some((l) => /needs:?\s*attention
  */
 export function blockersOf(pr: QueueFacts, user: string): RowBlockers | undefined {
   const checks = pr.checks.filter((c) => c.state === 'fail' || c.state === 'action').map((c) => ({ name: c.name, state: c.state, ...(c.url ? { url: c.url } : {}) }));
-  const open = (pr.threads ?? []).filter((t) => !t.resolved);
+  // A thread the push outdated, or whose last comment is the owner side, is answered: it blocks nothing. @req FR:reactor/queue/rows.blockers.answered
+  const open = (pr.threads ?? []).filter((t) => !t.resolved && !t.outdated && !same(t.lastAuthor, user));
   const first = open[0];
   const latest = new Map<string, string>();
   for (const v of pr.reviews) if (v.state !== 'COMMENTED') latest.set(v.author.toLowerCase(), v.state);

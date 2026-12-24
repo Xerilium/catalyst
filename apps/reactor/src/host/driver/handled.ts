@@ -4,7 +4,7 @@
 import type { QueueRow } from '@xerilium/catalyst-queue/schema';
 
 /** The end of the last run (ms), and the activity and update time the first board read after it showed. */
-export interface HandledMark { end: number; fp?: string; upd?: string; /** The head commit a PR with no verdict was reviewed again for. @req FR:reactor/sweep-driver/auto.noverdict */ nv?: string; /** What the PR showed when the run started. @req FR:reactor/sweep-driver/auto.noop */ pre?: string; /** True when the run changed nothing the PR shows: the baseline after it equals what it started with. A PR that is owner blocked then waits for a change like any other. @req FR:reactor/sweep-driver/auto.noop */ noop?: boolean }
+export interface HandledMark { end: number; fp?: string; upd?: string; /** The head commit a PR with no verdict was reviewed again for. @req FR:reactor/sweep-driver/auto.noverdict */ nv?: string; /** What the PR showed when the run started. @req FR:reactor/sweep-driver/auto.noop */ pre?: string; /** True when the run changed nothing the PR shows: the baseline after it equals what it started with. A PR that is owner blocked then waits for a change like any other. @req FR:reactor/sweep-driver/auto.noop */ noop?: boolean; /** True when the run after a no-op was aimed at the blockers: a second no-op idles the PR. @req FR:reactor/sweep-driver/auto.resolve.pass */ targeted?: boolean }
 
 /**
  * What a run can act on: the head commit, the reviews and comments, the blockers, and the labels the decision logic reads (Autopilot, Paused, WIP, `Needs:`). A display label leaves it the same.

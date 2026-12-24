@@ -32,8 +32,6 @@ import { approvedClean, type DispatchRequest } from '@xerilium/catalyst-queue/sc
 import { queueTotals } from './totals';
 import { answerComment, answerProblem, questionSetOf, questionText } from '@xerilium/catalyst-queue/question';
 import { AUTO_ACTION, DRAFT_WHY, NOOP_WHY } from './scheduler';
-// A conflict, an open thread, or a failing check is the owner's to act on; a request for changes, a review, or a pending check is someone else's.
-const ownerActionable = (r: import('@xerilium/catalyst-queue/schema').QueueRow) => ownerBlocked(r);
 import { prLabel, repoLabel, settingName } from '@xerilium/catalyst-queue/settings';
 import type { RuntimeChange } from '@xerilium/catalyst-queue/poll';
 import { cloudMax as cloudLimit } from './executor-cloud';
@@ -219,7 +217,7 @@ export interface Driver {
   /** The queue now, and a `driver.snapshot` line in the log. @req FR:reactor/sweep-driver/snapshot.log */
   snapshot(): import('./types').QueueSnapshot;
   /** The work Reactor does or will do, one entry for each piece, with its subgroup of Queued for AI. @req FR:reactor/sweep-driver/queued.subs */
-  work(): Array<{ key: string; sub?: import('@xerilium/catalyst-queue/schema').QueuedSub; kind: string; why?: string; escalate?: string }>;
+  work(): Array<{ key: string; sub?: import('@xerilium/catalyst-queue/schema').QueuedSub; kind: string; why?: string }>;
   /** Opens the session of a run in Claude Desktop. @req FR:reactor/sweep-driver/talk.desktop */
   desktop(runId: string): Promise<import('./desktop').DesktopResult>;
   /** The usage now; `top` is how many groups to rank, from 1 to 10, 3 when it is left out. @req FR:reactor/sweep-driver/governor.top.count */
@@ -1433,7 +1431,7 @@ export function createDriver(d: DriverDeps): Driver {
       stallRecovered = true;
       stallLoggedAt = clock.now();
       const q = queueNow();
-      const blocked = q.items.filter((i) => i.state !== 'running' && !i.escalate);
+      const blocked = q.items.filter((i) => i.state !== 'running');
       log('driver.stall', { backlog, minutes: Math.floor(for_ / 60_000), counts: q.counts, totals: q.totals, items: blocked.slice(0, 20).map((i) => ({ key: i.key, kind: i.kind, why: i.why })) });
       for (const i of blocked) {
         const k = i.key.toLowerCase();
@@ -1531,7 +1529,6 @@ export function createDriver(d: DriverDeps): Driver {
     emit();
   };
   /** The question of a PR the AI gave up on: what happened, and what the owner can say. @req FR:reactor/sweep-driver/queue.waiting.gone */
-  const parkedQuestion = (key: string, error?: string): string => `The AI stopped working on ${prLabel(key, d.values()['queue.names'])} after repeated failures${error ? `: ${clip(error)}` : ''}. Should it try a different way? Reply with a comment that says how, or close the PR to stop.`;
 
   const queueNow = (): import('./types').QueueSnapshot => {
     const items: import('./types').QueueItem[] = [];
@@ -1582,20 +1579,17 @@ export function createDriver(d: DriverDeps): Driver {
       // Only a PR Reactor will act on goes in Queued for AI: a parked one waits, one for the next look is next; no change and a cooldown stay on the board.
       if (why && why !== 'in the worklist' && r.detail?.authorReplied && why !== 'a run on the PR') {
         // An author reply the AI waits to handle is Author replied; one it gave up on, or handled with no answer, goes to the owner.
-        const parkedNote = d.auto?.parked?.().find((p) => p.key.toLowerCase() === `${r.repo}#${r.number}`.toLowerCase());
-        const next = /^waits for/.test(why);
-        items.push({ key: `${r.repo}#${r.number}`, kind: r.group ?? '', source: 'board', state: 'waiting', why, ...(next ? { sub: 'update' as const, ...tagOf(`${r.repo}#${r.number}`, true) } : { escalate: why.startsWith('parked') ? `The AI could not answer the author's reply, and stopped trying.${parkedNote?.error ? ` ${parkedNote.error}` : ''}` : 'The author replied and nobody answered.' }) });
+                const next = /^waits for/.test(why);
+        items.push({ key: `${r.repo}#${r.number}`, kind: r.group ?? '', source: 'board', state: 'waiting', why, ...(next ? { sub: 'update' as const, ...tagOf(`${r.repo}#${r.number}`, true) }: {}) });
       } else if (why && why !== 'in the worklist') {
         const parked = why.startsWith('parked');
         // The draft-review guard puts the PR in Needs review > Draft review; it has no item. @req FR:reactor/sweep-driver/queue.waiting.gone
         if (why === DRAFT_WHY) continue;
         const key = `${r.repo}#${r.number}`;
         // A parked PR is the owner's, with a precise question. @req FR:reactor/sweep-driver/queue.waiting.gone
-        if (parked) { const note = d.auto?.parked?.().find((p) => p.key.toLowerCase() === key.toLowerCase()); items.push({ key, kind: r.group ?? '', source: 'board', state: 'waiting', why, escalate: parkedQuestion(key, note?.error) }); continue; }
-        // A run that changed nothing on a PR that still has blockers goes to the owner with the cause, never idle. @req FR:reactor/sweep-driver/auto.idle.cause
-        // Only a blocker the owner can act on goes to the owner: a PR that waits on a reviewer or on checks stays in Waiting on others. @req FR:reactor/sweep-driver/auto.idle.cause
-        if (why === NOOP_WHY && (r.detail?.waitingReview || !ownerActionable(r))) continue;
-        if (why === NOOP_WHY) { const key = `${r.repo}#${r.number}`; const last = d.registry.list().filter((x) => x.key.toLowerCase() === key.toLowerCase() && x.status !== 'running').at(-1); items.push({ key, kind: r.group ?? '', source: 'board', state: 'waiting', why, decide: 'no-effect', label: prLabel(key, d.values()['queue.names']), tried: last ? `The last run of the AI on this PR ended ${last.status === 'done' ? 'with no change to the PR' : `as ${last.status}${last.error ? `: ${clip(last.error)}` : ''}`} (${last.when ?? last.startedAt}).` : 'The AI has not changed the PR since it was last read.', escalate: 'no-effect' }); continue; }
+        if (parked) { items.push({ key, kind: r.group ?? '', source: 'board', state: 'waiting', why }); continue; }
+        // A run that changed nothing on a PR with blockers is no question of the owner: the code asks none, and only an AI REACTOR-QUESTION does. @req FR:reactor/sweep-driver/auto.resolve.pass
+        if (why === NOOP_WHY) continue;
         // A PR with no change since its last run waits for CI, a review, or a merge: it is no work, so it stays in its own group and out of Queued for AI. @req FR:reactor/sweep-driver/queue.totals.idle
         if (why.startsWith('no change')) continue;
         // The next look of Auto-sweep acts on it: a review or an update by its action. @req FR:reactor/sweep-driver/queued.subs
@@ -2289,7 +2283,7 @@ export function createDriver(d: DriverDeps): Driver {
     clearFailed: () => d.registry.clearFailed(),
     snapshot() { return logQueue(); },
     /** The work Reactor does or will do, by PR, for Queued for AI. @req FR:reactor/sweep-driver/queued.subs */
-    work() { return queueNow().items.filter((i) => i.sub || i.escalate).map((i) => ({ key: i.key, ...(i.sub ? { sub: i.sub } : {}), kind: i.kind, ...(i.why ? { why: i.why } : {}), ...(i.rank ? { rank: i.rank } : {}), ...(i.origin ? { origin: i.origin } : {}), ...(i.autopilot ? { autopilot: true, approved: !!i.approved } : {}), ...(i.escalate ? { escalate: i.escalate } : {}), ...(i.decide ? { decide: i.decide, label: i.label!, ...(i.tried ? { tried: i.tried } : {}) } : {}) })); },
+    work() { return queueNow().items.filter((i) => i.sub).map((i) => ({ key: i.key, ...(i.sub ? { sub: i.sub } : {}), kind: i.kind, ...(i.why ? { why: i.why } : {}), ...(i.rank ? { rank: i.rank } : {}), ...(i.origin ? { origin: i.origin } : {}), ...(i.autopilot ? { autopilot: true, approved: !!i.approved } : {}) })); },
     async desktop(runId) {
       if (!d.desktop) return { ok: false, status: 409, message: 'Claude Desktop cannot be opened from here.' };
       const r = await d.desktop.open(d.registry.list().find((x) => x.id === runId));

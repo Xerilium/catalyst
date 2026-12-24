@@ -159,7 +159,7 @@ export interface PageState { /** The groups the owner opened or closed, by group
 
 export interface PrCheck { name: string; state: 'pass' | 'fail' | 'pending' | 'action' | 'skip'; startedAt?: string; required?: boolean; /** The run or status page. @req FR:reactor/github-connection/read.ci.link */ url?: string }
 export interface PrComment { author: string; body: string; url?: string; at?: string }
-export interface PrThread { resolved: boolean; lastAuthor: string; lastBody: string; url?: string; id?: number; comments?: PrComment[] }
+export interface PrThread { /** The code under the thread changed since: it is answered by the push. @req FR:reactor/queue/rows.blockers.answered */ outdated?: boolean; resolved: boolean; lastAuthor: string; lastBody: string; url?: string; id?: number; comments?: PrComment[] }
 export interface PrFile { path: string; additions: number; deletions: number }
 export interface PrReview { author: string; state: string; body?: string; /** Head commit the review covers. */ commitOid?: string }
 /** The owner's pending (not submitted) review. */
@@ -175,7 +175,7 @@ export interface QueueFacts {
   wipAt?: string;
   url: string; repo: string; number: number; title: string; author: string; draft: boolean;
   createdAt: string; updatedAt: string; headOid: string; headAt?: string; body: string;
-  labels: string[]; assignees: string[]; requested: string[]; reviews: PrReview[];
+  labels: string[]; /** The color of each label, by name, without the `#`. */ labelColors?: Record<string, string>; assignees: string[]; requested: string[]; reviews: PrReview[];
   mergeable: string; checks: PrCheck[];
   /** GitHub review decision, such as `REVIEW_REQUIRED`. @req FR:reactor/github-connection/read.review */
   reviewDecision?: string;
@@ -317,6 +317,15 @@ export interface RowDetail {
   importance?: 'blocker' | 'priority' | 'stretch';
   /** The actions that are valid for this PR; the page shows no other. @req FR:reactor/queue/valid.actions */
   validActions?: ActionKind[];
+  /** The labels of the PR with their colors, and the PRs that merging it unblocks. @req FR:reactor/queue/rows.labels.colors */
+  labels?: { name: string; color?: string }[];
+  unblocks?: { repo: string; number: number; num: number; title: string }[];
+  /** The review card: the AI's brief, all its concerns ranked by severity with their total, the size, and true while the review is not done. @req FR:reactor/queue/rows.review */
+  brief?: string;
+  concerns?: string[];
+  concernsTotal?: number;
+  size?: { files: number; added: number; deleted: number };
+  preparing?: boolean;
   /** One plain phrase of what to do next. @req FR:reactor/focus/rec.phrase */
   doNext?: string;
   /** Deep context of a decision, for the collapsed More context block. @req FR:reactor/decisions/context.more */

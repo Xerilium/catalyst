@@ -192,10 +192,6 @@ export interface CapacityBox { id: 'sessions' | 'servers' | 'cpu' | 'mem'; limit
  * @req FR:reactor/sweep-driver/snapshot.why
  */
 export interface QueueItem {
-  /** A decision the host builds for the PR: what the last run did, for the More context block. @req FR:reactor/decisions/structured.actions.noeffect */
-  decide?: 'no-effect';
-  label?: string;
-  tried?: string;
   key: string;
   kind: string;
   /** A request, the worklist of Auto-sweep, a saved comment, a status update, or a board row the sweep has not queued. */
@@ -212,8 +208,6 @@ export interface QueueItem {
   /** The PR is an Autopilot PR, and whether it is approved with no blocker. */
   autopilot?: boolean;
   approved?: boolean;
-  /** Why an author reply needs the owner: the AI could not handle it, or nobody answered. The row goes to Needs decision. @req FR:reactor/sweep-driver/auto.replied */
-  escalate?: string;
 }
 
 /**

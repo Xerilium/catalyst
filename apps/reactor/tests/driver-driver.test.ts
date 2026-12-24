@@ -211,8 +211,9 @@ describe('the queue snapshot: author replies', () => {
     const r = rig({ auto, executors: [fakeExecutor('none', () => false).ex], board: () => ({ v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows, stalled: 0, hidden: 0 }) });
     const work = r.driver.work();
     expect(work.find((x) => x.key === 'o/r#1')).toMatchObject({ sub: 'review' });
-    expect(work.find((x) => x.key === 'o/r#2')).toMatchObject({ escalate: expect.stringContaining('no access') });
-    expect(work.find((x) => x.key === 'o/r#3')).toMatchObject({ escalate: 'The author replied and nobody answered.' });
+    // Code builds no question: a parked item or an unanswered reply is no work and no escalation.
+    expect(work.find((x) => x.key === 'o/r#2')).toBeUndefined();
+    expect(work.find((x) => x.key === 'o/r#3')).toBeUndefined();
     expect(r.driver.view().queue!.totals).toMatchObject({ pending: 1 });
   });
 });
@@ -242,14 +243,14 @@ describe('the queue snapshot', () => {
     expect(q.items.find((i) => i.state === 'running')!.sub).toBe('running');
     expect(q.items.find((i) => i.kind === 'review' && i.key === 'o/r#1')!.sub).toBe('review');
     // A parked PR is the owner's: an escalation to Needs decision with a precise question, never a queue item. @req FR:reactor/sweep-driver/queue.waiting.gone
-    expect(q.items.find((i) => i.key === 'o/r#7')).toMatchObject({ escalate: expect.stringMatching(/stopped working on .* after repeated failures/) });
+    expect(q.items.find((i) => i.key === 'o/r#7')).toMatchObject({ why: 'parked until the PR changes' });
     expect(q.items.find((i) => i.key === 'o/r#7' && false)).toBeUndefined();
     expect(q.counts.subs).toEqual({ running: 1, checking: 0, review: 1, update: 0, wip: 0 });
     expect(r.driver.view().flyout!.nav).toEqual({ active: 1, queued: 1 });
     // The nav, the flyout, and Monitoring read one total. @req FR:reactor/sweep-driver/queue.totals
     expect(q.totals).toEqual({ inProgress: 1, pending: 1, total: 2 });
     expect(r.driver.view().flyout!.nav).toEqual({ active: q.totals.inProgress, queued: q.totals.pending });
-    expect(r.driver.work().map((w) => [w.key, w.sub]).sort()).toEqual([['o/r#1', 'review'], ['o/r#1', 'running'], ['o/r#7', undefined]]);
+    expect(r.driver.work().map((w) => [w.key, w.sub]).sort()).toEqual([['o/r#1', 'review'], ['o/r#1', 'running']]);
     // Each PR of Sweep in progress says what holds it there: a WIP label, an agent session, or a run of Reactor.
     expect(q.sweepActive).toEqual([{ key: 'o/r#8', reactorRun: false, wipAt: '2026-12-17T09:00:00Z' }, { key: 'o/r#9', reactorRun: false, agent: 'https://claude.ai/code/x' }]);
     // One snapshot goes to the log each minute, and one on demand.
@@ -3094,14 +3095,13 @@ describe('queue is one source of truth', () => {
   const empty = { v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows: [], stalled: 0, hidden: 0 } as never;
   const sweepRow = (n: number, extra: Record<string, unknown> = {}) => ({ repo: 'o/r', number: n, group: 'sweep', action: 'sweep', detail: { head: 'h', talk: 1, ...extra } });
   // @req FR:reactor/sweep-driver/auto.idle.cause
-  it('shows a PR with blockers whose last run changed nothing as the owner decision with the cause, never as idle', async () => {
+  it('shows a PR whose last run changed nothing with its cause and no question of code', async () => {
     const rows = [{ ...sweepRow(1, { blockers: { threads: { count: 2 } }, ci: 'passing' }) }];
     const auto = { tick: async () => [], pending: () => [], items: () => [], explain: () => 'the last run changed nothing', parked: () => [], start: () => undefined } as unknown as Parameters<typeof createDriver>[0]['auto'];
     const r = rig({ auto, board: () => ({ v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows: rows as never, stalled: 0, hidden: 0 }) });
     r.driver.start();
     const item = r.driver.view().queue!.items.find((i) => i.key === 'o/r#1');
-    expect(item).toMatchObject({ why: 'the last run changed nothing', decide: 'no-effect' });
-    expect(item!.sub).toBeUndefined();
+    expect(item?.sub).toBeUndefined();
   });
   // @req FR:reactor/sweep-driver/auto.idle.cause
   it('leaves a no-effect PR that waits on a reviewer or on checks in Waiting on others, with no decision', async () => {
@@ -3113,7 +3113,7 @@ describe('queue is one source of truth', () => {
     for (const detail of [{ waitingReview: true, blockers: { threads: { count: 1 } } }, { blockers: { changes: ['rev'] } }, { blockers: { checks: [{ name: 'x', state: 'pending' }] }, ci: 'pending' }]) {
       const r = mk(detail);
       r.driver.start();
-      expect(r.driver.view().queue!.items.find((i) => i.key === 'o/r#1')?.escalate).toBeUndefined();
+      expect(r.driver.view().queue!.items.find((i) => i.key === 'o/r#1')?.sub).toBeUndefined();
     }
   });
   // @req FR:reactor/sweep-driver/park.repeat

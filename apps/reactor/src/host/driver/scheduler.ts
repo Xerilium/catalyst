@@ -1,3 +1,4 @@
+import { targetedTask } from '@xerilium/catalyst-queue/valid';
 /**
  * Auto-sweep: the background sweeps, a full accounting that uses no AI until a programmatic check shows an action is required.
  * The board read is the cheap check of each repo. A PR that changed gets `catalyst pr {n}` first, and only a PR that the board still shows as needing an action after that check gets an AI session.
@@ -135,7 +136,7 @@ export function createScheduler(d: SchedulerDeps): Scheduler {
   const fresh = (key: string, r: QueueList['rows'][number], group: GroupId, boardAt: number): boolean => {
     const k = lc(key);
     const m = handled.get(k);
-    if (m) { const c = changedSince(m, r, boardAt); if (c.mark) mark(k, c.mark); return c.changed || (ownerBlocked(r) && !m.noop); }
+    if (m) { const c = changedSince(m, r, boardAt); if (c.mark) mark(k, c.mark); return c.changed || (ownerBlocked(r) && (!m.noop || !m.targeted)); }
     // A run the registry knows, from before the marks: only an update after its end counts. @req FR:reactor/sweep-driver/auto.handled.fallback
     const ran = d.lastRun?.(key);
     if (ran) return Date.parse(r.detail?.updatedAt ?? '') > Date.parse(ran);
@@ -217,7 +218,8 @@ export function createScheduler(d: SchedulerDeps): Scheduler {
           // The board must read again after the check, so its group shows what the check set. @req FR:reactor/sweep-driver/auto.sweep
           if (p.repoClass === 'catalyst' && done !== undefined && boardAt <= done) { skipped.push({ key, reason: 'waits for a board read after its check' }); continue; }
           // Step 3: the board still shows an action. @req FR:reactor/sweep-driver/auto.sweep
-          items.set(lc(key), { id: autoId(key), key, kind: w.kind, repoClass: p.repoClass, ...(p.command ? { command: p.command } : {}), at });
+          const aim = handled.get(lc(key))?.noop && !handled.get(lc(key))?.targeted && ownerBlocked(r) ? targetedTask(r, key) : undefined;
+          items.set(lc(key), { id: autoId(key), key, kind: w.kind, repoClass: p.repoClass, ...(p.command ? { command: p.command } : {}), ...(aim ? { task: aim } : {}), at });
           d.log('driver.auto', { key, kind: w.kind, group: w.group });
           out.push(key); progress.changed = out.length;
         } catch (e) {
@@ -249,7 +251,7 @@ export function createScheduler(d: SchedulerDeps): Scheduler {
       else { delete m.parked; delete m.parkedAt; delete m.level; delete m.error; marks.set(lc(key), m); }
     },
     reset(key, o) { if (key) { marks.delete(lc(key)); checked.delete(lc(key)); return; } marks.clear(); if (!o?.keepHandled) { handled.clear(); dirty = true; } checked.clear(); keep(); },
-    handled(key) { const nv = handled.get(lc(key))?.nv; const pre = seen.get(lc(key)); mark(lc(key), { end: d.now(), ...(nv ? { nv } : {}), ...(pre ? { pre } : {}) }); keep(); },
+    handled(key) { const prev = handled.get(lc(key)); const targeted = prev?.noop ? true : undefined; const nv = prev?.nv; const pre = seen.get(lc(key)); mark(lc(key), { end: d.now(), ...(nv ? { nv } : {}), ...(pre ? { pre } : {}), ...(targeted ? { targeted } : {}) }); keep(); },
     observe() {
       const list = d.board();
       if (!list) return;
@@ -271,8 +273,8 @@ export function createScheduler(d: SchedulerDeps): Scheduler {
       const mins = (ms: number) => `${Math.max(1, Math.ceil(ms / 60_000))} min`;
       const changed = m ? changedSince(m, r, boardAt).changed : d.lastRun?.(key) ? Date.parse(r.detail?.updatedAt ?? '') > Date.parse(d.lastRun(key)!) : !(r.group && ON_CHANGE.has(r.group));
       // A run that changed nothing on a PR with blockers is a cause, not quiet: the owner sees it. @req FR:reactor/sweep-driver/auto.idle.cause
-      if (!changed && ownerBlocked(r) && m?.noop) return NOOP_WHY;
-      if (!changed && !(ownerBlocked(r) && !m?.noop)) return 'no change since the run that handled it';
+      if (!changed && ownerBlocked(r) && m?.noop && m.targeted) return NOOP_WHY;
+      if (!changed && !(ownerBlocked(r) && (!m?.noop || !m.targeted))) return 'no change since the run that handled it';
       if (mark?.at !== undefined && d.now() - mark.at < COOLDOWN_MS) return `cooldown for another ${mins(COOLDOWN_MS - (d.now() - mark.at))}`;
       if (mark?.parked !== undefined && mark.parked === (r.detail?.updatedAt ?? '') && d.now() - (mark.parkedAt ?? 0) < parkWait(mark.level)) return 'parked until the PR changes';
       const done = checked.get(k);

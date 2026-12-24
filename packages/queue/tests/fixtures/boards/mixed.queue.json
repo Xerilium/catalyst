@@ -39,7 +39,8 @@
           "autopilot",
           "done"
         ],
-        "doNext": "Finish and publish the review"
+        "doNext": "Finish and publish the review",
+        "preparing": true
       }
     },
     {
@@ -76,7 +77,8 @@
           "autopilot",
           "done"
         ],
-        "doNext": "Review and add Autopilot"
+        "doNext": "Review and add Autopilot",
+        "preparing": true
       }
     },
     {
@@ -139,13 +141,6 @@
         "added": 80,
         "deleted": 0,
         "files": 1,
-        "blockers": {
-          "threads": {
-            "count": 1,
-            "author": "owner",
-            "snippet": "Hold until I ack the new limits"
-          }
-        },
         "updatedAt": "2026-11-11T11:00:00Z",
         "headAt": "2026-11-11T11:30:00Z",
         "ci": "passing",

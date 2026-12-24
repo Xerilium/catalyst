@@ -85,15 +85,11 @@ describe('Queued for AI holds all the work Reactor does or will do', () => {
     expect(groupOf(out, 3).group).toBe('my-wip');
   });
   // @req FR:reactor/queue/groups.changes.replied
-  it('moves an author reply to Needs decision when the AI could not handle it or nobody answered it, with the reason, and keeps one the AI works on in Author replied', () => {
+  it('keeps an author reply the AI works on in Author replied, and builds no decision for the others', () => {
     const a = { authorReplied: true };
-    const out = withReactorWork(list([row(1, 'changes', a), row(2, 'changes', a), row(3, 'changes', a), row(4, 'changes')]), [
-      { key: 'o/r#1', sub: 'update', kind: 'review' },
-      { key: 'o/r#2', escalate: 'The AI could not answer the reply, and stopped trying.' },
-    ]);
+    const out = withReactorWork(list([row(1, 'changes', a), row(2, 'changes', a), row(4, 'changes')]), [{ key: 'o/r#1', sub: 'update', kind: 'review' }]);
     expect(groupOf(out, 1)).toMatchObject({ group: 'pending', detail: { queued: { sub: 'update', kind: 'review' } } });
-    expect(groupOf(out, 2)).toMatchObject({ group: 'decision', detail: { ask: 'The AI could not answer the reply, and stopped trying.', tag: 'Decide' } });
-    expect(groupOf(out, 3)).toMatchObject({ group: 'decision', detail: { ask: 'The author replied and nobody answered.' } });
+    expect(groupOf(out, 2).group).toBe('changes');
     expect(groupOf(out, 4).group).toBe('changes');
   });
   // @req FR:reactor/queue/groups.pending.reactor
@@ -103,32 +99,15 @@ describe('Queued for AI holds all the work Reactor does or will do', () => {
   });
 });
 
-// @req FR:reactor/decisions/structured.actions.reply
-describe('an escalated or parked PR is a structured question', () => {
-  it('gets a reply set, or the options of its text, with the comment as the effect', () => {
-    const l = list([row(2, 'sweep'), row(3, 'sweep')]);
-    const out = withReactorWork(l, [{ key: 'o/r#2', escalate: 'The AI stopped. Should it try a different way?' }, { key: 'o/r#3', escalate: 'Pick one. A) rebase B) merge; I recommend A because it is clean. Which one?' }]);
-    const a = out.rows.find((r) => r.number === 2)!.detail!.question!;
-    expect(a.action).toBe('comment');
-    expect(a.questions[0]!.options.map((o) => o.label)).toEqual(['Reply to the AI', 'I will handle it myself']);
-    const b = out.rows.find((r) => r.number === 3)!.detail!.question!;
-    expect(b.action).toBe('comment');
-    expect(b.questions[0]!.options).toHaveLength(2);
-    expect(b.questions[0]!.options[0]!.recommended).toBe(true);
-  });
-});
-
-// @req FR:reactor/decisions/structured.actions.noeffect
-describe('a run that changed nothing', () => {
-  it('becomes a decision that names the blockers, keeps the deep context apart, and never offers to leave it', () => {
-    const r = { url: 'u', repo: 'o/r', number: 5, title: 'T', action: 'sweep', reason: '', minutes: 1, collection: 'c', group: 'sweep', detail: { subject: 'T', blockers: { threads: { count: 3, author: 'rev' }, checks: [{ name: 'build', state: 'fail' }] } } } as never;
-    const out = withReactorWork({ v: 1, at: 'x', user: 'u', rows: [r], stalled: 0, hidden: 0 } as never, [{ key: 'o/r#5', decide: 'no-effect', label: 'Docs 5', tried: 'The AI replied to 3 threads.' }]);
-    const row = out.rows[0]!;
-    expect(row.group).toBe('decision');
-    const q = row.detail!.question!.questions[0]!;
-    expect(q.question).toMatch(/Docs 5 is still blocked: 3 open threads/);
-    expect(q.context).toMatch(/build/);
-    expect(row.detail!.moreContext).toBe('The AI replied to 3 threads.');
-    expect(q.options.map((o) => o.label.toLowerCase()).join()).not.toMatch(/leave it|do nothing/);
+// @req FR:reactor/sweep-driver/auto.resolve.pass
+describe("code asks no question", () => {
+  const r = (n: number) => ({ url: "u", repo: "o/r", number: n, title: "T", action: "sweep", reason: "", minutes: 1, collection: "c", group: "sweep", detail: { subject: "T", authorReplied: true, blockers: { threads: { count: 3, author: "rev", snippet: "Fixed in 079c098" } } } }) as never;
+  it("builds no decision and no ask for a PR the AI left alone, whatever its comments say", () => {
+    const out = withReactorWork({ v: 1, at: "x", user: "u", rows: [r(5), r(6)], stalled: 0, hidden: 0 } as never, [{ key: "o/r#5", why: "parked until the PR changes" }]);
+    for (const row of out.rows) {
+      expect(row.group).not.toBe("decision");
+      expect(row.detail!.ask).toBeUndefined();
+      expect(row.detail!.question).toBeUndefined();
+    }
   });
 });

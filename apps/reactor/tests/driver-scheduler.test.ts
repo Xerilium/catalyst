@@ -401,6 +401,17 @@ describe('an Autopilot PR the owner side must fix', () => {
     r.s.observe!();
     r.advance(COOLDOWN_MS + 1000);
     r.setBoard(rows(), new Date(r.now()).toISOString());
+    // One targeted pass follows, with the exact blocker and the rule to decide by itself. @req FR:reactor/sweep-driver/auto.resolve.pass
+    expect(await r.s.tick()).toEqual(['o/r#1']);
+    expect(r.s.pending().find((w) => w.key === 'o/r#1')!.task).toMatch(/Failing check: x[\s\S]*Decide and fix each one yourself/);
+    r.run('o/r#1');
+    r.s.handled!('o/r#1');
+    r.advance(60_000);
+    r.setBoard(rows(), new Date(r.now()).toISOString());
+    r.s.observe!();
+    r.advance(COOLDOWN_MS + 1000);
+    r.setBoard(rows(), new Date(r.now()).toISOString());
+    // The targeted pass changed nothing too: no more runs, and no question from code.
     expect(r.s.explain!(r.setBoardRow(1))).toBe('the last run changed nothing');
     expect(await r.s.tick()).toEqual([]);
     // A push is a change: the PR is queued again.

@@ -4,7 +4,7 @@
  * @req FR:reactor/queue/rows.doNext
  * @req FR:reactor/decisions/structured.actions.noeffect
  */
-import { cutWord, setId, LIMITS, type QuestionSet } from './question';
+import { cleanText } from './clean';
 import type { ActionKind, GroupId, QueueRow } from './schema';
 
 /** The actions that apply to this PR; Snooze always does. */
@@ -26,35 +26,43 @@ const PHRASE: Partial<Record<GroupId, string>> = {
 /** One plain phrase of what to do with the PR; never empty. */
 export const doNextOf = (r: QueueRow): string => r.detail?.verdict?.split(/[.\n]/)[0]?.trim() || PHRASE[r.group as GroupId] || 'Open it and decide';
 
-/** One line for each open blocker. */
-export function blockedLines(r: QueueRow): string[] {
+/**
+ * The task of the one targeted pass on a PR that a run left as it was: the exact blockers, and the rule to decide and fix by itself.
+ * @req FR:reactor/sweep-driver/auto.resolve.pass
+ */
+export function targetedTask(r: QueueRow, label: string): string {
   const b = r.detail?.blockers;
-  const out: string[] = [];
-  if (b?.threads?.count) out.push(`${b.threads.count} open thread${b.threads.count > 1 ? 's' : ''}${b.threads.author ? `, the last by ${b.threads.author}` : ''}${b.threads.snippet ? `: "${b.threads.snippet.replace(/\s+/g, ' ').slice(0, 80)}"` : ''}`);
-  for (const c of b?.checks ?? []) if (c.state === 'fail') out.push(`Check failing: ${c.name}`);
-  if (b?.conflict) out.push('A merge conflict with the base branch');
-  if (b?.changes?.length) out.push(`Changes requested by ${b.changes.join(', ')}`);
-  return out;
+  const lines: string[] = [];
+  if (b?.threads?.count) lines.push(`${b.threads.count} open thread${b.threads.count > 1 ? 's' : ''}${b.threads.url ? ` (${b.threads.url})` : ''}${b.threads.snippet ? `; the last says: "${cleanText(b.threads.snippet)}"` : ''}`);
+  for (const c of b?.checks ?? []) if (c.state === 'fail') lines.push(`Failing check: ${c.name}${c.url ? ` (${c.url})` : ''}`);
+  if (b?.conflict) lines.push('Merge conflict with the base branch');
+  if (b?.changes?.length) lines.push(`Changes requested by ${b.changes.join(', ')}`);
+  return [
+    `Work on ${label} with one goal: clear what blocks it. The last run changed nothing.`,
+    'Blockers:', ...lines.map((l) => `- ${l}`),
+    'Decide and fix each one yourself: edit the description or the diff, reply, resolve the threads, and ask for a new review. Use the specs and standards of the repo to choose.',
+    'Ask the owner only when two valid directions exist and the repo cannot settle which. Then end with REACTOR-QUESTION and put the evidence in the question.',
+    'Keep the report under 120 words.',
+  ].join('\n');
 }
 
-/** The decision for an owner-blocked PR where the last run changed nothing: short question, forward options, deep context apart. */
-export function noEffectSet(key: string, r: QueueRow, label: string, tried?: string): QuestionSet {
-  const lines = blockedLines(r);
-  const question = cutWord(`${label} is still blocked: ${lines[0] ?? 'it has open blockers'}${lines.length > 1 ? ` and ${lines.length - 1} more` : ''}. How should it go on?`, LIMITS.question);
-  const context = lines.map((l) => `- ${l}`).join('\n');
-  const q = {
-    id: 'q1', header: 'Blocked', question, context,
-    options: [
-      { label: 'Tell the AI what to do', recommended: true, description: 'Type an instruction. Only the AI sees it, and it is not posted to the PR.', consequence: 'The AI tries again with your instruction.' },
-      { label: 'Let the AI try again', description: 'Same task, fresh look.', consequence: 'The AI runs on the PR again.' },
-      { label: 'I will handle it myself', description: 'Open the PR and fix the blocker.', consequence: 'Reactor stops asking until the PR changes.' },
-    ],
-    multiSelect: false, allowOther: true,
-  };
-  return { version: 1, id: setId(key, undefined, question), summary: question, questions: [q], state: 'open', action: 'assist', ...(tried ? { more: tried } : {}) };
+/** The labels of a PR with their colors; the labels the board reads itself are left out. */
+export function labelsOf(names: string[], colors: Record<string, string> = {}): { name: string; color?: string }[] {
+  return names.filter((n) => !/^(needs|status):/i.test(n)).map((name) => ({ name, ...(colors[name] ? { color: colors[name] } : {}) }));
+}
+
+/** The PRs that are stacked on this one: merging it unblocks them. */
+export function unblocksOf(r: QueueRow, all: QueueRow[]): { repo: string; number: number; num: number; title: string }[] {
+  const k = `${r.repo}#${r.number}`.toLowerCase();
+  return all.filter((o) => o.detail?.stackedOn?.toLowerCase() === k).map((o) => ({ repo: o.repo, number: o.number, num: o.number, title: o.title }));
 }
 
 /** The row with the actions that are valid for it and the phrase of what to do. */
-export function withValid(r: QueueRow): QueueRow {
-  return { ...r, detail: { ...(r.detail ?? { subject: r.title }), validActions: validActionsOf(r), doNext: doNextOf(r) } };
+export function withValid(r: QueueRow, all: QueueRow[] = [], labels: { name: string; color?: string }[] = []): QueueRow {
+  const unblocks = unblocksOf(r, all);
+  const d = r.detail;
+  const waits = ['draft-review', 'publish', 'approval', 'review', 'unreviewed'].includes(r.group ?? '');
+  const brief = cleanText(d?.why) || undefined;
+  const concerns = (d?.items ?? []).map((c) => cleanText(c)).filter(Boolean);
+  return { ...r, detail: { ...(r.detail ?? { subject: r.title }), validActions: validActionsOf(r), doNext: doNextOf(r), ...(brief && waits ? { brief } : {}), ...(waits && concerns.length ? { concerns, concernsTotal: concerns.length } : {}), ...(waits && d?.files !== undefined ? { size: { files: d.files, added: d.added ?? 0, deleted: d.deleted ?? 0 } } : {}), ...(waits && !brief && !d?.verdict ? { preparing: true } : {}), ...(labels.length ? { labels } : {}), ...(unblocks.length ? { unblocks } : {}) } };
 }

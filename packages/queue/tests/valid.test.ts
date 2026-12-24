@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { GroupId, QueueRow } from '../src/schema';
-import { validActionsOf, doNextOf, blockedLines, noEffectSet } from '../src/valid';
+import { validActionsOf, doNextOf, withValid } from '../src/valid';
 import { effortOf, timeLeft, focusQueue } from '../src/focus';
 
 const row = (n: number, group: GroupId, detail: Partial<NonNullable<QueueRow['detail']>> = {}, o: Partial<QueueRow> = {}): QueueRow => ({
@@ -51,27 +51,15 @@ describe('the time estimate', () => {
   });
 });
 
-// @req FR:reactor/decisions/structured.actions.noeffect
-describe('a decision the host builds', () => {
-  const blocked = row(57, 'sweep', { blockers: { threads: { count: 5, author: 'rev', snippet: 'Fixed in 079c098. Purpose is now…' }, changes: ['rev'], checks: [{ name: 'build', state: 'fail' }], conflict: true } }, { title: 'Add API' });
-  it('names each open blocker in one line', () => {
-    const lines = blockedLines(blocked);
-    expect(lines.join('\n')).toMatch(/5 open threads/);
-    expect(lines.join('\n')).toMatch(/build/);
-    expect(lines.join('\n')).toMatch(/conflict/i);
-    expect(lines.every((l) => !l.includes('\n'))).toBe(true);
+// @req FR:reactor/queue/rows.review
+describe('the review card of a PR', () => {
+  it('carries the brief, the verdict, all the concerns in order with their total, and the size', () => {
+    const r = withValid(row(1, 'review', { why: 'Adds the export route. It reuses the queue reader.', verdict: 'approve', items: ['a.ts:3 no test', 'b.ts:9 name', 'c.ts:1 typo', 'd.ts:2 style'], files: 4, added: 30, deleted: 2 }));
+    expect(r.detail).toMatchObject({ brief: 'Adds the export route. It reuses the queue reader.', concerns: ['a.ts:3 no test', 'b.ts:9 name', 'c.ts:1 typo', 'd.ts:2 style'], concernsTotal: 4, size: { files: 4, added: 30, deleted: 2 } });
+    expect(r.detail!.preparing).toBeUndefined();
   });
-  it('has a short question, options that move forward, deep context apart, and no leave-it option', () => {
-    const set = noEffectSet('a/r#57', blocked, 'API 57', 'The AI tried to answer 2 threads and pushed nothing.');
-    const q = set.questions[0]!;
-    expect(q.question.length).toBeLessThan(160);
-    expect(q.question).toMatch(/API 57/);
-    expect(q.context).toBeTruthy();
-    expect(q.options.length).toBeGreaterThanOrEqual(2);
-    for (const o of q.options) expect(o.label.toLowerCase()).not.toMatch(/leave it|do nothing/);
-    expect(q.options.some((o) => /instruct|tell the ai/i.test(o.label))).toBe(true);
-    expect(q.allowOther).toBe(true);
-    expect(set.more).toMatch(/pushed nothing/);
-    expect(set.action).toBe('assist');
+  it('says the review is being prepared when a waiting review has no brief, and never for other rows', () => {
+    expect(withValid(row(2, 'review')).detail!.preparing).toBe(true);
+    expect(withValid(row(3, 'sweep')).detail!.preparing).toBeUndefined();
   });
 });
