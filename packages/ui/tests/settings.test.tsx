@@ -213,7 +213,7 @@ describe('repos', () => {
     const user = userEvent.setup();
     const r = await show();
     await user.click(screen.getByRole('button', { name: 'More for acme/app' }));
-    expect(await screen.findByRole('menuitem', { name: 'Remove the owner to remove this repo' })).toHaveAttribute('aria-disabled', 'true');
+    expect(await screen.findByRole('menuitem', { name: 'Remove the account to remove this repo' })).toHaveAttribute('aria-disabled', 'true');
     await user.keyboard('{Escape}');
     await menu(user, 'beta/lib', 'Remove');
     expect(r.puts.at(-1)).toEqual({ 'queue.owners': 'acme' });
@@ -437,7 +437,7 @@ describe('collections', () => {
 
 describe('includes', () => {
   const panel = () => screen.getByRole('group', { name: 'Includes' });
-  const box = () => within(panel()).getByRole('textbox', { name: 'Add owner or repo' });
+  const box = () => within(panel()).getByRole('textbox', { name: 'Add account or repo' });
   const named = () => rig({ ...START, 'queue.collections': 'Core=acme' });
   const openIncludes = async (user: User) => { const r = await show(named()); await menu(user, 'Core', 'Edit includes…'); return r; };
   /**
@@ -450,7 +450,7 @@ describe('includes', () => {
     const user = userEvent.setup();
     const r = await openIncludes(user);
     expect(within(panel()).getByText(/Use \* to match any text/)).toBeInTheDocument();
-    expect(within(panel()).getByRole('textbox', { name: 'Add owner or repo' })).toHaveAttribute('placeholder', 'owner or owner/repo');
+    expect(within(panel()).getByRole('textbox', { name: 'Add account or repo' })).toHaveAttribute('placeholder', 'account or account/repo');
     await user.type(box(), 'beta/lib{Enter}');
     expect(r.puts.at(-1)).toEqual({ 'queue.collections': 'Core=acme|beta/lib' });
     await user.click(within(panel()).getByRole('button', { name: 'Remove acme' }));
@@ -498,7 +498,7 @@ describe('includes', () => {
 });
 
 describe('first run and sources', () => {
-  const field = () => screen.getByRole('textbox', { name: 'Search GitHub, or type an owner or owner/repo' });
+  const field = () => screen.getByRole('textbox', { name: 'Search GitHub, or type an account or account/repo' });
   /** @req FR:reactor/board-page/settings.includes.add */
   it('has no GitHub sources card, and leads with the Account card that names who the board reads as', async () => {
     await show();
@@ -557,7 +557,7 @@ describe('first run and sources', () => {
     const user = userEvent.setup();
     const r = await show(rig({ ...START, 'queue.collections': 'Core=acme' }));
     await menu(user, 'Core', 'Edit includes…');
-    await user.type(within(screen.getByRole('group', { name: 'Includes' })).getByRole('textbox', { name: 'Add owner or repo' }), 'zed');
+    await user.type(within(screen.getByRole('group', { name: 'Includes' })).getByRole('textbox', { name: 'Add account or repo' }), 'zed');
     await user.click(await screen.findByRole('button', { name: 'Add to includes gamma/zed-one' }, { timeout: 3000 }));
     expect(r.puts.at(-1)).toEqual({ 'queue.owners': 'acme,beta/lib,gamma/zed-one', 'queue.collections': 'Core=acme|gamma/zed-one' });
     expect(await screen.findByText('Added gamma/zed-one to Core.')).toBeInTheDocument();
@@ -630,7 +630,7 @@ describe('appearance', () => {
     expect(balloon).toHaveTextContent('Layered: sub-groups sit under their parent.');
     await user.click(within(balloon).getByRole('button', { name: 'What are the groups?' }));
     const guide = await screen.findByRole('dialog', { name: 'PR groups' });
-    expect(within(guide).getAllByText('Approved').length).toBeGreaterThan(0);
+    expect(within(guide).getAllByText('Approved by you').length).toBeGreaterThan(0);
     expect(within(guide).getByText("You approved another person's PR; you wait for its author to merge it.")).toBeInTheDocument();
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'PR groups' })).toBeNull());

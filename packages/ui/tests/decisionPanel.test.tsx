@@ -131,7 +131,7 @@ describe('decision panel', () => {
     const { user, post } = setup();
     await user.click(screen.getByRole('button', { name: 'Dismiss' }));
     expect(post).not.toHaveBeenCalled();
-    await user.click(screen.getByRole('button', { name: 'Close it' }));
+    await user.click(screen.getByRole('button', { name: 'Dismiss' }));
     expect(post).toHaveBeenCalledWith('/api/decisions/q1/dismiss', {});
   });
 });

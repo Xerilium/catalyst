@@ -116,7 +116,7 @@ describe('the AI platform row of the Sweep card', () => {
     await options(user);
     const group = within(card).getByRole('group', { name: 'Run in' });
     const buttons = within(group).getAllByRole('button');
-    expect(buttons.map((b) => b.textContent)).toEqual(['This Mac', 'Cloud']);
+    expect(buttons.map((b) => b.textContent)).toEqual(['This computer', 'Cloud']);
     for (const b of buttons) expect(b.querySelector('svg')).not.toBeNull();
     expect(buttons[0]).toHaveAttribute('aria-pressed', 'true');
     await user.click(buttons[1]!);
@@ -128,7 +128,7 @@ describe('the AI platform row of the Sweep card', () => {
     const r = rig({ preflight: vi.fn(async () => ({ ok: true, checks: [] })) });
     const card = await show(r.h, driver(r.h as never, VIEW));
     await options(user);
-    const sw = within(card).getByRole('switch', { name: 'Drive bot PRs (Dependabot, Renovate)' });
+    const sw = within(card).getByRole('switch', { name: 'Work on bot PRs (Dependabot, Renovate)' });
     expect(sw).toBeChecked();
     await user.click(sw);
     await waitFor(() => expect(r.puts).toContainEqual({ 'queue.adoptBots': 'false' }));
@@ -194,7 +194,7 @@ describe('the AI platform row of the Sweep card', () => {
    * @req FR:reactor/sweep-driver/settings.card.details
    * @req FR:reactor/sweep-driver/verify.page
    */
-  it('keeps Test connection and the read-only worktrees folder in Options', async () => {
+  it('keeps Test connection and the read-only working folders folder in Options', async () => {
     const user = userEvent.setup();
     let done!: () => void;
     const verify = vi.fn(() => new Promise<undefined>((ok) => { done = () => ok(undefined); }));
@@ -234,8 +234,8 @@ describe('the AI platform row of the Sweep card', () => {
     await details(user);
     const body = screen.getByRole('group', { name: 'Auto-sweep' });
     expect(within(body).getByTestId('auto-min')).toHaveTextContent('Auto-sweep runs every 20 min');
-    await user.click(within(body).getByRole('button', { name: 'Edit Minutes between looks' }));
-    const f = within(body).getByRole('spinbutton', { name: 'Minutes between looks' });
+    await user.click(within(body).getByRole('button', { name: 'Edit Minutes between sweeps' }));
+    const f = within(body).getByRole('spinbutton', { name: 'Minutes between sweeps' });
     await user.clear(f); await user.type(f, '0{Enter}');
     expect(await within(body).findByText('Enter a whole number from 1 to 120.')).toBeTruthy();
     expect(r.puts).not.toContainEqual({ 'queue.agent.autoMin': '0' });
@@ -329,7 +329,7 @@ describe('the setup of the gauge popover', () => {
     expect(within(sheet).queryByText(/manager|Optional/i)).toBeNull();
     expect(within(sheet).getByRole('button', { name: 'Start Auto-sweep' })).toBeDisabled();
     h.preflight.mockResolvedValue({ ok: true, checks: [] });
-    await user.click(within(sheet).getByRole('button', { name: 'Recheck' }));
+    await user.click(within(sheet).getByRole('button', { name: 'Check again' }));
     await waitFor(() => expect(within(sheet).getByRole('button', { name: 'Start Auto-sweep' })).toBeEnabled());
     await user.click(within(sheet).getByRole('button', { name: 'Start Auto-sweep' }));
     expect(onStart).toHaveBeenCalledOnce();
@@ -341,8 +341,8 @@ describe('the Settings summary by status', () => {
   const sections = (card: HTMLElement) => [...card.querySelectorAll('.rx-sfold')].map((f) => f.getAttribute('aria-label'));
   /** @req FR:reactor/sweep-driver/status.settings */
   it.each([
-    ['1 disabled and never signed in', { enabled: false, state: 'off', signIn: 'none' }, 'Sign in to enable AI actions'],
-    ['7 sign-in expired', { state: 'waiting', hold: 'check', signIn: 'expired' }, 'Sign in expired'],
+    ['1 disabled and never signed in', { enabled: false, state: 'off', signIn: 'none' }, 'Sign in to turn on AI actions'],
+    ['7 sign-in expired', { state: 'waiting', hold: 'check', signIn: 'expired' }, 'Sign-in expired'],
   ])('%s: a simple error, a Sign in button instead of the model picker, and no Options, Auto-sweep, or Limits', async (_, over, text) => {
     const user = userEvent.setup();
     const r = rig();
@@ -390,7 +390,7 @@ describe('the Settings summary by status', () => {
   it('9: the GitHub quota says when it resets in the summary', async () => {
     const r = rig();
     const card = await show(r.h, driver(r.h as never, { ...VIEW, state: 'waiting', quota: { resetAt: '2026-12-13T12:30:00Z' } } as DriverView));
-    expect(within(row(card)).getByRole('alert')).toHaveTextContent(/^GitHub limit reached\. Resumes /);
+    expect(within(row(card)).getByRole('alert')).toHaveTextContent(/^GitHub rate limit reached\. Resumes /);
   });
 });
 

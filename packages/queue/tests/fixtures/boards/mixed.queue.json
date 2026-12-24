@@ -13,7 +13,7 @@
       "collection": "Core",
       "autopilotAvailable": true,
       "labelActions": [],
-      "reason": "Pending review has 1 comment.",
+      "reason": "Draft review has 1 comment.",
       "minutes": 2,
       "detail": {
         "type": "other",
@@ -171,7 +171,7 @@
       "collection": "Core",
       "autopilotAvailable": true,
       "labelActions": [],
-      "reason": "Live check needed.",
+      "reason": "Live test needed.",
       "minutes": 10,
       "detail": {
         "type": "other",
@@ -210,7 +210,7 @@
       "collection": "Core",
       "autopilotAvailable": true,
       "labelActions": [],
-      "reason": "Agent review clean. No open threads.",
+      "reason": "AI review clean. No open threads.",
       "minutes": 1,
       "detail": {
         "type": "other",
@@ -250,7 +250,7 @@
       "collection": "Core",
       "autopilotAvailable": true,
       "labelActions": [],
-      "reason": "Agent review clean. No open threads.",
+      "reason": "AI review clean. No open threads.",
       "minutes": 1,
       "detail": {
         "type": "other",
@@ -285,7 +285,7 @@
       "collection": "Core",
       "autopilotAvailable": true,
       "labelActions": [],
-      "reason": "Agent review clean. No open threads.",
+      "reason": "AI review clean. No open threads.",
       "minutes": 1,
       "detail": {
         "type": "other",
@@ -320,7 +320,7 @@
       "collection": "Core",
       "autopilotAvailable": true,
       "labelActions": [],
-      "reason": "Agent review clean. No open threads.",
+      "reason": "AI review clean. No open threads.",
       "minutes": 1,
       "detail": {
         "type": "other",
@@ -347,7 +347,7 @@
           "autopilot",
           "ready"
         ],
-        "doNext": "Take it out of draft and add Autopilot"
+        "doNext": "Take out of draft and add Autopilot"
       }
     },
     {
@@ -360,7 +360,7 @@
       "collection": "Core",
       "autopilotAvailable": true,
       "labelActions": [],
-      "reason": "Agent review clean. No open threads.",
+      "reason": "AI review clean. No open threads.",
       "minutes": 1,
       "detail": {
         "type": "other",
@@ -391,7 +391,7 @@
           "autopilot",
           "ready"
         ],
-        "doNext": "Take it out of draft and add Autopilot"
+        "doNext": "Take out of draft and add Autopilot"
       }
     },
     {

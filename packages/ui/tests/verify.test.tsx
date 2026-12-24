@@ -91,7 +91,7 @@ describe('the menu when AI actions are off', () => {
   it('keeps the reason as a line and links its fix to Settings when it is not a sign-in', async () => {
     await show({ aiActions: { ready: false, reason: 'Auto-sweep is off.' } });
     expect(await screen.findByRole('menuitem', { name: /AI actions are off: Auto-sweep is off\./ })).toHaveAttribute('aria-disabled', 'true');
-    expect(screen.getByRole('menuitem', { name: 'Open settings' })).not.toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('menuitem', { name: 'Open Settings' })).not.toHaveAttribute('aria-disabled', 'true');
   });
   /** @req FR:reactor/board-page/act.select.single */
   it('keeps Refresh and Pin in the bar when AI actions are off', async () => {

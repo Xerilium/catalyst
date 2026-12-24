@@ -152,7 +152,7 @@ describe('chat panel', () => {
   it('shows a strip on the composer while a run uses the session, and offers to stop the run and send', async () => {
     const user = userEvent.setup();
     const r = rig(base({ state: 'busy', busyBy: { runId: 'r9', action: 'Review' }, messages: [{ id: 'a', role: 'owner', text: 'hi' }] }));
-    const strip = await screen.findByText('Agent is running · Review');
+    const strip = await screen.findByText('The AI is running · Review');
     expect(strip.closest('.rx-composer')).not.toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.getByText('hi')).toBeInTheDocument();
@@ -246,9 +246,9 @@ describe('chat panel', () => {
   it('titles the header with the presence icon and the agent, with a tooltip on every icon, and no second presence', async () => {
     rig(base({ presence: 'working', state: 'turn', messages: [{ id: 'a', role: 'tool', text: 'Read FocusView.tsx', tool: { name: 'Read', target: 'src/FocusView.tsx' } }] }));
     const title = await screen.findByRole('heading', { level: 2 });
-    expect(title).toHaveTextContent('App 7 agent');
+    expect(title).toHaveTextContent('Chat on App 7');
     const head = title.closest('.rx-chathead') as HTMLElement;
-    expect(within(head).getByTestId('presence-icon')).toHaveAttribute('aria-label', 'Agent: Working · Reading FocusView.tsx');
+    expect(within(head).getByTestId('presence-icon')).toHaveAttribute('aria-label', 'AI: Working · Reading FocusView.tsx');
     expect(head.querySelector('[role=status]')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Ask Tori about this chat' })).toBeNull();
     for (const b of within(head).getAllByRole('button')) { expect(b.getAttribute('aria-label')).toBeTruthy(); expect((b.closest('.rx-desktopw') ?? b).getAttribute('title')).toBe(b.getAttribute('aria-label')); }
@@ -261,7 +261,7 @@ describe('chat panel', () => {
     cleanup();
     render(<ChatPanel host={r.host} target={{ kind: 'pr', repo: 'acme/app', prNumber: 7 }} title="App 7" open={() => undefined} onClose={() => undefined} headerHost={host} />);
     await feedOf();
-    expect(within(host).getByRole('heading', { level: 2 })).toHaveTextContent('App 7 agent');
+    expect(within(host).getByRole('heading', { level: 2 })).toHaveTextContent('Chat on App 7');
     expect(document.querySelectorAll('.rx-chathead')).toHaveLength(1);
     host.remove();
   });
@@ -540,7 +540,7 @@ describe('chat panel', () => {
     // @req FR:reactor/chat/tori.intro
     const intro = await screen.findByTestId('tori-intro');
     expect(intro).toHaveTextContent("Hi, I'm Tori 👋");
-    expect(intro).toHaveTextContent('help you be more productive with Catalyst and Reactor');
+    expect(intro).toHaveTextContent('help you get more done with Catalyst and Reactor');
   });
   // @req FR:reactor/chat/read.tables
   it('keeps a table in its own labeled scroll area with headers on one line and numbers on the right, and never folds through it', async () => {
@@ -600,7 +600,7 @@ describe('chat panel', () => {
     render(<ChatPanel host={{ ...r.host, tori }} target={{ kind: 'reactor' }} title="Tori" open={() => undefined} onClose={() => undefined} />);
     const live = await screen.findByTestId('tori-live');
     expect(within(live).getByText(/Want me to watch for stuck PRs/)).toBeInTheDocument();
-    expect(within(live).getByRole('status')).toHaveTextContent('paused my checks for this hour');
+    expect(within(live).getByRole('status')).toHaveTextContent('paused for this hour');
     const rows = within(live).getAllByRole('button', { expanded: false });
     expect(rows.map((x) => x.textContent)).toEqual(expect.arrayContaining([expect.stringContaining('Requeued a PR')]));
     expect(screen.queryByText('It stalled')).toBeNull();

@@ -15,7 +15,7 @@ describe('renderMd', () => {
     const p = pr({ title: 'Add the very long feature title here' });
     const md = renderMd(buildQueue([p], ctx()));
     expect(md).toContain('| # | PR | Do | Why | Min |');
-    expect(md).toContain(`| 1 | [${p.number}](${p.url}) Add the very long feature… | Enable Autopilot | Agent review clean. No open threads. | 1 |`);
+    expect(md).toContain(`| 1 | [${p.number}](${p.url}) Add the very long feature… | Turn on Autopilot | AI review clean. No open threads. | 1 |`);
     expect(md).not.toContain('Pending live review');
   });
   it('says nothing waits on you, then counts stalled and hidden', () => {

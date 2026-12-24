@@ -72,7 +72,7 @@ describe('board', () => {
     await show();
     const names = screen.getAllByRole('button').filter((b) => b.hasAttribute('data-group')).map((b) => [b.textContent, b.getAttribute('aria-expanded')]);
     expect(names).toEqual([
-      ['👀 Needs review3', 'true'], ['Recommend: Approve2', 'true'], ['Recommend: Request changes1', 'true'], ['🧭 Needs decision1', 'true'], ['🔬 Needs live test1', 'true'], ['🔬 Pending1', 'true'],
+      ['👀 Needs review3', 'true'], ['Recommend: Approve2', 'true'], ['Recommend: Request changes1', 'true'], ['🧭 Needs decision1', 'true'], ['🔬 Needs live test1', 'true'], ['🔬 Waiting for a server1', 'true'],
       ['🏷️ Needs Autopilot1', 'false'], ['🔄 Awaiting next sweep1', 'false'], ['⏸️ Paused1', 'false'],
     ]);
     expect(screen.queryByRole('link', { name: '6' })).toBeNull();
@@ -84,9 +84,9 @@ describe('board', () => {
     // A sub-group opens by default once its parent opens. @req FR:reactor/board-page/keep.defaults.sub
     await user.click(screen.getByRole('button', { name: /Needs Autopilot\s?1/ }));
     expect(screen.getByRole('link', { name: '6' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /Pending review/ }));
+    await user.click(screen.getByRole('button', { name: /Waiting for review/ }));
     await waitFor(() => expect(screen.queryByRole('link', { name: '6' })).toBeNull());
-    await user.click(screen.getByRole('button', { name: /Pending review/ }));
+    await user.click(screen.getByRole('button', { name: /Waiting for review/ }));
     expect(screen.getByRole('link', { name: '6' })).toBeInTheDocument();
     await act(async () => hh.fire());
     expect(screen.getByRole('link', { name: '6' })).toBeInTheDocument();
@@ -104,7 +104,7 @@ describe('board', () => {
     const r = rowOf(1);
     const cells = [...r.querySelectorAll('[data-cell]')].map((c) => c.getAttribute('data-cell'));
     expect(cells).toEqual(['chevron', 'repo', 'number', 'type', 'feature', 'main', 'subject', 'extras', 'chips', 'milestone', 'lines', 'action', 'agent']);
-    expect(within(r).getByRole('link', { name: 'Owner session' })).toHaveAttribute('href', 'https://claude.ai/s/1');
+    expect(within(r).getByRole('link', { name: 'AI session' })).toHaveAttribute('href', 'https://claude.ai/s/1');
     expect(within(r).getByRole('link', { name: '1' })).toHaveAttribute('href', 'https://github.com/acme/app/pull/1');
     expect(r).toHaveTextContent('cli');
     expect(r).toHaveTextContent('Subject 1');
@@ -136,7 +136,7 @@ describe('board', () => {
     // A sub-group opens with its parent. A click on it would close it, and its rows go when the fade timer ends.
     await user.click(screen.getByRole('button', { name: /Needs Autopilot\s?1/ }));
     await user.click(screen.getByRole('button', { name: /^🔄 Awaiting next sweep\s?1/ }));
-    expect(screen.getByRole('button', { name: /Pending review/ })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: /Waiting for review/ })).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByRole('button', { name: /Awaiting next sweep/ })).toHaveAttribute('aria-expanded', 'true');
     expect(rowOf(6)).toHaveTextContent('.xe 6');
     expect(rowOf(6)).not.toHaveTextContent('99 ln');
@@ -148,7 +148,7 @@ describe('board', () => {
     const hh = await show();
     await user.click(within(rowOf(2)).getByRole('link', { name: '2' }));
     expect(hh.h.open).toHaveBeenCalledWith('https://github.com/acme/app/pull/2');
-    await user.click(within(rowOf(1)).getByRole('link', { name: 'Owner session' }));
+    await user.click(within(rowOf(1)).getByRole('link', { name: 'AI session' }));
     expect(hh.h.open).toHaveBeenCalledWith('https://claude.ai/s/1', { external: true });
   });
   // @req FR:reactor/board-page/open.empty
@@ -183,7 +183,7 @@ describe('board', () => {
   });
   // @req FR:reactor/board-page/open.rows.parked
   // @req FR:reactor/board-page/details.parked
-  it('marks a PR Auto-sweep parked with a flat chip that says why in plain words and the error, and lists it in the details', async () => {
+  it('marks a PR Auto-sweep retrying later with a flat chip that says why in plain words and the error, and lists it in the details', async () => {
     const user = userEvent.setup();
     const parked = [{ key: 'ACME/app#1', at: new Date(NOW - 600_000).toISOString(), retryAt: new Date(NOW + 50 * 60_000).toISOString(), error: 'The agent reported an error: boom.' }];
     const driver = vi.fn(async () => ({ enabled: true, state: 'running' as const, capacity: { meters: [], binding: 'sessions' as const }, parked }));
@@ -209,7 +209,7 @@ describe('board', () => {
     const head = screen.getByRole('button', { name: /Waiting on others/ });
     expect(head).toHaveTextContent('⌛ Waiting on others3');
     expect(head).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByRole('button', { name: /Approved/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Approved by you/ })).toBeNull();
     expect(document.querySelectorAll('section[data-parent]')).toHaveLength(1);
     expect(document.querySelectorAll('section[data-sub]')).toHaveLength(0);
     await user.click(head);
@@ -217,9 +217,9 @@ describe('board', () => {
     expect(subs.map((x) => x.getAttribute('data-group-id'))).toEqual(['waiting', 'changes', 'waiting-draft']);
     expect(head.getAttribute('aria-controls')).toBe('rx-gb-grp-waiting');
     expect(screen.getByRole('link', { name: '1' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /Approved/ }));
+    await user.click(screen.getByRole('button', { name: /Approved by you/ }));
     await waitFor(() => expect(screen.queryByRole('link', { name: '1' })).toBeNull());
-    await user.click(screen.getByRole('button', { name: /Approved/ }));
+    await user.click(screen.getByRole('button', { name: /Approved by you/ }));
     expect(screen.getByRole('link', { name: '1' })).toBeInTheDocument();
     await user.click(head);
     expect(saves.at(-1)?.open).toMatchObject({ 'grp-waiting': false, waiting: true });
@@ -461,16 +461,16 @@ describe('actions', () => {
     await show(withActions());
     const items = await menu(user, 1);
     expect(items.map((o) => o.textContent)).toEqual([
-      'Refresh', 'Review', 'Comment…', 'Pin', 'Approve', 'Live test', 'Assist', 'Importance', 'Assign…', 'Snooze', 'Blocker', 'Priority', 'Stretch',
+      'Refresh', 'Review', 'Comment…', 'Pin', 'Approve', 'Live test', 'Assist', 'Importance', 'Assign…', 'Snooze', 'Release blocker', 'Priority', 'Stretch',
     ]);
     // Flat icons and a tooltip each, with no description line and no emoji.
     for (const o of items) { expect(o.querySelector('svg')).not.toBeNull(); expect(o.querySelector('.rx-md')).toBeNull(); expect(o.textContent).not.toMatch(/\p{Extended_Pictographic}/u); }
-    expect(items.find((o) => o.textContent === 'Refresh')).toHaveAttribute('title', 'Reloads this PR after you acted outside Reactor');
+    expect(items.find((o) => o.textContent === 'Refresh')).toHaveAttribute('title', 'Reads this PR again after you acted outside Reactor');
     expect(items.find((o) => o.textContent === 'Review')).toHaveAttribute('title', 'Ask an agent to review it');
     await user.keyboard('{Escape}');
     const two = (await menu(user, 2)).map((o) => o.textContent ?? '');
     expect(two.some((x) => x.includes('Autopilot'))).toBe(false);
-    expect(two.some((x) => x === 'Blocker')).toBe(true);
+    expect(two.some((x) => x === 'Release blocker')).toBe(true);
   });
   /**
    * Four groups split by dividers; Release is the one nested item and opens on click and Right arrow. Done is gone on purpose: Refresh does what it did (a deliberate parity change).
@@ -492,12 +492,12 @@ describe('actions', () => {
     expect(screen.queryByRole('menuitem', { name: 'Done' })).toBeNull();
     const rel = screen.getByRole('menuitem', { name: 'Importance' });
     expect(rel).toHaveAttribute('aria-haspopup', 'menu');
-    expect(screen.queryByRole('menuitemradio', { name: 'Blocker' })).toBeNull();
+    expect(screen.queryByRole('menuitemradio', { name: 'Release blocker' })).toBeNull();
     rel.focus();
     await user.keyboard('{ArrowRight}');
-    expect(await screen.findByRole('menuitemradio', { name: 'Blocker' })).toBeInTheDocument();
+    expect(await screen.findByRole('menuitemradio', { name: 'Release blocker' })).toBeInTheDocument();
     await user.keyboard('{ArrowLeft}');
-    await waitFor(() => expect(screen.queryByRole('menuitemradio', { name: 'Blocker' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('menuitemradio', { name: 'Release blocker' })).toBeNull());
     await user.keyboard('{Escape}');
   });
   /** @req FR:reactor/board-page/act.select.bar.keys */
@@ -553,7 +553,7 @@ describe('actions', () => {
     const one = (await menu(user, 1)).map((o) => o.textContent ?? '');
     expect(one.some((x) => /^(Review|Approve)/.test(x))).toBe(false);
     expect(one.some((x) => /^Sweep/.test(x))).toBe(true);
-    for (const n of ['Autopilot', 'Live test', 'Blocker']) expect(one.some((x) => x.startsWith(n))).toBe(false);
+    for (const n of ['Autopilot', 'Live test', 'Release blocker']) expect(one.some((x) => x.startsWith(n))).toBe(false);
     expect(one.some((x) => x.startsWith('Priority'))).toBe(true);
     await user.keyboard('{Escape}');
     const two = (await menu(user, 2)).map((o) => o.textContent ?? '');
@@ -561,7 +561,7 @@ describe('actions', () => {
     expect(two.some((x) => /^Sweep/.test(x))).toBe(false);
   });
   const KEEP = ['Snooze', 'Refresh', 'Assist', 'Comment…', 'Sweep'];
-  const LABELED = { autopilot: 'Autopilot', live: 'Live test', blocker: 'Blocker', priority: 'Priority', stretch: 'Stretch' } as const;
+  const LABELED = { autopilot: 'Autopilot', live: 'Live test', blocker: 'Release blocker', priority: 'Priority', stretch: 'Stretch' } as const;
   /** @req FR:reactor/board-page/act.select.labels */
   it.each(Object.keys(LABELED) as (keyof typeof LABELED)[])('offers %s only in a repo that has its label', async (kind) => {
     const user = userEvent.setup();
@@ -593,7 +593,7 @@ describe('actions', () => {
     await show(host(list([mk(1, 'approval', { labelActions: ['blocker'] }, { flags: ['blocker'] })]), { actions: vi.fn(async () => saved()), setAction: vi.fn(async () => undefined), setComment: vi.fn(async () => undefined) }));
     const items = (await menu(user, 1)).map((o) => o.textContent ?? '');
     // The importance the PR has stays in the submenu, marked. @req FR:reactor/board-page/act.select.importance
-    expect(items.some((x) => x.includes('Blocker'))).toBe(true);
+    expect(items.some((x) => x.includes('Release blocker'))).toBe(true);
   });
   // @req FR:reactor/board-page/act.select.labels
   // @req FR:reactor/board-page/act.now.flag
@@ -602,10 +602,10 @@ describe('actions', () => {
     const flagged = list([mk(1, 'approval', {}, { flags: ['blocker'] }), mk(2, 'approval', { repo: 'acme/other' })]);
     await show(host(flagged, { actions: vi.fn(async () => saved()), setAction: vi.fn(async () => undefined), setComment: vi.fn(async () => undefined) }));
     const one = (await menu(user, 1)).map((o) => o.textContent).join('|');
-    expect(one).toContain('Blocker');
+    expect(one).toContain('Release blocker');
     expect(one).toContain('Priority');
     await user.keyboard('{Escape}');
-    expect((await menu(user, 2)).map((o) => o.textContent).join('|')).toMatch(/Blocker.*Priority.*Stretch/);
+    expect((await menu(user, 2)).map((o) => o.textContent).join('|')).toMatch(/Release blocker.*Priority.*Stretch/);
   });
   /** @req FR:reactor/board-page/act.select.importance */
   it('marks the current importance, swaps it for another in one step, and clears it when picked again', async () => {
@@ -613,7 +613,7 @@ describe('actions', () => {
     const setAction = vi.fn(async () => undefined);
     await show(host(list([mk(1, 'approval', { labelActions: ['blocker', 'priority', 'stretch'] }, { flags: ['blocker'] })]), { actions: vi.fn(async () => saved()), setAction, setComment: vi.fn(async () => undefined) }));
     await menu(user, 1);
-    expect(await screen.findByRole('menuitemradio', { name: 'Blocker' })).toBeChecked();
+    expect(await screen.findByRole('menuitemradio', { name: 'Release blocker' })).toBeChecked();
     expect(screen.getByRole('menuitemradio', { name: 'Priority' })).not.toBeChecked();
     await user.click(screen.getByRole('menuitemradio', { name: 'Priority' }));
     expect(setAction).toHaveBeenCalledWith(expect.stringContaining('#1'), { kind: 'priority', op: 'add', replaces: 'blocker' });
@@ -624,7 +624,7 @@ describe('actions', () => {
     const setAction = vi.fn(async () => undefined);
     await show(host(list([mk(1, 'approval', { labelActions: ['blocker', 'priority', 'stretch'] }, { flags: ['blocker'] })]), { actions: vi.fn(async () => saved()), setAction, setComment: vi.fn(async () => undefined) }));
     await menu(user, 1);
-    await user.click(await screen.findByRole('menuitemradio', { name: 'Blocker' }));
+    await user.click(await screen.findByRole('menuitemradio', { name: 'Release blocker' }));
     expect(setAction).toHaveBeenCalledWith(expect.stringContaining('#1'), { kind: 'blocker', op: 'remove' });
   });
   /** @req FR:reactor/board-page/act.select.importance.state */
@@ -633,11 +633,11 @@ describe('actions', () => {
     await show(host(list([mk(1, 'approval', { labelActions: ['blocker', 'priority', 'stretch'] }, { flags: ['priority'] })]), { actions: vi.fn(async () => saved()), setAction: vi.fn(async () => undefined), setComment: vi.fn(async () => undefined) }));
     await menu(user, 1);
     expect(await screen.findByRole('menuitemradio', { name: 'Priority' })).toHaveAttribute('data-radio', 'on');
-    expect(screen.getByRole('menuitemradio', { name: 'Blocker' })).toHaveAttribute('data-radio', 'off');
+    expect(screen.getByRole('menuitemradio', { name: 'Release blocker' })).toHaveAttribute('data-radio', 'off');
     expect(screen.getByRole('menuitemradio', { name: 'Stretch' })).toHaveAttribute('data-radio', 'off');
     expect(screen.getByRole('menuitem', { name: 'Importance' })).toHaveAttribute('data-importance', 'priority');
     expect(screen.getByRole('menuitemradio', { name: 'Priority' })).toBeChecked();
-    for (const n of ['Blocker', 'Priority', 'Stretch']) expect(screen.getByRole('menuitemradio', { name: n }).querySelector('svg'), n).toBeTruthy();
+    for (const n of ['Release blocker', 'Priority', 'Stretch']) expect(screen.getByRole('menuitemradio', { name: n }).querySelector('svg'), n).toBeTruthy();
   });
   /** @req FR:reactor/board-page/act.select.importance.state */
   it('keeps the action menu open while the pointer moves into the Importance submenu, and a click on a choice still sets it', async () => {
@@ -770,7 +770,7 @@ describe('actions', () => {
     const user = userEvent.setup();
     const setAction = vi.fn(async () => { throw new Error('acme/app has no label "Release: Blocker ⛔". Add the label to the repo first.'); }) as never;
     await show(withActions(saved(), { setAction }));
-    await choose(user, 1, /^Blocker/);
+    await choose(user, 1, /^Release blocker/);
     expect(await screen.findByRole('alert')).toHaveTextContent('has no label');
     expect(within(rowOf(1)).getByText('Failed', { selector: '.rx-tag' })).toBeInTheDocument();
     await user.click(rowOf(1).querySelector('[data-cell=subject]')!);
@@ -1127,7 +1127,7 @@ describe('states', () => {
    * @req FR:reactor/board-page/state.loading.own.states
    */
   it('says only own repos are read and how to add owners, in the loading, error, and empty states', async () => {
-    const own = (_: string, el: Element | null) => el?.tagName === 'P' && el.textContent === 'Only your own repos are read. To add owners, open Settings.';
+    const own = (_: string, el: Element | null) => el?.tagName === 'P' && el.textContent === 'Only your own repos are read. To add accounts, open Settings.';
     const base = { subscribe: () => () => undefined, act: async () => undefined, open: () => undefined, openSettings: () => undefined, status: async () => ({ ownOnly: true }) };
     const loading = render(<QueuePage host={{ ...base, queue: () => new Promise<QueueList>(() => undefined) }} now={() => NOW} />);
     expect(await screen.findByText(own)).toBeInTheDocument();
@@ -1153,7 +1153,7 @@ describe('states', () => {
     const user = userEvent.setup();
     render(<QueuePage host={hh.h} now={() => NOW} />);
     expect(await screen.findByRole('alert')).toHaveTextContent('Sign in to GitHub');
-    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
     expect(hh.h.queue).toHaveBeenCalledTimes(2);
   });
   // @req FR:reactor/board-page/state.live

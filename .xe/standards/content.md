@@ -38,6 +38,7 @@ Every problem message has three parts, in this order:
 | One PR in text | **{repo} #{n}** | `PR #{n}` with no repo, the raw `owner/repo#n` key |
 | Give the next action to a person | **Assign** | Hand off, Take over |
 | Let Autopilot own a PR | **Turn on Autopilot** | Hand it to Autopilot, Enable Autopilot, sign off |
+| A thread that waits on you to confirm it | **Confirm** (the `signoff` action) | Sign off |
 | Auto-sweep stopped by you | **Paused** | Stopped, Off |
 | Auto-sweep waits for a resource | **Waiting** and the cause, such as "Waiting for CPU" | Held, on hold, holds |
 | A PR with the Paused label | **Paused by label** | bare Paused |
@@ -66,6 +67,20 @@ Every problem message has three parts, in this order:
 | Claude sign-in (noun) | **Sign-in** | Sign in expired |
 | Full disk | **Disk almost full** | Disk nearly full |
 | Screens | **Settings**, **Monitoring**, **Setup** | lower-case forms |
+| The chat panel | **Chat** | Chat with Tori, Chat with agent |
+| The assistant in Chat | **Tori** (her own lines may use "I" and one emoji) | the bot, the agent |
+| A claim that a PR is yours to run | **Assign to me** | Hand off, Take over |
+| Run a PR on this computer | **Run on this computer** | Run locally |
+| Choice that stops a task | **Dismiss** | Close it, Delete (for notices) |
+| Answer to a question | the answer text only | "If you pick this:" and other prefixes |
+| Stop all AI work and keep it | **Stop and save** | Save and stop |
+
+## Rules added in the copy audit
+
+- Every icon-only control has a tooltip and an aria-label with the same verb.
+- A button is a verb ("Try again", "Dismiss"), never a noun.
+- Use "owner" only for a GitHub `owner/repo` path in code. In text say **account**.
+- Say **PR**, never "pull request", in the UI.
 
 ## Words with one meaning
 

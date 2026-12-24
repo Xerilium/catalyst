@@ -18,16 +18,16 @@ describe('the review card', () => {
   it('has no options and no radio group, and shows the verdict as its heading', async () => {
     await go([rev()]);
     expect(within(card()).queryAllByRole('radio')).toHaveLength(0);
-    expect(screen.getByTestId('focus-ask')).toHaveTextContent('AI recommends approving');
+    expect(screen.getByTestId('focus-ask')).toHaveTextContent('The AI recommends approving');
   });
   // @req FR:reactor/focus/review.verdict.words
   it('words each verdict as one line', async () => {
     await go([rev({ verdict: 'Request changes: the API breaks callers' })]);
-    expect(screen.getByTestId('focus-ask')).toHaveTextContent('AI recommends requesting changes');
+    expect(screen.getByTestId('focus-ask')).toHaveTextContent('The AI recommends requesting changes');
   });
   it('words a discussion verdict', async () => {
     await go([rev({ verdict: 'Needs discussion with the owner' })]);
-    expect(screen.getByTestId('focus-ask')).toHaveTextContent('AI suggests a discussion');
+    expect(screen.getByTestId('focus-ask')).toHaveTextContent('The AI suggests a discussion');
   });
   // @req FR:reactor/focus/review.brief
   it('shows the brief as the body', async () => {

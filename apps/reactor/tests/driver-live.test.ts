@@ -208,7 +208,7 @@ describe('driver live messages', () => {
    * @req FR:reactor/sweep-driver/live.savestop.report
    * @req FR:reactor/sweep-driver/monitor.procs.stop
    */
-  it('reports canSaveStop while the run takes a message, and Save and stop sends the stop message', async () => {
+  it('reports canSaveStop while the run takes a message, and Stop and save sends the stop message', async () => {
     const r = rig();
     r.dispatcher.dispatch({ key: 'o/r#5', kind: 'sweep', repoClass: 'catalyst', command: '/c sweep' });
     await r.driver.tick();
@@ -221,7 +221,7 @@ describe('driver live messages', () => {
     expect(r.driver.canSaveStop(id)).toBe(false);
   });
   // @req FR:reactor/sweep-driver/live.savestop.fallback
-  it('stops a run as Stop does when Save and stop cannot reach it', async () => {
+  it('stops a run as Stop does when Stop and save cannot reach it', async () => {
     const r = rig();
     r.dispatcher.dispatch({ key: 'o/r#5', kind: 'sweep', repoClass: 'catalyst', command: '/c sweep' });
     await r.driver.tick();

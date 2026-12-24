@@ -43,12 +43,12 @@ const other = async (repo: string) => {
   return screen.findByRole('group', { name: repo.replace('/', ' / ') });
 };
 /**
- * Selects Enable Autopilot… in the `⋯` menu of a repo in Other repos. The menu shows once the host answers which repos lack the label,
+ * Selects Turn on Autopilot… in the `⋯` menu of a repo in Other repos. The menu shows once the host answers which repos lack the label,
  * which can come after the block shows when the machine is busy, so the helper waits for it.
  */
 const enable = async (repo: string) => {
   await userEvent.click(await within(await other(repo)).findByRole('button', { name: `More for ${repo.replace('/', ' / ')}` }));
-  await userEvent.click(await screen.findByRole('menuitem', { name: 'Enable Autopilot…' }));
+  await userEvent.click(await screen.findByRole('menuitem', { name: 'Turn on Autopilot…' }));
 };
 
 beforeEach(() => localStorage.clear());
@@ -100,7 +100,7 @@ describe('Autopilot in Settings', () => {
     const r = rig({ catalyst: async () => cat() });
     await show(r);
     await enable('acme/web');
-    let dlg = await screen.findByRole('alertdialog', { name: 'Enable Autopilot in acme/web?' });
+    let dlg = await screen.findByRole('alertdialog', { name: 'Turn on Autopilot in acme/web?' });
     expect(dlg).toHaveTextContent('Status: 🤖 Autopilot');
     expect(dlg).toHaveTextContent('#000000');
     expect(dlg).toHaveTextContent('AI drives this PR to merge, escalating only decisions');
@@ -108,7 +108,7 @@ describe('Autopilot in Settings', () => {
     await user.click(within(dlg).getByRole('button', { name: 'Cancel' }));
     expect(r.enableAutopilot).not.toHaveBeenCalled();
     await enable('acme/web');
-    dlg = await screen.findByRole('alertdialog', { name: 'Enable Autopilot in acme/web?' });
+    dlg = await screen.findByRole('alertdialog', { name: 'Turn on Autopilot in acme/web?' });
     await user.click(within(dlg).getByRole('button', { name: 'Add label' }));
     expect(r.enableAutopilot).toHaveBeenCalledWith('acme/web');
     expect(await screen.findByText('Added the Autopilot label to acme/web.')).toBeInTheDocument();
@@ -130,7 +130,7 @@ describe('Autopilot in Settings', () => {
     expect(r.h.autopilot.mock.calls.at(-1)![0]).toEqual(expect.arrayContaining(['acme/app', 'acme/web']));
   });
   /** @req FR:reactor/board-page/settings.commands.repos.menu */
-  it('offers no Enable Autopilot… when the host cannot add the label', async () => {
+  it('offers no Turn on Autopilot… when the host cannot add the label', async () => {
     await show(rig({ catalyst: async () => cat(), enableAutopilot: undefined }));
     await waitFor(() => expect(screen.getByTestId('commands-summary')).toHaveTextContent('1 without Autopilot'));
     expect(within(await other('acme/web')).queryByRole('button', { name: 'More for acme/web' })).toBeNull();

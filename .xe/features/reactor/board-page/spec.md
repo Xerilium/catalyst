@@ -727,6 +727,7 @@ Project Maintainer needs the page to look like every Genesis app so that it foll
   - **FR:look.flyout.keys** (P2): A flyout MUST take the focus, keep `Tab` inside it, close on `Esc` even before it has the focus, its Close button, or a click outside, and give the focus back unless the focus moved on
 - **FR:look.words** (P2): Page MUST read every word from the active Genesis i18n catalog, with English as the base
 - **FR:look.icon** (P2): Page MUST draw every collection and repo icon in the navigation, flyout, rows, and Settings through one component, as the owner chose it: the emoji, else the Fluent icon of that name, else a plain circle, with an emoji drawn in color
+  - **FR:look.icon.names** (P2): Page MUST give every icon-only button an accessible name and a tooltip with the same verb
 - **FR:look.palette** (P2): Page MUST map each board role to a Genesis `--gen-` value, in light and dark
   - Roles: page, surface, line, accent, chip, ask, recommend, warning
   - **FR:look.palette.gap** (P3): Page MUST NOT declare a color for a role Genesis lacks; the gap goes to Genesis feedback

@@ -85,8 +85,8 @@ describe('groups', () => {
   // @req FR:reactor/board-page/open.groups.titles
   it('titles the groups in order, sub-groups under their parent', () => {
     expect(GROUP_ORDER.map(groupTitle)).toEqual([
-      '📌 Pinned', '⏳ Queued for AI', 'Draft review', 'Publish draft review', 'Recommend: Approve', 'Recommend: Request changes', 'Not reviewed', '🧭 Needs decision', '🟢 Active server', '🔬 Pending', '🚧 My WIP', 'Approved by others', 'Needs attention', 'Pending review', 'Draft',
-      '🔄 Awaiting next sweep', 'Paused by label', 'Snoozed', 'Approved', 'Waiting for review', 'Pending changes', 'Recommend: Wait for changes', 'WIP', 'Draft', '❓ Does not fit a group',
+      '📌 Pinned', '⏳ Queued for AI', 'Draft review', 'Publish draft review', 'Recommend: Approve', 'Recommend: Request changes', 'Not reviewed', '🧭 Needs decision', '🟢 Active server', '🔬 Waiting for a server', '🚧 My WIP', 'Approved by others', 'Needs attention', 'Waiting for review', 'Draft',
+      '🔄 Awaiting next sweep', 'Paused by label', 'Snoozed', 'Approved by you', 'Waiting for review', 'Waiting for changes', 'Recommend: Wait for changes', 'WIP', 'Draft', '❓ Does not fit a group',
     ]);
     expect(PARENT_ORDER.map(groupTitle)).toEqual(['👀 Needs review', '🔬 Needs live test', '🏷️ Needs Autopilot', '⏸️ Paused', '⌛ Waiting on others']);
   });
@@ -323,9 +323,9 @@ describe('the group names of the host tree', () => {
   });
 });
 
-describe('the guide text of Not reviewed and Pending changes', () => {
+describe('the guide text of Not reviewed and Waiting for changes', () => {
   /** @req FR:reactor/board-page/guide.source */
-  it('says Not reviewed waits for a slot and Pending changes also holds a published review', async () => {
+  it('says Not reviewed waits for a slot and Waiting for changes also holds a published review', async () => {
     const { groupDesc } = await import('../src/strings');
     expect(groupDesc('unreviewed')).toBe('No AI review yet. It waits for a free slot.');
     expect(groupDesc('changes')).toMatch(/published a review/);

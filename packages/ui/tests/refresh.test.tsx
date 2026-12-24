@@ -76,7 +76,7 @@ describe('refresh result', () => {
     const act = vi.fn(async () => { throw new Error('GitHub rejected your sign-in. Run `gh auth login` and try again.'); });
     await show(rig([mk(1, 'approval')], {}, {}, { act }));
     await clickRefresh();
-    expect(await screen.findByRole('alert')).toHaveTextContent('Refresh failed: GitHub rejected your sign-in.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not refresh: GitHub rejected your sign-in.');
   });
   // @req FR:reactor/board-page/state.refresh.error
   it('shows the reset time of a rate limit that failed the refresh', async () => {
@@ -158,7 +158,7 @@ describe('refresh status flyout', () => {
     await user.keyboard('{/Shift}');
     const f = within(flyout()!);
     expect(f.getByText(/Last refresh /)).toBeInTheDocument();
-    expect(f.getByText('Refresh failed: GitHub rejected your sign-in.')).toBeInTheDocument();
+    expect(f.getByText('Could not refresh: GitHub rejected your sign-in.')).toBeInTheDocument();
     await user.click(f.getByRole('button', { name: 'Open log' }));
     expect(h.h.openLog).toHaveBeenCalledOnce();
     await user.keyboard('{Shift>}');

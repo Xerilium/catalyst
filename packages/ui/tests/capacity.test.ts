@@ -201,7 +201,7 @@ describe('the Auto-sweep status', () => {
   /** @req FR:reactor/sweep-driver/status.tip */
   it('adds the cause to the base state in the tip', () => {
     expect(tipOf(v({ state: 'waiting', capacity: { binding: 'cpu', meters: meters(97) } }))).toMatch(/^Sweep: Running · CPU 97% over 85%/);
-    expect(tipOf(v({ state: 'waiting', quota: { resetAt: '2026-12-13T12:30:00Z' } }))).toMatch(/^Sweep: Running · GitHub limit reached\. Resumes /);
+    expect(tipOf(v({ state: 'waiting', quota: { resetAt: '2026-12-13T12:30:00Z' } }))).toMatch(/^Sweep: Running · GitHub rate limit reached\. Resumes /);
     expect(tipOf(v({ state: 'waiting', block: { kind: 'setup', level: 'full', label: 'Install Claude Code' } }))).toBe('Sweep: Install Claude Code');
   });
 });

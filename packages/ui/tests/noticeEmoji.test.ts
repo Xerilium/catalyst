@@ -6,7 +6,7 @@ describe('notice rows', () => {
   it('drops a leading emoji from an older host, so the icon is the only mark', () => {
     expect(plainText('⚠️ FH 640: Status update failed.')).toBe('FH 640: Status update failed.');
     expect(plainText('❌ FH 1: Rebase failed.')).toBe('FH 1: Rebase failed.');
-    expect(plainText('No network. Reactor retries when it is back.')).toBe('No network. Reactor retries when it is back.');
+    expect(plainText('No network. Reactor tries again when it is back.')).toBe('No network. Reactor tries again when it is back.');
   });
   // @req FR:reactor/board-page/notify.group.title
   it('joins the host groups of two repos that share one title', () => {

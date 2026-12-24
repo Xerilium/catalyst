@@ -176,7 +176,7 @@ describe('time fit', () => {
     await startT();
     const sel = screen.getByTestId('focus-scope');
     expect(within(screen.getByRole('toolbar')).getByTestId('focus-scope')).toBe(sel);
-    expect([...sel.querySelectorAll('option')].map((o) => o.textContent)).toEqual(['Show all · 5', 'Quick wins only (≤2 min) · 4', 'I have 5 min · 3']);
+    expect([...sel.querySelectorAll('option')].map((o) => o.textContent)).toEqual(['Show all · 5', 'Quick wins only (≤2 min) · 4', 'Only 5 min · 3']);
   });
   // @req FR:reactor/focus/view.commands.one
   it('disables the filter when only one option remains', async () => {

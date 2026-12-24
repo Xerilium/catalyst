@@ -157,8 +157,8 @@ describe('setup wizard', () => {
     expect(r.spy.setupStop).toHaveBeenCalledWith('github-auth');
   });
   // @req FR:reactor/setup/signin.expired
-  it('says Sign in expired on an expired sign-in', () => {
-    expect(firstLine(item('github-auth', { state: 'needs-signin', actual: 'needs-signin', expired: true }))).toMatch(/Sign in expired/);
+  it('says Sign-in expired on an expired sign-in', () => {
+    expect(firstLine(item('github-auth', { state: 'needs-signin', actual: 'needs-signin', expired: true }))).toMatch(/Sign-in expired/);
   });
   // @req FR:reactor/setup/signin.token
   it('says a ready GitHub sign-in comes from GITHUB_TOKEN', () => {

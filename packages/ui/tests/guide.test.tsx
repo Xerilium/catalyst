@@ -24,7 +24,7 @@ describe('groups guide source', () => {
 
   /** @req FR:reactor/queue/groups.autopilot-approved */
   it('says that others approved the PR and the owner signs off with Autopilot', () => {
-    expect(groupDesc('autopilot-approved')).toBe('Others approved it. Add Autopilot to sign off.');
+    expect(groupDesc('autopilot-approved')).toBe('Others approved it. Turn on Autopilot.');
   });
 
   /**

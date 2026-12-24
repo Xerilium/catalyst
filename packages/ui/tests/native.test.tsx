@@ -503,7 +503,7 @@ describe('states', () => {
     await user.click(screen.getByRole('button', { name: 'Open Settings' }));
     expect(await screen.findByRole('main', { name: 'Settings' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Back to the board' }));
-    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByRole('heading', { level: 1, name: 'Reactor' })).toBeInTheDocument();
   });
   /** @req FR:reactor/board-page/state.loading.own.how */

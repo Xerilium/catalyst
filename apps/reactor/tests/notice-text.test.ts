@@ -36,7 +36,7 @@ describe('notice rules', () => {
   it('flags an emoji in the text', () => expect(noticeRuleProblem({ kind: 'info', text: '✅ FH 1: Done.', persistent: true })).toMatch(/emoji/));
   it('allows a warning or an error only with an action the owner can take', () => {
     expect(noticeRuleProblem({ kind: 'error', text: 'Sign in expired.' })).toMatch(/no action/);
-    expect(noticeRuleProblem({ kind: 'warning', text: 'Disk almost full.' })).toMatch(/no action/);
+    expect(noticeRuleProblem({ kind: 'warning', text: 'Disk nearly full.' })).toMatch(/no action/);
     expect(noticeRuleProblem({ kind: 'error', text: 'Sign in expired.', action: { label: 'Sign in' } })).toBeUndefined();
     expect(noticeRuleProblem({ kind: 'warning', text: 'A question.', details: { choices: [{}] } })).toBeUndefined();
   });

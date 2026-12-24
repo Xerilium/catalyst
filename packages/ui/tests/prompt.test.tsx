@@ -58,14 +58,14 @@ describe('host notices in the tray', () => {
    * @req FR:reactor/sweep-driver/verify.page
    */
   it('shows a host notice once with its action, posts its route, and drops it when the host does', async () => {
-    const local: DriverNotice = { id: 'local:run-9', at: AT, kind: 'warning', text: 'The cloud run of acme/app#1 stopped: No result.', action: { label: 'Run locally', path: '/api/runs/run-9/local' } };
+    const local: DriverNotice = { id: 'local:run-9', at: AT, kind: 'warning', text: 'The cloud run of acme/app#1 stopped: No result.', action: { label: 'Run on this computer', path: '/api/runs/run-9/local' } };
     const { s, host, user } = await board({ notices: [local] });
     await waitFor(() => expect(document.querySelector('.rx-ntoast')).toHaveTextContent('The cloud run'));
     expect(document.querySelector('.rx-ntoast')).toHaveTextContent('The cloud run of acme/app#1 stopped: No result.');
     await act(async () => { await new Promise((f) => setTimeout(f, 0)); });
     const l = await list(user);
     expect(within(l).getAllByText('The cloud run of acme/app#1 stopped: No result.')).toHaveLength(1);
-    await user.click(within(l).getByRole('button', { name: 'Run locally' }));
+    await user.click(within(l).getByRole('button', { name: 'Run on this computer' }));
     await waitFor(() => expect(host.post).toHaveBeenCalledWith('/api/runs/run-9/local'));
     s.view = view();
     await act(async () => { await new Promise((f) => setTimeout(f, 5100)); });
@@ -97,7 +97,7 @@ describe('host notices in the tray', () => {
     const { user } = await board({ notices: [pause], blocked: { reason: 'Boom.', notice: 'breaker' } }, { post: vi.fn(async () => { throw new Error('Cannot resume yet: Sign in.'); }) });
     const l = await list(user);
     await user.click(within(within(l).getByRole('alert')).getByRole('button', { name: 'Resume' }));
-    expect(await screen.findByText('Action failed: Cannot resume yet: Sign in.')).toBeTruthy();
+    expect(await screen.findByText('Could not finish the action. Cannot resume yet: Sign in.')).toBeTruthy();
   });
 });
 
@@ -121,28 +121,28 @@ describe('setup prompt', () => {
     await waitFor(() => expect(host.post).toHaveBeenCalledWith('/api/driver/prompts/setup%3Aacme%2Fapp', { choice: 'setup' }));
     await waitFor(() => expect(host.setupCloud).toHaveBeenCalledWith('acme/app'));
     // Set up cloud shows on top of the prompt, with the focus.
-    expect(await dialog('Enable cloud sessions for Acme App')).toBeTruthy();
+    expect(await dialog('Set up cloud sessions for Acme App')).toBeTruthy();
     expect(dialogNow(PROMPT_NAME)).toBeNull();
-    await user.click(within(dialogNow('Enable cloud sessions for Acme App')!).getByRole('button', { name: 'Cancel', hidden: true }));
-    await waitFor(() => expect(dialogNow('Enable cloud sessions for Acme App')).toBeNull());
+    await user.click(within(dialogNow('Set up cloud sessions for Acme App')!).getByRole('button', { name: 'Cancel', hidden: true }));
+    await waitFor(() => expect(dialogNow('Set up cloud sessions for Acme App')).toBeNull());
   });
 
   /**
    * @req FR:reactor/board-page/prompt.dialog
    * @req FR:reactor/board-page/prompt.place
    */
-  it('offers Run locally for this PR, this repo, this collection, and all repos, each with an icon, and says the effect', async () => {
+  it('offers Run on this computer for this PR, this repo, this collection, and all repos, each with an icon, and says the effect', async () => {
     const { host, user } = await board({ notices: [PROMPT_NOTICE], prompts: [PROMPT] });
     const l = await list(user);
     await user.click(within(l).getByRole('button', { name: 'Set up cloud' }));
     const d = await dialog(PROMPT_NAME);
-    await user.click(within(d).getByRole('button', { name: 'Run locally', hidden: true }));
+    await user.click(within(d).getByRole('button', { name: 'Run on this computer', hidden: true }));
     const items = await screen.findAllByRole('menuitem', { hidden: true });
     expect(items.map((i) => i.textContent)).toEqual(['This PR', 'This repo', 'This collection', 'All repos']);
     for (const i of items) expect(i.querySelector('svg')).not.toBeNull();
     await user.click(screen.getByRole('menuitem', { name: 'This repo', hidden: true }));
     await waitFor(() => expect(host.post).toHaveBeenCalledWith('/api/driver/prompts/setup%3Aacme%2Fapp', { choice: 'local-repo' }));
-    expect(await screen.findByText('Acme App runs locally now.')).toBeTruthy();
+    expect(await screen.findByText('Acme App runs on this computer now.')).toBeTruthy();
     await waitFor(() => expect(dialogNow(PROMPT_NAME)).toBeNull());
   });
 

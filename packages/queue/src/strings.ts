@@ -4,7 +4,7 @@
 import type { Action } from './schema';
 
 export const ACTION_WORD: Record<Action, string> = {
-  autopilot: 'Enable Autopilot', publish: 'Publish review', approve: 'Approve', signoff: 'Sign off', decide: 'Decide', validate: 'Validate', review: 'Review', sweep: 'Sweep', wait: 'Wait',
+  autopilot: 'Turn on Autopilot', publish: 'Publish review', approve: 'Approve', signoff: 'Confirm', decide: 'Decide', validate: 'Live test', review: 'Review', sweep: 'Sweep', wait: 'Wait',
 };
 
 /** Ask text in our words: never hold, escalate, or blocked. */
@@ -26,11 +26,11 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
  */
 export function reasonOf(action: Action, blocker: string, ctx: { ci: string; unresolved: number; reviewComments: number }): string {
   switch (action) {
-    case 'autopilot': return 'Agent review clean. No open threads.';
-    case 'approve': return ctx.ci === 'passing' ? 'Agent review clean. CI passing.' : 'Agent review clean. No CI.';
-    case 'publish': return `Pending review has ${ctx.reviewComments} comment${ctx.reviewComments === 1 ? '' : 's'}.`;
+    case 'autopilot': return 'AI review clean. No open threads.';
+    case 'approve': return ctx.ci === 'passing' ? 'AI review clean. CI passing.' : 'AI review clean. No CI.';
+    case 'publish': return `Draft review has ${ctx.reviewComments} comment${ctx.reviewComments === 1 ? '' : 's'}.`;
     case 'signoff': return cap(words(plainWords(blocker.replace(/^Sign-off:\s*/i, '')) || 'Sign-off thread waits on you.', 9));
-    case 'validate': return 'Live check needed.';
+    case 'validate': return 'Live test needed.';
     default: return cap(words(plainWords(blocker) || 'Your decision is due.', 9));
   }
 }

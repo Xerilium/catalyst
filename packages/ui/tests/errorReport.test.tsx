@@ -18,14 +18,14 @@ describe('anonymize', () => {
 
 describe('the shared error flyout', () => {
   /** @req FR:reactor/board-page/error.flyout @req FR:reactor/board-page/error.report */
-  it('offers Report bug with the anonymized error, and none without an error', async () => {
+  it('offers Report a bug with the anonymized error, and none without an error', async () => {
     const report = vi.fn();
     const user = userEvent.setup();
     const { rerender } = render(<ReportContext.Provider value={report}><ErrorFlyout open onClose={() => undefined} title="Failed" what="Run failed" error="Failed in /Users/jane/app for jane@example.com">x</ErrorFlyout></ReportContext.Provider>);
-    await user.click(screen.getByRole('button', { name: 'Report bug' }));
+    await user.click(screen.getByRole('button', { name: 'Report a bug' }));
     expect(report).toHaveBeenCalledWith({ title: 'Run failed', actual: 'Failed in /Users/jane/app for jane@example.com' });
     rerender(<ReportContext.Provider value={report}><ErrorFlyout open onClose={() => undefined} title="Done" what="x">x</ErrorFlyout></ReportContext.Provider>);
-    expect(within(document.body).queryByRole('button', { name: 'Report bug' })).toBeNull();
+    expect(within(document.body).queryByRole('button', { name: 'Report a bug' })).toBeNull();
   });
 
   /** @req FR:reactor/board-page/error.flyout */
@@ -33,7 +33,7 @@ describe('the shared error flyout', () => {
     const dir = join(__dirname, '..', 'src');
     for (const f of readdirSync(dir).filter((n) => /\.tsx$/.test(n))) {
       const src = readFileSync(join(dir, f), 'utf8');
-      if (/<Flyout[^>]*title=\{(?:S\.sAiErrTitle|note\.text)/.test(src)) throw new Error(`${f} opens an error flyout with no Report bug`);
+      if (/<Flyout[^>]*title=\{(?:S\.sAiErrTitle|note\.text)/.test(src)) throw new Error(`${f} opens an error flyout with no Report a bug`);
     }
   });
 });

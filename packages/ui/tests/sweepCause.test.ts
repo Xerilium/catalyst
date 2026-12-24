@@ -11,12 +11,12 @@ describe('sweep causes', () => {
   // @req FR:reactor/sweep-driver/status.banner.cause
   it('says no network in red, with no action, from the host cause and never a vague label', () => {
     const [c] = causesOf(view({ state: 'waiting', reason: 'a systemic cause holds runs', holdCause: { code: 'network', text: 'x' } }), NOW);
-    expect(c).toEqual({ id: 'network', tone: 'error', text: 'No network. Reactor retries when it is back.' });
+    expect(c).toEqual({ id: 'network', tone: 'error', text: 'No network. Reactor tries again when it is back.' });
     expect(JSON.stringify(causesOf(view({ state: 'waiting', holdCause: { code: 'network', text: 'x' } }), NOW))).not.toMatch(/systemic/);
   });
-  it('says the GitHub limit in yellow with the minutes left', () => {
+  it('says the GitHub rate limit in yellow with the minutes left', () => {
     const [c] = causesOf(view({ quota: { resetAt: new Date(NOW + 11 * 60_000).toISOString(), severity: 'warning' } as never }), NOW);
-    expect(c).toMatchObject({ id: 'github-limit', tone: 'warn', text: 'GitHub limit reached. Resets in 11 min.' });
+    expect(c).toMatchObject({ id: 'github-limit', tone: 'warn', text: 'GitHub rate limit reached. Resets in 11 min.' });
     expect(c!.cta).toBeUndefined();
   });
   it('says paused with a Resume action', () => {

@@ -198,7 +198,7 @@ describe('the capacity gauge', () => {
     expect(within(dlg).queryByRole('button', { name: /^About/ })).toBeNull();
     expect(within(dlg).getByRole('region', { name: 'Local sessions' }).textContent).toContain('1');
     expect(within(dlg).queryByRole('region', { name: 'Cloud sessions' })).toBeNull();
-    expect(within(dlg).getByRole('button', { name: 'Open monitoring' })).toBeTruthy();
+    expect(within(dlg).getByRole('button', { name: 'Open Monitoring' })).toBeTruthy();
     const list = within(dlg).getByRole('region', { name: 'Local sessions' });
     for (const w of ['app', '12']) expect(list.textContent).toContain(w);
     await user.keyboard('{Escape}');
@@ -400,7 +400,7 @@ describe('monitoring', () => {
     const user = userEvent.setup();
     await page();
     await user.click(await ring());
-    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Open monitoring' }));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Open Monitoring' }));
     expect(await screen.findByRole('main', { name: 'Monitoring' })).toBeTruthy();
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Monitoring');
     await user.click(screen.getByRole('button', { name: 'Back to the board' }));
@@ -520,7 +520,7 @@ describe('the Auto-sweep card', () => {
     expect(screen.queryByRole('tooltip')).toBeNull();
     const row = screen.getByText('Max retries').closest('.rx-srow') as HTMLElement;
     await user.click(within(row).getByRole('button', { name: /information/i }));
-    expect(await screen.findByText('Reactor retries a failed action this many times. It then waits and tries again later.')).toBeTruthy();
+    expect(await screen.findByText('Reactor tries a failed action again this many times. It then waits and tries again later.')).toBeTruthy();
     expect(screen.queryByRole('slider', { name: 'Pause after failures' })).toBeNull();
   });
 
@@ -589,14 +589,14 @@ describe('the check before Auto-sweep turns on', () => {
     const setup = within(await screen.findByRole('dialog', { name: 'Sweep' })).getByRole('group', { name: 'Set up Auto-sweep' });
     expect(await within(setup).findByText('You are not signed in to Claude Code.')).toBeTruthy();
     expect(within(setup).getByText('Claude Code is installed')).toBeTruthy();
-    expect(within(setup).getByText('In a terminal, run `claude auth login`. Then select Recheck.')).toBeTruthy();
+    expect(within(setup).getByText('In a terminal, run `claude auth login`. Then select Check again.')).toBeTruthy();
     // The sweep manager is gone, so the setup shows no optional step. @req FR:reactor/sweep-driver/settings.card.merge
     expect(within(setup).queryByText('Optional')).toBeNull();
     expect(within(setup).queryByText(/manager/i)).toBeNull();
     expect(within(setup).getByRole('button', { name: 'Start Auto-sweep' })).toBeDisabled();
     expect(d.host.policy).not.toHaveBeenCalledWith({ 'queue.agent.auto': 'true' });
     d.s.pf = PASS;
-    await user.click(within(setup).getByRole('button', { name: 'Recheck' }));
+    await user.click(within(setup).getByRole('button', { name: 'Check again' }));
     await waitFor(() => expect(within(setup).getByRole('button', { name: 'Start Auto-sweep' })).toBeEnabled());
     await user.click(within(setup).getByRole('button', { name: 'Start Auto-sweep' }));
     await waitFor(() => expect(d.host.policy).toHaveBeenCalledWith({ 'queue.agent.auto': 'true' }));
@@ -644,10 +644,10 @@ describe('monitoring: order, gave up, clear failed, and retries', () => {
   });
 
   /** @req FR:reactor/sweep-driver/monitor.table.gaveup */
-  it('shows a run that ran out of retries as Gave up after N tries, not as a plain failure', async () => {
+  it('shows a run that ran out of retries as Retrying later after N tries, not as a plain failure', async () => {
     history.replaceState(null, '', '#/monitoring/history');
     await page(drive(view(), [run('g1', { status: 'gaveup', attempt: 3, error: 'Not logged in' }), run('f1', { status: 'failed', attempt: 1, startedAt: at(20) })]));
-    const cell = await screen.findByText('Gave up after 3 tries');
+    const cell = await screen.findByText('Retrying later after 3 tries');
     expect(cell.closest('li')?.getAttribute('data-status')).toBe('gaveup');
     expect(screen.getByText('Failed')).toBeTruthy();
   });
@@ -823,7 +823,7 @@ describe('the stop card', () => {
     expect(await within(mon).findByText('Cannot resume yet: Claude Code is not signed in.')).toBeTruthy();
     expect((within(mon).getByRole('button', { name: 'Resume' }) as HTMLButtonElement).disabled).toBe(true);
     d.s.pf = PASS;
-    await user.click(within(mon).getByRole('button', { name: 'Recheck' }));
+    await user.click(within(mon).getByRole('button', { name: 'Check again' }));
     await waitFor(() => expect((within(mon).getByRole('button', { name: 'Resume' }) as HTMLButtonElement).disabled).toBe(false));
     expect(within(mon).queryByText(/Cannot resume yet/)).toBeNull();
   });
@@ -834,7 +834,7 @@ describe('the stop card', () => {
     const d = await page(drive(view()));
     const mon = await screen.findByRole('main', { name: 'Monitoring' });
     expect(within(mon).queryByText(/failed runs? in a row/)).toBeNull();
-    expect(within(mon).queryByRole('button', { name: 'Recheck' })).toBeNull();
+    expect(within(mon).queryByRole('button', { name: 'Check again' })).toBeNull();
     expect(d.host.preflight).not.toHaveBeenCalled();
     void user;
   });
@@ -967,7 +967,7 @@ describe('why auto-sweep does not run', () => {
     expect(await within(m).findByText('Cannot resume yet: Claude Code is not signed in.')).toBeTruthy();
     expect((within(card(m)).getByRole('button', { name: 'Resume' }) as HTMLButtonElement).disabled).toBe(true);
     d.s.pf = PASS;
-    await user.click(within(m).getByRole('button', { name: 'Recheck' }));
+    await user.click(within(m).getByRole('button', { name: 'Check again' }));
     await waitFor(() => expect((within(card(m)).getByRole('button', { name: 'Resume' }) as HTMLButtonElement).disabled).toBe(false));
     await user.click(within(card(m)).getByRole('button', { name: 'Resume' }));
     await waitFor(() => expect(d.host.pauseDriver).toHaveBeenCalledWith(false));
@@ -1226,7 +1226,7 @@ describe('AI actions offered only when they can run now', () => {
     ['Auto-sweep off', view({ enabled: false, state: 'off', aiActions: { ready: true } }), true, ''],
     ['not verified', view({ enabled: false, state: 'off', aiActions: { ready: false, reason: 'Run a test to confirm AI actions work', fix: 'verify' } }), false, 'Run a test'],
     ['a failed check from an older host', view({ state: 'waiting', hold: 'check', aiActions: { ready: false, reason: 'Sign in to Claude Code', fix: 'setup' } }), false, 'Run a test'],
-    ['waiting for capacity', view({ state: 'waiting', hold: 'load', aiActions: { ready: false, reason: 'Waiting for capacity (CPU 92%)', fix: 'monitoring' } }), false, 'Open monitoring'],
+    ['waiting for capacity', view({ state: 'waiting', hold: 'load', aiActions: { ready: false, reason: 'Waiting for capacity (CPU 92%)', fix: 'monitoring' } }), false, 'Open Monitoring'],
     ['paused by the driver', view({ state: 'paused', pausedBy: 'driver', reason: '3 runs failed.', aiActions: { ready: true } }), true, ''],
   ] as const)('%s', async (_name, v, ready, fix) => {
     const { items } = await open(v);
@@ -1260,7 +1260,7 @@ describe('AI actions offered only when they can run now', () => {
    * @req FR:reactor/sweep-driver/ai.menu.off
    * @req FR:reactor/sweep-driver/preflight.page.sheet
    */
-  it('runs the test from Run a test, opens no setup dialog, and opens Monitoring from Open monitoring', async () => {
+  it('runs the test from Run a test, opens no setup dialog, and opens Monitoring from Open Monitoring', async () => {
     const verifyAi = vi.fn(async () => ({ ok: true, at: new Date(NOW).toISOString(), durationMs: 900 }));
     const a = await open(view({ enabled: false, state: 'off', aiActions: { ready: false, reason: 'Sign in to Claude Code', fix: 'setup' } }), { verifyAi });
     await a.user.click(screen.getByRole('menuitem', { name: /Run a test/ }));
@@ -1268,7 +1268,7 @@ describe('AI actions offered only when they can run now', () => {
     expect(screen.queryByRole('dialog', { name: /Auto-sweep/ })).toBeNull();
     cleanup();
     const b = await open(view({ state: 'paused', pausedBy: 'driver', reason: 'x', aiActions: { ready: false, reason: 'Auto-sweep paused after failed runs', fix: 'monitoring' } }));
-    await b.user.click(screen.getByRole('menuitem', { name: /Open monitoring/ }));
+    await b.user.click(screen.getByRole('menuitem', { name: /Open Monitoring/ }));
     expect(await screen.findByRole('main', { name: 'Monitoring' })).toBeTruthy();
   });
 
@@ -1356,7 +1356,7 @@ describe('held because of sign-in', () => {
    * @req FR:reactor/sweep-driver/held.signin
    * @req FR:reactor/sweep-driver/held.signin.copy
    */
-  it.each([['none', 'Not signed in'], ['expired', 'Sign in expired']] as const)('keeps Auto in the first segment for %s, and the second segment is the one Sign in button', async (kind, words) => {
+  it.each([['none', 'Not signed in'], ['expired', 'Sign-in expired']] as const)('keeps Auto in the first segment for %s, and the second segment is the one Sign in button', async (kind, words) => {
     const user = userEvent.setup();
     const d = await page(drive(held(kind)));
     await user.click(await ring());
@@ -1384,7 +1384,7 @@ describe('held because of sign-in', () => {
     expect(ringEl).toHaveAttribute('data-tone', 'error');
     expect(ringEl.querySelector('.rx-ring-p rect')).not.toBeNull();
     expect(ringEl.querySelector('.rx-ring-p circle')).not.toBeNull();
-    expect(b.getAttribute('aria-label')).toMatch(/Sign in expired/);
+    expect(b.getAttribute('aria-label')).toMatch(/Sign-in expired/);
     expect(b.getAttribute('aria-label')).not.toMatch(/paused/i);
   });
   /** @req FR:reactor/sweep-driver/held.signin.tone */
@@ -1419,7 +1419,7 @@ describe('the sweep run state', () => {
     expect(seg.textContent).toContain('Sweeping…');
     expect(seg.querySelector('.fui-Spinner')).not.toBeNull();
     expect(seg.querySelector('.rx-pie')).toBeNull();
-    expect(within(dlg).getByRole('region', { name: 'Checking PRs' }).textContent).toContain('Checking 2 of 5 PRs');
+    expect(within(dlg).getByRole('region', { name: 'Checking PRs' }).textContent).toContain('Sweeping 2 of 5 PRs');
   });
   /** @req FR:reactor/sweep-driver/sweep.status */
   it('shows the step of the sweep on one line, in place of the bare Sweeping…', async () => {
@@ -1588,7 +1588,7 @@ describe('the flyout Auto control by state', () => {
   /** @req FR:reactor/sweep-driver/status.quota */
   it('9: the GitHub quota shows a banner with the reset time and keeps Running', async () => {
     const { dlg, seg } = await open(view({ state: 'waiting', quota: { resetAt: '2026-12-13T12:30:00Z' } } as never));
-    expect(dlg.querySelector('.rx-capn')!.textContent).toMatch(/^GitHub limit reached\. Resets in \d+ min\./);
+    expect(dlg.querySelector('.rx-capn')!.textContent).toMatch(/^GitHub rate limit reached\. Resets in \d+ min\./);
     expect(within(seg).getByRole('button', { name: /Running/ })).toBeInTheDocument();
   });
 });
@@ -1601,7 +1601,7 @@ describe('the quota detail in the flyout', () => {
     await user.click(await ring());
     const dlg = await screen.findByRole('dialog', { name: 'Sweep' });
     await user.click(within(dlg.querySelector('.rx-capn') as HTMLElement).getByRole('button', { name: 'Details' }));
-    expect(await screen.findByRole('dialog', { name: 'GitHub limit' })).toHaveTextContent('3 are left');
+    expect(await screen.findByRole('dialog', { name: 'GitHub rate limit' })).toHaveTextContent('3 are left');
   });
 });
 
@@ -1816,7 +1816,7 @@ describe('the quit toast', () => {
   it('holds off while the owner types: says so, and Quit and Keep open send now and cancel', async () => {
     const user = userEvent.setup();
     const { quitDriver, bar } = await run({ quit: { stage: 'wait' } });
-    expect(bar).toHaveTextContent("Waiting while you type. I'll quit when you stop.");
+    expect(bar).toHaveTextContent("Waiting while you type. Reactor quits when you stop.");
     expect(bar).toHaveAttribute('data-stage', 'wait');
     await user.click(within(bar).getByRole('button', { name: 'Quit' }));
     expect(quitDriver).toHaveBeenCalledWith('now');
@@ -1915,9 +1915,9 @@ describe('the queue of the host', () => {
     const q = await within(await mon()).findByRole('region', { name: 'Queued for AI' });
     expect(await within(q).findByText('waits for a free session')).toBeTruthy();
     expect(within(q).getAllByRole('columnheader').map((h) => h.textContent)).toContain('Why queued');
-    // The summary sums the list: the queued rows and the Auto-sweep line, then the parked rows. @req FR:reactor/sweep-driver/monitor.queued.canonical
-    expect(q.textContent).toContain('1 queued · 1 parked');
-    expect(within(q).getByText('Parked')).toBeTruthy();
+    // The summary sums the list: the queued rows and the Auto-sweep line, then the retrying later rows. @req FR:reactor/sweep-driver/monitor.queued.canonical
+    expect(q.textContent).toContain('1 queued · 1 retrying later');
+    expect(within(q).getByText('Retrying later')).toBeTruthy();
     expect(within(q).getByText('rate limited')).toBeTruthy();
     expect(q.textContent).not.toContain('running');
     expect(q.textContent).toContain('Why waiting'.replace('waiting', 'queued'));
@@ -2075,7 +2075,7 @@ describe('the Queue line and one set of totals', () => {
     const q = within(dlg).getByRole('region', { name: 'Queue' });
     expect(q.textContent).toBe('Queue27');
     expect(q.querySelector('.rx-m')?.textContent).toBe('27');
-    await user.click(within(dlg).getByRole('button', { name: 'Open monitoring' }));
+    await user.click(within(dlg).getByRole('button', { name: 'Open Monitoring' }));
     history.replaceState(null, '', '#/monitoring/activity');
     expect(queueTotals(v, 3)).toEqual({ running: 3, queued: 27, parked: 0 });
   });
@@ -2090,7 +2090,7 @@ describe('the Queue line and one set of totals', () => {
     const d = drive(view({ queue: totals, flyout: { nav: { active: 3, queued: 27 } } } as never));
     await page({ ...d, host: { ...d.host, driverUsage: vi.fn(async () => ({ ok: true, mem: [], cpu: [], servers: { reactor: 0, other: 0 }, sessions: { reactor: 0, other: 0 } })) } as never });
     const q = await within(await screen.findByRole('main', { name: 'Monitoring' })).findByRole('region', { name: 'Queued for AI' });
-    expect(q.textContent).toContain('0 queued · 0 parked');
+    expect(q.textContent).toContain('0 queued · 0 retrying later');
   });
   /** @req FR:reactor/sweep-driver/servers.context
    *  @req FR:reactor/sweep-driver/servers.stop */
@@ -2146,7 +2146,7 @@ describe('the Queue line and one set of totals', () => {
     await ready();
     await user.click(await ring());
     const srv = within(await screen.findByRole('dialog')).getByRole('region', { name: 'Servers' });
-    const chev = within(srv).getByRole('button', { name: 'Open servers in monitoring' });
+    const chev = within(srv).getByRole('button', { name: 'Open servers in Monitoring' });
     expect(chev.closest('li.rx-srv')).not.toBeNull();
     expect(srv.querySelector('.rx-sesh')!.querySelector('button')).toBeNull();
     expect(chev.previousElementSibling!.className).toContain('rx-srvn');
@@ -2174,7 +2174,7 @@ describe('the counts of Queued for AI', () => {
     expect(document.querySelector('section[data-group-id="pending:checking"] .rx-gc')!.textContent).toBe('4');
   });
   /** @req FR:reactor/sweep-driver/rebuild */
-  it('offers Rebuild queue last in the Auto-sweep menu and asks first', async () => {
+  it('offers Refresh all PRs last in the Auto-sweep menu and asks first', async () => {
     history.replaceState(null, '', '#/');
     const user = userEvent.setup();
     const rebuild = vi.fn(async () => view());
@@ -2187,9 +2187,9 @@ describe('the counts of Queued for AI', () => {
     const dlg = await screen.findByRole('dialog');
     await user.click(within(dlg).getByRole('button', { name: /Auto-sweep: Running. Open menu/ }));
     const items = (await screen.findAllByRole('menuitem')).map((i) => i.textContent);
-    expect(items[items.length - 1]).toBe('Rebuild queue');
-    await user.click(await screen.findByRole('menuitem', { name: 'Rebuild queue' }));
-    await waitFor(() => expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ detail: 'Forgets which PRs Reactor stopped retrying, and reads every PR from GitHub once. Requests and runs stay.' })));
+    expect(items[items.length - 1]).toBe('Refresh all PRs');
+    await user.click(await screen.findByRole('menuitem', { name: 'Refresh all PRs' }));
+    await waitFor(() => expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ detail: 'Clears the PRs set to Retrying later and reads every PR from GitHub once. Requests and runs stay.' })));
     await waitFor(() => expect(rebuild).toHaveBeenCalled());
   });
   /** @req FR:reactor/board-page/open.groups.pending.counts */
@@ -2234,10 +2234,10 @@ describe('the Sweep status banner', () => {
   const OPEN = async (v: DriverView) => { const user = userEvent.setup(); await page(drive(v)); await user.click(await ring()); return { user, dlg: await screen.findByRole('dialog') }; };
   // @req FR:reactor/sweep-driver/status.banner.cause
   it('says no network in red with no action, never the vague systemic cause', async () => {
-    const { dlg } = await OPEN(view({ state: 'waiting', hold: 'cause', reason: 'No network. Reactor retries when it is back.', holdCause: { code: 'network', text: 'x' } } as never));
+    const { dlg } = await OPEN(view({ state: 'waiting', hold: 'cause', reason: 'No network. Reactor tries again when it is back.', holdCause: { code: 'network', text: 'x' } } as never));
     const b = dlg.querySelector('.rx-sb') as HTMLElement;
     expect(b.getAttribute('data-tone')).toBe('critical');
-    expect(b.textContent).toBe('No network. Reactor retries when it is back.');
+    expect(b.textContent).toBe('No network. Reactor tries again when it is back.');
     expect(within(b).queryByRole('button')).toBeNull();
     expect(dlg.textContent).not.toMatch(/systemic/i);
   });
@@ -2270,7 +2270,7 @@ describe('the Sweep status banner', () => {
   });
   // @req FR:reactor/sweep-driver/status.banner.menu
   it('says the same reason on the state button', async () => {
-    await page(drive(view({ state: 'waiting', holdCause: { code: 'network', text: 'x' }, reason: 'No network. Reactor retries when it is back.' } as never)));
+    await page(drive(view({ state: 'waiting', holdCause: { code: 'network', text: 'x' }, reason: 'No network. Reactor tries again when it is back.' } as never)));
     expect((await ring()).getAttribute('aria-label')).toMatch(/No network/);
   });
 });

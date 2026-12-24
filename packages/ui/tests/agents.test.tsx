@@ -296,11 +296,11 @@ describe('Other repos', () => {
     expect(within(g).queryByText(/labels/i)).toBeNull();
   });
   /**
-   * Install Catalyst… must not vanish again: the item is in the `⋯` menu of each other repo, with an icon, beside Enable Autopilot… for a repo without the label.
+   * Install Catalyst… must not vanish again: the item is in the `⋯` menu of each other repo, with an icon, beside Turn on Autopilot… for a repo without the label.
    * @req FR:reactor/board-page/settings.commands.repos.menu
    * @req FR:reactor/board-page/settings.commands.repos.install
    */
-  it('offers Install Catalyst… in the menu of each other repo, with Enable Autopilot… and No Autopilot for a repo without the label', async () => {
+  it('offers Install Catalyst… in the menu of each other repo, with Turn on Autopilot… and No Autopilot for a repo without the label', async () => {
     const label = { name: 'Status: 🤖 Autopilot', color: '000000', description: 'd' };
     await show(rig(START, { catalyst: async () => cat({ repos: { ...cat().repos, 'acme/lib': { catalyst: false } } }), installCatalyst: async () => ({ number: 1, url: 'u' }), autopilot: async (repos: string[]) => ({ missing: repos.filter((x) => x === 'acme/web'), label }), enableAutopilot: async (repo: string) => ({ repo, label, created: true }) }));
     await waitFor(() => expect(screen.getByTestId('commands-summary')).toHaveTextContent('2 repos · 1 without Autopilot'));
@@ -308,7 +308,7 @@ describe('Other repos', () => {
     expect(within(web).getByText('No Autopilot')).toBeInTheDocument();
     await userEvent.click(within(web).getByRole('button', { name: 'More for acme / web' }));
     const items = await screen.findAllByRole('menuitem');
-    expect(items.map((i) => i.textContent)).toEqual(['Install Catalyst…', 'Enable Autopilot…']);
+    expect(items.map((i) => i.textContent)).toEqual(['Install Catalyst…', 'Turn on Autopilot…']);
     for (const i of items) expect(i.querySelector('svg')).not.toBeNull();
     await userEvent.keyboard('{Escape}');
     const lib = screen.getByRole('group', { name: 'acme / lib' });
@@ -553,7 +553,7 @@ describe('Catalyst repos', () => {
     expect(screen.queryByText(raw)).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Details' }));
     expect(screen.getByText(raw)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByRole('alertdialog', {}, { timeout: 5000 })).toBeInTheDocument();
   });
   /** @req FR:reactor/board-page/settings.pr.done */
@@ -647,7 +647,7 @@ describe('Catalyst repos', () => {
     expect(boxes.every((b) => (b as HTMLInputElement).checked)).toBe(true);
     expect(upgradeCatalyst).not.toHaveBeenCalled();
     await user.click(await within(dlg).findByRole('button', { name: 'Upgrade' }));
-    expect(await screen.findByRole('button', { name: 'Retry 1' }, { timeout: 5000 })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Try 1 again' }, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.queryByText(/^Upgraded \d/)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Upgrade all…' })).toBeNull();
     expect(upgradeCatalyst.mock.calls.map(([i]) => i.repo)).toEqual(['acme/app', 'acme/lib', 'acme/web']);
@@ -674,21 +674,21 @@ describe('Catalyst repos', () => {
     await openHealth();
     await user.click(await screen.findByRole('button', { name: 'Upgrade all…' }));
     await user.click(await within(await screen.findByRole('alertdialog')).findByRole('button', { name: 'Upgrade' }));
-    expect(await screen.findByRole('button', { name: 'Retry 2' }, { timeout: 5000 })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Try 2 again' }, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.queryByText(/^Upgraded \d/)).toBeNull();
-    expect(screen.getAllByRole('button', { name: 'Retry' })).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: 'Try again' })).toHaveLength(2);
     round = 1;
     upgradeCatalyst.mockClear();
-    await user.click(screen.getByRole('button', { name: 'Retry 2' }));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Retry 1' })).toBeEnabled(), { timeout: 5000 });
+    await user.click(screen.getByRole('button', { name: 'Try 2 again' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Try 1 again' })).toBeEnabled(), { timeout: 5000 });
     expect(upgradeCatalyst.mock.calls.map(([i]) => i.repo)).toEqual(['acme/lib', 'acme/web']);
     expect(most).toBe(1);
     expect(screen.getByRole('alert')).toHaveTextContent('The disk is full.');
     // A repo with an open PR since then is not upgraded again.
     upgradeCatalyst.mockClear();
     upgradeCatalyst.mockImplementationOnce(async () => { throw Object.assign(new Error('open'), { code: 'pr-open', pr: { number: 9, url: 'https://github.test/acme/web/pull/9' } }); });
-    await user.click(screen.getByRole('button', { name: 'Retry 1' }));
-    await waitFor(() => expect(screen.queryByRole('button', { name: /^Retry \d/ })).toBeNull(), { timeout: 5000 });
+    await user.click(screen.getByRole('button', { name: 'Try 1 again' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^Try again \d/ })).toBeNull(), { timeout: 5000 });
   });
   /**
    * @req FR:reactor/board-page/settings.catalyst.upgrade.state

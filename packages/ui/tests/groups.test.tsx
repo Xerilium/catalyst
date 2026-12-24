@@ -18,7 +18,7 @@ describe('groups with no row after the filters', () => {
   it('hides a group, its header and count, when Needs me, a repo, a milestone, or the search leaves it no row', async () => {
     const user = userEvent.setup();
     await show(rig([...rows, mk(5, 'approval', { milestone: { name: 'v1' } }, { repo: 'acme/core' })], { layout: 'flat', open: { paused: true, waiting: true } }));
-    expect(heads()).toEqual(['👀 Needs review: Recommend: Approve2', '👀 Needs review: Recommend: Request changes1', '⏸️ Paused: Paused by label1', '⌛ Waiting on others: Approved1']);
+    expect(heads()).toEqual(['👀 Needs review: Recommend: Approve2', '👀 Needs review: Recommend: Request changes1', '⏸️ Paused: Paused by label1', '⌛ Waiting on others: Approved by you1']);
     await user.click(screen.getByRole('button', { name: /^Needs me/ }));
     expect(heads()).toEqual(['👀 Needs review: Recommend: Approve2', '👀 Needs review: Recommend: Request changes1']);
     await user.click(screen.getByRole('button', { name: /^Needs me/ }));
@@ -42,7 +42,7 @@ describe('groups with no row after the filters', () => {
     expect(r.saves.some((s) => s.open?.approval !== false)).toBe(false);
     await user.clear(screen.getByRole('searchbox'));
     const names = screen.getAllByRole('button').filter((b) => b.hasAttribute('data-group'));
-    expect(names.map((b) => [b.textContent, b.getAttribute('aria-expanded')])).toEqual([['👀 Needs review: Recommend: Approve1', 'false'], ['👀 Needs review: Recommend: Request changes1', 'true'], ['⏸️ Paused: Paused by label1', 'true'], ['⌛ Waiting on others: Approved1', 'false']]);
+    expect(names.map((b) => [b.textContent, b.getAttribute('aria-expanded')])).toEqual([['👀 Needs review: Recommend: Approve1', 'false'], ['👀 Needs review: Recommend: Request changes1', 'true'], ['⏸️ Paused: Paused by label1', 'true'], ['⌛ Waiting on others: Approved by you1', 'false']]);
   });
 });
 

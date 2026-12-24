@@ -72,7 +72,7 @@ describe('the Catalyst repos rows', () => {
     expect(h.open).toHaveBeenCalledWith(PR);
   });
   /** @req FR:reactor/board-page/settings.catalyst.upgrade.autopilot */
-  it('offers Enable Autopilot in the menu when the upgrade PR has none, and adds it to that PR', async () => {
+  it('offers Turn on Autopilot in the menu when the upgrade PR has none, and adds it to that PR', async () => {
     const user = userEvent.setup();
     let done!: () => void;
     const enableUpgradeAutopilot = vi.fn(() => new Promise<undefined>((ok) => { done = () => ok(undefined); }));
@@ -83,7 +83,7 @@ describe('the Catalyst repos rows', () => {
     await user.keyboard('{Escape}');
     await user.click(within(rowOf('acme / app')).getByRole('button', { name: 'More for acme / app' }));
     const items = await screen.findAllByRole('menuitem');
-    expect(items.map((i) => i.textContent)).toEqual(['Refresh', 'Enable Autopilot']);
+    expect(items.map((i) => i.textContent)).toEqual(['Refresh', 'Turn on Autopilot']);
     items.forEach((i) => expect(i.querySelector('svg')).not.toBeNull());
     await user.click(items[1]!);
     expect(enableUpgradeAutopilot).toHaveBeenCalledWith({ repo: 'acme/app', number: 6 });
@@ -107,7 +107,7 @@ describe('the upgrade dialogs', () => {
     await user.click(within(rowOf('acme / app')).getByRole('button', { name: 'Upgrade' }));
     const dlg = await screen.findByRole('alertdialog', { name: 'Upgrade acme / app to Catalyst 0.4.2' });
     expect(dlg).not.toHaveTextContent(/npm|pnpm|yarn|bun|package manager|chore\(catalyst\)/i);
-    const box = within(dlg).getByRole('checkbox', { name: 'Enable Autopilot on the PR' });
+    const box = within(dlg).getByRole('checkbox', { name: 'Turn on Autopilot on the PR' });
     expect(box).toBeChecked();
     await user.click(within(dlg).getByRole('button', { name: 'Upgrade' }));
     expect(h.upgradeCatalyst).toHaveBeenCalledWith({ repo: 'acme/app', version: '0.4.2', autopilot: true });
@@ -119,7 +119,7 @@ describe('the upgrade dialogs', () => {
     await show(h);
     await user.click(within(rowOf('acme / app')).getByRole('button', { name: 'Upgrade' }));
     const dlg = await screen.findByRole('alertdialog');
-    await user.click(within(dlg).getByRole('checkbox', { name: 'Enable Autopilot on the PR' }));
+    await user.click(within(dlg).getByRole('checkbox', { name: 'Turn on Autopilot on the PR' }));
     await user.click(within(dlg).getByRole('button', { name: 'Upgrade' }));
     expect(h.upgradeCatalyst).toHaveBeenCalledWith({ repo: 'acme/app', version: '0.4.2', autopilot: false });
   });
@@ -131,7 +131,7 @@ describe('the upgrade dialogs', () => {
     await user.click(await screen.findByRole('button', { name: 'Upgrade all…' }));
     const dlg = await screen.findByRole('alertdialog', { name: 'Upgrade 2 repos to Catalyst 0.4.2' });
     expect(dlg).not.toHaveTextContent(/npm|pnpm|yarn|bun|package manager/i);
-    await user.click(within(dlg).getByRole('checkbox', { name: 'Enable Autopilot on the PR' }));
+    await user.click(within(dlg).getByRole('checkbox', { name: 'Turn on Autopilot on the PR' }));
     await user.click(within(dlg).getByRole('button', { name: 'Upgrade' }));
     await waitFor(() => expect(h.upgradeCatalyst).toHaveBeenCalledTimes(2));
     expect(h.upgradeCatalyst).toHaveBeenCalledWith({ repo: 'acme/app', version: '0.4.2', autopilot: false });
@@ -148,7 +148,7 @@ describe('the upgrade dialogs', () => {
       const dlg = await screen.findByRole('alertdialog', { name: 'Upgrade acme / app to Catalyst 0.4.2' });
       expect(h.upgradeCheck).toHaveBeenCalledWith('acme/app');
       expect(await within(dlg).findByText(/already an upgrade branch/i)).toBeInTheDocument();
-      expect(within(dlg).getByRole('checkbox', { name: 'Enable Autopilot on the PR' })).toBeChecked();
+      expect(within(dlg).getByRole('checkbox', { name: 'Turn on Autopilot on the PR' })).toBeChecked();
       await user.click(within(dlg).getByRole('button', { name: 'Open PR' }));
       expect(h.upgradeCatalyst).toHaveBeenCalledWith({ repo: 'acme/app', version: '0.4.2', autopilot: true, mode: 'reuse' });
     });

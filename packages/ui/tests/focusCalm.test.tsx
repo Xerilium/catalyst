@@ -127,7 +127,7 @@ describe('the calm card', () => {
     expect(screen.getByTestId('focus-why')).toHaveTextContent(/· 1 min$/);
     expect(card()).not.toHaveTextContent(/tier|No recommendation yet/i);
     expect(screen.getByTestId('focus-brief')).toHaveTextContent('Looks fine.');
-    expect(screen.getByTestId('focus-ask')).toHaveTextContent('AI recommends approving');
+    expect(screen.getByTestId('focus-ask')).toHaveTextContent('The AI recommends approving');
   });
   // @req FR:reactor/focus/view.alt
   // @req FR:reactor/focus/view.skip

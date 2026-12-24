@@ -73,8 +73,8 @@ describe('rows', () => {
   it('names the emoji cells and opens the session outside the pane', async () => {
     const user = userEvent.setup();
     const r = await show(rig({ rows: [mk(1, 'approval', { agent: 'claude://session/1', agentTitle: 'Reactor MVP', emoji: '🧊' })] }));
-    const agent = within(rowOf(1)).getByRole('link', { name: 'Owner session: Reactor MVP' });
-    expect(agent).toHaveAttribute('title', 'Owner session: Reactor MVP');
+    const agent = within(rowOf(1)).getByRole('link', { name: 'AI session: Reactor MVP' });
+    expect(agent).toHaveAttribute('title', 'AI session: Reactor MVP');
     await user.click(agent);
     expect(r.h.open).toHaveBeenCalledWith('claude://session/1', { external: true });
     expect(within(rowOf(1)).getByRole('img', { name: 'app' })).toHaveAttribute('title', 'app');
@@ -156,7 +156,7 @@ describe('rows', () => {
     }));
     const live = screen.getByRole('region', { name: /Needs live test/ });
     expect(within(live).getByRole('button', { name: /Active server\s*3/ })).toHaveAttribute('aria-expanded', 'true');
-    expect(within(live).getByRole('button', { name: /Pending\s*1/ })).toBeInTheDocument();
+    expect(within(live).getByRole('button', { name: /Waiting for a server\s*1/ })).toBeInTheDocument();
     const ex = (n: number) => within(rowOf(n)).getByText((_, el) => el?.getAttribute('data-cell') === 'extras');
     expect(ex(3).textContent).toBe('Starting');
     expect(within(rowOf(3)).getAllByRole('progressbar').length).toBeGreaterThan(0);
@@ -276,9 +276,9 @@ describe('details', () => {
     expect([...two.querySelectorAll('.rx-k')].map((e) => e.textContent)).toEqual(['Context']);
   });
   // @req FR:reactor/board-page/details.label
-  it('labels the field Blocker in Needs review, Reason in Does not fit a group, and Why elsewhere', async () => {
+  it('labels the field Waiting on in Needs review, Reason in Does not fit a group, and Why elsewhere', async () => {
     const r = await show(rig({ rows: [mk(1, 'review', { blocker: 'AI running' }), mk(2, 'fit', { why: 'No group' }), mk(3, 'paused', { why: 'Label' })], state: ALL }));
-    for (const [n, label] of [[1, 'Blocker'], [2, 'Reason'], [3, 'Why']] as const) {
+    for (const [n, label] of [[1, 'Waiting on'], [2, 'Reason'], [3, 'Why']] as const) {
       const li = await open(r, n);
       expect(li.querySelector('.rx-k')).toHaveTextContent(label);
     }
@@ -405,7 +405,7 @@ describe('design v3 rows', () => {
     const blockers = { checks: [{ name: 'Test', state: 'fail' as const, url: 'https://github.com/o/r/runs/1' }], threads: { count: 2, author: 'sam', snippet: 'Please rename', url: 'https://github.com/o/r/pull/1#t' }, conflict: true, changes: ['lee'], review: true };
     const r = await show(rig({ rows: [mk(1, 'autopilot-attention', { blockers }), mk(2, 'autopilot-attention', { blockers: { stale: true } })], state: ALL }));
     const li = await open(r, 1);
-    const kv = [...li.querySelectorAll('.rx-kv')].find((e) => e.querySelector('.rx-k')!.textContent === 'Blockers')!;
+    const kv = [...li.querySelectorAll('.rx-kv')].find((e) => e.querySelector('.rx-k')!.textContent === 'Waiting on')!;
     expect([...kv.querySelectorAll('li')].map((e) => e.textContent)).toEqual(['Test: failing', '2 open threads, first by sam: Please rename', 'Merge conflict', 'Changes requested by lee', 'A required review is missing']);
     fireEvent.click(within(kv as HTMLElement).getByRole('link', { name: 'Test' }));
     expect(r.h.open).toHaveBeenCalledWith('https://github.com/o/r/runs/1', { external: true });

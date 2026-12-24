@@ -102,7 +102,7 @@ describe('monitoring capacity', () => {
     expect(within(main).getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
     for (const name of ['Activity', 'System']) await section(main, name);
     const act = await section(main, 'Activity');
-    expect(within(act).getAllByRole('meter').map((m) => m.getAttribute('aria-label'))).toEqual(['Sessions', 'Servers', 'Reactor worktrees', 'Memory']);
+    expect(within(act).getAllByRole('meter').map((m) => m.getAttribute('aria-label'))).toEqual(['Sessions', 'Servers', 'Reactor working folders', 'Memory']);
     const sys = await section(main, 'System');
     expect(within(sys).getAllByRole('meter').map((m) => m.getAttribute('aria-label'))).toEqual(['CPU', 'Memory', 'System disk']);
     await user.click(within(main).getByRole('tab', { name: 'History' }));
@@ -173,7 +173,7 @@ describe('monitoring sessions', () => {
     const user = userEvent.setup();
     const d = await open(undefined, 'activity');
     const ses = await section(d.main, 'Sessions');
-    expect(ses.querySelector('.rx-ssum')?.textContent?.replace(/\u2060/g, '')).toBe('2 worktrees · 5 branches · 640 MB on disk');
+    expect(ses.querySelector('.rx-ssum')?.textContent?.replace(/\u2060/g, '')).toBe('2 working folders · 5 branches · 640 MB on disk');
     expect(within(ses).getByRole('button', { name: 'Information' })).toBeTruthy();
     const pick = (name: string) => within(within(ses).getByRole('group', { name: 'Show' })).getByRole('button', { name });
     expect(pick('Reactor (1 of 3)')).toHaveAttribute('aria-pressed', 'true');
@@ -192,7 +192,7 @@ describe('monitoring sessions', () => {
     await user.click(within(ses).getByRole('button', { name: 'Stop Sweep on api#54' }));
     const ask = await stopCheck('Stop Sweep on api#54?');
     expect(ask.textContent).toContain('Stopping loses the tokens this session spent.');
-    expect(within(ask).queryByRole('button', { name: 'Save and stop', hidden: true })).toBeNull();
+    expect(within(ask).queryByRole('button', { name: 'Stop and save', hidden: true })).toBeNull();
     await user.click(within(ask).getByRole('button', { name: 'Keep running', hidden: true }));
     // The dialog leaves after its motion; a click before then lands on its backdrop.
     await waitFor(() => expect(document.querySelector('.fui-DialogSurface, .fui-DialogSurface__backdrop')).toBeNull(), SLOW);
@@ -231,19 +231,19 @@ describe('monitoring sessions', () => {
   });
 
   /** @req FR:reactor/sweep-driver/monitor.procs.stop */
-  it('offers Save and stop beside Stop only while the host reports it, in the check and in the details', async () => {
+  it('offers Stop and save beside Stop only while the host reports it, in the check and in the details', async () => {
     const user = userEvent.setup();
     const saving = SESSIONS.map((x) => (x.id === 'run-1' ? { ...x, canSaveStop: true } : x));
     const d = await open(drive(view({ sessions: saving })), 'activity');
     const ses = await section(d.main, 'Sessions');
     await user.click(within(ses).getByRole('button', { name: 'Stop Sweep on api#54' }));
     const ask = await stopCheck('Stop Sweep on api#54?');
-    await user.click(within(ask).getByRole('button', { name: 'Save and stop', hidden: true }));
+    await user.click(within(ask).getByRole('button', { name: 'Stop and save', hidden: true }));
     expect(d.host.stopRun).toHaveBeenCalledWith('run-1', { save: true });
     await waitFor(() => expect(document.querySelector('.fui-DialogSurface, .fui-DialogSurface__backdrop')).toBeNull(), SLOW);
     await user.click(within(ses).getByText('Reactor run'));
     const fly = await screen.findByRole('dialog', { name: 'Sweep on api#54' }, SLOW);
-    expect(within(fly).getAllByRole('button').map((b) => b.textContent).filter((x) => /stop/i.test(x ?? ''))).toEqual(['Save and stop', 'Stop']);
+    expect(within(fly).getAllByRole('button').map((b) => b.textContent).filter((x) => /stop/i.test(x ?? ''))).toEqual(['Stop and save', 'Stop']);
   });
 
   /** @req FR:reactor/sweep-driver/monitor.procs.cloud */
@@ -255,7 +255,7 @@ describe('monitoring sessions', () => {
     expect(ses.querySelector('.rx-ssum')?.textContent).toMatch(/^1 cloud · /);
     // Cloud sessions use no capacity here, so the Reactor count leaves them out.
     expect(within(ses).getByRole('button', { name: 'Reactor (1 of 3)' })).toBeTruthy();
-    const local = within(ses).getByRole('table', { name: 'Sessions on this machine' });
+    const local = within(ses).getByRole('table', { name: 'Sessions on this computer' });
     expect(local.textContent).not.toContain('web#7');
     const tbl = within(ses).getByRole('table', { name: 'Cloud sessions' });
     expect(within(tbl).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Name', 'Kind', 'Age', 'Status']);
@@ -430,7 +430,7 @@ describe('the Auto-sweep worklist and setting changes', () => {
     const { main } = await open(drive(view({ autoWaiting: 4 })), 'activity');
     const q = await section(main, 'Queued for AI');
     expect(q.querySelector('.rx-lab')?.textContent).toContain('Auto-sweep: 4 PRs queued');
-    expect(q.querySelector('.rx-lab')?.textContent).toMatch(/Auto-sweep: 4 PRs queued · 4 queued · 0 parked/);
+    expect(q.querySelector('.rx-lab')?.textContent).toMatch(/Auto-sweep: 4 PRs queued · 4 queued · 0 retrying later/);
     expect(within(q).getByText('None')).toBeTruthy();
     cleanup();
     const none = await open(drive(view({ autoWaiting: 0 })), 'activity');
@@ -490,40 +490,40 @@ describe('monitoring order', () => {
    * @req FR:reactor/sweep-driver/monitor.order
    * @req FR:reactor/sweep-driver/monitor.queued
    */
-  it('shows Queued for AI, Sessions, and Servers in order on Activity, and GitHub checks on the GitHub tab', async () => {
+  it('shows Queued for AI, Sessions, and Servers in order on Activity, and GitHub reads on the GitHub tab', async () => {
     const d = drive();
     const { main } = await open({ ...d, host: { ...d.host, polling: vi.fn(async () => ({ repos: [], budget: { core: { remaining: 1, limit: 2, resetAt: '' } } })) } as never }, 'activity');
     await section(main, 'Queued for AI');
     const heads = within(main).getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
     expect(heads.filter((h) => ['Queued for AI', 'Sessions', 'Servers'].includes(h ?? ''))).toEqual(['Queued for AI', 'Sessions', 'Servers']);
     await userEvent.setup().click(within(main).getByRole('tab', { name: 'GitHub' }));
-    await section(main, 'GitHub checks');
+    await section(main, 'GitHub reads');
   });
 });
 
-describe('GitHub checks', () => {
+describe('GitHub reads', () => {
   const pv = (over: Partial<PollView> = {}): PollView => ({ repos: [{ repo: 'acme/api', nextAt: new Date(NOW + 180_000).toISOString(), running: 0 }, { repo: 'acme/web', nextAt: new Date(NOW + 600_000).toISOString(), running: 0 }], budget: { core: { remaining: 4900, limit: 5000, resetAt: '' }, graphql: { remaining: 2100, limit: 5000, resetAt: '' } }, ...over });
   /** @req FR:reactor/sweep-driver/monitor.checks */
   it('gives the earliest next check and the GraphQL requests left, the quota hold in place of the next check, and nothing with no data', () => {
     expect(checksFacts(pv(), NOW)).toEqual({ next: 'In 3 min', left: '2,100 of 5,000' });
     expect(checksFacts(pv({ repos: [{ repo: 'a/b', nextAt: new Date(NOW + 20_000).toISOString(), running: 1 }] }), NOW).next).toBe('In under a minute');
     expect(checksFacts(pv({ repos: [{ repo: 'a/b', nextAt: new Date(NOW - 1).toISOString(), running: 0 }], budget: {} }), NOW)).toEqual({ next: 'Now' });
-    expect(checksFacts(pv({ heldUntil: new Date(NOW + 3_600_000).toISOString() }), NOW).next).toMatch(/^Waits for the quota until .+$/);
+    expect(checksFacts(pv({ heldUntil: new Date(NOW + 3_600_000).toISOString() }), NOW).next).toMatch(/^Waits for the GitHub rate limit until .+$/);
     expect(checksFacts({ repos: [], budget: {} }, NOW)).toEqual({});
     expect(checksFacts(null, NOW)).toEqual({});
   });
   /** @req FR:reactor/sweep-driver/monitor.checks */
-  it('shows the section last with Next check and Requests left rows, no line under Capacity, and no section when the host has none', async () => {
+  it('shows the section last with Next read and Requests left rows, no line under Capacity, and no section when the host has none', async () => {
     const d = drive();
     const polling = vi.fn(async () => pv());
     const m = await open({ ...d, host: { ...d.host, polling } as never }, 'github');
-    const sec = await section(m.main, 'GitHub checks');
-    await waitFor(() => expect(within(sec).getAllByRole('term').map((x) => x.textContent)).toEqual(['Next check', 'Requests left']));
+    const sec = await section(m.main, 'GitHub reads');
+    await waitFor(() => expect(within(sec).getAllByRole('term').map((x) => x.textContent)).toEqual(['Next read', 'Requests left']));
     expect(within(sec).getAllByRole('definition').map((x) => x.textContent)).toEqual(['In 3 min', '2,100 of 5,000']);
     cleanup();
     const n = await open(undefined, 'github');
     await within(n.main).findByRole('tab', { name: 'GitHub' });
-    expect(within(n.main).queryByRole('region', { name: 'GitHub checks' })).toBeNull();
+    expect(within(n.main).queryByRole('region', { name: 'GitHub reads' })).toBeNull();
   });
 });
 
@@ -665,7 +665,7 @@ describe('a pinned details flyout', () => {
   });
 });
 
-describe('Report bug in an error flyout', () => {
+describe('Report a bug in an error flyout', () => {
   /** @req FR:reactor/board-page/error.report */
   it('opens the feedback form for a Catalyst bug with the error filled in and no personal details', async () => {
     const user = userEvent.setup();
@@ -678,7 +678,7 @@ describe('Report bug in an error flyout', () => {
     const hist = await within(main).findByRole('list', { name: 'History' }, SLOW);
     await user.click(within(hist).getAllByRole('button')[0]!);
     const fly = await screen.findByRole('dialog', {}, SLOW);
-    await user.click(within(fly).getByRole('button', { name: 'Report bug' }));
+    await user.click(within(fly).getByRole('button', { name: 'Report a bug' }));
     const form = await screen.findByRole('dialog', { name: 'Send feedback' }, SLOW).catch(() => screen.findByRole('dialog', { hidden: true }));
     expect(form.textContent).toContain('Catalyst');
     const actual = within(form).getAllByRole('textbox').map((x) => (x as HTMLTextAreaElement).value).join('|');
@@ -704,10 +704,10 @@ describe('monitoring GitHub and storage', () => {
     expect(within(sec).getByRole('meter', { name: 'graphql' })).toHaveAttribute('data-tone', 'warn');
   });
   /** @req FR:reactor/sweep-driver/monitor.storage */
-  it.each([[8000, 'ok'], [19000, 'warn'], [21000, 'over']] as const)('shows the worktrees (%s MB) against the limit with the %s tone', async (mb, tone) => {
+  it.each([[8000, 'ok'], [19000, 'warn'], [21000, 'over']] as const)('shows the working folders (%s MB) against the limit with the %s tone', async (mb, tone) => {
     const { main } = await open(drive(view({ workspace: { root: '~/w', worktrees: 2, branches: 5, diskMB: mb + 500, worktreeMB: mb, limitGB: 20 } } as never)), 'activity');
     const sec = await section(main, 'Activity');
-    const m = within(sec).getByRole('meter', { name: 'Reactor worktrees' });
+    const m = within(sec).getByRole('meter', { name: 'Reactor working folders' });
     expect(m).toHaveAttribute('data-tone', tone);
     expect(m).toHaveTextContent('/ 20.0 GB');
   });
@@ -733,9 +733,9 @@ describe('monitoring GitHub and storage', () => {
   });
 });
 
-describe('Chat with agent', () => {
+describe('Chat', () => {
   /** @req FR:reactor/board-page/act.chat @req FR:reactor/chat/open.entry */
-  it('shows Chat with agent when the host has a chat, and opens the chat panel for that PR', async () => {
+  it('shows Chat when the host has a chat, and opens the chat panel for that PR', async () => {
     const user = userEvent.setup();
     const chat = { open: vi.fn(async () => ({ chatId: 'c1', kind: 'pr', title: 'acme/app#1', prNumber: 1, repo: 'acme/app', state: 'idle', messages: [], queued: [], plan: false, commands: [], spawned: [], canDesktop: false, presence: 'available' })), close: vi.fn(async () => undefined), stream: vi.fn(() => () => undefined), send: vi.fn(), interrupt: vi.fn(), settings: vi.fn() };
     const d = drive(view(), []);
@@ -744,15 +744,15 @@ describe('Chat with agent', () => {
     render(<QueuePage host={r.h} now={() => NOW} />);
     await ready();
     await user.click((await screen.findAllByRole('button', { name: 'Action' }))[0]!);
-    await user.click(await screen.findByRole('menuitem', { name: 'Chat with agent' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Chat' }));
     expect(chat.open).toHaveBeenCalledWith('acme/app', 1);
     // The chat is a tab of the pane, not a dialog over the list. @req FR:reactor/chat/tab.pane
-    expect(await screen.findByRole('region', { name: /agent$/ })).toBeInTheDocument();
+    expect(await screen.findByRole('region', { name: /^Chat on / })).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.getByRole('tab', { name: 'Chat' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getAllByRole('button', { name: 'Action' }).length).toBeGreaterThan(0);
     await user.click(screen.getByRole('button', { name: 'Close chat' }));
-    expect(screen.queryByRole('region', { name: /agent$/ })).toBeNull();
+    expect(screen.queryByRole('region', { name: /^Chat on / })).toBeNull();
     expect(screen.queryByRole('tab', { name: 'Chat' })).toBeNull();
   });
   /** @req FR:reactor/chat/tori.panel @req FR:reactor/chat/tori.agent */
@@ -807,7 +807,7 @@ describe('Chat with agent', () => {
     localStorage.removeItem('rx-tori-dock');
   });
   /** @req FR:reactor/board-page/act.chat */
-  it('hides Chat with agent when the host has no chat', async () => {
+  it('hides Chat when the host has no chat', async () => {
     const user = userEvent.setup();
     const d = drive(view(), []);
     history.replaceState(null, '', '#/');
@@ -816,7 +816,7 @@ describe('Chat with agent', () => {
     await ready();
     await user.click((await screen.findAllByRole('button', { name: 'Action' }))[0]!);
     await screen.findByRole('menu');
-    expect(screen.queryByRole('menuitem', { name: 'Chat with agent' })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: 'Chat' })).toBeNull();
   });
 });
 
@@ -851,7 +851,7 @@ describe('System lists', () => {
   /** @req FR:reactor/sweep-driver/monitor.storage */
   it('shows the Storage KPI in Activity and System, with a dash when the host sends none', async () => {
     const { main } = await open(drive(view()), 'overview');
-    expect(within(await section(main, 'Activity')).getByRole('meter', { name: 'Reactor worktrees' })).toHaveTextContent('–');
+    expect(within(await section(main, 'Activity')).getByRole('meter', { name: 'Reactor working folders' })).toHaveTextContent('–');
     expect(within(await section(main, 'System')).getByRole('meter', { name: 'System disk' })).toHaveTextContent('–');
   });
 });

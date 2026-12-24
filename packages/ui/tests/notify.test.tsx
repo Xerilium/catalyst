@@ -101,14 +101,14 @@ describe('notifications tray', () => {
     say({ text: 'Two.' });
     await user.click(bell());
     const list = screen.getByRole('dialog', { name: 'Notifications' });
-    await user.click(within(list).getByRole('button', { name: 'Delete: Two.' }));
+    await user.click(within(list).getByRole('button', { name: 'Dismiss: Two.' }));
     expect(within(list).getAllByRole('listitem')).toHaveLength(1);
     await user.click(within(list).getByRole('button', { name: 'Mark all read' }));
     expect(within(list).queryByRole('button', { name: 'Mark all read' })).toBeNull();
     expect(bell()).toHaveAccessibleName('Notifications');
-    await user.click(within(list).getByRole('button', { name: 'Clear all' }));
+    await user.click(within(list).getByRole('button', { name: 'Dismiss all' }));
     expect(within(list).queryByRole('listitem')).toBeNull();
-    expect(within(list).queryByRole('button', { name: 'Clear all' })).toBeNull();
+    expect(within(list).queryByRole('button', { name: 'Dismiss all' })).toBeNull();
     expect(list).toHaveTextContent('Nothing to display');
     await user.click(screen.getByRole('button', { name: 'Elsewhere' }));
     expect(screen.queryByRole('dialog', { name: 'Notifications' })).toBeNull();
@@ -268,7 +268,7 @@ describe('host notices', () => {
     await user.click(bell());
     const l = screen.getByRole('dialog', { name: 'Notifications' });
     expect(within(l).getAllByRole('listitem').map((li) => li.querySelector('.rx-ntext')?.textContent)).toEqual(['Auto-sweep paused: Boom again.']);
-    await user.click(within(l).getByRole('button', { name: /^Delete: Auto-sweep paused/ }));
+    await user.click(within(l).getByRole('button', { name: /^Dismiss: Auto-sweep paused/ }));
     sync([h('breaker', undefined, 'Resume')]);
     expect(screen.queryByText(/Auto-sweep paused/)).toBeNull();
     // Once the host drops it, the same cause shows again when it comes back.
@@ -299,7 +299,7 @@ describe('host notices', () => {
     ['setup:c/r', 'C / r needs cloud setup.', 'Set up cloud', 'Cloud set up'],
     ['setup:c/s', 'C / s needs cloud setup.', 'Set up cloud', 'Switched to Local'],
     ['check', "AI actions can't run: Sign in to Claude Code.", 'Set up Auto-sweep', 'Signed in'],
-    ['local:run1', 'The cloud run of c / r #1 stopped.', 'Run locally', 'Running locally'],
+    ['local:run1', 'The cloud run of c / r #1 stopped.', 'Run on this computer', 'Running locally'],
     ['breaker', 'Auto-sweep paused: Boom.', 'Resume', 'Resumed'],
   ])('shows the %s notice as resolved in place, muted, with a check and the outcome, no action, and not unread', async (id, text, action, outcome) => {
     const user = userEvent.setup();
@@ -321,7 +321,7 @@ describe('host notices', () => {
     // It stays after the host drops it, while the list is open.
     sync([]);
     expect(within(l).getAllByRole('listitem')).toHaveLength(1);
-    await user.click(within(l).getByRole('button', { name: 'Clear all' }));
+    await user.click(within(l).getByRole('button', { name: 'Dismiss all' }));
     expect(within(screen.getByRole('dialog', { name: 'Notifications' })).queryByRole('listitem')).toBeNull();
   });
   /** @req FR:reactor/board-page/notify.resolved */
@@ -380,7 +380,7 @@ describe('grouped notices', () => {
     expect(seen).toHaveBeenCalledWith([5, 4, 3, 2, 1].map((n) => `status:FinOps hubs#${n}`), 'Could not update FinOps hubs PRs');
     await user.click(bell());
     const [again] = rows();
-    await user.click(within(again!).getByRole('button', { name: 'Delete all: Could not update FinOps hubs PRs' }));
+    await user.click(within(again!).getByRole('button', { name: 'Dismiss all: Could not update FinOps hubs PRs' }));
     expect(tray!.items).toHaveLength(0);
   });
   /** @req FR:reactor/board-page/notify.group */
@@ -596,10 +596,10 @@ describe('notice rules', () => {
   it('shows a notice of a persistent state in the tray once, with no toast', async () => {
     const user = userEvent.setup();
     render(<Rig />);
-    sync([h('signin', { persistent: true, text: 'Sign in expired.' })]);
+    sync([h('signin', { persistent: true, text: 'Sign-in expired.' })]);
     expect(screen.queryByRole('alert')).toBeNull();
     expect(bell()).toHaveAccessibleName('Notifications, 1 unread');
-    sync([h('signin', { persistent: true, text: 'Sign in expired.' })]);
+    sync([h('signin', { persistent: true, text: 'Sign-in expired.' })]);
     await user.click(bell());
     expect(list().getAllByRole('listitem')).toHaveLength(1);
   });
@@ -627,7 +627,7 @@ describe('notice rules', () => {
     await user.click(screen.getByRole('button', { name: 'Close' }));
     expect(tray!.items).toHaveLength(2);
     await user.click(bell());
-    const del = list().getByRole('button', { name: 'Delete all: Could not update A PRs' });
+    const del = list().getByRole('button', { name: 'Dismiss all: Could not update A PRs' });
     expect(del.querySelector('svg')).toBeTruthy();
     await user.click(del);
     expect(tray!.items).toHaveLength(0);
@@ -649,7 +649,7 @@ describe('notices that ask for the same action', () => {
   it('joins notices with the same fix action and cause into one group row, and keeps run logs apart', async () => {
     const user = userEvent.setup();
     render(<Rig />);
-    sync([h('a', 'Sign in expired. AI actions wait.', 'Sign in'), h('b', 'The AI test failed: not signed in.', 'Sign in'), h('c', 'The run of FH 1 failed.', 'Open run log'), h('d', 'The run of FH 2 failed with another cause.', 'Open run log')]);
+    sync([h('a', 'Sign-in expired. AI actions wait.', 'Sign in'), h('b', 'The AI test failed: not signed in.', 'Sign in'), h('c', 'The run of FH 1 failed.', 'Open run log'), h('d', 'The run of FH 2 failed with another cause.', 'Open run log')]);
     await user.click(bell());
     const rows = within(screen.getByRole('dialog', { name: 'Notifications' })).getAllByRole('listitem').filter((li) => !li.closest('.rx-nsub'));
     expect(rows).toHaveLength(3);
