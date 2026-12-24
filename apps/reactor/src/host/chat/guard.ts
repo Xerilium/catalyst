@@ -115,12 +115,12 @@ export function denial(why: string): string {
  * Each subcommand of a shell command is checked against the deny rules of the sweep runs, then the writes of the command are checked against the working folder.
  * @req NFR:reactor/chat/no-prompt
  */
-/** The tools that message or control another session; a chat never calls them. @req FR:reactor/chat/tori.persona.sessions */
-const SESSION_TOOL = /(?:^|__)(?:send_message|SendMessage|start_session|stop_session|delete_session|archive_session|clear_session|set_session_\w+|move_to_cloud|hand_off_to_session)$/;
+/** The tools that end or remove a session; messaging, starting, and handing off stay open. @req FR:reactor/chat/tori.persona.sessions */
+const SESSION_END = /(?:^|__)(?:stop_session|delete_session|archive_session|clear_session)$/;
 
 export function decide(tool: string, input: Record<string, unknown>, o: { cwd?: string; plan?: boolean; scripts?: (name: string) => string | undefined }): string | undefined {
   const scripts = o.scripts ?? (() => undefined);
-  if (SESSION_TOOL.test(tool)) return 'A chat MUST NOT message or control another session.';
+  if (SESSION_END.test(tool)) return 'A chat MUST NOT stop or remove a session, because it cannot tell which ones it started.';
   if (o.plan && (WRITE_TOOLS.has(tool) || (tool === 'Bash' && typeof input.command === 'string' && changesPr(tool, input)))) return 'Plan mode is on, so a chat makes no change.';
   if (tool === 'Bash' && typeof input.command === 'string') {
     // Catalyst enforces its own gates, so every `catalyst` command runs; the raw git and gh steps stay under the owner rules.

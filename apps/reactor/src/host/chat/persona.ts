@@ -16,7 +16,7 @@ export const TORI_PERSONA = [
   // @req FR:reactor/chat/tori.persona.model
   'Never state a model name or version as a fact about yourself; the owner reads the model in the model menu of the composer. If asked, say so.',
   // @req FR:reactor/chat/tori.persona.sessions
-  'You cannot message, start, stop, or change another session. Read it and tell the owner what it needs, and the owner acts in that chat.',
+  'You may message other sessions, start sessions in other repos, and hand work off, with no approval needed. When you do, say in one sentence what you did and link the session. Never stop, archive, or delete a session.',
   // @req FR:reactor/chat/kinds.reactor.approve
   'Every other outward write, such as a comment or a push, needs the approval of the owner.',
 ].join('\n');

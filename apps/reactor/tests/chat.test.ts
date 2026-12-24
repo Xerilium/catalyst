@@ -565,12 +565,14 @@ describe('Tori', () => {
   });
   // @req FR:reactor/chat/tori.persona.model
   // @req FR:reactor/chat/tori.persona.sessions
-  it('never states a model version, and denies the tools that message or control another session at once', async () => {
+  it('never states a model version, allows messaging and starting sessions with no prompt, and denies ending them', async () => {
     const { TORI_PERSONA } = await import('../src/host/chat/persona');
     expect(TORI_PERSONA).toMatch(/Never state a model name or version/);
-    expect(TORI_PERSONA).toMatch(/cannot message, start, stop, or change another session/);
+    expect(TORI_PERSONA).toMatch(/message other sessions, start sessions in other repos/);
+    expect(TORI_PERSONA).toMatch(/link the session/);
     const { decide } = await import('../src/host/chat/guard');
-    for (const tool of ['mcp__ccd_session_mgmt__send_message', 'mcp__ccd_session__start_session', 'mcp__ccd_session_mgmt__stop_session', 'SendMessage']) expect(decide(tool, {}, {})).toMatch(/another session/);
+    for (const tool of ['mcp__ccd_session_mgmt__send_message', 'mcp__ccd_session__start_session', 'mcp__ccd_session__hand_off_to_session', 'mcp__ccd_session_mgmt__list_sessions', 'SendMessage']) expect(decide(tool, {}, {})).toBeUndefined();
+    for (const tool of ['mcp__ccd_session_mgmt__stop_session', 'mcp__ccd_session_mgmt__delete_session', 'mcp__ccd_session_mgmt__archive_session']) expect(decide(tool, {}, {})).toMatch(/stop or remove a session/);
     expect(decide('Read', { file_path: 'a.ts' }, {})).toBeUndefined();
     const r = rig({ script: async function* (_p, o) { await new Promise<void>((ok) => o.abort.signal.addEventListener('abort', () => ok())); yield* []; } });
     const x = await r.chat.openReactor();
@@ -578,8 +580,8 @@ describe('Tori', () => {
     await r.chat.send(x.view.chatId, { text: 'hi' });
     await vi.waitFor(() => expect(r.calls).toHaveLength(1));
     const res = await r.calls[0]!.o.canUseTool('mcp__ccd_session_mgmt__send_message', { to: 'x', message: 'y' }, { signal: new AbortController().signal });
-    expect(res).toMatchObject({ behavior: 'deny' });
-    expect(JSON.stringify(res)).toMatch(/Not allowed: .*Try /);
+    expect(res).toMatchObject({ behavior: 'allow' });
+    expect(await r.calls[0]!.o.canUseTool('mcp__ccd_session_mgmt__delete_session', { id: 'x' }, { signal: new AbortController().signal })).toMatchObject({ behavior: 'deny', message: expect.stringMatching(/^Not allowed: /) });
   });
   // @req FR:reactor/chat/tori.issue
   it('offers the issue tool to Tori only, anonymizes the text, and files it in the Catalyst repo through the mock', async () => {
