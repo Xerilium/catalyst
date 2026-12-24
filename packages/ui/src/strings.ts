@@ -1711,6 +1711,8 @@ export const EN = {
   sWorktreeGB: 'Storage limit',
   sWorktreeGBInfo: 'Reactor keeps the working folder of each PR until the PR closes. When the folders together pass this size, it removes the least recently used first.',
   cfgWorktreeGB: 'Storage limit',
+  sLocalTimeout: 'Stop a run after',
+  sLocalTimeoutInfo: 'Reactor stops a run on this computer that takes longer than this many minutes.',
   sMaxRetries: 'Max retries',
   sMaxRetriesHint: 'Reactor tries a failed action again this many times. It then waits and tries again later.',
   runFailed: 'Failed',

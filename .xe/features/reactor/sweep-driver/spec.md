@@ -694,6 +694,7 @@ Project Maintainer needs an Auto-sweep card in Settings so that the limits chang
 ### FR:why: See why Auto-sweep does not run, and fix it
 
 Project Maintainer needs every place that shows Auto-sweep to say why no run starts and to offer the fix, so that a pause never hides its way out.
+  - **FR:settings.card.timeout** (P2): Limits MUST edit `queue.agent.localTimeoutMin`, labeled Stop a run after, default 60 and range 5 to 1440 (the slider stops at 240, the field takes up to 1440), next to Max retries
 
 - **FR:why.card** (P1): Page MUST show a stop card while Auto-sweep is on and not running, in the popover and on Monitoring, with the reason and one primary action beside it; Settings shows a pause in its status row (`FR:settings.card.status`)
   - **FR:why.card.paused** (P1): Card MUST offer Resume as the primary action for every pause: by the owner (`Paused by you`) or by an older build

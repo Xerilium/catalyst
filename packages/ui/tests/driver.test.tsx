@@ -524,6 +524,19 @@ describe('the Auto-sweep card', () => {
     expect(screen.queryByRole('slider', { name: 'Pause after failures' })).toBeNull();
   });
 
+  /** @req FR:reactor/sweep-driver/settings.card.timeout */
+  it('edits the run time limit of a run on this computer: 60 by default, 5 to 1440, saved to queue.agent.localTimeoutMin', async () => {
+    const user = userEvent.setup();
+    const r = await open();
+    await limits(user);
+    const f = screen.getByRole('slider', { name: 'Stop a run after' });
+    expect(f).toHaveValue('60');
+    expect(f).toHaveAttribute('min', '5');
+    expect(f).toHaveAttribute('max', '240');
+    slide('Stop a run after', '120');
+    await waitFor(() => expect(r.puts).toContainEqual({ 'queue.agent.localTimeoutMin': '120' }));
+  });
+
   /** @req FR:reactor/sweep-driver/settings.card.save */
   it('saves each change through the policy and tells the owner', async () => {
     const user = userEvent.setup();
