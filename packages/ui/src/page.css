@@ -921,3 +921,6 @@ li:not(:hover):not(:focus-within):not([aria-selected=true]) .rx-answer { opacity
 .rx-fsplit { gap: 0; }
 .rx-fsplit .rx-cbp.fui-Button:not(.rx-cbm) { margin-inline-end: 0; border-start-end-radius: 0; border-end-end-radius: 0; }
 .rx-fsplit .rx-cbm.rx-cbp.fui-Button { margin-inline-start: 0; border-inline-start: 1px solid color-mix(in srgb, white 28%, transparent); border-start-start-radius: 0; border-end-start-radius: 0; }
+
+/* Command bar commands are square: no corner radius on any command or split part */
+.rx-cmdbar .rx-cb.fui-Button, .rx-cmdbar .rx-split2 .fui-Button { border-radius: 0; }
