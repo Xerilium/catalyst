@@ -151,7 +151,7 @@ function Extras({ row, group, now, open, saved }: { row: QueueRow; group: GroupI
       {/* The cause the whole group shares sits in a tooltip; the line shows only what differs. @req FR:reactor/board-page/open.rows.queued.meta */}
       {/* The one reason the row is next. @req FR:reactor/board-page/open.rows.queued.reason */}
       {group === 'pending' && d.queued && queuedReason(d, now) && <span className="rx-qtag rx-qreason">{queuedReason(d, now)}</span>}
-      {group === 'pending' && d.queued?.origin && <span className="rx-qtag" title={d.queued.why}>{d.queued.origin === 'asked' ? S.qOriginAsked : S.qOriginAuto}</span>}
+      {group === 'pending' && d.queued?.origin && !(d.queued.origin === 'asked' && queuedReason(d, now)) && <span className="rx-qtag" title={d.queued.why}>{d.queued.origin === 'asked' ? S.qOriginAsked : S.qOriginAuto}</span>}
       {group === 'pending' && !d.queued?.origin && d.queued?.why && <span className="rx-qtag" title={d.queued.why}>{d.queued.why}</span>}
       {group === 'pending' && d.queued?.autopilot && <span className="rx-qtag">{d.queued.approved ? S.qApproved : S.qNotApproved}</span>}
       {group === 'pending' && d.queued?.rank !== undefined && (d.queued.sub === 'review' || d.queued.sub === 'update') && <span className="rx-rank" title={S.qRank}>#{d.queued.rank}</span>}

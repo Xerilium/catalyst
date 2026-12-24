@@ -653,7 +653,7 @@ describe('Queued for AI subgroups', () => {
     render(<QueuePage host={r.h} now={() => NOW} />);
     await ready();
     const rowOf = (n: number) => document.querySelector(`li[data-key="acme/app#${n}"]`) as HTMLElement;
-    expect(rowOf(1)).toHaveTextContent('You asked');
+    expect(rowOf(1)).toHaveTextContent('Running next');
     expect(rowOf(1).querySelector('.rx-rank')!.textContent).toBe('#1');
     expect(rowOf(2)).toHaveTextContent('Found by Auto-sweep');
     expect(rowOf(2)).toHaveTextContent('Autopilot approved');

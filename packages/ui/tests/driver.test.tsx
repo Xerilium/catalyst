@@ -172,6 +172,7 @@ describe('the capacity gauge', () => {
     expect(within(dlg).getByRole('button', { name: 'Open Monitoring' })).toBeTruthy();
     const list = within(dlg).getByRole('region', { name: 'Local sessions' });
     for (const w of ['app', '12']) expect(list.textContent).toContain(w);
+    await waitFor(() => expect(dlg.contains(document.activeElement)).toBe(true));
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(b).toHaveFocus();

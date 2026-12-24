@@ -881,4 +881,11 @@ li:not(:hover):not(:focus-within):not([aria-selected=true]) .rx-answer { opacity
 .rx-row:not(:hover):not(:focus-within) .rx-runnow { visibility: hidden; }
 /* A queued row keeps its extras on one line and truncates them. @req FR:reactor/board-page/open.rows.queued.meta */
 .rx-row[data-group=pending] [data-cell=extras].rx-ex { flex-wrap: nowrap; overflow: hidden; }
+/* The title and the meta share one line: the title truncates, the meta never wraps under it. */
+.rx-row[data-group=pending] .rx-rtitle { flex-wrap: nowrap; }
+.rx-row[data-group=pending] .rx-rtitle > [data-cell=subject] { flex: 1 1 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rx-row[data-group=pending] .rx-rtitle > [data-cell=extras] { flex: 0 1 auto; }
 .rx-row[data-group=pending] .rx-qtag { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* The time to clear the queue sits in line with the flyout header. @req FR:reactor/sweep-driver/queue.drain */
+.rx-drain { margin: 0; padding: var(--gen-space-xs) var(--gen-space-l); color: var(--gen-color-text-secondary); }
+.rx-quickrow { margin: calc(-1 * var(--gen-space-s)) 0 var(--gen-space-m); }

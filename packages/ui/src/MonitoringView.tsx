@@ -260,7 +260,7 @@ function QuickRow({ q }: { q?: NonNullable<NonNullable<Driver['view']>['flyout']
   const why = r.code === 'backlog' ? t('monQuickBacklog', { min: r.drainMin ?? 0, n }) : r.code === 'quota-low' ? t('monQuickQuota', { n }) : r.code === 'cpu-high' ? t('monQuickCpu', { n }) : r.code === 'mem-high' ? t('monQuickMem', { n }) : r.code === 'fixed' ? t('monQuickFixedWhy', { n }) : t('monQuickBase', { n });
   const head = q.auto ? t('monQuick', { n, max: q.ceiling, auto: ' · ' + S.sQuickAuto }) : t('monQuickFixed', { n });
   return (
-    <p className="rx-m rx-quickrow"><InfoLabel info={`${q.auto ? t('monQuickInfo', { base: q.base }) + ' ' : ''}${why}`}>{head}</InfoLabel></p>
+    <p className="rx-m rx-quickrow"><InfoLabel info={`${q.auto ? t('monQuickInfo', { base: q.base }) + ' ' : ''}${t('monQuickNow', { why })}`}>{head}</InfoLabel></p>
   );
 }
 

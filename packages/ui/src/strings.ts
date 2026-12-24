@@ -1731,6 +1731,7 @@ export const EN = {
   monQuick: 'Status checks at once: {{n}} of up to {{max}}{{auto}}',
   monQuickFixed: 'Status checks at once: {{n}}',
   monQuickInfo: 'Auto starts at {{base}} status checks at once. It grows while the queue would outlast the sweep period, and drops back under GitHub quota, CPU, or memory pressure.',
+  monQuickNow: 'Now: {{why}}',
   monQuickBacklog: 'Backlog: ~{{min}} min to clear, using {{n}}',
   monQuickQuota: 'GitHub quota low: {{n}}',
   monQuickCpu: 'CPU high: {{n}}',
