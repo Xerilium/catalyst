@@ -137,6 +137,8 @@ function Extras({ row, group, now, open, saved }: { row: QueueRow; group: GroupI
       {d.assignee && <span className="rx-qtag" title={t('tagWithTip', { login: d.assignee })}>{t('tagWith', { login: d.assignee })}</span>}
       {d.adopted === 'bot' && <span className="rx-qtag" title={S.tagAdoptedTip}>{S.tagAdopted}</span>}
       {/* The cause the whole group shares sits in a tooltip; the line shows only what differs. @req FR:reactor/board-page/open.rows.queued.meta */}
+      {/* The one reason the row is next. @req FR:reactor/board-page/open.rows.queued.reason */}
+      {group === 'pending' && d.queued && (d.queued.origin === 'asked' || d.flags?.includes('blocker') || d.flags?.includes('priority')) && <span className="rx-qtag rx-qreason">{d.queued.origin === 'asked' ? (d.queued.rank === 1 ? S.qRunningNext : S.qNextAsked) : d.flags?.includes('blocker') ? S.qNextBlocker : S.qNextPriority}</span>}
       {group === 'pending' && d.queued?.origin && <span className="rx-qtag" title={d.queued.why}>{d.queued.origin === 'asked' ? S.qOriginAsked : S.qOriginAuto}</span>}
       {group === 'pending' && !d.queued?.origin && d.queued?.why && <span className="rx-qtag" title={d.queued.why}>{d.queued.why}</span>}
       {group === 'pending' && d.queued?.autopilot && <span className="rx-qtag">{d.queued.approved ? S.qApproved : S.qNotApproved}</span>}

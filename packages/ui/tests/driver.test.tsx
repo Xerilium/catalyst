@@ -1988,7 +1988,7 @@ describe('Queued for AI subgroups', () => {
     expect(rowOf(1).querySelector('.rx-rank')!.textContent).toBe('#1');
     expect(rowOf(2)).toHaveTextContent('Found by Auto-sweep');
     expect(rowOf(2)).toHaveTextContent('Autopilot approved');
-    expect(rowOf(3)).toHaveTextContent('Autopilot not approved');
+    expect(rowOf(3)).toHaveTextContent('Waiting for approval');
     expect(rowOf(3).querySelector('.rx-rank')!.textContent).toBe('#3');
     expect(rowOf(4).querySelector('.rx-rank')).toBeNull();
     expect([...document.querySelectorAll('section[data-group-id="pending:update"] li[data-key]')].map((l) => l.getAttribute('data-key'))).toEqual(['acme/app#2', 'acme/app#3']);

@@ -91,6 +91,15 @@ describe('host notices in the tray', () => {
     expect(host.post).not.toHaveBeenCalled();
   });
 
+  /** @req FR:reactor/sweep-driver/wip.stale */
+  it('posts the key of the PR with the Remove label action of a stale WIP notice', async () => {
+    const wip: DriverNotice = { id: 'wip:acme/app#7', at: AT, kind: 'error', text: 'acme/app#7: Reactor could not remove its WIP label.', action: { label: 'Remove label', path: '/api/driver/wip/remove' } };
+    const { host, user } = await board({ notices: [wip] });
+    const l = await list(user);
+    await user.click(within(l).getByRole('button', { name: 'Remove label' }));
+    await waitFor(() => expect(host.post).toHaveBeenCalledWith('/api/driver/wip/remove', { key: 'acme/app#7' }));
+  });
+
   /** @req FR:reactor/board-page/notify.action */
   it('says a refused action as an error notice', async () => {
     const pause: DriverNotice = { id: 'breaker', at: AT, kind: 'error', text: 'Auto-sweep paused: Boom.', action: { label: 'Resume', path: '/api/driver/resume' } };

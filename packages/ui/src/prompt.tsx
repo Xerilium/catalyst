@@ -127,7 +127,9 @@ export function useHostNotices(host: QueueHost, driver: Driver | undefined, now:
     // Details opens a flyout, never the log file. @req FR:reactor/board-page/notify.details
     if (a.open === 'details') { setDetail({ ids: [hostId] }); return; }
     if (!a.path || !host.post) return;
-    void host.post(a.path).then((r) => {
+    // The stale WIP notice names its PR in its id. @req FR:reactor/sweep-driver/wip.stale
+    const body = hostId.startsWith('wip:') ? { key: hostId.slice(4) } : undefined;
+    void (body ? host.post(a.path, body) : host.post(a.path)).then((r) => {
       if (r.open === 'cloud-setup' && typeof r.repo === 'string') openCloudSetup([r.repo]);
     }, fail).finally(() => driver.refresh());
   }, [driver, host, fail, onStep]);

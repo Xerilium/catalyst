@@ -31,7 +31,7 @@ describe('the meta line of a queued row', () => {
     const row = rowOf(1);
     expect(within(row).queryByText('3 status updates run at once')).toBeNull();
     const tags = [...row.querySelectorAll('[data-cell=extras] .rx-qtag')].map((e) => e.textContent);
-    expect(tags).toEqual(['Found by Auto-sweep', 'Autopilot not approved']);
+    expect(tags).toEqual(['Found by Auto-sweep', 'Waiting for approval']);
     expect((row.querySelector('[data-cell=extras] .rx-qtag') as HTMLElement).title).toBe('3 status updates run at once');
     expect(row.getAttribute('data-group')).toBe('pending');
   });
@@ -41,5 +41,15 @@ describe('the meta line of a queued row', () => {
     const css = readFileSync(join(__dirname, '../src/page.css'), 'utf8');
     expect(css).toMatch(/\.rx-row\[data-group=pending\] \[data-cell=extras\]\.rx-ex \{[^}]*flex-wrap: nowrap[^}]*overflow: hidden/);
     expect(css).toMatch(/\.rx-row\[data-group=pending\] \.rx-qtag \{[^}]*text-overflow: ellipsis/);
+  });
+});
+
+// @req FR:reactor/board-page/open.rows.queued.reason
+describe('the reason a queued row is next', () => {
+  it('says your request, or the importance label, as the one reason of the row', async () => {
+    await show(rig([mk(1, 'pending', { queued: { sub: 'review', origin: 'asked', rank: 1 } }), mk(2, 'pending', { queued: { sub: 'review', origin: 'auto' }, flags: ['blocker'] }), mk(3, 'pending', { queued: { sub: 'review', origin: 'asked', rank: 2 } })], { open: { pending: true, 'pending:review': true } } as never));
+    expect(rowOf(1).querySelector('.rx-qreason')).toHaveTextContent('Running next');
+    expect(rowOf(2).querySelector('.rx-qreason')).toHaveTextContent('Release blocker');
+    expect(rowOf(3).querySelector('.rx-qreason')).toHaveTextContent('Next: your request');
   });
 });
