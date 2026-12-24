@@ -28,17 +28,7 @@ const prog = () => [screen.queryByTestId('focus-progress')?.textContent?.replace
 const last = (saves: PageState[]) => saves.at(-1)?.focus;
 afterEach(() => { vi.useRealTimers(); });
 
-// @req FR:reactor/focus/enter.nav
 describe('entry points', () => {
-  it('shows a Focus item in the navigation that selects while Focus is on', async () => {
-    const { user } = await go();
-    const tile = document.querySelector<HTMLElement>('.rx-rail [data-tile][aria-label^="Focus"]')!;
-    expect(tile).toHaveAttribute('aria-pressed', 'false');
-    await user.click(tile);
-    expect(screen.getByRole('region', { name: 'Focus' })).toBeInTheDocument();
-    // @req FR:reactor/focus/enter.nav.on
-    expect(document.querySelector('.rx-rail [data-tile][aria-label^="Focus"]')).toHaveAttribute('aria-pressed', 'true');
-  });
   // @req FR:reactor/focus/enter.tile
   it('starts Focus on every card from the play icon of the Needs me tile', async () => {
     const { user } = await go();

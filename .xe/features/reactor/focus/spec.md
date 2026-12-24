@@ -45,8 +45,6 @@ Project Maintainer needs to start a walkthrough in one step from anywhere on the
   - **FR:enter.button.same** (P2): The menu MUST hide each item whose set equals the set of another item
   - **FR:enter.button.line** (P1): Each menu item MUST say in one short line what it covers
   - **FR:enter.button.hidden** (P2): Page MUST disable the button and say `Nothing waits on you` in its tooltip while the queue is empty
-- **FR:enter.nav** (P1): Page MUST show a `Focus` item in the navigation
-  - **FR:enter.nav.on** (P1): The item MUST select while Focus is on
 - **FR:enter.key** (P1): `f` on the board, with no text field focused, MUST start Focus
   - **FR:enter.key.help** (P1): The cheat sheet MUST list `f`
     > - @req FR:reactor/board-page/keys.help
