@@ -13,7 +13,7 @@ import { runEnv } from '../driver/safety';
 import { plainError } from './errors';
 import { changesPr, hardRule, refusedText } from './guard';
 import { absorb, fromTranscript, targetOf } from './history';
-import type { ChatDeps, ChatError, ChatEvent, ChatMessage, ChatPermission, ChatView, SdkMessage, SdkOptions, SdkQuery } from './types';
+import type { ChatPresence, ChatDeps, ChatError, ChatEvent, ChatMessage, ChatPermission, ChatView, SdkMessage, SdkOptions, SdkQuery } from './types';
 
 export type ChatResult = { ok: true } | { ok: false; status: number; message: string; next?: ChatError['next'] };
 export interface Attachment { mediaType: string; data: string }
@@ -53,6 +53,8 @@ export interface ChatApi {
   /** Opens the session of the chat in Claude Desktop. @req FR:reactor/chat/open.@http.desktop */
   desktop(chatId: string): Promise<ChatResult>;
   view(chatId: string): ChatView | undefined;
+  /** Whether the agent of a PR is working, available to resume, or offline. @req FR:reactor/chat/presence.states */
+  presence(repo: string, prNumber: number): ChatPresence;
   send(chatId: string, input: SendInput): Promise<ChatResult>;
   interrupt(chatId: string): Promise<void>;
   answer(chatId: string, requestId: string, decision: Decision): boolean;
@@ -76,8 +78,10 @@ export function createChat(d: ChatDeps): ChatApi {
       return { ...(typeof s.model === 'string' ? { model: s.model } : {}), ...(typeof s.effortLevel === 'string' ? { effort: s.effortLevel } : {}) };
     } catch { return {}; }
   };
+  const presenceOf = (c: Chat): ChatPresence => (c.turn || c.loop || c.busyBy ? 'working' : c.sessionId ? 'available' : 'offline');
   const viewOf = (c: Chat): ChatView => ({
-    chatId: c.id, kind: c.kind, title: c.kind === 'reactor' ? 'Reactor' : c.kind === 'repo' ? c.repo : `${c.repo}#${c.prNumber}`, ...(c.prNumber !== undefined ? { prNumber: c.prNumber } : {}), repo: c.repo,
+    chatId: c.id, kind: c.kind, title: c.kind === 'reactor' ? 'Tori' : c.kind === 'repo' ? c.repo : `${c.repo}#${c.prNumber}`, ...(c.prNumber !== undefined ? { prNumber: c.prNumber } : {}), repo: c.repo,
+    presence: presenceOf(c),
     state: c.turn || c.loop ? 'turn' : c.error ? 'error' : c.busyBy ? 'busy' : 'idle',
     ...(c.busyBy ? { busyBy: c.busyBy } : {}),
     messages: [...c.messages, ...(c.streaming ? [c.streaming] : [])].map((m) => ({ ...m })),
@@ -121,7 +125,7 @@ export function createChat(d: ChatDeps): ChatApi {
     const known = d.repos?.() ?? [];
     const lines = [
       c.kind === 'reactor'
-        ? 'You are the Reactor chat: the manager session of Reactor, the Catalyst pull request queue. Help the owner manage PRs, catch problems in how Reactor and Catalyst run, and file a feedback issue (gh issue create -R Xerilium/catalyst) for a Catalyst or Reactor problem so execution gets smoother. Every outward write, such as an issue, a comment, or a push, needs the approval of the owner.'
+        ? 'You are Tori, the agent of Reactor, the Catalyst pull request queue. You know Reactor, its state, and every PR it lists, and you are not the agent of one PR. You can read the chat sessions of a PR when the owner asks about one. Help the owner manage PRs, catch problems in how Reactor and Catalyst run, and file a feedback issue (gh issue create -R Xerilium/catalyst) for a Catalyst or Reactor problem so execution gets smoother. Every outward write, such as an issue, a comment, or a push, needs the approval of the owner.'
         : c.kind === 'repo' ? `You are a session in the repo ${c.repo}, started from a Reactor chat. Work in the working folder you were started in.`
         : `You are chatting with the owner about the pull request ${c.key}. Work in the working folder you were started in.`,
       ...(known.length ? [`You may start a session in another repo with the reactor spawn_session tool. Repos Reactor knows: ${known.slice(0, 40).join(', ')}.`] : []),
@@ -314,6 +318,14 @@ export function createChat(d: ChatDeps): ChatApi {
   };
 
   return {
+    presence(repo, prNumber) {
+      const key = `${repo}#${prNumber}`;
+      const have = [...chats.values()].find((x) => x.key.toLowerCase() === key.toLowerCase());
+      if (have) return presenceOf(have);
+      if (d.driver.busyBy(key)) return 'working';
+      const s = d.driver.lastSession(key);
+      return s.sessionId && !s.cloudOnly ? 'available' : 'offline';
+    },
     /** @req FR:reactor/chat/open.@http.open */
     async open(repo, prNumber) {
       const key = `${repo}#${prNumber}`;

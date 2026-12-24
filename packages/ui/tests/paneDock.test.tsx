@@ -421,27 +421,49 @@ describe('pane layers of the app', () => {
 });
 
 describe('the Chat tab', () => {
+  const mkHost = (command: ReturnType<typeof vi.fn>) => ({ pane: { command, onState: () => () => undefined }, open: () => undefined } as unknown as QueueHost);
+  function Page({ host, want, enabled = true, url = URL1 }: { host: QueueHost; want?: { n: number; key: string } | null; enabled?: boolean; url?: string }) {
+    const p = usePane({ host, saved: { open: true, url }, save: () => undefined, ready: true, rows: [], chat: { enabled, want, render: (key, close) => <section aria-label={`Chat of ${key}`}><button type="button" onClick={close}>Close chat</button></section> } });
+    return p.wrap(<div>board</div>);
+  }
   /** @req FR:reactor/chat/tab.pane @req FR:reactor/chat/tab.pane.keep */
-  it('shows the chat as a tab beside PR and Server, hides the native view while it shows, and returns to the PR on the PR tab', async () => {
+  it('always offers PR and Chat tabs, starts on PR, and shows the agent of the pane PR only when the owner asks', async () => {
     const user = userEvent.setup();
     const command = vi.fn();
-    const host = { pane: { command, onState: () => () => undefined }, open: () => undefined } as unknown as QueueHost;
-    function Page({ chat }: { chat: boolean }) {
-      const p = usePane({ host, saved: { open: true, url: URL1 }, save: () => undefined, ready: true, rows: [], chat: chat ? <section aria-label="The chat">hello</section> : undefined });
-      return p.wrap(<div>board</div>);
-    }
-    const { rerender } = render(<Page chat={false} />);
-    expect(screen.queryByRole('tab', { name: 'Chat' })).toBeNull();
-    rerender(<Page chat />);
-    expect(await screen.findByRole('region', { name: 'The chat' })).toBeInTheDocument();
+    render(<Page host={mkHost(command)} />);
+    const tabs = await screen.findAllByRole('tab');
+    expect(tabs.map((x) => x.textContent)).toEqual(['PR', 'Chat']);
+    expect(screen.getByRole('tab', { name: 'PR' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByRole('region', { name: /Chat of/ })).toBeNull();
+    await user.click(screen.getByRole('tab', { name: 'Chat' }));
+    expect(await screen.findByRole('region', { name: 'Chat of acme/app#1' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Chat' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByText('board')).toBeInTheDocument();
     await waitFor(() => expect(command).toHaveBeenLastCalledWith({ type: 'bounds', bounds: null }));
     await user.click(screen.getByRole('tab', { name: 'PR' }));
-    expect(screen.queryByRole('region', { name: 'The chat' })).toBeNull();
+    expect(screen.queryByRole('region', { name: /Chat of/ })).toBeNull();
     expect(command).toHaveBeenCalledWith({ type: 'tab', tab: 'pr' });
-    expect(screen.getByRole('tab', { name: 'Chat' })).toHaveAttribute('aria-selected', 'false');
-    rerender(<Page chat={false} />);
+  });
+  /** @req FR:reactor/chat/tab.pane */
+  it('switches to Chat when something asks for it, and Close returns to the PR tab', async () => {
+    const user = userEvent.setup();
+    const command = vi.fn();
+    const host = mkHost(command);
+    const { rerender } = render(<Page host={host} />);
+    rerender(<Page host={host} want={{ n: 1, key: 'acme/app#1' }} />);
+    expect(await screen.findByRole('region', { name: 'Chat of acme/app#1' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Close chat' }));
+    expect(screen.queryByRole('region', { name: /Chat of/ })).toBeNull();
+    expect(screen.getByRole('tab', { name: 'PR' })).toHaveAttribute('aria-selected', 'true');
+  });
+  /** @req FR:reactor/chat/tab.pane */
+  it('shows no Chat tab when the host has no chat or the page is not a PR', async () => {
+    render(<Page host={mkHost(vi.fn())} enabled={false} />);
+    await waitFor(() => expect(screen.getByTestId('pane-dock')).toBeInTheDocument());
+    expect(screen.queryByRole('tab', { name: 'Chat' })).toBeNull();
+    cleanup();
+    render(<Page host={mkHost(vi.fn())} url="https://example.com/x" />);
+    await waitFor(() => expect(screen.getByTestId('pane-dock')).toBeInTheDocument());
     expect(screen.queryByRole('tab', { name: 'Chat' })).toBeNull();
   });
 });

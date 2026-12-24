@@ -51,8 +51,8 @@ interface PaneInput {
   onAct?: (row: QueueRow, kind: string) => void;
   /** The detail and the action menu of a listed PR, for the strip under the toolbar. A PR that is not listed has no strip. */
   strip?: (row: QueueRow) => StripData;
-  /** The chat shown as a Chat tab beside the PR and Server tabs; absent when no chat is open. @req FR:reactor/chat/tab.pane */
-  chat?: ReactNode;
+  /** The agent chat of the PR in the pane, as a Chat tab beside PR and Server. The pane shows the PR tab until a `want` asks for Chat or the owner picks the tab. @req FR:reactor/chat/tab.pane */
+  chat?: { enabled: boolean; want?: { n: number; key: string } | null; render: (prKey: string, close: () => void) => ReactNode };
 }
 
 /** What the strip shows for a row: the host's own saved state and menu props, so the strip and the row share one menu. */
@@ -90,12 +90,15 @@ export function usePane({ host, saved, save, ready, rows, next, reserve = 0, hid
   const [dismissed, setDismissed] = useState('');
   // The Chat tab shows while a chat is open; the PR page stays loaded in the shell, hidden. @req FR:reactor/chat/tab.pane.keep
   const [chatTab, setChatTab] = useState(false);
-  const hasChat = !!chat;
+  /** The PR whose agent the Chat tab shows: the PR of a request, then the PR the pane goes to. */
+  const [chatFor, setChatFor] = useState<string | null>(null);
+  const want = chat?.want;
   useEffect(() => {
-    setChatTab(hasChat);
-    if (hasChat && pane && !savedRef.current.open) saveRef.current({ ...savedRef.current, open: true });
-  }, [hasChat, pane]);
-  const chatOn = hasChat && chatTab;
+    if (!want) return;
+    setChatFor(want.key);
+    setChatTab(true);
+    if (pane && !savedRef.current.open) saveRef.current({ ...savedRef.current, open: true });
+  }, [want?.n, pane]); // eslint-disable-line react-hooks/exhaustive-deps
   const slot = useRef<HTMLDivElement>(null);
   const savedRef = useRef(saved);
   savedRef.current = saved;
@@ -104,6 +107,10 @@ export function usePane({ host, saved, save, ready, rows, next, reserve = 0, hid
   const url = state.url || saved.url || '';
   // The PR of the pane on either tab, so the header and the marked row keep naming it; the state holds the address of the tab shown. @req FR:reactor/app/pane.server.bar
   const prAddress = state.prUrl || url;
+  const pkey = prKeyOf(prAddress);
+  useEffect(() => { if (pkey) setChatFor(pkey); }, [pkey]);
+  const hasChat = !!chat?.enabled && !!(pkey ?? chatFor);
+  const chatOn = hasChat && chatTab && !!chatFor;
   const layout = paneLayout(win, saved.width, reserve);
   // A 404 swaps the view for the sign-in state, so no bare GitHub error page shows. @req FR:reactor/app/pane.notice.signin
   const missing = state.notice?.kind === 'hidden' || (state.notice?.kind === 'signin' && !!state.notice.missing);
@@ -206,13 +213,13 @@ export function usePane({ host, saved, save, ready, rows, next, reserve = 0, hid
   const current = rows.find((r) => r.url === prAddress) ?? rows.find((r) => prKeyOf(r.url) === prKeyOf(prAddress));
   const stateKind = state.notice;
   /** The dock is built in `wrap`, where the page has its strip data. */
-  const pickTab = (k: PaneTab) => { if (k === 'chat') { setChatTab(true); return; } setChatTab(false); pane?.command({ type: 'tab', tab: k }); };
+  const pickTab = (k: PaneTab) => { if (k === 'chat') { setChatFor((c) => pkey ?? c); setChatTab(true); return; } setChatTab(false); pane?.command({ type: 'tab', tab: k }); };
   const mkDock = (strip?: PaneInput['strip']) => chatOn ? (
     <>
       <aside className="rx-dock" data-testid="pane-dock" data-mode={layout.mode} style={{ width: layout.width }}>
         <Divider win={win} reserve={reserve} width={layout.width} onWidth={(w) => patch({ width: w })} />
         <div className="rx-tb rx-chattabs"><PrimaryToggle label={S.paneTabs} role="tablist" className="rx-pvtabs" value="chat" onPick={pickTab} items={tabItems(!!state.tabs, true)} /></div>
-        {chat}
+        {chat?.render(chatFor!, () => setChatTab(false))}
       </aside>
     </>
   ) : pane && open ? (

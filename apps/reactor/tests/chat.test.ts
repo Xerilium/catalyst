@@ -376,18 +376,38 @@ describe('work of a chat turn', () => {
   });
 });
 
+describe('agent presence', () => {
+  // @req FR:reactor/chat/presence.states
+  it('is offline with no session, available with a session to resume, and working while a turn goes', async () => {
+    const off = rig();
+    expect(off.chat.presence('acme/app', 7)).toBe('offline');
+    const on = rig({ last: { sessionId: 's1', cwd: '/w/app', runId: 'r1' }, exists: true, transcript: { s1: [{ type: 'user', uuid: 'u', session_id: 's1', message: { content: 'hi' } }] } });
+    expect(on.chat.presence('acme/app', 7)).toBe('available');
+    const x = await on.chat.open('acme/app', 7);
+    if (!x.ok) throw new Error(x.message);
+    expect(x.view.presence).toBe('available');
+    const busy = rig({ busy: { runId: 'r9', action: 'Review' } });
+    expect(busy.chat.presence('acme/app', 7)).toBe('working');
+  });
+  // @req FR:reactor/chat/presence.states
+  it('is available for a PR whose last run was local, and offline for a cloud run', () => {
+    expect(rig({ last: { sessionId: 's2', cwd: '/w', cloudOnly: true } }).chat.presence('acme/app', 7)).toBe('offline');
+  });
+});
+
 describe('kinds of chat', () => {
   // @req FR:reactor/chat/kinds.reactor
   it('opens the Reactor chat in the Reactor folder, resumes its own session, and tells it to manage PRs and file feedback', async () => {
     const r = rig({ reactorLast: { sessionId: 'mgr-1', cwd: '/home/.xe/reactor' }, transcript: { 'mgr-1': [{ type: 'user', uuid: 'u', session_id: 'mgr-1', message: { content: 'status?' } }] } });
     const x = await r.chat.openReactor();
     if (!x.ok) throw new Error(x.message);
-    expect(x.view).toMatchObject({ kind: 'reactor', title: 'Reactor' });
+    expect(x.view).toMatchObject({ kind: 'reactor', title: 'Tori' });
     expect(x.view.messages).toHaveLength(1);
     await r.chat.send(x.view.chatId, { text: 'what is stuck?' });
     await vi.waitFor(() => expect(r.calls).toHaveLength(1));
     expect(r.calls[0]!.o).toMatchObject({ resume: 'mgr-1', cwd: '/home/.xe/reactor' });
-    expect(r.calls[0]!.o.appendSystemPrompt).toMatch(/manage PRs[\s\S]*feedback issue[\s\S]*Xerilium\/catalyst/);
+    expect(r.calls[0]!.o.appendSystemPrompt).toMatch(/You are Tori[\s\S]*manage PRs[\s\S]*feedback issue[\s\S]*Xerilium\/catalyst/);
+    expect(r.calls[0]!.o.appendSystemPrompt).toMatch(/chat sessions? of a PR/);
     expect(r.driver.begun).toEqual(['reactor']);
     expect((await r.chat.openReactor()) as never).toMatchObject({ view: { chatId: x.view.chatId } });
   });

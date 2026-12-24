@@ -4,7 +4,7 @@
 import type { ActResult, ActionKind, Banner, PageState, PollView, RefreshResult, SavedActions } from '@xerilium/catalyst-queue/schema';
 import type { FocusCommand } from '@xerilium/catalyst-queue/focus';
 import { detectPlatform, type AccountView, type AutopilotView, type CatalystPr, type UpgradeCheck, type CatalystView, type RepoCatalyst, type PmView, type CloudSetupEvent, type CloudSetupState, type CloudView, type CommandsView, type DriverView, type RepoCloudCheck, type Preflight, type Run, type Usage, type Verification, type OpenOptions, type PaneCommand, type PaneEvent, type PaneHost, type Platform, type PolicyView, type QueueHost, type SetupId, type SetupOptionId, type SetupView, type ShellCommand } from '@xerilium/catalyst-ui';
-import { ChatFail, type ChatEvent, type ChatNext, type ChatView } from '@xerilium/catalyst-ui';
+import { ChatFail, type ChatEvent, type ChatNext, type ChatPresence, type ChatView } from '@xerilium/catalyst-ui';
 import { CATALYST_VERSION } from '../version';
 import { createKeyQueue, createStreams } from './streams';
 
@@ -150,6 +150,7 @@ export function httpHost(): ReactorHost {
     /** The in-app chat with the agent of a PR. @req FR:reactor/chat/open.@http */
     chat: {
       async open(repo, prNumber) { return (await chatCall('/api/chat', { repo, prNumber })) as ChatView; },
+      async presence(repo, prNumber) { const res = await fetch(`/api/chat/presence?repo=${encodeURIComponent(repo)}&pr=${prNumber}`); if (!res.ok) return 'offline'; return ((await res.json()) as { presence: ChatPresence }).presence; },
       async openReactor() { return (await chatCall('/api/chat', { reactor: true })) as ChatView; },
       async attach(id) { const res = await fetch(`/api/chat/${id}`); if (!res.ok) await fail(res); return (await res.json()) as ChatView; },
       async desktop(id) { await chatCall(`/api/chat/${id}/desktop`, {}); },

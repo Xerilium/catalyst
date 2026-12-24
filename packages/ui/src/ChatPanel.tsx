@@ -7,13 +7,14 @@
  * @req FR:reactor/chat/composer.box
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { Add16Regular, ArrowUp16Regular, Button, Dismiss16Regular, Menu, MenuDivider, MenuItem, MenuItemCheckbox, MenuList, MenuPopover, MenuTrigger, Open24Regular, Select, Spinner, Stop16Filled } from './genesis';
+import { Add16Regular, ArrowUp16Regular, Button, Chat16Regular, Dismiss16Regular, Menu, MenuDivider, MenuItem, MenuItemCheckbox, MenuList, MenuPopover, MenuTrigger, Open24Regular, Spinner, Stop16Filled } from './genesis';
 import { Callout, CalloutAction } from './callout';
 import { ChatFail, type ChatHost, type ChatMessage, type ChatNext, type ChatSender, type ChatView } from './chat';
 import { Markdown } from './markdown';
 import { EFFORTS, MODELS, plain, wordsOf } from './models';
 import type { Open } from './links';
-import { Sender } from './senders';
+import { AgentPresence } from './AgentPresence';
+import { Sender, Thinking } from './senders';
 import { S, t } from './strings';
 import { DecisionPanel, DecisionsProvider } from './decisionPanel';
 import { permAnswer, permSet } from './actionSets';
@@ -31,19 +32,19 @@ const SHOWN = 4;
 
 /** What a chat is about: a PR, Reactor itself, or a chat that is open already. */
 export type ChatTarget = { kind: 'pr'; repo: string; prNumber: number } | { kind: 'reactor' } | { kind: 'chat'; chatId: string; title: string };
-export interface ChatPanelProps { host: ChatHost; target: ChatTarget; title: string; open: Open; onClose: () => void; onMonitoring?: () => void; /** Text the composer starts with; the owner sends it. */ draft?: string }
+export interface ChatPanelProps { host: ChatHost; target: ChatTarget; title: string; open: Open; onClose: () => void; onMonitoring?: () => void; /** Opens Tori with a draft that names this chat. @req FR:reactor/chat/tori.about */ onAskTori?: (draft: string) => void; /** Text the composer starts with; the owner sends it. */ draft?: string }
 
 const lineCount = (s: string) => s.split('\n').length;
 /** Whether a message folds, and the text its folded state shows. */
 const folds = (m: ChatMessage): boolean => m.role === 'tool' ? !!m.result : (m.role === 'owner' && !!m.from && m.from !== 'owner' ? lineCount(m.text) > SHOWN : lineCount(m.text) > LONG);
 
 /** One message of the feed. @req FR:reactor/chat/read.collapse @req FR:reactor/chat/who.automation */
-function Message({ m, open, index, size, tab, expanded, onToggle, onFocus }: { m: ChatMessage & { queued?: boolean }; open: Open; index: number; size: number; tab: boolean; expanded: boolean; onToggle: () => void; onFocus: () => void }) {
+function Message({ m, open, index, size, tab, expanded, onToggle, onFocus, agent }: { /** Who the agent is: Tori in the Reactor chat, Claude in a chat of a PR. */ agent: ChatSender; m: ChatMessage & { queued?: boolean }; open: Open; index: number; size: number; tab: boolean; expanded: boolean; onToggle: () => void; onFocus: () => void }) {
   const canFold = folds(m);
   const from: ChatSender = m.role === 'owner' ? m.from ?? 'owner' : 'agent';
   const text = canFold && !expanded && m.role !== 'tool' ? m.text.split('\n').slice(0, SHOWN).join('\n') : m.text;
   return (
-    <article className="rx-chatmsg" data-role={m.role} data-from={from} data-streaming={m.streaming || undefined} data-queued={m.queued || undefined} tabIndex={tab ? 0 : -1}
+    <article className="rx-chatmsg" data-role={m.role} data-from={from} data-look={m.role === 'owner' ? (from === 'owner' ? 'me' : 'automation') : m.role === 'agent' ? 'agent' : 'tool'} data-streaming={m.streaming || undefined} data-queued={m.queued || undefined} tabIndex={tab ? 0 : -1}
       aria-posinset={index + 1} aria-setsize={size} aria-expanded={canFold ? expanded : undefined} data-id={m.id} onFocus={onFocus}>
       {m.role === 'tool' ? (
         <>
@@ -52,7 +53,7 @@ function Message({ m, open, index, size, tab, expanded, onToggle, onFocus }: { m
         </>
       ) : (
         <>
-          {m.role === 'owner' ? <Sender from={from} /> : <span className="rx-m">{S.chatAgent}</span>}
+          {m.role === 'owner' ? <Sender from={from} /> : <Sender from={agent} name={agent === 'reactor' ? S.chatTori : undefined} />}
           {m.queued && <span className="rx-m"> {S.chatQueued}</span>}
           {m.role === 'agent' ? <Markdown text={text} open={open} rich /> : <p>{text}</p>}
           {canFold && <Button size="small" appearance="transparent" className="rx-chatmore" onClick={onToggle}>{expanded ? S.chatShowLess : S.chatShowMore}</Button>}
@@ -62,7 +63,7 @@ function Message({ m, open, index, size, tab, expanded, onToggle, onFocus }: { m
   );
 }
 
-export function ChatPanel({ host, target, title: first, open, onClose, onMonitoring, draft }: ChatPanelProps) {
+export function ChatPanel({ host, target, title: first, open, onClose, onMonitoring, onAskTori, draft }: ChatPanelProps) {
   // A chat opens from a PR or Reactor; a session it started opens on top, and Back returns. @req FR:reactor/chat/kinds.spawn.link
   const [stack, setStack] = useState<{ target: ChatTarget; title: string }[]>([{ target, title: first }]);
   const here = stack[stack.length - 1]!;
@@ -185,11 +186,14 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
   };
   const setting = (p: { model?: string; effort?: string; plan?: boolean }) => view && void host.settings(view.chatId, p).then((v) => setView((c) => (c ? { ...c, ...v, messages: c.messages } : v))).catch(() => undefined);
 
+  const heading = here.target.kind === 'reactor' ? S.chatReactor : t('chatTitle', { ref: title });
   return (
-    <section className="rx-chat" aria-label={t('chatTitle', { ref: title })}>
+    <section className="rx-chat" data-agent={view?.kind === 'reactor' ? 'tori' : undefined} aria-label={heading}>
       <div className="rx-chathead">
         {stack.length > 1 && <Button size="small" appearance="subtle" onClick={() => setStack((x) => x.slice(0, -1))}>{S.chatBack}</Button>}
-        <h2 className="rx-chattitle">{t('chatTitle', { ref: title })}</h2>
+        <h2 className="rx-chattitle">{heading}</h2>
+        {view?.presence && <AgentPresence state={view.presence} />}
+        {onAskTori && view && view.kind !== 'reactor' && <Button size="small" appearance="subtle" icon={<Chat16Regular />} aria-label={S.chatAskTori} title={S.chatAskTori} onClick={() => onAskTori(t('chatAskToriDraft', { ref: title }))} />}
         <Button size="small" appearance="subtle" icon={<Open24Regular />} aria-label={S.chatDesktop} title={S.chatDesktop} disabled={!view?.canDesktop}
           onClick={() => { if (view) host.desktop(view.chatId).catch((e: unknown) => setFail({ text: e instanceof Error ? e.message : S.chatDesktopFail })); }} />
         <Button size="small" appearance="subtle" icon={<Dismiss16Regular />} aria-label={S.chatClose} title={S.chatClose} onClick={onClose} />
@@ -202,7 +206,7 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
       <div className="rx-chatlogw">
         <div className="rx-chatlog" role="feed" aria-label={S.chatLog} aria-live="polite" aria-busy={turn || undefined} ref={feed} onScroll={onScroll} onKeyDown={onFeedKey}>
           {items.map((m, i) => (
-            <Message key={m.id} m={m} open={open} index={i} size={items.length} tab={m.id === rove} expanded={!!folded[m.id]} onToggle={() => setFolded((f) => ({ ...f, [m.id]: !f[m.id] }))} onFocus={() => setCur(m.id)} />
+            <Message key={m.id} agent={view?.kind === 'reactor' ? 'reactor' : 'claude'} m={m} open={open} index={i} size={items.length} tab={m.id === rove} expanded={!!folded[m.id]} onToggle={() => setFolded((f) => ({ ...f, [m.id]: !f[m.id] }))} onFocus={() => setCur(m.id)} />
           ))}
         </div>
         {!atEnd && <Button size="small" appearance="primary" className="rx-chatjump" icon={<ArrowUp16Regular style={{ transform: 'rotate(180deg)' }} />} onClick={jump}>{S.chatJump}</Button>}
@@ -215,7 +219,7 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
           </DecisionsProvider>
         </div>
       ))}
-      {turn && !view?.pending.length && <Spinner size="tiny" label={S.chatWorking} />}
+      {turn && !view?.pending.length && <Thinking />}
       {busy && <Callout tone="warn"><span className="rx-sbt">{t('chatRunning', { action: view?.busyBy?.action ?? '' })}</span></Callout>}
       {shown && <Callout tone="critical"><span className="rx-sbt">{shown.text}</span>{shown.next && <CalloutAction onClick={() => next(shown.next!)}>{shown.next}</CalloutAction>}</Callout>}
       {hints.length > 0 && <ul className="rx-chathints" aria-label={S.chatCommands}>{hints.map((c) => <li key={c}><Button size="small" appearance="subtle" onClick={() => setText(`/${c} `)}>{`/${c}`}</Button></li>)}</ul>}
@@ -242,14 +246,14 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
           <input ref={pick} type="file" multiple hidden aria-label={S.chatAddFiles} onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} />
           <input ref={dir} type="file" hidden aria-label={S.chatAddFolder} {...{ webkitdirectory: '' }} onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} />
           <span className="rx-composerfill" />
-          <Select size="small" className="rx-composersel" aria-label={S.chatModel} value={view?.model ?? ''} disabled={!view} onChange={(_, d) => setting({ model: d.value })}>
+          <select className="rx-composersel" aria-label={S.chatModel} value={view?.model ?? ''} disabled={!view} onChange={(e) => setting({ model: e.target.value })}>
             <option value="">{view?.defaultModel ? t('chatDefaultOf', { value: wordsOf(MODELS, view.defaultModel) }) : S.chatModelDefault}</option>
             {MODELS.map(([v, k]) => <option key={v} value={v}>{plain(S[k])}</option>)}
-          </Select>
-          <Select size="small" className="rx-composersel" aria-label={S.chatEffort} value={view?.effort ?? ''} disabled={!view} onChange={(_, d) => setting({ effort: d.value })}>
+          </select>
+          <select className="rx-composersel" aria-label={S.chatEffort} value={view?.effort ?? ''} disabled={!view} onChange={(e) => setting({ effort: e.target.value })}>
             <option value="">{view?.defaultEffort ? t('chatDefaultOf', { value: wordsOf(EFFORTS, view.defaultEffort) }) : S.chatEffortDefault}</option>
             {EFFORTS.map(([v, k]) => <option key={v} value={v}>{plain(S[k])}</option>)}
-          </Select>
+          </select>
           {turn && <Button size="small" shape="circular" appearance="subtle" icon={<Stop16Filled aria-hidden />} aria-label={S.chatStop} title={S.chatStop} onClick={() => view && void host.interrupt(view.chatId)} />}
           <Button size="small" shape="circular" appearance="primary" className="rx-composersend" icon={<ArrowUp16Regular />} aria-label={busy ? S.chatStopRunSend : S.chatSend} title={busy ? S.chatStopRunSend : S.chatSend} disabled={!can || (busy && !text.trim())} onClick={() => void send(busy)} />
         </div>

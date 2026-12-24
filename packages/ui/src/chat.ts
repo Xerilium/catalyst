@@ -7,12 +7,16 @@ export type ChatNext = 'Try again' | 'Sign in to Claude Code' | 'Wait for the ru
 /** Who wrote a message: the owner, Reactor, Catalyst, an AI by name, or another agent. @req FR:reactor/chat/who.agents */
 export type ChatSender = 'owner' | 'reactor' | 'catalyst' | 'claude' | 'gemini' | 'copilot' | 'codex' | 'agent';
 
+/** Whether the agent of a PR is working, available to resume, or offline. @req FR:reactor/chat/presence.states */
+export type ChatPresence = 'working' | 'available' | 'offline';
+
 export interface ChatMessage { id: string; role: 'owner' | 'agent' | 'tool'; /** Who wrote an owner-side message; the owner when absent. */ from?: ChatSender; text: string; tool?: { name: string; target?: string }; result?: string; failed?: boolean; streaming?: boolean }
 export interface ChatPermission { id: string; tool: string; target?: string }
 
 export interface ChatView {
   chatId: string; kind: 'pr' | 'reactor' | 'repo'; title: string; prNumber?: number; repo: string;
   state: 'idle' | 'busy' | 'turn' | 'error';
+  presence: ChatPresence;
   busyBy?: { runId: string; action: string };
   messages: ChatMessage[]; pending: ChatPermission[]; queued: string[];
   model?: string; effort?: string; plan: boolean; commands: string[];
@@ -29,6 +33,8 @@ export class ChatFail extends Error { constructor(message: string, readonly next
 
 export interface ChatHost {
   open(repo: string, prNumber: number): Promise<ChatView>;
+  /** The state of the agent of a PR, with no chat opened. @req FR:reactor/chat/presence.states.http */
+  presence?(repo: string, prNumber: number): Promise<ChatPresence>;
   /** The Reactor chat, which keeps one session of its own. @req FR:reactor/chat/kinds.reactor */
   openReactor(): Promise<ChatView>;
   /** A chat that is open already, such as a session a chat started. @req FR:reactor/chat/open.@http.view */

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createChatRoutes } from '../src/host/chat/routes';
 import type { ChatView } from '../src/host/chat/types';
 
-const view = (o: Partial<ChatView> = {}): ChatView => ({ chatId: 'c1', kind: 'pr', title: 'acme/app#7', prNumber: 7, repo: 'acme/app', state: 'idle', messages: [], pending: [], queued: [], plan: false, commands: [], spawned: [], canDesktop: false, ...o });
+const view = (o: Partial<ChatView> = {}): ChatView => ({ chatId: 'c1', kind: 'pr', title: 'acme/app#7', prNumber: 7, repo: 'acme/app', state: 'idle', messages: [], pending: [], queued: [], plan: false, commands: [], spawned: [], canDesktop: false, presence: 'offline', ...o });
 let server: Server | undefined;
 afterEach(() => { server?.close(); server = undefined; });
 
@@ -61,6 +61,14 @@ describe('chat routes', () => {
     const no = await post('/api/chat/c2/desktop', {});
     expect(no.status).toBe(409);
     expect((await fetch(`${base}/api/chat/c1/desktop`)).status).toBe(405);
+  });
+  // @req FR:reactor/chat/presence.states.http
+  it('answers the state of a PR agent without opening a chat', async () => {
+    const chat = { presence: vi.fn((repo: string, n: number) => (repo === 'acme/app' && n === 7 ? 'available' : 'offline')) };
+    const { base } = await start(chat);
+    expect(await (await fetch(`${base}/api/chat/presence?repo=acme/app&pr=7`)).json()).toEqual({ presence: 'available' });
+    expect(await (await fetch(`${base}/api/chat/presence?repo=acme/app&pr=8`)).json()).toEqual({ presence: 'offline' });
+    expect((await fetch(`${base}/api/chat/presence?repo=bad&pr=x`)).status).toBe(400);
   });
   // @req FR:reactor/chat/open.@http.stream
   // @req NFR:reactor/chat/local

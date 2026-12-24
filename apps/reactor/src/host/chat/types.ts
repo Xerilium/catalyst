@@ -7,6 +7,9 @@ import type { ChatSeam } from '../driver/types';
 export type ChatState = 'idle' | 'busy' | 'turn' | 'error';
 export type ChatNext = 'Try again' | 'Sign in to Claude Code' | 'Wait for the run' | 'Open monitoring';
 
+/** Whether the agent of a PR is working, available to resume, or offline. @req FR:reactor/chat/presence.states */
+export type ChatPresence = 'working' | 'available' | 'offline';
+
 /** Who wrote a message the owner side shows: the owner, Reactor, Catalyst, an AI by name, or another agent. @req FR:reactor/chat/who.agents */
 export type ChatSender = 'owner' | 'reactor' | 'catalyst' | 'claude' | 'gemini' | 'copilot' | 'codex' | 'agent';
 
@@ -52,6 +55,7 @@ export interface ChatView {
   spawned: { chatId: string; repo: string }[];
   /** True when the session can open in Claude Desktop. */
   canDesktop: boolean;
+  presence: ChatPresence;
   /** The model and the effort used when the chat sets none. */
   defaultModel?: string;
   defaultEffort?: string;

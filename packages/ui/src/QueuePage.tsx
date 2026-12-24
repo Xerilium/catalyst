@@ -23,6 +23,7 @@ import { gateOf } from './capacity';
 import { STALE_MS, TopBar } from './topbar';
 import { HandOffDialog } from './HandOff';
 import { ChatPanel } from './ChatPanel';
+import { AgentTalk } from './AgentPresence';
 import { DecisionsProvider } from './decisionPanel';
 import { InterviewContext, type InterviewItem } from './interview';
 import { isNeedsMe } from '@xerilium/catalyst-queue/schema';
@@ -250,10 +251,11 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   // The row whose hand-off picker is open. @req FR:reactor/board-page/act.handoff
   const [handOff, setHandOff] = useState<QueueRow | null>(null);
   /** The PR whose chat is open. @req FR:reactor/board-page/act.chat */
-  const [chatRow, setChatRow] = useState<QueueRow | null>(null);
+  const [chatWant, setChatWant] = useState<{ n: number; key: string } | null>(null);
   const [chatDraft, setChatDraft] = useState<string | undefined>();
   /** The Reactor chat, which is not on a PR. @req FR:reactor/chat/kinds.reactor */
-  const [chatTarget, setChatTarget] = useState<'reactor' | null>(null);
+  const [toriOpen, setToriOpen] = useState(false);
+  const [toriDraft, setToriDraft] = useState<string | undefined>();
   const refOf = (r: QueueRow) => `${repoName(r.repo)} ${r.number}`;
   const draftTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const wroteDefaults = useRef(false);
@@ -459,13 +461,22 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const nextRow = groups[0]?.rows[0];
   // The chat is a tab of the pane, and its links open through the page's own opener. @req FR:reactor/chat/tab.pane
   const openLink = useRef<Open>(() => undefined);
-  const chat = (chatRow || chatTarget) && host.chat ? (
-    <ChatPanel key={chatRow ? rowKey(chatRow) : 'reactor'} host={host.chat} target={chatRow ? { kind: 'pr', repo: chatRow.repo, prNumber: chatRow.number } : { kind: 'reactor' }} title={chatRow ? refOf(chatRow) : S.chatReactor} open={(u, o) => openLink.current(u, o)}
-      onClose={() => { setChatRow(null); setChatTarget(null); setChatDraft(undefined); }} {...(chatDraft ? { draft: chatDraft } : {})} {...(openMonitoring ? { onMonitoring: () => { setChatRow(null); setChatTarget(null); openMonitoring(); } } : {})} />
-  ) : undefined;
-  const pane = usePane({ chat, host, saved: ps.pane ?? {}, save: savePane, ready: !loading, rows: rowsNow, next: nextRow, hidden: settingsOpen || monitoringOpen, reserve: rail.shown && railOn ? rail.width : 0, onSites: openSettings, icons, onFilter: (repos) => patch({ repos }), onAct: (r, k) => void act(r, k as ActionKind) });
+  /** The agent chat of the PR in the pane is a tab; Tori has a panel of her own. @req FR:reactor/chat/tab.pane @req FR:reactor/chat/tori.panel */
+  const paneChat = {
+    enabled: !!host.chat, want: chatWant,
+    render: (key: string, close: () => void) => {
+      const m = /^(.+)#(\d+)$/.exec(key);
+      if (!host.chat || !m) return null;
+      const row = all.find((x) => `${x.repo}#${x.number}`.toLowerCase() === key.toLowerCase());
+      return <ChatPanel key={key} host={host.chat} target={{ kind: 'pr', repo: m[1]!, prNumber: Number(m[2]) }} title={row ? refOf(row) : key} open={(u, o) => openLink.current(u, o)}
+        onClose={() => { close(); setChatDraft(undefined); }} onAskTori={(d) => { setToriDraft(d); setToriOpen(true); }} {...(chatDraft ? { draft: chatDraft } : {})} {...(openMonitoring ? { onMonitoring: () => { close(); openMonitoring(); } } : {})} />;
+    },
+  };
+  const pane = usePane({ chat: paneChat, host, saved: ps.pane ?? {}, save: savePane, ready: !loading, rows: rowsNow, next: nextRow, hidden: settingsOpen || monitoringOpen, reserve: rail.shown && railOn ? rail.width : 0, onSites: openSettings, icons, onFilter: (repos) => patch({ repos }), onAct: (r, k) => void act(r, k as ActionKind) });
 
   /** A plain click loads the PR; the page keeps the number so a later update shows. @req FR:reactor/board-page/read.viewed.keep */
+  /** Opens the PR in the pane and asks for its Chat tab. @req FR:reactor/chat/tab.pane */
+  const requestChat = (r: QueueRow) => { setChatWant((p) => ({ n: (p?.n ?? 0) + 1, key: `${r.repo}#${r.number}` })); pane.openUrl(r.url); };
   const open: Open = (url, o) => {
     pane.openUrl(url, o);
     const row = !o?.external && rowsNow.find((r) => r.url === url);
@@ -739,7 +750,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const filtered = needsMe || sel.repos.length > 0 || sel.milestones.length > 0;
 
   /** The action menu props of a row, shared by the row and the pane strip. */
-  const selectOf = (r: QueueRow, key: string): SelectProps => ({ kind: saved.actions[key]?.kind, labels: r.labelActions, flags: r.detail?.flags, busy: busy[key] ?? intents[key] ?? r.intents?.find((i) => i.status !== 'failed')?.kind as ActionKind | undefined, hasComment: saved.comments[key] !== undefined, open: menuKey === key, onOpen: (o) => setMenuKey(o ? key : null), onPick: (x) => pick(r, x), ...(host.chat ? { chat: () => setChatRow(r) } : {}) });
+  const selectOf = (r: QueueRow, key: string): SelectProps => ({ kind: saved.actions[key]?.kind, labels: r.labelActions, flags: r.detail?.flags, busy: busy[key] ?? intents[key] ?? r.intents?.find((i) => i.status !== 'failed')?.kind as ActionKind | undefined, hasComment: saved.comments[key] !== undefined, open: menuKey === key, onOpen: (o) => setMenuKey(o ? key : null), onPick: (x) => pick(r, x), ...(host.chat ? { chat: () => requestChat(r) } : {}) });
   const stripOf = (r: QueueRow): StripData => ({ now: now(), saved: savedFor(rowKey(r), r), select: host.setAction ? selectOf(r, rowKey(r)) : undefined, open });
 
   /**
@@ -748,12 +759,15 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
    * @req FR:reactor/board-page/look.fill
    */
   /** The draft the owner sends in the chat, from the decision panel. @req FR:reactor/decisions/panel.discuss */
-  const discuss = host.chat ? (key: string, draft: string) => { const r = all.find((x) => `${x.repo}#${x.number}`.toLowerCase() === key.toLowerCase()); if (r) { setChatDraft(draft); setChatRow(r); } } : undefined;
+  const discuss = host.chat ? (key: string, draft: string) => { const r = all.find((x) => `${x.repo}#${x.number}`.toLowerCase() === key.toLowerCase()); if (r) { setChatDraft(draft); requestChat(r); } } : undefined;
   const frame = (body: ReactNode, top: ReactNode, side?: ReactNode) => <DecisionsProvider act={actSet} post={(p, b) => host.post ? host.post(p, b) : Promise.resolve({})} {...(discuss ? { discuss } : {})} onChange={() => void load()}><InterviewContext.Provider value={{ start: startInterview, has: (k) => boardRows.some((r) => keyOf(r).toLowerCase() === k.toLowerCase() && askOpen(r)) }}><FollowupsContext.Provider value={followups}><ReportContext.Provider value={report}>{pane.wrap(
     <div className="rx-page" data-platform={platform}>
       <BoardColumn.Provider value={column}><AiGateContext.Provider value={aiGate}><ParkedContext.Provider value={parked}><div className="rx-bd">{body}</div></ParkedContext.Provider></AiGateContext.Provider></BoardColumn.Provider>
       {/* The prompt and Set up cloud open from the board too; Settings has its own Set up cloud. @req FR:reactor/sweep-driver/cloud.setup.prompt */}
       {hostUi.dialog}
+      {toriOpen && host.chat && (
+        <aside className="rx-tori" data-testid="tori-panel"><ChatPanel host={host.chat} target={{ kind: 'reactor' }} title={S.chatTori} open={open} onClose={() => { setToriOpen(false); setToriDraft(undefined); }} {...(toriDraft ? { draft: toriDraft } : {})} {...(openMonitoring ? { onMonitoring: () => { setToriOpen(false); openMonitoring(); } } : {})} /></aside>
+      )}
       {handOff && host.collaborators && (
         <HandOffDialog title={refOf(handOff)} load={() => host.collaborators!(handOff.repo)} onCancel={() => setHandOff(null)}
           meCurrent={!handOff.detail?.handedOff && !handOff.detail?.assignee && (handOff.detail?.mine ?? !handOff.detail?.author ? true : !!handOff.detail?.assignedToMe)} current={handOff.detail?.assignee}
@@ -785,7 +799,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       focus={list && list.rows.length > 0 ? { count: focusCount, viewLine, ...(filterOn ? { all: { count: focusAll, line: S.focusAllLine } } : {}), onView: () => startFocus(), onAll: () => startFocus({ all: true }) } : undefined}
       refresh={list ? { onClick: () => void refresh(), onAll: driver?.view ? () => void driver.sweepNow() : undefined, busy: refreshing, tip: t('refreshTip', { age: ageText(ageMs), time: at }), note, panel: refreshPanel, stale: ageMs > STALE_MS ? t('staleAge', { age: ageText(ageMs) }) : undefined, age: t('staleAge', { age: ageText(ageMs) }) } : undefined}
       pane={host.pane ? { on: pane.isOpen, toggle: pane.toggle } : undefined} tray={toolsInRail ? undefined : <NotifyTray place="top" blocked={hostUi.blocked} />}
-      tools={toolsInRail ? undefined : { sweep: capacity && <CapacityGauge place="top" driver={capacity.driver} rows={all} monitoringOn={capacity.monitoringOn} onMonitoring={capacity.onMonitoring} onCloseMonitoring={capacity.onCloseMonitoring} onSettings={openSettings} onSweepSettings={capacity.onSweepSettings} onFocusPr={capacity.onFocusPr} />, onChat: host.chat ? () => setChatTarget('reactor') : undefined, onFeedback: host.createIssue ? () => setFeedback(true) : undefined, onSettings: openSettings ? (settingsOpen ? closeSettings : openSettings) : undefined, settingsOn: settingsOpen }} {...extra} />
+      tools={toolsInRail ? undefined : { sweep: capacity && <CapacityGauge place="top" driver={capacity.driver} rows={all} monitoringOn={capacity.monitoringOn} onMonitoring={capacity.onMonitoring} onCloseMonitoring={capacity.onCloseMonitoring} onSettings={openSettings} onSweepSettings={capacity.onSweepSettings} onFocusPr={capacity.onFocusPr} />, onChat: host.chat ? () => { setToriDraft(undefined); setToriOpen(true); } : undefined, onFeedback: host.createIssue ? () => setFeedback(true) : undefined, onSettings: openSettings ? (settingsOpen ? closeSettings : openSettings) : undefined, settingsOn: settingsOpen }} {...extra} />
   );
   // The nav shows while the first queue loads and when it fails, so the window never looks half built. @req FR:reactor/board-page/nav.loading
   // A pick in the nav leaves Settings or Monitoring and shows the list. @req FR:reactor/board-page/look.header.line
@@ -801,7 +815,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     setTimeout(() => [...document.querySelectorAll<HTMLElement>('section.rx-grp-sec')].find((e) => e.dataset.groupId === 'decision-followups')?.scrollIntoView?.({ block: 'start' }), 50);
   };
   const side = railOn ? <Rail tray={toolsInRail ? <NotifyTray place="rail" blocked={hostUi.blocked} /> : undefined} settingsOn={settingsOpen} navToggle={toolsInRail && list && list.rows.length > 0 ? railState : undefined} capacity={toolsInRail ? capacity : undefined} lens={{ on: needsMe, count: needsCount(boardRows, sel), onChange: (on) => navPatch({ act: on }) }} focus={{ on: !!focus, count: focusCount, onStart: () => startFocus(), onToggle: () => (focus ? leaveFocus() : startFocus()) }} rows={boardRows} sel={sel} pins={ps.pins ?? []} onPins={(pins, milestones) => navPatch({ pins, ...(milestones ? { milestones } : {}) })} collections={list?.collections} firstRepos={list?.firstRepos} icons={icons} wide={rail.wide} over={rail.over}
-    onRepos={(repos) => navPatch({ repos })} onMilestones={(milestones) => navPatch({ milestones })} onSettings={toolsInRail && openSettings ? (settingsOpen ? closeSettings : openSettings) : undefined} onChat={toolsInRail && host.chat ? () => setChatTarget('reactor') : undefined} onFeedback={toolsInRail && host.createIssue ? () => setFeedback(true) : undefined} onOpenRepo={(repo) => open(PULLS(repo))} /> : undefined;
+    onRepos={(repos) => navPatch({ repos })} onMilestones={(milestones) => navPatch({ milestones })} onSettings={toolsInRail && openSettings ? (settingsOpen ? closeSettings : openSettings) : undefined} onChat={toolsInRail && host.chat ? () => { setToriDraft(undefined); setToriOpen(true); } : undefined} onFeedback={toolsInRail && host.createIssue ? () => setFeedback(true) : undefined} onOpenRepo={(repo) => open(PULLS(repo))} /> : undefined;
 
   if (state.phase === 'error') return frame(<><ErrorNote message={state.message} onRetry={() => void load()} onSettings={openSettings} /><OwnNote status={status} onSettings={openSettings} /></>, bar(), side);
   if (state.phase === 'loading' || !psReady) return frame(<LoadingNote status={status} onSettings={openSettings} />, bar(), side);
@@ -873,7 +887,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       {state.list.limitedUntil && <LimitBanner until={state.list.limitedUntil} />}
       <QuitPin driver={driver} host={host} />
       <Banners banners={banners} open={open} />
-      {focus ? <FocusView key={JSON.stringify(focus)} rows={focusRows(focus)} now={now()} {...(focus.all ? { scope: S.focusAllScope } : focus.group ? { scope: groupTitle(focus.group) } : focus.parent ? { scope: groupTitle(focus.parent as ParentId) } : focus.keys ? { scope: t('focusKeys', { n: focus.keys.length }) } : {})} {...(Object.keys(focus).length ? { scopeOf: focus } : {})} {...(resumeFocus(ps.focus, focus, now()) ? { saved: resumeFocus(ps.focus, focus, now()) } : {})} mode={ps.focus?.mode} boxMinutes={ps.focus?.boxMinutes} onSave={(k) => patch({ focus: k })} item={itemOf} open={open} act={(row, kind) => (isFollowupRow(row) ? undefined : act(row, kind))} onShow={(r) => { if (!r?.url || !host.pane) return; if (!focusPane.current) { focusPane.current = true; pane.openUrl(r.url); } else if (pane.isOpen) host.open(r.url); }} agent={host.focus} onExit={leaveFocus} onClearScope={() => setFocus({})} onRestate={host.setComment ? (r) => { setComment(rowKey(r), S.restateComment, r); void act(r, 'assist'); } : undefined} />
+      {focus ? <FocusView key={JSON.stringify(focus)} {...(host.chat ? { renderAgent: (row: QueueRow) => <AgentTalk host={host.chat} repo={row.repo} prNumber={row.number} onOpen={() => requestChat(row)} /> } : {})} rows={focusRows(focus)} now={now()} {...(focus.all ? { scope: S.focusAllScope } : focus.group ? { scope: groupTitle(focus.group) } : focus.parent ? { scope: groupTitle(focus.parent as ParentId) } : focus.keys ? { scope: t('focusKeys', { n: focus.keys.length }) } : {})} {...(Object.keys(focus).length ? { scopeOf: focus } : {})} {...(resumeFocus(ps.focus, focus, now()) ? { saved: resumeFocus(ps.focus, focus, now()) } : {})} mode={ps.focus?.mode} boxMinutes={ps.focus?.boxMinutes} onSave={(k) => patch({ focus: k })} item={itemOf} open={open} act={(row, kind) => (isFollowupRow(row) ? undefined : act(row, kind))} onShow={(r) => { if (!r?.url || !host.pane) return; if (!focusPane.current) { focusPane.current = true; pane.openUrl(r.url); } else if (pane.isOpen) host.open(r.url); }} agent={host.focus} onExit={leaveFocus} onClearScope={() => setFocus({})} onRestate={host.setComment ? (r) => { setComment(rowKey(r), S.restateComment, r); void act(r, 'assist'); } : undefined} />
       : all.length === 0 ? <><EmptyNote first={first} onRefresh={() => void refresh()} onSettings={openSettings} /><OwnNote status={status} onSettings={openSettings} /></> : (
         <>
           <div className="rx-groups">

@@ -28,6 +28,16 @@ export function createChatRoutes(chat: ChatApi): ChatRoutes {
     async handle(req, res, path) {
       if (path !== '/api/chat' && !path.startsWith('/api/chat/')) return false;
       const method = req.method ?? 'GET';
+      // The state of a PR agent, with no chat opened. @req FR:reactor/chat/presence.states.http
+      if (path === '/api/chat/presence') {
+        if (method !== 'GET') { no(res); return true; }
+        const q = new URL(req.url ?? '', 'http://localhost').searchParams;
+        const repo = q.get('repo') ?? '';
+        const n = Number(q.get('pr'));
+        if (!REPO.test(repo) || !Number.isInteger(n) || n < 1) { json(res, 400, { message: 'Send the repo and the PR number.' }); return true; }
+        json(res, 200, { presence: chat.presence(repo, n) });
+        return true;
+      }
       if (path === '/api/chat') {
         if (method !== 'POST') { no(res); return true; }
         const b = await body(req);

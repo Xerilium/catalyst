@@ -7,13 +7,13 @@ import { ChatFail, type ChatEvent, type ChatHost, type ChatView } from '../src/c
 import './setup';
 
 afterEach(cleanup);
-const base = (o: Partial<ChatView> = {}): ChatView => ({ chatId: 'c1', kind: 'pr', title: 'acme/app#7', prNumber: 7, repo: 'acme/app', state: 'idle', messages: [], pending: [], queued: [], plan: false, commands: ['review', 'sweep'], spawned: [], canDesktop: true, ...o });
+const base = (o: Partial<ChatView> = {}): ChatView => ({ chatId: 'c1', kind: 'pr', title: 'acme/app#7', prNumber: 7, repo: 'acme/app', state: 'idle', messages: [], pending: [], queued: [], plan: false, commands: ['review', 'sweep'], spawned: [], canDesktop: true, presence: 'available', ...o });
 
 function rig(first: ChatView | Error, target?: ChatTarget) {
   let push: (e: ChatEvent) => void = () => undefined;
   const host: ChatHost = {
     open: vi.fn(async () => { if (first instanceof Error) throw first; return first; }),
-    openReactor: vi.fn(async () => base({ kind: 'reactor', title: 'Reactor', chatId: 'rx' })),
+    openReactor: vi.fn(async () => (!(first instanceof Error) && first.kind === 'reactor' ? first : base({ kind: 'reactor', title: 'Tori', chatId: 'rx' }))),
     attach: vi.fn(async (id: string) => base({ chatId: id, kind: 'repo', title: 'acme/other' })),
     desktop: vi.fn(async () => undefined),
     send: vi.fn(async () => undefined), interrupt: vi.fn(async () => undefined), answer: vi.fn(async () => undefined),
@@ -335,5 +335,45 @@ describe('chat panel', () => {
     await waitFor(() => expect(r.host.open).toHaveBeenCalledTimes(2));
     cleanup();
     expect(vi.mocked(r.host.close).mock.calls.map((c) => c[0]).sort()).toEqual(['c1', 'c9']);
+  });
+  // @req FR:reactor/chat/tori.agent
+  // @req FR:reactor/chat/tori.look
+  it('names the Reactor chat Chat with Tori, with the Reactor logo as the avatar of her messages, and no Ask Tori button', async () => {
+    rig(base({ kind: 'reactor', chatId: 'rx', title: 'Tori', messages: [{ id: 'a', role: 'agent', text: 'Two PRs are stuck.' }] }), { kind: 'reactor' });
+    expect(await screen.findByRole('region', { name: 'Chat with Tori' })).toBeInTheDocument();
+    const art = within(await screen.findByRole('feed')).getByRole('article');
+    expect(within(art).getByText('Tori')).toBeInTheDocument();
+    expect(within(art).getByTestId('sender-icon')).toHaveAttribute('data-sender', 'reactor');
+    expect(screen.queryByRole('button', { name: 'Ask Tori about this chat' })).toBeNull();
+  });
+  // @req FR:reactor/chat/tori.about
+  it('asks Tori about a PR chat with the chat named in the draft', async () => {
+    const user = userEvent.setup();
+    const ask = vi.fn();
+    const rigged = rig(base());
+    cleanup();
+    render(<ChatPanel host={rigged.host} target={{ kind: 'pr', repo: 'acme/app', prNumber: 7 }} title="App 7" open={() => undefined} onClose={() => undefined} onAskTori={ask} />);
+    await user.click(await screen.findByRole('button', { name: 'Ask Tori about this chat' }));
+    expect(ask).toHaveBeenCalledWith('About the chat on App 7: ');
+  });
+  // @req FR:reactor/chat/presence.show
+  it('shows the presence of the agent in the header, and Claude as the avatar of a PR agent', async () => {
+    rig(base({ presence: 'working', messages: [{ id: 'a', role: 'agent', text: 'On it.' }] }));
+    expect(await screen.findByRole('status', { name: 'Agent: Working' })).toBeInTheDocument();
+    expect(within(screen.getByRole('article')).getByTestId('sender-icon')).toHaveAttribute('data-sender', 'claude');
+  });
+  // @req FR:reactor/chat/read.look
+  it('shows Thinking as a spark while the agent works, and the spark stands still under reduced motion', async () => {
+    rig(base({ state: 'turn' }));
+    expect((await screen.findByText('Thinking')).closest('.rx-think')?.querySelector('.rx-thinkspark')).not.toBeNull();
+    const css = readFileSync('src/page.css', 'utf8');
+    expect(css).toMatch(/@keyframes rx-thinkpulse/);
+    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)[^}]*\{[^}]*\.rx-thinkspark[^}]*animation:\s*none/);
+  });
+  // @req FR:reactor/chat/read.look
+  it('tells the owner, the automation, and the agent apart by look', async () => {
+    rig(base({ messages: [{ id: 'a', role: 'owner', from: 'owner', text: 'mine' }, { id: 'b', role: 'owner', from: 'reactor', text: 'sweep' }, { id: 'c', role: 'agent', text: 'done' }] }));
+    const arts = within(await screen.findByRole('feed')).getAllByRole('article');
+    expect(arts.map((x) => x.getAttribute('data-look'))).toEqual(['me', 'automation', 'agent']);
   });
 });

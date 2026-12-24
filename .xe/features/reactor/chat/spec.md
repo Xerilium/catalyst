@@ -100,9 +100,8 @@ Project Maintainer needs the chat and a run never to use the same session at onc
 
 Project Maintainer needs the chat beside the PR so that the list, the nav, and the PR stay in view.
 
-- **FR:tab.pane** (P1): Chat MUST open as a Chat tab beside the PR and Server tabs of the pane, and MUST NOT cover the list or the nav
+- **FR:tab.pane** (P1): The pane MUST always show the PR and Chat tabs, and the Server tab when a server exists; it MUST show the PR tab until something asks for Chat, and the Chat tab MUST show the agent of that PR, never Tori, and MUST NOT cover the list or the nav
   - **FR:tab.pane.keep** (P1): The PR page MUST stay where it was while the Chat tab shows; the PR tab shows it again
-  - **FR:tab.pane.reactor** (P2): Chat with Reactor MUST use the same tab
 - **FR:tab.header** (P1): The chat header MUST hold one Open in Claude Desktop icon button with a tooltip, and one Close button that closes the Chat tab; it MUST NOT hold a menu
   - **FR:tab.header.click** (P1): Every control of the header MUST take clicks: the header style MUST mark its buttons and links no-drag so the window drag region never takes them
 - **FR:tab.keys** (P1): The message list MUST be one tab stop, so Tab goes from the header to the composer in 3 stops or fewer however many messages exist
@@ -126,6 +125,7 @@ Project Maintainer needs a long chat to stay readable.
 
 - **FR:read.markdown** (P1): Agent messages MUST render headings, lists, tables, and code blocks, and a code block MUST have a Copy button
 - **FR:read.collapse** (P1): A message of more than 12 lines, and every prompt sent by automation, MUST collapse to its first lines with Show more; a tool call MUST be one collapsed line with its output folded
+- **FR:read.look** (P2): Chat MUST tell the owner, the automation, and the agent apart by look: the owner in a bubble, automation as a quiet card with its mark, the agent with its avatar; and MUST show Thinking as a small spark that pulses, still when the owner prefers reduced motion
 - **FR:read.layout** (P2): Messages MUST use compact spacing and a width cap; the list MUST keep the bottom in view while new text arrives, and MUST show Jump to latest when the owner scrolled up
 
 ### FR:who: Name who wrote each message
@@ -135,6 +135,24 @@ Project Maintainer needs to tell what they typed from what automation sent.
 - **FR:who.owner** (P1): Chat MUST name You only for a message the owner typed
 - **FR:who.automation** (P1): Chat MUST name Reactor or Catalyst, with its icon, for a prompt that Reactor or Catalyst sent, found from the message origin, its command and skill markers, or its run kind
 - **FR:who.agents** (P2): Chat MUST name the AI that wrote a prompt, with its icon, for Claude, Gemini, Copilot, and Codex, and a generic robot icon for any other agent
+
+### FR:tori: Talk to Tori, the agent of Reactor
+
+Project Maintainer needs one agent that knows Reactor and every PR, apart from the agent of each PR.
+
+- **FR:tori.agent** (P1): Reactor MUST name its manager agent Tori, and every label for it MUST say Chat with Tori; Tori MUST know Reactor, its state, and all PRs, and MUST NOT be the agent of one PR
+- **FR:tori.panel** (P1): Chat with Tori MUST open in a panel of its own with no PR and Chat split and no PR pane, and MUST be reachable from the left nav, Settings, Monitoring, and the top bar when the left nav is hidden
+- **FR:tori.about** (P2): The PR chat MUST offer Ask Tori about this chat, which opens Tori with the chat named in the message box
+- **FR:tori.look** (P2): Tori MUST show the Reactor logo as its avatar
+
+### FR:presence: Show whether the agent is there
+
+Project Maintainer needs to see, as in Slack or Teams, whether an agent is working, available, or offline.
+
+- **FR:presence.states** (P1): Host MUST give a PR agent one of three states: working while a run or a turn goes, available while a session exists to resume, and offline when none exists
+  - **FR:presence.states.http** (P2): Host MUST answer the state of a PR agent without opening the chat
+- **FR:presence.show** (P1): Page MUST show the state as a dot and a label in the chat header, and MUST offer the same dot and label with a Talk to the agent button for a card
+  - **FR:presence.show.offline** (P2): The first message to an offline agent MUST start a session from the PR context through the Catalyst startup actions
 
 ### FR:work: Count chat work like other AI work
 

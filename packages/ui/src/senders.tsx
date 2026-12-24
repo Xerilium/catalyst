@@ -5,6 +5,7 @@
  */
 import type { ReactNode } from 'react';
 import { Bot16Regular, Person16Regular } from './genesis';
+import { ReactorMark } from './mark';
 import type { ChatSender } from './chat';
 import { S } from './strings';
 
@@ -14,7 +15,8 @@ const svg = (children: ReactNode) => <svg viewBox="0 0 16 16" width="16" height=
 const MARKS: Record<ChatSender, ReactNode> = {
   owner: <Person16Regular aria-hidden />,
   // An atom: a core with an orbit.
-  reactor: svg(<><circle cx="8" cy="8" r="1.6" fill="currentColor" /><ellipse cx="8" cy="8" rx="6.2" ry="2.6" /><ellipse cx="8" cy="8" rx="6.2" ry="2.6" transform="rotate(60 8 8)" /></>),
+  // The Reactor logo, which is also the avatar of Tori.
+  reactor: <ReactorMark className="rx-whologo" />,
   // A flask.
   catalyst: svg(<><path d="M6 2h4M6.8 2v4.2L3 13a1 1 0 0 0 .9 1.5h8.2A1 1 0 0 0 13 13L9.2 6.2V2" /><path d="M4.8 10h6.4" /></>),
   // A burst.
@@ -33,7 +35,20 @@ const NAMES: Record<ChatSender, keyof typeof S> = { owner: 'chatYou', reactor: '
 /** The name of a sender as the chat shows it. */
 export const senderName = (s: ChatSender): string => S[NAMES[s]];
 
-/** The mark and the name of a sender. */
-export function Sender({ from }: { from: ChatSender }) {
-  return <span className="rx-who" data-sender={from}><span className="rx-whoi" data-testid="sender-icon" data-sender={from} aria-hidden>{MARKS[from]}</span><span className="rx-m">{senderName(from)}</span></span>;
+/** The mark and the name of a sender; `name` replaces the name of the mark, as Tori does for the Reactor logo. */
+export function Sender({ from, name }: { from: ChatSender; name?: string | undefined }) {
+  return <span className="rx-who" data-sender={from}><span className="rx-whoi" data-testid="sender-icon" data-sender={from} aria-hidden>{MARKS[from]}</span><span className="rx-m">{name ?? senderName(from)}</span></span>;
+}
+
+/**
+ * The sign that the agent works: a small spark that pulses and turns, with the word Thinking. It stands still when the owner asks for less motion.
+ * @req FR:reactor/chat/read.look
+ */
+export function Thinking() {
+  return (
+    <span className="rx-think" role="status">
+      <span className="rx-thinkspark" aria-hidden>{svg(<path d="M8 1.5C8.6 5.2 10.8 7.4 14.5 8 10.8 8.6 8.6 10.8 8 14.5 7.4 10.8 5.2 8.6 1.5 8 5.2 7.4 7.4 5.2 8 1.5z" fill="currentColor" stroke="none" />)}</span>
+      <span className="rx-thinktext">{S.chatThinking}</span>
+    </span>
+  );
 }
