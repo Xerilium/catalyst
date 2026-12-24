@@ -33,7 +33,7 @@
 .rx-fo-moret { font-size: 14px; line-height: 22px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .rx-fo-moreb { margin-block-start: 24px; }
 /* The question is the one surface of the card. @req FR:reactor/focus/layout.question */
-.rx-fo-q { display: flex; flex-direction: column; min-width: 0; padding: 24px; border: 1px solid color-mix(in srgb, var(--gen-color-surface-stroke) 60%, transparent); border-radius: 16px; background: var(--gen-color-surface-raised); box-shadow: 0 1px 2px color-mix(in srgb, var(--gen-color-text-primary) 4%, transparent), 0 8px 24px color-mix(in srgb, var(--gen-color-text-primary) 5%, transparent); }
+.rx-fo-q { display: flex; flex-direction: column; min-width: 0; padding: 0; }
 .rx-fo-q h3, .rx-fo-q .rx-iv-q h3, .rx-fo-h3 { margin: 0 0 8px; font-size: 22px; line-height: 28px; font-weight: 600; letter-spacing: -.01em; text-wrap: balance; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; color: var(--gen-color-text-primary); }
 .rx-fo-brief { margin: 0 0 16px; font-size: 15px; line-height: 24px; color: var(--gen-color-text-primary); overflow-wrap: anywhere; }
 .rx-fo-concerns { margin: 0 0 8px; padding: 0 0 0 16px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; line-height: 20px; color: var(--gen-color-text-secondary); overflow-wrap: anywhere; }
@@ -45,7 +45,7 @@
 .rx-fo-q .rx-iv { position: static; display: flex; flex-direction: column; width: auto; border: 0; box-shadow: none; padding: 0; background: transparent; gap: 0; }
 .rx-fo-q .rx-iv-h { display: none; }
 .rx-fo-q .rx-iv-q { display: flex; flex-direction: column; gap: 0; }
-.rx-fo-q .rx-md, .rx-fo-q .rx-dq-ctx { font-size: 14px; line-height: 20px; color: var(--gen-color-text-secondary); margin: 0 0 20px; overflow-wrap: anywhere; }
+.rx-fo-q .rx-md, .rx-fo-q .rx-dq-ctx { font-size: 14px; line-height: 20px; color: var(--gen-color-text-secondary); margin: 0 0 16px; overflow-wrap: anywhere; }
 .rx-fo-q .rx-dq-opts { display: flex; flex-direction: column; gap: 8px; border: 0; padding: 0; margin: 0; }
 /* An option is one card, and the whole card is the hit target. @req FR:reactor/focus/layout.question.options */
 .rx-fo-q .rx-dq-opt { position: relative; display: flex; align-items: flex-start; gap: 12px; min-height: 56px; padding: 12px 16px; border: 1px solid var(--gen-color-surface-stroke); border-radius: 12px; background: var(--gen-color-surface-1); cursor: pointer; transition: background-color 120ms, border-color 120ms, box-shadow 120ms; }
@@ -72,7 +72,7 @@
 .rx-fo-q .rx-dq-live:empty, .rx-fo-q .rx-dq-review:empty { display: none; }
 .rx-fo-q .rx-dq-live { margin: 0; min-height: 0; }
 /* One action row: Submit, Skip, the overflow, and Back from the second question on. @req FR:reactor/focus/layout.actions.one */
-.rx-fo-q .rx-iv-f, .rx-fo-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 24px 0 0; padding: 0; border: 0; }
+.rx-fo-q .rx-iv-f, .rx-fo-acts { display: flex; justify-content: flex-start; flex-wrap: wrap; align-items: center; gap: 8px; margin: 24px 0 0; padding: 0; border: 0; }
 .rx-fo-q .rx-iv-f > .fui-Button, .rx-fo-acts > .fui-Button, .rx-fo-acts .fui-MenuTrigger > .fui-Button { min-height: 40px; border-radius: 10px; font-size: 14px; line-height: 20px; font-weight: 600; padding-inline: 20px; }
 .rx-fo-q .rx-iv-f > [data-testid=focus-overflow], .rx-fo-acts > [data-testid=focus-overflow], .rx-fo-q .rx-iv-f [data-testid=focus-overflow] { min-width: 40px; padding-inline: 0; }
 .rx-fo-q .rx-iv-back { margin-inline-start: auto; }
@@ -93,3 +93,4 @@
 .rx-keys dl { margin: 0; }
 @media (prefers-reduced-motion: reduce) { .rx-fo-card *, .rx-fo-q * { transition: none !important; animation: none !important; } .rx-page[data-focusing] .rx-rail { transition: none; } }
 @media (forced-colors: active) { .rx-fo-q .rx-dq-opt[data-on] { border: 2px solid Highlight; box-shadow: none; } .rx-fo-q .rx-dq-opt input:checked { forced-color-adjust: none; background: Highlight; border-color: Highlight; } }
+[data-testid=focus-overflow] svg { width: 20px; height: 20px; }

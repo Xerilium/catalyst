@@ -88,3 +88,12 @@ describe('the review card', () => {
     expect(screen.getByTestId('focus-ask')).toHaveTextContent('Preparing review');
   });
 });
+
+// @req FR:reactor/focus/layout.actions.one
+describe('the review card layout', () => {
+  it('keeps the actions in one row after the brief, with an overflow button that has a name', async () => {
+    await go([rev()]);
+    expect(within(card()).getAllByRole('group', { name: 'Actions' })).toHaveLength(1);
+    expect(screen.getByTestId('focus-overflow')).toHaveAccessibleName('More actions');
+  });
+});
