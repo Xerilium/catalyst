@@ -220,7 +220,7 @@ export function createScheduler(d: SchedulerDeps): Scheduler {
           if (p.repoClass === 'catalyst' && done !== undefined && boardAt <= done) { skipped.push({ key, reason: 'waits for a board read after its check' }); continue; }
           // Step 3: the board still shows an action. @req FR:reactor/sweep-driver/auto.sweep
           const aim = handled.get(lc(key))?.noop && !handled.get(lc(key))?.targeted && ownerBlocked(r) ? targetedTask(r, key) : undefined;
-          items.set(lc(key), { id: autoId(key), key, kind: w.kind, repoClass: p.repoClass, ...(p.command ? { command: p.command } : {}), ...(aim ? { task: aim } : {}), at });
+          items.set(lc(key), { id: autoId(key), key, kind: w.kind, repoClass: p.repoClass, ...(p.command ? { command: p.command } : {}), ...(aim ? { task: aim, lean: true } : {}), at });
           d.log('driver.auto', { key, kind: w.kind, group: w.group });
           out.push(key); progress.changed = out.length;
         } catch (e) {

@@ -16,6 +16,8 @@ export function validActionsOf(r: QueueRow): ActionKind[] {
   if (!d?.applied?.includes('autopilot')) out.push('autopilot');
   if (d?.draft) out.push('ready');
   if (!d?.draft) out.push('done');
+  // A change request waits on its reviewer: Reactor can ask again. @req FR:reactor/actions/re-request-review
+  if (d?.waitingReview) out.push('re-request-review');
   return out;
 }
 

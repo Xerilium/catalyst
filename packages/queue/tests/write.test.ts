@@ -339,3 +339,21 @@ describe('the branch of a PR', () => {
     expect(x.calls.at(-1)).toMatchObject({ method: 'POST', body: '{"body":"@dependabot rebase"}' });
   });
 });
+
+// @req FR:reactor/actions/re-request-review
+describe('asking for a review again', () => {
+  const make = (routes: Parameters<typeof fake>[0]) => { const x = fake(routes); return { ...x, w: new GitHubWriter('tok', x.f) }; };
+  it('asks the reviewers whose last review asked for changes, once each, and nobody else', async () => {
+    const a = make({
+      'GET /repos/o/r/pulls/5/reviews?per_page=100': { json: [{ user: { login: 'Roland' }, state: 'CHANGES_REQUESTED' }, { user: { login: 'Ann' }, state: 'CHANGES_REQUESTED' }, { user: { login: 'Ann' }, state: 'APPROVED' }, { user: { login: 'Roland' }, state: 'COMMENTED' }] },
+      'POST /repos/o/r/pulls/5/requested_reviewers': { json: {} },
+    });
+    expect(await a.w.requestReview('o/r', 5)).toEqual(['Roland']);
+    expect(a.calls.filter((c) => c.method === 'POST').map((c) => c.body)).toEqual(['{"reviewers":["Roland"]}']);
+  });
+  it('writes nothing when no reviewer asked for changes', async () => {
+    const a = make({ 'GET /repos/o/r/pulls/5/reviews?per_page=100': { json: [] } });
+    expect(await a.w.requestReview('o/r', 5)).toEqual([]);
+    expect(a.calls.map((c) => c.method)).toEqual(['GET']);
+  });
+});

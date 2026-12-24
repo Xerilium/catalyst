@@ -16,9 +16,10 @@ let host: RunningHost | undefined;
 afterEach(async () => { await host?.close(); host = undefined; vi.useRealTimers(); });
 
 /** A writer that never reaches GitHub: every call is a spy. */
-const stubWriter = (over: Partial<Record<'approve' | 'markReady' | 'ensureLabel' | 'requestChanges' | 'setLabel' | 'repoInfo' | 'authored' | 'assign' | 'me' | 'authoredBy' | 'comment', unknown>> = {}) => {
+const stubWriter = (over: Partial<Record<'approve' | 'markReady' | 'ensureLabel' | 'requestChanges' | 'setLabel' | 'repoInfo' | 'authored' | 'assign' | 'me' | 'authoredBy' | 'comment' | 'requestReview', unknown>> = {}) => {
   const w = {
     approve: vi.fn(async () => undefined),
+    requestReview: vi.fn(async () => ['Roland']),
     setLabel: vi.fn(async (_r: string, _n: number, kind: string, op?: string) => ({ label: `L-${kind}`, added: op !== 'remove' })),
     repoInfo: vi.fn(async () => ({ catalyst: true, labels: {} })),
     authored: vi.fn(async () => false),
@@ -569,5 +570,22 @@ describe('atomic writes', () => {
     let k = 0;
     expect(() => renameRetry('a', 'b', () => { k++; throw Object.assign(new Error('gone'), { code: 'ENOENT' }); }, () => undefined)).toThrow('gone');
     expect(k).toBe(1);
+  });
+});
+
+// @req FR:reactor/actions/re-request-review
+describe('asking for a review again', () => {
+  it('asks the reviewers again with one GitHub write by the owner, and reads the PR again', async () => {
+    const requestReview = vi.fn(async () => ['Roland']);
+    const { a, refreshed } = make({ writer: async () => stubWriter({ requestReview }) });
+    const r = await a.act('o/r#4', { kind: 're-request-review' });
+    expect(requestReview).toHaveBeenCalledWith('o/r', 4);
+    expect(r.message).toBe('Asked Roland to review o/r #4 again.');
+    expect(refreshed.length).toBeGreaterThan(0);
+  });
+  it('says plainly when no reviewer asked for changes', async () => {
+    const { a } = make({ writer: async () => stubWriter({ requestReview: vi.fn(async () => []) }) });
+    const r = await a.act('o/r#4', { kind: 're-request-review' });
+    expect(r.message).toBe('No reviewer asked for changes on o/r #4, so nobody was asked.');
   });
 });

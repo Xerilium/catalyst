@@ -252,6 +252,15 @@ export function createActions({ file, now = () => new Date(), writer, dispatcher
             return { key, kind: k, message: k === 'hand-off' ? `Handed ${at} off to ${who}.` : `Assigned ${at} to you.` };
           } catch (e) { throw e instanceof WriteError ? new ActionError(statusOf(e), e.message) : e; }
         }
+        // Asks the reviewers again: one GitHub write with the owner's token. @req FR:reactor/actions/re-request-review
+        if (k === 're-request-review') {
+          const w = await signedIn();
+          try {
+            const who = await w.requestReview(repo, n);
+            await reread(key);
+            return { key, kind: k, message: who.length ? `Asked ${who.join(', ')} to review ${at} again.` : `No reviewer asked for changes on ${at}, so nobody was asked.` };
+          } catch (e) { throw e instanceof WriteError ? new ActionError(statusOf(e), e.message) : e; }
+        }
         if (k === 'done' || k === 'refresh') {
           await refresh(key).catch((e: unknown) => { throw new ActionError(502, e instanceof Error ? e.message : 'The read failed.'); });
           return { key, kind: k, message: `Refreshed ${at}.` };

@@ -404,6 +404,8 @@ describe('an Autopilot PR the owner side must fix', () => {
     // One targeted pass follows, with the exact blocker and the rule to decide by itself. @req FR:reactor/sweep-driver/auto.resolve.pass
     expect(await r.s.tick()).toEqual(['o/r#1']);
     expect(r.s.pending().find((w) => w.key === 'o/r#1')!.task).toMatch(/Failing check: x[\s\S]*Decide and fix each one yourself/);
+    // The pass runs on the lean model. @req FR:reactor/sweep-driver/brief.model
+    expect(r.s.pending().find((w) => w.key === 'o/r#1')!.lean).toBe(true);
     r.run('o/r#1');
     r.s.handled!('o/r#1');
     r.advance(60_000);
@@ -462,5 +464,35 @@ describe('a PR the sweep acts on is queued or has a cause that ends', () => {
     const why = r.s.explain!(r.setBoardRow(1));
     const queued = await r.s.tick();
     expect(queued.includes('o/r#1')).toBe(!/no change/.test(why ?? ''));
+  });
+});
+
+// @req FR:reactor/sweep-driver/auto.idle.never
+describe('no actionable PR rests with no cause', () => {
+  it('queues or explains every row the sweep acts on, with a cause that is not a wait for the next look, over random boards', async () => {
+    let seed = 11;
+    const rnd = (n: number) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed % n; };
+    const groups = ['sweep', 'review', 'unreviewed', 'autopilot', 'changes', 'waiting', 'my-wip'] as const;
+    for (let round = 0; round < 25; round++) {
+      const rows = Array.from({ length: 8 }, (_, i) => {
+        const g = groups[rnd(groups.length)]!;
+        const blockers = rnd(2) ? { threads: { count: 1 + rnd(4) } } : rnd(2) ? { checks: [{ name: 'x', state: rnd(2) ? 'fail' : 'pending' }] } : rnd(3) === 0 ? { conflict: true } : undefined;
+        return { ...row(i + 1, g, '2026-12-17T08:00:00Z'), detail: { subject: `P${i}`, head: `h${rnd(2)}`, talk: rnd(3), updatedAt: '2026-12-17T08:00:00Z', ci: rnd(2) ? 'passing' : 'pending', ...(blockers ? { blockers } : {}) } } as unknown as QueueRow;
+      });
+      const r = rig({ rows });
+      for (let i = 1; i <= 8; i++) { const k = rnd(4); if (k === 0) r.ran.set(`o/r#${i}`, '2026-12-17T09:00:00Z'); if (k === 1) { r.s.handled!(`o/r#${i}`); } }
+      r.advance(90_000);
+      r.setBoard(rows, new Date(r.now()).toISOString());
+      r.s.observe!();
+      await r.s.fill();
+      const queued = new Set(r.s.pending().map((w) => w.key.toLowerCase()));
+      for (const x of rows) {
+        const key = `${x.repo}#${x.number}`;
+        const why = r.s.explain!(x);
+        if (why === undefined) continue;
+        if (queued.has(key.toLowerCase())) { expect(why).toBe('in the worklist'); continue; }
+        expect(why, `${key} ${x.group} round ${round}`).not.toMatch(/waits for the next look/);
+      }
+    }
   });
 });

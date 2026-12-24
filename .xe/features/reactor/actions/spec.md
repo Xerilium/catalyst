@@ -86,6 +86,7 @@ Project Maintainer needs one click to approve so that no agent is needed.
     - A hand-off MUST also let Reactor let go of the PR and mark it handed off
     - Assign-me on a bot PR that GitHub will not assign MUST keep the local mark of `FR:queue/rows.adopted` and say so
   - **FR:assign.pick** (P2): Host MUST answer `GET /api/collaborators?repo=` with the people who can be assigned in the repo, for the hand-off picker
+- **FR:re-request-review** (P1): Host MUST ask again the reviewers whose last review asked for changes on `PUT /api/actions/{key}` with `{kind: 're-request-review'}`, with one GitHub write by the owner, say plainly when no reviewer asked for changes, and read the PR again; a PR that waits on its reviewer lists the action as valid
   - **FR:assign.fork** (P1): Host MUST refuse `assign-me` and `hand-off` on a PR whose branch is in a fork with 403 and a plain reason, and write nothing
   - **FR:autopilot.ready** (P1): The owner's Autopilot action MUST take a draft PR out of draft first, then add the Autopilot label, then ask an agent to sweep the PR
     - A PR that is not a draft (409) skips the first step

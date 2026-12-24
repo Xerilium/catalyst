@@ -73,7 +73,7 @@ export const TYPE_NAME: Record<RowType, string> = {
 };
 
 /** The kinds of saved action. @req FR:reactor/actions/set.kinds */
-export const ACTION_KINDS = ['done', 'review', 'snooze', 'approve', 'ready', 'request-changes', 'pin', 'autopilot', 'sweep', 'live', 'refresh', 'blocker', 'priority', 'stretch', 'assist', 'assign-me', 'hand-off', 'assign-back'] as const;
+export const ACTION_KINDS = ['done', 'review', 'snooze', 'approve', 'ready', 'request-changes', 'pin', 'autopilot', 'sweep', 'live', 'refresh', 'blocker', 'priority', 'stretch', 'assist', 'assign-me', 'hand-off', 'assign-back', 're-request-review'] as const;
 export type ActionKind = (typeof ACTION_KINDS)[number];
 /** The kinds that set a label on the PR, one click to add and one to remove. @req FR:reactor/actions/label */
 export const FLAG_KINDS = ['live', 'blocker', 'priority', 'stretch'] as const;
@@ -94,7 +94,7 @@ export const DISPATCH_KINDS = ['review', 'sweep', 'assist'] as const;
 export type DispatchKind = (typeof DISPATCH_KINDS)[number];
 /** The icon of each kind. @req FR:reactor/actions/set.kinds.text */
 export const ACTION_ICON: Record<ActionKind, string> = {
-  done: '✅', review: '🔍', snooze: '💤', approve: '👍', ready: '🚀', 'request-changes': '✋', pin: '📌', autopilot: '🤖', sweep: '🧹', live: '🔬', refresh: '🔄', 'assign-me': '🙋', 'hand-off': '🤝', 'assign-back': '↩️', assist: '🪄', blocker: '⛔', priority: '⭐', stretch: '🍒',
+  done: '✅', review: '🔍', snooze: '💤', approve: '👍', ready: '🚀', 'request-changes': '✋', pin: '📌', autopilot: '🤖', sweep: '🧹', live: '🔬', refresh: '🔄', 'assign-me': '🙋', 'hand-off': '🤝', 're-request-review': '🔁', 'assign-back': '↩️', assist: '🪄', blocker: '⛔', priority: '⭐', stretch: '🍒',
 };
 
 /** One-line description of each kind. @req FR:reactor/actions/set.kinds.text */
@@ -107,6 +107,7 @@ export const ACTION_TEXT: Record<ActionKind, string> = {
   'assign-me': 'Assign to me: it is my turn',
   'hand-off': 'Hand off: assign it to someone else',
   'assign-back': 'Assign back to me: take it back',
+  're-request-review': 'Ask for a new review: the reviewer looks again',
   'request-changes': 'Request changes: submit a separate review that requests changes',
   pin: 'Pin: keep it in Pinned, first on the page',
   autopilot: 'Autopilot: add the label, then ask for a sweep',

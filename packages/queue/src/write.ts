@@ -208,6 +208,20 @@ export class GitHubWriter {
     this.opts.audit?.({ repo, number: n, step: `assign ${logins.join(', ') || 'no one'}` });
   }
 
+  /**
+   * Asks again the reviewers whose last review asked for changes; the answer lists them. GitHub re-requests only people who reviewed.
+   * @req FR:reactor/actions/re-request-review
+   */
+  async requestReview(repo: string, n: number): Promise<string[]> {
+    const rs = ((await this.call('GET', `/repos/${repo}/pulls/${n}/reviews?per_page=100`)).json ?? []) as { user?: { login?: string }; state?: string }[];
+    const last = new Map<string, string>();
+    for (const r of rs) if (r.user?.login && r.state !== 'COMMENTED') last.set(r.user.login, r.state ?? '');
+    const who = [...last].filter(([, s]) => s === 'CHANGES_REQUESTED').map(([l]) => l);
+    if (who.length) await this.call('POST', `/repos/${repo}/pulls/${n}/requested_reviewers`, { reviewers: who });
+    this.opts.audit?.({ repo, number: n, step: `re-request review ${who.join(', ') || 'no one'}` });
+    return who;
+  }
+
   /** The people who can be assigned in a repo, for the hand-off picker. @req FR:reactor/actions/assign.pick */
   async collaborators(repo: string): Promise<{ login: string; name?: string }[]> {
     const r = (await this.call('GET', `/repos/${repo}/assignees?per_page=100`)).json as { login?: string }[];
