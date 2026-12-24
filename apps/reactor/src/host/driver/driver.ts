@@ -1,6 +1,8 @@
 /**
  * The sweep driver: it looks for pending work, asks the governor, and runs each item through an executor. Every edge is injected.
  */
+import { configNote, isOn, localTimeoutMs, maxRetries, serverPattern, timeoutMs, type ConfigChange } from './config';
+export { configNote, isOn, localTimeoutMs, maxRetries, serverPattern, timeoutMs, type ConfigChange };
 import { NETWORK_ERROR, RECHECK_MS, causeCode, causeLook, causeReason } from './causes';
 import { readJsonFile } from '../atomic';
 import { activityOf, ownerBlocked } from './handled';
@@ -17,7 +19,7 @@ import type { Governor } from './governor';
 import type { ChatSeam } from './types';
 import type { Preflight } from './preflight';
 import type { Registry } from './registry';
-import { DEFAULT_SERVER_PATTERN, type Sampler } from './sampler';
+import type { Sampler } from './sampler';
 import { UNREADABLE } from './usage';
 import type { Proof, Verifier } from './verify';
 import { autoMs, type Scheduler } from './scheduler';
@@ -35,7 +37,7 @@ import { queueTotals } from './totals';
 import { answerComment, answerProblem, questionSetOf, questionText } from '@xerilium/catalyst-queue/question';
 import { AUTO_ACTION, DRAFT_WHY, NOOP_WHY } from './scheduler';
 import { QUICK_DEFAULT, drainMin as drainOf, paceOf, phaseSummary, quickPlan as quickPlanOf, type QuickPlan } from './pace';
-import { prLabel, repoLabel, settingName } from '@xerilium/catalyst-queue/settings';
+import { prLabel, repoLabel } from '@xerilium/catalyst-queue/settings';
 import type { RuntimeChange } from '@xerilium/catalyst-queue/poll';
 import { cloudMax as cloudLimit } from './executor-cloud';
 import { cloudRoot, defaultCloudDir } from './cloud-dir';
@@ -311,27 +313,6 @@ const TOP_ON_ASK = 3;
 /** How often the sessions and servers are read. */
 const INVENTORY_MS = 15_000;
 
-/** @req FR:reactor/sweep-driver/switch.config */
-export const isOn = (values: Record<string, string>): boolean => /^(true|on|yes|1)$/i.test((values['queue.agent.auto'] ?? '').trim());
-
-/** The wall clock of a run, in ms. @req FR:reactor/sweep-driver/run.timeout.flag */
-export function timeoutMs(values: Record<string, string>): number {
-  const n = Number(values['queue.agent.timeoutMin']);
-  return (Number.isInteger(n) && n >= 1 && n <= 240 ? n : 15) * 60_000;
-}
-
-/** The wall clock of a run on this Mac, in ms: `queue.agent.localTimeoutMin`, 5 to 1440, default 60. A safety stop for a hung agent. @req FR:reactor/sweep-driver/run.timeout.local */
-export function localTimeoutMs(values: Record<string, string>): number {
-  const n = Number(values['queue.agent.localTimeoutMin']);
-  return (Number.isInteger(n) && n >= 5 && n <= 1440 ? n : 60) * 60_000;
-}
-
-/** The retries after the first try: `queue.agent.maxRetries`, 0 to 5, default 3. @req FR:reactor/sweep-driver/run.retry */
-export function maxRetries(values: Record<string, string>): number {
-  const v = values['queue.agent.maxRetries']?.trim();
-  const n = Number(v);
-  return v && Number.isInteger(n) && n >= 0 && n <= 5 ? n : 3;
-}
 /** The kind of a systemic cause, for the page. @req FR:reactor/sweep-driver/status.banner.cause */
 export const fatalCode = causeCode;
 
@@ -443,25 +424,8 @@ const plural = (n: number, one: string, many: string) => (n === 1 ? one : many.r
 /** Why no run starts after the driver stopped. */
 const STOP_REASON = 'Reactor is stopping its runs. Restart Reactor to run them again.';
 
-/** The server pattern of the settings, or the default. @req FR:reactor/sweep-driver/governor.tree.server */
-export function serverPattern(values: Record<string, string>): RegExp {
-  const p = values['queue.agent.serverPattern']?.trim();
-  if (!p) return DEFAULT_SERVER_PATTERN;
-  try { return new RegExp(p, 'i'); } catch { return DEFAULT_SERVER_PATTERN; }
-}
 
 /** The most of an error the registry keeps. @req FR:reactor/sweep-driver/run.retry.reason */
-/** One setting a save changed; an empty value is not set. */
-export interface ConfigChange { key: string; from: string; to: string }
-/**
- * The History note of one changed setting, by the owner.
- * @req FR:reactor/sweep-driver/config.history
- */
-export function configNote(c: ConfigChange): Omit<Note, 'at'> {
-  const short = (v: string) => (v.length > 60 ? `${v.slice(0, 59)}…` : v);
-  const text = !c.to ? `You cleared ${settingName(c.key)}.` : !c.from ? `You set ${settingName(c.key)} to ${short(c.to)}.` : `You changed ${settingName(c.key)} from ${short(c.from)} to ${short(c.to)}.`;
-  return { key: c.key, kind: 'config', text, from: c.from, to: c.to, by: 'owner' };
-}
 
 /** Ends text with one full stop and never cuts a word. */
 const sentence = (s: string): string => { const t = s.replace(/\s+/g, ' ').trim(); return /[.!?]$/.test(t) ? t : `${t}.`; };
