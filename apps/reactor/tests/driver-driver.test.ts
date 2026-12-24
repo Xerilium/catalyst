@@ -3275,3 +3275,38 @@ describe('the worklist fills when there is room', () => {
     expect(fills).toBe(2);
   });
 });
+
+describe('a park that survives a restart', () => {
+  const empty = { v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows: [], stalled: 0, hidden: 0 } as never;
+  // @req FR:reactor/sweep-driver/park.persist
+  it('keeps a parked PR parked after a restart, so a failing action is not tried again at each start', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'reactor-park-'));
+    const wip = { label: () => 'Status: WIP', ensure: async () => ({ added: false }), drop: async () => undefined } as unknown as Parameters<typeof createDriver>[0]['wip'];
+    const a = rig({ dir, wip, board: () => empty });
+    a.driver.start();
+    queue(a, 'o/r#1', 'sweep');
+    await a.driver.tick();
+    await flush();
+    expect(a.driver.view().queue!.items.find((i) => i.key === 'o/r#1')).toMatchObject({ why: expect.stringMatching(/^parked/) });
+    await a.driver.stop();
+    const b = rig({ dir, wip, board: () => empty });
+    b.driver.start();
+    for (let i = 0; i < 3; i++) { await b.driver.tick(); await flush(); }
+    expect(b.fx.started).toHaveLength(0);
+    expect(b.registry.list().filter((x) => x.key === 'o/r#1')).toHaveLength(1);
+    expect(b.driver.view().queue!.items.find((i) => i.key === 'o/r#1')).toMatchObject({ why: expect.stringMatching(/^parked/) });
+  });
+});
+
+describe('a notice that Tori raises', () => {
+  // @req FR:reactor/tori/activity.notice
+  it('shows one notice in the tray for a problem, updates it in place, and says what was tried', () => {
+    const r = rig();
+    r.driver.start();
+    r.driver.raise({ id: 'tori:parked:o/r#1', text: 'Tori could not fix a parked problem. She needs you.', explain: 'Open her chat.', tried: 'unpark' });
+    r.driver.raise({ id: 'tori:parked:o/r#1', text: 'Tori could not fix a parked problem. She needs you.', explain: 'Open her chat.', tried: 'unpark, requeue' });
+    const n = (r.driver.view().notices ?? []).filter((x) => x.id === 'tori:parked:o/r#1');
+    expect(n).toHaveLength(1);
+    expect(n[0]).toMatchObject({ kind: 'warning', text: expect.stringContaining('needs you') });
+  });
+});

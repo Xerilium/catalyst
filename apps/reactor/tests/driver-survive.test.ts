@@ -55,6 +55,25 @@ describe('a run that outlives the host', () => {
     await expect(h.done).resolves.toEqual({ ok: true, sessionId: 'sess-1234567', report: 'Reviewed the PR.' });
     expect(tk.count()).toBe(0);
   });
+  /** @req FR:reactor/sweep-driver/run.survive.finished */
+  it('ends a run whose process finished while Reactor was closed with the result in its output file, and starts no second run', async () => {
+    const t = table({});
+    const f = file();
+    f.add({ type: 'system', session_id: 'sess-1234567' });
+    f.add({ type: 'result', is_error: false, result: 'Updated the PR.', session_id: 'sess-1234567' });
+    const tk = ticker();
+    const h = adoptRun(run(), { startOf: t.startOf, read: f.read, every: tk.every })!;
+    expect(h).toBeDefined();
+    expect(tk.count()).toBe(0);
+    await expect(h.done).resolves.toEqual({ ok: true, sessionId: 'sess-1234567', report: 'Updated the PR.' });
+    // A pid that another process uses now changes nothing: the result is in the file.
+    t.rows[77] = 9_000_000;
+    expect(adoptRun(run(), { startOf: t.startOf, read: f.read, every: tk.every })).toBeDefined();
+    // No result in the file: it is no run to adopt.
+    const g = file();
+    g.add({ type: 'system', session_id: 'sess-1234567' });
+    expect(adoptRun(run(), { startOf: table({}).startOf, read: g.read, every: tk.every })).toBeUndefined();
+  });
   /** @req FR:reactor/sweep-driver/run.survive */
   it('fails a run whose process is gone with no result, and carries the error of an error result', async () => {
     const t = table({ 77: 1_000_000 });

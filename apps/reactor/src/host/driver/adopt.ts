@@ -53,7 +53,7 @@ export const resumeWith = (command = 'claude') => (id: string, text: string, cwd
  * The handle ends when the process is gone, with the result in the file.
  */
 export function adoptRun(run: Run, { startOf = (p) => processStart(p), read = readFrom, every = (fn, ms) => { const t = setInterval(fn, ms); t.unref?.(); return () => clearInterval(t); }, kill = (pid) => { killTree({ pid }); }, resume = resumeWith() }: AdoptDeps = {}): RunHandle | undefined {
-  if (run.pid === undefined || !run.outFile || !sameProcess(startOf, run.pid, run.procStart)) return undefined;
+  if (run.pid === undefined || !run.outFile) return undefined;
   const { pid, outFile } = run;
   const parser = streamParser();
   let at = 0;
@@ -62,18 +62,27 @@ export function adoptRun(run: Run, { startOf = (p) => processStart(p), read = re
   let settle: (r: RunResult) => void = () => undefined;
   const done = new Promise<RunResult>((r) => { settle = r; });
   poll();
-  const stop = every(() => {
-    poll();
-    if (sameProcess(startOf, pid, run.procStart)) return;
-    stop();
-    poll();
+  // A run whose process ended while Reactor was closed, with its result in the output file, ends with that result and runs no second time. @req FR:reactor/sweep-driver/run.survive.finished
+  const alive = sameProcess(startOf, pid, run.procStart);
+  if (!alive && parser.s.isError === undefined) return undefined;
+  const finish = () => {
     const s = parser.s;
     if (cancelled) settle({ ok: false, cancelled: true });
     // No exit code is known for a process another host started: a result that is not an error means it ended well.
     else if (s.isError === false && s.denied.length) settle({ ok: false, error: refusedError(s)!, retryable: false, refused: s.refused });
     else if (s.isError === false) settle({ ok: true, ...(s.session ? { sessionId: s.session } : {}), ...(s.answer.trim() ? { report: s.answer.trim() } : {}) });
     else settle({ ok: false, error: s.isError ? (s.why.trim() ? `The agent reported an error: ${s.why.trim()}` : agentError(s.listed || s.err)) : 'The run ended while Reactor was closed, with no result.', retryable: s.isError !== true });
-  }, 1000);
+  };
+  let stop: () => void = () => undefined;
+  if (alive) {
+    stop = every(() => {
+      poll();
+      if (sameProcess(startOf, pid, run.procStart)) return;
+      stop();
+      poll();
+      finish();
+    }, 1000);
+  } else finish();
   return {
     pid,
     done,

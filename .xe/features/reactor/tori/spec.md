@@ -64,7 +64,7 @@ Project Maintainer needs Tori to use only what the owner has, so that she cannot
 Project Maintainer needs to see what Tori did and why, and to be told only when a human is needed.
 
 - **FR:activity.log** (P1): Every action and every finding MUST go to the activity log with what, why, the evidence, and the result; `GET /api/tori/activity` answers it, newest first, and the log survives a restart
-- **FR:activity.notice** (P1): Tori MUST tell the owner only when a human is truly needed, with one notice for each fingerprint that updates in place, and a button that opens her chat
+- **FR:activity.notice** (P1): Tori MUST tell the owner only when a human is truly needed, with one notice for each fingerprint that updates in place, and a button that opens her chat; the notice MUST show in the tray of the driver with what Tori tried
 - **FR:activity.off** (P1): With fixing off the log holds the finding, and the result is `not done`
 
 ### FR:heal: The healing log and the fixes

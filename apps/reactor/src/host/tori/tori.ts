@@ -40,7 +40,7 @@ export interface ToriDeps {
   snapshot: () => DetectInput;
   ask: (b: Bundle) => Promise<Call[]>;
   tools: ToriTools;
-  notify: (n: { fingerprint: string; text: string; key?: string }) => void;
+  notify: (n: { fingerprint: string; text: string; key?: string; tried?: string }) => void;
   log: (event: string, fields: Record<string, unknown>) => void;
   thresholds?: Partial<Thresholds>;
 }
@@ -168,7 +168,7 @@ export function createTori(d: ToriDeps) {
           if (d.values()['tori.issues.confirm'] === 'false') await fileDraft(dr.id); else log({ kind: 'issue', what: `Drafted an issue for the ${f.kind} problem`, why: 'Two actions did not fix it.', evidence: f.evidence, result: 'waits for your confirm', fingerprint: f.fingerprint });
           t.stage = 4; t.lastAt = now;
         } else if (t.stage === 4) {
-          d.notify({ fingerprint: f.fingerprint, text: noticeText(f), ...(f.key ? { key: f.key } : {}) });
+          d.notify({ fingerprint: f.fingerprint, text: noticeText(f), ...(f.key ? { key: f.key } : {}), ...(t.tried.length ? { tried: t.tried.join(', ') } : {}) });
           log({ kind: 'notice', what: 'Told the owner', why: 'Four steps did not fix it.', evidence: f.evidence, result: 'notified', fingerprint: f.fingerprint });
           heal(t.cause, { outcome: 'escalated' });
           t.stage = 5; t.lastAt = now;

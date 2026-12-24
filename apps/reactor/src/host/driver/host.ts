@@ -519,7 +519,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     ...(mock ? {} : { file: reactorPath('tori.json') }),
     createIssue: async (repo, title, body) => { if (mock) return { url: 'mock' }; const r = await proc('gh', ['issue', 'create', '-R', repo || CATALYST_REPO, '--title', title, '--body', body], process.env); if (r.code !== 0) throw new Error(r.out.slice(0, 200)); return { url: r.out.trim() }; },
     complete: async (prompt, model) => { if (mock) return '[]'; const r = await execTool('claude', ['-p', '--model', model, '--tools', '', '--permission-mode', 'default', prompt], { env: process.env, timeout: 120_000 }); return r.code === 0 ? r.out : ''; },
-    notify: (n) => driver.note({ key: n.key ?? 'tori', kind: 'status', text: n.text }),
+    notify: (n) => { driver.raise({ id: `tori:${n.fingerprint}`, text: n.text, kind: 'warning', explain: n.text, tried: n.tried }); driver.note({ key: n.key ?? 'tori', kind: 'status', text: n.text }); },
     log: (e, f) => write(e, f ?? {}),
   });
   setToriSource(() => toriHost.tori.fixing());

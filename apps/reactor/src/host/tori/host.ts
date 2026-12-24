@@ -25,7 +25,7 @@ export interface ToriHostDeps {
   /** The actions that need GitHub or a session; a missing one answers that it is not available. */
   actions?: Partial<Record<'rebase' | 're-request-review' | 'nudge-session' | 'refresh', (args: ToolArgs) => Promise<{ ok: boolean; message: string }>>>;
   log: (event: string, fields: Record<string, unknown>) => void;
-  notify: (n: { fingerprint: string; text: string; key?: string }) => void;
+  notify: (n: { fingerprint: string; text: string; key?: string; tried?: string }) => void;
 }
 
 const MIN = 60_000;

@@ -257,6 +257,8 @@ export interface Driver {
   questionDismiss(id: string): boolean;
   /** Clears the wait of the work a notice is about, so the AI tries again; false when the notice has no PR. */
   retryNotice(id: string): boolean;
+  /** Raises or updates one notice of the tray by id, with its cause and what was tried; the same id updates it in place. @req FR:reactor/tori/activity.notice */
+  raise(n: { id: string; text: string; kind?: 'info' | 'warning' | 'error'; explain: string; tried?: string }): void;
 }
 
 /** A status update starts no agent, so it goes first; the rest go oldest first. @req FR:reactor/sweep-driver/run.order.tier */
@@ -554,6 +556,8 @@ export function createDriver(d: DriverDeps): Driver {
   // The last cleanups, oldest first. @req FR:reactor/sweep-driver/clean.log
   let cleaned: Cleanup[] = [];
   // The History notes, oldest first. @req FR:reactor/sweep-driver/context.history
+  /** Work that failed the same way twice, or that a WIP label holds: parked until the PR changes, and kept across a restart. @req FR:reactor/sweep-driver/park.persist */
+  const repeats = new Map<string, { key: string; kind: string; src: 'request' | 'worklist' | 'status'; sig: string; n: number; error: string; fp?: string; at: number; parked: boolean; wip?: boolean; asked?: number }>();
   /** The PRs of bots that were asked to rebase: the wait is saved, so a restart asks no bot twice. @req FR:reactor/sweep-driver/bot.rebase.persist */
   const botWait = new Map<string, { entry: { key: string; files: string[]; repoClass: Work['repoClass']; at: string; orig?: Work; notBefore?: number; answer?: string }; label: string; bot: string; until: number; next: number }>();
   let notes: Note[] = [];
@@ -579,6 +583,7 @@ export function createDriver(d: DriverDeps): Driver {
   const localIds = new Set<string>();
   try {
     const j = JSON.parse(readFileSync(file, 'utf8')) as { paused?: unknown; tries?: unknown; why?: unknown; trip?: unknown; stopped?: unknown; by?: unknown; cleaned?: unknown; notes?: unknown };
+    if (Array.isArray((j as { parks?: unknown }).parks)) for (const p of (j as { parks: ({ id?: unknown } & Record<string, unknown>)[] }).parks) if (p && typeof p.id === 'string' && typeof p.key === 'string' && typeof p.kind === 'string' && typeof p.at === 'number' && typeof p.sig === 'string') { const { id, ...rest } = p; repeats.set(id, { ...rest, parked: true } as never); }
     if (Array.isArray((j as { botWait?: unknown }).botWait)) for (const b of (j as { botWait: { k?: unknown; entry?: unknown; label?: unknown; bot?: unknown; until?: unknown }[] }).botWait) if (b && typeof b.k === 'string' && b.entry && typeof b.label === 'string' && typeof b.bot === 'string' && typeof b.until === 'number') botWait.set(b.k, { entry: b.entry as never, label: b.label, bot: b.bot, until: b.until, next: 0 });
     if (Array.isArray(j.notes)) notes = (j.notes as Note[]).filter((n) => n && typeof n.at === 'string' && typeof n.key === 'string' && typeof n.kind === 'string' && typeof n.text === 'string').slice(-KEEP_NOTES);
     if (Array.isArray(j.cleaned)) cleaned = (j.cleaned as Cleanup[]).filter((c) => c && typeof c.at === 'string' && typeof c.key === 'string' && typeof c.kind === 'string' && typeof c.reason === 'string').slice(-KEEP_CLEANED);
@@ -594,7 +599,7 @@ export function createDriver(d: DriverDeps): Driver {
   // A run an older build left counts too, so a request that failed in a loop is not tried again.
   for (const r of d.registry.list()) if (r.request && isFailed(r) && (tries.get(r.request) ?? 0) < r.attempt) tries.set(r.request, r.attempt);
   const saver = createSaver(file);
-  const save = () => { try { saver.save({ paused, ...(paused ? { by } : {}), ...(why ? { why } : {}), ...(trip ? { trip } : {}), tries: Object.fromEntries(tries), ...(halted.size ? { stopped: [...halted] } : {}), ...(cleaned.length ? { cleaned } : {}), ...(notes.length ? { notes } : {}), ...(botWait.size ? { botWait: [...botWait].map(([k, b]) => ({ k, entry: b.entry, label: b.label, bot: b.bot, until: b.until })) } : {}) }); } catch { /* the flag lives until restart */ } };
+  const save = () => { try { saver.save({ paused, ...(paused ? { by } : {}), ...(why ? { why } : {}), ...(trip ? { trip } : {}), tries: Object.fromEntries(tries), ...(halted.size ? { stopped: [...halted] } : {}), ...(cleaned.length ? { cleaned } : {}), ...(notes.length ? { notes } : {}), ...([...repeats].some(([, p]) => p.parked) ? { parks: [...repeats].filter(([, p]) => p.parked).map(([id, p]) => ({ id, ...p })) } : {}), ...(botWait.size ? { botWait: [...botWait].map(([k, b]) => ({ k, entry: b.entry, label: b.label, bot: b.bot, until: b.until })) } : {}) }); } catch { /* the flag lives until restart */ } };
   /** Writes what waits in the files, at stop. @req FR:reactor/sweep-driver/nfr.writes */
   const flushFiles = () => { saver.flush(); d.registry.flush?.(); };
   // Only the owner pauses: a pause the driver saved is cleared, and a pause by the owner stays. @req FR:reactor/sweep-driver/breaker.migrate
@@ -1685,7 +1690,6 @@ export function createDriver(d: DriverDeps): Driver {
    * The owner's own request is never parked.
    * @req FR:reactor/sweep-driver/park.repeat
    */
-  const repeats = new Map<string, { key: string; kind: string; src: 'request' | 'worklist' | 'status'; sig: string; n: number; error: string; fp?: string; at: number; parked: boolean; wip?: boolean; asked?: number }>();
   const REPEAT_TRIES = 2;
   const REPEAT_WAIT_MS = 4 * 60 * 60_000;
   const sigOf = (error?: string): string => (error ?? '').toLowerCase().replace(/\b[0-9a-f]{7,40}\b/g, '#').replace(/\d+/g, '#').replace(/\s+/g, ' ').trim().slice(0, 160);
@@ -1696,7 +1700,7 @@ export function createDriver(d: DriverDeps): Driver {
   const srcOf = (w: Work): 'request' | 'worklist' | 'status' => (isAuto(w.id) ? 'worklist' : w.id.startsWith('status:') ? 'status' : 'request');
   function repeatSeen(w: Work, runId: string, status: string, error: string | undefined, why?: string, wip = false): void {
     const id = repeatId(w);
-    if (status === 'done') { repeats.delete(id); return; }
+    if (status === 'done') { if (repeats.delete(id)) save(); return; }
     if ((status !== 'failed' && status !== 'timeout') || why === 'shutdown' || !parkable(w) || !error) return;
     const sig = sigOf(error);
     const prev = repeats.get(id);
@@ -1706,6 +1710,7 @@ export function createDriver(d: DriverDeps): Driver {
     const fp = rowFpOf(w.key);
     repeats.set(id, { key: w.key, kind: w.kind, src: srcOf(w), sig, n, error: clip(error) ?? error, ...(fp !== undefined ? { fp } : {}), at: clock.now(), parked: n >= REPEAT_TRIES, ...(wip ? { wip: true, asked: w.asked ?? 0 } : {}) });
     if (n < REPEAT_TRIES) return;
+    save();
     log('driver.repeat-park', { key: w.key, request: w.id, kind: w.kind, times: n, error: clip(error) });
     record({ key: w.key, kind: 'check', action: 'park', what: `Parked ${label}: the same failure ${n} times`, outcome: 'failed', cause: clip(error) ?? error, items: ['Reactor tries again when the PR changes, or in 4 hours.'] });
     if (!w.id.startsWith('status:')) failureNotice(w, runId, error, clip(error), undefined);
@@ -1722,6 +1727,7 @@ export function createDriver(d: DriverDeps): Driver {
     const asked = p.wip === true && (w.asked ?? 0) !== (p.asked ?? 0);
     if (asked || (fp !== undefined && p.fp !== undefined && fp !== p.fp) || clock.now() - p.at >= REPEAT_WAIT_MS) {
       repeats.delete(id);
+      save();
       runNotices.delete(`doctor:${w.key.toLowerCase()}`);
       record({ key: w.key, kind: 'check', action: 'park', what: `Unparked ${prLabel(w.key, d.values()['queue.names'])}: ${asked ? 'you asked again' : fp !== p.fp ? 'the PR changed' : 'the wait is over'}`, outcome: 'done' });
       return false;
@@ -2138,6 +2144,7 @@ export function createDriver(d: DriverDeps): Driver {
       };
     },
     /** Lets the AI try again the work a notice is about: clears its cooldown and its park. @req FR:reactor/board-page/notify.details.flyout */
+    raise(n) { runNotices.set(n.id, { id: n.id, at: new Date(clock.now()).toISOString(), kind: n.kind ?? 'warning', text: n.text, details: { explain: n.explain, ...(n.tried ? { tried: n.tried } : {}) }, fix: n.explain, action: { label: 'See details', open: 'details' } }); emit(); },
     retryNotice(id) { const k = details.get(id)?.key; if (!k) return false; api.clearWait(k); return true; },
     questionView: (id) => d.decisions?.byId?.(id)?.set,
     questionDraft: (id, answers) => d.decisions?.draft?.(id, answers) ?? false,
@@ -2267,6 +2274,7 @@ export function createDriver(d: DriverDeps): Driver {
       failedAt.clear();
       gaveUp.clear();
       repeats.clear();
+      save();
       for (const r of resolves.values()) delete r.notBefore;
       await d.readBoard?.().catch(() => undefined);
       record({ key: 'queue', kind: 'action', action: 'rebuild-queue', what: 'Rebuild queue', outcome: 'done' });
