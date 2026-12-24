@@ -542,6 +542,10 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   // The chat is a tab of the pane, and its links open through the page's own opener. @req FR:reactor/chat/tab.pane
   const openLink = useRef<Open>(() => undefined);
   /** The agent chat of the PR in the pane is a tab; Tori has a panel of her own. @req FR:reactor/chat/tab.pane @req FR:reactor/chat/tori.panel */
+  /** The PR agent sessions of the machine, from Monitoring's list, as the chat switcher shows them. @req FR:reactor/chat/switch.list */
+  const switchItems = useMemo(() => (driver?.view?.sessions ?? []).filter((s) => s.repo && s.number != null).map((s) => ({ key: `${s.repo}#${s.number}`, repo: s.repo!, number: s.number!, presence: (s.status === 'active' ? 'working' : 'available') as 'working' | 'available', status: s.title || (s.name.replace(/\s/g, '').toLowerCase() === `${s.repo}#${s.number}`.replace(/\s/g, '').toLowerCase() ? s.kindLabel : s.name) })), [driver?.view?.sessions]);
+  const switchTo = (key: string) => { const r = all.find((x) => `${x.repo}#${x.number}`.toLowerCase() === key.toLowerCase()); if (r) requestChat(r); };
+  const sessionsProp = host.chat && switchItems.length ? { sessions: { items: switchItems, onPick: switchTo } } : {};
   const paneChat = {
     enabled: !!host.chat, want: chatWant,
     render: (key: string, close: () => void, headerHost: HTMLElement | null) => {
@@ -549,7 +553,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       if (!host.chat || !m) return null;
       const row = all.find((x) => `${x.repo}#${x.number}`.toLowerCase() === key.toLowerCase());
       return <ChatPanel key={key} host={host.chat} target={{ kind: 'pr', repo: m[1]!, prNumber: Number(m[2]) }} title={row ? refOf(row) : key} open={(u, o) => openLink.current(u, o)}
-        headerHost={headerHost} onClose={() => { close(); setChatDraft(undefined); }} {...(chatDraft ? { draft: chatDraft } : {})} {...(openMonitoring ? { onMonitoring: () => { close(); openMonitoring(); } } : {})} />;
+        headerHost={headerHost} {...sessionsProp} onClose={() => { close(); setChatDraft(undefined); }} {...(chatDraft ? { draft: chatDraft } : {})} {...(openMonitoring ? { onMonitoring: () => { close(); openMonitoring(); } } : {})} />;
     },
   };
   const pane = usePane({ chat: paneChat, host, saved: ps.pane ?? {}, save: savePane, ready: !loading, rows: rowsNow, next: nextRow, hidden: settingsOpen || monitoringOpen, reserve: rail.shown && railOn ? rail.width : 0, onSites: openSettings, icons, onFilter: (repos) => patch({ repos }), onAct: (r, k) => void act(r, k as ActionKind) });
@@ -863,7 +867,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       {hostUi.dialog}
       {/* The panel mounts in the shell, not in the board, so it opens above Settings and Monitoring while the board is hidden. @req FR:reactor/chat/tori.dock */}
       {toriOpen && host.chat && inShell(
-        <aside className="rx-tori" data-testid="tori-panel" data-docked={toriDock || undefined}><ChatPanel dock={{ docked: toriDock, flip: flipDock }} host={host.chat} target={{ kind: 'reactor' }} title={S.chatTori} open={open} onClose={() => { setToriOpen(false); setToriDraft(undefined); }} {...(toriDraft ? { draft: toriDraft } : {})} {...(openMonitoring ? { onMonitoring: () => { setToriOpen(false); openMonitoring(); } } : {})} /></aside>
+        <aside className="rx-tori" data-testid="tori-panel" data-docked={toriDock || undefined}><ChatPanel dock={{ docked: toriDock, flip: flipDock }} {...sessionsProp} host={host.chat} target={{ kind: 'reactor' }} title={S.chatTori} open={open} onClose={() => { setToriOpen(false); setToriDraft(undefined); }} {...(toriDraft ? { draft: toriDraft } : {})} {...(openMonitoring ? { onMonitoring: () => { setToriOpen(false); openMonitoring(); } } : {})} /></aside>
       )}
       {handOff && host.collaborators && (
         <HandOffDialog title={refOf(handOff)} load={() => host.collaborators!(handOff.repo)} onCancel={() => setHandOff(null)}

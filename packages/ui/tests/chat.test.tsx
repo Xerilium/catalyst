@@ -16,7 +16,7 @@ const sized = () => {
 };
 afterEach(() => vi.restoreAllMocks());
 
-function rig(first: ChatView | Error, target?: ChatTarget) {
+function rig(first: ChatView | Error, target?: ChatTarget, sessions?: NonNullable<Parameters<typeof ChatPanel>[0]['sessions']>) {
   let push: (e: ChatEvent) => void = () => undefined;
   const host: ChatHost = {
     open: vi.fn(async () => { if (first instanceof Error) throw first; return first; }),
@@ -29,7 +29,7 @@ function rig(first: ChatView | Error, target?: ChatTarget) {
   };
   const onClose = vi.fn();
   const onMonitoring = vi.fn();
-  render(<ChatPanel host={host} target={target ?? { kind: 'pr', repo: 'acme/app', prNumber: 7 }} title="App 7" open={() => undefined} onClose={onClose} onMonitoring={onMonitoring} />);
+  render(<ChatPanel host={host} target={target ?? { kind: 'pr', repo: 'acme/app', prNumber: 7 }} title="App 7" open={() => undefined} onClose={onClose} onMonitoring={onMonitoring} {...(sessions ? { sessions } : {})} />);
   return { host, onClose, onMonitoring, push: (e: ChatEvent) => act(() => push(e)) };
 }
 const feedOf = () => screen.findByRole('feed');
@@ -723,5 +723,30 @@ describe('chat panel', () => {
     const railZ = Number(/\.rx-rail \{[^}]*z-index: (\d+)/.exec(readFileSync('src/page.css', 'utf8'))?.[1]);
     expect(z).toBeGreaterThanOrEqual(5);
     expect(z).toBeLessThan(railZ);
+  });
+  // @req FR:reactor/chat/switch.list
+  // @req FR:reactor/chat/switch.open
+  it('lists the PR agent sessions with working first, by keyboard, and opens the one picked', async () => {
+    const user = userEvent.setup();
+    const onPick = vi.fn();
+    rig(base(), undefined, { onPick, items: [
+      { key: 'acme/app#7', repo: 'acme/app', number: 7, presence: 'available', status: 'This one' },
+      { key: 'acme/web#3', repo: 'acme/web', number: 3, presence: 'available', status: 'Idle in web' },
+      { key: 'acme/api#9', repo: 'acme/api', number: 9, presence: 'working', status: 'Fixing the build' },
+    ] });
+    await user.click(await screen.findByRole('button', { name: 'Switch session' }));
+    const items = await screen.findAllByRole('menuitem');
+    expect(items.map((x) => x.textContent)).toEqual([expect.stringContaining('acme/api #9'), expect.stringContaining('acme/app #7'), expect.stringContaining('acme/web #3')]);
+    expect(items[0]).toHaveTextContent('Working');
+    expect(items[0]).toHaveTextContent('Fixing the build');
+    expect(items[1]).toHaveAttribute('aria-disabled', 'true');
+    await user.keyboard('{Enter}');
+    expect(onPick).toHaveBeenCalledWith('acme/api#9');
+  });
+  // @req FR:reactor/chat/switch.list
+  it('shows no switcher when the host lists no sessions', async () => {
+    rig(base());
+    await screen.findByRole('heading', { level: 2 });
+    expect(screen.queryByRole('button', { name: 'Switch session' })).toBeNull();
   });
 });

@@ -10,7 +10,7 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Tooltip, PanelLeft24Regular, Add16Regular, ArrowDown12Regular, ArrowUp16Regular, Bot16Regular, Button, Chat16Regular, ChevronRight16Regular, Delete16Regular, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Dismiss16Regular, Dismiss24Regular, ErrorCircle16Regular, LockClosed16Regular, Menu, MenuDivider, MenuItem, MenuItemRadio, MenuList, MenuPopover, MenuTrigger, MoreHorizontal24Regular, Open24Regular, Stop16Filled } from './genesis';
-import { ModelMenu } from './chatBits';
+import { ModelMenu, SessionSwitcher, type SwitchItem } from './chatBits';
 import { ToriLive } from './toriLive';
 import { ChatFail, type ChatHost, type ChatMessage, type ChatNext, type ChatSender, type ChatView } from './chat';
 import { Avatar, cardName, commandOf, ICONS, kindOf, stepLabel, verbOf } from './chatParts';
@@ -36,7 +36,7 @@ const GROUP = 1;
 
 /** What a chat is about: a PR, Reactor itself, or a chat that is open already. */
 export type ChatTarget = { kind: 'pr'; repo: string; prNumber: number } | { kind: 'reactor' } | { kind: 'chat'; chatId: string; title: string };
-export interface ChatPanelProps { host: ChatHost; target: ChatTarget; title: string; open: Open; onClose: () => void; onMonitoring?: () => void; /** Tori only: whether she docks beside the list, and the switch. @req FR:reactor/chat/tori.dock */ dock?: { docked: boolean; flip: () => void }; /** Where the header goes, as the address bar of the pane does; without it the header shows above the feed. @req FR:reactor/chat/tab.pr.top */ headerHost?: HTMLElement | null; /** Text the composer starts with; the owner sends it. */ draft?: string }
+export interface ChatPanelProps { host: ChatHost; target: ChatTarget; title: string; open: Open; onClose: () => void; onMonitoring?: () => void; /** Tori only: whether she docks beside the list, and the switch. @req FR:reactor/chat/tori.dock */ dock?: { docked: boolean; flip: () => void }; /** Where the header goes, as the address bar of the pane does; without it the header shows above the feed. @req FR:reactor/chat/tab.pr.top */ /** The active and recent PR agent sessions, and the pick that opens one on its Chat tab. @req FR:reactor/chat/switch.list */ sessions?: { items: SwitchItem[]; onPick: (key: string) => void }; headerHost?: HTMLElement | null; /** Text the composer starts with; the owner sends it. */ draft?: string }
 
 type Msg = ChatMessage & { queued?: boolean };
 type Row =
@@ -110,7 +110,7 @@ function Step({ m, open, expanded, onToggle }: { m: Msg; open: boolean; expanded
   );
 }
 
-export function ChatPanel({ host, target, title: first, open, onClose, onMonitoring, headerHost, draft, dock }: ChatPanelProps) {
+export function ChatPanel({ host, target, title: first, open, onClose, onMonitoring, headerHost, draft, dock, sessions }: ChatPanelProps) {
   // A chat opens from a PR or Reactor; a session it started opens on top, and Back returns. @req FR:reactor/chat/kinds.spawn.link
   const [stack, setStack] = useState<{ target: ChatTarget; title: string }[]>([{ target, title: first }]);
   const here = stack[stack.length - 1]!;
@@ -376,6 +376,7 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
       <h2 className="rx-chattitle" title={presenceLabel || undefined}>{tori ? S.chatTori : t('chatTitle', { ref: title })}</h2>
       {view && <span className="rx-kindpill">{view.kind === 'reactor' ? S.chatKindReactor : view.kind === 'repo' ? S.chatKindRepo : S.chatKindPr}</span>}
       <span className="rx-chatfill" />
+      {sessions && <SessionSwitcher items={sessions.items} current={here.target.kind === 'pr' ? `${here.target.repo}#${here.target.prNumber}` : undefined} onPick={sessions.onPick} />}
       {dock && <Button size="small" appearance="subtle" className="rx-tbb" icon={<PanelLeft24Regular />} aria-label={dock.docked ? S.chatUndock : S.chatDock} title={dock.docked ? S.chatUndock : S.chatDock} aria-pressed={dock.docked} onClick={dock.flip} />}
       {/* The tip sits on a wrapper, since a disabled button gets no pointer events. An open that fails says nothing. @req FR:reactor/chat/tab.header.desktop */}
       <span className="rx-desktopw" title={view?.canDesktop ? S.chatDesktop : S.chatDesktopOff}>

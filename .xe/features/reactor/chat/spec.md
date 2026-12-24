@@ -212,6 +212,8 @@ Project Maintainer needs every state of the chat to look finished.
 - **FR:states.signedout** (P2): Chat MUST replace the feed with a Sign in action when Claude Code is signed out, and MUST disable the composer
 - **FR:states.errors** (P1): Chat MUST show an error as a row in the feed where it happened, with one action, and MUST keep the text that failed to send
 - **FR:head.presence** (P1): The header MUST show the agent icon, a clean one-color mark on a solid brand tile, with a presence badge on it, left of the agent name with the PR number, and no separate presence circle; a tip and a label MUST name the state and the step while the agent works
+- **FR:switch.list** (P2): The chat header, and the Tori panel, MUST offer a Switch session popover that lists the active and recent PR agent sessions, from the sessions that Monitoring lists, with working first, each with its presence badge, repo and PR number, and a one-line status; the popover MUST work by keyboard and MUST show no button when no session has a PR
+  - **FR:switch.open** (P2): A pick MUST open that PR on its Chat tab, because this entry asks for the chat; the PR of the open chat MUST show as disabled
 
 ### FR:work: Count chat work like other AI work
 
