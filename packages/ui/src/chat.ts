@@ -35,7 +35,7 @@ export interface ToriStatus {
   fixing: boolean; copy: string; capped?: 'hour' | 'day'; offer?: { text: string }; offers: { id: string; text: string }[];
   budget: { max: number; used: number; left: number; day: { max: number; used: number } };
 }
-export interface ToriEntry { id: string; at: string; kind: string; what: string; why: string; evidence: string[]; result: string }
+export interface ToriEntry { id: string; at: string; kind: string; key?: string; what: string; why: string; evidence: string[]; result: string }
 export interface ToriHost {
   status(): Promise<ToriStatus>;
   activity(): Promise<ToriEntry[]>;

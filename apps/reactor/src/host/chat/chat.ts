@@ -78,7 +78,7 @@ export function createChat(d: ChatDeps): ChatApi {
       return { ...(typeof s.model === 'string' ? { model: s.model } : {}), ...(typeof s.effortLevel === 'string' ? { effort: s.effortLevel } : {}) };
     } catch { return {}; }
   };
-  const presenceOf = (c: Chat): ChatPresence => (c.turn || c.loop || c.busyBy ? 'working' : c.sessionId ? 'available' : 'offline');
+  const presenceOf = (c: Chat): ChatPresence => (c.turn || c.loop || c.busyBy ? 'working' : c.error ? 'offline' : 'available');
   const viewOf = (c: Chat): ChatView => ({
     chatId: c.id, kind: c.kind, title: c.kind === 'reactor' ? 'Tori' : c.kind === 'repo' ? c.repo : `${c.repo}#${c.prNumber}`, ...(c.prNumber !== undefined ? { prNumber: c.prNumber } : {}), repo: c.repo,
     presence: presenceOf(c),
@@ -334,7 +334,8 @@ export function createChat(d: ChatDeps): ChatApi {
       if (have) return presenceOf(have);
       if (d.driver.busyBy(key)) return 'working';
       const s = d.driver.lastSession(key);
-      return s.sessionId && !s.cloudOnly ? 'available' : 'offline';
+      // A chat starts a session on its first message, so only a run in the cloud leaves the agent out of reach. @req FR:reactor/chat/presence.states
+      return s.cloudOnly ? 'offline' : 'available';
     },
     /** @req FR:reactor/chat/open.@http.open */
     async open(repo, prNumber) {

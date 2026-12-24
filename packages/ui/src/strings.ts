@@ -723,6 +723,7 @@ export const EN = {
   chatToriOn: 'Turn on',
   chatToriNotNow: 'Not now',
   chatToriAuto: 'Start Auto-sweep',
+  chatToriSummary: 'Tori checked {{n}} PRs, fixed {{m}}',
   chatToriLog: 'What Tori did',
   chatToriWhy: 'Why',
   chatToriEvidence: 'Evidence',

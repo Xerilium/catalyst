@@ -410,9 +410,9 @@ describe('work of a chat turn', () => {
 
 describe('agent presence', () => {
   // @req FR:reactor/chat/presence.states
-  it('is offline with no session, available with a session to resume, and working while a turn goes', async () => {
+  it('is available with or without a session, offline only when the agent cannot run, and working while a turn goes', async () => {
     const off = rig();
-    expect(off.chat.presence('acme/app', 7)).toBe('offline');
+    expect(off.chat.presence('acme/app', 7)).toBe('available');
     const on = rig({ last: { sessionId: 's1', cwd: '/w/app', runId: 'r1' }, exists: true, transcript: { s1: [{ type: 'user', uuid: 'u', session_id: 's1', message: { content: 'hi' } }] } });
     expect(on.chat.presence('acme/app', 7)).toBe('available');
     const x = await on.chat.open('acme/app', 7);
@@ -627,7 +627,7 @@ describe('Tori', () => {
     if (!x.ok) throw new Error('open');
     expect(x.view.messages).toHaveLength(1);
     expect(await r.chat.reset(x.view.chatId)).toEqual({ ok: true });
-    expect(r.chat.view(x.view.chatId)).toMatchObject({ messages: [], presence: 'offline' });
+    expect(r.chat.view(x.view.chatId)).toMatchObject({ messages: [], presence: 'available' });
     await r.chat.send(x.view.chatId, { text: 'again' });
     await vi.waitFor(() => expect(r.calls).toHaveLength(1));
     expect(r.calls[0]!.o.resume).toBeUndefined();

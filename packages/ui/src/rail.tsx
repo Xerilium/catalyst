@@ -3,8 +3,7 @@
  */
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { isNeedsMe, type QueueRow } from '@xerilium/catalyst-queue/schema';
-import { ToriIcon } from './chatBits';
-import { ChevronRight16Regular, Dismiss12Regular, Flag20Regular, PersonAlert20Regular, Play16Regular, Play20Regular, Search16Regular, PersonFeedback20Regular, Settings20Regular, Tooltip } from './genesis';
+import { Chat16Regular, ChevronRight16Regular, Dismiss12Regular, Flag20Regular, PersonAlert20Regular, Play16Regular, Play20Regular, Search16Regular, PersonFeedback20Regular, Settings20Regular, Tooltip } from './genesis';
 import { DEFAULT_COLLECTION_ICON, RepoIcon } from './icons';
 import { LATEST, NONE, latestCount, latestTip, milestoneChips, milestoneMenu, repoChips, repoName, counted, visible, type Container, type MilestoneChip, type Sel } from './board';
 import { Pop } from './pop';
@@ -271,7 +270,7 @@ export function Rail({ tray, disabled, pins = [], onPins, settingsOn, capacity, 
       {capacity?.driver && <CapacityGauge driver={capacity.driver} rows={rows} monitoringOn={capacity.monitoringOn} onMonitoring={capacity.onMonitoring} onCloseMonitoring={capacity.onCloseMonitoring} onSettings={onSettings} onSweepSettings={capacity.onSweepSettings} onFocusPr={capacity.onFocusPr} />}
       {onChat && (
         <Tooltip relationship="description" positioning="after" withArrow content={S.chatReactorTip}>
-          <button type="button" className="rx-tile" data-tile tabIndex={-1} aria-label={S.chatReactor} aria-pressed={!!chatOn} onClick={onChat}><span className="rx-tg"><ToriIcon /></span><span className="rx-tl">{S.chatReactor}</span></button>
+          <button type="button" className="rx-tile" data-tile tabIndex={-1} aria-label={S.chatReactor} aria-pressed={!!chatOn} onClick={onChat}><span className="rx-tg"><Chat16Regular data-testid="chat-icon" aria-hidden /></span><span className="rx-tl">{S.chatReactor}</span></button>
         </Tooltip>
       )}
       {onFeedback && (

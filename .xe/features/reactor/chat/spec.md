@@ -124,11 +124,12 @@ Project Maintainer needs the composer to work as the Code tab of Claude Desktop 
 - **FR:composer.model** (P1): The model and the effort MUST be one control with one menu, as in Settings, with models sorted by capability and efforts from low to high; any note on cost MUST be right-aligned subtext
 - **FR:composer.slash** (P1): Typing a slash MUST open a list of commands that filters as the owner types and takes the arrows and Enter
 - **FR:composer.menu.no-plugin** (P2): The plus menu MUST NOT offer plugins
-- **FR:composer.box** (P1): The composer MUST be one rounded full-width box; Enter MUST send, Shift+Enter MUST add a line, and an icon-only round Send button MUST stay disabled until there is text
+- **FR:composer.box** (P1): The composer MUST be one rounded box that spans the full width of the chat frame; Enter MUST send, Shift+Enter MUST add a line, and an icon-only round Send button MUST stay disabled until there is text
   - **FR:composer.stop** (P1): The round button MUST become Stop while the agent works and the box is empty, and MUST stay Send, which queues the message, when the box has text
   - **FR:composer.strip** (P2): A busy run MUST show a strip on the composer that names the action, and an offline agent MUST show a strip that says the first message starts a session; neither MUST be a banner under the feed
   - **FR:composer.slash** (P2): Typing a slash MUST open a list of the commands above the composer that the arrow keys, Enter, and Tab use
 - **FR:composer.menu** (P1): A Plus menu at the left MUST offer Add files or photos, Add folder, Slash commands, Plugins, and Permission mode with Plan; the composer MUST NOT show a separate Attach button or Plan toggle
+  - **FR:composer.menu.anchor** (P1): Every menu and popover of the chat MUST open next to its trigger: above it for the composer, below and at the end of it for the header
 - **FR:composer.model** (P1): The model and the effort MUST be selects in the bottom row of the composer, with the list and the words of Settings, and Default MUST show the value it uses as Default (value)
   - **FR:composer.default** (P2): Host MUST give the model and the effort of the Claude settings of the user as the default values of the view
 
@@ -153,7 +154,7 @@ Project Maintainer needs a long chat to stay readable.
   - **FR:think.status** (P2): Chat MUST announce once that the agent is thinking, and the finished message, in one polite status region outside the feed; the feed MUST NOT be a live region
 - **FR:read.layout** (P2): Messages MUST use compact spacing and a width cap; the list MUST keep the bottom in view while new text arrives, and MUST show Jump to latest when the owner scrolled up
 
-- **FR:read.space** (P1): Messages MUST have a paragraph gap of about 0.75em, a line height of 1.5, and list spacing that reads easily
+- **FR:read.space** (P1): Messages MUST have a paragraph gap of about 0.75em, a line height of 1.58, and list spacing that reads easily
 - **FR:read.tables** (P1): A table MUST keep its headers on one line, sit in its own horizontal scroll area with a label that a key can focus when it is wider than the message, have cell padding, subtle row dividers, a header weight and background, and right-aligned numbers
   - **FR:read.tables.fold** (P1): Folding a message MUST NOT cut a table, a list, or a code block in half
 - **FR:read.noise** (P2): The feed MUST NOT show the note Claude Code writes when a step is interrupted
@@ -177,11 +178,11 @@ Project Maintainer needs one agent that knows Reactor and every PR, apart from t
 ~~**FR:tori.about**~~: [deprecated: FR:tori.panel] The PR chat offered Ask Tori about this chat.
 - **FR:tori.icon** (P1): Tori's button MUST draw the Reactor mark in one color at 20px with the contrast of the nav icons, tooltip Chat; the colored avatar MUST stay inside the chat.
 - **FR:tori.toggle** (P1): The Chat button MUST toggle Tori with aria-pressed, and Esc MUST close her.
-- **FR:tori.dock** (P2): Tori MUST open as an overlay under the nav fly-outs; a Dock switch in her header MUST put her beside the list, and the choice MUST persist for the owner, undocked by default.
+- **FR:tori.dock** (P2): Tori MUST open as an overlay above the page, Settings, and Monitoring and under the nav fly-outs; a Dock switch in her header MUST put her beside the list, and the choice MUST persist for the owner, undocked by default.
 - **FR:tori.setting** (P1): Settings MUST show the switch Let Tori fix problems, off by default, with the line `Uses AI. At most N checks per hour.` that status carries as `copy`; it saves through `POST /api/tori/fix`.
   - **FR:tori.setting.place** (P2): Settings MUST show the switch in the Sweep card below the Auto-sweep group, in the row style of the other switches, with the cost line under it
 - **FR:tori.offer** (P1): While status carries `offer`, her chat MUST show it once with Turn on and Not now; Turn on MUST answer `on`, and Not now MUST answer `not-now` and not show again.
-- **FR:tori.activity** (P1): Her chat MUST show each entry of the activity log as a collapsed row that names what she did and opens to why, the evidence, and the result, newest at the end.
+- **FR:tori.activity** (P1): Her chat MUST show her PR activity only as one collapsed row, `Tori checked N PRs, fixed M`, that opens to one line for each PR and action, with the same action on the same PR merged into one line with a count, and each line opens to why, the evidence, and the result.
 - **FR:tori.autosweep** (P1): When status lists `start-auto`, her chat MUST show its text with one Start Auto-sweep button that calls `POST /api/tori/start-auto`.
 - **FR:tori.cap** (P1): When status carries `capped`, her chat MUST say once in one plain sentence that she paused for the hour or the day.
 - **FR:tori.look** (P2): Tori MUST show the Reactor logo as its avatar
@@ -197,7 +198,7 @@ Project Maintainer needs one agent that knows Reactor and every PR, apart from t
 
 Project Maintainer needs to see, as in Slack or Teams, whether an agent is working, available, or offline.
 
-- **FR:presence.states** (P1): Host MUST give a PR agent one of three states: working while a run or a turn goes, available while a session exists to resume, and offline when none exists
+- **FR:presence.states** (P1): Host MUST give a PR agent one of three states: working while a run or a turn goes, available whenever the chat can start or resume a session, which includes a PR or Tori with no session yet, and offline only when the agent cannot run, such as a run in the cloud or a failed sign-in
   - **FR:presence.states.http** (P2): Host MUST answer the state of a PR agent without opening the chat
 - **FR:presence.show** (P1): Page MUST show the state as a dot and a label in the chat header, and MUST offer the same dot and label with a Talk to the agent button for a card
   - **FR:presence.show.offline** (P2): The first message to an offline agent MUST start a session from the PR context through the Catalyst startup actions
@@ -210,7 +211,7 @@ Project Maintainer needs every state of the chat to look finished.
 - **FR:states.empty** (P1): Chat MUST show a centered empty state with the avatar, a title, and up to three suggestions that fill the box and do not send; an offline agent MUST say that no session exists yet
 - **FR:states.signedout** (P2): Chat MUST replace the feed with a Sign in action when Claude Code is signed out, and MUST disable the composer
 - **FR:states.errors** (P1): Chat MUST show an error as a row in the feed where it happened, with one action, and MUST keep the text that failed to send
-- **FR:head.presence** (P1): The header MUST show the avatar with a presence badge, the agent name with the PR number, and a presence label that names the step while the agent works
+- **FR:head.presence** (P1): The header MUST show the agent icon, a clean one-color mark on a solid brand tile, with a presence badge on it, left of the agent name with the PR number, and no separate presence circle; a tip and a label MUST name the state and the step while the agent works
 
 ### FR:work: Count chat work like other AI work
 

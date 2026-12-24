@@ -774,6 +774,23 @@ describe('Chat', () => {
     await user.click(within(panel).getByRole('button', { name: 'Close chat' }));
     expect(screen.queryByTestId('tori-panel')).toBeNull();
   });
+  /** @req FR:reactor/chat/tori.dock */
+  it('mounts Tori in the shell, outside the board, so Settings and Monitoring cannot hide her', async () => {
+    const user = userEvent.setup();
+    const shell = document.body.appendChild(document.createElement('div'));
+    shell.className = 'rx-shell';
+    const chat = { open: vi.fn(), openReactor: vi.fn(async () => ({ chatId: 'rx', kind: 'reactor', title: 'Tori', repo: '', state: 'idle', messages: [], queued: [], plan: false, commands: [], spawned: [], canDesktop: false, presence: 'offline' })), close: vi.fn(async () => undefined), stream: vi.fn(() => () => undefined), send: vi.fn(), interrupt: vi.fn(), settings: vi.fn() };
+    const d = drive(view(), []);
+    history.replaceState(null, '', '#/');
+    const r = rig([mk(1, 'review')], {}, {}, { ...d.host, chat, setAction: vi.fn(async () => undefined) } as never);
+    render(<QueuePage host={r.h} now={() => NOW} />);
+    await ready();
+    await user.click(screen.getByRole('button', { name: 'Chat', pressed: false }));
+    const panel = await screen.findByTestId('tori-panel');
+    expect(panel.parentElement).toBe(shell);
+    expect(panel.closest('.rx-page')).toBeNull();
+    shell.remove();
+  });
   /** @req FR:reactor/chat/tori.toggle @req FR:reactor/chat/tori.dock @req FR:reactor/chat/tori.icon */
   it('toggles Tori with her button and Esc, docks her from her header, and keeps her under the nav fly-outs', async () => {
     const user = userEvent.setup();
@@ -789,7 +806,8 @@ describe('Chat', () => {
     await user.click(tile);
     expect(await screen.findByTestId('tori-panel')).not.toHaveAttribute('data-docked');
     expect(screen.getByRole('button', { name: 'Chat', pressed: true })).toBeInTheDocument();
-    expect(document.querySelector('[data-tile] [data-testid=tori-icon]')).not.toBeNull();
+    expect(document.querySelector('[data-tile] [data-testid=chat-icon]')).not.toBeNull();
+    expect(document.querySelector('[data-tile] [data-testid=tori-icon]')).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Dock beside the list' }));
     expect(screen.getByTestId('tori-panel')).toHaveAttribute('data-docked');
     expect(document.documentElement).toHaveAttribute('data-tori-docked');

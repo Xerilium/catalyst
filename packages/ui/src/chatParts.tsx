@@ -10,10 +10,12 @@ import { MARKS, senderName } from './senders';
 import { S, t } from './strings';
 
 /** The avatar tile of an agent: a squircle with its mark. Tori has the Reactor logo on the brand gradient. */
+import { ToriIcon } from './chatBits';
+
 export function Avatar({ from, size = 24, presence }: { from: ChatSender; size?: 24 | 28 | 48; presence?: ChatPresence | undefined }) {
   return (
     <span className="rx-av" data-agent={from} data-size={size} data-testid="sender-icon" data-sender={from} aria-hidden>
-      <span className="rx-avm">{MARKS[from]}</span>
+      <span className="rx-avm">{from === 'reactor' ? <ToriIcon /> : MARKS[from]}</span>
       {presence && <span className="rx-avb" data-presence={presence} data-testid="avatar-badge" />}
     </span>
   );

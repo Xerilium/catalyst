@@ -31,9 +31,29 @@ function useTori(tori: ToriHost) {
 /** The cause of a pause, in one plain sentence. */
 export const capLine = (c: 'hour' | 'day'): string => (c === 'day' ? S.chatToriCapDay : S.chatToriCapHour);
 
+/**
+ * The activity as one group: a line for each PR and action, with a count when the same thing repeated.
+ * @req FR:reactor/chat/tori.activity
+ */
+export function groupLog(log: ToriEntry[]): { lines: { id: string; key: string; what: string; count: number; why: string; evidence: string[]; result: string }[]; checked: number; fixed: number } {
+  const lines: ReturnType<typeof groupLog>['lines'] = [];
+  const checked = new Set<string>();
+  const fixed = new Set<string>();
+  for (const e of log) {
+    const key = e.key ?? '';
+    checked.add(key || e.id);
+    if (e.kind === 'action' && !/not done|failed/i.test(e.result)) fixed.add(key || e.id);
+    const have = lines.find((l) => l.key === key && l.what === e.what);
+    if (have) { have.count += 1; have.why = e.why; have.evidence = e.evidence; have.result = e.result; } else lines.push({ id: e.id, key, what: e.what, count: 1, why: e.why, evidence: e.evidence, result: e.result });
+  }
+  return { lines, checked: checked.size, fixed: fixed.size };
+}
+
 export function ToriLive({ tori }: { tori: ToriHost }) {
   const { status, log, read } = useTori(tori);
   const [open, setOpen] = useState<string | null>(null);
+  const [all, setAll] = useState(false);
+  const group = groupLog(log);
   const act = (fn: () => Promise<void>) => () => { void fn().then(read, read); };
   if (!status) return null;
   return (
@@ -54,23 +74,30 @@ export function ToriLive({ tori }: { tori: ToriHost }) {
         </div>
       ))}
       {status.capped && <p className="rx-trl-cap" role="status">{capLine(status.capped)}</p>}
-      {log.length > 0 && (
-        <ul className="rx-trl-log" aria-label={S.chatToriLog}>
-          {log.map((e) => (
-            <li key={e.id}>
-              <button type="button" className="rx-trl-what" aria-expanded={open === e.id} onClick={() => setOpen(open === e.id ? null : e.id)}>
-                <span className="rx-trl-chev" aria-hidden>{open === e.id ? '▾' : '▸'}</span>{e.what}
-              </button>
-              {open === e.id && (
-                <dl className="rx-trl-more">
-                  <dt>{S.chatToriWhy}</dt><dd>{e.why}</dd>
-                  {e.evidence.length > 0 && <><dt>{S.chatToriEvidence}</dt><dd>{e.evidence.join(' · ')}</dd></>}
-                  <dt>{S.chatToriResult}</dt><dd>{e.result}</dd>
-                </dl>
-              )}
-            </li>
-          ))}
-        </ul>
+      {group.lines.length > 0 && (
+        <div className="rx-trl-group">
+          <button type="button" className="rx-trl-what rx-trl-sum" aria-expanded={all} onClick={() => setAll(!all)}>
+            <span className="rx-trl-chev" aria-hidden>{all ? '▾' : '▸'}</span>{t('chatToriSummary', { n: group.checked, m: group.fixed })}
+          </button>
+          {all && (
+            <ul className="rx-trl-log" aria-label={S.chatToriLog}>
+              {group.lines.map((e) => (
+                <li key={e.id}>
+                  <button type="button" className="rx-trl-what" aria-expanded={open === e.id} onClick={() => setOpen(open === e.id ? null : e.id)}>
+                    <span className="rx-trl-chev" aria-hidden>{open === e.id ? '▾' : '▸'}</span>{e.key ? `${e.key} · ` : ''}{e.what}{e.count > 1 ? ` ×${e.count}` : ''}
+                  </button>
+                  {open === e.id && (
+                    <dl className="rx-trl-more">
+                      <dt>{S.chatToriWhy}</dt><dd>{e.why}</dd>
+                      {e.evidence.length > 0 && <><dt>{S.chatToriEvidence}</dt><dd>{e.evidence.join(' · ')}</dd></>}
+                      <dt>{S.chatToriResult}</dt><dd>{e.result}</dd>
+                    </dl>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       )}
     </div>
   );

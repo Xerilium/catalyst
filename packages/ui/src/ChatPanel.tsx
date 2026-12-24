@@ -9,8 +9,8 @@
  */
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { PanelLeft24Regular, Add16Regular, ArrowDown12Regular, ArrowUp16Regular, Bot16Regular, Button, Chat16Regular, ChevronRight16Regular, Delete16Regular, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Dismiss16Regular, Dismiss24Regular, ErrorCircle16Regular, LockClosed16Regular, Menu, MenuDivider, MenuItem, MenuItemRadio, MenuList, MenuPopover, MenuTrigger, MoreHorizontal24Regular, Open24Regular, Stop16Filled } from './genesis';
-import { ModelMenu, PresenceIcon } from './chatBits';
+import { Tooltip, PanelLeft24Regular, Add16Regular, ArrowDown12Regular, ArrowUp16Regular, Bot16Regular, Button, Chat16Regular, ChevronRight16Regular, Delete16Regular, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Dismiss16Regular, Dismiss24Regular, ErrorCircle16Regular, LockClosed16Regular, Menu, MenuDivider, MenuItem, MenuItemRadio, MenuList, MenuPopover, MenuTrigger, MoreHorizontal24Regular, Open24Regular, Stop16Filled } from './genesis';
+import { ModelMenu } from './chatBits';
 import { ToriLive } from './toriLive';
 import { ChatFail, type ChatHost, type ChatMessage, type ChatNext, type ChatSender, type ChatView } from './chat';
 import { Avatar, cardName, commandOf, ICONS, kindOf, stepLabel, verbOf } from './chatParts';
@@ -344,9 +344,12 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
       const txt = long && !open_ ? prompt.split('\n').slice(0, CARD).join('\n') : prompt;
       return (
         <>
-          <div className="rx-cardhead"><span className="rx-cardmark" aria-hidden>{MARKS[m.from!]}</span><span className="rx-cardname">{cardName(m.from!)}</span>{cmd && <span className="rx-cardcmd"> · {cmd}</span>}</div>
-          <p className="rx-cardbody">{txt}</p>
-          {long && <Button size="small" appearance="transparent" className="rx-chatmore" onClick={() => flip(r.id)}>{open_ ? S.chatHidePrompt : S.chatShowPrompt}</Button>}
+          {/* The name sits above the card, like the name of any other sender. @req FR:reactor/chat/read.who */}
+          <div className="rx-cardhead"><span className="rx-cardmark" aria-hidden>{MARKS[m.from!]}</span><span className="rx-cardname">{cardName(m.from!)}</span>{cmd && <span className="rx-cardcmd"> · {cmd}</span>}{clock(stamp(r))}</div>
+          <div className="rx-cardbox">
+            <p className="rx-cardbody">{txt}</p>
+            {long && <Button size="small" appearance="transparent" className="rx-chatmore" onClick={() => flip(r.id)}>{open_ ? S.chatHidePrompt : S.chatShowPrompt}</Button>}
+          </div>
         </>
       );
     }
@@ -368,7 +371,8 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
   const head = (
     <div className="rx-chathead" data-in={headerHost ? 'pane' : undefined}>
       {stack.length > 1 && <Button size="small" appearance="subtle" className="rx-tbb" icon={<ChevronRight16Regular style={{ transform: 'rotate(180deg)' }} />} aria-label={t('chatBackTo', { title: stack[stack.length - 2]!.title })} title={t('chatBackTo', { title: stack[stack.length - 2]!.title })} onClick={() => setStack((x) => x.slice(0, -1))} />}
-      {view && <PresenceIcon state={view.presence} step={liveStep} />}
+      {/* The agent icon carries the presence badge, left of the name. @req FR:reactor/chat/head.presence */}
+      {view && <Tooltip relationship="label" content={presenceLabel} positioning="below" withArrow><span className="rx-hdav" data-testid="presence-icon" data-presence={view.presence} role="img" aria-label={t('chatPresAria', { state: presenceLabel })} tabIndex={0}><Avatar from={agent} size={28} presence={view.presence} /></span></Tooltip>}
       <h2 className="rx-chattitle" title={presenceLabel || undefined}>{tori ? S.chatTori : t('chatTitle', { ref: title })}</h2>
       {view && <span className="rx-kindpill">{view.kind === 'reactor' ? S.chatKindReactor : view.kind === 'repo' ? S.chatKindRepo : S.chatKindPr}</span>}
       <span className="rx-chatfill" />
@@ -378,7 +382,7 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
         <Button size="small" appearance="subtle" className="rx-tbb" icon={<Open24Regular />} aria-label={S.chatDesktop} disabled={!view?.canDesktop}
           onClick={() => { if (view) host.desktop(view.chatId).catch(() => undefined); }} />
       </span>
-      <Menu>
+      <Menu positioning={{ position: 'below', align: 'end' }}>
         <MenuTrigger disableButtonEnhancement><Button size="small" appearance="subtle" className="rx-tbb" icon={<MoreHorizontal24Regular />} aria-label={S.chatMenu} title={S.chatMenu} aria-haspopup="menu" disabled={!view} /></MenuTrigger>
         <MenuPopover><MenuList><MenuItem icon={<Delete16Regular />} onClick={() => setResetting(true)}>{S.chatReset}</MenuItem></MenuList></MenuPopover>
       </Menu>
@@ -460,7 +464,7 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
             else if (e.key === 'ArrowUp' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); focusArticle(articles().at(-1)); }
           }} />
         <div className="rx-composerrow">
-          <Menu checkedValues={{ mode: [view?.plan ? 'plan' : 'auto'] }} onCheckedValueChange={(_, d) => setting({ plan: d.checkedItems[0] === 'plan' })}>
+          <Menu positioning={{ position: 'above', align: 'start' }} checkedValues={{ mode: [view?.plan ? 'plan' : 'auto'] }} onCheckedValueChange={(_, d) => setting({ plan: d.checkedItems[0] === 'plan' })}>
             <MenuTrigger disableButtonEnhancement><Button size="small" shape="circular" appearance="subtle" icon={<Add16Regular />} aria-label={S.chatAdd} title={S.chatAdd} disabled={!view || signedOut} /></MenuTrigger>
             <MenuPopover><MenuList>
               <MenuItem onClick={() => pick.current?.click()}>{S.chatAddFiles}</MenuItem>

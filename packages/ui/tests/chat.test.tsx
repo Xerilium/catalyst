@@ -471,7 +471,8 @@ describe('chat panel', () => {
     expect(within(art).getByText('Tori')).toBeInTheDocument();
     expect(within(art).getByTestId('sender-icon')).toHaveAttribute('data-sender', 'reactor');
     expect(screen.queryByRole('button', { name: 'Ask Tori about this chat' })).toBeNull();
-    expect(css).toMatch(/\.rx-av\[data-agent='reactor'\][^}]*linear-gradient\(135deg, var\(--gen-color-brand-50\), var\(--gen-color-accent\)\)/);
+    // A clean one-color mark on a solid brand tile.
+    expect(css).toMatch(/\.rx-av\[data-agent='reactor'\][^{]*\{[^}]*background: var\(--gen-color-brand-60\)/);
   });
   // @req FR:reactor/chat/read.look
   it('puts the owner at the end in a bubble, the automation as a card, and the agent in flat text with one avatar for a run of messages', async () => {
@@ -594,19 +595,24 @@ describe('chat panel', () => {
   it('shows the offer, the folded log, the Start Auto-sweep action, and the cap line from the watch of Tori', async () => {
     const user = userEvent.setup();
     const status = { fixing: false, copy: 'Uses AI. At most 4 checks per hour.', capped: 'hour' as const, offer: { text: 'Want me to watch for stuck PRs and fix them? Uses AI. At most 4 checks per hour.' }, offers: [{ id: 'start-auto', text: 'Auto-sweep is off with 3 actionable PRs' }], budget: { max: 4, used: 4, left: 0, day: { max: 24, used: 4 } } };
-    const tori = { status: vi.fn(async () => status), activity: vi.fn(async () => [{ id: 'a2', at: 'x', kind: 'action', what: 'Requeued a PR', why: 'It stalled', evidence: ['2h idle'], result: 'done' }, { id: 'a1', at: 'x', kind: 'finding', what: 'Found a stalled run', why: 'No output', evidence: [], result: 'not done' }]), fix: vi.fn(async () => status), offer: vi.fn(async () => undefined), startAuto: vi.fn(async () => undefined) };
+    const tori = { status: vi.fn(async () => status), activity: vi.fn(async () => [{ id: 'a3', at: 'x', kind: 'action', key: 'o/r#1', what: 'Requeued a PR', why: 'It stalled again', evidence: ['3h idle'], result: 'done' }, { id: 'a2', at: 'x', kind: 'action', key: 'o/r#1', what: 'Requeued a PR', why: 'It stalled', evidence: ['2h idle'], result: 'done' }, { id: 'a1', at: 'x', kind: 'finding', key: 'o/r#2', what: 'Found a stalled run', why: 'No output', evidence: [], result: 'not done' }]), fix: vi.fn(async () => status), offer: vi.fn(async () => undefined), startAuto: vi.fn(async () => undefined) };
     const r = rig(base({ kind: 'reactor', chatId: 'rx', messages: [] }), { kind: 'reactor' });
     cleanup();
     render(<ChatPanel host={{ ...r.host, tori }} target={{ kind: 'reactor' }} title="Tori" open={() => undefined} onClose={() => undefined} />);
     const live = await screen.findByTestId('tori-live');
     expect(within(live).getByText(/Want me to watch for stuck PRs/)).toBeInTheDocument();
     expect(within(live).getByRole('status')).toHaveTextContent('paused for this hour');
-    const rows = within(live).getAllByRole('button', { expanded: false });
-    expect(rows.map((x) => x.textContent)).toEqual(expect.arrayContaining([expect.stringContaining('Requeued a PR')]));
-    expect(screen.queryByText('It stalled')).toBeNull();
+    // One collapsed row sums the log; the same action on the same PR shows once with a count.
+    const sum = within(live).getByRole('button', { name: 'Tori checked 2 PRs, fixed 1' });
+    expect(sum).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText(/Requeued a PR/)).toBeNull();
+    await user.click(sum);
+    expect(within(live).getAllByRole('listitem')).toHaveLength(2);
+    expect(screen.getByText(/o\/r#1 · Requeued a PR ×2/)).toBeInTheDocument();
+    expect(screen.queryByText('It stalled again')).toBeNull();
     await user.click(within(live).getByRole('button', { name: /Requeued a PR/ }));
-    expect(screen.getByText('It stalled')).toBeInTheDocument();
-    expect(screen.getByText('2h idle')).toBeInTheDocument();
+    expect(screen.getByText('It stalled again')).toBeInTheDocument();
+    expect(screen.getByText('3h idle')).toBeInTheDocument();
     await user.click(within(live).getByRole('button', { name: 'Turn on' }));
     expect(tori.offer).toHaveBeenCalledWith('on');
     await user.click(within(live).getByRole('button', { name: 'Not now' }));
@@ -682,5 +688,40 @@ describe('chat panel', () => {
     expect(head.compareDocumentPosition(bubble) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(first.querySelector('.rx-avslot')).not.toBeNull();
     expect(within(feed).getAllByRole('article')[3]!.querySelector('.rx-agenthead')).toBeNull();
+  });
+  // @req FR:reactor/chat/head.presence
+  // @req FR:reactor/chat/presence.states
+  it('puts the agent icon with its presence badge left of the name in the header, and shows a chat with no session as available', async () => {
+    rig(base({ kind: 'reactor', chatId: 'rx', messages: [], presence: 'available' }), { kind: 'reactor' });
+    const title = await screen.findByRole('heading', { level: 2 });
+    const head = title.closest('.rx-chathead') as HTMLElement;
+    const icon = within(head).getByTestId('presence-icon');
+    expect(icon).toHaveAttribute('data-presence', 'available');
+    expect(icon.querySelector('[data-testid=avatar-badge]')).toHaveAttribute('data-presence', 'available');
+    expect(icon.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(head.querySelector('.rx-presicon')).toBeNull();
+    expect(screen.queryByText(/No session yet/)).toBeNull();
+  });
+  // @req FR:reactor/chat/composer.box
+  // @req FR:reactor/chat/read.space
+  it('spans the composer over the full width of the chat, and sets the line height to 1.58', () => {
+    expect(css).not.toMatch(/\.rx-composer \{ margin-inline: auto; width: min\(720px/);
+    expect(css).toMatch(/\.rx-composer \{ margin-inline: 24px; \}/);
+    expect(css).toMatch(/line-height: 1\.58/);
+  });
+  // @req FR:reactor/chat/composer.menu.anchor
+  it('anchors every menu of the chat to its trigger: above for the composer, below and at the end for the header', async () => {
+    const src = readFileSync('src/ChatPanel.tsx', 'utf8') + readFileSync('src/chatBits.tsx', 'utf8');
+    expect(src).toMatch(/<Menu positioning=\{\{ position: 'below', align: 'end' \}\}>/);
+    expect(src).toMatch(/<Menu positioning=\{\{ position: 'above', align: 'start' \}\} checkedValues/);
+    expect(src).toMatch(/<Menu positioning=\{\{ position: 'above', align: 'end' \}\} checkedValues/);
+    expect((src.match(/<Menu[ >]/g) ?? []).length).toBe((src.match(/<Menu positioning=/g) ?? []).length);
+  });
+  // @req FR:reactor/chat/tori.dock
+  it('stacks Tori above the page and below the nav, so a fly-out of the nav still shows over her', () => {
+    const z = Number(/\.rx-tori \{[^}]*z-index: (\d+)/.exec(css)?.[1]);
+    const railZ = Number(/\.rx-rail \{[^}]*z-index: (\d+)/.exec(readFileSync('src/page.css', 'utf8'))?.[1]);
+    expect(z).toBeGreaterThanOrEqual(5);
+    expect(z).toBeLessThan(railZ);
   });
 });

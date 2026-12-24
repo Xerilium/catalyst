@@ -1,6 +1,7 @@
 /**
  * The board page: PRs in attention groups with filters, row details, and one action per row.
  */
+import { createPortal } from 'react-dom';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { FLAG_KINDS, GROUP_TREE, QUEUED_SUBS, parentOf, type ActionKind, type FocusScope, type ParentId, type ActResult, type FlagKind, type GroupId, type Banner, type PageState, type QueueList, type QueueRow } from '@xerilium/catalyst-queue/schema';
 import { ArrowClockwise16Regular, Button, ErrorBoundary, ErrorCircle24Regular, Link, ProgressBar, TaskListSquareLtr24Regular, ThemeRegion, useTheme } from './genesis';
@@ -274,6 +275,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const [chatDraft, setChatDraft] = useState<string | undefined>();
   /** The Reactor chat, which is not on a PR. @req FR:reactor/chat/kinds.reactor */
   const [toriOpen, setToriOpen] = useState(false);
+  const inShell = (el: ReactNode) => { const shell = typeof document === 'undefined' ? null : document.querySelector('.rx-shell'); return shell ? createPortal(el, shell) : el; };
   // Tori floats over the page until the owner docks her; the choice is kept per user. @req FR:reactor/chat/tori.dock
   const [toriDock, setToriDock] = useState(() => { try { return localStorage.getItem('rx-tori-dock') === '1'; } catch { return false; } });
   const flipDock = () => setToriDock((d) => { try { localStorage.setItem('rx-tori-dock', d ? '0' : '1'); } catch { /* no storage */ } return !d; });
@@ -288,7 +290,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   // The panel starts under the page header, whatever its height. @req FR:reactor/chat/tori.dock
   useEffect(() => {
     if (!toriOpen) return undefined;
-    const fit = () => { const h = document.querySelector('.rx-head'); if (h) document.documentElement.style.setProperty('--rx-tori-top', `${Math.round(h.getBoundingClientRect().bottom)}px`); };
+    const fit = () => { const h = [...document.querySelectorAll('.rx-head')].find((x) => x.getBoundingClientRect().height > 0); if (h) document.documentElement.style.setProperty('--rx-tori-top', `${Math.round(h.getBoundingClientRect().bottom)}px`); };
     fit();
     window.addEventListener('resize', fit);
     return () => { window.removeEventListener('resize', fit); document.documentElement.style.removeProperty('--rx-tori-top'); };
@@ -859,7 +861,8 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       <BoardColumn.Provider value={column}><AiGateContext.Provider value={aiGate}><ParkedContext.Provider value={parked}><div className="rx-bd">{body}</div></ParkedContext.Provider></AiGateContext.Provider></BoardColumn.Provider>
       {/* The prompt and Set up cloud open from the board too; Settings has its own Set up cloud. @req FR:reactor/sweep-driver/cloud.setup.prompt */}
       {hostUi.dialog}
-      {toriOpen && host.chat && (
+      {/* The panel mounts in the shell, not in the board, so it opens above Settings and Monitoring while the board is hidden. @req FR:reactor/chat/tori.dock */}
+      {toriOpen && host.chat && inShell(
         <aside className="rx-tori" data-testid="tori-panel" data-docked={toriDock || undefined}><ChatPanel dock={{ docked: toriDock, flip: flipDock }} host={host.chat} target={{ kind: 'reactor' }} title={S.chatTori} open={open} onClose={() => { setToriOpen(false); setToriDraft(undefined); }} {...(toriDraft ? { draft: toriDraft } : {})} {...(openMonitoring ? { onMonitoring: () => { setToriOpen(false); openMonitoring(); } } : {})} /></aside>
       )}
       {handOff && host.collaborators && (

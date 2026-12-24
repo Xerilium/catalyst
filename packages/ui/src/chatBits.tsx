@@ -51,7 +51,7 @@ export function ModelMenu({ model, effort, defaultModel, defaultEffort, disabled
   const e = effort || defaultEffort;
   const shown = [m ? wordsOf(MODELS, m) : S.chatModelDefault, e ? wordsOf(EFFORTS, e) : ''].filter(Boolean).join(' · ');
   return (
-    <Menu checkedValues={{ model: [model || '_'], effort: [effort || '_'] }} onCheckedValueChange={(_, d) => { const v = d.checkedItems[0] === '_' ? '' : (d.checkedItems[0] ?? ''); onPick(d.name === 'model' ? { model: v } : { effort: v }); }}>
+    <Menu positioning={{ position: 'above', align: 'end' }} checkedValues={{ model: [model || '_'], effort: [effort || '_'] }} onCheckedValueChange={(_, d) => { const v = d.checkedItems[0] === '_' ? '' : (d.checkedItems[0] ?? ''); onPick(d.name === 'model' ? { model: v } : { effort: v }); }}>
       <MenuTrigger disableButtonEnhancement>
         <button type="button" className="rx-modelpill" aria-label={S.chatModelEffort} title={S.chatModelEffort} disabled={disabled}><span>{shown}</span><ChevronDown16Regular aria-hidden /></button>
       </MenuTrigger>
