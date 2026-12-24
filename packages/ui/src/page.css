@@ -924,3 +924,5 @@ li:not(:hover):not(:focus-within):not([aria-selected=true]) .rx-answer { opacity
 
 /* Command bar commands are square: no corner radius on any command or split part */
 .rx-cmdbar .rx-cb.fui-Button, .rx-cmdbar .rx-split2 .fui-Button { border-radius: 0; }
+.rx-cmdbar .rx-cb.fui-Button { height: 100%; align-self: stretch; }
+.rx-cmdbar .rx-split2 { align-self: stretch; height: 100%; }
