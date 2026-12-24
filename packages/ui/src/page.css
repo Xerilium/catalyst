@@ -879,3 +879,8 @@ li:not(:hover):not(:focus-within):not([aria-selected=true]) .rx-answer { opacity
 .rx-causep { display: flex; flex-direction: column; align-items: flex-start; gap: var(--gen-space-s); max-width: 280px; padding: var(--gen-space-m); }
 .rx-causep [data-tone=error] { color: var(--gen-color-status-error-fg); }
 .rx-causep [data-tone=warn] { color: var(--gen-color-status-warning-fg); }
+.rx-runnow.fui-Button { color: var(--rx-link); }
+.rx-row:not(:hover):not(:focus-within) .rx-runnow { visibility: hidden; }
+/* A queued row keeps its extras on one line and truncates them. @req FR:reactor/board-page/open.rows.queued.meta */
+.rx-row[data-group=pending] [data-cell=extras].rx-ex { flex-wrap: nowrap; overflow: hidden; }
+.rx-row[data-group=pending] .rx-qtag { min-width: 0; overflow: hidden; text-overflow: ellipsis; }

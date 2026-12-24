@@ -638,6 +638,7 @@ export const EN = {
   'act_request-changes': 'Request changes',
   act_autopilot: 'Autopilot',
   act_sweep: 'Sweep',
+  'act_run-now': 'Run now',
   act_live: 'Live test',
   act_refresh: 'Refresh',
   act_assist: 'Assist',

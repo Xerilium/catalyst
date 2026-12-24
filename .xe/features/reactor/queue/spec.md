@@ -222,6 +222,7 @@ Project Maintainer needs each row to carry the facts the board shows so that no 
   - **FR:rows.fields.flags** (P2): Row MUST carry `flags`: each of `live`, `blocker`, `priority`, and `stretch` whose label the PR has
   - **FR:rows.fields.mine** (P1): Row MUST carry `mine`, true when the signed-in user wrote the PR
   - **FR:valid.actions** (P1): Row detail MUST carry `validActions`, the actions that apply to the PR: never approve or request changes on a PR the signed-in user wrote, autopilot also on a draft and never on a PR that has it, and snooze always
+  - **FR:valid.actions.run-now** (P2): Queue MUST offer `run-now` on a PR that waits in the queue for the AI, in the review or update sub-group, and on no other
   - **FR:rows.doNext** (P1): Row detail MUST carry `doNext`, one plain phrase of what to do next that is never empty and never says there is no recommendation, such as "Review and add Autopilot"
   - **FR:rows.estimate** (P1): The minutes of a card in Focus MUST be whole minutes, at least one, with one more minute for two open threads and for each 25 files, and the time left MUST be the sum of those minutes
   - **FR:rows.review** (P1): Row detail of a PR that waits for review MUST carry `brief` (from the AI report that exists), `concerns` (all of them, ranked, with `concernsTotal`), `size`, and `preparing` while no brief exists; code writes no prose for them

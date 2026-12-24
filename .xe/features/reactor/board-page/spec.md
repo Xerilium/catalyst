@@ -284,6 +284,8 @@ Project Maintainer needs to pick what happens next on a PR in the row itself so 
     > - @req FR:reactor/chat/open.entry
   - **FR:monitor.search.none** (P2): Monitoring MUST NOT show a search box.
   - **FR:act.select.applies** (P1): Select MUST list only what applies, at most 4 bar buttons and 8 list items: Review and Approve only on another author's PR, Sweep and Autopilot only on the owner's, and no label action the repo lacks or the PR already has, nor an Importance entry for a flag already applied
+  - **FR:act.run-now** (P2): Page MUST offer Run now on a PR that waits in Queued for AI, as the first item of its action menu and as a primary icon button that shows on hover, and MUST send the action `run-now`
+  - **FR:open.rows.queued.meta** (P2): A row in Queued for AI MUST keep its extras on one line that truncates, MUST show only what differs per row (who started it, whether Autopilot is approved, the rank), and MUST keep the cause the whole group shares in a tooltip
   - **FR:act.select.bar** (P1): Select MUST open as a command bar of icon buttons over a short list, with a flat icon and a tooltip on each item, and MUST NOT offer Done
   - **FR:act.select.bar.keys** (P1): Left and Right MUST move along the bar, Down MUST move from the bar to the list, and Up from the first list item MUST return to the bar
       - **FR:act.select.single** (P2): When one command is left, the menu MUST show it as a normal item, with no command bar; the commands of a bar sit at its start edge.

@@ -16,6 +16,8 @@ export function validActionsOf(r: QueueRow): ActionKind[] {
   if (!d?.applied?.includes('autopilot')) out.push('autopilot');
   if (d?.draft) out.push('ready');
   if (!d?.draft) out.push('done');
+  // A PR that waits in the queue for the AI can start now. @req FR:reactor/queue/valid.actions.run-now
+  if (d?.queued && (d.queued.sub === 'review' || d.queued.sub === 'update')) out.push('run-now');
   // A change request waits on its reviewer: Reactor can ask again. @req FR:reactor/actions/re-request-review
   if (d?.waitingReview) out.push('re-request-review');
   return out;

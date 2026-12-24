@@ -76,7 +76,7 @@ export const TYPE_NAME: Record<RowType, string> = {
 /** The contract of the button of a fix Reactor offers: call `route`, or open `link` in the page when the fix is page-only. @req FR:reactor/sweep-driver/decision.cta.action */
 export interface CtaAction { kind: 'sign-in' | 'update-catalyst' | 'fix-with-ai' | 'run-local' | 'open-pr' | 'start-auto-sweep' | 'open-settings' | 'open-monitoring'; label: string; route?: { method: 'POST' | 'PUT'; path: string; body?: Record<string, unknown> }; link?: 'settings:account' | 'settings' | 'monitoring' | 'pr' }
 
-export const ACTION_KINDS = ['done', 'review', 'snooze', 'approve', 'ready', 'request-changes', 'pin', 'autopilot', 'sweep', 'live', 'refresh', 'blocker', 'priority', 'stretch', 'assist', 'assign-me', 'hand-off', 'assign-back', 're-request-review'] as const;
+export const ACTION_KINDS = ['done', 'review', 'snooze', 'approve', 'ready', 'request-changes', 'pin', 'autopilot', 'sweep', 'live', 'refresh', 'blocker', 'priority', 'stretch', 'assist', 'assign-me', 'hand-off', 'assign-back', 're-request-review', 'run-now'] as const;
 export type ActionKind = (typeof ACTION_KINDS)[number];
 /** The kinds that set a label on the PR, one click to add and one to remove. @req FR:reactor/actions/label */
 export const FLAG_KINDS = ['live', 'blocker', 'priority', 'stretch'] as const;
@@ -97,7 +97,7 @@ export const DISPATCH_KINDS = ['review', 'sweep', 'assist'] as const;
 export type DispatchKind = (typeof DISPATCH_KINDS)[number];
 /** The icon of each kind. @req FR:reactor/actions/set.kinds.text */
 export const ACTION_ICON: Record<ActionKind, string> = {
-  done: '✅', review: '🔍', snooze: '💤', approve: '👍', ready: '🚀', 'request-changes': '✋', pin: '📌', autopilot: '🤖', sweep: '🧹', live: '🔬', refresh: '🔄', 'assign-me': '🙋', 'hand-off': '🤝', 're-request-review': '🔁', 'assign-back': '↩️', assist: '🪄', blocker: '⛔', priority: '⭐', stretch: '🍒',
+  'run-now': '▶️', done: '✅', review: '🔍', snooze: '💤', approve: '👍', ready: '🚀', 'request-changes': '✋', pin: '📌', autopilot: '🤖', sweep: '🧹', live: '🔬', refresh: '🔄', 'assign-me': '🙋', 'hand-off': '🤝', 're-request-review': '🔁', 'assign-back': '↩️', assist: '🪄', blocker: '⛔', priority: '⭐', stretch: '🍒',
 };
 
 /** One-line description of each kind. @req FR:reactor/actions/set.kinds.text */
@@ -105,6 +105,7 @@ export const ACTION_TEXT: Record<ActionKind, string> = {
   done: 'Done: I did it, refresh the row',
   review: 'Review: ask an agent to review it',
   snooze: 'Snooze: pause until Monday',
+  'run-now': 'Run now: start the AI on it now, ahead of the queue',
   approve: 'Approve: submit my approval',
   ready: 'Take out of draft: make the draft ready for review',
   'assign-me': 'Assign to me: it is my turn',

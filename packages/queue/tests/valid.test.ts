@@ -80,4 +80,12 @@ describe('the review object for Focus', () => {
     const r = withValid(row(1, 'review', { why: 'Adds a route.', verdict: 'Request changes: a.ts needs a test', items: ['a.ts:3 no test', 'general note'], files: 2, added: 10, deleted: 1 }));
     expect(r.detail!.review).toEqual({ brief: 'Adds a route.', verdict: 'request-changes', concerns: [{ text: 'no test', file: 'a.ts', line: 3 }, { text: 'general note' }], concernsTotal: 2, size: '+10 -1, 2 files' });
   });
+
+  // @req FR:reactor/queue/valid.actions.run-now
+  it('offers run-now only on a PR that waits in the queue for the AI', () => {
+    expect(validActionsOf(row(1, 'pending', { queued: { sub: 'review' } }))).toContain('run-now');
+    expect(validActionsOf(row(2, 'pending', { queued: { sub: 'update' } }))).toContain('run-now');
+    for (const sub of ['running', 'checking', 'wip'] as const) expect(validActionsOf(row(3, 'pending', { queued: { sub } }))).not.toContain('run-now');
+    expect(validActionsOf(row(4, 'review'))).not.toContain('run-now');
+  });
 });
