@@ -583,7 +583,8 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   // Approve is a direct GitHub call, not queued for AI: its row stays in place with the working marker until the host answers. @req FR:reactor/board-page/act.optimistic
   const SAVED_KINDS: readonly ActionKind[] = AI_KINDS;
   const IMPORTANCE: readonly FlagKind[] = ['blocker', 'priority', 'stretch'];
-  const act = async (row: QueueRow, kind: ActionKind, assignee?: string) => {
+  const act = async (row: QueueRow, kind: ActionKind, assignee?: string): Promise<{ failed: string } | undefined> => {
+    let failed: string | undefined;
     const key = rowKey(row);
     if (busy[key] || !host.setAction) return;
     if (kind === 'hand-off' && !assignee) { setHandOff(row); return; }
@@ -622,6 +623,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       say({ text: (r && r.message) || actionName(kind), key, ...(undo ? { undo } : {}) });
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
+      failed = message;
       if (!(e instanceof Declined)) { setErr(key, message); say({ text: message, key, error: true }); }
       // @req FR:reactor/board-page/act.optimistic.rollback
       if (SAVED_KINDS.includes(kind)) setSaved((s) => { const { [key]: _gone, ...rest } = s.actions; return { ...s, actions: before ? { ...rest, [key]: before } : rest }; });
@@ -629,6 +631,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     await settle(key);
     // The pane shows GitHub, so it reloads when the step changed the PR it shows. @req FR:reactor/board-page/read.act
     if (pane.active === key && (kind === 'approve' || kind === 'autopilot' || flag)) pane.reload();
+    return failed === undefined ? undefined : { failed };
   };
   const clear = async (key: string) => {
     setSaved((s) => { const { [key]: _gone, ...rest } = s.actions; return { ...s, actions: rest }; });

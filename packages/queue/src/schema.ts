@@ -138,7 +138,11 @@ export interface FocusScope { group?: GroupId; parent?: string; keys?: string[];
 export interface FocusSaved {
   on: boolean; scope?: FocusScope; mode: 'all' | 'quick' | 'box'; boxMinutes?: number; current?: string;
   skipped: string[]; snoozed: string[]; done: string[]; pinned: string[]; usedMin: number; startedAt: string; spentMs: number; savedAt: string;
+  /** What each finished card did, for the report at the end. @req FR:reactor/focus/progress.summary.persist */
+  outcomes?: Record<string, FocusOutcome>;
 }
+/** The outcome of one finished card: the action sent, the answer, the snooze time, and whether the send failed. */
+export interface FocusOutcome { label: string; answer?: string; until?: string; failed?: boolean; title?: string }
 /** The page state the owner keeps. @req FR:reactor/board-page/keep.save */
 export interface PageState { /** The groups the owner opened or closed, by group id; a group not here takes its default. @req FR:reactor/board-page/keep.owner.only */ open?: Record<string, boolean>;
   /** 2 once the open states an older build wrote as defaults were dropped. @req FR:reactor/board-page/keep.owner.migrate */

@@ -196,6 +196,7 @@ Project Maintainer needs a short AI review on a card with no question, so that a
 - **FR:review.size** (P2): The status line MUST show the files, added, and deleted lines of the PR
 - **FR:review.primary** (P0): The primary button MUST follow the verdict, from the valid actions of the PR
   - **FR:review.primary.combo** (P2): An approving verdict MUST show `Approve + Autopilot` when both actions are valid
+- **FR:review.fix** (P1): Card MUST show the button of a fix that Reactor offers as the primary button, when the PR has no question
 - **FR:review.preparing** (P0): Card MUST show `Preparing review` with a spinner while the AI review is not done
   - **FR:review.preparing.none** (P0): Card MUST NOT show a verdict action or a blank body while the review is not done
 
@@ -272,6 +273,11 @@ Project Maintainer needs to see how far along they are and how long it takes, so
   - **FR:progress.summary.primary** (P1): The main button MUST open the next PR when one waits, else `Go again` when skips exist, else `Back to the list`
   - **FR:progress.summary.again** (P2): The summary MUST offer `Go again`, which rebuilds the queue with the skipped cards first
   - **FR:progress.summary.back** (P2): The summary MUST offer `Back to the list`
+  - **FR:progress.summary.more** (P2): A section MUST show 5 rows, and a `Show n more` button for the rest
+  - **FR:progress.summary.answer** (P2): A moved row MUST show the answer given to a decision
+  - **FR:progress.summary.failed** (P1): A row MUST show `Did not send` with `Try again` when its action fails
+  - **FR:progress.summary.failed.many** (P2): Page MUST show `n actions did not send` with `Try all again` when 2 or more fail
+  - **FR:progress.summary.persist** (P2): Page MUST keep the outcome of each card with the saved walkthrough
   - **FR:progress.summary.plain** (P2): The summary MUST NOT show a time saved or an emoji
 
 ### FR:batch: Fit a walkthrough to my time
@@ -332,6 +338,7 @@ Project Maintainer needs Focus to work without sight or a pointer, so that it ne
 - **FR:a11y.announce** (P1): Page MUST announce a held action, an undo, an error, and `+n new` in a live region
 - **FR:a11y.contrast** (P2): Page MUST keep every text at a contrast of 4.5 to 1 in both looks
   - **FR:a11y.contrast.color** (P2): Page MUST NOT carry a meaning in color alone
+- **FR:a11y.ring** (P2): The heading of the summary MUST show a calm focus ring when it takes the focus
 - **FR:a11y.motion** (P3): Page MUST show no card transition when the system asks for reduced motion
 
 ### FR:states: Handle an empty queue and a failure

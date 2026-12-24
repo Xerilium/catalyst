@@ -97,3 +97,12 @@ describe('the review card layout', () => {
     expect(screen.getByTestId('focus-overflow')).toHaveAccessibleName('More actions');
   });
 });
+
+// @req FR:reactor/focus/review.fix
+describe('a fix that Reactor offers', () => {
+  it('shows its button as the primary button, with no question', async () => {
+    await go([mk(1, 'decision', { cta: 'Sign in', ask: 'Sign in to Claude', brief: 'Claude needs you to sign in.' } as never, { action: 'decide' } as never)]);
+    expect(screen.getByTestId('focus-primary')).toHaveTextContent('Sign in');
+    expect(within(card()).queryAllByRole('radio')).toHaveLength(0);
+  });
+});

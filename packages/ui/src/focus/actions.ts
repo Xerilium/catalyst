@@ -35,12 +35,14 @@ export function cardActions(r: QueueRow, hasQuestion: boolean): { primary: CardA
   const verdict = hasQuestion ? undefined : verdictOf(r);
   const combo = !!valid?.includes('autopilot') && !draft && applies('autopilot');
   // The primary button follows the verdict. @req FR:reactor/focus/review.primary
+  // A fix that Reactor offers has a button and no question. @req FR:reactor/focus/review.fix
+  const fix: CardAction | undefined = !hasQuestion && r.detail?.cta ? { id: 'review', label: r.detail.cta, run: 'review' } : undefined;
   const byVerdict: CardAction | undefined =
     verdict === 'approve' && applies('approve') ? { ...A('approve', combo ? 'Approve + Autopilot' : 'Approve'), ...(combo ? { then: 'autopilot' as ActionKind } : {}) }
     : verdict === 'request-changes' && applies('request-changes') ? A('request-changes', 'Request changes')
     : verdict === 'discuss' ? { id: 'review', label: 'Open the PR', run: 'review' }
     : undefined;
-  const primary: CardAction = byVerdict ?? (
+  const primary: CardAction = fix ?? byVerdict ?? (
     hasQuestion || r.action === 'decide' ? ANSWER
     : r.action === 'approve' || r.action === 'publish' ? (applies('approve') ? A('approve', 'Approve') : REVIEW)
     : r.action === 'validate' ? A('done', 'Mark live test done')

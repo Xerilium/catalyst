@@ -27,7 +27,7 @@ const TEXT = (e: KeyboardEvent) => e.target instanceof HTMLElement && /^(INPUT|T
  * In Focus it draws inline in the card; `onClose` runs after the last set is sent.
  * @req FR:reactor/decisions/interview.submit
  */
-export function DecisionInterview({ items, open, onClose, inline, extra, onSkip, onRestate }: { items: InterviewItem[]; open: Open; onClose: () => void; /** Leaves the item as it is: no action and no comment. Runs after the last question. @req FR:reactor/decisions/interview.skip */ onSkip?: () => void; /** Asks the AI to restate its question as a block. @req FR:reactor/decisions/legacy.confidence */ onRestate?: () => void; /** Draws in the page, not as a dialog over it. @req FR:reactor/focus/card.decision */ inline?: boolean; /** The buttons that share the action row with Submit while inline: Skip and the overflow. @req FR:reactor/focus/layout.actions.one */ extra?: ReactNode }) {
+export function DecisionInterview({ items, open, onClose, inline, extra, onSkip, onRestate }: { items: InterviewItem[]; open: Open; onClose: (answer?: string) => void; /** Leaves the item as it is: no action and no comment. Runs after the last question. @req FR:reactor/decisions/interview.skip */ onSkip?: () => void; /** Asks the AI to restate its question as a block. @req FR:reactor/decisions/legacy.confidence */ onRestate?: () => void; /** Draws in the page, not as a dialog over it. @req FR:reactor/focus/card.decision */ inline?: boolean; /** The buttons that share the action row with Submit while inline: Skip and the overflow. @req FR:reactor/focus/layout.actions.one */ extra?: ReactNode }) {
   const api = useDecisions();
   const [at, setAt] = useState(0);
   const [qi, setQi] = useState(0);
@@ -65,7 +65,7 @@ export function DecisionInterview({ items, open, onClose, inline, extra, onSkip,
     if (answerProblem(set, answers) || st?.busy) return;
     const err = await api?.submit(set, answers, set.state === 'stale', item.prKey);
     if (err) return;
-    if (at + 1 < items.length) { setAt(at + 1); setQi(0); } else onClose();
+    if (at + 1 < items.length) { setAt(at + 1); setQi(0); } else onClose(answers.flatMap((a) => [...a.options, a.other ?? '']).map((x) => x.trim()).filter(Boolean).join(', '));
   };
   const keys = (e: KeyboardEvent) => {
     if (e.key === 'Escape') { if (inline) return; e.stopPropagation(); onClose(); return; }
@@ -81,7 +81,7 @@ export function DecisionInterview({ items, open, onClose, inline, extra, onSkip,
         <header className="rx-iv-h">
           <span className="rx-iv-pr">{item.label}</span>
           {total > 1 && <span className="rx-iv-n">{t('ivOf', { n: Math.min(total, before + Math.min(qi, set.questions.length - 1) + 1), total })}</span>}
-          {!inline && <Button size="small" appearance="subtle" onClick={onClose}>{S.ivClose}</Button>}
+          {!inline && <Button size="small" appearance="subtle" onClick={() => onClose()}>{S.ivClose}</Button>}
         </header>
         {q && (
           <div className="rx-iv-q">
