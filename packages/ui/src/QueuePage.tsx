@@ -269,6 +269,25 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const [chatDraft, setChatDraft] = useState<string | undefined>();
   /** The Reactor chat, which is not on a PR. @req FR:reactor/chat/kinds.reactor */
   const [toriOpen, setToriOpen] = useState(false);
+  // Tori floats over the page until the owner docks her; the choice is kept per user. @req FR:reactor/chat/tori.dock
+  const [toriDock, setToriDock] = useState(() => { try { return localStorage.getItem('rx-tori-dock') === '1'; } catch { return false; } });
+  const flipDock = () => setToriDock((d) => { try { localStorage.setItem('rx-tori-dock', d ? '0' : '1'); } catch { /* no storage */ } return !d; });
+  const toggleTori = () => { setToriDraft(undefined); setToriOpen((o) => !o); };
+  useEffect(() => {
+    if (!toriOpen) return undefined;
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented && !(e.target as HTMLElement | null)?.closest?.('[role=menu],[role=dialog],[role=listbox]')) setToriOpen(false); };
+    document.addEventListener('keydown', esc);
+    return () => document.removeEventListener('keydown', esc);
+  }, [toriOpen]);
+  // The panel starts under the page header, whatever its height. @req FR:reactor/chat/tori.dock
+  useEffect(() => {
+    if (!toriOpen) return undefined;
+    const fit = () => { const h = document.querySelector('.rx-head'); if (h) document.documentElement.style.setProperty('--rx-tori-top', `${Math.round(h.getBoundingClientRect().bottom)}px`); };
+    fit();
+    window.addEventListener('resize', fit);
+    return () => { window.removeEventListener('resize', fit); document.documentElement.style.removeProperty('--rx-tori-top'); };
+  }, [toriOpen]);
+  useEffect(() => { document.documentElement.toggleAttribute('data-tori-docked', toriOpen && toriDock); return () => document.documentElement.removeAttribute('data-tori-docked'); }, [toriOpen, toriDock]);
   const [toriDraft, setToriDraft] = useState<string | undefined>();
   const refOf = (r: QueueRow) => `${repoName(r.repo)} ${r.number}`;
   const draftTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -508,12 +527,12 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   /** The agent chat of the PR in the pane is a tab; Tori has a panel of her own. @req FR:reactor/chat/tab.pane @req FR:reactor/chat/tori.panel */
   const paneChat = {
     enabled: !!host.chat, want: chatWant,
-    render: (key: string, close: () => void) => {
+    render: (key: string, close: () => void, headerHost: HTMLElement | null) => {
       const m = /^(.+)#(\d+)$/.exec(key);
       if (!host.chat || !m) return null;
       const row = all.find((x) => `${x.repo}#${x.number}`.toLowerCase() === key.toLowerCase());
       return <ChatPanel key={key} host={host.chat} target={{ kind: 'pr', repo: m[1]!, prNumber: Number(m[2]) }} title={row ? refOf(row) : key} open={(u, o) => openLink.current(u, o)}
-        onClose={() => { close(); setChatDraft(undefined); }} onAskTori={(d) => { setToriDraft(d); setToriOpen(true); }} {...(chatDraft ? { draft: chatDraft } : {})} {...(openMonitoring ? { onMonitoring: () => { close(); openMonitoring(); } } : {})} />;
+        headerHost={headerHost} onClose={() => { close(); setChatDraft(undefined); }} {...(chatDraft ? { draft: chatDraft } : {})} {...(openMonitoring ? { onMonitoring: () => { close(); openMonitoring(); } } : {})} />;
     },
   };
   const pane = usePane({ chat: paneChat, host, saved: ps.pane ?? {}, save: savePane, ready: !loading, rows: rowsNow, next: nextRow, hidden: settingsOpen || monitoringOpen, reserve: rail.shown && railOn ? rail.width : 0, onSites: openSettings, icons, onFilter: (repos) => patch({ repos }), onAct: (r, k) => void act(r, k as ActionKind) });
@@ -813,7 +832,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       {/* The prompt and Set up cloud open from the board too; Settings has its own Set up cloud. @req FR:reactor/sweep-driver/cloud.setup.prompt */}
       {hostUi.dialog}
       {toriOpen && host.chat && (
-        <aside className="rx-tori" data-testid="tori-panel"><ChatPanel host={host.chat} target={{ kind: 'reactor' }} title={S.chatTori} open={open} onClose={() => { setToriOpen(false); setToriDraft(undefined); }} {...(toriDraft ? { draft: toriDraft } : {})} {...(openMonitoring ? { onMonitoring: () => { setToriOpen(false); openMonitoring(); } } : {})} /></aside>
+        <aside className="rx-tori" data-testid="tori-panel" data-docked={toriDock || undefined}><ChatPanel dock={{ docked: toriDock, flip: flipDock }} host={host.chat} target={{ kind: 'reactor' }} title={S.chatTori} open={open} onClose={() => { setToriOpen(false); setToriDraft(undefined); }} {...(toriDraft ? { draft: toriDraft } : {})} {...(openMonitoring ? { onMonitoring: () => { setToriOpen(false); openMonitoring(); } } : {})} /></aside>
       )}
       {handOff && host.collaborators && (
         <HandOffDialog title={refOf(handOff)} load={() => host.collaborators!(handOff.repo)} onCancel={() => setHandOff(null)}
@@ -847,7 +866,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       focusBar={focus && chrome ? { sub: chrome.m === 1 ? t('focusPos1', { n: chrome.n }) : t('focusPos', { n: chrome.n, m: chrome.m }), time: chrome.minutes > 0 ? t('focusTimeLeft', { m: chrome.minutes }) : '', keys: chrome.keys, exit: chrome.exit, commands: <FocusCommands chrome={chrome} /> } : undefined}
       refresh={list ? { onClick: () => void refresh(), onAll: driver?.view ? () => void driver.sweepNow() : undefined, busy: refreshing, tip: t('refreshTip', { age: ageText(ageMs), time: at }), note, panel: refreshPanel, stale: ageMs > STALE_MS ? t('staleAge', { age: ageText(ageMs) }) : undefined, age: t('staleAge', { age: ageText(ageMs) }) } : undefined}
       pane={host.pane ? { on: pane.isOpen, toggle: pane.toggle } : undefined} tray={toolsInRail ? undefined : <NotifyTray place="top" blocked={hostUi.blocked} />}
-      tools={toolsInRail ? undefined : { sweep: capacity && <CapacityGauge place="top" driver={capacity.driver} rows={all} monitoringOn={capacity.monitoringOn} onMonitoring={capacity.onMonitoring} onCloseMonitoring={capacity.onCloseMonitoring} onSettings={openSettings} onSweepSettings={capacity.onSweepSettings} onFocusPr={capacity.onFocusPr} />, onChat: host.chat ? () => { setToriDraft(undefined); setToriOpen(true); } : undefined, onFeedback: host.createIssue ? () => setFeedback(true) : undefined, onSettings: openSettings ? (settingsOpen ? closeSettings : openSettings) : undefined, settingsOn: settingsOpen }} {...extra} />
+      tools={toolsInRail ? undefined : { sweep: capacity && <CapacityGauge place="top" driver={capacity.driver} rows={all} monitoringOn={capacity.monitoringOn} onMonitoring={capacity.onMonitoring} onCloseMonitoring={capacity.onCloseMonitoring} onSettings={openSettings} onSweepSettings={capacity.onSweepSettings} onFocusPr={capacity.onFocusPr} />, onChat: host.chat ? toggleTori : undefined, onFeedback: host.createIssue ? () => setFeedback(true) : undefined, onSettings: openSettings ? (settingsOpen ? closeSettings : openSettings) : undefined, settingsOn: settingsOpen }} {...extra} />
   );
   // The nav shows while the first queue loads and when it fails, so the window never looks half built. @req FR:reactor/board-page/nav.loading
   // A pick in the nav leaves Settings or Monitoring and shows the list. @req FR:reactor/board-page/look.header.line
@@ -863,7 +882,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     setTimeout(() => [...document.querySelectorAll<HTMLElement>('section.rx-grp-sec')].find((e) => e.dataset.groupId === 'decision-followups')?.scrollIntoView?.({ block: 'start' }), 50);
   };
   const side = railOn ? <Rail tray={toolsInRail ? <NotifyTray place="rail" blocked={hostUi.blocked} /> : undefined} settingsOn={settingsOpen} navToggle={toolsInRail && list && list.rows.length > 0 ? railState : undefined} capacity={toolsInRail ? capacity : undefined} lens={{ on: needsMe, count: needsCount(boardRows, sel), onChange: (on) => navPatch({ act: on }) }} focus={{ on: !!focus, count: focusCount, onStart: () => startFocus(), onToggle: () => (focus ? leaveFocus() : startFocus()) }} rows={boardRows} sel={sel} pins={ps.pins ?? []} onPins={(pins, milestones) => navPatch({ pins, ...(milestones ? { milestones } : {}) })} collections={list?.collections} firstRepos={list?.firstRepos} icons={icons} wide={rail.wide} over={rail.over}
-    onRepos={(repos) => navPatch({ repos })} onMilestones={(milestones) => navPatch({ milestones })} onSettings={toolsInRail && openSettings ? (settingsOpen ? closeSettings : openSettings) : undefined} onChat={toolsInRail && host.chat ? () => { setToriDraft(undefined); setToriOpen(true); } : undefined} onFeedback={toolsInRail && host.createIssue ? () => setFeedback(true) : undefined} onOpenRepo={(repo) => open(PULLS(repo))} /> : undefined;
+    onRepos={(repos) => navPatch({ repos })} onMilestones={(milestones) => navPatch({ milestones })} onSettings={toolsInRail && openSettings ? (settingsOpen ? closeSettings : openSettings) : undefined} onChat={toolsInRail && host.chat ? toggleTori : undefined} chatOn={toriOpen} onFeedback={toolsInRail && host.createIssue ? () => setFeedback(true) : undefined} onOpenRepo={(repo) => open(PULLS(repo))} /> : undefined;
 
   if (state.phase === 'error') return frame(<><ErrorNote message={state.message} onRetry={() => void load()} onSettings={openSettings} /><OwnNote status={status} onSettings={openSettings} /></>, bar(), side);
   if (state.phase === 'loading' || !psReady) return frame(<LoadingNote status={status} onSettings={openSettings} />, bar(), side);

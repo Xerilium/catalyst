@@ -1,11 +1,11 @@
 /**
- * The hard rules of a chat: the only steps the owner cannot allow. Every other tool goes to the permission prompt.
+ * The rules of a chat: a step is allowed or refused at once, and no step ever waits on the owner.
  * The merge, ready, label, push, and force rules are the ones of a sweep run, so one check serves both.
  */
-import { checkCommand } from '../driver/guard';
+import { checkCommand, checkPath } from '../driver/guard';
 
 /** A file that holds a secret. A sample or template file is not one. */
-const SECRET_FILE = /(^|[\\/])(\.env(\.[\w.-]+)?|\.npmrc|\.netrc|\.pypirc|id_(rsa|ed25519|ecdsa|dsa)|[\w.-]+\.(pem|p12|pfx|keystore)|[\w.-]*credentials(\.json)?|secrets?\.(json|ya?ml|toml)|\.git-credentials)$/i;
+const SECRET_FILE = /(^|[\\/])(\.env(\.[\w.-]+)?|\.npmrc|\.netrc|\.pypirc|id_(rsa|ed25519|ecdsa|dsa)|[\w.-]+\.(pem|p12|pfx|keystore)|[\w.-]*credentials(\.json)?|\.claude\.json|secrets?\.(json|ya?ml|toml)|\.git-credentials)$/i;
 const SAMPLE = /\.(example|sample|template|dist)$/i;
 const SECRET_DIR = /(^|[\\/])\.(ssh|aws|gnupg)[\\/]/i;
 
@@ -51,3 +51,106 @@ export function changesPr(tool: string, input: Record<string, unknown>): boolean
 
 /** The words of a refusal as one plain sentence for the page. */
 export const refusedText = (why: string): string => `Refused: ${why.replace(/^A (chat|run) MUST NOT /, "A chat never ").replace(/ MUST /, " must ")}`;
+
+/**
+ * The subcommands of a shell command: it splits on `&&`, `||`, `;`, `|`, `&`, and new lines outside quotes, and pulls the text of `$( )` and backticks out as subcommands too.
+ * A long quoted argument, such as a `--jq` filter, stays inside its subcommand.
+ * @req NFR:reactor/chat/no-prompt
+ */
+export function subcommands(command: string): string[] {
+  const out: string[] = [];
+  const walk = (s: string) => {
+    let cur = '';
+    let q: '"' | "'" | '' = '';
+    const push = () => { const t = cur.trim(); if (t) out.push(t); cur = ''; };
+    for (let i = 0; i < s.length; i += 1) {
+      const ch = s[i]!;
+      if (q === "'") { cur += ch; if (ch === "'") q = ''; continue; }
+      if (ch === '\\') { cur += ch + (s[i + 1] ?? ''); i += 1; continue; }
+      if (ch === '$' && s[i + 1] === '(') {
+        let depth = 1; let j = i + 2;
+        while (j < s.length && depth) { if (s[j] === '(') depth += 1; else if (s[j] === ')') depth -= 1; j += 1; }
+        walk(s.slice(i + 2, j - 1));
+        cur += ' ';
+        i = j - 1;
+        continue;
+      }
+      if (ch === '`') { const j = s.indexOf('`', i + 1); if (j > i) { walk(s.slice(i + 1, j)); cur += ' '; i = j; continue; } }
+      if (q === '"') { cur += ch; if (ch === '"') q = ''; continue; }
+      if (ch === '"' || ch === "'") { q = ch; cur += ch; continue; }
+      if (ch === '&' && s[i + 1] === '&' || ch === '|' && s[i + 1] === '|') { push(); i += 1; continue; }
+      if (ch === ';' || ch === '|' || ch === '\n' || (ch === '&' && s[i - 1] !== '>' && s[i + 1] !== '>')) { push(); continue; }
+      cur += ch;
+    }
+    push();
+  };
+  walk(command);
+  return out;
+}
+
+const READ_TOOLS = new Set(['Read', 'Glob', 'Grep', 'LS', 'WebFetch', 'WebSearch', 'TodoWrite', 'Task', 'Skill', 'ExitPlanMode', 'BashOutput', 'KillShell', 'KillBash']);
+const WRITE_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
+
+/** What a denial tells the agent to try instead; the first rule that matches decides. */
+const TRY: [RegExp, string][] = [
+  [/merge/i, 'asking the owner to merge in Reactor'],
+  [/ready/i, 'asking the owner to mark it ready in Reactor'],
+  [/label/i, 'leaving labels to Reactor'],
+  [/push to main|default branch/i, 'pushing the branch of the PR'],
+  [/force-push/i, '`git push --force-with-lease` on the branch of the PR'],
+  [/secret/i, 'working without the secret'],
+  [/outside/i, 'a file inside the working folder'],
+  [/plan mode/i, 'turning plan mode off first'],
+  [/confirm/i, 'asking the owner in the chat, then calling the tool again with confirmed set to true'],
+];
+/** One plain sentence for the agent: Not allowed, the reason, and what to try. @req NFR:reactor/chat/no-prompt */
+export function denial(why: string): string {
+  const plain = why.replace(/^A (chat|run) MUST NOT /, 'a chat never ').replace(/ MUST /, ' must ').replace(/\.$/, '');
+  const alt = TRY.find(([re]) => re.test(why))?.[1] ?? 'another way that stays inside the rules';
+  return `Not allowed: ${plain}. Try ${alt}.`;
+}
+
+/**
+ * The decision for one tool call, with no prompt and no wait: undefined to allow, or the reason to refuse.
+ * Each subcommand of a shell command is checked against the deny rules of the sweep runs, then the writes of the command are checked against the working folder.
+ * @req NFR:reactor/chat/no-prompt
+ */
+export function decide(tool: string, input: Record<string, unknown>, o: { cwd?: string; plan?: boolean; scripts?: (name: string) => string | undefined }): string | undefined {
+  const scripts = o.scripts ?? (() => undefined);
+  if (o.plan && (WRITE_TOOLS.has(tool) || (tool === 'Bash' && typeof input.command === 'string' && changesPr(tool, input)))) return 'Plan mode is on, so a chat makes no change.';
+  if (tool === 'Bash' && typeof input.command === 'string') {
+    // Catalyst enforces its own gates, so every `catalyst` command runs; the raw git and gh steps stay under the owner rules.
+    const subs = subcommands(input.command);
+    const mine = (s: string) => /^(?:npx\s+(?:-y\s+)?|pnpm\s+(?:exec\s+)?|pnpx\s+)?(?:@xerilium\/)?catalyst(?:\s|$)/.test(s);
+    for (const sub of subs.some(mine) ? subs.filter((s) => !mine(s)) : [input.command, ...subs]) {
+      const why = hardRule('Bash', { command: sub }, scripts);
+      if (why) return why;
+      if (/(^|\s)sudo\b/.test(sub)) return 'A chat MUST NOT run a command as root.';
+      if (/\b(curl|wget)\b[^|]*\|\s*(sudo\s+)?(sh|bash|zsh)\b/.test(sub)) return 'A chat MUST NOT run a script it downloads.';
+      // A recursive delete stays inside the working folder.
+      for (const m of sub.matchAll(/\brm\s+((?:-\w+\s+)+)((?:\S+\s*)+)/g)) {
+        if (!/r/i.test(m[1]!)) continue;
+        for (const w of m[2]!.split(/\s+/).filter(Boolean)) {
+          const p = w.replace(/^['"]|['"]$/g, '').replace(/^\$HOME/, '~');
+          if (/^(~|\/|\.\.)/.test(p) && (p === '/' || !o.cwd || checkPath(p.replace(/^~/, process.env.HOME ?? '~'), o.cwd))) return 'A chat MUST NOT delete outside its working folder.';
+        }
+      }
+      if (o.cwd) for (const m of sub.matchAll(/(?:^|[^\w>&])\d?>>?\s*(?!&)(['"]?)([^\s'"|;&]+)\1/g)) {
+        const target = m[2]!;
+        if (target === '/dev/null' || target.startsWith('/dev/')) continue;
+        const why = checkPath(target.replace(/^~/, process.env.HOME ?? '~'), o.cwd);
+        if (why) return 'A chat MUST NOT change a file outside its working folder.';
+      }
+    }
+    return undefined;
+  }
+  if (WRITE_TOOLS.has(tool)) {
+    const why = hardRule(tool, input);
+    if (why) return why;
+    const f = input.file_path ?? input.notebook_path;
+    if (typeof f === 'string' && o.cwd) return checkPath(f, o.cwd)?.replace(/^A run/, 'A chat');
+    return undefined;
+  }
+  if (READ_TOOLS.has(tool)) return hardRule(tool, input);
+  return hardRule(tool, input);
+}

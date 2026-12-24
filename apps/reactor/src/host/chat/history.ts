@@ -37,6 +37,9 @@ export function senderOf(text: string, m?: Record<string, unknown>): ChatSender 
   return 'owner';
 }
 
+/** The note Claude Code writes when a step is interrupted; it is noise in the feed. */
+const NOISE = /^\s*\[Request interrupted by user[^\]]*\]\s*$/;
+
 const flat = (c: unknown): string => (typeof c === 'string' ? c : Array.isArray(c) ? c.map((p) => (p && typeof (p as { text?: unknown }).text === 'string' ? (p as { text: string }).text : '')).join('') : '');
 
 /**
@@ -47,8 +50,10 @@ export function absorb(list: ChatMessage[], m: SdkMessage): void {
   const msg = m.message as { content?: unknown } | undefined;
   const uuid = typeof m.uuid === 'string' ? m.uuid : `m${list.length}`;
   const content = msg?.content;
+  const stamp = typeof (m as unknown as { timestamp?: unknown }).timestamp === 'string' ? Date.parse((m as unknown as { timestamp: string }).timestamp) : NaN;
+  const at = Number.isFinite(stamp) ? { at: stamp } : {};
   if (m.type === 'user') {
-    if (typeof content === 'string') { if (content.trim()) list.push({ id: uuid, role: 'owner', text: content, from: senderOf(content, m) }); return; }
+    if (typeof content === 'string') { if (content.trim() && !NOISE.test(content)) list.push({ id: uuid, role: 'owner', text: content, from: senderOf(content, m), ...at }); return; }
     if (!Array.isArray(content)) return;
     const texts: string[] = [];
     for (const b of content as Record<string, unknown>[]) {
@@ -57,12 +62,12 @@ export function absorb(list: ChatMessage[], m: SdkMessage): void {
         if (tool) { tool.result = flat(b.content).slice(0, MAX_RESULT); if (b.is_error === true) tool.failed = true; }
       } else if (b.type === 'text' && typeof b.text === 'string') texts.push(b.text);
     }
-    if (texts.join('').trim()) list.push({ id: uuid, role: 'owner', text: texts.join('\n'), from: senderOf(texts.join('\n'), m) });
+    if (texts.join('').trim() && !NOISE.test(texts.join('\n'))) list.push({ id: uuid, role: 'owner', text: texts.join('\n'), from: senderOf(texts.join('\n'), m), ...at });
     return;
   }
   if (m.type === 'assistant' && Array.isArray(content)) {
     (content as Record<string, unknown>[]).forEach((b, i) => {
-      if (b.type === 'text' && typeof b.text === 'string' && b.text.trim()) list.push({ id: `${uuid}:${i}`, role: 'agent', text: b.text });
+      if (b.type === 'text' && typeof b.text === 'string' && b.text.trim()) list.push({ id: `${uuid}:${i}`, role: 'agent', text: b.text, ...at });
       else if (b.type === 'tool_use' && typeof b.name === 'string') {
         const target = targetOf(b.input);
         list.push({ id: `${uuid}:${i}`, role: 'tool', text: [b.name, target].filter(Boolean).join(' '), tool: { name: b.name, ...(target ? { target } : {}), ...(typeof b.id === 'string' ? { id: b.id } : {}) } });

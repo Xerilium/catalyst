@@ -2,7 +2,8 @@
  * The top bar: one band across the window, with the rail toggle, the title and Refresh, the search box, and the pane toggle.
  */
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { Keyboard24Regular, Play24Regular, Chat16Regular, ArrowClockwise24Regular, ArrowSync24Regular, ChevronDown16Regular, ArrowLeft24Regular, Button, Dismiss16Regular, Dismiss24Regular, Filter24Regular, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, MoreHorizontal24Regular, Navigation24Regular, PanelLeft24Regular, PanelRight24Regular, PersonFeedback24Regular, Search16Regular, Settings24Regular } from './genesis';
+import { ToriIcon } from './chatBits';
+import { Keyboard24Regular, Play24Regular, ArrowClockwise24Regular, ArrowSync24Regular, ChevronDown16Regular, ArrowLeft24Regular, Button, Dismiss16Regular, Dismiss24Regular, Filter24Regular, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, MoreHorizontal24Regular, Navigation24Regular, PanelLeft24Regular, PanelRight24Regular, PersonFeedback24Regular, Search16Regular, Settings24Regular } from './genesis';
 import { S, t } from './strings';
 
 /** The queue is old enough to say so. @req FR:reactor/board-page/look.header.list.age */
@@ -137,7 +138,7 @@ export function TopBar(p: Props) {
               </MenuTrigger>
               <MenuPopover className="rx-menu">
                 <MenuList>
-                  {p.tools.onChat && <MenuItem icon={<Chat16Regular />} onClick={p.tools.onChat}>{S.chatReactor}</MenuItem>}
+                  {p.tools.onChat && <MenuItem icon={<ToriIcon />} onClick={p.tools.onChat}>{S.chatReactor}</MenuItem>}
                   {p.tools.onFeedback && <MenuItem icon={<PersonFeedback24Regular />} onClick={p.tools.onFeedback}>{S.fbButton}</MenuItem>}
                   {p.tools.onSettings && <MenuItem icon={<Settings24Regular />} onClick={p.tools.onSettings}>{S.settings}</MenuItem>}
                 </MenuList>

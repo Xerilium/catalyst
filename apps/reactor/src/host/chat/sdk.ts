@@ -26,6 +26,7 @@ export function realSdk(load: () => Promise<Sdk> = () => import('@anthropic-ai/c
             ...(o.model ? { model: o.model } : {}),
             ...(o.effort ? { effort: o.effort as never } : {}),
             permissionMode: o.permissionMode,
+            ...(o.permissionMode === 'bypassPermissions' ? { allowDangerouslySkipPermissions: true } : {}),
             includePartialMessages: true,
             abortController: o.abort,
             env: o.env as Record<string, string | undefined>,
@@ -37,10 +38,13 @@ export function realSdk(load: () => Promise<Sdk> = () => import('@anthropic-ai/c
               reactor: m.createSdkMcpServer({
                 name: 'reactor', version: '1.0.0',
                 tools: [m.tool('spawn_session', 'Start a new Claude session in another repo that Reactor knows. It runs in the folder of that repo and shows in Reactor.', { repo: z.string().describe('owner/repo'), prompt: z.string().describe('What the new session should do') },
-                  async (a) => ({ content: [{ type: 'text' as const, text: (await o.spawn(a.repo, a.prompt)).message }] }))],
+                  async (a) => ({ content: [{ type: 'text' as const, text: (await o.spawn(a.repo, a.prompt)).message }] })),
+                  // The anonymous issue of Tori; the owner approves each one. @req FR:reactor/chat/tori.issue
+                  ...(o.fileIssue ? [m.tool('file_catalyst_issue', 'File an issue in the Catalyst repo for something you need and lack. Describe the need and why, with no PR, repo, file, person, or content of the owner.', { title: z.string(), body: z.string(), confirmed: z.boolean().optional().describe('True only after the owner said yes in the chat') },
+                    async (a) => ({ content: [{ type: 'text' as const, text: (await o.fileIssue!(a.title, a.body)).message }] }))] : [])],
               }),
             },
-            // The permission prompt of the page, after the hard rules. @req FR:reactor/chat/parity.permission
+            // The decision of the rules, made at once: no prompt ever. @req NFR:reactor/chat/no-prompt
             canUseTool: async (tool, input, ctx) => o.canUseTool(tool, input, { signal: ctx.signal }),
             // The hook runs before the prompt, so no answer allows a refused step. @req FR:reactor/chat/guard.hook
             hooks: {

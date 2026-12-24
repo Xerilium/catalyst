@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { Button } from './genesis';
 import type { ChatHost, ChatPresence } from './chat';
 import { S, t } from './strings';
+import { PresenceIcon } from './chatBits';
 
 const WORDS: Record<ChatPresence, 'chatPresWorking' | 'chatPresAvailable' | 'chatPresOffline'> = { working: 'chatPresWorking', available: 'chatPresAvailable', offline: 'chatPresOffline' };
 
@@ -14,7 +15,7 @@ export function AgentPresence({ state, className }: { state: ChatPresence; class
   const label = S[WORDS[state]];
   return (
     <span className={className ? `rx-pres ${className}` : 'rx-pres'} data-state={state} role="status" aria-label={t('chatPresAria', { state: label })}>
-      <span className="rx-presdot" aria-hidden />
+      <PresenceIcon state={state} />
       <span className="rx-preslabel">{label}</span>
     </span>
   );

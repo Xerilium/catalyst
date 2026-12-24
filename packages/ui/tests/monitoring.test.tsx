@@ -737,7 +737,7 @@ describe('Chat with agent', () => {
   /** @req FR:reactor/board-page/act.chat @req FR:reactor/chat/open.entry */
   it('shows Chat with agent when the host has a chat, and opens the chat panel for that PR', async () => {
     const user = userEvent.setup();
-    const chat = { open: vi.fn(async () => ({ chatId: 'c1', kind: 'pr', title: 'acme/app#1', prNumber: 1, repo: 'acme/app', state: 'idle', messages: [], pending: [], queued: [], plan: false, commands: [], spawned: [], canDesktop: false, presence: 'available' })), close: vi.fn(async () => undefined), stream: vi.fn(() => () => undefined), send: vi.fn(), interrupt: vi.fn(), answer: vi.fn(), settings: vi.fn() };
+    const chat = { open: vi.fn(async () => ({ chatId: 'c1', kind: 'pr', title: 'acme/app#1', prNumber: 1, repo: 'acme/app', state: 'idle', messages: [], queued: [], plan: false, commands: [], spawned: [], canDesktop: false, presence: 'available' })), close: vi.fn(async () => undefined), stream: vi.fn(() => () => undefined), send: vi.fn(), interrupt: vi.fn(), settings: vi.fn() };
     const d = drive(view(), []);
     history.replaceState(null, '', '#/');
     const r = rig([mk(1, 'review')], {}, {}, { ...d.host, chat, setAction: vi.fn(async () => undefined) } as never);
@@ -747,32 +747,64 @@ describe('Chat with agent', () => {
     await user.click(await screen.findByRole('menuitem', { name: 'Chat with agent' }));
     expect(chat.open).toHaveBeenCalledWith('acme/app', 1);
     // The chat is a tab of the pane, not a dialog over the list. @req FR:reactor/chat/tab.pane
-    expect(await screen.findByRole('region', { name: /Chat with agent/ })).toBeInTheDocument();
+    expect(await screen.findByRole('region', { name: /agent$/ })).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.getByRole('tab', { name: 'Chat' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getAllByRole('button', { name: 'Action' }).length).toBeGreaterThan(0);
     await user.click(screen.getByRole('button', { name: 'Close chat' }));
-    expect(screen.queryByRole('region', { name: /Chat with agent/ })).toBeNull();
+    expect(screen.queryByRole('region', { name: /agent$/ })).toBeNull();
     expect(screen.queryByRole('tab', { name: 'Chat' })).toBeNull();
   });
   /** @req FR:reactor/chat/tori.panel @req FR:reactor/chat/tori.agent */
   it('opens Chat with Tori in a panel of its own, with no PR and Chat split', async () => {
     const user = userEvent.setup();
-    const chat = { open: vi.fn(), openReactor: vi.fn(async () => ({ chatId: 'rx', kind: 'reactor', title: 'Tori', repo: '', state: 'idle', messages: [], pending: [], queued: [], plan: false, commands: [], spawned: [], canDesktop: false, presence: 'offline' })), close: vi.fn(async () => undefined), stream: vi.fn(() => () => undefined), send: vi.fn(), interrupt: vi.fn(), answer: vi.fn(), settings: vi.fn() };
+    const chat = { open: vi.fn(), openReactor: vi.fn(async () => ({ chatId: 'rx', kind: 'reactor', title: 'Tori', repo: '', state: 'idle', messages: [], queued: [], plan: false, commands: [], spawned: [], canDesktop: false, presence: 'offline' })), close: vi.fn(async () => undefined), stream: vi.fn(() => () => undefined), send: vi.fn(), interrupt: vi.fn(), settings: vi.fn() };
     const d = drive(view(), []);
     history.replaceState(null, '', '#/');
     const r = rig([mk(1, 'review')], {}, {}, { ...d.host, chat, setAction: vi.fn(async () => undefined) } as never);
     render(<QueuePage host={r.h} now={() => NOW} />);
     await ready();
-    const tile = screen.queryByRole('button', { name: 'Chat with Tori' });
+    const tile = screen.queryByRole('button', { name: 'Chat' });
     if (tile) await user.click(tile);
-    else { await user.click(screen.getByRole('button', { name: /Tools|Menu|More/ })); await user.click(await screen.findByRole('menuitem', { name: 'Chat with Tori' })); }
+    else { await user.click(screen.getByRole('button', { name: /Tools|Menu|More/ })); await user.click(await screen.findByRole('menuitem', { name: 'Chat' })); }
     const panel = await screen.findByTestId('tori-panel');
-    expect(await within(panel).findByRole('region', { name: 'Chat with Tori' })).toBeInTheDocument();
+    expect(await within(panel).findByRole('region', { name: 'Tori' })).toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: 'Chat' })).toBeNull();
     expect(chat.open).not.toHaveBeenCalled();
     await user.click(within(panel).getByRole('button', { name: 'Close chat' }));
     expect(screen.queryByTestId('tori-panel')).toBeNull();
+  });
+  /** @req FR:reactor/chat/tori.toggle @req FR:reactor/chat/tori.dock @req FR:reactor/chat/tori.icon */
+  it('toggles Tori with her button and Esc, docks her from her header, and keeps her under the nav fly-outs', async () => {
+    const user = userEvent.setup();
+    localStorage.removeItem('rx-tori-dock');
+    const chat = { open: vi.fn(), openReactor: vi.fn(async () => ({ chatId: 'rx', kind: 'reactor', title: 'Tori', repo: '', state: 'idle', messages: [], queued: [], plan: false, commands: [], spawned: [], canDesktop: false, presence: 'offline' })), close: vi.fn(async () => undefined), stream: vi.fn(() => () => undefined), send: vi.fn(), interrupt: vi.fn(), reset: vi.fn(), settings: vi.fn() };
+    const d = drive(view(), []);
+    history.replaceState(null, '', '#/');
+    const r = rig([mk(1, 'review')], {}, {}, { ...d.host, chat, setAction: vi.fn(async () => undefined) } as never);
+    render(<QueuePage host={r.h} now={() => NOW} />);
+    await ready();
+    const tile = screen.queryByRole('button', { name: 'Chat', pressed: false });
+    if (!tile) throw new Error('no Chat button');
+    await user.click(tile);
+    expect(await screen.findByTestId('tori-panel')).not.toHaveAttribute('data-docked');
+    expect(screen.getByRole('button', { name: 'Chat', pressed: true })).toBeInTheDocument();
+    expect(document.querySelector('[data-tile] [data-testid=tori-icon]')).not.toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Dock beside the list' }));
+    expect(screen.getByTestId('tori-panel')).toHaveAttribute('data-docked');
+    expect(document.documentElement).toHaveAttribute('data-tori-docked');
+    expect(localStorage.getItem('rx-tori-dock')).toBe('1');
+    await user.click(screen.getByRole('button', { name: 'Chat', pressed: true }));
+    expect(screen.queryByTestId('tori-panel')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Chat', pressed: false }));
+    await screen.findByTestId('tori-panel');
+    await user.keyboard('{Escape}');
+    expect(screen.queryByTestId('tori-panel')).toBeNull();
+    const chatCss = readFileSync('src/chat.css', 'utf8');
+    const z = Number(/\.rx-tori \{[^}]*z-index: (\d+)/.exec(chatCss)?.[1]);
+    const railZ = Number(/\.rx-rail \{[^}]*z-index: (\d+)/.exec(readFileSync('src/page.css', 'utf8'))?.[1]);
+    expect(z).toBeLessThan(railZ);
+    localStorage.removeItem('rx-tori-dock');
   });
   /** @req FR:reactor/board-page/act.chat */
   it('hides Chat with agent when the host has no chat', async () => {

@@ -11,14 +11,15 @@ import { basename, dirname, join } from 'node:path';
 import { REACTOR_TRAILER } from '../trailer';
 import { runEnv } from '../driver/safety';
 import { plainError } from './errors';
-import { changesPr, hardRule, refusedText } from './guard';
+import { fileIssue, anonymize } from './issue';
+import { TORI_PERSONA } from './persona';
+import { changesPr, decide, denial, refusedText } from './guard';
 import { absorb, fromTranscript, targetOf } from './history';
-import type { ChatPresence, ChatDeps, ChatError, ChatEvent, ChatMessage, ChatPermission, ChatView, SdkMessage, SdkOptions, SdkQuery } from './types';
+import type { ChatPresence, ChatDeps, ChatError, ChatEvent, ChatMessage, ChatView, SdkMessage, SdkOptions, SdkQuery } from './types';
 
 export type ChatResult = { ok: true } | { ok: false; status: number; message: string; next?: ChatError['next'] };
 export interface Attachment { mediaType: string; data: string }
 export interface SendInput { text: string; attachments?: Attachment[]; interruptRun?: boolean }
-type Decision = 'allow' | 'always' | 'deny';
 
 const IMAGES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
 /** The most base64 text of one image: about 5 MB of picture. */
@@ -27,16 +28,14 @@ const EFFORTS = new Set(['low', 'medium', 'high', 'xhigh', 'max']);
 const MODEL = /^[\w.[\]-]{1,60}$/;
 const COMMANDS_WAIT_MS = 3000;
 
-interface Turn { runId: string; abort: AbortController; query?: SdkQuery; stopped: boolean; changed: boolean }
+interface Turn { denied: Map<string, number>; runId: string; abort: AbortController; query?: SdkQuery; stopped: boolean; changed: boolean }
 interface Chat {
   id: string; kind: 'pr' | 'reactor' | 'repo'; key: string; repo: string; prNumber?: number;
   spawned: { chatId: string; repo: string }[];
   sessionId?: string; cwd?: string;
   messages: ChatMessage[]; streaming?: ChatMessage;
-  pending: Map<string, { perm: ChatPermission; resolve: (d: Decision) => void }>;
   queued: SendInput[];
   waiting?: SendInput;
-  allowed: Set<string>;
   model?: string; effort?: string; plan: boolean;
   commands: string[]; notice?: string; error?: ChatError;
   busyBy?: { runId: string; action: string };
@@ -52,12 +51,13 @@ export interface ChatApi {
   openReactor(): Promise<{ ok: true; view: ChatView } | { ok: false; status: number; message: string; next?: ChatError['next'] }>;
   /** Opens the session of the chat in Claude Desktop. @req FR:reactor/chat/open.@http.desktop */
   desktop(chatId: string): Promise<ChatResult>;
+  /** Clears the history and starts a fresh session on the next message. @req FR:reactor/chat/reset */
+  reset(chatId: string): Promise<ChatResult>;
   view(chatId: string): ChatView | undefined;
   /** Whether the agent of a PR is working, available to resume, or offline. @req FR:reactor/chat/presence.states */
   presence(repo: string, prNumber: number): ChatPresence;
   send(chatId: string, input: SendInput): Promise<ChatResult>;
   interrupt(chatId: string): Promise<void>;
-  answer(chatId: string, requestId: string, decision: Decision): boolean;
   settings(chatId: string, patch: { model?: string; effort?: string; plan?: boolean }): ChatView | undefined;
   subscribe(chatId: string, fn: (e: ChatEvent) => void): () => void;
   close(chatId: string): Promise<void>;
@@ -85,7 +85,6 @@ export function createChat(d: ChatDeps): ChatApi {
     state: c.turn || c.loop ? 'turn' : c.error ? 'error' : c.busyBy ? 'busy' : 'idle',
     ...(c.busyBy ? { busyBy: c.busyBy } : {}),
     messages: [...c.messages, ...(c.streaming ? [c.streaming] : [])].map((m) => ({ ...m })),
-    pending: [...c.pending.values()].map((p) => ({ ...p.perm })),
     queued: c.queued.map((q) => q.text),
     ...(c.model ? { model: c.model } : {}), ...(c.effort ? { effort: c.effort } : {}),
     ...(() => { const x = (d.defaults ?? defaults)(); return { ...(x.model ? { defaultModel: x.model } : {}), ...(x.effort ? { defaultEffort: x.effort } : {}) }; })(), plan: c.plan, commands: [...c.commands], spawned: c.spawned.map((x) => ({ ...x })), canDesktop: !!c.sessionId && !!d.desktop,
@@ -95,7 +94,7 @@ export function createChat(d: ChatDeps): ChatApi {
   const note = (c: Chat, text: string) => {
     const last = c.messages.at(-1);
     if (last?.text === text) return;
-    c.messages.push({ id: `n${c.messages.length}-${Date.now()}`, role: 'tool', text, failed: true });
+    c.messages.push({ id: `n${c.messages.length}-${Date.now()}`, role: 'tool', text, failed: true, at: Date.now() });
   };
 
   const loadHistory = async (c: Chat): Promise<ChatMessage[]> => {
@@ -125,10 +124,11 @@ export function createChat(d: ChatDeps): ChatApi {
     const known = d.repos?.() ?? [];
     const lines = [
       c.kind === 'reactor'
-        ? 'You are Tori, the agent of Reactor, the Catalyst pull request queue. You know Reactor, its state, and every PR it lists, and you are not the agent of one PR. You can read the chat sessions of a PR when the owner asks about one. Help the owner manage PRs, catch problems in how Reactor and Catalyst run, and file a feedback issue (gh issue create -R Xerilium/catalyst) for a Catalyst or Reactor problem so execution gets smoother. Every outward write, such as an issue, a comment, or a push, needs the approval of the owner.'
+        ? TORI_PERSONA
         : c.kind === 'repo' ? `You are a session in the repo ${c.repo}, started from a Reactor chat. Work in the working folder you were started in.`
         : `You are chatting with the owner about the pull request ${c.key}. Work in the working folder you were started in.`,
       ...(known.length ? [`You may start a session in another repo with the reactor spawn_session tool. Repos Reactor knows: ${known.slice(0, 40).join(', ')}.`] : []),
+      'Never ask the owner to grant a permission or to allow a command. When a step is refused, use an allowed way instead, or report the exact refused command once and go on.',
       `End each commit message you write with this trailer line: ${REACTOR_TRAILER}`,
       'Push only to the branch of this PR, with a lease. Never merge, never mark ready, never change labels, never push to the default branch, never read or print a secret.',
     ];
@@ -138,11 +138,32 @@ export function createChat(d: ChatDeps): ChatApi {
     return lines.join('\n');
   };
 
-  // The tool call hook runs before the permission prompt, so no answer allows a refused step. @req FR:reactor/chat/guard.hook
+  /**
+   * The one gate for a tool call, at once and with no prompt: the hook runs it in every mode, and canUseTool only mirrors it.
+   * A refused step answers the agent with one plain sentence; the same refusal twice in a turn ends the turn.
+   * @req NFR:reactor/chat/no-prompt
+   * @req FR:reactor/chat/guard.hook
+   */
+  const judge = (c: Chat, tool: string, input: Record<string, unknown>): { message: string; interrupt: boolean } | undefined => {
+    const issue = /file_catalyst_issue$/.test(tool);
+    let why = decide(tool, input, { ...(c.cwd ? { cwd: c.cwd } : {}), plan: c.plan, scripts: (n) => (c.cwd ? d.scripts?.(c.cwd)?.[n] : undefined) });
+    // An issue waits for the words of the owner in the chat, not for a prompt. @req FR:reactor/chat/tori.issue.confirm
+    if (!why && issue && (d.issues?.confirm?.() ?? true) && input.confirmed !== true) why = 'Filing an issue needs the confirm of the owner.';
+    if (!why) return undefined;
+    const message = denial(why);
+    const key = `${tool}\u0000${JSON.stringify(input)}`;
+    const t = c.turn;
+    const again = !!t && (t.denied.get(key) ?? 0) >= 1;
+    if (t) t.denied.set(key, (t.denied.get(key) ?? 0) + 1);
+    if (!issue) note(c, refusedText(why));
+    if (again && t) { note(c, `Stopped: ${message.replace(/^Not allowed: /, '')}`); void stop(c); }
+    emit(c);
+    return { message, interrupt: again };
+  };
+
   const guard = async (c: Chat, tool: string, input: Record<string, unknown>): Promise<string | undefined> => {
-    const scripts = c.cwd ? (d.scripts?.(c.cwd) ?? {}) : {};
-    const why = hardRule(tool, input, (n) => scripts[n]);
-    if (why) { const text = refusedText(why); note(c, text); emit(c); return text; }
+    const j = judge(c, tool, input);
+    if (j) return j.message;
     const t = c.turn;
     if (t && !t.changed && changesPr(tool, input)) {
       // The WIP label goes on once, for a turn that changes the PR. @req FR:reactor/chat/work.wip
@@ -156,26 +177,11 @@ export function createChat(d: ChatDeps): ChatApi {
     return undefined;
   };
 
-  const canUse: (c: Chat) => SdkOptions['canUseTool'] = (c) => async (tool, input, { signal }) => {
-    const why = hardRule(tool, input, (n) => (c.cwd ? d.scripts?.(c.cwd)?.[n] : undefined));
-    if (why) { note(c, refusedText(why)); emit(c); return { behavior: 'deny', message: why }; }
-    const target = targetOf(input);
-    const key = `${tool}\u0000${target ?? ''}`;
-    if (c.allowed.has(key)) return { behavior: 'allow', updatedInput: input };
-    const id = newId();
-    const perm: ChatPermission = { id, tool, ...(target ? { target } : {}) };
-    const answer = await new Promise<Decision>((resolve) => {
-      c.pending.set(id, { perm, resolve });
-      signal.addEventListener('abort', () => resolve('deny'), { once: true });
-      emit(c);
-    });
-    c.pending.delete(id);
-    emit(c);
-    if (answer === 'always') c.allowed.add(key);
-    return answer === 'deny' ? { behavior: 'deny', message: 'The owner denied this step.' } : { behavior: 'allow', updatedInput: input };
+  /** Mirrors the hook, for the modes that still ask: it answers at once and never waits. @req NFR:reactor/chat/no-prompt */
+  const canUse: (c: Chat) => SdkOptions['canUseTool'] = (c) => async (tool, input) => {
+    const j = judge(c, tool, input);
+    return j ? { behavior: 'deny', message: j.message, ...(j.interrupt ? { interrupt: true } : {}) } : { behavior: 'allow', updatedInput: input };
   };
-
-  const denyAll = (c: Chat) => { for (const p of [...c.pending.values()]) p.resolve('deny'); };
 
   const promptOf = (m: SendInput): string | AsyncIterable<unknown> => {
     if (!m.attachments?.length) return m.text;
@@ -188,8 +194,9 @@ export function createChat(d: ChatDeps): ChatApi {
     t.abort = new AbortController();
     const opts: SdkOptions = {
       cwd: c.cwd!, ...(c.sessionId ? { resume: c.sessionId } : {}), ...(c.model ? { model: c.model } : {}), ...(c.effort ? { effort: c.effort } : {}),
-      permissionMode: c.plan ? 'plan' : 'default', canUseTool: canUse(c), preToolUse: (tool, input) => guard(c, tool, input),
+      permissionMode: c.plan ? 'plan' : 'bypassPermissions', canUseTool: canUse(c), preToolUse: (tool, input) => guard(c, tool, input),
       abort: t.abort, env: runEnv(d.env?.() ?? process.env), appendSystemPrompt: system(c, fresh), spawn: (repo, prompt) => spawnFrom(c, repo, prompt),
+      ...(c.kind === 'reactor' && d.issues ? { fileIssue: (title: string, body: string) => fileIssue(d.issues!, title, body) } : {}),
     };
     let q: SdkQuery;
     try { q = d.sdk.query(promptOf(m), opts); } catch (e) { return { error: plainError(e) }; }
@@ -224,7 +231,7 @@ export function createChat(d: ChatDeps): ChatApi {
     if (msg.type === 'stream_event') {
       const ev = msg.event as { type?: string; delta?: { type?: string; text?: string } } | undefined;
       if (ev?.type === 'content_block_delta' && ev.delta?.type === 'text_delta' && ev.delta.text) {
-        c.streaming ??= { id: `s${c.messages.length}-${Date.now()}`, role: 'agent', text: '', streaming: true };
+        c.streaming ??= { id: `s${c.messages.length}-${Date.now()}`, role: 'agent', text: '', streaming: true, at: Date.now() };
         c.streaming.text += ev.delta.text;
         for (const fn of [...c.listeners]) fn({ type: 'delta', id: c.streaming.id, text: ev.delta.text });
       }
@@ -252,7 +259,7 @@ export function createChat(d: ChatDeps): ChatApi {
     const cwd = d.repoFolder?.(name);
     if (!cwd || !d.folder.exists(cwd)) return { ok: false, message: `Reactor has no folder for ${name}. Set the checkouts folder, then try again.` };
     if (!prompt.trim()) return { ok: false, message: 'Say what the new session should do.' };
-    const child: Chat = { id: newId(), kind: 'repo', key: name, repo: name, cwd, spawned: [], messages: [], pending: new Map(), queued: [], allowed: new Set(), plan: false, commands: [], listeners: new Set() };
+    const child: Chat = { id: newId(), kind: 'repo', key: name, repo: name, cwd, spawned: [], messages: [], queued: [], plan: false, commands: [], listeners: new Set() };
     chats.set(child.id, child);
     await begin(child, { text: prompt.trim() });
     if (child.waiting) { chats.delete(child.id); return { ok: false, message: `A chat session is already running in ${name}.` }; }
@@ -266,7 +273,7 @@ export function createChat(d: ChatDeps): ChatApi {
   const begin = async (c: Chat, first: SendInput): Promise<void> => {
     const claim = d.driver.begin(c.key);
     if (!claim.ok) { c.busyBy = claim.busyBy; c.waiting = first; emit(c); return; }
-    const turn: Turn = { runId: claim.runId, abort: new AbortController(), stopped: false, changed: false };
+    const turn: Turn = { runId: claim.runId, abort: new AbortController(), stopped: false, changed: false, denied: new Map() };
     c.turn = turn;
     delete c.error;
     claim.signal.addEventListener('abort', () => { void stop(c); }, { once: true });
@@ -281,7 +288,7 @@ export function createChat(d: ChatDeps): ChatApi {
         let next: SendInput | undefined = first;
         while (next && !turn.stopped && !result.error) {
           const fresh = !c.sessionId;
-          c.messages.push({ id: `o${c.messages.length}-${Date.now()}`, role: 'owner', from: 'owner', text: next.text });
+          c.messages.push({ id: `o${c.messages.length}-${Date.now()}`, role: 'owner', from: 'owner', text: next.text, at: Date.now() });
           emit(c);
           result = await runQuery(c, turn, next, fresh);
           last = [...c.messages].reverse().find((m) => m.role === 'agent')?.text ?? last;
@@ -292,7 +299,6 @@ export function createChat(d: ChatDeps): ChatApi {
         result = { error: plainError(e) };
       }
       c.queued = [];
-      denyAll(c);
       const commits = turn.changed && head ? await d.git?.since(c.cwd!, head).catch(() => []) : undefined;
       if (result.error) c.error = result.error;
       c.turn = undefined;
@@ -311,7 +317,6 @@ export function createChat(d: ChatDeps): ChatApi {
     if (!t) return;
     t.stopped = true;
     c.queued = [];
-    denyAll(c);
     try { await t.query?.interrupt(); } catch { /* the abort below ends it */ }
     t.abort.abort();
     emit(c);
@@ -333,7 +338,7 @@ export function createChat(d: ChatDeps): ChatApi {
       if (have) { onDriver(have); if (!have.turn && !have.loop) await reload(have); return { ok: true, view: viewOf(have) }; }
       const s = d.driver.lastSession(key);
       if (s.cloudOnly) return { ok: false, status: 409, message: 'A cloud run has no chat in Reactor. Open its session on the web.', next: 'Open monitoring' };
-      const c: Chat = { id: newId(), kind: 'pr', key, repo, prNumber, spawned: [], messages: [], pending: new Map(), queued: [], allowed: new Set(), plan: false, commands: [], listeners: new Set() };
+      const c: Chat = { id: newId(), kind: 'pr', key, repo, prNumber, spawned: [], messages: [], queued: [], plan: false, commands: [], listeners: new Set() };
       if (s.sessionId && s.cwd) {
         c.sessionId = s.sessionId;
         c.cwd = s.cwd;
@@ -354,7 +359,7 @@ export function createChat(d: ChatDeps): ChatApi {
       const have = [...chats.values()].find((x) => x.kind === 'reactor');
       if (have) { if (!have.turn && !have.loop) await reload(have); return { ok: true, view: viewOf(have) }; }
       const s = d.driver.lastSession(key);
-      const c: Chat = { id: newId(), kind: 'reactor', key, repo: '', spawned: [], messages: [], pending: new Map(), queued: [], allowed: new Set(), plan: false, commands: [], listeners: new Set(), cwd: s.cwd ?? d.reactorFolder?.() ?? d.folder.root() };
+      const c: Chat = { id: newId(), kind: 'reactor', key, repo: '', spawned: [], messages: [], queued: [], plan: false, commands: [], listeners: new Set(), cwd: s.cwd ?? d.reactorFolder?.() ?? d.folder.root() };
       if (s.sessionId) {
         c.sessionId = s.sessionId;
         const list = await loadHistory(c);
@@ -372,6 +377,19 @@ export function createChat(d: ChatDeps): ChatApi {
       if (!d.desktop || !run) return { ok: false, status: 409, message: 'This chat has no saved session to open yet.' };
       const r = await d.desktop(run);
       return r.ok ? { ok: true } : { ok: false, status: 409, message: r.message };
+    },
+    /** @req FR:reactor/chat/reset */
+    async reset(id) {
+      const c = chats.get(id);
+      if (!c) return { ok: false, status: 404, message: 'This chat is closed.' };
+      if (c.busyBy || d.driver.busyBy(c.key)) return { ok: false, status: 409, message: 'The agent is running. Wait for the run, then reset the chat.', next: 'Wait for the run' };
+      await stop(c);
+      await c.loop;
+      c.messages = []; c.queued = []; c.streaming = undefined; c.spawned = [];
+      delete c.sessionId; delete c.error; delete c.notice; delete c.waiting;
+      if (c.kind === 'pr') c.seed = await d.context?.(c.key).catch(() => undefined);
+      emit(c);
+      return { ok: true };
     },
     view: (id) => { const c = chats.get(id); return c ? viewOf(c) : undefined; },
     /** @req FR:reactor/chat/open.@http.send */
@@ -400,12 +418,6 @@ export function createChat(d: ChatDeps): ChatApi {
       return { ok: true };
     },
     async interrupt(id) { const c = chats.get(id); if (c) await stop(c); },
-    answer(id, requestId, decision) {
-      const p = chats.get(id)?.pending.get(requestId);
-      if (!p || !['allow', 'always', 'deny'].includes(decision)) return false;
-      p.resolve(decision);
-      return true;
-    },
     settings(id, patch) {
       const c = chats.get(id);
       if (!c) return undefined;

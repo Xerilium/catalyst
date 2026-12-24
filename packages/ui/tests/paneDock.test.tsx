@@ -423,7 +423,7 @@ describe('pane layers of the app', () => {
 describe('the Chat tab', () => {
   const mkHost = (command: ReturnType<typeof vi.fn>) => ({ pane: { command, onState: () => () => undefined }, open: () => undefined } as unknown as QueueHost);
   function Page({ host, want, enabled = true, url = URL1 }: { host: QueueHost; want?: { n: number; key: string } | null; enabled?: boolean; url?: string }) {
-    const p = usePane({ host, saved: { open: true, url }, save: () => undefined, ready: true, rows: [], chat: { enabled, want, render: (key, close) => <section aria-label={`Chat of ${key}`}><button type="button" onClick={close}>Close chat</button></section> } });
+    const p = usePane({ host, saved: { open: true, url }, save: () => undefined, ready: true, rows: [], chat: { enabled, want, render: (key, close, hdr) => <section aria-label={`Chat of ${key}`} data-has-header={!!hdr}><button type="button" onClick={close}>Close chat</button></section> } });
     return p.wrap(<div>board</div>);
   }
   /** @req FR:reactor/chat/tab.pane @req FR:reactor/chat/tab.pane.keep */
@@ -455,6 +455,35 @@ describe('the Chat tab', () => {
     await user.click(screen.getByRole('button', { name: 'Close chat' }));
     expect(screen.queryByRole('region', { name: /Chat of/ })).toBeNull();
     expect(screen.getByRole('tab', { name: 'PR' })).toHaveAttribute('aria-selected', 'true');
+  });
+  /** @req FR:reactor/chat/tab.pr.top */
+  it('keeps the PR top bar while Chat shows, and swaps only the address row for the header of the chat', async () => {
+    const user = userEvent.setup();
+    render(<Page host={mkHost(vi.fn())} />);
+    expect(await screen.findByRole('group', { name: 'Address' }).catch(() => screen.findByRole('toolbar'))).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Back' })).toBeInTheDocument();
+    await user.click(screen.getByRole('tab', { name: 'Chat' }));
+    const section = await screen.findByRole('region', { name: 'Chat of acme/app#1' });
+    expect(screen.getByRole('toolbar')).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Chat' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
+    expect(screen.getByTestId('chat-header-host')).toBeInTheDocument();
+    await waitFor(() => expect(section).toHaveAttribute('data-has-header', 'true'));
+  });
+  /** @req FR:reactor/chat/tab.landing */
+  it('lands on the PR tab when another PR opens, and on Chat only when the entry asks for it', async () => {
+    const user = userEvent.setup();
+    const host = mkHost(vi.fn());
+    const { rerender } = render(<Page host={host} />);
+    await user.click(await screen.findByRole('tab', { name: 'Chat' }));
+    expect(await screen.findByRole('region', { name: 'Chat of acme/app#1' })).toBeInTheDocument();
+    rerender(<Page host={host} url="https://github.com/acme/app/pull/2" />);
+    await waitFor(() => expect(screen.queryByRole('region', { name: /Chat of/ })).toBeNull());
+    expect(screen.getByRole('tab', { name: 'PR' })).toHaveAttribute('aria-selected', 'true');
+    rerender(<Page host={host} url="https://github.com/acme/app/pull/2" want={{ n: 1, key: 'acme/app#2' }} />);
+    expect(await screen.findByRole('region', { name: 'Chat of acme/app#2' })).toBeInTheDocument();
+    rerender(<Page host={host} url="https://github.com/acme/app/pull/3" want={{ n: 1, key: 'acme/app#2' }} />);
+    await waitFor(() => expect(screen.queryByRole('region', { name: /Chat of/ })).toBeNull());
   });
   /** @req FR:reactor/chat/tab.pane */
   it('shows no Chat tab when the host has no chat or the page is not a PR', async () => {

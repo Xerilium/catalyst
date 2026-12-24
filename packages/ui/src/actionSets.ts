@@ -28,20 +28,3 @@ export function followupSet(f: Followup): QuestionSet {
   return { ...base, id: `followup:${f.id}`, questions: [{ ...q, header: 'Suggested task', options: [q.options[0]!, { label: S.fuDismiss, consequence: S.fuDismissNote }] }] };
 }
 
-/** A permission prompt of the chat. @req FR:reactor/decisions/structured.actions.chat */
-export function permSet(p: { id: string; tool: string; target?: string }): QuestionSet {
-  const question = `${p.tool}${p.target ? `: ${p.target}` : ''}`;
-  return {
-    version: 1, id: `chat:${p.id}`, summary: question, state: 'open', action: 'chat',
-    questions: [{ id: 'q1', header: 'Permission', question: t('chatPermQ', { tool: question }), options: [
-      { label: S.chatAllow, recommended: true, consequence: S.chatAllowNote },
-      { label: S.chatAlways, consequence: S.chatAlwaysNote },
-      { label: S.chatDeny, consequence: S.chatDenyNote },
-    ], multiSelect: false, allowOther: false }],
-  };
-}
-export const permAnswer = (set: QuestionSet, answers: Answer[]): 'allow' | 'always' | 'deny' => {
-  const o = set.questions[0]!.options;
-  const label = answers[0]?.options[0];
-  return label === o[1]!.label ? 'always' : label === o[2]!.label ? 'deny' : 'allow';
-};

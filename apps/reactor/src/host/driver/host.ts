@@ -341,7 +341,8 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     exists: (dir) => existsSync(dir),
     restore: async (key, folder) => { const wt = await trees.prepare({ id: `restore:${key}`, key, kind: 'assist', repoClass: 'other', at: new Date().toISOString() }, folder); await wt.cleanup(); },
     launch: async (cwd, id) => {
-      const r = await execTool('claude', ['--desktop', '--resume', id], { cwd, env, timeout: 30_000 });
+      // Claude refuses `--desktop` when its output is redirected, so `script` gives it a terminal of its own.
+      const r = await execTool('script', ['-q', '/dev/null', 'claude', '--desktop', '--resume', id], { cwd, env, timeout: 30_000 });
       if (r.code !== 0) throw new Error((r.err || r.out).trim().split('\n').pop() || `claude ended with code ${r.code}`);
     },
   });
@@ -361,6 +362,8 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     repoFolder: (repo) => { const root = checkouts(); const dir = root ? join(root, repo.split('/')[1] ?? '') : ''; return dir && existsSync(dir) ? dir : undefined; },
     reactorFolder: () => reactorPath(),
     // Claude Desktop opens only on the explicit choice of the owner in the menu of the chat. @req FR:reactor/chat/open.@http.desktop
+    // Tori files an anonymous issue in the Catalyst repo with the gh of the owner; the mock files none. @req FR:reactor/chat/tori.issue
+    ...(mock ? {} : { issues: { create: async (repo: string, title: string, body: string) => { const r = await proc('gh', ['issue', 'create', '-R', repo, '--title', title, '--body', body], process.env); if (r.code !== 0) throw new Error(r.out.trim().split('\n').pop() || 'gh failed'); return { url: r.out.trim().split('\n').pop() ?? '' }; } } }),
     desktop: async (runId) => { const r = await driver.desktop(runId); return r.ok ? { ok: true } : { ok: false, message: r.message }; },
     env: () => process.env,
     scripts: (cwd) => { try { return (JSON.parse(readFileSync(join(cwd, 'package.json'), 'utf8')) as { scripts?: Record<string, string> }).scripts ?? {}; } catch { return {}; } },
@@ -510,7 +513,6 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     resume: () => { if (driver.paused()) driver.resume(); driver.poke(); },
     log: (e, f) => write(e, f ?? {}),
   });
-  const recheck = () => { preflight().catch((e: unknown) => log.write('driver.failure', { error: e instanceof Error ? e.message : String(e) })); };
   // Tori supervises the sweep: the detector, the one-shot AI ask, and the actions of Reactor. @req FR:reactor/tori/run.sweep
   const toriHost = createToriHost({
     driver, values, put: (p) => { if (!putSettings) throw new Error('This version of Reactor cannot save settings.'); putSettings(p); },
@@ -521,6 +523,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     log: (e, f) => write(e, f ?? {}),
   });
   setToriSource(() => toriHost.tori.fixing());
+  const recheck = () => { preflight().catch((e: unknown) => log.write('driver.failure', { error: e instanceof Error ? e.message : String(e) })); };
   return {
     driver,
     // One entry for each collection; the other settings keep one entry each. @req FR:reactor/sweep-driver/config.history.collection
@@ -528,9 +531,9 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     bindSettings: (put) => { putSettings = put; },
     routes: both(toriHost.routes, both(createFollowupRoutes(followups, () => driver.poke()), both(chatRoutes, both(createCloudRoutes(cloud, registry, () => driver.poke(), setup), createDriverRoutes(driver, preflight, verify, { values, put: (p) => { if (!putSettings) throw new Error('This version of Reactor cannot save settings.'); putSettings(p); } }, signIn))))), preflight,
     start() {
-      recheck();
       // A launch that forces Auto-sweep on also clears a pause. @req FR:reactor/tori/run.launch
       if (launch.autoOn() && driver.paused()) driver.resume();
+      recheck();
       // The host checks the AI connection by itself at start when no proof holds. @req FR:reactor/sweep-driver/verify.auto
       if (placed.needed()) void verify().catch(() => undefined);
       checking = clock.every(recheck, CHECK_MS);
@@ -550,8 +553,8 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
       retry = clock.every(() => { begin(); }, LOCK_RETRY_MS);
     },
     async stop() {
-      await live.stop();
       toriHost.stop();
+      await live.stop();
       retry?.(); retry = undefined;
       checking?.(); checking = undefined;
       reading?.(); reading = undefined;

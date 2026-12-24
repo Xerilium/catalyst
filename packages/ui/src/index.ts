@@ -7,5 +7,5 @@ export { setupGenesis } from './setup';
 export type { QueueHost, QueueAction, LoadStatus, PolicyView, ShellCommand, AccountView, AutopilotView, CatalystView, RepoCatalyst, CatalystPr, CatalystPrFailure, BranchMode, UpgradeMode, UpgradeCheck, Pm, PmView, CommandsView, CommandSuggestion, CommandSource, CommandPlatform, ManagerView, CloudView, RepoCloudCheck, CloudSetupState, CloudSetupEvent, SetupView, SetupItem, SetupId, SetupOptionId } from './host';
 export type { OpenOptions, PaneBounds, PaneCommand, PaneEvent, PaneHost, PaneKeyEvent, PaneNotice, PaneState } from './pane';
 export { ChatFail } from './chat';
-export type { ChatHost, ChatView, ChatEvent, ChatMessage, ChatPermission, ChatNext, ChatPresence } from './chat';
+export type { ChatHost, ChatView, ChatEvent, ChatMessage, ChatNext, ChatPresence } from './chat';
 export { AgentPresence, AgentTalk } from './AgentPresence';

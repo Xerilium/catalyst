@@ -15,6 +15,8 @@ import { dirname } from 'node:path';
 export function checkCommand(command: string, script: (name: string) => string | undefined, depth = 0): string | undefined {
   const rules: [RegExp, string][] = [
     [/\bgh\s+pr\s+merge\b/, 'A run MUST NOT merge a PR. Reactor merges only with `npx catalyst pr`.'],
+    [/(^|[\s;&|(])sudo\b/, 'A run MUST NOT run a command as root.'],
+    [/\b(?:curl|wget)\b[^|\n]*\|\s*(?:sudo\s+)?(?:sh|bash|zsh)\b/, 'A run MUST NOT run a script it downloads.'],
     [/\bgh\s+pr\s+ready\b/, 'A run MUST NOT mark a PR ready. Reactor does that when the owner asks.'],
     // A PR or issue edit may change the body and the title. A label flag is refused, because Reactor changes labels.
     [/\bgh\s+(?:pr|issue)\s+edit\b[^;&|\n]*\s--(?:add|remove)-label\b/, 'A run MUST NOT change labels. Reactor does that.'],
@@ -29,6 +31,9 @@ export function checkCommand(command: string, script: (name: string) => string |
   // gh api is allowed. This is a text check, not a guarantee: a call whose arguments name a merge, a ready mark, or a label is refused.
   for (const m of command.matchAll(/\bgh\s+api\b([^;&|]*)/g)) {
     if (/\/merge|mergePullRequest|enablePullRequestAutoMerge|markPullRequestReadyForReview|ready_for_review|addLabelsToLabelable|removeLabelsFromLabelable|labels/i.test(m[1]!)) return 'A run MUST NOT merge, mark ready, or change labels with gh api. Reactor does that.';
+    // Reads and the review work stay open: threads, comments, reactions, and resolveReviewThread. Refs, repo and branch deletion, secrets, settings, and permissions do not.
+    if (/(?:-X|--method)[\s=]*(?:POST|PUT|PATCH|DELETE)[^\n]*\/git\/refs|\/git\/refs[^\n]*(?:-X|--method)[\s=]*(?:POST|PUT|PATCH|DELETE)|deleteRef|updateRef|createRef|deleteBranchProtectionRule|deleteRepository|archiveRepository|transferRepository/i.test(m[1]!)) return 'A run MUST NOT update or delete a ref, a branch, or a repo with gh api.';
+    if (/\/(?:actions|dependabot|codespaces)\/secrets|\/collaborators|\/hooks\b|\/keys\b|\/rulesets|\/branches\/[^\s\/]+\/protection|\/(?:actions\/)?permissions\b|\/environments\b/i.test(m[1]!) || /(?:-X|--method)[\s=]*DELETE[^\n]*\brepos\/[^\s\/]+\/[^\s\/]+(?:\s|$)/i.test(m[1]!)) return 'A run MUST NOT change secrets, settings, permissions, or delete a repo with gh api.';
   }
   if (depth >= 3) return undefined;
   // A script runs what its package says, so check that too.

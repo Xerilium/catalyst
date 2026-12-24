@@ -89,6 +89,9 @@ function Code({ body, lang }: { body: string; lang: string }) {
  * A block of markdown: paragraphs, lists, and fenced code. With `rich`, also headings, tables, and a Copy button on code.
  * @req FR:reactor/chat/read.markdown
  */
+/** True when every cell of a column is a number, so the column aligns right. */
+const num = (body: string[][], col: number): boolean => body.length > 0 && body.every((r) => /^[-+~]?[$€£]?\d[\d,.]*\s?(%|[kKmMbB]|ms|s)?$/.test((r[col] ?? '').trim()));
+
 export function Markdown({ text, open, className, rich }: { text: string; open: Open; className?: string; rich?: boolean }) {
   const blocks: ReactNode[] = [];
   const lines = text.replace(/\r\n?/g, '\n').split('\n');
@@ -111,9 +114,9 @@ export function Markdown({ text, open, className, rich }: { text: string; open: 
       const body: string[][] = [];
       for (i += 2; i < lines.length && ROW.test(lines[i]!); i += 1) body.push(cells(lines[i]!));
       blocks.push(
-        <div key={k++} className="rx-mdtable"><table>
-          <thead><tr>{head.map((c, j) => <th key={j} scope="col"><Inline text={c} open={open} /></th>)}</tr></thead>
-          <tbody>{body.map((r, j) => <tr key={j}>{head.map((_, x) => <td key={x}><Inline text={r[x] ?? ''} open={open} /></td>)}</tr>)}</tbody>
+        <div key={k++} className="rx-mdtable" role="region" tabIndex={0} aria-label={S.chatTable}><table>
+          <thead><tr>{head.map((c, j) => <th key={j} scope="col" {...(num(body, j) ? { className: 'rx-num' } : {})}><Inline text={c} open={open} /></th>)}</tr></thead>
+          <tbody>{body.map((r, j) => <tr key={j}>{head.map((_, x) => <td key={x} {...(num(body, x) ? { className: 'rx-num' } : {})}><Inline text={r[x] ?? ''} open={open} /></td>)}</tr>)}</tbody>
         </table></div>,
       );
     } else if (BULLET.test(line)) {

@@ -8,16 +8,15 @@
  * @req FR:reactor/chat/read.look
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { Add16Regular, ArrowDown12Regular, ArrowUp16Regular, Bot16Regular, Button, Chat16Regular, ChevronRight16Regular, Dismiss16Regular, ErrorCircle16Regular, LockClosed16Regular, Menu, MenuDivider, MenuItem, MenuItemCheckbox, MenuList, MenuPopover, MenuTrigger, Open24Regular, Stop16Filled } from './genesis';
+import { createPortal } from 'react-dom';
+import { PanelLeft24Regular, Add16Regular, ArrowDown12Regular, ArrowUp16Regular, Bot16Regular, Button, Chat16Regular, ChevronRight16Regular, Delete16Regular, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Dismiss16Regular, Dismiss24Regular, ErrorCircle16Regular, LockClosed16Regular, Menu, MenuDivider, MenuItem, MenuItemRadio, MenuList, MenuPopover, MenuTrigger, MoreHorizontal24Regular, Open24Regular, Stop16Filled } from './genesis';
+import { ModelMenu, PresenceIcon } from './chatBits';
 import { ChatFail, type ChatHost, type ChatMessage, type ChatNext, type ChatSender, type ChatView } from './chat';
 import { Avatar, cardName, commandOf, ICONS, kindOf, stepLabel, verbOf } from './chatParts';
 import { Markdown } from './markdown';
-import { EFFORTS, MODELS, plain, wordsOf } from './models';
 import { MARKS } from './senders';
 import type { Open } from './links';
 import { S, t } from './strings';
-import { DecisionPanel, DecisionsProvider } from './decisionPanel';
-import { permAnswer, permSet } from './actionSets';
 import './chat.css';
 
 const readFile = (f: File): Promise<{ mediaType: string; data: string }> => new Promise((ok, no) => {
@@ -28,15 +27,15 @@ const readFile = (f: File): Promise<{ mediaType: string; data: string }> => new 
 });
 const IMAGE = /^image\/(png|jpeg|gif|webp)$/;
 /** More lines than this fold to the first few. @req FR:reactor/chat/read.collapse */
-const LONG = 12;
+const LONG = 25;
 const SHOWN = 8;
 const CARD = 2;
 /** Three steps or more in a row fold into one row. @req FR:reactor/chat/read.steps */
-const GROUP = 3;
+const GROUP = 1;
 
 /** What a chat is about: a PR, Reactor itself, or a chat that is open already. */
 export type ChatTarget = { kind: 'pr'; repo: string; prNumber: number } | { kind: 'reactor' } | { kind: 'chat'; chatId: string; title: string };
-export interface ChatPanelProps { host: ChatHost; target: ChatTarget; title: string; open: Open; onClose: () => void; onMonitoring?: () => void; /** Opens Tori with a draft that names this chat. @req FR:reactor/chat/tori.about */ onAskTori?: (draft: string) => void; /** Text the composer starts with; the owner sends it. */ draft?: string }
+export interface ChatPanelProps { host: ChatHost; target: ChatTarget; title: string; open: Open; onClose: () => void; onMonitoring?: () => void; /** Tori only: whether she docks beside the list, and the switch. @req FR:reactor/chat/tori.dock */ dock?: { docked: boolean; flip: () => void }; /** Where the header goes, as the address bar of the pane does; without it the header shows above the feed. @req FR:reactor/chat/tab.pr.top */ headerHost?: HTMLElement | null; /** Text the composer starts with; the owner sends it. */ draft?: string }
 
 type Msg = ChatMessage & { queued?: boolean };
 type Row =
@@ -52,19 +51,22 @@ const promptOf = (s: string) => s.replace(/<command-[a-z]+>[\s\S]*?<\/command-[a
 function headOf(s: string): string {
   const lines = s.split('\n');
   let cut = Math.min(SHOWN, lines.length);
-  for (let i = cut; i > 2; i -= 1) if (lines[i - 1]!.trim() === '' && (lines.slice(0, i).join('\n').match(/^```/gm)?.length ?? 0) % 2 === 0) { cut = i; break; }
+  let found = false;
+  for (let i = cut; i > 2; i -= 1) if (lines[i - 1]!.trim() === '' && (lines.slice(0, i).join('\n').match(/^```/gm)?.length ?? 0) % 2 === 0) { cut = i; found = true; break; }
+  // No clean break above the line: go on to the next blank line outside a code block, so a table or a list is never cut.
+  if (!found) for (let i = cut; i < lines.length; i += 1) if (lines[i - 1]!.trim() === '' && (lines.slice(0, i).join('\n').match(/^```/gm)?.length ?? 0) % 2 === 0) { cut = i; break; }
   return lines.slice(0, cut).join('\n');
 }
 const isAuto = (m: Msg) => m.role === 'owner' && !!m.from && m.from !== 'owner';
 /** Whether a row folds. */
-const foldable = (r: Row): boolean => r.kind === 'steps' ? true : r.kind === 'step' ? r.m.result !== undefined && r.m.result !== '' : r.kind === 'msg' ? (isAuto(r.m) ? lineCount(r.m.text) > CARD : r.m.role === 'agent' ? lineCount(r.m.text) > LONG && !r.m.streaming : false) : false;
+const foldable = (r: Row, old: boolean): boolean => r.kind === 'steps' ? true : r.kind === 'step' ? r.m.result !== undefined && r.m.result !== '' : r.kind === 'msg' ? (isAuto(r.m) ? lineCount(r.m.text) > CARD : r.m.role === 'agent' ? old && lineCount(r.m.text) > LONG && !r.m.streaming : false) : false;
 
 /** The feed as rows: notes become system rows, and three steps or more in a row become one row. */
 function rowsOf(msgs: Msg[]): Row[] {
   const rows: Row[] = [];
   let run: Msg[] = [];
   const flush = () => {
-    if (run.length >= GROUP) rows.push({ id: run[0]!.id, kind: 'steps', ms: run, lane: 'agent' });
+    if (run.length >= GROUP) rows.push({ id: `g:${run[0]!.id}`, kind: 'steps', ms: run, lane: 'agent' });
     else for (const m of run) rows.push({ id: m.id, kind: 'step', m, lane: 'agent' });
     run = [];
   };
@@ -107,7 +109,7 @@ function Step({ m, open, expanded, onToggle }: { m: Msg; open: boolean; expanded
   );
 }
 
-export function ChatPanel({ host, target, title: first, open, onClose, onMonitoring, onAskTori, draft }: ChatPanelProps) {
+export function ChatPanel({ host, target, title: first, open, onClose, onMonitoring, headerHost, draft, dock }: ChatPanelProps) {
   // A chat opens from a PR or Reactor; a session it started opens on top, and Back returns. @req FR:reactor/chat/kinds.spawn.link
   const [stack, setStack] = useState<{ target: ChatTarget; title: string }[]>([{ target, title: first }]);
   const here = stack[stack.length - 1]!;
@@ -120,13 +122,13 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
   const feed = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const pick = useRef<HTMLInputElement>(null);
-  const dir = useRef<HTMLInputElement>(null);
   const [folded, setFolded] = useState<Record<string, boolean>>({});
   const [cur, setCur] = useState<string | undefined>(undefined);
   const [atEnd, setAtEnd] = useState(true);
   const [scrolled, setScrolled] = useState(false);
   const [slash, setSlash] = useState(0);
   const [said, setSaid] = useState('');
+  const [resetting, setResetting] = useState(false);
 
   useEffect(() => {
     let on = true;
@@ -155,8 +157,8 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
   useEffect(() => { const ids = opened.current; return () => { for (const x of ids) void host.close(x).catch(() => undefined); }; }, [host]);
 
   const tori = view?.kind === 'reactor' || here.target.kind === 'reactor';
-  const agent: ChatSender = tori ? 'reactor' : 'claude';
-  const agentName = tori ? S.chatTori : 'Claude';
+  const agent: ChatSender = tori ? 'reactor' : 'catalyst';
+  const agentName = tori ? S.chatTori : S.chatFromCatalyst;
   const num = view?.prNumber ?? (here.target.kind === 'pr' ? here.target.prNumber : undefined);
 
   const msgs = useMemo<Msg[]>(() => [...(view?.messages ?? []), ...(view?.queued ?? []).map((q, i) => ({ id: `q${i}`, role: 'owner' as const, from: 'owner' as const, text: q, queued: true }))], [view?.messages, view?.queued]);
@@ -165,6 +167,7 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
   const rove = rows.some((r) => r.id === cur) ? cur : last;
   const busy = view?.state === 'busy';
   const turn = view?.state === 'turn';
+  const reset = async () => { if (!view) return; setResetting(false); try { await host.reset(view.chatId); setFail(null); } catch (e) { setFail({ text: e instanceof Error ? e.message : S.chatResetFail }); } };
   const signedOut = view?.error?.next === 'Sign in to Claude Code';
   const streaming = !!view?.messages.at(-1)?.streaming;
   const liveStep = turn ? stepLabel([...(view?.messages ?? [])].reverse().find((m) => m.tool)) : S.chatThinking;
@@ -175,6 +178,33 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
     const el = feed.current;
     if (el && stick.current) el.scrollTop = el.scrollHeight;
   }, [rows.length, msgs.at(-1)?.text.length, turn]);
+  // The feed follows its bottom whenever its content changes size: a reply that streams, a table or code that renders, a row that folds, a row that comes or goes, an image, the composer. @req FR:reactor/chat/read.pin
+  const ready = !!view && !signedOut;
+  useEffect(() => {
+    const el = feed.current;
+    if (!el) return undefined;
+    const pin = () => { if (stick.current) el.scrollTop = el.scrollHeight; };
+    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(pin) : undefined;
+    const watch = () => { ro?.observe(el); for (const k of Array.from(el.children)) ro?.observe(k); };
+    watch();
+    const mo = new MutationObserver(() => { watch(); pin(); });
+    mo.observe(el, { childList: true, subtree: true, characterData: true });
+    return () => { ro?.disconnect(); mo.disconnect(); };
+  }, [ready]);
+  // A message folds only when it is history: it sits above what the viewport shows when the feed is pinned to its bottom. Once history, it stays history. @req FR:reactor/chat/read.collapse.recent
+  const hist = useRef(new Set<string>());
+  const [, bump] = useState(0);
+  useLayoutEffect(() => {
+    const el = feed.current;
+    if (!el || !el.clientHeight) return;
+    const kids = Array.from(el.querySelectorAll<HTMLElement>(':scope > article'));
+    let h = 0;
+    let first = -1;
+    for (let i = kids.length - 1; i >= 0; i -= 1) { h += kids[i]!.offsetHeight + 4; if (h > el.clientHeight) { first = i; break; } }
+    let grew = false;
+    for (let i = 0; i < first; i += 1) { const id = kids[i]!.dataset.id; if (id && !hist.current.has(id)) { hist.current.add(id); grew = true; } }
+    if (grew) bump((n) => n + 1);
+  }, [rows.length, msgs.at(-1)?.text.length, ready]);
   const onScroll = () => {
     const el = feed.current;
     if (!el) return;
@@ -195,7 +225,7 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
 
   // Controls inside a message are not tab stops: the feed is one stop, and Right Arrow or Enter enters a message. @req FR:reactor/chat/tab.keys
   useLayoutEffect(() => {
-    for (const el of feed.current?.querySelectorAll<HTMLElement>('article a, article button, article summary, article input, article pre') ?? []) el.tabIndex = -1;
+    for (const el of feed.current?.querySelectorAll<HTMLElement>('article a, article button, article summary, article input, article pre, article [role=region]') ?? []) el.tabIndex = -1;
   });
   const articles = () => [...(feed.current?.querySelectorAll<HTMLElement>(':scope > article') ?? [])];
   const focusArticle = (el?: HTMLElement) => { el?.focus(); el?.scrollIntoView?.({ block: 'nearest' }); };
@@ -217,9 +247,9 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
     else if (e.key === 'PageUp') go(at - 5);
     else if (e.key === 'Home') go(0);
     else if (e.key === 'End') go(all.length - 1);
-    else if ((e.key === 'Enter' || e.key === ' ') && r && foldable(r)) { e.preventDefault(); flip(r.id); }
+    else if ((e.key === 'Enter' || e.key === ' ') && r && foldable(r, hist.current.has(r.id))) { e.preventDefault(); flip(r.id); }
     else if (e.key === 'ArrowRight' || e.key === 'Enter') {
-      const inner = art.querySelector<HTMLElement>('a, button:not(:disabled)');
+      const inner = art.querySelector<HTMLElement>('a, button:not(:disabled), [role=region]');
       if (inner) { e.preventDefault(); inner.focus(); }
     }
   };
@@ -254,30 +284,32 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
   };
   const setting = (p: { model?: string; effort?: string; plan?: boolean }) => view && void host.settings(view.chatId, p).then((v) => setView((c) => (c ? { ...c, ...v, messages: c.messages } : v))).catch(() => undefined);
 
-  const heading = here.target.kind === 'reactor' ? S.chatReactor : t('chatTitle', { ref: title });
+  const heading = here.target.kind === 'reactor' ? S.chatTori : t('chatTitle', { ref: title });
   const empty = !!view && rows.length === 0 && !signedOut;
   const offline = view?.presence === 'offline' && !turn;
   const presenceLabel = view ? (view.presence === 'working' ? t('chatPresWorkingStep', { step: liveStep }) : view.presence === 'available' ? S.chatPresAvailable : S.chatPresOfflineNo) : '';
   const chips = tori ? [S.chatChipStuck, S.chatChipNeedMe, S.chatChipProblems] : [S.chatChipCi, S.chatChipReview, S.chatChipLeft];
   const placeholder = offline ? t('chatPhOffline', { name: agentName }) : busy ? S.chatPhBusy : t('chatPhDefault', { name: agentName });
-  const dock = [...rows].reverse().find((r) => r.kind === 'steps')?.id;
 
-  const groupHead = (i: number, lane: Row['lane']) => lane === 'agent' && rows[i - 1]?.lane !== 'agent';
+  const stamp = (r: Row | undefined) => (r && r.kind === 'msg' ? r.m.at : undefined);
+  // A post opens a group when the sender changes or 2 minutes pass; only the first of a group shows name and time. @req FR:reactor/chat/read.who
+  const groupHead = (i: number, lane: Row['lane']) => (lane === 'agent' || lane === 'me') && (rows[i - 1]?.lane !== lane || (stamp(rows[i]) ?? 0) - (stamp(rows[i - 1]) ?? 0) > 120000);
+  const clock = (at: number | undefined) => at ? <time className="rx-posttime" dateTime={new Date(at).toISOString()} title={new Date(at).toLocaleString()}>{new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</time> : null;
   const body = (r: Row, i: number) => {
     const open_ = !!folded[r.id];
     if (r.kind === 'sys') return <SysRow text={r.text} icon={r.icon} action={r.action} />;
     if (r.kind === 'step') return <Step m={r.m} open expanded={open_} onToggle={() => flip(r.id)} />;
     if (r.kind === 'steps') {
-      const live = !!turn && r.id === dock;
-      const exp = live || open_;
+      const exp = open_;
       return (
         <>
           <button type="button" className="rx-step rx-stepgroup" aria-expanded={exp} onClick={() => flip(r.id)}>
             <span className="rx-stepico" aria-hidden>{ICONS[kindOf(r.ms.at(-1)!)]}</span>
-            <span className="rx-stepverb">{t('chatStepsN', { n: r.ms.length })}</span>{' '}
+            <span className="rx-stepverb">{r.ms.length === 1 ? S.chatStepsOne : t('chatStepsN', { n: r.ms.length })}</span>{' '}
             <span className="rx-steptarget">{r.ms.at(-1)?.tool?.target ?? ''}</span>
             <ChevronRight16Regular className="rx-stepchev" aria-hidden />
           </button>
+          {!exp && r.ms.some((x) => x.result === undefined && !x.failed) && <span className="rx-steprun" aria-hidden />}
           {exp && <div className="rx-steplist">{r.ms.map((m) => <div key={m.id}><Step m={m} open expanded={!!folded[m.id]} onToggle={() => flip(m.id)} /></div>)}</div>}
         </>
       );
@@ -296,32 +328,38 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
         </>
       );
     }
-    if (r.lane === 'me') return <><p>{m.text}</p>{m.queued && <span className="rx-queuednote">{t('chatQueuedNote', { name: agentName })}</span>}</>;
-    const long = lineCount(m.text) > LONG && !m.streaming;
+    if (r.lane === 'me') return <>{groupHead(i, 'me') && stamp(r) && <div className="rx-agenthead rx-mehead">{clock(stamp(r))}</div>}<p>{m.text}</p>{m.queued && <span className="rx-queuednote">{t('chatQueuedNote', { name: agentName })}</span>}</>;
+    const long = hist.current.has(r.id) && lineCount(m.text) > LONG && !m.streaming;
     const txt = long && !open_ ? headOf(m.text) : m.text;
     return (
       <>
-        {groupHead(i, 'agent') && <div className="rx-agenthead"><span className="rx-agentname">{agentName}</span></div>}
+        {groupHead(i, 'agent') && <div className="rx-agenthead"><span className="rx-agentname">{agentName}</span>{clock(stamp(r))}</div>}
         <div className="rx-fade" data-folded={long && !open_ ? '' : undefined}><Markdown text={txt} open={open} rich /></div>
         {long && <Button size="small" appearance="transparent" className="rx-chatmore" aria-label={open_ ? S.chatShowLess : S.chatShowMore} onClick={() => flip(r.id)}>{open_ ? S.chatShowLess : t('chatShowMoreN', { n: lineCount(m.text) - SHOWN })}</Button>}
       </>
     );
   };
 
+  const head = (
+    <div className="rx-chathead" data-in={headerHost ? 'pane' : undefined}>
+      {stack.length > 1 && <Button size="small" appearance="subtle" className="rx-tbb" icon={<ChevronRight16Regular style={{ transform: 'rotate(180deg)' }} />} aria-label={t('chatBackTo', { title: stack[stack.length - 2]!.title })} title={t('chatBackTo', { title: stack[stack.length - 2]!.title })} onClick={() => setStack((x) => x.slice(0, -1))} />}
+      {view && <PresenceIcon state={view.presence} step={liveStep} />}
+      <h2 className="rx-chattitle" title={presenceLabel || undefined}>{tori ? S.chatTori : t('chatTitle', { ref: title })}</h2>
+      {view && <span className="rx-kindpill">{view.kind === 'reactor' ? S.chatKindReactor : view.kind === 'repo' ? S.chatKindRepo : S.chatKindPr}</span>}
+      <span className="rx-chatfill" />
+      {dock && <Button size="small" appearance="subtle" className="rx-tbb" icon={<PanelLeft24Regular />} aria-label={dock.docked ? S.chatUndock : S.chatDock} title={dock.docked ? S.chatUndock : S.chatDock} aria-pressed={dock.docked} onClick={dock.flip} />}
+      <Button size="small" appearance="subtle" className="rx-tbb" icon={<Open24Regular />} aria-label={S.chatDesktop} title={S.chatDesktop} disabled={!view?.canDesktop}
+        onClick={() => { if (view) host.desktop(view.chatId).catch((e: unknown) => setFail({ text: e instanceof Error ? e.message : S.chatDesktopFail })); }} />
+      <Menu>
+        <MenuTrigger disableButtonEnhancement><Button size="small" appearance="subtle" className="rx-tbb" icon={<MoreHorizontal24Regular />} aria-label={S.chatMenu} title={S.chatMenu} aria-haspopup="menu" disabled={!view} /></MenuTrigger>
+        <MenuPopover><MenuList><MenuItem icon={<Delete16Regular />} onClick={() => setResetting(true)}>{S.chatReset}</MenuItem></MenuList></MenuPopover>
+      </Menu>
+      <Button size="small" appearance="subtle" className="rx-tbb" icon={<Dismiss24Regular />} aria-label={S.chatClose} title={S.chatClose} onClick={onClose} />
+    </div>
+  );
   return (
     <section className="rx-chat" data-agent={tori ? 'tori' : undefined} data-scrolled={scrolled || undefined} aria-label={heading}>
-      <div className="rx-chathead">
-        {stack.length > 1 && <Button size="small" appearance="subtle" icon={<ChevronRight16Regular style={{ transform: 'rotate(180deg)' }} />} aria-label={t('chatBackTo', { title: stack[stack.length - 2]!.title })} title={S.chatBack} onClick={() => setStack((x) => x.slice(0, -1))} />}
-        <Avatar from={agent} size={28} presence={view?.presence} />
-        <div className="rx-chatwho">
-          <h2 className="rx-chattitle">{agentName}{num !== undefined && <span className="rx-chatnum"> · #{num}</span>}</h2>
-          <span className="rx-chatpres" role="status" data-state={view?.presence}>{presenceLabel}</span>
-        </div>
-        {onAskTori && view && view.kind !== 'reactor' && <Button size="small" appearance="subtle" icon={<Chat16Regular />} aria-label={S.chatAskTori} title={S.chatAskTori} onClick={() => onAskTori(t('chatAskToriDraft', { ref: title }))} />}
-        <Button size="small" appearance="subtle" icon={<Open24Regular />} aria-label={S.chatDesktop} title={S.chatDesktop} disabled={!view?.canDesktop}
-          onClick={() => { if (view) host.desktop(view.chatId).catch((e: unknown) => setFail({ text: e instanceof Error ? e.message : S.chatDesktopFail })); }} />
-        <Button size="small" appearance="subtle" icon={<Dismiss16Regular />} aria-label={S.chatClose} title={S.chatClose} onClick={onClose} />
-      </div>
+      {headerHost === undefined ? head : headerHost ? createPortal(head, headerHost) : null}
       <div className="rx-chatsr" role="status" aria-live="polite">{said}</div>
       <div className="rx-chatlogw">
         {!view && !fail && <div className="rx-skel" data-testid="chat-skeleton" aria-busy="true" aria-label={S.chatSkeleton}><span /><span /><span /><span /></div>}
@@ -338,36 +376,33 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
             {view.notice && <SysRow text={view.notice} icon="info" />}
             {empty && !shown && (
               <div className="rx-chatempty" data-state={offline ? 'offline' : 'ready'}>
-                <Avatar from={agent} size={48} presence={view.presence} />
-                <h3 className="rx-emptytitle">{tori ? S.chatToriTitle : offline ? t('chatNoSession', { n: num ?? '' }) : t('chatReady', { name: agentName, n: num ?? '' })}</h3>
-                <p className="rx-emptysub">{tori ? S.chatToriSub : offline ? S.chatNoSessionSub : t('chatReadySub', { name: agentName })}</p>
+                {tori ? (
+                  // A fresh Tori chat opens with her own greeting. @req FR:reactor/chat/tori.intro
+                  <div className="rx-intro" data-testid="tori-intro"><span className="rx-avslot"><Avatar from={agent} size={24} /></span><div className="rx-agenthead"><span className="rx-agentname">{agentName}</span></div><p>{S.chatToriIntro1}</p><p>{S.chatToriIntro2}</p></div>
+                ) : <>
+                  <Avatar from={agent} size={48} presence={view.presence} />
+                  <h3 className="rx-emptytitle">{offline ? t('chatNoSession', { n: num ?? '' }) : t('chatReady', { name: agentName, n: num ?? '' })}</h3>
+                  <p className="rx-emptysub">{offline ? S.chatNoSessionSub : t('chatReadySub', { name: agentName })}</p>
+                </>}
                 <ul className="rx-chips">{chips.map((c) => <li key={c}><button type="button" className="rx-chip" onClick={() => { setText(c); box.current?.focus(); }}>{c}</button></li>)}</ul>
               </div>
             )}
             {rows.map((r, i) => (
               <article key={r.id} className="rx-chatmsg" data-id={r.id} data-look={r.lane === 'sys' ? 'system' : r.lane} data-role={r.kind === 'msg' ? r.m.role : r.kind} data-from={r.kind === 'msg' ? r.m.from ?? 'owner' : undefined}
                 data-streaming={r.kind === 'msg' && r.m.streaming ? '' : undefined} data-queued={r.kind === 'msg' && r.m.queued ? '' : undefined} data-head={groupHead(i, r.lane) || undefined}
-                tabIndex={r.id === rove ? 0 : -1} aria-posinset={i + 1} aria-setsize={rows.length} aria-expanded={foldable(r) ? r.kind === 'steps' ? (!!turn && r.id === dock) || !!folded[r.id] : !!folded[r.id] : undefined} onFocus={() => setCur(r.id)}>
-                {r.lane === 'agent' && groupHead(i, 'agent') && <span className="rx-avslot"><Avatar from={agent} size={24} /></span>}
+                tabIndex={r.id === rove ? 0 : -1} aria-posinset={i + 1} aria-setsize={rows.length} aria-expanded={foldable(r, hist.current.has(r.id)) ? !!folded[r.id] : undefined} onFocus={() => setCur(r.id)}>
+                {r.lane === 'agent' && groupHead(i, 'agent') && <span className="rx-avslot"><Avatar from={agent} size={24} presence={view.presence} /></span>}
                 {body(r, i)}
               </article>
             ))}
             {spawnedRows(view, (id, repo) => setStack((st) => [...st, { target: { kind: 'chat', chatId: id, title: repo }, title: repo }]))}
-            {turn && !view.pending.length && !streaming && (
+            {turn && !streaming && (
               <div className="rx-think" data-testid="thinking" aria-hidden>
                 {rows.at(-1)?.lane !== 'agent' && <span className="rx-avslot"><Avatar from={agent} size={24} /></span>}
                 <span className="rx-thinkspark" aria-hidden><svg viewBox="0 0 16 16" width="12" height="12"><path d="M8 1.5C8.6 5.2 10.8 7.4 14.5 8 10.8 8.6 8.6 10.8 8 14.5 7.4 10.8 5.2 8.6 1.5 8 5.2 7.4 7.4 5.2 8 1.5z" fill="currentColor" /></svg></span>
                 <span className="rx-thinklabel">{liveStep}</span>
               </div>
             )}
-            {view.pending.map((p) => (
-              // A permission prompt is a question of the one decision panel. @req FR:reactor/decisions/structured.actions.chat
-              <div key={p.id} className="rx-chatperm" role="group" aria-label={t('chatPermAria', { tool: p.tool })}>
-                <DecisionsProvider post={async () => ({})} act={async (set, answers) => { try { await host.answer(view.chatId, p.id, permAnswer(set, answers)); return undefined; } catch (e) { return e instanceof Error ? e.message : String(e); } }}>
-                  <DecisionPanel set={permSet(p)} open={open} prKey={view.chatId} idPrefix={`chat-${p.id}`} />
-                </DecisionsProvider>
-              </div>
-            ))}
             {shown && <SysRow text={shown.text} icon="error" alert action={shown.next ? { label: shown.next, run: () => next(shown.next!) } : undefined} />}
           </div>
         )}
@@ -392,34 +427,32 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
             else if (e.key === 'ArrowUp' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); focusArticle(articles().at(-1)); }
           }} />
         <div className="rx-composerrow">
-          <Menu checkedValues={{ mode: view?.plan ? ['plan'] : [] }} onCheckedValueChange={(_, d) => setting({ plan: d.checkedItems.includes('plan') })}>
+          <Menu checkedValues={{ mode: [view?.plan ? 'plan' : 'auto'] }} onCheckedValueChange={(_, d) => setting({ plan: d.checkedItems[0] === 'plan' })}>
             <MenuTrigger disableButtonEnhancement><Button size="small" shape="circular" appearance="subtle" icon={<Add16Regular />} aria-label={S.chatAdd} title={S.chatAdd} disabled={!view || signedOut} /></MenuTrigger>
             <MenuPopover><MenuList>
               <MenuItem onClick={() => pick.current?.click()}>{S.chatAddFiles}</MenuItem>
-              <MenuItem onClick={() => dir.current?.click()}>{S.chatAddFolder}</MenuItem>
               <MenuItem onClick={() => { setText((x) => (x.startsWith('/') ? x : `/${x}`)); box.current?.focus(); }}>{S.chatSlash}</MenuItem>
-              <MenuItem onClick={() => { setText('/plugin '); box.current?.focus(); }}>{S.chatPlugins}</MenuItem>
               <MenuDivider />
-              <MenuItemCheckbox name="mode" value="plan">{S.chatPermMode}</MenuItemCheckbox>
+              <MenuItemRadio name="mode" value="auto">{S.chatModeAuto}</MenuItemRadio>
+              <MenuItemRadio name="mode" value="plan">{S.chatModePlan}</MenuItemRadio>
             </MenuList></MenuPopover>
           </Menu>
           <input ref={pick} type="file" multiple hidden aria-label={S.chatAddFiles} onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} />
-          <input ref={dir} type="file" hidden aria-label={S.chatAddFolder} {...{ webkitdirectory: '' }} onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} />
           {view?.plan && <button type="button" className="rx-planchip" aria-label={S.chatPlanOff} onClick={() => setting({ plan: false })}>{S.chatPlanChip}<Dismiss16Regular /></button>}
           <span className="rx-composerfill" />
-          <select className="rx-composersel" aria-label={S.chatModel} value={view?.model ?? ''} disabled={!view} onChange={(e) => setting({ model: e.target.value })}>
-            <option value="">{view?.defaultModel ? t('chatDefaultOf', { value: wordsOf(MODELS, view.defaultModel) }) : S.chatModelDefault}</option>
-            {MODELS.map(([v, k]) => <option key={v} value={v}>{plain(S[k])}</option>)}
-          </select>
-          <select className="rx-composersel" aria-label={S.chatEffort} value={view?.effort ?? ''} disabled={!view} onChange={(e) => setting({ effort: e.target.value })}>
-            <option value="">{view?.defaultEffort ? t('chatDefaultOf', { value: wordsOf(EFFORTS, view.defaultEffort) }) : S.chatEffortDefault}</option>
-            {EFFORTS.map(([v, k]) => <option key={v} value={v}>{plain(S[k])}</option>)}
-          </select>
+          <ModelMenu model={view?.model} effort={view?.effort} defaultModel={view?.defaultModel} defaultEffort={view?.defaultEffort} disabled={!view || signedOut} onPick={setting} />
           {stop
             ? <Button size="small" shape="circular" appearance="primary" className="rx-composersend" data-stop="" icon={<Stop16Filled aria-hidden />} aria-label={S.chatStop} title={S.chatStop} onClick={() => view && void host.interrupt(view.chatId)} />
             : <Button size="small" shape="circular" appearance="primary" className="rx-composersend" icon={<ArrowUp16Regular />} aria-label={busy ? S.chatStopRunSend : S.chatSend} title={busy ? S.chatStopRunSend : S.chatSend} disabled={!can || (busy && !text.trim())} onClick={() => void send(busy)} />}
         </div>
       </div>
+      <Dialog open={resetting} onOpenChange={(_, d) => setResetting(d.open)}>
+        <DialogSurface><DialogBody>
+          <DialogTitle>{S.chatResetTitle}</DialogTitle>
+          <DialogContent>{S.chatResetBody}</DialogContent>
+          <DialogActions><Button appearance="secondary" onClick={() => setResetting(false)}>{S.chatResetNo}</Button><Button appearance="primary" onClick={() => void reset()}>{S.chatResetOk}</Button></DialogActions>
+        </DialogBody></DialogSurface>
+      </Dialog>
     </section>
   );
 }

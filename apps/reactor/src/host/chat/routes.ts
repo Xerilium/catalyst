@@ -51,10 +51,10 @@ export function createChatRoutes(chat: ChatApi): ChatRoutes {
         if (r.ok) json(res, 200, r.view); else json(res, r.status, { message: r.message, ...(r.next ? { next: r.next } : {}) });
         return true;
       }
-      const m = /^\/api\/chat\/([\w-]+)(?:\/(messages|events|interrupt|settings|desktop)|\/permissions\/([\w-]+))?$/.exec(path);
+      const m = /^\/api\/chat\/([\w-]+)(?:\/(messages|events|interrupt|settings|desktop|reset))?$/.exec(path);
       if (!m) { json(res, 404, { message: 'Not found.' }); return true; }
       const id = m[1]!;
-      if (!m[2] && !m[3]) {
+      if (!m[2]) {
         if (method === 'GET') { const v = chat.view(id); if (v) json(res, 200, v); else json(res, 404, { message: 'This chat is closed.' }); return true; }
         if (method !== 'DELETE') { no(res); return true; }
         await chat.close(id);
@@ -86,12 +86,14 @@ export function createChatRoutes(chat: ChatApi): ChatRoutes {
         if (r.ok) json(res, 200, r); else json(res, r.status, { message: r.message });
         return true;
       }
+      if (m[2] === 'reset') {
+        const r = await chat.reset(id);
+        if (r.ok) json(res, 200, r); else json(res, r.status, { message: r.message, ...(r.next ? { next: r.next } : {}) });
+        return true;
+      }
       if (m[2] === 'interrupt') { await chat.interrupt(id); json(res, 200, { ok: true }); return true; }
       if (m[2] === 'settings') { json(res, 200, chat.settings(id, { ...(typeof b.model === 'string' ? { model: b.model } : {}), ...(typeof b.effort === 'string' ? { effort: b.effort } : {}), ...(typeof b.plan === 'boolean' ? { plan: b.plan } : {}) })); return true; }
-      const d = b.decision;
-      if (d !== 'allow' && d !== 'always' && d !== 'deny') { json(res, 400, { message: 'Answer allow, always, or deny.' }); return true; }
-      if (!chat.answer(id, m[3]!, d)) { json(res, 404, { message: 'That prompt is closed.' }); return true; }
-      json(res, 200, { ok: true });
+      json(res, 404, { message: 'Not found.' });
       return true;
     },
   };

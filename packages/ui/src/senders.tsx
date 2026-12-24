@@ -17,10 +17,10 @@ export const MARKS: Record<ChatSender, ReactNode> = {
   // An atom: a core with an orbit.
   // The Reactor logo, which is also the avatar of Tori.
   reactor: <ReactorMark className="rx-whologo" />,
-  // A flask.
-  catalyst: svg(<><path d="M6 2h4M6.8 2v4.2L3 13a1 1 0 0 0 .9 1.5h8.2A1 1 0 0 0 13 13L9.2 6.2V2" /><path d="M4.8 10h6.4" /></>),
+  // An asterisk in braces, as the Reactor logo is an atom in braces.
+  catalyst: svg(<><path d="M4.6 2C3.3 2 3 2.7 3 3.6v1.5c0 .9-.5 1.7-1.5 2.9 1 1.2 1.5 2 1.5 2.9v1.5c0 .9.3 1.6 1.6 1.6M11.4 2C12.7 2 13 2.7 13 3.6v1.5c0 .9.5 1.7 1.5 2.9-1 1.2-1.5 2-1.5 2.9v1.5c0 .9-.3 1.6-1.6 1.6" /><path d="M8 5.2v5.6M5.6 6.6l4.8 2.8M10.4 6.6L5.6 9.4" /></>),
   // A burst.
-  claude: svg(<path d="M8 1.5v13M1.5 8h13M3.4 3.4l9.2 9.2M12.6 3.4l-9.2 9.2" />),
+  claude: <></>,
   // A four-point star.
   gemini: svg(<path d="M8 1.5C8.6 5.2 10.8 7.4 14.5 8 10.8 8.6 8.6 10.8 8 14.5 7.4 10.8 5.2 8.6 1.5 8 5.2 7.4 7.4 5.2 8 1.5z" />),
   // A visor with two eyes.
@@ -29,6 +29,8 @@ export const MARKS: Record<ChatSender, ReactNode> = {
   codex: svg(<><path d="M8 1.5l5.8 3.3v6.4L8 14.5l-5.8-3.3V4.8z" /><path d="M5.8 6.5L8 8l-2.2 1.5M8.6 9.8h1.8" /></>),
   agent: <Bot16Regular aria-hidden />,
 };
+/** Claude and Catalyst are one sender: Claude that runs Catalyst is Catalyst. */
+MARKS.claude = MARKS.catalyst;
 
 const NAMES: Record<ChatSender, keyof typeof S> = { owner: 'chatYou', reactor: 'chatFromReactor', catalyst: 'chatFromCatalyst', claude: 'chatFromClaude', gemini: 'chatFromGemini', copilot: 'chatFromCopilot', codex: 'chatFromCodex', agent: 'chatAgent' };
 

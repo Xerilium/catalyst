@@ -28,9 +28,10 @@ export interface ChatMessage {
   failed?: boolean;
   /** True while the agent still writes it. */
   streaming?: boolean;
+  /** When it was written, in ms; absent for a line the history gave no time. @req FR:reactor/chat/read.who */
+  at?: number;
 }
 
-export interface ChatPermission { id: string; tool: string; target?: string; detail?: string }
 export interface ChatError { text: string; next: ChatNext }
 
 /** @req FR:reactor/chat/$chat-view */
@@ -45,7 +46,6 @@ export interface ChatView {
   state: ChatState;
   busyBy?: { runId: string; action: string };
   messages: ChatMessage[];
-  pending: ChatPermission[];
   queued: string[];
   model?: string;
   effort?: string;
@@ -82,7 +82,9 @@ export interface SdkOptions {
   resume?: string;
   model?: string;
   effort?: string;
-  permissionMode: 'default' | 'plan';
+  /** Auto runs every step the rules allow, as a PR run does; Plan makes no change. Neither asks. */
+  permissionMode: 'bypassPermissions' | 'plan';
+  /** Decides at once, never waits on the owner. @req NFR:reactor/chat/no-prompt */
   canUseTool: (tool: string, input: Record<string, unknown>, o: { signal: AbortSignal }) => Promise<{ behavior: 'allow'; updatedInput?: Record<string, unknown> } | { behavior: 'deny'; message: string }>;
   preToolUse: (tool: string, input: Record<string, unknown>) => Promise<string | undefined>;
   abort: AbortController;
@@ -90,6 +92,8 @@ export interface SdkOptions {
   appendSystemPrompt: string;
   /** Starts a session in another repo; answers one plain sentence. @req FR:reactor/chat/kinds.spawn */
   spawn: (repo: string, prompt: string) => Promise<{ ok: boolean; message: string }>;
+  /** Files one anonymous issue in the Catalyst repo; only the Reactor chat has it. @req FR:reactor/chat/tori.issue */
+  fileIssue?: (title: string, body: string) => Promise<{ ok: boolean; message: string }>;
 }
 
 /** The Agent SDK edge. @req FR:reactor/chat/parity.auth */
@@ -119,6 +123,8 @@ export interface ChatDeps {
   /** The folder of the Reactor chat. @req FR:reactor/chat/kinds.reactor */
   reactorFolder?: () => string;
   /** Opens the session of a run in Claude Desktop, on the explicit choice of the owner. @req FR:reactor/chat/open.@http.desktop */
+  /** Creates an issue in the Catalyst repo; absent, Tori has no issue tool. @req FR:reactor/chat/tori.issue */
+  issues?: import('./issue').IssueDeps;
   desktop?: (runId: string) => Promise<{ ok: true } | { ok: false; message: string }>;
   id?: () => string;
   log?: (event: string, fields: Record<string, unknown>) => void;

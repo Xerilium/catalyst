@@ -13,7 +13,7 @@ dependencies:
 
 ## Purpose
 
-Let the owner talk to the agent of a PR, and to Reactor itself, without leaving Reactor. The chat matches the Code tab of Claude Desktop: the owner sends a message at any time, sees text, tool calls, and results as they stream, answers permission prompts inline, and resumes the saved session of the PR. The owner hard rules stay fixed.
+Let the owner talk to the agent of a PR, and to Reactor itself, without leaving Reactor. The chat matches the Code tab of Claude Desktop: the owner sends a message at any time, sees text, tool calls, and results as they stream, and resumes the saved session of the PR. The owner hard rules stay fixed.
 
 ## Scenarios
 
@@ -28,7 +28,8 @@ Project Maintainer needs to open a chat with the agent of a PR from the PR itsel
   - **FR:open.@http.send** (P1): `POST /api/chat/{chatId}/messages {text, attachments?, interruptRun?}` sends one message
   - **FR:open.@http.stream** (P1): `GET /api/chat/{chatId}/events` streams the events of the chat
   - **FR:open.@http.interrupt** (P1): `POST /api/chat/{chatId}/interrupt` stops the turn that goes
-  - **FR:open.@http.answer** (P1): `POST /api/chat/{chatId}/permissions/{requestId} {decision}` answers one permission prompt with `allow`, `always`, or `deny`
+  - ~~**FR:open.@http.answer**~~: [deprecated: NFR:no-prompt] `POST /api/chat/{chatId}/permissions/{requestId}` answered a permission prompt; the route no longer exists
+  - **FR:open.@http.reset** (P1): `POST /api/chat/{chatId}/reset` clears the history and drops the session, so the next message starts a fresh session
   - **FR:open.@http.settings** (P2): `POST /api/chat/{chatId}/settings {model?, effort?, plan?}` sets the model, the effort, and plan mode of the chat
 - **FR:open.entry** (P1): Page MUST offer `Chat with agent` in the PR strip, the action menu, and the row
   > - @req FR:reactor/sweep-driver/run.session
@@ -57,8 +58,8 @@ Project Maintainer needs the chat to behave as the Code tab of Claude Desktop so
 
 - **FR:parity.send** (P1): Chat MUST take a message at any time, MUST queue it while the agent works, and MUST send it when the turn ends
 - **FR:parity.stream** (P1): Chat MUST stream the text of the agent, each tool call with its target, and each tool result, in order
-- **FR:parity.permission** (P1): Chat MUST show a permission prompt inline with `Allow`, `Allow always for this session`, and `Deny`, through the SDK `canUseTool`
-  - **FR:parity.permission.always** (P1): `Allow always` MUST allow the same tool and target without a prompt for the rest of the chat
+- ~~**FR:parity.permission**~~: [deprecated: NFR:no-prompt] Chat showed a permission prompt inline; it MUST NOT show one
+  - ~~**FR:parity.permission.always**~~: [deprecated: NFR:no-prompt] Allow always no longer exists
 - **FR:parity.commands** (P2): Chat MUST pass a slash command or a skill name to the agent, and MUST list the commands the SDK reports
 - **FR:parity.settings** (P2): Chat MUST set the model and the effort for each chat, and MUST offer plan mode
 - **FR:parity.attach** (P3): Chat MUST attach an image to a message
@@ -71,16 +72,16 @@ Project Maintainer needs the chat to behave as the Code tab of Claude Desktop so
 
 ### FR:guard: Keep the owner hard rules
 
-Project Maintainer needs a chat that never does what the owner forbids, even with an approval, so that talking never widens the risk.
+Project Maintainer needs a chat that never does what the owner forbids, so that talking never widens the risk.
 
-- **FR:guard.deny** (P1): Host MUST refuse each step of the owner hard rules, and the owner MUST NOT be able to allow it
+- **FR:guard.deny** (P1): Host MUST refuse each step of the owner hard rules, and nobody MUST be able to allow it
   > - @req FR:reactor/sweep-driver/switch.never.tools
   - **FR:guard.deny.never** (P1): Host MUST refuse to merge a PR, to take a PR out of draft, to add or remove a label such as Autopilot, Ready, or Needs: Review, and to push to the default branch
   - **FR:guard.deny.force** (P1): Host MUST refuse a force push, except one with a lease to the PR's own branch
   - **FR:guard.deny.secret** (P1): Host MUST refuse to read, print, or write a secret
-- **FR:guard.hook** (P1): Host MUST check each tool call before the permission prompt with the same check as a sweep run
+- **FR:guard.hook** (P1): Host MUST check each tool call before it runs with the same check as a sweep run
   > - @req FR:reactor/sweep-driver/switch.never.hook
-- **FR:guard.ordinary** (P1): Host MUST leave every other tool to the permission prompt, and MUST NOT apply the sweep allow list or the owner deny list
+- **FR:guard.ordinary** (P1): Host MUST allow every step that no deny rule refuses, and MUST NOT apply the sweep allow list
 - **FR:guard.push** (P2): Chat MAY push to the branch of the PR, with a lease, and MUST NOT push to the default branch
 - **FR:guard.trailer** (P2): Host MUST tell the agent to end each commit message with the trailer of a sweep run
   > - @req FR:reactor/sweep-driver/run.trailer
@@ -102,7 +103,12 @@ Project Maintainer needs the chat beside the PR so that the list, the nav, and t
 
 - **FR:tab.pane** (P1): The pane MUST always show the PR and Chat tabs, and the Server tab when a server exists; it MUST show the PR tab until something asks for Chat, and the Chat tab MUST show the agent of that PR, never Tori, and MUST NOT cover the list or the nav
   - **FR:tab.pane.keep** (P1): The PR page MUST stay where it was while the Chat tab shows; the PR tab shows it again
-- **FR:tab.header** (P1): The chat header MUST hold one Open in Claude Desktop icon button with a tooltip, and one Close button that closes the Chat tab; it MUST NOT hold a menu
+  - **FR:tab.pr.top** (P1): The PR top bar of the pane MUST stay visible while the Chat tab shows; only the browser and its address bar MUST swap to the chat and its header, and the chat header MUST sit in the place and at the height of the address bar, with icons of the same size
+  - **FR:tab.toggle** (P2): The PR, Chat, and Server toggle MUST follow the command bar height rules, with no segment taller than 32px
+  - **FR:tab.landing** (P1): Opening or switching to another PR MUST show the PR tab, even when the pane showed Chat or Server for the previous PR; Chat or Server MUST show only when the entry point asks for it, such as a Chat command or a Server link from Monitoring
+- **FR:tab.header** (P1): The chat header MUST hold the presence icon with the agent name as its title, such as `FH 1239 agent`, then icon buttons for Open in Claude Desktop, the Chat menu, and Close; every icon of the header MUST have a tooltip and a label, and the header MUST NOT show the presence a second time
+  - **FR:tab.header.desktop** (P1): Open in Claude Desktop MUST start Claude Desktop with a terminal of its own and no redirected output; when Reactor cannot start it, the host MUST say so in plain words
+  - **FR:tab.header.menu** (P1): The Chat menu MUST hold Reset chat, which asks to confirm, then clears the history and starts a fresh session; the Tori panel MUST have it, and a PR chat MAY
   - **FR:tab.header.click** (P1): Every control of the header MUST take clicks: the header style MUST mark its buttons and links no-drag so the window drag region never takes them
 - **FR:tab.keys** (P1): The message list MUST be one tab stop, so Tab goes from the header to the composer in 3 stops or fewer however many messages exist
   - **FR:tab.keys.feed** (P1): The list MUST be a feed; each message MUST be an article with its position and the count, and focus MUST rove between messages
@@ -114,6 +120,10 @@ Project Maintainer needs the chat beside the PR so that the list, the nav, and t
 
 Project Maintainer needs the composer to work as the Code tab of Claude Desktop does.
 
+- **FR:composer.radius** (P2): The composer MUST use the small radius of the other inputs and buttons
+- **FR:composer.model** (P1): The model and the effort MUST be one control with one menu, as in Settings, with models sorted by capability and efforts from low to high; any note on cost MUST be right-aligned subtext
+- **FR:composer.slash** (P1): Typing a slash MUST open a list of commands that filters as the owner types and takes the arrows and Enter
+- **FR:composer.menu.no-plugin** (P2): The plus menu MUST NOT offer plugins
 - **FR:composer.box** (P1): The composer MUST be one rounded full-width box; Enter MUST send, Shift+Enter MUST add a line, and an icon-only round Send button MUST stay disabled until there is text
   - **FR:composer.stop** (P1): The round button MUST become Stop while the agent works and the box is empty, and MUST stay Send, which queues the message, when the box has text
   - **FR:composer.strip** (P2): A busy run MUST show a strip on the composer that names the action, and an offline agent MUST show a strip that says the first message starts a session; neither MUST be a banner under the feed
@@ -127,7 +137,10 @@ Project Maintainer needs the composer to work as the Code tab of Claude Desktop 
 Project Maintainer needs a long chat to stay readable.
 
 - **FR:read.markdown** (P1): Agent messages MUST render headings, lists, tables, and code blocks, and a code block MUST have a Copy button
-- **FR:read.collapse** (P1): A message of more than 12 lines, and every prompt sent by automation, MUST collapse to its first lines with Show more; a tool call MUST be one collapsed line with its output folded
+- **FR:read.collapse** (P1): Only a tool command row and a long message that is history MUST fold, where history is what sits above the view when the feed is pinned to its bottom; anything in that view MUST show in full, a message the owner expanded MUST stay expanded, and an automation prompt MUST fold to 2 lines with Show prompt. Folding MUST NOT shift the scroll position.
+- **FR:read.collapse.recent** (P1): A message that just arrived or streams MUST NOT fold.
+- **FR:read.pin** (P0): The feed MUST stay at its true bottom whenever its content changes size, MUST stop following when the owner scrolls up, and MUST return to the bottom when the owner sends.
+- **FR:read.who** (P1): An agent or automation post MUST show its avatar with a presence badge and a name and time line above the first post of a group; posts of one sender within 2 minutes MUST group, the owner's posts MUST sit at the end with the time above, and a hover MUST show the full time.
 - **FR:read.look** (P1): Chat MUST give each voice its own lane: the owner as a flat brand-tint bubble at the end; automation as a quiet card with its mark, its name, and its command; the agent as flat text beside a 24px avatar; and Tori with the Reactor logo on a brand gradient
   - **FR:read.look.group** (P2): Chat MUST show the avatar and the name once for a run of messages by one sender
   - **FR:read.look.theme** (P2): Chat MUST read in light, dark, and forced colors, and MUST NOT use color as the only signal
@@ -137,6 +150,13 @@ Project Maintainer needs a long chat to stay readable.
   - **FR:think.still** (P1): Under reduced motion, the label MUST be still and the caret MUST be solid
   - **FR:think.status** (P2): Chat MUST announce once that the agent is thinking, and the finished message, in one polite status region outside the feed; the feed MUST NOT be a live region
 - **FR:read.layout** (P2): Messages MUST use compact spacing and a width cap; the list MUST keep the bottom in view while new text arrives, and MUST show Jump to latest when the owner scrolled up
+
+- **FR:read.space** (P1): Messages MUST have a paragraph gap of about 0.75em, a line height of 1.5, and list spacing that reads easily
+- **FR:read.tables** (P1): A table MUST keep its headers on one line, sit in its own horizontal scroll area with a label that a key can focus when it is wider than the message, have cell padding, subtle row dividers, a header weight and background, and right-aligned numbers
+  - **FR:read.tables.fold** (P1): Folding a message MUST NOT cut a table, a list, or a code block in half
+- **FR:read.noise** (P2): The feed MUST NOT show the note Claude Code writes when a step is interrupted
+- **FR:read.steps.fold** (P1): Tool steps MUST be collapsed by default into one row such as `Ran 3 commands`, even for one step, and expand to show them
+- **FR:who.merge** (P2): Claude and Catalyst MUST be one sender named Catalyst, shown with a Catalyst mark of an asterisk in braces, as Reactor is shown with an atom in braces
 
 ### FR:who: Name who wrote each message
 
@@ -150,10 +170,18 @@ Project Maintainer needs to tell what they typed from what automation sent.
 
 Project Maintainer needs one agent that knows Reactor and every PR, apart from the agent of each PR.
 
-- **FR:tori.agent** (P1): Reactor MUST name its manager agent Tori, and every label for it MUST say Chat with Tori; Tori MUST know Reactor, its state, and all PRs, and MUST NOT be the agent of one PR
+- **FR:tori.agent** (P1): Reactor MUST name its manager agent Tori, and the label of the entry MUST say Chat; Tori MUST know Reactor, its state, and all PRs, and MUST NOT be the agent of one PR
 - **FR:tori.panel** (P1): Chat with Tori MUST open in a panel of its own with no PR and Chat split and no PR pane, and MUST be reachable from the left nav, Settings, Monitoring, and the top bar when the left nav is hidden
-- **FR:tori.about** (P2): The PR chat MUST offer Ask Tori about this chat, which opens Tori with the chat named in the message box
+~~**FR:tori.about**~~: [deprecated: FR:tori.panel] The PR chat offered Ask Tori about this chat.
+- **FR:tori.icon** (P1): Tori's button MUST draw the Reactor mark in one color at 20px with the contrast of the nav icons, tooltip Chat; the colored avatar MUST stay inside the chat.
+- **FR:tori.toggle** (P1): The Chat button MUST toggle Tori with aria-pressed, and Esc MUST close her.
+- **FR:tori.dock** (P2): Tori MUST open as an overlay under the nav fly-outs; a Dock switch in her header MUST put her beside the list, and the choice MUST persist for the owner, undocked by default.
 - **FR:tori.look** (P2): Tori MUST show the Reactor logo as its avatar
+- **FR:tori.intro** (P1): A fresh Tori chat MUST open with a warm greeting in her own voice: `Hi, I'm Tori 👋`, then a line that she helps the owner be more productive with Catalyst and Reactor, and that questions are welcome; Tori alone MAY use an emoji
+- **FR:tori.persona** (P1): Tori MUST follow a versioned persona file: concise, fun, and professional; straight to the point; one sentence when one is enough; a little fun now and then, never in every message; no guessing; never an answer from cached or stale state without saying so; managing the agent sessions is her primary job
+- **FR:tori.issue** (P1): Tori MUST have a tool that files an issue in the Catalyst repo for something she lacks, saying what is needed and why, fully anonymous: no PR, repo, file, person, or content from the repos of the owner
+  - **FR:tori.issue.confirm** (P1): The tool MUST refuse until the owner confirmed in the chat while the confirm flag is on, which is the default; the refusal MUST be a plain sentence for the agent, never a prompt
+- **FR:tori.kb** (P3): Tori SHOULD later use a knowledge base of Catalyst and Reactor issues, to answer from known issues and to avoid a duplicate
 
 ### FR:presence: Show whether the agent is there
 
@@ -200,6 +228,7 @@ Project Maintainer needs plain errors with a next action so that no failure is a
 
 - **NFR:parity** (P1): Chat MUST behave the same on macOS and Windows
 - **NFR:first-token** (P3): Host SHOULD show the first streamed text within 3 seconds of a send when the machine has capacity
+- **NFR:no-prompt** (P0): The chat MUST NOT show a permission prompt or wait on the owner for a tool call; the host MUST decide each call at once: it MUST split a compound command into its subcommands, allow it when no subcommand hits a deny rule, and refuse it with a plain reason and what to try when one does; an unknown command MUST run unless it holds a denied token. The deny rules are the owner hard rules (merge, ready, protected labels, push to the default branch, force push), a delete or a write outside the working folder, sudo, a script piped from the web, and a read of a credential. Every command of Catalyst MUST run. Plan mode MAY refuse a change but MUST NOT ask. The same step refused twice in a turn MUST end the turn with one plain sentence. Sweep runs MUST use the same deny rules
 - **NFR:local** (P1): Host MUST serve the chat on the loopback address only
 
 ## Data Model
@@ -211,7 +240,6 @@ Project Maintainer needs plain errors with a next action so that no failure is a
   - `state` (string) — `idle`, `busy`, `turn`, or `error`
   - `busyBy` (object?) — the run and its action while `state` is `busy`
   - `messages` (object[]) — the history, oldest first
-  - `pending` (object[]) — open permission prompts
   - `queued` (string[]) — messages that wait for the turn to end
   - `model`, `effort`, `plan` — the settings of the chat
   - `commands` (string[]) — slash commands and skills
@@ -222,7 +250,7 @@ Project Maintainer needs plain errors with a next action so that no failure is a
 ## Architecture Constraints
 
 - Host MUST build the chat on the Claude Agent SDK and resume the saved session by id; it MUST NOT use another protocol
-- Host MUST route each permission request of the SDK to the page and MUST keep the hard rules ahead of the owner's answer
+- Host MUST answer each permission request of the SDK from the rules at once, and MUST NOT send one to the page
 - Host MUST keep chat code behind injected edges, so no test starts a real agent
 
 ## External Dependencies

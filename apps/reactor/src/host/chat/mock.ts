@@ -25,9 +25,16 @@ export function mockSdk(): AgentSdk {
             yield { type: 'assistant', uuid: `mock-step-${i}`, session_id: 'mock-session-0001', message: { content: [{ type: 'tool_use', id: `tu${i}`, name: 'Read', input: { file_path: `src/${f}` } }] } };
             yield { type: 'user', uuid: `mock-res-${i}`, session_id: 'mock-session-0001', message: { content: [{ type: 'tool_result', tool_use_id: `tu${i}`, content: `${f}: 120 lines` }] } };
           }
-          const reply = `## What failed\n\nThe **tests** fail on a cold cache. Two things to know:\n\n- the cache fills after the first read\n- the check runs before that\n\n| File | Change |\n| --- | --- |\n| \`FocusView.tsx\` | read the cache first |\n| \`chat.css\` | none |\n\n\`\`\`ts\n${CODE}\n\`\`\`\n\n${LONG}`;
+          const reply = `## What failed\n\nThe **tests** fail on a cold cache. Two things to know:\n\n- the cache fills after the first read\n- the check runs before that\n\n| File | Change |\n| --- | --- |\n| \`FocusView.tsx\` | read the cache first |\n| \`chat.css\` | none |\n\n| Check | Result | Duration | Where it ran and why it matters for the review |\n| --- | --- | --- | --- |\n| build | passed | 41s | the CI runner on the default pool, with the cache cold |\n| tests | failed | 1,204ms | the unit suite, on the cache path |\n\n\`\`\`ts\n${CODE}\n\`\`\`\n\n${LONG}`;
           yield { type: 'assistant', uuid: `mock-${Date.now()}`, session_id: 'mock-session-0001', message: { content: [{ type: 'text', text: reply }] } };
           yield { type: 'result', subtype: 'success', is_error: false, result: reply, session_id: 'mock-session-0001' };
+          return;
+        }
+        if (/\bgrow\b/.test(text)) {
+          let all = '';
+          for (let i = 1; i <= 12; i += 1) { const piece = `Paragraph ${i}: the cache fills after the first read.\n\n`; all += piece; yield { type: 'stream_event', session_id: 'mock-session-0001', event: { type: 'content_block_delta', delta: { type: 'text_delta', text: piece } } }; await sleep(700); }
+          yield { type: 'assistant', uuid: `mock-g-${Date.now()}`, session_id: 'mock-session-0001', message: { content: [{ type: 'text', text: all }] } };
+          yield { type: 'result', subtype: 'success', is_error: false, result: all, session_id: 'mock-session-0001' };
           return;
         }
         const reply = `This is a scripted reply to: ${text.slice(0, 80)}`;

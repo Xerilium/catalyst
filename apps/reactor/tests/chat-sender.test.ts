@@ -36,4 +36,14 @@ describe('chat message senders', () => {
     expect(fromTranscript([user('done', { origin: { kind: 'task-notification' } })])[0]).toMatchObject({ from: 'agent' });
     expect(fromTranscript([user('hi', { origin: { kind: 'human' } })])[0]).toMatchObject({ from: 'owner' });
   });
+  // @req FR:reactor/chat/read.noise
+  it('drops the interrupted-step note from the feed', async () => {
+    const { fromTranscript } = await import('../src/host/chat/history');
+    const list = fromTranscript([
+      { type: 'user', uuid: 'a', session_id: 's', message: { content: '[Request interrupted by user for tool use]' } },
+      { type: 'user', uuid: 'b', session_id: 's', message: { content: [{ type: 'text', text: '[Request interrupted by user]' }] } },
+      { type: 'user', uuid: 'c', session_id: 's', message: { content: 'hello' } },
+    ] as never);
+    expect(list.map((m) => m.text)).toEqual(['hello']);
+  });
 });

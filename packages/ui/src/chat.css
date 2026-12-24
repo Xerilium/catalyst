@@ -8,13 +8,12 @@
   --rx-tert: color-mix(in srgb, var(--gen-color-text-secondary) 78%, var(--gen-color-surface-1));
   --rx-hair: color-mix(in srgb, var(--gen-color-surface-stroke) 70%, transparent);
   -webkit-app-region: no-drag; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; box-sizing: border-box; background: var(--gen-color-surface-1); color: var(--gen-color-text-primary);
-  font-size: 14px; line-height: 22px; container-type: inline-size; position: relative;
+  font-size: 14px; line-height: 1.5; container-type: inline-size; position: relative;
 }
 [data-gen-mode='dark'] .rx-chat { --rx-bubble: color-mix(in srgb, var(--gen-color-brand-50) 22%, var(--gen-color-surface-1)); --rx-hair: color-mix(in srgb, var(--gen-color-text-primary) 12%, transparent); }
 .rx-chat button, .rx-chat a, .rx-chat select, .rx-chat textarea { -webkit-app-region: no-drag; }
 
 /* The header: avatar with its presence, the name and the PR, the presence words, and three icon buttons. @req FR:reactor/chat/head.presence @req FR:reactor/chat/tab.header.click */
-.rx-chathead { -webkit-app-region: no-drag; flex: none; display: flex; align-items: center; gap: 8px; height: 48px; padding: 0 12px 0 16px; box-sizing: border-box; border-bottom: 1px solid transparent; transition: border-color 0.15s; }
 .rx-chathead button, .rx-chathead a { -webkit-app-region: no-drag; }
 .rx-chat[data-scrolled] .rx-chathead { border-bottom-color: var(--rx-hair); }
 .rx-chatwho { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
@@ -58,8 +57,6 @@
 .rx-chatmsg[data-look='me'] p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .rx-chatmsg[data-queued] { opacity: 0.6; }
 .rx-queuednote { display: block; margin-block-start: 2px; font-size: 12px; line-height: 16px; color: var(--gen-color-text-secondary); text-align: end; }
-.rx-chatmsg[data-look='agent'] { padding-inline-start: 32px; max-width: 100%; }
-.rx-avslot { position: absolute; inset-inline-start: 0; inset-block-start: 0; }
 .rx-agenthead { display: flex; align-items: center; height: 24px; margin-block-end: 0; }
 .rx-agentname { font-size: 13px; line-height: 20px; font-weight: 600; }
 .rx-fade { position: relative; overflow-wrap: anywhere; max-width: 68ch; }
@@ -67,7 +64,6 @@
 .rx-chatmore { min-width: 0; padding: 0 4px; font-size: 13px; line-height: 20px; font-weight: 500; color: var(--gen-color-text-secondary); }
 
 /* Markdown in the feed. */
-.rx-chatmsg .rx-md p, .rx-chatmsg .rx-md ul, .rx-chatmsg .rx-md ol { margin: 0 0 8px; }
 .rx-chatmsg .rx-md ul, .rx-chatmsg .rx-md ol { padding-inline-start: 20px; }
 .rx-chatmsg .rx-md li { margin-block-end: 4px; }
 .rx-chatmsg .rx-md > :last-child { margin-block-end: 0; }
@@ -77,10 +73,6 @@
 .rx-chatmsg .rx-md a { color: var(--gen-color-brand-60); text-decoration: none; }
 [data-gen-mode='dark'] .rx-chatmsg .rx-md a { color: var(--gen-color-brand-70); }
 .rx-chatmsg .rx-md a:hover, .rx-chatmsg .rx-md a:focus-visible { text-decoration: underline; }
-.rx-mdtable { overflow-x: auto; margin-block: 4px 8px; }
-.rx-mdtable table { border-collapse: collapse; font-size: 13px; line-height: 20px; }
-.rx-mdtable th, .rx-mdtable td { border-bottom: 1px solid var(--rx-hair); padding: 4px 12px 4px 0; text-align: start; }
-.rx-mdtable th { font-weight: 600; color: var(--gen-color-text-secondary); }
 .rx-mdcode { margin-block: 8px; border-radius: 12px; border: 1px solid var(--rx-hair); background: var(--gen-color-surface-2); overflow: hidden; }
 .rx-mdcodehead { display: flex; align-items: center; justify-content: space-between; height: 32px; padding: 0 4px 0 12px; }
 .rx-mdcodelang { font-size: 12px; line-height: 16px; font-weight: 500; color: var(--rx-tert); }
@@ -158,7 +150,7 @@
 .rx-chatjump { position: absolute; inset-block-end: 12px; inset-inline: 0; margin-inline: auto; width: fit-content; border-radius: 999px; background: var(--gen-color-surface-raised); box-shadow: var(--gen-elevation-shadow8); font-size: 12px; font-weight: 500; }
 
 /* The composer: one raised card. @req FR:reactor/chat/composer.box */
-.rx-composer { position: relative; flex: none; display: flex; flex-direction: column; gap: 8px; margin: 0 12px 12px; padding: 12px 12px 8px; box-sizing: border-box; border: 1px solid var(--gen-color-surface-stroke); border-radius: 16px; background: var(--gen-color-surface-raised); box-shadow: var(--gen-elevation-shadow4); transition: border-color 0.15s, box-shadow 0.15s; }
+.rx-composer { position: relative; flex: none; display: flex; flex-direction: column; gap: 8px; margin: 0 12px 12px; padding: 12px 12px 8px; box-sizing: border-box; border: 1px solid var(--gen-color-surface-stroke); border-radius: var(--gen-radius-m); background: var(--gen-color-surface-raised); box-shadow: var(--gen-elevation-shadow4); transition: border-color 0.15s, box-shadow 0.15s; }
 [data-gen-mode='dark'] .rx-composer { box-shadow: inset 0 1px 0 color-mix(in srgb, var(--gen-color-text-primary) 6%, transparent); }
 .rx-composer:focus-within { border-color: color-mix(in srgb, var(--gen-color-brand-50) 60%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--gen-color-brand-50) 16%, transparent); }
 .rx-composerbox { width: 100%; box-sizing: border-box; resize: none; border: 0; outline: 0; padding: 0; background: transparent; color: inherit; font-family: var(--gen-type-family); font-size: 14px; line-height: 22px; min-height: 22px; max-height: min(40vh, 264px); field-sizing: content; }
@@ -174,7 +166,7 @@
 .rx-chat .rx-composersend[data-stop] { background: var(--gen-color-text-primary); color: var(--gen-color-surface-1); border-color: transparent; }
 .rx-planchip { all: unset; display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border-radius: 999px; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--gen-color-brand-60); background: color-mix(in srgb, var(--gen-color-brand-50) 10%, transparent); cursor: pointer; }
 .rx-planchip svg { width: 12px; height: 12px; }
-.rx-strip { margin: -12px -12px 0; padding: 8px 12px; border-radius: 15px 15px 0 0; font-size: 12px; line-height: 16px; }
+.rx-strip { margin: -12px -12px 0; padding: 8px 12px; border-radius: calc(var(--gen-radius-m) - 1px) calc(var(--gen-radius-m) - 1px) 0 0; font-size: 12px; line-height: 16px; }
 .rx-strip[data-tone='warn'] { background: color-mix(in srgb, var(--gen-color-status-warning-fg) 10%, transparent); }
 .rx-strip[data-tone='quiet'] { background: var(--gen-color-surface-2); color: var(--gen-color-text-secondary); }
 .rx-chatfiles { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
@@ -193,7 +185,7 @@
 .rx-talk { display: inline-flex; align-items: center; gap: 8px; }
 
 /* Tori has a panel of her own, beside the nav, below the top bar; the pane never covers it. @req FR:reactor/chat/tori.panel */
-.rx-tori { position: fixed; inset-block: var(--rx-hh) 0; inset-inline-start: var(--rx-rail-w, 0px); z-index: 30; width: min(440px, 92vw); display: flex; flex-direction: column; background: var(--gen-color-surface-1); border-inline-end: 1px solid var(--gen-color-surface-stroke); box-shadow: var(--gen-elevation-shadow16); -webkit-app-region: no-drag; }
+.rx-tori { position: fixed; inset-block: var(--rx-tori-top, var(--rx-hh)) 0; inset-inline-start: var(--rx-rail-w, 0px); z-index: 3; width: min(440px, 92vw); display: flex; flex-direction: column; background: var(--gen-color-surface-1); border-inline-end: 1px solid var(--gen-color-surface-stroke); box-shadow: var(--gen-elevation-shadow16); -webkit-app-region: no-drag; }
 .rx-tori .rx-chat { flex: 1 1 auto; }
 
 /* Forced colors keep the shapes: borders say what color said. @req FR:reactor/chat/read.look.theme */
@@ -208,3 +200,64 @@
   .rx-chatmsg[data-streaming] .rx-md > :last-child::after { background: Highlight; }
   .rx-composersend:not(:disabled) { background: ButtonFace; color: ButtonText; border: 1px solid ButtonText; }
 }
+
+/* The header sits in the row of the address bar, or above the feed in the panel of Tori. @req FR:reactor/chat/tab.pr.top */
+.rx-chathead { -webkit-app-region: no-drag; flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: var(--gen-space-xs); }
+.rx-chathead:not([data-in]) { flex: none; height: 48px; padding: 0 var(--gen-space-s) 0 var(--gen-space-m); box-sizing: border-box; border-bottom: 1px solid transparent; }
+.rx-chat[data-scrolled] .rx-chathead:not([data-in]) { border-bottom-color: var(--rx-hair); }
+.rx-chathost { padding-inline-start: var(--gen-space-m); }
+.rx-chatfill { flex: 1 1 auto; }
+.rx-chatbody { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.rx-chatbody .rx-chat { flex: 1 1 auto; }
+.rx-chattitle { padding-inline-start: 4px; }
+.rx-presicon { display: inline-flex; flex: none; width: 16px; height: 16px; color: var(--gen-color-text-secondary); border-radius: 50%; }
+.rx-presicon:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: 2px; }
+.rx-presicon[data-presence='available'] { color: var(--gen-color-status-success-fg); }
+.rx-presicon[data-presence='working'] { color: var(--gen-color-brand-50); }
+.rx-presflux { transform-origin: 8px 8px; }
+@media (prefers-reduced-motion: no-preference) { .rx-presicon[data-presence='working'] .rx-presflux { animation: rx-arc 1.2s linear infinite; } }
+
+/* Each voice has its own container and color, so it is clear who said what. @req FR:reactor/chat/read.look */
+.rx-chat { --rx-agentbg: color-mix(in srgb, var(--gen-color-status-info-fg) 7%, var(--gen-color-surface-1)); --rx-agentln: color-mix(in srgb, var(--gen-color-status-info-fg) 24%, transparent); }
+.rx-chat[data-agent='tori'] { --rx-agentbg: color-mix(in srgb, var(--gen-color-accent) 8%, var(--gen-color-surface-1)); --rx-agentln: color-mix(in srgb, var(--gen-color-accent) 28%, transparent); }
+.rx-avslot { position: absolute; inset-inline-start: -32px; inset-block-start: 0; }
+.rx-chatmsg[data-look='agent'] { margin-inline-start: 32px; max-width: calc(100% - 32px); }
+.rx-chatmsg[data-look='agent'][data-role='agent'], .rx-intro { padding: 8px 12px; border-radius: var(--gen-radius-l); background: var(--rx-agentbg); border: 1px solid var(--rx-agentln); }
+.rx-intro { position: relative; margin-inline-start: 32px; text-align: start; }
+.rx-intro p { margin: 0 0 0.75em; }
+.rx-intro p:last-child { margin-block-end: 0; }
+.rx-chatmsg[data-look='agent'][data-role='agent'] .rx-avslot, .rx-intro .rx-avslot { inset-inline-start: -44px; }
+.rx-chatmsg[data-look='automation'] { margin-inline-start: 32px; }
+.rx-think { padding-inline-start: 32px; }
+.rx-chatmsg .rx-md p, .rx-chatmsg .rx-md ul, .rx-chatmsg .rx-md ol { margin: 0 0 0.75em; }
+.rx-chatmsg .rx-md li { margin-block-end: 0.25em; }
+.rx-chatmsg .rx-md > :last-child { margin-block-end: 0; }
+.rx-fade { max-width: none; }
+
+/* A table keeps its headers on one line and scrolls sideways inside the message. @req FR:reactor/chat/read.tables */
+.rx-mdtable { max-width: 100%; overflow-x: auto; margin-block: 4px 0.75em; border-radius: var(--gen-radius-s); border: 1px solid var(--rx-hair); }
+.rx-mdtable:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: 1px; }
+.rx-mdtable table { border-collapse: collapse; width: max-content; min-width: 100%; font-size: 13px; line-height: 20px; }
+.rx-mdtable th, .rx-mdtable td { padding: 6px 12px; text-align: start; white-space: nowrap; border-bottom: 1px solid var(--rx-hair); }
+.rx-mdtable tbody tr:last-child td { border-bottom: 0; }
+.rx-mdtable th { white-space: nowrap; font-weight: 600; background: var(--gen-color-surface-2); color: var(--gen-color-text-primary); }
+.rx-mdtable td { white-space: normal; min-width: 8ch; }
+.rx-mdtable .rx-num { text-align: end; font-variant-numeric: tabular-nums; }
+
+/* One pill for the model and the effort. @req FR:reactor/chat/composer.model */
+.rx-modelpill { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 8px; border-radius: var(--gen-radius-m); color: var(--gen-color-text-secondary); font-size: 12px; line-height: 16px; font-weight: 500; cursor: pointer; max-width: 200px; }
+.rx-modelpill span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rx-modelpill:hover:not(:disabled) { background: var(--rx-hov); color: var(--gen-color-text-primary); }
+.rx-modelpill:focus-visible { outline: 2px solid var(--gen-color-brand-50); }
+.rx-modelpill svg { width: 12px; height: 12px; flex: none; }
+.rx-menuh { padding: 6px 12px 2px; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--gen-color-text-secondary); }
+
+.rx-posttime { margin-inline-start: 8px; font-size: 12px; line-height: 16px; font-weight: 400; color: var(--gen-color-text-secondary); }
+.rx-mehead { justify-content: flex-end; height: 18px; }
+.rx-mehead .rx-posttime { margin-inline-start: 0; }
+.rx-kindpill { flex: none; padding: 0 8px; border-radius: 999px; height: 18px; line-height: 18px; font-size: 11px; font-weight: 500; color: var(--gen-color-text-secondary); background: var(--gen-color-surface-2); border: 1px solid var(--rx-hair); white-space: nowrap; }
+
+.rx-toriico { display: block; width: 20px; height: 20px; color: currentColor; }
+.rx-tori[data-docked] { box-shadow: none; }
+html[data-tori-docked] .rx-main > .rx-work { margin-inline-start: min(440px, 92vw); }
+.rx-tori[data-docked] { inset-block-start: 0; }

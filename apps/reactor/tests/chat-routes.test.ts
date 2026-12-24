@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createChatRoutes } from '../src/host/chat/routes';
 import type { ChatView } from '../src/host/chat/types';
 
-const view = (o: Partial<ChatView> = {}): ChatView => ({ chatId: 'c1', kind: 'pr', title: 'acme/app#7', prNumber: 7, repo: 'acme/app', state: 'idle', messages: [], pending: [], queued: [], plan: false, commands: [], spawned: [], canDesktop: false, presence: 'offline', ...o });
+const view = (o: Partial<ChatView> = {}): ChatView => ({ chatId: 'c1', kind: 'pr', title: 'acme/app#7', prNumber: 7, repo: 'acme/app', state: 'idle', messages: [], queued: [], plan: false, commands: [], spawned: [], canDesktop: false, presence: 'offline', ...o });
 let server: Server | undefined;
 afterEach(() => { server?.close(); server = undefined; });
 
@@ -32,17 +32,19 @@ describe('chat routes', () => {
   // @req FR:reactor/chat/open.@http.interrupt
   // @req FR:reactor/chat/open.@http.answer
   // @req FR:reactor/chat/open.@http.settings
-  it('sends, interrupts, answers a prompt, and sets the settings by chat id', async () => {
-    const chat = { send: vi.fn(async () => ({ ok: true })), interrupt: vi.fn(async () => undefined), answer: vi.fn(() => true), settings: vi.fn(() => view({ plan: true })), view: () => view(), close: vi.fn(async () => undefined) };
+  it('sends, interrupts, resets, and sets the settings by chat id, and has no permission route', async () => {
+    const chat = { send: vi.fn(async () => ({ ok: true })), interrupt: vi.fn(async () => undefined), reset: vi.fn(async () => ({ ok: true as const })), settings: vi.fn(() => view({ plan: true })), view: () => view(), close: vi.fn(async () => undefined) };
     const { post, base } = await start(chat);
     expect(await (await post('/api/chat/c1/messages', { text: 'hi', interruptRun: true })).json()).toEqual({ ok: true });
     expect(chat.send).toHaveBeenCalledWith('c1', { text: 'hi', interruptRun: true });
     expect((await post('/api/chat/c1/messages', { text: '' })).status).toBe(400);
     expect((await post('/api/chat/c1/interrupt', {})).status).toBe(200);
     expect(chat.interrupt).toHaveBeenCalledWith('c1');
-    expect((await post('/api/chat/c1/permissions/p1', { decision: 'always' })).status).toBe(200);
-    expect(chat.answer).toHaveBeenCalledWith('c1', 'p1', 'always');
-    expect((await post('/api/chat/c1/permissions/p1', { decision: 'maybe' })).status).toBe(400);
+    // @req FR:reactor/chat/reset
+    expect((await post('/api/chat/c1/reset', {})).status).toBe(200);
+    expect(chat.reset).toHaveBeenCalledWith('c1');
+    // @req NFR:reactor/chat/no-prompt
+    expect((await post('/api/chat/c1/permissions/p1', { decision: 'allow' })).status).toBe(404);
     expect((await post('/api/chat/c1/settings', { plan: true })).status).toBe(200);
     expect((await fetch(`${base}/api/chat/c1`, { method: 'DELETE' })).status).toBe(200);
     expect(chat.close).toHaveBeenCalledWith('c1');

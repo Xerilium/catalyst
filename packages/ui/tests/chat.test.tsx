@@ -7,8 +7,14 @@ import { ChatFail, type ChatEvent, type ChatHost, type ChatView } from '../src/c
 import './setup';
 
 afterEach(cleanup);
-const base = (o: Partial<ChatView> = {}): ChatView => ({ chatId: 'c1', kind: 'pr', title: 'acme/app#7', prNumber: 7, repo: 'acme/app', state: 'idle', presence: 'available', messages: [{ id: 'z', role: 'agent', text: 'Ready.' }], pending: [], queued: [], plan: false, commands: ['review', 'sweep'], spawned: [], canDesktop: true, ...o });
+const base = (o: Partial<ChatView> = {}): ChatView => ({ chatId: 'c1', kind: 'pr', title: 'acme/app#7', prNumber: 7, repo: 'acme/app', state: 'idle', presence: 'available', messages: [{ id: 'z', role: 'agent', text: 'Ready.' }], queued: [], plan: false, commands: ['review', 'sweep'], spawned: [], canDesktop: true, ...o });
 const css = readFileSync('src/chat.css', 'utf8');
+/** Gives each message 100px and the feed 300px, so the last three messages are in the bottom view and the rest are history. */
+const sized = () => {
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(100);
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(300);
+};
+afterEach(() => vi.restoreAllMocks());
 
 function rig(first: ChatView | Error, target?: ChatTarget) {
   let push: (e: ChatEvent) => void = () => undefined;
@@ -17,7 +23,7 @@ function rig(first: ChatView | Error, target?: ChatTarget) {
     openReactor: vi.fn(async () => (!(first instanceof Error) && first.kind === 'reactor' ? first : base({ kind: 'reactor', title: 'Tori', chatId: 'rx' }))),
     attach: vi.fn(async (id: string) => base({ chatId: id, kind: 'repo', title: 'acme/other' })),
     desktop: vi.fn(async () => undefined),
-    send: vi.fn(async () => undefined), interrupt: vi.fn(async () => undefined), answer: vi.fn(async () => undefined),
+    send: vi.fn(async () => undefined), interrupt: vi.fn(async () => undefined), reset: vi.fn(async () => undefined),
     settings: vi.fn(async (_id, p) => base({ ...p })), close: vi.fn(async () => undefined), signIn: vi.fn(async () => undefined),
     stream: vi.fn((_id, fn) => { push = fn; return () => undefined; }),
   };
@@ -39,6 +45,7 @@ describe('chat panel', () => {
     expect(within(log).getAllByRole('article').map((x) => x.getAttribute('data-look'))).toEqual(['me', 'agent', 'agent']);
     expect(within(log).getByText('Why red?')).toBeInTheDocument();
     expect(screen.queryByText('boom')).toBeNull();
+    await user.click(within(log).getByRole('button', { name: 'Ran 1 command ci.log' }));
     await user.click(within(log).getByRole('button', { name: /Read ci.log/ }));
     expect(await screen.findByText('boom')).toBeInTheDocument();
     r.push({ type: 'delta', id: 'c', text: ' More.' });
@@ -62,7 +69,7 @@ describe('chat panel', () => {
     const user = userEvent.setup();
     const r = rig(base({ state: 'turn', queued: ['and then this'] }));
     expect(await screen.findByText('and then this')).toBeInTheDocument();
-    expect(screen.getByText('Sends when Claude finishes')).toBeInTheDocument();
+    expect(screen.getByText('Sends when Catalyst finishes')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Send' })).toBeNull();
     await user.type(await boxOf(), 'more');
     expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled();
@@ -70,19 +77,12 @@ describe('chat panel', () => {
     await user.click(screen.getByRole('button', { name: 'Stop' }));
     expect(r.host.interrupt).toHaveBeenCalledWith('c1');
   });
-  // @req FR:reactor/chat/parity.permission
-  // @req FR:reactor/chat/parity.permission.always
-  it('shows a permission prompt inline with Allow, Allow always for this session, and Deny', async () => {
-    const user = userEvent.setup();
-    const r = rig(base({ state: 'turn', pending: [{ id: 'p1', tool: 'Bash', target: 'pnpm test' }] }));
-    const prompt = await screen.findByRole('group', { name: /Permission for Bash/ });
-    expect(prompt).toHaveTextContent('Allow Bash: pnpm test?');
-    // The prompt is the decision panel: pick an option, then submit. @req FR:reactor/decisions/structured.actions.chat
-    for (const name of [/^Allow always/, /^Allow(?! always)/, /Deny/]) {
-      await user.click(within(prompt).getByRole('radio', { name }));
-      await user.click(within(prompt).getByRole('button', { name: 'Submit answer' }));
-    }
-    expect(vi.mocked(r.host.answer).mock.calls.map((c) => c[2])).toEqual(['always', 'allow', 'deny']);
+  // @req NFR:reactor/chat/no-prompt
+  it('never shows a permission prompt: no group, no Allow, no Deny', async () => {
+    rig(base({ state: 'turn', messages: [{ id: 'a', role: 'tool', text: 'Bash gh pr checks 32', tool: { name: 'Bash', target: 'gh pr checks 32' } }] }));
+    await feedOf();
+    expect(screen.queryByRole('group', { name: /Permission/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Allow|Deny/ })).toBeNull();
   });
   // @req FR:reactor/chat/parity.commands
   // @req FR:reactor/chat/composer.slash
@@ -105,25 +105,33 @@ describe('chat panel', () => {
   });
   // @req FR:reactor/chat/parity.settings
   // @req FR:reactor/chat/composer.model
-  // @req FR:reactor/chat/composer.menu
-  it('sets the model and the effort in the composer, and plan mode in the Plus menu with a Plan chip to turn it off', async () => {
+  // @req FR:reactor/chat/composer.menu.no-plugin
+  it('sets the model and the effort in one menu, sorted small to capable and low to high, and plan mode in the Plus menu with a Plan chip', async () => {
     const user = userEvent.setup();
     const r = rig(base({ defaultModel: 'opus', defaultEffort: 'high' }));
-    const model = await screen.findByRole('combobox', { name: 'Model' });
-    expect(within(model).getByRole('option', { name: 'Default (Opus)' })).toBeInTheDocument();
-    expect(within(screen.getByRole('combobox', { name: 'Effort' })).getByRole('option', { name: 'Default (High)' })).toBeInTheDocument();
-    await user.selectOptions(model, 'sonnet');
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Effort' }), 'xhigh');
-    expect(screen.queryByRole('switch', { name: 'Plan mode' })).toBeNull();
+    const pill = await screen.findByRole('button', { name: 'Model and effort' });
+    expect(pill).toHaveTextContent('Opus · High');
+    await user.click(pill);
+    const models = (await screen.findAllByRole('menuitemradio')).map((x) => x.textContent);
+    expect(models.slice(0, 5).map((x) => x?.replace(/(Uses|Opus|Sonnet).*$/, '$1'))).toHaveLength(5);
+    const names = models.map((x) => x ?? '');
+    expect(names.findIndex((x) => /^Haiku/.test(x))).toBeLessThan(names.findIndex((x) => /^Sonnet/.test(x)));
+    expect(names.findIndex((x) => /^Sonnet/.test(x))).toBeLessThan(names.findIndex((x) => /^Opus/.test(x)));
+    expect(names.findIndex((x) => /^Low/.test(x))).toBeLessThan(names.findIndex((x) => /^High/.test(x)));
+    await user.click(screen.getByRole('menuitemradio', { name: /^Sonnet/ }));
+    await user.click(screen.getByRole('button', { name: 'Model and effort' }));
+    await user.click(await screen.findByRole('menuitemradio', { name: /^Extra high/ }));
     await user.click(screen.getByRole('button', { name: 'Add' }));
-    for (const n of ['Add files or photos', 'Add folder', 'Slash commands', 'Plugins']) expect(await screen.findByRole('menuitem', { name: n })).toBeInTheDocument();
-    await user.click(await screen.findByRole('menuitemcheckbox', { name: 'Permission mode: Plan' }));
+    for (const n of ['Add files or photos', 'Slash commands']) expect(await screen.findByRole('menuitem', { name: n })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Plugins' })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: 'Add folder' })).toBeNull();
+    await user.click(await screen.findByRole('menuitemradio', { name: 'Permission mode: Plan' }));
     expect(vi.mocked(r.host.settings).mock.calls.map((c) => c[1])).toEqual([{ model: 'sonnet' }, { effort: 'xhigh' }, { plan: true }]);
   });
   // @req FR:reactor/chat/composer.default
   it('names Default plainly when the host gives no default value', async () => {
     rig(base());
-    expect(within(await screen.findByRole('combobox', { name: 'Model' })).getByRole('option', { name: 'Default' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Model and effort' })).toHaveTextContent('Default');
   });
   // @req FR:reactor/chat/composer.box
   it('has one round Send button with no text, disabled until there is text', async () => {
@@ -210,7 +218,6 @@ describe('chat panel', () => {
     const r = rig(base());
     await feedOf();
     expect(r.host.desktop).not.toHaveBeenCalled();
-    expect(screen.queryByRole('button', { name: 'Chat menu' })).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Open in Claude Desktop' }));
     expect(r.host.desktop).toHaveBeenCalledWith('c1');
   });
@@ -227,12 +234,38 @@ describe('chat panel', () => {
     expect(rule('.rx-chat {')).toMatch(/no-drag/);
   });
   // @req FR:reactor/chat/head.presence
-  it('shows the agent name with the PR number, its avatar with a presence badge, and a label that names the step while it works', async () => {
+  // @req FR:reactor/chat/tab.header
+  it('titles the header with the presence icon and the agent, with a tooltip on every icon, and no second presence', async () => {
     rig(base({ presence: 'working', state: 'turn', messages: [{ id: 'a', role: 'tool', text: 'Read FocusView.tsx', tool: { name: 'Read', target: 'src/FocusView.tsx' } }] }));
-    const head = (await screen.findByRole('heading', { level: 2 })).closest('.rx-chathead') as HTMLElement;
-    expect(within(head).getByRole('heading', { level: 2 })).toHaveTextContent('Claude · #7');
-    expect(within(head).getByTestId('avatar-badge')).toHaveAttribute('data-presence', 'working');
-    expect(within(head).getByRole('status')).toHaveTextContent('Working · Reading FocusView.tsx');
+    const title = await screen.findByRole('heading', { level: 2 });
+    expect(title).toHaveTextContent('App 7 agent');
+    const head = title.closest('.rx-chathead') as HTMLElement;
+    expect(within(head).getByTestId('presence-icon')).toHaveAttribute('aria-label', 'Agent: Working · Reading FocusView.tsx');
+    expect(head.querySelector('[role=status]')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Ask Tori about this chat' })).toBeNull();
+    for (const b of within(head).getAllByRole('button')) { expect(b.getAttribute('aria-label')).toBeTruthy(); expect(b.getAttribute('title')).toBe(b.getAttribute('aria-label')); }
+  });
+  // @req FR:reactor/chat/tab.pr.top
+  it('puts the header in the host element it is given, and nowhere else', async () => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const r = rig(base());
+    cleanup();
+    render(<ChatPanel host={r.host} target={{ kind: 'pr', repo: 'acme/app', prNumber: 7 }} title="App 7" open={() => undefined} onClose={() => undefined} headerHost={host} />);
+    await feedOf();
+    expect(within(host).getByRole('heading', { level: 2 })).toHaveTextContent('App 7 agent');
+    expect(document.querySelectorAll('.rx-chathead')).toHaveLength(1);
+    host.remove();
+  });
+  // @req FR:reactor/chat/reset
+  it('resets the chat from the Chat menu after a confirm', async () => {
+    const user = userEvent.setup();
+    const r = rig(base());
+    await user.click(await screen.findByRole('button', { name: 'Chat menu' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Reset chat' }));
+    expect(r.host.reset).not.toHaveBeenCalled();
+    await user.click(await screen.findByRole('button', { name: 'Reset' }));
+    expect(r.host.reset).toHaveBeenCalledWith('c1');
   });
   // @req FR:reactor/chat/read.markdown
   // @req FR:reactor/chat/read.code
@@ -243,7 +276,6 @@ describe('chat panel', () => {
     const long = Array.from({ length: 24 }, (_, i) => `line${i}`).join('\n');
     rig(base({ messages: [{ id: 'a', role: 'agent', text: '# Title\n\n| Name | Count |\n| --- | --- |\n| a | 1 |\n\n```ts\nconst x = 1;\n```\n\n```\n' + long + '\n```' }] }));
     expect(await screen.findByRole('heading', { name: 'Title' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Show more' }));
     const table = screen.getByRole('table');
     expect(within(table).getByRole('columnheader', { name: 'Count' })).toBeInTheDocument();
     expect(within(table).getByRole('cell', { name: '1' })).toBeInTheDocument();
@@ -256,33 +288,41 @@ describe('chat panel', () => {
     expect(screen.getByText(/line20/)).toBeInTheDocument();
   });
   // @req FR:reactor/chat/read.collapse
-  it('folds a message of more than 12 lines to 8 with a count, and an automation prompt to 2 lines with Show prompt', async () => {
+  // @req FR:reactor/chat/read.collapse.recent
+  it('shows what the bottom view holds in full, folds a long message only once it is history above that view, and folds an automation prompt to 2 lines', async () => {
     const user = userEvent.setup();
-    const long = Array.from({ length: 20 }, (_, i) => `line ${i + 1}`).join('\n\n');
+    const long = (tag: string, n: number) => Array.from({ length: n }, (_, i) => `${tag} ${i + 1}`).join('\n\n');
+    const later = Array.from({ length: 6 }, (_, i) => ({ id: `l${i}`, role: 'agent' as const, text: `later ${i}` }));
+    sized();
     rig(base({ messages: [
-      { id: 'a', role: 'agent', text: long },
+      { id: 'a', role: 'agent', text: long('old', 30) },
       { id: 'b', role: 'owner', from: 'catalyst', text: '<command-name>/catalyst:fix-pr</command-name>\nUpdate the PR\nstep one\nstep two\nstep three' },
+      ...later,
+      { id: 'n', role: 'agent', text: long('new', 40) },
     ] }));
     await feedOf();
-    expect(screen.queryByText('line 20')).toBeNull();
+    expect(screen.getByText('new 40')).toBeInTheDocument();
+    expect(screen.queryByText('old 30')).toBeNull();
     expect(screen.queryByText(/step two/)).toBeNull();
-    expect(screen.getByText('Catalyst')).toBeInTheDocument();
+    expect(document.querySelector('.rx-cardname')).toHaveTextContent('Catalyst');
     expect(screen.getByText(/\/catalyst:fix-pr/, { selector: '.rx-cardcmd' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Show more' }));
-    expect(await screen.findByText('line 20')).toBeInTheDocument();
+    expect(await screen.findByText('old 30')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Show less' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Show prompt' }));
     expect(await screen.findByText(/step two/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Hide prompt' })).toBeInTheDocument();
   });
   // @req FR:reactor/chat/read.steps
-  it('folds three steps or more in a row into one row that names the count', async () => {
+  // @req FR:reactor/chat/read.steps.fold
+  it('collapses tool steps by default into one row that names the count, and expands it', async () => {
     const user = userEvent.setup();
     const step = (i: number) => ({ id: `s${i}`, role: 'tool' as const, text: `Read f${i}`, tool: { name: 'Read', target: `f${i}.ts` }, result: 'ok' });
     rig(base({ messages: [step(1), step(2), step(3), { id: 'x', role: 'agent', text: 'Done.' }] }));
     const log = await feedOf();
-    const group = within(log).getByRole('button', { name: /Ran 3 steps/ });
+    const group = within(log).getByRole('button', { name: /Ran 3 commands/ });
     expect(within(log).getAllByRole('article')).toHaveLength(2);
+    expect(group).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByText('f1.ts')).toBeNull();
     await user.click(group);
     expect(await screen.findByText('f1.ts')).toBeInTheDocument();
@@ -329,7 +369,8 @@ describe('chat panel', () => {
   it('makes the feed one tab stop with roving focus, arrows, Home and End, Enter to expand, and Esc to the composer', async () => {
     const user = userEvent.setup();
     const msgs = Array.from({ length: 30 }, (_, i) => ({ id: `m${i}`, role: 'agent' as const, text: `message ${i}` }));
-    msgs.push({ id: 'long', role: 'agent', text: Array.from({ length: 20 }, (_, i) => `row ${i}`).join('\n\n') });
+    msgs.unshift({ id: 'long', role: 'agent', text: Array.from({ length: 30 }, (_, i) => `row ${i}`).join('\n\n') });
+    sized();
     rig(base({ messages: msgs }));
     const feed = await feedOf();
     const arts = within(feed).getAllByRole('article');
@@ -356,11 +397,13 @@ describe('chat panel', () => {
     expect(document.activeElement).toBe(arts[0]);
     await user.keyboard('{End}');
     expect(document.activeElement).toBe(arts[30]);
-    expect(arts[30]).toHaveAttribute('aria-expanded', 'false');
+    await user.keyboard('{Home}');
+    expect(arts[0]).toHaveAttribute('aria-expanded', 'false');
     await user.keyboard('{Enter}');
-    expect(arts[30]).toHaveAttribute('aria-expanded', 'true');
+    expect(arts[0]).toHaveAttribute('aria-expanded', 'true');
     await user.keyboard(' ');
-    expect(arts[30]).toHaveAttribute('aria-expanded', 'false');
+    expect(arts[0]).toHaveAttribute('aria-expanded', 'false');
+    await user.keyboard('{End}');
     await user.keyboard('{Escape}');
     expect(document.activeElement).toBe(box);
     await user.keyboard('{Control>}{ArrowUp}{/Control}');
@@ -388,9 +431,9 @@ describe('chat panel', () => {
     expect(region).toHaveAttribute('aria-live', 'polite');
     expect(feed.contains(region)).toBe(false);
     r.push({ type: 'view', view: base({ state: 'turn', messages: [{ id: 'a', role: 'owner', text: 'go' }] }) });
-    await waitFor(() => expect(region).toHaveTextContent('Claude is thinking'));
+    await waitFor(() => expect(region).toHaveTextContent('Catalyst is thinking'));
     r.push({ type: 'view', view: base({ state: 'idle', messages: [{ id: 'a', role: 'owner', text: 'go' }, { id: 'b', role: 'agent', text: 'All fixed.' }] }) });
-    await waitFor(() => expect(region).toHaveTextContent('Claude replied: All fixed.'));
+    await waitFor(() => expect(region).toHaveTextContent('Catalyst replied: All fixed.'));
   });
   // @req FR:reactor/chat/kinds.reactor
   it('opens the Reactor chat with no PR', async () => {
@@ -415,31 +458,22 @@ describe('chat panel', () => {
   // @req FR:reactor/chat/tori.look
   it('names the Reactor chat Chat with Tori, with the Reactor logo as the avatar on the brand gradient, and no Ask Tori button', async () => {
     rig(base({ kind: 'reactor', chatId: 'rx', title: 'Tori', prNumber: undefined, messages: [{ id: 'a', role: 'agent', text: 'Two PRs are stuck.' }] }), { kind: 'reactor' });
-    expect(await screen.findByRole('region', { name: 'Chat with Tori' })).toBeInTheDocument();
+    expect(await screen.findByRole('region', { name: 'Tori' })).toBeInTheDocument();
     const art = within(await feedOf()).getByRole('article');
     expect(within(art).getByText('Tori')).toBeInTheDocument();
     expect(within(art).getByTestId('sender-icon')).toHaveAttribute('data-sender', 'reactor');
     expect(screen.queryByRole('button', { name: 'Ask Tori about this chat' })).toBeNull();
     expect(css).toMatch(/\.rx-av\[data-agent='reactor'\][^}]*linear-gradient\(135deg, var\(--gen-color-brand-50\), var\(--gen-color-accent\)\)/);
   });
-  // @req FR:reactor/chat/tori.about
-  it('asks Tori about a PR chat with the chat named in the draft', async () => {
-    const user = userEvent.setup();
-    const ask = vi.fn();
-    const rigged = rig(base());
-    cleanup();
-    render(<ChatPanel host={rigged.host} target={{ kind: 'pr', repo: 'acme/app', prNumber: 7 }} title="App 7" open={() => undefined} onClose={() => undefined} onAskTori={ask} />);
-    await user.click(await screen.findByRole('button', { name: 'Ask Tori about this chat' }));
-    expect(ask).toHaveBeenCalledWith('About the chat on App 7: ');
-  });
   // @req FR:reactor/chat/read.look
   it('puts the owner at the end in a bubble, the automation as a card, and the agent in flat text with one avatar for a run of messages', async () => {
     rig(base({ messages: [{ id: 'a', role: 'owner', from: 'owner', text: 'mine' }, { id: 'b', role: 'owner', from: 'reactor', text: 'sweep' }, { id: 'c', role: 'agent', text: 'one' }, { id: 'd', role: 'agent', text: 'two' }] }));
     const arts = within(await feedOf()).getAllByRole('article');
     expect(arts.map((x) => x.getAttribute('data-look'))).toEqual(['me', 'automation', 'agent', 'agent']);
-    expect(within(arts[2]!).getByTestId('sender-icon')).toHaveAttribute('data-sender', 'claude');
+    expect(within(arts[2]!).getByTestId('sender-icon')).toHaveAttribute('data-sender', 'catalyst');
     expect(within(arts[3]!).queryByTestId('sender-icon')).toBeNull();
-    expect(within(arts[3]!).queryByText('Claude')).toBeNull();
+    expect(within(arts[3]!).queryByText('Catalyst')).toBeNull();
+    expect(css).toMatch(/\.rx-chatmsg\[data-look='agent'\]\[data-role='agent'\][^{]*\{[^}]*background: var\(--rx-agentbg\)/);
     expect(css).not.toMatch(/dashed|drop-shadow|linear-gradient\(135deg, color-mix/);
   });
   // @req FR:reactor/chat/think
@@ -485,16 +519,64 @@ describe('chat panel', () => {
     expect(screen.getByText('Send a message to start one from the PR.')).toBeInTheDocument();
     expect(screen.getByText('No session yet. Your first message starts one from the PR.')).toBeInTheDocument();
     const box = await boxOf();
-    expect(box).toHaveAttribute('placeholder', 'Message Claude to start a session');
+    expect(box).toHaveAttribute('placeholder', 'Message Catalyst to start a session');
     await user.click(screen.getByRole('button', { name: 'Why is CI failing?' }));
     expect(box).toHaveValue('Why is CI failing?');
     expect(r.host.send).not.toHaveBeenCalled();
   });
-  it('says Claude is ready on the PR when the session exists with no messages, and Tori offers Ask Tori about any PR', async () => {
+  it('says Catalyst is ready on the PR when the session exists with no messages, and Tori opens with her greeting', async () => {
     rig(base({ messages: [] }));
-    expect(await screen.findByText('Claude is ready on #7')).toBeInTheDocument();
+    expect(await screen.findByText('Catalyst is ready on #7')).toBeInTheDocument();
     cleanup();
     rig(base({ kind: 'reactor', chatId: 'rx', messages: [] }), { kind: 'reactor' });
-    expect(await screen.findByText('Ask Tori about any PR')).toBeInTheDocument();
+    // @req FR:reactor/chat/tori.intro
+    const intro = await screen.findByTestId('tori-intro');
+    expect(intro).toHaveTextContent("Hi, I'm Tori 👋");
+    expect(intro).toHaveTextContent('help you be more productive with Catalyst and Reactor');
+  });
+  // @req FR:reactor/chat/read.tables
+  it('keeps a table in its own labeled scroll area with headers on one line and numbers on the right, and never folds through it', async () => {
+    const user = userEvent.setup();
+    const rows = Array.from({ length: 30 }, (_, i) => `| file${i}.ts | ${i * 10} |`).join('\n');
+    sized();
+    rig(base({ messages: [{ id: 'a', role: 'agent', text: `Intro\n\n| A very long header name | Count |\n| --- | --- |\n${rows}\n\nAfter` }, ...Array.from({ length: 4 }, (_, i) => ({ id: `l${i}`, role: 'agent' as const, text: `later ${i}` }))] }));
+    const region = await screen.findByRole('region', { name: /Table/ });
+    expect(within(region).getAllByRole('row')).toHaveLength(31);
+    expect(screen.queryByText('After')).toBeNull();
+    await user.click(await screen.findByRole('button', { name: 'Show more' }));
+    expect(region).toHaveAttribute('tabindex');
+    expect(within(region).getByRole('columnheader', { name: 'Count' })).toHaveClass('rx-num');
+    expect(css).toMatch(/\.rx-mdtable th, \.rx-mdtable td \{[^}]*white-space: nowrap/);
+    expect(css).toMatch(/\.rx-mdtable \{[^}]*overflow-x: auto/);
+    expect(screen.getByText('After')).toBeInTheDocument();
+  });
+  // @req FR:reactor/chat/read.space
+  it('spaces paragraphs by 0.75em with a line height of 1.5', () => {
+    expect(css).toMatch(/\.rx-chatmsg \.rx-md p[^{]*\{ margin: 0 0 0\.75em/);
+    expect(css).toMatch(/line-height: 1\.5/);
+  });
+  // @req FR:reactor/chat/read.pin
+  it('keeps the feed at its true bottom when the content changes size, stops when the owner scrolled up, and goes back on send', async () => {
+    const user = userEvent.setup();
+    const seen: ResizeObserverCallback[] = [];
+    vi.stubGlobal('ResizeObserver', class { constructor(cb: ResizeObserverCallback) { seen.push(cb); } observe() {} unobserve() {} disconnect() {} });
+    const r = rig(base({ messages: [{ id: 'a', role: 'agent', text: 'one' }] }));
+    const feed = await feedOf();
+    let height = 500;
+    Object.defineProperty(feed, 'scrollHeight', { configurable: true, get: () => height });
+    Object.defineProperty(feed, 'clientHeight', { configurable: true, value: 200 });
+    height = 900;
+    act(() => { for (const cb of seen) cb([], {} as never); });
+    expect(feed.scrollTop).toBe(900);
+    feed.scrollTop = 100;
+    act(() => { feed.dispatchEvent(new Event('scroll')); });
+    height = 1200;
+    act(() => { for (const cb of seen) cb([], {} as never); });
+    expect(feed.scrollTop).toBe(100);
+    expect(await screen.findByRole('button', { name: 'Jump to latest' })).toBeInTheDocument();
+    await user.type(await boxOf(), 'go{Enter}');
+    await waitFor(() => expect(r.host.send).toHaveBeenCalled());
+    expect(feed.scrollTop).toBe(1200);
+    vi.unstubAllGlobals();
   });
 });
