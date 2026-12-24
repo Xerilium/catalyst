@@ -295,6 +295,8 @@ export interface RowDetail {
   stackedOn?: string;
   /** True on a pinned row, which shows only in Pinned; the group it came from, and when it was pinned. @req FR:reactor/queue/groups.pinned */
   pinned?: boolean; pinnedFrom?: GroupId; pinnedAt?: string;
+  /** Tori, the healer of Reactor, works on this PR: what she does now. @req FR:reactor/sweep-driver/gauge.popover.tori */
+  tori?: { state: 'fixing' | 'watching'; since: string; what: string };
   /** Why a list rule would hide this pinned PR; the row shows in Pinned anyway. @req FR:reactor/queue/groups.pinned.always */
   pinnedHidden?: 'hidden' | 'snoozed' | 'excluded';
   /** The state of CI. @req FR:reactor/sweep-driver/queue.totals.idle */

@@ -2110,6 +2110,31 @@ describe('the Queue line and one set of totals', () => {
     await user.click(within(srv).getByRole('button', { name: /Stop the server/ }));
     await waitFor(() => expect(stopServer).toHaveBeenCalledWith(77));
   });
+  /** @req FR:reactor/sweep-driver/gauge.popover.tori */
+  it('lists the PRs Tori fixes in the flyout only, hides the section when none, and changes nothing in the list', async () => {
+    const user = userEvent.setup();
+    history.replaceState(null, '', '#/');
+    const fixing = mk(9, 'review', { tori: { state: 'fixing', since: '2026-12-24T00:00:00Z', what: 'Rebuilding the queue' } } as never, { repo: 'acme/web' });
+    const r = rig([fixing, mk(1, 'review')], {}, {}, drive(view()).host as never);
+    render(<QueuePage host={r.h} now={() => NOW} />);
+    await ready();
+    const list = document.querySelector('.rx-groups')!.textContent;
+    expect(list).not.toMatch(/Tori/);
+    await user.click(await ring());
+    const tori = within(await screen.findByRole('dialog')).getByRole('region', { name: 'Tori' });
+    expect(tori.querySelector('.rx-sesh')!.textContent).toContain('1');
+    expect(tori.textContent).toContain('web 9: Rebuilding the queue');
+    expect(tori.querySelectorAll('li')).toHaveLength(1);
+  });
+  it('shows no Tori section when no PR is being fixed', async () => {
+    const user = userEvent.setup();
+    history.replaceState(null, '', '#/');
+    const r = rig([mk(1, 'review')], {}, {}, drive(view()).host as never);
+    render(<QueuePage host={r.h} now={() => NOW} />);
+    await ready();
+    await user.click(await ring());
+    expect(within(await screen.findByRole('dialog')).queryByRole('region', { name: 'Tori' })).toBeNull();
+  });
   /** @req FR:reactor/sweep-driver/gauge.popover.servers.open */
   it('opens Monitoring at the Activity tab from the Servers section', async () => {
     const user = userEvent.setup();

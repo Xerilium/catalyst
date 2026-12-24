@@ -320,6 +320,28 @@ function SweepStatus({ run, sweeping, now }: { run?: NonNullable<DriverView['fly
 }
 
 /** One running test server: the friendly repo, the PR, the title, the tests, and the link to it. @req FR:reactor/sweep-driver/gauge.popover.servers */
+/**
+ * The PRs Tori works on now, in the style of Sessions and Servers. It shows nowhere else: no group, row, or mark of the list.
+ * @req FR:reactor/sweep-driver/gauge.popover.tori
+ */
+function ToriList({ list, onOpen }: { list: QueueRow[]; onOpen: (url: string) => void }) {
+  if (list.length === 0) return null;
+  return (
+    <section className="rx-sesb rx-tori" aria-label={S.capTori}>
+      <div className="rx-sesh"><span>{S.capTori}</span><span className="rx-m">{list.length}</span></div>
+      <ul className="rx-sesl">
+        {list.map((r) => (
+          <li key={`${r.repo}#${r.number}`} className="rx-srv">
+            <span className="rx-srvm" title={r.repo}>
+              {repoName(r.repo)}{' '}<Link href={r.url} {...linkOpen(r.url, () => onOpen(r.url))}>{r.number}</Link>{r.detail?.tori?.what ? `: ${r.detail.tori.what}` : ''}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function Servers({ list, ctx, driver, onOpen, onMonitoring }: { /** The host server of each PR, for its kind, address, and Stop. @req FR:reactor/sweep-driver/servers.context */ ctx: Map<string, Server>; driver: Driver; list: LiveServer[]; onOpen: (r: LiveServer, options?: { external?: boolean }) => void; /** Opens Monitoring at the Activity tab. */ onMonitoring: () => void }) {
   if (list.length === 0) return null;
   return (
@@ -504,6 +526,7 @@ export function CapacityGauge({ place = 'rail', driver, rows = [], monitoringOn,
                   {checks.length === 0 && <SweepStatus run={view.flyout?.sweepRun} sweeping={driver.sweeping} now={driver.now()} />}
                   {checks.length > 0 && <Group title={S.capChecks} figure={t('capNOfMax', { n: view.flyout?.quick?.running ?? checks.length, max: Math.max(checks.length, view.flyout?.quick?.queued ?? view.checksQueued ?? 0) })} runs={checks} onOpen={openPr} />}
                   <Servers list={servers} ctx={new Map((view.servers ?? []).filter((x) => x.key).map((x) => [x.key!.toLowerCase(), x] as const))} driver={driver} onOpen={openServer} onMonitoring={() => toMonitoring('activity')} />
+                  <ToriList list={rows.filter((x) => x.detail?.tori?.state === 'fixing')} onOpen={(url) => { hide(); driver.host.open(url); }} />
                   {local.length > 0 && <Group title={S.capLocal} figure={String(local.length)} runs={local} onOpen={openPr} />}
                   {cloud.length > 0 && <Group title={S.capCloud} figure={String(cloud.length)} runs={cloud} onOpen={openPr} />}
                   <section className="rx-sesb rx-sesq" aria-label={S.capQueue}><div className="rx-sesh"><span>{S.capQueue}</span><span className="rx-m">{queueTotals(view, active.length).queued}</span></div>{nextThree(view).length > 0 && <ol className="rx-nextq">{nextThree(view).map((i) => <li key={i.key}><span className="rx-m">{i.rank}</span> {i.repo} #{i.pr}</li>)}</ol>}</section>

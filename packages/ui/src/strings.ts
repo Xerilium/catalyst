@@ -1326,6 +1326,7 @@ export const EN = {
   aiVerified: 'AI actions work. The test passed in {{s}} seconds.',
   aiVerifyFailed: 'The AI test failed: {{error}}',
   aiChecking: 'Checking AI actions…',
+  capTori: 'Tori',
   aiNoAnswer: 'Reactor gave no answer. Restart Reactor and try again.',
   useUnreadable: 'Cannot read the process list.',
   useWindows: 'Windows shows memory only per process.',
