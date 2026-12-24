@@ -52,4 +52,10 @@ describe('the reason a queued row is next', () => {
     expect(rowOf(2).querySelector('.rx-qreason')).toHaveTextContent('Release blocker');
     expect(rowOf(3).querySelector('.rx-qreason')).toHaveTextContent('Next: your request');
   });
+  it('uses the reason of the host, with the wait of a PR that waited too long', async () => {
+    const since = new Date(Date.now() - 5 * 3_600_000).toISOString();
+    await show(rig([mk(1, 'pending', { queued: { sub: 'update', origin: 'auto', nextReason: 'waited', since } }), mk(2, 'pending', { queued: { sub: 'update', origin: 'auto', nextReason: 'pinned' } })], { open: { pending: true, 'pending:update': true } } as never));
+    expect(rowOf(1).querySelector('.rx-qreason')?.textContent).toMatch(/^Waited /);
+    expect(rowOf(2).querySelector('.rx-qreason')).toHaveTextContent('Pinned');
+  });
 });

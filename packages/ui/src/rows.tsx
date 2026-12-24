@@ -119,6 +119,18 @@ function Pinned({ row, group }: { row: QueueRow; group: GroupId }) {
  * @req FR:reactor/board-page/open.rows.stalled
  * @req FR:reactor/board-page/open.rows.parked
  */
+/** The words of why a queued PR is next: the host's reason, or what the row shows alone. @req FR:reactor/board-page/open.rows.queued.reason */
+function queuedReason(d: NonNullable<QueueRow['detail']>, now: number): string | undefined {
+  const q = d.queued;
+  if (!q) return undefined;
+  const r = q.nextReason ?? (q.origin === 'asked' ? 'request' : d.flags?.includes('blocker') ? 'blocker' : d.flags?.includes('priority') ? 'priority' : undefined);
+  if (r === 'request') return q.rank === 1 ? S.qRunningNext : S.qNextAsked;
+  if (r === 'blocker') return S.qNextBlocker;
+  if (r === 'priority') return S.qNextPriority;
+  if (r === 'pinned') return S.qNextPinned;
+  if (r === 'waited') return q.since ? t('qWaited', { age: age(now, q.since) }) : S.qWaitedLong;
+  return undefined;
+}
 function Extras({ row, group, now, open, saved }: { row: QueueRow; group: GroupId; now: number; open: Open; saved: SavedFor }) {
   const d = row.detail;
   const interview = useInterview();
@@ -138,7 +150,7 @@ function Extras({ row, group, now, open, saved }: { row: QueueRow; group: GroupI
       {d.adopted === 'bot' && <span className="rx-qtag" title={S.tagAdoptedTip}>{S.tagAdopted}</span>}
       {/* The cause the whole group shares sits in a tooltip; the line shows only what differs. @req FR:reactor/board-page/open.rows.queued.meta */}
       {/* The one reason the row is next. @req FR:reactor/board-page/open.rows.queued.reason */}
-      {group === 'pending' && d.queued && (d.queued.origin === 'asked' || d.flags?.includes('blocker') || d.flags?.includes('priority')) && <span className="rx-qtag rx-qreason">{d.queued.origin === 'asked' ? (d.queued.rank === 1 ? S.qRunningNext : S.qNextAsked) : d.flags?.includes('blocker') ? S.qNextBlocker : S.qNextPriority}</span>}
+      {group === 'pending' && d.queued && queuedReason(d, now) && <span className="rx-qtag rx-qreason">{queuedReason(d, now)}</span>}
       {group === 'pending' && d.queued?.origin && <span className="rx-qtag" title={d.queued.why}>{d.queued.origin === 'asked' ? S.qOriginAsked : S.qOriginAuto}</span>}
       {group === 'pending' && !d.queued?.origin && d.queued?.why && <span className="rx-qtag" title={d.queued.why}>{d.queued.why}</span>}
       {group === 'pending' && d.queued?.autopilot && <span className="rx-qtag">{d.queued.approved ? S.qApproved : S.qNotApproved}</span>}
