@@ -131,6 +131,16 @@ describe('the Agents list in Settings', () => {
     expect(host.agentSet).toHaveBeenCalledWith('s2', { scopes: [{ kind: 'repo', name: 'acme/app' }] });
     expect(within(list).getAllByText('acme/app').length).toBeGreaterThan(1);
   });
+  /** @req FR:reactor/releases/agents.scope */
+  it('keeps a scope found from the folder out of the saved scopes and cannot remove it', async () => {
+    const user = userEvent.setup();
+    const auto = [{ id: 's9', title: 'Auto agent', folder: 'app', role: 'lead', scopes: [{ kind: 'repo', name: 'acme/app', auto: true }, { kind: 'collection', name: 'Core' }] }];
+    const { host, list } = await open({ agents: vi.fn(async () => auto) });
+    const row = (await within(list).findByText('Auto agent')).closest('li') as HTMLElement;
+    expect(within(row).queryByRole('button', { name: 'Remove scope acme/app' })).toBeNull();
+    await user.click(within(row).getByRole('button', { name: 'Remove scope Core' }));
+    expect(host.agentSet).toHaveBeenCalledWith('s9', { scopes: [] });
+  });
   /** @req FR:reactor/releases/agents.stale */
   it('marks a gone session', async () => {
     const { list } = await open();
