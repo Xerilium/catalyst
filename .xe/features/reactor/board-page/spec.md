@@ -430,6 +430,7 @@ Project Maintainer needs to see what the page is doing so that a slow or failed 
 - **FR:state.error** (P2): Page MUST show the host's error message when the read fails
   - **FR:state.error.retry** (P2): Page MUST offer a retry button beside the message
 - **FR:state.live** (P2): Page MUST re-read the queue when the host signals a change
+  - **FR:state.live.quiet** (P2): Page MUST draw nothing when a re-read gives the same list apart from its read time, MUST NOT read actions and banners again then unless an action is pending, and MUST redraw for age labels once a minute
 - **FR:state.refresh** (P2): Page MUST offer one Refresh icon button in the top bar that asks the host to read GitHub again, and no other refresh button anywhere; it is read-only, uses no AI, and works while Auto-sweep is disabled; its label never says Run
   - **FR:state.refresh.place** (P1): Refresh MUST sit directly after the title, the subtitle, and the clear-filters button, with its note, and not in the right group
   - **FR:state.refresh.scope** (P1): Refresh MUST act on the current view: with a filter on, it MUST send the PRs of the view (`owner/repo#n`) so the host reads the repos once and then the changed PRs of the view first; with no filter it MUST refresh the whole board

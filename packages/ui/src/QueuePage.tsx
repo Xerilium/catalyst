@@ -59,6 +59,11 @@ type Phase = { phase: 'loading' } | { phase: 'error'; message: string } | { phas
  * @req FR:reactor/board-page/state.loading.step
  * @req FR:reactor/board-page/look.states
  */
+/** Keeps the old value when the new one is equal, so a signal that changes nothing draws nothing. @req FR:reactor/board-page/state.live.quiet */
+function keep<T>(prev: T, next: T): T { return JSON.stringify(prev) === JSON.stringify(next) ? prev : next; }
+/** Two lists are the same when they differ only in the time the host read them. */
+function sameList(a: QueueList, b: QueueList): boolean { return JSON.stringify({ ...a, at: 0 }) === JSON.stringify({ ...b, at: 0 }); }
+
 function LoadingNote({ status, onSettings }: { status: LoadStatus; onSettings?: () => void }) {
   return (
     <div className="rx-loading">
@@ -360,18 +365,25 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const lastAt = useRef(queueAt);
   const loadRef = useRef<() => Promise<unknown>>(async () => undefined);
   useEffect(() => { if (queueAt && lastAt.current && queueAt !== lastAt.current) void loadRef.current(); lastAt.current = queueAt; }, [queueAt]);
-  const load = useCallback(async (): Promise<QueueList | undefined> => {
+  const lastList = useRef<QueueList | undefined>(undefined);
+  const load = useCallback(async (quiet = false): Promise<QueueList | undefined> => {
     let next: QueueList;
-    try { next = await host.queue(); setState({ phase: 'ready', list: next }); }
+    try { next = await host.queue(); setState((p) => (p.phase === 'ready' && sameList(p.list, next) ? p : { phase: 'ready', list: next })); }
     catch (e) { setState({ phase: 'error', message: e instanceof Error ? e.message : String(e) }); return undefined; }
-    host.actions?.().then((a) => { setIntents(Object.fromEntries(((a as { pending?: { key: string; kind: string; status: string }[] }).pending ?? []).filter((p) => p.status === 'pending' || p.status === 'running').map((p) => [p.key, p.kind as ActionKind]))); return a; }).then((a) => setSaved({ actions: { ...Object.fromEntries(((a as { pending?: { key: string; kind: string; at: string; status: string }[] }).pending ?? []).filter((p) => (p.status === 'pending' || p.status === 'running') && AI_KINDS.includes(p.kind as ActionKind)).map((p) => [p.key, { kind: p.kind as ActionKind, at: p.at }])), ...Object.fromEntries(a.actions.map((x) => [x.key, { kind: x.kind, at: x.at, ...(x.until ? { until: x.until } : {}) }])) }, comments: Object.fromEntries(a.comments.map((x) => [x.key, { text: x.text, at: x.at }])), errors: Object.fromEntries(a.actions.flatMap((x) => (x.error ? [[x.key, x.error]] : []))) })).catch(() => undefined);
-    host.banners?.().then((b) => setBanners(Array.isArray(b) ? b : [])).catch(() => setBanners([]));
+    // A read that changed nothing leaves the actions and banners as they are. @req FR:reactor/board-page/state.live.quiet
+    const unchanged = quiet && !!lastList.current && sameList(lastList.current, next) && !pendingRef.current;
+    lastList.current = next;
+    if (unchanged) return next;
+    host.actions?.().then((a) => { setIntents((p) => keep(p, Object.fromEntries(((a as { pending?: { key: string; kind: string; status: string }[] }).pending ?? []).filter((p) => p.status === 'pending' || p.status === 'running').map((p) => [p.key, p.kind as ActionKind])))); return a; }).then((a) => setSaved((p) => keep(p, { actions: { ...Object.fromEntries(((a as { pending?: { key: string; kind: string; at: string; status: string }[] }).pending ?? []).filter((p) => (p.status === 'pending' || p.status === 'running') && AI_KINDS.includes(p.kind as ActionKind)).map((p) => [p.key, { kind: p.kind as ActionKind, at: p.at }])), ...Object.fromEntries(a.actions.map((x) => [x.key, { kind: x.kind, at: x.at, ...(x.until ? { until: x.until } : {}) }])) }, comments: Object.fromEntries(a.comments.map((x) => [x.key, { text: x.text, at: x.at }])), errors: Object.fromEntries(a.actions.flatMap((x) => (x.error ? [[x.key, x.error]] : []))) }))).catch(() => undefined);
+    host.banners?.().then((b) => setBanners((p) => keep(p, Array.isArray(b) ? b : []))).catch(() => setBanners((p) => keep(p, [])));
     return next;
   }, [host]);
   loadRef.current = load;
 
   // While the host works on intents, the page asks again until they end. @req FR:reactor/board-page/act.optimistic.journal
   const pendingN = Object.keys(intents).length;
+  const pendingRef = useRef(0);
+  pendingRef.current = pendingN;
   useEffect(() => { if (!pendingN) return; const id = setInterval(() => { void load(); }, 2000); return () => clearInterval(id); }, [pendingN, load]);
 
   // The collection icons of the policy, for the rail tiles: @req FR:reactor/board-page/settings.structure.icon
@@ -391,8 +403,10 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   }, [host]);
 
   // The host signals a change: @req FR:reactor/board-page/state.live
-  useEffect(() => { void load(); return host.subscribe(() => void load()); }, [host, load]);
-  useEffect(() => { const t = setInterval(() => setTick((n) => n + 1), 10_000); return () => clearInterval(t); }, []);
+  useEffect(() => { void load(); return host.subscribe(() => void load(true)); }, [host, load]);
+  // Age labels move by the minute, so the page redraws when the minute changes. @req FR:reactor/board-page/state.live.quiet
+  const tickMin = useRef(Math.floor(now() / 60_000));
+  useEffect(() => { const t = setInterval(() => setTick((n) => { const m = Math.floor(now() / 60_000); return m === tickMin.current ? n : (tickMin.current = m, n + 1); }), 10_000); return () => clearInterval(t); }, []);
   useEffect(() => () => { clearTimeout(draftTimer.current); }, []);
   // The step, asked for once a second while the first queue loads: @req FR:reactor/board-page/state.loading.step.poll
   const loading = state.phase === 'loading' || !psReady;
