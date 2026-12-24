@@ -9,6 +9,7 @@ import { CATEGORIES, canDraw, findIcons } from './emojis';
 import { ICON_CATEGORIES } from './iconData';
 import { FLUENT_PREFIX, RepoIcon, findFluent, fluentName } from './icons';
 import { S, t } from './strings';
+import { useLightDismiss } from './pop';
 
 const COLS = 8;
 const WIDTH = 328;
@@ -50,12 +51,7 @@ export function IconPicker({ repo, value, auto, onPick, openKey = 0 }: { repo: s
     const top = below >= HEIGHT + 8 || below >= r.top ? r.bottom + 4 : Math.max(8, r.top - HEIGHT - 4);
     setAt({ top, left: Math.max(8, Math.min(r.left, window.innerWidth - WIDTH - 8)) });
   }, [on]);
-  useEffect(() => {
-    if (!on) return;
-    const out = (e: MouseEvent) => { const n = e.target as Node; if (!box.current?.contains(n) && !btn.current?.contains(n)) setOn(false); };
-    document.addEventListener('mousedown', out);
-    return () => document.removeEventListener('mousedown', out);
-  }, [on]);
+  useLightDismiss(on, (n) => !!box.current?.contains(n) || !!btn.current?.contains(n), () => setOn(false), false);
   useEffect(() => { if (on && at) search.current?.focus(); }, [on, at]);
 
   const sections = () => [...(body.current?.querySelectorAll<HTMLElement>('[data-section]') ?? [])].map((x) => [...x.querySelectorAll<HTMLButtonElement>('[data-cell]')]).filter((x) => x.length);

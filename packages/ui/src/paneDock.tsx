@@ -15,6 +15,7 @@ import { repoName, rowKey } from './board';
 import { FlyoutRoot } from './flyout';
 import { ActionMenu, Details, type SavedFor, type SelectProps } from './rows';
 import { S, t } from './strings';
+import { useLightDismiss } from './pop';
 
 type SavedPane = NonNullable<PageState['pane']>;
 const IDLE: PaneState = { url: '', title: '', loading: false, canBack: false, canForward: false };
@@ -339,12 +340,7 @@ function TestDetails({ row, onAct }: { row: QueueRow; onAct?: (row: QueueRow, ki
   const [pinned, setPinned] = useState(false);
   const [hover, setHover] = useState(false);
   const box = useRef<HTMLSpanElement>(null);
-  useEffect(() => {
-    if (!pinned) return;
-    const away = (e: Event) => { if (!box.current?.contains(e.target as Node)) setPinned(false); };
-    document.addEventListener('mousedown', away);
-    return () => document.removeEventListener('mousedown', away);
-  }, [pinned]);
+  useLightDismiss(pinned, (n) => !!box.current?.contains(n), () => setPinned(false), false);
   if (!test) return null;
   const show = pinned || hover;
   return (

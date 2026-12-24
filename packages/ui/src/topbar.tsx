@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Chat16Regular, Keyboard24Regular, Play24Regular, ArrowClockwise24Regular, ArrowSync24Regular, ChevronDown16Regular, ArrowLeft24Regular, Button, Dismiss16Regular, Dismiss24Regular, Filter24Regular, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, MoreHorizontal24Regular, Navigation24Regular, PanelLeft24Regular, PanelRight24Regular, PersonFeedback24Regular, Search16Regular, Settings24Regular } from './genesis';
 import { S, t } from './strings';
+import { useLightDismiss } from './pop';
 
 /** The queue is old enough to say so. @req FR:reactor/board-page/look.header.list.age */
 export const STALE_MS = 10 * 60_000;
@@ -105,12 +106,7 @@ interface Props {
 export function TopBar(p: Props) {
   const [fly, setFly] = useState(false);
   const hr = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!fly) return;
-    const away = (e: Event) => { if (!hr.current?.contains(e.target as Node)) setFly(false); };
-    document.addEventListener('mousedown', away);
-    return () => document.removeEventListener('mousedown', away);
-  }, [fly]);
+  useLightDismiss(fly, (n) => !!hr.current?.contains(n), () => setFly(false), false);
   return (
     <header className="rx-head">
       <div className="rx-hrow">

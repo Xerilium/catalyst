@@ -284,7 +284,7 @@ export function Rail({ tray, disabled, pins = [], onPins, settingsOn, capacity, 
         </Tooltip>
       )}
       {flyTile && (
-        <Pop label={flyTile.name} className="rx-fly" anchor={anchors.current.get(`p:${flyTile.name}`) ?? null} onClose={() => setFly(null)}>
+        <Pop label={flyTile.name} className="rx-fly" anchor={anchors.current.get(`p:${flyTile.name}`) ?? null} within={(n) => !!anchors.current.get(`p:${flyTile.name}`)?.closest('.rx-cw')?.contains(n)} onClose={() => setFly(null)}>
           <h4><span>{flyTile.name}</span>
             <span className="rx-fa2">
               <button type="button" onClick={() => onRepos([...new Set([...sel.repos, ...flyTile.repos.map((r) => r.repo)])])}>{S.railSelectAll}</button>
