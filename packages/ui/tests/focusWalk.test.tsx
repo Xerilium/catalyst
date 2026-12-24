@@ -88,7 +88,8 @@ describe('leave and resume', () => {
     expect(screen.getByRole('dialog', { name: 'Focus shortcuts' })).toBeInTheDocument();
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(screen.getByRole('region', { name: 'Focus' })).toBeInTheDocument();
+    // The dialog hides the page until its exit motion ends.
+    expect(await screen.findByRole('region', { name: 'Focus' })).toBeInTheDocument();
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('region', { name: 'Focus' })).toBeNull();
   });

@@ -154,7 +154,7 @@ describe('the calm card', () => {
     // @req FR:reactor/focus/keys.exit
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog', { name: 'Focus shortcuts' })).toBeNull();
-    expect(screen.getByRole('region', { name: 'Focus' })).toBeInTheDocument();
+    expect(await screen.findByRole('region', { name: 'Focus' })).toBeInTheDocument();
   });
 });
 

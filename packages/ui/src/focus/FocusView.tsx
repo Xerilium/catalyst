@@ -83,7 +83,10 @@ export function FocusView({ rows, now, scope, item, open, act, onShow, onExit, o
   const dialogClosed = useRef(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [unOpen, setUnOpen] = useState(false);
-  const [help, setHelp] = useState(false);
+  const [help, setHelpState] = useState(false);
+  /** The dialog state at once: a key can come before the next render. */
+  const helpRef = useRef(false);
+  const setHelp = (v: boolean) => { helpRef.current = v; setHelpState(v); };
   const startedAt = useRef(saved?.startedAt ?? new Date(now).toISOString());
   /** The active time in Focus, in ms. @req FR:reactor/focus/progress.summary.time */
   const spentMs = useRef(saved?.spentMs ?? 0);
@@ -263,7 +266,7 @@ export function FocusView({ rows, now, scope, item, open, act, onShow, onExit, o
       if (el?.closest('.fui-DialogSurface')) return;
       if (el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable)) return;
       // Esc closes the popover first, then leaves. @req FR:reactor/focus/keys.exit
-      if (e.key === 'Escape') { e.preventDefault(); if (help || dialogClosed.current) { closeHelp(); return; } sendNow(); onExit(row); return; }
+      if (e.key === 'Escape') { e.preventDefault(); if (helpRef.current || dialogClosed.current) { closeHelp(); return; } sendNow(); onExit(row); return; }
       if (el?.closest('.rx-iv') && /^([1-9]|Enter|Arrow.*)$/.test(e.key)) return;
       // A focused button runs its own click on Enter.
       if (e.key === 'Enter' && el?.tagName === 'BUTTON') return;
@@ -277,7 +280,7 @@ export function FocusView({ rows, now, scope, item, open, act, onShow, onExit, o
       else if (k === 's') skip();
       else if (k === 'l') snooze();
       else if (k === 'u') undo();
-      else if (k === '?') setHelp((h) => !h);
+      else if (k === '?') setHelp(!helpRef.current);
     };
     document.addEventListener('keydown', down);
     return () => document.removeEventListener('keydown', down);
