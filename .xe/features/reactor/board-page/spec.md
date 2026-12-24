@@ -664,6 +664,8 @@ Project Maintainer needs every notice in one place so that a notice they missed 
     - **FR:notify.group.host** (P1): Tray MUST group notices by the `group` key of the host when a notice has one, and by its words (the PR number left out) only when it has none; the group title MUST be `groupTitle` when present, else the parse of the words; the threshold (2 or more) and the kind rule (a warning or an error) stay; a resolved notice keeps its group
     - **FR:notify.group.toast** (P2): Page MUST show one toast for a group when it forms, with the words of the group, and no toast for each later notice of it
   - **FR:notify.details** (P2): Details of a notice MUST open a full-height flyout that shows its repo, PR, time, status, error, output, and action, with an Open full log button
+  - **FR:notify.details.one** (P2): Details MUST offer one way to open the run log, MUST NOT show an Output that only repeats the message, and MUST fold an Output that adds lines under a closed Details disclosure
+  - **FR:notify.details.fit** (P2): Details MUST take clicks on its header controls under the title bar, and MUST wrap long text and code inside the flyout
     - **FR:notify.details.group** (P2): Details of a group MUST list each PR of it with its error
     - **FR:notify.details.flyout** (P2): A notice that carries `details` MUST show a Details link that opens a flyout with the plain explanation, the exact refused step with a Copy button, the cause, what Reactor tried, a run log button, and the choice buttons; a notice with no `details` MUST show no Details link
   - ~~**FR:notify.emoji**~~: [deprecated: FR:notify.tone] A notice whose text starts with an emoji MUST show no icon, so the row never shows two marks

@@ -138,4 +138,33 @@ describe('the Answer button of notice details', () => {
     await screen.findByText('It needs you.');
     expect(screen.queryByRole('button', { name: 'Answer' })).toBeNull();
   });
+
+  /** @req FR:reactor/board-page/notify.details.one */
+  it('offers one way to open the run log, hides an output that repeats the message, and folds one that adds lines', async () => {
+    const withLog = hostOf([detail(9, { output: 'Error: gh api failed: HTTP 502\n    at run (~/cli.js:1:1)', details: { explain: 'Reactor could not rebase.', runLog: true } })]);
+    const { unmount } = render(<NoticeDetails host={withLog.host} ids={['status:o/r#9']} onClose={() => undefined} now={NOW} />);
+    const fly = await screen.findByRole('dialog');
+    await within(fly).findByText('Reactor could not rebase.');
+    expect(within(fly).queryAllByRole('button', { name: /run log|full log/i }).length + within(fly).queryAllByText(/open full log/i).length).toBe(1);
+    const more = fly.querySelector('details.rx-nd-out') as HTMLDetailsElement;
+    expect(more).not.toBeNull();
+    expect(more.open).toBe(false);
+    unmount();
+    const same = hostOf([detail(8, { output: 'catalyst pr 8 failed: Error: gh api failed: HTTP 502.' })]);
+    render(<NoticeDetails host={same.host} ids={['status:o/r#8']} onClose={() => undefined} now={NOW} />);
+    const fly2 = await screen.findByRole('dialog');
+    await within(fly2).findByText('Active');
+    expect(fly2.querySelector('.rx-nd-out')).toBeNull();
+  });
+
+  /** @req FR:reactor/board-page/notify.details.fit */
+  it('lets the header controls take clicks under the title bar, and wraps long text inside the flyout', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const fc = readFileSync(join(__dirname, '../src/flyout.css'), 'utf8');
+    const nc = readFileSync(join(__dirname, '../src/notify.css'), 'utf8');
+    expect(fc).toMatch(/\.rx-flyl[^{]*\{[^}]*-webkit-app-region: no-drag/);
+    expect(nc).toMatch(/\.rx-nd[^{]*\{[^}]*overflow-wrap: anywhere/);
+    expect(nc).toMatch(/\.rx-nd-step[^{]*\{[^}]*white-space: pre-wrap/);
+  });
 });

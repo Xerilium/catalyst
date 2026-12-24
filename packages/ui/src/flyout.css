@@ -27,3 +27,6 @@
 .rx-flyl[data-pinned] .rx-flyp { box-shadow: none; animation: none; }
 .rx-work:has(.rx-flyl[data-pinned][data-width=md]) .rx-set { padding-inline-end: calc(400px + var(--gen-space-xl)); }
 .rx-work:has(.rx-flyl[data-pinned][data-width=lg]) .rx-set { padding-inline-end: calc(560px + var(--gen-space-xl)); }
+
+/* The flyout sits over the title bar, so its controls take clicks there. @req FR:reactor/board-page/notify.details.fit */
+.rx-flyl, .rx-flyl * { -webkit-app-region: no-drag; }

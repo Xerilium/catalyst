@@ -101,3 +101,8 @@
 .rx-toast2.rx-ntoast .rx-pin .fui-Button { height: 32px; padding: 0 var(--gen-space-m); background: var(--gen-color-text-on-brand); color: var(--gen-color-status-error-fg); border: 0; }
 .rx-toast2.rx-ntoast .rx-pin .fui-Button:hover { filter: brightness(.94); }
 .rx-nitem:not(:has(> .rx-nico)) { grid-template-columns: 1fr auto; }
+
+.rx-nd, .rx-nd * { min-width: 0; overflow-wrap: anywhere; }
+.rx-nd-step { white-space: pre-wrap; overflow-wrap: anywhere; }
+.rx-nd-out > summary { cursor: default; list-style: none; }
+.rx-nd-out > summary::-webkit-details-marker { display: none; }

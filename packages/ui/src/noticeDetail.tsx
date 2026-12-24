@@ -55,6 +55,9 @@ export function NoticeDetails({ host, ids, title, onClose, onAction, now = Date.
   const copy = async () => { if (!top?.output) return; try { await navigator.clipboard.writeText(top.output); setCopied(true); } catch { setCopied(false); } };
   const p = top?.details;
   const copyStep = async () => { if (!p?.step) return; try { await navigator.clipboard.writeText(p.step); setStepCopied(true); } catch { setStepCopied(false); } };
+  // An output whose every line the message already says adds nothing. @req FR:reactor/board-page/notify.details.one
+  const said = top ? [top.text, top.fix, p?.cause, p?.explain, p?.tried].filter(Boolean).join(' ') : '';
+  const repeats = !!top?.output && top.output.split('\n').map((l) => l.trim()).filter(Boolean).every((l) => said.includes(l.replace(/\.$/, '')));
   const status = top?.resolved ? t('notifyResolved', { outcome: top.resolved.outcome }) : S.ndActive;
   return (
     <ErrorFlyout open onClose={onClose} title={group ? title ?? S.ndTitle : top?.text.split(/(?<=[.!?])\s/)[0] ?? S.ndTitle} width="lg" className="rx-ndfly" error={top ? (top.output ? `${top.text}\n${top.output}` : top.text) : undefined} what={top?.text.split(/(?<=[.!?])\s/)[0] ?? S.ndTitle}>
@@ -89,12 +92,12 @@ export function NoticeDetails({ host, ids, title, onClose, onAction, now = Date.
               </div>
             </section>
           )}
-          {top.output && (
-            <section className="rx-nd-out" aria-label={S.ndOutput}>
-              <div className="rx-nd-outh"><span>{group ? t('ndOutputOf', { pr: top.label ?? top.id }) : S.ndOutput}</span>
-                <Button size="small" appearance="subtle" icon={<Copy16Regular />} onClick={() => void copy()}>{copied ? S.ndCopied : S.ndCopy}</Button></div>
+          {top.output && !repeats && (
+            <details className="rx-nd-out" aria-label={S.ndOutput}>
+              <summary className="rx-nd-outh"><span>{group ? t('ndOutputOf', { pr: top.label ?? top.id }) : S.ndOutput}</span>
+                <Button size="small" appearance="subtle" icon={<Copy16Regular />} onClick={(e) => { e.preventDefault(); void copy(); }}>{copied ? S.ndCopied : S.ndCopy}</Button></summary>
               <pre className="rx-nd-pre" tabIndex={0}>{top.output}</pre>
-            </section>
+            </details>
           )}
           {!group && top.action && top.action.open !== 'details' && onAction && !top.resolved && (
             <div className="rx-nd-act"><Button appearance="primary" onClick={() => { onClose(); onAction(top.id); }}>{top.action.label}</Button></div>
@@ -102,7 +105,7 @@ export function NoticeDetails({ host, ids, title, onClose, onAction, now = Date.
         </div>
       )}
       {/* The whole log stays one step away, in the file manager. */}
-      {host.revealLog && <p className="rx-nd-foot"><Link as="button" onClick={() => void host.revealLog?.()}>{S.ndFullLog}</Link></p>}
+      {host.revealLog && !(p?.runLog && !group) && <p className="rx-nd-foot"><Link as="button" onClick={() => void host.revealLog?.()}>{S.ndFullLog}</Link></p>}
     </ErrorFlyout>
   );
 }
