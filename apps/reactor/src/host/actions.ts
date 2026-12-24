@@ -37,7 +37,7 @@ export interface Actions {
   /** Gives the actions the store's one-PR read, its relist, and the Autopilot check of a repo, once the store exists. */
   /** Reads whether a PR is open and whether it conflicts, straight from GitHub. @req FR:reactor/sweep-driver/bot.rebase.check */
   prInfo(key: string): Promise<{ state: 'open' | 'closed' | 'merged'; mergeable: 'MERGEABLE' | 'CONFLICTING' | 'UNKNOWN' }>;
-  /** Asks a bot to rebase its own PR with the command the bot listens for. Refuses a PR from a fork. @req FR:reactor/sweep-driver/bot.rebase */
+  /** Asks Dependabot or Renovate to rebase its own PR with the command the bot listens for. Refuses a PR from a fork and any other bot. @req FR:reactor/sweep-driver/bot.rebase */
   botRebase(key: string, bot: string): Promise<void>;
   /** The people who can be assigned in a repo, for the hand-off picker. @req FR:reactor/actions/assign.pick */
   collaborators(repo: string): Promise<{ login: string; name?: string }[]>;
@@ -304,7 +304,7 @@ export function createActions({ file, now = () => new Date(), writer, dispatcher
           // A separate Request changes review: the earlier comments are the blocker. The owner's click is the confirmation. @req FR:reactor/actions/request-changes
           if (k === 'request-changes') {
             const said = obj(body) && str(body.body) ? body.body.trim().slice(0, 2000) : '';
-            await w.requestChanges(repo, n, said || 'Changes requested: my earlier comments on this PR are still open. Please resolve them.');
+            await w.requestChanges(repo, n, said || '🤖 [AI] Changes requested: my earlier comments on this PR are still open. Please resolve them.');
             await reread(key);
             return { key, kind: k, message: `Requested changes on ${at}.` };
           }
@@ -355,11 +355,13 @@ export function createActions({ file, now = () => new Date(), writer, dispatcher
       keyed(key);
       const [repo = '', n = ''] = key.split('#');
       try {
+        // Only the two bots that read a rebase request. @req FR:reactor/actions/bot.rebase.scope
+        if (!/^(?:dependabot|renovate)\[bot\]$/i.test(bot)) throw new ActionError(400, `Reactor does not ask ${bot || 'that author'} to rebase.`);
         const w = await signedIn();
         const info = await w.authoredBy(repo, Number(n));
         if (info.fork) throw new ActionError(403, `${repo} #${n} comes from a fork, so Reactor does not ask the bot to rebase it.`);
         // Dependabot reads a comment; Renovate reads the rebase label. @req FR:reactor/sweep-driver/bot.rebase
-        if (/^renovate/i.test(bot)) await w.ensureLabel(repo, Number(n), 'rebase');
+        if (/^renovate\[bot\]$/i.test(bot)) await w.refreshLabel(repo, Number(n), 'rebase');
         else await w.comment(repo, Number(n), '@dependabot rebase');
       } catch (e) { throw e instanceof WriteError ? new ActionError(statusOf(e), e.message) : e; }
     },

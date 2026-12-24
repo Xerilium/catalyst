@@ -16,7 +16,7 @@ let host: RunningHost | undefined;
 afterEach(async () => { await host?.close(); host = undefined; vi.useRealTimers(); });
 
 /** A writer that never reaches GitHub: every call is a spy. */
-const stubWriter = (over: Partial<Record<'approve' | 'markReady' | 'ensureLabel' | 'requestChanges' | 'setLabel' | 'repoInfo' | 'authored' | 'assign' | 'me' | 'authoredBy' | 'comment' | 'requestReview', unknown>> = {}) => {
+const stubWriter = (over: Partial<Record<'approve' | 'markReady' | 'ensureLabel' | 'requestChanges' | 'setLabel' | 'repoInfo' | 'authored' | 'assign' | 'me' | 'authoredBy' | 'comment' | 'requestReview' | 'refreshLabel', unknown>> = {}) => {
   const w = {
     approve: vi.fn(async () => undefined),
     requestReview: vi.fn(async () => ['Roland']),
@@ -215,7 +215,7 @@ describe('act', () => {
     const writer = stubWriter({ requestChanges });
     const { a, refreshed } = make({ writer: async () => writer });
     const r = await a.act('o/r#4', { kind: 'request-changes' });
-    expect(requestChanges).toHaveBeenLastCalledWith('o/r', 4, expect.stringContaining('earlier comments'));
+    expect(requestChanges).toHaveBeenLastCalledWith('o/r', 4, expect.stringMatching(/^🤖 \[AI\] .*earlier comments/));
     expect(r.message).toBe('Requested changes on o/r #4.');
     await a.act('o/r#4', { kind: 'request-changes', body: 'Fix the null check first.' });
     expect(requestChanges).toHaveBeenLastCalledWith('o/r', 4, 'Fix the null check first.');
@@ -340,16 +340,25 @@ describe('act', () => {
     expect(assign).not.toHaveBeenCalled();
   });
   // @req FR:reactor/sweep-driver/bot.rebase
+  // @req FR:reactor/actions/bot.rebase.scope
   it('asks Dependabot with a comment and Renovate with the rebase label, and refuses a fork', async () => {
-    const comment = vi.fn(async () => undefined); const ensureLabel = vi.fn(async () => ({ label: 'rebase', added: true }));
-    const ok = make({ writer: async () => stubWriter({ comment, ensureLabel }) });
+    const comment = vi.fn(async () => undefined); const refreshLabel = vi.fn(async () => undefined);
+    const ok = make({ writer: async () => stubWriter({ comment, refreshLabel }) });
     await ok.a.botRebase('o/r#7', 'dependabot[bot]');
     expect(comment).toHaveBeenCalledWith('o/r', 7, '@dependabot rebase');
     await ok.a.botRebase('o/r#7', 'renovate[bot]');
-    expect(ensureLabel).toHaveBeenCalledWith('o/r', 7, 'rebase');
+    expect(refreshLabel).toHaveBeenCalledWith('o/r', 7, 'rebase');
     const fork = make({ writer: async () => stubWriter({ comment, authoredBy: vi.fn(async () => ({ login: 'dependabot[bot]', bot: true, fork: true })) }) });
     await expect(fork.a.botRebase('o/r#7', 'dependabot[bot]')).rejects.toMatchObject({ status: 403 });
     expect(comment).toHaveBeenCalledTimes(1);
+  });
+  // @req FR:reactor/actions/bot.rebase.scope
+  it('refuses to ask a bot that is not Dependabot or Renovate, and writes nothing', async () => {
+    const comment = vi.fn(async () => undefined); const refreshLabel = vi.fn(async () => undefined);
+    const { a } = make({ writer: async () => stubWriter({ comment, refreshLabel }) });
+    for (const bot of ['github-actions[bot]', 'copilot[bot]', 'dependabot-evil[bot]', 'someone']) await expect(a.botRebase('o/r#7', bot)).rejects.toMatchObject({ status: 400 });
+    expect(comment).not.toHaveBeenCalled();
+    expect(refreshLabel).not.toHaveBeenCalled();
   });
   // @req FR:reactor/queue/rows.adopted
   it('marks a bot PR as the owner own when GitHub will not assign it, and refuses the same refusal for a person PR', async () => {

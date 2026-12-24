@@ -51,9 +51,9 @@ const MAX_PRS = 500;
 const SEARCH_CAP = 1000;
 /** The long lists of one PR. A list longer than its first window is read to the end, never cut. */
 const LISTS = {
-  reviews: { dir: 'last', size: 30, sel: 'state body url author { login } commit { oid } comments(first: 20) { nodes { path body } }' },
-  comments: { dir: 'last', size: 20, sel: 'body url createdAt author { login }' },
-  reviewThreads: { dir: 'first', size: 30, sel: 'isResolved isOutdated comments(last: 3) { nodes { body url databaseId createdAt author { login } } }' },
+  reviews: { dir: 'last', size: 30, sel: 'state body url author { __typename login } commit { oid } comments(first: 20) { nodes { path body } }' },
+  comments: { dir: 'last', size: 20, sel: 'body url createdAt author { __typename login }' },
+  reviewThreads: { dir: 'first', size: 30, sel: 'isResolved isOutdated comments(last: 3) { nodes { body url databaseId createdAt author { __typename login } } }' },
   files: { dir: 'first', size: 100, sel: 'path additions deletions' },
 } as const;
 type ListName = keyof typeof LISTS;
@@ -64,7 +64,8 @@ const FIELDS = `
     milestone { title dueOn closed }
     timelineItems(last: 30, itemTypes: [LABELED_EVENT]) { nodes { ... on LabeledEvent { createdAt label { name } } } }
     repository { nameWithOwner }
-    author { login }
+    author { __typename login }
+    isCrossRepository
     labels(first: 30) { nodes { name color } }
     assignees(first: 10) { nodes { login } }
     reviewRequests(first: 10) { nodes { requestedReviewer { ... on User { login } } } }
@@ -76,7 +77,12 @@ const HYDRATE = `query($ids: [ID!]!) { nodes(ids: $ids) { ... on PullRequest { $
 
 type Node = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const nodes = (x: Node | undefined): Node[] => x?.nodes ?? [];
-const comment = (c: Node): PrComment => ({ author: c.author?.login ?? '', body: c.body ?? '', url: c.url, at: c.createdAt });
+/** A login with the `[bot]` suffix for a bot: GraphQL leaves it off, REST has it. @req FR:reactor/github-connection/read.bot-login */
+export const loginOf = (a: Node | null | undefined): string => {
+  const l = String(a?.login ?? '');
+  return l && a?.__typename === 'Bot' && !/\[bot\]$/i.test(l) ? `${l}[bot]` : l;
+};
+const comment = (c: Node): PrComment => ({ author: loginOf(c.author), body: c.body ?? '', url: c.url, at: c.createdAt });
 
 /** When the WIP label was last added, from the label events of a PR node. */
 const wipAtOf = (n: Node): { wipAt?: string } => {
@@ -98,12 +104,12 @@ export function factsOf(n: Node): QueueFacts {
   });
   const pending = nodes(n.reviews).find((r) => r.state === 'PENDING');
   return {
-    url: n.url, repo: n.repository.nameWithOwner, number: n.number, title: n.title, author: n.author?.login ?? '', draft: !!n.isDraft,
+    url: n.url, repo: n.repository.nameWithOwner, number: n.number, title: n.title, author: loginOf(n.author), draft: !!n.isDraft, ...(n.isCrossRepository ? { fork: true } : {}),
     createdAt: n.createdAt, updatedAt: n.updatedAt, headOid: n.headRefOid ?? '', headAt: nodes(n.commits)[0]?.commit?.committedDate, body: n.body ?? '',
     labels: nodes(n.labels).map((l) => l.name), labelColors: Object.fromEntries(nodes(n.labels).filter((l) => l.color).map((l) => [l.name, l.color as string])), assignees: nodes(n.assignees).map((a) => a.login),
     requested: nodes(n.reviewRequests).flatMap((r) => (r.requestedReviewer?.login ? [r.requestedReviewer.login] : [])),
     ...(pending ? { pendingReview: { url: pending.url ?? n.url, body: pending.body ?? '', comments: nodes(pending.comments).map((c) => ({ path: c.path, body: c.body })) } } : {}),
-    reviews: nodes(n.reviews).filter((r) => r.state !== 'PENDING').map((r) => ({ author: r.author?.login ?? '', state: r.state, body: r.body ?? '', commitOid: r.commit?.oid })),
+    reviews: nodes(n.reviews).filter((r) => r.state !== 'PENDING').map((r) => ({ author: loginOf(r.author), state: r.state, body: r.body ?? '', commitOid: r.commit?.oid })),
     ...(n.milestone ? { milestone: { name: n.milestone.title, ...(n.milestone.dueOn ? { dueOn: n.milestone.dueOn } : {}), ...(n.milestone.closed ? { closed: true } : {}) } } : {}),
     ...wipAtOf(n),
     ...(n.reviewDecision ? { reviewDecision: String(n.reviewDecision) } : {}),
@@ -116,7 +122,7 @@ export function factsOf(n: Node): QueueFacts {
 export type LightPr = QueueFacts & { nodeId: string };
 const lightOf = (i: Node): LightPr => ({
   nodeId: i.node_id, url: i.html_url, repo: String(i.repository_url).replace('https://api.github.com/repos/', ''), number: i.number, title: i.title,
-  author: i.user?.login ?? '', draft: !!i.draft, createdAt: i.created_at, updatedAt: i.updated_at, headOid: '', body: i.body ?? '',
+  author: loginOf({ login: i.user?.login, __typename: i.user?.type }), draft: !!i.draft, createdAt: i.created_at, updatedAt: i.updated_at, headOid: '', body: i.body ?? '',
   labels: ((i.labels ?? []) as Node[]).map((l) => l.name), assignees: ((i.assignees ?? []) as Node[]).map((a) => a.login),
   requested: [], reviews: [], mergeable: 'UNKNOWN', checks: [],
   ...(i.milestone ? { milestone: { name: String(i.milestone.title), ...(i.milestone.due_on ? { dueOn: String(i.milestone.due_on) } : {}), ...(i.milestone.state === 'closed' ? { closed: true } : {}) } } : {}),
@@ -176,7 +182,7 @@ export type RateBudget = Record<string, { remaining: number; limit: number; rese
 /** One open PR of a repo summary: the fields that show a change. */
 export type SummaryNode = Node;
 /** The fields of one PR in a repo summary. */
-const SUMMARY = 'id url number title createdAt updatedAt headRefOid isDraft mergeable reviewDecision author { login } labels(first: 30) { nodes { name color } } reviewThreads(first: 100) { nodes { isResolved } } commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }';
+const SUMMARY = 'id url number title createdAt updatedAt headRefOid isDraft mergeable reviewDecision author { __typename login } labels(first: 30) { nodes { name color } } reviewThreads(first: 100) { nodes { isResolved } } commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }';
 const SUMMARY_PAGE = 100;
 /** The most characters of `repo:` qualifiers in one search; GitHub documents 256 for a whole query. */
 const MASS_QUERY = 240;

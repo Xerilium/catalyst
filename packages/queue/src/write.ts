@@ -245,6 +245,20 @@ export class GitHubWriter {
   }
 
   /**
+   * Takes a label off the PR when it has it, then adds it again, so GitHub fires a new label event for a bot that reads it.
+   * @req FR:reactor/actions/bot.rebase.scope
+   */
+  async refreshLabel(repo: string, n: number, name: string): Promise<void> {
+    const on = ((await this.call('GET', `/repos/${repo}/issues/${n}/labels?per_page=100`)).json as { name: string }[]).map((l) => l.name);
+    const held = on.find((l) => l.toLowerCase() === name.toLowerCase());
+    if (held) {
+      try { await this.call('DELETE', `/repos/${repo}/issues/${n}/labels/${enc(held)}`); } catch (e) { if (!(e instanceof WriteError && e.status === 404)) throw e; }
+      this.opts.audit?.({ repo, number: n, step: `remove label ${held}` });
+    }
+    await this.ensureLabel(repo, n, held ?? name);
+  }
+
+  /**
    * Adds a label the PR lacks, and says whether it did, so the caller knows to take it off later. Never creates the label.
    * It reads the PR's labels, then the label, then adds: three calls, or one when the PR has the label.
    * @req FR:reactor/sweep-driver/wip.start

@@ -65,6 +65,11 @@ describe('adopted PRs', () => {
     expect(row(bot({ repo: 'other/app' }), ctx({ policy: { owners: ['acme'] } })).detail?.adopted).toBeUndefined();
     expect(row(bot({ author: 'some-bot[bot]' }), ctx({ policy: { owners: ['acme'] } })).detail?.adopted).toBeUndefined();
   });
+  // @req FR:reactor/queue/rows.adopted.fork
+  it('does not adopt a bot PR from a fork, and matches a bot login with or without the suffix', () => {
+    expect(row(bot({ fork: true }), ctx({ policy: { owners: ['acme'] } })).detail?.adopted).toBeUndefined();
+    expect(row(bot({ author: 'dependabot' }), ctx({ policy: { owners: ['acme'] } })).detail?.adopted).toBe('bot');
+  });
   it('adopts the PR of a person only when the owner marked it, never by policy', () => {
     const p = pr({ author: 'dev' });
     expect(row(p, ctx({ policy: { owners: ['acme'] } })).detail?.adopted).toBeUndefined();

@@ -76,6 +76,16 @@ describe('GitHub', () => {
 });
 
 describe('facts', () => {
+  // @req FR:reactor/github-connection/read.bot-login
+  it('gives a bot login the [bot] suffix that GraphQL leaves off, and carries the fork flag', () => {
+    const f = factsOf(node(7, { author: { __typename: 'Bot', login: 'dependabot' }, isCrossRepository: true, comments: { nodes: [{ body: 'x', author: { __typename: 'Bot', login: 'renovate[bot]' } }] }, reviews: { nodes: [{ state: 'COMMENTED', author: { __typename: 'Bot', login: 'copilot-pull-request-reviewer' } }] } }));
+    expect(f.author).toBe('dependabot[bot]');
+    expect(f.fork).toBe(true);
+    expect(f.comments?.[0]?.author).toBe('renovate[bot]');
+    expect(f.reviews[0]?.author).toBe('copilot-pull-request-reviewer[bot]');
+    expect(factsOf(node(8, { author: { __typename: 'User', login: 'dependabot' } })).author).toBe('dependabot');
+    expect(factsOf(node(9)).fork).toBeUndefined();
+  });
   // @req FR:reactor/github-connection/read.output
   // @req FR:reactor/github-connection/read.sources
   it('maps a PR node to facts', () => {

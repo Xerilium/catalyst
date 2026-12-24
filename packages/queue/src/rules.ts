@@ -42,6 +42,7 @@ export const same = (a: string | undefined, b: string | undefined) => !!a && !!b
 const hasLabel = (pr: QueueFacts, label: string) => pr.labels.some((l) => norm(l) === norm(label));
 const needsAttention = (pr: QueueFacts) => pr.labels.some((l) => /needs:?\s*attention/.test(norm(l)));
 export const isAutopilot = (pr: QueueFacts, p: PrPolicy) => hasLabel(pr, p.labels.autopilot);
+const unbot = (login: string) => login.replace(/\[bot\]$/i, '');
 const isBot = (login: string) => /\[bot\]$/i.test(login);
 const unquoted = (body: string) => body.split('\n').filter((l) => !/^\s*>/.test(l)).join('\n');
 const firstLine = (s: string, n = 120) => { const l = (s.split('\n').find((x) => x.trim()) ?? '').trim().replace(/\s+/g, ' '); return l.length > n ? `${l.slice(0, n - 1).trimEnd()}…` : l; };
@@ -153,10 +154,10 @@ export function excluded(pr: QueueFacts, list: string[] = []): boolean {
 
 /** True when the repo belongs to an owner the policy reads (the user's own when none). */
 /** The PR is the owner's: they wrote it, or adopted it. @req FR:reactor/queue/rows.adopted */
-export const owned = (pr: Pick<QueueFacts, 'author' | 'repo' | 'number'>, ctx: Pick<RuleCtx, 'user' | 'adopted' | 'policy'>): boolean => same(pr.author, ctx.user) || !!ctx.adopted?.has(`${pr.repo}#${pr.number}`.toLowerCase()) || botOwned(pr, ctx);
+export const owned = (pr: Pick<QueueFacts, 'author' | 'repo' | 'number' | 'fork'>, ctx: Pick<RuleCtx, 'user' | 'adopted' | 'policy'>): boolean => same(pr.author, ctx.user) || !!ctx.adopted?.has(`${pr.repo}#${pr.number}`.toLowerCase()) || botOwned(pr, ctx);
 
-/** A bot PR in a repo of the owner counts as the owner's own when the policy adopts bots. @req FR:reactor/queue/rows.adopted */
-export const botOwned = (pr: Pick<QueueFacts, 'author' | 'repo'>, ctx: Pick<RuleCtx, 'user' | 'policy'>): boolean => !!ctx.policy.adoptBots && !same(pr.author, ctx.user) && ctx.policy.bots.some((b) => same(b, pr.author)) && ownsRepo(pr.repo, ctx);
+/** A bot PR in a repo of the owner counts as the owner's own when the policy adopts bots, unless its branch is in a fork. @req FR:reactor/queue/rows.adopted @req FR:reactor/queue/rows.adopted.fork */
+export const botOwned = (pr: Pick<QueueFacts, 'author' | 'repo' | 'fork'>, ctx: Pick<RuleCtx, 'user' | 'policy'>): boolean => !pr.fork && !!ctx.policy.adoptBots && !same(pr.author, ctx.user) && ctx.policy.bots.some((b) => same(unbot(b), unbot(pr.author))) && ownsRepo(pr.repo, ctx);
 
 /**
  * The PR is with another person: an assignee is set and the owner is none of them. The assignee is whose turn it is.

@@ -179,6 +179,8 @@ export interface QueueFacts {
   /** When the WIP label was added. */
   wipAt?: string;
   url: string; repo: string; number: number; title: string; author: string; draft: boolean;
+  /** The PR branch is in a fork. @req FR:reactor/github-connection/read.bot-login */
+  fork?: boolean;
   createdAt: string; updatedAt: string; headOid: string; headAt?: string; body: string;
   labels: string[]; /** The color of each label, by name, without the `#`. */ labelColors?: Record<string, string>; assignees: string[]; requested: string[]; reviews: PrReview[];
   mergeable: string; checks: PrCheck[];
