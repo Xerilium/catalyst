@@ -8,6 +8,8 @@ import type { ChatPresence } from './chat';
 export type AgentRole = 'cos' | 'cio' | 'cto' | 'architect' | 'lead' | 'manager' | 'release-manager' | 'release';
 /** What an agent covers: a collection, a repo, or a release. @req FR:reactor/releases/agents.scope */
 export interface AgentScope { kind: 'collection' | 'repo' | 'release'; name: string; /** A repo found from the session folder, not set by the owner. It is never sent back. */ auto?: true }
+/** The agents, and whether the host can reach the session tools. @req FR:reactor/releases/agents.list */
+export interface AgentList { agents: AgentInfo[]; bridge?: { available: boolean; reason?: string } }
 /** One agent session. */
 export interface AgentInfo {
   id: string; title: string; folder: string; /** Absent when no title matches. */ role?: AgentRole; scopes: AgentScope[]; lastAt?: string;

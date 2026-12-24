@@ -7,8 +7,10 @@
  * @req FR:reactor/releases/agents.stale
  */
 import { useEffect, useState } from 'react';
-import { Add16Regular, Button, Dismiss16Regular, InfoLabel, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Select } from './genesis';
-import type { AgentInfo, AgentRole, AgentScope, QueueHost } from './host';
+import { Add16Regular, Button, Dismiss16Regular, InfoLabel, Link, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Select } from './genesis';
+import type { AgentInfo, AgentList, AgentRole, AgentScope } from './agents';
+import type { QueueHost } from './host';
+import { Callout } from './callout';
 import { StatusIcon } from './statusIcon';
 import { S, ageText, t } from './strings';
 
@@ -16,15 +18,19 @@ const ROLES: readonly AgentRole[] = ['cos', 'cio', 'cto', 'architect', 'lead', '
 const roleName = (r: AgentRole) => t(`agRole_${r.replace('-', '_')}` as 'agRole_cos');
 /** The scopes the owner set: the automatic ones are never sent back. */
 const own = (s: AgentScope[]) => s.filter((x) => !x.auto);
+/** The repo of the PR of an agent: its first repo scope. */
+const prRepo = (a: AgentInfo) => a.scopes.find((s) => s.kind === 'repo')?.name;
+const prUrl = (repo: string, n: number) => `https://github.com/${repo}/pull/${n}`;
 const same = (a: AgentScope, b: AgentScope) => a.kind === b.kind && a.name === b.name;
 const scopeText = (s: AgentScope) => t(s.kind === 'repo' ? 'agScopeRepo' : s.kind === 'collection' ? 'agScopeCollection' : 'agScopeRelease', { name: s.name });
 
-export function AgentsCard({ host, collections, repos, now = Date.now }: { host: QueueHost; collections: string[]; repos: string[]; now?: () => number }) {
+export function AgentsCard({ host, collections, repos, now = Date.now }: { host: QueueHost; collections: string[]; repos: string[]; now?: () => number; }) {
   const [agents, setAgents] = useState<AgentInfo[] | null>(null);
+  const [bridge, setBridge] = useState<AgentList['bridge']>();
   const [releases, setReleases] = useState<string[]>([]);
   useEffect(() => {
     let live = true;
-    void host.agents?.().then((a) => live && setAgents(a)).catch(() => live && setAgents([]));
+    void host.agents?.().then((a) => { if (live) { setAgents(a.agents); setBridge(a.bridge); } }).catch(() => live && setAgents([]));
     void host.queue().then((l) => live && setReleases([...new Set(l.rows.map((r) => r.detail?.milestone?.name).filter((x): x is string => !!x))])).catch(() => undefined);
     return () => { live = false; };
   }, [host]);
@@ -34,11 +40,15 @@ export function AgentsCard({ host, collections, repos, now = Date.now }: { host:
   return (
     <section className="rx-card rx-agents" role="region" aria-label={S.agTitle}>
       <div className="rx-srow"><span className="rx-grow"><InfoLabel info={S.agInfo}>{S.agTitle}</InfoLabel></span></div>
-      {agents && agents.length === 0 && <p className="rx-sl rx-srow">{S.agEmpty}</p>}
+      {bridge && !bridge.available && <Callout tone="info" className="rx-agb">{bridge.reason || S.agBridge}</Callout>}
+      {agents && agents.length === 0 && !(bridge && !bridge.available) && <p className="rx-note rx-srow" role="status">{S.agEmpty}</p>}
       <ul className="rx-agl">
         {(agents ?? []).map((a) => (
           <li key={a.id} className="rx-srow rx-agr" data-gone={a.gone || undefined}>
-            <span className="rx-grow rx-agt"><b>{a.title}</b><span className="rx-m">{a.folder}{a.lastAt && ` · ${t('agActive', { age: ageText(now() - Date.parse(a.lastAt)) })}`}</span></span>
+            <span className="rx-grow rx-agt"><b>{a.title}{a.prNumber ? <> {prRepo(a) ? <Link href={prUrl(prRepo(a)!, a.prNumber)} onClick={(e) => { e.preventDefault(); host.open(prUrl(prRepo(a)!, a.prNumber!)); }}>{t('agPr', { n: a.prNumber })}</Link> : <span className="rx-m">{t('agPr', { n: a.prNumber })}</span>}</> : null}</b>
+              <span className="rx-m">{a.folder}{a.lastAt && ` · ${t('agActive', { age: ageText(now() - Date.parse(a.lastAt)) })}`}</span>
+              <span className="rx-m"><InfoLabel info={S.agModeInfo}>{t('agMode', { mode: !a.mode || a.mode === 'unknown' ? S.agModeUnknown : a.mode })}</InfoLabel></span></span>
+            {a.needsInput && <span className="rx-agn" data-testid="needs-you">{S.agNeedsInput}</span>}
             {a.gone && <span className="rx-agg"><StatusIcon tone="warning" />{S.agGone}</span>}
             <Select aria-label={t('agRole', { title: a.title })} value={a.role ?? ''} onChange={(_, d) => d.value && set(a, { role: d.value as AgentRole })}>
               {!a.role && <option value="">{S.agRoleNone}</option>}

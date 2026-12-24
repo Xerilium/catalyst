@@ -268,7 +268,7 @@ export function httpHost(): ReactorHost {
     async agents() {
       const res = await fetch('/api/agents');
       if (!res.ok) await fail(res);
-      return ((await res.json()) as { agents: never[] }).agents;
+      return (await res.json()) as never;
     },
     async agentSet(id: string, change: { role?: string; scopes?: { kind: string; name: string }[] }) {
       const res = await fetch(`/api/agents/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(change) });

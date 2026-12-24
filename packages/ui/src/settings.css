@@ -451,3 +451,5 @@ td[data-status=failed] .rx-gave, td[data-status=timeout] .rx-gave { color: inher
 .rx-agr[data-gone] .rx-agt { opacity: .7; }
 .rx-ags { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--gen-space-xs); }
 .rx-sco { display: inline-flex; align-items: center; gap: var(--gen-space-xxs); padding-inline-start: var(--gen-space-s); border-radius: var(--gen-radius-s); background: var(--gen-color-surface-2); }
+.rx-agn { padding: 0 var(--gen-space-s); border-radius: var(--gen-radius-s); background: var(--gen-color-brand-50); color: var(--gen-color-text-on-brand, var(--gen-color-surface-1)); }
+.rx-agb { margin: var(--gen-space-s) var(--gen-space-m); }

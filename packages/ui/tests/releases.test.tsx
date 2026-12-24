@@ -97,7 +97,7 @@ describe('the Agents list in Settings', () => {
   ];
   const open = async (over: Record<string, unknown> = {}) => {
     const r = rig(rows());
-    const host = { ...r.h, policy: vi.fn(async () => ({ file: '', values: {}, repos: [] })), agents: vi.fn(async () => agents()), agentSet: vi.fn(async (id: string, p: Record<string, unknown>) => ({ ...agents().find((a) => a.id === id)!, ...p })), ...over };
+    const host = { ...r.h, policy: vi.fn(async () => ({ file: '', values: {}, repos: [] })), agents: vi.fn(async () => ({ agents: agents(), bridge: { available: true } })), agentSet: vi.fn(async (id: string, p: Record<string, unknown>) => ({ ...agents().find((a) => a.id === id)!, ...p })), ...over };
     render(<SettingsView host={host as never} onDone={() => undefined} />);
     return { host, list: await screen.findByRole('region', { name: 'Agents' }) };
   };
@@ -135,11 +135,34 @@ describe('the Agents list in Settings', () => {
   it('keeps a scope found from the folder out of the saved scopes and cannot remove it', async () => {
     const user = userEvent.setup();
     const auto = [{ id: 's9', title: 'Auto agent', folder: 'app', role: 'lead', scopes: [{ kind: 'repo', name: 'acme/app', auto: true }, { kind: 'collection', name: 'Core' }] }];
-    const { host, list } = await open({ agents: vi.fn(async () => auto) });
+    const { host, list } = await open({ agents: vi.fn(async () => ({ agents: auto })) });
     const row = (await within(list).findByText('Auto agent')).closest('li') as HTMLElement;
     expect(within(row).queryByRole('button', { name: 'Remove scope acme/app' })).toBeNull();
     await user.click(within(row).getByRole('button', { name: 'Remove scope Core' }));
     expect(host.agentSet).toHaveBeenCalledWith('s9', { scopes: [] });
+  });
+  /** @req FR:reactor/releases/agents.list.row */
+  it('shows Needs you, the PR, and an unknown permission mode with its tip', async () => {
+    const user = userEvent.setup();
+    const a = [{ id: 's8', title: 'Waiting agent', folder: 'app', role: 'lead', scopes: [{ kind: 'repo', name: 'acme/app', auto: true }], needsInput: true, prNumber: 42, mode: 'unknown' }];
+    const { host, list } = await open({ agents: vi.fn(async () => ({ agents: a })) });
+    const row = (await within(list).findByText('Waiting agent')).closest('li') as HTMLElement;
+    expect(within(row).getByTestId('needs-you')).toHaveTextContent('Needs you');
+    await user.click(within(row).getByRole('link', { name: 'PR #42' }));
+    expect(host.open).toHaveBeenCalledWith('https://github.com/acme/app/pull/42');
+    expect(row).toHaveTextContent('Permission: Unknown');
+    await user.hover(within(row).getByRole('button', { name: 'Information' }));
+    expect(await screen.findByText(/only for sessions that Reactor started/)).toBeInTheDocument();
+  });
+  /** @req FR:reactor/releases/agents.list */
+  it('says to open Reactor from Claude Desktop when the bridge is off, and shows the shared empty note otherwise', async () => {
+    const off = await open({ agents: vi.fn(async () => ({ agents: [], bridge: { available: false, reason: 'Open Reactor from Claude Desktop to list its sessions.' } })) });
+    expect(await within(off.list).findByText('Open Reactor from Claude Desktop to list its sessions.')).toBeInTheDocument();
+    expect(within(off.list).queryByText('No agent sessions found.')).toBeNull();
+  });
+  it('shows the empty note when the bridge works and no session exists', async () => {
+    const { list } = await open({ agents: vi.fn(async () => ({ agents: [], bridge: { available: true } })) });
+    expect(await within(list).findByText('No agent sessions found.')).toHaveClass('rx-note');
   });
   /** @req FR:reactor/releases/agents.stale */
   it('marks a gone session', async () => {

@@ -241,7 +241,7 @@ export interface QueueHost {
   /** The details of a host notice by its id, or undefined when it is gone. @req FR:reactor/board-page/notify.details */
   noticeDetail?(id: string): Promise<import('./driver').NoticeDetail | undefined>;
   /** The agent sessions of the owner, found through the session tools. @req FR:reactor/releases/agents.list */
-  agents?(): Promise<AgentInfo[]>;
+  agents?(): Promise<import('./agents').AgentList>;
   /** Changes the role or the scopes of one agent and answers it. @req FR:reactor/releases/agents.role.store */
   agentSet?(id: string, change: { role?: AgentRole; scopes?: AgentScope[] }): Promise<AgentInfo>;
   /** The follow-ups: separate work a session found or the owner named. @req FR:reactor/followups/list */
