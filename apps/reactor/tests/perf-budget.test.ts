@@ -5,15 +5,16 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Poller } from '@xerilium/catalyst-queue/poll';
 import type { QueueList } from '@xerilium/catalyst-queue/schema';
-import { auditTo, pollStore } from '../src/host/queue';
+import { auditTo, createReader, pollStore } from '../src/host/queue';
 import { startHost, type RunningHost } from '../src/host/serve';
 import { createStore } from '../src/host/store';
 
 /** Offline fixtures only: a board shaped like a real 300-PR board, with heavy PR facts. */
 const dir = () => mkdtempSync(join(tmpdir(), 'reactor-perf-'));
 const NOW = Date.parse('2026-12-24T00:00:00Z');
-const facts = (i: number) => ({ url: `https://github.com/o/r/pull/${i}`, repo: 'o/r', number: i, title: `PR ${i}`, author: 'a', draft: false, createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-02T00:00:00Z', headOid: 'abc', headAt: '2026-12-02T00:00:00Z', body: 'x'.repeat(8000), labels: [], assignees: [], requested: [], reviews: Array.from({ length: 40 }, (_, k) => ({ id: k, body: 'y'.repeat(400) })), milestone: null, reviewDecision: '', mergeable: '', checks: { state: 'SUCCESS' }, threads: [], comments: [], files: [] });
-const state = (lastReadAt: number) => ({ v: 1, prs: Array.from({ length: 300 }, (_, i) => ({ repo: 'o/r', meta: 'm', ci: 'c', facts: facts(i + 1), seenAt: NOW, checked: true })), repos: [{ name: 'o/r', nextAt: NOW + 60_000, checkedAt: NOW }], budget: {}, lastReadAt });
+const facts = (i: number) => ({ url: `https://github.com/o/r/pull/${i}`, repo: 'o/r', number: i, title: `PR ${i}`, author: 'a', draft: false, createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-02T00:00:00Z', headOid: 'abc', headAt: '2026-12-02T00:00:00Z', body: 'x'.repeat(8000), labels: [], assignees: [], requested: [], reviews: Array.from({ length: 40 }, (_, k) => ({ id: k, body: 'y'.repeat(400) })), milestone: null, reviewDecision: '', mergeable: '', checks: [], threads: [], comments: [], files: [] });
+const PRS = Array.from({ length: 300 }, (_, i) => ({ repo: 'o/r', meta: 'm', ci: 'c', facts: facts(i + 1), seenAt: NOW, checked: true }));
+const state = (lastReadAt: number) => ({ v: 1, prs: PRS, repos: [{ name: 'o/r', nextAt: NOW + 60_000, checkedAt: NOW }], budget: {}, lastReadAt });
 const total = (d: string) => readdirSync(d).reduce((n, f) => n + statSync(join(d, f)).size, 0);
 const env = (d: string) => ({ REACTOR_POLL_FILE: join(d, 'poll.json') }) as NodeJS.ProcessEnv;
 
@@ -46,7 +47,7 @@ describe('poll state write budget', () => {
     const s = pollStore(env(d));
     s.save(p);
     const next = state(NOW - 200);
-    next.prs[0]!.facts.title = 'Changed';
+    next.prs = [{ ...PRS[0]!, facts: { ...PRS[0]!.facts, title: 'Changed' } }, ...PRS.slice(1)];
     p.restore(next, NOW);
     s.save(p);
     const back = pollStore(env(d)).loadState() as ReturnType<typeof state>;
@@ -132,5 +133,57 @@ describe('write log size', () => {
     expect(names).toEqual(['write-log.jsonl', 'write-log.jsonl.1', 'write-log.jsonl.2', 'write-log.jsonl.3', 'write-log.jsonl.4']);
     expect(names.every((n) => statSync(join(d, n)).size < 2_200)).toBe(true);
     expect(readFileSync(file, 'utf8')).toContain('"number":399');
+  });
+});
+
+describe('poll state compare', () => {
+  // @req FR:reactor/queue-feed/NFR:perf.compare.facts
+  it('serializes a PR only when it changed, and gives the same text as a full serialize', () => {
+    const p = new Poller({}, () => NOW);
+    p.restore(state(NOW - 1000), NOW);
+    const first = p.prsText();
+    const rev = p.prsRev();
+    expect(p.prsRev()).toBe(rev);
+    expect(first).toBe(JSON.stringify(p.state().prs));
+    const t = performance.now();
+    let same = true;
+    for (let i = 0; i < 20; i++) same &&= p.prsRev() === rev;
+    const spent = performance.now() - t;
+    expect(same).toBe(true);
+    // 20 compares of a 12 MB board inside 200 ms: a full serialize takes 40 ms or more each.
+    expect(spent).toBeLessThan(200);
+    // The one in-place change the reader makes: a new checks list on a stored PR.
+    (p.facts([])[0]!).checks = [{ name: 'build', state: 'fail' }] as never;
+    expect(p.prsText()).not.toBe(first);
+    expect(p.prsRev()).toBeGreaterThan(rev);
+    expect(p.prsText()).toBe(JSON.stringify(p.state().prs));
+  });
+
+  // @req FR:reactor/queue-feed/NFR:perf.compare.facts
+  it('saves nothing for a read that changed no PR', () => {
+    const d = dir();
+    const p = new Poller({}, () => NOW);
+    p.restore(state(NOW - 1000), NOW);
+    const s = pollStore(env(d));
+    s.save(p);
+    writeFileSync(join(d, 'poll-state.json'), `${readFileSync(join(d, 'poll-state.json'), 'utf8')} `);
+    const before = statSync(join(d, 'poll-state.json')).size;
+    s.save(p);
+    s.save(p);
+    expect(statSync(join(d, 'poll-state.json')).size).toBe(before);
+  });
+});
+
+describe('start', () => {
+  // @req FR:reactor/queue-feed/NFR:perf.start
+  it('builds the reader without reading the saved PR facts, and has them when asked', () => {
+    const d = dir();
+    const poll = new Poller({}, () => NOW);
+    poll.restore(state(NOW - 1000), NOW);
+    pollStore(env(d)).save(poll);
+    const reader = createReader(d, { HOME: d, REACTOR_POLL_FILE: join(d, 'poll.json'), REACTOR_CACHE_FILE: join(d, 'queue.json') } as NodeJS.ProcessEnv);
+    expect(reader.restored()).toBe(false);
+    expect(reader.polling().repos.map((r) => r.repo)).toEqual(['o/r']);
+    expect(reader.restored()).toBe(true);
   });
 });

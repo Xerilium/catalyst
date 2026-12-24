@@ -144,7 +144,8 @@ Measured on a real 296-PR board (24 Dec 2026, offline fixtures reproduce the sha
 | --- | --- | --- | --- |
 | Poll state written per unchanged read | 14.7 MB (whole file, every read) | 2.1 KB (clock file only) | <= 5 KB |
 | Disk written per day, state files (about 1,600 reads) | about 23 GB | about 3 MB plus one 14.7 MB write per PR change | -- |
-| Event-loop block per unchanged read (stringify + write) | about 60 ms (40 + 20) | about 40 ms (compare only; the write is gone) | -- |
+| Event-loop block per unchanged read (stringify + write) | about 60 ms (40 + 20) | about 1 ms (compare by counter; the write is gone) | <= 10 ms |
+| Start: saved PR facts read before the host listens | 100 to 600 ms (14.7 MB parse and serialize) | 0 ms (read after listen) | 0 |
 | `GET /api/queue` bytes when the list is unchanged | 348 KB every call | 0 body bytes (304) | 0 |
 | List compare per read | 2 stringifies of 348 KB | 1 stringify (last text kept) | <= 1 |
 | Saved PR facts, whole board (296 PRs) | 14.7 MB | 11.8 MB (-20%) | -- |
@@ -156,6 +157,8 @@ Measured on a real 296-PR board (24 Dec 2026, offline fixtures reproduce the sha
 - **NFR:perf.queue.etag** (P2): Host MUST answer `GET /api/queue` with an `ETag` and status 304 with no body when the client sends the same tag
 - **NFR:perf.compare** (P3): Host MUST NOT serialize the last list again to compare it with the next
 - **NFR:perf.log** (P2): Host MUST keep the log under 10 MB in total
+- **NFR:perf.compare.facts** (P2): Host MUST find that no saved PR changed without serializing the PRs again; a PR is serialized again only when its facts or its checks changed
+- **NFR:perf.start** (P2): Host MUST NOT read the saved PR facts while it starts; it reads them after it listens, or at the first call that needs them
 - **NFR:perf.facts** (P2): Host MUST keep at most 500 characters of each review body and 200 of each comment in a resolved or outdated thread, because no rule reads more; every other text, author, link, and id stays whole
 - **NFR:perf.audit** (P2): Host MUST roll the write log at 1 MB and keep at most 4 older files, so the write log stays under 5 MB in total
 - **NFR:perf.budget** (P2): Tests MUST fail when a read of an unchanged board writes more than 5 KB, or when an unchanged `GET /api/queue` sends a body

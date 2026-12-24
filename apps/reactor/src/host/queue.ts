@@ -78,7 +78,10 @@ export function createReader(appDir: string, env: NodeJS.ProcessEnv = process.en
   const kept = pollStore(env);
   const poll = new Poller(pollOptions(appDir, env), Date.now, kept.load());
   // The facts, the repo times and the quota of the last run: a start reads only what is due. @req FR:reactor/github-connection/poll.start
-  poll.restore(kept.loadState(), Date.now());
+  // The file holds megabytes, so it is read after the host listens, or at the first call that needs it, never while the host starts. @req FR:reactor/queue-feed/NFR:perf.start
+  let restored = false;
+  const ensure = (): void => { if (restored) return; restored = true; poll.restore(kept.loadState(), Date.now()); };
+  setImmediate(ensure).unref();
   /** Set by a manual refresh: the next read reads every repo. */
   let forceNext = false;
   /** The PRs in view of the manual refresh, when it names them. */
@@ -100,6 +103,7 @@ export function createReader(appDir: string, env: NodeJS.ProcessEnv = process.en
       const view = forceView;
       forceNext = false;
       forceView = undefined;
+      ensure();
       poll.configure(pollOptions(appDir, env));
       try {
         const r = await readQueue(io, loadPolicy(file, io), onStep, saved?.(), { force, ...(view ? { view } : {}) });
@@ -124,7 +128,9 @@ export function createReader(appDir: string, env: NodeJS.ProcessEnv = process.en
      */
     force(view?: string[]): void { forceNext = true; forceView = view?.length ? view : undefined; },
     /** @req FR:reactor/github-connection/poll.view */
-    polling(): PollView { return poll.view(); },
+    polling(): PollView { ensure(); return poll.view(); },
+    /** True once the saved PR facts are read. */
+    restored(): boolean { return restored; },
     /** Told of each change of a learned CI run time. @req FR:reactor/github-connection/poll.runtime */
     onRuntime(fn: (c: RuntimeChange) => void): void { poll.onRuntime = fn; },
     /** The GitHub answers it keeps and the facts of the last read. @req FR:reactor/sweep-driver/memory */
@@ -139,7 +145,7 @@ export function createReader(appDir: string, env: NodeJS.ProcessEnv = process.en
      * Makes each repo not checked for the start interval due now. Answers how many.
      * @req FR:reactor/github-connection/poll.catchup
      */
-    catchUp(): number { return poll.catchUp(Date.now()); },
+    catchUp(): number { ensure(); return poll.catchUp(Date.now()); },
     /** The list of the last read with the saved actions now, or undefined when nothing was read yet. */
     relist(): QueueList | undefined {
       if (!state) return undefined;
@@ -153,6 +159,7 @@ export function createReader(appDir: string, env: NodeJS.ProcessEnv = process.en
     /** Reads one PR again. Answers the new list, or undefined when a full read began meanwhile or nothing was read yet. */
     async readOne(key: string): Promise<QueueList | undefined> {
       if (!state) return undefined;
+      ensure();
       const at = gen;
       const [repo = '', n = ''] = key.split('#');
       try {
@@ -199,12 +206,13 @@ export const pollFile = (env: NodeJS.ProcessEnv = process.env): string => env.RE
  * @req FR:reactor/github-connection/poll.due.quiet.keep
  * @req FR:reactor/queue-feed/NFR:perf.state
  */
-export function pollStore(env: NodeJS.ProcessEnv = process.env): { load(): PollSaved; loadState(): unknown; save(p: Pick<Poller, 'saved' | 'state'>): void } {
+export function pollStore(env: NodeJS.ProcessEnv = process.env): { load(): PollSaved; loadState(): unknown; save(p: Pick<Poller, 'saved' | 'state'> & { prsRev?(): number; prsText?(): string }): void } {
   const f = pollFile(env);
   let last = '';
   const sf = join(dirname(f), 'poll-state.json');
   const cf = join(dirname(f), 'poll-clock.json');
   let lastPrs = '';
+  let lastRev: number | undefined;
   let lastClock = '';
   /** Writes beside the file, then renames; true when it is in place. */
   const put = (file: string, text: string): boolean => {
@@ -215,9 +223,7 @@ export function pollStore(env: NodeJS.ProcessEnv = process.env): { load(): PollS
     /** The state of the last run: facts, repo times, quota. The clock file wins over an older single file. @req FR:reactor/github-connection/poll.start.state */
     loadState(): unknown {
       try {
-        const t = readFileSync(sf, 'utf8');
-        const x = JSON.parse(t) as Record<string, unknown>;
-        lastPrs = JSON.stringify(x.prs ?? []);
+        const x = JSON.parse(readFileSync(sf, 'utf8')) as Record<string, unknown>;
         try { const c = readFileSync(cf, 'utf8'); lastClock = c; return { ...x, ...(JSON.parse(c) as object) }; } catch { return x; }
       } catch { return undefined; }
     },
@@ -231,8 +237,12 @@ export function pollStore(env: NodeJS.ProcessEnv = process.env): { load(): PollS
     },
     save(p) {
       const { prs, ...clock } = p.state();
-      const prsText = JSON.stringify(prs);
-      if (prsText !== lastPrs && put(sf, `{"v":1,"prs":${prsText}}`)) lastPrs = prsText;
+      // The PRs are compared by a counter, not by text; a new start writes them once. @req FR:reactor/queue-feed/NFR:perf.compare.facts
+      const rev = p.prsRev?.();
+      if (rev === undefined || rev !== lastRev) {
+        const prsText = rev !== undefined && p.prsText ? p.prsText() : JSON.stringify(prs);
+        if (rev !== undefined || prsText !== lastPrs) { if (put(sf, `{"v":1,"prs":${prsText}}`)) { lastRev = rev; if (rev === undefined) lastPrs = prsText; } }
+      }
       const clockText = JSON.stringify(clock);
       if (clockText !== lastClock && put(cf, clockText)) lastClock = clockText;
       const text = JSON.stringify(p.saved());

@@ -211,6 +211,37 @@ export class Poller {
     }
   }
 
+  /** The text of each PR as saved, kept while the PR is unchanged. */
+  private readonly texts = new WeakMap<QueueFacts, { checks: unknown; key: string; text: string }>();
+  private memoed: object[] = [];
+  private rev = 0;
+
+  /** The saved text of each PR, serialized again only when its facts object, its checks list, or its entry changed: the reader replaces facts objects, and the one change in place is a new checks list. */
+  private memos(): { text: string }[] {
+    const out: { checks: unknown; key: string; text: string }[] = [];
+    for (const e of this.prs.values()) {
+      if (e.deferred) continue;
+      const key = `${e.repo}|${e.meta}|${e.ci}|${e.seenAt}|${e.checked}`;
+      let m = this.texts.get(e.facts);
+      if (!m || m.checks !== e.facts.checks || m.key !== key) { m = { checks: e.facts.checks, key, text: JSON.stringify({ repo: e.repo, meta: e.meta, ci: e.ci, facts: e.facts, seenAt: e.seenAt, checked: e.checked }) }; this.texts.set(e.facts, m); }
+      out.push(m);
+    }
+    return out;
+  }
+
+  /**
+   * A number that grows when a saved PR changed, so a read that changed none compares no text.
+   * @req FR:reactor/queue-feed/NFR:perf.compare.facts
+   */
+  prsRev(): number {
+    const now = this.memos();
+    if (now.length !== this.memoed.length || now.some((m, i) => m !== this.memoed[i])) { this.memoed = now; this.rev++; }
+    return this.rev;
+  }
+
+  /** The saved PRs as JSON, the same text as `JSON.stringify(state().prs)`. */
+  prsText(): string { return `[${this.memos().map((m) => m.text).join(',')}]`; }
+
   /** What to keep across a restart, apart from the learned times. @req FR:reactor/github-connection/poll.start.state */
   state(): PollState {
     return {

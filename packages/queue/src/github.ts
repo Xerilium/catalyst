@@ -89,6 +89,9 @@ const SPENT = 200;
 const cap = (t: string, n = CAP): string => (t.length > n ? t.slice(0, n) : t);
 /** Facts saved by an older run, cut to the same cap, so the first save after an upgrade is small. */
 export function trimFacts(f: QueueFacts): QueueFacts {
+  const fat = f.reviews.some((r) => (r.body?.length ?? 0) > CAP) || (f.threads ?? []).some((t) => (t.resolved || t.outdated) && (t.lastBody.length > SPENT || (t.comments ?? []).some((c) => c.body.length > SPENT)));
+  // Facts with nothing to cut stay the same object, so what is kept of them stays valid.
+  if (!fat) return f;
   return {
     ...f,
     reviews: f.reviews.map((r) => (r.body && r.body.length > CAP ? { ...r, body: cap(r.body) } : r)),
