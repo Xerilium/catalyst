@@ -45,6 +45,10 @@ import { createGovernor, parseLimits } from './governor';
 import { mockCloudSetup, mockDispatcher, mockRunner, mockSampler, mockWorktrees } from './mock';
 import { createRegistry, runsFile } from './registry';
 import { createBriefs } from '../briefs';
+import { createLaunch } from '../launch';
+import { createToriHost } from '../tori/host';
+import { setToriSource } from '../tori/rows';
+import { CATALYST_REPO } from '../chat/issue';
 import { agentChoice, briefModel } from '@xerilium/catalyst-queue/settings';
 import { adoptRun, prepareRuns, processStart, sameProcess } from './adopt';
 import { cliRunner, killTree, reapOrphans, sdkRunner } from './runner';
@@ -116,7 +120,9 @@ const AUTO_CHECK_MS = 60_000;
  * @req FR:reactor/sweep-driver/arc.seam
  */
 export function createHostDriver({ appDir, env = process.env, actions, store, log = noLog, metrics, kindOf }: { appDir: string; env?: NodeJS.ProcessEnv; actions: Actions; store: Store; log?: Log; /** Electron's process list, for the parts of Reactor. @req FR:reactor/sweep-driver/memory */ metrics?: () => AppMetric[]; /** Whether a renderer pid is the board window or the PR browser. */ kindOf?: (pid: number) => 'board' | 'pane' | undefined }): HostDriver {
-  const values = () => readValues(policyFile(env, appDir));
+  // The launch overrides of Tori and Auto-sweep sit over the saved settings for this launch. @req FR:reactor/tori/run.launch
+  const launch = createLaunch(env);
+  const values = () => launch.apply(readValues(policyFile(env, appDir)));
   const mock = env.REACTOR_MOCK_RUNNER === '1';
   const clock = realClock;
   const governor = createGovernor({ limits: () => parseLimits(values()) });
@@ -505,14 +511,26 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     log: (e, f) => write(e, f ?? {}),
   });
   const recheck = () => { preflight().catch((e: unknown) => log.write('driver.failure', { error: e instanceof Error ? e.message : String(e) })); };
+  // Tori supervises the sweep: the detector, the one-shot AI ask, and the actions of Reactor. @req FR:reactor/tori/run.sweep
+  const toriHost = createToriHost({
+    driver, values, put: (p) => { if (!putSettings) throw new Error('This version of Reactor cannot save settings.'); putSettings(p); },
+    ...(mock ? {} : { file: reactorPath('tori.json') }),
+    createIssue: async (repo, title, body) => { if (mock) return { url: 'mock' }; const r = await proc('gh', ['issue', 'create', '-R', repo || CATALYST_REPO, '--title', title, '--body', body], process.env); if (r.code !== 0) throw new Error(r.out.slice(0, 200)); return { url: r.out.trim() }; },
+    complete: async (prompt, model) => { if (mock) return '[]'; const r = await execTool('claude', ['-p', '--model', model, '--tools', '', '--permission-mode', 'default', prompt], { env: process.env, timeout: 120_000 }); return r.code === 0 ? r.out : ''; },
+    notify: (n) => driver.note({ key: n.key ?? 'tori', kind: 'status', text: n.text }),
+    log: (e, f) => write(e, f ?? {}),
+  });
+  setToriSource(() => toriHost.tori.fixing());
   return {
     driver,
     // One entry for each collection; the other settings keep one entry each. @req FR:reactor/sweep-driver/config.history.collection
-    settingsChanged: (c) => { const { notes, rest } = collectionNotes(c, collections, collectionNames); for (const n of notes) driver.note(n); for (const x of rest) driver.note(configNote(x)); },
+    settingsChanged: (c) => { launch.changed(c.map((x) => x.key)); const { notes, rest } = collectionNotes(c, collections, collectionNames); for (const n of notes) driver.note(n); for (const x of rest) driver.note(configNote(x)); },
     bindSettings: (put) => { putSettings = put; },
-    routes: both(createFollowupRoutes(followups, () => driver.poke()), both(chatRoutes, both(createCloudRoutes(cloud, registry, () => driver.poke(), setup), createDriverRoutes(driver, preflight, verify, { values, put: (p) => { if (!putSettings) throw new Error('This version of Reactor cannot save settings.'); putSettings(p); } }, signIn)))), preflight,
+    routes: both(toriHost.routes, both(createFollowupRoutes(followups, () => driver.poke()), both(chatRoutes, both(createCloudRoutes(cloud, registry, () => driver.poke(), setup), createDriverRoutes(driver, preflight, verify, { values, put: (p) => { if (!putSettings) throw new Error('This version of Reactor cannot save settings.'); putSettings(p); } }, signIn))))), preflight,
     start() {
       recheck();
+      // A launch that forces Auto-sweep on also clears a pause. @req FR:reactor/tori/run.launch
+      if (launch.autoOn() && driver.paused()) driver.resume();
       // The host checks the AI connection by itself at start when no proof holds. @req FR:reactor/sweep-driver/verify.auto
       if (placed.needed()) void verify().catch(() => undefined);
       checking = clock.every(recheck, CHECK_MS);
@@ -533,6 +551,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     },
     async stop() {
       await live.stop();
+      toriHost.stop();
       retry?.(); retry = undefined;
       checking?.(); checking = undefined;
       reading?.(); reading = undefined;

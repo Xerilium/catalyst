@@ -72,3 +72,15 @@ describe('a decision of Reactor is no question', () => {
     expect(r.get('https://github.com/o/r/pull/3')!.cta).toBeUndefined();
   });
 });
+
+// @req FR:reactor/sweep-driver/decision.cta.action
+describe('the action of a fix button', () => {
+  it('gives each fix a route the page calls, and none for a question', async () => {
+    const { ctaAction } = await import('../src/host/decisions');
+    expect(ctaAction('credential', 'o/r#7')).toMatchObject({ kind: 'sign-in', label: 'Sign in', route: { method: 'POST', path: '/api/driver/sign-in' }, link: 'settings:account' });
+    expect(ctaAction('old-catalyst', 'o/r#7')).toMatchObject({ kind: 'update-catalyst', route: { method: 'POST', path: '/api/catalyst/upgrade', body: { repo: 'o/r' } } });
+    expect(ctaAction('cloud-stopped', 'o/r#7')).toMatchObject({ kind: 'run-local', route: { method: 'PUT', path: '/api/actions/o/r/7', body: { kind: 'assist' } } });
+    expect(ctaAction('catalyst-build', 'o/r#7')).toMatchObject({ kind: 'fix-with-ai' });
+    expect(ctaAction('ai-question', 'o/r#7')).toBeUndefined();
+  });
+});

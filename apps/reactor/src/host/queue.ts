@@ -23,6 +23,7 @@ import { GitHubWriter } from '@xerilium/catalyst-queue/write';
 import { githubMeter } from './github-meter';
 import type { Action, PollView, QueueList, ReadStep, SavedActions } from '@xerilium/catalyst-queue/schema';
 import { withPending } from './intents';
+import { withTori } from './tori/rows';
 import { actionsFile, createActions, renameRetry, type Actions } from './actions';
 import { createAutopilot, type AutopilotApi } from './autopilot';
 import { createDispatcher, dispatchFile } from './dispatch';
@@ -87,7 +88,7 @@ export function createReader(appDir: string, env: NodeJS.ProcessEnv = process.en
   let state: ReadState | undefined;
   /** Counts the full reads that began, so a one-PR read that a full read overtook is not put in place. */
   let gen = 0;
-  const decorate = (list: QueueList): QueueList => withAcks(withPending(withSessions(list, readSessions(sessionsFile(env)), env.REACTOR_CHECKOUTS || policyList(appDir, env, 'queue.checkouts')[0] || ''), saved?.().pending), ackStore(env));
+  const decorate = (list: QueueList): QueueList => withTori(withAcks(withPending(withSessions(list, readSessions(sessionsFile(env)), env.REACTOR_CHECKOUTS || policyList(appDir, env, 'queue.checkouts')[0] || ''), saved?.().pending), ackStore(env)));
   return {
     async read(onStep?: (s: ReadStep) => void): Promise<QueueList> {
       const file = policyFile(env, appDir);

@@ -73,6 +73,9 @@ export const TYPE_NAME: Record<RowType, string> = {
 };
 
 /** The kinds of saved action. @req FR:reactor/actions/set.kinds */
+/** The contract of the button of a fix Reactor offers: call `route`, or open `link` in the page when the fix is page-only. @req FR:reactor/sweep-driver/decision.cta.action */
+export interface CtaAction { kind: 'sign-in' | 'update-catalyst' | 'fix-with-ai' | 'run-local' | 'open-pr' | 'start-auto-sweep' | 'open-settings' | 'open-monitoring'; label: string; route?: { method: 'POST' | 'PUT'; path: string; body?: Record<string, unknown> }; link?: 'settings:account' | 'settings' | 'monitoring' | 'pr' }
+
 export const ACTION_KINDS = ['done', 'review', 'snooze', 'approve', 'ready', 'request-changes', 'pin', 'autopilot', 'sweep', 'live', 'refresh', 'blocker', 'priority', 'stretch', 'assist', 'assign-me', 'hand-off', 'assign-back', 're-request-review'] as const;
 export type ActionKind = (typeof ACTION_KINDS)[number];
 /** The kinds that set a label on the PR, one click to add and one to remove. @req FR:reactor/actions/label */
@@ -197,6 +200,8 @@ export interface PrReport {
   verdict?: string; why?: string; items?: string[]; context?: string; problem?: string; proposal?: string; ask?: string;
   /** The button of a fix that Reactor offers, such as Sign in: no question. @req FR:reactor/sweep-driver/decision.cta */
   cta?: string;
+  /** What the button of `cta` does: a host route to call, or a page link. @req FR:reactor/sweep-driver/decision.cta.action */
+  ctaAction?: CtaAction;
   /** The structured question of the AI that the row answers. @req FR:reactor/decisions/panel.where */
   question?: import('./question').QuestionSet;
   steps?: string[]; server?: string; eta?: string; holder?: string;
@@ -297,12 +302,12 @@ export interface RowDetail {
   updatedAt?: string; wipAt?: string;
   /** When the head commit was made, and whether the PR has the WIP label now. @req FR:reactor/queue/rows.fields.wip */
   headAt?: string; wip?: boolean;
+  /** Tori, the healer of Reactor, works on this PR: what she does now. @req FR:reactor/sweep-driver/gauge.popover.tori */
+  tori?: { state: 'fixing' | 'watching'; since: string; what: string };
   /** The PR this one is stacked on, as `owner/repo#n`: merging that PR unblocks this one. @req FR:reactor/focus/order.score.unblock */
   stackedOn?: string;
   /** True on a pinned row, which shows only in Pinned; the group it came from, and when it was pinned. @req FR:reactor/queue/groups.pinned */
   pinned?: boolean; pinnedFrom?: GroupId; pinnedAt?: string;
-  /** Tori, the healer of Reactor, works on this PR: what she does now. @req FR:reactor/sweep-driver/gauge.popover.tori */
-  tori?: { state: 'fixing' | 'watching'; since: string; what: string };
   /** Why a list rule would hide this pinned PR; the row shows in Pinned anyway. @req FR:reactor/queue/groups.pinned.always */
   pinnedHidden?: 'hidden' | 'snoozed' | 'excluded';
   /** The state of CI. @req FR:reactor/sweep-driver/queue.totals.idle */
@@ -364,6 +369,8 @@ export interface RowDetail {
   context?: string; problem?: string; proposal?: string; ask?: string;
   /** The button of a fix that Reactor offers, such as Sign in: no question. @req FR:reactor/sweep-driver/decision.cta */
   cta?: string;
+  /** What the button of `cta` does: a host route to call, or a page link. @req FR:reactor/sweep-driver/decision.cta.action */
+  ctaAction?: CtaAction;
   /** The structured question of the AI, shown as a panel. @req FR:reactor/decisions/panel.where */
   question?: import('./question').QuestionSet;
   steps?: string[]; server?: string; /** The state of the dev server of a live test. @req FR:reactor/board-page/open.rows.extras.server.state */ serverState?: 'starting' | 'running' | 'queued' | 'blocked'; /** When the server began to start, ISO. @req FR:reactor/sweep-driver/live.started */ serverStartedAt?: string; /** The fix or comment of the owner was handled. @req FR:reactor/sweep-driver/live.ack */ ack?: { at: string; text: string }; /** Why no server runs, in plain words. @req FR:reactor/queue/groups.live.active */ serverNote?: string; /** The PR body has no test plan. @req FR:reactor/queue/groups.live.plan */ noTestPlan?: boolean; holder?: string; eta?: string;

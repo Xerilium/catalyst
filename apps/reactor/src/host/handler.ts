@@ -140,7 +140,7 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, store
   if (path.startsWith('/api/focus') && await handleFocus(req, res, path)) return true;
   // The driver routes sit behind the origin check above. @req FR:reactor/sweep-driver/registry.private
   if (extras.setup && path.startsWith('/api/setup') && await extras.setup.handle(req, res, path)) return true;
-  if (extras.driver && (path.startsWith('/api/driver') || path.startsWith('/api/decisions') || path.startsWith('/api/runs') || path.startsWith('/api/cloud') || path.startsWith('/api/chat')) && await extras.driver.handle(req, res, path)) return true;
+  if (extras.driver && (path.startsWith('/api/driver') || path.startsWith('/api/decisions') || path.startsWith('/api/runs') || path.startsWith('/api/cloud') || path.startsWith('/api/chat') || path.startsWith('/api/tori')) && await extras.driver.handle(req, res, path)) return true;
 
   if (path === '/api/queue') {
     if (method !== 'GET') { json(res, 405, { message: 'Method not allowed.' }); return true; }

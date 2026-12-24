@@ -6,6 +6,7 @@
 import { readFileSync } from 'node:fs';
 import type { PrReport } from '@xerilium/catalyst-queue/schema';
 import { actionSet, questionFromProse, type Answer, type QuestionSet } from '@xerilium/catalyst-queue/question';
+import type { CtaAction } from '@xerilium/catalyst-queue/schema';
 import { writeAtomic } from './actions';
 import { reactorPath } from './userdir';
 
@@ -14,6 +15,19 @@ export type DecisionKind = (typeof DECISION_KINDS)[number];
 
 /** The button of each fix that Reactor offers: these are actions, not questions. @req FR:reactor/sweep-driver/decision.cta */
 const CTA: Partial<Record<DecisionKind, string>> = { credential: 'Sign in', 'old-catalyst': 'Update Catalyst', 'catalyst-build': 'Fix the build', 'wrong-catalyst': 'Fix the command', 'cloud-stopped': 'Run on this Mac', 'stray-comment': 'Post the result', 'no-live-test': 'Skip the live test' };
+
+/** What each button does: the route the page calls, with the PR in the path. @req FR:reactor/sweep-driver/decision.cta.action */
+export function ctaAction(kind: DecisionKind, key: string): CtaAction | undefined {
+  const label = CTA[kind];
+  if (!label) return undefined;
+  const i = key.indexOf('#');
+  const repo = key.slice(0, i);
+  const path = `/api/actions/${repo}/${key.slice(i + 1)}`;
+  if (kind === 'credential') return { kind: 'sign-in', label, route: { method: 'POST', path: '/api/driver/sign-in' }, link: 'settings:account' };
+  if (kind === 'old-catalyst') return { kind: 'update-catalyst', label, route: { method: 'POST', path: '/api/catalyst/upgrade', body: { repo } } };
+  if (kind === 'cloud-stopped') return { kind: 'run-local', label, route: { method: 'PUT', path, body: { kind: 'assist' } } };
+  return { kind: 'fix-with-ai', label, route: { method: 'PUT', path, body: { kind: 'assist' } } };
+}
 
 export interface Decision {
   key: string;
@@ -110,7 +124,7 @@ export function createDecisions({ file, now = () => new Date() }: { file?: strin
     takeLegacy() { const out = legacy.splice(0); if (out.length) save(); return out; },
     reports() {
       const out = new Map<string, PrReport>();
-      for (const d of items.values()) if (!d.answered) out.set(`https://github.com/${lc(d.key.slice(0, d.key.indexOf('#')))}/pull/${d.key.slice(d.key.indexOf('#') + 1)}`, { owner: 'me', state: 'escalated', verdict: 'escalate', group: 'decision', decisionKind: d.kind, ask: d.ask, problem: d.problem, proposal: d.proposal, tag: d.tag, ...(d.kind === 'ai-question' ? (d.set ? { question: d.set } : {}) : { cta: CTA[d.kind] ?? d.tag }), pinned: true });
+      for (const d of items.values()) if (!d.answered) out.set(`https://github.com/${lc(d.key.slice(0, d.key.indexOf('#')))}/pull/${d.key.slice(d.key.indexOf('#') + 1)}`, { owner: 'me', state: 'escalated', verdict: 'escalate', group: 'decision', decisionKind: d.kind, ask: d.ask, problem: d.problem, proposal: d.proposal, tag: d.tag, ...(d.kind === 'ai-question' ? (d.set ? { question: d.set } : {}) : { cta: CTA[d.kind] ?? d.tag, ...(ctaAction(d.kind, d.key) ? { ctaAction: ctaAction(d.kind, d.key)! } : {}) }), pinned: true });
       return out;
     },
   };
