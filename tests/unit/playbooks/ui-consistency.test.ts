@@ -10,7 +10,7 @@ const read = (p: string): string => fs.readFileSync(path.join(RES, p), 'utf-8');
 const ACTION = 'playbooks/actions/ui-consistency.md';
 
 describe('ui-consistency action', () => {
-  // @req FR:workflow.ui
+  // @req FR:feature-workflow/workflow.ui
   it('exists, with a build mode, a review mode, and the ui check rules', () => {
     const action = read(ACTION);
     expect(action).toContain('`mode`');
@@ -19,7 +19,7 @@ describe('ui-consistency action', () => {
     expect(action).toContain('catalyst check --rules "ui.*"');
   });
 
-  // @req FR:workflow.ui.timing
+  // @req FR:feature-workflow/workflow.ui.timing
   it('runs in feature code before writing UI and in feature complete before the pull request', () => {
     expect(read('playbooks/actions/feature-code.md')).toContain('ui-consistency.md');
     expect(read('playbooks/actions/feature-complete.md')).toContain('ui-consistency.md');

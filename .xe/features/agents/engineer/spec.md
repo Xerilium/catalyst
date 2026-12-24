@@ -8,6 +8,7 @@ dependencies:
   - agents/creative-director
   - agents/product-manager
   - ai-plugin
+  - cli-check
   - context-storage
   - engineering-context
   - feature-context

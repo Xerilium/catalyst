@@ -7,6 +7,7 @@ dependencies:
   - agents/content-strategist
   - agents/product-manager
   - ai-plugin
+  - config-settings
   - context-storage
   - feature-context
 ---
