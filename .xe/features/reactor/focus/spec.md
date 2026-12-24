@@ -261,12 +261,18 @@ Project Maintainer needs to see how far along they are and how long it takes, so
   - **FR:progress.line.live** (P2): Page MUST update the line as cards are added, done, skipped, or snoozed
 - **FR:progress.bar** (P2): Page MUST show a progress bar with the same values as text for a screen reader
 - **FR:progress.next** (P2): Page MUST list the next cards under `Up next (n)`, collapsed until the owner opens it
-- **FR:progress.summary** (P1): Page MUST show a summary at the end of the queue with the counts done, skipped, and snoozed
-  - **FR:progress.summary.time** (P1): The summary MUST show the time spent and the time saved
-  - **FR:progress.summary.saved** (P2): Time saved MUST be the effort of the done cards minus the time spent, to a floor of zero
+- **FR:progress.summary** (P1): Page MUST show a report of named PRs at the end of the queue
+  - **FR:progress.summary.title** (P1): The heading MUST read `Done for now`, `Your queue is clear`, or `Nothing moved this time`, by what happened
+  - **FR:progress.summary.line** (P1): The status line MUST show the counts above zero and the active time in Focus
+  - **FR:progress.summary.time** (P1): The active time MUST count only while the view shows and the owner acted in the last 2 minutes
+  - **FR:progress.summary.moved** (P1): Section `Moved forward` MUST list each PR with the action Reactor sent
+  - **FR:progress.summary.later** (P1): Section `For later` MUST list the snoozed PRs with their return time, then the skipped PRs
+  - **FR:progress.summary.waiting** (P1): Section `Still waiting on you` MUST list up to 3 PRs that wait, with the reason
+  - **FR:progress.summary.empty** (P2): A section with no PRs MUST NOT show
+  - **FR:progress.summary.primary** (P1): The main button MUST open the next PR when one waits, else `Go again` when skips exist, else `Back to the list`
   - **FR:progress.summary.again** (P2): The summary MUST offer `Go again`, which rebuilds the queue with the skipped cards first
   - **FR:progress.summary.back** (P2): The summary MUST offer `Back to the list`
-  - **FR:progress.summary.moved** (P3): The summary MUST name the repos and milestones the walkthrough moved forward
+  - **FR:progress.summary.plain** (P2): The summary MUST NOT show a time saved or an emoji
 
 ### FR:batch: Fit a walkthrough to my time
 

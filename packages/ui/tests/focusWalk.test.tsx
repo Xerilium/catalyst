@@ -215,21 +215,16 @@ describe('time fit', () => {
     expect(screen.getByTestId('focus-scope')).toHaveValue('quick');
   });
   // @req FR:reactor/focus/progress.summary
-  it('ends with a summary of done, skipped, snoozed, and time', async () => {
+  it('ends with a report that offers the way back to the list', async () => {
     const { user } = await start();
     await user.keyboard('s');
     await user.keyboard('l');
     await user.keyboard('{Enter}');
-    await user.keyboard('{Enter}');
     const box = screen.getByTestId('focus-summary');
-    expect(within(box).getByText('1 PR done')).toBeInTheDocument();
-    expect(within(box).getByText('1 PR skipped')).toBeInTheDocument();
-    expect(within(box).getByText('1 PR snoozed')).toBeInTheDocument();
-    expect(within(box).getByText(/min spent/)).toBeInTheDocument();
-    // @req FR:reactor/focus/progress.summary.saved
-    expect(within(box).getByText(/min saved/)).toBeInTheDocument();
+    expect(within(box).getByRole('heading', { level: 1 })).toBeInTheDocument();
+    expect(within(box).getByTestId('focus-sum-line')).toHaveTextContent(/in Focus/);
     // @req FR:reactor/focus/progress.summary.back
-    expect(within(box).getByRole('button', { name: 'Back to the list' })).toBeInTheDocument();
+    expect(within(box).getByRole('button', { name: /Back to the list/ })).toBeInTheDocument();
   });
   // @req FR:reactor/focus/batch.box.over
   it('offers more time when the box ends and cards remain', async () => {

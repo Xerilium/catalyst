@@ -27,7 +27,7 @@ describe('skipping the last card', () => {
     for (let i = 0; i < 3; i++) await user.click(screen.getByTestId('focus-skip'));
     expect(screen.getByTestId('focus-summary')).toBeInTheDocument();
     expect(screen.queryByTestId('focus-card')).toBeNull();
-    expect(screen.getByTestId('focus-summary')).toHaveTextContent('3 PRs skipped');
+    expect(screen.getByTestId('focus-summary')).toHaveTextContent('3 for later');
   });
 });
 

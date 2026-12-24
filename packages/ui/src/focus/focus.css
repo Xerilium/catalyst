@@ -77,7 +77,9 @@
 .rx-fo-q .rx-iv-f > [data-testid=focus-overflow], .rx-fo-acts > [data-testid=focus-overflow], .rx-fo-q .rx-iv-f [data-testid=focus-overflow] { min-width: 40px; padding-inline: 0; }
 .rx-fo-q .rx-iv-back { margin-inline-start: auto; }
 .rx-fo-q > .rx-fo-acts { margin-block-start: 24px; }
+.rx-fo-sum kbd { margin-inline-start: 8px; opacity: 0; font-family: var(--gen-type-family); font-size: 11px; transition: opacity 120ms; }
 .rx-fo-card kbd { margin-inline-start: 8px; opacity: 0; font-family: var(--gen-type-family); font-size: 11px; transition: opacity 120ms; }
+.rx-fo-sum:hover kbd, .rx-fo-sum button:focus-visible kbd { opacity: .7; }
 .rx-fo-card:hover kbd, .rx-fo-card button:focus-visible kbd { opacity: .7; }
 /* The presence of the agent is one quiet row, never a fourth action. @req FR:reactor/focus/layout.agent */
 .rx-fo-agent { margin-block-start: 24px; min-width: 0; font-size: 13px; line-height: 20px; font-weight: 500; color: var(--gen-color-text-secondary); }
@@ -87,10 +89,35 @@
 .rx-fsl { display: block; color: var(--gen-color-text-secondary); font-size: var(--gen-type-caption1-size); }
 .rx-fmi { display: flex; flex-direction: column; }
 .rx-fo-held { margin-block-end: 16px; }
-.rx-fo-sum, .rx-fo-empty { padding-block: 48px 0; }
-.rx-fo-sum h3, .rx-fo-empty h3 { margin: 0 0 12px; font-size: 22px; line-height: 28px; font-weight: 600; }
-.rx-fo-sum ul { margin: 0 0 24px; padding: 0; list-style: none; color: var(--gen-color-text-secondary); font-size: 14px; line-height: 20px; }
+@keyframes rx-fo-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.rx-fo-empty { padding-block: 48px 0; }
+.rx-fo-empty h3 { margin: 0 0 12px; font-size: 22px; line-height: 28px; font-weight: 600; }
+.rx-fo-sum { padding-block: 40px 0; display: flex; flex-direction: column; min-width: 0; animation: rx-fo-in 220ms ease-out; }
+.rx-fo-mark { display: inline-flex; align-items: center; justify-content: center; align-self: flex-start; width: 40px; height: 40px; margin-block-end: 16px; border-radius: 50%; border: 2px solid var(--gen-color-brand-50); background: color-mix(in srgb, var(--gen-color-brand-50) 10%, transparent); color: var(--gen-color-brand-50); }
+.rx-fo-mark svg { width: 20px; height: 20px; }
+.rx-fo-mark-full { background: var(--gen-color-brand-50); color: var(--gen-color-text-on-brand); }
+.rx-fo-sh1:focus, .rx-fo-sh1:focus-visible { outline: none; box-shadow: none; }
+.rx-fo-sh1 { margin: 0 0 8px; font-size: 30px; line-height: 36px; font-weight: 650; letter-spacing: -.015em; outline: none; }
+.rx-fo-sline { margin: 0 0 32px; font-size: 14px; line-height: 20px; color: var(--gen-color-text-secondary); font-variant-numeric: tabular-nums; }
+.rx-fo-ss { margin: 0 0 24px; min-width: 0; }
+.rx-fo-sh { display: flex; gap: 8px; align-items: baseline; margin: 0 0 8px; font-size: 13px; line-height: 20px; font-weight: 600; color: var(--gen-color-text-secondary); }
+.rx-fo-sh span { font-weight: 400; color: var(--gen-color-text-secondary); opacity: .75; }
+.rx-fo-sdn { margin: -4px 0 8px; font-size: 12px; line-height: 16px; color: var(--gen-color-text-secondary); }
+.rx-fo-sl { list-style: none; margin: 0; padding: 4px 0; border: 1px solid color-mix(in srgb, var(--gen-color-surface-stroke) 60%, transparent); border-radius: 16px; background: var(--gen-color-surface-raised); }
+.rx-fo-sr { display: flex; align-items: flex-start; gap: 12px; min-height: 56px; padding: 10px 16px; box-sizing: border-box; }
+.rx-fo-sr + .rx-fo-sr { border-top: 1px solid color-mix(in srgb, var(--gen-color-surface-stroke) 60%, transparent); }
+.rx-fo-si { flex: none; width: 16px; height: 16px; margin-top: 2px; border-radius: 50%; box-sizing: border-box; }
+.rx-fo-si-check { border: 2px solid var(--gen-color-status-success-fg); background: color-mix(in srgb, var(--gen-color-brand-50) 18%, transparent); }
+.rx-fo-si-moon, .rx-fo-si-skip { border: 2px solid var(--gen-color-text-secondary); opacity: .7; }
+.rx-fo-si-skip { border-style: dashed; }
+.rx-fo-si-dot { width: 8px; height: 8px; margin: 6px 4px 0; background: var(--gen-color-brand-50); }
+.rx-fo-st { display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; }
+.rx-fo-sn { font-size: 14px; line-height: 20px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rx-fo-sd { font-size: 12px; line-height: 16px; color: var(--gen-color-text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rx-fo-so { flex: none; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--gen-color-text-secondary); white-space: nowrap; padding-top: 2px; }
 .rx-keys dl { margin: 0; }
 @media (prefers-reduced-motion: reduce) { .rx-fo-card *, .rx-fo-q * { transition: none !important; animation: none !important; } .rx-page[data-focusing] .rx-rail { transition: none; } }
-@media (forced-colors: active) { .rx-fo-q .rx-dq-opt[data-on] { border: 2px solid Highlight; box-shadow: none; } .rx-fo-q .rx-dq-opt input:checked { forced-color-adjust: none; background: Highlight; border-color: Highlight; } }
+@media (prefers-reduced-motion: reduce) { .rx-fo-sum { animation: none; } }
+@media (forced-colors: active) { .rx-fo-sl { border-color: CanvasText; } .rx-fo-mark { border-color: Highlight; color: Highlight; } .rx-fo-q .rx-dq-opt[data-on] { border: 2px solid Highlight; box-shadow: none; } .rx-fo-q .rx-dq-opt input:checked { forced-color-adjust: none; background: Highlight; border-color: Highlight; } }
 [data-testid=focus-overflow] svg { width: 20px; height: 20px; }
+.rx-fo-held { margin-block-end: 16px; }
