@@ -1,7 +1,8 @@
 /**
  * The PR context: one PR comment that Reactor edits in place, with a local cache. It carries what a run learned to the next run of the PR.
  */
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { writeTextAtomic } from '../atomic';
 import { dirname, join } from 'node:path';
 import type { GitHubWriter } from '@xerilium/catalyst-queue/write';
 import { reactorPath } from '../userdir';
@@ -139,7 +140,7 @@ export function partsOf(key: string): { owner: string; repo: string; n: number }
  */
 export function createContextStore({
   writer, dir = () => reactorPath('context'),
-  read = (f: string) => (existsSync(f) ? readFileSync(f, 'utf8') : undefined), write = (f: string, text: string) => { mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, text, { mode: 0o600 }); }, remove = (f: string) => rmSync(f, { force: true }), list = (d: string) => { try { return readdirSync(d); } catch { return []; } },
+  read = (f: string) => (existsSync(f) ? readFileSync(f, 'utf8') : undefined), write = (f: string, text: string) => { writeTextAtomic(f, text); }, remove = (f: string) => rmSync(f, { force: true }), list = (d: string) => { try { return readdirSync(d); } catch { return []; } },
 }: {
   writer: () => Promise<CommentIo>;
   dir?: () => string;

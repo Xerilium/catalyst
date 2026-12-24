@@ -1,6 +1,7 @@
 /**
  * Claude sessions matched to PRs. An agent or the owner writes the list; the host never reads session stores.
  */
+import { readJsonFile } from './atomic';
 import { readFileSync } from 'node:fs';
 import { join, sep } from 'node:path';
 import type { QueueList } from '@xerilium/catalyst-queue/schema';
@@ -18,7 +19,7 @@ export const sessionsFile = (env: NodeJS.ProcessEnv = process.env): string => en
  */
 export function readSessions(file: string): SessionRecord[] {
   let x: unknown;
-  try { x = JSON.parse(readFileSync(file, 'utf8')); } catch { return []; }
+  try { x = readJsonFile(file); } catch { return []; }
   if (!Array.isArray(x)) return [];
   return x.flatMap((e): SessionRecord[] => {
     const o = e && typeof e === 'object' ? (e as Record<string, unknown>) : {};

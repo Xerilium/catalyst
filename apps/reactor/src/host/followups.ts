@@ -8,6 +8,7 @@
  * @req FR:reactor/followups/own
  * @req FR:reactor/followups/track
  */
+import { readJsonFile } from './atomic';
 import { existsSync, readFileSync } from 'node:fs';
 import { AUTO_PER_HOUR, FOLLOWUP_KINDS, autoSafe, followupId, followupMarker, followupsAuto, parseFollowupLines, repoAllowed, repoOf, sameCause, type Followup, type FollowupKind } from '@xerilium/catalyst-queue/followups';
 import { prLabel } from '@xerilium/catalyst-queue/settings';
@@ -134,7 +135,7 @@ export function createFollowups(d: FollowupDeps): Followups {
   const load = () => {
     try {
       if (!existsSync(file)) return;
-      const j = JSON.parse(readFileSync(file, 'utf8')) as { items?: unknown };
+      const j = readJsonFile(file) as { items?: unknown };
       for (const x of Array.isArray(j.items) ? j.items : []) {
         const f = x as Followup;
         if (f && typeof f.id === 'string' && typeof f.repo === 'string' && (FOLLOWUP_KINDS as readonly string[]).includes(f.kind) && typeof f.title === 'string' && Array.isArray(f.sources)) items.push({ ...f, brief: typeof f.brief === 'string' ? f.brief : '' });

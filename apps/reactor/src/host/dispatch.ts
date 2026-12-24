@@ -1,6 +1,7 @@
 /**
  * The agent dispatcher: records each step an agent is to do. It starts no agent.
  */
+import { readJsonFile } from './atomic';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -53,7 +54,7 @@ const isRequest = (x: unknown): x is DispatchRequest => {
  */
 export function createDispatcher({ file, now = () => new Date(), id = randomUUID }: { file: string; now?: () => Date; id?: () => string }): AgentDispatcher {
   const load = (): DispatchRequest[] => {
-    try { const x: unknown = JSON.parse(readFileSync(file, 'utf8')); return Array.isArray((x as { requests?: unknown })?.requests) ? (x as { requests: unknown[] }).requests.filter(isRequest) : []; } catch { return []; }
+    try { const x: unknown = readJsonFile(file); return Array.isArray((x as { requests?: unknown })?.requests) ? (x as { requests: unknown[] }).requests.filter(isRequest) : []; } catch { return []; }
   };
   const save = (requests: DispatchRequest[]) => {
     const open = requests.filter((r) => OPEN.has(r.status));

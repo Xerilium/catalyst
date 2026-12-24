@@ -3,6 +3,7 @@
  * The first kind is a repo whose `catalyst` command is not the Catalyst package: the owner's Assist ack runs an AI session that replaces it.
  * @req FR:reactor/sweep-driver/decision
  */
+import { readJsonFile } from './atomic';
 import { readFileSync } from 'node:fs';
 import type { PrReport } from '@xerilium/catalyst-queue/schema';
 import { actionSet, questionFromProse, type Answer, type QuestionSet } from '@xerilium/catalyst-queue/question';
@@ -95,7 +96,7 @@ export function createDecisions({ file, now = () => new Date() }: { file?: strin
   const legacy: Decision[] = [];
   if (file) {
     try {
-      const x = JSON.parse(readFileSync(file, 'utf8')) as { decisions?: Decision[] };
+      const x = readJsonFile(file) as { decisions?: Decision[] };
       for (const d of x.decisions ?? []) {
         if (!d || typeof d.key !== 'string') continue;
         if ((d.kind as string) === 'rebase-conflict') legacy.push(d);

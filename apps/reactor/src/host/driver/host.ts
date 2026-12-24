@@ -1,6 +1,7 @@
 /**
  * Builds the sweep driver for a host: the real edges, or the scripted ones when `REACTOR_MOCK_RUNNER=1`. `REACTOR_MOCK_USAGE=real` reads the real process list with the scripted runner.
  */
+import { setStateLog } from '../atomic';
 import { copyFileSync, existsSync, readFileSync } from 'node:fs';
 import { approxMB, createMemory, type AppMetric } from './memory';
 import { readFootprint } from './footprint';
@@ -128,6 +129,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
   const governor = createGovernor({ limits: () => parseLimits(values()) });
   const registry = createRegistry({ file: mock ? reactorPath('mock', 'runs.json') : runsFile(env) });
   const write = (e: string, f: Record<string, unknown>) => log.write(e, f);
+  setStateLog(write);
   // With no checkouts folder set, each run takes its worktree from a cache clone. @req FR:reactor/sweep-driver/run.worktree.checkouts
   const checkouts = () => env.REACTOR_CHECKOUTS || values()['queue.checkouts']?.split(',')[0]?.trim() || '';
   // Each run works in its own worktree under the fixed root. @req FR:reactor/sweep-driver/run.worktree

@@ -1,3 +1,4 @@
+import { readJsonFile } from '../atomic';
 import { targetedTask } from '@xerilium/catalyst-queue/valid';
 /**
  * Auto-sweep: the background sweeps, a full accounting that uses no AI until a programmatic check shows an action is required.
@@ -128,7 +129,7 @@ export function createScheduler(d: SchedulerDeps): Scheduler {
   const lc = (k: string) => k.toLowerCase();
   // The run that last handled each PR, kept across restarts. @req FR:reactor/sweep-driver/auto.handled.keep
   const handled = new Map<string, HandledMark>();
-  if (d.file) { try { const x = JSON.parse(readFileSync(d.file, 'utf8')) as { handled?: Record<string, HandledMark> }; for (const [k, m] of Object.entries(x.handled ?? {})) if (typeof m?.end === 'number') handled.set(k, m); } catch { /* none yet */ } }
+  if (d.file) { try { const x = readJsonFile(d.file) as { handled?: Record<string, HandledMark> }; for (const [k, m] of Object.entries(x.handled ?? {})) if (typeof m?.end === 'number') handled.set(k, m); } catch { /* none yet */ } }
   let dirty = false;
   const keep = () => { if (!dirty || !d.file) return; dirty = false; trim(handled, MAX_HANDLED); try { writeAtomic(d.file, { v: 1, handled: Object.fromEntries(handled) }); } catch (e) { d.log('driver.failure', { error: e instanceof Error ? e.message : String(e) }); } };
   /** What each PR showed when the sweep last looked at it, so the end of a run can tell whether the run changed anything. @req FR:reactor/sweep-driver/auto.noop */

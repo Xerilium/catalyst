@@ -1,6 +1,7 @@
 /**
  * The banners an owner or an agent writes to a file, read on each request.
  */
+import { readJsonFile } from './atomic';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Banner } from '@xerilium/catalyst-queue/schema';
@@ -22,7 +23,7 @@ const strings = (v: unknown): string[] | undefined => (Array.isArray(v) ? v.filt
  */
 export function readBanners(file: string): Banner[] {
   let x: unknown;
-  try { x = JSON.parse(readFileSync(file, 'utf8')); } catch { return []; }
+  try { x = readJsonFile(file); } catch { return []; }
   if (!Array.isArray(x)) return [];
   return x.flatMap((e): Banner[] => {
     if (!e || typeof e !== 'object') return [];

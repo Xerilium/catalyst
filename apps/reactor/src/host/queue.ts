@@ -25,7 +25,8 @@ import { githubMeter } from './github-meter';
 import type { Action, PollView, QueueList, ReadStep, SavedActions } from '@xerilium/catalyst-queue/schema';
 import { withPending } from './intents';
 import { withTori } from './tori/rows';
-import { actionsFile, createActions, renameRetry, type Actions } from './actions';
+import { actionsFile, createActions, type Actions } from './actions';
+import { readJsonFile, writeJsonAtomic, writeTextAtomic } from './atomic';
 import { createAutopilot, type AutopilotApi } from './autopilot';
 import { createDispatcher, dispatchFile } from './dispatch';
 import { ACTION_WORD } from '@xerilium/catalyst-queue/strings';
@@ -217,8 +218,7 @@ export function pollStore(env: NodeJS.ProcessEnv = process.env): { load(): PollS
   let lastClock = '';
   /** Writes beside the file, then renames; true when it is in place. */
   const put = (file: string, text: string): boolean => {
-    const tmp = `${file}.${process.pid}.tmp`;
-    try { mkdirSync(dirname(file), { recursive: true }); writeFileSync(tmp, text, { mode: 0o600 }); renameRetry(tmp, file); return true; } catch { rmSync(tmp, { force: true }); return false; }
+    try { writeTextAtomic(file, text); return true; } catch { return false; }
   };
   return {
     /** The state of the last run: facts, repo times, quota. The clock file wins over an older single file. @req FR:reactor/github-connection/poll.start.state */
@@ -315,13 +315,7 @@ export function diskCache(env: NodeJS.ProcessEnv = process.env): { seed?: QueueL
   return {
     ...(seed ? { seed } : {}),
     save(list) {
-      mkdirSync(dirname(f), { recursive: true });
-      // Write beside the file, then rename: a crash leaves the old file or the new one, never a part.
-      const tmp = `${f}.${process.pid}.tmp`;
-      try {
-        writeFileSync(tmp, JSON.stringify({ ...list, shape: CACHE_SHAPE }), { mode: 0o600 });
-        renameRetry(tmp, f);
-      } catch (e) { rmSync(tmp, { force: true }); throw e; }
+      writeJsonAtomic(f, { ...list, shape: CACHE_SHAPE });
     },
   };
 }

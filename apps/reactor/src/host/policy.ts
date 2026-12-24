@@ -6,7 +6,8 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { loadPolicy, repoList, searchRepos } from '@xerilium/catalyst-queue/read';
 import { agentValueProblem, isSettingKey, SETTING_KEYS } from '@xerilium/catalyst-queue/settings';
-import { ActionError, renameRetry } from './actions';
+import { ActionError } from './actions';
+import { writeJsonAtomic } from './atomic';
 import { plainError } from './plain';
 import { policyFile } from './queue';
 import { userPolicyFile } from './userdir';
@@ -84,8 +85,7 @@ export function createPolicy({ appDir, env, store, home = homedir(), fetch: fetc
       for (const [k] of entries) if (LEGACY[k] && LEGACY[k] in next) delete next[LEGACY[k]!];
       mkdirSync(dirname(f), { recursive: true });
       // Write beside the file, then rename: a crash leaves the old file or the new one, never a part.
-      const tmp = `${f}.${process.pid}.tmp`;
-      try { writeFileSync(tmp, `${JSON.stringify(next, null, 2)}\n`); renameRetry(tmp, f); } catch (e) { rmSync(tmp, { force: true }); throw e; }
+      writeJsonAtomic(f, next, { pretty: true, mode: 0o644 });
       // Each setting the save changed goes to History. @req FR:reactor/sweep-driver/config.history
       const was = (k: string) => { const v = json[k] ?? json[LEGACY[k] ?? '']; return typeof v === 'string' ? v : ''; };
       const diff = entries.flatMap(([k, v]) => (was(k) === v ? [] : [{ key: k, from: was(k), to: v as string }]));

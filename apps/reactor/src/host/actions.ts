@@ -1,7 +1,8 @@
 /**
  * The owner's actions: each one acts when it is picked. Plain GitHub steps run here, agent steps are recorded, and the rest is saved.
  */
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
+import { readJsonFile, renameRetry, writeJsonAtomic } from './atomic';
 import { dirname, join } from 'node:path';
 import type { Log } from './log';
 import { ACTION_KINDS, DISPATCH_KINDS, FLAG_KINDS, type ActResult, type DispatchKind, type FlagKind, type PrAction, type PrSavedComment, type SavedActions } from '@xerilium/catalyst-queue/schema';
@@ -57,27 +58,10 @@ export function stateFile(env: NodeJS.ProcessEnv = process.env): string {
 
 /** Writes beside the file, then renames: a crash leaves the old file or the new one. */
 /** Waits without a timer, for the short retry of a rename. */
-const pause = (ms: number) => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); };
+export { renameRetry };
 
-/**
- * Renames over a file, and tries again up to 5 times when another program holds it, as an indexer or a virus scan can on Windows.
- * @req FR:reactor/queue-feed/fresh.userdir.atomic
- */
-export function renameRetry(from: string, to: string, rename: (a: string, b: string) => void = renameSync, wait: (ms: number) => void = pause): void {
-  for (let i = 0; ; i++) {
-    try { rename(from, to); return; } catch (e) {
-      const code = (e as NodeJS.ErrnoException).code;
-      if (i >= 5 || !(code === 'EPERM' || code === 'EBUSY' || code === 'EACCES')) throw e;
-      wait(50 * (i + 1));
-    }
-  }
-}
-
-export function writeAtomic(f: string, data: unknown): void {
-  mkdirSync(dirname(f), { recursive: true });
-  const tmp = `${f}.${process.pid}.tmp`;
-  try { writeFileSync(tmp, JSON.stringify(data), { mode: 0o600 }); renameRetry(tmp, f); } catch (e) { rmSync(tmp, { force: true }); throw e; }
-}
+/** Writes the file atomically. */
+export function writeAtomic(f: string, data: unknown): void { writeJsonAtomic(f, data); }
 
 const str = (v: unknown): v is string => typeof v === 'string';
 const opt = (v: unknown): boolean => v === undefined || str(v);
@@ -101,7 +85,7 @@ export function nextMonday(now: Date): Date {
 
 /** The page state, or an empty object. @req FR:reactor/queue-feed/fresh.@http.state.shape */
 export function readState(f: string): Record<string, unknown> {
-  try { const x: unknown = JSON.parse(readFileSync(f, 'utf8')); return obj(x) ? x : {}; } catch { return {}; }
+  try { const x: unknown = readJsonFile(f); return obj(x) ? x : {}; } catch { return {}; }
 }
 
 export interface ActionsOptions {
@@ -170,7 +154,7 @@ export function createActions({ file, now = () => new Date(), writer, dispatcher
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
   const load = (): SavedActions => {
     try {
-      const x: unknown = JSON.parse(readFileSync(file, 'utf8'));
+      const x: unknown = readJsonFile(file);
       if (!obj(x)) return { actions: [], comments: [] };
       const seen = new Set<string>();
       const actions = (Array.isArray(x.actions) ? x.actions : []).filter(isAction).filter((a) => !seen.has(a.key) && !!seen.add(a.key));

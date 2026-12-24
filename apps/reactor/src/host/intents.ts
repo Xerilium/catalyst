@@ -2,6 +2,7 @@
  * The intent journal: a click writes its intent to a file before anything else and answers at once; the work runs from the journal, and a restart resumes what was not finished.
  * @req FR:reactor/actions/intent
  */
+import { readJsonFile } from './atomic';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { FLAG_KINDS, type ActResult, type FlagKind, type LabelActionKind, type QueueList, type SavedActions } from '@xerilium/catalyst-queue/schema';
@@ -76,7 +77,7 @@ export function withIntents(actions: Actions, { file, now = () => new Date(), id
 } = {}): IntentActions {
   let items: Intent[] = [];
   if (file) {
-    try { const x = JSON.parse(readFileSync(file, 'utf8')) as { intents?: Intent[] }; items = (x.intents ?? []).filter((i) => i && typeof i.id === 'string' && typeof i.key === 'string' && typeof i.kind === 'string'); } catch { /* no journal yet */ }
+    try { const x = readJsonFile(file) as { intents?: Intent[] }; items = (x.intents ?? []).filter((i) => i && typeof i.id === 'string' && typeof i.key === 'string' && typeof i.kind === 'string'); } catch { /* no journal yet */ }
   }
   const flying = new Set<Promise<void>>();
   const save = () => { if (file) { try { writeAtomic(file, { v: 1, intents: items }); } catch { /* the next change saves again */ } } };

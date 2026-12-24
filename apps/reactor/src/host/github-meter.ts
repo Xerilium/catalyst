@@ -2,6 +2,7 @@
  * Counts the requests Reactor sends to the GitHub API, by minute, and reports them by hour with the quota GitHub last reported.
  * @req FR:reactor/sweep-driver/monitor.github
  */
+import { readJsonFile } from './atomic';
 import { readFileSync } from 'node:fs';
 import { writeAtomic } from './actions';
 import { reactorPath } from './userdir';
@@ -34,7 +35,7 @@ export function createGithubMeter({ file, now = Date.now, saveMs = 30_000 }: { f
   const buckets = new Map<number, Bucket>();
   if (file) {
     try {
-      const x = JSON.parse(readFileSync(file, 'utf8')) as { buckets?: Record<string, Partial<Bucket>> };
+      const x = readJsonFile(file) as { buckets?: Record<string, Partial<Bucket>> };
       for (const [k, v] of Object.entries(x.buckets ?? {})) if (Number.isFinite(Number(k)) && v) buckets.set(Number(k), { requests: Number(v.requests) || 0, notModified: Number(v.notModified) || 0, graphql: Number(v.graphql) || 0 });
     } catch { /* a first start has no file */ }
   }

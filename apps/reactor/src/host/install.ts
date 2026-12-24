@@ -1,7 +1,8 @@
 /**
  * Installs or upgrades Catalyst in a repo with a script and no AI: it runs `catalyst init` in a temp clone with the package manager of the repo, then opens one pull request.
  */
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { writeTextAtomic } from './atomic';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { getToken } from '@xerilium/catalyst-queue/github';
@@ -130,7 +131,7 @@ export function parseLabels(out: string): LabelsResult {
  * @req FR:reactor/app/host.install.error
  * @req FR:reactor/app/host.launch.text
  */
-export function createInstall({ env, names, proc = real, token: tokenFn = () => getToken(env), make = () => mkdtempSync(join(tmpdir(), 'reactor-install-')), remove = (d: string) => rmSync(d, { recursive: true, force: true }), exists = existsSync, writeText = (f: string, t: string) => { mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, t); }, readText = (f: string) => { try { return readFileSync(f, 'utf8'); } catch { return undefined; } } }: {
+export function createInstall({ env, names, proc = real, token: tokenFn = () => getToken(env), make = () => mkdtempSync(join(tmpdir(), 'reactor-install-')), remove = (d: string) => rmSync(d, { recursive: true, force: true }), exists = existsSync, writeText = (f: string, t: string) => { writeTextAtomic(f, t, { mode: 0o644 }); }, readText = (f: string) => { try { return readFileSync(f, 'utf8'); } catch { return undefined; } } }: {
   env: NodeJS.ProcessEnv;
   /** The saved friendly names of repos, so a message says the name the owner knows. */
   names?: () => string | undefined;

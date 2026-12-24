@@ -3,6 +3,7 @@
  * Step 1 knows a few signatures and fixes them by rule. Step 2 asks one read-only AI session about the rest, and applies a fix only from a fixed set.
  * @req FR:reactor/sweep-driver/doctor
  */
+import { readJsonFile } from '../atomic';
 import { readFileSync } from 'node:fs';
 import { writeAtomic } from '../actions';
 import { checkCommand } from './guard';
@@ -94,7 +95,7 @@ export function createDoctor(d: DoctorDeps): Doctor {
   const state: Runtime & { seen: Record<string, number>; fixed: Record<string, number> } = { allow: [], bypass: false, seen: {}, fixed: {} };
   if (d.file) {
     try {
-      const x = JSON.parse(readFileSync(d.file, 'utf8')) as Partial<typeof state>;
+      const x = readJsonFile(d.file) as Partial<typeof state>;
       state.allow = Array.isArray(x.allow) ? x.allow.filter((t) => ALLOWABLE.includes(t)) : [];
       // The doctor never turns the bypass on by itself. @req FR:reactor/sweep-driver/doctor.nobypass
       state.bypass = false;

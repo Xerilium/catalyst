@@ -1,6 +1,7 @@
 /**
  * The AI test: one short run through the backends of a real run, and the proof that AI actions work on this machine.
  */
+import { readJsonFile } from '../atomic';
 import { readFileSync } from 'node:fs';
 import { writeAtomic } from '../actions';
 import { reactorPath } from '../userdir';
@@ -76,7 +77,7 @@ export function createVerifier({ executor, file = verifyFile(), now = Date.now, 
   timeoutMs?: number;
 }): Verifier {
   let state: State = {};
-  try { const x = JSON.parse(readFileSync(file, 'utf8')) as State; if (x && typeof x === 'object') state = x; } catch { /* no test yet */ }
+  try { const x = readJsonFile(file) as State; if (x && typeof x === 'object') state = x; } catch { /* no test yet */ }
   const save = () => { try { writeAtomic(file, { v: 1, ...state }); } catch { /* the proof lives until restart */ } };
   let running: Promise<Verification> | undefined;
 

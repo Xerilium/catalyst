@@ -6,7 +6,8 @@
  * @req FR:reactor/github-connection/poll.start.etags
  */
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { writeTextAtomic } from './atomic';
 import { join } from 'node:path';
 import type { EtagCache } from '@xerilium/catalyst-queue/github';
 
@@ -23,7 +24,7 @@ export function diskEtags(dir: string, now: () => number = Date.now): DiskEtags 
     mkdirSync(dir, { recursive: true });
     const named = new Set<string>();
     try {
-      const idx = JSON.parse(readFileSync(indexFile, 'utf8')) as { v?: number; entries?: Record<string, { etag?: unknown; bytes?: unknown; f?: unknown }> };
+      const idx = JSON.parse(readFileSync(indexFile, "utf8")) as { v?: number; entries?: Record<string, { etag?: unknown; bytes?: unknown; f?: unknown }> };
       if (idx.v === 1) for (const [k, e] of Object.entries(idx.entries ?? {})) if (typeof e?.etag === 'string' && typeof e.f === 'string') { map.set(k, { etag: e.etag, json: undefined, ...(typeof e.bytes === 'number' ? { bytes: e.bytes } : {}) }); named.add(e.f); }
     } catch { /* no index yet */ }
     for (const f of readdirSync(dir)) if (f.endsWith('.json') && !named.has(f)) rmSync(join(dir, f), { force: true });
@@ -33,7 +34,7 @@ export function diskEtags(dir: string, now: () => number = Date.now): DiskEtags 
   let timer: ReturnType<typeof setTimeout> | undefined;
   const flush = () => {
     clearTimeout(timer); timer = undefined; lastWrite = now();
-    try { writeFileSync(indexFile, JSON.stringify({ v: 1, entries: Object.fromEntries([...map].map(([k, e]) => [k, { etag: e.etag, ...(e.bytes !== undefined ? { bytes: e.bytes } : {}), f: `${createHash('sha1').update(k).digest('hex')}.json` }])) }), { mode: 0o600 }); } catch { /* the next change saves again */ }
+    try { writeTextAtomic(indexFile, JSON.stringify({ v: 1, entries: Object.fromEntries([...map].map(([k, e]) => [k, { etag: e.etag, ...(e.bytes !== undefined ? { bytes: e.bytes } : {}), f: `${createHash('sha1').update(k).digest('hex')}.json` }])) })); } catch { /* the next change saves again */ }
   };
   // The index is written at most once every 2 seconds.
   const changed = () => { if (now() - lastWrite >= 2000) flush(); else if (!timer) { timer = setTimeout(flush, 2000); timer.unref?.(); } };
@@ -43,10 +44,10 @@ export function diskEtags(dir: string, now: () => number = Date.now): DiskEtags 
     get: (key) => {
       const meta = map.get(key);
       if (!meta) return undefined;
-      try { return { ...meta, json: JSON.parse(readFileSync(file(key), 'utf8')) }; } catch { map.delete(key); return undefined; }
+      try { return { ...meta, json: JSON.parse(readFileSync(file(key), "utf8")) }; } catch { map.delete(key); return undefined; }
     },
     set(key, entry) {
-      try { writeFileSync(file(key), JSON.stringify(entry.json ?? null), { mode: 0o600 }); } catch { map.delete(key); return cache; }
+      try { writeTextAtomic(file(key), JSON.stringify(entry.json ?? null)); } catch { map.delete(key); return cache; }
       map.set(key, { etag: entry.etag, json: undefined, ...(entry.bytes !== undefined ? { bytes: entry.bytes } : {}) });
       changed();
       return cache;

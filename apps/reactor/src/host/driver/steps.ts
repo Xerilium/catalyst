@@ -2,6 +2,7 @@
  * The test steps of a live test that the PR body does not have: an AI session derives them from the linked issue and the diff, and Reactor keeps them in its own state, never in the PR.
  * @req FR:reactor/sweep-driver/live.steps.derive
  */
+import { readJsonFile } from '../atomic';
 import { readFileSync } from 'node:fs';
 import { writeAtomic } from '../actions';
 
@@ -80,7 +81,7 @@ export function createSteps({ file, now = () => new Date() }: { file?: string; n
   const asked = new Map<string, string>();
   const subs = new Set<() => void>();
   if (file) {
-    try { for (const [k, v] of Object.entries((JSON.parse(readFileSync(file, 'utf8')) as { steps?: Record<string, StepsResult> }).steps ?? {})) if (v && typeof v === 'object') items.set(k, v); } catch { /* no file yet */ }
+    try { for (const [k, v] of Object.entries((readJsonFile(file) as { steps?: Record<string, StepsResult> }).steps ?? {})) if (v && typeof v === 'object') items.set(k, v); } catch { /* no file yet */ }
   }
   const save = () => { if (file) { try { writeAtomic(file, { v: 1, steps: Object.fromEntries(items) }); } catch { /* the next change saves again */ } } };
   return {

@@ -2,6 +2,7 @@
  * The acknowledgments on the PR list: a handled comment or action leaves one line on the row of its PR.
  * @req FR:reactor/sweep-driver/ack.row
  */
+import { readJsonFile } from './atomic';
 import { readFileSync } from 'node:fs';
 import type { QueueList } from '@xerilium/catalyst-queue/schema';
 import { writeAtomic } from './actions';
@@ -24,7 +25,7 @@ export function createAcks({ file, now = () => new Date() }: { file?: string; no
   const items = new Map<string, Ack>();
   if (file) {
     try {
-      const x = JSON.parse(readFileSync(file, 'utf8')) as { acks?: Record<string, Ack> };
+      const x = readJsonFile(file) as { acks?: Record<string, Ack> };
       for (const [k, v] of Object.entries(x.acks ?? {})) if (v && typeof v.text === 'string' && typeof v.at === 'string') items.set(k.toLowerCase(), v);
     } catch { /* none yet */ }
   }

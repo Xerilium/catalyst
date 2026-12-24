@@ -6,6 +6,7 @@
  * @req FR:reactor/queue/groups.pinned
  * @req FR:reactor/queue/groups.pinned.gone
  */
+import { readJsonFile } from './atomic';
 import { existsSync, readFileSync } from 'node:fs';
 import type { QueueList, QueueRow } from '@xerilium/catalyst-queue/schema';
 import { writeAtomic } from './actions';
@@ -30,7 +31,7 @@ export function createPins({ file, now = () => new Date() }: { file?: string; no
   const items = new Map<string, Pin>();
   if (file && existsSync(file)) {
     try {
-      const x = JSON.parse(readFileSync(file, 'utf8')) as { pins?: Pin[] };
+      const x = readJsonFile(file) as { pins?: Pin[] };
       for (const p of x.pins ?? []) if (p && typeof p.key === 'string' && /^[^/\s#]+\/[^/\s#]+#\d+$/.test(p.key) && typeof p.at === 'string') items.set(lc(p.key), p);
     } catch { /* no file yet */ }
   }

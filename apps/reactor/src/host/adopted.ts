@@ -4,6 +4,7 @@
  * @req FR:reactor/queue/rows.adopted
  * @req FR:reactor/actions/assign
  */
+import { readJsonFile } from './atomic';
 import { existsSync, readFileSync } from 'node:fs';
 import type { QueueList } from '@xerilium/catalyst-queue/schema';
 import { writeAtomic } from './actions';
@@ -26,7 +27,7 @@ export function createAdopted({ file, now = () => new Date() }: { file?: string;
   const handed = new Map<string, { key: string; login: string; at: string }>();
   if (file && existsSync(file)) {
     try {
-      const x = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>;
+      const x = readJsonFile(file) as Record<string, unknown>;
       for (const k of Array.isArray(x.adopted) ? (x.adopted as unknown[]) : []) if (typeof k === 'string' && KEY.test(k)) adopted.set(lc(k), k);
       for (const h of Array.isArray(x.handedOff) ? (x.handedOff as unknown[]) : []) { const o = h as { key?: unknown; login?: unknown; at?: unknown }; if (o && typeof o.key === 'string' && KEY.test(o.key) && typeof o.login === 'string' && o.login) handed.set(lc(o.key), { key: o.key, login: o.login, at: typeof o.at === 'string' ? o.at : '' }); }
     } catch { /* no file yet */ }

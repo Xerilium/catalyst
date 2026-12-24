@@ -2,7 +2,8 @@
  * First-run setup: find what is missing, install a tool from its official channel on one click, and start each sign-in in a terminal.
  * Reactor never reads a sign-in. It reads only the status command of each tool.
  */
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
+import { writeTextAtomic, readJsonFile } from './atomic';
 import { dirname } from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { homedir } from 'node:os';
@@ -223,11 +224,11 @@ export function createSetup(deps: SetupDeps): SetupApi {
 
   const load = (): SetupSaved => {
     try {
-      const j = JSON.parse(readFileSync(file, 'utf8')) as Partial<SetupSaved>;
+      const j = readJsonFile(file) as Partial<SetupSaved>;
       return { skipped: (j.skipped ?? []).filter((s): s is ItemId => ITEM_IDS.includes(s as ItemId)), ...(j.step && ITEM_IDS.includes(j.step) ? { step: j.step } : {}), ...(typeof j.lastPass === 'string' ? { lastPass: j.lastPass } : {}), ...(j.options && typeof j.options === 'object' ? { options: Object.fromEntries(Object.entries(j.options).filter(([k, v]) => (OPTION_IDS as readonly string[]).includes(k) && (v === 'chosen' || v === 'skipped'))) } : {}) };
     } catch { return { skipped: [] }; }
   };
-  const save = (s: SetupSaved) => { mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, `${JSON.stringify(s)}\n`); };
+  const save = (s: SetupSaved) => { writeTextAtomic(file, `${JSON.stringify(s)}\n`); };
 
   interface Live { kind: 'install' | 'signin'; command: string; terminal: 'panel' | 'app' | 'none'; term?: Pty; stop?: () => void; out: string; failed?: string; ended?: boolean }
   const lives = new Map<ItemId, Live>();

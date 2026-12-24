@@ -2,6 +2,7 @@
  * The cloud file: the sessions Reactor started and still tracks, and the last cloud check of each repo.
  * It lets a restart track a session again in place of a second start.
  */
+import { readJsonFile } from '../atomic';
 import { readFileSync } from 'node:fs';
 import { writeAtomic } from '../actions';
 import { reactorPath } from '../userdir';
@@ -53,7 +54,7 @@ const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object
 export function createCloudStore(file: string = cloudFile()): CloudStore {
   let state: CloudState = { sessions: [], repos: {} };
   try {
-    const x: unknown = JSON.parse(readFileSync(file, 'utf8'));
+    const x: unknown = readJsonFile(file);
     if (isObj(x)) state = { sessions: Array.isArray(x.sessions) ? (x.sessions as CloudSession[]).filter((s) => isObj(s) && typeof s.request === 'string' && typeof s.url === 'string') : [], repos: isObj(x.repos) ? (x.repos as Record<string, RepoCheck>) : {} };
   } catch { /* no file yet, or a bad one */ }
   const save = () => { try { writeAtomic(file, { v: 1, ...state }); } catch { /* a file that cannot be saved never stops a run */ } };

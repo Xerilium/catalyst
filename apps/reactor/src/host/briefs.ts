@@ -3,6 +3,7 @@
  * @req FR:reactor/sweep-driver/brief.lazy
  * @req FR:reactor/sweep-driver/brief.cache
  */
+import { readJsonFile } from './atomic';
 import { readFileSync } from 'node:fs';
 import { focusQueue } from '@xerilium/catalyst-queue/focus';
 import type { QueueRow } from '@xerilium/catalyst-queue/schema';
@@ -24,7 +25,7 @@ export const briefFp = (r: QueueRow): string => `${r.detail?.head ?? ''}|${r.det
 
 export function createBriefs(d: BriefDeps) {
   const asked = new Map<string, string>();
-  if (d.file) { try { for (const [k, v] of Object.entries(JSON.parse(readFileSync(d.file, 'utf8')) as Record<string, string>)) asked.set(k, v); } catch { /* none yet */ } }
+  if (d.file) { try { for (const [k, v] of Object.entries(readJsonFile(d.file) as Record<string, string>)) asked.set(k, v); } catch { /* none yet */ } }
   const keep = () => { if (d.file) try { writeAtomic(d.file, Object.fromEntries(asked)); } catch (e) { d.log('driver.failure', { error: e instanceof Error ? e.message : String(e) }); } };
   return {
     async run(): Promise<void> {

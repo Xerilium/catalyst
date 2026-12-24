@@ -4,6 +4,7 @@
  * @req FR:reactor/sweep-driver/review.verdict.parse
  * @req FR:reactor/sweep-driver/review.verdict.store
  */
+import { readJsonFile } from './atomic';
 import { existsSync, readFileSync } from 'node:fs';
 import type { PrReport } from '@xerilium/catalyst-queue/schema';
 import { writeAtomic } from './actions';
@@ -49,7 +50,7 @@ export function createVerdicts({ file, now = () => new Date() }: { file?: string
   const items = new Map<string, Stored>();
   if (file && existsSync(file)) {
     try {
-      const x = JSON.parse(readFileSync(file, 'utf8')) as { verdicts?: Record<string, Stored> };
+      const x = readJsonFile(file) as { verdicts?: Record<string, Stored> };
       for (const [k, v] of Object.entries(x.verdicts ?? {})) if (v && typeof v.headSha === 'string' && typeof v.verdict === 'string') items.set(lc(k), v);
     } catch { /* no file yet */ }
   }

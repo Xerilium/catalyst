@@ -1,6 +1,7 @@
 /**
  * The run registry: every session and server Reactor started, saved atomically so a restart still knows them.
  */
+import { readJsonFile } from '../atomic';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createSaver } from './saver';
@@ -60,7 +61,7 @@ const isRun = (x: unknown): x is Run => {
  */
 export function createRegistry({ file, now = () => new Date(), id = randomUUID, max = 200 }: { file: string; now?: () => Date; id?: () => string; max?: number }): Registry {
   let runs: Run[] = [];
-  try { const x: unknown = JSON.parse(readFileSync(file, 'utf8')); runs = Array.isArray((x as { runs?: unknown })?.runs) ? dedupe((x as { runs: unknown[] }).runs.filter(isRun)) : []; } catch { /* no file yet, or a bad one */ }
+  try { const x: unknown = readJsonFile(file); runs = Array.isArray((x as { runs?: unknown })?.runs) ? dedupe((x as { runs: unknown[] }).runs.filter(isRun)) : []; } catch { /* no file yet, or a bad one */ }
   const subs = new Set<() => void>();
   const notify = () => { for (const fn of subs) fn(); };
   const prune = () => {

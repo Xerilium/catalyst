@@ -11,6 +11,7 @@
  * @req FR:reactor/tori/heal.log
  * @req FR:reactor/tori/heal.issue
  */
+import { readJsonFile } from '../atomic';
 import { readFileSync } from 'node:fs';
 import { writeAtomic } from '../actions';
 import { anonymize } from '../chat/issue';
@@ -58,7 +59,7 @@ const CATALYST_CAUSES = new Set(['run-long', 'resting']);
 export function createTori(d: ToriDeps) {
   const det = createDetector(d.thresholds);
   const s: Saved = { activity: [], heal: {}, drafts: [], asks: [], seq: 0 };
-  if (d.file) { try { Object.assign(s, JSON.parse(readFileSync(d.file, 'utf8')) as Partial<Saved>); } catch { /* none yet */ } }
+  if (d.file) { try { Object.assign(s, readJsonFile(d.file) as Partial<Saved>); } catch { /* none yet */ } }
   const track = new Map<string, Track>();
   let open: Finding[] = [];
   let checkedAt: number | undefined;
