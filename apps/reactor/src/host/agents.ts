@@ -1,6 +1,7 @@
 /**
  * The agents of the owner: the Claude Desktop sessions that run releases and repos, with a role and a scope each.
  * Reactor reaches them only through the session tools it is given (list, events, send). It never reads the private store of Claude Desktop, never changes the permission mode of a session, and never keeps a transcript.
+ * The list call alone gives the presence, the unread state, and a message held for approval, so no transcript is read for them.
  * @req FR:reactor/releases/agents.list
  * @req FR:reactor/releases/agents.list.private
  * @req FR:reactor/releases/agents.private
@@ -9,17 +10,25 @@
 import { readJsonFile, writeJsonAtomic } from './atomic';
 
 export type AgentRole = 'cos' | 'cio' | 'cto' | 'architect' | 'lead' | 'manager' | 'release-manager' | 'release';
-export interface AgentScope { kind: 'collection' | 'repo' | 'release'; name: string }
+export interface AgentScope { kind: 'collection' | 'repo' | 'release'; name: string; /** Found from the folder of the session, not set by the owner. */ auto?: true }
 
 /** One session as the session tools list it. */
-export interface SessionInfo { id: string; title: string; folder: string; lastActivity?: string; working: boolean; /** The permission mode of the session, read only. */ mode?: string }
-/** One event of a session. `held` is a message the session holds for approval; `read` is a message it took. */
+export interface SessionInfo {
+  id: string; title: string; folder: string; lastActivity?: string; working: boolean;
+  /** The permission mode, which the tools report only for a session Reactor started; never guessed. */ mode?: string;
+  /** The state Claude Desktop shows. `needs_input` is an approval or a question that waits for the owner. */ state?: 'needs_input' | 'failed' | 'working' | 'unread' | 'idle';
+  /** False for a session that is not running. */ live?: boolean;
+  /** The deep link that opens the session in Claude Desktop. */ link?: string;
+  cwd?: string; prNumber?: number; group?: string;
+}
+/** One event of a session; read only for the latest report of an agent. */
 export interface SessionEvent { at: string; kind: 'message' | 'held' | 'read'; from?: 'agent' | 'owner'; text?: string; level?: 'needs-you' | 'fyi' }
 /** The supported session tools. Reactor reads and writes a session only through these. */
 export interface SessionTools {
   /** Whether the tools reach Claude Desktop, and if not, why in plain words. Tools with no answer are available. */
   bridge?: () => { available: boolean; reason?: string };
-  list(): Promise<SessionInfo[]>;
+  /** The sessions; `fresh` skips any cache. */
+  list(o?: { fresh?: boolean }): Promise<SessionInfo[]>;
   events(id: string): Promise<SessionEvent[]>;
   send(id: string, text: string): Promise<void>;
 }
@@ -27,9 +36,11 @@ export interface SessionTools {
 /** Tools for a host with no session tools: nothing is listed and nothing is sent. */
 export const noSessionTools: SessionTools = { bridge: () => ({ available: false, reason: 'Open Reactor from Claude Desktop to list its sessions.' }), list: async () => [], events: async () => [], send: async () => { throw new Error('Claude Desktop session tools are not available.'); } };
 
-/** The role a title names, or undefined. @req FR:reactor/releases/agents.role */
-export function classifyRole(title: string): AgentRole | undefined {
-  const t = title.toLowerCase();
+/** The role a title names, or else the group of the session. @req FR:reactor/releases/agents.role */
+export function classifyRole(title: string, group?: string): AgentRole | undefined {
+  return roleOf(title.toLowerCase()) ?? (group ? roleOf(group.toLowerCase()) : undefined);
+}
+function roleOf(t: string): AgentRole | undefined {
   if (/chief of staff|\bcos\b/.test(t)) return 'cos';
   if (/\bcio\b/.test(t)) return 'cio';
   if (/\bcto\b/.test(t)) return 'cto';
@@ -45,12 +56,15 @@ const LABEL: Record<AgentRole, string> = { cos: 'Chief of Staff', cio: 'CIO', ct
 const ROLES = new Set<string>(Object.keys(LABEL));
 const SCOPE_KINDS = new Set(['collection', 'repo', 'release']);
 const EVENTS_TTL_MS = 30_000;
+/** The only link Reactor opens: a session of Claude Desktop. */
+const DESKTOP_LINK = 'claude://claude.ai/epitaxy/local_';
 
 export interface AgentView {
   id: string; title: string; folder: string; role?: AgentRole; scopes: AgentScope[]; lastAt?: string; gone?: true;
-  presence: 'working' | 'available' | 'offline'; mode?: string; unread: number; level?: 'needs-you' | 'fyi'; /** The unread messages that need the owner. */ needsYou: number;
+  presence: 'working' | 'available' | 'offline'; /** An approval or a question waits for the owner in the session. */ needsInput?: true;
+  /** `unknown` for a session Reactor did not start, as the tools do not say. */ mode?: string; prNumber?: number; unread: number; level?: 'needs-you' | 'fyi'; /** The unread messages that need the owner. */ needsYou: number;
 }
-export interface AgentStatus { presence: AgentView['presence']; role?: AgentRole; mode?: string; /** The latest report of the agent, one line; never saved or logged. */ status?: string; held?: { text: string }; queued: number }
+export interface AgentStatus { presence: AgentView['presence']; needsInput?: true; role?: AgentRole; mode?: string; /** The latest report of the agent, one line; never saved or logged. */ status?: string; held?: { text: string }; queued: number }
 export type SendResult = { state: 'sent' | 'queued' | 'gone' | 'empty' } | { state: 'failed'; message: string };
 
 interface Saved { role?: AgentRole; scopes?: AgentScope[]; title?: string; folder?: string; lastAt?: string; readAt?: string }
@@ -63,6 +77,8 @@ export interface Agents {
   read(id: string): Promise<boolean>;
   status(id: string): Promise<AgentStatus | undefined>;
   send(id: string, text: string): Promise<SendResult>;
+  /** Opens the session in Claude Desktop by its deep link. */
+  openDesktop(id: string): Promise<{ ok: boolean; message?: string }>;
   /** Sends the queued messages of the agents that finished their turn, and settles held messages. */
   pump(): Promise<void>;
 }
@@ -71,6 +87,8 @@ export function createAgents(d: {
   file?: string; tools: SessionTools; now?: () => number;
   raise: (n: { id: string; text: string; action?: { label: string; path: string } }) => void;
   clear: (id: string) => void;
+  /** The repo of a folder, from its clone, or undefined. */ repoOf?: (cwd: string) => string | undefined;
+  /** Opens a link in Claude Desktop. */ open?: (link: string) => Promise<boolean>;
 }): Agents {
   const now = d.now ?? Date.now;
   let saved: Record<string, Saved> = {};
@@ -79,46 +97,49 @@ export function createAgents(d: {
   const cache = new Map<string, { at: number; events: SessionEvent[] }>();
   const queue = new Map<string, string[]>();
   const held = new Map<string, { text: string; since: string }>();
-  const sentAt = new Map<string, string>();
+  const lastSent = new Map<string, string>();
+  const sentAt = new Set<string>();
   const iso = () => new Date(now()).toISOString();
 
-  const eventsOf = async (id: string, fresh = false): Promise<SessionEvent[]> => {
+  const eventsOf = async (id: string): Promise<SessionEvent[]> => {
     const c = cache.get(id);
-    if (!fresh && c && now() - c.at < EVENTS_TTL_MS) return c.events;
+    if (c && now() - c.at < EVENTS_TTL_MS) return c.events;
     const events = await d.tools.events(id).catch(() => []);
     cache.set(id, { at: now(), events });
     return events;
   };
-  const sessions = async (): Promise<SessionInfo[]> => d.tools.list().catch(() => []);
+  const sessions = async (fresh = false): Promise<SessionInfo[]> => d.tools.list(fresh ? { fresh } : undefined).catch(() => []);
   const nameOf = (id: string, title: string): string => { const r = saved[id]?.role ?? classifyRole(title); return r ? LABEL[r] : title; };
+  const presenceOf = (s: SessionInfo | undefined): AgentView['presence'] => (!s || s.live === false ? 'offline' : s.working || s.state === 'working' ? 'working' : 'available');
 
-  const view = async (s: SessionInfo | undefined, id: string): Promise<AgentView> => {
+  /** The view of one session. A session needing input is a message that needs the owner; an unread one is for information. */
+  const view = (s: SessionInfo | undefined, id: string): AgentView => {
     const sv = saved[id] ?? {};
     const title = s?.title ?? sv.title ?? id;
-    const unseen = s ? (await eventsOf(id)).filter((e) => e.kind === 'message' && e.from === 'agent' && (!sv.readAt || e.at > sv.readAt)) : [];
-    const role = sv.role ?? classifyRole(title);
     const lastAt = s?.lastActivity ?? sv.lastAt;
+    const unseen = !!s && (s.state === 'unread' || s.state === 'needs_input') && (!sv.readAt || !lastAt || lastAt > sv.readAt);
+    const role = sv.role ?? classifyRole(title, s?.group);
+    const repo = s?.cwd ? d.repoOf?.(s.cwd) : undefined;
+    const scopes: AgentScope[] = [...(sv.scopes ?? [])];
+    if (repo && !scopes.some((x) => x.kind === 'repo' && x.name.toLowerCase() === repo.toLowerCase())) scopes.push({ kind: 'repo', name: repo, auto: true });
     return {
-      id, title, folder: s?.folder ?? sv.folder ?? '', ...(role ? { role } : {}), scopes: sv.scopes ?? [], ...(lastAt ? { lastAt } : {}), ...(s ? {} : { gone: true as const }),
-      presence: !s ? 'offline' : s.working ? 'working' : 'available', ...(s?.mode ? { mode: s.mode } : {}), unread: unseen.length, needsYou: unseen.filter((e) => e.level === 'needs-you').length,
-      ...(unseen.length ? { level: unseen.some((e) => e.level === 'needs-you') ? 'needs-you' as const : 'fyi' as const } : {}),
+      id, title, folder: s?.folder ?? sv.folder ?? '', ...(role ? { role } : {}), scopes, ...(lastAt ? { lastAt } : {}), ...(s ? {} : { gone: true as const }),
+      presence: presenceOf(s), ...(s?.state === 'needs_input' && s.live !== false ? { needsInput: true as const } : {}), ...(s ? { mode: s.mode ?? 'unknown' } : {}), ...(s?.prNumber !== undefined ? { prNumber: s.prNumber } : {}),
+      unread: unseen ? 1 : 0, needsYou: unseen && s!.state === 'needs_input' ? 1 : 0, ...(unseen ? { level: s!.state === 'needs_input' ? 'needs-you' as const : 'fyi' as const } : {}),
     };
   };
 
-  /** Settles the held state of one agent from its events after the last send. @req FR:reactor/releases/engage.held */
-  const settle = async (id: string, title: string) => {
-    const since = sentAt.get(id);
-    if (!since) return;
-    const events = (await eventsOf(id, true)).filter((e) => e.at > since && (e.kind === 'held' || e.kind === 'read')).sort((a, b) => a.at.localeCompare(b.at));
-    const last = events[events.length - 1];
-    if (last?.kind === 'held') {
-      if (!held.has(id)) {
-        held.set(id, { text: queue.get(`${id}:last`)?.[0] ?? '', since });
-        d.raise({ id: `agent-held:${id}`, text: `${nameOf(id, title)} is waiting for approval to read your message.`, action: { label: 'Open in Claude Desktop', path: `/api/agents/${id}/desktop` } });
+  /** Settles the held state of one agent after a send: the session needs input while the message waits. No transcript is read. @req FR:reactor/releases/engage.held */
+  const settle = (s: SessionInfo) => {
+    if (!sentAt.has(s.id)) return;
+    if (s.state === 'needs_input') {
+      if (!held.has(s.id)) {
+        held.set(s.id, { text: lastSent.get(s.id) ?? '', since: iso() });
+        d.raise({ id: `agent-held:${s.id}`, text: `${nameOf(s.id, s.title)} is waiting for approval to read your message.`, action: { label: 'Open in Claude Desktop', path: `/api/agents/${s.id}/desktop` } });
       }
-    } else if (last?.kind === 'read' && held.has(id)) {
-      held.delete(id);
-      d.clear(`agent-held:${id}`);
+    } else if (held.has(s.id)) {
+      held.delete(s.id);
+      d.clear(`agent-held:${s.id}`);
     }
   };
 
@@ -133,7 +154,7 @@ export function createAgents(d: {
         if (sv.title !== s.title || sv.folder !== s.folder || sv.lastAt !== s.lastActivity) { sv.title = s.title; sv.folder = s.folder; if (s.lastActivity) sv.lastAt = s.lastActivity; dirty = true; }
       }
       if (dirty) persist();
-      const rows = [...await Promise.all(live.map((s) => view(s, s.id))), ...await Promise.all(Object.keys(saved).filter((id) => !ids.has(id)).map((id) => view(undefined, id)))];
+      const rows = [...live.map((s) => view(s, s.id)), ...Object.keys(saved).filter((id) => !ids.has(id)).map((id) => view(undefined, id))];
       if (!scope) return rows;
       const want = scope.toLowerCase();
       return rows.filter((a) => a.scopes.some((x) => x.name.toLowerCase() === want));
@@ -144,7 +165,7 @@ export function createAgents(d: {
       if (!s && !saved[id]) return undefined;
       const sv = saved[id] ?? (saved[id] = {});
       if (patch.role !== undefined && ROLES.has(patch.role)) sv.role = patch.role;
-      if (Array.isArray(patch.scopes)) sv.scopes = patch.scopes.filter((x) => x && SCOPE_KINDS.has(x.kind) && typeof x.name === 'string' && x.name.trim()).map((x) => ({ kind: x.kind, name: x.name.trim() }));
+      if (Array.isArray(patch.scopes)) sv.scopes = patch.scopes.filter((x) => x && SCOPE_KINDS.has(x.kind) && typeof x.name === 'string' && x.name.trim() && !x.auto).map((x) => ({ kind: x.kind, name: x.name.trim() }));
       persist();
       return view(s, id);
     },
@@ -154,20 +175,20 @@ export function createAgents(d: {
     },
     async read(id) {
       if (!saved[id]) return false;
-      const events = await eventsOf(id);
-      saved[id]!.readAt = events.reduce((m, e) => (e.at > m ? e.at : m), iso());
+      saved[id]!.readAt = iso();
       persist();
       return true;
     },
     async status(id) {
       const s = (await sessions()).find((x) => x.id === id);
       if (!s) return saved[id] ? { presence: 'offline', queued: 0 } : undefined;
-      await settle(id, s.title);
+      settle(s);
+      // One transcript read, only here, only for the latest report; it is never kept. @req FR:reactor/releases/engage.status
       const last = [...(await eventsOf(id))].reverse().find((e) => e.kind === 'message' && e.from === 'agent' && e.text);
       const line = last?.text?.replace(/\s+/g, ' ').trim();
-      const role = saved[id]?.role ?? classifyRole(s.title);
+      const role = saved[id]?.role ?? classifyRole(s.title, s.group);
       const h = held.get(id);
-      return { presence: s.working ? 'working' : 'available', ...(role ? { role } : {}), ...(s.mode ? { mode: s.mode } : {}), ...(line ? { status: line.length > 200 ? `${line.slice(0, 199)}…` : line } : {}), ...(h ? { held: { text: h.text } } : {}), queued: queue.get(id)?.length ?? 0 };
+      return { presence: presenceOf(s), ...(s.state === 'needs_input' ? { needsInput: true as const } : {}), ...(role ? { role } : {}), mode: s.mode ?? 'unknown', ...(line ? { status: line.length > 200 ? `${line.slice(0, 199)}…` : line } : {}), ...(h ? { held: { text: h.text } } : {}), queued: queue.get(id)?.length ?? 0 };
     },
     async send(id, text) {
       const body = text.trim();
@@ -175,22 +196,32 @@ export function createAgents(d: {
       const s = (await sessions()).find((x) => x.id === id);
       if (!s) return { state: 'gone' };
       // A message waits while the agent works, so it never cuts into a turn. @req FR:reactor/releases/engage.busy
-      if (s.working) { queue.set(id, [...(queue.get(id) ?? []), body]); return { state: 'queued' }; }
+      if (s.working || s.state === 'working') { queue.set(id, [...(queue.get(id) ?? []), body]); return { state: 'queued' }; }
       try { await d.tools.send(id, body); } catch (e) { return { state: 'failed', message: e instanceof Error ? e.message : 'The message was not sent.' }; }
-      sentAt.set(id, iso());
-      if (!held.has(id)) queue.set(`${id}:last`, [body]);
-      await settle(id, s.title);
+      sentAt.add(id);
+      if (!held.has(id)) lastSent.set(id, body);
+      const after = (await sessions(true)).find((x) => x.id === id);
+      if (after) settle(after);
       return { state: 'sent' };
     },
+    async openDesktop(id) {
+      const s = (await sessions()).find((x) => x.id === id);
+      if (!s?.link) return { ok: false, message: 'This session has no link to open in Claude Desktop.' };
+      if (!s.link.startsWith(DESKTOP_LINK)) return { ok: false, message: 'Reactor opens only a Claude Desktop session link.' };
+      if (!d.open) return { ok: false, message: 'Open this session in Claude Desktop yourself. Reactor cannot open it here.' };
+      return (await d.open(s.link).catch(() => false)) ? { ok: true } : { ok: false, message: 'Claude Desktop did not open.' };
+    },
     async pump() {
-      const live = await sessions();
+      // A call only when a message waits or is held. A quiet host costs nothing.
+      if (!queue.size && !held.size) return;
+      const live = await sessions(true);
       for (const s of live) {
         const waiting = queue.get(s.id);
-        if (waiting?.length && !s.working) {
+        if (waiting?.length && !s.working && s.state !== 'working') {
           queue.delete(s.id);
           for (const m of waiting) await api.send(s.id, m);
         }
-        if (held.has(s.id)) await settle(s.id, s.title);
+        if (held.has(s.id)) settle(s);
       }
     },
   };

@@ -29,19 +29,28 @@ describe('the Desktop bridge', () => {
     expect(e).toMatchObject({ CLAUDE_CODE_HOST_SESSION_ID: 'local_x', CLAUDE_CODE_CHILD_SESSION: '1', CLAUDE_AGENT_SDK_MCP_NO_PREFIX: '1', PATH: '/bin', HOME: '/h' });
     for (const k of ['GH_TOKEN', 'GITHUB_TOKEN', 'ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'NPM_TOKEN', 'OTHER']) expect(e[k], k).toBeUndefined();
   });
-  it('lists sessions with one lean call limited to the session tools, and caches the answer for 60 seconds', async () => {
-    const r = rig({ answers: [wrap({ sessions: [{ session_id: 'a', title: 'Catalyst lead', cwd: '/w/catalyst', last_activity: '2026-12-24T09:00:00Z', status: 'running', permission_mode: 'default' }, { id: 'b', name: 'CTO' }] }), wrap([])] });
+  it('lists sessions with one lean call limited to the session tools, reads the real row shape, and caches the answer for 60 seconds', async () => {
+    const row = { sessionId: 'local_a', title: 'Catalyst lead', label: 'x', cwd: '/w/catalyst', isArchived: false, isRunning: true, state: 'working', live: true, pid: 4, prNumber: 7, prState: 'open', lastActivityAt: '2026-12-24T09:00:00Z', group: { id: 'g', name: 'Release v16' }, pinned: false, link: 'claude://claude.ai/epitaxy/local_a', permissionMode: 'default' };
+    const other = { sessionId: 'local_b', title: 'CTO', cwd: '/w/hub', isArchived: false, isRunning: false, state: 'needs_input', live: true, group: null, link: 'claude://claude.ai/epitaxy/local_b' };
+    const r = rig({ answers: [wrap({ sessions: [row, other, { ...row, sessionId: 'local_z', isArchived: true }] }), wrap([]), wrap([])] });
     const first = await r.tools.list();
-    expect(first).toEqual([{ id: 'a', title: 'Catalyst lead', folder: 'catalyst', lastActivity: '2026-12-24T09:00:00Z', working: true, mode: 'default' }, { id: 'b', title: 'CTO', folder: '', working: false }]);
+    expect(first).toEqual([
+      { id: 'local_a', title: 'Catalyst lead', folder: 'catalyst', lastActivity: '2026-12-24T09:00:00Z', working: true, mode: 'default', state: 'working', live: true, link: 'claude://claude.ai/epitaxy/local_a', cwd: '/w/catalyst', prNumber: 7, group: 'Release v16' },
+      { id: 'local_b', title: 'CTO', folder: 'hub', working: false, state: 'needs_input', live: true, link: 'claude://claude.ai/epitaxy/local_b', cwd: '/w/hub' },
+    ]);
+    // A session Reactor did not start has no permissionMode, and none is made up.
+    expect(first[1]!.mode).toBeUndefined();
     expect(r.calls).toHaveLength(1);
     const a = r.calls[0]!.args;
     expect(a).toEqual(expect.arrayContaining(['-p', '--output-format', 'json', '--model', 'haiku', '--max-turns', '3']));
     expect(a[a.indexOf('--allowedTools') + 1]).toBe('mcp__ccd_session_mgmt__list_sessions,mcp__ccd_session_mgmt__get_session,mcp__ccd_session_mgmt__list_events,mcp__ccd_session_mgmt__send_message');
     await r.tools.list();
     expect(r.calls).toHaveLength(1);
-    r.tick(61_000);
-    expect(await r.tools.list()).toEqual([]);
+    expect(await r.tools.list({ fresh: true })).toEqual([]);
     expect(r.calls).toHaveLength(2);
+    r.tick(61_000);
+    await r.tools.list();
+    expect(r.calls).toHaveLength(3);
   });
   it('reads events and sends a message, with the id and the text in the prompt and never in the log text', async () => {
     const r = rig({ answers: [wrap('```json\n{"events":[{"timestamp":"2026-12-24T09:10:00Z","role":"assistant","text":"done"},{"timestamp":"2026-12-24T09:11:00Z","type":"permission_request","text":"Read message"},{"timestamp":"2026-12-24T09:12:00Z","type":"message_delivered"}]}\n```'), wrap({ ok: true })] });

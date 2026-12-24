@@ -5,6 +5,7 @@ import { createAgents, noSessionTools, type SessionTools } from '../agents';
 import { createAgentRoutes } from '../agents-routes';
 import { createDesktopBridge } from '../agents-bridge';
 import { mockSessionTools } from '../agents-mock';
+import { repoOfClone } from '../agents-repo';
 import { claudeComplete } from '../tori/complete';
 import { setStateLog } from '../atomic';
 import { copyFileSync, existsSync, readFileSync } from 'node:fs';
@@ -543,7 +544,10 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
   // The agents of the owner, reached only through the session tools. The adapter of the session tools is injected; with none, the list is empty. @req FR:reactor/releases/agents.list.private
   const agents = createAgents({
     ...(mock ? {} : { file: reactorPath('agents.json') }), tools: sessionTools ?? (mock ? mockSessionTools() : createDesktopBridge({ env: process.env, exec: execTool, values })),
-    raise: (n) => driver.raise({ id: n.id, text: n.text, kind: 'warning', explain: n.text, ...(n.action ? { action: n.action } : {}) }), clear: (id) => driver.clearNotice(id),
+    raise: (n) => driver.raise({ id: n.id, text: n.text, kind: 'warning', explain: 'Approve it in Claude Desktop, and the agent reads it.', ...(n.action ? { action: n.action } : {}) }), clear: (id) => driver.clearNotice(id),
+    // The deep link of a session opens it in Claude Desktop; only a link of that app is opened. @req FR:reactor/releases/engage.desktop
+    open: mock ? async () => true : async (link) => { const [cmd, args] = process.platform === 'darwin' ? ['open', [link]] : process.platform === 'win32' ? ['cmd', ['/c', 'start', '', link]] : ['xdg-open', [link]]; return (await execTool(cmd!, args as string[], { timeout: 10_000 })).code === 0; },
+    repoOf: (cwd) => repoOfClone(cwd),
   });
   driver.onPass(() => agents.pump());
   const recheck = () => { preflight().catch((e: unknown) => log.write('driver.failure', { error: e instanceof Error ? e.message : String(e) })); };

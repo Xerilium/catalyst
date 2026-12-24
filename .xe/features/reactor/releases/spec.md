@@ -70,6 +70,8 @@ Project Maintainer needs one list of their agent sessions with a role and a scop
 - **FR:agents.bridge** (P1): Host MUST reach the session tools through one short headless run for each call, limited to the session tools, with only the Claude Code variables of its environment and no GitHub, registry, or Anthropic key, and MUST cache the list for 60 seconds, stop at 120 calls an hour, and pause for 10 minutes after 3 failed calls
   - **FR:agents.bridge.state** (P1): `GET /api/agents` MUST answer `bridge: {available, reason?}`, found from the environment with no AI call, so that Page says `Open Reactor from Claude Desktop to list its sessions` only when the bridge is truly unavailable
   - **FR:agents.bridge.setting** (P2): The owner MAY turn the bridge off with `agents.desktopBridge`; it is on by default when Claude Desktop started Reactor
+- **FR:agents.presence** (P1): Host MUST map the Desktop state to presence: `working` is working, `needs_input` is available with `needsInput`, `unread` and `idle` are available, and a session that is not live is offline
+- **FR:agents.scope.auto** (P2): Host MUST link a session to the repo of its folder when the folder is a clone, and carry its PR number
 - **FR:agents.stale** (P1): Page MUST mark an agent `Session gone` when its session no longer exists
 - **FR:agents.private** (P1): Host MUST keep the transcript of a session out of the logs, the queue, and the page state
 
@@ -84,13 +86,13 @@ Project Maintainer needs to open and continue a conversation with an agent in th
   - **FR:engage.direct.tori** (P2): Tori MAY route or summarize a message only when the owner asks her
 - **FR:engage.status** (P1): Chat MUST show the latest report or status of the agent, and its presence
   > - @req FR:reactor/chat/presence
-- **FR:engage.desktop** (P1): Chat MUST offer `Open in Claude Desktop` for the session as an explicit choice
+- **FR:engage.desktop** (P1): Chat MUST offer `Open in Claude Desktop` for the session as an explicit choice; Host MUST open only the deep link the session tools give, and only when it starts with `claude://claude.ai/epitaxy/local_`
   > - @req FR:reactor/chat/open.@http.desktop
 - **FR:engage.busy** (P1): Chat MUST queue a message while the agent works until the turn ends
   > - @req FR:reactor/chat/parity.send
-- **FR:engage.mode** (P1): Chat MUST show the permission mode of the target session, read through the session tools
+- **FR:engage.mode** (P1): Chat MUST show the permission mode of the target session when the session tools report it, which they do only for a session Reactor started, and `unknown` for any other, never a guess
   - **FR:engage.mode.never** (P1): Reactor MUST NOT change the permission mode of another session
-- **FR:engage.held** (P1): Host MUST read the events of the target after a send and detect a message that the target holds for approval
+- **FR:engage.held** (P1): Host MUST detect a message that the target holds for approval from the list state `needs_input` after a send, and MUST NOT read a transcript for it
   - **FR:engage.held.say** (P1): Page MUST show a held message as a notice, `Lead is waiting for approval to read your message`, with `Open in Claude Desktop`
   - **FR:engage.held.card** (P2): Focus MUST show a held message as a card
     > - @req FR:reactor/focus/queue.set

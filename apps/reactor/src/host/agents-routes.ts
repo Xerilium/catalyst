@@ -13,7 +13,7 @@ const BASE = '/api/agents';
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 const no = (res: ServerResponse) => json(res, 405, { message: 'Method not allowed.' });
 
-export function createAgentRoutes(agents: Agents, desktop?: (id: string) => Promise<{ ok: boolean; message?: string }>): DriverRoutes {
+export function createAgentRoutes(agents: Agents): DriverRoutes {
   return {
     async handle(req, res, path) {
       if (path !== BASE && !path.startsWith(`${BASE}/`)) return false;
@@ -50,8 +50,7 @@ export function createAgentRoutes(agents: Agents, desktop?: (id: string) => Prom
       }
       if (method !== 'POST') { no(res); return true; }
       if (m[2] === 'desktop') {
-        if (!desktop) { json(res, 409, { message: 'Open this session in Claude Desktop yourself. Reactor cannot open it here.' }); return true; }
-        const r = await desktop(id);
+        const r = await agents.openDesktop(id);
         json(res, r.ok ? 200 : 409, r.ok ? { ok: true } : { message: r.message ?? 'Claude Desktop did not open.' });
         return true;
       }

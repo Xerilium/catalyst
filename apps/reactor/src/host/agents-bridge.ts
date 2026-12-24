@@ -46,15 +46,23 @@ function parseAnswer(out: string): unknown {
   try { return JSON.parse(text); } catch { throw new Error('The Desktop bridge answered text that is not JSON.'); }
 }
 
-const WORKING = /^(running|working|busy|active|in[_ -]?progress)$/i;
+const STATES = new Set(['needs_input', 'failed', 'working', 'unread', 'idle']);
+/** A row of list_sessions. `permissionMode` is there only for a session Reactor started, so a missing one stays missing. */
 function sessionOf(x: unknown): SessionInfo | undefined {
   const r = rec(x);
-  const id = str(r.session_id) ?? str(r.id);
-  if (!id) return undefined;
-  const cwd = str(r.cwd) ?? str(r.folder) ?? str(r.project);
-  const at = str(r.last_activity) ?? str(r.lastActivity) ?? str(r.updated_at);
-  const mode = str(r.permission_mode) ?? str(r.mode);
-  return { id, title: str(r.title) ?? str(r.name) ?? id, folder: cwd ? basename(cwd) : '', ...(at ? { lastActivity: at } : {}), working: WORKING.test(str(r.status) ?? '') || r.working === true, ...(mode ? { mode } : {}) };
+  const id = str(r.sessionId) ?? str(r.session_id) ?? str(r.id);
+  if (!id || r.isArchived === true) return undefined;
+  const cwd = str(r.cwd);
+  const at = str(r.lastActivityAt) ?? str(r.last_activity);
+  const mode = str(r.permissionMode);
+  const state = str(r.state);
+  const group = str(rec(r.group).name);
+  const link = str(r.link);
+  return {
+    id, title: str(r.title) ?? str(r.label) ?? str(r.name) ?? id, folder: cwd ? basename(cwd) : '', ...(at ? { lastActivity: at } : {}),
+    working: r.isRunning === true || state === 'working', ...(mode ? { mode } : {}), ...(state && STATES.has(state) ? { state: state as NonNullable<SessionInfo['state']> } : {}),
+    ...(typeof r.live === 'boolean' ? { live: r.live } : {}), ...(link ? { link } : {}), ...(cwd ? { cwd } : {}), ...(typeof r.prNumber === 'number' ? { prNumber: r.prNumber } : {}), ...(group ? { group } : {}),
+  };
 }
 function eventOf(x: unknown): SessionEvent | undefined {
   const r = rec(x);
@@ -105,8 +113,8 @@ export function createDesktopBridge(d: { env: NodeJS.ProcessEnv; exec: Exec; now
   };
   return {
     bridge,
-    async list() {
-      if (cached && now() - cached.at < LIST_TTL_MS) return cached.list;
+    async list(o) {
+      if (!o?.fresh && cached && now() - cached.at < LIST_TTL_MS) return cached.list;
       const x = await run('list_sessions', {});
       const items = Array.isArray(x) ? x : Array.isArray(rec(x).sessions) ? rec(x).sessions as unknown[] : [];
       const list = items.map(sessionOf).filter((s): s is SessionInfo => !!s);
