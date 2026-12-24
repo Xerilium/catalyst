@@ -44,3 +44,15 @@ Build the UI from shared components. Never hand-build one of them.
 - One notice for each kind of event. It updates in place with a count. It never repeats for each item.
 - `apps/reactor/src/host/driver/notice-text.ts` (`noticeRuleProblem`) holds these rules. The driver checks every notice with it under test.
 - The words follow `.xe/standards/content.md`.
+
+## Principles from the screens review
+
+- **One component per pattern.** Banner, toast, popover, menu, disclosure, segmented control, count, empty state, KPI, and list row each have one build. A second variant needs a written reason here.
+- **Calm by default.** Color means "act now". Normal, busy, idle, and full use stay neutral. Red and yellow show only when the owner can fix something. Nothing loops unless work is live.
+- **Two loud things per screen.** One H1, and at most one primary action in view. Everything else is 12 to 14px, in primary or secondary text.
+- **Tokens only.** No hex, rgb, raw radius, or off-grid spacing (4, 8, 12, 16, 24, 32). A missing value becomes a Genesis token, never a local value. A scrim is `--rx-scrim` (the Genesis shadow color at 32% in light, 50% in dark), never the text color.
+- **Native Mac first.** Rounded inset selection, raised popovers with hairlines, the Genesis font family, and `cursor: default` on controls. The command bar keeps square, full-height commands.
+- **One focus ring, 24px targets.** Every control has a hit area of 24px by 24px at least. Brand text uses `--rx-link` (brand 60 in light, brand 70 in dark). Never set opacity on text.
+- **Motion in and out.** 120ms for state changes, 180 to 220ms for layout, an exit for every entrance, and none under reduced motion.
+- **No dead space, no duplicates.** No repeated title, value, or progress indicator. An empty section takes 0px.
+- **Render before you approve.** Every design change gets screenshots at 1280 and 900, in dark and light.

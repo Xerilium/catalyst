@@ -41,7 +41,7 @@
 .rx-nbody { display: grid; gap: 2px; min-width: 0; font-size: var(--gen-type-body1-size); line-height: 20px; }
 .rx-nitem[data-unread] .rx-ntext { font-weight: var(--gen-type-weight-semibold); }
 .rx-nmeta { display: flex; align-items: center; gap: var(--gen-space-s); color: var(--gen-color-text-secondary); font-size: var(--gen-type-caption1-size); line-height: 16px; }
-.rx-nundo.fui-Button { min-width: 0; height: 16px; padding: 0; color: var(--gen-color-brand-50); font-size: var(--gen-type-caption1-size); font-weight: var(--gen-type-weight-semibold); }
+.rx-nundo.fui-Button { min-width: 24px; height: 24px; padding: 0 var(--gen-space-xs); color: var(--rx-link); font-size: var(--gen-type-caption1-size); font-weight: var(--gen-type-weight-semibold); }
 .rx-ndis.fui-Button { min-width: 24px; width: 24px; height: 24px; opacity: .7; }
 .rx-nitem:hover .rx-ndis, .rx-ndis:focus-visible { opacity: 1; }
 .rx-nempty { margin: 0; padding: var(--gen-space-m) var(--gen-space-l); color: var(--gen-color-text-secondary); text-align: center; outline: none; }

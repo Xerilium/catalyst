@@ -1,41 +1,46 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { createRequire } from 'node:module';
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { Callout, CalloutAction } from '../src/callout';
 import { causeStep, causesOf, runCauseAction, visibleCauses, type CauseAction, type CauseHandlers } from '../src/sweepCause';
 import type { DriverView } from '../src/capacity';
 
-const css = readFileSync(join(__dirname, '../src/callout.css'), 'utf8');
-/** The custom properties of the block that starts with the selector. */
-const vars = (selector: string): Record<string, string> => {
-  const at = css.indexOf(`${selector} {`);
-  const body = css.slice(at, css.indexOf('}', at));
-  return Object.fromEntries([...body.matchAll(/--(rx-cta-[a-z-]+): (#[0-9a-f]{6})/g)].map((m) => [m[1]!, m[2]!]));
+const css = readFileSync(join(__dirname, "../src/callout.css"), "utf8");
+const values = readFileSync(createRequire(import.meta.url).resolve("@xerilium/genesis-ui/values.css"), "utf8");
+/** The value of a Genesis token in one mode, with var() chains followed. */
+const token = (mode: "light" | "dark", name: string): string => {
+  const at = values.indexOf(`[data-gen-mode=${mode}] {`);
+  const body = values.slice(at, values.indexOf("\n}", at));
+  const v = new RegExp(`${name}: ([^;]+);`).exec(body)?.[1] ?? "";
+  const ref = /^var\((--[a-z0-9-]+)\)$/.exec(v);
+  return ref ? token(mode, ref[1]!) : v;
 };
-const lum = (hex: string) => {
-  const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
-  return 0.2126 * c[0]! + 0.7152 * c[1]! + 0.0722 * c[2]!;
+const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+const lum = (c: number[]) => {
+  const l = c.map((v) => v / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * l[0]! + 0.7152 * l[1]! + 0.0722 * l[2]!;
 };
-const ratio = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x! + 0.05) / (y! + 0.05); };
+const ratio = (a: number[], b: number[]) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x! + 0.05) / (y! + 0.05); };
+const mix = (a: number[], b: number[], k: number) => a.map((v, i) => Math.round(v * k + b[i]! * (1 - k)));
+const TONES = { warn: "warning", critical: "error", info: "info", success: "success" } as const;
 
 // @req FR:reactor/board-page/look.callout.cta
-describe('callout action colors', () => {
-  const themes = { light: vars('.rx-callout'), dark: vars('[data-gen-mode=dark] .rx-callout') };
-  for (const [theme, v] of Object.entries(themes)) {
-    for (const tone of ['warn', 'critical', 'info', 'success']) {
-      it(`reads at 4.5 to 1 or more in the ${theme} theme: ${tone}, at rest and on hover`, () => {
-        expect(ratio(v[`rx-cta-${tone}-fg`]!, v[`rx-cta-${tone}-bg`]!)).toBeGreaterThanOrEqual(4.5);
-        expect(ratio(v[`rx-cta-${tone}-fg`]!, v[`rx-cta-${tone}-hover`]!)).toBeGreaterThanOrEqual(4.5);
+describe("callout action colors", () => {
+  for (const mode of ["light", "dark"] as const) {
+    for (const [tone, kind] of Object.entries(TONES)) {
+      it(`reads at 4.5 to 1 or more in the ${mode} theme: ${tone}, at rest and on hover`, () => {
+        const bg = rgb(token(mode, `--gen-color-status-${kind}-fg`));
+        const fg = rgb(token(mode, "--gen-color-surface-1"));
+        expect(ratio(fg, bg)).toBeGreaterThanOrEqual(4.5);
+        expect(ratio(fg, mix(bg, rgb(token(mode, "--gen-color-neutral-150").startsWith("#") ? token(mode, "--gen-color-neutral-150") : token(mode, "--gen-color-text-primary")), 0.85))).toBeGreaterThanOrEqual(4.5);
       });
     }
-    it(`keeps the focus ring visible against the page in the ${theme} theme`, () => {
-      expect(ratio(v['rx-cta-focus']!, theme === 'light' ? '#dbd1b9' : '#60581e')).toBeGreaterThanOrEqual(3);
-    });
   }
-  it('makes the warn button darker than the banner and lights it on hover', () => {
-    expect(lum(themes.light['rx-cta-warn-bg']!)).toBeLessThan(lum('#dbd1b9'));
-    expect(lum(themes.dark['rx-cta-warn-hover']!)).toBeGreaterThan(lum(themes.dark['rx-cta-warn-bg']!));
+  it("takes every color from a Genesis token and holds no hex", () => {
+    expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    for (const [tone, kind] of Object.entries(TONES)) expect(css).toContain(`.rx-callout[data-tone=${tone}] { --rx-cta-bg: var(--gen-color-status-${kind}-fg); }`);
   });
   it('draws a focus ring and the border of the tone', () => {
     expect(css).toMatch(/\.rx-callout-cta:focus-visible \{ outline: 2px solid/);

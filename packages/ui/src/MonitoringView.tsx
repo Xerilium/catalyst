@@ -856,7 +856,7 @@ export function MonitoringView({ driver, rows = [], onDone, onSettings }: { driv
   const live = useLive(driver, tab === 'system' || tab === 'overview');
   const card = useMeterCards(driver, 'hybrid', live.usage);
   const now = driver.now();
-  const activity = <Kpis id="rx-mon-act" title={S.monActivity} cards={[card('sessions'), card('servers'), storageOurs(view?.workspace), card('mem')]} />;
+  const activity = <Kpis id="rx-mon-act" title={S.monActivity} cards={[card('sessions'), card('servers'), storageOurs(view?.workspace)]} />;
   const github = <Kpis id="rx-mon-gh" title={S.monGithub} cards={githubCards(view, now)} />;
   const system = <Kpis id="rx-mon-sys" title={S.monSystem} cards={[card('cpu'), card('mem'), storageSystem(view?.workspace, hl === DISK_TILE)]} />;
   const cancel = async (q: Queued) => { await driver.cancelQueued(q); live.read(); };
@@ -867,7 +867,7 @@ export function MonitoringView({ driver, rows = [], onDone, onSettings }: { driv
     <main className="rx-set rx-mon" aria-label={S.monTitle}>
       <div className="rx-sc rx-monc">
         <div className="rx-monh">
-          <h2 className="rx-st">{S.monTitle}</h2>
+          <h2 className="rx-sr">{S.monTitle}</h2>
           {view && view.enabled && (
             <Menu>
               <MenuTrigger disableButtonEnhancement><Button appearance="subtle" icon={<MoreHorizontal16Regular />} aria-label={S.monGlobal} /></MenuTrigger>

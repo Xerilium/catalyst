@@ -290,7 +290,7 @@ function AutoSeg({ driver, state, onSettings }: { driver: Driver; state: FState;
   return (
     <div className="rx-aseg" data-state={signInBtn || (st?.icon === 'error' && state === 'running') ? 'error' : kind}>
       <Tooltip relationship="description" content={tip} positioning="below" withArrow>
-        <span className="rx-asa" tabIndex={0}>{driver.sweeping ? <><span>{S.capSweeping}</span><Spinner size="extra-tiny" /></> : <><span>{S.capAuto}</span>{kind === 'running' && <Pie left={left} state={kind} />}</>}</span>
+        <span className="rx-asa" role="status" tabIndex={0}>{driver.sweeping ? <><span>{S.capSweeping}</span><Spinner size="extra-tiny" /></> : <><span>{S.capAuto}</span>{kind === 'running' && <Pie left={left} state={kind} />}</>}</span>
       </Tooltip>
       {signInBtn
         ? <Button className="rx-asb" size="small" appearance="primary" data-appearance="primary" disabled={!!view?.signingIn} icon={view?.signingIn ? <Spinner size="extra-tiny" /> : undefined} onClick={() => void driver.setPaused(false)}>{S.capSignIn}</Button>
@@ -346,7 +346,7 @@ function Servers({ list, ctx, driver, onOpen, onMonitoring }: { /** The host ser
   if (list.length === 0) return null;
   return (
     <section className="rx-sesb rx-srvs" aria-label={S.capServers} onClick={(e) => { if (!(e.target as Element).closest("a, button")) onMonitoring(); }}>
-      <div className="rx-sesh"><span>{S.capServers}</span><span className="rx-m">{list.length}</span></div>
+      <div className="rx-sesh"><button type="button" className="rx-sesht" aria-label={S.capOpenServers} onClick={onMonitoring}>{S.capServers}</button><span className="rx-m">{list.length}</span></div>
       <ul className="rx-sesl">
         {list.map((r) => (
           <li key={r.key} className="rx-srv">

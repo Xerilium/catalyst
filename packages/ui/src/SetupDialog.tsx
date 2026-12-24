@@ -211,7 +211,7 @@ export function SetupDialog({ host, onSettings }: { host: QueueHost; /** Opens t
     <>
             <span className="rx-sr" role="status" aria-live="polite">{live}</span>
             <div className="rx-wiz-ind">
-              <span className="rx-m">{t('setupStepOf', { n: step, total: 3 })}</span>
+              <span className="rx-sr">{t('setupStepOf', { n: step, total: 3 })}</span>
               <ol className="rx-wiz-dots" aria-label={S.setupTitle}>
                 {STEPS.map((n) => <li key={n} data-on={n === step || undefined} data-done={n < step || undefined} aria-current={n === step ? 'step' : undefined}><span className="rx-wiz-dot" aria-hidden />{S[`setupStep${n}` as 'setupStep1']}</li>)}
               </ol>

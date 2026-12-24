@@ -1,25 +1,16 @@
 /* The action colors of the shared Callout: the only place that holds them. @req FR:reactor/board-page/look.callout.cta */
 .rx-callout {
-  --rx-cta-warn-bg: #6b4a00; --rx-cta-warn-fg: #fff3d1; --rx-cta-warn-line: #835b00; --rx-cta-warn-hover: #85600a;
-  --rx-cta-critical-bg: #8f1d12; --rx-cta-critical-fg: #ffffff; --rx-cta-critical-line: #c42b1c; --rx-cta-critical-hover: #a8281b;
-  --rx-cta-info-bg: #273781; --rx-cta-info-fg: #ffffff; --rx-cta-info-line: #273781; --rx-cta-info-hover: #34479f;
-  --rx-cta-success-bg: #0b5a0b; --rx-cta-success-fg: #ffffff; --rx-cta-success-line: #107c10; --rx-cta-success-hover: #11721a;
-  --rx-cta-focus: #1f1f1f;
-}
-[data-gen-mode=dark] .rx-callout {
-  --rx-cta-warn-bg: #3d3500; --rx-cta-warn-fg: #ffe97a; --rx-cta-warn-line: #fce100; --rx-cta-warn-hover: #574b00;
-  --rx-cta-critical-bg: #5c1a1f; --rx-cta-critical-fg: #ffe3e5; --rx-cta-critical-line: #f1707b; --rx-cta-critical-hover: #7a2229;
-  --rx-cta-info-bg: #2f3b57; --rx-cta-info-fg: #e8eefc; --rx-cta-info-line: #9da9e1; --rx-cta-info-hover: #3d4b6e;
-  --rx-cta-success-bg: #14421a; --rx-cta-success-fg: #dcf8d8; --rx-cta-success-line: #6ccb5f; --rx-cta-success-hover: #1d5a25;
-  --rx-cta-focus: #ffffff;
+  --rx-cta-fg: var(--gen-color-surface-1); --rx-cta-focus: var(--gen-color-text-primary);
+  --rx-cta-bg: var(--gen-color-brand-50); --rx-cta-line: var(--rx-cta-bg);
+  --rx-cta-hover: color-mix(in srgb, var(--rx-cta-bg) 85%, var(--gen-color-text-primary));
 }
 .rx-callout .rx-callout-cta { flex: none; border: 1px solid var(--rx-cta-line); background: var(--rx-cta-bg); color: var(--rx-cta-fg); }
 .rx-callout .rx-callout-cta:hover, .rx-callout .rx-callout-cta:active { background: var(--rx-cta-hover); color: var(--rx-cta-fg); border-color: var(--rx-cta-line); }
 .rx-callout .rx-callout-cta:focus-visible { outline: 2px solid var(--rx-cta-focus); outline-offset: 2px; }
-.rx-callout[data-tone=warn] { --rx-cta-bg: var(--rx-cta-warn-bg); --rx-cta-fg: var(--rx-cta-warn-fg); --rx-cta-line: var(--rx-cta-warn-line); --rx-cta-hover: var(--rx-cta-warn-hover); }
-.rx-callout[data-tone=critical] { --rx-cta-bg: var(--rx-cta-critical-bg); --rx-cta-fg: var(--rx-cta-critical-fg); --rx-cta-line: var(--rx-cta-critical-line); --rx-cta-hover: var(--rx-cta-critical-hover); }
-.rx-callout[data-tone=info] { --rx-cta-bg: var(--rx-cta-info-bg); --rx-cta-fg: var(--rx-cta-info-fg); --rx-cta-line: var(--rx-cta-info-line); --rx-cta-hover: var(--rx-cta-info-hover); }
-.rx-callout[data-tone=success] { --rx-cta-bg: var(--rx-cta-success-bg); --rx-cta-fg: var(--rx-cta-success-fg); --rx-cta-line: var(--rx-cta-success-line); --rx-cta-hover: var(--rx-cta-success-hover); }
+.rx-callout[data-tone=warn] { --rx-cta-bg: var(--gen-color-status-warning-fg); }
+.rx-callout[data-tone=critical] { --rx-cta-bg: var(--gen-color-status-error-fg); }
+.rx-callout[data-tone=info] { --rx-cta-bg: var(--gen-color-status-info-fg); }
+.rx-callout[data-tone=success] { --rx-cta-bg: var(--gen-color-status-success-fg); }
 /* The second action is quiet: text in the color of the callout, no fill. */
 .rx-callout .rx-callout-cta2 { flex: none; }
 /* The tile a callout action points at. @req FR:reactor/board-page/look.callout.cta.target */

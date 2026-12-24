@@ -7,7 +7,8 @@
 body { margin: 0; background: var(--gen-color-surface-1); }
 /* The chrome band is 52px on macOS, and 48px on Windows under a 40px title bar. The page sets data-platform on the root. */
 html { --rx-hh: 48px; --rx-tb: 0px; --rx-hov: color-mix(in srgb, var(--gen-color-text-primary) 6%, transparent); --rx-press: color-mix(in srgb, var(--gen-color-text-primary) 10%, transparent); --rx-sel: color-mix(in srgb, var(--gen-color-brand-50) 14%, transparent); --rx-chrome: color-mix(in srgb, var(--gen-color-surface-2) 80%, var(--gen-color-surface-1)); }
-[data-gen-mode=dark] { --rx-sel: color-mix(in srgb, var(--gen-color-brand-50) 22%, transparent); }
+[data-gen-mode] { --rx-scrim: color-mix(in srgb, var(--gen-color-shadow-cast) 32%, transparent); --rx-link: var(--gen-color-brand-60); }
+[data-gen-mode=dark] { --rx-scrim: color-mix(in srgb, var(--gen-color-shadow-cast) 50%, transparent); --rx-link: var(--gen-color-brand-70); --rx-sel: color-mix(in srgb, var(--gen-color-brand-50) 22%, transparent); }
 .rx-region { min-height: 100vh; background: var(--gen-color-surface-1); color: var(--gen-color-text-primary); font-family: var(--gen-type-family); font-size: var(--gen-type-body1-size); line-height: var(--gen-type-body1-line-height); -webkit-font-smoothing: antialiased; }
 .rx-solo { min-height: 100vh; }
 /* Focus: a 2px accent ring on every control; macOS draws a soft 3px ring. @req FR:reactor/board-page/look.native.focus */
@@ -53,7 +54,7 @@ html:not([data-platform=darwin]) * { scrollbar-width: thin; scrollbar-color: col
 .rx-gh .fui-Button__content { font-family: var(--gen-type-subtitle2-family); font-size: 15px; }
 .rx-gh .fui-Button__icon { margin-inline-end: var(--gen-space-s); }
 .rx-gc { font-weight: var(--gen-type-weight-regular); color: var(--gen-color-text-secondary); font-size: var(--gen-type-caption1-size); margin-inline-start: var(--gen-space-s); font-variant-numeric: tabular-nums; }
-.rx-grp-sec[data-needs] .rx-gc { color: var(--gen-color-brand-50); font-weight: var(--gen-type-weight-semibold); }
+.rx-grp-sec[data-needs] .rx-gc { color: var(--rx-link); font-weight: var(--gen-type-weight-semibold); }
 .rx-gchev, .rx-chev svg { transition: transform var(--gen-duration-normal) var(--gen-ease-deliberate); }
 .rx-gchev[data-open], .rx-chev[data-open] svg { transform: rotate(90deg); }
 .rx-rows { list-style: none; margin: 0; padding: 0; animation: rx-open var(--gen-duration-normal) var(--gen-ease-deliberate); }
@@ -130,7 +131,7 @@ html:not([data-platform=darwin]) * { scrollbar-width: thin; scrollbar-color: col
 .rx-hero h2 { margin: 0; font-family: var(--gen-type-subtitle2-family); font-size: 18px; line-height: 24px; font-weight: var(--gen-type-weight-bold); }
 .rx-hero p { margin: 0; max-width: 44ch; color: var(--gen-color-text-secondary); font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); overflow-wrap: anywhere; }
 .rx-big { width: 40px; height: 40px; color: var(--gen-color-text-secondary); }
-.rx-err .rx-big { color: var(--gen-color-status-error-fg); }
+.rx-herr .rx-big { color: var(--gen-color-status-error-fg); }
 .rx-acts { display: flex; gap: var(--gen-space-s); margin-top: var(--gen-space-s); flex-wrap: wrap; justify-content: center; }
 .rx-loading { padding: 0 var(--gen-space-l); }
 .rx-prog { margin-top: var(--gen-space-m); }
@@ -158,7 +159,7 @@ html:not([data-platform=darwin]) * { scrollbar-width: thin; scrollbar-color: col
 .rx-board { flex: 1 1 0; min-width: 0; min-height: 0; overflow-y: auto; }
 .rx-dock { position: relative; flex: none; display: flex; flex-direction: column; background: var(--gen-color-surface-1); border-inline-start: 1px solid var(--gen-color-surface-stroke); }
 .rx-split[data-mode=overlay] .rx-dock { position: absolute; inset-block: 0; inset-inline-end: 0; z-index: 20; box-shadow: var(--gen-elevation-shadow16); }
-.rx-scrim { position: absolute; inset: 0; z-index: 10; background: var(--gen-color-text-primary); opacity: .35; }
+.rx-scrim { position: absolute; inset: 0; z-index: 10; background: var(--rx-scrim); }
 .rx-div { position: absolute; inset-block: 0; inset-inline-start: -4px; width: 8px; cursor: col-resize; z-index: 2; touch-action: none; }
 .rx-div:hover, .rx-div:focus-visible { background: linear-gradient(to right, transparent 3px, var(--gen-color-brand-50) 3px, var(--gen-color-brand-50) 5px, transparent 5px); outline: none; }
 .rx-tb-wrap { position: relative; flex: none; border-bottom: 1px solid var(--gen-color-surface-stroke); background: var(--gen-color-surface-1); }
@@ -247,7 +248,7 @@ html[data-shell=native][data-platform=darwin] body, html[data-shell=native][data
 .rx-search input::placeholder { color: var(--gen-color-text-secondary); }
 .rx-search input::-webkit-search-cancel-button { display: none; }
 .rx-search:focus-within .rx-kbd { display: none; }
-.rx-sx { display: grid; place-items: center; width: 20px; height: 20px; border: 0; border-radius: 4px; background: none; color: inherit; padding: 0; }
+.rx-sx { display: grid; place-items: center; width: 24px; height: 24px; border: 0; border-radius: 4px; background: none; color: inherit; padding: 0; }
 .rx-sx:hover { background: var(--rx-press); }
 .rx-kbd { font-family: var(--gen-type-code-family); font-size: var(--gen-type-caption1-size); line-height: 16px; border: 1px solid var(--gen-color-surface-stroke); border-radius: 4px; padding: 0 5px; color: var(--gen-color-text-secondary); }
 .rx-stale { font-size: var(--gen-type-caption1-size); color: var(--gen-color-status-warning-fg); white-space: nowrap; }
@@ -308,7 +309,7 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-fri { margin-inline-end: 0; font-size: 16px; }
 .rx-fly h4 { display: flex; justify-content: space-between; align-items: center; margin: 4px 8px 6px; font-size: var(--gen-type-caption1-size); font-weight: var(--gen-type-weight-semibold); color: var(--gen-color-text-secondary); }
 .rx-fa2 { display: flex; gap: var(--gen-space-s); }
-.rx-fa2 button { border: 0; background: none; padding: 0; font-family: var(--gen-type-family); font-size: inherit; line-height: inherit; color: var(--gen-color-brand-50); cursor: default; }
+.rx-fa2 button { border: 0; background: none; padding: 0; font-family: var(--gen-type-family); font-size: inherit; line-height: inherit; color: var(--rx-link); cursor: default; }
 .rx-fr { display: flex; align-items: center; border-radius: 6px; }
 .rx-fr:hover { background: var(--rx-hov); }
 .rx-fr[data-zero] { color: var(--gen-color-text-secondary); }
@@ -358,7 +359,7 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-row + .rx-row::before { content: ""; position: absolute; inset-inline: 34px 8px; top: 0; border-top: 1px solid color-mix(in srgb, var(--gen-color-surface-stroke) 60%, transparent); }
 .rx-row:hover::before, .rx-row:hover + .rx-row::before, .rx-row[data-active]::before, .rx-row[data-active] + .rx-row::before { border-color: transparent; }
 .rx-row[data-draft] .rx-rl [data-cell=subject] { color: var(--gen-color-text-secondary); }
-.rx-tag { font-size: var(--gen-type-caption1-size); line-height: 18px; padding: 0 6px; border-radius: var(--gen-radius-s); background: var(--rx-sel); color: var(--gen-color-brand-50); }
+.rx-tag { font-size: var(--gen-type-caption1-size); line-height: 18px; padding: 0 6px; border-radius: var(--gen-radius-s); background: var(--rx-sel); color: var(--rx-link); }
 /* The rows of a group sit one step right of the group chevron, so the row chevron lines up under the group title. @req FR:reactor/board-page/look.chevron.place */
 .rx-rows { margin-inline-start: calc(var(--gen-space-l) + var(--gen-space-xxs)); }
 /* The rows of a group share one set of columns (subgrid): the subject takes all the rest; the milestone and lines columns have one fixed width in every group, so rows line up across groups; extras and actions are as wide as the widest content in the group. @req FR:reactor/board-page/open.rows.pinned @req FR:reactor/board-page/open.rows.widths.grow */
@@ -578,7 +579,7 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 
 /* The Auto-sweep flyout: header, a band of four meters, one notice, and the active sessions. @req FR:reactor/sweep-driver/gauge.popover.running */
 .rx-fly.rx-cap { top: auto; bottom: 8px; width: min(400px, calc(100vw - 32px)); max-height: min(560px, calc(100vh - 32px)); padding: 0; overflow: auto; }
-.rx-fly.rx-cap.rx-flyt { inset-inline-start: auto; inset-inline-end: 0; top: calc(100% + 4px); bottom: auto; max-height: calc(100vh - var(--rx-hh) - 16px); }
+.rx-fly.rx-cap.rx-flyt { inset-inline-start: auto; inset-inline-end: 0; top: calc(100% + 4px); bottom: auto; width: min(400px, calc(100vw - 32px)); max-height: min(560px, calc(100vh - var(--rx-hh) - 16px)); }
 .rx-caph { display: flex; align-items: stretch; justify-content: space-between; gap: var(--gen-space-s); min-height: 40px; padding: 0 0 0 var(--gen-space-l); }
 .rx-caph .rx-capt { align-self: center; }
 .rx-capst { display: inline-flex; align-items: center; gap: var(--gen-space-xs); height: 28px; padding: 0 var(--gen-space-s); border: 1px solid var(--gen-color-surface-stroke); border-radius: var(--gen-radius-pill); background: var(--gen-color-surface-1, var(--gen-color-surface-2)); color: var(--gen-color-text-primary); font-family: var(--gen-type-family); font-size: var(--gen-type-caption1-size); cursor: default; }
@@ -778,7 +779,7 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-srvs { cursor: default; }
 .rx-srvs:hover { background: var(--rx-hov); }
 .rx-srvs .rx-sesh { align-items: center; }
-.rx-srvc.fui-Button { width: 20px; min-width: 20px; height: 20px; padding: 0; margin: 0; }
+.rx-srvc.fui-Button { width: 24px; min-width: 24px; height: 24px; padding: 0; margin: 0; }
 .rx-sesq .rx-sesh { margin-bottom: 0; }
 /* The collapsed Sweep button shows one number; the wide nav shows `active / queued`. @req FR:reactor/sweep-driver/gauge.tip.count */
 .rx-tcw { display: none; }
@@ -841,7 +842,7 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-trip[data-tone] .rx-trip-r { color: var(--gen-color-text-primary); }
 .rx-answer { flex: none; }
 .rx-answer-all { margin-inline-start: auto; }
-.rx-iv-scrim { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: color-mix(in srgb, var(--gen-color-text-primary) 35%, transparent); }
+.rx-iv-scrim { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: var(--rx-scrim); }
 .rx-iv { width: min(640px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow: auto; box-sizing: border-box; padding: var(--gen-space-l); border-radius: var(--gen-radius-l); background: var(--gen-color-surface-raised); border: 1px solid var(--gen-color-surface-stroke); display: flex; flex-direction: column; gap: var(--gen-space-m); outline: none; }
 .rx-iv-h { display: flex; align-items: center; gap: var(--gen-space-s); }
 .rx-iv-pr { font-weight: var(--gen-type-weight-semibold); flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -873,3 +874,4 @@ li:not(:hover):not(:focus-within):not([aria-selected=true]) .rx-answer { opacity
 .rx-cmdbar .rx-fcmds .rx-fo-mode { field-sizing: content; width: auto; appearance: none; -webkit-appearance: none; border: 0; background-color: transparent; color: var(--gen-color-text-secondary); padding: 0 calc(var(--gen-space-s) + 20px) 0 var(--gen-space-s); font-weight: 600; cursor: pointer; background-repeat: no-repeat; background-position: right var(--gen-space-xs) center; background-size: 16px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23999' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E"); }
 .rx-cmdbar .rx-fcmds .rx-fo-mode:hover:not(:disabled) { color: var(--gen-color-text-primary); background-color: var(--gen-color-surface-2); }
 .rx-cmdbar .rx-fcmds .rx-fo-mode:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: -2px; }
+.rx-sesht { border: 0; background: none; padding: 0; margin: 0; font-size: inherit; font-weight: inherit; font-family: var(--gen-type-family); line-height: inherit; color: inherit; text-align: start; cursor: default; }

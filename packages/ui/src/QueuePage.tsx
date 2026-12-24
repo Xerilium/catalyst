@@ -100,7 +100,7 @@ function OwnNote({ status, onSettings }: { status: LoadStatus; onSettings?: () =
  */
 function ErrorNote({ message, onRetry, onSettings }: { message: string; onRetry: () => void; onSettings?: () => void }) {
   return (
-    <div className="rx-hero rx-err" role="alert">
+    <div className="rx-hero rx-herr" role="alert">
       <ErrorCircle24Regular className="rx-big" />
       <h2>{S.errorTitle}</h2>
       <p>{message}</p>

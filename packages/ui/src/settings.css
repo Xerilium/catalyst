@@ -257,7 +257,7 @@
 .rx-meter[data-tone=over] .rx-meter-v { color: var(--gen-color-status-error-fg); }
 .rx-spark { display: block; width: 100%; height: 32px; margin-top: var(--gen-space-xs); overflow: visible; }
 .rx-spark-p { stroke: var(--gen-color-brand-50); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
-.rx-spark-l { stroke: var(--gen-color-status-error-fg); stroke-width: 1; stroke-dasharray: 3 3; opacity: .6; vector-effect: non-scaling-stroke; }
+.rx-spark-l { stroke: var(--gen-color-text-secondary); stroke-width: 1; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
 .rx-tbl { overflow-x: auto; }
 .rx-tbl table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .rx-tbl th, .rx-tbl td { padding: var(--gen-space-xs) var(--gen-space-m); min-height: 40px; text-align: start; font-size: var(--gen-type-body1-size); border-top: 1px solid color-mix(in srgb, var(--gen-color-surface-stroke) 70%, transparent); }
@@ -436,3 +436,5 @@ td[data-status=failed] .rx-gave, td[data-status=timeout] .rx-gave { color: inher
 .rx-gate-box { box-sizing: border-box; width: min(720px, 100%); max-height: none; }
 .rx-gate-title { margin: 0 0 var(--gen-space-l); font-size: var(--gen-type-title3-size, 20px); }
 .rx-gate-foot { display: flex; justify-content: flex-end; margin-top: var(--gen-space-l); }
+
+.rx-meter[data-tone=over] .rx-spark-l { stroke: var(--gen-color-status-error-fg); }

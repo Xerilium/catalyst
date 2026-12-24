@@ -728,6 +728,11 @@ Project Maintainer needs the page to look like every Genesis app so that it foll
 - **FR:look.words** (P2): Page MUST read every word from the active Genesis i18n catalog, with English as the base
 - **FR:look.icon** (P2): Page MUST draw every collection and repo icon in the navigation, flyout, rows, and Settings through one component, as the owner chose it: the emoji, else the Fluent icon of that name, else a plain circle, with an emoji drawn in color
   - **FR:look.icon.names** (P2): Page MUST give every icon-only button an accessible name and a tooltip with the same verb
+  - **FR:look.scrim** (P2): Page MUST draw every scrim from the Genesis shadow color at 32% in light and 50% in dark, never from the text color
+  - **FR:look.target.min** (P2): Page MUST give every control a hit area of 24px by 24px at least, including Undo, the server Stop, and the row close
+  - **FR:look.link** (P2): Page MUST draw text in the brand color with one token, brand 60 in light and brand 70 in dark
+  - **FR:state.error.screen** (P2): Page MUST show the board error as a screen with its own style, not as the inline field error
+  - **FR:setup.wizard.progress** (P2): Wizard MUST show its progress once, in the stepper, and say the step count to screen readers only
 - **FR:look.palette** (P2): Page MUST map each board role to a Genesis `--gen-` value, in light and dark
   - Roles: page, surface, line, accent, chip, ask, recommend, warning
   - **FR:look.palette.gap** (P3): Page MUST NOT declare a color for a role Genesis lacks; the gap goes to Genesis feedback

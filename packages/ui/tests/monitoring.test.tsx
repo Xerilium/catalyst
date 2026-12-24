@@ -102,7 +102,7 @@ describe('monitoring capacity', () => {
     expect(within(main).getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
     for (const name of ['Activity', 'System']) await section(main, name);
     const act = await section(main, 'Activity');
-    expect(within(act).getAllByRole('meter').map((m) => m.getAttribute('aria-label'))).toEqual(['Sessions', 'Servers', 'Reactor working folders', 'Memory']);
+    expect(within(act).getAllByRole('meter').map((m) => m.getAttribute('aria-label'))).toEqual(['Sessions', 'Servers', 'Reactor working folders']);
     const sys = await section(main, 'System');
     expect(within(sys).getAllByRole('meter').map((m) => m.getAttribute('aria-label'))).toEqual(['CPU', 'Memory', 'System disk']);
     await user.click(within(main).getByRole('tab', { name: 'History' }));
