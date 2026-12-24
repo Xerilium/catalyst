@@ -9,11 +9,14 @@ import type { Work } from './executor';
 import type { Clock, DriverDeps } from './driver';
 import type { QueueItem, QueueSnapshot } from './types';
 import { queueTotals } from './totals';
-import { prLabel } from '@xerilium/catalyst-queue/settings';
+import { prLabel, repoLabel } from '@xerilium/catalyst-queue/settings';
 import { cpus, totalmem } from 'node:os';
-import { isOn } from './config';
+import { autoMs } from './scheduler';
+import { cloudMax as cloudLimit } from './executor-cloud';
+import { isOn, } from './config';
+import type { Run } from './types';
 import type { Preflight } from './preflight';
-import { CAPACITY_SCOPES, type CapacityBox, type DriverView, type FlyoutData, type Idle } from './types';
+import { CAPACITY_SCOPES, type CapacityBox, type DriverView, type FlyoutData, type Idle, type Server } from './types';
 
 /** What the queue view reads from the driver, as of one call. */
 export interface QueueFacts {
@@ -189,3 +192,79 @@ export const capacityOf = (d: DriverDeps, f: FlyoutData): NonNullable<DriverView
   const mm = d.machine?.() ?? { cores: Math.max(1, cpus().length), memMB: totalmem() / 1048576 };
   return { scopes: CAPACITY_SCOPES, default: 'hybrid', totals: { cores: mm.cores, memMB: Math.round(mm.memMB) }, boxes: [box('sessions', f.sessions), box('servers', f.servers), box('cpu', f.cpu), box('mem', f.mem)] };
 };
+
+/** What the flyout reads from the driver, as of one call. */
+export interface FlyoutFacts {
+  d: DriverDeps;
+  clock: Pick<Clock, 'now'>;
+  remote: ReadonlySet<string>;
+  census: () => { active: Run[]; sessions: Run[]; live: { key: string; url?: string }[]; tree: Run[]; servers: number };
+  usage: () => { sessions: number; servers: number };
+  inv: { sessions: { owner: string }[]; servers: { owner: string }[] } | undefined;
+  isAiRun: (r: { kind: string; backend: string }) => boolean;
+  autoItems: () => Work[];
+  quickOf: () => FlyoutData['quick'];
+  quickPlan: () => FlyoutData['quickSlots'];
+  nav: () => FlyoutData['nav'];
+  sweepRun: () => FlyoutData['sweepRun'];
+  idle: () => { idle: Idle } | Record<string, never>;
+  serversNow: () => Server[];
+  enabled: boolean;
+  paused: boolean;
+}
+
+/**
+ * The data of the flyout. Sessions and servers count what Reactor started against what it did not.
+ * @req FR:reactor/sweep-driver/flyout.data
+ */
+export function buildFlyout(f: FlyoutFacts): FlyoutData {
+  const { d, clock, remote, census, usage, inv, isAiRun, quickOf, quickPlan, nav, sweepRun, idle, serversNow, enabled, paused } = f;
+    const cap = d.governor.capacity(usage());
+    const m = d.machine?.() ?? { cores: Math.max(1, cpus().length), memMB: totalmem() / 1048576 };
+    const lim = (k: string) => cap.meters.find((x) => x.kind === k)?.limit ?? 0;
+    const load = d.governor.load();
+    const mine = d.registry.active().filter((r) => !remote.has(r.backend));
+    const round = (n: number) => Math.round(n * 10) / 10;
+    const split = (used: number, limit: number, machineLoad: number) => {
+      const reactor = Math.min(100, Math.max(0, used));
+      const outside = Math.max(0, Math.min(100, machineLoad) - reactor);
+      const of = (x: number) => (limit > 0 ? round((x / limit) * 100) : 0);
+      return { reactor: round(reactor), outside: round(outside), limit, reactorOfLimit: of(reactor), outsideOfLimit: of(outside) };
+    };
+    const outside = (list: { owner: string }[] | undefined) => (list ?? []).filter((x) => x.owner === 'outside').length;
+    const by = new Map<string, FlyoutData['active'][number]>();
+    for (const r of d.registry.active().filter(isAiRun)) {
+      const repo = r.key.includes('#') ? r.key.slice(0, r.key.indexOf('#')) : r.key;
+      const g = by.get(repo.toLowerCase()) ?? { repo, name: repoLabel(repo, d.values()['queue.names']), runs: [] };
+      g.runs.push({ id: r.id, ...(r.number !== undefined ? { number: r.number } : {}), kind: r.kind, cloud: remote.has(r.backend), ...(r.number !== undefined ? { url: `https://github.com/${repo}/pull/${r.number}` } : {}), ...(remote.has(r.backend) && r.url ? { session: r.url } : {}) });
+      by.set(repo.toLowerCase(), g);
+    }
+    const sessions = { reactor: census().sessions.length, outside: outside(inv?.sessions), limit: lim('sessions'), items: census().sessions.map((r) => ({ id: r.id, key: r.key, kind: r.kind, cloud: remote.has(r.backend) })) };
+    const cpu = split(mine.reduce((a, r) => a + (r.cpu ?? 0), 0) / m.cores, lim('cpu'), load.cpu);
+    const mem = split((mine.reduce((a, r) => a + (r.memMB ?? 0), 0) / m.memMB) * 100, lim('mem'), load.mem);
+    // Yellow past 90% of a threshold, red over it. @req FR:reactor/sweep-driver/flyout.gauge
+    const worst = Math.max(cpu.reactorOfLimit + cpu.outsideOfLimit, mem.reactorOfLimit + mem.outsideOfLimit);
+    const used = sessions.reactor + sessions.outside;
+    const max = Math.max(sessions.limit, used);
+    const gauge: FlyoutData['gauge'] = { used, max, segments: [...Array(sessions.reactor).fill('reactor'), ...Array(sessions.outside).fill('outside'), ...Array(Math.max(0, max - used)).fill('free')], tone: worst > 100 ? 'over' : worst > 90 ? 'warn' : 'ok' };
+    const cloudNow = d.registry.active().filter((r) => remote.has(r.backend)).length;
+    return {
+      sessions,
+      servers: { reactor: census().servers, outside: outside(inv?.servers), limit: lim('servers'), items: [...census().live.map((s) => ({ key: s.key, kind: 'live' as const, count: 1, name: prLabel(s.key, d.values()['queue.names']), ...(s.url ? { url: s.url } : {}) })), ...census().tree.map((r) => ({ key: r.key, kind: 'session' as const, count: r.servers, name: prLabel(r.key, d.values()['queue.names']) }))], list: serversNow() },
+      cpu, mem, gauge,
+      cloud: { sessions: cloudNow, limit: cloudLimit(d.values()) },
+      active: [...by.values()],
+      liveServers: (d.liveServers?.() ?? []).map((s) => {
+        const repo = s.key.slice(0, s.key.indexOf('#'));
+        const number = Number(s.key.slice(s.key.indexOf('#') + 1));
+        const title = d.titleOf?.(s.key);
+        return { key: s.key, repo, name: repoLabel(repo, d.values()['queue.names']), number, ...(title ? { title } : {}), tests: s.steps?.length ?? 0, ...(s.url ? { url: s.url } : {}), prUrl: `https://github.com/${repo}/pull/${number}`, state: s.state, ...(s.startedAt ? { startedAt: s.startedAt } : {}), ...(s.note ? { note: s.note } : {}) };
+      }),
+      quick: quickOf(),
+      quickSlots: quickPlan(),
+      nav: nav(),
+      sweepRun: sweepRun(),
+      sweep: { state: !enabled ? 'disabled' : paused ? 'paused' : 'running', intervalMs: autoMs(d.values()), ...(d.auto?.nextAt ? { nextAt: new Date(Math.max(d.auto.nextAt(), clock.now())).toISOString() } : {}) },
+      ...idle(),
+    };
+}
