@@ -26,6 +26,7 @@ import { gateOf } from './capacity';
 import { STALE_MS, TopBar } from './topbar';
 import { HandOffDialog } from './HandOff';
 import { ChatPanel } from './ChatPanel';
+import { AgentChat, useAgents, useChatUnread } from './agentsUi';
 import { AgentTalk } from './AgentPresence';
 import { DecisionsProvider } from './decisionPanel';
 import { InterviewContext, type InterviewItem } from './interview';
@@ -220,9 +221,9 @@ function Region({ children, native }: { children: ReactNode; native: boolean }) 
 }
 
 
-const EMPTY: PageState = { open: {}, details: {}, repos: [], milestones: [], pane: {}, drafts: {}, viewed: {} };
 /** The names of the Publishing releases for the header, or nothing. @req FR:reactor/releases/publish.show */
 const publishingLine = (r: PageState['releases']) => { const n = Object.keys(r ?? {}).filter((k) => r![k]!.state === 'publishing'); return n.length ? ` · ${t('relHeader', { names: n.join(', ') })}` : ''; };
+const EMPTY: PageState = { open: {}, details: {}, repos: [], milestones: [], pane: {}, drafts: {}, viewed: {} };
 interface Saved { actions: Record<string, { kind: ActionKind; at: string; until?: string }>; comments: Record<string, { text: string; at: string }>; errors: Record<string, string> }
 /** The line under the header: what the host did, with an Undo when it can be undone. @req FR:reactor/board-page/act.mark */
 interface Mark { text: string; key: string; undo?: () => void; error?: boolean }
@@ -283,7 +284,14 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   // Tori floats over the page until the owner docks her; the choice is kept per user. @req FR:reactor/chat/tori.dock
   const [toriDock, setToriDock] = useState(() => { try { return localStorage.getItem('rx-tori-dock') === '1'; } catch { return false; } });
   const flipDock = () => setToriDock((d) => { try { localStorage.setItem('rx-tori-dock', d ? '0' : '1'); } catch { /* no storage */ } return !d; });
-  const toggleTori = () => { setToriDraft(undefined); setToriOpen((o) => !o); };
+  const [agentId, setAgentId] = useState<string | null>(null);
+  const toggleTori = () => { setToriDraft(undefined); setAgentId(null); setToriOpen((o) => !o); };
+  const openAgent = (id: string) => { setToriDraft(undefined); setAgentId(id); setToriOpen(true); };
+  const unread = useChatUnread(host.chat);
+  const agentsList = useAgents(host.chat);
+  // Reading her chat clears her unread messages. @req FR:reactor/releases/attention.badge
+  useEffect(() => { if (toriOpen && !agentId && host.chat?.tori?.read) void host.chat.tori.read().then(unread.refresh).catch(() => undefined); // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [toriOpen, agentId]);
   useEffect(() => {
     if (!toriOpen) return undefined;
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !(e.target as HTMLElement | null)?.closest?.('[role=menu],[role=dialog],[role=listbox],[role=feed]')) setToriOpen(false); };
@@ -293,7 +301,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   }, [toriOpen]);
   // A floating Tori closes on a press outside her; a docked one stays. Her own toggle and anything opened from inside her do not count. The window losing focus does not close her.
   // @req FR:reactor/chat/tori.dismiss
-  useLightDismiss(toriOpen && !toriDock, (n) => !!(n as Element).closest?.('.rx-tori, [aria-label="' + S.chatReactor + '"]') || !!(n.parentElement?.closest?.('.rx-tori, [aria-label="' + S.chatReactor + '"]')), () => setToriOpen(false), false, false);
+  useLightDismiss(toriOpen && !toriDock, (n) => !!(n as Element).closest?.('.rx-tori, [data-chat-toggle]') || !!(n.parentElement?.closest?.('.rx-tori, [data-chat-toggle]')), () => setToriOpen(false), false, false);
   // The panel starts under the page header, whatever its height. @req FR:reactor/chat/tori.dock
   useEffect(() => {
     if (!toriOpen) return undefined;
@@ -489,6 +497,8 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     if (f?.parent) return groupRows(base, false).filter((g) => GROUP_TREE[f.parent as ParentId]?.includes(g.id)).flatMap((g) => g.rows);
     return base;
   };
+  /** The one milestone the board shows as a release. @req FR:reactor/releases/view.@page */
+  const oneRelease = (ps.milestones ?? []).filter((m) => m !== LATEST).length === 1 && (ps.milestones ?? []).length === 1 ? ps.milestones![0]! : undefined;
   const focusCount = useMemo(() => focusQueue(focusRows(undefined), { now: now() }).length, [boardRows, ps.repos, ps.milestones, search]); // eslint-disable-line react-hooks/exhaustive-deps
   /** The Focus button counts the current filter; the menu also offers every repo. @req FR:reactor/focus/enter.button.menu */
   const [chrome, setChrome] = useState<FocusChrome | undefined>();
@@ -497,8 +507,6 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     const repos = (ps.repos ?? []).map(repoName);
     const parts = [repos.length === 0 ? S.focusEveryRepo : repos.length <= 2 ? repos.join(', ') : t('focusRepos', { n: repos.length }), ...((ps.milestones ?? []).length ? [(ps.milestones ?? []).join(', ')] : []), ...(search.trim() ? [`“${search.trim()}”`] : [])];
     return parts.join(' · ');
-  /** The one milestone the board shows as a release. @req FR:reactor/releases/view.@page */
-  const oneRelease = (ps.milestones ?? []).filter((m) => m !== LATEST).length === 1 && (ps.milestones ?? []).length === 1 ? ps.milestones![0]! : undefined;
   })();
   /** The menu items: each one stays only when its set differs from every item before it. @req FR:reactor/focus/enter.button.same */
   const focusItems = useMemo(() => {
@@ -554,7 +562,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   /** The PR agent sessions of the machine, from Monitoring's list, as the chat switcher shows them. @req FR:reactor/chat/switch.list */
   const switchItems = useMemo(() => (driver?.view?.sessions ?? []).filter((s) => s.repo && s.number != null).map((s) => ({ key: `${s.repo}#${s.number}`, repo: s.repo!, number: s.number!, presence: (s.status === 'active' ? 'working' : 'available') as 'working' | 'available', status: s.title || (s.name.replace(/\s/g, '').toLowerCase() === `${s.repo}#${s.number}`.replace(/\s/g, '').toLowerCase() ? s.kindLabel : s.name) })), [driver?.view?.sessions]);
   const switchTo = (key: string) => { const r = all.find((x) => `${x.repo}#${x.number}`.toLowerCase() === key.toLowerCase()); if (r) requestChat(r); };
-  const sessionsProp = host.chat && switchItems.length ? { sessions: { items: switchItems, onPick: switchTo } } : {};
+  const sessionsProp = host.chat && (switchItems.length || agentsList.length) ? { sessions: { items: switchItems, onPick: switchTo, agents: agentsList, onAgent: openAgent } } : {};
   const paneChat = {
     enabled: !!host.chat, want: chatWant,
     render: (key: string, close: () => void, headerHost: HTMLElement | null) => {
@@ -869,14 +877,14 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
    */
   /** The draft the owner sends in the chat, from the decision panel. @req FR:reactor/decisions/panel.discuss */
   const discuss = host.chat ? (key: string, draft: string) => { const r = all.find((x) => `${x.repo}#${x.number}`.toLowerCase() === key.toLowerCase()); if (r) { setChatDraft(draft); requestChat(r); } } : undefined;
-  const frame = (body: ReactNode, top: ReactNode, side?: ReactNode) => <DecisionsProvider act={actSet} post={(p, b) => host.post ? host.post(p, b) : Promise.resolve({})} {...(discuss ? { discuss } : {})} onChange={() => void load()}><InterviewContext.Provider value={{ start: startInterview, has: (k) => boardRows.some((r) => keyOf(r).toLowerCase() === k.toLowerCase() && askOpen(r)) }}><FollowupsContext.Provider value={followups}><ReportContext.Provider value={report}>{pane.wrap(
+  const frame = (body: ReactNode, top: ReactNode, side?: ReactNode) => <AgentChat.Provider value={host.chat ? { open: openAgent, host: host.chat } : null}><DecisionsProvider act={actSet} post={(p, b) => host.post ? host.post(p, b) : Promise.resolve({})} {...(discuss ? { discuss } : {})} onChange={() => void load()}><InterviewContext.Provider value={{ start: startInterview, has: (k) => boardRows.some((r) => keyOf(r).toLowerCase() === k.toLowerCase() && askOpen(r)) }}><FollowupsContext.Provider value={followups}><ReportContext.Provider value={report}>{pane.wrap(
     <div className="rx-page" data-platform={platform} data-focusing={focus ? '' : undefined}>
       <BoardColumn.Provider value={column}><AiGateContext.Provider value={aiGate}><ParkedContext.Provider value={parked}><div className="rx-bd">{body}</div></ParkedContext.Provider></AiGateContext.Provider></BoardColumn.Provider>
       {/* The prompt and Set up cloud open from the board too; Settings has its own Set up cloud. @req FR:reactor/sweep-driver/cloud.setup.prompt */}
       {hostUi.dialog}
       {/* The panel mounts in the shell, not in the board, so it opens above Settings and Monitoring while the board is hidden. @req FR:reactor/chat/tori.dock */}
       {toriOpen && host.chat && inShell(
-        <aside className="rx-tori" data-testid="tori-panel" data-docked={toriDock || undefined}><ChatPanel dock={{ docked: toriDock, flip: flipDock }} {...sessionsProp} host={host.chat} target={{ kind: 'reactor' }} title={S.chatTori} open={open} onClose={() => { setToriOpen(false); setToriDraft(undefined); }} {...(toriDraft ? { draft: toriDraft } : {})} {...(openMonitoring ? { onMonitoring: () => { setToriOpen(false); openMonitoring(); } } : {})} /></aside>
+        <aside className="rx-tori" data-testid="tori-panel" data-docked={toriDock || undefined}><ChatPanel key={agentId ?? 'tori'} dock={{ docked: toriDock, flip: flipDock }} {...sessionsProp} host={host.chat} target={agentId ? { kind: 'agent', id: agentId } : { kind: 'reactor' }} title={agentId ? S.chatKindAgent : S.chatTori} open={open} onClose={() => { setToriOpen(false); setToriDraft(undefined); setAgentId(null); unread.refresh(); }} {...(toriDraft ? { draft: toriDraft } : {})} {...(openMonitoring ? { onMonitoring: () => { setToriOpen(false); openMonitoring(); } } : {})} /></aside>
       )}
       {handOff && host.collaborators && (
         <HandOffDialog title={refOf(handOff)} load={() => host.collaborators!(handOff.repo)} onCancel={() => setHandOff(null)}
@@ -895,7 +903,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       {!settingsOpen && host.setupCloud && <CloudSetupDialog host={host} onDone={() => driver?.refresh()} />}
     </div>,
     setColumn, top, settingsOpen ? <SettingsView host={host} driver={driver} section={settingsSection} search={settingsSearch} onDone={closeSettings} onOpenPr={(url, o) => { closeSettings(); open(url, o); }} layout={layout} onLayout={(l) => patch({ layout: l })} /> : monitoringOpen && driver ? <MonitoringView driver={driver} rows={list?.rows} onDone={closeMonitoring} onSettings={openSettings} /> : undefined, side, railOn && rail.shown ? rail.width : 0, stripOf,
-  )}</ReportContext.Provider></FollowupsContext.Provider></InterviewContext.Provider></DecisionsProvider>;
+  )}</ReportContext.Provider></FollowupsContext.Provider></InterviewContext.Provider></DecisionsProvider></AgentChat.Provider>;
   // The expanded rail holds Notifications, Sweep, Feedback, and Settings; any other nav state moves them to the top bar. @req FR:reactor/board-page/nav.tools.top
   const toolsInRail = railOn && rail.shown;
   const railState = { on: rail.fits ? rail.shown : rail.over, toggle: rail.toggle, narrow: !rail.fits, inNav: toolsInRail };
@@ -926,7 +934,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     setTimeout(() => [...document.querySelectorAll<HTMLElement>('section.rx-grp-sec')].find((e) => e.dataset.groupId === 'decision-followups')?.scrollIntoView?.({ block: 'start' }), 50);
   };
   const side = railOn ? <Rail tray={toolsInRail ? <NotifyTray place="rail" blocked={hostUi.blocked} /> : undefined} settingsOn={settingsOpen} navToggle={toolsInRail && list && list.rows.length > 0 ? railState : undefined} capacity={toolsInRail ? capacity : undefined} lens={{ on: needsMe, count: needsCount(boardRows, sel), onChange: (on) => navPatch({ act: on }) }} focus={{ on: !!focus, count: focusCount, onStart: () => startFocus(), onToggle: () => (focus ? leaveFocus() : startFocus()) }} rows={boardRows} sel={sel} pins={ps.pins ?? []} onPins={(pins, milestones) => navPatch({ pins, ...(milestones ? { milestones } : {}) })} collections={list?.collections} firstRepos={list?.firstRepos} icons={icons} wide={rail.wide} over={rail.over}
-    onRepos={(repos) => navPatch({ repos })} onMilestones={(milestones) => navPatch({ milestones })} onSettings={toolsInRail && openSettings ? (settingsOpen ? closeSettings : openSettings) : undefined} onChat={toolsInRail && host.chat ? toggleTori : undefined} chatOn={toriOpen} onFeedback={toolsInRail && host.createIssue ? () => setFeedback(true) : undefined} onOpenRepo={(repo) => open(PULLS(repo))} /> : undefined;
+    onRepos={(repos) => navPatch({ repos })} onMilestones={(milestones) => navPatch({ milestones })} onSettings={toolsInRail && openSettings ? (settingsOpen ? closeSettings : openSettings) : undefined} onChat={toolsInRail && host.chat ? toggleTori : undefined} chatOn={toriOpen} unread={unread.count > 0 ? { count: unread.count, needsYou: unread.needsYou } : undefined} onFeedback={toolsInRail && host.createIssue ? () => setFeedback(true) : undefined} onOpenRepo={(repo) => open(PULLS(repo))} /> : undefined;
 
   if (state.phase === 'error') return frame(<><ErrorNote message={state.message} onRetry={() => void load()} onSettings={openSettings} /><OwnNote status={status} onSettings={openSettings} /></>, bar(), side);
   if (state.phase === 'loading' || !psReady) return frame(<LoadingNote status={status} onSettings={openSettings} />, bar(), side);
@@ -1001,6 +1009,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       {focus ? <FocusView key={JSON.stringify(focus)} onFix={runFix} {...(host.chat ? { renderAgent: (row: QueueRow) => <AgentTalk host={host.chat} repo={row.repo} prNumber={row.number} onOpen={() => requestChat(row)} /> } : {})} rows={focusRows(focus)} now={now()} {...(focus.all ? { scope: S.focusAllScope } : focus.group ? { scope: groupTitle(focus.group) } : focus.parent ? { scope: groupTitle(focus.parent as ParentId) } : focus.keys ? { scope: t('focusKeys', { n: focus.keys.length }) } : {})} {...(Object.keys(focus).length ? { scopeOf: focus } : {})} {...(resumeFocus(ps.focus, focus, now()) ? { saved: resumeFocus(ps.focus, focus, now()) } : {})} mode={ps.focus?.mode} boxMinutes={ps.focus?.boxMinutes} onSave={(k) => patch({ focus: k })} item={itemOf} open={open} act={(row, kind) => (isFollowupRow(row) ? undefined : act(row, kind))} onShow={(r) => { if (!r?.url || !host.pane) return; if (!focusPane.current) { focusPane.current = true; pane.openUrl(r.url); } else if (pane.isOpen) host.open(r.url); }} agent={host.focus} onChrome={setChrome} onExit={leaveFocus} onClearScope={() => setFocus({})} onRestate={host.setComment ? (r) => { setComment(rowKey(r), S.restateComment, r); void act(r, 'assist'); } : undefined} />
       : all.length === 0 ? <><EmptyNote first={first} onRefresh={() => void refresh()} onSettings={openSettings} /><OwnNote status={status} onSettings={openSettings} /></> : (
         <>
+          {oneRelease && <ReleaseView name={oneRelease} rows={shown} groups={groups} state={ps.releases?.[oneRelease]?.state ?? 'planned'} now={now()} focusCount={focusCount} onState={(state) => patch({ releases: { ...ps.releases, [oneRelease]: { state } } })} onFocus={() => startFocus()} />}
           <div className="rx-groups">
             {groups.length === 0 && <NoMatch sel={sel} needsMe={needsMe} onNeedsMe={(on) => navPatch({ act: on })} onRepos={(repos) => navPatch({ repos })} onMilestones={(milestones) => navPatch({ milestones })} onSearch={setSearch} onClear={clearAll} />}
             {layout === 'flat' ? groups.map((g) => group(g, flatTitle(g.id))) : layers(groups).map((l) => (l.parent
@@ -1009,7 +1018,6 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
                   {l.groups.map((g) => group(g, undefined, true))}
                 </GroupSection>
               ) : group(l)))}
-          {oneRelease && <ReleaseView name={oneRelease} rows={shown} groups={groups} state={ps.releases?.[oneRelease]?.state ?? 'planned'} now={now()} focusCount={focusCount} onState={(state) => patch({ releases: { ...ps.releases, [oneRelease]: { state } } })} onFocus={() => startFocus()} />}
           </div>
         </>
       )}

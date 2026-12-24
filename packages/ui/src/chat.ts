@@ -2,6 +2,7 @@
  * What the chat panel reads from the host. The shapes match the chat routes of the host.
  * @req FR:reactor/chat/$chat-view
  */
+import type { AgentInfo } from './agents';
 export type ChatNext = 'Try again' | 'Sign in to Claude Code' | 'Wait for the run' | 'Open monitoring';
 
 /** Who wrote a message: the owner, Reactor, Catalyst, an AI by name, or another agent. @req FR:reactor/chat/who.agents */
@@ -13,7 +14,7 @@ export type ChatPresence = 'working' | 'available' | 'offline';
 export interface ChatMessage { id: string; role: 'owner' | 'agent' | 'tool'; /** Who wrote an owner-side message; the owner when absent. */ from?: ChatSender; text: string; tool?: { name: string; target?: string }; result?: string; failed?: boolean; streaming?: boolean; /** When it was written, in ms. */ at?: number }
 
 export interface ChatView {
-  chatId: string; kind: 'pr' | 'reactor' | 'repo'; title: string; prNumber?: number; repo: string;
+  chatId: string; kind: 'pr' | 'reactor' | 'repo' | 'agent'; title: string; prNumber?: number; repo: string;
   state: 'idle' | 'busy' | 'turn' | 'error';
   presence: ChatPresence;
   busyBy?: { runId: string; action: string };
@@ -23,6 +24,20 @@ export interface ChatView {
   /** The model and effort in use when the chat sets none. */
   defaultModel?: string; defaultEffort?: string;
   notice?: string; error?: { text: string; next: ChatNext };
+  /** An agent chat: the role, the permission mode of its session, its latest report, and a message it holds for approval. @req FR:reactor/releases/engage.status */
+  agent?: { id: string; role?: string; mode?: string; status?: string; held?: { text: string } };
+}
+
+/** The agents of the owner, and the unread count of their messages. */
+export interface AgentsHost {
+  /** The agents in a scope (a release, repo or collection), or all of them. @req FR:reactor/releases/engage.open */
+  list(scope?: string): Promise<AgentInfo[]>;
+  /** Opens the chat of one agent; a message goes to the agent itself. @req FR:reactor/releases/engage.direct */
+  open(id: string): Promise<ChatView>;
+  /** The unread agent messages, and how many need the owner. @req FR:reactor/releases/attention.badge */
+  unread(): Promise<{ count: number; needsYou: number }>;
+  /** Reading the chat of an agent clears its unread messages. */
+  read(id: string): Promise<void>;
 }
 
 export type ChatEvent = { type: 'view'; view: ChatView } | { type: 'delta'; id: string; text: string };
@@ -32,6 +47,7 @@ export class ChatFail extends Error { constructor(message: string, readonly next
 
 /** What the host says of Tori's own watch. @req FR:reactor/chat/tori.setting */
 export interface ToriStatus {
+  /** Her messages the owner has not read. @req FR:reactor/releases/attention.badge.one */ unread?: number;
   fixing: boolean; copy: string; capped?: 'hour' | 'day'; offer?: { text: string }; offers: { id: string; text: string }[];
   budget: { max: number; used: number; left: number; day: { max: number; used: number } };
 }
@@ -42,10 +58,14 @@ export interface ToriHost {
   /** Turns Let Tori fix problems on or off. */
   fix(on: boolean): Promise<ToriStatus>;
   offer(answer: 'on' | 'not-now'): Promise<void>;
+  /** Marks her messages as read. @req FR:reactor/releases/attention.badge */
+  read?(): Promise<void>;
   startAuto(): Promise<void>;
 }
 
 export interface ChatHost {
+  /** The agents of the owner, when the host lists them. @req FR:reactor/releases/engage.open */
+  agents?: AgentsHost;
   /** Tori's watch, when the host runs it. */
   tori?: ToriHost;
   open(repo: string, prNumber: number): Promise<ChatView>;

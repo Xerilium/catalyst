@@ -774,6 +774,30 @@ describe('Chat', () => {
     await user.click(within(panel).getByRole('button', { name: 'Close chat' }));
     expect(screen.queryByTestId('tori-panel')).toBeNull();
   });
+  /** @req FR:reactor/releases/attention.badge @req FR:reactor/releases/attention.badge.level @req FR:reactor/releases/attention.badge.one */
+  it('counts the unread agent messages and Tori\'s in one badge on the Chat icon, in the accent when any needs the owner, and clears hers when she opens', async () => {
+    const user = userEvent.setup();
+    const status = { fixing: false, copy: '', offers: [], budget: { max: 4, used: 0, left: 4, day: { max: 20, used: 0 } }, unread: 3 };
+    const tori = { status: vi.fn(async () => status), activity: vi.fn(async () => []), fix: vi.fn(), offer: vi.fn(), startAuto: vi.fn(), read: vi.fn(async () => undefined) };
+    const agents = { list: vi.fn(async () => []), open: vi.fn(), unread: vi.fn(async () => ({ count: 2, needsYou: 1 })), read: vi.fn() };
+    const chat = { open: vi.fn(), openReactor: vi.fn(async () => ({ chatId: 'rx', kind: 'reactor', title: 'Tori', repo: '', state: 'idle', messages: [], queued: [], plan: false, commands: [], spawned: [], canDesktop: false, presence: 'available' })), attach: vi.fn(), desktop: vi.fn(), send: vi.fn(), interrupt: vi.fn(), settings: vi.fn(), close: vi.fn(async () => undefined), reset: vi.fn(async () => undefined), stream: vi.fn(() => () => undefined), presence: vi.fn(), tori, agents };
+    const d = drive(view(), []);
+    history.replaceState(null, '', '#/');
+    const r = rig([mk(1, 'review')], {}, {}, { ...d.host, chat, setAction: vi.fn(async () => undefined) } as never);
+    render(<QueuePage host={r.h} now={() => NOW} />);
+    await ready();
+    const badge = await screen.findByTestId('chat-unread');
+    expect(badge).toHaveTextContent('5');
+    expect(badge).toHaveAttribute('data-level', 'needs-you');
+    const tile = screen.getByRole('button', { name: 'Chat, 5 unread' });
+    agents.unread.mockResolvedValue({ count: 2, needsYou: 0 });
+    await user.click(tile);
+    await waitFor(() => expect(tori.read).toHaveBeenCalled());
+    status.unread = 0;
+    await user.click(screen.getByRole('button', { name: 'Close chat' }));
+    await waitFor(() => expect(screen.getByTestId('chat-unread')).toHaveAttribute('data-level', 'fyi'));
+    expect(screen.getByTestId('chat-unread')).toHaveTextContent('2');
+  });
   /** @req FR:reactor/chat/tori.dock */
   it('mounts Tori in the shell, outside the board, so Settings and Monitoring cannot hide her', async () => {
     const user = userEvent.setup();

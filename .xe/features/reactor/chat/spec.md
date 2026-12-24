@@ -215,6 +215,16 @@ Project Maintainer needs every state of the chat to look finished.
 - **FR:states.errors** (P1): Chat MUST show an error as a row in the feed where it happened, with one action, and MUST keep the text that failed to send
 - **FR:head.presence** (P1): The header MUST show the agent icon, a clean one-color mark on a solid brand tile, with a presence badge on it, left of the agent name with the PR number, and no separate presence circle; a tip and a label MUST name the state and the step while the agent works
   - **FR:head.tile** (P1): The agent icon MUST be a white mark on a dark gradient tile that keeps its contrast in the light and the dark theme, at the header and post sizes: Reactor deep indigo to teal, Catalyst teal to indigo
+- **FR:kinds.agent** (P1): The chat MUST open with any agent of the owner as its own kind, an agent chat: Page MUST send each message to the agent itself and never through Tori; MUST show the role, the presence, the permission mode (read only), and the latest report; MUST queue a message while the agent works; MUST show a message the agent holds for approval as a notice in the thread; MUST NOT offer a way to change the model, the mode, or the session of the agent; and MUST offer Open in Claude Desktop only when the host can open it
+  > - @req FR:reactor/releases/engage.open
+  > - @req FR:reactor/releases/engage.direct
+  > - @req FR:reactor/releases/engage.status
+  > - @req FR:reactor/releases/engage.mode
+  > - @req FR:reactor/releases/engage.busy
+  > - @req FR:reactor/releases/engage.held.say
+- **FR:kinds.agent.picker** (P1): A shared Chat with agent control MUST open the chat of the one agent in scope, or ask which one when several are, from the release view, the sessions switcher, and the Agents list
+- **FR:attention.unread** (P1): The Chat icon MUST show one badge with the unread agent messages and the unread messages of Tori; the badge MUST use the accent when any needs the owner, else a muted color; opening a chat MUST clear its unread messages
+  > - @req FR:reactor/releases/attention.badge
 - **FR:switch.list** (P2): The chat header, and the Tori panel, MUST offer a Switch session popover that lists the active and recent PR agent sessions, from the sessions that Monitoring lists, with working first, each with its presence badge, repo and PR number, and a one-line status; the popover MUST work by keyboard and MUST show no button when no session has a PR
   - **FR:switch.open** (P2): A pick MUST open that PR on its Chat tab, because this entry asks for the chat; the PR of the open chat MUST show as disabled
 

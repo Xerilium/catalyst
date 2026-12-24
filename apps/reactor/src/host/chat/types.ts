@@ -38,7 +38,7 @@ export interface ChatError { text: string; next: ChatNext }
 export interface ChatView {
   chatId: string;
   /** `pr` for one PR, `reactor` for the Reactor chat, `repo` for a session a chat started. */
-  kind: 'pr' | 'reactor' | 'repo';
+  kind: 'pr' | 'reactor' | 'repo' | 'agent';
   /** A short name for the header. */
   title: string;
   prNumber?: number;
@@ -53,6 +53,8 @@ export interface ChatView {
   commands: string[];
   /** The sessions this chat started. @req FR:reactor/chat/kinds.spawn.link */
   spawned: { chatId: string; repo: string }[];
+  /** An agent chat: the role, the permission mode, the latest report, and a message the agent holds for approval. @req FR:reactor/releases/engage.status */
+  agent?: { id: string; role?: string; mode?: string; status?: string; held?: { text: string } };
   /** True when the session can open in Claude Desktop. */
   canDesktop: boolean;
   presence: ChatPresence;
@@ -103,7 +105,19 @@ export interface AgentSdk {
   transcript(sessionId: string, cwd: string): Promise<SdkMessage[]>;
 }
 
+/** The agents of the owner, as the chat needs them. @req FR:reactor/releases/engage.direct */
+export interface AgentPort {
+  list(scope?: string): Promise<{ id: string; title: string; gone?: boolean }[]>;
+  status(id: string): Promise<{ presence: ChatPresence; role?: string; mode?: string; status?: string; held?: { text: string }; queued: number } | undefined>;
+  send(id: string, text: string): Promise<{ state: 'sent' | 'queued' | 'gone' | 'empty' } | { state: 'failed'; message: string }>;
+  read(id: string): Promise<boolean>;
+}
+
 export interface ChatDeps {
+  /** The agents of the owner; absent, the chat opens none. */
+  agents?: AgentPort;
+  /** Opens the session of an agent in Claude Desktop. @req FR:reactor/releases/engage.desktop */
+  agentDesktop?: (id: string) => Promise<{ ok: boolean; message?: string }>;
   sdk: AgentSdk;
   driver: ChatSeam;
   /** Makes the working folder of the PR again, or a new one; answers its path. */

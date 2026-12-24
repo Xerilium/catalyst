@@ -64,6 +64,16 @@ describe('chat routes', () => {
     expect(no.status).toBe(409);
     expect((await fetch(`${base}/api/chat/c1/desktop`)).status).toBe(405);
   });
+  // @req FR:reactor/releases/engage.open
+  it('opens the chat of an agent on POST /api/agents/open, or answers the plain reason', async () => {
+    const openAgent = vi.fn(async (id: string) => (id === 's1' ? { ok: true as const, view: view({ kind: 'agent' } as never) } : { ok: false as const, status: 404, message: 'That agent is not listed. Its session may be gone.' }));
+    const { post, base } = await start({ openAgent });
+    expect(await (await post('/api/agents/open', { id: 's1' })).json()).toMatchObject({ chatId: 'c1', kind: 'agent' });
+    const no = await post('/api/agents/open', { id: 'zz' });
+    expect([no.status, await no.json()]).toEqual([404, { message: 'That agent is not listed. Its session may be gone.' }]);
+    expect((await post('/api/agents/open', {})).status).toBe(400);
+    expect((await fetch(`${base}/api/agents/open`)).status).toBe(405);
+  });
   // @req FR:reactor/chat/presence.states.http
   it('answers the state of a PR agent without opening a chat', async () => {
     const chat = { presence: vi.fn((repo: string, n: number) => (repo === 'acme/app' && n === 7 ? 'available' : 'offline')) };

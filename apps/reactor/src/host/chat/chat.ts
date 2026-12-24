@@ -30,7 +30,7 @@ const COMMANDS_WAIT_MS = 3000;
 
 interface Turn { denied: Map<string, number>; runId: string; abort: AbortController; query?: SdkQuery; stopped: boolean; changed: boolean }
 interface Chat {
-  id: string; kind: 'pr' | 'reactor' | 'repo'; key: string; repo: string; prNumber?: number;
+  id: string; kind: 'pr' | 'reactor' | 'repo' | 'agent'; key: string; agentId?: string; title?: string; agent?: ChatView['agent']; presence?: ChatPresence; repo: string; prNumber?: number;
   spawned: { chatId: string; repo: string }[];
   sessionId?: string; cwd?: string;
   messages: ChatMessage[]; streaming?: ChatMessage;
@@ -54,6 +54,8 @@ export interface ChatApi {
   /** Clears the history and starts a fresh session on the next message. @req FR:reactor/chat/reset */
   reset(chatId: string): Promise<ChatResult>;
   view(chatId: string): ChatView | undefined;
+  /** Opens the chat of an agent of the owner; a message goes to the agent itself. @req FR:reactor/releases/engage.direct */
+  openAgent(id: string): Promise<{ ok: true; view: ChatView } | { ok: false; status: number; message: string }>;
   /** Whether the agent of a PR is working, available to resume, or offline. @req FR:reactor/chat/presence.states */
   presence(repo: string, prNumber: number): ChatPresence;
   send(chatId: string, input: SendInput): Promise<ChatResult>;
@@ -78,18 +80,37 @@ export function createChat(d: ChatDeps): ChatApi {
       return { ...(typeof s.model === 'string' ? { model: s.model } : {}), ...(typeof s.effortLevel === 'string' ? { effort: s.effortLevel } : {}) };
     } catch { return {}; }
   };
-  const presenceOf = (c: Chat): ChatPresence => (c.turn || c.loop || c.busyBy ? 'working' : c.error ? 'offline' : 'available');
+  const presenceOf = (c: Chat): ChatPresence => c.kind === 'agent' ? (c.presence ?? 'available') : (c.turn || c.loop || c.busyBy ? 'working' : c.error ? 'offline' : 'available');
   const viewOf = (c: Chat): ChatView => ({
-    chatId: c.id, kind: c.kind, title: c.kind === 'reactor' ? 'Tori' : c.kind === 'repo' ? c.repo : `${c.repo}#${c.prNumber}`, ...(c.prNumber !== undefined ? { prNumber: c.prNumber } : {}), repo: c.repo,
+    chatId: c.id, kind: c.kind, title: c.kind === 'agent' ? (c.title ?? 'Agent') : c.kind === 'reactor' ? 'Tori' : c.kind === 'repo' ? c.repo : `${c.repo}#${c.prNumber}`, ...(c.prNumber !== undefined ? { prNumber: c.prNumber } : {}), repo: c.repo,
     presence: presenceOf(c),
-    state: c.turn || c.loop ? 'turn' : c.error ? 'error' : c.busyBy ? 'busy' : 'idle',
+    state: c.kind === 'agent' ? 'idle' : c.turn || c.loop ? 'turn' : c.error ? 'error' : c.busyBy ? 'busy' : 'idle',
     ...(c.busyBy ? { busyBy: c.busyBy } : {}),
     messages: [...c.messages, ...(c.streaming ? [c.streaming] : [])].map((m) => ({ ...m })),
     queued: c.queued.map((q) => q.text),
     ...(c.model ? { model: c.model } : {}), ...(c.effort ? { effort: c.effort } : {}),
-    ...(() => { const x = (d.defaults ?? defaults)(); return { ...(x.model ? { defaultModel: x.model } : {}), ...(x.effort ? { defaultEffort: x.effort } : {}) }; })(), plan: c.plan, commands: [...c.commands], spawned: c.spawned.map((x) => ({ ...x })), canDesktop: !!c.sessionId && !!d.desktop,
+    ...(() => { const x = (d.defaults ?? defaults)(); return { ...(x.model ? { defaultModel: x.model } : {}), ...(x.effort ? { defaultEffort: x.effort } : {}) }; })(), plan: c.plan, commands: [...c.commands], spawned: c.spawned.map((x) => ({ ...x })), canDesktop: c.kind === 'agent' ? !!d.agentDesktop : !!c.sessionId && !!d.desktop,
     ...(c.notice ? { notice: c.notice } : {}), ...(c.error ? { error: c.error } : {}),
+    ...(c.agent ? { agent: c.agent } : {}),
   });
+  /**
+   * Reads the state of an agent: its presence, role, permission mode, latest report, and held message.
+   * A queued message moves into the thread once the host has sent it.
+   * @req FR:reactor/releases/engage.status
+   */
+  const refreshAgent = async (c: Chat): Promise<boolean> => {
+    if (!c.agentId || !d.agents) return false;
+    const st = await d.agents.status(c.agentId).catch(() => undefined);
+    const before = JSON.stringify([c.presence, c.agent, c.queued.length, c.notice]);
+    if (!st) { c.presence = 'offline'; c.notice = 'This session is gone.'; }
+    else {
+      c.presence = st.presence;
+      c.agent = { id: c.agentId, ...(st.role ? { role: st.role } : {}), ...(st.mode ? { mode: st.mode } : {}), ...(st.status ? { status: st.status } : {}), ...(st.held ? { held: st.held } : {}) };
+      while (c.queued.length > st.queued) { const q = c.queued.shift()!; c.messages.push({ id: newId(), role: 'owner', from: 'owner', text: q.text, at: Date.now() }); }
+      delete c.notice;
+    }
+    return JSON.stringify([c.presence, c.agent, c.queued.length, c.notice]) !== before;
+  };
   const emit = (c: Chat) => { const view = viewOf(c); for (const fn of [...c.listeners]) fn({ type: 'view', view }); };
   const note = (c: Chat, text: string) => {
     const last = c.messages.at(-1);
@@ -360,6 +381,18 @@ export function createChat(d: ChatDeps): ChatApi {
       return { ok: true, view: viewOf(c) };
     },
     /** @req FR:reactor/chat/kinds.reactor */
+    /** @req FR:reactor/releases/engage.open */
+    async openAgent(id) {
+      if (!d.agents) return { ok: false, status: 404, message: 'This host does not list agents.' };
+      const have = [...chats.values()].find((x) => x.agentId === id);
+      if (have) { await refreshAgent(have); return { ok: true, view: viewOf(have) }; }
+      const a = (await d.agents.list().catch(() => [])).find((x) => x.id === id);
+      if (!a) return { ok: false, status: 404, message: 'That agent is not listed. Its session may be gone.' };
+      const c: Chat = { id: newId(), kind: 'agent', key: `agent:${id}`, agentId: id, title: a.title, repo: '', spawned: [], messages: [], queued: [], plan: false, commands: [], listeners: new Set() };
+      await refreshAgent(c);
+      chats.set(c.id, c);
+      return { ok: true, view: viewOf(c) };
+    },
     async openReactor() {
       const key = 'reactor';
       const have = [...chats.values()].find((x) => x.kind === 'reactor');
@@ -379,6 +412,11 @@ export function createChat(d: ChatDeps): ChatApi {
     async desktop(id) {
       const c = chats.get(id);
       if (!c) return { ok: false, status: 404, message: 'This chat is closed.' };
+      if (c.kind === 'agent' && c.agentId) {
+        if (!d.agentDesktop) return { ok: false, status: 409, message: 'Open this session in Claude Desktop yourself. Reactor cannot open it here.' };
+        const r = await d.agentDesktop(c.agentId);
+        return r.ok ? { ok: true } : { ok: false, status: 409, message: r.message ?? 'Claude Desktop did not open.' };
+      }
       const run = c.sessionId ? d.driver.lastSession(c.key).runId : undefined;
       if (!d.desktop || !run) return { ok: false, status: 409, message: 'This chat has no saved session to open yet.' };
       const r = await d.desktop(run);
@@ -409,6 +447,17 @@ export function createChat(d: ChatDeps): ChatApi {
         if (a.data.length > MAX_IMAGE) return { ok: false, status: 400, message: 'That image is too large. Use one under 5 MB.' };
       }
       const msg: SendInput = { text, ...(input.attachments?.length ? { attachments: input.attachments } : {}) };
+      // A message to an agent goes to the agent itself, never through Tori or the SDK; the host queues it while the agent works. @req FR:reactor/releases/engage.direct @req FR:reactor/releases/engage.busy
+      if (c.kind === 'agent' && c.agentId && d.agents) {
+        const r = await d.agents.send(c.agentId, text);
+        if (r.state === 'failed') return { ok: false, status: 409, message: r.message };
+        if (r.state === 'gone') return { ok: false, status: 409, message: 'That session is gone.' };
+        if (r.state === 'empty') return { ok: false, status: 400, message: 'Write a message first.' };
+        if (r.state === 'queued') c.queued.push(msg); else c.messages.push({ id: newId(), role: 'owner', from: 'owner', text, at: Date.now() });
+        await refreshAgent(c);
+        emit(c);
+        return { ok: true };
+      }
       if (c.turn || c.loop) { c.queued.push(msg); emit(c); return { ok: true }; }
       const b = d.driver.busyBy(c.key);
       if (b) {
@@ -438,7 +487,10 @@ export function createChat(d: ChatDeps): ChatApi {
       if (!c) return () => undefined;
       c.listeners.add(fn);
       fn({ type: 'view', view: viewOf(c) });
-      return () => { c.listeners.delete(fn); };
+      // The state of an agent changes outside the chat, so a chat that is open reads it again. @req FR:reactor/releases/engage.status
+      const poll = c.kind === 'agent' ? setInterval(() => { void refreshAgent(c).then((changed) => { if (changed) emit(c); }); }, 5000) : undefined;
+      poll?.unref?.();
+      return () => { c.listeners.delete(fn); if (poll) clearInterval(poll); };
     },
     /** Frees the session and keeps it for the next chat. @req FR:reactor/chat/parity.close @req FR:reactor/chat/own.release */
     async close(id) {

@@ -4,7 +4,7 @@
 import type { ActResult, ActionKind, Banner, PageState, PollView, RefreshResult, SavedActions } from '@xerilium/catalyst-queue/schema';
 import type { FocusCommand } from '@xerilium/catalyst-queue/focus';
 import { detectPlatform, type AccountView, type AutopilotView, type CatalystPr, type UpgradeCheck, type CatalystView, type RepoCatalyst, type PmView, type CloudSetupEvent, type CloudSetupState, type CloudView, type CommandsView, type DriverView, type RepoCloudCheck, type Preflight, type Run, type Usage, type Verification, type OpenOptions, type PaneCommand, type PaneEvent, type PaneHost, type Platform, type PolicyView, type QueueHost, type SetupId, type SetupOptionId, type SetupView, type ShellCommand } from '@xerilium/catalyst-ui';
-import { ChatFail, type ChatEvent, type ChatNext, type ChatPresence, type ChatView } from '@xerilium/catalyst-ui';
+import { ChatFail, type ChatEvent, type ChatNext, type ChatPresence, type ChatView, type AgentInfo } from '@xerilium/catalyst-ui';
 import { CATALYST_VERSION } from '../version';
 import { createKeyQueue, createStreams } from './streams';
 
@@ -155,6 +155,14 @@ export function httpHost(): ReactorHost {
         async fix(on) { return (await chatCall('/api/tori/fix', { on })) as never; },
         async offer(answer) { await chatCall('/api/tori/offer', { answer }); },
         async startAuto() { await chatCall('/api/tori/start-auto', {}); },
+        async read() { await fetch('/api/tori/read', { method: 'POST' }); },
+      },
+      /** The agents of the owner. A host with no agent routes answers nothing, so the page shows no agent. @req FR:reactor/releases/engage.open */
+      agents: {
+        async list(scope) { const r = await fetch(`/api/agents${scope ? `?scope=${encodeURIComponent(scope)}` : ''}`); if (!r.ok) return []; return ((await r.json()) as { agents: AgentInfo[] }).agents; },
+        async open(id) { return (await chatCall('/api/agents/open', { id })) as ChatView; },
+        async unread() { const r = await fetch('/api/agents/unread'); if (!r.ok) return { count: 0, needsYou: 0 }; return (await r.json()) as { count: number; needsYou: number }; },
+        async read(id) { await fetch('/api/agents/read', { method: 'POST', body: JSON.stringify({ id }) }); },
       },
       async open(repo, prNumber) { return (await chatCall('/api/chat', { repo, prNumber })) as ChatView; },
       async presence(repo, prNumber) { const res = await fetch(`/api/chat/presence?repo=${encodeURIComponent(repo)}&pr=${prNumber}`); if (!res.ok) return 'offline'; return ((await res.json()) as { presence: ChatPresence }).presence; },

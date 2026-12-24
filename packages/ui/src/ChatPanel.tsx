@@ -10,6 +10,8 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Tooltip, PanelLeft24Regular, Add16Regular, ArrowDown12Regular, ArrowUp16Regular, Bot16Regular, Button, Chat16Regular, ChevronRight16Regular, Delete16Regular, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Dismiss16Regular, Dismiss24Regular, ErrorCircle16Regular, LockClosed16Regular, Menu, MenuDivider, MenuItem, MenuItemRadio, MenuList, MenuPopover, MenuTrigger, MoreHorizontal24Regular, Open24Regular, Stop16Filled } from './genesis';
+import { roleLabel } from './agentsUi';
+import type { AgentInfo } from './agents';
 import { ModelMenu, SessionSwitcher, type SwitchItem } from './chatBits';
 import { ToriLive } from './toriLive';
 import { ChatFail, type ChatHost, type ChatMessage, type ChatNext, type ChatSender, type ChatView } from './chat';
@@ -35,8 +37,8 @@ const CARD = 2;
 const GROUP = 1;
 
 /** What a chat is about: a PR, Reactor itself, or a chat that is open already. */
-export type ChatTarget = { kind: 'pr'; repo: string; prNumber: number } | { kind: 'reactor' } | { kind: 'chat'; chatId: string; title: string };
-export interface ChatPanelProps { host: ChatHost; target: ChatTarget; title: string; open: Open; onClose: () => void; onMonitoring?: () => void; /** Tori only: whether she docks beside the list, and the switch. @req FR:reactor/chat/tori.dock */ dock?: { docked: boolean; flip: () => void }; /** Where the header goes, as the address bar of the pane does; without it the header shows above the feed. @req FR:reactor/chat/tab.pr.top */ /** The active and recent PR agent sessions, and the pick that opens one on its Chat tab. @req FR:reactor/chat/switch.list */ sessions?: { items: SwitchItem[]; onPick: (key: string) => void }; headerHost?: HTMLElement | null; /** Text the composer starts with; the owner sends it. */ draft?: string }
+export type ChatTarget = { kind: 'pr'; repo: string; prNumber: number } | { kind: 'reactor' } | { kind: 'agent'; id: string } | { kind: 'chat'; chatId: string; title: string };
+export interface ChatPanelProps { host: ChatHost; target: ChatTarget; title: string; open: Open; onClose: () => void; onMonitoring?: () => void; /** Tori only: whether she docks beside the list, and the switch. @req FR:reactor/chat/tori.dock */ dock?: { docked: boolean; flip: () => void }; /** Where the header goes, as the address bar of the pane does; without it the header shows above the feed. @req FR:reactor/chat/tab.pr.top */ /** The active and recent PR agent sessions, and the pick that opens one on its Chat tab. @req FR:reactor/chat/switch.list */ sessions?: { items: SwitchItem[]; onPick: (key: string) => void; /** The agents of the owner, listed with the PR sessions. @req FR:reactor/releases/engage.open */ agents?: AgentInfo[]; onAgent?: (id: string) => void }; headerHost?: HTMLElement | null; /** Text the composer starts with; the owner sends it. */ draft?: string }
 
 type Msg = ChatMessage & { queued?: boolean };
 type Row =
@@ -136,11 +138,12 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
     let off: (() => void) | undefined;
     setView(null); setFail(null);
     const tg = here.target;
-    const get = tg.kind === 'pr' ? host.open(tg.repo, tg.prNumber) : tg.kind === 'reactor' ? host.openReactor() : host.attach(tg.chatId);
+    const get = tg.kind === 'pr' ? host.open(tg.repo, tg.prNumber) : tg.kind === 'reactor' ? host.openReactor() : tg.kind === 'agent' ? (host.agents ? host.agents.open(tg.id) : Promise.reject(new ChatFail(S.chatAgentNone))) : host.attach(tg.chatId);
     get.then((v) => {
       if (!on) return;
       opened.current.add(v.chatId);
       setView(v);
+      if (tg.kind === 'agent') void host.agents?.read(tg.id).catch(() => undefined);
       off = host.stream(v.chatId, (e) => {
         if (!on) return;
         if (e.type === 'view') setView(e.view);
@@ -159,7 +162,9 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
 
   const tori = view?.kind === 'reactor' || here.target.kind === 'reactor';
   const agent: ChatSender = tori ? 'reactor' : 'catalyst';
-  const agentName = tori ? S.chatTori : S.chatFromCatalyst;
+  // The agent of an agent chat is a session of its own; it keeps its role as its name. @req FR:reactor/releases/engage.direct
+  const other = view?.kind === 'agent' ? view.agent : undefined;
+  const agentName = tori ? S.chatTori : other ? roleLabel(other.role, view!.title) : S.chatFromCatalyst;
   const num = view?.prNumber ?? (here.target.kind === 'pr' ? here.target.prNumber : undefined);
 
   const msgs = useMemo<Msg[]>(() => [...(view?.messages ?? []), ...(view?.queued ?? []).map((q, i) => ({ id: `q${i}`, role: 'owner' as const, from: 'owner' as const, text: q, queued: true }))], [view?.messages, view?.queued]);
@@ -373,10 +378,10 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
       {stack.length > 1 && <Button size="small" appearance="subtle" className="rx-tbb" icon={<ChevronRight16Regular style={{ transform: 'rotate(180deg)' }} />} aria-label={t('chatBackTo', { title: stack[stack.length - 2]!.title })} title={t('chatBackTo', { title: stack[stack.length - 2]!.title })} onClick={() => setStack((x) => x.slice(0, -1))} />}
       {/* The agent icon carries the presence badge, left of the name. @req FR:reactor/chat/head.presence */}
       {view && <Tooltip relationship="label" content={presenceLabel} positioning="below" withArrow><span className="rx-hdav" data-testid="presence-icon" data-presence={view.presence} role="img" aria-label={t('chatPresAria', { state: presenceLabel })} tabIndex={0}><Avatar from={agent} size={28} presence={view.presence} /></span></Tooltip>}
-      <h2 className="rx-chattitle" title={presenceLabel || undefined}>{tori ? S.chatTori : t('chatTitle', { ref: title })}</h2>
-      {view && <span className="rx-kindpill">{view.kind === 'reactor' ? S.chatKindReactor : view.kind === 'repo' ? S.chatKindRepo : S.chatKindPr}</span>}
+      <h2 className="rx-chattitle" title={presenceLabel || undefined}>{tori ? S.chatTori : other ? view!.title : t('chatTitle', { ref: title })}</h2>
+      {view && <span className="rx-kindpill">{view.kind === 'reactor' ? S.chatKindReactor : view.kind === 'repo' ? S.chatKindRepo : view.kind === 'agent' ? S.chatKindAgent : S.chatKindPr}</span>}
       <span className="rx-chatfill" />
-      {sessions && <SessionSwitcher items={sessions.items} current={here.target.kind === 'pr' ? `${here.target.repo}#${here.target.prNumber}` : undefined} onPick={sessions.onPick} />}
+      {sessions && <SessionSwitcher items={sessions.items} current={here.target.kind === 'pr' ? `${here.target.repo}#${here.target.prNumber}` : undefined} onPick={sessions.onPick} {...(sessions.agents ? { agents: sessions.agents } : {})} {...(sessions.onAgent ? { onAgent: sessions.onAgent } : {})} currentAgent={here.target.kind === 'agent' ? here.target.id : undefined} />}
       {dock && <Button size="small" appearance="subtle" className="rx-tbb" icon={<PanelLeft24Regular />} aria-label={dock.docked ? S.chatUndock : S.chatDock} title={dock.docked ? S.chatUndock : S.chatDock} aria-pressed={dock.docked} onClick={dock.flip} />}
       {/* The tip sits on a wrapper, since a disabled button gets no pointer events. An open that fails says nothing. @req FR:reactor/chat/tab.header.desktop */}
       <span className="rx-desktopw" title={view?.canDesktop ? S.chatDesktop : S.chatDesktopOff}>
@@ -385,7 +390,7 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
       </span>
       <Menu positioning={{ position: 'below', align: 'end' }}>
         <MenuTrigger disableButtonEnhancement><Button size="small" appearance="subtle" className="rx-tbb" icon={<MoreHorizontal24Regular />} aria-label={S.chatMenu} title={S.chatMenu} aria-haspopup="menu" disabled={!view} /></MenuTrigger>
-        <MenuPopover><MenuList><MenuItem icon={<Delete16Regular />} onClick={() => setResetting(true)}>{S.chatReset}</MenuItem></MenuList></MenuPopover>
+        <MenuPopover><MenuList>{!other && <MenuItem icon={<Delete16Regular />} onClick={() => setResetting(true)}>{S.chatReset}</MenuItem>}</MenuList></MenuPopover>
       </Menu>
       <Button size="small" appearance="subtle" className="rx-tbb" icon={<Dismiss24Regular />} aria-label={S.chatClose} title={S.chatClose} onClick={onClose} />
     </div>
@@ -394,6 +399,13 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
     <section className="rx-chat" data-agent={tori ? 'tori' : undefined} data-scrolled={scrolled || undefined} aria-label={heading}>
       {headerHost === undefined ? head : headerHost ? createPortal(head, headerHost) : null}
       <div className="rx-chatsr" role="status" aria-live="polite">{said}</div>
+      {/* The permission mode of the session, read only, and its latest report. @req FR:reactor/releases/engage.mode @req FR:reactor/releases/engage.status */}
+      {other && (other.mode || other.status) && (
+        <div className="rx-agentbar" data-testid="agent-bar">
+          {other.mode && <span className="rx-modepill" data-testid="agent-mode">{t('chatAgentMode', { mode: other.mode })}</span>}
+          {other.status && <span className="rx-agentstatus">{t('chatAgentLatest', { text: other.status })}</span>}
+        </div>
+      )}
       <div className="rx-chatlogw">
         {!view && !fail && <div className="rx-skel" data-testid="chat-skeleton" aria-busy="true" aria-label={S.chatSkeleton}><span /><span /><span /><span /></div>}
         {!view && fail && <div className="rx-chatempty"><SysRow text={fail.text} icon="error" alert action={fail.next ? { label: fail.next, run: () => next(fail.next!) } : undefined} /></div>}
@@ -434,6 +446,8 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
               </article>
               </Fragment>
             ))}
+            {/* A message the agent holds for approval shows in the thread. @req FR:reactor/releases/engage.held.say */}
+            {other?.held && <SysRow text={t('chatAgentHeld', { role: roleLabel(other.role, view!.title) })} icon="lock" {...(view.canDesktop ? { action: { label: S.chatDesktop, run: () => { host.desktop(view.chatId).catch(() => undefined); } } } : {})} />}
             {spawnedRows(view, (id, repo) => setStack((st) => [...st, { target: { kind: 'chat', chatId: id, title: repo }, title: repo }]))}
             {turn && !streaming && (
               <div className="rx-think" data-testid="thinking" aria-hidden>
@@ -471,15 +485,15 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
             <MenuPopover><MenuList>
               <MenuItem onClick={() => pick.current?.click()}>{S.chatAddFiles}</MenuItem>
               <MenuItem onClick={() => { setText((x) => (x.startsWith('/') ? x : `/${x}`)); box.current?.focus(); }}>{S.chatSlash}</MenuItem>
-              <MenuDivider />
+              {!other && <><MenuDivider />
               <MenuItemRadio name="mode" value="auto">{S.chatModeAuto}</MenuItemRadio>
-              <MenuItemRadio name="mode" value="plan">{S.chatModePlan}</MenuItemRadio>
+              <MenuItemRadio name="mode" value="plan">{S.chatModePlan}</MenuItemRadio></>}
             </MenuList></MenuPopover>
           </Menu>
           <input ref={pick} type="file" multiple hidden aria-label={S.chatAddFiles} onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} />
           {view?.plan && <button type="button" className="rx-planchip" aria-label={S.chatPlanOff} onClick={() => setting({ plan: false })}>{S.chatPlanChip}<Dismiss16Regular /></button>}
           <span className="rx-composerfill" />
-          <ModelMenu model={view?.model} effort={view?.effort} defaultModel={view?.defaultModel} defaultEffort={view?.defaultEffort} disabled={!view || signedOut} onPick={setting} />
+          {!other && <ModelMenu model={view?.model} effort={view?.effort} defaultModel={view?.defaultModel} defaultEffort={view?.defaultEffort} disabled={!view || signedOut} onPick={setting} />}
           {stop
             ? <Button size="small" shape="circular" appearance="primary" className="rx-composersend" data-stop="" icon={<Stop16Filled aria-hidden />} aria-label={S.chatStop} title={S.chatStop} onClick={() => view && void host.interrupt(view.chatId)} />
             : <Button size="small" shape="circular" appearance="primary" className="rx-composersend" icon={<ArrowUp16Regular />} aria-label={busy ? S.chatStopRunSend : S.chatSend} title={busy ? S.chatStopRunSend : S.chatSend} disabled={!can || (busy && !text.trim())} onClick={() => void send(busy)} />}

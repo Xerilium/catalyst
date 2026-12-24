@@ -3,6 +3,8 @@ import { act, cleanup, render, screen, waitFor, within } from '@testing-library/
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ChatPanel, type ChatTarget } from '../src/ChatPanel';
+import type { AgentInfo } from '../src/agents';
+import { ChatWithAgent } from '../src/agentsUi';
 import { ChatFail, type ChatEvent, type ChatHost, type ChatView } from '../src/chat';
 import './setup';
 
@@ -16,7 +18,7 @@ const sized = () => {
 };
 afterEach(() => vi.restoreAllMocks());
 
-function rig(first: ChatView | Error, target?: ChatTarget, sessions?: NonNullable<Parameters<typeof ChatPanel>[0]['sessions']>) {
+function rig(first: ChatView | Error, target?: ChatTarget, sessions?: NonNullable<Parameters<typeof ChatPanel>[0]['sessions']>, extra: Partial<ChatHost> = {}) {
   let push: (e: ChatEvent) => void = () => undefined;
   const host: ChatHost = {
     open: vi.fn(async () => { if (first instanceof Error) throw first; return first; }),
@@ -26,6 +28,7 @@ function rig(first: ChatView | Error, target?: ChatTarget, sessions?: NonNullabl
     send: vi.fn(async () => undefined), interrupt: vi.fn(async () => undefined), reset: vi.fn(async () => undefined),
     settings: vi.fn(async (_id, p) => base({ ...p })), close: vi.fn(async () => undefined), signIn: vi.fn(async () => undefined),
     stream: vi.fn((_id, fn) => { push = fn; return () => undefined; }),
+    ...extra,
   };
   const onClose = vi.fn();
   const onMonitoring = vi.fn();
@@ -762,5 +765,95 @@ describe('chat panel', () => {
     rig(base());
     await screen.findByRole('heading', { level: 2 });
     expect(screen.queryByRole('button', { name: 'Switch session' })).toBeNull();
+  });
+});
+
+const agentView = (o: Partial<ChatView> = {}): ChatView => base({ chatId: 'ag1', kind: 'agent', title: 'Lead: v16', messages: [], agent: { id: 's1', role: 'lead', mode: 'Plan', status: 'Waiting on the API review' }, ...o });
+const agentRig = (v: ChatView) => {
+  const agents = { list: vi.fn(async () => []), open: vi.fn(async () => v), unread: vi.fn(async () => ({ count: 0, needsYou: 0 })), read: vi.fn(async () => undefined) };
+  return { agents, ...rig(v, { kind: 'agent', id: 's1' }, undefined, { agents }) };
+};
+
+describe('agent chat', () => {
+  // @req FR:reactor/releases/engage.open
+  // @req FR:reactor/releases/engage.direct
+  it('opens the chat of the agent itself, sends to it, and keeps Tori out of the way', async () => {
+    const user = userEvent.setup();
+    const r = agentRig(agentView());
+    expect(await screen.findByRole('heading', { level: 2 })).toHaveTextContent('Lead: v16');
+    expect(r.agents.open).toHaveBeenCalledWith('s1');
+    expect(r.host.open).not.toHaveBeenCalled();
+    expect(r.host.openReactor).not.toHaveBeenCalled();
+    await user.type(await boxOf(), 'Status?{Enter}');
+    expect(r.host.send).toHaveBeenCalledWith('ag1', expect.objectContaining({ text: 'Status?' }));
+    expect(screen.queryByText('Chat with Tori')).toBeNull();
+  });
+  // @req FR:reactor/releases/engage.status
+  // @req FR:reactor/releases/engage.mode
+  // @req FR:reactor/releases/engage.mode.never
+  it('shows the latest report, the presence, and the permission mode, and offers no way to change them', async () => {
+    const user = userEvent.setup();
+    agentRig(agentView({ presence: 'working' }));
+    const bar = await screen.findByTestId('agent-bar');
+    expect(within(bar).getByTestId('agent-mode')).toHaveTextContent('Permission: Plan');
+    expect(bar).toHaveTextContent('Latest: Waiting on the API review');
+    expect(screen.getByTestId('presence-icon')).toHaveAttribute('data-presence', 'working');
+    await user.click(screen.getByRole('button', { name: 'Add' }));
+    expect(screen.queryByRole('menuitemradio')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Model and effort' })).toBeNull();
+  });
+  // @req FR:reactor/releases/engage.busy
+  it('queues a message while the agent works, and shows it queued', async () => {
+    agentRig(agentView({ state: 'turn', presence: 'working', queued: ['Also check the docs'] }));
+    const q = await screen.findByText('Also check the docs');
+    expect(q.closest('article')).toHaveAttribute('data-queued');
+  });
+  // @req FR:reactor/releases/engage.held.say
+  // @req FR:reactor/releases/engage.desktop
+  it('says in the thread that the agent holds the message for approval, with Open in Claude Desktop', async () => {
+    const user = userEvent.setup();
+    const r = agentRig(agentView({ canDesktop: true, agent: { id: 's1', role: 'lead', held: { text: 'Status?' } } }));
+    expect(await screen.findByText('Lead is waiting for approval to read your message')).toBeInTheDocument();
+    await user.click(within(screen.getByText('Lead is waiting for approval to read your message').closest('.rx-sysrow') as HTMLElement).getByRole('button', { name: 'Open in Claude Desktop' }));
+    expect(r.host.desktop).toHaveBeenCalledWith('ag1');
+  });
+  // @req FR:reactor/releases/attention.badge
+  it('clears the unread messages of the agent once its chat shows', async () => {
+    const r = agentRig(agentView());
+    await screen.findByRole('heading', { level: 2 });
+    await waitFor(() => expect(r.agents.read).toHaveBeenCalledWith('s1'));
+  });
+  // @req FR:reactor/releases/engage.open
+  it('offers Chat with agent for the agents in a scope: one opens at once, several ask which one, a gone session is left out', async () => {
+    const user = userEvent.setup();
+    const a = (id: string, title: string, o: Partial<AgentInfo> = {}): AgentInfo => ({ id, title, folder: 'v16', role: 'lead', scopes: [{ kind: 'release', name: 'v16' }], lastAt: '2026-12-24T10:00:00Z', presence: 'available', unread: 0, ...o });
+    const onOpen = vi.fn();
+    const list = vi.fn(async () => [a('s1', 'Lead: v16'), a('s2', 'Release manager', { role: 'release-manager' }), a('s3', 'Old', { gone: true })]);
+    const host = { agents: { list, open: vi.fn(), unread: vi.fn(), read: vi.fn() } } as unknown as ChatHost;
+    const { unmount } = render(<ChatWithAgent host={host} scope="v16" onOpen={onOpen} />);
+    await user.click(await screen.findByRole('button', { name: 'Chat with agent' }));
+    expect(list).toHaveBeenCalledWith('v16');
+    const items = await screen.findAllByRole('menuitem');
+    expect(items).toHaveLength(2);
+    expect(screen.getByText('Which agent?')).toBeInTheDocument();
+    await user.click(items[1]!);
+    expect(onOpen).toHaveBeenCalledWith('s2');
+    unmount();
+    onOpen.mockClear();
+    const one = { agents: { ...host.agents!, list: vi.fn(async () => [a('s9', 'Only one')]) } } as unknown as ChatHost;
+    render(<ChatWithAgent host={one} scope="v16" onOpen={onOpen} />);
+    await user.click(await screen.findByRole('button', { name: 'Chat with agent' }));
+    expect(onOpen).toHaveBeenCalledWith('s9');
+  });
+  // @req FR:reactor/releases/engage.open
+  it('lists the agents in the sessions switcher after the PR sessions, and opens the one picked', async () => {
+    const user = userEvent.setup();
+    const onAgent = vi.fn();
+    rig(base(), undefined, { onPick: vi.fn(), onAgent, items: [], agents: [{ id: 's1', title: 'Lead: v16', folder: 'v16', role: 'lead', scopes: [], lastAt: '', presence: 'working', unread: 2, level: 'needs-you' }] });
+    await user.click(await screen.findByRole('button', { name: 'Switch session' }));
+    const item = await screen.findByRole('menuitem', { name: /Lead: v16/ });
+    expect(item).toHaveTextContent('2');
+    await user.click(item);
+    expect(onAgent).toHaveBeenCalledWith('s1');
   });
 });

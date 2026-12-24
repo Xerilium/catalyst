@@ -289,3 +289,12 @@ html[data-tori-docked] .rx-main > .rx-work { margin-inline-start: min(440px, 92v
 .rx-swref { font-weight: 600; }
 .rx-swst { color: var(--gen-color-text-secondary); display: inline-block; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 .rx-swit { white-space: nowrap; }
+.rx-agentbar { display: flex; align-items: center; gap: 8px; padding: 4px 16px 8px; font-size: 12px; line-height: 16px; color: var(--gen-color-text-secondary); min-width: 0; }
+.rx-modepill { flex: none; padding: 1px 8px; border-radius: var(--gen-radius-pill); border: 1px solid var(--rx-hair); font-weight: 500; }
+.rx-agentstatus { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rx-swun { font-weight: 600; color: var(--gen-color-text-secondary); }
+.rx-swun[data-level='needs-you'] { color: var(--gen-color-brand-50); }
+.rx-tc[data-level='fyi'] { background: var(--gen-color-neutral-40); }
+.rx-tc[data-level='needs-you'] { background: var(--gen-color-brand-50); color: var(--gen-color-text-on-brand); }
+.rx-tile[aria-pressed=true] .rx-tc[data-level] { background: var(--rx-seg-fill); }
+.rx-swask { padding: 6px 12px 2px; font-size: 12px; line-height: 16px; color: var(--gen-color-text-secondary); }

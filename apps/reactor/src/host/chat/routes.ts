@@ -22,6 +22,15 @@ const REPO = /^[\w.-]+\/[\w.-]+$/;
 export function createChatRoutes(chat: ChatApi): ChatRoutes {
   return {
     async handle(req, res, path) {
+      // The chat of an agent of the owner. @req FR:reactor/releases/engage.open
+      if (path === '/api/agents/open') {
+        if ((req.method ?? 'GET') !== 'POST') { no(res); return true; }
+        const b = await body(req);
+        if (typeof b.id !== 'string' || !b.id) { json(res, 400, { message: 'Send the id of the agent.' }); return true; }
+        const r = await chat.openAgent(b.id);
+        if (r.ok) json(res, 200, r.view); else json(res, r.status, { message: r.message });
+        return true;
+      }
       if (path !== '/api/chat' && !path.startsWith('/api/chat/')) return false;
       const method = req.method ?? 'GET';
       // The state of a PR agent, with no chat opened. @req FR:reactor/chat/presence.states.http

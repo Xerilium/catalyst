@@ -15,7 +15,7 @@ const say = (text: string, session = 's-new'): SdkMessage[] => [
 ];
 async function* yieldAll(list: SdkMessage[]): AsyncGenerator<SdkMessage> { for (const m of list) yield m; }
 
-function rig(o: { script?: Script; transcript?: Record<string, SdkMessage[]>; last?: { sessionId?: string; cwd?: string; runId?: string; cloudOnly?: boolean }; reactorLast?: { sessionId?: string; cwd?: string; runId?: string }; busy?: { runId: string; action: string }; changedOk?: boolean; exists?: boolean; issues?: import('../src/host/chat/issue').IssueDeps } = {}) {
+function rig(o: { script?: Script; transcript?: Record<string, SdkMessage[]>; last?: { sessionId?: string; cwd?: string; runId?: string; cloudOnly?: boolean }; reactorLast?: { sessionId?: string; cwd?: string; runId?: string }; busy?: { runId: string; action: string }; changedOk?: boolean; exists?: boolean; issues?: import('../src/host/chat/issue').IssueDeps; agents?: import('../src/host/chat/types').AgentPort } = {}) {
   const calls: { prompt: string | AsyncIterable<unknown>; o: SdkOptions }[] = [];
   const sdk: AgentSdk = {
     query(prompt, opts) {
@@ -52,6 +52,7 @@ function rig(o: { script?: Script; transcript?: Record<string, SdkMessage[]>; la
     repoFolder: (r) => (r === 'acme/other' ? '/checkouts/other' : undefined),
     reactorFolder: () => '/home/.xe/reactor',
     ...(o.issues ? { issues: o.issues } : {}),
+    ...(o.agents ? { agents: o.agents } : {}),
     desktop: async (runId) => { desktops.push(runId); return { ok: true }; },
     env: () => ({ GH_TOKEN: 'x', PATH: '/bin' }),
     git: { head: async () => 'h0', since: async () => ['fix: login redirect'] },
@@ -638,5 +639,65 @@ describe('Tori', () => {
     const r = rig({ busy: { runId: 'r1', action: 'Review' } });
     const v = await open(r);
     expect(await r.chat.reset(v.chatId)).toMatchObject({ ok: false, status: 409 });
+  });
+});
+
+describe('agent chat', () => {
+  type St = NonNullable<Awaited<ReturnType<import('../src/host/chat/types').AgentPort['status']>>>;
+  const agents = (st: Partial<St> = {}, send: Awaited<ReturnType<import('../src/host/chat/types').AgentPort['send']>> = { state: 'sent' }) => {
+    let cur: St = { presence: 'available', role: 'lead', mode: 'plan', status: 'Waiting on review', queued: 0, ...st };
+    const port = { list: vi.fn(async () => [{ id: 's1', title: 'Lead: v16' }]), status: vi.fn(async () => cur), send: vi.fn(async () => send), read: vi.fn(async () => true) };
+    return { port, set: (n: Partial<St>) => { cur = { ...cur, ...n }; } };
+  };
+  // @req FR:reactor/releases/engage.open
+  // @req FR:reactor/releases/engage.status
+  // @req FR:reactor/releases/engage.mode
+  it('opens the chat of an agent with its role, permission mode, latest report, and presence', async () => {
+    const a = agents({ presence: 'working' });
+    const r = rig({ agents: a.port });
+    const x = await r.chat.openAgent('s1');
+    if (!x.ok) throw new Error('open');
+    expect(x.view).toMatchObject({ kind: 'agent', title: 'Lead: v16', presence: 'working', state: 'idle', agent: { id: 's1', role: 'lead', mode: 'plan', status: 'Waiting on review' } });
+    expect(r.calls).toHaveLength(0);
+    expect((await r.chat.openAgent('s1') as { view: { chatId: string } }).view.chatId).toBe(x.view.chatId);
+    expect(await r.chat.openAgent('zz')).toMatchObject({ ok: false, status: 404 });
+  });
+  // @req FR:reactor/releases/engage.direct
+  // @req FR:reactor/releases/engage.calm
+  it('sends each message to the agent itself, never to the SDK, and only when the owner sends it', async () => {
+    const a = agents();
+    const r = rig({ agents: a.port });
+    const x = await r.chat.openAgent('s1');
+    if (!x.ok) throw new Error('open');
+    expect(a.port.send).not.toHaveBeenCalled();
+    expect(await r.chat.send(x.view.chatId, { text: 'Status?' })).toEqual({ ok: true });
+    expect(a.port.send).toHaveBeenCalledWith('s1', 'Status?');
+    expect(r.calls).toHaveLength(0);
+    expect(r.chat.view(x.view.chatId)?.messages.map((m) => m.text)).toEqual(['Status?']);
+  });
+  // @req FR:reactor/releases/engage.busy
+  it('queues a message while the agent works and moves it into the thread once the host sent it', async () => {
+    const a = agents({ presence: 'working', queued: 1 }, { state: 'queued' });
+    const r = rig({ agents: a.port });
+    const x = await r.chat.openAgent('s1');
+    if (!x.ok) throw new Error('open');
+    await r.chat.send(x.view.chatId, { text: 'Also the docs' });
+    expect(r.chat.view(x.view.chatId)).toMatchObject({ queued: ['Also the docs'], messages: [] });
+    a.set({ presence: 'available', queued: 0 });
+    const seen: unknown[] = [];
+    const off = r.chat.subscribe(x.view.chatId, (e) => seen.push(e));
+    await vi.waitFor(() => expect(r.chat.view(x.view.chatId)?.queued).toEqual([]), { timeout: 8000 });
+    off();
+    expect(r.chat.view(x.view.chatId)?.messages.map((m) => m.text)).toEqual(['Also the docs']);
+  }, 15000);
+  // @req FR:reactor/releases/engage.held
+  it('shows a message the agent holds for approval, and refuses a send to a gone session in plain words', async () => {
+    const a = agents({ held: { text: 'Status?' } });
+    const r = rig({ agents: a.port });
+    const x = await r.chat.openAgent('s1');
+    if (!x.ok) throw new Error('open');
+    expect(x.view.agent?.held).toEqual({ text: 'Status?' });
+    a.port.send.mockResolvedValueOnce({ state: 'gone' });
+    expect(await r.chat.send(x.view.chatId, { text: 'hi' })).toMatchObject({ ok: false, message: 'That session is gone.' });
   });
 });

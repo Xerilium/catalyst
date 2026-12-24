@@ -3,7 +3,9 @@
  * @req FR:reactor/chat/head.presence
  * @req FR:reactor/chat/composer.model
  */
-import { Button, ChatMultiple16Regular, Menu, MenuItem, MenuItemRadio, MenuList, MenuPopover, MenuTrigger, Tooltip, ChevronDown16Regular } from './genesis';
+import { Button, ChatMultiple16Regular, Menu, MenuDivider, MenuItem, MenuItemRadio, MenuList, MenuPopover, MenuTrigger, Tooltip, ChevronDown16Regular } from './genesis';
+import type { AgentInfo } from './agents';
+import { roleLabel } from './agentsUi';
 import type { ChatPresence } from './chat';
 import { EFFORTS, MODELS, plain, wordsOf } from './models';
 import { S, t } from './strings';
@@ -48,19 +50,27 @@ export interface SwitchItem { key: string; repo: string; number: number; presenc
  * @req FR:reactor/chat/switch.list
  * @req FR:reactor/chat/switch.open
  */
-export function SessionSwitcher({ items, current, onPick }: { items: SwitchItem[]; current?: string | undefined; onPick: (key: string) => void }) {
+export function SessionSwitcher({ items, current, onPick, agents = [], onAgent, currentAgent }: { items: SwitchItem[]; current?: string | undefined; onPick: (key: string) => void; /** The agents of the owner, after the PR sessions. @req FR:reactor/releases/engage.open */ agents?: AgentInfo[]; onAgent?: ((id: string) => void) | undefined; currentAgent?: string | undefined }) {
+  const liveAgents = agents.filter((a) => !a.gone);
   const sorted = [...items].sort((a, b) => Number(b.presence === 'working') - Number(a.presence === 'working'));
   return (
     <Menu positioning={{ position: 'below', align: 'end' }}>
       <MenuTrigger disableButtonEnhancement><Button size="small" appearance="subtle" className="rx-tbb" icon={<ChatMultiple16Regular />} aria-label={S.chatSwitch} title={S.chatSwitch} aria-haspopup="menu" data-testid="session-switch" /></MenuTrigger>
       <MenuPopover>
         <MenuList>
-          {sorted.length === 0 && <MenuItem disabled>{S.chatSwitchNone}</MenuItem>}
+          {sorted.length === 0 && liveAgents.length === 0 && <MenuItem disabled>{S.chatSwitchNone}</MenuItem>}
           {sorted.map((x) => (
             <MenuItem key={x.key} className="rx-swit" disabled={x.key.toLowerCase() === current?.toLowerCase()} onClick={() => onPick(x.key)}
               icon={<span className="rx-avb rx-swb" data-presence={x.presence} aria-hidden />}
               secondaryContent={x.presence === 'working' ? S.chatSwitchWorking : S.chatSwitchIdle}>
               <span className="rx-swref">{x.repo} #{x.number}</span> <span className="rx-swst">{x.status}</span>
+            </MenuItem>
+          ))}
+          {liveAgents.length > 0 && <MenuDivider />}
+          {liveAgents.map((a) => (
+            <MenuItem key={a.id} className="rx-swit" data-agent={a.id} disabled={a.id === currentAgent} onClick={() => onAgent?.(a.id)}
+              icon={<span className="rx-avb rx-swb" data-presence={a.presence ?? 'available'} aria-hidden />} secondaryContent={roleLabel(a.role, '')}>
+              <span className="rx-swref">{a.title}</span>{(a.unread ?? 0) > 0 && <span className="rx-swun" data-level={a.level ?? 'fyi'}> {a.unread}</span>}
             </MenuItem>
           ))}
         </MenuList>
