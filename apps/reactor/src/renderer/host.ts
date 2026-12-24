@@ -218,11 +218,9 @@ export function httpHost(): ReactorHost {
     /** @req FR:reactor/focus/agent.read @req FR:reactor/focus/agent.act */
     focus: {
       publish(snap) { void fetch('/api/focus', { method: 'PUT', body: JSON.stringify(snap) }).catch(() => undefined); },
+      /** One event stream, open only while Focus listens: no poll. @req NFR:reactor/focus/agent.push */
       onCommand(fn) {
-        const id = setInterval(() => {
-          void fetch('/api/focus/commands').then((r) => r.json()).then((x: { commands?: FocusCommand[] }) => { for (const c of x.commands ?? []) fn(c); }).catch(() => undefined);
-        }, 700);
-        return () => clearInterval(id);
+        return listen('/api/focus/events', ['command'], (_t, data) => { try { fn(JSON.parse(data) as FocusCommand); } catch { /* a bad event */ } });
       },
     },
     /** @req FR:reactor/board-page/banner.input */

@@ -16,9 +16,11 @@ const MAX_PENDING = 50;
 let snapshot: Record<string, unknown> | undefined;
 let pending: FocusCommand[] = [];
 let seq = 0;
+/** The pages that listen on the event stream. */
+const listeners = new Set<(c: FocusCommand) => void>();
 
 /** Clears the state, for a test. */
-export function resetFocus(): void { snapshot = undefined; pending = []; seq = 0; }
+export function resetFocus(): void { snapshot = undefined; pending = []; seq = 0; listeners.clear(); }
 
 const json = (res: ServerResponse, status: number, body: unknown) => {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -59,8 +61,20 @@ export async function handleFocus(req: IncomingMessage, res: ServerResponse, pat
     if (typeof b?.action === 'string') c.action = b.action.slice(0, 40);
     if (typeof b?.option === 'number' && Number.isInteger(b.option)) c.option = b.option;
     if (typeof b?.button === 'string') c.button = b.button.slice(0, 20);
-    pending.push(c);
+    // A listening page gets the command at once; else it waits for the page. @req NFR:reactor/focus/agent.push
+    if (listeners.size) for (const l of listeners) l(c);
+    else pending.push(c);
     json(res, 200, { queued: c.id });
+    return true;
+  }
+  if (path === '/api/focus/events' && method === 'GET') {
+    res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
+    res.write(': ready\n\n');
+    const send = (c: FocusCommand) => res.write(`event: command\ndata: ${JSON.stringify(c)}\n\n`);
+    for (const c of pending) send(c);
+    pending = [];
+    listeners.add(send);
+    req.on('close', () => listeners.delete(send));
     return true;
   }
   if (path === '/api/focus/commands' && method === 'GET') {

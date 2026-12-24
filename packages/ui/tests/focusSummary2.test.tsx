@@ -88,3 +88,18 @@ describe('the Focus header icons', () => {
     }
   });
 });
+
+describe('the agent command stream', () => {
+  // @req NFR:reactor/focus/agent.push.off
+  it('listens only while Focus is on', async () => {
+    const off = vi.fn();
+    const onCommand = vi.fn(() => off);
+    const user = userEvent.setup();
+    await show(rig([appr(1)], { open: { approval: true } } as never, {}, { focus: { publish: vi.fn(), onCommand } } as never));
+    expect(onCommand).not.toHaveBeenCalled();
+    await user.keyboard('f');
+    expect(onCommand).toHaveBeenCalledTimes(1);
+    await user.keyboard('{Escape}');
+    expect(off).toHaveBeenCalled();
+  });
+});

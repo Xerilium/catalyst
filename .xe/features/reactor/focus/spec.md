@@ -197,6 +197,7 @@ Project Maintainer needs a short AI review on a card with no question, so that a
 - **FR:review.primary** (P0): The primary button MUST follow the verdict, from the valid actions of the PR
   - **FR:review.primary.combo** (P2): An approving verdict MUST show `Approve + Autopilot` when both actions are valid
 - **FR:review.fix** (P1): Card MUST run the route or link of a Reactor fix from its primary button
+  - **FR:review.fix.stay** (P1): A fix button that only opens a page MUST keep the card in the walkthrough
 - **FR:review.preparing** (P0): Card MUST show `Preparing review` with a spinner while the AI review is not done
   - **FR:review.preparing.none** (P0): Card MUST NOT show a verdict action or a blank body while the review is not done
 
@@ -307,6 +308,8 @@ Reactor manager needs to read and run Focus through the host, so that an agent c
   - **FR:agent.act.kinds** (P1): A command MUST be one of `run`, `skip`, `later`, `next`, `prev`, `undo`, `pin`, `answer`, and `exit`
   - **FR:agent.act.same** (P1): Page MUST run a command through the same path as the control it names
   - **FR:agent.act.nomerge** (P0): A command MUST NOT merge a PR
+- **NFR:agent.push** (P1): Host MUST push each command to the page over an event stream
+  - **NFR:agent.push.off** (P1): Page MUST send no request for commands while Focus is off
 - **FR:agent.private** (P1): Host MUST keep the Focus state in memory and serve it to the page origin only
 - **FR:agent.ui** (P1): Each Focus control MUST have a stable role, an accessible name, and a `data-testid`
 

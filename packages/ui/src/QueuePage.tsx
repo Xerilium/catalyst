@@ -653,16 +653,17 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     return failed === undefined ? undefined : { failed };
   };
   /** The button of a fix that Reactor offers: its route, else its page link. @req FR:reactor/focus/review.fix */
-  const runFix = async (row: QueueRow) => {
+  const runFix = async (row: QueueRow): Promise<'sent' | 'navigated'> => {
     const a = row.detail?.ctaAction;
     if (a?.route) {
-      if (a.route.method === 'PUT' && a.route.body?.kind === 'assist') { const res = await act(row, 'assist'); if (res) throw new Error(res.failed); return; }
+      if (a.route.method === 'PUT' && a.route.body?.kind === 'assist') { const res = await act(row, 'assist'); if (res) throw new Error(res.failed); return 'sent'; }
       await host.post?.(a.route.path, a.route.body);
-      return;
+      return 'sent';
     }
     if (a?.link === 'settings' || a?.link === 'settings:account') openSettings?.();
     else if (a?.link === 'monitoring') openMonitoring?.();
     else host.open(row.url, { external: true });
+    return 'navigated';
   };
   const clear = async (key: string) => {
     setSaved((s) => { const { [key]: _gone, ...rest } = s.actions; return { ...s, actions: rest }; });

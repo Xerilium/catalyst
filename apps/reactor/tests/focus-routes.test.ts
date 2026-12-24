@@ -65,3 +65,35 @@ describe('Focus routes', () => {
     expect(res.status).toBe(403);
   });
 });
+
+// @req NFR:reactor/focus/agent.push
+describe('Focus command stream', () => {
+  const open = async (base: string) => {
+    const res = await fetch(`${base}/api/focus/events`);
+    const reader = res.body!.getReader();
+    const dec = new TextDecoder();
+    let text = '';
+    const until = async (re: RegExp) => { for (let i = 0; i < 50 && !re.test(text); i++) { const { value } = await reader.read(); text += dec.decode(value); } return text; };
+    return { res, until, close: () => void reader.cancel() };
+  };
+  it('pushes a command to the page at once, and queues none for a later poll', async () => {
+    const base = await up();
+    await put(base, snap);
+    const s = await open(base);
+    expect(s.res.headers.get('content-type')).toMatch(/text\/event-stream/);
+    await s.until(/: ready/);
+    await cmd(base, { type: 'skip' });
+    const got = await s.until(/event: command\ndata: .*skip/);
+    expect(got).toMatch(/event: command\ndata: \{"id":1,"type":"skip"\}/);
+    expect((await (await fetch(`${base}/api/focus/commands`)).json() as { commands: unknown[] }).commands).toEqual([]);
+    s.close();
+  });
+  it('sends the commands that waited when the stream opens', async () => {
+    const base = await up();
+    await put(base, snap);
+    await cmd(base, { type: 'next' });
+    const s = await open(base);
+    expect(await s.until(/event: command/)).toMatch(/"type":"next"/);
+    s.close();
+  });
+});

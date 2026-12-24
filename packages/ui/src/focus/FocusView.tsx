@@ -184,7 +184,10 @@ export function FocusView({ rows, now, scope, item, open, act, onShow, onExit, o
   /** The fix runs, and the card is done: the PR leaves the walkthrough. */
   const doFix = async () => {
     if (!row || !key) return;
-    try { await onFix?.(row); } catch (e) { setMsg(String(e instanceof Error ? e.message : e)); return; }
+    let res: unknown;
+    try { res = await onFix?.(row); } catch (e) { setMsg(String(e instanceof Error ? e.message : e)); return; }
+    // A button that only goes to a page leaves the card: it clears when the cause clears. @req FR:reactor/focus/review.fix.stay
+    if (res === 'navigated') return;
     setOutcomes((o) => ({ ...o, [key]: { label: 'Done', title: plain(row.detail?.subject || row.title) } }));
     const nd = [...done, key];
     setDone(nd);

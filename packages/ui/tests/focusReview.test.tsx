@@ -120,6 +120,15 @@ describe('the button of a fix', () => {
     expect(post).toHaveBeenCalledWith('/api/driver/sign-in', undefined);
     expect(screen.getByTestId('focus-title')).toHaveTextContent('Subject 2');
   });
+  it('keeps the card and shows the error when the route fails', async () => {
+    const user = userEvent.setup();
+    const post = vi.fn(async () => { throw new Error('Sign in failed'); });
+    await show(rig([fix({ kind: 'sign-in', label: 'Sign in', route: { method: 'POST', path: '/api/driver/sign-in' } })], { open: { decision: true } } as never, {}, { post } as never));
+    await user.keyboard('f');
+    await user.click(screen.getByTestId('focus-primary'));
+    expect(await screen.findByText('Sign in failed')).toBeInTheDocument();
+    expect(screen.getByTestId('focus-card')).toBeInTheDocument();
+  });
   it('opens the PR when the link of the fix is pr', async () => {
     const user = userEvent.setup();
     const open = vi.fn();
@@ -127,5 +136,7 @@ describe('the button of a fix', () => {
     await user.keyboard('f');
     await user.click(screen.getByTestId('focus-primary'));
     expect(open).toHaveBeenCalled();
+    expect(screen.getByTestId('focus-card')).toHaveTextContent('Sign in');
+    expect(screen.queryByTestId('focus-summary')).toBeNull();
   });
 });
