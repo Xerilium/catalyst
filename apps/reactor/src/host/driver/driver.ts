@@ -10,7 +10,7 @@ import type { AgentDispatcher } from '../dispatch';
 import { reactorPath } from '../userdir';
 import type { ContextStore } from './context';
 import { REACTOR_PREFIX } from './context';
-import { SAVE_STOP_PROMPT, type Work, type SweepExecutor, type Outcome, type LiveRun, type SetupNeed, repoOfKey } from './executor';
+import { SAVE_STOP_PROMPT, PERMISSION_COMPLAINT, type Work, type SweepExecutor, type Outcome, type LiveRun, type SetupNeed, repoOfKey } from './executor';
 import type { Governor } from './governor';
 import type { ChatSeam } from './types';
 import type { Preflight } from './preflight';
@@ -308,6 +308,12 @@ export function timeoutMs(values: Record<string, string>): number {
   return (Number.isInteger(n) && n >= 1 && n <= 240 ? n : 15) * 60_000;
 }
 
+/** The wall clock of a run on this Mac, in ms: `queue.agent.localTimeoutMin`, 5 to 1440, default 60. A safety stop for a hung agent. @req FR:reactor/sweep-driver/run.timeout.local */
+export function localTimeoutMs(values: Record<string, string>): number {
+  const n = Number(values['queue.agent.localTimeoutMin']);
+  return (Number.isInteger(n) && n >= 5 && n <= 1440 ? n : 60) * 60_000;
+}
+
 /** The retries after the first try: `queue.agent.maxRetries`, 0 to 5, default 3. @req FR:reactor/sweep-driver/run.retry */
 export function maxRetries(values: Record<string, string>): number {
   const v = values['queue.agent.maxRetries']?.trim();
@@ -556,6 +562,13 @@ export function createDriver(d: DriverDeps): Driver {
   // The last cleanups, oldest first. @req FR:reactor/sweep-driver/clean.log
   let cleaned: Cleanup[] = [];
   // The History notes, oldest first. @req FR:reactor/sweep-driver/context.history
+  /** The wait of work that was cancelled with nothing run; saved, so a restart does not start it again at once. @req FR:reactor/sweep-driver/run.retry.cancel.persist */
+  let saveWaits: () => void = () => undefined;
+  const cancelledAt = new (class extends Map<string, { until: number; n: number; logged: boolean }> {
+    override set(k: string, v: { until: number; n: number; logged: boolean }) { super.set(k, v); saveWaits(); return this; }
+    override delete(k: string) { const r = super.delete(k); if (r) saveWaits(); return r; }
+    override clear() { if (this.size) { super.clear(); saveWaits(); } }
+  })();
   /** Work that failed the same way twice, or that a WIP label holds: parked until the PR changes, and kept across a restart. @req FR:reactor/sweep-driver/park.persist */
   const repeats = new Map<string, { key: string; kind: string; src: 'request' | 'worklist' | 'status'; sig: string; n: number; error: string; fp?: string; at: number; parked: boolean; wip?: boolean; asked?: number }>();
   /** The PRs of bots that were asked to rebase: the wait is saved, so a restart asks no bot twice. @req FR:reactor/sweep-driver/bot.rebase.persist */
@@ -583,6 +596,7 @@ export function createDriver(d: DriverDeps): Driver {
   const localIds = new Set<string>();
   try {
     const j = JSON.parse(readFileSync(file, 'utf8')) as { paused?: unknown; tries?: unknown; why?: unknown; trip?: unknown; stopped?: unknown; by?: unknown; cleaned?: unknown; notes?: unknown };
+    if (Array.isArray((j as { waits?: unknown }).waits)) for (const w of (j as { waits: { id?: unknown; until?: unknown; n?: unknown }[] }).waits) if (w && typeof w.id === 'string' && typeof w.until === 'number' && typeof w.n === 'number' && w.until > clock.now()) Map.prototype.set.call(cancelledAt, w.id, { until: w.until, n: w.n, logged: false });
     if (Array.isArray((j as { parks?: unknown }).parks)) for (const p of (j as { parks: ({ id?: unknown } & Record<string, unknown>)[] }).parks) if (p && typeof p.id === 'string' && typeof p.key === 'string' && typeof p.kind === 'string' && typeof p.at === 'number' && typeof p.sig === 'string') { const { id, ...rest } = p; repeats.set(id, { ...rest, parked: true } as never); }
     if (Array.isArray((j as { botWait?: unknown }).botWait)) for (const b of (j as { botWait: { k?: unknown; entry?: unknown; label?: unknown; bot?: unknown; until?: unknown }[] }).botWait) if (b && typeof b.k === 'string' && b.entry && typeof b.label === 'string' && typeof b.bot === 'string' && typeof b.until === 'number') botWait.set(b.k, { entry: b.entry as never, label: b.label, bot: b.bot, until: b.until, next: 0 });
     if (Array.isArray(j.notes)) notes = (j.notes as Note[]).filter((n) => n && typeof n.at === 'string' && typeof n.key === 'string' && typeof n.kind === 'string' && typeof n.text === 'string').slice(-KEEP_NOTES);
@@ -599,7 +613,8 @@ export function createDriver(d: DriverDeps): Driver {
   // A run an older build left counts too, so a request that failed in a loop is not tried again.
   for (const r of d.registry.list()) if (r.request && isFailed(r) && (tries.get(r.request) ?? 0) < r.attempt) tries.set(r.request, r.attempt);
   const saver = createSaver(file);
-  const save = () => { try { saver.save({ paused, ...(paused ? { by } : {}), ...(why ? { why } : {}), ...(trip ? { trip } : {}), tries: Object.fromEntries(tries), ...(halted.size ? { stopped: [...halted] } : {}), ...(cleaned.length ? { cleaned } : {}), ...(notes.length ? { notes } : {}), ...([...repeats].some(([, p]) => p.parked) ? { parks: [...repeats].filter(([, p]) => p.parked).map(([id, p]) => ({ id, ...p })) } : {}), ...(botWait.size ? { botWait: [...botWait].map(([k, b]) => ({ k, entry: b.entry, label: b.label, bot: b.bot, until: b.until })) } : {}) }); } catch { /* the flag lives until restart */ } };
+  const save = () => { try { saver.save({ paused, ...(paused ? { by } : {}), ...(why ? { why } : {}), ...(trip ? { trip } : {}), tries: Object.fromEntries(tries), ...(halted.size ? { stopped: [...halted] } : {}), ...(cleaned.length ? { cleaned } : {}), ...(notes.length ? { notes } : {}), ...(cancelledAt.size ? { waits: [...cancelledAt].map(([id, w]) => ({ id, until: w.until, n: w.n })) } : {}), ...([...repeats].some(([, p]) => p.parked) ? { parks: [...repeats].filter(([, p]) => p.parked).map(([id, p]) => ({ id, ...p })) } : {}), ...(botWait.size ? { botWait: [...botWait].map(([k, b]) => ({ k, entry: b.entry, label: b.label, bot: b.bot, until: b.until })) } : {}) }); } catch { /* the flag lives until restart */ } };
+  saveWaits = () => save();
   /** Writes what waits in the files, at stop. @req FR:reactor/sweep-driver/nfr.writes */
   const flushFiles = () => { saver.flush(); d.registry.flush?.(); };
   // Only the owner pauses: a pause the driver saved is cleared, and a pause by the owner stays. @req FR:reactor/sweep-driver/breaker.migrate
@@ -890,7 +905,6 @@ export function createDriver(d: DriverDeps): Driver {
     return [...checks, ...resolves, ...asked, ...mixed, ...idle];
   };
   /** Work cancelled with nothing run: when it may start again, how often in a row, and whether the loop was logged. @req FR:reactor/sweep-driver/run.retry.cancel */
-  const cancelledAt = new Map<string, { until: number; n: number; logged: boolean }>();
   const CANCEL_WAIT_MS = 60_000;
   /**
    * The PRs that hold all work but their resolve run: a resolve run waits or runs, or a rebase decision is open.
@@ -1227,11 +1241,9 @@ export function createDriver(d: DriverDeps): Driver {
 
   const execute = async (w: Work, ex: SweepExecutor, e: Entry): Promise<void> => {
     // @req FR:reactor/sweep-driver/cloud.track.timeout
-    // A cloud run past its wall clock ends only its tracking. A run on this Mac is never stopped by Reactor and gets no notice: a slow run is normal, and the owner may stop it. @req FR:reactor/sweep-driver/run.timeout.flag
-    const wall = ex.timeoutMs?.() ?? timeoutMs(d.values());
-    const stopTimer = clock.after(() => {
-      if (ex.place === 'cloud') { e.why = 'timeout'; e.ac.abort(); return; }
-    }, wall);
+    // A cloud run past its wall clock ends only its tracking. A run on this Mac has a generous safety limit: a slow run is normal, but a hung agent never holds a slot. @req FR:reactor/sweep-driver/run.timeout.flag @req FR:reactor/sweep-driver/run.timeout.local
+    const wall = ex.place === 'cloud' ? (ex.timeoutMs?.() ?? timeoutMs(d.values())) : localTimeoutMs(d.values());
+    const stopTimer = clock.after(() => { e.why = 'timeout'; e.ac.abort(); }, wall);
     let status: Exclude<RunStatus, 'starting' | 'running'> = 'failed';
     let error: string | undefined;
     let exitCode: number | undefined;
@@ -1265,6 +1277,7 @@ export function createDriver(d: DriverDeps): Driver {
       detached = !!out.detached;
       more = { ...(out.setup ? { setup: out.setup } : {}), ...(out.offerLocal ? { offerLocal: true } : {}), ...(out.refused?.length ? { refused: true } : {}) };
       status = e.ac.signal.aborted ? (e.why === 'timeout' ? 'timeout' : 'cancelled') : out.status;
+      if (status === 'timeout' && ex.place !== 'cloud' && !error) error = `The run went past its time limit of ${Math.round(wall / 60_000)} min, so Reactor stopped it.`;
       // Nothing ran: no try, no park, and one notice for the repo. @req FR:reactor/sweep-driver/status.deps.version
       if (noCatalyst && status === 'failed') { status = 'cancelled'; noCatalystNotice(w, noCatalyst, error); }
       // A branch that did not rebase: an AI session resolves it; when that fails, one Needs decision row lists the files. @req FR:reactor/sweep-driver/prep.resolve @req FR:reactor/sweep-driver/decision.rebase
@@ -1332,14 +1345,22 @@ export function createDriver(d: DriverDeps): Driver {
     inflight.set(keyOf(r.key, r.kind), e);
     entries.set(r.id, e);
     e.ac.signal.addEventListener('abort', () => (e.why === 'shutdown' ? h.release?.() : h.cancel()), { once: true });
+    // An adopted run has the same safety limit, counted from the adoption. @req FR:reactor/sweep-driver/run.timeout.local
+    const wall = localTimeoutMs(d.values());
+    const stopTimer = clock.after(() => { e.why = 'timeout'; e.ac.abort(); }, wall);
     log('driver.adopt', { key: r.key, run: r.id, pid: r.pid });
     e.done = h.done.then((res) => {
-      if (e.why === 'shutdown') return;
-      const status = res.cancelled || e.ac.signal.aborted ? 'cancelled' : res.ok ? 'done' : 'failed';
+      if (e.why === 'shutdown') { stopTimer(); return; }
+      // A refused step, or a report that asks the owner to allow one, is a fault of Reactor: no retry, and the doctor looks at it. @req FR:reactor/sweep-driver/run.survive.refused
+      const complaint = res.ok && res.report ? PERMISSION_COMPLAINT.exec(res.report)?.[0] : undefined;
+      const refused = res.refused?.length ? res.refused : complaint ? [{ tool: 'Bash', target: complaint.slice(0, 160) }] : undefined;
+      const error = e.why === 'timeout' ? `The run went past its time limit of ${Math.round(wall / 60_000)} min, so Reactor stopped it.` : complaint ? 'The AI reported that a step was blocked by permissions, so Reactor treats the run as failed. Reactor looks at the cause.' : res.error;
+      stopTimer();
+      const status = e.ac.signal.aborted ? (e.why === 'timeout' ? 'timeout' : 'cancelled') : res.cancelled ? 'cancelled' : res.ok && !refused ? 'done' : 'failed';
       if (res.sessionId) d.registry.update(r.id, { sessionId: res.sessionId });
       if (status === 'done') after(w, { status: 'done', ...(res.report ? { report: res.report } : {}), ...(res.sessionId ? { sessionId: res.sessionId } : {}) });
       // The label an earlier host added for this run goes when the run ends. @req FR:reactor/sweep-driver/wip.survive
-      return wipOff(r.id).then(() => end(w, e, status, res.error, res.exitCode));
+      return wipOff(r.id).then(() => { end(w, e, status, error, res.exitCode, !!refused, refused ? { refused: true } : {}); if (refused && status === 'failed') void doctorRefused(w, r.id, refused as never, error); });
     }).catch((x: unknown) => { d.registry.finish(r.id, 'failed'); log('driver.failure', { key: r.key, run: r.id, error: x instanceof Error ? x.message : String(x) }); }).finally(() => { inflight.delete(keyOf(r.key, r.kind)); entries.delete(r.id); emit(); if (!stopped) void api.tick(); });
   };
 

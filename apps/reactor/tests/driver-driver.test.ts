@@ -6,7 +6,7 @@ import type { PrSavedComment } from '@xerilium/catalyst-queue/schema';
 import { createDecisions } from '../src/host/decisions';
 import { withReactorWork } from '../src/host/reactor-work';
 import { createDispatcher } from '../src/host/dispatch';
-import { BACKOFF_MS, configNote, createDriver, fatalReason, isOn, maxRetries, RECHECK_MS, timeoutMs, type Clock } from '../src/host/driver/driver';
+import { BACKOFF_MS, configNote, createDriver, fatalReason, isOn, localTimeoutMs, maxRetries, RECHECK_MS, timeoutMs, type Clock } from '../src/host/driver/driver';
 import type { Outcome, RunContext, SweepExecutor, Work } from '../src/host/driver/executor';
 import { createGovernor, parseLimits } from '../src/host/driver/governor';
 import { createRegistry } from '../src/host/driver/registry';
@@ -705,6 +705,27 @@ describe('timeout, retry, cancel', () => {
     await flush();
     expect(r.registry.list()[0]!.status).toBe('done');
     expect(r.driver.view().notices).toBeUndefined();
+  });
+  // @req FR:reactor/sweep-driver/run.timeout.local
+  it('stops a run on this Mac at the safety limit with a plain cause, and frees its slot', async () => {
+    const r = rig({ values: { 'queue.agent.localTimeoutMin': '10', 'queue.agent.maxRetries': '0' } });
+    queue(r, 'o/r#1', 'sweep');
+    await r.driver.tick();
+    r.clock.fire(9 * 60_000);
+    expect(r.fx.started[0]!.ctx.signal.aborted).toBe(false);
+    r.clock.fire(61_000);
+    expect(r.fx.started[0]!.ctx.signal.aborted).toBe(true);
+    await r.driver.idle();
+    await flush();
+    expect(r.registry.list()[0]).toMatchObject({ status: 'gaveup', error: 'The run went past its time limit of 10 min, so Reactor stopped it.' });
+    expect(r.registry.active()).toHaveLength(0);
+  });
+  // @req FR:reactor/sweep-driver/run.timeout.local
+  it('defaults the safety limit to 60 minutes, within 5 and 1440', () => {
+    expect(localTimeoutMs({})).toBe(3_600_000);
+    expect(localTimeoutMs({ 'queue.agent.localTimeoutMin': '4' })).toBe(3_600_000);
+    expect(localTimeoutMs({ 'queue.agent.localTimeoutMin': '1441' })).toBe(3_600_000);
+    expect(localTimeoutMs({ 'queue.agent.localTimeoutMin': '120' })).toBe(7_200_000);
   });
   // @req FR:reactor/sweep-driver/cloud.track.timeout
   it('ends the tracking of a cloud run after its wall clock and marks it timeout', async () => {
@@ -2974,6 +2995,11 @@ describe('a bot PR that conflicts', () => {
     const b = rig({ dir, board, botRebase, prInfo });
     b.driver.start();
     queue(b, 'o/r#1', 'review');
+    // The wait of the cancelled run lasts across the restart. @req FR:reactor/sweep-driver/run.retry.cancel.persist
+    await b.driver.tick();
+    await flush();
+    expect(b.fx.started).toHaveLength(0);
+    b.clock.fire(61_000);
     await b.driver.tick();
     await flush();
     b.fx.started[0]!.finish(conflict);
@@ -3308,5 +3334,27 @@ describe('a notice that Tori raises', () => {
     const n = (r.driver.view().notices ?? []).filter((x) => x.id === 'tori:parked:o/r#1');
     expect(n).toHaveLength(1);
     expect(n[0]).toMatchObject({ kind: 'warning', text: expect.stringContaining('needs you') });
+  });
+});
+
+describe('the wait of cancelled work survives a restart', () => {
+  // @req FR:reactor/sweep-driver/run.retry.cancel.persist
+  it('does not start work again at once after a restart when it was cancelled with nothing run', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'reactor-wait-'));
+    const comments = [{ key: 'o/r#1', text: 'fix it', at: '2026-12-17T10:00:00Z' }];
+    const a = rig({ dir, comments });
+    a.driver.start();
+    await a.driver.tick(); await flush();
+    expect(a.fx.started).toHaveLength(1);
+    a.fx.started[0]!.finish({ status: 'cancelled' } as never);
+    await flush();
+    await a.driver.stop();
+    const b = rig({ dir, comments });
+    b.driver.start();
+    await b.driver.tick(); await flush();
+    expect(b.fx.started).toHaveLength(0);
+    b.clock.fire(61_000);
+    await b.driver.tick(); await flush();
+    expect(b.fx.started).toHaveLength(1);
   });
 });

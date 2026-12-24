@@ -101,3 +101,33 @@ describe('a run stops at its first refused step', () => {
     expect(await h.done).toMatchObject({ ok: false, retryable: false, error: expect.stringContaining('blocked'), refused: [{ tool: 'Bash' }] });
   });
 });
+
+describe('a process that stays after its result', () => {
+  // @req FR:reactor/sweep-driver/run.result.exit
+  it('is stopped after a short grace and ends with its result, so it never holds a slot', async () => {
+    const c = child(4242);
+    const signals: [number, string][] = [];
+    const timers: (() => void)[] = [];
+    const h = await cliRunner({ platform: 'linux', kill: (p: number, s: string) => { signals.push([p, s]); }, timer: (fn: () => void) => { timers.push(fn); return undefined; }, spawn: (() => { setTimeout(() => c.emit('spawn'), 0); return c; }) as never } as never).launch(spec());
+    c.stdout.emit('data', Buffer.from(ok));
+    expect(timers).toHaveLength(1);
+    expect(signals).toEqual([]);
+    // The grace ends with the process still there.
+    timers[0]!();
+    expect(signals).toEqual([[-4242, 'SIGTERM']]);
+    c.emit('close', null);
+    expect(await h.done).toMatchObject({ ok: true, report: 'Done.' });
+  });
+  // @req FR:reactor/sweep-driver/run.result.exit
+  it('stops nothing when the process exits on its own after the result', async () => {
+    const c = child(4243);
+    const signals: [number, string][] = [];
+    const timers: (() => void)[] = [];
+    const h = await cliRunner({ platform: 'linux', kill: (p: number, s: string) => { signals.push([p, s]); }, timer: (fn: () => void) => { timers.push(fn); return undefined; }, spawn: (() => { setTimeout(() => c.emit('spawn'), 0); return c; }) as never } as never).launch(spec());
+    c.stdout.emit('data', Buffer.from(ok));
+    c.emit('close', 0);
+    timers[0]?.();
+    expect(signals).toEqual([]);
+    expect(await h.done).toMatchObject({ ok: true });
+  });
+});

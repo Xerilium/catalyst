@@ -58,7 +58,13 @@ export function adoptRun(run: Run, { startOf = (p) => processStart(p), read = re
   const parser = streamParser();
   let at = 0;
   let cancelled = false;
-  const poll = () => { const t = read(outFile, at); if (t.length) { at += t.length; parser.push(t, true); } };
+  // Set when the run was stopped at its first refused step, as a run that Reactor started is. @req FR:reactor/sweep-driver/run.survive.refused
+  let refusedStop = false;
+  const poll = () => {
+    const t = read(outFile, at);
+    if (t.length) { at += t.length; parser.push(t, true); }
+    if (parser.s.refused.length && !refusedStop && !cancelled && parser.s.isError === undefined) { refusedStop = true; kill(pid); }
+  };
   let settle: (r: RunResult) => void = () => undefined;
   const done = new Promise<RunResult>((r) => { settle = r; });
   poll();
@@ -67,7 +73,8 @@ export function adoptRun(run: Run, { startOf = (p) => processStart(p), read = re
   if (!alive && parser.s.isError === undefined) return undefined;
   const finish = () => {
     const s = parser.s;
-    if (cancelled) settle({ ok: false, cancelled: true });
+    if (refusedStop) settle({ ok: false, error: refusedError(s)!, retryable: false, refused: s.refused });
+    else if (cancelled) settle({ ok: false, cancelled: true });
     // No exit code is known for a process another host started: a result that is not an error means it ended well.
     else if (s.isError === false && s.denied.length) settle({ ok: false, error: refusedError(s)!, retryable: false, refused: s.refused });
     else if (s.isError === false) settle({ ok: true, ...(s.session ? { sessionId: s.session } : {}), ...(s.answer.trim() ? { report: s.answer.trim() } : {}) });

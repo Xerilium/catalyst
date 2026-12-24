@@ -92,6 +92,24 @@ describe('a run that outlives the host', () => {
     tk2.run();
     await expect(h2.done).resolves.toMatchObject({ ok: false, retryable: false, error: 'The agent reported an error: Not signed in.' });
   });
+  /** @req FR:reactor/sweep-driver/run.survive.refused */
+  it('stops an adopted run at its first refused step and ends it as refused, with no retry', async () => {
+    const t = table({ 77: 1_000_000 });
+    const f = file();
+    const tk = ticker();
+    const killed: number[] = [];
+    const h = adoptRun(run(), { startOf: t.startOf, read: f.read, every: tk.every, kill: (p) => { killed.push(p); } })!;
+    f.add({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'git rebase origin/dev' } }] } });
+    tk.run();
+    expect(killed).toEqual([]);
+    f.add({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 't1', is_error: true, content: 'This command requires approval' }] } });
+    tk.run();
+    tk.run();
+    expect(killed).toEqual([77]);
+    delete t.rows[77];
+    tk.run();
+    await expect(h.done).resolves.toMatchObject({ ok: false, retryable: false, refused: [{ tool: 'Bash' }], error: expect.stringContaining('blocked') });
+  });
   /** @req FR:reactor/sweep-driver/run.survive.send */
   it('stops its process on cancel, and sends a message by resuming the session once the pipe is gone', async () => {
     const t = table({ 77: 1_000_000 });
@@ -149,13 +167,13 @@ describe('a run that outlives the host', () => {
 const idle: Clock = { now: () => 0, every: () => () => undefined, after: () => () => undefined };
 
 describe('a restart of the driver', () => {
-  const mk = (dir: string, over: { adopt?: (r: Run) => RunHandle | undefined; executor?: SweepExecutor } = {}) => {
+  const mk = (dir: string, over: { adopt?: (r: Run) => RunHandle | undefined; executor?: SweepExecutor; clock?: Clock } = {}) => {
     const dispatcher = createDispatcher({ file: join(dir, 'd.json'), now: () => new Date(Date.UTC(2026, 11, 18, 10, 0, 0)), id: () => 'q1' });
     const registry = createRegistry({ file: join(dir, 'runs.json'), id: () => 'run1' });
     const governor = createGovernor({ limits: () => parseLimits({}) });
     const sampler: Sampler = { machine: async () => ({ cpu: 1, mem: 1 }), tree: async () => new Map() };
     const reaped: number[][] = [];
-    const driver = createDriver({ executors: [over.executor!], dispatcher, comments: { list: () => [], consume: () => undefined }, registry, governor, sampler, values: () => ({ 'queue.agent.auto': 'true' }), clock: idle, file: join(dir, 'driver.json'), reap: (p) => reaped.push(p), ...(over.adopt ? { adopt: over.adopt } : {}) });
+    const driver = createDriver({ executors: [over.executor!], dispatcher, comments: { list: () => [], consume: () => undefined }, registry, governor, sampler, values: () => ({ 'queue.agent.auto': 'true' }), clock: over.clock ?? idle, file: join(dir, 'driver.json'), reap: (p) => reaped.push(p), ...(over.adopt ? { adopt: over.adopt } : {}) });
     return { dispatcher, registry, driver, reaped };
   };
   /** @req FR:reactor/sweep-driver/run.survive */
@@ -192,6 +210,58 @@ describe('a restart of the driver', () => {
     await flush();
     expect(b.registry.list()[0]).toMatchObject({ status: 'done' });
     expect(b.dispatcher.list().map((r) => r.status)).toEqual(['done']);
+  });
+  /** @req FR:reactor/sweep-driver/run.survive.refused */
+  it('fails an adopted run whose report asks the owner to allow a step, and gives its request no retry', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'reactor-surv-'));
+    const ex: SweepExecutor = { name: 'ui', canRun: () => true, run: (_w: Work, ctx) => new Promise<Outcome>((ok) => {
+      ctx.signal.addEventListener('abort', () => ok({ status: 'cancelled', detached: true }), { once: true });
+      ctx.spawned({ backend: 'cli', pid: 77, outFile: '/runs/run1.jsonl', procStart: 1_000_000, cwd: '/w/1' });
+    }) };
+    const a = mk(dir, { executor: ex });
+    a.dispatcher.dispatch({ key: 'o/r#5', kind: 'sweep', repoClass: 'catalyst', command: '/c sweep' });
+    a.driver.start();
+    await a.driver.tick();
+    await flush();
+    await a.driver.stop();
+    let finish!: (r: { ok: boolean; report?: string }) => void;
+    const handle: RunHandle = { pid: 77, done: new Promise((ok) => { finish = ok; }), cancel: () => undefined, open: () => false };
+    const b = mk(dir, { executor: { name: 'ui', canRun: () => true, run: async () => ({ status: 'done' }) }, adopt: () => handle });
+    b.driver.start();
+    await flush();
+    finish({ ok: true, report: 'I could not run git. Please allow the git command so I can finish.' });
+    await flush();
+    expect(b.registry.list()[0]).toMatchObject({ status: 'gaveup' });
+    expect(b.dispatcher.list().map((r) => r.status)).toEqual(['failed']);
+  });
+  /** @req FR:reactor/sweep-driver/run.timeout.local */
+  it('stops an adopted run at the safety limit, counted from the adoption, and ends it with a plain cause', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'reactor-surv-'));
+    const ex: SweepExecutor = { name: 'ui', canRun: () => true, run: (_w: Work, ctx) => new Promise<Outcome>((ok) => {
+      ctx.signal.addEventListener('abort', () => ok({ status: 'cancelled', detached: true }), { once: true });
+      ctx.spawned({ backend: 'cli', pid: 77, outFile: '/runs/run1.jsonl', procStart: 1_000_000, cwd: '/w/1' });
+    }) };
+    const a = mk(dir, { executor: ex });
+    a.dispatcher.dispatch({ key: 'o/r#5', kind: 'sweep', repoClass: 'catalyst', command: '/c sweep' });
+    a.driver.start();
+    await a.driver.tick();
+    await flush();
+    await a.driver.stop();
+    const timers: { ms: number; fn: () => void }[] = [];
+    const clock: Clock = { now: () => 0, every: () => () => undefined, after: (fn, ms) => { timers.push({ ms, fn }); return () => undefined; } };
+    let stopped = 0;
+    let finish!: (r: { ok: boolean; cancelled?: boolean }) => void;
+    const handle: RunHandle = { pid: 77, done: new Promise((ok) => { finish = ok; }), cancel: () => { stopped++; finish({ ok: false, cancelled: true }); }, open: () => false };
+    const b = mk(dir, { executor: { name: 'ui', canRun: () => true, run: async () => ({ status: 'done' }) }, adopt: () => handle, clock });
+    b.driver.start();
+    await flush();
+    const limit = timers.find((x) => x.ms === 3_600_000);
+    expect(limit).toBeDefined();
+    limit!.fn();
+    await flush();
+    expect(stopped).toBe(1);
+    expect(b.registry.list()[0]).toMatchObject({ error: 'The run went past its time limit of 60 min, so Reactor stopped it.' });
+    expect(b.registry.active()).toHaveLength(0);
   });
   /** @req FR:reactor/sweep-driver/run.survive */
   it('ends a run that cannot be adopted as failed and queues its request again, and stops only a run with no output file', async () => {

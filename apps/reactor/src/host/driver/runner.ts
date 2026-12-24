@@ -87,6 +87,8 @@ export type InputMode = 'stream' | 'text';
 /** One stream-json user message line. @req FR:reactor/sweep-driver/live.input */
 const userLine = (text: string, uuid: string): string => `${JSON.stringify({ type: 'user', message: { role: 'user', content: text }, parent_tool_use_id: null, session_id: '', uuid })}\n`;
 
+/** The wait for a process to exit after its result, before Reactor stops it. */
+export const RESULT_GRACE_MS = 30_000;
 /**
  * `claude -p` with stream-json output, on the owner's own Claude Code sign-in. The prompt goes in on stdin, so it shows in no process list.
  * With stream input the run stays open for more messages, and the input ends once each message has its answer.
@@ -132,6 +134,9 @@ export function cliRunner({ spawn = spawnTool as Spawn, command = 'claude', plat
       let told: string | undefined;
       /** Set when the run was stopped at its first refused step. @req FR:reactor/sweep-driver/run.refused.first */
       let refusedStop = false;
+      /** Set when the process stayed after its result and Reactor stopped it. @req FR:reactor/sweep-driver/run.result.exit */
+      let resultStop = false;
+      let resultTimer: { unref?: () => void } | undefined;
       const stopTree = () => {
         if (cancelled || exited || child.pid === undefined) return;
         cancelled = true;
@@ -143,6 +148,11 @@ export function cliRunner({ spawn = spawnTool as Spawn, command = 'claude', plat
         if (st.session && st.session !== told) { told = st.session; try { spec.onSession?.(told); } catch { /* the callback never stops the run */ } }
         // A refused step ends the run at once: the work cannot finish, and the rest of its time is lost. @req FR:reactor/sweep-driver/run.refused.first
         if (st.refused.length && !refusedStop && !cancelled && !exited) { refusedStop = true; stopTree(); }
+        // A process that stays after its result holds its slot: it is stopped after a short grace, and the result stands. @req FR:reactor/sweep-driver/run.result.exit
+        if (st.isError !== undefined && !unanswered.size && !resultTimer && !cancelled && !exited) {
+          resultTimer = (timer ?? ((fn: () => void, ms: number) => setTimeout(fn, ms)))(() => { if (!exited && !cancelled) { resultStop = true; stopTree(); } }, RESULT_GRACE_MS) as { unref?: () => void } | undefined;
+          resultTimer?.unref?.();
+        }
       };
       let drop: (() => void) | undefined;
       let settle: (r: RunResult) => void = () => undefined;
@@ -196,9 +206,9 @@ export function cliRunner({ spawn = spawnTool as Spawn, command = 'claude', plat
         const exit = typeof code === 'number' ? { exitCode: code } : {};
         const sid = st.session ? { sessionId: st.session } : {};
         if (refusedStop) settle({ ok: false, error: refusedError(st)!, retryable: false, refused: st.refused, ...exit, ...sid });
-        else if (cancelled) settle({ ok: false, cancelled: true });
-        else if (code === 0 && st.isError !== true && st.denied.length) settle({ ok: false, error: refusedError(st)!, retryable: false, refused: st.refused, ...exit, ...sid });
-        else if (code === 0 && st.isError !== true) settle({ ok: true, ...exit, ...sid, ...(spec.maxTurns && st.answer ? { text: st.answer.slice(0, 200) } : {}), ...(!spec.maxTurns && st.answer.trim() ? { report: st.answer.trim() } : {}) });
+        else if (cancelled && !resultStop) settle({ ok: false, cancelled: true });
+        else if ((code === 0 || resultStop) && st.isError !== true && st.denied.length) settle({ ok: false, error: refusedError(st)!, retryable: false, refused: st.refused, ...exit, ...sid });
+        else if ((code === 0 || resultStop) && st.isError !== true) settle({ ok: true, ...exit, ...sid, ...(spec.maxTurns && st.answer ? { text: st.answer.slice(0, 200) } : {}), ...(!spec.maxTurns && st.answer.trim() ? { report: st.answer.trim() } : {}) });
         // A resume of a lost session ends with no session and no result, or with `No conversation found`. @req FR:reactor/sweep-driver/context.resume.fallback @req FR:reactor/sweep-driver/context.resume.lost
         else if (spec.resume && ((!st.session && st.isError === undefined) || LOST_SESSION.test(`${st.why}\n${st.listed}\n${st.err}`))) settle({ ok: false, resumeFailed: true, error: 'The session could not resume.', retryable: true, ...exit });
         // The agent's own words say why a run failed, such as a missing sign-in. @req FR:reactor/sweep-driver/run.retry.reason
