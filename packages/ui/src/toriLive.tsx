@@ -86,9 +86,12 @@ export function ToriFix({ tori }: { tori: ToriHost }) {
     tori.fix(on).then(() => tori.status()).then(setStatus, (e: unknown) => setFail(e instanceof Error ? e.message : t('chatToriFixFail'))); };
   return (
     <div className="rx-tfix" data-testid="tori-fix">
-      <Switch checked={status.fixing} label={S.chatToriFix} onChange={(_, d) => flip(d.checked)} />
-      <p className="rx-tfix-copy">{status.copy}</p>
-      {fail && <p role="alert" className="rx-tfix-copy">{fail}</p>}
+      <div className="rx-srow">
+        <span className="rx-grow">{S.chatToriFix}</span>
+        <Switch checked={status.fixing} aria-label={S.chatToriFix} onChange={(_, d) => flip(d.checked)} />
+      </div>
+      <p className="rx-m rx-tfix-copy">{status.copy}</p>
+      {fail && <p role="alert" className="rx-m rx-tfix-copy">{fail}</p>}
     </div>
   );
 }

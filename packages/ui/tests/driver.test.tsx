@@ -2268,6 +2268,20 @@ describe('the Sweep status banner', () => {
     expect(within(main).getByRole('tab', { name: 'System', selected: true })).toBeInTheDocument();
     expect(main.querySelector('[data-tile="system-disk"]')?.getAttribute('data-hl')).toBe('on');
   });
+  // @req FR:reactor/sweep-driver/status.banner.icon
+  it('keeps the reason out of the state menu, and shows it from a warning icon button left of the state button, with the action', async () => {
+    const { user, dlg } = await OPEN(view({ state: 'running', workspace: { root: '~', worktrees: 0, branches: 0, diskMB: 0, volume: { usedMB: 92, totalMB: 100 } } } as never));
+    const row = dlg.querySelector('.rx-caph') as HTMLElement;
+    const icon = within(row).getByRole('button', { name: 'Disk almost full.' });
+    const state = row.querySelector('.rx-capst') as HTMLElement;
+    expect(icon.compareDocumentPosition(state) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(icon.className).toContain('rx-tbb');
+    await user.click(state);
+    expect(within(await screen.findByRole('menu')).queryByText('Disk almost full.')).toBeNull();
+    await user.click(icon);
+    const pop = await screen.findByRole('dialog', { name: 'Disk almost full.' });
+    expect(within(pop).getByRole('button', { name: 'Open storage' })).toBeInTheDocument();
+  });
   // @req FR:reactor/sweep-driver/status.banner.menu
   it('says the same reason on the state button', async () => {
     await page(drive(view({ state: 'waiting', holdCause: { code: 'network', text: 'x' }, reason: 'No network. Reactor tries again when it is back.' } as never)));

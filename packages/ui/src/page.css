@@ -875,3 +875,7 @@ li:not(:hover):not(:focus-within):not([aria-selected=true]) .rx-answer { opacity
 .rx-cmdbar .rx-fcmds .rx-fo-mode:hover:not(:disabled) { color: var(--gen-color-text-primary); background-color: var(--gen-color-surface-2); }
 .rx-cmdbar .rx-fcmds .rx-fo-mode:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: -2px; }
 .rx-sesht { border: 0; background: none; padding: 0; margin: 0; font-size: inherit; font-weight: inherit; font-family: var(--gen-type-family); line-height: inherit; color: inherit; text-align: start; cursor: default; }
+.rx-capr .rx-causeb.fui-Button, .rx-caph .rx-causeb.fui-Button { width: 24px; min-width: 24px; height: 24px; }
+.rx-causep { display: flex; flex-direction: column; align-items: flex-start; gap: var(--gen-space-s); max-width: 280px; padding: var(--gen-space-m); }
+.rx-causep [data-tone=error] { color: var(--gen-color-status-error-fg); }
+.rx-causep [data-tone=warn] { color: var(--gen-color-status-warning-fg); }

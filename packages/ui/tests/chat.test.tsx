@@ -628,6 +628,18 @@ describe('chat panel', () => {
     await user.click(sw);
     expect(tori.fix).toHaveBeenCalledWith(true);
     await waitFor(() => expect(sw).toBeChecked());
+    expect(sw.closest('.rx-srow')).not.toBeNull();
+  });
+  // @req FR:reactor/chat/tori.setting.place
+  it('puts the Tori switch in the Sweep card of Settings, in the row style of the other switches', async () => {
+    const { SettingsView } = await import('../src');
+    const status = { fixing: false, copy: 'Uses AI.', offers: [], budget: { max: 4, used: 0, left: 4, day: { max: 24, used: 0 } } };
+    const tori = { status: vi.fn(async () => status), activity: vi.fn(async () => []), fix: vi.fn(async () => status), offer: vi.fn(), startAuto: vi.fn() } as never;
+    const h = { queue: vi.fn(async () => ({ v: 1, at: '2026-12-13T12:00:00Z', user: 'me', rows: [], repos: [] })), subscribe: vi.fn(() => () => undefined), act: vi.fn(), open: vi.fn(), policy: vi.fn(async () => ({ file: 'f', values: {}, repos: [] })), chat: { tori } };
+    render(<SettingsView host={h as never} onDone={() => undefined} />);
+    const card = await screen.findByRole('region', { name: 'Sweep' });
+    expect((await within(card).findByRole('switch', { name: 'Let Tori fix problems' })).closest('.rx-srow')).not.toBeNull();
+    expect(screen.queryAllByRole('switch', { name: 'Let Tori fix problems' })).toHaveLength(1);
   });
   // @req FR:reactor/chat/read.new
   it('marks the first message that came while the owner read above with a New divider, and clears it at the bottom', async () => {

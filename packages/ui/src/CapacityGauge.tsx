@@ -7,7 +7,7 @@ import { cloneElement, useEffect, useRef, useState, type CSSProperties, type Rea
 import { causesOf, runCauseAction, visibleCauses, DISK_TILE, type Cause, type CauseAction, type Here } from './sweepCause';
 import { Callout, CalloutAction, calloutTone } from './callout';
 import { requestHighlight } from './highlight';
-import { ErrorCircle16Regular, ArrowClockwise20Regular, ArrowSync20Regular, Person20Regular, Button, Settings20Regular, ChevronDown16Regular, ChevronRight20Regular, Link, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Pause12Filled, Pause20Regular, Play20Regular, Spinner, Stop20Regular, Tooltip } from './genesis';
+import { Popover, PopoverSurface, PopoverTrigger, ErrorCircle16Regular, ArrowClockwise20Regular, ArrowSync20Regular, Person20Regular, Button, Settings20Regular, ChevronDown16Regular, ChevronRight20Regular, Link, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Pause12Filled, Pause20Regular, Play20Regular, Spinner, Stop20Regular, Tooltip } from './genesis';
 import { AutoSetup } from './autoRun';
 import { type LiveServer, statusOf, quotaCritical, durText, fillOf, heldReason, isActive, labelOf, badgeOf, queueTotals, meterOf, meterTone, otherOf, prUrl, railText, tipOf, toneOf, whyText, type DriverView, type Meter, type MeterKind, type Run } from './capacity';
 import type { QueueRow } from '@xerilium/catalyst-queue/schema';
@@ -216,7 +216,28 @@ function Group({ title, figure, runs, onOpen }: { title: string; figure: string;
 }
 
 /** The state button and its menu. @req FR:reactor/sweep-driver/gauge.popover.state */
-function StateMenu({ driver, state, close, mark = true, onSettings }: { driver: Driver; state: FState; close: () => void; /** False in the flyout, where the color of the control says the state. */ mark?: boolean; /** Opens Settings > Sweep from the menu. @req FR:reactor/sweep-driver/gauge.popover.auto */ onSettings?: () => void }) {
+/**
+ * The cause of a yellow or red state, as an icon button at the start of the state button. Its popover holds the one line and the action of the cause.
+ * @req FR:reactor/sweep-driver/status.banner.icon
+ */
+function CauseButton({ cause, onAction }: { cause: Cause; onAction?: (a: CauseAction) => void }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Popover open={open} onOpenChange={(_, d) => setOpen(d.open)} positioning="below-end" withArrow>
+      <Tooltip relationship="label" content={cause.text} positioning="above" withArrow>
+        <PopoverTrigger disableButtonEnhancement>
+          <Button className="rx-tbb rx-causeb" appearance="subtle" data-tone={cause.tone} icon={<GlyphIcon icon={cause.tone} />} />
+        </PopoverTrigger>
+      </Tooltip>
+      <PopoverSurface role="dialog" aria-label={cause.text} className="rx-causep">
+        <span data-tone={cause.tone}>{cause.text}</span>
+        {cause.cta && onAction && <Button size="small" appearance="primary" onClick={() => { setOpen(false); onAction(cause.cta!.action); }}>{cause.cta.label}</Button>}
+      </PopoverSurface>
+    </Popover>
+  );
+}
+
+function StateMenu({ driver, state, close, mark = true, onSettings, onCause }: { driver: Driver; state: FState; close: () => void; /** False in the flyout, where the color of the control says the state. */ mark?: boolean; /** Runs the action of the cause. */ onCause?: (a: CauseAction) => void; /** Opens Settings > Sweep from the menu. @req FR:reactor/sweep-driver/gauge.popover.auto */ onSettings?: () => void }) {
   const { view } = driver;
   const word = state === 'off' ? S.capDisabled : S[WORD[state]];
   const why = view && state !== 'off' ? causesOf(view)[0] : undefined;
@@ -242,12 +263,15 @@ function StateMenu({ driver, state, close, mark = true, onSettings }: { driver: 
   const rebuild = driver.rebuildQueue ? [item('rebuild', <ArrowClockwise20Regular />, S.capRebuild, S.capRebuildDesc, () => { void (async () => { const ask = { message: S.capRebuild, detail: S.capRebuildAsk, confirm: S.capRebuild, cancel: S.approveCancel }; const ok = driver.host.confirm ? await driver.host.confirm(ask) : (globalThis.confirm?.(`${ask.message}\n${ask.detail}`) ?? true); if (ok) await driver.rebuildQueue!(); })(); }, locked)] : [];
   const root = useFlyoutRoot();
   const menuOf = (list: ReactElement[]) => (
+    <>
+    {why && <CauseButton cause={why} onAction={onCause} />}
     <Menu mountNode={root} positioning={menuPlace(root, 'below', 'start')}>
       <MenuTrigger disableButtonEnhancement>
         <button type="button" className="rx-capst" data-state={state} data-tone={driver.view ? toneOf(driver.view) : undefined} aria-label={t('capStateMenu', { state: word })} {...(why ? { title: why.text } : {})}>{mark && state !== 'off' && <StateMark state={state} />}<span>{word}</span><ChevronDown16Regular aria-hidden /></button>
       </MenuTrigger>
-      <MenuPopover><MenuList>{why && <div className="rx-capwhy" data-tone={why.tone} role="note">{why.text}</div>}{list}</MenuList></MenuPopover>
+      <MenuPopover><MenuList>{list}</MenuList></MenuPopover>
     </Menu>
+    </>
   );
   const settings = onSettings ? [item('settings', <Settings20Regular />, S.capSettings, S.capSettingsDesc, () => { close(); onSettings(); })] : [];
   const items = state === 'running' ? [check, pause, finish, stop] : state === 'paused' || state === 'stopping' ? [check, resume, finish, stop] : [check, start];
@@ -273,7 +297,7 @@ function Pie({ left, state }: { left: number; state: 'off' | 'running' | 'paused
  * @req FR:reactor/sweep-driver/gauge.popover.auto
  * @req FR:reactor/sweep-driver/gauge.popover.pie
  */
-function AutoSeg({ driver, state, onSettings }: { driver: Driver; state: FState; onSettings?: () => void }) {
+function AutoSeg({ driver, state, onSettings, onCause }: { driver: Driver; state: FState; onSettings?: () => void; onCause?: (a: CauseAction) => void }) {
   const { view } = driver;
   const idle = view?.idle;
   const sw = view?.flyout?.sweep;
@@ -296,7 +320,7 @@ function AutoSeg({ driver, state, onSettings }: { driver: Driver; state: FState;
         ? <Button className="rx-asb" size="small" appearance="primary" data-appearance="primary" disabled={!!view?.signingIn} icon={view?.signingIn ? <Spinner size="extra-tiny" /> : undefined} onClick={() => void driver.setPaused(false)}>{S.capSignIn}</Button>
         : setupBtn
           ? <Button className="rx-asb" size="small" appearance="primary" data-appearance="primary" onClick={() => onSettings?.()}>{view?.block?.label ?? S.capSetupLink}</Button>
-          : <StateMenu driver={driver} state={state === 'off' ? 'off' : state} close={() => undefined} mark={false} onSettings={onSettings} />}
+          : <StateMenu driver={driver} state={state === 'off' ? 'off' : state} close={() => undefined} mark={false} onSettings={onSettings} onCause={onCause} />}
     </div>
   );
 }
@@ -369,7 +393,7 @@ function Servers({ list, ctx, driver, onOpen, onMonitoring }: { /** The host ser
  * The Auto-sweep row: its name at the start and its state, as a button with a menu, at the end. The flyout and Settings show it.
  * @req FR:reactor/sweep-driver/gauge.popover.state
  */
-export function AutoSweepRow({ driver, onSetup, inline = false }: { driver: Driver; /** What the owner may do while it is off. */ onSetup?: () => void; /** The control alone, for a group header. */ inline?: boolean }) {
+export function AutoSweepRow({ driver, onSetup, onCause, inline = false }: { driver: Driver; /** Runs the action of the cause. */ onCause?: (a: CauseAction) => void; /** What the owner may do while it is off. */ onSetup?: () => void; /** The control alone, for a group header. */ inline?: boolean }) {
   const { view } = driver;
   if (!view) return null;
   const state = stateOf(view, driver.stopping);
@@ -378,9 +402,7 @@ export function AutoSweepRow({ driver, onSetup, inline = false }: { driver: Driv
       {!inline && <span className="rx-capt">{S.capAutoRow}</span>}
       {state === 'off'
         ? <span className="rx-capoff"><span className="rx-m" role="status">{S.capDisabled}</span>{onSetup && <Button size="small" appearance="subtle" onClick={onSetup}>{S.capStart}</Button>}</span>
-        : <StateMenu driver={driver} state={state} close={() => undefined} mark={false} />}
-      {/* The reason shows beside the state, so a yellow or red state is never unexplained. @req FR:reactor/sweep-driver/status.banner.menu */}
-      {!inline && state !== 'off' && causesOf(view)[0] && <span className="rx-capwhy" data-tone={causesOf(view)[0]!.tone} role="status">{causesOf(view)[0]!.text}</span>}
+        : <StateMenu driver={driver} state={state} close={() => undefined} mark={false} onCause={onCause} />}
     </div>
   );
 }
@@ -502,7 +524,7 @@ export function CapacityGauge({ place = 'rail', driver, rows = [], monitoringOn,
       {open && (
         <Pop role="dialog" label={S.capSwitch} className={`rx-fly rx-cap${place === 'top' ? ' rx-flyt' : ''}`} anchor={btn.current} onClose={hide}>
           <div ref={body} tabIndex={-1} className="rx-capbody" style={{ '--rx-sesw': `${sesw}ch` } as CSSProperties}>
-            <div className="rx-caph"><span className="rx-capt">{S.capSwitch}</span><AutoSeg driver={driver} state={state} onSettings={onSweepSettings ?? onSettings ? () => { hide(); (onSweepSettings ?? onSettings)!(); } : undefined} /></div>
+            <div className="rx-caph"><span className="rx-capt">{S.capSwitch}</span><AutoSeg driver={driver} state={state} onCause={runCause} onSettings={onSweepSettings ?? onSettings ? () => { hide(); (onSweepSettings ?? onSettings)!(); } : undefined} /></div>
             {state === 'off'
               ? <>
                   <p className="rx-m rx-capi">{S.capSetupIntro}</p>

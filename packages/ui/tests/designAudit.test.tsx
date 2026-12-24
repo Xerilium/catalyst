@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { mk, rig, show } from './rig';
 
 const css = (f: string) => readFileSync(join(__dirname, '../src', f), 'utf8');
@@ -53,7 +53,7 @@ describe('the limit line of a meter', () => {
 describe('the board error screen', () => {
   it('is not styled as the small inline error', async () => {
     const r = rig([]);
-    r.h.queue.mockRejectedValue(new Error('boom'));
+    vi.mocked(r.h.queue).mockRejectedValue(new Error('boom'));
     const { render } = await import('@testing-library/react');
     const { QueuePage } = await import('../src');
     render(<QueuePage host={r.h} now={() => Date.now()} />);

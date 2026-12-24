@@ -10,6 +10,7 @@ import { ErrorFlyout } from './errorReport';
 import { AiToolIcon, aiToolOf } from './aiTool';
 import { runInOf, useCloudReady } from './RunInRow';
 import { AutoSweepRow, GlyphIcon } from './CapacityGauge';
+import { runCauseAction } from './sweepCause';
 import { Fold, FoldRequest } from './AgentSettings';
 import { ToriFix } from './toriLive';
 import type { Driver } from './driver';
@@ -343,7 +344,8 @@ export function SweepCard({ host, driver, values, save, children }: { host: Queu
     <FoldRequest.Provider value={openLimits ? [...outer, 'limits'] : outer}><section className="rx-card rx-acct rx-mgr" aria-label={S.sSweep} data-section="sweep">
       <Platform host={host} driver={driver} values={values} save={save} testing={testing} onTest={() => void test()} onLimits={() => setOpenLimits(true)} auto={auto} />
       {!hidden && <Options host={host} driver={driver} values={values} save={save} testing={testing} onTest={() => void test()} />}
-      {driver && !hidden && <Fold id="details" label={S.sAutoSweepGroup} show={S.sSweepDetailsShow} hide={S.sSweepDetailsHide} summary={t('sAutoEvery', { n: autoMin(values) })} testid="details-summary" action={<AutoSweepRow driver={driver} inline onSetup={() => void auto.turn(true)} />}><Details values={values} save={save} /></Fold>}
+      {driver && !hidden && <Fold id="details" label={S.sAutoSweepGroup} show={S.sSweepDetailsShow} hide={S.sSweepDetailsHide} summary={t('sAutoEvery', { n: autoMin(values) })} testid="details-summary" action={<AutoSweepRow driver={driver} inline onSetup={() => void auto.turn(true)} onCause={(a) => runCauseAction(a, { resume: () => void driver.setPaused(false), signin: () => void driver.setPaused(false), setup: () => void driver.autoRun.setup(), storage: () => undefined, folder: () => void driver.host.revealLog?.() })} />}><Details values={values} save={save} /></Fold>}
+      {!hidden && host.chat?.tori && <ToriFix tori={host.chat.tori} />}
       {!hidden && <Fold id="limits" label={S.sLimits} show={S.sLimitsShow} hide={S.sLimitsHide} summary={summary} testid="limits-summary">
         <LimitRow label={S.sMaxSessions} info={S.sMaxSessionsInfo} min={1} max={10} fieldMax={16} value={lim.sessions} warnAbove={5} warn={t('sSessionsWarn', { n: lim.sessions })} onSave={(n) => put({ 'queue.agent.maxSessions': String(n) })} />
         <LimitRow label={S.sMaxServers} info={S.sMaxServersInfo} min={0} max={8} fieldMax={16} value={lim.servers} onSave={(n) => put({ 'queue.agent.maxServers': String(n) })} />
@@ -354,7 +356,6 @@ export function SweepCard({ host, driver, values, save, children }: { host: Queu
         {(lim.near ?? driver?.view?.capacity.near) !== undefined && <LimitRow label={S.sNear} info={S.sNearInfo} min={50} max={95} step={5} unit="%" value={(lim.near ?? driver?.view?.capacity.near)!} onSave={(n) => put({ 'queue.driver.nearPercent': String(n) })} />}
         <LimitRow label={S.sMaxRetries} info={S.sMaxRetriesHint} min={0} max={5} value={lim.retries} onSave={(n) => put({ 'queue.agent.maxRetries': String(n) })} />
       </Fold>}
-      {host.chat?.tori && <ToriFix tori={host.chat.tori} />}
       {children}
     </section></FoldRequest.Provider>
   );

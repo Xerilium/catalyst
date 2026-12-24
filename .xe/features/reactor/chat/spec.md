@@ -179,6 +179,7 @@ Project Maintainer needs one agent that knows Reactor and every PR, apart from t
 - **FR:tori.toggle** (P1): The Chat button MUST toggle Tori with aria-pressed, and Esc MUST close her.
 - **FR:tori.dock** (P2): Tori MUST open as an overlay under the nav fly-outs; a Dock switch in her header MUST put her beside the list, and the choice MUST persist for the owner, undocked by default.
 - **FR:tori.setting** (P1): Settings MUST show the switch Let Tori fix problems, off by default, with the line `Uses AI. At most N checks per hour.` that status carries as `copy`; it saves through `POST /api/tori/fix`.
+  - **FR:tori.setting.place** (P2): Settings MUST show the switch in the Sweep card below the Auto-sweep group, in the row style of the other switches, with the cost line under it
 - **FR:tori.offer** (P1): While status carries `offer`, her chat MUST show it once with Turn on and Not now; Turn on MUST answer `on`, and Not now MUST answer `not-now` and not show again.
 - **FR:tori.activity** (P1): Her chat MUST show each entry of the activity log as a collapsed row that names what she did and opens to why, the evidence, and the result, newest at the end.
 - **FR:tori.autosweep** (P1): When status lists `start-auto`, her chat MUST show its text with one Start Auto-sweep button that calls `POST /api/tori/start-auto`.
