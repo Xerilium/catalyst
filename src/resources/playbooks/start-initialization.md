@@ -34,11 +34,12 @@ Parse user's input to identify optional parameters:
 4. Run the interview based on execution mode and the Q3 interview decision:
    - `interactive` OR user opted into the interview → execute @node_modules/@xerilium/catalyst/playbooks/actions/init-interview.md for the full AUQ-driven interview
    - Other modes → run the interview autonomously without AUQ (fill best-guess answers from research). If AI determines questions are required to proceed safely, ask a follow-up batch of ≤4 questions
+   - **Exception**: competitive context is never best-guessed. Without user-supplied competitors and an explicit sweep opt-in, competitive analysis defaults to seed mode or is skipped
 
 ⏸️ **STOP HERE**: Do NOT proceed to Phase 2 until – MUST have:
 
 - **execution-mode** set
-- Confirmed input set covering project overview, goals, technology preferences, engineering preferences, team roles, product strategy priorities, customer journey (or confirmed not needed), competitive context (or confirmed not needed)
+- Confirmed input set covering project overview, goals, technology preferences, engineering preferences, team roles, product strategy priorities, customer journey (or confirmed not needed), competitive context and sweep mode (or confirmed not needed)
 
 ## Phase 2: Implement
 
