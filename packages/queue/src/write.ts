@@ -258,6 +258,12 @@ export class GitHubWriter {
     await this.ensureLabel(repo, n, held ?? name);
   }
 
+  /** Whether the PR has the label now. A read only; it never adds the label. @req FR:reactor/sweep-driver/wip.held.status */
+  async hasLabel(repo: string, n: number, name: string): Promise<boolean> {
+    const on = ((await this.call('GET', `/repos/${repo}/issues/${n}/labels?per_page=100`)).json as { name: string }[]).map((l) => l.name);
+    return on.some((l) => l.toLowerCase() === name.toLowerCase());
+  }
+
   /**
    * Adds a label the PR lacks, and says whether it did, so the caller knows to take it off later. Never creates the label.
    * It reads the PR's labels, then the label, then adds: three calls, or one when the PR has the label.

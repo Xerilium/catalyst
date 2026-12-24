@@ -94,7 +94,7 @@ export interface DriverDeps {
    * The WIP label of a PR, which Reactor owns during an AI run. `ensure` answers whether it added the label; `drop` takes it off.
    * @req FR:reactor/sweep-driver/wip
    */
-  wip?: { label(): string; ensure(key: string): Promise<{ added: boolean }>; drop(key: string): Promise<void> };
+  wip?: { label(): string; /** Whether the PR has the label; a read that never adds it, for a status update. @req FR:reactor/sweep-driver/wip.held.status */ has?(key: string): Promise<boolean>; ensure(key: string): Promise<{ added: boolean }>; drop(key: string): Promise<void> };
   /** Kills the process tree of a run Reactor started, and nothing else. @req FR:reactor/sweep-driver/stop.all.force */
   kill?: (run: Run) => void;
   /** The lazy review briefs. @req FR:reactor/sweep-driver/brief.lazy */
@@ -1195,7 +1195,9 @@ export function createDriver(d: DriverDeps): Driver {
    * @req FR:reactor/sweep-driver/wip.held
    */
   const wipOn = async (w: Work, e: Entry): Promise<boolean> => {
-    if (!d.wip || w.kind === 'update-status' || !w.key.includes('#')) return false;
+    if (!d.wip || !w.key.includes('#')) return false;
+    // A status update never adds the label, but it never runs on a PR that someone else holds with it. @req FR:reactor/sweep-driver/wip.held.status
+    if (w.kind === 'update-status') { try { return (await d.wip.has?.(w.key)) === true; } catch { return false; } }
     try {
       const r = await d.wip.ensure(w.key);
       if (!r.added) return true;

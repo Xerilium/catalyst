@@ -31,6 +31,8 @@ export interface Actions {
   dropLabel(key: string, label: string, o?: { reread?: boolean }): Promise<boolean>;
   /** Adds a label to a PR with no PR re-read, and says whether it was added (false when the PR had it). Never creates the label. @req FR:reactor/sweep-driver/wip.start */
   ensureLabel(key: string, label: string): Promise<{ added: boolean }>;
+  /** Whether the PR has the label now; a read, never an add. @req FR:reactor/sweep-driver/wip.held.status */
+  hasLabel?(key: string, label: string): Promise<boolean>;
   setComment(key: string, body: unknown): PrSavedComment;
   clearComment(key: string): void;
   subscribe(fn: () => void): () => void;
@@ -317,6 +319,11 @@ export function createActions({ file, now = () => new Date(), writer, dispatcher
         } catch (e) { throw e instanceof WriteError ? new ActionError(statusOf(e), e.message) : e; }
         throw new ActionError(400, 'That is not an action.');
       } finally { busy.delete(key); }
+    },
+    async hasLabel(key, label) {
+      keyed(key);
+      const [repo = '', n = ''] = key.split('#');
+      try { return await (await signedIn()).hasLabel(repo, Number(n), label); } catch (e) { throw e instanceof WriteError ? new ActionError(statusOf(e), e.message) : e; }
     },
     async ensureLabel(key, label) {
       keyed(key);

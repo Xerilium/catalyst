@@ -2749,6 +2749,27 @@ describe('the WIP label belongs to Reactor during an AI run', () => {
     await go(r);
     expect(r.fx.started).toHaveLength(1);
   });
+  // @req FR:reactor/sweep-driver/wip.held.status
+  it('reads the label for a status update, never adds it, and runs no status update on a PR that has the label', async () => {
+    let held = true;
+    let due = true;
+    const calls: string[] = [];
+    const wip = { label: () => 'Status: WIP', has: async (k: string) => { calls.push(`has ${k}`); return held; }, ensure: async (k: string) => { calls.push(`add ${k}`); return { added: true }; }, drop: async () => undefined };
+    const r = rig();
+    const driver = createDriver({ executors: [r.fx.ex], dispatcher: r.dispatcher, comments: { list: () => [], consume: () => undefined }, registry: r.registry, governor: r.governor, sampler: r.sampler, values: () => ({ 'queue.agent.auto': 'true' }), clock: r.clock, file: join(r.dir, 'ds.json'), wip, status: { pending: () => (due ? [{ id: 'status:o/r#2', key: 'o/r#2', kind: 'update-status', repoClass: 'catalyst', at: '' }] : []), started: () => { due = false; } } });
+    driver.start();
+    await driver.tick();
+    await flush();
+    expect(r.fx.started).toHaveLength(0);
+    expect(calls.every((c) => c.startsWith('has'))).toBe(true);
+    held = false;
+    due = true;
+    r.clock.fire(4 * 60 * 60_000 + 1);
+    await driver.tick();
+    await flush();
+    expect(r.fx.started.map((p) => p.work.kind)).toEqual(['update-status']);
+    expect(calls.some((c) => c.startsWith('add'))).toBe(false);
+  });
   // @req FR:reactor/sweep-driver/wip.fail
   it('never fails or blocks a run when the label cannot be added, logs driver.wip, and writes one History note', async () => {
     const w = wipRig({ addFails: true });
