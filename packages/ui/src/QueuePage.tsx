@@ -470,10 +470,13 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       { id: 'latest', label: 'focusCollectionsLatest', line: msLine, f: { variant: 'latest' }, on: msSel.length > 0 },
       { id: 'all', label: 'focusAllRepos', line: S.focusAllLine, f: { all: true }, on: filterOn },
     ];
+    // A collection item wins a tie with the generic view items: it says what is covered.
+    const collSigs = new Set(defs.filter((d) => d.on && (d.id === 'collections' || d.id === 'latest')).map((d) => keysOf(d.f).join('|')));
     for (const d of defs) {
       if (!d.on) continue;
       const k = keysOf(d.f);
       const sig = k.join('|');
+      if ((d.id === 'this-view' || d.id === 'no-pins') && collSigs.has(sig)) continue;
       if (seen.has(sig)) continue;
       seen.add(sig);
       out.push({ id: d.id, label: t(d.label as never, { n: k.length }), line: d.line, onPick: () => startFocus(d.f), disabled: k.length === 0 });

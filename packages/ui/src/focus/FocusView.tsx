@@ -2,10 +2,10 @@
  * Focus: the PRs that wait on the owner, one card at a time, in an explained order.
  * @req FR:reactor/focus/enter.@page
  */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ActionKind, FocusSaved, FocusScope, QueueRow } from '@xerilium/catalyst-queue/schema';
 import { focusKey, focusQueue, waitsOnOwner, type FocusCommand, type FocusMode, type FocusSnapshot } from '@xerilium/catalyst-queue/focus';
-import { Button, ChevronDown16Regular, ChevronRight16Regular, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, MoreHorizontal16Regular } from '../genesis';
+import { Button, Spinner, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, ChevronRight16Regular, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, MoreHorizontal16Regular } from '../genesis';
 import type { QueueHost } from '../host';
 import { Callout } from '../callout';
 import { DecisionInterview, type InterviewItem } from '../interview';
@@ -13,8 +13,9 @@ import type { Open } from '../links';
 import { repoName } from '../board';
 import { S, groupTitle, t } from '../strings';
 import type { FocusChrome } from './chrome';
-import { cardActions, plainAction, type CardAction } from './actions';
+import { cardActions, plainAction, verdictOf, type CardAction } from './actions';
 import { extraOf, unblocksOf } from './extra';
+import { plain, plainItem } from './plain';
 import { SignpostIcon } from './SignpostIcon';
 import './focus.css';
 
@@ -29,7 +30,7 @@ const KEYMAP = [['Enter', 'focusKeyEnter'], ['1-4', 'focusKeyDigits'], ['j / k',
 /** One line of text: the first line, trimmed, with no markup left over. */
 const oneLine = (text: string): string => text.split(/\r?\n/).find((l) => l.trim())?.replace(/\s+/g, ' ').trim() ?? '';
 
-interface Held { key: string; row: QueueRow; label: string; kind: ActionKind; timer: ReturnType<typeof setTimeout>; at: number; mins: number }
+interface Held { key: string; row: QueueRow; label: string; kind: ActionKind; then?: ActionKind; timer: ReturnType<typeof setTimeout>; at: number; mins: number }
 
 export interface FocusProps {
   /** The rows in scope: the board's selection, or the group or PRs the owner picked. */
@@ -73,6 +74,10 @@ export function FocusView({ rows, now, scope, item, open, act, onShow, onExit, o
   const [used, setUsed] = useState(saved?.usedMin ?? 0);
   const [held, setHeld] = useState<Held[]>([]);
   const [msg, setMsg] = useState('');
+  const closeHelp = () => { dialogClosed.current = true; setTimeout(() => { dialogClosed.current = false; }, 0); setHelp(false); };
+  const uid = useId();
+  /** When the dialog last closed: the Esc that closed it must not also leave Focus. */
+  const dialogClosed = useRef(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [unOpen, setUnOpen] = useState(false);
   const [help, setHelp] = useState(false);
@@ -111,20 +116,22 @@ export function FocusView({ rows, now, scope, item, open, act, onShow, onExit, o
   // The keyboard focus moves to the primary button of a new card. @req FR:reactor/focus/a11y.focus
   useEffect(() => { root.current?.querySelector<HTMLElement>('[data-primary]')?.focus(); }, [key, mode, boxMinutes]);
   // Held actions go out when Focus ends. @req FR:reactor/focus/undo.hold.send
-  useEffect(() => () => { for (const h of heldRef.current) { clearTimeout(h.timer); void act(h.row, h.kind); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => { for (const h of heldRef.current) { clearTimeout(h.timer); void fire(h); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const advance = (extra: Partial<typeof opts> = {}) => {
     const q = rebuild({ ...opts, ...extra });
     setCur(0);
     return q;
   };
-  const hold = (r: QueueRow, kind: ActionKind, label: string) => {
+  /** Sends the action, and the one that follows it. */
+  const fire = async (h: { row: QueueRow; kind: ActionKind; then?: ActionKind }) => { await act(h.row, h.kind); if (h.then) await act(h.row, h.then); };
+  const hold = (r: QueueRow, kind: ActionKind, label: string, then?: ActionKind) => {
     const k = focusKey(r);
     // A snooze moves the PR out of the walkthrough, but costs no effort of the owner.
     const mins = kind === 'snooze' ? 0 : byKey.get(k)?.minutes ?? 0;
-    const send = () => { setHeld((h) => h.filter((x) => x.key !== k)); Promise.resolve(act(r, kind)).catch((e) => { setDone((d) => d.filter((x) => x !== k)); setUsed((u) => Math.max(0, u - mins)); setMsg(String(e instanceof Error ? e.message : e)); }); };
+    const send = () => { setHeld((h) => h.filter((x) => x.key !== k)); fire({ row: r, kind, ...(then ? { then } : {}) }).catch((e) => { setDone((d) => d.filter((x) => x !== k)); setUsed((u) => Math.max(0, u - mins)); setMsg(String(e instanceof Error ? e.message : e)); }); };
     const timer = setTimeout(send, HOLD_MS);
-    setHeld((h) => [...h.slice(-(MAX_HELD - 1)), { key: k, row: r, label, kind, timer, at: Date.now(), mins }]);
+    setHeld((h) => [...h.slice(-(MAX_HELD - 1)), { key: k, row: r, label, kind, ...(then ? { then } : {}), timer, at: Date.now(), mins }]);
     const nextDone = [...done, k];
     setDone(nextDone);
     setUsed(used + mins);
@@ -144,7 +151,7 @@ export function FocusView({ rows, now, scope, item, open, act, onShow, onExit, o
     setOrder([h.key, ...q.map((c) => c.key).filter((k) => k !== h.key)]);
     setCur(0);
   };
-  const sendNow = () => { const all = heldRef.current; heldRef.current = []; for (const h of all) { clearTimeout(h.timer); void act(h.row, h.kind); } setHeld([]); };
+  const sendNow = () => { const all = heldRef.current; heldRef.current = []; for (const h of all) { clearTimeout(h.timer); void fire(h); } setHeld([]); };
   /** The card leaves this pass: the walk goes on, and the end of the queue shows the summary. @req FR:reactor/focus/layout.skip.end */
   const skip = () => { if (!key) return; setSkipped([...skipped, key]); setCur(cur + 1); };
   const snooze = () => { if (!row || !key) return; const s = [...snoozed, key]; setSnoozed(s); hold(row, 'snooze', S.focusSnooze); };
@@ -153,7 +160,7 @@ export function FocusView({ rows, now, scope, item, open, act, onShow, onExit, o
     if (!row) return;
     if (a.run === 'review') { open(row.url, { external: true }); return; }
     if (a.run === 'answer') return;
-    hold(row, a.kind!, a.label);
+    hold(row, a.kind!, a.label, a.then);
   };
   /** Folds the added PRs in at their scored place; the card on screen stays. @req FR:reactor/focus/queue.live.fold */
   const fold = () => { const q = focusQueue(rows, opts).map((c) => c.key); setOrder(key ? [key, ...q.filter((k) => k !== key)] : q); setCur(0); };
@@ -168,7 +175,8 @@ export function FocusView({ rows, now, scope, item, open, act, onShow, onExit, o
   /** @req FR:reactor/focus/batch.box.over */
   const moreTime = () => { const m = (boxMinutes ?? 0) + MORE_MINUTES; setBox(m); setOrder(focusQueue(rows, { ...opts, boxMinutes: m }).map((c) => c.key)); setCur(0); };
 
-  const q = key ? item(row!) : undefined;
+  const q0 = key ? item(row!) : undefined;
+  const q = useMemo(() => (q0 ? plainItem(q0) : undefined), [q0]);
   const { primary, alternatives } = row ? cardActions(row, !!q) : { primary: undefined, alternatives: [] };
   const all = [primary, ...alternatives].filter((a): a is CardAction => !!a);
 
@@ -213,9 +221,11 @@ export function FocusView({ rows, now, scope, item, open, act, onShow, onExit, o
     const down = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const el = e.target as HTMLElement | null;
+      // A dialog over Focus keeps its own keys, Esc included. @req FR:reactor/focus/keys.exit
+      if (el?.closest('.fui-DialogSurface')) return;
       if (el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable)) return;
       // Esc closes the popover first, then leaves. @req FR:reactor/focus/keys.exit
-      if (e.key === 'Escape') { e.preventDefault(); if (help) { setHelp(false); return; } sendNow(); onExit(row); return; }
+      if (e.key === 'Escape') { e.preventDefault(); if (help || dialogClosed.current) { closeHelp(); return; } sendNow(); onExit(row); return; }
       if (el?.closest('.rx-iv') && /^([1-9]|Enter|Arrow.*)$/.test(e.key)) return;
       // A focused button runs its own click on Enter.
       if (e.key === 'Enter' && el?.tagName === 'BUTTON') return;
@@ -254,7 +264,7 @@ export function FocusView({ rows, now, scope, item, open, act, onShow, onExit, o
   useEffect(() => { const bye = () => sendNow(); window.addEventListener('pagehide', bye); return () => window.removeEventListener('pagehide', bye); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const g = row ? (row.detail?.pinned && row.detail.pinnedFrom ? row.detail.pinnedFrom : row.group) : undefined;
-  const groupName = g ? groupTitle(g) : '';
+  const groupName = g ? plain(groupTitle(g)) : '';
   const hint = (k: string) => <kbd aria-hidden>{k}</kbd>;
   const choice = mode === 'box' ? `box${boxMinutes}` : mode;
   const pick = (v: string) => { const m = v === 'all' ? 'all' : v === 'quick' ? 'quick' : 'box'; setMode(m); setBox(m === 'box' ? Number(v.slice(3)) : undefined); rebuild({ ...opts, mode: m, ...(m === 'box' ? { boxMinutes: Number(v.slice(3)) } : {}) }); setCur(0); };
@@ -281,19 +291,44 @@ export function FocusView({ rows, now, scope, item, open, act, onShow, onExit, o
 
   const extra = row ? extraOf(row) : {};
   const unblocks = row ? unblocksOf(row, rows) : [];
-  const more = (extra.moreContext ?? '').trim();
-  const rec = row ? oneLine(row.detail?.verdict ?? row.detail?.why ?? '') : '';
-  const secondary = alternatives[0];
+  const more = plain(extra.moreContext ?? '');
+  const rec = row ? plain(oneLine(row.detail?.verdict ?? row.detail?.why ?? '')) : '';
+  const brief = plain(row?.detail?.brief ?? '');
+  const body = brief || rec;
+  /** A review waits for the AI: no verdict action and no blank body. @req FR:reactor/focus/review.preparing */
+  const preparing = !!row && !q && (row.detail?.preparing === true || !body);
+  const verdict = row && !q && !preparing ? verdictOf(row) : undefined;
+  const heading = preparing ? S.focusPreparing : verdict === 'approve' ? S.focusVerdictApprove : verdict === 'request-changes' ? S.focusVerdictChanges : verdict === 'discuss' ? S.focusVerdictDiscuss : plain(extra.doNext || (primary ? plainAction(primary) : ''));
+  const concerns = (row?.detail?.concerns ?? []).map(plain).filter(Boolean);
+  const concernsMore = Math.max(0, (row?.detail?.concernsTotal ?? concerns.length) - 3);
+  const sz = row?.detail?.size;
+  const secondary = preparing ? undefined : alternatives[0];
   const overflow = [...alternatives.slice(1)];
+
+  const skipBtn = <Button appearance="secondary" size="small" className="rx-fo-skip" data-testid="focus-skip" aria-keyshortcuts="s" onClick={skip}>{S.focusSkip}{hint('s')}</Button>;
+  const overflowMenu = (
+    <Menu>
+              <MenuTrigger disableButtonEnhancement><Button appearance="subtle" data-testid="focus-overflow" icon={<MoreHorizontal16Regular />} aria-label={S.focusMoreActions} title={S.focusMoreActions} /></MenuTrigger>
+              <MenuPopover className="rx-menu"><MenuList>
+                {!q && overflow.map((x) => <MenuItem key={x.id} data-testid={`focus-alt-${x.id}`} onClick={() => run(x)}>{x.label}</MenuItem>)}
+                <MenuItem data-testid="focus-snooze" onClick={snooze}>{S.focusSnoozeMonday}</MenuItem>
+              </MenuList></MenuPopover>
+            </Menu>
+  );
 
   return (
     <div className="rx-focus" ref={root} role="region" aria-label={S.focusTitle} data-testid="focus-view">
-      {help && (
-        <div className="rx-fo-sheet" role="dialog" aria-label={S.focusSheet} data-testid="focus-sheet">
-          <dl>{KEYMAP.map(([k, w]) => <div key={k}><dt><kbd>{k}</kbd></dt><dd>{S[w]}</dd></div>)}</dl>
-          <Button size="small" appearance="secondary" data-testid="focus-sheet-close" onClick={() => setHelp(false)}>{S.focusSheetClose}</Button>
-        </div>
-      )}
+      <Dialog open={help} onOpenChange={(_, d) => { if (!d.open) closeHelp(); }}>
+        <DialogSurface className="rx-keys" aria-label={S.focusSheet} data-testid="focus-sheet">
+          <DialogBody>
+            <DialogTitle>{S.focusSheet}</DialogTitle>
+            <DialogContent>
+              <dl>{KEYMAP.map(([k, w]) => <div key={k} className="rx-keyrow"><dt><kbd>{k}</kbd></dt><dd>{S[w]}</dd></div>)}</dl>
+            </DialogContent>
+            <DialogActions><Button appearance="primary" data-testid="focus-sheet-close" onClick={() => closeHelp()}>{S.focusSheetClose}</Button></DialogActions>
+          </DialogBody>
+        </DialogSurface>
+      </Dialog>
       {fresh.length > 0 && <Button size="small" appearance="secondary" className="rx-fo-new" data-testid="focus-new" onClick={fold}>{t('focusNew', { n: fresh.length })}</Button>}
       <p className="rx-fo-live" role="status" aria-live="polite">{row ? t('focusLive', { title: row.detail?.subject ?? row.title, why: card?.why ?? '', n: done.length + cur + 1, total }) : ''}</p>
       {held.map((h) => (
@@ -321,51 +356,52 @@ export function FocusView({ rows, now, scope, item, open, act, onShow, onExit, o
         </div>
       )}
       {row && (
-        <article className="rx-fo-card" aria-label={row.detail?.subject ?? row.title} data-testid="focus-card" data-pr={key}>
+        <article className="rx-fo-card" aria-label={plain(row.detail?.subject ?? row.title)} data-testid="focus-card" data-pr={key}>
           <div className="rx-fo-refline">
             <span className="rx-fo-ref" data-testid="focus-ref">{repoName(row.repo)} #{row.number}</span>
-            {(extra.labels ?? []).map((l) => <span key={l.name} className="rx-fo-lbl" data-testid="focus-label" {...(l.color ? { style: { '--rx-lbl': `#${l.color.replace('#', '')}` } as React.CSSProperties } : {})}>{l.name}</span>)}
-            {row.detail?.milestone && <span className="rx-fo-ms" data-testid="focus-milestone"><SignpostIcon />{row.detail.milestone.name}</span>}
+            {(extra.labels ?? []).map((l) => <span key={l.name} className="rx-fo-lbl" data-testid="focus-label" {...(l.color ? { style: { '--rx-lbl': `#${l.color.replace('#', '')}` } as React.CSSProperties } : {})}>{plain(l.name)}</span>)}
+            {row.detail?.milestone && <span className="rx-fo-ms" data-testid="focus-milestone"><SignpostIcon />{plain(row.detail.milestone.name)}</span>}
           </div>
-          <h2 className="rx-fo-title" data-testid="focus-title">{row.detail?.subject ?? row.title}</h2>
+          <h2 className="rx-fo-title" data-testid="focus-title">{plain(row.detail?.subject ?? row.title)}</h2>
           <div className="rx-fo-ctx" data-testid="focus-context">
-            <p className="rx-fo-why" data-testid="focus-why">{[groupName, card?.why].filter(Boolean).join(' · ')}</p>
+            {/* The state and the time only: the milestone shows in the top line. @req FR:reactor/focus/layout.context.state */}
+            <p className="rx-fo-why" data-testid="focus-why">{[groupName, sz ? t('focusSize', { files: sz.files, added: sz.added, deleted: sz.deleted }) : '', card ? `${card.minutes} min` : ''].filter(Boolean).join(' · ')}</p>
             {gone && <Callout tone="warn"><span className="rx-sbt">{S.focusChanged}</span></Callout>}
             {unblocks.length > 0 && (
               <div className="rx-fo-unb">
-                <button type="button" className="rx-fo-tg" data-testid="focus-unblocks" aria-expanded={unOpen} onClick={() => setUnOpen(!unOpen)}><span>{unblocks.length === 1 ? S.focusUnblocks1 : t('focusUnblocksN', { n: unblocks.length })}</span>{unOpen ? <ChevronDown16Regular aria-hidden /> : <ChevronRight16Regular aria-hidden />}</button>
-                {unOpen && <ul aria-label={S.focusUnblocksList}>{unblocks.map((u) => <li key={`${u.repo}#${u.number}`} title={`#${u.number} ${u.title}`}>#{u.number} {u.title}</li>)}</ul>}
+                <button type="button" className="rx-fo-tg" data-testid="focus-unblocks" aria-expanded={unOpen} aria-controls={`${uid}-unb`} onClick={() => setUnOpen(!unOpen)}><ChevronRight16Regular aria-hidden /><span>{unblocks.length === 1 ? S.focusUnblocks1 : t('focusUnblocksN', { n: unblocks.length })}</span></button>
+                {unOpen && <ul id={`${uid}-unb`} aria-label={S.focusUnblocksList}>{unblocks.map((u) => <li key={`${u.repo}#${u.number}`} title={plain(`#${u.number} ${u.title}`)}>#{u.number} {plain(u.title)}</li>)}</ul>}
               </div>
             )}
           </div>
           <section className="rx-fo-q" aria-label={S.focusQuestion}>
             {q
-              ? <DecisionInterview inline items={[q]} open={open} onClose={() => { hold(row, 'done', 'Answered'); }} onSkip={skip} {...(onRestate ? { onRestate: () => onRestate(row) } : {})} />
-              : primary && (
-                <>
-                  <h3 data-testid="focus-ask">{extra.doNext || plainAction(primary)}</h3>
-                  {rec && <p className="rx-fo-rec" data-testid="focus-rec" title={row.detail?.verdict ?? row.detail?.why}>{rec}</p>}
+              ? <DecisionInterview inline items={[q]} open={open} onClose={() => { hold(row, 'done', 'Answered'); }} onSkip={skip} extra={<>{skipBtn}{overflowMenu}</>} {...(onRestate ? { onRestate: () => onRestate(row) } : {})} />
+              : (
+              <>
+                  {preparing ? <div className="rx-fo-prep" role="status" aria-busy="true"><Spinner size="tiny" /><h3 className="rx-fo-h3" data-testid="focus-ask">{heading}</h3></div> : <h3 className="rx-fo-h3" data-testid="focus-ask" title={heading}>{heading}</h3>}
+                  {!preparing && brief && <p className="rx-fo-brief" data-testid="focus-brief">{brief}</p>}
+                  {!preparing && !brief && rec && <p className="rx-fo-brief" data-testid="focus-rec" title={rec}>{rec}</p>}
+                  {!preparing && concerns.length > 0 && (
+                    <ul className="rx-fo-concerns" data-testid="focus-concerns" aria-label={S.focusConcerns}>{concerns.slice(0, 3).map((c) => <li key={c}>{c}</li>)}</ul>
+                  )}
+                  {!preparing && concernsMore > 0 && <p className="rx-fo-cmore" data-testid="focus-concerns-more">{t('focusConcernsMore', { n: concernsMore })}</p>}
+                  <div className="rx-fo-acts" role="group" aria-label={S.focusActions}>
+                    {primary && !preparing && <Button appearance="primary" size="large" data-primary data-testid="focus-primary" aria-keyshortcuts="Enter" onClick={() => run(primary)}>{primary.label}{hint('Enter')}</Button>}
+                    {preparing && <Button appearance="primary" size="large" data-primary data-testid="focus-open-pr" onClick={() => open(row.url, { external: true })}>{S.focusOpenPr}</Button>}
+                    {skipBtn}
+                    {secondary && <Button appearance="secondary" size="small" data-testid={`focus-alt-${secondary.id}`} aria-keyshortcuts="2" onClick={() => run(secondary)}>{secondary.label}{hint('2')}</Button>}
+                    {overflowMenu}
+                  </div>
                 </>
-              )}
+            )}
           </section>
           {more && (
             <div className="rx-fo-moreb">
-              <button type="button" className="rx-fo-tg" data-testid="focus-more" aria-expanded={moreOpen} onClick={() => setMoreOpen(!moreOpen)}><span>{S.focusMoreContext}</span>{moreOpen ? <ChevronDown16Regular aria-hidden /> : <ChevronRight16Regular aria-hidden />}</button>
-              {moreOpen && <p className="rx-fo-moret" data-testid="focus-more-text">{more}</p>}
+              <button type="button" className="rx-fo-tg" data-testid="focus-more" aria-expanded={moreOpen} aria-controls={`${uid}-more`} onClick={() => setMoreOpen(!moreOpen)}><ChevronRight16Regular aria-hidden /><span>{S.focusMoreContext}</span></button>
+              {moreOpen && <p id={`${uid}-more`} className="rx-fo-moret" data-testid="focus-more-text">{more}</p>}
             </div>
           )}
-          <div className="rx-fo-acts" role="group" aria-label={S.focusActions}>
-            {primary && !q && <Button appearance="primary" size="large" data-primary data-testid="focus-primary" aria-keyshortcuts="Enter" onClick={() => run(primary)}>{primary.label}{hint('Enter')}</Button>}
-            {secondary && !q && <Button appearance="secondary" data-testid={`focus-alt-${secondary.id}`} aria-keyshortcuts="2" onClick={() => run(secondary)}>{secondary.label}{hint('2')}</Button>}
-            <Menu>
-              <MenuTrigger disableButtonEnhancement><Button appearance="subtle" data-testid="focus-overflow" icon={<MoreHorizontal16Regular />} aria-label={S.focusMoreActions} title={S.focusMoreActions} /></MenuTrigger>
-              <MenuPopover className="rx-menu"><MenuList>
-                {!q && overflow.map((x) => <MenuItem key={x.id} data-testid={`focus-alt-${x.id}`} onClick={() => run(x)}>{x.label}</MenuItem>)}
-                <MenuItem data-testid="focus-snooze" onClick={snooze}>{S.focusSnoozeMonday}</MenuItem>
-              </MenuList></MenuPopover>
-            </Menu>
-            <Button appearance="secondary" className="rx-fo-skip" data-testid="focus-skip" aria-keyshortcuts="s" onClick={skip}>{S.focusSkip}{hint('s')}</Button>
-          </div>
           {renderAgent && <div className="rx-fo-agent" data-testid="focus-agent">{renderAgent(row)}</div>}
         </article>
       )}

@@ -6,7 +6,7 @@ import { QueuePage, type QueueHost } from '../src';
 export const NOW = Date.parse('2026-12-13T12:00:00Z');
 export const mk = (n: number, group: GroupId, detail: Partial<RowDetail> = {}, over: Partial<QueueRow> = {}): QueueRow => ({
   url: `https://github.com/acme/app/pull/${n}`, repo: 'acme/app', number: n, title: `Title ${n}`, action: 'review', reason: '', minutes: 1, collection: 'Core', group, labelActions: [...LABEL_ACTION_KINDS],
-  detail: { subject: `Subject ${n}`, ...detail }, ...over,
+  detail: { subject: `Subject ${n}`, brief: 'Looks fine.', ...detail }, ...over,
 });
 export const list = (rows: QueueRow[], over: Partial<QueueList> = {}): QueueList => ({ v: 1, at: new Date(NOW).toISOString(), user: 'me', rows, pendingLive: [], stalled: 0, hidden: 0, collections: ['Core', 'Other'], ...over });
 

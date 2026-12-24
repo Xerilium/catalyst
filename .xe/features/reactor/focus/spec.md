@@ -183,6 +183,22 @@ Project Maintainer needs the card in a fixed order, so that the eye lands on the
 - **FR:layout.agent** (P2): Card MUST show the presence of the agent, and its chat, inline in the card
 - **FR:layout.skip.end** (P0): `Skip` on the last card MUST show the summary, and not restart the walkthrough
 
+### FR:review: Review a PR that asks no question
+
+Project Maintainer needs a short AI review on a card with no question, so that a PR without a decision still takes one look.
+
+- **FR:review.kind** (P0): Card MUST show a review card, with no options, for a PR that has no AI question
+- **FR:review.verdict** (P0): The heading of a review card MUST be one line that names the verdict of the AI
+  - **FR:review.verdict.words** (P1): The line MUST read `AI recommends approving`, `AI recommends requesting changes`, or `AI suggests a discussion`
+- **FR:review.brief** (P0): Card MUST show the brief of the AI as the body under the heading
+- **FR:review.concerns** (P1): Card MUST list the top 3 concerns, each with its file and line pointer in its text
+  - **FR:review.concerns.more** (P1): Card MUST show `+n more concerns` as quiet text with no control when the PR has more
+- **FR:review.size** (P2): The status line MUST show the files, added, and deleted lines of the PR
+- **FR:review.primary** (P0): The primary button MUST follow the verdict, from the valid actions of the PR
+  - **FR:review.primary.combo** (P2): An approving verdict MUST show `Approve + Autopilot` when both actions are valid
+- **FR:review.preparing** (P0): Card MUST show `Preparing review` with a spinner while the AI review is not done
+  - **FR:review.preparing.none** (P0): Card MUST NOT show a verdict action or a blank body while the review is not done
+
 ### FR:card: Decide each PR on one card
 
 Project Maintainer needs the card to say what the PR is, why it is theirs, and what to do, so that most cards take one action.

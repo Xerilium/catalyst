@@ -41,7 +41,7 @@ describe('Focus', () => {
     await user.click(fbtn());
     const card = screen.getByRole('article');
     expect(within(card).getByText('Subject 1')).toBeInTheDocument();
-    expect(within(card).getByText(/Blocker · 1 min/)).toBeInTheDocument();
+    expect(within(card).getByText(/· 1 min$/)).toBeInTheDocument();
     expect(within(card).getAllByRole('button', { name: /Approve/ })).toHaveLength(1);
     expect(document.querySelectorAll('.rx-fo-acts [data-primary]')).toHaveLength(1);
   });

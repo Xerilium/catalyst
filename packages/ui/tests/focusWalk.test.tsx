@@ -138,8 +138,7 @@ describe('leave and resume', () => {
     const { user, saves } = await start();
     await user.keyboard('s');
     expect(card()).toHaveTextContent('Subject 3');
-    await user.click(screen.getByRole('button', { name: 'Shortcuts' }));
-    await user.click(screen.getByRole('button', { name: 'Start over' }));
+    await user.click(screen.getByTestId('focus-startover'));
     expect(card()).toHaveTextContent('Subject 1');
     await waitFor(() => expect(last(saves)).toMatchObject({ skipped: [], pinned: [], done: [] }));
   });

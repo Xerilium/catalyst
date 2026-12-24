@@ -9,7 +9,17 @@ import { extraOf } from './extra';
 import { S } from '../strings';
 
 /** What a button of a card does: a board action, the interview, or the PR in the pane. */
-export type CardAction = { id: string; label: string; kind?: ActionKind; run: 'act' | 'answer' | 'review' };
+export type CardAction = { id: string; label: string; kind?: ActionKind; /** A second action that follows the first, as in Approve + Autopilot. */ then?: ActionKind; run: 'act' | 'answer' | 'review' };
+
+export type Verdict = 'approve' | 'request-changes' | 'discuss';
+/** The verdict in the one-line verdict of the AI. @req FR:reactor/focus/review.verdict.words */
+export function verdictOf(r: QueueRow): Verdict | undefined {
+  const v = r.detail?.verdict ?? '';
+  if (/discuss|talk|unsure|not sure/i.test(v)) return 'discuss';
+  if (/request(ing)? changes|changes? (are )?(needed|required)|not (safe|ready)|do not approve|block/i.test(v)) return 'request-changes';
+  if (/approv|safe to merge|looks good|lgtm/i.test(v)) return 'approve';
+  return undefined;
+}
 
 const A = (kind: ActionKind, label: string): CardAction => ({ id: kind, label, kind, run: 'act' });
 const ANSWER: CardAction = { id: 'answer', label: 'Answer', run: 'answer' };
@@ -22,14 +32,22 @@ export function cardActions(r: QueueRow, hasQuestion: boolean): { primary: CardA
   // The owner's own PR takes no review of the owner. @req FR:reactor/focus/layout.actions.valid
   const mine = !!r.detail?.mine;
   const applies = (k: ActionKind) => (valid ? valid.includes(k) : !(mine && (k === 'approve' || k === 'request-changes'))) && !(r.detail?.applied ?? []).includes(k as never) && (!r.labelActions || ['approve', 'request-changes', 'done', 'hand-off'].includes(k) || r.labelActions.includes(k as never));
-  const primary: CardAction =
+  const verdict = hasQuestion ? undefined : verdictOf(r);
+  const combo = !!valid?.includes('autopilot') && !draft && applies('autopilot');
+  // The primary button follows the verdict. @req FR:reactor/focus/review.primary
+  const byVerdict: CardAction | undefined =
+    verdict === 'approve' && applies('approve') ? { ...A('approve', combo ? 'Approve + Autopilot' : 'Approve'), ...(combo ? { then: 'autopilot' as ActionKind } : {}) }
+    : verdict === 'request-changes' && applies('request-changes') ? A('request-changes', 'Request changes')
+    : verdict === 'discuss' ? { id: 'review', label: 'Open the PR', run: 'review' }
+    : undefined;
+  const primary: CardAction = byVerdict ?? (
     hasQuestion || r.action === 'decide' ? ANSWER
     : r.action === 'approve' || r.action === 'publish' ? (applies('approve') ? A('approve', 'Approve') : REVIEW)
     : r.action === 'validate' ? A('done', 'Mark live test done')
     : r.action === 'autopilot' ? (draft ? A('ready', 'Take out of draft') : A('autopilot', 'Autopilot'))
-    : REVIEW;
+    : REVIEW);
   const pool: CardAction[] = [A('approve', 'Approve'), A('request-changes', 'Request changes'), A('autopilot', 'Autopilot'), A('ready', 'Take out of draft'), A('hand-off', 'Assign or hand off'), A('done', 'Done')]
-    .filter((a) => a.id !== primary.id && applies(a.kind!) && (a.kind !== 'ready' || draft) && (a.kind !== 'autopilot' || !draft));
+    .filter((a) => a.id !== primary.id && a.kind !== primary.then && applies(a.kind!) && (a.kind !== 'ready' || draft) && (a.kind !== 'autopilot' || !draft));
   return { primary, alternatives: pool.slice(0, 3) };
 }
 
