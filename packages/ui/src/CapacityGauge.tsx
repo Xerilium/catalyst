@@ -19,6 +19,7 @@ import { StopServer, serverKind } from './serverContext';
 import { Pop } from './pop';
 import { ErrorFlyout } from './errorReport';
 import { linkOpen } from './links';
+import { StatusIcon } from './statusIcon';
 import { S, actionName, ageText, t } from './strings';
 
 const R = 8;
@@ -29,8 +30,6 @@ const C = 2 * Math.PI * R;
  * @req FR:reactor/sweep-driver/gauge.ring.glyph
  */
 const GLYPHS = {
-  error: { pts: [[9.2, 6.4], [10.8, 6.4], [9.2, 11.0], [10.8, 11.0], [9.0, 12.2], [11.0, 13.6]] },
-  warn: { pts: [[10, 7.6], [6.8, 13.2], [13.2, 13.2]], pad: 0.4 },
   pause: { pts: [[7.6, 6.5], [12.4, 13.5]] },
 } as const;
 /** The measure of a glyph: its largest side as a share of the ring, its center, and the space between its farthest point and the inside of the ring stroke. */
@@ -38,24 +37,22 @@ export const glyphFit = (icon: keyof typeof GLYPHS) => {
   const g = GLYPHS[icon];
   const xs = g.pts.map((p) => p[0]), ys = g.pts.map((p) => p[1]);
   const w = Math.max(...xs) - Math.min(...xs), h = Math.max(...ys) - Math.min(...ys);
-  const far = Math.max(...g.pts.map(([x, y]) => Math.hypot(x - 10, y - 10))) + ('pad' in g ? g.pad : 0);
+  const far = Math.max(...g.pts.map(([x, y]) => Math.hypot(x - 10, y - 10)));
   return { fit: Math.round((Math.max(w, h) / 18) * 100) / 100, cx: (Math.max(...xs) + Math.min(...xs)) / 2, cy: (Math.max(...ys) + Math.min(...ys)) / 2, clear: Math.round(((R - 1) - far) * 100) / 100 };
 };
 const glyphAttrs = (icon: keyof typeof GLYPHS) => { const m = glyphFit(icon); return { 'data-icon': icon, 'data-fit': m.fit, 'data-cy': m.cy, 'data-clear': m.clear }; };
 /** The glyph shape of the ring, drawn in its 20-unit box. */
-function GlyphShape({ icon }: { icon: 'error' | 'warn' | 'pause' }) {
+function GlyphShape({ icon }: { icon: 'pause' }) {
   return (
     <g className="rx-ring-p" {...glyphAttrs(icon)}>
-      {icon === 'error' && <><rect x="9.2" y="6.4" width="1.6" height="4.6" rx=".5" /><circle cx="10" cy="12.7" r="0.95" /></>}
-      {icon === 'warn' && <path d="M10 7.6 13.2 13.2H6.8Z" strokeLinejoin="round" />}
-      {icon === 'pause' && <><rect x="7.6" y="6.5" width="1.8" height="7" rx=".5" /><rect x="10.6" y="6.5" width="1.8" height="7" rx=".5" /></>}
+      <rect x="7.6" y="6.5" width="1.8" height="7" rx=".5" /><rect x="10.6" y="6.5" width="1.8" height="7" rx=".5" />
     </g>
   );
 }
 
 /** The ring glyph alone, for a banner: the same shape, cropped and sized for text. @req FR:reactor/sweep-driver/status.quota.severity */
 export function GlyphIcon({ icon }: { icon: 'error' | 'warn' }) {
-  return <svg className="rx-glyph" data-icon={icon} width="16" height="16" viewBox="4 4 12 12" aria-hidden focusable="false"><GlyphShape icon={icon} /></svg>;
+  return <StatusIcon tone={icon === 'warn' ? 'warning' : 'critical'} />;
 }
 
 /**
@@ -112,6 +109,7 @@ export function Ring({ view }: { view: DriverView }) {
   const seg = (i: number) => ({ strokeDasharray: `${len} ${C - len}`, transform: `rotate(${-90 + ((i * (len + gap) + (i >= n ? apart : 0)) / C) * 360 + (gap / C) * 180} 10 10)` });
   const oseg = seg(n);
   return (
+    <span className="rx-ringw" data-tone={tone}>
     <svg className="rx-ring" data-tone={tone} width="20" height="20" viewBox="0 0 20 20" aria-hidden focusable="false">
       {tone === 'off'
         ? <circle className="rx-ring-t" cx="10" cy="10" r={R} fill="none" strokeWidth="2" strokeDasharray="2.5 2.5" />
@@ -119,8 +117,11 @@ export function Ring({ view }: { view: DriverView }) {
             {Array.from({ length: n }, (_, i) => <circle key={i} className={i < on ? 'rx-ring-f' : 'rx-ring-t'} cx="10" cy="10" r={R} fill="none" strokeWidth="2" {...seg(i)} />)}
             {other > 0 && <circle className={`rx-ring-o ${on >= n ? 'rx-ring-f' : 'rx-ring-t'}`} cx="10" cy="10" r={R} fill="none" strokeWidth="2" {...oseg} />}
           </>}
-      {(status.icon === 'error' || status.icon === 'warn' || status.icon === 'pause') && <GlyphShape icon={status.icon} />}
+      {status.icon === 'pause' && <GlyphShape icon='pause' />}
     </svg>
+    {/* The warning and critical mark is the status icon, centered in the ring by flex. @req FR:reactor/sweep-driver/gauge.ring.glyph */}
+    {(status.icon === 'error' || status.icon === 'warn') && <span className="rx-ringsi"><StatusIcon tone={status.icon === 'warn' ? 'warning' : 'critical'} /></span>}
+    </span>
   );
 }
 

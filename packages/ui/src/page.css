@@ -889,3 +889,15 @@ li:not(:hover):not(:focus-within):not([aria-selected=true]) .rx-answer { opacity
 /* The time to clear the queue sits in line with the flyout header. @req FR:reactor/sweep-driver/queue.drain */
 .rx-drain { margin: 0; padding: var(--gen-space-xs) var(--gen-space-l); color: var(--gen-color-text-secondary); }
 .rx-quickrow { margin: calc(-1 * var(--gen-space-s)) 0 var(--gen-space-m); }
+/* The status icon takes its color from the status token of its tone. @req FR:reactor/board-page/look.status.icon */
+.rx-si { display: inline-flex; flex: none; }
+.rx-si[data-tone=warning] { color: var(--gen-color-status-warning-fg); }
+.rx-si[data-tone=critical] { color: var(--gen-color-status-error-fg); }
+.rx-si[data-tone=info] { color: var(--gen-color-status-info-fg); }
+.rx-si[data-tone=success] { color: var(--gen-color-status-success-fg); }
+/* The ring and its status icon: the icon sits in the center by flex, at half the size of the ring, with no offset. @req FR:reactor/sweep-driver/gauge.ring.glyph */
+.rx-ringw { --rx-ring: 20px; position: relative; display: inline-flex; align-items: center; justify-content: center; width: var(--rx-ring); height: var(--rx-ring); }
+.rx-ringsi { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: calc(var(--rx-ring) * 0.55); line-height: 0; }
+.rx-ringsi .rx-si { display: flex; align-items: center; justify-content: center; }
+.rx-ringsi .rx-si svg { width: 1em; height: 1em; }
+.rx-capg .rx-ringw, .rx-capg-lg .rx-ringw { --rx-ring: 20px; }

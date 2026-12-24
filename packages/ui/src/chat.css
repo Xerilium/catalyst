@@ -278,7 +278,6 @@ html[data-tori-docked] .rx-main > .rx-work { margin-inline-start: min(440px, 92v
 .rx-trl-more dt { color: var(--gen-color-text-secondary); font-weight: 600; }
 .rx-trl-more dd { margin: 0; overflow-wrap: anywhere; }
 .rx-tfix { padding: 0; }
-.rx-tfix-copy { margin: 0; padding: 0 var(--gen-space-l) var(--gen-space-s); font-size: var(--gen-type-caption1-size); color: var(--gen-color-text-secondary); }
 .rx-newdiv { display: flex; align-items: center; gap: 8px; margin: 4px 0; color: var(--gen-color-status-error-fg); font-size: 12px; font-weight: 600; }
 .rx-newdiv::before, .rx-newdiv::after { content: ""; flex: 1; height: 1px; background: currentColor; opacity: .5; }
 .rx-desktopw { display: inline-flex; }

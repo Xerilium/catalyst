@@ -379,12 +379,12 @@ describe('the Settings summary by status', () => {
     expect(within(row(part)).getByRole('button', { name: /^Model/ })).toBeInTheDocument();
   });
   /** @req FR:reactor/sweep-driver/status.quota.severity */
-  it('the quota summary has the tone and the glyph of the ring', async () => {
+  it('the quota summary has the tone and the status icon', async () => {
     const r = rig();
     const card = await show(r.h, driver(r.h as never, { ...VIEW, state: 'waiting', quota: { resetAt: new Date(Date.now() + 40 * 60_000).toISOString() } } as DriverView));
     const line = within(row(card)).getByRole('alert');
     expect(line.closest('[data-tone]')?.getAttribute('data-tone')).toBe('error');
-    expect(line.querySelector('svg[data-icon=error]')).toBeTruthy();
+    expect(line.querySelector('.rx-si[data-tone=critical] svg')).toBeTruthy();
   });
   /** @req FR:reactor/sweep-driver/status.settings */
   it('9: the GitHub quota says when it resets in the summary', async () => {

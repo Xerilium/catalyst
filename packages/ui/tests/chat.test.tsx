@@ -639,14 +639,19 @@ describe('chat panel', () => {
     render(<ToriFix tori={tori} />);
     const sw = await screen.findByRole('switch', { name: 'Let Tori fix problems' });
     expect(sw).not.toBeChecked();
-    expect(screen.getByText('Uses AI. At most 4 checks per hour.')).toBeInTheDocument();
+    // The cost line is in the info balloon of the label, never inline.
+    expect(screen.queryByText('Uses AI. At most 4 checks per hour.')?.closest('.rx-srow') ?? null).toBeNull();
+    const info = within(sw.closest('.rx-srow') as HTMLElement).getByRole('button', { name: 'Information' });
+    await user.hover(info);
+    expect(await screen.findByText('Uses AI. At most 4 checks per hour.')).toBeInTheDocument();
+    await user.unhover(info);
     await user.click(sw);
     expect(tori.fix).toHaveBeenCalledWith(true);
     await waitFor(() => expect(sw).toBeChecked());
     expect(sw.closest('.rx-srow')).not.toBeNull();
   });
   // @req FR:reactor/chat/tori.setting.place
-  it('puts the Tori switch in the Sweep card of Settings, in the row style of the other switches', async () => {
+  it('puts the Tori switch in the Sweep card of Settings, in the row style of the other switches, when no driver is there', async () => {
     const { SettingsView } = await import('../src');
     const status = { fixing: false, copy: 'Uses AI.', offers: [], budget: { max: 4, used: 0, left: 4, day: { max: 24, used: 0 } } };
     const tori = { status: vi.fn(async () => status), activity: vi.fn(async () => []), fix: vi.fn(async () => status), offer: vi.fn(), startAuto: vi.fn() } as never;

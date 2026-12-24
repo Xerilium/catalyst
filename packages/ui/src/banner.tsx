@@ -3,13 +3,14 @@
  */
 import { useId, useState } from 'react';
 import type { Banner } from '@xerilium/catalyst-queue/schema';
-import { ErrorCircle16Regular, Info16Regular, Link, Warning16Regular } from './genesis';
+import { Link } from './genesis';
+import { StatusIcon } from './statusIcon';
 import { Callout, calloutTone } from './callout';
 import { linkOpen, type Open } from './rows';
 import { S, t } from './strings';
 
 /** The mark of a severity: an icon, never an emoji. */
-const ICON = { critical: <ErrorCircle16Regular aria-hidden />, warning: <Warning16Regular aria-hidden />, info: <Info16Regular aria-hidden /> } as const;
+const ICON = { critical: <StatusIcon tone="critical" />, warning: <StatusIcon tone="warning" />, info: <StatusIcon tone="info" /> } as const;
 const TONE = { critical: calloutTone('critical'), warning: calloutTone('warn'), info: calloutTone('info') } as const;
 
 /** `owner/repo#n` as the PR address. */

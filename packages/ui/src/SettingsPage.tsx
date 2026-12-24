@@ -4,6 +4,7 @@
  * and every change reaches the board through the policy file.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { StatusIcon } from './statusIcon';
 import { Add16Regular, ArrowClockwise16Regular, ArrowDown16Regular, ArrowUp16Regular, Button, ChevronRight16Regular, Delete16Regular, Desktop16Regular, Dismiss16Regular, Emoji16Regular, ErrorCircle16Regular, Folder16Regular, FolderArrowRight16Regular, InfoLabel, Input, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, MoreHorizontal16Regular, Open16Regular, Rename16Regular, Switch, TextBulletListLtr16Regular, WeatherMoon16Regular, WeatherSunny16Regular } from './genesis';
 import { Callout } from './callout';
 import type { CatalystView, PolicyView, QueueHost } from './host';
@@ -431,7 +432,7 @@ function Includes({ block, values, save, host, onClose }: { block: CollectionBlo
           <li key={s} className="rx-ent">
             <Editable value={s} label={t('sIncludeEntryName', { rule: s })} buttonLabel={t('sIncludeEntry', { rule: s })} onStart={() => setDup('')}
               onCommit={(to) => { if (block.sources.some((x) => same(x, to) && !same(x, s))) { setDup(s); return; } setDup(''); void save(editSource(values, block.name, s, to), t('sToastRuleEdit', { from: s, to, name: block.name })); }} />
-            {dup === s && <span className="rx-err" role="alert"><ErrorCircle16Regular aria-hidden />{S.sIncludesDuplicate}</span>}
+            {dup === s && <span className="rx-err" role="alert"><StatusIcon tone="critical" />{S.sIncludesDuplicate}</span>}
             <Button size="small" appearance="subtle" icon={<Dismiss16Regular />} aria-label={t('sRemoveRule', { rule: s })} onClick={() => void save(removeSource(values, block.name, s), t('sToastRuleRemove', { rule: s, name: block.name }))} />
           </li>
         ))}
@@ -531,7 +532,7 @@ function AddField({ host, have, onAdd, onClose, compact, duplicate = S.sAdded, l
           onKeyDown={(e) => { if (e.key === 'Enter' && typed) { e.preventDefault(); pick(typed); } }} />
         {!compact && onClose && <Button appearance="subtle" aria-label={S.keysClose} icon={<Dismiss16Regular />} onClick={onClose} />}
       </div>
-      {dup && <span className="rx-err" role="alert"><ErrorCircle16Regular aria-hidden />{duplicate}</span>}
+      {dup && <span className="rx-err" role="alert"><StatusIcon tone="critical" />{duplicate}</span>}
       <ul className="rx-res">
         {searchable && found === null && <li className="rx-m" role="status"><ArrowClockwise16Regular /> {S.sAddRepoSearching}</li>}
         {searchable && found?.length === 0 && !typed && <li className="rx-m">{S.sAddRepoNone}</li>}

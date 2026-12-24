@@ -2,7 +2,7 @@
  * What uses the machine: the cause line of the popover, and the top users of memory and of CPU in the details flyout of Monitoring. Read-only.
  */
 import { useId } from 'react';
-import { ErrorCircle16Regular } from './genesis';
+import { StatusIcon } from './statusIcon';
 import { byReactor, causeBrief, consumerFigure, consumerName, consumerShare, memText, type Cause, type Consumer, type DriverView, type ReactorMemory, type Usage } from './capacity';
 import { topRows, topRowsHost, topRowsSystem } from './monitor';
 import { S, t } from './strings';
@@ -131,7 +131,7 @@ export function TopList({ kind, view, usage, system }: { /** The System tab: sev
       <h3 id={id} className="rx-useh">{kind === 'cpu' ? S.useTopCpu : S.useTopMem}</h3>
       <div className="rx-use">
         {!u && <p className="rx-use-c" role="status">{S.useLoading}</p>}
-        {u && !u.ok && <p className="rx-use-x"><ErrorCircle16Regular aria-hidden />{t('useUnreadable')}</p>}
+        {u && !u.ok && <p className="rx-use-x"><StatusIcon tone="critical" />{t('useUnreadable')}</p>}
         {u?.ok && kind === 'cpu' && u.memOnly && <p className="rx-use-c">{t('useWindows')}</p>}
         {rows.length > 0 && (
           <ol className="rx-ulist">

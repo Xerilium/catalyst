@@ -4,6 +4,7 @@
  * Each fold shows a one-line summary and nests its block at the shared indent.
  */
 import { PrimaryToggle } from './toggles';
+import { StatusIcon } from './statusIcon';
 import { useContext, useEffect, useId, useState, type ReactElement, type ReactNode } from 'react';
 import { Checkbox, Switch, ArrowSync16Regular, ChevronRight16Regular, Beaker16Regular, Button, Edit16Regular, InfoLabel, Input, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Slider, Warning16Regular, Bot16Regular, ChevronDown16Regular, Cloud16Regular, Desktop16Regular, DataUsage16Regular, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, MenuItemRadio, MenuDivider, ToggleButton, MenuButton } from './genesis';
 import { ErrorFlyout } from './errorReport';
@@ -86,7 +87,7 @@ export function LimitRow({ label, info, min, max, step = 1, value, unit = '', fi
         {note ? <span className="rx-m">{note}</span> : <InPlace label={label} min={min} max={fieldMax ?? max} value={value} shown={now} unit={unit} onSave={onSave} />}
         {auto && <Checkbox label={auto.label} checked={auto.on} onChange={(_, d) => auto.onChange(!!d.checked)} />}
       </div>
-      {warnAbove !== undefined && now > warnAbove && warn && <p className="rx-warn rx-m" role="status"><Warning16Regular aria-hidden />{warn}</p>}
+      {warnAbove !== undefined && now > warnAbove && warn && <p className="rx-warn rx-m" role="status"><StatusIcon tone="warning" />{warn}</p>}
     </>
   );
 }
@@ -345,8 +346,9 @@ export function SweepCard({ host, driver, values, save, children }: { host: Queu
     <FoldRequest.Provider value={openLimits ? [...outer, 'limits'] : outer}><section className="rx-card rx-acct rx-mgr" aria-label={S.sSweep} data-section="sweep">
       <Platform host={host} driver={driver} values={values} save={save} testing={testing} onTest={() => void test()} onLimits={() => setOpenLimits(true)} auto={auto} />
       {!hidden && <Options host={host} driver={driver} values={values} save={save} testing={testing} onTest={() => void test()} />}
-      {driver && !hidden && <Fold id="details" label={S.sAutoSweepGroup} show={S.sSweepDetailsShow} hide={S.sSweepDetailsHide} summary={t('sAutoEvery', { n: autoMin(values) })} testid="details-summary" action={<AutoSweepRow driver={driver} inline onSetup={() => void auto.turn(true)} onCause={(a) => runCauseAction(a, { resume: () => void driver.setPaused(false), signin: () => void driver.setPaused(false), setup: () => void driver.autoRun.setup(), storage: () => undefined, folder: () => void driver.host.revealLog?.() })} />}><Details values={values} save={save} /></Fold>}
-      {!hidden && host.chat?.tori && <ToriFix tori={host.chat.tori} />}
+      {driver && !hidden && <Fold id="details" label={S.sAutoSweepGroup} show={S.sSweepDetailsShow} hide={S.sSweepDetailsHide} summary={t('sAutoEvery', { n: autoMin(values) })} testid="details-summary" action={<AutoSweepRow driver={driver} inline onSetup={() => void auto.turn(true)} onCause={(a) => runCauseAction(a, { resume: () => void driver.setPaused(false), signin: () => void driver.setPaused(false), setup: () => void driver.autoRun.setup(), storage: () => undefined, folder: () => void driver.host.revealLog?.() })} />}><Details values={values} save={save} />{host.chat?.tori && <ToriFix tori={host.chat.tori} />}</Fold>}
+      {/* Without a driver there is no Auto-sweep row to nest it under. */}
+      {!driver && !hidden && host.chat?.tori && <ToriFix tori={host.chat.tori} />}
       {!hidden && <Fold id="limits" label={S.sLimits} show={S.sLimitsShow} hide={S.sLimitsHide} summary={summary} testid="limits-summary">
         <LimitRow label={S.sMaxSessions} info={S.sMaxSessionsInfo} min={1} max={10} fieldMax={16} value={lim.sessions} warnAbove={5} warn={t('sSessionsWarn', { n: lim.sessions })} onSave={(n) => put({ 'queue.agent.maxSessions': String(n) })} />
         <LimitRow label={S.sMaxServers} info={S.sMaxServersInfo} min={0} max={8} fieldMax={16} value={lim.servers} onSave={(n) => put({ 'queue.agent.maxServers': String(n) })} />

@@ -3,6 +3,7 @@
  * the bell opens. The tray sits in the rail above the capacity gauge, or in the top bar when the rail is hidden.
  */
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from 'react';
+import { StatusIcon } from './statusIcon';
 import { createPortal } from 'react-dom';
 import { Alert20Filled, Alert20Regular, ArrowSync16Regular, Button, Checkmark16Regular, CheckmarkCircle16Regular, CloudSync16Regular, Delete16Regular, Desktop16Regular, Dismiss12Regular, ErrorCircle16Regular, ErrorCircle24Regular, Info16Regular, Play16Regular, Settings16Regular, Tooltip, Warning16Regular } from './genesis';
 import type { Driver, NoticeAction } from './driver';
@@ -238,7 +239,7 @@ export function NotifyProvider({ children }: { children: ReactNode }) {
 }
 
 const ICON: Record<NoticeKind, ReactNode> = {
-  done: <CheckmarkCircle16Regular />, info: <Info16Regular />, warning: <Warning16Regular />, error: <ErrorCircle16Regular />,
+  done: <StatusIcon tone="success" />, info: <StatusIcon tone="info" />, warning: <StatusIcon tone="warning" />, error: <StatusIcon tone="critical" />,
 };
 /** The time of a notice: `Now` under a minute, else how long ago. */
 const when = (at: number, now: number) => (now - at < 60_000 ? S.notifyNow : sinceText(now - at));

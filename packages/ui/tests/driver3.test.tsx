@@ -48,8 +48,7 @@ describe('held because of sign-in', () => {
     const b = await ring();
     const ringEl = b.querySelector('.rx-ring') as SVGElement;
     expect(ringEl).toHaveAttribute('data-tone', 'error');
-    expect(ringEl.querySelector('.rx-ring-p rect')).not.toBeNull();
-    expect(ringEl.querySelector('.rx-ring-p circle')).not.toBeNull();
+    expect(b.querySelector('.rx-ringsi .rx-si[data-tone=critical] svg')).not.toBeNull();
     expect(b.getAttribute('aria-label')).toMatch(/Sign-in expired/);
     expect(b.getAttribute('aria-label')).not.toMatch(/paused/i);
   });
@@ -158,6 +157,23 @@ describe('the sweep run state', () => {
 });
 
 describe('Settings from the state menu', () => {
+  /** @req FR:reactor/chat/tori.setting.nest */
+  it('nests Let Tori fix problems under the Auto-sweep row, with its cost line in an info balloon', async () => {
+    localStorage.clear();
+    const user = userEvent.setup();
+    const st = { fixing: false, copy: 'Uses AI. At most 4 checks per hour.', offers: [], budget: { max: 4, used: 0, left: 4, day: { max: 24, used: 0 } } };
+    const tori = { status: vi.fn(async () => st), activity: vi.fn(async () => []), fix: vi.fn(async () => st), offer: vi.fn(), startAuto: vi.fn() };
+    const r = rig([mk(1, 'review')], {}, {}, drive().host as never);
+    (r.h as unknown as { chat: unknown }).chat = { tori };
+    render(<QueuePage host={r.h} now={() => NOW} />);
+    await ready();
+    await user.click(await ring());
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Auto-sweep: Running. Open menu' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Settings' }));
+    const sw = await screen.findByRole('switch', { name: 'Let Tori fix problems' });
+    expect(sw.closest('.rx-kids')).not.toBeNull();
+    expect(within(sw.closest('.rx-srow') as HTMLElement).getByRole('button', { name: 'Information' })).toBeInTheDocument();
+  });
   /** @req FR:reactor/sweep-driver/gauge.popover.auto */
   it('opens Settings scrolled to the Sweep section with its Details fold open', async () => {
     localStorage.clear();
@@ -259,12 +275,12 @@ describe('the flyout Auto control by state', () => {
     expect(enabled(await menu(part.user, part.seg, /Running/))).toMatchObject({ 'Run now': true });
   });
   /** @req FR:reactor/sweep-driver/status.quota.severity */
-  it.each([['yellow while holding', 5, 'warn'], ['red when the reset is far', 40, 'critical']] as const)('the quota banner is %s, first in the flyout, with the glyph of the ring', async (_n, mins, tone) => {
+  it.each([['yellow while holding', 5, 'warn'], ['red when the reset is far', 40, 'critical']] as const)('the quota banner is %s, first in the flyout, with the status icon', async (_n, mins, tone) => {
     const { dlg } = await open(view({ state: 'waiting', quota: { resetAt: new Date(Date.now() + mins * 60_000).toISOString() } } as never));
     const body = dlg.querySelector('.rx-capbody') as HTMLElement;
     const banner = dlg.querySelector('.rx-capn') as HTMLElement;
     expect(banner.getAttribute('data-tone')).toBe(tone);
-    expect(banner.querySelector('svg[data-icon=' + (tone === 'warn' ? 'warn' : 'error') + ']')).toBeTruthy();
+    expect(banner.querySelector('.rx-si[data-tone=' + (tone === 'warn' ? 'warning' : 'critical') + '] svg')).toBeTruthy();
     expect(body.children[1]).toBe(banner);
   });
   /** @req FR:reactor/sweep-driver/status.quota */
@@ -377,7 +393,7 @@ describe('the Sweep control in a collapsed or hidden nav', () => {
 
 describe('the ring glyphs', () => {
   /** @req FR:reactor/sweep-driver/gauge.ring.glyph */
-  it.each(['error', 'warn', 'pause'] as const)('sizes the %s glyph to about 40%% of the ring and keeps it clear of the ring stroke', (icon) => {
+  it.each(['pause'] as const)('sizes the %s glyph to about 40%% of the ring and keeps it clear of the ring stroke', (icon) => {
     const m = glyphFit(icon);
     expect(m.fit).toBeGreaterThanOrEqual(0.34);
     expect(m.fit).toBeLessThanOrEqual(0.46);
@@ -385,10 +401,17 @@ describe('the ring glyphs', () => {
     expect(m.clear).toBeGreaterThanOrEqual(1.5);
   });
   /** @req FR:reactor/sweep-driver/gauge.ring.glyph */
-  it('nudges the warning triangle down for the optical center and centers the others', () => {
-    expect(glyphFit('warn').cy).toBeGreaterThanOrEqual(10.3);
-    expect(Math.abs(glyphFit('error').cy - 10)).toBeLessThan(0.4);
-    expect(Math.abs(glyphFit('pause').cy - 10)).toBeLessThan(0.2);
+  it.each([['warning', { state: 'waiting', quota: { resetAt: new Date(Date.now() + 5 * 60000).toISOString() } }], ['critical', { state: 'waiting', quota: { resetAt: new Date(Date.now() + 40 * 60000).toISOString() } }]] as const)('centers the %s status icon in the ring by flex, with no offset', async (tone, over) => {
+    await page(drive(view(over as never)));
+    const b = await ring();
+    const si = b.querySelector(`.rx-ringsi .rx-si[data-tone=${tone}]`) as HTMLElement;
+    expect(si).not.toBeNull();
+    expect(si.querySelector('svg')).not.toBeNull();
+    expect(si.parentElement!.className).toBe('rx-ringsi');
+    const css = readFileSync(join(__dirname, '../src/page.css'), 'utf8');
+    const rule = css.slice(css.indexOf('.rx-ringsi {'), css.indexOf('}', css.indexOf('.rx-ringsi {')));
+    expect(rule).toMatch(/display: flex; align-items: center; justify-content: center/);
+    expect(rule).not.toMatch(/margin|translate|top:|bottom:/);
   });
   /** @req FR:reactor/sweep-driver/gauge.ring.glyph */
   it('draws the glyph with its measures on the ring in the nav', async () => {
