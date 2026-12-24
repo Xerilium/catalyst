@@ -784,6 +784,10 @@ describe('agent chat', () => {
     expect(r.agents.open).toHaveBeenCalledWith('s1');
     expect(r.host.open).not.toHaveBeenCalled();
     expect(r.host.openReactor).not.toHaveBeenCalled();
+    // The empty state speaks of the agent, not of a PR.
+    expect(screen.getByText('Chat with Lead')).toBeInTheDocument();
+    expect(screen.queryByText(/ready on/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Why is CI failing?' })).toBeNull();
     await user.type(await boxOf(), 'Status?{Enter}');
     expect(r.host.send).toHaveBeenCalledWith('ag1', expect.objectContaining({ text: 'Status?' }));
     expect(screen.queryByText('Chat with Tori')).toBeNull();

@@ -303,7 +303,7 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
   const empty = !!view && rows.length === 0 && !signedOut;
   const offline = view?.presence === 'offline' && !turn;
   const presenceLabel = view ? (view.presence === 'working' ? t('chatPresWorkingStep', { step: liveStep }) : view.presence === 'available' ? S.chatPresAvailable : S.chatPresOfflineNo) : '';
-  const chips = tori ? [S.chatChipStuck, S.chatChipNeedMe, S.chatChipProblems] : [S.chatChipCi, S.chatChipReview, S.chatChipLeft];
+  const chips = tori ? [S.chatChipStuck, S.chatChipNeedMe, S.chatChipProblems] : other ? [S.chatChipAgentDoing, S.chatChipAgentBlocked] : [S.chatChipCi, S.chatChipReview, S.chatChipLeft];
   const placeholder = offline ? t('chatPhOffline', { name: agentName }) : busy ? S.chatPhBusy : t('chatPhDefault', { name: agentName });
 
   const stamp = (r: Row | undefined) => (r && r.kind === 'msg' ? r.m.at : undefined);
@@ -427,8 +427,8 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
                   <div className="rx-intro" data-testid="tori-intro"><Avatar from={agent} size={48} presence={view.presence} /><h3 className="rx-emptytitle">{S.chatToriIntro1}</h3><p className="rx-emptysub">{S.chatToriIntro2}</p></div>
                 ) : <>
                   <Avatar from={agent} size={48} presence={view.presence} />
-                  <h3 className="rx-emptytitle">{offline ? t('chatNoSession', { n: num ?? '' }) : t('chatReady', { name: agentName, n: num ?? '' })}</h3>
-                  <p className="rx-emptysub">{offline ? S.chatNoSessionSub : t('chatReadySub', { name: agentName })}</p>
+                  <h3 className="rx-emptytitle">{other ? t('chatAgentReady', { name: agentName }) : offline ? t('chatNoSession', { n: num ?? '' }) : t('chatReady', { name: agentName, n: num ?? '' })}</h3>
+                  <p className="rx-emptysub">{other ? S.chatAgentReadySub : offline ? S.chatNoSessionSub : t('chatReadySub', { name: agentName })}</p>
                 </>}
                 <ul className="rx-chips">{chips.map((c) => <li key={c}><button type="button" className="rx-chip" onClick={() => { setText(c); box.current?.focus(); }}>{c}</button></li>)}</ul>
               </div>
