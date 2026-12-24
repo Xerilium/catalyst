@@ -449,7 +449,11 @@ describe('includes', () => {
   it('lists the entries, adds one from the field, removes one, and closes with an X at the top right or Esc', async () => {
     const user = userEvent.setup();
     const r = await openIncludes(user);
-    expect(within(panel()).getByText(/Use \* to match any text/)).toBeInTheDocument();
+    // The hint is in the info balloon of the title, not inline.
+    expect(within(panel()).queryByText(/Use \* to match any text/)).toBeNull();
+    await user.hover(within(panel()).getByRole('button', { name: 'Information' }));
+    expect(await screen.findByText(/Use \* to match any text/)).toBeInTheDocument();
+    await user.unhover(within(panel()).getByRole('button', { name: 'Information' }));
     expect(within(panel()).getByRole('textbox', { name: 'Add account or repo' })).toHaveAttribute('placeholder', 'account or account/repo');
     await user.type(box(), 'beta/lib{Enter}');
     expect(r.puts.at(-1)).toEqual({ 'queue.collections': 'Core=acme|beta/lib' });

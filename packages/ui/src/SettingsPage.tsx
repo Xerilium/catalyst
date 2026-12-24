@@ -149,7 +149,7 @@ function Settings({ host, driver, onDone, section, search = '', layout = 'layere
     <main className="rx-set" aria-label={S.settingsTitle}>
       <div className="rx-sc">
         <h2 className="rx-sr">{S.settingsTitle}</h2>
-        <p className="rx-hint"><span className="rx-saved" role="status">{toast ? S.sSaved : ''}</span></p>
+        <p className="rx-sl"><span className="rx-saved" role="status">{toast ? S.sSaved : ''}</span></p>
         {error && <Callout tone="critical" className="rx-serr"><span className="rx-sbt">{error}</span></Callout>}
         {!view ? <p className="rx-note" role="status">{error ? '' : S.sLoading}</p> : (
           <>
@@ -159,8 +159,7 @@ function Settings({ host, driver, onDone, section, search = '', layout = 'layere
               <>
                 <Label>{S.sFirstLabel}</Label>
                 <div className="rx-card rx-first">
-                  <h3>{S.firstTitle}</h3>
-                  <p className="rx-hint">{S.firstHint}</p>
+                  <h3><InfoLabel info={S.firstHint}>{S.firstTitle}</InfoLabel></h3>
                   <div className="rx-fa"><Button appearance="primary" onClick={() => setFirst(true)}>{S.sFirstOwner}</Button><Button onClick={() => setFirst(true)}>{S.sFirstRepo}</Button></div>
                   {first && <AddField host={host} have={(r) => isRead(view.values, r)} onAdd={(s) => void save(s.includes('/') ? addRepo(view.values, s) : addOwner(view.values, s), t('sToastAddSource', { src: s }))} onClose={() => setFirst(false)} />}
                 </div>
@@ -177,7 +176,7 @@ function Settings({ host, driver, onDone, section, search = '', layout = 'layere
               </select>
             )}>{S.sCollections}</Label>
             <div className="rx-card">
-              {blocks.length === 0 && <p className="rx-note rx-srow">{S.sNoCollections}</p>}
+              {blocks.length === 0 && <p className="rx-sl rx-srow">{S.sNoCollections}</p>}
               {blocks.map((b) => (
                 <Collection key={b.name} block={b} blocks={blocks} view={view} host={host} save={save} word={word} show={show} filtering={filtering} names={names}
                   open={opened.includes(b.name)} onOpen={() => toggleOpen(b.name)} editing={rename === b.name ? 1 : 0} onEdited={() => setRename(null)} />
@@ -398,7 +397,7 @@ function Collection({ block, blocks, view, host, save, word, show, filtering, na
       {expanded && (
         <div className="rx-kids">
           {shown.map((l) => <RepoRow key={l.repo} line={l} values={v} names={names} save={save} host={host} from={block.name} others={others} />)}
-          {shown.length === 0 && <p className="rx-hint rx-srow">{block.sources.length ? S.sNoRepos : S.sIncludesEmpty}</p>}
+          {shown.length === 0 && <p className="rx-sl rx-srow">{block.sources.length ? S.sNoRepos : S.sIncludesEmpty}</p>}
         </div>
       )}
     </section>
@@ -421,10 +420,9 @@ function Includes({ block, values, save, host, onClose }: { block: CollectionBlo
   return (
     <div className="rx-rules" role="group" aria-label={S.sIncludes} onKeyDown={(e) => { if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); e.stopPropagation(); onClose(); } }}>
       <div className="rx-rh">
-        <h4>{S.sIncludes}</h4>
+        <h4><InfoLabel info={S.sIncludesHint}>{S.sIncludes}</InfoLabel></h4>
         <Button size="small" appearance="subtle" icon={<Dismiss16Regular />} aria-label={S.sIncludesClose} title={S.sIncludesClose} onClick={onClose} />
       </div>
-      <p className="rx-hint">{S.sIncludesHint}</p>
       <AddField host={host} compact have={has} duplicate={S.sIncludesDuplicate} label={S.sIncludesAdd} placeholder={S.sIncludesPlaceholder} addLabel={S.sIncludesAddButton}
         onAdd={(tok) => { setDup(''); void save(addSource(values, block.name, tok), t('sToastRuleAdd', { rule: tok, name: block.name })); }} />
       <ul className="rx-ents">

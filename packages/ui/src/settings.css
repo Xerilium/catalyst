@@ -8,7 +8,7 @@
 .rx-st { margin: 0; font-family: var(--gen-type-title3-family, var(--gen-type-family)); font-size: var(--gen-type-title3-size, 20px); line-height: var(--gen-type-title3-line-height, 28px); font-weight: var(--gen-type-weight-semibold); }
 .rx-saved { color: var(--gen-color-text-secondary); }
 .rx-serr { margin-top: var(--gen-space-m); }
-.rx-hint { margin: var(--gen-space-xs) 0 0; font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); color: var(--gen-color-text-secondary); max-width: 68ch; }
+.rx-hint, .rx-sl { margin: var(--gen-space-xs) 0 0; font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); color: var(--gen-color-text-secondary); max-width: 68ch; }
 .rx-m { font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); color: var(--gen-color-text-secondary); }
 .rx-note { color: var(--gen-color-text-secondary); }
 /* A section label: 12px, semibold, sentence case, above its card. */
@@ -214,6 +214,8 @@
 /* One track, fill, and thumb for every slider. @req FR:reactor/board-page/look.slider */
 .rx-slw .fui-Slider { --fui-Slider__rail--color: var(--gen-color-surface-2); --fui-Slider__progress--color: var(--gen-color-brand-50); --fui-Slider__thumb--color: var(--gen-color-brand-50); }
 .rx-slw[data-disabled] { opacity: .5; }
+/* Fluent draws a tick at every step on the rail. With 200 steps the ticks tint the whole track, so no slider shows them. */
+.rx-slw .fui-Slider__rail::before { background-image: none; }
 .rx-band { position: absolute; inset-inline: 0 auto; width: 44%; top: 50%; height: 8px; margin-top: -4px; border-radius: var(--gen-radius-s); background: color-mix(in srgb, var(--gen-color-brand-50) 22%, transparent); pointer-events: none; }
 .rx-warn { display: flex; align-items: center; gap: var(--gen-space-xs); margin: 0; padding: 0 var(--gen-space-m) var(--gen-space-m); color: var(--gen-color-status-warning-fg); }
 .rx-merr { margin: 0; padding: 0 var(--gen-space-m) var(--gen-space-m); }

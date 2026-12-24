@@ -446,7 +446,7 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-grp-sec[data-sub] { margin-top: 0; margin-inline-start: 24px; }
 .rx-grp-sec[data-sub] .rx-gh.fui-Button { height: 28px; min-height: 28px; color: var(--gen-color-text-secondary); }
 .rx-grp-sec[data-sub] .rx-gh .fui-Button__content { font-size: var(--gen-type-caption1-size); font-weight: var(--gen-type-weight-semibold); }
-.rx-hint { display: block; font-size: var(--gen-type-caption1-size); color: var(--gen-color-text-secondary); }
+.rx-hint, .rx-sl { display: block; font-size: var(--gen-type-caption1-size); color: var(--gen-color-text-secondary); }
 @media (prefers-reduced-motion: reduce) { .rx-gchev { transition: none; } }
 
 /* The capacity ring in the rail footer, and its popover. @req FR:reactor/sweep-driver/gauge.ring */
