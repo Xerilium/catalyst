@@ -1,7 +1,7 @@
 /**
  * The queue reader the host runs: the PR library with the owner's own GitHub sign-in. The token stays in this process.
  */
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import type { CacheStat } from './driver/types';
 import { approxMB } from './driver/memory';
 import { homedir } from 'node:os';
@@ -29,7 +29,7 @@ import { createAutopilot, type AutopilotApi } from './autopilot';
 import { createDispatcher, dispatchFile } from './dispatch';
 import { ACTION_WORD } from '@xerilium/catalyst-queue/strings';
 import { plainError } from './plain';
-import { noLog, type Log } from './log';
+import { noLog, rollFile, type Log } from './log';
 import { readSessions, sessionsFile, withSessions } from './sessions';
 import { createStore, type Store } from './store';
 import { reactorPath, userPolicyFile } from './userdir';
@@ -368,9 +368,9 @@ export const auditFile = (env: NodeJS.ProcessEnv = process.env): string => env.R
  * One line a write, with the time, the PR, and the step; never the token.
  * @req FR:reactor/queue-feed/private.write.audit
  */
-export function auditTo(file: string): (e: { repo: string; number: number; step: string }) => void {
+export function auditTo(file: string, maxBytes = 1_000_000): (e: { repo: string; number: number; step: string }) => void {
   return (e) => {
-    try { mkdirSync(dirname(file), { recursive: true }); appendFileSync(file, `${JSON.stringify({ at: new Date().toISOString(), ...e })}\n`, { mode: 0o600 }); } catch { /* a log that cannot be written never undoes the step */ }
+    try { mkdirSync(dirname(file), { recursive: true }); try { if (statSync(file).size >= maxBytes) rollFile(file); } catch { /* no file yet */ } appendFileSync(file, `${JSON.stringify({ at: new Date().toISOString(), ...e })}\n`, { mode: 0o600 }); } catch { /* a log that cannot be written never undoes the step */ }
   };
 }
 

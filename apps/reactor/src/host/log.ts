@@ -44,6 +44,11 @@ const run = (how: 'reveal' | 'open') => (f: string) => { const [c, a] = fileComm
 /** The older files of a log: `reactor.log.1` is the newest of them. */
 const KEEP = 4;
 
+/** Moves each file one place older and drops the oldest, so the log holds at most five files. */
+export function rollFile(file: string, keep = KEEP): void {
+  for (let n = keep; n >= 1; n--) { try { renameSync(n === 1 ? file : `${file}.${n - 1}`, `${file}.${n}`); } catch { /* that file does not exist */ } }
+}
+
 /**
  * @req FR:reactor/queue-feed/fresh.log
  * @req FR:reactor/queue-feed/fresh.log.private
@@ -51,10 +56,7 @@ const KEEP = 4;
  * @req FR:reactor/queue-feed/fresh.log.swap
  */
 export function createLog({ file = logFile(), now = () => new Date(), maxBytes = 2_000_000, reveal = run('reveal'), open = run('open') }: { file?: string; now?: () => Date; /** The size at which the file rolls over. */ maxBytes?: number; reveal?: (file: string) => void; open?: (file: string) => void } = {}): Log {
-  /** Moves each file one place older and drops the oldest, so the log holds at most five files. */
-  const roll = () => {
-    for (let n = KEEP; n >= 1; n--) { try { renameSync(n === 1 ? file : `${file}.${n - 1}`, `${file}.${n}`); } catch { /* that file does not exist */ } }
-  };
+  const roll = () => rollFile(file);
   const write = (event: string, fields: Record<string, unknown> = {}): void => {
     try {
       mkdirSync(dirname(file), { recursive: true });

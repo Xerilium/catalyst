@@ -153,6 +153,7 @@ Measured on a real 296-PR board (24 Dec 2026, offline fixtures reproduce the sha
 - **NFR:perf.queue.etag** (P2): Host MUST answer `GET /api/queue` with an `ETag` and status 304 with no body when the client sends the same tag
 - **NFR:perf.compare** (P3): Host MUST NOT serialize the last list again to compare it with the next
 - **NFR:perf.log** (P2): Host MUST keep the log under 10 MB in total
+- **NFR:perf.audit** (P2): Host MUST roll the write log at 1 MB and keep at most 4 older files, so the write log stays under 5 MB in total
 - **NFR:perf.budget** (P2): Tests MUST fail when a read of an unchanged board writes more than 5 KB, or when an unchanged `GET /api/queue` sends a body
 
 ## Architecture Constraints

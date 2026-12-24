@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Poller } from '@xerilium/catalyst-queue/poll';
 import type { QueueList } from '@xerilium/catalyst-queue/schema';
-import { pollStore } from '../src/host/queue';
+import { auditTo, pollStore } from '../src/host/queue';
 import { startHost, type RunningHost } from '../src/host/serve';
 import { createStore } from '../src/host/store';
 
@@ -118,5 +118,19 @@ describe('store compare', () => {
     for (let i = 0; i < 5; i++) await s.refresh();
     // Each list is serialized once; the last one is kept for the next compare.
     expect(n).toBeLessThanOrEqual(5);
+  });
+});
+
+describe('write log size', () => {
+  // @req FR:reactor/queue-feed/NFR:perf.audit
+  it('rolls at the size cap and keeps at most 4 older files', () => {
+    const d = dir();
+    const file = join(d, 'write-log.jsonl');
+    const audit = auditTo(file, 2_000);
+    for (let i = 0; i < 400; i++) audit({ repo: 'o/r', number: i, step: 'edit context comment' });
+    const names = readdirSync(d).sort();
+    expect(names).toEqual(['write-log.jsonl', 'write-log.jsonl.1', 'write-log.jsonl.2', 'write-log.jsonl.3', 'write-log.jsonl.4']);
+    expect(names.every((n) => statSync(join(d, n)).size < 2_200)).toBe(true);
+    expect(readFileSync(file, 'utf8')).toContain('"number":399');
   });
 });
