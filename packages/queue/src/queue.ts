@@ -3,6 +3,7 @@
  */
 import { GROUP_ORDER, LABEL_ACTION_KINDS, type GroupId, type LabelActionKind, type HiddenWhy, type QueueList, type QueueRow, type QueueFacts, type SavedActions } from './schema';
 import { actionOfGroup, boardGroupOf, flagsOf, detailOf, groupKey, latestMilestones, rawAskOf, savedFor, scopeDrop, staleOf } from './board';
+import { withValid } from './valid';
 import { autopilotIn, ciOf, compareRank, isAgentText, isAutopilot, minutesOf, ownsRepo, collectionOf, same, scoreOf, shaAtHead, specLinesOf, stateOf, type RuleCtx } from './rules';
 import { reasonOf } from './strings';
 import { repoExcluded } from './exclude';
@@ -97,7 +98,7 @@ export function buildQueue(facts: QueueFacts[], ctx: RuleCtx, saved: SavedAction
   const tie = (x: Built) => ({ score: x.score, repo: x.row.repo, collection: x.row.collection, createdAt: x.createdAt, url: x.row.url });
   built.sort((a, b) => rank(a.row.group) - rank(b.row.group) || cmpKey(a.key, b.key) || compareRank(tie(a), tie(b), ctx.policy));
   return {
-    v: 1, at: ctx.now.toISOString(), user: ctx.user, rows: built.map((x) => x.row), ...(built.length ? { collections: collectionsOf(built.map((x) => x.row), ctx) } : {}), ...(ctx.policy.firstRepos.length ? { firstRepos: ctx.policy.firstRepos } : {}),
+    v: 1, at: ctx.now.toISOString(), user: ctx.user, rows: built.map((x) => withValid(x.row)), ...(built.length ? { collections: collectionsOf(built.map((x) => x.row), ctx) } : {}), ...(ctx.policy.firstRepos.length ? { firstRepos: ctx.policy.firstRepos } : {}),
     ...(Object.keys(ctx.policy.names).length ? { names: ctx.policy.names } : {}), ...(known.length ? { repos: known } : {}),
     stalled, hidden: hiddenPrs.length, ...(hiddenPrs.length ? { hiddenPrs } : {}), ...(unread ? { unread } : {}),
   };

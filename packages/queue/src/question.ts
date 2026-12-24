@@ -12,12 +12,12 @@ export type QuestionState = 'open' | 'answered' | 'stale' | 'dismissed' | 'repla
 /** The question of one run, with what Host adds. @req FR:reactor/decisions/$question-set */
 /** What the answer does when it is no comment of the AI: Assist, Settings, a comment of the owner, a follow-up, or a permission of the chat. @req FR:reactor/decisions/structured.actions */
 export type SetAction = 'assist' | 'settings' | 'comment' | 'followup' | 'chat';
-export interface QuestionSet { /** The text as the agent wrote it, kept when the reader was not sure. @req FR:reactor/decisions/legacy.confidence */ original?: string; action?: SetAction; version: 1; id: string; summary: string; questions: Question[]; legacy?: boolean; state?: QuestionState; asked?: string; run?: string; head?: string; draft?: Answer[]; answeredAt?: string; commentUrl?: string }
+export interface QuestionSet { /** Deep context for the collapsed More context block: who said what, and what the AI tried. @req FR:reactor/decisions/context.more */ more?: string; /** The text as the agent wrote it, kept when the reader was not sure. @req FR:reactor/decisions/legacy.confidence */ original?: string; action?: SetAction; version: 1; id: string; summary: string; questions: Question[]; legacy?: boolean; state?: QuestionState; asked?: string; run?: string; head?: string; draft?: Answer[]; answeredAt?: string; commentUrl?: string }
 
 export const LIMITS = { questions: 4, header: 24, question: 300, context: 6000, label: 60, text: 4000, optionsMin: 2, optionsMax: 6 } as const;
 
 /** Cuts text at a word, with no ellipsis. */
-const cutWord = (s: string, n: number): string => {
+export const cutWord = (s: string, n: number): string => {
   const t = s.trim();
   if (t.length <= n) return t;
   const c = t.slice(0, n);
@@ -171,14 +171,14 @@ export function questionFromProse(key: string, text: string, run?: string): Ques
 /** The set of a decision with its own action: the action and the option to leave it. @req FR:reactor/decisions/structured.actions */
 export function actionSet(key: string, a: { action: SetAction; ask: string; context?: string; doLabel: string; doConsequence: string; run?: string }): QuestionSet {
   const question = cutWord(a.ask, LIMITS.question);
-  const q: Question = { id: 'q1', header: 'Decision', question, ...(a.context ? { context: a.context } : {}), options: [{ label: cutWord(a.doLabel, LIMITS.label), recommended: true, consequence: a.doConsequence }, { label: 'Leave it as it is', consequence: 'Reactor does nothing and keeps the row.' }], multiSelect: false, allowOther: false };
+  const q: Question = { id: 'q1', header: 'Decision', question, ...(a.context ? { context: a.context } : {}), options: [{ label: cutWord(a.doLabel, LIMITS.label), recommended: true, consequence: a.doConsequence }, { label: 'Give the AI an instruction', consequence: 'Only the AI sees it. It is not posted to the PR.' }], multiSelect: false, allowOther: true };
   return { version: 1, id: setId(key, a.run, question), summary: question, questions: [q], state: 'open', action: a.action, ...(a.run ? { run: a.run } : {}) };
 }
 
 /** The set of a PR that waits for a reply of the owner. @req FR:reactor/decisions/structured.actions.reply */
 export function replySet(key: string, ask: string, context?: string): QuestionSet {
   const question = cutWord(ask, LIMITS.question);
-  const q: Question = { id: 'q1', header: 'Reply', question, ...(context ? { context } : {}), options: [{ label: 'Reply to the AI', recommended: true, consequence: 'Your reply becomes a comment on the PR. The AI then continues.' }, { label: 'Leave it as it is', consequence: 'Reactor does nothing and keeps the row.' }], multiSelect: false, allowOther: true };
+  const q: Question = { id: 'q1', header: 'Reply', question, ...(context ? { context } : {}), options: [{ label: 'Reply to the AI', recommended: true, consequence: 'Your reply becomes a comment on the PR. The AI then continues.' }, { label: 'I will handle it myself', consequence: 'Reactor stops asking until the PR changes.' }], multiSelect: false, allowOther: true };
   return { version: 1, id: setId(key, undefined, question), summary: question, questions: [q], state: 'open', action: 'comment' };
 }
 

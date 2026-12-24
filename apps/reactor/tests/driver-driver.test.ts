@@ -3100,7 +3100,7 @@ describe('queue is one source of truth', () => {
     const r = rig({ auto, board: () => ({ v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows: rows as never, stalled: 0, hidden: 0 }) });
     r.driver.start();
     const item = r.driver.view().queue!.items.find((i) => i.key === 'o/r#1');
-    expect(item).toMatchObject({ why: 'the last run changed nothing', escalate: expect.stringMatching(/changed nothing/) });
+    expect(item).toMatchObject({ why: 'the last run changed nothing', decide: 'no-effect' });
     expect(item!.sub).toBeUndefined();
   });
   // @req FR:reactor/sweep-driver/auto.idle.cause

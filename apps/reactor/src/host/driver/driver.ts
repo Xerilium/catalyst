@@ -1595,7 +1595,7 @@ export function createDriver(d: DriverDeps): Driver {
         // A run that changed nothing on a PR that still has blockers goes to the owner with the cause, never idle. @req FR:reactor/sweep-driver/auto.idle.cause
         // Only a blocker the owner can act on goes to the owner: a PR that waits on a reviewer or on checks stays in Waiting on others. @req FR:reactor/sweep-driver/auto.idle.cause
         if (why === NOOP_WHY && (r.detail?.waitingReview || !ownerActionable(r))) continue;
-        if (why === NOOP_WHY) { const key = `${r.repo}#${r.number}`; items.push({ key, kind: r.group ?? '', source: 'board', state: 'waiting', why, escalate: `The AI ran on ${prLabel(key, d.values()['queue.names'])} and changed nothing, and the PR still has open blockers. Reply with a comment that says what to do, or handle the blockers yourself.` }); continue; }
+        if (why === NOOP_WHY) { const key = `${r.repo}#${r.number}`; const last = d.registry.list().filter((x) => x.key.toLowerCase() === key.toLowerCase() && x.status !== 'running').at(-1); items.push({ key, kind: r.group ?? '', source: 'board', state: 'waiting', why, decide: 'no-effect', label: prLabel(key, d.values()['queue.names']), tried: last ? `The last run of the AI on this PR ended ${last.status === 'done' ? 'with no change to the PR' : `as ${last.status}${last.error ? `: ${clip(last.error)}` : ''}`} (${last.when ?? last.startedAt}).` : 'The AI has not changed the PR since it was last read.', escalate: 'no-effect' }); continue; }
         // A PR with no change since its last run waits for CI, a review, or a merge: it is no work, so it stays in its own group and out of Queued for AI. @req FR:reactor/sweep-driver/queue.totals.idle
         if (why.startsWith('no change')) continue;
         // The next look of Auto-sweep acts on it: a review or an update by its action. @req FR:reactor/sweep-driver/queued.subs
@@ -2289,7 +2289,7 @@ export function createDriver(d: DriverDeps): Driver {
     clearFailed: () => d.registry.clearFailed(),
     snapshot() { return logQueue(); },
     /** The work Reactor does or will do, by PR, for Queued for AI. @req FR:reactor/sweep-driver/queued.subs */
-    work() { return queueNow().items.filter((i) => i.sub || i.escalate).map((i) => ({ key: i.key, ...(i.sub ? { sub: i.sub } : {}), kind: i.kind, ...(i.why ? { why: i.why } : {}), ...(i.rank ? { rank: i.rank } : {}), ...(i.origin ? { origin: i.origin } : {}), ...(i.autopilot ? { autopilot: true, approved: !!i.approved } : {}), ...(i.escalate ? { escalate: i.escalate } : {}) })); },
+    work() { return queueNow().items.filter((i) => i.sub || i.escalate).map((i) => ({ key: i.key, ...(i.sub ? { sub: i.sub } : {}), kind: i.kind, ...(i.why ? { why: i.why } : {}), ...(i.rank ? { rank: i.rank } : {}), ...(i.origin ? { origin: i.origin } : {}), ...(i.autopilot ? { autopilot: true, approved: !!i.approved } : {}), ...(i.escalate ? { escalate: i.escalate } : {}), ...(i.decide ? { decide: i.decide, label: i.label!, ...(i.tried ? { tried: i.tried } : {}) } : {}) })); },
     async desktop(runId) {
       if (!d.desktop) return { ok: false, status: 409, message: 'Claude Desktop cannot be opened from here.' };
       const r = await d.desktop.open(d.registry.list().find((x) => x.id === runId));

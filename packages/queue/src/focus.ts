@@ -41,9 +41,10 @@ const questionsOf = (r: QueueRow) => r.detail?.question?.questions ?? [];
 /** @req FR:reactor/focus/order.score.effort */
 export function effortOf(r: QueueRow): number {
   const qs = questionsOf(r);
-  if (!qs.length) return r.minutes;
-  const recommended = qs.every((q) => q.options?.some((o) => o.recommended));
-  return recommended ? 1 : qs.length;
+  const base = qs.length ? (qs.every((q) => q.options?.some((o) => o.recommended)) ? 1 : qs.length) : r.minutes;
+  // Threads and files add time: one minute for two threads, one for each 25 files. Always a whole minute, and at least one.
+  const extra = (r.detail?.blockers?.threads?.count ?? 0) / 2 + (r.detail?.files ?? 0) / 25;
+  return Math.max(1, Math.round(base + extra));
 }
 
 const quickOf = (r: QueueRow): boolean => {

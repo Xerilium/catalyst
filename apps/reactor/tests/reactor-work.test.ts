@@ -110,10 +110,25 @@ describe('an escalated or parked PR is a structured question', () => {
     const out = withReactorWork(l, [{ key: 'o/r#2', escalate: 'The AI stopped. Should it try a different way?' }, { key: 'o/r#3', escalate: 'Pick one. A) rebase B) merge; I recommend A because it is clean. Which one?' }]);
     const a = out.rows.find((r) => r.number === 2)!.detail!.question!;
     expect(a.action).toBe('comment');
-    expect(a.questions[0]!.options.map((o) => o.label)).toEqual(['Reply to the AI', 'Leave it as it is']);
+    expect(a.questions[0]!.options.map((o) => o.label)).toEqual(['Reply to the AI', 'I will handle it myself']);
     const b = out.rows.find((r) => r.number === 3)!.detail!.question!;
     expect(b.action).toBe('comment');
     expect(b.questions[0]!.options).toHaveLength(2);
     expect(b.questions[0]!.options[0]!.recommended).toBe(true);
+  });
+});
+
+// @req FR:reactor/decisions/structured.actions.noeffect
+describe('a run that changed nothing', () => {
+  it('becomes a decision that names the blockers, keeps the deep context apart, and never offers to leave it', () => {
+    const r = { url: 'u', repo: 'o/r', number: 5, title: 'T', action: 'sweep', reason: '', minutes: 1, collection: 'c', group: 'sweep', detail: { subject: 'T', blockers: { threads: { count: 3, author: 'rev' }, checks: [{ name: 'build', state: 'fail' }] } } } as never;
+    const out = withReactorWork({ v: 1, at: 'x', user: 'u', rows: [r], stalled: 0, hidden: 0 } as never, [{ key: 'o/r#5', decide: 'no-effect', label: 'Docs 5', tried: 'The AI replied to 3 threads.' }]);
+    const row = out.rows[0]!;
+    expect(row.group).toBe('decision');
+    const q = row.detail!.question!.questions[0]!;
+    expect(q.question).toMatch(/Docs 5 is still blocked: 3 open threads/);
+    expect(q.context).toMatch(/build/);
+    expect(row.detail!.moreContext).toBe('The AI replied to 3 threads.');
+    expect(q.options.map((o) => o.label.toLowerCase()).join()).not.toMatch(/leave it|do nothing/);
   });
 });

@@ -72,9 +72,9 @@ describe('action sets', () => {
     expect(s.action).toBe('assist');
     const q = s.questions[0]!;
     expect(q.question).toBe('Fix the Catalyst build in FH');
-    expect(q.options.map((o) => o.label)).toEqual(['Fix the build', 'Leave it as it is']);
+    expect(q.options.map((o) => o.label)).toEqual(['Fix the build', 'Give the AI an instruction']);
     expect(q.options[0]).toMatchObject({ recommended: true, consequence: 'An AI session fixes the build.' });
-    expect(q.allowOther).toBe(false);
+    expect(q.allowOther).toBe(true);
     expect(actionSet('o/r#7', { action: 'assist', ask: 'Fix the Catalyst build in FH', doLabel: 'x', doConsequence: 'y' }).id).toBe(s.id);
   });
   // @req FR:reactor/decisions/structured.actions.reply
@@ -82,7 +82,7 @@ describe('action sets', () => {
     const { replySet } = await import('../src/question');
     const s = replySet('o/r#7', 'Should it try a different way?');
     expect(s.action).toBe('comment');
-    expect(s.questions[0]!.options.map((o) => o.label)).toEqual(['Reply to the AI', 'Leave it as it is']);
+    expect(s.questions[0]!.options.map((o) => o.label)).toEqual(['Reply to the AI', 'I will handle it myself']);
     expect(s.questions[0]!.allowOther).toBe(true);
   });
   it('posts the answer comment in plain words', async () => {

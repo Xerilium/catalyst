@@ -132,7 +132,7 @@ export interface PrSavedComment { key: string; text: string; at: string }
 /** The saved actions and comments of every PR. */
 export interface SavedActions { actions: PrAction[]; comments: PrSavedComment[]; /** Intents the host works on or failed lately, so a reloaded page shows the rows as pending. @req FR:reactor/actions/intent.pending */ pending?: { id: string; key: string; kind: string; op?: 'add' | 'remove'; replaces?: FlagKind; at: string; status: 'pending' | 'running' | 'done' | 'failed'; error?: string }[] }
 /** What a Focus walkthrough covers when it is not the whole selection. @req FR:reactor/focus/$focus-state */
-export interface FocusScope { group?: GroupId; parent?: string; keys?: string[]; /** Every repo, whatever the filter. @req FR:reactor/focus/enter.button.menu */ all?: boolean }
+export interface FocusScope { group?: GroupId; parent?: string; keys?: string[]; /** Every repo, whatever the filter. @req FR:reactor/focus/enter.button.menu */ all?: boolean; /** A narrower or wider set than the view: without pinned PRs, the selected collections in every repo, or only their latest. @req FR:reactor/focus/enter.button.menu */ variant?: 'nopins' | 'collections' | 'latest' }
 /** The walkthrough the owner left or stopped, kept with the page state. @req FR:reactor/focus/$focus-state */
 export interface FocusSaved {
   on: boolean; scope?: FocusScope; mode: 'all' | 'quick' | 'box'; boxMinutes?: number; current?: string;
@@ -315,6 +315,12 @@ export interface RowDetail {
   liveTest?: { steps: string[]; summary?: string; done?: boolean };
   /** The one importance label the PR has, the highest when it has several. @req FR:reactor/queue/rows.fields.importance */
   importance?: 'blocker' | 'priority' | 'stretch';
+  /** The actions that are valid for this PR; the page shows no other. @req FR:reactor/queue/valid.actions */
+  validActions?: ActionKind[];
+  /** One plain phrase of what to do next. @req FR:reactor/focus/rec.phrase */
+  doNext?: string;
+  /** Deep context of a decision, for the collapsed More context block. @req FR:reactor/decisions/context.more */
+  moreContext?: string;
   /** True when the signed-in user wrote the PR. @req FR:reactor/queue/rows.fields.mine */
   mine?: boolean;
   /** Another person's turn: the login of the assignee, set only when it is not the owner. @req FR:reactor/queue/rows.assignee */

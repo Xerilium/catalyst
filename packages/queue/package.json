@@ -46,6 +46,7 @@
     "./settings": "./src/settings.ts",
     "./followups": "./src/followups.ts",
     "./question": "./src/question.ts",
-    "./focus": "./src/focus.ts"
+    "./focus": "./src/focus.ts",
+    "./valid": "./src/valid.ts"
   }
 }

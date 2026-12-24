@@ -26,7 +26,20 @@
         "draftReview": true,
         "head": "abc1234def",
         "talk": 1,
-        "latest": true
+        "latest": true,
+        "validActions": [
+          "snooze",
+          "pin",
+          "refresh",
+          "assist",
+          "sweep",
+          "approve",
+          "request-changes",
+          "review",
+          "autopilot",
+          "done"
+        ],
+        "doNext": "Finish and publish the review"
       }
     },
     {
@@ -50,7 +63,20 @@
         "ci": "passing",
         "head": "abc1234def",
         "talk": 1,
-        "latest": true
+        "latest": true,
+        "validActions": [
+          "snooze",
+          "pin",
+          "refresh",
+          "assist",
+          "sweep",
+          "approve",
+          "request-changes",
+          "review",
+          "autopilot",
+          "done"
+        ],
+        "doNext": "Review and add Autopilot"
       }
     },
     {
@@ -78,7 +104,17 @@
         "talk": 2,
         "proposal": "Which license do we ship?",
         "mine": true,
-        "latest": true
+        "latest": true,
+        "validActions": [
+          "snooze",
+          "pin",
+          "refresh",
+          "assist",
+          "sweep",
+          "autopilot",
+          "ready"
+        ],
+        "doNext": "Answer the question"
       }
     },
     {
@@ -117,7 +153,17 @@
         "talk": 2,
         "proposal": "Sign-off: Hold until I ack the new limits",
         "mine": true,
-        "latest": true
+        "latest": true,
+        "validActions": [
+          "snooze",
+          "pin",
+          "refresh",
+          "assist",
+          "sweep",
+          "autopilot",
+          "done"
+        ],
+        "doNext": "Answer the question"
       }
     },
     {
@@ -146,7 +192,17 @@
           "done": false
         },
         "mine": true,
-        "latest": true
+        "latest": true,
+        "validActions": [
+          "snooze",
+          "pin",
+          "refresh",
+          "assist",
+          "sweep",
+          "autopilot",
+          "done"
+        ],
+        "doNext": "Test it live"
       }
     },
     {
@@ -176,7 +232,17 @@
         "head": "abc1234def",
         "talk": 1,
         "mine": true,
-        "latest": true
+        "latest": true,
+        "validActions": [
+          "snooze",
+          "pin",
+          "refresh",
+          "assist",
+          "sweep",
+          "autopilot",
+          "done"
+        ],
+        "doNext": "Add Autopilot"
       }
     },
     {
@@ -201,7 +267,17 @@
         "head": "abc1234def",
         "talk": 0,
         "mine": true,
-        "latest": true
+        "latest": true,
+        "validActions": [
+          "snooze",
+          "pin",
+          "refresh",
+          "assist",
+          "sweep",
+          "autopilot",
+          "done"
+        ],
+        "doNext": "Add Autopilot"
       }
     },
     {
@@ -226,7 +302,17 @@
         "head": "abc1234def",
         "talk": 1,
         "mine": true,
-        "latest": true
+        "latest": true,
+        "validActions": [
+          "snooze",
+          "pin",
+          "refresh",
+          "assist",
+          "sweep",
+          "autopilot",
+          "done"
+        ],
+        "doNext": "Add Autopilot"
       }
     },
     {
@@ -256,7 +342,17 @@
         "head": "abc1234def",
         "talk": 1,
         "mine": true,
-        "latest": true
+        "latest": true,
+        "validActions": [
+          "snooze",
+          "pin",
+          "refresh",
+          "assist",
+          "sweep",
+          "autopilot",
+          "ready"
+        ],
+        "doNext": "Take it out of draft and add Autopilot"
       }
     },
     {
@@ -290,7 +386,17 @@
         "head": "abc1234def",
         "talk": 1,
         "mine": true,
-        "latest": true
+        "latest": true,
+        "validActions": [
+          "snooze",
+          "pin",
+          "refresh",
+          "assist",
+          "sweep",
+          "autopilot",
+          "ready"
+        ],
+        "doNext": "Take it out of draft and add Autopilot"
       }
     },
     {
@@ -320,7 +426,16 @@
         "applied": [
           "autopilot"
         ],
-        "latest": true
+        "latest": true,
+        "validActions": [
+          "snooze",
+          "pin",
+          "refresh",
+          "assist",
+          "sweep",
+          "done"
+        ],
+        "doNext": "Check what the AI did"
       }
     }
   ],
