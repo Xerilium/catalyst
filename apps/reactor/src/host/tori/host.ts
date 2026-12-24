@@ -5,6 +5,7 @@
  * @req FR:reactor/tori/run.status
  * @req FR:reactor/tori/heal.digest
  */
+import { BodyError, readJsonObject } from '../http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Driver } from '../driver/driver';
 import { CATALYST_REPO, fileIssue } from '../chat/issue';
@@ -95,22 +96,20 @@ export function createToriHost(d: ToriHostDeps): { tori: Tori; routes: { handle(
       if (path === '/api/tori/healing' && method === 'GET') { send(res, 200, { healing: tori.healing(), drafts: tori.drafts() }); return true; }
       // The Settings switch Let Tori fix problems. @req FR:reactor/tori/run.fix
       if (path === '/api/tori/fix' && method === 'POST') {
-        let s = ''; for await (const c of req) s += String(c);
-        let on: unknown; try { on = (JSON.parse(s || '{}') as { on?: unknown }).on; } catch { /* none */ }
+        const on = (await readJsonObject(req)).on;
         if (typeof on !== 'boolean') { send(res, 400, { message: 'Send on as true or false.' }); return true; }
         try { d.put?.({ 'tori.fix': on ? 'true' : 'false' }); } catch (e) { send(res, 409, { message: e instanceof Error ? e.message : 'Could not save that.' }); return true; }
         send(res, 200, tori.status()); return true;
       }
       if ((path === '/api/tori/offer' || path === '/api/tori/start-auto') && method === 'POST') {
-        let s = ''; for await (const c of req) s += String(c);
+        const b = path === '/api/tori/start-auto' ? {} : await readJsonObject(req);
         if (path === '/api/tori/start-auto') { tori.startAuto(); send(res, 200, { ok: true }); return true; }
-        let a = ''; try { a = String((JSON.parse(s || '{}') as { answer?: unknown }).answer ?? ''); } catch { /* none */ }
+        const a = String(b.answer ?? '');
         if (a !== 'on' && a !== 'not-now') { send(res, 400, { message: 'Answer on or not-now.' }); return true; }
         tori.answerOffer(a); send(res, 200, { ok: true }); return true;
       }
       if (path === '/api/tori/issue' && method === 'POST') {
-        let s = ''; for await (const c of req) s += String(c);
-        let id = ''; try { id = String((JSON.parse(s || '{}') as { id?: unknown }).id ?? ''); } catch { /* none */ }
+        const id = String((await readJsonObject(req)).id ?? '');
         const ok = await tori.confirmDraft(id);
         send(res, ok ? 200 : 404, ok ? { ok } : { message: 'No such draft, or it is filed.' }); return true;
       }
@@ -119,6 +118,6 @@ export function createToriHost(d: ToriHostDeps): { tori: Tori; routes: { handle(
   };
   // A save that fails answers a plain sentence; it never ends the host.
   const inner = routes.handle.bind(routes);
-  routes.handle = async (req, res, path) => { try { return await inner(req, res, path); } catch (e) { if (!res.headersSent) send(res, 409, { message: e instanceof Error ? e.message : 'Could not save that.' }); return true; } };
+  routes.handle = async (req, res, path) => { try { return await inner(req, res, path); } catch (e) { if (e instanceof BodyError) throw e; if (!res.headersSent) send(res, 409, { message: e instanceof Error ? e.message : 'Could not save that.' }); return true; } };
   return { tori, routes, stop: () => { d.driver.onPass(() => undefined); } };
 }

@@ -3,6 +3,7 @@
  * @req FR:reactor/chat/open.@http
  * @req NFR:reactor/chat/local
  */
+import { readJsonObject } from '../http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { ChatApi } from './chat';
 
@@ -15,12 +16,7 @@ const json = (res: ServerResponse, status: number, body: unknown) => {
 const no = (res: ServerResponse) => json(res, 405, { message: 'Method not allowed.' });
 /** A message with an image can be large. */
 const MAX_BODY = 10_000_000;
-const body = (req: IncomingMessage): Promise<Record<string, unknown>> => new Promise((ok) => {
-  let s = '';
-  req.on('data', (c: Buffer) => { s += c.toString('utf8'); if (s.length > MAX_BODY) { req.destroy(); ok({}); } });
-  req.on('end', () => { try { const x: unknown = JSON.parse(s || '{}'); ok(x && typeof x === 'object' && !Array.isArray(x) ? x as Record<string, unknown> : {}); } catch { ok({}); } });
-  req.on('error', () => ok({}));
-});
+const body = (req: IncomingMessage): Promise<Record<string, unknown>> => readJsonObject(req, MAX_BODY);
 const REPO = /^[\w.-]+\/[\w.-]+$/;
 
 export function createChatRoutes(chat: ChatApi): ChatRoutes {

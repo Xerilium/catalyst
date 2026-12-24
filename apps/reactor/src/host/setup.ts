@@ -2,6 +2,7 @@
  * First-run setup: find what is missing, install a tool from its official channel on one click, and start each sign-in in a terminal.
  * Reactor never reads a sign-in. It reads only the status command of each tool.
  */
+import { BodyError, readJsonObject } from './http';
 import { readFileSync } from 'node:fs';
 import { writeTextAtomic, readJsonFile } from './atomic';
 import { dirname } from 'node:path';
@@ -445,12 +446,7 @@ export function createSetup(deps: SetupDeps): SetupApi {
 }
 
 const json = (res: ServerResponse, status: number, body: unknown) => { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(body)); };
-const readBody = (req: IncomingMessage): Promise<Record<string, unknown>> => new Promise((ok) => {
-  let s = '';
-  req.on('data', (c: Buffer) => { s += c.toString('utf8'); if (s.length > 10_000) req.destroy(); });
-  req.on('end', () => { try { const j = JSON.parse(s || '{}') as unknown; ok(j && typeof j === 'object' ? j as Record<string, unknown> : {}); } catch { ok({}); } });
-  req.on('error', () => ok({}));
-});
+const readBody = (req: IncomingMessage): Promise<Record<string, unknown>> => readJsonObject(req);
 
 /**
  * @req FR:reactor/setup/first.@http
@@ -488,7 +484,8 @@ export function createSetupRoutes(setup: SetupApi): DriverRoutes {
           default: json(res, 404, { message: 'Not found.' }); return true;
         }
       } catch (e) {
-        if (e instanceof SetupError) json(res, e.status, { message: e.message });
+        if (e instanceof BodyError) json(res, e.status, { message: e.message });
+        else if (e instanceof SetupError) json(res, e.status, { message: e.message });
         else json(res, 502, { message: e instanceof Error ? e.message : 'That failed.' });
         return true;
       }

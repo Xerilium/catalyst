@@ -1,6 +1,7 @@
 /**
  * The host routes. A route writes to GitHub only for an owner action (an approval or a label), through one module, and no response carries a credential.
  */
+import { BodyError, readJsonBody, sendJson } from './http';
 import { handleFocus } from './focus-routes';
 import { ackStore } from './acks';
 import { createHash } from 'node:crypto';
@@ -53,20 +54,9 @@ export interface Extras {
 /** The longest wait for the read of an installed PR before the answer. @req FR:reactor/app/host.install.refresh */
 const REFRESH_WAIT_MS = 30_000;
 
-/** The most bytes of JSON a route reads. */
-const MAX_BODY = 64 * 1024;
-
 /** The JSON body, or an error with a status when it is too big or not JSON. */
 async function readBody(req: IncomingMessage): Promise<unknown> {
-  const parts: Buffer[] = [];
-  let size = 0;
-  for await (const c of req) {
-    size += (c as Buffer).length;
-    if (size > MAX_BODY) throw new ActionError(413, 'That is too big.');
-    parts.push(c as Buffer);
-  }
-  if (!size) return undefined;
-  try { return JSON.parse(Buffer.concat(parts).toString('utf8')); } catch { throw new ActionError(400, 'That is not JSON.'); }
+  try { return await readJsonBody(req); } catch (e) { if (e instanceof BodyError) throw new ActionError(e.status, e.message); throw e; }
 }
 
 /** `owner/repo#n` from the three path parts, or undefined. */
@@ -80,10 +70,7 @@ function prKey(parts: string[]): string | undefined {
   } catch { return undefined; }
 }
 
-const json = (res: ServerResponse, status: number, body: unknown) => {
-  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
-  res.end(JSON.stringify(body));
-};
+const json = sendJson;
 
 /**
  * True when Host (and Origin, if sent) name the host's own address. Stops DNS rebinding and cross-site reads.
@@ -138,10 +125,13 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, store
   if (!sameOrigin(req, own)) { json(res, 403, { message: 'Forbidden.' }); return true; }
   const method = req.method ?? 'GET';
   // The Focus routes sit behind the same check. @req FR:reactor/focus/agent.private
-  if (path.startsWith('/api/focus') && await handleFocus(req, res, path)) return true;
-  // The driver routes sit behind the origin check above. @req FR:reactor/sweep-driver/registry.private
-  if (extras.setup && path.startsWith('/api/setup') && await extras.setup.handle(req, res, path)) return true;
-  if (extras.driver && (path.startsWith('/api/driver') || path.startsWith('/api/decisions') || path.startsWith('/api/runs') || path.startsWith('/api/cloud') || path.startsWith('/api/chat') || path.startsWith('/api/tori')) && await extras.driver.handle(req, res, path)) return true;
+  // A body that is too big or not JSON is a 413 or a 400, never an empty write. @req FR:reactor/queue-feed/private.write
+  try {
+    if (path.startsWith('/api/focus') && await handleFocus(req, res, path)) return true;
+    // The driver routes sit behind the origin check above. @req FR:reactor/sweep-driver/registry.private
+    if (extras.setup && path.startsWith('/api/setup') && await extras.setup.handle(req, res, path)) return true;
+    if (extras.driver && (path.startsWith('/api/driver') || path.startsWith('/api/decisions') || path.startsWith('/api/runs') || path.startsWith('/api/cloud') || path.startsWith('/api/chat') || path.startsWith('/api/tori')) && await extras.driver.handle(req, res, path)) return true;
+  } catch (e) { if (e instanceof BodyError) { json(res, e.status, { message: e.message }); return true; } throw e; }
 
   if (path === '/api/queue') {
     if (method !== 'GET') { json(res, 405, { message: 'Method not allowed.' }); return true; }

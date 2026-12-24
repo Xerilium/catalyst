@@ -3,6 +3,7 @@
  * @req FR:reactor/followups/list
  * @req FR:reactor/followups/own
  */
+import { readJsonObject } from './http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { DriverRoutes } from './driver/routes';
 import type { Followups } from './followups';
@@ -11,12 +12,7 @@ const json = (res: ServerResponse, status: number, body: unknown) => {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
   res.end(JSON.stringify(body));
 };
-const body = (req: IncomingMessage): Promise<Record<string, unknown>> => new Promise((ok) => {
-  let s = '';
-  req.on('data', (c: Buffer) => { s += c.toString('utf8'); if (s.length > 64_000) req.destroy(); });
-  req.on('end', () => { try { const x: unknown = JSON.parse(s || '{}'); ok(x && typeof x === 'object' && !Array.isArray(x) ? x as Record<string, unknown> : {}); } catch { ok({}); } });
-  req.on('error', () => ok({}));
-});
+const body = (req: IncomingMessage): Promise<Record<string, unknown>> => readJsonObject(req);
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 
 /** Reactor's own prefix, so no route takes a path from a page. */

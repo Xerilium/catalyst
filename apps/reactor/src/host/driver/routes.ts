@@ -1,6 +1,7 @@
 /**
  * The driver routes. The host handler checks the origin before it calls them, and no answer carries a token or a prompt.
  */
+import { readJsonObject } from '../http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { whenOf, type Driver } from './driver';
 import type { Preflight } from './preflight';
@@ -21,12 +22,7 @@ const json = (res: ServerResponse, status: number, body: unknown) => {
 const no = (res: ServerResponse) => json(res, 405, { message: 'Method not allowed.' });
 
 /** A small JSON body; an empty or bad one is `{}`. */
-const body = (req: IncomingMessage): Promise<Record<string, unknown>> => new Promise((ok) => {
-  let s = '';
-  req.on('data', (c: Buffer) => { s += c.toString('utf8'); if (s.length > 10_000) req.destroy(); });
-  req.on('end', () => { try { const x: unknown = JSON.parse(s || '{}'); ok(x && typeof x === 'object' && !Array.isArray(x) ? x as Record<string, unknown> : {}); } catch { ok({}); } });
-  req.on('error', () => ok({}));
-});
+const body = (req: IncomingMessage): Promise<Record<string, unknown>> => readJsonObject(req);
 
 /** The settings the routes read and save, for a place choice of a setup prompt. @req FR:reactor/sweep-driver/cloud.hold.choices */
 export interface RouteSettings { values(): Record<string, string>; put(patch: Record<string, string>): void }
@@ -105,7 +101,7 @@ export function createDriverRoutes(driver: Driver, preflight?: () => Promise<Pre
       }
       if (path === '/api/driver/drain') {
         if (method !== 'POST') { no(res); return true; }
-        const b = await body(req).catch(() => undefined) as { on?: unknown } | undefined;
+        const b = await body(req) as { on?: unknown };
         // Cancel of the wait also ends the wait of the shell, so the app does not quit later.
         if (b?.on === false) driver.quitAction('cancel');
         driver.drain(b?.on !== false);
@@ -114,7 +110,7 @@ export function createDriverRoutes(driver: Driver, preflight?: () => Promise<Pre
       }
       if (path === '/api/driver/quit') {
         if (method !== 'POST') { no(res); return true; }
-        const b = await body(req).catch(() => undefined) as { action?: unknown } | undefined;
+        const b = await body(req) as { action?: unknown };
         if (b?.action !== 'now' && b?.action !== 'cancel' && b?.action !== 'snooze') { json(res, 400, { error: 'Say what to do: now, cancel, or snooze.' }); return true; }
         const ok = driver.quitAction(b.action);
         json(res, ok ? 200 : 409, { message: ok ? (b.action === 'now' ? 'Reactor quits now.' : b.action === 'cancel' ? 'Reactor stays open.' : 'Reactor waits one more minute.') : 'No quit waits.', ...driver.view() });

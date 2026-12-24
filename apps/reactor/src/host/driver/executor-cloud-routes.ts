@@ -2,6 +2,7 @@
  * The cloud routes: the state of the cloud, a cloud check of a repo on request, and a read for a late result.
  * The host handler checks the origin before it calls them.
  */
+import { readJsonObject } from '../http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { CloudExecutor } from './executor-cloud';
 import type { CloudSetup } from './executor-cloud-setup';
@@ -17,12 +18,7 @@ const json = (res: ServerResponse, status: number, body: unknown) => {
   res.end(JSON.stringify(body));
 };
 
-const body = (req: IncomingMessage): Promise<unknown> => new Promise((ok) => {
-  let s = '';
-  req.on('data', (c: Buffer) => { s += c.toString('utf8'); if (s.length > 10_000) req.destroy(); });
-  req.on('end', () => { try { ok(JSON.parse(s || '{}')); } catch { ok({}); } });
-  req.on('error', () => ok({}));
-});
+const body = (req: IncomingMessage): Promise<Record<string, unknown>> => readJsonObject(req);
 
 const REPO = /^[\w.-]+\/[\w.-]+$/;
 

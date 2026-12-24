@@ -5,6 +5,7 @@
  * @req FR:reactor/focus/agent.act
  * @req FR:reactor/focus/agent.private
  */
+import { readJsonBody } from './http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
 /** The commands of the page, none of which merges a PR. @req FR:reactor/focus/agent.act.kinds @req FR:reactor/focus/agent.act.nomerge */
@@ -26,12 +27,7 @@ const json = (res: ServerResponse, status: number, body: unknown) => {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
   res.end(JSON.stringify(body));
 };
-const read = (req: IncomingMessage): Promise<unknown> => new Promise((ok) => {
-  let s = '';
-  req.on('data', (c: Buffer) => { s += c.toString('utf8'); if (s.length > 200_000) req.destroy(); });
-  req.on('end', () => { try { ok(JSON.parse(s || '{}')); } catch { ok(undefined); } });
-  req.on('error', () => ok(undefined));
-});
+const read = (req: IncomingMessage): Promise<unknown> => readJsonBody(req).then((x) => x ?? {});
 const obj = (v: unknown): Record<string, unknown> | undefined => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : undefined);
 
 /** Answers a `/api/focus` request; false for any other path. The caller checks the origin first. */
