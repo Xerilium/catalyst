@@ -40,7 +40,7 @@ describe('the suggested tasks notice', () => {
     await user.click(within(list).getByRole('button', { name: 'Review in Focus' }));
     const card = await screen.findByRole('article');
     expect(card).toHaveTextContent(/Fix the cache|Add a retry/);
-    expect(document.querySelector('.rx-fo-prog')?.textContent ?? '').toMatch(/1.*2/);
+    expect(screen.getByTestId('focus-progress')).toHaveTextContent(/1 of 2/);
   });
   // @req FR:reactor/followups/list.notice.list
   it('opens the Suggested tasks sub-group of Needs decision from Open list', async () => {

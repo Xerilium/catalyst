@@ -5,7 +5,7 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, use
 import { FLAG_KINDS, GROUP_TREE, QUEUED_SUBS, parentOf, type ActionKind, type FocusScope, type ParentId, type ActResult, type FlagKind, type GroupId, type Banner, type PageState, type QueueList, type QueueRow } from '@xerilium/catalyst-queue/schema';
 import { ArrowClockwise16Regular, Button, ErrorBoundary, ErrorCircle24Regular, Link, ProgressBar, TaskListSquareLtr24Regular, ThemeRegion, useTheme } from './genesis';
 import type { LoadStatus, QueueHost } from './host';
-import { DECISION_SUBS, decisionKind, subgroups, PULLS, applyMarks, groupRows, isOpen, layers, ownOpen, rowsShown, milestoneChips, needsMeCount, repoName, rowKey, setRepoNames, visible, counted, type Sel } from './board';
+import { LATEST, DECISION_SUBS, decisionKind, subgroups, PULLS, applyMarks, groupRows, isOpen, layers, ownOpen, rowsShown, milestoneChips, needsMeCount, repoName, rowKey, setRepoNames, visible, counted, type Sel } from './board';
 import { Banners } from './banner';
 import { pinTheme, subscribeTheme, themeSnapshot } from './theme';
 import { NoMatch } from './filters';
@@ -28,6 +28,7 @@ import { DecisionsProvider } from './decisionPanel';
 import { InterviewContext, type InterviewItem } from './interview';
 import { isNeedsMe } from '@xerilium/catalyst-queue/schema';
 import { FocusView } from './focus/FocusView';
+import type { FocusChrome } from './focus/chrome';
 import { focusQueue, resumeFocus, waitsOnOwner } from '@xerilium/catalyst-queue/focus';
 import { AI_KINDS, AiGateContext, ParkedContext, parkedMap, rowChoices, type AiGate, BoardColumn, BoardRow, GroupSection, hasDetails, isWipGroup, isWipStale, type Open, type SavedFor, type SelectProps } from './rows';
 import { usePane, type StripData } from './paneDock';
@@ -132,6 +133,19 @@ function QuitPin({ driver, host }: { driver: Driver | undefined; host: QueueHost
   useEffect(() => { set?.(next); return () => set?.(null); // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, set, !!host.quitDriver, !!host.drainDriver]);
   return null;
+}
+
+/** The commands of Focus, in the command bar: the time filter, and Start over. @req FR:reactor/focus/view.commands */
+function FocusCommands({ chrome }: { chrome: FocusChrome }) {
+  const one = chrome.filter.options.length <= 1;
+  return (
+    <>
+      <select className="rx-fo-mode" data-testid="focus-scope" aria-label={S.focusShowAll} disabled={one} value={chrome.filter.value} onChange={(e) => chrome.filter.pick(e.target.value)}>
+        {chrome.filter.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+      </select>
+      {chrome.startOver && <Button appearance="subtle" className="rx-cb" data-testid="focus-startover" onClick={chrome.startOver}>{S.focusStartOver}</Button>}
+    </>
+  );
 }
 
 function LimitBanner({ until }: { until: string }) {
@@ -424,7 +438,9 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   /** The rows Focus walks: the board selection with the Needs me lens off, then the group or PRs the owner picked. @req FR:reactor/focus/queue.scope */
   const focusRows = (f: NonNullable<typeof focus> | undefined) => {
     if (f?.all) return boardRows;
+    if (f?.variant === 'collections' || f?.variant === 'latest') { const r = visible(boardRows, { repos: [], milestones: sel.milestones, search: '', needs: false }); return f.variant === 'latest' ? r.filter((x) => x.detail?.latest) : r; }
     const base = visible(boardRows, { ...sel, needs: false });
+    if (f?.variant === 'nopins') return base.filter((r) => !r.detail?.pinned);
     if (f?.keys) return base.filter((r) => f.keys!.some((k) => keyOf(r).toLowerCase() === k.toLowerCase()));
     if (f?.group) return groupRows(base, false).find((g) => g.id === f.group)?.rows ?? [];
     if (f?.parent) return groupRows(base, false).filter((g) => GROUP_TREE[f.parent as ParentId]?.includes(g.id)).flatMap((g) => g.rows);
@@ -432,13 +448,38 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   };
   const focusCount = useMemo(() => focusQueue(focusRows(undefined), { now: now() }).length, [boardRows, ps.repos, ps.milestones, search]); // eslint-disable-line react-hooks/exhaustive-deps
   /** The Focus button counts the current filter; the menu also offers every repo. @req FR:reactor/focus/enter.button.menu */
-  const focusAll = useMemo(() => focusQueue(boardRows, { now: now() }).length, [boardRows]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [chrome, setChrome] = useState<FocusChrome | undefined>();
   const filterOn = (ps.repos ?? []).length > 0 || (ps.milestones ?? []).length > 0 || !!search.trim();
   const viewLine = (() => {
     const repos = (ps.repos ?? []).map(repoName);
     const parts = [repos.length === 0 ? S.focusEveryRepo : repos.length <= 2 ? repos.join(', ') : t('focusRepos', { n: repos.length }), ...((ps.milestones ?? []).length ? [(ps.milestones ?? []).join(', ')] : []), ...(search.trim() ? [`“${search.trim()}”`] : [])];
     return parts.join(' · ');
   })();
+  /** The menu items: each one stays only when its set differs from every item before it. @req FR:reactor/focus/enter.button.same */
+  const focusItems = useMemo(() => {
+    const keysOf = (f?: NonNullable<typeof focus>) => focusQueue(focusRows(f), { now: now() }).map((c) => c.key);
+    const seen = new Set<string>();
+    const out: { id: string; label: string; line: string; onPick: () => void; disabled?: boolean }[] = [];
+    const msSel = (ps.milestones ?? []).filter((m) => m !== LATEST);
+    const pinnedIn = focusRows(undefined).some((r) => r.detail?.pinned);
+    const msLine = (ps.milestones ?? []).join(', ');
+    const defs: { id: string; label: string; line: string; f?: NonNullable<typeof focus>; on: boolean }[] = [
+      { id: 'this-view', label: 'focusThisView', line: viewLine, on: true },
+      { id: 'no-pins', label: 'focusThisViewNoPins', line: viewLine, f: { variant: 'nopins' }, on: pinnedIn },
+      { id: 'collections', label: msSel.length === 1 ? 'focusCollection' : 'focusCollections', line: msLine, f: { variant: 'collections' }, on: msSel.length > 0 },
+      { id: 'latest', label: 'focusCollectionsLatest', line: msLine, f: { variant: 'latest' }, on: msSel.length > 0 },
+      { id: 'all', label: 'focusAllRepos', line: S.focusAllLine, f: { all: true }, on: filterOn },
+    ];
+    for (const d of defs) {
+      if (!d.on) continue;
+      const k = keysOf(d.f);
+      const sig = k.join('|');
+      if (seen.has(sig)) continue;
+      seen.add(sig);
+      out.push({ id: d.id, label: t(d.label as never, { n: k.length }), line: d.line, onPick: () => startFocus(d.f), disabled: k.length === 0 });
+    }
+    return out;
+  }, [boardRows, ps.repos, ps.milestones, search]); // eslint-disable-line react-hooks/exhaustive-deps
   const startFocus = (f: NonNullable<typeof focus> = {}) => { setFocus(f); };
   /** Leaves Focus and keeps the walkthrough for a return, with the focus on the row of the last card. @req FR:reactor/focus/enter.exit */
   const focusPane = useRef(false);
@@ -761,7 +802,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   /** The draft the owner sends in the chat, from the decision panel. @req FR:reactor/decisions/panel.discuss */
   const discuss = host.chat ? (key: string, draft: string) => { const r = all.find((x) => `${x.repo}#${x.number}`.toLowerCase() === key.toLowerCase()); if (r) { setChatDraft(draft); requestChat(r); } } : undefined;
   const frame = (body: ReactNode, top: ReactNode, side?: ReactNode) => <DecisionsProvider act={actSet} post={(p, b) => host.post ? host.post(p, b) : Promise.resolve({})} {...(discuss ? { discuss } : {})} onChange={() => void load()}><InterviewContext.Provider value={{ start: startInterview, has: (k) => boardRows.some((r) => keyOf(r).toLowerCase() === k.toLowerCase() && askOpen(r)) }}><FollowupsContext.Provider value={followups}><ReportContext.Provider value={report}>{pane.wrap(
-    <div className="rx-page" data-platform={platform}>
+    <div className="rx-page" data-platform={platform} data-focusing={focus ? '' : undefined}>
       <BoardColumn.Provider value={column}><AiGateContext.Provider value={aiGate}><ParkedContext.Provider value={parked}><div className="rx-bd">{body}</div></ParkedContext.Provider></AiGateContext.Provider></BoardColumn.Provider>
       {/* The prompt and Set up cloud open from the board too; Settings has its own Set up cloud. @req FR:reactor/sweep-driver/cloud.setup.prompt */}
       {hostUi.dialog}
@@ -791,12 +832,13 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const railState = { on: rail.fits ? rail.shown : rail.over, toggle: rail.toggle, narrow: !rail.fits, inNav: toolsInRail };
   const capacity = openMonitoring && driver ? { driver, monitoringOn: monitoringOpen, onMonitoring: openMonitoring, onCloseMonitoring: closeMonitoring, onSweepSettings: openSettings ? () => { setSettingsSection('sweep'); if (!settingsOpen) openSettings(); } : undefined, onFocusPr: focusPr } : undefined;
   const bar = (extra: Partial<Parameters<typeof TopBar>[0]> = {}) => (
-    <TopBar title={list ? scopeName(tiles, sel, needsMe, milestoneChips(boardRows, sel)) : S.title} subtitle={list ? (loading ? undefined : shownText(shownCount, total)) : undefined}
+    <TopBar title={focus && list ? t('focusTitleOf', { view: focus.all ? S.focusAllScope : focus.group ? groupTitle(focus.group) : focus.parent ? groupTitle(focus.parent as ParentId) : scopeName(tiles, sel, needsMe, milestoneChips(boardRows, sel)) }) : list ? scopeName(tiles, sel, needsMe, milestoneChips(boardRows, sel)) : S.title} subtitle={list ? (loading ? undefined : shownText(shownCount, total)) : undefined}
       filtered={filtered} onClear={clearAll} search={settingsOpen ? settingsSearch : search} onSearch={settingsOpen ? setSettingsSearch : setSearch} searchRef={searchRef}
       searchLabel={settingsOpen ? S.settingsSearchLabel : S.searchLabel} searchPlaceholder={settingsOpen ? S.settingsSearch : S.search}
       menu={openMenu} back={settingsOpen ? closeSettings : monitoringOpen ? closeMonitoring : undefined} heading={monitoringOpen && !settingsOpen ? S.monTitle : undefined} noSearch={monitoringOpen && !settingsOpen} filters={list && list.rows.length > 0 && !railOn && rail.fits ? () => rail.toggle({}) : undefined}
       rail={list && list.rows.length > 0 ? railState : undefined}
-      focus={list && list.rows.length > 0 ? { count: focusCount, viewLine, ...(filterOn ? { all: { count: focusAll, line: S.focusAllLine } } : {}), onView: () => startFocus(), onAll: () => startFocus({ all: true }) } : undefined}
+      focus={list && list.rows.length > 0 ? { count: focusCount, on: !!focus, onLeave: chrome?.exit ?? (() => leaveFocus()), items: focusItems, onView: () => startFocus() } : undefined}
+      focusBar={focus && chrome ? { sub: chrome.m === 1 ? t('focusPos1', { n: chrome.n }) : t('focusPos', { n: chrome.n, m: chrome.m }), time: chrome.minutes > 0 ? t('focusTimeLeft', { m: chrome.minutes }) : '', keys: chrome.keys, exit: chrome.exit, commands: <FocusCommands chrome={chrome} /> } : undefined}
       refresh={list ? { onClick: () => void refresh(), onAll: driver?.view ? () => void driver.sweepNow() : undefined, busy: refreshing, tip: t('refreshTip', { age: ageText(ageMs), time: at }), note, panel: refreshPanel, stale: ageMs > STALE_MS ? t('staleAge', { age: ageText(ageMs) }) : undefined, age: t('staleAge', { age: ageText(ageMs) }) } : undefined}
       pane={host.pane ? { on: pane.isOpen, toggle: pane.toggle } : undefined} tray={toolsInRail ? undefined : <NotifyTray place="top" blocked={hostUi.blocked} />}
       tools={toolsInRail ? undefined : { sweep: capacity && <CapacityGauge place="top" driver={capacity.driver} rows={all} monitoringOn={capacity.monitoringOn} onMonitoring={capacity.onMonitoring} onCloseMonitoring={capacity.onCloseMonitoring} onSettings={openSettings} onSweepSettings={capacity.onSweepSettings} onFocusPr={capacity.onFocusPr} />, onChat: host.chat ? () => { setToriDraft(undefined); setToriOpen(true); } : undefined, onFeedback: host.createIssue ? () => setFeedback(true) : undefined, onSettings: openSettings ? (settingsOpen ? closeSettings : openSettings) : undefined, settingsOn: settingsOpen }} {...extra} />
@@ -887,7 +929,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       {state.list.limitedUntil && <LimitBanner until={state.list.limitedUntil} />}
       <QuitPin driver={driver} host={host} />
       <Banners banners={banners} open={open} />
-      {focus ? <FocusView key={JSON.stringify(focus)} {...(host.chat ? { renderAgent: (row: QueueRow) => <AgentTalk host={host.chat} repo={row.repo} prNumber={row.number} onOpen={() => requestChat(row)} /> } : {})} rows={focusRows(focus)} now={now()} {...(focus.all ? { scope: S.focusAllScope } : focus.group ? { scope: groupTitle(focus.group) } : focus.parent ? { scope: groupTitle(focus.parent as ParentId) } : focus.keys ? { scope: t('focusKeys', { n: focus.keys.length }) } : {})} {...(Object.keys(focus).length ? { scopeOf: focus } : {})} {...(resumeFocus(ps.focus, focus, now()) ? { saved: resumeFocus(ps.focus, focus, now()) } : {})} mode={ps.focus?.mode} boxMinutes={ps.focus?.boxMinutes} onSave={(k) => patch({ focus: k })} item={itemOf} open={open} act={(row, kind) => (isFollowupRow(row) ? undefined : act(row, kind))} onShow={(r) => { if (!r?.url || !host.pane) return; if (!focusPane.current) { focusPane.current = true; pane.openUrl(r.url); } else if (pane.isOpen) host.open(r.url); }} agent={host.focus} onExit={leaveFocus} onClearScope={() => setFocus({})} onRestate={host.setComment ? (r) => { setComment(rowKey(r), S.restateComment, r); void act(r, 'assist'); } : undefined} />
+      {focus ? <FocusView key={JSON.stringify(focus)} {...(host.chat ? { renderAgent: (row: QueueRow) => <AgentTalk host={host.chat} repo={row.repo} prNumber={row.number} onOpen={() => requestChat(row)} /> } : {})} rows={focusRows(focus)} now={now()} {...(focus.all ? { scope: S.focusAllScope } : focus.group ? { scope: groupTitle(focus.group) } : focus.parent ? { scope: groupTitle(focus.parent as ParentId) } : focus.keys ? { scope: t('focusKeys', { n: focus.keys.length }) } : {})} {...(Object.keys(focus).length ? { scopeOf: focus } : {})} {...(resumeFocus(ps.focus, focus, now()) ? { saved: resumeFocus(ps.focus, focus, now()) } : {})} mode={ps.focus?.mode} boxMinutes={ps.focus?.boxMinutes} onSave={(k) => patch({ focus: k })} item={itemOf} open={open} act={(row, kind) => (isFollowupRow(row) ? undefined : act(row, kind))} onShow={(r) => { if (!r?.url || !host.pane) return; if (!focusPane.current) { focusPane.current = true; pane.openUrl(r.url); } else if (pane.isOpen) host.open(r.url); }} agent={host.focus} onChrome={setChrome} onExit={leaveFocus} onClearScope={() => setFocus({})} onRestate={host.setComment ? (r) => { setComment(rowKey(r), S.restateComment, r); void act(r, 'assist'); } : undefined} />
       : all.length === 0 ? <><EmptyNote first={first} onRefresh={() => void refresh()} onSettings={openSettings} /><OwnNote status={status} onSettings={openSettings} /></> : (
         <>
           <div className="rx-groups">

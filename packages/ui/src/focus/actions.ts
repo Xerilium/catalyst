@@ -5,6 +5,8 @@
  * @req FR:reactor/focus/card.nomerge
  */
 import type { ActionKind, QueueRow } from '@xerilium/catalyst-queue/schema';
+import { extraOf } from './extra';
+import { S } from '../strings';
 
 /** What a button of a card does: a board action, the interview, or the PR in the pane. */
 export type CardAction = { id: string; label: string; kind?: ActionKind; run: 'act' | 'answer' | 'review' };
@@ -16,14 +18,22 @@ const REVIEW: CardAction = { id: 'review', label: 'Review', run: 'review' };
 /** The recommended action and up to 3 alternatives that apply to the PR. */
 export function cardActions(r: QueueRow, hasQuestion: boolean): { primary: CardAction; alternatives: CardAction[] } {
   const draft = !!r.detail?.draft;
-  const applies = (k: ActionKind) => !(r.detail?.applied ?? []).includes(k as never) && (!r.labelActions || ['approve', 'request-changes', 'done', 'hand-off'].includes(k) || r.labelActions.includes(k as never));
+  const valid = extraOf(r).validActions;
+  // The owner's own PR takes no review of the owner. @req FR:reactor/focus/layout.actions.valid
+  const mine = !!r.detail?.mine;
+  const applies = (k: ActionKind) => (valid ? valid.includes(k) : !(mine && (k === 'approve' || k === 'request-changes'))) && !(r.detail?.applied ?? []).includes(k as never) && (!r.labelActions || ['approve', 'request-changes', 'done', 'hand-off'].includes(k) || r.labelActions.includes(k as never));
   const primary: CardAction =
     hasQuestion || r.action === 'decide' ? ANSWER
-    : r.action === 'approve' || r.action === 'publish' ? A('approve', 'Approve')
+    : r.action === 'approve' || r.action === 'publish' ? (applies('approve') ? A('approve', 'Approve') : REVIEW)
     : r.action === 'validate' ? A('done', 'Mark live test done')
     : r.action === 'autopilot' ? (draft ? A('ready', 'Take out of draft') : A('autopilot', 'Autopilot'))
     : REVIEW;
   const pool: CardAction[] = [A('approve', 'Approve'), A('request-changes', 'Request changes'), A('autopilot', 'Autopilot'), A('ready', 'Take out of draft'), A('hand-off', 'Assign or hand off'), A('done', 'Done')]
     .filter((a) => a.id !== primary.id && applies(a.kind!) && (a.kind !== 'ready' || draft) && (a.kind !== 'autopilot' || !draft));
   return { primary, alternatives: pool.slice(0, 3) };
+}
+
+/** The action in plain words, as the heading of a card with no question. @req FR:reactor/focus/layout.question.plain */
+export function plainAction(a: CardAction): string {
+  return ({ approve: S.focusPlainApprove, autopilot: S.focusPlainAutopilot, done: S.focusPlainDone, ready: S.focusPlainReady, review: S.focusPlainReview } as Record<string, string>)[a.id] ?? a.label;
 }

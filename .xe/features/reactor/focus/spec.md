@@ -31,13 +31,19 @@ Project Maintainer needs to start a walkthrough in one step from anywhere on the
   - **FR:enter.@page.hide** (P1): Page MUST NOT reopen the pane after the owner hides it during Focus
   - **FR:enter.@page.load** (P1): Page MUST load the PR of the current card in the pane
     > - @req FR:reactor/board-page/keys.open
-- **FR:enter.button** (P1): Page MUST show a `Focus` split button with the card count of the current filter in the command bar
+- **FR:enter.button** (P1): Page MUST show `Focus (n)` with the card count of the current filter as the first command of the command bar
   > - @req FR:reactor/board-page/filter.counts.same
   - **FR:enter.button.scope** (P1): The primary part MUST start a walkthrough of the current filter
-  - **FR:enter.button.place** (P1): The button MUST sit next to `Refresh list`
-  - **FR:enter.button.menu** (P1): The menu MUST offer `Focus this view` and `Focus all repos`, each with its card count
+  - **FR:enter.button.place** (P1): The button MUST come before `Refresh list`
+  - **FR:enter.button.primary** (P1): The button MUST use the primary color
+  - **FR:enter.button.count** (P1): The count MUST sit inside the label, not in a separate chip
+  - **FR:enter.button.leave** (P1): The button MUST read `Leave focus` with a close icon while Focus is on
+  - **FR:enter.button.menu** (P1): The menu MUST offer `This view` and `All repos`, each with its card count and no `Focus` prefix
+  - **FR:enter.button.pinned** (P2): The menu MUST offer `This view, excluding pinned` only when the view holds pinned PRs
+  - **FR:enter.button.collection** (P2): The menu MUST offer `This collection` or `These collections`, by the count selected, only when the filter selects sub-collections
+  - **FR:enter.button.latest** (P2): The menu MUST offer `These collections, latest only` under the same condition
+  - **FR:enter.button.same** (P2): The menu MUST hide each item whose set equals the set of another item
   - **FR:enter.button.line** (P1): Each menu item MUST say in one short line what it covers
-  - **FR:enter.button.one** (P2): The menu MUST show one item when the view already covers every repo
   - **FR:enter.button.hidden** (P2): Page MUST disable the button and say `Nothing waits on you` in its tooltip while the queue is empty
 - **FR:enter.nav** (P1): Page MUST show a `Focus` item in the navigation
   - **FR:enter.nav.on** (P1): The item MUST select while Focus is on
@@ -64,7 +70,7 @@ Project Maintainer needs to start a walkthrough in one step from anywhere on the
   - **FR:enter.resume.stale** (P2): Page MUST continue at the next card when the saved card no longer waits on the owner
   - **FR:enter.resume.scope** (P2): Page MUST resume only a walkthrough of the same scope
   - **FR:enter.resume.expire** (P2): Page MUST drop a saved walkthrough after 12 hours with no activity
-  - **FR:enter.resume.reset** (P2): Page MUST offer `Start over` in the header of Focus
+  - **FR:enter.resume.reset** (P2): Page MUST offer `Start over` as a command of the command bar of Focus
   - **FR:enter.resume.clear** (P2): `Start over` MUST clear the skips, the snoozes, the pins, and the counts of the walkthrough
 
 ### FR:queue: Show only what waits on me
@@ -127,28 +133,57 @@ Project Maintainer needs the order to move work forward in every repo, not only 
   - **FR:order.why.minutes** (P1): The line MUST end with the minutes
   - **FR:order.why.detail** (P2): Card MUST show the three values and the age in a popover on the line
 - **FR:order.steer** (P1): Page MUST let the owner steer the order with the controls below, each also by key (`FR:keys`)
-  - **FR:order.steer.skip** (P1): `Skip` MUST move the card to the end of the walkthrough and count it as skipped
-  - **FR:order.steer.later** (P1): `Later` MUST snooze the PR with the board snooze, open the picker of times, and count it as snoozed
+  - **FR:order.steer.skip** (P1): `Skip` MUST leave the card out of the walkthrough and count it as skipped
+  - **FR:order.steer.later** (P1): `Snooze` MUST snooze the PR with the board snooze and count it as snoozed
     > - @req FR:reactor/actions/set.kinds
   - **FR:order.steer.next** (P1): `Do this next` on a card of the queue MUST move it to the place after the current card
-  - **FR:order.steer.pin** (P2): `Pin first` MUST keep a card first in the queue until the owner finishes or releases it
-    - **FR:order.steer.pin.max** (P2): The queue MUST list at most 3 pinned cards
   - **FR:order.steer.drag** (P3): The queue strip MUST let the owner reorder the next 5 cards by drag and by keyboard
 
 ### FR:view: Read one calm card
 
-Project Maintainer needs a quiet card with one clear action, so that Focus never feels noisy.
+Project Maintainer needs a quiet card with one clear question or action, so that Focus never feels noisy.
 
-- **FR:view.header** (P1): Header MUST show `Focus` and `n of N · ~m min left`
-- **FR:view.exit** (P0): Header MUST show a clear `Exit Focus` button at its top right
-- **FR:view.scope** (P1): Header MUST show the scope and the mode as one compact control, such as `All · 12`
-- **FR:view.card** (P1): Card MUST show the title and the repo and PR reference
-- **FR:view.why** (P1): Card MUST show one line that says why it is next
-- **FR:view.rec** (P1): Card MUST show the AI recommendation as one line
-- **FR:view.alt** (P1): Card MUST show the alternative actions in a quiet secondary row
-- **FR:view.skip** (P1): Card MUST show `Skip` and `Later` as quiet text buttons
-- **FR:view.keys** (P1): Page MUST show the shortcuts in a `?` popover, and as subtle key hints on hover only
+- **FR:view.header** (P1): The top bar MUST be the header of Focus, with `Focus: {view}` as its title
+  - **FR:view.header.sub** (P1): The top bar MUST show `n of m questions` where the PR count shows on the board
+  - **FR:view.header.time** (P1): The top bar MUST show `~n min left` where the updated time shows on the board
+  - **FR:view.header.sum** (P0): The minutes left MUST equal the sum of the minutes of the current card and the cards after it
+- **FR:view.exit** (P0): The top bar MUST show a close button at its far right, above the card
+  - **FR:view.exit.red** (P2): The close button MUST turn red on hover
+- **FR:view.keys** (P1): The top bar MUST show a shortcuts icon that opens a dialog with the key map
+  - **FR:view.keys.hint** (P2): Page MUST show the key of a button on hover and keyboard focus only
+- **FR:view.dim** (P1): Page MUST dim the navigation, the top bar, and the browser pane while Focus is on, and keep them usable
+- **FR:view.margin** (P2): Page MUST keep a top margin above the card
+- **FR:view.commands** (P1): The command bar MUST hold the commands of Focus while Focus is on, and not the board commands
+  - **FR:view.commands.show** (P1): The command bar MUST offer a `Show all` time filter that lists only options that change the set
+  - **FR:view.commands.one** (P2): The `Show all` filter MUST be disabled when only one option remains
+  - **FR:view.commands.over** (P2): The command bar MUST offer `Start over` while the walkthrough holds progress
 - **FR:view.text** (P0): Page MUST derive each line of the card from structured fields, never from joined labels
+
+### FR:layout: Lay out the card from top to bottom
+
+Project Maintainer needs the card in a fixed order, so that the eye lands on the title and then on the question.
+
+- **FR:layout.ref** (P1): Card MUST show `repo #number` in subdued text above the title
+  - **FR:layout.ref.labels** (P2): Card MUST show the labels of the PR as subdued pills to the right of the number
+  - **FR:layout.ref.milestone** (P2): Card MUST show the milestone with a signpost icon to the right of the labels
+- **FR:layout.title** (P0): Card MUST show the title as the largest text of the card, in a heading
+- **FR:layout.context** (P1): Card MUST show the context of the PR as subdued text under the title, with no icon and no emoji
+  - **FR:layout.context.tier** (P1): Card MUST NOT use the word `tier`
+- **FR:layout.unblocks** (P2): Card MUST show `Unblocks n PRs` last in the context as a collapsed section with a right-aligned chevron
+  - **FR:layout.unblocks.list** (P2): The open section MUST list `#number title` one per line, with an ellipsis, a tooltip, and no link
+- **FR:layout.question** (P0): Card MUST show the question of the AI as a heading, with its description and its options below
+  - **FR:layout.question.multi** (P1): Card MUST show options as checkboxes when more than one can apply, and as radio buttons when one applies
+  - **FR:layout.question.fit** (P0): Options MUST fit the width of the card
+  - **FR:layout.question.plain** (P1): Card MUST say the action in plain words as its heading when the PR has no question
+  - **FR:layout.question.none** (P0): Card MUST NOT show `No recommendation yet`
+- **FR:layout.more** (P2): Card MUST show a collapsed `More context` block with the deep context of the PR below the question
+- **FR:layout.actions** (P0): Card MUST show at most one primary button, two secondary buttons, and an overflow menu
+  - **FR:layout.actions.valid** (P0): Card MUST offer only the actions that are valid for the PR
+  - **FR:layout.actions.question** (P1): Card MUST take the options of a targeted question from the question, and not from the PR actions
+  - **FR:layout.actions.skip** (P0): `Skip` MUST be a secondary button that always sits in the same place
+  - **FR:layout.actions.snooze** (P1): `Snooze` MUST always be valid, with the snooze choices of the board
+- **FR:layout.agent** (P2): Card MUST show the presence of the agent, and its chat, inline in the card
+- **FR:layout.skip.end** (P0): `Skip` on the last card MUST show the summary, and not restart the walkthrough
 
 ### FR:card: Decide each PR on one card
 
@@ -157,7 +192,7 @@ Project Maintainer needs the card to say what the PR is, why it is theirs, and w
 - **FR:card.content** (P0): Card MUST show the PR title, repo, and number, and why the PR is the owner's
   > - @req FR:reactor/queue/list.reason
   - **FR:card.content.why** (P0): Card MUST show the line of `FR:order.why` and a one-line AI recommendation
-  - **FR:card.content.nolines** (P1): Card MUST show `No recommendation yet` and keep the recommended action to `Review` when no recommendation exists
+  - **FR:card.content.nolines** (P1): Card MUST keep the recommended action to `Review` when no recommendation exists
 - **FR:card.primary** (P0): Card MUST show the recommended action as one large primary button with its key
   > - @req FR:reactor/queue/list.action.set
   - **FR:card.primary.one** (P0): Card MUST show no other primary button
@@ -172,9 +207,7 @@ Project Maintainer needs the card to say what the PR is, why it is theirs, and w
   - **FR:card.alternatives.comment** (P2): `Comment` MUST open the comment box of the board on the card
     > - @req FR:reactor/board-page/act.comment.draft
   - **FR:card.alternatives.draft** (P2): Focus MUST keep the draft as the board does
-- **FR:card.always** (P1): Card MUST show `Skip`, `Later`, and `Open in browser`
-  - **FR:card.always.open** (P2): `Open in browser` MUST open the PR in the default browser through the host
-    > - @req FR:reactor/board-page/act.open
+- **FR:card.always** (P1): Card MUST show `Skip` and `Snooze`
 - **FR:card.decision** (P1): Card MUST render the question set of a decision inline as the interview of the decision panel
   > - @req FR:reactor/decisions/interview
   - **FR:card.decision.single** (P1): Card MUST NOT use a second panel or a popup
@@ -262,8 +295,7 @@ Project Maintainer needs every Focus action on the keyboard, so that a walkthrou
     > - @req FR:reactor/decisions/use.keys
 - **FR:keys.move** (P1): `j` or `Right` MUST show the next card and `k` or `Left` the one before
   - **FR:keys.move.safe** (P1): Moving between cards MUST NOT send an action
-- **FR:keys.skip** (P1): `s` MUST run Skip, `l` Later, `o` Open in browser, and `u` Undo
-- **FR:keys.steer** (P2): `n` MUST run Do this next and `p` Pin first
+- **FR:keys.skip** (P1): `s` MUST run Skip, `l` Snooze, and `u` Undo
 - **FR:keys.why** (P2): `?` MUST open the cheat sheet of Focus with the whole map
   - **FR:keys.why.pop** (P3): `w` MUST open the popover of `FR:order.why.detail`
 - **FR:keys.exit** (P1): `Esc` MUST close an open menu or popover first, then leave Focus

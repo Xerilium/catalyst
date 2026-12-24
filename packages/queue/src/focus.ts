@@ -158,7 +158,7 @@ export const RESUME_MS = 12 * 3_600_000;
 
 /** True when two scopes cover the same cards. */
 export const sameScope = (a?: FocusScope, b?: FocusScope): boolean =>
-  !!a?.all === !!b?.all && (a?.group ?? '') === (b?.group ?? '') && (a?.parent ?? '') === (b?.parent ?? '') && [...(a?.keys ?? [])].sort().join('\n').toLowerCase() === [...(b?.keys ?? [])].sort().join('\n').toLowerCase();
+  !!a?.all === !!b?.all && (a?.variant ?? '') === (b?.variant ?? '') && (a?.group ?? '') === (b?.group ?? '') && (a?.parent ?? '') === (b?.parent ?? '') && [...(a?.keys ?? [])].sort().join('\n').toLowerCase() === [...(b?.keys ?? [])].sort().join('\n').toLowerCase();
 
 /**
  * The saved walkthrough when it still applies: the same scope, and not idle for 12 hours.

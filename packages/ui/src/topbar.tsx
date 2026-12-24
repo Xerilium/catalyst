@@ -2,7 +2,7 @@
  * The top bar: one band across the window, with the rail toggle, the title and Refresh, the search box, and the pane toggle.
  */
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { Play24Regular, Chat16Regular, ArrowClockwise24Regular, ArrowSync24Regular, ChevronDown16Regular, ArrowLeft24Regular, Button, Dismiss16Regular, Dismiss24Regular, Filter24Regular, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, MoreHorizontal24Regular, Navigation24Regular, PanelLeft24Regular, PanelRight24Regular, PersonFeedback24Regular, Search16Regular, Settings24Regular } from './genesis';
+import { Keyboard24Regular, Play24Regular, Chat16Regular, ArrowClockwise24Regular, ArrowSync24Regular, ChevronDown16Regular, ArrowLeft24Regular, Button, Dismiss16Regular, Dismiss24Regular, Filter24Regular, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, MoreHorizontal24Regular, Navigation24Regular, PanelLeft24Regular, PanelRight24Regular, PersonFeedback24Regular, Search16Regular, Settings24Regular } from './genesis';
 import { S, t } from './strings';
 
 /** The queue is old enough to say so. @req FR:reactor/board-page/look.header.list.age */
@@ -62,7 +62,15 @@ interface Props {
   refresh?: { onClick: () => void; /** Refresh all: runs the sweep now, as Run now does. */ onAll?: () => void; busy: boolean; tip: string; stale?: string; /** The updated time, always, such as `Updated 3 min ago`. */ age?: string; /** What the last refresh did, or why it failed. */ note?: { text: string; error: boolean }; /** The flyout: what the last refresh did, and the log buttons. */ panel?: { lines: string[]; error: boolean; onOpenLog?: () => void; onRevealLog?: () => void } };
   pane?: { on: boolean; toggle: () => void };
   /** The Focus split button, next to Refresh list. @req FR:reactor/focus/enter.button */
-  focus?: { count: number; viewLine: string; /** The count and line of the item for every repo; none when the view already covers every repo. */ all?: { count: number; line: string }; onView: () => void; onAll: () => void };
+  focus?: {
+    count: number;
+    /** Set while Focus is on: the first command reads `Leave focus`. @req FR:reactor/focus/enter.button.leave */
+    on?: boolean; onLeave?: () => void; onView: () => void;
+    /** The menu items that change the set, each with its count and a line of what it covers. @req FR:reactor/focus/enter.button.menu */
+    items: { id: string; label: string; line: string; onPick: () => void; disabled?: boolean }[];
+  };
+  /** While Focus is on, the bar is its header and the command bar holds its commands. @req FR:reactor/focus/view.header */
+  focusBar?: { sub: string; time: string; keys: () => void; exit: () => void; commands: ReactNode };
   /** The tools the rail does not hold: the Sweep control, and the More menu with Feedback and Settings. @req FR:reactor/board-page/nav.tools.top */
   tools?: { sweep?: ReactNode; onChat?: () => void; onFeedback?: () => void; onSettings?: () => void; settingsOn?: boolean };
 }
@@ -113,10 +121,10 @@ export function TopBar(p: Props) {
           {p.menu && <Button appearance="subtle" className="rx-hb rx-hi" icon={<Navigation24Regular />} aria-label={S.menu} title={S.menu} onClick={p.menu} />}
           <div className="rx-ttl">
             {p.back ? <h1>{p.heading ?? S.settingsTitle}</h1> : <h1>{p.title}</h1>}
-            {!p.back && p.subtitle && <span role="status" className="rx-hmeta">{p.subtitle}</span>}
+            {!p.back && p.focusBar ? <span role="status" className="rx-hmeta" data-testid="focus-progress">{p.focusBar.sub}</span> : !p.back && p.subtitle && <span role="status" className="rx-hmeta">{p.subtitle}</span>}
           </div>
           {/* The time of the last read sits at the right end of the title row, yellow when stale. @req FR:reactor/board-page/look.header.list.age */}
-          {!p.back && p.refresh && !p.refresh.note && (p.refresh.stale ? <span className="rx-hage rx-stale">{p.refresh.stale}</span> : p.refresh.age && <span className="rx-hage">{p.refresh.age}</span>)}
+          {!p.back && p.focusBar ? <span className="rx-hage" data-testid="focus-time">{p.focusBar.time}</span> : !p.back && p.refresh && !p.refresh.note && (p.refresh.stale ? <span className="rx-hage rx-stale">{p.refresh.stale}</span> : p.refresh.age && <span className="rx-hage">{p.refresh.age}</span>)}
   
         </div>
         <div className="rx-hr">
@@ -136,13 +144,35 @@ export function TopBar(p: Props) {
               </MenuPopover>
             </Menu>
           )}
+          {p.focusBar && (
+            <span className="rx-hfo">
+              <Button appearance="subtle" className="rx-hb rx-hi" data-testid="focus-help" icon={<Keyboard24Regular />} aria-label={S.focusHelp} title={S.focusHelp} aria-keyshortcuts="?" onClick={p.focusBar.keys} />
+              <Button appearance="subtle" className="rx-hb rx-hi rx-hclose" data-testid="focus-exit" icon={<Dismiss24Regular />} aria-label={S.focusExit} title={S.focusExit} aria-keyshortcuts="Escape" onClick={p.focusBar.exit} />
+            </span>
+          )}
           {p.pane && !p.back && !p.pane.on && <Button appearance="subtle" className="rx-hb rx-hi" icon={<PanelRight24Regular />} aria-label={S.togglePane} aria-pressed={p.pane.on} title={S.togglePane} onClick={p.pane.toggle} />}
         </div>
       </div>
       <div className="rx-hs rx-cmdbar" hidden={p.noSearch && !p.refresh ? true : undefined} role="toolbar" aria-label={S.commandBar}>
+        {p.focus && !p.back && (
+          <span className="rx-split2 rx-fsplit" role="group" aria-label={S.focusSplit} data-testid="focus-split">
+            {p.focus.on
+              ? <Button appearance="primary" className="rx-cb rx-cbp" data-testid="focus-leave" icon={<Dismiss16Regular />} aria-label={S.focusLeave} onClick={p.focus.onLeave}>{S.focusLeave}</Button>
+              : <Button appearance="primary" className="rx-cb rx-cbp" data-testid="focus-start" icon={<Play24Regular />} disabled={p.focus.count === 0} title={p.focus.count === 0 ? S.focusNothing : undefined} aria-keyshortcuts="f" onClick={p.focus.onView}>{t('focusLabel', { n: p.focus.count })}</Button>}
+            {!p.focus.on && p.focus.items.length > 1 && (
+              <Menu>
+                <MenuTrigger disableButtonEnhancement><Button appearance="primary" className="rx-cb rx-cbm rx-cbp" data-testid="focus-menu" icon={<ChevronDown16Regular />} aria-label={S.focusMenuMore} title={S.focusMenuMore} /></MenuTrigger>
+                <MenuPopover className="rx-menu"><MenuList>
+                  {p.focus.items.map((it) => <MenuItem key={it.id} data-testid={`focus-${it.id}`} disabled={it.disabled} onClick={it.onPick}><span className="rx-fmi">{it.label}<span className="rx-fsl">{it.line}</span></span></MenuItem>)}
+                </MenuList></MenuPopover>
+              </Menu>
+            )}
+          </span>
+        )}
+        {p.focusBar && <span className="rx-hrf rx-fcmds">{p.focusBar.commands}</span>}
         {p.filters && !p.back && <Button appearance="subtle" className="rx-cb rx-cbf" icon={<Filter24Regular />} iconPosition="before" aria-label={S.filters} title={S.filters} onClick={p.filters}>{S.filters}<ChevronDown16Regular aria-hidden /></Button>}
         <span className="rx-hrf" ref={hr} onKeyDown={(e) => { if (e.key === 'Escape' && fly) { e.stopPropagation(); setFly(false); } }}>
-            {p.refresh && !p.back && (
+            {p.refresh && !p.back && !p.focusBar && (
               <span className="rx-split2" role="group" aria-label={S.refreshGroup}>
               <Button appearance="subtle" className="rx-cb rx-rf" data-busy={p.refresh.busy || undefined} icon={<ArrowClockwise24Regular />} disabled={!!p.back} aria-label={S.refresh} title={p.refresh.tip} onClick={(e) => { if (p.refresh!.panel && (e.shiftKey || e.ctrlKey || e.metaKey)) setFly((v) => !v); else p.refresh!.onClick(); }} onKeyDown={(e) => { if (p.refresh!.panel && (e.key === 'ArrowDown' || e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) { e.preventDefault(); setFly(true); } }} aria-haspopup={p.refresh.panel ? 'true' : undefined} aria-expanded={p.refresh.panel ? fly : undefined}>{S.refreshList}</Button>
                 {p.refresh.onAll && (
@@ -151,18 +181,6 @@ export function TopBar(p: Props) {
                     <MenuPopover className="rx-menu"><MenuList><MenuItem icon={<ArrowSync24Regular />} onClick={p.refresh.onAll}>{S.refreshAll}</MenuItem></MenuList></MenuPopover>
                   </Menu>
                 )}
-              </span>
-            )}
-            {p.focus && !p.back && (
-              <span className="rx-split2 rx-fsplit" role="group" aria-label={S.focusSplit} data-testid="focus-split">
-                <Button appearance="subtle" className="rx-cb" data-testid="focus-start" icon={<Play24Regular />} disabled={p.focus.count === 0} title={p.focus.count === 0 ? S.focusNothing : undefined} aria-keyshortcuts="f" onClick={p.focus.onView}>{S.focusSplit}{p.focus.count > 0 && <span className="rx-gc">{p.focus.count}</span>}</Button>
-                <Menu>
-                  <MenuTrigger disableButtonEnhancement><Button appearance="subtle" className="rx-cb rx-cbm" data-testid="focus-menu" icon={<ChevronDown16Regular />} disabled={p.focus.count === 0 && !p.focus.all?.count} aria-label={S.focusMenuMore} title={S.focusMenuMore} /></MenuTrigger>
-                  <MenuPopover className="rx-menu"><MenuList>
-                    <MenuItem data-testid="focus-this-view" disabled={p.focus.count === 0} onClick={p.focus.onView}><span className="rx-fmi">{t('focusThisView', { n: p.focus.count })}<span className="rx-fsl">{p.focus.viewLine}</span></span></MenuItem>
-                    {p.focus.all && <MenuItem data-testid="focus-all" disabled={p.focus.all.count === 0} onClick={p.focus.onAll}><span className="rx-fmi">{t('focusAllRepos', { n: p.focus.all.count })}<span className="rx-fsl">{p.focus.all.line}</span></span></MenuItem>}
-                  </MenuList></MenuPopover>
-                </Menu>
               </span>
             )}
             {p.refresh?.note && <span className={p.refresh.note.error ? 'rx-stale rx-rferr' : 'rx-rfnote'} role={p.refresh.note.error ? 'alert' : 'status'}>{p.refresh.note.text}</span>}

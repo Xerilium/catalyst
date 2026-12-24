@@ -1,33 +1,51 @@
-.rx-focus { display: flex; flex-direction: column; gap: var(--gen-space-m); padding: var(--gen-space-l); max-width: 640px; margin: 0 auto; width: 100%; box-sizing: border-box; position: relative; }
-.rx-fo-h { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gen-space-s); }
-.rx-fo-h h2 { margin: 0; font-size: var(--gen-type-subtitle1-size); font-weight: var(--gen-type-weight-semibold); }
-.rx-fo-prog { color: var(--gen-color-text-secondary); }
-.rx-fo-sp { flex: 1 1 auto; }
-.rx-fo-scope { display: inline-flex; align-items: center; color: var(--gen-color-text-secondary); }
-.rx-fo-mode { background: transparent; color: var(--gen-color-text-secondary); border: 1px solid var(--gen-color-surface-stroke); border-radius: var(--gen-radius-m); padding: 2px var(--gen-space-s); font-size: inherit; }
-.rx-fo-hb { min-width: 28px; }
+/* Focus: one calm card. The top bar and the command bar hold its chrome. @req FR:reactor/focus/view.header */
+.rx-focus { display: flex; flex-direction: column; gap: var(--gen-space-m); padding: var(--gen-space-xxl) var(--gen-space-l) var(--gen-space-l); max-width: 680px; margin: 0 auto; width: 100%; box-sizing: border-box; position: relative; min-width: 0; }
+/* The rest of the chrome dims and stays usable. @req FR:reactor/focus/view.dim */
+.rx-page[data-focusing] .rx-rail, .rx-page[data-focusing] .rx-dock, .rx-page[data-focusing] .rx-hl .rx-nav, .rx-page[data-focusing] .rx-hr > :not(.rx-hfo) { opacity: .5; transition: opacity var(--gen-duration-quick, 120ms); }
+.rx-page[data-focusing] .rx-rail:hover, .rx-page[data-focusing] .rx-rail:focus-within, .rx-page[data-focusing] .rx-dock:hover, .rx-page[data-focusing] .rx-dock:focus-within { opacity: 1; }
+.rx-hfo { display: inline-flex; gap: var(--gen-space-xs); }
+.rx-hclose:hover:not(:disabled), .rx-hclose:focus-visible { color: var(--gen-color-status-error-fg); }
+.rx-fcmds { display: inline-flex; align-items: center; gap: var(--gen-space-s); }
+.rx-fo-mode { background: transparent; color: var(--gen-color-text-primary); border: 1px solid var(--gen-color-surface-stroke); border-radius: var(--gen-radius-m); padding: 4px var(--gen-space-s); font-size: inherit; font-family: inherit; }
+.rx-fo-mode:disabled { opacity: .55; }
+.rx-fo-new { align-self: flex-start; }
 .rx-fo-sheet { padding: var(--gen-space-m); border: 1px solid var(--gen-color-surface-stroke); border-radius: var(--gen-radius-m); background: var(--gen-color-surface-raised); }
 .rx-fo-sheet dl { margin: 0 0 var(--gen-space-s); display: grid; gap: var(--gen-space-xs); }
 .rx-fo-sheet dl > div { display: flex; gap: var(--gen-space-m); }
 .rx-fo-sheet dt { min-width: 56px; }
 .rx-fo-sheet dd { margin: 0; color: var(--gen-color-text-secondary); }
-.rx-fo-sheet kbd { font-family: var(--gen-type-family); }
-.rx-fo-card { display: flex; flex-direction: column; gap: var(--gen-space-s); padding: var(--gen-space-l); border: 1px solid var(--gen-color-surface-stroke); border-radius: var(--gen-radius-m); background: var(--gen-color-surface-raised); }
-.rx-fo-card h3 { margin: 0; font-size: var(--gen-type-subtitle2-size); font-weight: var(--gen-type-weight-semibold); }
-.rx-fo-meta, .rx-fo-whyd { margin: 0; color: var(--gen-color-text-secondary); }
-.rx-fo-why { all: unset; cursor: pointer; color: var(--gen-color-text-secondary); border-radius: var(--gen-radius-s); }
-.rx-fo-why:hover { color: var(--gen-color-text-primary); }
-.rx-fo-why:focus-visible, .rx-fo-upb:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: 2px; }
-.rx-fo-rec { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rx-fo-acts { display: flex; margin-top: var(--gen-space-s); }
-.rx-fo-alt, .rx-fo-more { display: flex; flex-wrap: wrap; gap: var(--gen-space-xs); color: var(--gen-color-text-secondary); }
+.rx-fo-card { display: flex; flex-direction: column; gap: var(--gen-space-m); min-width: 0; }
+.rx-fo-refline { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gen-space-xs) var(--gen-space-s); color: var(--gen-color-text-secondary); font-size: var(--gen-type-caption1-size); }
+.rx-fo-lbl { padding: 0 var(--gen-space-s); border: 1px solid color-mix(in srgb, var(--rx-lbl, var(--gen-color-text-secondary)) 55%, transparent); border-radius: 999px; background: color-mix(in srgb, var(--rx-lbl, var(--gen-color-text-secondary)) 14%, transparent); color: var(--gen-color-text-secondary); }
+.rx-fo-ms { display: inline-flex; align-items: center; gap: var(--gen-space-xxs, 4px); }
+.rx-fo-title { margin: 0; font-size: var(--gen-type-title1-size, 28px); line-height: 1.25; font-weight: var(--gen-type-weight-semibold); overflow-wrap: anywhere; }
+.rx-fo-ctx { display: flex; flex-direction: column; gap: var(--gen-space-xs); color: var(--gen-color-text-secondary); min-width: 0; }
+.rx-fo-why { margin: 0; }
+.rx-fo-tg { all: unset; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; width: 100%; cursor: pointer; border-radius: var(--gen-radius-s); color: inherit; }
+.rx-fo-tg:hover { color: var(--gen-color-text-primary); }
+.rx-fo-tg:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: 2px; }
+.rx-fo-unb ul { margin: var(--gen-space-xs) 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; }
+.rx-fo-unb li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rx-fo-q { display: flex; flex-direction: column; gap: var(--gen-space-s); min-width: 0; padding: var(--gen-space-m); border: 1px solid var(--gen-color-surface-stroke); border-radius: var(--gen-radius-m); background: var(--gen-color-surface-raised); }
+.rx-fo-q h3 { margin: 0; font-size: var(--gen-type-subtitle1-size); font-weight: var(--gen-type-weight-semibold); overflow-wrap: anywhere; }
+.rx-fo-rec { margin: 0; color: var(--gen-color-text-secondary); overflow-wrap: anywhere; }
+/* The interview inside the card: its question is the section heading, and the options fit the width. @req FR:reactor/focus/layout.question.fit */
+.rx-fo-q .rx-iv-inline, .rx-fo-q .rx-iv, .rx-fo-q .rx-iv-q, .rx-fo-q .rx-dq-opts, .rx-fo-q .rx-dq-opt, .rx-fo-q .rx-dq-ot { min-width: 0; max-width: 100%; box-sizing: border-box; }
+.rx-fo-q .rx-iv { position: static; width: auto; border: 0; box-shadow: none; padding: 0; background: transparent; }
+.rx-fo-q .rx-iv-h, .rx-fo-q .rx-iv-skip, .rx-fo-q .rx-iv-pr { display: none; }
+.rx-fo-q .rx-iv-q h3 { margin: 0; font-size: var(--gen-type-subtitle1-size); font-weight: var(--gen-type-weight-semibold); overflow-wrap: anywhere; }
+.rx-fo-q .rx-dq-opt input { flex: none; margin-top: 3px; }
+.rx-fo-q .rx-dq-ot { flex: 1 1 0; overflow-wrap: anywhere; }
+.rx-fo-q .rx-dq-other input, .rx-fo-q .rx-dq-note textarea { width: 100%; box-sizing: border-box; }
+.rx-fo-moreb { color: var(--gen-color-text-secondary); }
+.rx-fo-moret { margin: var(--gen-space-xs) 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.rx-fo-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gen-space-s); }
+/* Skip always sits at the end of the row. @req FR:reactor/focus/layout.actions.skip */
+.rx-fo-skip { margin-inline-start: auto; }
+.rx-fo-agent { min-width: 0; }
 .rx-fo-card kbd { margin-inline-start: var(--gen-space-xs); opacity: 0; font-family: var(--gen-type-family); transition: opacity var(--gen-duration-quick, 120ms); }
 .rx-fo-card:hover kbd, .rx-fo-card button:focus-visible kbd { opacity: .7; }
-.rx-fo-up { display: flex; flex-direction: column; gap: var(--gen-space-xs); }
-.rx-fo-upb { all: unset; cursor: pointer; color: var(--gen-color-text-secondary); align-self: flex-start; border-radius: var(--gen-radius-s); }
-.rx-fo-next { display: flex; flex-direction: column; gap: var(--gen-space-xs); margin: 0; padding: 0; list-style: none; color: var(--gen-color-text-secondary); }
 .rx-fo-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.rx-iv-inline .rx-iv { position: static; max-width: none; box-shadow: none; border: 0; padding: 0; }
 .rx-fsl { display: block; color: var(--gen-color-text-secondary); font-size: var(--gen-type-caption1-size); }
 .rx-fmi { display: flex; flex-direction: column; }
-@media (prefers-reduced-motion: reduce) { .rx-fo-card, .rx-fo-card kbd { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .rx-fo-card kbd, .rx-page[data-focusing] .rx-rail { transition: none; } }
