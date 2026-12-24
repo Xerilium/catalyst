@@ -11,7 +11,7 @@ import { readFootprint } from './footprint';
 import type { CacheStat, Run } from './types';
 import { execTool } from '../proc';
 import { createStaleWip } from './stale-wip';
-import { actionsFile, type Actions } from '../actions';
+import { actionsFile, readState, stateFile, type Actions } from '../actions';
 import { createDispatcher, dispatchFile } from '../dispatch';
 import { noLog, type Log } from '../log';
 import type { RuntimeChange } from '@xerilium/catalyst-queue/poll';
@@ -433,6 +433,8 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     postComment: async (key: string, text: string) => { const [repo = '', n = ''] = key.split('#'); await (await writer()).comment(repo, Number(n), text); },
     verdicts: verdictStore(env),
     pinned: () => pinStore(env).list().map((p) => p.key),
+    // The releases the owner marked Publishing, from the page state. @req FR:reactor/releases/publish.state.store
+    publishing: () => { const r = readState(stateFile(env)).releases; return r && typeof r === 'object' ? Object.entries(r as Record<string, { state?: unknown }>).filter(([, v]) => v?.state === 'publishing').map(([k]) => k) : []; },
     // A cloud run goes first when the owner chose it; the UI executor stays the default. @req FR:reactor/sweep-driver/cloud.choose
     executors: [cloud, executor],
     dispatcher,

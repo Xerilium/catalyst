@@ -44,6 +44,7 @@ Project Maintainer needs to say that it is time to publish a release so that its
     > - @req FR:reactor/queue-feed/fresh.@http.state
 - **FR:publish.boost** (P1): Host MUST rank the PRs of a Publishing release, and their validation checks and agent work, ahead of other work of the same urgency tier
   > - @req FR:reactor/sweep-driver/run.order.urgency
+  - **FR:publish.boost.reason** (P1): The queue item of a boosted PR MUST carry `nextReason` `publishing` when no stronger reason holds
   - **FR:publish.boost.starve** (P1): The boost MUST NOT pass work that waited past the starvation limit
     > - @req FR:reactor/sweep-driver/run.order.starve
   - **FR:publish.boost.balance** (P1): The boost MUST keep the ratio of updates to reviews

@@ -53,7 +53,7 @@ function fakeExecutor(name = 'ui', can: (w: Work) => boolean = () => true) {
 const tick = () => new Promise<void>((r) => setTimeout(r, 0));
 const flush = async () => { for (let i = 0; i < 5; i++) await tick(); };
 
-function rig(opts: { dir?: string; killServer?: (pid: number) => void; postComment?: (key: string, text: string) => Promise<void>; board?: () => import('@xerilium/catalyst-queue/schema').QueueList | undefined; decisions?: Parameters<typeof createDriver>[0]['decisions']; values?: Record<string, string>; executors?: SweepExecutor[]; comments?: PrSavedComment[]; context?: Parameters<typeof createDriver>[0]['context']; auto?: Parameters<typeof createDriver>[0]['auto']; rateLow?: () => string | undefined; check?: import('../src/host/driver/preflight').Preflight; quota?: () => { resetAt: string; detail?: string } | undefined; github?: () => import('../src/host/github-meter').GithubUse | undefined; verifyProof?: () => { ok: boolean; reason?: string }; titleOf?: (key: string) => string | undefined; pinned?: () => string[]; verdicts?: Parameters<typeof createDriver>[0]['verdicts']; wip?: Parameters<typeof createDriver>[0]['wip']; status?: Parameters<typeof createDriver>[0]['status']; doctor?: Parameters<typeof createDriver>[0]['doctor']; botRebase?: Parameters<typeof createDriver>[0]['botRebase']; prInfo?: Parameters<typeof createDriver>[0]['prInfo'] } = {}) {
+function rig(opts: { dir?: string; killServer?: (pid: number) => void; postComment?: (key: string, text: string) => Promise<void>; board?: () => import('@xerilium/catalyst-queue/schema').QueueList | undefined; decisions?: Parameters<typeof createDriver>[0]['decisions']; values?: Record<string, string>; executors?: SweepExecutor[]; comments?: PrSavedComment[]; context?: Parameters<typeof createDriver>[0]['context']; auto?: Parameters<typeof createDriver>[0]['auto']; rateLow?: () => string | undefined; check?: import('../src/host/driver/preflight').Preflight; quota?: () => { resetAt: string; detail?: string } | undefined; github?: () => import('../src/host/github-meter').GithubUse | undefined; verifyProof?: () => { ok: boolean; reason?: string }; titleOf?: (key: string) => string | undefined; pinned?: () => string[]; publishing?: () => string[]; verdicts?: Parameters<typeof createDriver>[0]['verdicts']; wip?: Parameters<typeof createDriver>[0]['wip']; status?: Parameters<typeof createDriver>[0]['status']; doctor?: Parameters<typeof createDriver>[0]['doctor']; botRebase?: Parameters<typeof createDriver>[0]['botRebase']; prInfo?: Parameters<typeof createDriver>[0]['prInfo'] } = {}) {
   const dir = opts.dir ?? mkdtempSync(join(tmpdir(), 'reactor-drv-'));
   const clock = fakeClock();
   const values: Record<string, string> = { 'queue.agent.auto': 'true', ...(opts.values ?? {}) };
@@ -68,7 +68,7 @@ function rig(opts: { dir?: string; killServer?: (pid: number) => void; postComme
   comments.list.push(...(opts.comments ?? []));
   const logs: [string, Record<string, unknown>][] = [];
   const fx = fakeExecutor();
-  const driver = createDriver({ executors: opts.executors ?? [fx.ex], dispatcher, comments: { list: () => comments.list, consume: (c) => { comments.consumed.push(c); comments.list = comments.list.filter((x) => x !== c); } }, registry, governor, sampler, values: () => values, clock, file: join(dir, 'driver.json'), log: (e, f) => logs.push([e, f]), ...(opts.killServer ? { killServer: opts.killServer } : {}), ...(opts.postComment ? { postComment: opts.postComment } : {}), ...(opts.context ? { context: opts.context } : {}), ...(opts.auto ? { auto: opts.auto } : {}), ...(opts.doctor ? { doctor: opts.doctor } : {}), ...(opts.botRebase ? { botRebase: opts.botRebase } : {}), ...(opts.prInfo ? { prInfo: opts.prInfo } : {}), ...(opts.board ? { board: opts.board } : {}), ...(opts.rateLow ? { rateLow: opts.rateLow } : {}), ...(opts.check ? { check: () => opts.check } : {}), ...(opts.quota ? { quota: opts.quota } : {}), ...(opts.github ? { github: opts.github } : {}), ...(opts.titleOf ? { titleOf: opts.titleOf } : {}), ...(opts.decisions ? { decisions: opts.decisions } : {}), ...(opts.verdicts ? { verdicts: opts.verdicts } : {}), ...(opts.pinned ? { pinned: opts.pinned } : {}), ...(opts.wip ? { wip: opts.wip } : {}), ...(opts.status ? { status: opts.status } : {}) });
+  const driver = createDriver({ executors: opts.executors ?? [fx.ex], dispatcher, comments: { list: () => comments.list, consume: (c) => { comments.consumed.push(c); comments.list = comments.list.filter((x) => x !== c); } }, registry, governor, sampler, values: () => values, clock, file: join(dir, 'driver.json'), log: (e, f) => logs.push([e, f]), ...(opts.killServer ? { killServer: opts.killServer } : {}), ...(opts.postComment ? { postComment: opts.postComment } : {}), ...(opts.context ? { context: opts.context } : {}), ...(opts.auto ? { auto: opts.auto } : {}), ...(opts.doctor ? { doctor: opts.doctor } : {}), ...(opts.botRebase ? { botRebase: opts.botRebase } : {}), ...(opts.prInfo ? { prInfo: opts.prInfo } : {}), ...(opts.board ? { board: opts.board } : {}), ...(opts.rateLow ? { rateLow: opts.rateLow } : {}), ...(opts.check ? { check: () => opts.check } : {}), ...(opts.quota ? { quota: opts.quota } : {}), ...(opts.github ? { github: opts.github } : {}), ...(opts.titleOf ? { titleOf: opts.titleOf } : {}), ...(opts.decisions ? { decisions: opts.decisions } : {}), ...(opts.verdicts ? { verdicts: opts.verdicts } : {}), ...(opts.pinned ? { pinned: opts.pinned } : {}), ...(opts.publishing ? { publishing: opts.publishing } : {}), ...(opts.wip ? { wip: opts.wip } : {}), ...(opts.status ? { status: opts.status } : {}) });
   return { dir, clock, values, dispatcher, registry, governor, load, driver, fx, comments, logs, treeCalls, sampler };
 }
 const queue = (r: ReturnType<typeof rig>, key: string, kind: 'review' | 'sweep' | 'assist') => r.dispatcher.dispatch({ key, kind, repoClass: 'catalyst', command: `/c ${kind}` });
@@ -1743,6 +1743,33 @@ describe('the processing order', () => {
     const { r, order } = setup(items, rows);
     r.clock.fire(5 * 3_600_000);
     expect(order()).toEqual(['o/r#3', 'o/r#1', 'o/r#2']);
+  });
+  // @req FR:reactor/releases/publish.boost
+  // @req FR:reactor/releases/publish.boost.starve
+  // @req FR:reactor/releases/publish.boost.blocker
+  it('ranks the PRs of a Publishing release first inside their tier, behind work that starved and behind a blocker of another release', () => {
+    const items = [wk(1, 'sweep', 1), wk(2, 'sweep', 2), wk(3, 'sweep', 3), wk(4, 'sweep', 4), wk(5, 'sweep', 5)];
+    items[4]!.at = '1970-01-01T00:00:00Z';
+    const rows = [prow(1, 'sweep', { milestone: { name: 'v16' } }), prow(2, 'sweep'), prow(3, 'sweep', { milestone: { name: 'v16' } }), prow(4, 'sweep', { flags: ['blocker'] }), prow(5, 'sweep')];
+    const auto = { pending: () => [...items], started: () => undefined, ended: () => undefined, parked: () => [], explain: () => 'in the worklist' };
+    const r = rig({ auto, executors: [fakeExecutor('none', () => false).ex], publishing: () => ['v16'], board: () => ({ v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows: rows as never, stalled: 0, hidden: 0 }) });
+    r.clock.fire(5 * 3_600_000);
+    const q = r.driver.view().queue!.items.filter((i) => i.rank).sort((a, b) => a.rank! - b.rank!);
+    // The waited one first, then the blocker of the other release, then the Publishing PRs by age, then the rest.
+    expect(q.map((i) => i.key)).toEqual(['o/r#5', 'o/r#4', 'o/r#1', 'o/r#3', 'o/r#2']);
+    expect(q.find((i) => i.key === 'o/r#1')!.nextReason).toBe('publishing');
+    expect(q.find((i) => i.key === 'o/r#2')!.nextReason).toBeUndefined();
+  });
+  // @req FR:reactor/releases/publish.boost.balance
+  it('keeps the ratio of updates to reviews while a release publishes', () => {
+    const items = [wk(1, 'sweep', 1), wk(2, 'sweep', 2), wk(3, 'sweep', 3), wk(4, 'sweep', 4)];
+    items[3]!.kind = 'review';
+    const rows = [prow(1, 'sweep', { milestone: { name: 'v16' } }), prow(2, 'sweep', { milestone: { name: 'v16' } }), prow(3, 'sweep', { milestone: { name: 'v16' } }), prow(4, 'sweep')];
+    const auto = { pending: () => [...items], started: () => undefined, ended: () => undefined, parked: () => [], explain: () => 'in the worklist' };
+    const r = rig({ auto, executors: [fakeExecutor('none', () => false).ex], publishing: () => ['v16'], board: () => ({ v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows: rows as never, stalled: 0, hidden: 0 }) });
+    const order = r.driver.view().queue!.items.filter((i) => i.rank).sort((a, b) => a.rank! - b.rank!).map((i) => i.key);
+    // Two updates, then the review, then the last update.
+    expect(order).toEqual(['o/r#1', 'o/r#2', 'o/r#4', 'o/r#3']);
   });
   // @req FR:reactor/sweep-driver/run.timeout.status
   it('stops a status update at its own short limit, not the long limit of an AI run', async () => {

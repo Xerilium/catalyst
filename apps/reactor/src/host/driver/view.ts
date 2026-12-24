@@ -64,12 +64,15 @@ export function buildQueueSnapshot(f: QueueFacts): QueueSnapshot {
     // The tag of an item: who started it, and the Autopilot marks of its PR. @req FR:reactor/sweep-driver/queue.tag
     // The reason the order put the work where it is. @req FR:reactor/sweep-driver/queue.reason
     const pinSet = new Set((d.pinned?.() ?? []).map((k) => k.toLowerCase()));
-    const reasonOf = (w: Work): 'request' | 'pinned' | 'blocker' | 'priority' | 'waited' | undefined => {
+    const reasonOf = (w: Work): 'request' | 'pinned' | 'blocker' | 'priority' | 'publishing' | 'waited' | undefined => {
       if (!isAuto(w.id) && !w.id.startsWith('status:')) return 'request';
       if (clock.now() - Date.parse(w.at) > STARVE_MS) return 'waited';
       if (pinSet.has(w.key.toLowerCase())) return 'pinned';
       const fl = boardRows.get(w.key.toLowerCase())?.detail?.flags ?? [];
-      return fl.includes('blocker') ? 'blocker' : fl.includes('priority') ? 'priority' : undefined;
+      if (fl.includes('blocker')) return 'blocker';
+    if (fl.includes('priority')) return 'priority';
+    const ms = boardRows.get(w.key.toLowerCase())?.detail?.milestone?.name?.toLowerCase();
+    return ms && (d.publishing?.() ?? []).some((n) => n.toLowerCase() === ms) ? 'publishing' : undefined;
     };
     const tagOf = (key: string, auto: boolean) => { const r = boardRows.get(key.toLowerCase()); const ap = r?.group === 'sweep'; return { origin: auto ? 'auto' as const : 'asked' as const, ...(ap ? { autopilot: true, approved: approvedClean(r) } : {}) }; };
     // The PRs whose author replied to a thread of the owner. @req FR:reactor/sweep-driver/auto.replied
