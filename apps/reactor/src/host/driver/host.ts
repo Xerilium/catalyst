@@ -3,6 +3,8 @@
  */
 import { createAgents, noSessionTools, type SessionTools } from '../agents';
 import { createAgentRoutes } from '../agents-routes';
+import { createDesktopBridge } from '../agents-bridge';
+import { mockSessionTools } from '../agents-mock';
 import { claudeComplete } from '../tori/complete';
 import { setStateLog } from '../atomic';
 import { copyFileSync, existsSync, readFileSync } from 'node:fs';
@@ -366,6 +368,8 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     repos: () => [...new Set((board?.rows ?? []).map((r) => r.repo))],
     repoFolder: (repo) => { const root = checkouts(); const dir = root ? join(root, repo.split('/')[1] ?? '') : ''; return dir && existsSync(dir) ? dir : undefined; },
     reactorFolder: () => reactorPath(),
+    // The agents of the owner, read when a chat opens; the host builds them after the chat. @req FR:reactor/releases/engage.direct
+    get agents() { return agents; },
     // Claude Desktop opens only on the explicit choice of the owner in the menu of the chat. @req FR:reactor/chat/open.@http.desktop
     // Tori files an anonymous issue in the Catalyst repo with the gh of the owner; the mock files none. @req FR:reactor/chat/tori.issue
     ...(mock ? {} : { issues: { create: async (repo: string, title: string, body: string) => { const r = await proc('gh', ['issue', 'create', '-R', repo, '--title', title, '--body', body], process.env); if (r.code !== 0) throw new Error(r.out.trim().split('\n').pop() || 'gh failed'); return { url: r.out.trim().split('\n').pop() ?? '' }; } } }),
@@ -538,7 +542,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
   setToriSource(() => toriHost.tori.fixing());
   // The agents of the owner, reached only through the session tools. The adapter of the session tools is injected; with none, the list is empty. @req FR:reactor/releases/agents.list.private
   const agents = createAgents({
-    ...(mock ? {} : { file: reactorPath('agents.json') }), tools: sessionTools ?? noSessionTools,
+    ...(mock ? {} : { file: reactorPath('agents.json') }), tools: sessionTools ?? (mock ? mockSessionTools() : createDesktopBridge({ env: process.env, exec: execTool, values })),
     raise: (n) => driver.raise({ id: n.id, text: n.text, kind: 'warning', explain: n.text, ...(n.action ? { action: n.action } : {}) }), clear: (id) => driver.clearNotice(id),
   });
   driver.onPass(() => agents.pump());

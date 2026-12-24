@@ -67,6 +67,9 @@ Project Maintainer needs one list of their agent sessions with a role and a scop
 - **FR:agents.scope** (P1): The owner MUST be able to give an agent one or more scopes, each a collection, a repo, or a release
   - **FR:agents.scope.many** (P1): Page MUST allow several agents on one scope, such as a lead, a release manager, and a release agent on one repo
 - **FR:agents.@http** (P1): Host MUST serve the list at `GET /api/agents?scope=`, a role or scope change at `PUT /api/agents/:id`, a status at `GET /api/agents/:id/status`, a send at `POST /api/agents/:id/send`, and the unread count at `GET /api/agents/unread` and `POST /api/agents/read`
+- **FR:agents.bridge** (P1): Host MUST reach the session tools through one short headless run for each call, limited to the session tools, with only the Claude Code variables of its environment and no GitHub, registry, or Anthropic key, and MUST cache the list for 60 seconds, stop at 120 calls an hour, and pause for 10 minutes after 3 failed calls
+  - **FR:agents.bridge.state** (P1): `GET /api/agents` MUST answer `bridge: {available, reason?}`, found from the environment with no AI call, so that Page says `Open Reactor from Claude Desktop to list its sessions` only when the bridge is truly unavailable
+  - **FR:agents.bridge.setting** (P2): The owner MAY turn the bridge off with `agents.desktopBridge`; it is on by default when Claude Desktop started Reactor
 - **FR:agents.stale** (P1): Page MUST mark an agent `Session gone` when its session no longer exists
 - **FR:agents.private** (P1): Host MUST keep the transcript of a session out of the logs, the queue, and the page state
 
@@ -156,7 +159,7 @@ Project Maintainer needs to reach an agent that runs in the cloud so that locati
 ## Architecture Constraints
 
 - Reactor reads and writes agent sessions only through the supported session tools.
-- The session tools exist only in sessions Claude Desktop starts. A plain `claude -p` that Reactor starts has none, so a Reactor opened outside Desktop shows an empty Agents list with the hint `Open Reactor from Claude Desktop to list its sessions.`
+- Limit: the session tools exist only in sessions Claude Desktop starts, until a supported standalone route exists. A plain `claude -p` that Reactor starts has none, so a Reactor opened outside Desktop shows an empty Agents list with the hint `Open Reactor from Claude Desktop to list its sessions.`
 
 ## External Dependencies
 

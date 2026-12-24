@@ -21,8 +21,8 @@ export function createAgentRoutes(agents: Agents, desktop?: (id: string) => Prom
       const method = req.method ?? 'GET';
       if (path === BASE) {
         if (method !== 'GET') { no(res); return true; }
-        const hint = agents.hint();
-        json(res, 200, { agents: await agents.list(new URL(req.url ?? path, 'http://host').searchParams.get('scope') ?? undefined), ...(hint ? { hint } : {}) });
+        const bridge = agents.bridge();
+        json(res, 200, { agents: await agents.list(new URL(req.url ?? path, 'http://host').searchParams.get('scope') ?? undefined), bridge, ...(bridge.reason ? { hint: bridge.reason } : {}) });
         return true;
       }
       if (path === `${BASE}/unread`) { if (method !== 'GET') no(res); else json(res, 200, await agents.unread()); return true; }

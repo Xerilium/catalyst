@@ -136,7 +136,7 @@ describe('the agent routes', () => {
       const handled = await routes.handle(req, res, path.split('?')[0]!);
       return { handled, status: out.status, json: out.text ? JSON.parse(out.text) : undefined };
     };
-    expect((await call('GET', '/api/agents')).json.hint).toBeUndefined();
+    expect((await call('GET', '/api/agents')).json).toMatchObject({ bridge: { available: true } });
     expect((await call('GET', '/api/agents')).json.agents[0]).toMatchObject({ id: 'a', role: 'lead', unread: 1 });
     expect((await call('PUT', '/api/agents/a', { scopes: [{ kind: 'repo', name: 'acme/hub' }] })).json.scopes).toEqual([{ kind: 'repo', name: 'acme/hub' }]);
     expect((await call('GET', '/api/agents?scope=acme/hub')).json.agents).toHaveLength(1);
@@ -157,7 +157,21 @@ describe('a host with no session tools', () => {
     const { noSessionTools, createAgents } = await import('../src/host/agents');
     const a = createAgents({ tools: noSessionTools, raise: () => undefined, clear: () => undefined });
     expect(await a.list()).toEqual([]);
-    expect(a.hint()).toBe('Open Reactor from Claude Desktop to list its sessions.');
+    expect(a.bridge()).toEqual({ available: false, reason: 'Open Reactor from Claude Desktop to list its sessions.' });
     expect(await a.send('x', 'hi')).toEqual({ state: 'gone' });
+  });
+});
+
+// @req FR:reactor/releases/agents.list
+describe('the mock session tools', () => {
+  it('list three agents, and hold a message to the release manager for approval', async () => {
+    const { mockSessionTools } = await import('../src/host/agents-mock');
+    const raised: string[] = [];
+    const a = createAgents({ tools: mockSessionTools(), raise: (n) => raised.push(n.text), clear: () => undefined });
+    const list = await a.list();
+    expect(list.map((x) => [x.role, x.presence])).toEqual([['lead', 'working'], ['release-manager', 'available'], ['release', 'available']]);
+    expect(await a.unread()).toEqual({ count: 4, needsYou: 1 });
+    await a.send('mock_rm', 'hello');
+    expect(raised).toEqual(['Release manager is waiting for approval to read your message.']);
   });
 });

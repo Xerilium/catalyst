@@ -47,7 +47,7 @@ export interface ToriDeps {
 }
 
 interface Track { stage: number; lastAt: number; calls: Call[]; tried: string[]; cause: string; evidence: string[]; key?: string }
-interface Saved { offer?: 'declined' | 'accepted'; capLogged?: string; activity: Activity[]; heal: Record<string, Heal>; drafts: Draft[]; asks: number[]; seq: number }
+interface Saved { /** When the owner last read her messages. @req FR:reactor/releases/attention.badge.one */ readAt?: string; offer?: 'declined' | 'accepted'; capLogged?: string; activity: Activity[]; heal: Record<string, Heal>; drafts: Draft[]; asks: number[]; seq: number }
 
 const MIN = 60_000;
 const KEEP = 300;
@@ -115,9 +115,13 @@ export function createTori(d: ToriDeps) {
   const api = {
     status() {
       const max = maxTurns();
+      // What she left for the owner after the last read: a notice or a filed issue. @req FR:reactor/releases/attention.badge.one
+      const unread = s.activity.filter((a) => (a.kind === 'notice' || a.kind === 'issue') && (!s.readAt || a.at > s.readAt)).length;
       const c = capped();
-      return { active: d.active(), fixing: fixing(), working: api.fixing(), findings: open.map((f) => ({ ...f })), budget: { max, used: usedNow(), left: Math.max(0, max - usedNow()), day: { max: maxDay(), used: usedDay() } }, turns24h: usedDay(), ...(c ? { capped: c } : {}), ...(!fixing() && s.offer !== 'declined' ? { offer: { text: `Want me to watch for stuck PRs and fix them? Uses AI, only while a sweep runs. At most ${max} checks per hour.` } } : {}), copy: `Uses AI, only while a sweep runs. At most ${max} checks per hour.`, offers: open.filter((f) => f.kind === 'auto-off').map((f) => ({ id: 'start-auto', text: f.evidence[0] ?? '' })), ...(checkedAt !== undefined ? { checkedAt: iso(checkedAt) } : {}) };
+      return { active: d.active(), unread, fixing: fixing(), working: api.fixing(), findings: open.map((f) => ({ ...f })), budget: { max, used: usedNow(), left: Math.max(0, max - usedNow()), day: { max: maxDay(), used: usedDay() } }, turns24h: usedDay(), ...(c ? { capped: c } : {}), ...(!fixing() && s.offer !== 'declined' ? { offer: { text: `Want me to watch for stuck PRs and fix them? Uses AI, only while a sweep runs. At most ${max} checks per hour.` } } : {}), copy: `Uses AI, only while a sweep runs. At most ${max} checks per hour.`, offers: open.filter((f) => f.kind === 'auto-off').map((f) => ({ id: 'start-auto', text: f.evidence[0] ?? '' })), ...(checkedAt !== undefined ? { checkedAt: iso(checkedAt) } : {}) };
     },
+    /** The owner read her messages. */
+    read() { s.readAt = iso(d.now()); save(); },
     /** The PRs Tori works on now, for the cause line of a row. @req FR:reactor/tori/rows.cause */
     fixing(): Record<string, { state: 'fixing' | 'watching'; since: string; what: string }> {
       if (!d.active()) return {};

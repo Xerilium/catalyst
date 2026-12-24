@@ -1,0 +1,126 @@
+/**
+ * The session tools of Reactor, through Claude Desktop.
+ * A plain `claude -p` has no session tools; one that Claude Desktop started carries the variables that give them. So the bridge works when Reactor was started from a Desktop session, and says so plainly when it was not.
+ * Each call is one short headless run that may use only the four session tools. A transcript is parsed in memory and never logged or saved.
+ * @req FR:reactor/releases/agents.list
+ * @req FR:reactor/releases/agents.list.private
+ * @req FR:reactor/releases/engage.direct
+ */
+import { basename } from 'node:path';
+import type { SessionEvent, SessionInfo, SessionTools } from './agents';
+
+type Exec = (cmd: string, args: string[], o: { env: NodeJS.ProcessEnv; timeout: number }) => Promise<{ code: number; out: string }>;
+
+const TOOLS = ['list_sessions', 'get_session', 'list_events', 'send_message'].map((t) => `mcp__ccd_session_mgmt__${t}`);
+const LIST_TTL_MS = 60_000;
+const CALL_TIMEOUT_MS = 90_000;
+const MAX_CALLS_PER_HOUR = 120;
+const BREAKER_FAILS = 3;
+const BREAKER_MS = 10 * 60_000;
+const KEEP = new Set(['PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'TMPDIR', 'LANG', 'TERM', 'SystemRoot', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'ComSpec']);
+const PREFIX = /^(CLAUDE_CODE_|CLAUDE_AGENT_SDK_)/;
+const OFF = 'The Desktop bridge is off in Settings.';
+const NOT_DESKTOP = 'Open Reactor from Claude Desktop to list its sessions.';
+
+/** True when the environment is one Claude Desktop gave a session. No AI call. */
+export const desktopAvailable = (env: NodeJS.ProcessEnv): boolean => !!(env.CLAUDE_CODE_HOST_SESSION_ID || env.CLAUDE_CODE_CHILD_SESSION);
+
+/** The environment of a bridge call: the Claude Code variables and the basics, and never a GitHub, registry or Anthropic key. */
+export function bridgeEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const out: NodeJS.ProcessEnv = {};
+  for (const [k, v] of Object.entries(env)) if (v !== undefined && (KEEP.has(k) || PREFIX.test(k))) out[k] = v;
+  return out;
+}
+
+const str = (v: unknown): string | undefined => (typeof v === 'string' && v ? v : undefined);
+const rec = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : {});
+
+/** The JSON the headless run answered, strictly: an error flag, a missing result, or text that is not JSON is a failure. */
+function parseAnswer(out: string): unknown {
+  let outer: Record<string, unknown>;
+  try { outer = rec(JSON.parse(out)); } catch { throw new Error('The Desktop bridge answered text that is not JSON.'); }
+  const result = outer.result;
+  if (outer.is_error === true || typeof result !== 'string') throw new Error('The Desktop bridge answered with an error.');
+  const text = result.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
+  if (/^NOT AVAILABLE/i.test(text)) throw new Error('Claude Desktop session tools are not available to this Reactor.');
+  try { return JSON.parse(text); } catch { throw new Error('The Desktop bridge answered text that is not JSON.'); }
+}
+
+const WORKING = /^(running|working|busy|active|in[_ -]?progress)$/i;
+function sessionOf(x: unknown): SessionInfo | undefined {
+  const r = rec(x);
+  const id = str(r.session_id) ?? str(r.id);
+  if (!id) return undefined;
+  const cwd = str(r.cwd) ?? str(r.folder) ?? str(r.project);
+  const at = str(r.last_activity) ?? str(r.lastActivity) ?? str(r.updated_at);
+  const mode = str(r.permission_mode) ?? str(r.mode);
+  return { id, title: str(r.title) ?? str(r.name) ?? id, folder: cwd ? basename(cwd) : '', ...(at ? { lastActivity: at } : {}), working: WORKING.test(str(r.status) ?? '') || r.working === true, ...(mode ? { mode } : {}) };
+}
+function eventOf(x: unknown): SessionEvent | undefined {
+  const r = rec(x);
+  const at = str(r.timestamp) ?? str(r.at) ?? str(r.created_at);
+  if (!at) return undefined;
+  const kind = (str(r.type) ?? str(r.kind) ?? '').toLowerCase();
+  const role = (str(r.role) ?? str(r.from) ?? '').toLowerCase();
+  const text = str(r.text) ?? str(r.content) ?? str(r.message);
+  if (/permission|approval|held|pending/.test(kind)) return { at, kind: 'held', ...(text ? { text } : {}) };
+  if (/deliver|consum|read/.test(kind)) return { at, kind: 'read' };
+  if (role === 'assistant' || role === 'agent') return { at, kind: 'message', from: 'agent', ...(text ? { text } : {}), ...(r.level === 'needs-you' ? { level: 'needs-you' as const } : {}) };
+  if (role === 'user' || role === 'owner') return { at, kind: 'message', from: 'owner', ...(text ? { text } : {}) };
+  return undefined;
+}
+
+export function createDesktopBridge(d: { env: NodeJS.ProcessEnv; exec: Exec; now?: () => number; values: () => Record<string, string> }): SessionTools & { bridge(): { available: boolean; reason?: string } } {
+  const now = d.now ?? Date.now;
+  let fails = 0;
+  let openUntil = 0;
+  let calls: number[] = [];
+  let cached: { at: number; list: SessionInfo[] } | undefined;
+  const off = () => /^(false|off|no|0)$/i.test((d.values()['agents.desktopBridge'] ?? '').trim());
+  const bridge = (): { available: boolean; reason?: string } => {
+    if (off()) return { available: false, reason: OFF };
+    if (!desktopAvailable(d.env)) return { available: false, reason: NOT_DESKTOP };
+    if (now() < openUntil) return { available: false, reason: `The Desktop bridge is paused after repeated failures. It tries again in ${Math.max(1, Math.ceil((openUntil - now()) / 60_000))} min.` };
+    return { available: true };
+  };
+  /** One headless run: one tool, one answer. Counts toward the hourly cap and the breaker. */
+  const run = async (tool: string, args: Record<string, unknown>): Promise<unknown> => {
+    const b = bridge();
+    if (!b.available) throw new Error(b.reason);
+    calls = calls.filter((t) => now() - t < 3_600_000);
+    if (calls.length >= MAX_CALLS_PER_HOUR) throw new Error(`The Desktop bridge hit its limit of ${MAX_CALLS_PER_HOUR} calls an hour.`);
+    calls.push(now());
+    const model = d.values()['queue.briefModel']?.trim() || 'haiku';
+    const prompt = `Call the tool mcp__ccd_session_mgmt__${tool} with exactly these arguments: ${JSON.stringify(args)}. Return only its raw JSON result, nothing else. If the tool does not exist, answer exactly: NOT AVAILABLE.`;
+    try {
+      const r = await d.exec('claude', ['-p', prompt, '--model', model, '--max-turns', '3', '--output-format', 'json', '--allowedTools', TOOLS.join(',')], { env: bridgeEnv(d.env), timeout: CALL_TIMEOUT_MS });
+      if (r.code !== 0) throw new Error('The Desktop bridge call failed.');
+      const x = parseAnswer(r.out);
+      fails = 0;
+      return x;
+    } catch (e) {
+      if (++fails >= BREAKER_FAILS) { openUntil = now() + BREAKER_MS; fails = 0; }
+      throw e;
+    }
+  };
+  return {
+    bridge,
+    async list() {
+      if (cached && now() - cached.at < LIST_TTL_MS) return cached.list;
+      const x = await run('list_sessions', {});
+      const items = Array.isArray(x) ? x : Array.isArray(rec(x).sessions) ? rec(x).sessions as unknown[] : [];
+      const list = items.map(sessionOf).filter((s): s is SessionInfo => !!s);
+      cached = { at: now(), list };
+      return list;
+    },
+    async events(id) {
+      const x = await run('list_events', { session_id: id });
+      const items = Array.isArray(x) ? x : Array.isArray(rec(x).events) ? rec(x).events as unknown[] : [];
+      return items.map(eventOf).filter((e): e is SessionEvent => !!e);
+    },
+    async send(id, text) {
+      const x = rec(await run('send_message', { session_id: id, message: text }));
+      if (x.ok === false || x.error) throw new Error('The message was not sent.');
+    },
+  };
+}

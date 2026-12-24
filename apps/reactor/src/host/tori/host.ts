@@ -91,6 +91,7 @@ export function createToriHost(d: ToriHostDeps): { tori: Tori; routes: { handle(
       if (!path.startsWith('/api/tori/')) return false;
       const method = req.method ?? 'GET';
       if (method !== 'GET' && method !== 'POST') { send(res, 405, { message: 'Use GET or POST.' }); return true; }
+      if (path === '/api/tori/read' && method === 'POST') { tori.read(); send(res, 200, tori.status()); return true; }
       if (path === '/api/tori/status' && method === 'GET') { send(res, 200, tori.status()); return true; }
       if (path === '/api/tori/activity' && method === 'GET') { send(res, 200, { activity: tori.activity() }); return true; }
       if (path === '/api/tori/healing' && method === 'GET') { send(res, 200, { healing: tori.healing(), drafts: tori.drafts() }); return true; }

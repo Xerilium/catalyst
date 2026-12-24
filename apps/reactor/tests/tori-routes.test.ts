@@ -96,3 +96,14 @@ describe('the Tori settings', () => {
     for (const k of ['tori.fix', 'tori.maxTurnsPerHour', 'tori.maxTurnsPerDay', 'tori.issues.confirm']) expect(isSettingKey(k)).toBe(true);
   });
 });
+
+// @req FR:reactor/releases/attention.badge.one
+describe('the read route of Tori', () => {
+  it('answers her status with the unread count after a read', async () => {
+    const r = await rig();
+    const s = await r.call('/api/tori/read', {});
+    expect(s.status).toBe(200);
+    expect(s.body.unread).toBe(0);
+    expect((await r.call('/api/tori/status')).body.unread).toBe(0);
+  });
+});

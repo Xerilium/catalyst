@@ -1,4 +1,4 @@
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -238,5 +238,19 @@ describe('the launch overrides', () => {
     expect(l.apply(saved)['tori.fix']).toBe('false');
     expect(createLaunch({ REACTOR_TORI: 'off' }).apply({ 'tori.fix': 'true' })['tori.fix']).toBe('false');
     expect(createLaunch({}).apply(saved)).toBe(saved);
+  });
+});
+
+// @req FR:reactor/releases/attention.badge.one
+describe('the unread messages of Tori', () => {
+  it('counts the notices and issues she left after the last read, and zeroes them on read', () => {
+    const r = rig();
+    const a = (id: number, kind: string, at: string) => ({ id, at, kind, what: 'x', why: 'y', evidence: [], result: 'z' });
+    writeFileSync(join(r.dir, 'tori.json'), JSON.stringify({ activity: [a(1, 'notice', '2026-12-24T09:00:00Z'), a(2, 'issue', '2026-12-24T09:05:00Z'), a(3, 'closed', '2026-12-24T09:06:00Z')], heal: {}, drafts: [], asks: [], seq: 3 }));
+    const t = r.remake();
+    expect(t.status().unread).toBe(2);
+    t.read();
+    expect(t.status().unread).toBe(0);
+    expect(r.remake().status().unread).toBe(0);
   });
 });

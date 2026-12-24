@@ -30,6 +30,8 @@ export const SETTING_KEYS = [
   'queue.driver.nearPercent',
   // Tori's switch and caps. @req FR:reactor/tori/run.fix
   'tori.fix', 'tori.maxTurnsPerHour', 'tori.maxTurnsPerDay', 'tori.issues.confirm',
+  // Whether the Agents list reaches Claude Desktop sessions through the bridge. @req FR:reactor/releases/agents.list
+  'agents.desktopBridge',
   // Whether Reactor starts the safe follow-ups by itself. @req FR:reactor/followups/policy.setting
   'queue.followups.auto',
   // The model and the effort of a local run: the global default, then one for each action. @req FR:reactor/sweep-driver/settings.card.model
