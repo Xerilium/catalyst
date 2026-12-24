@@ -205,6 +205,13 @@ const REPO_NAME = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 export class GitHub {
   /** When the last search request began, for pacing. */
   private searchAt = 0;
+  /** Waits for the next free search slot. The slot is taken before the wait, so parallel callers queue and never burst. */
+  private async pace(gapMs: number): Promise<void> {
+    const at = Math.max(Date.now(), this.searchAt + gapMs);
+    this.searchAt = at;
+    const wait = at - Date.now();
+    if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+  }
   /** Told the time of each completed check run, by repo and check name. */
   observe?: (repo: string, name: string, ms: number) => void;
   constructor(private readonly token: string, private readonly fetchFn: Fetch, private readonly retryMs = 500, private readonly etags: EtagCache = new Map(), private readonly searchGapMs = 2100, private readonly stats?: ReadStats, private readonly budget?: RateBudget) {
@@ -327,9 +334,7 @@ export class GitHub {
       let after: string | null = null;
       let over = false;
       for (let page = 0; page < SEARCH_CAP / 100; page++) {
-        const wait = this.searchAt + this.searchGapMs - Date.now();
-        if (wait > 0) await new Promise((r) => setTimeout(r, wait));
-        this.searchAt = Date.now();
+        await this.pace(this.searchGapMs);
         const r = (await this.call('https://api.github.com/graphql', { query: `query($q: String!, $after: String) { search(query: $q, type: ISSUE, first: 100, after: $after) { issueCount pageInfo { hasNextPage endCursor } nodes { ... on PullRequest { ${SUMMARY} repository { nameWithOwner } } } } }`, variables: { q, after } })) as Node;
         const s = r.data?.search as Node | undefined;
         if (!s) throw new Error(`GitHub read failed: ${String(r.errors?.[0]?.message ?? 'no data').slice(0, 120)}`);
@@ -412,9 +417,7 @@ export class GitHub {
     const names = new Map<string, string>();
     let after: string | null = null;
     for (let page = 0; page < SEARCH_CAP / 100; page++) {
-      const wait = this.searchAt + Math.min(this.searchGapMs, 500) - Date.now();
-      if (wait > 0) await new Promise((r) => setTimeout(r, wait));
-      this.searchAt = Date.now();
+      await this.pace(Math.min(this.searchGapMs, 500));
       const r = (await this.call('https://api.github.com/graphql', { query: 'query($q: String!, $after: String) { search(query: $q, type: ISSUE, first: 100, after: $after) { issueCount pageInfo { hasNextPage endCursor } nodes { ... on PullRequest { repository { nameWithOwner } } } } }', variables: { q, after } })) as Node;
       const s = r.data?.search as Node | undefined;
       if (!s) throw new Error(`GitHub read failed: ${String(r.errors?.[0]?.message ?? 'no data').slice(0, 120)}`);
@@ -443,9 +446,7 @@ export class GitHub {
   async searchLight(q: string): Promise<LightPr[]> {
     const url = (page: number) => `https://api.github.com/search/issues?q=${encodeURIComponent(q)}&per_page=100&page=${page}`;
     const paced = async (page: number) => {
-      const wait = this.searchAt + this.searchGapMs - Date.now();
-      if (wait > 0) await new Promise((r) => setTimeout(r, wait));
-      this.searchAt = Date.now();
+      await this.pace(this.searchGapMs);
       return (await this.call(url(page))) as Node;
     };
     const first = await paced(1);
@@ -718,6 +719,9 @@ export async function readFactsLight(gh: GitHub, user: string, owners: string[],
   return out;
 }
 
+/** A catch handler that answers empty for any failure but a rate limit, which must reach the caller and hold the read. */
+const keepLimit = <T>(empty: T) => (e: unknown): T => { if (e instanceof RateLimitError) throw e; return empty; };
+
 /**
  * The flag labels of each repo, kept in memory for 10 minutes a repo, so a read asks only once for the repos it has no fresh answer for.
  * @req FR:reactor/github-connection/read.labels
@@ -733,7 +737,7 @@ export class LabelCache {
     const fresh = (r: string) => { const k = this.known.get(r); return !!k && this.now() - k.at <= this.ttlMs; };
     const ask = all.filter((r) => !fresh(r));
     if (ask.length) {
-      const got = await gh.flagLabels(ask).catch(() => new Map<string, FlagKind[]>());
+      const got = await gh.flagLabels(ask).catch(keepLimit(new Map<string, FlagKind[]>()));
       for (const [r, flags] of got) this.known.set(r, { at: this.now(), flags });
     }
     return new Map(all.filter(fresh).map((r) => [r, this.known.get(r)!.flags]));
@@ -758,7 +762,7 @@ export class AutopilotCache {
     const fresh = (r: string) => { const k = this.known.get(this.key(r, label)); return !!k && this.now() - k.at <= this.ttlMs; };
     const ask = all.filter((r) => !fresh(r));
     if (ask.length) {
-      const got = await gh.hasLabel(ask, label).catch(() => new Map<string, boolean>());
+      const got = await gh.hasLabel(ask, label).catch(keepLimit(new Map<string, boolean>()));
       for (const [r, has] of got) this.known.set(this.key(r, label), { at: this.now(), has });
     }
     return new Set(all.filter((r) => fresh(r) && !this.known.get(this.key(r, label))!.has));

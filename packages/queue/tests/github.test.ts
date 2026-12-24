@@ -75,6 +75,29 @@ describe('GitHub', () => {
   });
 });
 
+describe('label caches', () => {
+  // @req FR:reactor/github-connection/read.labels.limit
+  it('passes a rate limit up to the read, and still treats any other failure as no answer', async () => {
+    const limit = new RateLimitError(new Date(Date.now() + 60_000), { kind: 'primary' });
+    await expect(new LabelCache().flags({ flagLabels: async () => { throw limit; } }, ['a/b'])).rejects.toBe(limit);
+    await expect(new AutopilotCache().missing({ hasLabel: async () => { throw limit; } }, ['a/b'], 'L')).rejects.toBe(limit);
+    expect((await new LabelCache().flags({ flagLabels: async () => { throw new Error('boom'); } }, ['a/b'])).size).toBe(0);
+  });
+});
+
+describe('search pacing', () => {
+  // @req FR:reactor/github-connection/read.page.pace
+  it('queues parallel searches one gap apart instead of letting them burst', async () => {
+    const times: number[] = [];
+    const f: Fetch = async () => { times.push(Date.now()); return { ok: true, status: 200, json: async () => ({ total_count: 0, items: [] }) }; };
+    const gh = new GitHub('t', f, 0, new Map(), 80);
+    await Promise.all([gh.searchLight('a'), gh.searchLight('b'), gh.searchLight('c')]);
+    times.sort((a, b) => a - b);
+    expect(times[1]! - times[0]!).toBeGreaterThanOrEqual(60);
+    expect(times[2]! - times[1]!).toBeGreaterThanOrEqual(60);
+  });
+});
+
 describe('facts', () => {
   // @req FR:reactor/github-connection/read.bot-login
   it('gives a bot login the [bot] suffix that GraphQL leaves off, and carries the fork flag', () => {
@@ -642,7 +665,7 @@ describe('Autopilot label per repo', () => {
     const down: Fetch = async () => ({ ok: false, status: 500, json: async () => ({}) });
     expect([...(await cache.missing(new GitHub('t', down, 0), ['x/y'], LABEL))]).toEqual([]);
     const limited: Fetch = async () => ({ ok: true, status: 200, json: async () => ({ errors: [{ type: 'RATE_LIMITED', message: 'rate limit' }] }) });
-    expect([...(await cache.missing(new GitHub('t', limited, 0), ['x/y'], LABEL))]).toEqual([]);
+    await expect(cache.missing(new GitHub('t', limited, 0), ['x/y'], LABEL)).rejects.toBeInstanceOf(RateLimitError);
   });
   // @req FR:reactor/github-connection/read.autopilot.set
   it('lets the host mark a repo as having the label', async () => {
