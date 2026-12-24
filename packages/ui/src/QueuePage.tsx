@@ -275,9 +275,10 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const toggleTori = () => { setToriDraft(undefined); setToriOpen((o) => !o); };
   useEffect(() => {
     if (!toriOpen) return undefined;
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented && !(e.target as HTMLElement | null)?.closest?.('[role=menu],[role=dialog],[role=listbox]')) setToriOpen(false); };
-    document.addEventListener('keydown', esc);
-    return () => document.removeEventListener('keydown', esc);
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !(e.target as HTMLElement | null)?.closest?.('[role=menu],[role=dialog],[role=listbox],[role=feed]')) setToriOpen(false); };
+    // The capture phase, so a tooltip that took the key does not keep the panel open.
+    document.addEventListener('keydown', esc, true);
+    return () => document.removeEventListener('keydown', esc, true);
   }, [toriOpen]);
   // The panel starts under the page header, whatever its height. @req FR:reactor/chat/tori.dock
   useEffect(() => {

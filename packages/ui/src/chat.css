@@ -261,3 +261,21 @@
 .rx-tori[data-docked] { box-shadow: none; }
 html[data-tori-docked] .rx-main > .rx-work { margin-inline-start: min(440px, 92vw); }
 .rx-tori[data-docked] { inset-block-start: 0; }
+
+/* Tori's watch: the offer, the Auto-sweep action, the cap line, and the log as folded rows. @req FR:reactor/chat/tori.activity */
+.rx-trl { display: grid; gap: var(--gen-space-s); padding: 0 var(--gen-space-xs); }
+.rx-trl-card { padding: 8px 12px; border-radius: var(--gen-radius-l); background: var(--rx-agentbg); border: 1px solid var(--rx-agentln); }
+.rx-trl-card p { margin: 0 0 8px; }
+.rx-trl-row { display: flex; gap: var(--gen-space-s); }
+.rx-trl-cap { margin: 0; font-size: 13px; color: var(--gen-color-text-secondary); }
+.rx-trl-log { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.rx-trl-what { all: unset; box-sizing: border-box; display: flex; gap: 6px; width: 100%; padding: 4px 8px; border-radius: var(--gen-radius-s); font-size: 13px; line-height: 20px; color: var(--gen-color-text-secondary); cursor: pointer; }
+.rx-trl-what:hover { background: var(--rx-hov); color: var(--gen-color-text-primary); }
+.rx-trl-what:focus-visible { outline: 2px solid var(--gen-color-brand-50); }
+.rx-trl-more { margin: 0 0 4px 26px; display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; font-size: 12px; line-height: 18px; }
+.rx-trl-more dt { color: var(--gen-color-text-secondary); font-weight: 600; }
+.rx-trl-more dd { margin: 0; overflow-wrap: anywhere; }
+.rx-tfix { padding: var(--gen-space-s) 0; }
+.rx-tfix-copy { margin: 2px 0 0; font-size: 12px; color: var(--gen-color-text-secondary); }
+.rx-newdiv { display: flex; align-items: center; gap: 8px; margin: 4px 0; color: var(--gen-color-status-error-fg); font-size: 12px; font-weight: 600; }
+.rx-newdiv::before, .rx-newdiv::after { content: ""; flex: 1; height: 1px; background: currentColor; opacity: .5; }

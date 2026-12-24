@@ -141,6 +141,7 @@ Project Maintainer needs a long chat to stay readable.
 - **FR:read.collapse.recent** (P1): A message that just arrived or streams MUST NOT fold.
 - **FR:read.pin** (P0): The feed MUST stay at its true bottom whenever its content changes size, MUST stop following when the owner scrolls up, and MUST return to the bottom when the owner sends.
 - **FR:read.who** (P1): An agent or automation post MUST show its avatar with a presence badge and a name and time line above the first post of a group; posts of one sender within 2 minutes MUST group, the owner's posts MUST sit at the end with the time above, and a hover MUST show the full time.
+- **FR:read.new** (P1): When messages arrive while the owner has scrolled up, the feed MUST show a New divider above the first unread message until the feed returns to the bottom.
 - **FR:read.look** (P1): Chat MUST give each voice its own lane: the owner as a flat brand-tint bubble at the end; automation as a quiet card with its mark, its name, and its command; the agent as flat text beside a 24px avatar; and Tori with the Reactor logo on a brand gradient
   - **FR:read.look.group** (P2): Chat MUST show the avatar and the name once for a run of messages by one sender
   - **FR:read.look.theme** (P2): Chat MUST read in light, dark, and forced colors, and MUST NOT use color as the only signal
@@ -176,6 +177,11 @@ Project Maintainer needs one agent that knows Reactor and every PR, apart from t
 - **FR:tori.icon** (P1): Tori's button MUST draw the Reactor mark in one color at 20px with the contrast of the nav icons, tooltip Chat; the colored avatar MUST stay inside the chat.
 - **FR:tori.toggle** (P1): The Chat button MUST toggle Tori with aria-pressed, and Esc MUST close her.
 - **FR:tori.dock** (P2): Tori MUST open as an overlay under the nav fly-outs; a Dock switch in her header MUST put her beside the list, and the choice MUST persist for the owner, undocked by default.
+- **FR:tori.setting** (P1): Settings MUST show the switch Let Tori fix problems, off by default, with the line `Uses AI. At most N checks per hour.` that status carries as `copy`; it saves through `POST /api/tori/fix`.
+- **FR:tori.offer** (P1): While status carries `offer`, her chat MUST show it once with Turn on and Not now; Turn on MUST answer `on`, and Not now MUST answer `not-now` and not show again.
+- **FR:tori.activity** (P1): Her chat MUST show each entry of the activity log as a collapsed row that names what she did and opens to why, the evidence, and the result, newest at the end.
+- **FR:tori.autosweep** (P1): When status lists `start-auto`, her chat MUST show its text with one Start Auto-sweep button that calls `POST /api/tori/start-auto`.
+- **FR:tori.cap** (P1): When status carries `capped`, her chat MUST say once in one plain sentence that she paused for the hour or the day.
 - **FR:tori.look** (P2): Tori MUST show the Reactor logo as its avatar
 - **FR:tori.intro** (P1): A fresh Tori chat MUST open with a warm greeting in her own voice: `Hi, I'm Tori 👋`, then a line that she helps the owner be more productive with Catalyst and Reactor, and that questions are welcome; Tori alone MAY use an emoji
 - **FR:tori.persona** (P1): Tori MUST follow a versioned persona file: concise, fun, and professional; straight to the point; one sentence when one is enough; a little fun now and then, never in every message; no guessing; never an answer from cached or stale state without saying so; managing the agent sessions is her primary job

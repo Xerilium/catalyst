@@ -11,6 +11,7 @@ import { AiToolIcon, aiToolOf } from './aiTool';
 import { runInOf, useCloudReady } from './RunInRow';
 import { AutoSweepRow, GlyphIcon } from './CapacityGauge';
 import { Fold, FoldRequest } from './AgentSettings';
+import { ToriFix } from './toriLive';
 import type { Driver } from './driver';
 import { AUTO_MIN_DEFAULT } from '@xerilium/catalyst-queue/settings';
 import { firstFix } from './autoRun';
@@ -353,6 +354,7 @@ export function SweepCard({ host, driver, values, save, children }: { host: Queu
         {(lim.near ?? driver?.view?.capacity.near) !== undefined && <LimitRow label={S.sNear} info={S.sNearInfo} min={50} max={95} step={5} unit="%" value={(lim.near ?? driver?.view?.capacity.near)!} onSave={(n) => put({ 'queue.driver.nearPercent': String(n) })} />}
         <LimitRow label={S.sMaxRetries} info={S.sMaxRetriesHint} min={0} max={5} value={lim.retries} onSave={(n) => put({ 'queue.agent.maxRetries': String(n) })} />
       </Fold>}
+      {host.chat?.tori && <ToriFix tori={host.chat.tori} />}
       {children}
     </section></FoldRequest.Provider>
   );

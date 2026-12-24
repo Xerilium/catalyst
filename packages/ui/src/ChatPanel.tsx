@@ -7,10 +7,11 @@
  * @req FR:reactor/chat/composer.box
  * @req FR:reactor/chat/read.look
  */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { PanelLeft24Regular, Add16Regular, ArrowDown12Regular, ArrowUp16Regular, Bot16Regular, Button, Chat16Regular, ChevronRight16Regular, Delete16Regular, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Dismiss16Regular, Dismiss24Regular, ErrorCircle16Regular, LockClosed16Regular, Menu, MenuDivider, MenuItem, MenuItemRadio, MenuList, MenuPopover, MenuTrigger, MoreHorizontal24Regular, Open24Regular, Stop16Filled } from './genesis';
 import { ModelMenu, PresenceIcon } from './chatBits';
+import { ToriLive } from './toriLive';
 import { ChatFail, type ChatHost, type ChatMessage, type ChatNext, type ChatSender, type ChatView } from './chat';
 import { Avatar, cardName, commandOf, ICONS, kindOf, stepLabel, verbOf } from './chatParts';
 import { Markdown } from './markdown';
@@ -205,11 +206,19 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
     for (let i = 0; i < first; i += 1) { const id = kids[i]!.dataset.id; if (id && !hist.current.has(id)) { hist.current.add(id); grew = true; } }
     if (grew) bump((n) => n + 1);
   }, [rows.length, msgs.at(-1)?.text.length, ready]);
+  // The first row that came while the owner read above: a New divider marks it until the feed is at its bottom again. @req FR:reactor/chat/read.new
+  const seenLast = useRef<string | undefined>(undefined);
+  const [firstNew, setFirstNew] = useState<string | null>(null);
+  useEffect(() => {
+    if (stick.current) { seenLast.current = rows.at(-1)?.id; setFirstNew(null); return; }
+    setFirstNew((cur) => { if (cur) return cur; const i = rows.findIndex((r) => r.id === seenLast.current); return i >= 0 ? rows[i + 1]?.id ?? null : null; });
+  }, [rows]);
   const onScroll = () => {
     const el = feed.current;
     if (!el) return;
     const end = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
     stick.current = end;
+    if (end) { seenLast.current = rows.at(-1)?.id; setFirstNew(null); }
     setAtEnd(end);
     setScrolled(el.scrollTop > 4);
   };
@@ -374,6 +383,7 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
         {view && !signedOut && (
           <div className="rx-chatlog" role="feed" aria-label={S.chatLog} aria-busy={turn || undefined} ref={feed} onScroll={onScroll} onKeyDown={onFeedKey}>
             {view.notice && <SysRow text={view.notice} icon="info" />}
+            {tori && host.tori && <ToriLive tori={host.tori} />}
             {empty && !shown && (
               <div className="rx-chatempty" data-state={offline ? 'offline' : 'ready'}>
                 {tori ? (
@@ -388,12 +398,15 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
               </div>
             )}
             {rows.map((r, i) => (
-              <article key={r.id} className="rx-chatmsg" data-id={r.id} data-look={r.lane === 'sys' ? 'system' : r.lane} data-role={r.kind === 'msg' ? r.m.role : r.kind} data-from={r.kind === 'msg' ? r.m.from ?? 'owner' : undefined}
+              <Fragment key={r.id}>
+              {firstNew === r.id && <div className="rx-newdiv" role="separator" data-testid="new-divider"><span>{S.chatNew}</span></div>}
+              <article className="rx-chatmsg" data-id={r.id} data-look={r.lane === 'sys' ? 'system' : r.lane} data-role={r.kind === 'msg' ? r.m.role : r.kind} data-from={r.kind === 'msg' ? r.m.from ?? 'owner' : undefined}
                 data-streaming={r.kind === 'msg' && r.m.streaming ? '' : undefined} data-queued={r.kind === 'msg' && r.m.queued ? '' : undefined} data-head={groupHead(i, r.lane) || undefined}
                 tabIndex={r.id === rove ? 0 : -1} aria-posinset={i + 1} aria-setsize={rows.length} aria-expanded={foldable(r, hist.current.has(r.id)) ? !!folded[r.id] : undefined} onFocus={() => setCur(r.id)}>
                 {r.lane === 'agent' && groupHead(i, 'agent') && <span className="rx-avslot"><Avatar from={agent} size={24} presence={view.presence} /></span>}
                 {body(r, i)}
               </article>
+              </Fragment>
             ))}
             {spawnedRows(view, (id, repo) => setStack((st) => [...st, { target: { kind: 'chat', chatId: id, title: repo }, title: repo }]))}
             {turn && !streaming && (

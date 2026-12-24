@@ -30,7 +30,24 @@ export type ChatEvent = { type: 'view'; view: ChatView } | { type: 'delta'; id: 
 /** A refusal of the host, with the next action it names. */
 export class ChatFail extends Error { constructor(message: string, readonly next?: ChatNext) { super(message); } }
 
+/** What the host says of Tori's own watch. @req FR:reactor/chat/tori.setting */
+export interface ToriStatus {
+  fixing: boolean; copy: string; capped?: 'hour' | 'day'; offer?: { text: string }; offers: { id: string; text: string }[];
+  budget: { max: number; used: number; left: number; day: { max: number; used: number } };
+}
+export interface ToriEntry { id: string; at: string; kind: string; what: string; why: string; evidence: string[]; result: string }
+export interface ToriHost {
+  status(): Promise<ToriStatus>;
+  activity(): Promise<ToriEntry[]>;
+  /** Turns Let Tori fix problems on or off. */
+  fix(on: boolean): Promise<ToriStatus>;
+  offer(answer: 'on' | 'not-now'): Promise<void>;
+  startAuto(): Promise<void>;
+}
+
 export interface ChatHost {
+  /** Tori's watch, when the host runs it. */
+  tori?: ToriHost;
   open(repo: string, prNumber: number): Promise<ChatView>;
   /** The state of the agent of a PR, with no chat opened. @req FR:reactor/chat/presence.states.http */
   presence?(repo: string, prNumber: number): Promise<ChatPresence>;

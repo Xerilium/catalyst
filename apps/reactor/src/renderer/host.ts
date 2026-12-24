@@ -149,6 +149,13 @@ export function httpHost(): ReactorHost {
     async pauseDriver(paused) { const res = await fetch(`/api/driver/${paused ? 'pause' : 'resume'}`, { method: 'POST' }); if (!res.ok) await fail(res); const now = await fetch('/api/driver'); if (!now.ok) await fail(now); return (await now.json()) as DriverView; },
     /** The in-app chat with the agent of a PR. @req FR:reactor/chat/open.@http */
     chat: {
+      tori: {
+        async status() { const r = await fetch('/api/tori/status'); if (!r.ok) await fail(r); return (await r.json()) as never; },
+        async activity() { const r = await fetch('/api/tori/activity'); if (!r.ok) await fail(r); return ((await r.json()) as { activity: never[] }).activity; },
+        async fix(on) { return (await chatCall('/api/tori/fix', { on })) as never; },
+        async offer(answer) { await chatCall('/api/tori/offer', { answer }); },
+        async startAuto() { await chatCall('/api/tori/start-auto', {}); },
+      },
       async open(repo, prNumber) { return (await chatCall('/api/chat', { repo, prNumber })) as ChatView; },
       async presence(repo, prNumber) { const res = await fetch(`/api/chat/presence?repo=${encodeURIComponent(repo)}&pr=${prNumber}`); if (!res.ok) return 'offline'; return ((await res.json()) as { presence: ChatPresence }).presence; },
       async openReactor() { return (await chatCall('/api/chat', { reactor: true })) as ChatView; },

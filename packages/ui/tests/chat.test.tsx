@@ -579,4 +579,68 @@ describe('chat panel', () => {
     expect(feed.scrollTop).toBe(1200);
     vi.unstubAllGlobals();
   });
+  // @req FR:reactor/chat/tori.offer
+  // @req FR:reactor/chat/tori.activity
+  // @req FR:reactor/chat/tori.autosweep
+  // @req FR:reactor/chat/tori.cap
+  it('shows the offer, the folded log, the Start Auto-sweep action, and the cap line from the watch of Tori', async () => {
+    const user = userEvent.setup();
+    const status = { fixing: false, copy: 'Uses AI. At most 4 checks per hour.', capped: 'hour' as const, offer: { text: 'Want me to watch for stuck PRs and fix them? Uses AI. At most 4 checks per hour.' }, offers: [{ id: 'start-auto', text: 'Auto-sweep is off with 3 actionable PRs' }], budget: { max: 4, used: 4, left: 0, day: { max: 24, used: 4 } } };
+    const tori = { status: vi.fn(async () => status), activity: vi.fn(async () => [{ id: 'a2', at: 'x', kind: 'action', what: 'Requeued a PR', why: 'It stalled', evidence: ['2h idle'], result: 'done' }, { id: 'a1', at: 'x', kind: 'finding', what: 'Found a stalled run', why: 'No output', evidence: [], result: 'not done' }]), fix: vi.fn(async () => status), offer: vi.fn(async () => undefined), startAuto: vi.fn(async () => undefined) };
+    const r = rig(base({ kind: 'reactor', chatId: 'rx', messages: [] }), { kind: 'reactor' });
+    cleanup();
+    render(<ChatPanel host={{ ...r.host, tori }} target={{ kind: 'reactor' }} title="Tori" open={() => undefined} onClose={() => undefined} />);
+    const live = await screen.findByTestId('tori-live');
+    expect(within(live).getByText(/Want me to watch for stuck PRs/)).toBeInTheDocument();
+    expect(within(live).getByRole('status')).toHaveTextContent('paused my checks for this hour');
+    const rows = within(live).getAllByRole('button', { expanded: false });
+    expect(rows.map((x) => x.textContent)).toEqual(expect.arrayContaining([expect.stringContaining('Requeued a PR')]));
+    expect(screen.queryByText('It stalled')).toBeNull();
+    await user.click(within(live).getByRole('button', { name: /Requeued a PR/ }));
+    expect(screen.getByText('It stalled')).toBeInTheDocument();
+    expect(screen.getByText('2h idle')).toBeInTheDocument();
+    await user.click(within(live).getByRole('button', { name: 'Turn on' }));
+    expect(tori.offer).toHaveBeenCalledWith('on');
+    await user.click(within(live).getByRole('button', { name: 'Not now' }));
+    expect(tori.offer).toHaveBeenCalledWith('not-now');
+    await user.click(within(live).getByRole('button', { name: 'Start Auto-sweep' }));
+    expect(tori.startAuto).toHaveBeenCalled();
+  });
+  // @req FR:reactor/chat/tori.setting
+  it('shows the switch Let Tori fix problems with the cost line, and saves it', async () => {
+    const user = userEvent.setup();
+    const { ToriFix } = await import('../src/toriLive');
+    const status = { fixing: false, copy: 'Uses AI. At most 4 checks per hour.', offers: [], budget: { max: 4, used: 0, left: 4, day: { max: 24, used: 0 } } };
+    const tori = { status: vi.fn(async () => status), activity: vi.fn(async () => []), fix: vi.fn(async () => ({ ...status, fixing: true })), offer: vi.fn(), startAuto: vi.fn() };
+    render(<ToriFix tori={tori} />);
+    const sw = await screen.findByRole('switch', { name: 'Let Tori fix problems' });
+    expect(sw).not.toBeChecked();
+    expect(screen.getByText('Uses AI. At most 4 checks per hour.')).toBeInTheDocument();
+    await user.click(sw);
+    expect(tori.fix).toHaveBeenCalledWith(true);
+    await waitFor(() => expect(sw).toBeChecked());
+  });
+  // @req FR:reactor/chat/read.new
+  it('marks the first message that came while the owner read above with a New divider, and clears it at the bottom', async () => {
+    const r = rig(base({ messages: [{ id: 'a', role: 'agent', text: 'one' }, { id: 'b', role: 'agent', text: 'two' }] }));
+    const feed = await feedOf();
+    Object.defineProperty(feed, 'scrollHeight', { configurable: true, value: 1000 });
+    Object.defineProperty(feed, 'clientHeight', { configurable: true, value: 200 });
+    feed.scrollTop = 100;
+    act(() => { feed.dispatchEvent(new Event('scroll')); });
+    await r.push({ type: 'view', view: base({ messages: [{ id: 'a', role: 'agent', text: 'one' }, { id: 'b', role: 'agent', text: 'two' }, { id: 'c', role: 'agent', text: 'three' }] }) });
+    const div = await screen.findByTestId('new-divider');
+    expect(div).toHaveTextContent('New');
+    expect(div.nextElementSibling).toHaveTextContent('three');
+    feed.scrollTop = 800;
+    act(() => { feed.dispatchEvent(new Event('scroll')); });
+    await waitFor(() => expect(screen.queryByTestId('new-divider')).toBeNull());
+  });
+  // @req FR:reactor/chat/reset
+  it('resets a PR chat and Tori from the same menu', async () => {
+    const user = userEvent.setup();
+    rig(base({ kind: 'reactor', chatId: 'rx', messages: [] }), { kind: 'reactor' });
+    await user.click(await screen.findByRole('button', { name: 'Chat menu' }));
+    expect(await screen.findByRole('menuitem', { name: 'Reset chat' })).toBeInTheDocument();
+  });
 });

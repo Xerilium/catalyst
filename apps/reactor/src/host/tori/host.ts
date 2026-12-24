@@ -94,6 +94,13 @@ export function createToriHost(d: ToriHostDeps): { tori: Tori; routes: { handle(
       if (path === '/api/tori/status' && method === 'GET') { send(res, 200, tori.status()); return true; }
       if (path === '/api/tori/activity' && method === 'GET') { send(res, 200, { activity: tori.activity() }); return true; }
       if (path === '/api/tori/healing' && method === 'GET') { send(res, 200, { healing: tori.healing(), drafts: tori.drafts() }); return true; }
+      // The Settings switch Let Tori fix problems. @req FR:reactor/tori/run.fix
+      if (path === '/api/tori/fix' && method === 'POST') {
+        let s = ''; for await (const c of req) s += String(c);
+        let on: unknown; try { on = (JSON.parse(s || '{}') as { on?: unknown }).on; } catch { /* none */ }
+        if (typeof on !== 'boolean') { send(res, 400, { message: 'Send on as true or false.' }); return true; }
+        d.put?.({ 'tori.fix': on ? 'true' : 'false' }); send(res, 200, tori.status()); return true;
+      }
       if ((path === '/api/tori/offer' || path === '/api/tori/start-auto') && method === 'POST') {
         let s = ''; for await (const c of req) s += String(c);
         if (path === '/api/tori/start-auto') { tori.startAuto(); send(res, 200, { ok: true }); return true; }
