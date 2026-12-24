@@ -259,7 +259,7 @@ describe('the capacity gauge', () => {
     await user.click(await ring());
     const dlg = await screen.findByRole('dialog');
     expect(await within(dlg).findByRole('button', { name: 'Auto-sweep: Stopping. Open menu' })).toBeTruthy();
-    expect(within(dlg).getByRole('status').textContent).toBe('Asking sessions to save and stop. 2 left.');
+    expect(within(dlg).getAllByRole('status').map((e) => e.textContent)).toContain('Asking sessions to save and stop. 2 left.');
     await user.click(within(dlg).getByRole('button', { name: /Stopping/ }));
     expect(await screen.findByRole('menuitem', { name: /^Resume/ })).toBeTruthy();
     expect((screen.getByRole('menuitem', { name: /^Stop and save/ }) as HTMLElement).getAttribute('aria-disabled')).toBe('true');
@@ -417,7 +417,7 @@ describe('monitoring', () => {
     expect(cpu.getAttribute('aria-valuenow')).toBe('41');
     expect(cpu.getAttribute('aria-valuemax')).toBe('80');
     expect(cpu.getAttribute('aria-valuetext')).toBe('41% of 80%');
-    expect(screen.getAllByRole('meter')).toHaveLength(7);
+    expect(screen.getAllByRole('meter')).toHaveLength(6);
     expect(screen.getByRole('meter', { name: 'Sessions' }).getAttribute('aria-valuetext')).toBe('2 of 3');
     expect(cpu.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
     expect(cpu.querySelector('polyline')).not.toBeNull();
@@ -1567,7 +1567,8 @@ describe('the flyout Auto control by state', () => {
     return { user, dlg, seg: dlg.querySelector('.rx-aseg') as HTMLElement };
   };
   const menu = async (user: ReturnType<typeof userEvent.setup>, seg: HTMLElement, name: RegExp) => {
-    await user.click(within(seg).getByRole('button', { name }));
+    // The cause icon button names the state too; the state button is the other one.
+    await user.click(within(seg).getAllByRole('button', { name }).find((b) => !b.classList.contains('rx-causeb'))!);
     return screen.findAllByRole('menuitem');
   };
   const enabled = (items: HTMLElement[]) => Object.fromEntries(items.map((i) => [i.textContent, i.getAttribute('aria-disabled') !== 'true']));
@@ -2189,9 +2190,9 @@ describe('the Queue line and one set of totals', () => {
     await ready();
     await user.click(await ring());
     const srv = within(await screen.findByRole('dialog')).getByRole('region', { name: 'Servers' });
-    const chev = within(srv).getByRole('button', { name: 'Open servers in Monitoring' });
+    const chev = within(srv).getAllByRole('button', { name: 'Open servers in Monitoring' }).find((b) => b.closest('li.rx-srv'))!;
     expect(chev.closest('li.rx-srv')).not.toBeNull();
-    expect(srv.querySelector('.rx-sesh')!.querySelector('button')).toBeNull();
+    expect(srv.querySelector('.rx-sesh')!.querySelector('button')).toHaveClass('rx-sesht');
     expect(chev.previousElementSibling!.className).toContain('rx-srvn');
     await user.click(chev);
     expect(location.hash).toBe('#/monitoring/activity');

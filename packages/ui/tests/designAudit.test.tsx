@@ -97,8 +97,18 @@ describe('the Sweep flyout', () => {
 // @req FR:reactor/sweep-driver/gauge.popover.size
 describe('the Sweep flyout size', () => {
   it('stays compact when it opens below the top bar: 560px high at most, and it scrolls', () => {
-    const r = rule(css('page.css'), '.rx-fly.rx-cap.rx-flyt');
-    expect(r).toMatch(/max-height: min\(560px, calc\(100vh - var\(--rx-hh\) - 16px\)\)/);
+    const r = rule(css('page.css'), '.rx-fly.rx-cap.rx-captop');
+    expect(r).toMatch(/max-height: min\(70vh, 560px, calc\(100vh - var\(--rx-hh\) - 16px\)\)/);
     expect(r).toContain('width: min(400px');
+  });
+  // The title class of a side flyout stretches a box in a flex parent, so the gauge flyout never wears it.
+  it('never wears the title class of a side flyout, and sizes to its content with a scrolling body', () => {
+    const src = readFileSync(join(__dirname, '../src/CapacityGauge.tsx'), 'utf8');
+    expect(src).not.toMatch(/rx-cap\$\{[^}]*rx-flyt/);
+    const base = rule(css('page.css'), '.rx-fly.rx-cap');
+    expect(base).toMatch(/height: auto/);
+    expect(base).toMatch(/max-height: min\(70vh, 560px/);
+    expect(base).toContain('overflow: hidden');
+    expect(rule(css('page.css'), '.rx-fly.rx-cap > .rx-capbody')).toContain('overflow-y: auto');
   });
 });

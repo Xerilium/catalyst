@@ -578,8 +578,11 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-cap .rx-trip { margin: var(--gen-space-xs) 0; }
 
 /* The Auto-sweep flyout: header, a band of four meters, one notice, and the active sessions. @req FR:reactor/sweep-driver/gauge.popover.running */
-.rx-fly.rx-cap { top: auto; bottom: 8px; width: min(400px, calc(100vw - 32px)); max-height: min(560px, calc(100vh - 32px)); padding: 0; overflow: auto; }
-.rx-fly.rx-cap.rx-flyt { inset-inline-start: auto; inset-inline-end: 0; top: calc(100% + 4px); bottom: auto; width: min(400px, calc(100vw - 32px)); max-height: min(560px, calc(100vh - var(--rx-hh) - 16px)); }
+.rx-fly.rx-cap { top: auto; bottom: 8px; width: min(400px, calc(100vw - 32px)); height: auto; max-height: min(70vh, 560px, calc(100vh - 32px)); padding: 0; overflow: hidden; display: flex; flex-direction: column; }
+/* The header and banner stay; the body scrolls. */
+.rx-fly.rx-cap > .rx-capbody { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
+.rx-fly.rx-cap .rx-caph { position: sticky; top: 0; z-index: 1; background: var(--gen-color-surface-raised); }
+.rx-fly.rx-cap.rx-captop { inset-inline-start: auto; inset-inline-end: 0; top: calc(100% + 4px); bottom: auto; width: min(400px, calc(100vw - 32px)); max-height: min(70vh, 560px, calc(100vh - var(--rx-hh) - 16px)); }
 .rx-caph { display: flex; align-items: stretch; justify-content: space-between; gap: var(--gen-space-s); min-height: 40px; padding: 0 0 0 var(--gen-space-l); }
 .rx-caph .rx-capt { align-self: center; }
 .rx-capst { display: inline-flex; align-items: center; gap: var(--gen-space-xs); height: 28px; padding: 0 var(--gen-space-s); border: 1px solid var(--gen-color-surface-stroke); border-radius: var(--gen-radius-pill); background: var(--gen-color-surface-1, var(--gen-color-surface-2)); color: var(--gen-color-text-primary); font-family: var(--gen-type-family); font-size: var(--gen-type-caption1-size); cursor: default; }

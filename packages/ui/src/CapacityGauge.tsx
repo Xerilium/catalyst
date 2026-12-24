@@ -522,7 +522,7 @@ export function CapacityGauge({ place = 'rail', driver, rows = [], monitoringOn,
         </Tooltip>
         )}
       {open && (
-        <Pop role="dialog" label={S.capSwitch} className={`rx-fly rx-cap${place === 'top' ? ' rx-flyt' : ''}`} anchor={btn.current} onClose={hide}>
+        <Pop role="dialog" label={S.capSwitch} className={`rx-fly rx-cap${place === 'top' ? ' rx-captop' : ''}`} anchor={btn.current} onClose={hide}>
           <div ref={body} tabIndex={-1} className="rx-capbody" style={{ '--rx-sesw': `${sesw}ch` } as CSSProperties}>
             <div className="rx-caph"><span className="rx-capt">{S.capSwitch}</span><AutoSeg driver={driver} state={state} onCause={runCause} onSettings={onSweepSettings ?? onSettings ? () => { hide(); (onSweepSettings ?? onSettings)!(); } : undefined} /></div>
             {state === 'off'
