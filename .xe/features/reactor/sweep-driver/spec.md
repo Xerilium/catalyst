@@ -699,6 +699,8 @@ Project Maintainer needs an Auto-sweep card in Settings so that the limits chang
   - **FR:settings.card.save** (P1): Page MUST save a change to `~/.xe/config/reactor.json` and tell the owner
   - **FR:settings.card.timeout** (P2): Limits MUST edit `queue.agent.localTimeoutMin`, labeled Stop a run after, default 60 and range 5 to 1440 (the slider stops at 240, the field takes up to 1440), next to Max retries
   - **FR:settings.card.range** (P2): Page MUST keep a limit a whole number in its range: sessions 1-16, servers 0-16, percent 10-100, near mark 50-99, retries 0-5 (default 3); the field takes sessions and servers above the slider range up to 16
+  - **FR:settings.card.quick** (P2): Limits MUST edit `queue.agent.quickSlots`, labeled Status checks at once, from 1 to 12, with an empty value that lets Reactor choose
+  - **FR:queue.drain** (P2): Sweep flyout MUST show the minutes to clear the queue as one quiet line, and MUST hide it at 0 or when unknown
 
 ### FR:why: See why Auto-sweep does not run, and fix it
 

@@ -546,6 +546,8 @@ export function CapacityGauge({ place = 'rail', driver, rows = [], monitoringOn,
                   )}
                   {quotaOpen && <ErrorFlyout open onClose={() => setQuotaOpen(false)} title={S.sQuotaTitle} what={S.sQuotaTitle}><p>{view.quota?.detail}</p></ErrorFlyout>}
                   {checks.length === 0 && <SweepStatus run={view.flyout?.sweepRun} sweeping={driver.sweeping} now={driver.now()} />}
+                  {/* One quiet line: the time to clear the queue. @req FR:reactor/sweep-driver/queue.drain */}
+                  {(view.flyout?.sweepRun?.drainMin ?? 0) > 0 && <p className="rx-m rx-drain" role="status">{t('capDrain', { n: view.flyout!.sweepRun!.drainMin! })}</p>}
                   {checks.length > 0 && <Group title={S.capChecks} figure={t('capNOfMax', { n: view.flyout?.quick?.running ?? checks.length, max: Math.max(checks.length, view.flyout?.quick?.queued ?? view.checksQueued ?? 0) })} runs={checks} onOpen={openPr} />}
                   <Servers list={servers} ctx={new Map((view.servers ?? []).filter((x) => x.key).map((x) => [x.key!.toLowerCase(), x] as const))} driver={driver} onOpen={openServer} onMonitoring={() => toMonitoring('activity')} />
                   <ToriList list={rows.filter((x) => x.detail?.tori?.state === 'fixing')} onOpen={(url) => { hide(); driver.host.open(url); }} />

@@ -69,6 +69,25 @@ function InPlace({ label, min, max, value, shown = value, unit = '', onSave }: {
  * @req FR:reactor/sweep-driver/settings.card.edit.field
  * @req FR:reactor/sweep-driver/settings.card.edit.nest
  */
+/** Status checks at once: 1 to 12, or empty to let Reactor choose. @req FR:reactor/sweep-driver/settings.card.quick */
+function QuickSlots({ value, onSave }: { value?: number; onSave: (v: string) => void }) {
+  const [text, setText] = useState<string | null>(null);
+  const [bad, setBad] = useState(false);
+  const commit = () => {
+    const raw = (text ?? '').trim();
+    if (raw !== '' && wholeIn(raw, 1, 12) === undefined) { setBad(true); return; }
+    setText(null); setBad(false);
+    if (raw !== (value === undefined ? '' : String(value))) onSave(raw);
+  };
+  return (
+    <div className="rx-srow rx-wk">
+      <span className="rx-grow"><Labeled info={S.sQuickSlotsInfo}>{S.sQuickSlots}</Labeled></span>
+      <Input size="small" type="number" className="rx-num" min={1} max={12} placeholder={S.sQuickAuto} aria-label={S.sQuickSlots} aria-invalid={bad || undefined} value={text ?? (value === undefined ? '' : String(value))}
+        onChange={(_, d) => { setText(d.value); setBad(false); }} onBlur={() => text !== null && commit()} onKeyDown={(e) => { if (e.key === 'Enter') commit(); else if (e.key === 'Escape') { setText(null); setBad(false); } }} />
+    </div>
+  );
+}
+
 export function LimitRow({ label, info, min, max, step = 1, value, unit = '', fieldMax, warnAbove, warn, onSave }: {
   label: string; info?: string; min: number; max: number; step?: number; value: number; unit?: string;
   fieldMax?: number; warnAbove?: number; warn?: string; onSave: (n: number) => void;
@@ -354,6 +373,7 @@ export function SweepCard({ host, driver, values, save, children }: { host: Queu
         <LimitRow label={S.sWorktreeGB} info={S.sWorktreeGBInfo} min={1} max={200} fieldMax={5000} unit=" GB" value={lim.worktreeGB} onSave={(n) => put({ 'queue.agent.worktreeGB': String(n) })} />
         {/* The host answers its default, so the page holds no near mark of its own. @req FR:reactor/sweep-driver/governor.near */}
         {(lim.near ?? driver?.view?.capacity.near) !== undefined && <LimitRow label={S.sNear} info={S.sNearInfo} min={50} max={95} step={5} unit="%" value={(lim.near ?? driver?.view?.capacity.near)!} onSave={(n) => put({ 'queue.driver.nearPercent': String(n) })} />}
+        <QuickSlots value={lim.quickSlots} onSave={(v) => put({ 'queue.agent.quickSlots': v })} />
         <LimitRow label={S.sLocalTimeout} info={S.sLocalTimeoutInfo} min={5} max={240} fieldMax={1440} step={5} unit=" min" value={lim.localTimeoutMin} onSave={(n) => put({ 'queue.agent.localTimeoutMin': String(n) })} />
         <LimitRow label={S.sMaxRetries} info={S.sMaxRetriesHint} min={0} max={5} value={lim.retries} onSave={(n) => put({ 'queue.agent.maxRetries': String(n) })} />
       </Fold>}

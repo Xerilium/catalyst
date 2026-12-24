@@ -537,6 +537,21 @@ describe('the Auto-sweep card', () => {
     await waitFor(() => expect(r.puts).toContainEqual({ 'queue.agent.localTimeoutMin': '120' }));
   });
 
+  /** @req FR:reactor/sweep-driver/settings.card.quick */
+  it('edits Status checks at once: 1 to 12, empty for automatic, saved to queue.agent.quickSlots', async () => {
+    const user = userEvent.setup();
+    const r = await open();
+    await limits(user);
+    const f = screen.getByRole('spinbutton', { name: 'Status checks at once' });
+    expect(f).toHaveValue(null);
+    expect(f).toHaveAttribute('placeholder', 'Auto');
+    await user.type(f, '8{Enter}');
+    await waitFor(() => expect(r.puts).toContainEqual({ 'queue.agent.quickSlots': '8' }));
+    await user.clear(f);
+    await user.type(f, '30{Enter}');
+    expect(f).toHaveAttribute('aria-invalid', 'true');
+  });
+
   /** @req FR:reactor/sweep-driver/settings.card.save */
   it('saves each change through the policy and tells the owner', async () => {
     const user = userEvent.setup();
@@ -1433,6 +1448,21 @@ describe('the sweep run state', () => {
     expect(seg.querySelector('.fui-Spinner')).not.toBeNull();
     expect(seg.querySelector('.rx-pie')).toBeNull();
     expect(within(dlg).getByRole('region', { name: 'Checking PRs' }).textContent).toContain('Sweeping 2 of 5 PRs');
+  });
+  /** @req FR:reactor/sweep-driver/queue.drain */
+  it('shows the minutes to clear the queue as one quiet line, and hides it at 0', async () => {
+    const user = userEvent.setup();
+    await page(drive(sw({ running: false, drainMin: 25 } as never)));
+    await user.click(await ring());
+    const dlg = await screen.findByRole('dialog');
+    expect(within(dlg).getByText('About 25 min to clear the queue')).toBeInTheDocument();
+  });
+  it('hides the clear time when the queue is empty', async () => {
+    const user = userEvent.setup();
+    await page(drive(sw({ running: false, drainMin: 0 } as never)));
+    await user.click(await ring());
+    const dlg = await screen.findByRole('dialog');
+    expect(within(dlg).queryByText(/to clear the queue/)).toBeNull();
   });
   /** @req FR:reactor/sweep-driver/sweep.status */
   it('shows the step of the sweep on one line, in place of the bare Sweeping…', async () => {
