@@ -5,7 +5,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { writeTextAtomic } from './atomic';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { getToken } from '@xerilium/catalyst-queue/github';
+import { tokenSource } from './token';
 import { installedVersion, isBehind } from '@xerilium/catalyst-queue/versions';
 import { ActionError } from './actions';
 import { execTool } from './proc';
@@ -131,7 +131,7 @@ export function parseLabels(out: string): LabelsResult {
  * @req FR:reactor/app/host.install.error
  * @req FR:reactor/app/host.launch.text
  */
-export function createInstall({ env, names, proc = real, token: tokenFn = () => getToken(env), make = () => mkdtempSync(join(tmpdir(), 'reactor-install-')), remove = (d: string) => rmSync(d, { recursive: true, force: true }), exists = existsSync, writeText = (f: string, t: string) => { writeTextAtomic(f, t, { mode: 0o644 }); }, readText = (f: string) => { try { return readFileSync(f, 'utf8'); } catch { return undefined; } } }: {
+export function createInstall({ env, names, proc = real, token: tokenFn = () => tokenSource(env).get(), make = () => mkdtempSync(join(tmpdir(), 'reactor-install-')), remove = (d: string) => rmSync(d, { recursive: true, force: true }), exists = existsSync, writeText = (f: string, t: string) => { writeTextAtomic(f, t, { mode: 0o644 }); }, readText = (f: string) => { try { return readFileSync(f, 'utf8'); } catch { return undefined; } } }: {
   env: NodeJS.ProcessEnv;
   /** The saved friendly names of repos, so a message says the name the owner knows. */
   names?: () => string | undefined;

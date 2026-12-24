@@ -1,6 +1,7 @@
 /**
  * Builds the sweep driver for a host: the real edges, or the scripted ones when `REACTOR_MOCK_RUNNER=1`. `REACTOR_MOCK_USAGE=real` reads the real process list with the scripted runner.
  */
+import { claudeComplete } from '../tori/complete';
 import { setStateLog } from '../atomic';
 import { copyFileSync, existsSync, readFileSync } from 'node:fs';
 import { approxMB, createMemory, type AppMetric } from './memory';
@@ -39,7 +40,7 @@ import { createCloudStore } from './executor-cloud-store';
 import { createContextStore } from './context';
 import { createStatusPlanner } from './status';
 import { commandFor, GitHubWriter, repoClassOf } from '@xerilium/catalyst-queue/write';
-import { getToken } from '@xerilium/catalyst-queue/github';
+import { tokenSource } from '../token';
 import { createPreflight, type Preflight } from './preflight';
 import { createSignIn } from './signin';
 import { createGovernor, parseLimits } from './governor';
@@ -193,7 +194,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
   const spawnPty = loadPty();
   const cloud = createCloudExecutor({ exec: cloudExec, values, env: process.env, store: cloudStore, log: write, ...(mock || !spawnPty ? {} : { pty: spawnPty }), notReady: () => { const c = last?.checks.find((x) => x.id === 'cloud'); return c && !c.ok ? c.reason : undefined; } });
   // The PR context comment, written with the owner's GitHub sign-in. The mock writes none. @req FR:reactor/sweep-driver/context.comment
-  const writer = async () => new GitHubWriter(await getToken(env), (url, init) => fetch(url, init) as never, { audit: auditTo(auditFile(env)) });
+  const writer = async () => new GitHubWriter(await tokenSource(env).get(), (url, init) => fetch(url, init) as never, { audit: auditTo(auditFile(env)) });
   const contexts = mock ? undefined : createContextStore({ writer });
   // Whether each repo has a Catalyst config, read once a board change names it. @req FR:reactor/sweep-driver/status.run
   const catalystRepos = new Map<string, boolean>();
@@ -526,7 +527,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     driver, values, put: (p) => { if (!putSettings) throw new Error('This version of Reactor cannot save settings.'); putSettings(p); },
     ...(mock ? {} : { file: reactorPath('tori.json') }),
     createIssue: async (repo, title, body) => { if (mock) return { url: 'mock' }; const r = await proc('gh', ['issue', 'create', '-R', repo || CATALYST_REPO, '--title', title, '--body', body], process.env); if (r.code !== 0) throw new Error(r.out.slice(0, 200)); return { url: r.out.trim() }; },
-    complete: async (prompt, model) => { if (mock) return '[]'; const r = await execTool('claude', ['-p', '--model', model, '--tools', '', '--permission-mode', 'default', prompt], { env: process.env, timeout: 120_000 }); return r.code === 0 ? r.out : ''; },
+    complete: mock ? async () => '[]' : claudeComplete(process.env),
     notify: (n) => { driver.raise({ id: `tori:${n.fingerprint}`, text: n.text, kind: 'warning', explain: n.text, tried: n.tried }); driver.note({ key: n.key ?? 'tori', kind: 'status', text: n.text }); },
     log: (e, f) => write(e, f ?? {}),
   });

@@ -10,7 +10,8 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { applyExclusions } from '@xerilium/catalyst-queue/exclude';
 import { buildQueue } from '@xerilium/catalyst-queue/queue';
 import { diskEtags } from './etag-disk';
-import { AutopilotCache, GitHub, LabelCache, etagStats, getToken } from '@xerilium/catalyst-queue/github';
+import { AutopilotCache, GitHub, LabelCache, etagStats } from '@xerilium/catalyst-queue/github';
+import { tokenSource } from './token';
 import { loadPolicy, readOnePr, readQueue, type ReadState } from '@xerilium/catalyst-queue/read';
 import { ackStore, withAcks } from './acks';
 import { verdictStore } from './verdicts';
@@ -335,14 +336,12 @@ function policyList(appDir: string, env: NodeJS.ProcessEnv, name: string): strin
  */
 export function hostActions(appDir: string, env: NodeJS.ProcessEnv = process.env): Actions {
   let writer: { token: string; w: GitHubWriter } | undefined;
-  let tokenAt: { token: string; at: number } | undefined;
   return createActions({
     file: actionsFile(env),
     // The writer follows the sign-in: a new token makes a new writer. @req FR:reactor/queue-feed/private.write
     writer: async () => {
       // The sign-in is read once a minute, not at each click: reading it starts a process. @req FR:reactor/actions/intent.speed
-      if (!tokenAt || Date.now() - tokenAt.at >= 60_000) tokenAt = { token: await getToken(env), at: Date.now() };
-      const token = tokenAt.token;
+      const token = await tokenSource(env).get();
       if (writer?.token !== token) writer = { token, w: new GitHubWriter(token, githubMeter(env).wrap((url: string, init: Parameters<typeof fetch>[1]) => fetch(url, init)) as never, { audit: auditTo(auditFile(env)) }) };
       return writer.w;
     },
@@ -515,8 +514,8 @@ export function hostStore(appDir: string, env: NodeJS.ProcessEnv = process.env, 
   const label = () => autopilotLabelOf(env, appDir);
   const autopilot = createAutopilot({
     cache, label,
-    reader: async () => new GitHub(await getToken(env), fetchFn),
-    writer: async () => new GitHubWriter(await getToken(env), fetchFn, { audit: auditTo(auditFile(env)) }),
+    reader: async () => new GitHub(await tokenSource(env).get(), fetchFn),
+    writer: async () => new GitHubWriter(await tokenSource(env).get(), fetchFn, { audit: auditTo(auditFile(env)) }),
     onEnabled: (repo) => { reader.autopilotOn(repo); void store.relist(); },
   });
   const out: HostStore = {

@@ -1,7 +1,8 @@
 /**
  * Which Catalyst each repo runs, and whether Reactor has a newer release. Reads only: no token or file body leaves this module.
  */
-import { getToken, type Fetch } from '@xerilium/catalyst-queue/github';
+import type { Fetch } from '@xerilium/catalyst-queue/github';
+import { tokenSource } from './token';
 import { cleanVersion, compareVersions, installedVersion, type VersionFiles } from '@xerilium/catalyst-queue/versions';
 import { ActionError } from './actions';
 import { githubMeter } from './github-meter';
@@ -84,7 +85,7 @@ export const RELEASES = 'Xerilium/catalyst';
  * @req FR:reactor/app/install.update.check
  * @req FR:reactor/app/host.install.pm
  */
-export function createCatalyst({ env, current, fetch: fetchFn, now = Date.now, token: tokenFn = () => getToken(env), held = () => false, autopilotLabel = () => 'Autopilot' }: { env: NodeJS.ProcessEnv; current: string; fetch?: Fetch; now?: () => number; /** The sign-in token; rejects when there is none. */ token?: () => Promise<string>; /** Whether the poll holds reads for a low quota. @req FR:reactor/app/host.catalyst.install.budget */ held?: () => boolean; /** The Autopilot label of the policy. */ autopilotLabel?: () => string }): CatalystApi {
+export function createCatalyst({ env, current, fetch: fetchFn, now = Date.now, token: tokenFn = () => tokenSource(env).get(), held = () => false, autopilotLabel = () => 'Autopilot' }: { env: NodeJS.ProcessEnv; current: string; fetch?: Fetch; now?: () => number; /** The sign-in token; rejects when there is none. */ token?: () => Promise<string>; /** Whether the poll holds reads for a low quota. @req FR:reactor/app/host.catalyst.install.budget */ held?: () => boolean; /** The Autopilot label of the policy. */ autopilotLabel?: () => string }): CatalystApi {
   const f: Fetch = fetchFn ?? (githubMeter(env).wrap((url: string, init: Parameters<typeof fetch>[1]) => fetch(url, init)) as never);
   const cache = new Map<string, { at: number; v: RepoCatalyst }>();
   /** The GraphQL quota from the last answer. */
