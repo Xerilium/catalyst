@@ -572,7 +572,14 @@ describe('Tori', () => {
     expect(TORI_PERSONA).toMatch(/link the session/);
     const { decide } = await import('../src/host/chat/guard');
     for (const tool of ['mcp__ccd_session_mgmt__send_message', 'mcp__ccd_session__start_session', 'mcp__ccd_session__hand_off_to_session', 'mcp__ccd_session_mgmt__list_sessions', 'SendMessage']) expect(decide(tool, {}, {})).toBeUndefined();
-    for (const tool of ['mcp__ccd_session_mgmt__stop_session', 'mcp__ccd_session_mgmt__delete_session', 'mcp__ccd_session_mgmt__archive_session']) expect(decide(tool, {}, {})).toMatch(/stop or remove a session/);
+    for (const tool of ['mcp__ccd_session_mgmt__stop_session', 'mcp__ccd_session_mgmt__delete_session', 'mcp__ccd_session_mgmt__archive_session']) expect(decide(tool, { session_id: 'local_other' }, { started: new Set(['local_mine']) })).toMatch(/did not start/);
+    // Stop is open for a session the chat started, read from the result of its start_session call.
+    const { startedSessions } = await import('../src/host/chat/guard');
+    const started = startedSessions([{ tool: { name: 'mcp__ccd_session__start_session' }, result: 'Started [Fix docs](#local_ab12-34) as local_ab12-34' }, { tool: { name: 'Read' }, result: 'local_zzz' }]);
+    expect([...started]).toEqual(['local_ab12-34']);
+    expect(decide('mcp__ccd_session_mgmt__stop_session', { session_id: 'local_ab12-34' }, { started })).toBeUndefined();
+    expect(decide('mcp__ccd_session_mgmt__stop_session', { session_id: 'local_zzz' }, { started })).toMatch(/did not start/);
+    expect(decide('mcp__ccd_session_mgmt__delete_session', { session_id: 'local_ab12-34' }, { started })).toMatch(/did not start/);
     expect(decide('Read', { file_path: 'a.ts' }, {})).toBeUndefined();
     const r = rig({ script: async function* (_p, o) { await new Promise<void>((ok) => o.abort.signal.addEventListener('abort', () => ok())); yield* []; } });
     const x = await r.chat.openReactor();

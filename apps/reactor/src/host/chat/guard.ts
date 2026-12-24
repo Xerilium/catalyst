@@ -117,10 +117,25 @@ export function denial(why: string): string {
  */
 /** The tools that end or remove a session; messaging, starting, and handing off stay open. @req FR:reactor/chat/tori.persona.sessions */
 const SESSION_END = /(?:^|__)(?:stop_session|delete_session|archive_session|clear_session)$/;
+const SESSION_STOP = /(?:^|__)stop_session$/;
+const SESSION_START = /(?:^|__)start_session$/;
+const SESSION_ID = /\b(?:local_[\w-]+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\b/g;
 
-export function decide(tool: string, input: Record<string, unknown>, o: { cwd?: string; plan?: boolean; scripts?: (name: string) => string | undefined }): string | undefined {
+/**
+ * The ids of the sessions this chat started, read from the results of its start_session calls.
+ * The transcript of the chat keeps those results, so the list survives a restart.
+ * @req FR:reactor/chat/tori.persona.sessions
+ */
+export function startedSessions(messages: { tool?: { name: string }; result?: string }[]): Set<string> {
+  const ids = new Set<string>();
+  for (const m of messages) if (m.tool && SESSION_START.test(m.tool.name) && m.result) for (const id of m.result.match(SESSION_ID) ?? []) ids.add(id);
+  return ids;
+}
+
+export function decide(tool: string, input: Record<string, unknown>, o: { cwd?: string; plan?: boolean; scripts?: (name: string) => string | undefined; started?: Set<string> }): string | undefined {
   const scripts = o.scripts ?? (() => undefined);
-  if (SESSION_END.test(tool)) return 'A chat MUST NOT stop or remove a session, because it cannot tell which ones it started.';
+  if (SESSION_STOP.test(tool) && Object.values(input).some((v) => typeof v === 'string' && !!o.started?.has(v))) return undefined;
+  if (SESSION_END.test(tool)) return 'A chat MUST NOT stop or remove a session it did not start.';
   if (o.plan && (WRITE_TOOLS.has(tool) || (tool === 'Bash' && typeof input.command === 'string' && changesPr(tool, input)))) return 'Plan mode is on, so a chat makes no change.';
   if (tool === 'Bash' && typeof input.command === 'string') {
     // Catalyst enforces its own gates, so every `catalyst` command runs; the raw git and gh steps stay under the owner rules.

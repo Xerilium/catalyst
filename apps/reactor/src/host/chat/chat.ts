@@ -13,7 +13,7 @@ import { runEnv } from '../driver/safety';
 import { plainError } from './errors';
 import { fileIssue, anonymize } from './issue';
 import { TORI_PERSONA } from './persona';
-import { changesPr, decide, denial, refusedText } from './guard';
+import { changesPr, decide, denial, refusedText, startedSessions } from './guard';
 import { absorb, fromTranscript, targetOf } from './history';
 import type { ChatPresence, ChatDeps, ChatError, ChatEvent, ChatMessage, ChatView, SdkMessage, SdkOptions, SdkQuery } from './types';
 
@@ -146,7 +146,7 @@ export function createChat(d: ChatDeps): ChatApi {
    */
   const judge = (c: Chat, tool: string, input: Record<string, unknown>): { message: string; interrupt: boolean } | undefined => {
     const issue = /file_catalyst_issue$/.test(tool);
-    let why = decide(tool, input, { ...(c.cwd ? { cwd: c.cwd } : {}), plan: c.plan, scripts: (n) => (c.cwd ? d.scripts?.(c.cwd)?.[n] : undefined) });
+    let why = decide(tool, input, { ...(c.cwd ? { cwd: c.cwd } : {}), plan: c.plan, scripts: (n) => (c.cwd ? d.scripts?.(c.cwd)?.[n] : undefined), started: startedSessions(c.messages) });
     // An issue waits for the words of the owner in the chat, not for a prompt. @req FR:reactor/chat/tori.issue.confirm
     if (!why && issue && (d.issues?.confirm?.() ?? true) && input.confirmed !== true) why = 'Filing an issue needs the confirm of the owner.';
     if (!why) return undefined;
