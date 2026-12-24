@@ -104,7 +104,7 @@ describe('applyRemovals', () => {
   // @req FR:cli-clean/apply.non-force
   // @req FR:cli-clean/apply.primary
   // @req FR:cli-clean/apply.branch
-  it('removes only candidates, non-force, from the primary clone, then deletes branch safely', () => {
+  it('removes only candidates, non-force, from the primary clone, never deletes branches, then prunes', () => {
     const { exec, calls } = mk();
     const res = applyRemovals([primary, row(), row({ folder: '/d/open', prState: 'OPEN' })], { exec, cwd: '/elsewhere' });
     expect(res.map((r) => r.status)).toEqual(['removed']);
@@ -112,7 +112,8 @@ describe('applyRemovals', () => {
     expect(rm.cwd).toBe('/d/r');
     expect(rm.args).toEqual(['worktree', 'remove', '/d/r.wt/b']);
     expect(calls.some((c) => c.args.includes('--force') || c.args.includes('-f') || c.args.includes('-D'))).toBe(false);
-    expect(calls.find((c) => c.args[0] === 'branch')!.args).toEqual(['branch', '-d', 'b']);
+    expect(calls.some((c) => c.args[0] === 'branch')).toBe(false);
+    expect(calls.find((c) => c.args[1] === 'prune')!.cwd).toBe('/d/r');
     expect(calls.some((c) => c.args.includes('/d/open'))).toBe(false);
   });
 
@@ -120,7 +121,7 @@ describe('applyRemovals', () => {
   it('skips a candidate that became dirty or unpushed', () => {
     const dirty = applyRemovals([primary, row()], { exec: mk({ 'status --porcelain': ' M a' }).exec, cwd: '/x' });
     expect(dirty[0].status).toBe('skipped');
-    const ahead = mk({ 'rev-list --count @{upstream}..HEAD': '2' });
+    const ahead = mk({ 'rev-list --count HEAD --not --remotes': '2' });
     expect(applyRemovals([primary, row()], { exec: ahead.exec, cwd: '/x' })[0].status).toBe('skipped');
     expect(ahead.calls.some((c) => c.args[1] === 'remove')).toBe(false);
   });
@@ -136,11 +137,12 @@ describe('applyRemovals', () => {
 
   // @req FR:cli-clean/apply.continue
   // @req FR:cli-clean/apply.branch
-  it('reports failures, keeps going, and keeps an unmerged branch', () => {
-    const { exec } = mk({ 'worktree remove /d/r.wt/a': new Error('locked'), 'branch -d b': new Error('not fully merged') });
+  it('reports failures and keeps going', () => {
+    const { exec } = mk({ 'worktree remove /d/r.wt/a': new Error('locked') });
     const res = applyRemovals([primary, row({ folder: '/d/r.wt/a', branch: 'a' }), row()], { exec, cwd: '/x' });
     expect(res.map((r) => r.status)).toEqual(['failed', 'removed']);
     expect(res[1].reason).toMatch(/branch kept/i);
+    expect(res[0].status).toBe('failed');
   });
 });
 
@@ -189,7 +191,7 @@ describe('collectInventory', () => {
   // @req FR:cli-clean/inventory.pr-state
   // @req FR:cli-clean/inventory.read-only
   it('builds rows and only runs read-only git commands', () => {
-    const { exec, calls } = mk(() => JSON.stringify([{ number: 7, state: 'MERGED' }]));
+    const { exec, calls } = mk(() => JSON.stringify([{ number: 7, state: 'MERGED', headRefName: 'main', headRefOid: 'zzz' }]));
     const { rows, warnings } = collectInventory({ root: '/root', exec, fs: fsMock });
     expect(rows).toHaveLength(2);
     expect(rows[0]).toMatchObject({ repo: 'o/r', primary: true, branch: 'main', pr: '7', prState: 'MERGED' });
@@ -197,6 +199,21 @@ describe('collectInventory', () => {
     expect(warnings).toEqual([]);
     const allowed = ['worktree', 'remote', 'status', 'rev-list', 'log', 'rev-parse'];
     expect(calls.every((a) => allowed.includes(a[0]) && !['remove', 'prune', 'add'].includes(a[1]))).toBe(true);
+  });
+
+  // @req FR:cli-clean/inventory.pr-state
+  it('looks up PRs once per repo and matches by head oid for detached heads', () => {
+    let ghCalls = 0;
+    const base = mk(() => { ghCalls++; return JSON.stringify([{ number: 9, state: 'MERGED', headRefName: 'other', headRefOid: 'abc' }]); });
+    const exec: Exec = { ...base.exec, git: (cwd, args) => (args[0] === 'rev-parse' ? 'abc' : base.exec.git(cwd, args)) };
+    const { rows } = collectInventory({ root: '/root', exec, fs: fsMock });
+    expect(ghCalls).toBe(1);
+    expect(rows.every((r) => r.pr === '9')).toBe(true);
+  });
+
+  it('fails clearly when root is unreadable', () => {
+    const bad = { ...fsMock, readdir: () => { throw new Error('ENOENT'); } };
+    expect(() => collectInventory({ root: '/nope', exec: mk(() => '[]').exec, fs: bad })).toThrow(/cannot read root/);
   });
 
   // @req FR:cli-clean/inventory.degraded

@@ -58,7 +58,8 @@ Developer needs the CLI to remove the reported candidate worktrees so that disk 
 - **FR:apply.recheck** (P1): CLI MUST re-read uncommitted and unpushed state of each candidate immediately before removal and skip it when no longer clean
 - **FR:apply.non-force** (P1): CLI MUST remove worktrees with non-force `git worktree remove` and MUST NOT use `--force`, so git refuses locked or dirty worktrees
 - **FR:apply.in-use** (P1): CLI MUST skip a worktree that contains the current working directory
-- **FR:apply.branch** (P2): CLI MUST delete the worktree branch only with safe `git branch -d`, so unmerged branches stay
+- **FR:apply.branch** (P2): CLI MUST NOT delete branches; removal leaves the worktree branch in place
+- **FR:apply.prune** (P2): CLI MUST run `git worktree prune` in each affected repo after removals
 - **FR:apply.confirm** (P1): CLI MUST list the candidates and require confirmation before removal unless `yes` is true
   - **FR:apply.confirm.non-interactive** (P1): CLI MUST fail without removing anything when confirmation is required and input is not interactive
 - **FR:apply.continue** (P2): CLI MUST continue after a failed removal and report each removed, skipped, and failed row with its reason
@@ -77,7 +78,7 @@ Developer needs the CLI to remove the reported candidate worktrees so that disk 
   - `prState` (string) — PR state, blank when unknown
     - Allowed: OPEN, MERGED, CLOSED, none
   - `uncommitted` (number) — Count of uncommitted changes
-  - `unpushed` (number) — Count of unpushed commits; blank when no upstream
+  - `unpushed` (number) — Commits on HEAD not on any remote ref (`HEAD --not --remotes`); blank when git fails
   - `lastCommit` (string) — Last commit date
 
 ## Architecture Constraints

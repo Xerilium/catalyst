@@ -24,7 +24,7 @@ export interface InventoryRow {
   pr: string;
   prState: PrState;
   uncommitted: number;
-  /** null = unknown (no upstream) */
+  /** null = unknown (git failed) */
   unpushed: number | null;
   lastCommit: string;
 }
@@ -38,6 +38,9 @@ export interface Fs {
   readdir(dir: string): string[];
   isGitRoot(dir: string): boolean;
 }
+
+/** Commits on HEAD not on any remote ref; works for detached heads and deleted upstreams. */
+const UNPUSHED_ARGS = ['rev-list', '--count', 'HEAD', '--not', '--remotes'];
 
 export type Classification = 'candidate' | 'flagged' | 'keep';
 
@@ -130,6 +133,7 @@ export interface ApplyOptions {
  * @req FR:cli-clean/apply.non-force
  * @req FR:cli-clean/apply.in-use
  * @req FR:cli-clean/apply.branch
+ * @req FR:cli-clean/apply.prune
  * @req FR:cli-clean/apply.continue
  * @req FR:cli-clean/apply.primary
  */
@@ -137,6 +141,7 @@ export function applyRemovals(rows: InventoryRow[], opts: ApplyOptions = {}): Ap
   const exec = opts.exec ?? realExec;
   const cwd = path.resolve(opts.cwd ?? process.cwd());
   const results: ApplyResult[] = [];
+  const pruneRepos = new Set<string>();
   for (const r of rows) {
     if (classifyRow(r) !== 'candidate') {continue;}
     const base = { folder: r.folder, branch: r.branch };
@@ -153,7 +158,7 @@ export function applyRemovals(rows: InventoryRow[], opts: ApplyOptions = {}): Ap
     try {
       const dirty = exec.git(r.folder, ['status', '--porcelain']);
       let ahead = '0';
-      try { ahead = exec.git(r.folder, ['rev-list', '--count', '@{upstream}..HEAD']); } catch { ahead = 'x'; }
+      try { ahead = exec.git(r.folder, UNPUSHED_ARGS); } catch { ahead = 'x'; }
       if (dirty || ahead === 'x' || parseInt(ahead, 10) > 0) {
         results.push({ ...base, status: 'skipped', reason: 'no longer clean' });
         continue;
@@ -163,16 +168,11 @@ export function applyRemovals(rows: InventoryRow[], opts: ApplyOptions = {}): Ap
       results.push({ ...base, status: 'failed', reason: e instanceof Error ? e.message : String(e) });
       continue;
     }
-    let reason = 'worktree removed';
-    if (r.branch && r.branch !== 'HEAD') {
-      try {
-        exec.git(primary.folder, ['branch', '-d', r.branch]);
-        reason += '; branch deleted';
-      } catch {
-        reason += '; branch kept (not merged)';
-      }
-    }
-    results.push({ ...base, status: 'removed', reason });
+    pruneRepos.add(primary.folder);
+    results.push({ ...base, status: 'removed', reason: 'worktree removed; branch kept' });
+  }
+  for (const dir of pruneRepos) {
+    try { exec.git(dir, ['worktree', 'prune']); } catch { /* best effort */ }
   }
   return results;
 }
@@ -238,29 +238,45 @@ export function collectInventory(opts: CollectOptions): { rows: InventoryRow[]; 
     try { return fn(); } catch { return dflt; }
   };
 
-  for (const name of f.readdir(opts.root).sort()) {
+  let names: string[];
+  try {
+    names = f.readdir(opts.root).sort();
+  } catch {
+    throw new CatalystError(
+      `clean: cannot read root folder ${opts.root}`, 'CleanRootUnreadable', 'Pass an existing folder with --root.'
+    );
+  }
+  const seen = new Set<string>();
+  for (const name of names) {
     const dir = path.join(opts.root, name);
     if (!f.isGitRoot(dir)) {continue;}
     const slug = repoSlug(safe(() => exec.git(dir, ['remote', 'get-url', 'origin']), name));
     if (opts.repos && !slug.toLowerCase().includes(opts.repos.toLowerCase())) {continue;}
 
     const wts = parseWorktreePorcelain(safe(() => exec.git(dir, ['worktree', 'list', '--porcelain'])));
+    let prs: { number: number; state: PrState; headRefName: string; headRefOid: string }[] | null = null;
+    if (ghOk) {
+      try {
+        prs = JSON.parse(
+          exec.gh(dir, ['pr', 'list', '--state', 'all', '--json', 'number,state,headRefName,headRefOid', '--limit', '1000']) || '[]'
+        );
+      } catch {
+        ghOk = false;
+        warnings.push('gh unavailable or unauthenticated; PR state left blank');
+      }
+    }
     for (const wt of wts) {
+      if (seen.has(wt.path)) {continue;}
+      seen.add(wt.path);
       const status = safe(() => exec.git(wt.path, ['status', '--porcelain']));
       const uncommitted = status ? status.split('\n').filter(Boolean).length : 0;
-      const ahead = safe(() => exec.git(wt.path, ['rev-list', '--count', '@{upstream}..HEAD']), 'x');
+      const ahead = safe(() => exec.git(wt.path, UNPUSHED_ARGS), 'x');
       let pr = '';
       let prState: PrState = '';
-      if (ghOk && wt.branch !== 'HEAD') {
-        try {
-          const list = JSON.parse(
-            exec.gh(wt.path, ['pr', 'list', '--head', wt.branch, '--state', 'all', '--json', 'number,state', '--limit', '1']) || '[]'
-          );
-          if (list[0]) { pr = String(list[0].number); prState = list[0].state; }
-        } catch {
-          ghOk = false;
-          warnings.push('gh unavailable or unauthenticated; PR state left blank');
-        }
+      if (prs) {
+        const oid = safe(() => exec.git(wt.path, ['rev-parse', 'HEAD']));
+        const hit = prs.find((p) => (wt.branch !== 'HEAD' && p.headRefName === wt.branch) || (oid && p.headRefOid === oid));
+        if (hit) { pr = String(hit.number); prState = hit.state; }
       }
       rows.push({
         repo: slug,
