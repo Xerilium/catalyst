@@ -8,6 +8,7 @@ dependencies:
   - agents/creative-director
   - agents/product-manager
   - ai-plugin
+  - cli-check
   - context-storage
   - engineering-context
   - feature-context
@@ -47,6 +48,13 @@ Developer needs an engineer to build and fix features so that the code matches t
   > - @req FR:engineering-context/arch.location
   > - @req FR:engineering-context/eng.template
   > - @req FR:context-storage/standards.project
+- **FR:agent.reuse** (P1): Engineer MUST reuse the project's shared components and design tokens when it builds UI
+  - **FR:agent.reuse.inventory** (P1): Engineer MUST read the canonical components table in `.xe/standards/design.md` before it writes UI
+  - **FR:agent.reuse.check** (P1): Engineer MUST fix every `ui.*` finding from `catalyst check` before it finishes UI work
+    > - @req FR:cli-check/ui.color
+    > - @req FR:cli-check/ui.canonical
+  - **FR:agent.reuse.new** (P2): Engineer MUST send a UI pattern with no shared component to the creative director agent
+    > - @req FR:agents/creative-director/agent.@ai-agent
 - **FR:agent.traceability** (P2): Engineer MUST link code and tests to the requirements they implement with `@req` annotations
   > - @req FR:req-traceability/annotation.tag
   > - @req FR:req-traceability/annotation.tests

@@ -313,6 +313,7 @@ describe("config object definition", () => {
         !Array.isArray(v) &&
         ![
           "rules",
+          "canonical",
           "names",
           "approvalWaiverDays",
           "default",
@@ -325,6 +326,7 @@ describe("config object definition", () => {
     expect(paths(defaults).sort()).toEqual(
       [
         "autonomy",
+        "check.canonical",
         "check.prTitleScopes",
         "check.rules",
         "env.CATALYST_ACP_COMMAND",

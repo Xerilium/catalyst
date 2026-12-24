@@ -170,6 +170,29 @@ Developer or AI Agent needs the pull request title checked so that titles stay m
   - **FR:pr-title.scope.allow** (P3): Rule `pr.title-scope` MUST also accept each scope in `check.prTitleScopes`, for repos whose standards name extra scopes
 - **FR:pr-title.output** (P2): Finding (@req FR:$finding) — one per violation, with `file` `pull-request` and `line` 1
 
+### FR:ui: UI Consistency Rules
+
+Developer or AI Agent needs UI drift caught mechanically so that new UI reuses shared components and design tokens instead of ad-hoc builds.
+
+- **FR:ui.input** (P2): Code files with extension `css`, `scss`, `less`, `sass`, `tsx`, `jsx`, `vue`, `svelte`, or `html`
+  - Rule `ui.canonical` reads every code file.
+- **FR:ui.tests** (P2): UI rules MUST skip test files
+- **FR:ui.allow** (P3): UI rules MUST skip a line that carries `ui-allow`
+- **FR:ui.color** (P1): Rule `ui.hardcoded-color` MUST flag a hex, `rgb()`, or `hsl()` color literal that is not in a token definition
+  - **FR:ui.color.tokens** (P2): Rule `ui.hardcoded-color` MUST allow a literal in a custom property definition or a token file
+    - A token file has `token` or `theme` in its name.
+  - **FR:ui.color.severity** (P2): Rule `ui.hardcoded-color` MUST declare `error` as its default severity
+- **FR:ui.glyph** (P2): Rule `ui.glyph-icon` MUST flag a string or element whose whole content is one text glyph or emoji
+  - A glyph is an arrow, shape, dingbat, symbol, or emoji used as an icon, such as `▾`, `⚠`, `✓`, or `×`.
+- **FR:ui.icon-label** (P2): Rule `ui.icon-button-label` MUST flag a self-closing button with an `icon` prop and no `aria-label`, `title`, or enclosing tooltip
+- **FR:ui.canonical** (P2): Rule `ui.canonical` MUST flag each line that matches a `check.canonical` pattern in a file outside the entry's allowed paths
+  - **FR:ui.canonical.input** (P2): Canonical entries — optional `check.canonical` from `.xe/config/catalyst.json`; default `{}`
+    - Each entry maps a regular expression to the shared component to use, or to an object with `use` and `allow` (path globs).
+  - **FR:ui.canonical.message** (P2): Rule `ui.canonical` MUST name the shared component in each finding
+  - **FR:ui.canonical.invalid** (P2): Command MUST fail with an `InvalidInput` error naming the entry when a canonical entry is not valid
+    > - @req FR:cli-engine/errors.InvalidInput
+- **FR:ui.output** (P2): Finding (@req FR:$finding) — one per violation
+
 ## Data Model
 
 - **FR:$finding** (P2): **`Finding`** — One rule violation in one document.

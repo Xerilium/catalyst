@@ -7,6 +7,7 @@ dependencies:
   - agents/content-strategist
   - agents/product-manager
   - ai-plugin
+  - config-settings
   - context-storage
   - feature-context
 ---
@@ -58,6 +59,12 @@ Developer needs a creative director to set and hold the creative direction for e
   - **FR:agent.review.heuristics** (P2): Creative director MUST check interaction design against usability heuristics and ARIA patterns
   - **FR:agent.review.findings** (P2): Creative director MUST give each finding a location, the problem, and the fix, ordered by impact on end users
   - **FR:agent.review.verdict** (P2): Creative director MUST end each review with approve or request changes
+- **FR:agent.consistency** (P1): Creative director MUST block UI changes that drift from the shared components and tokens
+  - **FR:agent.consistency.inventory** (P1): Creative director MUST keep a canonical components table in the design standard
+    - The table lists each pattern, its one shared component, and what to never build by hand.
+  - **FR:agent.consistency.review** (P1): Creative director MUST report each duplicate pattern, hard-coded value, glyph icon, and unlabeled icon button as a finding
+  - **FR:agent.consistency.guard** (P2): Creative director MUST add each fixed drift pattern to the canonical components table and the `check.canonical` setting
+    > - @req FR:config-settings/$config-check
 - **FR:agent.decide** (P2): Creative director MUST give one recommendation per decision, unless the decision depends on information it does not have
 - **FR:agent.edits** (P1): Creative director MUST edit only design direction files
   - Copy goes to the content strategist; code, assets, and other files go to the agent that owns them.

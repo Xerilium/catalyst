@@ -67,6 +67,10 @@ const FILE = {
       [],
       "Pull request title scopes allowed besides feature IDs",
     ),
+    // @req FR:config-settings/$config-check
+    canonical: obj(
+      "Regular expression to the shared component to use instead, or to {use, allow}",
+    ),
   },
   // @req FR:config-settings/$config-labels
   labels: {
