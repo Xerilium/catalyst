@@ -256,6 +256,17 @@ export function httpHost(): ReactorHost {
       if (!res.ok) await fail(res);
       return (await res.json()) as never;
     },
+    /** The agent sessions and their roles and scopes. @req FR:reactor/releases/agents.list */
+    async agents() {
+      const res = await fetch('/api/agents');
+      if (!res.ok) await fail(res);
+      return ((await res.json()) as { agents: never[] }).agents;
+    },
+    async agentSet(id: string, change: { role?: string; scopes?: { kind: string; name: string }[] }) {
+      const res = await fetch(`/api/agents/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(change) });
+      if (!res.ok) await fail(res);
+      return (await res.json()) as never;
+    },
     /** The follow-ups and their actions. @req FR:reactor/followups/list */
     async followups() {
       const res = await fetch('/api/driver/followups');

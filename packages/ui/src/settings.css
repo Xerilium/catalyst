@@ -443,3 +443,11 @@ td[data-status=failed] .rx-gave, td[data-status=timeout] .rx-gave { color: inher
 .rx-gate-foot { display: flex; justify-content: flex-end; margin-top: var(--gen-space-l); }
 
 .rx-meter[data-tone=over] .rx-spark-l { stroke: var(--gen-color-status-error-fg); }
+/* The Agents list. @req FR:reactor/releases/agents.list.row */
+.rx-agl { margin: 0; padding: 0; list-style: none; }
+.rx-agr { flex-wrap: wrap; gap: var(--gen-space-m); }
+.rx-agt { display: grid; min-width: 0; }
+.rx-agg { display: inline-flex; align-items: center; gap: var(--gen-space-xs); color: var(--gen-color-status-warning-fg); }
+.rx-agr[data-gone] .rx-agt { opacity: .7; }
+.rx-ags { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--gen-space-xs); }
+.rx-sco { display: inline-flex; align-items: center; gap: var(--gen-space-xxs); padding-inline-start: var(--gen-space-s); border-radius: var(--gen-radius-s); background: var(--gen-color-surface-2); }

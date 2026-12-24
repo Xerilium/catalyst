@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { FLAG_KINDS, GROUP_TREE, QUEUED_SUBS, parentOf, type ActionKind, type FocusScope, type ParentId, type ActResult, type FlagKind, type GroupId, type Banner, type PageState, type QueueList, type QueueRow } from '@xerilium/catalyst-queue/schema';
 import { useLightDismiss } from './pop';
+import { ReleaseView } from './ReleaseView';
 import { ArrowClockwise16Regular, Button, ErrorBoundary, ErrorCircle24Regular, Link, ProgressBar, TaskListSquareLtr24Regular, ThemeRegion, useTheme } from './genesis';
 import type { LoadStatus, QueueHost } from './host';
 import { LATEST, DECISION_SUBS, decisionKind, subgroups, PULLS, applyMarks, groupRows, isOpen, layers, ownOpen, rowsShown, milestoneChips, needsMeCount, repoName, rowKey, setRepoNames, visible, counted, type Sel } from './board';
@@ -220,6 +221,8 @@ function Region({ children, native }: { children: ReactNode; native: boolean }) 
 
 
 const EMPTY: PageState = { open: {}, details: {}, repos: [], milestones: [], pane: {}, drafts: {}, viewed: {} };
+/** The names of the Publishing releases for the header, or nothing. @req FR:reactor/releases/publish.show */
+const publishingLine = (r: PageState['releases']) => { const n = Object.keys(r ?? {}).filter((k) => r![k]!.state === 'publishing'); return n.length ? ` · ${t('relHeader', { names: n.join(', ') })}` : ''; };
 interface Saved { actions: Record<string, { kind: ActionKind; at: string; until?: string }>; comments: Record<string, { text: string; at: string }>; errors: Record<string, string> }
 /** The line under the header: what the host did, with an Undo when it can be undone. @req FR:reactor/board-page/act.mark */
 interface Mark { text: string; key: string; undo?: () => void; error?: boolean }
@@ -494,6 +497,8 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     const repos = (ps.repos ?? []).map(repoName);
     const parts = [repos.length === 0 ? S.focusEveryRepo : repos.length <= 2 ? repos.join(', ') : t('focusRepos', { n: repos.length }), ...((ps.milestones ?? []).length ? [(ps.milestones ?? []).join(', ')] : []), ...(search.trim() ? [`“${search.trim()}”`] : [])];
     return parts.join(' · ');
+  /** The one milestone the board shows as a release. @req FR:reactor/releases/view.@page */
+  const oneRelease = (ps.milestones ?? []).filter((m) => m !== LATEST).length === 1 && (ps.milestones ?? []).length === 1 ? ps.milestones![0]! : undefined;
   })();
   /** The menu items: each one stays only when its set differs from every item before it. @req FR:reactor/focus/enter.button.same */
   const focusItems = useMemo(() => {
@@ -896,7 +901,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const railState = { on: rail.fits ? rail.shown : rail.over, toggle: rail.toggle, narrow: !rail.fits, inNav: toolsInRail };
   const capacity = openMonitoring && driver ? { driver, monitoringOn: monitoringOpen, onMonitoring: openMonitoring, onCloseMonitoring: closeMonitoring, onSweepSettings: openSettings ? () => { setSettingsSection('sweep'); if (!settingsOpen) openSettings(); } : undefined, onFocusPr: focusPr } : undefined;
   const bar = (extra: Partial<Parameters<typeof TopBar>[0]> = {}) => (
-    <TopBar title={focus && list ? t('focusTitleOf', { view: focus.all ? S.focusAllScope : focus.group ? groupTitle(focus.group) : focus.parent ? groupTitle(focus.parent as ParentId) : scopeName(tiles, sel, needsMe, milestoneChips(boardRows, sel)) }) : list ? scopeName(tiles, sel, needsMe, milestoneChips(boardRows, sel)) : S.title} subtitle={list ? (loading ? undefined : shownText(shownCount, total)) : undefined}
+    <TopBar title={focus && list ? t('focusTitleOf', { view: focus.all ? S.focusAllScope : focus.group ? groupTitle(focus.group) : focus.parent ? groupTitle(focus.parent as ParentId) : scopeName(tiles, sel, needsMe, milestoneChips(boardRows, sel)) }) : list ? scopeName(tiles, sel, needsMe, milestoneChips(boardRows, sel)) : S.title} subtitle={list ? (loading ? undefined : shownText(shownCount, total) + publishingLine(ps.releases)) : undefined}
       filtered={filtered} onClear={clearAll} search={settingsOpen ? settingsSearch : search} onSearch={settingsOpen ? setSettingsSearch : setSearch} searchRef={searchRef}
       searchLabel={settingsOpen ? S.settingsSearchLabel : S.searchLabel} searchPlaceholder={settingsOpen ? S.settingsSearch : S.search}
       menu={openMenu} back={settingsOpen ? closeSettings : monitoringOpen ? closeMonitoring : undefined} heading={monitoringOpen && !settingsOpen ? S.monTitle : undefined} noSearch={monitoringOpen && !settingsOpen} filters={list && list.rows.length > 0 && !railOn && rail.fits ? () => rail.toggle({}) : undefined}
@@ -1004,6 +1009,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
                   {l.groups.map((g) => group(g, undefined, true))}
                 </GroupSection>
               ) : group(l)))}
+          {oneRelease && <ReleaseView name={oneRelease} rows={shown} groups={groups} state={ps.releases?.[oneRelease]?.state ?? 'planned'} now={now()} focusCount={focusCount} onState={(state) => patch({ releases: { ...ps.releases, [oneRelease]: { state } } })} onFocus={() => startFocus()} />}
           </div>
         </>
       )}

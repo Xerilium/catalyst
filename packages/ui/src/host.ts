@@ -64,6 +64,13 @@ export type QueueAction = { type: 'refresh'; /** The PRs of the current view as 
  * @req FR:reactor/board-page/read.@host
  * @req FR:reactor/board-page/read.input
  */
+/** The role of an agent session. @req FR:reactor/releases/agents.role */
+export type AgentRole = 'cos' | 'cio' | 'cto' | 'architect' | 'lead' | 'manager' | 'release-manager' | 'release';
+/** What an agent covers: a collection, a repo, or a release. @req FR:reactor/releases/agents.scope */
+export interface AgentScope { kind: 'collection' | 'repo' | 'release'; name: string }
+/** One agent session. @req FR:reactor/releases/agents.list.row */
+export interface AgentInfo { id: string; title: string; folder: string; role: AgentRole; scopes: AgentScope[]; lastAt?: string; /** The session no longer exists. */ gone?: boolean }
+
 export interface QueueHost {
   /** The queue. Rejects with a readable message when the read fails. */
   queue(): Promise<QueueList>;
@@ -237,6 +244,10 @@ export interface QueueHost {
   post?(path: string, body?: Record<string, unknown>): Promise<Record<string, unknown>>;
   /** The details of a host notice by its id, or undefined when it is gone. @req FR:reactor/board-page/notify.details */
   noticeDetail?(id: string): Promise<import('./driver').NoticeDetail | undefined>;
+  /** The agent sessions of the owner, found through the session tools. @req FR:reactor/releases/agents.list */
+  agents?(): Promise<AgentInfo[]>;
+  /** Changes the role or the scopes of one agent and answers it. @req FR:reactor/releases/agents.role.store */
+  agentSet?(id: string, change: { role?: AgentRole; scopes?: AgentScope[] }): Promise<AgentInfo>;
   /** The follow-ups: separate work a session found or the owner named. @req FR:reactor/followups/list */
   followups?(): Promise<import('@xerilium/catalyst-queue/followups').Followup[]>;
   /** Starts, dismisses, or edits one follow-up; rejects with the host's plain message. @req FR:reactor/followups/list.start */

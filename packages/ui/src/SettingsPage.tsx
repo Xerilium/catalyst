@@ -18,6 +18,7 @@ import { DEFAULT_COLLECTION_ICON, RepoIcon } from './icons';
 import { AccountCard } from './AccountCard';
 import { SetupCard } from './SetupDialog';
 import { SweepCard } from './SweepCard';
+import { AgentsCard } from './AgentsCard';
 import { CloudSetupDialog } from './CloudSetup';
 import { CloudCheckItem, RunInItem, RunInState, reloadCloud } from './RunInRow';
 import { ReactorMark, Ribbons } from './mark';
@@ -201,6 +202,7 @@ function Settings({ host, driver, onDone, section, search = '', layout = 'layere
               {/* After Catalyst repos, so "Other" reads in context; it needs the Catalyst answer to know which repos it lists. */}
               {host.catalyst && <Fold id="commands" label={S.sNonCatalyst} show={S.sCommandsShow} hide={S.sCommandsHide} summary={commandsSummary(cat, plain.length, plain.filter((r) => ap.off(r)).length)} testid="commands-summary"><CommandsBlock host={host} values={view.values} save={save} cat={cat} loading={!catDone} repos={cmdRepos} file={view.file} ap={ap} names={names} /></Fold>}
             </SweepCard>
+            {host.agents && <><Label>{S.agTitle}</Label><AgentsCard host={host} collections={blocks.map((b) => b.name)} repos={[...new Set(blocks.flatMap((b) => b.repos.map((l) => l.repo)))]} /></>}
             {(host.openLog || host.revealLog) && <><Label>{S.sLog}</Label><LogCard host={host} /></>}
             <About host={host} />
             {apDialog}

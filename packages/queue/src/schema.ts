@@ -153,6 +153,8 @@ export interface PageState { /** The groups the owner opened or closed, by group
   openV?: number; details?: Record<string, boolean>; repos?: string[]; milestones?: string[];
   /** Milestones pinned in the navigation, by name. @req FR:reactor/board-page/filter.milestone.pin */
   pins?: string[];
+  /** The publish state of each release, by milestone name; a release not here is Planned. @req FR:reactor/releases/publish.state.store */
+  releases?: Record<string, { state: 'planned' | 'publishing' }>;
   /** The Needs me toggle. @req FR:reactor/board-page/filter.needs.keep */
   act?: boolean;
   /** How the board draws groups; Layered when unset. @req FR:reactor/board-page/open.groups.layout */
