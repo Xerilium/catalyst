@@ -299,8 +299,8 @@ describe('type', () => {
     expect(settings).not.toMatch(/^\.rx-chev\[data-open\] \{/m);
   });
   // @req FR:reactor/sweep-driver/gauge.popover.servers
-  it('sets the server chevron to the width of the number in the section header, so both end on the same edge', () => {
-    expect(css).toMatch(/\.rx-srvc\.fui-Button \{ width: 20px; min-width: 20px; height: 20px; padding: 0; margin: 0; \}/);
+  it('sets the server chevron to the width of the number in the section header, in a 24px target, so both end on the same edge', () => {
+    expect(css).toMatch(/\.rx-srvc\.fui-Button \{ width: 24px; min-width: 24px; height: 24px; padding: 0; margin: 0; \}/);
   });
   // @req FR:reactor/board-page/open.rows.title.width
   it('lets the extras of a row wrap inside the row, so they never run under the chips', () => {

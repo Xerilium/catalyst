@@ -567,7 +567,7 @@ describe('look', () => {
   it('gives a Needs me group a full-strength title and an accent count, and other groups a muted title', () => {
     expect(css).toMatch(/\.rx-gh\.fui-Button \{[^}]*color: var\(--gen-color-text-secondary\)/);
     expect(css).toMatch(/\.rx-grp-sec\[data-needs\] \.rx-gh\.fui-Button \{ color: var\(--gen-color-text-primary\)/);
-    expect(css).toMatch(/\.rx-grp-sec\[data-needs\] \.rx-gc \{ color: var\(--gen-color-brand-50\)/);
+    expect(css).toMatch(/\.rx-grp-sec\[data-needs\] \.rx-gc \{ color: var\(--rx-link\)/);
   });
 });
 
