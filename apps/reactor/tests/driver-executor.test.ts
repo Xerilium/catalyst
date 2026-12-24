@@ -854,12 +854,30 @@ describe('the tools of a run in its own folder', () => {
       expect(spec.deny).not.toContain('Bash');
     }
   });
-  // @req FR:reactor/sweep-driver/switch.worktree
-  it('keeps the tool list of a review and a sweep as it was, with no bypass', async () => {
+  // @req FR:reactor/sweep-driver/run.allow.default
+  it('lets every PR run, a review and a sweep too, use any command with the deny list and the hook kept, so gh api and compound commands run', async () => {
+    for (const w of [work({ kind: 'review' }), work({ kind: 'sweep' })]) {
+      const c = fakeRunner('cli', { result: { ok: true } });
+      await exec([c.r]).run(w, ctx().c);
+      expect(c.specs[0]!.bypass).toBe(true);
+      expect(c.specs[0]!.allow).toEqual(expect.arrayContaining(['Bash', 'Edit']));
+      expect(c.specs[0]!.deny).toContain('Bash(gh pr merge:*)');
+      expect(c.specs[0]!.deny).not.toContain('Bash');
+    }
+  });
+  // @req FR:reactor/sweep-driver/run.prompt.noask
+  it('tells every run never to ask for a permission, and to use another way or end with the exact denied command once', async () => {
     const c = fakeRunner('cli', { result: { ok: true } });
-    await exec([c.r]).run(work({ kind: 'review' }), ctx().c);
-    expect(c.specs[0]!.bypass).toBeUndefined();
-    expect(c.specs[0]!.allow).not.toContain('Bash');
+    await exec([c.r]).run(work({ kind: 'sweep' }), ctx().c);
+    expect(c.specs[0]!.prompt).toMatch(/Never ask the owner to grant a permission/);
+    expect(c.specs[0]!.prompt).toMatch(/exact command that was denied/);
+  });
+  // @req FR:reactor/sweep-driver/run.refused.complaint
+  it('treats a report that complains of a blocked permission as a fault of Reactor, never a question of the owner', async () => {
+    const c = fakeRunner('cli', { result: { ok: true, report: 'I cannot resolve the 6 review threads because gh api is blocked here; allow gh api or resolve them yourself.' } });
+    const out = await exec([c.r]).run(work({ kind: 'sweep' }), ctx().c);
+    expect(out).toMatchObject({ status: 'failed', noRetry: true, refused: [expect.objectContaining({ tool: 'Bash' })] });
+    expect(out.error).toMatch(/blocked|permission/i);
   });
   // @req FR:reactor/sweep-driver/doctor.known
   it('adds what the doctor allowed for this install to every run, and the bypass with it', async () => {

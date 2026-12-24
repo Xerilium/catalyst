@@ -157,9 +157,12 @@ export const QUESTION_RULES = [
   'The owner answers with one PR comment. Treat that answer as a new instruction when your run resumes.',
 ].join('\n');
 
+/** The rule on a denied step: no request for a permission. @req FR:reactor/sweep-driver/run.prompt.noask */
+export const PERMISSION_RULES = 'Never ask the owner to grant a permission or to allow a command. When a step is denied, use an allowed way instead; if none exists, end your report once with the exact command that was denied, and nothing else about it.';
+
 export function taskOf(w: Work): string {
   const task = taskBody(w);
-  return w.steps ? task : `${task}\n${QUESTION_RULES}`;
+  return w.steps ? `${task}\n${PERMISSION_RULES}` : `${task}\n${PERMISSION_RULES}\n${QUESTION_RULES}`;
 }
 
 function taskBody(w: Work): string {

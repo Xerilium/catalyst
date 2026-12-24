@@ -271,6 +271,8 @@ export const RESOLVE_TOOLS: readonly string[] = ['Bash(git rebase:*)', 'Bash(git
  * A run that changes or answers a PR works in its own folder of the PR branch: it may run any command and change any file there, `.claude` and `.xe` too. The deny list and the guard hook stay.
  * @req FR:reactor/sweep-driver/switch.worktree
  */
+/** A report that asks the owner to allow a step or says a tool is blocked. @req FR:reactor/sweep-driver/run.refused.complaint */
+export const PERMISSION_COMPLAINT = /(?:\b(?:allow|grant|permit|enable)\b[^.\n]{0,40}\b(?:gh|git|npx|bash|command|tool|permission)|(?:is|are|was|were)\s+(?:blocked|denied)\b[^.\n]{0,30}\bhere\b|(?:blocked|denied|refused)\s+by\s+(?:the\s+)?permission|\bpermission\s+(?:was\s+)?denied)/i;
 export const WORKTREE_TOOLS: readonly string[] = ['Bash', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit'];
 export const isWorktreeRun = (w: Pick<Work, 'kind' | 'resolve'>): boolean => !!w.resolve || w.kind === 'assist' || w.kind === 'comment';
 
@@ -361,7 +363,8 @@ export function createUiExecutor({ names, runners, lists, runtime, settings = ()
     try {
       const base = only ?? lists();
       const own = w !== VERIFY_WORK && w !== DOCTOR_WORK;
-      const tools = !own || only ? [] : isWorktreeRun(w) ? [...WORKTREE_TOOLS, ...(w.resolve ? RESOLVE_TOOLS : [])] : [...(runtime?.().bypass ? WORKTREE_TOOLS : [])];
+      // Every run of a PR may use any command in its own folder; the deny list and the guard hook, the one shell policy, refuse the hard cases. @req FR:reactor/sweep-driver/run.allow.default
+      const tools = !own || only ? [] : [...WORKTREE_TOOLS, ...(w.resolve ? RESOLVE_TOOLS : [])];
       const allow = [...new Set([...base.allow, ...tools, ...(!own || only ? [] : runtime?.().allow ?? [])])].filter((a) => !base.deny.includes(a));
       const deny = base.deny;
       let last = 'No backend could start the run.';
@@ -387,7 +390,7 @@ export function createUiExecutor({ names, runners, lists, runtime, settings = ()
           }
           const hook = settings();
           const pick = r.name === 'cli' ? agent(w) : {};
-          spec = { ...pick, prompt, cwd: wt?.dir ?? '', ...(ctx.session ? { onSession: ctx.session } : {}), ...(runs && ctx.runId && r.name === 'cli' ? { outFile: join(runs, `${ctx.runId}.jsonl`) } : {}), allow, deny, env: runEnv(env), work: w, ...(hook ? { settings: hook } : {}), ...(own && !only && !r.ownFolder && wt?.dir && (isWorktreeRun(w) || runtime?.().bypass) ? { bypass: true } : {}), ...(maxTurns ? { maxTurns } : {}), ...(resume ? { resume } : {}) };
+          spec = { ...pick, prompt, cwd: wt?.dir ?? '', ...(ctx.session ? { onSession: ctx.session } : {}), ...(runs && ctx.runId && r.name === 'cli' ? { outFile: join(runs, `${ctx.runId}.jsonl`) } : {}), allow, deny, env: runEnv(env), work: w, ...(hook ? { settings: hook } : {}), ...(own && !only && !r.ownFolder && wt?.dir ? { bypass: true } : {}), ...(maxTurns ? { maxTurns } : {}), ...(resume ? { resume } : {}) };
           handle = await r.launch(spec);
         } catch (e) {
           // Only a launch that failed moves to the next backend. @req FR:reactor/sweep-driver/run.backend.fallback
@@ -447,8 +450,11 @@ export function createUiExecutor({ names, runners, lists, runtime, settings = ()
         const verdict = await verifyResolve(w, folder, ctx.signal);
         if (!verdict.ok) { st = 'failed'; error = verdict.error; retryable = false; noRetry = true; } else kept = !verdict.pushed;
       }
+      // A report that asks the owner to allow a step is a fault of Reactor: no question, no retry, and the doctor looks at it. @req FR:reactor/sweep-driver/run.refused.complaint
+      let refusedC = refused0;
+      if (st === 'done' && report && PERMISSION_COMPLAINT.test(report)) { st = 'failed'; retryable = false; noRetry = true; error = 'The AI reported that a step was blocked by permissions, so Reactor treats the run as failed. Reactor looks at the cause.'; refusedC = [{ tool: 'Bash', target: (PERMISSION_COMPLAINT.exec(report)?.[0] ?? '').slice(0, 160) }]; }
       if (st === 'done') await finish(w);
-      return { status: st, ...(error ? { error } : {}), ...(retryable !== undefined ? { retryable } : {}), ...(exitCode !== undefined ? { exitCode } : {}), ...(report ? { report } : {}), ...(sessionId ? { sessionId } : {}), ...(warning ? { warning } : {}), ...(noCatalyst ? { noCatalyst } : {}), ...(refused0 ? { refused: refused0 } : {}), ...(conflicts ? { conflicts } : {}), ...(noRetry ? { noRetry } : {}), ...(output ? { output } : {}), ...(detached ? { detached: true } : {}), ...(kept ? { kept: true } : {}) };
+      return { status: st, ...(error ? { error } : {}), ...(retryable !== undefined ? { retryable } : {}), ...(exitCode !== undefined ? { exitCode } : {}), ...(report ? { report } : {}), ...(sessionId ? { sessionId } : {}), ...(warning ? { warning } : {}), ...(noCatalyst ? { noCatalyst } : {}), ...(refusedC ? { refused: refusedC } : {}), ...(conflicts ? { conflicts } : {}), ...(noRetry ? { noRetry } : {}), ...(output ? { output } : {}), ...(detached ? { detached: true } : {}), ...(kept ? { kept: true } : {}) };
     },
     /** @req FR:reactor/sweep-driver/verify.same */
     verify: (signal) => go(VERIFY_WORK, VERIFY_PROMPT, { signal, spawned: () => undefined }, scratch, 1),
