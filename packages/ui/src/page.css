@@ -95,7 +95,7 @@ html:not([data-platform=darwin]) * { scrollbar-width: thin; scrollbar-color: col
 /* A group title is a flex row, so its space collapses; the margin alone makes the gap. */
 .rx-gh .rx-emo { margin-inline-end: var(--gen-space-s); }
 /* A menu option: the icon column, then the name over its description. */
-.rx-menu { max-width: 360px; z-index: 30; box-shadow: var(--gen-elevation-shadow16); }
+.rx-menu { max-width: 360px; max-height: calc(100vh - var(--rx-hh, 48px) - 16px); overflow-y: auto; z-index: 30; box-shadow: var(--gen-elevation-shadow16); }
 /* The details: sub-rows nested under the row, on a 1px guide line, one field per line. @req FR:reactor/board-page/details.grid @req FR:reactor/board-page/details.indent */
 .rx-dt { margin-inline-start: 28px; padding: 0 var(--gen-space-s) 10px 0; cursor: auto; font-size: var(--gen-type-body1-size); }
 .rx-dti { padding-inline-start: var(--gen-space-m); border-inline-start: 1px solid var(--gen-color-surface-stroke); }
@@ -796,11 +796,6 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-pstrip { display: flex; align-items: flex-start; gap: var(--gen-space-s); padding: var(--gen-space-xs) var(--gen-space-s); max-height: min(45vh, 360px); overflow-y: auto; overscroll-behavior: contain; border-block: 1px solid var(--gen-color-surface-stroke); background: var(--gen-color-surface-1); }
 .rx-pstrip .rx-dt { flex: 1 1 0; min-width: 0; margin-inline-start: 0; padding: 0; }
 .rx-pstrip .rx-dti { padding-inline-start: 0; border-inline-start: 0; }
-.rx-pstripa { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: var(--gen-space-xs); margin-inline-start: auto; }
-/* The actions sit in two columns beside the props, so the strip stays short. The cap is in viewport units: a percentage of the auto-height toolbar is cyclic, clamps the strip after the toolbar was sized, and leaves a blank gap above the page. */
-.rx-pstripm { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gen-space-xxs); width: 320px; max-width: 100%; align-self: stretch; padding: 0; }
-.rx-pstripm .rx-cbar { grid-column: 1 / -1; padding: 0; }
-.rx-pstripm .fui-MenuDivider { display: none; }
 
 /* The answer panel of an AI question. @req FR:reactor/decisions/panel.options */
 .rx-dq { display: flex; flex-direction: column; gap: var(--gen-space-s); margin-block: var(--gen-space-xs); min-width: 0; }

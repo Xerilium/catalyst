@@ -43,6 +43,24 @@ describe('the shared cover signal', () => {
     expect(covers(pane)).toEqual([]);
     el.remove();
   });
+  // @req FR:reactor/app/pane.cover.menu
+  it('covers the pane while a menu overlaps it, and not while the menu sits beside it', async () => {
+    const pane = host();
+    render(<Probe pane={pane} />);
+    const slot = document.querySelector('.rx-slot') as HTMLElement;
+    slot.getBoundingClientRect = () => ({ left: 0, top: 100, right: 500, bottom: 600, width: 500, height: 500, x: 0, y: 100, toJSON: () => ({}) });
+    const el = document.createElement('div');
+    el.className = 'fui-MenuPopover';
+    el.getBoundingClientRect = () => ({ left: 900, top: 0, right: 1100, bottom: 200, width: 200, height: 200, x: 900, y: 0, toJSON: () => ({}) });
+    document.body.appendChild(el);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(covers(pane)).toEqual([]);
+    el.getBoundingClientRect = () => ({ left: 300, top: 50, right: 500, bottom: 250, width: 200, height: 200, x: 300, y: 50, toJSON: () => ({}) });
+    el.setAttribute('hidden', 'false');
+    await waitFor(() => expect(covers(pane)).toEqual([true]));
+    el.remove();
+    await waitFor(() => expect(covers(pane)).toEqual([true, false]));
+  });
   it('lifts the cover when the page unmounts while a dialog is open', async () => {
     const pane = host();
     const { unmount } = render(<Probe pane={pane} />);

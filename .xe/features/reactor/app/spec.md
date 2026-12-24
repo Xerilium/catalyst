@@ -283,6 +283,7 @@ Project Maintainer needs the PR to open beside the list, signed in to GitHub onc
 - **FR:pane.layer** (P1): Page MUST hide the pane only while Settings or Monitoring shows, and show it again with its address, history, and scroll when that closes
   - **FR:pane.layer.region** (P1): Page MUST open every popover, menu, tooltip, dialog, flyout, and toast in the region beside the pane, so no layer covers the pane or makes it hide
 - **FR:pane.cover** (P1): Page MUST dim the pane under any dialog, and any flyout that overlaps the pane, by sending `{type: 'cover', on}` once for each change
+  - **FR:pane.cover.menu** (P2): A menu or popover that overlaps the slot of the pane MUST cover the pane like a dialog, and MUST NOT cover it while it sits beside the slot
   - **FR:pane.cover.snapshot** (P1): Shell MUST send a snapshot of the view, hide the view, show the view again with the same bounds and no reload when the cover ends, and send `image: null` after the view is back, so nothing flashes
   - **FR:pane.cover.shared** (P1): Page MUST send the signal from one shared hook for every kind of dialog, and MUST NOT build a modal by hand
 - **FR:pane.notice** (P1): Page MUST show a one-line notice above the pane for sign-in needed, blocked address, load failure, and a stale PR

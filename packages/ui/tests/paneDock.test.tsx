@@ -72,12 +72,18 @@ describe('pane dock', () => {
     const strip = screen.getByRole('region', { name: 'PR details' });
     expect(within(strip).getByText('Strip context')).toBeInTheDocument();
     expect(within(strip).getAllByRole('button', { name: 'Action' }).length).toBe(1);
-    // The actions open in the strip, not in a popup over the list: no Sweep or Autopilot (the top bar has them), and no More submenu.
-    await user.click(within(strip).getByRole('button', { name: 'Action' }));
-    const names = within(strip).getAllByRole('menuitem').map((o) => o.textContent);
+    // The actions open in a real menu anchored to the button, so the strip never grows: no Sweep or Autopilot (the top bar has them), and no More submenu. @req FR:reactor/board-page/act.menu.shared
+    const trigger = within(strip).getByRole('button', { name: 'Action' });
+    expect(trigger.className).toContain('rx-tbb');
+    await user.click(trigger);
+    const menu = await screen.findByRole('menu');
+    expect(strip.contains(menu)).toBe(false);
+    expect(strip.querySelector('.rx-pstripm')).toBeNull();
+    const names = within(menu).getAllByRole('menuitem').map((o) => o.textContent);
     expect(names).toEqual(expect.arrayContaining(['Refresh', 'Comment…', 'Pin', 'Assign…', 'Snooze']));
     expect(names.at(-1)).toBe('Snooze');
     for (const n of ['Sweep', 'Autopilot', 'More']) expect(names).not.toContain(n);
+    await user.keyboard('{Escape}');
     expect(within(toolbar()).getAllByRole('button', { name: 'Sweep' })).toHaveLength(1);
     expect(within(toolbar()).getByRole('button', { name: 'More' })).toBeInTheDocument();
     expect(r.saved.at(-1)?.pane).toMatchObject({ strip: true });

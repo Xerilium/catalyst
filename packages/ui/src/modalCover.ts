@@ -9,7 +9,7 @@ import type { PaneHost } from './pane';
 /** A surface that is always modal: its scrim covers the window. */
 export const MODAL_SELECTOR = '.fui-DialogSurface,[aria-modal="true"],[data-rx-modal]';
 /** A surface that covers the pane only when it overlaps the slot. */
-const LAYER_SELECTOR = '[role="dialog"],[role="alertdialog"]';
+const LAYER_SELECTOR = '[role="dialog"],[role="alertdialog"],.fui-MenuPopover';
 
 const overlaps = (a: DOMRect, b: DOMRect) => a.width > 0 && a.height > 0 && b.width > 0 && b.height > 0 && a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 

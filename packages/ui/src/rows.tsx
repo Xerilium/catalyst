@@ -347,7 +347,7 @@ export const KindIcon = ({ kind }: { kind: ActionKind }) => { const I = KIND_ICO
 const FLAG_ITEMS: readonly ActionKind[] = ['blocker', 'priority', 'stretch'];
 const OTHERS_ONLY: readonly ActionKind[] = ['review', 'approve'];
 const OWN_ONLY: readonly ActionKind[] = ['sweep', 'autopilot'];
-export function ActionMenu({ runNow = false, chat, kind, labels, flags = [], busy, hasComment, open, onOpen, onPick, own = true, applied = [], canRequest = false, pinned = false, draft = false, inline = false, omit = [] }: SelectProps & { /** Render the items in place, under one icon button, so nothing pops over the board or the browser. The PR strip is a spike: no requirement yet. */ inline?: boolean; /** Kinds to leave out: the ones the host already shows. */ omit?: readonly ActionKind[]; /** The PR is a draft of the owner, so Mark ready shows. @req FR:reactor/board-page/act.ready */ draft?: boolean; /** The PR is pinned: the command reads Unpin, with a filled pin. @req FR:reactor/board-page/act.pin */ pinned?: boolean; /** The row is in Recommend: Request changes, so the owner can submit that review. @req FR:reactor/board-page/act.request */ canRequest?: boolean; /** The owner wrote the PR. */ own?: boolean; /** The action labels the PR has. */ applied?: readonly string[] }) {
+export function ActionMenu({ runNow = false, chat, kind, labels, flags = [], busy, hasComment, open, onOpen, onPick, own = true, applied = [], canRequest = false, pinned = false, draft = false, strip = false, omit = [] }: SelectProps & { /** The trigger of the PR strip: a toolbar icon button with its own open state. */ strip?: boolean; /** Kinds to leave out: the ones the host already shows. */ omit?: readonly ActionKind[]; /** The PR is a draft of the owner, so Mark ready shows. @req FR:reactor/board-page/act.ready */ draft?: boolean; /** The PR is pinned: the command reads Unpin, with a filled pin. @req FR:reactor/board-page/act.pin */ pinned?: boolean; /** The row is in Recommend: Request changes, so the owner can submit that review. @req FR:reactor/board-page/act.request */ canRequest?: boolean; /** The owner wrote the PR. */ own?: boolean; /** The action labels the PR has. */ applied?: readonly string[] }) {
   const column = useContext(BoardColumn);
   const gate = useContext(AiGateContext);
   // Only what applies: no Review or Approve on the owner's PR, no Sweep or Autopilot on another's, and no flag the PR already has. @req FR:reactor/board-page/act.select.applies
@@ -391,7 +391,9 @@ export function ActionMenu({ runNow = false, chat, kind, labels, flags = [], bus
   const importance = FLAG_ITEMS.find((k) => flags.includes(k as FlagKind));
   const ImportanceIcon = importance === 'blocker' ? ErrorCircle16Filled : importance === 'priority' ? Star16Filled : importance === 'stretch' ? Rocket16Filled : Flag16Regular;
   const list = [has('sweep') && 'sweep', has('approve') && 'approve', has('ready') && 'ready', has('live') && 'live', has('assist') && 'assist', has('request-changes') && 'request-changes', flagKinds.length > 0 && 'flag'].filter(Boolean) as ('sweep' | 'approve' | 'ready' | 'live' | 'assist' | 'request-changes' | 'flag')[];
-  const [shown, setShown] = useState(false);
+  const [stripOpen, setStripOpen] = useState(false);
+  const menuOpen = strip ? stripOpen : open;
+  const setMenuOpen = strip ? setStripOpen : onOpen;
   const rows = (flat: boolean) => (
     <>
           {/* A PR that waits in the queue can start now: the first item. @req FR:reactor/board-page/act.run-now */}
@@ -427,21 +429,13 @@ export function ActionMenu({ runNow = false, chat, kind, labels, flags = [], bus
           )}
     </>
   );
-  if (inline) {
-    return (
-      <div className="rx-pstripa" onKeyDownCapture={onListKey}>
-        <Button size="small" appearance="subtle" className="rx-tbb" aria-label={busy ? S.actBusy : S.actionLabel} title={busy ? S.actBusy : S.actionTitle} aria-haspopup="menu" aria-expanded={shown} data-busy={busy || undefined} icon={busy ? <Hourglass16Regular /> : <MoreHorizontal24Regular />} onClick={() => setShown((v) => !v)} />
-        {shown && <MenuList className="rx-pstripm" checkedValues={{ importance: importance ? [importance] : [] }}>{rows(true)}</MenuList>}
-      </div>
-    );
-  }
   return (
     <>
     {/* The primary icon button for a PR that waits in the queue shows on hover. @req FR:reactor/board-page/act.run-now */}
     {has('run-now') && <Button size="small" appearance="subtle" className="rx-act rx-runnow" aria-label={S['act_run-now']} title={actionHint('run-now')} disabled={!!busy} icon={<KindIcon kind="run-now" />} onClick={() => onPick('run-now')} />}
-    <Menu open={open} onOpenChange={(_, d) => { if (!d.open && /MouseLeave/.test(String(d.type))) return; onOpen(d.open); }} mountNode={column} positioning={menuPlace(column, 'below', 'end')}>
+    <Menu open={menuOpen} onOpenChange={(_, d) => { if (!d.open && /MouseLeave/.test(String(d.type))) return; setMenuOpen(d.open); }} mountNode={column} positioning={menuPlace(column, 'below', 'end')}>
       <MenuTrigger disableButtonEnhancement>
-        <Button size="small" appearance="subtle" className="rx-act" data-on={kind || hasComment || undefined} data-busy={busy || undefined} aria-busy={!!busy || undefined} aria-label={busy ? S.actBusy : S.actionLabel} title={busy ? S.actBusy : S.actionTitle} icon={busy ? <Hourglass16Regular /> : kind ? <KindIcon kind={kind} /> : <MoreHorizontal16Regular />} data-kind={kind || undefined} />
+        <Button size="small" appearance="subtle" className={strip ? "rx-tbb" : "rx-act"} data-on={kind || hasComment || undefined} data-busy={busy || undefined} aria-busy={!!busy || undefined} aria-label={busy ? S.actBusy : S.actionLabel} title={busy ? S.actBusy : S.actionTitle} icon={busy ? <Hourglass16Regular /> : kind ? <KindIcon kind={kind} /> : strip ? <MoreHorizontal24Regular /> : <MoreHorizontal16Regular />} data-kind={kind || undefined} />
       </MenuTrigger>
       <MenuPopover className="rx-menu rx-cbar-menu" onKeyDownCapture={onListKey}>
         <MenuList>

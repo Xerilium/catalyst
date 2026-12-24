@@ -412,7 +412,7 @@ function Toolbar({ state, address, row, repos, icons, onFilter, pane, onAct, tog
         <div className="rx-pstrip" role="region" aria-label={S.paneStrip}>
           <Details row={row} group={row.group ?? "fit"} now={strip.data.now} saved={strip.data.saved} open={strip.data.open} />
           {/* Inline, so no popup covers the list or hides behind the native view; Sweep and Autopilot are in the top bar. */}
-          {strip.data.select && <ActionMenu {...strip.data.select} inline omit={['sweep', 'autopilot']} own={row.detail?.mine ?? !row.detail?.author} applied={row.detail?.applied} canRequest={row.group === 'review'} pinned={!!row.detail?.pinned} draft={!!row.detail?.draft} />}
+          {strip.data.select && <ActionMenu {...strip.data.select} strip omit={['sweep', 'autopilot']} own={row.detail?.mine ?? !row.detail?.author} applied={row.detail?.applied} canRequest={row.group === 'review'} pinned={!!row.detail?.pinned} draft={!!row.detail?.draft} />}
         </div>
       )}
       {chatOn ? <div className="rx-tb rx-tb2 rx-chathost" ref={onHeaderHost} data-testid="chat-header-host" /> : <div className="rx-tb rx-tb2">
