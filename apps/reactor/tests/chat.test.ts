@@ -646,7 +646,7 @@ describe('agent chat', () => {
   type St = NonNullable<Awaited<ReturnType<import('../src/host/chat/types').AgentPort['status']>>>;
   const agents = (st: Partial<St> = {}, send: Awaited<ReturnType<import('../src/host/chat/types').AgentPort['send']>> = { state: 'sent' }) => {
     let cur: St = { presence: 'available', role: 'lead', mode: 'plan', status: 'Waiting on review', queued: 0, ...st };
-    const port = { list: vi.fn(async () => [{ id: 's1', title: 'Lead: v16' }]), status: vi.fn(async () => cur), send: vi.fn(async () => send), read: vi.fn(async () => true) };
+    const port = { openDesktop: vi.fn(async () => ({ ok: true })), list: vi.fn(async () => [{ id: 's1', title: 'Lead: v16' }]), status: vi.fn(async () => cur), send: vi.fn(async () => send), read: vi.fn(async () => true) };
     return { port, set: (n: Partial<St>) => { cur = { ...cur, ...n }; } };
   };
   // @req FR:reactor/releases/engage.open
@@ -690,6 +690,22 @@ describe('agent chat', () => {
     off();
     expect(r.chat.view(x.view.chatId)?.messages.map((m) => m.text)).toEqual(['Also the docs']);
   }, 15000);
+  // @req FR:reactor/releases/engage.desktop
+  it('opens the session of an agent in Claude Desktop on the explicit choice, and says so when the host cannot', async () => {
+    const a = agents();
+    const r = rig({ agents: a.port });
+    const x = await r.chat.openAgent('s1');
+    if (!x.ok) throw new Error('open');
+    expect(x.view.canDesktop).toBe(true);
+    expect(await r.chat.desktop(x.view.chatId)).toEqual({ ok: true });
+    expect(a.port.openDesktop).toHaveBeenCalledWith('s1');
+    const none = { ...a.port, openDesktop: undefined };
+    const r2 = rig({ agents: none as never });
+    const y = await r2.chat.openAgent('s1');
+    if (!y.ok) throw new Error('open');
+    expect(y.view.canDesktop).toBe(false);
+    expect(await r2.chat.desktop(y.view.chatId)).toMatchObject({ ok: false, status: 409 });
+  });
   // @req FR:reactor/releases/engage.held
   it('shows a message the agent holds for approval, and refuses a send to a gone session in plain words', async () => {
     const a = agents({ held: { text: 'Status?' } });

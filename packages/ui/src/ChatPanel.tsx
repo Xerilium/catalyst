@@ -402,7 +402,7 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
       {/* The permission mode of the session, read only, and its latest report. @req FR:reactor/releases/engage.mode @req FR:reactor/releases/engage.status */}
       {other && (other.mode || other.status) && (
         <div className="rx-agentbar" data-testid="agent-bar">
-          {other.mode && <span className="rx-modepill" data-testid="agent-mode">{t('chatAgentMode', { mode: other.mode })}</span>}
+          {other.mode && <span className="rx-modepill" data-testid="agent-mode" {...(other.mode === 'unknown' ? { title: S.chatAgentModeUnknownTip } : {})}>{t('chatAgentMode', { mode: other.mode === 'unknown' ? S.chatAgentModeUnknown : other.mode })}</span>}
           {other.status && <span className="rx-agentstatus">{t('chatAgentLatest', { text: other.status })}</span>}
         </div>
       )}

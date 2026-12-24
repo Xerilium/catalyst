@@ -743,6 +743,8 @@ export const EN = {
   chatAgentWith: 'Chat with agent',
   chatAgentPick: 'Which agent?',
   chatAgentMode: 'Permission: {{mode}}',
+  chatAgentModeUnknown: 'Unknown',
+  chatAgentModeUnknownTip: 'Claude Desktop reports the permission mode only for sessions Reactor started.',
   chatAgentLatest: 'Latest: {{text}}',
   chatAgentHeld: '{{role}} is waiting for approval to read your message',
   chatAgentGone: 'Session gone',

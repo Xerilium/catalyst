@@ -89,7 +89,7 @@ export function createChat(d: ChatDeps): ChatApi {
     messages: [...c.messages, ...(c.streaming ? [c.streaming] : [])].map((m) => ({ ...m })),
     queued: c.queued.map((q) => q.text),
     ...(c.model ? { model: c.model } : {}), ...(c.effort ? { effort: c.effort } : {}),
-    ...(() => { const x = (d.defaults ?? defaults)(); return { ...(x.model ? { defaultModel: x.model } : {}), ...(x.effort ? { defaultEffort: x.effort } : {}) }; })(), plan: c.plan, commands: [...c.commands], spawned: c.spawned.map((x) => ({ ...x })), canDesktop: c.kind === 'agent' ? !!d.agentDesktop : !!c.sessionId && !!d.desktop,
+    ...(() => { const x = (d.defaults ?? defaults)(); return { ...(x.model ? { defaultModel: x.model } : {}), ...(x.effort ? { defaultEffort: x.effort } : {}) }; })(), plan: c.plan, commands: [...c.commands], spawned: c.spawned.map((x) => ({ ...x })), canDesktop: c.kind === 'agent' ? !!d.agents?.openDesktop : !!c.sessionId && !!d.desktop,
     ...(c.notice ? { notice: c.notice } : {}), ...(c.error ? { error: c.error } : {}),
     ...(c.agent ? { agent: c.agent } : {}),
   });
@@ -413,8 +413,8 @@ export function createChat(d: ChatDeps): ChatApi {
       const c = chats.get(id);
       if (!c) return { ok: false, status: 404, message: 'This chat is closed.' };
       if (c.kind === 'agent' && c.agentId) {
-        if (!d.agentDesktop) return { ok: false, status: 409, message: 'Open this session in Claude Desktop yourself. Reactor cannot open it here.' };
-        const r = await d.agentDesktop(c.agentId);
+        if (!d.agents?.openDesktop) return { ok: false, status: 409, message: 'Open this session in Claude Desktop yourself. Reactor cannot open it here.' };
+        const r = await d.agents.openDesktop(c.agentId);
         return r.ok ? { ok: true } : { ok: false, status: 409, message: r.message ?? 'Claude Desktop did not open.' };
       }
       const run = c.sessionId ? d.driver.lastSession(c.key).runId : undefined;

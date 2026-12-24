@@ -111,13 +111,13 @@ export interface AgentPort {
   status(id: string): Promise<{ presence: ChatPresence; role?: string; mode?: string; status?: string; held?: { text: string }; queued: number } | undefined>;
   send(id: string, text: string): Promise<{ state: 'sent' | 'queued' | 'gone' | 'empty' } | { state: 'failed'; message: string }>;
   read(id: string): Promise<boolean>;
+  /** Opens the session in Claude Desktop by its deep link, when the host can. @req FR:reactor/releases/engage.desktop */
+  openDesktop?(id: string): Promise<{ ok: boolean; message?: string }>;
 }
 
 export interface ChatDeps {
   /** The agents of the owner; absent, the chat opens none. */
   agents?: AgentPort;
-  /** Opens the session of an agent in Claude Desktop. @req FR:reactor/releases/engage.desktop */
-  agentDesktop?: (id: string) => Promise<{ ok: boolean; message?: string }>;
   sdk: AgentSdk;
   driver: ChatSeam;
   /** Makes the working folder of the PR again, or a new one; answers its path. */

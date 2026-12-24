@@ -806,6 +806,25 @@ describe('agent chat', () => {
     expect(screen.queryByRole('menuitemradio')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Model and effort' })).toBeNull();
   });
+  // @req FR:reactor/releases/engage.mode
+  it('shows Unknown for a permission mode the tools do not report, with the reason in a tip', async () => {
+    agentRig(agentView({ agent: { id: 's1', role: 'lead', mode: 'unknown' } }));
+    const pill = await screen.findByTestId('agent-mode');
+    expect(pill).toHaveTextContent('Permission: Unknown');
+    expect(pill).toHaveAttribute('title', expect.stringContaining('only for sessions Reactor started'));
+  });
+  // @req FR:reactor/releases/engage.desktop
+  it('offers Open in Claude Desktop in the header when the host can open the session, and disabled otherwise', async () => {
+    const user = userEvent.setup();
+    const r = agentRig(agentView({ canDesktop: true }));
+    const btn = await screen.findByRole('button', { name: 'Open in Claude Desktop' });
+    expect(btn).toBeEnabled();
+    await user.click(btn);
+    expect(r.host.desktop).toHaveBeenCalledWith('ag1');
+    cleanup();
+    agentRig(agentView({ canDesktop: false }));
+    expect(await screen.findByRole('button', { name: 'Open in Claude Desktop' })).toBeDisabled();
+  });
   // @req FR:reactor/releases/engage.busy
   it('queues a message while the agent works, and shows it queued', async () => {
     agentRig(agentView({ state: 'turn', presence: 'working', queued: ['Also check the docs'] }));
