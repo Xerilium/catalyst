@@ -115,6 +115,9 @@ Project Maintainer needs the chat beside the PR so that the list, the nav, and t
 Project Maintainer needs the composer to work as the Code tab of Claude Desktop does.
 
 - **FR:composer.box** (P1): The composer MUST be one rounded full-width box; Enter MUST send, Shift+Enter MUST add a line, and an icon-only round Send button MUST stay disabled until there is text
+  - **FR:composer.stop** (P1): The round button MUST become Stop while the agent works and the box is empty, and MUST stay Send, which queues the message, when the box has text
+  - **FR:composer.strip** (P2): A busy run MUST show a strip on the composer that names the action, and an offline agent MUST show a strip that says the first message starts a session; neither MUST be a banner under the feed
+  - **FR:composer.slash** (P2): Typing a slash MUST open a list of the commands above the composer that the arrow keys, Enter, and Tab use
 - **FR:composer.menu** (P1): A Plus menu at the left MUST offer Add files or photos, Add folder, Slash commands, Plugins, and Permission mode with Plan; the composer MUST NOT show a separate Attach button or Plan toggle
 - **FR:composer.model** (P1): The model and the effort MUST be selects in the bottom row of the composer, with the list and the words of Settings, and Default MUST show the value it uses as Default (value)
   - **FR:composer.default** (P2): Host MUST give the model and the effort of the Claude settings of the user as the default values of the view
@@ -125,7 +128,14 @@ Project Maintainer needs a long chat to stay readable.
 
 - **FR:read.markdown** (P1): Agent messages MUST render headings, lists, tables, and code blocks, and a code block MUST have a Copy button
 - **FR:read.collapse** (P1): A message of more than 12 lines, and every prompt sent by automation, MUST collapse to its first lines with Show more; a tool call MUST be one collapsed line with its output folded
-- **FR:read.look** (P2): Chat MUST tell the owner, the automation, and the agent apart by look: the owner in a bubble, automation as a quiet card with its mark, the agent with its avatar; and MUST show Thinking as a small spark that pulses, still when the owner prefers reduced motion
+- **FR:read.look** (P1): Chat MUST give each voice its own lane: the owner as a flat brand-tint bubble at the end; automation as a quiet card with its mark, its name, and its command; the agent as flat text beside a 24px avatar; and Tori with the Reactor logo on a brand gradient
+  - **FR:read.look.group** (P2): Chat MUST show the avatar and the name once for a run of messages by one sender
+  - **FR:read.look.theme** (P2): Chat MUST read in light, dark, and forced colors, and MUST NOT use color as the only signal
+- **FR:read.steps** (P1): A tool step MUST be one row with an icon for its kind, a verb, and its target; three or more steps in a row MUST fold into one row that names the count
+- **FR:read.code** (P2): A code block MUST show its language and a Copy button that says Copied for a moment, and MUST fold a block of more than 20 lines to 12 with Show all
+- **FR:think** (P1): While the agent works, Chat MUST show in the agent lane a label that names the step with a moving highlight, then a caret after the streamed text, with no dots
+  - **FR:think.still** (P1): Under reduced motion, the label MUST be still and the caret MUST be solid
+  - **FR:think.status** (P2): Chat MUST announce once that the agent is thinking, and the finished message, in one polite status region outside the feed; the feed MUST NOT be a live region
 - **FR:read.layout** (P2): Messages MUST use compact spacing and a width cap; the list MUST keep the bottom in view while new text arrives, and MUST show Jump to latest when the owner scrolled up
 
 ### FR:who: Name who wrote each message
@@ -153,6 +163,16 @@ Project Maintainer needs to see, as in Slack or Teams, whether an agent is worki
   - **FR:presence.states.http** (P2): Host MUST answer the state of a PR agent without opening the chat
 - **FR:presence.show** (P1): Page MUST show the state as a dot and a label in the chat header, and MUST offer the same dot and label with a Talk to the agent button for a card
   - **FR:presence.show.offline** (P2): The first message to an offline agent MUST start a session from the PR context through the Catalyst startup actions
+
+### FR:states: Say what state the chat is in
+
+Project Maintainer needs every state of the chat to look finished.
+
+- **FR:states.loading** (P1): Chat MUST show a skeleton with the geometry of the feed while it opens, and no spinner
+- **FR:states.empty** (P1): Chat MUST show a centered empty state with the avatar, a title, and up to three suggestions that fill the box and do not send; an offline agent MUST say that no session exists yet
+- **FR:states.signedout** (P2): Chat MUST replace the feed with a Sign in action when Claude Code is signed out, and MUST disable the composer
+- **FR:states.errors** (P1): Chat MUST show an error as a row in the feed where it happened, with one action, and MUST keep the text that failed to send
+- **FR:head.presence** (P1): The header MUST show the avatar with a presence badge, the agent name with the PR number, and a presence label that names the step while the agent works
 
 ### FR:work: Count chat work like other AI work
 

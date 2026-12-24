@@ -1,0 +1,56 @@
+/**
+ * The parts of the chat feed: the avatar with its presence badge, the tool step icons and words, and the sender words.
+ * @req FR:reactor/chat/read.look
+ * @req FR:reactor/chat/read.steps
+ * @req FR:reactor/chat/head.presence
+ */
+import type { ReactNode } from 'react';
+import type { ChatMessage, ChatPresence, ChatSender } from './chat';
+import { MARKS, senderName } from './senders';
+import { S, t } from './strings';
+
+/** The avatar tile of an agent: a squircle with its mark. Tori has the Reactor logo on the brand gradient. */
+export function Avatar({ from, size = 24, presence }: { from: ChatSender; size?: 24 | 28 | 48; presence?: ChatPresence | undefined }) {
+  return (
+    <span className="rx-av" data-agent={from} data-size={size} data-testid="sender-icon" data-sender={from} aria-hidden>
+      <span className="rx-avm">{MARKS[from]}</span>
+      {presence && <span className="rx-avb" data-presence={presence} data-testid="avatar-badge" />}
+    </span>
+  );
+}
+
+/** The card name of a sender of a prompt: Reactor and Catalyst by name, any AI as Sent by. */
+export const cardName = (from: ChatSender): string => (from === 'reactor' || from === 'catalyst' ? senderName(from) : t('chatSentBy', { name: from === 'agent' ? 'an agent' : senderName(from) }));
+
+/** The command of a prompt that automation sent, such as `/catalyst:fix-pr`, or undefined. */
+export function commandOf(text: string): string | undefined {
+  const tag = /<command-name>\s*(\/[^<\s]+)/.exec(text);
+  if (tag) return tag[1];
+  const lead = /^\s*(\/[\w:-]+)/.exec(text);
+  return lead?.[1];
+}
+
+const svg = (d: ReactNode) => <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden focusable="false">{d}</svg>;
+export type StepKind = 'read' | 'edit' | 'bash' | 'search' | 'web' | 'other';
+const KIND: Record<string, StepKind> = { Read: 'read', NotebookRead: 'read', Glob: 'search', Grep: 'search', LS: 'search', Edit: 'edit', MultiEdit: 'edit', Write: 'edit', NotebookEdit: 'edit', Bash: 'bash', WebFetch: 'web', WebSearch: 'web' };
+const VERB: Record<StepKind, string> = { read: 'Read', edit: 'Edited', bash: 'Ran', search: 'Searched', web: 'Fetched', other: 'Used' };
+export const kindOf = (m: ChatMessage): StepKind => KIND[m.tool?.name ?? ''] ?? 'other';
+/** The verb of a step; a tool named Read says Read, and an unknown tool says its own name. */
+export const verbOf = (m: ChatMessage): string => (m.tool && !KIND[m.tool.name] ? m.tool.name : VERB[kindOf(m)]);
+export const ICONS: Record<StepKind, ReactNode> = {
+  read: svg(<><path d="M4 1.8h5l3 3V14H4z" /><path d="M9 1.8V5h3" /></>),
+  edit: svg(<path d="M10.5 2.5l3 3L5.5 13.5 2 14l.5-3.5z" />),
+  bash: svg(<><rect x="1.8" y="2.8" width="12.4" height="10.4" rx="2" /><path d="M4.8 6.4l2 1.6-2 1.6M8.6 9.8h2.4" /></>),
+  search: svg(<><circle cx="7" cy="7" r="4.2" /><path d="M10.2 10.2L14 14" /></>),
+  web: svg(<><circle cx="8" cy="8" r="6.2" /><path d="M1.8 8h12.4M8 1.8c2 2 2 10.4 0 12.4M8 1.8c-2 2-2 10.4 0 12.4" /></>),
+  other: svg(<path d="M10.5 2a3.2 3.2 0 0 0-3 4.4L2.6 11.3a1.4 1.4 0 0 0 2 2l4.9-4.9A3.2 3.2 0 0 0 14 5.5l-2 2-2-.6-.6-2z" />),
+};
+
+/** The words of the live step, such as `Reading FocusView.tsx`; Thinking when no step runs. */
+export function stepLabel(m: ChatMessage | undefined): string {
+  if (!m?.tool || m.result !== undefined) return S.chatThinking;
+  const x = m.tool.target?.split('/').pop() ?? '';
+  const k = kindOf(m);
+  if (!x) return S.chatThinking;
+  return k === 'read' ? t('chatReading', { x }) : k === 'edit' ? t('chatEditing', { x }) : k === 'bash' ? t('chatRunningStep', { x }) : k === 'search' ? t('chatSearching', { x }) : t('chatWorkingStep', { x });
+}

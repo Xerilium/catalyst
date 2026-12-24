@@ -4,9 +4,9 @@
  * @req FR:reactor/board-page/details.markdown
  * @req FR:reactor/board-page/details.markdown.safe
  */
-import type { ReactNode } from 'react';
-import { Button, Copy16Regular, Link } from './genesis';
-import { S } from './strings';
+import { useState, type ReactNode } from 'react';
+import { Button, Checkmark16Regular, Copy16Regular, Link } from './genesis';
+import { S, t } from './strings';
 import { linkOpen, type Open } from './links';
 
 const SAFE = /^https?:\/\/[^\s<>"']+$/i;
@@ -65,12 +65,22 @@ const ROW = /^\s*\|.*\|\s*$/;
 const RULE = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
 const cells = (l: string): string[] => l.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim());
 
-/** A code block with a Copy button. @req FR:reactor/chat/read.markdown */
-function Code({ body }: { body: string }) {
+/** A code block with its language, a Copy button that says Copied, and a fold for a long block. @req FR:reactor/chat/read.code */
+function Code({ body, lang }: { body: string; lang: string }) {
+  const [copied, setCopied] = useState(false);
+  const [all, setAll] = useState(false);
+  const lines = body.split('\n');
+  const long = lines.length > 20;
+  const shown = long && !all ? lines.slice(0, 12).join('\n') : body;
   return (
-    <div className="rx-mdcode">
-      <Button size="small" appearance="subtle" className="rx-codecopy" icon={<Copy16Regular />} aria-label={S.chatCopy} title={S.chatCopy} onClick={() => void navigator.clipboard?.writeText(body)} />
-      <pre><code>{body}</code></pre>
+    <div className="rx-mdcode" data-folded={long && !all ? '' : undefined}>
+      <div className="rx-mdcodehead">
+        <span className="rx-mdcodelang">{lang}</span>
+        <Button size="small" appearance="subtle" className="rx-codecopy" icon={copied ? <Checkmark16Regular /> : <Copy16Regular />} aria-label={copied ? S.chatCopied : S.chatCopy} title={copied ? S.chatCopied : S.chatCopy}
+          onClick={() => { void navigator.clipboard?.writeText(body); setCopied(true); setTimeout(() => setCopied(false), 1500); }} />
+      </div>
+      <pre tabIndex={-1}><code>{shown}</code></pre>
+      {long && <Button size="small" appearance="transparent" className="rx-mdcodemore" onClick={() => setAll((x) => !x)}>{all ? S.chatShowLess : t('chatShowAll', { n: lines.length })}</Button>}
     </div>
   );
 }
@@ -86,10 +96,11 @@ export function Markdown({ text, open, className, rich }: { text: string; open: 
   for (let i = 0; i < lines.length;) {
     const line = lines[i]!;
     if (/^\s*```/.test(line)) {
+      const lang = /^\s*```\s*([\w+#.-]*)/.exec(line)?.[1] ?? '';
       const body: string[] = [];
       for (i += 1; i < lines.length && !/^\s*```/.test(lines[i]!); i += 1) body.push(lines[i]!);
       i += 1;
-      blocks.push(rich ? <Code key={k++} body={body.join('\n')} /> : <pre key={k++}><code>{body.join('\n')}</code></pre>);
+      blocks.push(rich ? <Code key={k++} body={body.join('\n')} lang={lang} /> : <pre key={k++}><code>{body.join('\n')}</code></pre>);
     } else if (rich && HEAD.test(line)) {
       const [, hashes = '#', title = ''] = HEAD.exec(line) ?? [];
       const H = `h${Math.min(6, hashes.length)}` as 'h1';

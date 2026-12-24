@@ -801,66 +801,6 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-pstripm .rx-cbar { grid-column: 1 / -1; padding: 0; }
 .rx-pstripm .fui-MenuDivider { display: none; }
 
-/* The chat with the agent of a PR, a tab of the pane. Every control takes clicks inside the window drag region. @req FR:reactor/chat/tab.header.click */
-.rx-chat { -webkit-app-region: no-drag; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 6px; padding: 8px; box-sizing: border-box; background: var(--gen-color-surface-1); }
-.rx-chathead { -webkit-app-region: no-drag; display: flex; align-items: center; gap: 4px; }
-.rx-chathead button, .rx-chathead a { -webkit-app-region: no-drag; }
-.rx-chattitle { flex: 1 1 auto; margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--gen-type-body1-size); font-weight: 600; }
-.rx-chatlogw { position: relative; flex: 1 1 auto; min-height: 120px; display: flex; flex-direction: column; }
-.rx-chatlog { flex: 1 1 auto; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; padding: 4px; border: 1px solid var(--gen-color-surface-2); border-radius: var(--gen-radius-m); }
-.rx-chatmsg { max-width: min(72ch, 94%); padding: 4px 8px; border-radius: 14px; outline-offset: -2px; }
-.rx-chatmsg:focus-visible { outline: 2px solid var(--gen-color-brand-50); }
-/* Three voices: the owner in a tinted bubble at the end, the automation as a quiet outlined card, the agent as plain text with its avatar. @req FR:reactor/chat/read.look */
-.rx-chatmsg[data-look='me'] { align-self: flex-end; background: linear-gradient(135deg, color-mix(in srgb, var(--gen-color-brand-50) 22%, transparent), color-mix(in srgb, var(--gen-color-accent) 14%, transparent)); border-end-end-radius: 4px; }
-.rx-chatmsg[data-look='automation'] { align-self: flex-start; background: transparent; border: 1px dashed var(--gen-color-surface-stroke); color: var(--gen-color-text-secondary); font-size: 0.92em; }
-.rx-chatmsg[data-look='agent'] { align-self: flex-start; background: transparent; border-inline-start: 2px solid color-mix(in srgb, var(--gen-color-brand-50) 45%, transparent); border-radius: 4px 14px 14px 4px; }
-.rx-chat[data-agent='tori'] .rx-chatmsg[data-look='agent'] { border-inline-start-color: var(--gen-color-accent); }
-.rx-whologo { height: 16px; width: auto; }
-.rx-pres { display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px; border-radius: 999px; font-size: 0.8em; color: var(--gen-color-text-secondary); background: var(--rx-hov); }
-.rx-presdot { width: 8px; height: 8px; border-radius: 50%; background: var(--gen-color-text-secondary); }
-.rx-pres[data-state='available'] .rx-presdot { background: var(--gen-color-status-success-fg); }
-.rx-pres[data-state='working'] .rx-presdot { background: var(--gen-color-brand-50); animation: rx-pulse 1.4s ease-in-out infinite; }
-.rx-pres[data-state='offline'] .rx-presdot { background: transparent; box-shadow: inset 0 0 0 1.5px var(--gen-color-text-secondary); }
-.rx-talk { display: inline-flex; align-items: center; gap: 6px; }
-.rx-think { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; padding: 2px 10px; color: var(--gen-color-text-secondary); font-size: 0.9em; }
-.rx-thinkspark { display: inline-flex; color: var(--gen-color-accent); filter: drop-shadow(0 0 4px color-mix(in srgb, var(--gen-color-accent) 60%, transparent)); }
-.rx-thinkspark svg { animation: rx-thinkpulse 1.8s ease-in-out infinite; }
-@keyframes rx-thinkpulse { 0%, 100% { transform: scale(0.75) rotate(0deg); opacity: 0.55; } 50% { transform: scale(1.15) rotate(90deg); opacity: 1; } }
-@keyframes rx-pulse { 0%, 100% { opacity: 0.45; } 50% { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .rx-thinkspark svg, .rx-pres[data-state='working'] .rx-presdot { animation: none; } }
-/* Tori has a panel of her own, beside the nav, below the top bar; the pane never covers it. @req FR:reactor/chat/tori.panel */
-.rx-tori { position: fixed; inset-block: var(--rx-hh) 0; inset-inline-start: var(--rx-rail-w, 0px); z-index: 30; width: min(440px, 92vw); display: flex; flex-direction: column; background: var(--gen-color-surface-1); border-inline-end: 1px solid var(--gen-color-surface-stroke); box-shadow: var(--gen-elevation-shadow16); -webkit-app-region: no-drag; }
-.rx-tori .rx-chat { flex: 1 1 auto; }
-.rx-chatmsg[data-queued] { opacity: 0.6; }
-.rx-chatmsg p { margin: 2px 0; white-space: pre-wrap; }
-.rx-chatmsg .rx-md p, .rx-chatmsg .rx-md ul, .rx-chatmsg .rx-md ol { margin: 2px 0; }
-.rx-chatmsg .rx-md h1, .rx-chatmsg .rx-md h2, .rx-chatmsg .rx-md h3, .rx-chatmsg .rx-md h4 { margin: 6px 0 2px; font-size: var(--gen-type-body1-size); font-weight: 600; }
-.rx-chatmsg .rx-md pre { margin: 0; overflow: auto; padding: 6px 8px; background: var(--gen-color-surface-2); border-radius: var(--gen-radius-m); font-family: var(--gen-type-code-family); font-size: 0.85em; }
-.rx-who { display: inline-flex; align-items: center; gap: 4px; }
-.rx-whoi { display: inline-flex; color: var(--gen-color-text-secondary); }
-.rx-chatmore { min-width: 0; padding: 0 4px; }
-.rx-toolline { all: unset; box-sizing: border-box; display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; font-family: var(--gen-type-code-family); font-size: 0.85em; color: var(--gen-color-text-secondary); }
-.rx-toolline[data-failed] { color: var(--gen-color-text-primary); }
-.rx-toolline:disabled { cursor: default; }
-.rx-chatmsg[data-role='tool'] pre { margin: 2px 0; max-height: 160px; overflow: auto; white-space: pre-wrap; font-family: var(--gen-type-code-family); font-size: 0.85em; }
-.rx-mdcode { position: relative; }
-.rx-codecopy { position: absolute; inset-block-start: 2px; inset-inline-end: 2px; }
-.rx-mdtable { overflow-x: auto; }
-.rx-mdtable table { border-collapse: collapse; font-size: 0.9em; }
-.rx-mdtable th, .rx-mdtable td { border: 1px solid var(--gen-color-surface-stroke); padding: 2px 8px; text-align: start; }
-.rx-chatjump { position: absolute; inset-block-end: 8px; inset-inline-end: 12px; }
-.rx-chatperm { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; padding: 6px 8px; background: var(--rx-hov); border-radius: var(--gen-radius-m); }
-.rx-composer { display: flex; flex-direction: column; gap: 4px; padding: 10px 10px 8px; border: 1px solid var(--gen-color-surface-stroke); border-radius: 20px; background: var(--gen-color-surface-1); box-shadow: var(--gen-elevation-shadow4, none); transition: border-color 0.15s, box-shadow 0.15s; }
-.rx-composer:focus-within { border-color: var(--gen-color-brand-50); box-shadow: 0 0 0 3px color-mix(in srgb, var(--gen-color-brand-50) 18%, transparent); }
-.rx-composerbox { width: 100%; box-sizing: border-box; resize: none; border: 0; outline: 0; background: transparent; color: inherit; font-family: var(--gen-type-family); font-size: inherit; max-height: 30vh; }
-.rx-composerrow { display: flex; align-items: center; gap: 4px; }
-.rx-composerfill { flex: 1 1 auto; }
-.rx-composersel { max-width: 150px; appearance: none; -webkit-appearance: none; border: 0; background: transparent; color: var(--gen-color-text-secondary); font-family: var(--gen-type-family); font-size: 0.85em; padding: 4px 8px; border-radius: 999px; cursor: pointer; }
-.rx-composersel:hover:not(:disabled) { background: var(--rx-hov); color: var(--gen-color-text-primary); }
-.rx-composersel:focus-visible { outline: 2px solid var(--gen-color-brand-50); }
-.rx-composersend { min-width: 28px; }
-.rx-chathints, .rx-chatfiles { display: flex; gap: 4px; margin: 0; padding: 0; list-style: none; flex-wrap: wrap; }
-
 /* The answer panel of an AI question. @req FR:reactor/decisions/panel.options */
 .rx-dq { display: flex; flex-direction: column; gap: var(--gen-space-s); margin-block: var(--gen-space-xs); min-width: 0; }
 .rx-dq h4 { margin: 0; font-size: var(--gen-type-body1-size); font-weight: var(--gen-type-weight-semibold); overflow-wrap: anywhere; }

@@ -1,13 +1,36 @@
 import type { AgentSdk, SdkMessage } from './types';
 
-/** A scripted SDK for `REACTOR_MOCK_RUNNER=1`: it answers each message with one short reply and starts no agent. */
+const sleep = (ms: number) => new Promise<void>((ok) => setTimeout(ok, ms));
+const CODE = "export function sum(xs: number[]): number {\n  return xs.reduce((a, b) => a + b, 0);\n}\n\nconst total = sum([1, 2, 3]);\nconsole.log(total);";
+const LONG = Array.from({ length: 16 }, (_, i) => `Finding ${i + 1}: the check on line ${40 + i} reads the value before the cache fills, so a cold start returns the old answer.`).join('\n\n');
+
+/**
+ * A scripted SDK for `REACTOR_MOCK_RUNNER=1`: it starts no agent. A plain message gets one short reply.
+ * `demo` gets a rich reply (prompt, steps, headings, a table, code, a long message), `slow` keeps one step running, and `fail` stops with a rate limit error.
+ */
 export function mockSdk(): AgentSdk {
   return {
     query(prompt) {
       const text = typeof prompt === 'string' ? prompt : 'a message';
       async function* run(): AsyncGenerator<SdkMessage> {
-        const reply = `This is a scripted reply to: ${text.slice(0, 80)}`;
         yield { type: 'system', subtype: 'init', session_id: 'mock-session-0001', slash_commands: ['review', 'sweep'] };
+        if (/\bfail\b/.test(text)) throw new Error('usage limit reached');
+        if (/\bslow\b/.test(text)) {
+          yield { type: 'assistant', uuid: `mock-slow-${Date.now()}`, session_id: 'mock-session-0001', message: { content: [{ type: 'tool_use', id: 'tu-slow', name: 'Read', input: { file_path: 'src/FocusView.tsx' } }] } };
+          await sleep(60_000);
+        }
+        if (/\bdemo\b/.test(text)) {
+          yield { type: 'user', uuid: `mock-auto-${Date.now()}`, session_id: 'mock-session-0001', message: { content: '<command-name>/catalyst:fix-pr</command-name>\nUpdate the PR from the review comments.\nRun the tests before you push.\nNever merge.' } };
+          for (const [i, f] of ['ci.log', 'FocusView.tsx', 'paneDock.tsx', 'chat.css'].entries()) {
+            yield { type: 'assistant', uuid: `mock-step-${i}`, session_id: 'mock-session-0001', message: { content: [{ type: 'tool_use', id: `tu${i}`, name: 'Read', input: { file_path: `src/${f}` } }] } };
+            yield { type: 'user', uuid: `mock-res-${i}`, session_id: 'mock-session-0001', message: { content: [{ type: 'tool_result', tool_use_id: `tu${i}`, content: `${f}: 120 lines` }] } };
+          }
+          const reply = `## What failed\n\nThe **tests** fail on a cold cache. Two things to know:\n\n- the cache fills after the first read\n- the check runs before that\n\n| File | Change |\n| --- | --- |\n| \`FocusView.tsx\` | read the cache first |\n| \`chat.css\` | none |\n\n\`\`\`ts\n${CODE}\n\`\`\`\n\n${LONG}`;
+          yield { type: 'assistant', uuid: `mock-${Date.now()}`, session_id: 'mock-session-0001', message: { content: [{ type: 'text', text: reply }] } };
+          yield { type: 'result', subtype: 'success', is_error: false, result: reply, session_id: 'mock-session-0001' };
+          return;
+        }
+        const reply = `This is a scripted reply to: ${text.slice(0, 80)}`;
         yield { type: 'stream_event', session_id: 'mock-session-0001', event: { type: 'content_block_delta', delta: { type: 'text_delta', text: reply } } };
         yield { type: 'assistant', uuid: `mock-${Date.now()}`, session_id: 'mock-session-0001', message: { content: [{ type: 'text', text: reply }] } };
         yield { type: 'result', subtype: 'success', is_error: false, result: reply, session_id: 'mock-session-0001' };

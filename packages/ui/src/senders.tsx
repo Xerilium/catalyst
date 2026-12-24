@@ -12,7 +12,7 @@ import { S } from './strings';
 const svg = (children: ReactNode) => <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden focusable="false">{children}</svg>;
 
 /** The mark of each sender; a robot for an agent with no mark of its own. */
-const MARKS: Record<ChatSender, ReactNode> = {
+export const MARKS: Record<ChatSender, ReactNode> = {
   owner: <Person16Regular aria-hidden />,
   // An atom: a core with an orbit.
   // The Reactor logo, which is also the avatar of Tori.
