@@ -9,7 +9,7 @@ import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
  * and a press in the native pane, which the page never sees, shows as the window losing the focus.
  * `inside` says which nodes belong to the popover, such as its panel and the control that opened it.
  */
-export function useLightDismiss(active: boolean, inside: (node: Node) => boolean, close: () => void, escape = true): void {
+export function useLightDismiss(active: boolean, inside: (node: Node) => boolean, close: () => void, escape = true, blurClose = true): void {
   const insideRef = useRef(inside);
   const closeRef = useRef(close);
   insideRef.current = inside;
@@ -21,7 +21,7 @@ export function useLightDismiss(active: boolean, inside: (node: Node) => boolean
       if (!el || !(el instanceof Node) || insideRef.current(el) || (el as Element).closest?.('.fui-MenuPopover, .fui-PopoverSurface, .fui-Tooltip__content, .rx-flyl, .rx-layer, .fui-DialogSurface, [role=dialog], [role=alertdialog]')) return;
       closeRef.current();
     };
-    const blur = () => { if (!document.hasFocus || !document.hasFocus()) closeRef.current(); };
+    const blur = () => { if (blurClose && (!document.hasFocus || !document.hasFocus())) closeRef.current(); };
     const key = (e: KeyboardEvent) => { if (escape && e.key === 'Escape' && !e.defaultPrevented) closeRef.current(); };
     document.addEventListener('pointerdown', away, true);
     document.addEventListener('mousedown', away, true);
@@ -35,7 +35,7 @@ export function useLightDismiss(active: boolean, inside: (node: Node) => boolean
       document.removeEventListener('keydown', key);
       window.removeEventListener('blur', blur);
     };
-  }, [active, escape]);
+  }, [active, escape, blurClose]);
 }
 
 export function Pop({ label, className, onClose, anchor, within, role = 'group', style, children }: { label: string; className: string; onClose: () => void; anchor: HTMLElement | null; /** More nodes that belong to it, such as the chevron beside the tile that opened it. */ within?: (node: Node) => boolean; role?: 'group' | 'dialog'; style?: CSSProperties; children: ReactNode }) {

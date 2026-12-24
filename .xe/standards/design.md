@@ -56,3 +56,16 @@ Build the UI from shared components. Never hand-build one of them.
 - **Motion in and out.** 120ms for state changes, 180 to 220ms for layout, an exit for every entrance, and none under reduced motion.
 - **No dead space, no duplicates.** No repeated title, value, or progress indicator. An empty section takes 0px.
 - **Render before you approve.** Every design change gets screenshots at 1280 and 900, in dark and light.
+
+## What AI must reuse
+
+`packages/ui/tests/consistency.test.ts` fails the build on each rule below. Each failure names the shared component to use.
+
+- **Status mark:** `StatusIcon` (`statusIcon.tsx`). Warning is the triangle with "!" in the warning token. Critical is the circle with "!" in the critical token. Never type ▲ or ⚠, and never draw a triangle.
+- **Slider:** `RxSlider` (`RxSlider.tsx`). One track, fill, thumb, and disabled look.
+- **Description of a field or row:** `InfoLabel` on the label. Never an inline gray line.
+- **Close on an outside press:** `Pop` or `useLightDismiss` (`pop.tsx`). Never your own `document` listener.
+- **Menu, popover, tooltip:** the Genesis components. Never your own `role=menu`, `role=tooltip`, or `role=listbox`.
+- **Icon-only button:** `rx-tbb` with an `aria-label` and a title.
+- **Color:** `--gen-color-*` tokens. No hex.
+- A rule has a ceiling per file for old violations. The ceiling only goes down.

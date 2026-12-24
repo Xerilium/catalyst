@@ -182,6 +182,7 @@ Project Maintainer needs one agent that knows Reactor and every PR, apart from t
 - **FR:tori.setting** (P1): Settings MUST show the switch Let Tori fix problems, off by default, with the line `Uses AI. At most N checks per hour.` that status carries as `copy`; it saves through `POST /api/tori/fix`.
   - **FR:tori.setting.place** (P2): Settings MUST show the switch in the Sweep card below the Auto-sweep group, in the row style of the other switches, with the cost line under it
   - **FR:tori.setting.nest** (P2): Let Tori fix problems MUST be a child row of the Auto-sweep row of Settings, in the row style of the other sub-rows, with its cost line in an info balloon on the label
+  - **FR:tori.dismiss** (P2): A floating Tori panel MUST close on a press outside it, except on its own toggle or on a menu, popover, or dialog opened from inside it; a docked panel stays open
 - **FR:tori.offer** (P1): While status carries `offer`, her chat MUST show it once with Turn on and Not now; Turn on MUST answer `on`, and Not now MUST answer `not-now` and not show again.
 - **FR:tori.activity** (P1): Her chat MUST show her PR activity only as one collapsed row, `Tori checked N PRs, fixed M`, that opens to one line for each PR and action, with the same action on the same PR merged into one line with a count, and each line opens to why, the evidence, and the result.
 - **FR:tori.autosweep** (P1): When status lists `start-auto`, her chat MUST show its text with one Start Auto-sweep button that calls `POST /api/tori/start-auto`.

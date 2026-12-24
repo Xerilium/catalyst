@@ -211,6 +211,9 @@
 .rx-rng { grid-column: 1 / -1; justify-self: end; margin: 0; }
 .rx-slw { position: relative; min-width: 0; }
 .rx-slw .fui-Slider { width: 100%; min-width: 0; }
+/* One track, fill, and thumb for every slider. @req FR:reactor/board-page/look.slider */
+.rx-slw .fui-Slider { --fui-Slider__rail--color: var(--gen-color-surface-2); --fui-Slider__progress--color: var(--gen-color-brand-50); --fui-Slider__thumb--color: var(--gen-color-brand-50); }
+.rx-slw[data-disabled] { opacity: .5; }
 .rx-band { position: absolute; inset-inline: 0 auto; width: 44%; top: 50%; height: 8px; margin-top: -4px; border-radius: var(--gen-radius-s); background: color-mix(in srgb, var(--gen-color-brand-50) 22%, transparent); pointer-events: none; }
 .rx-warn { display: flex; align-items: center; gap: var(--gen-space-xs); margin: 0; padding: 0 var(--gen-space-m) var(--gen-space-m); color: var(--gen-color-status-warning-fg); }
 .rx-merr { margin: 0; padding: 0 var(--gen-space-m) var(--gen-space-m); }

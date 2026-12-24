@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { S } from '../src/strings';
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { QueuePage, type DriverView, type Run } from '../src';
@@ -790,6 +790,30 @@ describe('Chat', () => {
     expect(panel.parentElement).toBe(shell);
     expect(panel.closest('.rx-page')).toBeNull();
     shell.remove();
+  });
+  /** @req FR:reactor/chat/tori.dismiss */
+  it('closes a floating Tori on a press outside her, but not on her own toggle, inside her, or while docked', async () => {
+    const user = userEvent.setup();
+    localStorage.removeItem('rx-tori-dock');
+    const chat = { open: vi.fn(), openReactor: vi.fn(async () => ({ chatId: 'rx', kind: 'reactor', title: 'Tori', repo: '', state: 'idle', messages: [], queued: [], plan: false, commands: [], spawned: [], canDesktop: false, presence: 'offline' })), close: vi.fn(async () => undefined), stream: vi.fn(() => () => undefined), send: vi.fn(), interrupt: vi.fn(), settings: vi.fn() };
+    const d = drive(view(), []);
+    history.replaceState(null, '', '#/');
+    const r = rig([mk(1, 'review')], {}, {}, { ...d.host, chat, setAction: vi.fn(async () => undefined) } as never);
+    render(<QueuePage host={r.h} now={() => NOW} />);
+    await ready();
+    await user.click(screen.getByRole('button', { name: 'Chat', pressed: false }));
+    const panel = await screen.findByTestId('tori-panel');
+    fireEvent.pointerDown(within(panel).getByRole('button', { name: 'Close chat' }));
+    expect(screen.getByTestId('tori-panel')).toBeInTheDocument();
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Chat', pressed: true }));
+    expect(screen.getByTestId('tori-panel')).toBeInTheDocument();
+    fireEvent.pointerDown(document.body);
+    await waitFor(() => expect(screen.queryByTestId('tori-panel')).toBeNull());
+    await user.click(screen.getByRole('button', { name: 'Chat', pressed: false }));
+    await user.click(await screen.findByRole('button', { name: 'Dock beside the list' }));
+    fireEvent.pointerDown(document.body);
+    expect(screen.getByTestId('tori-panel')).toBeInTheDocument();
+    localStorage.removeItem('rx-tori-dock');
   });
   /** @req FR:reactor/chat/tori.toggle @req FR:reactor/chat/tori.dock @req FR:reactor/chat/tori.icon */
   it('toggles Tori with her button and Esc, docks her from her header, and keeps her under the nav fly-outs', async () => {

@@ -4,9 +4,10 @@
  * Each fold shows a one-line summary and nests its block at the shared indent.
  */
 import { PrimaryToggle } from './toggles';
+import { RxSlider } from './RxSlider';
 import { StatusIcon } from './statusIcon';
 import { useContext, useEffect, useId, useState, type ReactElement, type ReactNode } from 'react';
-import { Checkbox, Switch, ArrowSync16Regular, ChevronRight16Regular, Beaker16Regular, Button, Edit16Regular, InfoLabel, Input, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Slider, Warning16Regular, Bot16Regular, ChevronDown16Regular, Cloud16Regular, Desktop16Regular, DataUsage16Regular, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, MenuItemRadio, MenuDivider, ToggleButton, MenuButton } from './genesis';
+import { Checkbox, Switch, ArrowSync16Regular, ChevronRight16Regular, Beaker16Regular, Button, Edit16Regular, InfoLabel, Input, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Warning16Regular, Bot16Regular, ChevronDown16Regular, Cloud16Regular, Desktop16Regular, DataUsage16Regular, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, MenuItemRadio, MenuDivider, ToggleButton, MenuButton } from './genesis';
 import { ErrorFlyout } from './errorReport';
 import { AiToolIcon, aiToolOf } from './aiTool';
 import { runInOf, useCloudReady } from './RunInRow';
@@ -81,9 +82,7 @@ export function LimitRow({ label, info, min, max, step = 1, value, unit = '', fi
     <>
       <div className="rx-srow rx-wk">
         <span className="rx-grow"><Labeled info={info}>{label}</Labeled></span>
-        <div className="rx-slw" onPointerUp={() => n !== null && slid(n)} onKeyUp={() => n !== null && slid(n)}>
-          <Slider min={min} max={max} step={step} disabled={disabled} value={Math.min(now, max)} input={{ 'aria-label': label }} onChange={(_, d) => setN(d.value)} />
-        </div>
+        <RxSlider min={min} max={max} step={step} disabled={disabled} value={now} label={label} onChange={setN} onCommit={() => n !== null && slid(n)} />
         {note ? <span className="rx-m">{note}</span> : <InPlace label={label} min={min} max={fieldMax ?? max} value={value} shown={now} unit={unit} onSave={onSave} />}
         {auto && <Checkbox label={auto.label} checked={auto.on} onChange={(_, d) => auto.onChange(!!d.checked)} />}
       </div>

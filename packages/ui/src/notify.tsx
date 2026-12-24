@@ -455,7 +455,7 @@ export function NotifyTray({ place, blocked }: { place: 'rail' | 'top'; /** Set 
             </div>
             {blocked && (
               <Callout tone="critical" className="rx-nblock">
-                <ErrorCircle16Regular aria-hidden />
+                <StatusIcon tone="critical" />
                 <span className="rx-sbt">{blocked.reason}</span>
                 {blocked.actions.map((a, i) => i === 0 ? <CalloutAction key={a.label} data-autofocus onClick={() => { close(); a.run(); }}>{a.label}</CalloutAction> : <CalloutAction key={a.label} secondary onClick={() => { close(); a.run(); }}>{a.label}</CalloutAction>)}
               </Callout>

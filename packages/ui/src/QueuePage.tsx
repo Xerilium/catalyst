@@ -4,6 +4,7 @@
 import { createPortal } from 'react-dom';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { FLAG_KINDS, GROUP_TREE, QUEUED_SUBS, parentOf, type ActionKind, type FocusScope, type ParentId, type ActResult, type FlagKind, type GroupId, type Banner, type PageState, type QueueList, type QueueRow } from '@xerilium/catalyst-queue/schema';
+import { useLightDismiss } from './pop';
 import { ArrowClockwise16Regular, Button, ErrorBoundary, ErrorCircle24Regular, Link, ProgressBar, TaskListSquareLtr24Regular, ThemeRegion, useTheme } from './genesis';
 import type { LoadStatus, QueueHost } from './host';
 import { LATEST, DECISION_SUBS, decisionKind, subgroups, PULLS, applyMarks, groupRows, isOpen, layers, ownOpen, rowsShown, milestoneChips, needsMeCount, repoName, rowKey, setRepoNames, visible, counted, type Sel } from './board';
@@ -287,6 +288,9 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     document.addEventListener('keydown', esc, true);
     return () => document.removeEventListener('keydown', esc, true);
   }, [toriOpen]);
+  // A floating Tori closes on a press outside her; a docked one stays. Her own toggle and anything opened from inside her do not count. The window losing focus does not close her.
+  // @req FR:reactor/chat/tori.dismiss
+  useLightDismiss(toriOpen && !toriDock, (n) => !!(n as Element).closest?.('.rx-tori, [aria-label="' + S.chatReactor + '"]') || !!(n.parentElement?.closest?.('.rx-tori, [aria-label="' + S.chatReactor + '"]')), () => setToriOpen(false), false, false);
   // The panel starts under the page header, whatever its height. @req FR:reactor/chat/tori.dock
   useEffect(() => {
     if (!toriOpen) return undefined;
