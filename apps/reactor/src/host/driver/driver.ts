@@ -318,7 +318,7 @@ const NETWORK_ERROR = /ENOTFOUND|EAI_AGAIN|ENETUNREACH|getaddrinfo|network is un
 export function fatalCode(error: string | undefined): 'network' | 'github-limit' | 'disk' | 'signin' | 'not-installed' | 'usage' | 'overloaded' | 'cannot-start' | 'other' | undefined {
   if (!fatalReason(error)) return undefined;
   const e = error!;
-  if (/not logged in|\/login|not signed in|invalid api key|authentication_error|unauthorized/i.test(e)) return 'signin';
+  if (/not logged in|please run \/login|not signed in|invalid api key|authentication_error/i.test(e)) return 'signin';
   if (/Claude Code is not installed|`claude` command was not found|spawn claude ENOENT/i.test(e)) return 'not-installed';
   if (/no backend could start|did not start/i.test(e)) return 'cannot-start';
   if (/ENOSPC|no space left|disk is full/i.test(e)) return 'disk';
@@ -336,7 +336,7 @@ export function fatalCode(error: string | undefined): 'network' | 'github-limit'
  */
 export function fatalReason(error: string | undefined): string | undefined {
   if (!error) return undefined;
-  if (/not logged in|\/login|not signed in|invalid api key|authentication_error|unauthorized/i.test(error)) return 'Claude Code is not signed in. Sign in and Reactor retries.';
+  if (/not logged in|please run \/login|not signed in|invalid api key|authentication_error/i.test(error)) return 'Claude Code is not signed in. Sign in and Reactor retries.';
   if (/Claude Code is not installed|`claude` command was not found|spawn claude ENOENT/i.test(error)) return 'Claude Code is not installed. Install it and Reactor retries.';
   if (/no backend could start|did not start/i.test(error)) return `Runs cannot start: ${error.replace(/\.$/, '')}.`;
   if (/ENOSPC|no space left|disk is full/i.test(error)) return 'The disk is full. Free some space and Reactor retries.';
@@ -554,6 +554,8 @@ export function createDriver(d: DriverDeps): Driver {
   // The last cleanups, oldest first. @req FR:reactor/sweep-driver/clean.log
   let cleaned: Cleanup[] = [];
   // The History notes, oldest first. @req FR:reactor/sweep-driver/context.history
+  /** The PRs of bots that were asked to rebase: the wait is saved, so a restart asks no bot twice. @req FR:reactor/sweep-driver/bot.rebase.persist */
+  const botWait = new Map<string, { entry: { key: string; files: string[]; repoClass: Work['repoClass']; at: string; orig?: Work; notBefore?: number; answer?: string }; label: string; bot: string; until: number; next: number }>();
   let notes: Note[] = [];
   // The sessions, the servers, and the workspace of the last sample. @req FR:reactor/sweep-driver/view.sessions @req FR:reactor/sweep-driver/view.servers @req FR:reactor/sweep-driver/view.workspace
   let inv: { sessions: Session[]; servers: Server[] } | undefined;
@@ -577,6 +579,7 @@ export function createDriver(d: DriverDeps): Driver {
   const localIds = new Set<string>();
   try {
     const j = JSON.parse(readFileSync(file, 'utf8')) as { paused?: unknown; tries?: unknown; why?: unknown; trip?: unknown; stopped?: unknown; by?: unknown; cleaned?: unknown; notes?: unknown };
+    if (Array.isArray((j as { botWait?: unknown }).botWait)) for (const b of (j as { botWait: { k?: unknown; entry?: unknown; label?: unknown; bot?: unknown; until?: unknown }[] }).botWait) if (b && typeof b.k === 'string' && b.entry && typeof b.label === 'string' && typeof b.bot === 'string' && typeof b.until === 'number') botWait.set(b.k, { entry: b.entry as never, label: b.label, bot: b.bot, until: b.until, next: 0 });
     if (Array.isArray(j.notes)) notes = (j.notes as Note[]).filter((n) => n && typeof n.at === 'string' && typeof n.key === 'string' && typeof n.kind === 'string' && typeof n.text === 'string').slice(-KEEP_NOTES);
     if (Array.isArray(j.cleaned)) cleaned = (j.cleaned as Cleanup[]).filter((c) => c && typeof c.at === 'string' && typeof c.key === 'string' && typeof c.kind === 'string' && typeof c.reason === 'string').slice(-KEEP_CLEANED);
     paused = j.paused === true;
@@ -591,7 +594,7 @@ export function createDriver(d: DriverDeps): Driver {
   // A run an older build left counts too, so a request that failed in a loop is not tried again.
   for (const r of d.registry.list()) if (r.request && isFailed(r) && (tries.get(r.request) ?? 0) < r.attempt) tries.set(r.request, r.attempt);
   const saver = createSaver(file);
-  const save = () => { try { saver.save({ paused, ...(paused ? { by } : {}), ...(why ? { why } : {}), ...(trip ? { trip } : {}), tries: Object.fromEntries(tries), ...(halted.size ? { stopped: [...halted] } : {}), ...(cleaned.length ? { cleaned } : {}), ...(notes.length ? { notes } : {}) }); } catch { /* the flag lives until restart */ } };
+  const save = () => { try { saver.save({ paused, ...(paused ? { by } : {}), ...(why ? { why } : {}), ...(trip ? { trip } : {}), tries: Object.fromEntries(tries), ...(halted.size ? { stopped: [...halted] } : {}), ...(cleaned.length ? { cleaned } : {}), ...(notes.length ? { notes } : {}), ...(botWait.size ? { botWait: [...botWait].map(([k, b]) => ({ k, entry: b.entry, label: b.label, bot: b.bot, until: b.until })) } : {}) }); } catch { /* the flag lives until restart */ } };
   /** Writes what waits in the files, at stop. @req FR:reactor/sweep-driver/nfr.writes */
   const flushFiles = () => { saver.flush(); d.registry.flush?.(); };
   // Only the owner pauses: a pause the driver saved is cleared, and a pause by the owner stays. @req FR:reactor/sweep-driver/breaker.migrate
@@ -1633,7 +1636,6 @@ export function createDriver(d: DriverDeps): Driver {
     if (text) log('driver.wait', { reason: text, queued: queued() });
   };
   /** Resolves that wait for a bot to rebase its own PR: the PR is read every minute, and the resolve starts only if it still conflicts at the end. */
-  const botWait = new Map<string, { entry: Parameters<typeof resolves.set>[1]; label: string; bot: string; until: number; next: number }>();
   async function watchBots(): Promise<void> {
     for (const [k, b] of [...botWait]) {
       if (clock.now() < b.next) continue;
@@ -1641,10 +1643,10 @@ export function createDriver(d: DriverDeps): Driver {
       const info = await d.prInfo?.(b.entry.key).catch(() => undefined);
       if (!botWait.has(k)) continue;
       if (info && (info.state !== 'open' || info.mergeable === 'MERGEABLE')) {
-        botWait.delete(k);
+        botWait.delete(k); save();
         record({ key: b.entry.key, kind: 'check', action: 'bot-rebase', what: info.state === 'open' ? `${b.bot} rebased ${b.label}, so Reactor resolves nothing` : `${b.label} is ${info.state}, so Reactor resolves nothing`, outcome: 'done' });
       } else if (clock.now() >= b.until) {
-        botWait.delete(k);
+        botWait.delete(k); save();
         if (info?.mergeable === 'CONFLICTING') { resolves.set(k, b.entry); record({ key: b.entry.key, kind: 'check', action: 'bot-rebase', what: `${b.bot} did not rebase ${b.label}, so Reactor resolves it`, outcome: 'done', items: [`${b.bot} stops managing the PR after a push.`] }); }
         else record({ key: b.entry.key, kind: 'check', action: 'bot-rebase', what: `Could not tell whether ${b.bot} rebased ${b.label}`, outcome: 'failed', cause: 'GitHub did not say yet. The next status check asks again.' });
       }
@@ -1658,16 +1660,18 @@ export function createDriver(d: DriverDeps): Driver {
     const k = w.key.toLowerCase();
     const at = new Date(clock.now()).toISOString();
     const bot = (d.board?.()?.rows ?? []).find((r) => `${r.repo}#${r.number}`.toLowerCase() === k)?.detail?.author;
-    if (!d.botRebase || !bot || !/\[bot\]$/.test(bot)) { resolves.set(k, { key: w.key, files, repoClass: w.repoClass, at, orig: w }); return; }
+    if (!d.botRebase || !bot || !/^(dependabot|renovate)\[bot\]$/.test(bot)) { resolves.set(k, { key: w.key, files, repoClass: w.repoClass, at, orig: w }); return; }
+    // A restart keeps the wait: the bot was asked already, and is not asked again. @req FR:reactor/sweep-driver/bot.rebase.persist
+    if (botWait.has(k)) return;
     const label = prLabel(w.key, d.values()['queue.names']);
     const entry = { key: w.key, files, repoClass: w.repoClass, at, orig: w };
     // With a way to read the PR, the resolve waits in botWait and starts only if the PR still conflicts at the end. @req FR:reactor/sweep-driver/bot.rebase.check
-    if (d.prInfo) botWait.set(k, { entry, label, bot, until: clock.now() + BOT_REBASE_WAIT_MS, next: clock.now() + BOT_POLL_MS });
+    if (d.prInfo) { botWait.set(k, { entry, label, bot, until: clock.now() + BOT_REBASE_WAIT_MS, next: clock.now() + BOT_POLL_MS }); save(); }
     else resolves.set(k, { ...entry, notBefore: clock.now() + BOT_REBASE_WAIT_MS });
     void d.botRebase(w.key, bot).then(
       () => record({ key: w.key, kind: 'check', action: 'bot-rebase', what: `Asked ${bot} to rebase ${label}`, outcome: 'done', items: [`If it does not in ${BOT_REBASE_WAIT_MS / 60_000} minutes, Reactor resolves it. ${bot} stops managing the PR after a push.`] }),
       (x: unknown) => {
-        if (botWait.delete(k)) resolves.set(k, entry);
+        if (botWait.delete(k)) { resolves.set(k, entry); save(); }
         else { const r = resolves.get(k); if (r) resolves.set(k, { ...r, notBefore: 0 }); }
         record({ key: w.key, kind: 'check', action: 'bot-rebase', what: `Could not ask ${bot} to rebase ${label}`, outcome: 'failed', cause: x instanceof Error ? x.message : String(x), items: [`Reactor resolves it. ${bot} stops managing the PR after a push.`] });
         void api.tick();

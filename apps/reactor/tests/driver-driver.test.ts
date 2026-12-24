@@ -53,8 +53,8 @@ function fakeExecutor(name = 'ui', can: (w: Work) => boolean = () => true) {
 const tick = () => new Promise<void>((r) => setTimeout(r, 0));
 const flush = async () => { for (let i = 0; i < 5; i++) await tick(); };
 
-function rig(opts: { killServer?: (pid: number) => void; postComment?: (key: string, text: string) => Promise<void>; board?: () => import('@xerilium/catalyst-queue/schema').QueueList | undefined; decisions?: Parameters<typeof createDriver>[0]['decisions']; values?: Record<string, string>; executors?: SweepExecutor[]; comments?: PrSavedComment[]; context?: Parameters<typeof createDriver>[0]['context']; auto?: Parameters<typeof createDriver>[0]['auto']; rateLow?: () => string | undefined; check?: import('../src/host/driver/preflight').Preflight; quota?: () => { resetAt: string; detail?: string } | undefined; github?: () => import('../src/host/github-meter').GithubUse | undefined; verifyProof?: () => { ok: boolean; reason?: string }; titleOf?: (key: string) => string | undefined; pinned?: () => string[]; verdicts?: Parameters<typeof createDriver>[0]['verdicts']; wip?: Parameters<typeof createDriver>[0]['wip']; status?: Parameters<typeof createDriver>[0]['status']; doctor?: Parameters<typeof createDriver>[0]['doctor']; botRebase?: Parameters<typeof createDriver>[0]['botRebase']; prInfo?: Parameters<typeof createDriver>[0]['prInfo'] } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'reactor-drv-'));
+function rig(opts: { dir?: string; killServer?: (pid: number) => void; postComment?: (key: string, text: string) => Promise<void>; board?: () => import('@xerilium/catalyst-queue/schema').QueueList | undefined; decisions?: Parameters<typeof createDriver>[0]['decisions']; values?: Record<string, string>; executors?: SweepExecutor[]; comments?: PrSavedComment[]; context?: Parameters<typeof createDriver>[0]['context']; auto?: Parameters<typeof createDriver>[0]['auto']; rateLow?: () => string | undefined; check?: import('../src/host/driver/preflight').Preflight; quota?: () => { resetAt: string; detail?: string } | undefined; github?: () => import('../src/host/github-meter').GithubUse | undefined; verifyProof?: () => { ok: boolean; reason?: string }; titleOf?: (key: string) => string | undefined; pinned?: () => string[]; verdicts?: Parameters<typeof createDriver>[0]['verdicts']; wip?: Parameters<typeof createDriver>[0]['wip']; status?: Parameters<typeof createDriver>[0]['status']; doctor?: Parameters<typeof createDriver>[0]['doctor']; botRebase?: Parameters<typeof createDriver>[0]['botRebase']; prInfo?: Parameters<typeof createDriver>[0]['prInfo'] } = {}) {
+  const dir = opts.dir ?? mkdtempSync(join(tmpdir(), 'reactor-drv-'));
   const clock = fakeClock();
   const values: Record<string, string> = { 'queue.agent.auto': 'true', ...(opts.values ?? {}) };
   let n = 0;
@@ -992,6 +992,10 @@ describe('the breaker', () => {
   // @req FR:reactor/sweep-driver/breaker.fatal
   it('names a systemic cause only from the error, and never one that names a repo', () => {
     expect(fatalReason('The agent reported an error: Not logged in · Please run /login')).toBe('Claude Code is not signed in. Sign in and Reactor retries.');
+    // A word such as unauthorized or /login in the text of another tool is no sign-in cause. @req FR:reactor/sweep-driver/breaker.fatal.signin
+    expect(fatalReason('npm error 401 Unauthorized - GET https://registry.example.com/x')).toBeUndefined();
+    expect(fatalReason('The page /login of the app renders a form')).toBeUndefined();
+    expect(fatalReason('Not logged in')).toContain('not signed in');
     expect(fatalReason('Claude Code is not installed.')).toContain('not installed');
     expect(fatalReason('No backend could start the run.')).toContain('Runs cannot start');
     expect(fatalReason('npm error code ENOTFOUND')).toContain('No network');
@@ -2931,6 +2935,44 @@ describe('a bot PR that conflicts', () => {
     await flush();
     expect(resolves(r)[0]!.work).toMatchObject({ id: 'resolve:o/r#1', resolve: ['a.ts'] });
     expect(botRebase).toHaveBeenCalledTimes(1);
+  });
+  // @req FR:reactor/sweep-driver/bot.rebase.persist
+  it('keeps the wait for a bot across a restart and asks the bot only once', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'reactor-bot-'));
+    const botRebase = vi.fn(async () => undefined);
+    const prInfo = async () => ({ state: 'open' as const, mergeable: 'CONFLICTING' as const });
+    const a = rig({ dir, board, botRebase, prInfo });
+    a.driver.start();
+    queue(a, 'o/r#1', 'review');
+    await a.driver.tick();
+    await flush();
+    a.fx.started[0]!.finish(conflict);
+    await flush();
+    expect(botRebase).toHaveBeenCalledTimes(1);
+    await a.driver.stop();
+    const b = rig({ dir, board, botRebase, prInfo });
+    b.driver.start();
+    queue(b, 'o/r#1', 'review');
+    await b.driver.tick();
+    await flush();
+    b.fx.started[0]!.finish(conflict);
+    await flush();
+    expect(botRebase).toHaveBeenCalledTimes(1);
+    for (let i = 0; i < 12; i++) { b.clock.fire(61_000); await b.driver.tick(); await flush(); }
+    expect(resolves(b)).toHaveLength(1);
+  });
+  // @req FR:reactor/sweep-driver/bot.rebase.gate
+  it('asks only dependabot and renovate, not any account that ends in [bot]', async () => {
+    const botRebase = vi.fn(async () => undefined);
+    const other = () => ({ rows: [{ repo: 'o/r', number: 1, detail: { author: 'evil-app[bot]' } }] }) as never;
+    const r = rig({ board: other, botRebase });
+    r.driver.start();
+    queue(r, 'o/r#1', 'review');
+    await r.driver.tick();
+    await flush();
+    r.fx.started[0]!.finish(conflict);
+    await flush();
+    expect(botRebase).not.toHaveBeenCalled();
   });
   // @req FR:reactor/sweep-driver/bot.rebase.check
   it('reads the PR every minute and starts no resolve once the bot rebased it', async () => {
