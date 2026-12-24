@@ -32,7 +32,7 @@ import { approvedClean, type DispatchRequest } from '@xerilium/catalyst-queue/sc
 import { queueTotals } from './totals';
 import { answerComment, answerProblem, questionSetOf, questionText } from '@xerilium/catalyst-queue/question';
 import { AUTO_ACTION, DRAFT_WHY, NOOP_WHY } from './scheduler';
-import { QUICK_DEFAULT, drainMin as drainOf, paceOf, quickCap as quickCapOf } from './pace';
+import { QUICK_DEFAULT, drainMin as drainOf, paceOf, phaseSummary, quickCap as quickCapOf } from './pace';
 import { prLabel, repoLabel, settingName } from '@xerilium/catalyst-queue/settings';
 import type { RuntimeChange } from '@xerilium/catalyst-queue/poll';
 import { cloudMax as cloudLimit } from './executor-cloud';
@@ -891,7 +891,7 @@ export function createDriver(d: DriverDeps): Driver {
     return drainOf({ checks: list.filter((w) => w.kind === 'update-status').length, ai: list.filter((w) => w.kind !== 'update-status').length, checkSlots: base, aiSlots: d.governor.capacity(usage()).meters.find((m) => m.kind === 'sessions')?.limit ?? 1, checkPace: paceOf(runs, 'check'), aiPace: paceOf(runs, 'ai') });
   };
   /** The places for actions with no AI now: the setting or 6, up to 12 while the queue outlasts the sweep period, less under CPU or memory pressure. @req FR:reactor/sweep-driver/quick.cap */
-  const quickSlots = (): number => quickCapOf({ ...(d.values()['queue.agent.quickSlots'] ? { setting: d.values()['queue.agent.quickSlots'] } : {}), pressure: pressure(), nearRatio: Number(d.values()['queue.driver.nearPercent'] ?? 85) / 100 || 0.85, drainMin: drainNow(), periodMin: autoMs(d.values()) / 60_000 });
+  const quickSlots = (): number => quickCapOf({ ...(d.values()['queue.agent.quickSlots'] ? { setting: d.values()['queue.agent.quickSlots'] } : {}), pressure: pressure(), nearRatio: Number(d.values()['queue.driver.nearPercent'] ?? 85) / 100 || 0.85, drainMin: drainNow(), periodMin: autoMs(d.values()) / 60_000, rateLow: !!d.rateLow?.() });
   /** Updates of Auto-sweep started since the last review: with `UPDATE_REVIEW_RATIO` of them, a review is next. @req FR:reactor/sweep-driver/run.order.balance */
   let updatesSinceReview = 0;
   /**
@@ -1293,6 +1293,12 @@ export function createDriver(d: DriverDeps): Driver {
     if (await wipOn(w, e)) { stopTimer(); end(w, e, 'failed', undefined, undefined, undefined, { wipHeld: true }); return; }
     try {
       let out: Outcome;
+      // The time of each phase of the run, so the dominant cost is measurable. @req FR:reactor/sweep-driver/run.phases
+      const phases: Record<string, number> = {};
+      let phaseNow: string | undefined;
+      let phaseAt = clock.now();
+      const phaseEnd = () => { if (phaseNow) phases[phaseNow] = (phases[phaseNow] ?? 0) + (clock.now() - phaseAt); phaseNow = undefined; };
+      const phaseMark = (name: string) => { phaseEnd(); phaseNow = name; phaseAt = clock.now(); };
       // The context of the PR goes in the prompt; a run on this Mac may resume its session. @req FR:reactor/sweep-driver/context.prompt @req FR:reactor/sweep-driver/context.resume
       let run = w;
       if (w.decision) d.decisions?.answer(w.key);
@@ -1301,8 +1307,10 @@ export function createDriver(d: DriverDeps): Driver {
         if (c) run = { ...w, context: c, ...(c.sessionId && ex.place !== 'cloud' ? { resume: c.sessionId } : {}) };
       }
       try {
-        out = await ex.run(run, { signal: e.ac.signal, runId: e.runId, live: (l) => { e.live = l; emit(); }, session: (sid) => { d.registry.update(e.runId, { sessionId: sid }); emit(); }, spawned: (i) => { d.registry.update(e.runId, { backend: i.backend, status: 'running', ...(i.pid !== undefined ? { pid: i.pid } : {}), ...(i.url ? { url: i.url } : {}), ...(i.command ? { command: i.command } : {}), ...(i.ranWith ? { ranWith: i.ranWith } : {}), ...(i.outFile ? { outFile: i.outFile } : {}), ...(i.procStart !== undefined ? { procStart: i.procStart } : {}), ...(i.cwd ? { cwd: i.cwd } : {}), ...(i.model ? { model: i.model } : {}), ...(i.effort ? { effort: i.effort } : {}) }); } });
+        out = await ex.run(run, { signal: e.ac.signal, runId: e.runId, phase: phaseMark, live: (l) => { e.live = l; emit(); }, session: (sid) => { d.registry.update(e.runId, { sessionId: sid }); emit(); }, spawned: (i) => { d.registry.update(e.runId, { backend: i.backend, status: 'running', ...(i.pid !== undefined ? { pid: i.pid } : {}), ...(i.url ? { url: i.url } : {}), ...(i.command ? { command: i.command } : {}), ...(i.ranWith ? { ranWith: i.ranWith } : {}), ...(i.outFile ? { outFile: i.outFile } : {}), ...(i.procStart !== undefined ? { procStart: i.procStart } : {}), ...(i.cwd ? { cwd: i.cwd } : {}), ...(i.model ? { model: i.model } : {}), ...(i.effort ? { effort: i.effort } : {}) }); } });
       } catch (x) { out = { status: 'failed', error: x instanceof Error ? x.message : String(x) }; }
+      phaseEnd();
+      if (Object.keys(phases).length) { d.registry.update(e.runId, { phases }); log('driver.phases', { key: w.key, run: e.runId, kind: w.kind, ms: phases }); }
       error = out.error;
       exitCode = out.exitCode;
       // A refused step is no try: the doctor looks at the cause, and nothing runs again until it fixed it. @req FR:reactor/sweep-driver/run.refused.noretry
@@ -1702,7 +1710,7 @@ export function createDriver(d: DriverDeps): Driver {
   /** The snapshot goes to the log when the queue changed, and as a heartbeat every 5 minutes. @req FR:reactor/sweep-driver/nfr.snapshot.log */
   let lastShape = '';
   let lastLogAt = -Infinity;
-  const logQueue = (force = false) => { const q = queueNow(); const shape = JSON.stringify([q.counts, q.hold, q.sweepActive, q.items.slice(0, 60).map((i) => [i.key, i.state, i.kind, i.sub, i.why])]); const t = clock.now(); if (!force && shape === lastShape && t - lastLogAt < HEARTBEAT_MS) return q; lastShape = shape; lastLogAt = t; log('driver.snapshot', { counts: q.counts, ...(q.hold ? { hold: q.hold } : {}), items: q.items.slice(0, 60), more: Math.max(0, q.items.length - 60), sweepActive: q.sweepActive }); return q; };
+  const logQueue = (force = false) => { const q = queueNow(); const shape = JSON.stringify([q.counts, q.hold, q.sweepActive, q.items.slice(0, 60).map((i) => [i.key, i.state, i.kind, i.sub, i.why])]); const t = clock.now(); if (!force && shape === lastShape && t - lastLogAt < HEARTBEAT_MS) return q; lastShape = shape; lastLogAt = t; log('driver.snapshot', { counts: q.counts, ...(q.hold ? { hold: q.hold } : {}), items: q.items.slice(0, 60), more: Math.max(0, q.items.length - 60), sweepActive: q.sweepActive, phases: phaseSummary(d.registry.list()) }); return q; };
   const waiting = (reason: () => string, queued: () => number) => {
     const text = reason();
     if (text === lastWait) return;

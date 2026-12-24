@@ -34,20 +34,31 @@ export function drainMin(o: { checks: number; ai: number; checkSlots: number; ai
   return Math.ceil(Math.max(lane(o.checks, o.checkSlots, o.checkPace), lane(o.ai, o.aiSlots, o.aiPace)));
 }
 
-export const QUICK_DEFAULT = 6;
+export const QUICK_DEFAULT = 3;
 export const QUICK_MAX = 12;
 
 /**
  * How many actions with no AI run at once.
- * The setting `queue.agent.quickSlots` (1 to 12) is the ceiling; with no setting the base is 6, and it grows to 12 while the queue takes longer to clear than the sweep period.
- * CPU or memory near its limit halves the places, and at the limit leaves one. The GitHub quota holds all of them separately.
+ * The base is 3 (the reason for 3 is unknown, kept). The places grow to the ceiling, `queue.agent.quickSlots` (1 to 12, 12 with no setting), only while the queue takes longer to clear than the sweep period and CPU, memory, and the GitHub quota have room.
+ * CPU or memory near its limit, or a low quota, returns the base; at the limit, one place. A setting under 3 is the cap.
  * @req FR:reactor/sweep-driver/quick.cap
  */
-export function quickCap(o: { setting?: string; pressure: number; nearRatio: number; drainMin: number; periodMin: number }): number {
+export function quickCap(o: { setting?: string; pressure: number; nearRatio: number; drainMin: number; periodMin: number; rateLow?: boolean }): number {
   const n = Number(o.setting);
-  const fixed = Number.isInteger(n) && n >= 1 && n <= QUICK_MAX ? n : undefined;
-  const base = fixed ?? (o.drainMin > o.periodMin ? QUICK_MAX : QUICK_DEFAULT);
+  const ceiling = Number.isInteger(n) && n >= 1 && n <= QUICK_MAX ? n : QUICK_MAX;
+  const base = Math.min(QUICK_DEFAULT, ceiling);
   if (o.pressure >= 1) return 1;
-  if (o.pressure >= o.nearRatio) return Math.max(1, Math.ceil(base / 2));
-  return base;
+  if (o.pressure >= o.nearRatio || o.rateLow) return base;
+  return o.drainMin > o.periodMin ? ceiling : base;
+}
+
+/** The median time of each phase of recent runs, in seconds, for status updates and for AI runs. @req FR:reactor/sweep-driver/run.phases */
+export function phaseSummary(runs: Run[]): Record<'check' | 'ai', Record<string, number>> {
+  const out: Record<'check' | 'ai', Record<string, number>> = { check: {}, ai: {} };
+  for (const kind of ['check', 'ai'] as const) {
+    const by: Record<string, number[]> = {};
+    for (const r of runs.filter((x) => x.phases && (kind === 'check' ? x.kind === 'update-status' : x.kind !== 'update-status' && x.kind !== 'server')).slice(-WINDOW)) for (const [k, ms] of Object.entries(r.phases!)) (by[k] ??= []).push(ms);
+    for (const [k, v] of Object.entries(by)) { v.sort((a, b) => a - b); out[kind][k] = Math.round(pick(v, 0.5) / 1000); }
+  }
+  return out;
 }

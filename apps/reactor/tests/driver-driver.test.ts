@@ -1497,17 +1497,43 @@ describe('PR context and status in the driver', () => {
     }
     expect(r.fx.started).toHaveLength(10);
   });
+  // @req FR:reactor/sweep-driver/run.phases
+  it('records the time of each phase on the run, logs it when the run ends, and puts the medians in the snapshot', async () => {
+    const r = rig();
+    r.driver.start();
+    queue(r, 'o/r#1', 'sweep');
+    await r.driver.tick();
+    await flush();
+    const ctx = r.fx.started[0]!.ctx as { phase?: (n: string) => void };
+    ctx.phase!('prepare'); r.clock.fire(4_000);
+    ctx.phase!('install'); r.clock.fire(30_000);
+    ctx.phase!('run'); r.clock.fire(60_000);
+    r.fx.started[0]!.finish({ status: 'done' });
+    await r.driver.idle();
+    await flush();
+    expect(r.registry.list()[0]!.phases).toEqual({ prepare: 4000, install: 30000, run: 60000 });
+    expect(r.logs.some(([e, f]) => e === 'driver.phases' && JSON.stringify(f.ms) === JSON.stringify({ prepare: 4000, install: 30000, run: 60000 }))).toBe(true);
+    r.driver.snapshot();
+    expect(r.logs.filter(([e]) => e === 'driver.snapshot').pop()![1].phases).toMatchObject({ ai: { run: 60 } });
+  });
   // @req FR:reactor/sweep-driver/quick.cap
   // @req FR:reactor/sweep-driver/pace.drain
-  it('runs 6 actions with no AI at once with no setting, and says in minutes how long the queue takes to clear', async () => {
+  it('runs 3 actions with no AI at once, and the set ceiling only while the queue outlasts the sweep period, and says in minutes how long it takes to clear', async () => {
     const w = worklist();
     for (let n = 1; n <= 20; n++) w.items.push({ id: `auto:o/r#${n}`, key: `o/r#${n}`, kind: 'update-status', repoClass: 'catalyst', at: `2026-12-17T09:00:${String(n).padStart(2, '0')}Z` });
     const r = rig({ auto: w.auto });
     await r.driver.tick();
     await flush();
-    expect(r.fx.started).toHaveLength(6);
-    // 20 checks in the queue; with no history a check takes 3 min, over 6 places: 10 min.
-    expect(r.driver.view().flyout!.sweepRun.drainMin).toBe(10);
+    // 20 checks of 3 min over 3 places take 20 min, within the 30 min sweep period: 3 places.
+    expect(r.fx.started).toHaveLength(3);
+    expect(r.driver.view().flyout!.sweepRun.drainMin).toBe(20);
+    // With 90 checks the queue outlasts the period: the places grow.
+    for (let n = 21; n <= 90; n++) w.items.push({ id: `auto:o/r#${n}`, key: `o/r#${n}`, kind: 'update-status', repoClass: 'catalyst', at: `2026-12-17T09:01:${String(n % 60).padStart(2, '0')}Z` });
+    r.fx.started[0]!.finish({ status: 'done' });
+    await flush();
+    await r.driver.tick();
+    await flush();
+    expect(r.fx.started.filter((p) => !(p as { done?: boolean }).done).length).toBeGreaterThan(3);
   });
   // @req FR:reactor/sweep-driver/quick.cap.rate
   it('holds the actions with no AI while the GitHub quota is low, says why, and starts them when it recovers', async () => {

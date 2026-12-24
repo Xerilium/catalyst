@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { drainMin, paceOf, quickCap } from '../src/host/driver/pace';
+import { drainMin, paceOf, phaseSummary, quickCap } from '../src/host/driver/pace';
 import type { Run } from '../src/host/driver/types';
 
 const run = (kind: Run['kind'], min: number, status: Run['status'] = 'done'): Run => ({ id: `r${Math.random()}`, key: 'o/r#1', kind, backend: 'cli', startedAt: '2026-12-24T10:00:00.000Z', endedAt: new Date(Date.parse('2026-12-24T10:00:00.000Z') + min * 60_000).toISOString(), status, servers: 0, attempt: 1 });
@@ -30,16 +30,26 @@ describe('the pace of recent runs', () => {
 // @req FR:reactor/sweep-driver/quick.cap
 describe('the places for actions with no AI', () => {
   const o = { pressure: 0.2, nearRatio: 0.85, drainMin: 10, periodMin: 30 };
-  it('is 6 by default, 12 while the queue outlasts the sweep period, and the setting as the ceiling', () => {
-    expect(quickCap(o)).toBe(6);
+  it('is 3 while the queue clears within the sweep period, and grows to the ceiling only while it outlasts it', () => {
+    expect(quickCap(o)).toBe(3);
     expect(quickCap({ ...o, drainMin: 90 })).toBe(12);
-    expect(quickCap({ ...o, drainMin: 90, setting: '4' })).toBe(4);
-    expect(quickCap({ ...o, setting: '13' })).toBe(6);
-    expect(quickCap({ ...o, setting: 'x' })).toBe(6);
+    expect(quickCap({ ...o, drainMin: 90, setting: '5' })).toBe(5);
+    expect(quickCap({ ...o, drainMin: 90, setting: '1' })).toBe(1);
+    expect(quickCap({ ...o, setting: '5' })).toBe(3);
+    expect(quickCap({ ...o, drainMin: 90, setting: '13' })).toBe(12);
   });
-  it('halves the places near the CPU or memory limit, and leaves one at it', () => {
-    expect(quickCap({ ...o, pressure: 0.9 })).toBe(3);
-    expect(quickCap({ ...o, pressure: 0.9, setting: '1' })).toBe(1);
-    expect(quickCap({ ...o, pressure: 1.2, drainMin: 90 })).toBe(1);
+  it('returns to 3 near the CPU or memory limit or with a low GitHub quota, and leaves one at the limit', () => {
+    expect(quickCap({ ...o, drainMin: 90, pressure: 0.9 })).toBe(3);
+    expect(quickCap({ ...o, drainMin: 90, rateLow: true })).toBe(3);
+    expect(quickCap({ ...o, drainMin: 90, pressure: 1.2 })).toBe(1);
+  });
+});
+
+// @req FR:reactor/sweep-driver/run.phases
+describe('the time of each phase of a run', () => {
+  it('summarizes the median of each phase in seconds, for status updates and AI runs apart', () => {
+    const r = (kind: Run['kind'], phases: Record<string, number>): Run => ({ ...run(kind, 1), phases });
+    const runs = [r('update-status', { prepare: 4000, install: 20000, run: 60000 }), r('update-status', { prepare: 6000, install: 40000, run: 90000 }), r('update-status', { prepare: 5000, install: 30000, run: 70000 }), r('sweep', { run: 600000 })];
+    expect(phaseSummary(runs)).toEqual({ check: { prepare: 5, install: 30, run: 70 }, ai: { run: 600 } });
   });
 });

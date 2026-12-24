@@ -355,6 +355,8 @@ export interface Run {
   request?: string;
   /** ISO 8601, set when the run ends. */
   endedAt?: string;
+  /** The ms each phase took: `prepare` (the folder), `prep` (fetch and rebase), `install`, and `run` (the agent or `catalyst pr`). @req FR:reactor/sweep-driver/run.phases */
+  phases?: Record<string, number>;
   /** The exit code of the agent process, when the host knows it. @req FR:reactor/sweep-driver/registry.record */
   exitCode?: number;
   /** The link of a cloud session. @req FR:reactor/sweep-driver/cloud.track.link */

@@ -92,6 +92,8 @@ export interface PrContext {
 /** What an executor can tell the driver while it runs. */
 export interface RunContext {
   signal: AbortSignal;
+  /** Marks the start of a phase; the one before it ends. @req FR:reactor/sweep-driver/run.phases */
+  phase?: (name: 'prepare' | 'prep' | 'install' | 'run') => void;
   /** Reports the Claude session id as soon as the output names it. @req FR:reactor/sweep-driver/run.session.early */
   session?: (id: string) => void;
   /** Reports the backend and the pid, or the link of a cloud session, once the run started. @req FR:reactor/sweep-driver/cloud.track.link */
@@ -382,7 +384,9 @@ export function createUiExecutor({ names, runners, lists, runtime, settings = ()
         if (!r.canLaunch(w)) continue;
         let spec: LaunchSpec;
         try {
+          ctx.phase?.('prepare');
           if (!r.ownFolder) wt ??= await folder();
+          ctx.phase?.('prep');
           // The rebase comes before the sweep, so comment line numbers are current. @req FR:reactor/sweep-driver/prep.order
           if (wt?.dir && !r.ownFolder && !prepped) { prepped = true; const stop = await prep(w, wt.dir, ctx.signal); if (stop?.error) return { status: 'failed', error: stop.error, retryable: false, noRetry: true, ...(stop.conflicts ? { conflicts: stop.conflicts } : {}) }; if (stop?.oldPin) prompt = `${prompt}\n${oldPinLine(stop.oldPin)}`; }
           // A session that is not in the project folder of this working folder cannot resume: a new one starts at once, and that is normal. @req FR:reactor/sweep-driver/context.resume.check
@@ -392,6 +396,7 @@ export function createUiExecutor({ names, runners, lists, runtime, settings = ()
           }
           // A folder with no Catalyst of ours starts no session. @req FR:reactor/sweep-driver/status.deps.version
           if (wt?.dir && exec && w.repoClass === 'catalyst' && !w.fixCatalyst) {
+            ctx.phase?.('install');
             const ready = await ensure(wt.dir, repoOfKey(w.key), (c, a, o) => exec(c, a, { ...o, signal: ctx.signal }), runEnv(env), ctx.signal, undefined, () => isOwned(w, wt!.dir, ctx.signal));
             if (ctx.signal.aborted) return { status: 'cancelled' };
             if (!ready.ok && ready.catalyst) return { status: 'failed', error: ready.error, retryable: false, noCatalyst: { kind: ready.catalyst, ...(ready.details ? { details: ready.details } : {}) } };
@@ -402,6 +407,7 @@ export function createUiExecutor({ names, runners, lists, runtime, settings = ()
           // The prompt is skipped only in a run on a PR the owner wrote in the repo itself; any other PR keeps the allow list, so its own text cannot widen what a run does. @req FR:reactor/sweep-driver/run.bypass.owner
           const ownPr = !exec || !w.key.includes('#') || !wt?.dir || (await isOwned(w, wt.dir, ctx.signal));
           spec = { ...pick, prompt, cwd: wt?.dir ?? '', ...(ctx.session ? { onSession: ctx.session } : {}), ...(runs && ctx.runId && r.name === 'cli' ? { outFile: join(runs, `${ctx.runId}.jsonl`) } : {}), allow, deny, env: { ...runEnv(env), ...(defaultBranch(w) ? { REACTOR_DEFAULT_BRANCH: defaultBranch(w)! } : {}) }, work: w, ...(hook ? { settings: hook } : {}), ...(own && !only && !r.ownFolder && wt?.dir && ownPr ? { bypass: true } : {}), ...(maxTurns ? { maxTurns } : {}), ...(resume ? { resume } : {}) };
+          ctx.phase?.('run');
           handle = await r.launch(spec);
         } catch (e) {
           // Only a launch that failed moves to the next backend. @req FR:reactor/sweep-driver/run.backend.fallback
@@ -483,13 +489,16 @@ export function createUiExecutor({ names, runners, lists, runtime, settings = ()
   async function status(w: Work, ctx: RunContext): Promise<Outcome> {
     if (!exec) return { status: 'failed', error: 'This version of Reactor cannot run commands.', retryable: false };
     const n = w.key.slice(w.key.indexOf('#') + 1);
+    ctx.phase?.('prepare');
     const wt = await worktrees.prepare(w, folderId(w));
     try {
       ctx.spawned({ backend: 'command', ranWith: RAN_WITH.command! });
+      ctx.phase?.('prep');
       // A status update only reads the state: it never rebases, so a conflict is no failure of it. @req FR:reactor/sweep-driver/status.run
       // A branch that pins a Catalyst with no `pr` command gets no status update; this is no failure. @req FR:reactor/sweep-driver/prep.oldpin
       const stop = await prep(w, wt.dir, ctx.signal, true);
       if (stop?.oldPin) return { status: 'done', skipped: `The branch pins Catalyst ${stop.oldPin}, which has no pr command (0.4 or later has it).` };
+      ctx.phase?.('install');
       const ready = await ensure(wt.dir, w.key.slice(0, w.key.indexOf('#')), (c, a, o) => exec(c, a, { ...o, signal: ctx.signal }), runEnv(env), ctx.signal, 'pr', () => isOwned(w, wt.dir, ctx.signal));
       if (ctx.signal.aborted) return { status: 'cancelled' };
       if (!ready.ok) {
@@ -501,6 +510,7 @@ export function createUiExecutor({ names, runners, lists, runtime, settings = ()
       const [cmd, args] = ready.cmd(['pr', n]);
       // @req FR:reactor/sweep-driver/registry.record.command
       ctx.spawned({ backend: 'command', command: `catalyst pr ${n}`, ranWith: redact([cmd, ...args].join(' '))! });
+      ctx.phase?.('run');
       const r = await exec(cmd, args, { cwd: wt.dir, env: runEnv(env), signal: ctx.signal });
       if (ctx.signal.aborted) return { status: 'cancelled' };
       const tail = r.out.trim().split(/\r?\n/).slice(-3).join(' ').slice(0, 300);
