@@ -116,6 +116,20 @@ const withRegistry = async <T>(dir: string, env: NodeJS.ProcessEnv, exec: DepsEx
  */
 export function createDeps({ own = ownCatalyst, exists = existsSync, platform = process.platform, version = installedCatalyst, stamp = lockStamp, read }: { read?: (f: string) => string | undefined; own?: (dir: string) => { version: string; bin: string } | undefined; exists?: (p: string) => boolean; platform?: NodeJS.Platform; /** The installed version of @xerilium/catalyst in a folder. */ version?: (dir: string) => string | undefined; /** Changes when the lock files of a folder change. */ stamp?: (dir: string) => string } = {}) {
   const done = new Map<string, Promise<DepsResult>>();
+  // One install at a time for a repo: the first fills the shared store, and the others link from it. Parallel cold installs of one repo took minutes each. @req FR:reactor/sweep-driver/status.deps.serial
+  const lanes = new Map<string, Promise<unknown>>();
+  const serial = <T>(repo: string, signal: AbortSignal | undefined, run: () => Promise<T>, fallback: T): Promise<T> => {
+    const key = repo.toLowerCase();
+    const before = lanes.get(key) ?? Promise.resolve();
+    const mine = (async (): Promise<T> => {
+      await new Promise<void>((res) => { if (signal?.aborted) return res(); const stop = () => res(); signal?.addEventListener('abort', stop, { once: true }); void before.then(() => { signal?.removeEventListener('abort', stop); res(); }); });
+      return signal?.aborted ? fallback : run();
+    })();
+    const tail = mine.catch(() => undefined);
+    lanes.set(key, tail);
+    void tail.then(() => { if (lanes.get(key) === tail) lanes.delete(key); });
+    return mine;
+  };
   const valid = new Map<string, string>();
   return {
     ensure(dir: string, repo: string, exec: DepsExec, env: NodeJS.ProcessEnv, signal?: AbortSignal, need?: string, trusted: boolean | (() => Promise<boolean>) = false): Promise<DepsResult> {
@@ -168,7 +182,7 @@ export function createDeps({ own = ownCatalyst, exists = existsSync, platform = 
       const hit = done.get(dir);
       if (hit) return hit;
       const [cmd, args] = installOf(dir, exists);
-      const p = withRegistry(dir, env, exec, read, trusted, (ienv) => exec(cmd, args, { cwd: dir, env: ienv, ...(signal ? { signal } : {}) }))
+      const p = serial(repo, signal, () => withRegistry(dir, env, exec, read, trusted, (ienv) => exec(cmd, args, { cwd: dir, env: ienv, ...(signal ? { signal } : {}) })), { code: 1, out: 'The run was cancelled.' })
         .catch((e: unknown) => ({ code: 1, out: e instanceof Error ? e.message : String(e) }))
         .then((r): Promise<DepsResult> | DepsResult => {
           if (r.code === 0) return ready();

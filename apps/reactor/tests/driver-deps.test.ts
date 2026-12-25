@@ -190,3 +190,51 @@ describe('temp user config on disk', () => {
     expect(existsSync(f)).toBe(false);
   });
 });
+
+describe('installs of one repo', () => {
+  const mk = () => createDeps({ exists: (p) => p.endsWith('pnpm-lock.yaml') || p.endsWith('.bin/catalyst'), platform: 'darwin', version: () => '1.0.0', stamp: () => 's' });
+  /** An exec whose install waits until the test lets it end, and counts the installs that run at once. */
+  const gate = () => {
+    const live = new Map<string, number>(); const peak = new Map<string, number>(); const open: (() => void)[] = [];
+    const exec: DepsExec = async (_c, args, o) => {
+      if (args.includes('--version')) return { code: 0, out: '1.0.0' };
+      const repo = o.cwd.split('/')[1]!;
+      live.set(repo, (live.get(repo) ?? 0) + 1); peak.set(repo, Math.max(peak.get(repo) ?? 0, live.get(repo)!));
+      await new Promise<void>((res) => open.push(res));
+      live.set(repo, live.get(repo)! - 1);
+      return { code: 0, out: '' };
+    };
+    const flush = async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); };
+    return { exec, peak, open, flush };
+  };
+  // @req FR:reactor/sweep-driver/status.deps.serial
+  it('runs one install at a time for a repo, so the first fills the shared store, and runs the installs of other repos together', async () => {
+    const g = gate(); const deps = mk();
+    const a1 = deps.ensure('/a1/x', 'o/a', g.exec, {}); const a2 = deps.ensure('/a2/x', 'o/a', g.exec, {}); const a3 = deps.ensure('/a3/x', 'o/a', g.exec, {});
+    const b1 = deps.ensure('/b1/x', 'o/b', g.exec, {});
+    await g.flush();
+    // One install of o/a and one of o/b are live; the two others of o/a wait.
+    expect(g.open).toHaveLength(2);
+    while (g.open.length) { g.open.shift()!(); await g.flush(); }
+    const all = await Promise.all([a1, a2, a3, b1]);
+    expect(all.every((r) => r.ok)).toBe(true);
+    expect([...g.peak.values()].every((n) => n === 1)).toBe(true);
+  });
+  // @req FR:reactor/sweep-driver/status.deps.serial
+  it('lets the next install of the repo start after a failed one, and stops waiting when the run is cancelled', async () => {
+    const deps = mk(); const calls: string[] = [];
+    const bad: DepsExec = async (_c, args, o) => { if (!args.includes('--version')) calls.push(o.cwd); return args.includes('--version') ? { code: 0, out: '1.0.0' } : { code: 1, out: 'npm error code ENOSPC' }; };
+    const [r1, r2] = await Promise.all([deps.ensure('/f1/x', 'o/f', bad, {}), deps.ensure('/f2/x', 'o/f', bad, {})]);
+    expect(r1.ok || r2.ok).toBe(false);
+    expect(calls).toEqual(['/f1/x', '/f2/x']);
+    const g = gate(); const ac = new AbortController();
+    const first = deps.ensure('/c1/x', 'o/c', g.exec, {});
+    const second = deps.ensure('/c2/x', 'o/c', g.exec, {}, ac.signal);
+    await g.flush();
+    ac.abort();
+    const s = await second;
+    expect(s.ok).toBe(false);
+    g.open.shift()!();
+    await first;
+  });
+});

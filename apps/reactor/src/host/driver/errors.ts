@@ -67,6 +67,14 @@ const CAUSES: [RegExp, string][] = [
   [/\bENOTFOUND\b|\bETIMEDOUT\b|\bECONNRESET\b|\bECONNREFUSED\b|\bEAI_AGAIN\b|ERR_SOCKET_TIMEOUT|network request.*failed/i, 'Reactor could not reach the package registry. Check your network.'],
 ];
 
+/** The scoped package a registry URL or an npm line names, with its version when the URL has one; never a token. */
+export function packageOf(out: string): string | undefined {
+  const url = /https?:\/\/[\w.-]+\/(?:download\/)?(@[\w.-]+)(?:\/|%2[fF])([\w.-]+)(?:\/(\d[\w.+-]*))?/.exec(out);
+  if (url) return `${url[1]}/${url[2]}${url[3] ? ` ${url[3]}` : ''}`;
+  const npm = /'?(@[\w.-]+\/[\w.-]+)@(\d[\w.+-]*)'? is not in this registry/.exec(out);
+  return npm ? `${npm[1]} ${npm[2]}` : undefined;
+}
+
 /**
  * The cause of a failed package or `catalyst` command, in plain words, only when its output clearly shows it; undefined otherwise, so the caller says a generic sentence.
  * @req FR:reactor/sweep-driver/cause
@@ -77,7 +85,20 @@ export function causeOf(output: string | undefined, repo?: string): string | und
   if (/Cannot find module|ERR_MODULE_NOT_FOUND|[\\/]_npx[\\/]|could not determine executable to run|npx canceled due to missing packages/i.test(out)) return `Catalyst is not installed in ${repo ?? 'the repo'}.`;
   // The registry that denied access is named, so the cause is a fact. @req FR:reactor/sweep-driver/decision.credential
   const denied = /ERR_PNPM_FETCH_40[13]|\bE40[13]\b|\b40[13] (?:Unauthorized|Forbidden)\b/i.test(out) ? /https?:\/\/([\w.-]+)\//.exec(out)?.[1] : undefined;
-  for (const [re, words] of CAUSES) if (re.test(out)) return denied && words.startsWith('The package registry denied') ? `The package registry ${denied} denied access.` : words;
+  // GitHub Packages answers 404 for a private package it will not give, so that 404 is a denied access.
+  const host = /https?:\/\/([\w.-]+)\//.exec(out)?.[1];
+  const ghDenied = !denied && host === 'npm.pkg.github.com' && /ERR_PNPM_FETCH_404|\bE404\b|404 Not Found|Not Found - 404/i.test(out) ? host : undefined;
+  const pkg = packageOf(out);
+  for (const [re, words] of CAUSES) {
+    if (!re.test(out)) continue;
+    if ((denied ?? ghDenied) && words.startsWith('The package registry denied')) return `The package registry ${denied ?? ghDenied} denied access${pkg ? ` to ${pkg}` : ''}.`;
+    if (ghDenied && words.startsWith('A package version was not found')) return `The package registry ${ghDenied} denied access${pkg ? ` to ${pkg}` : ''}.`;
+    if (pkg && words.startsWith('A package version was not found')) return `The package ${pkg} was not found in the registry.`;
+    return denied && words.startsWith('The package registry denied') ? `The package registry ${denied} denied access.` : words;
+  }
+  // The reason that `catalyst` itself prints, with its code, is a fact. @req FR:reactor/sweep-driver/cause
+  const stopped = /↳ ([^(\r\n]+?) \(([A-Za-z]\w+)\)/.exec(out);
+  if (stopped) return `Catalyst stopped: ${stopped[1]} (${stopped[2]}).`;
   // A tool the shell or the launcher cannot find.
   const tool = /(?:^|\s)([\w.@/-]+): (?:command )?not found\b/m.exec(out)?.[1] ?? /'([\w.-]+)' is not recognized as an internal or external command/.exec(out)?.[1] ?? /spawn ([\w.-]+) ENOENT/.exec(out)?.[1];
   if (tool) return `${tool.split('/').pop()} is not installed.`;

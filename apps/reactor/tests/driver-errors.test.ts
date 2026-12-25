@@ -70,7 +70,11 @@ describe('the cause of a failed package or catalyst command', () => {
     ['npm error code ECONNRESET', 'Reactor could not reach the package registry. Check your network.'],
     ['npm error code E401\nnpm error Unable to authenticate', 'The package registry denied access.'],
     ['npm error code E403\nnpm error 403 Forbidden - GET https://npm.pkg.github.com/x', 'The package registry npm.pkg.github.com denied access.'],
-    ['npm error code E404\nnpm error 404 Not Found - GET https://registry.npmjs.org/@x%2fy', 'A package version was not found in the registry.'],
+    ['npm error code E404\nnpm error 404 Not Found - GET https://registry.npmjs.org/@x%2fy', 'The package @x/y was not found in the registry.'],
+    // GitHub Packages answers 404 for a private package it will not give: that is a denied access, and the package is named.
+    [' ERR_PNPM_FETCH_404  GET https://npm.pkg.github.com/download/@acme/catalog/2.0.0/71f4a0c3: Not Found - 404', 'The package registry npm.pkg.github.com denied access to @acme/catalog 2.0.0.'],
+    ['npm error 404 Not Found - GET https://npm.pkg.github.com/@acme%2fcatalog', 'The package registry npm.pkg.github.com denied access to @acme/catalog.'],
+    ['npm error 403 Forbidden - GET https://npm.pkg.github.com/download/@acme/catalog/2.0.0/abc', 'The package registry npm.pkg.github.com denied access to @acme/catalog 2.0.0.'],
     ['npm error code ETARGET\nnpm error notarget No matching version found for @xerilium/catalyst@9.9.9', 'A package version was not found in the registry.'],
     ['npm error code ERESOLVE\nnpm error ERESOLVE unable to resolve dependency tree', 'The repo has conflicting dependencies.'],
     ['npm error code ENOTEMPTY\nnpm error syscall rename', 'A folder blocked the install.'],
@@ -78,6 +82,8 @@ describe('the cause of a failed package or catalyst command', () => {
     ['npm error code EACCES\nnpm error syscall mkdir', 'Reactor cannot write to a folder in the repo. Check its permissions.'],
     ['zsh: pnpm: command not found', 'pnpm is not installed.'],
     ['Error: spawn yarn ENOENT', 'yarn is not installed.'],
+    // The reason `catalyst` itself prints is the cause, with its code.
+    ['ERROR: CLI.Main: Playbook "x/pr.yaml" failed: GitHub resource not found (PlaybookExecutionFailed)\n  ↳ GitHub resource not found (GitHubPREditNotFound)\n\nCheck that the repository, issue, or PR exists', 'Catalyst stopped: GitHub resource not found (GitHubPREditNotFound).'],
     ['npm error could not determine executable to run', 'Catalyst is not installed in the repo.'],
   ])('names the cause of %s', (out, cause) => {
     expect(causeOf(out)).toBe(cause);

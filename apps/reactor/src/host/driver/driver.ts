@@ -1041,10 +1041,10 @@ export function createDriver(d: DriverDeps): Driver {
     if (NETWORK_ERROR.test(`${error ?? ''} ${output ?? ''}`)) { netAt = clock.now(); runNotices.delete(id); log('driver.network', { key: w.key }); return; }
     // The notice names the PR by its friendly name, says the first error line, and opens the log for the rest. @req FR:reactor/sweep-driver/status.history.plain @req FR:reactor/sweep-driver/block.notice.names.pr
     // A registry that refuses the sign-in needs a credential only the owner has: one Needs decision row names it, never a notice. @req FR:reactor/sweep-driver/decision.credential
-    const registry = /^The package registry (\S+) denied access\.$/.exec(error ?? '')?.[1];
-    if (d.decisions && /^The package registry .*denied access\.$/.test(error ?? '')) {
+    const registry = /^The package registry (\S+) denied access(?: to .+)?\.$/.exec(error ?? '')?.[1];
+    if (d.decisions && /^The package registry .*denied access(?: to .+)?\.$/.test(error ?? '')) {
       const label = prLabel(w.key, d.values()['queue.names']);
-      d.decisions.raise({ key: w.key, kind: 'credential', tag: 'Registry access', ask: `Give Reactor access to the package registry${registry ? ` ${registry}` : ''}`, problem: `${error} Reactor tried the token of the signed-in gh for the install of ${label}, and the registry still refused it.`, proposal: `Give the signed-in gh account read access to the packages of ${repoOfKey(w.key)} (for GitHub Packages, run gh auth refresh -s read:packages). The next status update clears this row.` });
+      d.decisions.raise({ key: w.key, kind: 'credential', tag: 'Registry access', ask: `Give Reactor access to the package registry${registry ? ` ${registry}` : ''}`, problem: `${error} Reactor signs in with the token of gh only for a PR you wrote, and the registry refused the install of ${label}.`, proposal: `Give the signed-in gh account read access to the packages of ${repoOfKey(w.key)} (for GitHub Packages, run gh auth refresh -s read:packages). The next status update clears this row.` });
       record({ key: w.key, kind: 'check', action: 'update-status', what: 'Status update', outcome: 'failed', ...(error ? { cause: error } : {}) });
       runNotices.delete(`status:${w.key}`);
       return;
