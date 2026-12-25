@@ -133,6 +133,36 @@ describe('the AI platform row of the Sweep card', () => {
     await user.click(sw);
     await waitFor(() => expect(r.puts).toContainEqual({ 'queue.adoptBots': 'false' }));
   });
+  /** @req FR:reactor/sweep-driver/settings.card.cleanup */
+  it('cleans up working folders on one click and says how many it removed', async () => {
+    const user = userEvent.setup();
+    const clean = vi.fn(async () => ({ worktrees: 3, kept: 1 }));
+    const r = rig({ cleanWorktrees: clean, preflight: vi.fn(async () => ({ ok: true, checks: [] })) });
+    const card = await show(r.h, driver(r.h as never, VIEW));
+    await options(user);
+    await user.click(within(card).getByRole('button', { name: 'Clean up now' }));
+    expect(clean).toHaveBeenCalledTimes(1);
+    expect(await within(card).findByText('Cleaned 3 working folders.')).toBeInTheDocument();
+  });
+  /** @req FR:reactor/sweep-driver/settings.card.autoresolve */
+  it('offers the Resolve answered review threads switch, on when unset, and saves it off', async () => {
+    const user = userEvent.setup();
+    const r = rig({ preflight: vi.fn(async () => ({ ok: true, checks: [] })) });
+    const card = await show(r.h, driver(r.h as never, VIEW));
+    await options(user);
+    const sw = within(card).getByRole('switch', { name: 'Resolve answered review threads' });
+    expect(sw).toBeChecked();
+    await user.click(sw);
+    await waitFor(() => expect(r.puts).toContainEqual({ 'queue.autoResolve': 'false' }));
+  });
+  /** @req FR:reactor/sweep-driver/settings.card.worktreedays */
+  it('shows the cleanup age as a slider in Limits, 7 days by default', async () => {
+    const user = userEvent.setup();
+    const r = rig();
+    const card = await show(r.h, driver(r.h as never, VIEW));
+    await user.click(screen.getByRole('button', { name: /Show limits/ }));
+    expect(within(card).getByRole('slider', { name: 'Cleanup age' })).toHaveValue('7');
+  });
   /** @req FR:reactor/sweep-driver/settings.card.error */
   it('says the reason in place of Signed in, with Details that opens a flyout with Test connection', async () => {
     const user = userEvent.setup();

@@ -3,7 +3,7 @@
  * Reactor never reads a sign-in. It reads only the status command of each tool.
  */
 import { BodyError, readJsonObject } from './http';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { writeTextAtomic, readJsonFile } from './atomic';
 import { dirname } from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -37,6 +37,8 @@ export interface SetupItem {
   /** The state the check found, whatever the skip says. @req FR:reactor/setup/skip.undo */
   actual: Exclude<ItemState, 'skipped'>;
   version?: string;
+  /** Installed, but not on the PATH Reactor read: it needs a restart to see it. */
+  restart?: boolean;
   needs: ItemId[];
   purpose: Purpose;
   install?: InstallInfo;
@@ -166,6 +168,10 @@ export interface SetupDeps {
   openApp?: (text: string) => Promise<boolean>;
   /** Reads `PATH` again. */
   path?: () => Promise<string>;
+  /** Tells whether a file exists; a test replaces it. */
+  exists?: (file: string) => boolean;
+  /** Relaunches the app so it reads the new PATH. @req FR:reactor/setup/install.verify.path */
+  restart?: () => void;
   /** Whether a URL answers. */
   reach?: (url: string) => Promise<boolean>;
   /** The repos that lack Catalyst; undefined when unknown. */
@@ -187,6 +193,8 @@ export interface SetupApi {
   input(id: string, data: string): boolean;
   resize(id: string, cols: number, rows: number): boolean;
   stop(id: string): void;
+  /** Relaunches the app; false when the host cannot. */
+  restart(): boolean;
   subscribe(id: string, fn: (e: { type: 'out'; data: string } | { type: 'state'; item?: SetupItem }) => void): () => void;
 }
 
@@ -231,6 +239,8 @@ export function createSetup(deps: SetupDeps): SetupApi {
   };
   const save = (s: SetupSaved) => { writeTextAtomic(file, `${JSON.stringify(s)}\n`); };
 
+  /** The items whose install ended and whose tool sits in a known folder that PATH lacks: Reactor must restart to see it. */
+  const restartIds = new Set<ItemId>();
   interface Live { kind: 'install' | 'signin'; command: string; terminal: 'panel' | 'app' | 'none'; term?: Pty; stop?: () => void; out: string; failed?: string; ended?: boolean }
   const lives = new Map<ItemId, Live>();
   const subs = new Map<ItemId, Set<(e: { type: 'out'; data: string } | { type: 'state'; item?: SetupItem }) => void>>();
@@ -318,6 +328,7 @@ export function createSetup(deps: SetupDeps): SetupApi {
         id, state, actual: r.state, needs, purpose: PURPOSE[id], reason, skipped,
         ...(r.version ? { version: r.version } : {}), ...(install ? { install } : {}), ...(hold ? { hold } : {}),
         ...(id === 'catalyst' && repos ? { repos } : {}), ...(r.via ? { via: r.via } : {}), ...(r.expired ? { expired: true } : {}),
+        ...(restartIds.has(id) && r.state === 'missing' ? { restart: true } : {}),
         ...(live ? { session: { kind: live.kind, terminal: live.terminal, command: live.command, ...(live.failed ? { failed: live.failed } : {}) } } : {}),
       };
     });
@@ -329,6 +340,12 @@ export function createSetup(deps: SetupDeps): SetupApi {
     return last;
   };
 
+  /** True when the tool of the item sits in a known folder, so it is installed but not on the PATH Reactor read. */
+  const foundOffPath = (id: ItemId): boolean => {
+    if (platform === 'win32' || !(id === 'git' || id === 'gh' || id === 'node' || id === 'claude')) return false;
+    const has = deps.exists ?? existsSync;
+    return knownDirs().some((d) => has(`${d}/${id}`));
+  };
   const finish = (id: ItemId, l: Live) => { l.stop?.(); l.stop = undefined; try { l.term?.kill(); } catch { /* it ended */ } l.term = undefined; l.ended = true; };
 
   /** Starts one command in a terminal, and checks the row every 2 seconds until it is ready. */
@@ -358,6 +375,7 @@ export function createSetup(deps: SetupDeps): SetupApi {
             const v = await build().catch(() => undefined);
             const item = v?.items.find((i) => i.id === id);
             if (item?.actual === 'ready') { finish(id, l); lives.delete(id); await build().catch(() => undefined); }
+            else if (kind === 'install' && foundOffPath(id)) { finish(id, l); lives.delete(id); restartIds.add(id); }
             else if (kind === 'install' && platform === 'darwin' && id === 'git') l.failed = 'Finish the installer window, then check again.';
             else { finish(id, l); l.failed = kind === 'install' ? 'The install did not finish. See the terminal for details.' : 'The sign-in did not finish.'; }
             await build().catch(() => undefined);
@@ -375,6 +393,7 @@ export function createSetup(deps: SetupDeps): SetupApi {
   const api: SetupApi = {
     get: build,
     recheck: build,
+    restart: () => { if (!deps.restart) return false; deps.restart(); return true; },
     async skip(id) { const i = asId(id); const s = load(); if (!s.skipped.includes(i)) save({ ...s, skipped: [...s.skipped, i] }); return build(); },
     async unskip(id) { const i = asId(id); const s = load(); save({ ...s, skipped: s.skipped.filter((x) => x !== i) }); return build(); },
     async option(id, choice) {
@@ -471,6 +490,7 @@ export function createSetupRoutes(setup: SetupApi): DriverRoutes {
         if (method !== 'POST') { json(res, 405, { message: 'Method not allowed.' }); return true; }
         const b = await readBody(req);
         switch (path) {
+          case '/api/setup/restart': { const ok = setup.restart(); json(res, ok ? 200 : 501, ok ? {} : { message: 'Reactor cannot restart itself here.' }); return true; }
           case '/api/setup/recheck': json(res, 200, await setup.recheck()); return true;
           case '/api/setup/skip': json(res, 200, await setup.skip(b.id)); return true;
           case '/api/setup/unskip': json(res, 200, await setup.unskip(b.id)); return true;

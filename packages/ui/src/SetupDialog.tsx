@@ -4,7 +4,7 @@
  * @req FR:reactor/setup/walk
  */
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { ArrowSync16Regular, Button, Copy16Regular, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, Dismiss16Regular, Open16Regular } from './genesis';
+import { ArrowSync16Regular, Button, Copy16Regular, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, Dismiss16Regular, Open16Regular, Skeleton, SkeletonItem } from './genesis';
 import { Callout, CalloutAction } from './callout';
 import { ChecklistRow } from './checklistRow';
 import { Disclosure } from './disclosure';
@@ -87,7 +87,7 @@ function ToolRow({ host, item, active, err, onChange, focusHero }: { host: Queue
   const hasCmd = item.actual === 'missing' && !!install && install.command !== '' && !install.channelMissing;
   const name = nameOf(id);
   const why = S[`setupLine_${key(id)}` as 'setupLine_git'];
-  const line = ready || (held && item.hold !== 'offline') || failed ? firstLine(item) : skipped ? `${S.setupSkippedWord}. ${why}` : active && item.actual === 'needs-signin' && item.expired ? S.setupExpired : why;
+  const line = item.restart && !sess ? S.setupRestartLine : ready || (held && item.hold !== 'offline') || failed ? firstLine(item) : skipped ? `${S.setupSkippedWord}. ${why}` : active && item.actual === 'needs-signin' && item.expired ? S.setupExpired : why;
   const stateText = running ? (sess!.kind === 'install' ? S.setupRunInstall : S.setupRunSignin) : failed ? '' : skipped ? '' : stateOf(item.state);
   return (
     <ChecklistRow data-state={item.state} data-id={id} active={active}
@@ -125,6 +125,27 @@ function OptionRow({ id, choice, line, onSet }: { id: SetupOptionId; choice?: 'c
 }
 
 const STEPS = [1, 2, 3] as const;
+
+/** The sheet while the first check runs. */
+function SetupLoading() {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => { const id = setTimeout(() => setSlow(true), 300); return () => clearTimeout(id); }, []);
+  return (
+    <Dialog open modalType="modal">
+      <DialogSurface aria-label={S.setupTitle} aria-busy className="rx-setup rx-setupall">
+        <DialogBody>
+          <DialogContent>
+            <span className="rx-sr" role="status" aria-live="polite">{S.setupState_checking}</span>
+            <div className="rx-wiz-top"><StepProgress steps={STEPS.map((n) => S[`setupStep${n}` as 'setupStep1'])} current={1} label={S.setupStepsLabel} /></div>
+            <h1 className="rx-wiz-h">{S.setupHead1}</h1>
+            <p className="rx-wiz-lead">{S.setupSub1}</p>
+            {slow && <Skeleton aria-hidden className="rx-cl">{[0, 1, 2, 3].map((i) => <SkeletonItem key={i} size={40} />)}</Skeleton>}
+          </DialogContent>
+        </DialogBody>
+      </DialogSurface>
+    </Dialog>
+  );
+}
 
 /**
  * The setup flow: three steps, one visible at a time, one main button in the footer. It opens on the first open until steps 1 and 2 are complete, and again from Settings.
@@ -194,6 +215,8 @@ export function SetupDialog({ host, onSettings }: { host: QueueHost; /** Opens t
   }, [gated, view]);
   // The focus moves to the heading of each step, so a screen reader reads it.
   useEffect(() => { if (view && (on || gated)) heading.current?.focus(); }, [step, !!view, on, gated]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The first check: the heading shows at once, and the rows show as skeletons after 300 ms. @req FR:reactor/setup/walk.dialog
+  if (!view && on) return <SetupLoading />;
   if (!view || (!on && !gated)) return null;
   const item = (id: SetupId) => view.items.find((i) => i.id === id)!;
   const close = () => { for (const i of view.items) if (i.session && !i.session.failed) void host.setupStop?.(i.id); open.set(false); };
@@ -227,6 +250,7 @@ export function SetupDialog({ host, onSettings }: { host: QueueHost; /** Opens t
     if (!next) return undefined;
     const name = nameOf(next.id);
     const inst = next.install;
+    if (next.restart && host.setupRestart) return { label: S.setupRestart, run: () => void host.setupRestart!() };
     if (next.actual === 'missing' && inst && (inst.channelMissing || inst.channel === 'vendor') && inst.page) return { label: t('setupOpenPage', { name }), icon: true, run: () => host.open(inst.page!, { external: true }) };
     if (next.actual === 'missing' && inst && inst.command !== '') return { label: t('setupInstallName', { name }), run: () => run(host.setupInstall?.(next.id)) };
     if (next.actual === 'needs-signin') return { label: next.id === 'github-auth' ? S.setupSignInGithub : S.setupSignInClaude, run: () => run(host.setupSignin?.(next.id)) };

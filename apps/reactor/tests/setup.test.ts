@@ -11,7 +11,7 @@ import { afterEach } from 'vitest';
 const flush = async () => { for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0)); };
 
 /** A scripted machine: which tools exist, which are signed in, and every command asked. Nothing real starts. */
-function rig(o: { platform?: NodeJS.Platform; tools?: string[]; ghAuth?: boolean; claudeAuth?: boolean; net?: boolean; pty?: boolean; token?: string; repos?: string[]; paths?: () => Promise<string> } = {}) {
+function rig(o: { /** Files that exist off the PATH. */ offPath?: string[]; platform?: NodeJS.Platform; tools?: string[]; ghAuth?: boolean; claudeAuth?: boolean; net?: boolean; pty?: boolean; token?: string; repos?: string[]; paths?: () => Promise<string> } = {}) {
   const have = new Set(o.tools ?? []);
   const state = { ghAuth: o.ghAuth ?? false, claudeAuth: o.claudeAuth ?? false, net: o.net ?? true };
   const ran: string[] = [];
@@ -23,6 +23,7 @@ function rig(o: { platform?: NodeJS.Platform; tools?: string[]; ghAuth?: boolean
   let data: (d: string) => void = () => undefined;
   let asked = 0;
   let killed = 0;
+  let restarted = 0;
   const pty: SpawnPty = (cmd, args, opts) => {
     spawned.push({ cmd, args, env: opts.env });
     const p: Pty = { onData: (fn) => { data = fn; }, onExit: (fn) => { exit = fn; }, write: (d) => { typed.push(d); }, resize: () => undefined, kill: () => { killed++; } };
@@ -43,12 +44,14 @@ function rig(o: { platform?: NodeJS.Platform; tools?: string[]; ghAuth?: boolean
     ...(o.pty === false ? {} : { pty }),
     openApp: async (text) => { opened.push(text); return true; },
     path: o.paths ?? (async () => '/bin'),
+    exists: (p) => !!o.offPath?.includes(p),
+    restart: () => { restarted++; },
     reach: async () => { asked++; return state.net; },
     catalystRepos: async () => o.repos,
     every: (fn) => { ticks.push(fn); return () => { const i = ticks.indexOf(fn); if (i >= 0) ticks.splice(i, 1); }; },
     now: () => new Date('2026-12-23T10:00:00Z'),
   };
-  return { setup: createSetup(deps), out: (d: string) => data(d), asked: () => asked, have, state, ran, spawned, opened, ticks, typed, file, env, exit: () => exit(), killed: () => killed, tick: () => { for (const t of [...ticks]) t(); } };
+  return { setup: createSetup(deps), out: (d: string) => data(d), asked: () => asked, have, state, ran, spawned, opened, ticks, typed, file, env, exit: () => exit(), killed: () => killed, restarted: () => restarted, tick: () => { for (const t of [...ticks]) t(); } };
 }
 const item = async (r: ReturnType<typeof rig>, id: string) => (await r.setup.get()).items.find((i) => i.id === id)!;
 
@@ -228,6 +231,18 @@ describe('setup install', () => {
     expect(g.session?.failed).toMatch(/did not finish/);
     await r.setup.install('gh');
     expect(r.spawned).toHaveLength(2);
+  });
+  // @req FR:reactor/setup/install.verify.path
+  it('marks an item restart when its install ended and the tool sits in a known folder off the PATH, and restarts on request', async () => {
+    const r = rig({ tools: ['brew'], offPath: ['/opt/homebrew/bin/gh'] });
+    await r.setup.install('gh');
+    r.exit();
+    await flush();
+    const g = await item(r, 'gh');
+    expect(g).toMatchObject({ state: 'missing', restart: true });
+    expect(g.session).toBeUndefined();
+    expect(r.setup.restart()).toBe(true);
+    expect(r.restarted()).toBe(1);
   });
   // @req FR:reactor/setup/install.terminal.fallback
   it('opens the terminal app with the command when the pseudo terminal cannot load', async () => {

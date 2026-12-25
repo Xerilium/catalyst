@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { QueueHost, SetupId, SetupItem, SetupView } from '../src';
@@ -41,7 +41,7 @@ const stepOf = (d: HTMLElement) => d.querySelector('.rx-sp [aria-current=step]')
 const footBtn = (d: HTMLElement, name: string | RegExp) => within(d.querySelector('.rx-setup-foot') as HTMLElement).getByRole('button', { name });
 
 describe('setup wizard', () => {
-  const dialog = () => screen.findByRole('dialog', { name: 'Set up Reactor' });
+  const dialog = async () => { await screen.findByRole('dialog', { name: 'Set up Reactor' }); await waitFor(() => expect(document.querySelector('[aria-busy]')).toBeNull()); return screen.getByRole('dialog', { name: 'Set up Reactor' }); };
   const rowOf = (d: HTMLElement, id: string) => d.querySelector(`li[data-id=${id}]`) as HTMLElement;
   // @req FR:reactor/setup/first.open
   it('opens on the first open when step 1 is not complete, on step 1 of 3', async () => {
@@ -130,6 +130,50 @@ describe('setup wizard', () => {
     expect(rowOf(d, 'gh').querySelector('[data-icon=now]')).not.toBeNull();
     expect(within(rowOf(d, 'gh')).getByText('Installing')).toBeTruthy();
     await waitFor(() => expect(r.spy.onSetupOut).toHaveBeenCalledWith('gh', expect.any(Function)));
+  });
+  // @req FR:reactor/setup/install.verify.path
+  it('says Installed. Reactor needs to restart to see it, with Restart Reactor as the main button', async () => {
+    const user = userEvent.setup();
+    const r = rig(view({ gh: { ...missing('gh', 'brew install gh'), restart: true } }));
+    const restart = vi.fn(async () => undefined);
+    (r.h as unknown as { setupRestart: unknown }).setupRestart = restart;
+    render(<SetupDialog host={r.h} />);
+    const d = await dialog();
+    expect(within(rowOf(d, 'gh')).getByText('Installed. Reactor needs to restart to see it.')).toBeTruthy();
+    expect(within(d).queryByRole('button', { name: /^Install / })).toBeNull();
+    await user.click(footBtn(d, 'Restart Reactor'));
+    expect(restart).toHaveBeenCalledTimes(1);
+  });
+  // @req FR:reactor/setup/walk.dialog
+  it('shows the heading at once and skeleton rows only after 300 ms while the first check runs', async () => {
+    vi.useFakeTimers();
+    try {
+      const r = rig(view({ gh: missing('gh', 'brew install gh') }));
+      let release: (v: SetupView) => void = () => undefined;
+      (r.h as unknown as { setup: unknown }).setup = vi.fn(() => new Promise<SetupView>((res) => { release = res; }));
+      render(<SetupDialog host={r.h} />);
+      act(() => openSetup());
+      expect(screen.getByRole('heading', { name: 'Install the tools' })).toBeTruthy();
+      expect(document.querySelector('.fui-Skeleton')).toBeNull();
+      await act(async () => { await vi.advanceTimersByTimeAsync(350); });
+      expect(document.querySelector('.fui-Skeleton')).not.toBeNull();
+      expect(screen.getByRole('status').textContent).toBe('Checking');
+      await act(async () => { release(view()); });
+    } finally { vi.useRealTimers(); closeSetup(); }
+  });
+  // @req FR:reactor/setup/wizard.steps.main
+  it('runs the main button on Return, unless the focus is on another button', async () => {
+    const user = userEvent.setup();
+    const r = rig(view({ claude: missing('claude', 'brew install --cask claude-code') }));
+    render(<SetupDialog host={r.h} />);
+    const d = await dialog();
+    d.querySelector<HTMLElement>('h1')!.focus();
+    await user.keyboard('{Enter}');
+    expect(r.spy.setupInstall).toHaveBeenCalledWith('claude');
+    r.spy.setupInstall.mockClear();
+    footBtn(d, 'Skip for now').focus();
+    await user.keyboard('{Enter}');
+    expect(r.spy.setupInstall).not.toHaveBeenCalled();
   });
   // @req FR:reactor/setup/install.official.nobrew
   it('offers the Homebrew page and no install command while Homebrew is missing', async () => {
@@ -310,7 +354,7 @@ describe('setup wizard', () => {
 });
 
 describe('setup gate', () => {
-  const dialog = () => screen.findByRole('dialog', { name: 'Set up Reactor' });
+  const dialog = async () => { await screen.findByRole('dialog', { name: 'Set up Reactor' }); await waitFor(() => expect(document.querySelector('[aria-busy]')).toBeNull()); return screen.getByRole('dialog', { name: 'Set up Reactor' }); };
   // @req FR:reactor/setup/wizard.gate
   it('shows only step 1 with no way out while a required tool is missing', async () => {
     const r = rig(view({ gh: missing('gh', 'brew install gh') }));

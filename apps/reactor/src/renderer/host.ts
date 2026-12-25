@@ -210,6 +210,7 @@ export function httpHost(): ReactorHost {
     async stopCloudSetup(repo: string) { await fetch('/api/cloud/setup/stop', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ repo }) }); },
     // First-run setup. @req FR:reactor/setup/first.@http
     async setup() { const res = await fetch('/api/setup'); if (!res.ok) await fail(res); return (await res.json()) as SetupView; },
+    async setupRestart() { await setupPost('/api/setup/restart'); },
     async setupRecheck() { return setupPost('/api/setup/recheck'); },
     async setupSkip(id: SetupId, on: boolean) { return setupPost(on ? '/api/setup/skip' : '/api/setup/unskip', { id }); },
     async setupInstall(id: SetupId, via?: 'npm') { return setupPost('/api/setup/install', { id, ...(via ? { via } : {}) }); },
@@ -229,6 +230,7 @@ export function httpHost(): ReactorHost {
       const x: unknown = await res.json().catch(() => ({}));
       return x && typeof x === 'object' && !Array.isArray(x) ? (x as Record<string, unknown>) : {};
     },
+    async cleanWorktrees() { const res = await fetch('/api/driver/clean-worktrees', { method: 'POST' }); if (!res.ok) await fail(res); return (await res.json()) as { worktrees: number; kept: number }; },
     async verifyAi() { const res = await fetch('/api/driver/verify', { method: 'POST' }); if (!res.ok) await fail(res); return (await res.json()) as Verification; },
     async clearFailedRuns() { const res = await fetch('/api/runs/clear-failed', { method: 'POST' }); if (!res.ok) await fail(res); return ((await res.json()) as { cleared: number }).cleared; },
     async stopRun(id, opts) { const res = await fetch(`/api/runs/${encodeURIComponent(id)}/cancel${opts?.save ? '?save=1' : ''}`, { method: 'POST' }); if (!res.ok) await fail(res); },

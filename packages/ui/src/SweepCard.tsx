@@ -262,6 +262,12 @@ function Options({ host, driver, values, save, testing, onTest }: { host: QueueH
   const where = runInOf(values);
   const root = driver?.view?.workspace?.root;
   const canTest = !!driver?.host.verifyAi;
+  const [cleaned, setCleaned] = useState('');
+  const [cleaning, setCleaning] = useState(false);
+  const clean = async () => {
+    setCleaning(true);
+    try { const r = await host.cleanWorktrees!(); setCleaned(r.worktrees === 0 ? S.sCleanNone : r.worktrees === 1 ? S.sCleanOne : t('sCleanDone', { n: r.worktrees })); void driver?.refresh(); } catch { setCleaned(S.sCleanFail); } finally { setCleaning(false); }
+  };
   return (
     <Fold id="options" label={S.sOptions} show={S.sOptionsShow} hide={S.sOptionsHide} testid="options-summary"
       summary={<span className="rx-osum">{where === 'cloud' ? <Cloud16Regular aria-hidden /> : <Desktop16Regular aria-hidden />}{where === 'cloud' ? S.sRunInCloud : S.sRunInLocal}</span>}>
@@ -276,6 +282,16 @@ function Options({ host, driver, values, save, testing, onTest }: { host: QueueH
         <span className="rx-grow"><Labeled info={S.sAdoptBotsInfo}>{S.sAdoptBots}</Labeled></span>
         <Switch checked={values['queue.adoptBots'] !== 'false'} aria-label={S.sAdoptBots} onChange={(_, d) => void save({ 'queue.adoptBots': String(d.checked) }, S.sToastAuto)} />
       </div>
+      {/* Resolve answered threads by itself, unless turned off. @req FR:reactor/sweep-driver/settings.card.autoresolve */}
+      <div className="rx-srow">
+        <span className="rx-grow"><Labeled info={S.sAutoResolveInfo}>{S.sAutoResolve}</Labeled></span>
+        <Switch checked={!/^(false|off|no|0)$/i.test((values['queue.autoResolve'] ?? '').trim())} aria-label={S.sAutoResolve} onChange={(_, d) => void save({ 'queue.autoResolve': String(d.checked) }, S.sToastAuto)} />
+      </div>
+      {/* One pass of cleanup on a click. @req FR:reactor/sweep-driver/settings.card.cleanup */}
+      {host.cleanWorktrees && <div className="rx-srow">
+        <span className="rx-grow"><Labeled info={S.sCleanInfo}>{S.sCleanLabel}</Labeled>{cleaned && <span className="rx-m" role="status"> {cleaned}</span>}</span>
+        <Button size="small" appearance="subtle" disabled={cleaning} onClick={() => void clean()}>{S.sCleanNow}</Button>
+      </div>}
       <div className="rx-srow">
         <span className="rx-grow rx-m">{canTest ? S.sVerifyTip : S.sVerifyNone}</span>
         <Button size="small" appearance="subtle" icon={<Beaker16Regular />} disabledFocusable={!canTest || testing || !!driver?.view?.verify?.running} title={canTest ? S.sVerifyTip : S.sVerifyNone} onClick={onTest}>{S.sVerifyTest}</Button>
@@ -283,6 +299,9 @@ function Options({ host, driver, values, save, testing, onTest }: { host: QueueH
     </Fold>
   );
 }
+
+/** The days of no run after which the working folder of a PR goes: the saved value, else 7; 0 keeps all. */
+const worktreeDays = (values: Values) => wholeIn(values['queue.agent.worktreeDays'] ?? '', 0, 3650) ?? 7;
 
 /** The minutes between looks: the saved value, else the default of the host. */
 const autoMin = (values: Values) => wholeIn(values['queue.agent.autoMin'] ?? '', 1, 120) ?? AUTO_MIN;
@@ -358,6 +377,7 @@ export function SweepCard({ host, driver, values, save, children }: { host: Queu
         {(lim.near ?? driver?.view?.capacity.near) !== undefined && <LimitRow label={S.sNear} info={S.sNearInfo} min={50} max={95} step={5} unit="%" value={(lim.near ?? driver?.view?.capacity.near)!} onSave={(n) => put({ 'queue.driver.nearPercent': String(n) })} />}
         <LimitRow label={S.sQuickSlots} info={S.sQuickSlotsInfo} min={1} max={12} value={lim.quickAuto ? (driver?.view?.flyout?.quickSlots?.effective ?? lim.quickSlots ?? 3) : (lim.quickSlots ?? 3)} disabled={lim.quickAuto} note={lim.quickAuto ? t('sQuickNow', { n: driver?.view?.flyout?.quickSlots?.effective ?? lim.quickSlots ?? 3 }) : undefined} auto={{ on: lim.quickAuto, label: S.sQuickAuto, onChange: (on) => put({ 'queue.agent.quickSlotsAuto': String(on) }) }} onSave={(n) => put({ 'queue.agent.quickSlots': String(n) })} />
         <LimitRow label={S.sLocalTimeout} info={S.sLocalTimeoutInfo} min={5} max={240} fieldMax={1440} step={5} unit=" min" value={lim.localTimeoutMin} onSave={(n) => put({ 'queue.agent.localTimeoutMin': String(n) })} />
+        <LimitRow label={S.sWorktreeDays} info={S.sWorktreeDaysInfo} min={0} max={30} fieldMax={3650} unit=" days" value={worktreeDays(values)} note={worktreeDays(values) === 0 ? S.sWorktreeDaysKeep : undefined} onSave={(n) => put({ 'queue.agent.worktreeDays': String(n) })} />
         <LimitRow label={S.sMaxRetries} info={S.sMaxRetriesHint} min={0} max={5} value={lim.retries} onSave={(n) => put({ 'queue.agent.maxRetries': String(n) })} />
       </Fold>}
       {children}

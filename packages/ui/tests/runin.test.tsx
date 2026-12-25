@@ -145,7 +145,7 @@ describe('Run in for a collection and a repo', () => {
     await user.click(item);
     const dlg = await screen.findByRole('alertdialog', { name: 'Set up cloud sessions for acme/app' });
     expect(within(dlg).getByText('Clone repo')).toBeInTheDocument();
-    expect(await within(dlg).findByText(/Choose Yes, I trust this folder, then press Enter/)).toBeInTheDocument();
+    expect(await within(dlg).findByText(/Choose Yes, I trust this folder/)).toBeInTheDocument();
     await waitFor(() => expect(dlg.querySelector('[data-xterm]')).not.toBeNull());
     r.emit({ type: 'out', data: 'Quick safety check' });
     await waitFor(() => expect(xterm.shown).toContain('Quick safety check'));
@@ -282,13 +282,13 @@ describe('Run in for a collection and a repo', () => {
     await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel' }));
   });
   /** @req FR:reactor/sweep-driver/cloud.setup.terminal.focus @req FR:reactor/sweep-driver/cloud.setup.terminal.fit */
-  it('leaves the terminal for the footer on Ctrl+Shift+M, says so in the helper line, and tells the host its size', async () => {
+  it('leaves the terminal for the footer on Ctrl+Shift+M, shows no shortcut text in the helper line, and tells the host its size', async () => {
     const user = userEvent.setup();
     const r = repoRig({ 'queue.agent.runIn.repos': 'acme/app=cloud' });
     const dlg = await openSetup(r, user);
     const area = await within(dlg).findByRole('textbox', { name: 'Terminal input' });
     await waitFor(() => expect(area).toHaveFocus());
-    expect(within(dlg).getByText(/Press Ctrl\+Shift\+M to leave the terminal/)).toBeInTheDocument();
+    expect(dlg.textContent).not.toMatch(/Ctrl\+Shift\+M|press Enter/i);
     expect(r.h.cloudSetupResize).toHaveBeenCalledWith('acme/app', expect.any(Number), expect.any(Number));
     // The terminal places its focus once more on the next frame.
     await new Promise((res) => setTimeout(res, 60));

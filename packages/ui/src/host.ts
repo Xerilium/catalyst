@@ -194,6 +194,8 @@ export interface QueueHost {
   preflight?(): Promise<Preflight>;
   /** Runs the AI test through the runner of real runs, and answers its result. @req FR:reactor/sweep-driver/verify.@http */
   verifyAi?(): Promise<Verification>;
+  /** Settings > Storage: removes the worktrees nobody needs, one bounded pass. @req FR:reactor/sweep-driver/run.worktree.clean */
+  cleanWorktrees?(): Promise<{ worktrees: number; kept: number }>;
   /** Removes the failed runs; answers how many. @req FR:reactor/sweep-driver/monitor.clear.@http */
   clearFailedRuns?(): Promise<number>;
   /** Stops one run; with `save`, it saves the work of the session first, when the session reports `canSaveStop`. @req FR:reactor/sweep-driver/registry.@http.stop @req FR:reactor/sweep-driver/monitor.procs.stop */
@@ -223,6 +225,8 @@ export interface QueueHost {
   /** The setup items and their states. @req FR:reactor/setup/first.@http */
   setup?(): Promise<SetupView>;
   setupRecheck?(): Promise<SetupView>;
+  /** Relaunches Reactor so it reads the new PATH. */
+  setupRestart?(): Promise<void>;
   setupSkip?(id: SetupId, on: boolean): Promise<SetupView>;
   /** Starts one install, only on a click. */
   setupInstall?(id: SetupId, via?: 'npm'): Promise<SetupView>;
@@ -270,7 +274,7 @@ export interface SetupItem {
   id: SetupId; state: 'ready' | 'missing' | 'needs-signin' | 'checking' | 'skipped' | 'blocked'; actual: 'ready' | 'missing' | 'needs-signin' | 'checking' | 'blocked';
   version?: string; needs: SetupId[]; purpose: 'board' | 'ai' | 'catalyst';
   install?: { command: string; source: string; channel: string; page?: string; channelMissing?: 'brew' | 'winget' };
-  reason: string; hold?: SetupId | 'offline'; repos?: string[]; skipped: boolean; via?: string; expired?: boolean;
+  reason: string; /** Installed, but not on the PATH Reactor read: it needs a restart to see it. @req FR:reactor/setup/install.verify.path */ restart?: boolean; hold?: SetupId | 'offline'; repos?: string[]; skipped: boolean; via?: string; expired?: boolean;
   session?: { kind: 'install' | 'signin'; terminal: 'panel' | 'app' | 'none'; command: string; failed?: string };
 }
 export type SetupOptionId = 'collections' | 'catalyst' | 'autopilot' | 'commands' | 'cloud';

@@ -184,7 +184,7 @@ async function open() {
   const catalystApi = createCatalyst({ env: process.env, current: CATALYST_VERSION, held: () => !!store.polling().heldUntil, autopilotLabel: () => autopilotLabelOf(process.env, __dirname) });
   // First-run setup: detect, install on one click, and sign in in a terminal. @req FR:reactor/setup/first.@http
   const setup = createSetup({
-    env: process.env, preflight: sweep.preflight, pty: loadPty(),
+    env: process.env, preflight: sweep.preflight, pty: loadPty(), restart: () => { app.relaunch(); app.quit(); },
     openApp: async (text) => { const c = terminalLine(process.platform, text); return !!c && (await execTool(c.cmd, c.args, { env: process.env, timeout: 20_000 })).code === 0; },
     catalystRepos: async () => { const repos = [...new Set((await store.get()).rows.map((r) => r.repo))]; if (!repos.length) return undefined; const v = await catalystApi.get(repos); return repos.filter((r) => { const x = v.repos[r] ?? v.repos[r.toLowerCase()]; return x && !x.catalyst; }); },
   });
