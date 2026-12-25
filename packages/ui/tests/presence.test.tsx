@@ -30,6 +30,9 @@ describe('agent presence', () => {
     expect(presence).toHaveBeenCalledWith('acme/app', 7);
         // A Fluent Persona with its presence badge, named like the chat header.
     expect(chip.querySelector('.fui-Persona')).not.toBeNull();
+    // The shared chat avatar shows the Catalyst mark, not initials.
+    expect(chip.querySelector('[data-testid="sender-icon"][data-sender="catalyst"]')).not.toBeNull();
+    expect(chip.textContent).not.toContain('FA');
     expect(chip.querySelector('.fui-PresenceBadge')).not.toBeNull();
     expect(chip).toHaveTextContent('app 7 agent');
     expect(chip).toHaveTextContent('Working…');

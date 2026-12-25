@@ -309,3 +309,4 @@ html[data-tori-docked] .rx-main > .rx-work { margin-inline-start: min(440px, 92v
 .rx-emptytitle, .rx-emptysub { text-wrap: balance; max-width: 34ch; margin-inline: auto; }
 .rx-chatempty { text-align: center; }
 .rx-composerbox::placeholder { text-wrap: balance; }
+.rx-agentchip .fui-Avatar { background: transparent; border-radius: 0; overflow: visible; }

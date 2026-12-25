@@ -7,7 +7,8 @@ import type { ChatHost, ChatPresence } from './chat';
 import { S, t } from './strings';
 import { PresenceIcon } from './chatBits';
 import { Card, CardHeader, Persona, Popover, PopoverSurface, PopoverTrigger } from './genesis';
-import { ReactorMark } from './mark';
+import { Avatar } from './chatParts';
+import type { ChatSender } from './chat';
 import { repoName } from './board';
 
 const WORDS: Record<ChatPresence, 'chatPresWorking' | 'chatPresAvailable' | 'chatPresOffline'> = { working: 'chatPresWorking', available: 'chatPresAvailable', offline: 'chatPresOffline' };
@@ -55,14 +56,14 @@ const BADGE: Record<ChatPresence | 'waiting', 'busy' | 'available' | 'offline' |
  * @req FR:reactor/chat/presence.show
  * @req FR:reactor/chat/presence.show.offline
  */
-export function AgentChip({ name, state, waiting, onOpen }: { name: string; state: ChatPresence; /** The agent waits for the owner. */ waiting?: boolean; onOpen: () => void }) {
+export function AgentChip({ name, state, waiting, onOpen, from = 'catalyst' }: { name: string; /** Whose mark the avatar shows, as in the chat feed. */ from?: ChatSender; state: ChatPresence; /** The agent waits for the owner. */ waiting?: boolean; onOpen: () => void }) {
   const status = waiting ? S.chatPresWaiting : state === 'working' ? S.chatPresStatusWorking : S[WORDS[state]];
   const shown = waiting ? 'waiting' : state;
   return (
     <Popover openOnHover openOnContext={false} mouseLeaveDelay={150} positioning="below-end" withArrow>
       <PopoverTrigger disableButtonEnhancement>
         <button type="button" className="rx-agentchip" data-state={shown} aria-label={t('chatAgentChip', { name, state: status })} onClick={onOpen}>
-          <Persona name={name} secondaryText={status} presence={{ status: BADGE[shown] }} avatar={{ icon: <ReactorMark mono />, color: 'brand' }} size="small" />
+          <Persona name={name} secondaryText={status} presence={{ status: BADGE[shown] }} avatar={{ initials: null, icon: <Avatar from={from} size={24} />, color: 'neutral' }} size="small" />
         </button>
       </PopoverTrigger>
       <PopoverSurface role="dialog" aria-label={name} className="rx-agcard">
