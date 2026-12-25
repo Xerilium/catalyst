@@ -1603,8 +1603,8 @@ export function createDriver(d: DriverDeps): Driver {
   const passed = () => { try { void Promise.resolve(passFn?.()).catch(() => undefined); } catch { /* a watcher never stops the sweep */ } };
   const look = async () => {
     await watchBots();
-    // A PR the sweep acts on starts when a place is free, not at the next timed look: the worklist fills from the board each minute. @req FR:reactor/sweep-driver/auto.idle.never
-    if (d.auto?.fill && enabled() && !paused && !draining && !holding() && clock.now() - filledAt >= 60_000 && inflight.size < (d.governor.capacity(usage()).meters.find((m) => m.kind === 'sessions')?.limit ?? Infinity) && !d.auto.pending().length) { filledAt = clock.now(); await d.auto.fill().catch(() => undefined); passed(); }
+    // A PR the sweep acts on starts when a place is free, not at the next timed look: the worklist fills from the board each minute, unless work that can start waits: a parked or held item is no such work. @req FR:reactor/sweep-driver/auto.idle.never
+    if (d.auto?.fill && enabled() && !paused && !draining && !holding() && clock.now() - filledAt >= 60_000 && inflight.size < (d.governor.capacity(usage()).meters.find((m) => m.kind === 'sessions')?.limit ?? Infinity) && !pending().length) { filledAt = clock.now(); await d.auto.fill().catch(() => undefined); passed(); }
     // The brief of the next three Focus cards is asked once, never for the whole board. @req FR:reactor/sweep-driver/brief.lazy
     if (d.briefs && !paused && enabled()) await d.briefs.run().catch(() => undefined);
     // A hold ends on evidence: a run that passes, or the end of the wait with nothing queued to prove it, so the notice never outlives its cause. @req FR:reactor/sweep-driver/breaker.clear

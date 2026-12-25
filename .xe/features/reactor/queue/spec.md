@@ -132,7 +132,7 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
   - **FR:groups.wip.others** (P1): Waiting on others > WIP: Queue MUST place another person's PR with the WIP label here, between Pending changes and Draft, draft or not
   - **FR:groups.pending.autopilot** (P1): An Autopilot PR of the owner that waits for CI, a review, or a merge and has no Reactor work MUST stay in its own group, not in Queued for AI; one with a merge conflict, open threads, or a failing check has work, so it shows in `update`
     - **FR:groups.pending.autopilot.split** (P1): Host MUST mark an Autopilot PR `approved` in `detail.queued` when the board read shows it approved with no failing check, conflict, open thread, or requested change, with no extra GitHub call
-  - **FR:groups.sweep.pending** (P1): Awaiting next sweep: Queue MUST place any other Autopilot PR here
+  - **FR:groups.sweep.pending** (P1): Nothing new (was `Awaiting next sweep`): Queue MUST place any other Autopilot PR here; the sweep looked at it and found no change, and it queues the moment the PR changes, never at a timed look
   - **FR:groups.sweep.sort** (P2): Queue MUST sort both leaves by time since update, oldest first
 - **FR:groups.paused** (P1): Paused: Queue MUST place a PR with the label `Status: Paused` here
 - **FR:groups.snoozed** (P1): Snoozed: Queue MUST place a PR here while the owner has a live snooze on it, whatever else is true of it, and MUST NOT count it as Needs me

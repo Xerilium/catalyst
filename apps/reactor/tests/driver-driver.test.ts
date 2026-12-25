@@ -3472,6 +3472,24 @@ describe('the worklist fills when there is room', () => {
   });
 });
 
+describe('the worklist fills while some of its items cannot start', () => {
+  // @req FR:reactor/sweep-driver/auto.idle.never
+  it('fills each minute when every item of the worklist is parked or waits for its cooldown, so an eligible PR never waits for the timed look', async () => {
+    let fills = 0;
+    // One item sits in the worklist, and a PR held by another person keeps it from starting, as a park does: nothing can start now.
+    const stuck = { id: 'auto:o/r#9', key: 'o/r#9', kind: 'update-status' as const, repoClass: 'catalyst' as const, at: '2026-12-17T10:00:00Z' };
+    const auto = { pending: () => [stuck], items: () => [stuck], explain: () => undefined, parked: () => [], fill: async () => { fills++; return []; }, started: () => undefined, ended: () => undefined } as unknown as Parameters<typeof createDriver>[0]['auto'];
+    const r = rig({ auto, values: { 'queue.agent.auto': 'true' }, board: () => ({ v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows: [{ repo: 'o/r', number: 9, group: 'sweep', detail: { head: 'h1', talk: 1, assignee: 'another' } }], stalled: 0, hidden: 0 }) as never });
+    r.driver.start();
+    await r.driver.tick();
+    await r.driver.tick();
+    expect(fills).toBe(1);
+    r.clock.fire(61_000);
+    await r.driver.tick();
+    expect(fills).toBe(2);
+  });
+});
+
 describe('a park that survives a restart', () => {
   const empty = { v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows: [], stalled: 0, hidden: 0 } as never;
   // @req FR:reactor/sweep-driver/park.persist

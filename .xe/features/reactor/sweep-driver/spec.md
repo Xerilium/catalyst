@@ -303,7 +303,7 @@ Project Maintainer needs Auto-sweep to sweep the PRs that need AI action on a sc
     | --- | --- |
     | Needs review > Not reviewed (`FR:reactor/queue/groups.review.pending`) | review |
     | Needs Autopilot > Approved by others, Needs attention, Pending review, Draft (`FR:reactor/queue/groups.autopilot`) | sweep, only when it changed after Reactor first saw it (`FR:auto.changed.first`) |
-    | Autopilot > Awaiting next sweep (`FR:reactor/queue/groups.sweep.pending`) | sweep |
+    | Autopilot > Nothing new (`FR:reactor/queue/groups.sweep.pending`) | sweep, the moment the PR changes |
 
     The owner's drafts get a sweep; a draft of another person gets an action only when the owner asks for it. A PR in a session gets none. The command of each action follows the repo (`FR:reactor/actions/dispatch.command.catalyst`)
   - **FR:auto.replied** (P1): Host MUST map a Pending changes PR with `detail.authorReplied` to a review action in Queued for AI, and MUST answer `escalate` with the reason for one the AI stopped trying or handled with no answer
@@ -327,7 +327,7 @@ Project Maintainer needs Auto-sweep to sweep the PRs that need AI action on a sc
     - **FR:park.persist** (P0): Driver MUST save each parked PR in its state file and keep it parked across a restart, so a failing action is not tried again at each start
     - **FR:queue.one** (P1): Driver MUST derive Queued for AI from the one worklist: its rows, the nav and flyout totals, and the subgroup counts MUST equal the running and waiting items, a PR the next look will act on is no item, and a rebuild of the queue MUST keep the marks of handled work so it adds none
     - **FR:auto.resolve.pass** (P1): Driver MUST run one targeted AI pass on an owner-blocked PR whose last run changed nothing, with the exact blocker text and the rule to decide and fix by itself; a second pass with the same blocker fingerprint MUST NOT run; and code MUST author no question, so a decision exists only when that pass returns a REACTOR-QUESTION
-    - **FR:auto.idle.never** (P1): A PR the sweep acts on MUST be queued, or have a named cause that ends on evidence: the queue rule and the explanation of a PR MUST agree (a PR with a blocker only its owner side can clear always has work), and the worklist MUST fill from the board each minute while a session is free, so no PR rests until the next timed look
+    - **FR:auto.idle.never** (P1): A PR the sweep acts on MUST be queued, or have a named cause that ends on evidence: the queue rule and the explanation of a PR MUST agree (a PR with a blocker only its owner side can clear always has work), and the worklist MUST fill from the board each minute while a session is free and no work that can start waits (a parked or held item is no such work), so no PR rests until the next timed look
     - **FR:run.allow.default** (P1): Every run of a PR MUST use any command and any file of its own folder with no prompt, under the one shell policy (the deny list and the guard hook, shared with the chat), so `gh api`, compound commands, and `npx catalyst` run
     - **FR:run.bypass.owner** (P0): A run MUST skip the permission prompt only on a PR the signed-in owner wrote in the repo itself; a run on any other PR MUST keep the allow list
     - **FR:run.prompt.noask** (P1): Every run prompt MUST tell the AI never to ask the owner to grant a permission, to use an allowed way when a step is denied, and else to end once with the exact denied command
