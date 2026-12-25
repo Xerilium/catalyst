@@ -191,3 +191,17 @@ describe('the owner reviewed another person\'s PR', () => {
     expect(ok.reason).not.toMatch(/You reviewed it/);
   });
 });
+
+describe('reasons that match the group', () => {
+  // @req FR:reactor/queue/rows.waiting.reason
+  it('names the author on another person\'s draft, never a decision of the owner', () => {
+    const row = buildQueue([pr({ author: 'stranger', draft: true, requested: ['owner'] })], ctx()).rows[0]!;
+    expect(row.group).toBe('waiting-draft');
+    expect(row.reason).toBe('Waiting on stranger.');
+  });
+  // @req FR:reactor/queue/rows.autopilot.reason
+  it('does not call an Autopilot draft reviewed when no AI review covers the head', () => {
+    const row = buildQueue([pr({ labels: [AP], draft: true, reviews: [] })], ctx()).rows[0]!;
+    expect(row.reason).toBe('No open threads.');
+  });
+});

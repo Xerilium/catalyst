@@ -290,7 +290,7 @@
       "collection": "Core",
       "autopilotAvailable": true,
       "labelActions": [],
-      "reason": "AI review clean. No open threads.",
+      "reason": "No open threads.",
       "minutes": 1,
       "detail": {
         "type": "other",
