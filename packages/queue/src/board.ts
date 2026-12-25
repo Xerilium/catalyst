@@ -2,7 +2,7 @@
  * Board rules: scope, group, detail, and group order of each PR. Pure; no I/O.
  */
 import { FLAG_KINDS, GROUP_ORDER, flagOfLabel, isNeedsMe, type Action, type FlagKind, type LabelActionKind, type GroupId, type HiddenWhy, type PrAction, type PrReport, type QueueFacts, type RowBlockers, type RowDetail, type RowType, type SavedActions } from './schema';
-import { cardOf } from './card';
+import { cardOf, isBare } from './card';
 import { cleanText } from './clean';
 import { parseComment, severityLine, type Severity } from './marker';
 import { approvedByMe, autopilotIn, awaitsLive, ciOf, firstIndex, isAutopilot, handedTo, owned, same, stateOf, withOther, type RuleCtx } from './rules';
@@ -388,8 +388,8 @@ const pointsElsewhere = (t: string): boolean => {
 export function rawAskOf(pr: QueueFacts, ctx: RuleCtx, group: GroupId): string | undefined {
   const r = reportOf(pr, ctx);
   if (r?.answered) return undefined;
-  const t = (r?.ask ?? (group === 'decision' ? stateOf(pr, ctx).blocker : undefined))?.trim();
-  return t && !pointsElsewhere(t) ? t : undefined;
+  const t = (r?.ask && !isBare(r.ask) ? r.ask : group === 'decision' ? stateOf(pr, ctx).blocker : undefined)?.trim();
+  return t && !isBare(t) && !pointsElsewhere(t) ? t : undefined;
 }
 const some = <T extends object>(o: T): Partial<T> => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && !(Array.isArray(v) && !v.length))) as Partial<T>;
 
@@ -436,7 +436,7 @@ export function detailOf(pr: QueueFacts, ctx: RuleCtx, group: GroupId, s: SavedF
   const proposal = full(r?.proposal);
   // An ask longer than a tag is a proposal, when the row has none. @req FR:reactor/queue/overlay.ask
   const longAsk = !!rawAsk && rawAsk.split(/\s+/).length > 3;
-  const tag = r?.tag ?? ctx.tags?.get(key) ?? (group === 'decision' ? 'Decide' : undefined);
+  const tag = [r?.tag, ctx.tags?.get(key)].find((x) => x && !isBare(x)) ?? (group === 'decision' ? 'Decide' : undefined);
   const session = sessionOf(ctx.reports?.get(pr.url.toLowerCase()));
   const blocker = group === 'review' || group === 'changes' ? cut(r?.blocker ?? (st.blocker || undefined), 19) : undefined;
   return {

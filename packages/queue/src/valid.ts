@@ -5,6 +5,7 @@
  * @req FR:reactor/decisions/structured.actions.noeffect
  */
 import { cleanText } from './clean';
+import { isBare } from './card';
 import type { ActionKind, GroupId, QueueRow } from './schema';
 
 /** The actions that apply to this PR; Snooze always does. */
@@ -28,7 +29,8 @@ const PHRASE: Partial<Record<GroupId, string>> = {
   decision: 'Answer the question', 'live-active': 'Test it live', live: 'Test it live', 'autopilot-approved': 'Merge or hold it', 'autopilot-attention': 'Handle what blocks it', autopilot: 'Add Autopilot', 'autopilot-draft': 'Take it out of draft and add Autopilot',
 };
 /** One plain phrase of what to do with the PR; never empty. */
-export const doNextOf = (r: QueueRow): string => r.detail?.verdict?.split(/[.\n]/)[0]?.trim() || PHRASE[r.group as GroupId] || 'Open it and decide';
+// A bare verdict word is never the phrase. @req FR:reactor/decisions/quality.card
+export const doNextOf = (r: QueueRow): string => [r.detail?.verdict?.split(/[.\n]/)[0]?.trim()].find((x) => x && !isBare(x)) || PHRASE[r.group as GroupId] || 'Open it and decide';
 
 /**
  * The task of the one targeted pass on a PR that a run left as it was: the exact blockers, and the rule to decide and fix by itself.

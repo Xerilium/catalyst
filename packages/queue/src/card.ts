@@ -47,7 +47,7 @@ export function cardOf(title: string, d: RowDetail, ref: string): DecisionCard |
   const subject = !isBare(d.subject) ? d.subject! : !isBare(title) ? title : ref;
   const cause = [...f.cause, ...(reasoning ? [reasoning.replace(/\s+/g, ' ').trim()] : [])].join('; ');
   const sum = d.question?.summary;
-  const asked = sum && !isBare(sum) && /\?\s*$/.test(sum.trim()) ? sum.trim() : undefined;
+  const asked = [sum, d.proposal].find((x) => x && !isBare(x) && /\?\s*$/.test(x.trim()))?.trim();
   const question = asked ?? `What should happen with ${subject}${f.short.length ? `, with ${f.short.join(', ')}` : ''}?`;
   const actions = [...new Set([...f.actions, 'Open the PR', 'Run Assist on it'])].slice(0, 3);
   return { title: subject, question, cause, actions };

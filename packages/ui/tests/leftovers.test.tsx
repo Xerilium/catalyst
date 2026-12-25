@@ -327,7 +327,7 @@ describe('the guide text of Not reviewed and Waiting for changes', () => {
   /** @req FR:reactor/board-page/guide.source */
   it('says Not reviewed waits for a slot and Waiting for changes also holds a published review', async () => {
     const { groupDesc } = await import('../src/strings');
-    expect(groupDesc('unreviewed')).toBe('No AI review yet. It waits for a free slot.');
+    expect(groupDesc('unreviewed')).toBe('No AI review yet, or the review gave no reason.');
     expect(groupDesc('changes')).toMatch(/published a review/);
   });
 });

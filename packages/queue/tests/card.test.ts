@@ -54,7 +54,7 @@ describe('no bare word on the board', () => {
     ];
     expect(rows.length).toBeGreaterThan(3);
     for (const r of rows) {
-      const lines = [r.title, r.reason, r.detail?.subject, r.detail?.card?.title, r.detail?.card?.question, r.detail?.card?.cause, ...(r.detail?.card?.actions ?? [])].filter((x): x is string => !!x);
+      const lines = [r.title, r.reason, r.detail?.subject, r.detail?.ask, r.detail?.card?.title, r.detail?.card?.question, r.detail?.card?.cause, ...(r.detail?.card?.actions ?? [])].filter((x): x is string => !!x);
       for (const l of lines) expect(BARE_WORDS.test(l.trim()), `${r.repo}#${r.number}: ${l}`).toBe(false);
     }
   });
@@ -63,5 +63,22 @@ describe('no bare word on the board', () => {
 describe('stock lines', () => {
   it('are no reasoning: a review that only says it needs a decision has no card', () => {
     expect(cardOf('Add export', { subject: 'Add export', why: 'The AI review needs your decision.' } as never, 'o/r#1')).toBeUndefined();
+  });
+});
+
+describe('bare tag and ask', () => {
+  it('fall back to the default tag and no ask, never the bare word', () => {
+    const p = pr({ author: 'owner', threads: [thread] } as never);
+    const d = buildQueue([p], reportFor(p)).rows[0]!.detail!;
+    expect(d.tag).toBe('Decide');
+    expect(d.ask).toBeUndefined();
+  });
+});
+
+describe('the next step phrase', () => {
+  it('is never the bare verdict', async () => {
+    const { doNextOf } = await import('../src/valid');
+    expect(doNextOf({ group: 'decision', detail: { verdict: 'escalate' } } as never)).not.toMatch(/^escalate/i);
+    expect(doNextOf({ group: 'decision', detail: { verdict: 'Safe to approve. More.' } } as never)).toBe('Safe to approve');
   });
 });

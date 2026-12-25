@@ -941,7 +941,7 @@ export const EN = {
   gdesc_publish: 'The AI wrote a review and left it as a draft. Publish it.',
   gdesc_approval: 'The AI recommends that you approve this PR. Review it, then approve.',
   gdesc_review: 'The AI recommends that you request changes to this PR. Review its findings.',
-  gdesc_unreviewed: 'No AI review yet. It waits for a free slot.',
+  gdesc_unreviewed: 'No AI review yet, or the review gave no reason.',
   gdesc_decision: 'The AI cannot decide, or you asked to answer first; you decide.',
   gdesc_live: 'A live test waits for a free server or cannot start; see the row.',
   'gdesc_live-active': 'Reactor runs a dev server for this PR; you test it.',
