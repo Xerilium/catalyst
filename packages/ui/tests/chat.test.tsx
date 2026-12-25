@@ -1250,10 +1250,9 @@ describe('an empty message between tool calls', () => {
 describe('presence marks', () => {
   it('draws the header badge with a ring and a pulse on the badge only, and the tab dot in the brand color, never red', () => {
     expect(css).toMatch(/\.rx-hdav \.rx-avb \{[^}]*width: 12px[^}]*border-width: 2px/);
-    expect(css).toMatch(/\.rx-avb\[data-presence='working'\] \{ animation: rx-pulsebadge/);
+    expect(css).toMatch(/\.rx-pd\[data-state='working'\] \{ animation: rx-pulsebadge/);
     expect(css).not.toMatch(/::after \{ animation: rx-arc/);
-    expect(css).toMatch(/\.rx-pdot\[data-state='working'\] \{ background: var\(--gen-color-brand-50\)/);
-    expect(css).not.toMatch(/\.rx-pdot[^{]*\{[^}]*(danger|red|error)/);
+    expect(css).toMatch(/\.rx-pd\[data-state='working'\] \{ background: var\(--gen-color-brand-50\)/);
     expect(css).toMatch(/\.rx-segpres \{[^}]*margin-inline-end: 6px/);
     expect(css).not.toMatch(/\.rx-ask \{/);
   });
@@ -1278,5 +1277,63 @@ describe('a long group label', () => {
 describe('a message in the feed', () => {
   it('does not shrink, so an open step group never draws over the next message', () => {
     expect(css).toMatch(/\.rx-chatmsg \{ flex-shrink: 0; \}/);
+  });
+});
+
+// @req FR:reactor/chat/presence.map
+describe('the shared presence map', () => {
+  const src = (f: string) => readFileSync(`src/${f}`, 'utf8');
+  it('has one color for each state, with no red, and every surface draws the shared dot', () => {
+    const rules = css.split('\n').filter((l) => /^\.rx-pd\[data-state=/.test(l)).join('\n');
+    expect(rules).toMatch(/available'\] \{ background: var\(--gen-color-status-success-fg\)/);
+    expect(rules).toMatch(/working'\] \{ background: var\(--gen-color-brand-50\)/);
+    expect(rules).toMatch(/waiting'\] \{ background: var\(--gen-color-status-warning-fg\)/);
+    expect(rules).not.toMatch(/danger|red|error|critical/);
+    // No other rule colors a presence state.
+    expect(css).not.toMatch(/\[data-presence=['"](working|available|waiting)['"]\][^{]*\{[^}]*(background|color):/);
+    expect(css).not.toMatch(/\.rx-(pdot|presdot|presflux)/);
+    for (const f of ['AgentPresence.tsx', 'chatParts.tsx', 'chatBits.tsx', 'agentsUi.tsx', 'paneDock.tsx']) {
+      expect(src(f), f).toMatch(/PresenceDot/);
+      expect(src(f), f).not.toMatch(/PresenceBadge|status: BADGE|'busy'/);
+    }
+    expect(src('ChatPanel.tsx')).toMatch(/presenceShown\(view\.presence, !!view\.ask\)/);
+  });
+});
+
+// @req FR:reactor/chat/presence.map
+describe('the header presence while the agent asks', () => {
+  it('shows Waiting for you in the attention color state, and goes back when the ask closes', async () => {
+    rig(base({ state: 'turn', presence: 'working', ask: { id: 'q9', questions: [{ question: 'Which one?', options: [{ label: 'A' }, { label: 'B' }] }] } } as never));
+    const icon = await screen.findByTestId('presence-icon');
+    expect(icon).toHaveAttribute('data-presence', 'waiting');
+    expect(icon).toHaveAccessibleName(/Waiting for you/);
+  });
+});
+
+// @req FR:reactor/chat/read.empty.none
+describe('a notice with an action', () => {
+  it('wraps the action and never cuts its label', () => {
+    expect(css).toMatch(/\.rx-sysrow \{ flex-wrap: wrap/);
+    expect(css).toMatch(/\.rx-sysrow \.fui-Button \{ flex: none; min-width: max-content/);
+  });
+});
+
+// @req FR:reactor/chat/read.copy
+describe('copy message', () => {
+  it('copies the text of a finished agent message from its Copy message button', async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn(async () => undefined);
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+    rig(base({ messages: [{ id: 'a', role: 'agent', text: 'Use **the cache**.' }] }));
+    const feed = await feedOf();
+    await user.click(within(feed).getByRole('button', { name: 'Copy message' }));
+    expect(writeText).toHaveBeenCalledWith('Use **the cache**.');
+    expect(await within(feed).findByRole('button', { name: 'Copied' })).toBeInTheDocument();
+    vi.unstubAllGlobals();
+  });
+  it('shows no Copy message on a message that still streams', async () => {
+    rig(base({ messages: [{ id: 'a', role: 'agent', text: 'Thinking out', streaming: true }] }));
+    const feed = await feedOf();
+    expect(within(feed).queryByRole('button', { name: 'Copy message' })).toBeNull();
   });
 });

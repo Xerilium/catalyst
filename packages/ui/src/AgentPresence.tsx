@@ -8,6 +8,7 @@ import { S, t } from './strings';
 import { PresenceIcon } from './chatBits';
 import { Card, CardHeader, Persona, Popover, PopoverSurface, PopoverTrigger } from './genesis';
 import { Avatar } from './chatParts';
+import { PresenceDot } from './presence';
 import type { ChatSender } from './chat';
 import { repoName } from './board';
 
@@ -70,9 +71,6 @@ export function useReplyNote(host: ChatHost | undefined, repo: string, prNumber:
   return { note, dismiss: () => { if (note) seen.current.add(note.id); setNote(undefined); } };
 }
 
-/** The Fluent presence status of a chip state. */
-const BADGE: Record<ChatPresence | 'waiting', 'busy' | 'available' | 'offline' | 'away'> = { working: 'busy', available: 'available', offline: 'offline', waiting: 'away' };
-
 /**
  * The agent of a PR as a coworker, the way Teams and Slack show a person: a Fluent Persona with its presence badge, a name, and a status line. The name is the one of the chat header.
  * A card with the details opens on hover. The whole chip opens the chat. Every place that shows the agent of a PR uses this one chip.
@@ -86,7 +84,7 @@ export function AgentChip({ name, state, waiting, onOpen, from = 'catalyst' }: {
     <Popover openOnHover openOnContext={false} mouseLeaveDelay={150} positioning="below-end" withArrow>
       <PopoverTrigger disableButtonEnhancement>
         <button type="button" className="rx-agentchip" data-state={shown} aria-label={t('chatAgentChip', { name, state: status })} onClick={onOpen}>
-          <Persona name={name} secondaryText={status} presence={{ status: BADGE[shown] }} avatar={{ initials: null, icon: <Avatar from={from} size={24} />, color: 'neutral' }} size="small" />
+          <Persona name={name} secondaryText={<span className="rx-chipstatus"><PresenceDot state={shown} />{status}</span>} avatar={{ initials: null, icon: <Avatar from={from} size={24} />, color: 'neutral' }} size="small" />
         </button>
       </PopoverTrigger>
       <PopoverSurface role="dialog" aria-label={name} className="rx-agcard">
@@ -102,7 +100,7 @@ export function AgentChip({ name, state, waiting, onOpen, from = 'catalyst' }: {
  */
 export function ChatTabPresence({ state, waiting }: { state: ChatPresence; waiting: boolean }) {
   const shown = waiting ? 'waiting' : state;
-  return <span className="rx-segpres" data-testid="chat-presence" data-state={shown}><span className="rx-pdot" data-state={shown} aria-hidden /></span>;
+  return <span className="rx-segpres" data-testid="chat-presence" data-state={shown}><PresenceDot state={shown} /></span>;
 }
 
 /** The agent of a PR for a card or a header: the chip, once the host knows the state. @req FR:reactor/chat/presence.show */

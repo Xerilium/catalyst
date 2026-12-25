@@ -8,6 +8,7 @@
  * @req FR:reactor/chat/read.look
  */
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { presenceShown } from './presence';
 import { createPortal } from 'react-dom';
 import { Tooltip, PanelLeft24Regular, Add16Regular, ArrowDown12Regular, ArrowUp16Regular, Bot16Regular, Button, Chat16Regular, ChevronRight16Regular, Delete16Regular, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Dismiss16Regular, Dismiss24Regular, ErrorCircle16Regular, LockClosed16Regular, Menu, MenuDivider, MenuItem, MenuItemRadio, MenuList, MenuPopover, MenuTrigger, MoreHorizontal24Regular, Open24Regular, Stop16Filled } from './genesis';
 import { roleLabel } from './agentsUi';
@@ -19,7 +20,7 @@ import { ToriLive } from './toriLive';
 import { AskCard } from './askCard';
 import { StatusIcon } from './statusIcon';
 import { ChatFail, type ChatHost, type ChatMessage, type ChatNext, type ChatSender, type ChatView } from './chat';
-import { JumpToLatest, ToolRow, groupLabel, refName, Avatar, cardName, commandOf, ICONS, kindOf, stepLabel, verbOf } from './chatParts';
+import { JumpToLatest, ToolRow, groupLabel, refName, Avatar, cardName, commandOf, ICONS, kindOf, stepLabel, verbOf, CopyMessage } from './chatParts';
 import { Markdown } from './markdown';
 import { MARKS } from './senders';
 import { repoName } from './board';
@@ -358,7 +359,8 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
   const heading = here.target.kind === 'reactor' ? S.chatTori : t('chatTitle', { ref: refName(title) });
   const empty = !!view && rows.length === 0 && !signedOut;
   const offline = view?.presence === 'offline' && !turn;
-  const presenceLabel = view ? (view.presence === 'working' ? t('chatPresWorkingStep', { step: liveStep }) : view.presence === 'available' ? S.chatPresAvailable : S.chatPresOfflineNo) : '';
+  const shownPresence = view ? presenceShown(view.presence, !!view.ask) : 'available';
+  const presenceLabel = view ? (view.ask ? S.chatPresWaiting : view.presence === 'working' ? t('chatPresWorkingStep', { step: liveStep }) : view.presence === 'available' ? S.chatPresAvailable : S.chatPresOfflineNo) : '';
   const chips = tori ? [S.chatChipStuck, S.chatChipNeedMe, S.chatChipProblems] : other ? [S.chatChipAgentDoing, S.chatChipAgentBlocked] : [S.chatChipCi, S.chatChipReview, S.chatChipLeft];
   const placeholder = offline ? t('chatPhOffline', { name: agentName }) : busy ? S.chatPhBusy : t('chatPhDefault', { name: agentName });
 
@@ -428,6 +430,7 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
         <div className="rx-bubble">
           <div className="rx-fade" data-folded={long && !open_ ? '' : undefined}><Markdown text={txt} open={open} rich /></div>
           {long && <Button size="small" appearance="transparent" className="rx-chatmore" aria-label={open_ ? S.chatShowLess : S.chatShowMore} onClick={() => flip(r.id)}>{open_ ? S.chatShowLess : t('chatShowMoreN', { n: lineCount(m.text) - SHOWN })}</Button>}
+          {!m.streaming && m.text.trim() && <CopyMessage text={m.text} />}
         </div>
       </>
     );
@@ -437,7 +440,7 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
     <div className="rx-chathead" data-in={headerHost ? 'pane' : undefined}>
       {stack.length > 1 && <Button size="small" appearance="subtle" className="rx-tbb" icon={<ChevronRight16Regular style={{ transform: 'rotate(180deg)' }} />} aria-label={t('chatBackTo', { title: stack[stack.length - 2]!.title })} title={t('chatBackTo', { title: stack[stack.length - 2]!.title })} onClick={() => setStack((x) => x.slice(0, -1))} />}
       {/* The agent icon carries the presence badge, left of the name. @req FR:reactor/chat/head.presence */}
-      {view && <Tooltip relationship="label" content={presenceLabel} positioning="below" withArrow><span className="rx-hdav" data-testid="presence-icon" data-presence={view.presence} role="img" aria-label={t('chatPresAria', { state: presenceLabel })} tabIndex={0}><Avatar from={agent} size={28} presence={view.presence} /></span></Tooltip>}
+      {view && <Tooltip relationship="label" content={presenceLabel} positioning="below" withArrow><span className="rx-hdav" data-testid="presence-icon" data-presence={shownPresence} role="img" aria-label={t('chatPresAria', { state: presenceLabel })} tabIndex={0}><Avatar from={agent} size={28} presence={shownPresence} /></span></Tooltip>}
       <h2 className="rx-chattitle" title={presenceLabel || undefined}>{tori ? S.chatTori : other ? view!.title : alias && num !== undefined ? t('chatPrAgent', { repo: alias, n: num }) : t('chatTitle', { ref: refName(title) })}</h2>
       {view && <span className="rx-kindpill">{view.kind === 'reactor' ? S.chatKindReactor : view.kind === 'repo' ? S.chatKindRepo : view.kind === 'agent' ? S.chatKindAgent : S.chatKindPr}</span>}
       <span className="rx-chatfill" />

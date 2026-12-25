@@ -5,20 +5,29 @@
  * @req FR:reactor/chat/head.presence
  */
 import type { ReactNode } from 'react';
-import { ArrowDown12Regular, Button, ChevronRight16Regular } from './genesis';
+import { useState } from 'react';
+import { ArrowDown12Regular, Button, Checkmark16Regular, ChevronRight16Regular, Copy16Regular } from './genesis';
 import type { ChatMessage, ChatPresence, ChatSender } from './chat';
 import { MARKS, senderName } from './senders';
 import { S, t } from './strings';
 import { repoName } from './board';
 
+/** The Copy message button of a finished agent message; it shows on hover and focus. @req FR:reactor/chat/read.copy */
+export function CopyMessage({ text }: { text: string }) {
+  const [done, setDone] = useState(false);
+  const label = done ? S.chatCopied : S.chatCopyMsg;
+  return <Button size="small" appearance="subtle" className="rx-msgcopy" icon={done ? <Checkmark16Regular /> : <Copy16Regular />} aria-label={label} title={label} onClick={() => { void navigator.clipboard?.writeText(text); setDone(true); setTimeout(() => setDone(false), 1500); }} />;
+}
+
 /** The avatar tile of an agent: a squircle with its mark. Tori has the Reactor logo on the brand gradient. */
 import { ToriIcon } from './chatBits';
+import { PresenceDot, type PresenceState } from './presence';
 
-export function Avatar({ from, size = 24, presence }: { from: ChatSender; size?: 24 | 28 | 48; presence?: ChatPresence | undefined }) {
+export function Avatar({ from, size = 24, presence }: { from: ChatSender; size?: 24 | 28 | 48; presence?: PresenceState | undefined }) {
   return (
     <span className="rx-av" data-agent={from} data-size={size} data-testid="sender-icon" data-sender={from} aria-hidden>
       <span className="rx-avm">{from === 'reactor' ? <ToriIcon /> : MARKS[from]}</span>
-      {presence && <span className="rx-avb" data-presence={presence} data-testid="avatar-badge" />}
+      {presence && <PresenceDot state={presence} className="rx-avb" testId="avatar-badge" />}
     </span>
   );
 }

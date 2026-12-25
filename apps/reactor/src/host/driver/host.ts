@@ -382,7 +382,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
   const chat = createChat({
     sdk: mock ? mockSdk() : realSdk(),
     // The mock shell gives every PR a session with a history, so its chat opens as a real one would. PR 1 is a cloud run (Offline) and PR 2 has no session (empty history), to see those states.
-    get driver() { return mock ? { ...driver.chat, lastSession: (k: string) => { const s = driver.chat.lastSession(k); if (s.sessionId) return s; if (/#1$/.test(k)) return { cloudOnly: true }; if (/#2$/.test(k)) return {}; mkdirSync(reactorPath('mock'), { recursive: true }); return { ...s, sessionId: MOCK_PR_SESSION, cwd: reactorPath('mock') }; } } as typeof driver.chat : driver.chat; },
+    get driver() { return mock ? { ...driver.chat, lastSession: (k: string) => { const s = driver.chat.lastSession(k); if (/#1$/.test(k)) return { cloudOnly: true }; if (/#2$/.test(k)) return {}; mkdirSync(reactorPath('mock'), { recursive: true }); return { ...s, sessionId: MOCK_PR_SESSION, cwd: reactorPath('mock') }; } } as typeof driver.chat : driver.chat; },
     folder: {
       root: () => reactorPath('worktrees'),
       exists: (dir) => existsSync(dir),

@@ -33,7 +33,8 @@ describe('agent presence', () => {
     // The shared chat avatar shows the Catalyst mark, not initials.
     expect(chip.querySelector('[data-testid="sender-icon"][data-sender="catalyst"]')).not.toBeNull();
     expect(chip.textContent).not.toContain('FA');
-    expect(chip.querySelector('.fui-PresenceBadge')).not.toBeNull();
+    expect(chip.querySelector('.rx-pd[data-state="working"]')).not.toBeNull();
+    expect(chip.querySelector('.fui-PresenceBadge')).toBeNull();
     expect(chip).toHaveTextContent('app 7 agent');
     expect(chip).toHaveTextContent('Working…');
     expect(screen.queryByText('Open chat')).toBeNull();

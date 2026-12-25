@@ -41,14 +41,10 @@
 .rx-av[data-size='24'] .rx-avb { display: none; }
 .rx-hdav { display: inline-flex; flex: none; border-radius: 9px; }
 .rx-hdav:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: 2px; }
-.rx-avb[data-presence='available'] { background: var(--gen-color-status-success-fg); }
-.rx-avb[data-presence='working'] { background: var(--gen-color-brand-50); }
-.rx-avb[data-presence='offline'] { background: var(--gen-color-surface-1); box-shadow: inset 0 0 0 2px var(--rx-tert); border-color: var(--gen-color-surface-1); }
 /* The header icon: a clear badge at its corner with a ring in the header color, never cut off; a working agent pulses the badge only. @req FR:reactor/chat/head.icon */
 .rx-hdav .rx-avb { width: 12px; height: 12px; inset-block-end: -4px; inset-inline-end: -4px; border-width: 2px; border-color: var(--gen-color-surface-1); }
 .rx-hdav { position: relative; overflow: visible; }
 @keyframes rx-pulsebadge { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
-@media (prefers-reduced-motion: no-preference) { .rx-avb[data-presence='working'] { animation: rx-pulsebadge 1.6s ease-in-out infinite; } }
 @keyframes rx-arc { to { transform: rotate(360deg); } }
 
 /* The feed: no box, the page behind it. */
@@ -188,10 +184,6 @@
 
 /* Presence on a card, and the inline talk button. */
 .rx-pres { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; line-height: 16px; color: var(--gen-color-text-secondary); }
-.rx-presdot { width: 8px; height: 8px; box-sizing: border-box; border-radius: 50%; background: var(--gen-color-text-secondary); }
-.rx-pres[data-state='available'] .rx-presdot { background: var(--gen-color-status-success-fg); }
-.rx-pres[data-state='working'] .rx-presdot { background: var(--gen-color-brand-50); }
-.rx-pres[data-state='offline'] .rx-presdot { background: transparent; box-shadow: inset 0 0 0 2px var(--gen-color-text-secondary); }
 .rx-agentchip { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: var(--gen-space-s); min-height: 32px; padding: 2px var(--gen-space-s) 2px 2px; border-radius: var(--gen-radius-m); cursor: default; }
 .rx-agentchip:hover { background: var(--gen-color-surface-2); }
 .rx-agentchip:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: 1px; }
@@ -207,8 +199,9 @@
   .rx-chatmsg[data-look='me'] { border: 1px solid CanvasText; }
   .rx-cardbox { border: 1px solid GrayText; }
   .rx-av { border: 1px solid CanvasText; }
-  .rx-avb[data-presence='working'] { background: Highlight; }
-  .rx-avb[data-presence='available'] { background: CanvasText; }
+  .rx-pd[data-state='working'] { background: Highlight; }
+  .rx-pd[data-state='available'] { background: CanvasText; }
+  .rx-pd[data-state='waiting'] { background: Mark; }
   .rx-chatmsg:focus-visible { outline-color: Highlight; }
   .rx-thinklabel { color: CanvasText; -webkit-text-fill-color: CanvasText; animation: none; }
   .rx-chatmsg[data-streaming] .rx-md > :last-child::after { background: Highlight; }
@@ -224,12 +217,8 @@
 .rx-chatbody { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 .rx-chatbody .rx-chat { flex: 1 1 auto; }
 .rx-chattitle { padding-inline-start: 4px; }
-.rx-presicon { display: inline-flex; flex: none; width: 16px; height: 16px; color: var(--gen-color-text-secondary); border-radius: 50%; }
+.rx-presicon { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 16px; height: 16px; color: var(--gen-color-text-secondary); border-radius: 50%; }
 .rx-presicon:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: 2px; }
-.rx-presicon[data-presence='available'] { color: var(--gen-color-status-success-fg); }
-.rx-presicon[data-presence='working'] { color: var(--gen-color-brand-50); }
-.rx-presflux { transform-origin: 8px 8px; }
-@media (prefers-reduced-motion: no-preference) { .rx-presicon[data-presence='working'] .rx-presflux { animation: rx-arc 1.2s linear infinite; } }
 
 /* Each voice has its own container and color, so it is clear who said what. @req FR:reactor/chat/read.look */
 .rx-chat { --rx-lh: 1.58; --rx-agentbg: color-mix(in srgb, var(--gen-color-status-info-fg) 7%, var(--gen-color-surface-1)); --rx-agentln: color-mix(in srgb, var(--gen-color-status-info-fg) 24%, transparent); }
@@ -346,12 +335,6 @@ html[data-tori-docked] .rx-main > .rx-work { margin-inline-start: min(440px, 92v
 /* The presence badge on the Chat tab, and the note of a reply anchored to it. @req FR:reactor/chat/presence.toggle @req FR:reactor/chat/notify.reply */
 .rx-segpres { display: inline-flex; align-items: center; margin-inline-end: 6px; }
 /* The shared presence dot, with the colors of the avatar badge: working is the brand color, never red. @req FR:reactor/chat/presence.toggle */
-.rx-pdot { width: 8px; height: 8px; box-sizing: border-box; border-radius: 50%; background: var(--gen-color-text-secondary); }
-.rx-pdot[data-state='available'] { background: var(--gen-color-status-success-fg); }
-.rx-pdot[data-state='working'] { background: var(--gen-color-brand-50); }
-.rx-pdot[data-state='waiting'] { background: var(--gen-color-status-warning-fg); }
-.rx-pdot[data-state='offline'] { background: transparent; box-shadow: inset 0 0 0 1.5px var(--gen-color-text-secondary); }
-@media (prefers-reduced-motion: no-preference) { .rx-pdot[data-state='working'] { animation: rx-pulsebadge 1.6s ease-in-out infinite; } }
 .rx-replynote { padding: 0; max-width: 280px; }
 .rx-replybtn { all: unset; box-sizing: border-box; display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; cursor: pointer; width: 100%; font-size: 13px; line-height: 18px; }
 .rx-replybtn span { color: var(--gen-color-text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -367,3 +350,20 @@ html[data-tori-docked] .rx-main > .rx-work { margin-inline-start: min(440px, 92v
 .rx-stepgroup .rx-stepverb { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* A message never shrinks below its content: a step group has a min-height, so in the column of the feed it would shrink to it and an open group would draw over the next message. @req FR:reactor/chat/read.steps.group */
 .rx-chatmsg { flex-shrink: 0; }
+/* The one presence dot: its color comes from its state, on every surface. Red is never a presence color. @req FR:reactor/chat/presence.map */
+.rx-pd { display: inline-block; flex: none; width: 8px; height: 8px; box-sizing: border-box; border-radius: 50%; background: var(--gen-color-text-secondary); }
+.rx-pd[data-state='available'] { background: var(--gen-color-status-success-fg); }
+.rx-pd[data-state='working'] { background: var(--gen-color-brand-50); }
+.rx-pd[data-state='waiting'] { background: var(--gen-color-status-warning-fg); }
+.rx-pd[data-state='offline'] { background: transparent; box-shadow: inset 0 0 0 1.5px var(--gen-color-text-secondary); }
+.rx-avb[data-state='offline'] { background: var(--gen-color-surface-1); box-shadow: inset 0 0 0 2px var(--gen-color-text-secondary); }
+@media (prefers-reduced-motion: no-preference) { .rx-pd[data-state='working'] { animation: rx-pulsebadge 1.6s ease-in-out infinite; } }
+.rx-chipstatus { display: inline-flex; align-items: center; gap: 6px; }
+.rx-replydot { vertical-align: middle; }
+/* A notice with an action wraps the action under the text, and its label is never cut. @req FR:reactor/chat/read.empty.none */
+.rx-sysrow { flex-wrap: wrap; justify-content: center; }
+.rx-sysrow .fui-Button { flex: none; min-width: max-content; }
+/* The copy button sits at the top end of the bubble and shows on hover or focus. @req FR:reactor/chat/read.copy */
+.rx-bubble { position: relative; }
+.rx-msgcopy { position: absolute; inset-block-start: 4px; inset-inline-end: 4px; opacity: 0; min-width: 0; }
+.rx-bubble:hover .rx-msgcopy, .rx-msgcopy:focus-visible, .rx-chatmsg:focus-within .rx-msgcopy { opacity: 1; }

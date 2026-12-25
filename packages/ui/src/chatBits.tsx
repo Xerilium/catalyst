@@ -5,6 +5,7 @@
  */
 import { Button, ChatMultiple16Regular, Menu, MenuDivider, MenuItem, MenuItemRadio, MenuList, MenuPopover, MenuTrigger, Tooltip, ChevronDown16Regular } from './genesis';
 import { ReactorMark } from './mark';
+import { PresenceDot } from './presence';
 import { repoName } from './board';
 import type { AgentInfo } from './agents';
 import { roleLabel } from './agentsUi';
@@ -25,12 +26,7 @@ export function PresenceIcon({ state, step }: { state: ChatPresence; step?: stri
   return (
     <Tooltip relationship="label" content={label} positioning="below" withArrow>
       <span className="rx-presicon" data-presence={state} data-testid="presence-icon" role="img" aria-label={t('chatPresAria', { state: label })} tabIndex={0}>
-        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden focusable="false">
-          {state === 'offline' ? <circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.6" /> : <>
-            <circle cx="8" cy="8" r="5.5" fill="currentColor" opacity={state === 'working' ? 0.28 : 1} />
-            {state === 'working' && <path className="rx-presflux" d="M8 2.5a5.5 5.5 0 0 1 5.5 5.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />}
-          </>}
-        </svg>
+        <PresenceDot state={state} />
       </span>
     </Tooltip>
   );
@@ -55,7 +51,7 @@ export function SessionSwitcher({ items, current, onPick, agents = [], onAgent, 
           {sorted.length === 0 && liveAgents.length === 0 && <MenuItem disabled>{S.chatSwitchNone}</MenuItem>}
           {sorted.map((x) => (
             <MenuItem key={x.key} className="rx-swit" disabled={x.key.toLowerCase() === current?.toLowerCase()} onClick={() => onPick(x.key)}
-              icon={<span className="rx-avb rx-swb" data-presence={x.presence} aria-hidden />}
+              icon={<PresenceDot state={x.presence} className="rx-avb rx-swb" />}
               secondaryContent={x.presence === 'working' ? S.chatSwitchWorking : S.chatSwitchIdle}>
               <span className="rx-swref">{repoName(x.repo)} #{x.number}</span> <span className="rx-swst">{x.status}</span>
             </MenuItem>
@@ -63,7 +59,7 @@ export function SessionSwitcher({ items, current, onPick, agents = [], onAgent, 
           {liveAgents.length > 0 && <MenuDivider />}
           {liveAgents.map((a) => (
             <MenuItem key={a.id} className="rx-swit" data-agent={a.id} disabled={a.id === currentAgent} onClick={() => onAgent?.(a.id)}
-              icon={<span className="rx-avb rx-swb" data-presence={a.presence ?? 'available'} aria-hidden />} secondaryContent={roleLabel(a.role, '')}>
+              icon={<PresenceDot state={a.presence ?? 'available'} className="rx-avb rx-swb" />} secondaryContent={roleLabel(a.role, '')}>
               <span className="rx-swref">{a.title}</span>{(a.unread ?? 0) > 0 && <span className="rx-swun" data-level={a.level ?? 'fyi'}> {a.unread}</span>}
             </MenuItem>
           ))}

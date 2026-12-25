@@ -4,6 +4,7 @@
  * @req FR:reactor/releases/attention.badge
  */
 import { createContext, useContext, useEffect, useState } from 'react';
+import { PresenceDot } from './presence';
 import { Button, ChatMultiple16Regular, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger } from './genesis';
 import type { AgentInfo } from './agents';
 import type { ChatHost } from './chat';
@@ -51,7 +52,7 @@ export function ChatWithAgent({ host, scope, onOpen, agents }: { host?: ChatHost
         <div className="rx-swask" role="presentation">{S.chatAgentPick}</div>
         <MenuList aria-label={S.chatAgentPick}>
           {live.map((a) => (
-            <MenuItem key={a.id} className="rx-swit" icon={<span className="rx-avb rx-swb" data-presence={a.presence ?? 'available'} aria-hidden />} secondaryContent={roleLabel(a.role, '')} onClick={() => onOpen(a.id)}>
+            <MenuItem key={a.id} className="rx-swit" icon={<PresenceDot state={a.presence ?? 'available'} className="rx-avb rx-swb" />} secondaryContent={roleLabel(a.role, '')} onClick={() => onOpen(a.id)}>
               <span className="rx-swref">{a.title}</span>
             </MenuItem>
           ))}

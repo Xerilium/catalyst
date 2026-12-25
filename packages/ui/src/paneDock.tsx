@@ -3,6 +3,7 @@
  * the page owns everything around it and tells the shell where the view goes.
  */
 import { useModalCover } from './modalCover';
+import { PresenceDot } from './presence';
 import { PrimaryToggle } from './toggles';
 import type { ChatHost } from './chat';
 import { ChatTabPresence, useReplyNote, usePresenceOf } from './AgentPresence';
@@ -392,7 +393,7 @@ function useChatTab(host: ChatHost | undefined, row: QueueRow | undefined, chatO
         <Popover open={!!note} onOpenChange={(_e, d) => { if (!d.open) dismiss(); }} positioning="below-end" withArrow>
           <PopoverTrigger disableButtonEnhancement>{button}</PopoverTrigger>
           <PopoverSurface role="dialog" aria-label={t('chatReplied', { name })} className="rx-replynote">
-            <button type="button" className="rx-replybtn" onClick={() => { dismiss(); open(); }}><b>{t('chatReplied', { name })}</b><span>{note?.text}</span></button>
+            <button type="button" className="rx-replybtn" onClick={() => { dismiss(); open(); }}><b><PresenceDot state="waiting" className="rx-replydot" /> {t('chatReplied', { name })}</b><span>{note?.text}</span></button>
           </PopoverSurface>
         </Popover>
       ),
