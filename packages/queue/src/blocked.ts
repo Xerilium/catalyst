@@ -38,3 +38,17 @@ export function nativeBlockers(list: unknown): BlockedBy[] {
   }
   return out;
 }
+
+/**
+ * The PRs that the report of a run names on its own line: `REACTOR-BLOCKED-BY: owner/repo#N, #M`. A line of this form is the whole contract; the prose of a report is never read.
+ * @req FR:reactor/sweep-driver/depends.ai
+ */
+export function reportBlockers(report: string | undefined, repo: string, self: number): BlockedBy[] {
+  const out: BlockedBy[] = [];
+  for (const line of (report ?? '').split(/\r?\n/)) {
+    const m = /^\s*REACTOR-BLOCKED-BY:\s*(.+)$/.exec(line);
+    if (!m) continue;
+    for (const b of bodyBlockers(`Depends on ${m[1]}`, repo, self)) out.push({ ...b, source: 'ai' });
+  }
+  return out;
+}

@@ -25,6 +25,7 @@ import type { Sampler } from './sampler';
 import { UNREADABLE } from './usage';
 import type { Proof, Verifier } from './verify';
 import { autoMs, type Scheduler } from './scheduler';
+import { reportBlockers } from '@xerilium/catalyst-queue/blocked';
 import { NoticeLog, OUTCOME } from './resolved';
 import { groupOfNotice, type NoticeGroup } from './notice-group';
 import { noticeRuleProblem, prNotice } from './notice-text';
@@ -123,6 +124,8 @@ export interface DriverDeps {
   followups?: Pick<import('../followups').Followups, 'pending' | 'tick' | 'started' | 'ended' | 'report'>;
   /** Resolves the review threads an agent answered. @req FR:reactor/sweep-driver/resolve.threads */
   resolver?: { tick(record: (e: HistoryEntry) => void): Promise<number> };
+  /** PR-to-PR dependencies: one pass per look, and the PRs that others wait on. @req FR:reactor/sweep-driver/depends */
+  dependents?: { tick(record: (e: HistoryEntry) => void): Promise<void>; unblocks(key: string): string[]; fromAi?(key: string, refs: { repo: string; number: number }[]): void };
   /** Removes the requests and comments that no longer apply, and answers them. @req FR:reactor/sweep-driver/clean.tick */
   clean?: () => Promise<Cleanup[]>;
   /** The status updates due now, as `update-status` work with the id `status:{key}`; `started` begins the cooldown of the PR. @req FR:reactor/sweep-driver/status.run */
@@ -785,7 +788,8 @@ export function createDriver(d: DriverDeps): Driver {
       if (clock.now() - Date.parse(w.at) > STARVE_MS) return 0;
       if (pins.has(w.key.toLowerCase())) return 1;
       const fl = rows.get(w.key.toLowerCase())?.detail?.flags ?? [];
-      return fl.includes('blocker') || fl.includes('priority') ? 2 : 3;
+      // A PR that others wait on goes with the blockers. @req FR:reactor/sweep-driver/depends.boost
+      return fl.includes('blocker') || fl.includes('priority') || d.dependents?.unblocks(w.key).length ? 2 : 3;
     };
     // A Publishing release goes first inside its tier; it never passes starved work, a pin, or a blocker of another release. @req FR:reactor/releases/publish.boost
     const publishing = new Set((d.publishing?.() ?? []).map((n) => n.toLowerCase()));
@@ -997,6 +1001,8 @@ export function createDriver(d: DriverDeps): Driver {
       record({ key: w.key, kind: 'check', action: 'update-status', what: out.skipped ? 'Status update skipped' : 'Status update', outcome: 'done', ...(out.skipped ? { items: [out.skipped] } : out.report ? { items: [out.report] } : {}) });
       return;
     }
+    // The PRs a report names on its own line wait on another PR. @req FR:reactor/sweep-driver/depends.ai
+    if (w.key.includes('#')) { const [rp = '', nn = ''] = w.key.split('#'); d.dependents?.fromAi?.(w.key, reportBlockers(out.report, rp, Number(nn))); }
     // The verdict of a review run, with the head the board showed when it ended. @req FR:reactor/sweep-driver/review.verdict.store
     if (w.kind === 'review') {
       const row = d.board?.()?.rows.find((r) => `${r.repo}#${r.number}`.toLowerCase() === w.key.toLowerCase());
@@ -1663,6 +1669,7 @@ export function createDriver(d: DriverDeps): Driver {
     d.followups?.tick();
     // The threads an agent answered are resolved by the host, a few at a time. @req FR:reactor/sweep-driver/resolve.threads
     void d.resolver?.tick(record).catch(() => undefined);
+    void d.dependents?.tick(record).catch(() => undefined);
     // A PR held for a draft review of the owner is told once, in the History. @req FR:reactor/sweep-driver/auto.draft
     const heldNow = new Set((d.board?.()?.rows ?? []).filter((r) => r.detail?.draftReview && kindOfRow(r)).map((r) => `${r.repo}#${r.number}`));
     for (const key of heldNow) if (!draftNoted.has(key)) { draftNoted.add(key); record({ key, kind: 'check', action: 'draft-review', what: 'Held: you have a draft review, so no AI action runs until you publish or delete it', outcome: 'done' }); }

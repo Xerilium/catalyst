@@ -70,7 +70,7 @@ export function buildQueueSnapshot(f: QueueFacts): QueueSnapshot {
       if (clock.now() - Date.parse(w.at) > STARVE_MS) return 'waited';
       if (pinSet.has(w.key.toLowerCase())) return 'pinned';
       const fl = boardRows.get(w.key.toLowerCase())?.detail?.flags ?? [];
-      if (fl.includes('blocker')) return 'blocker';
+      if (fl.includes('blocker') || d.dependents?.unblocks(w.key).length) return 'blocker';
     if (fl.includes('priority')) return 'priority';
     const ms = boardRows.get(w.key.toLowerCase())?.detail?.milestone?.name?.toLowerCase();
     return ms && (d.publishing?.() ?? []).some((n) => n.toLowerCase() === ms) ? 'publishing' : undefined;
@@ -81,7 +81,8 @@ export function buildQueueSnapshot(f: QueueFacts): QueueSnapshot {
     const global = blocked() ? 'another host runs the driver' : failing().length ? 'a required check fails' : holding() ? sys!.reason : draining ? 'the app waits to quit' : undefined;
     for (const w of all) {
       if (running.has(w.id)) continue;
-      const why = global ?? lastWhy.get(w.id) ?? (busy(w.key) ? 'a run on the PR' : failedAt.has(w.id) && clock.now() - failedAt.get(w.id)! < BACKOFF_MS ? 'waiting after a failed try' : 'starts at the next look');
+      const unb = d.dependents?.unblocks(w.key) ?? [];
+      const why = global ?? (unb.length ? `unblocks ${unb.map((k) => `PR ${k.slice(k.indexOf('#') + 1)}`).join(', ')}` : undefined) ?? lastWhy.get(w.id) ?? (busy(w.key) ? 'a run on the PR' : failedAt.has(w.id) && clock.now() - failedAt.get(w.id)! < BACKOFF_MS ? 'waiting after a failed try' : 'starts at the next look');
       const check = w.kind === 'update-status';
       // The subgroup is the action type: a review, or an update of any other kind. @req FR:reactor/sweep-driver/queued.subs
       const sub: QueuedSub = check ? 'checking' : w.kind === 'review' ? 'review' : boardRows.get(w.key.toLowerCase()) && mergeReady(boardRows.get(w.key.toLowerCase())!) ? 'merge' : 'update';

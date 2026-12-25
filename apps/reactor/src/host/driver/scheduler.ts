@@ -41,6 +41,8 @@ export function autoMs(values: Record<string, string>): number {
 }
 
 export interface SchedulerDeps {
+  /** The PR a PR waits on, named (`PR 57`), or undefined. @req FR:reactor/sweep-driver/depends */
+  waitsOn?: (key: string) => string | undefined;
   values: () => Record<string, string>;
   /** True while the owner or the breaker paused Auto-sweep. */
   paused: () => boolean;
@@ -209,6 +211,8 @@ export function createScheduler(d: SchedulerDeps): Scheduler {
         // A PR with no change since the run that handled it has nothing new, in every group. @req FR:reactor/sweep-driver/auto.handled
         // A PR with a draft review of the owner gets no action: a run could change the comments of the draft. @req FR:reactor/sweep-driver/auto.draft
         if (r.detail?.draftReview) { skipped.push({ key, reason: DRAFT_WHY }); continue; }
+        // A PR that waits on another PR gets no sweep until the blocker merges or closes. @req FR:reactor/sweep-driver/depends
+        if (d.waitsOn?.(key)) { skipped.push({ key, reason: `waiting on ${d.waitsOn(key)}` }); continue; }
         if (!fresh(key, r, w.group, boardAt)) { noChange++; continue; }
         seen.set(lc(key), activityOf(r) ?? ''); trim(seen, MAX_HANDLED);
         const m = marks.get(lc(key));
@@ -264,7 +268,7 @@ export function createScheduler(d: SchedulerDeps): Scheduler {
       if (status === 'gaveup') marks.set(lc(key), { ...m, parked: updatedOf(key) ?? '', parkedAt: d.now(), level: m.parked !== undefined ? (m.level ?? 0) + 1 : 0, ...(error ? { error } : {}) });
       else { delete m.parked; delete m.parkedAt; delete m.level; delete m.error; marks.set(lc(key), m); }
     },
-    reset(key, o) { if (key) { marks.delete(lc(key)); checked.delete(lc(key)); return; } marks.clear(); if (!o?.keepHandled) { handled.clear(); dirty = true; } checked.clear(); keep(); },
+    reset(key, o) { if (key) { marks.delete(lc(key)); checked.delete(lc(key)); if (!o?.keepHandled) { handled.delete(lc(key)); dirty = true; } return; } marks.clear(); if (!o?.keepHandled) { handled.clear(); dirty = true; } checked.clear(); keep(); },
     handled(key) { const prev = handled.get(lc(key)); const targeted = prev?.noop ? true : undefined; const nv = prev?.nv; const pre = seen.get(lc(key)); mark(lc(key), { end: d.now(), ran: true, ...(nv ? { nv } : {}), ...(pre ? { pre } : {}), ...(targeted ? { targeted } : {}) }); keep(); },
     observe() {
       const list = d.board();
@@ -280,6 +284,7 @@ export function createScheduler(d: SchedulerDeps): Scheduler {
       const k = lc(key);
       if (d.busy(key)) return 'a run on the PR';
       if (r.detail?.draftReview) return DRAFT_WHY;
+      if (d.waitsOn?.(key)) return `waiting on ${d.waitsOn(key)}`;
       if (items.has(k)) return 'in the worklist';
       const boardAt = Date.parse(d.board()?.at ?? '') || d.now();
       const m = handled.get(k);
@@ -306,6 +311,9 @@ export function createScheduler(d: SchedulerDeps): Scheduler {
       if (d.busy(key) || items.has(k)) return { place: merge ? 'merge' : 'queued', why: d.busy(key) ? 'a run on the PR' : 'in the worklist' };
       // A draft review of the owner holds the PR on the owner.
       if (r.detail?.draftReview) return { place: 'waiting', gate: 'your draft review' };
+      // A PR that waits on another PR is named by the PR. @req FR:reactor/sweep-driver/depends
+      const wo = d.waitsOn?.(key);
+      if (wo) return { place: 'waiting', gate: wo };
       const mark = marks.get(k);
       if (mark?.parked !== undefined && mark.parked === (r.detail?.updatedAt ?? '') && d.now() - (mark.parkedAt ?? 0) < parkWait(mark.level)) return { place: 'waiting', gate: 'a failed run, parked until the PR changes' };
       const boardAt = Date.parse(d.board()?.at ?? '') || d.now();

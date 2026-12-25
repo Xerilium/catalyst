@@ -81,6 +81,7 @@ import { installHook } from './guard';
 import { createVerifier, placeVerifier, verifyFile } from './verify';
 import { createCleaner, type PrState } from './cleanup';
 import { createScheduler } from './scheduler';
+import { createDependents } from './dependents';
 import { migrateAuto } from './migrate';
 import type { QueueList } from '@xerilium/catalyst-queue/schema';
 
@@ -318,7 +319,17 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
   const cloudOn = () => { const rows = board?.rows ?? []; return rows.length ? rows.every((r) => cloud.where(r.repo) === 'cloud') : runInOf(values()) === 'cloud'; };
   const placed = placeVerifier(verifier, cloudOn);
   // Auto-sweep keeps its own worklist: the driver starts each item with no request, so only the owner's actions show as queued. @req FR:reactor/sweep-driver/auto.worklist
+  // The PRs that wait on other PRs, read from GitHub and the PR body. @req FR:reactor/sweep-driver/depends
+  const dependents = createDependents({
+    facts: () => store.facts?.() ?? [],
+    native: async (repo, n) => (await writer()).blockedBy(repo, n),
+    open: async (repo, n) => (await writer()).isOpen(repo, n),
+    requeue: (key) => scheduler.reset?.(key),
+    now: clock.now,
+    log: (e, f) => write(e, f),
+  });
   const scheduler = createScheduler({
+    waitsOn: (key) => dependents.gateOf(key),
     values,
     paused: () => driver.paused(),
     board: () => board,
@@ -370,8 +381,8 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
   const gitOut = (cwd: string, args: string[]) => execTool('git', ['-C', cwd, ...args], { env: process.env, timeout: 20_000 }).then((r) => (r.code === 0 ? r.out.trim() : ''));
   const chat = createChat({
     sdk: mock ? mockSdk() : realSdk(),
-    // The mock shell gives every PR a session with a history, so its chat opens as a real one would.
-    get driver() { return mock ? { ...driver.chat, lastSession: (k: string) => { const s = driver.chat.lastSession(k); if (s.sessionId) return s; mkdirSync(reactorPath('mock'), { recursive: true }); return { ...s, sessionId: MOCK_PR_SESSION, cwd: reactorPath('mock') }; } } as typeof driver.chat : driver.chat; },
+    // The mock shell gives every PR a session with a history, so its chat opens as a real one would. PR 1 is a cloud run (Offline) and PR 2 has no session (empty history), to see those states.
+    get driver() { return mock ? { ...driver.chat, lastSession: (k: string) => { const s = driver.chat.lastSession(k); if (s.sessionId) return s; if (/#1$/.test(k)) return { cloudOnly: true }; if (/#2$/.test(k)) return {}; mkdirSync(reactorPath('mock'), { recursive: true }); return { ...s, sessionId: MOCK_PR_SESSION, cwd: reactorPath('mock') }; } } as typeof driver.chat : driver.chat; },
     folder: {
       root: () => reactorPath('worktrees'),
       exists: (dir) => existsSync(dir),
@@ -441,6 +452,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
   const driver = createDriver({
     briefs,
     followups,
+    dependents,
     resolver: createThreadResolver({
       facts: () => store.facts?.() ?? [],
       eligible: (pr) => !pr.draft && !!board && pr.author.toLowerCase() === board.user.toLowerCase() && pr.labels.some((l) => l.toLowerCase() === autopilotLabelOf(env, appDir).toLowerCase()),

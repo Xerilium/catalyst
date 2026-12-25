@@ -8,7 +8,7 @@ import { autoMs, COOLDOWN_MS, createScheduler } from '../src/host/driver/schedul
 const row = (n: number, group: QueueRow['group'] | 'sweep', updatedAt = '2026-12-17T09:00:00Z', act: { head?: string; talk?: number } = {}): QueueRow => ({ url: `https://github.com/o/r/pull/${n}`, repo: 'o/r', number: n, title: `PR ${n}`, action: 'sweep', reason: '', minutes: 0, collection: '', group: group as QueueRow['group'], detail: { subject: `PR ${n}`, updatedAt, ...act } });
 const list = (rows: QueueRow[], at = '2026-12-17T10:00:00Z'): QueueList => ({ v: 1, at, user: 'u', rows, stalled: 0, hidden: 0 });
 
-function rig(opts: { values?: Record<string, string>; rows?: QueueRow[]; file?: string; cls?: 'catalyst' | 'other' } = {}) {
+function rig(opts: { values?: Record<string, string>; rows?: QueueRow[]; file?: string; cls?: 'catalyst' | 'other'; waits?: Set<string> } = {}) {
   let t = Date.UTC(2026, 11, 17, 10);
   const values: Record<string, string> = { 'queue.agent.auto': 'true', ...(opts.values ?? {}) };
   let board = list(opts.rows ?? [row(1, 'sweep'), row(2, 'my-wip'), row(3, 'review')]);
@@ -20,6 +20,7 @@ function rig(opts: { values?: Record<string, string>; rows?: QueueRow[]; file?: 
   const s = createScheduler({
     onSweep: (e) => { sweeps.push(e.phase === 'start' ? 'start' : `finish ${e.result.changed}/${e.result.queued}/${e.result.errors}`); },
     values: () => values,
+    ...(opts.waits ? { waitsOn: (key: string) => (opts.waits!.has(key) ? 'PR 57' : undefined) } : {}),
     paused: () => paused,
     board: () => board,
     busy: (key) => open.has(key),
@@ -643,5 +644,18 @@ describe('owner feedback gets a sweep whatever the draft state or the Autopilot 
     const r = rig({ rows });
     await r.s.fill();
     expect(r.kinds().sort()).toEqual(['sweep:o/r#448', 'sweep:o/r#449']);
+  });
+});
+
+describe('A PR that waits on another PR', () => {
+  // @req FR:reactor/sweep-driver/depends
+  it('gets no sweep, is placed in Waiting with the named gate, and sweeps after reset once the blocker is gone', async () => {
+    const waits = new Set(['o/r#1']);
+    const r = rig({ rows: [row(1, 'sweep'), row(2, 'sweep')], waits });
+    expect(await r.s.fill()).toEqual(['o/r#2']);
+    expect(r.s.place!(r.setBoardRow(1))).toMatchObject({ place: 'waiting', gate: 'PR 57' });
+    waits.clear();
+    r.s.reset!('o/r#1');
+    expect(await r.s.fill()).toEqual(['o/r#1']);
   });
 });

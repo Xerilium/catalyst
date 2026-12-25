@@ -24,3 +24,14 @@ describe('the PRs a PR waits on', () => {
     expect(nativeBlockers({})).toEqual([]);
   });
 });
+
+// @req FR:reactor/sweep-driver/depends.ai
+describe('the report line', () => {
+  it('reads only the REACTOR-BLOCKED-BY line, never the prose', async () => {
+    const { reportBlockers } = await import('../src/blocked');
+    expect(reportBlockers('Held until PR 57 lands.\nREACTOR-BLOCKED-BY: o/x#57, #58\n', 'o/r', 32)).toEqual([
+      { repo: 'o/x', number: 57, source: 'ai' }, { repo: 'o/r', number: 58, source: 'ai' },
+    ]);
+    expect(reportBlockers('Held until PR 57 lands.', 'o/r', 32)).toEqual([]);
+  });
+});

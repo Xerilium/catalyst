@@ -46,6 +46,7 @@ export function targetedTask(r: QueueRow, label: string): string {
     'Blockers:', ...lines.map((l) => `- ${l}`),
     'Decide and fix each one yourself: edit the description or the diff, reply, resolve the threads, and ask for a new review. Use the specs and standards of the repo to choose.',
     'Ask the owner only when two valid directions exist and the repo cannot settle which. Then end with REACTOR-QUESTION and put the evidence in the question.',
+    'If a thread or a check waits on another PR to land, end the report with one line `REACTOR-BLOCKED-BY: owner/repo#N` for each such PR.',
     'Keep the report under 120 words.',
   ].join('\n');
 }

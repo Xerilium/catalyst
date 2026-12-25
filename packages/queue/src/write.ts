@@ -3,6 +3,7 @@
  * No other endpoint is reachable from here, and the token never leaves this module.
  */
 import { REPO_COMMANDS_KEY, otherCommand, parseRepoCommands } from './commands';
+import { nativeBlockers, type BlockedBy } from './blocked';
 import type { Fetch } from './github';
 import type { FlagKind } from './schema';
 
@@ -204,6 +205,19 @@ export class GitHubWriter {
       const c = (await this.call('GET', `/repos/${repo}/compare/${enc(sha)}...${enc(head)}`)).json as { status?: string };
       return c.status === 'ahead' || c.status === 'identical';
     } catch { return false; }
+  }
+
+  /**
+   * The PRs that a PR waits on, from the native dependency list of GitHub. A read only: Reactor never writes a dependency.
+   * @req FR:reactor/queue/rows.blocked-by
+   */
+  async blockedBy(repo: string, n: number): Promise<BlockedBy[]> {
+    try { return nativeBlockers((await this.call('GET', `/repos/${repo}/issues/${n}/dependencies/blocked_by`)).json); } catch { return []; }
+  }
+
+  /** Whether a PR is open; undefined when GitHub does not say. */
+  async isOpen(repo: string, n: number): Promise<boolean | undefined> {
+    try { const s = ((await this.call('GET', `/repos/${repo}/issues/${n}`)).json as { state?: string }).state; return s ? s === 'open' : undefined; } catch { return undefined; }
   }
 
   /** The login of the signed-in owner. */
