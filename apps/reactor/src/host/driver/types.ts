@@ -508,7 +508,7 @@ export interface Notice { id: string; at: string; /** Only an owner who must act
 /** The details of a notice, shown in a flyout so the text stays short. */
 export interface NoticeDetails { explain: string; /** The exact refused step, path, or command. */ step?: string; cause?: string; tried?: string; /** The PRs of a group. */ prs?: string[]; /** Offers the run log. */ runLog?: boolean; /** Choice buttons; each posts to `path`. */ choices?: { label: string; path: string }[] }
 /** A host route the page posts to, or a page step the page opens. @req FR:reactor/sweep-driver/block.notice.action */
-export type NoticeAction = { label: string; path: string; open?: never } | { label: string; open: 'auto-setup' | 'details' | 'storage' | 'focus-suggested' | 'suggested-list'; path?: never };
+export type NoticeAction = { label: string; path: string; open?: never } | { label: string; open: 'auto-setup' | 'details' | 'storage' | 'focus-suggested' | 'suggested-list' | 'focus-decisions'; path?: never };
 /**
  * What the details of a notice show: the notice, its PR, and the output of the command that failed.
  * @req FR:reactor/sweep-driver/status.details

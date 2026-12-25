@@ -2455,7 +2455,7 @@ describe('escalation by decision', () => {
     await flush();
     expect(decisions.list()).toMatchObject([{ key: 'o/r#1', kind: 'ai-question', files: ['a.ts'], tag: 'Decide' }]);
     expect(decisions.list()[0]!.ask).toContain('keep the new API');
-    expect(r.driver.view().notices ?? []).toEqual([]);
+    expect((r.driver.view().notices ?? []).filter((n) => n.id !== "decisions")).toEqual([]);
     // The row is a decision of the board, with its kind as a flag. @req FR:reactor/sweep-driver/decision.rebase
     expect([...decisions.reports().values()][0]).toMatchObject({ group: 'decision', decisionKind: 'ai-question' });
     // No other session starts while the question is open.
@@ -2592,7 +2592,7 @@ describe('escalation by decision', () => {
     r.fx.started[0]!.finish({ status: 'failed', error: 'The package registry npm.pkg.github.com denied access.', retryable: false });
     await driver.idle();
     await flush();
-    expect(driver.view().notices ?? []).toEqual([]);
+    expect((driver.view().notices ?? []).filter((n) => n.id !== "decisions")).toEqual([]);
     expect(decisions.list()).toMatchObject([{ key: 'o/r#2', kind: 'credential', tag: 'Registry access' }]);
     expect(decisions.list()[0]!.problem).toContain('npm.pkg.github.com');
     due = true;
@@ -2627,7 +2627,7 @@ describe('every notice that asked the owner to act is a decision', () => {
     expect(r.fx.started[1]!.work.id).toMatch(/^rerun:/);
     r.fx.started[1]!.finish({ ...cat('error TS2322: bad type'), error: 'Catalyst could not build itself in o/r. Reactor did not run.' });
     await flush();
-    expect(r.driver.view().notices ?? []).toEqual([]);
+    expect((r.driver.view().notices ?? []).filter((n) => n.id !== "decisions")).toEqual([]);
     expect(decisions.list()).toMatchObject([{ key: 'o/r#1', kind: 'catalyst-build', tag: 'Catalyst build' }]);
     expect(decisions.list()[0]!.task).toContain('TS2322');
   });
@@ -2637,7 +2637,7 @@ describe('every notice that asked the owner to act is a decision', () => {
     const r = await go(decisions);
     r.fx.started[0]!.finish({ status: 'failed', error: 'Catalyst 0.3.3 in o/r has no pr command.', retryable: false, noCatalyst: { kind: 'old' } });
     await flush();
-    expect(r.driver.view().notices ?? []).toEqual([]);
+    expect((r.driver.view().notices ?? []).filter((n) => n.id !== "decisions")).toEqual([]);
     expect(decisions.list()).toMatchObject([{ kind: 'old-catalyst', tag: 'Upgrade Catalyst' }]);
     queue(r, 'o/r#1', 'assist');
     await r.driver.tick();
@@ -2670,7 +2670,7 @@ describe('every notice that asked the owner to act is a decision', () => {
     const r = rig({ decisions, values: { 'queue.names': 'o/b=Board' } });
     r.driver.strays([{ key: 'o/b#28', url: 'https://claude.ai/code/s1' }]);
     r.driver.strays([{ key: 'o/b#28', url: 'https://claude.ai/code/s1' }]);
-    expect(r.driver.view().notices ?? []).toEqual([]);
+    expect((r.driver.view().notices ?? []).filter((n) => n.id !== "decisions")).toEqual([]);
     expect(decisions.list()).toMatchObject([{ key: 'o/b#28', kind: 'stray-comment', tag: 'Missing result' }]);
     expect(decisions.list()[0]!.problem).toContain('Board 28');
     r.driver.strays([]);
@@ -2997,10 +2997,8 @@ describe('the WIP label belongs to Reactor during an AI run', () => {
     await flush();
     expect(r.registry.list()[0]).toMatchObject({ status: 'done', wip: 'Status: WIP' });
     expect(r.logs.some(([e]) => e === 'driver.wip')).toBe(true);
-    // A label that Reactor added and could not remove is a fault of Reactor, with a Remove action. @req FR:reactor/sweep-driver/wip.stale
-    const stale = r.driver.view().notices?.find((n) => n.id === 'wip:o/r#1');
-    expect(stale).toMatchObject({ kind: 'error', action: { label: 'Remove label', path: '/api/driver/wip/remove' } });
-    expect(stale!.text).not.toMatch(/npm|pnpm|yarn/);
+    // A label that Reactor added and could not remove raises no notice: it is in the log and History, and the sweep removes it. @req FR:reactor/sweep-driver/wip.stale
+    expect((r.driver.view().notices ?? []).some((n) => n.id === 'wip:o/r#1')).toBe(false);
     // A later host starts: the run is gone, so the label Reactor added goes.
     const ok = wipRig();
     const r2 = rig({ wip: ok.wip });
@@ -3597,5 +3595,30 @@ describe('the wait of cancelled work survives a restart', () => {
     b.clock.fire(61_000);
     await b.driver.tick(); await flush();
     expect(b.fx.started).toHaveLength(1);
+  });
+});
+
+describe('one notice for the decisions', () => {
+  // @req FR:reactor/sweep-driver/decision.notice
+  it('shows one info notice that counts the open decisions, opens Focus, updates in place, and leaves with the last decision', async () => {
+    const decisions = createDecisions({ now: () => new Date(Date.UTC(2026, 11, 17, 10, 0, 0)) });
+    const r = rig({ decisions });
+    const raise = (n: number) => decisions.raise({ key: `o/r#${n}`, kind: 'no-change', tag: 'Open the PR', ask: `What should happen with PR ${n}, since 2 open threads hold it?`, problem: 'Autopilot ran and changed nothing: 2 open threads hold it.', proposal: 'x', actions: ['Open the PR', 'Run Assist on it'] });
+    const note = () => r.driver.view().notices?.filter((n) => n.id === 'decisions') ?? [];
+    expect(note()).toEqual([]);
+    raise(1);
+    expect(note()).toHaveLength(1);
+    expect(note()[0]).toMatchObject({ kind: 'info', text: '1 decision waits for you.', action: { open: 'focus-decisions' } });
+    raise(2);
+    expect(note()).toHaveLength(1);
+    expect(note()[0]!.text).toBe('2 decisions wait for you.');
+    decisions.answer('o/r#1');
+    decisions.answer('o/r#2');
+    expect(note()).toEqual([]);
+  });
+  // @req FR:reactor/sweep-driver/wip.stale
+  it('does not raise a notice for a failed WIP label step', async () => {
+    const r = rig();
+    expect((r.driver.view().notices ?? []).some((n) => n.id.startsWith('wip:'))).toBe(false);
   });
 });

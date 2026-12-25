@@ -220,3 +220,17 @@ describe('the mock session tools', () => {
     expect(raised).toEqual(['Release manager is waiting for approval to read your message.']);
   });
 });
+
+// @req FR:reactor/releases/agents.role
+// @req FR:reactor/releases/agents.bridge
+describe('titles with a leading emoji, and the tools Reactor holds', () => {
+  it('classifies a title that starts with an emoji, and does not mistake a task title for a lead', () => {
+    expect(classifyRole('🟣 Allyte COS')).toBe('cos');
+    expect(classifyRole('🏦 Release Manager')).toBe('release-manager');
+    expect(classifyRole('🧬 Xe CoS')).toBe('cos');
+    expect(classifyRole('Release calendar stale-action cleanup')).toBeUndefined();
+  });
+  it('holds tools to list, read events, and send: none sets a permission mode', () => {
+    expect(Object.keys(noSessionTools).sort()).toEqual(['bridge', 'events', 'list', 'send']);
+  });
+});

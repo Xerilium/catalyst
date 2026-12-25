@@ -1112,15 +1112,13 @@ export function createDriver(d: DriverDeps): Driver {
   };
 
   /** A label step that failed: the run goes on, with one warning in the log and in History. @req FR:reactor/sweep-driver/wip.fail */
+  /** The time of the decisions notice: set when the count first shows, and moved when it changes, so the notice rises when something new waits. */
+  let decisionsCount = 0;
+  let decisionsStamp = '';
+  const decisionsAt = (n: number): string => { if (n !== decisionsCount) { decisionsCount = n; decisionsStamp = new Date(clock.now()).toISOString(); } return decisionsStamp; };
   const wipFailed = (key: string, what: string, x: unknown) => {
     const cause = clip(x instanceof Error ? x.message : String(x));
-    // A label that Reactor added and could not remove is a fault of Reactor: one error notice, with a Remove action. @req FR:reactor/sweep-driver/wip.stale
-    if (/^Removing/.test(what) && key.includes('#')) {
-      const nid = `wip:${key.toLowerCase()}`;
-      const label = prLabel(key, d.values()['queue.names']);
-      details.set(nid, { key, output: cause ?? '' });
-      runNotices.set(nid, { id: nid, at: new Date(clock.now()).toISOString(), kind: 'error', text: prNotice(label, 'Reactor could not remove its WIP label.'), details: { explain: `Reactor added the WIP label to ${label} for a run and could not take it off.${cause ? ` ${sentence(cause)}` : ''}` }, action: { label: 'Remove label', path: '/api/driver/wip/remove' } } as never);
-    }
+    // A WIP label step that failed is no notice: nothing for the owner to do, and the sweep takes the label off later. It stays in the log and in History. @req FR:reactor/sweep-driver/wip.stale
     log('driver.wip', { key, what, ...(cause ? { error: cause } : {}) });
     const pr = key.includes('#');
     addNote({ key, kind: 'action', action: 'wip', outcome: 'failed', level: 'warning', text: `${prLabel(key, d.values()['queue.names'])}: ${what} failed${cause ? `: ${cause}` : ''}`, ...(cause ? { cause } : {}), ...(pr ? { repo: key.slice(0, key.indexOf('#')), number: Number(key.slice(key.indexOf('#') + 1)) } : {}) });
@@ -1955,7 +1953,10 @@ export function createDriver(d: DriverDeps): Driver {
       for (const id of [...runNotices.keys()]) if (id.startsWith('local:') && d.registry.get(id.slice(6))?.status === 'done') { runNotices.delete(id); offers.delete(id.slice(6)); }
       const byId = new Map<string, Notice>();
       // Each notice carries its group, kept the same for the life of its id, so a resolved notice lands in the same group. @req FR:reactor/sweep-driver/notice.group
-      for (const n0 of [aiNotice, ...blockNotices, ...(d.notices?.() ?? []), ...runNotices.values()]) {
+      // One notice for all open decisions: it updates in place and opens Focus on the first. @req FR:reactor/sweep-driver/decision.notice
+      const waitingDecisions = (d.decisions?.list() ?? []).filter((x) => !x.answered).length;
+      const decisionNotice: Notice | undefined = waitingDecisions ? { id: 'decisions', at: decisionsAt(waitingDecisions), kind: 'info', text: waitingDecisions === 1 ? '1 decision waits for you.' : `${waitingDecisions} decisions wait for you.`, group: 'decisions', groupTitle: 'Decisions', details: { explain: 'Reactor needs your answer before it goes on with these PRs. Open Focus to answer them one at a time.' }, action: { label: waitingDecisions === 1 ? 'Open decision' : 'Open Focus', open: 'focus-decisions' } } as never : undefined;
+      for (const n0 of [aiNotice, ...blockNotices, decisionNotice, ...(d.notices?.() ?? []), ...runNotices.values()]) {
         if (!n0) continue;
         let g = groups.get(n0.id);
         if (!n0.group && !g) {
