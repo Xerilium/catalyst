@@ -215,7 +215,7 @@ AI Agent needs to iterate review and update cycles without supervision so that a
 - **FR:loop.pass** (P2): Command MUST post a pr-loop pass comment naming the full head SHA when the loop ends clean
   > - @req FR:playbook-actions-git/github-pr-get.loop-review
   > - @req FR:playbook-actions-git/github-pr-get.loop-review.pass
-  - Clean: all findings resolved, or diminishing returns, with nothing flagged
+  - **FR:loop.pass.clean** (P2): Command MUST treat the loop as clean only when every finding is resolved, or the loop stopped on diminishing returns, with nothing flagged
   - **FR:loop.pass.scope** (P2): Command MUST post the pass comment only when a clean pr-loop is required
   - **FR:loop.pass.order** (P2): Command MUST post the pass comment before it reconciles the PR
 - **FR:loop.lifecycle** (P1): Command MUST reconcile the PR's labels and assignees before the summary
@@ -333,7 +333,7 @@ AI Agent needs to work every open PR that involves the user, routed by the user'
   - **FR:sweep.autonomy.no-approve** (P1): Command MUST NOT approve a PR
   - ~~**FR:sweep.autonomy.no-merge**~~: [deprecated: FR:sweep.autonomy.merge-via-pr] Command MUST NOT merge a PR
   - **FR:sweep.autonomy.merge-via-pr** (P1): Command MUST NOT merge a PR except through the gates of `catalyst pr`
-  - **FR:sweep.autonomy.no-label** (P1): Command MUST NOT add the Autopilot label to a PR
+  - **FR:sweep.autonomy.no-label** (P1): Command MUST NOT add the Autopilot label to a PR unless the user asks it to
 - **FR:sweep.safety** (P1): Command MUST isolate each PR in its own fresh worktree
   - **FR:sweep.safety.no-recycle** (P1): Command MUST NOT reuse a worktree or folder from an earlier pass
     - **FR:sweep.safety.no-recycle.exists** (P1): Command MUST pick a new unused path and continue the pass in the new worktree when the intended worktree path already exists
@@ -350,7 +350,7 @@ AI Agent needs to work every open PR that involves the user, routed by the user'
   - **FR:sweep.agent.carry** (P2): Command MUST carry forward only a PR's result summary, never its subagent transcript
 - **FR:sweep.lifecycle** (P1): Command MUST reconcile every PR in scope
   > - @req FR:reconcile
-  - **FR:sweep.lifecycle.before** (P1): Command MUST reconcile each PR the survey finds before reading its state
+  - **FR:sweep.lifecycle.before** (P1): Command MUST reconcile with `catalyst pr` before it reads a PR's state
   - **FR:sweep.lifecycle.after** (P1): Command MUST reconcile each PR after its last change to that PR and before the report
   - ~~**FR:sweep.lifecycle.skip-merge**~~: [deprecated: FR:sweep.lifecycle.plain] Command MUST reconcile with `catalyst pr --skip-merge`
     - ~~**FR:sweep.lifecycle.skip-merge.warn**~~: [deprecated: FR:sweep.lifecycle.plain] Command MUST say in its playbook that plain `catalyst pr` merges Autopilot PRs
