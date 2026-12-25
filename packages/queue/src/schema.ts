@@ -13,8 +13,9 @@ export type Action = 'autopilot' | 'publish' | 'approve' | 'signoff' | 'decide' 
  */
 export const GROUP_ORDER = [
   'pinned', 'pending', 'draft-review', 'publish', 'approval', 'review', 'unreviewed', 'decision', 'live-active', 'live', 'my-wip', 'autopilot-approved', 'autopilot-attention', 'autopilot', 'autopilot-draft',
-  'sweep', 'paused', 'snoozed', 'waiting', 'waiting-review', 'changes', 'recommend-wait', 'waiting-wip', 'waiting-draft', 'fit',
+  'paused', 'snoozed', 'waiting', 'waiting-review', 'changes', 'recommend-wait', 'waiting-wip', 'waiting-draft', 'fit',
 ] as const;
+/** `sweep` is read from a list an older host saved; no host writes it. @req FR:reactor/queue/groups.sweep */
 export type GroupId = (typeof GROUP_ORDER)[number];
 
 /** The parents of the group tree. @req FR:reactor/queue/groups.tree */
@@ -39,7 +40,7 @@ export const parentOf = (g: GroupId): ParentId | undefined => PARENT_ORDER.find(
  * The subgroups of Queued for AI, by action type, in order: AI sessions running now, status checks (Refreshing PR status), reviews, updates (any AI action that changes or answers a PR), and PRs Reactor holds with the WIP label.
  * @req FR:reactor/queue/groups.pending.sub
  */
-export const QUEUED_SUBS = ['running', 'checking', 'review', 'update', 'wip'] as const;
+export const QUEUED_SUBS = ['running', 'checking', 'review', 'update', 'merge', 'wip'] as const;
 export type QueuedSub = (typeof QUEUED_SUBS)[number];
 
 /**
@@ -323,6 +324,10 @@ export interface RowDetail {
   waitingReview?: string;
   /** The labels the decision logic reads (Autopilot, Paused, WIP, any `Needs:`), sorted; a change of it counts as a change of the PR. @req FR:reactor/queue/rows.fields.labelkey */
   labelKey?: string;
+  /** An open Autopilot PR of the owner. @req FR:reactor/queue/groups.sweep */
+  autopilot?: boolean;
+  /** The named gate outside Reactor that the PR waits on. @req FR:reactor/queue/groups.sweep */
+  gate?: string;
   /** The owner has a draft (pending) review on the PR. @req FR:reactor/queue/rows.fields.draftreview */
   draftReview?: boolean;
   /** The author answered a thread the owner started, and nobody answered back. @req FR:reactor/queue/groups.changes.replied */

@@ -19,9 +19,9 @@ describe('groups', () => {
   // @req FR:reactor/queue/groups.approved
   it('treats a PR another person approved as approved', () => expect(groupOf(pr({ reviews: [{ author: 'dev', state: 'APPROVED' }] }))).toBe('autopilot-approved'));
   // @req FR:reactor/queue/groups.sweep
-  it('puts an Autopilot PR the owner holds in sweep', () => expect(groupOf(pr({ labels: [AP, 'Needs: Attention'] }))).toBe('sweep'));
+  it('queues an Autopilot PR the owner holds, never in an idle group', () => expect(groupOf(pr({ labels: [AP, 'Needs: Attention'] }))).toBe('pending'));
   // @req FR:reactor/queue/groups.sweep.pending
-  it('queues an Autopilot PR with no WIP label and no session as Pending sweep', () => expect(groupOf(pr({ labels: [AP] }))).toBe('sweep'));
+  it('queues an Autopilot PR with no WIP label and no session as Queued for AI', () => expect(groupOf(pr({ labels: [AP] }))).toBe('pending'));
   // @req FR:reactor/queue/groups.wip.mine
   it('puts the owner PR with the WIP label or an open session in My WIP, Autopilot label or not, and an archived session in no group of its own', () => {
     expect(groupOf(pr({ labels: [AP, 'Status: 🚧 WIP'] }))).toBe('my-wip');
@@ -29,7 +29,7 @@ describe('groups', () => {
     expect(groupOf(pr({ labels: ['Status: 🚧 WIP'], draft: true }))).toBe('my-wip');
     const p = pr({ labels: [AP] });
     expect(groupOf(p, ctx({ reports: rep(p, { state: 'x', sessions: [{ url: 'https://claude.ai/s/1' }] }) }))).toBe('my-wip');
-    expect(groupOf(p, ctx({ reports: rep(p, { state: 'x', sessions: [{ url: 'https://claude.ai/s/1', archived: true }] }) }))).toBe('sweep');
+    expect(groupOf(p, ctx({ reports: rep(p, { state: 'x', sessions: [{ url: 'https://claude.ai/s/1', archived: true }] }) }))).toBe('pending');
   });
   // @req FR:reactor/queue/groups.wip.others
   it('puts the PR of another person with the WIP label in Waiting on others > WIP, between Pending changes and Draft', () => {
@@ -44,7 +44,7 @@ describe('groups', () => {
   // @req FR:reactor/queue/groups.holder
   it('takes the holder from the report', () => {
     const p = pr({ labels: [AP] });
-    expect(groupOf(p, ctx({ reports: rep(p, { holder: 'owner', state: 'x' }) }))).toBe('sweep');
+    expect(groupOf(p, ctx({ reports: rep(p, { holder: 'owner', state: 'x' }) }))).toBe('pending');
   });
   // @req FR:reactor/queue/groups.paused
   it('puts a paused PR in Paused before any other group', () => expect(groupOf(pr({ labels: ['Status: ⏸️ Paused', AP] }))).toBe('paused'));
@@ -209,7 +209,7 @@ describe('group tree', () => {
   // @req FR:reactor/queue/groups.tree
   // @req FR:reactor/queue/groups.tree.id
   it('fixes the parent of each leaf, so a row carries a leaf id and no parent', () => {
-    expect(GROUP_ORDER).toHaveLength(25);
+    expect(GROUP_ORDER).toHaveLength(24);
     expect(GROUP_ORDER[0]).toBe('pinned');
     expect(parentOf('pinned')).toBeUndefined();
     expect(isNeedsMe('pinned')).toBe(false);
@@ -227,7 +227,7 @@ describe('group tree', () => {
   it('counts the review, decision, live, and Needs Autopilot leaves as Needs me, and no waiting leaf', () => {
     expect(NEEDS_ME_GROUPS.filter((g) => parentOf(g) === 'grp-needs-autopilot')).toHaveLength(4);
     for (const g of ['approval', 'review', 'decision', 'live'] as const) expect(isNeedsMe(g)).toBe(true);
-    for (const g of ['pending', 'unreviewed', 'sweep', 'my-wip', 'waiting-wip', 'paused', 'snoozed', 'waiting', 'changes', 'waiting-draft', 'fit'] as const) expect(isNeedsMe(g)).toBe(false);
+    for (const g of ['pending', 'unreviewed', 'my-wip', 'waiting-wip', 'paused', 'snoozed', 'waiting', 'changes', 'waiting-draft', 'fit'] as const) expect(isNeedsMe(g)).toBe(false);
   });
   // @req FR:reactor/queue/groups.autopilot.draft
   it('puts the owner draft in Needs Autopilot, Draft', () => expect(groupOf(pr({ draft: true }))).toBe('autopilot-draft'));
@@ -354,7 +354,7 @@ describe('group keys', () => {
   // @req FR:reactor/queue/groups.sweep.sort
   it('sorts both sweep groups by oldest update', () => {
     const old = pr({ updatedAt: '2026-11-01T00:00:00Z' }), fresh = pr({ updatedAt: '2026-11-10T00:00:00Z' });
-    for (const g of ['sweep', 'my-wip', 'waiting-wip'] as const) expect(groupKey(g, old, d({}), s0)[0]! < groupKey(g, fresh, d({}), s0)[0]!).toBe(true);
+    for (const g of ['my-wip', 'waiting-wip'] as const) expect(groupKey(g, old, d({}), s0)[0]! < groupKey(g, fresh, d({}), s0)[0]!).toBe(true);
   });
   // @req FR:reactor/queue/groups.autopilot.sort
   it('breaks equal .xe/ lines by changed lines', () => {
@@ -538,7 +538,7 @@ describe('board scope and groups from the board', () => {
   it('puts a PR with the Autopilot label in a sweep leaf, never Pending merge', () => {
     const p = fp({ labels: [AP, 'Release: Blocker ⛔'], mergeable: 'MERGEABLE', checks: ['Verify', 'validate', 'Test', 'Lint (advisory)'].map((name) => ({ name, state: 'pass' as const })) });
     const r = buildQueue([p], ctx(FOCUS), none).rows[0]!;
-    expect(r.group).toBe('sweep');
+    expect(r.group).toBe('pending');
     expect(r.detail?.why).toBeUndefined();
     expect(r.detail?.stalled).toBeUndefined();
     // The owner's draft is always Needs Autopilot > Draft. @req FR:reactor/queue/groups.autopilot.draft.mine
@@ -572,7 +572,7 @@ describe('board scope and groups from the board', () => {
   it('puts the owner PR with its own open thread, a failing check, or a conflict in Needs attention', () => {
     const t = [{ resolved: false, lastAuthor: 'owner', lastBody: 'fix this', comments: [{ author: 'owner', body: 'fix this' }] }];
     expect(groupOf(pr({ threads: t }))).toBe('autopilot-attention');
-    expect(groupOf(pr({ threads: t, labels: [AP, 'Needs: Attention'] }))).toBe('sweep');
+    expect(groupOf(pr({ threads: t, labels: [AP, 'Needs: Attention'] }))).toBe('pending');
     expect(groupOf(pr({ threads: t.map((x) => ({ ...x, resolved: true })) }))).toBe('autopilot');
     expect(groupOf(pr({ checks: [{ name: 'ci', state: 'fail' }] }))).toBe('autopilot-attention');
     expect(groupOf(pr({ mergeable: 'CONFLICTING' }))).toBe('autopilot-attention');

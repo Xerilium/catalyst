@@ -24,7 +24,7 @@ export const msKey = (r: QueueRow): string => r.detail?.milestone?.name ?? NONE;
 export const emojiOf = (r: Pick<QueueRow, 'repo' | 'detail'>): string => r.detail?.emoji ?? repoIcon(r.repo);
 
 /** Group ids older saved lists carry. */
-const LEGACY: Record<string, GroupId> = { 'autopilot-review': 'sweep' };
+const LEGACY: Record<string, GroupId> = { 'autopilot-review': 'pending' };
 /** The leaf group of a row; an id the page does not know sits in Does not fit. */
 export const groupOfRow = (r: Pick<QueueRow, 'group'>): GroupId => (GROUP_ORDER.includes(r.group as GroupId) ? (r.group as GroupId) : LEGACY[r.group ?? ''] ?? 'fit');
 

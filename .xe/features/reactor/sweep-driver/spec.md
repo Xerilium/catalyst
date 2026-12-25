@@ -303,7 +303,7 @@ Project Maintainer needs Auto-sweep to sweep the PRs that need AI action on a sc
     | --- | --- |
     | Needs review > Not reviewed (`FR:reactor/queue/groups.review.pending`) | review |
     | Needs Autopilot > Approved by others, Needs attention, Pending review, Draft (`FR:reactor/queue/groups.autopilot`) | sweep, only when it changed after Reactor first saw it (`FR:auto.changed.first`) |
-    | Autopilot > Up to date (`FR:reactor/queue/groups.sweep.pending`) | sweep, the moment the PR changes |
+    | Autopilot PR (`FR:reactor/queue/groups.sweep`) | sweep, queued by need; waits only on a named gate |
 
     The owner's drafts get a sweep; a draft of another person gets an action only when the owner asks for it. A PR in a session gets none. The command of each action follows the repo (`FR:reactor/actions/dispatch.command.catalyst`)
   - **FR:auto.replied** (P1): Host MUST map a Pending changes PR with `detail.authorReplied` to a review action in Queued for AI, and MUST answer `escalate` with the reason for one the AI stopped trying or handled with no answer
@@ -343,6 +343,8 @@ Project Maintainer needs Auto-sweep to sweep the PRs that need AI action on a sc
     - **FR:servers.stop** (P1): Driver MUST stop one server by pid with `POST /api/driver/server/stop`, gracefully, only when Reactor started it, refuse any other with the cause, and write one History note
     - **FR:auto.idle.cause** (P1): Driver MUST NOT leave a PR with open blockers or a `Needs:` label idle after a run that changed nothing: it goes to the owner as a Needs decision (`no-change`) with the cause in one line, for example `Autopilot ran and changed nothing: the label says Attention but nothing blocks it`, and a failed run shows its failure; the decision clears when the PR changes
     - **FR:auto.idle.label** (P1): An Autopilot PR that carries a `Needs:` label and has no blocker and no named gate (a pending check or a requested reviewer) MUST get a run whatever its mark says, and its group (`Up to date`) MUST hold only a PR whose mark has a run behind it; a mark from first sight, or from an older host, is no run, so that PR is queued; a run that changes nothing needs no second pass aimed at blockers, and goes to the owner (`FR:auto.idle.cause`)
+    - **FR:auto.merge** (P1): Host MUST queue an Autopilot PR that is approved with no blocker and no gate for the merge step of the sweep (`catalyst pr`, the existing guarded merge, mocked in tests), and show it in Queued for AI > Merge while it waits; when the merge attempt fails or changes nothing, Host MUST raise the Needs decision with the cause (`FR:auto.idle.cause`); no Autopilot PR rests merge-ready for longer than one sweep pass without a visible reason
+    - **FR:auto.place** (P1): Host MUST place each open Autopilot PR with one function (`place`): work or its merge (Queued for AI, with `next sweep in N min` for the cooldown), a named gate (a required reviewer in Waiting on others > Needs review with the reviewer named; a running check, the author, a merge queue, or a registry park in Waiting), or the owner (Needs decision with the cause); no Autopilot PR is idle
   - **FR:auto.governor** (P1): Host MUST start each worklist item only through the governor, as any other run
 - **FR:auto.audit** (P2): Host MUST log each action it adds to the worklist with the PR, the kind, and the group
 

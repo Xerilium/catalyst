@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { QueueList, QueueRow } from '@xerilium/catalyst-queue/schema';
 import { autoMs, COOLDOWN_MS, createScheduler } from '../src/host/driver/scheduler';
 
-const row = (n: number, group: QueueRow['group'], updatedAt = '2026-12-17T09:00:00Z', act: { head?: string; talk?: number } = {}): QueueRow => ({ url: `https://github.com/o/r/pull/${n}`, repo: 'o/r', number: n, title: `PR ${n}`, action: 'sweep', reason: '', minutes: 0, collection: '', group, detail: { subject: `PR ${n}`, updatedAt, ...act } });
+const row = (n: number, group: QueueRow['group'] | 'sweep', updatedAt = '2026-12-17T09:00:00Z', act: { head?: string; talk?: number } = {}): QueueRow => ({ url: `https://github.com/o/r/pull/${n}`, repo: 'o/r', number: n, title: `PR ${n}`, action: 'sweep', reason: '', minutes: 0, collection: '', group: group as QueueRow['group'], detail: { subject: `PR ${n}`, updatedAt, ...act } });
 const list = (rows: QueueRow[], at = '2026-12-17T10:00:00Z'): QueueList => ({ v: 1, at, user: 'u', rows, stalled: 0, hidden: 0 });
 
 function rig(opts: { values?: Record<string, string>; rows?: QueueRow[]; file?: string; cls?: 'catalyst' | 'other' } = {}) {
@@ -563,7 +563,7 @@ describe('an Autopilot PR with a Needs label never idles on a mark', () => {
 // @req FR:reactor/sweep-driver/auto.handled
 describe('an Autopilot PR is queued by need, not by change', () => {
   // The shape of a clean PR: mergeable, green, a Needs: Attention label, no blocker, no run on record, a mark from first sight.
-  const clean = (extra: Record<string, unknown> = {}, group: QueueRow['group'] = 'sweep') => ({ ...row(36, group), detail: { subject: 'P36', head: 'h', talk: 0, updatedAt: '2026-12-17T08:00:00Z', ci: 'passing', labelKey: 'needs: attention|status: autopilot', blockers: { stale: true }, ...extra } }) as unknown as QueueRow;
+  const clean = (extra: Record<string, unknown> = {}, group: QueueRow['group'] | 'sweep' = 'sweep') => ({ ...row(36, group), detail: { subject: 'P36', head: 'h', talk: 0, updatedAt: '2026-12-17T08:00:00Z', ci: 'passing', labelKey: 'needs: attention|status: autopilot', blockers: { stale: true }, ...extra } }) as unknown as QueueRow;
   it('queues the clean PR with a Needs label and no run on record, then asks the owner once the run changed nothing', async () => {
     const r = rig({ rows: [clean({}, 'autopilot')] });
     await r.s.fill();
@@ -592,5 +592,45 @@ describe('an Autopilot PR is queued by need, not by change', () => {
     await r.s.fill();
     r.setBoard(rows);
     expect(await r.s.fill()).toEqual(['o/r#36']);
+  });
+});
+
+// @req FR:reactor/queue/groups.sweep
+// @req FR:reactor/sweep-driver/auto.merge
+describe('where an open Autopilot PR belongs', () => {
+  const ap = (n: number, detail: Record<string, unknown>) => ({ ...row(n, 'pending'), detail: { subject: `P${n}`, autopilot: true, head: 'h', talk: 1, updatedAt: '2026-12-17T08:00:00Z', ci: 'passing', ...detail } }) as unknown as QueueRow;
+  const settle = (r: ReturnType<typeof rig>, rows: QueueRow[]) => { r.advance(60_000); r.setBoard(rows, new Date(r.now()).toISOString()); r.s.observe!(); r.advance(COOLDOWN_MS + 1000); r.setBoard(rows, new Date(r.now()).toISOString()); };
+  it('queues a PR with 40 open threads and no run, with the time of the next sweep', () => {
+    const rows = [ap(36, { blockers: { threads: { count: 40 } } })];
+    const r = rig({ rows });
+    expect(r.s.place!(rows[0]!)).toMatchObject({ place: 'queued', why: expect.stringMatching(/^next sweep in \d+ min$/) });
+  });
+  it('waits on a running check or a required reviewer, named, after its run', () => {
+    const rows = [ap(1, { ci: 'pending' }), ap(2, { waitingReview: 'Roland' })];
+    const r = rig({ rows });
+    r.run('o/r#1'); r.s.handled!('o/r#1'); r.run('o/r#2'); r.s.handled!('o/r#2');
+    settle(r, rows);
+    expect(r.s.place!(r.setBoardRow(1))).toMatchObject({ place: 'waiting', gate: 'a running check' });
+    expect(r.s.place!(r.setBoardRow(2))).toMatchObject({ place: 'waiting', gate: 'a required reviewer (Roland)' });
+  });
+  it('sends a settled PR with no gate to the owner, never to a quiet group', () => {
+    const rows = [ap(3, {})];
+    const r = rig({ rows });
+    r.run('o/r#3'); r.s.handled!('o/r#3');
+    settle(r, rows);
+    expect(r.s.place!(r.setBoardRow(3))).toMatchObject({ place: 'decision' });
+  });
+  it('merges an approved PR with no blocker, and sends it to the owner when the merge attempt changed nothing', async () => {
+    const rows = [ap(4, { approved: true })];
+    const r = rig({ rows });
+    r.run('o/r#4'); r.s.handled!('o/r#4');
+    settle(r, rows);
+    // The merge is due: a sweep run ends in the guarded merge step.
+    expect(r.s.place!(r.setBoardRow(4))).toMatchObject({ place: 'merge' });
+    expect(await r.s.fill()).toEqual(['o/r#4']);
+    r.run('o/r#4'); r.s.handled!('o/r#4');
+    settle(r, rows);
+    // It did not merge: the owner gets the cause.
+    expect(r.s.place!(r.setBoardRow(4))).toMatchObject({ place: 'decision', cause: expect.stringMatching(/did not merge/) });
   });
 });

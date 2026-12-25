@@ -4,6 +4,46 @@
   "user": "owner",
   "rows": [
     {
+      "url": "https://github.com/acme/app/pull/4",
+      "repo": "acme/app",
+      "number": 4,
+      "title": "Release automation",
+      "action": "sweep",
+      "group": "pending",
+      "collection": "Core",
+      "autopilotAvailable": true,
+      "labelActions": [
+        "autopilot"
+      ],
+      "reason": "Your decision is due.",
+      "minutes": 1,
+      "detail": {
+        "type": "other",
+        "subject": "Release automation",
+        "updatedAt": "2026-11-11T11:00:00Z",
+        "headAt": "2026-11-11T11:30:00Z",
+        "labelKey": "status: autopilot",
+        "ci": "passing",
+        "head": "abc1234def",
+        "talk": 1,
+        "autopilot": true,
+        "mine": true,
+        "applied": [
+          "autopilot"
+        ],
+        "latest": true,
+        "validActions": [
+          "snooze",
+          "pin",
+          "refresh",
+          "assist",
+          "sweep",
+          "done"
+        ],
+        "doNext": "Open it and decide"
+      }
+    },
+    {
       "url": "https://github.com/acme/app/pull/10",
       "repo": "acme/app",
       "number": 10,
@@ -392,45 +432,6 @@
           "ready"
         ],
         "doNext": "Take it out of draft and add Autopilot"
-      }
-    },
-    {
-      "url": "https://github.com/acme/app/pull/4",
-      "repo": "acme/app",
-      "number": 4,
-      "title": "Release automation",
-      "action": "sweep",
-      "group": "sweep",
-      "collection": "Core",
-      "autopilotAvailable": true,
-      "labelActions": [
-        "autopilot"
-      ],
-      "reason": "Your decision is due.",
-      "minutes": 1,
-      "detail": {
-        "type": "other",
-        "subject": "Release automation",
-        "updatedAt": "2026-11-11T11:00:00Z",
-        "headAt": "2026-11-11T11:30:00Z",
-        "labelKey": "status: autopilot",
-        "ci": "passing",
-        "head": "abc1234def",
-        "talk": 1,
-        "mine": true,
-        "applied": [
-          "autopilot"
-        ],
-        "latest": true,
-        "validActions": [
-          "snooze",
-          "pin",
-          "refresh",
-          "assist",
-          "sweep",
-          "done"
-        ],
-        "doNext": "Check what the AI did"
       }
     }
   ],

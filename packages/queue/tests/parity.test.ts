@@ -156,14 +156,14 @@ describe('sessions and tags', () => {
 describe('forced groups', () => {
   // @req FR:reactor/queue/overlay.group.any
   it('honors every group a report names, by name or board number', () => {
-    for (const g of ['pending', 'sweep', 'my-wip', 'waiting-wip', 'autopilot', 'autopilot-approved', 'autopilot-attention', 'unreviewed', 'waiting', 'waiting-draft'] as const) {
+    for (const g of ['pending', 'my-wip', 'waiting-wip', 'autopilot', 'autopilot-approved', 'autopilot-attention', 'unreviewed', 'waiting', 'waiting-draft'] as const) {
       const p = pr();
       expect(row(p, ctx({ reports: rep(p, { group: g }) })).group).toBe(g);
     }
     const old = pr();
-    expect(row(old, ctx({ reports: rep(old, { group: 'autopilot-review' }) })).group).toBe('sweep');
+    expect(row(old, ctx({ reports: rep(old, { group: 'autopilot-review' }) })).group).not.toBe('sweep');
     const p = pr();
-    expect(row(p, ctx({ reports: rep(p, { group: '7' }) })).group).toBe('sweep');
+    expect(row(p, ctx({ reports: rep(p, { group: '7' }) })).group).not.toBe('sweep');
     expect(row(p, ctx({ reports: rep(p, { group: '13' }) })).group).toBe('waiting');
   });
   // @req FR:reactor/queue/overlay.group.any

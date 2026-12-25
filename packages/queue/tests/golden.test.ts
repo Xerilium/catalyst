@@ -34,7 +34,7 @@ describe('golden board: mixed', () => {
   it('matches the markdown', () => expect(renderMd(list)).toBe(read('mixed.queue.md')));
   // @req FR:reactor/queue/list.order
   it('is ordered by group', () => {
-    const rank = list.rows.map((r) => GROUP_ORDER.indexOf(r.group!));
+    const rank = list.rows.map((r) => (GROUP_ORDER as readonly string[]).indexOf(r.group!));
     expect(rank).toEqual([...rank].sort((a, b) => a - b));
   });
   // @req FR:reactor/queue/groups.first

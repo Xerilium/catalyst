@@ -10,7 +10,7 @@ describe('status planner', () => {
   it('updates only a stale row in a Catalyst repo with no Autopilot label that is not a draft', () => {
     expect(wantsStatus(row(1))).toBe(true);
     expect(wantsStatus(row(2, { stale: undefined }))).toBe(false);
-    expect(wantsStatus(row(3, { group: 'sweep' }))).toBe(false);
+    expect(wantsStatus(row(3, { group: 'sweep' as never }))).toBe(false);
     expect(wantsStatus(row(4, { group: 'autopilot-draft' }))).toBe(false);
     expect(wantsStatus(row(5, { detail: { subject: 's', draft: true } }))).toBe(false);
     const p = createStatusPlanner({ board: () => list([row(1), row(6, { repo: 'x/y' })]), catalyst: (r) => (r === 'o/r' ? true : undefined) });

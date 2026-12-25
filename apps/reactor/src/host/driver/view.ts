@@ -4,6 +4,7 @@
  * @req FR:reactor/sweep-driver/snapshot.why
  */
 import { approvedClean, type QueuedSub } from '@xerilium/catalyst-queue/schema';
+import { isAutopilotRow, mergeReady } from '@xerilium/catalyst-queue/need';
 import { DRAFT_WHY, NOOP_WHY } from './scheduler';
 import type { Work } from './executor';
 import type { Clock, DriverDeps } from './driver';
@@ -74,7 +75,7 @@ export function buildQueueSnapshot(f: QueueFacts): QueueSnapshot {
     const ms = boardRows.get(w.key.toLowerCase())?.detail?.milestone?.name?.toLowerCase();
     return ms && (d.publishing?.() ?? []).some((n) => n.toLowerCase() === ms) ? 'publishing' : undefined;
     };
-    const tagOf = (key: string, auto: boolean) => { const r = boardRows.get(key.toLowerCase()); const ap = r?.group === 'sweep'; return { origin: auto ? 'auto' as const : 'asked' as const, ...(ap ? { autopilot: true, approved: approvedClean(r) } : {}) }; };
+    const tagOf = (key: string, auto: boolean) => { const r = boardRows.get(key.toLowerCase()); const ap = !!r && isAutopilotRow(r); return { origin: auto ? 'auto' as const : 'asked' as const, ...(ap ? { autopilot: true, approved: approvedClean(r) } : {}) }; };
     // The PRs whose author replied to a thread of the owner. @req FR:reactor/sweep-driver/auto.replied
     const replied = new Set((d.board?.()?.rows ?? []).filter((r) => r.detail?.authorReplied).map((r) => `${r.repo}#${r.number}`.toLowerCase()));
     const global = blocked() ? 'another host runs the driver' : failing().length ? 'a required check fails' : holding() ? sys!.reason : draining ? 'the app waits to quit' : undefined;
@@ -83,7 +84,7 @@ export function buildQueueSnapshot(f: QueueFacts): QueueSnapshot {
       const why = global ?? lastWhy.get(w.id) ?? (busy(w.key) ? 'a run on the PR' : failedAt.has(w.id) && clock.now() - failedAt.get(w.id)! < BACKOFF_MS ? 'waiting after a failed try' : 'starts at the next look');
       const check = w.kind === 'update-status';
       // The subgroup is the action type: a review, or an update of any other kind. @req FR:reactor/sweep-driver/queued.subs
-      const sub: QueuedSub = check ? 'checking' : w.kind === 'review' ? 'review' : 'update';
+      const sub: QueuedSub = check ? 'checking' : w.kind === 'review' ? 'review' : boardRows.get(w.key.toLowerCase()) && mergeReady(boardRows.get(w.key.toLowerCase())!) ? 'merge' : 'update';
       const nr = reasonOf(w);
       items.push({ key: w.key, kind: w.kind, source: sourceOf(w.id), state: 'waiting', why, sub, ...(rankOf.has(w.id) ? { rank: rankOf.get(w.id)! } : {}), since: w.at, ...(nr ? { nextReason: nr } : {}), ...tagOf(w.key, isAuto(w.id)) });
     }
@@ -107,6 +108,8 @@ export function buildQueueSnapshot(f: QueueFacts): QueueSnapshot {
     }
     // A board row the sweep acts on, with no item of its own, says why not. @req FR:reactor/sweep-driver/snapshot.why
     for (const r of rows) {
+      // An open Autopilot PR is placed by `place`, below: it has work, a named gate, or goes to the owner. @req FR:reactor/queue/groups.sweep
+      if (d.auto?.place && isAutopilotRow(r) && d.auto.place(r)) continue;
       const why = d.auto?.explain?.(r);
       // A PR the next look will act on is not queued: the worklist is the queue, so Queued for AI is exactly what starts when a place is free. @req FR:reactor/sweep-driver/queue.one
       if (why && /^waits for/.test(why)) continue;
@@ -128,15 +131,27 @@ export function buildQueueSnapshot(f: QueueFacts): QueueSnapshot {
         if (why.startsWith('no change')) continue;
         // The next look of Auto-sweep acts on it: a review or an update by its action. @req FR:reactor/sweep-driver/queued.subs
         // An Autopilot PR that needs a sweep and waits for its cooldown or for a read is queued with that reason, never filed as Up to date: the reasons that reach here are the ones that follow a need. @req FR:reactor/queue/groups.sweep
-        const sub = /^waits for/.test(why) ? (r.action === 'review' ? 'review' as const : 'update' as const) : r.group === 'sweep' && /^cooldown/.test(why) ? 'update' as const : undefined;
+        const sub = /^waits for/.test(why) ? (r.action === 'review' ? 'review' as const : 'update' as const) : undefined;
         items.push({ key, kind: r.group ?? '', source: 'board', state: 'waiting', why, ...(sub ? { sub, ...tagOf(key, true) } : {}) });
       }
     }
+    // Each open Autopilot PR has exactly one state: work or its merge in Queued for AI, a gate in a Waiting group, or the owner. @req FR:reactor/queue/groups.sweep
+    for (const r of rows) {
+      const p = isAutopilotRow(r) ? d.auto?.place?.(r) : undefined;
+      if (!p) continue;
+      const key = `${r.repo}#${r.number}`;
+      if (items.some((i) => i.key.toLowerCase() === key.toLowerCase())) continue;
+      if (p.place === 'queued' || p.place === 'merge') items.push({ key, kind: 'sweep', source: 'board', state: 'waiting', why: p.place === 'merge' ? `ready to merge: ${p.why ?? 'the next sweep merges it'}` : p.why ?? 'next sweep', sub: p.place === 'merge' ? 'merge' : 'update', ...tagOf(key, true) });
+      else if (p.place === 'waiting') items.push({ key, kind: 'sweep', source: 'board', state: 'waiting', why: `waits on ${p.gate}`, place: { group: p.gate?.startsWith('a required reviewer') ? 'waiting-review' : 'waiting', gate: p.gate! } });
+      else items.push({ key, kind: 'sweep', source: 'board', state: 'waiting', why: p.cause, place: { group: 'decision', cause: p.cause! } });
+    }
     // The rows that go to Queued for AI count there, as the overlay places them. @req FR:reactor/queue/groups.sweep
     for (const i of items) {
-      if (!i.sub || i.state !== 'waiting' && i.state !== 'running') continue;
+      const to = i.sub ? 'pending' : i.place?.group;
+      if (!to || (i.state !== 'waiting' && i.state !== 'running')) continue;
       const row = rows.find((x) => `${x.repo}#${x.number}`.toLowerCase() === i.key.toLowerCase());
-      if (row?.group === 'sweep' && groups.sweep) { groups.sweep--; groups.pending = (groups.pending ?? 0) + 1; }
+      const g0 = row?.group;
+      if (row && g0 && g0 !== to && groups[g0]) { groups[g0]!--; groups[to] = (groups[to] ?? 0) + 1; }
     }
     const active = d.registry.active();
     const sweepActive = rows.filter((r) => r.group === 'my-wip' || r.group === 'waiting-wip').map((r) => {
@@ -144,7 +159,7 @@ export function buildQueueSnapshot(f: QueueFacts): QueueSnapshot {
       return { key, reactorRun: active.some((x) => x.key.toLowerCase() === key.toLowerCase()), ...(r.detail?.agent ? { agent: r.detail.agent } : {}), ...(r.detail?.wipAt ? { wipAt: r.detail.wipAt } : {}) };
     });
     const runs = [...inflight.values()];
-    const subs = { running: 0, checking: 0, review: 0, update: 0, wip: 0 };
+    const subs = { running: 0, checking: 0, review: 0, update: 0, merge: 0, wip: 0 };
     for (const i of items) if (i.sub) subs[i.sub]++;
     const limiter = limiterOf(global, repeats);
     return {

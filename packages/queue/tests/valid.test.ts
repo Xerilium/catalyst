@@ -3,8 +3,8 @@ import type { GroupId, QueueRow } from '../src/schema';
 import { validActionsOf, doNextOf, withValid } from '../src/valid';
 import { effortOf, timeLeft, focusQueue } from '../src/focus';
 
-const row = (n: number, group: GroupId, detail: Partial<NonNullable<QueueRow['detail']>> = {}, o: Partial<QueueRow> = {}): QueueRow => ({
-  url: `https://github.com/a/r/pull/${n}`, repo: 'a/r', number: n, title: `PR ${n}`, action: 'approve', reason: '', minutes: 1, collection: 'c', group, ...o, detail: { subject: `PR ${n}`, ...detail },
+const row = (n: number, group: GroupId | 'sweep', detail: Partial<NonNullable<QueueRow['detail']>> = {}, o: Partial<QueueRow> = {}): QueueRow => ({
+  url: `https://github.com/a/r/pull/${n}`, repo: 'a/r', number: n, title: `PR ${n}`, action: 'approve', reason: '', minutes: 1, collection: 'c', group: group as GroupId, ...o, detail: { subject: `PR ${n}`, ...detail },
 });
 
 // @req FR:reactor/queue/valid.actions

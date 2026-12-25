@@ -21,7 +21,7 @@ describe('still needed', () => {
   /** @req FR:reactor/sweep-driver/monitor.queued.needed */
   it('says a request may not be needed when the PR moved out of the groups its kind serves', () => {
     expect(stillNeeded(q(), mk(3, 'waiting'), [], NOW)).toEqual({ verdict: 'maybe', text: 'PR #3 moved to ⌛ Waiting on others: Approved by you. Check whether this review is still needed.' });
-    expect(stillNeeded(q({ kind: 'sweep' }), mk(3, 'sweep'), [], NOW).verdict).toBe('needed');
+    expect(stillNeeded(q({ kind: 'sweep' }), mk(3, 'pending'), [], NOW).verdict).toBe('needed');
     expect(stillNeeded(q({ kind: 'sweep' }), mk(3, 'approval'), [], NOW).verdict).toBe('maybe');
     expect(stillNeeded(q({ kind: 'autopilot' }), mk(3, 'autopilot'), [], NOW).verdict).toBe('maybe');
     // A comment or an assist fits any group.

@@ -222,7 +222,7 @@ describe('rows', () => {
   });
   // @req FR:reactor/board-page/open.rows.extras.age
   it('shows the time since update in the sweep and progress groups, rounded', async () => {
-    await show(rig({ rows: [mk(1, 'sweep', { updatedAt: new Date(NOW - 29.6 * 60_000).toISOString() }), mk(2, 'my-wip', { updatedAt: hoursAgo(26) })], state: ALL }));
+    await show(rig({ rows: [mk(1, 'waiting', { autopilot: true, updatedAt: new Date(NOW - 29.6 * 60_000).toISOString() }), mk(2, 'my-wip', { updatedAt: hoursAgo(26) })], state: ALL }));
     expect(rowOf(1)).toHaveTextContent('30m');
     expect(rowOf(2)).toHaveTextContent('1d');
   });
@@ -269,7 +269,7 @@ describe('details', () => {
    */
   it('puts the WIP age in Status only in the Autopilot sweep groups, and shows no empty field', async () => {
     const wipAt = new Date(NOW - 5 * 86_400_000).toISOString();
-    const r = await show(rig({ rows: [mk(1, 'sweep', { wipAt }), mk(2, 'decision', { wipAt, context: 'Ctx' })], state: { open: { sweep: true, decision: true } } }));
+    const r = await show(rig({ rows: [mk(1, 'waiting', { autopilot: true, wipAt }), mk(2, 'decision', { wipAt, context: 'Ctx' })], state: { open: { waiting: true, 'grp-waiting': true, decision: true } } }));
     const one = await open(r, 1);
     expect([...one.querySelectorAll('.rx-kv')].map((e) => [e.querySelector('.rx-k')!.textContent, e.querySelector('.rx-v')!.textContent])).toEqual([['Status', 'WIP label added 5d ago']]);
     const two = await open(r, 2);
@@ -427,7 +427,7 @@ describe('design v3 rows', () => {
 });
 
 describe('filters', () => {
-  const rows = [mk(1, 'approval'), mk(2, 'paused'), mk(3, 'autopilot'), mk(4, 'sweep'), mk(5, 'waiting')];
+  const rows = [mk(1, 'approval'), mk(2, 'paused'), mk(3, 'autopilot'), mk(4, 'waiting', { autopilot: true }), mk(5, 'waiting')];
   /**
    * @req FR:reactor/board-page/filter.needs
    * @req FR:reactor/board-page/filter.needs.groups

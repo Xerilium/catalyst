@@ -25,7 +25,7 @@ export function validActionsOf(r: QueueRow): ActionKind[] {
 
 const PHRASE: Partial<Record<GroupId, string>> = {
   'draft-review': 'Finish and publish the review', publish: 'Publish the review', approval: 'Approve or request changes', review: 'Review and add Autopilot', unreviewed: 'Review and add Autopilot',
-  decision: 'Answer the question', 'live-active': 'Test it live', live: 'Test it live', 'autopilot-approved': 'Merge or hold it', 'autopilot-attention': 'Handle what blocks it', autopilot: 'Add Autopilot', 'autopilot-draft': 'Take it out of draft and add Autopilot', sweep: 'Check what the AI did',
+  decision: 'Answer the question', 'live-active': 'Test it live', live: 'Test it live', 'autopilot-approved': 'Merge or hold it', 'autopilot-attention': 'Handle what blocks it', autopilot: 'Add Autopilot', 'autopilot-draft': 'Take it out of draft and add Autopilot',
 };
 /** One plain phrase of what to do with the PR; never empty. */
 export const doNextOf = (r: QueueRow): string => r.detail?.verdict?.split(/[.\n]/)[0]?.trim() || PHRASE[r.group as GroupId] || 'Open it and decide';

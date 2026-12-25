@@ -636,8 +636,7 @@ describe('board states are not queued work', () => {
   it('names the board groups as states and the status checks as their own group', () => {
     expect(S.group_unreviewed).toBe('Not reviewed');
     expect(S['group_my-wip']).toBe('🚧 My WIP');
-    expect(S.group_sweep).toBe('🔄 Autopilot · Up to date');
-    for (const k of ['group_unreviewed', 'group_sweep'] as const) expect(S[k]).not.toMatch(/pending|in progress|queued/i);
+    for (const k of ['group_unreviewed'] as const) expect(S[k]).not.toMatch(/pending|in progress|queued/i);
     expect(S.capChecks).toBe('Checking PRs');
   });
 });

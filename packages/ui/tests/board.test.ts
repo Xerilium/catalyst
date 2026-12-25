@@ -180,9 +180,9 @@ describe('board logic', () => {
 describe('board parity logic', () => {
   // @req FR:reactor/board-page/filter.needs.groups
   it('keeps only the six Needs me groups while the toggle is on, and counts their rows', () => {
-    const rows = [row(1, { group: 'approval' }), row(2, { group: 'paused' }), row(3, { group: 'autopilot' }), row(4, { group: 'sweep' }), row(5, { group: 'waiting' }), row(6, { group: 'pending' })];
+    const rows = [row(1, { group: 'approval' }), row(2, { group: 'paused' }), row(3, { group: 'autopilot' }), row(4, { group: 'pending' }), row(5, { group: 'waiting' }), row(6, { group: 'pending' })];
     expect(groupRows(rows, true).map((g) => g.id)).toEqual(['approval', 'autopilot']);
-    expect(groupRows(rows).map((g) => g.id)).toEqual(['pending', 'approval', 'autopilot', 'sweep', 'paused', 'waiting']);
+    expect(groupRows(rows).map((g) => g.id)).toEqual(['pending', 'approval', 'autopilot', 'paused', 'waiting']);
     expect(needsMeCount(rows)).toBe(2);
   });
   // @req FR:reactor/board-page/filter.repo.ties

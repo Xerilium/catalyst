@@ -3,8 +3,8 @@ import type { GroupId, QueueRow } from '../src/schema';
 import { cleanText } from '../src/clean';
 import { targetedTask, labelsOf, unblocksOf } from '../src/valid';
 
-const row = (n: number, group: GroupId, detail: Partial<NonNullable<QueueRow['detail']>> = {}, o: Partial<QueueRow> = {}): QueueRow => ({
-  url: `https://github.com/a/r/pull/${n}`, repo: 'a/r', number: n, title: `PR ${n}`, action: 'sweep', reason: '', minutes: 1, collection: 'c', group, ...o, detail: { subject: `PR ${n}`, ...detail },
+const row = (n: number, group: GroupId | 'sweep', detail: Partial<NonNullable<QueueRow['detail']>> = {}, o: Partial<QueueRow> = {}): QueueRow => ({
+  url: `https://github.com/a/r/pull/${n}`, repo: 'a/r', number: n, title: `PR ${n}`, action: 'sweep', reason: '', minutes: 1, collection: 'c', group: group as GroupId, ...o, detail: { subject: `PR ${n}`, ...detail },
 });
 
 // @req FR:reactor/decisions/text.clean

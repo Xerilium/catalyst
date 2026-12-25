@@ -8,7 +8,8 @@ import { targetedTask } from '@xerilium/catalyst-queue/valid';
 import { readFileSync } from 'node:fs';
 import type { DispatchRequest, GroupId, QueueList } from '@xerilium/catalyst-queue/schema';
 import { writeAtomic } from '../actions';
-import { activityOf, changedSince, needOf, ownerBlocked, labelOnly, WAIT_WHY, type HandledMark } from './handled';
+import { activityOf, changedSince, needOf, ownerBlocked, labelOnly, mergeReady, WAIT_WHY, type HandledMark } from './handled';
+import { isAutopilotRow, placeOf, type Placed } from '@xerilium/catalyst-queue/need';
 import { trim } from './memory';
 import type { Work } from './executor';
 import type { Parked } from './types';
@@ -18,9 +19,9 @@ import { AUTO_MIN_DEFAULT } from '@xerilium/catalyst-queue/settings';
  * The action of each group that needs one; no other group gets an action.
  * @req FR:reactor/sweep-driver/auto.map
  */
-export const AUTO_ACTION: Partial<Record<GroupId, 'review' | 'sweep'>> = { unreviewed: 'review', 'autopilot-approved': 'sweep', 'autopilot-attention': 'sweep', autopilot: 'sweep', 'autopilot-draft': 'sweep', sweep: 'sweep' };
+export const AUTO_ACTION: Partial<Record<GroupId, 'review' | 'sweep'>> = { unreviewed: 'review', 'autopilot-approved': 'sweep', 'autopilot-attention': 'sweep', autopilot: 'sweep', 'autopilot-draft': 'sweep' };
 /** The action of a row: its group names it, and an author reply in Pending changes gets a review. @req FR:reactor/sweep-driver/auto.replied */
-const kindOf = (r: QueueList['rows'][number]): 'review' | 'sweep' | undefined => (r.group ? AUTO_ACTION[r.group] ?? (r.group === 'changes' && r.detail?.authorReplied ? 'review' : undefined) : undefined);
+const kindOf = (r: QueueList['rows'][number]): 'review' | 'sweep' | undefined => (isAutopilotRow(r) ? 'sweep' : r.group ? AUTO_ACTION[r.group] ?? (r.group === 'changes' && r.detail?.authorReplied ? 'review' : undefined) : undefined);
 /** The groups whose PR gets a mark at first sight, so a sweep waits for a change. @req FR:reactor/sweep-driver/auto.changed.first */
 /** A status check holds for a PR in the same state this long. */
 export const CHECK_FRESH_MS = 6 * 3_600_000;
@@ -89,6 +90,8 @@ export interface Scheduler {
   parked?(): Parked[];
   /** Why a board row has no item in the worklist, in plain words; none for a row the sweep does not act on. @req FR:reactor/sweep-driver/snapshot.why */
   explain?(row: QueueList['rows'][number]): string | undefined;
+  /** Where an open Autopilot PR belongs: work, a named gate, the owner, or its merge; never idle. @req FR:reactor/queue/groups.sweep */
+  place?(row: QueueList['rows'][number]): (Placed & { why?: string }) | undefined;
   /** A run of the PR ended done: its mark starts now. @req FR:reactor/sweep-driver/auto.handled.any */
   handled?(key: string): void;
   /** A new board read: sets the baseline of each mark that has none. @req FR:reactor/sweep-driver/auto.handled.baseline */
@@ -227,7 +230,7 @@ export function createScheduler(d: SchedulerDeps): Scheduler {
           if (p.repoClass === 'catalyst' && done !== undefined && boardAt <= done) { skipped.push({ key, reason: 'waits for a board read after its check' }); continue; }
           if (p.repoClass === 'catalyst' && done !== undefined) { checkedFp.set(lc(key), { fp: activityOf(r) ?? '', at: done }); trim(checkedFp, MAX_HANDLED); }
           // Step 3: the board still shows an action. @req FR:reactor/sweep-driver/auto.sweep
-          const aim = handled.get(lc(key))?.noop && !handled.get(lc(key))?.targeted && ownerBlocked(r) && !labelOnly(r) ? targetedTask(r, key) : undefined;
+          const aim = handled.get(lc(key))?.noop && !handled.get(lc(key))?.targeted && ownerBlocked(r) && !labelOnly(r) && !mergeReady(r) ? targetedTask(r, key) : undefined;
           items.set(lc(key), { id: autoId(key), key, kind: w.kind, repoClass: p.repoClass, ...(p.command ? { command: p.command } : {}), ...(aim ? { task: aim, lean: true } : {}), at });
           d.log('driver.auto', { key, kind: w.kind, group: w.group });
           out.push(key); progress.changed = out.length;
@@ -290,6 +293,31 @@ export function createScheduler(d: SchedulerDeps): Scheduler {
       if (done !== undefined && boardAt <= done) return 'waits for a board read after its check';
       const at = last === undefined ? d.now() : last + autoMs(d.values());
       return `waits for the next look in ${mins(at - d.now())}`;
+    },
+    place(r) {
+      if (!isAutopilotRow(r) || r.detail?.agent || r.detail?.draft) return undefined;
+      const key = `${r.repo}#${r.number}`;
+      const k = lc(key);
+      const mins = (ms: number) => `${Math.max(1, Math.ceil(ms / 60_000))} min`;
+      const merge = mergeReady(r);
+      // A run on the PR, or an item in the worklist, is the work itself.
+      if (d.busy(key) || items.has(k)) return { place: merge ? 'merge' : 'queued', why: d.busy(key) ? 'a run on the PR' : 'in the worklist' };
+      // A draft review of the owner holds the PR on the owner.
+      if (r.detail?.draftReview) return { place: 'waiting', gate: 'your draft review' };
+      const mark = marks.get(k);
+      if (mark?.parked !== undefined && mark.parked === (r.detail?.updatedAt ?? '') && d.now() - (mark.parkedAt ?? 0) < parkWait(mark.level)) return { place: 'waiting', gate: 'a failed run, parked until the PR changes' };
+      const boardAt = Date.parse(d.board()?.at ?? '') || d.now();
+      const m = handled.get(k);
+      const changed = m ? changedSince(m, r, boardAt).changed : d.lastRun?.(key) ? Date.parse(r.detail?.updatedAt ?? '') > Date.parse(d.lastRun(key)!) || ownerBlocked(r) : true;
+      const need = needOf(m, r, changed);
+      const gate = r.detail?.waitingReview ? `a required reviewer (${r.detail.waitingReview})` : r.detail?.ci === 'pending' ? 'a running check' : undefined;
+      if (need.run) {
+        const at = marks.get(k)?.at;
+        const next = at !== undefined && d.now() - at < COOLDOWN_MS ? d.now() - at : undefined;
+        const wait = next !== undefined ? COOLDOWN_MS - next : Math.max(0, (last === undefined ? d.now() : last + autoMs(d.values())) - d.now());
+        return { ...placeOf({ work: true, merge }), why: `next sweep in ${mins(wait)}` };
+      }
+      return placeOf({ work: false, settled: true, merge, ...(gate ? { gate } : {}) });
     },
     parked() {
       const out: Parked[] = [];

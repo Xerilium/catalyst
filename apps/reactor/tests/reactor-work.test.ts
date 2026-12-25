@@ -67,11 +67,13 @@ describe('Queued for AI holds all the work Reactor does or will do', () => {
   // @req FR:reactor/queue/groups.others.review
   it('moves an Autopilot PR that waits on a reviewer to Waiting on others > Needs review, also when Reactor holds no work on it, and keeps one Reactor works on in Queued for AI', () => {
     const w = { waitingReview: 'Roland' };
-    const out = withReactorWork(list([row(1, 'sweep', w), row(2, 'sweep', w), row(3, 'sweep', w), row(4, 'sweep', w), row(5, 'sweep')]), [
+    const gate = { group: 'waiting-review' as const, gate: 'a required reviewer (Roland)' };
+    const out = withReactorWork(list([row(1, 'pending', w), row(2, 'pending', w), row(3, 'pending', w), row(4, 'pending', w), row(5, 'pending')]), [
+      { key: 'o/r#1', kind: 'sweep', place: gate }, { key: 'o/r#2', kind: 'sweep', place: gate }, { key: 'o/r#3', kind: 'sweep', place: gate },
       { key: 'o/r#4', sub: 'running', kind: 'sweep' },
     ]);
-    expect(out.rows.map((r) => r.group)).toEqual(['waiting-review', 'waiting-review', 'waiting-review', 'pending', 'sweep']);
-    expect(groupOf(out, 1).detail).toMatchObject({ waitingReview: 'Roland' });
+    expect(out.rows.map((r) => r.group)).toEqual(['waiting-review', 'waiting-review', 'waiting-review', 'pending', 'pending']);
+    expect(groupOf(out, 1).detail).toMatchObject({ waitingReview: 'Roland', gate: 'a required reviewer (Roland)' });
     expect(groupOf(out, 4).detail!.queued).toMatchObject({ sub: 'running' });
   });
   // @req FR:reactor/queue/groups.pending.wip

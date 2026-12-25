@@ -127,10 +127,15 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
   - **FR:groups.autopilot-approved** (P1): Approved by others: others approved the PR, and it waits for the owner to add Autopilot as the owner's sign-off
   - **FR:groups.autopilot.review** (P1): Pending review: the PR is none of the above
   - **FR:groups.autopilot.sort** (P2): Queue MUST sort the four leaves by changed `.xe/` lines, fewest first, then by changed lines
-- **FR:groups.sweep** (P1): Autopilot: Queue MUST place the owner's non-draft PR with the Autopilot label in one of two leaves when it is not paused and not in live test
+- **FR:groups.sweep** (P1): Queue MUST NOT have an Autopilot group or an idle leaf: an open Autopilot PR of the owner (not draft, paused, WIP, or in live test) has exactly one state, and `need.ts` MUST return one of four, never idle:
+  1. Work or due: Queued for AI (`pending`), queued or running, with the reason on the row; the one-hour cooldown shows as `next sweep in N min`
+  2. A named gate outside Reactor: a running check, a required reviewer, the author, a merge queue, or a registry park; it shows in the Waiting group of that gate (`waiting-review`, `waiting`), with the gate on the row (`detail.gate`)
+  3. A run ended, nothing changed, and no gate: a bug state, so the PR goes to Needs decision with the cause (`FR:reactor/sweep-driver/auto.idle.cause`)
+  4. Merge-ready: Queued for AI > Merge (`sub: merge`), with `approved` set (`FR:groups.pending.autopilot.split`), until the sweep merges it; a merge that fails or changes nothing goes to Needs decision
+  - Queue MUST mark the row `detail.autopilot`; the id `sweep` remains only to read a list an older host saved, and no host writes it
   - **FR:groups.wip.mine** (P1): My WIP: Queue MUST place the owner's PR with the WIP label or an open agent session in this top-level group, with no subgroups, between Needs live test and Needs Autopilot, Autopilot label or not
   - **FR:groups.wip.others** (P1): Waiting on others > WIP: Queue MUST place another person's PR with the WIP label here, between Pending changes and Draft, draft or not
-  - **FR:groups.pending.autopilot** (P1): An Autopilot PR of the owner that waits for CI, a review, or a merge and has no Reactor work MUST stay in its own group, not in Queued for AI; one with a merge conflict, open threads, or a failing check has work, so it shows in `update`
+  - **FR:groups.pending.autopilot** (P1): An Autopilot PR of the owner that waits for CI or a review and has no Reactor work MUST show in the Waiting group of that gate, not in Queued for AI; one with a merge conflict, open threads, a failing check, or a `Needs:` label has work, so it shows in `update`
     - **FR:groups.pending.autopilot.split** (P1): Host MUST mark an Autopilot PR `approved` in `detail.queued` when the board read shows it approved with no failing check, conflict, open thread, or requested change, with no extra GitHub call
 - **FR:groups.paused** (P1): Paused by label, a leaf of the top-level parent `On hold` (id `grp-paused`) beside Snoozed, in that order; the parent MUST show the sum of its leaves and collapse like every other parent: Queue MUST place a PR with the label `Status: Paused` here
 - **FR:groups.snoozed** (P1): Snoozed: Queue MUST place a PR here while the owner has a live snooze on it, whatever else is true of it, and MUST NOT count it as Needs me

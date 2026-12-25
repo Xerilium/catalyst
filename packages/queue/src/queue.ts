@@ -82,7 +82,8 @@ export function buildQueue(facts: QueueFacts[], ctx: RuleCtx, saved: SavedAction
     if (st.stalled) stalled++;
     const group = boardGroupOf(pr, ctx, s);
     const d = detailOf(pr, ctx, group, s);
-    const action = actionOfGroup(group);
+    // An open Autopilot PR keeps its action, the sweep, whatever group its state puts it in. @req FR:reactor/queue/groups.sweep
+    const action = d.autopilot ? 'sweep' as const : actionOfGroup(group);
     const lines = specLinesOf(pr);
     const m = pr.milestone?.name;
     const isLatest = m ? latest.get(pr.repo) === m : !latest.has(pr.repo);
@@ -96,7 +97,7 @@ export function buildQueue(facts: QueueFacts[], ctx: RuleCtx, saved: SavedAction
     });
   }
   const known = ctx.policy.known.filter((r) => !repoExcluded(r, ctx.policy.excludeRepos)).map((repo) => ({ repo, collection: collectionOf(repo, ctx.policy) }));
-  const rank = (g?: string) => GROUP_ORDER.indexOf(g as GroupId);
+  const rank = (g?: string) => (GROUP_ORDER as readonly string[]).indexOf(g ?? '');
   const tie = (x: Built) => ({ score: x.score, repo: x.row.repo, collection: x.row.collection, createdAt: x.createdAt, url: x.row.url });
   built.sort((a, b) => rank(a.row.group) - rank(b.row.group) || cmpKey(a.key, b.key) || compareRank(tie(a), tie(b), ctx.policy));
   return {

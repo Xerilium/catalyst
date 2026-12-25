@@ -6,7 +6,8 @@ import { configNote, isOn, localTimeoutMs, maxRetries, serverPattern, timeoutMs,
 export { configNote, isOn, localTimeoutMs, maxRetries, serverPattern, timeoutMs, type ConfigChange };
 import { NETWORK_ERROR, RECHECK_MS, causeCode, causeLook, causeReason } from './causes';
 import { readJsonFile } from '../atomic';
-import { activityOf, labelOnly, ownerBlocked } from './handled';
+import { activityOf, labelOnly, mergeReady, ownerBlocked } from './handled';
+import { isAutopilotRow } from '@xerilium/catalyst-queue/need';
 import { readFileSync } from 'node:fs';
 import { cpus, totalmem } from 'node:os';
 import type { PrSavedComment, QueueList } from '@xerilium/catalyst-queue/schema';
@@ -23,7 +24,7 @@ import type { Registry } from './registry';
 import type { Sampler } from './sampler';
 import { UNREADABLE } from './usage';
 import type { Proof, Verifier } from './verify';
-import { autoMs, NOOP_WHY, type Scheduler } from './scheduler';
+import { autoMs, type Scheduler } from './scheduler';
 import { NoticeLog, OUTCOME } from './resolved';
 import { groupOfNotice, type NoticeGroup } from './notice-group';
 import { noticeRuleProblem, prNotice } from './notice-text';
@@ -135,7 +136,7 @@ export interface DriverDeps {
   /** The last board read, with no new read. @req FR:reactor/sweep-driver/snapshot.counts */
   board?: () => QueueList | undefined;
   /** The Auto-sweep worklist: items with the id `auto:{key}`, started with no request. @req FR:reactor/sweep-driver/auto.worklist */
-  auto?: Pick<Scheduler, 'pending' | 'explain' | 'started' | 'ended' | 'parked' | 'handled' | 'nextAt' | 'runNow' | 'sweep' | 'reset'> & { fill?: Scheduler['fill'] };
+  auto?: Pick<Scheduler, 'pending' | 'explain' | 'place' | 'started' | 'ended' | 'parked' | 'handled' | 'nextAt' | 'runNow' | 'sweep' | 'reset'> & { fill?: Scheduler['fill'] };
   /** The live-test servers, as the live module reports them. @req FR:reactor/sweep-driver/flyout.servers */
   liveServers?: () => { key: string; state: LiveServerRow['state']; url?: string; note?: string; steps?: string[]; startedAt?: string }[];
   /** Reads every repo again, for Run now. @req FR:reactor/sweep-driver/sweep.now */
@@ -232,7 +233,7 @@ export interface Driver {
   /** The queue now, and a `driver.snapshot` line in the log. @req FR:reactor/sweep-driver/snapshot.log */
   snapshot(): import('./types').QueueSnapshot;
   /** The work Reactor does or will do, one entry for each piece, with its subgroup of Queued for AI. @req FR:reactor/sweep-driver/queued.subs */
-  work(): Array<{ key: string; sub?: import('@xerilium/catalyst-queue/schema').QueuedSub; kind: string; why?: string; since?: string; nextReason?: 'request' | 'pinned' | 'blocker' | 'priority' | 'publishing' | 'waited' }>;
+  work(): Array<{ key: string; sub?: import('@xerilium/catalyst-queue/schema').QueuedSub; kind: string; why?: string; since?: string; nextReason?: 'request' | 'pinned' | 'blocker' | 'priority' | 'publishing' | 'waited'; place?: { group: 'waiting' | 'waiting-review' | 'decision'; gate?: string; cause?: string } }>;
   /** Opens the session of a run in Claude Desktop. @req FR:reactor/sweep-driver/talk.desktop */
   desktop(runId: string): Promise<import('./desktop').DesktopResult>;
   /** The usage now; `top` is how many groups to rank, from 1 to 10, 3 when it is left out. @req FR:reactor/sweep-driver/governor.top.count */
@@ -769,7 +770,7 @@ export function createDriver(d: DriverDeps): Driver {
     const tier = (w: Work): number => {
       const r = rows.get(w.key.toLowerCase());
       if (!r) return UPDATE_TIERS;
-      const autopilot = r.group === 'sweep';
+      const autopilot = isAutopilotRow(r);
       return autopilot && approvedClean(r) ? 2 : !autopilot && r.detail?.approved ? 3 : autopilot ? 4 : 5;
     };
     // What the owner cares about first: work that waited too long, pinned PRs, then release blockers and priorities; age breaks a tie. @req FR:reactor/sweep-driver/run.order.urgency
@@ -1425,7 +1426,7 @@ export function createDriver(d: DriverDeps): Driver {
   /** The holds of the last look, by work id: the cause a governor or a gate gave. */
   let lastWhy = new Map<string, string>();
   const draftNoted = new Set<string>();
-  const kindOfRow = (r: { group?: string }) => !!r.group && (r.group in AUTO_ACTION || r.group === 'changes');
+  const kindOfRow = (r: { group?: string; detail?: { autopilot?: boolean } }) => !!r.group && (r.group in AUTO_ACTION || r.group === 'changes' || r.group === 'sweep' || !!r.detail?.autopilot);
   /**
    * The queue now: counts, each running item, each waiting item with its cause, and the PRs of Sweep in progress.
    * @req FR:reactor/sweep-driver/snapshot.counts
@@ -1608,13 +1609,14 @@ export function createDriver(d: DriverDeps): Driver {
   const idleDecisions = (): void => {
     if (!d.decisions || !d.auto?.explain) return;
     for (const r of d.board?.()?.rows ?? []) {
-      if (r.group !== 'sweep') continue;
+      if (!isAutopilotRow(r)) continue;
       const key = `${r.repo}#${r.number}`;
       const open = d.decisions.open(key);
-      if (d.auto.explain(r) !== NOOP_WHY) { if (open?.kind === 'no-change') d.decisions.clear(key); continue; }
+      const p = d.auto.place?.(r);
+      if (p?.place !== 'decision') { if (open?.kind === 'no-change') d.decisions.clear(key); continue; }
       if (open) continue;
       const need = /(?:^|\|)needs:\s*([^|]+)/.exec(r.detail?.labelKey ?? '')?.[1]?.trim();
-      const cause = labelOnly(r) ? `the label says ${need ? need.charAt(0).toUpperCase() + need.slice(1) : 'it needs you'} but nothing blocks it` : 'the blockers of the PR remain';
+      const cause = mergeReady(r) ? 'the sweep tried to merge it and it did not merge' : labelOnly(r) ? `the label says ${need ? need.charAt(0).toUpperCase() + need.slice(1) : 'it needs you'} but nothing blocks it` : 'the blockers of the PR remain';
       const label = prLabel(key, d.values()['queue.names']);
       d.decisions.raise({ key, kind: 'no-change', tag: 'Nothing changed', ask: `Decide what ${label} needs`, problem: `Autopilot ran and changed nothing: ${cause}.`, proposal: 'Open the PR and decide, or run Assist on it. Reactor runs again when the PR changes.' });
       log('driver.no-change', { key, cause });
@@ -2204,7 +2206,7 @@ export function createDriver(d: DriverDeps): Driver {
     clearFailed: () => d.registry.clearFailed(),
     snapshot() { return logQueue(true); },
     /** The work Reactor does or will do, by PR, for Queued for AI. @req FR:reactor/sweep-driver/queued.subs */
-    work() { return queueNow().items.filter((i) => i.sub).map((i) => ({ key: i.key, ...(i.sub ? { sub: i.sub } : {}), kind: i.kind, ...(i.why ? { why: i.why } : {}), ...(i.rank ? { rank: i.rank } : {}), ...(i.origin ? { origin: i.origin } : {}), ...(i.since ? { since: i.since } : {}), ...(i.nextReason ? { nextReason: i.nextReason } : {}), ...(i.autopilot ? { autopilot: true, approved: !!i.approved } : {}) })); },
+    work() { return queueNow().items.filter((i) => i.sub || i.place).map((i) => ({ key: i.key, ...(i.sub ? { sub: i.sub } : {}), ...(i.place ? { place: i.place } : {}), kind: i.kind, ...(i.why ? { why: i.why } : {}), ...(i.rank ? { rank: i.rank } : {}), ...(i.origin ? { origin: i.origin } : {}), ...(i.since ? { since: i.since } : {}), ...(i.nextReason ? { nextReason: i.nextReason } : {}), ...(i.autopilot ? { autopilot: true, approved: !!i.approved } : {}) })); },
     async desktop(runId) {
       if (!d.desktop) return { ok: false, status: 409, message: 'Claude Desktop cannot be opened from here.' };
       const r = await d.desktop.open(d.registry.list().find((x) => x.id === runId));

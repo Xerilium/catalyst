@@ -187,38 +187,48 @@ describe('the queue totals and the rebuild', () => {
   it('shows the same totals in the nav, the flyout, the Monitoring queue, and the Queued for AI header, with no watching count', async () => {
     const rows = [mk(1, 'sweep', { ci: 'pending' }), mk(2, 'sweep', { approved: true }), mk(3, 'sweep', { approved: false }), mk(4, 'unreviewed')];
     const w: Work = { id: 'auto:o/r#4', key: 'o/r#4', kind: 'review', repoClass: 'other', at: '2026-12-17T10:00:00.000Z' };
-    const auto = { pending: () => [w], started: () => undefined, ended: () => undefined, parked: () => [], explain: (row: { number: number }) => (row.number === 4 ? 'in the worklist' : 'no change since the run that handled it') };
+    const auto = { pending: () => [w], started: () => undefined, ended: () => undefined, parked: () => [], explain: (row: { number: number }) => (row.number === 4 ? 'in the worklist' : 'no change since the run that handled it'), place: (row: { number: number }) => (row.number === 4 ? undefined : row.number === 1 ? { place: 'waiting', gate: 'a running check' } : { place: 'queued', why: 'next sweep in 35 min' }) };
     const r = rig({ auto, executors: [fakeExecutor('none', () => false).ex], board: () => ({ v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows, stalled: 0, hidden: 0 }) });
     const v = r.driver.view();
     const t = v.queue!.totals;
-    expect(t).toEqual({ inProgress: 0, pending: 1, total: 1 });
+    expect(t).toEqual({ inProgress: 0, pending: 3, total: 3 });
     expect(v.flyout!.nav).toEqual({ active: t.inProgress, queued: t.pending });
     // The header of Queued for AI counts the rows the overlay puts there; a PR that waits stays in its own group.
     const list = withReactorWork({ v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows, stalled: 0, hidden: 0 } as never, r.driver.work());
     const inQueue = list.rows.filter((x) => x.group === 'pending');
     expect(inQueue.length).toBe(t.pending);
-    expect(list.rows.filter((x) => x.group === 'sweep')).toHaveLength(3);
+    expect(list.rows.filter((x) => x.group === 'pending')).toHaveLength(3);
+    expect(list.rows.find((x) => x.number === 1)!.group).toBe('waiting');
   });
 });
 
-describe('the Autopilot leaf: Up to date holds only a PR that needs nothing', () => {
-  const mk = (n: number, detail: Record<string, unknown>) => ({ url: `https://github.com/o/r/pull/${n}`, repo: 'o/r', number: n, title: `T${n}`, action: 'sweep', reason: '', minutes: 1, collection: 'C', group: 'sweep', detail: { subject: `T${n}`, ...detail } });
+describe('an open Autopilot PR has exactly one state', () => {
+  const mk = (n: number, detail: Record<string, unknown>) => ({ url: `https://github.com/o/r/pull/${n}`, repo: 'o/r', number: n, title: `T${n}`, action: 'sweep', reason: '', minutes: 1, collection: 'C', group: 'pending', detail: { subject: `T${n}`, autopilot: true, ...detail } });
   // @req FR:reactor/queue/groups.sweep
-  it('moves a PR with 40 open threads into Queued for AI with its reason, keeps a gated PR in Up to date, and counts both the same way', async () => {
+  it('queues a PR with 40 open threads with its reason, puts a gated PR in its Waiting group, and sends a settled PR to the owner, so no row is idle', async () => {
     const rows = [
       mk(36, { ci: 'passing', labelKey: 'needs: attention|status: autopilot', blockers: { threads: { count: 40 } } }),
-      mk(37, { ci: 'pending', blockers: { checks: [{ name: 'x', state: 'pending' }] } }),
+      mk(37, { ci: 'pending' }),
+      mk(38, { waitingReview: 'Roland' }),
+      mk(39, { approved: true, ci: 'passing' }),
     ];
-    // The sweep ran on #36 an hour ago or less: its cooldown holds the next run, and the PR still needs one.
-    const auto = { pending: () => [], started: () => undefined, ended: () => undefined, parked: () => [], explain: (row: { number: number }) => (row.number === 36 ? 'cooldown for another 35 min' : 'no change since the run that handled it; waits for a running check') };
-    const r = rig({ auto, executors: [fakeExecutor('none', () => false).ex], board: () => ({ v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows, stalled: 0, hidden: 0 }) as never });
+    const places: Record<number, unknown> = {
+      36: { place: 'queued', why: 'next sweep in 35 min' }, 37: { place: 'waiting', gate: 'a running check' },
+      38: { place: 'waiting', gate: 'a required reviewer (Roland)' }, 39: { place: 'merge', why: 'the next sweep merges it' },
+    };
+    const auto = { pending: () => [], started: () => undefined, ended: () => undefined, parked: () => [], explain: () => undefined, place: (row: { number: number }) => places[row.number] };
+    const r = rig({ auto: auto as never, executors: [fakeExecutor('none', () => false).ex], board: () => ({ v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows, stalled: 0, hidden: 0 }) as never });
     const v = r.driver.view();
-    expect(v.queue!.items.find((i) => i.key === 'o/r#36')).toMatchObject({ state: 'waiting', sub: 'update', why: 'cooldown for another 35 min' });
-    expect(v.queue!.items.find((i) => i.key === 'o/r#37')?.sub).toBeUndefined();
-    expect(v.queue!.counts.groups).toMatchObject({ sweep: 1, pending: 1 });
+    const item = (n: number) => v.queue!.items.find((i) => i.key === `o/r#${n}`)!;
+    expect(item(36)).toMatchObject({ state: 'waiting', sub: 'update', why: 'next sweep in 35 min' });
+    expect(item(39)).toMatchObject({ sub: 'merge' });
+    expect(item(37)).toMatchObject({ place: { group: 'waiting', gate: 'a running check' } });
+    expect(item(38)).toMatchObject({ place: { group: 'waiting-review' } });
+    for (const n of [36, 37, 38, 39]) expect(item(n).sub || item(n).place, `o/r#${n}`).toBeTruthy();
+    expect(v.queue!.totals).toEqual({ inProgress: 0, pending: 2, total: 2 });
     const list = withReactorWork({ v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows, stalled: 0, hidden: 0 } as never, r.driver.work());
-    expect(list.rows.filter((x) => x.group === 'pending').map((x) => x.number)).toEqual([36]);
-    expect(list.rows.filter((x) => x.group === 'sweep').map((x) => x.number)).toEqual([37]);
+    expect(list.rows.map((x) => [x.number, x.group])).toEqual([[36, 'pending'], [37, 'waiting'], [38, 'waiting-review'], [39, 'pending']]);
+    expect(list.rows.find((x) => x.number === 37)!.detail!.gate).toBe('a running check');
   });
 });
 
@@ -266,7 +276,7 @@ describe('the queue snapshot', () => {
     // A parked PR is the owner's: an escalation to Needs decision with a precise question, never a queue item. @req FR:reactor/sweep-driver/queue.waiting.gone
     expect(q.items.find((i) => i.key === 'o/r#7')).toMatchObject({ why: 'parked until the PR changes' });
     expect(q.items.find((i) => i.key === 'o/r#7' && false)).toBeUndefined();
-    expect(q.counts.subs).toEqual({ running: 1, checking: 0, review: 1, update: 0, wip: 0 });
+    expect(q.counts.subs).toEqual({ running: 1, checking: 0, review: 1, update: 0, merge: 0, wip: 0 });
     expect(r.driver.view().flyout!.nav).toEqual({ active: 1, queued: 1 });
     // The nav, the flyout, and Monitoring read one total. @req FR:reactor/sweep-driver/queue.totals
     expect(q.totals).toEqual({ inProgress: 1, pending: 1, total: 2 });
@@ -1723,7 +1733,7 @@ describe('the processing order', () => {
     expect(order()).toEqual(['o/r#9', 'o/r#4', 'o/r#3', 'o/r#2', 'o/r#1', 'o/r#5']);
     // The rank of each item is its place, and the subgroup is the action type.
     const q = r.driver.view().queue!.items;
-    expect(q.find((i) => i.key === 'o/r#4')).toMatchObject({ rank: 2, sub: 'update', origin: 'auto', autopilot: true, approved: true });
+    expect(q.find((i) => i.key === 'o/r#4')).toMatchObject({ rank: 2, sub: 'merge', origin: 'auto', autopilot: true, approved: true });
     expect(q.find((i) => i.key === 'o/r#9')).toMatchObject({ rank: 1, sub: 'update', origin: 'asked' });
   });
   // @req FR:reactor/sweep-driver/run.order.urgency
@@ -3515,9 +3525,9 @@ describe('a sweep that changed nothing', () => {
   // @req FR:reactor/sweep-driver/auto.idle.cause
   it('goes to the owner as one Needs decision with the cause in one line, and clears when the PR changes', async () => {
     let why: string | undefined = 'the last run changed nothing';
-    const auto = { pending: () => [], items: () => [], explain: () => why, parked: () => [], fill: async () => [], started: () => undefined, ended: () => undefined } as unknown as Parameters<typeof createDriver>[0]['auto'];
+    const auto = { pending: () => [], items: () => [], explain: () => why, place: () => (why === 'the last run changed nothing' ? { place: 'decision', cause: 'x' } : { place: 'queued' }), parked: () => [], fill: async () => [], started: () => undefined, ended: () => undefined } as unknown as Parameters<typeof createDriver>[0]['auto'];
     const decisions = createDecisions({ now: () => new Date(Date.UTC(2026, 11, 17, 10, 0, 0)) });
-    const rows = [{ repo: 'o/r', number: 4, group: 'sweep', detail: { head: 'h', talk: 1, ci: 'passing', labelKey: 'needs: attention|status: autopilot', blockers: { stale: true } } }];
+    const rows = [{ repo: 'o/r', number: 4, group: 'pending', detail: { autopilot: true, head: 'h', talk: 1, ci: 'passing', labelKey: 'needs: attention|status: autopilot', blockers: { stale: true } } }];
     const r = rig({ auto, decisions, values: { 'queue.agent.auto': 'true', 'queue.names': 'o/r=FH' }, board: () => ({ v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows, stalled: 0, hidden: 0 }) as never });
     r.driver.start();
     await r.driver.tick();

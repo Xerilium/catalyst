@@ -25,7 +25,7 @@ describe('reviewed gate', () => {
 });
 
 describe('gate', () => {
-  it("shows the owner's own Autopilot PR in Pending sweep", () => expect(buildQueue([pr({ labels: [AP] })], ctx()).rows[0]?.group).toBe('sweep'));
+  it("shows the owner's own Autopilot PR in Queued for AI, marked as Autopilot", () => { const row = buildQueue([pr({ labels: [AP] })], ctx()).rows[0]!; expect(row.group).toBe('pending'); expect(row.detail?.autopilot).toBe(true); });
   // @req FR:reactor/queue/mine.waiting
   it("shows another person's draft in Waiting on others, not hidden", () => {
     const l = buildQueue([pr({ author: 'dev', draft: true, requested: ['owner'] })], ctx());
@@ -35,7 +35,7 @@ describe('gate', () => {
   // @req FR:reactor/queue/groups.tree
   it('lists groups in tree order', () => {
     const l = buildQueue([pr({ author: 'dev', draft: true, requested: ['owner'] }), pr({ labels: [AP] }), pr(), pr({ labels: [AP, 'Status: 🚧 WIP'] }), pr({ draft: true })], ctx());
-    expect(l.rows.map((r) => r.group)).toEqual(['my-wip', 'autopilot', 'autopilot-draft', 'sweep', 'waiting-draft']);
+    expect(l.rows.map((r) => r.group)).toEqual(['pending', 'my-wip', 'autopilot', 'autopilot-draft', 'waiting-draft']);
   });
   // @req FR:reactor/queue/mine.waiting.unasked
   // @req FR:reactor/queue/hidden.why

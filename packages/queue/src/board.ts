@@ -4,6 +4,7 @@
 import { FLAG_KINDS, GROUP_ORDER, flagOfLabel, isNeedsMe, type Action, type FlagKind, type LabelActionKind, type GroupId, type HiddenWhy, type PrAction, type PrReport, type QueueFacts, type RowBlockers, type RowDetail, type RowType, type SavedActions } from './schema';
 import { approvedByMe, autopilotIn, awaitsLive, ciOf, firstIndex, isAutopilot, handedTo, owned, same, stateOf, withOther, type RuleCtx } from './rules';
 import { words } from './strings';
+import { placeOf } from './need';
 import { prExcluded } from './exclude';
 import type { PrPolicy } from './policy';
 
@@ -109,15 +110,19 @@ export function scopeDrop(pr: QueueFacts, ctx: RuleCtx): Extract<HiddenWhy, 'exc
 }
 
 /** Board group numbers a report may use in place of a group name. */
-const BOARD_NUMBER: Record<string, GroupId> = { 12: 'pending', 1: 'approval', 2: 'decision', 3: 'review', 4: 'live', 5: 'autopilot-approved', 6: 'autopilot', 7: 'sweep', 8: 'sweep', 9: 'paused', 10: 'changes', 13: 'waiting', 0: 'fit' };
+const BOARD_NUMBER: Record<string, GroupId> = { 12: 'pending', 1: 'approval', 2: 'decision', 3: 'review', 4: 'live', 5: 'autopilot-approved', 6: 'autopilot', 7: 'pending', 8: 'pending', 9: 'paused', 10: 'changes', 13: 'waiting', 0: 'fit' };
 /** Group names older reports use. */
-const LEGACY_GROUP: Record<string, GroupId> = { 'autopilot-review': 'sweep' };
+const LEGACY_GROUP: Record<string, GroupId> = { 'autopilot-review': 'pending' };
 /**
  * The group a report forces, when it names a known one, by name or board number.
  * @req FR:reactor/queue/overlay.group
  * @req FR:reactor/queue/overlay.group.any
  */
-const forcedGroup = (g: string | undefined): GroupId | undefined => (g ? (BOARD_NUMBER[g] ?? LEGACY_GROUP[g] ?? (GROUP_ORDER.includes(g as GroupId) ? (g as GroupId) : undefined)) : undefined);
+const forcedGroup = (g: string | undefined): GroupId | undefined => {
+  // The Autopilot group is gone: a report that names it (by id or board number) leaves the PR to the rules. @req FR:reactor/queue/groups.sweep
+  if (g === 'sweep' || g === '7' || g === '8' || g === 'autopilot-review') return undefined;
+  return g ? (BOARD_NUMBER[g] ?? LEGACY_GROUP[g] ?? ((GROUP_ORDER as readonly string[]).includes(g) ? (g as GroupId) : undefined)) : undefined;
+};
 
 /**
  * The first group a PR fits.
@@ -133,7 +138,6 @@ const forcedGroup = (g: string | undefined): GroupId | undefined => (g ? (BOARD_
  * @req FR:reactor/queue/groups.autopilot.draft
  * @req FR:reactor/queue/groups.autopilot.review
  * @req FR:reactor/queue/groups.wip.mine
- * @req FR:reactor/queue/groups.sweep.pending
  * @req FR:reactor/queue/groups.others.merge
  * @req FR:reactor/queue/groups.others.draft
  * @req FR:reactor/queue/groups.paused
@@ -223,12 +227,24 @@ export function boardGroupOf(pr: QueueFacts, ctx: RuleCtx, s: SavedFor): GroupId
     const approved = pr.reviews.some((v) => v.state === 'APPROVED');
     return approved ? 'autopilot-approved' : 'autopilot';
   }
-  return 'sweep';
+  return autopilotGroup(pr, ctx, st);
+}
+
+/**
+ * The group of an open Autopilot PR from the facts alone: work or due goes to Queued for AI, a named gate to its Waiting group. The host refines it with the runs on record.
+ * @req FR:reactor/queue/groups.sweep
+ */
+function autopilotGroup(pr: QueueFacts, ctx: RuleCtx, st: ReturnType<typeof stateOf>): GroupId {
+  const b = blockersOf(pr, ctx.user);
+  const work = !!b && !!(b.conflict || b.threads || b.checks || b.changes || b.stale);
+  const gate = st.owner === 'reviewer' ? 'reviewer' : ciOf(pr.checks) === 'pending' ? 'check' : undefined;
+  const p = placeOf({ work, ...(gate ? { gate } : {}) });
+  return p.place === 'waiting' ? (gate === 'reviewer' ? 'waiting-review' : 'waiting') : 'pending';
 }
 
 const GROUP_ACTION: Record<GroupId, Action> = {
   pinned: 'wait', pending: 'wait', 'draft-review': 'publish', publish: 'publish', 'recommend-wait': 'wait', approval: 'approve', unreviewed: 'wait', decision: 'decide', review: 'review', 'live-active': 'validate', live: 'validate', 'autopilot-approved': 'autopilot', 'autopilot-attention': 'autopilot', autopilot: 'autopilot',
-  'autopilot-draft': 'autopilot', 'my-wip': 'wait', 'waiting-wip': 'wait', sweep: 'sweep', paused: 'wait', snoozed: 'wait', changes: 'wait', waiting: 'wait', 'waiting-review': 'wait', 'waiting-draft': 'wait', fit: 'wait',
+  'autopilot-draft': 'autopilot', 'my-wip': 'wait', 'waiting-wip': 'wait', paused: 'wait', snoozed: 'wait', changes: 'wait', waiting: 'wait', 'waiting-review': 'wait', 'waiting-draft': 'wait', fit: 'wait',
 };
 export const actionOfGroup = (g: GroupId): Action => GROUP_ACTION[g];
 
@@ -378,6 +394,8 @@ export function detailOf(pr: QueueFacts, ctx: RuleCtx, group: GroupId, s: SavedF
   const st = stateOf(pr, ctx);
   const answered = !!r?.answered;
   const key = keyOf(pr).toLowerCase();
+  // An open Autopilot PR of the owner has exactly one state: it is queued, or it waits on a named gate. @req FR:reactor/queue/groups.sweep
+  const autopilotRow = owned(pr, ctx) && !pr.draft && isAutopilot(pr, ctx.policy) && !s.action && !s.comment && !withOther(pr, ctx) && (group === 'pending' || group === 'waiting' || group === 'waiting-review');
   const rawAsk = rawAskOf(pr, ctx, group);
   // A decision shows its whole text: the owner must read the question to answer it. @req FR:reactor/queue/overlay.full
   const full = (t: string | undefined) => (group === 'decision' ? t?.trim() || undefined : cut(t, 19));
@@ -406,7 +424,8 @@ export function detailOf(pr: QueueFacts, ctx: RuleCtx, group: GroupId, s: SavedF
       snoozedUntil: s.snoozed ? s.action?.until : undefined,
       flags: flagsOf(pr),
       approved: approvedOf(pr) || undefined,
-      waitingReview: group === 'sweep' && st.owner === 'reviewer' ? st.login : undefined,
+      waitingReview: autopilotRow && st.owner === 'reviewer' ? st.login : undefined,
+      ...(autopilotRow ? { autopilot: true as const, ...(group === 'waiting' ? { gate: 'a running check' } : group === 'waiting-review' && st.login ? { gate: `a required reviewer (${st.login})` } : {}) } : {}),
       importance: importanceOf(pr),
       mine: owned(pr, ctx) ? true : undefined,
       assignee: handedTo(pr, ctx) || (pr.assignees.length && !pr.assignees.some((a) => same(a, ctx.user)) ? pr.assignees[0] : undefined), assignedToMe: pr.assignees.some((a) => same(a, ctx.user)) || undefined, handedOff: handedTo(pr, ctx) !== undefined || undefined, adopted: !same(pr.author, ctx.user) && owned(pr, ctx) ? 'bot' as const : undefined,
@@ -437,7 +456,7 @@ export function latestMilestones(facts: QueueFacts[], now: Date): Map<string, st
  * @req FR:reactor/queue/groups.review.sort
  * @req FR:reactor/queue/groups.live.sort
  * @req FR:reactor/queue/groups.autopilot.sort
- * @req FR:reactor/queue/groups.sweep.sort
+ * @req FR:reactor/queue/groups.sweep
  * @req FR:reactor/queue/groups.sort.repo
  * @req FR:reactor/queue/groups.others.sort
  * @req FR:reactor/queue/policy.first-repos
@@ -446,11 +465,11 @@ export function groupKey(group: GroupId, pr: QueueFacts, d: RowDetail, s: SavedF
   const big = Number.POSITIVE_INFINITY;
   const t = (x?: string) => Date.parse(x ?? '') || 0;
   switch (group) {
-    case 'pending': return [t(s.action?.at ?? s.comment?.at)];
+    case 'pending': return [t(s.action?.at ?? s.comment?.at ?? (d.autopilot ? pr.updatedAt : undefined))];
     case 'draft-review': case 'publish': case 'recommend-wait': case 'approval': case 'review': case 'unreviewed': case 'changes': case 'waiting': case 'waiting-draft': return [d.lines ?? big];
     case 'live-active': case 'live': return [d.server ? 0 : 1, d.lines ?? big];
     case 'autopilot': case 'autopilot-approved': case 'autopilot-attention': case 'autopilot-draft': return [d.xeLines ?? big, d.lines ?? big];
-    case 'pinned': case 'sweep': case 'my-wip': case 'waiting-wip': return [t(pr.updatedAt)];
+    case 'pinned': case 'my-wip': case 'waiting-wip': return [t(pr.updatedAt)];
     case 'snoozed': return [t(s.action?.until), pr.repo.toLowerCase(), pr.number];
     case 'decision': case 'paused': case 'fit': {
       const p = ctx?.policy;

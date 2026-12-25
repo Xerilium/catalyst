@@ -36,7 +36,7 @@ describe('what counts as a change', () => {
     expect(changedSince(first.mark!, r({ head: 'h2' }), 3).changed).toBe(true);
     expect(changedSince(m, r({ verdict: 'approve' }), 2).changed).toBe(false);
     // Other groups are not touched.
-    expect(changedSince(m, { ...r({}), group: 'sweep' as const }, 2).changed).toBe(false);
+    expect(changedSince(m, { ...r({}), group: 'sweep' as never }, 2).changed).toBe(false);
   });
   // @req FR:reactor/sweep-driver/auto.handled.labels
   it('reads a mark saved before labels counted as the same PR when its other parts are the same', () => {

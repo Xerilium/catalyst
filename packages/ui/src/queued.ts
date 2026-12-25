@@ -8,7 +8,7 @@ import { actionName, ageText, flatTitle, S, t } from './strings';
 /** The board groups where each kind still has work to do. A kind with no entry fits any group. */
 const SERVES: Partial<Record<Queued['kind'], (g: GroupId) => boolean>> = {
   review: (g) => ['pending', 'unreviewed', 'review', 'approval'].includes(g),
-  sweep: (g) => ['pending', 'sweep', 'my-wip', 'changes', 'autopilot-attention', 'autopilot'].includes(g),
+  sweep: (g) => ['pending', 'my-wip', 'changes', 'autopilot-attention', 'autopilot'].includes(g),
   autopilot: (g) => !g.startsWith('autopilot'),
 };
 

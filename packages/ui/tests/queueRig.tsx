@@ -24,7 +24,7 @@ export const board = list([
   mk(4, 'live', {}, { server: 'http://localhost:3000', steps: ['Start it.', 'Tab through.'], lines: 72 }),
   mk(5, 'review', {}, { eta: 'Dec 6 14:30', blocker: 'AI review running.', milestone: { name: 'v1', dueOn: '2026-12-31' }, latest: true }),
   mk(6, 'autopilot', {}, { xeLines: 6, lines: 99 }),
-  mk(7, 'sweep', {}, { updatedAt: new Date(NOW - 9 * 3600_000).toISOString() }),
+  mk(7, 'waiting', {}, { autopilot: true, updatedAt: new Date(NOW - 9 * 3600_000).toISOString() }),
   mk(8, 'paused', { collection: 'Other', repo: 'acme/spec' }, { lines: 0 }),
 ]);
 
