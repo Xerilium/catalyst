@@ -179,6 +179,11 @@ describe('popover mount roots', () => {
 
 // @req FR:reactor/board-page/look.header.list.age.narrow
 describe('narrow header', () => {
+  it('keeps the milestone to 4 characters at least and lets it shorten, so nothing overlaps it', () => {
+    expect(css).toMatch(/\.rx-rpin > \[data-cell=milestone\] \.rx-ms \{ min-width: 4ch; \}/);
+    expect(css).toMatch(/@container board \(max-width: 419px\) \{ \.rx-rl > \.rx-rpin \{ grid-column: 5 \/ 8; grid-row: 3; \} \}/);
+    expect(css).toMatch(/\[data-cell=extras\] \{ min-width: 0; overflow: hidden;/);
+  });
   it('lets the count after the title shorten and hides a fresh updated time below 480 px', () => {
     expect(css).toMatch(/\.rx-ttl > span \{[^}]*min-width: 0;[^}]*text-overflow: ellipsis/);
     expect(css).toMatch(/@media \(max-width: 480px\) \{ \.rx-hage:not\(\.rx-stale\) \{ display: none; \} \}/);

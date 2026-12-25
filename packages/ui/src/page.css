@@ -429,6 +429,15 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
   .rx-rl [data-cell=extras] { grid-column: 6; grid-row: 2; justify-self: start; margin: 0; }
   .rx-rl > .rx-rpin { display: flex; align-items: center; gap: var(--gen-space-xs); grid-column: 7; grid-row: 2; justify-content: flex-start; }
   .rx-rl > .rx-rpin > [data-cell=milestone], .rx-rl > .rx-rpin > [data-cell=lines] { width: auto; }
+  /* The milestone shortens with an ellipsis, to 4 characters at least, so the extras never run under it. @req FR:reactor/board-page/look.rows.narrow */
+  .rx-rl > .rx-rpin { min-width: 0; overflow: hidden; }
+  /* The age drops before the milestone does: it clips in its own cell and never runs under a neighbour. */
+  .rx-rl [data-cell=extras] { min-width: 0; overflow: hidden; white-space: nowrap; }
+  /* Under 420 px the milestone and lines take a line of their own under the feature, so no cell squeezes another. */
+  @container board (max-width: 419px) { .rx-rl > .rx-rpin { grid-column: 5 / 8; grid-row: 3; } }
+  .rx-rl > .rx-rpin > [data-cell=milestone] { min-width: 0; flex: 0 1 auto; overflow: hidden; }
+  .rx-rl > .rx-rpin > [data-cell=milestone] .rx-ms { min-width: 4ch; }
+  .rx-rl > .rx-rpin > [data-cell=lines] { flex: none; }
     .rx-cm { padding-inline-start: var(--gen-space-l); }
   .rx-dt { margin-inline-start: 16px; }
   .rx-kv:not([data-fact]) { grid-template-columns: 1fr; gap: var(--gen-space-xxs); }
