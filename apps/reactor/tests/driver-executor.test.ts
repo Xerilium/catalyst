@@ -8,7 +8,7 @@ import { agentChoice } from '@xerilium/catalyst-queue/settings';
 import { createDeps } from '../src/host/driver/deps';
 import { agentKindOf, createUiExecutor, launchLine, projectName, savedSession, stableFolder, type Work } from '../src/host/driver/executor';
 import { LaunchError, cliRunner, killTree, sdkRunner, type LaunchSpec, type RunHandle, type RunResult, type Runner } from '../src/host/driver/runner';
-import { createWorktrees, sourceOf, tilde, worktreeCapGB } from '../src/host/driver/worktree';
+import { createWorktrees, SHALLOW_AT, sourceOf, STATS_MS, tilde, worktreeCapGB } from '../src/host/driver/worktree';
 
 const work = (o: Partial<Work> = {}): Work => ({ id: 'q1', key: 'o/r#5', kind: 'sweep', repoClass: 'catalyst', command: '/catalyst:pr-sweep 5', at: '2026-12-17T10:00:00Z', ...o });
 const wts = { prepare: async () => ({ dir: '/w/1', cleanup: async () => { cleaned++; } }) };
@@ -581,6 +581,13 @@ describe('worktrees', () => {
     x.files.set('/r/sources.json', JSON.stringify([x.dev]));
     // The size of the worktrees and the limit that trims them show beside the disk use. @req FR:reactor/sweep-driver/monitor.worktrees
     expect(await x.w.stats!()).toEqual({ root: '/r/wt', worktrees: 1, branches: 1, diskMB: 4, worktreeMB: 2, limitGB: 20, volume: { usedMB: 400_000, totalMB: 1_000_000 } });
+    // A tree of more than SHALLOW_AT folders is counted, never sized. @req FR:reactor/sweep-driver/monitor.storage.shallow
+    for (let i = 0; i < SHALLOW_AT + 1; i++) x.dirs.add(`/r/wt/extra_${i}`);
+    x.age(STATS_MS + 1);
+    const big = await x.w.stats!();
+    expect(big.shallow).toBe(true);
+    expect(big.worktreeMB).toBeUndefined();
+    expect(big.worktrees).toBeGreaterThan(SHALLOW_AT);
     // A change of the limit shows at once, not after the minute of the cache. @req FR:reactor/sweep-driver/monitor.worktrees.fresh
     expect(worktreeCapGB({ 'queue.agent.worktreeGB': '40' })).toBe(40);
     expect(worktreeCapGB({ 'queue.agent.worktreeGB': '0' })).toBe(20);

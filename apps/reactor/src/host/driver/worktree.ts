@@ -64,6 +64,8 @@ export const folderOf = (key: string): string => key.replace(/[^\w-]/g, '_');
 
 /** How long one read of the workspace numbers serves. @req FR:reactor/sweep-driver/view.workspace */
 export const STATS_MS = 60_000;
+/** A tree of more folders than this is counted, not sized: one recursive size of it takes minutes. @req FR:reactor/sweep-driver/monitor.storage.shallow */
+export const SHALLOW_AT = 300;
 
 export interface WorktreeDeps {
   /** The folder that holds the owner's checkouts, one folder per repo name; empty for none. @req FR:reactor/sweep-driver/run.worktree.checkouts */
@@ -348,10 +350,12 @@ export function createWorktrees({
       let branches = 0;
       for (const src of known()) branches += (await branchesOf(src)).length;
       // Two folders, each cached, so one scan never repeats the other. @req FR:reactor/sweep-driver/monitor.storage.scan
-      const wkb = await diskKB([root()]);
-      const kb = wkb + await diskKB([repos()]);
+      const count = list(root()).length;
+      const shallow = count > SHALLOW_AT;
+      const wkb = shallow ? undefined : await diskKB([root()]);
+      const kb = (wkb ?? 0) + await diskKB([repos()]);
       const vol = await volume(root());
-      const ws: Workspace = { root: tilde(root()), worktrees: list(root()).length, branches, diskMB: Math.round(kb / 1024), worktreeMB: Math.round(wkb / 1024), limitGB: capGB(), ...(vol ? { volume: vol } : {}) };
+      const ws: Workspace = { root: tilde(root()), worktrees: count, branches, diskMB: Math.round(kb / 1024), ...(wkb === undefined ? { shallow: true } : { worktreeMB: Math.round(wkb / 1024) }), limitGB: capGB(), ...(vol ? { volume: vol } : {}) };
       cached = { at: now(), ws };
       return ws;
     },

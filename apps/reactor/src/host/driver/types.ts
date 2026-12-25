@@ -483,6 +483,8 @@ export interface Workspace {
   diskMB: number;
   /** Disk used by the worktrees alone, and the size limit that trims them. @req FR:reactor/sweep-driver/monitor.worktrees */
   worktreeMB?: number;
+  /** True when the worktrees are counted but not sized, because the tree is too large to size at once. */
+  shallow?: boolean;
   limitGB?: number;
   /** The volume that holds the root: used and total size in MB, left out when it cannot be read. @req FR:reactor/sweep-driver/monitor.volume */
   volume?: { usedMB: number; totalMB: number };
