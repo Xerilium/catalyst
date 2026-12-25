@@ -1,0 +1,40 @@
+/**
+ * The PRs that a PR waits on, read from GitHub's own signals: the native "blocked by" list first, then the `Depends on` and `Blocked by` lines of the PR body.
+ * Free text is never matched here; the AI pass that runs on a changed report names a PR it waits on.
+ * @req FR:reactor/queue/rows.blocked-by
+ */
+
+/** A PR that another PR waits on. */
+export interface BlockedBy { repo: string; number: number; source: 'github' | 'body' | 'ai' }
+
+const REF = /(?:([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)|https:\/\/github\.com\/([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)\/(?:pull|issues))?(?:#|\/)(\d+)\b/g;
+const LINE = /^\s*(?:[-*]\s*(?:\[[ xX]\]\s*)?)?(?:depends on|blocked by)\s*:?\s*(.+)$/i;
+
+/**
+ * The refs on the `Depends on` and `Blocked by` lines of a PR body, in the repo of the PR when a ref names none.
+ */
+export function bodyBlockers(body: string | undefined, repo: string, self: number): BlockedBy[] {
+  const out: BlockedBy[] = [];
+  for (const line of (body ?? '').split(/\r?\n/)) {
+    const m = LINE.exec(line);
+    if (!m) continue;
+    for (const r of m[1]!.matchAll(REF)) {
+      const rp = (r[1] ?? r[2] ?? repo).toLowerCase();
+      const n = Number(r[3]);
+      if (n === self && rp === repo.toLowerCase()) continue;
+      if (!out.some((x) => x.repo === rp && x.number === n)) out.push({ repo: rp, number: n, source: 'body' });
+    }
+  }
+  return out;
+}
+
+/** The PRs from the native list; each entry is an object with a repository and a number, as GitHub sends it. */
+export function nativeBlockers(list: unknown): BlockedBy[] {
+  if (!Array.isArray(list)) return [];
+  const out: BlockedBy[] = [];
+  for (const x of list as { number?: number; repository_url?: string; repository?: { full_name?: string } }[]) {
+    const repo = x.repository?.full_name ?? /repos\/([^/]+\/[^/]+)$/.exec(x.repository_url ?? '')?.[1];
+    if (repo && Number.isInteger(x.number)) out.push({ repo: repo.toLowerCase(), number: x.number!, source: 'github' });
+  }
+  return out;
+}

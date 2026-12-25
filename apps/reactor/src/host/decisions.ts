@@ -30,6 +30,48 @@ export function ctaAction(kind: DecisionKind, key: string): CtaAction | undefine
   return { kind: 'fix-with-ai', label, route: { method: 'PUT', path, body: { kind: 'assist' } } };
 }
 
+/** A text that says nothing: a bare token, or the state of the PR where a button belongs. */
+const BARE = /^(escalate|escalated|ok|okay|nothing changed|decision|attention|yes|no|n\/a|none|blocked|waiting)\.?$/i;
+const words = (s: string) => s.trim().split(/\s+/).filter(Boolean).length;
+/** A button starts with a verb and is no state. */
+const isAction = (s: string) => /^[A-Z][a-z]+\b/.test(s.trim()) && !BARE.test(s.trim());
+/** The PR in the words of its ask, or its key. */
+const subjectOf = (d: { key: string; ask: string }) => /^Decide what (.+) needs$/.exec(d.ask.trim())?.[1] ?? d.key;
+
+/**
+ * The quality of a decision: a concrete question, a cause with evidence, and at least two buttons that start with a verb. Answers what fails, in words.
+ * @req FR:reactor/decisions/quality
+ */
+export function decisionGate(d: { key: string; ask: string; problem: string; tag?: string; actions?: string[] }): string[] {
+  const fails: string[] = [];
+  if (!/\?\s*$/.test(d.ask.trim()) || BARE.test(d.ask.trim().replace(/\?$/, '')) || words(d.ask) < 4) fails.push('no concrete question');
+  if (words(d.problem) < 6 || BARE.test(d.problem.trim())) fails.push('no cause with evidence');
+  if ((d.actions ?? []).filter(isAction).length < 2) fails.push('fewer than two actions that start with a verb');
+  if (d.tag && BARE.test(d.tag.trim())) fails.push('the button text is a state');
+  return fails;
+}
+
+/** The plain actions of a kind, built from facts only. */
+const PLAIN_ACTIONS: Record<string, string[]> = { 'no-change': ['Open the PR', 'Run Assist on it'], 'ai-question': ['Answer the question', 'Open the PR'], credential: ['Sign in again', 'Open the PR'], 'old-catalyst': ['Update Catalyst', 'Open the PR'], 'wrong-catalyst': ['Fix the command', 'Open the PR'] };
+
+/**
+ * Repairs a decision that fails the gate from its own facts: a question, the two plain actions, and a button text that is an action. It keeps the answer state.
+ * @req FR:reactor/decisions/quality.repair
+ */
+export function mend<T extends { key: string; kind: string; ask: string; problem: string; tag?: string; actions?: string[]; proposal?: string }>(d: T): T {
+  const fails = decisionGate(d);
+  if (!fails.length) return d;
+  const subject = subjectOf(d);
+  let ask = d.ask.trim();
+  if (fails.includes('no concrete question')) {
+    const cause = d.problem.replace(/^Autopilot ran and changed nothing:\s*/i, '').replace(/\.$/, '');
+    ask = d.kind === 'no-change' ? `What should happen with ${subject}, since ${cause || 'nothing changed'}?` : words(ask) >= 3 && !BARE.test(ask) ? `${ask.replace(/[.:]$/, '')}?` : `What should happen with ${subject}?`;
+  }
+  const actions = (d.actions ?? []).filter(isAction).length >= 2 ? d.actions! : [...(d.actions ?? []).filter(isAction), ...(PLAIN_ACTIONS[d.kind] ?? ['Open the PR', 'Run Assist on it']).filter((a) => !(d.actions ?? []).includes(a))].slice(0, 4);
+  const tag = d.tag && !BARE.test(d.tag.trim()) ? d.tag : actions[0]!;
+  return { ...d, ask, actions, tag };
+}
+
 export interface Decision {
   key: string;
   kind: DecisionKind;
@@ -46,6 +88,8 @@ export interface Decision {
   proposal: string;
   /** The ask tag, one to three words. */
   tag: string;
+  /** The buttons that answer it, each starting with a verb. @req FR:reactor/decisions/quality */
+  actions?: string[];
   /** The owner acked it: a run that replaces the package works on it now. */
   answered?: boolean;
   /** The structured question of the AI, with its state and draft. @req FR:reactor/decisions/format.raise */
@@ -100,7 +144,7 @@ export function createDecisions({ file, now = () => new Date() }: { file?: strin
       for (const d of x.decisions ?? []) {
         if (!d || typeof d.key !== 'string') continue;
         if ((d.kind as string) === 'rebase-conflict') legacy.push(d);
-        else if ((DECISION_KINDS as readonly string[]).includes(d.kind)) items.set(lc(d.key), withSet(d));
+        else if ((DECISION_KINDS as readonly string[]).includes(d.kind)) { const m = mend(d); items.set(lc(d.key), withSet(m !== d ? { ...m, set: undefined } : m)); }
       }
     } catch { /* no file yet */ }
   }
@@ -108,7 +152,8 @@ export function createDecisions({ file, now = () => new Date() }: { file?: strin
   return {
     raise(d) {
       const had = items.get(lc(d.key));
-      d = withSet(d);
+      // A decision that fails the gate is repaired from its facts before it shows. @req FR:reactor/decisions/quality.repair
+      d = withSet(mend(d));
       // The same set keeps its draft and state; a new set replaces the older one. @req FR:reactor/decisions/many.one
       const keep = had?.set && d.set && had.set.id === d.set.id ? { set: had.set } : {};
       items.set(lc(d.key), { ...d, ...keep, at: had?.at ?? now().toISOString(), ...(had?.answered && (!d.set || keep.set) ? { answered: true } : {}) });
@@ -138,4 +183,20 @@ export function decisionStore(env: NodeJS.ProcessEnv = process.env): Decisions {
   let s = shared.get(file);
   if (!s) { s = createDecisions({ file }); shared.set(file, s); }
   return s;
+}
+
+/**
+ * Counts the decisions by kind and by what fails the gate, for the audit.
+ * @req FR:reactor/decisions/quality.audit
+ */
+export function auditDecisions(list: Pick<Decision, 'key' | 'kind' | 'ask' | 'problem' | 'tag' | 'actions'>[]): { total: number; byKind: Record<string, { total: number; failing: number }>; failing: { key: string; kind: string; fails: string[] }[] } {
+  const byKind: Record<string, { total: number; failing: number }> = {};
+  const failing: { key: string; kind: string; fails: string[] }[] = [];
+  for (const d of list) {
+    const k = (byKind[d.kind] ??= { total: 0, failing: 0 });
+    k.total++;
+    const fails = decisionGate(d);
+    if (fails.length) { k.failing++; failing.push({ key: d.key, kind: d.kind, fails }); }
+  }
+  return { total: list.length, byKind, failing };
 }

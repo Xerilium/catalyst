@@ -1624,7 +1624,22 @@ export function createDriver(d: DriverDeps): Driver {
       const need = /(?:^|\|)needs:\s*([^|]+)/.exec(r.detail?.labelKey ?? '')?.[1]?.trim();
       const cause = mergeReady(r) ? 'the sweep tried to merge it and it did not merge' : labelOnly(r) ? `the label says ${need ? need.charAt(0).toUpperCase() + need.slice(1) : 'it needs you'} but nothing blocks it` : 'the blockers of the PR remain';
       const label = prLabel(key, d.values()['queue.names']);
-      d.decisions.raise({ key, kind: 'no-change', tag: 'Nothing changed', ask: `Decide what ${label} needs`, problem: `Autopilot ran and changed nothing: ${cause}.`, proposal: 'Open the PR and decide, or run Assist on it. Reactor runs again when the PR changes.' });
+      // The facts of the PR: thread snippets, failing check names, the held reason, so the owner can answer. @req FR:reactor/decisions/quality
+      const b = r.detail?.blockers;
+      const facts = [
+        ...(b?.threads ? [`${b.threads.count} open thread${b.threads.count === 1 ? '' : 's'}${b.threads.outdated ? ` (${b.threads.outdated} outdated)` : ''}${b.threads.snippet ? `, the first says "${b.threads.snippet}"` : ''}`] : []),
+        ...(b?.checks?.length ? [`failing: ${b.checks.map((c) => c.name).slice(0, 3).join(', ')}`] : []),
+        ...(b?.conflict ? ['a merge conflict'] : []),
+        ...(b?.changes?.length ? [`changes requested by ${b.changes.join(', ')}`] : []),
+      ];
+      const actions = [
+        ...(b?.threads ? [`Open the ${b.threads.count} open thread${b.threads.count === 1 ? '' : 's'}`] : []),
+        ...(b?.checks?.length ? ['Open the failing checks'] : []),
+        ...(b?.conflict ? ['Resolve the merge conflict'] : []),
+        ...(need && !b ? [`Remove the ${need.charAt(0).toUpperCase() + need.slice(1)} label`] : []),
+        'Open the PR', 'Run Assist on it',
+      ].slice(0, 4);
+      d.decisions.raise({ key, kind: 'no-change', tag: actions[0]!, actions, ask: `What should happen with ${label}, since ${facts.length ? facts.join('; ') : cause}?`, problem: `Autopilot ran and changed nothing: ${cause}.${facts.length ? ` ${facts.join('; ')}.` : ''}`, proposal: 'Open the PR and decide, or run Assist on it. Reactor runs again when the PR changes.' });
       log('driver.no-change', { key, cause });
     }
   };

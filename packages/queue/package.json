@@ -48,6 +48,7 @@
     "./question": "./src/question.ts",
     "./focus": "./src/focus.ts",
     "./valid": "./src/valid.ts",
+    "./blocked": "./src/blocked.ts",
     "./need": "./src/need.ts",
     "./resolve": "./src/resolve.ts",
     "./marker": "./src/marker.ts"

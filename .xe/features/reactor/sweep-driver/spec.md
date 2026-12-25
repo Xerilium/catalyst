@@ -354,6 +354,11 @@ Project Maintainer needs Auto-sweep to sweep the PRs that need AI action on a sc
     - **FR:auto.merge** (P1): Host MUST queue an Autopilot PR that is approved with no blocker and no gate for the merge step of the sweep (`catalyst pr`, the existing guarded merge, mocked in tests), and show it in Queued for AI > Merge while it waits; when the merge attempt fails or changes nothing, Host MUST raise the Needs decision with the cause (`FR:auto.idle.cause`); no Autopilot PR rests merge-ready for longer than one sweep pass without a visible reason
     - **FR:auto.place** (P1): Host MUST place each open Autopilot PR with one function (`place`): work or its merge (Queued for AI, with `next sweep in N min` for the cooldown), a named gate (a required reviewer in Waiting on others > Needs review with the reviewer named; a running check, the author, a merge queue, or a registry park in Waiting), or the owner (Needs decision with the cause); no Autopilot PR is idle
   - **FR:auto.governor** (P1): Host MUST start each worklist item only through the governor, as any other run
+- **FR:depends** (P1): Host MUST show a PR that waits on another PR in Waiting with the named gate `PR N`, start no sweep on it, and queue it at once when the blocker merges or closes; Reactor reads dependencies and never writes one
+  - **FR:depends.read** (P1): Host MUST read the native list of a held PR at most once in 10 minutes and for at most 5 PRs in one pass, and the body lines with no call
+  - **FR:depends.boost** (P2): Host MUST raise the sweep priority of a PR that others wait on, with the reason `Unblocks PR N`
+  - **FR:depends.cycle** (P2): Host MUST ignore a dependency cycle and log it once
+  - **FR:depends.ai** (P2): Host MUST take the PRs the AI pass names for a changed report as a dependency source, with no extra call
 - **FR:auto.audit** (P2): Host MUST log each action it adds to the worklist with the PR, the kind, and the group
 
 ### FR:governor: Keep runs inside a capacity budget
