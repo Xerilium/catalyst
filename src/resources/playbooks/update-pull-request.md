@@ -197,6 +197,10 @@ Only if implementation changes were made:
    {Brief summary of key changes}
    ```
 
+### Phase 7b: Finish the Rollout
+
+PR came from `checkpoint-review` or `spec-review`, and its committed rollout in `.xe/rollouts/` is not complete? After every comment is addressed, run `/catalyst:rollout {rollout-id}` to finish it. Re-run the previous phase or make small updates first when the comments need it, then move to the next phase.
+
 ### Phase 8: PR Title and Body Review
 
 1. **Check the PR title** on every update, even when nothing else changed. A squash merge makes the title a permanent changelog line.

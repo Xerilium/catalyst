@@ -856,6 +856,25 @@ describe('Playbook Orchestration', () => {
       expect(content).toMatch(/standalone|only message|cold reader/i);
       expect(content).toMatch(/teammate|cold reader|name the decision/i);
     });
+
+    // @req FR:workflow-context/auq.unavailable
+    // @req FR:workflow-context/auq.unavailable.decide
+    // @req FR:workflow-context/auq.unavailable.hold
+    // @req FR:workflow-context/auq.unavailable.review
+    it('AUQ action should decide, hold unsure questions, and fall back to PR review when the agent cannot ask', async () => {
+      const content = await readFile(join(ACTIONS_DIR, 'auq.md'), 'utf-8');
+      expect(content).toMatch(/AskUserQuestion[^\n]*(unavailable|not available)/i);
+      expect(content).toMatch(/NEVER end the request/);
+      expect(content).toMatch(/unbiased/);
+      expect(content).toMatch(/Hold every question/);
+      expect(content).toMatch(/\/catalyst:pr-review/);
+    });
+
+    // @req FR:workflow-context/execution-modes.precedence.approve.scope
+    it('scope step should skip its AUQ when the execution mode auto-approves', async () => {
+      const content = await readFile(join(ACTIONS_DIR, 'feature-scope.md'), 'utf-8');
+      expect(content).toMatch(/execution mode is[^\n]*(`final-review`|`autonomous`)[^\n]*(skip|approved)/i);
+    });
   });
 
   describe('Active State (Context Continuity)', () => {
