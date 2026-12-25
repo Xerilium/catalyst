@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { NoticeDetails } from '../src/noticeDetail';
@@ -30,16 +30,15 @@ describe('notice details', () => {
     const fly = await screen.findByRole('dialog', { name: 'Could not update FinOps hubs PR 7.' });
     expect(h.noticeDetail).toHaveBeenCalledWith('status:o/r#7');
     expect(await within(fly).findByText('Active')).toBeInTheDocument();
-    expect(within(fly).getByText('catalyst pr 7 failed: Error: gh api failed: HTTP 502.')).toBeInTheDocument();
-    const pre = fly.querySelector('pre')!;
-    expect(pre).toHaveTextContent('at run (~/cli.js:1:1)');
-    await user.click(within(fly).getByRole('link', { name: 'FinOps hubs PR 7' }));
+    expect(await within(fly).findByText('catalyst pr 7 failed: Error: gh api failed: HTTP 502.')).toBeInTheDocument();
+    await waitFor(() => expect(fly.querySelector('pre')).toHaveTextContent('at run (~/cli.js:1:1)'));
+    await user.click(await within(fly).findByRole('link', { name: 'FinOps hubs PR 7' }));
     expect(h.open).toHaveBeenCalledWith('https://github.com/o/r/pull/7');
-    await user.click(within(fly).getByRole('button', { name: 'Copy' }));
-    expect(writeText).toHaveBeenCalledWith(detail(7).output);
-    expect(within(fly).getByRole('button', { name: 'Copied' })).toBeInTheDocument();
-    await user.click(within(fly).getByRole('button', { name: 'Open full log' }));
-    expect(h.revealLog).toHaveBeenCalled();
+    await user.click(await within(fly).findByRole('button', { name: 'Copy' }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(detail(7).output));
+    expect(await within(fly).findByRole('button', { name: 'Copied' })).toBeInTheDocument();
+    await user.click(await within(fly).findByRole('button', { name: 'Open full log' }));
+    await waitFor(() => expect(h.revealLog).toHaveBeenCalled());
   });
 
   /** @req FR:reactor/board-page/notify.details */
