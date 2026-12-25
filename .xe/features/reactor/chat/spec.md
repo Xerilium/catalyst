@@ -152,6 +152,9 @@ Project Maintainer needs a long chat to stay readable.
 - **FR:read.collapse.recent** (P1): A message that just arrived or streams MUST NOT fold.
 - **FR:read.pin** (P0): The feed MUST stay at its true bottom whenever its content changes size, MUST stop following when the owner scrolls up, and MUST return to the bottom when the owner sends.
   - **FR:read.empty** (P2): The text of an empty state and the placeholder MUST wrap in balanced lines under a width cap, never leaving one or two words alone on a line
+  - **FR:read.perf** (P1): A streamed reply MUST NOT make the chat parse the messages that did not change, and no task of the renderer while a long chat streams MAY take more than 100 ms
+  - **FR:read.history** (P1): Opening a chat MUST load the whole transcript of its session and draw the newest rows first, load older pages as the owner scrolls to the top, and end with a `Loaded all history` marker, with tool groups collapsed
+  - **FR:tail.all** (P1): The host MUST keep a chat in the background for every PR session it knows and read its transcript again while no view is open, counting only lines written after the chat opened as unread
   - **FR:read.empty.none** (P1): A message with no visible text and no content MUST NOT be drawn at all
   - **FR:read.side** (P1): Every block MUST be pinned to its side: the owner and Reactor on the right, every other block, the thinking indicator, and the activity rows on the left, with the same max width (72% of the pane, up to 560px) and left-aligned text inside, and a table or code block MUST scroll inside its block
 - **FR:read.who** (P1): An agent or automation post MUST show its avatar beside a name and time line that sits above the bubble, never inside it, on the first post of a group; posts of one sender within 2 minutes MUST group, the owner's posts MUST sit at the end with the time above, and a hover MUST show the full time.

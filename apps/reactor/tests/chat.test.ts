@@ -15,7 +15,7 @@ const say = (text: string, session = 's-new'): SdkMessage[] => [
 ];
 async function* yieldAll(list: SdkMessage[]): AsyncGenerator<SdkMessage> { for (const m of list) yield m; }
 
-function rig(o: { script?: Script; transcript?: Record<string, SdkMessage[]>; last?: { sessionId?: string; cwd?: string; runId?: string; cloudOnly?: boolean }; reactorLast?: { sessionId?: string; cwd?: string; runId?: string }; busy?: { runId: string; action: string }; changedOk?: boolean; exists?: boolean; issues?: import('../src/host/chat/issue').IssueDeps; tailMs?: number; agents?: import('../src/host/chat/types').AgentPort } = {}) {
+function rig(o: { script?: Script; transcript?: Record<string, SdkMessage[]>; last?: { sessionId?: string; cwd?: string; runId?: string; cloudOnly?: boolean }; reactorLast?: { sessionId?: string; cwd?: string; runId?: string }; busy?: { runId: string; action: string }; changedOk?: boolean; exists?: boolean; issues?: import('../src/host/chat/issue').IssueDeps; tailMs?: number; keys?: string[]; agents?: import('../src/host/chat/types').AgentPort } = {}) {
   const calls: { prompt: string | AsyncIterable<unknown>; o: SdkOptions }[] = [];
   const sdk: AgentSdk = {
     query(prompt, opts) {
@@ -31,6 +31,7 @@ function rig(o: { script?: Script; transcript?: Record<string, SdkMessage[]>; la
   const driver: ChatSeam & { began: number; begun: string[]; changed: ReturnType<typeof vi.fn>; stopped: string[]; free(): void } = {
     began: 0, stopped: [],
     busyBy: () => busy,
+    sessionKeys: () => o.keys ?? [],
     lastSession: (k: string) => ({ cloudOnly: false, ...(k === 'reactor' ? o.reactorLast : o.last) }),
     begun: [] as string[],
     begin: (k: string) => { driver.begun.push(k); if (busy && k.includes('#')) return { ok: false, busyBy: busy }; driver.began++; return { ok: true, runId: `run-${driver.began}`, signal: new AbortController().signal }; },
@@ -714,6 +715,22 @@ describe('agent chat', () => {
     if (!x.ok) throw new Error('open');
     expect(x.view.agent?.noAsk).toBe(true);
   });
+  // @req FR:reactor/chat/queue.cancel
+  it('cancels a message queued for an agent through its port, and refuses when the port no longer holds it', async () => {
+    const a = agents({ presence: 'working', queued: 1 }, { state: 'queued' });
+    const cancel = vi.fn(() => true);
+    const r = rig({ agents: { ...a.port, cancel } as never });
+    const x = await r.chat.openAgent('s1');
+    if (!x.ok) throw new Error('open');
+    await r.chat.send(x.view.chatId, { text: 'later' });
+    expect(r.chat.view(x.view.chatId)!.queued).toEqual(['later']);
+    expect(await r.chat.cancel(x.view.chatId, 0, 'later')).toEqual({ ok: true });
+    expect(cancel).toHaveBeenCalledWith('s1', 0);
+    expect(r.chat.view(x.view.chatId)!.queued).toEqual([]);
+    await r.chat.send(x.view.chatId, { text: 'again' });
+    cancel.mockReturnValue(false);
+    expect(await r.chat.cancel(x.view.chatId, 0, 'again')).toMatchObject({ ok: false, status: 409 });
+  });
   // @req FR:reactor/releases/engage.held
   it('shows a message the agent holds for approval, and refuses a send to a gone session in plain words', async () => {
     const a = agents({ held: { text: 'Status?' } });
@@ -862,5 +879,22 @@ describe('the transcript of an open session', () => {
     await vi.waitFor(() => expect(r.chat.reply('acme/app', 7)).toMatchObject({ text: 'Typed in a terminal' }));
     expect(seen.at(-1)).toEqual(['Earlier', 'Typed in a terminal']);
     off();
+  });
+});
+
+// @req FR:reactor/chat/tail.all
+describe('the sessions Reactor knows, with no chat open', () => {
+  it('opens a chat for each PR session in the background, counts only what is written after, and shows it in the reply note', async () => {
+    const transcript: Record<string, SdkMessage[]> = { 's-1': [{ type: 'assistant', uuid: 'a0', session_id: 's-1', message: { content: [{ type: 'text', text: 'Old news' }] } }] };
+    const r = rig({ last: { sessionId: 's-1', cwd: '/work/a' }, transcript, tailMs: 20, keys: ['acme/app#7'] });
+    await vi.waitFor(() => expect(r.chat.presence('acme/app', 7)).toBe('available'));
+    await new Promise((ok) => setTimeout(ok, 60));
+    expect(r.chat.reply('acme/app', 7)).toBeUndefined();
+    transcript['s-1']!.push({ type: 'assistant', uuid: 'a1', session_id: 's-1', message: { content: [{ type: 'text', text: 'Fresh from the agent' }] } });
+    await vi.waitFor(() => expect(r.chat.reply('acme/app', 7)).toMatchObject({ text: 'Fresh from the agent' }));
+    const v = await r.chat.open('acme/app', 7);
+    if (!v.ok) throw new Error('open');
+    expect(text(v.view)).toEqual(['agent:Old news', 'agent:Fresh from the agent']);
+    expect(r.chat.reply('acme/app', 7)).toBeUndefined();
   });
 });

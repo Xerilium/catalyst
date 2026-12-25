@@ -77,6 +77,8 @@ export interface Agents {
   read(id: string): Promise<boolean>;
   status(id: string): Promise<AgentStatus | undefined>;
   send(id: string, text: string): Promise<SendResult>;
+  /** Takes the message at a place out of the queue of an agent, so it never sends. @req FR:reactor/chat/queue.cancel */
+  cancel(id: string, index: number): boolean;
   /** Opens the session in Claude Desktop by its deep link. */
   openDesktop(id: string): Promise<{ ok: boolean; message?: string }>;
   /** Sends the queued messages of the agents that finished their turn, and settles held messages. */
@@ -203,6 +205,13 @@ export function createAgents(d: {
       const after = (await sessions(true)).find((x) => x.id === id);
       if (after) settle(after);
       return { state: 'sent' };
+    },
+    cancel(id, index) {
+      const q = queue.get(id);
+      if (!q || index < 0 || index >= q.length) return false;
+      q.splice(index, 1);
+      if (!q.length) queue.delete(id);
+      return true;
     },
     async openDesktop(id) {
       const s = (await sessions()).find((x) => x.id === id);

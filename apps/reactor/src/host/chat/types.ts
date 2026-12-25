@@ -120,6 +120,8 @@ export interface AgentPort {
   status(id: string): Promise<{ presence: ChatPresence; role?: string; mode?: string; status?: string; held?: { text: string }; queued: number } | undefined>;
   send(id: string, text: string): Promise<{ state: 'sent' | 'queued' | 'gone' | 'empty' } | { state: 'failed'; message: string }>;
   read(id: string): Promise<boolean>;
+  /** Takes a queued message out of the queue of the agent. @req FR:reactor/chat/queue.cancel */
+  cancel?(id: string, index: number): boolean;
   /** Opens the session in Claude Desktop by its deep link, when the host can. @req FR:reactor/releases/engage.desktop */
   openDesktop?(id: string): Promise<{ ok: boolean; message?: string }>;
 }

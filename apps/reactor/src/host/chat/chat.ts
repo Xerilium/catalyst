@@ -398,8 +398,17 @@ export function createChat(d: ChatDeps): ChatApi {
    * @req FR:reactor/chat/tail.session
    */
   const tailMs = d.tailMs ?? 5000;
+  let self: ChatApi | undefined;
+  const opening = new Set<string>();
   if (tailMs > 0) {
     const timer = setInterval(() => {
+      // Every PR session Reactor knows has a chat in the background, so unread and the reply note update with no view open. @req FR:reactor/chat/tail.all
+      for (const key of d.driver.sessionKeys?.() ?? []) {
+        if ([...chats.values()].some((x) => x.key.toLowerCase() === key.toLowerCase()) || opening.has(key)) continue;
+        const hash = key.lastIndexOf('#');
+        opening.add(key);
+        void self?.open(key.slice(0, hash), Number(key.slice(hash + 1))).finally(() => opening.delete(key));
+      }
       for (const c of chats.values()) {
         if (c.kind === 'agent' || c.turn || c.loop || !c.sessionId) continue;
         void loadHistory(c).then((list) => {
@@ -412,7 +421,7 @@ export function createChat(d: ChatDeps): ChatApi {
     timer.unref?.();
   }
 
-  return {
+  const api: ChatApi = {
     presence(repo, prNumber) {
       const key = `${repo}#${prNumber}`;
       const have = [...chats.values()].find((x) => x.key.toLowerCase() === key.toLowerCase());
@@ -447,6 +456,8 @@ export function createChat(d: ChatDeps): ChatApi {
       }
       c.off = d.driver.subscribe(() => onDriver(c));
       c.busyBy = d.driver.busyBy(key);
+      // What a new chat holds at creation counts as seen; only later lines are unread. @req FR:reactor/chat/tail.all
+      c.seenReply = [...c.messages].reverse().find((m) => m.role === 'agent')?.id;
       chats.set(c.id, c);
       return { ok: true, view: viewOf(c) };
     },
@@ -549,7 +560,7 @@ export function createChat(d: ChatDeps): ChatApi {
     async interrupt(id) { const c = chats.get(id); if (c) await stop(c); },
     async cancel(id, index, text) {
       const c = chats.get(id);
-      if (!c || c.kind === 'agent' || c.queued[index]?.text !== text) return { ok: false, status: 409, message: 'That message is no longer queued.' };
+      if (!c || c.queued[index]?.text !== text || (c.kind === 'agent' && !(c.agentId && d.agents?.cancel?.(c.agentId, index)))) return { ok: false, status: 409, message: 'That message is no longer queued.' };
       c.queued.splice(index, 1);
       emit(c);
       return { ok: true };
@@ -589,4 +600,6 @@ export function createChat(d: ChatDeps): ChatApi {
       chats.delete(id);
     },
   };
+  self = api;
+  return api;
 }

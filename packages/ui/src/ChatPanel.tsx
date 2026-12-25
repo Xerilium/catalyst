@@ -79,9 +79,9 @@ function rowsOf(msgs: Msg[]): Row[] {
   };
   for (const m of msgs) {
     if (m.role === 'tool' && m.tool) { run.push(m); continue; }
-    flush();
-    // A message with no text and no content is not drawn. @req FR:reactor/chat/read.empty.none
+    // A message with no text and no content is not drawn, and does not split a group of tool calls. @req FR:reactor/chat/read.empty.none
     if (m.role !== 'tool' && !m.text.trim() && !m.command && !m.streaming) continue;
+    flush();
     if (m.role === 'tool') rows.push({ id: m.id, kind: 'sys', text: m.text, icon: m.failed ? 'error' : 'info', lane: 'sys' });
     else rows.push({ id: m.id, kind: 'msg', m, lane: m.role === 'agent' ? 'agent' : isAuto(m) ? 'automation' : 'me' });
   }
@@ -98,6 +98,9 @@ function SysRow({ text, icon, action, alert }: { text: string; icon: 'info' | 'e
     </div>
   );
 }
+
+/** How many rows one page of history draws. */
+const HISTORY_PAGE = 80;
 
 /** How far from its bottom the feed may be before Jump to latest shows. */
 const JUMP_AFTER = 96;
@@ -171,7 +174,11 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
   const num = view?.prNumber ?? (here.target.kind === 'pr' ? here.target.prNumber : undefined);
 
   const msgs = useMemo<Msg[]>(() => [...(view?.messages ?? []), ...(view?.queued ?? []).map((q, i) => ({ id: `q${i}`, role: 'owner' as const, from: 'owner' as const, text: q, queued: true }))], [view?.messages, view?.queued]);
-  const rows = useMemo(() => rowsOf(msgs), [msgs]);
+  // Only the newest rows are drawn; older pages load when the owner scrolls to the top. @req FR:reactor/chat/read.history
+  const [pages, setPages] = useState(1);
+  const allRows = useMemo(() => rowsOf(msgs), [msgs]);
+  const rows = useMemo(() => allRows.slice(Math.max(0, allRows.length - pages * HISTORY_PAGE)), [allRows, pages]);
+  const hiddenRows = allRows.length - rows.length;
   const last = rows.at(-1)?.id;
   const rove = rows.some((r) => r.id === cur) ? cur : last;
   const busy = view?.state === 'busy';
@@ -227,6 +234,7 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
     // A streamed row changes its id when it ends, so the count of rows seen marks the line, not an id.
     setFirstNew((cur) => cur ?? rows[seenCount.current]?.id ?? null);
   }, [rows]);
+  const lastTop = useRef(Infinity);
   const onScroll = () => {
     const el = feed.current;
     if (!el) return;
@@ -235,6 +243,8 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
     if (end) { seenCount.current = rows.length; setFirstNew(null); }
     setAtEnd(el.scrollHeight - el.scrollTop - el.clientHeight <= JUMP_AFTER);
     setScrolled(el.scrollTop > 4);
+    if (el.scrollTop < 120 && el.scrollTop < lastTop.current && hiddenRows > 0) setPages((p) => p + 1);
+    lastTop.current = el.scrollTop;
   };
   const jump = () => { const el = feed.current; if (el) { if (typeof el.scrollTo === 'function') el.scrollTo({ top: el.scrollHeight, behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); else el.scrollTop = el.scrollHeight; } stick.current = true; setAtEnd(true); };
 
@@ -254,8 +264,8 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
   const focusArticle = (el?: HTMLElement) => { el?.focus(); el?.scrollIntoView?.({ block: 'nearest' }); };
   const flip = (id: string) => setFolded((f) => ({ ...f, [id]: !f[id] }));
   /** @req FR:reactor/chat/tab.keys.move @req FR:reactor/chat/tab.keys.enter */
-  /** A queued message can be taken back, except in a chat whose queue is the host of the session. @req FR:reactor/chat/queue.cancel */
-  const canCancel = !!host.cancel && view?.kind !== 'agent';
+  /** A queued message can be taken back, @req FR:reactor/chat/queue.cancel */
+  const canCancel = !!host.cancel;
   const cancelQueued = async (i: number) => {
     const q = view?.queued[i];
     if (q === undefined || !view) return;
@@ -468,6 +478,7 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
         )}
         {view && !signedOut && (
           <div className="rx-chatlog" role="feed" aria-label={S.chatLog} aria-busy={turn || undefined} ref={feed} onScroll={onScroll} onKeyDown={onFeedKey}>
+            {allRows.length > HISTORY_PAGE && hiddenRows === 0 && <div className="rx-dateline" role="separator" data-testid="history-end"><span>{S.chatHistoryAll}</span></div>}
             {view.notice && <SysRow text={view.notice} icon="info" />}
             {empty && !shown && (
               <div className="rx-chatempty" data-state={offline ? 'offline' : 'ready'}>

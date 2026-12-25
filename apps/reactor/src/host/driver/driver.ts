@@ -121,6 +121,8 @@ export interface DriverDeps {
   notices?: () => Notice[];
   /** The suggested tasks: fresh sessions in a target repo that the owner approved or a narrow policy started. @req FR:reactor/followups/start */
   followups?: Pick<import('../followups').Followups, 'pending' | 'tick' | 'started' | 'ended' | 'report'>;
+  /** Resolves the review threads an agent answered. @req FR:reactor/sweep-driver/resolve.threads */
+  resolver?: { tick(record: (e: HistoryEntry) => void): Promise<number> };
   /** Removes the requests and comments that no longer apply, and answers them. @req FR:reactor/sweep-driver/clean.tick */
   clean?: () => Promise<Cleanup[]>;
   /** The status updates due now, as `update-status` work with the id `status:{key}`; `started` begins the cooldown of the PR. @req FR:reactor/sweep-driver/status.run */
@@ -1640,6 +1642,8 @@ export function createDriver(d: DriverDeps): Driver {
     deliver();
     // The steps of the suggested tasks: clone, auto-start, restart, and drop. @req FR:reactor/followups/policy
     d.followups?.tick();
+    // The threads an agent answered are resolved by the host, a few at a time. @req FR:reactor/sweep-driver/resolve.threads
+    void d.resolver?.tick(record).catch(() => undefined);
     // A PR held for a draft review of the owner is told once, in the History. @req FR:reactor/sweep-driver/auto.draft
     const heldNow = new Set((d.board?.()?.rows ?? []).filter((r) => r.detail?.draftReview && kindOfRow(r)).map((r) => `${r.repo}#${r.number}`));
     for (const key of heldNow) if (!draftNoted.has(key)) { draftNoted.add(key); record({ key, kind: 'check', action: 'draft-review', what: 'Held: you have a draft review, so no AI action runs until you publish or delete it', outcome: 'done' }); }
@@ -1754,6 +1758,11 @@ export function createDriver(d: DriverDeps): Driver {
     busyBy(key) {
       const e = [...inflight.values()].find((x) => sameKey(x.key, key) && x.runKind !== 'chat');
       return e ? { runId: e.runId, action: e.runKind === 'update-status' ? 'Status update' : e.runKind.charAt(0).toUpperCase() + e.runKind.slice(1) } : undefined;
+    },
+    sessionKeys() {
+      const keys: string[] = [];
+      for (const r of [...d.registry.list()].reverse()) if (r.sessionId && r.backend !== 'cloud' && r.kind !== 'server' && r.kind !== 'update-status' && /#\d+$/.test(r.key) && !keys.some((k) => sameKey(k, r.key))) keys.push(r.key);
+      return keys.slice(0, 30);
     },
     lastSession(key) {
       const mine = d.registry.list().filter((r) => sameKey(r.key, key) && r.kind !== 'server' && r.kind !== 'update-status');

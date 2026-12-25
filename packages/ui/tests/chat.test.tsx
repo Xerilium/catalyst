@@ -1208,3 +1208,29 @@ describe('a command that Reactor sent', () => {
     expect(within(feed).getByText(/Do the sweep/)).toBeInTheDocument();
   });
 });
+
+// @req FR:reactor/chat/read.history
+describe('a long history', () => {
+  const long = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `m${i}`, role: i % 2 ? 'agent' as const : 'owner' as const, text: `line ${i}` }));
+  it('draws the newest lines first, loads older pages when the owner scrolls to the top, and ends with Loaded all history', async () => {
+    rig(base({ messages: long(200) }));
+    const log = await feedOf();
+    const count = () => within(log).getAllByRole('article').length;
+    expect(count()).toBeLessThan(200);
+    expect(within(log).getByText('line 199')).toBeInTheDocument();
+    expect(within(log).queryByText('line 0')).toBeNull();
+    expect(screen.queryByTestId('history-end')).toBeNull();
+    for (let i = 0; i < 4 && !screen.queryByTestId('history-end'); i += 1) { log.scrollTop = 500; fireEvent.scroll(log); log.scrollTop = 0; fireEvent.scroll(log); await act(async () => undefined); }
+    expect(await screen.findByTestId('history-end')).toHaveTextContent('Loaded all history');
+    expect(within(log).getByText('line 0')).toBeInTheDocument();
+  });
+});
+
+// @req FR:reactor/chat/read.empty.none
+describe('an empty message between tool calls', () => {
+  it('is not drawn and does not split the group', async () => {
+    const t = (i: number) => ({ id: `t${i}`, role: 'tool' as const, text: 'x', tool: { name: 'Bash', target: `c${i}` }, result: 'ok' });
+    rig(base({ messages: [t(1), { id: 'e', role: 'agent', text: '' }, t(2), { id: 'z', role: 'agent', text: 'Done' }] }));
+    expect(await screen.findByRole('button', { name: 'Ran 2 commands' })).toBeInTheDocument();
+  });
+});

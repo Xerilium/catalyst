@@ -4,7 +4,7 @@
  * @req FR:reactor/board-page/details.markdown
  * @req FR:reactor/board-page/details.markdown.safe
  */
-import { useState, type ReactNode } from 'react';
+import { memo, useState, type ReactNode } from 'react';
 import { Button, Checkmark16Regular, Copy16Regular, Link } from './genesis';
 import { S, t } from './strings';
 import { linkOpen, type Open } from './links';
@@ -92,7 +92,13 @@ function Code({ body, lang }: { body: string; lang: string }) {
 /** True when every cell of a column is a number, so the column aligns right. */
 const num = (body: string[][], col: number): boolean => body.length > 0 && body.every((r) => /^[-+~]?[$€£]?\d[\d,.]*\s?(%|[kKmMbB]|ms|s)?$/.test((r[col] ?? '').trim()));
 
-export function Markdown({ text, open, className, rich }: { text: string; open: Open; className?: string; rich?: boolean }) {
+/**
+ * A streamed reply re-renders its chat on every chunk, so a message whose text did not change is not parsed again; the link handler is the same for the life of the page.
+ * @req FR:reactor/chat/read.perf
+ */
+export const Markdown = memo(MarkdownView, (a, b) => a.text === b.text && a.className === b.className && a.rich === b.rich);
+
+function MarkdownView({ text, open, className, rich }: { text: string; open: Open; className?: string; rich?: boolean }) {
   const blocks: ReactNode[] = [];
   const lines = text.replace(/\r\n?/g, '\n').split('\n');
   let k = 0;
