@@ -277,8 +277,9 @@ const attention = (pr: QueueFacts) => pr.labels.some((l) => /needs:?\s*attention
  */
 export function blockersOf(pr: QueueFacts, user: string): RowBlockers | undefined {
   const checks = pr.checks.filter((c) => c.state === 'fail' || c.state === 'action').map((c) => ({ name: c.name, state: c.state, ...(c.url ? { url: c.url } : {}) }));
-  // A thread the push outdated, or whose last comment is the owner side, is answered: it blocks nothing. @req FR:reactor/queue/rows.blockers.answered
-  const open = (pr.threads ?? []).filter((t) => !t.resolved && !t.outdated && !same(t.lastAuthor, user));
+  // A thread the push outdated, or that someone else started and the owner side answered last, blocks nothing. A thread that only the owner side wrote is open: nobody else can answer it. @req FR:reactor/queue/rows.blockers.answered
+  const answered = (t: NonNullable<QueueFacts['threads']>[number]) => same(t.lastAuthor, user) && (!t.comments || t.comments.some((c) => !same(c.author, user)));
+  const open = (pr.threads ?? []).filter((t) => !t.resolved && !t.outdated && !answered(t));
   const first = open[0];
   const latest = new Map<string, string>();
   for (const v of pr.reviews) if (v.state !== 'COMMENTED') latest.set(v.author.toLowerCase(), v.state);

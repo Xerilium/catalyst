@@ -6,7 +6,7 @@ import { configNote, isOn, localTimeoutMs, maxRetries, serverPattern, timeoutMs,
 export { configNote, isOn, localTimeoutMs, maxRetries, serverPattern, timeoutMs, type ConfigChange };
 import { NETWORK_ERROR, RECHECK_MS, causeCode, causeLook, causeReason } from './causes';
 import { readJsonFile } from '../atomic';
-import { activityOf, ownerBlocked } from './handled';
+import { activityOf, labelOnly, ownerBlocked } from './handled';
 import { readFileSync } from 'node:fs';
 import { cpus, totalmem } from 'node:os';
 import type { PrSavedComment, QueueList } from '@xerilium/catalyst-queue/schema';
@@ -23,7 +23,7 @@ import type { Registry } from './registry';
 import type { Sampler } from './sampler';
 import { UNREADABLE } from './usage';
 import type { Proof, Verifier } from './verify';
-import { autoMs, type Scheduler } from './scheduler';
+import { autoMs, NOOP_WHY, type Scheduler } from './scheduler';
 import { NoticeLog, OUTCOME } from './resolved';
 import { groupOfNotice, type NoticeGroup } from './notice-group';
 import { noticeRuleProblem, prNotice } from './notice-text';
@@ -1601,8 +1601,28 @@ export function createDriver(d: DriverDeps): Driver {
   let filledAt = -Infinity;
   let passFn: (() => void | Promise<void>) | undefined;
   const passed = () => { try { void Promise.resolve(passFn?.()).catch(() => undefined); } catch { /* a watcher never stops the sweep */ } };
+  /**
+   * An Autopilot PR whose runs changed nothing goes to the owner as one decision with the cause; it clears when the PR changes.
+   * @req FR:reactor/sweep-driver/auto.idle.cause
+   */
+  const idleDecisions = (): void => {
+    if (!d.decisions || !d.auto?.explain) return;
+    for (const r of d.board?.()?.rows ?? []) {
+      if (r.group !== 'sweep') continue;
+      const key = `${r.repo}#${r.number}`;
+      const open = d.decisions.open(key);
+      if (d.auto.explain(r) !== NOOP_WHY) { if (open?.kind === 'no-change') d.decisions.clear(key); continue; }
+      if (open) continue;
+      const need = /(?:^|\|)needs:\s*([^|]+)/.exec(r.detail?.labelKey ?? '')?.[1]?.trim();
+      const cause = labelOnly(r) ? `the label says ${need ? need.charAt(0).toUpperCase() + need.slice(1) : 'it needs you'} but nothing blocks it` : 'the blockers of the PR remain';
+      const label = prLabel(key, d.values()['queue.names']);
+      d.decisions.raise({ key, kind: 'no-change', tag: 'Nothing changed', ask: `Decide what ${label} needs`, problem: `Autopilot ran and changed nothing: ${cause}.`, proposal: 'Open the PR and decide, or run Assist on it. Reactor runs again when the PR changes.' });
+      log('driver.no-change', { key, cause });
+    }
+  };
   const look = async () => {
     await watchBots();
+    idleDecisions();
     // A PR the sweep acts on starts when a place is free, not at the next timed look: the worklist fills from the board each minute, unless work that can start waits: a parked or held item is no such work. @req FR:reactor/sweep-driver/auto.idle.never
     if (d.auto?.fill && enabled() && !paused && !draining && !holding() && clock.now() - filledAt >= 60_000 && inflight.size < (d.governor.capacity(usage()).meters.find((m) => m.kind === 'sessions')?.limit ?? Infinity) && !pending().length) { filledAt = clock.now(); await d.auto.fill().catch(() => undefined); passed(); }
     // The brief of the next three Focus cards is asked once, never for the whole board. @req FR:reactor/sweep-driver/brief.lazy

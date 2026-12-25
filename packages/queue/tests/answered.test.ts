@@ -37,3 +37,16 @@ describe('a change request after answered threads', () => {
     expect(row.detail).toMatchObject({ waitingReview: 'Roland' });
   });
 });
+
+// @req FR:reactor/queue/rows.blockers.answered
+describe('a thread that only the owner side wrote', () => {
+  const c = (author: string, body = 'x') => ({ author, body, url: 'u' });
+  it('stays open on the PR of the owner, where nobody else can answer: 44 open Catalyst comments are 44 open threads', () => {
+    const f = pr({ threads: Array.from({ length: 44 }, () => thread({ lastAuthor: 'owner', comments: [c('owner')] })) as never });
+    expect(blockersOf(f, 'owner')?.threads?.count).toBe(44);
+  });
+  it('is answered when someone else started it and the owner side wrote last', () => {
+    const f = pr({ threads: [thread({ lastAuthor: 'owner', lastBody: 'Fixed in 079c098', comments: [c('rev'), c('owner', 'Fixed in 079c098')] })] as never });
+    expect(blockersOf(f, 'owner')?.threads).toBeUndefined();
+  });
+});

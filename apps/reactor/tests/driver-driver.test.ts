@@ -3490,6 +3490,28 @@ describe('the worklist fills while some of its items cannot start', () => {
   });
 });
 
+describe('a sweep that changed nothing', () => {
+  // @req FR:reactor/sweep-driver/auto.idle.cause
+  it('goes to the owner as one Needs decision with the cause in one line, and clears when the PR changes', async () => {
+    let why: string | undefined = 'the last run changed nothing';
+    const auto = { pending: () => [], items: () => [], explain: () => why, parked: () => [], fill: async () => [], started: () => undefined, ended: () => undefined } as unknown as Parameters<typeof createDriver>[0]['auto'];
+    const decisions = createDecisions({ now: () => new Date(Date.UTC(2026, 11, 17, 10, 0, 0)) });
+    const rows = [{ repo: 'o/r', number: 4, group: 'sweep', detail: { head: 'h', talk: 1, ci: 'passing', labelKey: 'needs: attention|status: autopilot', blockers: { stale: true } } }];
+    const r = rig({ auto, decisions, values: { 'queue.agent.auto': 'true', 'queue.names': 'o/r=FH' }, board: () => ({ v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows, stalled: 0, hidden: 0 }) as never });
+    r.driver.start();
+    await r.driver.tick();
+    await flush();
+    expect(decisions.open('o/r#4')).toMatchObject({ kind: 'no-change', problem: 'Autopilot ran and changed nothing: the label says Attention but nothing blocks it.' });
+    await r.driver.tick();
+    expect(decisions.list().filter((x) => x.key === 'o/r#4')).toHaveLength(1);
+    why = 'in the worklist';
+    r.clock.fire(61_000);
+    await r.driver.tick();
+    await flush();
+    expect(decisions.open('o/r#4')).toBeUndefined();
+  });
+});
+
 describe('a park that survives a restart', () => {
   const empty = { v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows: [], stalled: 0, hidden: 0 } as never;
   // @req FR:reactor/sweep-driver/park.persist

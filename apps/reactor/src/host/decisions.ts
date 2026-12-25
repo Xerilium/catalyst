@@ -11,7 +11,7 @@ import type { CtaAction } from '@xerilium/catalyst-queue/schema';
 import { writeAtomic } from './actions';
 import { reactorPath } from './userdir';
 
-export const DECISION_KINDS = ['wrong-catalyst', 'ai-question', 'credential', 'catalyst-build', 'old-catalyst', 'stray-comment', 'cloud-stopped', 'no-live-test'] as const;
+export const DECISION_KINDS = ['wrong-catalyst', 'ai-question', 'credential', 'catalyst-build', 'old-catalyst', 'stray-comment', 'cloud-stopped', 'no-live-test', 'no-change'] as const;
 export type DecisionKind = (typeof DECISION_KINDS)[number];
 
 /** The button of each fix that Reactor offers: these are actions, not questions. @req FR:reactor/sweep-driver/decision.cta */

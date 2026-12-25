@@ -562,6 +562,26 @@ describe('long lists', () => {
     expect(bodies.some((q) => q.includes('before: "c1"'))).toBe(true);
     expect(bodies.some((q) => q.includes('after: "f1"'))).toBe(true);
   });
+  // The 60 threads of one PR over two pages of 30, 44 of them open.
+  // @req FR:reactor/github-connection/read.window
+  it('reads every review thread over two pages, so 44 open threads of 60 all count', async () => {
+    const th = (i: number) => ({ isResolved: i >= 44, isOutdated: false, comments: { nodes: [{ body: `c${i}`, url: `u${i}`, author: { login: 'owner' } }] } });
+    const page1 = Array.from({ length: 30 }, (_, i) => th(i));
+    const page2 = Array.from({ length: 30 }, (_, i) => th(i + 30));
+    const bodies: string[] = [];
+    const f: Fetch = async (_u, init) => {
+      const q = JSON.parse(init.body!).query as string;
+      bodies.push(q);
+      const json = q.includes('node(id:')
+        ? { data: { node: { reviewThreads: { pageInfo: info(false, 't2'), nodes: page2 } } } }
+        : { data: { nodes: [node(1, { id: 'N1', reviewThreads: { pageInfo: info(true, 't1'), nodes: page1 } })] } };
+      return { ok: true, status: 200, json: async () => json };
+    };
+    const facts = (await new GitHub('t', f).hydrate(['N1'])).get('https://github.com/o/r/pull/1')!;
+    expect(facts.threads).toHaveLength(60);
+    expect(facts.threads!.filter((x) => !x.resolved)).toHaveLength(44);
+    expect(bodies.some((q) => q.includes('after: "t1"'))).toBe(true);
+  });
   // @req FR:reactor/github-connection/read.window.search
   it('says so when a GraphQL search runs past the most it reads', async () => {
     const page = Array.from({ length: 10 }, (_, i) => node(i + 1, { id: 'N' }));

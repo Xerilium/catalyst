@@ -523,3 +523,74 @@ describe('no actionable PR rests with no cause', () => {
     }
   });
 });
+
+// @req FR:reactor/sweep-driver/auto.idle.label
+describe('an Autopilot PR with a Needs label never idles on a mark', () => {
+  const labelled = (n: number, extra: Record<string, unknown> = {}) => ({ ...row(n, 'sweep'), detail: { subject: `P${n}`, head: 'h', talk: 1, updatedAt: '2026-12-17T08:00:00Z', ci: 'passing', labelKey: 'needs: attention|status: autopilot', blockers: { stale: true }, ...extra } }) as unknown as QueueRow;
+  const settle = (r: ReturnType<typeof rig>, rows: QueueRow[]) => { r.advance(60_000); r.setBoard(rows, new Date(r.now()).toISOString()); r.s.observe!(); r.advance(COOLDOWN_MS + 1000); r.setBoard(rows, new Date(r.now()).toISOString()); };
+  it('queues a PR that has a mark from first sight and no run on record, whatever its fingerprint says', async () => {
+    // The PR was in Needs Autopilot when first seen (a mark, no run), then got the Autopilot label.
+    const rows = [labelled(1)];
+    const r = rig({ rows: [{ ...labelled(1), group: 'autopilot' } as QueueRow] });
+    expect(await r.s.fill()).toEqual([]);
+    r.setBoard(rows);
+    expect(await r.s.fill()).toEqual(['o/r#1']);
+    expect(r.s.explain!(r.setBoardRow(1))).toBe('in the worklist');
+  });
+  it('runs a PR with a Needs label and no blocker once more after a run that changed nothing, then names the cause and queues no third run', async () => {
+    const rows = [labelled(1)];
+    const r = rig({ rows });
+    expect(await r.s.tick()).toEqual(['o/r#1']);
+    r.run('o/r#1'); r.s.handled!('o/r#1');
+    settle(r, rows);
+    // The label is still there and the run changed nothing: the cause shows, with no second pass aimed at blockers that do not exist.
+    expect(await r.s.tick()).toEqual([]);
+    expect(r.s.explain!(r.setBoardRow(1))).toBe('the last run changed nothing');
+    // A push is a change.
+    r.setBoard([labelled(1, { head: 'h2' })], new Date(r.now()).toISOString());
+    expect(await r.s.tick()).toEqual(['o/r#1']);
+  });
+  it('idles a PR with the label that waits for a pending check or a reviewer, and a PR with no label after its run', async () => {
+    const rows = [labelled(1, { ci: 'pending' }), labelled(2, { waitingReview: true }), { ...row(3, 'sweep'), detail: { subject: 'P3', head: 'h', talk: 1, updatedAt: '2026-12-17T08:00:00Z' } } as unknown as QueueRow];
+    const r = rig({ rows });
+    for (const k of ['o/r#1', 'o/r#2', 'o/r#3']) { r.run(k); r.s.handled!(k); }
+    settle(r, rows);
+    expect(await r.s.tick()).toEqual([]);
+    expect(r.s.explain!(r.setBoardRow(1))).toMatch(/no change/);
+  });
+});
+
+// @req FR:reactor/sweep-driver/auto.handled
+describe('an Autopilot PR is queued by need, not by change', () => {
+  // The shape of a clean PR: mergeable, green, a Needs: Attention label, no blocker, no run on record, a mark from first sight.
+  const clean = (extra: Record<string, unknown> = {}, group: QueueRow['group'] = 'sweep') => ({ ...row(36, group), detail: { subject: 'P36', head: 'h', talk: 0, updatedAt: '2026-12-17T08:00:00Z', ci: 'passing', labelKey: 'needs: attention|status: autopilot', blockers: { stale: true }, ...extra } }) as unknown as QueueRow;
+  it('queues the clean PR with a Needs label and no run on record, then asks the owner once the run changed nothing', async () => {
+    const r = rig({ rows: [clean({}, 'autopilot')] });
+    await r.s.fill();
+    r.setBoard([clean()]);
+    expect(await r.s.fill()).toEqual(['o/r#36']);
+    r.run('o/r#36'); r.s.handled!('o/r#36');
+    r.advance(60_000); r.setBoard([clean()], new Date(r.now()).toISOString()); r.s.observe!();
+    r.advance(COOLDOWN_MS + 1000); r.setBoard([clean()], new Date(r.now()).toISOString());
+    expect(await r.s.fill()).toEqual([]);
+    expect(r.s.explain!(r.setBoardRow(36))).toBe('the last run changed nothing');
+  });
+  it('idles only on a named gate or a settled run: a running check, a required reviewer, or an ended run with nothing changed', async () => {
+    const rows = [clean({ ci: 'pending' }), { ...clean({ waitingReview: 'bob' }), number: 37 }, { ...clean({ labelKey: 'status: autopilot' }), number: 38 }] as QueueRow[];
+    const r = rig({ rows });
+    for (const k of ['o/r#36', 'o/r#37', 'o/r#38']) { r.run(k); r.s.handled!(k); }
+    r.advance(60_000); r.setBoard(rows, new Date(r.now()).toISOString()); r.s.observe!();
+    r.advance(COOLDOWN_MS + 1000); r.setBoard(rows, new Date(r.now()).toISOString());
+    expect(await r.s.fill()).toEqual([]);
+    expect(r.s.explain!(r.setBoardRow(36))).toMatch(/waits for a running check/);
+    expect(r.s.explain!(r.setBoardRow(37))).toMatch(/waits for a required reviewer/);
+    expect(r.s.explain!(r.setBoardRow(38))).toBe('no change since the run that handled it');
+  });
+  it('queues a PR that has no run on record, whatever its labels, so a green PR is never idle with nothing done', async () => {
+    const rows = [clean({ labelKey: 'status: autopilot', blockers: undefined })];
+    const r = rig({ rows: [{ ...clean({ labelKey: 'status: autopilot', blockers: undefined }), group: 'autopilot' } as QueueRow] });
+    await r.s.fill();
+    r.setBoard(rows);
+    expect(await r.s.fill()).toEqual(['o/r#36']);
+  });
+});
