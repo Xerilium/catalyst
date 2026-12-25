@@ -10,6 +10,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Button, InfoLabel, Switch } from './genesis';
 import type { ToriEntry, ToriHost, ToriStatus } from './chat';
 import { S, t } from './strings';
+import { ICONS, ToolRow } from './chatParts';
 
 const EVERY = 30000;
 
@@ -76,27 +77,17 @@ export function ToriLive({ tori }: { tori: ToriHost }) {
       {status.capped && <p className="rx-trl-cap" role="status">{capLine(status.capped)}</p>}
       {group.lines.length > 0 && (
         <div className="rx-trl-group">
-          <button type="button" className="rx-trl-what rx-trl-sum" aria-expanded={all} onClick={() => setAll(!all)}>
-            <span className="rx-trl-chev" aria-hidden>{all ? '▾' : '▸'}</span>{t('chatToriSummary', { n: group.checked, m: group.fixed })}
-          </button>
-          {all && (
-            <ul className="rx-trl-log" aria-label={S.chatToriLog}>
+          <ToolRow icon={ICONS.bash} verb={t('chatToriSummary', { n: group.checked, m: group.fixed })} expandable expanded={all} onToggle={() => setAll(!all)}>
+            <div className="rx-steplist" role="list" aria-label={S.chatToriLog}>
               {group.lines.map((e) => (
-                <li key={e.id}>
-                  <button type="button" className="rx-trl-what" aria-expanded={open === e.id} onClick={() => setOpen(open === e.id ? null : e.id)}>
-                    <span className="rx-trl-chev" aria-hidden>{open === e.id ? '▾' : '▸'}</span>{e.key ? `${e.key} · ` : ''}{e.what}{e.count > 1 ? ` ×${e.count}` : ''}
-                  </button>
-                  {open === e.id && (
-                    <dl className="rx-trl-more">
-                      <dt>{S.chatToriWhy}</dt><dd>{e.why}</dd>
-                      {e.evidence.length > 0 && <><dt>{S.chatToriEvidence}</dt><dd>{e.evidence.join(' · ')}</dd></>}
-                      <dt>{S.chatToriResult}</dt><dd>{e.result}</dd>
-                    </dl>
-                  )}
-                </li>
+                <div key={e.id} role="listitem">
+                  <ToolRow icon={ICONS.other} verb={`${e.what}${e.count > 1 ? ` ×${e.count}` : ''}`} target={e.key || undefined} expandable expanded={open === e.id} onToggle={() => setOpen(open === e.id ? null : e.id)}>
+                    <pre className="rx-stepout" tabIndex={-1}>{[`${S.chatToriWhy}: ${e.why}`, ...(e.evidence.length ? [`${S.chatToriEvidence}: ${e.evidence.join(' · ')}`] : []), `${S.chatToriResult}: ${e.result}`].join('\n')}</pre>
+                  </ToolRow>
+                </div>
               ))}
-            </ul>
-          )}
+            </div>
+          </ToolRow>
         </div>
       )}
     </div>

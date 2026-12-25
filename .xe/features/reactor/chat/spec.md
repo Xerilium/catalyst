@@ -123,11 +123,13 @@ Project Maintainer needs the composer to work as the Code tab of Claude Desktop 
 - **FR:composer.radius** (P2): The composer MUST use the small radius of the other inputs and buttons
 - **FR:composer.model** (P1): The model and the effort MUST be one control with one menu, as in Settings, with models sorted by capability and efforts from low to high; any note on cost MUST be right-aligned subtext
 - **FR:composer.slash** (P1): Typing a slash MUST open a list of commands that filters as the owner types and takes the arrows and Enter
+  - **FR:composer.slash.list** (P1): The list MUST show each command with a short description, the commands of the chat first and then the commands and skills the agent reports, and MUST filter on the letters after the slash
+  - **FR:composer.slash.local** (P1): The chat MUST run `/clear` (a new session, after a confirm), `/model <name>`, `/mode plan|auto`, `/status`, and `/help` itself and say what it did in the thread; an agent chat MUST NOT offer `/clear`, `/model`, or `/mode`, since another session owns them
 - **FR:composer.menu.no-plugin** (P2): The plus menu MUST NOT offer plugins
 - **FR:composer.box** (P1): The composer MUST be one rounded box that spans the full width of the chat frame; Enter MUST send, Shift+Enter MUST add a line, and an icon-only round Send button MUST stay disabled until there is text
   - **FR:composer.stop** (P1): The round button MUST become Stop while the agent works and the box is empty, and MUST stay Send, which queues the message, when the box has text
   - **FR:composer.strip** (P2): A busy run MUST show a strip on the composer that names the action, and an offline agent MUST show a strip that says the first message starts a session; neither MUST be a banner under the feed
-  - **FR:composer.slash** (P2): Typing a slash MUST open a list of the commands above the composer that the arrow keys, Enter, and Tab use
+  - **FR:composer.slash.keys** (P2): The arrow keys, Tab, and Enter MUST pick from the list, and Esc MUST close it until the owner types again
 - **FR:composer.menu** (P1): A Plus menu at the left MUST offer Add files or photos, Add folder, Slash commands, Plugins, and Permission mode with Plan; the composer MUST NOT show a separate Attach button or Plan toggle
   - **FR:composer.menu.anchor** (P1): Every menu and popover of the chat MUST open next to its trigger: above it for the composer, below and at the end of it for the header
 - **FR:composer.model** (P1): The model and the effort MUST be selects in the bottom row of the composer, with the list and the words of Settings, and Default MUST show the value it uses as Default (value)
@@ -141,6 +143,7 @@ Project Maintainer needs a long chat to stay readable.
 - **FR:read.collapse** (P1): Only a tool command row and a long message that is history MUST fold, where history is what sits above the view when the feed is pinned to its bottom; anything in that view MUST show in full, a message the owner expanded MUST stay expanded, and an automation prompt MUST fold to 2 lines with Show prompt. Folding MUST NOT shift the scroll position.
 - **FR:read.collapse.recent** (P1): A message that just arrived or streams MUST NOT fold.
 - **FR:read.pin** (P0): The feed MUST stay at its true bottom whenever its content changes size, MUST stop following when the owner scrolls up, and MUST return to the bottom when the owner sends.
+  - **FR:read.empty** (P2): The text of an empty state and the placeholder MUST wrap in balanced lines under a width cap, never leaving one or two words alone on a line
 - **FR:read.who** (P1): An agent or automation post MUST show its avatar beside a name and time line that sits above the bubble, never inside it, on the first post of a group; posts of one sender within 2 minutes MUST group, the owner's posts MUST sit at the end with the time above, and a hover MUST show the full time.
 - **FR:read.day** (P1): A centered line MUST name the day (`Today`, `Yesterday`, or a weekday with the date) above the first post of each day, before its time.
 - **FR:read.new** (P1): When messages arrive while the owner has scrolled up, the feed MUST show a New divider above the first unread message until the feed returns to the bottom.
@@ -153,6 +156,7 @@ Project Maintainer needs a long chat to stay readable.
   - **FR:think.still** (P1): Under reduced motion, the label MUST be still and the caret MUST be solid
   - **FR:think.status** (P2): Chat MUST announce once that the agent is thinking, and the finished message, in one polite status region outside the feed; the feed MUST NOT be a live region
 - **FR:read.layout** (P2): Messages MUST use compact spacing and a width cap; the list MUST keep the bottom in view while new text arrives, and MUST show Jump to latest when the owner scrolled up
+  - **FR:read.jump** (P1): One shared Jump to latest control MUST serve every chat: it MUST show only when the feed is scrolled more than a short way from its bottom, MUST never show at the bottom, MUST be solid, and MUST sit at the end of the line; a message of the owner MUST always land at the bottom
 
 - **FR:read.space** (P1): Messages MUST have a paragraph gap of about 0.75em, a line height of 1.58, and list spacing that reads easily
 - **FR:read.tables** (P1): A table MUST keep its headers on one line, sit in its own horizontal scroll area with a label that a key can focus when it is wider than the message, have cell padding, subtle row dividers, a header weight and background, and right-aligned numbers
@@ -184,7 +188,7 @@ Project Maintainer needs one agent that knows Reactor and every PR, apart from t
   - **FR:tori.setting.nest** (P2): Let Tori fix problems MUST be a child row of the Auto-sweep row of Settings, in the row style of the other sub-rows, with its cost line in an info balloon on the label
   - **FR:tori.dismiss** (P2): A floating Tori panel MUST close on a press outside it, except on its own toggle or on a menu, popover, or dialog opened from inside it; a docked panel stays open
 - **FR:tori.offer** (P1): While status carries `offer`, her chat MUST show it once with Turn on and Not now; Turn on MUST answer `on`, and Not now MUST answer `not-now` and not show again.
-- **FR:tori.activity** (P1): Her chat MUST show her PR activity only as one collapsed row, `Tori checked N PRs, fixed M`, that opens to one line for each PR and action, with the same action on the same PR merged into one line with a count, and each line opens to why, the evidence, and the result.
+- **FR:tori.activity** (P1): Her chat MUST show her PR activity only as one collapsed row, `Tori checked N PRs, fixed M`, that opens to one line for each PR and action, with the same action on the same PR merged into one line with a count, and each line opens to why, the evidence, and the result.; the group and its lines MUST use the same collapsed tool row as the tool steps of any chat, opening in flow
 - **FR:tori.autosweep** (P1): When status lists `start-auto`, her chat MUST show its text with one Start Auto-sweep button that calls `POST /api/tori/start-auto`.
 - **FR:tori.cap** (P1): When status carries `capped`, her chat MUST say once in one plain sentence that she paused for the hour or the day.
 - **FR:tori.look** (P2): Tori MUST show the Reactor logo as its avatar
@@ -214,6 +218,7 @@ Project Maintainer needs every state of the chat to look finished.
 - **FR:states.signedout** (P2): Chat MUST replace the feed with a Sign in action when Claude Code is signed out, and MUST disable the composer
 - **FR:states.errors** (P1): Chat MUST show an error as a row in the feed where it happened, with one action, and MUST keep the text that failed to send
 - **FR:head.presence** (P1): The header MUST show the agent icon, a clean one-color mark on a solid brand tile, with a presence badge on it, left of the agent name with the PR number, and no separate presence circle; a tip and a label MUST name the state and the step while the agent works
+  - **FR:head.name** (P1): The header of a PR chat MUST name its agent `{repo} {number} agent`, as the chip of the toolbar does, and MUST NOT offer the sessions switcher, which only the global Chat panel has
   - **FR:head.tile** (P1): The agent icon MUST be a white mark on a dark gradient tile that keeps its contrast in the light and the dark theme, at the header and post sizes: Reactor deep indigo to teal, Catalyst teal to indigo
 - **FR:kinds.agent** (P1): The chat MUST open with any agent of the owner as its own kind, an agent chat: Page MUST send each message to the agent itself and never through Tori; MUST show the role, the presence, the permission mode (read only), and the latest report; MUST queue a message while the agent works; MUST show a message the agent holds for approval as a notice in the thread; MUST NOT offer a way to change the model, the mode, or the session of the agent; and MUST offer Open in Claude Desktop only when the host can open it
   > - @req FR:reactor/releases/engage.open

@@ -554,7 +554,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       if (!host.chat || !m) return null;
       const row = all.find((x) => `${x.repo}#${x.number}`.toLowerCase() === key.toLowerCase());
       return <ChatPanel key={key} host={host.chat} target={{ kind: 'pr', repo: m[1]!, prNumber: Number(m[2]) }} title={row ? refOf(row) : key} open={(u, o) => openLink.current(u, o)}
-        headerHost={headerHost} {...sessionsProp} onClose={() => { close(); setChatDraft(undefined); }} {...(chatDraft ? { draft: chatDraft } : {})} {...(openMonitoring ? { onMonitoring: () => { close(); openMonitoring(); } } : {})} />;
+        headerHost={headerHost} onClose={() => { close(); setChatDraft(undefined); }} {...(chatDraft ? { draft: chatDraft } : {})} {...(openMonitoring ? { onMonitoring: () => { close(); openMonitoring(); } } : {})} />;
     },
   };
   const pane = usePane({ chat: paneChat, host, saved: ps.pane ?? {}, save: savePane, ready: !loading, rows: rowsNow, next: nextRow, hidden: settingsOpen || monitoringOpen, reserve: rail.shown && railOn ? rail.width : 0, onSites: openSettings, icons, onFilter: (repos) => patch({ repos }), onAct: (r, k) => void act(r, k as ActionKind) });

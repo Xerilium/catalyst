@@ -150,7 +150,8 @@
 .rx-chip { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--rx-hair); font-size: 13px; line-height: 20px; cursor: pointer; }
 .rx-chip:hover { background: var(--rx-hov); }
 .rx-chip:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: 2px; }
-.rx-chatjump { position: absolute; inset-block-end: 12px; inset-inline: 0; margin-inline: auto; width: fit-content; border-radius: 999px; background: var(--gen-color-surface-raised); box-shadow: var(--gen-elevation-shadow8); font-size: 12px; font-weight: 500; }
+.rx-chatjump.fui-Button { position: absolute; inset-block-end: 12px; inset-inline-end: 16px; inset-inline-start: auto; margin: 0; width: fit-content; border-radius: 999px; background: var(--gen-color-surface-1); box-shadow: var(--gen-elevation-shadow8); font-size: 12px; font-weight: 500; }
+.rx-chatjump.fui-Button:hover { background: var(--gen-color-surface-2); }
 
 /* The composer: one raised card. @req FR:reactor/chat/composer.box */
 .rx-composer { position: relative; flex: none; display: flex; flex-direction: column; gap: 8px; margin: 0 12px 12px; padding: 12px 12px 8px; box-sizing: border-box; border: 1px solid var(--gen-color-surface-stroke); border-radius: var(--gen-radius-m); background: var(--gen-color-surface-raised); box-shadow: var(--gen-elevation-shadow4); transition: border-color 0.15s, box-shadow 0.15s; }
@@ -301,3 +302,10 @@ html[data-tori-docked] .rx-main > .rx-work { margin-inline-start: min(440px, 92v
 .rx-tc[data-level='needs-you'] { background: var(--gen-color-brand-50); color: var(--gen-color-text-on-brand); }
 .rx-tile[aria-pressed=true] .rx-tc[data-level] { background: var(--rx-seg-fill); }
 .rx-swask { padding: 6px 12px 2px; font-size: 12px; line-height: 16px; color: var(--gen-color-text-secondary); }
+.rx-slashopt { gap: 12px; }
+.rx-slashname { flex: none; }
+.rx-slashdesc { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--gen-type-family); font-size: 12px; color: var(--gen-color-text-secondary); }
+.rx-says { align-self: center; white-space: pre-line; max-width: 100%; }
+.rx-emptytitle, .rx-emptysub { text-wrap: balance; max-width: 34ch; margin-inline: auto; }
+.rx-chatempty { text-align: center; }
+.rx-composerbox::placeholder { text-wrap: balance; }

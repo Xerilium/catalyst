@@ -11,11 +11,13 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type K
 import { createPortal } from 'react-dom';
 import { Tooltip, PanelLeft24Regular, Add16Regular, ArrowDown12Regular, ArrowUp16Regular, Bot16Regular, Button, Chat16Regular, ChevronRight16Regular, Delete16Regular, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Dismiss16Regular, Dismiss24Regular, ErrorCircle16Regular, LockClosed16Regular, Menu, MenuDivider, MenuItem, MenuItemRadio, MenuList, MenuPopover, MenuTrigger, MoreHorizontal24Regular, Open24Regular, Stop16Filled } from './genesis';
 import { roleLabel } from './agentsUi';
+import { commandsOf, localCommand, modelOf, slashMatches } from './slash';
+import { MODELS, wordsOf } from './models';
 import type { AgentInfo } from './agents';
 import { ModelMenu, SessionSwitcher, type SwitchItem } from './chatBits';
 import { ToriLive } from './toriLive';
 import { ChatFail, type ChatHost, type ChatMessage, type ChatNext, type ChatSender, type ChatView } from './chat';
-import { Avatar, cardName, commandOf, ICONS, kindOf, stepLabel, verbOf } from './chatParts';
+import { JumpToLatest, ToolRow, Avatar, cardName, commandOf, ICONS, kindOf, stepLabel, verbOf } from './chatParts';
 import { Markdown } from './markdown';
 import { MARKS } from './senders';
 import type { Open } from './links';
@@ -93,22 +95,17 @@ function SysRow({ text, icon, action, alert }: { text: string; icon: 'info' | 'e
   );
 }
 
+/** How far from its bottom the feed may be before Jump to latest shows. */
+const JUMP_AFTER = 96;
+
 function Step({ m, open, expanded, onToggle }: { m: Msg; open: boolean; expanded: boolean; onToggle: () => void }) {
   const k = kindOf(m);
   const running = m.result === undefined && !m.failed;
   return (
-    <>
-      <button type="button" className="rx-step" data-failed={m.failed || undefined} aria-expanded={m.result ? expanded : undefined} disabled={!m.result} onClick={onToggle}>
-        <span className="rx-stepico" aria-hidden>{ICONS[k]}</span>
-        <span className="rx-stepverb">{verbOf(m)}</span>{' '}
-        <span className="rx-steptarget">{m.tool?.target ?? ''}</span>
-        {m.failed && <span className="rx-stepfail">{S.chatFailed}</span>}
-        {running && <span className="rx-steprun" aria-hidden />}
-        {m.result ? <ChevronRight16Regular className="rx-stepchev" aria-hidden /> : null}
-      </button>
-      {expanded && m.result && <pre className="rx-stepout" tabIndex={-1}>{m.result}</pre>}
+    <ToolRow icon={ICONS[k]} verb={verbOf(m)} target={m.tool?.target} failed={m.failed} running={running} expandable={!!m.result} expanded={expanded} onToggle={onToggle}>
+      <pre className="rx-stepout" tabIndex={-1}>{m.result}</pre>
       {open && null}
-    </>
+    </ToolRow>
   );
 }
 
@@ -164,6 +161,8 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
   const agent: ChatSender = tori ? 'reactor' : 'catalyst';
   // The agent of an agent chat is a session of its own; it keeps its role as its name. @req FR:reactor/releases/engage.direct
   const other = view?.kind === 'agent' ? view.agent : undefined;
+  // The agent of a PR is named by its repo and number, as the chip of the toolbar names it. @req FR:reactor/chat/head.name
+  const repoName = (view?.repo ?? (here.target.kind === 'pr' ? here.target.repo : '')).split('/').pop() || undefined;
   const agentName = tori ? S.chatTori : other ? roleLabel(other.role, view!.title) : S.chatFromCatalyst;
   const num = view?.prNumber ?? (here.target.kind === 'pr' ? here.target.prNumber : undefined);
 
@@ -180,16 +179,21 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
 
   // The feed keeps its bottom in view while text arrives, within 48px of it. @req FR:reactor/chat/read.layout
   const stick = useRef(true);
+  // A message of the owner always lands at the bottom, and so does any message while the feed is at its bottom. @req FR:reactor/chat/read.jump
+  const lastOwner = msgs.at(-1)?.role === 'owner' ? msgs.length : 0;
+  useEffect(() => { if (lastOwner) stick.current = true; }, [lastOwner]);
   useEffect(() => {
     const el = feed.current;
     if (el && stick.current) el.scrollTop = el.scrollHeight;
+    if (el) setAtEnd(el.scrollHeight - el.scrollTop - el.clientHeight <= JUMP_AFTER);
   }, [rows.length, msgs.at(-1)?.text.length, turn]);
   // The feed follows its bottom whenever its content changes size: a reply that streams, a table or code that renders, a row that folds, a row that comes or goes, an image, the composer. @req FR:reactor/chat/read.pin
   const ready = !!view && !signedOut;
   useEffect(() => {
     const el = feed.current;
     if (!el) return undefined;
-    const pin = () => { if (stick.current) el.scrollTop = el.scrollHeight; };
+    // The jump control follows the geometry of the feed, so it never shows at the bottom, whatever moved the content.
+    const pin = () => { if (stick.current) el.scrollTop = el.scrollHeight; setAtEnd(el.scrollHeight - el.scrollTop - el.clientHeight <= JUMP_AFTER); };
     const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(pin) : undefined;
     const watch = () => { ro?.observe(el); for (const k of Array.from(el.children)) ro?.observe(k); };
     watch();
@@ -225,7 +229,7 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
     const end = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
     stick.current = end;
     if (end) { seenCount.current = rows.length; setFirstNew(null); }
-    setAtEnd(end);
+    setAtEnd(el.scrollHeight - el.scrollTop - el.clientHeight <= JUMP_AFTER);
     setScrolled(el.scrollTop > 4);
   };
   const jump = () => { const el = feed.current; if (el) { if (typeof el.scrollTo === 'function') el.scrollTo({ top: el.scrollHeight, behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); else el.scrollTop = el.scrollHeight; } stick.current = true; setAtEnd(true); };
@@ -269,11 +273,32 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
     }
   };
 
-  const hints = useMemo(() => (text.startsWith('/') && !text.includes(' ') ? (view?.commands ?? []).filter((c) => `/${c}`.startsWith(text)).slice(0, 6) : []), [text, view?.commands]);
+  // The commands: the ones the chat runs itself, and the ones the agent reports. Esc closes the list until the owner types again. @req FR:reactor/chat/composer.slash.list
+  const allCmds = useMemo(() => commandsOf(view?.commands ?? [], view?.kind === 'agent'), [view?.commands, view?.kind]);
+  const [slashOff, setSlashOff] = useState(false);
+  const hints = useMemo(() => (slashOff ? [] : slashMatches(text, allCmds)), [text, allCmds, slashOff]);
   useEffect(() => { setSlash(0); }, [hints.length]);
+  useEffect(() => { setSlashOff(false); }, [text]);
+  const [says, setSays] = useState<string | null>(null);
+  /** Runs a command of the chat itself, and says what it did. @req FR:reactor/chat/composer.slash.local */
+  const runLocal = (c: { name: string; arg: string }) => {
+    const mode = view?.plan ? 'plan' : S.chatSlashModeDefault;
+    if (c.name === 'clear') setResetting(true);
+    else if (c.name === 'model') {
+      const m = modelOf(c.arg);
+      if (m) { setting({ model: m }); setSays(t('chatSlashSet', { what: wordsOf(MODELS, m) })); } else setSays(t('chatSlashBadModel', { models: MODELS.map(([v]) => v).join(', ') }));
+    } else if (c.name === 'mode') {
+      if (c.arg === 'plan' || c.arg === 'auto') { setting({ plan: c.arg === 'plan' }); setSays(t('chatSlashSet', { what: c.arg })); } else setSays(S.chatSlashBadMode);
+    } else if (c.name === 'status') setSays(t('chatSlashStatusLine', { presence: presenceLabel, model: view?.model ?? view?.defaultModel ?? S.chatSlashModeDefault, mode: view?.agent?.mode ?? mode }));
+    else setSays(allCmds.map((x) => `/${x.name}${x.desc ? ` - ${x.desc}` : ''}`).join('\n'));
+    setText('');
+  };
 
   const send = async (interruptRun = false) => {
     if (!view || (!text.trim() && !files.length)) return;
+    const local = localCommand(text, allCmds);
+    if (local) { runLocal(local); return; }
+    setSays(null);
     try {
       const attachments = await Promise.all(files.filter((f) => IMAGE.test(f.type)).map(readFile));
       await host.send(view.chatId, { text, ...(attachments.length ? { attachments } : {}), ...(interruptRun ? { interruptRun: true } : {}) });
@@ -378,10 +403,11 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
       {stack.length > 1 && <Button size="small" appearance="subtle" className="rx-tbb" icon={<ChevronRight16Regular style={{ transform: 'rotate(180deg)' }} />} aria-label={t('chatBackTo', { title: stack[stack.length - 2]!.title })} title={t('chatBackTo', { title: stack[stack.length - 2]!.title })} onClick={() => setStack((x) => x.slice(0, -1))} />}
       {/* The agent icon carries the presence badge, left of the name. @req FR:reactor/chat/head.presence */}
       {view && <Tooltip relationship="label" content={presenceLabel} positioning="below" withArrow><span className="rx-hdav" data-testid="presence-icon" data-presence={view.presence} role="img" aria-label={t('chatPresAria', { state: presenceLabel })} tabIndex={0}><Avatar from={agent} size={28} presence={view.presence} /></span></Tooltip>}
-      <h2 className="rx-chattitle" title={presenceLabel || undefined}>{tori ? S.chatTori : other ? view!.title : t('chatTitle', { ref: title })}</h2>
+      <h2 className="rx-chattitle" title={presenceLabel || undefined}>{tori ? S.chatTori : other ? view!.title : repoName && num !== undefined ? t('chatPrAgent', { repo: repoName, n: num }) : t('chatTitle', { ref: title })}</h2>
       {view && <span className="rx-kindpill">{view.kind === 'reactor' ? S.chatKindReactor : view.kind === 'repo' ? S.chatKindRepo : view.kind === 'agent' ? S.chatKindAgent : S.chatKindPr}</span>}
       <span className="rx-chatfill" />
-      {sessions && <SessionSwitcher items={sessions.items} current={here.target.kind === 'pr' ? `${here.target.repo}#${here.target.prNumber}` : undefined} onPick={sessions.onPick} {...(sessions.agents ? { agents: sessions.agents } : {})} {...(sessions.onAgent ? { onAgent: sessions.onAgent } : {})} currentAgent={here.target.kind === 'agent' ? here.target.id : undefined} />}
+      {/* Only the global chat switches chats; a PR chat is one conversation. @req FR:reactor/chat/switch.list */}
+      {sessions && here.target.kind !== 'pr' && <SessionSwitcher items={sessions.items} onPick={sessions.onPick} {...(sessions.agents ? { agents: sessions.agents } : {})} {...(sessions.onAgent ? { onAgent: sessions.onAgent } : {})} currentAgent={here.target.kind === 'agent' ? here.target.id : undefined} />}
       {dock && <Button size="small" appearance="subtle" className="rx-tbb" icon={<PanelLeft24Regular />} aria-label={dock.docked ? S.chatUndock : S.chatDock} title={dock.docked ? S.chatUndock : S.chatDock} aria-pressed={dock.docked} onClick={dock.flip} />}
       {/* The tip sits on a wrapper, since a disabled button gets no pointer events. An open that fails says nothing. @req FR:reactor/chat/tab.header.desktop */}
       <span className="rx-desktopw" title={view?.canDesktop ? S.chatDesktop : S.chatDesktopOff}>
@@ -456,10 +482,11 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
                 <span className="rx-thinklabel">{liveStep}</span>
               </div>
             )}
+            {says && <div className="rx-says" role="status" data-testid="slash-says"><SysRow text={says} icon="info" /></div>}
             {shown && <SysRow text={shown.text} icon="error" alert action={shown.next ? { label: shown.next, run: () => next(shown.next!) } : undefined} />}
           </div>
         )}
-        {view && !atEnd && <Button size="small" appearance="outline" className="rx-chatjump" icon={<ArrowDown12Regular />} onClick={jump}>{S.chatJump}</Button>}
+        <JumpToLatest show={!!view && !atEnd} onClick={jump} />
       </div>
       <div className="rx-composer" data-busy={busy || undefined}>
         {busy && <div className="rx-strip" data-tone="warn">{t('chatRunningStrip', { action: view?.busyBy?.action ?? '' })}</div>}
@@ -467,7 +494,7 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
         {files.length > 0 && <ul className="rx-chatfiles">{files.map((f, i) => <li key={`${f.name}${i}`} className="rx-filechip">{f.name}<button type="button" aria-label={`${S.chatRemove} ${f.name}`} onClick={() => setFiles((x) => x.filter((_, j) => j !== i))}><Dismiss16Regular /></button></li>)}</ul>}
         {hints.length > 0 && (
           <ul className="rx-slash" role="listbox" id="rx-slash" aria-label={S.chatSlashList}>
-            {hints.map((c, i) => <li key={c} id={`rx-slash-${i}`} role="option" aria-selected={i === slash} className="rx-slashopt" onMouseDown={(e) => { e.preventDefault(); setText(`/${c} `); }}>{`/${c}`}</li>)}
+            {hints.map((c, i) => <li key={c.name} id={`rx-slash-${i}`} role="option" aria-selected={i === slash} className="rx-slashopt" onMouseDown={(e) => { e.preventDefault(); setText(`/${c.name} `); }}><span className="rx-slashname">{`/${c.name}`}</span>{c.desc && <span className="rx-slashdesc">{c.desc}</span>}</li>)}
           </ul>
         )}
         <textarea ref={box} className="rx-composerbox" aria-label={S.chatMessage} placeholder={placeholder} value={text} disabled={!view || signedOut} rows={1}
@@ -475,7 +502,9 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             if (hints.length && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); setSlash((i) => (i + (e.key === 'ArrowDown' ? 1 : hints.length - 1)) % hints.length); return; }
-            if (hints.length && (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey))) { e.preventDefault(); setText(`/${hints[slash]!} `); return; }
+            if (hints.length && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setSlashOff(true); return; }
+            // Enter on a command typed in full runs it; on a part of one, it completes it.
+            if (hints.length && (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey && text !== `/${hints[slash]!.name}`))) { e.preventDefault(); setText(`/${hints[slash]!.name} `); return; }
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(false); }
             else if (e.key === 'ArrowUp' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); focusArticle(articles().at(-1)); }
           }} />

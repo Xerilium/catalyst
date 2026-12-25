@@ -5,6 +5,7 @@
  * @req FR:reactor/chat/head.presence
  */
 import type { ReactNode } from 'react';
+import { ArrowDown12Regular, Button, ChevronRight16Regular } from './genesis';
 import type { ChatMessage, ChatPresence, ChatSender } from './chat';
 import { MARKS, senderName } from './senders';
 import { S, t } from './strings';
@@ -55,4 +56,34 @@ export function stepLabel(m: ChatMessage | undefined): string {
   const k = kindOf(m);
   if (!x) return S.chatThinking;
   return k === 'read' ? t('chatReading', { x }) : k === 'edit' ? t('chatEditing', { x }) : k === 'bash' ? t('chatRunningStep', { x }) : k === 'search' ? t('chatSearching', { x }) : t('chatWorkingStep', { x });
+}
+
+/**
+ * One collapsed tool row: an icon, what it did, its target, and a chevron that opens its details in flow.
+ * The tool steps of a chat, the actions of a run, and the activity of Tori all use it.
+ * @req FR:reactor/chat/read.steps
+ */
+export function ToolRow({ icon, verb, target, failed, running, expandable, expanded, onToggle, children }: { icon: ReactNode; verb: string; target?: string | undefined; failed?: boolean | undefined; running?: boolean | undefined; expandable: boolean; expanded: boolean; onToggle: () => void; children?: ReactNode }) {
+  return (
+    <>
+      <button type="button" className="rx-step" data-failed={failed || undefined} aria-expanded={expandable ? expanded : undefined} disabled={!expandable} onClick={onToggle}>
+        <span className="rx-stepico" aria-hidden>{icon}</span>
+        <span className="rx-stepverb">{verb}</span>{' '}
+        <span className="rx-steptarget">{target ?? ''}</span>
+        {failed && <span className="rx-stepfail">{S.chatFailed}</span>}
+        {running && <span className="rx-steprun" aria-hidden />}
+        {expandable ? <ChevronRight16Regular className="rx-stepchev" aria-hidden /> : null}
+      </button>
+      {expanded && expandable && children}
+    </>
+  );
+}
+
+/**
+ * The Jump to latest control of every chat: it shows only when the feed is scrolled away from its bottom, solid, at the end of the line.
+ * @req FR:reactor/chat/read.jump
+ */
+export function JumpToLatest({ show, onClick }: { show: boolean; onClick: () => void }) {
+  if (!show) return null;
+  return <Button size="small" appearance="outline" className="rx-chatjump" icon={<ArrowDown12Regular />} onClick={onClick} data-testid="jump-latest">{S.chatJump}</Button>;
 }

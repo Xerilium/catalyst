@@ -10,6 +10,8 @@ import './setup';
 
 afterEach(cleanup);
 const base = (o: Partial<ChatView> = {}): ChatView => ({ chatId: 'c1', kind: 'pr', title: 'acme/app#7', prNumber: 7, repo: 'acme/app', state: 'idle', presence: 'available', messages: [{ id: 'z', role: 'agent', text: 'Ready.' }], queued: [], plan: false, commands: ['review', 'sweep'], spawned: [], canDesktop: true, ...o });
+const TORI = { kind: 'reactor' } as ChatTarget;
+const toriView = () => base({ kind: 'reactor', title: 'Tori', chatId: 'rx' });
 const css = readFileSync('src/chat.css', 'utf8');
 /** Gives each message 100px and the feed 300px, so the last three messages are in the bottom view and the rest are history. */
 const sized = () => {
@@ -93,9 +95,9 @@ describe('chat panel', () => {
     const user = userEvent.setup();
     rig(base());
     const box = await boxOf();
-    await user.type(box, '/');
+    await user.type(box, '/s');
     const list = await screen.findByRole('listbox', { name: 'Commands' });
-    expect(within(list).getAllByRole('option').map((o) => o.textContent)).toEqual(['/review', '/sweep']);
+    expect(within(list).getAllByRole('option').map((o) => o.textContent)).toEqual([expect.stringContaining('/status'), '/sweep']);
     await user.keyboard('{ArrowDown}');
     expect(within(list).getByRole('option', { selected: true })).toHaveTextContent('/sweep');
     expect(box).toHaveAttribute('aria-activedescendant', 'rx-slash-1');
@@ -105,6 +107,7 @@ describe('chat panel', () => {
     await user.clear(box);
     await user.type(box, '/re');
     expect(within(screen.getByRole('listbox')).queryByRole('option', { name: '/sweep' })).toBeNull();
+    expect(within(screen.getByRole('listbox')).getByRole('option', { name: '/review' })).toBeInTheDocument();
   });
   // @req FR:reactor/chat/parity.settings
   // @req FR:reactor/chat/composer.model
@@ -249,7 +252,7 @@ describe('chat panel', () => {
   it('titles the header with the presence icon and the agent, with a tooltip on every icon, and no second presence', async () => {
     rig(base({ presence: 'working', state: 'turn', messages: [{ id: 'a', role: 'tool', text: 'Read FocusView.tsx', tool: { name: 'Read', target: 'src/FocusView.tsx' } }] }));
     const title = await screen.findByRole('heading', { level: 2 });
-    expect(title).toHaveTextContent('Chat on App 7');
+    expect(title).toHaveTextContent('app 7 agent');
     const head = title.closest('.rx-chathead') as HTMLElement;
     expect(within(head).getByTestId('presence-icon')).toHaveAttribute('aria-label', 'AI: Working · Reading FocusView.tsx');
     expect(head.querySelector('[role=status]')).toBeNull();
@@ -264,7 +267,7 @@ describe('chat panel', () => {
     cleanup();
     render(<ChatPanel host={r.host} target={{ kind: 'pr', repo: 'acme/app', prNumber: 7 }} title="App 7" open={() => undefined} onClose={() => undefined} headerHost={host} />);
     await feedOf();
-    expect(within(host).getByRole('heading', { level: 2 })).toHaveTextContent('Chat on App 7');
+    expect(within(host).getByRole('heading', { level: 2 })).toHaveTextContent('app 7 agent');
     expect(document.querySelectorAll('.rx-chathead')).toHaveLength(1);
     host.remove();
   });
@@ -620,11 +623,16 @@ describe('chat panel', () => {
     expect(screen.queryByText(/Requeued a PR/)).toBeNull();
     await user.click(sum);
     expect(within(live).getAllByRole('listitem')).toHaveLength(2);
-    expect(screen.getByText(/o\/r#1 · Requeued a PR ×2/)).toBeInTheDocument();
-    expect(screen.queryByText('It stalled again')).toBeNull();
-    await user.click(within(live).getByRole('button', { name: /Requeued a PR/ }));
-    expect(screen.getByText('It stalled again')).toBeInTheDocument();
-    expect(screen.getByText('3h idle')).toBeInTheDocument();
+    // The same collapsed tool row as a command or a tool step of any chat, with its details in flow.
+    expect(sum).toHaveClass('rx-step');
+    const line = within(live).getByRole('button', { name: /Requeued a PR ×2/ });
+    expect(line).toHaveClass('rx-step');
+    expect(line).toHaveTextContent('o/r#1');
+    expect(screen.queryByText(/It stalled again/)).toBeNull();
+    await user.click(line);
+    const out = within(live).getByText(/It stalled again/);
+    expect(out).toHaveClass('rx-stepout');
+    expect(out).toHaveTextContent('3h idle');
     await user.click(within(live).getByRole('button', { name: 'Turn on' }));
     expect(tori.offer).toHaveBeenCalledWith('on');
     await user.click(within(live).getByRole('button', { name: 'Not now' }));
@@ -746,7 +754,7 @@ describe('chat panel', () => {
   it('lists the PR agent sessions with working first, by keyboard, and opens the one picked', async () => {
     const user = userEvent.setup();
     const onPick = vi.fn();
-    rig(base(), undefined, { onPick, items: [
+    rig(toriView(), TORI, { onPick, items: [
       { key: 'acme/app#7', repo: 'acme/app', number: 7, presence: 'available', status: 'This one' },
       { key: 'acme/web#3', repo: 'acme/web', number: 3, presence: 'available', status: 'Idle in web' },
       { key: 'acme/api#9', repo: 'acme/api', number: 9, presence: 'working', status: 'Fixing the build' },
@@ -756,9 +764,14 @@ describe('chat panel', () => {
     expect(items.map((x) => x.textContent)).toEqual([expect.stringContaining('acme/api #9'), expect.stringContaining('acme/app #7'), expect.stringContaining('acme/web #3')]);
     expect(items[0]).toHaveTextContent('Working');
     expect(items[0]).toHaveTextContent('Fixing the build');
-    expect(items[1]).toHaveAttribute('aria-disabled', 'true');
     await user.keyboard('{Enter}');
     expect(onPick).toHaveBeenCalledWith('acme/api#9');
+  });
+  // @req FR:reactor/chat/switch.list
+  it('shows no switcher in the chat of a PR, even when sessions exist', async () => {
+    rig(base(), undefined, { onPick: vi.fn(), items: [{ key: 'acme/web#3', repo: 'acme/web', number: 3, presence: 'available', status: 'x' }] });
+    await screen.findByRole('heading', { level: 2 });
+    expect(screen.queryByRole('button', { name: 'Switch session' })).toBeNull();
   });
   // @req FR:reactor/chat/switch.list
   it('shows no switcher when the host lists no sessions', async () => {
@@ -872,7 +885,7 @@ describe('agent chat', () => {
   it('lists the agents in the sessions switcher after the PR sessions, and opens the one picked', async () => {
     const user = userEvent.setup();
     const onAgent = vi.fn();
-    rig(base(), undefined, { onPick: vi.fn(), onAgent, items: [], agents: [{ id: 's1', title: 'Lead: v16', folder: 'v16', role: 'lead', scopes: [], lastAt: '', presence: 'working', unread: 2, level: 'needs-you' }] });
+    rig(toriView(), TORI, { onPick: vi.fn(), onAgent, items: [], agents: [{ id: 's1', title: 'Lead: v16', folder: 'v16', role: 'lead', scopes: [], lastAt: '', presence: 'working', unread: 2, level: 'needs-you' }] });
     await user.click(await screen.findByRole('button', { name: 'Switch session' }));
     const item = await screen.findByRole('menuitem', { name: /Lead: v16/ });
     expect(item).toHaveTextContent('2');
@@ -895,5 +908,88 @@ describe('the Tori icon', () => {
     expect(tori.querySelector('linearGradient')).toBeNull();
     const css = require('node:fs').readFileSync(`${__dirname}/../src/chat.css`, 'utf8') as string;
     expect(css).toMatch(/data-agent='reactor'\] \{ background: linear-gradient\(135deg, color-mix\(in srgb, var\(--gen-color-accent-80\)[^\n]*brand-80/);
+  });
+});
+
+describe('composer commands', () => {
+  // @req FR:reactor/chat/composer.slash.list
+  // @req FR:reactor/chat/composer.slash.keys
+  it('opens a list of commands with their descriptions on a slash, filters as the owner types, picks with the keys, and closes on Esc', async () => {
+    const user = userEvent.setup();
+    rig(base({ commands: ['review', 'sweep'] }));
+    const box = await boxOf();
+    await user.type(box, '/');
+    const list = await screen.findByRole('listbox', { name: 'Commands' });
+    const names = within(list).getAllByRole('option').map((o) => o.textContent);
+    expect(names.slice(0, 5)).toEqual([expect.stringContaining('/clear'), expect.stringContaining('/model'), expect.stringContaining('/mode'), expect.stringContaining('/status'), expect.stringContaining('/help')]);
+    expect(names).toEqual(expect.arrayContaining([expect.stringContaining('/review')]));
+    expect(within(list).getByRole('option', { name: /\/status/ })).toHaveTextContent('Show the state of this chat');
+    await user.type(box, 'mo');
+    expect(within(await screen.findByRole('listbox')).getAllByRole('option').map((o) => o.textContent)).toEqual([expect.stringContaining('/model'), expect.stringContaining('/mode')]);
+    await user.keyboard('{ArrowDown}{Enter}');
+    expect(box).toHaveValue('/mode ');
+    await user.clear(box);
+    await user.type(box, '/s');
+    expect(await screen.findByRole('listbox')).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('listbox')).toBeNull();
+    await user.type(box, 't');
+    expect(await screen.findByRole('listbox')).toBeInTheDocument();
+    await user.keyboard('{Tab}');
+    expect(box).toHaveValue('/status ');
+  });
+  // @req FR:reactor/chat/composer.slash.local
+  it('runs /status, /help, /model and /mode itself and says what it did, and /clear asks to start a new session', async () => {
+    const user = userEvent.setup();
+    const r = rig(base());
+    const box = await boxOf();
+    await user.type(box, '/status{Enter}');
+    expect(await screen.findByTestId('slash-says')).toHaveTextContent('Available. Model:');
+    expect(r.host.send).not.toHaveBeenCalled();
+    await user.type(box, '/help{Enter}');
+    expect(screen.getByTestId('slash-says')).toHaveTextContent('/clear - Clear this chat');
+    await user.type(box, '/model opus{Enter}');
+    expect(r.host.settings).toHaveBeenCalledWith('c1', { model: 'opus' });
+    await user.type(box, '/model nope{Enter}');
+    expect(screen.getByTestId('slash-says')).toHaveTextContent('Choose one of');
+    await user.type(box, '/mode plan{Enter}');
+    expect(r.host.settings).toHaveBeenCalledWith('c1', { plan: true });
+    await user.type(box, '/clear{Enter}');
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    expect(r.host.send).not.toHaveBeenCalled();
+  });
+  // @req FR:reactor/chat/composer.slash.local
+  it('offers no /clear, /model, or /mode in an agent chat, since another session owns them', async () => {
+    const user = userEvent.setup();
+    agentRig(agentView());
+    await user.type(await boxOf(), '/');
+    const list = await screen.findByRole('listbox');
+    const got = within(list).getAllByRole('option').map((o) => o.textContent ?? '');
+    expect(got.some((x) => x.startsWith('/status')) && got.some((x) => x.startsWith('/help'))).toBe(true);
+    expect(got.some((x) => /^\/(clear|model|mode)/.test(x))).toBe(false);
+  });
+});
+
+describe('read parts', () => {
+  // @req FR:reactor/chat/read.jump
+  it('shows Jump to latest only away from the bottom, from one shared component, solid and at the end of the line', async () => {
+    const src = readFileSync('src/ChatPanel.tsx', 'utf8');
+    expect(src).not.toMatch(/rx-chatjump/);
+    expect(src).toMatch(/<JumpToLatest show=\{!!view && !atEnd\}/);
+    expect(css).toMatch(/\.rx-chatjump\.fui-Button \{[^}]*inset-inline-end: 16px[^}]*background: var\(--gen-color-surface-1\)/);
+    expect(css).not.toMatch(/\.rx-chatjump[^{]*\{[^}]*margin-inline: auto/);
+    rig(base());
+    await feedOf();
+    expect(screen.queryByTestId('jump-latest')).toBeNull();
+  });
+  // @req FR:reactor/chat/read.empty
+  it('wraps the empty state and the placeholder in balanced lines under a width cap', () => {
+    expect(css).toMatch(/\.rx-emptytitle, \.rx-emptysub \{[^}]*text-wrap: balance[^}]*max-width: 34ch/);
+    expect(css).toMatch(/\.rx-composerbox::placeholder \{[^}]*text-wrap: balance/);
+  });
+  // @req FR:reactor/chat/head.name
+  it('names the agent of a PR by repo and number in the header', async () => {
+    rig(base());
+    expect(await screen.findByRole('heading', { level: 2 })).toHaveTextContent('app 7 agent');
   });
 });
