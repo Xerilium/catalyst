@@ -24,13 +24,11 @@ describe('the release view', () => {
     await show(rig(rows(), {}));
     expect(screen.queryByRole('region', { name: /^Release / })).toBeNull();
   });
-  /** @req FR:reactor/releases/view.progress */
-  it('counts the PRs in each existing board group', async () => {
-    await show(rig(rows(), { milestones: ['v16'] }));
+  /** @req FR:reactor/releases/view.lean */
+  it("shows no group counts or PR list above the groups", async () => {
+    await show(rig(rows(), { milestones: ["v16"] }));
     const view = await release();
-    const counts = within(view).getByRole('list', { name: 'PRs by group' });
-    expect(within(counts).getAllByRole('listitem').map((x) => x.textContent?.replace(/\s+/g, ' '))).toEqual(['1 Recommend: Approve', '1 Recommend: Request changes', '1 Waiting'].map((x) => expect.stringContaining(x.split(' ')[0]!)));
-    expect(within(counts).getAllByRole('listitem')).toHaveLength(3);
+    expect(within(view).queryAllByRole("list")).toHaveLength(0);
   });
   /** @req FR:reactor/releases/view.due */
   it('shows the due date and the days left', async () => {
@@ -43,12 +41,11 @@ describe('the release view', () => {
     expect(within(view).getByText(/12 days overdue/)).toBeInTheDocument();
     expect(view.querySelector('.rx-si[data-tone=warning]')).not.toBeNull();
   });
-  /** @req FR:reactor/releases/view.left */
-  it('lists each open PR with its next action', async () => {
-    await show(rig(rows(), { milestones: ['v16'] }));
-    const left = within(await release()).getByRole('list', { name: 'Left to do' });
-    expect(within(left).getAllByRole('listitem')).toHaveLength(3);
-    expect(within(left).getByText('Title 1').closest('li')).toHaveTextContent(/Recommend: Request changes/);
+  /** @req FR:reactor/releases/view.chip */
+  it("hides the milestone chip of the rows", async () => {
+    await show(rig(rows(), { milestones: ["v16"] }));
+    await release();
+    expect(document.querySelector(".rx-groups")).toHaveAttribute("data-release");
   });
 });
 

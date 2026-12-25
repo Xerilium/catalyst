@@ -995,7 +995,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       : all.length === 0 ? <><EmptyNote first={first} onRefresh={() => void refresh()} onSettings={openSettings} /><OwnNote status={status} onSettings={openSettings} /></> : (
         <>
           {oneRelease && <ReleaseView name={oneRelease} rows={shown} groups={groups} state={ps.releases?.[oneRelease]?.state ?? 'planned'} now={now()} focusCount={focusCount} onState={(state) => patch({ releases: { ...ps.releases, [oneRelease]: { state } } })} onFocus={() => startFocus()} />}
-          <div className="rx-groups">
+          <div className="rx-groups" data-release={oneRelease ? true : undefined}>
             {groups.length === 0 && <NoMatch sel={sel} needsMe={needsMe} onNeedsMe={(on) => navPatch({ act: on })} onRepos={(repos) => navPatch({ repos })} onMilestones={(milestones) => navPatch({ milestones })} onSearch={setSearch} onClear={clearAll} />}
             {layout === 'flat' ? groups.map((g) => group(g, flatTitle(g.id))) : layers(groups).map((l) => (l.parent
               ? (

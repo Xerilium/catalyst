@@ -1,9 +1,8 @@
 /**
  * The release view: one milestone of the board with its progress, due date, open PRs, publish state, and the Focus action.
  * @req FR:reactor/releases/view.@page
- * @req FR:reactor/releases/view.progress
+ * @req FR:reactor/releases/view.lean
  * @req FR:reactor/releases/view.due
- * @req FR:reactor/releases/view.left
  * @req FR:reactor/releases/publish.state.set
  * @req FR:reactor/releases/focus.button
  * @req FR:reactor/releases/focus.button.publishing
@@ -11,13 +10,12 @@
 import type { GroupId, QueueRow } from '@xerilium/catalyst-queue/schema';
 import { Button } from './genesis';
 import { StatusIcon } from './statusIcon';
-import { S, groupTitle, t } from './strings';
+import { S, t } from './strings';
 import { SecondaryToggle } from './toggles';
 
 export type PublishState = 'planned' | 'publishing';
 
 const DAY = 86_400_000;
-const LEFT_MAX = 8;
 
 /** The due line: the date and the days left or overdue, with whether it is past. */
 export function dueLine(dueOn: string | undefined, now: number): { text: string; past: boolean } {
@@ -36,7 +34,6 @@ export function ReleaseView({ name, rows, groups, state, now, focusCount, onStat
   onState: (s: PublishState) => void; onFocus: () => void;
 }) {
   const due = dueLine(rows.find((r) => r.detail?.milestone?.dueOn)?.detail?.milestone?.dueOn, now);
-  const left = groups.flatMap((g) => g.rows.map((r) => [g.id, r] as const));
   return (
     <section className="rx-rel" role="region" aria-label={t('relRegion', { name })} data-state={state}>
       <div className="rx-relh">
@@ -48,13 +45,6 @@ export function ReleaseView({ name, rows, groups, state, now, focusCount, onStat
           ? <Button size="small" appearance="primary" className="rx-relp" onClick={onFocus} disabled={focusCount === 0}>{S.relFocusRelease}</Button>
           : <Button size="small" onClick={onFocus} disabled={focusCount === 0}>{t('relFocus', { n: focusCount })}</Button>}
       </div>
-      <ul className="rx-relc" aria-label={S.relGroups}>
-        {groups.map((g) => <li key={g.id}><b>{g.rows.length}</b> {groupTitle(g.id)}</li>)}
-      </ul>
-      <ul className="rx-rell" aria-label={S.relLeft}>
-        {left.slice(0, LEFT_MAX).map(([g, r]) => <li key={`${r.repo}#${r.number}`}><span className="rx-relt">{r.title}</span><span className="rx-m">{groupTitle(g)}</span></li>)}
-        {left.length > LEFT_MAX && <li className="rx-m">{t('relMore', { n: left.length - LEFT_MAX })}</li>}
-      </ul>
     </section>
   );
 }

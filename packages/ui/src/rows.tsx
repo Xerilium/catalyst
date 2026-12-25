@@ -190,7 +190,7 @@ function Text({ value, open }: { value: string; open: Open }) {
   return <>{fieldLines(value).map((l, i) => <div key={i} className="rx-ln" data-rec={l.rec || undefined}><Inline text={l.text} open={open} /></div>)}</>;
 }
 
-const Kv = ({ label, tip, children }: { label: string; tip?: string; children: ReactNode }) => <div className="rx-kv"><span className="rx-k" title={tip}>{label}</span><div className="rx-v">{children}</div></div>;
+const Kv = ({ label, tip, fact, children }: { label: string; tip?: string; fact?: boolean; children: ReactNode }) => <div className="rx-kv" data-fact={fact || undefined}><span className="rx-k" title={tip}>{label}</span><div className="rx-v">{children}</div></div>;
 const AUTOPILOT_GROUPS: GroupId[] = ['autopilot-approved', 'autopilot', 'autopilot-attention', 'autopilot-draft'];
 
 /**
@@ -258,14 +258,14 @@ export function Details({ row, group, now, saved, open }: { row: QueueRow; group
       {row.stale && <Kv label={S.dStaleLabel}><span data-testid="stale">{[row.staleReason, S.dStaleText].filter(Boolean).join(' ')}</span></Kv>}
       {!!d.steps?.length && <Kv label={S.dSteps}><Markdown text={d.steps.map((x, i) => `${i + 1}. ${x.replace(/\n/g, '\n   ')}`).join('\n')} open={open} /></Kv>}
       {d.blockers && <Kv label={S.dBlockers}><Blockers b={d.blockers} open={open} /></Kv>}
-      {d.author && <Kv label={S.dAuthor}>{d.author}</Kv>}
-      {d.draft && <Kv label={S.dState}>{S.dStateDraft}</Kv>}
-      {status.length > 0 && <Kv label={S.dStatus}><ul>{status.map((s, i) => <li key={i}>{s}</li>)}</ul></Kv>}
-      {d.milestone && <Kv label={S.dMilestone}>{d.milestone.name}{d.milestone.dueOn ? ` · ${t('dDue', { date: d.milestone.dueOn.slice(0, 10) })}` : ''}</Kv>}
-      {d.added !== undefined && d.deleted !== undefined && <Kv label={S.dLines}>{t('dLinesText', { added: d.added, deleted: d.deleted })}</Kv>}
-      {d.files !== undefined && <Kv label={S.dFiles}>{d.files}</Kv>}
-      {AUTOPILOT_GROUPS.includes(group) && d.xeLines !== undefined && <Kv label={S.dXe} tip={S.dXeTip}>{d.xeLines}</Kv>}
-      {d.updatedAt && <Kv label={S.dUpdated}>{t('dAgo', { age: age(now, d.updatedAt) })}</Kv>}
+      {d.author && <Kv fact label={S.dAuthor}>{d.author}</Kv>}
+      {d.draft && <Kv fact label={S.dState}>{S.dStateDraft}</Kv>}
+      {status.length > 0 && <Kv fact label={S.dStatus}><ul>{status.map((s, i) => <li key={i}>{s}</li>)}</ul></Kv>}
+      {d.milestone && <Kv fact label={S.dMilestone}>{d.milestone.name}{d.milestone.dueOn ? ` · ${t('dDue', { date: d.milestone.dueOn.slice(0, 10) })}` : ''}</Kv>}
+      {d.added !== undefined && d.deleted !== undefined && <Kv fact label={S.dLines}>{t('dLinesText', { added: d.added, deleted: d.deleted })}</Kv>}
+      {d.files !== undefined && <Kv fact label={S.dFiles}>{d.files}</Kv>}
+      {AUTOPILOT_GROUPS.includes(group) && d.xeLines !== undefined && <Kv fact label={S.dXe} tip={S.dXeTip}>{d.xeLines}</Kv>}
+      {d.updatedAt && <Kv fact label={S.dUpdated}>{t('dAgo', { age: age(now, d.updatedAt) })}</Kv>}
     </div></div>
   );
 }
