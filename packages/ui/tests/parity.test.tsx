@@ -653,7 +653,7 @@ describe('drafts', () => {
     await new Promise((f) => setTimeout(f, 50));
     expect(r.saves.every((s) => Object.keys(s.open ?? {}).length === 0)).toBe(true);
     expect(screen.queryByRole('link', { name: '2' })).toBeNull();
-    await user.click(screen.getByRole('button', { name: /^⏸️ Paused/ }));
+    await user.click(screen.getByRole('button', { name: /^⏸️ On hold/ }));
     expect(await screen.findByRole('link', { name: '2' })).toBeInTheDocument();
     expect(r.saves.at(-1)!.open).toEqual({ 'grp-paused': true });
   });

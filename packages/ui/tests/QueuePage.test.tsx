@@ -36,7 +36,7 @@ describe('board', () => {
     const names = screen.getAllByRole('button').filter((b) => b.hasAttribute('data-group')).map((b) => [b.textContent, b.getAttribute('aria-expanded')]);
     expect(names).toEqual([
       ['👀 Needs review3', 'true'], ['Recommend: Approve2', 'true'], ['Recommend: Request changes1', 'true'], ['🧭 Needs decision1', 'true'], ['🔬 Needs live test1', 'true'], ['🔬 Waiting for a server1', 'true'],
-      ['🏷️ Needs Autopilot1', 'false'], ['🔄 Autopilot · Up to date1', 'false'], ['⏸️ Paused1', 'false'],
+      ['🏷️ Needs Autopilot1', 'false'], ['🔄 Autopilot · Up to date1', 'false'], ['⏸️ On hold1', 'false'],
     ]);
     expect(screen.queryByRole('link', { name: '6' })).toBeNull();
   });

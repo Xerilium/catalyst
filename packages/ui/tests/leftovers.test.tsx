@@ -88,15 +88,15 @@ describe('groups', () => {
       '📌 Pinned', '⏳ Queued for AI', 'Draft review', 'Publish draft review', 'Recommend: Approve', 'Recommend: Request changes', 'Not reviewed', '🧭 Needs decision', '🟢 Active server', '🔬 Waiting for a server', '🚧 My WIP', 'Approved by others', 'Needs attention', 'Waiting for review', 'Draft',
       '🔄 Autopilot · Up to date', 'Paused by label', 'Snoozed', 'Approved by you', 'Waiting for review', 'Waiting for changes', 'Recommend: Wait for changes', 'WIP', 'Draft', '❓ Does not fit a group',
     ]);
-    expect(PARENT_ORDER.map(groupTitle)).toEqual(['👀 Needs review', '🔬 Needs live test', '🏷️ Needs Autopilot', '⏸️ Paused', '⌛ Waiting on others']);
+    expect(PARENT_ORDER.map(groupTitle)).toEqual(['👀 Needs review', '🔬 Needs live test', '🏷️ Needs Autopilot', '⏸️ On hold', '⌛ Waiting on others']);
   });
   // @req FR:reactor/board-page/open.groups.flat
   it('titles each sub-group Parent: Child in the Flat layout, and keeps a lone group title', () => {
     expect(flatTitle('autopilot-draft')).toBe('🏷️ Needs Autopilot: Draft');
     expect(flatTitle('waiting-draft')).toBe('⌛ Waiting on others: Draft');
     expect(flatTitle('my-wip')).toBe('🚧 My WIP');
-    expect(flatTitle('paused')).toBe('⏸️ Paused: Paused by label');
-    expect(flatTitle('snoozed')).toBe('⏸️ Paused: Snoozed');
+    expect(flatTitle('paused')).toBe('⏸️ On hold: Paused by label');
+    expect(flatTitle('snoozed')).toBe('⏸️ On hold: Snoozed');
   });
   // @req FR:reactor/board-page/open.groups.none
   // @req FR:reactor/board-page/open.groups.title.style

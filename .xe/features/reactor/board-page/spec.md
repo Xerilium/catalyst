@@ -53,8 +53,8 @@ Project Maintainer needs to open the page and see their PRs by group so that the
     - **FR:open.groups.filtered.kinds** (P1): Page MUST apply the rule to the Needs me toggle, repo, milestone, and search filters
     - **FR:open.groups.filtered.keep** (P1): Page MUST keep the saved open or closed state and the order of a hidden group
     - **FR:open.groups.filtered.back** (P2): Page MUST show the group again when a row matches again
-  - **FR:open.groups.snoozed** (P2): Page MUST show a snoozed PR in the Snoozed group under Paused, titled `Snoozed until {Mmm d}`, and move a row there as soon as the owner snoozes it
-    - **FR:open.groups.snoozed.hold** (P2): A snoozed PR MUST leave every other group and count at once, appear only under Paused > Snoozed, and return to its own group when the snooze ends
+  - **FR:open.groups.snoozed** (P2): Page MUST show a snoozed PR in the Snoozed group under On hold, titled `Snoozed until {Mmm d}`, and move a row there as soon as the owner snoozes it
+    - **FR:open.groups.snoozed.hold** (P2): A snoozed PR MUST leave every other group and count at once, appear only under On hold > Snoozed, and return to its own group when the snooze ends
     > - @req FR:reactor/queue/groups.snoozed
 - **FR:open.rows** (P1): Page MUST show one row per PR in the order of its group
   > - @req FR:reactor/queue/list.order
@@ -802,6 +802,7 @@ Project Maintainer needs the page to look like every Genesis app so that it foll
   - **FR:open.groups.pending.wip** (P2): A row of the WIP label group MUST show its `detail.wipNote` (`WIP label, no Reactor run`) when the host sends it.
   - **FR:state.queue.follow** (P1): The page MUST read the queue again when `view.queue.at` of the driver changes, so the Queued for AI group follows the driver and not the board read.
   - **FR:look.header.filters** (P2): While the nav is hidden, the command bar MUST hold a `Filters` command with a chevron before Refresh list, which shows the nav.
+  - **FR:open.groups.wip.reason** (P1): Each My WIP row MUST say why the PR is there as status text, `WIP label` for the WIP label and `Agent session open` (with `: {session title}` when the row has one) for an open agent session, both when both hold, in the row and in the Status of its details; the grouping rule does not change
   - **FR:open.groups.wip.age** (P1): Each WIP row MUST show the age of its WIP label as `WIP {age}` and flag it when the label is over 24 hours old
   - **FR:open.groups.wip.format** (P1): `My WIP` MUST render as any other top-level group, through the same component, with the same header, count, chevron, rows, and border, and an emoji in its title (`🚧 My WIP`).
   - **FR:act.pin** (P1): The top command set MUST be Refresh, the main AI action, Comment, and Pin last, and Pin MUST move the row to or from `Pinned` at once

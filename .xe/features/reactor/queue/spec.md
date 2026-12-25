@@ -61,7 +61,7 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
   - Needs live test
   - My WIP
   - Needs Autopilot: Approved by others, Needs attention, Pending review, Draft
-  - Paused: Paused, Snoozed
+  - On hold: Paused by label (`paused`), Snoozed
   - Waiting on others: Approved, Needs review, Pending changes, Recommend: Wait for changes, WIP, Draft
   - Does not fit a group
   - **FR:groups.tree.id** (P2): Row MUST carry the leaf id in `group`, and MUST NOT carry a parent, since the tree fixes the parent of each leaf
@@ -132,10 +132,7 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
   - **FR:groups.wip.others** (P1): Waiting on others > WIP: Queue MUST place another person's PR with the WIP label here, between Pending changes and Draft, draft or not
   - **FR:groups.pending.autopilot** (P1): An Autopilot PR of the owner that waits for CI, a review, or a merge and has no Reactor work MUST stay in its own group, not in Queued for AI; one with a merge conflict, open threads, or a failing check has work, so it shows in `update`
     - **FR:groups.pending.autopilot.split** (P1): Host MUST mark an Autopilot PR `approved` in `detail.queued` when the board read shows it approved with no failing check, conflict, open thread, or requested change, with no extra GitHub call
-  - **FR:groups.sweep.pending** (P1): Up to date, titled `Autopilot · Up to date` (was `Nothing new`, and before that `Awaiting next sweep`) since it shows with no Autopilot header: Queue MUST place any other Autopilot PR here; the sweep looked at it and found no change, and it queues the moment the PR changes, never at a timed look
-  - **FR:groups.sweep.need** (P1): Autopilot · Up to date MUST hold only an Autopilot PR that waits on a named gate (a running check or a required reviewer) or whose last run ended with an outcome and nothing changed since; a PR with open owner threads, a failing check, a conflict, a `Needs:` label with no gate, or no run on record needs a sweep, so it shows in Queued for AI > Update (`FR:groups.pending.autopilot`), queued or running, with the reason on the row (for example the cooldown), and every count follows that placement; the driver and the board read the same rule (`@xerilium/catalyst-queue/need`)
-  - **FR:groups.sweep.sort** (P2): Queue MUST sort both leaves by time since update, oldest first
-- **FR:groups.paused** (P1): Paused: Queue MUST place a PR with the label `Status: Paused` here
+- **FR:groups.paused** (P1): Paused by label, a leaf of the top-level parent `On hold` (id `grp-paused`) beside Snoozed, in that order; the parent MUST show the sum of its leaves and collapse like every other parent: Queue MUST place a PR with the label `Status: Paused` here
 - **FR:groups.snoozed** (P1): Snoozed: Queue MUST place a PR here while the owner has a live snooze on it, whatever else is true of it, and MUST NOT count it as Needs me
   - **FR:groups.snoozed.until** (P1): Row MUST carry the snooze end in `detail.snoozedUntil`, ISO 8601
   - **FR:groups.snoozed.expire** (P1): Queue MUST place a PR whose snooze ended in its own group again

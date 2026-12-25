@@ -560,7 +560,7 @@ describe('actions', () => {
     const user = userEvent.setup();
     const hh = await show(withActions(saved({ actions: [{ key: 'acme/app#1', kind: 'snooze', at: 'x', until: '2026-12-14T08:00:00Z' }] }), { state: vi.fn(async (n?: PageState) => n ?? { open: { 'grp-paused': true, snoozed: true, approval: true } }) }));
     expect(await screen.findByRole('button', { name: /Snoozed until Dec 1[34]/ })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^⏸️ Paused/ })).toHaveTextContent('1');
+    expect(screen.getByRole('button', { name: /^⏸️ On hold/ })).toHaveTextContent('1');
     expect(within(document.querySelector('section[data-group-id="snoozed"]') as HTMLElement).getByRole('link', { name: '1' })).toBeInTheDocument();
     expect(hh.h.setAction).not.toHaveBeenCalled();
     expect(user).toBeTruthy();

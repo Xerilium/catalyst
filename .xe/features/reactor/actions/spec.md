@@ -118,7 +118,7 @@ Project Maintainer needs to park a PR until Monday so that it leaves the work gr
 
 - **FR:snooze.until** (P1): Host MUST save the snooze with its end time and keep it until then
   - **FR:snooze.until.expire** (P1): Host MUST end a snooze at its end time, with no owner step, and tell the page
-- **FR:snooze.group** (P1): The queue MUST place a snoozed PR in the Snoozed group under Paused (`FR:reactor/queue/groups.snoozed`)
+- **FR:snooze.group** (P1): The queue MUST place a snoozed PR in the Snoozed group under On hold (`FR:reactor/queue/groups.snoozed`)
 
 ### FR:dispatch: Ask an agent
 
