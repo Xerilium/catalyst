@@ -1,4 +1,4 @@
-import { screen, within, act } from '@testing-library/react';
+import { screen, within, act, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mk, rig, show } from './rig';
@@ -139,6 +139,16 @@ describe('the questions before Focus', () => {
     await user.click(within(dlg).getByTestId('pre-start'));
     expect(screen.getByTestId('focus-progress')).toHaveTextContent('1 of 3 questions');
   });
+  // @req FR:reactor/focus/pre
+  it('closes on Esc, and f does not start Focus under an open dialog', async () => {
+    const user = await start([ms(1, 'v1'), ms(2, 'v1'), ms(3, undefined)], { milestones: ['v1'] });
+    await screen.findByTestId('pre-focus');
+    await user.keyboard('f');
+    expect(screen.queryByTestId('focus-progress')).toBeNull();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByTestId('pre-focus')).toBeNull());
+    expect(screen.queryByTestId('focus-progress')).toBeNull();
+  });
   // @req FR:reactor/focus/pre.pinned
   it('offers Include pinned, off, only when the view holds pinned PRs', async () => {
     await start([ms(1, 'v1'), ms(2, 'v1', {}, { pinned: true, pinnedFrom: 'approval' })], { milestones: ['v1'] });
@@ -169,6 +179,18 @@ describe('the questions before Focus', () => {
     expect(within(dlg).getByTestId('pre-start')).toHaveTextContent('Start focus (2)');
     await user.click(within(dlg).getByRole('checkbox', { name: 'Include other v2 PRs' }));
     expect(within(dlg).getByTestId('pre-start')).toHaveTextContent('Start focus (3)');
+  });
+});
+
+describe('Esc with a menu open', () => {
+  // @req FR:reactor/focus/keys.exit
+  it('closes the overflow menu and stays in Focus', async () => {
+    const user = await go([appr(1), appr(2)]);
+    await user.click(screen.getByTestId('focus-overflow'));
+    await screen.findByTestId('focus-snooze');
+    await user.keyboard('{Escape}');
+    expect(screen.queryByTestId('focus-snooze')).toBeNull();
+    expect(screen.getByTestId('focus-progress')).toBeInTheDocument();
   });
 });
 

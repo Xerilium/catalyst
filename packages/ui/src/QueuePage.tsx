@@ -518,9 +518,9 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const preOpts = useMemo(() => preOptions(preInput), [preInput]);
   const [pre, setPre] = useState(false);
   /** Opens the questions before Focus, or starts at once when the view offers no choice. @req FR:reactor/focus/pre.skip */
-  const askFocus = () => { if (hasChoice(preOpts)) setPre(true); else startFocus(); };
+  const askFocus = () => { if (pre) return; if (hasChoice(preOpts)) setPre(true); else startFocus(); };
   const cardsOf = useCallback((rows: QueueRow[]) => { const keys = new Set(focusQueue(rows, { now: now() }).map((c) => c.key.toLowerCase())); return rows.filter((r) => keys.has(keyOf(r).toLowerCase())); }, [now]);
-  const startFocus = (f: NonNullable<typeof focus> = {}) => { setFocus(f); };
+  const startFocus = (f: NonNullable<typeof focus> = {}) => { setPre(false); setFocus(f); };
   /** Leaves Focus and keeps the walkthrough for a return, with the focus on the row of the last card. @req FR:reactor/focus/enter.exit */
   const focusPane = useRef(false);
   const leaveFocus = (last?: QueueRow) => {
@@ -990,7 +990,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       {state.list.limitedUntil && <LimitBanner until={state.list.limitedUntil} />}
       <QuitPin driver={driver} host={host} />
       <Banners banners={banners} open={open} />
-      {pre && <PreFocus input={preInput} options={preOpts} cards={cardsOf} onClose={() => setPre(false)} onStart={(rows) => { setPre(false); startFocus({ keys: rows.map(keyOf), all: true }); }} />}
+      {pre && <PreFocus key={JSON.stringify(preOpts)} input={preInput} options={preOpts} cards={cardsOf} onClose={() => setPre(false)} onStart={(rows) => { setPre(false); startFocus({ keys: rows.map(keyOf), all: true }); }} />}
       {focus ? <FocusView key={JSON.stringify(focus)} onFix={runFix} {...(host.chat ? { renderAgent: (row: QueueRow) => <AgentTalk host={host.chat} repo={row.repo} prNumber={row.number} onOpen={() => requestChat(row)} /> } : {})} rows={focusRows(focus)} now={now()} {...(focus.keys ? { scope: t('focusKeys', { n: focus.keys.length }) } : focus.all ? { scope: S.focusAllScope } : focus.group ? { scope: groupTitle(focus.group) } : focus.parent ? { scope: groupTitle(focus.parent as ParentId) } : {})} {...(Object.keys(focus).length ? { scopeOf: focus } : {})} {...(resumeFocus(ps.focus, focus, now()) ? { saved: resumeFocus(ps.focus, focus, now()) } : {})} mode={ps.focus?.mode} boxMinutes={ps.focus?.boxMinutes} onSave={(k) => patch({ focus: k })} item={itemOf} open={open} act={(row, kind) => (isFollowupRow(row) ? undefined : act(row, kind))} onShow={(r) => { if (!r?.url || !host.pane) return; if (!focusPane.current) { focusPane.current = true; pane.openUrl(r.url); } else if (pane.isOpen) host.open(r.url); }} agent={host.focus} onChrome={setChrome} onExit={leaveFocus} onClearScope={() => setFocus({})} onRestate={host.setComment ? (r) => { setComment(rowKey(r), S.restateComment, r); void act(r, 'assist'); } : undefined} />
       : all.length === 0 ? <><EmptyNote first={first} onRefresh={() => void refresh()} onSettings={openSettings} /><OwnNote status={status} onSettings={openSettings} /></> : (
         <>

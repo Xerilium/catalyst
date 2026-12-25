@@ -269,6 +269,8 @@ export function FocusView({ rows, now, scope, item, open, act, onShow, onExit, o
       const el = e.target as HTMLElement | null;
       // A dialog over Focus keeps its own keys, Esc included. @req FR:reactor/focus/keys.exit
       if (el?.closest('.fui-DialogSurface')) return;
+      // An open menu takes Esc to close itself. @req FR:reactor/focus/keys.exit
+      if (e.key === 'Escape' && (el?.closest('[role=menu]') || el?.getAttribute('aria-expanded') === 'true')) return;
       if (el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable)) return;
       // Esc closes the popover first, then leaves. @req FR:reactor/focus/keys.exit
       if (e.key === 'Escape') { e.preventDefault(); if (helpRef.current || dialogClosed.current) { closeHelp(); return; } sendNow(); onExit(row); return; }

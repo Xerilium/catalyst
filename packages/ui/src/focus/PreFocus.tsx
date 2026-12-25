@@ -27,7 +27,7 @@ export function PreFocus({ input, options, cards, onStart, onClose }: {
         <DialogBody>
           <DialogTitle>{S.preTitle}</DialogTitle>
           <DialogContent>
-            <p className="rx-pf-kpi" data-testid="pre-kpis">{t(k.spec ? 'preKpisSpec' : 'preKpis', { n: k.prs, files: k.files, lines: k.lines, spec: k.spec })}</p>
+            <p className="rx-pf-kpi" data-testid="pre-kpis">{[t('preKpiPrs', { n: k.prs }), k.files ? t('preKpiFiles', { n: k.files }) : '', k.lines ? t('preKpiLines', { n: k.lines }) : '', k.spec ? t('preKpiSpec', { n: k.spec }) : ''].filter(Boolean).join(' · ')}</p>
             <div className="rx-pf-opts">
               {options.pinned && box('pinned', S.preIncludePinned, c.pinned, (v) => setC({ ...c, pinned: v }))}
               {options.milestones.map((m) => box(`ms-${m}`, t('preIncludeMs', { name: m }), c.ms[m] === true, (v) => setC({ ...c, ms: { ...c.ms, [m]: v } })))}

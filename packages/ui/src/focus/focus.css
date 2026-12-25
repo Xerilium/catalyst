@@ -134,3 +134,4 @@ a.rx-fo-ref:hover { color: var(--gen-color-text-primary); text-decoration: under
 .rx-fo-facts > div { display: contents; }
 .rx-fo-facts dt { color: var(--gen-color-text-secondary); }
 .rx-fo-facts dd { margin: 0; color: var(--gen-color-text-primary); }
+.rx-pf-opts { max-height: min(50vh, 360px); overflow-y: auto; padding-inline-end: 4px; }
