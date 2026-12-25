@@ -20,6 +20,7 @@ const RULES: Rule[] = [
   { name: 'hex color', use: 'a --gen-color-* token, never a hex color', ext: /\.(tsx|css)$/, count: (s) => (s.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b(?![\w-])/g) ?? []).filter((m) => !/^#[0-9]+$/.test(m)).length, ceiling: { 'AccountCard.tsx': 1, 'notify.tsx': 1, 'about.css': 20, 'settings.css': 1 } },
   { name: 'own outside-press listener', use: 'Pop or useLightDismiss (src/pop.tsx) to close on an outside press', ext: /\.tsx$/, skip: ['pop.tsx', 'flyout.tsx'], count: (s) => (s.match(/document\.addEventListener\(\s*['"](mousedown|pointerdown)['"]/g) ?? []).length, ceiling: {} },
   { name: 'own menu or tooltip', use: 'the Genesis Menu, Popover, and Tooltip, not a role=menu, role=tooltip, or role=listbox of your own', ext: /\.tsx$/, skip: ['genesis.tsx'], count: (s) => (s.match(/role=["'](menu|tooltip|listbox)["']/g) ?? []).length, ceiling: { 'ChatPanel.tsx': 1 } },
+  { name: 'own mount node', use: 'the layer of the shell (PortalMountNodeProvider) and menuPlace (src/menuPlace.ts); never a mountNode of your own, which opens a card far from its control', ext: /\.tsx$/, skip: ['genesis.tsx', 'paneDock.tsx'], count: (s) => (s.match(/\bmountNode=/g) ?? []).length, ceiling: { 'rows.tsx': 2, 'CapacityGauge.tsx': 1 } },
   { name: 'description in a Settings row', use: 'InfoLabel (src/genesis.tsx) on the label of the row, not an inline gray description', ext: /\.tsx$/, skip: [], count: (s) => (s.match(/<p className="rx-hint/g) ?? []).length, ceiling: {} },
 ];
 
@@ -32,6 +33,13 @@ describe('consistency of the UI source', () => {
       expect(over, `Use ${r.use}.`).toEqual([]);
     });
   }
+  /** @req FR:reactor/app/pane.layer.header */
+  it('popovers, menus, and tooltips come only from the shared Genesis layer, in every folder of the source', () => {
+    const bad: string[] = [];
+    const walk = (dir: string) => { for (const e of readdirSync(dir, { withFileTypes: true })) { const p = join(dir, e.name); if (e.isDirectory()) walk(p); else if (/\.tsx?$/.test(e.name) && e.name !== 'genesis.tsx') for (const m of readFileSync(p, 'utf8').matchAll(/import\s*\{([^}]*)\}\s*from\s*'@fluentui\/react-components'/g)) if (/\b(Popover|PopoverSurface|PopoverTrigger|Menu\w*|Tooltip)\b/.test(m[1]!)) bad.push(p.replace(SRC, '')); } };
+    walk(SRC);
+    expect(bad, 'Import Popover, Menu, and Tooltip from ./genesis, which mounts them in the shell layer.').toEqual([]);
+  });
   it('every icon-only button has an aria-label', () => {
     const bad: string[] = [];
     for (const f of files(/\.tsx$/)) {

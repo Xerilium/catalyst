@@ -482,6 +482,9 @@ describe('the Chat tab', () => {
     render(<P />);
     const note = await screen.findByRole('dialog', { name: 'app 1 agent replied' });
     expect(note).toHaveTextContent('All fixed.');
+    // A card the pane header opens mounts in the pane layer that spans the window, not in the clipped layer beside the pane. @req FR:reactor/app/pane.layer.header
+    expect(screen.getByTestId('layer-pane-root')).toContainElement(note);
+    expect(screen.getByTestId('layer-root')).not.toContainElement(note);
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'app 1 agent replied' })).toBeNull());
   });

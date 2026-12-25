@@ -22,6 +22,8 @@
 /* Fluent mounts popovers, menus, tooltips, and dialogs here. The transform holds fixed layers, so a dialog centers on the region and its backdrop dims it only; the clip keeps every layer out of the pane. */
 .rx-layer { position: absolute; inset-block: 0; inset-inline-start: 0; inset-inline-end: var(--rx-pane-w, 0px); z-index: 1000; pointer-events: none; overflow: clip; transform: translateZ(0); }
 .rx-layer > * { pointer-events: auto; }
+/* The layer of the pane header and strip spans the window, so a card opens beside its control, over the pane. The shell swaps the native view for its snapshot while a card covers it. @req FR:reactor/app/pane.layer.header */
+.rx-layer-pane { inset-inline-end: 0; z-index: 1001; }
 
 /* A pinned flyout sits beside the content: the page makes room for it, and the rows behind stay clickable. @req FR:reactor/sweep-driver/monitor.flyout.pin */
 .rx-flyl[data-pinned] .rx-flyp { box-shadow: none; animation: none; }

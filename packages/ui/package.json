@@ -9,7 +9,8 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "test": "vitest run",
+    "test": "vitest run && vitest run -c vitest.geometry.config.ts",
+    "test:geometry": "sh scripts/geometry.sh",
     "type-check": "tsc --noEmit"
   },
   "dependencies": {
@@ -35,6 +36,7 @@
     "@types/react-dom": "^19.0.0",
     "@xerilium/genesis-tsconfig": "0.1.0",
     "jsdom": "^26.1.0",
+    "playwright-core": "1.56.1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "typescript": "^5.9.3",
