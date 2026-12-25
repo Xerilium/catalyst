@@ -47,29 +47,33 @@ Project Maintainer needs Reactor to find what is missing on a fresh computer and
 
 Project Maintainer needs a short list of what is missing with one next action so that they never guess what to do.
 
-- **FR:walk.dialog** (P1): Page MUST show the dialog `Set up Reactor` as a wizard of three steps (`FR:wizard`), with one named state and one primary action for each item of the step
-  - **FR:walk.dialog.states** (P1): Page MUST show one state per row: `Ready` with a green check, `Needs install`, `Needs sign-in`, `Checking`, `Skipped`, or `Cannot do now` with the reason
+- **FR:walk.dialog** (P1): Page MUST name the dialog `Set up Reactor` for assistive tools and show it as a wizard of three steps (`FR:wizard`), with one named state for each item of the step and one main button in the footer
+  - **FR:walk.dialog.states** (P1): Page MUST show one state per row: `Ready` with a green check, `Needs install`, `Needs sign-in`, `Checking`, `Installing` or `Signing in` with a spinning mark, `Skipped`, or `Cannot do now` with the reason
   - **FR:walk.dialog.order** (P1): Page MUST order the items `git`, `node`, `gh`, `claude` in step 1 and `github-auth`, `claude-auth` in step 2, and MUST hold an action until the items it needs are ready, with a line that names the item to finish first
-  - ~~**FR:walk.dialog.next**~~: [deprecated: FR:wizard.nav] Page MUST give the first row that is not ready the primary button, and MUST show a header line that says how many items are ready
-  - **FR:walk.dialog.done** (P1): On the last step, Page MUST show `Done` as the primary button, and the line `Reactor is ready.` when every item is `ready` or `skipped`
+  - **FR:walk.dialog.done** (P1): On the last step, Page MUST show `Done` as the main button, and the lead `Reactor is ready. The rest is optional.` once steps 1 and 2 are complete
+
 ### FR:wizard: Walk three steps
 
 Project Maintainer needs three short steps so that setup never looks long.
 
 - **FR:wizard.steps** (P1): Page MUST show one step at a time: step 1 `Install` (`git`, `node`, `gh`, `claude`), step 2 `Sign in` (`github-auth`, `claude-auth`), and step 3 `Repos` (`FR:wizard.repos`)
-  - **FR:wizard.steps.install** (P1): Step 1 MUST list each tool by name with a check once it is installed, MUST show the exact command of each missing tool, and MUST show one `Install` button that starts the install of the first missing tool; one click starts one install
-  - **FR:wizard.steps.progress** (P2): Step 1 MUST show one progress bar while an install runs
-  - **FR:wizard.steps.signin** (P1): Step 2 MUST list `GitHub` then `Claude Code`, each with `Sign in` that runs in the terminal panel (`FR:signin`), and a check once signed in
+  - **FR:wizard.steps.install** (P1): Step 1 MUST list each tool by name with a check once it is installed, and MUST show the exact command of the next missing tool only
+  - **FR:wizard.steps.main** (P1): Step 1 MUST show the main button in the footer with the tool name in its label, such as `Install Node`; one click starts one install of that tool
+  - **FR:wizard.steps.progress** (P2): The row MUST show a spinning mark while its install or sign-in runs, and Page MUST NOT show a progress bar
+  - **FR:wizard.steps.signin** (P1): Step 2 MUST list `GitHub` then `Claude Code`, and MUST show the main button in the footer as `Sign in to GitHub` then `Sign in to Claude`, which runs in the terminal panel (`FR:signin`), with a check once signed in
 - **FR:wizard.gate** (P1): While a required item (`git`, `node`, or `gh`) is not `ready`, Page MUST show only setup step 1 in the whole window, with no board, and MUST continue to the dialog by itself once every required item is `ready`
   - **FR:wizard.gate.optional** (P1): Page MUST NOT hold the app for `claude`, `github-auth`, or `claude-auth`; these stay in the wizard and the owner may skip each
-  - **FR:wizard.gate.noskip** (P1): While the gate shows, Page MUST NOT offer `Skip`, `Next`, or `Close`
-- **FR:wizard.indicator** (P1): Page MUST show `Step n of 3` and three labeled dots
-- **FR:wizard.nav** (P1): Page MUST offer `Back`, `Next`, and `Skip` on each step, and `Close` at all times
+  - **FR:wizard.gate.noskip** (P1): While the gate shows, Page MUST NOT offer `Skip for now`, `Back`, or `Close`
+- **FR:wizard.indicator** (P1): Page MUST show three labeled steps, and MUST give `Step n of 3` to screen readers only
+- **FR:wizard.nav** (P1): Page MUST offer `Back` on steps 2 and 3, `Continue` as the main button once the items of step 1 or 2 are ready, and `Close` in the header of the sheet
+  - **FR:wizard.nav.skip** (P1): Page MUST offer one `Skip for now` per step on steps 1 and 2, which marks each item left in the step `Skipped` and moves on
+  - **FR:wizard.nav.recheck** (P2): Page MUST NOT show `Check again` in the footer, except while offline (`FR:offline.cannot`) or when the owner runs a command in their own terminal
 - **FR:wizard.start** (P1): Page MUST open on the first step that is not complete, so a step with every item ready or skipped is passed with no click
   - **FR:wizard.start.settings** (P1): The Setup check card of Settings MUST open the dialog on that same step
-- **FR:wizard.repos** (P2): Step 3 MUST list these options, each optional and skippable: `collections`, `catalyst` (install Catalyst in repos without it), `autopilot` (for repos without Catalyst), `commands` (for repos without Catalyst), and `cloud` (the Claude cloud environment)
-  - **FR:wizard.repos.keep** (P2): Host MUST keep the choice of each option (`chosen` or `skipped`) in the Reactor settings folder, and Page MUST open the matching Settings section for `chosen`
-  - **FR:wizard.repos.done** (P2): Step 3 is complete when every option has a choice
+- **FR:wizard.repos** (P2): Step 3 MUST show at most three rows: `Collections`, `Catalyst` with a count of repos without it, and a collapsed `More options` that holds `autopilot`, `commands` (both only while a repo lacks Catalyst), and `cloud` (the Claude cloud environment)
+  - **FR:wizard.repos.set** (P2): `Set up` on a Repos row MUST open the matching Settings section
+  - **FR:wizard.repos.keep** (P2): Host MUST keep the choice of each option (`chosen` or `skipped`) in the Reactor settings folder, and Page MUST mark an option `chosen` once `Set up` opens its section
+  - **FR:wizard.repos.done** (P2): Step 3 MUST end with `Done` with no choice needed
   > - @req FR:reactor/app/host.install
   > - @req FR:reactor/sweep-driver/cloud.setup
 
@@ -82,9 +86,9 @@ Project Maintainer needs three short steps so that setup never looks long.
 
 Project Maintainer needs to install a missing tool from its official source with one click so that they trust what runs.
 
-- **FR:install.confirm** (P1): Page MUST show, before any install, the exact command, the source, and what it installs, and MUST start the install only on one explicit click on that row
+- **FR:install.confirm** (P1): Page MUST show, before any install, the exact command, the source, and what it installs for the next missing tool, and MUST start the install only on one explicit click of the main button
   - **FR:install.confirm.one** (P1): One click MUST start one install of one item; Page MUST NOT offer `Install all`
-  - **FR:install.confirm.copy** (P1): Page MUST offer `Copy command` so the owner can run it in their own terminal
+  - **FR:install.confirm.copy** (P1): Page MUST offer a copy icon labeled `Copy command` so the owner can run the command in their own terminal
 - **FR:install.official** (P1): Host MUST run an install only from the official channel of the tool: Homebrew, Xcode Command Line Tools, winget, npm, or the vendor installer the owner opens
   - **FR:install.official.table** (P1): The commands MUST be these, and Host MUST refuse any other command:
     - macOS `git`: `xcode-select --install`
@@ -106,7 +110,7 @@ Project Maintainer needs to install a missing tool from its official source with
   - **FR:install.terminal.admin** (P1): Reactor MUST NOT ask for, read, or pass on an administrator password
 - **FR:install.verify** (P1): Host MUST check the item again when the command ends, and Page MUST show a green check only when the tool answers its version command
   - **FR:install.verify.path** (P1): When the tool is installed but not found, Page MUST say `Installed. Reactor needs to restart to see it.` with `Restart Reactor`
-  - **FR:install.verify.fail** (P1): When the command fails, Page MUST show the one-line cause and `Details`, keep the row open, and offer `Try again` and `Skip`
+  - **FR:install.verify.fail** (P1): When the command fails, Page MUST show the one-line cause and `Details`, keep the row open, and offer `Try again` as the main button and `Skip for now`
 - **FR:install.catalyst** (P2): For the `catalyst` item, Page MUST list the repos without Catalyst and offer the install that opens a pull request, one repo per click
   > - @req FR:reactor/app/host.install
   - **FR:install.catalyst.can** (P2): Page MUST hold this action until `git`, `node`, `gh`, and `github-auth` are ready
@@ -116,7 +120,7 @@ Project Maintainer needs to install a missing tool from its official source with
 
 Project Maintainer needs to sign in to GitHub and Claude where each tool asks so that Reactor never sees a secret.
 
-- **FR:signin.start** (P1): `Sign in` MUST run `gh auth login --web` for `github-auth` and `claude auth login` for `claude-auth` in the terminal panel, only on one click
+- **FR:signin.start** (P1): The sign-in main button MUST run `gh auth login --web` for `github-auth` and `claude auth login` for `claude-auth` in the terminal panel, only on one click
   - **FR:signin.start.claude** (P1): For `claude-auth`, Host MUST reuse the sign-in start of the driver
     > - @req FR:reactor/sweep-driver/signin.start
   - **FR:signin.start.helper** (P2): Page MUST show one helper line under the terminal that says what the tool will ask next, such as `Copy the one-time code, then finish in your browser`
@@ -133,8 +137,8 @@ Project Maintainer needs to sign in to GitHub and Claude where each tool asks so
 
 Project Maintainer needs to skip a step they do not want so that setup never traps them.
 
-- **FR:skip.action** (P1): Each row that is not ready MUST offer `Skip`, which asks for no confirm and marks the row `Skipped`
-- **FR:skip.consequence** (P1): Page MUST say the plain consequence before the click and on the skipped row, such as `Without Claude Code, Reactor cannot run AI actions. The board still works.`
+- **FR:skip.action** (P1): Page MUST offer one `Skip for now` per step (`FR:wizard.nav.skip`), with no confirm and no `Skip` on a row
+- **FR:skip.consequence** (P1): Page MUST say the plain consequence in the line of each optional row, before the skip and on the skipped row, such as `Without Claude Code, Reactor cannot run AI actions. The board still works.`
   - **FR:skip.consequence.table** (P1): The consequences MUST be: `git` and `node`: Reactor cannot install Catalyst in repos; `gh`: Reactor cannot install Catalyst and cannot read GitHub unless `GITHUB_TOKEN` is set; `claude` and `claude-auth`: no AI actions and no Auto-sweep; `github-auth`: the board cannot read GitHub; `catalyst`: Catalyst actions skip that repo
 - **FR:skip.undo** (P1): A skipped row MUST offer `Set up` to bring it back, and a skip MUST NOT stop a later check from reporting the real state
 - **FR:skip.gate** (P1): A skip MUST NOT turn a required check of the switch green: Auto-sweep stays off while its required checks fail
@@ -147,7 +151,7 @@ Project Maintainer needs setup to say what it cannot do offline so that a networ
 
 - **FR:offline.detect** (P1): Host MUST detect that the network is missing from a failed reach of `github.com` and the npm registry, and MUST answer `offline` with the check
 - **FR:offline.local** (P1): While offline, Host MUST still detect each installed tool and each sign-in that the tool reports with no network
-- **FR:offline.cannot** (P1): While offline, Page MUST mark each install and each sign-in `Cannot do now`, say `Reactor cannot reach the internet. Installs and sign-ins need it.`, and keep `Skip` and `Check again`
+- **FR:offline.cannot** (P1): While offline, Page MUST mark each install and each sign-in `Cannot do now`, say `Reactor cannot reach the internet. Installs and sign-ins need it.`, and keep `Skip for now` and `Check again`
 - **FR:offline.back** (P2): Page MUST check again when the network returns and refresh the rows with no click
 
 ### FR:repair: Run the Setup check again from Settings
