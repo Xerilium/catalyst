@@ -64,22 +64,6 @@ describe('the command bar', () => {
     await user.click(screen.getByTestId('focus-leave'));
     expect(screen.queryByTestId('focus-view')).toBeNull();
   });
-  // @req FR:reactor/focus/enter.button.same
-  it('hides menu items that do not change the set', async () => {
-    const user = userEvent.setup();
-    await show(rig(three(), { open: { approval: true } } as never));
-    expect(screen.queryByTestId('focus-menu')).toBeNull();
-  });
-  // @req FR:reactor/focus/enter.button.pinned
-  it('offers the view without pinned PRs only when pinned PRs are in the view', async () => {
-    const user = userEvent.setup();
-    const r = [...three(), mk(9, 'approval', { pinned: true, pinnedFrom: 'approval' } as never, { action: 'approve', minutes: 1 })];
-    await show(rig(r, { open: { approval: true } } as never));
-    if (screen.queryByTestId('focus-menu')) {
-      await user.click(screen.getByTestId('focus-menu'));
-      expect(await screen.findByTestId('focus-this-view')).toHaveTextContent(/^This view \(/);
-    }
-  });
 });
 
 // @req FR:reactor/focus/view.header

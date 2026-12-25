@@ -33,6 +33,8 @@ import { InterviewContext, type InterviewItem } from './interview';
 import { isNeedsMe } from '@xerilium/catalyst-queue/schema';
 import { FocusView } from './focus/FocusView';
 import type { FocusChrome } from './focus/chrome';
+import { PreFocus } from './focus/PreFocus';
+import { hasChoice, preOptions, type PreInput } from './focus/preset';
 import { focusQueue, resumeFocus, waitsOnOwner } from '@xerilium/catalyst-queue/focus';
 import { AI_KINDS, AiGateContext, ParkedContext, parkedMap, rowChoices, type AiGate, BoardColumn, BoardRow, GroupSection, hasDetails, isWipGroup, isWipStale, type Open, type SavedFor, type SelectProps } from './rows';
 import { usePane, type StripData } from './paneDock';
@@ -491,7 +493,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const groups = groupRows(shown, needsMe);
   /** The rows Focus walks: the board selection with the Needs me lens off, then the group or PRs the owner picked. @req FR:reactor/focus/queue.scope */
   const focusRows = (f: NonNullable<typeof focus> | undefined) => {
-    if (f?.all) return boardRows;
+    if (f?.all) return f.keys ? boardRows.filter((r) => f.keys!.some((k) => keyOf(r).toLowerCase() === k.toLowerCase())) : boardRows;
     if (f?.variant === 'collections' || f?.variant === 'latest') { const r = visible(boardRows, { repos: [], milestones: sel.milestones, search: '', needs: false }); return f.variant === 'latest' ? r.filter((x) => x.detail?.latest) : r; }
     const base = visible(boardRows, { ...sel, needs: false });
     if (f?.variant === 'nopins') return base.filter((r) => !r.detail?.pinned);
@@ -511,34 +513,13 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     const parts = [repos.length === 0 ? S.focusEveryRepo : repos.length <= 2 ? repos.join(', ') : t('focusRepos', { n: repos.length }), ...((ps.milestones ?? []).length ? [(ps.milestones ?? []).join(', ')] : []), ...(search.trim() ? [`“${search.trim()}”`] : [])];
     return parts.join(' · ');
   })();
-  /** The menu items: each one stays only when its set differs from every item before it. @req FR:reactor/focus/enter.button.same */
-  const focusItems = useMemo(() => {
-    const keysOf = (f?: NonNullable<typeof focus>) => focusQueue(focusRows(f), { now: now() }).map((c) => c.key);
-    const seen = new Set<string>();
-    const out: { id: string; label: string; line: string; onPick: () => void; disabled?: boolean }[] = [];
-    const msSel = (ps.milestones ?? []).filter((m) => m !== LATEST);
-    const pinnedIn = focusRows(undefined).some((r) => r.detail?.pinned);
-    const msLine = (ps.milestones ?? []).join(', ');
-    const defs: { id: string; label: string; line: string; f?: NonNullable<typeof focus>; on: boolean }[] = [
-      { id: 'this-view', label: 'focusThisView', line: viewLine, on: true },
-      { id: 'no-pins', label: 'focusThisViewNoPins', line: viewLine, f: { variant: 'nopins' }, on: pinnedIn },
-      { id: 'collections', label: msSel.length === 1 ? 'focusCollection' : 'focusCollections', line: msLine, f: { variant: 'collections' }, on: msSel.length > 0 },
-      { id: 'latest', label: 'focusCollectionsLatest', line: msLine, f: { variant: 'latest' }, on: msSel.length > 0 },
-      { id: 'all', label: 'focusAllRepos', line: S.focusAllLine, f: { all: true }, on: filterOn },
-    ];
-    // A collection item wins a tie with the generic view items: it says what is covered.
-    const collSigs = new Set(defs.filter((d) => d.on && (d.id === 'collections' || d.id === 'latest')).map((d) => keysOf(d.f).join('|')));
-    for (const d of defs) {
-      if (!d.on) continue;
-      const k = keysOf(d.f);
-      const sig = k.join('|');
-      if ((d.id === 'this-view' || d.id === 'no-pins') && collSigs.has(sig)) continue;
-      if (seen.has(sig)) continue;
-      seen.add(sig);
-      out.push({ id: d.id, label: t(d.label as never, { n: k.length }), line: d.line, onPick: () => startFocus(d.f), disabled: k.length === 0 });
-    }
-    return out;
-  }, [boardRows, ps.repos, ps.milestones, search]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** What the owner can include before Focus starts. @req FR:reactor/focus/pre */
+  const preInput = useMemo<PreInput>(() => ({ board: boardRows, view: visible(boardRows, { ...sel, needs: false }), repo: visible(boardRows, { ...sel, milestones: [], needs: false }), milestones: (ps.milestones ?? []).filter((m) => m !== LATEST) }), [boardRows, ps.repos, ps.milestones, search]); // eslint-disable-line react-hooks/exhaustive-deps
+  const preOpts = useMemo(() => preOptions(preInput), [preInput]);
+  const [pre, setPre] = useState(false);
+  /** Opens the questions before Focus, or starts at once when the view offers no choice. @req FR:reactor/focus/pre.skip */
+  const askFocus = () => { if (hasChoice(preOpts)) setPre(true); else startFocus(); };
+  const cardsOf = useCallback((rows: QueueRow[]) => { const keys = new Set(focusQueue(rows, { now: now() }).map((c) => c.key.toLowerCase())); return rows.filter((r) => keys.has(keyOf(r).toLowerCase())); }, [now]);
   const startFocus = (f: NonNullable<typeof focus> = {}) => { setFocus(f); };
   /** Leaves Focus and keeps the walkthrough for a return, with the focus on the row of the last card. @req FR:reactor/focus/enter.exit */
   const focusPane = useRef(false);
@@ -810,7 +791,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     const cur = view.find((v) => v.key === (here ? here.dataset.key : (focusKey ?? undefined)));
     const stop = () => e.preventDefault();
     if (k.type === 'help') { stop(); setHelpOpen(true); return; }
-    if (k.type === 'focus') { stop(); if (!focus && focusQueue(focusRows(undefined), { now: now() }).length) startFocus(); return; }
+    if (k.type === 'focus') { stop(); if (!focus && focusQueue(focusRows(undefined), { now: now() }).length) askFocus(); return; }
     if (k.type === 'search') { stop(); searchRef.current?.focus(); return; }
     if (k.type === 'scope') { stop(); document.querySelector<HTMLElement>('.rx-rail [data-tile]')?.focus(); return; }
     if (k.type === 'chord') { chord.current = Date.now(); return; }
@@ -917,7 +898,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       searchLabel={settingsOpen ? S.settingsSearchLabel : S.searchLabel} searchPlaceholder={settingsOpen ? S.settingsSearch : S.search}
       menu={openMenu} back={settingsOpen ? closeSettings : monitoringOpen ? closeMonitoring : undefined} heading={monitoringOpen && !settingsOpen ? S.monTitle : undefined} noSearch={monitoringOpen && !settingsOpen} filters={list && list.rows.length > 0 && !railOn && rail.fits ? () => rail.toggle({}) : undefined}
       rail={list && list.rows.length > 0 ? railState : undefined}
-      focus={list && list.rows.length > 0 && !oneRelease ? { count: focusCount, on: !!focus, onLeave: chrome?.exit ?? (() => leaveFocus()), items: focusItems, onView: () => startFocus() } : undefined}
+      focus={list && list.rows.length > 0 && !oneRelease ? { count: focusCount, on: !!focus, onLeave: chrome?.exit ?? (() => leaveFocus()), items: [], onView: askFocus } : undefined}
       focusBar={focus && chrome ? { sub: chrome.m === 1 ? t('focusPos1', { n: chrome.n }) : t('focusPos', { n: chrome.n, m: chrome.m }), time: chrome.minutes > 0 ? t('focusTimeLeft', { m: chrome.minutes }) : '', keys: chrome.keys, exit: chrome.exit, commands: <FocusCommands chrome={chrome} /> } : undefined}
       refresh={list ? { onClick: () => void refresh(), onAll: driver?.view ? () => void driver.sweepNow() : undefined, busy: refreshing, tip: t('refreshTip', { age: ageText(ageMs), time: at }), note, panel: refreshPanel, stale: ageMs > STALE_MS ? t('staleAge', { age: ageText(ageMs) }) : undefined, age: t('staleAge', { age: ageText(ageMs) }) } : undefined}
       pane={host.pane ? { on: pane.isOpen, toggle: pane.toggle } : undefined} tray={toolsInRail ? undefined : <NotifyTray place="top" blocked={hostUi.blocked} />}
@@ -1009,7 +990,8 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       {state.list.limitedUntil && <LimitBanner until={state.list.limitedUntil} />}
       <QuitPin driver={driver} host={host} />
       <Banners banners={banners} open={open} />
-      {focus ? <FocusView key={JSON.stringify(focus)} onFix={runFix} {...(host.chat ? { renderAgent: (row: QueueRow) => <AgentTalk host={host.chat} repo={row.repo} prNumber={row.number} onOpen={() => requestChat(row)} /> } : {})} rows={focusRows(focus)} now={now()} {...(focus.all ? { scope: S.focusAllScope } : focus.group ? { scope: groupTitle(focus.group) } : focus.parent ? { scope: groupTitle(focus.parent as ParentId) } : focus.keys ? { scope: t('focusKeys', { n: focus.keys.length }) } : {})} {...(Object.keys(focus).length ? { scopeOf: focus } : {})} {...(resumeFocus(ps.focus, focus, now()) ? { saved: resumeFocus(ps.focus, focus, now()) } : {})} mode={ps.focus?.mode} boxMinutes={ps.focus?.boxMinutes} onSave={(k) => patch({ focus: k })} item={itemOf} open={open} act={(row, kind) => (isFollowupRow(row) ? undefined : act(row, kind))} onShow={(r) => { if (!r?.url || !host.pane) return; if (!focusPane.current) { focusPane.current = true; pane.openUrl(r.url); } else if (pane.isOpen) host.open(r.url); }} agent={host.focus} onChrome={setChrome} onExit={leaveFocus} onClearScope={() => setFocus({})} onRestate={host.setComment ? (r) => { setComment(rowKey(r), S.restateComment, r); void act(r, 'assist'); } : undefined} />
+      {pre && <PreFocus input={preInput} options={preOpts} cards={cardsOf} onClose={() => setPre(false)} onStart={(rows) => { setPre(false); startFocus({ keys: rows.map(keyOf), all: true }); }} />}
+      {focus ? <FocusView key={JSON.stringify(focus)} onFix={runFix} {...(host.chat ? { renderAgent: (row: QueueRow) => <AgentTalk host={host.chat} repo={row.repo} prNumber={row.number} onOpen={() => requestChat(row)} /> } : {})} rows={focusRows(focus)} now={now()} {...(focus.keys ? { scope: t('focusKeys', { n: focus.keys.length }) } : focus.all ? { scope: S.focusAllScope } : focus.group ? { scope: groupTitle(focus.group) } : focus.parent ? { scope: groupTitle(focus.parent as ParentId) } : {})} {...(Object.keys(focus).length ? { scopeOf: focus } : {})} {...(resumeFocus(ps.focus, focus, now()) ? { saved: resumeFocus(ps.focus, focus, now()) } : {})} mode={ps.focus?.mode} boxMinutes={ps.focus?.boxMinutes} onSave={(k) => patch({ focus: k })} item={itemOf} open={open} act={(row, kind) => (isFollowupRow(row) ? undefined : act(row, kind))} onShow={(r) => { if (!r?.url || !host.pane) return; if (!focusPane.current) { focusPane.current = true; pane.openUrl(r.url); } else if (pane.isOpen) host.open(r.url); }} agent={host.focus} onChrome={setChrome} onExit={leaveFocus} onClearScope={() => setFocus({})} onRestate={host.setComment ? (r) => { setComment(rowKey(r), S.restateComment, r); void act(r, 'assist'); } : undefined} />
       : all.length === 0 ? <><EmptyNote first={first} onRefresh={() => void refresh()} onSettings={openSettings} /><OwnNote status={status} onSettings={openSettings} /></> : (
         <>
           {oneRelease && <ReleaseView name={oneRelease} rows={shown} groups={groups} state={ps.releases?.[oneRelease]?.state ?? 'planned'} now={now()} focusCount={focusCount} onState={(state) => patch({ releases: { ...ps.releases, [oneRelease]: { state } } })} onFocus={() => startFocus()} />}

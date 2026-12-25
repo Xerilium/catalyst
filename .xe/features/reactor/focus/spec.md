@@ -39,13 +39,16 @@ Project Maintainer needs to start a walkthrough in one step from anywhere on the
   - **FR:enter.button.count** (P1): The count MUST sit inside the label, not in a separate chip
   - **FR:enter.button.leave** (P1): The button MUST read `Leave focus` with a close icon while Focus is on
   - **FR:enter.button.leave.plain** (P1): `Leave focus` MUST be one command with the same shape as the other commands, and not part of a split button
-  - **FR:enter.button.menu** (P1): The menu MUST offer `This view` and `All repos`, each with its card count and no `Focus` prefix
-  - **FR:enter.button.pinned** (P2): The menu MUST offer `This view, excluding pinned` only when the view holds pinned PRs
-  - **FR:enter.button.collection** (P2): The menu MUST offer `This collection` or `These collections`, by the count selected, only when the filter selects sub-collections
-  - **FR:enter.button.latest** (P2): The menu MUST offer `These collections, latest only` under the same condition
-  - **FR:enter.button.same** (P2): The menu MUST hide each item whose set equals the set of another item
-  - **FR:enter.button.line** (P1): Each menu item MUST say in one short line what it covers
   - **FR:enter.button.hidden** (P2): Page MUST disable the button and say `Nothing waits on you` in its tooltip while the queue is empty
+- **FR:pre** (P1): Page MUST ask the owner what to include before Focus starts, when the view offers a choice
+  - **FR:pre.kpis** (P1): The dialog MUST show one line with the PR count, the files changed, and the lines changed of the chosen set
+  - **FR:pre.pinned** (P2): The dialog MUST offer `Include pinned`, off by default, only when the view holds pinned PRs
+  - **FR:pre.milestone** (P1): The dialog MUST offer `Include {milestone}`, on by default, for each milestone in the view
+  - **FR:pre.nomilestone** (P2): The dialog MUST offer `Include no-milestone PRs`, off by default, only when a milestone is in the view
+  - **FR:pre.other** (P2): The dialog MUST offer `Include other {milestone} PRs`, off by default, for each milestone outside the view
+  - **FR:pre.all** (P2): The dialog MUST offer `Include all repo PRs`, off by default, only when a filter limits the view
+  - **FR:pre.start** (P1): The primary button MUST read `Start focus (n)`, where n is the live count of the chosen cards
+  - **FR:pre.skip** (P2): Page MUST start Focus at once when the view offers no choice
 - **FR:enter.key** (P1): `f` on the board, with no text field focused, MUST start Focus
   - **FR:enter.key.help** (P1): The cheat sheet MUST list `f`
     > - @req FR:reactor/board-page/keys.help

@@ -105,3 +105,54 @@ describe('labels and command icons', () => {
     expect(bad()).toEqual([]);
   });
 });
+
+describe('the questions before Focus', () => {
+  const size = { files: 2, added: 30, deleted: 10 };
+  const ms = (n: number, name: string | undefined, over = {}, d = {}) => mk(n, 'approval', { size, ...(name ? { milestone: { name } } : {}), ...d } as never, { action: 'approve', minutes: 1, ...over });
+  const start = async (rows: ReturnType<typeof ms>[], state = {}) => {
+    const user = userEvent.setup();
+    await show(rig(rows, { open: { approval: true }, ...state } as never));
+    await user.keyboard('f');
+    return user;
+  };
+  // @req FR:reactor/focus/pre.skip
+  it('starts at once when the view offers no choice', async () => {
+    await start([ms(1, undefined), ms(2, undefined)]);
+    expect(screen.queryByTestId('pre-focus')).toBeNull();
+    expect(screen.getByTestId('focus-progress')).toBeInTheDocument();
+  });
+  // @req FR:reactor/focus/pre.milestone
+  // @req FR:reactor/focus/pre.nomilestone
+  // @req FR:reactor/focus/pre.start
+  // @req FR:reactor/focus/pre.kpis
+  it('offers each milestone in the view, on, and the no-milestone box, off, with a live count', async () => {
+    const user = await start([ms(1, 'v1'), ms(2, 'v1'), ms(3, undefined)], { milestones: ['v1'] });
+    const dlg = await screen.findByTestId('pre-focus');
+    expect(within(dlg).getByTestId('pre-ms-v1').querySelector('input')).toBeChecked();
+    expect(within(dlg).getByTestId('pre-none').querySelector('input')).not.toBeChecked();
+    expect(within(dlg).getByTestId('pre-start')).toHaveTextContent('Start focus (2)');
+    expect(within(dlg).getByTestId('pre-kpis')).toHaveTextContent('2 PRs · 4 files · 80 lines changed');
+    await user.click(within(dlg).getByTestId('pre-none').querySelector('input')!);
+    expect(within(dlg).getByTestId('pre-start')).toHaveTextContent('Start focus (3)');
+    await user.click(within(dlg).getByTestId('pre-start'));
+    expect(screen.getByTestId('focus-progress')).toHaveTextContent('1 of 3 questions');
+  });
+  // @req FR:reactor/focus/pre.pinned
+  it('offers Include pinned, off, only when the view holds pinned PRs', async () => {
+    await start([ms(1, 'v1'), ms(2, 'v1', {}, { pinned: true, pinnedFrom: 'approval' })], { milestones: ['v1'] });
+    const dlg = await screen.findByTestId('pre-focus');
+    expect(within(dlg).getByTestId('pre-pinned').querySelector('input')).not.toBeChecked();
+    expect(within(dlg).getByTestId('pre-start')).toHaveTextContent('Start focus (1)');
+  });
+  // @req FR:reactor/focus/pre.all
+  // @req FR:reactor/focus/pre.other
+  it('offers other milestones and all repo PRs when a filter limits the view', async () => {
+    const lib = { repo: 'acme/lib', url: 'https://github.com/acme/lib/pull/9' };
+    const user = await start([ms(1, 'v1'), ms(2, 'v2'), ms(9, 'v3', lib)], { milestones: ['v1'], repos: ['acme/app'] });
+    const dlg = await screen.findByTestId('pre-focus');
+    expect(within(dlg).getByTestId('pre-other-v2')).toBeInTheDocument();
+    expect(within(dlg).getByTestId('pre-start')).toHaveTextContent('Start focus (1)');
+    await user.click(within(dlg).getByTestId('pre-all').querySelector('input')!);
+    expect(within(dlg).getByTestId('pre-start')).toHaveTextContent('Start focus (3)');
+  });
+});

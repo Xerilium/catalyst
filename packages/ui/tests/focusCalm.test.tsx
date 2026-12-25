@@ -37,25 +37,8 @@ describe('the Focus split button', () => {
     expect(split.parentElement?.querySelector('.rx-rf')).not.toBeNull();
     expect(document.querySelector('.rx-fbar')).toBeNull();
   });
-  // @req FR:reactor/focus/enter.button.menu
-  // @req FR:reactor/focus/enter.button.line
-  // @req FR:reactor/focus/enter.button.scope
-  it('offers this view and all repos, each with its count and a line of what it covers', async () => {
-    const user = userEvent.setup();
-    const r = [mk(1, 'approval', {}, { action: 'approve' }), mk(2, 'approval', {}, { action: 'approve' }), mk(3, 'approval', {}, { action: 'approve', repo: 'acme/lib', url: 'https://github.com/acme/lib/pull/3' })];
-    await show(rig(r, { open: { approval: true }, repos: ['acme/app'] } as never));
-    expect(screen.getByTestId('focus-start')).toHaveTextContent('2');
-    await user.click(screen.getByTestId('focus-menu'));
-    const view = await screen.findByTestId('focus-this-view');
-    expect(view).toHaveTextContent('This view (2)');
-    expect(view).toHaveTextContent('app');
-    const all = screen.getByTestId('focus-all');
-    expect(all).toHaveTextContent('All repos (3)');
-    await user.click(all);
-    expect(screen.getByTestId('focus-progress')).toHaveTextContent('1 of 3 questions');
-  });
-  // @req FR:reactor/focus/enter.button.one
-  it('offers one item when the view covers every repo', async () => {
+  // @req FR:reactor/focus/pre.skip
+  it('starts at once when the view offers no choice', async () => {
     const { user } = await go();
     expect(screen.queryByTestId('focus-menu')).toBeNull();
   });

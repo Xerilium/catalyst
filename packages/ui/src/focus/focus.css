@@ -129,3 +129,6 @@ a.rx-fo-ref { color: inherit; text-decoration: none; }
 a.rx-fo-ref:hover { color: var(--gen-color-text-primary); text-decoration: underline; }
 .rx-fo-modew { display: inline-flex; align-items: center; gap: 4px; }
 .rx-fo-modew[data-disabled] { opacity: .6; }
+.rx-pf-kpi { margin: 0 0 12px; color: var(--gen-color-text-secondary); font-size: 13px; line-height: 20px; }
+.rx-pf-opts { display: flex; flex-direction: column; gap: 8px; }
+.rx-pf-opt { display: flex; align-items: center; gap: 8px; min-height: 28px; cursor: pointer; }
