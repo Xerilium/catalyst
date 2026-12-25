@@ -66,7 +66,7 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
   - Does not fit a group
   - **FR:groups.tree.id** (P2): Row MUST carry the leaf id in `group`, and MUST NOT carry a parent, since the tree fixes the parent of each leaf
     - Leaf ids: `pinned`, `pending`, `draft-review`, `publish`, `approval`, `review`, `unreviewed`, `decision`, `live`, `autopilot-approved`, `autopilot-attention`, `autopilot`, `my-wip`, `autopilot-draft`, `sweep`, `paused`, `snoozed`, `waiting`, `waiting-review`, `changes`, `recommend-wait`, `waiting-wip`, `waiting-draft`, `fit`; Queued for AI > Autopilot shows the `sweep` leaf (`FR:groups.pending.autopilot`)
-  - **FR:groups.pinned** (P1): Pinned: Host MUST show each PR the owner pinned only in this top-level group, first on the page, newest pin first
+  - **FR:groups.pinned** (P1): Pinned: Host MUST show each PR the owner pinned only in this top-level group, newest pin first; the board shows the group only while the `Pinned` nav item is selected (see `FR:reactor/board-page/filter.pinned`)
   - The row carries `detail.pinned`, `detail.pinnedFrom` (the group it would be in), and `detail.pinnedAt`
   - The sweep and the queue process a pinned PR by its real group
     - **FR:groups.pinned.always** (P1): Queue MUST give a pinned PR a row in Pinned even when a list rule would hide it, without a change to the Needs me count or the totals; the row carries `detail.pinnedHidden` as `excluded`, `hidden`, or `snoozed`

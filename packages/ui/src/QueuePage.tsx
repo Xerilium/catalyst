@@ -8,7 +8,7 @@ import { useLightDismiss } from './pop';
 import { ReleaseView } from './ReleaseView';
 import { ArrowClockwise16Regular, ArrowCounterclockwise16Regular, Filter16Regular, Button, ErrorBoundary, ErrorCircle24Regular, Link, ProgressBar, TaskListSquareLtr24Regular, ThemeRegion, useTheme } from './genesis';
 import type { LoadStatus, QueueHost } from './host';
-import { LATEST, DECISION_SUBS, decisionKind, subgroups, PULLS, applyMarks, groupRows, isOpen, layers, ownOpen, rowsShown, milestoneChips, needsMeCount, repoName, rowKey, setRepoNames, visible, counted, type Sel } from './board';
+import { LATEST, DECISION_SUBS, decisionKind, subgroups, PULLS, applyMarks, groupRows, isOpen, layers, ownOpen, rowsShown, milestoneChips, needsMeCount, repoName, rowKey, setRepoNames, visible, counted, listRows, type Sel } from './board';
 import { Banners } from './banner';
 import { pinTheme, subscribeTheme, themeSnapshot } from './theme';
 import { NoMatch } from './filters';
@@ -484,8 +484,8 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   };
   const railOn = (rail.shown || rail.over) && (!list || list.rows.length > 0);
   const rowsNow = marked;
-  const sel: Sel = { repos: ps.repos ?? [], milestones: ps.milestones ?? [], search, needs: needsMe };
-  const shown = visible(boardRows, sel);
+  const sel: Sel = { repos: ps.repos ?? [], milestones: ps.milestones ?? [], search, needs: needsMe, pinned: !!ps.pinnedOnly };
+  const shown = listRows(boardRows, sel);
   // A group with no row after the filters drops out of this list. Its saved open state and order stay in the page state, so it returns as it was:
   // @req FR:reactor/board-page/open.groups.filtered.kinds
   // @req FR:reactor/board-page/open.groups.filtered.keep
@@ -843,12 +843,12 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
    * @req FR:reactor/board-page/open.groups.none
    */
   const shownCount = counted(boardRows, sel).length;
-  const clearAll = () => { setSearch(''); patch({ act: false, repos: [], milestones: [] }); };
+  const clearAll = () => { setSearch(''); patch({ act: false, repos: [], milestones: [], pinnedOnly: false }); };
   const ageMs = list ? now() - Math.max(Date.parse(list.at), readAt ?? 0) : 0;
   const refreshPanel = { lines: last ? [t('refreshLast', { time: new Date(last.at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) }), last.text] : [t('refreshNone', { age: ageText(ageMs) })], error: !!last?.error, onOpenLog: host.openLog && (() => void host.openLog?.()), onRevealLog: host.revealLog && (() => void host.revealLog?.()) };
   const at = list ? new Date(list.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
   const tiles = list ? collectionTiles(boardRows, sel, list.collections, list.firstRepos, icons) : [];
-  const filtered = needsMe || sel.repos.length > 0 || sel.milestones.length > 0;
+  const filtered = needsMe || !!ps.pinnedOnly || sel.repos.length > 0 || sel.milestones.length > 0;
 
   /** The action menu props of a row, shared by the row and the pane strip. */
   const selectOf = (r: QueueRow, key: string): SelectProps => ({ kind: saved.actions[key]?.kind, labels: r.labelActions, flags: r.detail?.flags, busy: busy[key] ?? intents[key] ?? r.intents?.find((i) => i.status !== 'failed')?.kind as ActionKind | undefined, hasComment: saved.comments[key] !== undefined, open: menuKey === key, onOpen: (o) => setMenuKey(o ? key : null), onPick: (x) => pick(r, x), ...(host.chat ? { chat: () => requestChat(r) } : {}) });
@@ -906,7 +906,8 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   );
   // The nav shows while the first queue loads and when it fails, so the window never looks half built. @req FR:reactor/board-page/nav.loading
   // A pick in the nav leaves Settings or Monitoring and shows the list. @req FR:reactor/board-page/look.header.line
-  const navPatch = (p: Parameters<typeof patch>[0]) => { if (settingsOpen) closeSettings(); if (monitoringOpen) closeMonitoring(); patch(p); };
+  // Choosing any other nav item leaves the Pinned view. @req FR:reactor/board-page/filter.pinned
+  const navPatch = (p: Parameters<typeof patch>[0]) => { if (settingsOpen) closeSettings(); if (monitoringOpen) closeMonitoring(); patch('act' in p || 'repos' in p || 'milestones' in p ? { pinnedOnly: false, ...p } : p); };
   // Review in Focus walks the suggested tasks alone; Open list opens their sub-group and scrolls to it; Open storage lights the disk tile. @req FR:reactor/followups/list.notice.focus @req FR:reactor/followups/list.notice.list
   stepRef.current = (step) => {
     if (step === 'storage') { openMonitoring?.('system'); requestHighlight(DISK_TILE); return; }
@@ -917,7 +918,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     patch({ open: { ...ps.open, decision: true, 'decision-followups': true } });
     setTimeout(() => [...document.querySelectorAll<HTMLElement>('section.rx-grp-sec')].find((e) => e.dataset.groupId === 'decision-followups')?.scrollIntoView?.({ block: 'start' }), 50);
   };
-  const side = railOn ? <Rail tray={toolsInRail ? <NotifyTray place="rail" blocked={hostUi.blocked} /> : undefined} settingsOn={settingsOpen} navToggle={toolsInRail && list && list.rows.length > 0 ? railState : undefined} capacity={toolsInRail ? capacity : undefined} lens={{ on: needsMe, count: needsCount(boardRows, sel), onChange: (on) => navPatch({ act: on }) }} focus={{ on: !!focus, count: focusCount, onStart: () => startFocus(), onToggle: () => (focus ? leaveFocus() : startFocus()) }} rows={boardRows} sel={sel} pins={ps.pins ?? []} onPins={(pins, milestones) => navPatch({ pins, ...(milestones ? { milestones } : {}) })} collections={list?.collections} firstRepos={list?.firstRepos} icons={icons} wide={rail.wide} over={rail.over}
+  const side = railOn ? <Rail pinnedView={{ on: !!ps.pinnedOnly, count: listRows(boardRows, { ...sel, pinned: true }).length, onChange: (on) => navPatch(on ? { pinnedOnly: true, act: false, repos: [], milestones: [] } : { pinnedOnly: false }) }} tray={toolsInRail ? <NotifyTray place="rail" blocked={hostUi.blocked} /> : undefined} settingsOn={settingsOpen} navToggle={toolsInRail && list && list.rows.length > 0 ? railState : undefined} capacity={toolsInRail ? capacity : undefined} lens={{ on: needsMe, count: needsCount(boardRows, sel), onChange: (on) => navPatch({ act: on }) }} focus={{ on: !!focus, count: focusCount, onStart: () => startFocus(), onToggle: () => (focus ? leaveFocus() : startFocus()) }} rows={boardRows} sel={{ ...sel, pinned: false }} pins={ps.pins ?? []} onPins={(pins, milestones) => navPatch({ pins, ...(milestones ? { milestones } : {}) })} collections={list?.collections} firstRepos={list?.firstRepos} icons={icons} wide={rail.wide} over={rail.over}
     onRepos={(repos) => navPatch({ repos })} onMilestones={(milestones) => navPatch({ milestones })} onSettings={toolsInRail && openSettings ? (settingsOpen ? closeSettings : openSettings) : undefined} onChat={toolsInRail && host.chat ? toggleTori : undefined} chatOn={toriOpen} unread={unread.count > 0 ? { count: unread.count, needsYou: unread.needsYou } : undefined} onFeedback={toolsInRail && host.createIssue ? () => setFeedback(true) : undefined} onOpenRepo={(repo) => open(PULLS(repo))} /> : undefined;
 
   if (state.phase === 'error') return frame(<><ErrorNote message={state.message} onRetry={() => void load()} onSettings={openSettings} /><OwnNote status={status} onSettings={openSettings} /></>, bar(), side);

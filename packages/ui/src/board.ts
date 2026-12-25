@@ -9,7 +9,7 @@ import { repoIcon } from './emoji';
 export const LATEST = 'latest';
 export const NONE = 'none';
 
-export interface Sel { repos: string[]; milestones: string[]; search: string; /** The Needs me view is on. Counts only: the list takes it through `groupRows`. */ needs?: boolean }
+export interface Sel { repos: string[]; milestones: string[]; search: string; /** The Needs me view is on. Counts only: the list takes it through `groupRows`. */ needs?: boolean; /** The Pinned view is on: only the pinned rows. @req FR:reactor/board-page/filter.pinned */ pinned?: boolean }
 export interface RepoChip { repo: string; emoji: string; count: number }
 export interface Container { name: string; chips: RepoChip[] }
 export interface MilestoneChip { key: string; name: string; /** Each repo that has the milestone, with its emoji. */ repos: { repo: string; emoji: string }[]; dueOn?: string; count: number }
@@ -33,7 +33,7 @@ export const groupOfRow = (r: Pick<QueueRow, 'group'>): GroupId => (GROUP_ORDER.
  * @req FR:reactor/board-page/open.groups
  */
 export function groupRows(rows: QueueRow[], needsMe = false): { id: GroupId; rows: QueueRow[] }[] {
-  return GROUP_ORDER.filter((id) => !needsMe || id === 'pinned' || NEEDS_ME_GROUPS.includes(id)).map((id) => ({ id, rows: rows.filter((r) => groupOfRow(r) === id) })).filter((g) => g.rows.length > 0);
+  return GROUP_ORDER.filter((id) => !needsMe || NEEDS_ME_GROUPS.includes(id)).map((id) => ({ id, rows: rows.filter((r) => groupOfRow(r) === id) })).filter((g) => g.rows.length > 0);
 }
 
 /**
@@ -92,7 +92,7 @@ export const needsMeCount = (rows: QueueRow[]): number => rows.filter((r) => isN
  * The groups open on first load: the sub-groups that default open and the parents that hold them.
  * @req FR:reactor/board-page/keep.defaults
  */
-export const DEFAULT_OPEN: readonly (GroupId | ParentId)[] = ['approval', 'review', 'decision', 'live-active', 'live', ...PARENT_ORDER.filter((p) => GROUP_TREE[p].some((g) => ['approval', 'review', 'decision', 'live-active', 'live'].includes(g)))];
+export const DEFAULT_OPEN: readonly (GroupId | ParentId)[] = ['pinned', 'approval', 'review', 'decision', 'live-active', 'live', ...PARENT_ORDER.filter((p) => GROUP_TREE[p].some((g) => ['approval', 'review', 'decision', 'live-active', 'live'].includes(g)))];
 
 /**
  * A group is open when the owner opened it, else by default. A filter never changes it.
@@ -142,11 +142,21 @@ export function visible(rows: QueueRow[], s: Sel, skip?: 'repos' | 'milestones')
 }
 
 /**
+ * The rows the list shows: only the pinned rows in the Pinned view (under the search), else the filtered rows with no pinned row, since a pinned PR lives only in Pinned.
+ * @req FR:reactor/board-page/filter.pinned.hide
+ * @req FR:reactor/board-page/filter.pinned.count
+ */
+export function listRows(rows: QueueRow[], s: Sel): QueueRow[] {
+  return s.pinned ? rows.filter((r) => groupOfRow(r) === 'pinned' && hasText(s, r)) : visible(rows, s).filter((r) => groupOfRow(r) !== 'pinned');
+}
+
+/**
  * The rows a count stands for: those the list shows under the filters and the view, with no pinned and no snoozed row. The tiles and the header count only through this.
  * @req FR:reactor/board-page/filter.counts.same
  * @req FR:reactor/board-page/filter.counts.one-source
  */
 export function counted(rows: QueueRow[], s: Sel, skip?: 'repos' | 'milestones'): QueueRow[] {
+  if (s.pinned) return listRows(rows, s);
   return visible(rows, s, skip).filter((r) => { const g = groupOfRow(r); return g !== 'pinned' && g !== 'snoozed' && (!s.needs || isNeedsMe(g)); });
 }
 
@@ -278,7 +288,7 @@ export function filteredLinks(rows: QueueRow[], s: Sel): { repo: string; name: s
   if (!s.repos.length && !s.milestones.length) return [];
   const base = { ...s, search: '' };
   const pairs = new Map<string, { repo: string; ms?: string }>();
-  for (const r of visible(rows, base)) if (!pairs.has(`${r.repo}\u0001${s.milestones.length ? msKey(r) : ''}`)) pairs.set(`${r.repo}\u0001${s.milestones.length ? msKey(r) : ''}`, { repo: r.repo, ms: s.milestones.length ? msKey(r) : undefined });
+  for (const r of visible(rows, base).filter((x) => groupOfRow(x) !== 'pinned')) if (!pairs.has(`${r.repo}\u0001${s.milestones.length ? msKey(r) : ''}`)) pairs.set(`${r.repo}\u0001${s.milestones.length ? msKey(r) : ''}`, { repo: r.repo, ms: s.milestones.length ? msKey(r) : undefined });
   if (s.repos.length && !s.milestones.length) for (const repo of s.repos) pairs.set(`${repo}\u0001`, { repo });
   return [...pairs.values()].sort((a, b) => baseName(a.repo).toLowerCase().localeCompare(baseName(b.repo).toLowerCase()) || String(a.ms).localeCompare(String(b.ms))).map((p) => ({ ...p, name: baseName(p.repo), url: PULLS(p.repo, p.ms) }));
 }

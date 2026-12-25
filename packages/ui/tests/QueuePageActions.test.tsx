@@ -405,8 +405,8 @@ describe('actions', () => {
     await waitFor(() => expect(setAction).toHaveBeenCalledWith('acme/app#1', { kind: 'pin', op: 'add' }));
   });
   /** @req FR:reactor/board-page/act.pin */
-  it('shows a pinned row in Pinned, first, with a chip of its real group', async () => {
-    await show(host(list([mk(1, 'approval'), mk(2, 'pinned', {}, { pinned: true, pinnedFrom: 'review' }), mk(3, 'pinned', {}, { pinned: true, pinnedFrom: 'decision' })]), { state: async () => ({ open: { pinned: true, approval: true } }) }));
+  it('shows a pinned row in the Pinned view, with a chip of its real group', async () => {
+    await show(host(list([mk(1, 'approval'), mk(2, 'pinned', {}, { pinned: true, pinnedFrom: 'review' }), mk(3, 'pinned', {}, { pinned: true, pinnedFrom: 'decision' })]), { state: async () => ({ open: { pinned: true, approval: true }, pinnedOnly: true }) }));
     const heads = screen.getAllByRole('button').filter((b) => b.hasAttribute('data-group')).map((b) => b.textContent);
     expect(heads[0]).toBe('📌 Pinned2');
     expect(rowOf(2)).toHaveTextContent('Needs review: Recommend: Request changes');
@@ -414,9 +414,9 @@ describe('actions', () => {
   });
   /** @req FR:reactor/board-page/act.pin.filters */
   it('keeps a pinned row through the repo filter, with a chip for why it is hidden', async () => {
-    await show(host(list([mk(1, 'approval', { repo: 'acme/app' }), mk(2, 'pinned', { repo: 'acme/zed' }, { pinned: true, pinnedFrom: 'paused', pinnedHidden: 'snoozed' }), mk(3, 'approval', { repo: 'acme/other' })]), { state: async () => ({ open: { pinned: true, approval: true }, repos: ['acme/app'] }) }));
+    await show(host(list([mk(1, 'approval', { repo: 'acme/app' }), mk(2, 'pinned', { repo: 'acme/zed' }, { pinned: true, pinnedFrom: 'paused', pinnedHidden: 'snoozed' }), mk(3, 'approval', { repo: 'acme/other' })]), { state: async () => ({ open: { pinned: true, approval: true }, repos: ['acme/app'], pinnedOnly: true }) }));
     expect(rowOf(2)).toHaveTextContent('Snoozed');
-    expect(rowOf(1)).toBeTruthy();
+    expect(screen.queryByRole('link', { name: '1' })).toBeNull();
     expect(screen.queryByRole('link', { name: '3' })).toBeNull();
   });
   /** @req FR:reactor/board-page/open.groups.waiting.review */

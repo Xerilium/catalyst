@@ -190,6 +190,10 @@ Project Maintainer needs to narrow the board to one repo, one milestone, or one 
   - **FR:filter.needs.tip** (P3): Lens MUST show `Groups where the next move is yours: approve, review, decide, live test, or turn on Autopilot` on hover
   - **FR:filter.needs.state** (P2): Lens MUST set `aria-pressed`, and a second click MUST clear it
   - **FR:filter.needs.keep** (P2): Page MUST save the toggle with the page state
+- **FR:filter.pinned** (P1): Page MUST show a `Pinned` item (pin icon, count) in the navigation just under Needs me, as a normal selection with the same select, deselect, count, hover, and light-dismiss as the other items and no chevron; selecting it MUST show only the Pinned group, clear the Needs me, collection, repo, and milestone selection, and set the top bar title to `Pinned`; selecting any other item MUST leave Pinned
+  - **FR:filter.pinned.hide** (P1): A pinned PR MUST NOT show in Needs me, a collection, a milestone, a release, or the search results, and MUST NOT add to their counts; it keeps its pin, so sweep order, the host Pinned boost, and Focus are unchanged
+  - **FR:filter.pinned.count** (P1): The Pinned count MUST be the number of rows the board shows while Pinned is selected, under the search
+  - **FR:filter.pinned.keep** (P2): Page MUST save the Pinned selection with the page state
 - **FR:filter.repo** (P1): Page MUST show one row per repo in the collection flyout of the scope rail
   - **FR:filter.repo.group** (P2): Page MUST group the chips in the containers the policy names
   - **FR:filter.repo.sort** (P2): Page MUST sort each container by count, highest first
@@ -801,11 +805,11 @@ Project Maintainer needs the page to look like every Genesis app so that it foll
   - **FR:open.groups.wip.age** (P1): Each WIP row MUST show the age of its WIP label as `WIP {age}` and flag it when the label is over 24 hours old
   - **FR:open.groups.wip.format** (P1): `My WIP` MUST render as any other top-level group, through the same component, with the same header, count, chevron, rows, and border, and an emoji in its title (`🚧 My WIP`).
   - **FR:act.pin** (P1): The top command set MUST be Refresh, the main AI action, Comment, and Pin last, and Pin MUST move the row to or from `Pinned` at once
-  - **FR:act.pin.filters** (P1): A pinned row MUST ignore the nav filters (collection, repo, milestone, Needs me, and search) and MUST show a small chip when `detail.pinnedHidden` says the PR is hidden, snoozed, or in a repo not included.
+  - **FR:act.pin.filters** (P1): A pinned row MUST ignore the nav filters (collection, repo, milestone, and Needs me) in the Pinned view and MUST show a small chip when `detail.pinnedHidden` says the PR is hidden, snoozed, or in a repo not included.
   - **FR:open.groups.waiting.review** (P2): `Waiting for review` (Waiting on others, between Approved and Pending changes) MUST hold an Autopilot PR that waits on a reviewer, with the reviewer from `detail.waitingReview` on the row; its title MUST differ from the parent `Needs review`.
   - **FR:open.groups.pending.counts** (P1): The count of Queued for AI MUST read the same totals as the nav count, with no recount of its own
   - **FR:open.groups.pending.counts.filtered** (P1): Page MUST count Queued for AI and its sub-groups from the rows in view while a repo, milestone, or search filter is on, so a count never exceeds the rows listed
-  - **FR:open.groups.pinned** (P1): `📌 Pinned` MUST be the first top-level group, above Needs review, with the title, count, and guide text of other top-level groups.
+  - **FR:open.groups.pinned** (P1): `📌 Pinned` MUST be the first top-level group, above Needs review, with the title, count, and guide text of other top-level groups, and MUST show only while the Pinned nav item is selected; the board shows no empty Pinned header.
   - **FR:act.ready** (P2): The action menu list MUST offer `Take out of draft` (never the command row) only on the owner's draft PR, and a click MUST send `{kind: 'ready'}` and show the host message. The Autopilot item of a draft PR MUST say in its tooltip that it also takes the PR out of draft.
   - **FR:act.assign** (P1): The action menu list MUST end with the items `Assign…` and then `Snooze` last, both at the top level (no `More` submenu); `Assign…` opens the picker of `FR:act.handoff`; the kinds `assign-me`, `hand-off`, and `assign-back` are sent by the picker, not listed; the assignee means whose turn it is, not who owns the PR.
   - ~~**FR:act.select.more**~~: [deprecated: FR:act.assign] The list MUST hold at most 5 items, with `Assign…` and `Snooze` in a last `More` item

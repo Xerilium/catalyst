@@ -157,6 +157,8 @@ export interface PageState { /** The groups the owner opened or closed, by group
   releases?: Record<string, { state: 'planned' | 'publishing' }>;
   /** The Needs me toggle. @req FR:reactor/board-page/filter.needs.keep */
   act?: boolean;
+  /** The Pinned view: only the pinned PRs. @req FR:reactor/board-page/filter.pinned.keep */
+  pinnedOnly?: boolean;
   /** How the board draws groups; Layered when unset. @req FR:reactor/board-page/open.groups.layout */
   layout?: 'layered' | 'flat';
   /** Comment drafts by `owner/repo#n`. @req FR:reactor/board-page/keep.save */
