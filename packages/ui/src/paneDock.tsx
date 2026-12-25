@@ -404,6 +404,8 @@ function Toolbar({ state, address, row, repos, icons, onFilter, pane, onAct, tog
             <PrimaryToggle<PaneTab> label={S.paneTabs} role="tablist" className="rx-pvtabs" value={chatOn ? 'chat' : state.tabs?.active ?? 'pr'} onPick={(k) => (chatTab ? chatTab(k) : pane({ type: 'tab', tab: k as 'pr' | 'server' }))} items={tabItems(!!state.tabs, !!chatTab)} />
           )}
           {state.tabs && row && <TestDetails row={row} onAct={onAct} />}
+          {/* The action menu ends the row of the actions, right-aligned with them. @req FR:reactor/app/pane.toolbar.commands */}
+          {row && strip?.data.select && <ActionMenu {...strip.data.select} strip omit={['sweep', 'autopilot']} own={row.detail?.mine ?? !row.detail?.author} applied={row.detail?.applied} canRequest={row.group === 'review'} pinned={!!row.detail?.pinned} draft={!!row.detail?.draft} />}
           <Button size="small" appearance="subtle" className="rx-tbb rx-tbw" aria-label={S.togglePane} aria-pressed title={S.togglePane} icon={<PanelRight24Regular />} onClick={toggle} />
         </div>
       </div>
@@ -411,7 +413,6 @@ function Toolbar({ state, address, row, repos, icons, onFilter, pane, onAct, tog
         <div className="rx-pstrip" role="region" aria-label={S.paneStrip}>
           <Details row={row} group={row.group ?? "fit"} now={strip.data.now} saved={strip.data.saved} open={strip.data.open} />
           {/* Inline, so no popup covers the list or hides behind the native view; Sweep and Autopilot are in the top bar. */}
-          {strip.data.select && <ActionMenu {...strip.data.select} strip omit={['sweep', 'autopilot']} own={row.detail?.mine ?? !row.detail?.author} applied={row.detail?.applied} canRequest={row.group === 'review'} pinned={!!row.detail?.pinned} draft={!!row.detail?.draft} />}
         </div>
       )}
       {chatOn ? <div className="rx-tb rx-tb2 rx-chathost" ref={onHeaderHost} data-testid="chat-header-host" /> : <div className="rx-tb rx-tb2">

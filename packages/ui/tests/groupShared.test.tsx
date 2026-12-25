@@ -71,7 +71,26 @@ describe('the milestone chip of a row', () => {
   it('cuts a long name with an ellipsis, keeps the full name in the tooltip, and cannot move the line', () => {
     const css = readFileSync(join(__dirname, '..', 'src', 'page.css'), 'utf8');
     expect(css).toMatch(/\.rx-ms \{[^}]*max-width: 9ch[^}]*min-width: 0|\.rx-ms \{[^}]*min-width: 0[^}]*max-width: 9ch/);
-    expect(css).toMatch(/\.rx-ms \.fui-Tag__primaryText \{[^}]*min-width: 0[^}]*text-overflow: ellipsis/);
+    // The chip text itself ends in an ellipsis; the chip is a plain span, so no inner element carries it.
+    expect(css).toMatch(/\.rx-ms \{[^}]*overflow: hidden[^}]*text-overflow: ellipsis/);
+    expect(css).toMatch(/\.rx-ms \{[^}]*display: inline-block/);
     expect(readFileSync(join(__dirname, '..', 'src', 'rows.tsx'), 'utf8')).toMatch(/className="rx-ms" title=\{`\$\{repoName\(row\.repo\)\} · \$\{d\.milestone\.name\}`\}/);
+  });
+});
+
+describe('labels in rows', () => {
+  /** @req FR:reactor/board-page/row.labels */
+  it('shows no label pill in a list row, and shows the labels in the details', async () => {
+    const { render, screen, within } = await import('@testing-library/react');
+    const userEvent = (await import('@testing-library/user-event')).default;
+    const { mk, rig, show } = await import('./rig');
+    const r = rig([mk(1, 'review', { labels: [{ name: 'bug', color: 'd73a4a' }, { name: 'docs' }], context: 'Why' })]);
+    void render;
+    await show(r);
+    const row = document.querySelector('li.rx-row') as HTMLElement;
+    expect(within(row).queryAllByTestId('label')).toHaveLength(0);
+    await userEvent.setup().click(within(row).getByRole('button', { name: /details/i }));
+    expect(within(row).getAllByTestId('label').map((x) => x.textContent)).toEqual(['bug', 'docs']);
+    void screen;
   });
 });

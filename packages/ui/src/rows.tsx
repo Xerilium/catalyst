@@ -168,7 +168,6 @@ function Extras({ row, group, now, open, saved }: { row: QueueRow; group: GroupI
       {group === 'decision' && d.question && (d.question.state === 'open' || d.question.state === 'stale') && interview
         ? <Button size="small" appearance="subtle" className="rx-answer" onClick={(e) => { e.stopPropagation(); interview.start([`${row.repo}#${row.number}`]); }}>{d.question.questions.length > 1 ? t('ivAnswerN', { n: d.question.questions.length }) : S.ivTitle}</Button>
         : group === 'decision' && d.ask && <Tag className="rx-ask" title={d.ask}>{d.tag || d.ask.split(/\s+/).slice(0, 3).join(' ')}</Tag>}
-      <Labels labels={d.labels} max={3} />
       {action && <Tag title={actionText(action.kind)}>{ACTION_ICON[action.kind] ?? '⚡'} {age(now, action.at)}</Tag>}
       {comment && !action && <Tag title={comment.text}>💬 {age(now, comment.at)}</Tag>}
       {saved.error && <Tag className="rx-ask" title={saved.error}>{S.dFailed}</Tag>}

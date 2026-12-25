@@ -71,9 +71,14 @@ describe('pane dock', () => {
     await user.click(within(toolbar()).getByRole('button', { name: 'Show PR details' }));
     const strip = screen.getByRole('region', { name: 'PR details' });
     expect(within(strip).getByText('Strip context')).toBeInTheDocument();
-    expect(within(strip).getAllByRole('button', { name: 'Action' }).length).toBe(1);
+    // The action menu ends the row of actions in the toolbar, not the strip.
+    expect(within(strip).queryByRole('button', { name: 'Action' })).toBeNull();
+    expect(within(toolbar()).getAllByRole('button', { name: 'Action' }).length).toBe(1);
     // The actions open in a real menu anchored to the button, so the strip never grows: no Sweep or Autopilot (the top bar has them), and no More submenu. @req FR:reactor/board-page/act.menu.shared
-    const trigger = within(strip).getByRole('button', { name: 'Action' });
+    const trigger = within(toolbar()).getByRole('button', { name: 'Action' });
+    // Inline with the other actions, right before the pane toggle at the end.
+    expect(trigger.parentElement).toHaveClass('rx-tbr');
+    expect(trigger.nextElementSibling).toHaveClass('rx-tbw');
     expect(trigger.className).toContain('rx-tbb');
     await user.click(trigger);
     const menu = await screen.findByRole('menu');

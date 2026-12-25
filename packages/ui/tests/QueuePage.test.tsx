@@ -36,7 +36,7 @@ describe('board', () => {
     const names = screen.getAllByRole('button').filter((b) => b.hasAttribute('data-group')).map((b) => [b.textContent, b.getAttribute('aria-expanded')]);
     expect(names).toEqual([
       ['👀 Needs review3', 'true'], ['Recommend: Approve2', 'true'], ['Recommend: Request changes1', 'true'], ['🧭 Needs decision1', 'true'], ['🔬 Needs live test1', 'true'], ['🔬 Waiting for a server1', 'true'],
-      ['🏷️ Needs Autopilot1', 'false'], ['🔄 Awaiting next sweep1', 'false'], ['⏸️ Paused1', 'false'],
+      ['🏷️ Needs Autopilot1', 'false'], ['🔄 Nothing new1', 'false'], ['⏸️ Paused1', 'false'],
     ]);
     expect(screen.queryByRole('link', { name: '6' })).toBeNull();
   });
@@ -98,9 +98,9 @@ describe('board', () => {
     expect(rowOf(5)).toHaveTextContent('v1');
     // A sub-group opens with its parent. A click on it would close it, and its rows go when the fade timer ends.
     await user.click(screen.getByRole('button', { name: /Needs Autopilot\s?1/ }));
-    await user.click(screen.getByRole('button', { name: /^🔄 Awaiting next sweep\s?1/ }));
+    await user.click(screen.getByRole('button', { name: /^🔄 Nothing new\s?1/ }));
     expect(screen.getByRole('button', { name: /Waiting for review/ })).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByRole('button', { name: /Awaiting next sweep/ })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: /Nothing new/ })).toHaveAttribute('aria-expanded', 'true');
     expect(rowOf(6)).toHaveTextContent('.xe 6');
     expect(rowOf(6)).not.toHaveTextContent('99 ln');
     expect(rowOf(7)).toHaveTextContent('9h');
@@ -559,7 +559,7 @@ describe('board rows', () => {
   it('shows the age of the WIP label in the sweep group', async () => {
     const user = userEvent.setup();
     await show(host(rows));
-    await user.click(screen.getByRole('button', { name: /^🔄 Awaiting next sweep/ }));
+    await user.click(screen.getByRole('button', { name: /^🔄 Nothing new/ }));
     await user.click(rowOf(4).querySelector('[data-cell=subject]')!);
     expect(rowOf(4)).toHaveTextContent('WIP label added 5d ago');
   });
