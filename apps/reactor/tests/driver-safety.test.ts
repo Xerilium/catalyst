@@ -223,3 +223,15 @@ describe('PR facts reader', () => {
     expect((await ghFacts(async () => JSON.stringify({ isDraft: false, labels: [], statusCheckRollup: [], comments: [] }))('o/r#7')).gates).toBe('none');
   });
 });
+
+describe('merge with the board label', () => {
+  // @req FR:reactor/sweep-driver/merge.label.board
+  it('reads nothing and attempts nothing for a PR the board shows with no Autopilot label, and logs a skip, not a refusal', async () => {
+    const reads: string[] = []; const log: string[] = []; const ran: string[] = [];
+    const r = await mergeStep({ key: 'o/r#7' }, { facts: async (k) => { reads.push(k); return facts(); }, holders: () => ['owner'], autopilotLabel: 'Autopilot', mayMerge: () => false, run: async (c) => { ran.push(c); return { code: 0, out: '' }; }, log: (e) => log.push(e), env: {} });
+    expect(r.merged).toBe(false);
+    expect(reads).toEqual([]);
+    expect(ran).toEqual([]);
+    expect(log).toEqual(['merge.skipped']);
+  });
+});

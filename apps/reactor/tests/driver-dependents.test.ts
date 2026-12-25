@@ -66,3 +66,32 @@ describe('PR-to-PR dependencies', () => {
   });
 });
 
+
+// @req FR:reactor/sweep-driver/depends
+// @req FR:reactor/sweep-driver/depends.boost
+describe('dependencies end to end', () => {
+  it('holds the blocked PR out of the worklist, names the blocker as the one that unblocks it, and queues the dependent when the blocker merges', async () => {
+    const { createScheduler } = await import('../src/host/driver/scheduler');
+    const row = (n: number) => ({ url: `https://github.com/o/r/pull/${n}`, repo: 'o/r', number: n, title: `PR ${n}`, action: 'sweep', reason: '', minutes: 0, collection: '', group: 'sweep', detail: { subject: `PR ${n}`, updatedAt: '2026-12-17T09:00:00Z' } }) as never;
+    let rows = [row(32), row(57)];
+    const facts = [pr(32, { body: 'Depends on #57' }), pr(57)];
+    const t = Date.UTC(2026, 11, 17, 10);
+    let dep: ReturnType<typeof createDependents>;
+    const s = createScheduler({
+      values: () => ({ 'queue.agent.auto': 'true' }), paused: () => false,
+      board: () => ({ v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows, stalled: 0, hidden: 0 }) as never,
+      busy: () => false, plan: async (key, kind) => ({ repoClass: 'other', command: `/catalyst:pr-${kind} ${key.split('#')[1]}` }),
+      waitsOn: (k) => dep.gateOf(k), now: () => t, log: () => undefined,
+    });
+    dep = createDependents({ facts: () => facts.filter((f) => rows.some((r) => r.number === f.number)), native: async () => [], open: async () => false, requeue: (k) => s.reset!(k), now: () => t, log: () => undefined });
+    await dep.tick(() => undefined);
+    expect(dep.unblocks('o/r#57')).toEqual(['o/r#32']);
+    expect(await s.fill()).toEqual(['o/r#57']);
+    expect(s.place!(rows[0]!)).toMatchObject({ place: 'waiting', gate: 'PR 57' });
+    s.ended('o/r#57', 'done');
+    rows = [row(32)];
+    await dep.tick(() => undefined);
+    expect(dep.gateOf('o/r#32')).toBeUndefined();
+    expect(await s.fill()).toEqual(['o/r#32']);
+  });
+});

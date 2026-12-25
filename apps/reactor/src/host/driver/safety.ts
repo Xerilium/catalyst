@@ -200,6 +200,8 @@ export interface MergeDeps {
   /** The logins whose comment can hold a merge: the owner and the chief of staff. */
   holders(): string[] | Promise<string[]>;
   autopilotLabel: string;
+  /** False when the last board read shows the PR with no Autopilot label: no read of the PR and no attempt follow. @req FR:reactor/sweep-driver/merge.label.board */
+  mayMerge?: (key: string) => boolean;
   run: Proc;
   log(event: string, fields: Record<string, unknown>): void;
   env: NodeJS.ProcessEnv;
@@ -221,6 +223,8 @@ export interface MergeDeps {
 export async function mergeStep(o: { key: string; request?: string }, d: MergeDeps): Promise<{ merged: boolean; reason?: string }> {
   const base = { key: o.key, ...(o.request ? { request: o.request } : {}) };
   const refuse = (reason: string) => { d.log('merge.refused', { ...base, reason }); return { merged: false, reason }; };
+  // A PR that the board shows with no Autopilot label never reaches the read or the step. @req FR:reactor/sweep-driver/merge.label.board
+  if (d.mayMerge && !d.mayMerge(o.key)) { d.log('merge.skipped', { ...base, reason: 'no Autopilot label on the board' }); return { merged: false, reason: 'The PR does not have the Autopilot label.' }; }
   const f = await d.facts(o.key);
   if (!f.labels.some((l) => l.toLowerCase() === d.autopilotLabel.toLowerCase())) return refuse(`The PR does not have the ${d.autopilotLabel} label.`);
   if (f.draft) return refuse('The PR is a draft.');

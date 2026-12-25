@@ -69,6 +69,7 @@ Project Maintainer needs one switch for Auto-sweep, the background sweeps, so th
 - **FR:merge** (P1): Host MUST merge a PR only with `npx catalyst pr {number}` at the end of a sweep run: no `gh pr merge`, no merge through the GitHub API, and no merge playbook run on its own
   > - @req FR:reactor/queue-feed/private.write
   - **FR:merge.autopilot** (P1): Host MUST allow that step only for a PR with the Autopilot label
+  - **FR:merge.label.board** (P1): Host MUST NOT read a PR or attempt a merge when the last board read shows the PR with no Autopilot label, and MUST log a skip, never a refusal
   - **FR:merge.gates** (P1): Host MUST allow that step only when every gate is green and the PR is not a draft
   - **FR:merge.hold** (P1): Host MUST check for a hold right before that step: a comment of the owner or the chief of staff that asks to wait, or a hold label
   - **FR:merge.install** (P2): Host MUST set `NODE_AUTH_TOKEN` from `gh auth token` for that step when the install fails without it
