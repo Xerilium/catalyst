@@ -52,6 +52,7 @@ Project Maintainer needs to start a walkthrough in one step from anywhere on the
   - **FR:pre.other** (P2): The dialog MUST offer `Include other {alias} PRs (n)`, off by default, for each repo of the view that has more PRs with a milestone outside the view
   - **FR:pre.repos** (P2): The dialog MUST offer `Include all repos (n)`, off by default, that adds the PRs of every other repo, and covers the per-repo `other` rows while on
   - **FR:pre.scope** (P0): The dialog MUST list only the repos and milestones of the current view, and never those of another collection
+  - **FR:pre.order** (P2): The dialog MUST list its options in this order: `Include pinned`, the milestone rows, `Include PRs with no milestone`, the `Include other {alias} PRs` rows, then `Include all repos`
   - **FR:pre.start** (P1): The primary button MUST read `Start focus (n)`, where n is the live count of the chosen cards
   - **FR:pre.skip** (P2): Page MUST start Focus at once when the view offers no choice
 - **FR:enter.key** (P1): `f` on the board, with no text field focused, MUST start Focus

@@ -60,14 +60,16 @@ export function preBoxes(i: PreInput): PreBox[] {
     b.rows.push(r);
     others.set(alias, b);
   }
-  const out: PreBox[] = [...pairs.values()];
+  // Pinned first, then the milestones, no milestone, other aliases, and all repos. @req FR:reactor/focus/pre.order
+  const out: PreBox[] = [];
+  if (!i.viewIsPinned && i.pinned.length > 0) out.push({ id: 'pinned', kind: 'pinned', rows: i.pinned, on: false });
+  out.push(...pairs.values());
   if (pairs.size > 0 && none.length > 0) out.push({ id: 'none', kind: 'none', rows: none, on: noneOn });
   else if (pairs.size === 0) out.push({ id: 'all', kind: 'none', rows: none, on: true });
   out.push(...others.values());
   const poolKeys = new Set([...i.view, ...i.pool].map(keyOf));
   const beyond = i.board.filter((r) => !poolKeys.has(keyOf(r)));
   if (!i.viewIsPinned && beyond.length > 0) out.push({ id: 'allrepos', kind: 'repos', rows: beyond, on: false });
-  if (!i.viewIsPinned && i.pinned.length > 0) out.push({ id: 'pinned', kind: 'pinned', rows: i.pinned, on: false });
   return out;
 }
 

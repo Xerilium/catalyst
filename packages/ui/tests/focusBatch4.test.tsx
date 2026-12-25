@@ -183,6 +183,17 @@ describe('the questions before Focus', () => {
     await user.click(box(dlg, 'Include pinned (1)'));
     expect(within(dlg).getByTestId('pre-start')).toHaveTextContent('Start focus (5)');
   });
+  // @req FR:reactor/focus/pre.order
+  it('lists Include pinned first, then the milestones, no milestone, other aliases, and all repos last', async () => {
+    const user = await start(board(), { repos: ['acme/app'] });
+    const dlg = await open(user);
+    const labels = [...dlg.querySelectorAll('.rx-pf-opts [data-testid^=pre-]')].map((c) => (c.closest('.fui-Checkbox')?.textContent ?? '') || ((c as HTMLElement).dataset.testid ?? ''));
+    expect(labels[0]).toMatch(/^Include pinned/);
+    const at = (re: RegExp) => labels.findIndex((l) => re.test(l));
+    const order = [/^Include pinned/, /^Include acme.* v1|^Include .* v1/, /no milestone/, /^Include other/, /^Include all repos/].map(at).filter((n) => n >= 0);
+    expect(order).toEqual([...order].sort((x, y) => x - y));
+    if (at(/^Include all repos/) >= 0) expect(at(/^Include all repos/)).toBe(labels.length - 1);
+  });
   // @req FR:reactor/focus/pre
   it('closes on Esc, and f does not start Focus under an open dialog', async () => {
     const user = await start(board(), { repos: ['acme/app'] });
