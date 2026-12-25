@@ -788,7 +788,7 @@ export const EN = {
   chatAskOther: 'Something else',
   chatAskSend: 'Send answers',
   chatAskSkip: 'Skip',
-  chatAskNone: 'Reactor cannot show the questions of this session. Answer them in Claude Desktop.',
+  chatAskNone: 'Questions from this session show in Claude Desktop, not here.',
   chatAgentModeUnknownTip: 'Claude Desktop reports the permission mode only for sessions Reactor started.',
   chatAgentLatest: 'Latest: {{text}}',
   chatAgentHeld: '{{role}} is waiting for approval to read your message',

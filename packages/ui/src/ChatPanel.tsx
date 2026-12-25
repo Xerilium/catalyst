@@ -9,7 +9,7 @@
  */
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { Tooltip, PanelLeft24Regular, Add16Regular, ArrowDown12Regular, ArrowUp16Regular, Bot16Regular, Button, Chat16Regular, ChevronRight16Regular, Delete16Regular, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Dismiss16Regular, Dismiss24Regular, ErrorCircle16Regular, LockClosed16Regular, Menu, MenuDivider, MenuItem, MenuItemRadio, MenuList, MenuPopover, MenuTrigger, MoreHorizontal24Regular, Open24Regular, Stop16Filled } from './genesis';
+import { Tooltip, Info16Regular, PanelLeft24Regular, Add16Regular, ArrowDown12Regular, ArrowUp16Regular, Bot16Regular, Button, Chat16Regular, ChevronRight16Regular, Delete16Regular, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Dismiss16Regular, Dismiss24Regular, ErrorCircle16Regular, LockClosed16Regular, Menu, MenuDivider, MenuItem, MenuItemRadio, MenuList, MenuPopover, MenuTrigger, MoreHorizontal24Regular, Open24Regular, Stop16Filled } from './genesis';
 import { roleLabel } from './agentsUi';
 import { commandsOf, localCommand, modelOf, slashMatches } from './slash';
 import { MODELS, wordsOf } from './models';
@@ -459,7 +459,7 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
       {headerHost === undefined ? head : headerHost ? createPortal(head, headerHost) : null}
       <div className="rx-chatsr" role="status" aria-live="polite">{said}</div>
       {/* The permission mode of the session, read only, and its latest report. @req FR:reactor/releases/engage.mode @req FR:reactor/releases/engage.status */}
-      {other?.noAsk && <div className="rx-agentbar" data-testid="agent-noask">{S.chatAskNone}</div>}
+      {other?.noAsk && <div className="rx-agentbar rx-asknone" data-testid="agent-noask"><Info16Regular aria-hidden />{S.chatAskNone}</div>}
       {other && (other.mode || other.status) && (
         <div className="rx-agentbar" data-testid="agent-bar">
           {other.mode && <span className="rx-modepill" data-testid="agent-mode" {...(other.mode === 'unknown' ? { title: S.chatAgentModeUnknownTip } : {})}>{t('chatAgentMode', { mode: other.mode === 'unknown' ? S.chatAgentModeUnknown : other.mode })}</span>}
