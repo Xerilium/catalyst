@@ -125,14 +125,15 @@ describe('the disclosure rows', () => {
 
 // @req FR:reactor/focus/layout.agent
 describe('the agent row', () => {
-  it('is the last block of the card, in one wrapper', async () => {
+  it('sits in the top line of the card beside the PR reference, not below the actions, in one wrapper', async () => {
     const user = userEvent.setup();
     const r = mk(1, 'approval', {}, { action: 'approve', minutes: 1 });
     render(<DecisionsProvider act={vi.fn() as never} post={async () => ({})} onChange={() => undefined}><FocusView rows={[r]} now={Date.now()} item={() => undefined} open={() => undefined} act={() => undefined} onShow={() => undefined} onExit={() => undefined} renderAgent={() => <span data-testid="agent-x">Available</span>} /></DecisionsProvider>);
     const wrap = screen.getByTestId('focus-agent');
     expect(wrap.lastElementChild ?? wrap).toBeTruthy();
     expect(within(wrap).getByTestId('agent-x')).toBeInTheDocument();
-    expect(screen.getByTestId('focus-card').lastElementChild).toBe(wrap);
+    expect(wrap.parentElement).toHaveClass('rx-fo-refline');
+    expect(screen.getByTestId('focus-card').lastElementChild).not.toBe(wrap);
     void user; void act;
   });
 });
