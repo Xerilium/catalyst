@@ -205,3 +205,15 @@ describe('reasons that match the group', () => {
     expect(row.reason).toBe('No open threads.');
   });
 });
+
+describe('an escalated review', () => {
+  // @req FR:reactor/queue/rows.escalated.reason
+  it('says what holds the PR instead of the bare line, and keeps the line when nothing is known', () => {
+    const p = pr({ author: 'stranger', requested: ['owner'], threads: [{ resolved: false, lastAuthor: 'stranger', lastBody: 'x', comments: [{ author: 'stranger', body: 'x' }] }] });
+    const c = ctx({ reports: new Map([[p.url.toLowerCase(), { owner: 'none', headSha: HEAD, verdict: 'escalate', ask: 'The AI review needs your decision.' } as never]]) });
+    const row = buildQueue([p], c).rows[0]!;
+    expect(row.reason).toBe('The AI review escalated it: 1 open thread. What should happen?');
+    const bare = buildQueue([pr({ author: 'stranger', requested: ['owner'] })], ctx({ reports: new Map([[p.url.toLowerCase(), { owner: 'none', headSha: HEAD, verdict: 'escalate', ask: 'The AI review needs your decision.' } as never]]) })).rows[0]!;
+    expect(bare.reason).not.toMatch(/escalated it/);
+  });
+});

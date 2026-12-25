@@ -239,6 +239,7 @@ Project Maintainer needs each row to carry the facts the board shows so that no 
 - **FR:rows.blocked-by** (P1): The host MUST read the PRs that a PR waits on from the native GitHub dependency list, then from `Depends on` and `Blocked by` lines of the PR body, and never from free text
 - **FR:rows.reviewed** (P1): Host MUST say `You reviewed it: N open threads, no approval.` as the reason of another person's PR that the owner reviewed and did not approve, and give the open thread count, the review state, the last note, and its link in `detail.reviewed`
 - **FR:rows.waiting.reason** (P1): Host MUST say `Waiting on {author}.` as the reason of another person's PR in a Waiting group when the generic reason would ask the owner to decide
+- **FR:rows.escalated.reason** (P2): Host MUST say what holds a PR that the AI review escalated (open threads, failing checks, a merge conflict) in its reason, and keep the plain line when none is known
 - **FR:rows.autopilot.reason** (P1): Host MUST NOT say `AI review clean` as the reason of an Autopilot PR that no AI review covers at its head
 - **FR:rows.blockers** (P1): Row MUST carry the blockers that the current PR data shows, never a label alone: each failing check with its name, state, and link; the count of unresolved review threads with the first author, a snippet, and a link; a merge conflict; the reviewers who asked for changes; and a missing required review
   - **FR:rows.blockers.label** (P1): Row MUST mark a PR whose Needs attention label the current data does not back by a blocker (`FR:rows.blockers`)
