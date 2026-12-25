@@ -258,6 +258,10 @@ export interface DriverView {
   queue?: QueueSnapshot;
   /** @req FR:reactor/sweep-driver/flyout.data */
   flyout?: FlyoutData;
+  /** What limits the work, each with its reason. */
+  limiters?: { id: string; what: string; value: string; why: string; dynamic?: boolean }[];
+  /** The time of each phase of a run over the last day. */
+  phases?: { phase: string; runs: number; p50Sec: number; p90Sec: number }[];
   /** The four Monitoring capacity boxes and their scopes; `hybrid` is the default. @req FR:reactor/sweep-driver/monitor.scope */
   scoped?: { scopes: readonly CapacityScope[]; default: CapacityScope; boxes: CapacityBox[]; /** The machine: its cores and its memory in MB. @req FR:reactor/sweep-driver/monitor.scope.totals */ totals: { cores: number; memMB: number } };
   /** Set while Stop and save waits: the runs that have not stopped yet. @req FR:reactor/sweep-driver/stop.all.save */
