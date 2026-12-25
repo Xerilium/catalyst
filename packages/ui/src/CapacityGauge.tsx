@@ -16,6 +16,7 @@ import { repoName } from './board';
 import { serverOf } from './rows';
 import type { Driver, Server } from './driver';
 import { StopServer, serverKind } from './serverContext';
+import { FlyRow, FlySection } from './flySection';
 import { Pop } from './pop';
 import { ErrorFlyout } from './errorReport';
 import { linkOpen } from './links';
@@ -194,8 +195,7 @@ function Group({ title, figure, runs, onOpen }: { title: string; figure: string;
   }
   const list = [...repos].sort((a, b) => b[1].at - a[1].at);
   return (
-    <section className="rx-sesb" aria-label={title}>
-      <div className="rx-sesh"><span>{title}</span><span className="rx-m">{figure}</span></div>
+    <FlySection title={title} figure={figure}>
       {list.length > 0 && (
         <ul className="rx-sesl">
           {list.map(([repo, g]) => (
@@ -212,7 +212,7 @@ function Group({ title, figure, runs, onOpen }: { title: string; figure: string;
           ))}
         </ul>
       )}
-    </section>
+    </FlySection>
   );
 }
 
@@ -338,10 +338,9 @@ function SweepStatus({ run, sweeping, now }: { run?: NonNullable<DriverView['fly
     : '';
   if (!text) return null;
   return (
-    <section className="rx-sesb" aria-label={S.capChecks}>
-      <div className="rx-sesh"><span>{S.capChecks}</span></div>
+    <FlySection title={S.capChecks}>
       <p className="rx-m rx-swst" role="status">{sweeping && <Spinner size="extra-tiny" />}<span title={text}>{text}</span></p>
-    </section>
+    </FlySection>
   );
 }
 
@@ -353,41 +352,39 @@ function SweepStatus({ run, sweeping, now }: { run?: NonNullable<DriverView['fly
 function ToriList({ list, onOpen }: { list: QueueRow[]; onOpen: (url: string) => void }) {
   if (list.length === 0) return null;
   return (
-    <section className="rx-sesb rx-tori" aria-label={S.capTori}>
-      <div className="rx-sesh"><span>{S.capTori}</span><span className="rx-m">{list.length}</span></div>
+    <FlySection title={S.capTori} figure={list.length} className="rx-tori">
       <ul className="rx-sesl">
         {list.map((r) => (
-          <li key={`${r.repo}#${r.number}`} className="rx-srv">
-            <span className="rx-srvm" title={r.repo}>
-              {repoName(r.repo)}{' '}<Link href={r.url} {...linkOpen(r.url, () => onOpen(r.url))}>{r.number}</Link>{r.detail?.tori?.what ? `: ${r.detail.tori.what}` : ''}
-            </span>
-          </li>
+          <FlyRow key={`${r.repo}#${r.number}`} main={<span className="rx-srvm" title={r.repo}>
+            {repoName(r.repo)}{' '}<Link href={r.url} {...linkOpen(r.url, () => onOpen(r.url))}>{r.number}</Link>{r.detail?.tori?.what ? `: ${r.detail.tori.what}` : ''}
+          </span>} />
         ))}
       </ul>
-    </section>
+    </FlySection>
   );
 }
 
 function Servers({ list, ctx, driver, onOpen, onMonitoring }: { /** The host server of each PR, for its kind, address, and Stop. @req FR:reactor/sweep-driver/servers.context */ ctx: Map<string, Server>; driver: Driver; list: LiveServer[]; onOpen: (r: LiveServer, options?: { external?: boolean }) => void; /** Opens Monitoring at the Activity tab. */ onMonitoring: () => void }) {
   if (list.length === 0) return null;
   return (
-    <section className="rx-sesb rx-srvs" aria-label={S.capServers} onClick={(e) => { if (!(e.target as Element).closest("a, button")) onMonitoring(); }}>
-      <div className="rx-sesh"><button type="button" className="rx-sesht" aria-label={S.capOpenServers} onClick={onMonitoring}>{S.capServers}</button><span className="rx-m">{list.length}</span></div>
+    <FlySection title={S.capServers} figure={list.length} className="rx-srvs" head={<button type="button" className="rx-sesht" aria-label={S.capOpenServers} onClick={onMonitoring}>{S.capServers}</button>} onClick={(e) => { if (!(e.target as Element).closest("a, button")) onMonitoring(); }}>
       <ul className="rx-sesl">
-        {list.map((r) => (
-          <li key={r.key} className="rx-srv">
-            <span className="rx-srvm" title={r.repo}>
-              {r.name}{' '}
-              {r.url && r.number ? <Link href={r.url} {...linkOpen(r.url, (_u, o) => onOpen(r, o))}>{r.number}</Link> : r.number ? r.number : null}
-              {r.number && r.title ? `: ${r.title}` : ''}
-            </span>
-            <span className="rx-m rx-srvn">{r.tests ? (r.tests === 1 ? S.capTestsOne : t('capTests', { n: r.tests })) : ''}{(() => { const h = ctx.get(r.key.toLowerCase()); return h ? <> {serverKind(h)}{h.port !== undefined ? ` :${h.port}` : ''}</> : null; })()}</span>
-            <span className="rx-srvs-stop">{(() => { const h = ctx.get(r.key.toLowerCase()); return h ? <StopServer s={h} driver={driver} /> : null; })()}</span>
-            <Button className="rx-srvc" size="small" appearance="subtle" icon={<ChevronRight20Regular />} aria-label={S.capOpenServers} onClick={(e) => { e.stopPropagation(); onMonitoring(); }} />
-          </li>
-        ))}
+        {list.map((r) => {
+          const h = ctx.get(r.key.toLowerCase());
+          return (
+            <FlyRow key={r.key}
+              main={<span className="rx-srvm" title={r.repo}>
+                {r.name}{' '}
+                {r.url && r.number ? <Link href={r.url} {...linkOpen(r.url, (_u, o) => onOpen(r, o))}>{r.number}</Link> : r.number ? r.number : null}
+                {r.number && r.title ? `: ${r.title}` : ''}
+              </span>}
+              note={<>{r.tests ? (r.tests === 1 ? S.capTestsOne : t('capTests', { n: r.tests })) : ''}{h ? <> {serverKind(h)}{h.port !== undefined ? ` :${h.port}` : ''}</> : null}</>}
+              stop={h ? <StopServer s={h} driver={driver} /> : undefined}
+              chevron={<Button className="rx-srvc" size="small" appearance="subtle" icon={<ChevronRight20Regular />} aria-label={S.capOpenServers} onClick={(e) => { e.stopPropagation(); onMonitoring(); }} />} />
+          );
+        })}
       </ul>
-    </section>
+    </FlySection>
   );
 }
 
@@ -556,7 +553,7 @@ export function CapacityGauge({ place = 'rail', driver, rows = [], monitoringOn,
                   {cloud.length > 0 && <Group title={S.capCloud} figure={String(cloud.length)} runs={cloud} onOpen={openPr} />}
                   {/* Servers sit below the sessions, above the queue. @req FR:reactor/sweep-driver/gauge.popover.order */}
                   <Servers list={servers} ctx={new Map((view.servers ?? []).filter((x) => x.key).map((x) => [x.key!.toLowerCase(), x] as const))} driver={driver} onOpen={openServer} onMonitoring={() => toMonitoring('activity')} />
-                  <section className="rx-sesb rx-sesq" aria-label={S.capQueue}><div className="rx-sesh"><span>{S.capQueue}</span><span className="rx-m">{queueTotals(view, active.length).queued}</span></div>{nextThree(view).length > 0 && <ol className="rx-nextq">{nextThree(view).map((i) => <li key={i.key}><span className="rx-m">{i.rank}</span> {i.repo} #{i.pr}</li>)}</ol>}</section>
+                  <FlySection title={S.capQueue} figure={queueTotals(view, active.length).queued} className="rx-sesq">{nextThree(view).length > 0 && <ol className="rx-nextq">{nextThree(view).map((i) => <li key={i.key}><span className="rx-m">{i.rank}</span> {i.repo} #{i.pr}</li>)}</ol>}</FlySection>
                   <div className="rx-kpib" onClick={() => toMonitoring()}>
                     <div className="rx-kpig">
                       <Kpi kind="sessions" meter={sessionsKpi} />

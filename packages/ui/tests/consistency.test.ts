@@ -151,3 +151,13 @@ describe('notice actions open through one handler', () => {
     }
   });
 });
+
+describe('the sweep flyout sections are built once', () => {
+  // @req FR:reactor/sweep-driver/gauge.popover.order
+  it('makes every section and server row through FlySection and FlyRow', () => {
+    for (const f of files(/\.tsx$/).filter((x) => x !== 'flySection.tsx')) {
+      const src = read(f);
+      expect(src, `${f} builds its own flyout section`).not.toMatch(/className="rx-sesb|className="rx-sesh"|className="rx-srv"/);
+    }
+  });
+});

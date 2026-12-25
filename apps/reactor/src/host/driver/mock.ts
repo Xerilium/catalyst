@@ -123,3 +123,9 @@ export function mockCloudSetup(store: Pick<CloudStore, 'get' | 'setRepo'>, root 
     wrap: (pty) => (pty ? (_cmd, _args, o) => pty('/bin/sh', ['-c', script], o) : undefined),
   };
 }
+
+/** Two live servers for the sweep flyout, one with test steps and one with none, so its Servers rows show in visual checks. */
+export const mockLiveServers = (): { key: string; state: 'running'; url: string; steps?: string[]; startedAt: string }[] => [
+  { key: 'xerilium/catalyst#133', state: 'running', url: 'http://localhost:4100', steps: ['Open the board', 'Sweep a PR', 'Check Settings'], startedAt: '2026-12-25T08:00:00.000Z' },
+  { key: 'xerilium/catalyst#4', state: 'running', url: 'http://localhost:4101', startedAt: '2026-12-25T08:05:00.000Z' },
+];

@@ -52,7 +52,7 @@ import { tokenSource } from '../token';
 import { createPreflight, type Preflight } from './preflight';
 import { createSignIn } from './signin';
 import { createGovernor, parseLimits } from './governor';
-import { mockCloudSetup, mockDispatcher, mockRunner, mockSampler, mockWorktrees } from './mock';
+import { mockCloudSetup, mockDispatcher, mockLiveServers, mockRunner, mockSampler, mockWorktrees } from './mock';
 import { createRegistry, runsFile } from './registry';
 import { createBriefs } from '../briefs';
 import { createLaunch } from '../launch';
@@ -517,7 +517,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     verifier: placed,
     clean: () => cleaner.sweep(),
     ...(mock ? {} : { status: statusPlan, auto: scheduler }),
-    liveServers: () => live.servers(),
+    liveServers: () => (mock ? mockLiveServers() : live.servers()),
     readBoard: refreshBoard,
     ...(contexts ? { context: contexts } : {}),
     otherSessions: () => cloudSessions(registry.list()),
