@@ -70,3 +70,31 @@ run('where surfaces open', () => {
     }
   }
 });
+
+// @req FR:reactor/sweep-driver/gauge.popover.order
+run('sweep flyout layout', () => {
+  let browser: Browser;
+  beforeAll(async () => { browser = await chromium.launch({ executablePath: CHROME! }); });
+  afterAll(async () => { await browser?.close(); });
+  it('orders the sections and ends every right-hand number and the Servers chevron on one right edge', async () => {
+    const page = await browser.newPage({ viewport: { width: 1200, height: 900 } });
+    try {
+      await page.goto(URL_!); await page.waitForTimeout(2500);
+      if (await page.locator('[data-testid=focus-leave]').count()) { await page.keyboard.press('Escape'); await page.waitForTimeout(500); }
+      await page.locator('.rx-rail [data-tile]').filter({ hasText: 'Sweep' }).first().click();
+      await page.waitForTimeout(900);
+      const out = await page.evaluate(() => {
+        const sections = [...document.querySelectorAll('.rx-sesb[aria-label]')];
+        const names = sections.map((s) => s.getAttribute('aria-label'));
+        const edges = sections.map((s) => { const r = (s.querySelector('.rx-sesh > .rx-m, .rx-srvc') as HTMLElement | null)?.getBoundingClientRect(); return r ? Math.round(r.right) : null; });
+        const chev = [...document.querySelectorAll('.rx-srvc svg')].map((e) => Math.round(e.getBoundingClientRect().right));
+        const count = [...document.querySelectorAll('.rx-sesh > .rx-m')].map((e) => Math.round(e.getBoundingClientRect().right));
+        return { names, chev, count, edges };
+      });
+      const want = ['Checking PRs', 'Local sessions', 'Cloud sessions', 'Servers', 'Queue'];
+      const have = out.names.filter((n): n is string => !!n && want.includes(n));
+      expect(have, 'sections out of order').toEqual(want.filter((n) => have.includes(n)));
+      for (const c of out.chev) for (const n of out.count) expect(Math.abs(c - n), 'chevron and counts share one right edge').toBeLessThanOrEqual(2);
+    } finally { await page.close(); }
+  }, 60000);
+});

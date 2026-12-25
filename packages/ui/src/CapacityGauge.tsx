@@ -382,7 +382,7 @@ function Servers({ list, ctx, driver, onOpen, onMonitoring }: { /** The host ser
               {r.number && r.title ? `: ${r.title}` : ''}
             </span>
             <span className="rx-m rx-srvn">{r.tests ? (r.tests === 1 ? S.capTestsOne : t('capTests', { n: r.tests })) : ''}{(() => { const h = ctx.get(r.key.toLowerCase()); return h ? <> {serverKind(h)}{h.port !== undefined ? ` :${h.port}` : ''}</> : null; })()}</span>
-            {(() => { const h = ctx.get(r.key.toLowerCase()); return h ? <StopServer s={h} driver={driver} /> : null; })()}
+            <span className="rx-srvs-stop">{(() => { const h = ctx.get(r.key.toLowerCase()); return h ? <StopServer s={h} driver={driver} /> : null; })()}</span>
             <Button className="rx-srvc" size="small" appearance="subtle" icon={<ChevronRight20Regular />} aria-label={S.capOpenServers} onClick={(e) => { e.stopPropagation(); onMonitoring(); }} />
           </li>
         ))}
@@ -551,10 +551,11 @@ export function CapacityGauge({ place = 'rail', driver, rows = [], monitoringOn,
                   {/* One quiet line: the time to clear the queue. @req FR:reactor/sweep-driver/queue.drain */}
                   {(view.flyout?.sweepRun?.drainMin ?? 0) > 0 && <p className="rx-m rx-drain" role="status">{t('capDrain', { n: view.flyout!.sweepRun!.drainMin! })}</p>}
                   {checks.length > 0 && <Group title={S.capChecks} figure={t('capNOfMax', { n: view.flyout?.quick?.running ?? checks.length, max: Math.max(checks.length, view.flyout?.quick?.queued ?? view.checksQueued ?? 0) })} runs={checks} onOpen={openPr} />}
-                  <Servers list={servers} ctx={new Map((view.servers ?? []).filter((x) => x.key).map((x) => [x.key!.toLowerCase(), x] as const))} driver={driver} onOpen={openServer} onMonitoring={() => toMonitoring('activity')} />
                   <ToriList list={rows.filter((x) => x.detail?.tori?.state === 'fixing')} onOpen={(url) => { hide(); driver.host.open(url); }} />
                   {local.length > 0 && <Group title={S.capLocal} figure={String(local.length)} runs={local} onOpen={openPr} />}
                   {cloud.length > 0 && <Group title={S.capCloud} figure={String(cloud.length)} runs={cloud} onOpen={openPr} />}
+                  {/* Servers sit below the sessions, above the queue. @req FR:reactor/sweep-driver/gauge.popover.order */}
+                  <Servers list={servers} ctx={new Map((view.servers ?? []).filter((x) => x.key).map((x) => [x.key!.toLowerCase(), x] as const))} driver={driver} onOpen={openServer} onMonitoring={() => toMonitoring('activity')} />
                   <section className="rx-sesb rx-sesq" aria-label={S.capQueue}><div className="rx-sesh"><span>{S.capQueue}</span><span className="rx-m">{queueTotals(view, active.length).queued}</span></div>{nextThree(view).length > 0 && <ol className="rx-nextq">{nextThree(view).map((i) => <li key={i.key}><span className="rx-m">{i.rank}</span> {i.repo} #{i.pr}</li>)}</ol>}</section>
                   <div className="rx-kpib" onClick={() => toMonitoring()}>
                     <div className="rx-kpig">

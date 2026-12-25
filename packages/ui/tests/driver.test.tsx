@@ -61,7 +61,7 @@ describe('the Sweep flyout layout', () => {
   });
 
   /** @req FR:reactor/sweep-driver/gauge.popover.order @req FR:reactor/sweep-driver/gauge.popover.servers @req FR:reactor/sweep-driver/gauge.popover.checks */
-  it('orders Checking PRs, Servers, Local sessions, Cloud sessions, Queue, then the meters, and lists a server with its repo, PR, title, tests and link', async () => {
+  it('orders Checking PRs, Local sessions, Cloud sessions, Servers, Queue, then the meters, and lists a server with its repo, PR, title, tests and link', async () => {
     const user = userEvent.setup();
     const live = mk(9, 'live-active', { server: 'http://localhost:4100', steps: ['a', 'b', 'c'] }, { repo: 'acme/web', title: 'Add search' });
     const d = drive(view({ checksQueued: 3 }), [run('l1'), run('k1', { key: 'acme/web#8', kind: 'status', backend: 'check' }), run('c1', { key: 'acme/api#5', backend: 'cloud' })]);
@@ -71,7 +71,7 @@ describe('the Sweep flyout layout', () => {
     await user.click(await ring());
     const dlg = await screen.findByRole('dialog');
     const names = [...dlg.querySelectorAll('section[aria-label], .rx-kpib')].map((e) => e.getAttribute('aria-label') ?? 'meters');
-    expect(names).toEqual(['Checking PRs', 'Servers', 'Local sessions', 'Cloud sessions', 'Queue', 'meters']);
+    expect(names).toEqual(['Checking PRs', 'Local sessions', 'Cloud sessions', 'Servers', 'Queue', 'meters']);
     const srv = within(dlg).getByRole('region', { name: 'Servers' });
     expect(srv.textContent).toContain('web');
     expect(srv.querySelector('.rx-srvm')?.textContent).toBe('web 9: Add search');

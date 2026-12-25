@@ -855,7 +855,7 @@ describe('the Queue line and one set of totals', () => {
     const chev = within(srv).getAllByRole('button', { name: 'Open servers in Monitoring' }).find((b) => b.closest('li.rx-srv'))!;
     expect(chev.closest('li.rx-srv')).not.toBeNull();
     expect(srv.querySelector('.rx-sesh')!.querySelector('button')).toHaveClass('rx-sesht');
-    expect(chev.previousElementSibling!.className).toContain('rx-srvn');
+    expect(chev.previousElementSibling!.previousElementSibling!.className).toContain('rx-srvn');
     await user.click(chev);
     expect(location.hash).toBe('#/monitoring/activity');
     expect(await screen.findByRole('main', { name: 'Monitoring' })).toBeTruthy();

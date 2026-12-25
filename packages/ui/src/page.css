@@ -672,7 +672,7 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-pie[data-state=running] { color: var(--gen-color-status-success-fg); }
 .rx-pie[data-state=off] { color: var(--gen-color-text-secondary); }
 .rx-pie[data-state=paused] { color: var(--gen-color-brand-50); }
-.rx-srv { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; column-gap: var(--gen-space-m); align-items: center; }
+.rx-srv { display: grid; grid-template-columns: minmax(0, 1fr) auto 24px 24px; column-gap: var(--gen-space-m); align-items: center; }
 .rx-srvm { display: block; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rx-srvt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--gen-color-text-secondary); }
 .rx-srvn { white-space: nowrap; font-size: var(--gen-type-caption1-size); }
@@ -796,7 +796,9 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-srvs { cursor: default; }
 .rx-srvs:hover { background: var(--rx-hov); }
 .rx-srvs .rx-sesh { align-items: center; }
-.rx-srvc.fui-Button { width: 24px; min-width: 24px; height: 24px; padding: 0; margin: 0; }
+.rx-srvc.fui-Button { width: 24px; min-width: 24px; height: 24px; padding: 0; margin: 0; margin-inline-end: -2px; }
+/* The stop cell always holds its 24 px, so the test text and the chevron keep one right edge from row to row. */
+.rx-srvs-stop { display: flex; justify-content: flex-end; }
 .rx-sesq .rx-sesh { margin-bottom: 0; }
 /* The collapsed Sweep button shows one number; the wide nav shows `active / queued`. @req FR:reactor/sweep-driver/gauge.tip.count */
 .rx-tcw { display: none; }
