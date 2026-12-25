@@ -3608,7 +3608,7 @@ describe('one notice for the decisions', () => {
     expect(note()).toEqual([]);
     raise(1);
     expect(note()).toHaveLength(1);
-    expect(note()[0]).toMatchObject({ kind: 'info', text: '1 decision waits for you.', action: { open: 'focus-decisions' } });
+    expect(note()[0]).toMatchObject({ kind: 'info', text: '1 decision waits for you.', action: { label: 'Review decisions', open: 'focus-decisions' } });
     raise(2);
     expect(note()).toHaveLength(1);
     expect(note()[0]!.text).toBe('2 decisions wait for you.');

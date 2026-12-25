@@ -1955,7 +1955,7 @@ export function createDriver(d: DriverDeps): Driver {
       // Each notice carries its group, kept the same for the life of its id, so a resolved notice lands in the same group. @req FR:reactor/sweep-driver/notice.group
       // One notice for all open decisions: it updates in place and opens Focus on the first. @req FR:reactor/sweep-driver/decision.notice
       const waitingDecisions = (d.decisions?.list() ?? []).filter((x) => !x.answered).length;
-      const decisionNotice: Notice | undefined = waitingDecisions ? { id: 'decisions', at: decisionsAt(waitingDecisions), kind: 'info', text: waitingDecisions === 1 ? '1 decision waits for you.' : `${waitingDecisions} decisions wait for you.`, group: 'decisions', groupTitle: 'Decisions', details: { explain: 'Reactor needs your answer before it goes on with these PRs. Open Focus to answer them one at a time.' }, action: { label: waitingDecisions === 1 ? 'Open decision' : 'Open Focus', open: 'focus-decisions' } } as never : undefined;
+      const decisionNotice: Notice | undefined = waitingDecisions ? { id: 'decisions', at: decisionsAt(waitingDecisions), kind: 'info', text: waitingDecisions === 1 ? '1 decision waits for you.' : `${waitingDecisions} decisions wait for you.`, group: 'decisions', groupTitle: 'Decisions', details: { explain: 'Reactor needs your answer before it goes on with these PRs. Open Focus to answer them one at a time.' }, action: { label: 'Review decisions', open: 'focus-decisions' } } as never : undefined;
       for (const n0 of [aiNotice, ...blockNotices, decisionNotice, ...(d.notices?.() ?? []), ...runNotices.values()]) {
         if (!n0) continue;
         let g = groups.get(n0.id);

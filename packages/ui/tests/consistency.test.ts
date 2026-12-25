@@ -136,3 +136,18 @@ describe('a checklist, step marks, and a disclosure are each built once', () => 
     expect(read('CloudSetup.tsx')).toContain('<StatusIcon tone="critical"');
   });
 });
+
+describe('notice actions open through one handler', () => {
+  // @req FR:reactor/board-page/look.consistency
+  it('handles every page step a host notice can open, and lists them in one type', () => {
+    const types = readFileSync(join(__dirname, '../../../apps/reactor/src/host/driver/types.ts'), 'utf8');
+    const opens = [...(types.match(/NoticeAction = [^\n]*/)?.[0].matchAll(/'([a-z-]+)'/g) ?? [])].map((m) => m[1]!);
+    const prompt = read('prompt.tsx');
+    const uiTypes = read('driver.ts');
+    expect(opens).toContain('focus-decisions');
+    for (const o of opens) {
+      expect(uiTypes, `driver.ts NoticeAction lacks ${o}`).toContain(`'${o}'`);
+      expect(prompt, `prompt.tsx never handles ${o}`).toContain(`'${o}'`);
+    }
+  });
+});

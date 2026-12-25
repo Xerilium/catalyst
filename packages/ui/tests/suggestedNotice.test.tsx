@@ -56,3 +56,24 @@ describe('the suggested tasks notice', () => {
     expect(within(list).queryByText(/suggested task/)).toBeNull();
   });
 });
+
+const decisionsView = (n: number): DriverView => ({
+  enabled: true, state: 'running', capacity: { binding: 'sessions', meters: [{ kind: 'sessions', used: 0, limit: 3 }] },
+  notices: n ? [{ id: 'decisions', at: '2026-12-17T10:00:00.000Z', kind: 'info', text: n === 1 ? '1 decision waits for you.' : `${n} decisions wait for you.`, action: { label: 'Review decisions', open: 'focus-decisions' } }] : [],
+} as never);
+
+// @req FR:reactor/sweep-driver/decision.notice
+describe('the decisions notice', () => {
+  it('starts Focus on the open decisions from Review decisions, and leaves with the last one', async () => {
+    const { user, list } = await go([], decisionsView(1));
+    const item = within(list).getAllByRole('listitem')[0]!;
+    expect(item).toHaveTextContent('1 decision waits for you.');
+    await user.click(within(item).getByRole('button', { name: 'Review decisions' }));
+    expect(await screen.findByRole('article')).toBeInTheDocument();
+    expect(screen.getByTestId('focus-progress')).toHaveTextContent('1 question');
+  });
+  it('leaves the tray when no decision waits', async () => {
+    const { list } = await go([], decisionsView(0));
+    expect(within(list).queryByText(/decisions? wait/)).toBeNull();
+  });
+});

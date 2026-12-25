@@ -95,8 +95,8 @@ export interface HostNotices {
  * @req FR:reactor/sweep-driver/verify.page
  * @req FR:reactor/sweep-driver/cloud.setup.prompt
  */
-/** A step of the page that a notice action opens. @req FR:reactor/followups/list.notice.focus @req FR:reactor/followups/list.notice.list @req FR:reactor/sweep-driver/status.banner.target */
-export type PageStep = 'storage' | 'focus-suggested' | 'suggested-list';
+/** A step of the page that a notice action opens. @req FR:reactor/followups/list.notice.focus @req FR:reactor/followups/list.notice.list @req FR:reactor/sweep-driver/status.banner.target @req FR:reactor/sweep-driver/decision.notice */
+export type PageStep = 'storage' | 'focus-suggested' | 'suggested-list' | 'focus-decisions';
 
 export function useHostNotices(host: QueueHost, driver: Driver | undefined, now: () => number = Date.now, onStep?: (step: PageStep) => void): HostNotices {
   const api = useNotifyApi();
@@ -122,7 +122,7 @@ export function useHostNotices(host: QueueHost, driver: Driver | undefined, now:
     const found = v.notices?.find((n) => n.id === hostId);
     const a = second ? found?.action2 : found?.action;
     if (!a) return;
-    if (a.open === 'storage' || a.open === 'focus-suggested' || a.open === 'suggested-list') { onStep?.(a.open); return; }
+    if (a.open === 'storage' || a.open === 'focus-suggested' || a.open === 'suggested-list' || a.open === 'focus-decisions') { onStep?.(a.open); return; }
     if (a.open === 'auto-setup') { void driver.autoRun.setup(); return; }
     // Details opens a flyout, never the log file. @req FR:reactor/board-page/notify.details
     if (a.open === 'details') { setDetail({ ids: [hostId] }); return; }

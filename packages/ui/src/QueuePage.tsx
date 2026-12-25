@@ -929,6 +929,8 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     if (step === 'storage') { openMonitoring?.('system'); requestHighlight(DISK_TILE); return; }
     if (settingsOpen) closeSettings();
     if (monitoringOpen) closeMonitoring();
+    // Review decisions starts Focus on every PR and follow-up with an open question. Focus is the interview, so no second path exists. @req FR:reactor/sweep-driver/decision.notice
+    if (step === 'focus-decisions') { startInterview(boardRows.filter(askOpen).map(keyOf)); return; }
     if (step === 'focus-suggested') { const keys = (followups?.items ?? []).filter((f) => f.state === 'waiting').map((f) => `followup:${f.id}`); if (keys.length) startFocus({ keys }); return; }
     setFocus(undefined);
     patch({ open: { ...ps.open, decision: true, 'decision-followups': true } });
