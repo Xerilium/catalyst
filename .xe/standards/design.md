@@ -62,6 +62,9 @@ Build the UI from shared components. Never hand-build one of them.
 `packages/ui/tests/consistency.test.ts` fails the build on each rule below. Each failure names the shared component to use.
 
 - **Status mark:** `StatusIcon` (`statusIcon.tsx`). Warning is the triangle with "!" in the warning token. Critical is the circle with "!" in the critical token. Never type ▲ or ⚠, and never draw a triangle.
+- **Step marks:** `StepProgress` (`stepProgress.tsx`): one label over one bar per step; the count is for screen readers only.
+- **Checklist row:** `ChecklistRow` (`checklistRow.tsx`): mark, name over one line, state, one trailing control, and an open body for the active row.
+- **Disclosure:** `Disclosure` (`disclosure.tsx`): a button row with a turning chevron, `aria-expanded`, and `aria-controls`.
 - **Slider:** `RxSlider` (`RxSlider.tsx`). One track, fill, thumb, and disabled look.
 - **Description of a field or row:** `InfoLabel` on the label. Never an inline gray line.
 - **Close on an outside press:** `Pop` or `useLightDismiss` (`pop.tsx`). Never your own `document` listener.
