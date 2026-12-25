@@ -592,6 +592,8 @@ describe('chat panel', () => {
     vi.stubGlobal('ResizeObserver', class { constructor(cb: ResizeObserverCallback) { seen.push(cb); } observe() {} unobserve() {} disconnect() {} });
     const r = rig(base({ messages: [{ id: 'a', role: 'agent', text: 'one' }] }));
     const feed = await feedOf();
+    // The observer is registered in an effect, so wait for it before the first resize.
+    await waitFor(() => expect(seen.length).toBeGreaterThan(0));
     let height = 500;
     Object.defineProperty(feed, 'scrollHeight', { configurable: true, get: () => height });
     Object.defineProperty(feed, 'clientHeight', { configurable: true, value: 200 });
@@ -1160,12 +1162,14 @@ describe('the side of each message block', () => {
   it('pins the owner and Reactor to the right and every other block to the left, with one max width', () => {
     expect(rule(".rx-chatmsg[data-look='me']")).toMatch(/align-self: flex-end/);
     expect(rule(".rx-chatmsg[data-look='agent']")).toMatch(/align-self: flex-start/);
-    expect(rule(".rx-chatmsg[data-look='automation'][data-from='reactor']")).toMatch(/align-self: flex-end/);
+    expect(css).not.toMatch(/data-look='automation'\]\[data-from='reactor'\] \{ align-self: flex-end/);
+    expect(rule(".rx-chatmsg[data-look='automation']")).toMatch(/align-self: flex-start/);
     expect(css).toMatch(/--rx-blockmax: min\(72%/);
     for (const sel of [".rx-chatmsg[data-look='me']", ".rx-chatmsg[data-look='agent']"]) expect(rule(sel)).toMatch(/max-width: var\(--rx-blockmax\)/);
     expect(rule('.rx-think')).toMatch(/align-self: flex-start/);
     expect(css).not.toMatch(/\.rx-chatlog > \* \{ width: 100%/);
     expect(css).toMatch(/\.rx-chatmsg pre \{[^}]*overflow-x: auto/);
+    expect(css).toMatch(/\.rx-chatmsg \.rx-mdcode pre \{ white-space: pre;/);
   });
 });
 
@@ -1202,7 +1206,8 @@ describe('a command that Reactor sent', () => {
     ] }));
     const feed = await feedOf();
     expect(within(feed).getAllByRole('article')).toHaveLength(2);
-    expect(feed).toHaveTextContent('Reactor · /catalyst:pr-sweep 57');
+    expect(feed).toHaveTextContent('Reactor');
+    expect(within(feed).getByText('/catalyst:pr-sweep 57')).toBeInTheDocument();
     expect(within(feed).queryByText(/Do the sweep/)).toBeNull();
     await user.click(within(feed).getByRole('button', { name: /Show/ }));
     expect(within(feed).getByText(/Do the sweep/)).toBeInTheDocument();
@@ -1232,5 +1237,27 @@ describe('an empty message between tool calls', () => {
     const t = (i: number) => ({ id: `t${i}`, role: 'tool' as const, text: 'x', tool: { name: 'Bash', target: `c${i}` }, result: 'ok' });
     rig(base({ messages: [t(1), { id: 'e', role: 'agent', text: '' }, t(2), { id: 'z', role: 'agent', text: 'Done' }] }));
     expect(await screen.findByRole('button', { name: 'Ran 2 commands' })).toBeInTheDocument();
+  });
+});
+
+// @req FR:reactor/chat/head.icon
+// @req FR:reactor/chat/presence.toggle
+describe('presence marks', () => {
+  it('draws the header badge with a ring and a pulse on the badge only, and the tab dot in the brand color, never red', () => {
+    expect(css).toMatch(/\.rx-hdav \.rx-avb \{[^}]*width: 12px[^}]*border-width: 2px/);
+    expect(css).toMatch(/\.rx-avb\[data-presence='working'\] \{ animation: rx-pulsebadge/);
+    expect(css).not.toMatch(/::after \{ animation: rx-arc/);
+    expect(css).toMatch(/\.rx-pdot\[data-state='working'\] \{ background: var\(--gen-color-brand-50\)/);
+    expect(css).not.toMatch(/\.rx-pdot[^{]*\{[^}]*(danger|red|error)/);
+    expect(css).toMatch(/\.rx-segpres \{[^}]*margin-inline-end: 6px/);
+    expect(css).not.toMatch(/\.rx-ask \{/);
+  });
+});
+
+// @req FR:reactor/chat/composer.focus
+describe('the composer focus', () => {
+  it('has one ring on the frame and none on the box inside', () => {
+    expect(css).toMatch(/\.rx-composer \.rx-composerbox:focus-visible \{ outline: none/);
+    expect(css).toMatch(/\.rx-composer:focus-within \{[^}]*box-shadow/);
   });
 });

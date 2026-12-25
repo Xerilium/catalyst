@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ChatHost, ChatPresence } from './chat';
 import { S, t } from './strings';
 import { PresenceIcon } from './chatBits';
-import { Card, CardHeader, Persona, PresenceBadge, Popover, PopoverSurface, PopoverTrigger } from './genesis';
+import { Card, CardHeader, Persona, Popover, PopoverSurface, PopoverTrigger } from './genesis';
 import { Avatar } from './chatParts';
 import type { ChatSender } from './chat';
 import { repoName } from './board';
@@ -102,7 +102,7 @@ export function AgentChip({ name, state, waiting, onOpen, from = 'catalyst' }: {
  */
 export function ChatTabPresence({ state, waiting }: { state: ChatPresence; waiting: boolean }) {
   const shown = waiting ? 'waiting' : state;
-  return <span className="rx-segpres" data-testid="chat-presence" data-state={shown}><PresenceBadge size="extra-small" status={BADGE[shown]} outOfOffice={false} /></span>;
+  return <span className="rx-segpres" data-testid="chat-presence" data-state={shown}><span className="rx-pdot" data-state={shown} aria-hidden /></span>;
 }
 
 /** The agent of a PR for a card or a header: the chip, once the host knows the state. @req FR:reactor/chat/presence.show */

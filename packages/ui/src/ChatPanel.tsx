@@ -9,7 +9,7 @@
  */
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { Tooltip, Info16Regular, PanelLeft24Regular, Add16Regular, ArrowDown12Regular, ArrowUp16Regular, Bot16Regular, Button, Chat16Regular, ChevronRight16Regular, Delete16Regular, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Dismiss16Regular, Dismiss24Regular, ErrorCircle16Regular, LockClosed16Regular, Menu, MenuDivider, MenuItem, MenuItemRadio, MenuList, MenuPopover, MenuTrigger, MoreHorizontal24Regular, Open24Regular, Stop16Filled } from './genesis';
+import { Tooltip, PanelLeft24Regular, Add16Regular, ArrowDown12Regular, ArrowUp16Regular, Bot16Regular, Button, Chat16Regular, ChevronRight16Regular, Delete16Regular, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Dismiss16Regular, Dismiss24Regular, ErrorCircle16Regular, LockClosed16Regular, Menu, MenuDivider, MenuItem, MenuItemRadio, MenuList, MenuPopover, MenuTrigger, MoreHorizontal24Regular, Open24Regular, Stop16Filled } from './genesis';
 import { roleLabel } from './agentsUi';
 import { commandsOf, localCommand, modelOf, slashMatches } from './slash';
 import { MODELS, wordsOf } from './models';
@@ -17,6 +17,7 @@ import type { AgentInfo } from './agents';
 import { ModelMenu, SessionSwitcher, type SwitchItem } from './chatBits';
 import { ToriLive } from './toriLive';
 import { AskCard } from './askCard';
+import { StatusIcon } from './statusIcon';
 import { ChatFail, type ChatHost, type ChatMessage, type ChatNext, type ChatSender, type ChatView } from './chat';
 import { JumpToLatest, ToolRow, groupLabel, refName, Avatar, cardName, commandOf, ICONS, kindOf, stepLabel, verbOf } from './chatParts';
 import { Markdown } from './markdown';
@@ -404,11 +405,12 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
       const prompt = m.command ? m.expansion ?? '' : promptOf(m.text);
       const folded = !!m.command && !!prompt;
       const long = folded || lineCount(prompt) > CARD;
-      const txt = folded ? (open_ ? prompt : '') : long && !open_ ? prompt.split('\n').slice(0, CARD).join('\n') : prompt;
+      const line = m.command ? `${cmd}${args ? ` ${args}` : ''}` : '';
+      const txt = folded ? (open_ ? `${line}\n\n${prompt}` : line) : long && !open_ ? prompt.split('\n').slice(0, CARD).join('\n') : prompt;
       return (
         <>
           {/* The name sits above the card, like the name of any other sender. @req FR:reactor/chat/read.who */}
-          <div className="rx-cardhead"><span className="rx-cardmark" aria-hidden>{MARKS[m.from!]}</span><span className="rx-cardname">{cardName(m.from!)}</span>{cmd && <span className="rx-cardcmd"> · {cmd}{args && ` ${args}`}</span>}{clock(stamp(r))}</div>
+          <div className="rx-cardhead"><span className="rx-cardmark" aria-hidden>{MARKS[m.from!]}</span><span className="rx-cardname">{cardName(m.from!)}</span>{cmd && !m.command && <span className="rx-cardcmd"> · {cmd}</span>}{clock(stamp(r))}</div>
           {(txt || long) && <div className="rx-cardbox">
             {txt && <p className="rx-cardbody">{txt}</p>}
             {long && <Button size="small" appearance="transparent" className="rx-chatmore" onClick={() => flip(r.id)}>{open_ ? S.chatHidePrompt : S.chatShowPrompt}</Button>}
@@ -459,7 +461,7 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
       {headerHost === undefined ? head : headerHost ? createPortal(head, headerHost) : null}
       <div className="rx-chatsr" role="status" aria-live="polite">{said}</div>
       {/* The permission mode of the session, read only, and its latest report. @req FR:reactor/releases/engage.mode @req FR:reactor/releases/engage.status */}
-      {other?.noAsk && <div className="rx-agentbar rx-asknone" data-testid="agent-noask"><Info16Regular aria-hidden />{S.chatAskNone}</div>}
+      {other?.noAsk && <div className="rx-agentbar rx-asknone" data-testid="agent-noask"><StatusIcon tone="info" />{S.chatAskNone}</div>}
       {other && (other.mode || other.status) && (
         <div className="rx-agentbar" data-testid="agent-bar">
           {other.mode && <span className="rx-modepill" data-testid="agent-mode" {...(other.mode === 'unknown' ? { title: S.chatAgentModeUnknownTip } : {})}>{t('chatAgentMode', { mode: other.mode === 'unknown' ? S.chatAgentModeUnknown : other.mode })}</span>}

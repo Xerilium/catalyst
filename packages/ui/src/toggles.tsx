@@ -38,7 +38,7 @@ export function PrimaryToggle<T extends string>({ label, labelledBy, items, valu
         const x = extras?.[m];
         const button = (
           <button key={m} type="button" className="rx-segb" role={tabs ? 'tab' : undefined} aria-pressed={tabs ? undefined : value === m} aria-selected={tabs ? value === m : undefined} aria-label={text} title={x?.title ?? text} onClick={() => onPick(m)}>
-            {icon && <span className="rx-segi" data-icon={m} aria-hidden>{icon}</span>}<span>{text}</span>{x?.badge}
+            {x?.badge}{icon && <span className="rx-segi" data-icon={m} aria-hidden>{icon}</span>}<span>{text}</span>
           </button>
         );
         return x?.wrap ? <Fragment key={m}>{x.wrap(button)}</Fragment> : button;

@@ -28,7 +28,7 @@ export function AskCard({ ask, who, send }: { ask: Ask; who: string; send: (r: {
     });
   };
   return (
-    <div className="rx-ask" role="group" aria-label={`${S.chatAskTitle} ${who}`} data-testid="chat-ask">
+    <div className="rx-qcard" role="group" aria-label={`${S.chatAskTitle} ${who}`} data-testid="chat-ask">
       <div className="rx-askhead">{S.chatAskTitle} {who}</div>
       {ask.questions.map((q, n) => (
         <fieldset className="rx-askq" key={`${n}${q.question}`}>
