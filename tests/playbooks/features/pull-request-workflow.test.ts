@@ -1006,6 +1006,7 @@ describe("Pull Request Workflow", () => {
     /** @req FR:pull-request-workflow/loop.pass */
     /** @req FR:pull-request-workflow/loop.pass.scope */
     /** @req FR:pull-request-workflow/loop.pass.order */
+    /** @req FR:pull-request-workflow/loop.pass.clean */
     it("should post a pr-loop pass comment before reconciling, only when it stands in for review", async () => {
       const content = await readFile(playbookPath, "utf-8");
       const phase5 = content.match(/### Phase 5: Summary[\s\S]+?(?=\n## CLI Reference)/)![0];
