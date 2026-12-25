@@ -4,6 +4,7 @@
  * @req FR:reactor/chat/composer.model
  */
 import { Button, ChatMultiple16Regular, Menu, MenuDivider, MenuItem, MenuItemRadio, MenuList, MenuPopover, MenuTrigger, Tooltip, ChevronDown16Regular } from './genesis';
+import { ReactorMark } from './mark';
 import type { AgentInfo } from './agents';
 import { roleLabel } from './agentsUi';
 import type { ChatPresence } from './chat';
@@ -13,17 +14,9 @@ import { S, t } from './strings';
 const STATE: Record<ChatPresence, string> = { working: S.chatPresWorking, available: S.chatPresAvailable, offline: S.chatPresOffline };
 
 /** The presence as a full-size icon: an orb that flows while working, a solid disc when available, a ring when offline. */
-/** The Reactor mark in one color: braces and an atom, as the nav draws it. @req FR:reactor/chat/tori.icon */
+/** The Reactor mark of the About block, in one color on the tile of Tori. One drawing for both. @req FR:reactor/chat/tori.icon */
 export function ToriIcon() {
-  return (
-    <svg className="rx-toriico" viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden data-testid="tori-icon">
-      <path d="M6.5 3H5.6C4.5 3 4 3.6 4 4.7v2.2c0 1-.6 2-1.6 3.1 1 1.1 1.6 2.1 1.6 3.1v2.2c0 1.1.5 1.7 1.6 1.7h.9M13.5 3h.9c1.1 0 1.6.6 1.6 1.7v2.2c0 1 .6 2 1.6 3.1-1 1.1-1.6 2.1-1.6 3.1v2.2c0 1.1-.5 1.7-1.6 1.7h-.9" />
-      <circle cx="10" cy="10" r="1.4" fill="currentColor" stroke="none" />
-      <ellipse cx="10" cy="10" rx="3.6" ry="1.5" />
-      <ellipse cx="10" cy="10" rx="3.6" ry="1.5" transform="rotate(60 10 10)" />
-      <ellipse cx="10" cy="10" rx="3.6" ry="1.5" transform="rotate(120 10 10)" />
-    </svg>
-  );
+  return <ReactorMark mono className="rx-toriico" testId="tori-icon" />;
 }
 
 export function PresenceIcon({ state, step }: { state: ChatPresence; step?: string | undefined }) {

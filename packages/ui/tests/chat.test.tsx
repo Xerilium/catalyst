@@ -880,3 +880,20 @@ describe('agent chat', () => {
     expect(onAgent).toHaveBeenCalledWith('s1');
   });
 });
+
+describe('the Tori icon', () => {
+  // @req FR:reactor/chat/tori.icon
+  it('is the same drawing as the mark of About, in one color, on the tile of the About gradient', async () => {
+    const { render: r } = await import('@testing-library/react');
+    const { ReactorMark } = await import('../src/mark');
+    const { ToriIcon } = await import('../src/chatBits');
+    const about = r(<ReactorMark />).container.querySelector('svg')!;
+    const tori = r(<ToriIcon />).container.querySelector('svg[data-testid=tori-icon]')!;
+    const shape = (s: Element) => [...s.querySelectorAll('path, ellipse, circle')].map((e) => e.getAttribute('d') ?? e.getAttribute('rx') ?? e.getAttribute('r')).join('|');
+    expect(shape(tori)).toBe(shape(about));
+    expect(tori.getAttribute('stroke')).toBe('currentColor');
+    expect(tori.querySelector('linearGradient')).toBeNull();
+    const css = require('node:fs').readFileSync(`${__dirname}/../src/chat.css`, 'utf8') as string;
+    expect(css).toMatch(/data-agent='reactor'\] \{ background: linear-gradient\(135deg, color-mix\(in srgb, var\(--gen-color-accent-80\)[^\n]*brand-80/);
+  });
+});

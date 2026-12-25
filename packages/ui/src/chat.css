@@ -30,7 +30,7 @@
 .rx-av[data-size='48'] .rx-avm { width: 26px; height: 26px; }
 .rx-avm svg { width: 100%; height: auto; max-height: 100%; }
 .rx-av[data-agent='reactor'], .rx-av[data-agent='catalyst'], .rx-av[data-agent='claude'] { color: var(--gen-color-text-on-brand); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gen-color-text-on-brand) 14%, transparent); }
-.rx-av[data-agent='reactor'] { background: linear-gradient(135deg, color-mix(in srgb, var(--gen-color-brand-110) 45%, black), color-mix(in srgb, var(--gen-color-accent) 55%, black)); }
+.rx-av[data-agent='reactor'] { background: linear-gradient(135deg, color-mix(in srgb, var(--gen-color-accent-80) 75%, black), color-mix(in srgb, var(--gen-color-brand-80) 75%, black)); }
 .rx-av[data-agent='catalyst'], .rx-av[data-agent='claude'] { background: linear-gradient(135deg, color-mix(in srgb, var(--gen-color-accent) 50%, black), color-mix(in srgb, var(--gen-color-brand-110) 40%, black)); }
 .rx-av[data-agent='reactor'] .rx-avm, .rx-av[data-agent='catalyst'] .rx-avm, .rx-av[data-agent='claude'] .rx-avm { width: 78%; height: 78%; }
 .rx-av .rx-toriico { width: 100%; height: 100%; }
