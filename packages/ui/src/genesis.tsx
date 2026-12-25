@@ -97,5 +97,6 @@ export function InfoBalloon({ text, more, label }: { text: string; more: InfoMor
   );
 }
 export { Chat16Regular, Broom20Regular, Bot20Regular, ClipboardTaskListLtr20Regular } from '@fluentui/react-icons';
+export { ArrowCounterclockwise16Regular } from '@fluentui/react-icons';
 export { ArrowClockwise24Regular, ArrowSync24Regular, ArrowLeft24Regular, Dismiss24Regular, Filter24Regular, MoreHorizontal24Regular, Navigation24Regular, PanelLeft24Regular, PanelRight24Regular, PersonFeedback24Regular, Settings24Regular, ArrowRight24Regular, Broom24Regular, ClipboardTaskListLtr24Regular, Open24Regular, Play24Regular, Keyboard24Regular } from '@fluentui/react-icons';
 export { PersonAdd16Regular, PersonArrowRight16Regular, ArrowUndo16Regular, ArrowDown12Regular } from '@fluentui/react-icons';

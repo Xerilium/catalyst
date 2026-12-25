@@ -15,7 +15,7 @@
 .rx-fo-refline { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-height: 20px; margin-block-end: 12px; color: var(--gen-color-text-secondary); font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: .01em; font-variant-numeric: tabular-nums; min-width: 0; }
 .rx-fo-lbl { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; line-height: 16px; border: 1px solid color-mix(in srgb, var(--rx-lbl, var(--gen-color-text-secondary)) 35%, transparent); border-radius: 999px; background: color-mix(in srgb, var(--rx-lbl, var(--gen-color-text-secondary)) 10%, transparent); color: var(--gen-color-text-secondary); }
 .rx-fo-ms { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
-.rx-fo-title { margin: 0 0 8px; font-size: 30px; line-height: 36px; font-weight: 650; letter-spacing: -.02em; text-wrap: balance; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; color: var(--gen-color-text-primary); }
+.rx-fo-title { margin: 0 0 12px; font-size: 30px; line-height: 36px; font-weight: 650; letter-spacing: -.02em; text-wrap: balance; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; color: var(--gen-color-text-primary); }
 @media (max-width: 480px) { .rx-fo-title { font-size: 24px; line-height: 30px; } }
 .rx-fo-ctx { display: flex; flex-direction: column; gap: 16px; margin-block-end: 32px; color: var(--gen-color-text-secondary); min-width: 0; }
 .rx-fo-ctx:has(> .rx-fo-unb) { margin-block-end: 32px; }
@@ -126,3 +126,7 @@
 .rx-fo-fail { color: var(--gen-color-status-error-fg); margin-inline-end: 4px; }
 .rx-fo-smore { align-self: flex-start; margin-block-start: -16px; margin-inline-start: -8px; margin-block-end: 24px; font-size: 13px; color: var(--gen-color-text-secondary); }
 .rx-cmdbar .rx-cbp.fui-Button, .rx-cmdbar .rx-cbp.fui-Button:hover, .rx-fsplit .rx-cbp.fui-Button { color: var(--gen-color-text-on-brand); }
+a.rx-fo-ref { color: inherit; text-decoration: none; }
+a.rx-fo-ref:hover { color: var(--gen-color-text-primary); text-decoration: underline; }
+.rx-fo-modew { display: inline-flex; align-items: center; gap: 4px; }
+.rx-fo-modew[data-disabled] { opacity: .6; }

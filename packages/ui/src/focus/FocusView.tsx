@@ -66,6 +66,7 @@ export interface FocusProps {
   onFix?: (r: QueueRow) => Promise<unknown> | void;
 }
 
+const PREPARE_MS = 20_000;
 
 export function FocusView({ rows, now, scope, item, open, act, onShow, onExit, onClearScope, onFix, mode: mode0 = 'all', boxMinutes: box0, saved, scopeOf, onSave, agent, onChrome, renderAgent, onRestate }: FocusProps) {
   const [mode, setMode] = useState<FocusMode>(mode0);
@@ -81,6 +82,8 @@ export function FocusView({ rows, now, scope, item, open, act, onShow, onExit, o
   const uid = useId();
   /** When the dialog last closed: the Esc that closed it must not also leave Focus. */
   const dialogClosed = useRef(false);
+  /** The cards whose review did not come in time: they show for a manual review. @req FR:reactor/focus/review.preparing.timeout */
+  const [stale, setStale] = useState<string[]>([]);
   const [moreOpen, setMoreOpen] = useState(false);
   const [unOpen, setUnOpen] = useState(false);
   const [help, setHelpState] = useState(false);
@@ -338,9 +341,15 @@ export function FocusView({ rows, now, scope, item, open, act, onShow, onExit, o
   const brief = plain(row?.detail?.brief ?? '');
   const body = brief || rec;
   /** A review waits for the AI: no verdict action and no blank body. @req FR:reactor/focus/review.preparing */
-  const preparing = !!row && !q && (row.detail?.preparing === true || !body);
+  const preparing = !!row && !q && (row.detail?.preparing === true || !body) && !(key && stale.includes(key));
+  useEffect(() => {
+    if (!preparing || !key) return;
+    const id = setTimeout(() => setStale((l) => (l.includes(key) ? l : [...l, key])), PREPARE_MS);
+    return () => clearTimeout(id);
+  }, [preparing, key]);
+  const manual = !!key && stale.includes(key) && !body && !q;
   const verdict = row && !q && !preparing ? verdictOf(row) : undefined;
-  const heading = preparing ? S.focusPreparing : verdict === 'approve' ? S.focusVerdictApprove : verdict === 'request-changes' ? S.focusVerdictChanges : verdict === 'discuss' ? S.focusVerdictDiscuss : plain(extra.doNext || (primary ? plainAction(primary) : ''));
+  const heading = preparing ? S.focusPreparing : manual ? S.focusPlainReview : verdict === 'approve' ? S.focusVerdictApprove : verdict === 'request-changes' ? S.focusVerdictChanges : verdict === 'discuss' ? S.focusVerdictDiscuss : plain(extra.doNext || (primary ? plainAction(primary) : ''));
   const concerns = (row?.detail?.concerns ?? []).map(plain).filter(Boolean);
   const concernsMore = Math.max(0, (row?.detail?.concernsTotal ?? concerns.length) - 3);
   const sz = row?.detail?.size;
@@ -460,7 +469,7 @@ export function FocusView({ rows, now, scope, item, open, act, onShow, onExit, o
       {row && (
         <article className="rx-fo-card" aria-label={plain(row.detail?.subject ?? row.title)} data-testid="focus-card" data-pr={key}>
           <div className="rx-fo-refline">
-            <span className="rx-fo-ref" data-testid="focus-ref">{repoName(row.repo)} #{row.number}</span>
+            <a className="rx-fo-ref" data-testid="focus-ref" href={row.url} onClick={(e) => { e.preventDefault(); open(row.url, { external: true }); }}>{repoName(row.repo)} {row.number}</a>
             {(extra.labels ?? []).map((l) => <span key={l.name} className="rx-fo-lbl" data-testid="focus-label" {...(l.color ? { style: { '--rx-lbl': `#${l.color.replace('#', '')}` } as React.CSSProperties } : {})}>{plain(l.name)}</span>)}
             {row.detail?.milestone && <span className="rx-fo-ms" data-testid="focus-milestone"><SignpostIcon />{plain(row.detail.milestone.name)}</span>}
           </div>
@@ -490,7 +499,6 @@ export function FocusView({ rows, now, scope, item, open, act, onShow, onExit, o
                   {!preparing && concernsMore > 0 && <p className="rx-fo-cmore" data-testid="focus-concerns-more">{t('focusConcernsMore', { n: concernsMore })}</p>}
                   <div className="rx-fo-acts" role="group" aria-label={S.focusActions}>
                     {primary && !preparing && <Button appearance="primary" size="large" data-primary data-testid="focus-primary" aria-keyshortcuts="Enter" onClick={() => run(primary)}>{primary.label}{hint('Enter')}</Button>}
-                    {preparing && <Button appearance="primary" size="large" data-primary data-testid="focus-open-pr" onClick={() => open(row.url, { external: true })}>{S.focusOpenPr}</Button>}
                     {skipBtn}
                     {secondary && <Button appearance="secondary" size="small" data-testid={`focus-alt-${secondary.id}`} aria-keyshortcuts="2" onClick={() => run(secondary)}>{secondary.label}{hint('2')}</Button>}
                     {overflowMenu}

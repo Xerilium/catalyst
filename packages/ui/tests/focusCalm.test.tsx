@@ -123,7 +123,7 @@ describe('the calm card', () => {
     expect(within(card()).queryByText('?')).toBeNull();
     expect(within(card()).queryByRole('button', { name: /Show the scores/ })).toBeNull();
     expect(screen.getByTestId('focus-title')).toHaveTextContent('Subject 1');
-    expect(screen.getByTestId('focus-ref')).toHaveTextContent('app #1');
+    expect(screen.getByTestId('focus-ref')).toHaveTextContent('app 1');
     expect(screen.getByTestId('focus-why')).toHaveTextContent(/· 1 min$/);
     expect(card()).not.toHaveTextContent(/tier|No recommendation yet/i);
     expect(screen.getByTestId('focus-brief')).toHaveTextContent('Looks fine.');

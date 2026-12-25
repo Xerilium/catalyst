@@ -6,7 +6,7 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, use
 import { FLAG_KINDS, GROUP_TREE, QUEUED_SUBS, parentOf, type ActionKind, type FocusScope, type ParentId, type ActResult, type FlagKind, type GroupId, type Banner, type PageState, type QueueList, type QueueRow } from '@xerilium/catalyst-queue/schema';
 import { useLightDismiss } from './pop';
 import { ReleaseView } from './ReleaseView';
-import { ArrowClockwise16Regular, Button, ErrorBoundary, ErrorCircle24Regular, Link, ProgressBar, TaskListSquareLtr24Regular, ThemeRegion, useTheme } from './genesis';
+import { ArrowClockwise16Regular, ArrowCounterclockwise16Regular, Filter16Regular, Button, ErrorBoundary, ErrorCircle24Regular, Link, ProgressBar, TaskListSquareLtr24Regular, ThemeRegion, useTheme } from './genesis';
 import type { LoadStatus, QueueHost } from './host';
 import { LATEST, DECISION_SUBS, decisionKind, subgroups, PULLS, applyMarks, groupRows, isOpen, layers, ownOpen, rowsShown, milestoneChips, needsMeCount, repoName, rowKey, setRepoNames, visible, counted, type Sel } from './board';
 import { Banners } from './banner';
@@ -149,10 +149,13 @@ function FocusCommands({ chrome }: { chrome: FocusChrome }) {
   const one = chrome.filter.options.length <= 1;
   return (
     <>
-      <select className="rx-fo-mode" data-testid="focus-scope" aria-label={S.focusShowAll} disabled={one} value={chrome.filter.value} onChange={(e) => chrome.filter.pick(e.target.value)}>
-        {chrome.filter.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-      </select>
-      {chrome.startOver && <Button appearance="subtle" className="rx-cb" data-testid="focus-startover" onClick={chrome.startOver}>{S.focusStartOver}</Button>}
+      <span className="rx-fo-modew" data-disabled={one || undefined}>
+        <Filter16Regular aria-hidden />
+        <select className="rx-fo-mode" data-testid="focus-scope" aria-label={S.focusShowAll} disabled={one} {...(one ? { title: S.focusShowAllWhy } : {})} value={chrome.filter.value} onChange={(e) => chrome.filter.pick(e.target.value)}>
+          {chrome.filter.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+        </select>
+      </span>
+      {chrome.startOver && <Button appearance="subtle" className="rx-cb" data-testid="focus-startover" icon={<ArrowCounterclockwise16Regular />} onClick={chrome.startOver}>{S.focusStartOver}</Button>}
     </>
   );
 }

@@ -38,6 +38,7 @@ Project Maintainer needs to start a walkthrough in one step from anywhere on the
   - **FR:enter.button.primary** (P1): The button MUST use the primary color
   - **FR:enter.button.count** (P1): The count MUST sit inside the label, not in a separate chip
   - **FR:enter.button.leave** (P1): The button MUST read `Leave focus` with a close icon while Focus is on
+  - **FR:enter.button.leave.plain** (P1): `Leave focus` MUST be one command with the same shape as the other commands, and not part of a split button
   - **FR:enter.button.menu** (P1): The menu MUST offer `This view` and `All repos`, each with its card count and no `Focus` prefix
   - **FR:enter.button.pinned** (P2): The menu MUST offer `This view, excluding pinned` only when the view holds pinned PRs
   - **FR:enter.button.collection** (P2): The menu MUST offer `This collection` or `These collections`, by the count selected, only when the filter selects sub-collections
@@ -143,6 +144,7 @@ Project Maintainer needs a quiet card with one clear question or action, so that
 
 - **FR:view.header** (P1): The top bar MUST be the header of Focus, with `Focus: {view}` as its title
   - **FR:view.header.sub** (P1): The top bar MUST show `n of m questions` where the PR count shows on the board
+  - **FR:view.header.one** (P1): The top bar MUST show `1 question` when one card remains, and never `1 of 1`
   - **FR:view.header.time** (P1): The top bar MUST show `~n min left` where the updated time shows on the board
   - **FR:view.header.sum** (P0): The minutes left MUST equal the sum of the minutes of the current card and the cards after it
 - **FR:view.exit** (P0): The top bar MUST show a close button at its far right, above the card
@@ -155,6 +157,8 @@ Project Maintainer needs a quiet card with one clear question or action, so that
   - **FR:view.commands.show** (P1): The command bar MUST offer a `Show all` time filter that lists only options that change the set
   - **FR:view.commands.one** (P2): The `Show all` filter MUST be disabled when only one option remains
   - **FR:view.commands.over** (P2): The command bar MUST offer `Start over` while the walkthrough holds progress
+  - **FR:view.commands.icon** (P1): Each command of a command bar MUST show an icon
+  - **FR:view.commands.why** (P1): Each disabled command MUST carry a tooltip that says why
 - **FR:view.text** (P0): Page MUST derive each line of the card from structured fields, never from joined labels
 
 ### FR:layout: Lay out the card from top to bottom
@@ -165,6 +169,9 @@ Project Maintainer needs the card in a fixed order, so that the eye lands on the
   - **FR:layout.ref.labels** (P2): Card MUST show the labels of the PR as subdued pills to the right of the number
   - **FR:layout.ref.milestone** (P2): Card MUST show the milestone with a signpost icon to the right of the labels
 - **FR:layout.title** (P0): Card MUST show the title as the largest text of the card, in a heading
+- **FR:layout.ref** (P1): Card MUST show the repo and the number before the title as a link to the PR that looks plain until hover
+  - **FR:layout.ref.plain** (P2): The number MUST NOT start with `#`
+  - **FR:layout.ref.gap** (P2): The space above the title MUST equal the space below it
 - **FR:layout.context** (P1): Card MUST show the context of the PR as subdued text under the title, with no icon and no emoji
   - **FR:layout.context.tier** (P1): Card MUST NOT use the word `tier`
 - **FR:layout.unblocks** (P2): Card MUST show `Unblocks n PRs` last in the context as a collapsed section with a right-aligned chevron
@@ -196,10 +203,12 @@ Project Maintainer needs a short AI review on a card with no question, so that a
 - **FR:review.size** (P2): The status line MUST show the files, added, and deleted lines of the PR
 - **FR:review.primary** (P0): The primary button MUST follow the verdict, from the valid actions of the PR
   - **FR:review.primary.combo** (P2): An approving verdict MUST show `Approve + Autopilot` when both actions are valid
+- **FR:review.autopilot** (P2): Card MUST say `Add Autopilot to this PR` as its heading, and `Autopilot` as its only primary button, when the ask is Autopilot
 - **FR:review.fix** (P1): Card MUST run the route or link of a Reactor fix from its primary button
   - **FR:review.fix.stay** (P1): A fix button that only opens a page MUST keep the card in the walkthrough
 - **FR:review.preparing** (P0): Card MUST show `Preparing review` with a spinner while the AI review is not done
   - **FR:review.preparing.none** (P0): Card MUST NOT show a verdict action or a blank body while the review is not done
+  - **FR:review.preparing.timeout** (P1): Card MUST stop the spinner after 20 seconds and show the PR for a manual review
 
 ### FR:card: Decide each PR on one card
 
