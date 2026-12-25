@@ -47,7 +47,7 @@ export function SessionSwitcher({ items, current, onPick, agents = [], onAgent, 
     <Menu positioning={{ position: 'below', align: 'end' }}>
       <MenuTrigger disableButtonEnhancement><Button size="small" appearance="subtle" className="rx-tbb" icon={<ChatMultiple16Regular />} aria-label={S.chatSwitch} title={S.chatSwitch} aria-haspopup="menu" data-testid="session-switch" /></MenuTrigger>
       <MenuPopover>
-        <MenuList>
+        <MenuList aria-label={S.chatSwitch}>
           {sorted.length === 0 && liveAgents.length === 0 && <MenuItem disabled>{S.chatSwitchNone}</MenuItem>}
           {sorted.map((x) => (
             <MenuItem key={x.key} className="rx-swit" disabled={x.key.toLowerCase() === current?.toLowerCase()} onClick={() => onPick(x.key)}
@@ -59,7 +59,7 @@ export function SessionSwitcher({ items, current, onPick, agents = [], onAgent, 
           {liveAgents.length > 0 && <MenuDivider />}
           {liveAgents.map((a) => (
             <MenuItem key={a.id} className="rx-swit" data-agent={a.id} disabled={a.id === currentAgent} onClick={() => onAgent?.(a.id)}
-              icon={<PresenceDot state={a.presence ?? 'available'} className="rx-avb rx-swb" />} secondaryContent={roleLabel(a.role, '')}>
+              icon={<PresenceDot state={a.presence ?? 'available'} className="rx-avb rx-swb" />} secondaryContent={`${roleLabel(a.role, '')} · ${a.presence === 'working' ? S.chatPresWorking : a.presence === 'offline' ? S.chatPresOffline : S.chatPresAvailable}`}>
               <span className="rx-swref">{a.title}</span>{(a.unread ?? 0) > 0 && <span className="rx-swun" data-level={a.level ?? 'fyi'}> {a.unread}</span>}
             </MenuItem>
           ))}

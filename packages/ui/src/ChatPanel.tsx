@@ -237,6 +237,16 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
     setFirstNew((cur) => cur ?? rows[seenCount.current]?.id ?? null);
   }, [rows]);
   const lastTop = useRef(Infinity);
+  // An older page is added above the viewport, so the scroll position moves by the height it adds and the message the owner reads stays put. @req FR:reactor/chat/read.history.anchor
+  const anchor = useRef<{ h: number; top: number } | undefined>(undefined);
+  useLayoutEffect(() => {
+    const el = feed.current;
+    const a = anchor.current;
+    if (!el || !a) return;
+    anchor.current = undefined;
+    el.scrollTop = a.top + (el.scrollHeight - a.h);
+    lastTop.current = el.scrollTop;
+  }, [pages]);
   const onScroll = () => {
     const el = feed.current;
     if (!el) return;
@@ -245,7 +255,7 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
     if (end) { seenCount.current = rows.length; setFirstNew(null); }
     setAtEnd(el.scrollHeight - el.scrollTop - el.clientHeight <= JUMP_AFTER);
     setScrolled(el.scrollTop > 4);
-    if (el.scrollTop < 120 && el.scrollTop < lastTop.current && hiddenRows > 0) setPages((p) => p + 1);
+    if (el.scrollTop < 120 && el.scrollTop < lastTop.current && hiddenRows > 0) { anchor.current = { h: el.scrollHeight, top: el.scrollTop }; setPages((p) => p + 1); }
     lastTop.current = el.scrollTop;
   };
   const jump = () => { const el = feed.current; if (el) { if (typeof el.scrollTo === 'function') el.scrollTo({ top: el.scrollHeight, behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); else el.scrollTop = el.scrollHeight; } stick.current = true; setAtEnd(true); };

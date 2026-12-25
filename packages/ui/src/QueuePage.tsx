@@ -303,7 +303,12 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   }, [toriOpen, agentId]);
   useEffect(() => {
     if (!toriOpen) return undefined;
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !(e.target as HTMLElement | null)?.closest?.('[role=menu],[role=dialog],[role=listbox],[role=feed],[aria-controls=rx-slash]')) setToriOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !(e.target as HTMLElement | null)?.closest?.('[role=menu],[role=dialog],[role=listbox],[role=feed],[aria-controls=rx-slash]')) {
+      // Focus goes back to the toggle that opened the chat, so the keyboard does not land on the page body. @req FR:reactor/chat/a11y.focus
+      const inside = !!(e.target as HTMLElement | null)?.closest?.('.rx-tori');
+      setToriOpen(false);
+      if (inside) setTimeout(() => document.querySelector<HTMLElement>('[data-chat-toggle]')?.focus(), 0);
+    } };
     // The capture phase, so a tooltip that took the key does not keep the panel open.
     document.addEventListener('keydown', esc, true);
     return () => document.removeEventListener('keydown', esc, true);

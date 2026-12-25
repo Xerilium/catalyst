@@ -772,6 +772,8 @@ describe('chat panel', () => {
     expect(items.map((x) => x.textContent)).toEqual([expect.stringContaining('api #9'), expect.stringContaining('app #7'), expect.stringContaining('web #3')]);
     expect(items[0]).toHaveTextContent('Working');
     expect(items[0]).toHaveTextContent('Fixing the build');
+    // @req FR:reactor/chat/a11y.switch
+    expect(screen.getByRole('menu', { name: 'Switch session' })).toBeInTheDocument();
     await user.keyboard('{Enter}');
     expect(onPick).toHaveBeenCalledWith('acme/api#9');
   });
@@ -1347,5 +1349,30 @@ describe('the ask card for a screen reader', () => {
     expect(within(card).getByRole('textbox', { name: 'Something else: Which check?' })).toBeInTheDocument();
     const region = document.querySelector('.rx-chatsr') as HTMLElement;
     await waitFor(() => expect(region).toHaveTextContent('Catalyst has a question for you'));
+  });
+});
+
+// @req FR:reactor/chat/read.history.anchor
+describe('an older page above the viewport', () => {
+  it('moves the scroll position by the height it adds, so the message that is read stays put', async () => {
+    const long = Array.from({ length: 200 }, (_, i) => ({ id: `m${i}`, role: i % 2 ? 'agent' as const : 'owner' as const, text: `line ${i}` }));
+    rig(base({ messages: long }));
+    const log = await feedOf();
+    Object.defineProperty(log, 'scrollHeight', { configurable: true, get: () => log.querySelectorAll(':scope > article').length * 50 });
+    Object.defineProperty(log, 'clientHeight', { configurable: true, value: 300 });
+    const before = log.querySelectorAll(':scope > article').length;
+    log.scrollTop = 100;
+    fireEvent.scroll(log);
+    await waitFor(() => expect(log.querySelectorAll(':scope > article').length).toBeGreaterThan(before));
+    const added = (log.querySelectorAll(':scope > article').length - before) * 50;
+    expect(added).toBeGreaterThan(0);
+    expect(log.scrollTop).toBe(100 + added);
+  });
+});
+
+// @req FR:reactor/chat/read.perf
+describe('a long history costs', () => {
+  it('skip layout and paint for the rows outside the viewport, but never for the focused or streaming row', () => {
+    expect(css).toMatch(/\.rx-chatlog > \.rx-chatmsg:not\(:focus-within\):not\(\[data-streaming\]\) \{ content-visibility: auto; contain-intrinsic-size: auto 64px/);
   });
 });

@@ -63,8 +63,22 @@ export function mockSdk(): AgentSdk {
       }
       return { [Symbol.asyncIterator]: () => run(), interrupt: async () => undefined, supportedCommands: async () => [{ name: 'review' }, { name: 'sweep' }] };
     },
-    transcript: async (id) => (id === MOCK_PR_SESSION ? mockHistory() : []),
+    transcript: async (id) => (id === MOCK_PR_SESSION ? mockHistory() : id === MOCK_LONG_SESSION ? mockLongHistory() : []),
   };
+}
+
+/** The session of PR 3 in the mock shell: 640 messages over ten days, to try paging. */
+export const MOCK_LONG_SESSION = 'mock-long-session';
+
+function mockLongHistory(): SdkMessage[] {
+  const out: SdkMessage[] = [];
+  const t0 = Date.now() - 10 * 86_400_000;
+  for (let i = 0; i < 640; i += 1) {
+    const ts = new Date(t0 + i * 1_350_000).toISOString();
+    const owner = i % 2 === 0;
+    out.push({ type: owner ? 'user' : 'assistant', uuid: `L${i}`, session_id: MOCK_LONG_SESSION, timestamp: ts, message: { content: owner ? `Question ${i / 2 + 1}: what about case ${i}?` : [{ type: 'text', text: `Answer ${(i + 1) / 2}: case ${i - 1} is handled by the cache. See \`src/cache.ts\`.` }] } } as SdkMessage);
+  }
+  return out;
 }
 
 /** The session every PR has in the mock shell, so a PR chat opens with a realistic history. */

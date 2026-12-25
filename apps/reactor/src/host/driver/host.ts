@@ -72,7 +72,7 @@ import { knownRepos } from '@xerilium/catalyst-queue/policy';
 import { createChat } from '../chat/chat';
 import { createChatRoutes } from '../chat/routes';
 import { realSdk } from '../chat/sdk';
-import { MOCK_PR_SESSION, mockSdk } from '../chat/mock';
+import { MOCK_LONG_SESSION, MOCK_PR_SESSION, mockSdk } from '../chat/mock';
 import { createSampler } from './sampler';
 import { ghFacts, readLists, type Proc } from './safety';
 import { createWorktrees, worktreeCapGB } from './worktree';
@@ -382,8 +382,8 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
   const gitOut = (cwd: string, args: string[]) => execTool('git', ['-C', cwd, ...args], { env: process.env, timeout: 20_000 }).then((r) => (r.code === 0 ? r.out.trim() : ''));
   const chat = createChat({
     sdk: mock ? mockSdk() : realSdk(),
-    // The mock shell gives every PR a session with a history, so its chat opens as a real one would. PR 1 is a cloud run (Offline) and PR 2 has no session (empty history), to see those states.
-    get driver() { return mock ? { ...driver.chat, lastSession: (k: string) => { const s = driver.chat.lastSession(k); if (/#1$/.test(k)) return { cloudOnly: true }; if (/#2$/.test(k)) return {}; mkdirSync(reactorPath('mock'), { recursive: true }); return { ...s, sessionId: MOCK_PR_SESSION, cwd: reactorPath('mock') }; } } as typeof driver.chat : driver.chat; },
+    // The mock shell gives every PR a session with a history, so its chat opens as a real one would. PR 1 is a cloud run (Offline) and PR 2 has no session (empty history), and PR 3 has 640 messages (paging), to see those states.
+    get driver() { return mock ? { ...driver.chat, lastSession: (k: string) => { const s = driver.chat.lastSession(k); if (/#1$/.test(k)) return { cloudOnly: true }; if (/#2$/.test(k)) return {}; if (/#3$/.test(k)) { mkdirSync(reactorPath('mock'), { recursive: true }); return { sessionId: MOCK_LONG_SESSION, cwd: reactorPath('mock') }; } mkdirSync(reactorPath('mock'), { recursive: true }); return { ...s, sessionId: MOCK_PR_SESSION, cwd: reactorPath('mock') }; } } as typeof driver.chat : driver.chat; },
     folder: {
       root: () => reactorPath('worktrees'),
       exists: (dir) => existsSync(dir),

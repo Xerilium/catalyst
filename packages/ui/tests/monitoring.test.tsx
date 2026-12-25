@@ -829,6 +829,8 @@ describe('Chat', () => {
     expect(screen.getByTestId('tori-panel')).toBeInTheDocument();
     await user.keyboard('{Escape}');
     expect(screen.queryByTestId('tori-panel')).toBeNull();
+    // @req FR:reactor/chat/a11y.focus
+    await waitFor(() => expect(document.activeElement).toBe(document.querySelector('[data-chat-toggle]')));
   });
   /** @req FR:reactor/chat/tori.dock */
   it('mounts Tori in the shell, outside the board, so Settings and Monitoring cannot hide her', async () => {

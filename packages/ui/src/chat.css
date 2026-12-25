@@ -375,3 +375,7 @@ html[data-tori-docked] .rx-main > .rx-work { margin-inline-start: min(440px, 92v
 .rx-chatmsg .rx-md del { color: var(--gen-color-text-secondary); }
 .rx-chatmsg .rx-md li.rx-task { list-style: none; margin-inline-start: -20px; }
 .rx-chatmsg .rx-md li.rx-task > input { margin-inline: 0 6px; vertical-align: -1px; }
+/* The feed anchors its older pages by hand, so the browser does not move it twice. @req FR:reactor/chat/read.history.anchor */
+.rx-chatlog { overflow-anchor: none; }
+/* A row outside the viewport skips its layout and paint, so a long history stays cheap to add to. @req FR:reactor/chat/read.perf */
+.rx-chatlog > .rx-chatmsg:not(:focus-within):not([data-streaming]) { content-visibility: auto; contain-intrinsic-size: auto 64px; }
