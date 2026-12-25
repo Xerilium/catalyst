@@ -272,3 +272,40 @@ describe('help asked by a PR agent', () => {
     expect(r.tori.status().findings.some((f) => f.kind === 'help')).toBe(false);
   });
 });
+
+// @req FR:reactor/tori/heal.digest
+// @req FR:reactor/tori/heal.issue
+describe('a self-run pass end to end', () => {
+  it('finds the stuck PR, asks the AI first, heals it, logs the cause in the catalog, and registers a fix candidate when it comes back three times', async () => {
+    const r = rig();
+    r.values['tori.issues.confirm'] = 'true';
+    const stuck = [{ key: 'o/r#3', state: 'waiting', why: 'parked: the same failure 2 times' }] as DetectInput['items'];
+    for (let round = 0; round < 3; round++) {
+      r.state.items = stuck;
+      r.answers([[{ tool: 'unpark', args: { key: 'o/r#3' } }]]);
+      await r.tori.tick();
+      // The AI acts before anyone is told: no notice, no issue.
+      expect(r.notices).toEqual([]);
+      r.state.items = [];
+      await r.tori.tick();
+      r.advance(61 * MIN);
+    }
+    expect(r.used).toEqual(['unpark:o/r#3', 'unpark:o/r#3', 'unpark:o/r#3']);
+    const catalog = r.tori.healing();
+    expect(catalog).toHaveLength(1);
+    expect(catalog[0]).toMatchObject({ cause: 'parked', outcome: 'healed', count: 3, remedy: ['unpark'] });
+    // A recurring cause becomes one registered fix candidate that waits for the owner, never filed on its own.
+    expect(r.tori.drafts()).toHaveLength(1);
+    expect(r.tori.drafts()[0]).toMatchObject({ cause: 'parked', status: 'draft' });
+    expect(r.issues).toEqual([]);
+    expect(r.notices).toEqual([]);
+  });
+  it('asks nothing and acts for nothing when fixing is off, whatever is stuck', async () => {
+    const r = rig({ fix: 'false' });
+    await r.tori.tick();
+    await r.tori.tick();
+    expect(r.asked).toEqual([]);
+    expect(r.used).toEqual([]);
+    expect(r.tori.status()).toMatchObject({ fixing: false });
+  });
+});
