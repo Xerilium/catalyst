@@ -80,7 +80,10 @@ describe('the review card', () => {
     expect(sec.querySelector('[role=progressbar], .fui-Spinner')).not.toBeNull();
     expect(screen.queryByTestId('focus-primary')).toBeNull();
     expect(screen.queryByTestId('focus-brief')).toBeNull();
-    expect(screen.getByTestId('focus-skip')).toBeInTheDocument();
+    // @req FR:reactor/focus/layout.actions.loading
+    expect(screen.queryByTestId('focus-skip')).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Actions' })).toBeNull();
+    expect(screen.getByTestId('focus-skel')).toBeInTheDocument();
     expect(card()).not.toHaveTextContent(/No recommendation/);
   });
   it('treats a PR with no brief and no old verdict as not reviewed yet', async () => {

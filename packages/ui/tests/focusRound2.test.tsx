@@ -68,24 +68,24 @@ describe('the command bar', () => {
 
 // @req FR:reactor/focus/view.header
 describe('the focus header', () => {
-  it('is the top bar, with the view, the count, the time, the shortcuts icon, and a close button', async () => {
+  it('is the top bar, with the view, the count, the time, and the shortcuts icon', async () => {
     const { user } = await go(three());
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/^Focus: /);
     expect(screen.getByTestId('focus-progress')).toHaveTextContent('1 of 3 questions');
     expect(screen.getByTestId('focus-time')).toHaveTextContent('~4 min left');
     const head = document.querySelector('.rx-head') as HTMLElement;
     expect(within(head).getByTestId('focus-help')).toHaveAccessibleName('Shortcuts');
-    expect(within(head).getByTestId('focus-exit')).toHaveAccessibleName('Exit Focus');
+    expect(within(head).queryByTestId('focus-exit')).toBeNull();
     // @req FR:reactor/focus/view.dim
     expect(document.querySelector('.rx-page')).toHaveAttribute('data-focusing');
     await user.click(screen.getByTestId('focus-help'));
     const sheet = screen.getByRole('dialog', { name: 'Focus shortcuts' });
     expect(within(sheet).queryByText('Start over')).toBeNull();
   });
-  // @req FR:reactor/focus/view.exit.red
-  it('turns the close button red on hover', () => {
+  // @req FR:reactor/focus/enter.button.leave.danger
+  it('draws Leave focus in the destructive red', () => {
     const css = readFileSync(resolve(process.cwd(), 'src/focus/focus.css'), 'utf8');
-    expect(css).toMatch(/\.rx-hclose:hover[^{]*\{[^}]*status-error-fg/);
+    expect(css).toMatch(/\.rx-cbleave[^{]*\{[^}]*status-error-fg/);
     expect(css).toMatch(/\[data-focusing\][^{]*\{[^}]*opacity/);
   });
   // @req FR:reactor/focus/view.commands.over
@@ -190,7 +190,10 @@ describe('the actions', () => {
     await go([withX(1, 'approval', { validActions: ['approve', 'done'] })]);
     expect(screen.getByTestId('focus-primary')).toHaveTextContent('Approve');
     expect(screen.queryByTestId('focus-alt-request-changes')).toBeNull();
-    expect(screen.getByTestId('focus-alt-done')).toBeInTheDocument();
+    // @req FR:reactor/focus/layout.actions.done
+    expect(screen.queryByTestId('focus-alt-done')).toBeNull();
+    await userEvent.setup().click(screen.getByTestId('focus-overflow'));
+    expect(await screen.findByTestId('focus-alt-done')).toBeInTheDocument();
   });
   // @req FR:reactor/focus/layout.actions.skip
   it('keeps Skip second in the row with or without alternatives', async () => {

@@ -101,11 +101,14 @@ describe('the action row of a question', () => {
     await user.click(within(row).getByRole('button', { name: 'Next' }));
     expect(within(sec.querySelector('.rx-iv-f') as HTMLElement).getByRole('button', { name: 'Back' })).toBeInTheDocument();
   });
-  it('puts Skip second after the primary button on a card with no question too', async () => {
+  it('puts Skip last of the buttons, before the overflow menu, on a card with no question too', async () => {
     await go([mk(1, 'approval', {}, { action: 'approve', minutes: 1 })]);
     const row = screen.getByRole('group', { name: 'Actions' });
     expect(row.children[0]).toBe(screen.getByTestId('focus-primary'));
-    expect(row.children[1]).toBe(screen.getByTestId('focus-skip'));
+    // @req FR:reactor/focus/layout.actions.skip
+    const skip = screen.getByTestId('focus-skip');
+    expect(skip.nextElementSibling).toBe(screen.getByTestId('focus-overflow').closest('button'));
+    expect(row.children[row.children.length - 2]).toBe(skip);
   });
 });
 

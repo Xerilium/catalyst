@@ -5,7 +5,7 @@
 .rx-page[data-focusing] .rx-rail, .rx-page[data-focusing] .rx-dock, .rx-page[data-focusing] .rx-hl .rx-nav, .rx-page[data-focusing] .rx-hr > :not(.rx-hfo) { opacity: .5; transition: opacity var(--gen-duration-quick, 120ms); }
 .rx-page[data-focusing] .rx-rail:hover, .rx-page[data-focusing] .rx-rail:focus-within, .rx-page[data-focusing] .rx-dock:hover, .rx-page[data-focusing] .rx-dock:focus-within { opacity: 1; }
 .rx-hfo { display: inline-flex; gap: var(--gen-space-xs); }
-.rx-hclose:hover:not(:disabled), .rx-hclose:focus-visible { color: var(--gen-color-status-error-fg); }
+.rx-cmdbar .rx-cbleave.fui-Button, .rx-cmdbar .rx-cbleave.fui-Button:hover { color: var(--gen-color-status-error-fg); }
 .rx-fcmds { display: inline-flex; align-items: center; gap: var(--gen-space-s); }
 .rx-fo-mode { background: transparent; color: var(--gen-color-text-primary); border: 1px solid var(--gen-color-surface-stroke); border-radius: var(--gen-radius-m); padding: 4px var(--gen-space-s); font-size: inherit; font-family: inherit; }
 .rx-fo-mode:disabled { opacity: .55; }
@@ -76,10 +76,6 @@
 .rx-fo-q .rx-iv-f > [data-testid=focus-overflow], .rx-fo-acts > [data-testid=focus-overflow], .rx-fo-q .rx-iv-f [data-testid=focus-overflow] { min-width: 40px; padding-inline: 0; }
 .rx-fo-q .rx-iv-back { margin-inline-start: auto; }
 .rx-fo-q > .rx-fo-acts { margin-block-start: 24px; }
-.rx-fo-sum kbd { margin-inline-start: 8px; opacity: 0; font-family: var(--gen-type-family); font-size: 11px; transition: opacity 120ms; }
-.rx-fo-card kbd { margin-inline-start: 8px; opacity: 0; font-family: var(--gen-type-family); font-size: 11px; transition: opacity 120ms; }
-.rx-fo-sum:hover kbd, .rx-fo-sum button:focus-visible kbd { opacity: .7; }
-.rx-fo-card:hover kbd, .rx-fo-card button:focus-visible kbd { opacity: .7; }
 /* The presence of the agent is one quiet row, never a fourth action. @req FR:reactor/focus/layout.agent */
 .rx-fo-agent { margin-inline-start: auto; min-width: 0; font-size: 13px; line-height: 20px; font-weight: 500; color: var(--gen-color-text-secondary); }
 .rx-fo-agent .rx-talk { display: inline-flex; align-items: center; gap: 8px; }
@@ -131,3 +127,6 @@ a.rx-fo-ref:hover { color: var(--gen-color-text-primary); text-decoration: under
 .rx-fo-modew[data-disabled] { opacity: .6; }
 .rx-pf-kpi { margin: 0 0 12px; color: var(--gen-color-text-secondary); font-size: 13px; line-height: 20px; }
 .rx-pf-opts { display: flex; flex-direction: column; gap: 8px; }
+.rx-fo-skel { display: flex; gap: 8px; margin: 24px 0 0; }
+.rx-fo-skel > span { height: 40px; width: 120px; border-radius: 10px; background: var(--gen-color-surface-raised); }
+.rx-fo-skel > span:last-child { width: 72px; }

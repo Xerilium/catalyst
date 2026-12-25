@@ -45,7 +45,8 @@ describe('the card ref and title', () => {
     expect(ref).toHaveTextContent('app 1');
     expect(ref.textContent).not.toContain('#');
     await user.click(ref);
-    expect(open).toHaveBeenCalledWith('https://github.com/acme/app/pull/1', expect.anything());
+    // @req FR:reactor/focus/layout.ref.pane
+    expect(open).toHaveBeenCalledWith('https://github.com/acme/app/pull/1');
   });
   // @req FR:reactor/focus/layout.ref.gap
   it('keeps equal space above and below the title', async () => {
@@ -154,5 +155,15 @@ describe('the questions before Focus', () => {
     expect(within(dlg).getByTestId('pre-start')).toHaveTextContent('Start focus (1)');
     await user.click(within(dlg).getByRole('checkbox', { name: 'Include all repo PRs' }));
     expect(within(dlg).getByTestId('pre-start')).toHaveTextContent('Start focus (3)');
+  });
+});
+
+describe('a draft PR', () => {
+  // @req FR:reactor/focus/card.primary.draft
+  it('takes Autopilot as the primary button, with Take out of draft in the overflow menu', async () => {
+    const user = await go([mk(1, 'autopilot', { draft: true, brief: 'Fine.', verdict: 'discuss' }, { action: 'autopilot', minutes: 1, labelActions: ['autopilot', 'ready'] as never })]);
+    expect(screen.getByTestId('focus-primary')).toHaveTextContent('Autopilot');
+    await user.click(screen.getByTestId('focus-overflow'));
+    expect(await screen.findByTestId('focus-alt-ready')).toHaveTextContent('Take out of draft');
   });
 });

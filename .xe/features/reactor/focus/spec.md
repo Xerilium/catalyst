@@ -39,6 +39,7 @@ Project Maintainer needs to start a walkthrough in one step from anywhere on the
   - **FR:enter.button.count** (P1): The count MUST sit inside the label, not in a separate chip
   - **FR:enter.button.leave** (P1): The button MUST read `Leave focus` with a close icon while Focus is on
   - **FR:enter.button.leave.plain** (P1): `Leave focus` MUST be one command with the same shape as the other commands, and not part of a split button
+  - **FR:enter.button.leave.danger** (P1): `Leave focus` MUST use the destructive red color
   - **FR:enter.button.hidden** (P2): Page MUST disable the button and say `Nothing waits on you` in its tooltip while the queue is empty
 - **FR:pre** (P1): Page MUST ask the owner what to include before Focus starts, when the view offers a choice
   - **FR:pre.kpis** (P1): The dialog MUST show one line with the PR count, the files changed, and the lines changed of the chosen set
@@ -150,10 +151,9 @@ Project Maintainer needs a quiet card with one clear question or action, so that
   - **FR:view.header.one** (P1): The top bar MUST show `1 question` when one card remains, and never `1 of 1`
   - **FR:view.header.time** (P1): The top bar MUST show `~n min left` where the updated time shows on the board
   - **FR:view.header.sum** (P0): The minutes left MUST equal the sum of the minutes of the current card and the cards after it
-- **FR:view.exit** (P0): The top bar MUST show a close button at its far right, above the card
-  - **FR:view.exit.red** (P2): The close button MUST turn red on hover
+- **FR:view.exit** (P0): The top bar MUST NOT show a close button, because `Leave focus` and `Esc` leave Focus
 - **FR:view.keys** (P1): The top bar MUST show a shortcuts icon that opens a dialog with the key map
-  - **FR:view.keys.hint** (P2): Page MUST show the key of a button on hover and keyboard focus only
+  - **FR:view.keys.hint** (P2): Page MUST show the key of a button in its tooltip only, and not on the button
 - **FR:view.dim** (P1): Page MUST dim the navigation, the top bar, and the browser pane while Focus is on, and keep them usable
 - **FR:view.margin** (P2): Page MUST keep a top margin above the card
 - **FR:view.commands** (P1): The command bar MUST hold the commands of Focus while Focus is on, and not the board commands
@@ -174,6 +174,7 @@ Project Maintainer needs the card in a fixed order, so that the eye lands on the
 - **FR:layout.title** (P0): Card MUST show the title as the largest text of the card, in a heading
 - **FR:layout.ref** (P1): Card MUST show the repo and the number before the title as a link to the PR that looks plain until hover
   - **FR:layout.ref.plain** (P2): The number MUST NOT start with `#`
+  - **FR:layout.ref.pane** (P1): The link MUST open the PR in the browser pane of the app, and not in the external browser
   - **FR:layout.ref.gap** (P2): The space above the title MUST equal the space below it
 - **FR:layout.context** (P1): Card MUST show the context of the PR as subdued text under the title, with no icon and no emoji
   - **FR:layout.context.tier** (P1): Card MUST NOT use the word `tier`
@@ -188,7 +189,9 @@ Project Maintainer needs the card in a fixed order, so that the eye lands on the
 - **FR:layout.actions** (P0): Card MUST show at most one primary button, two secondary buttons, and an overflow menu
   - **FR:layout.actions.valid** (P0): Card MUST offer only the actions that are valid for the PR
   - **FR:layout.actions.question** (P1): Card MUST take the options of a targeted question from the question, and not from the PR actions
-  - **FR:layout.actions.skip** (P0): `Skip` MUST be a secondary button that always sits in the same place
+  - **FR:layout.actions.skip** (P0): `Skip` MUST be the last secondary button, and always sit in the same place
+  - **FR:layout.actions.done** (P1): `Done` MUST sit in the overflow menu, and not beside the primary button
+  - **FR:layout.actions.loading** (P0): Card MUST show no action button and a quiet skeleton while the review is not ready
   - **FR:layout.actions.snooze** (P1): `Snooze` MUST always be valid, with the snooze choices of the board
 - **FR:layout.agent** (P2): Card MUST show the presence of the agent, and its chat, inline in the card
 - **FR:layout.skip.end** (P0): `Skip` on the last card MUST show the summary, and not restart the walkthrough
@@ -226,6 +229,7 @@ Project Maintainer needs the card to say what the PR is, why it is theirs, and w
   - **FR:card.primary.one** (P0): Card MUST show no other primary button
   - **FR:card.primary.map** (P1): The recommended action MUST follow the action of the row, as the table of the data model maps
   - **FR:card.primary.confirm** (P1): A card MUST NOT ask for a confirm dialog
+  - **FR:card.primary.draft** (P1): The primary button of a draft PR MUST be `Autopilot` where the host offers it, and `Take out of draft` MUST sit in the overflow menu
     > - @req FR:reactor/board-page/act.now.approve
 - **FR:card.alternatives** (P1): Card MUST show 1 to 3 alternative actions as secondary buttons, each with its key
   > - @req FR:reactor/actions/set.kinds

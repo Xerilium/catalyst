@@ -143,7 +143,6 @@ export function TopBar(p: Props) {
           {p.focusBar && (
             <span className="rx-hfo">
               <Button appearance="subtle" className="rx-hb rx-hi" data-testid="focus-help" icon={<Keyboard24Regular />} aria-label={S.focusHelp} title={S.focusHelp} aria-keyshortcuts="?" onClick={p.focusBar.keys} />
-              <Button appearance="subtle" className="rx-hb rx-hi rx-hclose" data-testid="focus-exit" icon={<Dismiss24Regular />} aria-label={S.focusExit} title={S.focusExit} aria-keyshortcuts="Escape" onClick={p.focusBar.exit} />
             </span>
           )}
           {p.pane && !p.back && !p.pane.on && <Button appearance="subtle" className="rx-hb rx-hi" icon={<PanelRight24Regular />} aria-label={S.togglePane} aria-pressed={p.pane.on} title={S.togglePane} onClick={p.pane.toggle} />}

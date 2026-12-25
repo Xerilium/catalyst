@@ -81,7 +81,7 @@ describe('the Focus header icons', () => {
   // @req FR:reactor/focus/a11y.labels
   it('have a name and a tooltip each', async () => {
     await go([appr(1)]);
-    for (const id of ['focus-help', 'focus-exit']) {
+    for (const id of ['focus-help']) {
       const b = screen.getByTestId(id);
       expect(b.getAttribute('aria-label')).toBeTruthy();
       expect(b.getAttribute('title')).toBe(b.getAttribute('aria-label'));

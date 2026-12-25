@@ -76,14 +76,16 @@ describe('the pane', () => {
 
 // @req FR:reactor/focus/view.exit
 describe('the calm card', () => {
-  it('has a clear Exit Focus button, and shows the progress in the header', async () => {
+  it('has a Leave focus command, no close button, and shows the progress in the header', async () => {
     const { user } = await go();
     await user.keyboard('f');
-    expect(screen.getByRole('button', { name: 'Exit Focus' })).toHaveAttribute('data-testid', 'focus-exit');
+    // @req FR:reactor/focus/view.exit
+    expect(screen.queryByRole('button', { name: 'Exit Focus' })).toBeNull();
+    expect(document.querySelector('.rx-head [data-testid=focus-exit]')).toBeNull();
     // @req FR:reactor/focus/view.header
     expect(screen.getByTestId('focus-progress')).toHaveTextContent('1 of 3 questions');
     expect(screen.getByTestId('focus-time')).toHaveTextContent('~6 min left');
-    await user.click(screen.getByTestId('focus-exit'));
+    await user.click(screen.getByTestId('focus-leave'));
     expect(screen.queryByRole('region', { name: 'Focus' })).toBeNull();
     expect(screen.getByTestId('focus-start')).toHaveTextContent('Focus (3)');
   });
@@ -126,11 +128,12 @@ describe('the calm card', () => {
     expect(await screen.findByTestId('focus-snooze')).toHaveTextContent('Snooze until Monday');
   });
   // @req FR:reactor/focus/view.keys
-  it('hides the key hints until hover, and opens the cheat sheet on ?', async () => {
+  it('shows keys in tooltips only, and opens the cheat sheet on ?', async () => {
     const { user } = await go();
     await user.keyboard('f');
-    expect(css).toMatch(/\.rx-fo-card kbd \{[^}]*opacity: 0/);
-    expect(css).toMatch(/\.rx-fo-card (button|\[data-hint\])?:?(hover|focus-visible)[^{]*kbd[^{]*\{[^}]*opacity: \.?\d/);
+    // @req FR:reactor/focus/view.keys.hint
+    expect(screen.getByTestId('focus-primary').querySelector('kbd')).toBeNull();
+    expect(screen.getByTestId('focus-skip')).toHaveAttribute('title', 'Skip (s)');
     await user.keyboard('?');
     const sheet = screen.getByRole('dialog', { name: 'Focus shortcuts' });
     expect(within(sheet).getByText('Skip')).toBeInTheDocument();
@@ -146,7 +149,7 @@ describe('agent ready', () => {
   it('gives each control a stable name, role, and test id', async () => {
     const { user } = await go();
     await user.keyboard('f');
-    for (const id of ['focus-view', 'focus-exit', 'focus-progress', 'focus-scope', 'focus-card', 'focus-title', 'focus-why', 'focus-primary', 'focus-skip', 'focus-overflow']) expect(screen.getByTestId(id), id).toBeInTheDocument();
+    for (const id of ['focus-view', 'focus-progress', 'focus-scope', 'focus-card', 'focus-title', 'focus-why', 'focus-primary', 'focus-skip', 'focus-overflow']) expect(screen.getByTestId(id), id).toBeInTheDocument();
     for (const el of document.querySelectorAll('[data-testid^="focus-"]')) {
       if (el.tagName === 'BUTTON') expect(el, el.getAttribute('data-testid') ?? '').toHaveAccessibleName();
     }

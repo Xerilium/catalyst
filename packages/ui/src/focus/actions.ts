@@ -42,14 +42,16 @@ export function cardActions(r: QueueRow, hasQuestion: boolean): { primary: CardA
     : verdict === 'request-changes' && applies('request-changes') ? A('request-changes', 'Request changes')
     : verdict === 'discuss' ? { id: 'review', label: 'Open the PR', run: 'review' }
     : undefined;
-  const primary: CardAction = fix ?? byVerdict ?? (
+  // A draft PR takes Autopilot first, where the host offers it. @req FR:reactor/focus/card.primary.draft
+  const draftPilot: CardAction | undefined = draft && !hasQuestion && !fix && (valid ? valid.includes('autopilot') : true) && !(r.detail?.applied ?? []).includes('autopilot' as never) ? A('autopilot', 'Autopilot') : undefined;
+  const primary: CardAction = fix ?? draftPilot ?? byVerdict ?? (
     hasQuestion || r.action === 'decide' ? ANSWER
     : r.action === 'approve' || r.action === 'publish' ? (applies('approve') ? A('approve', 'Approve') : REVIEW)
     : r.action === 'validate' ? A('done', 'Mark live test done')
     : r.action === 'autopilot' ? (draft ? A('ready', 'Take out of draft') : A('autopilot', 'Autopilot'))
     : REVIEW);
   const pool: CardAction[] = [A('approve', 'Approve'), A('request-changes', 'Request changes'), A('autopilot', 'Autopilot'), A('ready', 'Take out of draft'), A('hand-off', 'Assign or hand off'), A('done', 'Done')]
-    .filter((a) => a.id !== primary.id && a.kind !== primary.then && applies(a.kind!) && (a.kind !== 'ready' || draft) && (a.kind !== 'autopilot' || !draft));
+    .filter((a) => a.id !== primary.id && a.kind !== primary.then && applies(a.kind!) && (a.kind !== 'ready' || draft) && true);
   return { primary, alternatives: pool.slice(0, 3) };
 }
 

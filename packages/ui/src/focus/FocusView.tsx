@@ -10,7 +10,7 @@ import { Button, Spinner, Dialog, DialogActions, DialogBody, DialogContent, Dial
 import type { QueueHost } from '../host';
 import { Callout } from '../callout';
 import { DecisionInterview, type InterviewItem } from '../interview';
-import type { Open } from '../links';
+import { linkOpen, type Open } from '../links';
 import { repoName } from '../board';
 import { S, groupTitle, t } from '../strings';
 import type { FocusChrome } from './chrome';
@@ -311,7 +311,8 @@ export function FocusView({ rows, now, scope, item, open, act, onShow, onExit, o
 
   const g = row ? (row.detail?.pinned && row.detail.pinnedFrom ? row.detail.pinnedFrom : row.group) : undefined;
   const groupName = g ? plain(groupTitle(g)) : '';
-  const hint = (k: string) => <kbd aria-hidden>{k}</kbd>;
+  /** The keys show in tooltips only, never on a button. @req FR:reactor/focus/view.keys.hint */
+  const hint = (_k: string) => null;
   const choice = mode === 'box' ? `box${boxMinutes}` : mode;
   const pick = (v: string) => { const m = v === 'all' ? 'all' : v === 'quick' ? 'quick' : 'box'; setMode(m); setBox(m === 'box' ? Number(v.slice(3)) : undefined); rebuild({ ...opts, mode: m, ...(m === 'box' ? { boxMinutes: Number(v.slice(3)) } : {}) }); setCur(0); };
 
@@ -354,10 +355,10 @@ export function FocusView({ rows, now, scope, item, open, act, onShow, onExit, o
   const concerns = (row?.detail?.concerns ?? []).map(plain).filter(Boolean);
   const concernsMore = Math.max(0, (row?.detail?.concernsTotal ?? concerns.length) - 3);
   const sz = row?.detail?.size;
-  const secondary = preparing ? undefined : alternatives[0];
-  const overflow = [...alternatives.slice(1)];
+  const secondary = preparing ? undefined : alternatives.find((a) => a.id !== 'done' && a.id !== 'ready');
+  const overflow = alternatives.filter((a) => a !== secondary);
 
-  const skipBtn = <Button appearance="secondary" size="small" className="rx-fo-skip" data-testid="focus-skip" aria-keyshortcuts="s" onClick={skip}>{S.focusSkip}{hint('s')}</Button>;
+  const skipBtn = <Button appearance="secondary" size="small" className="rx-fo-skip" data-testid="focus-skip" aria-keyshortcuts="s" title={`${S.focusSkip} (s)`} onClick={skip}>{S.focusSkip}</Button>;
   const overflowMenu = (
     <Menu>
               <MenuTrigger disableButtonEnhancement><Button appearance="subtle" data-testid="focus-overflow" icon={<MoreHorizontal16Regular />} aria-label={S.focusMoreActions} title={S.focusMoreActions} /></MenuTrigger>
@@ -470,7 +471,7 @@ export function FocusView({ rows, now, scope, item, open, act, onShow, onExit, o
       {row && (
         <article className="rx-fo-card" aria-label={plain(row.detail?.subject ?? row.title)} data-testid="focus-card" data-pr={key}>
           <div className="rx-fo-refline">
-            <a className="rx-fo-ref" data-testid="focus-ref" href={row.url} onClick={(e) => { e.preventDefault(); open(row.url, { external: true }); }}>{repoName(row.repo)} {row.number}</a>
+            <a className="rx-fo-ref" data-testid="focus-ref" href={row.url} {...linkOpen(row.url, open)}>{repoName(row.repo)} {row.number}</a>
             <Labels labels={extra.labels} />
             {row.detail?.milestone && <span className="rx-fo-ms" data-testid="focus-milestone"><SignpostIcon />{plain(row.detail.milestone.name)}</span>}
             {renderAgent && <div className="rx-fo-agent" data-testid="focus-agent">{renderAgent(row)}</div>}
@@ -499,12 +500,12 @@ export function FocusView({ rows, now, scope, item, open, act, onShow, onExit, o
                     <ul className="rx-fo-concerns" data-testid="focus-concerns" aria-label={S.focusConcerns}>{concerns.slice(0, 3).map((c) => <li key={c}>{c}</li>)}</ul>
                   )}
                   {!preparing && concernsMore > 0 && <p className="rx-fo-cmore" data-testid="focus-concerns-more">{t('focusConcernsMore', { n: concernsMore })}</p>}
-                  <div className="rx-fo-acts" role="group" aria-label={S.focusActions}>
-                    {primary && !preparing && <Button appearance="primary" size="large" data-primary data-testid="focus-primary" aria-keyshortcuts="Enter" onClick={() => run(primary)}>{primary.label}{hint('Enter')}</Button>}
+                  {preparing ? <div className="rx-fo-skel" aria-hidden data-testid="focus-skel"><span /><span /></div> : <div className="rx-fo-acts" role="group" aria-label={S.focusActions}>
+                    {primary && <Button appearance="primary" size="large" data-primary data-testid="focus-primary" aria-keyshortcuts="Enter" title={`${primary.label} (Enter)`} onClick={() => run(primary)}>{primary.label}</Button>}
+                    {secondary && <Button appearance="secondary" size="small" data-testid={`focus-alt-${secondary.id}`} aria-keyshortcuts="2" title={`${secondary.label} (2)`} onClick={() => run(secondary)}>{secondary.label}</Button>}
                     {skipBtn}
-                    {secondary && <Button appearance="secondary" size="small" data-testid={`focus-alt-${secondary.id}`} aria-keyshortcuts="2" onClick={() => run(secondary)}>{secondary.label}{hint('2')}</Button>}
                     {overflowMenu}
-                  </div>
+                  </div>}
                 </>
             )}
           </section>
