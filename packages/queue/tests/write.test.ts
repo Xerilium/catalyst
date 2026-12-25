@@ -292,6 +292,14 @@ describe('marked comment', () => {
     expect(none.calls.at(-1)).toMatchObject({ method: 'POST', url: 'https://api.github.com/repos/o/r/issues/5/comments' });
     expect(audit).toEqual([{ repo: 'o/r', number: 5, step: 'edit context comment' }, { repo: 'o/r', number: 5, step: 'add context comment' }]);
   });
+  // @req FR:reactor/sweep-driver/context.write.same
+  it('writes nothing when the marked comment already holds the same body', async () => {
+    const audit: unknown[] = [];
+    const one = fake({ [LIST(1)]: { json: [{ id: 7, body: `${M}\nsame` }] } });
+    await new GitHubWriter('t', one.f, { audit: (e) => audit.push(e) }).putComment('o/r', 5, M, `${M}\nsame`);
+    expect(one.calls.some((c) => c.method !== 'GET')).toBe(false);
+    expect(audit).toEqual([]);
+  });
   // @req FR:reactor/sweep-driver/context.comment
   it('refuses a body without the marker', async () => {
     const { f, calls } = fake({});

@@ -447,6 +447,7 @@ Project Maintainer needs each run of a PR to start from what the last run learne
   - **FR:review.verdict.parse** (P1): Host MUST read the last such line of the report of a finished review run; `changes` and `request changes` mean `request-changes`, any other text is `unknown`, and a report with no line has no verdict
   - **FR:review.verdict.store** (P1): Host MUST keep the verdict with the head commit the board showed when the run ended, in `~/.xe/reactor/verdicts.json` for at most 500 PRs, give it to the board as a report, read the board again, and write `driver.verdict` to the log; a new head commit drops the verdict
   - **FR:context.write** (P1): Host MUST write the comment itself from the agent's final report after each run
+  - **FR:context.write.same** (P2): Host MUST NOT write the context comment when it already holds the same body
   - **FR:context.cache** (P2): Host MUST keep a cache of the comment at `~/.xe/reactor/context/{owner}/{repo}/{n}.md`, and read the comment when the cache is missing
 - **FR:context.prompt** (P1): Host MUST load the context into the prompt of every run, local or cloud
 - **FR:context.resume** (P2): Host MAY start a local run with `claude --resume {session id}`, from the id in the `stream-json` output of the last run

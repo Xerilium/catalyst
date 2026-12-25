@@ -392,6 +392,8 @@ export class GitHubWriter {
     if (!body.includes(marker)) throw new WriteError(400, 'The comment has no marker.');
     const found = await this.findComment(repo, n, marker);
     if (found) {
+      // The same body is no write. @req FR:reactor/sweep-driver/context.write.same
+      if (found.body === body) return;
       await this.call('PATCH', `/repos/${repo}/issues/comments/${found.id}`, { body });
       this.opts.audit?.({ repo, number: n, step: 'edit context comment' });
     } else {
