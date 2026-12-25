@@ -1212,6 +1212,11 @@ describe('a command that Reactor sent', () => {
     await user.click(within(feed).getByRole('button', { name: /Show/ }));
     expect(within(feed).getByText(/Do the sweep/)).toBeInTheDocument();
   });
+  it('shows the command line in its block even when the skill prompt was not saved', async () => {
+    rig(base({ messages: [{ id: 'c', role: 'owner', from: 'reactor', text: '/catalyst:fix-pr', command: { name: '/catalyst:fix-pr', args: 'Update the PR.' } }] }));
+    const feed = await feedOf();
+    expect(within(feed).getByText('/catalyst:fix-pr Update the PR.')).toBeInTheDocument();
+  });
 });
 
 // @req FR:reactor/chat/read.history
@@ -1259,5 +1264,19 @@ describe('the composer focus', () => {
   it('has one ring on the frame and none on the box inside', () => {
     expect(css).toMatch(/\.rx-composer \.rx-composerbox:focus-visible \{ outline: none/);
     expect(css).toMatch(/\.rx-composer:focus-within \{[^}]*box-shadow/);
+  });
+});
+
+// @req FR:reactor/chat/read.steps.group
+describe('a long group label', () => {
+  it('shrinks with an ellipsis so the chevron stays in view', () => {
+    expect(css).toMatch(/\.rx-stepgroup \.rx-stepverb \{[^}]*min-width: 0[^}]*text-overflow: ellipsis/);
+  });
+});
+
+// @req FR:reactor/chat/read.steps.group
+describe('a message in the feed', () => {
+  it('does not shrink, so an open step group never draws over the next message', () => {
+    expect(css).toMatch(/\.rx-chatmsg \{ flex-shrink: 0; \}/);
   });
 });

@@ -290,8 +290,12 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const [toriDock, setToriDock] = useState(() => { try { return localStorage.getItem('rx-tori-dock') === '1'; } catch { return false; } });
   const flipDock = () => setToriDock((d) => { try { localStorage.setItem('rx-tori-dock', d ? '0' : '1'); } catch { /* no storage */ } return !d; });
   const [agentId, setAgentId] = useState<string | null>(null);
-  const toggleTori = () => { setToriDraft(undefined); setAgentId(null); setToriOpen((o) => !o); };
-  const openAgent = (id: string) => { setToriDraft(undefined); setAgentId(id); setToriOpen(true); };
+  // A web shell has no pane, so `?chat=owner/repo#n` opens the PR chat in the panel. @req FR:reactor/chat/tab.web
+  const [prKey] = useState<string | null>(() => { try { return new URLSearchParams(location.search).get('chat'); } catch { return null; } });
+  const [prOpen, setPrOpen] = useState(prKey !== null && /^.+#\d+$/.test(prKey));
+  useEffect(() => { if (prOpen && host.chat) setToriOpen(true); }, [prOpen, host.chat]);
+  const toggleTori = () => { setToriDraft(undefined); setAgentId(null); setPrOpen(false); setToriOpen((o) => !o); };
+  const openAgent = (id: string) => { setToriDraft(undefined); setPrOpen(false); setAgentId(id); setToriOpen(true); };
   const unread = useChatUnread(host.chat);
   const agentsList = useAgents(host.chat);
   // Reading her chat clears her unread messages. @req FR:reactor/releases/attention.badge
@@ -875,7 +879,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       {hostUi.dialog}
       {/* The panel mounts in the shell, not in the board, so it opens above Settings and Monitoring while the board is hidden. @req FR:reactor/chat/tori.dock */}
       {toriOpen && host.chat && inShell(
-        <aside className="rx-tori" data-testid="tori-panel" data-docked={toriDock || undefined}><ChatPanel key={agentId ?? 'tori'} dock={{ docked: toriDock, flip: flipDock }} {...sessionsProp} host={host.chat} target={agentId ? { kind: 'agent', id: agentId } : { kind: 'reactor' }} title={agentId ? S.chatKindAgent : S.chatTori} open={open} onClose={() => { setToriOpen(false); setToriDraft(undefined); setAgentId(null); unread.refresh(); }} {...(toriDraft ? { draft: toriDraft } : {})} {...(openMonitoring ? { onMonitoring: () => { setToriOpen(false); openMonitoring(); } } : {})} /></aside>
+        <aside className="rx-tori" data-testid="tori-panel" data-docked={toriDock || undefined}><ChatPanel key={prOpen ? prKey : agentId ?? 'tori'} dock={{ docked: toriDock, flip: flipDock }} {...sessionsProp} host={host.chat} target={prOpen && prKey && !agentId ? { kind: 'pr', repo: prKey.split('#')[0]!, prNumber: Number(prKey.split('#')[1]) } : agentId ? { kind: 'agent', id: agentId } : { kind: 'reactor' }} title={prOpen && prKey && !agentId ? prKey : agentId ? S.chatKindAgent : S.chatTori} open={open} onClose={() => { setToriOpen(false); setToriDraft(undefined); setAgentId(null); setPrOpen(false); unread.refresh(); }} {...(toriDraft ? { draft: toriDraft } : {})} {...(openMonitoring ? { onMonitoring: () => { setToriOpen(false); openMonitoring(); } } : {})} /></aside>
       )}
       {handOff && host.collaborators && (
         <HandOffDialog title={refOf(handOff)} load={() => host.collaborators!(handOff.repo)} onCancel={() => setHandOff(null)}

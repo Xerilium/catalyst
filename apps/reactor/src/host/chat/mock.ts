@@ -56,6 +56,34 @@ export function mockSdk(): AgentSdk {
       }
       return { [Symbol.asyncIterator]: () => run(), interrupt: async () => undefined, supportedCommands: async () => [{ name: 'review' }, { name: 'sweep' }] };
     },
-    transcript: async () => [],
+    transcript: async (id) => (id === MOCK_PR_SESSION ? mockHistory() : []),
   };
+}
+
+/** The session every PR has in the mock shell, so a PR chat opens with a realistic history. */
+export const MOCK_PR_SESSION = 'mock-pr-session';
+
+/** A transcript over three days: the owner, a Reactor command, tool groups, a table, code, a long thread. */
+function mockHistory(): SdkMessage[] {
+  const day = 86_400_000;
+  const at = (d: number, min: number) => new Date(Date.now() - d * day + min * 60_000).toISOString();
+  const out: SdkMessage[] = [];
+  let n = 0;
+  const say = (role: 'user' | 'assistant', text: string, ts: string) => out.push({ type: role, uuid: `h${n++}`, session_id: MOCK_PR_SESSION, timestamp: ts, message: { content: role === 'user' ? text : [{ type: 'text', text }] } } as SdkMessage);
+  const step = (tool: string, input: Record<string, unknown>, result: string, ts: string) => {
+    const id = `ht${n++}`;
+    out.push({ type: 'assistant', uuid: `h${n++}`, session_id: MOCK_PR_SESSION, timestamp: ts, message: { content: [{ type: 'tool_use', id, name: tool, input }] } } as SdkMessage);
+    out.push({ type: 'user', uuid: `h${n++}`, session_id: MOCK_PR_SESSION, timestamp: ts, message: { content: [{ type: 'tool_result', tool_use_id: id, content: result }] } } as SdkMessage);
+  };
+  say('user', 'Why does the build fail on the cold cache?', at(3, 0));
+  step('Read', { file_path: 'src/cache.ts' }, 'cache.ts: 88 lines', at(3, 1));
+  step('Grep', { pattern: 'warm', path: 'src' }, '3 matches', at(3, 1));
+  say('assistant', 'The check reads the value before the cache fills. I will fix the order and push.', at(3, 3));
+  say('user', '<command-name>/catalyst:fix-pr</command-name>\nUpdate the PR from the review comments.\nRun the tests before you push.\nNever merge.', at(1, 0));
+  for (const f of ['ci.log', 'FocusView.tsx', 'paneDock.tsx']) step('Read', { file_path: `src/${f}` }, `${f}: 120 lines`, at(1, 2));
+  step('Bash', { command: 'pnpm test' }, '1 failed, 214 passed', at(1, 4));
+  step('SendMessage', { to: 'Lead', message: 'Tests pass on my side.' }, 'sent', at(1, 5));
+  say('assistant', `## What changed\n\nI read the cache first, then checked.\n\n| File | Change | Lines |\n| --- | --- | --- |\n| src/cache.ts | read before check | 12 |\n| tests/cache.test.ts | cold start case | 30 |\n\n\`\`\`ts\n${CODE}\n\`\`\``, at(1, 8));
+  say('assistant', LONG, at(0.02, 0));
+  return out;
 }

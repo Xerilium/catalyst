@@ -798,6 +798,18 @@ describe('Chat', () => {
     await waitFor(() => expect(screen.getByTestId('chat-unread')).toHaveAttribute('data-level', 'fyi'));
     expect(screen.getByTestId('chat-unread')).toHaveTextContent('2');
   });
+  /** @req FR:reactor/chat/tab.web */
+  it('opens the PR chat in the panel from the chat address, where a web shell has no pane', async () => {
+    const chat = { open: vi.fn(async () => ({ chatId: 'c1', kind: 'pr', title: 'acme/app #1', repo: 'acme/app', state: 'idle', messages: [], queued: [], plan: false, commands: [], spawned: [], canDesktop: false, presence: 'available' })), openReactor: vi.fn(), attach: vi.fn(), desktop: vi.fn(), send: vi.fn(), interrupt: vi.fn(), settings: vi.fn(), close: vi.fn(async () => undefined), reset: vi.fn(async () => undefined), stream: vi.fn(() => () => undefined), presence: vi.fn() };
+    const d = drive(view(), []);
+    history.replaceState(null, '', '/?chat=acme%2Fapp%231#/');
+    const r = rig([mk(1, 'review')], {}, {}, { ...d.host, chat, setAction: vi.fn(async () => undefined) } as never);
+    render(<QueuePage host={r.h} now={() => NOW} />);
+    await ready();
+    await waitFor(() => expect(chat.open).toHaveBeenCalled());
+    expect(await screen.findByTestId('tori-panel')).toBeInTheDocument();
+    history.replaceState(null, '', '/#/');
+  });
   /** @req FR:reactor/chat/composer.slash.keys */
   it('closes the command list on Esc and keeps Tori open', async () => {
     const user = userEvent.setup();

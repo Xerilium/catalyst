@@ -406,7 +406,7 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
       const folded = !!m.command && !!prompt;
       const long = folded || lineCount(prompt) > CARD;
       const line = m.command ? `${cmd}${args ? ` ${args}` : ''}` : '';
-      const txt = folded ? (open_ ? `${line}\n\n${prompt}` : line) : long && !open_ ? prompt.split('\n').slice(0, CARD).join('\n') : prompt;
+      const txt = m.command ? (folded && open_ ? `${line}\n\n${prompt}` : line) : long && !open_ ? prompt.split('\n').slice(0, CARD).join('\n') : prompt;
       return (
         <>
           {/* The name sits above the card, like the name of any other sender. @req FR:reactor/chat/read.who */}

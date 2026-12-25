@@ -8,7 +8,7 @@ import { mockSessionTools } from '../agents-mock';
 import { repoOfClone } from '../agents-repo';
 import { claudeComplete } from '../tori/complete';
 import { setStateLog } from '../atomic';
-import { copyFileSync, existsSync, readFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { approxMB, createMemory, type AppMetric } from './memory';
 import { readFootprint } from './footprint';
 import type { CacheStat, Run } from './types';
@@ -72,7 +72,7 @@ import { knownRepos } from '@xerilium/catalyst-queue/policy';
 import { createChat } from '../chat/chat';
 import { createChatRoutes } from '../chat/routes';
 import { realSdk } from '../chat/sdk';
-import { mockSdk } from '../chat/mock';
+import { MOCK_PR_SESSION, mockSdk } from '../chat/mock';
 import { createSampler } from './sampler';
 import { ghFacts, readLists, type Proc } from './safety';
 import { createWorktrees, worktreeCapGB } from './worktree';
@@ -370,7 +370,8 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
   const gitOut = (cwd: string, args: string[]) => execTool('git', ['-C', cwd, ...args], { env: process.env, timeout: 20_000 }).then((r) => (r.code === 0 ? r.out.trim() : ''));
   const chat = createChat({
     sdk: mock ? mockSdk() : realSdk(),
-    get driver() { return driver.chat; },
+    // The mock shell gives every PR a session with a history, so its chat opens as a real one would.
+    get driver() { return mock ? { ...driver.chat, lastSession: (k: string) => { const s = driver.chat.lastSession(k); if (s.sessionId) return s; mkdirSync(reactorPath('mock'), { recursive: true }); return { ...s, sessionId: MOCK_PR_SESSION, cwd: reactorPath('mock') }; } } as typeof driver.chat : driver.chat; },
     folder: {
       root: () => reactorPath('worktrees'),
       exists: (dir) => existsSync(dir),

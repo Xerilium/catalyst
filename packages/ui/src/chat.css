@@ -363,3 +363,7 @@ html[data-tori-docked] .rx-main > .rx-work { margin-inline-start: min(440px, 92v
 .rx-askq { margin-block-end: 6px; }
 /* The composer shows one focus ring, on its frame, not a second one on the box inside. @req FR:reactor/chat/composer.focus */
 .rx-composer .rx-composerbox:focus-visible { outline: none; box-shadow: none; }
+/* A long group label shrinks with an ellipsis, so its chevron stays in view. @req FR:reactor/chat/read.steps.group */
+.rx-stepgroup .rx-stepverb { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A message never shrinks below its content: a step group has a min-height, so in the column of the feed it would shrink to it and an open group would draw over the next message. @req FR:reactor/chat/read.steps.group */
+.rx-chatmsg { flex-shrink: 0; }
