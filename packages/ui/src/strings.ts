@@ -761,6 +761,7 @@ export const EN = {
   chatPresWorkingStep: 'Working · {{step}}',
   chatPresOfflineNo: 'Offline · no session yet',
   chatAnnounceThinking: '{{name}} is thinking',
+  chatAnnounceAsk: '{{name}} has a question for you',
   chatAnnounceReplied: '{{name}} replied: {{text}}',
   chatRunningStrip: 'The AI is running · {{action}}',
   chatOfflineStrip: 'No session yet. Your first message starts one from the PR.',

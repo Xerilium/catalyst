@@ -367,3 +367,11 @@ html[data-tori-docked] .rx-main > .rx-work { margin-inline-start: min(440px, 92v
 .rx-bubble { position: relative; }
 .rx-msgcopy { position: absolute; inset-block-start: 4px; inset-inline-end: 4px; opacity: 0; min-width: 0; }
 .rx-bubble:hover .rx-msgcopy, .rx-msgcopy:focus-visible, .rx-chatmsg:focus-within .rx-msgcopy { opacity: 1; }
+/* Markdown edges: long links and code wrap inside the block, a quote has a rule, a task item has its box. @req FR:reactor/chat/read.markdown.edges */
+.rx-chatmsg .rx-md a, .rx-chatmsg .rx-md code { overflow-wrap: anywhere; }
+.rx-chatmsg .rx-md blockquote { margin: 6px 0; padding-inline-start: 10px; border-inline-start: 3px solid var(--rx-hair); color: var(--gen-color-text-secondary); }
+.rx-chatmsg .rx-md blockquote > p { margin: 0; }
+.rx-chatmsg .rx-md hr { border: 0; border-top: 1px solid var(--rx-hair); margin-block: 10px; }
+.rx-chatmsg .rx-md del { color: var(--gen-color-text-secondary); }
+.rx-chatmsg .rx-md li.rx-task { list-style: none; margin-inline-start: -20px; }
+.rx-chatmsg .rx-md li.rx-task > input { margin-inline: 0 6px; vertical-align: -1px; }

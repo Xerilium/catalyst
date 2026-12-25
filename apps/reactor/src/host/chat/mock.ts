@@ -30,6 +30,13 @@ export function mockSdk(): AgentSdk {
           yield { type: 'result', subtype: 'success', is_error: false, result: reply, session_id: 'mock-session-0001' };
           return;
         }
+        // `md` gets a reply with the markdown edge cases: nested and task lists, a quote, a rule, an image, a long link, and wide code.
+        if (/\bmd\b/.test(text)) {
+          const md = '## Edge cases\n\n- [x] done\n- [ ] open\n  - nested\n    - deeper\n\n> A quote with **bold**\n> over two lines\n\n---\n\n![the chart](https://example.com/chart.png) and ~~old~~ new\n\nhttps://example.com/a/very/long/link/that/keeps/going/and/going/and/going/and/going/and/going/and/going/index.html?with=query&and=more\n\n```ts\nconst wide = "' + 'x'.repeat(140) + '";\n```';
+          yield { type: 'assistant', uuid: `mock-md-${Date.now()}`, session_id: 'mock-session-0001', message: { content: [{ type: 'text', text: md }] } };
+          yield { type: 'result', subtype: 'success', is_error: false, result: md, session_id: 'mock-session-0001' };
+          return;
+        }
         // `ask` makes the agent ask the owner two questions with the question tool, and say what came back.
         if (/\bask\b/.test(text)) {
           const r = await o.canUseTool('AskUserQuestion', { questions: [

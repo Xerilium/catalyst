@@ -257,6 +257,8 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
     if (!turn && wasTurn.current) { const l = [...(view?.messages ?? [])].reverse().find((m) => m.role === 'agent'); if (l) setSaid(t('chatAnnounceReplied', { name: agentName, text: l.text.slice(0, 120) })); }
     wasTurn.current = !!turn;
   }, [turn, view?.messages, agentName]);
+  const askId = view?.ask?.id;
+  useEffect(() => { if (askId) setSaid(t('chatAnnounceAsk', { name: agentName })); }, [askId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Controls inside a message are not tab stops: the feed is one stop, and Right Arrow or Enter enters a message. @req FR:reactor/chat/tab.keys
   useLayoutEffect(() => {

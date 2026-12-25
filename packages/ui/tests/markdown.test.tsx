@@ -43,3 +43,30 @@ describe('markdown', () => {
     expect(within(document.body).getAllByRole('link')).toHaveLength(1);
   });
 });
+
+describe('markdown edge cases in chat', () => {
+  /** @req FR:reactor/chat/read.markdown.edges */
+  it('renders a blockquote, a rule, and strikethrough', () => {
+    const { container } = render(<Markdown rich text={'> quoted **text**\n> second line\n\n---\n\nold ~~gone~~ new'} open={vi.fn()} />);
+    expect(container.querySelector('blockquote')?.textContent).toBe('quoted text second line');
+    expect(container.querySelector('hr')).not.toBeNull();
+    expect(container.querySelector('del')?.textContent).toBe('gone');
+  });
+  /** @req FR:reactor/chat/read.markdown.edges */
+  it('renders task items as read-only checkboxes, nested lists, and loose lists as one list', () => {
+    const md = ['- [x] done', '- [ ] open', '  - nested', '    - deeper', '', '- after a gap'].join('\n');
+    const { container } = render(<Markdown rich text={md} open={vi.fn()} />);
+    const boxes = [...container.querySelectorAll('input[type=checkbox]')] as HTMLInputElement[];
+    expect(boxes.map((b) => [b.checked, b.disabled])).toEqual([[true, true], [false, true]]);
+    expect(container.querySelectorAll('ul')).toHaveLength(3);
+    expect(container.textContent).toContain('after a gap');
+    expect(container.textContent).not.toContain('[x]');
+  });
+  /** @req FR:reactor/chat/read.markdown.edges */
+  it('shows an image as a link to it and never loads it', () => {
+    const { container } = render(<Markdown rich text={'![the chart](https://example.com/a.png) and ![x](javascript:alert(1))'} open={vi.fn()} />);
+    expect(container.querySelector('img')).toBeNull();
+    expect(screen.getByRole('link', { name: 'the chart' })).toHaveAttribute('href', 'https://example.com/a.png');
+    expect(screen.queryByRole('link', { name: 'x' })).toBeNull();
+  });
+});

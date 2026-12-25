@@ -10,7 +10,7 @@ import { S, t } from './strings';
 import { linkOpen, type Open } from './links';
 
 const SAFE = /^https?:\/\/[^\s<>"']+$/i;
-const TOKEN = /(`[^`]+`)|(\*\*[^*]+\*\*)|(__[^_]+__)|(\*[^*\s][^*]*\*)|(\[[^\]]+\]\([^)\s]+\))|(https?:\/\/[^\s<>"')\]]+)/g;
+const TOKEN = /(!?\[[^\]]*\]\([^)\s]+\))|(~~[^~]+~~)|(`[^`]+`)|(\*\*[^*]+\*\*)|(__[^_]+__)|(\*[^*\s][^*]*\*)|(https?:\/\/[^\s<>"')\]]+)/g;
 
 /** The inline marks of one line, as elements. */
 export function Inline({ text, open }: { text: string; open: Open }) {
@@ -21,13 +21,15 @@ export function Inline({ text, open }: { text: string; open: Open }) {
     const i = m.index ?? 0;
     if (i > at) out.push(text.slice(at, i));
     const s = m[0];
-    if (m[1]) out.push(<code key={k++}>{s.slice(1, -1)}</code>);
-    else if (m[2] || m[3]) out.push(<strong key={k++}><Inline text={s.slice(2, -2)} open={open} /></strong>);
-    else if (m[4]) out.push(<em key={k++}><Inline text={s.slice(1, -1)} open={open} /></em>);
-    else if (m[5]) {
-      const [, label = '', url = ''] = /^\[([^\]]+)\]\(([^)\s]+)\)$/.exec(s) ?? [];
-      out.push(SAFE.test(url) ? <Link key={k++} href={url} {...linkOpen(url, open)}>{label}</Link> : s);
-    } else out.push(<Link key={k++} href={s} {...linkOpen(s, open)}>{s}</Link>);
+    if (m[1]) {
+      // An image is a link to it: nothing loads from the web inside the app. @req FR:reactor/chat/read.markdown.edges
+      const [, bang = '', label = '', url = ''] = /^(!?)\[([^\]]*)\]\(([^)\s]+)\)$/.exec(s) ?? [];
+      out.push(SAFE.test(url) ? <Link key={k++} href={url} {...linkOpen(url, open)}>{label || (bang ? url : label)}</Link> : s);
+    } else if (m[2]) out.push(<del key={k++}><Inline text={s.slice(2, -2)} open={open} /></del>);
+    else if (m[3]) out.push(<code key={k++}>{s.slice(1, -1)}</code>);
+    else if (m[4] || m[5]) out.push(<strong key={k++}><Inline text={s.slice(2, -2)} open={open} /></strong>);
+    else if (m[6]) out.push(<em key={k++}><Inline text={s.slice(1, -1)} open={open} /></em>);
+    else out.push(<Link key={k++} href={s} {...linkOpen(s, open)}>{s}</Link>);
     at = i + s.length;
   }
   if (at < text.length) out.push(text.slice(at));
@@ -57,7 +59,7 @@ function lists(lines: string[]): Item[] {
 function List({ items, open }: { items: Item[]; open: Open }) {
   if (items.length === 0) return null;
   const Tag = items[0]!.ordered ? 'ol' : 'ul';
-  return <Tag>{items.map((it, i) => <li key={i}><Inline text={it.text} open={open} /><List items={it.kids} open={open} /></li>)}</Tag>;
+  return <Tag>{items.map((it, i) => { const task = /^\[( |x|X)\]\s+(.*)$/.exec(it.text); return <li key={i} {...(task ? { className: 'rx-task' } : {})}>{task && <input type="checkbox" checked={task[1] !== ' '} disabled readOnly aria-label={task[2]} />}<Inline text={task ? task[2]! : it.text} open={open} /><List items={it.kids} open={open} /></li>; })}</Tag>;
 }
 
 const HEAD = /^(#{1,6})\s+(.*?)\s*#*\s*$/;
@@ -125,9 +127,20 @@ function MarkdownView({ text, open, className, rich }: { text: string; open: Ope
           <tbody>{body.map((r, j) => <tr key={j}>{head.map((_, x) => <td key={x} {...(num(body, x) ? { className: 'rx-num' } : {})}><Inline text={r[x] ?? ''} open={open} /></td>)}</tr>)}</tbody>
         </table></div>,
       );
+    } else if (rich && /^\s*>/.test(line)) {
+      const q: string[] = [];
+      for (; i < lines.length && /^\s*>/.test(lines[i]!); i += 1) q.push(lines[i]!.replace(/^\s*>\s?/, ''));
+      blocks.push(<blockquote key={k++}><MarkdownView text={q.join('\n')} open={open} rich /></blockquote>);
+    } else if (rich && /^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) {
+      blocks.push(<hr key={k++} />);
+      i += 1;
     } else if (BULLET.test(line)) {
+      // A blank line between items keeps one list, when the next line is an item too.
       const run: string[] = [];
-      for (; i < lines.length && lines[i]!.trim() !== '' && !/^\s*```/.test(lines[i]!); i += 1) run.push(lines[i]!);
+      for (; i < lines.length && !/^\s*```/.test(lines[i]!); i += 1) {
+        if (lines[i]!.trim() === '') { if (BULLET.test(lines[i + 1] ?? '')) continue; break; }
+        run.push(lines[i]!);
+      }
       blocks.push(<List key={k++} items={lists(run)} open={open} />);
     } else if (line.trim() === '') i += 1;
     else {

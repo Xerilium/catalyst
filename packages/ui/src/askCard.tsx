@@ -39,7 +39,7 @@ export function AskCard({ ask, who, send }: { ask: Ask; who: string; send: (r: {
               <span><span className="rx-askopt-label">{o.label}</span>{o.description && <span className="rx-askopt-desc">{o.description}</span>}</span>
             </label>
           ))}
-          <input type="text" className="rx-askother" aria-label={S.chatAskOther} placeholder={S.chatAskOther} value={other[q.question] ?? ''} onChange={(e) => setOther((o) => ({ ...o, [q.question]: e.target.value }))} />
+          <input type="text" className="rx-askother" aria-label={`${S.chatAskOther}: ${q.question}`} placeholder={S.chatAskOther} value={other[q.question] ?? ''} onChange={(e) => setOther((o) => ({ ...o, [q.question]: e.target.value }))} />
         </fieldset>
       ))}
       <div className="rx-askact">

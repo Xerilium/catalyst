@@ -1029,7 +1029,7 @@ describe('a question of the agent', () => {
     answer.mockClear();
     rig(base({ state: 'turn', ask: { id: 'q2', questions: [ask.questions[0]!] } }), undefined, undefined, { answer });
     const card = await screen.findByRole('group', { name: /question/i });
-    await user.type(within(card).getByRole('textbox', { name: 'Something else' }), 'Neither, ask me later');
+    await user.type(within(card).getByRole('textbox', { name: /Something else/ }), 'Neither, ask me later');
     await user.click(within(card).getByRole('button', { name: 'Send answers' }));
     expect(answer).toHaveBeenCalledWith('c1', 'q2', { answers: { 'Escalate which thread?': 'Neither, ask me later' } });
   });
@@ -1335,5 +1335,17 @@ describe('copy message', () => {
     rig(base({ messages: [{ id: 'a', role: 'agent', text: 'Thinking out', streaming: true }] }));
     const feed = await feedOf();
     expect(within(feed).queryByRole('button', { name: 'Copy message' })).toBeNull();
+  });
+});
+
+// @req FR:reactor/chat/a11y.ask
+describe('the ask card for a screen reader', () => {
+  it('is announced once in the status region, and each free-text box names its question', async () => {
+    rig(base({ state: 'turn', ask: { id: 'q7', questions: [{ question: 'Which thread?', options: [{ label: 'A' }] }, { question: 'Which check?', options: [{ label: 'B' }] }] } } as never));
+    const card = await screen.findByRole('group', { name: /question/i });
+    expect(within(card).getByRole('textbox', { name: 'Something else: Which thread?' })).toBeInTheDocument();
+    expect(within(card).getByRole('textbox', { name: 'Something else: Which check?' })).toBeInTheDocument();
+    const region = document.querySelector('.rx-chatsr') as HTMLElement;
+    await waitFor(() => expect(region).toHaveTextContent('Catalyst has a question for you'));
   });
 });
