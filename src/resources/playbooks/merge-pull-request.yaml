@@ -73,6 +73,7 @@ steps:
           - if: ${{ get('merge').code === 'PullRequestMergeFailed' }}
             then:
               - github-pr-comment: "{{pr-number}}"
+                kind: status
                 body: |
                   ⚛️ [Catalyst] {{merge.message}} (Code: {{merge.code}})
 

@@ -10,6 +10,7 @@
 import { GitHubActionBase } from './base';
 import type { GitHubPRCommentConfig, CommentData } from './types';
 import { CatalystError } from '@core/errors';
+import { withCommentMarker } from './comment-marker';
 
 /**
  * Result type for PR comment action (simplified to id and url)
@@ -49,7 +50,9 @@ export class GitHubPRCommentAction extends GitHubActionBase<GitHubPRCommentConfi
     config: GitHubPRCommentConfig,
   ): Promise<CommentData> {
     const repoFlag = await this.getRepoFlag(config.repository);
-    const command = `gh pr comment ${config.pr} ${repoFlag} --body ${this.escapeShellArg(config.body)}`;
+    // @req FR:pull-request-workflow/marker.single-source.actions
+    const body = config.kind ? withCommentMarker(config.body, { kind: config.kind, severity: config.severity, by: config.aiPlatform }) : config.body;
+    const command = `gh pr comment ${config.pr} ${repoFlag} --body ${this.escapeShellArg(body)}`;
 
     // gh pr comment outputs only the comment URL; use gh api to get structured data
     const commentUrl = this.executeCommand(command);

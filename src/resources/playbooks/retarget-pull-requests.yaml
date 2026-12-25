@@ -56,6 +56,7 @@ steps:
               - display: "PR {{each.number}}: Would move onto {{closed.baseRef}} (was {{closed.headRef}})."
             else:
               - github-pr-comment: ${{ get('each').number }}
+                kind: status
                 body: "⚛️ [Catalyst] Retargeted from `{{closed.headRef}}` to `{{closed.baseRef}}`, because #{{pr-number}} closed without merging."
               - display: "PR {{each.number}}: Moved onto {{closed.baseRef}}."
         catch:

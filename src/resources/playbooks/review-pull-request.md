@@ -131,7 +131,7 @@ If "Review individually"/"Review by category": execute @node_modules/@xerilium/c
 
    For multi-line, add `startLine`/`startSide: RIGHT`. Put the review summary (step 5 template) in the first thread's body; findings without a line become file-level threads (`subjectType: FILE`, no `line`). Leave the review pending (`updatePullRequestReview` cannot set a body on it) and tell the user to submit it. End here: skip Phase 7, since its threads stay hidden from the author until the review is submitted.
 
-3. **Otherwise, submit a single review.** When the review has no findings, post one body-only `COMMENT` review whose body is `⚛️ [Catalyst][{ai-platform}] Clean at {head-sha}` (the `{head-sha}` captured in Phase 1, also passed as `commit_id`, so a push during the review leaves the marker on the commit that was reviewed). A sweep skips a PR with this marker at its current head; a push re-queues it.
+3. **Otherwise, submit a single review.** When the review has no findings, post one body-only `COMMENT` review whose body is the marker line (`kind=review`, no severity) then `⚛️ [Catalyst][{ai-platform}] Clean at {head-sha}` (the `{head-sha}` captured in Phase 1, also passed as `commit_id`, so a push during the review leaves the marker on the commit that was reviewed). A sweep skips a PR with this marker at its current head; a push re-queues it.
 
    ```bash
    gh api repos/{owner}/{repo}/pulls/{pr-number}/reviews \
@@ -142,25 +142,26 @@ If "Review individually"/"Review by category": execute @node_modules/@xerilium/c
    {
      "event": "COMMENT",
      "commit_id": "{head-sha}",
-     "body": "⚛️ [Catalyst][{ai-platform}] **PR Review**\n\n...",
+     "body": "{marker-review}\n⚛️ [Catalyst][{ai-platform}] **PR Review**\n\n...",
      "comments": [
        {
          "path": "src/example/file.ts",
          "line": 42,
          "side": "RIGHT",
-         "body": "⚛️ [Catalyst][{ai-platform}] ⚠️ **Should fix**\n\n..."
+         "body": "{marker-should-fix}\n⚛️ [Catalyst][{ai-platform}] ⚠️ **Should fix**\n\n..."
        }
      ]
    }
    ```
 
-   Delete `review.json` after posting. Every comment body MUST start with `⚛️ [Catalyst][{ai-platform}]`.
+   Delete `review.json` after posting. Every comment body MUST start with the Catalyst comment marker on its own first line, then `⚛️ [Catalyst][{ai-platform}]` on the next. Build each marker with `npx catalyst comment-marker --kind review --by {ai-platform}` (add `--severity blocker|should-fix|suggestion` for a line-level finding; omit it for the review body and clean review); never write one by hand. The same marker goes on the first line of each pending-review thread body.
 
 4. **Review event type:** Default `"COMMENT"`. MAY use `"REQUEST_CHANGES"` or `"APPROVE"` only with explicit user direction. Approvals MUST attribute to the user (e.g., "Approved by @username via Catalyst").
 
 5. **Review body template:** a short summary only. Never repeat the inline comments in the body.
 
    ```markdown
+   {marker-review}
    ⚛️ [Catalyst][{ai-platform}] **PR Review**
 
    {1-2 sentence assessment} · 🚫 {count} · ⚠️ {count} · 💡 {count}
@@ -171,6 +172,7 @@ If "Review individually"/"Review by category": execute @node_modules/@xerilium/c
 6. **Line-level comment template:**
 
    ````markdown
+   {marker-severity}
    ⚛️ [Catalyst][{ai-platform}] {severity emoji} **{severity label}**
 
    {Description}
@@ -183,7 +185,7 @@ If "Review individually"/"Review by category": execute @node_modules/@xerilium/c
    ````
 
 7. **Titles stay plain:** the prefix applies to comment and review bodies ONLY; NEVER add it to PR, issue or discussion titles or commit messages.
-8. **Do NOT:** post without `⚛️ [Catalyst][{ai-platform}]` prefix, make code changes/commits/pushes, post multiple separate reviews.
+8. **Do NOT:** post without the marker line and `⚛️ [Catalyst][{ai-platform}]` prefix, make code changes/commits/pushes, post multiple separate reviews.
 
 ### Phase 7: Reconcile
 
@@ -218,6 +220,6 @@ Run `npx catalyst pr {pr-number} --skip-merge` to update labels/assignees (plain
 - [ ] Findings classified by severity (blocker, should-fix, suggestion)
 - [ ] User approved findings via AskUserQuestion before posting (unless there are no findings)
 - [ ] Single cohesive review posted via GitHub Reviews API
-- [ ] Every comment (body and line-level) prefixed with `⚛️ [Catalyst][{ai-platform}]`
+- [ ] Every comment (body and line-level) starts with the `npx catalyst comment-marker` line, then `⚛️ [Catalyst][{ai-platform}]`
 - [ ] Line-level suggestion comments include `suggestion` code blocks spanning all relevant lines
 - [ ] No code changes, commits, or pushes made
