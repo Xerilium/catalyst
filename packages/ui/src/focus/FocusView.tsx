@@ -473,11 +473,12 @@ export function FocusView({ rows, now, scope, item, open, act, onShow, onExit, o
             <a className="rx-fo-ref" data-testid="focus-ref" href={row.url} onClick={(e) => { e.preventDefault(); open(row.url, { external: true }); }}>{repoName(row.repo)} {row.number}</a>
             <Labels labels={extra.labels} />
             {row.detail?.milestone && <span className="rx-fo-ms" data-testid="focus-milestone"><SignpostIcon />{plain(row.detail.milestone.name)}</span>}
+            {renderAgent && <div className="rx-fo-agent" data-testid="focus-agent">{renderAgent(row)}</div>}
           </div>
           <h2 className="rx-fo-title" data-testid="focus-title">{plain(row.detail?.subject ?? row.title)}</h2>
           <div className="rx-fo-ctx" data-testid="focus-context">
             {/* The state and the time only: the milestone shows in the top line. @req FR:reactor/focus/layout.context.state */}
-            <p className="rx-fo-why" data-testid="focus-why">{[groupName, sz ? t('focusSize', { files: sz.files, added: sz.added, deleted: sz.deleted }) : '', card ? `${card.minutes} min` : ''].filter(Boolean).join(' · ')}</p>
+            <p className="rx-fo-why" data-testid="focus-why">{[preparing || manual ? '' : groupName, sz ? t('focusSize', { files: sz.files, added: sz.added, deleted: sz.deleted }) : '', card ? `${card.minutes} min` : ''].filter(Boolean).join(' · ')}</p>
             {gone && <Callout tone="warn"><span className="rx-sbt">{S.focusChanged}</span></Callout>}
             {unblocks.length > 0 && (
               <div className="rx-fo-unb">
@@ -513,7 +514,6 @@ export function FocusView({ rows, now, scope, item, open, act, onShow, onExit, o
               {moreOpen && <p id={`${uid}-more`} className="rx-fo-moret" data-testid="focus-more-text">{more}</p>}
             </div>
           )}
-          {renderAgent && <div className="rx-fo-agent" data-testid="focus-agent">{renderAgent(row)}</div>}
         </article>
       )}
     </div>

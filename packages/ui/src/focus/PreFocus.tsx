@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { QueueRow } from '@xerilium/catalyst-queue/schema';
-import { Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Play24Regular } from '../genesis';
+import { Button, Checkbox, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Play24Regular } from '../genesis';
 import { S, t } from '../strings';
 import { preDefault, preKpis, preRows, type PreChoice, type PreInput, type PreOptions } from './preset';
 
@@ -19,10 +19,7 @@ export function PreFocus({ input, options, cards, onStart, onClose }: {
   const rows = useMemo(() => cards(preRows(input, c)), [input, c, cards]);
   const k = preKpis(rows);
   const box = (id: string, label: string, on: boolean, set: (v: boolean) => void) => (
-    <label key={id} className="rx-pf-opt" data-testid={`pre-${id}`}>
-      <input type="checkbox" checked={on} onChange={(e) => set(e.target.checked)} />
-      <span>{label}</span>
-    </label>
+    <Checkbox key={id} data-testid={`pre-${id}`} label={label} checked={on} onChange={(_, d) => set(!!d.checked)} />
   );
   return (
     <Dialog open onOpenChange={(_, d) => { if (!d.open) onClose(); }}>

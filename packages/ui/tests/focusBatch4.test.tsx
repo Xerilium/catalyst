@@ -84,7 +84,7 @@ describe('labels and command icons', () => {
   it('shows a label as a pill in its own GitHub color, with the emoji kept', async () => {
     await go([appr(1, labeled)]);
     const pill = within(screen.getByTestId('focus-card')).getAllByTestId('label')[0]!;
-    expect(pill).toHaveTextContent(':bug: Bug');
+    expect(pill).toHaveTextContent('🐛 Bug');
     expect(pill.getAttribute('style')).toMatch(/#d73a4a/i);
   });
   // @req FR:reactor/board-page/row.labels
@@ -128,11 +128,11 @@ describe('the questions before Focus', () => {
   it('offers each milestone in the view, on, and the no-milestone box, off, with a live count', async () => {
     const user = await start([ms(1, 'v1'), ms(2, 'v1'), ms(3, undefined)], { milestones: ['v1'] });
     const dlg = await screen.findByTestId('pre-focus');
-    expect(within(dlg).getByTestId('pre-ms-v1').querySelector('input')).toBeChecked();
-    expect(within(dlg).getByTestId('pre-none').querySelector('input')).not.toBeChecked();
+    expect(within(dlg).getByRole('checkbox', { name: 'Include v1' })).toBeChecked();
+    expect(within(dlg).getByRole('checkbox', { name: 'Include PRs with no milestone' })).not.toBeChecked();
     expect(within(dlg).getByTestId('pre-start')).toHaveTextContent('Start focus (2)');
     expect(within(dlg).getByTestId('pre-kpis')).toHaveTextContent('2 PRs · 4 files · 80 lines changed');
-    await user.click(within(dlg).getByTestId('pre-none').querySelector('input')!);
+    await user.click(within(dlg).getByRole('checkbox', { name: 'Include PRs with no milestone' }));
     expect(within(dlg).getByTestId('pre-start')).toHaveTextContent('Start focus (3)');
     await user.click(within(dlg).getByTestId('pre-start'));
     expect(screen.getByTestId('focus-progress')).toHaveTextContent('1 of 3 questions');
@@ -141,7 +141,7 @@ describe('the questions before Focus', () => {
   it('offers Include pinned, off, only when the view holds pinned PRs', async () => {
     await start([ms(1, 'v1'), ms(2, 'v1', {}, { pinned: true, pinnedFrom: 'approval' })], { milestones: ['v1'] });
     const dlg = await screen.findByTestId('pre-focus');
-    expect(within(dlg).getByTestId('pre-pinned').querySelector('input')).not.toBeChecked();
+    expect(within(dlg).getByRole('checkbox', { name: 'Include pinned' })).not.toBeChecked();
     expect(within(dlg).getByTestId('pre-start')).toHaveTextContent('Start focus (1)');
   });
   // @req FR:reactor/focus/pre.all
@@ -150,9 +150,9 @@ describe('the questions before Focus', () => {
     const lib = { repo: 'acme/lib', url: 'https://github.com/acme/lib/pull/9' };
     const user = await start([ms(1, 'v1'), ms(2, 'v2'), ms(9, 'v3', lib)], { milestones: ['v1'], repos: ['acme/app'] });
     const dlg = await screen.findByTestId('pre-focus');
-    expect(within(dlg).getByTestId('pre-other-v2')).toBeInTheDocument();
+    expect(within(dlg).getByRole('checkbox', { name: 'Include other v2 PRs' })).not.toBeChecked();
     expect(within(dlg).getByTestId('pre-start')).toHaveTextContent('Start focus (1)');
-    await user.click(within(dlg).getByTestId('pre-all').querySelector('input')!);
+    await user.click(within(dlg).getByRole('checkbox', { name: 'Include all repo PRs' }));
     expect(within(dlg).getByTestId('pre-start')).toHaveTextContent('Start focus (3)');
   });
 });

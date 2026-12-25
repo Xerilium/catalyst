@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react';
 import { S, t } from './strings';
+import { withEmoji } from './labelEmoji';
 import './label.css';
 
 /** A GitHub label: its name and its own color, without the `#`. */
@@ -12,7 +13,7 @@ export interface LabelData { name: string; color?: string }
 export function Label({ label }: { label: LabelData }) {
   const hex = /^#?([0-9a-f]{6})$/i.exec(label.color ?? '')?.[1];
   const style = hex ? ({ '--rx-lbl': `#${hex}` } as CSSProperties) : undefined;
-  return <span className="rx-lbl" data-testid="label" title={label.name} data-colored={hex ? true : undefined} style={style}>{label.name}</span>;
+  return <span className="rx-lbl" data-testid="label" title={label.name} data-colored={hex ? true : undefined} style={style}>{withEmoji(label.name)}</span>;
 }
 
 /** A row of labels; more than `max` shows the first ones and a `+n` pill. */

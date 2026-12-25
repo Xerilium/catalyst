@@ -81,7 +81,7 @@
 .rx-fo-sum:hover kbd, .rx-fo-sum button:focus-visible kbd { opacity: .7; }
 .rx-fo-card:hover kbd, .rx-fo-card button:focus-visible kbd { opacity: .7; }
 /* The presence of the agent is one quiet row, never a fourth action. @req FR:reactor/focus/layout.agent */
-.rx-fo-agent { margin-block-start: 24px; min-width: 0; font-size: 13px; line-height: 20px; font-weight: 500; color: var(--gen-color-text-secondary); }
+.rx-fo-agent { margin-inline-start: auto; min-width: 0; font-size: 13px; line-height: 20px; font-weight: 500; color: var(--gen-color-text-secondary); }
 .rx-fo-agent .rx-talk { display: inline-flex; align-items: center; gap: 8px; }
 .rx-fo-agent .fui-Button { font-weight: 500; }
 .rx-fo-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -131,4 +131,3 @@ a.rx-fo-ref:hover { color: var(--gen-color-text-primary); text-decoration: under
 .rx-fo-modew[data-disabled] { opacity: .6; }
 .rx-pf-kpi { margin: 0 0 12px; color: var(--gen-color-text-secondary); font-size: 13px; line-height: 20px; }
 .rx-pf-opts { display: flex; flex-direction: column; gap: 8px; }
-.rx-pf-opt { display: flex; align-items: center; gap: 8px; min-height: 28px; cursor: pointer; }
