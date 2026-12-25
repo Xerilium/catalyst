@@ -725,7 +725,7 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-tb-wrap { border-bottom: 0; }
 .rx-rhead button { -webkit-app-region: no-drag; }
 /* The command bar under the list title: Refresh list as a split button at the start, and a small search box at the end that grows on focus. @req FR:reactor/board-page/look.header.commandbar */
-.rx-cmdbar { display: flex; align-items: center; justify-content: space-between; gap: var(--gen-space-m); height: 40px; box-sizing: border-box; padding: 0 var(--gen-space-m); }
+.rx-cmdbar { display: flex; align-items: center; justify-content: flex-start; gap: 0; height: 40px; box-sizing: border-box; padding: 0 var(--gen-space-m); }
 .rx-cmdbar .rx-search { flex: 0 1 180px; width: 180px; min-width: 120px; transition: width var(--gen-duration-quick) var(--gen-ease-deliberate), flex-basis var(--gen-duration-quick) var(--gen-ease-deliberate); }
 .rx-cmdbar .rx-search:focus-within { flex-basis: 50ch; width: 50ch; max-width: 70%; }
 .rx-split2 { display: inline-flex; align-items: center; }
@@ -914,3 +914,6 @@ li:not(:hover):not(:focus-within):not([aria-selected=true]) .rx-answer { opacity
 
 /* Every row of a release shares its milestone, so the chip adds nothing. @req FR:reactor/releases/view.chip */
 .rx-groups[data-release] .rx-ms { visibility: hidden; }
+
+/* Commands sit together at the left edge with no gap; the search is the only item pushed to the right. */
+.rx-cmdbar .rx-search { margin-inline-start: auto; }
