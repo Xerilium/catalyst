@@ -42,13 +42,14 @@ Project Maintainer needs to start a walkthrough in one step from anywhere on the
   - **FR:enter.button.leave.danger** (P1): `Leave focus` MUST use the destructive red color
   - **FR:enter.button.hidden** (P2): Page MUST disable the button and say `Nothing waits on you` in its tooltip while the queue is empty
 - **FR:pre** (P1): Page MUST ask the owner what to include before Focus starts, when the view offers a choice
-  - **FR:pre.kpis** (P1): The dialog MUST show one line with the PR count, the files changed, and the lines changed of the chosen set
+  - **FR:pre.kpis** (P1): The dialog MUST show one line with the PR count, the files, the lines, and the spec lines changed of the chosen set
   - **FR:pre.pinned** (P2): The dialog MUST offer `Include pinned`, off by default, only when the view holds pinned PRs
   - **FR:pre.milestone** (P1): The dialog MUST offer `Include {milestone}`, on by default, for each milestone in the view
   - **FR:pre.nomilestone** (P2): The dialog MUST offer `Include no-milestone PRs`, off by default, only when a milestone is in the view
   - **FR:pre.other** (P2): The dialog MUST offer `Include other {milestone} PRs`, off by default, for each milestone outside the view
   - **FR:pre.all** (P2): The dialog MUST offer `Include all repo PRs`, off by default, only when a filter limits the view
   - **FR:pre.start** (P1): The primary button MUST read `Start focus (n)`, where n is the live count of the chosen cards
+  - **FR:pre.widen** (P1): The dialog MUST derive its boxes from the whole board, so a view of one repo still offers the milestones, the other milestones, and all repo PRs
   - **FR:pre.skip** (P2): Page MUST start Focus at once when the view offers no choice
 - **FR:enter.key** (P1): `f` on the board, with no text field focused, MUST start Focus
   - **FR:enter.key.help** (P1): The cheat sheet MUST list `f`
@@ -212,6 +213,7 @@ Project Maintainer needs a short AI review on a card with no question, so that a
 - **FR:review.autopilot** (P2): Card MUST say `Add Autopilot to this PR` as its heading, and `Autopilot` as its only primary button, when the ask is Autopilot
 - **FR:review.fix** (P1): Card MUST run the route or link of a Reactor fix from its primary button
   - **FR:review.fix.stay** (P1): A fix button that only opens a page MUST keep the card in the walkthrough
+- **FR:review.facts** (P1): Card MUST show the facts the board knows when the AI has no brief: why, author, size, checks, review state, and last activity
 - **FR:review.preparing** (P0): Card MUST show `Preparing review` with a spinner while the AI review is not done
   - **FR:review.preparing.none** (P0): Card MUST NOT show a verdict action or a blank body while the review is not done
   - **FR:review.preparing.timeout** (P1): Card MUST stop the spinner after 20 seconds and show the PR for a manual review

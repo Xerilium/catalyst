@@ -89,12 +89,13 @@ describe('labels and command icons', () => {
     expect(pill.getAttribute('style')).toMatch(/#d73a4a/i);
   });
   // @req FR:reactor/board-page/row.labels
-  it('shows the labels in the row and in its details, from one shared component', async () => {
+  it('shows the labels in the row details, from the shared component', async () => {
     const user = userEvent.setup();
     await show(rig([appr(1, { ...labeled, why: 'Needs a look.', context: 'Some context.' })], { open: { approval: true } } as never));
-    expect(screen.getAllByTestId('label').length).toBeGreaterThan(0);
+    // The row shows no labels; its details do.
+    expect(screen.queryAllByTestId('label')).toHaveLength(0);
     await user.click(screen.getByText('Subject 1'));
-    expect(screen.getAllByTestId('label').length).toBeGreaterThan(2);
+    expect(screen.getAllByTestId('label').length).toBeGreaterThan(1);
   });
   // @req FR:reactor/focus/view.commands.icon
   it('gives every command of the bar an icon, on the board and in Focus', async () => {
@@ -156,6 +157,19 @@ describe('the questions before Focus', () => {
     await user.click(within(dlg).getByRole('checkbox', { name: 'Include all repo PRs' }));
     expect(within(dlg).getByTestId('pre-start')).toHaveTextContent('Start focus (3)');
   });
+  // @req FR:reactor/focus/pre.widen
+  it('derives the boxes from the whole board when one repo is selected', async () => {
+    const lib = { repo: 'acme/lib', url: 'https://github.com/acme/lib/pull/9' };
+    const user = await start([ms(1, 'v1'), ms(2, undefined), ms(9, 'v2', lib), ms(10, undefined, lib)], { repos: ['acme/app'] });
+    const dlg = await screen.findByTestId('pre-focus');
+    expect(within(dlg).getByRole('checkbox', { name: 'Include v1' })).toBeChecked();
+    expect(within(dlg).getByRole('checkbox', { name: 'Include PRs with no milestone' })).toBeChecked();
+    expect(within(dlg).getByRole('checkbox', { name: 'Include other v2 PRs' })).not.toBeChecked();
+    expect(within(dlg).getByRole('checkbox', { name: 'Include all repo PRs' })).not.toBeChecked();
+    expect(within(dlg).getByTestId('pre-start')).toHaveTextContent('Start focus (2)');
+    await user.click(within(dlg).getByRole('checkbox', { name: 'Include other v2 PRs' }));
+    expect(within(dlg).getByTestId('pre-start')).toHaveTextContent('Start focus (3)');
+  });
 });
 
 describe('a draft PR', () => {
@@ -165,5 +179,35 @@ describe('a draft PR', () => {
     expect(screen.getByTestId('focus-primary')).toHaveTextContent('Autopilot');
     await user.click(screen.getByTestId('focus-overflow'));
     expect(await screen.findByTestId('focus-alt-ready')).toHaveTextContent('Take out of draft');
+  });
+});
+
+describe('label pills in the dark theme', () => {
+  // @req FR:reactor/board-page/row.labels.dark
+  it('mark a colored pill for the dark theme, and tint it in the stylesheet', async () => {
+    const { render } = await import('@testing-library/react');
+    const { Label } = await import('../src/Label');
+    localStorage.setItem('reactor.theme', 'dark');
+    const { getByTestId, unmount } = render(<Label label={{ name: 'Bug', color: 'd73a4a' }} />);
+    expect(getByTestId('label')).toHaveAttribute('data-dark');
+    unmount();
+    localStorage.setItem('reactor.theme', 'light');
+    expect(render(<Label label={{ name: 'Bug', color: 'd73a4a' }} />).getByTestId('label')).not.toHaveAttribute('data-dark');
+    localStorage.removeItem('reactor.theme');
+    const { readFileSync } = await import('node:fs');
+    expect(readFileSync(`${process.cwd()}/src/label.css`, 'utf8')).toMatch(/\[data-dark\][^}]*color-mix/);
+  });
+});
+
+describe('the facts of a PR with no review', () => {
+  // @req FR:reactor/focus/review.facts
+  it('shows the facts the board knows, with no wait for the AI', async () => {
+    await go([appr(1, { brief: undefined, verdict: undefined, preparing: true, author: 'octo', ci: 'failing', files: 3, added: 40, deleted: 12, xeLines: 25, size: undefined, updatedAt: '2026-12-13T09:00:00Z' } as never)]);
+    const facts = screen.getByTestId('focus-facts');
+    expect(within(facts).getByText('octo')).toBeInTheDocument();
+    expect(facts).toHaveTextContent('3 files, +40 -12, 25 spec lines');
+    expect(facts).toHaveTextContent('Failing');
+    expect(facts).toHaveTextContent('Not approved yet');
+    expect(facts).toHaveTextContent('3h ago');
   });
 });

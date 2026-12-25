@@ -15,7 +15,7 @@ export function PreFocus({ input, options, cards, onStart, onClose }: {
   cards: (rows: QueueRow[]) => QueueRow[];
   onStart: (rows: QueueRow[]) => void; onClose: () => void;
 }) {
-  const [c, setC] = useState<PreChoice>(() => preDefault(options));
+  const [c, setC] = useState<PreChoice>(() => preDefault(options, input));
   const rows = useMemo(() => cards(preRows(input, c)), [input, c, cards]);
   const k = preKpis(rows);
   const box = (id: string, label: string, on: boolean, set: (v: boolean) => void) => (
@@ -27,7 +27,7 @@ export function PreFocus({ input, options, cards, onStart, onClose }: {
         <DialogBody>
           <DialogTitle>{S.preTitle}</DialogTitle>
           <DialogContent>
-            <p className="rx-pf-kpi" data-testid="pre-kpis">{t('preKpis', { n: k.prs, files: k.files, lines: k.lines })}</p>
+            <p className="rx-pf-kpi" data-testid="pre-kpis">{t(k.spec ? 'preKpisSpec' : 'preKpis', { n: k.prs, files: k.files, lines: k.lines, spec: k.spec })}</p>
             <div className="rx-pf-opts">
               {options.pinned && box('pinned', S.preIncludePinned, c.pinned, (v) => setC({ ...c, pinned: v }))}
               {options.milestones.map((m) => box(`ms-${m}`, t('preIncludeMs', { name: m }), c.ms[m] === true, (v) => setC({ ...c, ms: { ...c.ms, [m]: v } })))}

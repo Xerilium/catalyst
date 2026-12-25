@@ -4,3 +4,5 @@
 .rx-lbl { display: inline-flex; align-items: center; height: 18px; padding: 0 8px; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; line-height: 16px; font-weight: 500; border: 1px solid var(--gen-color-surface-stroke); border-radius: 999px; background: var(--gen-color-surface-raised); color: var(--gen-color-text-secondary); }
 /* The text is black or white by the lightness of the label color, as on GitHub. */
 .rx-lbl[data-colored] { border-color: transparent; background: var(--rx-lbl); color: oklch(from var(--rx-lbl) round(calc(1.6 - l)) 0 0); }
+/* Dark theme, as GitHub draws it: a tint of the label color, with the text and the border lightened from it. */
+.rx-lbl[data-colored][data-dark] { background: color-mix(in srgb, var(--rx-lbl) 22%, transparent); border-color: oklch(from var(--rx-lbl) calc(l + (1 - l) * .35) c h / .55); color: oklch(from var(--rx-lbl) calc(l + (1 - l) * .6) c h); }

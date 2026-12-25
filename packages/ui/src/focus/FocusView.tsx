@@ -16,6 +16,7 @@ import { S, groupTitle, t } from '../strings';
 import type { FocusChrome } from './chrome';
 import { cardActions, plainAction, verdictOf, type CardAction } from './actions';
 import { extraOf, unblocksOf } from './extra';
+import { factsOf } from './facts';
 import { plain, plainItem } from './plain';
 import { SignpostIcon } from './SignpostIcon';
 import { activeDelta, backText, nextMonday, spentText, summaryCase } from './summary';
@@ -496,6 +497,9 @@ export function FocusView({ rows, now, scope, item, open, act, onShow, onExit, o
                   {preparing ? <div className="rx-fo-prep" role="status" aria-busy="true"><Spinner size="tiny" /><h3 className="rx-fo-h3" data-testid="focus-ask">{heading}</h3></div> : <h3 className="rx-fo-h3" data-testid="focus-ask" title={heading}>{heading}</h3>}
                   {!preparing && brief && <p className="rx-fo-brief" data-testid="focus-brief">{brief}</p>}
                   {!preparing && !brief && rec && <p className="rx-fo-brief" data-testid="focus-rec" title={rec}>{rec}</p>}
+                  {!brief && row && (
+                    <dl className="rx-fo-facts" data-testid="focus-facts" aria-label={S.focusFacts}>{factsOf(row, now, card ? whyOf(card.why) : undefined).map((f) => <div key={f.id} data-fact={f.id}><dt>{f.label}</dt><dd>{f.value}</dd></div>)}</dl>
+                  )}
                   {!preparing && concerns.length > 0 && (
                     <ul className="rx-fo-concerns" data-testid="focus-concerns" aria-label={S.focusConcerns}>{concerns.slice(0, 3).map((c) => <li key={c}>{c}</li>)}</ul>
                   )}
