@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 import type { DispatchRequest, GroupId, QueueList } from '@xerilium/catalyst-queue/schema';
 import { writeAtomic } from '../actions';
 import { activityOf, changedSince, needOf, ownerBlocked, labelOnly, mergeReady, WAIT_WHY, type HandledMark } from './handled';
-import { isAutopilotRow, placeOf, type Placed } from '@xerilium/catalyst-queue/need';
+import { isAutopilotRow, ownerFeedback, placeOf, type Placed } from '@xerilium/catalyst-queue/need';
 import { trim } from './memory';
 import type { Work } from './executor';
 import type { Parked } from './types';
@@ -148,6 +148,8 @@ export function createScheduler(d: SchedulerDeps): Scheduler {
     // A PR with a blocker only its owner side can clear always has work, whatever the registry says: the explanation says the same. @req FR:reactor/sweep-driver/auto.idle.never
     if (ran) return Date.parse(r.detail?.updatedAt ?? '') > Date.parse(ran) || ownerBlocked(r);
     // A Needs Autopilot PR gets its mark at first sight, and waits for a change. @req FR:reactor/sweep-driver/auto.changed.first
+    // Owner feedback (open threads or a change request) is work at first sight, draft or not. @req FR:reactor/sweep-driver/auto.feedback
+    if (ownerFeedback(r)) return true;
     if (ON_CHANGE.has(group)) { const upd = r.detail?.updatedAt; mark(k, { end: d.now(), fp: activityOf(r) ?? '', ...(upd ? { upd } : {}) }); return false; }
     return true;
   };

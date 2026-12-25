@@ -634,3 +634,14 @@ describe('where an open Autopilot PR belongs', () => {
     expect(r.s.place!(r.setBoardRow(4))).toMatchObject({ place: 'decision', cause: expect.stringMatching(/did not merge/) });
   });
 });
+
+// @req FR:reactor/sweep-driver/auto.feedback
+describe('owner feedback gets a sweep whatever the draft state or the Autopilot label', () => {
+  const fb = (n: number, group: QueueRow['group'], detail: Record<string, unknown>): QueueRow => ({ ...row(n, group), detail: { subject: `P${n}`, head: 'h', talk: 1, ...detail } }) as unknown as QueueRow;
+  it('sweeps a PR with six open threads on the first look, and leaves a PR with no feedback idle', async () => {
+    const rows = [fb(448, 'autopilot-attention', { blockers: { threads: { count: 6, outdated: 6 } } }), fb(449, 'autopilot-draft', { draft: true, blockers: { threads: { count: 2 } } }), fb(450, 'autopilot-draft', { draft: true })];
+    const r = rig({ rows });
+    await r.s.fill();
+    expect(r.kinds().sort()).toEqual(['sweep:o/r#448', 'sweep:o/r#449']);
+  });
+});

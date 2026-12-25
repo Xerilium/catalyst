@@ -2,7 +2,7 @@
  * What a run handled: the end of the last run of a PR and what the board showed after it, so only a real change brings the PR back.
  */
 import type { QueueRow } from '@xerilium/catalyst-queue/schema';
-import { isAutopilotRow, hasBlocker, labelOnly, mergeReady, ownerBlocked } from '@xerilium/catalyst-queue/need';
+import { isAutopilotRow, ownerFeedback, hasBlocker, labelOnly, mergeReady, ownerBlocked } from '@xerilium/catalyst-queue/need';
 
 /** The end of the last run (ms), and the activity and update time the first board read after it showed. */
 export interface HandledMark { end: number; fp?: string; upd?: string; /** The head commit a PR with no verdict was reviewed again for. @req FR:reactor/sweep-driver/auto.noverdict */ nv?: string; /** What the PR showed when the run started. @req FR:reactor/sweep-driver/auto.noop */ pre?: string; /** True when the run changed nothing the PR shows: the baseline after it equals what it started with. A PR that is owner blocked then waits for a change like any other. @req FR:reactor/sweep-driver/auto.noop */ noop?: boolean; /** True when the run after a no-op was aimed at the blockers: a second no-op idles the PR. @req FR:reactor/sweep-driver/auto.resolve.pass */ targeted?: boolean; /** True when a run of the PR ended: a mark from first sight or from an older host has no run behind it. @req FR:reactor/sweep-driver/auto.idle.label */ ran?: boolean }
@@ -56,7 +56,7 @@ export function changedSince(m: HandledMark, r: QueueRow, boardAt: number): { ch
 export { hasBlocker, labelOnly, mergeReady, ownerBlocked };
 
 /** True when a PR in the idle leaf has no run behind its mark: it is queued, never idle. @req FR:reactor/sweep-driver/auto.idle.label */
-export const noRun = (m: HandledMark | undefined, r: QueueRow): boolean => isAutopilotRow(r) && !!m && !m.ran;
+export const noRun = (m: HandledMark | undefined, r: QueueRow): boolean => (isAutopilotRow(r) || ownerFeedback(r)) && !!m && !m.ran;
 
 /** True when the owner-blocked PR gets another run: the last run changed nothing and no aimed pass followed (a PR with only a label has no blocker to aim at). */
 export const runsAgain = (m: HandledMark | undefined, r: QueueRow): boolean => ownerBlocked(r) && (!m?.noop || (!m.targeted && !labelOnly(r) && !mergeReady(r)));

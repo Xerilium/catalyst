@@ -188,7 +188,7 @@ describe('the queue totals and the rebuild', () => {
     const rows = [mk(1, 'sweep', { ci: 'pending' }), mk(2, 'sweep', { approved: true }), mk(3, 'sweep', { approved: false }), mk(4, 'unreviewed')];
     const w: Work = { id: 'auto:o/r#4', key: 'o/r#4', kind: 'review', repoClass: 'other', at: '2026-12-17T10:00:00.000Z' };
     const auto = { pending: () => [w], started: () => undefined, ended: () => undefined, parked: () => [], explain: (row: { number: number }) => (row.number === 4 ? 'in the worklist' : 'no change since the run that handled it'), place: (row: { number: number }) => (row.number === 4 ? undefined : row.number === 1 ? { place: 'waiting', gate: 'a running check' } : { place: 'queued', why: 'next sweep in 35 min' }) };
-    const r = rig({ auto, executors: [fakeExecutor('none', () => false).ex], board: () => ({ v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows, stalled: 0, hidden: 0 }) });
+    const r = rig({ auto: auto as never, executors: [fakeExecutor('none', () => false).ex], board: () => ({ v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows, stalled: 0, hidden: 0 }) });
     const v = r.driver.view();
     const t = v.queue!.totals;
     expect(t).toEqual({ inProgress: 0, pending: 3, total: 3 });

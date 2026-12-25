@@ -291,18 +291,26 @@ const attention = (pr: QueueFacts) => pr.labels.some((l) => /needs:?\s*attention
  * @req FR:reactor/queue/rows.blockers
  * @req FR:reactor/queue/rows.blockers.label
  */
+/**
+ * The threads that block a PR: not resolved, and not answered by the owner side after someone else wrote. An outdated thread that is not resolved still blocks the merge, so it counts.
+ * One source for the group, the reason, the details, and the sweep need.
+ * @req FR:reactor/queue/rows.blockers.answered
+ */
+export function openThreadsOf(pr: Pick<QueueFacts, 'threads'>, user: string): NonNullable<QueueFacts['threads']> {
+  const answered = (t: NonNullable<QueueFacts['threads']>[number]) => same(t.lastAuthor, user) && (!t.comments || t.comments.some((c) => !same(c.author, user)));
+  return (pr.threads ?? []).filter((t) => !t.resolved && !answered(t));
+}
 export function blockersOf(pr: QueueFacts, user: string): RowBlockers | undefined {
   const checks = pr.checks.filter((c) => c.state === 'fail' || c.state === 'action').map((c) => ({ name: c.name, state: c.state, ...(c.url ? { url: c.url } : {}) }));
   // A thread the push outdated, or that someone else started and the owner side answered last, blocks nothing. A thread that only the owner side wrote is open: nobody else can answer it. @req FR:reactor/queue/rows.blockers.answered
-  const answered = (t: NonNullable<QueueFacts['threads']>[number]) => same(t.lastAuthor, user) && (!t.comments || t.comments.some((c) => !same(c.author, user)));
-  const open = (pr.threads ?? []).filter((t) => !t.resolved && !t.outdated && !answered(t));
+  const open = openThreadsOf(pr, user);
   const first = open[0];
   const latest = new Map<string, string>();
   for (const v of pr.reviews) if (v.state !== 'COMMENTED') latest.set(v.author.toLowerCase(), v.state);
   const changes = [...new Set(pr.reviews.filter((v) => latest.get(v.author.toLowerCase()) === 'CHANGES_REQUESTED' && !same(v.author, user)).map((v) => v.author))];
   const b: RowBlockers = {
     ...(checks.length ? { checks } : {}),
-    ...(first ? { threads: { count: open.length, ...(first.lastAuthor ? { author: first.lastAuthor } : {}), ...(first.lastBody ? { snippet: words(first.lastBody.replace(/\s+/g, ' '), 8) } : {}), ...(first.url ? { url: first.url } : {}) } } : {}),
+    ...(first ? { threads: { count: open.length, ...(open.some((t) => t.outdated) ? { outdated: open.filter((t) => t.outdated).length } : {}), ...(first.lastAuthor ? { author: first.lastAuthor } : {}), ...(first.lastBody ? { snippet: words(first.lastBody.replace(/\s+/g, ' '), 8) } : {}), ...(first.url ? { url: first.url } : {}) } } : {}),
     ...(pr.mergeable === 'CONFLICTING' ? { conflict: true } : {}),
     ...(changes.length ? { changes } : {}),
     ...(pr.reviewDecision === 'REVIEW_REQUIRED' ? { review: true } : {}),
@@ -315,10 +323,10 @@ export function blockersOf(pr: QueueFacts, user: string): RowBlockers | undefine
  * A Needs attention label is not stale here: it asks the owner to look.
  * @req FR:reactor/queue/rows.stale
  */
-export function staleOf(pr: QueueFacts): { stale: true; staleReason: string } | undefined {
+export function staleOf(pr: QueueFacts, user = ''): { stale: true; staleReason: string } | undefined {
   const label = pr.labels.find((l) => /^needs\b:?/i.test(l.trim()) && !/attention/i.test(l));
   if (!label) return undefined;
-  const threads = (pr.threads ?? []).filter((t) => !t.resolved).length;
+  const threads = openThreadsOf(pr, user).length;
   const failing = pr.checks.filter((c) => c.state === 'fail').length;
   const parts = [
     ...(threads ? [`${threads} open thread${threads === 1 ? '' : 's'}`] : []),

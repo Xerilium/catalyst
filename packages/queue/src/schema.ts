@@ -279,7 +279,7 @@ export interface QueueRow {
  */
 export interface RowBlockers {
   checks?: { name: string; state: PrCheck['state']; url?: string }[];
-  threads?: { count: number; author?: string; snippet?: string; url?: string };
+  threads?: { count: number; /** How many of the open threads the push outdated; they still block the merge. */ outdated?: number; author?: string; snippet?: string; url?: string };
   conflict?: boolean; changes?: string[]; review?: boolean; stale?: boolean;
 }
 

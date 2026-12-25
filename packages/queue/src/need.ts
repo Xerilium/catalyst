@@ -7,9 +7,15 @@ import { approvedClean, type QueueRow } from './schema';
 const needsLabel = (r: QueueRow): boolean => /(^|\|)needs\b/.test(r.detail?.labelKey ?? '');
 
 /** A conflict, open threads, or a failing check: a blocker that a run can name. A running check is a wait, not a fault. @req FR:reactor/queue/groups.sweep */
+/**
+ * True when the owner's PR sits in a Needs Autopilot group (draft or not, label or not) with open threads or a change request: the feedback needs a sweep.
+ * Draft and the Autopilot label only gate merging and marking ready, never this work. A PR with no feedback stays need-based.
+ * @req FR:reactor/sweep-driver/auto.feedback
+ */
+export const ownerFeedback = (r: QueueRow): boolean => !isAutopilotRow(r) && !!r.group?.startsWith('autopilot') && !r.detail?.draftReview && (!!r.detail?.blockers?.threads || !!r.detail?.blockers?.changes);
 export const hasBlocker = (r: QueueRow): boolean => {
   const b = r.detail?.blockers;
-  return isAutopilotRow(r) && !!b && (!!b.conflict || !!b.threads || (!!b.checks && r.detail?.ci !== 'pending'));
+  return (isAutopilotRow(r) || ownerFeedback(r)) && !!b && (!!b.conflict || !!b.threads || (!!b.checks && r.detail?.ci !== 'pending'));
 };
 
 /**

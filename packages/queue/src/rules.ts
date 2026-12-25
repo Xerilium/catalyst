@@ -263,7 +263,8 @@ export function nextActionOf(pr: QueueFacts, ctx: RuleCtx, group: PrGroup): Acti
   // Only another person's PR waits for the owner's approval; the owner never approves their own. @req FR:reactor/queue/groups.others.mine
   if (group === 'waiting' && !same(pr.author, ctx.user) && !pr.draft && (ci === 'passing' || ci === 'none') && pr.mergeable !== 'CONFLICTING' && !approvedByMe(pr, ctx.user)) return 'approve';
   if (owned(pr, ctx) && !isAutopilot(pr, ctx.policy) && !hasLabel(pr, ctx.policy.labels.paused) && !pr.draft) {
-    const open = unresolvedOf(pr);
+    // An outdated thread that is not resolved still blocks the merge, so it is open here too. @req FR:reactor/queue/rows.blockers.answered
+    const open = (pr.threads ?? []).filter((t) => !t.resolved);
     const only = open[0];
     if (open.length === 0 || (only && open.length === 1 && !isHuman(only.lastAuthor, only.lastBody, ctx.user, ctx.policy))) return 'autopilot';
   }
