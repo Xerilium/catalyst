@@ -254,3 +254,21 @@ describe('the unread messages of Tori', () => {
     expect(r.remake().status().unread).toBe(0);
   });
 });
+
+// @req FR:reactor/tori/help
+describe('help asked by a PR agent', () => {
+  it('shows as an FYI in her chat, rejects a bad call, and is the first finding she takes up when she may fix', async () => {
+    const r = rig({ items: [] });
+    expect(r.tori.help({ pr: 'bad', need: 'x', why: '' }).ok).toBe(false);
+    expect(r.tori.help({ pr: 'o/r#32', need: 'Land PR 57 first', why: 'The thread is held until it lands.' }).ok).toBe(true);
+    expect(r.tori.help({ pr: 'o/r#32', need: 'Land PR 57 first', why: '' }).message).toBe('Tori has it already.');
+    expect(r.tori.status().unread).toBe(1);
+    expect(r.tori.activity()[0]).toMatchObject({ kind: 'notice', what: 'Help asked on o/r#32', key: 'o/r#32' });
+    r.values['tori.fix'] = 'true';
+    await r.tori.tick();
+    expect(r.asked[0]!.findings[0]).toBe('help:o/r#32:Land PR 57 first');
+    r.tori.helpDone('o/r#32');
+    await r.tori.tick();
+    expect(r.tori.status().findings.some((f) => f.kind === 'help')).toBe(false);
+  });
+});

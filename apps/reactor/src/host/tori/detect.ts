@@ -4,7 +4,7 @@
  * @req FR:reactor/tori/detect.finding
  * @req FR:reactor/tori/detect.close
  */
-export type FindingKind = 'auto-off' | 'run-long' | 'queue-stalled' | 'parked' | 'hold-long' | 'resting';
+export type FindingKind = 'auto-off' | 'run-long' | 'queue-stalled' | 'parked' | 'hold-long' | 'resting' | 'help';
 export interface Finding { fingerprint: string; kind: FindingKind; severity: 'info' | 'warning' | 'error'; key?: string; evidence: string[]; /** When the finding was first seen, in ms. */ since: number }
 
 export interface DetectInput {

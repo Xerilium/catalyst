@@ -109,6 +109,12 @@ export function createToriHost(d: ToriHostDeps): { tori: Tori; routes: { handle(
         if (a !== 'on' && a !== 'not-now') { send(res, 400, { message: 'Answer on or not-now.' }); return true; }
         tori.answerOffer(a); send(res, 200, { ok: true }); return true;
       }
+      // A PR agent asks Tori for help; it shows in her chat as an FYI. @req FR:reactor/tori/help
+      if (path === '/api/tori/help' && method === 'POST') {
+        const b = await readJsonObject(req);
+        const r = tori.help({ pr: String(b.pr ?? ''), need: String(b.need ?? ''), why: String(b.why ?? '') });
+        send(res, r.ok ? 200 : 400, r); return true;
+      }
       if (path === '/api/tori/issue' && method === 'POST') {
         const id = String((await readJsonObject(req)).id ?? '');
         const ok = await tori.confirmDraft(id);

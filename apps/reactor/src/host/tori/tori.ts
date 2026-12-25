@@ -47,7 +47,7 @@ export interface ToriDeps {
 }
 
 interface Track { stage: number; lastAt: number; calls: Call[]; tried: string[]; cause: string; evidence: string[]; key?: string }
-interface Saved { /** When the owner last read her messages. @req FR:reactor/releases/attention.badge.one */ readAt?: string; offer?: 'declined' | 'accepted'; capLogged?: string; activity: Activity[]; heal: Record<string, Heal>; drafts: Draft[]; asks: number[]; seq: number }
+interface Saved { /** When the owner last read her messages. @req FR:reactor/releases/attention.badge.one */ readAt?: string; offer?: 'declined' | 'accepted'; capLogged?: string; activity: Activity[]; heal: Record<string, Heal>; drafts: Draft[]; asks: number[]; seq: number; /** The help a PR agent asked for, until the PR leaves. @req FR:reactor/tori/help */ help?: { pr: string; need: string; why: string; at: string }[] }
 
 const MIN = 60_000;
 const KEEP = 300;
@@ -120,6 +120,25 @@ export function createTori(d: ToriDeps) {
       const c = capped();
       return { active: d.active(), unread, fixing: fixing(), working: api.fixing(), findings: open.map((f) => ({ ...f })), budget: { max, used: usedNow(), left: Math.max(0, max - usedNow()), day: { max: maxDay(), used: usedDay() } }, turns24h: usedDay(), ...(c ? { capped: c } : {}), ...(!fixing() && s.offer !== 'declined' ? { offer: { text: `Want me to watch for stuck PRs and fix them? Uses AI, only while a sweep runs. At most ${max} checks per hour.` } } : {}), copy: `Uses AI, only while a sweep runs. At most ${max} checks per hour.`, offers: open.filter((f) => f.kind === 'auto-off').map((f) => ({ id: 'start-auto', text: f.evidence[0] ?? '' })), ...(checkedAt !== undefined ? { checkedAt: iso(checkedAt) } : {}) };
     },
+    /**
+     * A PR agent asks Tori for help: an FYI in her chat, and the first thing she takes up when she is allowed to fix.
+     * @req FR:reactor/tori/help
+     */
+    help(a: { pr: string; need: string; why: string }): { ok: boolean; message: string } {
+      const pr = a.pr.trim();
+      const need = a.need.trim().slice(0, 200);
+      const why = a.why.trim().slice(0, 300);
+      if (!/^[\w.-]+\/[\w.-]+#\d+$/.test(pr) || !need) return { ok: false, message: 'Send pr as owner/repo#N and a need.' };
+      const list = (s.help ??= []);
+      if (list.some((h) => h.pr.toLowerCase() === pr.toLowerCase() && h.need === need)) return { ok: true, message: 'Tori has it already.' };
+      list.push({ pr, need, why, at: iso(d.now()) });
+      if (list.length > 20) list.splice(0, list.length - 20);
+      log({ kind: 'notice', what: `Help asked on ${pr}`, why: need, evidence: why ? [why] : [], result: fixing() ? 'Tori takes it up first' : 'waits for you', key: pr });
+      save();
+      return { ok: true, message: fixing() ? 'Tori takes it up first.' : 'Tori noted it. Turn on Let Tori fix problems to have her act.' };
+    },
+    /** The help a PR no longer needs: the PR left the board. */
+    helpDone(pr: string) { const before = s.help?.length ?? 0; s.help = (s.help ?? []).filter((h) => h.pr.toLowerCase() !== pr.toLowerCase()); if (s.help.length !== before) save(); },
     /** The owner read her messages. */
     read() { s.readAt = iso(d.now()); save(); },
     /** The PRs Tori works on now, for the cause line of a row. @req FR:reactor/tori/rows.cause */
@@ -142,7 +161,11 @@ export function createTori(d: ToriDeps) {
       if (!d.active()) return;
       const now = d.now();
       checkedAt = now;
-      const found = det.check(d.snapshot());
+      // Help older than a day is dropped: the PR moved on.
+      if (s.help?.length) s.help = s.help.filter((h) => now - Date.parse(h.at) < 24 * 60 * MIN);
+      // Help that a PR agent asked for goes first. @req FR:reactor/tori/help
+      const helps: Finding[] = (s.help ?? []).map((h) => ({ fingerprint: `help:${h.pr}:${h.need}`, kind: 'help' as const, severity: 'info' as const, key: h.pr, evidence: [h.need, ...(h.why ? [h.why] : [])], since: Date.parse(h.at) || now }));
+      const found = [...helps, ...det.check(d.snapshot())];
       open = found;
       const fps = new Set(found.map((f) => f.fingerprint));
       for (const [fp, t] of [...track]) {
