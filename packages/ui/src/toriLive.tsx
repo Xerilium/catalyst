@@ -112,12 +112,12 @@ export function ToriFix({ tori }: { tori: ToriHost }) {
   const flip = (on: boolean) => { setFail(''); // The answer of the save can lag the saved value, so the status is read again.
     tori.fix(on).then(() => tori.status()).then(setStatus, (e: unknown) => setFail(e instanceof Error ? e.message : t('chatToriFixFail'))); };
   return (
-    <div className="rx-tfix" data-testid="tori-fix">
-      <div className="rx-srow">
+    <>
+      <div className="rx-srow" data-testid="tori-fix">
         <span className="rx-grow"><InfoLabel info={status.copy}>{S.chatToriFix}</InfoLabel></span>
         <Switch checked={status.fixing} aria-label={S.chatToriFix} onChange={(_, d) => flip(d.checked)} />
       </div>
-      {fail && <p role="alert" className="rx-m rx-tfix-copy">{fail}</p>}
-    </div>
+      {fail && <p role="alert" className="rx-err">{fail}</p>}
+    </>
   );
 }

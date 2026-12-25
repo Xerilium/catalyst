@@ -171,7 +171,9 @@ describe('Settings from the state menu', () => {
     await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Auto-sweep: Running. Open menu' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Settings' }));
     const sw = await screen.findByRole('switch', { name: 'Let Tori fix problems' });
-    expect(sw.closest('.rx-kids')).not.toBeNull();
+    // A direct child of the fold, so it takes the indent of Auto-sweep runs every.
+    expect(sw.closest('.rx-srow')!.parentElement).toHaveClass('rx-kids');
+    expect(screen.getByTestId('auto-min').closest('.rx-srow')!.parentElement).toBe(sw.closest('.rx-srow')!.parentElement);
     expect(within(sw.closest('.rx-srow') as HTMLElement).getByRole('button', { name: 'Information' })).toBeInTheDocument();
   });
   /** @req FR:reactor/sweep-driver/gauge.popover.auto */
@@ -974,18 +976,19 @@ describe('the Sweep status banner', () => {
     expect(main.querySelector('[data-tile="system-disk"]')?.getAttribute('data-hl')).toBe('on');
   });
   // @req FR:reactor/sweep-driver/status.banner.icon
-  it('keeps the reason out of the state menu, and shows it from a warning icon button left of the state button, with the action', async () => {
+  it('keeps the reason out of the state menu, and shows no warning icon in the state control of the flyout, whose banner says it', async () => {
     const { user, dlg } = await OPEN(view({ state: 'running', workspace: { root: '~', worktrees: 0, branches: 0, diskMB: 0, volume: { usedMB: 92, totalMB: 100 } } } as never));
     const row = dlg.querySelector('.rx-caph') as HTMLElement;
-    const icon = within(row).getByRole('button', { name: 'Disk almost full.' });
-    const state = row.querySelector('.rx-capst') as HTMLElement;
-    expect(icon.compareDocumentPosition(state) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(icon.className).toContain('rx-tbb');
-    await user.click(state);
+    expect(row.querySelector('.rx-causeb')).toBeNull();
+    expect(row.querySelector('.rx-si')).toBeNull();
+    await user.click(row.querySelector('.rx-capst') as HTMLElement);
     expect(within(await screen.findByRole('menu')).queryByText('Disk almost full.')).toBeNull();
-    await user.click(icon);
-    const pop = await screen.findByRole('dialog', { name: 'Disk almost full.' });
-    expect(within(pop).getByRole('button', { name: 'Open storage' })).toBeInTheDocument();
+    expect(within(dlg.querySelector('.rx-capn') as HTMLElement).getByText('Disk almost full.')).toBeInTheDocument();
+  });
+  // @req FR:reactor/sweep-driver/status.banner
+  it('keeps the banner icon at its size so the text sits tight beside it', () => {
+    const css = readFileSync(join(__dirname, '../src/page.css'), 'utf8');
+    expect(css).toMatch(/\.rx-capn > \.rx-si \{ flex: none;/);
   });
   // @req FR:reactor/sweep-driver/status.banner.menu
   it('says the same reason on the state button', async () => {

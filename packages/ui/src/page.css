@@ -702,6 +702,8 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 /* A link in a detail value wraps with its text; the no-wrap rule is for buttons and short links. @req FR:reactor/board-page/details.wrap */
 .rx-v .fui-Link { white-space: normal; overflow-wrap: anywhere; text-align: start; }
 .rx-capn > span { flex: 1 1 auto; min-width: min-content; }
+/* The status icon keeps its own size, so the text sits tight beside it. @req FR:reactor/sweep-driver/status.banner */
+.rx-capn > .rx-si { flex: none; min-width: 0; }
 
 /* The active server row: two buttons sized to their text, then the test count. @req FR:reactor/board-page/open.groups.live.open */
 .rx-live { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gen-space-s); }

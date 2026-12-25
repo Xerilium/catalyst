@@ -265,7 +265,8 @@ function StateMenu({ driver, state, close, mark = true, onSettings, onCause }: {
   const root = useFlyoutRoot();
   const menuOf = (list: ReactElement[]) => (
     <>
-    {why && <CauseButton cause={why} onAction={onCause} />}
+    {/* Not in the flyout: its banner already says the cause. */}
+    {why && mark && <CauseButton cause={why} onAction={onCause} />}
     <Menu mountNode={root} positioning={menuPlace(root, 'below', 'start')}>
       <MenuTrigger disableButtonEnhancement>
         <button type="button" className="rx-capst" data-state={state} data-tone={driver.view ? toneOf(driver.view) : undefined} aria-label={t('capStateMenu', { state: word })} {...(why ? { title: why.text } : {})}>{mark && state !== 'off' && <StateMark state={state} />}<span>{word}</span><ChevronDown16Regular aria-hidden /></button>
