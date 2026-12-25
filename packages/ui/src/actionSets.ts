@@ -4,7 +4,22 @@
  */
 import { actionSet, type Answer, type QuestionSet } from '@xerilium/catalyst-queue/question';
 import type { Followup } from '@xerilium/catalyst-queue/followups';
+import type { QueueRow } from '@xerilium/catalyst-queue/schema';
 import { S, t } from './strings';
+
+const AUTOPILOT_ONLY = ['autopilot-approved', 'autopilot-attention', 'autopilot'];
+
+/**
+ * The one rule for the Autopilot action, for every surface: offer it only for a PR that lacks Autopilot (no label, not in an Autopilot group) and is not paused. A draft without the label keeps it.
+ * @req FR:reactor/board-page/act.autopilot.once
+ */
+export function offersAutopilot(r: Pick<QueueRow, 'group' | 'detail'>): boolean {
+  const d = r.detail;
+  return !d?.applied?.includes('autopilot') && !d?.autopilot && !AUTOPILOT_ONLY.includes(r.group ?? '') && r.group !== 'paused';
+}
+
+/** The labels a PR has for the action menu, with Autopilot added when it is not offered, so every menu hides it the same way. */
+export const appliedOf = (r: Pick<QueueRow, 'group' | 'detail'>): string[] => [...(r.detail?.applied ?? []), ...(offersAutopilot(r) ? [] : ['autopilot'])];
 
 /** True when the owner picked the first option of the set, the action itself. */
 export const choseFirst = (set: QuestionSet, answers: Answer[]): boolean => {

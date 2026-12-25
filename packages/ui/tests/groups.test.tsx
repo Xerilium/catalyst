@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { mk, rig, show, wide } from './rig';
@@ -22,7 +22,7 @@ describe('groups with no row after the filters', () => {
     await user.click(screen.getByRole('button', { name: /^Needs me/ }));
     expect(heads()).toEqual(['👀 Needs review: Recommend: Approve2', '👀 Needs review: Recommend: Request changes1']);
     await user.click(screen.getByRole('button', { name: /^Needs me/ }));
-    await user.pointer({ keys: '[MouseRight]', target: screen.getByRole('button', { name: /^Core \d/ }) });
+    fireEvent.keyDown(screen.getByRole('button', { name: /^Core \d/ }), { key: 'ArrowRight' });
     await user.click(within(await screen.findByRole('group', { name: 'Core' })).getByRole('checkbox', { name: /^core \d/ }));
     await user.keyboard('{Escape}');
     expect(heads()).toEqual(['👀 Needs review: Recommend: Approve1', '👀 Needs review: Recommend: Request changes1', '⏸️ On hold: Paused by label1']);
@@ -78,7 +78,7 @@ describe('filtered-none', () => {
   it('shows No PRs match, a removable chip per filter, and Clear filters, with the rail and footer kept', async () => {
     const user = userEvent.setup();
     await show(rig(rows));
-    await user.pointer({ keys: '[MouseRight]', target: screen.getByRole('button', { name: /^Core \d/ }) });
+    fireEvent.keyDown(screen.getByRole('button', { name: /^Core \d/ }), { key: 'ArrowRight' });
     await user.click(within(await screen.findByRole('group', { name: 'Core' })).getByRole('checkbox', { name: /^app \d/ }));
     await user.keyboard('{Escape}');
     await user.type(screen.getByRole('searchbox'), 'Title 3');

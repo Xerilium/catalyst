@@ -59,7 +59,7 @@ const wide = (w: number) => { Object.defineProperty(window, 'innerWidth', { conf
 beforeEach(() => { localStorage.setItem('reactor.rail', JSON.stringify({ hidden: false, wide: false })); wide(1440); });
 const tile = (name: RegExp | string) => screen.getByRole('button', { name });
 /** Opens the repo flyout of a collection tile with the context menu. */
-const flyout = async (collection = 'Core') => { fireEvent.contextMenu(tile(new RegExp(`^${collection} \\d`))); return screen.findByRole('group', { name: collection }); };
+const flyout = async (collection = 'Core') => { fireEvent.keyDown(tile(new RegExp(`^${collection} \\d`)), { key: 'ArrowRight' }); return screen.findByRole('group', { name: collection }); };
 const subtitle = (re: RegExp) => expect(document.querySelector('.rx-ttl [role=status]')).toHaveTextContent(re);
 afterEach(() => { vi.useRealTimers(); });
 
@@ -849,7 +849,7 @@ describe('keys', () => {
     const user = userEvent.setup();
     await show(rig({ rows }));
     await user.keyboard('ja');
-    expect(await screen.findByRole('menuitem', { name: /Comment…/ })).toHaveAttribute('title', expect.stringContaining('(c)'));
+    expect(await screen.findByRole('menuitem', { name: /Comment…/ })).toHaveAttribute('title', expect.not.stringContaining('(c)'));
     await user.click(screen.getByRole('menuitem', { name: /Comment…/ }));
     expect(within(rowOf(1)).getByRole('textbox')).toBeInTheDocument();
   });

@@ -170,7 +170,7 @@ describe('refresh status flyout', () => {
   // @req FR:reactor/board-page/state.refresh.tip
   it('names the modifier-click in the Refresh tooltip', async () => {
     await show(hostWith());
-    expect(screen.getByRole('button', { name: 'Refresh' }).getAttribute('title')).toMatch(/Hold Shift, Ctrl, or Cmd and click for status and log/);
+    expect(screen.getByRole('button', { name: 'Refresh' }).getAttribute('title')).not.toMatch(/Hold Shift/);
   });
 });
 

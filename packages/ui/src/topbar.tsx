@@ -22,7 +22,7 @@ export function SearchBox({ value, onChange, inputRef, label, placeholder, onEsc
       <Search16Regular aria-hidden />
       <input ref={inputRef} type="search" aria-label={label} placeholder={placeholder} value={value} onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (value) onChange(''); else { (e.target as HTMLInputElement).blur(); onEscape?.(); } } }} />
-      {value ? <button type="button" className="rx-sx" aria-label={S.searchClear} onClick={() => onChange('')}><Dismiss16Regular /></button> : <kbd className="rx-kbd" aria-hidden>/</kbd>}
+      {value ? <button type="button" className="rx-sx" aria-label={S.searchClear} onClick={() => onChange('')}><Dismiss16Regular /></button> : null}
     </label>
   );
 }

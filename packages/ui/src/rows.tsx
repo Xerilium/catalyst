@@ -15,6 +15,7 @@ import { emojiOf, repoName } from './board';
 import { Emo, RepoIcon, TypeIcon } from './icons';
 import { S, actionHint, actionName, actionText, etaText, flatTitle, groupDesc, groupTitle, sinceText, stalledText, t, typeName } from './strings';
 import { useGuide } from './guide';
+import { appliedOf } from './actionSets';
 
 /** Loads a url in the pane, or in the default browser with `external`. */
 export type Open = (url: string, options?: OpenOptions) => void;
@@ -376,7 +377,7 @@ export function ActionMenu({ runNow = false, chat, kind, labels, flags = [], bus
   // One command alone is a normal item, with no bar. @req FR:reactor/board-page/act.select.single
   const barButton = (k: (typeof barKinds)[number], plain = false) => {
     const label = k === 'comment' ? (hasComment ? S.act_editComment : S.act_comment) : k === 'pin' ? (pinned ? S.act_unpin : S.act_pin) : actionName(k);
-    const tip = k === 'comment' ? `${S.commentHint} (c)` : k === 'autopilot' && draft ? S.autopilotDraftHint : actionHint(k);
+    const tip = k === 'comment' ? S.commentHint : k === 'autopilot' && draft ? S.autopilotDraftHint : actionHint(k);
     const icon = k === 'comment' ? (hasComment ? <CommentEdit16Regular /> : <Comment16Regular />) : k === 'pin' ? (pinned ? <Pin16Filled /> : <Pin16Regular />) : <KindIcon kind={k} />;
     return <MenuItem key={k} className={plain ? undefined : 'rx-cbi'} icon={icon} title={tip} disabled={!!busy} onClick={() => onPick(k)}>{label}</MenuItem>;
   };
@@ -540,7 +541,7 @@ export function BoardRow({ row, group, now, open, active, tabbable, viewed, expa
           <span data-cell="extras" className="rx-ex"><Extras row={row} group={group} now={now} open={open} saved={saved} /></span>
         </span>
         <span data-cell="chips" className="rx-rpin"><Pinned row={row} group={group} /></span>
-        <span data-cell="action">{d?.agent && <Link data-cell="agent" href={d.agent} aria-label={agentName} title={agentName} {...outside(d.agent, open)}>🤖</Link>}{select && <ActionMenu {...select} own={d?.mine ?? !d?.author} applied={d?.applied} canRequest={group === 'review'} pinned={!!d?.pinned} draft={!!d?.draft} runNow={d?.queued?.sub === 'review' || d?.queued?.sub === 'update'} />}</span>
+        <span data-cell="action">{d?.agent && <Link data-cell="agent" href={d.agent} aria-label={agentName} title={agentName} {...outside(d.agent, open)}>🤖</Link>}{select && <ActionMenu {...select} own={d?.mine ?? !d?.author} applied={appliedOf(row)} canRequest={group === 'review'} pinned={!!d?.pinned} draft={!!d?.draft} runNow={d?.queued?.sub === 'review' || d?.queued?.sub === 'update'} />}</span>
       </div>
       {/* The host handled a comment or request of the owner: a quiet line, for any PR. @req FR:reactor/board-page/row.ack */}
       {d?.ack && (

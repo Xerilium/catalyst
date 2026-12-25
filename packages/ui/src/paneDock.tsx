@@ -19,6 +19,7 @@ import { FlyoutRoot } from './flyout';
 import { ActionMenu, Details, type SavedFor, type SelectProps } from './rows';
 import { S, t } from './strings';
 import { useLightDismiss } from './pop';
+import { appliedOf } from './actionSets';
 
 type SavedPane = NonNullable<PageState['pane']>;
 const IDLE: PaneState = { url: '', title: '', loading: false, canBack: false, canForward: false };
@@ -435,7 +436,7 @@ function Toolbar({ state, address, row, repos, icons, onFilter, pane, onAct, tog
           )}
           {state.tabs && row && <TestDetails row={row} onAct={onAct} />}
           {/* The action menu ends the row of the actions, right-aligned with them. @req FR:reactor/app/pane.toolbar.commands */}
-          {row && strip?.data.select && <ActionMenu {...strip.data.select} strip omit={['sweep', 'autopilot']} own={row.detail?.mine ?? !row.detail?.author} applied={row.detail?.applied} canRequest={row.group === 'review'} pinned={!!row.detail?.pinned} draft={!!row.detail?.draft} />}
+          {row && strip?.data.select && <ActionMenu {...strip.data.select} strip omit={['sweep', 'autopilot']} own={row.detail?.mine ?? !row.detail?.author} applied={appliedOf(row)} canRequest={row.group === 'review'} pinned={!!row.detail?.pinned} draft={!!row.detail?.draft} />}
           <Button size="small" appearance="subtle" className="rx-tbb rx-tbw" aria-label={S.togglePane} aria-pressed title={S.togglePane} icon={<PanelRight24Regular />} onClick={toggle} />
         </div>
       </div>

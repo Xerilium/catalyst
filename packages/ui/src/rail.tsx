@@ -8,6 +8,7 @@ import { Chat16Regular, ChevronRight16Regular, Dismiss12Regular, Flag20Regular, 
 import { DEFAULT_COLLECTION_ICON, RepoIcon } from './icons';
 import { LATEST, NONE, latestCount, latestTip, milestoneChips, milestoneMenu, repoChips, repoName, counted, visible, type Container, type MilestoneChip, type Sel } from './board';
 import { Pop } from './pop';
+import { Menu, MenuItem, MenuList, MenuPopover } from './genesis';
 import { CapacityGauge } from './CapacityGauge';
 import type { Driver } from './driver';
 import { S, t } from './strings';
@@ -106,7 +107,7 @@ export function pinGlyph(name: string): string {
  */
 export const closedPins = (rows: QueueRow[], pins: string[]): string[] => pins.filter((k) => rows.some((r) => r.detail?.milestone?.name === k && r.detail.milestone.closed));
 
-interface Item { key: string; label: string; count?: number; needs?: number; glyph: ReactNode; on: boolean; partial?: boolean; zero?: boolean; tip: string; onClick: (e: MouseEvent) => void; onMore?: () => void; /** Adds or removes the tile in a multi-selection: Space. @req FR:reactor/board-page/filter.scope.select */ onMulti?: () => void; flyout?: boolean; /** Starts Focus: a play icon shown on hover and keyboard focus. @req FR:reactor/focus/enter.tile */ play?: () => void; gear?: boolean; /** A pinned milestone: the glyph is text, and the tile can drop its pin. */ pin?: { remove: () => void } }
+interface Item { key: string; label: string; count?: number; needs?: number; glyph: ReactNode; on: boolean; partial?: boolean; zero?: boolean; tip: string; onClick: (e: MouseEvent) => void; onMore?: () => void; /** Adds or removes the tile in a multi-selection: Space. @req FR:reactor/board-page/filter.scope.select */ onMulti?: () => void; /** Selects only this item, for the context menu. @req FR:reactor/board-page/filter.scope.only */ only?: () => void; flyout?: boolean; /** Starts Focus: a play icon shown on hover and keyboard focus. @req FR:reactor/focus/enter.tile */ play?: () => void; gear?: boolean; /** A pinned milestone: the glyph is text, and the tile can drop its pin. */ pin?: { remove: () => void } }
 
 /** The count pill of a tile: the real number, `12k` only above 9,999. @req FR:reactor/board-page/filter.scope.tile */
 export const countText = (n: number): string => (n > 9999 ? `${Math.floor(n / 1000)}k` : String(n));
@@ -151,6 +152,7 @@ export function Rail({ pinnedView, tray, disabled, pins = [], onPins, settingsOn
   const [fly, setFly] = useState<string | null>(null);
   const [ms, setMs] = useState(false);
   const [q, setQ] = useState('');
+  const [ctx, setCtx] = useState<Item | null>(null);
   const anchors = useRef(new Map<string, HTMLButtonElement | null>());
   const toggle = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
   const tiles = collectionTiles(rows, sel, collections, firstRepos, icons);
@@ -167,37 +169,39 @@ export function Rail({ pinnedView, tray, disabled, pins = [], onPins, settingsOn
     else onMilestones(toggle(sel.milestones, key));
   };
 
-  /** Adds the collection to the selection, or removes it. */
-  const multi = (p: CollectionTile) => {
-    const names = p.repos.map((r) => r.repo);
-    const all = names.every((r) => sel.repos.includes(r));
-    onRepos(all ? sel.repos.filter((r) => !names.includes(r)) : [...new Set([...sel.repos, ...names])]);
+  /**
+   * The one rule of every nav item: a click toggles it in or out of its group; Alt-click or a double-click selects only it.
+   * @req FR:reactor/board-page/filter.scope.select
+   * @req FR:reactor/board-page/filter.scope.only
+   */
+  const choose = (current: string[], group: string[], set: (v: string[]) => void, e?: { altKey?: boolean; detail?: number }) => {
+    const all = group.every((g) => current.includes(g));
+    if (e?.altKey || (e?.detail ?? 0) >= 2) set(group);
+    else set(all ? current.filter((x) => !group.includes(x)) : [...new Set([...current, ...group])]);
   };
-  const collection = (p: CollectionTile, e: MouseEvent) => {
-    const names = p.repos.map((r) => r.repo);
-    const all = names.every((r) => sel.repos.includes(r));
-    if (e.metaKey || e.ctrlKey || e.shiftKey) multi(p);
-    else onRepos(all && sel.repos.length === names.length ? [] : names);
-  };
+  const reposOf = (p: CollectionTile) => p.repos.map((r) => r.repo);
+  const multi = (p: CollectionTile) => choose(sel.repos, reposOf(p), onRepos);
+  const collection = (p: CollectionTile, e: MouseEvent) => choose(sel.repos, reposOf(p), onRepos, e);
+  const milestone = (k: string, e?: MouseEvent) => choose(sel.milestones, [k], onMilestones, e);
   const collectionItems: Item[] = tiles.map((p) => {
     const names = p.repos.map((r) => r.repo);
     const picked = names.filter((r) => sel.repos.includes(r)).length;
     return {
       key: `p:${p.name}`, label: p.name, count: p.count, needs: p.needs, glyph: <RepoIcon value={p.icon ?? DEFAULT_COLLECTION_ICON} />, on: names.length > 0 && picked === names.length, partial: picked > 0 && picked < names.length, zero: p.count === 0,
-      tip: t('railCollectionTip', { name: p.name, needs: p.needs, open: p.count }), onClick: (e) => collection(p, e), onMore: () => setFly(fly === p.name ? null : p.name), onMulti: () => multi(p), flyout: true,
+      tip: t('railCollectionTip', { name: p.name, needs: p.needs, open: p.count }), onClick: (e) => collection(p, e), only: () => onRepos(reposOf(p)), onMore: () => setFly(fly === p.name ? null : p.name), onMulti: () => multi(p), flyout: true,
     };
   });
   const lensItem: Item[] = lens ? [{ key: 'lens', label: S.railNeeds, count: lens.count, needs: lens.count, glyph: <PersonAlert20Regular />, on: lens.on, zero: lens.count === 0, tip: `${S.needsMeTip}\n${t('navTipNeeds', { n: lens.count })}`, onClick: () => lens.onChange(!lens.on), ...(focus && focus.count > 0 ? { play: focus.onStart } : {}) }] : [];
   const pinnedItem: Item[] = pinnedView ? [{ key: 'pinned', label: S.railPinned, count: pinnedView.count, glyph: <Pin20Regular />, on: pinnedView.on, zero: pinnedView.count === 0, tip: `${S.pinnedTip}\n${t('navTipPinned', { n: pinnedView.count })}`, onClick: () => pinnedView.onChange(!pinnedView.on) }] : [];
   const focusItem: Item[] = []; // Focus starts from the command bar and the Needs me play icon, not a nav entry
-  const latestItem: Item = { key: 'm:latest', label: S.latest, count: latestCount(rows, sel, !!lens?.on), glyph: '⭐', on: sel.milestones.includes(LATEST), zero: latestCount(rows, sel, !!lens?.on) === 0, tip: [S.latestTip, ...latestTip(rows), S.latestNone].join('\n'), onClick: () => onMilestones(toggle(sel.milestones, LATEST)) };
+  const latestItem: Item = { key: 'm:latest', label: S.latest, count: latestCount(rows, sel, !!lens?.on), glyph: '⭐', on: sel.milestones.includes(LATEST), zero: latestCount(rows, sel, !!lens?.on) === 0, tip: [S.latestTip, ...latestTip(rows), S.latestNone].join('\n'), onClick: (e) => milestone(LATEST, e), only: () => onMilestones([LATEST]) };
   const pinItems: Item[] = pinned.map((k) => {
     const chip = chips.find((c) => c.key === k);
     const n = chip?.count ?? 0;
     const repos = chip?.repos ?? [];
     // The icon of the milestone's repo (the first, when several share the name); the flag only when no repo is known. @req FR:reactor/board-page/filter.milestone.pin.icon
     const glyph = <>{repos[0] ? <RepoIcon value={repos[0].emoji} className="rx-pf" /> : <Flag20Regular className="rx-pf" aria-hidden />}<span className="rx-pg">{pinGlyph(k)}</span></>;
-    return { key: `m:${k}`, label: k, count: n, glyph, on: sel.milestones.includes(k), zero: n === 0, tip: [t('pinTip', { name: k, open: n }), ...(repos.length ? [repos.map((r) => repoName(r.repo)).join(', ')] : [])].join('\n'), onClick: () => onMilestones(toggle(sel.milestones, k)), pin: { remove: () => unpin(k) } };
+    return { key: `m:${k}`, label: k, count: n, glyph, on: sel.milestones.includes(k), zero: n === 0, tip: [t('pinTip', { name: k, open: n }), ...(repos.length ? [repos.map((r) => repoName(r.repo)).join(', ')] : [])].join('\n'), onClick: (e) => milestone(k, e), only: () => onMilestones([k]), pin: { remove: () => unpin(k) } };
   });
   const msItems = [latestItem, ...pinItems];
   const top = [...lensItem, ...pinnedItem, ...focusItem];
@@ -205,6 +209,7 @@ export function Rail({ pinnedView, tray, disabled, pins = [], onPins, settingsOn
   const focusAt = (i: number) => { const el = document.querySelectorAll<HTMLButtonElement>('.rx-rail [data-tile]')[Math.max(0, i)]; el?.focus(); };
   const tileKey = (e: KeyboardEvent, i: number, it: Item) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const n = document.querySelectorAll('.rx-rail [data-tile]').length; focusAt(Math.min(n - 1, Math.max(0, i + (e.key === 'ArrowDown' ? 1 : -1)))); }
+    else if (e.key === 'Enter' && e.shiftKey && it.only) { e.preventDefault(); it.only(); }
     else if (e.key === ' ' && it.onMulti) { e.preventDefault(); it.onMulti(); }
     else if (e.key === 'ArrowRight' && it.onMore) { e.preventDefault(); it.onMore(); }
   };
@@ -214,7 +219,7 @@ export function Rail({ pinnedView, tray, disabled, pins = [], onPins, settingsOn
     <Tooltip key={it.key} relationship="description" positioning="after" withArrow content={it.tip}>
       <button type="button" data-tile data-gear={it.gear || undefined} ref={(el) => { anchors.current.set(it.key, el); }} className="rx-tile" aria-pressed={it.on} data-partial={it.partial || undefined} data-zero={it.zero || undefined}
         aria-label={`${it.label}${it.count !== undefined ? ` ${it.count}` : ''}`} tabIndex={i === 0 ? 0 : -1} inert={(disabled && !it.gear) || undefined}
-        onClick={(e) => it.onClick(e)} onContextMenu={(e) => { if (it.onMore) { e.preventDefault(); it.onMore(); } }} onKeyDown={(e) => { if (it.pin && (e.key === 'Delete' || e.key === 'Backspace')) { e.preventDefault(); const next = e.currentTarget.closest('.rx-pw')?.nextElementSibling?.querySelector<HTMLButtonElement>('[data-tile]') ?? e.currentTarget.closest('.rx-pw')?.previousElementSibling?.querySelector<HTMLButtonElement>('[data-tile]'); it.pin.remove(); next?.focus(); } else tileKey(e, i, it); }}
+        onClick={(e) => it.onClick(e)} onContextMenu={(e) => { if (it.only || it.onMore) { e.preventDefault(); setCtx(it); } }} onKeyDown={(e) => { if (it.pin && (e.key === 'Delete' || e.key === 'Backspace')) { e.preventDefault(); const next = e.currentTarget.closest('.rx-pw')?.nextElementSibling?.querySelector<HTMLButtonElement>('[data-tile]') ?? e.currentTarget.closest('.rx-pw')?.previousElementSibling?.querySelector<HTMLButtonElement>('[data-tile]'); it.pin.remove(); next?.focus(); } else tileKey(e, i, it); }}
         onKeyUp={(e) => { if (e.key === ' ' && it.onMulti) e.preventDefault(); }}>
         <span className="rx-tg">{it.glyph}</span><span className="rx-tl">{it.label}</span>
         {it.count !== undefined && <span className="rx-tc" data-needs={(it.needs ?? 0) > 0 || undefined} data-empty={it.count === 0 || undefined} aria-hidden>{countText(it.count)}</span>}
@@ -255,6 +260,16 @@ export function Rail({ pinnedView, tray, disabled, pins = [], onPins, settingsOn
   const picked = (repo: string) => sel.repos.includes(repo);
   return (
     <nav ref={navRef as { current: HTMLElement | null }} className="rx-rail" data-disabled={disabled || undefined} data-wide={wide || undefined} data-over={over || undefined} aria-label={S.railLabel}>
+      {ctx && (
+        <Menu open onOpenChange={(_, d) => { if (!d.open) setCtx(null); }} positioning={{ target: anchors.current.get(ctx.key) ?? undefined, position: 'after', align: 'start' }}>
+          <MenuPopover>
+            <MenuList>
+              {ctx.only && <MenuItem onClick={() => { ctx.only!(); setCtx(null); }}>{S.railOnly}</MenuItem>}
+              {ctx.onMore && <MenuItem onClick={() => { ctx.onMore!(); setCtx(null); }}>{S.railChooseRepos}</MenuItem>}
+            </MenuList>
+          </MenuPopover>
+        </Menu>
+      )}
       <div className="rx-rhead">{navToggle && <RailToggle rail={navToggle} />}</div>
       {top.map((it, i) => tile(it, i))}
       {top.length > 0 && <div className="rx-rs" role="separator" />}
@@ -296,7 +311,7 @@ export function Rail({ pinnedView, tray, disabled, pins = [], onPins, settingsOn
           </h4>
           {flyTile.repos.map((r) => (
             <div key={r.repo} className="rx-fr" data-zero={r.count === 0 || undefined}>
-              <button type="button" role="checkbox" aria-checked={picked(r.repo)} aria-label={`${repoName(r.repo)} ${r.count}`} title={r.repo} className="rx-frb" onClick={() => onRepos(toggle(sel.repos, r.repo))}>
+              <button type="button" role="checkbox" aria-checked={picked(r.repo)} aria-label={`${repoName(r.repo)} ${r.count}`} title={r.repo} className="rx-frb" onClick={(e) => choose(sel.repos, [r.repo], onRepos, e)}>
                 <i className="rx-ck" data-on={picked(r.repo) || undefined} aria-hidden /><RepoIcon value={r.emoji} className="rx-fri" /><span className="rx-frn">{repoName(r.repo)}</span><em>{r.count}</em>
               </button>
               {onOpenRepo && <button type="button" className="rx-fo" aria-label={t('repoPulls', { repo: repoName(r.repo) })} title={t('repoPulls', { repo: repoName(r.repo) })} onClick={() => onOpenRepo(r.repo)}>↗</button>}

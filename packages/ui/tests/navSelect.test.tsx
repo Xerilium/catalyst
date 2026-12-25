@@ -11,16 +11,17 @@ const css = readFileSync(join(__dirname, '..', 'src', 'page.css'), 'utf8');
 
 // @req FR:reactor/board-page/filter.scope.select
 describe('collection tiles select one, and several with a modifier or Space', () => {
-  it('replaces the selection on a plain click, and returns to all on a click on the only selected one', async () => {
+  it('adds a collection on a plain click, and removes it on a second click', async () => {
     const user = userEvent.setup();
     await show(rig(rows()));
     await user.click(tile(/^Allyte/));
-    expect(tile(/^Allyte/)).toHaveAttribute('aria-pressed', 'true');
     await user.click(tile(/^Other/));
-    expect(tile(/^Allyte/)).toHaveAttribute('aria-pressed', 'false');
+    expect(tile(/^Allyte/)).toHaveAttribute('aria-pressed', 'true');
     expect(tile(/^Other/)).toHaveAttribute('aria-pressed', 'true');
     await user.click(tile(/^Other/));
     expect(tile(/^Other/)).toHaveAttribute('aria-pressed', 'false');
+    await user.click(tile(/^Allyte/));
+    expect(tile(/^Allyte/)).toHaveAttribute('aria-pressed', 'false');
   });
   it('adds and removes a collection on a Ctrl-click, and shows every selected tile as selected', async () => {
     const user = userEvent.setup();
@@ -38,7 +39,7 @@ describe('collection tiles select one, and several with a modifier or Space', ()
     expect(tile(/^Allyte/)).toHaveAttribute('aria-pressed', 'false');
     expect(tile(/^Other/)).toHaveAttribute('aria-pressed', 'true');
   });
-  it('toggles into a multi-selection with Space, and selects only that tile with Enter', async () => {
+  it('toggles into a multi-selection with Enter or Space, and selects only that tile with Shift+Enter', async () => {
     const user = userEvent.setup();
     await show(rig(rows()));
     tile(/^Allyte/).focus();
@@ -48,7 +49,7 @@ describe('collection tiles select one, and several with a modifier or Space', ()
     expect(tile(/^Allyte/)).toHaveAttribute('aria-pressed', 'true');
     expect(tile(/^Other/)).toHaveAttribute('aria-pressed', 'true');
     tile(/^Third/).focus();
-    await user.keyboard('{Enter}');
+    await user.keyboard('{Shift>}{Enter}{/Shift}');
     expect(tile(/^Allyte/)).toHaveAttribute('aria-pressed', 'false');
     expect(tile(/^Third/)).toHaveAttribute('aria-pressed', 'true');
   });

@@ -318,7 +318,7 @@ describe('filters', () => {
     mk(4, 'review', { repo: 'acme/zed', title: 'Zed thing', collection: 'Other' }),
   ]);
   const tile = (name: RegExp | string) => screen.getByRole('button', { name });
-  const flyout = async (user: ReturnType<typeof userEvent.setup>, collection: string) => { await user.pointer({ keys: '[MouseRight]', target: tile(new RegExp(`^${collection} \\d`)) }); return screen.findByRole('group', { name: collection }); };
+  const flyout = async (user: ReturnType<typeof userEvent.setup>, collection: string) => { fireEvent.keyDown(tile(new RegExp(`^${collection} \\d`)), { key: 'ArrowRight' }); return screen.findByRole('group', { name: collection }); };
   /**
    * @req FR:reactor/board-page/filter.repo
    * @req FR:reactor/board-page/filter.repo.group

@@ -144,7 +144,7 @@ describe('rows and details', () => {
   it('shows the emoji, the name, and the count on a repo row of the collection flyout', async () => {
     localStorage.removeItem('reactor.rail');
     await show(rig({ rows: [mk(1, 'approval', { emoji: '🧊' }), mk(2, 'approval', { emoji: '🧊' })] }));
-    fireEvent.contextMenu(screen.getByRole('navigation', { name: 'Scope' }).querySelector('[data-tile][aria-label^="Core"]')!);
+    fireEvent.click(screen.getByRole('button', { name: 'Repos: Core' }));
     const row = screen.getByRole('checkbox', { name: 'app 2' });
     expect(row).toHaveTextContent('🧊');
     expect(row).toHaveTextContent('2');

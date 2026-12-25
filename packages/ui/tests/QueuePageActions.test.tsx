@@ -58,7 +58,7 @@ describe('actions', () => {
     // Another author's PR: Refresh, Review, Comment, Pin; Approve is in the list. Each has an icon, a label, and a tooltip.
     expect(top.map((o) => o.textContent)).toEqual(['Refresh', 'Review', 'Comment…', 'Pin']);
     for (const o of top) { expect(o.querySelector('svg')).not.toBeNull(); expect(o).toHaveAttribute('title'); }
-    expect(top[2]).toHaveAttribute('title', expect.stringContaining('(c)'));
+    expect(top[2]).toHaveAttribute('title', expect.not.stringContaining('(c)'));
     const menuEl = screen.getByRole('menu');
     const list = [...menuEl.children].filter((c) => c !== bar).map((c) => (c.getAttribute('role') === 'separator' || c.className.includes('Divider') ? '|' : c.textContent)).filter((x) => x !== '');
     expect(list.join(',')).toBe('|,Approve,Live test,Assist,Importance,Assign…,Snooze');
@@ -414,7 +414,7 @@ describe('actions', () => {
   });
   /** @req FR:reactor/board-page/act.pin.filters */
   it('keeps a pinned row through the repo filter, with a chip for why it is hidden', async () => {
-    await show(host(list([mk(1, 'approval', { repo: 'acme/app' }), mk(2, 'pinned', { repo: 'acme/zed' }, { pinned: true, pinnedFrom: 'paused', pinnedHidden: 'snoozed' }), mk(3, 'approval', { repo: 'acme/other' })]), { state: async () => ({ open: { pinned: true, approval: true }, repos: ['acme/app'], pinnedOnly: true }) }));
+    await show(host(list([mk(1, 'approval', { repo: 'acme/app' }), mk(2, 'pinned', { repo: 'acme/zed' }, { pinned: true, pinnedFrom: 'paused', pinnedHidden: 'snoozed' }), mk(3, 'approval', { repo: 'acme/other' })]), { state: async () => ({ open: { pinned: true, approval: true }, repos: ['acme/zed'], pinnedOnly: true }) }));
     expect(rowOf(2)).toHaveTextContent('Snoozed');
     expect(screen.queryByRole('link', { name: '1' })).toBeNull();
     expect(screen.queryByRole('link', { name: '3' })).toBeNull();

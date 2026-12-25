@@ -110,3 +110,18 @@ describe('every command of a command bar has an icon', () => {
     history.replaceState(null, '', '#/');
   });
 });
+
+describe('shortcuts are not advertised inline', () => {
+  // @req FR:reactor/board-page/keys.advertise
+  const SHEETS = /^(key[A-Z]\w*|focusKey\w*|focusSheet|sSetupHelper)$/;
+  it('has no key name in a string outside the shortcut dialogs', () => {
+    const bad = [...read('strings.ts').matchAll(/^\s+(\w+): '(.*)',?$/gm)]
+      .filter(([, k, v]) => !SHEETS.test(k!) && /\((Cmd|Ctrl|Esc|Delete|Enter|[a-z?\/])\)|\bHold (Shift|Ctrl|Cmd|Alt)|[Pp]ress (Enter|Esc|[A-Z]\b)|⌘|⌥|⇧/.test(v!))
+      .map(([, k]) => k);
+    expect(bad).toEqual([]);
+  });
+  it('renders a key chip only in the shortcut dialogs', () => {
+    const own = files(/\.tsx$/).filter((f) => !/^(keys\.tsx|CloudSetup\.tsx)$/.test(f) && f !== 'focus').filter((f) => /<kbd/.test(read(f)));
+    expect(own).toEqual([]);
+  });
+});

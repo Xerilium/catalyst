@@ -147,7 +147,7 @@ export function visible(rows: QueueRow[], s: Sel, skip?: 'repos' | 'milestones')
  * @req FR:reactor/board-page/filter.pinned.count
  */
 export function listRows(rows: QueueRow[], s: Sel): QueueRow[] {
-  return s.pinned ? rows.filter((r) => groupOfRow(r) === 'pinned' && hasText(s, r)) : visible(rows, s).filter((r) => groupOfRow(r) !== 'pinned');
+  return s.pinned ? rows.filter((r) => groupOfRow(r) === 'pinned' && hasRepo(s, r) && hasMs(s, r) && hasText(s, r)) : visible(rows, s).filter((r) => groupOfRow(r) !== 'pinned');
 }
 
 /**

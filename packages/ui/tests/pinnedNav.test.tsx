@@ -40,9 +40,10 @@ describe('Pinned in the nav', () => {
     await user.click(tile(/^Pinned/));
     await waitFor(() => expect(tile(/^Pinned/)).toHaveAttribute('aria-pressed', 'false'));
     expect(rowOf(1)).toBeTruthy();
+    // Needs me is a lens: it adds to Pinned and leaves it on. @req FR:reactor/board-page/filter.scope.lens
     await user.click(tile(/^Pinned/));
     await user.click(tile(/^Needs me/));
-    expect(tile(/^Pinned/)).toHaveAttribute('aria-pressed', 'false');
+    expect(tile(/^Pinned/)).toHaveAttribute('aria-pressed', 'true');
     expect(tile(/^Needs me/)).toHaveAttribute('aria-pressed', 'true');
   });
   /** @req FR:reactor/board-page/filter.pinned.keep */

@@ -59,12 +59,12 @@ describe('scope rail', () => {
     expect([...r.saves.at(-1)!.repos!].sort()).toEqual(['acme/app', 'acme/core']);
     expect(within(rail()).getByRole('button', { name: 'Core 3' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Core');
-    fireEvent.contextMenu(within(rail()).getByRole('button', { name: 'Core 3' }));
+    fireEvent.keyDown(within(rail()).getByRole('button', { name: 'Core 3' }), { key: 'ArrowRight' });
     const fly = screen.getByRole('group', { name: 'Core' });
     await user.click(within(fly).getByRole('checkbox', { name: 'app 1' }));
     expect(r.saves.at(-1)!.repos).toEqual(['acme/core']);
     await user.type(screen.getByRole('searchbox', { name: 'Search PRs' }), 'Title 1');
-    fireEvent.contextMenu(within(rail()).getByRole('button', { name: /^Core/ }));
+    fireEvent.keyDown(within(rail()).getByRole('button', { name: /^Core/ }), { key: 'ArrowRight' });
     expect(within(screen.getByRole('group', { name: 'Core' })).getByRole('checkbox', { name: 'core 0' }).closest('.rx-fr')).toHaveAttribute('data-zero', 'true');
   });
   /** @req FR:reactor/board-page/filter.scope.keys */
