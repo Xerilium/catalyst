@@ -1,0 +1,488 @@
+<!doctype html>
+<html lang="en" data-gen-mode="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reactor Setup: mockup</title>
+<style>
+/* Fallbacks for the Genesis values (@xerilium/genesis-ui/values.css). The rules below read only these names. */
+:root {
+  --gen-color-surface-1: #141416;
+  --gen-color-surface-raised: #1e1e22;
+  --gen-color-surface-2: #29292e;
+  --gen-color-surface-stroke: #36363d;
+  --gen-color-text-primary: #f3f3f5;
+  --gen-color-text-secondary: #a4a4ae;
+  --gen-color-text-on-brand: #ffffff;
+  --gen-color-primary: #3a6aed;
+  --gen-color-primary-hover: #4a77f2;
+  --gen-color-primary-on-surface: #7499ff;
+  --gen-color-status-success-fg: #4cc38a;
+  --gen-color-status-error-fg: #ff6b6b;
+  --gen-color-status-info-fg: #8fb0ff;
+  --gen-color-shadow-cast: #000000;
+  --gen-color-focus: #ffffff;
+  --gen-type-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  --gen-type-code-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+  --gen-type-title2-size: 28px; --gen-type-title2-line-height: 36px;
+  --gen-type-title3-size: 20px; --gen-type-title3-line-height: 28px;
+  --gen-type-body1-size: 14px; --gen-type-body1-line-height: 20px;
+  --gen-type-caption1-size: 12px; --gen-type-caption1-line-height: 16px;
+  --gen-type-code-size: 12px;
+  --gen-type-weight-regular: 400; --gen-type-weight-semibold: 600;
+  --gen-space-xxs: 2px; --gen-space-xs: 4px; --gen-space-s: 8px; --gen-space-m: 12px; --gen-space-l: 16px; --gen-space-xl: 24px; --gen-space-xxl: 32px;
+  --gen-radius-s: 4px; --gen-radius-m: 6px; --gen-radius-l: 12px;
+  --gen-duration-quick: 120ms; --gen-duration-normal: 200ms;
+  --gen-ease-deliberate: cubic-bezier(0.2, 0, 0, 1);
+  --gen-elevation-shadow28: 0 0 2px rgb(0 0 0 / 0.24), 0 14px 28px rgb(0 0 0 / 0.48);
+  /* Reactor values (page.css) */
+  --rx-hh: 48px;
+  --rx-scrim: color-mix(in srgb, var(--gen-color-shadow-cast) 50%, transparent);
+  --rx-link: #8fb0ff;
+  --rx-hov: color-mix(in srgb, var(--gen-color-text-primary) 6%, transparent);
+  --rx-press: color-mix(in srgb, var(--gen-color-text-primary) 10%, transparent);
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  min-height: 100vh; padding: var(--gen-space-xl);
+  background: #0b0b0c; color: var(--gen-color-text-primary);
+  font: var(--gen-type-body1-size)/var(--gen-type-body1-line-height) var(--gen-type-family);
+  -webkit-font-smoothing: antialiased;
+}
+button { font: inherit; color: inherit; cursor: default; }
+:focus-visible { outline: 2px solid var(--gen-color-focus); outline-offset: 2px; }
+
+/* ---------- Mockup controls (not part of the design) ---------- */
+.mk { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gen-space-s) var(--gen-space-l); max-width: 1200px; margin: 0 auto var(--gen-space-l); font-size: var(--gen-type-caption1-size); color: var(--gen-color-text-secondary); }
+.mk-g { display: flex; flex-wrap: wrap; gap: var(--gen-space-xs); align-items: center; }
+.mk-g b { font-weight: var(--gen-type-weight-semibold); margin-inline-end: var(--gen-space-xs); }
+.mk button { height: 24px; padding: 0 var(--gen-space-s); border: 1px solid var(--gen-color-surface-stroke); border-radius: var(--gen-radius-s); background: transparent; color: var(--gen-color-text-secondary); font-size: var(--gen-type-caption1-size); }
+.mk button[aria-pressed=true] { background: var(--gen-color-surface-2); color: var(--gen-color-text-primary); }
+
+/* ---------- App window frame ---------- */
+.win { position: relative; width: 1200px; max-width: 100%; height: 760px; margin: 0 auto; border-radius: 12px; overflow: hidden; background: var(--gen-color-surface-1); box-shadow: 0 0 0 1px var(--gen-color-surface-stroke), 0 30px 80px rgb(0 0 0 / 0.6); container-type: inline-size; transition: width var(--gen-duration-normal) var(--gen-ease-deliberate); }
+.win[data-w="600"] { width: 600px; }
+.tl { position: absolute; z-index: 5; top: 18px; left: 18px; display: flex; gap: 8px; }
+.tl i { width: 12px; height: 12px; border-radius: 50%; background: #ff5f57; }
+.tl i:nth-child(2) { background: #febc2e; } .tl i:nth-child(3) { background: #28c840; }
+
+/* The board behind the sheet: quiet placeholders only. */
+.board { position: absolute; inset: 0; display: grid; grid-template-rows: var(--rx-hh) 1fr; }
+.board-top { border-bottom: 1px solid var(--gen-color-surface-stroke); background: color-mix(in srgb, var(--gen-color-surface-raised) 80%, var(--gen-color-surface-1)); }
+.board-main { display: grid; grid-template-columns: 220px 1fr; }
+.board-rail { border-right: 1px solid var(--gen-color-surface-stroke); padding: var(--gen-space-l); display: grid; align-content: start; gap: var(--gen-space-m); }
+.board-list { padding: var(--gen-space-xl); display: grid; align-content: start; gap: var(--gen-space-m); }
+.ph { height: 12px; border-radius: 6px; background: var(--gen-color-surface-2); }
+.ph.row { height: 40px; border-radius: var(--gen-radius-m); }
+@container (max-width: 700px) { .board-main { grid-template-columns: 1fr; } .board-rail { display: none; } }
+.scrim { position: absolute; inset: 0; background: var(--rx-scrim); }
+
+/* ---------- Setup sheet (Fluent DialogSurface) ---------- */
+.host { position: absolute; inset: 0; display: grid; place-items: center; padding: var(--gen-space-l); }
+.sheet {
+  position: relative; display: flex; flex-direction: column;
+  width: 640px; max-width: 100%; height: 600px; max-height: 100%;
+  padding: var(--gen-space-xxl);
+  background: var(--gen-color-surface-raised);
+  border-radius: var(--gen-radius-l);
+  box-shadow: 0 0 0 1px var(--gen-color-surface-stroke), var(--gen-elevation-shadow28);
+}
+@container (max-width: 700px) { .sheet { padding: var(--gen-space-xl); } }
+
+/* Window host (the gate): no board, no sheet chrome; the window is the surface. */
+.win[data-host=window] .board, .win[data-host=window] .scrim { display: none; }
+.win[data-host=window] .host { place-items: start center; padding: max(64px, 12cqh) var(--gen-space-xl) var(--gen-space-xl); }
+.win[data-host=window] .sheet { width: 560px; height: 600px; padding: 0; background: none; box-shadow: none; border-radius: 0; }
+.win[data-host=window] h1 { font-size: var(--gen-type-title2-size); line-height: var(--gen-type-title2-line-height); }
+.win[data-host=window] .close, .win[data-host=window] .only-sheet { display: none; }
+.appicon { display: none; width: 48px; height: 48px; margin-bottom: var(--gen-space-xl); border-radius: 11px;
+  background: radial-gradient(120% 120% at 30% 20%, #6f95ff 0%, #3a6aed 38%, #1a2a66 100%);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.14), 0 6px 18px rgb(58 106 237 / 0.28); position: relative; }
+.appicon::after { content: ""; position: absolute; inset: 13px; border-radius: 50%; border: 2px solid rgb(255 255 255 / 0.92); border-right-color: transparent; transform: rotate(-30deg); }
+.win[data-host=window] .appicon { display: block; }
+
+/* ---------- Header: StepProgress + Close ---------- */
+.head { display: flex; align-items: flex-start; justify-content: space-between; min-height: 24px; }
+.steps { display: flex; gap: var(--gen-space-s); margin: 0; padding: 0; list-style: none; }
+.steps li { display: flex; flex-direction: column; gap: 6px; min-width: 40px; font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); color: var(--gen-color-text-secondary); }
+.steps li::after { content: ""; display: block; height: 2px; border-radius: 1px; background: var(--gen-color-surface-stroke); transition: background var(--gen-duration-normal) var(--gen-ease-deliberate); }
+.steps li[data-done]::after, .steps li[aria-current]::after { background: var(--gen-color-primary-on-surface); }
+.steps li[aria-current] { color: var(--gen-color-text-primary); font-weight: var(--gen-type-weight-semibold); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.icon-btn { display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--gen-radius-s); background: transparent; color: var(--gen-color-text-secondary); }
+.icon-btn:hover { background: var(--rx-hov); color: var(--gen-color-text-primary); }
+.icon-btn svg { width: 16px; height: 16px; }
+
+/* ---------- Body ---------- */
+.body { flex: 1; min-height: 0; overflow: auto; margin-top: var(--gen-space-xxl); scrollbar-width: thin; }
+h1 { margin: 0; font-size: var(--gen-type-title3-size); line-height: var(--gen-type-title3-line-height); font-weight: var(--gen-type-weight-semibold); letter-spacing: -0.01em; }
+h1:focus { outline: none; }
+.lead { margin: var(--gen-space-xs) 0 0; color: var(--gen-color-text-secondary); max-width: 52ch; }
+.list { margin: var(--gen-space-xl) 0 0; padding: 0; list-style: none; display: grid; gap: var(--gen-space-xs); }
+
+/* ChecklistRow */
+.row { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; column-gap: var(--gen-space-m); align-items: start; min-height: 56px; padding: var(--gen-space-m) var(--gen-space-l); border-radius: var(--gen-radius-m); }
+.row[data-active] { background: var(--gen-color-surface-2); }
+.mark { width: 20px; height: 20px; color: var(--gen-color-text-secondary); }
+.mark svg { width: 20px; height: 20px; display: block; }
+.mark[data-m=done] { color: var(--gen-color-status-success-fg); animation: pop var(--gen-duration-quick) var(--gen-ease-deliberate); }
+.mark[data-m=fail] { color: var(--gen-color-status-error-fg); }
+.mark[data-m=now] svg { animation: spin 900ms linear infinite; color: var(--gen-color-text-primary); }
+.name { font-weight: var(--gen-type-weight-semibold); }
+.line { font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); color: var(--gen-color-text-secondary); margin-top: var(--gen-space-xxs); }
+.state { font-size: var(--gen-type-caption1-size); line-height: 20px; color: var(--gen-color-text-secondary); white-space: nowrap; }
+.open { grid-column: 2 / 4; margin-top: var(--gen-space-s); animation: rise var(--gen-duration-normal) var(--gen-ease-deliberate); }
+
+.code { display: flex; align-items: center; gap: var(--gen-space-s); min-height: 32px; padding: var(--gen-space-xs) var(--gen-space-xs) var(--gen-space-xs) var(--gen-space-m); border-radius: var(--gen-radius-s); background: var(--gen-color-surface-raised); font: var(--gen-type-code-size)/16px var(--gen-type-code-family); }
+.code code { flex: 1; min-width: 0; overflow-wrap: anywhere; font: inherit; }
+.code .src { font-family: var(--gen-type-family); color: var(--gen-color-text-secondary); }
+
+.term { height: 144px; padding: var(--gen-space-m); overflow: hidden; border-radius: var(--gen-radius-s); background: var(--gen-color-surface-1); font: var(--gen-type-code-size)/16px var(--gen-type-code-family); color: var(--gen-color-text-primary); white-space: pre-wrap; }
+.term .d { color: var(--gen-color-text-secondary); }
+.term .cur { display: inline-block; width: 7px; height: 14px; vertical-align: -2px; background: var(--gen-color-text-primary); animation: blink 1s steps(1) infinite; }
+.helper { margin: var(--gen-space-s) 0 0; font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); color: var(--gen-color-text-secondary); }
+
+/* Row text button and disclosure */
+.tbtn { height: 24px; padding: 0 var(--gen-space-xs); margin: -2px calc(-1 * var(--gen-space-xs)) 0 0; border: 0; border-radius: var(--gen-radius-s); background: transparent; color: var(--rx-link); font-size: var(--gen-type-body1-size); }
+.tbtn:hover { background: var(--rx-hov); }
+.disc { display: grid; grid-template-columns: 20px 1fr; column-gap: var(--gen-space-m); align-items: center; width: 100%; min-height: 44px; padding: var(--gen-space-m) var(--gen-space-l); border: 0; border-radius: var(--gen-radius-m); background: transparent; text-align: start; color: var(--gen-color-text-secondary); }
+.disc:hover { background: var(--rx-hov); color: var(--gen-color-text-primary); }
+.disc svg { width: 16px; height: 16px; margin-inline-start: 2px; transition: transform var(--gen-duration-quick) var(--gen-ease-deliberate); }
+.disc[aria-expanded=true] svg { transform: rotate(90deg); }
+.more { display: grid; gap: var(--gen-space-xs); padding-inline-start: var(--gen-space-xxl); }
+.more[hidden] { display: none; }
+.more:not([hidden]) { animation: rise var(--gen-duration-normal) var(--gen-ease-deliberate); }
+
+/* Callout tone=info */
+.callout { display: grid; grid-template-columns: 16px 1fr auto; gap: var(--gen-space-s); align-items: start; margin-top: var(--gen-space-xl); padding: var(--gen-space-m) var(--gen-space-l); border-radius: var(--gen-radius-m); background: var(--gen-color-surface-2); font-size: var(--gen-type-body1-size); }
+.callout svg { width: 16px; height: 16px; margin-top: 2px; color: var(--gen-color-status-info-fg); }
+.callout + .list { margin-top: var(--gen-space-l); }
+
+/* ---------- Footer ---------- */
+.foot { display: flex; align-items: center; gap: var(--gen-space-s); min-height: 32px; margin-top: var(--gen-space-xl); }
+.foot .grow { flex: 1; }
+.btn { height: 32px; padding: 0 var(--gen-space-m); border: 0; border-radius: var(--gen-radius-m); background: transparent; font-weight: var(--gen-type-weight-semibold); white-space: nowrap; transition: background var(--gen-duration-quick) var(--gen-ease-deliberate); }
+.btn.subtle { font-weight: var(--gen-type-weight-regular); }
+.btn.subtle:hover { background: var(--rx-hov); }
+.btn.secondary { box-shadow: inset 0 0 0 1px var(--gen-color-surface-stroke); background: var(--gen-color-surface-2); }
+.btn.primary { min-width: 96px; padding: 0 var(--gen-space-l); background: var(--gen-color-primary); color: var(--gen-color-text-on-brand); }
+.btn.primary:hover { background: var(--gen-color-primary-hover); }
+
+/* ---------- Scenes and motion ---------- */
+.scene { display: none; }
+.scene[data-on] { display: contents; }
+.scene[data-on] .body { animation: step var(--gen-duration-normal) var(--gen-ease-deliberate); }
+@keyframes step { from { opacity: 0; transform: translateX(8px); } }
+@keyframes rise { from { opacity: 0; transform: translateY(-4px); } }
+@keyframes pop { from { opacity: 0; transform: scale(0.8); } }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes blink { 50% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+.note { max-width: 1200px; margin: var(--gen-space-l) auto 0; font-size: var(--gen-type-caption1-size); color: var(--gen-color-text-secondary); }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-done" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="currentColor"/><path d="M6 10.2l2.6 2.6L14.2 7.4" fill="none" stroke="#141416" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-todo" viewBox="0 0 20 20"><circle cx="10" cy="10" r="8.25" fill="none" stroke="currentColor" stroke-width="1.5"/></symbol>
+  <symbol id="i-now" viewBox="0 0 20 20"><circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-opacity=".22" stroke-width="2"/><circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-dasharray="14 50.3"/></symbol>
+  <symbol id="i-fail" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="currentColor"/><path d="M10 5.5v5.5" stroke="#141416" stroke-width="1.8" stroke-linecap="round"/><circle cx="10" cy="14" r="1.1" fill="#141416"/></symbol>
+  <symbol id="i-x" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 16 16"><rect x="5.5" y="5.5" width="7" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M3.5 10.5v-6a2 2 0 012-2h4" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 16 16"><path d="M6 3.5L10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-info" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M8 7v4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><circle cx="8" cy="5" r=".8" fill="currentColor"/></symbol>
+</svg>
+
+<div class="mk" role="toolbar" aria-label="Mockup controls">
+  <div class="mk-g" id="scenes"><b>Scene</b>
+    <button data-scene="install" aria-pressed="true">1 Install</button>
+    <button data-scene="installing">1 Installing</button>
+    <button data-scene="failed">1 Failed</button>
+    <button data-scene="gate">1 First run (gate)</button>
+    <button data-scene="signin">2 Sign in</button>
+    <button data-scene="signing">2 Signing in</button>
+    <button data-scene="offline">2 Offline</button>
+    <button data-scene="repos">3 Repos</button>
+  </div>
+  <div class="mk-g" id="widths"><b>Window</b>
+    <button data-w="1200" aria-pressed="true">1200</button>
+    <button data-w="600">600</button>
+  </div>
+</div>
+
+<div class="win" id="win" data-host="sheet" data-w="1200">
+  <div class="tl" aria-hidden="true"><i></i><i></i><i></i></div>
+  <div class="board" aria-hidden="true">
+    <div class="board-top"></div>
+    <div class="board-main">
+      <div class="board-rail"><div class="ph" style="width:70%"></div><div class="ph" style="width:55%"></div><div class="ph" style="width:62%"></div><div class="ph" style="width:48%"></div></div>
+      <div class="board-list"><div class="ph" style="width:24%"></div><div class="ph row"></div><div class="ph row"></div><div class="ph row"></div><div class="ph row"></div><div class="ph row"></div><div class="ph" style="width:18%;margin-top:12px"></div><div class="ph row"></div><div class="ph row"></div></div>
+    </div>
+  </div>
+  <div class="scrim"></div>
+
+  <div class="host">
+    <div class="sheet" role="dialog" aria-modal="true" aria-label="Set up Reactor" data-rx-modal>
+      <div class="appicon" aria-hidden="true"></div>
+
+      <!-- ===== Step 1: next tool ===== -->
+      <section class="scene" data-s="install" data-on>
+        <div class="head">
+          <ol class="steps" aria-label="Setup steps">
+            <li aria-current="step"><span><span class="sr">Step 1 of 3: </span>Install</span></li>
+            <li><span>Sign in</span></li>
+            <li><span>Repos</span></li>
+          </ol>
+          <button class="icon-btn close" aria-label="Close" title="Close"><svg><use href="#i-x"/></svg></button>
+        </div>
+        <div class="body">
+          <h1 tabindex="-1">Install the tools</h1>
+          <p class="lead">Reactor installs each tool from its official source. You approve each install.</p>
+          <ul class="list">
+            <li class="row"><span class="mark" data-m="done"><svg><use href="#i-done"/></svg></span><div><div class="name">Git</div><div class="line">2.47.1</div></div><span class="state">Ready</span></li>
+            <li class="row" data-active>
+              <span class="mark"><svg><use href="#i-todo"/></svg></span>
+              <div><div class="name">Node</div><div class="line">Needed to install Catalyst.</div></div>
+              <span class="state">Needs install</span>
+              <div class="open"><div class="code"><code>brew install node</code><span class="src">Homebrew</span><button class="icon-btn" aria-label="Copy command" title="Copy command"><svg><use href="#i-copy"/></svg></button></div></div>
+            </li>
+            <li class="row"><span class="mark"><svg><use href="#i-todo"/></svg></span><div><div class="name">GitHub CLI</div><div class="line">Needed for the board.</div></div><span class="state">Needs install</span></li>
+            <li class="row"><span class="mark"><svg><use href="#i-todo"/></svg></span><div><div class="name">Claude Code</div><div class="line">Needed for AI actions. The board works without it.</div></div><span class="state">Needs install</span></li>
+          </ul>
+        </div>
+        <div class="foot"><span class="grow"></span><button class="btn subtle only-sheet">Skip for now</button><button class="btn primary">Install Node</button></div>
+      </section>
+
+      <!-- ===== Step 1: install runs ===== -->
+      <section class="scene" data-s="installing">
+        <div class="head">
+          <ol class="steps" aria-label="Setup steps">
+            <li aria-current="step"><span><span class="sr">Step 1 of 3: </span>Install</span></li>
+            <li><span>Sign in</span></li>
+            <li><span>Repos</span></li>
+          </ol>
+          <button class="icon-btn close" aria-label="Close" title="Close"><svg><use href="#i-x"/></svg></button>
+        </div>
+        <div class="body">
+          <h1 tabindex="-1">Install the tools</h1>
+          <p class="lead">Reactor installs each tool from its official source. You approve each install.</p>
+          <ul class="list">
+            <li class="row"><span class="mark" data-m="done"><svg><use href="#i-done"/></svg></span><div><div class="name">Git</div><div class="line">2.47.1</div></div><span class="state">Ready</span></li>
+            <li class="row" data-active>
+              <span class="mark" data-m="now"><svg><use href="#i-now"/></svg></span>
+              <div><div class="name">Node</div><div class="line">Needed to install Catalyst.</div></div>
+              <span class="state">Installing</span>
+              <div class="open">
+                <div class="term" role="region" aria-label="Setup terminal"><span class="d">$</span> brew install node
+<span class="d">==&gt;</span> Fetching downloads for: node
+<span class="d">==&gt;</span> Downloading ghcr.io/v2/homebrew/core/node/blobs/sha256:3f1c…
+<span class="d">######################################################  86.4%</span>
+<span class="cur"></span></div>
+                <p class="helper">Type your Mac password here if asked. Reactor never sees it.</p>
+              </div>
+            </li>
+            <li class="row"><span class="mark"><svg><use href="#i-todo"/></svg></span><div><div class="name">GitHub CLI</div><div class="line">Needed for the board.</div></div><span class="state">Needs install</span></li>
+            <li class="row"><span class="mark"><svg><use href="#i-todo"/></svg></span><div><div class="name">Claude Code</div><div class="line">Needed for AI actions. The board works without it.</div></div><span class="state">Needs install</span></li>
+          </ul>
+        </div>
+        <div class="foot"><span class="grow"></span><button class="btn secondary">Cancel</button></div>
+      </section>
+
+      <!-- ===== Step 1: install failed ===== -->
+      <section class="scene" data-s="failed">
+        <div class="head">
+          <ol class="steps" aria-label="Setup steps">
+            <li aria-current="step"><span><span class="sr">Step 1 of 3: </span>Install</span></li>
+            <li><span>Sign in</span></li>
+            <li><span>Repos</span></li>
+          </ol>
+          <button class="icon-btn close" aria-label="Close" title="Close"><svg><use href="#i-x"/></svg></button>
+        </div>
+        <div class="body">
+          <h1 tabindex="-1">Install the tools</h1>
+          <p class="lead">Reactor installs each tool from its official source. You approve each install.</p>
+          <ul class="list">
+            <li class="row"><span class="mark" data-m="done"><svg><use href="#i-done"/></svg></span><div><div class="name">Git</div><div class="line">2.47.1</div></div><span class="state">Ready</span></li>
+            <li class="row"><span class="mark" data-m="done"><svg><use href="#i-done"/></svg></span><div><div class="name">Node</div><div class="line">23.5.0</div></div><span class="state">Ready</span></li>
+            <li class="row"><span class="mark" data-m="done"><svg><use href="#i-done"/></svg></span><div><div class="name">GitHub CLI</div><div class="line">2.63.2</div></div><span class="state">Ready</span></li>
+            <li class="row" data-active>
+              <span class="mark" data-m="fail"><svg><use href="#i-fail"/></svg></span>
+              <div><div class="name">Claude Code</div><div class="line">The install did not finish.</div></div>
+              <button class="tbtn" aria-expanded="false">Details</button>
+            </li>
+          </ul>
+        </div>
+        <div class="foot"><span class="grow"></span><button class="btn subtle">Skip for now</button><button class="btn primary">Try again</button></div>
+      </section>
+
+      <!-- ===== Step 1: first run, window host (gate) ===== -->
+      <section class="scene" data-s="gate">
+        <div class="head">
+          <ol class="steps" aria-label="Setup steps">
+            <li aria-current="step"><span><span class="sr">Step 1 of 3: </span>Install</span></li>
+            <li><span>Sign in</span></li>
+            <li><span>Repos</span></li>
+          </ol>
+        </div>
+        <div class="body">
+          <h1 tabindex="-1">Install the tools</h1>
+          <p class="lead">Reactor installs each tool from its official source. You approve each install.</p>
+          <ul class="list">
+            <li class="row" data-active>
+              <span class="mark"><svg><use href="#i-todo"/></svg></span>
+              <div><div class="name">Git</div><div class="line">Needed to install Catalyst.</div></div>
+              <span class="state">Needs install</span>
+              <div class="open"><div class="code"><code>xcode-select --install</code><span class="src">Xcode</span><button class="icon-btn" aria-label="Copy command" title="Copy command"><svg><use href="#i-copy"/></svg></button></div></div>
+            </li>
+            <li class="row"><span class="mark"><svg><use href="#i-todo"/></svg></span><div><div class="name">Node</div><div class="line">Needed to install Catalyst.</div></div><span class="state">Needs install</span></li>
+            <li class="row"><span class="mark"><svg><use href="#i-todo"/></svg></span><div><div class="name">GitHub CLI</div><div class="line">Needed for the board.</div></div><span class="state">Needs install</span></li>
+            <li class="row"><span class="mark"><svg><use href="#i-todo"/></svg></span><div><div class="name">Claude Code</div><div class="line">Needed for AI actions. The board works without it.</div></div><span class="state">Needs install</span></li>
+          </ul>
+        </div>
+        <div class="foot"><span class="grow"></span><button class="btn primary">Install Git</button></div>
+      </section>
+
+      <!-- ===== Step 2: next sign-in ===== -->
+      <section class="scene" data-s="signin">
+        <div class="head">
+          <ol class="steps" aria-label="Setup steps">
+            <li data-done><span>Install</span></li>
+            <li aria-current="step"><span><span class="sr">Step 2 of 3: </span>Sign in</span></li>
+            <li><span>Repos</span></li>
+          </ol>
+          <button class="icon-btn close" aria-label="Close" title="Close"><svg><use href="#i-x"/></svg></button>
+        </div>
+        <div class="body">
+          <h1 tabindex="-1">Sign in</h1>
+          <p class="lead">Each sign-in opens in the tool. Reactor never sees your password or code.</p>
+          <ul class="list">
+            <li class="row"><span class="mark" data-m="done"><svg><use href="#i-done"/></svg></span><div><div class="name">GitHub</div><div class="line">Signed in.</div></div><span class="state">Ready</span></li>
+            <li class="row" data-active>
+              <span class="mark"><svg><use href="#i-todo"/></svg></span>
+              <div><div class="name">Claude Code</div><div class="line">Needed for AI actions and Auto-sweep. The board works without it.</div></div>
+              <span class="state">Needs sign-in</span>
+            </li>
+          </ul>
+        </div>
+        <div class="foot"><button class="btn subtle">Back</button><span class="grow"></span><button class="btn subtle">Skip for now</button><button class="btn primary">Sign in to Claude</button></div>
+      </section>
+
+      <!-- ===== Step 2: sign-in runs ===== -->
+      <section class="scene" data-s="signing">
+        <div class="head">
+          <ol class="steps" aria-label="Setup steps">
+            <li data-done><span>Install</span></li>
+            <li aria-current="step"><span><span class="sr">Step 2 of 3: </span>Sign in</span></li>
+            <li><span>Repos</span></li>
+          </ol>
+          <button class="icon-btn close" aria-label="Close" title="Close"><svg><use href="#i-x"/></svg></button>
+        </div>
+        <div class="body">
+          <h1 tabindex="-1">Sign in</h1>
+          <p class="lead">Each sign-in opens in the tool. Reactor never sees your password or code.</p>
+          <ul class="list">
+            <li class="row" data-active>
+              <span class="mark" data-m="now"><svg><use href="#i-now"/></svg></span>
+              <div><div class="name">GitHub</div><div class="line">Needed for the board.</div></div>
+              <span class="state">Signing in</span>
+              <div class="open">
+                <div class="term" role="region" aria-label="Setup terminal"><span class="d">$</span> gh auth login --web
+<span class="d">!</span> First copy your one-time code: 7C1D-A0F4
+Open this URL to continue in your web browser: https://github.com/login/device
+<span class="d">Waiting for authentication…</span>
+<span class="cur"></span></div>
+                <p class="helper">Copy the one-time code, then finish in your browser.</p>
+              </div>
+            </li>
+            <li class="row"><span class="mark"><svg><use href="#i-todo"/></svg></span><div><div class="name">Claude Code</div><div class="line">Needed for AI actions and Auto-sweep. The board works without it.</div></div><span class="state">Needs sign-in</span></li>
+          </ul>
+        </div>
+        <div class="foot"><button class="btn subtle">Back</button><span class="grow"></span><button class="btn secondary">Cancel</button></div>
+      </section>
+
+      <!-- ===== Step 2: offline ===== -->
+      <section class="scene" data-s="offline">
+        <div class="head">
+          <ol class="steps" aria-label="Setup steps">
+            <li data-done><span>Install</span></li>
+            <li aria-current="step"><span><span class="sr">Step 2 of 3: </span>Sign in</span></li>
+            <li><span>Repos</span></li>
+          </ol>
+          <button class="icon-btn close" aria-label="Close" title="Close"><svg><use href="#i-x"/></svg></button>
+        </div>
+        <div class="body">
+          <h1 tabindex="-1">Sign in</h1>
+          <p class="lead">Each sign-in opens in the tool. Reactor never sees your password or code.</p>
+          <div class="callout" role="status"><svg><use href="#i-info"/></svg><span>Reactor cannot reach the internet. Installs and sign-ins need it.</span><button class="tbtn">Check again</button></div>
+          <ul class="list">
+            <li class="row"><span class="mark"><svg><use href="#i-todo"/></svg></span><div><div class="name">GitHub</div><div class="line">Needed for the board.</div></div><span class="state">Cannot do now</span></li>
+            <li class="row"><span class="mark"><svg><use href="#i-todo"/></svg></span><div><div class="name">Claude Code</div><div class="line">Needed for AI actions and Auto-sweep. The board works without it.</div></div><span class="state">Cannot do now</span></li>
+          </ul>
+        </div>
+        <div class="foot"><button class="btn subtle">Back</button><span class="grow"></span><button class="btn subtle">Skip for now</button></div>
+      </section>
+
+      <!-- ===== Step 3: repos ===== -->
+      <section class="scene" data-s="repos">
+        <div class="head">
+          <ol class="steps" aria-label="Setup steps">
+            <li data-done><span>Install</span></li>
+            <li data-done><span>Sign in</span></li>
+            <li aria-current="step"><span><span class="sr">Step 3 of 3: </span>Repos</span></li>
+          </ol>
+          <button class="icon-btn close" aria-label="Close" title="Close"><svg><use href="#i-x"/></svg></button>
+        </div>
+        <div class="body">
+          <h1 tabindex="-1">Set up your repos</h1>
+          <p class="lead">Reactor is ready. The rest is optional.</p>
+          <ul class="list">
+            <li class="row"><span class="mark" data-m="done"><svg><use href="#i-done"/></svg></span><div><div class="name">Collections</div><div class="line">Group repos on the board.</div></div><button class="tbtn">Edit</button></li>
+            <li class="row"><span class="mark"><svg><use href="#i-todo"/></svg></span><div><div class="name">Catalyst</div><div class="line">4 repos lack Catalyst. Each install opens a PR.</div></div><button class="tbtn">Set up</button></li>
+            <li>
+              <button class="disc" id="more-btn" aria-expanded="false" aria-controls="more"><svg><use href="#i-chev"/></svg><span>More options</span></button>
+              <ul class="more" id="more" hidden>
+                <li class="row"><span class="mark"><svg><use href="#i-todo"/></svg></span><div><div class="name">Autopilot</div><div class="line">Let Autopilot work PRs in repos without Catalyst.</div></div><button class="tbtn">Set up</button></li>
+                <li class="row"><span class="mark"><svg><use href="#i-todo"/></svg></span><div><div class="name">Commands</div><div class="line">Set the commands for repos without Catalyst.</div></div><button class="tbtn">Set up</button></li>
+                <li class="row"><span class="mark"><svg><use href="#i-todo"/></svg></span><div><div class="name">Claude cloud</div><div class="line">Run AI work in the cloud.</div></div><button class="tbtn">Set up</button></li>
+              </ul>
+            </li>
+          </ul>
+        </div>
+        <div class="foot"><button class="btn subtle">Back</button><span class="grow"></span><button class="btn primary">Done</button></div>
+      </section>
+
+    </div>
+  </div>
+</div>
+
+<p class="note">Static mockup. Colors are fallbacks for the Genesis dark values; the app reads the real <code>--gen-*</code> tokens. Reduced motion turns every animation off. Design: <code>design.md</code> in this folder.</p>
+
+<script>
+  const win = document.getElementById('win');
+  const press = (group, btn) => group.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+  document.getElementById('scenes').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-scene]'); if (!b) return;
+    press(e.currentTarget, b);
+    document.querySelectorAll('.scene').forEach((s) => s.toggleAttribute('data-on', s.dataset.s === b.dataset.scene));
+    win.dataset.host = b.dataset.scene === 'gate' ? 'window' : 'sheet';
+    document.querySelector('.scene[data-on] h1')?.focus();
+  });
+  document.getElementById('widths').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-w]'); if (!b) return;
+    press(e.currentTarget, b); win.dataset.w = b.dataset.w;
+  });
+  const more = document.getElementById('more-btn');
+  more.addEventListener('click', () => {
+    const open = more.getAttribute('aria-expanded') !== 'true';
+    more.setAttribute('aria-expanded', String(open));
+    document.getElementById('more').hidden = !open;
+  });
+</script>
+</body>
+</html>
