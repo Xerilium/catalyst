@@ -19,20 +19,23 @@ const CHROME = process.env.REACTOR_CHROME ?? [join(homedir(), 'Library/Caches/ms
 }).find(Boolean);
 const run = URL_ && CHROME ? describe : describe.skip;
 
-const POP = '.fui-MenuPopover, .fui-PopoverSurface, .fui-Tooltip__content, [role=listbox], .rx-fly, .rx-flyp, .rx-rfpop, .rx-balloon, .fui-InfoLabel__info';
+const POP = '.fui-MenuPopover, .fui-PopoverSurface, .fui-Tooltip__content, [role=listbox], .rx-fly, .rx-flyp, .rx-rfpop, .rx-balloon, .rx-npop, .rx-chat .rx-slash, .fui-InfoLabel__info';
 interface Box { l: number; t: number; r: number; b: number }
 /** `from` is the box the surface hangs off when that is not its trigger (a flyout hangs off the rail); `arrow` adds the 4 px of an arrowed surface. */
-interface Surface { name: string; kind: 'anchored' | 'panel'; open: (p: Page) => Promise<Locator>; from?: (p: Page) => Locator; arrow?: boolean }
+interface Surface { name: string; kind: 'anchored' | 'panel'; open: (p: Page) => Promise<Locator>; from?: (p: Page) => Locator; arrow?: boolean; /** The rail, the chat, and Settings open from the rail, which a window under 900 px hides. */ wide?: boolean; /** Extra gap the surface may keep, such as the padding of a composer. */ slack?: number }
 
 const SURFACES: Surface[] = [
   { name: 'row action menu', kind: 'anchored', open: async (p) => { const l = p.locator('.rx-row .rx-act').first(); await l.click(); return l; } },
   { name: 'refresh menu', kind: 'anchored', open: async (p) => { const l = p.locator('.rx-split2 .rx-cbm').first(); await l.click(); return l; } },
-  { name: 'rail tile tooltip', kind: 'anchored', arrow: true, open: async (p) => { const l = p.locator('.rx-rail [data-tile]').first(); await l.hover(); return l; } },
-  { name: 'collection repo flyout', kind: 'anchored', from: (p) => p.locator('.rx-rail'), open: async (p) => { const w = p.locator('.rx-cw').first(); await w.hover(); const l = w.locator('.rx-fb'); await l.click(); return l; } },
-  { name: 'sweep flyout', kind: 'anchored', from: (p) => p.locator('.rx-rail'), open: async (p) => { const l = p.locator('.rx-rail [data-tile]').filter({ hasText: 'Sweep' }).first(); await l.click(); return l; } },
+  { name: 'rail tile tooltip', kind: 'anchored', wide: true, arrow: true, open: async (p) => { const l = p.locator('.rx-rail [data-tile]').first(); await l.hover(); return l; } },
+  { name: 'collection repo flyout', kind: 'anchored', wide: true, from: (p) => p.locator('.rx-rail'), open: async (p) => { const w = p.locator('.rx-cw').first(); await w.hover(); const l = w.locator('.rx-fb'); await l.click(); return l; } },
+  { name: 'sweep flyout', kind: 'anchored', wide: true, from: (p) => p.locator('.rx-rail'), open: async (p) => { const l = p.locator('.rx-rail [data-tile]').filter({ hasText: 'Sweep' }).first(); await l.click(); return l; } },
   { name: 'agent hover card', kind: 'anchored', arrow: true, open: async (p) => { await p.locator('[data-testid=focus-start]').first().click(); const go = p.getByRole('button', { name: /^Start focus/ }); if (await go.count()) await go.click(); await p.waitForTimeout(800); const l = p.locator('.rx-agentchip').first(); await l.hover(); return l; } },
-  { name: 'settings info tip', kind: 'anchored', arrow: true, open: async (p) => { await p.getByRole('button', { name: 'Settings' }).first().click(); await p.waitForTimeout(1000); const l = p.locator('.rx-infob:visible').first(); await l.hover(); return l; } },
-  { name: 'Tori chat menu', kind: 'anchored', open: async (p) => { await p.locator('[data-chat-toggle]').first().click(); await p.waitForTimeout(800); const l = p.locator('.rx-chat button[aria-haspopup]').first(); await l.click(); return l; } },
+  { name: 'settings info tip', kind: 'anchored', wide: true, arrow: true, open: async (p) => { await p.getByRole('button', { name: 'Settings' }).first().click(); await p.waitForTimeout(1000); const l = p.locator('.rx-infob:visible').first(); await l.hover(); return l; } },
+  { name: 'Tori chat menu', kind: 'anchored', wide: true, open: async (p) => { await p.locator('[data-chat-toggle]').first().click(); await p.waitForTimeout(800); const l = p.locator('.rx-chat button[aria-haspopup]').first(); await l.click(); return l; } },
+  { name: 'notifications popover', kind: 'anchored', open: async (p) => { const l = p.locator('.rx-bell').first(); await l.click(); return l; } },
+  { name: 'chat add menu', kind: 'anchored', wide: true, open: async (p) => { await p.locator('[data-chat-toggle]').first().click(); await p.waitForTimeout(800); const l = p.locator('.rx-chat button[aria-label="Add"]').first(); await l.click(); return l; } },
+  { name: 'chat slash list', kind: 'anchored', wide: true, slack: 8, open: async (p) => { await p.locator('[data-chat-toggle]').first().click(); await p.waitForTimeout(800); const l = p.locator('.rx-chat textarea').first(); await l.click(); await l.fill('/'); return l; } },
 ];
 
 const box = async (p: Page, sel: string): Promise<Box | null> => p.evaluate((s) => { const el = [...document.querySelectorAll(s)].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; }).pop(); if (!el) return null; const r = el.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; }, sel);
@@ -42,8 +45,8 @@ run('where surfaces open', () => {
   let browser: Browser;
   beforeAll(async () => { browser = await chromium.launch({ executablePath: CHROME! }); });
   afterAll(async () => { await browser?.close(); });
-  for (const size of [{ w: 900, h: 700 }, { w: 1440, h: 900 }]) {
-    for (const s of SURFACES) {
+  for (const size of [{ w: 600, h: 700 }, { w: 1200, h: 800 }]) {
+    for (const s of SURFACES.filter((x) => (size.w < 900 ? !x.wide : true))) {
       it(`${s.name} at ${size.w} px opens within 8 px of its control, inside the window, unclipped`, async () => {
         const page = await browser.newPage({ viewport: { width: size.w, height: size.h } });
         try {
@@ -59,7 +62,7 @@ run('where surfaces open', () => {
           expect(anchor, `${s.name} has no control`).not.toBeNull();
           expect(pop!.l).toBeGreaterThanOrEqual(-1); expect(pop!.t).toBeGreaterThanOrEqual(-1);
           expect(pop!.r).toBeLessThanOrEqual(size.w + 1); expect(pop!.b).toBeLessThanOrEqual(size.h + 1);
-          expect(gap(anchor!, pop!), `${s.name} is far from its control`).toBeLessThanOrEqual(8 + (s.arrow ? 4 : 0));
+          expect(gap(anchor!, pop!), `${s.name} is far from its control`).toBeLessThanOrEqual(8 + (s.arrow ? 4 : 0) + (s.slack ?? 0));
           const hit = await page.evaluate((s2) => { const el = [...document.querySelectorAll(s2)].filter((e) => e.getBoundingClientRect().width > 0).pop()!; const r = el.getBoundingClientRect(); const at = document.elementFromPoint(r.left + r.width / 2, r.top + Math.min(r.height / 2, 20)); return !!at && el.contains(at); }, POP);
           expect(hit, `${s.name} is covered or clipped`).toBe(true);
         } finally { await page.close(); }
