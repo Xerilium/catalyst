@@ -235,7 +235,10 @@ html[data-shell=native][data-platform=darwin] body, html[data-shell=native][data
 /* A click leaves no ring on a header control: only the keyboard shows one. @req FR:reactor/board-page/look.header.focus */
 .rx-head .fui-Button:focus:not(:focus-visible):not([data-fui-focus-visible]), .rx-tb .fui-Button:focus:not(:focus-visible):not([data-fui-focus-visible]) { outline: none; box-shadow: none; }
 .rx-ttl { display: flex; align-items: baseline; gap: var(--gen-space-s); min-width: 0; line-height: 18px; }
-.rx-ttl > span { flex: none; }
+.rx-ttl > h1 { flex: none; }
+/* The count after the title gives way first, with an ellipsis, so it never runs under the age. @req FR:reactor/board-page/look.header.list.age */
+.rx-ttl > span { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 480px) { .rx-hage:not(.rx-stale) { display: none; } }
 .rx-hage { color: var(--gen-color-text-secondary); margin-inline-start: auto; flex: none; align-self: center; font-size: var(--gen-type-caption1-size); line-height: 16px; white-space: nowrap; padding-inline-end: var(--gen-space-s); }
 .rx-hage.rx-stale { color: var(--gen-color-status-warning-fg); }
 .rx-ttl h1 { margin: 0; font-family: var(--gen-type-family); font-size: var(--gen-type-body1-size); line-height: 18px; font-weight: var(--gen-type-weight-semibold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

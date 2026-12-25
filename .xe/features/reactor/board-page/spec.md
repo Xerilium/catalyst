@@ -797,6 +797,7 @@ Project Maintainer needs the page to look like every Genesis app so that it foll
   - **FR:look.header.list** (P1): The list header MUST sit above the list and show the view title, such as `Allyte` or `Needs me`, with the count and the updated time to its right, then Refresh.
     - **FR:look.header.list.meta** (P2): The count and the updated time MUST be smaller and muted.
     - **FR:look.header.list.age** (P2): The updated time MUST show in the title row of the list pane, right-aligned, muted, small, and centered with the title, with no strip of its own below the command bar, and MUST turn yellow only when the queue is more than 10 minutes old.
+      - **FR:look.header.list.age.narrow** (P2): Below 480 px the updated time MUST hide unless it is stale, and the count after the title MUST shorten with an ellipsis, so no two header texts overlap
   - **FR:look.header.search** (P1): The list header MUST hold a command bar under the title, with Refresh list at its start and a small search box at its end.
     - **FR:look.header.commandbar** (P2): The search box MUST be about 180px wide and grow to fit about 50 characters while it has focus; the command bar MUST hold `Refresh list` (icon and label) as a split button.
     - **FR:look.header.refresh.all** (P2): The split menu MUST offer `Refresh all`, which runs the sweep now, the same as Run now in the Sweep flyout.

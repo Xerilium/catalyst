@@ -176,3 +176,11 @@ describe('popover mount roots', () => {
     }
   });
 });
+
+// @req FR:reactor/board-page/look.header.list.age.narrow
+describe('narrow header', () => {
+  it('lets the count after the title shorten and hides a fresh updated time below 480 px', () => {
+    expect(css).toMatch(/\.rx-ttl > span \{[^}]*min-width: 0;[^}]*text-overflow: ellipsis/);
+    expect(css).toMatch(/@media \(max-width: 480px\) \{ \.rx-hage:not\(\.rx-stale\) \{ display: none; \} \}/);
+  });
+});
