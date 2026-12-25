@@ -178,3 +178,16 @@ describe('Autopilot PR fields for the queue overlay', () => {
     expect(by(953)).toMatchObject({ approved: true });
   });
 });
+
+describe('the owner reviewed another person\'s PR', () => {
+  // @req FR:reactor/queue/rows.reviewed
+  it('says so with the open threads, the state, and the linked last note, and says nothing once approved', () => {
+    const other = pr({ author: 'stranger', requested: ['owner'], reviews: [{ author: 'owner', state: 'COMMENTED', body: 'Please add a test for the empty case.', commitOid: HEAD }], threads: [{ resolved: false, lastAuthor: 'stranger', lastBody: 'ok', url: 'https://github.com/o/r/pull/1#discussion_r1', comments: [{ author: 'owner', body: 'Why not use the helper?' }, { author: 'stranger', body: 'Done' }] }] });
+    const row = buildQueue([other], ctx()).rows[0]!;
+    expect(row.group).toBe('changes');
+    expect(row.reason).toBe('You reviewed it: 1 open thread, no approval.');
+    expect(row.detail?.reviewed).toMatchObject({ threads: 1, state: 'commented', note: 'Please add a test for the empty case.', url: 'https://github.com/o/r/pull/1#discussion_r1' });
+    const ok = buildQueue([{ ...other, reviews: [{ author: 'owner', state: 'APPROVED', body: 'ok', commitOid: HEAD }], threads: [] }], ctx()).rows[0]!;
+    expect(ok.reason).not.toMatch(/You reviewed it/);
+  });
+});

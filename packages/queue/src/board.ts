@@ -2,6 +2,7 @@
  * Board rules: scope, group, detail, and group order of each PR. Pure; no I/O.
  */
 import { FLAG_KINDS, GROUP_ORDER, flagOfLabel, isNeedsMe, type Action, type FlagKind, type LabelActionKind, type GroupId, type HiddenWhy, type PrAction, type PrReport, type QueueFacts, type RowBlockers, type RowDetail, type RowType, type SavedActions } from './schema';
+import { cleanText } from './clean';
 import { parseComment, severityLine, type Severity } from './marker';
 import { approvedByMe, autopilotIn, awaitsLive, ciOf, firstIndex, isAutopilot, handedTo, owned, same, stateOf, withOther, type RuleCtx } from './rules';
 import { words } from './strings';
@@ -76,6 +77,19 @@ const startedThread = (pr: QueueFacts, user: string) => (pr.threads ?? []).some(
 export const authorReplied = (pr: QueueFacts, user: string): boolean => !same(pr.author, user) && (pr.threads ?? []).some((t) => !t.resolved && same(t.comments?.[0]?.author ?? '', user) && !!t.lastAuthor && same(t.lastAuthor, pr.author));
 /** True when the owner's review left comments that block: an open thread of the owner, a pending review comment, or a request for changes. */
 const blocking = (pr: QueueFacts, user: string): boolean => startedThread(pr, user) || !!pr.pendingReview?.comments.length || pr.reviews.some((v) => same(v.author, user) && v.state === 'CHANGES_REQUESTED');
+/**
+ * The owner's review of another person's PR: the open threads the owner started, the state of the last review, and the last note with its link.
+ * @req FR:reactor/queue/rows.reviewed
+ */
+export function reviewedOf(pr: QueueFacts, user: string): { threads: number; state: string; note?: string; url?: string } | undefined {
+  const mine = (pr.threads ?? []).filter((t) => !t.resolved && same(t.comments?.[0]?.author ?? '', user));
+  const rv = [...pr.reviews].reverse().find((v) => same(v.author, user) && v.state !== 'PENDING');
+  if (!mine.length && !rv) return undefined;
+  const last = mine.at(-1);
+  const note = cleanText(rv?.body || last?.comments?.[0]?.body || '').slice(0, 160);
+  const url = last?.url;
+  return { threads: mine.length, state: (rv?.state ?? 'COMMENTED').toLowerCase().replace(/_/g, ' '), ...(note ? { note } : {}), ...(url ? { url } : {}) };
+}
 const startedAny = (pr: QueueFacts, user: string) => (pr.threads ?? []).some((t) => same(t.comments?.[0]?.author ?? '', user));
 
 /** The session of a report: an open session before an archived one. */

@@ -2,9 +2,9 @@
  * The queue: which PRs wait on the owner, in one order, one action each.
  */
 import { GROUP_ORDER, LABEL_ACTION_KINDS, type GroupId, type LabelActionKind, type HiddenWhy, type QueueList, type QueueRow, type QueueFacts, type SavedActions } from './schema';
-import { actionOfGroup, boardGroupOf, flagsOf, detailOf, groupKey, latestMilestones, rawAskOf, savedFor, scopeDrop, staleOf, openThreadsOf } from './board';
+import { actionOfGroup, boardGroupOf, flagsOf, detailOf, groupKey, latestMilestones, rawAskOf, reviewedOf, savedFor, scopeDrop, staleOf, openThreadsOf } from './board';
 import { withValid, labelsOf } from './valid';
-import { autopilotIn, ciOf, compareRank, isAgentText, isAutopilot, minutesOf, ownsRepo, collectionOf, same, scoreOf, shaAtHead, specLinesOf, stateOf, type RuleCtx } from './rules';
+import { approvedByMe, autopilotIn, ciOf, compareRank, isAgentText, isAutopilot, minutesOf, ownsRepo, collectionOf, same, scoreOf, shaAtHead, specLinesOf, stateOf, type RuleCtx } from './rules';
 import { reasonOf } from './strings';
 import { repoExcluded } from './exclude';
 
@@ -85,14 +85,16 @@ export function buildQueue(facts: QueueFacts[], ctx: RuleCtx, saved: SavedAction
     // An open Autopilot PR keeps its action, the sweep, whatever group its state puts it in. @req FR:reactor/queue/groups.sweep
     const action = d.autopilot ? 'sweep' as const : actionOfGroup(group);
     const lines = specLinesOf(pr);
+    // The owner's own review of another person's PR with no approval: the reason says so, with the state and the last note. @req FR:reactor/queue/rows.reviewed
+    const reviewed = !mine && (group === 'changes' || group === 'waiting') && !approvedByMe(pr, ctx.user) ? reviewedOf(pr, ctx.user) : undefined;
     const m = pr.milestone?.name;
     const isLatest = m ? latest.get(pr.repo) === m : !latest.has(pr.repo);
     built.push({
       key: groupKey(group, pr, d, s, ctx), score: scoreOf(action, lines, ctx.policy), createdAt: pr.createdAt,
       row: {
         url: pr.url, repo: pr.repo, number: pr.number, title: pr.title, action, group, collection: collectionOf(pr.repo, ctx.policy), autopilotAvailable: autopilotIn(pr.repo, ctx), labelActions: labelActionsOf(pr, ctx), ...staleOf(pr, ctx.user),
-        reason: reasonOf(action, rawAskOf(pr, ctx, group) ?? d.blocker ?? d.why ?? st.blocker, { ci: ciOf(pr.checks), unresolved: openThreadsOf(pr, ctx.user).length, reviewComments: pr.pendingReview?.comments.length ?? 0 }),
-        minutes: minutesOf(action, lines, ctx.policy), detail: { ...d, ...(isLatest ? { latest: true } : {}), ...(pinned && (pinnedHidden ?? (s.snoozed ? 'snoozed' : undefined)) ? { pinnedHidden: pinnedHidden ?? 'snoozed' } : {}) },
+        reason: reviewed ? `You reviewed it: ${reviewed.threads ? `${reviewed.threads} open thread${reviewed.threads === 1 ? '' : 's'}` : reviewed.state}, no approval.` : reasonOf(action, rawAskOf(pr, ctx, group) ?? d.blocker ?? d.why ?? st.blocker, { ci: ciOf(pr.checks), unresolved: openThreadsOf(pr, ctx.user).length, reviewComments: pr.pendingReview?.comments.length ?? 0 }),
+        minutes: minutesOf(action, lines, ctx.policy), detail: { ...d, ...(reviewed ? { reviewed } : {}), ...(isLatest ? { latest: true } : {}), ...(pinned && (pinnedHidden ?? (s.snoozed ? 'snoozed' : undefined)) ? { pinnedHidden: pinnedHidden ?? 'snoozed' } : {}) },
       },
     });
   }

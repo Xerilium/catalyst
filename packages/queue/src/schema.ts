@@ -390,6 +390,8 @@ export interface RowDetail {
   /** The saved action or comment that put the row in Pending AI action. */
   pending?: { kind: string; at: string };
   /** Set while Reactor does or will do work on the PR: the subgroup of Queued for AI, the kind of work, and why it waits. @req FR:reactor/queue/groups.pending.reactor */
+  /** The owner's review of another person's PR that is not approved: the open threads, the state, and the words of the last note, linked. @req FR:reactor/queue/rows.reviewed */
+  reviewed?: { threads: number; state: string; note?: string; url?: string };
   queued?: { sub: QueuedSub; kind?: string; why?: string; /** The place in the processing order of the whole backlog, 1 first. @req FR:reactor/sweep-driver/queue.rank */ rank?: number; /** Who started it: the owner asked, or Auto-sweep found it. @req FR:reactor/sweep-driver/queue.tag */ origin?: 'asked' | 'auto'; /** An Autopilot PR. */ autopilot?: boolean; /** An Autopilot PR that is approved with no blocker. */ approved?: boolean; /** When the work entered the queue, ISO. @req FR:reactor/sweep-driver/queue.reason */ since?: string; /** Why the host put it where it is: the owner asked, a release blocker or priority, a pin, or it waited too long. @req FR:reactor/sweep-driver/queue.reason */ nextReason?: 'request' | 'pinned' | 'blocker' | 'priority' | 'publishing' | 'waited' };
   /** Set on a Sweep in progress row that has a WIP label and no run of Reactor. @req FR:reactor/queue/groups.pending.reactor */
   wipNote?: string;
