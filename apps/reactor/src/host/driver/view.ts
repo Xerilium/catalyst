@@ -127,9 +127,16 @@ export function buildQueueSnapshot(f: QueueFacts): QueueSnapshot {
         // A PR with no change since its last run waits for CI, a review, or a merge: it is no work, so it stays in its own group and out of Queued for AI. @req FR:reactor/sweep-driver/queue.totals.idle
         if (why.startsWith('no change')) continue;
         // The next look of Auto-sweep acts on it: a review or an update by its action. @req FR:reactor/sweep-driver/queued.subs
-        const sub = /^waits for/.test(why) ? (r.action === 'review' ? 'review' as const : 'update' as const) : undefined;
+        // An Autopilot PR that needs a sweep and waits for its cooldown or for a read is queued with that reason, never filed as Up to date: the reasons that reach here are the ones that follow a need. @req FR:reactor/queue/groups.sweep
+        const sub = /^waits for/.test(why) ? (r.action === 'review' ? 'review' as const : 'update' as const) : r.group === 'sweep' && /^cooldown/.test(why) ? 'update' as const : undefined;
         items.push({ key, kind: r.group ?? '', source: 'board', state: 'waiting', why, ...(sub ? { sub, ...tagOf(key, true) } : {}) });
       }
+    }
+    // The rows that go to Queued for AI count there, as the overlay places them. @req FR:reactor/queue/groups.sweep
+    for (const i of items) {
+      if (!i.sub || i.state !== 'waiting' && i.state !== 'running') continue;
+      const row = rows.find((x) => `${x.repo}#${x.number}`.toLowerCase() === i.key.toLowerCase());
+      if (row?.group === 'sweep' && groups.sweep) { groups.sweep--; groups.pending = (groups.pending ?? 0) + 1; }
     }
     const active = d.registry.active();
     const sweepActive = rows.filter((r) => r.group === 'my-wip' || r.group === 'waiting-wip').map((r) => {

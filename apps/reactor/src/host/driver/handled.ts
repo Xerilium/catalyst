@@ -2,6 +2,7 @@
  * What a run handled: the end of the last run of a PR and what the board showed after it, so only a real change brings the PR back.
  */
 import type { QueueRow } from '@xerilium/catalyst-queue/schema';
+import { hasBlocker, labelOnly, ownerBlocked } from '@xerilium/catalyst-queue/need';
 
 /** The end of the last run (ms), and the activity and update time the first board read after it showed. */
 export interface HandledMark { end: number; fp?: string; upd?: string; /** The head commit a PR with no verdict was reviewed again for. @req FR:reactor/sweep-driver/auto.noverdict */ nv?: string; /** What the PR showed when the run started. @req FR:reactor/sweep-driver/auto.noop */ pre?: string; /** True when the run changed nothing the PR shows: the baseline after it equals what it started with. A PR that is owner blocked then waits for a change like any other. @req FR:reactor/sweep-driver/auto.noop */ noop?: boolean; /** True when the run after a no-op was aimed at the blockers: a second no-op idles the PR. @req FR:reactor/sweep-driver/auto.resolve.pass */ targeted?: boolean; /** True when a run of the PR ended: a mark from first sight or from an older host has no run behind it. @req FR:reactor/sweep-driver/auto.idle.label */ ran?: boolean }
@@ -52,31 +53,7 @@ export function changedSince(m: HandledMark, r: QueueRow, boardAt: number): { ch
   return { changed: Date.parse(upd ?? '') > Date.parse(m.upd ?? '') || (!m.upd && Date.parse(upd ?? '') > m.end) };
 }
 
-/** True when the PR carries a `Needs:` label. */
-const needsLabel = (r: QueueRow): boolean => /(^|\|)needs\b/.test(r.detail?.labelKey ?? '');
-/** A conflict, open threads, or a failing check: a blocker that a run can name. */
-const hasBlocker = (r: QueueRow): boolean => {
-  const b = r.detail?.blockers;
-  return r.group === 'sweep' && !!b && (!!b.conflict || !!b.threads || (!!b.checks && r.detail?.ci !== 'pending'));
-};
-/**
- * True when an Autopilot PR carries a `Needs:` label and nothing blocks it or waits on a named gate: the label alone says the PR needs the owner, so a run looks at it.
- * A pending check or a requested reviewer is a gate, not a fault.
- * @req FR:reactor/sweep-driver/auto.idle.label
- */
-export function labelOnly(r: QueueRow): boolean {
-  return r.group === 'sweep' && needsLabel(r) && !hasBlocker(r) && r.detail?.ci !== 'pending' && !r.detail?.waitingReview;
-}
-
-/**
- * True when an Autopilot PR has a state only its owner side can clear: a merge conflict, open threads, a failing check (a running check is a wait, not a fault), or a `Needs:` label with no gate.
- * Such a PR always has work for a run, whatever the fingerprint says, so no change mark idles it.
- * @req FR:reactor/sweep-driver/auto.handled
- * @req FR:reactor/sweep-driver/auto.idle.label
- */
-export function ownerBlocked(r: QueueRow): boolean {
-  return hasBlocker(r) || labelOnly(r);
-}
+export { hasBlocker, labelOnly, ownerBlocked };
 
 /** True when a PR in the idle leaf has no run behind its mark: it is queued, never idle. @req FR:reactor/sweep-driver/auto.idle.label */
 export const noRun = (m: HandledMark | undefined, r: QueueRow): boolean => r.group === 'sweep' && !!m && !m.ran;

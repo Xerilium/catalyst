@@ -47,6 +47,7 @@
     "./followups": "./src/followups.ts",
     "./question": "./src/question.ts",
     "./focus": "./src/focus.ts",
-    "./valid": "./src/valid.ts"
+    "./valid": "./src/valid.ts",
+    "./need": "./src/need.ts"
   }
 }

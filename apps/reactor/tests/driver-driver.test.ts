@@ -201,6 +201,27 @@ describe('the queue totals and the rebuild', () => {
   });
 });
 
+describe('the Autopilot leaf: Up to date holds only a PR that needs nothing', () => {
+  const mk = (n: number, detail: Record<string, unknown>) => ({ url: `https://github.com/o/r/pull/${n}`, repo: 'o/r', number: n, title: `T${n}`, action: 'sweep', reason: '', minutes: 1, collection: 'C', group: 'sweep', detail: { subject: `T${n}`, ...detail } });
+  // @req FR:reactor/queue/groups.sweep
+  it('moves a PR with 40 open threads into Queued for AI with its reason, keeps a gated PR in Up to date, and counts both the same way', async () => {
+    const rows = [
+      mk(36, { ci: 'passing', labelKey: 'needs: attention|status: autopilot', blockers: { threads: { count: 40 } } }),
+      mk(37, { ci: 'pending', blockers: { checks: [{ name: 'x', state: 'pending' }] } }),
+    ];
+    // The sweep ran on #36 an hour ago or less: its cooldown holds the next run, and the PR still needs one.
+    const auto = { pending: () => [], started: () => undefined, ended: () => undefined, parked: () => [], explain: (row: { number: number }) => (row.number === 36 ? 'cooldown for another 35 min' : 'no change since the run that handled it; waits for a running check') };
+    const r = rig({ auto, executors: [fakeExecutor('none', () => false).ex], board: () => ({ v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows, stalled: 0, hidden: 0 }) as never });
+    const v = r.driver.view();
+    expect(v.queue!.items.find((i) => i.key === 'o/r#36')).toMatchObject({ state: 'waiting', sub: 'update', why: 'cooldown for another 35 min' });
+    expect(v.queue!.items.find((i) => i.key === 'o/r#37')?.sub).toBeUndefined();
+    expect(v.queue!.counts.groups).toMatchObject({ sweep: 1, pending: 1 });
+    const list = withReactorWork({ v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows, stalled: 0, hidden: 0 } as never, r.driver.work());
+    expect(list.rows.filter((x) => x.group === 'pending').map((x) => x.number)).toEqual([36]);
+    expect(list.rows.filter((x) => x.group === 'sweep').map((x) => x.number)).toEqual([37]);
+  });
+});
+
 describe('the queue snapshot: author replies', () => {
   // @req FR:reactor/sweep-driver/auto.replied
   it('puts a worklist item of an author reply in Author replied, and a parked one out as an escalation with its cause', () => {
