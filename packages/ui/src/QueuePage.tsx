@@ -567,7 +567,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const switchTo = (key: string) => { const r = all.find((x) => `${x.repo}#${x.number}`.toLowerCase() === key.toLowerCase()); if (r) requestChat(r); };
   const sessionsProp = host.chat && (switchItems.length || agentsList.length) ? { sessions: { items: switchItems, onPick: switchTo, agents: agentsList, onAgent: openAgent } } : {};
   const paneChat = {
-    enabled: !!host.chat, want: chatWant,
+    enabled: !!host.chat, ...(host.chat ? { host: host.chat } : {}), want: chatWant,
     render: (key: string, close: () => void, headerHost: HTMLElement | null) => {
       const m = /^(.+)#(\d+)$/.exec(key);
       if (!host.chat || !m) return null;

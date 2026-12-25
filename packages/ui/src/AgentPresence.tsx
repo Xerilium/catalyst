@@ -3,10 +3,11 @@
  * @req FR:reactor/chat/presence.show
  */
 import { useEffect, useState } from 'react';
-import { Button } from './genesis';
 import type { ChatHost, ChatPresence } from './chat';
 import { S, t } from './strings';
 import { PresenceIcon } from './chatBits';
+import { Avatar } from './chatParts';
+import { senderName } from './senders';
 
 const WORDS: Record<ChatPresence, 'chatPresWorking' | 'chatPresAvailable' | 'chatPresOffline'> = { working: 'chatPresWorking', available: 'chatPresAvailable', offline: 'chatPresOffline' };
 
@@ -21,12 +22,8 @@ export function AgentPresence({ state, className }: { state: ChatPresence; class
   );
 }
 
-/**
- * The inline way to talk to the agent of a PR, for a card: the state and one button. Offline starts a session from the PR context on the first message.
- * @req FR:reactor/chat/presence.show
- * @req FR:reactor/chat/presence.show.offline
- */
-export function AgentTalk({ host, repo, prNumber, onOpen }: { host?: ChatHost; repo: string; prNumber: number; onOpen: () => void }) {
+/** The presence of the agent of a PR, read now and every 15 seconds. */
+export function usePresence(host: ChatHost | undefined, repo: string, prNumber: number): ChatPresence | undefined {
   const [state, setState] = useState<ChatPresence | undefined>(undefined);
   useEffect(() => {
     if (!host?.presence) return;
@@ -36,11 +33,28 @@ export function AgentTalk({ host, repo, prNumber, onOpen }: { host?: ChatHost; r
     const timer = setInterval(read, 15000);
     return () => { on = false; clearInterval(timer); };
   }, [host, repo, prNumber]);
-  if (!host) return null;
+  return state;
+}
+
+/**
+ * The agent of a PR as a coworker, the way Teams and Slack show a person: an avatar with a presence badge, a name, and a status line. The whole chip opens the chat.
+ * @req FR:reactor/chat/presence.show
+ * @req FR:reactor/chat/presence.show.offline
+ */
+export function AgentChip({ state, onOpen }: { state: ChatPresence; onOpen: () => void }) {
+  const name = senderName('catalyst');
+  const status = state === 'working' ? S.chatPresStatusWorking : S[WORDS[state]];
   return (
-    <span className="rx-talk">
-      {state && <AgentPresence state={state} />}
-      <Button size="small" appearance="subtle" onClick={onOpen}>{state === 'offline' ? S.chatTalkStart : S.chatTalk}</Button>
-    </span>
+    <button type="button" className="rx-agentchip" data-state={state} aria-label={t('chatAgentChip', { name, state: S[WORDS[state]] })} onClick={onOpen}>
+      <Avatar from="catalyst" size={28} presence={state} />
+      <span className="rx-agtxt"><b>{name}</b><span className="rx-m">{status}</span></span>
+    </button>
   );
+}
+
+/** The agent of a PR for a card or a header: the chip, once the host knows the state. @req FR:reactor/chat/presence.show */
+export function AgentTalk({ host, repo, prNumber, onOpen }: { host?: ChatHost; repo: string; prNumber: number; onOpen: () => void }) {
+  const state = usePresence(host, repo, prNumber);
+  if (!host || !state) return null;
+  return <AgentChip state={state} onOpen={onOpen} />;
 }

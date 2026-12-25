@@ -450,6 +450,22 @@ describe('the Chat tab', () => {
     expect(screen.queryByRole('region', { name: /Chat of/ })).toBeNull();
     expect(command).toHaveBeenCalledWith({ type: 'tab', tab: 'pr' });
   });
+  /** @req FR:reactor/chat/presence.show */
+  it('shows the agent as a chip with presence in the toolbar, and a click opens the Chat tab with no Open chat link', async () => {
+    const user = userEvent.setup();
+    const chat = { presence: vi.fn(async () => 'available' as const) } as never;
+    const row = { repo: 'acme/app', number: 1, url: URL1, title: 'T', group: 'review', collection: 'Core', detail: {} } as never;
+    function P() {
+      const p = usePane({ host: mkHost(vi.fn()), saved: { open: true, url: URL1 }, save: () => undefined, ready: true, rows: [row], chat: { enabled: true, host: chat, render: (key) => <section aria-label={`Chat of ${key}`} /> } });
+      return p.wrap(<div>board</div>);
+    }
+    render(<P />);
+    const chip = await screen.findByRole('button', { name: /^Catalyst, Available/ });
+    expect(within(screen.getByRole('toolbar', { name: 'PR pane' })).getByRole('button', { name: /^Catalyst, Available/ })).toBe(chip);
+    expect(screen.queryByText('Open chat')).toBeNull();
+    await user.click(chip);
+    expect(await screen.findByRole('region', { name: 'Chat of acme/app#1' })).toBeInTheDocument();
+  });
   /** @req FR:reactor/chat/tab.pane */
   it('switches to Chat when something asks for it, and Close returns to the PR tab', async () => {
     const user = userEvent.setup();

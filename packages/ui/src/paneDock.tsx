@@ -4,6 +4,8 @@
  */
 import { useModalCover } from './modalCover';
 import { PrimaryToggle } from './toggles';
+import type { ChatHost } from './chat';
+import { AgentTalk } from './AgentPresence';
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKey, type PointerEvent, type ReactNode } from 'react';
 import type { PageState, QueueRow } from '@xerilium/catalyst-queue/schema';
 import { PanelRight24Regular, ArrowClockwise24Regular, ArrowLeft24Regular, ArrowRight24Regular, Bot24Regular, Broom24Regular, Button, ChevronDown16Regular, ChevronRight16Regular, ClipboardTaskListLtr24Regular, PortalMountNodeProvider, Dismiss16Regular, Input, LockClosed16Regular, MoreHorizontal24Regular, Open16Regular, Open24Regular, ProgressBar, Spinner, ToggleButton } from './genesis';
@@ -53,7 +55,7 @@ interface PaneInput {
   /** The detail and the action menu of a listed PR, for the strip under the toolbar. A PR that is not listed has no strip. */
   strip?: (row: QueueRow) => StripData;
   /** The agent chat of the PR in the pane, as a Chat tab beside PR and Server. The pane shows the PR tab until a `want` asks for Chat or the owner picks the tab. @req FR:reactor/chat/tab.pane */
-  chat?: { enabled: boolean; want?: { n: number; key: string } | null; render: (prKey: string, close: () => void, headerHost: HTMLElement | null) => ReactNode };
+  chat?: { enabled: boolean; /** Reads the presence of the agent of the PR for the chip in the toolbar. @req FR:reactor/chat/presence.show */ host?: ChatHost; want?: { n: number; key: string } | null; render: (prKey: string, close: () => void, headerHost: HTMLElement | null) => ReactNode };
 }
 
 /** What the strip shows for a row: the host's own saved state and menu props, so the strip and the row share one menu. */
@@ -231,7 +233,7 @@ export function usePane({ host, saved, save, ready, rows, next, reserve = 0, hid
       {layout.mode === 'overlay' && !chatOn && <div className="rx-scrim" data-testid="pane-scrim" onClick={close} />}
       <aside className="rx-dock" data-testid="pane-dock" data-mode={layout.mode} style={{ width: layout.width }}>
         <Divider win={win} reserve={reserve} width={layout.width} onWidth={(w) => patch({ width: w })} />
-        <Toolbar state={{ ...state, url: state.url || url }} address={prAddress} row={current} repos={current ? [...new Set(rows.filter((r) => r.collection === current.collection).map((r) => r.repo))] : []} icons={icons} onFilter={onFilter} pane={cmd} chatTab={hasChat ? pickTab : undefined} chatOn={chatOn} onHeaderHost={setHeaderHost} onAct={onAct} strip={current && strip ? { data: strip(current), open: !!saved.strip, toggle: () => patch({ strip: !saved.strip }) } : undefined} toggle={() => { cmd({ type: 'close' }); patch({ open: false }); }} />
+        <Toolbar state={{ ...state, url: state.url || url }} address={prAddress} row={current} repos={current ? [...new Set(rows.filter((r) => r.collection === current.collection).map((r) => r.repo))] : []} icons={icons} onFilter={onFilter} pane={cmd} chatTab={hasChat ? pickTab : undefined} agentHost={hasChat ? chat?.host : undefined} chatOn={chatOn} onHeaderHost={setHeaderHost} onAct={onAct} strip={current && strip ? { data: strip(current), open: !!saved.strip, toggle: () => patch({ strip: !saved.strip }) } : undefined} toggle={() => { cmd({ type: 'close' }); patch({ open: false }); }} />
         {chatOn && <div className="rx-chatbody">{chat?.render(chatFor!, () => setChatTab(false), headerHost)}</div>}
         {finding && !chatOn && <Find onFind={(text, forward) => cmd({ type: 'find', text, forward })} onDone={() => { cmd({ type: 'find', text: '' }); setFinding(false); }} />}
         {notice && !chatOn && <Notice notice={notice} onAllow={(h) => { cmd({ type: 'allow', host: h }); if (!(savedRef.current.hosts ?? []).includes(h)) patch({ hosts: [...(savedRef.current.hosts ?? []), h] }); }} onRetry={() => cmd({ type: 'reload' })} onBrowser={() => host.open(url, { external: true })} onDismiss={() => setDismissed(noticeId)} />}
@@ -367,7 +369,7 @@ function TestDetails({ row, onAct }: { row: QueueRow; onAct?: (row: QueueRow, ki
  * @req FR:reactor/app/pane.test.details
  * The PR strip is a spike: no requirement yet.
  */
-function Toolbar({ state, address, row, repos, icons, onFilter, pane, onAct, toggle, strip, chatTab, chatOn, onHeaderHost }: { /** Chat shows: the second row is the header of the chat. */ chatOn?: boolean; onHeaderHost?: (el: HTMLElement | null) => void; /** Adds the Chat tab, and picks a tab of the pane. */ chatTab?: (k: PaneTab) => void; state: PaneState; /** The PR strip: absent when the PR is not listed. */ strip?: { data: StripData; open: boolean; toggle: () => void }; /** The PR the header names, on either tab. */ address: string; row?: QueueRow; /** Every repo of the row's collection. */ repos: string[]; icons?: Record<string, string>; onFilter?: (repos: string[]) => void; pane: (c: PaneCommand) => void; onAct?: (row: QueueRow, kind: string) => void; /** The pane toggle, at the end of the first row. */ toggle: () => void }) {
+function Toolbar({ state, address, row, repos, icons, onFilter, pane, onAct, toggle, strip, chatTab, chatOn, onHeaderHost, agentHost }: { /** The agent of the PR shows as a chip beside the actions. */ agentHost?: ChatHost; /** Chat shows: the second row is the header of the chat. */ chatOn?: boolean; onHeaderHost?: (el: HTMLElement | null) => void; /** Adds the Chat tab, and picks a tab of the pane. */ chatTab?: (k: PaneTab) => void; state: PaneState; /** The PR strip: absent when the PR is not listed. */ strip?: { data: StripData; open: boolean; toggle: () => void }; /** The PR the header names, on either tab. */ address: string; row?: QueueRow; /** Every repo of the row's collection. */ repos: string[]; icons?: Record<string, string>; onFilter?: (repos: string[]) => void; pane: (c: PaneCommand) => void; onAct?: (row: QueueRow, kind: string) => void; /** The pane toggle, at the end of the first row. */ toggle: () => void }) {
   const s = toolbarState(state);
   const pr = address;
   const crumb = crumbOf(pr, state.tabs?.active === 'server' ? '' : state.title);
@@ -394,6 +396,7 @@ function Toolbar({ state, address, row, repos, icons, onFilter, pane, onAct, tog
           {!crumb && <span className="rx-cr-fill" />}
         </div>
         <div className="rx-tbr">
+          {row && agentHost && !chatOn && <AgentTalk host={agentHost} repo={row.repo} prNumber={row.number} onOpen={() => chatTab?.('chat')} />}
           {strip && <Button size="small" appearance="subtle" className="rx-tbb" aria-label={strip.open ? S.paneStripHide : S.paneStripShow} title={strip.open ? S.paneStripHide : S.paneStripShow} aria-expanded={strip.open} icon={strip.open ? <ChevronDown16Regular /> : <ChevronRight16Regular />} onClick={strip.toggle} />}
           {row && mine && onAct && <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.act_sweep} title={S.act_sweep} icon={<Broom24Regular />} onClick={() => onAct(row, 'sweep')} />}
           {row && mine && onAct && !has('autopilot') && (row.group === 'autopilot-draft' || !/^autopilot/.test(String(row.group ?? ''))) && <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.act_autopilot} title={S.act_autopilot} icon={<Bot24Regular />} onClick={() => onAct(row, 'autopilot')} />}

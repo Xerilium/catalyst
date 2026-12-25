@@ -20,19 +20,23 @@ describe('agent presence', () => {
   });
   // @req FR:reactor/chat/presence.show
   // @req FR:reactor/chat/presence.show.offline
-  it('offers Open chat for a card, and Start a chat when the agent is offline', async () => {
+  it('shows the agent like a coworker: avatar with a presence badge, a name, and a status line, and opens the chat on click with no separate link', async () => {
     const user = userEvent.setup();
     const on = vi.fn();
-    const presence = vi.fn(async () => 'available' as const);
+    const presence = vi.fn(async () => 'working' as const);
     const host = { presence } as unknown as ChatHost;
     const { rerender } = render(<AgentTalk host={host} repo="acme/app" prNumber={7} onOpen={on} />);
-    expect(await screen.findByRole('status', { name: 'AI: Available' })).toBeInTheDocument();
+    const chip = await screen.findByRole('button', { name: /^Catalyst, Working/ });
     expect(presence).toHaveBeenCalledWith('acme/app', 7);
-    await user.click(screen.getByRole('button', { name: 'Open chat' }));
+    expect(chip.querySelector('[data-testid=avatar-badge]')).toHaveAttribute('data-presence', 'working');
+    expect(chip).toHaveTextContent('Catalyst');
+    expect(chip).toHaveTextContent('Working…');
+    expect(screen.queryByText('Open chat')).toBeNull();
+    await user.click(chip);
     expect(on).toHaveBeenCalledTimes(1);
     presence.mockResolvedValue('offline' as never);
     rerender(<AgentTalk host={{ presence } as unknown as ChatHost} repo="acme/app" prNumber={8} onOpen={on} />);
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Start a chat' })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Catalyst, Offline/ })).toHaveTextContent('Offline'));
   });
   // @req FR:reactor/chat/presence.show
   it('shows nothing when the host has no chat', () => {
