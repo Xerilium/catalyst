@@ -73,3 +73,32 @@ describe('every slider looks the same', () => {
     expect(css.match(/fui-Slider__rail/g)?.length ?? 0).toBeLessThanOrEqual(3);
   });
 });
+
+describe('every command of a command bar has an icon', () => {
+  /** @req FR:reactor/board-page/look.cmdbar.icons */
+  it('has an icon on each Button that carries the command-bar class', () => {
+    const bad: string[] = [];
+    for (const f of files(/\.tsx$/)) {
+      read(f).split('\n').forEach((line, i) => { if (/<Button\b[^>]*className="[^"]*\brx-cb\b/.test(line) && !/\bicon=/.test(line)) bad.push(`${f}:${i + 1}`); });
+    }
+    expect(bad, 'Give every command-bar Button an icon (the app draws each command with an icon and a label).').toEqual([]);
+  });
+  /** @req FR:reactor/board-page/look.cmdbar.icons */
+  it('draws an icon in every command of the bar on the board and in Settings', async () => {
+    const { render, screen, waitFor, cleanup } = await import('@testing-library/react');
+    const { createElement } = await import('react');
+    const { QueuePage } = await import('../src');
+    const { mk, rig, NOW } = await import('./rig');
+    for (const hash of ['#/', '#/settings']) {
+      history.replaceState(null, '', hash);
+      const r = rig([mk(1, 'review'), mk(2, 'approval')], {});
+      render(createElement(QueuePage, { host: { ...r.h, policy: async () => ({ file: '', values: {}, repos: [] }) } as never, now: () => NOW }));
+      await screen.findByRole('toolbar', { name: 'List commands' });
+      await waitFor(() => expect(document.querySelector('.rx-loading')).toBeNull());
+      const bare = [...document.querySelectorAll('.rx-cmdbar button')].filter((b) => !b.closest('.rx-search') && !b.querySelector('svg')).map((b) => b.getAttribute('aria-label') ?? b.textContent);
+      expect(bare, `${hash}: a command without an icon`).toEqual([]);
+      cleanup();
+    }
+    history.replaceState(null, '', '#/');
+  });
+});
