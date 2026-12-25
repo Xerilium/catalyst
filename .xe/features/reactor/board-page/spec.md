@@ -802,7 +802,6 @@ Project Maintainer needs the page to look like every Genesis app so that it foll
   - **FR:open.groups.pending.wip** (P2): A row of the WIP label group MUST show its `detail.wipNote` (`WIP label, no Reactor run`) when the host sends it.
   - **FR:state.queue.follow** (P1): The page MUST read the queue again when `view.queue.at` of the driver changes, so the Queued for AI group follows the driver and not the board read.
   - **FR:look.header.filters** (P2): While the nav is hidden, the command bar MUST hold a `Filters` command with a chevron before Refresh list, which shows the nav.
-  - **FR:open.groups.wip.reason** (P1): Each My WIP row MUST say why the PR is there as status text, `WIP label` for the WIP label and `Agent session open` (with `: {session title}` when the row has one) for an open agent session, both when both hold, in the row and in the Status of its details; the grouping rule does not change
   - **FR:open.groups.wip.age** (P1): Each WIP row MUST show the age of its WIP label as `WIP {age}` and flag it when the label is over 24 hours old
   - **FR:open.groups.wip.format** (P1): `My WIP` MUST render as any other top-level group, through the same component, with the same header, count, chevron, rows, and border, and an emoji in its title (`🚧 My WIP`).
   - **FR:act.pin** (P1): The top command set MUST be Refresh, the main AI action, Comment, and Pin last, and Pin MUST move the row to or from `Pinned` at once

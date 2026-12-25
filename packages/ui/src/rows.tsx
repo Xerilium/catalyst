@@ -64,14 +64,8 @@ const detailId = (row: Pick<QueueRow, 'repo' | 'number'>) => `rx-dt-${row.repo.r
 export interface SavedFor { action?: { kind: ActionKind; at: string }; comment?: { text: string; at: string }; error?: string }
 
 /** The lines of the Status field: only where the PR stands. @req FR:reactor/board-page/details.where */
-/** Why a PR is in My WIP: the WIP label, an open agent session, or both. @req FR:reactor/board-page/open.groups.wip.reason */
-export function wipReasons(d: RowDetail | undefined): string[] {
-  return [...(d?.wip ? [S.wipReasonLabel] : []), ...(d?.agent || d?.agentTitle ? [d.agentTitle ? t('wipReasonAgentTitle', { title: d.agentTitle }) : S.wipReasonAgent] : [])];
-}
-
 function statusLines(d: RowDetail | undefined, group: GroupId, now: number): string[] {
   const lines: string[] = [...(d?.items ?? [])];
-  if (group === 'my-wip') lines.push(...wipReasons(d));
   if ((isWipGroup(group)) && d?.wipAt) lines.push(t('dWipText', { age: age(now, d.wipAt) }));
   return lines;
 }
@@ -152,7 +146,6 @@ function Extras({ row, group, now, open, saved }: { row: QueueRow; group: GroupI
       {(group === 'live' || group === 'live-active') && (() => { const sv = serverOf(d); return sv.state === 'running' ? (group === 'live' ? <Link href={sv.url} title={S.server} {...linkOpen(sv.url!, open, { server: row.url })}>{S.openServer}</Link> : null) : sv.state === 'starting' ? <span className="rx-lvst"><Spinner size="extra-tiny" />{S.liveStarting}</span> : <span title={S.noServer}>{S.liveNone}</span>; })()}
       {(isWipGroup(group)) && d.updatedAt && <span title={S.sinceUpdate}>{age(now, d.updatedAt)}</span>}
       {(isWipGroup(group) || d.queued?.sub === 'wip') && d.wipAt && <span className="rx-wip" data-stale={isWipStale(d.wipAt, now) || undefined} title={isWipStale(d.wipAt, now) ? S.wipStaleTip : S.sinceUpdate}>{t('wipAge', { age: age(now, d.wipAt) })}</span>}
-      {group === 'my-wip' && wipReasons(d).map((w) => <span key={w} className="rx-qwhy" title={w}>{w}</span>)}
       {isWipGroup(group) && d.wipNote && <span className="rx-qwhy" title={d.wipNote}>{d.wipNote}</span>}
       {d.assignee && <span className="rx-qtag" title={t('tagWithTip', { login: d.assignee })}>{t('tagWith', { login: d.assignee })}</span>}
       {d.adopted === 'bot' && <span className="rx-qtag" title={S.tagAdoptedTip}>{S.tagAdopted}</span>}

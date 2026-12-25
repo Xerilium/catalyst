@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { screen, within } from '@testing-library/react';
+import { cleanup, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { QuestionSet } from '@xerilium/catalyst-queue/question';
@@ -226,5 +226,29 @@ describe('the actions', () => {
     await user.click(await screen.findByTestId('focus-snooze'));
     await user.click(screen.getByTestId('focus-send-now'));
     expect(setAction).toHaveBeenCalledWith('acme/app#1', expect.objectContaining({ kind: 'snooze' }));
+  });
+});
+
+// @req FR:reactor/focus/enter.button.leave
+describe('Leave focus in a release view', () => {
+  const ms = (n: number) => mk(n, 'approval', { milestone: { name: 'v16' } }, { action: 'approve', minutes: 1 });
+  it('stays first in the bar, red, with the dismiss icon, in the accessibility tree, at a narrow width too', async () => {
+    for (const width of [1200, 360]) {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: width });
+      window.dispatchEvent(new Event('resize'));
+      const user = userEvent.setup();
+      await show(rig([ms(1), ms(2)], { milestones: ['v16'], open: { approval: true } } as never));
+      await user.click(screen.getByRole('button', { name: /^Focus \(\d+\)$/ }));
+      const bar = screen.getByRole('toolbar');
+      const leave = within(bar).getByRole('button', { name: 'Leave focus' });
+      expect(bar).not.toHaveAttribute('hidden');
+      expect(leave).toBeVisible();
+      expect(leave.querySelector('svg')).not.toBeNull();
+      expect(leave).toHaveClass('rx-cbleave');
+      expect(bar.querySelector('button')).toBe(leave);
+      await user.keyboard('{Escape}');
+      expect(screen.queryByTestId('focus-leave')).toBeNull();
+      cleanup();
+    }
   });
 });
