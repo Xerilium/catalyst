@@ -421,26 +421,52 @@ td[data-status=failed] .rx-gave, td[data-status=timeout] .rx-gave { color: inher
 .rx-setup-count { margin: 0 0 var(--gen-space-m); }
 .rx-stepd[data-fail] { color: var(--gen-color-status-error-fg); }
 
-/* The wizard: step indicator, one step at a time. @req FR:reactor/setup/wizard.indicator */
-.rx-wiz-ind { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--gen-space-s); margin-bottom: var(--gen-space-m); font-size: var(--gen-type-caption1-size); }
-.rx-wiz-dots { display: flex; gap: var(--gen-space-l); list-style: none; margin: 0; padding: 0; }
-.rx-wiz-dots li { display: inline-flex; align-items: center; gap: var(--gen-space-xs); color: var(--gen-color-text-secondary); }
-.rx-wiz-dots li[data-on] { color: var(--gen-color-text-primary); font-weight: var(--gen-type-weight-semibold); }
-.rx-wiz-dot { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--gen-color-text-secondary); box-sizing: border-box; }
-.rx-wiz-dots li[data-on] .rx-wiz-dot { border-color: var(--gen-color-primary-on-surface); background: var(--gen-color-primary-on-surface); }
-.rx-wiz-dots li[data-done] .rx-wiz-dot { border-color: var(--gen-color-status-success-fg); background: var(--gen-color-status-success-fg); }
-.rx-wiz-h { margin: 0 0 var(--gen-space-xxs); font-size: var(--gen-type-subtitle2-size, 16px); }
-.rx-wiz-sub { margin-bottom: var(--gen-space-m); }
-.rx-wiz-bar { margin-bottom: var(--gen-space-m); }
-.rx-wiz-ok { margin-top: var(--gen-space-m); color: var(--gen-color-status-success-fg); }
-.rx-wiz-chk { margin-inline-end: auto; }
-.rx-setupall .rx-setup-foot { flex-wrap: wrap; }
+/* The setup flow: step marks, a checklist, and one main button in the footer. @req FR:reactor/setup/wizard.indicator @req FR:reactor/setup/walk.dialog */
+.rx-setupall, .fui-DialogSurface.rx-setupall { box-sizing: border-box; width: min(640px, calc(100vw - 32px)); height: min(600px, calc(100vh - 16px)); max-height: none; background: var(--gen-color-surface-raised); }
+.rx-setupall .fui-DialogBody { display: flex; flex-direction: column; height: 100%; max-height: none; overflow: hidden; }
+.rx-setupall .fui-DialogContent { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+@media (max-width: 640px) { .rx-setupall { padding: var(--gen-space-xl); } }
+.rx-wiz-top { display: flex; align-items: center; justify-content: space-between; min-height: 24px; margin-bottom: var(--gen-space-xxl); }
+.rx-sp { display: flex; gap: var(--gen-space-xl); list-style: none; margin: 0; padding: 0; }
+.rx-sp li { display: flex; flex-direction: column; gap: var(--gen-space-xs); font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); color: var(--gen-color-text-secondary); }
+.rx-sp-bar { width: 40px; height: 2px; border-radius: 1px; background: var(--gen-color-surface-stroke); transition: background var(--gen-duration-normal, 200ms) var(--gen-ease-deliberate, ease); }
+.rx-sp li[data-state="done"] .rx-sp-bar, .rx-sp li[data-state="current"] .rx-sp-bar { background: var(--gen-color-primary-on-surface); }
+.rx-sp li[data-state="current"] { color: var(--gen-color-text-primary); font-weight: var(--gen-type-weight-semibold); }
+.rx-wiz-step { animation: rx-wiz-in var(--gen-duration-normal, 200ms) var(--gen-ease-deliberate, ease) both; }
+@keyframes rx-wiz-in { from { opacity: 0; transform: translateX(8px); } }
+.rx-wiz-h:focus, .rx-wiz-h:focus-visible { outline: none; box-shadow: none; }
+.rx-wiz-h { margin: 0 0 var(--gen-space-xs); font-size: var(--gen-type-title3-size, 20px); line-height: var(--gen-type-title3-line-height, 28px); font-weight: var(--gen-type-weight-semibold); outline: none; }
+.rx-wiz-lead { margin: 0 0 var(--gen-space-xl); font-size: var(--gen-type-body1-size); line-height: var(--gen-type-body1-line-height); color: var(--gen-color-text-secondary); }
+.rx-wiz-note { margin-bottom: var(--gen-space-l); }
+.rx-cl { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--gen-space-xs); }
+.rx-cl-sub { margin-inline-start: var(--gen-space-xxl); }
+.rx-cr2 { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; column-gap: var(--gen-space-m); align-items: center; box-sizing: border-box; min-height: 56px; padding: var(--gen-space-m) var(--gen-space-l); border-radius: var(--gen-radius-m); }
+.rx-cr2[data-active] { background: var(--gen-color-surface-2); }
+.rx-cr2-mark { display: inline-grid; place-items: center; }
+.rx-cr2-name { font-size: var(--gen-type-body1-strong-size); line-height: var(--gen-type-body1-strong-line-height); font-weight: var(--gen-type-weight-semibold); color: var(--gen-color-text-primary); }
+.rx-cr2-line { margin: 0; font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); color: var(--gen-color-text-secondary); overflow-wrap: anywhere; }
+.rx-cr2-end { display: flex; align-items: center; gap: var(--gen-space-s); }
+.rx-cr2-state { font-size: var(--gen-type-caption1-size); color: var(--gen-color-text-secondary); }
+.rx-cr2-body { grid-column: 2 / -1; margin-top: var(--gen-space-s); min-width: 0; }
+.rx-cr2 .rx-vic, .rx-cr2 .rx-vic svg { width: 20px; height: 20px; }
+.rx-cr2 .rx-vic .rx-arc { width: 20px; height: 20px; }
+.rx-rowlink.fui-Button { color: var(--rx-link, var(--gen-color-primary-on-surface)); }
+.rx-code-src { font-size: var(--gen-type-caption1-size); white-space: nowrap; }
+.rx-code { align-items: center; margin-top: 0; background: var(--gen-color-surface-1); }
+.rx-disc-b.fui-Button { color: var(--gen-color-text-secondary); }
+.rx-disc-r[hidden] { display: none; }
+.rx-cl-more { margin-top: var(--gen-space-xs); }
+@media (prefers-reduced-motion: reduce) { .rx-wiz-step, .rx-sp-bar { animation: none; transition: none; } }
+.rx-setupall .rx-setup-foot { flex-wrap: nowrap; }
 
-/* The gate: setup fills the window while a required tool is missing. @req FR:reactor/setup/wizard.gate */
-.rx-gate { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; overflow: auto; padding: var(--gen-space-xl); background: var(--gen-color-surface-1, var(--gen-color-surface-raised)); }
-.rx-gate-box { box-sizing: border-box; width: min(720px, 100%); max-height: none; }
-.rx-gate-title { margin: 0 0 var(--gen-space-l); font-size: var(--gen-type-title3-size, 20px); }
-.rx-gate-foot { display: flex; justify-content: flex-end; margin-top: var(--gen-space-l); }
+/* The gate: setup fills the window while a required tool is missing, as one centered column. @req FR:reactor/setup/wizard.gate */
+.rx-gate { position: fixed; inset: 0; z-index: 1000; overflow: auto; padding: max(64px, 15vh) var(--gen-space-xl) var(--gen-space-xl); background: var(--gen-color-surface-1, var(--gen-color-surface-raised)); display: flex; justify-content: center; align-items: flex-start; }
+.rx-gate-box { display: flex; flex-direction: column; box-sizing: border-box; width: min(560px, 100%); height: calc(100vh - max(64px, 15vh) - var(--gen-space-xl)); min-height: 360px; max-height: none; padding: 0; background: none; box-shadow: none; border-radius: 0; }
+.rx-gate-mark { width: 48px; height: 48px; margin-bottom: var(--gen-space-xl); }
+.rx-gate-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.rx-gate-foot { margin-top: var(--gen-space-xl); }
+.rx-setupall .rx-term { height: 144px; }
+@media (max-width: 640px) { .rx-gate-box { width: 100%; } }
 
 .rx-meter[data-tone=over] .rx-spark-l { stroke: var(--gen-color-status-error-fg); }
 /* The Agents list. @req FR:reactor/releases/agents.list.row */

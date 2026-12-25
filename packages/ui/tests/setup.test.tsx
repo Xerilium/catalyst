@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { QueueHost, SetupId, SetupItem, SetupView } from '../src';
@@ -36,6 +36,10 @@ function rig(v: SetupView) {
 }
 afterEach(() => { cleanup(); closeSetup(); });
 
+/** The step in view as a screen reader reads it. */
+const stepOf = (d: HTMLElement) => d.querySelector('.rx-sp [aria-current=step]')?.textContent ?? '';
+const footBtn = (d: HTMLElement, name: string | RegExp) => within(d.querySelector('.rx-setup-foot') as HTMLElement).getByRole('button', { name });
+
 describe('setup wizard', () => {
   const dialog = () => screen.findByRole('dialog', { name: 'Set up Reactor' });
   const rowOf = (d: HTMLElement, id: string) => d.querySelector(`li[data-id=${id}]`) as HTMLElement;
@@ -44,7 +48,7 @@ describe('setup wizard', () => {
     const r = rig(view({ gh: missing('gh', 'brew install gh') }));
     render(<SetupDialog host={r.h} />);
     const d = await dialog();
-    expect(within(d).getByText('Step 1 of 3')).toBeTruthy();
+    expect(stepOf(d)).toBe('Step 1 of 3: Install');
     expect(within(d).queryByText(/of 7/)).toBeNull();
   });
   // @req FR:reactor/setup/first.open.none
@@ -63,7 +67,7 @@ describe('setup wizard', () => {
     const r = rig(view({ 'github-auth': { state: 'needs-signin', actual: 'needs-signin', reason: 'x' } }));
     render(<SetupDialog host={r.h} />);
     const d = await dialog();
-    expect(within(d).getByText('Step 2 of 3')).toBeTruthy();
+    expect(stepOf(d)).toBe('Step 2 of 3: Sign in');
   });
   // @req FR:reactor/setup/wizard.start.settings
   it('lands on the first incomplete step when opened from Settings', async () => {
@@ -73,38 +77,40 @@ describe('setup wizard', () => {
     closeSetup();
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     openSetup();
-    expect(within(await dialog()).getByText('Step 2 of 3')).toBeTruthy();
+    expect(stepOf(await dialog())).toBe('Step 2 of 3: Sign in');
   });
   // @req FR:reactor/setup/wizard.indicator
-  it('shows three labeled dots with the current step marked', async () => {
+  it('shows three labeled steps with the current step marked and the count for screen readers only', async () => {
     const r = rig(view({ gh: missing('gh', 'x') }));
     render(<SetupDialog host={r.h} />);
     const d = await dialog();
-    const dots = within(d).getAllByRole('listitem').filter((x) => x.parentElement?.className.includes('rx-wiz-dots'));
-    expect(dots.map((x) => x.textContent)).toEqual(['Install', 'Sign in', 'Repos']);
+    const dots = [...d.querySelectorAll('.rx-sp > li')];
+    expect(dots.map((x) => x.querySelector('.rx-sp-name')!.lastChild!.textContent)).toEqual(['Install', 'Sign in', 'Repos']);
+    expect(d.querySelector('.rx-sp .rx-sr')).not.toBeNull();
     expect(dots[0]!.getAttribute('aria-current')).toBe('step');
   });
   // @req FR:reactor/setup/wizard.steps.install
-  it('lists the four tools with a check on each installed one and the exact command of each missing one', async () => {
+  it('lists the four tools with a check on each installed one and the exact command of the next missing one only', async () => {
     const r = rig(view({ gh: missing('gh', 'brew install gh'), node: missing('node', 'brew install node') }));
     render(<SetupDialog host={r.h} />);
     const d = await dialog();
     const rows = within(d).getAllByRole('listitem').filter((x) => x.hasAttribute('data-id'));
     expect(rows.map((x) => x.getAttribute('data-id'))).toEqual(['git', 'node', 'gh', 'claude']);
     expect(within(rowOf(d, 'git')).getByText('Ready')).toBeTruthy();
-    expect(within(rowOf(d, 'gh')).getByText('brew install gh')).toBeTruthy();
     expect(within(rowOf(d, 'node')).getByText('brew install node')).toBeTruthy();
+    expect(within(rowOf(d, 'gh')).queryByText('brew install gh')).toBeNull();
+    expect(within(rowOf(d, 'gh')).getByText('Needs install')).toBeTruthy();
   });
   // @req FR:reactor/setup/install.confirm.one
-  it('shows one Install button, on the first missing tool, and one click starts one install', async () => {
+  it('shows one main button in the footer that names the first missing tool, and one click starts one install', async () => {
     const user = userEvent.setup();
     const r = rig(view({ node: missing('node', 'brew install node'), gh: missing('gh', 'brew install gh') }));
     render(<SetupDialog host={r.h} />);
     const d = await dialog();
-    expect(within(d).getAllByRole('button', { name: 'Install' })).toHaveLength(1);
+    expect(within(d).getAllByRole('button', { name: /^Install / })).toHaveLength(1);
     expect(screen.queryByRole('button', { name: /install all/i })).toBeNull();
     expect(r.spy.setupInstall).not.toHaveBeenCalled();
-    await user.click(within(rowOf(d, 'node')).getByRole('button', { name: 'Install' }));
+    await user.click(footBtn(d, 'Install Node'));
     expect(r.spy.setupInstall).toHaveBeenCalledTimes(1);
     expect(r.spy.setupInstall).toHaveBeenCalledWith('node');
   });
@@ -115,12 +121,14 @@ describe('setup wizard', () => {
     expect(await screen.findByRole('button', { name: 'Copy command' })).toBeTruthy();
   });
   // @req FR:reactor/setup/wizard.steps.progress
-  it('shows one progress bar while an install runs', async () => {
+  it('shows a spinning mark on the row while an install runs, and no progress bar', async () => {
     const run = { ...missing('gh', 'brew install gh'), session: { kind: 'install' as const, terminal: 'panel' as const, command: 'brew install gh' } };
     const r = rig(view({ gh: run }));
     render(<SetupDialog host={r.h} />);
     const d = await dialog();
-    expect(within(d).getAllByRole('progressbar')).toHaveLength(1);
+    expect(within(d).queryByRole('progressbar')).toBeNull();
+    expect(rowOf(d, 'gh').querySelector('[data-icon=now]')).not.toBeNull();
+    expect(within(rowOf(d, 'gh')).getByText('Installing')).toBeTruthy();
     await waitFor(() => expect(r.spy.onSetupOut).toHaveBeenCalledWith('gh', expect.any(Function)));
   });
   // @req FR:reactor/setup/install.official.nobrew
@@ -129,8 +137,8 @@ describe('setup wizard', () => {
     const r = rig(view({ gh: { ...missing('gh', 'brew install gh'), install: { command: 'brew install gh', source: 'Homebrew', channel: 'brew', channelMissing: 'brew', page: 'https://brew.sh' } } }));
     render(<SetupDialog host={r.h} />);
     const d = await dialog();
-    expect(within(d).queryByRole('button', { name: 'Install' })).toBeNull();
-    await user.click(within(d).getByRole('button', { name: 'Open the Homebrew installer page' }));
+    expect(within(d).queryByRole('button', { name: /^Install / })).toBeNull();
+    await user.click(footBtn(d, 'Open GitHub CLI page'));
     expect(r.spy.open).toHaveBeenCalledWith('https://brew.sh', { external: true });
   });
   // @req FR:reactor/setup/wizard.steps.signin
@@ -142,7 +150,7 @@ describe('setup wizard', () => {
     const rows = within(d).getAllByRole('listitem').filter((x) => x.hasAttribute('data-id'));
     expect(rows.map((x) => x.getAttribute('data-id'))).toEqual(['github-auth', 'claude-auth']);
     expect(r.spy.setupSignin).not.toHaveBeenCalled();
-    await user.click(within(rowOf(d, 'github-auth')).getByRole('button', { name: 'Sign in' }));
+    await user.click(footBtn(d, 'Sign in to GitHub'));
     expect(r.spy.setupSignin).toHaveBeenCalledWith('github-auth');
   });
   // @req FR:reactor/setup/signin.start.helper
@@ -153,7 +161,7 @@ describe('setup wizard', () => {
     const d = await dialog();
     await waitFor(() => expect(r.spy.onSetupOut).toHaveBeenCalledWith('github-auth', expect.any(Function)));
     expect(within(d).getByText('Copy the one-time code, then finish in your browser.')).toBeTruthy();
-    await user.click(within(rowOf(d, 'github-auth')).getByRole('button', { name: 'Cancel' }));
+    await user.click(footBtn(d, 'Cancel'));
     expect(r.spy.setupStop).toHaveBeenCalledWith('github-auth');
   });
   // @req FR:reactor/setup/signin.expired
@@ -173,42 +181,42 @@ describe('setup wizard', () => {
     expect(firstLine(item('github-auth', { state: 'blocked', actual: 'needs-signin', hold: 'gh' }))).toBe('Finish GitHub CLI first.');
   });
   // @req FR:reactor/setup/wizard.nav
-  it('moves with Next and Back, and offers Close at all times', async () => {
+  it('moves with Continue and Back, and offers Close at all times', async () => {
     const user = userEvent.setup();
     const r = rig(view({ claude: missing('claude', 'brew install --cask claude-code') }));
     render(<SetupDialog host={r.h} />);
     const d = await dialog();
     expect(within(d).queryByRole('button', { name: 'Back' })).toBeNull();
     expect(within(d).getByRole('button', { name: 'Close' })).toBeTruthy();
-    await user.click(within(d).getByRole('button', { name: 'Next' }));
-    expect(within(d).getByText('Step 2 of 3')).toBeTruthy();
+    await user.click(footBtn(d, 'Skip for now'));
+    expect(stepOf(d)).toBe('Step 2 of 3: Sign in');
     await user.click(within(d).getByRole('button', { name: 'Back' }));
-    expect(within(d).getByText('Step 1 of 3')).toBeTruthy();
-    await user.click(within(d).getByRole('button', { name: 'Next' }));
-    await user.click(within(d).getByRole('button', { name: 'Next' }));
-    expect(within(d).getByText('Step 3 of 3')).toBeTruthy();
+    expect(stepOf(d)).toBe('Step 1 of 3: Install');
+    await user.click(footBtn(d, 'Continue'));
+    await user.click(footBtn(d, 'Continue'));
+    expect(stepOf(d)).toBe('Step 3 of 3: Repos');
     expect(within(d).getByRole('button', { name: 'Close' })).toBeTruthy();
   });
   // @req FR:reactor/setup/skip.consequence
-  it('says the plain consequence before the skip, and Skip marks the open items skipped with no confirm', async () => {
+  it('says the plain consequence in the line of the row, and Skip for now marks the open items skipped with no confirm', async () => {
     const user = userEvent.setup();
     const r = rig(view({ claude: missing('claude', 'brew install --cask claude-code') }));
     render(<SetupDialog host={r.h} />);
     const d = await dialog();
-    expect(within(d).getByText(/Without Claude Code, Reactor cannot run AI actions/)).toBeTruthy();
-    await user.click(within(d).getByRole('button', { name: 'Skip' }));
+    expect(within(rowOf(d, 'claude')).getByText(/Needed for AI actions. The board works without it./)).toBeTruthy();
+    await user.click(footBtn(d, 'Skip for now'));
     expect(r.spy.setupSkip).toHaveBeenCalledWith('claude', true);
-    await waitFor(() => expect(within(d).getByText('Step 2 of 3')).toBeTruthy());
+    await waitFor(() => expect(stepOf(d)).toBe('Step 2 of 3: Sign in'));
   });
   // @req FR:reactor/setup/offline.cannot
-  it('holds an install with the offline line and keeps Skip and Check again', async () => {
+  it('holds an install with one offline notice and keeps Skip for now and Check again', async () => {
     const r = rig(view({ claude: { ...missing('claude', 'brew install --cask claude-code'), state: 'blocked', hold: 'offline', reason: 'x' } }, { offline: true }));
     render(<SetupDialog host={r.h} />);
     const d = await dialog();
-    expect(within(d).getByText('Reactor cannot reach the internet. Installs and sign-ins need it.')).toBeTruthy();
-    expect(within(d).queryByRole('button', { name: 'Install' })).toBeNull();
-    expect(within(d).getByRole('button', { name: 'Skip' })).toBeTruthy();
-    expect(within(d).getByRole('button', { name: 'Check again' })).toBeTruthy();
+    expect(within(d).getAllByText('Reactor cannot reach the internet. Installs and sign-ins need it.')).toHaveLength(1);
+    expect(within(d).queryByRole('button', { name: /^Install / })).toBeNull();
+    expect(within(d).getByRole('button', { name: 'Skip for now' })).toBeTruthy();
+    expect(within(d).getAllByRole('button', { name: 'Check again' }).length).toBeGreaterThan(0);
   });
   // @req FR:reactor/setup/install.verify.fail
   it('keeps a failed install open with Try again and Details', async () => {
@@ -217,7 +225,8 @@ describe('setup wizard', () => {
     render(<SetupDialog host={r.h} />);
     const d = await dialog();
     expect(within(d).getByText('The install did not finish. Try again or skip.')).toBeTruthy();
-    await user.click(within(d).getByRole('button', { name: 'Try again' }));
+    expect(rowOf(d, 'gh').querySelector('.rx-si[data-tone=critical]')).not.toBeNull();
+    await user.click(footBtn(d, 'Try again'));
     expect(r.spy.setupInstall).toHaveBeenCalledWith('gh');
   });
   // @req FR:reactor/setup/walk.a11y
@@ -226,42 +235,73 @@ describe('setup wizard', () => {
     render(<SetupDialog host={r.h} />);
     const d = await dialog();
     r.set(view());
-    await userEvent.setup().click(within(d).getByRole('button', { name: 'Check again' }));
+    fireEvent(window, new Event('focus'));
     await waitFor(() => expect(screen.getAllByRole('status').map((x) => x.textContent)).toContain('GitHub CLI: Ready'));
   });
   // @req FR:reactor/setup/wizard.repos
-  it('lists the five optional repo choices on step 3, each with Choose and Skip, and keeps each choice', async () => {
+  it('lists at most three rows on step 3, with the count of repos that lack Catalyst and never their names, each with one Set up button and no Skip', async () => {
+    const user = userEvent.setup();
+    const r = rig(view({ catalyst: { state: 'missing', actual: 'missing', repos: ['acme/a', 'acme/b', 'acme/c', 'acme/d'] } }));
+    render(<SetupDialog host={r.h} />);
+    openSetup();
+    const d = await dialog();
+    expect(stepOf(d)).toBe('Step 3 of 3: Repos');
+    const shown = () => [...d.querySelectorAll('.rx-cl:not(.rx-cl-sub) > li[data-id]')].map((x) => x.getAttribute('data-id'));
+    expect(shown()).toEqual(['collections', 'catalyst']);
+    expect(within(rowOf(d, 'catalyst')).getByText(/4 repos lack Catalyst/)).toBeTruthy();
+    expect(d.textContent).not.toMatch(/acme\/a/);
+    expect(within(d).queryByRole('button', { name: /^Skip/ })).toBeNull();
+    const more = within(d).getByRole('button', { name: 'More options' });
+    expect(more.getAttribute('aria-expanded')).toBe('false');
+    await user.click(more);
+    expect([...d.querySelectorAll('.rx-cl-sub > li[data-id]')].map((x) => x.getAttribute('data-id'))).toEqual(['autopilot', 'commands', 'cloud']);
+    await user.click(within(rowOf(d, 'autopilot')).getByRole('button', { name: /Set up/ }));
+    expect(r.spy.setupOption).toHaveBeenCalledWith('autopilot', 'chosen');
+  });
+  // @req FR:reactor/setup/wizard.repos
+  it('hides Catalyst, Autopilot, and Commands while no repo lacks Catalyst', async () => {
     const user = userEvent.setup();
     const r = rig(view());
     render(<SetupDialog host={r.h} />);
     openSetup();
     const d = await dialog();
-    expect(within(d).getByText('Step 3 of 3')).toBeTruthy();
-    const rows = within(d).getAllByRole('listitem').filter((x) => x.hasAttribute('data-id'));
-    expect(rows.map((x) => x.getAttribute('data-id'))).toEqual(['collections', 'catalyst', 'autopilot', 'commands', 'cloud']);
-    await user.click(within(rowOf(d, 'autopilot')).getByRole('button', { name: 'Choose' }));
-    expect(r.spy.setupOption).toHaveBeenCalledWith('autopilot', 'chosen');
-    await user.click(within(rowOf(d, 'cloud')).getByRole('button', { name: 'Skip' }));
-    expect(r.spy.setupOption).toHaveBeenCalledWith('cloud', 'skipped');
+    expect([...d.querySelectorAll('.rx-cl:not(.rx-cl-sub) > li[data-id]')].map((x) => x.getAttribute('data-id'))).toEqual(['collections']);
+    await user.click(within(d).getByRole('button', { name: 'More options' }));
+    expect([...d.querySelectorAll('.rx-cl-sub > li[data-id]')].map((x) => x.getAttribute('data-id'))).toEqual(['cloud']);
   });
   // @req FR:reactor/setup/wizard.repos.done
-  it('shows Done as the primary button on the last step, and the ready line when every item is ready', async () => {
+  it('shows Done as the main button on the last step, with Back, and no Skip', async () => {
     const r = rig(view());
     render(<SetupDialog host={r.h} />);
     openSetup();
     const d = await dialog();
     expect(within(d).getByRole('button', { name: 'Done' }).hasAttribute('data-primary')).toBe(true);
+    expect(within(d).getByRole('button', { name: 'Back' })).toBeTruthy();
+    expect(within(d).queryByRole('button', { name: /Skip/ })).toBeNull();
   });
-  // @req FR:reactor/setup/wizard.repos.keep
-  it('opens Settings for a chosen option', async () => {
+  // @req FR:reactor/setup/wizard.repos.set
+  it('opens Settings from Set up and keeps the choice', async () => {
     const user = userEvent.setup();
     const onSettings = vi.fn();
-    const r = rig(view({}, { options: { cloud: 'chosen' } }));
+    const r = rig(view({}, { options: { collections: 'chosen' } }));
     render(<SetupDialog host={r.h} onSettings={onSettings} />);
     openSetup();
     const d = await dialog();
-    await user.click(within(rowOf(d, 'cloud')).getByRole('button', { name: 'Open in Settings' }));
+    expect(within(rowOf(d, 'collections')).getByRole('button', { name: /Edit/ })).toBeTruthy();
+    await user.click(within(rowOf(d, 'collections')).getByRole('button', { name: /Edit/ }));
+    expect(r.spy.setupOption).toHaveBeenCalledWith('collections', 'chosen');
     expect(onSettings).toHaveBeenCalled();
+  });
+  // @req FR:reactor/setup/wizard.nav.recheck
+  it('checks again when the window gets the focus, with no Check again in the footer', async () => {
+    const r = rig(view({ gh: missing('gh', 'brew install gh'), 'github-auth': { state: 'needs-signin', actual: 'needs-signin' } }));
+    r.set(view({ 'github-auth': { state: 'needs-signin', actual: 'needs-signin' } }));
+    render(<SetupDialog host={r.h} />);
+    await waitFor(() => expect(screen.getByRole('dialog')).toBeTruthy());
+    const calls = r.spy.setup.mock.calls.length;
+    fireEvent(window, new Event('focus'));
+    await waitFor(() => expect(r.spy.setup.mock.calls.length).toBeGreaterThan(calls));
+    expect(within(screen.getByRole('dialog')).queryByRole('button', { name: 'Check again' })).toBeNull();
   });
   it('lists only rows that need action', () => {
     expect(needAction(view({ gh: missing('gh', 'x') })).map((i) => i.id)).toEqual(['gh']);
@@ -277,16 +317,17 @@ describe('setup gate', () => {
     render(<SetupDialog host={r.h} />);
     const d = await dialog();
     expect(d.hasAttribute('data-gate')).toBe(true);
-    expect(within(d).getByText('Step 1 of 3')).toBeTruthy();
+    expect(stepOf(d)).toBe('Step 1 of 3: Install');
     expect(within(d).getByText('brew install gh')).toBeTruthy();
+    expect(d.hasAttribute('data-rx-modal')).toBe(true);
   });
   // @req FR:reactor/setup/wizard.gate.noskip
   it('offers no Skip, Next, Back, or Close while the gate shows', async () => {
     const r = rig(view({ node: missing('node', 'brew install node') }));
     render(<SetupDialog host={r.h} />);
     const d = await dialog();
-    for (const name of ['Skip', 'Next', 'Back', 'Close']) expect(within(d).queryByRole('button', { name })).toBeNull();
-    expect(within(d).getByRole('button', { name: 'Check again' })).toBeTruthy();
+    for (const name of ['Skip for now', 'Continue', 'Back', 'Close']) expect(within(d).queryByRole('button', { name })).toBeNull();
+    expect(footBtn(d, 'Install Node')).toBeTruthy();
   });
   // @req FR:reactor/setup/wizard.gate.optional
   it('does not gate the app for Claude Code or a sign-in', async () => {
@@ -307,9 +348,9 @@ describe('setup gate', () => {
     const d = await dialog();
     expect(d.hasAttribute('data-gate')).toBe(true);
     r.set(view({ 'github-auth': { state: 'needs-signin', actual: 'needs-signin' } }));
-    await user.click(within(d).getByRole('button', { name: 'Check again' }));
+    fireEvent(window, new Event('focus'));
     await waitFor(() => expect(screen.getByRole('dialog', { name: 'Set up Reactor' }).hasAttribute('data-gate')).toBe(false));
-    expect(within(screen.getByRole('dialog')).getByText('Step 2 of 3')).toBeTruthy();
+    expect(stepOf(screen.getByRole('dialog'))).toBe('Step 2 of 3: Sign in');
   });
 });
 

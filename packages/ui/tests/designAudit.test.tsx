@@ -79,7 +79,7 @@ describe('Monitoring Overview', () => {
 // @req FR:reactor/board-page/setup.wizard.progress
 describe('the Setup wizard', () => {
   it('shows its progress once: the stepper shows it, the step count is for screen readers', () => {
-    const src = readFileSync(join(__dirname, '../src/SetupDialog.tsx'), 'utf8');
+    const src = readFileSync(join(__dirname, '../src/stepProgress.tsx'), 'utf8');
     expect(src).toMatch(/className="rx-sr">\{t\('setupStepOf'/);
   });
 });

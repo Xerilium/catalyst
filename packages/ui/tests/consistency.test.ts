@@ -125,3 +125,14 @@ describe('shortcuts are not advertised inline', () => {
     expect(own).toEqual([]);
   });
 });
+
+describe('a checklist, step marks, and a disclosure are each built once', () => {
+  // @req FR:reactor/setup/walk.dialog
+  it('keeps the rows, the step marks, and the disclosure of setup in their shared components', () => {
+    const own = files(/\.tsx$/).filter((f) => !/^(checklistRow|stepProgress|disclosure)\.tsx$/.test(f)).filter((f) => /className="rx-steps"|className="rx-wiz-dots"/.test(read(f)));
+    expect(own).toEqual([]);
+  });
+  it('shows a failed row with the critical StatusIcon', () => {
+    expect(read('CloudSetup.tsx')).toContain('<StatusIcon tone="critical"');
+  });
+});

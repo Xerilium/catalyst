@@ -3,7 +3,10 @@
  * Reactor shows the trust question of Claude Code and never answers it.
  */
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { ArrowRight16Regular, ArrowSync16Regular, Button, CheckmarkCircle24Filled, ChevronRight16Regular, Copy16Regular, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, DismissCircle24Filled, InfoLabel, Link, Window20Regular, useUncontrolledFocus } from './genesis';
+import { ArrowRight16Regular, ArrowSync16Regular, Button, CheckmarkCircle24Filled, ChevronRight16Regular, Copy16Regular, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, InfoLabel, Link, Window20Regular, useUncontrolledFocus } from './genesis';
+import { StatusIcon } from './statusIcon';
+import { ChecklistRow } from './checklistRow';
+import { Disclosure } from './disclosure';
 import { repoFriendly } from './board';
 import type { CloudSetupCause, CloudSetupState, QueueHost } from './host';
 import { S, t } from './strings';
@@ -126,7 +129,7 @@ function mark(s: CloudSetupState | undefined, reached: Step, step: Step): StepMa
 export function StepIcon({ state, n }: { state: StepMark; n?: number }) {
   return (
     <span className="rx-vic" data-icon={state} aria-hidden>
-      {state === 'done' ? <CheckmarkCircle24Filled /> : state === 'fail' ? <DismissCircle24Filled /> : state === 'now'
+      {state === 'done' ? <CheckmarkCircle24Filled /> : state === 'fail' ? <StatusIcon tone="critical" /> : state === 'now'
         ? <svg className="rx-arc" width="20" height="20" viewBox="0 0 20 20" focusable="false"><circle className="rx-arc-t" cx="10" cy="10" r="8" fill="none" strokeWidth="2" /><circle className="rx-arc-f" cx="10" cy="10" r="8" fill="none" strokeWidth="2" strokeLinecap="round" strokeDasharray="37.7 12.6" /></svg>
         : <span className="rx-num">{n ?? ''}</span>}
     </span>
@@ -215,28 +218,27 @@ export function CloudSetupDialog({ host, onDone }: { host: QueueHost; /** Called
           <DialogContent>
             {name !== repo && <p className="rx-setup-repo rx-m">{repo}</p>}
             <span className="rx-sr" role="status" aria-live="polite">{done ? t('sSetupDone', { name }) : nowStep ? t('sSetupStepNow', { n: STEPS.indexOf(nowStep) + 1, total: STEPS.length, name: S[stepName[nowStep]] }) : ''}</span>
-            <ol className="rx-steps">
+            <ol className="rx-cl">
               {STEPS.map((step, i) => {
                 const m = mark(state, reached, step);
                 const [wait, run, ok] = stepWords[step];
                 const words = m === 'done' ? t(ok, { dir: state?.dir ?? '' }) : m === 'now' ? S[run] : m === 'fail' ? '' : S[wait];
                 return (
-                  <li key={step} data-state={m} aria-current={m === 'now' || m === 'fail' ? 'step' : undefined}>
-                    <StepIcon state={m} n={i + 1} />
-                    <div className="rx-stepb">
-                      <div className="rx-stepn"><InfoLabel info={S[stepInfo[step]]} label={t('capAbout', { name: S[stepName[step]] })}>{S[stepName[step]]}</InfoLabel>{m === 'now' && <span className="rx-m rx-stept" aria-hidden>{clock(secs)}</span>}</div>
-                      {m === 'fail'
-                        ? <div className="rx-stepd">
-                            <p className="rx-setup-fail" role="alert">{cause}</p>
-                            <Link as="button" className="rx-setup-more" aria-expanded={details} onClick={() => setDetails(!details)}><ChevronRight16Regular className="rx-chev" data-open={details || undefined} aria-hidden />{S.sSetupDetails}</Link>
-                            {details && <CodeBlock text={raw} />}
-                          </div>
-                        : <p className="rx-stepd rx-m" title={m === 'done' && step === 'copy' ? state?.dir : undefined}>{words}</p>}
-                      {step === 'trust' && m === 'now' && state?.step === 'trust' && state.terminal === 'app' && <p className="rx-setup-how"><Window20Regular aria-hidden /> {S.sSetupAppOpened}</p>}
-                      {step === 'trust' && m === 'now' && state?.step === 'trust' && state.terminal === 'none' && <><p className="rx-setup-how rx-m">{S.sSetupRunCmd}</p><CodeBlock text={`cd ${state.dir ?? ''} && claude`} /></>}
-                      {step === 'trust' && m === 'now' && state?.step === 'trust' && (state.terminal ?? 'panel') === 'panel' && <><TerminalPanel host={host} repo={repo} onLeave={() => foot.current?.querySelector<HTMLElement>('button')?.focus()} /><p className="rx-setup-how rx-m">{S.sSetupHelper}</p></>}
-                    </div>
-                  </li>
+                  <ChecklistRow key={step} data-state={m} aria-current={m === 'now' || m === 'fail' ? 'step' : undefined} active={m === 'now' || m === 'fail'}
+                    mark={<StepIcon state={m} n={i + 1} />}
+                    name={<InfoLabel info={S[stepInfo[step]]} label={t('capAbout', { name: S[stepName[step]] })}>{S[stepName[step]]}</InfoLabel>}
+                    state={m === 'now' ? <span aria-hidden>{clock(secs)}</span> : undefined}
+                    line={m === 'fail' ? undefined : <span title={m === 'done' && step === 'copy' ? state?.dir : undefined}>{words}</span>}>
+                    {m === 'fail' && (
+                      <div className="rx-stepd">
+                        <p className="rx-setup-fail" role="alert">{cause}</p>
+                        <Disclosure label={S.sSetupDetails}><CodeBlock text={raw} /></Disclosure>
+                      </div>
+                    )}
+                    {step === 'trust' && m === 'now' && state?.step === 'trust' && state.terminal === 'app' && <p className="rx-setup-how"><Window20Regular aria-hidden /> {S.sSetupAppOpened}</p>}
+                    {step === 'trust' && m === 'now' && state?.step === 'trust' && state.terminal === 'none' && <><p className="rx-setup-how rx-m">{S.sSetupRunCmd}</p><CodeBlock text={`cd ${state.dir ?? ''} && claude`} /></>}
+                    {step === 'trust' && m === 'now' && state?.step === 'trust' && (state.terminal ?? 'panel') === 'panel' && <><TerminalPanel host={host} repo={repo} onLeave={() => foot.current?.querySelector<HTMLElement>('button')?.focus()} /><p className="rx-setup-how rx-m">{S.sSetupHelper}</p></>}
+                  </ChecklistRow>
                 );
               })}
             </ol>
