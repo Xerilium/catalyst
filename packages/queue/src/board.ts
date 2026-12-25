@@ -2,6 +2,7 @@
  * Board rules: scope, group, detail, and group order of each PR. Pure; no I/O.
  */
 import { FLAG_KINDS, GROUP_ORDER, flagOfLabel, isNeedsMe, type Action, type FlagKind, type LabelActionKind, type GroupId, type HiddenWhy, type PrAction, type PrReport, type QueueFacts, type RowBlockers, type RowDetail, type RowType, type SavedActions } from './schema';
+import { parseComment, severityLine, type Severity } from './marker';
 import { approvedByMe, autopilotIn, awaitsLive, ciOf, firstIndex, isAutopilot, handedTo, owned, same, stateOf, withOther, type RuleCtx } from './rules';
 import { words } from './strings';
 import { placeOf } from './need';
@@ -296,8 +297,15 @@ const attention = (pr: QueueFacts) => pr.labels.some((l) => /needs:?\s*attention
  * One source for the group, the reason, the details, and the sweep need.
  * @req FR:reactor/queue/rows.blockers.answered
  */
+/** The open threads by the severity their first comment states, with the words for the row. @req FR:reactor/queue/rows.blockers.marker */
+function severitiesOf(open: NonNullable<QueueFacts['threads']>): { severity?: Partial<Record<Severity, number>>; severityLine?: string } {
+  const c: Partial<Record<Severity, number>> = {};
+  for (const t of open) { const s = parseComment(t.comments?.[0]?.body).severity; if (s) c[s] = (c[s] ?? 0) + 1; }
+  return Object.keys(c).length ? { severity: c, severityLine: severityLine(c) } : {};
+}
 export function openThreadsOf(pr: Pick<QueueFacts, 'threads'>, user: string): NonNullable<QueueFacts['threads']> {
-  const answered = (t: NonNullable<QueueFacts['threads']>[number]) => same(t.lastAuthor, user) && (!t.comments || t.comments.some((c) => !same(c.author, user)));
+  // A thread an agent started is open until resolved, whatever the login that wrote it. @req FR:reactor/queue/rows.blockers.marker
+  const answered = (t: NonNullable<QueueFacts['threads']>[number]) => !parseComment(t.comments?.[0]?.body).isAgent && same(t.lastAuthor, user) && (!t.comments || t.comments.some((c) => !same(c.author, user)));
   return (pr.threads ?? []).filter((t) => !t.resolved && !answered(t));
 }
 export function blockersOf(pr: QueueFacts, user: string): RowBlockers | undefined {
@@ -310,7 +318,7 @@ export function blockersOf(pr: QueueFacts, user: string): RowBlockers | undefine
   const changes = [...new Set(pr.reviews.filter((v) => latest.get(v.author.toLowerCase()) === 'CHANGES_REQUESTED' && !same(v.author, user)).map((v) => v.author))];
   const b: RowBlockers = {
     ...(checks.length ? { checks } : {}),
-    ...(first ? { threads: { count: open.length, ...(open.some((t) => t.outdated) ? { outdated: open.filter((t) => t.outdated).length } : {}), ...(first.lastAuthor ? { author: first.lastAuthor } : {}), ...(first.lastBody ? { snippet: words(first.lastBody.replace(/\s+/g, ' '), 8) } : {}), ...(first.url ? { url: first.url } : {}) } } : {}),
+    ...(first ? { threads: { count: open.length, ...severitiesOf(open), ...(open.some((t) => t.outdated) ? { outdated: open.filter((t) => t.outdated).length } : {}), ...(first.lastAuthor ? { author: first.lastAuthor } : {}), ...(first.lastBody ? { snippet: words(first.lastBody.replace(/\s+/g, ' '), 8) } : {}), ...(first.url ? { url: first.url } : {}) } } : {}),
     ...(pr.mergeable === 'CONFLICTING' ? { conflict: true } : {}),
     ...(changes.length ? { changes } : {}),
     ...(pr.reviewDecision === 'REVIEW_REQUIRED' ? { review: true } : {}),

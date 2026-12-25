@@ -137,6 +137,7 @@ export function createReader(appDir: string, env: NodeJS.ProcessEnv = process.en
     /** Told of each change of a learned CI run time. @req FR:reactor/github-connection/poll.runtime */
     onRuntime(fn: (c: RuntimeChange) => void): void { poll.onRuntime = fn; },
     /** The GitHub answers it keeps and the facts of the last read. @req FR:reactor/sweep-driver/memory */
+    facts: (): import('@xerilium/catalyst-queue/schema').QueueFacts[] => state?.facts ?? [],
     memory(sized: boolean): CacheStat[] {
       const e = etagStats(io.etags);
       return [
@@ -521,6 +522,7 @@ export function hostStore(appDir: string, env: NodeJS.ProcessEnv = process.env, 
   const out: HostStore = {
     ...store,
     memory: (sized) => reader.memory(sized),
+    facts: () => reader.facts(),
     autopilot,
     polling: () => reader.polling(),
     onRuntime: (fn) => reader.onRuntime(fn),

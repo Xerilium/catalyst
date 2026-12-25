@@ -173,7 +173,7 @@ export interface PageState { /** The groups the owner opened or closed, by group
 
 export interface PrCheck { name: string; state: 'pass' | 'fail' | 'pending' | 'action' | 'skip'; startedAt?: string; required?: boolean; /** The run or status page. @req FR:reactor/github-connection/read.ci.link */ url?: string }
 export interface PrComment { author: string; body: string; url?: string; at?: string }
-export interface PrThread { /** The code under the thread changed since: it is answered by the push. @req FR:reactor/queue/rows.blockers.answered */ outdated?: boolean; resolved: boolean; lastAuthor: string; lastBody: string; url?: string; id?: number; comments?: PrComment[] }
+export interface PrThread { /** The GraphQL id, to resolve the thread. */ nodeId?: string; /** The code under the thread changed since: it is answered by the push. @req FR:reactor/queue/rows.blockers.answered */ outdated?: boolean; resolved: boolean; lastAuthor: string; lastBody: string; url?: string; id?: number; comments?: PrComment[] }
 export interface PrFile { path: string; additions: number; deletions: number }
 export interface PrReview { author: string; state: string; body?: string; /** Head commit the review covers. */ commitOid?: string }
 /** The owner's pending (not submitted) review. */
@@ -279,7 +279,7 @@ export interface QueueRow {
  */
 export interface RowBlockers {
   checks?: { name: string; state: PrCheck['state']; url?: string }[];
-  threads?: { count: number; /** How many of the open threads the push outdated; they still block the merge. */ outdated?: number; author?: string; snippet?: string; url?: string };
+  threads?: { count: number; /** The open threads by severity, when their first comments say it, and the words for the row (`2 blockers, 5 should fix`). */ severity?: { blocker?: number; 'should-fix'?: number; suggestion?: number }; severityLine?: string; /** How many of the open threads the push outdated; they still block the merge. */ outdated?: number; author?: string; snippet?: string; url?: string };
   conflict?: boolean; changes?: string[]; review?: boolean; stale?: boolean;
 }
 

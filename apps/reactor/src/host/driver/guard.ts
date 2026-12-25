@@ -2,7 +2,8 @@
  * The agent guard: a Claude Code `PreToolUse` hook that refuses a denied step in a Bash command, or in the script an `npm`, `pnpm`, or `yarn` command runs.
  * The tool lists are a hint to the agent; this hook is the check. Branch protection stays the backstop.
  */
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 
 /**
@@ -94,7 +95,7 @@ export function resolveReal(p: string, fs: { realpathSync(p: string): string; ex
 }
 
 export function hookSource(): string {
-  return `// Written by Reactor at each start. Do not edit: the next start writes it again.
+  return `// Written by Reactor at each start (guard ${guardStamp()}). Do not edit: the next start writes it again.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -126,10 +127,19 @@ process.stdin.on('end', () => {
 }
 
 /** Writes the hook file and answers the `--settings` value that runs it before each Bash call. @req FR:reactor/sweep-driver/switch.never.hook */
-export function installHook(file: string, write: (f: string, text: string) => void = (f, t) => { mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, t, { mode: 0o644 }); }): string {
-  write(file, hookSource());
+export function installHook(file: string, write: (f: string, text: string) => void = (f, t) => { mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, t, { mode: 0o644 }); }, onUpdate?: (was: string | undefined, now: string) => void): string {
+  const text = hookSource();
+  // A session runs the file by path before each Bash call, so a rewrite reaches every live session; the stamp tells which rules it holds. @req FR:reactor/sweep-driver/resolve.guard
+  let was: string | undefined;
+  try { was = /guard ([0-9a-f]{8})/.exec(readFileSync(file, 'utf8'))?.[1]; } catch { /* no file yet */ }
+  write(file, text);
+  const now = guardStamp();
+  if (was !== now) onUpdate?.(was, now);
   return hookSettings(file);
 }
+
+/** A short stamp of the rules in the hook file. */
+export const guardStamp = (): string => createHash('sha1').update(checkCommand.toString() + checkPath.toString() + resolveReal.toString()).digest('hex').slice(0, 8);
 
 /** The `--settings` JSON that runs the hook file with Node before each Bash call. */
 export const hookSettings = (file: string): string => JSON.stringify({ hooks: { PreToolUse: [{ matcher: 'Bash|Edit|Write|MultiEdit|NotebookEdit', hooks: [{ type: 'command', command: `node ${JSON.stringify(file)}` }] }] } });

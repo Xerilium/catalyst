@@ -39,6 +39,8 @@ export interface Store {
   idle(): Promise<void>;
   /** The in-memory caches of the reader, with rough sizes when `sized`. @req FR:reactor/sweep-driver/memory */
   memory?(sized: boolean): CacheStat[];
+  /** The PR facts of the last read, for the steps that need the threads. @req FR:reactor/sweep-driver/resolve.threads */
+  facts?(): import('@xerilium/catalyst-queue/schema').QueueFacts[];
 }
 
 /**

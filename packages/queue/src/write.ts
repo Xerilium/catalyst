@@ -185,6 +185,27 @@ export class GitHubWriter {
     this.opts.audit?.({ repo, number: n, step: 'comment' });
   }
 
+  /**
+   * Resolves one review thread. It never unresolves, and it touches nothing else.
+   * @req FR:reactor/sweep-driver/resolve.threads
+   */
+  async resolveThread(repo: string, n: number, threadId: string): Promise<void> {
+    const done = (await this.call('POST', '/graphql', { query: 'mutation($id:ID!){resolveReviewThread(input:{threadId:$id}){thread{isResolved}}}', variables: { id: threadId } })).json as { errors?: { message?: string }[] };
+    if (done.errors?.length) throw new WriteError(403, done.errors[0]?.message ?? `GitHub did not resolve the thread on ${repo} #${n}.`);
+    this.opts.audit?.({ repo, number: n, step: 'resolve thread' });
+  }
+
+  /**
+   * Whether a commit is in the history of the head of a PR: GitHub compares the commit with the head, and the commit is behind or equal.
+   * @req FR:reactor/sweep-driver/resolve.threads
+   */
+  async inHistory(repo: string, sha: string, head: string): Promise<boolean> {
+    try {
+      const c = (await this.call('GET', `/repos/${repo}/compare/${enc(sha)}...${enc(head)}`)).json as { status?: string };
+      return c.status === 'ahead' || c.status === 'identical';
+    } catch { return false; }
+  }
+
   /** The login of the signed-in owner. */
   async me(): Promise<string> {
     const login = ((await this.call('GET', '/user')).json as { login?: string }).login;

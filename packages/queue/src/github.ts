@@ -53,7 +53,7 @@ const SEARCH_CAP = 1000;
 const LISTS = {
   reviews: { dir: 'last', size: 30, sel: 'state body url author { __typename login } commit { oid } comments(first: 20) { nodes { path body } }' },
   comments: { dir: 'last', size: 20, sel: 'body url createdAt author { __typename login }' },
-  reviewThreads: { dir: 'first', size: 30, sel: 'isResolved isOutdated comments(last: 3) { nodes { body url databaseId createdAt author { __typename login } } }' },
+  reviewThreads: { dir: 'first', size: 30, sel: 'id isResolved isOutdated head: comments(first: 1) { nodes { body url databaseId createdAt author { __typename login } } } comments(last: 3) { nodes { body url databaseId createdAt author { __typename login } } }' },
   files: { dir: 'first', size: 100, sel: 'path additions deletions' },
 } as const;
 type ListName = keyof typeof LISTS;
@@ -115,9 +115,13 @@ const wipAtOf = (n: Node): { wipAt?: string } => {
 export function factsOf(n: Node): QueueFacts {
   const threads: PrThread[] = nodes(n.reviewThreads).map((t) => {
     const spent = !!t.isResolved || !!t.isOutdated;
-    const cs = nodes(t.comments).map(comment).map((c) => (spent ? { ...c, body: cap(c.body, SPENT) } : c));
+    // The first comment leads, so a thread names who started it even when it has more than three comments. @req FR:reactor/queue/rows.blockers.marker
+    const lastN = nodes(t.comments);
+    const head = nodes(t.head)[0];
+    const all = head && !lastN.some((c) => c.url === head.url) ? [head, ...lastN] : lastN;
+    const cs = all.map(comment).map((c) => (spent ? { ...c, body: cap(c.body, SPENT) } : c));
     const last = cs[cs.length - 1];
-    return { resolved: !!t.isResolved, ...(t.isOutdated ? { outdated: true } : {}), lastAuthor: last?.author ?? '', lastBody: last?.body ?? '', url: last?.url, comments: cs };
+    return { ...(t.id ? { nodeId: String(t.id) } : {}), resolved: !!t.isResolved, ...(t.isOutdated ? { outdated: true } : {}), lastAuthor: last?.author ?? '', lastBody: last?.body ?? '', url: last?.url, comments: cs };
   });
   const pending = nodes(n.reviews).find((r) => r.state === 'PENDING');
   return {

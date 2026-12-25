@@ -18,6 +18,7 @@ import { actionsFile, readState, stateFile, type Actions } from '../actions';
 import { createDispatcher, dispatchFile } from '../dispatch';
 import { noLog, type Log } from '../log';
 import type { RuntimeChange } from '@xerilium/catalyst-queue/poll';
+import { createThreadResolver } from './resolve-threads';
 import { auditFile, auditTo, autopilotLabelOf, policyFile, wipLabelOf } from '../queue';
 import type { Store } from '../store';
 import { quotaOf } from './quota';
@@ -165,7 +166,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
       lists: () => readLists(values()),
       runtime: () => doctor.runtime(),
       // The hook file is written again before each run; a run with no hook does not start. @req FR:reactor/sweep-driver/switch.never.hook
-      settings: () => installHook(reactorPath('hooks', 'guard.cjs')),
+      settings: () => installHook(reactorPath('hooks', 'guard.cjs'), undefined, (was, now) => write('driver.guard.updated', { was: was ?? 'none', now })),
       worktrees: trees,
       // A rebased branch is pushed only when the owner turned it on for the repo workflow. @req FR:reactor/sweep-driver/prep.push
       prepBranch: true,
@@ -428,6 +429,16 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
   const driver = createDriver({
     briefs,
     followups,
+    resolver: createThreadResolver({
+      facts: () => store.facts?.() ?? [],
+      eligible: (pr) => !pr.draft && !!board && pr.author.toLowerCase() === board.user.toLowerCase() && pr.labels.some((l) => l.toLowerCase() === autopilotLabelOf(env, appDir).toLowerCase()),
+      enabled: () => !/^(false|off|no|0)$/i.test((values()['queue.autoResolve'] ?? '').trim()),
+      user: () => board?.user ?? '',
+      resolve: async (repo, n, id) => (await writer()).resolveThread(repo, n, id),
+      inHistory: async (repo, sha, head) => (await writer()).inHistory(repo, sha, head),
+      now: () => Date.now(),
+      log: (e, f) => write(e, f),
+    }),
     notices: () => followups.notices(),
     doctor,
     botRebase: (key, bot) => actions.botRebase(key, bot),

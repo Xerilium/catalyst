@@ -77,6 +77,7 @@ Project Maintainer needs every open PR in scope read to the end so that no PR is
   - Pinned PRs: those the host names in `pinned`; on a manual refresh all of them, otherwise only those the read did not return
   - **FR:read.pinned.state** (P1): Reader MUST report on the list whether each pinned PR is open, merged, or closed, and MUST report none for a PR the request did not answer; a failed request MUST NOT fail the read
 - **FR:read.review** (P2): Reader MUST read the review decision of each PR, so a missing required review shows
+  - **FR:read.marker** (P1): The read MUST carry the GraphQL id of each review thread and its first comment, so the thread names who started it however many comments it has, and the host can resolve it
 - **FR:read.retry** (P2): Reader MUST retry a read that GitHub answers with status 502, 503, or 504, up to twice
 - **FR:read.light** (P1): Reader MUST read every PR through REST in a light first pass
   - **FR:read.light.detail** (P1): Reader MUST fetch threads, comments, files, and CI only for the PRs the caller keeps
