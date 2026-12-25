@@ -455,9 +455,8 @@ describe('the Chat tab', () => {
     expect(screen.queryByRole('region', { name: /Chat of/ })).toBeNull();
     expect(command).toHaveBeenCalledWith({ type: 'tab', tab: 'pr' });
   });
-  /** @req FR:reactor/chat/presence.show */
-  it('shows the agent as a chip with presence in the toolbar, and a click opens the Chat tab with no Open chat link', async () => {
-    const user = userEvent.setup();
+  /** @req FR:reactor/chat/presence.toggle */
+  it('puts the presence of the agent on the Chat tab as a badge with a tooltip, and has no chip in the bar', async () => {
     const chat = { presence: vi.fn(async () => 'available' as const) } as never;
     const row = { repo: 'acme/app', number: 1, url: URL1, title: 'T', group: 'review', collection: 'Core', detail: {} } as never;
     function P() {
@@ -465,11 +464,26 @@ describe('the Chat tab', () => {
       return p.wrap(<div>board</div>);
     }
     render(<P />);
-    const chip = await screen.findByRole('button', { name: /^app 1 agent, Available/ });
-    expect(within(screen.getByRole('toolbar', { name: 'PR pane' })).getByRole('button', { name: /^app 1 agent, Available/ })).toBe(chip);
-    expect(screen.queryByText('Open chat')).toBeNull();
-    await user.click(chip);
-    expect(await screen.findByRole('region', { name: 'Chat of acme/app#1' })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'Chat' })).toHaveAttribute('title', 'app 1 agent · Available'));
+    const tab = screen.getByRole('tab', { name: 'Chat' });
+    expect(tab.querySelector('[data-testid="chat-presence"]')).toHaveAttribute('data-state', 'available');
+    expect(screen.queryByRole('button', { name: /^app 1 agent, / })).toBeNull();
+  });
+  /** @req FR:reactor/chat/notify.reply */
+  it('shows a note anchored to the Chat tab when the agent replied, opens the chat on click, and closes on Esc', async () => {
+    const user = userEvent.setup();
+    const reply = vi.fn(async () => ({ id: 'm1', text: 'All fixed.' }));
+    const chat = { presence: vi.fn(async () => 'available' as const), reply } as never;
+    const row = { repo: 'acme/app', number: 1, url: URL1, title: 'T', group: 'review', collection: 'Core', detail: {} } as never;
+    function P() {
+      const p = usePane({ host: mkHost(vi.fn()), saved: { open: true, url: URL1 }, save: () => undefined, ready: true, rows: [row], chat: { enabled: true, host: chat, render: (key) => <section aria-label={`Chat of ${key}`} /> } });
+      return p.wrap(<div>board</div>);
+    }
+    render(<P />);
+    const note = await screen.findByRole('dialog', { name: 'app 1 agent replied' });
+    expect(note).toHaveTextContent('All fixed.');
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'app 1 agent replied' })).toBeNull());
   });
   /** @req FR:reactor/chat/tab.pane */
   it('switches to Chat when something asks for it, and Close returns to the PR tab', async () => {
@@ -603,3 +617,4 @@ describe('pane tabs', () => {
     expect(screen.queryByRole('status', { name: 'Loading the page' })).toBeNull();
   });
 });
+

@@ -2,11 +2,11 @@
  * Whether the agent of a PR is there, as a dot and a label, the way Slack and Teams show a person: working, available (a session to resume), or offline.
  * @req FR:reactor/chat/presence.show
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ChatHost, ChatPresence } from './chat';
 import { S, t } from './strings';
 import { PresenceIcon } from './chatBits';
-import { Card, CardHeader, Persona, Popover, PopoverSurface, PopoverTrigger } from './genesis';
+import { Card, CardHeader, Persona, PresenceBadge, Popover, PopoverSurface, PopoverTrigger } from './genesis';
 import { Avatar } from './chatParts';
 import type { ChatSender } from './chat';
 import { repoName } from './board';
@@ -47,6 +47,29 @@ export function usePresenceOf(host: ChatHost | undefined, repo: string, prNumber
   return { state, waiting };
 }
 
+/**
+ * The newest reply of the agent of a PR that the owner has not seen, while its chat is not open: at most one for the agent, closed after 8 seconds, on Esc, or when the owner opens the chat.
+ * @req FR:reactor/chat/notify.reply
+ */
+export function useReplyNote(host: ChatHost | undefined, repo: string, prNumber: number, on: boolean): { note: { id: string; text: string } | undefined; dismiss: () => void } {
+  const [note, setNote] = useState<{ id: string; text: string } | undefined>(undefined);
+  const seen = useRef(new Set<string>());
+  useEffect(() => {
+    if (!host?.reply || !on) { setNote(undefined); return; }
+    let live = true;
+    const read = () => { void host.reply!(repo, prNumber).then((r) => { if (live && r && !seen.current.has(r.id)) setNote(r); }).catch(() => undefined); };
+    read();
+    const timer = setInterval(read, 5000);
+    return () => { live = false; clearInterval(timer); };
+  }, [host, repo, prNumber, on]);
+  useEffect(() => {
+    if (!note) return;
+    const timer = setTimeout(() => { seen.current.add(note.id); setNote(undefined); }, 8000);
+    return () => clearTimeout(timer);
+  }, [note]);
+  return { note, dismiss: () => { if (note) seen.current.add(note.id); setNote(undefined); } };
+}
+
 /** The Fluent presence status of a chip state. */
 const BADGE: Record<ChatPresence | 'waiting', 'busy' | 'available' | 'offline' | 'away'> = { working: 'busy', available: 'available', offline: 'offline', waiting: 'away' };
 
@@ -71,6 +94,15 @@ export function AgentChip({ name, state, waiting, onOpen, from = 'catalyst' }: {
       </PopoverSurface>
     </Popover>
   );
+}
+
+/**
+ * The presence badge of the agent of a PR, with its colors and states: Available, Working, Waiting for you, Offline. It rides on the Chat tab.
+ * @req FR:reactor/chat/presence.toggle
+ */
+export function ChatTabPresence({ state, waiting }: { state: ChatPresence; waiting: boolean }) {
+  const shown = waiting ? 'waiting' : state;
+  return <span className="rx-segpres" data-testid="chat-presence" data-state={shown}><PresenceBadge size="extra-small" status={BADGE[shown]} outOfOffice={false} /></span>;
 }
 
 /** The agent of a PR for a card or a header: the chip, once the host knows the state. @req FR:reactor/chat/presence.show */

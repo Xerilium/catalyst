@@ -76,7 +76,7 @@ Project Maintainer needs the chat to behave as the Code tab of Claude Desktop so
 - **FR:parity.interrupt** (P1): Chat MUST stop the turn on request within 2 seconds, MUST keep the partial reply and the session, and MUST end the turn
 - **FR:parity.auth** (P1): Host MUST use the Claude sign-in of the owner on the machine, and MUST NOT ask for a key
   - **FR:parity.auth.signedout** (P1): Host MUST show `Sign in to Claude Code` as the next action when the owner is not signed in
-- **FR:parity.close** (P1): Closing the chat MUST NOT lose, end, or fork the session, and the next chat on the PR MUST resume it
+- **FR:parity.close** (P1): Leaving the chat, or its tab, MUST NOT lose, end, or fork the session or stop a working agent, and the next chat on the PR MUST show the whole transcript of the session, with the sent and the queued messages, and resume it
 
 ### FR:guard: Keep the owner hard rules
 
@@ -231,6 +231,9 @@ Project Maintainer needs every state of the chat to look finished.
 - **FR:head.presence** (P1): The header MUST show the agent icon, a clean one-color mark on a solid brand tile, with a presence badge on it, left of the agent name with the PR number, and no separate presence circle; a tip and a label MUST name the state and the step while the agent works
   - **FR:head.name** (P1): The header of a PR chat MUST name its agent `{repo} {number} agent`, as the chip of the toolbar does, and MUST NOT offer the sessions switcher, which only the global Chat panel has
   - **FR:head.alias** (P1): Chat MUST show a repo by its alias in Reactor, the same short name as the PR list and the agent chip, in the header, the switcher, the started-session rows, and the activity rows
+  - **FR:presence.toggle** (P1): The presence of the agent of a PR MUST show as a badge on the Chat tab of the pane, with the shared presence colors and states (Available, Working, Waiting for you, Offline), and its tooltip MUST name the agent and the state as `{alias} {n} agent · Available`; the top bar of the pane MUST NOT show a presence chip
+  - **FR:notify.reply** (P1): While the owner is not on the Chat tab of a PR, a reply of its agent MUST show a note anchored to the Chat tab, `{alias} {n} agent replied` with a one-line preview, that opens the chat on click, closes after 8 seconds or on Esc, and queues at most one for each agent
+  - **FR:tail.session** (P1): The host MUST read the transcript of every idle open session again at a short interval, whether or not a view is open, so a line written from Claude Desktop, a terminal, or another agent shows in the next view and in the reply note without a refresh
   - **FR:head.tile** (P1): The agent icon MUST be a white mark on a dark gradient tile that keeps its contrast in the light and the dark theme, at the header and post sizes: Reactor deep indigo to teal, Catalyst teal to indigo
 - **FR:kinds.agent** (P1): The chat MUST open with any agent of the owner as its own kind, an agent chat: Page MUST send each message to the agent itself and never through Tori; MUST show the role, the presence, the permission mode (read only), and the latest report; MUST queue a message while the agent works; MUST show a message the agent holds for approval as a notice in the thread; MUST NOT offer a way to change the model, the mode, or the session of the agent; and MUST offer Open in Claude Desktop only when the host can open it
   > - @req FR:reactor/releases/engage.open

@@ -121,7 +121,6 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
   const [stack, setStack] = useState<{ target: ChatTarget; title: string }[]>([{ target, title: first }]);
   const here = stack[stack.length - 1]!;
   const title = here.title;
-  const opened = useRef(new Set<string>());
   const [view, setView] = useState<ChatView | null>(null);
   const [fail, setFail] = useState<{ text: string; next?: ChatNext } | null>(null);
   const [text, setText] = useState(draft ?? '');
@@ -145,7 +144,6 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
     const get = tg.kind === 'pr' ? host.open(tg.repo, tg.prNumber) : tg.kind === 'reactor' ? host.openReactor() : tg.kind === 'agent' ? (host.agents ? host.agents.open(tg.id) : Promise.reject(new ChatFail(S.chatAgentNone))) : host.attach(tg.chatId);
     get.then((v) => {
       if (!on) return;
-      opened.current.add(v.chatId);
       setView(v);
       if (tg.kind === 'agent') void host.agents?.read(tg.id).catch(() => undefined);
       off = host.stream(v.chatId, (e) => {
@@ -161,8 +159,7 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
     return () => { on = false; off?.(); };
     // The chat opens once for each place on the stack.
   }, [host, here]);
-  // Closing the panel frees every session it opened, and each session stays saved for the next chat. @req FR:reactor/chat/parity.close
-  useEffect(() => { const ids = opened.current; return () => { for (const x of ids) void host.close(x).catch(() => undefined); }; }, [host]);
+  // Leaving the panel, or its tab, keeps the chat on the host: a working agent, its history, and the sent and queued messages stay for the next visit. @req FR:reactor/chat/parity.close
 
   const tori = view?.kind === 'reactor' || here.target.kind === 'reactor';
   const agent: ChatSender = tori ? 'reactor' : 'catalyst';

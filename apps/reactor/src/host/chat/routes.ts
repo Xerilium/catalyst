@@ -40,7 +40,8 @@ export function createChatRoutes(chat: ChatApi): ChatRoutes {
         const repo = q.get('repo') ?? '';
         const n = Number(q.get('pr'));
         if (!REPO.test(repo) || !Number.isInteger(n) || n < 1) { json(res, 400, { message: 'Send the repo and the PR number.' }); return true; }
-        json(res, 200, { presence: chat.presence(repo, n) });
+        const reply = chat.reply?.(repo, n);
+        json(res, 200, { presence: chat.presence(repo, n), ...(reply ? { reply } : {}) });
         return true;
       }
       if (path === '/api/chat') {

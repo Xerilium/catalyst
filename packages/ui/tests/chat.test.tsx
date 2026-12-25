@@ -201,11 +201,17 @@ describe('chat panel', () => {
     expect(r.onMonitoring).toHaveBeenCalled();
   });
   // @req FR:reactor/chat/parity.close
-  it('closes the chat on the host when the panel closes, which keeps the session', async () => {
-    const r = rig(base());
+  it('keeps the chat on the host when the panel unmounts, and shows the history, the sent message and the queued one again on return', async () => {
+    const view = base({ state: 'turn', messages: [{ id: 'h', role: 'agent', text: 'Earlier reply' }, { id: 'o', role: 'owner', text: 'My sent message' }], queued: ['My queued one'] });
+    const r = rig(view);
     await feedOf();
     cleanup();
-    expect(r.host.close).toHaveBeenCalledWith('c1');
+    expect(r.host.close).not.toHaveBeenCalled();
+    rig(view);
+    const log = await feedOf();
+    expect(await within(log).findByText('Earlier reply')).toBeInTheDocument();
+    expect(within(log).getByText('My sent message')).toBeInTheDocument();
+    expect(within(log).getByText('My queued one')).toBeInTheDocument();
   });
   // @req FR:reactor/chat/parity.attach
   it('attaches an image and sends it with the message', async () => {
@@ -466,7 +472,7 @@ describe('chat panel', () => {
     await user.click(await screen.findByRole('button', { name: 'Back to App 7' }));
     await waitFor(() => expect(r.host.open).toHaveBeenCalledTimes(2));
     cleanup();
-    expect(vi.mocked(r.host.close).mock.calls.map((c) => c[0]).sort()).toEqual(['c1', 'c9']);
+    expect(r.host.close).not.toHaveBeenCalled();
   });
   // @req FR:reactor/chat/tori.agent
   // @req FR:reactor/chat/tori.look

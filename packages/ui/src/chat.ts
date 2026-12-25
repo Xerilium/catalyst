@@ -73,6 +73,8 @@ export interface ChatHost {
   open(repo: string, prNumber: number): Promise<ChatView>;
   /** The state of the agent of a PR, with no chat opened. @req FR:reactor/chat/presence.states.http */
   presence?(repo: string, prNumber: number): Promise<ChatPresence>;
+  /** The newest reply of the agent of a PR that the owner has not seen. @req FR:reactor/chat/notify.reply */
+  reply?(repo: string, prNumber: number): Promise<{ id: string; text: string } | undefined>;
   /** The Reactor chat, which keeps one session of its own. @req FR:reactor/chat/kinds.reactor */
   openReactor(): Promise<ChatView>;
   /** A chat that is open already, such as a session a chat started. @req FR:reactor/chat/open.@http.view */

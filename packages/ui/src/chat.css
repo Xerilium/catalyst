@@ -340,3 +340,10 @@ html[data-tori-docked] .rx-main > .rx-work { margin-inline-start: min(440px, 92v
 .rx-chatmsg[data-look='automation'][data-from='reactor'] { align-self: flex-end; margin-inline-start: 0; }
 .rx-think { align-self: flex-start; }
 .rx-chatmsg pre { max-width: 100%; overflow-x: auto; }
+
+/* The presence badge on the Chat tab, and the note of a reply anchored to it. @req FR:reactor/chat/presence.toggle @req FR:reactor/chat/notify.reply */
+.rx-segpres { display: inline-flex; align-items: center; margin-inline-start: 4px; }
+.rx-replynote { padding: 0; max-width: 280px; }
+.rx-replybtn { all: unset; box-sizing: border-box; display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; cursor: pointer; width: 100%; font-size: 13px; line-height: 18px; }
+.rx-replybtn span { color: var(--gen-color-text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rx-replybtn:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: -2px; }

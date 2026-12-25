@@ -19,7 +19,7 @@ import type { AskQuestion, ChatPresence, ChatDeps, ChatError, ChatEvent, ChatMes
 
 export type ChatResult = { ok: true } | { ok: false; status: number; message: string; next?: ChatError['next'] };
 export interface Attachment { mediaType: string; data: string }
-export interface SendInput { text: string; attachments?: Attachment[]; interruptRun?: boolean }
+export interface SendInput { /** True once the thread shows the message, so the outbox never lists it twice. */ shown?: boolean; text: string; attachments?: Attachment[]; interruptRun?: boolean }
 
 const IMAGES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
 /** The most base64 text of one image: about 5 MB of picture. */
@@ -30,6 +30,8 @@ const COMMANDS_WAIT_MS = 3000;
 
 interface Turn { denied: Map<string, number>; runId: string; abort: AbortController; query?: SdkQuery; stopped: boolean; changed: boolean }
 interface Chat {
+  /** The id of the last agent reply the owner opened the chat on. */
+  seenReply?: string;
   /** The question of the agent that waits for the owner. */
   ask?: { id: string; questions: AskQuestion[]; done: (r: { answers: Record<string, string> } | { declined: true }) => void };
   id: string; kind: 'pr' | 'reactor' | 'repo' | 'agent'; key: string; agentId?: string; title?: string; agent?: ChatView['agent']; presence?: ChatPresence; repo: string; prNumber?: number;
@@ -60,6 +62,8 @@ export interface ChatApi {
   openAgent(id: string): Promise<{ ok: true; view: ChatView } | { ok: false; status: number; message: string }>;
   /** Whether the agent of a PR is working, available to resume, or offline. @req FR:reactor/chat/presence.states */
   presence(repo: string, prNumber: number): ChatPresence;
+  /** The newest reply of the agent of a PR that the owner has not seen, for the note beside the Chat tab. @req FR:reactor/chat/notify.reply */
+  reply(repo: string, prNumber: number): { id: string; text: string } | undefined;
   send(chatId: string, input: SendInput): Promise<ChatResult>;
   interrupt(chatId: string): Promise<void>;
   /** Takes a queued message out of the queue, so the session never gets it. @req FR:reactor/chat/queue.cancel */
@@ -354,7 +358,7 @@ export function createChat(d: ChatDeps): ChatApi {
         let next: SendInput | undefined = first;
         while (next && !turn.stopped && !result.error) {
           const fresh = !c.sessionId;
-          c.messages.push({ id: `o${c.messages.length}-${Date.now()}`, role: 'owner', from: 'owner', text: next.text, at: Date.now() });
+          if (!next.shown) { c.messages.push({ id: `o${c.messages.length}-${Date.now()}`, role: 'owner', from: 'owner', text: next.text, at: Date.now() }); next.shown = true; }
           emit(c);
           result = await runQuery(c, turn, next, fresh);
           last = [...c.messages].reverse().find((m) => m.role === 'agent')?.text ?? last;
@@ -389,6 +393,25 @@ export function createChat(d: ChatDeps): ChatApi {
     emit(c);
   };
 
+  /**
+   * Reads the transcript of every idle session again, whether or not a view is open, so a line from Claude Desktop, a terminal, or another agent shows at once.
+   * @req FR:reactor/chat/tail.session
+   */
+  const tailMs = d.tailMs ?? 5000;
+  if (tailMs > 0) {
+    const timer = setInterval(() => {
+      for (const c of chats.values()) {
+        if (c.kind === 'agent' || c.turn || c.loop || !c.sessionId) continue;
+        void loadHistory(c).then((list) => {
+          if (!list.length || c.turn || c.loop) return;
+          const same = list.length === c.messages.length && list.at(-1)?.id === c.messages.at(-1)?.id;
+          if (!same && list.length >= c.messages.length) { c.messages = list; emit(c); }
+        });
+      }
+    }, tailMs);
+    timer.unref?.();
+  }
+
   return {
     presence(repo, prNumber) {
       const key = `${repo}#${prNumber}`;
@@ -399,11 +422,17 @@ export function createChat(d: ChatDeps): ChatApi {
       // A chat starts a session on its first message, so only a run in the cloud leaves the agent out of reach. @req FR:reactor/chat/presence.states
       return s.cloudOnly ? 'offline' : 'available';
     },
+    reply(repo, prNumber) {
+      const key = `${repo}#${prNumber}`.toLowerCase();
+      const c = [...chats.values()].find((x) => x.key.toLowerCase() === key);
+      const last = c && [...c.messages].reverse().find((m) => m.role === 'agent' && !m.streaming && m.text.trim());
+      return c && last && last.id !== c.seenReply ? { id: last.id, text: last.text.replace(/\s+/g, ' ').trim().slice(0, 140) } : undefined;
+    },
     /** @req FR:reactor/chat/open.@http.open */
     async open(repo, prNumber) {
       const key = `${repo}#${prNumber}`;
       const have = [...chats.values()].find((x) => x.key.toLowerCase() === key.toLowerCase());
-      if (have) { onDriver(have); if (!have.turn && !have.loop) await reload(have); return { ok: true, view: viewOf(have) }; }
+      if (have) { onDriver(have); if (!have.turn && !have.loop) await reload(have); have.seenReply = [...have.messages].reverse().find((m) => m.role === 'agent')?.id; return { ok: true, view: viewOf(have) }; }
       const s = d.driver.lastSession(key);
       if (s.cloudOnly) return { ok: false, status: 409, message: 'A cloud run has no chat in Reactor. Open its session on the web.', next: 'Open monitoring' };
       const c: Chat = { id: newId(), kind: 'pr', key, repo, prNumber, spawned: [], messages: [], queued: [], plan: false, commands: [], listeners: new Set() };
@@ -510,6 +539,10 @@ export function createChat(d: ChatDeps): ChatApi {
         return { ok: true };
       }
       delete c.error;
+      // The sent message shows at once, so a chat opened again before the run starts still has it. @req FR:reactor/chat/parity.close
+      c.messages.push({ id: `o${c.messages.length}-${Date.now()}`, role: 'owner', from: 'owner', text: msg.text, at: Date.now() });
+      msg.shown = true;
+      emit(c);
       void begin(c, msg);
       return { ok: true };
     },

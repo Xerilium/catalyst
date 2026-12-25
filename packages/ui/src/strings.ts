@@ -802,6 +802,7 @@ export const EN = {
   chatPhOffline: 'Message {{name}} to start a session',
   chatPhBusy: 'The AI is running. Your message sends when it finishes.',
   chatAlreadySent: 'Already sent',
+  chatReplied: '{{name}} replied',
   chatCancelMsg: 'Cancel message',
   chatQueuedNote: 'Sends when {{name}} finishes',
   chatReady: '{{name}} is ready on #{{n}}',

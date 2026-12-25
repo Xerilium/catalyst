@@ -136,6 +136,8 @@ export interface ChatDeps {
   env?: () => NodeJS.ProcessEnv;
   /** The model and effort of the user's Claude settings. */
   defaults?: () => { model?: string; effort?: string };
+  /** How often the transcript of an idle session is read again, in ms; 0 turns it off. @req FR:reactor/chat/tail.session */
+  tailMs?: number;
   /** The package scripts of a folder, so the guard reads what `npm run` runs. */
   scripts?: (cwd: string) => Record<string, string>;
   /** The head commit of a folder, and the commit subjects since a head. */

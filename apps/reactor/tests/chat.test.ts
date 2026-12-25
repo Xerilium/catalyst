@@ -15,7 +15,7 @@ const say = (text: string, session = 's-new'): SdkMessage[] => [
 ];
 async function* yieldAll(list: SdkMessage[]): AsyncGenerator<SdkMessage> { for (const m of list) yield m; }
 
-function rig(o: { script?: Script; transcript?: Record<string, SdkMessage[]>; last?: { sessionId?: string; cwd?: string; runId?: string; cloudOnly?: boolean }; reactorLast?: { sessionId?: string; cwd?: string; runId?: string }; busy?: { runId: string; action: string }; changedOk?: boolean; exists?: boolean; issues?: import('../src/host/chat/issue').IssueDeps; agents?: import('../src/host/chat/types').AgentPort } = {}) {
+function rig(o: { script?: Script; transcript?: Record<string, SdkMessage[]>; last?: { sessionId?: string; cwd?: string; runId?: string; cloudOnly?: boolean }; reactorLast?: { sessionId?: string; cwd?: string; runId?: string }; busy?: { runId: string; action: string }; changedOk?: boolean; exists?: boolean; issues?: import('../src/host/chat/issue').IssueDeps; tailMs?: number; agents?: import('../src/host/chat/types').AgentPort } = {}) {
   const calls: { prompt: string | AsyncIterable<unknown>; o: SdkOptions }[] = [];
   const sdk: AgentSdk = {
     query(prompt, opts) {
@@ -52,7 +52,7 @@ function rig(o: { script?: Script; transcript?: Record<string, SdkMessage[]>; la
     repoFolder: (r) => (r === 'acme/other' ? '/checkouts/other' : undefined),
     reactorFolder: () => '/home/.xe/reactor',
     ...(o.issues ? { issues: o.issues } : {}),
-    ...(o.agents ? { agents: o.agents } : {}),
+    ...(o.agents ? { agents: o.agents } : {}), tailMs: o.tailMs ?? 0,
     desktop: async (runId) => { desktops.push(runId); return { ok: true }; },
     env: () => ({ GH_TOKEN: 'x', PATH: '/bin' }),
     git: { head: async () => 'h0', since: async () => ['fix: login redirect'] },
@@ -812,5 +812,55 @@ describe('cancel a queued message', () => {
     expect(r.calls.map((c) => c.prompt)).toEqual(['one', 'three']);
     expect(text(lastView(r, v.chatId))).not.toContain('owner:two');
     expect(await r.chat.cancel(v.chatId, 0, 'three')).toMatchObject({ ok: false, status: 409 });
+  });
+});
+
+// @req FR:reactor/chat/parity.close
+describe('return to a chat', () => {
+  it('shows the same chat again with its history, the sent message and the queued one while the agent works', async () => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((ok) => { release = ok; });
+    const r = rig({ last: { sessionId: 's-1', cwd: '/work/a' }, transcript: { 's-1': [{ type: 'user', uuid: 'u1', session_id: 's-1', message: { content: 'Earlier' } }] }, script: async function* () { await gate; yield* yieldAll(say('Back', 's-1')); } });
+    const v = await open(r);
+    await r.chat.send(v.chatId, { text: 'sent' });
+    await r.chat.send(v.chatId, { text: 'queued' });
+    const again = await r.chat.open('acme/app', 7);
+    if (!again.ok) throw new Error('open');
+    expect(again.view.chatId).toBe(v.chatId);
+    expect(text(again.view)).toEqual(['owner:Earlier', 'owner:sent']);
+    expect(again.view.queued).toEqual(['queued']);
+    release();
+    await vi.waitFor(() => expect(r.calls).toHaveLength(2));
+  });
+});
+
+// @req FR:reactor/chat/notify.reply
+describe('a reply of the PR agent while the chat is not open', () => {
+  it('reports the newest reply once, and nothing after the owner opened the chat', async () => {
+    const r = rig({ script: async function* () { yield* yieldAll(say('All fixed.')); } });
+    const v = await open(r);
+    expect(r.chat.reply('acme/app', 7)).toBeUndefined();
+    await r.chat.send(v.chatId, { text: 'go' });
+    await settle(r, v.chatId);
+    const first = r.chat.reply('acme/app', 7);
+    expect(first).toMatchObject({ text: 'All fixed.' });
+    await r.chat.open('acme/app', 7);
+    expect(r.chat.reply('acme/app', 7)).toBeUndefined();
+    expect(r.chat.reply('acme/other', 3)).toBeUndefined();
+  });
+});
+
+// @req FR:reactor/chat/tail.session
+describe('the transcript of an open session', () => {
+  it('is read again while no view is mounted, so a line another client wrote shows in the next view and in the reply note', async () => {
+    const transcript: Record<string, SdkMessage[]> = { 's-1': [{ type: 'user', uuid: 'u1', session_id: 's-1', message: { content: 'Earlier' } }] };
+    const r = rig({ last: { sessionId: 's-1', cwd: '/work/a' }, transcript, tailMs: 20 });
+    const v = await open(r);
+    const seen: string[][] = [];
+    const off = r.chat.subscribe(v.chatId, (e) => { if (e.type === 'view') seen.push(e.view.messages.map((m) => m.text)); });
+    transcript['s-1']!.push({ type: 'assistant', uuid: 'a1', session_id: 's-1', message: { content: [{ type: 'text', text: 'Typed in a terminal' }] } });
+    await vi.waitFor(() => expect(r.chat.reply('acme/app', 7)).toMatchObject({ text: 'Typed in a terminal' }));
+    expect(seen.at(-1)).toEqual(['Earlier', 'Typed in a terminal']);
+    off();
   });
 });

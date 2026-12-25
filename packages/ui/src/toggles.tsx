@@ -4,7 +4,7 @@
  * Secondary: the pressed segment is raised on a quiet track, for a filter.
  * @req FR:reactor/board-page/settings.toggle.shared
  */
-import type { ReactElement, ReactNode } from 'react';
+import { Fragment, type ReactElement, type ReactNode } from 'react';
 import { ToggleButton } from './genesis';
 
 type Item<T extends string> = readonly [value: T, text: string, icon?: ReactNode];
@@ -20,6 +20,8 @@ interface ToggleProps<T extends string> {
   /** `tablist` makes the segments tabs. */
   role?: 'group' | 'tablist';
   className?: string;
+  /** Per segment: a badge in it, a tooltip, and a wrapper that anchors a popover to it. */
+  extras?: Partial<Record<T, { badge?: ReactNode; title?: string; wrap?: (button: ReactElement) => ReactElement }>>;
 }
 
 /**
@@ -28,15 +30,19 @@ interface ToggleProps<T extends string> {
  * @req FR:reactor/board-page/settings.appearance
  * @req FR:reactor/board-page/settings.appearance.contrast
  */
-export function PrimaryToggle<T extends string>({ label, labelledBy, items, value, onPick, role = 'group', className }: ToggleProps<T>) {
+export function PrimaryToggle<T extends string>({ label, labelledBy, items, value, onPick, role = 'group', className, extras }: ToggleProps<T>) {
   const tabs = role === 'tablist';
   return (
     <div className={`rx-segc${className ? ` ${className}` : ''}`} role={role} aria-label={label} aria-labelledby={labelledBy}>
-      {items.map(([m, text, icon]) => (
-        <button key={m} type="button" className="rx-segb" role={tabs ? 'tab' : undefined} aria-pressed={tabs ? undefined : value === m} aria-selected={tabs ? value === m : undefined} aria-label={text} title={text} onClick={() => onPick(m)}>
-          {icon && <span className="rx-segi" data-icon={m} aria-hidden>{icon}</span>}<span>{text}</span>
-        </button>
-      ))}
+      {items.map(([m, text, icon]) => {
+        const x = extras?.[m];
+        const button = (
+          <button key={m} type="button" className="rx-segb" role={tabs ? 'tab' : undefined} aria-pressed={tabs ? undefined : value === m} aria-selected={tabs ? value === m : undefined} aria-label={text} title={x?.title ?? text} onClick={() => onPick(m)}>
+            {icon && <span className="rx-segi" data-icon={m} aria-hidden>{icon}</span>}<span>{text}</span>{x?.badge}
+          </button>
+        );
+        return x?.wrap ? <Fragment key={m}>{x.wrap(button)}</Fragment> : button;
+      })}
     </div>
   );
 }
