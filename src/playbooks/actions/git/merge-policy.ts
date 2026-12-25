@@ -5,6 +5,7 @@
  */
 
 import { CatalystError } from "@core/errors";
+import { stripCommentMarker } from './comment-marker';
 import { createConfig, type CatalystConfig } from "@core/config";
 
 /** `pullRequests.merge` in `.xe/config/catalyst.json` */
@@ -350,7 +351,8 @@ export function localCiComment(
     if (!who.includes(c.login.toLowerCase())) {
       continue;
     }
-    if (!c.body.trimStart().toLowerCase().startsWith(prefix)) {
+    // @req FR:pull-request-workflow/marker.legacy.pass-comments
+    if (!stripCommentMarker(c.body).trimStart().toLowerCase().startsWith(prefix)) {
       continue;
     }
     const namesHead = (c.body.match(SHA) ?? []).some((s) =>

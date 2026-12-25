@@ -270,8 +270,10 @@ Playbook author needs to change any editable property of a pull request so that 
   - Milestone (string?) — Milestone title to set; Remove-Milestone (bool?) clears it
   - Assignees (string[]?) — Exact assignee list; unset leaves the assignees as they are
   - Add-Labels, Remove-Labels, Add-Assignees, Remove-Assignees, Add-Reviewers, Remove-Reviewers, Add-Projects, Remove-Projects (string[]?)
+  - Blocked-By (string[]?) — PRs this one waits on, as `owner/repo#N`, `#N` or `N`
   - Dry-Run (bool?) — Report the changes without making them; defaults to `false`
   - Repository (string?) — Repository in 'owner/repo' format; defaults to the current repository
+- **FR:github-pr-edit.blocked-by** (P2): Action MUST set each Blocked-By PR as a native GitHub blocked-by dependency, skipping any the PR already has
 - **FR:github-pr-edit.dry-run** (P2): Action MUST return each change it would make as `changes`, instead of making it, when Dry-Run is set
   - **FR:github-pr-edit.dry-run.projected** (P2): Action MUST return the labels and assignees as the edit would leave them when Dry-Run is set
 - **FR:github-pr-edit.assignees** (P1): Action MUST add and remove assignees until the PR's assignees match Assignees exactly

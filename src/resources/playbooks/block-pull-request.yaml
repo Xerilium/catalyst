@@ -1,0 +1,17 @@
+# @req FR:pull-request-workflow/dependency.@playbook
+name: block-pull-request
+description: Set a pull request's native GitHub blocked-by dependency on the PRs it waits on. Needs the PR number and the blocker PRs.
+owner: Engineer
+
+inputs:
+  - number: pr-number
+    description: GitHub PR number that waits
+    required: true
+  - string: blocked-by
+    description: Comma-separated PRs it waits on, as owner/repo#N, #N or N
+    required: true
+
+steps:
+  # @req FR:pull-request-workflow/dependency.set
+  - github-pr-edit: ${{ get('pr-number') }}
+    blockedBy: ${{ String(get('blocked-by')).split(',').map((s) => s.trim()).filter(Boolean) }}

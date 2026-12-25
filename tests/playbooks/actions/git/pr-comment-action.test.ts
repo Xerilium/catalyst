@@ -20,6 +20,33 @@ describe('GitHubPRCommentAction', () => {
     mockExecSync.mockClear();
   });
 
+  // @req FR:pull-request-workflow/marker.single-source.actions
+  describe('Catalyst comment marker', () => {
+    it('starts the comment with the marker when given a kind', async () => {
+      mockExecSync.mockImplementation((command: string) => {
+        if ((command as string).includes('gh pr comment')) {
+          return 'https://github.com/owner/repo/pull/123#issuecomment-999\n' as any;
+        }
+        return JSON.stringify({ id: 999, html_url: 'u', body: 'b', created_at: 't' }) as any;
+      });
+      await action.execute({ pr: 123, body: '⚛️ [Catalyst] hi', repository: 'owner/repo', kind: 'status', aiPlatform: 'Claude' });
+      const posted = mockExecSync.mock.calls.map((c) => String(c[0])).find((c) => c.includes('gh pr comment'))!;
+      expect(posted).toContain('<!-- catalyst:comment v=1 kind=Status by=Claude -->');
+    });
+
+    it('leaves the body alone without a kind', async () => {
+      mockExecSync.mockImplementation((command: string) => {
+        if ((command as string).includes('gh pr comment')) {
+          return 'https://github.com/owner/repo/pull/123#issuecomment-999\n' as any;
+        }
+        return JSON.stringify({ id: 999, html_url: 'u', body: 'b', created_at: 't' }) as any;
+      });
+      await action.execute({ pr: 123, body: 'plain', repository: 'owner/repo' });
+      const posted = mockExecSync.mock.calls.map((c) => String(c[0])).find((c) => c.includes('gh pr comment'))!;
+      expect(posted).not.toContain('catalyst:comment');
+    });
+  });
+
   describe('Success paths', () => {
     it('should add comment with all parameters', async () => {
       // gh pr comment returns URL, then gh api returns JSON

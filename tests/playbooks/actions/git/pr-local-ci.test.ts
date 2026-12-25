@@ -153,7 +153,8 @@ describe('GitHubPRLocalCIAction', () => {
     expect(r.value).toMatchObject({ ran: true, passed: true, commentUrl: 'https://github.com/o/r/pull/7#issuecomment-1' });
     expect(comments()).toHaveLength(1);
     const body = comments()[0].args[comments()[0].args.indexOf('--body') + 1];
-    expect(body.startsWith('🤖 [AI] local CI passed')).toBe(true);
+    // @req FR:pull-request-workflow/marker.single-source.actions
+    expect(body.startsWith('<!-- catalyst:comment v=1 kind=CI by=AI -->\n🤖 [AI] local CI passed')).toBe(true);
     expect(body).toContain(SHA);
   });
 
@@ -305,7 +306,7 @@ jobs:
     expect(bashed()).toEqual([]);
     expect(comments()).toHaveLength(1);
     const body = comments()[0].args[comments()[0].args.indexOf('--body') + 1];
-    expect(body.startsWith(`🤖 [AI] local CI passed for ${SHA}`)).toBe(true);
+    expect(body.startsWith(`<!-- catalyst:comment v=1 kind=CI by=AI -->\n🤖 [AI] local CI passed for ${SHA}`)).toBe(true);
     expect(body).toContain('No CI workflow runs on this PR.');
     expect(r.value).toMatchObject({ ran: false, commentUrl: 'https://github.com/o/r/pull/7#issuecomment-1' });
   });

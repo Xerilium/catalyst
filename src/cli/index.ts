@@ -12,12 +12,13 @@
 import { Command, Option } from 'commander';
 import * as fs from 'fs';
 import * as path from 'path';
-import type { RunOptions, TraceabilityOptions, DepsOptions, IndexOptions, CheckOptions } from './types';
+import type { RunOptions, TraceabilityOptions, DepsOptions, IndexOptions, CommentMarkerOptions, CheckOptions } from './types';
 import { runCommand } from './commands/run';
 import { traceabilityCommand } from './commands/traceability';
 import { depsCommand } from './commands/deps';
 import { indexCommand } from './commands/index';
 import { checkCommand } from './commands/check';
+import { commentMarkerCommand } from './commands/comment-marker';
 import { registerDynamicCommands } from './commands/dynamic';
 import { formatError, getExitCode } from './utils/errors';
 import { generateBanner } from './utils/output';
@@ -151,6 +152,18 @@ function createProgram(logLevel?: LogLevel, playbookLogger?: Logger): Command {
       const parentOpts = program.opts();
       if (parentOpts.quiet) {options.quiet = true;}
       await indexCommand(options);
+    });
+
+  // Comment-marker command
+  // @req FR:pull-request-workflow/marker.@cli
+  program
+    .command('comment-marker')
+    .description('Print the hidden marker line for a Catalyst-posted PR comment')
+    .requiredOption('--kind <kind>', 'Comment kind: Review, Reply, Status, CI, Loop')
+    .option('--severity <severity>', 'Finding severity (Review only): Blocker, ShouldFix, Suggestion')
+    .option('--by <ai-platform>', 'AI platform that posts the comment')
+    .action((options: CommentMarkerOptions) => {
+      commentMarkerCommand(options);
     });
 
   // Check command

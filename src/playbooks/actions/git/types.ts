@@ -140,6 +140,12 @@ export interface GitHubPRCommentConfig {
   body: string;
   /** Target repository (owner/repo format, defaults to current repository) */
   repository?: string;
+  /** Marker kind; when set, the comment starts with the Catalyst comment marker */
+  kind?: string;
+  /** Marker severity (kind `review` only) */
+  severity?: string;
+  /** AI platform for the marker `by` field */
+  aiPlatform?: string;
 }
 
 /**
@@ -463,6 +469,8 @@ export interface GitHubPREditConfig {
   removeReviewers?: (string | null)[];
   addProjects?: (string | null)[];
   removeProjects?: (string | null)[];
+  /** PRs this one waits on, as `owner/repo#N`, `#N` or `N`; set as native GitHub blocked-by dependencies */
+  blockedBy?: (string | number | null)[];
   /** Report the changes without making them */
   dryRun?: boolean;
   repository?: string;

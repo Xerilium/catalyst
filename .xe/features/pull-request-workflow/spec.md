@@ -92,6 +92,34 @@ AI Agent needs to review a pull request for quality, correctness, and project al
 - **FR:review.lifecycle** (P1): AI Agent MUST reconcile the PR's labels and assignees after posting the review
   > - @req FR:reconcile
 
+### FR:marker: Mark Catalyst comments
+
+Tool author needs every comment Catalyst posts to carry a machine-readable marker, so tools can tell an agent comment from a human one even when both come from the same account.
+
+- **FR:marker.@cli** (P2): Interface: `npx catalyst comment-marker --kind {kind} [--severity {severity}] [--by {ai-platform}]` prints the marker line
+- **FR:marker.format** (P1): Every comment, review body, review thread and reply Catalyst posts MUST start with the marker line `<!-- catalyst:comment v={version} kind={kind} [severity={severity}] by={by} -->`, followed by the visible `⚛️ [Catalyst][{ai-platform}]` prefix on the next line
+  - Fields are space-separated `name=value` pairs in the order `v`, `kind`, `severity`, `by`; values hold no spaces
+  - Example: `<!-- catalyst:comment v=1 kind=Review severity=Blocker by=Claude -->`
+  - **FR:marker.version** (P1): The marker MUST carry `v=1`, readers MUST ignore fields they don't know, MUST match values case-insensitively (accepting `should-fix` for `ShouldFix`), and an incompatible change MUST bump `v`
+  - **FR:marker.kind** (P1): `kind` MUST be one of `Review` (review body or finding thread), `Reply` (answer in a thread), `Status` (any other status or summary comment), `CI` (local CI pass), `Loop` (pr-loop pass)
+  - **FR:marker.severity** (P1): `severity` MUST be `Blocker`, `ShouldFix`, or `Suggestion`, MUST appear on `kind=Review` finding threads, and MUST be absent everywhere else
+  - **FR:marker.by** (P2): `by` MUST be the PascalCase `ai-platform` that posted the comment, or `AI` when it is unknown
+- **FR:marker.naming** (P2): Every marker key MUST be a single lowercase word or, for a future multi-word key, camelCase, and enumerated values MUST be PascalCase with acronyms uppercase
+- **FR:marker.single-source** (P1): One function MUST build every marker, and every Catalyst comment poster MUST get its marker from it
+  - **FR:marker.single-source.actions** (P1): `github-pr-comment` and `github-pr-local-ci` MUST start the comment with the marker, `github-pr-comment` when given a `kind`
+  - **FR:marker.single-source.playbooks** (P1): Playbooks that post through `gh` MUST take the marker from the `comment-marker` command
+- **FR:marker.parse** (P1): One function MUST read a marker back from a comment body, ignoring a marker that is not on the first line
+- **FR:marker.legacy** (P1): Rules that match the visible prefix MUST treat a marked comment as an agent comment and MUST keep matching comments that have no marker
+  - **FR:marker.legacy.hash-commands** (P1): Hash commands MUST NOT count in a marked comment
+  - **FR:marker.legacy.pass-comments** (P1): The local CI and pr-loop pass checks MUST find their prefix after the marker line
+
+### FR:dependency: Declare PR dependencies
+
+AI Agent needs to record when a PR waits on another PR so that GitHub shows the PR as blocked until the blocker lands.
+
+- **FR:dependency.@playbook** (P2): Interface: `npx catalyst run block-pull-request -i pr-number={n} -i blocked-by={pr}[,{pr}]`
+- **FR:dependency.set** (P2): AI skill MUST set the native GitHub blocked-by dependency on its PR, and say so in its report, when it identifies another PR that its PR waits on, and MUST NOT set one speculatively
+
 ### FR:update: Update pull request
 
 AI Agent needs to analyze PR feedback and implement approved changes so that all review threads get responses and valid suggestions are implemented with reviewer attribution.
