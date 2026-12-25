@@ -38,12 +38,26 @@ const LISTS: [keyof Edits, string][] = [
   ['removeProjects', '--remove-project'],
 ];
 
+/** Split a blocker reference (`owner/repo#N`, `#N` or `N`) into its repository and number */
+function parseBlocker(ref: string | number, repository: string): { repo: string; number: number } {
+  const m = /^(?:([\w.-]+\/[\w.-]+))?#?(\d+)$/.exec(String(ref).trim());
+  if (!m || Number(m[2]) <= 0) {
+    throw new CatalystError(
+      `Blocker "${ref}" is not a PR reference`,
+      'GitHubPREditConfigInvalid',
+      'Use owner/repo#N, #N, or N',
+    );
+  }
+  return { repo: m[1] || repository, number: Number(m[2]) };
+}
+
 /**
  * Action to change any editable property of a PR
  */
 // @req FR:playbook-actions-git/github-pr-edit.@action
 // @req FR:playbook-actions-git/github-pr-edit.input
 // @req FR:playbook-actions-git/github-pr-edit.no-shell
+// @req FR:playbook-actions-git/github-pr-edit.blocked-by
 export class GitHubPREditAction extends GitHubActionBase<GitHubPREditConfig, PRSnapshot & { changes?: string }> {
   static readonly actionType = 'github-pr-edit';
 
@@ -118,6 +132,25 @@ export class GitHubPREditAction extends GitHubActionBase<GitHubPREditConfig, PRS
       }
     }
 
+    // Native GitHub dependencies: add each blocker the PR doesn't already have
+    // @req FR:playbook-actions-git/github-pr-edit.blocked-by
+    const blockers = [...new Set((config.blockedBy ?? []).filter((b) => b !== null && String(b).trim() !== '') as (string | number)[])]
+      .map((b) => parseBlocker(b, repository));
+    const toBlock: { repo: string; number: number; id: string }[] = [];
+    if (blockers.length) {
+      const have = this.executeGh(['api', `repos/${repository}/issues/${config.pr}/dependencies/blocked_by`, '--jq', '.[].id'])
+        .split(/\s+/).filter(Boolean);
+      for (const b of blockers) {
+        const id = this.executeGh(['api', `repos/${b.repo}/issues/${b.number}`, '-q', '.id']).trim();
+        if (id && !have.includes(id) && !toBlock.some((t) => t.id === id)) {
+          toBlock.push({ ...b, id });
+        }
+      }
+      if (toBlock.length) {
+        edits.blockedBy = toBlock.map((b) => `${b.repo}#${b.number}`);
+      }
+    }
+
     // Nothing to change: no edit, so reruns on an unchanged PR stay quiet
     // @req FR:playbook-actions-git/github-pr-edit.dry-run
     this.changes = '';
@@ -130,8 +163,13 @@ export class GitHubPREditAction extends GitHubActionBase<GitHubPREditConfig, PRS
           return `${VALUES.some(([k]) => k === key) ? 'set ' : ''}${words}${key === 'removeMilestone' ? '' : ` ${what}`}`;
         })
         .join('; ');
-    } else if (args.length) {
-      this.executeGh(['pr', 'edit', String(config.pr), '-R', repository, ...args]);
+    } else {
+      if (args.length) {
+        this.executeGh(['pr', 'edit', String(config.pr), '-R', repository, ...args]);
+      }
+      for (const b of toBlock) {
+        this.executeGh(['api', '-X', 'POST', `repos/${repository}/issues/${config.pr}/dependencies/blocked_by`, '-F', `issue_id=${b.id}`]);
+      }
     }
     this.changed = Object.keys(edits).length;
     const snapshot = readPullRequest((a) => this.executeGh(a), repository, config.pr);

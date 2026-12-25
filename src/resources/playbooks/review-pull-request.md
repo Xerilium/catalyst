@@ -131,7 +131,7 @@ If "Review individually"/"Review by category": execute @node_modules/@xerilium/c
 
    For multi-line, add `startLine`/`startSide: RIGHT`. Put the review summary (step 5 template) in the first thread's body; findings without a line become file-level threads (`subjectType: FILE`, no `line`). Leave the review pending (`updatePullRequestReview` cannot set a body on it) and tell the user to submit it. End here: skip Phase 7, since its threads stay hidden from the author until the review is submitted.
 
-3. **Otherwise, submit a single review.** When the review has no findings, post one body-only `COMMENT` review whose body is the marker line (`kind=review`, no severity) then `⚛️ [Catalyst][{ai-platform}] Clean at {head-sha}` (the `{head-sha}` captured in Phase 1, also passed as `commit_id`, so a push during the review leaves the marker on the commit that was reviewed). A sweep skips a PR with this marker at its current head; a push re-queues it.
+3. **Otherwise, submit a single review.** When the review has no findings, post one body-only `COMMENT` review whose body is the marker line (`kind=Review`, no severity) then `⚛️ [Catalyst][{ai-platform}] Clean at {head-sha}` (the `{head-sha}` captured in Phase 1, also passed as `commit_id`, so a push during the review leaves the marker on the commit that was reviewed). A sweep skips a PR with this marker at its current head; a push re-queues it.
 
    ```bash
    gh api repos/{owner}/{repo}/pulls/{pr-number}/reviews \
@@ -154,7 +154,9 @@ If "Review individually"/"Review by category": execute @node_modules/@xerilium/c
    }
    ```
 
-   Delete `review.json` after posting. Every comment body MUST start with the Catalyst comment marker on its own first line, then `⚛️ [Catalyst][{ai-platform}]` on the next. Build each marker with `npx catalyst comment-marker --kind review --by {ai-platform}` (add `--severity blocker|should-fix|suggestion` for a line-level finding; omit it for the review body and clean review); never write one by hand. The same marker goes on the first line of each pending-review thread body.
+   Delete `review.json` after posting. Every comment body MUST start with the Catalyst comment marker on its own first line, then `⚛️ [Catalyst][{ai-platform}]` on the next. Build each marker with `npx catalyst comment-marker --kind review --by {ai-platform}` (add `--severity Blocker|ShouldFix|Suggestion` for a line-level finding; omit it for the review body and clean review); never write one by hand. The same marker goes on the first line of each pending-review thread body.
+
+   When the review finds this PR waits on another PR, run `npx catalyst run block-pull-request -i pr-number={pr-number} -i blocked-by={owner/repo#N}` to set the native GitHub dependency, and say so in the review body. Never set it speculatively.
 
 4. **Review event type:** Default `"COMMENT"`. MAY use `"REQUEST_CHANGES"` or `"APPROVE"` only with explicit user direction. Approvals MUST attribute to the user (e.g., "Approved by @username via Catalyst").
 

@@ -744,6 +744,29 @@ describe('GitHubPREditAction', () => {
     expect(result.message).toBe('Edited PR (4 properties)');
   });
 
+  // @req FR:playbook-actions-git/github-pr-edit.blocked-by
+  it('sets native blocked-by dependencies, skipping ones already set', async () => {
+    const base = gh.getMockImplementation() as (file: string, args: string[]) => string;
+    gh.mockImplementation(((file: string, args: string[]) => {
+      const a = args.join(' ');
+      if (a.includes('dependencies/blocked_by --jq')) { return '111\n'; }
+      if (a === 'api repos/x/y/issues/9 -q .id') { return '111\n'; }
+      if (a === 'api repos/o/r/issues/7 -q .id') { return '222\n'; }
+      return base(file, args);
+    }) as any);
+    const result = await new GitHubPREditAction().execute({ pr: 5, repository: 'o/r', blockedBy: ['x/y#9', '#7', ''] });
+
+    expect(result.code).toBe('Success');
+    expect(calls().filter((c) => c.includes('-X POST'))).toEqual(['api -X POST repos/o/r/issues/5/dependencies/blocked_by -F issue_id=222']);
+    expect(edits()).toHaveLength(0);
+  });
+
+  // @req FR:playbook-actions-git/github-pr-edit.blocked-by
+  it('rejects a blocker that is not a PR reference', async () => {
+    const result = await new GitHubPREditAction().execute({ pr: 5, repository: 'o/r', blockedBy: ['nope'] });
+    expect(result.code).not.toBe('Success');
+  });
+
   // @req FR:playbook-actions-git/github-pr-edit.input
   it('edits the title, body, base, milestone, reviewers, and projects too', async () => {
     await new GitHubPREditAction().execute({

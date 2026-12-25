@@ -159,8 +159,8 @@ function createProgram(logLevel?: LogLevel, playbookLogger?: Logger): Command {
   program
     .command('comment-marker')
     .description('Print the hidden marker line for a Catalyst-posted PR comment')
-    .requiredOption('--kind <kind>', 'Comment kind: review, reply, status, ci, loop')
-    .option('--severity <severity>', 'Finding severity (review only): blocker, should-fix, suggestion')
+    .requiredOption('--kind <kind>', 'Comment kind: Review, Reply, Status, CI, Loop')
+    .option('--severity <severity>', 'Finding severity (Review only): Blocker, ShouldFix, Suggestion')
     .option('--by <ai-platform>', 'AI platform that posts the comment')
     .action((options: CommentMarkerOptions) => {
       commentMarkerCommand(options);

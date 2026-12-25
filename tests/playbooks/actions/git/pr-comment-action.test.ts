@@ -31,7 +31,7 @@ describe('GitHubPRCommentAction', () => {
       });
       await action.execute({ pr: 123, body: '⚛️ [Catalyst] hi', repository: 'owner/repo', kind: 'status', aiPlatform: 'Claude' });
       const posted = mockExecSync.mock.calls.map((c) => String(c[0])).find((c) => c.includes('gh pr comment'))!;
-      expect(posted).toContain('<!-- catalyst:comment v=1 kind=status by=claude -->');
+      expect(posted).toContain('<!-- catalyst:comment v=1 kind=Status by=Claude -->');
     });
 
     it('leaves the body alone without a kind', async () => {
