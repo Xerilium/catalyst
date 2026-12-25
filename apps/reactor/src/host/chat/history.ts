@@ -10,7 +10,7 @@ const MAX_RESULT = 2000;
 /** The target of a tool call in a few words: its file, pattern, address, or first command line. */
 export function targetOf(input: unknown): string | undefined {
   const i = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
-  const v = [i.file_path, i.notebook_path, i.path, i.pattern, i.url, i.command, i.description].find((x) => typeof x === 'string') as string | undefined;
+  const v = [i.file_path, i.notebook_path, i.path, i.pattern, i.url, i.command, i.to, i.description].find((x) => typeof x === 'string') as string | undefined;
   return v ? v.split('\n')[0]!.slice(0, 160) : undefined;
 }
 
@@ -46,14 +46,31 @@ const flat = (c: unknown): string => (typeof c === 'string' ? c : Array.isArray(
  * Adds the lines of one SDK message to a list. A tool result joins the tool line it answers.
  * `at` makes the ids; a live agent message replaces `drop` first.
  */
-export function absorb(list: ChatMessage[], m: SdkMessage): void {
+export function absorb(list: ChatMessage[], m: SdkMessage, o: { reactor?: boolean } = {}): void {
   const msg = m.message as { content?: unknown } | undefined;
   const uuid = typeof m.uuid === 'string' ? m.uuid : `m${list.length}`;
   const content = msg?.content;
   const stamp = typeof (m as unknown as { timestamp?: unknown }).timestamp === 'string' ? Date.parse((m as unknown as { timestamp: string }).timestamp) : NaN;
   const at = Number.isFinite(stamp) ? { at: stamp } : {};
+  /** A user-side line of text: a command invocation, its skill prompt, or a plain message. A line with no text is dropped. */
+  const line = (text: string): void => {
+    if (!text.trim() || NOISE.test(text)) return;
+    const tag = /<command-name>\s*(\/[^<\s]+)\s*<\/command-name>/.exec(text);
+    if (tag) {
+      const args = (/<command-args>([\s\S]*?)<\/command-args>/.exec(text)?.[1] ?? '').trim();
+      // Reactor launched the run, so the command is its own line; one typed in Claude Desktop is the owner's. @req FR:reactor/chat/who.automation
+      list.push({ id: uuid, role: 'owner', from: o.reactor ? 'reactor' : 'owner', text: [tag[1], args].filter(Boolean).join(' '), command: { name: tag[1]!, args }, ...at });
+      return;
+    }
+    // The skill prompt that follows a command folds into the line of the command. @req FR:reactor/chat/who.agents
+    if (/^Base directory for this skill:/.test(text.trim())) {
+      const prev = [...list].reverse().find((x) => x.role !== 'tool');
+      if (prev?.command && !prev.expansion) { prev.expansion = text.trim(); return; }
+    }
+    list.push({ id: uuid, role: 'owner', text, from: senderOf(text, m), ...at });
+  };
   if (m.type === 'user') {
-    if (typeof content === 'string') { if (content.trim() && !NOISE.test(content)) list.push({ id: uuid, role: 'owner', text: content, from: senderOf(content, m), ...at }); return; }
+    if (typeof content === 'string') { line(content); return; }
     if (!Array.isArray(content)) return;
     const texts: string[] = [];
     for (const b of content as Record<string, unknown>[]) {
@@ -62,7 +79,7 @@ export function absorb(list: ChatMessage[], m: SdkMessage): void {
         if (tool) { tool.result = flat(b.content).slice(0, MAX_RESULT); if (b.is_error === true) tool.failed = true; }
       } else if (b.type === 'text' && typeof b.text === 'string') texts.push(b.text);
     }
-    if (texts.join('').trim() && !NOISE.test(texts.join('\n'))) list.push({ id: uuid, role: 'owner', text: texts.join('\n'), from: senderOf(texts.join('\n'), m), ...at });
+    line(texts.join('\n'));
     return;
   }
   if (m.type === 'assistant' && Array.isArray(content)) {
@@ -77,8 +94,8 @@ export function absorb(list: ChatMessage[], m: SdkMessage): void {
 }
 
 /** The lines of a saved transcript, oldest first. */
-export function fromTranscript(msgs: SdkMessage[]): ChatMessage[] {
+export function fromTranscript(msgs: SdkMessage[], o: { reactor?: boolean } = {}): ChatMessage[] {
   const list: ChatMessage[] = [];
-  for (const m of msgs) absorb(list, m);
+  for (const m of msgs) absorb(list, m, o);
   return list;
 }

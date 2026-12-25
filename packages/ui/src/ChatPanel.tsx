@@ -16,10 +16,12 @@ import { MODELS, wordsOf } from './models';
 import type { AgentInfo } from './agents';
 import { ModelMenu, SessionSwitcher, type SwitchItem } from './chatBits';
 import { ToriLive } from './toriLive';
+import { AskCard } from './askCard';
 import { ChatFail, type ChatHost, type ChatMessage, type ChatNext, type ChatSender, type ChatView } from './chat';
-import { JumpToLatest, ToolRow, Avatar, cardName, commandOf, ICONS, kindOf, stepLabel, verbOf } from './chatParts';
+import { JumpToLatest, ToolRow, groupLabel, refName, Avatar, cardName, commandOf, ICONS, kindOf, stepLabel, verbOf } from './chatParts';
 import { Markdown } from './markdown';
 import { MARKS } from './senders';
+import { repoName } from './board';
 import type { Open } from './links';
 import { S, t } from './strings';
 import './chat.css';
@@ -78,6 +80,8 @@ function rowsOf(msgs: Msg[]): Row[] {
   for (const m of msgs) {
     if (m.role === 'tool' && m.tool) { run.push(m); continue; }
     flush();
+    // A message with no text and no content is not drawn. @req FR:reactor/chat/read.empty.none
+    if (m.role !== 'tool' && !m.text.trim() && !m.command && !m.streaming) continue;
     if (m.role === 'tool') rows.push({ id: m.id, kind: 'sys', text: m.text, icon: m.failed ? 'error' : 'info', lane: 'sys' });
     else rows.push({ id: m.id, kind: 'msg', m, lane: m.role === 'agent' ? 'agent' : isAuto(m) ? 'automation' : 'me' });
   }
@@ -103,11 +107,14 @@ function Step({ m, open, expanded, onToggle }: { m: Msg; open: boolean; expanded
   const running = m.result === undefined && !m.failed;
   return (
     <ToolRow icon={ICONS[k]} verb={verbOf(m)} target={m.tool?.target} failed={m.failed} running={running} expandable={!!m.result} expanded={expanded} onToggle={onToggle}>
-      <pre className="rx-stepout" tabIndex={-1}>{m.result}</pre>
+      <pre className="rx-stepout" tabIndex={-1}>{k === 'bash' && m.tool?.target ? `$ ${m.tool.target}\n` : ''}{m.result}</pre>
       {open && null}
     </ToolRow>
   );
 }
+
+/** The window in which the same text is not sent twice, so a held key or a double click sends once. @req FR:reactor/chat/composer.dupe */
+export const SEND_AGAIN_MS = 3000;
 
 export function ChatPanel({ host, target, title: first, open, onClose, onMonitoring, headerHost, draft, dock, sessions }: ChatPanelProps) {
   // A chat opens from a PR or Reactor; a session it started opens on top, and Back returns. @req FR:reactor/chat/kinds.spawn.link
@@ -162,7 +169,7 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
   // The agent of an agent chat is a session of its own; it keeps its role as its name. @req FR:reactor/releases/engage.direct
   const other = view?.kind === 'agent' ? view.agent : undefined;
   // The agent of a PR is named by its repo and number, as the chip of the toolbar names it. @req FR:reactor/chat/head.name
-  const repoName = (view?.repo ?? (here.target.kind === 'pr' ? here.target.repo : '')).split('/').pop() || undefined;
+  const alias = repoName(view?.repo ?? (here.target.kind === 'pr' ? here.target.repo : '')) || undefined;
   const agentName = tori ? S.chatTori : other ? roleLabel(other.role, view!.title) : S.chatFromCatalyst;
   const num = view?.prNumber ?? (here.target.kind === 'pr' ? here.target.prNumber : undefined);
 
@@ -250,6 +257,13 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
   const focusArticle = (el?: HTMLElement) => { el?.focus(); el?.scrollIntoView?.({ block: 'nearest' }); };
   const flip = (id: string) => setFolded((f) => ({ ...f, [id]: !f[id] }));
   /** @req FR:reactor/chat/tab.keys.move @req FR:reactor/chat/tab.keys.enter */
+  /** A queued message can be taken back, except in a chat whose queue is the host of the session. @req FR:reactor/chat/queue.cancel */
+  const canCancel = !!host.cancel && view?.kind !== 'agent';
+  const cancelQueued = async (i: number) => {
+    const q = view?.queued[i];
+    if (q === undefined || !view) return;
+    try { await host.cancel?.(view.chatId, i, q); if (!text.trim()) setText(q); } catch { /* the queue moved on: the message went already */ }
+  };
   const onFeedKey = (e: KeyboardEvent<HTMLDivElement>) => {
     const art = (e.target as HTMLElement).closest('article') as HTMLElement | null;
     if (!art) return;
@@ -260,7 +274,8 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
     if (!onArt) return;
     const go = (n: number) => { e.preventDefault(); focusArticle(all[Math.max(0, Math.min(all.length - 1, n))]); };
     const r = rows.find((x) => x.id === art.dataset.id);
-    if (e.key === 'ArrowDown' || e.key === 'j') go(at + 1);
+    if (e.key === 'Delete' && canCancel && art.hasAttribute('data-queued')) { e.preventDefault(); void cancelQueued(Number(art.dataset.id?.slice(1))); }
+    else if (e.key === 'ArrowDown' || e.key === 'j') go(at + 1);
     else if (e.key === 'ArrowUp' || e.key === 'k') go(at - 1);
     else if (e.key === 'PageDown') go(at + 5);
     else if (e.key === 'PageUp') go(at - 5);
@@ -294,17 +309,25 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
     setText('');
   };
 
+  const sent = useRef<{ text: string; at: number } | undefined>(undefined);
+  /** A brief note at the composer when a send is ignored, so an ignored Enter is never silent. @req FR:reactor/chat/composer.dupe */
+  const [ignored, setIgnored] = useState(false);
+  const ignore = () => { setIgnored(true); window.setTimeout(() => setIgnored(false), 2000); };
   const send = async (interruptRun = false) => {
     if (!view || (!text.trim() && !files.length)) return;
     const local = localCommand(text, allCmds);
     if (local) { runLocal(local); return; }
+    // The same text twice in a row, or a message that is queued already, is not sent again; the box keeps its text. @req FR:reactor/chat/composer.dupe
+    if ((text === sent.current?.text && Date.now() - sent.current.at < SEND_AGAIN_MS) || view.queued.at(-1) === text) { ignore(); return; }
+    sent.current = { text, at: Date.now() };
     setSays(null);
+    // The box clears at once, so a slow host never leaves the text there to be sent again; a failure puts it back. @req FR:reactor/chat/composer.dupe.clear
+    const [body, held] = [text, files];
+    setText(''); setFiles([]); setFail(null); jump();
     try {
-      const attachments = await Promise.all(files.filter((f) => IMAGE.test(f.type)).map(readFile));
-      await host.send(view.chatId, { text, ...(attachments.length ? { attachments } : {}), ...(interruptRun ? { interruptRun: true } : {}) });
-      setText(''); setFiles([]); setFail(null);
-      jump();
-    } catch (e) { setFail({ text: e instanceof Error ? e.message : S.chatFail, ...(e instanceof ChatFail && e.next ? { next: e.next } : {}) }); }
+      const attachments = await Promise.all(held.filter((f) => IMAGE.test(f.type)).map(readFile));
+      await host.send(view.chatId, { text: body, ...(attachments.length ? { attachments } : {}), ...(interruptRun ? { interruptRun: true } : {}) });
+    } catch (e) { sent.current = undefined; setText((x) => x || body); setFiles((x) => (x.length ? x : held)); setFail({ text: e instanceof Error ? e.message : S.chatFail, ...(e instanceof ChatFail && e.next ? { next: e.next } : {}) }); }
   };
   const next = (n: ChatNext) => {
     if (n === 'Sign in to Claude Code') void host.signIn?.().catch(() => undefined);
@@ -324,7 +347,7 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
   };
   const setting = (p: { model?: string; effort?: string; plan?: boolean }) => view && void host.settings(view.chatId, p).then((v) => setView((c) => (c ? { ...c, ...v, messages: c.messages } : v))).catch(() => undefined);
 
-  const heading = here.target.kind === 'reactor' ? S.chatTori : t('chatTitle', { ref: title });
+  const heading = here.target.kind === 'reactor' ? S.chatTori : t('chatTitle', { ref: refName(title) });
   const empty = !!view && rows.length === 0 && !signedOut;
   const offline = view?.presence === 'offline' && !turn;
   const presenceLabel = view ? (view.presence === 'working' ? t('chatPresWorkingStep', { step: liveStep }) : view.presence === 'available' ? S.chatPresAvailable : S.chatPresOfflineNo) : '';
@@ -352,38 +375,41 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
     if (r.kind === 'sys') return <SysRow text={r.text} icon={r.icon} action={r.action} />;
     if (r.kind === 'step') return <Step m={r.m} open expanded={open_} onToggle={() => flip(r.id)} />;
     if (r.kind === 'steps') {
-      const exp = open_;
+      // The group is collapsed always; while it runs it shows one Running line with the name of the latest tool. @req FR:reactor/chat/read.steps.group
+      const live = turn && r.id === rows.at(-1)?.id && r.ms.some((x) => x.result === undefined && !x.failed);
+      const exp = open_ && !live;
       return (
         <>
-          <button type="button" className="rx-step rx-stepgroup" aria-expanded={exp} onClick={() => flip(r.id)}>
-            <span className="rx-stepico" aria-hidden>{ICONS[kindOf(r.ms.at(-1)!)]}</span>
-            <span className="rx-stepverb">{r.ms.length === 1 ? S.chatStepsOne : t('chatStepsN', { n: r.ms.length })}</span>{' '}
-            <span className="rx-steptarget">{r.ms.at(-1)?.tool?.target ?? ''}</span>
-            <ChevronRight16Regular className="rx-stepchev" aria-hidden />
+          <button type="button" className="rx-step rx-stepgroup" aria-expanded={exp} data-running={live || undefined} onClick={() => flip(r.id)}>
+            <span className="rx-stepverb">{live ? S.chatRunningLine : groupLabel(r.ms)}</span>{live && <span className="rx-steptarget">{r.ms.at(-1)?.tool?.name ?? ''}</span>}
+            {!live && <ChevronRight16Regular className="rx-stepchev" aria-hidden />}
+            {live && <span className="rx-steprun" aria-hidden />}
           </button>
-          {!exp && r.ms.some((x) => x.result === undefined && !x.failed) && <span className="rx-steprun" aria-hidden />}
-          {exp && <div className="rx-steplist">{r.ms.map((m) => <div key={m.id}><Step m={m} open expanded={!!folded[m.id]} onToggle={() => flip(m.id)} /></div>)}</div>}
+          {exp && <div className="rx-steplist rx-stepcard">{r.ms.map((m) => <div key={m.id}><Step m={m} open expanded={!!folded[m.id]} onToggle={() => flip(m.id)} /></div>)}</div>}
         </>
       );
     }
     const m = r.m;
     if (r.lane === 'automation') {
-      const cmd = commandOf(m.text);
-      const prompt = promptOf(m.text);
-      const long = lineCount(prompt) > CARD;
-      const txt = long && !open_ ? prompt.split('\n').slice(0, CARD).join('\n') : prompt;
+      // A command that Reactor sent is one compact line with its arguments; the skill prompt it expanded to folds under it. @req FR:reactor/chat/who.automation
+      const cmd = m.command ? m.command.name : commandOf(m.text);
+      const args = m.command ? (m.command.args || (view?.kind === 'pr' && alias && num !== undefined ? `${alias} ${num}` : '')) : '';
+      const prompt = m.command ? m.expansion ?? '' : promptOf(m.text);
+      const folded = !!m.command && !!prompt;
+      const long = folded || lineCount(prompt) > CARD;
+      const txt = folded ? (open_ ? prompt : '') : long && !open_ ? prompt.split('\n').slice(0, CARD).join('\n') : prompt;
       return (
         <>
           {/* The name sits above the card, like the name of any other sender. @req FR:reactor/chat/read.who */}
-          <div className="rx-cardhead"><span className="rx-cardmark" aria-hidden>{MARKS[m.from!]}</span><span className="rx-cardname">{cardName(m.from!)}</span>{cmd && <span className="rx-cardcmd"> · {cmd}</span>}{clock(stamp(r))}</div>
-          <div className="rx-cardbox">
-            <p className="rx-cardbody">{txt}</p>
+          <div className="rx-cardhead"><span className="rx-cardmark" aria-hidden>{MARKS[m.from!]}</span><span className="rx-cardname">{cardName(m.from!)}</span>{cmd && <span className="rx-cardcmd"> · {cmd}{args && ` ${args}`}</span>}{clock(stamp(r))}</div>
+          {(txt || long) && <div className="rx-cardbox">
+            {txt && <p className="rx-cardbody">{txt}</p>}
             {long && <Button size="small" appearance="transparent" className="rx-chatmore" onClick={() => flip(r.id)}>{open_ ? S.chatHidePrompt : S.chatShowPrompt}</Button>}
-          </div>
+          </div>}
         </>
       );
     }
-    if (r.lane === 'me') return <>{groupHead(i, 'me') && stamp(r) && <div className="rx-agenthead rx-mehead">{clock(stamp(r))}</div>}<p>{m.text}</p>{m.queued && <span className="rx-queuednote">{t('chatQueuedNote', { name: agentName })}</span>}</>;
+    if (r.lane === 'me') return <>{groupHead(i, 'me') && stamp(r) && <div className="rx-agenthead rx-mehead">{clock(stamp(r))}</div>}<p>{m.text}</p>{m.queued && <span className="rx-queuednote">{t('chatQueuedNote', { name: agentName })}{canCancel && <Button size="small" appearance="subtle" className="rx-tbb rx-qcancel" icon={<Dismiss16Regular />} aria-label={S.chatCancelMsg} title={S.chatCancelMsg} onClick={() => void cancelQueued(Number(m.id.slice(1)))} />}</span>}</>;
     const long = hist.current.has(r.id) && lineCount(m.text) > LONG && !m.streaming;
     const txt = long && !open_ ? headOf(m.text) : m.text;
     return (
@@ -403,7 +429,7 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
       {stack.length > 1 && <Button size="small" appearance="subtle" className="rx-tbb" icon={<ChevronRight16Regular style={{ transform: 'rotate(180deg)' }} />} aria-label={t('chatBackTo', { title: stack[stack.length - 2]!.title })} title={t('chatBackTo', { title: stack[stack.length - 2]!.title })} onClick={() => setStack((x) => x.slice(0, -1))} />}
       {/* The agent icon carries the presence badge, left of the name. @req FR:reactor/chat/head.presence */}
       {view && <Tooltip relationship="label" content={presenceLabel} positioning="below" withArrow><span className="rx-hdav" data-testid="presence-icon" data-presence={view.presence} role="img" aria-label={t('chatPresAria', { state: presenceLabel })} tabIndex={0}><Avatar from={agent} size={28} presence={view.presence} /></span></Tooltip>}
-      <h2 className="rx-chattitle" title={presenceLabel || undefined}>{tori ? S.chatTori : other ? view!.title : repoName && num !== undefined ? t('chatPrAgent', { repo: repoName, n: num }) : t('chatTitle', { ref: title })}</h2>
+      <h2 className="rx-chattitle" title={presenceLabel || undefined}>{tori ? S.chatTori : other ? view!.title : alias && num !== undefined ? t('chatPrAgent', { repo: alias, n: num }) : t('chatTitle', { ref: refName(title) })}</h2>
       {view && <span className="rx-kindpill">{view.kind === 'reactor' ? S.chatKindReactor : view.kind === 'repo' ? S.chatKindRepo : view.kind === 'agent' ? S.chatKindAgent : S.chatKindPr}</span>}
       <span className="rx-chatfill" />
       {/* Only the global chat switches chats; a PR chat is one conversation. @req FR:reactor/chat/switch.list */}
@@ -426,6 +452,7 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
       {headerHost === undefined ? head : headerHost ? createPortal(head, headerHost) : null}
       <div className="rx-chatsr" role="status" aria-live="polite">{said}</div>
       {/* The permission mode of the session, read only, and its latest report. @req FR:reactor/releases/engage.mode @req FR:reactor/releases/engage.status */}
+      {other?.noAsk && <div className="rx-agentbar" data-testid="agent-noask">{S.chatAskNone}</div>}
       {other && (other.mode || other.status) && (
         <div className="rx-agentbar" data-testid="agent-bar">
           {other.mode && <span className="rx-modepill" data-testid="agent-mode" {...(other.mode === 'unknown' ? { title: S.chatAgentModeUnknownTip } : {})}>{t('chatAgentMode', { mode: other.mode === 'unknown' ? S.chatAgentModeUnknown : other.mode })}</span>}
@@ -474,8 +501,10 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
             ))}
             {/* A message the agent holds for approval shows in the thread. @req FR:reactor/releases/engage.held.say */}
             {other?.held && <SysRow text={t('chatAgentHeld', { role: roleLabel(other.role, view!.title) })} icon="lock" {...(view.canDesktop ? { action: { label: S.chatDesktop, run: () => { host.desktop(view.chatId).catch(() => undefined); } } } : {})} />}
-            {spawnedRows(view, (id, repo) => setStack((st) => [...st, { target: { kind: 'chat', chatId: id, title: repo }, title: repo }]))}
-            {turn && !streaming && (
+            {spawnedRows(view, (id, repo) => setStack((st) => [...st, { target: { kind: 'chat', chatId: id, title: repoName(repo) }, title: repoName(repo) }]))}
+            {/* A question of the agent waits for the owner. @req FR:reactor/chat/ask.question */}
+            {view.ask && <AskCard key={view.ask.id} ask={view.ask} who={agentName} send={(r) => { void host.answer?.(view.chatId, view.ask!.id, r); }} />}
+            {turn && !streaming && !view.ask && (
               <div className="rx-think" data-testid="thinking" aria-hidden>
                 {rows.at(-1)?.lane !== 'agent' && <span className="rx-avslot"><Avatar from={agent} size={24} /></span>}
                 <span className="rx-thinkspark" aria-hidden><svg viewBox="0 0 16 16" width="12" height="12"><path d="M8 1.5C8.6 5.2 10.8 7.4 14.5 8 10.8 8.6 8.6 10.8 8 14.5 7.4 10.8 5.2 8.6 1.5 8 5.2 7.4 7.4 5.2 8 1.5z" fill="currentColor" /></svg></span>
@@ -490,6 +519,7 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
       </div>
       <div className="rx-composer" data-busy={busy || undefined}>
         {busy && <div className="rx-strip" data-tone="warn">{t('chatRunningStrip', { action: view?.busyBy?.action ?? '' })}</div>}
+        {ignored && <div className="rx-strip" data-tone="quiet" role="status" data-testid="send-ignored">{S.chatAlreadySent}</div>}
         {!busy && offline && empty && <div className="rx-strip" data-tone="quiet">{S.chatOfflineStrip}</div>}
         {files.length > 0 && <ul className="rx-chatfiles">{files.map((f, i) => <li key={`${f.name}${i}`} className="rx-filechip">{f.name}<button type="button" aria-label={`${S.chatRemove} ${f.name}`} onClick={() => setFiles((x) => x.filter((_, j) => j !== i))}><Dismiss16Regular /></button></li>)}</ul>}
         {hints.length > 0 && (
@@ -505,7 +535,7 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
             if (hints.length && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setSlashOff(true); return; }
             // Enter on a command typed in full runs it; on a part of one, it completes it.
             if (hints.length && (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey && text !== `/${hints[slash]!.name}`))) { e.preventDefault(); setText(`/${hints[slash]!.name} `); return; }
-            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(false); }
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); if (e.repeat) ignore(); else void send(false); }
             else if (e.key === 'ArrowUp' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); focusArticle(articles().at(-1)); }
           }} />
         <div className="rx-composerrow">
@@ -544,8 +574,8 @@ function spawnedRows(view: ChatView, openChat: (id: string, repo: string) => voi
   return view.spawned.map((x) => (
     <div key={x.chatId} className="rx-sysrow" data-icon="info">
       <span className="rx-sysico" aria-hidden><Bot16Regular /></span>
-      <span>{t('chatSessionStarted', { repo: x.repo })}</span>
-      <Button size="small" appearance="transparent" aria-label={t('chatOpenSpawned', { repo: x.repo })} onClick={() => openChat(x.chatId, x.repo)}>{S.chatOpenShort}</Button>
+      <span>{t('chatSessionStarted', { repo: repoName(x.repo) })}</span>
+      <Button size="small" appearance="transparent" aria-label={t('chatOpenSpawned', { repo: repoName(x.repo) })} onClick={() => openChat(x.chatId, x.repo)}>{S.chatOpenShort}</Button>
     </div>
   ));
 }

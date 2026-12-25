@@ -43,6 +43,14 @@ describe('chat routes', () => {
     // @req FR:reactor/chat/reset
     expect((await post('/api/chat/c1/reset', {})).status).toBe(200);
     expect(chat.reset).toHaveBeenCalledWith('c1');
+    // @req FR:reactor/chat/ask.question
+    (chat as Record<string, unknown>).answer = vi.fn(async () => ({ ok: true as const }));
+    const answer = (chat as unknown as { answer: ReturnType<typeof vi.fn> }).answer;
+    expect((await post('/api/chat/c1/answer', { askId: 'a1', answers: { Q: 'A' } })).status).toBe(200);
+    expect(answer).toHaveBeenCalledWith('c1', 'a1', { answers: { Q: 'A' } });
+    expect((await post('/api/chat/c1/answer', { askId: 'a1', declined: true })).status).toBe(200);
+    expect(answer).toHaveBeenLastCalledWith('c1', 'a1', { declined: true });
+    expect((await post('/api/chat/c1/answer', { askId: 'a1' })).status).toBe(400);
     // @req NFR:reactor/chat/no-prompt
     expect((await post('/api/chat/c1/permissions/p1', { decision: 'allow' })).status).toBe(404);
     expect((await post('/api/chat/c1/settings', { plan: true })).status).toBe(200);

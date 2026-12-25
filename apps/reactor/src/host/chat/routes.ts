@@ -56,7 +56,7 @@ export function createChatRoutes(chat: ChatApi): ChatRoutes {
         if (r.ok) json(res, 200, r.view); else json(res, r.status, { message: r.message, ...(r.next ? { next: r.next } : {}) });
         return true;
       }
-      const m = /^\/api\/chat\/([\w-]+)(?:\/(messages|events|interrupt|settings|desktop|reset))?$/.exec(path);
+      const m = /^\/api\/chat\/([\w-]+)(?:\/(messages|events|interrupt|settings|desktop|reset|answer|cancel))?$/.exec(path);
       if (!m) { json(res, 404, { message: 'Not found.' }); return true; }
       const id = m[1]!;
       if (!m[2]) {
@@ -94,6 +94,22 @@ export function createChatRoutes(chat: ChatApi): ChatRoutes {
       if (m[2] === 'reset') {
         const r = await chat.reset(id);
         if (r.ok) json(res, 200, r); else json(res, r.status, { message: r.message, ...(r.next ? { next: r.next } : {}) });
+        return true;
+      }
+      // A queued message the owner takes back. @req FR:reactor/chat/queue.cancel
+      if (m[2] === 'cancel') {
+        if (!Number.isInteger(b.index) || typeof b.text !== 'string') { json(res, 400, { message: 'Send the place and the text of the message.' }); return true; }
+        const r = await chat.cancel(id, b.index as number, b.text);
+        if (r.ok) json(res, 200, r); else json(res, r.status, { message: r.message });
+        return true;
+      }
+      // The answer of the owner to a question of the agent, or a skip. @req FR:reactor/chat/ask.question
+      if (m[2] === 'answer') {
+        const raw = b.answers && typeof b.answers === 'object' ? (b.answers as Record<string, unknown>) : undefined;
+        const answers = raw ? Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, String(v)])) : undefined;
+        if (typeof b.askId !== 'string' || (!answers && b.declined !== true)) { json(res, 400, { message: 'Send the question and its answers, or skip it.' }); return true; }
+        const r = await chat.answer(id, b.askId, answers ? { answers } : { declined: true });
+        if (r.ok) json(res, 200, r); else json(res, r.status, { message: r.message });
         return true;
       }
       if (m[2] === 'interrupt') { await chat.interrupt(id); json(res, 200, { ok: true }); return true; }

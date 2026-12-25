@@ -51,7 +51,7 @@
 /* The feed: no box, the page behind it. */
 .rx-chatlogw { position: relative; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 .rx-chatlog { flex: 1 1 auto; overflow-y: auto; overflow-anchor: auto; display: flex; flex-direction: column; gap: 4px; padding: 16px 16px 16px; box-sizing: border-box; scroll-padding: 16px; }
-@container (min-width: 640px) { .rx-chatlog { padding: 24px; } .rx-composer { margin-inline: 24px; } .rx-chatlog > * { width: 100%; max-width: 720px; margin-inline: auto; } }
+@container (min-width: 640px) { .rx-chatlog { padding: 24px; } .rx-composer { margin-inline: 24px; } .rx-chatlog { padding-inline: max(24px, calc((100% - 720px) / 2)); } }
 .rx-chatmsg { position: relative; box-sizing: border-box; outline: none; border-radius: 8px; min-width: 0; }
 .rx-chatmsg:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: 2px; }
 .rx-chatmsg[data-head] { margin-block-start: 12px; }
@@ -108,6 +108,9 @@
 .rx-step[aria-expanded='true'] .rx-stepchev { transform: rotate(90deg); }
 .rx-stepout { margin: 4px 0; padding: 8px 12px; max-height: 240px; overflow: auto; border-radius: 8px; background: var(--gen-color-surface-2); font-family: var(--gen-type-code-family); font-size: 12.5px; line-height: 18px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .rx-steplist { padding-inline-start: 8px; }
+.rx-stepcard { margin-block: 4px; padding: 4px; border: 1px solid var(--rx-hair); border-radius: 10px; background: var(--gen-color-surface-2); }
+.rx-stepcard .rx-steptarget { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rx-stepgroup { overflow: hidden; }
 
 /* System rows: centered, no card; an error sits where it happened. @req FR:reactor/chat/states.errors */
 .rx-sysrow { align-self: center; display: flex; align-items: center; gap: 8px; margin-block: 8px; padding: 2px 8px; font-size: 12px; line-height: 16px; color: var(--gen-color-text-secondary); text-align: center; }
@@ -310,3 +313,30 @@ html[data-tori-docked] .rx-main > .rx-work { margin-inline-start: min(440px, 92v
 .rx-chatempty { text-align: center; }
 .rx-composerbox::placeholder { text-wrap: balance; }
 .rx-agentchip .fui-Avatar { background: transparent; border-radius: 0; overflow: visible; }
+
+/* A question of the agent, as a card in the thread. @req FR:reactor/chat/ask.question */
+.rx-ask { display: flex; flex-direction: column; gap: 12px; align-self: flex-start; max-width: min(72%, 560px); min-width: min(100%, 260px); box-sizing: border-box; padding: 12px 14px; border-radius: 12px; background: var(--gen-color-surface-2); border: 1px solid var(--rx-hair); text-align: start; }
+.rx-askhead { font-size: 12px; line-height: 16px; font-weight: 600; color: var(--gen-color-text-secondary); }
+.rx-askq { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.rx-askq legend { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; padding: 0; margin-bottom: 4px; }
+.rx-askchip { padding: 1px 8px; border-radius: var(--gen-radius-pill); border: 1px solid var(--rx-hair); font-size: 11px; line-height: 16px; color: var(--gen-color-text-secondary); }
+.rx-asktext { font-weight: 600; line-height: 1.4; }
+.rx-askopt { display: flex; align-items: flex-start; gap: 8px; padding: 6px 8px; border-radius: 8px; cursor: pointer; }
+.rx-askopt:hover { background: var(--rx-hov); }
+.rx-askopt input { margin-top: 3px; accent-color: var(--gen-color-brand-60); }
+.rx-askopt-label { display: block; }
+.rx-askopt-desc { display: block; font-size: 12px; line-height: 16px; color: var(--gen-color-text-secondary); }
+.rx-askother { box-sizing: border-box; width: 100%; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--rx-hair); background: transparent; color: inherit; }
+.rx-askact { display: flex; gap: 8px; }
+.rx-qcancel { margin-inline-start: 4px; vertical-align: middle; }
+
+/* Every block is pinned to its side, with one max width: the owner and Reactor on the right, the rest on the left. @req FR:reactor/chat/read.side */
+.rx-chat { --rx-blockmax: min(72%, 560px); }
+.rx-chatmsg { text-align: start; }
+.rx-chatmsg[data-look='me'] { align-self: flex-end; max-width: var(--rx-blockmax); min-width: 0; }
+.rx-chatmsg[data-look='agent'] { align-self: flex-start; max-width: var(--rx-blockmax); margin-inline-start: 32px; }
+.rx-chatmsg[data-look='agent'][data-role='steps'] { width: var(--rx-blockmax); max-width: calc(100% - 32px); }
+.rx-chatmsg[data-look='automation'] { align-self: flex-start; max-width: var(--rx-blockmax); }
+.rx-chatmsg[data-look='automation'][data-from='reactor'] { align-self: flex-end; margin-inline-start: 0; }
+.rx-think { align-self: flex-start; }
+.rx-chatmsg pre { max-width: 100%; overflow-x: auto; }

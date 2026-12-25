@@ -47,3 +47,27 @@ describe('chat message senders', () => {
     expect(list.map((m) => m.text)).toEqual(['hello']);
   });
 });
+
+// @req FR:reactor/chat/who.automation
+// @req FR:reactor/chat/who.agents
+describe('a slash-command invocation in a transcript', () => {
+  const tag = '<command-message>catalyst:pr-sweep</command-message>\n<command-name>/catalyst:pr-sweep</command-name>\n<command-args>57</command-args>';
+  const body = 'Base directory for this skill: /x/pr-sweep\n\n# PR sweep\nDo the sweep.';
+  const ts = [
+    { type: 'user', uuid: 'u1', session_id: 's', message: { content: tag } },
+    { type: 'user', uuid: 'u2', session_id: 's', isMeta: true, message: { content: [{ type: 'text', text: body }] } },
+    { type: 'assistant', uuid: 'a1', session_id: 's', message: { content: [{ type: 'text', text: 'Sweeping.' }] } },
+  ] as never[];
+  it('is one Reactor line with the command and its arguments when Reactor launched the run, with the skill prompt folded into it', () => {
+    const list = fromTranscript(ts, { reactor: true });
+    expect(list.map((m) => [m.role, m.from, m.text])).toEqual([['owner', 'reactor', '/catalyst:pr-sweep 57'], ['agent', undefined, 'Sweeping.']]);
+    expect(list[0]).toMatchObject({ command: { name: '/catalyst:pr-sweep', args: '57' }, expansion: body });
+  });
+  it('is a line of the owner when the owner typed it in Claude Desktop', () => {
+    expect(fromTranscript(ts)[0]).toMatchObject({ from: 'owner', text: '/catalyst:pr-sweep 57' });
+  });
+  it('drops a message with no text and no content', () => {
+    const list = fromTranscript([{ type: 'user', uuid: 'e', session_id: 's', message: { content: [{ type: 'text', text: '  ' }] } }, { type: 'assistant', uuid: 'e2', session_id: 's', message: { content: [{ type: 'text', text: '' }] } }] as never[]);
+    expect(list).toEqual([]);
+  });
+});

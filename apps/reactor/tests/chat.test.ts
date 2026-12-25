@@ -706,6 +706,14 @@ describe('agent chat', () => {
     expect(y.view.canDesktop).toBe(false);
     expect(await r2.chat.desktop(y.view.chatId)).toMatchObject({ ok: false, status: 409 });
   });
+  // @req FR:reactor/chat/ask.external
+  it('tells the owner that a session Reactor did not start cannot show its questions', async () => {
+    const a = agents();
+    const r = rig({ agents: a.port });
+    const x = await r.chat.openAgent('s1');
+    if (!x.ok) throw new Error('open');
+    expect(x.view.agent?.noAsk).toBe(true);
+  });
   // @req FR:reactor/releases/engage.held
   it('shows a message the agent holds for approval, and refuses a send to a gone session in plain words', async () => {
     const a = agents({ held: { text: 'Status?' } });
@@ -715,5 +723,94 @@ describe('agent chat', () => {
     expect(x.view.agent?.held).toEqual({ text: 'Status?' });
     a.port.send.mockResolvedValueOnce({ state: 'gone' });
     expect(await r.chat.send(x.view.chatId, { text: 'hi' })).toMatchObject({ ok: false, message: 'That session is gone.' });
+  });
+});
+
+// @req FR:reactor/chat/ask.question
+describe('a question of the agent', () => {
+  const QS = [{ question: 'Escalate which thread?', header: 'Thread', multiSelect: false, options: [{ label: 'Thread 1', description: 'The lint one' }, { label: 'Thread 2' }] }];
+  const asking = (box: { out?: unknown }) => async function* (_p: unknown, o: SdkOptions): AsyncGenerator<SdkMessage> {
+    box.out = await o.canUseTool('AskUserQuestion', { questions: QS }, { signal: new AbortController().signal });
+    yield* yieldAll(say('Thanks'));
+  };
+  it('shows the question in the chat, waits for the owner, and returns the real answer to the agent', async () => {
+    const box: { out?: unknown } = {};
+    const r = rig({ script: asking(box) });
+    const v = await open(r);
+    await r.chat.send(v.chatId, { text: 'escalate' });
+    await vi.waitFor(() => expect(lastView(r, v.chatId).ask).toBeTruthy());
+    const ask = lastView(r, v.chatId).ask!;
+    expect(ask.questions[0]).toMatchObject({ question: 'Escalate which thread?', multiSelect: false, options: [{ label: 'Thread 1', description: 'The lint one' }, { label: 'Thread 2' }] });
+    expect(box.out).toBeUndefined();
+    expect((await r.chat.answer(v.chatId, ask.id, { answers: { 'Escalate which thread?': 'Thread 2' } })).ok).toBe(true);
+    await settle(r, v.chatId);
+    expect(box.out).toEqual({ behavior: 'allow', updatedInput: { questions: QS, answers: { 'Escalate which thread?': 'Thread 2' } } });
+    expect(lastView(r, v.chatId).ask).toBeUndefined();
+  });
+  // @req FR:reactor/chat/ask.decline
+  it('answers a skip with an explicit decline, never a silent no-answer', async () => {
+    const box: { out?: unknown } = {};
+    const r = rig({ script: asking(box) });
+    const v = await open(r);
+    await r.chat.send(v.chatId, { text: 'escalate' });
+    await vi.waitFor(() => expect(lastView(r, v.chatId).ask).toBeTruthy());
+    await r.chat.answer(v.chatId, lastView(r, v.chatId).ask!.id, { declined: true });
+    await settle(r, v.chatId);
+    expect(box.out).toMatchObject({ behavior: 'deny', message: expect.stringMatching(/owner (chose to skip|declined)/i) });
+  });
+  // @req FR:reactor/chat/ask.stop
+  it('ends the question as declined when the owner stops the turn', async () => {
+    const box: { out?: unknown } = {};
+    const r = rig({ script: asking(box) });
+    const v = await open(r);
+    await r.chat.send(v.chatId, { text: 'escalate' });
+    await vi.waitFor(() => expect(lastView(r, v.chatId).ask).toBeTruthy());
+    await r.chat.interrupt(v.chatId);
+    await settle(r, v.chatId);
+    expect(box.out).toMatchObject({ behavior: 'deny' });
+    expect(lastView(r, v.chatId).ask).toBeUndefined();
+  });
+  it('refuses an answer for a question that is gone', async () => {
+    const r = rig();
+    const v = await open(r);
+    expect(await r.chat.answer(v.chatId, 'nope', { declined: true })).toMatchObject({ ok: false, status: 409 });
+  });
+  // @req FR:reactor/chat/ask.hook
+  it('does not refuse the question tool in the rule hook, and lets a question that has its answers through', async () => {
+    const box: { out?: unknown; hook?: unknown } = {};
+    const r = rig({ script: async function* (_p, o) {
+      box.hook = await o.preToolUse('AskUserQuestion', { questions: QS });
+      box.out = await o.canUseTool('AskUserQuestion', { questions: QS, answers: { 'Escalate which thread?': 'Thread 1' } }, { signal: new AbortController().signal });
+      yield* yieldAll(say('ok'));
+    } });
+    const v = await open(r);
+    await r.chat.send(v.chatId, { text: 'x' });
+    await settle(r, v.chatId);
+    expect(box.hook).toBeUndefined();
+    expect(box.out).toMatchObject({ behavior: 'allow' });
+    expect(lastView(r, v.chatId).ask).toBeUndefined();
+  });
+});
+
+// @req FR:reactor/chat/queue.cancel
+describe('cancel a queued message', () => {
+  it('removes it from the queue so the session never gets it, and refuses one that has been sent', async () => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((ok) => { release = ok; });
+    const r = rig({ script: async function* (_p, _o, n) { if (n === 1) await gate; yield* yieldAll(say(`Turn ${n}`)); } });
+    const v = await open(r);
+    await r.chat.send(v.chatId, { text: 'one' });
+    await r.chat.send(v.chatId, { text: 'two' });
+    await r.chat.send(v.chatId, { text: 'three' });
+    expect(lastView(r, v.chatId).queued).toEqual(['two', 'three']);
+    expect(await r.chat.cancel(v.chatId, 0, 'two')).toEqual({ ok: true });
+    expect(lastView(r, v.chatId).queued).toEqual(['three']);
+    expect(await r.chat.cancel(v.chatId, 0, 'two')).toMatchObject({ ok: false, status: 409 });
+    release();
+    await vi.waitFor(() => expect(r.calls).toHaveLength(2));
+    await settle(r, v.chatId);
+    expect(r.calls.map((c) => c.prompt)).toEqual(['one', 'three']);
+    expect(text(lastView(r, v.chatId))).not.toContain('owner:two');
+    expect(await r.chat.cancel(v.chatId, 0, 'three')).toMatchObject({ ok: false, status: 409 });
   });
 });

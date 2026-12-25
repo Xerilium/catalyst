@@ -10,7 +10,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Button, InfoLabel, Switch } from './genesis';
 import type { ToriEntry, ToriHost, ToriStatus } from './chat';
 import { S, t } from './strings';
-import { ICONS, ToolRow } from './chatParts';
+import { ICONS, ToolRow, refName } from './chatParts';
 
 const EVERY = 30000;
 
@@ -81,7 +81,7 @@ export function ToriLive({ tori }: { tori: ToriHost }) {
             <div className="rx-steplist" role="list" aria-label={S.chatToriLog}>
               {group.lines.map((e) => (
                 <div key={e.id} role="listitem">
-                  <ToolRow icon={ICONS.other} verb={`${e.what}${e.count > 1 ? ` ×${e.count}` : ''}`} target={e.key || undefined} expandable expanded={open === e.id} onToggle={() => setOpen(open === e.id ? null : e.id)}>
+                  <ToolRow icon={ICONS.other} verb={`${e.what}${e.count > 1 ? ` ×${e.count}` : ''}`} target={e.key ? refName(e.key) : undefined} expandable expanded={open === e.id} onToggle={() => setOpen(open === e.id ? null : e.id)}>
                     <pre className="rx-stepout" tabIndex={-1}>{[`${S.chatToriWhy}: ${e.why}`, ...(e.evidence.length ? [`${S.chatToriEvidence}: ${e.evidence.join(' · ')}`] : []), `${S.chatToriResult}: ${e.result}`].join('\n')}</pre>
                   </ToolRow>
                 </div>

@@ -11,7 +11,7 @@ export type ChatSender = 'owner' | 'reactor' | 'catalyst' | 'claude' | 'gemini' 
 /** Whether the agent of a PR is working, available to resume, or offline. @req FR:reactor/chat/presence.states */
 export type ChatPresence = 'working' | 'available' | 'offline';
 
-export interface ChatMessage { id: string; role: 'owner' | 'agent' | 'tool'; /** Who wrote an owner-side message; the owner when absent. */ from?: ChatSender; text: string; tool?: { name: string; target?: string }; result?: string; failed?: boolean; streaming?: boolean; /** When it was written, in ms. */ at?: number }
+export interface ChatMessage { id: string; role: 'owner' | 'agent' | 'tool'; /** Who wrote an owner-side message; the owner when absent. */ from?: ChatSender; text: string; /** A slash command that started this line. @req FR:reactor/chat/who.automation */ command?: { name: string; args: string }; /** The skill prompt the command expanded to. */ expansion?: string; tool?: { name: string; target?: string }; result?: string; failed?: boolean; streaming?: boolean; /** When it was written, in ms. */ at?: number }
 
 export interface ChatView {
   chatId: string; kind: 'pr' | 'reactor' | 'repo' | 'agent'; title: string; prNumber?: number; repo: string;
@@ -25,7 +25,9 @@ export interface ChatView {
   defaultModel?: string; defaultEffort?: string;
   notice?: string; error?: { text: string; next: ChatNext };
   /** An agent chat: the role, the permission mode of its session, its latest report, and a message it holds for approval. @req FR:reactor/releases/engage.status */
-  agent?: { id: string; role?: string; mode?: string; status?: string; held?: { text: string } };
+  agent?: { id: string; role?: string; mode?: string; status?: string; held?: { text: string }; /** A session Reactor did not start: its questions cannot show here. @req FR:reactor/chat/ask.external */ noAsk?: boolean };
+  /** A question of the agent that waits for the owner. @req FR:reactor/chat/ask.question */
+  ask?: { id: string; questions: { question: string; header?: string; multiSelect: boolean; options: { label: string; description?: string }[] }[] };
 }
 
 /** The agents of the owner, and the unread count of their messages. */
@@ -79,6 +81,10 @@ export interface ChatHost {
   desktop(chatId: string): Promise<void>;
   send(chatId: string, input: { text: string; attachments?: { mediaType: string; data: string }[]; interruptRun?: boolean }): Promise<void>;
   interrupt(chatId: string): Promise<void>;
+  /** Takes a queued message back; it never reaches the session. @req FR:reactor/chat/queue.cancel */
+  cancel?(chatId: string, index: number, text: string): Promise<void>;
+  /** The answer of the owner to a question of the agent, or a skip. @req FR:reactor/chat/ask.question */
+  answer?(chatId: string, askId: string, r: { answers: Record<string, string> } | { declined: true }): Promise<void>;
   /** Clears the history and drops the session; the next message starts a fresh one. @req FR:reactor/chat/reset */
   reset(chatId: string): Promise<void>;
   settings(chatId: string, patch: { model?: string; effort?: string; plan?: boolean }): Promise<ChatView>;

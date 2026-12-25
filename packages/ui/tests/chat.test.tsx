@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ChatPanel, type ChatTarget } from '../src/ChatPanel';
@@ -50,7 +50,7 @@ describe('chat panel', () => {
     expect(within(log).getAllByRole('article').map((x) => x.getAttribute('data-look'))).toEqual(['me', 'agent', 'agent']);
     expect(within(log).getByText('Why red?')).toBeInTheDocument();
     expect(screen.queryByText('boom')).toBeNull();
-    await user.click(within(log).getByRole('button', { name: 'Ran 1 command ci.log' }));
+    await user.click(within(log).getByRole('button', { name: 'Read 1 file' }));
     await user.click(within(log).getByRole('button', { name: /Read ci.log/ }));
     expect(await screen.findByText('boom')).toBeInTheDocument();
     r.push({ type: 'delta', id: 'c', text: ' More.' });
@@ -334,7 +334,7 @@ describe('chat panel', () => {
     const step = (i: number) => ({ id: `s${i}`, role: 'tool' as const, text: `Read f${i}`, tool: { name: 'Read', target: `f${i}.ts` }, result: 'ok' });
     rig(base({ messages: [step(1), step(2), step(3), { id: 'x', role: 'agent', text: 'Done.' }] }));
     const log = await feedOf();
-    const group = within(log).getByRole('button', { name: /Ran 3 commands/ });
+    const group = within(log).getByRole('button', { name: /Read 3 files/ });
     expect(within(log).getAllByRole('article')).toHaveLength(2);
     expect(group).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByText('f1.ts')).toBeNull();
@@ -460,8 +460,8 @@ describe('chat panel', () => {
   it('shows each session the chat started as a row in the feed, opens it on top, and goes back', async () => {
     const user = userEvent.setup();
     const r = rig(base({ spawned: [{ chatId: 'c9', repo: 'acme/other' }] }));
-    expect(await screen.findByText('Started a session in acme/other')).toBeInTheDocument();
-    await user.click(await screen.findByRole('button', { name: 'Open chat: acme/other' }));
+    expect(await screen.findByText('Started a session in other')).toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: 'Open chat: other' }));
     await waitFor(() => expect(r.host.attach).toHaveBeenCalledWith('c9'));
     await user.click(await screen.findByRole('button', { name: 'Back to App 7' }));
     await waitFor(() => expect(r.host.open).toHaveBeenCalledTimes(2));
@@ -627,7 +627,7 @@ describe('chat panel', () => {
     expect(sum).toHaveClass('rx-step');
     const line = within(live).getByRole('button', { name: /Requeued a PR ×2/ });
     expect(line).toHaveClass('rx-step');
-    expect(line).toHaveTextContent('o/r#1');
+    expect(line).toHaveTextContent('r#1');
     expect(screen.queryByText(/It stalled again/)).toBeNull();
     await user.click(line);
     const out = within(live).getByText(/It stalled again/);
@@ -761,7 +761,7 @@ describe('chat panel', () => {
     ] });
     await user.click(await screen.findByRole('button', { name: 'Switch session' }));
     const items = await screen.findAllByRole('menuitem');
-    expect(items.map((x) => x.textContent)).toEqual([expect.stringContaining('acme/api #9'), expect.stringContaining('acme/app #7'), expect.stringContaining('acme/web #3')]);
+    expect(items.map((x) => x.textContent)).toEqual([expect.stringContaining('api #9'), expect.stringContaining('app #7'), expect.stringContaining('web #3')]);
     expect(items[0]).toHaveTextContent('Working');
     expect(items[0]).toHaveTextContent('Fixing the build');
     await user.keyboard('{Enter}');
@@ -991,5 +991,214 @@ describe('read parts', () => {
   it('names the agent of a PR by repo and number in the header', async () => {
     rig(base());
     expect(await screen.findByRole('heading', { level: 2 })).toHaveTextContent('app 7 agent');
+  });
+});
+
+// @req FR:reactor/chat/ask.question
+describe('a question of the agent', () => {
+  const ask = { id: 'q1', questions: [
+    { question: 'Escalate which thread?', header: 'Thread', multiSelect: false, options: [{ label: 'Thread 1', description: 'The lint one' }, { label: 'Thread 2' }] },
+    { question: 'Which checks?', multiSelect: true, options: [{ label: 'Lint' }, { label: 'Types' }] },
+  ] };
+  const answer = vi.fn(async () => undefined);
+  it('shows the questions as a card in the thread and sends the real answers on Submit', async () => {
+    const user = userEvent.setup();
+    const r = rig(base({ state: 'turn', ask }), undefined, undefined, { answer });
+    const card = await screen.findByRole('group', { name: /question/i });
+    expect(within(card).getByText('Escalate which thread?')).toBeInTheDocument();
+    expect(within(card).getByText('The lint one')).toBeInTheDocument();
+    const submit = within(card).getByRole('button', { name: 'Send answers' });
+    expect(submit).toBeDisabled();
+    await user.click(within(card).getByRole('radio', { name: /Thread 2/ }));
+    await user.click(within(card).getByRole('checkbox', { name: 'Lint' }));
+    await user.click(within(card).getByRole('checkbox', { name: 'Types' }));
+    await user.click(submit);
+    expect(answer).toHaveBeenCalledWith('c1', 'q1', { answers: { 'Escalate which thread?': 'Thread 2', 'Which checks?': 'Lint, Types' } });
+    expect(r.host.answer).toBe(answer);
+  });
+  it('takes a free-text answer in place of an option', async () => {
+    const user = userEvent.setup();
+    answer.mockClear();
+    rig(base({ state: 'turn', ask: { id: 'q2', questions: [ask.questions[0]!] } }), undefined, undefined, { answer });
+    const card = await screen.findByRole('group', { name: /question/i });
+    await user.type(within(card).getByRole('textbox', { name: 'Something else' }), 'Neither, ask me later');
+    await user.click(within(card).getByRole('button', { name: 'Send answers' }));
+    expect(answer).toHaveBeenCalledWith('c1', 'q2', { answers: { 'Escalate which thread?': 'Neither, ask me later' } });
+  });
+  // @req FR:reactor/chat/ask.decline
+  it('skips with an explicit decline', async () => {
+    const user = userEvent.setup();
+    answer.mockClear();
+    rig(base({ state: 'turn', ask }), undefined, undefined, { answer });
+    await user.click(within(await screen.findByRole('group', { name: /question/i })).getByRole('button', { name: 'Skip' }));
+    expect(answer).toHaveBeenCalledWith('c1', 'q1', { declined: true });
+  });
+  it('goes away when the host clears the question', async () => {
+    const r = rig(base({ state: 'turn', ask }), undefined, undefined, { answer });
+    await screen.findByRole('group', { name: /question/i });
+    r.push({ type: 'view', view: base({ state: 'turn' }) });
+    await waitFor(() => expect(screen.queryByRole('group', { name: /question/i })).toBeNull());
+  });
+  // @req FR:reactor/chat/ask.external
+  it('says in the header bar that a session Reactor did not start cannot show its questions', async () => {
+    rig(base({ kind: 'agent', agent: { id: 's1', role: 'release-manager', mode: 'unknown', noAsk: true } }));
+    expect(await screen.findByTestId('agent-noask')).toHaveTextContent(/questions/i);
+  });
+});
+
+// @req FR:reactor/chat/queue.cancel
+describe('cancel a queued message', () => {
+  const queued = () => base({ state: 'turn', queued: ['and then this', 'last one'] });
+  it('gives each queued bubble a Cancel button that removes it and returns the text to an empty composer', async () => {
+    const user = userEvent.setup();
+    const cancel = vi.fn(async () => undefined);
+    rig(queued(), undefined, undefined, { cancel });
+    const bubbles = await screen.findAllByText(/Sends when/);
+    expect(bubbles).toHaveLength(2);
+    const btns = await screen.findAllByRole('button', { name: 'Cancel message' });
+    expect(btns).toHaveLength(2);
+    await user.click(btns[0]!);
+    expect(cancel).toHaveBeenCalledWith('c1', 0, 'and then this');
+    expect(await boxOf()).toHaveValue('and then this');
+  });
+  it('keeps what the owner typed when the composer has text, and cancels with Delete on the focused bubble', async () => {
+    const user = userEvent.setup();
+    const cancel = vi.fn(async () => undefined);
+    rig(queued(), undefined, undefined, { cancel });
+    const box = await boxOf();
+    await user.type(box, 'draft');
+    const art = (await screen.findAllByRole('article')).find((a) => a.hasAttribute('data-queued') && /last one/.test(a.textContent ?? ''))!;
+    art.focus();
+    await user.keyboard('{Delete}');
+    expect(cancel).toHaveBeenCalledWith('c1', 1, 'last one');
+    expect(box).toHaveValue('draft');
+  });
+  it('shows no Cancel on a sent message', async () => {
+    rig(base({ messages: [{ id: 'a', role: 'owner', text: 'sent already' }] }), undefined, undefined, { cancel: vi.fn() });
+    await screen.findByText('sent already');
+    expect(screen.queryByRole('button', { name: 'Cancel message' })).toBeNull();
+  });
+});
+
+// @req FR:reactor/chat/composer.dupe
+describe('the composer does not send a message twice', () => {
+  // @req FR:reactor/chat/composer.dupe.clear
+  it('clears the box at once while the host is slow, so Enter again sends nothing, says Already sent for an ignored send, and restores the text on a failure', async () => {
+    const user = userEvent.setup();
+    let fail: (e: Error) => void = () => undefined;
+    const send = vi.fn(() => new Promise<void>((_ok, no) => { fail = no; }));
+    rig(base(), undefined, undefined, { send });
+    const box = await boxOf();
+    await user.type(box, 'tldr{Enter}');
+    expect(box).toHaveValue('');
+    await user.type(box, 'tldr{Enter}');
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(await screen.findByTestId('send-ignored')).toHaveTextContent('Already sent');
+    await act(async () => { fail(new Error('Host down')); });
+    await waitFor(() => expect(box).toHaveValue('tldr'));
+  });
+  it('ignores the same text inside the window, sends it after, ignores a held Enter, and keeps the text', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const user = userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) });
+      const r = rig(base());
+      const box = await boxOf();
+      await user.type(box, 'tldr{Enter}');
+      await waitFor(() => expect(r.host.send).toHaveBeenCalledTimes(1));
+      await user.type(box, 'tldr{Enter}');
+      expect(r.host.send).toHaveBeenCalledTimes(1);
+      expect(box).toHaveValue('tldr');
+      vi.advanceTimersByTime(2900);
+      await user.keyboard('{Enter}');
+      expect(r.host.send).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(200);
+      await user.keyboard('{Enter}');
+      await waitFor(() => expect(r.host.send).toHaveBeenCalledTimes(2));
+      // a held key repeats
+      await user.type(box, 'other');
+      fireEvent.keyDown(box, { key: 'Enter', repeat: true });
+      expect(r.host.send).toHaveBeenCalledTimes(2);
+    } finally { vi.useRealTimers(); }
+  });
+  it('does not queue a message equal to the last queued one', async () => {
+    const user = userEvent.setup();
+    const r = rig(base({ state: 'turn', queued: ['tldr'] }));
+    await user.type(await boxOf(), 'tldr{Enter}');
+    expect(r.host.send).not.toHaveBeenCalled();
+  });
+});
+
+// @req FR:reactor/chat/head.alias
+describe('the alias of a repo in the chat', () => {
+  it('shows the alias of Reactor for the repo in the header, the switcher, the started-session row and the Tori activity', async () => {
+    const { setRepoNames } = await import('../src/board');
+    setRepoNames({ 'acme/app': 'API' });
+    try {
+      const user = userEvent.setup();
+      rig(base({ spawned: [{ chatId: 'x1', repo: 'acme/app' }] }));
+      expect(await screen.findByRole('heading', { name: 'API 7 agent' })).toBeInTheDocument();
+      expect(await screen.findByText('Started a session in API')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Open chat: API' })).toBeInTheDocument();
+      cleanup();
+      rig(toriView(), TORI, { items: [{ key: 'acme/app#9', repo: 'acme/app', number: 9, presence: 'available', status: 'idle' }], onPick: () => undefined });
+      await user.click(await screen.findByRole('button', { name: 'Switch session' }));
+      expect(await screen.findByText('API #9')).toBeInTheDocument();
+      expect(document.body.textContent).not.toContain('acme/app');
+    } finally { setRepoNames({}); }
+  });
+});
+
+// @req FR:reactor/chat/read.side
+describe('the side of each message block', () => {
+  const rule = (sel: string) => { const m = css.split('\n').filter((l) => l.startsWith(sel + ' {') || l.includes(`${sel} {`)); return m.join('\n'); };
+  it('pins the owner and Reactor to the right and every other block to the left, with one max width', () => {
+    expect(rule(".rx-chatmsg[data-look='me']")).toMatch(/align-self: flex-end/);
+    expect(rule(".rx-chatmsg[data-look='agent']")).toMatch(/align-self: flex-start/);
+    expect(rule(".rx-chatmsg[data-look='automation'][data-from='reactor']")).toMatch(/align-self: flex-end/);
+    expect(css).toMatch(/--rx-blockmax: min\(72%/);
+    for (const sel of [".rx-chatmsg[data-look='me']", ".rx-chatmsg[data-look='agent']"]) expect(rule(sel)).toMatch(/max-width: var\(--rx-blockmax\)/);
+    expect(rule('.rx-think')).toMatch(/align-self: flex-start/);
+    expect(css).not.toMatch(/\.rx-chatlog > \* \{ width: 100%/);
+    expect(css).toMatch(/\.rx-chatmsg pre \{[^}]*overflow-x: auto/);
+  });
+});
+
+// @req FR:reactor/chat/read.steps.group
+describe('a group of tool calls', () => {
+  const steps = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `t${i}`, role: 'tool' as const, text: 'x', tool: { name: i === 2 ? 'SendMessage' : 'Bash', target: i === 2 ? 'worker' : `git fetch -q origin ${i}` }, result: 'ok' }));
+  it('is one collapsed line of counts by kind with no command text, and opens as a card with one row per call', async () => {
+    const user = userEvent.setup();
+    rig(base({ messages: [{ id: 'a', role: 'owner', text: 'go' }, ...steps(3), { id: 'z', role: 'agent', text: 'Done.' }] }));
+    const line = await screen.findByRole('button', { name: /Ran 2 commands, messaged agent once/ });
+    expect(line.textContent).not.toMatch(/git fetch/);
+    await user.click(line);
+    const card = document.querySelector('.rx-stepcard')!;
+    expect(card.querySelectorAll('.rx-step')).toHaveLength(3);
+    await user.click(within(card as HTMLElement).getAllByRole('button')[0]!);
+    expect(card.textContent).toMatch(/\$ git fetch -q origin 0\s*ok/);
+  });
+  it('shows one Running line with the latest tool name while the group runs', async () => {
+    rig(base({ state: 'turn', messages: [{ id: 'a', role: 'owner', text: 'go' }, { id: 't1', role: 'tool', text: 'x', tool: { name: 'Bash', target: 'git status' }, result: 'ok' }, { id: 't2', role: 'tool', text: 'x', tool: { name: 'Grep', target: 'foo' } }] }));
+    const line = await screen.findByRole('button', { name: /Running…/ });
+    expect(line).toHaveTextContent('Grep');
+    expect(line.textContent).not.toMatch(/foo|git status/);
+  });
+});
+
+// @req FR:reactor/chat/who.automation
+describe('a command that Reactor sent', () => {
+  it('is one Reactor line with the command and its arguments, with the skill prompt folded, and an empty message is not drawn', async () => {
+    const user = userEvent.setup();
+    rig(base({ messages: [
+      { id: 'c', role: 'owner', from: 'reactor', text: '/catalyst:pr-sweep 57', command: { name: '/catalyst:pr-sweep', args: '57' }, expansion: 'Base directory for this skill: /x\nDo the sweep.' },
+      { id: 'e', role: 'agent', text: '   ' },
+      { id: 'f', role: 'agent', text: 'Sweeping.' },
+    ] }));
+    const feed = await feedOf();
+    expect(within(feed).getAllByRole('article')).toHaveLength(2);
+    expect(feed).toHaveTextContent('Reactor · /catalyst:pr-sweep 57');
+    expect(within(feed).queryByText(/Do the sweep/)).toBeNull();
+    await user.click(within(feed).getByRole('button', { name: /Show/ }));
+    expect(within(feed).getByText(/Do the sweep/)).toBeInTheDocument();
   });
 });

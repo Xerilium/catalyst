@@ -172,6 +172,8 @@ export function httpHost(): ReactorHost {
       async send(id, input) { await chatCall(`/api/chat/${id}/messages`, input); },
       async reset(id) { await chatCall(`/api/chat/${id}/reset`, {}); },
       async interrupt(id) { await chatCall(`/api/chat/${id}/interrupt`, {}); },
+      async cancel(id, index, text) { await chatCall(`/api/chat/${id}/cancel`, { index, text }); },
+      async answer(id, askId, r) { await chatCall(`/api/chat/${id}/answer`, { askId, ...r }); },
       async settings(id, patch) { return (await chatCall(`/api/chat/${id}/settings`, patch)) as ChatView; },
       async close(id) { await fetch(`/api/chat/${id}`, { method: 'DELETE' }); },
       stream(id, fn) { return listen(`/api/chat/${id}/events`, ['view', 'delta'], (_type, data) => { try { fn(JSON.parse(data) as ChatEvent); } catch { /* a bad line is skipped */ } }); },

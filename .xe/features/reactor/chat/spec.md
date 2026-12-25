@@ -57,6 +57,14 @@ Project Maintainer needs a chat for one PR, a chat to run Reactor, and a link to
 Project Maintainer needs the chat to behave as the Code tab of Claude Desktop so that nothing has to be relearned.
 
 - **FR:parity.send** (P1): Chat MUST take a message at any time, MUST queue it while the agent works, and MUST send it when the turn ends
+  - **FR:queue.cancel** (P1): A queued message that has not been sent MUST show a Cancel message icon button, reachable by keyboard and by Delete on the focused bubble, that removes it from the queue so it never reaches the session, and MUST return its text to the composer when the composer is empty; a sent message MUST NOT be cancellable, and the same holds in every chat that queues in Reactor
+  - **FR:composer.dupe** (P1): The composer MUST ignore a send whose text equals the previous send inside `SEND_AGAIN_MS` (3 seconds), MUST ignore Enter auto-repeat, and MUST NOT queue a message equal to the last one still queued, keeping the text in the box each time, and MUST say `Already sent` briefly at the composer for each send it ignores
+    - **FR:composer.dupe.clear** (P0): The composer MUST clear its box at once when a message is sent, so a slow host never leaves the text there to be sent again, and MUST put the text back when the send fails
+- **FR:ask.question** (P0): When the agent asks the owner a question with the AskUserQuestion tool, Chat MUST show it in the thread as a card with the options of each question, multi-select, and a free-text answer, MUST wait for the owner, and MUST return the real answer to the agent, in the PR chat, the Tori chat, and the chats Reactor started
+  - **FR:ask.decline** (P0): Skip MUST answer the agent with an explicit decline, never a silent no-answer, and a stopped turn MUST end the question the same way
+  - **FR:ask.stop** (P1): Stopping the turn or closing the chat MUST end an open question as declined and remove its card
+  - **FR:ask.hook** (P1): The rule hook MUST NOT refuse or answer the question tool, and the question MUST wait for the owner in any permission mode; no permission rule changes
+  - **FR:ask.external** (P1): A chat of a session that Reactor did not start MUST say in its header bar that it cannot show the questions of that session, never a silent no-answer
 - **FR:parity.stream** (P1): Chat MUST stream the text of the agent, each tool call with its target, and each tool result, in order
 - ~~**FR:parity.permission**~~: [deprecated: NFR:no-prompt] Chat showed a permission prompt inline; it MUST NOT show one
   - ~~**FR:parity.permission.always**~~: [deprecated: NFR:no-prompt] Allow always no longer exists
@@ -144,6 +152,8 @@ Project Maintainer needs a long chat to stay readable.
 - **FR:read.collapse.recent** (P1): A message that just arrived or streams MUST NOT fold.
 - **FR:read.pin** (P0): The feed MUST stay at its true bottom whenever its content changes size, MUST stop following when the owner scrolls up, and MUST return to the bottom when the owner sends.
   - **FR:read.empty** (P2): The text of an empty state and the placeholder MUST wrap in balanced lines under a width cap, never leaving one or two words alone on a line
+  - **FR:read.empty.none** (P1): A message with no visible text and no content MUST NOT be drawn at all
+  - **FR:read.side** (P1): Every block MUST be pinned to its side: the owner and Reactor on the right, every other block, the thinking indicator, and the activity rows on the left, with the same max width (72% of the pane, up to 560px) and left-aligned text inside, and a table or code block MUST scroll inside its block
 - **FR:read.who** (P1): An agent or automation post MUST show its avatar beside a name and time line that sits above the bubble, never inside it, on the first post of a group; posts of one sender within 2 minutes MUST group, the owner's posts MUST sit at the end with the time above, and a hover MUST show the full time.
 - **FR:read.day** (P1): A centered line MUST name the day (`Today`, `Yesterday`, or a weekday with the date) above the first post of each day, before its time.
 - **FR:read.new** (P1): When messages arrive while the owner has scrolled up, the feed MUST show a New divider above the first unread message until the feed returns to the bottom.
@@ -163,6 +173,7 @@ Project Maintainer needs a long chat to stay readable.
   - **FR:read.tables.fold** (P1): Folding a message MUST NOT cut a table, a list, or a code block in half
 - **FR:read.noise** (P2): The feed MUST NOT show the note Claude Code writes when a step is interrupted
 - **FR:read.steps.fold** (P1): Tool steps MUST be collapsed by default into one row such as `Ran 3 commands`, even for one step, and expand to show them
+  - **FR:read.steps.group** (P1): Consecutive tool calls between two messages MUST form one group, whatever the tools, collapsed by default as one muted line of counts by kind in plain words such as `Ran 2 commands, messaged agent 3 times` with a chevron and no command text; it MUST expand to a bordered card with one row for each call that opens to the `$ command` and its output; while the group runs it MUST show one `Running…` line with a spinner and the name of the latest tool only
 - **FR:who.merge** (P2): Claude and Catalyst MUST be one sender named Catalyst, shown with a Catalyst mark of an asterisk in braces, as Reactor is shown with an atom in braces
 
 ### FR:who: Name who wrote each message
@@ -170,7 +181,7 @@ Project Maintainer needs a long chat to stay readable.
 Project Maintainer needs to tell what they typed from what automation sent.
 
 - **FR:who.owner** (P1): Chat MUST name You only for a message the owner typed
-- **FR:who.automation** (P1): Chat MUST name Reactor or Catalyst, with its icon, for a prompt that Reactor or Catalyst sent, found from the message origin, its command and skill markers, or its run kind
+- **FR:who.automation** (P1): Chat MUST name Reactor or Catalyst, with its icon, for a prompt that Reactor or Catalyst sent, found from the message origin, its command and skill markers, or its run kind; a slash command that Reactor sent MUST be one Reactor line on the owner side, such as `Reactor · /catalyst:pr-sweep 57`, with its arguments (the repo alias and number when a PR chat has none), and the skill prompt it expanded to MUST fold under that line rather than show as a message; a command the owner typed in Claude Desktop is the owner's
 - **FR:who.agents** (P2): Chat MUST name the AI that wrote a prompt, with its icon, for Claude, Gemini, Copilot, and Codex, and a generic robot icon for any other agent
 
 ### FR:tori: Talk to Tori, the agent of Reactor
@@ -219,6 +230,7 @@ Project Maintainer needs every state of the chat to look finished.
 - **FR:states.errors** (P1): Chat MUST show an error as a row in the feed where it happened, with one action, and MUST keep the text that failed to send
 - **FR:head.presence** (P1): The header MUST show the agent icon, a clean one-color mark on a solid brand tile, with a presence badge on it, left of the agent name with the PR number, and no separate presence circle; a tip and a label MUST name the state and the step while the agent works
   - **FR:head.name** (P1): The header of a PR chat MUST name its agent `{repo} {number} agent`, as the chip of the toolbar does, and MUST NOT offer the sessions switcher, which only the global Chat panel has
+  - **FR:head.alias** (P1): Chat MUST show a repo by its alias in Reactor, the same short name as the PR list and the agent chip, in the header, the switcher, the started-session rows, and the activity rows
   - **FR:head.tile** (P1): The agent icon MUST be a white mark on a dark gradient tile that keeps its contrast in the light and the dark theme, at the header and post sizes: Reactor deep indigo to teal, Catalyst teal to indigo
 - **FR:kinds.agent** (P1): The chat MUST open with any agent of the owner as its own kind, an agent chat: Page MUST send each message to the agent itself and never through Tori; MUST show the role, the presence, the permission mode (read only), and the latest report; MUST queue a message while the agent works; MUST show a message the agent holds for approval as a notice in the thread; MUST NOT offer a way to change the model, the mode, or the session of the agent; and MUST offer Open in Claude Desktop only when the host can open it
   > - @req FR:reactor/releases/engage.open

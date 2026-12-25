@@ -15,7 +15,7 @@ import { fileIssue, anonymize } from './issue';
 import { TORI_PERSONA } from './persona';
 import { changesPr, decide, denial, refusedText, startedSessions } from './guard';
 import { absorb, fromTranscript, targetOf } from './history';
-import type { ChatPresence, ChatDeps, ChatError, ChatEvent, ChatMessage, ChatView, SdkMessage, SdkOptions, SdkQuery } from './types';
+import type { AskQuestion, ChatPresence, ChatDeps, ChatError, ChatEvent, ChatMessage, ChatView, SdkMessage, SdkOptions, SdkQuery } from './types';
 
 export type ChatResult = { ok: true } | { ok: false; status: number; message: string; next?: ChatError['next'] };
 export interface Attachment { mediaType: string; data: string }
@@ -30,6 +30,8 @@ const COMMANDS_WAIT_MS = 3000;
 
 interface Turn { denied: Map<string, number>; runId: string; abort: AbortController; query?: SdkQuery; stopped: boolean; changed: boolean }
 interface Chat {
+  /** The question of the agent that waits for the owner. */
+  ask?: { id: string; questions: AskQuestion[]; done: (r: { answers: Record<string, string> } | { declined: true }) => void };
   id: string; kind: 'pr' | 'reactor' | 'repo' | 'agent'; key: string; agentId?: string; title?: string; agent?: ChatView['agent']; presence?: ChatPresence; repo: string; prNumber?: number;
   spawned: { chatId: string; repo: string }[];
   sessionId?: string; cwd?: string;
@@ -60,10 +62,24 @@ export interface ChatApi {
   presence(repo: string, prNumber: number): ChatPresence;
   send(chatId: string, input: SendInput): Promise<ChatResult>;
   interrupt(chatId: string): Promise<void>;
+  /** Takes a queued message out of the queue, so the session never gets it. @req FR:reactor/chat/queue.cancel */
+  cancel(chatId: string, index: number, text: string): Promise<ChatResult>;
+  /** The answer of the owner to the question of the agent, or a skip. @req FR:reactor/chat/ask.question */
+  answer(chatId: string, askId: string, r: { answers: Record<string, string> } | { declined: true }): Promise<ChatResult>;
   settings(chatId: string, patch: { model?: string; effort?: string; plan?: boolean }): ChatView | undefined;
   subscribe(chatId: string, fn: (e: ChatEvent) => void): () => void;
   close(chatId: string): Promise<void>;
 }
+
+/** Reads the questions of the AskUserQuestion tool, and drops what has no text. */
+const askQuestions = (input: Record<string, unknown>): AskQuestion[] => {
+  const list = Array.isArray(input.questions) ? (input.questions as Record<string, unknown>[]) : [];
+  return list.flatMap((q) => {
+    if (!q || typeof q.question !== 'string' || !q.question.trim()) return [];
+    const options = (Array.isArray(q.options) ? (q.options as Record<string, unknown>[]) : []).flatMap((o) => typeof o?.label === 'string' && o.label ? [{ label: o.label, ...(typeof o.description === 'string' && o.description ? { description: o.description } : {}) }] : []);
+    return [{ question: q.question, ...(typeof q.header === 'string' && q.header ? { header: q.header } : {}), multiSelect: q.multiSelect === true, options }];
+  });
+};
 
 const sentence = (s: string) => s.replace(/\s+/g, ' ').trim();
 
@@ -92,6 +108,7 @@ export function createChat(d: ChatDeps): ChatApi {
     ...(() => { const x = (d.defaults ?? defaults)(); return { ...(x.model ? { defaultModel: x.model } : {}), ...(x.effort ? { defaultEffort: x.effort } : {}) }; })(), plan: c.plan, commands: [...c.commands], spawned: c.spawned.map((x) => ({ ...x })), canDesktop: c.kind === 'agent' ? !!d.agents?.openDesktop : !!c.sessionId && !!d.desktop,
     ...(c.notice ? { notice: c.notice } : {}), ...(c.error ? { error: c.error } : {}),
     ...(c.agent ? { agent: c.agent } : {}),
+    ...(c.ask ? { ask: { id: c.ask.id, questions: c.ask.questions } } : {}),
   });
   /**
    * Reads the state of an agent: its presence, role, permission mode, latest report, and held message.
@@ -105,7 +122,7 @@ export function createChat(d: ChatDeps): ChatApi {
     if (!st) { c.presence = 'offline'; c.notice = 'This session is gone.'; }
     else {
       c.presence = st.presence;
-      c.agent = { id: c.agentId, ...(st.role ? { role: st.role } : {}), ...(st.mode ? { mode: st.mode } : {}), ...(st.status ? { status: st.status } : {}), ...(st.held ? { held: st.held } : {}) };
+      c.agent = { id: c.agentId, noAsk: true, ...(st.role ? { role: st.role } : {}), ...(st.mode ? { mode: st.mode } : {}), ...(st.status ? { status: st.status } : {}), ...(st.held ? { held: st.held } : {}) };
       while (c.queued.length > st.queued) { const q = c.queued.shift()!; c.messages.push({ id: newId(), role: 'owner', from: 'owner', text: q.text, at: Date.now() }); }
       delete c.notice;
     }
@@ -120,7 +137,7 @@ export function createChat(d: ChatDeps): ChatApi {
 
   const loadHistory = async (c: Chat): Promise<ChatMessage[]> => {
     if (!c.sessionId || !c.cwd) return [];
-    try { return fromTranscript(await d.sdk.transcript(c.sessionId, c.cwd)); } catch { return []; }
+    try { return fromTranscript(await d.sdk.transcript(c.sessionId, c.cwd), { reactor: c.kind === 'pr' || c.kind === 'reactor' }); } catch { return []; }
   };
   /** Reads the transcript again after a run ends on the session. @req FR:reactor/chat/parity.history */
   const reload = async (c: Chat) => {
@@ -199,7 +216,30 @@ export function createChat(d: ChatDeps): ChatApi {
   };
 
   /** Mirrors the hook, for the modes that still ask: it answers at once and never waits. @req NFR:reactor/chat/no-prompt */
-  const canUse: (c: Chat) => SdkOptions['canUseTool'] = (c) => async (tool, input) => {
+  /**
+   * A question of the agent waits for the owner in the chat, and the answer goes back to the agent. A skip is an explicit decline.
+   * @req FR:reactor/chat/ask.question
+   * @req FR:reactor/chat/ask.decline
+   */
+  const askOwner = async (c: Chat, input: Record<string, unknown>, signal: AbortSignal): ReturnType<SdkOptions['canUseTool']> => {
+    // The question already holds its answers, so it passes through.
+    if (input.answers && typeof input.answers === 'object') return { behavior: 'allow', updatedInput: input };
+    const questions = askQuestions(input);
+    const declined = { behavior: 'deny' as const, message: 'The owner chose to skip this question. Do not ask it again; go on with your best judgment or say what you need.' };
+    if (!questions.length) return declined;
+    const r = await new Promise<{ answers: Record<string, string> } | { declined: true }>((ok) => {
+      const done = (x: { answers: Record<string, string> } | { declined: true }) => { signal.removeEventListener('abort', off); if (c.ask?.done === done) { delete c.ask; emit(c); } ok(x); };
+      const off = () => done({ declined: true });
+      c.ask = { id: newId(), questions, done };
+      if (signal.aborted) return off();
+      signal.addEventListener('abort', off, { once: true });
+      emit(c);
+    });
+    return 'answers' in r ? { behavior: 'allow', updatedInput: { ...input, answers: r.answers } } : declined;
+  };
+
+  const canUse: (c: Chat) => SdkOptions['canUseTool'] = (c) => async (tool, input, o) => {
+    if (tool === 'AskUserQuestion') return askOwner(c, input, o.signal);
     const j = judge(c, tool, input);
     return j ? { behavior: 'deny', message: j.message, ...(j.interrupt ? { interrupt: true } : {}) } : { behavior: 'allow', updatedInput: input };
   };
@@ -344,6 +384,7 @@ export function createChat(d: ChatDeps): ChatApi {
     t.stopped = true;
     c.queued = [];
     try { await t.query?.interrupt(); } catch { /* the abort below ends it */ }
+    c.ask?.done({ declined: true });
     t.abort.abort();
     emit(c);
   };
@@ -473,6 +514,19 @@ export function createChat(d: ChatDeps): ChatApi {
       return { ok: true };
     },
     async interrupt(id) { const c = chats.get(id); if (c) await stop(c); },
+    async cancel(id, index, text) {
+      const c = chats.get(id);
+      if (!c || c.kind === 'agent' || c.queued[index]?.text !== text) return { ok: false, status: 409, message: 'That message is no longer queued.' };
+      c.queued.splice(index, 1);
+      emit(c);
+      return { ok: true };
+    },
+    async answer(id, askId, r) {
+      const c = chats.get(id);
+      if (!c?.ask || c.ask.id !== askId) return { ok: false, status: 409, message: 'That question is no longer open.' };
+      c.ask.done(r);
+      return { ok: true };
+    },
     settings(id, patch) {
       const c = chats.get(id);
       if (!c) return undefined;

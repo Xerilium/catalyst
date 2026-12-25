@@ -50,6 +50,14 @@ export function realSdk(load: () => Promise<Sdk> = () => import('@anthropic-ai/c
             hooks: {
               PreToolUse: [{ hooks: [async (input) => {
                 const i = input as { tool_name?: string; tool_input?: unknown };
+                // A question of the agent waits for the owner here, so a mode that skips canUseTool still shows it. @req FR:reactor/chat/ask.hook
+                if (i.tool_name === 'AskUserQuestion') {
+                  const input = (i.tool_input && typeof i.tool_input === 'object' ? i.tool_input : {}) as Record<string, unknown>;
+                  const r = await o.canUseTool('AskUserQuestion', input, { signal: o.abort.signal });
+                  return r.behavior === 'allow'
+                    ? { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow', ...(r.updatedInput ? { updatedInput: r.updatedInput } : {}) } }
+                    : { decision: 'block', reason: r.message, hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: r.message } };
+                }
                 const why = await o.preToolUse(String(i.tool_name ?? ''), (i.tool_input && typeof i.tool_input === 'object' ? i.tool_input : {}) as Record<string, unknown>);
                 return why ? { decision: 'block', reason: why, hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: why } } : {};
               }] }],

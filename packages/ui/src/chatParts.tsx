@@ -9,6 +9,7 @@ import { ArrowDown12Regular, Button, ChevronRight16Regular } from './genesis';
 import type { ChatMessage, ChatPresence, ChatSender } from './chat';
 import { MARKS, senderName } from './senders';
 import { S, t } from './strings';
+import { repoName } from './board';
 
 /** The avatar tile of an agent: a squircle with its mark. Tori has the Reactor logo on the brand gradient. */
 import { ToriIcon } from './chatBits';
@@ -34,9 +35,9 @@ export function commandOf(text: string): string | undefined {
 }
 
 const svg = (d: ReactNode) => <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden focusable="false">{d}</svg>;
-export type StepKind = 'read' | 'edit' | 'bash' | 'search' | 'web' | 'other';
-const KIND: Record<string, StepKind> = { Read: 'read', NotebookRead: 'read', Glob: 'search', Grep: 'search', LS: 'search', Edit: 'edit', MultiEdit: 'edit', Write: 'edit', NotebookEdit: 'edit', Bash: 'bash', WebFetch: 'web', WebSearch: 'web' };
-const VERB: Record<StepKind, string> = { read: 'Read', edit: 'Edited', bash: 'Ran', search: 'Searched', web: 'Fetched', other: 'Used' };
+export type StepKind = 'read' | 'edit' | 'bash' | 'search' | 'web' | 'agent' | 'other';
+const KIND: Record<string, StepKind> = { Read: 'read', NotebookRead: 'read', Glob: 'search', Grep: 'search', LS: 'search', Edit: 'edit', MultiEdit: 'edit', Write: 'edit', NotebookEdit: 'edit', Bash: 'bash', WebFetch: 'web', WebSearch: 'web', SendMessage: 'agent' };
+const VERB: Record<StepKind, string> = { read: 'Read', edit: 'Edited', bash: 'Ran', search: 'Searched', web: 'Fetched', agent: 'Messaged agent', other: 'Used' };
 export const kindOf = (m: ChatMessage): StepKind => KIND[m.tool?.name ?? ''] ?? 'other';
 /** The verb of a step; a tool named Read says Read, and an unknown tool says its own name. */
 export const verbOf = (m: ChatMessage): string => (m.tool && !KIND[m.tool.name] ? m.tool.name : VERB[kindOf(m)]);
@@ -46,8 +47,32 @@ export const ICONS: Record<StepKind, ReactNode> = {
   bash: svg(<><rect x="1.8" y="2.8" width="12.4" height="10.4" rx="2" /><path d="M4.8 6.4l2 1.6-2 1.6M8.6 9.8h2.4" /></>),
   search: svg(<><circle cx="7" cy="7" r="4.2" /><path d="M10.2 10.2L14 14" /></>),
   web: svg(<><circle cx="8" cy="8" r="6.2" /><path d="M1.8 8h12.4M8 1.8c2 2 2 10.4 0 12.4M8 1.8c-2 2-2 10.4 0 12.4" /></>),
+  agent: svg(<path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z" />),
   other: svg(<path d="M10.5 2a3.2 3.2 0 0 0-3 4.4L2.6 11.3a1.4 1.4 0 0 0 2 2l4.9-4.9A3.2 3.2 0 0 0 14 5.5l-2 2-2-.6-.6-2z" />),
 };
+
+/**
+ * The one collapsed line of a group of tool calls, by kind in plain words, such as `Ran 2 commands, messaged agent 3 times`. It never shows a command.
+ * @req FR:reactor/chat/read.steps.group
+ */
+export function groupLabel(ms: ChatMessage[]): string {
+  const n = new Map<StepKind, number>();
+  for (const m of ms) n.set(kindOf(m), (n.get(kindOf(m)) ?? 0) + 1);
+  const part = (k: StepKind, c: number): string => {
+    const one = c === 1;
+    switch (k) {
+      case 'bash': return `ran ${c} ${one ? 'command' : 'commands'}`;
+      case 'read': return `read ${c} ${one ? 'file' : 'files'}`;
+      case 'edit': return `edited ${c} ${one ? 'file' : 'files'}`;
+      case 'search': return `searched ${one ? 'once' : `${c} times`}`;
+      case 'web': return `fetched ${c} ${one ? 'page' : 'pages'}`;
+      case 'agent': return `messaged agent ${one ? 'once' : `${c} times`}`;
+      default: return `used ${c} ${one ? 'tool' : 'tools'}`;
+    }
+  };
+  const text = [...n].map(([k, c]) => part(k, c)).join(', ');
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
 
 /** The words of the live step, such as `Reading FocusView.tsx`; Thinking when no step runs. */
 export function stepLabel(m: ChatMessage | undefined): string {
@@ -83,6 +108,9 @@ export function ToolRow({ icon, verb, target, failed, running, expandable, expan
  * The Jump to latest control of every chat: it shows only when the feed is scrolled away from its bottom, solid, at the end of the line.
  * @req FR:reactor/chat/read.jump
  */
+/** A key that names a repo, with the alias of Reactor for the repo, such as `acme/app#7` as `app#7`. @req FR:reactor/chat/head.alias */
+export const refName = (key: string): string => key.replace(/^([^#]*)/, (r) => repoName(r));
+
 export function JumpToLatest({ show, onClick }: { show: boolean; onClick: () => void }) {
   if (!show) return null;
   return <Button size="small" appearance="outline" className="rx-chatjump" icon={<ArrowDown12Regular />} onClick={onClick} data-testid="jump-latest">{S.chatJump}</Button>;

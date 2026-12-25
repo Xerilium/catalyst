@@ -20,6 +20,10 @@ export interface ChatMessage {
   /** The writer of an owner-side message; the owner when absent. */
   from?: ChatSender;
   text: string;
+  /** A slash command that started this line: its name and the text of its arguments. @req FR:reactor/chat/who.automation */
+  command?: { name: string; args: string };
+  /** The skill prompt the command expanded to; it folds into the command line. */
+  expansion?: string;
   /** A tool step: the tool and its target. */
   tool?: { name: string; target?: string; id?: string };
   /** The result of a tool step, kept short. */
@@ -35,6 +39,9 @@ export interface ChatMessage {
 export interface ChatError { text: string; next: ChatNext }
 
 /** @req FR:reactor/chat/$chat-view */
+export interface AskQuestion { question: string; header?: string; multiSelect: boolean; options: { label: string; description?: string }[] }
+export interface AskView { id: string; questions: AskQuestion[] }
+
 export interface ChatView {
   chatId: string;
   /** `pr` for one PR, `reactor` for the Reactor chat, `repo` for a session a chat started. */
@@ -54,7 +61,9 @@ export interface ChatView {
   /** The sessions this chat started. @req FR:reactor/chat/kinds.spawn.link */
   spawned: { chatId: string; repo: string }[];
   /** An agent chat: the role, the permission mode, the latest report, and a message the agent holds for approval. @req FR:reactor/releases/engage.status */
-  agent?: { id: string; role?: string; mode?: string; status?: string; held?: { text: string } };
+  agent?: { id: string; role?: string; mode?: string; status?: string; held?: { text: string }; /** A session Reactor did not start: its questions cannot show here. @req FR:reactor/chat/ask.external */ noAsk?: boolean };
+  /** A question of the agent that waits for the owner. @req FR:reactor/chat/ask.question */
+  ask?: AskView;
   /** True when the session can open in Claude Desktop. */
   canDesktop: boolean;
   presence: ChatPresence;
