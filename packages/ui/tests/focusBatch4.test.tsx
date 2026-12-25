@@ -77,3 +77,31 @@ describe('a review that never comes', () => {
     expect(within(screen.getByTestId('focus-card')).queryByRole('status')).toBeNull();
   });
 });
+
+describe('labels and command icons', () => {
+  const labeled = { labels: [{ name: ':bug: Bug', color: 'd73a4a' }, { name: 'plain' }] };
+  // @req FR:reactor/board-page/row.labels
+  it('shows a label as a pill in its own GitHub color, with the emoji kept', async () => {
+    await go([appr(1, labeled)]);
+    const pill = within(screen.getByTestId('focus-card')).getAllByTestId('label')[0]!;
+    expect(pill).toHaveTextContent(':bug: Bug');
+    expect(pill.getAttribute('style')).toMatch(/#d73a4a/i);
+  });
+  // @req FR:reactor/board-page/row.labels
+  it('shows the labels in the row and in its details, from one shared component', async () => {
+    const user = userEvent.setup();
+    await show(rig([appr(1, { ...labeled, why: 'Needs a look.', context: 'Some context.' })], { open: { approval: true } } as never));
+    expect(screen.getAllByTestId('label').length).toBeGreaterThan(0);
+    await user.click(screen.getByText('Subject 1'));
+    expect(screen.getAllByTestId('label').length).toBeGreaterThan(2);
+  });
+  // @req FR:reactor/focus/view.commands.icon
+  it('gives every command of the bar an icon, on the board and in Focus', async () => {
+    const user = userEvent.setup();
+    await show(rig([appr(1), appr(2)], { open: { approval: true } } as never));
+    const bad = () => [...screen.getByRole('toolbar').querySelectorAll('button')].filter((b) => !b.querySelector('svg') && !b.closest('[hidden]')).map((b) => b.textContent || b.getAttribute('aria-label'));
+    expect(bad()).toEqual([]);
+    await user.keyboard('f');
+    expect(bad()).toEqual([]);
+  });
+});

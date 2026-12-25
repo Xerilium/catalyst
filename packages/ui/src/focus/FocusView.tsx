@@ -3,6 +3,7 @@
  * @req FR:reactor/focus/enter.@page
  */
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Labels } from '../Label';
 import type { ActionKind, FocusOutcome, FocusSaved, FocusScope, QueueRow } from '@xerilium/catalyst-queue/schema';
 import { focusKey, focusQueue, waitsOnOwner, type FocusCommand, type FocusMode, type FocusSnapshot } from '@xerilium/catalyst-queue/focus';
 import { Button, Spinner, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, ChevronRight16Regular, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, MoreHorizontal16Regular } from '../genesis';
@@ -470,7 +471,7 @@ export function FocusView({ rows, now, scope, item, open, act, onShow, onExit, o
         <article className="rx-fo-card" aria-label={plain(row.detail?.subject ?? row.title)} data-testid="focus-card" data-pr={key}>
           <div className="rx-fo-refline">
             <a className="rx-fo-ref" data-testid="focus-ref" href={row.url} onClick={(e) => { e.preventDefault(); open(row.url, { external: true }); }}>{repoName(row.repo)} {row.number}</a>
-            {(extra.labels ?? []).map((l) => <span key={l.name} className="rx-fo-lbl" data-testid="focus-label" {...(l.color ? { style: { '--rx-lbl': `#${l.color.replace('#', '')}` } as React.CSSProperties } : {})}>{plain(l.name)}</span>)}
+            <Labels labels={extra.labels} />
             {row.detail?.milestone && <span className="rx-fo-ms" data-testid="focus-milestone"><SignpostIcon />{plain(row.detail.milestone.name)}</span>}
           </div>
           <h2 className="rx-fo-title" data-testid="focus-title">{plain(row.detail?.subject ?? row.title)}</h2>

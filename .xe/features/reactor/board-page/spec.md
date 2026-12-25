@@ -781,6 +781,7 @@ Project Maintainer needs the page to look like every Genesis app so that it foll
 - **FR:look.titlebar.height** (P2): Top bar MUST be 52px tall on macOS and 48px tall on Windows, and a drag region whose controls are not
 - **FR:look.titlebar.collapsed** (P1): On macOS in a window that is not full screen, with the nav collapsed, the nav toggle MUST start 80px from the left edge, after the traffic lights, centered in the bar; the expanded nav, full screen, Windows, and the web keep their positions.
 - **FR:look.titlebar.windows** (P2): Top bar MUST end clear of the Windows window controls, and show no second title strip, with the traffic lights centered in it
+- **FR:row.labels** (P2): Page MUST show each label of a PR as a GitHub pill in its own color, in the row and in its details
 - **FR:row.ack** (P2): A row whose detail has an `ack` MUST show its text and age as a quiet line under the row, for any PR.
   - **FR:row.ack.dismiss** (P2): The ack line MUST offer a dismiss button that asks the host to drop the ack and hides the line at once.
 - **FR:look.header.panels** (P1): Page MUST draw the nav, the PR list, and the browser as full-height panels, each with its own header, and no band across the window.

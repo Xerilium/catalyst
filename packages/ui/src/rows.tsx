@@ -2,6 +2,7 @@
  * The board rows: one line per PR, its extras, its action, its comment, and its details.
  */
 import { createContext, useRef, type KeyboardEvent, useContext, useEffect, useState, type MouseEvent, type ReactNode } from 'react';
+import { Labels } from './Label';
 import { ACTION_ICON, ACTION_KINDS, FLAG_KINDS, LABEL_ACTION_KINDS, isNeedsMe, type ActionKind, type LabelActionKind, type FlagKind, type GroupId, type ParentId, type QueueRow, type RowDetail } from '@xerilium/catalyst-queue/schema';
 import { Play16Regular, ErrorCircle16Filled, MenuItemRadio, Rocket16Filled, Rocket16Regular, Star16Filled, Beaker16Regular, Bot16Regular, Broom16Regular, Checkmark16Regular, Comment16Regular, CommentEdit16Regular, DataUsage16Regular, Dismiss16Regular, Eye16Regular, Flag16Regular, Flash16Regular, Hourglass16Regular, Open16Regular, Person16Regular, Settings16Regular, Prohibited16Regular, Star16Regular, ThumbLike16Regular, ThumbDislike16Regular, Pin16Regular, Pin16Filled, CheckmarkCircle16Regular, Wand16Regular, ArrowClockwise16Regular, ErrorCircle16Regular, Button, ChevronRight16Regular, ClockAlarm16Regular, ArrowSyncDismiss16Regular, InfoBalloon, InfoLabel, Link, Spinner, MoreHorizontal16Regular, MoreHorizontal24Regular, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, Textarea, Chat16Regular, PersonAdd16Regular, PersonArrowRight16Regular, ArrowUndo16Regular } from './genesis';
 import type { OpenOptions } from './pane';
@@ -167,6 +168,7 @@ function Extras({ row, group, now, open, saved }: { row: QueueRow; group: GroupI
       {group === 'decision' && d.question && (d.question.state === 'open' || d.question.state === 'stale') && interview
         ? <Button size="small" appearance="subtle" className="rx-answer" onClick={(e) => { e.stopPropagation(); interview.start([`${row.repo}#${row.number}`]); }}>{d.question.questions.length > 1 ? t('ivAnswerN', { n: d.question.questions.length }) : S.ivTitle}</Button>
         : group === 'decision' && d.ask && <Tag className="rx-ask" title={d.ask}>{d.tag || d.ask.split(/\s+/).slice(0, 3).join(' ')}</Tag>}
+      <Labels labels={d.labels} max={3} />
       {action && <Tag title={actionText(action.kind)}>{ACTION_ICON[action.kind] ?? '⚡'} {age(now, action.at)}</Tag>}
       {comment && !action && <Tag title={comment.text}>💬 {age(now, comment.at)}</Tag>}
       {saved.error && <Tag className="rx-ask" title={saved.error}>{S.dFailed}</Tag>}
@@ -247,6 +249,7 @@ export function Details({ row, group, now, saved, open }: { row: QueueRow; group
       {saved.comment && <Kv label={S.dComment}><span className="rx-pre">{saved.comment.text}</span></Kv>}
       {/* A question of the AI replaces the context, problem, and proposal fields. @req FR:reactor/decisions/panel.where.row */}
       {d.question && <DecisionPanel set={d.question} open={open} prKey={`${row.repo}#${row.number}`} idPrefix={`dq-${detailId(row)}`} />}
+      {!!d.labels?.length && <Kv label={S.labels}><Labels labels={d.labels} /></Kv>}
       {!d.question && d.context && <Kv label={S.dContext}><Text value={d.context} open={open} /></Kv>}
       {/* @req FR:reactor/followups/list.details */}
       {fus.length > 0 && <Kv label={S.fuField}><FollowupsField items={fus} open={open} /></Kv>}

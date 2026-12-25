@@ -1,0 +1,6 @@
+/* A GitHub label: a pill in the color of the label, set inline. @req FR:reactor/board-page/row.labels */
+.rx-lbls { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
+.rx-lbls > [role=listitem] { display: inline-flex; min-width: 0; }
+.rx-lbl { display: inline-flex; align-items: center; height: 18px; padding: 0 8px; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; line-height: 16px; font-weight: 500; border: 1px solid var(--gen-color-surface-stroke); border-radius: 999px; background: var(--gen-color-surface-raised); color: var(--gen-color-text-secondary); }
+/* The text is black or white by the lightness of the label color, as on GitHub. */
+.rx-lbl[data-colored] { border-color: transparent; background: var(--rx-lbl); color: oklch(from var(--rx-lbl) round(calc(1.6 - l)) 0 0); }

@@ -121,7 +121,7 @@ describe('the card layout', () => {
     const ref = screen.getByTestId('focus-ref');
     expect(ref).toHaveTextContent('app 1');
     const line = ref.parentElement!;
-    expect(within(line).getByTestId('focus-label')).toHaveTextContent('bug');
+    expect(within(line).getByTestId('label')).toHaveTextContent('bug');
     expect(within(line).getByTestId('focus-milestone')).toHaveTextContent('v2');
     expect(line.compareDocumentPosition(screen.getByTestId('focus-title')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByTestId('focus-title').tagName).toBe('H2');

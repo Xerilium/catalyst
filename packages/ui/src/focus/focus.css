@@ -13,7 +13,6 @@
 .rx-fo-card { display: flex; flex-direction: column; min-width: 0; }
 /* One column, one left edge: the crumb, title, status, question, actions, and disclosures all start at the same x. @req FR:reactor/focus/layout.edge */
 .rx-fo-refline { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-height: 20px; margin-block-end: 12px; color: var(--gen-color-text-secondary); font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: .01em; font-variant-numeric: tabular-nums; min-width: 0; }
-.rx-fo-lbl { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; line-height: 16px; border: 1px solid color-mix(in srgb, var(--rx-lbl, var(--gen-color-text-secondary)) 35%, transparent); border-radius: 999px; background: color-mix(in srgb, var(--rx-lbl, var(--gen-color-text-secondary)) 10%, transparent); color: var(--gen-color-text-secondary); }
 .rx-fo-ms { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
 .rx-fo-title { margin: 0 0 12px; font-size: 30px; line-height: 36px; font-weight: 650; letter-spacing: -.02em; text-wrap: balance; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; color: var(--gen-color-text-primary); }
 @media (max-width: 480px) { .rx-fo-title { font-size: 24px; line-height: 30px; } }
