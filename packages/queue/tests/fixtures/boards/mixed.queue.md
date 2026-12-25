@@ -10,5 +10,5 @@
 | 8 | [5](https://github.com/acme/app/pull/5) Unreviewed work | Turn on Autopilot | No open threads. | 1 |
 | 9 | [6](https://github.com/acme/app/pull/6) Waits on a teammate | Turn on Autopilot | AI review clean. No open threads. | 1 |
 | 10 | [7](https://github.com/acme/app/pull/7) Needs a call | Turn on Autopilot | AI review clean. No open threads. | 1 |
-| 11 | [8](https://github.com/acme/app/pull/8) Draft with broken CI | Turn on Autopilot | AI review clean. No open threads. | 1 |
+| 11 | [8](https://github.com/acme/app/pull/8) Draft with broken CI | Turn on Autopilot | Failing check: ci. | 1 |
 

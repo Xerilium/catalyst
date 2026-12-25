@@ -226,3 +226,15 @@ describe('the generic reason', () => {
     expect(row.reason).not.toBe('Your decision is due.');
   });
 });
+
+describe('an Autopilot PR that no thread blocks', () => {
+  // @req FR:reactor/queue/rows.autopilot.blockers
+  it('names a merge conflict or a failing check instead of calling the PR clean', () => {
+    const conflict = buildQueue([pr({ mergeable: 'CONFLICTING' } as never)], ctx()).rows[0]!;
+    expect(conflict.action).toBe('autopilot');
+    expect(conflict.reason).toBe('Merge conflict with the base branch.');
+    const failing = buildQueue([pr({ checks: [{ name: 'Test', state: 'fail' }] } as never)], ctx()).rows[0]!;
+    expect(failing.reason).toBe('Failing check: Test.');
+    expect(failing.reason).not.toMatch(/AI review clean/);
+  });
+});

@@ -8,6 +8,13 @@ import { approvedByMe, autopilotIn, ciOf, compareRank, isAgentText, isAutopilot,
 import { reasonOf } from './strings';
 import { repoExcluded } from './exclude';
 
+/** The words of a blocker that is no thread: a merge conflict, or the failing checks. */
+const otherBlock = (d: { blockers?: { conflict?: boolean; checks?: { name: string; state: string }[] } }): string | undefined => {
+  if (d.blockers?.conflict) return 'Merge conflict with the base branch.';
+  const f = d.blockers?.checks?.filter((c) => c.state === 'fail') ?? [];
+  return f.length ? `Failing check${f.length === 1 ? '' : 's'}: ${f.slice(0, 2).map((c) => c.name).join(', ')}.` : undefined;
+};
+
 /**
  * An agent reviewed the current head: a prefixed review on the head commit, or a report record for the head.
  * @req FR:reactor/queue/mine.reviewed
@@ -87,7 +94,7 @@ export function buildQueue(facts: QueueFacts[], ctx: RuleCtx, saved: SavedAction
     const lines = specLinesOf(pr);
     // The owner's own review of another person's PR with no approval: the reason says so, with the state and the last note. @req FR:reactor/queue/rows.reviewed
     const reviewed = !mine && (group === 'changes' || group === 'waiting') && !approvedByMe(pr, ctx.user) ? reviewedOf(pr, ctx.user) : undefined;
-    const base = reviewed ? `You reviewed it: ${reviewed.threads ? `${reviewed.threads} open thread${reviewed.threads === 1 ? '' : 's'}` : reviewed.state}, no approval.` : reasonOf(action, rawAskOf(pr, ctx, group) ?? d.blocker ?? d.why ?? st.blocker, { ci: ciOf(pr.checks), unresolved: openThreadsOf(pr, ctx.user).length, reviewComments: pr.pendingReview?.comments.length ?? 0, reviewed: reviewedAtHead(pr, ctx) });
+    const base = reviewed ? `You reviewed it: ${reviewed.threads ? `${reviewed.threads} open thread${reviewed.threads === 1 ? '' : 's'}` : reviewed.state}, no approval.` : reasonOf(action, rawAskOf(pr, ctx, group) ?? d.blocker ?? d.why ?? st.blocker, { ci: ciOf(pr.checks), unresolved: openThreadsOf(pr, ctx.user).length, reviewComments: pr.pendingReview?.comments.length ?? 0, reviewed: reviewedAtHead(pr, ctx), ...(otherBlock(d) ? { other: otherBlock(d)! } : {}) });
     // Another person's PR in a waiting group names who it waits on, never a decision of the owner. @req FR:reactor/queue/rows.waiting.reason
     // An escalated review says what holds the PR, from the facts of the board. @req FR:reactor/queue/rows.escalated.reason
     const bl = d.blockers;

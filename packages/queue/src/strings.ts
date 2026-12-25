@@ -24,10 +24,10 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
  * @req FR:reactor/queue/list.reason
  * @req FR:reactor/queue/list.reason.words
  */
-export function reasonOf(action: Action, blocker: string, ctx: { ci: string; unresolved: number; reviewComments: number; /** False when no AI review covers the head: the reason never calls the PR reviewed. */ reviewed?: boolean }): string {
+export function reasonOf(action: Action, blocker: string, ctx: { ci: string; unresolved: number; reviewComments: number; /** False when no AI review covers the head: the reason never calls the PR reviewed. */ reviewed?: boolean; /** What else blocks an Autopilot PR when no thread does: a failing check or a merge conflict. @req FR:reactor/queue/rows.autopilot.blockers */ other?: string }): string {
   switch (action) {
     // The reason reads the open threads, never claims a PR clean while some block it. @req FR:reactor/queue/rows.blockers.answered
-    case 'autopilot': return ctx.unresolved ? `${ctx.unresolved} open thread${ctx.unresolved === 1 ? '' : 's'} block the merge.` : ctx.reviewed === false ? 'No open threads.' : 'AI review clean. No open threads.';
+    case 'autopilot': if (!ctx.unresolved && ctx.other) return ctx.other; return ctx.unresolved ? `${ctx.unresolved} open thread${ctx.unresolved === 1 ? '' : 's'} block the merge.` : ctx.reviewed === false ? 'No open threads.' : 'AI review clean. No open threads.';
     case 'approve': return ctx.ci === 'passing' ? 'AI review clean. CI passing.' : 'AI review clean. No CI.';
     case 'publish': return `Draft review has ${ctx.reviewComments} comment${ctx.reviewComments === 1 ? '' : 's'}.`;
     case 'signoff': return cap(words(plainWords(blocker.replace(/^Sign-off:\s*/i, '')) || 'Sign-off thread waits on you.', 9));
