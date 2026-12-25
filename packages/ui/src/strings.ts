@@ -730,6 +730,7 @@ export const EN = {
   chatEditing: 'Editing {{x}}',
   chatRunningStep: 'Running {{x}}',
   chatSearching: 'Searching {{x}}',
+  chatAgentOpenTip: 'Click to open the chat.',
   chatWorkingStep: 'Working on {{x}}',
   chatPresWorkingStep: 'Working · {{step}}',
   chatPresOfflineNo: 'Offline · no session yet',

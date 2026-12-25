@@ -189,8 +189,8 @@
 .rx-agentchip { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: var(--gen-space-s); min-height: 32px; padding: 2px var(--gen-space-s) 2px 2px; border-radius: var(--gen-radius-m); cursor: default; }
 .rx-agentchip:hover { background: var(--gen-color-surface-2); }
 .rx-agentchip:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: 1px; }
-.rx-agtxt { display: grid; line-height: 1.2; text-align: start; }
-.rx-agtxt b { font-weight: var(--gen-type-weight-semibold, 600); }
+.rx-agentchip .fui-Persona { overflow: visible; }
+.rx-agcard .fui-Card { min-width: 180px; }
 
 /* Tori has a panel of her own, beside the nav, below the top bar; the pane never covers it. @req FR:reactor/chat/tori.panel */
 .rx-tori { position: fixed; inset-block: var(--rx-tori-top, var(--rx-hh)) 0; inset-inline-start: var(--rx-rail-w, 0px); z-index: 5; width: min(440px, 92vw); display: flex; flex-direction: column; background: var(--gen-color-surface-1); border-inline-end: 1px solid var(--gen-color-surface-stroke); box-shadow: var(--gen-elevation-shadow16); -webkit-app-region: no-drag; }

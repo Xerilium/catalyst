@@ -26,23 +26,28 @@ describe('agent presence', () => {
     const presence = vi.fn(async () => 'working' as const);
     const host = { presence } as unknown as ChatHost;
     const { rerender } = render(<AgentTalk host={host} repo="acme/app" prNumber={7} onOpen={on} />);
-    const chip = await screen.findByRole('button', { name: /^Catalyst, Working/ });
+    const chip = await screen.findByRole('button', { name: /^app 7 agent, Working/ });
     expect(presence).toHaveBeenCalledWith('acme/app', 7);
-    expect(chip.querySelector('[data-testid=avatar-badge]')).toHaveAttribute('data-presence', 'working');
-    expect(chip).toHaveTextContent('Catalyst');
+        // A Fluent Persona with its presence badge, named like the chat header.
+    expect(chip.querySelector('.fui-Persona')).not.toBeNull();
+    expect(chip.querySelector('.fui-PresenceBadge')).not.toBeNull();
+    expect(chip).toHaveTextContent('app 7 agent');
     expect(chip).toHaveTextContent('Working…');
     expect(screen.queryByText('Open chat')).toBeNull();
+    // A card with the details opens on hover.
+    await user.hover(chip);
+    expect(await screen.findByRole('dialog', { name: 'app 7 agent' })).toHaveTextContent('Working…');
     await user.click(chip);
     expect(on).toHaveBeenCalledTimes(1);
     presence.mockResolvedValue('offline' as never);
     rerender(<AgentTalk host={{ presence } as unknown as ChatHost} repo="acme/app" prNumber={8} onOpen={on} />);
-    await waitFor(() => expect(screen.getByRole('button', { name: /^Catalyst, Offline/ })).toHaveTextContent('Offline'));
+    await waitFor(() => expect(screen.getByRole('button', { name: /^app 8 agent, Offline/ })).toHaveTextContent('Offline'));
   });
   // @req FR:reactor/chat/presence.show
   it('says Waiting for you when the agent of the PR waits for input', async () => {
     const host = { presence: vi.fn(async () => 'available' as const), agents: { list: vi.fn(async () => [{ id: 'a', title: 'x', folder: 'f', role: 'lead', scopes: [], prNumber: 7, needsInput: true }, { id: 'b', title: 'y', folder: 'f', scopes: [], prNumber: 8 }]) } } as unknown as ChatHost;
     render(<AgentTalk host={host} repo="acme/app" prNumber={7} onOpen={() => undefined} />);
-    const chip = await screen.findByRole('button', { name: /^Catalyst, Waiting for you/ });
+    const chip = await screen.findByRole('button', { name: /^app 7 agent, Waiting for you/ });
     expect(chip).toHaveTextContent('Waiting for you');
     expect(chip.dataset.state).toBe('waiting');
   });

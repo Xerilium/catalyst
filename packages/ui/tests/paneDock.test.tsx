@@ -465,8 +465,8 @@ describe('the Chat tab', () => {
       return p.wrap(<div>board</div>);
     }
     render(<P />);
-    const chip = await screen.findByRole('button', { name: /^Catalyst, Available/ });
-    expect(within(screen.getByRole('toolbar', { name: 'PR pane' })).getByRole('button', { name: /^Catalyst, Available/ })).toBe(chip);
+    const chip = await screen.findByRole('button', { name: /^app 1 agent, Available/ });
+    expect(within(screen.getByRole('toolbar', { name: 'PR pane' })).getByRole('button', { name: /^app 1 agent, Available/ })).toBe(chip);
     expect(screen.queryByText('Open chat')).toBeNull();
     await user.click(chip);
     expect(await screen.findByRole('region', { name: 'Chat of acme/app#1' })).toBeInTheDocument();

@@ -6,8 +6,9 @@ import { useEffect, useState } from 'react';
 import type { ChatHost, ChatPresence } from './chat';
 import { S, t } from './strings';
 import { PresenceIcon } from './chatBits';
-import { Avatar } from './chatParts';
-import { senderName } from './senders';
+import { Card, CardHeader, Persona, Popover, PopoverSurface, PopoverTrigger } from './genesis';
+import { ReactorMark } from './mark';
+import { repoName } from './board';
 
 const WORDS: Record<ChatPresence, 'chatPresWorking' | 'chatPresAvailable' | 'chatPresOffline'> = { working: 'chatPresWorking', available: 'chatPresAvailable', offline: 'chatPresOffline' };
 
@@ -45,19 +46,29 @@ export function usePresenceOf(host: ChatHost | undefined, repo: string, prNumber
   return { state, waiting };
 }
 
+/** The Fluent presence status of a chip state. */
+const BADGE: Record<ChatPresence | 'waiting', 'busy' | 'available' | 'offline' | 'away'> = { working: 'busy', available: 'available', offline: 'offline', waiting: 'away' };
+
 /**
- * The agent of a PR as a coworker, the way Teams and Slack show a person: an avatar with a presence badge, a name, and a status line. The whole chip opens the chat.
+ * The agent of a PR as a coworker, the way Teams and Slack show a person: a Fluent Persona with its presence badge, a name, and a status line. The name is the one of the chat header.
+ * A card with the details opens on hover. The whole chip opens the chat. Every place that shows the agent of a PR uses this one chip.
  * @req FR:reactor/chat/presence.show
  * @req FR:reactor/chat/presence.show.offline
  */
-export function AgentChip({ state, waiting, onOpen }: { state: ChatPresence; /** The agent waits for the owner. */ waiting?: boolean; onOpen: () => void }) {
-  const name = senderName('catalyst');
+export function AgentChip({ name, state, waiting, onOpen }: { name: string; state: ChatPresence; /** The agent waits for the owner. */ waiting?: boolean; onOpen: () => void }) {
   const status = waiting ? S.chatPresWaiting : state === 'working' ? S.chatPresStatusWorking : S[WORDS[state]];
+  const shown = waiting ? 'waiting' : state;
   return (
-    <button type="button" className="rx-agentchip" data-state={waiting ? 'waiting' : state} aria-label={t('chatAgentChip', { name, state: waiting ? S.chatPresWaiting : S[WORDS[state]] })} onClick={onOpen}>
-      <Avatar from="catalyst" size={28} presence={state} />
-      <span className="rx-agtxt"><b>{name}</b><span className="rx-m">{status}</span></span>
-    </button>
+    <Popover openOnHover openOnContext={false} mouseLeaveDelay={150} positioning="below-end" withArrow>
+      <PopoverTrigger disableButtonEnhancement>
+        <button type="button" className="rx-agentchip" data-state={shown} aria-label={t('chatAgentChip', { name, state: status })} onClick={onOpen}>
+          <Persona name={name} secondaryText={status} presence={{ status: BADGE[shown] }} avatar={{ icon: <ReactorMark mono />, color: 'brand' }} size="small" />
+        </button>
+      </PopoverTrigger>
+      <PopoverSurface role="dialog" aria-label={name} className="rx-agcard">
+        <Card appearance="subtle"><CardHeader header={<b>{name}</b>} description={status} /><span className="rx-m">{S.chatAgentOpenTip}</span></Card>
+      </PopoverSurface>
+    </Popover>
   );
 }
 
@@ -65,5 +76,5 @@ export function AgentChip({ state, waiting, onOpen }: { state: ChatPresence; /**
 export function AgentTalk({ host, repo, prNumber, onOpen }: { host?: ChatHost; repo: string; prNumber: number; onOpen: () => void }) {
   const { state, waiting } = usePresenceOf(host, repo, prNumber);
   if (!host || !state) return null;
-  return <AgentChip state={state} waiting={waiting} onOpen={onOpen} />;
+  return <AgentChip name={t('chatPrAgent', { repo: repoName(repo), n: prNumber })} state={state} waiting={waiting} onOpen={onOpen} />;
 }
