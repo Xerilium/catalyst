@@ -217,3 +217,12 @@ describe('an escalated review', () => {
     expect(bare.reason).not.toMatch(/escalated it/);
   });
 });
+
+describe('the generic reason', () => {
+  // @req FR:reactor/queue/rows.generic.reason
+  it('is never shown on a PR in Pending changes', () => {
+    const p = pr({ author: 'stranger', requested: ['owner'], threads: [{ resolved: false, lastAuthor: 'owner', lastBody: 'x', comments: [{ author: 'owner', body: 'x' }] }] });
+    const row = buildQueue([p], ctx()).rows[0]!;
+    expect(row.reason).not.toBe('Your decision is due.');
+  });
+});

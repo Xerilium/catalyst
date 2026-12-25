@@ -97,7 +97,9 @@ export function buildQueue(facts: QueueFacts[], ctx: RuleCtx, saved: SavedAction
       ...(bl?.conflict ? ['a merge conflict'] : []),
     ];
     const escalated = base === 'The AI review needs your decision.' && held.length ? `The AI review escalated it: ${held.join('; ')}. What should happen?` : undefined;
-    const reason = escalated ?? (!mine && (group === 'waiting' || group === 'waiting-draft' || group === 'waiting-wip' || group === 'waiting-review') && /decision/i.test(base) ? `Waiting on ${pr.author}.` : base)
+    // The generic line fits no group: each names its own cause. @req FR:reactor/queue/rows.generic.reason
+    const generic = base !== 'Your decision is due.' ? undefined : group === 'review' ? 'The AI review recommends changes to request.' : group === 'changes' ? `Waiting on ${pr.author} to answer your threads.` : group === 'recommend-wait' ? `The AI review recommends to wait for ${pr.author}.` : group === 'paused' ? 'Paused by label. Open the PR to decide.' : undefined;
+    const reason = escalated ?? generic ?? (!mine && (group === 'waiting' || group === 'waiting-draft' || group === 'waiting-wip' || group === 'waiting-review') && /decision/i.test(base) ? `Waiting on ${pr.author}.` : base)
     const m = pr.milestone?.name;
     const isLatest = m ? latest.get(pr.repo) === m : !latest.has(pr.repo);
     built.push({
