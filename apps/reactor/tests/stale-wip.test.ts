@@ -39,3 +39,30 @@ describe('stale WIP label', () => {
     expect(r.drops).toHaveLength(2);
   });
 });
+
+// @req FR:reactor/sweep-driver/wip.leak
+describe('a WIP label that a run of Reactor added', () => {
+  const T = (min: number) => new Date(NOW - min * 60_000).toISOString();
+  function leak(rows: QueueRow[], runs: Record<string, { startedAt: string; endedAt?: string }[]>, running: string[] = []) {
+    const drops: string[] = []; const notes: Array<Record<string, unknown>> = [];
+    const list: QueueList = { v: 1, at: T(0), user: 'u', rows, stalled: 0, hidden: 0 };
+    const s = createStaleWip({ board: () => list, now: () => NOW, wipLabel: () => 'Status: WIP', running: (k) => running.includes(k), runs: (k) => runs[k] ?? [], drop: async (k, l) => { drops.push(`${k} ${l}`); return true; }, record: (e) => notes.push(e) });
+    return { s, drops, notes };
+  }
+  it('is removed once its run ended, however young the label, and the removal goes to History', async () => {
+    const r = leak([row(1, { wipAt: T(20) })], { 'o/r#1': [{ startedAt: T(30), endedAt: T(10) }] });
+    expect(await r.s.sweep()).toEqual(['o/r#1']);
+    expect(r.notes).toMatchObject([{ key: 'o/r#1', outcome: 'done', what: 'Removed the Status: WIP label: a run of Reactor added it and left it on' }]);
+  });
+  it('is left alone while the run is live, and an owner label added outside every run stays', async () => {
+    const live = leak([row(1, { wipAt: T(20) })], { 'o/r#1': [{ startedAt: T(30) }] }, ['o/r#1']);
+    expect(await live.s.sweep()).toEqual([]);
+    const owner = leak([row(2, { wipAt: T(200) })], { 'o/r#2': [{ startedAt: T(30), endedAt: T(10) }] });
+    expect(await owner.s.sweep()).toEqual([]);
+    expect(owner.drops).toEqual([]);
+  });
+  it('removes the leak of an older ended run in the same way', async () => {
+    const r = leak([row(3, { wipAt: T(5000) })], { 'o/r#3': [{ startedAt: T(5010), endedAt: T(4990) }] });
+    expect(await r.s.sweep()).toEqual(['o/r#3']);
+  });
+});

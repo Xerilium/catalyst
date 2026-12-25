@@ -264,7 +264,7 @@ export function savedSession(env: NodeJS.ProcessEnv = process.env): (id: string,
  * The worktree name of a run: one path for each PR and action kind, so a later run works where Claude Code saved its session; a status update gets its own.
  * @req FR:reactor/sweep-driver/run.worktree.stable
  */
-export const stableFolder = (w: Work): string => (w.followup ? `followup-${w.followup.replace(/[^\w-]/g, '_')}` : w.kind === 'update-status' ? `${w.id.replace(/[^\w-]/g, '_').slice(-60)}-${Date.now().toString(36)}` : `${w.key.replace(/[^\w-]/g, '_')}-${w.folderKind ?? w.kind}`);
+export const stableFolder = (w: Work): string => (w.followup ? `followup-${w.followup.replace(/[^\w-]/g, '_')}` : w.kind === 'update-status' ? `${w.id.replace(/[^\w-]/g, '_').slice(-60)}-${Date.now().toString(36)}` : w.key.replace(/[^\w-]/g, "_"));
 
 /** The action whose model and effort a run takes: a resolve run takes the sweep's, not the one of its own assist kind. @req FR:reactor/sweep-driver/settings.card.model */
 export const agentKindOf = (w: Pick<Work, 'kind' | 'resolve'>): string => (w.resolve ? 'sweep' : w.kind);

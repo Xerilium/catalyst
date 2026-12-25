@@ -140,6 +140,12 @@ export function createDriverRoutes(driver: Driver, preflight?: () => Promise<Pre
         json(res, 200, driver.view());
         return true;
       }
+      // Settings > Storage: Clean up now. An owner click only. @req FR:reactor/sweep-driver/run.worktree.clean
+      if (path === '/api/driver/clean-worktrees') {
+        if (method !== 'POST') { no(res); return true; }
+        json(res, 200, await driver.cleanWorktrees());
+        return true;
+      }
       if (path === '/api/driver/sweep-now') {
         if (method !== 'POST') { no(res); return true; }
         if (!await driver.sweepNow()) { json(res, 409, { message: 'Auto-sweep is off or paused.' }); return true; }

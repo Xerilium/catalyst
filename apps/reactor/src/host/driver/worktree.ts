@@ -10,6 +10,7 @@ import { dirname, join } from 'node:path';
 import { writeAtomic } from '../actions';
 import { reactorPath } from '../userdir';
 import { execTool } from '../proc';
+import { createDiskMeter } from './disk';
 import type { Work } from './executor';
 import type { Workspace } from './types';
 
@@ -17,7 +18,7 @@ export interface Worktree { dir: string; cleanup(): Promise<void> }
 export interface Worktrees {
   prepare(w: Work, runId: string): Promise<Worktree>;
   /** Removes the worktrees of PRs that are gone, the orphans, and the least recently used past the size cap, and each run-local branch that no worktree holds. It skips a worktree with unsaved work. Answers the counts. @req FR:reactor/sweep-driver/run.worktree.orphan */
-  sweep?(): Promise<{ worktrees: number; branches: number; kept?: number }>;
+  sweep?(o?: { limit?: number }): Promise<{ worktrees: number; branches: number; kept?: number }>;
   /** The worktrees, the run-local branches, and the disk use. @req FR:reactor/sweep-driver/view.workspace */
   stats?(): Promise<Workspace>;
   /** True when the repo has a copy here: the owner's checkout or the cache clone. @req FR:reactor/followups/repo.checkout */
@@ -56,6 +57,11 @@ export function sourceOf(gitFile: string, path: Pick<typeof nodePath, 'sep'> = n
  */
 export const tilde = (p: string, home = homedir(), path: Pick<typeof nodePath, 'sep'> = nodePath): string => (p === home || p.startsWith(home + path.sep) ? `~${p.slice(home.length)}` : p);
 
+/** The most worktrees one cleanup pass tries to remove. */
+export const SWEEP_LIMIT = 20;
+/** The folder name of a PR's one worktree: `owner_repo_n`. @req FR:reactor/sweep-driver/run.worktree.one */
+export const folderOf = (key: string): string => key.replace(/[^\w-]/g, '_');
+
 /** How long one read of the workspace numbers serves. @req FR:reactor/sweep-driver/view.workspace */
 export const STATS_MS = 60_000;
 
@@ -83,6 +89,8 @@ export interface WorktreeDeps {
   now?: () => number;
   /** The most the worktrees may use, in GB. @req FR:reactor/sweep-driver/run.worktree.size */
   capGB?: () => number;
+  /** Days of no run after which a PR's worktree goes; from `queue.agent.worktreeDays`, 7 by default. @req FR:reactor/sweep-driver/run.worktree.age */
+  ageDays?: () => number;
   /** The keys (`owner/repo#number`, lower case) of the open PRs of the board; undefined while the board is not read. @req FR:reactor/sweep-driver/run.worktree.merged */
   open?: () => Set<string> | undefined;
   /** Tells History that a worktree stays or a run takes a new one, and why. @req FR:reactor/sweep-driver/run.worktree.safe */
@@ -103,12 +111,10 @@ const realVolume = async (dir: string): Promise<{ usedMB: number; totalMB: numbe
   } catch { return undefined; }
 };
 
-const realDisk = async (dirs: string[]): Promise<number> => {
-  const there = dirs.filter((d) => existsSync(d));
-  if (!there.length || process.platform === 'win32') return 0;
-  // du exits non-zero when it cannot read one file, but its sizes still count. @req FR:reactor/sweep-driver/monitor.storage
-  try { return duKB((await execTool('du', ['-sk', ...there], { timeout: 5 * 60_000 })).out); } catch { return 0; }
-};
+/** The one meter of the host: one `du` at a time, a hard time limit, and a value kept ten minutes. @req FR:reactor/sweep-driver/monitor.storage.scan */
+export const diskHooks: { log?: (event: string, fields: Record<string, unknown>) => void } = {};
+export const diskMeter = createDiskMeter({ log: (e, f) => diskHooks.log?.(e, f) });
+const realDisk = (dirs: string[]): Promise<number> => diskMeter.kb(dirs);
 
 /** The total of the `du -sk` lines, in KB. */
 export const duKB = (out: string): number => out.split('\n').reduce((a, l) => a + (Number(/^(\d+)/.exec(l)?.[1]) || 0), 0);
@@ -130,7 +136,7 @@ export function createWorktrees({
   checkouts, root = () => reactorPath('worktrees'), repos = () => reactorPath('repos'), sourcesFile = reactorPath('worktree-sources.json'),
   git = run, exists = existsSync, mkdir = (d: string) => void mkdirSync(d, { recursive: true }), remove = (d: string) => rmSync(d, { recursive: true, force: true }),
   list = realList, read = (f: string) => readFileSync(f, 'utf8'), write = writeAtomic, diskKB = realDisk, volume = realVolume, now = Date.now,
-  capGB = () => 20, open = () => undefined, notify = () => undefined, indexFile = reactorPath('worktree-index.json'),
+  capGB = () => 20, ageDays = () => 7, open = () => undefined, notify = () => undefined, indexFile = reactorPath('worktree-index.json'),
 }: WorktreeDeps): Worktrees {
   // The folders this process uses now; the sweep never touches them.
   const inUse = new Set<string>();
@@ -256,7 +262,8 @@ export function createWorktrees({
         await git('git', ['-C', src, 'worktree', 'add', ...(fetched ? [dir, branch] : ['-b', branch, dir])]);
         remember(src);
       } catch { return empty(); }
-      if (!ephemeral) return kept(dir, runId);
+      // A run that cannot share the PR's worktree works in a short-lived one, removed when the run ends. @req FR:reactor/sweep-driver/run.worktree.one
+      if (!ephemeral && runId === id) return kept(dir, runId);
       const mine = runId;
       return {
         dir,
@@ -270,8 +277,10 @@ export function createWorktrees({
         },
       };
     },
-    async sweep() {
+    async sweep(opts = {}) {
       let worktrees = 0;
+      // Each pass does bounded work: the backlog of an old install goes over several passes. @req FR:reactor/sweep-driver/run.worktree.bound
+      let budget = opts.limit ?? SWEEP_LIMIT;
       let branches = 0;
       let skipped = 0;
       const index = readIndex();
@@ -295,12 +304,22 @@ export function createWorktrees({
         return true;
       };
       const left: string[] = [];
+      const idle = ageDays() * 86_400_000;
       for (const name of list(root())) {
         if (inUse.has(name)) continue;
-        const key = index[name]?.key;
+        const e = index[name];
+        const key = e?.key;
         // With no board read yet, nothing is called gone. @req FR:reactor/sweep-driver/run.worktree.merged
         const gone = board !== undefined && (!key || !board.has(key));
-        if (gone) { if (!(await drop(name))) left.push(name); } else left.push(name);
+        // One worktree belongs to a PR: any other name for it (a run kind, a random suffix) or a folder the index does not know is a leftover. @req FR:reactor/sweep-driver/run.worktree.one
+        const leftover = !e || (!!key && !name.startsWith('followup-') && name !== folderOf(key));
+        // A PR with no run for the cleanup age goes. @req FR:reactor/sweep-driver/run.worktree.age
+        const old = !!e && idle > 0 && now() - e.usedAt > idle;
+        if (gone || leftover || old) {
+          if (budget <= 0) { left.push(name); continue; }
+          budget--;
+          if (!(await drop(name))) left.push(name);
+        } else left.push(name);
       }
       // Past the size, the least recently used go first. @req FR:reactor/sweep-driver/run.worktree.size
       const cap = capGB() * 1024 * 1024;
@@ -328,8 +347,9 @@ export function createWorktrees({
       if (cached && now() - cached.at < STATS_MS) return { ...cached.ws, limitGB: capGB() };
       let branches = 0;
       for (const src of known()) branches += (await branchesOf(src)).length;
-      const kb = await diskKB([root(), repos()]);
+      // Two folders, each cached, so one scan never repeats the other. @req FR:reactor/sweep-driver/monitor.storage.scan
       const wkb = await diskKB([root()]);
+      const kb = wkb + await diskKB([repos()]);
       const vol = await volume(root());
       const ws: Workspace = { root: tilde(root()), worktrees: list(root()).length, branches, diskMB: Math.round(kb / 1024), worktreeMB: Math.round(wkb / 1024), limitGB: capGB(), ...(vol ? { volume: vol } : {}) };
       cached = { at: now(), ws };

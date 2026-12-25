@@ -215,8 +215,8 @@ export function boardGroupOf(pr: QueueFacts, ctx: RuleCtx, s: SavedFor): GroupId
   // The owner's own PR never waits on others: a repo without the Autopilot label still lands in Needs Autopilot, with the reason on the row.
   // @req FR:reactor/queue/groups.others.mine
   // @req FR:reactor/queue/groups.autopilot.off
-  // The owner's PR with the WIP label or an open agent session is work in progress, Autopilot label or not. @req FR:reactor/queue/groups.wip.mine
-  if (wip || !!r?.sessions?.some((x) => !x.archived)) return 'my-wip';
+  // The owner's PR with the WIP label the owner added is work in progress, Autopilot label or not; an open agent session alone is not. @req FR:reactor/queue/groups.wip.mine
+  if (wip) return 'my-wip';
   // The owner's draft is always Needs Autopilot > Draft, label or not. @req FR:reactor/queue/groups.autopilot.draft.mine
   if (pr.draft) return 'autopilot-draft';
   // A repo without the Autopilot label has no sweep to wait for: the owner decides and merges. @req FR:reactor/queue/groups.autopilot.off

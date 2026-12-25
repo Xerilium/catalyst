@@ -133,6 +133,8 @@ export interface DriverDeps {
   titleOf?: (key: string) => string | undefined;
   /** The worktrees root, its worktrees and branches, and its disk use, read at each sample. @req FR:reactor/sweep-driver/view.workspace */
   workspace?: () => Promise<Workspace>;
+  /** Removes the worktrees nobody needs, a bounded batch at a time; the settings action Clean up now. @req FR:reactor/sweep-driver/run.worktree.clean */
+  cleanWorktrees?: (limit: number) => Promise<{ worktrees: number; kept?: number }>;
   /** Opens the session of a run in Claude Desktop. @req FR:reactor/sweep-driver/talk.desktop */
   desktop?: { open(run: Run | undefined): Promise<import('./desktop').DesktopResult> };
   /** The last board read, with no new read. @req FR:reactor/sweep-driver/snapshot.counts */
@@ -227,6 +229,8 @@ export interface Driver {
   whenIdle(signal?: AbortSignal): Promise<boolean>;
   /** Clears the parked, handled, and idle marks and the cooldowns, reads the board once, and writes one History entry; owner click only. @req FR:reactor/sweep-driver/queue.rebuild */
   rebuildQueue(): Promise<void>;
+  /** Clean up now: removes up to 100 worktrees nobody needs and writes one History entry. @req FR:reactor/sweep-driver/run.worktree.clean */
+  cleanWorktrees(): Promise<{ worktrees: number; kept: number }>;
   /** True while Save and stop can reach the run. @req FR:reactor/sweep-driver/live.savestop */
   canSaveStop(runId: string): boolean;
   /** Removes the failed runs from the registry. Answers how many. @req FR:reactor/sweep-driver/monitor.clear */
@@ -2160,6 +2164,11 @@ export function createDriver(d: DriverDeps): Driver {
         };
         look();
       });
+    },
+    async cleanWorktrees() {
+      const r = await d.cleanWorktrees?.(100) ?? { worktrees: 0 };
+      if (r.worktrees) record({ key: 'Reactor', kind: 'action', action: 'clean-worktrees', what: `Cleaned ${r.worktrees} worktree${r.worktrees === 1 ? '' : 's'}`, outcome: 'done' });
+      return { worktrees: r.worktrees, kept: r.kept ?? 0 };
     },
     async rebuildQueue() {
       // The marks of what a run handled stay: clearing them would turn every quiet PR into work. @req FR:reactor/sweep-driver/queue.one

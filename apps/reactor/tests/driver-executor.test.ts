@@ -360,6 +360,7 @@ describe('worktrees', () => {
       if (verb === 'for-each-ref') return [...(branches.get(src) ?? [])].filter((b) => b.startsWith('reactor/run-')).join('\n');
       return '';
     };
+    let skew = 0;
     const w = createWorktrees({
       checkouts: () => '/dev', root: () => '/r/wt', repos: () => '/r/repos', sourcesFile: '/r/sources.json', git,
       exists: (p) => dirs.has(p) || files.has(p), mkdir: (d) => { dirs.add(d); }, remove: (d) => { removed.push(d); dirs.delete(d); files.delete(join(d, '.git')); },
@@ -368,37 +369,37 @@ describe('worktrees', () => {
       write: (f, d) => { files.set(f, JSON.stringify(d)); },
       volume: async () => ({ usedMB: 400_000, totalMB: 1_000_000 }),
       diskKB: async (d) => (d.length === 1 && o.disk?.[d[0]!] !== undefined ? o.disk[d[0]!]! : o.disk?.total ?? 2048),
-      now: () => (clockMs += 10), indexFile: '/r/index.json', capGB: () => o.capGB ?? 20, open: () => o.open, notify: (k, what) => { notes.push([k, what]); },
+      now: () => (clockMs += 10 + skew), indexFile: '/r/index.json', capGB: () => o.capGB ?? 20, open: () => o.open, notify: (k, what) => { notes.push([k, what]); },
     });
     // The sources file lives in the fake disk too.
-    return { w, calls, removed, branches, dirs, files, dev, dirty, ahead, notes };
+    return { w, calls, removed, branches, dirs, files, dev, dirty, ahead, notes, age: (ms: number) => { skew += ms; } };
   };
   // @req FR:reactor/sweep-driver/run.worktree.stable
   // @req FR:reactor/sweep-driver/run.worktree.reuse
   it('reuses the kept worktree of a PR at the same path: fetch and reset, no new worktree, and a held path gets a name of its own', async () => {
     const x = world();
-    const first = await x.w.prepare(work(), 'o_r_5-sweep');
+    const first = await x.w.prepare(work(), 'o_r_5');
     await first.cleanup();
     const adds = () => x.calls.filter((c) => c[3] === 'worktree' && c[4] === 'add').length;
     expect(adds()).toBe(1);
-    const again = await x.w.prepare(work(), 'o_r_5-sweep');
+    const again = await x.w.prepare(work(), 'o_r_5');
     expect(again.dir).toBe(first.dir);
     expect(adds()).toBe(1);
     expect(x.calls).toContainEqual(['git', '-C', first.dir, 'fetch', '--quiet', 'origin', 'refs/pull/5/head']);
     expect(x.calls).toContainEqual(['git', '-C', first.dir, 'reset', '--hard', '--quiet', 'FETCH_HEAD']);
     expect(x.calls.filter((c) => c[0] === 'gh')).toHaveLength(0);
     // While it runs, a second run of the same name works elsewhere.
-    const other = await x.w.prepare(work(), 'o_r_5-sweep');
+    const other = await x.w.prepare(work(), 'o_r_5');
     expect(other.dir).not.toBe(again.dir);
   });
   // @req FR:reactor/sweep-driver/prep.resolve.keep
   it('keeps the worktree of a resolved branch that was not pushed as it is for the rerun, with no fetch and no reset', async () => {
     const x = world();
-    const first = await x.w.prepare(work({ kind: 'comment' }), 'o_r_5-comment');
+    const first = await x.w.prepare(work({ kind: 'comment' }), 'o_r_5');
     await first.cleanup();
     x.ahead.add(first.dir);
     x.calls.length = 0;
-    const again = await x.w.prepare(work({ kind: 'comment', resolved: true }), 'o_r_5-comment');
+    const again = await x.w.prepare(work({ kind: 'comment', resolved: true }), 'o_r_5');
     expect(again.dir).toBe(first.dir);
     expect(x.calls.some((c) => c[3] === 'fetch' || c[3] === 'reset')).toBe(false);
     expect(x.notes).toEqual([]);
@@ -407,17 +408,17 @@ describe('worktrees', () => {
   // @req FR:reactor/sweep-driver/run.worktree.safe
   it('does not reset a kept worktree with uncommitted or unpushed work: the run takes a new one, and History says why', async () => {
     const x = world();
-    const first = await x.w.prepare(work(), 'o_r_5-sweep');
+    const first = await x.w.prepare(work(), 'o_r_5');
     await first.cleanup();
     x.dirty.add(first.dir);
-    const second = await x.w.prepare(work(), 'o_r_5-sweep');
+    const second = await x.w.prepare(work(), 'o_r_5');
     expect(second.dir).not.toBe(first.dir);
     expect(x.calls.some((c) => c[3] === 'reset')).toBe(false);
     expect(x.notes).toEqual([['o/r#5', 'Reactor kept the worktree of o/r#5: it has uncommitted changes. This run works in a new one.']]);
     await second.cleanup();
     x.dirty.clear();
     x.ahead.add(first.dir);
-    const third = await x.w.prepare(work(), 'o_r_5-sweep');
+    const third = await x.w.prepare(work(), 'o_r_5');
     expect(third.dir).not.toBe(first.dir);
     expect(x.notes[1]![1]).toMatch(/commits that are not pushed/);
   });
@@ -484,11 +485,11 @@ describe('worktrees', () => {
    */
   it('removes the worktrees of PRs that are gone and the orphans, keeps those of open PRs and the live run, and leaves the owner branches', async () => {
     const x = world({ open: new Set(['o/r#5']) });
-    const kept = await x.w.prepare(work(), 'o_r_5-sweep');
+    const kept = await x.w.prepare(work(), 'o_r_5');
     await kept.cleanup();
-    const gone = await x.w.prepare(work({ key: 'o/r#6' }), 'o_r_6-sweep');
+    const gone = await x.w.prepare(work({ key: 'o/r#6' }), 'o_r_6');
     await gone.cleanup();
-    const live = await x.w.prepare(work({ key: 'o/r#7' }), 'o_r_7-sweep');
+    const live = await x.w.prepare(work({ key: 'o/r#7' }), 'o_r_7');
     // A folder an earlier build left, with no entry.
     x.dirs.add(join('/r/wt', 'dead'));
     x.files.set(join('/r/wt', 'dead', '.git'), 'gitdir: /dev/r/.git/worktrees/dead\n');
@@ -497,12 +498,45 @@ describe('worktrees', () => {
     expect(x.removed.sort()).toEqual([gone.dir, join('/r/wt', 'dead')].sort());
     expect(x.dirs.has(kept.dir)).toBe(true);
     expect(x.dirs.has(live.dir)).toBe(true);
-    expect([...x.branches.get(x.dev)!].sort()).toEqual(['feature-x', 'main', 'reactor/run-o_r_5-sweep', 'reactor/run-o_r_7-sweep']);
+    expect([...x.branches.get(x.dev)!].sort()).toEqual(['feature-x', 'main', 'reactor/run-o_r_5', 'reactor/run-o_r_7']);
+  });
+  // @req FR:reactor/sweep-driver/run.worktree.one
+  // @req FR:reactor/sweep-driver/run.worktree.age
+  // @req FR:reactor/sweep-driver/run.worktree.bound
+  it('removes leftovers of any kind or suffix, and the worktree of a PR with no run for the cleanup age, a bounded number a pass', async () => {
+    const x = world({ open: new Set(['o/r#5']) });
+    const one = await x.w.prepare(work(), 'o_r_5');
+    await one.cleanup();
+    // The names an earlier build made: a run kind, a random suffix, and a folder with no entry.
+    for (const n of ['o_r_5-assist', 'o_r_5-sweep', 'o_r_5-sweep-mxz8wj58', 'o_r_5-review']) { x.dirs.add(join('/r/wt', n)); x.files.set(join('/r/wt', n, '.git'), 'gitdir: /dev/r/.git/worktrees/' + n + '\n'); }
+    const first = await x.w.sweep!({ limit: 3 });
+    expect(first.worktrees).toBe(3);
+    expect(x.dirs.has(one.dir)).toBe(true);
+    const second = await x.w.sweep!({ limit: 3 });
+    expect(second.worktrees).toBe(1);
+    expect(x.removed.every((d) => d.startsWith('/r/wt/'))).toBe(true);
+    expect(x.removed).not.toContain(one.dir);
+    // The PR with no run for the cleanup age goes too.
+    x.age(8 * 86_400_000);
+    expect((await x.w.sweep!()).worktrees).toBe(1);
+    expect(x.dirs.has(one.dir)).toBe(false);
+  });
+  // @req FR:reactor/sweep-driver/run.worktree.one
+  it('gives a run that cannot share the worktree of its PR a short-lived one, removed when the run ends', async () => {
+    const x = world({ open: new Set(['o/r#5']) });
+    const a = await x.w.prepare(work(), 'o_r_5');
+    const b = await x.w.prepare(work({ kind: 'assist' }), 'o_r_5');
+    expect(b.dir).not.toBe(a.dir);
+    await b.cleanup();
+    expect(x.dirs.has(b.dir)).toBe(false);
+    expect(x.dirs.has(a.dir)).toBe(true);
+    await a.cleanup();
+    expect(x.dirs.has(a.dir)).toBe(true);
   });
   // @req FR:reactor/sweep-driver/run.worktree.merged
   it('removes nothing by PR state while the board is not read', async () => {
     const x = world();
-    const t = await x.w.prepare(work(), 'o_r_5-sweep');
+    const t = await x.w.prepare(work(), 'o_r_5');
     await t.cleanup();
     expect(await x.w.sweep!()).toMatchObject({ worktrees: 0 });
     expect(x.dirs.has(t.dir)).toBe(true);
@@ -510,7 +544,7 @@ describe('worktrees', () => {
   // @req FR:reactor/sweep-driver/run.worktree.safe
   it('skips a worktree with unsaved work, says so in History once, and never deletes it', async () => {
     const x = world({ open: new Set() });
-    const t = await x.w.prepare(work(), 'o_r_5-sweep');
+    const t = await x.w.prepare(work(), 'o_r_5');
     await t.cleanup();
     x.dirty.add(t.dir);
     const before = x.calls.length;
@@ -527,10 +561,10 @@ describe('worktrees', () => {
   });
   // @req FR:reactor/sweep-driver/run.worktree.size
   it('trims the least recently used worktrees first past the size cap, never a live run or unsaved work', async () => {
-    const x = world({ open: new Set(['o/r#5', 'o/r#6', 'o/r#7', 'o/r#8']), capGB: 1, disk: { total: 3 * 1024 * 1024, '/r/wt/a': 1024 * 1024, '/r/wt/b': 1024 * 1024, '/r/wt/c': 1024 * 1024, '/r/wt/d': 1024 * 1024 } });
+    const x = world({ open: new Set(['o/r#5', 'o/r#6', 'o/r#7', 'o/r#8']), capGB: 1, disk: { total: 3 * 1024 * 1024, '/r/wt/o_r_5': 1024 * 1024, '/r/wt/o_r_6': 1024 * 1024, '/r/wt/o_r_7': 1024 * 1024, '/r/wt/o_r_8': 1024 * 1024 } });
     const make = async (id: string, n: number) => { const w = await x.w.prepare(work({ key: `o/r#${n}` }), id); await w.cleanup(); return w; };
-    const a = await make('a', 5); const b = await make('b', 6); const c = await make('c', 7);
-    const live = await x.w.prepare(work({ key: 'o/r#8' }), 'd');
+    const a = await make('o_r_5', 5); const b = await make('o_r_6', 6); const c = await make('o_r_7', 7);
+    const live = await x.w.prepare(work({ key: 'o/r#8' }), 'o_r_8');
     x.dirty.add(b.dir);
     const n = await x.w.sweep!();
     // a is the oldest and goes; b has unsaved work and stays; c goes next, and the total reaches the cap; the live run stays.
@@ -546,7 +580,7 @@ describe('worktrees', () => {
     await x.w.prepare(work(), 'one');
     x.files.set('/r/sources.json', JSON.stringify([x.dev]));
     // The size of the worktrees and the limit that trims them show beside the disk use. @req FR:reactor/sweep-driver/monitor.worktrees
-    expect(await x.w.stats!()).toEqual({ root: '/r/wt', worktrees: 1, branches: 1, diskMB: 2, worktreeMB: 2, limitGB: 20, volume: { usedMB: 400_000, totalMB: 1_000_000 } });
+    expect(await x.w.stats!()).toEqual({ root: '/r/wt', worktrees: 1, branches: 1, diskMB: 4, worktreeMB: 2, limitGB: 20, volume: { usedMB: 400_000, totalMB: 1_000_000 } });
     // A change of the limit shows at once, not after the minute of the cache. @req FR:reactor/sweep-driver/monitor.worktrees.fresh
     expect(worktreeCapGB({ 'queue.agent.worktreeGB': '40' })).toBe(40);
     expect(worktreeCapGB({ 'queue.agent.worktreeGB': '0' })).toBe(20);
@@ -648,9 +682,11 @@ describe('context and status in the ui executor', () => {
     expect(known('../x', '/w/o_r_5-sweep')).toBe(false);
   });
   // @req FR:reactor/sweep-driver/run.worktree.stable
-  it('names the worktree of a PR and kind the same on every run, and a status update apart', () => {
-    expect(stableFolder(work())).toBe('o_r_5-sweep');
-    expect(stableFolder(work({ kind: 'review', id: 'q9' }))).toBe('o_r_5-review');
+  // @req FR:reactor/sweep-driver/run.worktree.one
+  it('names the one worktree of a PR the same for every kind of run, and a status update apart', () => {
+    expect(stableFolder(work())).toBe('o_r_5');
+    expect(stableFolder(work({ kind: 'review', id: 'q9' }))).toBe('o_r_5');
+    expect(stableFolder(work({ kind: 'comment' }))).toBe('o_r_5');
     expect(stableFolder(work({ kind: 'update-status', id: 'status:o/r#5' }))).toMatch(/^status_o_r_5-[a-z0-9]+$/);
   });
   /**

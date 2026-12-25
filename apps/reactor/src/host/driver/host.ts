@@ -19,6 +19,8 @@ import { createDispatcher, dispatchFile } from '../dispatch';
 import { noLog, type Log } from '../log';
 import type { RuntimeChange } from '@xerilium/catalyst-queue/poll';
 import { createThreadResolver } from './resolve-threads';
+import { cleanOrphanScans } from './disk';
+import { diskHooks, diskMeter } from './worktree';
 import { auditFile, auditTo, autopilotLabelOf, policyFile, wipLabelOf } from '../queue';
 import type { Store } from '../store';
 import { quotaOf } from './quota';
@@ -136,6 +138,13 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
   const governor = createGovernor({ limits: () => parseLimits(values()) });
   const registry = createRegistry({ file: mock ? reactorPath('mock', 'runs.json') : runsFile(env) });
   const write = (e: string, f: Record<string, unknown>) => log.write(e, f);
+  // A scan of Reactor's folders ends with the host, and an earlier instance's orphaned scan stops now. @req FR:reactor/sweep-driver/monitor.storage.scan
+  if (!mock) {
+    diskHooks.log = write;
+    process.once('exit', () => { diskMeter.killAll(); });
+    const orphans = cleanOrphanScans(reactorPath());
+    if (orphans.length) write('driver.disk.orphans', { pids: orphans });
+  }
   setStateLog(write);
   // With no checkouts folder set, each run takes its worktree from a cache clone. @req FR:reactor/sweep-driver/run.worktree.checkouts
   const checkouts = () => env.REACTOR_CHECKOUTS || values()['queue.checkouts']?.split(',')[0]?.trim() || '';
@@ -144,6 +153,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
   const trees = createWorktrees({
     checkouts,
     capGB: () => worktreeCapGB(values()),
+    ageDays: () => { const n = Number(values()['queue.agent.worktreeDays']); return Number.isInteger(n) && n >= 0 && n <= 3650 ? n : 7; },
     open: () => (board && board.rows.length ? new Set(board.rows.map((r) => `${r.repo}#${r.number}`.toLowerCase())) : undefined),
     notify: (key, what, cause) => driver.record({ key, kind: 'check', action: 'worktree', what, outcome: 'done', cause }),
   });
@@ -277,12 +287,13 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
   const tidy = () => {
     if (!tidyOn || tidying || !trees.sweep) return;
     tidying = true;
-    void trees.sweep().then((n) => { if (n.worktrees || n.branches || n.kept) write('driver.orphans', n); }, (e: unknown) => write('driver.failure', { error: e instanceof Error ? e.message : String(e) })).finally(() => { tidying = false; });
+    void trees.sweep().then((n) => { if (n.worktrees || n.branches || n.kept) write('driver.orphans', n); if (n.worktrees) driver.record({ key: 'Reactor', kind: 'action', action: 'clean-worktrees', what: `Cleaned ${n.worktrees} worktree${n.worktrees === 1 ? '' : 's'}`, outcome: 'done' }); }, (e: unknown) => write('driver.failure', { error: e instanceof Error ? e.message : String(e) })).finally(() => { tidying = false; });
   };
   // A WIP label nobody works on goes, with no AI, after each board read; the read made no extra call. @req FR:reactor/sweep-driver/stale.wip
   const staleWip = createStaleWip({
     board: () => board, now: () => Date.now(), wipLabel: () => wipLabelOf(env, appDir),
     running: (k) => registry.active().some((r) => r.key.toLowerCase() === k.toLowerCase()),
+    runs: (k) => registry.list().filter((r) => r.key.toLowerCase() === k.toLowerCase() && r.kind !== 'server' && r.kind !== 'update-status').map((r) => ({ startedAt: r.startedAt, ...(r.endedAt ? { endedAt: r.endedAt } : {}) })),
     drop: (k, l) => actions.dropLabel(k, l),
     record: (e) => driver.record(e),
   });
@@ -363,7 +374,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     folder: {
       root: () => reactorPath('worktrees'),
       exists: (dir) => existsSync(dir),
-      make: async (key, name) => { const wt = await trees.prepare({ id: `chat:${key}`, key, kind: 'assist', repoClass: 'other', at: new Date().toISOString() }, name ?? `${key.replace(/[^\w-]/g, '_')}-chat`); await wt.cleanup(); return wt.dir; },
+      make: async (key, name) => { const wt = await trees.prepare({ id: `chat:${key}`, key, kind: 'assist', repoClass: 'other', at: new Date().toISOString() }, name ?? key.replace(/[^\w-]/g, '_')); await wt.cleanup(); return wt.dir; },
     },
     ...(contexts ? { context: async (key: string) => { const c = await contexts.load(key); return c ? [c.lastReport, ...c.decisions.map((x) => `Decision: ${x}`), ...c.threads.map((x) => `Open thread: ${x}`)].filter(Boolean).join('\n') : undefined; } } : {}),
     // The repos Reactor knows are the repos of the board; a session starts in the checkout folder of the repo. @req FR:reactor/chat/kinds.spawn.known
@@ -499,6 +510,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     titleOf: (key) => { const k = key.toLowerCase(); return board?.rows.find((r) => `${r.repo}#${r.number}`.toLowerCase() === k)?.title; },
     collectionOf: (repo) => collectionOfRepo(values(), repo),
     workspace: () => trees.stats!(),
+    cleanWorktrees: async (limit) => { const n = await trees.sweep!({ limit }); return { worktrees: n.worktrees, ...(n.kept ? { kept: n.kept } : {}) }; },
     board: () => board,
     desktop,
     memory,

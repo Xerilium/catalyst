@@ -28,7 +28,8 @@ describe('groups', () => {
     expect(groupOf(pr({ labels: ['Status: 🚧 WIP'] }))).toBe('my-wip');
     expect(groupOf(pr({ labels: ['Status: 🚧 WIP'], draft: true }))).toBe('my-wip');
     const p = pr({ labels: [AP] });
-    expect(groupOf(p, ctx({ reports: rep(p, { state: 'x', sessions: [{ url: 'https://claude.ai/s/1' }] }) }))).toBe('my-wip');
+    // An open agent session alone never makes My WIP. @req FR:reactor/queue/groups.wip.mine
+    expect(groupOf(p, ctx({ reports: rep(p, { state: 'x', sessions: [{ url: 'https://claude.ai/s/1' }] }) }))).toBe('pending');
     expect(groupOf(p, ctx({ reports: rep(p, { state: 'x', sessions: [{ url: 'https://claude.ai/s/1', archived: true }] }) }))).toBe('pending');
   });
   // @req FR:reactor/queue/groups.wip.others
