@@ -39,6 +39,14 @@ describe('agent presence', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: /^Catalyst, Offline/ })).toHaveTextContent('Offline'));
   });
   // @req FR:reactor/chat/presence.show
+  it('says Waiting for you when the agent of the PR waits for input', async () => {
+    const host = { presence: vi.fn(async () => 'available' as const), agents: { list: vi.fn(async () => [{ id: 'a', title: 'x', folder: 'f', role: 'lead', scopes: [], prNumber: 7, needsInput: true }, { id: 'b', title: 'y', folder: 'f', scopes: [], prNumber: 8 }]) } } as unknown as ChatHost;
+    render(<AgentTalk host={host} repo="acme/app" prNumber={7} onOpen={() => undefined} />);
+    const chip = await screen.findByRole('button', { name: /^Catalyst, Waiting for you/ });
+    expect(chip).toHaveTextContent('Waiting for you');
+    expect(chip.dataset.state).toBe('waiting');
+  });
+  // @req FR:reactor/chat/presence.show
   it('shows nothing when the host has no chat', () => {
     const { container } = render(<AgentTalk repo="acme/app" prNumber={7} onOpen={() => undefined} />);
     expect(container).toBeEmptyDOMElement();

@@ -24,16 +24,25 @@ export function AgentPresence({ state, className }: { state: ChatPresence; class
 
 /** The presence of the agent of a PR, read now and every 15 seconds. */
 export function usePresence(host: ChatHost | undefined, repo: string, prNumber: number): ChatPresence | undefined {
+  return usePresenceOf(host, repo, prNumber).state;
+}
+
+/** The presence of the agent of a PR, and whether the agent waits for the owner (its session needs input). */
+export function usePresenceOf(host: ChatHost | undefined, repo: string, prNumber: number): { state: ChatPresence | undefined; waiting: boolean } {
   const [state, setState] = useState<ChatPresence | undefined>(undefined);
+  const [waiting, setWaiting] = useState(false);
   useEffect(() => {
     if (!host?.presence) return;
     let on = true;
-    const read = () => { host.presence!(repo, prNumber).then((s) => { if (on) setState(s); }).catch(() => undefined); };
+    const read = () => {
+      host.presence!(repo, prNumber).then((s) => { if (on) setState(s); }).catch(() => undefined);
+      void host.agents?.list().then((l) => { if (on) setWaiting(l.some((x) => x.prNumber === prNumber && !!x.needsInput && !x.gone)); }).catch(() => undefined);
+    };
     read();
     const timer = setInterval(read, 15000);
     return () => { on = false; clearInterval(timer); };
   }, [host, repo, prNumber]);
-  return state;
+  return { state, waiting };
 }
 
 /**
@@ -41,11 +50,11 @@ export function usePresence(host: ChatHost | undefined, repo: string, prNumber: 
  * @req FR:reactor/chat/presence.show
  * @req FR:reactor/chat/presence.show.offline
  */
-export function AgentChip({ state, onOpen }: { state: ChatPresence; onOpen: () => void }) {
+export function AgentChip({ state, waiting, onOpen }: { state: ChatPresence; /** The agent waits for the owner. */ waiting?: boolean; onOpen: () => void }) {
   const name = senderName('catalyst');
-  const status = state === 'working' ? S.chatPresStatusWorking : S[WORDS[state]];
+  const status = waiting ? S.chatPresWaiting : state === 'working' ? S.chatPresStatusWorking : S[WORDS[state]];
   return (
-    <button type="button" className="rx-agentchip" data-state={state} aria-label={t('chatAgentChip', { name, state: S[WORDS[state]] })} onClick={onOpen}>
+    <button type="button" className="rx-agentchip" data-state={waiting ? 'waiting' : state} aria-label={t('chatAgentChip', { name, state: waiting ? S.chatPresWaiting : S[WORDS[state]] })} onClick={onOpen}>
       <Avatar from="catalyst" size={28} presence={state} />
       <span className="rx-agtxt"><b>{name}</b><span className="rx-m">{status}</span></span>
     </button>
@@ -54,7 +63,7 @@ export function AgentChip({ state, onOpen }: { state: ChatPresence; onOpen: () =
 
 /** The agent of a PR for a card or a header: the chip, once the host knows the state. @req FR:reactor/chat/presence.show */
 export function AgentTalk({ host, repo, prNumber, onOpen }: { host?: ChatHost; repo: string; prNumber: number; onOpen: () => void }) {
-  const state = usePresence(host, repo, prNumber);
+  const { state, waiting } = usePresenceOf(host, repo, prNumber);
   if (!host || !state) return null;
-  return <AgentChip state={state} onOpen={onOpen} />;
+  return <AgentChip state={state} waiting={waiting} onOpen={onOpen} />;
 }

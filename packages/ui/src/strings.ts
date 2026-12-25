@@ -711,6 +711,7 @@ export const EN = {
   chatPresOffline: 'Offline',
   chatPresAria: 'AI: {{state}}',
   chatPresStatusWorking: 'Working…',
+  chatPresWaiting: 'Waiting for you',
   chatAgentChip: '{{name}}, {{state}}. Open chat',
   chatTalk: 'Open chat',
   chatTalkStart: 'Start a chat',
