@@ -111,8 +111,8 @@ export function buildQueue(facts: QueueFacts[], ctx: RuleCtx, saved: SavedAction
     const thinEscalation = group === 'unreviewed' && ctx.reports?.get(pr.url.toLowerCase())?.verdict === 'escalate';
     const reason0 = thinEscalation ? 'The AI review gave no reason. It needs a clearer review.' : escalated ?? generic ?? (!mine && (group === 'waiting' || group === 'waiting-draft' || group === 'waiting-wip' || group === 'waiting-review') && /decision/i.test(base) ? `Waiting on ${pr.author}.` : base)
     // A decision row says its question, never a tag word such as Ask. @req FR:reactor/decisions/quality.card
-    const card0 = group === 'decision' ? cardOf(pr.title, d, `${pr.repo}#${pr.number}`) : undefined;
-    const reason = card0 && (isBare(reason0) || reason0 === 'Ask' || reason0 === 'The AI review needs your decision.' || reason0 === 'Your decision is due.') ? card0.question : reason0;
+    const card0 = group === 'decision' ? cardOf(d) : undefined;
+    const reason = card0 && (isBare(reason0) || reason0 === 'Ask' || reason0 === 'The AI review needs your decision.' || reason0 === 'Your decision is due.') ? card0.title : reason0;
     const m = pr.milestone?.name;
     const isLatest = m ? latest.get(pr.repo) === m : !latest.has(pr.repo);
     built.push({
@@ -120,7 +120,7 @@ export function buildQueue(facts: QueueFacts[], ctx: RuleCtx, saved: SavedAction
       row: {
         url: pr.url, repo: pr.repo, number: pr.number, title: pr.title, action, group, collection: collectionOf(pr.repo, ctx.policy), autopilotAvailable: autopilotIn(pr.repo, ctx), labelActions: labelActionsOf(pr, ctx), ...staleOf(pr, ctx.user),
         reason,
-        minutes: minutesOf(action, lines, ctx.policy), detail: { ...d, ...(group === 'decision' ? (() => { const c = cardOf(pr.title, d, `${pr.repo}#${pr.number}`); return c ? { card: c } : {}; })() : {}), ...(reviewed ? { reviewed } : {}), ...(isLatest ? { latest: true } : {}), ...(pinned && (pinnedHidden ?? (s.snoozed ? 'snoozed' : undefined)) ? { pinnedHidden: pinnedHidden ?? 'snoozed' } : {}) },
+        minutes: minutesOf(action, lines, ctx.policy), detail: { ...d, ...(group === 'decision' ? (() => { const c = cardOf(d); return c ? { decision: c } : {}; })() : {}), ...(reviewed ? { reviewed } : {}), ...(isLatest ? { latest: true } : {}), ...(pinned && (pinnedHidden ?? (s.snoozed ? 'snoozed' : undefined)) ? { pinnedHidden: pinnedHidden ?? 'snoozed' } : {}) },
       },
     });
   }

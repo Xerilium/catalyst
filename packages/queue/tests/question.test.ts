@@ -22,11 +22,11 @@ describe('question block', () => {
     expect(r.bad).toMatch(/version/);
     expect(parseBlock('```json reactor-question\n{nope\n```')).toEqual({ bad: 'The block is not valid JSON.' });
   });
-  it('cuts a long text at a word with no ellipsis, and keeps at most four questions', () => {
+  it('cuts a long text at a word with no ellipsis, and keeps every question', () => {
     const q = { ...good.questions[0]!, id: 'x', question: 'word '.repeat(100) };
     const r = parseBlock(block({ version: 1, questions: [1, 2, 3, 4, 5].map((i) => ({ ...q, id: `q${i}` })) }));
     expect('questions' in r!).toBe(true);
-    if ('questions' in r!) { expect(r.questions).toHaveLength(4); expect(r.questions[0]!.question.length).toBeLessThanOrEqual(300); expect(r.questions[0]!.question).not.toMatch(/…/); }
+    if ('questions' in r!) { expect(r.questions).toHaveLength(5); expect(r.questions[0]!.question.length).toBeLessThanOrEqual(300); expect(r.questions[0]!.question).not.toMatch(/…/); }
   });
   it('gives a stable id for the same PR, run, and summary', () => {
     expect(setId('O/R#1', 'a', 'Which side?')).toBe(setId('o/r#1', 'a', 'which  side'));

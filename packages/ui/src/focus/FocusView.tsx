@@ -232,7 +232,7 @@ export function FocusView({ rows, now, scope, item, open, act, onShow, onExit, o
   const snapshot = (): FocusSnapshot => ({
     on: true, position: Math.min(done.length + cur + 1, order.length + done.length), total: order.length + done.length, minutesLeft: left, mode,
     queue: order.map((k) => byKey.get(k)).filter((c): c is NonNullable<typeof c> => !!c).map((c) => ({ pr: c.key, title: cardTitle(c.row), why: c.why, minutes: c.minutes })),
-    ...(row && key ? { current: { pr: key, title: cardTitle(row), why: card?.why ?? '', recommendation: oneLine([row.detail?.card?.question, row.detail?.verdict, row.detail?.why].find((x) => !isBare(x)) ?? S.focusNoRec), ...(primary && primary.run !== 'answer' ? { primary: { id: primary.id, label: primary.label } } : {}), alternatives: [...alternatives.map((a) => ({ id: a.id, label: a.label })), ...extras], ...(q ? { question: true } : {}) } } : {}),
+    ...(row && key ? { current: { pr: key, title: cardTitle(row), why: card?.why ?? '', recommendation: oneLine([row.detail?.decision?.title, row.detail?.verdict, row.detail?.why].find((x) => !isBare(x)) ?? S.focusNoRec), ...(primary && primary.run !== 'answer' ? { primary: { id: primary.id, label: primary.label } } : {}), alternatives: [...alternatives.map((a) => ({ id: a.id, label: a.label })), ...extras], ...(q ? { question: true } : {}) } } : {}),
   });
   const sig = useRef('');
   useEffect(() => {
@@ -344,7 +344,7 @@ export function FocusView({ rows, now, scope, item, open, act, onShow, onExit, o
   const unblocks = row ? unblocksOf(row, rows) : [];
   const more = plain(extra.moreContext ?? '');
   // The one text of the card is the question of the decision; a bare verdict word is never shown. @req FR:reactor/decisions/quality.card
-  const recText = (d: NonNullable<typeof row>['detail']): string => d?.card?.question ?? [d?.verdict, d?.why].find((x) => !isBare(x)) ?? '';
+  const recText = (d: NonNullable<typeof row>['detail']): string => d?.decision?.title ?? [d?.verdict, d?.why].find((x) => !isBare(x)) ?? '';
   const rec = row ? plain(oneLine(recText(row.detail))) : '';
   const brief = plain(row?.detail?.brief ?? '');
   const body = brief || rec;

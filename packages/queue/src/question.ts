@@ -14,7 +14,7 @@ export type QuestionState = 'open' | 'answered' | 'stale' | 'dismissed' | 'repla
 export type SetAction = 'assist' | 'settings' | 'comment' | 'followup' | 'chat';
 export interface QuestionSet { /** The blockers, one short plain line each, apart from the question. @req FR:reactor/sweep-driver/auto.resolve.pass */ facts?: string[]; /** Deep context for the collapsed More context block: who said what, and what the AI tried. @req FR:reactor/decisions/context.more */ more?: string; /** The text as the agent wrote it, kept when the reader was not sure. @req FR:reactor/decisions/legacy.confidence */ original?: string; action?: SetAction; version: 1; id: string; summary: string; questions: Question[]; legacy?: boolean; state?: QuestionState; asked?: string; run?: string; head?: string; draft?: Answer[]; answeredAt?: string; commentUrl?: string }
 
-export const LIMITS = { questions: 4, header: 24, question: 300, context: 6000, label: 60, text: 4000, optionsMin: 2, optionsMax: 6 } as const;
+export const LIMITS = { header: 24, question: 300, context: 6000, label: 60, text: 4000, optionsMin: 2, optionsMax: 6 } as const;
 
 /** Cuts text at a word, with no ellipsis. */
 export const cutWord = (s: string, n: number): string => {
@@ -57,7 +57,7 @@ export function parseBlock(report: string | undefined): { questions: Question[] 
   if (!Array.isArray(o.questions) || !o.questions.length) return { bad: 'The block holds no question.' };
   const seen = new Set<string>();
   const questions: Question[] = [];
-  for (const q of (o.questions as Record<string, unknown>[]).slice(0, LIMITS.questions)) {
+  for (const q of (o.questions as Record<string, unknown>[])) {
     const id = str(q?.id).trim();
     const question = cutWord(str(q?.question), LIMITS.question);
     const opts = Array.isArray(q?.options) ? (q.options as Record<string, unknown>[]) : [];

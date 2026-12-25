@@ -4,9 +4,9 @@
 | 2 | [10](https://github.com/acme/app/pull/10) Review comments ready | Publish review | Draft review has 1 comment. | 2 |
 | 3 | [2](https://github.com/acme/app/pull/2) Fix login redirect loop | Wait | Your decision is due. | 0 |
 | 4 | [11](https://github.com/acme/app/pull/11) License question | Decide | Which license do we ship? | 5 |
-| 5 | [3](https://github.com/acme/core/pull/3) Rework the retry policy | Decide | Sign-off: sign-off until I ack the new limits | 9 |
-| 6 | [9](https://github.com/acme/app/pull/9) Live check first | Live test | Live test needed. | 10 |
-| 7 | [1](https://github.com/acme/app/pull/1) Add export command | Turn on Autopilot | AI review clean. No open threads. | 1 |
+| 5 | [9](https://github.com/acme/app/pull/9) Live check first | Live test | Live test needed. | 10 |
+| 6 | [1](https://github.com/acme/app/pull/1) Add export command | Turn on Autopilot | AI review clean. No open threads. | 1 |
+| 7 | [3](https://github.com/acme/core/pull/3) Rework the retry policy | Turn on Autopilot | AI review clean. No open threads. | 5 |
 | 8 | [5](https://github.com/acme/app/pull/5) Unreviewed work | Turn on Autopilot | No open threads. | 1 |
 | 9 | [6](https://github.com/acme/app/pull/6) Waits on a teammate | Turn on Autopilot | AI review clean. No open threads. | 1 |
 | 10 | [7](https://github.com/acme/app/pull/7) Needs a call | Turn on Autopilot | AI review clean. No open threads. | 1 |

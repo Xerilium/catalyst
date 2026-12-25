@@ -146,55 +146,15 @@
         "talk": 2,
         "proposal": "Which license do we ship?",
         "mine": true,
-        "latest": true,
-        "validActions": [
-          "snooze",
-          "pin",
-          "refresh",
-          "assist",
-          "sweep",
-          "autopilot",
-          "ready"
-        ],
-        "doNext": "Answer the question"
-      }
-    },
-    {
-      "url": "https://github.com/acme/core/pull/3",
-      "repo": "acme/core",
-      "number": 3,
-      "title": "Rework the retry policy",
-      "action": "decide",
-      "group": "decision",
-      "collection": "Core",
-      "autopilotAvailable": true,
-      "labelActions": [],
-      "reason": "Sign-off: sign-off until I ack the new limits",
-      "minutes": 9,
-      "detail": {
-        "type": "other",
-        "subject": "Rework the retry policy",
-        "needsMe": true,
-        "tag": "Decide",
-        "lines": 80,
-        "xeLines": 80,
-        "added": 80,
-        "deleted": 0,
-        "files": 1,
-        "updatedAt": "2026-11-11T11:00:00Z",
-        "headAt": "2026-11-11T11:30:00Z",
-        "ci": "passing",
-        "head": "abc1234def",
-        "talk": 2,
-        "proposal": "Sign-off: Hold until I ack the new limits",
-        "mine": true,
-        "card": {
-          "title": "Rework the retry policy",
-          "question": "What should happen with Rework the retry policy?",
-          "cause": "Sign-off: Hold until I ack the new limits",
-          "actions": [
-            "Open the PR",
-            "Run Assist on it"
+        "decision": {
+          "title": "Which license do we ship?",
+          "questions": [
+            {
+              "question": "Which license do we ship?",
+              "context": "",
+              "options": [],
+              "allowText": true
+            }
           ]
         },
         "latest": true,
@@ -205,7 +165,7 @@
           "assist",
           "sweep",
           "autopilot",
-          "done"
+          "ready"
         ],
         "doNext": "Answer the question"
       }
@@ -275,6 +235,46 @@
         "ci": "passing",
         "head": "abc1234def",
         "talk": 1,
+        "mine": true,
+        "latest": true,
+        "validActions": [
+          "snooze",
+          "pin",
+          "refresh",
+          "assist",
+          "sweep",
+          "autopilot",
+          "done"
+        ],
+        "doNext": "Add Autopilot"
+      }
+    },
+    {
+      "url": "https://github.com/acme/core/pull/3",
+      "repo": "acme/core",
+      "number": 3,
+      "title": "Rework the retry policy",
+      "action": "autopilot",
+      "group": "autopilot",
+      "collection": "Core",
+      "autopilotAvailable": true,
+      "labelActions": [],
+      "reason": "AI review clean. No open threads.",
+      "minutes": 5,
+      "detail": {
+        "type": "other",
+        "subject": "Rework the retry policy",
+        "needsMe": true,
+        "lines": 80,
+        "xeLines": 80,
+        "added": 80,
+        "deleted": 0,
+        "files": 1,
+        "updatedAt": "2026-11-11T11:00:00Z",
+        "headAt": "2026-11-11T11:30:00Z",
+        "ci": "passing",
+        "head": "abc1234def",
+        "talk": 2,
         "mine": true,
         "latest": true,
         "validActions": [

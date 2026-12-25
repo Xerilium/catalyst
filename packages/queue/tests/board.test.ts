@@ -77,9 +77,9 @@ describe('groups', () => {
   // @req FR:reactor/queue/groups.decision
   it('puts an escalated PR in Needs decision with its fields', () => {
     const p = other({ requested: ['owner'] });
-    const r = buildQueue([p], ctx({ reports: rep(p, { verdict: 'escalate', state: 'x', context: 'c', problem: 'The change drops the export format that two customers use.', proposal: 'q', ask: 'Which?' }) }), none).rows[0]!;
+    const r = buildQueue([p], ctx({ reports: rep(p, { verdict: 'escalate', state: 'x', context: 'c', problem: 'The change drops the export format that two customers use.', proposal: 'q', ask: 'Which format stays?' }) }), none).rows[0]!;
     expect(r.group).toBe('decision');
-    expect(r.detail).toMatchObject({ context: 'c', problem: 'The change drops the export format that two customers use.', proposal: 'q', ask: 'Which?' });
+    expect(r.detail).toMatchObject({ context: 'c', problem: 'The change drops the export format that two customers use.', proposal: 'q', ask: 'Which format stays?' });
   });
   // @req FR:reactor/queue/overlay.pinned
   it('keeps a report the host raised for any head commit, and drops an agent report for an old head', () => {
@@ -107,7 +107,7 @@ describe('groups', () => {
   it('keeps the decision context, problem, and proposal whole and caps its items', () => {
     const p = other({ requested: ['owner'] });
     const long = Array.from({ length: 30 }, (_, i) => `w${i}`).join(' ');
-    const d = buildQueue([p], ctx({ reports: rep(p, { verdict: 'escalate', state: 'x', context: long, problem: long, proposal: long, items: [long] }) }), none).rows[0]!.detail!;
+    const d = buildQueue([p], ctx({ reports: rep(p, { verdict: 'escalate', state: 'x', ask: 'Which of the two formats stays?', context: long, problem: long, proposal: long, items: [long] }) }), none).rows[0]!.detail!;
     for (const f of [d.context, d.problem, d.proposal]) expect(f).toBe(long);
     expect(d.items![0]!.replace('…', '').trim().split(/\s+/).length).toBeLessThanOrEqual(10);
   });

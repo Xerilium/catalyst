@@ -144,7 +144,7 @@ export function createDecisions({ file, now = () => new Date() }: { file?: strin
       for (const d of x.decisions ?? []) {
         if (!d || typeof d.key !== 'string') continue;
         if ((d.kind as string) === 'rebase-conflict') legacy.push(d);
-        else if ((DECISION_KINDS as readonly string[]).includes(d.kind)) { const m = mend(d); items.set(lc(d.key), withSet(m !== d ? { ...m, set: undefined } : m)); }
+        else if (d.kind !== 'no-change' && (DECISION_KINDS as readonly string[]).includes(d.kind)) { const m = mend(d); items.set(lc(d.key), withSet(m !== d ? { ...m, set: undefined } : m)); }
       }
     } catch { /* no file yet */ }
   }

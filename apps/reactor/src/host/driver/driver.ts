@@ -1625,7 +1625,8 @@ export function createDriver(d: DriverDeps): Driver {
       const key = `${r.repo}#${r.number}`;
       const open = d.decisions.open(key);
       const p = d.auto.place?.(r);
-      if (p?.place !== 'decision') { if (open?.kind === 'no-change') d.decisions.clear(key); continue; }
+      if (open?.kind === 'no-change') d.decisions.clear(key);
+      if (p?.place !== 'decision') continue;
       if (open) continue;
       const need = /(?:^|\|)needs:\s*([^|]+)/.exec(r.detail?.labelKey ?? '')?.[1]?.trim();
       const cause = mergeReady(r) ? 'the sweep tried to merge it and it did not merge' : labelOnly(r) ? `the label says ${need ? need.charAt(0).toUpperCase() + need.slice(1) : 'it needs you'} but nothing blocks it` : 'the blockers of the PR remain';
@@ -1645,7 +1646,7 @@ export function createDriver(d: DriverDeps): Driver {
         ...(need && !b ? [`Remove the ${need.charAt(0).toUpperCase() + need.slice(1)} label`] : []),
         'Open the PR', 'Run Assist on it',
       ].slice(0, 4);
-      d.decisions.raise({ key, kind: 'no-change', tag: actions[0]!, actions, ask: `What should happen with ${label}, since ${facts.length ? facts.join('; ') : cause}?`, problem: `Autopilot ran and changed nothing: ${cause}.${facts.length ? ` ${facts.join('; ')}.` : ''}`, proposal: 'Open the PR and decide, or run Assist on it. Reactor runs again when the PR changes.' });
+      // Threads, checks, conflicts and a held label are sweep work, never a question: no decision is raised. @req FR:reactor/decisions/quality.sweep
       log('driver.no-change', { key, cause });
     }
   };

@@ -2,7 +2,7 @@
  * Board rules: scope, group, detail, and group order of each PR. Pure; no I/O.
  */
 import { FLAG_KINDS, GROUP_ORDER, flagOfLabel, isNeedsMe, type Action, type FlagKind, type LabelActionKind, type GroupId, type HiddenWhy, type PrAction, type PrReport, type QueueFacts, type RowBlockers, type RowDetail, type RowType, type SavedActions } from './schema';
-import { cardOf, isBare } from './card';
+import { cardOf, isBare, isQuestion } from './card';
 import { cleanText } from './clean';
 import { parseComment, severityLine, type Severity } from './marker';
 import { approvedByMe, autopilotIn, awaitsLive, ciOf, firstIndex, isAutopilot, handedTo, owned, same, stateOf, withOther, type RuleCtx } from './rules';
@@ -199,13 +199,14 @@ export function boardGroupOf(pr: QueueFacts, ctx: RuleCtx, s: SavedFor): GroupId
   const forced = forcedGroup(r?.group);
   const paused = label(pr, p.labels.paused);
   if (paused) return 'paused';
-  // A review that escalates with no reason and no fact to ask about is no decision: it goes back to be reviewed again. @req FR:reactor/decisions/quality.thin
-  const thin = !forced && !r?.decisionKind && (r?.verdict === 'escalate' || r?.state === 'escalated') && !cardOf(pr.title, { subject: pr.title, blockers: blockersOf(pr, user), ...(r?.problem ? { problem: r.problem } : {}), ...(r?.context ? { context: r.context } : {}), ...(r?.proposal ? { proposal: r.proposal } : {}), ...(r?.why ? { why: r.why } : {}) } as never, keyOf(pr));
-  if (thin && !r?.answered) return 'unreviewed';
-  if (forced === 'decision' || (!r?.answered && (r?.verdict === 'escalate' || r?.state === 'escalated'))) return 'decision';
+  // A decision is a specific question of the agent, or a fix that Reactor raised; an escalation with no question goes back to be reviewed. @req FR:reactor/decisions/quality.thin
+  const escalated = r?.verdict === 'escalate' || r?.state === 'escalated';
+  if (forced === 'decision') return 'decision';
+  if (escalated && !r?.answered) return cardOf({ question: r?.question, ask: r?.ask, proposal: r?.proposal, problem: r?.problem, context: r?.context }) ? 'decision' : 'unreviewed';
   const st = stateOf(pr, ctx);
   const asks = st.source === 'rule' && st.owner === 'me' && !st.noAsk && !pr.checks.some((c) => c.state === 'action');
-  if (asks && !r?.answered && !r) return 'decision';
+  // An unanswered question of the AI in a thread of the PR is a decision; a label or a rule alone is not. @req FR:reactor/decisions/quality.thin
+  if (asks && !r?.answered && !r && isQuestion(st.blocker)) return 'decision';
   if (label(pr, 'Needs: Live test')) return liveOf(r);
   if (forced) return forced;
   // The owner's own live validation checklist puts the PR here with no label; the app never writes the label.

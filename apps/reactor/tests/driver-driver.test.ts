@@ -3389,7 +3389,7 @@ describe('a hold ends with its cause', () => {
 describe('queue is one source of truth', () => {
   const empty = { v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows: [], stalled: 0, hidden: 0 } as never;
   const sweepRow = (n: number, extra: Record<string, unknown> = {}) => ({ repo: 'o/r', number: n, group: 'sweep', action: 'sweep', detail: { head: 'h', talk: 1, ...extra } });
-  // @req FR:reactor/sweep-driver/auto.idle.cause
+  // @req FR:reactor/decisions/quality.sweep
   it('shows a PR whose last run changed nothing with its cause and no question of code', async () => {
     const rows = [{ ...sweepRow(1, { blockers: { threads: { count: 2 } }, ci: 'passing' }) }];
     const auto = { tick: async () => [], pending: () => [], items: () => [], explain: () => 'the last run changed nothing', parked: () => [], start: () => undefined } as unknown as Parameters<typeof createDriver>[0]['auto'];
@@ -3398,7 +3398,7 @@ describe('queue is one source of truth', () => {
     const item = r.driver.view().queue!.items.find((i) => i.key === 'o/r#1');
     expect(item?.sub).toBeUndefined();
   });
-  // @req FR:reactor/sweep-driver/auto.idle.cause
+  // @req FR:reactor/decisions/quality.sweep
   it('leaves a no-effect PR that waits on a reviewer or on checks in Waiting on others, with no decision', async () => {
     const mk = (detail: Record<string, unknown>) => {
       const rows = [{ ...sweepRow(1, detail) }];
@@ -3520,8 +3520,8 @@ describe('the worklist fills while some of its items cannot start', () => {
 });
 
 describe('a sweep that changed nothing', () => {
-  // @req FR:reactor/sweep-driver/auto.idle.cause
-  it('goes to the owner as one Needs decision with the cause in one line, and clears when the PR changes', async () => {
+  // @req FR:reactor/decisions/quality.sweep
+  it('raises no decision, and clears an older one: threads and a held label are sweep work', async () => {
     let why: string | undefined = 'the last run changed nothing';
     const auto = { pending: () => [], items: () => [], explain: () => why, place: () => (why === 'the last run changed nothing' ? { place: 'decision', cause: 'x' } : { place: 'queued' }), parked: () => [], fill: async () => [], started: () => undefined, ended: () => undefined } as unknown as Parameters<typeof createDriver>[0]['auto'];
     const decisions = createDecisions({ now: () => new Date(Date.UTC(2026, 11, 17, 10, 0, 0)) });
@@ -3530,14 +3530,8 @@ describe('a sweep that changed nothing', () => {
     r.driver.start();
     await r.driver.tick();
     await flush();
-    expect(decisions.open('o/r#4')).toMatchObject({ kind: 'no-change', problem: 'Autopilot ran and changed nothing: the label says Attention but nothing blocks it.' });
-    await r.driver.tick();
-    expect(decisions.list().filter((x) => x.key === 'o/r#4')).toHaveLength(1);
-    why = 'in the worklist';
-    r.clock.fire(61_000);
-    await r.driver.tick();
-    await flush();
     expect(decisions.open('o/r#4')).toBeUndefined();
+    expect(decisions.list().filter((x) => x.key === 'o/r#4')).toHaveLength(0);
   });
 });
 
