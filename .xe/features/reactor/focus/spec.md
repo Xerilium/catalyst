@@ -42,14 +42,17 @@ Project Maintainer needs to start a walkthrough in one step from anywhere on the
   - **FR:enter.button.leave.danger** (P1): `Leave focus` MUST use the destructive red color
   - **FR:enter.button.hidden** (P2): Page MUST disable the button and say `Nothing waits on you` in its tooltip while the queue is empty
 - **FR:pre** (P1): Page MUST ask the owner what to include before Focus starts, when the view offers a choice
-  - **FR:pre.kpis** (P1): The dialog MUST show one line with the PR count, the files, the lines, and the spec lines changed of the chosen set
-  - **FR:pre.pinned** (P2): The dialog MUST offer `Include pinned`, off by default, only when the view holds pinned PRs
-  - **FR:pre.milestone** (P1): The dialog MUST offer `Include {milestone}`, on by default, for each milestone in the view
-  - **FR:pre.nomilestone** (P2): The dialog MUST offer `Include no-milestone PRs`, off by default, only when a milestone is in the view
-  - **FR:pre.other** (P2): The dialog MUST offer `Include other {milestone} PRs`, off by default, for each milestone outside the view
-  - **FR:pre.all** (P2): The dialog MUST offer `Include all repo PRs`, off by default, only when a filter limits the view
+  - **FR:pre.base** (P0): The dialog MUST start with exactly the PRs of the current view, and its default count MUST equal the count on the `Focus (n)` button
+  - **FR:pre.base.pinned** (P1): The view MUST NOT hold a pinned PR unless the view is Pinned, where the pinned PRs are the base
+  - **FR:pre.kpis** (P1): The dialog MUST show one line with the PR count, the files, the lines, and the spec lines changed, and update it as the owner ticks boxes
+  - **FR:pre.pinned** (P2): The dialog MUST offer `Include pinned (n)`, off by default, only when pinned PRs exist and the view is not Pinned
+  - **FR:pre.milestone** (P1): The dialog MUST offer `Include {alias} {milestone}`, on by default, for each repo and milestone pair that has PRs in the view
+  - **FR:pre.alias** (P1): Each repo in the dialog MUST show its alias, and never its real name
+  - **FR:pre.nomilestone** (P2): The dialog MUST offer `Include PRs with no milestone (n)` only when a milestone row shows and such PRs add to the set
+  - **FR:pre.other** (P2): The dialog MUST offer `Include other {alias} PRs (n)`, off by default, for each repo of the view that has more PRs with a milestone outside the view
+  - **FR:pre.repos** (P2): The dialog MUST offer `Include all repos (n)`, off by default, that adds the PRs of every other repo, and covers the per-repo `other` rows while on
+  - **FR:pre.scope** (P0): The dialog MUST list only the repos and milestones of the current view, and never those of another collection
   - **FR:pre.start** (P1): The primary button MUST read `Start focus (n)`, where n is the live count of the chosen cards
-  - **FR:pre.widen** (P1): The dialog MUST derive its boxes from the whole board, so a view of one repo still offers the milestones, the other milestones, and all repo PRs
   - **FR:pre.skip** (P2): Page MUST start Focus at once when the view offers no choice
 - **FR:enter.key** (P1): `f` on the board, with no text field focused, MUST start Focus
   - **FR:enter.key.help** (P1): The cheat sheet MUST list `f`
@@ -154,7 +157,7 @@ Project Maintainer needs a quiet card with one clear question or action, so that
   - **FR:view.header.sum** (P0): The minutes left MUST equal the sum of the minutes of the current card and the cards after it
 - **FR:view.exit** (P0): The top bar MUST NOT show a close button, because `Leave focus` and `Esc` leave Focus
 - **FR:view.keys** (P1): The top bar MUST show a shortcuts icon that opens a dialog with the key map
-  - **FR:view.keys.hint** (P2): Page MUST show the key of a button in its tooltip only, and not on the button
+  - **FR:view.keys.hint** (P2): Page MUST NOT show the key of a button, on the button or in its tooltip; the Focus shortcuts live in the shortcuts sheet only
 - **FR:view.dim** (P1): Page MUST dim the navigation, the top bar, and the browser pane while Focus is on, and keep them usable
 - **FR:view.margin** (P2): Page MUST keep a top margin above the card
 - **FR:view.commands** (P1): The command bar MUST hold the commands of Focus while Focus is on, and not the board commands

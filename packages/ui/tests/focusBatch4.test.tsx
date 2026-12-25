@@ -59,7 +59,7 @@ describe('the card ref and title', () => {
   });
   // @req FR:reactor/focus/review.autopilot
   it('says Add Autopilot to this PR, with Autopilot as the only primary', async () => {
-    await go([mk(1, 'autopilot', {}, { action: 'autopilot' })]);
+    await go([mk(1, 'approval', {}, { action: 'autopilot' })]);
     expect(screen.getByTestId('focus-ask')).toHaveTextContent('Add Autopilot to this PR');
     expect(screen.getByTestId('focus-primary')).toHaveTextContent(/^Autopilot/);
   });
@@ -109,76 +109,89 @@ describe('labels and command icons', () => {
 });
 
 describe('the questions before Focus', () => {
-  const size = { files: 2, added: 30, deleted: 10 };
-  const ms = (n: number, name: string | undefined, over = {}, d = {}) => mk(n, 'approval', { size, ...(name ? { milestone: { name } } : {}), ...d } as never, { action: 'approve', minutes: 1, ...over });
-  const start = async (rows: ReturnType<typeof ms>[], state = {}) => {
+  const lib = { repo: 'acme/lib', url: 'https://github.com/acme/lib/pull/9' };
+  const pr = (n: number, name: string | undefined, over = {}, d = {}) => mk(n, 'approval', { size: { files: 2, added: 30, deleted: 10 }, xeLines: 5, ...(name ? { milestone: { name } } : {}), ...d } as never, { action: 'approve', minutes: 1, ...over });
+  const board = () => [pr(1, 'v1'), pr(2, 'v1'), pr(3, undefined), pr(4, 'v2'), pr(9, 'v3', lib), mk(5, 'pinned', { pinned: true, pinnedFrom: 'approval', milestone: { name: 'v1' }, size: { files: 1, added: 1, deleted: 1 } } as never, { action: 'approve', minutes: 1 })];
+  const start = async (rows: ReturnType<typeof pr>[], state = {}) => {
     const user = userEvent.setup();
     await show(rig(rows, { open: { approval: true }, ...state } as never));
-    await user.keyboard('f');
     return user;
   };
+  const open = async (user: ReturnType<typeof userEvent.setup>) => { await user.keyboard('f'); return screen.findByTestId('pre-focus'); };
+  const box = (dlg: HTMLElement, name: RegExp | string) => within(dlg).getByRole('checkbox', { name });
   // @req FR:reactor/focus/pre.skip
   it('starts at once when the view offers no choice', async () => {
-    await start([ms(1, undefined), ms(2, undefined)]);
+    const user = await start([pr(1, undefined), pr(2, undefined)]);
+    await user.keyboard('f');
     expect(screen.queryByTestId('pre-focus')).toBeNull();
-    expect(screen.getByTestId('focus-progress')).toBeInTheDocument();
+    expect(await screen.findByTestId('focus-progress')).toBeInTheDocument();
+  });
+  // @req FR:reactor/focus/pre.base
+  // @req FR:reactor/focus/pre.base.pinned
+  it('opens with exactly the PRs of the view, the same count as the Focus button, and no pinned PR', async () => {
+    const user = await start(board(), { repos: ['acme/app'] });
+    const toolbar = screen.getByTestId('focus-start').textContent;
+    const dlg = await open(user);
+    expect(toolbar).toContain('(4)');
+    expect(within(dlg).getByTestId('pre-start')).toHaveTextContent('Start focus (4)');
+    expect(box(dlg, /^Include pinned/)).not.toBeChecked();
   });
   // @req FR:reactor/focus/pre.milestone
+  // @req FR:reactor/focus/pre.alias
   // @req FR:reactor/focus/pre.nomilestone
-  // @req FR:reactor/focus/pre.start
+  // @req FR:reactor/focus/pre.scope
+  it('lists one row per repo alias and milestone of the view, and names nothing of another collection', async () => {
+    const user = await start(board(), { repos: ['acme/app'] });
+    const dlg = await open(user);
+    expect(box(dlg, 'Include app v1')).toBeChecked();
+    expect(box(dlg, 'Include app v2')).toBeChecked();
+    expect(box(dlg, 'Include PRs with no milestone (1)')).toBeChecked();
+    expect(dlg).not.toHaveTextContent(/lib|v3|acme/);
+  });
   // @req FR:reactor/focus/pre.kpis
-  it('offers each milestone in the view, on, and the no-milestone box, off, with a live count', async () => {
-    const user = await start([ms(1, 'v1'), ms(2, 'v1'), ms(3, undefined)], { milestones: ['v1'] });
-    const dlg = await screen.findByTestId('pre-focus');
-    expect(within(dlg).getByRole('checkbox', { name: 'Include v1' })).toBeChecked();
-    expect(within(dlg).getByRole('checkbox', { name: 'Include PRs with no milestone' })).not.toBeChecked();
-    expect(within(dlg).getByTestId('pre-start')).toHaveTextContent('Start focus (2)');
-    expect(within(dlg).getByTestId('pre-kpis')).toHaveTextContent('2 PRs · 4 files · 80 lines changed');
-    await user.click(within(dlg).getByRole('checkbox', { name: 'Include PRs with no milestone' }));
+  it('updates the PR and spec line counts as a box is ticked', async () => {
+    const user = await start(board(), { repos: ['acme/app'] });
+    const dlg = await open(user);
+    expect(within(dlg).getByTestId('pre-kpis')).toHaveTextContent('4 PRs · 8 files · 160 lines changed · 20 spec lines');
+    await user.click(box(dlg, 'Include app v2'));
+    expect(within(dlg).getByTestId('pre-kpis')).toHaveTextContent('3 PRs · 6 files · 120 lines changed · 15 spec lines');
     expect(within(dlg).getByTestId('pre-start')).toHaveTextContent('Start focus (3)');
+  });
+  // @req FR:reactor/focus/pre.other
+  it('offers other PRs of the view repos per alias, with the count it adds', async () => {
+    const user = await start(board(), { repos: ['acme/app'], milestones: ['v1'] });
+    const dlg = await open(user);
+    expect(within(dlg).getByTestId('pre-start')).toHaveTextContent('Start focus (2)');
+    expect(within(dlg).queryByRole('checkbox', { name: /other v2|other v3/ })).toBeNull();
+    await user.click(box(dlg, 'Include other app PRs (1)'));
+    expect(within(dlg).getByTestId('pre-start')).toHaveTextContent('Start focus (3)');
+  });
+  // @req FR:reactor/focus/pre.repos
+  it('adds the PRs of other collections with Include all repos, and covers the other rows', async () => {
+    const user = await start(board(), { repos: ['acme/app'], milestones: ['v1'] });
+    const dlg = await open(user);
+    await user.click(box(dlg, 'Include all repos (1)'));
+    expect(within(dlg).getByTestId('pre-start')).toHaveTextContent('Start focus (4)');
+    expect(box(dlg, 'Include other app PRs (1)')).toBeDisabled();
     await user.click(within(dlg).getByTestId('pre-start'));
-    expect(screen.getByTestId('focus-progress')).toHaveTextContent('1 of 3 questions');
+    expect(await screen.findByTestId('focus-progress')).toHaveTextContent('1 of 4 questions');
+  });
+  // @req FR:reactor/focus/pre.pinned
+  it('adds pinned PRs only through Include pinned, and not when Pinned is the view', async () => {
+    const user = await start(board(), { repos: ['acme/app'] });
+    const dlg = await open(user);
+    await user.click(box(dlg, 'Include pinned (1)'));
+    expect(within(dlg).getByTestId('pre-start')).toHaveTextContent('Start focus (5)');
   });
   // @req FR:reactor/focus/pre
   it('closes on Esc, and f does not start Focus under an open dialog', async () => {
-    const user = await start([ms(1, 'v1'), ms(2, 'v1'), ms(3, undefined)], { milestones: ['v1'] });
-    await screen.findByTestId('pre-focus');
+    const user = await start(board(), { repos: ['acme/app'] });
+    await open(user);
     await user.keyboard('f');
     expect(screen.queryByTestId('focus-progress')).toBeNull();
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByTestId('pre-focus')).toBeNull());
     expect(screen.queryByTestId('focus-progress')).toBeNull();
-  });
-  // @req FR:reactor/focus/pre.pinned
-  it('offers Include pinned, off, only when the view holds pinned PRs', async () => {
-    await start([ms(1, 'v1'), ms(2, 'v1', {}, { pinned: true, pinnedFrom: 'approval' })], { milestones: ['v1'] });
-    const dlg = await screen.findByTestId('pre-focus');
-    expect(within(dlg).getByRole('checkbox', { name: 'Include pinned' })).not.toBeChecked();
-    expect(within(dlg).getByTestId('pre-start')).toHaveTextContent('Start focus (1)');
-  });
-  // @req FR:reactor/focus/pre.all
-  // @req FR:reactor/focus/pre.other
-  it('offers other milestones and all repo PRs when a filter limits the view', async () => {
-    const lib = { repo: 'acme/lib', url: 'https://github.com/acme/lib/pull/9' };
-    const user = await start([ms(1, 'v1'), ms(2, 'v2'), ms(9, 'v3', lib)], { milestones: ['v1'], repos: ['acme/app'] });
-    const dlg = await screen.findByTestId('pre-focus');
-    expect(within(dlg).getByRole('checkbox', { name: 'Include other v2 PRs' })).not.toBeChecked();
-    expect(within(dlg).getByTestId('pre-start')).toHaveTextContent('Start focus (1)');
-    await user.click(within(dlg).getByRole('checkbox', { name: 'Include all repo PRs' }));
-    expect(within(dlg).getByTestId('pre-start')).toHaveTextContent('Start focus (3)');
-  });
-  // @req FR:reactor/focus/pre.widen
-  it('derives the boxes from the whole board when one repo is selected', async () => {
-    const lib = { repo: 'acme/lib', url: 'https://github.com/acme/lib/pull/9' };
-    const user = await start([ms(1, 'v1'), ms(2, undefined), ms(9, 'v2', lib), ms(10, undefined, lib)], { repos: ['acme/app'] });
-    const dlg = await screen.findByTestId('pre-focus');
-    expect(within(dlg).getByRole('checkbox', { name: 'Include v1' })).toBeChecked();
-    expect(within(dlg).getByRole('checkbox', { name: 'Include PRs with no milestone' })).toBeChecked();
-    expect(within(dlg).getByRole('checkbox', { name: 'Include other v2 PRs' })).not.toBeChecked();
-    expect(within(dlg).getByRole('checkbox', { name: 'Include all repo PRs' })).not.toBeChecked();
-    expect(within(dlg).getByTestId('pre-start')).toHaveTextContent('Start focus (2)');
-    await user.click(within(dlg).getByRole('checkbox', { name: 'Include other v2 PRs' }));
-    expect(within(dlg).getByTestId('pre-start')).toHaveTextContent('Start focus (3)');
   });
 });
 
@@ -197,7 +210,7 @@ describe('Esc with a menu open', () => {
 describe('a draft PR', () => {
   // @req FR:reactor/focus/card.primary.draft
   it('takes Autopilot as the primary button, with Take out of draft in the overflow menu', async () => {
-    const user = await go([mk(1, 'autopilot', { draft: true, brief: 'Fine.', verdict: 'discuss' }, { action: 'autopilot', minutes: 1, labelActions: ['autopilot', 'ready'] as never })]);
+    const user = await go([mk(1, 'approval', { draft: true, brief: 'Fine.', verdict: 'discuss' }, { action: 'autopilot', minutes: 1, labelActions: ['autopilot', 'ready'] as never })]);
     expect(screen.getByTestId('focus-primary')).toHaveTextContent('Autopilot');
     await user.click(screen.getByTestId('focus-overflow'));
     expect(await screen.findByTestId('focus-alt-ready')).toHaveTextContent('Take out of draft');

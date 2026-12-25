@@ -2,25 +2,28 @@ import { useMemo, useState } from 'react';
 import type { QueueRow } from '@xerilium/catalyst-queue/schema';
 import { Button, Checkbox, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Play24Regular } from '../genesis';
 import { S, t } from '../strings';
-import { preDefault, preKpis, preRows, type PreChoice, type PreInput, type PreOptions } from './preset';
+import { preKpis, preRows, type PreBox } from './preset';
 
 /**
  * The questions before Focus starts: what to include, with the live count of the cards it makes.
  * @req FR:reactor/focus/pre
  * @req FR:reactor/focus/pre.start
+ * @req FR:reactor/focus/pre.kpis
  */
-export function PreFocus({ input, options, cards, onStart, onClose }: {
-  input: PreInput; options: PreOptions;
-  /** The cards the rows make, for the count. */
+export function PreFocus({ boxes, cards, onStart, onClose }: {
+  boxes: PreBox[];
+  /** The cards the rows make, for the counts. */
   cards: (rows: QueueRow[]) => QueueRow[];
   onStart: (rows: QueueRow[]) => void; onClose: () => void;
 }) {
-  const [c, setC] = useState<PreChoice>(() => preDefault(options, input));
-  const rows = useMemo(() => cards(preRows(input, c)), [input, c, cards]);
+  const [on, setOn] = useState<Record<string, boolean>>({});
+  const rows = useMemo(() => cards(preRows(boxes, on)), [boxes, on, cards]);
   const k = preKpis(rows);
-  const box = (id: string, label: string, on: boolean, set: (v: boolean) => void) => (
-    <Checkbox key={id} data-testid={`pre-${id}`} label={label} checked={on} onChange={(_, d) => set(!!d.checked)} />
-  );
+  const label = (b: PreBox, n: number) => {
+    const text = b.kind === 'pair' ? t('preIncludeMs', { name: `${b.alias} ${b.milestone}` }) : b.kind === 'other' ? t('preIncludeOther', { name: b.alias ?? '' }) : b.kind === 'pinned' ? S.preIncludePinned : b.kind === 'repos' ? S.preIncludeRepos : b.id === 'all' ? S.preIncludeAllView : S.preIncludeNone;
+    return b.kind === 'pair' || b.id === 'all' ? text : t('preWithCount', { text, n });
+  };
+  const shown = boxes.map((b) => ({ b, n: cards(b.rows).length })).filter((x) => x.n > 0);
   return (
     <Dialog open onOpenChange={(_, d) => { if (!d.open) onClose(); }}>
       <DialogSurface className="rx-pf" aria-label={S.preTitle} data-testid="pre-focus">
@@ -29,11 +32,7 @@ export function PreFocus({ input, options, cards, onStart, onClose }: {
           <DialogContent>
             <p className="rx-pf-kpi" data-testid="pre-kpis">{[t('preKpiPrs', { n: k.prs }), k.files ? t('preKpiFiles', { n: k.files }) : '', k.lines ? t('preKpiLines', { n: k.lines }) : '', k.spec ? t('preKpiSpec', { n: k.spec }) : ''].filter(Boolean).join(' · ')}</p>
             <div className="rx-pf-opts">
-              {options.pinned && box('pinned', S.preIncludePinned, c.pinned, (v) => setC({ ...c, pinned: v }))}
-              {options.milestones.map((m) => box(`ms-${m}`, t('preIncludeMs', { name: m }), c.ms[m] === true, (v) => setC({ ...c, ms: { ...c.ms, [m]: v } })))}
-              {options.noMilestone && box('none', S.preIncludeNone, c.noMs, (v) => setC({ ...c, noMs: v }))}
-              {options.others.map((m) => box(`other-${m}`, t('preIncludeOther', { name: m }), c.other[m] === true, (v) => setC({ ...c, other: { ...c.other, [m]: v } })))}
-              {options.all && box('all', S.preIncludeAll, c.all, (v) => setC({ ...c, all: v }))}
+              {shown.map(({ b, n }) => <Checkbox key={b.id} data-testid={`pre-${b.id}`} label={label(b, n)} checked={(b.kind === 'other' && on.allrepos === true) || (on[b.id] ?? b.on)} disabled={b.kind === 'other' && on.allrepos === true} onChange={(_, d) => setOn({ ...on, [b.id]: !!d.checked })} />)}
             </div>
           </DialogContent>
           <DialogActions>

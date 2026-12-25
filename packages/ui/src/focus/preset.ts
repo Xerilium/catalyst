@@ -1,67 +1,86 @@
 import type { QueueRow } from '@xerilium/catalyst-queue/schema';
+import { repoName } from '../board';
 
-/** What the owner can include before Focus starts. @req FR:reactor/focus/pre */
-export interface PreOptions {
-  /** The view holds pinned PRs. */
-  pinned: boolean;
-  /** The milestones in the view, each on by default. */
-  milestones: string[];
-  /** A milestone is in the view, so the PRs with none can come too. */
-  noMilestone: boolean;
-  /** The milestones of the repos that the view leaves out. */
-  others: string[];
-  /** A filter limits the view, so the rest of the repo PRs can come too. */
-  all: boolean;
+/**
+ * The rows the dialog works on: the PRs of the current view, the other PRs of the view's repos, and the pinned PRs.
+ * @req FR:reactor/focus/pre.base
+ */
+export interface PreInput {
+  /** The PRs of the current view: the list rows, with no pinned PR, or the pinned PRs when Pinned is the view. */
+  view: QueueRow[];
+  /** The PRs of the view's repos, whatever the milestone filter. */
+  pool: QueueRow[];
+  /** Every PR of the board that is not pinned, for `Include all repos`. */
+  board: QueueRow[];
+  /** Every pinned PR. */
+  pinned: QueueRow[];
+  /** The view is Pinned itself. */
+  viewIsPinned: boolean;
 }
 
-/** The boxes the owner ticked. */
-export interface PreChoice { pinned: boolean; ms: Record<string, boolean>; noMs: boolean; other: Record<string, boolean>; all: boolean }
-
-/** The rows the dialog works on: the whole board, the repo and search rows, and the rows of the view. */
-export interface PreInput { board: QueueRow[]; repo: QueueRow[]; view: QueueRow[]; milestones: string[] }
+/** One checkbox: the PRs it adds, and whether it is on as the dialog opens. */
+export interface PreBox {
+  id: string; kind: 'pair' | 'none' | 'other' | 'pinned' | 'repos';
+  /** The alias of the repo, for a pair and for other PRs. */
+  alias?: string; milestone?: string;
+  rows: QueueRow[]; on: boolean;
+}
 
 const keyOf = (r: QueueRow) => `${r.repo}#${r.number}`;
 const msOf = (r: QueueRow) => r.detail?.milestone?.name;
 
-/** The milestones the boxes list: the ones the filter picks, or else the ones the view holds. */
-const viewMs = (i: PreInput): string[] => (i.milestones.length ? i.milestones : [...new Set(i.view.map(msOf).filter((m): m is string => !!m))]);
-
-/** The checkboxes the view offers, from the whole board. @req FR:reactor/focus/pre.widen */
-export function preOptions(i: PreInput): PreOptions {
+/**
+ * The boxes of the dialog. Each PR sits in one box only, so the count of the boxes ticked is the count of the PRs they pick.
+ * @req FR:reactor/focus/pre.milestone
+ * @req FR:reactor/focus/pre.nomilestone
+ * @req FR:reactor/focus/pre.other
+ * @req FR:reactor/focus/pre.pinned
+ * @req FR:reactor/focus/pre.scope
+ */
+export function preBoxes(i: PreInput): PreBox[] {
   const inView = new Set(i.view.map(keyOf));
-  const ms = viewMs(i);
-  const others = new Set(i.board.filter((r) => !inView.has(keyOf(r)) && msOf(r) && !ms.includes(msOf(r)!)).map((r) => msOf(r)!));
-  return {
-    pinned: i.view.some((r) => r.detail?.pinned),
-    milestones: ms,
-    noMilestone: ms.length > 0 && i.board.some((r) => !msOf(r)),
-    others: [...others],
-    all: i.board.some((r) => !inView.has(keyOf(r))),
-  };
-}
-
-/** True when the dialog has at least one box to show. @req FR:reactor/focus/pre.skip */
-export const hasChoice = (o: PreOptions): boolean => o.pinned || o.milestones.length > 1 || o.noMilestone || o.others.length > 0 || o.all;
-
-/** The boxes as the dialog opens: it covers the view, and the rest is off. */
-export const preDefault = (o: PreOptions, i: PreInput): PreChoice => ({ pinned: false, ms: Object.fromEntries(o.milestones.map((m) => [m, true])), noMs: i.milestones.length === 0 && i.view.some((r) => !msOf(r)), other: {}, all: false });
-
-/** The PRs the boxes pick. @req FR:reactor/focus/pre */
-export function preRows(i: PreInput, c: PreChoice): QueueRow[] {
-  const inView = new Set(i.view.map(keyOf));
-  const inRepo = new Set(i.repo.map(keyOf));
-  const ms0 = viewMs(i);
-  return i.board.filter((r) => {
-    if (r.detail?.pinned && !c.pinned) return false;
-    if (c.all) return true;
+  const pairs = new Map<string, PreBox>();
+  const none: QueueRow[] = [];
+  for (const r of i.view) {
     const ms = msOf(r);
-    if (inView.has(keyOf(r))) return !ms ? c.noMs : ms0.includes(ms) ? c.ms[ms] === true : c.other[ms] === true;
-    if (!ms) return inRepo.has(keyOf(r)) && c.noMs;
-    return !ms0.includes(ms) && c.other[ms] === true;
-  });
+    if (!ms) { none.push(r); continue; }
+    const id = `ms-${repoName(r.repo)}-${ms}`;
+    const b = pairs.get(id) ?? { id, kind: 'pair' as const, alias: repoName(r.repo), milestone: ms, rows: [], on: true };
+    b.rows.push(r);
+    pairs.set(id, b);
+  }
+  const noneOn = none.length > 0;
+  const extra = i.pool.filter((r) => !inView.has(keyOf(r)));
+  none.push(...extra.filter((r) => !msOf(r)));
+  const others = new Map<string, PreBox>();
+  for (const r of extra) {
+    if (!msOf(r)) continue;
+    const alias = repoName(r.repo);
+    const b = others.get(alias) ?? { id: `other-${alias}`, kind: 'other' as const, alias, rows: [], on: false };
+    b.rows.push(r);
+    others.set(alias, b);
+  }
+  const out: PreBox[] = [...pairs.values()];
+  if (pairs.size > 0 && none.length > 0) out.push({ id: 'none', kind: 'none', rows: none, on: noneOn });
+  else if (pairs.size === 0) out.push({ id: 'all', kind: 'none', rows: none, on: true });
+  out.push(...others.values());
+  const poolKeys = new Set([...i.view, ...i.pool].map(keyOf));
+  const beyond = i.board.filter((r) => !poolKeys.has(keyOf(r)));
+  if (!i.viewIsPinned && beyond.length > 0) out.push({ id: 'allrepos', kind: 'repos', rows: beyond, on: false });
+  if (!i.viewIsPinned && i.pinned.length > 0) out.push({ id: 'pinned', kind: 'pinned', rows: i.pinned, on: false });
+  return out;
 }
 
-/** The line of numbers under the title: PRs, files, and lines of the chosen PRs. @req FR:reactor/focus/pre.kpis */
+/** True when the dialog has a real choice: more than one box, or a box that is off. @req FR:reactor/focus/pre.skip */
+export const hasChoice = (boxes: PreBox[]): boolean => boxes.length > 1 || boxes.some((b) => !b.on);
+
+/** The PRs of the boxes that are ticked. @req FR:reactor/focus/pre */
+export const preRows = (boxes: PreBox[], on: Record<string, boolean>): QueueRow[] => {
+  const all = on.allrepos === true;
+  return boxes.filter((b) => (b.kind === 'other' && all) || (on[b.id] ?? b.on)).flatMap((b) => b.rows);
+};
+
+/** The line of numbers under the title: PRs, files, lines, and spec lines of the chosen PRs. @req FR:reactor/focus/pre.kpis */
 export function preKpis(rows: QueueRow[]): { prs: number; files: number; lines: number; spec: number } {
   let files = 0; let lines = 0; let spec = 0;
   for (const r of rows) { const s = r.detail?.size; if (s) { files += s.files; lines += s.added + s.deleted; } spec += r.detail?.xeLines ?? 0; }
