@@ -6,7 +6,7 @@ import { actionOfGroup, boardGroupOf, flagsOf, detailOf, groupKey, latestMilesto
 import { withValid, labelsOf } from './valid';
 import { approvedByMe, autopilotIn, ciOf, compareRank, isAgentText, isAutopilot, minutesOf, ownsRepo, collectionOf, same, scoreOf, shaAtHead, specLinesOf, stateOf, type RuleCtx } from './rules';
 import { reasonOf } from './strings';
-import { cardOf } from './card';
+import { cardOf, isBare } from './card';
 import { repoExcluded } from './exclude';
 
 /** The words of a blocker that is no thread: a merge conflict, or the failing checks. */
@@ -109,7 +109,10 @@ export function buildQueue(facts: QueueFacts[], ctx: RuleCtx, saved: SavedAction
     const generic = base !== 'Your decision is due.' ? undefined : group === 'review' ? 'The AI review recommends changes to request.' : group === 'changes' ? `Waiting on ${pr.author} to answer your threads.` : group === 'recommend-wait' ? `The AI review recommends to wait for ${pr.author}.` : group === 'paused' ? 'Paused by label. Open the PR to decide.' : undefined;
     // A review that escalated with no reason and no fact goes back to be reviewed, with that said. @req FR:reactor/decisions/quality.thin
     const thinEscalation = group === 'unreviewed' && ctx.reports?.get(pr.url.toLowerCase())?.verdict === 'escalate';
-    const reason = thinEscalation ? 'The AI review gave no reason. It needs a clearer review.' : escalated ?? generic ?? (!mine && (group === 'waiting' || group === 'waiting-draft' || group === 'waiting-wip' || group === 'waiting-review') && /decision/i.test(base) ? `Waiting on ${pr.author}.` : base)
+    const reason0 = thinEscalation ? 'The AI review gave no reason. It needs a clearer review.' : escalated ?? generic ?? (!mine && (group === 'waiting' || group === 'waiting-draft' || group === 'waiting-wip' || group === 'waiting-review') && /decision/i.test(base) ? `Waiting on ${pr.author}.` : base)
+    // A decision row says its question, never a tag word such as Ask. @req FR:reactor/decisions/quality.card
+    const card0 = group === 'decision' ? cardOf(pr.title, d, `${pr.repo}#${pr.number}`) : undefined;
+    const reason = card0 && (isBare(reason0) || reason0 === 'Ask' || reason0 === 'The AI review needs your decision.' || reason0 === 'Your decision is due.') ? card0.question : reason0;
     const m = pr.milestone?.name;
     const isLatest = m ? latest.get(pr.repo) === m : !latest.has(pr.repo);
     built.push({

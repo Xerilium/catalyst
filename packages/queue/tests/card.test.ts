@@ -16,8 +16,9 @@ describe('the decision card', () => {
     const row = buildQueue([p], reportFor(p)).rows[0]!;
     expect(row.group).toBe('decision');
     const c = row.detail!.card!;
-    expect(c.question).toMatch(/^What should happen with .*, since 2 open threads.*\?$/);
+    expect(c.question).toMatch(/^What should happen with .*, with 2 open threads.*\?$/);
     expect(c.cause).toMatch(/2 open threads/);
+    expect(row.reason).toBe(c.question);
     expect(c.actions.length).toBeGreaterThanOrEqual(2);
     for (const a of c.actions) expect(a).toMatch(/^[A-Z][a-z]+ /);
     for (const line of [c.title, c.question, c.cause, ...c.actions]) expect(isBare(line), line).toBe(false);
