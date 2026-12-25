@@ -188,6 +188,15 @@
         "talk": 2,
         "proposal": "Sign-off: Hold until I ack the new limits",
         "mine": true,
+        "card": {
+          "title": "Rework the retry policy",
+          "question": "What should happen with Rework the retry policy?",
+          "cause": "Sign-off: Hold until I ack the new limits",
+          "actions": [
+            "Open the PR",
+            "Run Assist on it"
+          ]
+        },
         "latest": true,
         "validActions": [
           "snooze",

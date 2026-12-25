@@ -2,6 +2,7 @@
  * Board rules: scope, group, detail, and group order of each PR. Pure; no I/O.
  */
 import { FLAG_KINDS, GROUP_ORDER, flagOfLabel, isNeedsMe, type Action, type FlagKind, type LabelActionKind, type GroupId, type HiddenWhy, type PrAction, type PrReport, type QueueFacts, type RowBlockers, type RowDetail, type RowType, type SavedActions } from './schema';
+import { cardOf } from './card';
 import { cleanText } from './clean';
 import { parseComment, severityLine, type Severity } from './marker';
 import { approvedByMe, autopilotIn, awaitsLive, ciOf, firstIndex, isAutopilot, handedTo, owned, same, stateOf, withOther, type RuleCtx } from './rules';
@@ -198,6 +199,9 @@ export function boardGroupOf(pr: QueueFacts, ctx: RuleCtx, s: SavedFor): GroupId
   const forced = forcedGroup(r?.group);
   const paused = label(pr, p.labels.paused);
   if (paused) return 'paused';
+  // A review that escalates with no reason and no fact to ask about is no decision: it goes back to be reviewed again. @req FR:reactor/decisions/quality.thin
+  const thin = !forced && !r?.decisionKind && (r?.verdict === 'escalate' || r?.state === 'escalated') && !cardOf(pr.title, { subject: pr.title, blockers: blockersOf(pr, user), ...(r?.problem ? { problem: r.problem } : {}), ...(r?.context ? { context: r.context } : {}), ...(r?.proposal ? { proposal: r.proposal } : {}), ...(r?.why ? { why: r.why } : {}) } as never, keyOf(pr));
+  if (thin && !r?.answered) return 'unreviewed';
   if (forced === 'decision' || (!r?.answered && (r?.verdict === 'escalate' || r?.state === 'escalated'))) return 'decision';
   const st = stateOf(pr, ctx);
   const asks = st.source === 'rule' && st.owner === 'me' && !st.noAsk && !pr.checks.some((c) => c.state === 'action');

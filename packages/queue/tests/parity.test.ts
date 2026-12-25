@@ -113,7 +113,7 @@ describe('sessions and tags', () => {
   });
   const decide = (o: Record<string, unknown>, c: Partial<Parameters<typeof ctx>[0]> = {}) => {
     const p = other();
-    return row(p, ctx({ reports: rep(p, { verdict: 'escalate', ...o }), ...c })).detail!;
+    return row(p, ctx({ reports: rep(p, { verdict: 'escalate', problem: 'The change drops the export format that two customers use.', ...o }), ...c })).detail!;
   };
   // @req FR:reactor/queue/rows.tag
   // @req FR:reactor/queue/rows.tag.source
@@ -121,7 +121,7 @@ describe('sessions and tags', () => {
     expect(decide({ tag: 'Pick store' }).tag).toBe('Pick store');
     const p = other();
     const key = `acme/app#${p.number}`;
-    expect(row(p, ctx({ reports: rep(p, { verdict: 'escalate' }), tags: new Map([[key.toLowerCase(), 'Scope call']]) })).detail?.tag).toBe('Scope call');
+    expect(row(p, ctx({ reports: rep(p, { verdict: 'escalate', problem: 'The change drops the export format that two customers use.' }), tags: new Map([[key.toLowerCase(), 'Scope call']]) })).detail?.tag).toBe('Scope call');
     expect(decide({}).tag).toBe('Decide');
   });
   // @req FR:reactor/queue/rows.tag

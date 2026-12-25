@@ -77,9 +77,9 @@ describe('groups', () => {
   // @req FR:reactor/queue/groups.decision
   it('puts an escalated PR in Needs decision with its fields', () => {
     const p = other({ requested: ['owner'] });
-    const r = buildQueue([p], ctx({ reports: rep(p, { verdict: 'escalate', state: 'x', context: 'c', problem: 'p', proposal: 'q', ask: 'Which?' }) }), none).rows[0]!;
+    const r = buildQueue([p], ctx({ reports: rep(p, { verdict: 'escalate', state: 'x', context: 'c', problem: 'The change drops the export format that two customers use.', proposal: 'q', ask: 'Which?' }) }), none).rows[0]!;
     expect(r.group).toBe('decision');
-    expect(r.detail).toMatchObject({ context: 'c', problem: 'p', proposal: 'q', ask: 'Which?' });
+    expect(r.detail).toMatchObject({ context: 'c', problem: 'The change drops the export format that two customers use.', proposal: 'q', ask: 'Which?' });
   });
   // @req FR:reactor/queue/overlay.pinned
   it('keeps a report the host raised for any head commit, and drops an agent report for an old head', () => {
