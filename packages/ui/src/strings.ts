@@ -522,7 +522,7 @@ export const EN = {
   causeMoreTitle: 'Everything that stops Auto-sweep',
   causeDiskHint: 'Disk almost full',
   monStorageReactor: 'Reactor working folders',
-  monStorageSystem: 'System disk',
+  monStorageSystem: 'Disk used',
   dProposal: 'Proposal',
   dBlocker: 'Waiting on',
   dWhy: 'Why',

@@ -291,6 +291,8 @@ export const shortId = (id: string): string => id.slice(0, 6);
 
 /** `340 MB`, or `1.2 GB`; a dash when unknown. */
 export const memText = (mb?: number): string => (mb === undefined ? '–' : mb >= 1024 * 1024 ? `${(mb / 1024 / 1024).toFixed(1)} TB` : mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${Math.round(mb)} MB`);
+/** A disk size in decimal units, as Finder shows it: 1 GB is 1,000 MB. @req FR:reactor/sweep-driver/monitor.volume.decimal */
+export const diskText = (mb?: number): string => (mb === undefined ? '–' : mb >= 1_000_000 ? `${(mb / 1_000_000).toFixed(1)} TB` : mb >= 1000 ? `${(mb / 1000).toFixed(1)} GB` : `${Math.round(mb)} MB`);
 export const cpuText = (cpu?: number): string => (cpu === undefined ? '–' : `${pct(cpu)}%`);
 
 /** The figure of one consumer: memory, or CPU to one decimal. */

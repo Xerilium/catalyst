@@ -104,7 +104,7 @@ describe('monitoring capacity', () => {
     const act = await section(main, 'Activity');
     expect(within(act).getAllByRole('meter').map((m) => m.getAttribute('aria-label'))).toEqual(['Sessions', 'Servers', 'Reactor working folders']);
     const sys = await section(main, 'System');
-    expect(within(sys).getAllByRole('meter').map((m) => m.getAttribute('aria-label'))).toEqual(['CPU', 'Memory', 'System disk']);
+    expect(within(sys).getAllByRole('meter').map((m) => m.getAttribute('aria-label'))).toEqual(['CPU', 'Memory', 'Disk used']);
     await user.click(within(main).getByRole('tab', { name: 'History' }));
     expect(await section(main, 'History')).toBeTruthy();
     expect(within(main).queryByRole('region', { name: 'Activity' })).toBeNull();
@@ -722,7 +722,7 @@ describe('monitoring GitHub and storage', () => {
   /** @req FR:reactor/sweep-driver/monitor.storage */
   it('shows the system storage against its total on the System tab', async () => {
     const { main } = await open(drive(view({ workspace: { root: '~/w', worktrees: 2, branches: 5, diskMB: 500, volume: { usedMB: 200_000, totalMB: 500_000 } } } as never)), 'system');
-    const m = within(await section(main, 'System')).getByRole('meter', { name: 'System disk' });
+    const m = within(await section(main, 'System')).getByRole('meter', { name: 'Disk used' });
     expect(m).toHaveTextContent('/ ');
   });
   /** @req FR:reactor/sweep-driver/monitor.github.card */
@@ -952,7 +952,7 @@ describe('System lists', () => {
   it('shows the Storage KPI in Activity and System, with a dash when the host sends none', async () => {
     const { main } = await open(drive(view()), 'overview');
     expect(within(await section(main, 'Activity')).getByRole('meter', { name: 'Reactor working folders' })).toHaveTextContent('–');
-    expect(within(await section(main, 'System')).getByRole('meter', { name: 'System disk' })).toHaveTextContent('–');
+    expect(within(await section(main, 'System')).getByRole('meter', { name: 'Disk used' })).toHaveTextContent('–');
   });
 });
 

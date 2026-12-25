@@ -102,14 +102,18 @@ export interface WorktreeDeps {
 }
 
 const realList = (d: string): string[] => { try { return readdirSync(d); } catch { return []; } };
+/** The used and total size of a volume from its blocks, in decimal MB. @req FR:reactor/sweep-driver/monitor.volume.decimal */
+export const volumeOf = (blocks: number, bsize: number, bavail: number): { usedMB: number; totalMB: number } | undefined => {
+  const total = (blocks * bsize) / 1e6;
+  return total > 0 ? { usedMB: Math.round(total - (bavail * bsize) / 1e6), totalMB: Math.round(total) } : undefined;
+};
 /** The volume of a folder: the first folder up the path that exists. */
 const realVolume = async (dir: string): Promise<{ usedMB: number; totalMB: number } | undefined> => {
   let at = dir;
   while (!existsSync(at) && dirname(at) !== at) at = dirname(at);
   try {
     const s = await statfs(at);
-    const total = (s.blocks * s.bsize) / 1048576;
-    return total > 0 ? { usedMB: Math.round(total - (s.bavail * s.bsize) / 1048576), totalMB: Math.round(total) } : undefined;
+    return volumeOf(s.blocks, s.bsize, s.bavail);
   } catch { return undefined; }
 };
 
@@ -324,7 +328,7 @@ export function createWorktrees({
         } else left.push(name);
       }
       // Past the size, the least recently used go first. @req FR:reactor/sweep-driver/run.worktree.size
-      const cap = capGB() * 1024 * 1024;
+      const cap = capGB() * 1e6;
       let total = await diskKB([root()]);
       if (cap > 0 && total > cap) {
         for (const name of left.sort((a, b) => (index[a]?.usedAt ?? 0) - (index[b]?.usedAt ?? 0))) {
@@ -355,7 +359,7 @@ export function createWorktrees({
       const wkb = shallow ? undefined : await diskKB([root()]);
       const kb = (wkb ?? 0) + await diskKB([repos()]);
       const vol = await volume(root());
-      const ws: Workspace = { root: tilde(root()), worktrees: count, branches, diskMB: Math.round(kb / 1024), ...(wkb === undefined ? { shallow: true } : { worktreeMB: Math.round(wkb / 1024) }), limitGB: capGB(), ...(vol ? { volume: vol } : {}) };
+      const ws: Workspace = { root: tilde(root()), worktrees: count, branches, diskMB: Math.round((kb * 1024) / 1e6), ...(wkb === undefined ? { shallow: true } : { worktreeMB: Math.round((wkb * 1024) / 1e6) }), limitGB: capGB(), ...(vol ? { volume: vol } : {}) };
       cached = { at: now(), ws };
       return ws;
     },

@@ -1055,3 +1055,16 @@ describe('Old Catalyst pin on a stacked PR', () => {
     expect(skipped).toMatchObject({ status: 'done', skipped: expect.stringContaining('Catalyst 0.3.3') });
   });
 });
+
+// @req FR:reactor/sweep-driver/monitor.volume.decimal
+describe('the disk in decimal units', () => {
+  it('reads a 1,948,455,240 KB volume with 165,229,176 KB free as 2.0 TB total and 1.8 TB used, as Finder does', async () => {
+    const { volumeOf } = await import('../src/host/driver/worktree');
+    const bsize = 4096;
+    const v = volumeOf((1_948_455_240 * 1024) / bsize, bsize, (165_229_176 * 1024) / bsize)!;
+    expect(v.totalMB).toBe(1_995_218);
+    expect(v.usedMB).toBe(1_826_023);
+    expect((v.totalMB / 1_000_000).toFixed(1)).toBe('2.0');
+    expect((v.usedMB / 1_000_000).toFixed(1)).toBe('1.8');
+  });
+});

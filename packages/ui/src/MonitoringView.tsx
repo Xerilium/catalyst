@@ -7,7 +7,7 @@ type Tab = 'overview' | 'activity' | 'github' | 'system' | 'history';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { QueueRow } from '@xerilium/catalyst-queue/schema';
 import { Tab, TabList, ArrowSync16Regular, Broom16Regular, Button, ArrowClockwise16Regular, Comment16Regular, Checkmark16Regular, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Save16Regular, CheckmarkCircle16Regular, Circle16Regular, ClockAlarm16Regular, Copy16Regular, Dismiss16Regular, Link, DismissCircle16Regular, ErrorCircle16Regular, InfoLabel, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, MoreHorizontal16Regular, Open16Regular, PauseCircle16Regular, Settings16Regular, Stop16Filled, ToggleButton } from './genesis';
-import { cpuText, durText, isActive, isFailed, queueTotals, memText, meterOf, meterTone, prUrl, runMs, shortId, shortKey, sparkPoints, statusText, type Meter, type MeterKind, type Run, type Usage } from './capacity';
+import { cpuText, durText, isActive, isFailed, queueTotals, memText, diskText, meterOf, meterTone, prUrl, runMs, shortId, shortKey, sparkPoints, statusText, type Meter, type MeterKind, type Run, type Usage } from './capacity';
 import type { DriverView } from './capacity';
 import { POLL_MS, type Driver, type LogLine, type Note, type Queued, type Server, type Session, type Workspace } from './driver';
 import { Flyout } from './flyout';
@@ -103,8 +103,8 @@ function useMeterCards(driver: Driver, scope: Scope, usage: Usage | null) {
 /** The storage cards: ours against its limit, and the system volume. @req FR:reactor/sweep-driver/monitor.storage */
 const storageOurs = (ws: Workspace | undefined) => {
   if (ws?.worktreeMB === undefined || !ws.limitGB) return <MeterCard key="ours" name={S.monStorageReactor} meter={{ kind: 'mem', used: 0, limit: 1 }} history={[]} value="–" limit={null} tone="ok" />;
-  const m: Meter = { kind: 'mem', used: ws.worktreeMB, limit: ws.limitGB * 1024 };
-  return <MeterCard key="ours" name={S.monStorageReactor} meter={m} history={[]} value={memText(m.used)} limit={memText(m.limit)} tone={meterTone(m)} />;
+  const m: Meter = { kind: 'mem', used: ws.worktreeMB, limit: ws.limitGB * 1000 };
+  return <MeterCard key="ours" name={S.monStorageReactor} meter={m} history={[]} value={diskText(m.used)} limit={diskText(m.limit)} tone={meterTone(m)} />;
 };
 const storageSystem = (ws: Workspace | undefined, lit = false) => {
   const v = ws?.volume;
@@ -113,7 +113,7 @@ const storageSystem = (ws: Workspace | undefined, lit = false) => {
   const m: Meter = { kind: 'mem', used: v.usedMB, limit: v.totalMB };
   // The disk is yellow from 90% and red from 97%, and says why. @req FR:reactor/sweep-driver/status.banner.disk
   const dt = diskTone((v.usedMB / (v.totalMB || 1)) * 100);
-  return <MeterCard key="sys" tile={tile} name={S.monStorageSystem} meter={m} history={[]} value={memText(v.usedMB)} limit={memText(v.totalMB)} tone={dt === 'ok' ? meterTone(m) : dt === 'error' ? 'over' : 'warn'} {...(dt !== 'ok' ? { hint: S.causeDiskHint } : {})} />;
+  return <MeterCard key="sys" tile={tile} name={S.monStorageSystem} meter={m} history={[]} value={diskText(v.usedMB)} limit={diskText(v.totalMB)} tone={dt === 'ok' ? meterTone(m) : dt === 'error' ? 'over' : 'warn'} {...(dt !== 'ok' ? { hint: S.causeDiskHint } : {})} />;
 };
 
 /** The GitHub cards: the requests of the last hour with a 24 hour line, then the quota of each resource with its reset. */
@@ -246,7 +246,7 @@ const Opener = ({ label, children }: { label: string; children: ReactNode }) => 
 
 /** The words of the workspace: `2 worktrees · 3 branches · 640 MB on disk`. */
 function workspaceText(w: Workspace): string {
-  return [t(w.worktrees === 1 ? 'wsTreeOne' : 'wsTrees', { n: w.worktrees }), t(w.branches === 1 ? 'wsBranchOne' : 'wsBranches', { n: w.branches }), t('wsDisk', { size: memText(w.diskMB) })].join(' · ');
+  return [t(w.worktrees === 1 ? 'wsTreeOne' : 'wsTrees', { n: w.worktrees }), t(w.branches === 1 ? 'wsBranchOne' : 'wsBranches', { n: w.branches }), t('wsDisk', { size: diskText(w.diskMB) })].join(' · ');
 }
 
 /**

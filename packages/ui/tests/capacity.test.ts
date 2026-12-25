@@ -238,3 +238,15 @@ describe('the GitHub quota severity', () => {
     }
   });
 });
+
+// @req FR:reactor/sweep-driver/monitor.volume.decimal
+describe('diskText', () => {
+  it('writes decimal units like Finder', async () => {
+    const { diskText } = await import('../src/capacity');
+    expect(diskText(1_995_218)).toBe('2.0 TB');
+    expect(diskText(1_826_023)).toBe('1.8 TB');
+    expect(diskText(169_000)).toBe('169.0 GB');
+    expect(diskText(512)).toBe('512 MB');
+    expect(diskText(undefined)).toBe('–');
+  });
+});
