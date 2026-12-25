@@ -3281,6 +3281,24 @@ describe('an identical failure repeats', () => {
     expect(r.driver.view().notes?.some((n) => n.text.includes('Unparked FH 2: the PR changed'))).toBe(true);
   });
   // @req FR:reactor/sweep-driver/park.repeat
+  // @req FR:reactor/sweep-driver/queue.limiter
+  it('shows parked worklist work as parked with its cause, counts it as no queued work, and names the limiter in one line', async () => {
+    const item = { id: 'auto:o/r#2', key: 'o/r#2', kind: 'sweep' as const, repoClass: 'catalyst' as const, at: '2026-12-17T10:00:00Z' };
+    const auto = { pending: () => [item], started: () => undefined, ended: () => undefined, parked: () => [], explain: () => 'in the worklist' };
+    const r = rig({ auto, board: () => rows('h1'), values: { 'queue.names': 'o/r=FH' } });
+    r.driver.start();
+    await fail(r, REG);
+    await fail(r, REG);
+    const q = r.driver.view().queue!;
+    const mine = q.items.filter((i) => i.key === 'o/r#2');
+    expect(mine).toHaveLength(1);
+    expect(mine[0]).toMatchObject({ why: `parked: ${REG}` });
+    expect(mine[0]!.sub).toBeUndefined();
+    expect(q.totals.pending).toBe(0);
+    expect(q.limiter).toBe(`1 PR is parked after the same failure twice: ${REG} Reactor tries again when the PR changes, or in 4 hours.`);
+    expect(r.driver.view().flyout?.limiter).toBe(q.limiter);
+  });
+  // @req FR:reactor/sweep-driver/park.repeat
   it('does not park a different failure, and lets a parked item go after four hours', async () => {
     const r = rig({ board: () => rows('h1'), status: stat });
     r.driver.start();

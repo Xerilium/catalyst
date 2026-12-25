@@ -165,6 +165,8 @@ export interface FlyoutData {
   /** The sweep: its state, its interval, and its next look, for a remaining-time pie. @req FR:reactor/sweep-driver/flyout.sweep */
   sweep: { state: 'disabled' | 'running' | 'paused'; intervalMs: number; nextAt?: string };
   /** The sweep now and the last one; the last result stays until the next sweep ends. @req FR:reactor/sweep-driver/sweep.state */
+  /** The one limiter that keeps queued work from starting, in one line. @req FR:reactor/sweep-driver/queue.limiter */
+  limiter?: string;
   sweepRun: { /** Minutes to clear the queue at the pace of recent runs; 0 when it is empty. @req FR:reactor/sweep-driver/pace.drain */ drainMin?: number; running: boolean; checked: number; total: number; changed: number; checksDone: number; /** One line for the step now: reading, finding, found, or running. @req FR:reactor/sweep-driver/sweep.status */ status?: string; last?: { at: string; startedAt: string; changed: number; queued: number; checksDone: number; errors: number } };
 }
 
@@ -223,6 +225,8 @@ export interface QueueItem {
 export interface QueueTotals { inProgress: number; pending: number; total: number }
 export interface QueueSnapshot {
   at: string;
+  /** The one limiter that keeps work from starting, in one line; absent when none holds. @req FR:reactor/sweep-driver/queue.limiter */
+  limiter?: string;
   counts: {
     /** Runs now, and of those, the AI sessions. */
     running: number; runningAi: number;

@@ -92,7 +92,8 @@ export function buildQueueSnapshot(f: QueueFacts): QueueSnapshot {
       if (ids.has(w.id)) continue;
       // A draft review puts the PR in Needs review > Draft review, and a pause shows only in the flyout state: neither is an item. A failed try keeps the item where it was. @req FR:reactor/sweep-driver/queue.waiting.gone
       const draft = (d.board?.()?.rows ?? []).some((r) => r.detail?.draftReview && `${r.repo}#${r.number}`.toLowerCase() === w.key.toLowerCase());
-      if (draft || paused) continue;
+      // Parked work shows once, as parked with its cause, below. @req FR:reactor/sweep-driver/park.repeat
+      if (draft || paused || repeats.get(`${w.key}|${w.kind}`.toLowerCase())?.parked) continue;
       items.push({ key: w.key, kind: w.kind, source: 'worklist', state: 'waiting', why: 'waiting after a failed try', sub: w.kind === 'review' ? 'review' as const : 'update' as const, ...tagOf(w.key, true) });
     }
     // Parked work is no item to run: it shows with its cause and is no count. @req FR:reactor/sweep-driver/park.repeat
@@ -138,9 +139,11 @@ export function buildQueueSnapshot(f: QueueFacts): QueueSnapshot {
     const runs = [...inflight.values()];
     const subs = { running: 0, checking: 0, review: 0, update: 0, wip: 0 };
     for (const i of items) if (i.sub) subs[i.sub]++;
+    const limiter = limiterOf(global, repeats);
     return {
       at: new Date(clock.now()).toISOString(),
-      counts: { running: runs.length, runningAi: runs.filter((e) => e.runKind !== 'update-status').length, queuedRequests: d.dispatcher.list().filter((r) => r.status === 'queued').length, worklist: autoItems().length, parked: d.auto?.parked?.().length ?? 0, subs, groups },
+      ...(limiter ? { limiter } : {}),
+      counts: { running: runs.length, runningAi: runs.filter((e) => e.runKind !== 'update-status').length, queuedRequests: d.dispatcher.list().filter((r) => r.status === 'queued').length, worklist: autoItems().filter((w) => !repeats.get(`${w.key}|${w.kind}`.toLowerCase())?.parked).length, parked: d.auto?.parked?.().length ?? 0, subs, groups },
       ...(global ? { hold: global } : {}),
       totals: queueTotals(items),
       items: items.slice(0, SNAPSHOT_ITEMS),
@@ -270,4 +273,18 @@ export function buildFlyout(f: FlyoutFacts): FlyoutData {
       sweep: { state: !enabled ? 'disabled' : paused ? 'paused' : 'running', intervalMs: autoMs(d.values()), ...(d.auto?.nextAt ? { nextAt: new Date(Math.max(d.auto.nextAt(), clock.now())).toISOString() } : {}) },
       ...idle(),
     };
+}
+
+/** The line that names the limiter. @req FR:reactor/sweep-driver/queue.limiter */
+const PARK_TEXT = 'Reactor tries again when the PR changes, or in 4 hours.';
+export function limiterOf(hold: string | undefined, repeats: QueueFacts['repeats']): string | undefined {
+  if (hold) return `Nothing starts: ${hold}.`;
+  const parked = [...repeats.values()].filter((p) => p.parked);
+  if (!parked.length) return undefined;
+  const wip = parked.filter((p) => p.wip).length;
+  const by = new Map<string, number>();
+  for (const p of parked) if (!p.wip) by.set(p.error, (by.get(p.error) ?? 0) + 1);
+  const top = [...by.entries()].sort((a, b) => b[1] - a[1])[0];
+  if (top && top[1] >= wip) return `${top[1]} ${top[1] === 1 ? 'PR is' : 'PRs are'} parked after the same failure twice: ${top[0]} ${PARK_TEXT}`;
+  return `${wip} ${wip === 1 ? 'PR is' : 'PRs are'} held by the WIP label. Reactor starts the work when the label goes.`;
 }

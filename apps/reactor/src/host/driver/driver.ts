@@ -615,7 +615,8 @@ export function createDriver(d: DriverDeps): Driver {
    * The data of the flyout. Sessions and servers count what Reactor started against what it did not.
    * @req FR:reactor/sweep-driver/flyout.data
    */
-  const flyoutData = (): FlyoutData => buildFlyout({
+  const flyoutData = (): FlyoutData => ({ ...flyoutBase(), ...(queueNow().limiter ? { limiter: queueNow().limiter! } : {}) });
+  const flyoutBase = (): FlyoutData => buildFlyout({
     d, clock, remote, census, usage, isAiRun, autoItems, quickOf, quickPlan: quickPlanNow, nav: navFromItems, sweepRun: sweepRunOf, serversNow,
     get inv() { return inv; }, get enabled() { return enabled(); }, get paused() { return paused; }, idle: () => idleOf({ d, clock, get paused() { return paused; }, autoItems }),
   });
