@@ -520,7 +520,8 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   /** Opens the questions before Focus, or starts at once when the view offers no choice. @req FR:reactor/focus/pre.skip */
   const askFocus = () => { if (pre) return; if (hasChoice(preOpts)) setPre(true); else startFocus(); };
   const cardsOf = useCallback((rows: QueueRow[]) => { const keys = new Set(focusQueue(rows, { now: now() }).map((c) => c.key.toLowerCase())); return rows.filter((r) => keys.has(keyOf(r).toLowerCase())); }, [now]);
-  const startFocus = (f: NonNullable<typeof focus> = {}) => { setPre(false); setFocus(f); };
+  // Focus leaves Settings and Monitoring, so its command bar and Leave focus always show.
+  const startFocus = (f: NonNullable<typeof focus> = {}) => { setPre(false); if (settingsOpen) closeSettings(); if (monitoringOpen) closeMonitoring(); setFocus(f); };
   /** Leaves Focus and keeps the walkthrough for a return, with the focus on the row of the last card. @req FR:reactor/focus/enter.exit */
   const focusPane = useRef(false);
   const leaveFocus = (last?: QueueRow) => {

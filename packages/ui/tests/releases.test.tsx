@@ -49,6 +49,19 @@ describe('the release view', () => {
   });
 });
 
+describe('the release header row', () => {
+  /** @req FR:reactor/releases/view.lean */
+  it('is one flat row that never wraps or clips: no box, no bottom gap, the name and due line shrink', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const css = readFileSync(join(__dirname, '..', 'src', 'page.css'), 'utf8');
+    expect(css).toMatch(/\.rx-rel \{[^}]*margin: 0; padding: 0; border: 0; background: none/);
+    expect(css).toMatch(/\.rx-relh \{[^}]*flex-wrap: nowrap[^}]*height: 40px/);
+    expect(css).toMatch(/\.rx-relh h2 \{[^}]*text-overflow: ellipsis/);
+    expect(css).toMatch(/\.rx-reld \{[^}]*text-overflow: ellipsis/);
+  });
+});
+
 describe('the publish state', () => {
   /** @req FR:reactor/releases/publish.state @req FR:reactor/releases/publish.state.set @req FR:reactor/releases/publish.state.store */
   it('starts Planned, changes to Publishing, and saves in the page state', async () => {

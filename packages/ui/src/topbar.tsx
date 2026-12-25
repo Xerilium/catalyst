@@ -148,7 +148,7 @@ export function TopBar(p: Props) {
           {p.pane && !p.back && !p.pane.on && <Button appearance="subtle" className="rx-hb rx-hi" icon={<PanelRight24Regular />} aria-label={S.togglePane} aria-pressed={p.pane.on} title={S.togglePane} onClick={p.pane.toggle} />}
         </div>
       </div>
-      <div className="rx-hs rx-cmdbar" hidden={p.noSearch && !p.refresh ? true : undefined} role="toolbar" aria-label={S.commandBar}>
+      <div className="rx-hs rx-cmdbar" hidden={p.noSearch && !p.refresh && !p.focus ? true : undefined} role="toolbar" aria-label={S.commandBar}>
         {p.focus?.on && !p.back && <Button appearance="subtle" className="rx-cb rx-cbleave" data-testid="focus-leave" icon={<Dismiss16Regular />} aria-label={S.focusLeave} onClick={p.focus.onLeave}>{S.focusLeave}</Button>}
         {p.focus && !p.focus.on && !p.back && (
           <span className="rx-split2 rx-fsplit" role="group" aria-label={S.focusSplit} data-testid="focus-split">

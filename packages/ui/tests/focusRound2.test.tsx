@@ -20,6 +20,16 @@ const three = () => [
   mk(3, 'approval', {}, { action: 'approve', minutes: 1 }),
 ];
 
+// @req FR:reactor/focus/enter.button.leave
+describe('the command bar in Focus', () => {
+  it('never hides: Leave focus is visible in the bar', async () => {
+    await go(three());
+    const bar = screen.getByRole('toolbar');
+    expect(bar).not.toHaveAttribute('hidden');
+    expect(within(bar).getByTestId('focus-leave')).toBeVisible();
+  });
+});
+
 // @req FR:reactor/focus/layout.skip.end
 describe('skipping the last card', () => {
   it('shows the summary and does not restart the walkthrough', async () => {
