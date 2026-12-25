@@ -305,7 +305,12 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-rail[data-wide] .rx-tc[data-empty], .rx-rail[data-over] .rx-tc[data-empty] { display: block; }
 .rx-rail[data-wide] .rx-rsh, .rx-rail[data-over] .rx-rsh { display: block; margin: 8px 10px 2px; font-size: var(--gen-type-caption1-size); line-height: 16px; font-weight: var(--gen-type-weight-semibold); color: var(--gen-color-text-secondary); }
 .rx-rs { align-self: stretch; height: 1px; margin: var(--gen-space-xs); background: color-mix(in srgb, var(--gen-color-surface-stroke) 60%, transparent); }
-.rx-rsp { flex: 1; }
+/* The milestones scroll in their own region; the system items below them stay fixed and visible. @req FR:reactor/board-page/nav.overflow */
+.rx-rail > * { flex-shrink: 0; }
+.rx-rail > .rx-rms { flex: 1 1 0; min-height: 0; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; gap: 2px; align-items: inherit; scrollbar-width: thin; }
+.rx-rail > .rx-rsys { display: flex; flex-direction: column; align-items: inherit; gap: 2px; }
+.rx-rcol { display: flex; flex-direction: column; gap: 2px; align-items: inherit; flex: none; }
+.rx-rail:not([data-wide]) > .rx-rms, .rx-rail:not([data-wide]) > .rx-rsys { align-items: center; }
 .rx-fly { position: absolute; inset-inline-start: calc(100% + var(--gen-space-s)); top: 120px; width: 280px; max-height: 70vh; overflow: auto; box-sizing: border-box; padding: 6px; background: var(--gen-color-surface-raised); border: 1px solid var(--gen-color-surface-stroke); border-radius: 10px; box-shadow: var(--gen-elevation-shadow16); z-index: 30; animation: rx-rise var(--gen-duration-quick) var(--gen-ease-deliberate); }
 .rx-fh { display: inline-flex; align-items: center; gap: var(--gen-space-s); }
 .rx-fri { margin-inline-end: 0; font-size: 16px; }

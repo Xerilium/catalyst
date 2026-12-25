@@ -217,7 +217,10 @@ Project Maintainer needs a short AI review on a card with no question, so that a
 - **FR:review.autopilot** (P2): Card MUST say `Add Autopilot to this PR` as its heading, and `Autopilot` as its only primary button, when the ask is Autopilot
 - **FR:review.fix** (P1): Card MUST run the route or link of a Reactor fix from its primary button
   - **FR:review.fix.stay** (P1): A fix button that only opens a page MUST keep the card in the walkthrough
-- **FR:review.facts** (P1): Card MUST show the facts the board knows when the AI has no brief: why, author, size, checks, review state, and last activity
+- **FR:review.facts** (P1): Card MUST show the facts the board knows when the AI has no brief: author, size, checks, review state, and last activity, and MUST NOT show a `Why you` row
+- **FR:card.decision** (P1): The card of a decision MUST read as the decision: the heading is the question itself (never `Answer the question`), the text under it is the context that explains the question and its options, and a decision may hold any number of questions
+  - **FR:card.decision.answers** (P1): Each option of a question MUST be a button that answers it and resolves the decision; a question with no options, or with free text allowed, MUST show a text box whose reply goes to the agent; a decision with several questions MUST send all its answers together with one button
+  - **FR:card.decision.details** (P2): The size, checks, review state, and last activity MUST sit in a collapsed `Details` section after the answers; `Open the PR` and `Skip` stay as secondary buttons
 - **FR:review.preparing** (P0): Card MUST show `Preparing review` with a spinner while the AI review is not done
   - **FR:review.preparing.none** (P0): Card MUST NOT show a verdict action or a blank body while the review is not done
   - **FR:review.preparing.timeout** (P1): Card MUST stop the spinner after 20 seconds and show the PR for a manual review

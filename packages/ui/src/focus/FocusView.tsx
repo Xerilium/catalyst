@@ -18,6 +18,7 @@ import type { FocusChrome } from './chrome';
 import { cardActions, plainAction, verdictOf, type CardAction } from './actions';
 import { extraOf, unblocksOf } from './extra';
 import { factsOf } from './facts';
+import { DecisionCard, decisionOf } from './DecisionCard';
 import { plain, plainItem } from './plain';
 import { SignpostIcon } from './SignpostIcon';
 import { activeDelta, backText, nextMonday, spentText, summaryCase } from './summary';
@@ -349,7 +350,8 @@ export function FocusView({ rows, now, scope, item, open, act, onShow, onExit, o
   const brief = plain(row?.detail?.brief ?? '');
   const body = brief || rec;
   /** A review waits for the AI: no verdict action and no blank body. @req FR:reactor/focus/review.preparing */
-  const preparing = !!row && !q && (row.detail?.preparing === true || !body) && !(key && stale.includes(key));
+  const dec = row && !q ? decisionOf(row) : undefined;
+  const preparing = !!row && !q && !dec && (row.detail?.preparing === true || !body) && !(key && stale.includes(key));
   useEffect(() => {
     if (!preparing || !key) return;
     const id = setTimeout(() => setStale((l) => (l.includes(key) ? l : [...l, key])), PREPARE_MS);
@@ -495,7 +497,9 @@ export function FocusView({ rows, now, scope, item, open, act, onShow, onExit, o
             )}
           </div>
           <section className="rx-fo-q" aria-label={S.focusQuestion}>
-            {q
+            {dec
+              ? <DecisionCard questions={dec} facts={factsOf(row, now)} open={open} onAnswer={(a) => hold(row, 'done', 'Answered', undefined, a)} onOpenPr={() => open(row.url, { external: true })} extra={<><Button appearance="secondary" size="small" data-testid="focus-open-pr" onClick={() => open(row.url, { external: true })}>{S.focusOpenPr}</Button>{skipBtn}{overflowMenu}</>} />
+              : q
               ? <DecisionInterview inline items={[q]} open={open} onClose={(a) => { hold(row, 'done', 'Answered', undefined, a); }} onSkip={skip} extra={<>{skipBtn}{overflowMenu}</>} {...(onRestate ? { onRestate: () => onRestate(row) } : {})} />
               : (
               <>
@@ -503,7 +507,7 @@ export function FocusView({ rows, now, scope, item, open, act, onShow, onExit, o
                   {!preparing && brief && <p className="rx-fo-brief" data-testid="focus-brief">{brief}</p>}
                   {!preparing && !brief && rec && <p className="rx-fo-brief" data-testid="focus-rec" title={rec}>{rec}</p>}
                   {!brief && row && (
-                    <dl className="rx-fo-facts" data-testid="focus-facts" aria-label={S.focusFacts}>{factsOf(row, now, card ? whyOf(card.why) : undefined).map((f) => <div key={f.id} data-fact={f.id}><dt>{f.label}</dt><dd>{f.value}</dd></div>)}</dl>
+                    <dl className="rx-fo-facts" data-testid="focus-facts" aria-label={S.focusFacts}>{factsOf(row, now).map((f) => <div key={f.id} data-fact={f.id}><dt>{f.label}</dt><dd>{f.value}</dd></div>)}</dl>
                   )}
                   {!preparing && concerns.length > 0 && (
                     <ul className="rx-fo-concerns" data-testid="focus-concerns" aria-label={S.focusConcerns}>{concerns.slice(0, 3).map((c) => <li key={c}>{c}</li>)}</ul>

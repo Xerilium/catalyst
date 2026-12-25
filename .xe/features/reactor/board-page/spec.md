@@ -218,11 +218,11 @@ Project Maintainer needs to narrow the board to one repo, one milestone, or one 
     - Removing a pin MUST also clear its selection
     - Collapsed pinned tile MUST show a short form of the milestone name as its icon
   - **FR:filter.milestone.multi** (P1): Page MUST combine selected milestones with OR
-  - **FR:filter.milestone.sort** (P2): Page MUST sort milestones by earliest due date, undated by count, and `None` last
+  - **FR:filter.milestone.sort** (P2): Page MUST sort milestones in the one order of `FR:filter.milestone.menu.sort` in the rail, the menu, and the pins
   - **FR:filter.milestone.latest** (P2): The `Latest` chip MUST select the rows marked `latest`
     > - @req FR:reactor/queue/rows.milestone.latest
   - **FR:filter.milestone.menu** (P2): The menu MUST close on an outside click or `Escape`
-    - **FR:filter.milestone.menu.sort** (P2): The menu MUST sort milestones by repo name, then due date with undated last, then milestone name, with `None` last
+    - **FR:filter.milestone.menu.sort** (P2): Page MUST sort milestones with one shared comparator: the repo alias A to Z, then the version newest first (v0.6, v0.5.1, v0.5, v0.4.4, v0.4.3), then the names that are no version by name, with `None` last
     - **FR:filter.milestone.menu.item** (P2): Each menu item MUST show the repo emoji, the repo name, the milestone, and its count
   - **FR:filter.milestone.name** (P2): Page MUST treat milestones of one name in many repos as one chip
     - The chip label MUST start with the emoji of each of those repos
@@ -662,6 +662,8 @@ Project Maintainer needs every notice in one place so that a notice they missed 
 
 - **FR:notify** (P2): Page MUST keep the notices of the session in a Notifications tray: a bell with the unread count, in the rail above the capacity gauge
   - **FR:notify.active** (P2): The bell MUST look like an active control in every view, as Settings and Auto-sweep do: the normal text color, hover, focus, and pressed states, the count, and the error color while blocked; it MUST NOT be dimmed or carry a disabled state, also with an empty tray and off the board
+  - **FR:nav.overflow** (P1): When the window is too short for the nav, the bottom system items (Notifications, Sweep, Chat, Feedback, Settings) MUST stay fixed and fully visible, and only the region of the collections and the milestones MUST scroll, with a thin scrollbar; the nav MUST NOT scroll as a whole
+  - **FR:nav.overflow.tight** (P2): While the room left for milestones (the region less the collections) holds fewer than 3 rows, the nav MUST hide the Pinned row and the Latest row, and MUST show them again when 3 milestone rows still fit
   - **FR:nav.tools.top** (P2): While the nav shows, the nav MUST hold them, collapsed or expanded, and only while the nav is hidden the top bar MUST hold Notifications, the Sweep control, and a More menu with Feedback and Settings, each with an icon; the expanded nav MUST hold them as tiles.
   - **FR:notify.place** (P2): The tray MUST work in each rail state: a tile in the expanded and the collapsed rail, and a top bar button when the rail is hidden or absent
   - **FR:notify.list** (P2): The tray MUST open a list of the notices, newest first, each with an icon for its kind, its text, its time, and a Dismiss button, with `Mark all read` and `Clear all`

@@ -209,25 +209,37 @@ export function milestoneChips(rows: QueueRow[], s: Sel): MilestoneChip[] {
     if (due && (!c.dueOn || Date.parse(due) < Date.parse(c.dueOn))) c.dueOn = due;
     chips.set(key, c);
   }
-  return [...chips.values()].sort((a, b) => {
-    if (a.key === NONE || b.key === NONE) return a.key === NONE ? 1 : -1;
-    if (a.dueOn && b.dueOn) return Date.parse(a.dueOn) - Date.parse(b.dueOn);
-    if (a.dueOn || b.dueOn) return a.dueOn ? -1 : 1;
-    return (all.get(b.key) ?? 0) - (all.get(a.key) ?? 0) || a.key.localeCompare(b.key);
-  });
+  void all;
+  return [...chips.values()].sort(compareMilestones);
+}
+
+/** The numbers of a version name (`v0.4.3`, `0.11`), or undefined for a name that is not a version. */
+export const semverOf = (name: string): number[] | undefined => { const m = /^v?(\d+(?:\.\d+)*)$/i.exec(name.trim()); return m ? m[1]!.split(".").map(Number) : undefined; };
+
+/**
+ * The one order of milestones, for the rail, the menu, and the pins: the alias of the repo A to Z, then the version newest first (v0.6 before v0.5.1 before v0.5), then the names that are no version by name; `None` last.
+ * @req FR:reactor/board-page/filter.milestone.menu.sort
+ */
+export function compareMilestones(a: MilestoneChip, b: MilestoneChip): number {
+  if (a.key === NONE || b.key === NONE) return a.key === NONE ? (b.key === NONE ? 0 : 1) : -1;
+  const alias = (m: MilestoneChip) => m.repos.map((r) => repoName(r.repo)).sort((x, y) => x.toLowerCase().localeCompare(y.toLowerCase()))[0]?.toLowerCase() ?? "";
+  const byAlias = alias(a).localeCompare(alias(b));
+  if (byAlias) return byAlias;
+  const va = semverOf(a.name); const vb = semverOf(b.name);
+  if (va && vb) {
+    for (let i = 0; i < Math.max(va.length, vb.length); i++) { const d = (vb[i] ?? 0) - (va[i] ?? 0); if (d) return d; }
+    return 0;
+  }
+  if (va || vb) return va ? -1 : 1;
+  return a.name.toLowerCase().localeCompare(b.name.toLowerCase());
 }
 
 /**
- * The menu order: repo name, then due date with undated last, then milestone name; `None` last.
+ * The menu order, the one order of `compareMilestones`.
  * @req FR:reactor/board-page/filter.milestone.menu.sort
  */
 export function milestoneMenu(chips: MilestoneChip[]): MilestoneChip[] {
-  const repo = (m: MilestoneChip) => m.repos.map((r) => r.repo.split('/')[1] ?? r.repo).sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()))[0]?.toLowerCase() ?? '';
-  const due = (m: MilestoneChip) => (m.dueOn ? Date.parse(m.dueOn) : Number.POSITIVE_INFINITY);
-  return [...chips].sort((a, b) => {
-    if (a.key === NONE || b.key === NONE) return a.key === NONE ? 1 : -1;
-    return repo(a).localeCompare(repo(b)) || (due(a) === due(b) ? 0 : due(a) < due(b) ? -1 : 1) || a.name.toLowerCase().localeCompare(b.name.toLowerCase());
-  });
+  return [...chips].sort(compareMilestones);
 }
 
 /** The latest milestone of each repo, one line each, for the `Latest` chip tip. @req FR:reactor/board-page/filter.milestone.latest.tip */

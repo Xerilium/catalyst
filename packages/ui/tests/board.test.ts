@@ -126,12 +126,9 @@ describe('board logic', () => {
   });
 
   // @req FR:reactor/board-page/filter.milestone.sort
-  it('sorts milestones by earliest due date, undated by count, and None last', () => {
-    const rows = [
-      row(1, { ms: { name: 'late', dueOn: '2026-12-31' } }), row(2, { ms: { name: 'soon', dueOn: '2026-12-01' } }),
-      row(3, { ms: { name: 'u1' } }), row(4, { ms: { name: 'u2' } }), row(5, { ms: { name: 'u2' } }), row(6),
-    ];
-    expect(milestoneChips(rows, none).map((m) => m.key)).toEqual(['soon', 'late', 'u2', 'u1', NONE]);
+  it('sorts the rail chips in the one comparator order, with None last', () => {
+    const rows = [row(1, { ms: { name: 'v1' } }), row(2, { ms: { name: 'v2' } }), row(3)];
+    expect(milestoneChips(rows, none).map((m) => m.key)).toEqual(['v2', 'v1', NONE]);
   });
   it('counts milestones under the repo and search filters but not the milestone filter', () => {
     const rows = [row(1, { ms: { name: 'v1' } }), row(2, { ms: { name: 'v1' } }), row(3, { repo: 'x/y', ms: { name: 'v2' } })];
@@ -154,12 +151,15 @@ describe('board logic', () => {
     expect(visible(rows, { ...none, milestones: ['v1'] })).toHaveLength(3);
   });
   // @req FR:reactor/board-page/filter.milestone.menu.sort
-  it('sorts the menu by repo name, then due date with undated last, then name, and None last', () => {
+  it('sorts by repo alias A to Z, then version newest first, then names that are no version, and None last', () => {
     const rows = [
-      row(1, { repo: 'a/zed', ms: { name: 'b' } }), row(2, { repo: 'a/alpha', ms: { name: 'late', dueOn: '2026-12-31' } }), row(3, { repo: 'a/alpha', ms: { name: 'soon', dueOn: '2026-12-01' } }),
-      row(4, { repo: 'a/alpha', ms: { name: 'a' } }), row(5),
+      row(1, { repo: 'a/catalyst', ms: { name: 'v0.4.3' } }), row(2, { repo: 'a/catalyst', ms: { name: 'v0.6' } }), row(3, { repo: 'a/catalyst', ms: { name: 'v0.5' } }),
+      row(4, { repo: 'a/catalyst', ms: { name: 'v0.5.1' } }), row(5, { repo: 'a/catalyst', ms: { name: 'v0.4.4' } }), row(6, { repo: 'a/arc', ms: { name: 'v0.1' } }),
+      row(7, { repo: 'a/arc', ms: { name: 'v0.2' } }), row(8, { repo: 'a/api', ms: { name: 'Support plans' } }), row(9, { repo: 'a/arc', ms: { name: 'Backlog' } }), row(10, { repo: 'a/fh', ms: { name: '0.11' } }), row(11),
     ];
-    expect(milestoneMenu(milestoneChips(rows, none)).map((m) => m.key)).toEqual(['soon', 'late', 'a', 'b', NONE]);
+    const order = milestoneMenu(milestoneChips(rows, none)).map((m) => m.key);
+    expect(order).toEqual(['Support plans', 'v0.2', 'v0.1', 'Backlog', 'v0.6', 'v0.5.1', 'v0.5', 'v0.4.4', 'v0.4.3', '0.11', NONE]);
+    expect(milestoneChips(rows, none).map((m) => m.key)).toEqual(order);
   });
   // @req FR:reactor/board-page/filter.milestone.latest.tip
   it('lists the latest milestone of each repo for the tip', () => {

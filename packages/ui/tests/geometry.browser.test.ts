@@ -100,3 +100,37 @@ run('sweep flyout layout', () => {
     }, 60000);
   }
 });
+
+// @req FR:reactor/board-page/nav.overflow
+// @req FR:reactor/board-page/nav.overflow.tight
+run('rail at short heights', () => {
+  let browser: Browser;
+  beforeAll(async () => { browser = await chromium.launch({ executablePath: CHROME! }); });
+  afterAll(async () => { await browser?.close(); });
+  for (const h of [500, 600, 700, 900]) {
+    it(`keeps the system items visible and scrolls only the milestones at ${h} px tall`, async () => {
+      const page = await browser.newPage({ viewport: { width: 1200, height: h } });
+      try {
+        await page.goto(URL_!); await page.waitForTimeout(2500);
+        if (await page.locator('[data-testid=focus-leave]').count()) { await page.keyboard.press('Escape'); await page.waitForTimeout(500); }
+        await page.waitForTimeout(600);
+        const m = await page.evaluate(() => {
+          const rail = document.querySelector('.rx-rail') as HTMLElement;
+          const sys = document.querySelector('.rx-rsys') as HTMLElement;
+          const ms = document.querySelector('.rx-rms') as HTMLElement;
+          const tiles = [...sys.querySelectorAll('[data-tile], button')].filter((e) => (e as HTMLElement).offsetHeight > 0);
+          return {
+            sysBottom: Math.max(...tiles.map((e) => e.getBoundingClientRect().bottom)), sysTop: sys.getBoundingClientRect().top, msBottom: ms.getBoundingClientRect().bottom,
+            railScrolls: rail.scrollHeight > rail.clientHeight + 1, msH: ms.clientHeight, row: (ms.querySelector('[data-tile]') as HTMLElement | null)?.offsetHeight ?? 36,
+            pinned: !!document.querySelector('.rx-rail [data-tile][aria-label^="Pinned"]'), latest: !!document.querySelector('.rx-rail [data-tile][aria-label^="Latest"]'),
+          };
+        });
+        expect(m.sysBottom, 'a system item is clipped').toBeLessThanOrEqual(h + 1);
+        expect(m.msBottom, 'the milestones run under the system items').toBeLessThanOrEqual(m.sysTop + 1);
+        expect(m.railScrolls, 'the rail scrolls as a whole').toBe(false);
+        if (m.msH < 3 * m.row) { expect(m.pinned || m.latest, 'Pinned and Latest must hide when fewer than 3 rows fit').toBe(false); }
+        if (h >= 900) { expect(m.pinned).toBe(true); expect(m.latest).toBe(true); }
+      } finally { await page.close(); }
+    }, 60000);
+  }
+});

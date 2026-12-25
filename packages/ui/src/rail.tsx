@@ -1,7 +1,7 @@
 /**
  * The navigation: the Needs me lens, one tile per collection, Milestones, and Settings. Repos live in a flyout, never in the rail.
  */
-import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { isNeedsMe, type QueueRow } from '@xerilium/catalyst-queue/schema';
 import { unreadLabel } from './agentsUi';
 import { Chat16Regular, ChevronRight16Regular, Dismiss12Regular, Flag20Regular, PersonAlert20Regular, Play16Regular, Pin20Regular, Play20Regular, Search16Regular, PersonFeedback20Regular, Settings20Regular, Tooltip } from './genesis';
@@ -154,6 +154,10 @@ export function Rail({ pinnedView, tray, disabled, pins = [], onPins, settingsOn
   const [q, setQ] = useState('');
   const [ctx, setCtx] = useState<Item | null>(null);
   const anchors = useRef(new Map<string, HTMLButtonElement | null>());
+  /** The room of the milestones: with less than 3 rows, the Pinned and Latest rows hide, and they return when 3 rows still fit. @req FR:reactor/board-page/nav.overflow.tight */
+  const [tight, setTight] = useState(false);
+  const msRef = useRef<HTMLDivElement>(null);
+  const colRef = useRef<HTMLDivElement>(null);
   const toggle = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
   const tiles = collectionTiles(rows, sel, collections, firstRepos, icons);
   const chips = milestoneChips(rows, sel);
@@ -203,8 +207,23 @@ export function Rail({ pinnedView, tray, disabled, pins = [], onPins, settingsOn
     const glyph = <>{repos[0] ? <RepoIcon value={repos[0].emoji} className="rx-pf" /> : <Flag20Regular className="rx-pf" aria-hidden />}<span className="rx-pg">{pinGlyph(k)}</span></>;
     return { key: `m:${k}`, label: k, count: n, glyph, on: sel.milestones.includes(k), zero: n === 0, tip: [t('pinTip', { name: k, open: n }), ...(repos.length ? [repos.map((r) => repoName(r.repo)).join(', ')] : [])].join('\n'), onClick: (e) => milestone(k, e), only: () => onMilestones([k]), pin: { remove: () => unpin(k) } };
   });
-  const msItems = [latestItem, ...pinItems];
-  const top = [...lensItem, ...pinnedItem, ...focusItem];
+  const msItems = tight ? pinItems : [latestItem, ...pinItems];
+  const top = [...lensItem, ...(tight ? [] : pinnedItem), ...focusItem];
+  const hiddenRows = pinnedItem.length + 1;
+  useLayoutEffect(() => {
+    const el = msRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const check = () => {
+      const row = el.querySelector<HTMLElement>('.rx-rcol ~ [data-tile], .rx-rcol ~ .rx-pw [data-tile]')?.getBoundingClientRect().height || 36;
+      const room = el.clientHeight - (colRef.current?.offsetHeight ?? 0);
+      if (!tight && room > 0 && room < 3 * row) setTight(true);
+      else if (tight && room - hiddenRows * (row + 2) >= 3 * row) setTight(false);
+    };
+    check();
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    return () => ro.disconnect();
+  });
   const all = [...top, ...collectionItems, ...msItems];
   const focusAt = (i: number) => { const el = document.querySelectorAll<HTMLButtonElement>('.rx-rail [data-tile]')[Math.max(0, i)]; el?.focus(); };
   const tileKey = (e: KeyboardEvent, i: number, it: Item) => {
@@ -273,9 +292,12 @@ export function Rail({ pinnedView, tray, disabled, pins = [], onPins, settingsOn
       <div className="rx-rhead">{navToggle && <RailToggle rail={navToggle} />}</div>
       {top.map((it, i) => tile(it, i))}
       {top.length > 0 && <div className="rx-rs" role="separator" />}
+      <div className="rx-rms" ref={msRef}>
+      <div className="rx-rcol" ref={colRef}>
       {collectionItems.map((it, i) => tile(it, i + top.length))}
       <div className="rx-rs" role="separator" />
       <div className="rx-rsh" aria-hidden>{S.railMilestones}</div>
+      </div>
       {msItems.map((it, i) => tile(it, i + top.length + collectionItems.length))}
       <Tooltip relationship="description" positioning="after" withArrow content={S.milestoneMenu}>
         <button type="button" className="rx-tile" data-tile tabIndex={all.length === 0 ? 0 : -1} inert={disabled || undefined} ref={(el) => { anchors.current.set('ms', el); }} aria-expanded={ms} aria-haspopup="dialog" aria-label={S.railMore} onClick={() => { setMs(!ms); setQ(''); setFly(null); }}
@@ -283,7 +305,8 @@ export function Rail({ pinnedView, tray, disabled, pins = [], onPins, settingsOn
           <span className="rx-tg"><Flag20Regular aria-hidden /></span><span className="rx-tl">{S.railMore}</span><span className="rx-tcv" aria-hidden><ChevronRight16Regular /></span>
         </button>
       </Tooltip>
-      <div className="rx-rsp" />
+      </div>
+      <div className="rx-rsys">
       {tray}
       {capacity?.driver && <CapacityGauge driver={capacity.driver} rows={rows} monitoringOn={capacity.monitoringOn} onMonitoring={capacity.onMonitoring} onCloseMonitoring={capacity.onCloseMonitoring} onSettings={onSettings} onSweepSettings={capacity.onSweepSettings} onFocusPr={capacity.onFocusPr} />}
       {onChat && (
@@ -301,6 +324,7 @@ export function Rail({ pinnedView, tray, disabled, pins = [], onPins, settingsOn
           <button type="button" className="rx-tile" data-tile data-gear tabIndex={-1} aria-label={S.settings} aria-pressed={settingsOn || false} onClick={onSettings}><span className="rx-tg"><Settings20Regular /></span><span className="rx-tl">{S.settings}</span></button>
         </Tooltip>
       )}
+      </div>
       {flyTile && (
         <Pop label={flyTile.name} className="rx-fly" anchor={anchors.current.get(`p:${flyTile.name}`) ?? null} within={(n) => !!anchors.current.get(`p:${flyTile.name}`)?.closest('.rx-cw')?.contains(n)} onClose={() => setFly(null)}>
           <h4><span>{flyTile.name}</span>

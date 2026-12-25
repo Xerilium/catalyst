@@ -135,3 +135,8 @@ a.rx-fo-ref:hover { color: var(--gen-color-text-primary); text-decoration: under
 .rx-fo-facts dt { color: var(--gen-color-text-secondary); }
 .rx-fo-facts dd { margin: 0; color: var(--gen-color-text-primary); }
 .rx-pf-opts { max-height: min(50vh, 360px); overflow-y: auto; padding-inline-end: 4px; }
+.rx-fo-dq { display: flex; flex-direction: column; gap: var(--gen-space-s); margin-block-end: var(--gen-space-m); }
+.rx-fo-reply { display: flex; flex-direction: column; align-items: flex-start; gap: var(--gen-space-s); }
+.rx-fo-reply .fui-Textarea { width: 100%; }
+.rx-fo-det { margin-block: var(--gen-space-s); }
+.rx-fo-sec { margin-block-start: var(--gen-space-s); }
