@@ -798,6 +798,26 @@ describe('Chat', () => {
     await waitFor(() => expect(screen.getByTestId('chat-unread')).toHaveAttribute('data-level', 'fyi'));
     expect(screen.getByTestId('chat-unread')).toHaveTextContent('2');
   });
+  /** @req FR:reactor/chat/composer.slash.keys */
+  it('closes the command list on Esc and keeps Tori open', async () => {
+    const user = userEvent.setup();
+    const chat = { open: vi.fn(), openReactor: vi.fn(async () => ({ chatId: 'rx', kind: 'reactor', title: 'Tori', repo: '', state: 'idle', messages: [], queued: [], plan: false, commands: [], spawned: [], canDesktop: false, presence: 'available' })), attach: vi.fn(), desktop: vi.fn(), send: vi.fn(), interrupt: vi.fn(), settings: vi.fn(), close: vi.fn(async () => undefined), reset: vi.fn(async () => undefined), stream: vi.fn(() => () => undefined), presence: vi.fn() };
+    const d = drive(view(), []);
+    history.replaceState(null, '', '#/');
+    const r = rig([mk(1, 'review')], {}, {}, { ...d.host, chat, setAction: vi.fn(async () => undefined) } as never);
+    render(<QueuePage host={r.h} now={() => NOW} />);
+    await ready();
+    await user.click(screen.getByRole('button', { name: 'Chat', pressed: false }));
+    const box = await screen.findByRole('textbox', { name: 'Message' });
+    await waitFor(() => expect(box).toBeEnabled());
+    await user.type(box, '/');
+    expect(await screen.findByRole('listbox', { name: 'Commands' })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(screen.getByTestId('tori-panel')).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByTestId('tori-panel')).toBeNull();
+  });
   /** @req FR:reactor/chat/tori.dock */
   it('mounts Tori in the shell, outside the board, so Settings and Monitoring cannot hide her', async () => {
     const user = userEvent.setup();

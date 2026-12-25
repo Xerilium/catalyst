@@ -299,7 +299,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   }, [toriOpen, agentId]);
   useEffect(() => {
     if (!toriOpen) return undefined;
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !(e.target as HTMLElement | null)?.closest?.('[role=menu],[role=dialog],[role=listbox],[role=feed]')) setToriOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !(e.target as HTMLElement | null)?.closest?.('[role=menu],[role=dialog],[role=listbox],[role=feed],[aria-controls=rx-slash]')) setToriOpen(false); };
     // The capture phase, so a tooltip that took the key does not keep the panel open.
     document.addEventListener('keydown', esc, true);
     return () => document.removeEventListener('keydown', esc, true);
