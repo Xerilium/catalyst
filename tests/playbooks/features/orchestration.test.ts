@@ -858,23 +858,22 @@ describe('Playbook Orchestration', () => {
     });
 
     // @req FR:workflow-context/auq.unavailable
-    // @req FR:workflow-context/auq.unavailable.continue
-    // @req FR:workflow-context/auq.unavailable.record
-    // @req FR:workflow-context/auq.unavailable.pr
-    // @req FR:workflow-context/auq.unavailable.no-workaround
-    it('AUQ action should fall back to checkpoint-review when the agent cannot ask', async () => {
+    // @req FR:workflow-context/auq.unavailable.decide
+    // @req FR:workflow-context/auq.unavailable.hold
+    // @req FR:workflow-context/auq.unavailable.review
+    it('AUQ action should decide, hold unsure questions, and fall back to PR review when the agent cannot ask', async () => {
       const content = await readFile(join(ACTIONS_DIR, 'auq.md'), 'utf-8');
       expect(content).toMatch(/AskUserQuestion[^\n]*(unavailable|not available)/i);
       expect(content).toMatch(/NEVER end the request/);
-      expect(content).toMatch(/`checkpoint-review`/);
-      expect(content).toMatch(/publish a PR/);
-      expect(content).toMatch(/never skip|do not skip|NEVER skip/i);
+      expect(content).toMatch(/unbiased/);
+      expect(content).toMatch(/Hold every question/);
+      expect(content).toMatch(/\/catalyst:pr-review/);
     });
 
     // @req FR:workflow-context/execution-modes.precedence.approve.scope
-    it('scope step should skip its AUQ when the request names an auto-approving mode', async () => {
+    it('scope step should skip its AUQ when the execution mode auto-approves', async () => {
       const content = await readFile(join(ACTIONS_DIR, 'feature-scope.md'), 'utf-8');
-      expect(content).toMatch(/request names[^\n]*(`final-review`|`autonomous`)[^\n]*(skip|approved)/i);
+      expect(content).toMatch(/execution mode is[^\n]*(`final-review`|`autonomous`)[^\n]*(skip|approved)/i);
     });
   });
 

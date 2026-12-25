@@ -82,7 +82,7 @@ Routing:
 
 ### Step 2: Present Scope for Approval
 
-When the request names `final-review` or `autonomous`, the request is the scope approval: skip the AUQ below, treat the scope and execution mode as approved, and record the effort overview in the rollout Overview.
+When the execution mode is `final-review` or `autonomous`, or a `checkpoint-review` or `spec-review` runs on a PR rather than interactively, the request is the scope approval: skip the AUQ below, treat the scope and execution mode as approved, and record the effort overview in the rollout Overview.
 
 ▶️ **MUST EXECUTE** @node_modules/@xerilium/catalyst/playbooks/actions/auq.md with these grouped questions:
 
