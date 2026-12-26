@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ChatPanel } from '../src/ChatPanel';
 import { Avatar } from '../src/chatParts';
+import { MARKS, senderName } from '../src/senders';
 import { commandsOf, slashMatches } from '../src/slash';
 import type { ChatHost, ChatView } from '../src/chat';
 import './setup';
@@ -16,6 +17,11 @@ function mount(v: ChatView) {
 }
 
 describe('chat avatars', () => {
+  /** @req FR:reactor/chat/who.merge */
+  it('names Claude and Catalyst as one sender with one mark', () => {
+    expect(senderName('claude')).toBe(senderName('catalyst'));
+    expect(MARKS.claude).toBe(MARKS.catalyst);
+  });
   /** @req FR:reactor/chat/composer.open */
   it('puts the focus in the box when the chat opens', async () => {
     mount(view());

@@ -295,6 +295,7 @@ describe('chat panel', () => {
     await user.click(await screen.findByRole('menuitem', { name: 'Reset chat' }));
     expect(r.host.reset).not.toHaveBeenCalled();
     await user.click(await screen.findByRole('button', { name: 'Reset' }));
+  // @req FR:reactor/chat/tab.header.menu
     expect(r.host.reset).toHaveBeenCalledWith('c1');
   });
   // @req FR:reactor/chat/read.markdown
@@ -1388,5 +1389,33 @@ describe('an older page above the viewport', () => {
 describe('a long history costs', () => {
   it('skip layout and paint for the rows outside the viewport, but never for the focused or streaming row', () => {
     expect(css).toMatch(/\.rx-chatlog > \.rx-chatmsg:not\(:focus-within\):not\(\[data-streaming\]\) \{ content-visibility: auto; contain-intrinsic-size: auto 64px/);
+  });
+});
+
+// @req FR:reactor/chat/read.history.step
+describe('the size of an older page', () => {
+  it('holds fewer rows than the first page', async () => {
+    const long = Array.from({ length: 300 }, (_, i) => ({ id: `m${i}`, role: i % 2 ? 'agent' as const : 'owner' as const, text: `line ${i}` }));
+    rig(base({ messages: long }));
+    const log = await feedOf();
+    const rows = () => log.querySelectorAll(':scope > article').length;
+    const first = rows();
+    Object.defineProperty(log, 'scrollHeight', { configurable: true, get: () => rows() * 50 });
+    Object.defineProperty(log, 'clientHeight', { configurable: true, value: 300 });
+    log.scrollTop = 100;
+    fireEvent.scroll(log);
+    await waitFor(() => expect(rows()).toBeGreaterThan(first));
+    expect(rows() - first).toBeLessThan(first);
+  });
+});
+
+// @req FR:reactor/chat/read.look.group
+describe('a run of messages by one sender', () => {
+  it('shows the name once, on the first message of the run', async () => {
+    rig(base({ messages: [{ id: 'a', role: 'agent', text: 'one' }, { id: 'b', role: 'agent', text: 'two' }, { id: 'c', role: 'agent', text: 'three' }] }));
+    const log = await feedOf();
+    const arts = within(log).getAllByRole('article');
+    expect(arts).toHaveLength(3);
+    expect(arts.map((a) => a.querySelector('.rx-agentname') !== null)).toEqual([true, false, false]);
   });
 });
