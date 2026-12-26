@@ -73,7 +73,7 @@ describe('Tori with Auto-sweep off, and with fixing off', () => {
     expect(r.asked).toHaveLength(0);
     expect(r.tori.activity()).toEqual([]);
   });
-  // @req FR:reactor/tori/activity.watch
+  // @req FR:reactor/tori/activity.log
   it('is off by default: it finds and logs, and asks and acts for nothing', async () => {
     const r = rig({ fix: '' });
     await r.tori.tick();

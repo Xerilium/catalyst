@@ -356,7 +356,7 @@ export interface RowDetail {
   concernsTotal?: number;
   size?: { files: number; added: number; deleted: number };
   preparing?: boolean;
-  /** One plain phrase of what to do next. @req FR:reactor/focus/rec.phrase */
+  /** One plain phrase of what to do next. @req FR:reactor/focus/card.content.why */
   doNext?: string;
   /** Deep context of a decision, for the collapsed More context block. @req FR:reactor/decisions/context.more */
   moreContext?: string;

@@ -2,7 +2,7 @@
  * The routes of the agents list and of direct messages, under `/api/agents`. The host handler checks the origin before it calls them.
  * `/api/agents/open` is the chat's, so these routes leave it.
  * @req FR:reactor/releases/agents.list
- * @req FR:reactor/releases/engage.send
+ * @req FR:reactor/releases/engage.direct
  */
 import type { ServerResponse } from 'node:http';
 import type { Agents } from './agents';

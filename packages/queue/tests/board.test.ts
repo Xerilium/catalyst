@@ -20,7 +20,7 @@ describe('groups', () => {
   it('treats a PR another person approved as approved', () => expect(groupOf(pr({ reviews: [{ author: 'dev', state: 'APPROVED' }] }))).toBe('autopilot-approved'));
   // @req FR:reactor/queue/groups.sweep
   it('queues an Autopilot PR the owner holds, never in an idle group', () => expect(groupOf(pr({ labels: [AP, 'Needs: Attention'] }))).toBe('pending'));
-  // @req FR:reactor/queue/groups.sweep.pending
+  // @req FR:reactor/queue/groups.sweep
   it('queues an Autopilot PR with no WIP label and no session as Queued for AI', () => expect(groupOf(pr({ labels: [AP] }))).toBe('pending'));
   // @req FR:reactor/queue/groups.wip.mine
   it('puts the owner PR with the WIP label or an open session in My WIP, Autopilot label or not, and an archived session in no group of its own', () => {
@@ -352,7 +352,7 @@ describe('group keys', () => {
   it('sorts the Autopilot groups by fewest .xe/ lines', () => {
     for (const g of ['autopilot', 'autopilot-approved'] as const) expect(groupKey(g, p, d({ xeLines: 2 }), s0)[0]! < groupKey(g, p, d({ xeLines: 8 }), s0)[0]!).toBe(true);
   });
-  // @req FR:reactor/queue/groups.sweep.sort
+  // @req FR:reactor/queue/groups.sweep
   it('sorts both sweep groups by oldest update', () => {
     const old = pr({ updatedAt: '2026-11-01T00:00:00Z' }), fresh = pr({ updatedAt: '2026-11-10T00:00:00Z' });
     for (const g of ['my-wip', 'waiting-wip'] as const) expect(groupKey(g, old, d({}), s0)[0]! < groupKey(g, fresh, d({}), s0)[0]!).toBe(true);

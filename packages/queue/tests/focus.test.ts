@@ -110,7 +110,7 @@ describe('the order', () => {
     const rs = [row(1, 'approval', { minutes: 1 }), row(2, 'decision', { minutes: 1, detail: { subject: 's', question: { version: 1, id: 'q', summary: 's', state: 'open', questions: [{ id: 'a', header: 'h', question: '?', options: [{ label: 'A', recommended: true }] }] } as never } })];
     expect(focusQueue(rs, { now: NOW })[0]!.quick).toBe(true);
   });
-  // @req FR:reactor/focus/order.steer.pin
+  // @req FR:reactor/focus/order.steer
   it('keeps pinned cards first, at most 3', () => {
     const rs = [1, 2, 3, 4, 5].map((i) => row(i, 'approval', { minutes: i }));
     const q = focusQueue(rs, { now: NOW, pinned: [focusKey(rs[4]!), focusKey(rs[3]!), focusKey(rs[2]!), focusKey(rs[1]!)] });

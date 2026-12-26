@@ -97,7 +97,7 @@ describe('the unread count', () => {
   });
 });
 
-// @req FR:reactor/releases/engage.send
+// @req FR:reactor/releases/engage.direct
 describe('sending to an agent', () => {
   it('sends through the session tools, and never changes the mode of the target', async () => {
     const r = rig([s('local_a', 'Catalyst lead', { mode: 'default' })]);

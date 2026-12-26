@@ -95,6 +95,10 @@ Project Maintainer needs a chat that never does what the owner forbids, so that 
   > - @req FR:reactor/sweep-driver/run.trailer
 - **FR:guard.refused** (P1): Host MUST say in one plain sentence what the guard refused, and MUST keep the chat open
 
+### FR:reset: Start the session again
+
+- **FR:reset** (P1): Chat MUST offer a reset that clears the history and drops the session, so the next message starts a fresh one; `POST /api/chat/:id/reset` answers the new view
+
 ### FR:own: Give the session one writer
 
 Project Maintainer needs the chat and a run never to use the same session at once so that the history stays whole.
