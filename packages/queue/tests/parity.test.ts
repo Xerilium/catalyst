@@ -102,6 +102,7 @@ describe('latest milestone grace', () => {
 describe('sessions and tags', () => {
   const sessions = [{ url: 'https://claude.ai/s/old', title: 'Old', archived: true }, { url: 'https://claude.ai/s/new', title: 'New work' }];
   // @req FR:reactor/queue/rows.agent.title
+  // @req FR:reactor/queue/rows.agent
   it('carries the title of the session that owns the PR', () => {
     const p = pr();
     expect(row(p, ctx({ reports: rep(p, { sessions }) })).detail).toMatchObject({ agent: 'https://claude.ai/s/new', agentTitle: 'New work' });

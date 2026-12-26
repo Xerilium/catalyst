@@ -117,6 +117,13 @@ describe('facts', () => {
     expect(f.reviews[0]).toEqual({ author: 'me', state: 'COMMENTED', body: '🤖 [AI] ok', commitOid: 'sha7' });
     expect(f.threads?.[0]).toMatchObject({ resolved: false, lastAuthor: 'b', lastBody: 'yo', url: 'u2' });
   });
+  // @req FR:reactor/github-connection/read.marker
+  it('carries the id of a review thread and puts its first comment before the last ones, so the thread names who started it', () => {
+    const c = (login: string, url: string) => ({ body: login, url, author: { login } });
+    const f = factsOf(node(9, { reviewThreads: { nodes: [{ id: 'T1', isResolved: false, head: { nodes: [c('starter', 'u0')] }, comments: { nodes: [c('b', 'u3'), c('c', 'u4'), c('d', 'u5')] } }] } }));
+    expect(f.threads?.[0]?.nodeId).toBe('T1');
+    expect(f.threads?.[0]?.comments?.map((x) => x.author)).toEqual(['starter', 'b', 'c', 'd']);
+  });
   it('maps a pending review and the head commit time', () => {
     const f = factsOf(node(8, { commits: { nodes: [{ commit: { committedDate: '2026-11-11T00:00:00Z' } }] }, reviews: { nodes: [{ state: 'PENDING', body: 'draft', url: 'pu', author: { login: 'me' }, comments: { nodes: [{ path: 'a.ts', body: 'nit' }] } }, { state: 'COMMENTED', body: 'x', author: { login: 'me' }, commit: { oid: 's' } }] } }));
     expect(f.headAt).toBe('2026-11-11T00:00:00Z');
