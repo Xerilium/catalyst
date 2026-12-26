@@ -1255,7 +1255,7 @@ describe('presence marks', () => {
     expect(css).toMatch(/\.rx-pd\[data-state='working'\] \{ animation: rx-pulsebadge/);
     expect(css).not.toMatch(/::after \{ animation: rx-arc/);
     expect(css).toMatch(/\.rx-pd\[data-state='working'\] \{ background: var\(--gen-color-brand-50\)/);
-    expect(css).toMatch(/\.rx-segpres \{[^}]*margin-inline-end: 6px/);
+    expect(css).toMatch(/\.rx-segpres \{ display: inline-flex; align-items: center; \}/);
     expect(css).not.toMatch(/\.rx-ask \{/);
   });
 });
