@@ -7,6 +7,14 @@ import { dirname, join } from 'node:path';
 import { causeOf, detailLine } from './errors';
 import { trim } from './memory';
 
+/**
+ * The command at a lower priority, so an install never takes the CPU of the board read. Windows keeps its command.
+ * @req FR:reactor/sweep-driver/read.priority
+ */
+export function lowPriority(cmd: string, args: string[], platform: NodeJS.Platform = process.platform): [string, string[]] {
+  return platform === 'win32' ? [cmd, args] : ['nice', ['-n', '10', cmd, ...args]];
+}
+
 /** The most folders whose install is kept. */
 const MAX_DIRS = 100;
 
@@ -114,7 +122,7 @@ const withRegistry = async <T>(dir: string, env: NodeJS.ProcessEnv, exec: DepsEx
  * @req FR:reactor/sweep-driver/status.deps.version
  * @req FR:reactor/sweep-driver/cause
  */
-export function createDeps({ own = ownCatalyst, exists = existsSync, platform = process.platform, version = installedCatalyst, stamp = lockStamp, read }: { read?: (f: string) => string | undefined; own?: (dir: string) => { version: string; bin: string } | undefined; exists?: (p: string) => boolean; platform?: NodeJS.Platform; /** The installed version of @xerilium/catalyst in a folder. */ version?: (dir: string) => string | undefined; /** Changes when the lock files of a folder change. */ stamp?: (dir: string) => string } = {}) {
+export function createDeps({ own = ownCatalyst, exists = existsSync, platform = process.platform, version = installedCatalyst, stamp = lockStamp, read, gate, priority = false }: { /** Holds a new install while a board read is in flight. @req FR:reactor/sweep-driver/read.priority */ gate?: { idle(signal?: AbortSignal): Promise<void> }; /** Runs an install at a lower priority. */ priority?: boolean; read?: (f: string) => string | undefined; own?: (dir: string) => { version: string; bin: string } | undefined; exists?: (p: string) => boolean; platform?: NodeJS.Platform; /** The installed version of @xerilium/catalyst in a folder. */ version?: (dir: string) => string | undefined; /** Changes when the lock files of a folder change. */ stamp?: (dir: string) => string } = {}) {
   const done = new Map<string, Promise<DepsResult>>();
   // One install at a time for a repo: the first fills the shared store, and the others link from it. Parallel cold installs of one repo took minutes each. @req FR:reactor/sweep-driver/status.deps.serial
   const lanes = new Map<string, Promise<unknown>>();
@@ -123,6 +131,7 @@ export function createDeps({ own = ownCatalyst, exists = existsSync, platform = 
     const before = lanes.get(key) ?? Promise.resolve();
     const mine = (async (): Promise<T> => {
       await new Promise<void>((res) => { if (signal?.aborted) return res(); const stop = () => res(); signal?.addEventListener('abort', stop, { once: true }); void before.then(() => { signal?.removeEventListener('abort', stop); res(); }); });
+      await gate?.idle(signal);
       return signal?.aborted ? fallback : run();
     })();
     const tail = mine.catch(() => undefined);
@@ -182,7 +191,7 @@ export function createDeps({ own = ownCatalyst, exists = existsSync, platform = 
       const hit = done.get(dir);
       if (hit) return hit;
       const [cmd, args] = installOf(dir, exists);
-      const p = serial(repo, signal, () => withRegistry(dir, env, exec, read, trusted, (ienv) => exec(cmd, args, { cwd: dir, env: ienv, ...(signal ? { signal } : {}) })), { code: 1, out: 'The run was cancelled.' })
+      const p = serial(repo, signal, () => withRegistry(dir, env, exec, read, trusted, (ienv) => exec(...(priority ? lowPriority(cmd, args, platform) : [cmd, args] as [string, string[]]), { cwd: dir, env: ienv, ...(signal ? { signal } : {}) })), { code: 1, out: 'The run was cancelled.' })
         .catch((e: unknown) => ({ code: 1, out: e instanceof Error ? e.message : String(e) }))
         .then((r): Promise<DepsResult> | DepsResult => {
           if (r.code === 0) return ready();

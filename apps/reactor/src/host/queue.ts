@@ -2,6 +2,7 @@
  * The queue reader the host runs: the PR library with the owner's own GitHub sign-in. The token stays in this process.
  */
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { readGate } from './read-gate';
 import { AUTO_ACTION } from './driver/scheduler';
 import type { CacheStat } from './driver/types';
 import { approxMB } from './driver/memory';
@@ -94,6 +95,8 @@ export function createReader(appDir: string, env: NodeJS.ProcessEnv = process.en
       gen++;
       stats.requests = 0; stats.notModified = 0; stats.requestMs = 0; stats.paceMs = 0; stats.retries = 0; stats.slowMs = 0; delete stats.slow;
       const began = Date.now();
+      // An install waits for this read. @req FR:reactor/sweep-driver/read.priority
+      const endRead = readGate.begin();
       log.write('read.start', {});
       const force = forceNext;
       const view = forceView;
@@ -116,7 +119,7 @@ export function createReader(appDir: string, env: NodeJS.ProcessEnv = process.en
         try { kept.save(poll); answers.flush(); } catch { /* the next read saves again */ }
         log.write('read.failed', { ms: Date.now() - began, error: e instanceof Error ? e.message : String(e), ...stats });
         throw plainError(e, file);
-      }
+      } finally { endRead(); }
     },
     /**
      * Makes the next read a manual one: it reads every repo, still batched.

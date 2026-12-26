@@ -38,7 +38,8 @@ import { pinStore } from '../pins';
 import { createLive, liveHandle, type ServerProc } from '../live';
 import { createSteps } from './steps';
 import { prLabel } from '@xerilium/catalyst-queue/settings';
-import { installOf } from './deps';
+import { createDeps, installOf } from './deps';
+import { readGate } from '../read-gate';
 import { causeOf, detailLine } from './errors';
 import { join } from 'node:path';
 import { spawn as nodeSpawn } from 'node:child_process';
@@ -174,6 +175,8 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
   const executor = mock
     ? createUiExecutor({ runners: [mockRunner({ verifyFails: env.REACTOR_MOCK_VERIFY === 'fail' })], lists: () => readLists(values()), worktrees: mockWorktrees, scratch: async () => ({ dir: '', cleanup: async () => undefined }), log: write })
     : createUiExecutor({
+      // An install waits for a board read and runs at a lower priority. @req FR:reactor/sweep-driver/read.priority
+      deps: createDeps({ gate: readGate, priority: true }),
       // Stream input lets a comment reach the live run; `queue.agent.input` = `text` falls back. @req FR:reactor/sweep-driver/live.input @req FR:reactor/sweep-driver/live.input.text
       runners: [sdkRunner(), cliRunner({ input: () => (values()['queue.agent.input'] === 'text' ? 'text' : 'stream') })],
       lists: () => readLists(values()),
