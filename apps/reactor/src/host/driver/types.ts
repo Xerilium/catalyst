@@ -201,8 +201,12 @@ export interface QueueItem {
   /** A request, the worklist of Auto-sweep, a saved comment, a status update, or a board row the sweep has not queued. */
   source: 'request' | 'worklist' | 'comment' | 'status' | 'steps' | 'board';
   state: 'running' | 'waiting';
-  /** Why a waiting item does not run, in plain words. */
+  /** Why a waiting item does not run, in plain words. Every waiting item has one. @req FR:reactor/sweep-driver/queue.reason.each */
   why?: string;
+  /** True while the item waits for memory: Start anyway starts it. @req FR:reactor/sweep-driver/run.now.load */
+  startAnyway?: boolean;
+  /** The place in line: n of the items that wait in the same lane, status checks or AI work. @req FR:reactor/sweep-driver/queue.reason.each */
+  position?: { n: number; of: number };
   /** The subgroup of Queued for AI the item belongs to; none for work Reactor will not act on. @req FR:reactor/sweep-driver/queued.subs */
   sub?: import('@xerilium/catalyst-queue/schema').QueuedSub;
   /** Where an open Autopilot PR without work belongs: a Waiting group with its gate, or the owner with the cause. @req FR:reactor/queue/groups.sweep */
@@ -247,6 +251,8 @@ export interface QueueSnapshot {
   totals: QueueTotals;
   /** At most 200 items, running first. */
   items: QueueItem[];
+  /** The last runs that ended, newest first: how each ended and why, so a page can tell done from failed from never started. @req FR:reactor/sweep-driver/queue.reason.each */
+  finished: Array<{ key: string; kind: string; outcome: 'done' | 'failed' | 'cancelled'; reason?: string; at: string }>;
   /** Each PR of My WIP, and what puts it there: a run of Reactor, an agent session, or a WIP label. */
   sweepActive: Array<{ key: string; reactorRun: boolean; agent?: string; wipAt?: string }>;
 }
@@ -282,7 +288,7 @@ export interface DriverView {
   signIn?: 'expired' | 'none';
   signingIn?: boolean;
   /** Set while the app waits to quit: no new run starts, and `left` local runs go on. @req FR:reactor/sweep-driver/run.stop.quit.done */
-  draining?: { left: number };
+  draining?: { left: number; /** The sessions the app waits for, so the owner sees what holds the quit. @req FR:reactor/sweep-driver/run.stop.quit.report */ on: { key: string; kind: string }[] };
   /** Set when the runs are done and the app is about to quit: `wait` while the owner works, `countdown` with the seconds left. @req FR:reactor/sweep-driver/run.stop.quit.settle */
   quit?: { stage: 'wait' } | { stage: 'countdown'; left: number };
   /** The folder of the base clones of cloud runs: the one in use, and the default. @req FR:reactor/sweep-driver/cloud.dir */

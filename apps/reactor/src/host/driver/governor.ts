@@ -50,7 +50,8 @@ export interface Governor {
   causes(u: Usage, usage?: ProcUsage): Cause[];
   /** Says whether one more run may start now. */
   /** `ai: false` skips the session and server limits; only the CPU and memory hold applies. @req FR:reactor/sweep-driver/governor.sessions.ai */
-  admit(u: Usage, opts?: { ai?: boolean; server?: boolean }): { ok: true } | { ok: false; reason: string };
+  /** `requested: true` is a run the owner asked for: the CPU and memory hold never stops it, only the session limit and memory over `HARD_MEM`. @req FR:reactor/sweep-driver/run.now.load */
+  admit(u: Usage, opts?: { ai?: boolean; server?: boolean; requested?: boolean }): { ok: true } | { ok: false; reason: string };
   capacity(u: Usage): Capacity;
   /** The smoothed load. */
   load(): LoadSample;
@@ -59,6 +60,10 @@ export interface Governor {
   subscribe(fn: () => void): () => void;
 }
 
+/** The memory percent at which not even a run the owner asked for starts. */
+export const HARD_MEM = 90;
+/** The start of the reason on a row that waits for memory; the row then offers Start anyway. */
+export const MEM_WAIT = 'Waiting for memory:';
 const WINDOW = 3;
 /** The points under the high mark at which a hold ends, when the low mark is lower. @req FR:reactor/sweep-driver/governor.hold.resume */
 export const RELEASE_GAP = 5;
@@ -179,7 +184,10 @@ export function createGovernor({ limits, now = () => new Date() }: { limits: () 
     },
     admit(u, opts) {
       const lim = limits();
-      if (hold) return { ok: false, reason: hold };
+      if (opts?.requested) {
+        const m = load().mem;
+        if (m >= HARD_MEM) return { ok: false, reason: `${MEM_WAIT} ${Math.round(m)}% used` };
+      } else if (hold) return { ok: false, reason: hold };
       if (opts?.ai === false) return { ok: true };
       if (u.sessions >= lim.maxSessions) return { ok: false, reason: `Sessions at the limit of ${lim.maxSessions}.` };
       // Only work that starts a live-test server waits for a server. @req FR:reactor/sweep-driver/governor.servers

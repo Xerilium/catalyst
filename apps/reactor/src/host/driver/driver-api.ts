@@ -161,6 +161,8 @@ export interface Driver {
   stop(): Promise<void>;
   /** Looks for work at once: an action was saved. */
   poke(): void;
+  /** Starts the waiting requests over a wait for memory, once for each. @req FR:reactor/sweep-driver/run.now.load */
+  startAnyway(): void;
   /** One look for work. Two calls at once make one look and one more after it. */
   tick(): Promise<void>;
   /** One sample of the machine and of each run. */

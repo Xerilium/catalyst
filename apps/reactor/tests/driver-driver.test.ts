@@ -615,7 +615,8 @@ describe('capacity', () => {
   // @req FR:reactor/sweep-driver/governor.hold
   // @req FR:reactor/sweep-driver/governor.hold.resume
   // @req FR:reactor/sweep-driver/governor.nokill
-  it('starts no run while held, never stops one, and starts again after a resume', async () => {
+  // @req FR:reactor/sweep-driver/run.now.load
+  it('starts a request of the owner while held, and never stops a run', async () => {
     const r = rig();
     queue(r, 'o/r#1', 'sweep');
     await r.driver.tick();
@@ -624,13 +625,8 @@ describe('capacity', () => {
     for (let i = 0; i < 3; i++) await r.driver.sample();
     expect(r.driver.view().state).toBe('waiting');
     await r.driver.tick();
-    expect(r.fx.started).toHaveLength(1);
-    expect(r.fx.started[0]!.ctx.signal.aborted).toBe(false);
-    r.load.cpu = 10;
-    for (let i = 0; i < 3; i++) await r.driver.sample();
-    await flush();
-    expect(r.driver.view().state).toBe('running');
     expect(r.fx.started).toHaveLength(2);
+    expect(r.fx.started[0]!.ctx.signal.aborted).toBe(false);
   });
   // @req FR:reactor/sweep-driver/governor.servers
   it('starts plain AI work while a server runs, up to the session limit, and starts the rest as sessions end', async () => {
@@ -2761,7 +2757,7 @@ describe('quit when done: draining', () => {
     await r.driver.tick();
     await flush();
     expect(r.fx.started).toHaveLength(1);
-    expect(r.driver.view().draining).toEqual({ left: 1 });
+    expect(r.driver.view().draining).toMatchObject({ left: 1 });
     expect(r.registry.active()).toHaveLength(1);
     expect(await r.driver.sweepNow()).toBe(false);
     r.driver.drain(false);
@@ -3663,5 +3659,50 @@ describe('an Autopilot PR that waits for the owner', () => {
     await r.driver.tick(); await r.driver.tick(); await r.driver.tick();
     expect(r.logs.filter(([e]) => e === 'driver.no-change')).toEqual([]);
     expect(decisions.open('o/r#1')).toBeUndefined();
+  });
+});
+
+describe('a request of the owner under load', () => {
+  // @req FR:reactor/sweep-driver/run.now.load
+  it('starts through a CPU or memory hold, and over 90 percent memory it waits with the reason and Start anyway', async () => {
+    const r = rig();
+    r.load.mem = 88;
+    for (let i = 0; i < 3; i++) await r.driver.sample();
+    queue(r, 'o/r#1', 'sweep');
+    await r.driver.tick();
+    expect(r.fx.started).toHaveLength(1);
+    r.load.mem = 93;
+    for (let i = 0; i < 3; i++) await r.driver.sample();
+    queue(r, 'o/r#2', 'sweep');
+    await r.driver.tick();
+    expect(r.fx.started).toHaveLength(1);
+    const item = r.driver.snapshot().items.find((i) => i.key === 'o/r#2')!;
+    expect(item).toMatchObject({ state: 'waiting', why: 'Waiting for memory: 93% used', startAnyway: true });
+    r.driver.startAnyway();
+    await r.driver.tick();
+    expect(r.fx.started).toHaveLength(2);
+  });
+});
+
+describe('the end of a run', () => {
+  // @req FR:reactor/sweep-driver/queue.reason.each
+  it('lists the runs that ended, with how each ended', async () => {
+    const r = rig();
+    queue(r, 'o/r#1', 'sweep');
+    await r.driver.tick();
+    r.fx.started[0]!.finish({ status: 'done' });
+    await flush();
+    expect(r.driver.snapshot().finished[0]).toMatchObject({ key: 'o/r#1', kind: 'sweep', outcome: 'done' });
+  });
+});
+
+describe('the quit when done', () => {
+  // @req FR:reactor/sweep-driver/run.stop.quit.report
+  it('reports at once which sessions the app waits for', async () => {
+    const r = rig();
+    queue(r, 'o/r#1', 'sweep');
+    await r.driver.tick();
+    r.driver.drain(true);
+    expect(r.driver.view().draining).toMatchObject({ left: 1, on: [{ key: 'o/r#1', kind: 'sweep' }] });
   });
 });

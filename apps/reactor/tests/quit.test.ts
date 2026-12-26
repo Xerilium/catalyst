@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DRAIN_CAP_MS, TYPING_SCRIPT, isOwnerInput, quitAsk, quitGuard, QUIT_WAIT_MS } from '../electron/quit';
+import { QUIT_FAST_MS, DRAIN_CAP_MS, TYPING_SCRIPT, isOwnerInput, quitAsk, quitGuard, QUIT_WAIT_MS } from '../electron/quit';
 
 const flush = async () => { for (let i = 0; i < 5; i++) await new Promise<void>((r) => setTimeout(r, 0)); };
 
@@ -27,10 +27,27 @@ describe('quit guard', () => {
     const order: string[] = [];
     let fire: () => void = () => undefined;
     let waited = 0;
-    const on = quitGuard({ stop: () => new Promise<void>(() => undefined), close: async () => { order.push('close'); }, quit: () => order.push('quit'), timer: (fn, ms) => { waited = ms; fire = fn; } });
+    const on = quitGuard({ stop: () => new Promise<void>(() => undefined), close: async () => { order.push('close'); }, quit: () => order.push('quit'), active: () => 1, timer: (fn, ms) => { waited = ms; fire = fn; } });
     on({ preventDefault: () => undefined });
+    await flush();
     expect(waited).toBe(QUIT_WAIT_MS);
     expect(QUIT_WAIT_MS).toBe(8000);
+    fire();
+    await flush();
+    expect(order).toEqual(['close', 'quit']);
+  });
+});
+
+describe('quit with no run', () => {
+  // @req FR:reactor/sweep-driver/run.stop.quit.fast
+  it('waits at most 1.5 seconds for the work of the app itself, so the quit never looks frozen', async () => {
+    const order: string[] = [];
+    let fire: () => void = () => undefined;
+    let waited = 0;
+    const on = quitGuard({ stop: () => new Promise<void>(() => undefined), close: async () => { order.push('close'); }, quit: () => order.push('quit'), active: () => 0, timer: (fn, ms) => { waited = ms; fire = fn; } });
+    on({ preventDefault: () => undefined });
+    expect(waited).toBe(QUIT_FAST_MS);
+    expect(QUIT_FAST_MS).toBeLessThan(2000);
     fire();
     await flush();
     expect(order).toEqual(['close', 'quit']);

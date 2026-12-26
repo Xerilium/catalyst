@@ -5,6 +5,8 @@
 
 /** The longest the app waits for its runs at quit. @req FR:reactor/sweep-driver/run.stop.quit */
 export const QUIT_WAIT_MS = 8000;
+/** The longest the app waits to stop its own work when no run is active: a read or a timer never holds the quit. @req FR:reactor/sweep-driver/run.stop.quit.fast */
+export const QUIT_FAST_MS = 1500;
 /** How often a quit when done looks for the end of the runs. */
 export const DONE_POLL_MS = 2000;
 /** The longest a quit when done waits for runs: the runs go on after the app quits and the next start takes them back, so a longer wait only idles the free slots. @req FR:reactor/sweep-driver/run.stop.quit.cap */
@@ -72,7 +74,7 @@ export function quitGuard({ stop, close, quit, active = () => 0, ask = async () 
   let phase: 'open' | 'asking' | 'draining' | 'settling' | 'stopping' | 'done' = 'open';
   const end = () => {
     phase = 'stopping';
-    const capped = Promise.race([stop().catch(() => undefined), new Promise<void>((ok) => timer(ok, wait))]);
+    const capped = Promise.race([stop().catch(() => undefined), new Promise<void>((ok) => timer(ok, active() <= 0 ? Math.min(wait, QUIT_FAST_MS) : wait))]);
     void capped.then(() => close().catch(() => undefined)).finally(() => { phase = 'done'; closing(); quit(); });
   };
   const choice = (c: QuitChoice | boolean): QuitChoice => (c === true ? 'quit' : c === false ? 'cancel' : c);

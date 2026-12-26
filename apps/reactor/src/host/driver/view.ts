@@ -6,6 +6,7 @@
 import { approvedClean, type QueuedSub } from '@xerilium/catalyst-queue/schema';
 import { isAutopilotRow, mergeReady } from '@xerilium/catalyst-queue/need';
 import { DRAFT_WHY, NOOP_WHY } from './scheduler';
+import { MEM_WAIT } from './governor';
 import type { Work } from './executor';
 import type { Clock, DriverDeps } from './driver';
 import type { QueueItem, QueueSnapshot } from './types';
@@ -77,6 +78,8 @@ export function buildQueueSnapshot(f: QueueFacts): QueueSnapshot {
     // The PRs whose author replied to a thread of the owner. @req FR:reactor/sweep-driver/auto.replied
     const replied = new Set((d.board?.()?.rows ?? []).filter((r) => r.detail?.authorReplied).map((r) => `${r.repo}#${r.number}`.toLowerCase()));
     const global = blocked() ? 'another host runs the driver' : failing().length ? 'a required check fails' : holding() ? sys!.reason : draining ? 'the app waits to quit' : undefined;
+    const checksWaiting = all.filter((w) => w.kind === 'update-status' && !running.has(w.id)).length;
+    let checkPlace = 0;
     for (const w of all) {
       if (running.has(w.id)) continue;
       const unb = d.dependents?.unblocks(w.key) ?? [];
@@ -85,7 +88,8 @@ export function buildQueueSnapshot(f: QueueFacts): QueueSnapshot {
       // The subgroup is the action type: a review, or an update of any other kind. @req FR:reactor/sweep-driver/queued.subs
       const sub: QueuedSub = check ? 'checking' : w.kind === 'review' ? 'review' : boardRows.get(w.key.toLowerCase()) && mergeReady(boardRows.get(w.key.toLowerCase())!) ? 'merge' : 'update';
       const nr = reasonOf(w);
-      items.push({ key: w.key, kind: w.kind, source: sourceOf(w.id), state: 'waiting', why, sub, ...(rankOf.has(w.id) ? { rank: rankOf.get(w.id)! } : {}), since: w.at, ...(nr ? { nextReason: nr } : {}), ...tagOf(w.key, isAuto(w.id)) });
+      const place = check ? ++checkPlace : rankOf.get(w.id);
+      items.push({ key: w.key, kind: w.kind, source: sourceOf(w.id), state: 'waiting', why, ...(why?.startsWith(MEM_WAIT) ? { startAnyway: true } : {}), position: { n: place ?? 0, of: check ? checksWaiting : rankOf.size }, sub, ...(rankOf.has(w.id) ? { rank: rankOf.get(w.id)! } : {}), since: w.at, ...(nr ? { nextReason: nr } : {}), ...tagOf(w.key, isAuto(w.id)) });
     }
     // A worklist item that is left out of the pending work, with the cause.
     for (const w of autoItems()) {
@@ -168,6 +172,7 @@ export function buildQueueSnapshot(f: QueueFacts): QueueSnapshot {
       ...(global ? { hold: global } : {}),
       totals: queueTotals(items),
       items: items.slice(0, SNAPSHOT_ITEMS),
+      finished: d.registry.list().filter((r) => r.endedAt && r.kind !== 'server').sort((a, b) => Date.parse(b.endedAt!) - Date.parse(a.endedAt!)).slice(0, 30).map((r) => ({ key: r.key, kind: r.kind, outcome: r.status === 'done' ? 'done' as const : r.status === 'cancelled' ? 'cancelled' as const : 'failed' as const, ...(r.error ? { reason: r.error } : {}), at: r.endedAt! })),
       sweepActive,
     };
 }

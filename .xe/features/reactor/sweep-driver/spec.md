@@ -89,6 +89,7 @@ Project Maintainer needs each Review, Sweep, Assist, and Autopilot request and e
 - **FR:run.now** (P1): Host MUST run each request the owner asks for as soon as the governor admits it, whether Auto-sweep is on, off, or paused
   - **FR:run.now.preempt** (P1): While a status update runs on the PR of a request the owner asked for, Host MUST stop that status update at once, note it in the History, and start the request when it ends; Host MUST NOT stop an AI run for a request
   - **FR:run.now.override** (P1): A Run now of Auto-sweep MUST start the items queued at the click even when CPU, memory, sessions or servers are over their limits, once for each item and for two minutes; it never passes a failed check, a sign-in hold, or a pause
+  - **FR:run.now.load** (P1): A request the owner asked for MUST start whatever the CPU or memory hold says and whatever status checks run, and MUST wait only for the session limit or for memory at 90% or more; a request that waits for memory MUST say `Waiting for memory: N% used` on its row with a Start anyway action that starts the waiting requests once
 - **FR:view.block** (P1): While a setup check or the AI test fails, Host MUST answer `block` on the driver view: `kind` setup, `level` full when every AI action is held and partial when only a place such as cloud is, a short `label` of the action to take, and the `fix` detail; a sign-in problem stays on `signIn`
 - **FR:view.block.check** (P2): `block` MUST name the failed check in `check`: `claude`, `limits`, `cloud`, or `ai` for the AI test
 - **FR:view.quota.detail** (P2): `quota` MUST carry a plain `detail` for a Details link: which GitHub quota hit, its remaining and limit request counts (`resource`, `remaining`, `limit`), and when it resets
@@ -104,6 +105,7 @@ Project Maintainer needs each Review, Sweep, Assist, and Autopilot request and e
   - **FR:quick.cap.view** (P1): With `queue.agent.quickSlotsAuto` on (the default), `queue.agent.quickSlots` is the ceiling; with it off, the number is the places, lowered to one only at a CPU or memory limit. The view (`flyout.quickSlots`) and `driver.snapshot` MUST carry `{effective, base, ceiling, auto, reason}`, where `reason.code` is `backlog`, `quota-low`, `cpu-high`, `mem-high`, `base`, or `fixed`, with `drainMin`, `periodMin`, `cpuPct`, `memPct`, and the GitHub requests left as `quotaRemaining` when known
   - **FR:auto.check.skip** (P1): Host MUST NOT start a status check for a PR in the same state (head, comment counts, blockers, labels) as at its last clean check, for 6 hours, and MUST check again when the state changed
   - **FR:queue.reason** (P1): Each item of the queue MUST carry `since` (when it entered) and `nextReason` (`request`, `pinned`, `blocker`, `priority`, or `waited`, the reason of its place), and the row detail `queued` carries both
+  - **FR:queue.reason.each** (P1): Each waiting item MUST carry one plain `why` and its `position` (`n` of `of`) among the items that wait in the same lane, status checks or AI work
   - **FR:run.phases** (P1): Host MUST measure the time of each phase of a run (`prepare` the folder, `prep` fetch and rebase, `install`, and `run` the agent or `catalyst pr`), save it on the run record as `phases` in ms, log it as `driver.phases` when the run ends, and put the median of each phase for status updates and AI runs in `driver.snapshot` as `phases`, so the dominant cost is measurable
   - **FR:quick.cap.rate** (P1): Host MUST read the GitHub quota before it starts an action with no AI, hold it while GitHub allows few requests with the reason in `driver.wait`, and start it again by itself when the quota recovers
 - **FR:run.wait.log** (P2): When work is queued and none starts, Host MUST write the reason to the log once as `driver.wait`, and again only when the reason changes
@@ -194,6 +196,8 @@ Project Maintainer needs each Review, Sweep, Assist, and Autopilot request and e
     - **FR:run.stop.quit.cap** (P1): A quit when done MUST wait at most five minutes for runs, then quit as the other quits do, since the runs go on and the next start takes them back
     - **FR:run.stop.quit.window** (P1): Closing the one Reactor window (the red button, Cmd+W) MUST quit the app at once when no run on this machine is active, and otherwise through the check at quit, with the window open and interactive until the owner chooses
     - **FR:run.stop.quit.settle** (P1): When a quit when done has no run left, App MUST count down from 10 to 1 in a critical toast with `Cancel` and `Wait 1 min`, quit at 0, and hold the quit while the owner types in the last 10 seconds; the view answers `quit` as `{stage: 'wait'}` or `{stage: 'countdown', left}`
+    - **FR:run.stop.quit.report** (P1): While the app waits to quit, the view MUST name the sessions it waits for, and Quit now MUST stay available
+    - **FR:run.stop.quit.fast** (P1): A quit with no active run MUST stop the work of the app itself, reads and timers, within 1.5 seconds and never wait for it longer
     - **FR:run.stop.quit.typing** (P1): App MUST NOT quit while a text field has focus with input that is not sent, such as the comment box or the search
     - **FR:run.stop.quit.actions** (P1): `POST /api/driver/quit` with `{action: 'now' | 'cancel' | 'snooze'}` MUST quit now, keep the app open and clear the drain, or wait one more minute; a second quit attempt MUST ask again, and Quit there MUST quit at once
   - **FR:run.stop.orphan** (P2): Host MUST stop a live run that an earlier host left with no output file (`FR:run.survive`), found by the pid in the registry and a `claude` command, before it returns its request to queued
@@ -943,6 +947,7 @@ Each limit below says what it protects and whether it adapts. A limit whose reas
 ### Non-functional Requirements
 
 - **NFR:cost** (P3): Host MUST use no more than 1% of one CPU core on average for sampling and the tick while idle
+- **NFR:perf.stall** (P2): Host MUST log `host.stall` with the length for each stall of the main loop over 200 ms
 - **NFR:deps** (P3): Host MUST add no runtime dependency for sampling
 - **NFR:safe** (P1): Host MUST pass no GitHub write token to a run
 - **NFR:writes** (P1): Host MUST write a state file only when its content changed; `driver.json` also at most once a second (the first change at once, the rest of the second as one write, and the waiting change at stop), and `runs.json` at once so a pid is never lost

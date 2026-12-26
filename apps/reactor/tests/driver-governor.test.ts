@@ -229,3 +229,19 @@ describe('governor admit for a check', () => {
     expect(g.admit({ sessions: 0, servers: 0 }, { ai: false }).ok).toBe(false);
   });
 });
+
+describe('a run the owner asked for', () => {
+  // @req FR:reactor/sweep-driver/run.now.load
+  it('starts through a CPU or memory hold, and waits only for the session limit or memory over 90 percent', () => {
+    const g = gov();
+    feed(g, 95, 60);
+    expect(g.held()).toBe(true);
+    expect(g.admit({ sessions: 0, servers: 0 }).ok).toBe(false);
+    expect(g.admit({ sessions: 0, servers: 0 }, { requested: true }).ok).toBe(true);
+    expect(g.admit({ sessions: 3, servers: 0 }, { requested: true })).toEqual({ ok: false, reason: 'Sessions at the limit of 3.' });
+    feed(g, 20, 93);
+    expect(g.admit({ sessions: 0, servers: 0 }, { requested: true })).toEqual({ ok: false, reason: 'Waiting for memory: 93% used' });
+    feed(g, 20, 88);
+    expect(g.admit({ sessions: 0, servers: 0 }, { requested: true }).ok).toBe(true);
+  });
+});

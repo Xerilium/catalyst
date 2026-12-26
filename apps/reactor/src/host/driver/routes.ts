@@ -152,6 +152,13 @@ export function createDriverRoutes(driver: Driver, preflight?: () => Promise<Pre
         json(res, 200, driver.view());
         return true;
       }
+      // Start anyway: the requests that wait for memory start once. @req FR:reactor/sweep-driver/run.now.load
+      if (path === '/api/driver/start-anyway') {
+        if (method !== 'POST') { no(res); return true; }
+        driver.startAnyway();
+        json(res, 200, driver.view());
+        return true;
+      }
       // Stop and save, and Force stop: global actions of the Auto-sweep flyout. @req FR:reactor/sweep-driver/stop.all
       if (path === '/api/driver/stop-save' || path === '/api/driver/force-stop') {
         if (method !== 'POST') { no(res); return true; }

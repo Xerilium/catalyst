@@ -56,6 +56,14 @@ describe('driver routes', () => {
     expect(driver.paused()).toBe(true);
     expect(await (await fetch(url(host, '/api/driver/force-stop'), { method: 'POST' })).json()).toEqual({ mode: 'force', results: [] });
   });
+  // @req FR:reactor/sweep-driver/run.now.load
+  it('starts the requests that wait for memory on POST only', async () => {
+    const { host, driver } = await start();
+    const spy = vi.spyOn(driver, 'startAnyway');
+    expect((await fetch(url(host, '/api/driver/start-anyway'))).status).toBe(405);
+    expect((await fetch(url(host, '/api/driver/start-anyway'), { method: 'POST' })).status).toBe(200);
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
   // @req FR:reactor/sweep-driver/sweep.now
   it('runs a sweep now on POST only, and answers 409 while the driver is paused', async () => {
     const { host, driver } = await start();

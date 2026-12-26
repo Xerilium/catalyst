@@ -21,6 +21,7 @@ import type { RuntimeChange } from '@xerilium/catalyst-queue/poll';
 import { createThreadResolver } from './resolve-threads';
 import { cleanOrphanScans } from './disk';
 import { diskHooks, diskMeter } from './worktree';
+import { watchStalls } from '../stall';
 import { auditFile, auditTo, autopilotLabelOf, policyFile, runWork, wipLabelOf } from '../queue';
 import type { Store } from '../store';
 import { quotaOf } from './quota';
@@ -318,6 +319,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     for (const r of registry.list()) { if (r.kind === 'server' || r.kind === 'update-status') continue; const k = low(r.key); runs.set(k, [...(runs.get(k) ?? []), { startedAt: r.startedAt, ...(r.endedAt ? { endedAt: r.endedAt } : {}) }]); }
     return { busy, runs };
   };
+  let stopStall: (() => void) | undefined;
   const keepBoard = () => { store.get().then((l) => { board = l; tidy(); if (!mock && tidyOn) void staleWip.sweep().catch(() => undefined); if (!mock) { learnRepos(l); void live.tick().catch(() => undefined); } scheduler.observe?.(); statusPlan.observe?.(); if (!mock) void scheduler.fill().then(() => driver.poke(), () => driver.poke()); else driver.poke(); }, () => undefined); };
   // The state of one PR that left the board, read only to confirm it merged or closed. @req FR:reactor/sweep-driver/clean.merged
   const prState = async (key: string): Promise<PrState | undefined> => {
@@ -630,6 +632,8 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     bindSettings: (put) => { putSettings = put; },
     routes: both(createAgentRoutes(agents), both(toriHost.routes, both(createFollowupRoutes(followups, () => driver.poke()), both(chatRoutes, both(createCloudRoutes(cloud, registry, () => driver.poke(), setup), createDriverRoutes(driver, preflight, verify, { values, put: (p) => { if (!putSettings) throw new Error('This version of Reactor cannot save settings.'); putSettings(p); } }, signIn)))))), preflight,
     start() {
+      // A stall of the main loop over 200 ms goes to the log. @req NFR:reactor/sweep-driver/perf.stall
+      if (!mock) stopStall = watchStalls(log);
       // A launch that forces Auto-sweep on also clears a pause. @req FR:reactor/tori/run.launch
       if (launch.autoOn() && driver.paused()) driver.resume();
       recheck();
@@ -653,6 +657,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
       retry = clock.every(() => { begin(); }, LOCK_RETRY_MS);
     },
     async stop() {
+      stopStall?.(); stopStall = undefined;
       toriHost.stop();
       await live.stop();
       retry?.(); retry = undefined;
