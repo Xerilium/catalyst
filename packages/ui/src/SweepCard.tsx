@@ -257,6 +257,7 @@ function ModelMenu({ host, values, save }: { host: QueueHost; values: Values; sa
 /**
  * The Options group: where runs go, the worktrees folder, and the connection test. Its summary shows the run location.
  * @req FR:reactor/sweep-driver/settings.options
+ * @req FR:reactor/sweep-driver/settings.options.group
  */
 function Options({ host, driver, values, save, testing, onTest }: { host: QueueHost; driver?: Driver; values: Values; save: Save; testing: boolean; onTest: () => void }) {
   const where = runInOf(values);
@@ -368,6 +369,7 @@ function Details({ values, save }: { values: Values; save: Save }) {
  * @req FR:reactor/sweep-driver/settings.card.fold
  * @req FR:reactor/sweep-driver/settings.card.details
  * @req FR:reactor/sweep-driver/settings.card.interval
+ * @req FR:reactor/sweep-driver/status.defaults.sections
  */
 export function SweepCard({ host, driver, values, save, children }: { host: QueueHost; /** The sweep driver: the card reads its state, pauses or resumes it, and runs its test. */ driver?: Driver; values: Values; save: Save; /** The folded blocks after Limits. */ children?: ReactNode }) {
   const lim = limitsOf(values);
@@ -398,6 +400,7 @@ export function SweepCard({ host, driver, values, save, children }: { host: Queu
         {(lim.near ?? driver?.view?.capacity.near) !== undefined && <LimitRow label={S.sNear} info={S.sNearInfo} min={50} max={95} step={5} unit="%" value={(lim.near ?? driver?.view?.capacity.near)!} onSave={(n) => put({ 'queue.driver.nearPercent': String(n) })} />}
         <LimitRow label={S.sQuickSlots} info={S.sQuickSlotsInfo} min={1} max={12} value={lim.quickAuto ? (driver?.view?.flyout?.quickSlots?.effective ?? lim.quickSlots ?? 3) : (lim.quickSlots ?? 3)} disabled={lim.quickAuto} note={lim.quickAuto ? t('sQuickNow', { n: driver?.view?.flyout?.quickSlots?.effective ?? lim.quickSlots ?? 3 }) : undefined} auto={{ on: lim.quickAuto, label: S.sQuickAuto, onChange: (on) => put({ 'queue.agent.quickSlotsAuto': String(on) }) }} onSave={(n) => put({ 'queue.agent.quickSlots': String(n) })} />
         <LimitRow label={S.sLocalTimeout} info={S.sLocalTimeoutInfo} min={5} max={240} fieldMax={1440} step={5} unit=" min" value={lim.localTimeoutMin} onSave={(n) => put({ 'queue.agent.localTimeoutMin': String(n) })} />
+        {/* @req FR:reactor/sweep-driver/settings.card.worktreedays */}
         <LimitRow label={S.sWorktreeDays} info={S.sWorktreeDaysInfo} min={0} max={30} fieldMax={3650} unit=" days" value={worktreeDays(values)} note={worktreeDays(values) === 0 ? S.sWorktreeDaysKeep : undefined} onSave={(n) => put({ 'queue.agent.worktreeDays': String(n) })} />
         <LimitRow label={S.sMaxRetries} info={S.sMaxRetriesHint} min={0} max={5} value={lim.retries} onSave={(n) => put({ 'queue.agent.maxRetries': String(n) })} />
       </Fold>}

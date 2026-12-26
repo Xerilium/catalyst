@@ -62,6 +62,7 @@ export function useCloudReady(host: QueueHost, values: Values): { on: boolean; r
  * The `Run in` submenu of the Sweep menu: the default of where runs go, `This Mac` or `Cloud`, each with an icon.
  * @req FR:reactor/sweep-driver/cloud.settings
  * @req FR:reactor/sweep-driver/settings.card.menu
+ * @req FR:reactor/sweep-driver/settings.card.runin
  */
 export function RunInMenu({ values, save, onChange }: { values: Values; save: (patch: Values, text: string) => Promise<void>; /** Called after a save, so the board reads the new AI actions state. */ onChange?: () => void }) {
   const where = runInOf(values);

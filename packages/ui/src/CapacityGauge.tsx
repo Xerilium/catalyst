@@ -94,6 +94,8 @@ const MAX_SEG = 12;
  * @req FR:reactor/sweep-driver/gauge.ring.tone
  * @req FR:reactor/sweep-driver/gauge.ring.state
  * @req FR:reactor/sweep-driver/gauge.ring.glyph
+ * @req FR:reactor/sweep-driver/status.defaults.icon
+ * @req FR:reactor/sweep-driver/status.defaults.count
  */
 export function Ring({ view }: { view: DriverView }) {
   const status = statusOf(view);
@@ -238,6 +240,7 @@ function CauseButton({ cause, onAction }: { cause: Cause; onAction?: (a: CauseAc
   );
 }
 
+// @req FR:reactor/sweep-driver/status.defaults.state
 function StateMenu({ driver, state, close, mark = true, onSettings, onCause }: { driver: Driver; state: FState; close: () => void; /** False in the flyout, where the color of the control says the state. */ mark?: boolean; /** Runs the action of the cause. */ onCause?: (a: CauseAction) => void; /** Opens Settings > Sweep from the menu. @req FR:reactor/sweep-driver/gauge.popover.auto */ onSettings?: () => void }) {
   const { view } = driver;
   const word = state === 'off' ? S.capDisabled : S[WORD[state]];
@@ -298,6 +301,7 @@ function Pie({ left, state }: { left: number; state: 'off' | 'running' | 'paused
  * The Auto-sweep control at the end of the header line: an Auto segment with a pie, and the state segment with its menu.
  * @req FR:reactor/sweep-driver/gauge.popover.auto
  * @req FR:reactor/sweep-driver/gauge.popover.pie
+ * @req FR:reactor/sweep-driver/status.defaults.label
  */
 function AutoSeg({ driver, state, onSettings, onCause }: { driver: Driver; state: FState; onSettings?: () => void; onCause?: (a: CauseAction) => void }) {
   const { view } = driver;

@@ -29,6 +29,7 @@ export interface CauseRow {
 const min = RECHECK_MS / 60_000;
 
 export const CAUSES: readonly CauseRow[] = [
+  // @req FR:reactor/sweep-driver/breaker.fatal.signin
   { code: 'signin', test: /not logged in|please run \/login|not signed in|invalid api key|authentication_error/i, severity: 'error', reason: () => 'Claude Code is not signed in. Sign in and Reactor retries.' },
   { code: 'not-installed', test: /Claude Code is not installed|`claude` command was not found|spawn claude ENOENT/i, severity: 'error', reason: () => 'Claude Code is not installed. Install it and Reactor retries.', fix: { label: 'Open setup', open: 'auto-setup' } },
   { code: 'cannot-start', test: /no backend could start|did not start/i, severity: 'error', reason: (e) => `Runs cannot start: ${e.replace(/\.$/, '')}.` },
