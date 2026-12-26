@@ -112,6 +112,7 @@ describe('setup wizard', () => {
     expect(within(d).getAllByRole('button', { name: /^Install / })).toHaveLength(1);
     expect(screen.queryByRole('button', { name: /install all/i })).toBeNull();
     expect(r.spy.setupInstall).not.toHaveBeenCalled();
+  // @req FR:reactor/setup/install.confirm
     await user.click(footBtn(d, 'Install Node'));
     expect(r.spy.setupInstall).toHaveBeenCalledTimes(1);
     expect(r.spy.setupInstall).toHaveBeenCalledWith('node');

@@ -82,6 +82,8 @@ const PAGE: Partial<Record<ItemId, string>> = { git: 'https://git-scm.com/downlo
  * The only install commands. Anything else is refused.
  * @req FR:reactor/setup/install.official.table
  */
+// @req FR:reactor/setup/platform.windows
+// @req FR:reactor/setup/platform.linux
 export const INSTALL_TABLE: Record<'darwin' | 'win32', Partial<Record<ItemId, { cmd: string; args: string[]; source: string; channel: InstallInfo['channel'] }>>> = {
   darwin: {
     git: { cmd: 'xcode-select', args: ['--install'], source: 'Apple Xcode Command Line Tools', channel: 'xcode' },
@@ -302,6 +304,7 @@ export function createSetup(deps: SetupDeps): SetupApi {
     }
     const bad = ITEM_IDS.some((id) => raw[id].state !== 'ready');
     // @req FR:reactor/setup/offline.local
+    // @req FR:reactor/setup/first.detect.fast
     const offline = bad && !(await Promise.all(['https://github.com', 'https://registry.npmjs.org'].map(reach))).some(Boolean);
     const brew = platform === 'darwin' ? !!(await probe('brew', { ...env }).catch(() => undefined)) : true;
     // @req FR:reactor/setup/platform.windows.winget

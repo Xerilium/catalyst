@@ -154,6 +154,7 @@ describe('setup path', () => {
 
 describe('setup install', () => {
   // @req FR:reactor/setup/install.official.table
+  // @req FR:reactor/setup/platform.windows
   it.each([
     ['darwin', 'git', 'xcode-select --install'], ['darwin', 'gh', 'brew install gh'], ['darwin', 'node', 'brew install node'], ['darwin', 'claude', 'brew install --cask claude-code'],
     ['win32', 'git', 'winget install --id Git.Git -e'], ['win32', 'gh', 'winget install --id GitHub.cli -e'], ['win32', 'node', 'winget install --id OpenJS.NodeJS.LTS -e'], ['win32', 'claude', 'winget install --id Anthropic.ClaudeCode -e'],
@@ -246,6 +247,7 @@ describe('setup install', () => {
     expect(r.restarted()).toBe(1);
   });
   // @req FR:reactor/setup/install.terminal.fallback
+  // @req FR:reactor/setup/platform.linux
   it('opens the terminal app with the command when the pseudo terminal cannot load', async () => {
     const r = rig({ tools: ['brew'], pty: false });
     await r.setup.install('gh');
@@ -316,6 +318,7 @@ describe('setup sign-in', () => {
   });
   // @req FR:reactor/setup/offline.cannot
   // @req FR:reactor/setup/offline.local
+  // @req FR:reactor/setup/offline.detect
   it('holds each install and sign-in while offline, and still detects the tools', async () => {
     const r = rig({ ...ready, net: false });
     const v = await r.setup.get();
