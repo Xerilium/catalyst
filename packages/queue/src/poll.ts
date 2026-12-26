@@ -235,7 +235,7 @@ export class Poller {
 
   /**
    * A number that grows when a saved PR changed, so a read that changed none compares no text.
-   * @req FR:reactor/queue-feed/NFR:perf.compare.facts
+   * @req NFR:reactor/queue-feed/perf.compare.facts
    */
   prsRev(): number {
     const now = this.memos();

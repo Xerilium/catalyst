@@ -19,7 +19,7 @@ const total = (d: string) => readdirSync(d).reduce((n, f) => n + statSync(join(d
 const env = (d: string) => ({ REACTOR_POLL_FILE: join(d, 'poll.json') }) as NodeJS.ProcessEnv;
 
 describe('poll state write budget', () => {
-  // @req FR:reactor/queue-feed/NFR:perf.state
+  // @req NFR:reactor/queue-feed/perf.state
   it('does not rewrite the PR facts when a read changed no PR, and the clock file stays small', () => {
     const d = dir();
     const p = new Poller({}, () => NOW);
@@ -39,7 +39,7 @@ describe('poll state write budget', () => {
     expect(statSync(join(d, 'poll-clock.json')).size).toBeLessThan(5_000);
   });
 
-  // @req FR:reactor/queue-feed/NFR:perf.state
+  // @req NFR:reactor/queue-feed/perf.state
   it('writes the facts again when a PR changed, and a restart reads facts and clock together', () => {
     const d = dir();
     const p = new Poller({}, () => NOW);
@@ -57,7 +57,7 @@ describe('poll state write budget', () => {
     expect(back.prs).toHaveLength(300);
   });
 
-  // @req FR:reactor/queue-feed/NFR:perf.state
+  // @req NFR:reactor/queue-feed/perf.state
   it('still reads the older single file of facts and clock', () => {
     const d = dir();
     writeFileSync(join(d, 'poll-state.json'), JSON.stringify(state(NOW - 7)));
@@ -66,7 +66,7 @@ describe('poll state write budget', () => {
     expect(back.prs).toHaveLength(300);
   });
 
-  // @req FR:reactor/queue-feed/NFR:perf.budget
+  // @req NFR:reactor/queue-feed/perf.budget
   it('writes at most 5 KB for a read of an unchanged board', () => {
     const d = dir();
     const p = new Poller({}, () => NOW);
@@ -91,8 +91,8 @@ describe('queue answer', () => {
     request({ host: '127.0.0.1', port: h.port, path: '/api/queue', headers }, (res) => { let n = 0; res.on('data', (c: Buffer) => { n += c.length; }); res.on('end', () => ok({ status: res.statusCode ?? 0, etag: res.headers.etag as string | undefined, bytes: n })); }).end();
   });
 
-  // @req FR:reactor/queue-feed/NFR:perf.queue.etag
-  // @req FR:reactor/queue-feed/NFR:perf.budget
+  // @req NFR:reactor/queue-feed/perf.queue.etag
+  // @req NFR:reactor/queue-feed/perf.budget
   it('answers 304 with no body when the tag matches, and the full list when it changed', async () => {
     let cur = list;
     const store = createStore({ read: async () => cur, ttlMs: 60_000, now: Date.now });
@@ -110,7 +110,7 @@ describe('queue answer', () => {
 });
 
 describe('store compare', () => {
-  // @req FR:reactor/queue-feed/NFR:perf.compare
+  // @req NFR:reactor/queue-feed/perf.compare
   it('serializes a list once for the compare, not twice, per read', async () => {
     let n = 0;
     const spy = { toJSON() { n++; return { a: 1 }; } };
@@ -123,7 +123,7 @@ describe('store compare', () => {
 });
 
 describe('write log size', () => {
-  // @req FR:reactor/queue-feed/NFR:perf.audit
+  // @req NFR:reactor/queue-feed/perf.audit
   it('rolls at the size cap and keeps at most 4 older files', () => {
     const d = dir();
     const file = join(d, 'write-log.jsonl');
@@ -137,7 +137,7 @@ describe('write log size', () => {
 });
 
 describe('poll state compare', () => {
-  // @req FR:reactor/queue-feed/NFR:perf.compare.facts
+  // @req NFR:reactor/queue-feed/perf.compare.facts
   it('serializes a PR only when it changed, and gives the same text as a full serialize', () => {
     const p = new Poller({}, () => NOW);
     p.restore(state(NOW - 1000), NOW);
@@ -159,7 +159,7 @@ describe('poll state compare', () => {
     expect(p.prsText()).toBe(JSON.stringify(p.state().prs));
   });
 
-  // @req FR:reactor/queue-feed/NFR:perf.compare.facts
+  // @req NFR:reactor/queue-feed/perf.compare.facts
   it('saves nothing for a read that changed no PR', () => {
     const d = dir();
     const p = new Poller({}, () => NOW);
@@ -175,7 +175,7 @@ describe('poll state compare', () => {
 });
 
 describe('start', () => {
-  // @req FR:reactor/queue-feed/NFR:perf.start
+  // @req NFR:reactor/queue-feed/perf.start
   it('builds the reader without reading the saved PR facts, and has them when asked', () => {
     const d = dir();
     const poll = new Poller({}, () => NOW);

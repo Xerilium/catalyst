@@ -82,7 +82,7 @@ export const loginOf = (a: Node | null | undefined): string => {
   const l = String(a?.login ?? '');
   return l && a?.__typename === 'Bot' && !/\[bot\]$/i.test(l) ? `${l}[bot]` : l;
 };
-/** The most text kept of what no rule reads: a review, and a thread that is resolved or outdated. @req FR:reactor/queue-feed/NFR:perf.facts */
+/** The most text kept of what no rule reads: a review, and a thread that is resolved or outdated. @req NFR:reactor/queue-feed/perf.facts */
 const CAP = 500;
 /** The most text kept of a comment in a resolved or outdated thread: no rule reads it, so it stays a short note. */
 const SPENT = 200;

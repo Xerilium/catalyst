@@ -49,6 +49,16 @@ describe('nextMonday', () => {
   });
 });
 
+describe('the people to assign', () => {
+  // @req FR:reactor/actions/assign.pick
+  it('lists the people who can be assigned in a repo, and refuses a name that is no repo', async () => {
+    const m = make();
+    (m.writer as unknown as { collaborators: unknown }).collaborators = vi.fn(async () => [{ login: 'dev', name: 'Dev' }]);
+    expect(await m.a.collaborators('o/r')).toEqual([{ login: 'dev', name: 'Dev' }]);
+    await expect(m.a.collaborators('bad name')).rejects.toMatchObject({ status: 400 });
+  });
+});
+
 describe('actions store', () => {
   /**
    * @req FR:reactor/actions/set.input
@@ -210,6 +220,7 @@ describe('act', () => {
     expect(refreshed).toEqual([]);
   });
   // @req FR:reactor/actions/request-changes
+  // @req FR:reactor/actions/request-changes.identity
   it('submits a Request changes review through the writer, with the body the owner confirmed or a default that names the open comments, and reads the PR again', async () => {
     const requestChanges = vi.fn(async () => undefined);
     const writer = stubWriter({ requestChanges });

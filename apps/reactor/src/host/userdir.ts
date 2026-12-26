@@ -9,6 +9,7 @@ import { dirname, join, resolve } from 'node:path';
 export const userDir = (home: string = homedir()): string => join(home, '.xe');
 
 /** The folder of all Reactor state. @req FR:reactor/queue-feed/fresh.userdir */
+// @req FR:reactor/queue-feed/fresh.userdir.override
 export const reactorDir = (home?: string): string => (home === undefined && process.env.REACTOR_DIR ? process.env.REACTOR_DIR : join(userDir(home), 'reactor'));
 
 /** A file or folder under the Reactor folder. */

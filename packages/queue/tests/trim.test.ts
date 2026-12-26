@@ -16,7 +16,7 @@ const node = (extra: Record<string, unknown> = {}) => ({
 });
 
 describe('saved facts size', () => {
-  // @req FR:reactor/queue-feed/NFR:perf.facts
+  // @req NFR:reactor/queue-feed/perf.facts
   it('caps the text no rule reads: reviews to 500, and threads that are resolved or outdated', () => {
     const f = factsOf(node());
     const [resolved, outdated, open] = f.threads!;
@@ -34,7 +34,7 @@ describe('saved facts size', () => {
     expect(f.body.length).toBeGreaterThan(5000);
   });
 
-  // @req FR:reactor/queue-feed/NFR:perf.facts
+  // @req NFR:reactor/queue-feed/perf.facts
   it('cuts facts saved by an older run the same way', () => {
     const old = factsOf(node());
     const fat = { ...old, reviews: [{ ...old.reviews[0]!, body: big('r') }], threads: old.threads!.map((t) => ({ ...t, lastBody: big('l'), comments: [{ author: 'a', body: big('l') }] })) };

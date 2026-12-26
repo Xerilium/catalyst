@@ -55,6 +55,7 @@ export function rollFile(file: string, keep = KEEP): void {
  * @req FR:reactor/queue-feed/fresh.log.rotate
  * @req FR:reactor/queue-feed/fresh.log.swap
  */
+// @req NFR:reactor/queue-feed/perf.log
 export function createLog({ file = logFile(), now = () => new Date(), maxBytes = 2_000_000, reveal = run('reveal'), open = run('open') }: { file?: string; now?: () => Date; /** The size at which the file rolls over. */ maxBytes?: number; reveal?: (file: string) => void; open?: (file: string) => void } = {}): Log {
   const roll = () => rollFile(file);
   const write = (event: string, fields: Record<string, unknown> = {}): void => {

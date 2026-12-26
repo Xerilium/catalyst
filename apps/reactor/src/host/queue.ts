@@ -75,7 +75,7 @@ export function createReader(appDir: string, env: NodeJS.ProcessEnv = process.en
   const kept = pollStore(env);
   const poll = new Poller(pollOptions(appDir, env), Date.now, kept.load());
   // The facts, the repo times and the quota of the last run: a start reads only what is due. @req FR:reactor/github-connection/poll.start
-  // The file holds megabytes, so it is read after the host listens, or at the first call that needs it, never while the host starts. @req FR:reactor/queue-feed/NFR:perf.start
+  // The file holds megabytes, so it is read after the host listens, or at the first call that needs it, never while the host starts. @req NFR:reactor/queue-feed/perf.start
   let restored = false;
   const ensure = (): void => { if (restored) return; restored = true; poll.restore(kept.loadState(), Date.now()); };
   setImmediate(ensure).unref();
@@ -204,7 +204,8 @@ export const pollFile = (env: NodeJS.ProcessEnv = process.env): string => env.RE
  * The PR facts (megabytes) and the clock (repo times, quota) sit in two files, so a read that changed no PR writes only the small one.
  * @req FR:reactor/github-connection/poll.learn.keep
  * @req FR:reactor/github-connection/poll.due.quiet.keep
- * @req FR:reactor/queue-feed/NFR:perf.state
+ * @req NFR:reactor/queue-feed/perf.budget
+ * @req NFR:reactor/queue-feed/perf.state
  */
 export function pollStore(env: NodeJS.ProcessEnv = process.env): { load(): PollSaved; loadState(): unknown; save(p: Pick<Poller, 'saved' | 'state'> & { prsRev?(): number; prsText?(): string }): void } {
   const f = pollFile(env);
@@ -236,7 +237,7 @@ export function pollStore(env: NodeJS.ProcessEnv = process.env): { load(): PollS
     },
     save(p) {
       const { prs, ...clock } = p.state();
-      // The PRs are compared by a counter, not by text; a new start writes them once. @req FR:reactor/queue-feed/NFR:perf.compare.facts
+      // The PRs are compared by a counter, not by text; a new start writes them once. @req NFR:reactor/queue-feed/perf.compare.facts
       const rev = p.prsRev?.();
       if (rev === undefined || rev !== lastRev) {
         const prsText = rev !== undefined && p.prsText ? p.prsText() : JSON.stringify(prs);
@@ -369,6 +370,7 @@ export const auditFile = (env: NodeJS.ProcessEnv = process.env): string => env.R
  * One line a write, with the time, the PR, and the step; never the token.
  * @req FR:reactor/queue-feed/private.write.audit
  */
+// @req NFR:reactor/queue-feed/perf.audit
 export function auditTo(file: string, maxBytes = 1_000_000): (e: { repo: string; number: number; step: string }) => void {
   return (e) => {
     try { mkdirSync(dirname(file), { recursive: true }); try { if (statSync(file).size >= maxBytes) rollFile(file); } catch { /* no file yet */ } appendFileSync(file, `${JSON.stringify({ at: new Date().toISOString(), ...e })}\n`, { mode: 0o600 }); } catch { /* a log that cannot be written never undoes the step */ }

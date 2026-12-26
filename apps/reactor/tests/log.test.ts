@@ -34,6 +34,7 @@ describe('log', () => {
     expect(text).toContain('"ok":1');
   });
   // @req FR:reactor/queue-feed/fresh.log.rotate
+  // @req NFR:reactor/queue-feed/perf.log
   it('keeps at most five files of the size cap, dropping the oldest', () => {
     const file = join(dir(), 'r.log');
     const log = createLog({ file, maxBytes: 100 });

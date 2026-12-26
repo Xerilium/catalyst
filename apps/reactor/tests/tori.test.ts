@@ -101,6 +101,7 @@ describe('Tori with Auto-sweep off, and with fixing off', () => {
     r.tori.startAuto();
     expect(started).toBe(1);
   });
+  // @req FR:reactor/tori/activity.off
   it('logs the finding with Let Tori fix problems off, and acts and asks for nothing', async () => {
     const r = rig({ fix: 'false' });
     await r.tori.tick();
@@ -128,6 +129,8 @@ describe('Tori fixing', () => {
     expect(r.used).toEqual(['unpark:o/r#3']);
     expect(r.tori.activity().find((a) => a.kind === 'action')).toMatchObject({ what: 'unpark o/r#3', result: 'unpark done', why: expect.any(String), evidence: expect.any(Array) });
   });
+  // @req FR:reactor/tori/tools.never
+  // @req FR:reactor/tori/tools.set
   it('refuses a tool outside the set, and logs the refusal', async () => {
     const r = rig();
     r.answers([[{ tool: 'merge', args: { key: 'o/r#3' } }, { tool: 'add-autopilot', args: { key: 'o/r#3' } }]]);
@@ -152,6 +155,7 @@ describe('Tori fixing', () => {
   });
   // @req FR:reactor/tori/tools.ladder
   // @req FR:reactor/tori/activity.notice
+  // @req FR:reactor/tori/tools.issue
   it('climbs the ladder for a finding that stays: the same action once, a different one, an anonymized issue, then one notice to the owner', async () => {
     const r = rig();
     r.answers([[{ tool: 'unpark', args: { key: 'o/r#3' } }], [{ tool: 'requeue', args: { key: 'o/r#3' } }]]);
@@ -276,6 +280,7 @@ describe('help asked by a PR agent', () => {
 // @req FR:reactor/tori/heal.digest
 // @req FR:reactor/tori/heal.issue
 describe('a self-run pass end to end', () => {
+  // @req FR:reactor/tori/heal.log
   it('finds the stuck PR, asks the AI first, heals it, logs the cause in the catalog, and registers a fix candidate when it comes back three times', async () => {
     const r = rig();
     r.values['tori.issues.confirm'] = 'true';

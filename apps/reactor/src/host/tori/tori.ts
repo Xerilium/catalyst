@@ -73,6 +73,7 @@ export function createTori(d: ToriDeps) {
   const maxDay = () => { const n = Number(d.values()['tori.maxTurnsPerDay']); return Number.isFinite(n) && n >= 0 ? Math.floor(n) : 24; };
   const usedNow = () => s.asks.filter((t) => d.now() - t < 60 * MIN).length;
   const usedDay = () => s.asks.filter((t) => d.now() - t < 24 * 60 * MIN).length;
+  // @req FR:reactor/tori/ask.cap
   const capped = (): 'hour' | 'day' | undefined => (usedDay() >= maxDay() ? 'day' : usedNow() >= maxTurns() ? 'hour' : undefined);
   const log = (a: Omit<Activity, 'id' | 'at'>) => { s.activity.push({ id: ++s.seq, at: iso(d.now()), ...a }); if (s.activity.length > KEEP) s.activity.splice(0, s.activity.length - KEEP); };
 
@@ -100,6 +101,7 @@ export function createTori(d: ToriDeps) {
 
   const run = async (f: Finding, calls: Call[], t: Track, why: string) => {
     for (const c of calls) {
+      // @req FR:reactor/tori/tools.never
       const fn = (TOOL_NAMES as readonly string[]).includes(c.tool) && c.tool !== 'file-issue' ? d.tools[c.tool as ToolName] : undefined;
       if (!fn) { log({ kind: 'action', what: `${c.tool} ${c.args?.key ?? ''}`.trim(), why, evidence: f.evidence, result: 'refused: not a tool of Tori', fingerprint: f.fingerprint }); continue; }
       let res: { ok: boolean; message: string };
@@ -177,9 +179,11 @@ export function createTori(d: ToriDeps) {
       for (const f of found) {
         if (track.has(f.fingerprint)) continue;
         track.set(f.fingerprint, { stage: 0, lastAt: 0, calls: [], tried: [], cause: f.kind, evidence: f.evidence, ...(f.key ? { key: f.key } : {}) });
+        // @req FR:reactor/tori/activity.off
         log({ kind: 'finding', what: `Found a ${f.kind.replace('-', ' ')} problem${f.key ? ` on ${f.key}` : ''}`, why: f.evidence[0] ?? '', evidence: f.evidence, result: fixing() ? 'open' : 'not done', fingerprint: f.fingerprint, ...(f.key ? { key: f.key } : {}) });
         heal(f.kind, { failed: anonymize(f.evidence.join(' ')) });
       }
+      // @req FR:reactor/tori/ask.none
       if (!fixing()) { save(); return; }
       const asking: Finding[] = [];
       for (const f of found) {
@@ -191,6 +195,7 @@ export function createTori(d: ToriDeps) {
         if (t.stage === 1) { await run(f, t.calls, t, 'The same action once more.'); t.stage = 2; t.lastAt = now; }
         else if (t.stage === 2) asking.push(f);
         else if (t.stage === 3) {
+          // @req FR:reactor/tori/tools.issue
           const dr: Draft = { id: `ladder-${f.kind}`, cause: f.kind, repo: CATALYST_CAUSES.has(f.kind) ? 'catalyst' : 'reactor', title: anonymize(`A ${f.kind} problem that Tori could not fix`), body: anonymize(`Cause class: ${f.kind}. Evidence: ${f.evidence.join(' ')} Tried: ${t.tried.join(', ') || 'nothing'}.`), count: s.heal[f.kind]?.count ?? 1, status: 'draft', at: iso(now) };
           if (!s.drafts.some((q) => q.id === dr.id)) s.drafts.push(dr);
           if (d.values()['tori.issues.confirm'] === 'false') await fileDraft(dr.id); else log({ kind: 'issue', what: `Drafted an issue for the ${f.kind} problem`, why: 'Two actions did not fix it.', evidence: f.evidence, result: 'waits for your confirm', fingerprint: f.fingerprint });

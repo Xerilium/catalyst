@@ -289,6 +289,7 @@ export function createActions({ file, now = () => new Date(), writer, dispatcher
             return { key, kind: k, message: `Took ${at} out of draft.` };
           }
           // A separate Request changes review: the earlier comments are the blocker. The owner's click is the confirmation. @req FR:reactor/actions/request-changes
+          // @req FR:reactor/actions/request-changes.identity
           if (k === 'request-changes') {
             const said = obj(body) && str(body.body) ? body.body.trim().slice(0, 2000) : '';
             await w.requestChanges(repo, n, said || '🤖 [AI] Changes requested: my earlier comments on this PR are still open. Please resolve them.');

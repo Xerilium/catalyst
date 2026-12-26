@@ -92,6 +92,7 @@ describe('createReader catch-up', () => {
 describe('poll state across a restart', () => {
   // @req FR:reactor/github-connection/poll.start.state
   // @req FR:reactor/github-connection/poll.start.budget
+  // @req FR:reactor/github-connection/poll.start
   it('saves the facts, the repo times and the quota, and the next start takes them back', async () => {
     const { mkdtempSync, rmSync } = await import('node:fs');
     const { tmpdir } = await import('node:os');

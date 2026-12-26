@@ -43,6 +43,7 @@ describe('intent journal', () => {
     await j.idle();
   });
   // @req FR:reactor/actions/intent.journal
+  // @req FR:reactor/actions/intent
   it('writes the intent to the journal before it does anything, answers at once, and runs from the journal', async () => {
     let release!: () => void;
     const gate = new Promise<void>((ok) => { release = ok; });

@@ -58,7 +58,8 @@ Each pass: what was fixed, what was skipped, and items that need a product decis
 
 - Done: the gap fell from 804 to 754. The limiter register (23 `limits.*`) and 4 pure visual rules are exempt in the spec; 10 status states, the doctor, view, queue, depends, and WIP ids now link code and tests.
 - Open: 754 FR remain: board-page 92, release 99, focus 200, sweep-driver 100, decisions 85, chat 69, setup 45, releases 24, app 18, queue 15, followups 13, queue-feed 10, tori 8, actions 4, github-connection 3. Each needs a read of its code and test, so a bulk link was refused: a token match gave wrong links in a trial.
-- Unbuilt (no code found): queue-feed perf.* (9 ids), github-connection read.marker, sweep-driver doctor.slot test, run.worktree.prune test, monitor.volume test.
+- Correction (pass 8): queue-feed perf.* is built and tested; its tags used the wrong form (`FR:.../NFR:perf.x`) and now read `NFR:reactor/queue-feed/perf.x`. The prune and volume tests exist now.
+- Unbuilt (no code found): github-connection read.marker, sweep-driver doctor.slot test.
 - Re-measure of board reads: waits for a restart of the app onto fb51290c; /tmp/reactor-watch.log shows only the 02:07 launch.
 
 ## Host pass 8 (coverage series)
@@ -69,6 +70,8 @@ Each pass: what was fixed, what was skipped, and items that need a product decis
 - Decision needed: release trust.runtime says the JIT entitlement only; apps/reactor/build/entitlements.mac.plist also allows unsigned executable memory and network client and server. Record a reason for each, or remove it.
 - Decision needed: release get.feed names the repo Xerilium/reactor with tag v{version}; the builder config publishes to Xerilium/catalyst with the prefix reactor-v. Pick one.
 - Releases agents (24 ids): linked bridge, presence, scope, and privacy; unbuilt: start.* (start an agent from a release), focus.* agent cards, engage.held.card, attention.triage, cloud.list, cloud.chat.
+- Left for the Focus engineer: about 100 focus ids have no code or test link (queue.*, states.*, undo.*, keys.digits*, keys.move*, a11y.*, progress.*, path.*, card.decision.*, fast.*, safe.*). Link each, or mark it unbuilt; a guess from the strings would be wrong.
+- Left until the chat and board-page UI settle: chat (69) and board-page (92) ids sit in files that another engineer edits now.
 - Decision needed: decisions draft.drop says the host drops the draft on submit, but the panel reads the draft of a closed set as its read-only answer, so the host keeps it. Pick one: keep the answers as the record (change the spec), or store them apart.
 - Decision needed: decisions stale.panel.anyway names the comment line "Answered against an older head of the PR"; the code writes "The PR changed after the AI asked." Pick one wording.
 

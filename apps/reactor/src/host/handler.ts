@@ -135,7 +135,7 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, store
 
   if (path === '/api/queue') {
     if (method !== 'GET') { json(res, 405, { message: 'Method not allowed.' }); return true; }
-    // The same list answers 304 with no body, so a change event that changed nothing for this view costs no bytes. @req FR:reactor/queue-feed/NFR:perf.queue.etag
+    // The same list answers 304 with no body, so a change event that changed nothing for this view costs no bytes. @req NFR:reactor/queue-feed/perf.queue.etag
     try { const l = await store.get(); const text = JSON.stringify(extras.overlay ? extras.overlay(l) : l); const tag = `"${createHash('sha1').update(text).digest('base64url')}"`; const head = { 'Cache-Control': 'no-cache', ETag: tag }; if (req.headers['if-none-match'] === tag) { res.writeHead(304, head).end(); } else { res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', ...head }); res.end(text); } } catch (e) { json(res, 502, { message: e instanceof Error ? e.message : 'Read failed.' }); }
     return true;
   }
