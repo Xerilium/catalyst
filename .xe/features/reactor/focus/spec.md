@@ -287,8 +287,9 @@ Project Maintainer needs to move fast without fear, so that every action has a s
   - **FR:path.ready** (P0): A PR MUST join the path only when its AI review is ready, and a vague question MUST go back to the AI
   - **FR:path.nomerge** (P0): The step for a PR that can merge MUST read `Turn on Autopilot`, and Focus MUST NOT merge
   - **FR:path.progress** (P0): The progress line MUST read `n of m cleared`, with `n need you · n with the AI` under the track
-  - **FR:path.due** (P1): The due chip MUST sit left-aligned first under the top bar, MUST read `Due {Mmm d} – {n} days left`, red when overdue, yellow within 3 days, else neutral, and MUST NOT show without a due date
-  - **FR:path.due.header** (P2): The list header MUST NOT show the due date while Focus is on, and MUST show it otherwise
+  - **FR:path.due** (P1): The due chip MUST sit beside the title of the Focus header, and MUST read `Due {Mmm d} – {n} days left`, red when overdue, yellow within 3 days, else neutral, and MUST NOT show without a due date
+  - **FR:path.name** (P1): The Focus header and each milestone reference MUST read `{alias} {milestone}`, with the repo alias of Reactor
+- **FR:path.due.header** (P2): The list header MUST NOT show the due date while Focus is on, and MUST show it otherwise
   - **FR:path.track** (P0): The ship track MUST draw one segment per PR, by who owns each part, and a click MUST jump to that step
   - **FR:path.finish** (P0): The finish state MUST read `{Milestone} is ready to ship` with one next step, `Open the milestone`, that opens the GitHub milestones page in the pane
   - **FR:path.blocked** (P1): When nothing needs the owner and the AI holds PRs, Focus MUST read `Nothing needs you now` with `Back to the list`

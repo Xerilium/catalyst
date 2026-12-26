@@ -342,7 +342,7 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
   api.current = { pick, startOver, exit: () => { sendNow(); onExit(row); }, keys: () => setHelp(true) };
   const chromeSig = JSON.stringify([info?.cleared, info?.m, finished ? total : Math.min(done.length + cur + 1, total), total, finished ? 0 : left, choice, filterOptions, hasProgress]);
   useEffect(() => {
-    onChrome?.({ ...(info ? { ship: { n: info.cleared, m: info.m } } : {}), n: finished ? total : Math.min(done.length + cur + 1, total), m: total, minutes: finished ? 0 : left, filter: { value: choice, options: filterOptions, pick: (v) => api.current.pick(v) }, ...(hasProgress ? { startOver: () => api.current.startOver() } : {}), keys: () => api.current.keys(), exit: () => api.current.exit() });
+    onChrome?.({ ...(info && ship ? { ship: { n: info.cleared, m: info.m, name: `${repoName(ship.rows[0]?.repo ?? '')} ${ship.name}`.trim(), ...(dueChip(ship.dueOn, now) ? { due: dueChip(ship.dueOn, now)! } : {}) } } : {}), n: finished ? total : Math.min(done.length + cur + 1, total), m: total, minutes: finished ? 0 : left, filter: { value: choice, options: filterOptions, pick: (v) => api.current.pick(v) }, ...(hasProgress ? { startOver: () => api.current.startOver() } : {}), keys: () => api.current.keys(), exit: () => api.current.exit() });
   }, [chromeSig]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => onChrome?.(undefined), []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -465,7 +465,6 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
       </Dialog>
       {ship && info && (
         <div className="rx-sh-wrap" data-testid="focus-ship">
-          {(() => { const chip = dueChip(ship.dueOn, now); return chip ? <div className="rx-sh-head"><span className="rx-sh-chip" data-u={chip.tone} data-testid="focus-due">{chip.text}</span></div> : null; })()}
           <ShipTrack info={info} line={t('focusTrackLine', { n: info.cleared, m: info.m, need: info.needs, ai: info.ai + info.others })} onPick={pickSeg} />
           <div className="rx-sh-line" data-testid="focus-track-line"><span><b>{t('focusCleared', { n: info.cleared, m: info.m })}</b></span><span>{t('focusSplitLine', { need: info.needs, ai: info.ai })}{info.others > 0 ? t('focusSplitOthers', { n: info.others }) : ''}</span></div>
         </div>
@@ -503,7 +502,7 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
           <div className="rx-fo-refline">
             <a className="rx-fo-ref" data-testid="focus-ref" href={row.url} {...linkOpen(row.url, open)}>{repoName(row.repo)} {row.number}</a>
             <Labels labels={extra.labels} />
-            {row.detail?.milestone && <span className="rx-fo-ms" data-testid="focus-milestone"><SignpostIcon />{plain(row.detail.milestone.name)}</span>}
+            {row.detail?.milestone && <span className="rx-fo-ms" data-testid="focus-milestone"><SignpostIcon />{`${repoName(row.repo)} ${plain(row.detail.milestone.name)}`}</span>}
             {renderAgent && <div className="rx-fo-agent" data-testid="focus-agent">{renderAgent(row)}</div>}
           </div>
           <h2 className="rx-fo-title" data-testid="focus-title">{plain(cardTitle(row))}</h2>

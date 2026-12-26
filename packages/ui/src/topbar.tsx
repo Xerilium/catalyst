@@ -71,7 +71,7 @@ interface Props {
     items: { id: string; label: string; line: string; onPick: () => void; disabled?: boolean }[];
   };
   /** While Focus is on, the bar is its header and the command bar holds its commands. @req FR:reactor/focus/view.header */
-  focusBar?: { sub: string; time: string; keys: () => void; exit: () => void; commands: ReactNode };
+  focusBar?: { sub: string; due?: { text: string; tone: string }; time: string; keys: () => void; exit: () => void; commands: ReactNode };
   /** The tools the rail does not hold: the Sweep control, and the More menu with Feedback and Settings. @req FR:reactor/board-page/nav.tools.top */
   tools?: { sweep?: ReactNode; onChat?: () => void; onFeedback?: () => void; onSettings?: () => void; settingsOn?: boolean };
 }
@@ -120,6 +120,7 @@ export function TopBar(p: Props) {
             {!p.back && p.focusBar ? <span role="status" className="rx-hmeta" data-testid="focus-progress">{p.focusBar.sub}</span> : !p.back && p.subtitle && <span role="status" className="rx-hmeta">{p.subtitle}</span>}
           </div>
           {/* The time of the last read sits at the right end of the title row, yellow when stale. @req FR:reactor/board-page/look.header.list.age */}
+          {!p.back && p.focusBar?.due && <span className="rx-sh-chip" data-u={p.focusBar.due.tone} data-testid="focus-due">{p.focusBar.due.text}</span>}
           {!p.back && p.focusBar ? <span className="rx-hage" data-testid="focus-time">{p.focusBar.time}</span> : !p.back && p.refresh && !p.refresh.note && (p.refresh.stale ? <span className="rx-hage rx-stale">{p.refresh.stale}</span> : p.refresh.age && <span className="rx-hage">{p.refresh.age}</span>)}
   
         </div>

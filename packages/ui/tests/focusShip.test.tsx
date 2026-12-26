@@ -59,8 +59,9 @@ describe('the path to ship', () => {
     await user.keyboard('f');
     const chip = await screen.findByTestId('focus-due');
     expect(chip).toHaveTextContent('Due Jan 9');
-    expect(chip.closest('.rx-sh-head')?.getAttribute('class')).toBe('rx-sh-head');
-    expect(screen.getByTestId('focus-progress')).not.toHaveTextContent('Jan 9');
+    // @req FR:reactor/focus/path.name
+    expect(chip.closest('.rx-hl')).not.toBeNull();
+    expect(document.querySelector('.rx-ttl h1')).toHaveTextContent('Focus: app v1.0');
   });
   // @req FR:reactor/focus/path.step.never
   it('never shows a Review or Open the PR main button, and no Preparing card', async () => {
