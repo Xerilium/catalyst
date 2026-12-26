@@ -385,6 +385,7 @@ export const EN = {
   focusPos: '{{n}} of {{m}} questions',
   focusPos1: '1 question',
   focusTimeLeft: '~{{m}} min left',
+  focusTimeLeftH: '~{{h}} h left',
   focusShowAll: 'Show all',
   preTitle: 'Start Focus',
   preKpiPrs: '{{n}} PRs',

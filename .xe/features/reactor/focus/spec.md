@@ -157,7 +157,7 @@ Project Maintainer needs a quiet card with one clear question or action, so that
   - **FR:view.header.sub** (P1): The top bar MUST show `n of m questions` where the PR count shows on the board
   - **FR:view.header.cleared** (P1): The top bar MUST show `n of m cleared` in place of the question count while one milestone is in scope, and the minutes MUST move to its tooltip
   - **FR:view.header.one** (P1): The top bar MUST show `1 question` when one card remains, and never `1 of 1`
-  - **FR:view.header.time** (P1): The top bar MUST show `~n min left` where the updated time shows on the board
+  - **FR:view.header.time** (P1): The top bar MUST show `~n min left` where the updated time shows on the board, and `~n h left` (one decimal when under 10) once the time passes 90 minutes
   - **FR:view.header.sum** (P0): The minutes left MUST equal the sum of the minutes of the current card and the cards after it
 - **FR:view.exit** (P0): The top bar MUST NOT show a close button, because `Leave focus` and `Esc` leave Focus
 - **FR:view.keys** (P1): The top bar MUST show a shortcuts icon that opens a dialog with the key map

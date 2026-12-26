@@ -28,6 +28,14 @@ Each pass: what was fixed, what was skipped, and items that need a product decis
 - Skipped: a read timer by phase; it needs a quiet machine to measure.
 - Next: re-read the log after the night with no test run.
 
+## Pass 2 (mock shell, dark, 600/900/1200)
+
+- Fixed: every dialog keeps a 16px margin and 600px max width (Start Focus was edge to edge at 600px); Focus time left reads hours past 90 min; the lone Monitoring ⋯ sits at the end as a 24px button.
+- Added: a test per fix (dialog rule, hours text, Monitoring action).
+- Skipped: Monitoring shows the scope filter bar (Show all · 116); that is a product call.
+
 ## Needs a product decision
 
-- Chat: should every non-owner message show its avatar, or one per run of messages by the same sender? Chat shows one per run today.
+- Monitoring and Settings: should Monitoring keep the Focus scope filter bar under its title?
+
+None open. Decided: chat keeps one avatar per run of messages from one sender.

@@ -141,6 +141,8 @@ html:not([data-platform=darwin]) * { scrollbar-width: thin; scrollbar-color: col
 .rx-sk { display: block; height: 10px; border-radius: 5px; background: linear-gradient(90deg, var(--gen-color-surface-2) 0, color-mix(in srgb, var(--gen-color-surface-2) 55%, var(--gen-color-surface-stroke)) 50%, var(--gen-color-surface-2) 100%); background-size: 200% 100%; animation: rx-shimmer 1.4s linear infinite; }
 @keyframes rx-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 .rx-skr { display: grid; grid-template-columns: 24px 1.6rem 3.6rem 1.5rem 9ch 1fr 80px; gap: var(--gen-space-s); padding: 11px var(--gen-space-s); align-items: center; border-bottom: 1px solid color-mix(in srgb, var(--gen-color-surface-stroke) 60%, transparent); }
+/* Every dialog keeps a margin from the window edge; a dialog with its own rule (a class, so a higher specificity) sets its own size. @req FR:reactor/board-page/look.dialog.fit */
+html .fui-DialogSurface { width: calc(100vw - 32px); max-width: 600px; }
 /* The cheat sheet: a dialog 480px wide. @req FR:reactor/board-page/keys.help.size */
 .rx-keys.fui-DialogSurface { width: 480px; max-width: calc(100vw - 32px); }
 .rx-keys dl { display: grid; gap: var(--gen-space-xs) 14px; margin: 0; }

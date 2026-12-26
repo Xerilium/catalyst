@@ -49,7 +49,8 @@
 .rx-cfgl { color: var(--gen-color-text-secondary); }
 .rx-cfgl .rx-hico { color: var(--gen-color-text-secondary); }
 
-.rx-monh { display: flex; align-items: center; justify-content: space-between; gap: var(--gen-space-s); }
+/* The title is for screen readers, so the one action sits at the end. @req FR:reactor/sweep-driver/run.cancel */
+.rx-monh { display: flex; align-items: center; justify-content: flex-end; gap: var(--gen-space-s); }
 .rx-scope { margin-bottom: var(--gen-space-xs); }
 .rx-danger.fui-Button { color: var(--gen-color-status-error-fg); border-color: var(--gen-color-status-error-fg); }
 .rx-meter-note { font-size: var(--gen-type-caption1-size); }

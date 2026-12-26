@@ -59,6 +59,16 @@ describe('consistency of the UI source', () => {
     }
     expect(bad, 'Draw a ring with outline-offset or a box-shadow instead of hiding the outline.').toEqual([]);
   });
+  /** @req FR:reactor/board-page/look.dialog.fit */
+  it('every dialog keeps a margin from the window edge by one rule', () => {
+    const css = files(/\.css$/).map(read).join('\n');
+    expect(css).toMatch(/html \.fui-DialogSurface \{ width: calc\(100vw - 32px\); max-width: 600px; \}/);
+  });
+  /** @req FR:reactor/sweep-driver/run.cancel */
+  it('the Monitoring action sits at the end of its row, as a 24px icon button', () => {
+    expect(read('monitor.css')).toMatch(/\.rx-monh \{[^}]*justify-content: flex-end/);
+    expect(read('MonitoringView.tsx')).toMatch(/className="rx-tbb" icon=\{<MoreHorizontal16Regular \/>\} aria-label=\{S\.monGlobal\}/);
+  });
   it('the warning and critical colors come from the status tokens', () => {
     for (const f of files(/\.css$/)) {
       for (const line of read(f).split('\n')) {

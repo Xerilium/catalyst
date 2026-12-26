@@ -885,7 +885,7 @@ export function MonitoringView({ driver, rows = [], onDone, onSettings }: { driv
           <h2 className="rx-sr">{S.monTitle}</h2>
           {view && view.enabled && (
             <Menu>
-              <MenuTrigger disableButtonEnhancement><Button appearance="subtle" icon={<MoreHorizontal16Regular />} aria-label={S.monGlobal} /></MenuTrigger>
+              <MenuTrigger disableButtonEnhancement><Button appearance="subtle" className="rx-tbb" icon={<MoreHorizontal16Regular />} aria-label={S.monGlobal} title={S.monGlobal} /></MenuTrigger>
               <MenuPopover><MenuList><MenuItem icon={<Stop16Filled />} onClick={() => setForce(true)}>{S.monForce}</MenuItem></MenuList></MenuPopover>
             </Menu>
           )}

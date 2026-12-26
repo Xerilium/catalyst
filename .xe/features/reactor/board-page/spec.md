@@ -421,6 +421,7 @@ Project Maintainer needs every board action on the keyboard so that they clear t
   - **FR:keys.group.open** (P2): Page MUST open a closed group it jumps to
 - **FR:keys.escape** (P2): `Esc` MUST clear the search first, then close an open menu
 - **FR:keys.help** (P2): `?` MUST open a cheat sheet that lists these keys
+  - **FR:look.dialog.fit** (P2): Every dialog MUST keep a 16px margin from each edge of the window, and be at most 600px wide, unless its own rule sets a size
   - **FR:keys.help.size** (P3): Cheat sheet MUST be a dialog 480px wide
   - **FR:keys.help.close** (P2): `Esc` MUST close the cheat sheet and return the focus to the row
   - **FR:keys.help.layer** (P1): Page MUST keep the pane in view while the cheat sheet is open, with the sheet centered on the region beside the pane
