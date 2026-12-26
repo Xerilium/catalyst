@@ -174,9 +174,9 @@ export function DecisionPanel({ set, open, prKey, idPrefix = 'dq' }: { set: Ques
         <Button size="small" appearance="primary" disabledFocusable={!ready} onClick={send}>{stale ? S.dqAnswerAnyway : st?.busy ? S.dqSending : S.dqSubmit}</Button>
         {api?.discuss && <Button size="small" appearance="secondary" onClick={() => api.discuss!(prKey, discussDraft(set))}>{S.dqDiscuss}</Button>}
         {/* @req FR:reactor/decisions/panel.dismiss */}
-        {!OWN_EFFECT.includes(set.action as never) && confirmDismiss
+        {(!OWN_EFFECT.includes(set.action as never) || set.source === 'chat') && confirmDismiss
           ? <><span>{S.dqDismissAsk}</span><Button size="small" appearance="secondary" onClick={() => void api?.dismiss(set)}>{S.dqDismissYes}</Button><Button size="small" appearance="subtle" onClick={() => setConfirmDismiss(false)}>{S.dqDismissNo}</Button></>
-          : !OWN_EFFECT.includes(set.action as never) && <Button size="small" appearance="subtle" onClick={() => setConfirmDismiss(true)}>{S.dqDismiss}</Button>}
+          : (!OWN_EFFECT.includes(set.action as never) || set.source === 'chat') && <Button size="small" appearance="subtle" onClick={() => setConfirmDismiss(true)}>{S.dqDismiss}</Button>}
       </div>
       <p className="rx-dq-live" role="status" aria-live="polite">{st?.error ?? (st?.done ? S.dqPosted : stale ? '' : missing && many ? '' : '')}</p>
       {st?.error && <Button size="small" appearance="secondary" onClick={send}>{S.dqTryAgain}</Button>}
@@ -203,7 +203,8 @@ export function DecisionsProvider({ post, discuss, onChange, act, children }: { 
     async submit(set, answers, stale, key) {
       setState((s) => ({ ...s, [set.id]: { busy: true } }));
       try {
-        if (set.action && act) {
+        // A question of a chat goes to the host, which hands it to the waiting tool call. @req FR:reactor/chat/ask.decision
+        if (set.action && act && set.source !== 'chat') {
           const why = await act(set, answers, key);
           if (why) throw new Error(why);
           setState((s) => ({ ...s, [set.id]: { done: true } }));
@@ -215,12 +216,16 @@ export function DecisionsProvider({ post, discuss, onChange, act, children }: { 
         onChange?.();
         return undefined;
       } catch (e) {
-        const message = e instanceof Error ? e.message : String(e);
+        const raw = e instanceof Error ? e.message : String(e);
+        // The chat no longer holds the question: say so calmly and read the board again. @req FR:reactor/chat/ask.decision
+        const gone = set.source === 'chat' && /no longer open|closed|gone/i.test(raw);
+        if (gone) onChange?.();
+        const message = gone ? S.dqChatGone : raw;
         setState((s) => ({ ...s, [set.id]: { error: message } }));
         return message;
       }
     },
-    async dismiss(set) { if (set.action && OWN_EFFECT.includes(set.action)) return; await post(`/api/decisions/${encodeURIComponent(set.id)}/dismiss`, {}).catch(() => undefined); onChange?.(); },
+    async dismiss(set) { if (set.action && OWN_EFFECT.includes(set.action) && set.source !== 'chat') return; await post(`/api/decisions/${encodeURIComponent(set.id)}/dismiss`, {}).catch(() => undefined); onChange?.(); },
     ...(discuss ? { discuss } : {}),
     status: (id) => state[id],
   }), [local, state, post, discuss, onChange, act]);

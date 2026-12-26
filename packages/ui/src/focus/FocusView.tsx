@@ -11,6 +11,7 @@ import { Button, Spinner, Dialog, DialogActions, DialogBody, DialogContent, Dial
 import type { QueueHost } from '../host';
 import { Callout } from '../callout';
 import { DecisionInterview, type InterviewItem } from '../interview';
+import { useDecisions } from '../decisionPanel';
 import { linkOpen, type Open } from '../links';
 import { repoName } from '../board';
 import { S, groupTitle, t } from '../strings';
@@ -260,7 +261,14 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
   };
   const sendNow = () => { const all = heldRef.current; heldRef.current = []; for (const h of all) { clearTimeout(h.timer); fire(h).catch((e) => failed(h.key, h.label, e)); } setHeld([]); };
   /** The card leaves this pass: the walk goes on, and the end of the queue shows the summary. @req FR:reactor/focus/layout.skip.end */
-  const skip = () => { if (!key) return; setSkipped([...skipped, key]); setCur(cur + 1); };
+  // Skip on a question of a chat declines it in the chat. @req FR:reactor/chat/ask.decision
+  const decisions = useDecisions();
+  const skip = () => {
+    if (!key) return;
+    const asked = row?.detail?.question;
+    if (asked?.source === 'chat') void decisions?.dismiss(asked);
+    setSkipped([...skipped, key]); setCur(cur + 1);
+  };
   // @req FR:reactor/focus/order.steer.later
   const snooze = () => { if (!row || !key) return; const s = [...snoozed, key]; setSnoozed(s); hold(row, 'snooze', S.focusSnooze); };
   const move = (d: number) => setCur((c) => Math.max(0, Math.min(order.length - 1, c + d)));
