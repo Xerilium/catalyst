@@ -38,6 +38,7 @@ export function senderOf(text: string, m?: Record<string, unknown>): ChatSender 
 }
 
 /** The note Claude Code writes when a step is interrupted; it is noise in the feed. */
+// @req FR:reactor/chat/read.noise
 const NOISE = /^\s*\[Request interrupted by user[^\]]*\]\s*$/;
 
 const flat = (c: unknown): string => (typeof c === 'string' ? c : Array.isArray(c) ? c.map((p) => (p && typeof (p as { text?: unknown }).text === 'string' ? (p as { text: string }).text : '')).join('') : '');

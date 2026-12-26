@@ -132,6 +132,8 @@ export function startedSessions(messages: { tool?: { name: string }; result?: st
   return ids;
 }
 
+// @req FR:reactor/chat/guard.ordinary
+// @req FR:reactor/chat/guard.push
 export function decide(tool: string, input: Record<string, unknown>, o: { cwd?: string; plan?: boolean; scripts?: (name: string) => string | undefined; started?: Set<string> }): string | undefined {
   const scripts = o.scripts ?? (() => undefined);
   if (SESSION_STOP.test(tool) && Object.values(input).some((v) => typeof v === 'string' && !!o.started?.has(v))) return undefined;

@@ -3,6 +3,7 @@
  * The Electron edge loads the page in a hidden view of the signed-in partition; this code holds the rules, so a test needs no Electron.
  * @req FR:reactor/chat/tori.web
  */
+// @req FR:reactor/chat/tori.web.limit
 export const WEB_MAX_CHARS = 20_000;
 export const WEB_PER_MINUTE = 12;
 

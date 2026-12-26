@@ -35,6 +35,7 @@ export function summaryOf(messages: readonly ChatMessage[]): string {
 }
 
 /** The read-only block of one turn. */
+// @req FR:reactor/chat/tori.context.block
 export function contextBlock(a: Attached): string {
   return [
     `The owner attached the PR ${a.repo}#${a.number}${a.sessionId ? ` (agent session ${a.sessionId})` : ''}. This is a read-only summary of the end of its agent session:`,

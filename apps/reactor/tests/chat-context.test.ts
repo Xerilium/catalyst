@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CONTEXT_CHARS, contextRefusal, summaryOf } from '../src/host/chat/context';
+import { CONTEXT_CHARS, contextBlock, contextRefusal, summaryOf } from '../src/host/chat/context';
 import type { ChatMessage } from '../src/host/chat/types';
 
 const m = (role: ChatMessage['role'], text: string, extra: Partial<ChatMessage> = {}): ChatMessage => ({ id: `${Math.random()}`, role, text, ...extra });
@@ -37,5 +37,20 @@ describe('the read-only rule', () => {
   it('allows the read tools and the page and issue tools, and nothing is refused with no PR attached', () => {
     for (const tool of ['Read', 'Glob', 'Grep', 'LS', 'TodoWrite', 'AskUserQuestion', 'mcp__reactor__read_web_page', 'mcp__reactor__file_catalyst_issue']) expect(contextRefusal(tool, {}, a), tool).toBeUndefined();
     expect(contextRefusal('Bash', { command: 'ls' }, undefined)).toBeUndefined();
+  });
+});
+
+// @req FR:reactor/chat/tori.context.block
+describe('the block of a turn', () => {
+  it('names the PR key and the session id, holds the summary, and says it is read only', () => {
+    const b = contextBlock({ repo: 'o/r', number: 7, sessionId: 'sess-1', summary: 'Agent: done' });
+    expect(b).toContain('o/r#7');
+    expect(b).toContain('sess-1');
+    expect(b).toContain('Agent: done');
+    expect(b).toMatch(/read-only/);
+    expect(b).toMatch(/Never send a message into that agent session/);
+  });
+  it('says there are no messages yet when the summary is empty', () => {
+    expect(contextBlock({ repo: 'o/r', number: 7, summary: '' })).toContain('(no messages yet)');
   });
 });

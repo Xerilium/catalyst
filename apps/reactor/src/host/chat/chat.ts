@@ -178,6 +178,7 @@ export function createChat(d: ChatDeps): ChatApi {
         : `You are chatting with the owner about the pull request ${c.key}. Work in the working folder you were started in.`,
       ...(known.length ? [`You may start a session in another repo with the reactor spawn_session tool. Repos Reactor knows: ${known.slice(0, 40).join(', ')}.`] : []),
       'Never ask the owner to grant a permission or to allow a command. When a step is refused, use an allowed way instead, or report the exact refused command once and go on.',
+      // @req FR:reactor/chat/guard.trailer
       `End each commit message you write with this trailer line: ${REACTOR_TRAILER}`,
       'Push only to the branch of this PR, with a lease. Never merge, never mark ready, never change labels, never push to the default branch, never read or print a secret.',
     ];
@@ -206,6 +207,7 @@ export function createChat(d: ChatDeps): ChatApi {
     const t = c.turn;
     const again = !!t && (t.denied.get(key) ?? 0) >= 1;
     if (t) t.denied.set(key, (t.denied.get(key) ?? 0) + 1);
+    // @req FR:reactor/chat/guard.refused
     if (!issue) note(c, refusedText(why));
     if (again && t) { note(c, `Stopped: ${message.replace(/^Not allowed: /, '')}`); void stop(c); }
     emit(c);
@@ -269,6 +271,7 @@ export function createChat(d: ChatDeps): ChatApi {
     if (c.kind === 'reactor' && c.context) c.context = await attach({ repo: c.context.repo, number: c.context.number });
     const opts: SdkOptions = {
       cwd: c.cwd!, ...(c.sessionId ? { resume: c.sessionId } : {}), ...(c.model ? { model: c.model } : {}), ...(c.effort ? { effort: c.effort } : {}),
+      // @req FR:reactor/chat/parity.settings
       permissionMode: c.plan ? 'plan' : 'bypassPermissions', canUseTool: canUse(c), preToolUse: (tool, input) => guard(c, tool, input),
       abort: t.abort, env: runEnv(d.env?.() ?? process.env), appendSystemPrompt: system(c, fresh), spawn: (repo, prompt) => spawnFrom(c, repo, prompt),
       ...(d.web ? { readPage: (url: string) => d.web!.read(url, { agent: c.kind === 'reactor' ? 'Tori' : 'Chat agent', ...(c.key ? { pr: c.key } : {}) }, t.abort.signal) } : {}),
@@ -284,6 +287,7 @@ export function createChat(d: ChatDeps): ChatApi {
       for await (const msg of q) {
         const sid = typeof msg.session_id === 'string' ? msg.session_id : undefined;
         if (sid && sid !== told) { told = sid; c.sessionId = sid; d.driver.update(t.runId, { sessionId: sid }); }
+        // @req FR:reactor/chat/parity.commands
         if (msg.type === 'system' && msg.subtype === 'init' && !c.commands.length) {
           const names = Array.isArray(msg.slash_commands) ? (msg.slash_commands as unknown[]).filter((x): x is string => typeof x === 'string') : undefined;
           if (names?.length) c.commands = names;
@@ -382,6 +386,7 @@ export function createChat(d: ChatDeps): ChatApi {
       }
       c.queued = [];
       const commits = turn.changed && head ? await d.git?.since(c.cwd!, head).catch(() => []) : undefined;
+      // @req FR:reactor/chat/errors.keep
       if (result.error) c.error = result.error;
       c.turn = undefined;
       await d.driver.end(turn.runId, {
@@ -394,6 +399,8 @@ export function createChat(d: ChatDeps): ChatApi {
     })();
   };
 
+  // @req FR:reactor/chat/parity.interrupt
+  // @req FR:reactor/chat/ask.stop
   const stop = async (c: Chat) => {
     const t = c.turn;
     if (!t) return;
@@ -469,8 +476,10 @@ export function createChat(d: ChatDeps): ChatApi {
       const have = [...chats.values()].find((x) => x.key.toLowerCase() === key.toLowerCase());
       if (have) { onDriver(have); if (!have.turn && !have.loop) await reload(have); have.seenReply = [...have.messages].reverse().find((m) => m.role === 'agent')?.id; return { ok: true, view: viewOf(have) }; }
       const s = d.driver.lastSession(key);
+      // @req FR:reactor/chat/open.cloud
       if (s.cloudOnly) return { ok: false, status: 409, message: 'A cloud run has no chat in Reactor. Open its session on the web.', next: 'Open monitoring' };
       const c: Chat = { id: newId(), kind: 'pr', key, repo, prNumber, spawned: [], messages: [], queued: [], plan: false, commands: [], listeners: new Set() };
+      // @req FR:reactor/chat/open.session
       if (s.sessionId && s.cwd) {
         c.sessionId = s.sessionId;
         c.cwd = s.cwd;
@@ -478,6 +487,7 @@ export function createChat(d: ChatDeps): ChatApi {
         if (!d.folder.exists(s.cwd) && dirname(s.cwd) === d.folder.root()) { try { await d.folder.make(key, basename(s.cwd)); } catch { /* the session cannot resume without it */ } }
         const list = await loadHistory(c);
         if (list.length) c.messages = list;
+        // @req FR:reactor/chat/parity.history.missing
         else { c.notice = 'The saved transcript is gone, so this chat starts a new session from the PR context.'; delete c.sessionId; c.seed = await d.context?.(key).catch(() => undefined); }
       }
       c.off = d.driver.subscribe(() => onDriver(c));
@@ -559,6 +569,7 @@ export function createChat(d: ChatDeps): ChatApi {
       const text = input.text.trim();
       if (!text && !input.attachments?.length) return { ok: false, status: 400, message: 'Write a message first.' };
       for (const a of input.attachments ?? []) {
+        // @req FR:reactor/chat/parity.attach
         if (!IMAGES.has(a.mediaType) || typeof a.data !== 'string' || !a.data) return { ok: false, status: 400, message: 'Attach a PNG, JPEG, GIF, or WebP image.' };
         if (a.data.length > MAX_IMAGE) return { ok: false, status: 400, message: 'That image is too large. Use one under 5 MB.' };
       }
@@ -579,6 +590,7 @@ export function createChat(d: ChatDeps): ChatApi {
       if (b) {
         c.busyBy = b;
         if (!input.interruptRun) { emit(c); return { ok: false, status: 409, message: 'The agent is running. Wait for the run, or stop it and send.', next: 'Wait for the run' }; }
+        // @req FR:reactor/chat/own.busy.send
         c.waiting = msg;
         d.driver.stopRun(b.runId);
         emit(c);
