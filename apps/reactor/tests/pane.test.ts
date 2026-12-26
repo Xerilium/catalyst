@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { allowedAgent, allowedExternal, trustedSender } from '../electron/policy';
-import { PANE_PARTITION, missingNotice, noticeFor, scaleBounds, signinUrl, paneNavAllowed, paneRequestAllowed, paneWebPrefs, paneWindowOpen, parsePaneCommand, forwardedKey, sameAddress, sanitizeBounds, validHost } from '../electron/pane';
+import { paneFactor, PANE_PARTITION, missingNotice, noticeFor, scaleBounds, signinUrl, paneNavAllowed, paneRequestAllowed, paneWebPrefs, paneWindowOpen, parsePaneCommand, forwardedKey, sameAddress, sanitizeBounds, validHost } from '../electron/pane';
 
 describe('pane policy', () => {
   /**
@@ -125,6 +125,30 @@ describe('pane policy', () => {
     expect(scaleBounds({ x: 10, y: 20, width: 300, height: 400 }, 1.2)).toEqual({ x: 12, y: 24, width: 360, height: 480 });
     expect(scaleBounds({ x: 10, y: 20, width: 300, height: 400 }, 0.5)).toEqual({ x: 5, y: 10, width: 150, height: 200 });
     expect(scaleBounds({ x: 1, y: 1, width: 1, height: 1 }, 0)).toEqual({ x: 1, y: 1, width: 1, height: 1 });
+  });
+  /** @req FR:reactor/app/pane.bounds.factor */
+  it('takes the factor from the window width over the page CSS width, for every zoom', () => {
+    for (const z of [0.5, 1, 1.25, 1.5, 2, 3]) {
+      const content = 1440;
+      const inner = Math.round(content / z);
+      expect(paneFactor(content, inner, 99)).toBeCloseTo(z, 2);
+      // A slot at 232 CSS px from the left edge lands at 232 x factor in the window.
+      const b = scaleBounds({ x: 232, y: 88, width: 400, height: 300 }, paneFactor(content, inner, 99));
+      expect(Math.abs(b.x - 232 * z)).toBeLessThanOrEqual(1);
+      expect(Math.abs(b.y - 88 * z)).toBeLessThanOrEqual(1);
+    }
+  });
+  /** @req FR:reactor/app/pane.bounds.factor */
+  it('falls back to the zoom factor when the page sends no width, and refuses an absurd ratio', () => {
+    expect(paneFactor(1440, 0, 1.5)).toBe(1.5);
+    expect(paneFactor(1440, undefined, 2)).toBe(2);
+    expect(paneFactor(1440, 5, 1.25)).toBe(1.25);
+    expect(paneFactor(0, 1000, 1.25)).toBe(1.25);
+  });
+  /** @req FR:reactor/app/pane.bounds.factor */
+  it('accepts the viewport of the page with its bounds', () => {
+    expect(parsePaneCommand({ type: 'bounds', bounds: { x: 1, y: 2, width: 3, height: 4 }, viewport: { width: 1200.4, height: 800 } })).toEqual({ type: 'bounds', bounds: { x: 1, y: 2, width: 3, height: 4 }, viewport: { width: 1200, height: 800 } });
+    expect(parsePaneCommand({ type: 'bounds', bounds: { x: 1, y: 2, width: 3, height: 4 }, viewport: { width: -1, height: 'x' } })).toEqual({ type: 'bounds', bounds: { x: 1, y: 2, width: 3, height: 4 } });
   });
   // @req FR:reactor/app/host.bridge.pane
   it('accepts the menu and signin commands', () => {

@@ -247,6 +247,8 @@ Project Maintainer needs the PR to open beside the list, signed in to GitHub onc
 - **FR:pane.bounds** (P1): Shell MUST fill the pane area of the page exactly with the pane view, and follow every change of that area
   - **FR:pane.bounds.track** (P1): Pane view MUST follow a window resize, a divider drag, a layout change, and a page zoom, with no gap and no overlap; Page MUST send, with the bounds, the layout facts (`diag`: slot top and height, toolbar top and bottom, strip height) so Host writes one `pane.bounds` log line when they change, with the rectangle Electron holds and the zoom factor; the PR strip MUST be capped in viewport units, never a percentage of the toolbar
   - **FR:pane.bounds.scale** (P1): Shell MUST convert the page's CSS pixels to window pixels with the page zoom
+  - **FR:pane.bounds.factor** (P1): Shell MUST take the factor from the window itself (the content width in window pixels over the CSS width of the page, which the page sends with its bounds) and use the zoom factor of the page only when the page sends none, so the view stays in its slot at any page zoom (0.5 to 3)
+  - **FR:pane.bounds.zoom** (P1): The page MUST send its bounds again when the page zoom changes, even when its CSS rectangle is the same, and Shell MUST place the view again on a zoom change, a resize, a full screen change, and a new rectangle
 - **FR:pane.layout** (P1): Page MUST split the content area between the board and the pane
   - **FR:pane.layout.default** (P1): Pane MUST open at 48% of the window, between 480 and 760px
   - **FR:pane.layout.min** (P1): Board MUST keep at least 640px

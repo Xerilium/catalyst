@@ -6,7 +6,7 @@ import type { PaneCommand, PaneEvent, PaneNotice, PaneState } from '@xerilium/ca
 import { menuIconPng } from './menuicons';
 import { contextMenuTemplate, paneMenuTemplate, paneShortcut, type PaneMenuCommand } from './panemenu';
 import { allowedExternal } from './policy';
-import { MAX_HOSTS, forwardedKey, PANE_PARTITION, missingNotice, noticeFor, paneNavAllowed, paneRequestAllowed, paneWebPrefs, paneWindowOpen, sameAddress, scaleBounds, serverAddress, serverNavAllowed, serverTarget, serverWindowOpen, signinUrl } from './pane';
+import { MAX_HOSTS, forwardedKey, PANE_PARTITION, missingNotice, noticeFor, paneNavAllowed, paneRequestAllowed, paneWebPrefs, paneWindowOpen, sameAddress, paneFactor, scaleBounds, serverAddress, serverNavAllowed, serverTarget, serverWindowOpen, signinUrl } from './pane';
 
 const ZOOM_STEP = 0.5;
 /** The Server tab's own session, apart from the GitHub pane and the board, kept for the run. */
@@ -96,9 +96,14 @@ export function createPane(win: BrowserWindow, send: (e: PaneEvent) => void, log
   const gesture = (v: WebContentsView, which: 'pr' | 'server') => v.webContents.on('zoom-changed', (_e, dir) => zoomTab(dir === 'in' ? 'in' : 'out', which));
   // The page's last rectangle, in CSS pixels, so a window change can place the view again.
   let last: { x: number; y: number; width: number; height: number } | null = null;
+  // The CSS width of the page when it sent the rectangle. @req FR:reactor/app/pane.bounds.factor
+  let lastWidth: number | undefined;
+  const factor = () => paneFactor(win.getContentSize()[0] ?? 0, lastWidth, win.webContents.getZoomFactor());
   // The PR address the owner left to sign in, so the pane returns to it.
   let returnTo = '';
-  const place = () => { if (last) for (const v of [view, serverView]) v?.setBounds(scaleBounds(last, win.webContents.getZoomFactor())); };
+  const place = () => { if (last) for (const v of [view, serverView]) v?.setBounds(scaleBounds(last, factor())); };
+  // A zoom by gesture places the view again at once. @req FR:reactor/app/pane.bounds.zoom
+  win.webContents.on('zoom-changed', place);
   for (const ev of ['resize', 'enter-full-screen', 'leave-full-screen', 'maximize', 'unmaximize'] as const) win.on(ev as 'resize', place);
 
   // The load phase of each page, set when a load begins and ended by the page's own events. @req FR:reactor/app/pane.state.load
@@ -277,9 +282,10 @@ export function createPane(win: BrowserWindow, send: (e: PaneEvent) => void, log
         if (!c.bounds) { last = null; visible = false; apply(); return; }
         ensure();
         last = c.bounds;
+        lastWidth = c.viewport?.width;
         place();
         // One line when the sent rectangle changes: what the page sent, what Electron holds, and the layout facts. Diagnostic; remove with `diag`.
-        if (log && c.diag) { const zoom = win.webContents.getZoomFactor(); log('pane.bounds', { sent: c.bounds, applied: view?.getBounds(), zoom, content: win.getContentBounds(), ...c.diag }); }
+        if (log && c.diag) { const zoom = factor(); log('pane.bounds', { sent: c.bounds, applied: view?.getBounds(), zoom, content: win.getContentBounds(), ...c.diag }); }
         visible = true;
         apply();
         return;

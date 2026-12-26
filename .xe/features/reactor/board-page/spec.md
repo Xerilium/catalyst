@@ -222,7 +222,7 @@ Project Maintainer needs to narrow the board to one repo, one milestone, or one 
   - **FR:filter.milestone.latest** (P2): The `Latest` chip MUST select the rows marked `latest`
     > - @req FR:reactor/queue/rows.milestone.latest
   - **FR:filter.milestone.menu** (P2): The menu MUST close on an outside click or `Escape`
-    - **FR:filter.milestone.menu.sort** (P2): Page MUST sort milestones with one shared comparator: the repo alias A to Z, then the version newest first (v0.6, v0.5.1, v0.5, v0.4.4, v0.4.3), then the names that are no version by name, with `None` last
+    - **FR:filter.milestone.menu.sort** (P2): Page MUST sort milestones with one shared comparator: the repo alias A to Z, then the version oldest first, so the next release leads (v0.4.3, v0.4.4, v0.5, v0.5.1, v0.6), then the names that are no version in natural order (P2 before P10), with `None` last; every list of milestones, including the Start Focus dialog, uses it
     - **FR:filter.milestone.menu.item** (P2): Each menu item MUST show the repo emoji, the repo name, the milestone, and its count
   - **FR:filter.milestone.name** (P2): Page MUST treat milestones of one name in many repos as one chip
     - The chip label MUST start with the emoji of each of those repos

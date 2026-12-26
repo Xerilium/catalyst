@@ -206,13 +206,15 @@ describe('the pane', () => {
       await r.push(shownState(1));
       const bounds = () => r.command.mock.calls.filter((c) => (c[0] as { type: string }).type === 'bounds' && (c[0] as { bounds: unknown }).bounds);
       await waitFor(() => expect(bounds().length).toBeGreaterThan(0));
-      const first = bounds().length;
-      act(() => { wide(1400); wide(1300); });
-      expect(bounds().length).toBe(first);
+      // The page width is part of what it sends, so the shell finds the zoom; the same width and rectangle send nothing. @req FR:reactor/app/pane.bounds.zoom
+      act(() => { wide(1400); });
+      const settled = bounds().length;
+      act(() => { wide(1400); wide(1400); });
+      expect(bounds().length).toBe(settled);
       w = 500;
       act(() => { wide(1200); });
-      expect(bounds().length).toBe(first + 1);
-      expect(bounds().at(-1)![0]).toMatchObject({ type: 'bounds', bounds: { x: 700, y: 88, width: 500, height: 600 } });
+      expect(bounds().length).toBe(settled + 1);
+      expect(bounds().at(-1)![0]).toMatchObject({ type: 'bounds', bounds: { x: 700, y: 88, width: 500, height: 600 }, viewport: { width: 1200 } });
     } finally { rect.mockRestore(); }
   });
   // @req FR:reactor/board-page/read.active.aria

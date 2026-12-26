@@ -1,5 +1,5 @@
 import type { QueueRow } from '@xerilium/catalyst-queue/schema';
-import { repoName } from '../board';
+import { compareAliasMilestone, repoName } from '../board';
 
 /**
  * The rows the dialog works on: the PRs of the current view, the other PRs of the view's repos, and the pinned PRs.
@@ -63,7 +63,7 @@ export function preBoxes(i: PreInput): PreBox[] {
   // Pinned first, then the milestones, no milestone, other aliases, and all repos. @req FR:reactor/focus/pre.order
   const out: PreBox[] = [];
   if (!i.viewIsPinned && i.pinned.length > 0) out.push({ id: 'pinned', kind: 'pinned', rows: i.pinned, on: false });
-  out.push(...pairs.values());
+  out.push(...[...pairs.values()].sort((x, y) => compareAliasMilestone({ alias: x.alias ?? '', milestone: x.milestone ?? '' }, { alias: y.alias ?? '', milestone: y.milestone ?? '' })));
   if (pairs.size > 0 && none.length > 0) out.push({ id: 'none', kind: 'none', rows: none, on: noneOn });
   else if (pairs.size === 0) out.push({ id: 'all', kind: 'none', rows: none, on: true });
   out.push(...others.values());

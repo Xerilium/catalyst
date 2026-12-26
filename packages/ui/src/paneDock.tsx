@@ -200,14 +200,15 @@ export function usePane({ host, saved, save, ready, rows, next, reserve = 0, hid
     const send = () => {
       const r = el.getBoundingClientRect();
       const b = { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) };
-      const id = `${b.x},${b.y},${b.width},${b.height}`;
+      // The page zoom is part of the identity: a zoom that leaves the rectangle as it was still moves the view. @req FR:reactor/app/pane.bounds.zoom
+      const id = `${b.x},${b.y},${b.width},${b.height},${window.innerWidth},${window.innerHeight},${window.devicePixelRatio}`;
       if (id === sentBounds.current) return;
       sentBounds.current = id;
       // A diagnostic of the layout when the bounds change: the toolbar bottom against the slot top. Remove with `diag` of the shell. @req FR:reactor/app/pane.bounds.track
       const wrap = el.closest('.rx-dock')?.querySelector<HTMLElement>('.rx-tb-wrap')?.getBoundingClientRect();
       const strip = el.closest('.rx-dock')?.querySelector<HTMLElement>('.rx-pstrip')?.getBoundingClientRect();
       const diag = { slotTop: r.top, slotHeight: r.height, wrapTop: wrap?.top ?? -1, wrapBottom: wrap?.bottom ?? -1, stripOpen: !!strip, stripHeight: strip?.height ?? 0, dpr: window.devicePixelRatio, innerHeight: window.innerHeight };
-      pane.command({ type: 'bounds', bounds: b, diag });
+      pane.command({ type: 'bounds', bounds: b, viewport: { width: window.innerWidth, height: window.innerHeight }, diag });
     };
     const tick = () => { if (!live) return; send(); frame(tick); };
     send();

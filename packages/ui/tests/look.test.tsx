@@ -189,3 +189,12 @@ describe('narrow header', () => {
     expect(css).toMatch(/@media \(max-width: 480px\) \{ \.rx-hage:not\(\.rx-stale\) \{ display: none; \} \}/);
   });
 });
+
+// @req FR:reactor/chat/presence.toggle
+describe('presence dot on the Chat tab', () => {
+  it('has no margin of its own, so only the xs gap of the segment button sits between the dot and the label', () => {
+    const chat = readFileSync(join(root, 'src', 'chat.css'), 'utf8');
+    expect(chat).toMatch(/\.rx-segpres \{ display: inline-flex; align-items: center; \}/);
+    expect(readFileSync(join(root, 'src', 'settings.css'), 'utf8')).toMatch(/\.rx-segb \{[^}]*gap: var\(--gen-space-xs\)/);
+  });
+});

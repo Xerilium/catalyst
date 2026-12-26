@@ -104,6 +104,17 @@ export function scaleBounds(b: { x: number; y: number; width: number; height: nu
   return { x: Math.round(b.x * f), y: Math.round(b.y * f), width: Math.round(b.width * f), height: Math.round(b.height * f) };
 }
 
+/**
+ * The factor from CSS pixels to window pixels, from the window itself: its content width over the CSS width the page reports. The page zoom factor serves only when the page reports none.
+ * @req FR:reactor/app/pane.bounds.factor
+ */
+export function paneFactor(contentWidth: number, cssWidth: number | undefined, zoom: number): number {
+  const z = Number.isFinite(zoom) && zoom > 0 ? zoom : 1;
+  if (!cssWidth || !(cssWidth >= 100) || !(contentWidth >= 100)) return z;
+  const r = contentWidth / cssWidth;
+  return r >= 0.2 && r <= 6 ? r : z;
+}
+
 const MAX = 20_000;
 /** Whole, finite, non-negative bounds; anything else is refused. */
 export function sanitizeBounds(b: unknown): { x: number; y: number; width: number; height: number } | null {
@@ -193,7 +204,9 @@ export function parsePaneCommand(c: unknown): PaneCommand | null {
       if (o.bounds === null) return { type: 'bounds', bounds: null };
       const bounds = sanitizeBounds(o.bounds);
       const diag = o.diag && typeof o.diag === 'object' ? Object.fromEntries(Object.entries(o.diag as Record<string, unknown>).filter(([, v]) => typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v))).slice(0, 12)) as Record<string, number | boolean> : undefined;
-      return bounds ? { type: 'bounds', bounds, ...(diag ? { diag } : {}) } : null;
+      const vp = o.viewport as { width?: unknown; height?: unknown } | undefined;
+      const viewport = vp && typeof vp.width === 'number' && typeof vp.height === 'number' && vp.width > 0 && vp.height > 0 && vp.width <= MAX && vp.height <= MAX ? { width: Math.round(vp.width), height: Math.round(vp.height) } : undefined;
+      return bounds ? { type: 'bounds', bounds, ...(viewport ? { viewport } : {}), ...(diag ? { diag } : {}) } : null;
     }
     default: return null;
   }

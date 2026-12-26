@@ -127,8 +127,8 @@ describe('board logic', () => {
 
   // @req FR:reactor/board-page/filter.milestone.sort
   it('sorts the rail chips in the one comparator order, with None last', () => {
-    const rows = [row(1, { ms: { name: 'v1' } }), row(2, { ms: { name: 'v2' } }), row(3)];
-    expect(milestoneChips(rows, none).map((m) => m.key)).toEqual(['v2', 'v1', NONE]);
+    const rows = [row(1, { ms: { name: 'v2' } }), row(2, { ms: { name: 'v1' } }), row(3, { ms: { name: 'P10' } }), row(4, { ms: { name: 'P2' } }), row(5)];
+    expect(milestoneChips(rows, none).map((m) => m.key)).toEqual(['v1', 'v2', 'P2', 'P10', NONE]);
   });
   it('counts milestones under the repo and search filters but not the milestone filter', () => {
     const rows = [row(1, { ms: { name: 'v1' } }), row(2, { ms: { name: 'v1' } }), row(3, { repo: 'x/y', ms: { name: 'v2' } })];
@@ -151,14 +151,14 @@ describe('board logic', () => {
     expect(visible(rows, { ...none, milestones: ['v1'] })).toHaveLength(3);
   });
   // @req FR:reactor/board-page/filter.milestone.menu.sort
-  it('sorts by repo alias A to Z, then version newest first, then names that are no version, and None last', () => {
+  it('sorts by repo alias A to Z, then version oldest first, then names that are no version in natural order, and None last', () => {
     const rows = [
       row(1, { repo: 'a/catalyst', ms: { name: 'v0.4.3' } }), row(2, { repo: 'a/catalyst', ms: { name: 'v0.6' } }), row(3, { repo: 'a/catalyst', ms: { name: 'v0.5' } }),
       row(4, { repo: 'a/catalyst', ms: { name: 'v0.5.1' } }), row(5, { repo: 'a/catalyst', ms: { name: 'v0.4.4' } }), row(6, { repo: 'a/arc', ms: { name: 'v0.1' } }),
       row(7, { repo: 'a/arc', ms: { name: 'v0.2' } }), row(8, { repo: 'a/api', ms: { name: 'Support plans' } }), row(9, { repo: 'a/arc', ms: { name: 'Backlog' } }), row(10, { repo: 'a/fh', ms: { name: '0.11' } }), row(11),
     ];
     const order = milestoneMenu(milestoneChips(rows, none)).map((m) => m.key);
-    expect(order).toEqual(['Support plans', 'v0.2', 'v0.1', 'Backlog', 'v0.6', 'v0.5.1', 'v0.5', 'v0.4.4', 'v0.4.3', '0.11', NONE]);
+    expect(order).toEqual(['Support plans', 'v0.1', 'v0.2', 'Backlog', 'v0.4.3', 'v0.4.4', 'v0.5', 'v0.5.1', 'v0.6', '0.11', NONE]);
     expect(milestoneChips(rows, none).map((m) => m.key)).toEqual(order);
   });
   // @req FR:reactor/board-page/filter.milestone.latest.tip
@@ -215,5 +215,14 @@ describe('board parity logic', () => {
     expect(ms.map((l) => [l.name, l.ms])).toEqual([['r', 'v1'], ['y', 'none'], ['y', 'v1']]);
     expect(PULLS('a/r', 'v1')).toBe('https://github.com/a/r/pulls?q=' + encodeURIComponent('is:pr is:open milestone:"v1"'));
     expect(PULLS('a/r', NONE)).toBe('https://github.com/a/r/pulls?q=' + encodeURIComponent('is:pr is:open no:milestone'));
+  });
+});
+
+// @req FR:reactor/board-page/filter.milestone.menu.sort
+describe('the order of a repo alias and a milestone', () => {
+  it('puts the next release first inside an alias, and lists the Start Focus pairs the same way', async () => {
+    const { compareAliasMilestone } = await import('../src/board');
+    const list = [{ alias: 'catalyst', milestone: 'v0.6' }, { alias: 'arc', milestone: 'v0.2' }, { alias: 'catalyst', milestone: 'v0.4.3' }, { alias: 'arc', milestone: 'v0.1' }, { alias: 'catalyst', milestone: 'Stretch' }];
+    expect([...list].sort(compareAliasMilestone).map((x) => `${x.alias} ${x.milestone}`)).toEqual(['arc v0.1', 'arc v0.2', 'catalyst v0.4.3', 'catalyst v0.6', 'catalyst Stretch']);
   });
 });

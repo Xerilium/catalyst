@@ -36,7 +36,7 @@ vi.mock('electron', () => {
 
 const { createPane } = await import('../electron/paneview');
 const removed: unknown[] = [];
-const win = () => ({ on: () => undefined, isDestroyed: () => false, contentView: { addChildView: () => undefined, removeChildView: (v: unknown) => { removed.push(v); } }, webContents: { getZoomFactor: () => 1 } }) as never;
+const win = () => ({ on: () => undefined, isDestroyed: () => false, contentView: { addChildView: () => undefined, removeChildView: (v: unknown) => { removed.push(v); } }, getContentSize: () => [1440, 900], webContents: { getZoomFactor: () => 1, on: () => undefined } }) as never;
 const URL1 = 'https://github.com/acme/app/pull/1';
 
 /**
@@ -52,6 +52,14 @@ describe('pane cover', () => {
     p.run({ type: 'bounds', bounds: { x: 720, y: 40, width: 700, height: 600 } });
     return { p, sent, v: views[0]! };
   };
+  // @req FR:reactor/app/pane.bounds.factor
+  it('places the view by the window width over the page width, and again when the page sends the same rectangle at another zoom', () => {
+    const { p, v } = setup();
+    p.run({ type: 'bounds', bounds: { x: 300, y: 100, width: 400, height: 300 }, viewport: { width: 1152, height: 720 } });
+    expect(v.bounds).toEqual({ x: 375, y: 125, width: 500, height: 375 });
+    p.run({ type: 'bounds', bounds: { x: 300, y: 100, width: 400, height: 300 }, viewport: { width: 720, height: 450 } });
+    expect(v.bounds).toEqual({ x: 600, y: 200, width: 800, height: 600 });
+  });
   it('sends a snapshot, then hides the view, and brings it back with the same bounds and no reload', async () => {
     const { p, sent, v } = setup();
     p.run({ type: 'cover', on: true });

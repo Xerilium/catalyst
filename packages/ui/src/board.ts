@@ -217,7 +217,7 @@ export function milestoneChips(rows: QueueRow[], s: Sel): MilestoneChip[] {
 export const semverOf = (name: string): number[] | undefined => { const m = /^v?(\d+(?:\.\d+)*)$/i.exec(name.trim()); return m ? m[1]!.split(".").map(Number) : undefined; };
 
 /**
- * The one order of milestones, for the rail, the menu, and the pins: the alias of the repo A to Z, then the version newest first (v0.6 before v0.5.1 before v0.5), then the names that are no version by name; `None` last.
+ * The one order of milestones, for the rail, the menu, and the pins: the alias of the repo A to Z, then the version oldest first, the next release first (v0.4.3, v0.4.4, v0.5, v0.5.1, v0.6), then the names that are no version in natural order (P2 before P10); `None` last.
  * @req FR:reactor/board-page/filter.milestone.menu.sort
  */
 export function compareMilestones(a: MilestoneChip, b: MilestoneChip): number {
@@ -227,12 +227,16 @@ export function compareMilestones(a: MilestoneChip, b: MilestoneChip): number {
   if (byAlias) return byAlias;
   const va = semverOf(a.name); const vb = semverOf(b.name);
   if (va && vb) {
-    for (let i = 0; i < Math.max(va.length, vb.length); i++) { const d = (vb[i] ?? 0) - (va[i] ?? 0); if (d) return d; }
+    for (let i = 0; i < Math.max(va.length, vb.length); i++) { const d = (va[i] ?? 0) - (vb[i] ?? 0); if (d) return d; }
     return 0;
   }
   if (va || vb) return va ? -1 : 1;
-  return a.name.toLowerCase().localeCompare(b.name.toLowerCase());
+  return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
 }
+
+/** The same order for a repo alias and a milestone name, for a list that holds no chip (the Start Focus dialog). */
+export const compareAliasMilestone = (a: { alias: string; milestone: string }, b: { alias: string; milestone: string }): number =>
+  compareMilestones({ key: a.milestone, name: a.milestone, repos: [{ repo: a.alias, emoji: '' }], count: 0 }, { key: b.milestone, name: b.milestone, repos: [{ repo: b.alias, emoji: '' }], count: 0 });
 
 /**
  * The menu order, the one order of `compareMilestones`.

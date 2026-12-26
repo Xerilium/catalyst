@@ -333,7 +333,8 @@ html[data-tori-docked] .rx-main > .rx-work { margin-inline-start: min(440px, 92v
 .rx-chatmsg pre { max-width: 100%; overflow-x: auto; }
 
 /* The presence badge on the Chat tab, and the note of a reply anchored to it. @req FR:reactor/chat/presence.toggle @req FR:reactor/chat/notify.reply */
-.rx-segpres { display: inline-flex; align-items: center; margin-inline-end: 6px; }
+/* The dot sits snug to the label: the gap of the segment button (the xs space token) is the only space. @req FR:reactor/chat/presence.toggle */
+.rx-segpres { display: inline-flex; align-items: center; }
 /* The shared presence dot, with the colors of the avatar badge: working is the brand color, never red. @req FR:reactor/chat/presence.toggle */
 .rx-replynote { padding: 0; max-width: 280px; }
 .rx-replybtn { all: unset; box-sizing: border-box; display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; cursor: pointer; width: 100%; font-size: 13px; line-height: 18px; }
