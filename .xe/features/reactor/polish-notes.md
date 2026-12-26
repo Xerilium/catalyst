@@ -2,6 +2,19 @@
 
 Each pass: what was fixed, what was skipped, and items that need a product decision.
 
+## Morning summary
+
+1. Shared parts now carry the UI: Avatar, ActionMenu, StatusIcon, notice tray, `Fail`.
+2. Board: first 100 rows draw at once; view switch is 74 ms with 470 rows.
+3. Chat: older pages load 40 rows; "Try again" after a failed open; Tori gets the pane PR.
+4. A11y: board is a `main` landmark, headings nest, names carry their visible text.
+5. Chat tile name is now "Chat N unread" (visible text first, count after).
+6. Errors: six transient failures go to the tray; a test fails on new inline alerts.
+7. Skipped: row virtualization (chunking is enough at 470 rows).
+8. Skipped: Fluent focus-trap dummy node flagged by axe (library code, not ours).
+9. Skipped: pane header, strip, menus and zoom checks in the mock shell (Electron only).
+10. Decide: nothing open. Lighthouse covered board light and dark; empty, error and loading states rely on name tests.
+
 ## Pass 1 (static scan, no mock shell yet)
 
 - Fixed: the `rx-cut` row link in Monitoring hid its focus ring; it now draws a 2px ring. A consistency test fails on any new rule that hides a focus outline with no other ring.
@@ -72,6 +85,7 @@ Each pass: what was fixed, what was skipped, and items that need a product decis
 - Releases agents (24 ids): linked bridge, presence, scope, and privacy; unbuilt: start.* (start an agent from a release), focus.* agent cards, engage.held.card, attention.triage, cloud.list, cloud.chat.
 - Left for the Focus engineer: about 100 focus ids have no code or test link (queue.*, states.*, undo.*, keys.digits*, keys.move*, a11y.*, progress.*, path.*, card.decision.*, fast.*, safe.*). Link each, or mark it unbuilt; a guess from the strings would be wrong.
 - Chat (69 ids): 40 linked. Unbuilt or unproven: composer.menu (no Add folder item), kinds.agent and kinds.agent.picker, attention.unread badge, tab.toggle, head.tile, read.tables.fold, work.count.over (no cap test), first-token, tori.kb, open.out, kinds.pr. composer.radius and read.look.theme are visual only. Left: code tags for tori.context.nav (QueuePage) and a11y.switch (chatBits), files the UI engineer is editing.
+- Board page (92 ids): 50 linked. Test-enforced only, no code to tag: look.consistency, look.cmdbar.icons, look.copy, look.a11y, look.group.shared, look.icon.names, look.status.icon, look.motion, look.target.min. Spec and code differ: notify.dismiss (spec: trash icon named Delete; code: Dismiss), look.titlebar.height (spec: 52px macOS; code: 48px everywhere, which look.header.height asks for). Left for the Focus engineer: cta.* and open.groups.decision.subs. Unproven, need a read with the UI engineer: filter.scope.lens, filter.pinned.count, state.age, notify.once, notify.host.collection, notify.status, pane.toolbar.fit, state.error.screen, row.labels.dark, open.groups.wip.format, open.groups.pinned, groups.names.unique, look.header.toggle, look.header.tools, look.header.nocommand, look.header.list.meta, settings.about.oneline, look.callout.cta.target, monitor.search.none.
 - Decided: decisions draft.drop keeps the draft (the spec now says so), and stale.panel.anyway uses the line the code writes; no other system reads it.
 
 ## Pass 3 (light mode, 600/1200)
@@ -97,6 +111,12 @@ Each pass: what was fixed, what was skipped, and items that need a product decis
 - Fixed: a view switch at 470 rows takes 74ms (first 100 rows at once, the rest in chunks). Older chat pages hold 40 rows. A failed chat open has Try again. Lighthouse (axe 4.12) found no contrast failure in dark or light. The board now has one main landmark and no skipped heading level. A test checks names, landmark, and heading order.
 - Skipped: label-in-name on rail tiles and Refresh list (emoji and count in the name, and 24 tests use the name Refresh). The Fluent focus-trap dummy node fails aria-hidden-focus, and it is not ours.
 - Checked clean: Focus with one milestone (due chip beside the header, track, red Leave focus, keyboard); notices use one tray, one balloon, and the keyed dedupe, with strings under 12 words.
+
+## Passes 15-17 (label in name, wiring, inline errors)
+
+- Fixed: Tori opened from the rail never got the PR of the pane (the page dropped the context), now with a test. Refresh list and the model pill carry their visible text in their names. A failure of one action is one keyed error notice (Fail) in six places, and a test fails on new inline alerts.
+- Added: tests for /tori in the pane chat, the one milestone order in every list, Leave focus in every mode, Autopilot on the strip, and names on Settings, Monitoring, the tray, chat, setup, and the Focus questions.
+- Skipped: the Chat tile name (Chat, 1 unread) leaves out its visible count. Lighthouse across empty, error, and loading states ran only on the board; the states have names checked in tests.
 
 ## Needs a product decision
 
