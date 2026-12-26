@@ -23,7 +23,7 @@ Native unattended `autonomous` mode for `/catalyst:pr-sweep`, `/catalyst:pr-upda
 
 **Open**: None
 
-**Next**: Plan done in Notes; write failing tests in `tests/playbooks/features/pull-request-workflow.test.ts`, then add `actions/pr-autonomous.md` and wire playbooks and skills.
+**Next**: Run closure (workflow-closure, autonomous): draft PR with Findings naming the exact escalation block; flag PR 448 overlap.
 
 **Pins**:
 
@@ -48,8 +48,8 @@ Absorbs the rules block Reactor wraps around every sweep: never ask permission, 
 #### pull-request-workflow
 
 - [x] Spec: add `FR:autonomous` scenario; deprecate superseded FRs
-- [ ] Tests first: `@req` tests on playbooks, skills, and the escalation block example
-- [ ] Add action `actions/pr-autonomous.md`; wire sweep, update, review playbooks and skills
+- [x] Tests first: `@req` tests on playbooks, skills, and the escalation block example
+- [x] Add action `actions/pr-autonomous.md`; wire sweep, update, review playbooks and skills
 
 ### Post-implementation
 
@@ -59,6 +59,13 @@ Absorbs the rules block Reactor wraps around every sweep: never ask permission, 
 
 - Overlap: draft PR 448 removes `--skip-merge` from the sweep playbook and edits `sweep.lifecycle.*`, `sweep.autonomy.no-merge`. This rollout avoids those lines.
 - Downstream impact: `catalyst deps pull-request-workflow --reverse` → cli-engine, cli-init, feature-workflow; no impact.
+
+### Planning record
+
+- **Approach**: one shared action `actions/pr-autonomous.md` holds the unattended rules and the block example; sweep, update, review playbooks add an `execution-mode` input and delegate to it; skills accept `autonomous` and `answers`.
+- **Planning subagent**: none; small playbook-only change.
+- **Critique**: sweep lines owned by PR 448 left alone; update/review keep `--skip-merge` lines (not in 448); old `sweep.autonomy.ask*` tests repointed to new IDs.
+- **Traceability**: every `FR:autonomous.*` and the 4 new/deprecated mode FRs map to a test; no gaps.
 
 ## Final Review
 

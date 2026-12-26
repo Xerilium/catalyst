@@ -335,9 +335,10 @@ AI Agent needs to work every open PR that involves the user, routed by the user'
   - **FR:sweep.autonomy.report-only** (P1): Command MUST NOT post an escalation as a PR comment
     - **FR:sweep.autonomy.report-only.hand-back** (P2): Command MUST mark with 🧭 a reply on an authored PR that hands a question back to the user
   - ~~**FR:sweep.autonomy.ask**~~: [deprecated: FR:sweep.autonomy.ask.attended] Command MUST ask the user about every escalation through AUQ once all other work is done, in every execution mode
-    - ~~**FR:sweep.autonomy.ask.unattended**~~: [deprecated: FR:autonomous.report] Command MUST leave escalations in the report only when no one can answer
+    - ~~**FR:sweep.autonomy.ask.unattended**~~: [deprecated: FR:sweep.autonomy.ask.attended.no-answer] Command MUST leave escalations in the report only when no one can answer
   - **FR:sweep.autonomy.ask.attended** (P1): Command MUST ask the user about every escalation through AUQ once all other work is done, unless `execution-mode` is `autonomous`
     > - @req AC:auq-standard
+    - **FR:sweep.autonomy.ask.attended.no-answer** (P1): Command MUST leave escalations in the report only when no one can answer
   - **FR:sweep.autonomy.no-approve** (P1): Command MUST NOT approve a PR
   - **FR:sweep.autonomy.no-merge** (P1): Command MUST NOT merge a PR
 - **FR:sweep.safety** (P1): Command MUST isolate each PR in its own fresh worktree

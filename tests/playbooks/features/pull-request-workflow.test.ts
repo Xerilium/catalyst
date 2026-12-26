@@ -2017,20 +2017,12 @@ describe("Pull Request Workflow", () => {
         /When it says `isn't merging` on an Autopilot PR you authored, fix the blocker the PR owns, push, and run it again: an unresolved thread, a failing or pending check, a failing Playwright test or console error, a `catalyst check` finding, or a merge state other than `CLEAN`\. Per `mergeStateStatus`: `BEHIND` or `DIRTY` → rebase \(resolve the conflict\); `UNSTABLE` → fix the failing non-required check; `BLOCKED` → name the unmet rule after the other fixes; `UNKNOWN` → read again after a short wait, and report it if it persists; any other state, such as `DRAFT` → report it/,
       ),
     );
-    /** @req FR:pull-request-workflow/sweep.autonomy.ask */
+    /** @req FR:pull-request-workflow/sweep.autonomy.ask.attended.no-answer */
     it(
-      "sweep asks about escalations through AUQ in every mode",
+      "sweep reports escalations only when no one can answer",
       has(
         "sweep-pull-requests.md",
-        /ask the user about every escalation in one AUQ pass .*in every execution mode/,
-      ),
-    );
-    /** @req FR:pull-request-workflow/sweep.autonomy.ask.unattended */
-    it(
-      "sweep reports escalations only when unattended",
-      has(
-        "sweep-pull-requests.md",
-        /When no one can answer \(an unattended run\), leave them in the report only/,
+        /When no one can answer, leave them in the report only/,
       ),
     );
     /** @req FR:pull-request-workflow/sweep.route.review.post */
