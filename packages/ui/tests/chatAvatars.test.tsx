@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ChatPanel } from '../src/ChatPanel';
 import { Avatar } from '../src/chatParts';
@@ -32,20 +32,57 @@ describe('chat avatars', () => {
     mount(view({ messages: [{ id: 'a', role: 'owner', from: 'catalyst', text: 'run it' }, { id: 'b', role: 'owner', from: 'reactor', text: 'sweep' }] }));
     const arts = within(await screen.findByRole('feed')).getAllByRole('article');
     for (const [i, who] of [[0, 'catalyst'], [1, 'reactor']] as const) {
-      const head = arts[i]!.querySelector('.rx-cardhead')!;
-      const icon = head.querySelector('[data-testid=sender-icon]')!;
+      const icon = arts[i]!.querySelector('.rx-avslot [data-testid=sender-icon]')!;
       expect(icon).toHaveAttribute('data-sender', who);
       expect(icon).toHaveAttribute('data-size', '24');
-      expect(icon.nextElementSibling).toHaveClass('rx-cardname');
+      expect(arts[i]!.querySelector('.rx-cardhead .rx-cardname')).not.toBeNull();
       expect(icon.querySelector('svg')).not.toBeNull();
     }
     expect(css).not.toMatch(/\.rx-cardmark/);
   });
   /** @req FR:reactor/chat/read.look.align */
-  it('caps the blocks at 80% of the pane and 640px, the agent at the start and the owner at the end', () => {
-    expect(css).toMatch(/\.rx-chat \{ --rx-blockmax: min\(80%, 640px\); \}/);
+  it('uses the whole pane: blocks up to 90% with no pixel cap and no centered column, the agent at the start and the owner at the end', () => {
+    expect(css).toMatch(/\.rx-chat \{ --rx-blockmax: 90%; \}/);
+    expect(css).not.toMatch(/--rx-blockmax: min\(/);
+    expect(css).not.toMatch(/\(100% - 720px\)/);
+    expect(css).not.toMatch(/\.rx-fade \{[^}]*max-width: 68ch/);
     expect(css).toMatch(/\.rx-chatmsg\[data-look='me'\] \{ align-self: flex-end; max-width: var\(--rx-blockmax\)/);
-    expect(css).toMatch(/\.rx-chatmsg\[data-look='agent'\] \{ align-self: flex-start; max-width: var\(--rx-blockmax\)/);
+    expect(css).toMatch(/\.rx-chatmsg\[data-look='agent'\] \{ align-self: flex-start; max-width: calc\(var\(--rx-blockmax\) - 32px\)/);
+  });
+  /** @req FR:reactor/chat/read.look.gutter */
+  it('keeps the time out of every message block: above the owner bubble and above the agent bubble', async () => {
+    mount(view({ messages: [{ id: 'a', role: 'owner', from: 'owner', text: 'mine', at: 1_700_000_000_000 }, { id: 'b', role: 'agent', text: 'theirs', at: 1_700_000_060_000 }] }));
+    const arts = within(await screen.findByRole('feed')).getAllByRole('article');
+    for (const [a, box] of [[arts[0]!, '.rx-mebubble'], [arts[1]!, '.rx-bubble']] as const) {
+      const bubble = a.querySelector(box)!;
+      expect(bubble.querySelector('time')).toBeNull();
+      const t = a.querySelector('time')!;
+      expect(t.compareDocumentPosition(bubble) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+    expect(css).toMatch(/\.rx-mehead \{[^}]*justify-content: flex-end/);
+    expect(arts[1]!.querySelector('.rx-avslot [data-testid=sender-icon]')).not.toBeNull();
+  });
+  /** @req FR:reactor/chat/read.dateline */
+  it('draws the day as a rule with the label on top, on the pane background', async () => {
+    expect(css).toMatch(/\.rx-dateline::before \{[^}]*inset-inline: 0[^}]*border-block-start: 1px solid/);
+    expect(css).toMatch(/\.rx-dateline span \{[^}]*position: relative[^}]*background: var\(--gen-color-surface-1\)/);
+    expect(css).toMatch(/\.rx-chat \{[^}]*background: var\(--gen-color-surface-1\)/);
+  });
+});
+
+describe('composer focus', () => {
+  /** @req FR:reactor/chat/composer.focus */
+  it('focuses the box on a click anywhere in the composer, but leaves a button to handle its own click', async () => {
+    mount(view());
+    const box = await screen.findByRole('textbox');
+    const composer = box.closest('.rx-composer') as HTMLElement;
+    expect(document.activeElement).not.toBe(box);
+    fireEvent.click(composer);
+    expect(document.activeElement).toBe(box);
+    box.blur();
+    const btn = composer.querySelector('button')!;
+    fireEvent.click(btn);
+    expect(document.activeElement).not.toBe(box);
   });
 });
 

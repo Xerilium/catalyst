@@ -52,17 +52,19 @@
 /* The feed: no box, the page behind it. */
 .rx-chatlogw { position: relative; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 .rx-chatlog { flex: 1 1 auto; overflow-y: auto; overflow-anchor: auto; display: flex; flex-direction: column; gap: 4px; padding: 16px 16px 16px; box-sizing: border-box; scroll-padding: 16px; }
-@container (min-width: 640px) { .rx-chatlog { padding: 24px; } .rx-composer { margin-inline: 24px; } .rx-chatlog { padding-inline: max(24px, calc((100% - 720px) / 2)); } }
+/* The feed uses the whole pane: no centered column. @req FR:reactor/chat/read.look.align */
+@container (min-width: 640px) { .rx-chatlog { padding: 16px; } .rx-composer { margin-inline: 12px; } }
 .rx-chatmsg { position: relative; box-sizing: border-box; outline: none; border-radius: 8px; min-width: 0; }
 .rx-chatmsg:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: 2px; }
 .rx-chatmsg[data-head] { margin-block-start: 12px; }
-.rx-chatmsg[data-look='me'] { align-self: flex-end; max-width: min(85%, 480px); padding: 8px 12px; border-radius: 16px; background: var(--rx-bubble); margin-block-start: 12px; }
+.rx-chatmsg[data-look='me'] { align-self: flex-end; margin-block-start: 12px; }
+.rx-mebubble { width: fit-content; max-width: 100%; margin-inline-start: auto; padding: 8px 12px; border-radius: 16px; background: var(--rx-bubble); box-sizing: border-box; }
 .rx-chatmsg[data-look='me'] p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .rx-chatmsg[data-queued] { opacity: 0.6; }
 .rx-queuednote { display: block; margin-block-start: 2px; font-size: 12px; line-height: 16px; color: var(--gen-color-text-secondary); text-align: end; }
 .rx-agenthead { display: flex; align-items: center; height: 24px; margin-block-end: 0; }
 .rx-agentname { font-size: 13px; line-height: 20px; font-weight: 600; }
-.rx-fade { position: relative; overflow-wrap: anywhere; max-width: 68ch; }
+.rx-fade { position: relative; overflow-wrap: anywhere; }
 .rx-fade[data-folded] { max-height: 20em; overflow: hidden; -webkit-mask-image: linear-gradient(#000 calc(100% - 48px), transparent); mask-image: linear-gradient(#000 calc(100% - 48px), transparent); }
 .rx-chatmore { min-width: 0; padding: 0 4px; font-size: 13px; line-height: 20px; font-weight: 500; color: var(--gen-color-text-secondary); }
 
@@ -196,7 +198,7 @@
 
 /* Forced colors keep the shapes: borders say what color said. @req FR:reactor/chat/read.look.theme */
 @media (forced-colors: active) {
-  .rx-chatmsg[data-look='me'] { border: 1px solid CanvasText; }
+  .rx-mebubble { border: 1px solid CanvasText; }
   .rx-cardbox { border: 1px solid GrayText; }
   .rx-av { border: 1px solid CanvasText; }
   .rx-pd[data-state='working'] { background: Highlight; }
@@ -280,8 +282,10 @@ html[data-tori-docked] .rx-main > .rx-work { margin-inline-start: min(440px, 92v
 .rx-newdiv { display: flex; align-items: center; gap: 8px; margin: 4px 0; color: var(--gen-color-status-error-fg); font-size: 12px; font-weight: 600; }
 .rx-newdiv::before, .rx-newdiv::after { content: ""; flex: 1; height: 1px; background: currentColor; opacity: .5; }
 .rx-desktopw { display: inline-flex; }
-.rx-dateline { display: flex; justify-content: center; margin: 8px 0 4px; }
-.rx-dateline span { padding: 2px 10px; border-radius: 999px; font-size: 12px; line-height: 16px; color: var(--gen-color-text-secondary); background: var(--gen-color-surface-2); }
+/* A rule across the feed with the day centered on it; the label has the pane background, so the line stops at the text. @req FR:reactor/chat/read.dateline */
+.rx-dateline { position: relative; display: flex; justify-content: center; align-items: center; margin: 12px 0 8px; }
+.rx-dateline::before { content: ''; position: absolute; inset-inline: 0; inset-block-start: 50%; border-block-start: 1px solid var(--rx-hair); }
+.rx-dateline span { position: relative; padding: 0 12px; font-size: 12px; line-height: 16px; color: var(--gen-color-text-secondary); background: var(--gen-color-surface-1); }
 .rx-trl-group { display: grid; gap: 2px; }
 .rx-trl-sum { font-weight: 500; }
 .rx-swb { position: static; display: inline-block; flex: none; }
@@ -323,12 +327,12 @@ html[data-tori-docked] .rx-main > .rx-work { margin-inline-start: min(440px, 92v
 .rx-qcancel { margin-inline-start: 4px; vertical-align: middle; }
 
 /* Every block is pinned to its side, with one max width: the owner and Reactor on the right, the rest on the left. @req FR:reactor/chat/read.side */
-.rx-chat { --rx-blockmax: min(80%, 640px); }
+.rx-chat { --rx-blockmax: 90%; }
 .rx-chatmsg { text-align: start; }
 .rx-chatmsg[data-look='me'] { align-self: flex-end; max-width: var(--rx-blockmax); min-width: 0; }
-.rx-chatmsg[data-look='agent'] { align-self: flex-start; max-width: var(--rx-blockmax); margin-inline-start: 32px; }
-.rx-chatmsg[data-look='agent'][data-role='steps'] { width: var(--rx-blockmax); max-width: calc(100% - 32px); }
-.rx-chatmsg[data-look='automation'] { align-self: flex-start; max-width: var(--rx-blockmax); }
+.rx-chatmsg[data-look='agent'] { align-self: flex-start; max-width: calc(var(--rx-blockmax) - 32px); margin-inline-start: 32px; }
+.rx-chatmsg[data-look='agent'][data-role='steps'] { width: calc(var(--rx-blockmax) - 32px); max-width: calc(100% - 32px); }
+.rx-chatmsg[data-look='automation'] { align-self: flex-start; max-width: calc(var(--rx-blockmax) - 32px); }
 .rx-think { align-self: flex-start; }
 .rx-chatmsg pre { max-width: 100%; overflow-x: auto; }
 

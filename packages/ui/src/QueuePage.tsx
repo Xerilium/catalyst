@@ -226,8 +226,6 @@ function Region({ children, native }: { children: ReactNode; native: boolean }) 
 }
 
 
-/** The names of the Publishing releases for the header, or nothing. @req FR:reactor/releases/publish.show */
-const publishingLine = (r: PageState['releases']) => { const n = Object.keys(r ?? {}).filter((k) => r![k]!.state === 'publishing'); return n.length ? ` · ${t('relHeader', { names: n.join(', ') })}` : ''; };
 const EMPTY: PageState = { open: {}, details: {}, repos: [], milestones: [], pane: {}, drafts: {}, viewed: {} };
 interface Saved { actions: Record<string, { kind: ActionKind; at: string; until?: string }>; comments: Record<string, { text: string; at: string }>; errors: Record<string, string> }
 /** The line under the header: what the host did, with an Undo when it can be undone. @req FR:reactor/board-page/act.mark */
@@ -909,12 +907,12 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const railState = { on: rail.fits ? rail.shown : rail.over, toggle: rail.toggle, narrow: !rail.fits, inNav: toolsInRail };
   const capacity = openMonitoring && driver ? { driver, monitoringOn: monitoringOpen, onMonitoring: openMonitoring, onCloseMonitoring: closeMonitoring, onSweepSettings: openSettings ? () => { setSettingsSection('sweep'); if (!settingsOpen) openSettings(); } : undefined, onFocusPr: focusPr } : undefined;
   const bar = (extra: Partial<Parameters<typeof TopBar>[0]> = {}) => (
-    <TopBar title={focus && list ? t('focusTitleOf', { view: focus.all ? S.focusAllScope : focus.group ? groupTitle(focus.group) : focus.parent ? groupTitle(focus.parent as ParentId) : scopeName(tiles, sel, needsMe, milestoneChips(boardRows, sel)) }) : list ? scopeName(tiles, sel, needsMe, milestoneChips(boardRows, sel)) : S.title} subtitle={list ? (loading ? undefined : shownText(shownCount, total) + publishingLine(ps.releases)) : undefined}
+    <TopBar title={focus && list ? t('focusTitleOf', { view: focus.all ? S.focusAllScope : focus.group ? groupTitle(focus.group) : focus.parent ? groupTitle(focus.parent as ParentId) : scopeName(tiles, sel, needsMe, milestoneChips(boardRows, sel)) }) : list ? scopeName(tiles, sel, needsMe, milestoneChips(boardRows, sel)) : S.title} subtitle={list ? (loading ? undefined : shownText(shownCount, total)) : undefined}
       filtered={filtered} onClear={clearAll} search={settingsOpen ? settingsSearch : search} onSearch={settingsOpen ? setSettingsSearch : setSearch} searchRef={searchRef}
       searchLabel={settingsOpen ? S.settingsSearchLabel : S.searchLabel} searchPlaceholder={settingsOpen ? S.settingsSearch : S.search}
       menu={openMenu} back={settingsOpen ? closeSettings : monitoringOpen ? closeMonitoring : undefined} heading={monitoringOpen && !settingsOpen ? S.monTitle : undefined} noSearch={monitoringOpen && !settingsOpen} filters={list && list.rows.length > 0 && !railOn && rail.fits ? () => rail.toggle({}) : undefined}
       rail={list && list.rows.length > 0 ? railState : undefined}
-      focus={list && list.rows.length > 0 && (!oneRelease || !!focus) ? { count: focusCount, on: !!focus, onLeave: chrome?.exit ?? (() => leaveFocus()), items: [], onView: askFocus } : undefined}
+      focus={list && list.rows.length > 0 ? { count: focusCount, on: !!focus, onLeave: chrome?.exit ?? (() => leaveFocus()), items: [], onView: askFocus } : undefined}
       focusBar={focus && chrome ? { sub: chrome.m === 1 ? t('focusPos1', { n: chrome.n }) : t('focusPos', { n: chrome.n, m: chrome.m }), time: chrome.minutes > 0 ? t('focusTimeLeft', { m: chrome.minutes }) : '', keys: chrome.keys, exit: chrome.exit, commands: <FocusCommands chrome={chrome} /> } : undefined}
       refresh={list ? { onClick: () => void refresh(), onAll: driver?.view ? () => void driver.sweepNow() : undefined, busy: refreshing, tip: t('refreshTip', { age: ageText(ageMs), time: at }), note, panel: refreshPanel, stale: ageMs > STALE_MS ? t('staleAge', { age: ageText(ageMs) }) : undefined, age: t('staleAge', { age: ageText(ageMs) }) } : undefined}
       pane={host.pane ? { on: pane.isOpen, toggle: pane.toggle } : undefined} tray={toolsInRail ? undefined : <NotifyTray place="top" blocked={hostUi.blocked} />}
@@ -1013,7 +1011,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       {focus ? <FocusView key={JSON.stringify(focus)} onFix={runFix} {...(host.chat ? { renderAgent: (row: QueueRow) => <AgentTalk host={host.chat} repo={row.repo} prNumber={row.number} onOpen={() => requestChat(row)} /> } : {})} rows={focusRows(focus)} now={now()} {...(focus.keys ? { scope: t('focusKeys', { n: focus.keys.length }) } : focus.all ? { scope: S.focusAllScope } : focus.group ? { scope: groupTitle(focus.group) } : focus.parent ? { scope: groupTitle(focus.parent as ParentId) } : {})} {...(Object.keys(focus).length ? { scopeOf: focus } : {})} {...(resumeFocus(ps.focus, focus, now()) ? { saved: resumeFocus(ps.focus, focus, now()) } : {})} mode={ps.focus?.mode} boxMinutes={ps.focus?.boxMinutes} onSave={(k) => patch({ focus: k })} item={itemOf} open={open} act={(row, kind) => (isFollowupRow(row) ? undefined : act(row, kind))} onShow={(r) => { if (!r?.url || !host.pane) return; if (!focusPane.current) { focusPane.current = true; pane.openUrl(r.url); } else if (pane.isOpen) host.open(r.url); }} agent={host.focus} onChrome={setChrome} onExit={leaveFocus} onClearScope={() => setFocus({})} onRestate={host.setComment ? (r) => { setComment(rowKey(r), S.restateComment, r); void act(r, 'assist'); } : undefined} />
       : all.length === 0 ? <><EmptyNote first={first} onRefresh={() => void refresh()} onSettings={openSettings} /><OwnNote status={status} onSettings={openSettings} /></> : (
         <>
-          {oneRelease && <ReleaseView name={oneRelease} rows={shown} groups={groups} state={ps.releases?.[oneRelease]?.state ?? 'planned'} now={now()} focusCount={focusCount} onState={(state) => patch({ releases: { ...ps.releases, [oneRelease]: { state } } })} onFocus={() => startFocus()} />}
+          {oneRelease && <ReleaseView name={oneRelease} rows={shown} now={now()} />}
           <div className="rx-groups" data-release={oneRelease ? true : undefined}>
             {groups.length === 0 && <NoMatch sel={sel} needsMe={needsMe} onNeedsMe={(on) => navPatch({ act: on })} onRepos={(repos) => navPatch({ repos })} onMilestones={(milestones) => navPatch({ milestones })} onSearch={setSearch} onClear={clearAll} />}
             {layout === 'flat' ? groups.map((g) => group(g, flatTitle(g.id))) : layers(groups).map((l) => (l.parent

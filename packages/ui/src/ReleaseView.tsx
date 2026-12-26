@@ -1,19 +1,12 @@
 /**
- * The release view: one milestone of the board with its progress, due date, open PRs, publish state, and the Focus action.
+ * The release header: the name and due date of the one milestone the board shows. Focus is the one way to work a release.
  * @req FR:reactor/releases/view.@page
  * @req FR:reactor/releases/view.lean
  * @req FR:reactor/releases/view.due
- * @req FR:reactor/releases/publish.state.set
- * @req FR:reactor/releases/focus.button
- * @req FR:reactor/releases/focus.button.publishing
  */
-import type { GroupId, QueueRow } from '@xerilium/catalyst-queue/schema';
-import { Button } from './genesis';
+import type { QueueRow } from '@xerilium/catalyst-queue/schema';
 import { StatusIcon } from './statusIcon';
 import { S, t } from './strings';
-import { SecondaryToggle } from './toggles';
-
-export type PublishState = 'planned' | 'publishing';
 
 const DAY = 86_400_000;
 
@@ -29,21 +22,14 @@ export function dueLine(dueOn: string | undefined, now: number): { text: string;
   return { text: days === -1 ? t('relOverdueOne', { date }) : t('relOverdue', { date, n: -days }), past: true };
 }
 
-export function ReleaseView({ name, rows, groups, state, now, focusCount, onState, onFocus }: {
-  name: string; rows: QueueRow[]; groups: { id: GroupId; rows: QueueRow[] }[]; state: PublishState; now: number; focusCount: number;
-  onState: (s: PublishState) => void; onFocus: () => void;
-}) {
+export function ReleaseView({ name, rows, now }: { name: string; rows: QueueRow[]; now: number }) {
   const due = dueLine(rows.find((r) => r.detail?.milestone?.dueOn)?.detail?.milestone?.dueOn, now);
   return (
-    <section className="rx-rel" role="region" aria-label={t('relRegion', { name })} data-state={state}>
+    <section className="rx-rel" role="region" aria-label={t('relRegion', { name })}>
       <div className="rx-relh">
         <h2>{name}</h2>
         <span className="rx-m rx-reld" data-past={due.past || undefined}>{due.past && <StatusIcon tone="warning" />}{due.text}</span>
         <span className="rx-grow" />
-        <SecondaryToggle label={S.relState} items={[['planned', S.relPlanned], ['publishing', S.relPublishing]] as const} value={state} onPick={onState} />
-        {state === 'publishing'
-          ? <Button size="small" appearance="primary" className="rx-relp" onClick={onFocus} disabled={focusCount === 0}>{S.relFocusRelease}</Button>
-          : <Button size="small" onClick={onFocus} disabled={focusCount === 0}>{t('relFocus', { n: focusCount })}</Button>}
       </div>
     </section>
   );

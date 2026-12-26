@@ -213,7 +213,7 @@ export interface QueueItem {
   origin?: 'asked' | 'auto';
   /** When the work entered the queue, and why it sits where it does. @req FR:reactor/sweep-driver/queue.reason */
   since?: string;
-  nextReason?: 'request' | 'pinned' | 'blocker' | 'priority' | 'publishing' | 'waited';
+  nextReason?: 'request' | 'pinned' | 'blocker' | 'priority' | 'waited';
   /** The PR is an Autopilot PR, and whether it is approved with no blocker. */
   autopilot?: boolean;
   approved?: boolean;

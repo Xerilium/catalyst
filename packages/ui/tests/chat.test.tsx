@@ -739,7 +739,7 @@ describe('chat panel', () => {
   // @req FR:reactor/chat/read.space
   it('spans the composer over the full width of the chat, and sets the line height to 1.58', () => {
     expect(css).not.toMatch(/\.rx-composer \{ margin-inline: auto; width: min\(720px/);
-    expect(css).toMatch(/\.rx-composer \{ margin-inline: 24px; \}/);
+    expect(css).toMatch(/\.rx-composer \{ margin-inline: 12px; \}/);
     expect(css).toMatch(/line-height: 1\.58/);
   });
   // @req FR:reactor/chat/composer.menu.anchor
@@ -1166,8 +1166,9 @@ describe('the side of each message block', () => {
     expect(rule(".rx-chatmsg[data-look='agent']")).toMatch(/align-self: flex-start/);
     expect(css).not.toMatch(/data-look='automation'\]\[data-from='reactor'\] \{ align-self: flex-end/);
     expect(rule(".rx-chatmsg[data-look='automation']")).toMatch(/align-self: flex-start/);
-    expect(css).toMatch(/--rx-blockmax: min\(80%/);
-    for (const sel of [".rx-chatmsg[data-look='me']", ".rx-chatmsg[data-look='agent']"]) expect(rule(sel)).toMatch(/max-width: var\(--rx-blockmax\)/);
+    expect(css).toMatch(/--rx-blockmax: 90%/);
+    expect(rule(".rx-chatmsg[data-look='me']")).toMatch(/max-width: var\(--rx-blockmax\)/);
+    expect(rule(".rx-chatmsg[data-look='agent']")).toMatch(/max-width: calc\(var\(--rx-blockmax\) - 32px\)/);
     expect(rule('.rx-think')).toMatch(/align-self: flex-start/);
     expect(css).not.toMatch(/\.rx-chatlog > \* \{ width: 100%/);
     expect(css).toMatch(/\.rx-chatmsg pre \{[^}]*overflow-x: auto/);

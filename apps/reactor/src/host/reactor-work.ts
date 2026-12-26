@@ -8,7 +8,7 @@ import { QUEUED_SUBS, approvedClean, type QueueList, type QueuedSub } from '@xer
 import { isAutopilotRow } from '@xerilium/catalyst-queue/need';
 
 /** One piece of work Reactor does or will do on a PR. */
-export interface ReactorWork { key: string; sub?: QueuedSub; kind?: string; why?: string; rank?: number; origin?: 'asked' | 'auto'; since?: string; nextReason?: 'request' | 'pinned' | 'blocker' | 'priority' | 'publishing' | 'waited'; autopilot?: boolean; /** Where a PR with no work belongs: a Waiting group with its gate, or the owner with the cause. @req FR:reactor/queue/groups.sweep */ place?: { group: 'waiting-gate' | 'waiting-review' | 'decision'; gate?: string; cause?: string }; approved?: boolean; /** An author reply the owner must decide: the reason. */ escalate?: string }
+export interface ReactorWork { key: string; sub?: QueuedSub; kind?: string; why?: string; rank?: number; origin?: 'asked' | 'auto'; since?: string; nextReason?: 'request' | 'pinned' | 'blocker' | 'priority' | 'waited'; autopilot?: boolean; /** Where a PR with no work belongs: a Waiting group with its gate, or the owner with the cause. @req FR:reactor/queue/groups.sweep */ place?: { group: 'waiting-gate' | 'waiting-review' | 'decision'; gate?: string; cause?: string }; approved?: boolean; /** An author reply the owner must decide: the reason. */ escalate?: string }
 
 /** The groups that already ask the owner or hold the PR apart: a parked PR does not move out of them. */
 const NOT_DECIDED = new Set<string | undefined>(['decision', 'pinned', 'snoozed', 'paused', 'my-wip', 'waiting-wip', 'draft-review', 'pending']);

@@ -62,40 +62,15 @@ describe('the release header row', () => {
   });
 });
 
-describe('the publish state', () => {
-  /** @req FR:reactor/releases/publish.state @req FR:reactor/releases/publish.state.set @req FR:reactor/releases/publish.state.store */
-  it('starts Planned, changes to Publishing, and saves in the page state', async () => {
-    const user = userEvent.setup();
-    const r = rig(rows(), { milestones: ['v16'] });
-    await show(r);
-    const view = await release();
-    const group = within(view).getByRole('group', { name: 'Publish state' });
-    expect(within(group).getByRole('button', { name: 'Planned' })).toHaveAttribute('aria-pressed', 'true');
-    await user.click(within(group).getByRole('button', { name: 'Publishing' }));
-    await waitFor(() => expect(r.saves.at(-1)?.releases).toEqual({ v16: { state: 'publishing' } }));
-  });
-  /** @req FR:reactor/releases/publish.show */
-  it('names a Publishing release in the board header', async () => {
-    await show(rig(rows(), { releases: { v17: { state: 'publishing' } } }));
-    expect(screen.getByRole('banner')).toHaveTextContent('Publishing v17');
-  });
-});
-
 describe('Focus on a release', () => {
-  /** @req FR:reactor/releases/focus.button */
-  it('shows Focus (n) for a Planned release', async () => {
+  /** @req FR:reactor/focus/enter.button */
+  it('keeps the one Focus control of the toolbar for a selected release, with no publish state', async () => {
     await show(rig(rows(), { milestones: ['v16'] }));
     const view = await release();
-    expect(within(view).getByRole('button', { name: /^Focus \(\d+\)$/ })).toBeInTheDocument();
-    expect(within(view).queryByRole('button', { name: 'Focus release' })).toBeNull();
-    // The release has the one Focus control; the toolbar one is hidden.
+    expect(within(view).queryByRole('group', { name: 'Publish state' })).toBeNull();
+    expect(within(view).queryByRole('button')).toBeNull();
+    expect(screen.queryByText(/Planned|Publishing/)).toBeNull();
     expect(screen.getAllByRole('button', { name: /^Focus \(/ })).toHaveLength(1);
-  });
-  /** @req FR:reactor/releases/focus.button.publishing */
-  it('shows Focus release as the primary action for a Publishing release', async () => {
-    await show(rig(rows(), { milestones: ['v16'], releases: { v16: { state: 'publishing' } } }));
-    const btn = within(await release()).getByRole('button', { name: 'Focus release' });
-    expect(btn).toHaveClass('rx-relp');
   });
 });
 

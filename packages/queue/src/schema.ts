@@ -154,8 +154,6 @@ export interface PageState { /** The groups the owner opened or closed, by group
   openV?: number; details?: Record<string, boolean>; repos?: string[]; milestones?: string[];
   /** Milestones pinned in the navigation, by name. @req FR:reactor/board-page/filter.milestone.pin */
   pins?: string[];
-  /** The publish state of each release, by milestone name; a release not here is Planned. @req FR:reactor/releases/publish.state.store */
-  releases?: Record<string, { state: 'planned' | 'publishing' }>;
   /** The Needs me toggle. @req FR:reactor/board-page/filter.needs.keep */
   act?: boolean;
   /** The Pinned view: only the pinned PRs. @req FR:reactor/board-page/filter.pinned.keep */
@@ -398,7 +396,7 @@ export interface RowDetail {
   decision?: import("./card").DecisionCard;
   /** The owner's review of another person's PR that is not approved: the open threads, the state, and the words of the last note, linked. @req FR:reactor/queue/rows.reviewed */
   reviewed?: { threads: number; state: string; note?: string; url?: string };
-  queued?: { sub: QueuedSub; kind?: string; why?: string; /** The place in the processing order of the whole backlog, 1 first. @req FR:reactor/sweep-driver/queue.rank */ rank?: number; /** Who started it: the owner asked, or Auto-sweep found it. @req FR:reactor/sweep-driver/queue.tag */ origin?: 'asked' | 'auto'; /** An Autopilot PR. */ autopilot?: boolean; /** An Autopilot PR that is approved with no blocker. */ approved?: boolean; /** When the work entered the queue, ISO. @req FR:reactor/sweep-driver/queue.reason */ since?: string; /** Why the host put it where it is: the owner asked, a release blocker or priority, a pin, or it waited too long. @req FR:reactor/sweep-driver/queue.reason */ nextReason?: 'request' | 'pinned' | 'blocker' | 'priority' | 'publishing' | 'waited' };
+  queued?: { sub: QueuedSub; kind?: string; why?: string; /** The place in the processing order of the whole backlog, 1 first. @req FR:reactor/sweep-driver/queue.rank */ rank?: number; /** Who started it: the owner asked, or Auto-sweep found it. @req FR:reactor/sweep-driver/queue.tag */ origin?: 'asked' | 'auto'; /** An Autopilot PR. */ autopilot?: boolean; /** An Autopilot PR that is approved with no blocker. */ approved?: boolean; /** When the work entered the queue, ISO. @req FR:reactor/sweep-driver/queue.reason */ since?: string; /** Why the host put it where it is: the owner asked, a release blocker or priority, a pin, or it waited too long. @req FR:reactor/sweep-driver/queue.reason */ nextReason?: 'request' | 'pinned' | 'blocker' | 'priority' | 'waited' };
   /** Set on a Sweep in progress row that has a WIP label and no run of Reactor. @req FR:reactor/queue/groups.pending.reactor */
   wipNote?: string;
 }

@@ -1,7 +1,7 @@
 ---
 id: reactor/releases
 title: Reactor Release Leads
-description: Groups a milestone, its PRs, and the agents that drive it into one release the owner can publish and talk to.
+description: Groups a milestone, its PRs, and the agents that drive it into one release the owner can talk to.
 dependencies:
   - reactor/chat
   - reactor/focus
@@ -17,7 +17,7 @@ dependencies:
 
 ## Purpose
 
-Let the owner run several releases from Reactor: see each release by what waits on whom, mark the one to publish, and talk to its agents without switching windows. A release is a milestone of a repo or collection, a publish state, its PRs, and the agents that cover it. The agents run the release work; Reactor surfaces only what needs the owner.
+Let the owner run several releases from Reactor: see each release by what waits on whom, and talk to its agents without switching windows. A release is a milestone of a repo or collection, its PRs, and the agents that cover it. The agents run the release work; Reactor surfaces only what needs the owner.
 
 ## Scenarios
 
@@ -28,30 +28,10 @@ Project Maintainer needs to see one release by the groups the board already has 
 - **FR:view.@page** (P1): Interface: a `Release` filter in the board filter that selects a release by milestone name
   > - @req FR:reactor/queue/rows.milestone
   - **FR:view.@page.scope** (P1): The filter MUST select the PRs of that milestone in every repo of the collection
-- **FR:view.lean** (P1): Page MUST show only the release name, due date, publish state, and Focus action above the board groups, and MUST NOT repeat the group counts or the PR list
+- **FR:view.lean** (P1): Page MUST show only the release name and due date above the board groups, and MUST NOT repeat the group counts or the PR list
 - **FR:view.due** (P1): Page MUST show the due date of the milestone and the days left, and mark a past due date
 - **FR:view.chip** (P1): Page MUST omit the milestone chip from PR rows, since every row shares the release
-- **FR:view.all** (P2): Page MUST list every release of the selection with its counts, due date, and publish state, one line each
-
-### FR:publish: Mark a release to publish
-
-Project Maintainer needs to say that it is time to publish a release so that its work goes first.
-
-- **FR:publish.state** (P1): Page MUST give each release a publish state of `Planned` or `Publishing`, with `Planned` as the default
-  - **FR:publish.state.set** (P1): The owner MUST be able to change the state from the release view
-  - **FR:publish.state.store** (P1): Host MUST save the state in the page state
-    > - @req FR:reactor/queue-feed/fresh.@http.state
-- **FR:publish.boost** (P1): Host MUST rank the PRs of a Publishing release, and their validation checks and agent work, ahead of other work of the same urgency tier
-  > - @req FR:reactor/sweep-driver/run.order.urgency
-  - **FR:publish.boost.reason** (P1): The queue item of a boosted PR MUST carry `nextReason` `publishing` when no stronger reason holds
-  - **FR:publish.boost.starve** (P1): The boost MUST NOT pass work that waited past the starvation limit
-    > - @req FR:reactor/sweep-driver/run.order.starve
-  - **FR:publish.boost.balance** (P1): The boost MUST keep the ratio of updates to reviews
-    > - @req FR:reactor/sweep-driver/run.order.balance
-  - **FR:publish.boost.blocker** (P1): The boost MUST NOT rank a PR above a Release: Blocker PR of another release
-- **FR:publish.show** (P1): Page MUST name each Publishing release in the board header
-- **FR:publish.hook** (P2): Host MAY read the prep PR and the release PR of a release from labels or names when a release process defines them, and MUST work with none
-- **FR:publish.out** (P3): Out of scope: issues, which Reactor does not track
+- **FR:view.all** (P2): Page MUST list every release of the selection with its counts, due date, one line each
 
 ### FR:agents: Know the agents of the owner
 
@@ -101,9 +81,8 @@ Project Maintainer needs to open and continue a conversation with an agent in th
 
 Project Maintainer needs to walk what a release needs from them in one pass so that the agents keep the release work and the owner sees only their part.
 
-- **FR:focus.button** (P1): The release view MUST show `Focus (n)`, and the walkthrough MUST hold the PR cards of the release and the blockers of its agents
+- **FR:focus.button** (P1): The Focus command of the toolbar MUST start on the selected release when one milestone is selected, and the walkthrough MUST hold the PR cards of the release and the blockers of its agents, with no mode switch and no extra entry point
   > - @req FR:reactor/focus/enter.button
-  - **FR:focus.button.publishing** (P1): For a Publishing release, the view MUST show `Focus release` as a quiet primary action
 - **FR:focus.cards** (P2): Focus MUST show a `blocked on you` question of an agent as a decision card, and a report of an agent that needs review as a review card
   - **FR:focus.cards.answer** (P2): The owner MUST be able to answer an agent card in place
   - **FR:focus.cards.order** (P2): Focus MUST order agent cards with PR cards by the same tier and effort
@@ -154,7 +133,7 @@ Project Maintainer needs to reach an agent that runs in the cloud so that locati
 
 ## Data Model
 
-- `release` — milestone name, collection or repo, and publish state; kept in the page state
+- `release` — milestone name and collection or repo
 - `agent` — session id, role, and scopes; kept in `agents.json` beside the page state, so a page save never drops them
 
 ## Architecture Constraints

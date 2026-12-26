@@ -35,6 +35,8 @@ const readFile = (f: File): Promise<{ mediaType: string; data: string }> => new 
 });
 const IMAGE = /^image\/(png|jpeg|gif|webp)$/;
 /** More lines than this fold to the first few. @req FR:reactor/chat/read.collapse */
+/** A click on the composer focuses the box, except on a real control, which handles its own click. @req FR:reactor/chat/composer.focus */
+const INTERACTIVE = 'button, a, input, select, textarea, label, summary, [role=button], [role=menu], [role=menuitem], [role=option], [role=listbox], [role=switch], [contenteditable]';
 const LONG = 25;
 const SHOWN = 8;
 const CARD = 2;
@@ -423,7 +425,8 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
       return (
         <>
           {/* The name sits above the card, like the name of any other sender. @req FR:reactor/chat/read.who */}
-          <div className="rx-cardhead"><Avatar from={m.from!} size={24} /><span className="rx-cardname">{cardName(m.from!)}</span>{cmd && !m.command && <span className="rx-cardcmd"> · {cmd}</span>}{clock(stamp(r))}</div>
+          <span className="rx-avslot"><Avatar from={m.from!} size={24} /></span>
+          <div className="rx-cardhead"><span className="rx-cardname">{cardName(m.from!)}</span>{cmd && !m.command && <span className="rx-cardcmd"> · {cmd}</span>}{clock(stamp(r))}</div>
           {(txt || long) && <div className="rx-cardbox">
             {txt && <p className="rx-cardbody">{txt}</p>}
             {long && <Button size="small" appearance="transparent" className="rx-chatmore" onClick={() => flip(r.id)}>{open_ ? S.chatHidePrompt : S.chatShowPrompt}</Button>}
@@ -431,7 +434,7 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
         </>
       );
     }
-    if (r.lane === 'me') return <>{groupHead(i, 'me') && stamp(r) && <div className="rx-agenthead rx-mehead">{clock(stamp(r))}</div>}<p>{m.text}</p>{m.queued && <span className="rx-queuednote">{t('chatQueuedNote', { name: agentName })}{canCancel && <Button size="small" appearance="subtle" className="rx-tbb rx-qcancel" icon={<Dismiss16Regular />} aria-label={S.chatCancelMsg} title={S.chatCancelMsg} onClick={() => void cancelQueued(Number(m.id.slice(1)))} />}</span>}</>;
+    if (r.lane === 'me') return <>{groupHead(i, 'me') && stamp(r) && <div className="rx-agenthead rx-mehead">{clock(stamp(r))}</div>}<div className="rx-mebubble"><p>{m.text}</p></div>{m.queued && <span className="rx-queuednote">{t('chatQueuedNote', { name: agentName })}{canCancel && <Button size="small" appearance="subtle" className="rx-tbb rx-qcancel" icon={<Dismiss16Regular />} aria-label={S.chatCancelMsg} title={S.chatCancelMsg} onClick={() => void cancelQueued(Number(m.id.slice(1)))} />}</span>}</>;
     const long = hist.current.has(r.id) && lineCount(m.text) > LONG && !m.streaming;
     const txt = long && !open_ ? headOf(m.text) : m.text;
     return (
@@ -541,7 +544,7 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
         )}
         <JumpToLatest show={!!view && !atEnd} onClick={jump} />
       </div>
-      <div className="rx-composer" data-busy={busy || undefined}>
+      <div className="rx-composer" data-busy={busy || undefined} onClick={(e) => { if (!(e.target as HTMLElement).closest(INTERACTIVE)) box.current?.focus(); }}>
         {busy && <div className="rx-strip" data-tone="warn">{t('chatRunningStrip', { action: view?.busyBy?.action ?? '' })}</div>}
         {ignored && <div className="rx-strip" data-tone="quiet" role="status" data-testid="send-ignored">{S.chatAlreadySent}</div>}
         {!busy && offline && empty && <div className="rx-strip" data-tone="quiet">{S.chatOfflineStrip}</div>}

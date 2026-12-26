@@ -157,8 +157,6 @@ export interface DriverDeps {
   /** The decisions Reactor raises on a PR, answered by the owner's normal action. @req FR:reactor/sweep-driver/decision */
   /** The pinned PRs: the snapshot counts them in `pinned`, and nothing else reads them. @req FR:reactor/queue/groups.pinned */
   pinned?: () => string[];
-  /** The names of the milestones of the releases the owner marked Publishing, lower case. @req FR:reactor/releases/publish.boost */
-  publishing?: () => string[];
   /** The store of the verdicts of review runs. @req FR:reactor/sweep-driver/review.verdict.store */
   verdicts?: Pick<import('../verdicts').Verdicts, 'record'>;
   /** Finds the cause of a failure of Reactor itself, and fixes what is known. @req FR:reactor/sweep-driver/doctor */
@@ -244,7 +242,7 @@ export interface Driver {
   /** The queue now, and a `driver.snapshot` line in the log. @req FR:reactor/sweep-driver/snapshot.log */
   snapshot(): import('./types').QueueSnapshot;
   /** The work Reactor does or will do, one entry for each piece, with its subgroup of Queued for AI. @req FR:reactor/sweep-driver/queued.subs */
-  work(): Array<{ key: string; sub?: import('@xerilium/catalyst-queue/schema').QueuedSub; kind: string; why?: string; since?: string; nextReason?: 'request' | 'pinned' | 'blocker' | 'priority' | 'publishing' | 'waited'; place?: { group: 'waiting-gate' | 'waiting-review' | 'decision'; gate?: string; cause?: string } }>;
+  work(): Array<{ key: string; sub?: import('@xerilium/catalyst-queue/schema').QueuedSub; kind: string; why?: string; since?: string; nextReason?: 'request' | 'pinned' | 'blocker' | 'priority' | 'waited'; place?: { group: 'waiting-gate' | 'waiting-review' | 'decision'; gate?: string; cause?: string } }>;
   /** Opens the session of a run in Claude Desktop. @req FR:reactor/sweep-driver/talk.desktop */
   desktop(runId: string): Promise<import('./desktop').DesktopResult>;
   /** The usage now; `top` is how many groups to rank, from 1 to 10, 3 when it is left out. @req FR:reactor/sweep-driver/governor.top.count */
@@ -793,10 +791,7 @@ export function createDriver(d: DriverDeps): Driver {
       // A PR that others wait on goes with the blockers. @req FR:reactor/sweep-driver/depends.boost
       return fl.includes('blocker') || fl.includes('priority') || d.dependents?.unblocks(w.key).length ? 2 : 3;
     };
-    // A Publishing release goes first inside its tier; it never passes starved work, a pin, or a blocker of another release. @req FR:reactor/releases/publish.boost
-    const publishing = new Set((d.publishing?.() ?? []).map((n) => n.toLowerCase()));
-    const boost = (w: Work): number => (publishing.has(rows.get(w.key.toLowerCase())?.detail?.milestone?.name?.toLowerCase() ?? '\0') ? 0 : 1);
-    const byUrgency = (a: Work, b: Work): number => urgency(a) - urgency(b) || boost(a) - boost(b) || byAge(a, b);
+    const byUrgency = (a: Work, b: Work): number => urgency(a) - urgency(b) || byAge(a, b);
     const checks = free.filter((w) => w.kind === 'update-status').sort(byUrgency);
     const resolves = free.filter((w) => w.kind !== 'update-status' && isResolve(w)).sort(byAge);
     const rest = free.filter((w) => w.kind !== 'update-status' && !isResolve(w));
@@ -804,7 +799,7 @@ export function createDriver(d: DriverDeps): Driver {
     // A PR with a run now takes no slot: it goes last, so the cycle counts only work that can start.
     const auto = rest.filter((w) => isAuto(w.id) && !busy(w.key));
     const reviews = auto.filter((w) => w.kind === 'review').sort(byUrgency);
-    const updates = auto.filter((w) => w.kind !== 'review').sort((a, b) => urgency(a) - urgency(b) || boost(a) - boost(b) || tier(a) - tier(b) || byAge(a, b));
+    const updates = auto.filter((w) => w.kind !== 'review').sort((a, b) => urgency(a) - urgency(b) || tier(a) - tier(b) || byAge(a, b));
     const idle = rest.filter((w) => isAuto(w.id) && busy(w.key)).sort(byAge);
     // Both lanes get slots: a review is next after UPDATE_REVIEW_RATIO updates, and a lane with no work gives every slot to the other.
     const mixed: Work[] = [];
