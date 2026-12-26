@@ -137,6 +137,7 @@ Project Maintainer needs the composer to work as the Code tab of Claude Desktop 
 - **FR:composer.slash** (P1): Typing a slash MUST open a list of commands that filters as the owner types and takes the arrows and Enter
   - **FR:composer.slash.list** (P1): The list MUST show each command with a short description, the commands of the chat first and then the commands and skills the agent reports, and MUST filter on the letters after the slash
   - **FR:composer.focus** (P2): A click anywhere in the composer MUST focus the text box, except a click on a button, menu, or other control, which handles itself
+  - **FR:composer.open** (P2): A chat that opens MUST focus its text box, unless the focus is already in a field
   - **FR:composer.slash.catalyst** (P1): The list MUST put the Catalyst skills the session reports (`catalyst:pr-sweep`, `catalyst:fix`, and the rest) first, above the commands of the chat and every other command, and the session MUST be the source of the list, so a repo with no Catalyst shows none
   - **FR:composer.slash.local** (P1): The chat MUST run `/clear` (a new session, after a confirm), `/model <name>`, `/mode plan|auto`, `/status`, and `/help` itself and say what it did in the thread; an agent chat MUST NOT offer `/clear`, `/model`, or `/mode`, since another session owns them
 - **FR:composer.menu.no-plugin** (P2): The plus menu MUST NOT offer plugins

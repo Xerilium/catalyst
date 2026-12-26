@@ -228,7 +228,9 @@ export function usePane({ host, saved, save, ready, rows, next, reserve = 0, hid
   const noticeId = notice ? `${typeof notice === 'string' ? notice : notice.kind}|${url}` : '';
   if (noticeId === dismissed) notice = undefined;
 
-  const current = rows.find((r) => r.url === prAddress) ?? rows.find((r) => prKeyOf(r.url) === prKeyOf(prAddress));
+  /** No scan of the board when no PR shows: the dock renders with every change of the page. @req FR:reactor/board-page/look.perf */
+  const addrKey = prAddress ? prKeyOf(prAddress) : null;
+  const current = !prAddress ? undefined : rows.find((r) => r.url === prAddress) ?? (addrKey ? rows.find((r) => prKeyOf(r.url) === addrKey) : undefined);
   const stateKind = state.notice;
   /** The dock is built in `wrap`, where the page has its strip data. */
   const pickTab = (k: PaneTab) => { if (k === 'chat') { setChatFor((c) => pkey ?? c); setChatTab(true); return; } setChatTab(false); pane?.command({ type: 'tab', tab: k }); };

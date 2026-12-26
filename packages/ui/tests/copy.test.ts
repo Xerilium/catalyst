@@ -1,0 +1,46 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+
+/** The words of the page. Each rule here is one rule of the copy standard that a machine can check. */
+const lines = readFileSync('src/strings.ts', 'utf8').split('\n');
+const values: { key: string; text: string }[] = [];
+for (const l of lines) {
+  const m = l.match(/^\s+([A-Za-z0-9_]+):\s*(['`"])(.*)\2,?\s*(\/\/.*)?$/);
+  if (m) values.push({ key: m[1]!, text: m[3]! });
+}
+const bad = (test: (v: string, k: string) => boolean) => values.filter((e) => test(e.text, e.key)).map((e) => e.key);
+
+// @req FR:reactor/board-page/look.copy
+describe('the copy rules', () => {
+  it('reads the strings', () => { expect(values.length).toBeGreaterThan(1500); });
+  it('uses one ellipsis character, never three dots', () => { expect(bad((v) => v.includes('...'))).toEqual([]); });
+  it('uses the en dash with spaces for a break, never a hyphen or an em dash', () => { expect(bad((v) => / - /.test(v) || v.includes('\u2014'))).toEqual([]); });
+  it('says PR, never pull request', () => { expect(bad((v) => /pull request/i.test(v))).toEqual([]); });
+  it('writes Autopilot with a capital', () => { expect(bad((v) => /autopilot/.test(v) && !/Autopilot/.test(v))).toEqual([]); });
+  it('has no doubled space', () => { expect(bad((v) => /\S {2,}\S/.test(v))).toEqual([]); });
+  it('tells the owner to select, never to click, tap, or press a control', () => {
+    const allowed = new Set(['capNavTip', 'sWebInfo', 'sSessionsWarn', 'sAutoTip']);
+    expect(bad((v, k) => !allowed.has(k) && /\b(click|tap)\b/i.test(v))).toEqual([]);
+  });
+  it('has no exclamation mark, no please, and no sorry', () => {
+    const allowed = new Set(['restateComment']);
+    expect(bad((v, k) => !allowed.has(k) && (/!/.test(v) || /\b(please|sorry|oops|unfortunately)\b/i.test(v)))).toEqual([]);
+  });
+  it('has no placeholder text', () => { expect(bad((v) => /lorem|\btbd\b|\btodo\b|xxx/i.test(v))).toEqual([]); });
+  it('writes the placeholder of a box in one form', () => {
+    expect(values.find((e) => e.key === 'chatPhDefault')?.text).toBe('Message {{name}}. Type / for commands.');
+    expect(values.find((e) => e.key === 'chatPlaceholder')?.text).toBe('Message the AI. Type / for commands.');
+  });
+});
+
+// @req FR:reactor/board-page/look.controls.info
+describe('the info balloon', () => {
+  it('has one pattern: the info icon is drawn only by the shared InfoLabel and the status icon', () => {
+    const files = ['AccountCard.tsx', 'genesis.tsx', 'notify.tsx', 'statusIcon.tsx'];
+    const src = (f: string) => readFileSync(`src/${f}`, 'utf8');
+    const { readdirSync } = require('node:fs') as typeof import('node:fs');
+    const all = [...readdirSync('src').filter((f) => f.endsWith('.tsx')), ...readdirSync('src/focus').filter((f) => f.endsWith('.tsx')).map((f) => `focus/${f}`)];
+    const users = all.filter((f) => /\bInfo16Regular\b|\bInfo20Regular\b/.test(src(f)));
+    expect(users.filter((f) => !files.includes(f))).toEqual([]);
+  });
+});

@@ -16,6 +16,12 @@ function mount(v: ChatView) {
 }
 
 describe('chat avatars', () => {
+  /** @req FR:reactor/chat/composer.open */
+  it('puts the focus in the box when the chat opens', async () => {
+    mount(view());
+    await screen.findByRole('feed');
+    await vi.waitFor(() => expect(document.activeElement?.tagName).toBe('TEXTAREA'));
+  });
   /** @req FR:reactor/chat/read.look.avatar */
   it('draws every sender mark through the one Avatar, built on the Fluent Avatar, in a 24px slot', () => {
     const { container } = render(<>{(['reactor', 'catalyst', 'claude', 'owner'] as const).map((f) => <Avatar key={f} from={f} size={24} />)}</>);

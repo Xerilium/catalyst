@@ -54,7 +54,6 @@ Each pass: what was fixed, what was skipped, and items that need a product decis
 - Fixed: output files of ended runs are tidied each hour, and cut past 8 MB to their last 1 MB. A stray error in a timer or promise is logged and the host keeps going.
 - Coverage ledger (FR with no @req on code or test): host and queue 804 in all: sweep-driver 119, decisions 85, setup 45, chat 69, queue 15, followups 13, queue-feed 10 (the perf.* family is not built), tori 8, actions 4, github-connection 3 (read.marker not built). The renderer features hold the rest. Many are parent FRs whose children carry the tests; each needs a read, so none were bulk-annotated.
 
-## Pass 3 (light mode, 600/1200)
 ## Host pass 7 (coverage gap)
 
 - Done: the gap fell from 804 to 754. The limiter register (23 `limits.*`) and 4 pure visual rules are exempt in the spec; 10 status states, the doctor, view, queue, depends, and WIP ids now link code and tests.
@@ -62,6 +61,7 @@ Each pass: what was fixed, what was skipped, and items that need a product decis
 - Unbuilt (no code found): queue-feed perf.* (9 ids), github-connection read.marker, sweep-driver doctor.slot test, run.worktree.prune test, monitor.volume test.
 - Re-measure of board reads: waits for a restart of the app onto fb51290c; /tmp/reactor-watch.log shows only the 02:07 launch.
 
+## Pass 3 (light mode, 600/1200)
 
 - Fixed: Settings and Monitoring no longer show the Focus commands, scope menu, or keyboard help while Focus is on, and the empty command bar band under their title is gone.
 - Decided: the Monitoring "Show all" bar was the Focus scope menu leaking into a back page, so it is removed there; the board scope stays in the title.
@@ -72,6 +72,12 @@ Each pass: what was fixed, what was skipped, and items that need a product decis
 - Fixed: the command bar search pushed 42px past the window edge at 360 px. It now shrinks to the space left.
 - Checked clean: setup (install, run, sign-in, repos) in light and dark at 600/900; tab order and focus rings on board, Settings, Tori and Focus; Esc closes Tori, flyout and Start Focus; loading, error and empty board at 360/900.
 - Not walked: native pane states (Electron only).
+
+## Passes 7-10 (keyboard, states, perf, copy, flakes)
+
+- Fixed: a closed dialog now returns the focus to its opener. A chat that opens focuses its box. Row open cost fell 160ms to 65ms (URL parse per row on every render, and one memoized row).
+- Fixed: copy rules, with a test: Select not Click, one placeholder form, one ellipsis, en dash, PR and Autopilot as written.
+- Skipped: a view switch at 470 rows takes 180ms, so no virtualization yet. The chat shows its last 80 messages, and 650 messages scroll with one 366ms frame at the top. Tori has no Retry after a failed open.
 
 ## Needs a product decision
 

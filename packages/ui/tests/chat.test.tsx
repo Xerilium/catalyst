@@ -8,7 +8,7 @@ import { ChatWithAgent } from '../src/agentsUi';
 import { ChatFail, type ChatEvent, type ChatHost, type ChatView } from '../src/chat';
 import './setup';
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.useRealTimers(); });
 const base = (o: Partial<ChatView> = {}): ChatView => ({ chatId: 'c1', kind: 'pr', title: 'acme/app#7', prNumber: 7, repo: 'acme/app', state: 'idle', presence: 'available', messages: [{ id: 'z', role: 'agent', text: 'Ready.' }], queued: [], plan: false, commands: ['review', 'sweep'], spawned: [], canDesktop: true, ...o });
 const TORI = { kind: 'reactor' } as ChatTarget;
 const toriView = () => base({ kind: 'reactor', title: 'Tori', chatId: 'rx' });
@@ -707,6 +707,9 @@ describe('chat panel', () => {
   // @req FR:reactor/chat/read.day
   it('puts the name and time above the bubble, and names the day above the first post of each day', async () => {
     const day = 86400000;
+    // Local noon, so a run near midnight never moves a post to another day.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 5, 15, 12, 0, 0));
     const now = Date.now();
     rig(base({ messages: [{ id: 'a', role: 'agent', text: 'old', at: now - 2 * day }, { id: 'b', role: 'agent', text: 'yesterday', at: now - day }, { id: 'c', role: 'agent', text: 'today', at: now }, { id: 'd', role: 'agent', text: 'same day', at: now + 1000 }] }));
     const feed = await feedOf();

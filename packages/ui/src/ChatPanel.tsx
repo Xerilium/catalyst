@@ -196,6 +196,8 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
   const stick = useRef(true);
   // A message of the owner always lands at the bottom, and so does any message while the feed is at its bottom. @req FR:reactor/chat/read.jump
   const lastOwner = msgs.at(-1)?.role === 'owner' ? msgs.length : 0;
+  /** A chat that opens takes the focus in its box, so the keyboard can type at once. @req FR:reactor/chat/composer.open */
+  useEffect(() => { const a = document.activeElement; if (!a || a === document.body || a.tagName === 'BUTTON') box.current?.focus({ preventScroll: true }); }, [view?.chatId]);
   useEffect(() => { if (lastOwner) stick.current = true; }, [lastOwner]);
   useEffect(() => {
     const el = feed.current;

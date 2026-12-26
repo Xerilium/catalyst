@@ -1,7 +1,7 @@
 /**
  * The board rows: one line per PR, its extras, its action, its comment, and its details.
  */
-import { createContext, useRef, type KeyboardEvent, useContext, useEffect, useState, type MouseEvent, type ReactNode } from 'react';
+import { createContext, memo, useMemo, useRef, type KeyboardEvent, useContext, useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 import { Labels } from './Label';
 import { ACTION_ICON, ACTION_KINDS, FLAG_KINDS, LABEL_ACTION_KINDS, isNeedsMe, type ActionKind, type LabelActionKind, type FlagKind, type GroupId, type ParentId, type QueueRow, type RowDetail } from '@xerilium/catalyst-queue/schema';
 import { Play16Regular, ErrorCircle16Filled, MenuItemRadio, Rocket16Filled, Rocket16Regular, Star16Filled, Beaker16Regular, Bot16Regular, Broom16Regular, Checkmark16Regular, Comment16Regular, CommentEdit16Regular, DataUsage16Regular, Dismiss16Regular, Eye16Regular, Flag16Regular, Flash16Regular, Hourglass16Regular, Open16Regular, Person16Regular, Settings16Regular, Prohibited16Regular, Star16Regular, ThumbLike16Regular, ThumbDislike16Regular, Pin16Regular, Pin16Filled, CheckmarkCircle16Regular, Wand16Regular, ArrowClockwise16Regular, ErrorCircle16Regular, Button, ChevronRight16Regular, ClockAlarm16Regular, ArrowSyncDismiss16Regular, InfoBalloon, InfoLabel, Link, Spinner, MoreHorizontal16Regular, MoreHorizontal24Regular, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, Textarea, Chat16Regular, PersonAdd16Regular, PersonArrowRight16Regular, ArrowUndo16Regular } from './genesis';
@@ -513,7 +513,7 @@ export interface RowProps {
  * @req FR:reactor/board-page/look.chevron.place
  * @req FR:reactor/board-page/look.rows.select
  */
-export function BoardRow({ row, group, now, open, active, tabbable, viewed, expanded, onToggle, select, comment, saved, onAck }: RowProps) {
+function BoardRowView({ row, group, now, open, active, tabbable, viewed, expanded, onToggle, select, comment, saved, onAck }: RowProps) {
   const d = row.detail;
   const fuCount = useContext(FollowupsContext)?.forPr(`${row.repo}#${row.number}`).length ?? 0;
   const more = hasDetails(d, group, saved, row.stale) || !!parkedOf(useContext(ParkedContext), row) || fuCount > 0;
@@ -566,6 +566,33 @@ export function BoardRow({ row, group, now, open, active, tabbable, viewed, expa
       {more && expanded && <Details row={row} group={group} now={now} saved={saved} open={open} />}
     </li>
   );
+}
+
+/** Two objects hold the same data: every field is the same value, and every function counts as equal. */
+const sameData = (a: object | undefined, b: object | undefined): boolean => {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  const x = a as Record<string, unknown>; const y = b as Record<string, unknown>;
+  const ka = Object.keys(x);
+  if (ka.length !== Object.keys(y).length) return false;
+  return ka.every((k) => (typeof x[k] === 'function' ? typeof y[k] === 'function' : x[k] === y[k]));
+};
+/** The object with each function calling the latest one of the same name, so a row that does not draw again never calls a stale one. */
+const live = <T extends object>(obj: T | undefined, get: () => T | undefined): T | undefined => obj && (Object.fromEntries(Object.entries(obj).map(([k, v]) => [k, typeof v === 'function' ? (...a: unknown[]) => (get() as Record<string, (...x: unknown[]) => unknown> | undefined)?.[k]?.(...a) : v])) as T);
+const MemoRow = memo(BoardRowView, (a, b) => a.row === b.row && a.group === b.group && Math.floor(a.now / 60_000) === Math.floor(b.now / 60_000) && a.active === b.active && a.tabbable === b.tabbable && a.viewed === b.viewed && a.expanded === b.expanded && !!a.onAck === !!b.onAck && sameData(a.saved, b.saved) && sameData(a.select, b.select) && sameData(a.comment, b.comment));
+
+/**
+ * One row, drawn again only when its own data changes. The page draws every row on each change of its state; a board of 400 PRs makes that a long task.
+ * @req FR:reactor/board-page/look.perf
+ */
+export function BoardRow(props: RowProps) {
+  const ref = useRef(props);
+  ref.current = props;
+  const fresh = (): RowProps => ref.current;
+  const open = useMemo(() => ((...a: Parameters<Open>) => (fresh().open as (...x: unknown[]) => unknown)(...a)) as Open, []);
+  const onToggle = useMemo(() => () => fresh().onToggle(), []);
+  const onAck = props.onAck ? () => fresh().onAck?.() : undefined;
+  return <MemoRow {...props} open={open} onToggle={onToggle} {...(onAck ? { onAck } : {})} select={live(props.select, () => fresh().select)} comment={live(props.comment, () => fresh().comment)} />;
 }
 
 /**
