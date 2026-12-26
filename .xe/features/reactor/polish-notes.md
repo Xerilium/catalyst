@@ -22,6 +22,12 @@ Each pass: what was fixed, what was skipped, and items that need a product decis
 - Seen, not fixed: nine `@req` links name an FR the specs no longer hold: `releases/engage.send`, `tori/activity.watch`, `queue/groups.sweep.pending`, `queue/groups.sweep.sort`, `focus/order.steer.pin`, `focus/rec.phrase`, `chat/reset`, `sweep-driver/doctor.nobypass`, `actions/label`. The owner of each spec should restore or retire the id.
 - Skipped: `driver.ts` is 2 200 lines; splitting it needs a design pass, not a night pass.
 
+## Host pass 3 (reads)
+
+- Seen: a board read takes 3 s at the median, 45 s at the 95th percentile, and 85 s at most, with about 11 requests each. The slow ones overlapped full test runs on the same machine, so no code cause is proven.
+- Skipped: a read timer by phase; it needs a quiet machine to measure.
+- Next: re-read the log after the night with no test run.
+
 ## Needs a product decision
 
 - Chat: should every non-owner message show its avatar, or one per run of messages by the same sender? Chat shows one per run today.
