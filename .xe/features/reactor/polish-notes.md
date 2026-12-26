@@ -101,3 +101,14 @@ Each pass: what was fixed, what was skipped, and items that need a product decis
 ## Needs a product decision
 
 None open. Decided: chat keeps one avatar per run of messages from one sender.
+
+## Focus traceability pass
+
+- Linked: each built Focus FR with a test now carries `@req` on its code and its test. Two FRs for the old Preparing card (`layout.actions.loading`, `card.content.nolines`) are gone, because the ship path replaces them.
+- Divergence: `card.primary.confirm` says no confirm dialog, but Approve in Focus asks the board confirm (`act.approve`). Needs a decision.
+- Unbuilt: `enter.key.help` (the cheat sheet has no `f`), `queue.scope.change`, `queue.scope.clear`, `queue.cross`, `queue.notify`, `queue.notify.after`, `order.why.detail`, `order.steer.drag`, `view.header.back`, `view.margin`.
+- Unbuilt: `card.alternatives.comment`, `card.alternatives.draft`, `card.decision.default`, `card.decision.edit`, `card.followup`, `keys.digits.decision`, `keys.why.pop`.
+- Unbuilt: `undo.back.restore`, `undo.sent`, `undo.sent.say`, `progress.bar`, `progress.next`, `states.empty.count`, `states.empty.scope`, `states.empty.clear`.
+- Unbuilt: `states.loading`, `states.failed`, `states.stale`, `states.pane`, `states.offline`, `states.offline.send`.
+- Built, no test yet: `queue.live`, `queue.live.drop`, `queue.live.chip`, `queue.live.fold`, `queue.live.calm`, `queue.live.keep`, `queue.live.gone`, `order.stable.calm`, `progress.line.live`, `undo.back.many`, `states.empty`, `a11y.announce`.
+- Not testable in jsdom: `a11y.contrast`, `a11y.contrast.color`.

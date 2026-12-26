@@ -24,6 +24,7 @@ export function verdictOf(r: QueueRow): Verdict | undefined {
 }
 
 /** The label of the Autopilot button. @req FR:reactor/focus/path.nomerge */
+// @req FR:reactor/focus/card.nomerge
 const TURN_ON = 'Turn on Autopilot';
 const A = (kind: ActionKind, label: string): CardAction => ({ id: kind, label, kind, run: 'act' });
 const ANSWER: CardAction = { id: 'answer', label: 'Answer', run: 'answer' };
@@ -35,6 +36,7 @@ export function cardActions(r: QueueRow, hasQuestion: boolean): { primary: CardA
   const valid = extraOf(r).validActions;
   // The owner's own PR takes no review of the owner. @req FR:reactor/focus/layout.actions.valid
   const mine = !!r.detail?.mine;
+  // @req FR:reactor/focus/card.nomerge.actions
   const applies = (k: ActionKind) => (valid ? valid.includes(k) : !(mine && (k === 'approve' || k === 'request-changes'))) && !(r.detail?.applied ?? []).includes(k as never) && (!r.labelActions || ['approve', 'request-changes', 'done', 'hand-off'].includes(k) || r.labelActions.includes(k as never));
   const verdict = hasQuestion ? undefined : verdictOf(r);
   const combo = !!valid?.includes('autopilot') && !draft && applies('autopilot') && offersAutopilot(r);
@@ -51,6 +53,7 @@ export function cardActions(r: QueueRow, hasQuestion: boolean): { primary: CardA
   // The step decides the main button; Focus never merges. @req FR:reactor/focus/path.nomerge
   const step = hasQuestion ? undefined : classify(r).step;
   const byStep: CardAction | undefined = step === 'stalled' ? A('assist', 'Assign to AI') : step === 'autopilot' ? A('autopilot', TURN_ON) : step === 'publish' ? A('approve', 'Publish draft review') : undefined;
+  // @req FR:reactor/focus/card.primary.map
   const primary: CardAction = fix ?? byStep ?? draftPilot ?? byVerdict ?? (
     hasQuestion || r.action === 'decide' ? ANSWER
     : r.action === 'approve' || r.action === 'publish' ? (applies('approve') ? A('approve', 'Approve') : REVIEW)

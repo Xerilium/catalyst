@@ -1,5 +1,6 @@
 import { screen, within, act, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { a11yFaults } from './a11y';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mk, rig, show } from './rig';
 
@@ -14,6 +15,7 @@ afterEach(() => { vi.useRealTimers(); });
 
 describe('the header and the commands', () => {
   // @req FR:reactor/focus/view.header.one
+  // @req FR:reactor/focus/view.header.sub
   it('says 1 question when one card remains, never 1 of 1', async () => {
     await go([appr(1)]);
     expect(screen.getByTestId('focus-progress')).toHaveTextContent('1 question');
@@ -107,6 +109,12 @@ describe('the questions before Focus', () => {
   };
   const open = async (user: ReturnType<typeof userEvent.setup>) => { await user.keyboard('f'); return screen.findByTestId('pre-focus'); };
   const box = (dlg: HTMLElement, name: RegExp | string) => within(dlg).getByRole('checkbox', { name });
+  // @req FR:reactor/board-page/look.a11y
+  it('names every control of the questions before Focus', async () => {
+    const user = await start(board(), { repos: ['acme/app'] });
+    await open(user);
+    expect(a11yFaults()).toEqual([]);
+  });
   // @req FR:reactor/focus/pre.skip
   it('starts at once when the view offers no choice', async () => {
     const user = await start([pr(1, undefined), pr(2, undefined)]);
@@ -116,6 +124,7 @@ describe('the questions before Focus', () => {
   });
   // @req FR:reactor/focus/pre.base
   // @req FR:reactor/focus/pre.base.pinned
+  // @req FR:reactor/focus/queue.scope.lens
   it('opens with exactly the PRs of the view, the same count as the Focus button, and no pinned PR', async () => {
     const user = await start(board(), { repos: ['acme/app'] });
     const toolbar = screen.getByTestId('focus-start').textContent;
@@ -137,6 +146,7 @@ describe('the questions before Focus', () => {
     expect(dlg).not.toHaveTextContent(/lib|v3|acme/);
   });
   // @req FR:reactor/focus/pre.kpis
+  // @req FR:reactor/focus/pre.start
   it('updates the PR and spec line counts as a box is ticked', async () => {
     const user = await start(board(), { repos: ['acme/app'] });
     const dlg = await open(user);
@@ -235,6 +245,7 @@ describe('label pills in the dark theme', () => {
 
 describe('the facts of a PR with no review', () => {
   // @req FR:reactor/focus/review.facts
+  // @req FR:reactor/focus/path.details
   it('shows the facts the board knows, with no wait for the AI', async () => {
     await go([appr(1, { brief: 'Fine.', verdict: 'approve', author: 'octo', ci: 'failing', files: 3, added: 40, deleted: 12, xeLines: 25, size: undefined, updatedAt: '2026-12-13T09:00:00Z' } as never)]);
     const facts = document.querySelector('.rx-fo-facts') as HTMLElement;

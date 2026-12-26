@@ -37,6 +37,7 @@ export function PreFocus({ boxes, cards, onStart, onClose }: {
           </DialogContent>
           <DialogActions>
             <Button appearance="secondary" data-testid="pre-cancel" onClick={onClose}>{S.preCancel}</Button>
+            {/* @req FR:reactor/focus/pre.start */}
             <Button appearance="primary" data-testid="pre-start" icon={<Play24Regular />} disabled={rows.length === 0} title={rows.length === 0 ? S.focusNothing : undefined} onClick={() => onStart(rows)}>{t('preStart', { n: rows.length })}</Button>
           </DialogActions>
         </DialogBody>

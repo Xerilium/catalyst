@@ -143,6 +143,7 @@ describe('the agent row', () => {
 
 // @req FR:reactor/focus/view.keys
 describe('the shortcuts dialog', () => {
+  // @req FR:reactor/focus/keys.why
   it('is one real dialog from the header icon and from ?, with a Close button, and closes on Esc without leaving Focus', async () => {
     const { user } = await go([mk(1, 'approval', {}, { action: 'approve', minutes: 1 })]);
     await user.click(screen.getByTestId('focus-help'));

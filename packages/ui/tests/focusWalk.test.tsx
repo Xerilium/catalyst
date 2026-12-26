@@ -76,6 +76,7 @@ describe('entry points', () => {
 // @req FR:reactor/focus/enter.exit
 describe('leave and resume', () => {
   // @req FR:reactor/focus/enter.exit.row
+  // @req FR:reactor/focus/a11y.focus.return
   it('leaves on Esc and puts the focus on the row of the last card', async () => {
     const { user } = await start();
     await user.keyboard('{Escape}');
@@ -173,6 +174,7 @@ describe('time fit', () => {
     return { user };
   };
   // @req FR:reactor/focus/view.commands.show
+  // @req FR:reactor/focus/batch.choose.box
   it('offers only the options that change the set, in the command bar', async () => {
     await startT();
     const sel = screen.getByTestId('focus-scope');

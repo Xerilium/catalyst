@@ -37,6 +37,7 @@ describe('the due chip', () => {
 describe('the path to ship', () => {
   // @req FR:reactor/focus/view.header.cleared
   // @req FR:reactor/focus/path.progress
+  // @req FR:reactor/focus/pre.milestone.none
   it('starts at once for one milestone, with no dialog, and reads n of m cleared', async () => {
     const { user } = await start();
     await user.keyboard('f');
@@ -55,6 +56,7 @@ describe('the path to ship', () => {
     expect(track.getAttribute('aria-label')).toMatch(/^0 of 5 cleared\. \d+ need you\. \d+ with the AI\.$/);
   });
   // @req FR:reactor/focus/path.due
+  // @req FR:reactor/focus/path.due.header
   it('shows the due chip in Focus only, and the list header shows the due date otherwise', async () => {
     const { user } = await start();
     expect(document.body.textContent).toMatch(/Jan 9/);
@@ -79,6 +81,8 @@ describe('the path to ship', () => {
     }
   });
   // @req FR:reactor/focus/path.finish
+  // @req FR:reactor/focus/path.blocked
+  // @req FR:reactor/focus/card.nomerge
   it('clears every step by its main button, advances the progress, and ends at the finish state', async () => {
     const { user, r } = await start(board(), {});
     await user.keyboard('f');
@@ -96,7 +100,7 @@ describe('the path to ship', () => {
     expect(seen.join('|')).toMatch(/Approve/);
     expect(seen).toHaveLength(4);
     const end = await screen.findByTestId('focus-ship-end');
-    expect(within(end).getByRole('heading')).toHaveTextContent(/Nothing needs you now|almost ready to ship|is ready to ship/);
+    expect(within(end).getByRole('heading')).toHaveTextContent('Nothing needs you now');
     expect(r.h.setAction).toHaveBeenCalled();
   });
   it('opens the GitHub milestone page from Open the milestone', async () => {

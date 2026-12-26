@@ -200,7 +200,6 @@ Project Maintainer needs the card in a fixed order, so that the eye lands on the
   - **FR:layout.actions.question** (P1): Card MUST take the options of a targeted question from the question, and not from the PR actions
   - **FR:layout.actions.skip** (P0): `Skip` MUST be the last secondary button, and always sit in the same place
   - **FR:layout.actions.done** (P1): `Done` MUST sit in the overflow menu, and not beside the primary button
-  - **FR:layout.actions.loading** (P0): Card MUST show no action button and a quiet skeleton while the review is not ready
   - **FR:layout.actions.snooze** (P1): `Snooze` MUST always be valid, with the snooze choices of the board
 - **FR:layout.agent** (P2): Card MUST show the presence of the agent, and its chat, inline in the card
 - **FR:layout.skip.end** (P0): `Skip` on the last card MUST show the summary, and not restart the walkthrough
@@ -222,7 +221,7 @@ Project Maintainer needs a short AI review on a card with no question, so that a
 - **FR:review.fix** (P1): Card MUST run the route or link of a Reactor fix from its primary button
   - **FR:review.fix.stay** (P1): A fix button that only opens a page MUST keep the card in the walkthrough
 - **FR:card.decision** (P1): The card of a decision MUST read as the decision: the heading is the question itself (never `Answer the question`), the text under it is the context that explains the question and its options, and a decision may hold any number of questions
-  - **FR:card.decision.answers** (P1): Each option of a question MUST be a button that answers it and resolves the decision; a question with no options, or with free text allowed, MUST show a text box whose reply goes to the agent; a decision with several questions MUST send all its answers together with one button
+  - **FR:card.decision.answers** (P1): Each option of a question MUST be a radio, or a checkbox when many apply, and one confirm button MUST send the answer; a question with no options, or with free text allowed, MUST show a text box whose reply goes to the agent; a decision with several questions MUST send all its answers together with one button
   - **FR:card.decision.details** (P2): The size, checks, review state, and last activity MUST sit in a collapsed `Details` section after the answers; `Open the PR` and `Skip` stay as secondary buttons
 
 ### FR:card: Decide each PR on one card
@@ -232,13 +231,12 @@ Project Maintainer needs the card to say what the PR is, why it is theirs, and w
 - **FR:card.content** (P0): Card MUST show the PR title, repo, and number, and why the PR is the owner's
   > - @req FR:reactor/queue/list.reason
   - **FR:card.content.why** (P0): Card MUST show the line of `FR:order.why` and a one-line AI recommendation
-  - **FR:card.content.nolines** (P1): Card MUST keep the recommended action to `Review` when no recommendation exists
 - **FR:card.primary** (P0): Card MUST show the recommended action as one large primary button with its key
   > - @req FR:reactor/queue/list.action.set
   - **FR:card.primary.one** (P0): Card MUST show no other primary button
   - **FR:card.primary.map** (P1): The recommended action MUST follow the action of the row, as the table of the data model maps
   - **FR:card.primary.confirm** (P1): A card MUST NOT ask for a confirm dialog
-  - **FR:card.primary.draft** (P1): The primary button of a draft PR MUST be `Autopilot` where the host offers it, and `Take out of draft` MUST sit in the overflow menu
+  - **FR:card.primary.draft** (P1): The primary button of a draft PR MUST be `Turn on Autopilot` where the host offers it, and `Take out of draft` MUST sit in the overflow menu
     > - @req FR:reactor/board-page/act.now.approve
 - **FR:card.alternatives** (P1): Card MUST show 1 to 3 alternative actions as secondary buttons, each with its key
   > - @req FR:reactor/actions/set.kinds

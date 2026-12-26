@@ -22,6 +22,7 @@ afterEach(() => { vi.useRealTimers(); });
 
 // @req FR:reactor/focus/enter.button
 describe('Focus', () => {
+  // @req FR:reactor/focus/enter.button.scope
   it('shows a primary Focus button with the count of cards that wait on the owner, never Queued for AI', async () => {
     await start();
     const b = fbtn();

@@ -64,6 +64,7 @@ describe('the group icon', () => {
 // @req FR:reactor/focus/enter.@page.open
 describe('the pane', () => {
   const pane = () => ({ command: vi.fn(), onState: vi.fn(() => () => undefined) });
+  // @req FR:reactor/focus/card.advance.pane
   it('opens when Focus starts and follows each card', async () => {
     const open = vi.fn();
     const { user, saves } = await go({}, { pane: pane(), open });
@@ -79,6 +80,7 @@ describe('the pane', () => {
 describe('the calm card', () => {
   // @req FR:reactor/focus/enter.button.count
   // @req FR:reactor/focus/view.header.sub
+  // @req FR:reactor/focus/view.commands
   it('has a Leave focus command, no close button, and shows the progress in the header', async () => {
     const { user } = await go();
     await user.keyboard('f');
@@ -133,6 +135,7 @@ describe('the calm card', () => {
     expect(await screen.findByTestId('focus-snooze')).toHaveTextContent('Snooze until Monday');
   });
   // @req FR:reactor/focus/view.keys
+  // @req FR:reactor/focus/keys.show
   it('shows keys in tooltips only, and opens the cheat sheet on ?', async () => {
     const { user } = await go();
     await user.keyboard('f');
@@ -177,6 +180,7 @@ describe('agent ready', () => {
     // @req FR:reactor/focus/agent.read.card
     expect(s.current!.alternatives.map((x) => x.id)).toEqual(expect.arrayContaining(['request-changes', 'skip', 'snooze']));
   });
+  // @req FR:reactor/focus/agent.read.off
   it('publishes on: false when Focus ends', async () => {
     const a = agent();
     const { user } = await go({}, { focus: a.focus });

@@ -112,6 +112,7 @@
 .rx-fo-sd { font-size: 12px; line-height: 16px; color: var(--gen-color-text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rx-fo-so { flex: none; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--gen-color-text-secondary); white-space: nowrap; padding-top: 2px; }
 .rx-keys dl { margin: 0; }
+/* @req FR:reactor/focus/a11y.motion */
 @media (prefers-reduced-motion: reduce) { .rx-fo-card *, .rx-fo-q * { transition: none !important; animation: none !important; } .rx-page[data-focusing] .rx-rail { transition: none; } }
 @media (prefers-reduced-motion: reduce) { .rx-fo-sum { animation: none; } }
 @media (forced-colors: active) { .rx-fo-sl { border-color: CanvasText; } .rx-fo-mark { border-color: Highlight; color: Highlight; } .rx-fo-q .rx-dq-opt[data-on] { border: 2px solid Highlight; box-shadow: none; } .rx-fo-q .rx-dq-opt input:checked { forced-color-adjust: none; background: Highlight; border-color: Highlight; } }
@@ -135,6 +136,7 @@ a.rx-fo-ref:hover { color: var(--gen-color-text-primary); text-decoration: under
 .rx-fo-facts dt { color: var(--gen-color-text-secondary); }
 .rx-fo-facts dd { margin: 0; color: var(--gen-color-text-primary); }
 .rx-pf-opts { max-height: min(50vh, 360px); overflow-y: auto; padding-inline-end: 4px; }
+/* @req FR:reactor/focus/path.flat */
 .rx-fo-dq { display: flex; flex-direction: column; gap: var(--gen-space-s); margin-block-end: var(--gen-space-m); }
 .rx-fo-reply { display: flex; flex-direction: column; align-items: flex-start; gap: var(--gen-space-s); }
 .rx-fo-reply .fui-Textarea { width: 100%; }

@@ -42,6 +42,7 @@ describe('the Focus card of a decision', () => {
     expect(await screen.findByTestId('focus-held-undo')).toBeInTheDocument();
   });
   // @req FR:reactor/focus/card.decision.answers
+  // @req FR:reactor/focus/card.decision.complete
   it('holds any number of questions and sends the answers together with one button', async () => {
     const user = await go([decide(1, { decision: { title: 'Which base?', questions: [
       { question: 'Which base?', context: 'Two branches.', options: [{ label: 'Main', action: 'reply' }, { label: 'Release', action: 'reply' }], allowText: false },
@@ -61,6 +62,7 @@ describe('the Focus card of a decision', () => {
   });
   // @req FR:reactor/focus/review.facts
   // @req FR:reactor/focus/card.decision.details
+  // @req FR:reactor/focus/path.details
   it('shows no Why you row, and keeps Size, Checks, Review, and Last activity collapsed after the answers', async () => {
     const user = await go([decide(1)]);
     const card = screen.getByTestId('focus-card');

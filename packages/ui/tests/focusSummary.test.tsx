@@ -77,6 +77,7 @@ describe('the walkthrough report', () => {
     expect(within(box()).getAllByRole('button')[0]).toHaveTextContent('Go again');
   });
   // @req FR:reactor/focus/progress.summary.empty
+  // @req FR:reactor/focus/states.empty.back
   it('says Your queue is clear when all is done, with Back to the list as the main button', async () => {
     const user = await go(rows());
     for (let i = 0; i < 3; i++) await user.keyboard('{Enter}');

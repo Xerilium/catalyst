@@ -43,6 +43,7 @@ describe('skipping the last card', () => {
 
 // @req FR:reactor/focus/view.header.sum
 describe('the minutes left', () => {
+  // @req FR:reactor/focus/progress.line.values
   it('equals the sum of the current card and the cards after it', async () => {
     const { user } = await go(three());
     expect(screen.getByTestId('focus-progress')).toHaveTextContent('1 of 3 questions');
@@ -78,6 +79,7 @@ describe('the command bar', () => {
 
 // @req FR:reactor/focus/view.header
 describe('the focus header', () => {
+  // @req FR:reactor/focus/queue.scope.label
   it('is the top bar, with the view, the count, the time, and the shortcuts icon', async () => {
     const { user } = await go(three());
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/^Focus: /);
@@ -113,6 +115,7 @@ describe('the card layout', () => {
   // @req FR:reactor/focus/layout.title
   // @req FR:reactor/focus/layout.context
   // @req FR:reactor/focus/layout.context.tier
+  // @req FR:reactor/focus/layout.ref.milestone
   it('shows the ref, labels, and milestone above a large title, then the context, with no tier wording', async () => {
     await go([withX(1, 'approval', { labels: [{ name: 'bug', color: 'd73a4a' }], milestone: { name: 'v2' }, verdict: 'Safe' })]);
     const ref = screen.getByTestId('focus-ref');
@@ -202,6 +205,7 @@ describe('the actions', () => {
     expect(screen.queryByTestId('focus-alt-request-changes')).toBeNull();
   });
   // @req FR:reactor/focus/card.alternatives.applies
+  // @req FR:reactor/focus/card.nomerge.actions
   it('offers only the valid actions the host sends', async () => {
     await go([withX(1, 'approval', { validActions: ['approve', 'done'] })]);
     expect(screen.getByTestId('focus-primary')).toHaveTextContent('Approve');
@@ -228,6 +232,7 @@ describe('the actions', () => {
   });
   // @req FR:reactor/focus/layout.actions.snooze
   // @req FR:reactor/focus/card.always
+  // @req FR:reactor/focus/order.steer.later
   it('always offers Snooze in the overflow menu', async () => {
     const { user, setAction } = await go([withX(1, 'approval', { mine: true })]);
     await user.click(screen.getByTestId('focus-overflow'));

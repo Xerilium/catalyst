@@ -40,6 +40,7 @@ export function DecisionCard({ questions, facts, open, onAnswer, onOpenPr, extra
   const [text, setText] = useState<Record<number, string>>({});
   const many = questions.length > 1;
   const answerOf = (i: number) => (text[i]?.trim() || (pick[i] ?? []).join(', '));
+  // @req FR:reactor/focus/card.decision.complete
   const ready = questions.every((_, i) => !!answerOf(i));
   const joined = () => questions.map((q, i) => `${q.question} ${answerOf(i)}`).join('\n');
   const details = facts.filter((f) => DETAIL_IDS.includes(f.id));

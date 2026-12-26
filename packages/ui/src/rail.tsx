@@ -258,6 +258,7 @@ export function Rail({ pinnedView, tray, disabled, pins = [], onPins, settingsOn
     if (!it.pin && it.play) return (
       <div key={it.key} className="rx-cw">
         {el}
+        {/* @req FR:reactor/focus/enter.tile.count */}
         <Tooltip relationship="label" positioning="after" withArrow content={S.focusThese}>
           <button type="button" className="rx-fb" tabIndex={-1} inert={disabled || undefined} aria-label={S.focusThese} onClick={(e) => { e.stopPropagation(); it.play!(); }}><Play16Regular aria-hidden /></button>
         </Tooltip>

@@ -534,6 +534,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   // @req FR:reactor/board-page/open.groups.filtered.back
   const groups = groupRows(shown, needsMe);
   /** The rows Focus walks: the board selection with the Needs me lens off, then the group or PRs the owner picked. @req FR:reactor/focus/queue.scope */
+  // @req FR:reactor/focus/queue.scope.lens
   const focusRows = (f: NonNullable<typeof focus> | undefined) => {
     if (f?.all) return f.keys ? boardRows.filter((r) => f.keys!.some((k) => keyOf(r).toLowerCase() === k.toLowerCase())) : boardRows;
     if (f?.variant === 'collections' || f?.variant === 'latest') { const r = visible(boardRows, { repos: [], milestones: sel.milestones, search: '', needs: false }); return f.variant === 'latest' ? r.filter((x) => x.detail?.latest) : r; }
@@ -564,6 +565,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     return { view, pool, board: boardRows.filter((r) => r.group !== 'pinned' && !r.detail?.pinned && r.group !== 'snoozed'), pinned, viewIsPinned: !!sel.pinned };
   }, [boardRows, ps.repos, ps.milestones, ps.pinnedOnly, search]); // eslint-disable-line react-hooks/exhaustive-deps
   /** The path to ship: the PRs of the one milestone in scope, with its due date and its GitHub page. @req FR:reactor/focus/path */
+  // @req FR:reactor/focus/path.due.header
   const ship = useMemo(() => {
     if (!oneRelease) return undefined;
     const rs = listRows(boardRows, { ...sel, needs: false }).filter((r) => r.detail?.milestone?.name === oneRelease);
@@ -574,6 +576,8 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const preBoxList = useMemo(() => preBoxes(preInput), [preInput]);
   const [pre, setPre] = useState(false);
   /** Opens the questions before Focus, or starts at once when the view offers no choice. @req FR:reactor/focus/pre.skip */
+  // @req FR:reactor/focus/enter.button.scope
+  // @req FR:reactor/focus/pre.milestone.none
   const askFocus = () => { if (pre) return; if (!oneRelease && hasChoice(preBoxList)) setPre(true); else startFocus(); };
   const cardsOf = useCallback((rows: QueueRow[]) => { const keys = new Set(focusQueue(rows, { now: now() }).map((c) => c.key.toLowerCase())); return rows.filter((r) => keys.has(keyOf(r).toLowerCase())); }, [now]);
   // Focus leaves Settings and Monitoring, so its command bar and Leave focus always show.
@@ -780,6 +784,8 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     const el = rowEl(o.key);
     if (!el) return;
     owe.current = null;
+    // @req FR:reactor/focus/a11y.focus.return
+    // @req FR:reactor/focus/enter.exit.row
     if (o.comment) el.querySelector<HTMLElement>('textarea')?.focus(); else { el.focus(); el.scrollIntoView?.({ block: 'nearest' }); }
   });
   useEffect(() => {

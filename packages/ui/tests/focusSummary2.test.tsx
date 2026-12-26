@@ -25,6 +25,7 @@ describe('the report gaps', () => {
     expect(within(box()).getByRole('region', { name: /Moved forward/ })).toHaveTextContent('Answered: Keep the cache');
   });
   // @req FR:reactor/focus/progress.summary.failed
+  // @req FR:reactor/focus/undo.error
   it('shows Did not send with Try again when the action fails, and sends it again', async () => {
     const setAction = vi.fn(async () => { throw new Error('No'); });
     const { user } = await go([appr(1)], setAction);

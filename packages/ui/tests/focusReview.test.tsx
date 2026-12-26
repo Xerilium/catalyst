@@ -53,6 +53,7 @@ describe('the review card', () => {
     expect(screen.getByTestId('focus-why')).toHaveTextContent('3 files, +20 -4');
   });
   // @req FR:reactor/focus/review.primary
+  // @req FR:reactor/focus/card.primary.map
   it('makes the primary button follow the verdict', async () => {
     await go([rev({ verdict: 'Request changes: breaks callers' })]);
     expect(screen.getByTestId('focus-primary')).toHaveTextContent('Request changes');
@@ -103,6 +104,9 @@ describe('the button of a fix', () => {
     expect(post).toHaveBeenCalledWith('/api/driver/sign-in', undefined);
     expect(screen.getByTestId('focus-title')).toHaveTextContent('Subject 2');
   });
+  // @req FR:reactor/focus/states.action
+  // @req FR:reactor/focus/states.action.stay
+  // @req FR:reactor/focus/card.advance.none
   it('keeps the card and shows the error when the route fails', async () => {
     const user = userEvent.setup();
     const post = vi.fn(async () => { throw new Error('Sign in failed'); });

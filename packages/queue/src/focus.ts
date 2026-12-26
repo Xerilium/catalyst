@@ -35,6 +35,7 @@ export const focusKey = (r: Pick<QueueRow, 'repo' | 'number'>): string => `${r.r
 const groupOf = (r: QueueRow): GroupId | undefined => (r.detail?.pinned ? r.detail.pinnedFrom : r.group);
 
 /** True while the PR sits in a group that waits on the owner. @req FR:reactor/focus/queue.set @req FR:reactor/focus/queue.set.never @req FR:reactor/focus/queue.set.group */
+// @req FR:reactor/focus/queue.set.stalled
 export const waitsOnOwner = (r: QueueRow): boolean => isNeedsMe(groupOf(r)) || !!r.detail?.stalled;
 
 const questionsOf = (r: QueueRow) => r.detail?.question?.questions ?? [];
