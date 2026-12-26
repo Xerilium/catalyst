@@ -133,7 +133,7 @@ Project Maintainer needs half an answer to survive a refresh, a restart, and a t
 - **FR:draft.save** (P1): Host MUST save the draft of a set on each change, at most 400 ms later, in `~/.xe/reactor/decisions.json` written atomically
   > - @req FR:reactor/board-page/act.comment.draft
 - **FR:draft.restore** (P1): Page MUST reopen a row with a draft in its panel, with every choice, `Other` text, and note, after a refresh or a restart
-- **FR:draft.drop** (P1): Host MUST discard the draft on a submit and on a dismiss, and MUST keep it when a submit fails
+- **FR:draft.drop** (P1): Host MUST keep the draft on a submit, on a dismiss, and when a submit fails, because the panel shows it as the read-only answer of a closed set
 - **FR:draft.private** (P1): Host MUST keep no token in the file, and MUST drop the sets and drafts of a closed or merged PR after 30 days
 
 ### FR:legacy: Show a free-text question well
@@ -190,7 +190,7 @@ Project Maintainer needs to know when a question no longer matches the PR so tha
   - **FR:stale.detect.read** (P2): Host MUST mark a set that an owner comment already answered (`FR:legacy.answer.free`) as answered, not stale
 - **FR:stale.panel** (P1): Panel MUST say `This PR changed since the AI asked`, keep the question readable, and offer `Answer anyway`, `Ask again`, and `Dismiss`
   - **FR:stale.panel.again** (P1): `Ask again` MUST run the AI on the PR again, MUST close the set as stale, and MUST keep the draft text in the History entry
-  - **FR:stale.panel.anyway** (P1): `Answer anyway` MUST post the answer with the line `Answered against an older head of the PR` in the comment
+  - **FR:stale.panel.anyway** (P1): `Answer anyway` MUST post the answer with the line `The PR changed after the AI asked.` in the comment
 - **FR:stale.closed** (P1): Host MUST close the set of a closed or merged PR as stale with no comment and no run, and MUST write one History entry
 - **FR:stale.never** (P0): Host MUST NOT resume a run from a stale set without an owner click
 

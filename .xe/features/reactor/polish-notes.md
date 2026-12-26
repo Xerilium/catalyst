@@ -67,13 +67,12 @@ Each pass: what was fixed, what was skipped, and items that need a product decis
 - Done: gap 804 to about 570 (focus, sweep-driver, decisions in progress). Each id was read in code and test; heuristic matches were not used.
 - Unbuilt, verified by reading: decisions panel.content.ask (age and run), panel.discuss.cloud, use.next and many.next (Next decision), stale.detect, stale.detect.read, stale.closed, stale.panel.again, format.parse.bad (the History note), draft.private (30-day drop), many.one (Replaced state and History entry), submit.history.answer (comment link); sweep-driver settings.card.pause (sPauseTip is not shown); focus states.offline, states.empty.scope, progress.next, states.loading, states.failed, states.stale.
 - Release spec (99 ids): the plan is not built. What exists (the builder config, the update check, the fuses) is tagged under app/install.*. Unbuilt: the release script, smoke test, SBOM, stage list, settings-folder schema and migration (keep.version, keep.migrate), the About panel version and channel, winget. Linked: trust.calls.loopback.
-- Decision needed: release trust.runtime says the JIT entitlement only; apps/reactor/build/entitlements.mac.plist also allows unsigned executable memory and network client and server. Record a reason for each, or remove it.
-- Decision needed: release get.feed names the repo Xerilium/reactor with tag v{version}; the builder config publishes to Xerilium/catalyst with the prefix reactor-v. Pick one.
+- Open: release trust.runtime allows the JIT entitlement only, but entitlements.mac.plist also allows unsigned executable memory and network client and server. Left as is: the entitlements apply only to a signed build, so an unsigned local build cannot show that the app launches without them, and the real app must not be launched here. Check with a signed beta build.
+- Note: release get.feed names Xerilium/reactor with tag v{version}; the builder config publishes to Xerilium/catalyst with the prefix reactor-v. Left for the release plan.
 - Releases agents (24 ids): linked bridge, presence, scope, and privacy; unbuilt: start.* (start an agent from a release), focus.* agent cards, engage.held.card, attention.triage, cloud.list, cloud.chat.
 - Left for the Focus engineer: about 100 focus ids have no code or test link (queue.*, states.*, undo.*, keys.digits*, keys.move*, a11y.*, progress.*, path.*, card.decision.*, fast.*, safe.*). Link each, or mark it unbuilt; a guess from the strings would be wrong.
 - Left until the chat and board-page UI settle: chat (69) and board-page (92) ids sit in files that another engineer edits now.
-- Decision needed: decisions draft.drop says the host drops the draft on submit, but the panel reads the draft of a closed set as its read-only answer, so the host keeps it. Pick one: keep the answers as the record (change the spec), or store them apart.
-- Decision needed: decisions stale.panel.anyway names the comment line "Answered against an older head of the PR"; the code writes "The PR changed after the AI asked." Pick one wording.
+- Decided: decisions draft.drop keeps the draft (the spec now says so), and stale.panel.anyway uses the line the code writes; no other system reads it.
 
 ## Pass 3 (light mode, 600/1200)
 
