@@ -24,11 +24,15 @@ describe('what waits on the owner', () => {
 
 // @req FR:reactor/focus/order.score.tier
 describe('tier', () => {
+  // @req FR:reactor/focus/order.score.tier.0
   it('is 0 for a blocker, a milestone due in 3 days, or one past due', () => {
     expect(tierOf(row(1, 'approval', { detail: { subject: 's', importance: 'blocker' } }), NOW)).toBe(0);
     expect(tierOf(row(1, 'approval', { detail: { subject: 's', milestone: { name: 'm', dueOn: new Date(NOW + 2 * DAY).toISOString() } } }), NOW)).toBe(0);
     expect(tierOf(row(1, 'approval', { detail: { subject: 's', milestone: { name: 'm', dueOn: new Date(NOW - DAY).toISOString() } } }), NOW)).toBe(0);
   });
+  // @req FR:reactor/focus/order.score.tier.1
+  // @req FR:reactor/focus/order.score.tier.2
+  // @req FR:reactor/focus/order.score.tier.3
   it('is 1 for priority or a milestone within 14 days, 2 for stretch or a later milestone, 3 for none', () => {
     expect(tierOf(row(1, 'approval', { detail: { subject: 's', importance: 'priority' } }), NOW)).toBe(1);
     expect(tierOf(row(1, 'approval', { detail: { subject: 's', milestone: { name: 'm', dueOn: new Date(NOW + 10 * DAY).toISOString() } } }), NOW)).toBe(1);
@@ -37,6 +41,7 @@ describe('tier', () => {
     expect(tierOf(row(1, 'approval'), NOW)).toBe(3);
   });
   // @req FR:reactor/focus/order.score.age
+  // @req FR:reactor/focus/order.score.age.floor
   it('drops one tier for each 3 days waited, to 0', () => {
     const at = (d: number) => row(1, 'approval', { detail: { subject: 's', updatedAt: new Date(NOW - d * DAY).toISOString() } });
     expect([0, 3, 6, 9, 30].map((d) => tierOf(at(d), NOW))).toEqual([3, 2, 1, 0, 0]);
@@ -45,6 +50,8 @@ describe('tier', () => {
 
 // @req FR:reactor/focus/order.score.unblock
 describe('unblock value', () => {
+  // @req FR:reactor/focus/order.score.unblock.stack
+  // @req FR:reactor/focus/order.score.unblock.none
   it('is 2 when the action lets an Autopilot PR merge, 1 when a PR is stacked on it, else 0', () => {
     const a = row(1, 'autopilot-approved');
     const b = row(2, 'approval');
@@ -58,10 +65,12 @@ describe('unblock value', () => {
 // @req FR:reactor/focus/order.score.effort
 describe('effort', () => {
   const q = (n: number, rec: boolean) => ({ version: 1, id: 'q', summary: 's', state: 'open', questions: Array.from({ length: n }, (_, i) => ({ id: `q${i}`, header: 'h', question: '?', options: [{ label: 'A', ...(rec ? { recommended: true } : {}) }, { label: 'B' }] })) });
+  // @req FR:reactor/focus/order.score.effort.decision
   it('is the owner minutes, and for a decision the count of questions', () => {
     expect(effortOf(row(1, 'approval', { minutes: 7 }))).toBe(7);
     expect(effortOf(row(1, 'decision', { detail: { subject: 's', question: q(3, false) as never } }))).toBe(3);
   });
+  // @req FR:reactor/focus/order.score.effort.decision
   it('caps a decision with a recommended option at 1', () => {
     expect(effortOf(row(1, 'decision', { detail: { subject: 's', question: q(3, true) as never } }))).toBe(1);
   });
@@ -69,6 +78,9 @@ describe('effort', () => {
 
 // @req FR:reactor/focus/order.why
 describe('the why line', () => {
+  // @req FR:reactor/focus/order.why.parts
+  // @req FR:reactor/focus/order.why.unblock
+  // @req FR:reactor/focus/order.why.minutes
   it('names the release, the unblock, and the minutes in at most 8 words', () => {
     const r = row(1, 'autopilot-approved', { minutes: 1, detail: { subject: 's', importance: 'blocker' } });
     const c = focusQueue([r], { now: NOW })[0]!;
@@ -87,6 +99,7 @@ describe('the why line', () => {
 
 // @req FR:reactor/focus/order.score
 describe('the order', () => {
+  // @req FR:reactor/focus/order.score.values
   it('orders by tier, then unblock, then effort', () => {
     const rs = [
       row(1, 'approval', { minutes: 1 }),
@@ -123,6 +136,8 @@ describe('the order', () => {
     expect(q.map((c) => c.row.number)).toEqual([3, 1]);
   });
   // @req FR:reactor/focus/order.steer.next
+  // @req FR:reactor/focus/batch.box.skip
+  // @req FR:reactor/focus/batch.box.stop
   it('puts a chosen card after the current one', () => {
     const rs = [1, 2, 3].map((i) => row(i, 'approval', { minutes: i }));
     const q = focusQueue(rs, { now: NOW, current: focusKey(rs[0]!), next: focusKey(rs[2]!) });
