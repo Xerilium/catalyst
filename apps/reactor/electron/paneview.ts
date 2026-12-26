@@ -6,7 +6,7 @@ import type { PaneCommand, PaneEvent, PaneNotice, PaneState } from '@xerilium/ca
 import { menuIconPng } from './menuicons';
 import { contextMenuTemplate, paneMenuTemplate, paneShortcut, type PaneMenuCommand } from './panemenu';
 import { allowedExternal } from './policy';
-import { MAX_HOSTS, forwardedKey, PANE_PARTITION, missingNotice, noticeFor, paneNavAllowed, paneRequestAllowed, paneWebPrefs, paneWindowOpen, sameAddress, paneFactor, scaleBounds, serverAddress, serverNavAllowed, serverTarget, serverWindowOpen, signinUrl } from './pane';
+import { MAX_HOSTS, forwardedKey, PANE_PARTITION, missingNotice, noticeFor, paneNavAllowed, requestAllowed, paneWebPrefs, paneWindowOpen, sameAddress, paneFactor, scaleBounds, serverAddress, serverNavAllowed, serverTarget, serverWindowOpen, signinUrl } from './pane';
 
 const ZOOM_STEP = 0.5;
 /** The Server tab's own session, apart from the GitHub pane and the board, kept for the run. */
@@ -25,7 +25,7 @@ function lockSession(extra: ReadonlySet<string>) {
   ses.setPermissionRequestHandler((_wc, _p, done) => done(false));
   ses.setPermissionCheckHandler(() => false);
   ses.on('will-download', (e) => e.preventDefault());
-  ses.webRequest.onBeforeRequest((d, done) => done({ cancel: !paneRequestAllowed(d.url, d.resourceType ?? '', extra) }));
+  ses.webRequest.onBeforeRequest((d, done) => done({ cancel: !requestAllowed(d.url, d.resourceType ?? '', d.webContentsId, extra) }));
   return ses;
 }
 

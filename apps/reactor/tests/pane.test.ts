@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { allowedAgent, allowedExternal, trustedSender } from '../electron/policy';
-import { paneFactor, PANE_PARTITION, missingNotice, noticeFor, scaleBounds, signinUrl, paneNavAllowed, paneRequestAllowed, paneWebPrefs, paneWindowOpen, parsePaneCommand, forwardedKey, sameAddress, sanitizeBounds, validHost } from '../electron/pane';
+import { readRequestAllowed, readViews, requestAllowed, paneFactor, PANE_PARTITION, missingNotice, noticeFor, scaleBounds, signinUrl, paneNavAllowed, paneRequestAllowed, paneWebPrefs, paneWindowOpen, parsePaneCommand, forwardedKey, sameAddress, sanitizeBounds, validHost } from '../electron/pane';
 
 describe('pane policy', () => {
   /**
@@ -267,5 +267,28 @@ describe('server tab bar', () => {
     expect(parsePaneCommand({ type: 'go', url: 5 })).toBeNull();
     expect(parsePaneCommand({ type: 'external' })).toEqual({ type: 'external' });
     expect(parsePaneCommand({ type: 'copy' })).toEqual({ type: 'copy' });
+  });
+});
+
+// @req FR:reactor/chat/tori.web.view
+describe('the request filter of the shared partition', () => {
+  const listed = (u: string) => { try { const x = new URL(u); return x.protocol === 'https:' && x.hostname === 'docs.example.org'; } catch { return false; } };
+  it('lets a read view load a listed host only, and keeps the GitHub-only lock for the pane', () => {
+    readViews.set(7, listed);
+    try {
+      expect(requestAllowed('https://docs.example.org/a', 'mainFrame', 7)).toBe(true);
+      expect(requestAllowed('https://other.example.org/a', 'mainFrame', 7)).toBe(false);
+      expect(requestAllowed('https://github.com/a', 'mainFrame', 7)).toBe(false);
+      expect(requestAllowed('http://docs.example.org/a', 'mainFrame', 7)).toBe(false);
+      expect(requestAllowed('https://cdn.example.net/x.png', 'image', 7)).toBe(true);
+      // The PR pane has another web contents: a listed non-GitHub host is still refused.
+      expect(requestAllowed('https://docs.example.org/a', 'mainFrame', 8)).toBe(false);
+      expect(requestAllowed('https://docs.example.org/a', 'subFrame', undefined)).toBe(false);
+      expect(requestAllowed('https://github.com/a', 'mainFrame', 8)).toBe(true);
+    } finally { readViews.delete(7); }
+  });
+  it('lets a redirect of a read view load only when its host is listed too', () => {
+    expect(readRequestAllowed('https://login.example.org/', 'mainFrame', listed)).toBe(false);
+    expect(readRequestAllowed('https://docs.example.org/b', 'mainFrame', listed)).toBe(true);
   });
 });

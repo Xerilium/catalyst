@@ -47,6 +47,28 @@ export function paneRequestAllowed(url: string, type: string, extra: ReadonlySet
 }
 
 /**
+ * The hidden read view of the agents: each web contents has its own filter. A frame loads only when the owner listed its host; other requests follow the rule of the pane.
+ * The pane itself keeps `paneRequestAllowed` unchanged.
+ * @req FR:reactor/chat/tori.web.view
+ */
+export function readRequestAllowed(url: string, type: string, listed: (url: string) => boolean): boolean {
+  if (type === 'mainFrame' || type === 'subFrame') return listed(url);
+  return paneRequestAllowed(url, type);
+}
+
+/** The filters of the hidden read views, by web contents id. */
+export const readViews = new Map<number, (url: string) => boolean>();
+
+/**
+ * The one request filter of the shared partition: a read view uses its own list, every other web contents keeps the GitHub-only lock.
+ * @req FR:reactor/chat/tori.web.view
+ */
+export function requestAllowed(url: string, type: string, webContentsId: number | undefined, extra: ReadonlySet<string> = NO_HOSTS): boolean {
+  const own = webContentsId === undefined ? undefined : readViews.get(webContentsId);
+  return own ? readRequestAllowed(url, type, own) : paneRequestAllowed(url, type, extra);
+}
+
+/**
  * A GitHub window request loads in the pane; every other is denied.
  * @req FR:reactor/app/pane.secure.popup
  */

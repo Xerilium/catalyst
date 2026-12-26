@@ -5,7 +5,7 @@
  * @req FR:reactor/chat/tori.web.view
  */
 import { WebContentsView } from 'electron';
-import { PANE_PARTITION } from './pane';
+import { PANE_PARTITION, readViews } from './pane';
 import type { WebReadDeps } from '../src/host/webread';
 
 const TIMEOUT_MS = 20_000;
@@ -14,6 +14,9 @@ export function createPageReader(): WebReadDeps['load'] {
   return async (url, allowed, signal) => {
     const view = new WebContentsView({ webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, partition: PANE_PARTITION } });
     const wc = view.webContents;
+    // This view loads the listed hosts; the PR pane keeps the GitHub-only lock. @req FR:reactor/chat/tori.web.view
+    const id = wc.id;
+    readViews.set(id, allowed);
     let stopped = false;
     const guard = (e: { preventDefault(): void }, to: string) => { if (!allowed(to)) { stopped = true; e.preventDefault(); } };
     wc.on('will-navigate', (d) => guard(d, d.url));
@@ -32,6 +35,7 @@ export function createPageReader(): WebReadDeps['load'] {
       const text = String(await wc.executeJavaScript('document.body ? document.body.innerText : ""'));
       return { url: wc.getURL(), text };
     } finally {
+      readViews.delete(id);
       clearTimeout(timer);
       signal?.removeEventListener('abort', abort);
       if (!wc.isDestroyed()) wc.close();
