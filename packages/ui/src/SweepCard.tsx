@@ -7,7 +7,7 @@ import { PrimaryToggle } from './toggles';
 import { RxSlider } from './RxSlider';
 import { StatusIcon } from './statusIcon';
 import { useContext, useEffect, useId, useState, type ReactElement, type ReactNode } from 'react';
-import { Checkbox, Switch, ArrowSync16Regular, ChevronRight16Regular, Beaker16Regular, Button, Edit16Regular, InfoLabel, Input, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Warning16Regular, Bot16Regular, ChevronDown16Regular, Cloud16Regular, Desktop16Regular, DataUsage16Regular, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, MenuItemRadio, MenuDivider, ToggleButton, MenuButton } from './genesis';
+import { Checkbox, Switch, Textarea, ArrowSync16Regular, ChevronRight16Regular, Beaker16Regular, Button, Edit16Regular, InfoLabel, Input, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Warning16Regular, Bot16Regular, ChevronDown16Regular, Cloud16Regular, Desktop16Regular, DataUsage16Regular, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, MenuItemRadio, MenuDivider, ToggleButton, MenuButton } from './genesis';
 import { ErrorFlyout } from './errorReport';
 import { AiToolIcon, aiToolOf } from './aiTool';
 import { runInOf, useCloudReady } from './RunInRow';
@@ -292,6 +292,15 @@ function Options({ host, driver, values, save, testing, onTest }: { host: QueueH
         <span className="rx-grow"><Labeled info={S.sTerseInfo}>{S.sTerse}</Labeled></span>
         <Switch checked={!/^(false|off|no|0)$/i.test((values['queue.agent.terse'] ?? '').trim())} aria-label={S.sTerse} onChange={(_, d) => void save({ 'queue.agent.terse': String(d.checked) }, S.sToastAuto)} />
       </div>
+      {/* Page reading for agents, off unless turned on; the sites field shows only while it is on. @req FR:reactor/sweep-driver/settings.card.web */}
+      <div className="rx-srow">
+        <span className="rx-grow"><Labeled info={S.sWebInfo}>{S.sWeb}</Labeled></span>
+        <Switch checked={/^(true|on|yes|1)$/i.test((values['queue.agent.web'] ?? '').trim())} aria-label={S.sWeb} onChange={(_, d) => void save({ 'queue.agent.web': String(d.checked) }, S.sToastAuto)} />
+      </div>
+      {/^(true|on|yes|1)$/i.test((values['queue.agent.web'] ?? '').trim()) && <div className="rx-srow">
+        <span className="rx-grow"><Labeled info={S.sWebSitesInfo}>{S.sWebSites}</Labeled></span>
+        <WebSites value={values['queue.agent.webSites'] ?? ''} onSave={(v) => void save({ 'queue.agent.webSites': v }, S.sToastAuto)} />
+      </div>}
       {/* One pass of cleanup on a click. @req FR:reactor/sweep-driver/settings.card.cleanup */}
       {host.cleanWorktrees && <div className="rx-srow">
         <span className="rx-grow"><Labeled info={S.sCleanInfo}>{S.sCleanLabel}</Labeled>{cleaned && <span className="rx-m" role="status"> {cleaned}</span>}</span>
@@ -313,6 +322,13 @@ const autoMin = (values: Values) => wholeIn(values['queue.agent.autoMin'] ?? '',
 
 /** A full path: absolute, or from the home folder. The host ignores any other. */
 export const fullPath = (p: string): boolean => /^(\/|~(\/|$)|[A-Za-z]:[\\/])/.test(p);
+
+/** The sites agents may read: one host per line or comma; it saves on leaving the field. */
+function WebSites({ value, onSave }: { value: string; onSave: (v: string) => void }) {
+  const [text, setText] = useState(value);
+  useEffect(() => { setText(value); }, [value]);
+  return <Textarea size="small" className="rx-path" rows={3} aria-label={S.sWebSites} placeholder="github.com" value={text} onChange={(_, d) => setText(d.value)} onBlur={() => { const v = text.trim(); if (v !== value.trim()) onSave(v); }} />;
+}
 
 /**
  * The cloud folder field: it saves on leaving, accepts a full path or none, and flags any other.

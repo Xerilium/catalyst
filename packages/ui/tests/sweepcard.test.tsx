@@ -155,6 +155,25 @@ describe('the AI platform row of the Sweep card', () => {
     await user.click(sw);
     await waitFor(() => expect(r.puts).toContainEqual({ 'queue.autoResolve': 'false' }));
   });
+  /** @req FR:reactor/sweep-driver/settings.card.web */
+  it('offers Let agents read sites, off when unset, and shows the sites field only while it is on', async () => {
+    const user = userEvent.setup();
+    const puts: Record<string, string>[] = [];
+    const vals: Record<string, string> = { 'queue.owners': 'acme' };
+    const r = rig({ preflight: vi.fn(async () => ({ ok: true, checks: [] })), policy: vi.fn(async (next?: Record<string, string>) => { if (next) { puts.push(next); Object.assign(vals, next); } return { file: '/x', values: { ...vals }, repos: [] }; }) });
+    const card = await show(r.h, driver(r.h as never, VIEW));
+    await options(user);
+    const sw = within(card).getByRole('switch', { name: 'Let agents read sites' });
+    expect(sw).not.toBeChecked();
+    expect(within(card).queryByRole('textbox', { name: 'Sites agents may read' })).toBeNull();
+    await user.click(sw);
+    await waitFor(() => expect(puts).toContainEqual({ 'queue.agent.web': 'true' }));
+    await waitFor(() => expect(within(card).getByRole('switch', { name: 'Let agents read sites' })).toBeChecked());
+    const box = await within(card).findByRole('textbox', { name: 'Sites agents may read' });
+    await user.type(box, 'github.com');
+    await user.tab();
+    await waitFor(() => expect(puts).toContainEqual({ 'queue.agent.webSites': 'github.com' }));
+  });
   /** @req FR:reactor/sweep-driver/settings.card.worktreedays */
   it('shows the cleanup age as a slider in Limits, 7 days by default', async () => {
     const user = userEvent.setup();
