@@ -243,3 +243,16 @@ describe("avatars", () => {
     for (const k of ["reactor", "catalyst", "claude", "agent"]) expect(css).toMatch(new RegExp("\\.rx-av\\[data-agent=.\\b" + k + "\\b.[^{]*\\{[^}]*linear-gradient"));
   });
 });
+
+// @req FR:reactor/chat/ask.card
+describe("one question card", () => {
+  it("builds the questions of the chat and of Focus on the shared QuestionCard, with no radios or options of their own", () => {
+    for (const f of ["askCard.tsx", "focus/DecisionCard.tsx"]) {
+      const src = readFileSync(join(SRC, f), "utf8");
+      expect(src, f).toContain("QuestionCard");
+      expect(src, f).not.toMatch(/<(RadioGroup|Radio|Checkbox|OptionList)\b|type='(radio|checkbox)'/);
+    }
+    const own = files(/\.tsx$/).filter((f) => f !== "questionCard.tsx" && /rx-qh|rx-qprogress/.test(read(f)));
+    expect(own).toEqual([]);
+  });
+});

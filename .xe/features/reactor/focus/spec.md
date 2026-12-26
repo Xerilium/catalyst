@@ -223,6 +223,7 @@ Project Maintainer needs a short AI review on a card with no question, so that a
 - **FR:card.decision** (P1): The card of a decision MUST read as the decision: the heading is the question itself (never `Answer the question`), the text under it is the context that explains the question and its options, and a decision may hold any number of questions
   - **FR:card.decision.answers** (P1): Each option of a question MUST be a radio, or a checkbox when many apply, and one confirm button MUST send the answer; a question with no options, or with free text allowed, MUST show a text box whose reply goes to the agent; a decision with several questions MUST send all its answers together with one button
   - **FR:card.decision.details** (P2): The size, checks, review state, and last activity MUST sit in a collapsed `Details` section after the answers; `Open the PR` and `Skip` stay as secondary buttons
+  - **FR:card.decision.shared** (P1): Card MUST show its questions through the shared question card of the chat, `FR:reactor/chat/ask.card`, one at a time
 
 ### FR:card: Decide each PR on one card
 

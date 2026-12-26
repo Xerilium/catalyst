@@ -559,7 +559,7 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
             {other?.held && <SysRow text={t('chatAgentHeld', { role: roleLabel(other.role, view!.title) })} icon="lock" {...(view.canDesktop ? { action: { label: S.chatDesktop, run: () => { host.desktop(view.chatId).catch(() => undefined); } } } : {})} />}
             {spawnedRows(view, (id, repo) => setStack((st) => [...st, { target: { kind: 'chat', chatId: id, title: repoName(repo) }, title: repoName(repo) }]))}
             {/* A question of the agent waits for the owner. @req FR:reactor/chat/ask.question */}
-            {view.ask && <AskCard key={view.ask.id} ask={view.ask} who={agentName} send={(r) => { void host.answer?.(view.chatId, view.ask!.id, r); }} />}
+            {view.ask && <AskCard key={view.ask.id} ask={view.ask} who={agentName} from={agent} send={(r) => { void host.answer?.(view.chatId, view.ask!.id, r); }} />}
             {/* @req FR:reactor/chat/think */}
             {turn && !streaming && !view.ask && (
               <>

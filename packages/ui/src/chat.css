@@ -390,3 +390,22 @@ html[data-tori-docked] .rx-main > .rx-work { margin-inline-start: min(440px, 92v
 .rx-toricx .rx-chips { margin: 0; justify-content: flex-start; }
 .rx-cxchip { display: inline-flex; align-items: center; align-self: flex-start; gap: 4px; padding-inline-start: 10px; border-radius: 999px; background: var(--gen-color-surface-2); border: 1px solid var(--rx-hair); font-size: 12px; line-height: 20px; color: var(--gen-color-text-secondary); }
 .rx-thinkhead { position: relative; margin-inline-start: 32px; margin-block-start: 12px; }
+/* The shared question card. @req FR:reactor/chat/ask.card */
+.rx-askhead { display: flex; align-items: center; gap: 8px; }
+.rx-qc { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.rx-qprogress { margin: 0; font-size: 12px; line-height: 16px; color: var(--gen-color-text-secondary); }
+.rx-qh { margin: 0; font-size: 15px; line-height: 22px; font-weight: 600; overflow-wrap: anywhere; }
+.rx-qctx { font-size: 13px; line-height: 20px; color: var(--gen-color-text-secondary); overflow-wrap: anywhere; }
+.rx-qc .rx-askchip { align-self: flex-start; }
+.rx-qopts { display: flex; flex-direction: column; gap: 2px; }
+.rx-qlabel { display: flex; flex-direction: column; min-width: 0; }
+.rx-qname { line-height: 20px; }
+.rx-qdesc { font-size: 12px; line-height: 16px; color: var(--gen-color-text-secondary); }
+.rx-qelse { width: 100%; }
+.rx-qact, .rx-qopen { display: flex; flex-wrap: wrap; gap: 8px; }
+.rx-qmissing { margin: 0; font-size: 12px; line-height: 16px; color: var(--gen-color-text-secondary); }
+.rx-qsums { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.rx-qsum { display: flex; gap: 8px; width: 100%; padding: 2px 0; border: 0; background: none; color: inherit; font: inherit; font-size: 12px; line-height: 16px; text-align: start; cursor: pointer; }
+.rx-qsumq { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--gen-color-text-secondary); }
+.rx-qsuma { flex: none; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.rx-qsum:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: 1px; }

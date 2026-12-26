@@ -1045,26 +1045,44 @@ describe('a question of the agent', () => {
     { question: 'Which checks?', multiSelect: true, options: [{ label: 'Lint' }, { label: 'Types' }] },
   ] };
   const answer = vi.fn(async () => undefined);
-  it('shows the questions as a card in the thread and sends the real answers on Submit', async () => {
+  // @req FR:reactor/chat/ask.card
+  it('shows one question at a time with progress, folds an answered one to a summary, and sends the real answers', async () => {
     const user = userEvent.setup();
     const r = rig(base({ state: 'turn', ask }), undefined, undefined, { answer });
     const card = await screen.findByRole('group', { name: /question/i });
-    expect(within(card).getByText('Escalate which thread?')).toBeInTheDocument();
+    expect(within(card).getByText('Question 1 of 2')).toBeInTheDocument();
+    expect(within(card).getByRole('heading', { name: 'Escalate which thread?' })).toBeInTheDocument();
+    expect(within(card).queryByText('Which checks?')).toBeNull();
     expect(within(card).getByText('The lint one')).toBeInTheDocument();
+    const next = within(card).getByRole('button', { name: 'Next' });
+    expect(next).toBeDisabled();
+    await user.click(within(card).getByRole('radio', { name: /Thread 2/ }));
+    await user.click(next);
+    expect(within(card).getByText('Question 2 of 2')).toBeInTheDocument();
+    expect(within(card).getByRole('button', { name: /Escalate which thread\?.*Thread 2/ })).toBeInTheDocument();
     const submit = within(card).getByRole('button', { name: 'Send answers' });
     expect(submit).toBeDisabled();
-    await user.click(within(card).getByRole('radio', { name: /Thread 2/ }));
+    expect(within(card).getByRole('status')).toHaveTextContent('Still to answer: 2');
     await user.click(within(card).getByRole('checkbox', { name: 'Lint' }));
     await user.click(within(card).getByRole('checkbox', { name: 'Types' }));
+    expect(submit).toBeEnabled();
     await user.click(submit);
     expect(answer).toHaveBeenCalledWith('c1', 'q1', { answers: { 'Escalate which thread?': 'Thread 2', 'Which checks?': 'Lint, Types' } });
     expect(r.host.answer).toBe(answer);
   });
-  it('takes a free-text answer in place of an option', async () => {
+  it('names the agent with its avatar in the header', async () => {
+    rig(base({ state: 'turn', ask }), undefined, undefined, { answer });
+    const card = await screen.findByRole('group', { name: /question/i });
+    expect(card.querySelector('.rx-askhead [data-testid=sender-icon]')).not.toBeNull();
+    expect(card.querySelector('.rx-askhead .rx-agentname')).not.toBeNull();
+  });
+  it('takes a free-text answer through a collapsed Something else option', async () => {
     const user = userEvent.setup();
     answer.mockClear();
     rig(base({ state: 'turn', ask: { id: 'q2', questions: [ask.questions[0]!] } }), undefined, undefined, { answer });
     const card = await screen.findByRole('group', { name: /question/i });
+    expect(within(card).queryByRole('textbox')).toBeNull();
+    await user.click(within(card).getByRole('radio', { name: 'Something else' }));
     await user.type(within(card).getByRole('textbox', { name: /Something else/ }), 'Neither, ask me later');
     await user.click(within(card).getByRole('button', { name: 'Send answers' }));
     expect(answer).toHaveBeenCalledWith('c1', 'q2', { answers: { 'Escalate which thread?': 'Neither, ask me later' } });
@@ -1378,11 +1396,12 @@ describe('copy message', () => {
 
 // @req FR:reactor/chat/a11y.ask
 describe('the ask card for a screen reader', () => {
-  it('is announced once in the status region, and each free-text box names its question', async () => {
+  it('is announced once in the status region, and its free-text box names its question', async () => {
+    const user = userEvent.setup();
     rig(base({ state: 'turn', ask: { id: 'q7', questions: [{ question: 'Which thread?', options: [{ label: 'A' }] }, { question: 'Which check?', options: [{ label: 'B' }] }] } } as never));
     const card = await screen.findByRole('group', { name: /question/i });
+    await user.click(within(card).getByRole('radio', { name: 'Something else' }));
     expect(within(card).getByRole('textbox', { name: 'Something else: Which thread?' })).toBeInTheDocument();
-    expect(within(card).getByRole('textbox', { name: 'Something else: Which check?' })).toBeInTheDocument();
     const region = document.querySelector('.rx-chatsr') as HTMLElement;
     await waitFor(() => expect(region).toHaveTextContent('Catalyst has a question for you'));
   });

@@ -52,11 +52,15 @@ describe('the Focus card of a decision', () => {
       { question: 'Which label?', context: 'It may carry one.', options: [{ label: 'Bug', action: 'reply' }, { label: 'Chore', action: 'reply' }], allowText: false },
     ] } })]);
     const card = screen.getByTestId('focus-card');
-    expect(within(card).getAllByRole('heading', { level: 3 })).toHaveLength(3);
+    // The shared question card shows one question at a time, with progress.
+    expect(within(card).getAllByRole('heading', { level: 3 })).toHaveLength(1);
+    expect(within(card).getByText('Question 1 of 3')).toBeInTheDocument();
+    await user.click(within(card).getByRole('radio', { name: 'Main' }));
+    await user.click(within(card).getByRole('button', { name: 'Next' }));
+    await user.click(within(card).getByRole('radio', { name: 'Keep' }));
+    await user.click(within(card).getByRole('button', { name: 'Next' }));
     const send = within(card).getByRole('button', { name: /^Send answers/ });
     expect(send).toBeDisabled();
-    await user.click(within(card).getByRole('radio', { name: 'Main' }));
-    await user.click(within(card).getByRole('radio', { name: 'Keep' }));
     await user.click(within(card).getByRole('radio', { name: 'Chore' }));
     expect(send).toBeEnabled();
     await user.click(send);
