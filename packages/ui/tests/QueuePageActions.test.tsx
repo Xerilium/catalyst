@@ -59,6 +59,25 @@ describe('actions', () => {
     release();
   });
   /**
+   * A run that never shows in the queue ends as Not started with Retry, never as done.
+   * @req FR:reactor/board-page/act.progress
+   */
+  it('ends a request that never shows in the queue as Not started with Retry, never as done', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const user = userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) });
+      const setAction = vi.fn(async () => undefined);
+      await show(withActions(saved(), { setAction } as never));
+      await choose(user, 1, 'Review');
+      await screen.findByText(/^Review requested on .* · starting$|^Asked/);
+      await act(async () => { await vi.advanceTimersByTimeAsync(10500); });
+      expect(await screen.findByText(/^Review not started on /)).toBeInTheDocument();
+      expect(screen.queryByText(/Review done on/)).toBeNull();
+      await user.click(screen.getByRole('button', { name: 'Retry' }));
+      expect(setAction).toHaveBeenCalledTimes(2);
+    } finally { vi.useRealTimers(); }
+  });
+  /**
    * Four groups split by dividers; Release is the one nested item and opens on click and Right arrow. Done is gone on purpose: Refresh does what it did (a deliberate parity change).
    * @req FR:reactor/board-page/act.select.groups
    */
@@ -508,6 +527,8 @@ describe('actions', () => {
     await user.click(within(dlg).getByRole('button', { name: 'Assign' }));
     await waitFor(() => expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ detail: 'Reactor stops working on this PR. Ada Lovelace acts next.' })));
     await waitFor(() => expect(setAction).toHaveBeenCalledWith('acme/app#1', { kind: 'hand-off', assignee: 'ada' }));
+    // The same progress notice as any requested action. @req FR:reactor/board-page/act.progress
+    expect(await screen.findByText(/^Assign requested on .* · starting$/)).toBeInTheDocument();
   });
   /** @req FR:reactor/board-page/open.rows.turn */
   it('tags a PR whose next action is another person\'s, and a bot PR Reactor adopted', async () => {

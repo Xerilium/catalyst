@@ -15,4 +15,8 @@ describe('the progress notice of a requested action', () => {
     expect(progressText('Sweep', pr, { state: 'running' })).toBe('Sweep running on FH API #36');
     expect(progressText('Sweep', pr, 'done')).toBe('Sweep done on FH API #36');
   });
+  it('says Not started, with the reason of the host, when the run never showed', () => {
+    expect(progressText('Sweep', pr, { state: 'not-started' })).toBe('Sweep not started on FH API #36');
+    expect(progressText('Sweep', pr, { state: 'not-started', reason: 'Sign in to GitHub' })).toBe('Sweep not started on FH API #36 · Sign in to GitHub');
+  });
 });
