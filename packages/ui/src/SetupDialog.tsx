@@ -32,6 +32,7 @@ const stateText = (s: SetupItem['state']): string => t(`setupState_${s.replace('
 export function firstLine(i: SetupItem): string {
   const name = nameOf(i.id);
   if (i.state === 'ready') return i.via ? t('setupViaToken', { source: i.via }) : i.version ?? '';
+  // @req FR:reactor/setup/offline.cannot
   if (i.state === 'blocked') return i.hold === 'offline' ? S.setupOffline : t('setupFinishFirst', { name: nameOf(i.hold as SetupId) });
   if (i.session?.failed) return i.session.failed.startsWith('Finish the installer') ? S.setupFailXcode : i.session.kind === 'signin' ? S.setupFailSignin : S.setupFailInstall;
   if (i.id === 'catalyst') return i.repos?.length ? t('setupCatalystRepos', { repos: i.repos.join(', ') }) : '';
@@ -52,6 +53,7 @@ function CopyIcon({ text }: { text: string }) {
 const STEP1: SetupId[] = ['git', 'node', 'gh', 'claude'];
 const STEP2: SetupId[] = ['github-auth', 'claude-auth'];
 /** The tools the app cannot run without. @req FR:reactor/setup/wizard.gate */
+// @req FR:reactor/setup/wizard.gate.optional
 const REQUIRED: SetupId[] = ['git', 'node', 'gh'];
 /** True while a required tool is not ready. */
 export const requiredMissing = (v: SetupView | undefined): boolean => !!v && REQUIRED.some((id) => v.items.find((i) => i.id === id)?.state !== 'ready');
@@ -86,8 +88,11 @@ function ToolRow({ host, item, active, err, onChange, focusHero }: { host: Queue
   const install = item.install;
   const hasCmd = item.actual === 'missing' && !!install && install.command !== '' && !install.channelMissing;
   const name = nameOf(id);
+  // @req FR:reactor/setup/walk.why
   const why = S[`setupLine_${key(id)}` as 'setupLine_git'];
+  // @req FR:reactor/setup/skip.consequence
   const line = item.restart && !sess ? S.setupRestartLine : ready || (held && item.hold !== 'offline') || failed ? firstLine(item) : skipped ? `${S.setupSkippedWord}. ${why}` : active && item.actual === 'needs-signin' && item.expired ? S.setupExpired : why;
+  // @req FR:reactor/setup/walk.dialog.states
   const stateText = running ? (sess!.kind === 'install' ? S.setupRunInstall : S.setupRunSignin) : failed ? '' : skipped ? '' : stateOf(item.state);
   return (
     <ChecklistRow data-state={item.state} data-id={id} active={active}
@@ -99,12 +104,15 @@ function ToolRow({ host, item, active, err, onChange, focusHero }: { host: Queue
             <div className="rx-code">
               <pre>{install!.command}</pre>
               <span className="rx-m rx-code-src">{install!.source}</span>
+              {/* @req FR:reactor/setup/install.confirm.copy */}
               <CopyIcon text={install!.command} />
             </div>
           )}
+          {/* @req FR:reactor/setup/signin.start.helper */}
           {running && sess!.terminal === 'panel' && <><TermView io={io} label={S.setupTerminal} onLeave={focusHero} /><p className="rx-setup-how rx-m">{sess!.kind === 'install' ? S.setupHelperInstall : id === 'github-auth' ? S.setupHelperGh : S.setupHelperClaude}</p></>}
           {running && sess!.terminal === 'app' && <p className="rx-setup-how">{S.setupAppOpened}</p>}
           {running && sess!.terminal === 'none' && <><p className="rx-setup-how rx-m">{S.setupRunYourself}</p><div className="rx-code"><pre>{sess!.command}</pre><CopyIcon text={sess!.command} /></div></>}
+          {/* @req FR:reactor/setup/install.verify.fail */}
           {failed && <Disclosure label={S.setupDetails}><div className="rx-code"><pre>{sess!.command}</pre></div></Disclosure>}
           {install?.channelMissing === 'winget' && <p className="rx-m rx-sconseq">{t('setupWingetNote', { name })}</p>}
           {err && <p className="rx-setup-fail" role="alert">{err}</p>}
@@ -236,12 +244,14 @@ export function SetupDialog({ host, onSettings }: { host: QueueHost; /** Opens t
   const pick = (o: SetupOptionId, c: 'chosen' | 'skipped') => { host.setupOption?.(o, c).then(apply, () => undefined); };
   const lack = item('catalyst').repos?.length ?? 0;
   const lines: Partial<Record<SetupOptionId, string>> = { catalyst: lack === 1 ? S.setupCatalystLackOne : t('setupCatalystLack', { n: lack }) };
+  // @req FR:reactor/setup/wizard.repos.set
   const setUp = (o: SetupOptionId) => { pick(o, 'chosen'); if (onSettings) { close(); onSettings(); } };
   const optRow = (o: SetupOptionId) => <OptionRow key={o} id={o} choice={view.options?.[o]} line={lines[o]} onSet={() => setUp(o)} />;
   const mainOpts: SetupOptionId[] = ['collections', ...(lack ? ['catalyst' as const] : [])];
   const moreOpts: SetupOptionId[] = [...(lack ? ['autopilot' as const, 'commands' as const] : []), 'cloud'];
   /** The main button: the next action of the first item left, else Continue or Done. */
   const hero = ((): Hero | undefined => {
+    // @req FR:reactor/setup/wizard.repos.done
     if (step === 3) return { label: S.setupDone, run: close };
     if (running) return { label: S.setupCancel, quiet: true, run: () => run(host.setupStop?.(running.id)?.then(() => host.setup!())) };
     const failedItem = rows.find((i) => i.session?.failed);
@@ -252,6 +262,7 @@ export function SetupDialog({ host, onSettings }: { host: QueueHost; /** Opens t
     const inst = next.install;
     if (next.restart && host.setupRestart) return { label: S.setupRestart, run: () => void host.setupRestart!() };
     if (next.actual === 'missing' && inst && (inst.channelMissing || inst.channel === 'vendor') && inst.page) return { label: t('setupOpenPage', { name }), icon: true, run: () => host.open(inst.page!, { external: true }) };
+    // @req FR:reactor/setup/install.confirm.one
     if (next.actual === 'missing' && inst && inst.command !== '') return { label: t('setupInstallName', { name }), run: () => run(host.setupInstall?.(next.id)) };
     if (next.actual === 'needs-signin') return { label: next.id === 'github-auth' ? S.setupSignInGithub : S.setupSignInClaude, run: () => run(host.setupSignin?.(next.id)) };
     return undefined;
@@ -284,6 +295,7 @@ export function SetupDialog({ host, onSettings }: { host: QueueHost; /** Opens t
   );
   const footEl = (
     <div className="rx-setup-foot" ref={foot}>
+      {/* @req FR:reactor/setup/wizard.gate.noskip */}
       {!gated && step > 1 && <Button appearance="subtle" onClick={() => go(step - 1)}>{S.setupBack}</Button>}
       <span className="rx-grow" />
       {(view.offline || manual) && <Button appearance="subtle" onClick={() => { host.setupRecheck?.().then(apply, () => undefined); }}>{S.setupCheck}</Button>}
@@ -345,6 +357,7 @@ export function SetupCard({ host }: { host: QueueHost }) {
           <Button size="small" icon={<ArrowSync16Regular />} disabled={busy} onClick={recheck}>{S.setupCheck}</Button>
         </div>
         <ol className="rx-cl">{view?.items.map((i) => (
+          // @req FR:reactor/setup/repair.fix
           <ChecklistRow key={i.id} data-id={i.id} mark={<StepIcon state={i.state === 'ready' ? 'done' : 'todo'} />} name={nameOf(i.id)} state={stateText(i.state)}
             trailing={i.state !== 'ready' && i.state !== 'skipped' ? <Button size="small" appearance="transparent" className="rx-rowlink" onClick={() => { void host.setupStep?.(i.id); openSetup(); }}>{S.setupCardFix}</Button> : undefined} />
         ))}</ol>
