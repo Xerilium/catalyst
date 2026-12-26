@@ -6,6 +6,7 @@
 import type { RowDetail } from './schema';
 
 /** A word or a state that says nothing: it never stands alone as a title, a question, a cause, or a button. */
+// @req FR:reactor/decisions/quality.invariant
 export const BARE_WORDS = /^(escalate|escalated|escalation|ok|okay|nothing changed|decision|decide|attention|yes|no|n\/a|none|blocked|waiting|unknown|skip|approve|wait|publish|changes)\.?$/i;
 
 /** True for empty text and for a bare word. */

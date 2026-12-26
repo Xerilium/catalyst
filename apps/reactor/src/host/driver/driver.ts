@@ -1512,15 +1512,18 @@ export function createDriver(d: DriverDeps): Driver {
     retryNotice(id) { const k = details.get(id)?.key; if (!k) return false; api.clearWait(k); return true; },
     questionView: (id) => d.decisions?.byId?.(id)?.set,
     questionDraft: (id, answers) => d.decisions?.draft?.(id, answers) ?? false,
+    // @req NFR:reactor/decisions/safe
     async questionAnswer(id, answers, opts) {
       const f = d.decisions?.byId?.(id);
       if (!f) return { status: 404, message: 'This question is gone.' };
       // A second submit finds the first comment and posts none. @req FR:reactor/decisions/submit.comment.once
       if (f.set.state === 'answered') return { status: 200, posted: false, ...(f.set.commentUrl ? { commentUrl: f.set.commentUrl } : {}) };
       if (f.set.state && f.set.state !== 'open') return { status: 409, message: 'This question is closed.' };
+      // @req FR:reactor/decisions/submit.validate
       const bad = answerProblem(f.set, answers);
       if (bad) return { status: 400, message: bad };
       if (!d.postComment) return { status: 503, message: 'Reactor cannot post to GitHub now.' };
+      // @req FR:reactor/decisions/submit.comment.fail
       try { await d.postComment(f.key, answerComment(REACTOR_PREFIX, f.set, answers, !!opts?.stale)); }
       catch (e) { return { status: 502, message: `Reactor could not post the answer: ${e instanceof Error ? e.message.split('\n')[0] : String(e)}` }; }
       const [repo = '', n = ''] = f.key.split('#');
@@ -1533,6 +1536,7 @@ export function createDriver(d: DriverDeps): Driver {
       record({ key: f.key, kind: 'action', action: 'answer', what: `Answered the question of the AI: ${f.set.questions.map((q) => q.header).join(', ')}`, outcome: 'done', cause: [...new Set(answers.flatMap((a) => a.options))].join(', ') || 'A written answer' });
       emit();
       api.poke();
+      // @req FR:reactor/decisions/submit.output
       return { status: 200, posted: true, commentUrl: url };
     },
     questionDismiss(id) {

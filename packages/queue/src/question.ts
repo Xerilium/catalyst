@@ -5,8 +5,11 @@
  * @req FR:reactor/decisions/legacy
  */
 
+// @req FR:reactor/decisions/$option
 export interface QuestionOption { label: string; description?: string; recommended?: boolean; consequence?: string; /** Why the AI recommends it; set on the recommended option only. */ why?: string }
+// @req FR:reactor/decisions/$question
 export interface Question { /** The PR the question is about, when known. @req FR:reactor/decisions/format.driver */ pr?: number; /** The reader was not sure of the text: the original shows, and no option is preselected. @req FR:reactor/decisions/legacy.confidence */ unsure?: boolean; id: string; header: string; question: string; context?: string; options: QuestionOption[]; multiSelect?: boolean; allowOther?: boolean; links?: { label: string; url: string }[] }
+// @req FR:reactor/decisions/$answer
 export interface Answer { question: string; options: string[]; other?: string; note?: string }
 export type QuestionState = 'open' | 'answered' | 'stale' | 'dismissed' | 'replaced';
 /** The question of one run, with what Host adds. @req FR:reactor/decisions/$question-set */
@@ -17,6 +20,7 @@ export interface QuestionSet { /** The blockers, one short plain line each, apar
 export const LIMITS = { header: 24, question: 300, context: 6000, label: 60, text: 4000, optionsMin: 2, optionsMax: 6 } as const;
 
 /** Cuts text at a word, with no ellipsis. */
+// @req FR:reactor/decisions/format.parse.cut
 export const cutWord = (s: string, n: number): string => {
   const t = s.trim();
   if (t.length <= n) return t;
@@ -47,6 +51,11 @@ export function questionText(report: string | undefined): { summary: string; res
 }
 
 /** Reads the block into questions; a bad block gives a reason. @req FR:reactor/decisions/format.parse */
+// @req FR:reactor/decisions/format.input
+// @req FR:reactor/decisions/format.input.question
+// @req FR:reactor/decisions/format.input.options
+// @req FR:reactor/decisions/format.input.flags
+// @req FR:reactor/decisions/format.input.links
 export function parseBlock(report: string | undefined): { questions: Question[] } | { bad: string } | undefined {
   const m = FENCE.exec(report ?? '');
   if (!m) return undefined;
@@ -89,6 +98,7 @@ export function parseBlock(report: string | undefined): { questions: Question[] 
   return questions.length ? { questions } : { bad: 'The block holds no usable question.' };
 }
 
+// @req FR:reactor/decisions/legacy.options.recommend
 const RECO = /(?:[;,]\s*|\s+)?\b(?:I\s+recommend|I\s+suggest|my\s+recommendation\s+is|recommend)\s+(?:option\s+)?\(?([A-F]|\d)\)?(?:\s+(?:because|since)\s+([^.?!]*))?[.?!]?/i;
 const GENERIC = /\s*\b(?:Which\s+(?:one|option|do\s+you[^?]*|should\s+[^?]*)|What\s+should\s+(?:I|we)\s+do|Your\s+call|Please\s+(?:choose|pick|decide))\s*[?.]?\s*$/i;
 const LETTER = /(?<![A-Za-z0-9])(?:\(([A-F])\)|([A-F])\)|Option\s+([A-F])\s*[:.)-])\s*(?=\S)/g;

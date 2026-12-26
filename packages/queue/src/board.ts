@@ -202,6 +202,7 @@ export function boardGroupOf(pr: QueueFacts, ctx: RuleCtx, s: SavedFor): GroupId
   // A decision is a specific question of the agent, or a fix that Reactor raised; an escalation with no question goes back to be reviewed. @req FR:reactor/decisions/quality.thin
   const escalated = r?.verdict === 'escalate' || r?.state === 'escalated';
   if (forced === 'decision') return 'decision';
+  // @req FR:reactor/decisions/quality.sweep
   if (escalated && !r?.answered) return cardOf({ question: r?.question, ask: r?.ask, proposal: r?.proposal, problem: r?.problem, context: r?.context }) ? 'decision' : 'unreviewed';
   const st = stateOf(pr, ctx);
   const asks = st.source === 'rule' && st.owner === 'me' && !st.noAsk && !pr.checks.some((c) => c.state === 'action');

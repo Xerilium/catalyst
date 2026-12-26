@@ -13,6 +13,7 @@ const asked = { ...(bare as object), ask: 'Should the retry loop stop after five
 
 // @req FR:reactor/decisions/quality.thin
 describe('an escalation with no question', () => {
+  // @req FR:reactor/decisions/quality.sweep
   it('is never a decision, with or without facts: it goes back to be reviewed', () => {
     for (const extra of [{}, { threads: [thread, thread] }, { checks: [{ name: 'ci', state: 'fail' }] }]) {
       const p = pr({ author: 'owner', ...extra } as never);
@@ -21,6 +22,7 @@ describe('an escalation with no question', () => {
       expect(row.detail?.decision).toBeUndefined();
     }
   });
+  // @req FR:reactor/decisions/quality.sweep
   it('with 73 open threads is sweep work, never a question', () => {
     const p = pr({ author: 'owner', threads: Array.from({ length: 73 }, () => thread) } as never);
     expect(buildQueue([p], reportFor(p)).rows[0]!.group).not.toBe('decision');
@@ -29,6 +31,7 @@ describe('an escalation with no question', () => {
 
 // @req FR:reactor/decisions/quality.card
 describe('the decision card', () => {
+  // @req FR:reactor/decisions/quality.card.shape
   it('exists for a specific question of the agent, with its context and a text box', () => {
     const p = pr({ author: 'owner' } as never);
     const row = buildQueue([p], reportFor(p, asked)).rows[0]!;
@@ -43,6 +46,7 @@ describe('the decision card', () => {
     expect(cardOf({ ask: 'What should happen with Add export?' } as never)).toBeUndefined();
     expect(isQuestion('What should happen with the PR?')).toBe(false);
   });
+  // @req FR:reactor/decisions/quality.card.shape
   it('carries every question of a set, with no cap, and maps the options to actions', () => {
     const qs = Array.from({ length: 6 }, (_, i) => ({ id: `q${i}`, header: 'Q', question: `Should step number ${i} run first?`, context: 'It matters for the order.', options: [{ label: 'Run it first' }, { label: 'Run it last' }], allowOther: i % 2 === 0 }));
     const c = cardOf({ question: { version: 1, id: 's', summary: 'x', questions: qs, action: 'assist' } } as never)!;
@@ -66,6 +70,7 @@ describe('the decision card', () => {
 
 // @req FR:reactor/decisions/quality.invariant
 describe('no bare word on the board', () => {
+  // @req FR:reactor/decisions/quality.invariant
   it('shows no row title, reason, or card line that is a bare word', () => {
     const input = JSON.parse(readFileSync(join(__dirname, 'fixtures', 'boards', 'mixed.facts.json'), 'utf8'));
     const rows = [

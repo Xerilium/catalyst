@@ -104,6 +104,8 @@ export interface Decision {
 export const withSet = <T extends { key: string; kind: string; problem: string; ask: string; proposal?: string; tag?: string; set?: QuestionSet }>(d: T): T => {
   if (d.set) return d;
   if (d.kind === 'ai-question') { const s = questionFromProse(d.key, d.problem || d.ask); return s ? { ...d, set: s } : d; }
+  // @req FR:reactor/decisions/structured.actions.assist
+  // @req FR:reactor/decisions/structured.actions.settings
   const action = d.kind === 'credential' ? 'settings' : 'assist';
   return { ...d, set: actionSet(d.key, { action, ask: d.ask, ...(d.problem ? { context: d.problem } : {}), doLabel: d.tag || d.ask, doConsequence: d.proposal || d.ask }) };
 };

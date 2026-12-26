@@ -61,6 +61,13 @@ Each pass: what was fixed, what was skipped, and items that need a product decis
 - Unbuilt (no code found): queue-feed perf.* (9 ids), github-connection read.marker, sweep-driver doctor.slot test, run.worktree.prune test, monitor.volume test.
 - Re-measure of board reads: waits for a restart of the app onto fb51290c; /tmp/reactor-watch.log shows only the 02:07 launch.
 
+## Host pass 8 (coverage series)
+
+- Done: gap 804 to about 570 (focus, sweep-driver, decisions in progress). Each id was read in code and test; heuristic matches were not used.
+- Unbuilt, verified by reading: decisions panel.content.ask (age and run), panel.discuss.cloud, use.next and many.next (Next decision), stale.detect, stale.detect.read, stale.closed, stale.panel.again, format.parse.bad (the History note), draft.private (30-day drop), many.one (Replaced state and History entry), submit.history.answer (comment link); sweep-driver settings.card.pause (sPauseTip is not shown); focus states.offline, states.empty.scope, progress.next, states.loading, states.failed, states.stale.
+- Decision needed: decisions draft.drop says the host drops the draft on submit, but the panel reads the draft of a closed set as its read-only answer, so the host keeps it. Pick one: keep the answers as the record (change the spec), or store them apart.
+- Decision needed: decisions stale.panel.anyway names the comment line "Answered against an older head of the PR"; the code writes "The PR changed after the AI asked." Pick one wording.
+
 ## Pass 3 (light mode, 600/1200)
 
 - Fixed: Settings and Monitoring no longer show the Focus commands, scope menu, or keyboard help while Focus is on, and the empty command bar band under their title is gone.

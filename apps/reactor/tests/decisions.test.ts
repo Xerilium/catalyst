@@ -6,6 +6,7 @@ import { createDecisions } from '../src/host/decisions';
 
 const raise = { key: 'o/r#4', kind: 'wrong-catalyst' as const, tag: 'Fix Catalyst', ask: 'Replace it', problem: 'Wrong package.', proposal: 'Use @xerilium/catalyst.' };
 
+// @req NFR:reactor/decisions/test
 describe('decisions', () => {
   // @req FR:reactor/sweep-driver/decision
   it('keeps one decision for each PR, saves it to a file, and gives it up as a report only while it waits', () => {
@@ -44,9 +45,29 @@ describe('a question of the AI with no set', () => {
   });
 });
 
+// @req FR:reactor/decisions/many.one
+describe('one question of the AI for each PR', () => {
+  const set = (id: string) => ({ version: 1 as const, id, summary: 'Which side wins?', state: 'open' as const, questions: [{ id: 'a', header: 'Side', question: 'Which side wins for the whole branch?', options: [{ label: 'Keep new' }, { label: 'Keep old' }], multiSelect: false, allowOther: true }] });
+  const ask = (id: string) => ({ key: 'o/r#5', kind: 'ai-question' as const, tag: 'Decide', ask: 'Which side wins for the whole branch?', problem: 'The AI cannot resolve the rebase without a choice of yours.', proposal: 'Answer in the panel.', set: set(id) });
+  it('keeps the draft of the same set and lets a later set replace the older one', () => {
+    const d = createDecisions({});
+    d.raise(ask('q1'));
+    expect(d.draft!('q1', [{ question: 'a', options: ['Keep new'] }])).toBe(true);
+    d.raise(ask('q1'));
+    expect(d.list()).toHaveLength(1);
+    expect(d.list()[0]!.set!.draft).toEqual([{ question: 'a', options: ['Keep new'] }]);
+    d.raise(ask('q2'));
+    expect(d.list()).toHaveLength(1);
+    expect(d.open('o/r#5')!.set!.id).toBe('q2');
+    expect(d.open('o/r#5')!.set!.draft).toBeUndefined();
+  });
+});
+
 // @req FR:reactor/decisions/structured.actions
 describe('a decision with its own action', () => {
   const base = { key: 'o/r#5', tag: 'Fix Catalyst', ask: 'Replace the wrong Catalyst package', problem: 'The package is wrong.', proposal: 'An AI session replaces it when you run Assist.' };
+  // @req FR:reactor/decisions/structured.actions.assist
+  // @req FR:reactor/decisions/structured.actions.settings
   it.each([['wrong-catalyst', 'assist'], ['catalyst-build', 'assist'], ['old-catalyst', 'assist'], ['cloud-stopped', 'assist'], ['no-live-test', 'assist'], ['stray-comment', 'assist'], ['credential', 'settings']] as const)('gets a set with the action as an option: %s', (kind, action) => {
     const d = createDecisions();
     d.raise({ ...base, kind });

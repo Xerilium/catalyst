@@ -2444,6 +2444,10 @@ describe('escalation by decision', () => {
   // @req FR:reactor/decisions/format.raise
   // @req FR:reactor/decisions/submit.comment
   // @req FR:reactor/decisions/submit.resume
+  // @req FR:reactor/decisions/submit.validate
+  // @req FR:reactor/decisions/submit.output
+  // @req NFR:reactor/decisions/safe
+  // @req FR:reactor/decisions/submit.comment.once
   it('raises the structured question whole, then posts one answer comment, resumes the AI with it, and keeps a second submit from posting again', async () => {
     const decisions = createDecisions({ now: () => new Date(Date.UTC(2026, 11, 17, 10, 0, 0)) });
     const posted: string[] = [];
@@ -2471,6 +2475,8 @@ describe('escalation by decision', () => {
     expect(posted).toHaveLength(1);
     expect(decisions.list()[0]!.set!.state).toBe('answered');
   });
+  // @req FR:reactor/decisions/submit.comment.fail
+  // @req FR:reactor/decisions/draft.save
   it('keeps the draft and posts nothing when the post fails', async () => {
     const decisions = createDecisions({});
     decisions.raise({ key: 'o/r#1', kind: 'ai-question', tag: 'Decide', ask: 'Q', problem: 'p', proposal: '', set: { version: 1, id: 'q1', summary: 'Q', state: 'open', questions: [{ id: 'a', header: 'H', question: 'Q?', options: [{ label: 'X' }, { label: 'Y' }] }] } });
