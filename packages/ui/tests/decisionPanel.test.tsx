@@ -20,6 +20,8 @@ const setup = (s = set(), post = vi.fn(async () => ({})), discuss?: (k: string, 
 
 // @req FR:reactor/decisions/panel.options
 describe('decision panel', () => {
+  // @req FR:reactor/decisions/panel.options.none
+  // @req FR:reactor/decisions/use.aria
   it('shows the full question, option cards, the recommended mark as text, and preselects nothing', () => {
     setup();
     expect(screen.getByText('Which side wins for the whole branch?')).toBeInTheDocument();
@@ -40,6 +42,7 @@ describe('decision panel', () => {
     expect(screen.getByText('point 20')).toBeInTheDocument();
   });
   // @req FR:reactor/decisions/submit.@http.answer
+  // @req FR:reactor/decisions/panel.options.note
   it('keeps Submit off until a question is answered, then posts the answer with the choice, Other, and note', async () => {
     const { user, post } = setup();
     const submit = screen.getByRole('button', { name: 'Submit answer' });
@@ -58,6 +61,7 @@ describe('decision panel', () => {
     expect(post).toHaveBeenCalledWith('/api/decisions/q1/answer', { answers: [{ question: 'a', options: [], other: 'my way' }] });
   });
   // @req FR:reactor/decisions/use.keys
+  // @req FR:reactor/decisions/panel.discuss
   it('chooses by digit, submits with Ctrl+Enter, and starts Discuss with d', async () => {
     const discuss = vi.fn();
     const { user, post, container } = setup(set(), vi.fn(async () => ({})), discuss);
@@ -100,6 +104,7 @@ describe('decision panel', () => {
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
   // @req FR:reactor/decisions/panel.progress
+  // @req FR:reactor/decisions/panel.review
   it('steps through several questions and shows the count', async () => {
     const s = set(); s.questions.push({ id: 'b', header: 'Tests', question: 'Run the tests?', options: [{ label: 'Yes' }, { label: 'No' }], allowOther: false });
     const { user } = setup(s);
@@ -136,7 +141,66 @@ describe('decision panel', () => {
   });
 });
 
+describe('shared answer state and keys', () => {
+  const two = () => { const s = set(); s.questions.push({ id: 'b', header: 'Tests', question: 'Run the tests?', options: [{ label: 'Yes' }, { label: 'No' }], allowOther: false }); return s; };
+  // @req FR:reactor/decisions/draft.restore
+  it('reopens a set with its draft: the choice, the Other text, and the note come back after a restart', () => {
+    const s = set({ draft: [{ question: 'a', options: ['Keep both'], other: 'with a flag', note: 'ask later' }] });
+    render(<DecisionsProvider post={vi.fn(async () => ({}))}><DecisionPanel set={s} open={open} prKey="o/r#1" /></DecisionsProvider>);
+    expect(screen.getByRole('radio', { name: /Keep both/ })).toBeChecked();
+    expect(screen.getByLabelText('Other')).toHaveValue('with a flag');
+    expect(screen.getByLabelText(/Note/)).toHaveValue('ask later');
+  });
+  // @req FR:reactor/decisions/panel.where.sync
+  it('shows a choice made in the row at once in the strip, because both read one answer state', async () => {
+    const user = userEvent.setup();
+    render(<DecisionsProvider post={vi.fn(async () => ({}))}><DecisionPanel set={set()} open={open} prKey="o/r#1" idPrefix="row" /><DecisionPanel set={set()} open={open} prKey="o/r#1" idPrefix="strip" /></DecisionsProvider>);
+    await user.click(screen.getAllByRole('radio', { name: /Collapse/ })[0]!);
+    const boxes = screen.getAllByRole('radio', { name: /Collapse/ });
+    expect(boxes).toHaveLength(2);
+    for (const b of boxes) expect(b).toBeChecked();
+  });
+  // @req FR:reactor/decisions/panel.discuss.back
+  it('keeps every choice and note while the panel is away for the chat, and shows them again on return', async () => {
+    const user = userEvent.setup();
+    const tree = (on: boolean) => <DecisionsProvider post={vi.fn(async () => ({}))}>{on ? <DecisionPanel set={set()} open={open} prKey="o/r#1" /> : <p>chat</p>}</DecisionsProvider>;
+    const { rerender } = render(tree(true));
+    await user.click(screen.getByRole('radio', { name: /By hand/ }));
+    await user.type(screen.getByLabelText(/Note/), 'later');
+    rerender(tree(false));
+    expect(screen.queryByRole('radio')).toBeNull();
+    rerender(tree(true));
+    expect(screen.getByRole('radio', { name: /By hand/ })).toBeChecked();
+    expect(screen.getByLabelText(/Note/)).toHaveValue('later');
+  });
+  // @req FR:reactor/decisions/use.keys.move
+  it('moves between the questions of a set with [ and ]', async () => {
+    const user = userEvent.setup();
+    render(<DecisionsProvider post={vi.fn(async () => ({}))}><DecisionPanel set={two()} open={open} prKey="o/r#1" /></DecisionsProvider>);
+    const step = (i: number) => screen.getAllByRole('button', { name: /Side|Tests/ }).filter((b) => b.closest('ol'))[i]!;
+    await user.click(step(0));
+    expect(step(0).getAttribute('aria-current')).toBe('step');
+    await user.keyboard(']');
+    expect(step(1).getAttribute('aria-current')).toBe('step');
+    await user.keyboard('[[');
+    expect(step(0).getAttribute('aria-current')).toBe('step');
+  });
+  // @req FR:reactor/decisions/use.keys.submit
+  it('submits on Ctrl+Enter only when every question is answered', async () => {
+    const user = userEvent.setup();
+    const post = vi.fn(async () => ({}));
+    render(<DecisionsProvider post={post}><DecisionPanel set={set()} open={open} prKey="o/r#1" /></DecisionsProvider>);
+    screen.getAllByRole('radio')[0]!.focus();
+    await user.keyboard('{Control>}{Enter}{/Control}');
+    expect(post).not.toHaveBeenCalled();
+    await user.keyboard('1');
+    await user.keyboard('{Control>}{Enter}{/Control}');
+    expect(post).toHaveBeenCalledWith('/api/decisions/q1/answer', { answers: [{ question: 'a', options: ['Collapse'] }] });
+  });
+});
+
 // @req FR:reactor/decisions/panel.where.row
+// @req FR:reactor/decisions/panel.where
 describe('row details', () => {
   it('replaces the context, problem, and proposal fields with the panel', async () => {
     const { Details } = await import('../src/rows');

@@ -30,6 +30,7 @@ describe('decision interview', () => {
     expect(within(dlg).getByRole('radio', { name: /Beta/ })).toBeChecked();
     expect(within(dlg).getByRole('radio', { name: /Alpha/ })).not.toBeChecked();
   });
+  // @req FR:reactor/decisions/interview.submit.last
   it('goes Next and Back, keeps the answers, and holds Submit on the last question, with the answers beside it', async () => {
     const { user } = setup();
     await user.click(screen.getByRole('radio', { name: /Alpha/ }));
@@ -81,6 +82,7 @@ describe('decision interview', () => {
     expect(screen.getByRole('button', { name: 'Submit' })).toBeInTheDocument();
   });
   // @req FR:reactor/decisions/interview.submit
+  // @req FR:reactor/decisions/interview.submit.single
   it('shows Submit at once for one question, with no count and no Next', () => {
     render(<DecisionsProvider post={vi.fn(async () => ({}))}><DecisionInterview inline items={[{ set: two, prKey: 'o/r#2', label: 'FH 2' }]} open={open} onClose={vi.fn()} /></DecisionsProvider>);
     expect(screen.getByRole('button', { name: 'Submit' })).toBeInTheDocument();
