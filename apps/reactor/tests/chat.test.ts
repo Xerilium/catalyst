@@ -650,6 +650,30 @@ describe('Tori', () => {
     await vi.waitFor(() => expect(r.calls).toHaveLength(1));
     expect(r.calls[0]!.o.readPage).toBeUndefined();
   });
+  // @req FR:reactor/chat/tori.context.api
+  it('attaches a PR to Tori, puts a read-only block in her turn, refuses a message into the PR session, and detaches', async () => {
+    const r = rig({ last: { sessionId: 's-1', cwd: '/work/a' }, transcript: { 's-1': [
+      { type: 'user', uuid: 'u1', session_id: 's-1', message: { content: 'Why did CI fail?' } },
+      { type: 'assistant', uuid: 'a2', session_id: 's-1', message: { content: [{ type: 'text', text: 'A flaky test.' }] } },
+    ] } });
+    const x = await r.chat.openReactor({ repo: 'acme/app', number: 7 });
+    if (!x.ok) throw new Error('open');
+    expect(x.view.context).toEqual({ repo: 'acme/app', number: 7, sessionId: 's-1' });
+    await r.chat.send(x.view.chatId, { text: 'what happened?' });
+    await vi.waitFor(() => expect(r.calls).toHaveLength(1));
+    const sys = r.calls[0]!.o.appendSystemPrompt;
+    expect(sys).toContain('acme/app#7');
+    expect(sys).toContain('Agent: A flaky test.');
+    expect(sys).toContain('Never send a message into that agent session');
+    expect(await r.calls[0]!.o.preToolUse('mcp__ccd_session_mgmt__send_message', { to: 's-1', message: 'hi' })).toMatch(/Not allowed|MUST NOT/);
+    const gone = await r.chat.setContext(x.view.chatId, null);
+    expect(gone.ok && gone.view.context).toBeUndefined();
+    await r.chat.send(x.view.chatId, { text: 'again' });
+    await vi.waitFor(() => expect(r.calls).toHaveLength(2));
+    expect(r.calls[1]!.o.appendSystemPrompt).not.toContain('acme/app#7');
+    const back = await r.chat.setContext(x.view.chatId, { repo: 'acme/app', number: 8 });
+    expect(back.ok && back.view.context).toMatchObject({ repo: 'acme/app', number: 8 });
+  });
   // @req FR:reactor/chat/tori.issue.confirm
   it('asks the owner in the chat before each issue: the tool is refused until confirmed is true, with no prompt', async () => {
     const r = rig({ script: async function* (_p, o) { await new Promise<void>((ok) => o.abort.signal.addEventListener('abort', () => ok())); yield* []; }, issues: { create: async () => ({ url: 'u' }), confirm: () => true } });

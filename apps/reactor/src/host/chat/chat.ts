@@ -14,6 +14,7 @@ import { runEnv } from '../driver/safety';
 import { plainError } from './errors';
 import { fileIssue, anonymize } from './issue';
 import { TORI_TITLE } from './persona';
+import { contextBlock, contextRefusal, summaryOf, type Attached, type ContextRef } from './context';
 import { TORI_PERSONA } from './persona';
 import { changesPr, decide, denial, refusedText, startedSessions } from './guard';
 import { absorb, fromTranscript, targetOf } from './history';
@@ -34,6 +35,8 @@ interface Turn { denied: Map<string, number>; runId: string; abort: AbortControl
 interface Chat {
   /** The id of the last agent reply the owner opened the chat on. */
   seenReply?: string;
+  /** The PR the owner attached to Tori. @req FR:reactor/chat/tori.context */
+  context?: Attached;
   /** The question of the agent that waits for the owner. */
   ask?: { id: string; questions: AskQuestion[]; done: (r: { answers: Record<string, string> } | { declined: true }) => void };
   id: string; kind: 'pr' | 'reactor' | 'repo' | 'agent'; key: string; agentId?: string; title?: string; agent?: ChatView['agent']; presence?: ChatPresence; repo: string; prNumber?: number;
@@ -54,7 +57,8 @@ interface Chat {
 export interface ChatApi {
   open(repo: string, prNumber: number): Promise<{ ok: true; view: ChatView } | { ok: false; status: number; message: string; next?: ChatError['next'] }>;
   /** Opens the Reactor chat, which keeps one session of its own. @req FR:reactor/chat/kinds.reactor */
-  openReactor(): Promise<{ ok: true; view: ChatView } | { ok: false; status: number; message: string; next?: ChatError['next'] }>;
+  setContext(id: string, context: ContextRef | null): Promise<{ ok: true; view: ChatView } | { ok: false; status: number; message: string }>;
+  openReactor(context?: ContextRef): Promise<{ ok: true; view: ChatView } | { ok: false; status: number; message: string; next?: ChatError['next'] }>;
   /** Opens the session of the chat in Claude Desktop. @req FR:reactor/chat/open.@http.desktop */
   desktop(chatId: string): Promise<ChatResult>;
   /** Clears the history and starts a fresh session on the next message. @req FR:reactor/chat/reset */
@@ -115,6 +119,7 @@ export function createChat(d: ChatDeps): ChatApi {
     ...(c.notice ? { notice: c.notice } : {}), ...(c.error ? { error: c.error } : {}),
     ...(c.agent ? { agent: c.agent } : {}),
     ...(c.ask ? { ask: { id: c.ask.id, questions: c.ask.questions } } : {}),
+    ...(c.context ? { context: { repo: c.context.repo, number: c.context.number, ...(c.context.sessionId ? { sessionId: c.context.sessionId } : {}) } } : {}),
   });
   /**
    * Reads the state of an agent: its presence, role, permission mode, latest report, and held message.
@@ -179,6 +184,7 @@ export function createChat(d: ChatDeps): ChatApi {
     // A PR with no session loads through the Catalyst action of a sweep run, with the same context. @req FR:reactor/chat/open.session.fresh
     if (fresh && c.kind === 'pr') lines.push(`Before you answer, load this PR the way a Reactor sweep run does: use the Skill tool to run the Catalyst action catalyst:pr-update for ${c.key} (catalyst:pr-review when the PR is by another author), read-only. Do not push or comment until the owner asks.`);
     if (fresh && c.seed) lines.push('The context of this PR:', c.seed);
+    if (c.kind === 'reactor' && c.context) lines.push(contextBlock(c.context));
     if (d.terse?.() !== false) lines.push(TERSE_PROMPT);
     return lines.join('\n');
   };
@@ -191,7 +197,7 @@ export function createChat(d: ChatDeps): ChatApi {
    */
   const judge = (c: Chat, tool: string, input: Record<string, unknown>): { message: string; interrupt: boolean } | undefined => {
     const issue = /file_catalyst_issue$/.test(tool);
-    let why = decide(tool, input, { ...(c.cwd ? { cwd: c.cwd } : {}), plan: c.plan, scripts: (n) => (c.cwd ? d.scripts?.(c.cwd)?.[n] : undefined), started: startedSessions(c.messages) });
+    let why = (c.kind === 'reactor' ? contextRefusal(tool, input, c.context) : undefined) ?? decide(tool, input, { ...(c.cwd ? { cwd: c.cwd } : {}), plan: c.plan, scripts: (n) => (c.cwd ? d.scripts?.(c.cwd)?.[n] : undefined), started: startedSessions(c.messages) });
     // An issue waits for the words of the owner in the chat, not for a prompt. @req FR:reactor/chat/tori.issue.confirm
     if (!why && issue && (d.issues?.confirm?.() ?? true) && input.confirmed !== true) why = 'Filing an issue needs the confirm of the owner.';
     if (!why) return undefined;
@@ -260,6 +266,7 @@ export function createChat(d: ChatDeps): ChatApi {
   /** One query of the SDK for one message. Returns the text of the last agent line and whether it failed. */
   const runQuery = async (c: Chat, t: Turn, m: SendInput, fresh: boolean): Promise<{ error?: ChatError }> => {
     t.abort = new AbortController();
+    if (c.kind === 'reactor' && c.context) c.context = await attach({ repo: c.context.repo, number: c.context.number });
     const opts: SdkOptions = {
       cwd: c.cwd!, ...(c.sessionId ? { resume: c.sessionId } : {}), ...(c.model ? { model: c.model } : {}), ...(c.effort ? { effort: c.effort } : {}),
       permissionMode: c.plan ? 'plan' : 'bypassPermissions', canUseTool: canUse(c), preToolUse: (tool, input) => guard(c, tool, input),
@@ -426,6 +433,20 @@ export function createChat(d: ChatDeps): ChatApi {
     timer.unref?.();
   }
 
+  /**
+   * Reads the agent session of a PR for Tori: the open chat of the PR, else the last session of the PR. Read only.
+   * @req FR:reactor/chat/tori.context.summary
+   */
+  const attach = async (ref: ContextRef): Promise<Attached> => {
+    const key = `${ref.repo}#${ref.number}`;
+    const open = (ref.chatId ? chats.get(ref.chatId) : undefined) ?? [...chats.values()].find((x) => x.kind === 'pr' && x.key.toLowerCase() === key.toLowerCase());
+    const s = d.driver.lastSession(key);
+    const sessionId = open?.sessionId ?? s.sessionId;
+    let list: ChatMessage[] = open && open.kind === 'pr' ? open.messages : [];
+    if (!list.length && sessionId && (open?.cwd ?? s.cwd)) { try { list = fromTranscript(await d.sdk.transcript(sessionId, (open?.cwd ?? s.cwd)!), { reactor: true }); } catch { list = []; } }
+    return { repo: ref.repo, number: ref.number, ...(sessionId ? { sessionId } : {}), summary: summaryOf(list) };
+  };
+
   const api: ChatApi = {
     presence(repo, prNumber) {
       const key = `${repo}#${prNumber}`;
@@ -479,10 +500,10 @@ export function createChat(d: ChatDeps): ChatApi {
       chats.set(c.id, c);
       return { ok: true, view: viewOf(c) };
     },
-    async openReactor() {
+    async openReactor(context) {
       const key = 'reactor';
       const have = [...chats.values()].find((x) => x.kind === 'reactor');
-      if (have) { if (!have.turn && !have.loop) await reload(have); return { ok: true, view: viewOf(have) }; }
+      if (have) { if (!have.turn && !have.loop) await reload(have); if (context) have.context = await attach(context); return { ok: true, view: viewOf(have) }; }
       const s = d.driver.lastSession(key);
       const c: Chat = { id: newId(), kind: 'reactor', key, repo: '', spawned: [], messages: [], queued: [], plan: false, commands: [], listeners: new Set(), cwd: s.cwd ?? d.reactorFolder?.() ?? d.folder.root() };
       if (s.sessionId) {
@@ -491,7 +512,16 @@ export function createChat(d: ChatDeps): ChatApi {
         if (list.length) c.messages = list; else { c.notice = 'The saved transcript is gone, so this chat starts a new session.'; delete c.sessionId; }
       }
       c.off = d.driver.subscribe(() => onDriver(c));
+      if (context) c.context = await attach(context);
       chats.set(c.id, c);
+      return { ok: true, view: viewOf(c) };
+    },
+    /** @req FR:reactor/chat/tori.context */
+    async setContext(id, context) {
+      const c = chats.get(id);
+      if (!c || c.kind !== 'reactor') return { ok: false, status: 404, message: 'This chat is closed.' };
+      if (context) c.context = await attach(context); else delete c.context;
+      emit(c);
       return { ok: true, view: viewOf(c) };
     },
     /** @req FR:reactor/chat/open.@http.desktop */

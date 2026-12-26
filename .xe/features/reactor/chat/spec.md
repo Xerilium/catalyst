@@ -230,6 +230,8 @@ Project Maintainer needs one agent that knows Reactor and every PR, apart from t
 
 Project Maintainer needs to see, as in Slack or Teams, whether an agent is working, available, or offline.
 
+- **FR:tori.context.api** (P1): The owner MUST be able to attach a PR to the chat of Tori with `POST /api/chat` `{reactor:true, context:{repo, number, chatId?}}` or `POST /api/chat/:id/context` `{context}`, and detach it with `{context:null}`. The view of Tori MUST carry `context:{repo, number, sessionId?}` while it is attached, and a new attach MUST replace the earlier one.
+  - **FR:tori.context.block** (P1): While a PR is attached, each turn of Tori MUST get a read-only block with the PR key, the id of the agent session, and the summary of `FR:tori.context.summary`: each tool step reduced to one line with the count, secrets removed, at most 6000 characters. A tool call that names the attached session to message it MUST be refused.
 - **FR:presence.states** (P1): Host MUST give a PR agent one of three states: working while a run or a turn goes, available whenever the chat can start or resume a session, which includes a PR or Tori with no session yet, and offline only when the agent cannot run, such as a run in the cloud or a failed sign-in
   - **FR:presence.states.http** (P2): Host MUST answer the state of a PR agent without opening the chat
 - **FR:presence.show** (P1): Page MUST show the state as a dot and a label in the chat header, and MUST offer the same dot and label with a Talk to the agent button for a card

@@ -19,6 +19,12 @@ const MAX_BODY = 10_000_000;
 const body = (req: IncomingMessage): Promise<Record<string, unknown>> => readJsonObject(req, MAX_BODY);
 const REPO = /^[\w.-]+\/[\w.-]+$/;
 
+/** The PR of a context body, or undefined when it is not one. */
+function contextOf(b: Record<string, unknown> | undefined): { repo: string; number: number; chatId?: string } | undefined {
+  if (!b || typeof b.repo !== 'string' || !REPO.test(b.repo) || !Number.isInteger(b.number) || (b.number as number) < 1) return undefined;
+  return { repo: b.repo, number: b.number as number, ...(typeof b.chatId === 'string' && /^[\w-]+$/.test(b.chatId) ? { chatId: b.chatId } : {}) };
+}
+
 export function createChatRoutes(chat: ChatApi): ChatRoutes {
   return {
     async handle(req, res, path) {
@@ -48,7 +54,9 @@ export function createChatRoutes(chat: ChatApi): ChatRoutes {
         if (method !== 'POST') { no(res); return true; }
         const b = await body(req);
         if (b.reactor === true) {
-          const r = await chat.openReactor();
+          const ctx = b.context && typeof b.context === 'object' ? (b.context as Record<string, unknown>) : undefined;
+          if (b.context !== undefined && !contextOf(ctx)) { json(res, 400, { message: 'Send the repo and the number of the PR.' }); return true; }
+          const r = await chat.openReactor(contextOf(ctx));
           if (r.ok) json(res, 200, r.view); else json(res, r.status, { message: r.message, ...(r.next ? { next: r.next } : {}) });
           return true;
         }
@@ -57,7 +65,7 @@ export function createChatRoutes(chat: ChatApi): ChatRoutes {
         if (r.ok) json(res, 200, r.view); else json(res, r.status, { message: r.message, ...(r.next ? { next: r.next } : {}) });
         return true;
       }
-      const m = /^\/api\/chat\/([\w-]+)(?:\/(messages|events|interrupt|settings|desktop|reset|answer|cancel))?$/.exec(path);
+      const m = /^\/api\/chat\/([\w-]+)(?:\/(messages|events|interrupt|settings|desktop|reset|answer|cancel|context))?$/.exec(path);
       if (!m) { json(res, 404, { message: 'Not found.' }); return true; }
       const id = m[1]!;
       if (!m[2]) {
@@ -111,6 +119,14 @@ export function createChatRoutes(chat: ChatApi): ChatRoutes {
         if (typeof b.askId !== 'string' || (!answers && b.declined !== true)) { json(res, 400, { message: 'Send the question and its answers, or skip it.' }); return true; }
         const r = await chat.answer(id, b.askId, answers ? { answers } : { declined: true });
         if (r.ok) json(res, 200, r); else json(res, r.status, { message: r.message });
+        return true;
+      }
+      // Attach a PR to Tori, or detach it. @req FR:reactor/chat/tori.context.api
+      if (m[2] === 'context') {
+        const ctx = b.context === null ? null : contextOf(b.context && typeof b.context === 'object' ? (b.context as Record<string, unknown>) : undefined);
+        if (ctx === undefined) { json(res, 400, { message: 'Send the repo and the number of the PR, or null.' }); return true; }
+        const r = await chat.setContext(id, ctx);
+        if (r.ok) json(res, 200, r.view); else json(res, r.status, { message: r.message });
         return true;
       }
       if (m[2] === 'interrupt') { await chat.interrupt(id); json(res, 200, { ok: true }); return true; }

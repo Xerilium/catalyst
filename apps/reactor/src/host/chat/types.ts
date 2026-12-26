@@ -67,6 +67,8 @@ export interface ChatView {
   /** True when the session can open in Claude Desktop. */
   canDesktop: boolean;
   presence: ChatPresence;
+  /** The PR attached to Tori. @req FR:reactor/chat/tori.context */
+  context?: { repo: string; number: number; sessionId?: string };
   /** The model and the effort used when the chat sets none. */
   defaultModel?: string;
   defaultEffort?: string;

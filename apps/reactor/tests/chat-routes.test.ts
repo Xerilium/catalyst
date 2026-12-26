@@ -28,6 +28,22 @@ describe('chat routes', () => {
     expect((await post('/api/chat', { prNumber: 7, repo: '../../etc' })).status).toBe(400);
     expect((await fetch(`${base}/api/chat`)).status).toBe(405);
   });
+  // @req FR:reactor/chat/tori.context.api
+  it('opens Tori with a PR attached, and attaches or detaches it by chat id', async () => {
+    const openReactor = vi.fn(async () => ({ ok: true as const, view: view({ kind: 'reactor' }) }));
+    const setContext = vi.fn(async () => ({ ok: true as const, view: view({ kind: 'reactor' }) }));
+    const { post } = await start({ openReactor, setContext, view: () => view() });
+    expect((await post('/api/chat', { reactor: true, context: { repo: 'acme/app', number: 7, chatId: 'c9' } })).status).toBe(200);
+    expect(openReactor).toHaveBeenCalledWith({ repo: 'acme/app', number: 7, chatId: 'c9' });
+    expect((await post('/api/chat', { reactor: true, context: { repo: 'no spaces/x y', number: 7 } })).status).toBe(400);
+    await post('/api/chat', { reactor: true });
+    expect(openReactor).toHaveBeenLastCalledWith(undefined);
+    expect((await post('/api/chat/c1/context', { context: null })).status).toBe(200);
+    expect(setContext).toHaveBeenLastCalledWith('c1', null);
+    expect((await post('/api/chat/c1/context', { context: { repo: 'acme/app', number: 8 } })).status).toBe(200);
+    expect(setContext).toHaveBeenLastCalledWith('c1', { repo: 'acme/app', number: 8 });
+    expect((await post('/api/chat/c1/context', { context: { repo: 'acme/app' } })).status).toBe(400);
+  });
   // @req FR:reactor/chat/open.@http.send
   // @req FR:reactor/chat/open.@http.interrupt
   // @req FR:reactor/chat/open.@http.answer
