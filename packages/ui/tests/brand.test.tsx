@@ -15,7 +15,7 @@ describe('brand', () => {
     expect(head.querySelector('.rx-eyebrow')).toBeNull();
     expect(head).not.toHaveTextContent('Catalyst');
     expect(head).not.toHaveTextContent('Xerilium');
-    expect(within(screen.getByRole('contentinfo')).queryByText(/Xerilium/)).toBeNull();
+    expect(within(screen.getByRole('group', { name: 'Repository links' })).queryByText(/Xerilium/)).toBeNull();
   });
   /** @req FR:reactor/board-page/open.brand.window */
   it('sets the window title to Reactor (n need you), and to Reactor when n is zero', async () => {

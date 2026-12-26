@@ -12,7 +12,7 @@ import { S, unreadText } from './strings';
  */
 export function QueueFooter({ list }: { list: QueueList }) {
   return (
-    <footer className="rx-foot" aria-label={S.footerLabel}>
+    <footer className="rx-foot" role="group" aria-label={S.footerLabel}>
       <div className="rx-sum">{!!list.unread && <span>{unreadText(list.unread)}</span>}</div>
     </footer>
   );

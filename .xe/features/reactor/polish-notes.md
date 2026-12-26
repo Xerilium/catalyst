@@ -93,6 +93,12 @@ Each pass: what was fixed, what was skipped, and items that need a product decis
 - Fixed: copy rules, with a test: Select not Click, one placeholder form, one ellipsis, en dash, PR and Autopilot as written.
 - Skipped: a view switch at 470 rows takes 180ms, so no virtualization yet. The chat shows its last 80 messages, and 650 messages scroll with one 366ms frame at the top. Tori has no Retry after a failed open.
 
+## Passes 11-14 (perf, a11y, Focus walk, notices)
+
+- Fixed: a view switch at 470 rows takes 74ms (first 100 rows at once, the rest in chunks). Older chat pages hold 40 rows. A failed chat open has Try again. Lighthouse (axe 4.12) found no contrast failure in dark or light. The board now has one main landmark and no skipped heading level. A test checks names, landmark, and heading order.
+- Skipped: label-in-name on rail tiles and Refresh list (emoji and count in the name, and 24 tests use the name Refresh). The Fluent focus-trap dummy node fails aria-hidden-focus, and it is not ours.
+- Checked clean: Focus with one milestone (due chip beside the header, track, red Leave focus, keyboard); notices use one tray, one balloon, and the keyed dedupe, with strings under 12 words.
+
 ## Needs a product decision
 
 None open. Decided: chat keeps one avatar per run of messages from one sender.

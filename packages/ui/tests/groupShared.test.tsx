@@ -17,7 +17,7 @@ describe('every board group is the shared component', () => {
     render(<QueuePage host={r.h} now={() => NOW} />);
     await ready();
     const root = document.querySelector('.rx-groups')!;
-    const heads = [...root.querySelectorAll('h3, h4')];
+    const heads = [...root.querySelectorAll('h2, h3')];
     expect(heads.length).toBeGreaterThan(5);
     for (const h of heads) {
       expect(h.className, h.textContent ?? '').toContain('rx-gt');

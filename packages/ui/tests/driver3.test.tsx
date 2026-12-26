@@ -918,7 +918,7 @@ describe('the counts of Queued for AI', () => {
     const r = rig(rows, { open: { pending: true }, repos: ['acme/app'] } as never, {}, d.host as never);
     render(<QueuePage host={r.h} now={() => NOW} />);
     await ready();
-    const head = document.querySelector('section[data-group-id="pending"] > h3 .rx-gc')!;
+    const head = document.querySelector('section[data-group-id="pending"] > h2 .rx-gc')!;
     expect(head.textContent).toBe('2');
     expect(document.querySelectorAll('section[data-group-id="pending"] li.rx-row')).toHaveLength(2);
   });

@@ -49,7 +49,7 @@ describe('Needs decision keeps every row after a real handler runs', () => {
     await ready();
     return r;
   };
-  const count = () => Number(document.querySelector('section[data-group-id="decision"] > h3 .rx-gc')!.textContent);
+  const count = () => Number(document.querySelector('section[data-group-id="decision"] > h2 .rx-gc')!.textContent);
   const rowsShown = () => document.querySelectorAll('section[data-group-id="decision"] li.rx-row').length;
   it('keeps the 22 other rows when a follow-up starts, and the 22 when one is dismissed', async () => {
     const user = userEvent.setup();

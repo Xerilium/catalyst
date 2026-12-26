@@ -89,7 +89,7 @@ describe('group header line', () => {
     const user = userEvent.setup();
     const toggle = vi.fn();
     wrap(<GroupSection id="changes" count={1} isOpen={false} onToggle={toggle}>{null}</GroupSection>);
-    const line = screen.getByRole('heading', { level: 3 });
+    const line = screen.getByRole('heading', { level: 2 });
     await user.click(line);
     expect(toggle).toHaveBeenCalledTimes(1);
     await user.click(screen.getByRole('button', { name: 'About this group' }));

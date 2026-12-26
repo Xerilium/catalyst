@@ -87,7 +87,7 @@ describe('filtered-none', () => {
     expect(screen.getByText('0 of 4 open')).toBeInTheDocument();
     const none = screen.getByRole('region', { name: 'Active filters' });
     expect(within(none).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['Remove filter: app', 'Remove filter: “Title 3”', 'Clear filters']);
-    expect(screen.getByRole('contentinfo')).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Repository links' })).toBeInTheDocument();
     await user.click(within(none).getByRole('button', { name: 'Remove filter: “Title 3”' }));
     expect(screen.getByRole('searchbox')).toHaveValue('');
     expect(screen.queryByText('No PRs match.')).toBeNull();

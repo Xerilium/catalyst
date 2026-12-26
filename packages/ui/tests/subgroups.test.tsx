@@ -46,7 +46,7 @@ describe('Needs decision on the board', () => {
     const user = userEvent.setup();
     await show([rows.question, rows.approval, rows.escalation]);
     const sec = document.querySelector('section[data-group-id="decision"]') as HTMLElement;
-    const heads = [...sec.querySelectorAll('section[data-sub] h4')].map((h) => h.textContent);
+    const heads = [...sec.querySelectorAll('section[data-sub] h3')].map((h) => h.textContent);
     expect(heads).toEqual([expect.stringContaining('Questions'), expect.stringContaining('Approvals'), expect.stringContaining('Needs your help')]);
     expect(sec.querySelectorAll('section[data-sub]')).toHaveLength(3);
     const first = within(sec).getByRole('button', { name: /Questions/ });

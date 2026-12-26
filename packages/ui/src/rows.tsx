@@ -631,7 +631,7 @@ export function GroupSection({ onFocus, focusN, note, quiet, noInfo, desc, id, c
     return () => clearTimeout(id);
   }, [closing]);
   const name = title ?? groupTitle(id);
-  const H = sub ? 'h4' : 'h3';
+  const H = sub ? 'h3' : 'h2';
   return (
     <section className="rx-grp-sec" aria-label={name} data-group-id={id} data-sub={sub || undefined} data-parent={parent || undefined} data-needs={(needs ?? isNeedsMe(id as GroupId)) || undefined} data-open={isOpen || undefined}>
       {/* A click in the free part of the line toggles too; the keyboard uses the toggle. */}
