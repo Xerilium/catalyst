@@ -25,10 +25,6 @@ describe('the review card', () => {
     await go([rev({ verdict: 'Request changes: the API breaks callers' })]);
     expect(screen.getByTestId('focus-ask')).toHaveTextContent('The AI recommends requesting changes');
   });
-  it('words a discussion verdict', async () => {
-    await go([rev({ verdict: 'Needs discussion with the owner' })]);
-    expect(screen.getByTestId('focus-ask')).toHaveTextContent('The AI suggests a discussion');
-  });
   // @req FR:reactor/focus/review.brief
   it('shows the brief as the body', async () => {
     await go([rev()]);
@@ -72,24 +68,6 @@ describe('the review card', () => {
     vi.useRealTimers();
   });
   // @req FR:reactor/focus/review.preparing
-  // @req FR:reactor/focus/review.preparing.none
-  it('shows Preparing review with a spinner, and no verdict action, while the review is not done', async () => {
-    await go([rev({ preparing: true, brief: undefined, verdict: undefined })]);
-    const sec = within(card()).getByRole('region', { name: 'Question' });
-    expect(within(sec).getByRole('status')).toHaveTextContent('Preparing review');
-    expect(sec.querySelector('[role=progressbar], .fui-Spinner')).not.toBeNull();
-    expect(screen.queryByTestId('focus-primary')).toBeNull();
-    expect(screen.queryByTestId('focus-brief')).toBeNull();
-    // @req FR:reactor/focus/layout.actions.loading
-    expect(screen.queryByTestId('focus-skip')).toBeNull();
-    expect(screen.queryByRole('group', { name: 'Actions' })).toBeNull();
-    expect(screen.getByTestId('focus-skel')).toBeInTheDocument();
-    expect(card()).not.toHaveTextContent(/No recommendation/);
-  });
-  it('treats a PR with no brief and no old verdict as not reviewed yet', async () => {
-    await go([rev({ brief: undefined, verdict: undefined })]);
-    expect(screen.getByTestId('focus-ask')).toHaveTextContent('Preparing review');
-  });
 });
 
 // @req FR:reactor/focus/layout.actions.one

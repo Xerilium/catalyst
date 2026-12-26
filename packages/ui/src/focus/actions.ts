@@ -5,6 +5,7 @@
  * @req FR:reactor/focus/card.nomerge
  */
 import type { ActionKind, QueueRow } from '@xerilium/catalyst-queue/schema';
+import { classify } from '@xerilium/catalyst-queue/path';
 import { extraOf } from './extra';
 import { S } from '../strings';
 import { offersAutopilot } from '../actionSets';
@@ -22,6 +23,8 @@ export function verdictOf(r: QueueRow): Verdict | undefined {
   return undefined;
 }
 
+/** The label of the Autopilot button. @req FR:reactor/focus/path.nomerge */
+const TURN_ON = 'Turn on Autopilot';
 const A = (kind: ActionKind, label: string): CardAction => ({ id: kind, label, kind, run: 'act' });
 const ANSWER: CardAction = { id: 'answer', label: 'Answer', run: 'answer' };
 const REVIEW: CardAction = { id: 'review', label: 'Review', run: 'review' };
@@ -44,15 +47,18 @@ export function cardActions(r: QueueRow, hasQuestion: boolean): { primary: CardA
     : verdict === 'discuss' ? { id: 'review', label: 'Open the PR', run: 'review' }
     : undefined;
   // A draft PR takes Autopilot first, where the host offers it. @req FR:reactor/focus/card.primary.draft
-  const draftPilot: CardAction | undefined = draft && !hasQuestion && !fix && (valid ? valid.includes('autopilot') : true) && offersAutopilot(r) ? A('autopilot', 'Autopilot') : undefined;
-  const primary: CardAction = fix ?? draftPilot ?? byVerdict ?? (
+  const draftPilot: CardAction | undefined = draft && !hasQuestion && !fix && (valid ? valid.includes('autopilot') : true) && offersAutopilot(r) ? A('autopilot', TURN_ON) : undefined;
+  // The step decides the main button; Focus never merges. @req FR:reactor/focus/path.nomerge
+  const step = hasQuestion ? undefined : classify(r).step;
+  const byStep: CardAction | undefined = step === 'stalled' ? A('assist', 'Assign to AI') : step === 'autopilot' ? A('autopilot', TURN_ON) : step === 'publish' ? A('approve', 'Publish draft review') : undefined;
+  const primary: CardAction = fix ?? byStep ?? draftPilot ?? byVerdict ?? (
     hasQuestion || r.action === 'decide' ? ANSWER
     : r.action === 'approve' || r.action === 'publish' ? (applies('approve') ? A('approve', 'Approve') : REVIEW)
     : r.action === 'validate' ? A('done', 'Mark live test done')
-    : r.action === 'autopilot' ? (draft ? A('ready', 'Take out of draft') : offersAutopilot(r) ? A('autopilot', 'Autopilot') : REVIEW)
+    : r.action === 'autopilot' ? (draft ? A('ready', 'Take out of draft') : offersAutopilot(r) ? A('autopilot', TURN_ON) : REVIEW)
     : REVIEW);
-  const pool: CardAction[] = [A('approve', 'Approve'), A('request-changes', 'Request changes'), A('autopilot', 'Autopilot'), A('ready', 'Take out of draft'), A('hand-off', 'Assign or hand off'), A('done', 'Done')]
-    .filter((a) => a.id !== primary.id && a.kind !== primary.then && applies(a.kind!) && (a.kind !== 'autopilot' || offersAutopilot(r)) && (a.kind !== 'ready' || draft) && true);
+  const pool: CardAction[] = [A('approve', 'Approve'), A('request-changes', 'Request changes'), A('autopilot', TURN_ON), A('ready', 'Take out of draft'), A('assign-me', 'Assign to me'), A('hand-off', 'Assign or hand off'), A('done', 'Done')]
+    .filter((a) => a.id !== primary.id && a.kind !== primary.then && applies(a.kind!) && (a.kind !== 'autopilot' || offersAutopilot(r)) && (a.kind !== 'ready' || draft) && (a.kind !== 'assign-me' || step === 'stalled'));
   return { primary, alternatives: pool.slice(0, 3) };
 }
 

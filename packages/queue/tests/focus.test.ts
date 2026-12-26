@@ -7,7 +7,7 @@ const NOW = Date.parse('2026-12-20T12:00:00Z');
 const DAY = 86_400_000;
 const row = (n: number, group: GroupId, o: Partial<QueueRow> & { detail?: QueueRow['detail'] } = {}): QueueRow => ({
   url: `https://github.com/a/r${n % 3}/pull/${n}`, repo: `a/r${n % 3}`, number: n, title: `PR ${n}`, action: 'approve', reason: '', minutes: 5, collection: 'c', group,
-  ...o, detail: { subject: `PR ${n}`, ...(o.detail ?? {}) },
+  ...o, detail: { subject: `PR ${n}`, brief: 'Fine.', verdict: 'approve', ...(o.detail ?? {}) },
 });
 
 // @req FR:reactor/focus/queue.set

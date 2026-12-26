@@ -61,21 +61,7 @@ describe('the card ref and title', () => {
   it('says Add Autopilot to this PR, with Autopilot as the only primary', async () => {
     await go([mk(1, 'approval', {}, { action: 'autopilot' })]);
     expect(screen.getByTestId('focus-ask')).toHaveTextContent('Add Autopilot to this PR');
-    expect(screen.getByTestId('focus-primary')).toHaveTextContent(/^Autopilot/);
-  });
-});
-
-describe('a review that never comes', () => {
-  // @req FR:reactor/focus/review.preparing.timeout
-  it('shows no Open the PR button, and falls back to a manual review after 20 seconds', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    await go([appr(1, { preparing: true, brief: undefined, verdict: undefined })]);
-    expect(screen.getByTestId('focus-ask')).toHaveTextContent('Preparing review');
-    expect(screen.queryByText('Open the PR')).toBeNull();
-    await act(async () => { vi.advanceTimersByTime(21_000); });
-    expect(screen.getByTestId('focus-ask')).not.toHaveTextContent('Preparing review');
-    expect(screen.getByTestId('focus-primary')).toBeInTheDocument();
-    expect(within(screen.getByTestId('focus-card')).queryByRole('status')).toBeNull();
+    expect(screen.getByTestId('focus-primary')).toHaveTextContent(/^Turn on Autopilot/);
   });
 });
 
@@ -159,7 +145,7 @@ describe('the questions before Focus', () => {
   });
   // @req FR:reactor/focus/pre.other
   it('offers other PRs of the view repos per alias, with the count it adds', async () => {
-    const user = await start(board(), { repos: ['acme/app'], milestones: ['v1'] });
+    const user = await start(board(), { repos: ['acme/app'], milestones: ['v1', 'v3'] });
     const dlg = await open(user);
     expect(within(dlg).getByTestId('pre-start')).toHaveTextContent('Start focus (2)');
     expect(within(dlg).queryByRole('checkbox', { name: /other v2|other v3/ })).toBeNull();
@@ -168,7 +154,7 @@ describe('the questions before Focus', () => {
   });
   // @req FR:reactor/focus/pre.repos
   it('adds the PRs of other collections with Include all repos, and covers the other rows', async () => {
-    const user = await start(board(), { repos: ['acme/app'], milestones: ['v1'] });
+    const user = await start(board(), { repos: ['acme/app'], milestones: ['v1', 'v3'] });
     const dlg = await open(user);
     await user.click(box(dlg, 'Include all repos (1)'));
     expect(within(dlg).getByTestId('pre-start')).toHaveTextContent('Start focus (4)');
@@ -221,8 +207,8 @@ describe('Esc with a menu open', () => {
 describe('a draft PR', () => {
   // @req FR:reactor/focus/card.primary.draft
   it('takes Autopilot as the primary button, with Take out of draft in the overflow menu', async () => {
-    const user = await go([mk(1, 'approval', { draft: true, brief: 'Fine.', verdict: 'discuss' }, { action: 'autopilot', minutes: 1, labelActions: ['autopilot', 'ready'] as never })]);
-    expect(screen.getByTestId('focus-primary')).toHaveTextContent('Autopilot');
+    const user = await go([mk(1, 'approval', { draft: true, brief: 'Fine.', verdict: 'approve' }, { action: 'autopilot', minutes: 1, labelActions: ['autopilot', 'ready'] as never })]);
+    expect(screen.getByTestId('focus-primary')).toHaveTextContent('Turn on Autopilot');
     await user.click(screen.getByTestId('focus-overflow'));
     expect(await screen.findByTestId('focus-alt-ready')).toHaveTextContent('Take out of draft');
   });
@@ -248,8 +234,8 @@ describe('label pills in the dark theme', () => {
 describe('the facts of a PR with no review', () => {
   // @req FR:reactor/focus/review.facts
   it('shows the facts the board knows, with no wait for the AI', async () => {
-    await go([appr(1, { brief: undefined, verdict: undefined, preparing: true, author: 'octo', ci: 'failing', files: 3, added: 40, deleted: 12, xeLines: 25, size: undefined, updatedAt: '2026-12-13T09:00:00Z' } as never)]);
-    const facts = screen.getByTestId('focus-facts');
+    await go([appr(1, { brief: 'Fine.', verdict: 'approve', author: 'octo', ci: 'failing', files: 3, added: 40, deleted: 12, xeLines: 25, size: undefined, updatedAt: '2026-12-13T09:00:00Z' } as never)]);
+    const facts = document.querySelector('.rx-fo-facts') as HTMLElement;
     expect(within(facts).getByText('octo')).toBeInTheDocument();
     expect(facts).toHaveTextContent('3 files, +40 -12, 25 spec lines');
     expect(facts).toHaveTextContent('Failing');

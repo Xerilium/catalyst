@@ -18,6 +18,8 @@ import type { FocusChrome } from './chrome';
 import { cardActions, plainAction, verdictOf, type CardAction } from './actions';
 import { extraOf, unblocksOf } from './extra';
 import { factsOf } from './facts';
+import { ShipTrack } from './ShipTrack';
+import { dueChip, shipInfo, type Seg } from './ship';
 import { DecisionCard, decisionOf } from './DecisionCard';
 import { plain, plainItem } from './plain';
 import { SignpostIcon } from './SignpostIcon';
@@ -41,6 +43,8 @@ interface Held { key: string; row: QueueRow; label: string; kind: ActionKind; th
 export interface FocusProps {
   /** The rows in scope: the board's selection, or the group or PRs the owner picked. */
   rows: QueueRow[];
+  /** The milestone in scope: Focus shows the path to ship. @req FR:reactor/focus/path */
+  ship?: { name: string; dueOn?: string; url: string; rows: QueueRow[] };
   now: number;
   scope?: string;
   /** The open question of a row as an interview item. */
@@ -70,9 +74,7 @@ export interface FocusProps {
   onFix?: (r: QueueRow) => Promise<unknown> | void;
 }
 
-const PREPARE_MS = 20_000;
-
-export function FocusView({ rows, now, scope, item, open, act, onShow, onExit, onClearScope, onFix, mode: mode0 = 'all', boxMinutes: box0, saved, scopeOf, onSave, agent, onChrome, renderAgent, onRestate }: FocusProps) {
+export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onExit, onClearScope, onFix, mode: mode0 = 'all', boxMinutes: box0, saved, scopeOf, onSave, agent, onChrome, renderAgent, onRestate }: FocusProps) {
   const [mode, setMode] = useState<FocusMode>(mode0);
   const [boxMinutes, setBox] = useState<number | undefined>(box0);
   const [done, setDone] = useState<string[]>(saved?.done ?? []);
@@ -86,8 +88,6 @@ export function FocusView({ rows, now, scope, item, open, act, onShow, onExit, o
   const uid = useId();
   /** When the dialog last closed: the Esc that closed it must not also leave Focus. */
   const dialogClosed = useRef(false);
-  /** The cards whose review did not come in time: they show for a manual review. @req FR:reactor/focus/review.preparing.timeout */
-  const [stale, setStale] = useState<string[]>([]);
   const [moreOpen, setMoreOpen] = useState(false);
   const [unOpen, setUnOpen] = useState(false);
   const [help, setHelpState] = useState(false);
@@ -131,6 +131,11 @@ export function FocusView({ rows, now, scope, item, open, act, onShow, onExit, o
   const card = key ? byKey.get(key) : undefined;
   const row = key ? byKey.get(key)?.row ?? seen.current.get(key) : undefined;
   const gone = !!key && !byKey.has(key) && !done.includes(key);
+  /** The PRs of the milestone from the start, for the ship track. @req FR:reactor/focus/path.track */
+  const baseKeys = useRef<string[]>([]);
+  if (ship) for (const r of ship.rows) { const k = focusKey(r); if (!baseKeys.current.includes(k)) baseKeys.current.push(k); }
+  const info = ship ? shipInfo(baseKeys.current, ship.rows, { done, ...(key && !gone ? { cur: key } : {}) }) : undefined;
+  const pickSeg = (sg: Seg) => { const at = order.indexOf(sg.key); if (at >= 0 && !done.includes(sg.key)) setCur(at); else if (sg.row) open(sg.row.url); };
   useEffect(() => { onShow(row); }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const mark = () => { lastActive.current = Date.now(); };
@@ -335,9 +340,9 @@ export function FocusView({ rows, now, scope, item, open, act, onShow, onExit, o
   const hasProgress = done.length + skipped.length + snoozed.length > 0;
   const api = useRef({ pick, startOver, exit: () => { sendNow(); onExit(row); }, keys: () => setHelp(true) });
   api.current = { pick, startOver, exit: () => { sendNow(); onExit(row); }, keys: () => setHelp(true) };
-  const chromeSig = JSON.stringify([finished ? total : Math.min(done.length + cur + 1, total), total, finished ? 0 : left, choice, filterOptions, hasProgress]);
+  const chromeSig = JSON.stringify([info?.cleared, info?.m, finished ? total : Math.min(done.length + cur + 1, total), total, finished ? 0 : left, choice, filterOptions, hasProgress]);
   useEffect(() => {
-    onChrome?.({ n: finished ? total : Math.min(done.length + cur + 1, total), m: total, minutes: finished ? 0 : left, filter: { value: choice, options: filterOptions, pick: (v) => api.current.pick(v) }, ...(hasProgress ? { startOver: () => api.current.startOver() } : {}), keys: () => api.current.keys(), exit: () => api.current.exit() });
+    onChrome?.({ ...(info ? { ship: { n: info.cleared, m: info.m } } : {}), n: finished ? total : Math.min(done.length + cur + 1, total), m: total, minutes: finished ? 0 : left, filter: { value: choice, options: filterOptions, pick: (v) => api.current.pick(v) }, ...(hasProgress ? { startOver: () => api.current.startOver() } : {}), keys: () => api.current.keys(), exit: () => api.current.exit() });
   }, [chromeSig]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => onChrome?.(undefined), []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -349,15 +354,9 @@ export function FocusView({ rows, now, scope, item, open, act, onShow, onExit, o
   const rec = row ? plain(oneLine(recText(row.detail))) : '';
   const brief = plain(row?.detail?.brief ?? '');
   const body = brief || rec;
-  /** A review waits for the AI: no verdict action and no blank body. @req FR:reactor/focus/review.preparing */
   const dec = row && !q ? decisionOf(row) : undefined;
-  const preparing = !!row && !q && !dec && (row.detail?.preparing === true || !body) && !(key && stale.includes(key));
-  useEffect(() => {
-    if (!preparing || !key) return;
-    const id = setTimeout(() => setStale((l) => (l.includes(key) ? l : [...l, key])), PREPARE_MS);
-    return () => clearTimeout(id);
-  }, [preparing, key]);
-  const manual = !!key && stale.includes(key) && !body && !q;
+  const preparing = false;
+  const manual = false;
   const verdict = row && !q && !preparing ? verdictOf(row) : undefined;
   const heading = preparing ? S.focusPreparing : manual ? S.focusPlainReview : verdict === 'approve' ? S.focusVerdictApprove : verdict === 'request-changes' ? S.focusVerdictChanges : verdict === 'discuss' ? S.focusVerdictDiscuss : plain(extra.doNext || (primary ? plainAction(primary) : ''));
   const concerns = (row?.detail?.concerns ?? []).map(plain).filter(Boolean);
@@ -464,6 +463,13 @@ export function FocusView({ rows, now, scope, item, open, act, onShow, onExit, o
           </DialogBody>
         </DialogSurface>
       </Dialog>
+      {ship && info && (
+        <div className="rx-sh-wrap" data-testid="focus-ship">
+          {(() => { const chip = dueChip(ship.dueOn, now); return chip ? <div className="rx-sh-head"><span className="rx-sh-chip" data-u={chip.tone} data-testid="focus-due">{chip.text}</span></div> : null; })()}
+          <ShipTrack info={info} line={t('focusTrackLine', { n: info.cleared, m: info.m, need: info.needs, ai: info.ai + info.others })} onPick={pickSeg} />
+          <div className="rx-sh-line" data-testid="focus-track-line"><span><b>{t('focusCleared', { n: info.cleared, m: info.m })}</b></span><span>{t('focusSplitLine', { need: info.needs, ai: info.ai })}{info.others > 0 ? t('focusSplitOthers', { n: info.others }) : ''}</span></div>
+        </div>
+      )}
       {fresh.length > 0 && <Button size="small" appearance="secondary" className="rx-fo-new" data-testid="focus-new" onClick={fold}>{t('focusNew', { n: fresh.length })}</Button>}
       <p className="rx-fo-live" role="status" aria-live="polite">{row ? t('focusLive', { title: cardTitle(row), why: card?.why ?? '', n: done.length + cur + 1, total }) : ''}</p>
       {held.map((h) => (
@@ -474,8 +480,24 @@ export function FocusView({ rows, now, scope, item, open, act, onShow, onExit, o
         </Callout>
       ))}
       {msg && <Callout tone="critical"><span className="rx-sbt">{msg}</span></Callout>}
-      {empty && done.length === 0 && <div className="rx-fo-empty" data-testid="focus-empty"><h3>{S.focusClear2}</h3><Button appearance="primary" onClick={() => onExit()}>{S.focusBack}</Button></div>}
-      {(finished && !(empty && done.length === 0)) && report}
+      {ship && info && (finished || (empty && done.length === 0)) && (() => {
+        const idle = info.needs === 0 && info.ai + info.others > 0;
+        const almost = info.needs === 0 && info.ai + info.others === 0 && info.passed > 0;
+        const title = idle ? S.focusIdle : almost ? t('focusAlmost', { name: ship.name }) : t('focusReady', { name: ship.name });
+        const line = idle ? t('focusIdleLine', { n: info.ai + info.others }) : almost ? t('focusAlmostLine', { n: info.passed }) : t('focusReadyLine', { m: info.m });
+        return (
+          <div className="rx-sh-end" data-testid="focus-ship-end">
+            <h2 tabIndex={-1} ref={head} data-testid="focus-ship-title">{title}</h2>
+            <p>{line}</p>
+            <div className="rx-fo-acts" role="group" aria-label={S.focusActions}>
+              {!idle && !almost && <Button appearance="primary" size="large" data-primary data-testid="focus-open-milestone" onClick={() => open(ship.url)}>{S.focusOpenMilestone}</Button>}
+              <Button appearance={idle || almost ? 'primary' : 'secondary'} size="large" data-testid="focus-back" onClick={() => onExit()}>{S.focusBack}</Button>
+            </div>
+          </div>
+        );
+      })()}
+      {!ship && empty && done.length === 0 && <div className="rx-fo-empty" data-testid="focus-empty"><h3>{S.focusClear2}</h3><Button appearance="primary" onClick={() => onExit()}>{S.focusBack}</Button></div>}
+      {(!ship && finished && !(empty && done.length === 0)) && report}
       {row && (
         <article className="rx-fo-card" aria-label={plain(cardTitle(row))} data-testid="focus-card" data-pr={key}>
           <div className="rx-fo-refline">
@@ -506,9 +528,6 @@ export function FocusView({ rows, now, scope, item, open, act, onShow, onExit, o
                   {preparing ? <div className="rx-fo-prep" role="status" aria-busy="true"><Spinner size="tiny" /><h3 className="rx-fo-h3" data-testid="focus-ask">{heading}</h3></div> : <h3 className="rx-fo-h3" data-testid="focus-ask" title={heading}>{heading}</h3>}
                   {!preparing && brief && <p className="rx-fo-brief" data-testid="focus-brief">{brief}</p>}
                   {!preparing && !brief && rec && <p className="rx-fo-brief" data-testid="focus-rec" title={rec}>{rec}</p>}
-                  {!brief && row && (
-                    <dl className="rx-fo-facts" data-testid="focus-facts" aria-label={S.focusFacts}>{factsOf(row, now).map((f) => <div key={f.id} data-fact={f.id}><dt>{f.label}</dt><dd>{f.value}</dd></div>)}</dl>
-                  )}
                   {!preparing && concerns.length > 0 && (
                     <ul className="rx-fo-concerns" data-testid="focus-concerns" aria-label={S.focusConcerns}>{concerns.slice(0, 3).map((c) => <li key={c}>{c}</li>)}</ul>
                   )}
@@ -522,6 +541,11 @@ export function FocusView({ rows, now, scope, item, open, act, onShow, onExit, o
                 </>
             )}
           </section>
+          {row && !dec && !q && (
+            <details className="rx-fo-det" data-testid="focus-details"><summary>{S.focusDetails}</summary>
+              <dl className="rx-fo-facts" aria-label={S.focusFacts}>{factsOf(row, now).map((f) => <div key={f.id} data-fact={f.id}><dt>{f.label}</dt><dd>{f.value}</dd></div>)}</dl>
+            </details>
+          )}
           {more && (
             <div className="rx-fo-moreb">
               <button type="button" className="rx-fo-tg" data-testid="focus-more" aria-expanded={moreOpen} aria-controls={`${uid}-more`} onClick={() => setMoreOpen(!moreOpen)}><ChevronRight16Regular aria-hidden /><span>{S.focusMoreContext}</span></button>

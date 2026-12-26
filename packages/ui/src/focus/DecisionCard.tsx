@@ -14,8 +14,9 @@ import type { Open } from '../links';
 import { S, t } from '../strings';
 import type { Fact } from './facts';
 import { plain } from './plain';
+import { OptionList } from '../optionList';
 
-export interface DecisionQuestion { question: string; context: string; options: { label: string; action?: string }[]; allowText: boolean }
+export interface DecisionQuestion { question: string; context: string; options: { label: string; action?: string }[]; allowText: boolean; multi?: boolean }
 /** The facts the Details section may hold. */
 const DETAIL_IDS = ['size', 'checks', 'review', 'activity'];
 
@@ -27,7 +28,7 @@ export function decisionOf(row: QueueRow): DecisionQuestion[] | undefined {
   const d = row.detail;
   if (!d || row.action !== 'decide') return undefined;
   const fromHost = (d.decision?.questions ?? []).filter((q) => q.question?.trim());
-  if (fromHost.length) return fromHost.map((q) => ({ question: q.question.trim(), context: (q.context ?? '').trim(), options: (q.options ?? []).filter((o) => o.label?.trim()), allowText: q.allowText === true || !(q.options ?? []).length }));
+  if (fromHost.length) return fromHost.map((q) => ({ question: q.question.trim(), context: (q.context ?? '').trim(), options: (q.options ?? []).filter((o) => o.label?.trim()), allowText: q.allowText === true || !(q.options ?? []).length, multi: (q as { multiSelect?: boolean }).multiSelect === true }));
   if (d.cta) return undefined;
   const question = (d.ask ?? '').trim();
   if (!question) return undefined;
@@ -35,10 +36,10 @@ export function decisionOf(row: QueueRow): DecisionQuestion[] | undefined {
 }
 
 export function DecisionCard({ questions, facts, open, onAnswer, onOpenPr, extra }: { questions: DecisionQuestion[]; facts: Fact[]; open: Open; onAnswer: (answer: string) => void; /** An option whose action is `open` goes to the PR and answers nothing. */ onOpenPr: () => void; /** The secondary buttons: Open the PR, Skip, and the menu. */ extra: ReactNode }) {
-  const [pick, setPick] = useState<Record<number, string>>({});
+  const [pick, setPick] = useState<Record<number, string[]>>({});
   const [text, setText] = useState<Record<number, string>>({});
   const many = questions.length > 1;
-  const answerOf = (i: number) => (text[i]?.trim() || pick[i] || '');
+  const answerOf = (i: number) => (text[i]?.trim() || (pick[i] ?? []).join(', '));
   const ready = questions.every((_, i) => !!answerOf(i));
   const joined = () => questions.map((q, i) => `${q.question} ${answerOf(i)}`).join('\n');
   const details = facts.filter((f) => DETAIL_IDS.includes(f.id));
@@ -48,24 +49,17 @@ export function DecisionCard({ questions, facts, open, onAnswer, onOpenPr, extra
         <div key={i} className="rx-fo-dq" data-testid="focus-dq">
           <h3 className="rx-fo-h3" {...(i === 0 ? { 'data-testid': 'focus-ask' } : {})} title={q.question}>{plain(q.question)}</h3>
           {q.context && <div className="rx-fo-brief" {...(i === 0 ? { 'data-testid': 'focus-context-text' } : {})}><Markdown text={plain(q.context)} open={open} /></div>}
-          {q.options.length > 0 && (
-            <div className="rx-fo-acts" role="group" aria-label={many ? q.question : S.focusActions}>
-              {q.options.map((o, k) => (
-                <Button key={`${o.label}-${k}`} appearance={many ? (pick[i] === o.label ? 'primary' : 'secondary') : k === 0 ? 'primary' : 'secondary'} size="large" aria-pressed={many ? pick[i] === o.label : undefined}
-                  {...(!many && k === 0 ? { 'data-primary': true } : {})}
-                  onClick={() => { if (o.action === 'open') onOpenPr(); else if (many) setPick({ ...pick, [i]: o.label }); else onAnswer(o.label); }}>{o.label}</Button>
-              ))}
-            </div>
-          )}
+          {q.options.some((o) => o.action !== 'open') && <OptionList label={many ? q.question : S.focusActions} multi={q.multi === true} options={q.options.filter((o) => o.action !== 'open').map((o) => o.label)} value={pick[i] ?? []} onChange={(v) => setPick({ ...pick, [i]: v })} />}
+          {q.options.some((o) => o.action === 'open') && <div className="rx-fo-acts">{q.options.filter((o) => o.action === 'open').map((o) => <Button key={o.label} appearance="secondary" size="large" onClick={() => onOpenPr()}>{o.label}</Button>)}</div>}
           {q.allowText && (
             <div className="rx-fo-reply">
               <Textarea aria-label={t('focusReplyLabel', { n: i + 1 })} placeholder={S.focusReplyHint} value={text[i] ?? ''} onChange={(_, d) => setText({ ...text, [i]: d.value })} resize="vertical" />
-              {!many && <Button appearance="primary" size="large" disabled={!text[i]?.trim()} onClick={() => onAnswer(text[i]!.trim())}>{S.focusReplySend}</Button>}
+              
             </div>
           )}
         </div>
       ))}
-      {many && <div className="rx-fo-acts"><Button appearance="primary" size="large" data-primary disabled={!ready} onClick={() => onAnswer(joined())}>{t('focusSendAnswers', { n: questions.length })}</Button></div>}
+      <div className="rx-fo-acts"><Button appearance="primary" size="large" data-primary data-testid="focus-primary" disabled={!ready} onClick={() => onAnswer(many ? joined() : answerOf(0))}>{many ? t('focusSendAnswers', { n: questions.length }) : S.focusReplySend}</Button></div>
       {details.length > 0 && (
         <Disclosure label={S.details} className="rx-fo-det">
           <dl className="rx-fo-facts" data-testid="focus-facts" aria-label={S.focusFacts}>{details.map((f) => <div key={f.id} data-fact={f.id}><dt>{f.label}</dt><dd>{f.value}</dd></div>)}</dl>

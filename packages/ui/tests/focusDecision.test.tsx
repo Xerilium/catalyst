@@ -25,12 +25,12 @@ describe('the Focus card of a decision', () => {
     expect(screen.getByTestId('focus-context-text')).toHaveTextContent('Two branches carry the same fix');
   });
   // @req FR:reactor/focus/card.decision.answers
-  it('makes each option a button that answers and resolves the decision', async () => {
+  it('makes each option a radio, and a confirm button answers and resolves the decision', async () => {
     const user = await go([decide(1)]);
     const card = screen.getByTestId('focus-card');
-    expect(within(card).getByRole('button', { name: 'Rebase onto main' })).toBeInTheDocument();
-    expect(within(card).getByRole('button', { name: 'Rebase onto release' })).toBeInTheDocument();
-    await user.click(within(card).getByRole('button', { name: 'Rebase onto release' }));
+    expect(within(card).getByRole('radio', { name: 'Rebase onto main' })).toBeInTheDocument();
+    await user.click(within(card).getByRole('radio', { name: 'Rebase onto release' }));
+    await user.click(within(card).getByTestId('focus-primary'));
     expect(await screen.findByTestId('focus-held-undo')).toBeInTheDocument();
   });
   // @req FR:reactor/focus/card.decision.answers
@@ -52,9 +52,9 @@ describe('the Focus card of a decision', () => {
     expect(within(card).getAllByRole('heading', { level: 3 })).toHaveLength(3);
     const send = within(card).getByRole('button', { name: /^Send answers/ });
     expect(send).toBeDisabled();
-    await user.click(within(card).getByRole('button', { name: 'Main' }));
-    await user.click(within(card).getByRole('button', { name: 'Keep' }));
-    await user.click(within(card).getByRole('button', { name: 'Chore' }));
+    await user.click(within(card).getByRole('radio', { name: 'Main' }));
+    await user.click(within(card).getByRole('radio', { name: 'Keep' }));
+    await user.click(within(card).getByRole('radio', { name: 'Chore' }));
     expect(send).toBeEnabled();
     await user.click(send);
     expect(await screen.findByTestId('focus-held-undo')).toBeInTheDocument();
@@ -66,7 +66,7 @@ describe('the Focus card of a decision', () => {
     expect(card).not.toHaveTextContent('Why you');
     const det = within(card).getByRole('button', { name: 'Details' });
     expect(det).toHaveAttribute('aria-expanded', 'false');
-    const answer = within(card).getByRole('button', { name: 'Rebase onto main' });
+    const answer = within(card).getByRole('radio', { name: 'Rebase onto main' });
     expect(answer.compareDocumentPosition(det) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     await user.click(det);
     for (const w of ['Size', 'Checks', 'Review', 'Last activity']) expect(card).toHaveTextContent(w);

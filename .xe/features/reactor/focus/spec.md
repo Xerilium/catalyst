@@ -55,6 +55,7 @@ Project Maintainer needs to start a walkthrough in one step from anywhere on the
   - **FR:pre.order** (P2): The dialog MUST list its options in this order: `Include pinned`, the milestone rows, `Include PRs with no milestone`, the `Include other {alias} PRs` rows, then `Include all repos`
   - **FR:pre.start** (P1): The primary button MUST read `Start focus (n)`, where n is the live count of the chosen cards
   - **FR:pre.skip** (P2): Page MUST start Focus at once when the view offers no choice
+  - **FR:pre.milestone.none** (P1): Page MUST NOT open the dialog when one milestone is in the view, because the milestone is the scope
 - **FR:enter.key** (P1): `f` on the board, with no text field focused, MUST start Focus
   - **FR:enter.key.help** (P1): The cheat sheet MUST list `f`
     > - @req FR:reactor/board-page/keys.help
@@ -89,7 +90,8 @@ Project Maintainer needs the queue to hold the PRs whose next move is theirs, in
   > - @req FR:reactor/queue/groups.tree.needs
   >
   > The leaves are Draft review, Publish draft review, Recommend: Approve, Recommend: Request changes, Needs decision with its suggested tasks, Needs live test, and the four Needs Autopilot leaves.
-  - **FR:queue.set.never** (P0): Page MUST NOT queue a PR from Queued for AI, Paused, Snoozed, My WIP, or Waiting on others
+  - **FR:queue.set.never** (P0): Page MUST NOT queue a PR from Queued for AI, Paused, Snoozed, My WIP, or Waiting on others, except a stalled PR
+  - **FR:queue.set.stalled** (P1): Page MUST queue a stalled PR as the step `Assign to AI`
   - **FR:queue.set.group** (P1): Page MUST read the group of a pinned PR from `detail.pinnedFrom`
 - **FR:queue.scope** (P1): Page MUST apply the collection, repo, milestone, and search selection of the board to the queue
   > - @req FR:reactor/board-page/filter.combine
@@ -153,6 +155,7 @@ Project Maintainer needs a quiet card with one clear question or action, so that
 
 - **FR:view.header** (P1): The top bar MUST be the header of Focus, with `Focus: {view}` as its title
   - **FR:view.header.sub** (P1): The top bar MUST show `n of m questions` where the PR count shows on the board
+  - **FR:view.header.cleared** (P1): The top bar MUST show `n of m cleared` in place of the question count while one milestone is in scope, and the minutes MUST move to its tooltip
   - **FR:view.header.one** (P1): The top bar MUST show `1 question` when one card remains, and never `1 of 1`
   - **FR:view.header.time** (P1): The top bar MUST show `~n min left` where the updated time shows on the board
   - **FR:view.header.sum** (P0): The minutes left MUST equal the sum of the minutes of the current card and the cards after it
@@ -217,13 +220,9 @@ Project Maintainer needs a short AI review on a card with no question, so that a
 - **FR:review.autopilot** (P2): Card MUST say `Add Autopilot to this PR` as its heading, and `Autopilot` as its only primary button, when the ask is Autopilot
 - **FR:review.fix** (P1): Card MUST run the route or link of a Reactor fix from its primary button
   - **FR:review.fix.stay** (P1): A fix button that only opens a page MUST keep the card in the walkthrough
-- **FR:review.facts** (P1): Card MUST show the facts the board knows when the AI has no brief: author, size, checks, review state, and last activity, and MUST NOT show a `Why you` row
 - **FR:card.decision** (P1): The card of a decision MUST read as the decision: the heading is the question itself (never `Answer the question`), the text under it is the context that explains the question and its options, and a decision may hold any number of questions
   - **FR:card.decision.answers** (P1): Each option of a question MUST be a button that answers it and resolves the decision; a question with no options, or with free text allowed, MUST show a text box whose reply goes to the agent; a decision with several questions MUST send all its answers together with one button
   - **FR:card.decision.details** (P2): The size, checks, review state, and last activity MUST sit in a collapsed `Details` section after the answers; `Open the PR` and `Skip` stay as secondary buttons
-- **FR:review.preparing** (P0): Card MUST show `Preparing review` with a spinner while the AI review is not done
-  - **FR:review.preparing.none** (P0): Card MUST NOT show a verdict action or a blank body while the review is not done
-  - **FR:review.preparing.timeout** (P1): Card MUST stop the spinner after 20 seconds and show the PR for a manual review
 
 ### FR:card: Decide each PR on one card
 
@@ -278,6 +277,24 @@ Project Maintainer needs to move fast without fear, so that every action has a s
   > - @req FR:reactor/board-page/act.mark.undo
   - **FR:undo.sent.say** (P1): Page MUST say in the notice when an action cannot be undone
 - **FR:undo.error** (P1): Page MUST bring the card back with the plain cause and `Try again` when the host fails a held action
+
+### FR:path: Walk the path to ship
+
+- **FR:path** (P0): With one milestone in scope, Focus MUST show the path to ship: the due chip, the milestone name, the ship track, and one step at a time
+  - **FR:path.step** (P0): A PR MUST be a step only when its main button changes the PR
+  - **FR:path.step.never** (P0): `Review` and `Open the PR` MUST NOT be the main button of a step
+  - **FR:path.ai** (P0): Work that the AI does MUST show on the track and in the path, and MUST NOT be a step
+  - **FR:path.ready** (P0): A PR MUST join the path only when its AI review is ready, and a vague question MUST go back to the AI
+  - **FR:path.nomerge** (P0): The step for a PR that can merge MUST read `Turn on Autopilot`, and Focus MUST NOT merge
+  - **FR:path.progress** (P0): The progress line MUST read `n of m cleared`, with `n need you · n with the AI` under the track
+  - **FR:path.due** (P1): The due chip MUST sit left-aligned first under the top bar, MUST read `Due {Mmm d} – {n} days left`, red when overdue, yellow within 3 days, else neutral, and MUST NOT show without a due date
+  - **FR:path.due.header** (P2): The list header MUST NOT show the due date while Focus is on, and MUST show it otherwise
+  - **FR:path.track** (P0): The ship track MUST draw one segment per PR, by who owns each part, and a click MUST jump to that step
+  - **FR:path.finish** (P0): The finish state MUST read `{Milestone} is ready to ship` with one next step, `Open the milestone`, that opens the GitHub milestones page in the pane
+  - **FR:path.blocked** (P1): When nothing needs the owner and the AI holds PRs, Focus MUST read `Nothing needs you now` with `Back to the list`
+  - **FR:path.options** (P1): A question MUST show a radio for one answer and a checkbox for many, and the answer MUST send from one confirm button
+- **FR:path.flat** (P2): The question, context, and options MUST sit on the page surface, in no nested container
+- **FR:path.details** (P2): The size, checks, review state, and last activity MUST sit in a collapsed `Details` section
 
 ### FR:progress: See progress and how long it takes
 

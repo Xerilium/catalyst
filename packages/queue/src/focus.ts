@@ -2,6 +2,7 @@
  * Focus: the pure scoring of the PRs that wait on the owner, so the order is the same everywhere and every position explains itself.
  * @req FR:reactor/focus/order.score
  */
+import { isStep } from './path';
 import { isNeedsMe, type FocusSaved, type FocusScope, type GroupId, type QueueRow } from './schema';
 
 export type FocusMode = 'all' | 'quick' | 'box';
@@ -34,7 +35,7 @@ export const focusKey = (r: Pick<QueueRow, 'repo' | 'number'>): string => `${r.r
 const groupOf = (r: QueueRow): GroupId | undefined => (r.detail?.pinned ? r.detail.pinnedFrom : r.group);
 
 /** True while the PR sits in a group that waits on the owner. @req FR:reactor/focus/queue.set @req FR:reactor/focus/queue.set.never @req FR:reactor/focus/queue.set.group */
-export const waitsOnOwner = (r: QueueRow): boolean => isNeedsMe(groupOf(r));
+export const waitsOnOwner = (r: QueueRow): boolean => isNeedsMe(groupOf(r)) || !!r.detail?.stalled;
 
 const questionsOf = (r: QueueRow) => r.detail?.question?.questions ?? [];
 
@@ -130,7 +131,7 @@ function mix(cards: FocusCard[]): FocusCard[] {
 export function focusQueue(rows: QueueRow[], o: FocusOptions): FocusCard[] {
   const gone = new Set([...(o.done ?? []), ...(o.snoozed ?? [])]);
   const skipped = new Set(o.skipped ?? []);
-  const waiting = rows.filter(waitsOnOwner);
+  const waiting = rows.filter((r) => waitsOnOwner(r) && isStep(r));
   let cards = waiting.map((r) => build(r, waiting, o.now)).filter((c) => !gone.has(c.key));
   if (o.mode === 'quick') cards = cards.filter((c) => c.minutes <= QUICK_MINUTES);
   const pins = (o.pinned ?? []).slice(0, MAX_PINNED);
