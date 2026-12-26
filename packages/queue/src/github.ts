@@ -60,7 +60,7 @@ type ListName = keyof typeof LISTS;
 const PAGE_INFO = 'pageInfo { hasNextPage hasPreviousPage startCursor endCursor }';
 const listOf = (name: ListName, size: number = LISTS[name].size, cursor = '') => `${name}(${LISTS[name].dir}: ${size}${cursor}) { ${PAGE_INFO} nodes { ${LISTS[name].sel} } }`;
 const FIELDS = `
-    id url number title isDraft createdAt updatedAt body headRefOid mergeable reviewDecision
+    id url number title isDraft createdAt updatedAt body headRefOid mergeable mergeStateStatus reviewDecision
     milestone { title dueOn closed }
     timelineItems(last: 30, itemTypes: [LABELED_EVENT]) { nodes { ... on LabeledEvent { createdAt label { name } } } }
     repository { nameWithOwner }
@@ -134,6 +134,7 @@ export function factsOf(n: Node): QueueFacts {
     ...(n.milestone ? { milestone: { name: n.milestone.title, ...(n.milestone.dueOn ? { dueOn: n.milestone.dueOn } : {}), ...(n.milestone.closed ? { closed: true } : {}) } } : {}),
     ...wipAtOf(n),
     ...(n.reviewDecision ? { reviewDecision: String(n.reviewDecision) } : {}),
+    ...(n.mergeStateStatus ? { mergeState: String(n.mergeStateStatus) } : {}),
     mergeable: n.mergeable ?? 'UNKNOWN', checks: [], threads, comments: nodes(n.comments).map(comment),
     files: nodes(n.files).map((f) => ({ path: f.path, additions: f.additions, deletions: f.deletions })),
   };
@@ -203,7 +204,7 @@ export type RateBudget = Record<string, { remaining: number; limit: number; rese
 /** One open PR of a repo summary: the fields that show a change. */
 export type SummaryNode = Node;
 /** The fields of one PR in a repo summary. */
-const SUMMARY = 'id url number title createdAt updatedAt headRefOid isDraft mergeable reviewDecision author { __typename login } labels(first: 30) { nodes { name color } } reviewThreads(first: 100) { nodes { isResolved } } commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }';
+const SUMMARY = 'id url number title createdAt updatedAt headRefOid isDraft mergeable mergeStateStatus reviewDecision author { __typename login } labels(first: 30) { nodes { name color } } reviewThreads(first: 100) { nodes { isResolved } } commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }';
 const SUMMARY_PAGE = 100;
 /** The most characters of `repo:` qualifiers in one search; GitHub documents 256 for a whole query. */
 const MASS_QUERY = 240;

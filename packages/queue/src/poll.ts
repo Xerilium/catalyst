@@ -80,7 +80,7 @@ const RUNNING = new Set(['PENDING', 'EXPECTED']);
 
 const lc = (s: string) => s.toLowerCase();
 /** The fields of a summary that call for a full read when they change. */
-const metaOf = (n: SummaryNode): string => JSON.stringify([n.updatedAt, n.headRefOid, !!n.isDraft, n.mergeable, n.reviewDecision ?? '', ((n.labels?.nodes ?? []) as SummaryNode[]).map((l) => String(l.name)).sort(), ((n.reviewThreads?.nodes ?? []) as SummaryNode[]).filter((t) => !t.isResolved).length]);
+const metaOf = (n: SummaryNode): string => JSON.stringify([n.updatedAt, n.headRefOid, !!n.isDraft, n.mergeable, n.mergeStateStatus ?? '', n.reviewDecision ?? '', ((n.labels?.nodes ?? []) as SummaryNode[]).map((l) => String(l.name)).sort(), ((n.reviewThreads?.nodes ?? []) as SummaryNode[]).filter((t) => !t.isResolved).length]);
 /** The CI rollup state of a summary; a change calls for a CI read only. */
 const ciOf = (n: SummaryNode): string => String(n.commits?.nodes?.[0]?.commit?.statusCheckRollup?.state ?? '');
 

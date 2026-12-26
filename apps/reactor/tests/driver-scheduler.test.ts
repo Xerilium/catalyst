@@ -678,3 +678,20 @@ describe('Autopilot PRs of the owner with work are queued, not waited on', () =>
     expect(s.place!(rows[0] as never)).toMatchObject({ place: 'queued' });
   });
 });
+
+// @req FR:reactor/queue/groups.claims
+describe('an approved Autopilot PR with an UNSTABLE merge state', () => {
+  it('goes to Merge in the worklist, not to a wait on its running check', async () => {
+    const { createScheduler } = await import('../src/host/driver/scheduler');
+    const row = { url: 'https://github.com/o/r/pull/32', repo: 'o/r', number: 32, title: 'PR 32', action: 'sweep', reason: '', minutes: 0, collection: '', group: 'pending', detail: { subject: 'PR 32', autopilot: true, mine: true, approved: true, ci: 'pending', mergeState: 'UNSTABLE', updatedAt: '2026-12-17T09:00:00Z' } };
+    const t = Date.UTC(2026, 11, 17, 10);
+    const s = createScheduler({
+      values: () => ({ 'queue.agent.auto': 'true' }), paused: () => false,
+      board: () => ({ v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows: [row], stalled: 0, hidden: 0 }) as never,
+      busy: () => false, plan: async (key, kind) => ({ repoClass: 'other', command: `/catalyst:pr-${kind} ${key.split('#')[1]}` }),
+      now: () => t, log: () => undefined,
+    });
+    expect(s.place!(row as never)).toMatchObject({ place: 'merge' });
+    expect(await s.fill()).toEqual(['o/r#32']);
+  });
+});

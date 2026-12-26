@@ -62,3 +62,23 @@ describe('the invariant of every group', () => {
     expect(GROUP_ORDER).toContain('waiting-gate');
   });
 });
+
+// @req FR:reactor/queue/groups.claims
+describe('the merge state of GitHub', () => {
+  const approved = [{ author: 'other', state: 'APPROVED', commitOid: 'abc1234def' }];
+  const ready = ['Status: 🤖 Autopilot', 'Status: Ready'];
+  it('queues the shape of allyte-api#32 now: approved, Ready, UNSTABLE, a running check', () => {
+    const r = groupOf(pr({ author: 'owner', labels: ready, reviews: approved, mergeState: 'UNSTABLE', checks: [{ name: 'lint', state: 'pending', startedAt: '2026-11-12T11:55:00Z' }, { name: 'ci', state: 'pass' }] } as never));
+    expect(r.group).toBe('pending');
+    expect(r.detail?.mergeState).toBe('UNSTABLE');
+  });
+  it('queues the shape of allyte-api#36: Needs: Attention, CLEAN, 71 open threads', () => {
+    const r = groupOf(pr({ author: 'owner', labels: ['Status: 🤖 Autopilot', 'Needs: Attention'], mergeState: 'CLEAN', threads: Array.from({ length: 71 }, () => thread) } as never));
+    expect(r.group).toBe('pending');
+  });
+  it('queues DIRTY and BEHIND for the agent, and keeps a required running check as a named wait', () => {
+    for (const mergeState of ['DIRTY', 'BEHIND']) expect(groupOf(pr({ author: 'owner', labels: ready, reviews: approved, mergeState } as never)).group).toBe('pending');
+    const r = groupOf(pr({ author: 'owner', labels: ready, mergeState: 'BLOCKED', checks: [{ name: 'ci', state: 'pending', startedAt: '2026-11-12T11:55:00Z' }] } as never));
+    expect(r.group).toBe('waiting-gate');
+  });
+});

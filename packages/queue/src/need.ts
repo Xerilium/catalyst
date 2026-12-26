@@ -23,13 +23,13 @@ export const hasBlocker = (r: QueueRow): boolean => {
  * A pending check or a requested reviewer is a gate, not a fault.
  * @req FR:reactor/sweep-driver/auto.idle.label
  */
-export const labelOnly = (r: QueueRow): boolean => isAutopilotRow(r) && needsLabel(r) && !hasBlocker(r) && r.detail?.ci !== 'pending' && !r.detail?.waitingReview;
+export const labelOnly = (r: QueueRow): boolean => isAutopilotRow(r) && needsLabel(r) && !hasBlocker(r) && (r.detail?.ci !== 'pending' || r.detail?.mergeState === 'CLEAN' || r.detail?.mergeState === 'UNSTABLE') && !r.detail?.waitingReview;
 
 /**
  * True when an Autopilot PR is approved with no blocker and no gate: the sweep merges it, so it is never a resting state.
  * @req FR:reactor/sweep-driver/auto.merge
  */
-export const mergeReady = (r: QueueRow): boolean => isAutopilotRow(r) && approvedClean(r) && r.detail?.ci !== 'pending' && !r.detail?.waitingReview;
+export const mergeReady = (r: QueueRow): boolean => isAutopilotRow(r) && approvedClean(r) && (r.detail?.ci !== 'pending' || r.detail?.mergeState === 'CLEAN' || r.detail?.mergeState === 'UNSTABLE') && !r.detail?.waitingReview;
 
 /**
  * True when an Autopilot PR has a state only its owner side can clear: a conflict, open threads, a failing check, a `Needs:` label with no gate, or an approval that waits for its merge.

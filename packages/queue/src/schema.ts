@@ -192,7 +192,7 @@ export interface QueueFacts {
   fork?: boolean;
   createdAt: string; updatedAt: string; headOid: string; headAt?: string; body: string;
   labels: string[]; /** The color of each label, by name, without the `#`. */ labelColors?: Record<string, string>; assignees: string[]; requested: string[]; reviews: PrReview[];
-  mergeable: string; checks: PrCheck[];
+  mergeable: string; /** The merge state of GitHub: CLEAN, UNSTABLE (non-required checks only), BLOCKED, DIRTY, BEHIND, or HAS_HOOKS. @req FR:reactor/queue/groups.claims */ mergeState?: string; checks: PrCheck[];
   /** GitHub review decision, such as `REVIEW_REQUIRED`. @req FR:reactor/github-connection/read.review */
   reviewDecision?: string;
   threads?: PrThread[]; comments?: PrComment[]; files?: PrFile[]; pendingReview?: PrPendingReview;
@@ -324,6 +324,8 @@ export interface RowDetail {
   waitingReview?: string;
   /** A check has waited over an hour: the sweep looks at it; nothing is awaited. @req FR:reactor/queue/groups.claims */
   checksStuck?: boolean;
+  /** The merge state of GitHub for the PR. */
+  mergeState?: string;
   /** The labels the decision logic reads (Autopilot, Paused, WIP, any `Needs:`), sorted; a change of it counts as a change of the PR. @req FR:reactor/queue/rows.fields.labelkey */
   labelKey?: string;
   /** An open Autopilot PR of the owner. @req FR:reactor/queue/groups.sweep */

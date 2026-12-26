@@ -256,10 +256,13 @@ export function boardGroupOf(pr: QueueFacts, ctx: RuleCtx, s: SavedFor): GroupId
  */
 function autopilotGroup(pr: QueueFacts, ctx: RuleCtx, st: ReturnType<typeof stateOf>): GroupId {
   const b = blockersOf(pr, ctx.user);
-  const work = !!b && !!(b.conflict || b.threads || b.checks || b.changes || b.stale);
+  // GitHub says which checks block: CLEAN and UNSTABLE hold no required check, so a running check waits for nothing; DIRTY and BEHIND are the agent's work. @req FR:reactor/queue/groups.claims
+  const ms = pr.mergeState;
+  const open = ms === 'CLEAN' || ms === 'UNSTABLE';
+  const work = (!!b && !!(b.conflict || b.threads || b.checks || b.changes || b.stale)) || ms === 'DIRTY' || ms === 'BEHIND';
   // A check that waits over an hour is stuck: the sweep looks at it, nothing is awaited. @req FR:reactor/queue/groups.claims
-  const stuck = st.owner === 'runner';
-  const gate = st.owner === 'reviewer' ? 'reviewer' : ciOf(pr.checks) === 'pending' && !stuck ? 'check' : undefined;
+  const stuck = st.owner === 'runner' && !open;
+  const gate = st.owner === 'reviewer' ? 'reviewer' : ciOf(pr.checks) === 'pending' && !stuck && !open ? 'check' : undefined;
   const p = placeOf({ work: work || stuck, ...(gate ? { gate } : {}) });
   return p.place === 'waiting' ? (gate === 'reviewer' ? 'waiting-review' : 'waiting-gate') : 'pending';
 }
@@ -462,6 +465,7 @@ export function detailOf(pr: QueueFacts, ctx: RuleCtx, group: GroupId, s: SavedF
       flags: flagsOf(pr),
       approved: approvedOf(pr) || undefined,
       waitingReview: autopilotRow && st.owner === 'reviewer' ? st.login : undefined,
+      ...(pr.mergeState ? { mergeState: pr.mergeState } : {}),
       checksStuck: autopilotRow && st.owner === 'runner' ? true : undefined,
       ...(autopilotRow ? { autopilot: true as const, ...(group === 'waiting-gate' ? { gate: 'a running check' } : group === 'waiting-review' && st.login ? { gate: `a required reviewer (${st.login})` } : {}) } : {}),
       importance: importanceOf(pr),
