@@ -320,7 +320,7 @@ export function createScheduler(d: SchedulerDeps): Scheduler {
       const m = handled.get(k);
       const changed = m ? changedSince(m, r, boardAt).changed : d.lastRun?.(key) ? Date.parse(r.detail?.updatedAt ?? '') > Date.parse(d.lastRun(key)!) || ownerBlocked(r) : true;
       const need = needOf(m, r, changed);
-      const gate = r.detail?.waitingReview ? `a required reviewer (${r.detail.waitingReview})` : r.detail?.ci === 'pending' ? 'a running check' : undefined;
+      const gate = r.detail?.waitingReview ? `a required reviewer (${r.detail.waitingReview})` : r.detail?.ci === 'pending' && !r.detail.checksStuck ? 'a running check' : undefined;
       if (need.run) {
         const at = marks.get(k)?.at;
         const next = at !== undefined && d.now() - at < COOLDOWN_MS ? d.now() - at : undefined;

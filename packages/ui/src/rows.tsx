@@ -255,7 +255,7 @@ export function Details({ row, group, now, saved, open }: { row: QueueRow; group
       {fus.length > 0 && <Kv label={S.fuField}><FollowupsField items={fus} open={open} /></Kv>}
       {!d.question && d.problem && <Kv label={S.dProblem}><Text value={d.problem} open={open} /></Kv>}
       {!d.question && proposal && <Kv label={S.dProposal}><Text value={proposal} open={open} /></Kv>}
-      {why && <Kv label={group === 'review' ? S.dBlocker : group === 'fit' ? S.dReason : group === 'waiting' || group === 'waiting-draft' ? S.dWaitingOn : S.dWhy}><Text value={why} open={open} /></Kv>}
+      {why && <Kv label={group === 'review' ? S.dBlocker : group === 'fit' ? S.dReason : group === 'waiting' || group === 'waiting-other' || group === 'waiting-gate' || group === 'waiting-draft' ? S.dWaitingOn : S.dWhy}><Text value={why} open={open} /></Kv>}
       {row.stale && <Kv label={S.dStaleLabel}><span data-testid="stale">{[row.staleReason, S.dStaleText].filter(Boolean).join(' ')}</span></Kv>}
       {!!d.steps?.length && <Kv label={S.dSteps}><Markdown text={d.steps.map((x, i) => `${i + 1}. ${x.replace(/\n/g, '\n   ')}`).join('\n')} open={open} /></Kv>}
       {d.blockers && <Kv label={S.dBlockers}><Blockers b={d.blockers} open={open} /></Kv>}

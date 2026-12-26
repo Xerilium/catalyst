@@ -109,7 +109,7 @@ export function buildQueue(facts: QueueFacts[], ctx: RuleCtx, saved: SavedAction
     const generic = base !== 'Your decision is due.' ? undefined : group === 'review' ? 'The AI review recommends changes to request.' : group === 'changes' ? `Waiting on ${pr.author} to answer your threads.` : group === 'recommend-wait' ? `The AI review recommends to wait for ${pr.author}.` : group === 'paused' ? 'Paused by label. Open the PR to decide.' : undefined;
     // A review that escalated with no reason and no fact goes back to be reviewed, with that said. @req FR:reactor/decisions/quality.thin
     const thinEscalation = group === 'unreviewed' && ctx.reports?.get(pr.url.toLowerCase())?.verdict === 'escalate';
-    const reason0 = thinEscalation ? 'The AI review gave no reason. It needs a clearer review.' : escalated ?? generic ?? (!mine && (group === 'waiting' || group === 'waiting-draft' || group === 'waiting-wip' || group === 'waiting-review') && /decision/i.test(base) ? `Waiting on ${pr.author}.` : base)
+    const reason0 = thinEscalation ? 'The AI review gave no reason. It needs a clearer review.' : escalated ?? generic ?? (!mine && (group === 'waiting' || group === 'waiting-other' || group === 'waiting-draft' || group === 'waiting-wip' || group === 'waiting-review') && /decision/i.test(base) ? `Waiting on ${pr.author}.` : base)
     // A decision row says its question, never a tag word such as Ask. @req FR:reactor/decisions/quality.card
     const card0 = group === 'decision' ? cardOf(d) : undefined;
     const reason = card0 && (isBare(reason0) || reason0 === 'Ask' || reason0 === 'The AI review needs your decision.' || reason0 === 'Your decision is due.') ? card0.title : reason0;

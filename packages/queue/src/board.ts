@@ -195,7 +195,7 @@ export function boardGroupOf(pr: QueueFacts, ctx: RuleCtx, s: SavedFor): GroupId
   if (s.action?.kind === 'live') return r?.server ? liveOf(r) : 'pending';
   if (s.action || s.comment) return 'pending';
   // Another person holds the turn: nothing for the owner or Reactor to do. @req FR:reactor/queue/groups.assignee
-  if (withOther(pr, ctx) && !label(pr, p.labels.paused)) return 'waiting';
+  if (withOther(pr, ctx) && !label(pr, p.labels.paused)) return 'waiting-other';
   const forced = forcedGroup(r?.group);
   const paused = label(pr, p.labels.paused);
   if (paused) return 'paused';
@@ -257,14 +257,16 @@ export function boardGroupOf(pr: QueueFacts, ctx: RuleCtx, s: SavedFor): GroupId
 function autopilotGroup(pr: QueueFacts, ctx: RuleCtx, st: ReturnType<typeof stateOf>): GroupId {
   const b = blockersOf(pr, ctx.user);
   const work = !!b && !!(b.conflict || b.threads || b.checks || b.changes || b.stale);
-  const gate = st.owner === 'reviewer' ? 'reviewer' : ciOf(pr.checks) === 'pending' ? 'check' : undefined;
-  const p = placeOf({ work, ...(gate ? { gate } : {}) });
-  return p.place === 'waiting' ? (gate === 'reviewer' ? 'waiting-review' : 'waiting') : 'pending';
+  // A check that waits over an hour is stuck: the sweep looks at it, nothing is awaited. @req FR:reactor/queue/groups.claims
+  const stuck = st.owner === 'runner';
+  const gate = st.owner === 'reviewer' ? 'reviewer' : ciOf(pr.checks) === 'pending' && !stuck ? 'check' : undefined;
+  const p = placeOf({ work: work || stuck, ...(gate ? { gate } : {}) });
+  return p.place === 'waiting' ? (gate === 'reviewer' ? 'waiting-review' : 'waiting-gate') : 'pending';
 }
 
 const GROUP_ACTION: Record<GroupId, Action> = {
   pinned: 'wait', pending: 'wait', 'draft-review': 'publish', publish: 'publish', 'recommend-wait': 'wait', approval: 'approve', unreviewed: 'wait', decision: 'decide', review: 'review', 'live-active': 'validate', live: 'validate', 'autopilot-approved': 'autopilot', 'autopilot-attention': 'autopilot', autopilot: 'autopilot',
-  'autopilot-draft': 'autopilot', 'my-wip': 'wait', 'waiting-wip': 'wait', paused: 'wait', snoozed: 'wait', changes: 'wait', waiting: 'wait', 'waiting-review': 'wait', 'waiting-draft': 'wait', fit: 'wait',
+  'autopilot-draft': 'autopilot', 'my-wip': 'wait', 'waiting-wip': 'wait', paused: 'wait', snoozed: 'wait', changes: 'wait', waiting: 'wait', 'waiting-other': 'wait', 'waiting-gate': 'wait', 'waiting-review': 'wait', 'waiting-draft': 'wait', fit: 'wait',
 };
 export const actionOfGroup = (g: GroupId): Action => GROUP_ACTION[g];
 
@@ -430,7 +432,7 @@ export function detailOf(pr: QueueFacts, ctx: RuleCtx, group: GroupId, s: SavedF
   const answered = !!r?.answered;
   const key = keyOf(pr).toLowerCase();
   // An open Autopilot PR of the owner has exactly one state: it is queued, or it waits on a named gate. @req FR:reactor/queue/groups.sweep
-  const autopilotRow = owned(pr, ctx) && !pr.draft && isAutopilot(pr, ctx.policy) && !s.action && !s.comment && !withOther(pr, ctx) && (group === 'pending' || group === 'waiting' || group === 'waiting-review');
+  const autopilotRow = owned(pr, ctx) && !pr.draft && isAutopilot(pr, ctx.policy) && !s.action && !s.comment && !withOther(pr, ctx) && (group === 'pending' || group === 'waiting' || group === 'waiting-other' || group === 'waiting-gate' || group === 'waiting-review');
   const rawAsk = rawAskOf(pr, ctx, group);
   // A decision shows its whole text: the owner must read the question to answer it. @req FR:reactor/queue/overlay.full
   const full = (t: string | undefined) => (group === 'decision' ? t?.trim() || undefined : cut(t, 19));
@@ -460,7 +462,8 @@ export function detailOf(pr: QueueFacts, ctx: RuleCtx, group: GroupId, s: SavedF
       flags: flagsOf(pr),
       approved: approvedOf(pr) || undefined,
       waitingReview: autopilotRow && st.owner === 'reviewer' ? st.login : undefined,
-      ...(autopilotRow ? { autopilot: true as const, ...(group === 'waiting' ? { gate: 'a running check' } : group === 'waiting-review' && st.login ? { gate: `a required reviewer (${st.login})` } : {}) } : {}),
+      checksStuck: autopilotRow && st.owner === 'runner' ? true : undefined,
+      ...(autopilotRow ? { autopilot: true as const, ...(group === 'waiting-gate' ? { gate: 'a running check' } : group === 'waiting-review' && st.login ? { gate: `a required reviewer (${st.login})` } : {}) } : {}),
       importance: importanceOf(pr),
       mine: owned(pr, ctx) ? true : undefined,
       assignee: handedTo(pr, ctx) || (pr.assignees.length && !pr.assignees.some((a) => same(a, ctx.user)) ? pr.assignees[0] : undefined), assignedToMe: pr.assignees.some((a) => same(a, ctx.user)) || undefined, handedOff: handedTo(pr, ctx) !== undefined || undefined, adopted: !same(pr.author, ctx.user) && owned(pr, ctx) ? 'bot' as const : undefined,
@@ -501,7 +504,7 @@ export function groupKey(group: GroupId, pr: QueueFacts, d: RowDetail, s: SavedF
   const t = (x?: string) => Date.parse(x ?? '') || 0;
   switch (group) {
     case 'pending': return [t(s.action?.at ?? s.comment?.at ?? (d.autopilot ? pr.updatedAt : undefined))];
-    case 'draft-review': case 'publish': case 'recommend-wait': case 'approval': case 'review': case 'unreviewed': case 'changes': case 'waiting': case 'waiting-draft': return [d.lines ?? big];
+    case 'draft-review': case 'publish': case 'recommend-wait': case 'approval': case 'review': case 'unreviewed': case 'changes': case 'waiting': case 'waiting-other': case 'waiting-gate': case 'waiting-draft': return [d.lines ?? big];
     case 'live-active': case 'live': return [d.server ? 0 : 1, d.lines ?? big];
     case 'autopilot': case 'autopilot-approved': case 'autopilot-attention': case 'autopilot-draft': return [d.xeLines ?? big, d.lines ?? big];
     case 'pinned': case 'my-wip': case 'waiting-wip': return [t(pr.updatedAt)];

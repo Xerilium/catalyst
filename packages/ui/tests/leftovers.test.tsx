@@ -86,7 +86,7 @@ describe('groups', () => {
   it('titles the groups in order, sub-groups under their parent', () => {
     expect(GROUP_ORDER.map(groupTitle)).toEqual([
       '📌 Pinned', '⏳ Queued for AI', 'Draft review', 'Publish draft review', 'Recommend: Approve', 'Recommend: Request changes', 'Not reviewed', '🧭 Needs decision', '🟢 Active server', '🔬 Waiting for a server', '🚧 My WIP', 'Approved by others', 'Needs attention', 'Waiting for review', 'Draft',
-      'Paused by label', 'Snoozed', 'Approved by you', 'Needs review', 'Waiting for changes', 'Recommend: Wait for changes', 'WIP', 'Draft', '❓ Does not fit a group',
+      'Paused by label', 'Snoozed', 'Approved by you', 'Held by someone', 'Waiting on a gate', 'Needs review', 'Waiting for changes', 'Recommend: Wait for changes', 'WIP', 'Draft', '❓ Does not fit a group',
     ]);
     expect(PARENT_ORDER.map(groupTitle)).toEqual(['👀 Needs review', '🔬 Needs live test', '🏷️ Needs Autopilot', '⏸️ On hold', '⌛ Waiting on others']);
   });

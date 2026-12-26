@@ -143,7 +143,7 @@ export function buildQueueSnapshot(f: QueueFacts): QueueSnapshot {
       const key = `${r.repo}#${r.number}`;
       if (items.some((i) => i.key.toLowerCase() === key.toLowerCase())) continue;
       if (p.place === 'queued' || p.place === 'merge') items.push({ key, kind: 'sweep', source: 'board', state: 'waiting', why: p.place === 'merge' ? `ready to merge: ${p.why ?? 'the next sweep merges it'}` : p.why ?? 'next sweep', sub: p.place === 'merge' ? 'merge' : 'update', ...tagOf(key, true) });
-      else if (p.place === 'waiting') items.push({ key, kind: 'sweep', source: 'board', state: 'waiting', why: `waits on ${p.gate}`, place: { group: p.gate?.startsWith('a required reviewer') ? 'waiting-review' : 'waiting', gate: p.gate! } });
+      else if (p.place === 'waiting') items.push({ key, kind: 'sweep', source: 'board', state: 'waiting', why: `waits on ${p.gate}`, place: { group: p.gate?.startsWith('a required reviewer') ? 'waiting-review' : 'waiting-gate', gate: p.gate! } });
       else items.push({ key, kind: 'sweep', source: 'board', state: 'waiting', why: p.cause, place: { group: 'decision', cause: p.cause! } });
     }
     // The rows that go to Queued for AI count there, as the overlay places them. @req FR:reactor/queue/groups.sweep

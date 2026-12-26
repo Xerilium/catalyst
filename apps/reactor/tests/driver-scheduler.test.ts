@@ -659,3 +659,22 @@ describe('A PR that waits on another PR', () => {
     expect(await r.s.fill()).toEqual(['o/r#1']);
   });
 });
+
+// @req FR:reactor/queue/groups.claims
+describe('Autopilot PRs of the owner with work are queued, not waited on', () => {
+  it('fills the worklist with a PR that has open threads and a PR whose check waited over an hour', async () => {
+    const { createScheduler } = await import('../src/host/driver/scheduler');
+    const row = (n: number, detail: object) => ({ url: `https://github.com/o/r/pull/${n}`, repo: 'o/r', number: n, title: `PR ${n}`, action: 'sweep', reason: '', minutes: 0, collection: '', group: 'pending', detail: { subject: `PR ${n}`, autopilot: true, mine: true, updatedAt: '2026-12-17T09:00:00Z', ...detail } });
+    const rows = [row(36, { ci: 'passing', labelKey: 'needs: attention|status: autopilot', blockers: { threads: { count: 71 } } }), row(32, { ci: 'pending', checksStuck: true })];
+    const t = Date.UTC(2026, 11, 17, 10);
+    const s = createScheduler({
+      values: () => ({ 'queue.agent.auto': 'true' }), paused: () => false,
+      board: () => ({ v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows, stalled: 0, hidden: 0 }) as never,
+      busy: () => false, plan: async (key, kind) => ({ repoClass: 'other', command: `/catalyst:pr-${kind} ${key.split('#')[1]}` }),
+      now: () => t, log: () => undefined,
+    });
+    expect(s.place!(rows[1] as never)).not.toMatchObject({ place: 'waiting' });
+    expect((await s.fill()).sort()).toEqual(['o/r#32', 'o/r#36']);
+    expect(s.place!(rows[0] as never)).toMatchObject({ place: 'queued' });
+  });
+});

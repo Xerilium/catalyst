@@ -13,7 +13,7 @@ export type Action = 'autopilot' | 'publish' | 'approve' | 'signoff' | 'decide' 
  */
 export const GROUP_ORDER = [
   'pinned', 'pending', 'draft-review', 'publish', 'approval', 'review', 'unreviewed', 'decision', 'live-active', 'live', 'my-wip', 'autopilot-approved', 'autopilot-attention', 'autopilot', 'autopilot-draft',
-  'paused', 'snoozed', 'waiting', 'waiting-review', 'changes', 'recommend-wait', 'waiting-wip', 'waiting-draft', 'fit',
+  'paused', 'snoozed', 'waiting', 'waiting-other', 'waiting-gate', 'waiting-review', 'changes', 'recommend-wait', 'waiting-wip', 'waiting-draft', 'fit',
 ] as const;
 /** `sweep` is read from a list an older host saved; no host writes it. @req FR:reactor/queue/groups.sweep */
 export type GroupId = (typeof GROUP_ORDER)[number];
@@ -31,7 +31,7 @@ export const GROUP_TREE: Record<ParentId, readonly GroupId[]> = {
   'grp-live': ['live-active', 'live'],
   'grp-needs-autopilot': ['autopilot-approved', 'autopilot-attention', 'autopilot', 'autopilot-draft'],
   'grp-paused': ['paused', 'snoozed'],
-  'grp-waiting': ['waiting', 'waiting-review', 'changes', 'recommend-wait', 'waiting-wip', 'waiting-draft'],
+  'grp-waiting': ['waiting', 'waiting-other', 'waiting-gate', 'waiting-review', 'changes', 'recommend-wait', 'waiting-wip', 'waiting-draft'],
 };
 /** The parent of a leaf group, or undefined for a group that stands alone. */
 export const parentOf = (g: GroupId): ParentId | undefined => PARENT_ORDER.find((p) => GROUP_TREE[p].includes(g));
@@ -322,6 +322,8 @@ export interface RowDetail {
   approved?: boolean;
   /** The reviewer an Autopilot PR waits on. @req FR:reactor/queue/groups.others.review */
   waitingReview?: string;
+  /** A check has waited over an hour: the sweep looks at it; nothing is awaited. @req FR:reactor/queue/groups.claims */
+  checksStuck?: boolean;
   /** The labels the decision logic reads (Autopilot, Paused, WIP, any `Needs:`), sorted; a change of it counts as a change of the PR. @req FR:reactor/queue/rows.fields.labelkey */
   labelKey?: string;
   /** An open Autopilot PR of the owner. @req FR:reactor/queue/groups.sweep */

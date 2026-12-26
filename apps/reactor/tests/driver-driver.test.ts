@@ -198,7 +198,7 @@ describe('the queue totals and the rebuild', () => {
     const inQueue = list.rows.filter((x) => x.group === 'pending');
     expect(inQueue.length).toBe(t.pending);
     expect(list.rows.filter((x) => x.group === 'pending')).toHaveLength(3);
-    expect(list.rows.find((x) => x.number === 1)!.group).toBe('waiting');
+    expect(list.rows.find((x) => x.number === 1)!.group).toBe('waiting-gate');
   });
 });
 
@@ -222,12 +222,12 @@ describe('an open Autopilot PR has exactly one state', () => {
     const item = (n: number) => v.queue!.items.find((i) => i.key === `o/r#${n}`)!;
     expect(item(36)).toMatchObject({ state: 'waiting', sub: 'update', why: 'next sweep in 35 min' });
     expect(item(39)).toMatchObject({ sub: 'merge' });
-    expect(item(37)).toMatchObject({ place: { group: 'waiting', gate: 'a running check' } });
+    expect(item(37)).toMatchObject({ place: { group: 'waiting-gate', gate: 'a running check' } });
     expect(item(38)).toMatchObject({ place: { group: 'waiting-review' } });
     for (const n of [36, 37, 38, 39]) expect(item(n).sub || item(n).place, `o/r#${n}`).toBeTruthy();
     expect(v.queue!.totals).toEqual({ inProgress: 0, pending: 2, total: 2 });
     const list = withReactorWork({ v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows, stalled: 0, hidden: 0 } as never, r.driver.work());
-    expect(list.rows.map((x) => [x.number, x.group])).toEqual([[36, 'pending'], [37, 'waiting'], [38, 'waiting-review'], [39, 'pending']]);
+    expect(list.rows.map((x) => [x.number, x.group])).toEqual([[36, 'pending'], [37, 'waiting-gate'], [38, 'waiting-review'], [39, 'pending']]);
     expect(list.rows.find((x) => x.number === 37)!.detail!.gate).toBe('a running check');
   });
 });
