@@ -47,6 +47,18 @@ describe('consistency of the UI source', () => {
     }
     expect(bad, 'Give an icon-only Button an aria-label and a title. Use the shared rx-tbb button.').toEqual(bad.length ? bad : []);
   });
+  /** @req FR:reactor/board-page/look.native.focus */
+  it('no rule hides the focus outline of a control without drawing another ring', () => {
+    // A field whose box draws the ring, or a heading that takes focus from code, may hide its own outline.
+    const allowed = ['.rx-composer .rx-composerbox:focus-visible', '.rx-search input:focus-visible', '.rx-wiz-h:focus, .rx-wiz-h:focus-visible'];
+    const bad: string[] = [];
+    for (const f of files(/\.css$/)) {
+      for (const m of read(f).matchAll(/([^{}\n]*:focus-visible)\s*\{([^}]*)\}/g)) {
+        if (/outline:\s*(none|0)/.test(m[2]!) && !/box-shadow:\s*(?!none)|background:|border/.test(m[2]!) && !allowed.some((a) => m[1]!.trim().endsWith(a))) bad.push(`${f}: ${m[1]!.trim()}`);
+      }
+    }
+    expect(bad, 'Draw a ring with outline-offset or a box-shadow instead of hiding the outline.').toEqual([]);
+  });
   it('the warning and critical colors come from the status tokens', () => {
     for (const f of files(/\.css$/)) {
       for (const line of read(f).split('\n')) {

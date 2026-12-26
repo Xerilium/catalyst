@@ -22,7 +22,7 @@
 
 /* A row cell that cuts its text at the end. */
 .rx-qopen.rx-cut { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rx-qopen.rx-cut:focus-visible { outline: none; }
+.rx-qopen.rx-cut:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: -2px; }
 .rx-mtbl th.rx-cmd { font-weight: var(--gen-type-weight-regular); }
 
 .rx-cutc { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
