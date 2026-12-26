@@ -1967,24 +1967,27 @@ describe("Pull Request Workflow", () => {
     const has = (file: string, re: RegExp) => async () => {
       expect(await readFile(join(PLAYBOOKS_DIR, file), "utf-8")).toMatch(re);
     };
-    const R = /Run `npx catalyst pr \{pr-number\} --skip-merge`/;
+    const R = /Run `npx catalyst pr \{pr-number\}`(?! --skip-merge)/;
 
     /** @req FR:pull-request-workflow/review.lifecycle */
+    /** @req FR:pull-request-workflow/review.reconcile.plain */
     it("review reconciles after posting", has("review-pull-request.md", R));
     /** @req FR:pull-request-workflow/update.lifecycle */
+    /** @req FR:pull-request-workflow/update.reconcile.plain */
     it(
       "update reconciles after its last push",
       has("update-pull-request.md", R),
     );
     /** @req FR:pull-request-workflow/loop.lifecycle */
+    /** @req FR:pull-request-workflow/loop.reconcile.plain */
     it("loop reconciles before the summary", has("loop-pull-request.md", R));
     /**
      * @req FR:pull-request-workflow/loop.label
-     * @req FR:pull-request-workflow/loop.label.reconcile
+     * @req FR:pull-request-workflow/loop.label.reconcile.plain
      */
     it(
-      "loop removes the PR loop label unless blocked, then reconciles again without merging",
-      has("loop-pull-request.md", /Needs: PR loop 🔁[\s\S]*did not end blocked[\s\S]*run `npx catalyst pr \{pr-number\} --skip-merge` once more/),
+      "loop removes the PR loop label unless blocked, then reconciles again with plain catalyst pr",
+      has("loop-pull-request.md", /Needs: PR loop 🔁[\s\S]*did not end blocked[\s\S]*run `npx catalyst pr \{pr-number\}` once more/),
     );
     /** @req FR:pull-request-workflow/sweep.lifecycle.before */
     it(
