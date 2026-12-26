@@ -128,6 +128,21 @@ describe('monitoring capacity', () => {
     expect(mem.find((li) => li.hasAttribute('data-reactor'))?.textContent).toContain('reactor');
   });
 
+  /** @req FR:reactor/sweep-driver/usage.block */
+  /** @req FR:reactor/sweep-driver/usage.a11y */
+  it('ranks each user with its figure, bar, process count, and who started it, with the bars hidden from assistive technology', async () => {
+    const d = drive(view(), [run('run-1')], usage([c('Editor', 900, { procs: 4 }), c('node', 300, { procs: 2, reactor: 2 }), c('shell', 100, { procs: 3, reactor: 1 })]));
+    const { main } = await open(d, 'system');
+    const mem = await within(main).findByRole('region', { name: 'Top memory users' });
+    const rows = within(mem).getAllByRole('listitem');
+    expect(rows[0]!.textContent).toContain('Editor');
+    expect(rows[0]!.textContent).toContain('4 processes');
+    expect(rows[0]!.textContent).not.toContain('Reactor');
+    expect(rows.find((li) => li.textContent?.includes('node'))!.textContent).toContain('By Reactor');
+    expect(rows.find((li) => li.textContent?.includes('shell'))!.textContent).toContain('Partly by Reactor');
+    for (const li of rows) expect(li.querySelector('.rx-ubar')!.getAttribute('aria-hidden')).toBe('true');
+    expect(within(mem).getByRole('heading').textContent).toBe('Top memory users');
+  });
   /** @req FR:reactor/sweep-driver/monitor.system */
   it('shows seven rows with Reactor in them when it ranks in the top seven, else the top five, +n others, and Reactor', async () => {
     const many = Array.from({ length: 10 }, (_, i) => c(`App ${i + 1}`, 1000 - i * 10));

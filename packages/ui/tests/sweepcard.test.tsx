@@ -109,6 +109,7 @@ describe('the AI platform row of the Sweep card', () => {
     expect(within(auto(card)).getByRole('button', { name: 'Start' })).toBeInTheDocument();
   });
   /** @req FR:reactor/sweep-driver/settings.card.runin */
+  // @req FR:reactor/sweep-driver/settings.options.group
   it('puts Run in in the Options group as a toggle of This Mac and Cloud with an icon each, and saves the default', async () => {
     const user = userEvent.setup();
     const r = rig({ preflight: vi.fn(async () => ({ ok: true, checks: [] })) });
@@ -242,6 +243,7 @@ describe('the AI platform row of the Sweep card', () => {
   /**
    * @req FR:reactor/sweep-driver/settings.card.details
    * @req FR:reactor/sweep-driver/verify.page
+   * @req FR:reactor/sweep-driver/settings.options.group
    */
   it('keeps Test connection and the read-only working folders folder in Options', async () => {
     const user = userEvent.setup();
@@ -300,6 +302,7 @@ describe('the folds of the Sweep card', () => {
    */
   /** @req FR:reactor/sweep-driver/settings.options.group */
   /** @req FR:reactor/sweep-driver/settings.autosweep.group */
+  // @req FR:reactor/sweep-driver/status.defaults.sections
   it('folds Options, Auto-sweep, Limits, Catalyst repos, and Other repos by default, each with a one-line summary, and keeps an open fold open', async () => {
     const user = userEvent.setup();
     const r = rig({ catalyst: async () => cat() });

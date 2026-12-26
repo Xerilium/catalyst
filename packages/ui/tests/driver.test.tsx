@@ -28,6 +28,8 @@ describe('the Sweep flyout layout', () => {
   });
 
   /** @req FR:reactor/sweep-driver/gauge.popover.auto @req FR:reactor/sweep-driver/gauge.popover.pie */
+  // @req FR:reactor/sweep-driver/status.defaults.label
+  // @req FR:reactor/sweep-driver/status.defaults.state
   it('ends the header with an Auto segment with a pie and a state segment that opens Pause, Stop and Run now', async () => {
     const user = userEvent.setup();
     const next = new Date(NOW + 5 * 60_000).toISOString();
