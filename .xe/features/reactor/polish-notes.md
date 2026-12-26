@@ -34,6 +34,13 @@ Each pass: what was fixed, what was skipped, and items that need a product decis
 - Added: a test per fix (dialog rule, hours text, Monitoring action).
 - Skipped: Monitoring shows the scope filter bar (Show all · 116); that is a product call.
 
+## Host pass 4 (split and reads)
+
+- Fixed: the lazy brief pass found no card after Focus made a PR with no brief work of the AI; it now ranks that PR as the card it becomes. The claims test lacked a type import.
+- Fixed: the nine dangling links; `reset` and `doctor.nobypass` are restored in the specs, the rest point at the ids the specs hold.
+- Done: `driver.ts` went from 2 268 to 1 734 lines in four commits with no change of behavior (interface, support, repeat guard, bot wait, WIP steps). The rest shares live state; a further split needs a state object, not a move.
+- Added: each board read now logs request time, search wait, retries, and the slowest request, so the next slow read names its cause. A cold read measured 6 s and a warm read under 1 s, so the slow reads are not a fixed cost.
+
 ## Needs a product decision
 
 - Monitoring and Settings: should Monitoring keep the Focus scope filter bar under its title?
