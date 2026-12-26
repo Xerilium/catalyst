@@ -2,8 +2,9 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { buildQueue } from '../src/queue';
-import { GROUP_ORDER, type GroupId, type QueueRow } from '../src/schema';
+import { GROUP_ORDER } from '../src/schema';
 import { ctx, pr } from './helpers';
+import { CLAIMS } from './claims-table';
 
 const AP = ['Status: 🤖 Autopilot'] as never;
 const thread = { resolved: false, lastAuthor: 'stranger', lastBody: 'x', comments: [{ author: 'stranger', body: 'Why?' }] };
@@ -39,16 +40,6 @@ describe('a group says only what the facts say', () => {
     expect(r.group).toBe('waiting-other');
   });
 });
-
-/** The claim of each group as a predicate of the row: a group MUST NOT hold a row that its label contradicts. */
-const CLAIMS: Partial<Record<GroupId, (r: QueueRow) => boolean>> = {
-  waiting: (r) => !r.detail?.mine && !!r.detail?.approved,
-  'waiting-other': (r) => !!r.detail?.assignee,
-  'waiting-gate': (r) => !!r.detail?.mine && !!r.detail?.autopilot && !r.detail?.draft && !(r.detail?.blockers?.threads || r.detail?.blockers?.checks || r.detail?.blockers?.conflict),
-  'waiting-review': (r) => !!r.detail?.waitingReview,
-  'autopilot-approved': (r) => !!r.detail?.mine && !!r.detail?.approved,
-  pending: () => true,
-};
 
 // @req FR:reactor/queue/groups.claims
 describe('the invariant of every group', () => {

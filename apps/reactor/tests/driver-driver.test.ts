@@ -3589,3 +3589,18 @@ describe('one notice for the decisions', () => {
     expect((r.driver.view().notices ?? []).some((n) => n.id.startsWith('wip:'))).toBe(false);
   });
 });
+
+describe('an Autopilot PR that waits for the owner', () => {
+  // @req FR:reactor/sweep-driver/auto.idle.never
+  it('writes no no-change line on each look, and clears an old no-change decision', async () => {
+    const decisions = createDecisions({ now: () => new Date(Date.UTC(2026, 11, 17, 10, 0, 0)) });
+    decisions.raise({ key: 'o/r#1', kind: 'no-change', tag: 'Open the PR', ask: 'What should happen with PR 1, since 2 open threads hold it?', problem: 'old' } as never);
+    const row = { url: 'https://github.com/o/r/pull/1', repo: 'o/r', number: 1, title: 'T', action: 'sweep', reason: '', minutes: 1, collection: 'C', group: 'sweep', detail: { subject: 'T', autopilot: true, blockers: { threads: { count: 2 } } } } as never;
+    const w = worklist();
+    const r = rig({ decisions, auto: { ...w.auto, explain: () => undefined, place: () => ({ place: 'decision' }) } as never, board: () => ({ v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows: [row], stalled: 0, hidden: 0 }) });
+    r.driver.start();
+    await r.driver.tick(); await r.driver.tick(); await r.driver.tick();
+    expect(r.logs.filter(([e]) => e === 'driver.no-change')).toEqual([]);
+    expect(decisions.open('o/r#1')).toBeUndefined();
+  });
+});

@@ -6,7 +6,7 @@ import { configNote, isOn, localTimeoutMs, maxRetries, serverPattern, timeoutMs,
 export { configNote, isOn, localTimeoutMs, maxRetries, serverPattern, timeoutMs, type ConfigChange };
 import { NETWORK_ERROR, RECHECK_MS, causeCode, causeLook, causeReason } from './causes';
 import { readJsonFile } from '../atomic';
-import { activityOf, labelOnly, mergeReady, ownerBlocked } from './handled';
+import { activityOf, ownerBlocked } from './handled';
 import { isAutopilotRow } from '@xerilium/catalyst-queue/need';
 import { readFileSync } from 'node:fs';
 import { cpus, totalmem } from 'node:os';
@@ -1610,39 +1610,15 @@ export function createDriver(d: DriverDeps): Driver {
   let passFn: (() => void | Promise<void>) | undefined;
   const passed = () => { try { void Promise.resolve(passFn?.()).catch(() => undefined); } catch { /* a watcher never stops the sweep */ } };
   /**
-   * An Autopilot PR whose runs changed nothing goes to the owner as one decision with the cause; it clears when the PR changes.
-   * @req FR:reactor/sweep-driver/auto.idle.cause
+   * A PR that waits for the owner is never a decision of its own: sweep work is queued, and a blocker the owner side clears shows on its row.
+   * An old `no-change` decision clears here, so it never outlives its cause.
+   * @req FR:reactor/sweep-driver/auto.idle.never
    */
   const idleDecisions = (): void => {
-    if (!d.decisions || !d.auto?.explain) return;
+    if (!d.decisions) return;
     for (const r of d.board?.()?.rows ?? []) {
-      if (!isAutopilotRow(r)) continue;
       const key = `${r.repo}#${r.number}`;
-      const open = d.decisions.open(key);
-      const p = d.auto.place?.(r);
-      if (open?.kind === 'no-change') d.decisions.clear(key);
-      if (p?.place !== 'decision') continue;
-      if (open) continue;
-      const need = /(?:^|\|)needs:\s*([^|]+)/.exec(r.detail?.labelKey ?? '')?.[1]?.trim();
-      const cause = mergeReady(r) ? 'the sweep tried to merge it and it did not merge' : labelOnly(r) ? `the label says ${need ? need.charAt(0).toUpperCase() + need.slice(1) : 'it needs you'} but nothing blocks it` : 'the blockers of the PR remain';
-      const label = prLabel(key, d.values()['queue.names']);
-      // The facts of the PR: thread snippets, failing check names, the held reason, so the owner can answer. @req FR:reactor/decisions/quality
-      const b = r.detail?.blockers;
-      const facts = [
-        ...(b?.threads ? [`${b.threads.count} open thread${b.threads.count === 1 ? '' : 's'}${b.threads.outdated ? ` (${b.threads.outdated} outdated)` : ''}${b.threads.snippet ? `, the first says "${b.threads.snippet}"` : ''}`] : []),
-        ...(b?.checks?.length ? [`failing: ${b.checks.map((c) => c.name).slice(0, 3).join(', ')}`] : []),
-        ...(b?.conflict ? ['a merge conflict'] : []),
-        ...(b?.changes?.length ? [`changes requested by ${b.changes.join(', ')}`] : []),
-      ];
-      const actions = [
-        ...(b?.threads ? [`Open the ${b.threads.count} open thread${b.threads.count === 1 ? '' : 's'}`] : []),
-        ...(b?.checks?.length ? ['Open the failing checks'] : []),
-        ...(b?.conflict ? ['Resolve the merge conflict'] : []),
-        ...(need && !b ? [`Remove the ${need.charAt(0).toUpperCase() + need.slice(1)} label`] : []),
-        'Open the PR', 'Run Assist on it',
-      ].slice(0, 4);
-      // Threads, checks, conflicts and a held label are sweep work, never a question: no decision is raised. @req FR:reactor/decisions/quality.sweep
-      log('driver.no-change', { key, cause });
+      if (d.decisions.open(key)?.kind === 'no-change') d.decisions.clear(key);
     }
   };
   const look = async () => {
