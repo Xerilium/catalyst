@@ -105,6 +105,15 @@ const path = require('path');
 const checkCommand = ${checkCommand.toString()};
 const checkPath = ${checkPath.toString()};
 const resolveReal = ${resolveReal.toString()};
+// Each refusal is one line of the app log, so a refusal that looks wrong can be traced. A write failure never changes the answer.
+function logRefusal(tool, command, rule, cwd) {
+  try {
+    const file = process.env.REACTOR_LOG_FILE || path.join(process.env.REACTOR_DIR || path.join(require('os').homedir(), '.xe', 'reactor'), 'logs', 'reactor.log');
+    const clip = String(command || '').replace(/(gh[pousr]_[A-Za-z0-9]{10,}|github_pat_[A-Za-z0-9_]{10,}|Bearer\\s+\\S+)/g, '[hidden]').slice(0, 300);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.appendFileSync(file, JSON.stringify({ at: new Date().toISOString(), event: 'guard.refused', where: 'run', tool, command: clip, rule, cwd }) + '\\n');
+  } catch { /* no log, no change */ }
+}
 let raw = '';
 process.stdin.on('data', (d) => { raw += d; });
 process.stdin.on('end', () => {
@@ -115,7 +124,7 @@ process.stdin.on('end', () => {
     const raw = input.tool_input.file_path || input.tool_input.notebook_path;
     const abs = path.isAbsolute(raw) ? raw : path.join(cwd, raw);
     const bad = checkPath(resolveReal(abs, fs), resolveReal(cwd, fs));
-    if (bad) { process.stderr.write('Reactor blocked this step: ' + bad + '\\n'); process.exit(2); }
+    if (bad) { logRefusal(input.tool_name, raw, bad, cwd); process.stderr.write('Reactor blocked this step: ' + bad + '\\n'); process.exit(2); }
     process.exit(0);
   }
   if (!input || input.tool_name !== 'Bash' || !input.tool_input || typeof input.tool_input.command !== 'string') process.exit(0);
@@ -123,7 +132,7 @@ process.stdin.on('end', () => {
   try { scripts = JSON.parse(fs.readFileSync(path.join(cwd, 'package.json'), 'utf8')).scripts || {}; } catch { /* no package */ }
   const branch = process.env.REACTOR_DEFAULT_BRANCH;
   const why = checkCommand(input.tool_input.command, (n) => (typeof scripts[n] === 'string' ? scripts[n] : undefined), 0, /^[\\w./-]+$/.test(branch || '') ? [branch] : undefined);
-  if (why) { process.stderr.write('Reactor blocked this step: ' + why + '\\n'); process.exit(2); }
+  if (why) { logRefusal('Bash', input.tool_input.command, why, cwd); process.stderr.write('Reactor blocked this step: ' + why + '\\n'); process.exit(2); }
   process.exit(0);
 });
 `;

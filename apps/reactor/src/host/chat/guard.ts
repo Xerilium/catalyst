@@ -52,12 +52,18 @@ export function changesPr(tool: string, input: Record<string, unknown>): boolean
 /** The words of a refusal as one plain sentence for the page. */
 export const refusedText = (why: string): string => `Refused: ${why.replace(/^A (chat|run) MUST NOT /, "A chat never ").replace(/ MUST /, " must ")}`;
 
+/** Programs that only read a heredoc as data. Any other program, such as a shell, xargs, eval, or an interpreter, may run it. */
+const DATA_READERS = new Set(['cat', 'tee', 'grep', 'egrep', 'fgrep', 'rg', 'jq', 'sed', 'awk', 'sort', 'uniq', 'wc', 'head', 'tail', 'cut', 'tr', 'diff', 'gh', 'git', 'echo', 'printf', 'cd', 'ls', 'true']);
+
 /**
- * Removes the body of each heredoc, since it is text for a program and not a command. A heredoc fed to a shell keeps its body.
+ * Removes the body of each heredoc that only a known data reader takes. Any other body is a command text, so it stays and is checked.
  * @req FR:reactor/chat/guard.ordinary
  */
 export function dropHeredocs(command: string): string {
-  return command.replace(/^([^\n]*<<-?\s*(['"]?)(\w+)\2[^\n]*)\n[\s\S]*?\n[ \t]*\3[ \t]*(?=\n|$)/gm, (all, head: string) => (/\b(?:ba|z|da|k)?sh\b|\beval\b|\bsource\b/.test(head) ? all : head));
+  return command.replace(/^([^\n]*<<-?\s*(['"]?)(\w+)\2[^\n]*)\n[\s\S]*?\n[ \t]*\3[ \t]*(?=\n|$)/gm, (all, head: string) => {
+    const words = head.replace(/<<-?\s*(['"]?)\w+\1/, ' ').split(/&&|\|\||;|\|/).map((x) => x.trim().replace(/^(?:\w+=\S*\s+)+/, '').split(/\s+/)[0] ?? '').filter(Boolean);
+    return words.length && words.every((w) => DATA_READERS.has(w.replace(/^.*\//, ''))) && !/\$\(|`/.test(head) ? head : all;
+  });
 }
 
 /**
@@ -182,6 +188,11 @@ export function decide(tool: string, input: Record<string, unknown>, o: { cwd?: 
           const p = w.replace(/^['"]|['"]$/g, '').replace(/^\$HOME/, '~');
           if (/^(~|\/|\.\.)/.test(p) && (p === '/' || !o.cwd || checkPath(p.replace(/^~/, process.env.HOME ?? '~'), o.cwd))) return 'A chat MUST NOT delete outside its working folder.';
         }
+      }
+      if (o.cwd) for (const m of unquoted(sub).matchAll(/\btee\s+(?:-\w+\s+)*(['"]?)([^\s'"|;&]+)\1/g)) {
+        const target = m[2]!;
+        if (target.startsWith('/dev/')) continue;
+        if (checkPath(target.replace(/^~/, process.env.HOME ?? '~'), o.cwd)) return 'A chat MUST NOT change a file outside its working folder.';
       }
       if (o.cwd) for (const m of unquoted(sub).matchAll(/(?:^|[^\w>&])\d?>>?\s*(?!&)(['"]?)([^\s'"|;&]+)\1/g)) {
         const target = m[2]!;
