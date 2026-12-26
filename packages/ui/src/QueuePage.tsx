@@ -355,6 +355,14 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   /** The last refresh of this session, kept for the status flyout after its note fades. @req FR:reactor/board-page/state.refresh.panel */
   const [last, setLast] = useState<{ at: number; text: string; error: boolean } | undefined>();
   useEffect(() => { if (note) setLast({ at: now(), text: note.text, error: note.error }); }, [note]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A refresh says what it did as a notice, never as text in the command bar: one error notice with Retry, cleared by the next success. @req FR:reactor/board-page/notify.page
+  const notifyApi = useNotifyApi();
+  const retryRef = useRef<() => void>(() => undefined);
+  useEffect(() => {
+    if (!note || !notifyApi) return;
+    if (note.error) notifyApi.push({ key: 'refresh-error', kind: 'error', text: note.text, action: { label: S.refreshRetry, run: () => retryRef.current() } });
+    else { notifyApi.clearKey('refresh-error'); notifyApi.push({ key: 'refresh-result', kind: 'done', text: note.text }); }
+  }, [note]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!note || note.error) return; const id = setTimeout(() => setNote(undefined), 8000); return () => clearTimeout(id); }, [note]);
   const [icons, setIcons] = useState<Record<string, string>>({});
   // The platform on the root, so the styles pick the band height, the focus ring, and the scrollbars. @req FR:reactor/app/native.titlebar.inset
@@ -784,6 +792,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     } finally { setRefreshing(false); }
   };
 
+  retryRef.current = () => void refresh();
   // The menu commands of the shell, and Cmd+, or Ctrl+, for Settings: @req FR:reactor/board-page/keys.settings
   const cmd = useRef<(c: string) => void>(undefined);
   cmd.current = (c) => {
@@ -930,7 +939,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       rail={list && list.rows.length > 0 ? railState : undefined}
       focus={list && list.rows.length > 0 ? { count: focusCount, on: !!focus, onLeave: chrome?.exit ?? (() => leaveFocus()), items: [], onView: askFocus } : undefined}
       focusBar={focus && chrome ? { ...(chrome.ship?.due ? { due: chrome.ship.due } : {}), sub: chrome.ship ? t('focusCleared', { n: chrome.ship.n, m: chrome.ship.m }) : chrome.m === 1 ? t('focusPos1', { n: chrome.n }) : t('focusPos', { n: chrome.n, m: chrome.m }), time: chrome.minutes > 0 && !chrome.ship ? t('focusTimeLeft', { m: chrome.minutes }) : '', keys: chrome.keys, exit: chrome.exit, commands: <FocusCommands chrome={chrome} /> } : undefined}
-      refresh={list ? { onClick: () => void refresh(), onAll: driver?.view ? () => void driver.sweepNow() : undefined, busy: refreshing, tip: t('refreshTip', { age: ageText(ageMs), time: at }), note, panel: refreshPanel, stale: ageMs > STALE_MS ? t('staleAge', { age: ageText(ageMs) }) : undefined, age: t('staleAge', { age: ageText(ageMs) }) } : undefined}
+      refresh={list ? { onClick: () => void refresh(), onAll: driver?.view ? () => void driver.sweepNow() : undefined, busy: refreshing, tip: t('refreshTip', { age: ageText(ageMs), time: at }), panel: refreshPanel, stale: ageMs > STALE_MS ? t('staleAge', { age: ageText(ageMs) }) : undefined, age: t('staleAge', { age: ageText(ageMs) }) } : undefined}
       pane={host.pane ? { on: pane.isOpen, toggle: pane.toggle } : undefined} tray={toolsInRail ? undefined : <NotifyTray place="top" blocked={hostUi.blocked} />}
       tools={toolsInRail ? undefined : { sweep: capacity && <CapacityGauge place="top" driver={capacity.driver} rows={all} monitoringOn={capacity.monitoringOn} onMonitoring={capacity.onMonitoring} onCloseMonitoring={capacity.onCloseMonitoring} onSettings={openSettings} onSweepSettings={capacity.onSweepSettings} onFocusPr={capacity.onFocusPr} />, onChat: host.chat ? toggleTori : undefined, onFeedback: host.createIssue ? () => setFeedback(true) : undefined, onSettings: openSettings ? (settingsOpen ? closeSettings : openSettings) : undefined, settingsOn: settingsOpen }} {...extra} />
   );

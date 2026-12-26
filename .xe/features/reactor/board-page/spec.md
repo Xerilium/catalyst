@@ -448,12 +448,12 @@ Project Maintainer needs to see what the page is doing so that a slow or failed 
 - **FR:state.live** (P2): Page MUST re-read the queue when the host signals a change
   - **FR:state.live.quiet** (P2): Page MUST draw nothing when a re-read gives the same list apart from its read time, MUST NOT read actions and banners again then unless an action is pending, and MUST redraw for age labels once a minute
 - **FR:state.refresh** (P2): Page MUST offer one Refresh icon button in the top bar that asks the host to read GitHub again, and no other refresh button anywhere; it is read-only, uses no AI, and works while Auto-sweep is disabled; its label never says Run
-  - **FR:state.refresh.place** (P1): Refresh MUST sit directly after the title, the subtitle, and the clear-filters button, with its note, and not in the right group
+  - **FR:state.refresh.place** (P1): Refresh MUST sit directly after the title, the subtitle, and the clear-filters button, and not in the right group
   - **FR:state.refresh.scope** (P1): Refresh MUST act on the current view: with a filter on, it MUST send the PRs of the view (`owner/repo#n`) so the host reads the repos once and then the changed PRs of the view first; with no filter it MUST refresh the whole board
   - **FR:state.refresh.tip** (P3): Button MUST show `Refresh from GitHub · updated {age} ago` on hover, and turn while the host reads; its tooltip MUST name the modifier-click
-  - **FR:state.refresh.result** (P1): Page MUST say what a refresh did, beside the button: `Updated {time}` with `+{n} new, {n} updated, {n} gone` when the queue changed, and `Already up to date (read {age} ago)` when the host read nothing or found no change
+  - **FR:state.refresh.result** (P1): Page MUST say what a refresh did as a notice, never as text in the command bar: `Updated {time}` with `+{n} new, {n} updated, {n} gone` when the queue changed, and `Already up to date (read {age} ago)` when the host read nothing or found no change
   - **FR:state.refresh.panel** (P2): Page MUST open a flyout under the Refresh button on a Shift-, Ctrl-, or Cmd-click or the Down arrow, with the time and result or error of the last refresh and Open log and Reveal log buttons, and a plain click MUST still refresh
-  - **FR:state.refresh.error** (P1): Page MUST show a failed refresh beside the button, with the host message and the reset time when GitHub rate limits reads, until the next refresh; it never fails silently
+  - **FR:state.refresh.error** (P1): Page MUST show a failed refresh as one notice per cause (the same cause twice is one notice) in a short sentence that names the host message, or the reset time when GitHub rate limits reads, with a Retry action, and MUST clear the notice when a refresh succeeds; it never fails silently
 - **FR:state.age** (P2): Page MUST show when the queue was last read, with its relative age
 - **FR:state.crash** (P2): Page MUST show the Genesis error screen when it throws while it renders
 
@@ -669,6 +669,7 @@ Project Maintainer needs every notice in one place so that a notice they missed 
   - **FR:notify.list** (P2): The tray MUST open a list of the notices, newest first, each with an icon for its kind, its text, its time, and a Dismiss button, with `Mark all read` and `Clear all`
     - **FR:notify.list.place** (P2): The list MUST open above a rail bell and below a top bar bell, aligned to the edge of the bell, and stay inside the window
   - **FR:notify.blocked** (P1): While the host reports that Auto-sweep is blocked, the bell MUST show in the error color, and the list MUST show the reason and the action of its notice first, with no other hard-coded action
+  - **FR:notify.page** (P1): A status or error of the page (a failed refresh, a result of a refresh) MUST show as a notice, deduplicated by its cause, with an action when one helps, and MUST NOT show as text in a command bar, which holds commands only
   - **FR:notify.host** (P1): Page MUST put each notice of the host (`FR:reactor/sweep-driver/$notice`) in the tray once, with its fix after its text and its action as a button, and remove it when the host drops it; a host notice the owner dismissed MUST stay dismissed while the host keeps it
     - **FR:notify.host.collection** (P2): The tray MUST show one entry for each collection the host reports as changed, and MUST update that entry in place, not add another, as the host changes its words; the entry leaves when the host drops it
   - **FR:notify.resolved** (P1): Page MUST show a host notice that the host resolves (`FR:reactor/sweep-driver/block.resolve`) as resolved in its place: muted, with a check icon and the outcome after its text, with no action button, read, and counted neither in the unread count nor in the blocked mark

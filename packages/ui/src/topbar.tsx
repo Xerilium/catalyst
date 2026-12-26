@@ -60,7 +60,7 @@ interface Props {
   /** Shows the nav when it is hidden; the command bar holds the Filters command. @req FR:reactor/board-page/look.header.filters */
   filters?: () => void;
   tray?: ReactNode;
-  refresh?: { onClick: () => void; /** Refresh all: runs the sweep now, as Run now does. */ onAll?: () => void; busy: boolean; tip: string; stale?: string; /** The updated time, always, such as `Updated 3 min ago`. */ age?: string; /** What the last refresh did, or why it failed. */ note?: { text: string; error: boolean }; /** The flyout: what the last refresh did, and the log buttons. */ panel?: { lines: string[]; error: boolean; onOpenLog?: () => void; onRevealLog?: () => void } };
+  refresh?: { onClick: () => void; /** Refresh all: runs the sweep now, as Run now does. */ onAll?: () => void; busy: boolean; tip: string; stale?: string; /** The updated time, always, such as `Updated 3 min ago`. */ age?: string; /** The flyout: what the last refresh did, and the log buttons. */ panel?: { lines: string[]; error: boolean; onOpenLog?: () => void; onRevealLog?: () => void } };
   pane?: { on: boolean; toggle: () => void };
   /** The Focus split button, next to Refresh list. @req FR:reactor/focus/enter.button */
   focus?: {
@@ -121,7 +121,7 @@ export function TopBar(p: Props) {
           </div>
           {/* The time of the last read sits at the right end of the title row, yellow when stale. @req FR:reactor/board-page/look.header.list.age */}
           {!p.back && p.focusBar?.due && <span className="rx-sh-chip" data-u={p.focusBar.due.tone} data-testid="focus-due">{p.focusBar.due.text}</span>}
-          {!p.back && p.focusBar ? <span className="rx-hage" data-testid="focus-time">{p.focusBar.time}</span> : !p.back && p.refresh && !p.refresh.note && (p.refresh.stale ? <span className="rx-hage rx-stale">{p.refresh.stale}</span> : p.refresh.age && <span className="rx-hage">{p.refresh.age}</span>)}
+          {!p.back && p.focusBar ? <span className="rx-hage" data-testid="focus-time">{p.focusBar.time}</span> : !p.back && p.refresh && (p.refresh.stale ? <span className="rx-hage rx-stale">{p.refresh.stale}</span> : p.refresh.age && <span className="rx-hage">{p.refresh.age}</span>)}
   
         </div>
         <div className="rx-hr">
@@ -178,7 +178,6 @@ export function TopBar(p: Props) {
                 )}
               </span>
             )}
-            {p.refresh?.note && <span className={p.refresh.note.error ? 'rx-stale rx-rferr' : 'rx-rfnote'} role={p.refresh.note.error ? 'alert' : 'status'}>{p.refresh.note.text}</span>}
             {fly && p.refresh?.panel && (
               <div className="rx-rfpop" role="group" aria-label={S.refreshPanel}>
                 {p.refresh.panel.lines.map((l, i) => <p key={i} className={i === 1 && p.refresh!.panel!.error ? 'rx-rferr2' : undefined}>{l}</p>)}

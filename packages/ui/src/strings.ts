@@ -225,6 +225,7 @@ export const EN = {
   refreshGone: '{{n}} gone',
   refreshCurrent: 'Already up to date (read {{age}})',
   refreshLimited: 'GitHub rate limit reached. Reads resume at {{time}}.',
+  refreshRetry: 'Retry',
   refreshFailed: 'Could not refresh: {{message}}',
   ageNow: 'just now',
   activeFilters: 'Active filters',

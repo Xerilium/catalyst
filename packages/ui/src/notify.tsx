@@ -15,10 +15,11 @@ import { S, sinceText, t } from './strings';
 import './notify.css';
 
 export type NoticeKind = 'done' | 'info' | 'warning' | 'error';
-export interface Notice { id: string; text: string; kind: NoticeKind; at: number; read: boolean; /** Set for a state of the host, which shows no toast. */ persistent?: boolean; /** Takes back what the notice says, while the window stays open. */ undo?: () => void; /** The `id` of a notice of the host. @req FR:reactor/board-page/notify.host */ hostId?: string; /** The host gave details, so the notice shows a Details link. @req FR:reactor/board-page/notify.details.flyout */ hasDetails?: boolean; /** The group the host gives: a code and a repo, with no PR number. @req FR:reactor/board-page/notify.group.host */ group?: string; /** The title of the host group. */ groupTitle?: string; /** The label of the action of a host notice; the page runs it. @req FR:reactor/board-page/notify.action */ action?: string; /** The label of its second, quiet action. @req FR:reactor/board-page/notify.cta */ action2?: string; /** What fixed the cause of a host notice. @req FR:reactor/board-page/notify.resolved */ resolved?: string }
+export interface Notice { id: string; /** The key of a page notice, which keeps it one notice. */ key?: string; /** What the action button of a page notice runs. */ run?: () => void; text: string; kind: NoticeKind; at: number; read: boolean; /** Set for a state of the host, which shows no toast. */ persistent?: boolean; /** Takes back what the notice says, while the window stays open. */ undo?: () => void; /** The `id` of a notice of the host. @req FR:reactor/board-page/notify.host */ hostId?: string; /** The host gave details, so the notice shows a Details link. @req FR:reactor/board-page/notify.details.flyout */ hasDetails?: boolean; /** The group the host gives: a code and a repo, with no PR number. @req FR:reactor/board-page/notify.group.host */ group?: string; /** The title of the host group. */ groupTitle?: string; /** The label of the action of a host notice; the page runs it. @req FR:reactor/board-page/notify.action */ action?: string; /** The label of its second, quiet action. @req FR:reactor/board-page/notify.cta */ action2?: string; /** What fixed the cause of a host notice. @req FR:reactor/board-page/notify.resolved */ resolved?: string }
 /** A notice of the host, as the tray keeps it. @req FR:reactor/board-page/notify.host */
 export interface HostNotice { id: string; text: string; /** Set when the host has details for the notice. */ details?: unknown; kind: 'info' | 'warning' | 'error'; at: string; /** The label of its second, quiet action. @req FR:reactor/board-page/notify.cta */ action2?: string; /** The group the host gives: a code and a repo, with no PR number. @req FR:reactor/board-page/notify.group.host */ group?: string; /** The title of the host group. */ groupTitle?: string; /** The label of its action. */ action?: string; /** What fixed its cause, once the host resolved it. @req FR:reactor/board-page/notify.resolved */ resolved?: string; /** A state, not an event (signed out, rate limited, paused, stalled): it shows in the tray and the Sweep status, with no toast. @req FR:reactor/board-page/notify.persistent */ persistent?: boolean }
-export interface NoticeInput { text: string; kind?: NoticeKind; undo?: () => void }
+/** A notice of the page. A `key` makes it one notice that later pushes with the same key replace in place, and `clearKey` removes; `action` adds one button. @req FR:reactor/board-page/notify.page */
+export interface NoticeInput { text: string; kind?: NoticeKind; undo?: () => void; key?: string; action?: { label: string; run: () => void } }
 
 /** How long a toast shows; an error toast stays until dismissed. @req FR:reactor/board-page/notify.toast */
 export const TOAST_MS = 5000;
@@ -32,6 +33,8 @@ interface Api {
   items: Notice[];
   toast: Notice | null;
   push: (n: NoticeInput) => void;
+  /** Removes the page notice with this key, such as when the cause is gone. @req FR:reactor/board-page/notify.page */
+  clearKey: (key: string) => void;
   dismiss: (id: string) => void;
   /** Dismisses each notice of a group. @req FR:reactor/board-page/notify.group */
   dismissMany: (ids: string[]) => void;
@@ -118,7 +121,7 @@ export const useNotifyApi = () => useContext(Ctx);
 const load = (): Notice[] => {
   try { const v = JSON.parse(sessionStorage.getItem(KEY) ?? '[]') as Notice[]; return Array.isArray(v) ? v.filter((n) => typeof n?.text === 'string') : []; } catch { return []; }
 };
-const save = (items: Notice[]) => { try { sessionStorage.setItem(KEY, JSON.stringify(items.map(({ undo: _u, ...n }) => n))); } catch { /* no storage */ } };
+const save = (items: Notice[]) => { try { sessionStorage.setItem(KEY, JSON.stringify(items.filter((n) => !n.key).map(({ undo: _u, run: _r, ...n }) => n))); } catch { /* no storage */ } };
 /** The host notices the owner dismissed, while the host keeps them. @req FR:reactor/board-page/notify.host */
 const loadGone = (): Set<string> => { try { const v = JSON.parse(sessionStorage.getItem(GONE_KEY) ?? '[]') as unknown; return new Set(Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []); } catch { return new Set(); } };
 const saveGone = (gone: Set<string>) => { try { sessionStorage.setItem(GONE_KEY, JSON.stringify([...gone])); } catch { /* no storage */ } };
@@ -155,9 +158,13 @@ export function NotifyProvider({ children }: { children: ReactNode }) {
   // An open Sweep flyout closes the toast; a toast after it opens is fine. @req FR:reactor/board-page/notify.toast.flyout
   useEffect(() => { window.addEventListener('rx-flyout-open', hideToast); return () => window.removeEventListener('rx-flyout-open', hideToast); }, [hideToast]);
   const push = useCallback((n: NoticeInput) => {
-    const id = `${Date.now().toString(36)}-${(seq.current += 1)}`;
     const kind = n.kind ?? 'done';
-    setItems((all) => [{ id, text: n.text, kind, at: Date.now(), read: false, ...(n.undo ? { undo: n.undo } : {}) }, ...all].slice(0, MAX));
+    const same = n.key ? latest.current.find((x) => x.key === n.key) : undefined;
+    const id = same?.id ?? `${Date.now().toString(36)}-${(seq.current += 1)}`;
+    const made: Notice = { id, text: n.text, kind, at: Date.now(), read: false, ...(n.key ? { key: n.key } : {}), ...(n.undo ? { undo: n.undo } : {}), ...(n.action ? { action: n.action.label, run: n.action.run } : {}) };
+    // The same text again for the same key is one notice, not a second toast.
+    if (same && same.text === n.text && same.kind === kind) { setItems((all) => all.map((x) => (x.id === id ? { ...x, ...made, read: x.read, at: x.at } : x))); return; }
+    setItems((all) => [made, ...all.filter((x) => x.id !== id)].slice(0, MAX));
     clearTimeout(timer.current);
     setToastText(null);
     setToastId(id);
@@ -215,6 +222,7 @@ export function NotifyProvider({ children }: { children: ReactNode }) {
     toastText,
     dismissMany: (ids) => { const set = new Set(ids); forget(items.filter((n) => set.has(n.id))); setItems((all) => all.filter((n) => !set.has(n.id))); if (toastId && set.has(toastId)) hideToast(); },
     push,
+    clearKey: (key) => { const gone = latest.current.filter((x) => x.key === key); if (!gone.length) return; setItems((all) => all.filter((x) => x.key !== key)); if (gone.some((x) => x.id === toastId)) hideToast(); },
     hideToast,
     pin,
     setPin,
@@ -225,7 +233,7 @@ export function NotifyProvider({ children }: { children: ReactNode }) {
     onAction: (fn) => { hostRun.current = fn; },
     onDetails: (fn) => { hostDetails.current = fn; },
     details: (ids, title) => hostDetails.current?.(ids, title),
-    act: (id, second) => { const n = items.find((x) => x.id === id); if (n?.hostId) hostRun.current?.(n.hostId, second); if (id === toastId) hideToast(); },
+    act: (id, second) => { const n = items.find((x) => x.id === id); if (n?.run) n.run(); else if (n?.hostId) hostRun.current?.(n.hostId, second); if (id === toastId) hideToast(); },
     readAll: () => setItems((all) => (all.some((n) => !n.read) ? all.map((n) => (n.read ? n : { ...n, read: true })) : all)),
     undo: (id) => {
       const n = items.find((x) => x.id === id);

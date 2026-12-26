@@ -10,6 +10,8 @@ beforeEach(() => { history.replaceState(null, '', '#'); localStorage.clear(); wi
 const result = (over: Partial<RefreshResult>): RefreshResult => ({ state: 'updated', readAt: new Date(NOW).toISOString(), added: 0, changed: 0, removed: 0, ...over });
 const clickRefresh = async () => { await userEvent.setup().click(screen.getByRole('button', { name: 'Refresh' })); };
 
+const cmdbar = () => document.querySelector('.rx-cmdbar')!;
+
 describe('refresh place and scope', () => {
   // @req FR:reactor/board-page/state.refresh.place
   it('sits once, as a split button at the start of the command bar, with its label', async () => {
@@ -36,6 +38,24 @@ describe('refresh place and scope', () => {
 });
 
 describe('refresh result', () => {
+  /** @req FR:reactor/board-page/notify.page */
+  it('routes a failed refresh to one notice with the cause and Retry, never into the command bar, and clears it on success', async () => {
+    const user = userEvent.setup();
+    let fail = true;
+    const act = vi.fn(async () => { if (fail) throw new Error('GitHub rejected your sign-in.'); return result({}); });
+    await show(rig([mk(1, 'approval')], {}, {}, { act }));
+    await clickRefresh();
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Could not refresh: GitHub rejected your sign-in.');
+    expect(cmdbar().textContent).not.toMatch(/Could not refresh|Updated|Already up to date/);
+    await clickRefresh();
+    await waitFor(() => expect(screen.getAllByText(/Could not refresh/)).toHaveLength(1));
+    fail = false;
+    await user.click(within(alert).getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(screen.queryByText(/Could not refresh/)).toBeNull());
+    expect(act).toHaveBeenCalledTimes(3);
+    expect(cmdbar().querySelector('.rx-rferr, .rx-rfnote')).toBeNull();
+  });
   // @req FR:reactor/board-page/state.refresh.result
   it('says what changed: new, updated, and gone rows', async () => {
     await show(rig([mk(1, 'approval')], {}, {}, { act: vi.fn(async () => result({ added: 2, changed: 3 })) }));
