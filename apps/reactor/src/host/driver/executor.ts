@@ -278,7 +278,6 @@ export const RESOLVE_TOOLS: readonly string[] = ['Bash(git rebase:*)', 'Bash(git
 /** A report that asks the owner to allow a step or says a tool is blocked. @req FR:reactor/sweep-driver/run.refused.complaint */
 export const PERMISSION_COMPLAINT = /(?:\b(?:allow|grant|permit|enable)\b[^.\n]{0,40}\b(?:gh|git|npx|bash|command|tool|permission)|(?:is|are|was|were)\s+(?:blocked|denied)\b[^.\n]{0,30}\bhere\b|(?:blocked|denied|refused)\s+by\s+(?:the\s+)?permission|\bpermission\s+(?:was\s+)?denied)/i;
 export const WORKTREE_TOOLS: readonly string[] = ['Bash', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit'];
-export const isWorktreeRun = (w: Pick<Work, 'kind' | 'resolve'>): boolean => !!w.resolve || w.kind === 'assist' || w.kind === 'comment';
 
 /**
  * @req FR:reactor/sweep-driver/run.backend

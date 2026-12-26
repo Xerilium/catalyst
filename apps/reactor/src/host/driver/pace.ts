@@ -76,9 +76,6 @@ export function quickPlan(o: { setting?: string; auto?: boolean; cpu: number; me
   return o.drainMin > o.periodMin ? why('backlog', ceiling) : why('base', base);
 }
 
-/** The places only, for the gate. */
-export const quickCap = (o: Parameters<typeof quickPlan>[0]): number => quickPlan(o).effective;
-
 /** The median time of each phase of recent runs, in seconds, for status updates and for AI runs. @req FR:reactor/sweep-driver/run.phases */
 export function phaseSummary(runs: Run[]): Record<'check' | 'ai', Record<string, number>> {
   const out: Record<'check' | 'ai', Record<string, number>> = { check: {}, ai: {} };

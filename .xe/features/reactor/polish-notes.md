@@ -14,6 +14,14 @@ Each pass: what was fixed, what was skipped, and items that need a product decis
 - Seen, not fixed: a disk scan of one folder can exceed 20 s; two PRs of Xerilium/arc fail with a GitHub not-found and are tried again within a minute.
 - Skipped: group-claim re-check on a live rebuild and the code-quality scan, next pass.
 
+## Host pass 2 (code quality)
+
+- Fixed: five exports with no caller are gone (`DOCTOR_TOOLS`, `isWorktreeRun`, `quickCap`, `pathDirs`, `queueReader`); the traceability links of the reader moved to `createReader`.
+- Checked clean: no `any` type in host or queue source, no TODO or FIXME, group claims hold on the live board (read-only audit test, set `REACTOR_LIVE_AUDIT=1`).
+- Fixed: the NFR links `writes` and `snapshot.log` named the wrong id form; they now match the spec.
+- Seen, not fixed: nine `@req` links name an FR the specs no longer hold: `releases/engage.send`, `tori/activity.watch`, `queue/groups.sweep.pending`, `queue/groups.sweep.sort`, `focus/order.steer.pin`, `focus/rec.phrase`, `chat/reset`, `sweep-driver/doctor.nobypass`, `actions/label`. The owner of each spec should restore or retire the id.
+- Skipped: `driver.ts` is 2 200 lines; splitting it needs a design pass, not a night pass.
+
 ## Needs a product decision
 
 - Chat: should every non-owner message show its avatar, or one per run of messages by the same sender? Chat shows one per run today.

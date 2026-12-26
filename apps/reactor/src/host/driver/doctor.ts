@@ -11,8 +11,6 @@ import { shortRefusal, type Refusal } from './runner';
 
 /** The tools a fix may allow: file tools and shell in the folder of a run. Never a pattern of the deny list. @req FR:reactor/sweep-driver/doctor.fix.set */
 export const ALLOWABLE: readonly string[] = ['Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'Bash'];
-/** The tools of the doctor session. @req FR:reactor/sweep-driver/doctor.ai */
-export const DOCTOR_TOOLS: readonly string[] = ['Read', 'Grep', 'Glob'];
 /** The fixes a verdict may ask for. @req FR:reactor/sweep-driver/doctor.fix.set */
 export const FIXES = ['allow', 'effort', 'retry', 'clear-cooldown', 'reread-board', 'none'] as const;
 export type Fix = (typeof FIXES)[number];

@@ -568,7 +568,7 @@ export function createDriver(d: DriverDeps): Driver {
   const saver = createSaver(file);
   const save = () => { try { saver.save({ paused, ...(paused ? { by } : {}), ...(why ? { why } : {}), ...(trip ? { trip } : {}), tries: Object.fromEntries(tries), ...(halted.size ? { stopped: [...halted] } : {}), ...(cleaned.length ? { cleaned } : {}), ...(notes.length ? { notes } : {}), ...(cancelledAt.size ? { waits: [...cancelledAt].map(([id, w]) => ({ id, until: w.until, n: w.n })) } : {}), ...([...repeats].some(([, p]) => p.parked) ? { parks: [...repeats].filter(([, p]) => p.parked).map(([id, p]) => ({ id, ...p })) } : {}), ...(botWait.size ? { botWait: [...botWait].map(([k, b]) => ({ k, entry: b.entry, label: b.label, bot: b.bot, until: b.until })) } : {}) }); } catch { /* the flag lives until restart */ } };
   saveWaits = () => save();
-  /** Writes what waits in the files, at stop. @req FR:reactor/sweep-driver/nfr.writes */
+  /** Writes what waits in the files, at stop. @req NFR:reactor/sweep-driver/writes */
   const flushFiles = () => { saver.flush(); d.registry.flush?.(); };
   // Only the owner pauses: a pause the driver saved is cleared, and a pause by the owner stays. @req FR:reactor/sweep-driver/breaker.migrate
   if (paused && by === 'driver') { log('driver.unpause', { reason: why }); paused = false; why = ''; trip = undefined; by = 'unknown'; save(); }
@@ -1493,7 +1493,7 @@ export function createDriver(d: DriverDeps): Driver {
     get sys() { return sys; }, get draining() { return draining; }, get paused() { return paused; },
   });
   /** Writes the queue to the log as one line. @req FR:reactor/sweep-driver/snapshot.log */
-  /** The snapshot goes to the log when the queue changed, and as a heartbeat every 5 minutes. @req FR:reactor/sweep-driver/nfr.snapshot.log */
+  /** The snapshot goes to the log when the queue changed, and as a heartbeat every 5 minutes. @req NFR:reactor/sweep-driver/snapshot.log */
   let lastShape = '';
   let lastLogAt = -Infinity;
   const logQueue = (force = false) => { const q = queueNow(); const shape = JSON.stringify([q.counts, q.hold, q.sweepActive, q.items.slice(0, 60).map((i) => [i.key, i.state, i.kind, i.sub, i.why])]); const t = clock.now(); if (!force && shape === lastShape && t - lastLogAt < HEARTBEAT_MS) return q; lastShape = shape; lastLogAt = t; log('driver.snapshot', { counts: q.counts, ...(q.hold ? { hold: q.hold } : {}), items: q.items.slice(0, 60), more: Math.max(0, q.items.length - 60), sweepActive: q.sweepActive, phases: phaseSummary(d.registry.list()), quickSlots: quickPlanNow() }); return q; };

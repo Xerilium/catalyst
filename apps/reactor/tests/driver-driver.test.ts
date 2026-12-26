@@ -285,7 +285,7 @@ describe('the queue snapshot', () => {
     // Each PR of Sweep in progress says what holds it there: a WIP label, an agent session, or a run of Reactor.
     expect(q.sweepActive).toEqual([{ key: 'o/r#8', reactorRun: false, wipAt: '2026-12-17T09:00:00Z' }, { key: 'o/r#9', reactorRun: false, agent: 'https://claude.ai/code/x' }]);
     // One snapshot goes to the log each minute, and one on demand.
-    // @req FR:reactor/sweep-driver/nfr.snapshot.log
+    // @req NFR:reactor/sweep-driver/snapshot.log
     r.clock.fire(60_000);
     await flush();
     r.logs.length = 0;

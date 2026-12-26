@@ -63,17 +63,10 @@ export function wipLabelOf(env: NodeJS.ProcessEnv, appDir: string): string {
 }
 
 /**
- * The reader: GitHub through the PR library, on the owner's own sign-in.
+ * The reader: GitHub through the PR library, on the owner's own sign-in, and what it keeps of its last read: the list can be rebuilt from the saved actions, or with one PR read again, with no full read.
+ * @req FR:reactor/actions/refresh.one
  * @req FR:reactor/github-connection/auth.token.private
  * @req FR:reactor/github-connection/auth.token
- */
-export function queueReader(appDir: string, env: NodeJS.ProcessEnv = process.env, saved?: () => SavedActions): (onStep?: (s: ReadStep) => void) => Promise<QueueList> {
-  return createReader(appDir, env, saved).read;
-}
-
-/**
- * The reader and what it keeps of its last read: the list can be rebuilt from the saved actions, or with one PR read again, with no full read.
- * @req FR:reactor/actions/refresh.one
  */
 export function createReader(appDir: string, env: NodeJS.ProcessEnv = process.env, saved?: () => SavedActions, log: Log = noLog, autopilot: AutopilotCache = new AutopilotCache()) {
   // One ETag store, one Autopilot cache, and one poll state for the life of the host, so each refresh asks GitHub only what changed.

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createSaver } from '../src/host/driver/saver';
 
-// @req FR:reactor/sweep-driver/nfr.writes
+// @req NFR:reactor/sweep-driver/writes
 describe('the saver of a state file', () => {
   const rig = (windowMs = 1000) => {
     let t = 0;

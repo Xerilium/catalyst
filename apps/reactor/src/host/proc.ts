@@ -3,7 +3,7 @@
  */
 import { execFile, spawn, type ChildProcess, type ExecFileOptions, type SpawnOptions } from 'node:child_process';
 import { existsSync, statSync } from 'node:fs';
-import { delimiter as hostDelimiter, extname, win32 } from 'node:path';
+import { extname, win32 } from 'node:path';
 
 export interface Resolved { file: string; args: string[]; verbatim: boolean }
 interface Where { platform?: NodeJS.Platform; env?: NodeJS.ProcessEnv; isFile?: (p: string) => boolean }
@@ -58,5 +58,3 @@ export function execTool(cmd: string, args: string[], opts: ExecFileOptions = {}
   });
 }
 
-/** The PATH folders of this OS, split. */
-export const pathDirs = (p: string | undefined, delimiter: string = hostDelimiter): string[] => (p ?? '').split(delimiter).filter(Boolean);

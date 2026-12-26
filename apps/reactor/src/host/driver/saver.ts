@@ -1,6 +1,6 @@
 /**
  * Writes a state file only when it changed, and at most once for each window: the first write goes at once, the rest of the window become one write at its end.
- * @req FR:reactor/sweep-driver/nfr.writes
+ * @req NFR:reactor/sweep-driver/writes
  */
 import { writeAtomic } from '../actions';
 
