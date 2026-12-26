@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { a11yFaults, MODEL_PILL } from './a11y';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ChatPanel, type ChatTarget } from '../src/ChatPanel';
@@ -41,6 +42,12 @@ const feedOf = () => screen.findByRole('feed');
 const boxOf = async () => { const b = await screen.findByRole('textbox', { name: 'Message' }); await waitFor(() => expect(b).toBeEnabled()); return b; };
 
 describe('chat panel', () => {
+  // @req FR:reactor/board-page/look.a11y
+  it('names every control of a chat and of Tori', async () => {
+    rig(base());
+    await feedOf();
+    expect(a11yFaults()).toEqual([]);
+  });
   // @req FR:reactor/chat/parity.history
   // @req FR:reactor/chat/parity.stream
   it('shows the earlier messages oldest first, a step as one row with its result folded, and streams new text', async () => {
@@ -82,6 +89,19 @@ describe('chat panel', () => {
     await user.click(screen.getByRole('button', { name: 'Stop' }));
     expect(r.host.interrupt).toHaveBeenCalledWith('c1');
   });
+  // @req FR:reactor/chat/own.busy.send
+  it('shows a message sent during a run as queued, with no alert and no error banner', async () => {
+    const user = userEvent.setup();
+    const busy = base({ state: 'busy', busyBy: { runId: 'r9', action: 'Review' } });
+    const r = rig(busy);
+    await user.type(await boxOf(), 'after the run{Enter}');
+    expect(r.host.send).toHaveBeenCalledWith('c1', { text: 'after the run' });
+    await r.push({ type: 'view', view: { ...busy, queued: ['after the run'] } });
+    expect(await screen.findByText('after the run')).toBeInTheDocument();
+    expect(screen.getByText('Sends when Catalyst finishes')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByText(/Wait for the run/)).toBeNull();
+  });
   // @req NFR:reactor/chat/no-prompt
   it('never shows a permission prompt: no group, no Allow, no Deny', async () => {
     rig(base({ state: 'turn', messages: [{ id: 'a', role: 'tool', text: 'Bash gh pr checks 32', tool: { name: 'Bash', target: 'gh pr checks 32' } }] }));
@@ -115,7 +135,7 @@ describe('chat panel', () => {
   it('sets the model and the effort in one menu, sorted small to capable and low to high, and plan mode in the Plus menu with a Plan chip', async () => {
     const user = userEvent.setup();
     const r = rig(base({ defaultModel: 'opus', defaultEffort: 'high' }));
-    const pill = await screen.findByRole('button', { name: 'Model and effort' });
+    const pill = await screen.findByRole('button', MODEL_PILL);
     expect(pill).toHaveTextContent('Opus · High');
     await user.click(pill);
     const models = (await screen.findAllByRole('menuitemradio')).map((x) => x.textContent);
@@ -125,7 +145,7 @@ describe('chat panel', () => {
     expect(names.findIndex((x) => /^Sonnet/.test(x))).toBeLessThan(names.findIndex((x) => /^Opus/.test(x)));
     expect(names.findIndex((x) => /^Low/.test(x))).toBeLessThan(names.findIndex((x) => /^High/.test(x)));
     await user.click(screen.getByRole('menuitemradio', { name: /^Sonnet/ }));
-    await user.click(screen.getByRole('button', { name: 'Model and effort' }));
+    await user.click(screen.getByRole('button', MODEL_PILL));
     await user.click(await screen.findByRole('menuitemradio', { name: /^Extra high/ }));
     await user.click(screen.getByRole('button', { name: 'Add' }));
     for (const n of ['Add files or photos', 'Slash commands']) expect(await screen.findByRole('menuitem', { name: n })).toBeInTheDocument();
@@ -137,7 +157,7 @@ describe('chat panel', () => {
   // @req FR:reactor/chat/composer.default
   it('names Default plainly when the host gives no default value', async () => {
     rig(base());
-    expect(await screen.findByRole('button', { name: 'Model and effort' })).toHaveTextContent('Default');
+    expect(await screen.findByRole('button', MODEL_PILL)).toHaveTextContent('Default');
   });
   // @req FR:reactor/chat/composer.box
   it('has one round Send button with no text, disabled until there is text', async () => {
@@ -288,6 +308,7 @@ describe('chat panel', () => {
     host.remove();
   });
   // @req FR:reactor/chat/reset
+  // @req FR:reactor/chat/tab.header.menu
   it('resets the chat from the Chat menu after a confirm', async () => {
     const user = userEvent.setup();
     const r = rig(base());
@@ -295,7 +316,6 @@ describe('chat panel', () => {
     await user.click(await screen.findByRole('menuitem', { name: 'Reset chat' }));
     expect(r.host.reset).not.toHaveBeenCalled();
     await user.click(await screen.findByRole('button', { name: 'Reset' }));
-  // @req FR:reactor/chat/tab.header.menu
     expect(r.host.reset).toHaveBeenCalledWith('c1');
   });
   // @req FR:reactor/chat/read.markdown
@@ -841,7 +861,7 @@ describe('agent chat', () => {
     expect(screen.getByTestId('presence-icon')).toHaveAttribute('data-presence', 'working');
     await user.click(screen.getByRole('button', { name: 'Add' }));
     expect(screen.queryByRole('menuitemradio')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Model and effort' })).toBeNull();
+    expect(screen.queryByRole('button', MODEL_PILL)).toBeNull();
   });
   // @req FR:reactor/releases/engage.mode
   it('shows Unknown for a permission mode the tools do not report, with the reason in a tip', async () => {
@@ -1107,7 +1127,7 @@ describe('cancel a queued message', () => {
 // @req FR:reactor/chat/composer.dupe
 describe('the composer does not send a message twice', () => {
   // @req FR:reactor/chat/composer.dupe.clear
-  it('clears the box at once while the host is slow, so Enter again sends nothing, says Already sent for an ignored send, and restores the text on a failure', async () => {
+  it('clears the box at once while the host is slow, so Enter again sends nothing, drops an ignored send silently, and restores the text on a failure', async () => {
     const user = userEvent.setup();
     let fail: (e: Error) => void = () => undefined;
     const send = vi.fn(() => new Promise<void>((_ok, no) => { fail = no; }));
@@ -1117,7 +1137,8 @@ describe('the composer does not send a message twice', () => {
     expect(box).toHaveValue('');
     await user.type(box, 'tldr{Enter}');
     expect(send).toHaveBeenCalledTimes(1);
-    expect(await screen.findByTestId('send-ignored')).toHaveTextContent('Already sent');
+    expect(screen.queryByTestId('send-ignored')).toBeNull();
+    expect(screen.queryByText('Already sent')).toBeNull();
     await act(async () => { fail(new Error('Host down')); });
     await waitFor(() => expect(box).toHaveValue('tldr'));
   });

@@ -23,25 +23,25 @@
 .rx-chatsr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* The avatar tile and its presence badge. */
-.rx-av { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 8px; background: var(--gen-color-surface-2); color: var(--gen-color-text-secondary); }
-.rx-av[data-size='28'] { width: 28px; height: 28px; border-radius: 9px; }
-.rx-av[data-size='48'] { width: 48px; height: 48px; border-radius: 14px; }
+.rx-av { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; background: var(--gen-color-surface-2); color: var(--gen-color-text-secondary); }
+.rx-av[data-size='28'] { width: 28px; height: 28px; }
+.rx-av[data-size='48'] { width: 48px; height: 48px; }
 .rx-avf { background: transparent; color: inherit; width: 100%; height: 100%; min-width: 0; border-radius: inherit; }
 .rx-avf .fui-Avatar__icon { font-size: inherit; width: 100%; height: 100%; display: inline-flex; align-items: center; justify-content: center; }
 .rx-avm { display: inline-flex; width: 14px; height: 14px; }
 .rx-av[data-size='48'] .rx-avm { width: 26px; height: 26px; }
 .rx-avm svg { width: 100%; height: auto; max-height: 100%; }
-.rx-av[data-agent='reactor'], .rx-av[data-agent='catalyst'], .rx-av[data-agent='claude'] { color: var(--gen-color-text-on-brand); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gen-color-text-on-brand) 14%, transparent); }
+.rx-av[data-agent='reactor'], .rx-av[data-agent='catalyst'], .rx-av[data-agent='claude'], .rx-av[data-agent='agent'] { color: var(--gen-color-text-on-brand); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gen-color-text-on-brand) 14%, transparent); }
 .rx-av[data-agent='reactor'] { background: linear-gradient(135deg, color-mix(in srgb, var(--gen-color-accent-80) 75%, black), color-mix(in srgb, var(--gen-color-brand-80) 75%, black)); }
-.rx-av[data-agent='catalyst'], .rx-av[data-agent='claude'] { background: linear-gradient(135deg, color-mix(in srgb, var(--gen-color-accent) 50%, black), color-mix(in srgb, var(--gen-color-brand-110) 40%, black)); }
-.rx-av[data-agent='reactor'] .rx-avm, .rx-av[data-agent='catalyst'] .rx-avm, .rx-av[data-agent='claude'] .rx-avm { width: 78%; height: 78%; }
+.rx-av[data-agent='catalyst'], .rx-av[data-agent='claude'], .rx-av[data-agent='agent'] { background: linear-gradient(135deg, color-mix(in srgb, var(--gen-color-accent) 50%, black), color-mix(in srgb, var(--gen-color-brand-110) 40%, black)); }
+.rx-av[data-agent='reactor'] .rx-avm, .rx-av[data-agent='catalyst'] .rx-avm, .rx-av[data-agent='claude'] .rx-avm, .rx-av[data-agent='agent'] .rx-avm { width: 78%; height: 78%; }
 .rx-av .rx-toriico { width: 100%; height: 100%; }
 .rx-av[data-agent='gemini'] { background: var(--rx-ag-gemini-bg); color: var(--rx-ag-gemini-fg); }
 .rx-av[data-agent='copilot'] { background: var(--rx-ag-copilot-bg); color: var(--rx-ag-copilot-fg); }
 .rx-av[data-agent='codex'] { background: var(--rx-ag-codex-bg); color: var(--rx-ag-codex-fg); }
 .rx-avb { position: absolute; inset-block-end: -3px; inset-inline-end: -3px; width: 10px; height: 10px; box-sizing: border-box; border-radius: 50%; border: 2px solid var(--gen-color-surface-1); background: var(--gen-color-text-secondary); }
 .rx-av[data-size='24'] .rx-avb { display: none; }
-.rx-hdav { display: inline-flex; flex: none; border-radius: 9px; }
+.rx-hdav { display: inline-flex; flex: none; border-radius: 50%; }
 .rx-hdav:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: 2px; }
 /* The header icon: a clear badge at its corner with a ring in the header color, never cut off; a working agent pulses the badge only. @req FR:reactor/chat/head.icon */
 .rx-hdav .rx-avb { width: 12px; height: 12px; inset-block-end: -4px; inset-inline-end: -4px; border-width: 2px; border-color: var(--gen-color-surface-1); }
@@ -389,3 +389,4 @@ html[data-tori-docked] .rx-main > .rx-work { margin-inline-start: min(440px, 92v
 .rx-toricx { display: flex; flex-direction: column; gap: 8px; }
 .rx-toricx .rx-chips { margin: 0; justify-content: flex-start; }
 .rx-cxchip { display: inline-flex; align-items: center; align-self: flex-start; gap: 4px; padding-inline-start: 10px; border-radius: 999px; background: var(--gen-color-surface-2); border: 1px solid var(--rx-hair); font-size: 12px; line-height: 20px; color: var(--gen-color-text-secondary); }
+.rx-thinkhead { position: relative; margin-inline-start: 32px; margin-block-start: 12px; }

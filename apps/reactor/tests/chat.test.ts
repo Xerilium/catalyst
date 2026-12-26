@@ -4,6 +4,7 @@ import type { AgentSdk, ChatView, SdkMessage, SdkOptions } from '../src/host/cha
 import type { ChatSeam } from '../src/host/driver/types';
 
 const KEY = 'acme/app#7';
+const logged: { event: string; fields?: Record<string, unknown> }[] = [];
 type Script = (prompt: string | AsyncIterable<unknown>, o: SdkOptions, n: number) => AsyncGenerator<SdkMessage>;
 
 const say = (text: string, session = 's-new'): SdkMessage[] => [
@@ -46,7 +47,7 @@ function rig(o: { web?: NonNullable<Parameters<typeof createChat>[0]["web"]>; te
   const made: string[] = [];
   const desktops: string[] = [];
   const chat = createChat({
-    sdk, driver,
+    sdk, driver, log: (event, fields) => { logged.push({ event, ...(fields ? { fields } : {}) }); },
     folder: { exists: (dir: string) => (dir === '/checkouts/other' ? true : o.exists ?? true), make: async (k, n) => { made.push(`${k}:${n ?? ''}`); return '/work/new'; }, root: () => '/work' },
     ...(o.terse === false ? { terse: () => false } : {}),
     context: async () => 'Context: the PR fixes login.',
@@ -264,6 +265,16 @@ describe('permissions and the hard rules', () => {
     off();
     await r.chat.interrupt(v.chatId);
   });
+  // @req FR:reactor/chat/guard.refused
+  it('logs each refusal with the tool, the command cut to 300 characters, the rule, and the folder', async () => {
+    logged.length = 0;
+    const r = rig({ script: stuck });
+    await started(r);
+    await ask(r, 'Bash', { command: `gh pr merge 7 --squash # ${'x'.repeat(400)}` });
+    const e = logged.find((x) => x.event === 'guard.refused')!;
+    expect(e.fields).toMatchObject({ where: 'chat', tool: 'Bash', rule: expect.stringMatching(/merge/), cwd: '/work/new' });
+    expect(String(e.fields!.command).length).toBe(300);
+  });
   // @req NFR:reactor/chat/no-prompt
   it('refuses at once with Not allowed, the reason, and what to try, and ends the turn when the same step is refused twice', async () => {
     const r = rig({ script: stuck });
@@ -370,10 +381,13 @@ describe('one writer for the session', () => {
     const v = await open(r);
     expect(v).toMatchObject({ state: 'busy', busyBy: { runId: 'r9', action: 'Review' } });
     expect(v.messages).toHaveLength(1);
-    expect(await r.chat.send(v.chatId, { text: 'now' })).toMatchObject({ ok: false, status: 409, next: 'Wait for the run' });
-    r.driver.free();
-    expect(lastView(r, v.chatId).state).toBe('idle');
     expect(await r.chat.send(v.chatId, { text: 'now' })).toEqual({ ok: true });
+    expect(r.chat.view(v.chatId)?.queued).toEqual(['now']);
+    // The queued message goes out once the run frees the session.
+    expect(r.calls).toHaveLength(0);
+    r.driver.free();
+    await vi.waitFor(() => expect(r.calls).toHaveLength(1));
+    expect(r.calls[0]!.prompt).toBe('now');
   });
   // @req FR:reactor/chat/own.busy.send
   it('stops the run on request and sends once it is gone', async () => {

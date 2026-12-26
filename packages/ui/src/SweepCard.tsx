@@ -3,6 +3,7 @@
  * Details (how often it looks, the worktrees folder, and Run a test), Limits, and the blocks Settings passes in (Catalyst repos and Other repos).
  * Each fold shows a one-line summary and nests its block at the shared indent.
  */
+import { Fail } from './notify';
 import { PrimaryToggle } from './toggles';
 import { RxSlider } from './RxSlider';
 import { StatusIcon } from './statusIcon';
@@ -174,7 +175,7 @@ function Platform({ host, driver, values, save, testing, onTest, onLimits, auto 
       {driver
         ? null
         : <div className="rx-capr"><span className="rx-capt">{S.capAutoRow}</span><span className="rx-capoff"><span className="rx-m" role="status">{on ? S.capRunning : S.capDisabled}</span>{!on && <Button size="small" appearance="subtle" onClick={() => void turn(true)}>{S.capStart}</Button>}</span></div>}
-      {why && <p className="rx-srow rx-err" role="alert">{t('sAutoCantTurnOn', { reason: why })}</p>}
+      <Fail id="auto-on" text={why ? t('sAutoCantTurnOn', { reason: why }) : undefined} />
       {paused && driver?.resumeBlock && <div className="rx-srow"><span className="rx-grow rx-err" role="status">{t('tripBlocked', { reason: driver.resumeBlock })}</span><Button size="small" appearance="subtle" icon={<ArrowSync16Regular />} onClick={() => void driver.recheck()}>{S.tripRecheck}</Button></div>}
       <ErrorFlyout open={fixing} onClose={() => setFixing(false)} title={v?.block?.label ?? S.sAiErrTitle} error={v?.block?.fix ?? S.sFixClaudeText} what={v?.block?.label ?? S.sAiErrTitle}><p className="rx-err" role="alert">{v?.block?.fix ?? S.sFixClaudeText}</p></ErrorFlyout>
       <ErrorFlyout open={open && v?.quota?.detail !== undefined} onClose={() => setOpen(false)} title={S.sQuotaTitle} what={S.sQuotaTitle}><p>{v?.quota?.detail}</p></ErrorFlyout>
@@ -387,11 +388,11 @@ export function SweepCard({ host, driver, values, save, children }: { host: Queu
     <FoldRequest.Provider value={openLimits ? [...outer, 'limits'] : outer}><section className="rx-card rx-acct rx-mgr" aria-label={S.sSweep} data-section="sweep">
       <Platform host={host} driver={driver} values={values} save={save} testing={testing} onTest={() => void test()} onLimits={() => setOpenLimits(true)} auto={auto} />
       {!hidden && <Options host={host} driver={driver} values={values} save={save} testing={testing} onTest={() => void test()} />}
-      {driver && !hidden && <Fold id="details" label={S.sAutoSweepGroup} show={S.sSweepDetailsShow} hide={S.sSweepDetailsHide} summary={t('sAutoEvery', { n: autoMin(values) })} testid="details-summary" action={<AutoSweepRow driver={driver} inline onSetup={() => void auto.turn(true)} onCause={(a) => runCauseAction(a, { resume: () => void driver.setPaused(false), signin: () => void driver.setPaused(false), setup: () => void driver.autoRun.setup(), storage: () => undefined, folder: () => void driver.host.revealLog?.() })} />}><Details values={values} save={save} />{host.chat?.tori && <ToriFix tori={host.chat.tori} />}</Fold>}
       {/* @req FR:reactor/chat/tori.setting.nest */}
+      {driver && !hidden && <Fold id="details" label={S.sAutoSweepGroup} show={S.sSweepDetailsShow} hide={S.sSweepDetailsHide} summary={t('sAutoEvery', { n: autoMin(values) })} testid="details-summary" action={<AutoSweepRow driver={driver} inline onSetup={() => void auto.turn(true)} onCause={(a) => runCauseAction(a, { resume: () => void driver.setPaused(false), signin: () => void driver.setPaused(false), setup: () => void driver.autoRun.setup(), storage: () => undefined, folder: () => void driver.host.revealLog?.() })} />}><Details values={values} save={save} />{host.chat?.tori && <ToriFix tori={host.chat.tori} />}</Fold>}
       {/* Without a driver there is no Auto-sweep row to nest it under. */}
-      {!driver && !hidden && host.chat?.tori && <ToriFix tori={host.chat.tori} />}
       {/* @req FR:reactor/chat/tori.setting.place */}
+      {!driver && !hidden && host.chat?.tori && <ToriFix tori={host.chat.tori} />}
       {!hidden && <Fold id="limits" label={S.sLimits} show={S.sLimitsShow} hide={S.sLimitsHide} summary={summary} testid="limits-summary">
         <LimitRow label={S.sMaxSessions} info={S.sMaxSessionsInfo} min={1} max={10} fieldMax={16} value={lim.sessions} warnAbove={5} warn={t('sSessionsWarn', { n: lim.sessions })} onSave={(n) => put({ 'queue.agent.maxSessions': String(n) })} />
         <LimitRow label={S.sMaxServers} info={S.sMaxServersInfo} min={0} max={8} fieldMax={16} value={lim.servers} onSave={(n) => put({ 'queue.agent.maxServers': String(n) })} />

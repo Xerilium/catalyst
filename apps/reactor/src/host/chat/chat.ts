@@ -164,7 +164,7 @@ export function createChat(d: ChatDeps): ChatApi {
     if (!c.busyBy) return;
     delete c.busyBy;
     emit(c);
-    const next = c.waiting;
+    const next = c.waiting ?? c.queued.shift();
     delete c.waiting;
     void reload(c).then(() => { if (next) void begin(c, next); });
   };
@@ -203,6 +203,8 @@ export function createChat(d: ChatDeps): ChatApi {
     if (!why && issue && (d.issues?.confirm?.() ?? true) && input.confirmed !== true) why = 'Filing an issue needs the confirm of the owner.';
     if (!why) return undefined;
     const message = denial(why);
+    // Each refusal is one line of the app log, so a refusal that looks wrong can be traced. @req FR:reactor/chat/guard.refused
+    log('guard.refused', { where: 'chat', tool, command: String(input.command ?? input.file_path ?? input.notebook_path ?? '').slice(0, 300), rule: why, cwd: c.cwd });
     const key = `${tool}\u0000${JSON.stringify(input)}`;
     const t = c.turn;
     const again = !!t && (t.denied.get(key) ?? 0) >= 1;
@@ -589,7 +591,8 @@ export function createChat(d: ChatDeps): ChatApi {
       const b = d.driver.busyBy(c.key);
       if (b) {
         c.busyBy = b;
-        if (!input.interruptRun) { emit(c); return { ok: false, status: 409, message: 'The agent is running. Wait for the run, or stop it and send.', next: 'Wait for the run' }; }
+        // The message queues, muted, and goes out once the run frees the session. @req FR:reactor/chat/own.busy.send
+        if (!input.interruptRun) { c.queued.push(msg); emit(c); return { ok: true }; }
         // @req FR:reactor/chat/own.busy.send
         c.waiting = msg;
         d.driver.stopRun(b.runId);

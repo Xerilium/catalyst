@@ -114,3 +114,39 @@ describe('slash list', () => {
     expect(slashMatches('/fix', all).map((c) => c.name)).toEqual(['catalyst:fix', 'fix-it']);
   });
 });
+
+// @req FR:reactor/chat/read.look.group
+describe("one header for each run of one sender", () => {
+  const T0 = Date.parse("2026-03-01T10:00:00");
+  const tool = (n: number, at = T0) => ({ id: "t" + n, role: "tool" as const, text: "Bash cmd" + n, tool: { name: "Bash", target: "cmd" + n }, result: "ok", at });
+  const say = (id: string, at = T0, role: "agent" | "owner" = "agent") => ({ id, role, text: "text " + id, at });
+  const headed = async (messages: ChatView["messages"]) => {
+    mount(view({ messages }));
+    const arts = within(await screen.findByRole("feed")).getAllByRole("article");
+    return arts.map((a) => a.querySelector(".rx-agenthead .rx-agentname") !== null || a.querySelector(".rx-agenthead") !== null);
+  };
+  it("puts the header on the commands when a turn opens with commands, then none on the text", async () => {
+    const h = await headed([tool(1), tool(2), tool(3), tool(4), tool(5), say("a")]);
+    expect(h).toEqual([true, false]);
+  });
+  it("keeps text, commands, and thinking under one header", async () => {
+    const h = await headed([say("a"), tool(1), tool(2), tool(3), tool(4)]);
+    expect(h).toEqual([true, false]);
+  });
+  it("draws the header over a turn of commands only", async () => {
+    expect(await headed([tool(1)])).toEqual([true]);
+  });
+  it("starts a new header when the sender changes, and when five minutes pass", async () => {
+    const h = await headed([say("a"), say("b", T0 + 4 * 60000), say("c", T0 + 20 * 60000), say("d", T0 + 21 * 60000, "owner"), say("e", T0 + 22 * 60000)]);
+    expect(h[0]).toBe(true);
+    expect(h[1]).toBe(false);
+    expect(h[2]).toBe(true);
+    expect(h[4]).toBe(true);
+  });
+  it("keeps the commands, the text, and the name at one left edge", () => {
+    expect(css).toContain(".rx-chatmsg[data-look='agent'] { margin-inline-start: 32px;");
+    expect(css).toContain(".rx-think { padding-inline-start: 32px; }");
+    expect(css).toContain(".rx-thinkhead { position: relative; margin-inline-start: 32px;");
+    expect(css).not.toMatch(/\[data-role='steps?'\][^{]*\{[^}]*margin-inline-start/);
+  });
+});

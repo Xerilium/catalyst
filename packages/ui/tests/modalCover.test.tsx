@@ -61,6 +61,21 @@ describe('the shared cover signal', () => {
     el.remove();
     await waitFor(() => expect(covers(pane)).toEqual([true, false]));
   });
+  it('covers the pane when a menu is placed by its style after it mounts, as the top bar menu is', async () => {
+    const pane = host();
+    render(<Probe pane={pane} />);
+    const slot = document.querySelector('.rx-slot') as HTMLElement;
+    slot.getBoundingClientRect = () => ({ left: 0, top: 100, right: 500, bottom: 600, width: 500, height: 500, x: 0, y: 100, toJSON: () => ({}) });
+    const el = document.createElement('div');
+    el.className = 'fui-MenuPopover';
+    document.body.appendChild(el);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(covers(pane)).toEqual([]);
+    el.getBoundingClientRect = () => ({ left: 300, top: 50, right: 500, bottom: 250, width: 200, height: 200, x: 300, y: 50, toJSON: () => ({}) });
+    el.style.transform = 'translate(300px, 50px)';
+    await waitFor(() => expect(covers(pane)).toEqual([true]));
+    el.remove();
+  });
   it('lifts the cover when the page unmounts while a dialog is open', async () => {
     const pane = host();
     const { unmount } = render(<Probe pane={pane} />);
@@ -70,6 +85,40 @@ describe('the shared cover signal', () => {
     await waitFor(() => expect(covers(pane)).toEqual([true]));
     unmount();
     expect(covers(pane)).toEqual([true, false]);
+    el.remove();
+  });
+});
+
+// One hook covers the pane for every floating surface, with no opt-in by the component. @req FR:reactor/app/pane.cover.all
+describe('every floating surface covers the pane by itself', () => {
+  const SURFACES = ['fui-MenuPopover', 'fui-PopoverSurface', 'fui-Tooltip__content', 'fui-DialogSurface', 'rx-toast', 'rx-toast2', 'rx-picker', 'rx-iv-scrim', 'rx-gate', 'rx-float'];
+  const ROLES = ['dialog', 'alertdialog', 'menu', 'listbox', 'tooltip', 'status', 'alert'];
+  const place = (el: HTMLElement) => {
+    el.getBoundingClientRect = () => ({ left: 300, top: 50, right: 500, bottom: 250, width: 200, height: 200, x: 300, y: 50, toJSON: () => ({}) });
+    document.body.appendChild(el);
+  };
+  const slot = () => {
+    const s = document.querySelector('.rx-slot') as HTMLElement;
+    s.getBoundingClientRect = () => ({ left: 0, top: 100, right: 500, bottom: 600, width: 500, height: 500, x: 0, y: 100, toJSON: () => ({}) });
+  };
+  it.each(SURFACES)('covers for .%s over the slot', async (cls) => {
+    const pane = host();
+    render(<Probe pane={pane} />);
+    slot();
+    const el = document.createElement('div');
+    el.className = cls;
+    place(el);
+    await waitFor(() => expect(covers(pane)).toContain(true));
+    el.remove();
+  });
+  it.each(ROLES)('covers for role=%s over the slot, and not beside it', async (role) => {
+    const pane = host();
+    render(<Probe pane={pane} />);
+    slot();
+    const el = document.createElement('div');
+    el.setAttribute('role', role);
+    place(el);
+    await waitFor(() => expect(covers(pane)).toContain(true));
     el.remove();
   });
 });

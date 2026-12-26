@@ -58,7 +58,7 @@ Project Maintainer needs the chat to behave as the Code tab of Claude Desktop so
 
 - **FR:parity.send** (P1): Chat MUST take a message at any time, MUST queue it while the agent works, and MUST send it when the turn ends
   - **FR:queue.cancel** (P1): A queued message that has not been sent MUST show a Cancel message icon button, reachable by keyboard and by Delete on the focused bubble, that removes it from the queue so it never reaches the session, and MUST return its text to the composer when the composer is empty; a sent message MUST NOT be cancellable, and the same holds in every chat that queues in Reactor
-  - **FR:composer.dupe** (P1): The composer MUST ignore a send whose text equals the previous send inside `SEND_AGAIN_MS` (3 seconds), MUST ignore Enter auto-repeat, and MUST NOT queue a message equal to the last one still queued, keeping the text in the box each time, and MUST say `Already sent` briefly at the composer for each send it ignores
+  - **FR:composer.dupe** (P1): The composer MUST silently drop, with no note or banner, a send whose text equals the previous send inside `SEND_AGAIN_MS` (3 seconds), MUST ignore Enter auto-repeat, and MUST NOT queue a message equal to the last one still queued, keeping the text in the box each time, and MUST say `Already sent` briefly at the composer for each send it ignores
     - **FR:composer.dupe.clear** (P0): The composer MUST clear its box at once when a message is sent, so a slow host never leaves the text there to be sent again, and MUST put the text back when the send fails
 - **FR:ask.question** (P0): When the agent asks the owner a question with the AskUserQuestion tool, Chat MUST show it in the thread as a card with the options of each question, multi-select, and a free-text answer, MUST wait for the owner, and MUST return the real answer to the agent, in the PR chat, the Tori chat, and the chats Reactor started
   - **FR:ask.decline** (P0): Skip MUST answer the agent with an explicit decline, never a silent no-answer, and a stopped turn MUST end the question the same way
@@ -105,7 +105,7 @@ Project Maintainer needs the chat and a run never to use the same session at onc
 
 - **FR:own.one** (P1): Host MUST let one writer use a session at a time: a run of Reactor, or a chat turn
 - **FR:own.busy** (P1): Chat MUST show the session read-only with `Agent is running` and the action of the run while a run uses the session, and MUST still show the history
-  - **FR:own.busy.send** (P1): Chat MUST send a message after the run ends, or stop the run and send it when the owner asks
+  - **FR:own.busy.send** (P1): Chat MUST queue a message sent during a run, shown muted as Queued with a cancel, with no error, and send it once the run ends; the owner MAY stop the run and send it at once
 - **FR:own.never** (P1): Host MUST NOT start a run on a PR while a chat turn goes; the run waits as work waits for any hold
 - **FR:own.release** (P1): Host MUST free the session when a turn ends, the owner interrupts it, or the chat closes
 
@@ -164,12 +164,13 @@ Project Maintainer needs a long chat to stay readable.
   - **FR:tail.all** (P1): The host MUST keep a chat in the background for every PR session it knows and read its transcript again while no view is open, counting only lines written after the chat opened as unread
   - **FR:read.empty.none** (P1): A message with no visible text and no content MUST NOT be drawn at all
   - **FR:read.side** (P1): Every block MUST be pinned to its side: only the owner on the right, every other block (Reactor lines included), the thinking indicator, and the activity rows on the left, with the same max width (72% of the pane, up to 560px) and left-aligned text inside, and a table or code block MUST scroll inside its block
-- **FR:read.who** (P1): An agent or automation post MUST show its avatar beside a name and time line that sits above the bubble, never inside it, on the first post of a group; posts of one sender within 2 minutes MUST group, the owner's posts MUST sit at the end with the time above, and a hover MUST show the full time.
+- **FR:read.who** (P1): An agent or automation post MUST show its avatar beside a name and time line that sits above the bubble, never inside it, on the first post of a group; posts of one sender within 5 minutes on one day MUST group, the owner's posts MUST sit at the end with the time above, and a hover MUST show the full time.
 - **FR:read.day** (P1): A centered line MUST name the day (`Today`, `Yesterday`, or a weekday with the date) above the first post of each day, before its time.
 - **FR:read.new** (P1): When messages arrive while the owner has scrolled up, the feed MUST show a New divider above the first unread message until the feed returns to the bottom.
 - **FR:read.look** (P1): Chat MUST give each voice its own lane: the owner as a flat brand-tint bubble at the end; automation as a quiet card with its mark, its name, and its command; the agent as flat text beside a 24px avatar; and Tori with the Reactor logo on a brand gradient
-  - **FR:read.look.group** (P2): Chat MUST show the avatar and the name once for a run of messages by one sender
+  - **FR:read.look.group** (P2): Chat MUST show the avatar, the name, and the time once for a run of posts by one sender, commands and thinking included, with the same left edge for name, text, and commands; a sender change, a new day, or a gap over 5 minutes MUST start a new run, and a turn of commands only MUST still show the header
   - **FR:read.look.avatar** (P1): Chat MUST draw the mark of every sender (the header icon, the agent of a message, and the card of an automated prompt) with one shared avatar built on the Fluent Avatar, in the same slot: 24px, left of the name, with a presence dot where presence applies; Catalyst MUST show its `{*}` mark and Reactor its logo in that slot
+    - **FR:read.look.avatar.circle** (P1): Every avatar MUST be a circle, with a full-contrast mark on a dark gradient for a live agent, dimmed only when offline, and a presence badge on the edge that nothing clips
   - **FR:read.look.align** (P2): Chat MUST align the agent and automated blocks to the start and the owner's blocks to the end, each as wide as its content up to 90% of the pane, and MUST use the whole pane width with no centered column
   - **FR:read.look.gutter** (P2): Chat MUST put the avatar of a sender other than the owner in a left gutter, level with the first line of the message, with the name and the time above the block and outside it; the time of an owner message sits above the bubble, at the end
   - **FR:read.dateline** (P2): Chat MUST show a day as a full-width rule with the label centered on it, and the label MUST have the pane background so the rule does not pass through the text
@@ -221,6 +222,7 @@ Project Maintainer needs one agent that knows Reactor and every PR, apart from t
   - **FR:tori.context.remove** (P1): The remove button MUST detach the context at once, and Tori MUST NOT read the agent chat after it
   - **FR:tori.context.prompts** (P1): With the chip showing, the chat MUST offer the prompts `Why is this stuck?`, `Fix it`, and `What did the agent just do?`, and one click MUST send the prompt
   - **FR:tori.context.slash** (P1): A PR agent chat MUST list `/tori` first among the commands of Reactor, and it MUST open the chat of Tori with that PR as the context, and the agent session MUST get no message
+  - **FR:tori.context.nav** (P1): When the owner opens Tori from the rail with a PR open in the pane, the chat MUST open with that PR attached
   - **FR:tori.context.readonly** (P1): Tori MUST NOT send a message into the session of a PR agent from this path; she answers the owner, and any action goes through her help and fix flow
 - **FR:tori.look** (P2): Tori MUST show the Reactor logo as its avatar
 - **FR:tori.intro** (P1): A fresh Tori chat MUST show her greeting as centered placeholder content, not as a message: her icon, the heading `Hi, I'm Tori 👋`, one muted line that she helps the owner be more productive with Catalyst and Reactor, and the suggestion chips, with no bubble and no name or time line; the greeting MUST go when the first message exists; Tori alone MAY use an emoji

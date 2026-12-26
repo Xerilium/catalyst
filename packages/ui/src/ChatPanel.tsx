@@ -38,6 +38,8 @@ const IMAGE = /^image\/(png|jpeg|gif|webp)$/;
 /** More lines than this fold to the first few. @req FR:reactor/chat/read.collapse */
 /** A click on the composer focuses the box, except on a real control, which handles its own click. @req FR:reactor/chat/composer.focus */
 const INTERACTIVE = 'button, a, input, select, textarea, label, summary, [role=button], [role=menu], [role=menuitem], [role=option], [role=listbox], [role=switch], [contenteditable]';
+/** A gap this long, or a new day, starts a new run of one sender, with its avatar, name, and time. @req FR:reactor/chat/read.look.group */
+export const RUN_GAP_MS = 5 * 60 * 1000;
 const LONG = 25;
 const SHOWN = 8;
 const CARD = 2;
@@ -342,9 +344,8 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
   };
 
   const sent = useRef<{ text: string; at: number } | undefined>(undefined);
-  /** A brief note at the composer when a send is ignored, so an ignored Enter is never silent. @req FR:reactor/chat/composer.dupe */
-  const [ignored, setIgnored] = useState(false);
-  const ignore = () => { setIgnored(true); window.setTimeout(() => setIgnored(false), 2000); };
+  /** An ignored send is dropped with no note or banner. @req FR:reactor/chat/composer.dupe */
+  const ignore = () => undefined;
   const send = async (interruptRun = false) => {
     if (!view || (!text.trim() && !files.length)) return;
     const local = localCommand(text, allCmds);
@@ -387,10 +388,15 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
   const chips = tori ? [S.chatChipStuck, S.chatChipNeedMe, S.chatChipProblems] : other ? [S.chatChipAgentDoing, S.chatChipAgentBlocked] : [S.chatChipCi, S.chatChipReview, S.chatChipLeft];
   const placeholder = offline ? t('chatPhOffline', { name: agentName }) : busy ? S.chatPhBusy : t('chatPhDefault', { name: agentName });
 
-  const stamp = (r: Row | undefined) => (r && r.kind === 'msg' ? r.m.at : undefined);
+  const stamp = (r: Row | undefined) => (r?.kind === 'msg' || r?.kind === 'step' ? r.m.at : r?.kind === 'steps' ? r.ms[0]?.at : undefined);
   // A post opens a group when the sender changes or 2 minutes pass; only the first of a group shows name and time. @req FR:reactor/chat/read.who
   // @req FR:reactor/chat/read.look.group
-  const groupHead = (i: number, lane: Row['lane']) => (lane === 'agent' || lane === 'me') && (rows[i - 1]?.lane !== lane || (stamp(rows[i]) ?? 0) - (stamp(rows[i - 1]) ?? 0) > 120000);
+  const groupHead = (i: number, lane: Row['lane']) => {
+    if (lane !== 'agent' && lane !== 'me') return false;
+    if (rows[i - 1]?.lane !== lane) return true;
+    const [at, before] = [stamp(rows[i]), stamp(rows[i - 1])];
+    return !!at && !!before && (at - before > RUN_GAP_MS || new Date(at).toDateString() !== new Date(before).toDateString());
+  };
   // A centered line names the day above the first post of each day. @req FR:reactor/chat/read.day
   const dayLine = (i: number): string | null => {
     const at = stamp(rows[i]);
@@ -451,7 +457,6 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
     return (
       <>
         {/* The name and the time sit above the bubble, the avatar beside them. @req FR:reactor/chat/read.who */}
-        {groupHead(i, 'agent') && <div className="rx-agenthead"><span className="rx-agentname">{agentName}</span>{clock(stamp(r))}</div>}
         <div className="rx-bubble">
           <div className="rx-fade" data-folded={long && !open_ ? '' : undefined}><Markdown text={txt} open={open} rich /></div>
           {long && <Button size="small" appearance="transparent" className="rx-chatmore" aria-label={open_ ? S.chatShowLess : S.chatShowMore} onClick={() => flip(r.id)}>{open_ ? S.chatShowLess : t('chatShowMoreN', { n: lineCount(m.text) - SHOWN })}</Button>}
@@ -545,7 +550,7 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
               <article className="rx-chatmsg" data-id={r.id} data-look={r.lane === 'sys' ? 'system' : r.lane} data-role={r.kind === 'msg' ? r.m.role : r.kind} data-from={r.kind === 'msg' ? r.m.from ?? 'owner' : undefined}
                 data-streaming={r.kind === 'msg' && r.m.streaming ? '' : undefined} data-queued={r.kind === 'msg' && r.m.queued ? '' : undefined} data-head={groupHead(i, r.lane) || undefined}
                 tabIndex={r.id === rove ? 0 : -1} aria-posinset={i + 1} aria-setsize={rows.length} aria-expanded={foldable(r, hist.current.has(r.id)) ? !!folded[r.id] : undefined} onFocus={() => setCur(r.id)}>
-                {r.lane === 'agent' && groupHead(i, 'agent') && <span className="rx-avslot"><Avatar from={agent} size={24} presence={view.presence} /></span>}
+                {r.lane === 'agent' && groupHead(i, 'agent') && <><span className="rx-avslot"><Avatar from={agent} size={24} presence={view.presence} /></span><div className="rx-agenthead"><span className="rx-agentname">{agentName}</span>{clock(stamp(r))}</div></>}
                 {body(r, i)}
               </article>
               </Fragment>
@@ -557,11 +562,13 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
             {view.ask && <AskCard key={view.ask.id} ask={view.ask} who={agentName} send={(r) => { void host.answer?.(view.chatId, view.ask!.id, r); }} />}
             {/* @req FR:reactor/chat/think */}
             {turn && !streaming && !view.ask && (
+              <>
+              {rows.at(-1)?.lane !== 'agent' && <div className="rx-thinkhead" data-testid="think-head"><span className="rx-avslot"><Avatar from={agent} size={24} /></span><div className="rx-agenthead"><span className="rx-agentname">{agentName}</span></div></div>}
               <div className="rx-think" data-testid="thinking" aria-hidden>
-                {rows.at(-1)?.lane !== 'agent' && <span className="rx-avslot"><Avatar from={agent} size={24} /></span>}
                 <span className="rx-thinkspark" aria-hidden><svg viewBox="0 0 16 16" width="12" height="12"><path d="M8 1.5C8.6 5.2 10.8 7.4 14.5 8 10.8 8.6 8.6 10.8 8 14.5 7.4 10.8 5.2 8.6 1.5 8 5.2 7.4 7.4 5.2 8 1.5z" fill="currentColor" /></svg></span>
                 <span className="rx-thinklabel">{liveStep}</span>
               </div>
+              </>
             )}
             {says && <div className="rx-says" role="status" data-testid="slash-says"><SysRow text={says} icon="info" /></div>}
             {/* @req FR:reactor/chat/states.errors */}
@@ -573,7 +580,6 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
       <div className="rx-composer" data-busy={busy || undefined} onClick={(e) => { if (!(e.target as HTMLElement).closest(INTERACTIVE)) box.current?.focus(); }}>
         {/* @req FR:reactor/chat/composer.strip */}
         {busy && <div className="rx-strip" data-tone="warn">{t('chatRunningStrip', { action: view?.busyBy?.action ?? '' })}</div>}
-        {ignored && <div className="rx-strip" data-tone="quiet" role="status" data-testid="send-ignored">{S.chatAlreadySent}</div>}
         {!busy && offline && empty && <div className="rx-strip" data-tone="quiet">{S.chatOfflineStrip}</div>}
         {view?.kind === 'reactor' && view.context && <ToriContextBar context={view.context} onRemove={() => { void host.context?.(view.chatId, null).catch(() => undefined); setView((c) => { if (!c) return c; const { context: _x, ...rest } = c; return rest; }); }} onPrompt={(p) => { void host.send(view.chatId, { text: p }).catch((e: unknown) => setFail({ text: e instanceof Error ? e.message : S.chatFail })); }} />}
         {files.length > 0 && <ul className="rx-chatfiles">{files.map((f, i) => <li key={`${f.name}${i}`} className="rx-filechip">{f.name}<button type="button" aria-label={`${S.chatRemove} ${f.name}`} onClick={() => setFiles((x) => x.filter((_, j) => j !== i))}><Dismiss16Regular /></button></li>)}</ul>}

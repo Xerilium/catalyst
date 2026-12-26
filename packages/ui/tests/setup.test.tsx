@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { a11yFaults } from './a11y';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { QueueHost, SetupId, SetupItem, SetupView } from '../src';
 import { SetupCard, SetupDialog, closeSetup, firstLine, needAction, openSetup, startStep } from '../src/SetupDialog';
@@ -43,6 +44,13 @@ const footBtn = (d: HTMLElement, name: string | RegExp) => within(d.querySelecto
 describe('setup wizard', () => {
   const dialog = async () => { await screen.findByRole('dialog', { name: 'Set up Reactor' }); await waitFor(() => expect(document.querySelector('[aria-busy]')).toBeNull()); return screen.getByRole('dialog', { name: 'Set up Reactor' }); };
   const rowOf = (d: HTMLElement, id: string) => d.querySelector(`li[data-id=${id}]`) as HTMLElement;
+  // @req FR:reactor/board-page/look.a11y
+  it('names every control of the setup dialog', async () => {
+    const r = rig(view({ gh: missing('gh', 'brew install gh') }));
+    render(<SetupDialog host={r.h} />);
+    await dialog();
+    expect(a11yFaults()).toEqual([]);
+  });
   // @req FR:reactor/setup/first.open
   it('opens on the first open when step 1 is not complete, on step 1 of 3', async () => {
     const r = rig(view({ gh: missing('gh', 'brew install gh') }));
@@ -104,6 +112,7 @@ describe('setup wizard', () => {
     expect(within(rowOf(d, 'gh')).getByText('Needs install')).toBeTruthy();
   });
   // @req FR:reactor/setup/install.confirm.one
+  // @req FR:reactor/setup/install.confirm
   it('shows one main button in the footer that names the first missing tool, and one click starts one install', async () => {
     const user = userEvent.setup();
     const r = rig(view({ node: missing('node', 'brew install node'), gh: missing('gh', 'brew install gh') }));
@@ -112,7 +121,6 @@ describe('setup wizard', () => {
     expect(within(d).getAllByRole('button', { name: /^Install / })).toHaveLength(1);
     expect(screen.queryByRole('button', { name: /install all/i })).toBeNull();
     expect(r.spy.setupInstall).not.toHaveBeenCalled();
-  // @req FR:reactor/setup/install.confirm
     await user.click(footBtn(d, 'Install Node'));
     expect(r.spy.setupInstall).toHaveBeenCalledTimes(1);
     expect(r.spy.setupInstall).toHaveBeenCalledWith('node');

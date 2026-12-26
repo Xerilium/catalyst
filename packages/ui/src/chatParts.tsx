@@ -29,7 +29,7 @@ import { PresenceDot, type PresenceState } from './presence';
 export function Avatar({ from, size = 24, presence }: { from: ChatSender; size?: 24 | 28 | 48; presence?: PresenceState | undefined }) {
   return (
     <span className="rx-av" data-agent={from} data-size={size} data-testid="sender-icon" data-sender={from} aria-hidden>
-      <FluentAvatar size={size} shape="square" color="neutral" className="rx-avf" icon={<span className="rx-avm">{from === 'reactor' ? <ToriIcon /> : MARKS[from]}</span>} />
+      <FluentAvatar size={size} shape="circular" color="neutral" className="rx-avf" icon={<span className="rx-avm">{from === 'reactor' ? <ToriIcon /> : MARKS[from]}</span>} />
       {presence && <PresenceDot state={presence} className="rx-avb" testId="avatar-badge" />}
     </span>
   );

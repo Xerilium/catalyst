@@ -77,6 +77,13 @@ describe('consistency of the UI source', () => {
   it('the command bar search can shrink under 420 px', () => {
     expect(read('page.css')).toMatch(/@media \(max-width: 420px\) \{ \.rx-cmdbar \.rx-search \{ flex: 1 1 0; width: auto; min-width: 44px;/);
   });
+  /** @req FR:reactor/board-page/notify.fail */
+  it('has no ad-hoc inline error text: a failure goes through Fail, and only a field check, a step of a dialog, or a state stays inline', () => {
+    // The inline alerts left: the checks of a field (AgentSettings 2, SettingsPage 2, SweepCard range and folder), a step of a dialog (CloudSetup, SetupDialog), a state (Monitoring, the board error, the AI gate in SweepCard, the note of a follow-up).
+    const allowed: Record<string, number> = { 'AgentSettings.tsx': 2, 'CloudSetup.tsx': 1, 'MonitoringView.tsx': 1, 'QueuePage.tsx': 1, 'SettingsPage.tsx': 2, 'SetupDialog.tsx': 1, 'SweepCard.tsx': 6, 'followups.tsx': 1, 'notify.tsx': 1 };
+    const over = files(/\.tsx$/).map((f) => [f, (read(f).match(/role="alert"/g) ?? []).length] as const).filter(([f, n]) => n > (allowed[f.split('/').pop()!] ?? 0)).map(([f]) => f);
+    expect(over).toEqual([]);
+  });
   it('the Focus commands never show on a page with a back arrow, such as Settings or Monitoring', () => {
     const bad = read('topbar.tsx').split('\n').filter((l) => /p\.focusBar( &&|\?)/.test(l) && !/!p\.back/.test(l));
     expect(bad.map((l) => l.trim().slice(0, 80))).toEqual([]);
@@ -193,5 +200,46 @@ describe('the sweep flyout sections are built once', () => {
       const src = read(f);
       expect(src, `${f} builds its own flyout section`).not.toMatch(/className="rx-sesb|className="rx-sesh"|className="rx-srv"/);
     }
+  });
+});
+
+// @req FR:reactor/app/pane.cover.all
+describe("one overlay path", () => {
+  it("imports Fluent only in genesis.tsx and the icon file, so every overlay goes through the shared components", () => {
+    const bad = files(/\.tsx?$/).filter((f) => !["genesis.tsx", "genesis-icons.tsx"].includes(f) && /from '@fluentui\//.test(read(f)));
+    expect(bad).toEqual([]);
+  });
+  it("lists each fixed-position style in the cover selector, or says why it sits beside the pane", () => {
+    // Beside the pane by layout: the region ends where the pane starts.
+    const BESIDE = [".rx-flyl", ".rx-tori", ".rx-rail", ".rx-ntoast"];
+    const cover = read("modalCover.ts");
+    const missing: string[] = [];
+    for (const f of files(/\.css$/)) {
+      for (const m of read(f).matchAll(/([^{}]+)\{[^{}]*position: *fixed[^{}]*\}/g)) {
+        const sel = m[1]!.trim();
+        const cls = [...sel.matchAll(/\.(rx-[\w-]+)/g)].map((x) => x[1]!);
+        if (cls.some((c) => cover.includes(c)) || BESIDE.some((b) => sel.includes(b))) continue;
+        missing.push(f + ": " + sel);
+      }
+    }
+    expect(missing).toEqual([]);
+  });
+});
+
+// @req FR:reactor/chat/read.look.avatar.circle
+describe("avatars", () => {
+  const css = files(/\.css$/).map(read).join("\n");
+  const rules = (re: RegExp) => [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => re.test(m[1]!.trim()));
+  it("is a circle everywhere, never a rounded square", () => {
+    const bad = rules(/\.rx-(av|hdav|avf)\b/).filter((m) => /border-radius: +(?!50%|inherit|var\(--gen-radius-pill\))/.test(m[2]!)).map((m) => m[1]!.trim());
+    expect(bad).toEqual([]);
+    expect(files(/\.tsx$/).filter((f) => /<FluentAvatar[^>]*shape="square"/.test(read(f)))).toEqual([]);
+  });
+  it("never clips the presence badge and never dims a live agent", () => {
+    const clip = rules(/^\.rx-(av|hdav)\b[^,]*$/).filter((m) => /overflow: *hidden/.test(m[2]!)).map((m) => m[1]!.trim());
+    expect(clip).toEqual([]);
+    const dim = rules(/\.rx-(av|avf|avm)\b/).filter((m) => /opacity/.test(m[2]!) && !/offline|data-presence/.test(m[1]!)).map((m) => m[1]!.trim());
+    expect(dim).toEqual([]);
+    for (const k of ["reactor", "catalyst", "claude", "agent"]) expect(css).toMatch(new RegExp("\\.rx-av\\[data-agent=.\\b" + k + "\\b.[^{]*\\{[^}]*linear-gradient"));
   });
 });

@@ -420,9 +420,9 @@ describe('actions', () => {
     expect(screen.queryByRole('link', { name: '3' })).toBeNull();
   });
   /** @req FR:reactor/board-page/open.groups.waiting.review */
-  it('shows the reviewer an Autopilot PR waits on, in Waiting for review', async () => {
+  it('shows the reviewer an Autopilot PR waits on, in Needs review', async () => {
     await show(host(list([mk(1, 'waiting-review', {}, { waitingReview: 'Waiting on Roland' })]), { state: async () => ({ layout: 'flat', open: { 'waiting-review': true } }) }));
-    expect(screen.getByRole('button', { name: /Waiting on others: Waiting for review/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Waiting on others: Needs review/ })).toBeTruthy();
     expect(rowOf(1)).toHaveTextContent('Waiting on Roland');
   });
   /** @req FR:reactor/board-page/act.ready */

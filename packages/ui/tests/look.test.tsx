@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { act, render, screen, waitFor } from '@testing-library/react';
-import { ready } from './rig';
+import { ready, REFRESH } from './rig';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { QueueList } from '@xerilium/catalyst-queue/schema';
 import { Config, getActiveI18n, initI18n } from '../src/genesis';
@@ -104,7 +104,7 @@ describe('values', () => {
 describe('controls', () => {
   it('builds buttons and links from Fluent UI, and banners from the shared Callout', async () => {
     await show(host({ queue: async () => ({ ...golden, limitedUntil: new Date(2026, 11, 1, 14, 5).toISOString() }) }));
-    expect(screen.getByRole('button', { name: 'Refresh' })).toHaveClass('fui-Button');
+    expect(screen.getByRole('button', { name: REFRESH })).toHaveClass('fui-Button');
     expect(screen.getAllByRole('link')[0]).toHaveClass('fui-Link');
     expect(screen.getByText(/GitHub rate limit reached/).closest('.rx-callout')).not.toBeNull();
   });

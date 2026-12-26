@@ -164,6 +164,7 @@ describe('the pane', () => {
   const withPane = (rows: QueueRow[] = [mk(1, 'approval', { updatedAt: '2026-12-13T10:00:00Z' }), mk(2, 'approval')]) => rig({ pane: true, rows, state: { pane: { open: true, url: pr(1) }, open: { approval: true } } });
   // @req FR:reactor/board-page/read.@host
   // @req FR:reactor/board-page/read.click.focus
+  // @req FR:reactor/board-page/read.click
   it('loads a PR in the pane on a plain click and keeps the focus on the board', async () => {
     const user = userEvent.setup();
     const r = await show(withPane());
@@ -218,6 +219,7 @@ describe('the pane', () => {
     } finally { rect.mockRestore(); }
   });
   // @req FR:reactor/board-page/read.active.aria
+  // @req FR:reactor/board-page/read.active
   it('marks the row of the PR the pane shows with aria-current', async () => {
     const r = await show(withPane());
     await r.push(shownState(1));

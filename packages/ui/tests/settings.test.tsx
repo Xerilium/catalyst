@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { a11yFaults } from './a11y';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SettingsView, type PolicyView, type QueueHost } from '../src';
@@ -41,6 +42,11 @@ beforeEach(() => { localStorage.clear(); done.mockClear(); });
 afterEach(() => { vi.useRealTimers(); });
 
 describe('the page', () => {
+  // @req FR:reactor/board-page/look.a11y
+  it('names every control of Settings', async () => {
+    await show();
+    expect(a11yFaults()).toEqual([]);
+  });
   /**
    * @req FR:reactor/board-page/settings.@view
    * @req FR:reactor/board-page/settings.@view.single

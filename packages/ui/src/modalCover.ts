@@ -8,8 +8,8 @@ import type { PaneHost } from './pane';
 
 /** A surface that is always modal: its scrim covers the window. */
 export const MODAL_SELECTOR = '.fui-DialogSurface,[aria-modal="true"],[data-rx-modal]';
-/** A surface that covers the pane only when it overlaps the slot. */
-const LAYER_SELECTOR = '[role="dialog"],[role="alertdialog"],.fui-MenuPopover';
+/** A surface that covers the pane only when it overlaps the slot. Any new floating kind goes here, never in the component. */
+const LAYER_SELECTOR = ['[role="dialog"]', '[role="alertdialog"]', '[role="menu"]', '[role="listbox"]', '[role="tooltip"]', '[role="status"]', '[role="alert"]', '.fui-MenuPopover', '.fui-PopoverSurface', '.fui-Tooltip__content', '.fui-DialogSurface', '.rx-toast', '.rx-toast2', '.rx-picker', '.rx-iv-scrim', '.rx-gate', '.rx-float'].join(',');
 
 const overlaps = (a: DOMRect, b: DOMRect) => a.width > 0 && a.height > 0 && b.width > 0 && b.height > 0 && a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 
@@ -33,8 +33,11 @@ export function useModalCover(pane: PaneHost | undefined): void {
       sent.current = on;
       pane.command({ type: 'cover', on });
     };
-    const ob = new MutationObserver(check);
-    ob.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['open', 'aria-modal', 'role', 'hidden'] });
-    return () => { ob.disconnect(); if (sent.current) { sent.current = false; pane.command({ type: 'cover', on: false }); } };
+    // A menu mounts with no size and is placed after, by style, so style changes count too; one frame batches them.
+    let frame = 0;
+    const later = () => { if (frame) return; frame = requestAnimationFrame(() => { frame = 0; check(); }); };
+    const ob = new MutationObserver((list) => { if (list.some((m) => m.type !== 'attributes' || m.attributeName !== 'style')) check(); later(); });
+    ob.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['open', 'aria-modal', 'role', 'hidden', 'style'] });
+    return () => { ob.disconnect(); cancelAnimationFrame(frame); if (sent.current) { sent.current = false; pane.command({ type: 'cover', on: false }); } };
   }, [pane]);
 }

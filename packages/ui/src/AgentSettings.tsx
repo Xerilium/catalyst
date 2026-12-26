@@ -2,6 +2,7 @@
  * The Settings blocks that concern agents and Catalyst: the Catalyst repos, and the other repos with their commands, Install, and Autopilot.
  * Each block folds behind a row with its own chevron and a one-line summary, inside the Sweep card.
  */
+import { Fail } from './notify';
 import { Fragment, createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { repoLabel } from '@xerilium/catalyst-queue/settings';
 import { ArrowClockwise16Regular, Spinner, ArrowDownload16Regular, Bot16Regular, Button, CheckmarkCircle16Regular, Circle16Regular, Warning16Regular, ChevronRight16Regular, Combobox, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Dismiss16Regular, InfoLabel, Link, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, MoreHorizontal16Regular, Option, OptionGroup, ProgressBar, Skeleton, SkeletonItem } from './genesis';
@@ -697,7 +698,7 @@ export function CatalystHealth({ host, cat: loaded, loading, names = {}, icons =
   const under = (r: CatRow, st?: Run) => (
     <>
       {host && st && (st.state === 'busy' || st.state === 'current' || st.state === 'error') && <PrRun run={st} host={host} className="rx-catn" busy={t('sUpgrading', { repo: r.name })} done="" current={t('sUpToDate', { repo: r.name })} failure={(reason) => t('sUpgradeFailed', { repo: r.name, reason })} onRetry={() => setAsking(r.repo)} onBranch={() => undefined} />}
-      {apErr[r.repo] && <p className="rx-m rx-catn rx-err" role="alert">{apErr[r.repo]}</p>}
+      <Fail id={`autopilot:${r.repo}`} text={apErr[r.repo]} />
     </>
   );
   const versions = (list: CatRow[]) => list.map((r, i) => {
@@ -761,8 +762,8 @@ export function CatalystHealth({ host, cat: loaded, loading, names = {}, icons =
   /** The one action of the Needs upgrade header: Retry after a run with failures, else Upgrade all. @req FR:reactor/board-page/settings.catalyst.all.retry */
   const allAction = () => {
     if (all && typeof all === 'object' && all.failed.length > 0) return <Button size="small" appearance="outline" disabled={!!all.retrying} onClick={(e) => { e.stopPropagation(); void retryFailed(all.failed); }}>{t('sUpgradeRetryFailed', { n: all.failed.length })}</Button>;
-    return canUpgrade && can.ok && pickable().length > 1 ? <Button size="small" appearance="outline" disabled={all === 'busy'} onClick={(e) => { e.stopPropagation(); setAll('ask'); }}>{S.sUpgradeAll}</Button> : undefined;
     // @req FR:reactor/board-page/settings.catalyst.all
+    return canUpgrade && can.ok && pickable().length > 1 ? <Button size="small" appearance="outline" disabled={all === 'busy'} onClick={(e) => { e.stopPropagation(); setAll('ask'); }}>{S.sUpgradeAll}</Button> : undefined;
   };
   const parts = [behind.length === 1 ? S.sHealthUpgradeOne : behind.length ? t('sHealthUpgrade', { n: behind.length }) : '', noAp.length === 1 ? S.sHealthNoAutopilotOne : noAp.length ? t('sHealthNoAutopilot', { n: noAp.length }) : ''].filter(Boolean);
   const summary = reading ? S.sHealthReading : parts.length ? <span className="rx-vbehind">{parts.join(' · ')}</span> : S.sHealthOk;

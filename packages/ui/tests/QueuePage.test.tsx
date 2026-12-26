@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { act, render, screen, waitFor, within, fireEvent } from '@testing-library/react';
-import { ready } from './rig';
+import { ready, REFRESH } from './rig';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { LABEL_ACTION_KINDS, type GroupId, type PageState, type QueueList, type QueueRow, type ReadStep, type SavedActions } from '@xerilium/catalyst-queue/schema';
@@ -529,7 +529,7 @@ describe('states', () => {
   it('asks the host to refresh', async () => {
     const user = userEvent.setup();
     const hh = await show();
-    await user.click(screen.getByRole('button', { name: 'Refresh' }));
+    await user.click(screen.getByRole('button', { name: REFRESH }));
     expect(hh.h.act).toHaveBeenCalledWith({ type: 'refresh' });
   });
 });

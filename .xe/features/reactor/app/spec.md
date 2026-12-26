@@ -290,6 +290,7 @@ Project Maintainer needs the PR to open beside the list, signed in to GitHub onc
   - **FR:pane.cover.menu** (P2): A menu or popover that overlaps the slot of the pane MUST cover the pane like a dialog, and MUST NOT cover it while it sits beside the slot
   - **FR:pane.cover.snapshot** (P1): Shell MUST send a snapshot of the view, hide the view, show the view again with the same bounds and no reload when the cover ends, and send `image: null` after the view is back, so nothing flashes
   - **FR:pane.cover.shared** (P1): Page MUST send the signal from one shared hook for every kind of dialog, and MUST NOT build a modal by hand
+  - **FR:pane.cover.all** (P1): Every popover, menu, tooltip, balloon, toast, notice, picker, and dialog MUST cover the pane while it overlaps the slot, through the one shared hook and with no opt-in by the component; a new kind of floating surface MUST be added to that hook and MUST NOT ship without it.
 - **FR:pane.notice** (P1): Page MUST show a one-line notice above the pane for sign-in needed, blocked address, load failure, and a stale PR
   - **FR:pane.notice.signin** (P1): Page MUST show a sign-in state in place of the pane, with a Sign in button, when a PR address answers 404 and the owner is not signed in to GitHub
     - Button MUST load the GitHub sign-in page in the pane, and return to the PR after sign-in
