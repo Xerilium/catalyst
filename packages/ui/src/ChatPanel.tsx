@@ -178,6 +178,7 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
   const other = view?.kind === 'agent' ? view.agent : undefined;
   // The agent of a PR is named by its repo and number, as the chip of the toolbar names it. @req FR:reactor/chat/head.name
   const alias = repoName(view?.repo ?? (here.target.kind === 'pr' ? here.target.repo : '')) || undefined;
+  // @req FR:reactor/chat/tori.agent
   const agentName = tori ? S.chatTori : other ? roleLabel(other.role, view!.title) : S.chatFromCatalyst;
   const num = view?.prNumber ?? (here.target.kind === 'pr' ? here.target.prNumber : undefined);
 
@@ -388,6 +389,7 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
 
   const stamp = (r: Row | undefined) => (r && r.kind === 'msg' ? r.m.at : undefined);
   // A post opens a group when the sender changes or 2 minutes pass; only the first of a group shows name and time. @req FR:reactor/chat/read.who
+  // @req FR:reactor/chat/read.look.group
   const groupHead = (i: number, lane: Row['lane']) => (lane === 'agent' || lane === 'me') && (rows[i - 1]?.lane !== lane || (stamp(rows[i]) ?? 0) - (stamp(rows[i - 1]) ?? 0) > 120000);
   // A centered line names the day above the first post of each day. @req FR:reactor/chat/read.day
   const dayLine = (i: number): string | null => {
@@ -459,10 +461,11 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
     );
   };
 
+  // @req FR:reactor/chat/tab.header.click
   const head = (
     <div className="rx-chathead" data-in={headerHost ? 'pane' : undefined}>
       {stack.length > 1 && <Button size="small" appearance="subtle" className="rx-tbb" icon={<ChevronRight16Regular style={{ transform: 'rotate(180deg)' }} />} aria-label={t('chatBackTo', { title: stack[stack.length - 2]!.title })} title={t('chatBackTo', { title: stack[stack.length - 2]!.title })} onClick={() => setStack((x) => x.slice(0, -1))} />}
-      {/* The agent icon carries the presence badge, left of the name. @req FR:reactor/chat/head.presence */}
+      {/* The agent icon carries the presence badge, left of the name. @req FR:reactor/chat/head.presence @req FR:reactor/chat/head.icon */}
       {view && <Tooltip relationship="label" content={presenceLabel} positioning="below" withArrow><span className="rx-hdav" data-testid="presence-icon" data-presence={shownPresence} role="img" aria-label={t('chatPresAria', { state: presenceLabel })} tabIndex={0}><Avatar from={agent} size={28} presence={shownPresence} /></span></Tooltip>}
       <h2 className="rx-chattitle" title={presenceLabel || undefined}>{tori ? S.chatTori : other ? view!.title : alias && num !== undefined ? t('chatPrAgent', { repo: alias, n: num }) : t('chatTitle', { ref: refName(title) })}</h2>
       {view && <span className="rx-kindpill">{view.kind === 'reactor' ? S.chatKindReactor : view.kind === 'repo' ? S.chatKindRepo : view.kind === 'agent' ? S.chatKindAgent : S.chatKindPr}</span>}
@@ -470,11 +473,12 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
       {/* Only the global chat switches chats; a PR chat is one conversation. @req FR:reactor/chat/switch.list */}
       {sessions && here.target.kind !== 'pr' && <SessionSwitcher items={sessions.items} onPick={sessions.onPick} {...(sessions.agents ? { agents: sessions.agents } : {})} {...(sessions.onAgent ? { onAgent: sessions.onAgent } : {})} currentAgent={here.target.kind === 'agent' ? here.target.id : undefined} />}
       {dock && <Button size="small" appearance="subtle" className="rx-tbb" icon={<PanelLeft24Regular />} aria-label={dock.docked ? S.chatUndock : S.chatDock} title={dock.docked ? S.chatUndock : S.chatDock} aria-pressed={dock.docked} onClick={dock.flip} />}
-      {/* The tip sits on a wrapper, since a disabled button gets no pointer events. An open that fails says nothing. @req FR:reactor/chat/tab.header.desktop */}
+      {/* The tip sits on a wrapper, since a disabled button gets no pointer events. An open that fails says nothing. @req FR:reactor/chat/tab.header.desktop @req FR:reactor/chat/open.replace */}
       <span className="rx-desktopw" title={view?.canDesktop ? S.chatDesktop : S.chatDesktopOff}>
         <Button size="small" appearance="subtle" className="rx-tbb" icon={<Open24Regular />} aria-label={S.chatDesktop} disabled={!view?.canDesktop}
           onClick={() => { if (view) host.desktop(view.chatId).catch(() => undefined); }} />
       </span>
+      {/* @req FR:reactor/chat/tab.header.menu */}
       <Menu positioning={{ position: 'below', align: 'end' }}>
         <MenuTrigger disableButtonEnhancement><Button size="small" appearance="subtle" className="rx-tbb" icon={<MoreHorizontal24Regular />} aria-label={S.chatMenu} title={S.chatMenu} aria-haspopup="menu" disabled={!view} /></MenuTrigger>
         <MenuPopover><MenuList>{!other && <MenuItem icon={<Delete16Regular />} onClick={() => setResetting(true)}>{S.chatReset}</MenuItem>}</MenuList></MenuPopover>
@@ -485,6 +489,7 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
   return (
     <section className="rx-chat" data-agent={tori ? 'tori' : undefined} data-scrolled={scrolled || undefined} aria-label={heading}>
       {headerHost === undefined ? head : headerHost ? createPortal(head, headerHost) : null}
+      {/* @req FR:reactor/chat/tab.keys.live */}
       <div className="rx-chatsr" role="status" aria-live="polite">{said}</div>
       {/* The permission mode of the session, read only, and its latest report. @req FR:reactor/releases/engage.mode @req FR:reactor/releases/engage.status */}
       {other?.noAsk && <div className="rx-agentbar rx-asknone" data-testid="agent-noask"><StatusIcon tone="info" />{S.chatAskNone}</div>}
@@ -495,8 +500,12 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
         </div>
       )}
       <div className="rx-chatlogw">
+        {/* @req FR:reactor/chat/states.loading */}
         {!view && !fail && <div className="rx-skel" data-testid="chat-skeleton" aria-busy="true" aria-label={S.chatSkeleton}><span /><span /><span /><span /></div>}
+        {/* @req FR:reactor/chat/read.retry */}
+        {/* @req FR:reactor/chat/open.entry.none */}
         {!view && fail && <div className="rx-chatempty"><SysRow text={fail.text} icon="error" alert action={fail.next ? { label: fail.next, run: () => next(fail.next!) } : { label: S.retryNow, run: () => setTries((n) => n + 1) }} /></div>}
+        {/* @req FR:reactor/chat/states.signedout */}
         {signedOut && (
           <div className="rx-chatempty">
             <span className="rx-emptyico" aria-hidden><LockClosed16Regular /></span>
@@ -505,9 +514,11 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
           </div>
         )}
         {view && !signedOut && (
+          // @req FR:reactor/chat/tab.keys.feed
           <div className="rx-chatlog" role="feed" aria-label={S.chatLog} aria-busy={turn || undefined} ref={feed} onScroll={onScroll} onKeyDown={onFeedKey}>
             {allRows.length > HISTORY_PAGE && hiddenRows === 0 && <div className="rx-dateline" role="separator" data-testid="history-end"><span>{S.chatHistoryAll}</span></div>}
             {view.notice && <SysRow text={view.notice} icon="info" />}
+            {/* @req FR:reactor/chat/states.empty */}
             {empty && !shown && (
               <div className="rx-chatempty" data-state={offline ? 'offline' : 'ready'}>
                 {tori ? (
@@ -525,8 +536,12 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
             {tori && host.tori && <ToriLive tori={host.tori} />}
             {rows.map((r, i) => (
               <Fragment key={r.id}>
+              {/* @req FR:reactor/chat/read.dateline */}
               {dayLine(i) && <div className="rx-dateline" role="separator" data-testid="day-line"><span>{dayLine(i)}</span></div>}
               {firstNew === r.id && <div className="rx-newdiv" role="separator" data-testid="new-divider"><span>{S.chatNew}</span></div>}
+              {/* @req FR:reactor/chat/read.side */}
+              {/* @req FR:reactor/chat/read.look.align */}
+              {/* @req FR:reactor/chat/read.look.gutter */}
               <article className="rx-chatmsg" data-id={r.id} data-look={r.lane === 'sys' ? 'system' : r.lane} data-role={r.kind === 'msg' ? r.m.role : r.kind} data-from={r.kind === 'msg' ? r.m.from ?? 'owner' : undefined}
                 data-streaming={r.kind === 'msg' && r.m.streaming ? '' : undefined} data-queued={r.kind === 'msg' && r.m.queued ? '' : undefined} data-head={groupHead(i, r.lane) || undefined}
                 tabIndex={r.id === rove ? 0 : -1} aria-posinset={i + 1} aria-setsize={rows.length} aria-expanded={foldable(r, hist.current.has(r.id)) ? !!folded[r.id] : undefined} onFocus={() => setCur(r.id)}>
@@ -540,6 +555,7 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
             {spawnedRows(view, (id, repo) => setStack((st) => [...st, { target: { kind: 'chat', chatId: id, title: repoName(repo) }, title: repoName(repo) }]))}
             {/* A question of the agent waits for the owner. @req FR:reactor/chat/ask.question */}
             {view.ask && <AskCard key={view.ask.id} ask={view.ask} who={agentName} send={(r) => { void host.answer?.(view.chatId, view.ask!.id, r); }} />}
+            {/* @req FR:reactor/chat/think */}
             {turn && !streaming && !view.ask && (
               <div className="rx-think" data-testid="thinking" aria-hidden>
                 {rows.at(-1)?.lane !== 'agent' && <span className="rx-avslot"><Avatar from={agent} size={24} /></span>}
@@ -548,17 +564,20 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
               </div>
             )}
             {says && <div className="rx-says" role="status" data-testid="slash-says"><SysRow text={says} icon="info" /></div>}
+            {/* @req FR:reactor/chat/states.errors */}
             {shown && <SysRow text={shown.text} icon="error" alert action={shown.next ? { label: shown.next, run: () => next(shown.next!) } : undefined} />}
           </div>
         )}
         <JumpToLatest show={!!view && !atEnd} onClick={jump} />
       </div>
       <div className="rx-composer" data-busy={busy || undefined} onClick={(e) => { if (!(e.target as HTMLElement).closest(INTERACTIVE)) box.current?.focus(); }}>
+        {/* @req FR:reactor/chat/composer.strip */}
         {busy && <div className="rx-strip" data-tone="warn">{t('chatRunningStrip', { action: view?.busyBy?.action ?? '' })}</div>}
         {ignored && <div className="rx-strip" data-tone="quiet" role="status" data-testid="send-ignored">{S.chatAlreadySent}</div>}
         {!busy && offline && empty && <div className="rx-strip" data-tone="quiet">{S.chatOfflineStrip}</div>}
         {view?.kind === 'reactor' && view.context && <ToriContextBar context={view.context} onRemove={() => { void host.context?.(view.chatId, null).catch(() => undefined); setView((c) => { if (!c) return c; const { context: _x, ...rest } = c; return rest; }); }} onPrompt={(p) => { void host.send(view.chatId, { text: p }).catch((e: unknown) => setFail({ text: e instanceof Error ? e.message : S.chatFail })); }} />}
         {files.length > 0 && <ul className="rx-chatfiles">{files.map((f, i) => <li key={`${f.name}${i}`} className="rx-filechip">{f.name}<button type="button" aria-label={`${S.chatRemove} ${f.name}`} onClick={() => setFiles((x) => x.filter((_, j) => j !== i))}><Dismiss16Regular /></button></li>)}</ul>}
+        {/* @req FR:reactor/chat/composer.slash */}
         {hints.length > 0 && (
           <ul className="rx-slash" role="listbox" id="rx-slash" aria-label={S.chatSlashList}>
             {hints.map((c, i) => <li key={c.name} id={`rx-slash-${i}`} role="option" aria-selected={i === slash} className="rx-slashopt" onMouseDown={(e) => { e.preventDefault(); setText(`/${c.name} `); }}><span className="rx-slashname">{`/${c.name}`}</span>{c.desc && <span className="rx-slashdesc">{c.desc}</span>}</li>)}
@@ -568,6 +587,7 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
           {...(hints.length ? { 'aria-controls': 'rx-slash', 'aria-activedescendant': `rx-slash-${slash}` } : {})}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
+            // @req FR:reactor/chat/composer.slash.keys
             if (hints.length && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); setSlash((i) => (i + (e.key === 'ArrowDown' ? 1 : hints.length - 1)) % hints.length); return; }
             if (hints.length && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setSlashOff(true); return; }
             // Enter on a command typed in full runs it; on a part of one, it completes it.
@@ -576,6 +596,8 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
             else if (e.key === 'ArrowUp' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); focusArticle(articles().at(-1)); }
           }} />
         <div className="rx-composerrow">
+          {/* @req FR:reactor/chat/composer.menu.anchor */}
+          {/* @req FR:reactor/chat/composer.menu.no-plugin */}
           <Menu positioning={{ position: 'above', align: 'start' }} checkedValues={{ mode: [view?.plan ? 'plan' : 'auto'] }} onCheckedValueChange={(_, d) => setting({ plan: d.checkedItems[0] === 'plan' })}>
             <MenuTrigger disableButtonEnhancement><Button size="small" shape="circular" appearance="subtle" icon={<Add16Regular />} aria-label={S.chatAdd} title={S.chatAdd} disabled={!view || signedOut} /></MenuTrigger>
             <MenuPopover><MenuList>
@@ -590,6 +612,7 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
           {view?.plan && <button type="button" className="rx-planchip" aria-label={S.chatPlanOff} onClick={() => setting({ plan: false })}>{S.chatPlanChip}<Dismiss16Regular /></button>}
           <span className="rx-composerfill" />
           {!other && <ModelMenu model={view?.model} effort={view?.effort} defaultModel={view?.defaultModel} defaultEffort={view?.defaultEffort} disabled={!view || signedOut} onPick={setting} />}
+          {/* @req FR:reactor/chat/composer.stop */}
           {stop
             ? <Button size="small" shape="circular" appearance="primary" className="rx-composersend" data-stop="" icon={<Stop16Filled aria-hidden />} aria-label={S.chatStop} title={S.chatStop} onClick={() => view && void host.interrupt(view.chatId)} />
             : <Button size="small" shape="circular" appearance="primary" className="rx-composersend" icon={<ArrowUp16Regular />} aria-label={busy ? S.chatStopRunSend : S.chatSend} title={busy ? S.chatStopRunSend : S.chatSend} disabled={!can || (busy && !text.trim())} onClick={() => void send(busy)} />}

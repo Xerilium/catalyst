@@ -388,8 +388,10 @@ export function SweepCard({ host, driver, values, save, children }: { host: Queu
       <Platform host={host} driver={driver} values={values} save={save} testing={testing} onTest={() => void test()} onLimits={() => setOpenLimits(true)} auto={auto} />
       {!hidden && <Options host={host} driver={driver} values={values} save={save} testing={testing} onTest={() => void test()} />}
       {driver && !hidden && <Fold id="details" label={S.sAutoSweepGroup} show={S.sSweepDetailsShow} hide={S.sSweepDetailsHide} summary={t('sAutoEvery', { n: autoMin(values) })} testid="details-summary" action={<AutoSweepRow driver={driver} inline onSetup={() => void auto.turn(true)} onCause={(a) => runCauseAction(a, { resume: () => void driver.setPaused(false), signin: () => void driver.setPaused(false), setup: () => void driver.autoRun.setup(), storage: () => undefined, folder: () => void driver.host.revealLog?.() })} />}><Details values={values} save={save} />{host.chat?.tori && <ToriFix tori={host.chat.tori} />}</Fold>}
+      {/* @req FR:reactor/chat/tori.setting.nest */}
       {/* Without a driver there is no Auto-sweep row to nest it under. */}
       {!driver && !hidden && host.chat?.tori && <ToriFix tori={host.chat.tori} />}
+      {/* @req FR:reactor/chat/tori.setting.place */}
       {!hidden && <Fold id="limits" label={S.sLimits} show={S.sLimitsShow} hide={S.sLimitsHide} summary={summary} testid="limits-summary">
         <LimitRow label={S.sMaxSessions} info={S.sMaxSessionsInfo} min={1} max={10} fieldMax={16} value={lim.sessions} warnAbove={5} warn={t('sSessionsWarn', { n: lim.sessions })} onSave={(n) => put({ 'queue.agent.maxSessions': String(n) })} />
         <LimitRow label={S.sMaxServers} info={S.sMaxServersInfo} min={0} max={8} fieldMax={16} value={lim.servers} onSave={(n) => put({ 'queue.agent.maxServers': String(n) })} />

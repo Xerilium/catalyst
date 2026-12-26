@@ -66,6 +66,7 @@ export const ICONS: Record<StepKind, ReactNode> = {
 /**
  * The one collapsed line of a group of tool calls, by kind in plain words, such as `Ran 2 commands, messaged agent 3 times`. It never shows a command.
  * @req FR:reactor/chat/read.steps.group
+ * @req FR:reactor/chat/read.steps.fold
  */
 export function groupLabel(ms: ChatMessage[]): string {
   const n = new Map<StepKind, number>();

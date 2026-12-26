@@ -28,6 +28,7 @@ export function AskCard({ ask, who, send }: { ask: Ask; who: string; send: (r: {
     });
   };
   return (
+    // @req FR:reactor/chat/a11y.ask
     <div className="rx-qcard" role="group" aria-label={`${S.chatAskTitle} ${who}`} data-testid="chat-ask">
       <div className="rx-askhead">{S.chatAskTitle} {who}</div>
       {ask.questions.map((q, n) => (
