@@ -945,3 +945,5 @@ li:not(:hover):not(:focus-within):not([aria-selected=true]) .rx-answer { opacity
 
 /* Commands sit together at the left edge with no gap; the search is the only item pushed to the right. */
 .rx-cmdbar .rx-search { margin-inline-start: auto; }
+/* A press shows at once on every command button and menu item, before the host answers. @req FR:reactor/board-page/act.progress */
+.rx-act.fui-Button:active:not(:disabled), .rx-tbb.fui-Button:active:not(:disabled), .rx-cb.fui-Button:active:not(:disabled), .rx-menu .fui-MenuItem:active { background: var(--rx-press); }

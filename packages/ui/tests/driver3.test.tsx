@@ -545,15 +545,22 @@ describe('the quit toast', () => {
   it('drains: says how many sessions it waits for, and Cancel ends the wait', async () => {
     const user = userEvent.setup();
     const { drainDriver, bar } = await run({ draining: { left: 2 } });
-    expect(bar).toHaveTextContent('Quitting when 2 sessions finish');
+    expect(bar).toHaveTextContent('Quitting after 2 sessions finish');
     expect(bar).toHaveAttribute('data-stage', 'drain');
     await user.click(within(bar).getByRole('button', { name: 'Cancel' }));
     expect(drainDriver).toHaveBeenCalledWith(false);
   });
   /** @req FR:reactor/sweep-driver/quit.toast */
+  it('drains: Quit now ends the wait and quits at once', async () => {
+    const user = userEvent.setup();
+    const { bar, quitDriver } = await run({ draining: { left: 2 } });
+    await user.click(within(bar).getByRole('button', { name: 'Quit now' }));
+    expect(quitDriver).toHaveBeenCalledWith('now');
+  });
+  /** @req FR:reactor/sweep-driver/quit.toast */
   it('says one in the singular, shows one toast at a time, and never shows 0 sessions', async () => {
     const one = await run({ draining: { left: 1 } });
-    expect(one.bar).toHaveTextContent('Quitting when 1 session finishes');
+    expect(one.bar).toHaveTextContent('Quitting after 1 session finishes');
     cleanup();
     const both = await run({ draining: { left: 3 }, quit: { stage: 'countdown', left: 1 } });
     expect(screen.getAllByTestId('quit-toast')).toHaveLength(1);
@@ -570,7 +577,7 @@ describe('the quit toast', () => {
   it('updates in place as the stage changes, with no banner above the board', async () => {
     const d = drive(view({ draining: { left: 2 } } as never));
     await page(d);
-    expect(await screen.findByTestId('quit-toast')).toHaveTextContent('Quitting when 2 sessions finish');
+    expect(await screen.findByTestId('quit-toast')).toHaveTextContent('Quitting after 2 sessions finish');
     expect(document.querySelector('[data-testid=drain-banner]')).toBeNull();
     expect(document.querySelector('.rx-main .rx-banner')).toBeNull();
   });

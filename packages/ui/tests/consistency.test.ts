@@ -260,4 +260,10 @@ describe("one question card", () => {
     // No question surface draws its own options: chat, Focus, and the board row all use the shared card.
     for (const f of ["ChatPanel.tsx", "focus/FocusView.tsx", "focus/DecisionCard.tsx", "askCard.tsx", "decisionSet.tsx", "decisionPanel.tsx"]) expect(readFileSync(join(SRC, f), "utf8"), f).not.toMatch(/type=.(radio|checkbox).|<(RadioGroup|Radio|Checkbox)\b/);
   });
+  // @req FR:reactor/board-page/act.progress
+  it("shows a pressed state on command buttons and menu items", () => {
+    const css = readFileSync(join(__dirname, "../src/page.css"), "utf8");
+    expect(css).toMatch(/\.rx-act\.fui-Button:active[^{]*\{[^}]*background/);
+    expect(css).toMatch(/\.rx-menu \.fui-MenuItem:active/);
+  });
 });

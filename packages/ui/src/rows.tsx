@@ -457,7 +457,7 @@ export function ActionMenu({ runNow = false, chat, kind, labels, flags = [], bus
     {has('run-now') && <Button size="small" appearance="subtle" className="rx-act rx-runnow" aria-label={S['act_run-now']} title={actionHint('run-now')} disabled={!!busy} icon={<KindIcon kind="run-now" />} onClick={() => onPick('run-now')} />}
     <Menu open={menuOpen} onOpenChange={(_, d) => { if (!d.open && /MouseLeave/.test(String(d.type))) return; setMenuOpen(d.open); }} mountNode={column} positioning={menuPlace(column, 'below', 'end')}>
       <MenuTrigger disableButtonEnhancement>
-        <Button size="small" appearance="subtle" className={strip ? "rx-tbb" : "rx-act"} data-on={kind || hasComment || undefined} data-busy={busy || undefined} aria-busy={!!busy || undefined} aria-label={busy ? S.actBusy : S.actionLabel} title={busy ? S.actBusy : S.actionTitle} icon={busy ? <Hourglass16Regular /> : strip ? <MoreHorizontal24Regular /> : kind ? <KindIcon kind={kind} /> : <MoreHorizontal16Regular />} data-kind={kind || undefined} />
+        <Button size="small" appearance="subtle" className={strip ? "rx-tbb" : "rx-act"} data-on={(!strip && kind) || hasComment || undefined} data-busy={(!strip && busy) || undefined} aria-busy={(!strip && !!busy) || undefined} aria-label={!strip && busy ? S.actBusy : S.actionLabel} title={!strip && busy ? S.actBusy : S.actionTitle} icon={!strip && busy ? <Hourglass16Regular /> : strip ? <MoreHorizontal24Regular /> : kind ? <KindIcon kind={kind} /> : <MoreHorizontal16Regular />} data-kind={(!strip && kind) || undefined} />
       </MenuTrigger>
       <MenuPopover className="rx-menu rx-cbar-menu" onKeyDownCapture={onListKey}>
         <MenuList>

@@ -11,6 +11,15 @@ describe('the strip action menu button', () => {
     rerender(<ActionMenu {...props} strip kind="sweep" />);
     expect(screen.getAllByRole('button')[0]!.querySelector('svg')!.outerHTML).toBe(none);
   });
+  it('shows no busy or waiting state at all while an action runs', () => {
+    const { container, rerender } = render(<ActionMenu {...props} strip />);
+    const idle = container.querySelector('button.rx-tbb')!.cloneNode(true) as HTMLElement;
+    rerender(<ActionMenu {...props} strip kind="sweep" busy="sweep" />);
+    const b = container.querySelector('button.rx-tbb')!;
+    expect(b.outerHTML).toBe(idle.outerHTML.replace(/ data-kind="[^"]*"/, ''));
+    expect(b.hasAttribute('data-busy')).toBe(false);
+    expect(b.hasAttribute('aria-busy')).toBe(false);
+  });
   it('keeps the swap in a list row', () => {
     const { container, rerender } = render(<ActionMenu {...props} />);
     const none = container.querySelector('button svg')!.outerHTML;

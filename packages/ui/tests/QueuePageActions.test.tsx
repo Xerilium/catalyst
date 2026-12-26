@@ -46,6 +46,19 @@ describe('actions', () => {
     expect(two.some((x) => x === 'Release blocker')).toBe(true);
   });
   /**
+   * The click shows a notice before the host answers; it follows the host in place and names the PR.
+   * @req FR:reactor/board-page/act.progress
+   */
+  it('shows a requested action as a notice at once, before the host answers', async () => {
+    const user = userEvent.setup();
+    let release: () => void = () => undefined;
+    const setAction = vi.fn(() => new Promise<void>((r) => { release = r; }));
+    await show(withActions(saved(), { setAction } as never));
+    await choose(user, 1, 'Review');
+    expect(await screen.findByText(/^Review requested on .* · starting$/)).toBeInTheDocument();
+    release();
+  });
+  /**
    * Four groups split by dividers; Release is the one nested item and opens on click and Right arrow. Done is gone on purpose: Refresh does what it did (a deliberate parity change).
    * @req FR:reactor/board-page/act.select.groups
    */

@@ -46,6 +46,7 @@ import { S, ageText, actionName, flatTitle, groupTitle, limitText, shownText, sn
 // @req FR:reactor/board-page/look.values.known
 import './page.css';
 import { GroupsGuideProvider, guideCounts, useGuideCounts } from './guide';
+import { progressText, type Progress } from './actionNotice';
 import { NotifyProvider, NotifyTray, useNotify, useNotifyApi } from './notify';
 import { useHostNotices, type PageStep } from './prompt';
 import { requestHighlight } from './highlight';
@@ -138,7 +139,7 @@ function QuitPin({ driver, host }: { driver: Driver | undefined; host: QueueHost
   const next = (() => {
     if (quit?.stage === 'countdown') return { stage: 'countdown', text: quit.left === 1 ? S.quitCountOne : t('quitCount', { left: quit.left }), actions: host.quitDriver ? [{ label: S.drainCancel, onClick: () => send('cancel') }, { label: S.quitSnooze, onClick: () => send('snooze') }] : [] };
     if (quit?.stage === 'wait') return { stage: 'wait', text: S.quitWait, actions: host.quitDriver ? [{ label: S.quitNow, onClick: () => send('now') }, { label: S.quitKeep, onClick: () => send('cancel') }] : [] };
-    if (left > 0) return { stage: 'drain', text: left === 1 ? S.drainOne : t('drainMany', { left }), actions: host.drainDriver ? [{ label: S.drainCancel, onClick: stop }] : [] };
+    if (left > 0) return { stage: 'drain', text: left === 1 ? S.drainOne : t('drainMany', { left }), actions: [...(host.quitDriver ? [{ label: S.quitNowNow, onClick: () => send('now') }] : []), ...(host.drainDriver ? [{ label: S.drainCancel, onClick: stop }] : [])] };
     return null;
   })();
   const key = next ? `${next.stage}|${next.text}` : '';
@@ -684,6 +685,24 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
    */
   // Approve is a direct GitHub call, not queued for AI: its row stays in place with the working marker until the host answers. @req FR:reactor/board-page/act.optimistic
   const SAVED_KINDS: readonly ActionKind[] = AI_KINDS;
+  /**
+   * A requested action is one notice from the click to the end: it names the PR, links to it, shows the place and the wait reason of the host, and ends as done or failed.
+   * @req FR:reactor/board-page/act.progress
+   */
+  const watching = useRef(new Map<string, { action: string; pr: string; url: string; seen: boolean; settled?: number }>());
+  const tell = (key: string, p: Progress, kind: 'info' | 'done' | 'error' = 'info', extra: { undo?: () => void; text?: string } = {}) => {
+    const w = watching.current.get(key);
+    if (!w) return;
+    notify?.({ text: extra.text ?? progressText(w.action, w.pr, p), kind, key: `act:${key}`, ...(extra.undo ? { undo: extra.undo } : {}), action: { label: S.actOpenPr, run: () => host.open(w.url) } });
+  };
+  const qitems = driver?.view?.queue?.items;
+  useEffect(() => {
+    for (const [key, w] of watching.current) {
+      const it = qitems?.find((x) => x.key === key);
+      if (it) { w.seen = true; tell(key, it.state === 'running' ? { state: 'running' } : { state: 'waiting', ...(it.rank ? { rank: it.rank } : {}), ...(it.why ? { why: it.why } : {}) }); }
+      else if (w.settled && (w.seen || Date.now() - w.settled > 10000)) { tell(key, 'done', 'done'); watching.current.delete(key); }
+    }
+  }, [qitems]); // eslint-disable-line react-hooks/exhaustive-deps
   const IMPORTANCE: readonly FlagKind[] = ['blocker', 'priority', 'stretch'];
   const act = async (row: QueueRow, kind: ActionKind, assignee?: string, noConfirm?: boolean): Promise<{ failed: string } | undefined> => {
     let failed: string | undefined;
@@ -703,6 +722,9 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     if (pin) setPinsNow((p) => ({ ...p, [key]: op === 'add' }));
     setBusy((b) => ({ ...b, [key]: kind }));
     setErr(key);
+    // The owner sees the request at once, before the host answers. @req FR:reactor/board-page/act.progress
+    const progressive = AI_KINDS.includes(kind);
+    if (progressive) { watching.current.set(key, { action: actionName(kind), pr: `${repoName(row.repo)} #${row.number}`, url: row.url, seen: false }); tell(key, undefined); }
     // The row moves at once from local state; it goes back if the host fails. @req FR:reactor/board-page/act.optimistic
     const before = saved.actions[key];
     if (SAVED_KINDS.includes(kind)) setSaved((s) => ({ ...s, actions: { ...s.actions, [key]: { kind, at: new Date(now()).toISOString() } } }));
@@ -724,11 +746,13 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       // @req FR:reactor/board-page/act.mark.undo
       const undo = flag ? () => { void (async () => { setBusy((b) => ({ ...b, [key]: kind })); try { await host.setAction!(key, drop[0] ? { kind: drop[0], op: 'add', replaces: kind as FlagKind } : { kind, op: op === 'add' ? 'remove' : 'add' }); } catch (e) { say({ text: e instanceof Error ? e.message : String(e), key, error: true }); } await settle(key); })(); }
         : kind === 'snooze' || kind === 'review' || kind === 'sweep' || kind === 'assist' || kind === 'autopilot' ? () => { void (async () => { try { await host.setAction!(key, null); } catch { /* the page reads the list again */ } await load(); })(); } : undefined;
-      say({ text: (r && r.message) || actionName(kind), key, ...(undo ? { undo } : {}) });
+      if (progressive) { const w = watching.current.get(key); if (w) w.settled = Date.now(); tell(key, undefined, 'info', { ...(undo ? { undo } : {}), ...(r?.message ? { text: r.message } : {}) }); void driver?.refresh(); }
+      else say({ text: (r && r.message) || actionName(kind), key, ...(undo ? { undo } : {}) });
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
       failed = message;
-      if (!(e instanceof Declined)) { setErr(key, message); say({ text: message, key, error: true }); }
+      if (progressive) { if (e instanceof Declined) notifyApi?.clearKey(`act:${key}`); else tell(key, undefined, 'error', { text: message }); watching.current.delete(key); }
+      if (!(e instanceof Declined)) { setErr(key, message); if (!progressive) say({ text: message, key, error: true }); }
       // @req FR:reactor/board-page/act.optimistic.rollback
       if (SAVED_KINDS.includes(kind)) setSaved((s) => { const { [key]: _gone, ...rest } = s.actions; return { ...s, actions: before ? { ...rest, [key]: before } : rest }; });
     }
