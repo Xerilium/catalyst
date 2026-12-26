@@ -129,6 +129,14 @@ function ErrorNote({ message, onRetry, onSettings }: { message: string; onRetry:
  * The persistent quit toast: one at a time, by stage, updated in place. The countdown wins over the hold-off, and the hold-off over the wait for sessions; with no session left to wait for, the toast is gone.
  * @req FR:reactor/sweep-driver/quit.toast
  */
+/** What the quit waits for: the sessions by name, three at most and then +n, or the count when the host names none. */
+export function drainText(left: number, on?: { key: string }[]): string {
+  if (!on?.length) return left === 1 ? S.drainOne : t('drainMany', { left });
+  const name = (k: string) => k.replace(/^[^/]*\//, '').replace('#', ' #');
+  const shown = on.slice(0, 3).map((x) => name(x.key)).join(', ');
+  const more = Math.max(left, on.length) - Math.min(on.length, 3);
+  return t(on.length === 1 && left === 1 ? 'drainNamedOne' : 'drainNamed', { names: more > 0 ? `${shown} +${more}` : shown });
+}
 function QuitPin({ driver, host }: { driver: Driver | undefined; host: QueueHost }) {
   const api = useNotifyApi();
   const view = driver?.view;
@@ -139,7 +147,7 @@ function QuitPin({ driver, host }: { driver: Driver | undefined; host: QueueHost
   const next = (() => {
     if (quit?.stage === 'countdown') return { stage: 'countdown', text: quit.left === 1 ? S.quitCountOne : t('quitCount', { left: quit.left }), actions: host.quitDriver ? [{ label: S.drainCancel, onClick: () => send('cancel') }, { label: S.quitSnooze, onClick: () => send('snooze') }] : [] };
     if (quit?.stage === 'wait') return { stage: 'wait', text: S.quitWait, actions: host.quitDriver ? [{ label: S.quitNow, onClick: () => send('now') }, { label: S.quitKeep, onClick: () => send('cancel') }] : [] };
-    if (left > 0) return { stage: 'drain', text: left === 1 ? S.drainOne : t('drainMany', { left }), actions: [...(host.quitDriver ? [{ label: S.quitNowNow, onClick: () => send('now') }] : []), ...(host.drainDriver ? [{ label: S.drainCancel, onClick: stop }] : [])] };
+    if (left > 0) return { stage: 'drain', text: drainText(left, view?.draining?.on), actions: [...(host.quitDriver ? [{ label: S.quitNowNow, onClick: () => send('now') }] : []), ...(host.drainDriver ? [{ label: S.drainCancel, onClick: stop }] : [])] };
     return null;
   })();
   const key = next ? `${next.stage}|${next.text}` : '';

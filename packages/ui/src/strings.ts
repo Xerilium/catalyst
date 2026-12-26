@@ -20,6 +20,8 @@ export const EN = {
   drainOne: 'Quitting after 1 session finishes',
   drainMany: 'Quitting after {{left}} sessions finish',
   drainCancel: 'Cancel',
+  drainNamedOne: 'Quitting after {{names}} finishes',
+  drainNamed: 'Quitting after {{names}} finish',
   quitWait: 'Waiting while you type. Reactor quits when you stop.',
   quitNow: 'Quit',
   quitNowNow: 'Quit now',
