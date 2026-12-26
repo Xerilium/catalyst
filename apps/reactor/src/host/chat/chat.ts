@@ -574,7 +574,7 @@ export function createChat(d: ChatDeps): ChatApi {
         if (a.data.length > MAX_IMAGE) return { ok: false, status: 400, message: 'That image is too large. Use one under 5 MB.' };
       }
       const msg: SendInput = { text, ...(input.attachments?.length ? { attachments: input.attachments } : {}) };
-      // A message to an agent goes to the agent itself, never through Tori or the SDK; the host queues it while the agent works. @req FR:reactor/releases/engage.direct @req FR:reactor/releases/engage.busy
+      // A message to an agent goes to the agent itself, never through Tori or the SDK; the host queues it while the agent works. Reactor sends nothing to an agent on its own. @req FR:reactor/releases/engage.direct @req FR:reactor/releases/engage.busy @req FR:reactor/releases/engage.calm
       if (c.kind === 'agent' && c.agentId && d.agents) {
         const r = await d.agents.send(c.agentId, text);
         if (r.state === 'failed') return { ok: false, status: 409, message: r.message };
