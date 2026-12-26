@@ -1641,21 +1641,32 @@ describe("pr command: finops-hubs parity", () => {
 
   describe("playbooks that run catalyst pr as a side step", () => {
     const pb = (n: string) => fs.readFileSync(path.join(ROOT, "src/resources/playbooks", n), "utf8");
-    // @req FR:pull-request-workflow/review.skip-merge
-    // @req FR:pull-request-workflow/update.skip-merge
-    // @req FR:pull-request-workflow/loop.skip-merge
-    // @req FR:pull-request-workflow/sweep.lifecycle.skip-merge
-    // @req FR:pull-request-workflow/sweep.lifecycle.skip-merge.warn
-    it.each(["review-pull-request.md", "update-pull-request.md", "loop-pull-request.md", "sweep-pull-requests.md"])(
-      "%s never runs catalyst pr without --skip-merge",
+    // @req FR:pull-request-workflow/review.reconcile.plain
+    // @req FR:pull-request-workflow/update.reconcile.plain
+    // @req FR:pull-request-workflow/loop.reconcile.plain
+    // @req FR:pull-request-workflow/loop.label.reconcile.plain
+    it.each(["review-pull-request.md", "update-pull-request.md", "loop-pull-request.md"])(
+      "%s reconciles with plain catalyst pr and never mentions --skip-merge",
       (name) => {
-        const calls = pb(name).match(/npx catalyst pr[^\n`]*/g) ?? [];
+        const text = pb(name);
+        const calls = text.match(/npx catalyst pr[^\n`]*/g) ?? [];
         const run = calls.filter((c) => /\{pr-number\}/.test(c));
         expect(run.length).toBeGreaterThan(0);
-        for (const c of run) { expect(c).toContain("--skip-merge"); }
-        expect(pb(name)).toMatch(/merges Autopilot PRs/);
+        expect(text).not.toContain("--skip-merge");
+        expect(text).not.toMatch(/merges Autopilot PRs; never run it here/);
       },
     );
+
+    // Sweep is covered by its own fix; keep its existing check until that lands.
+    // @req FR:pull-request-workflow/sweep.lifecycle.skip-merge
+    // @req FR:pull-request-workflow/sweep.lifecycle.skip-merge.warn
+    it("sweep-pull-requests.md never runs catalyst pr without --skip-merge", () => {
+      const calls = pb("sweep-pull-requests.md").match(/npx catalyst pr[^\n`]*/g) ?? [];
+      const run = calls.filter((c) => /\{pr-number\}/.test(c));
+      expect(run.length).toBeGreaterThan(0);
+      for (const c of run) { expect(c).toContain("--skip-merge"); }
+      expect(pb("sweep-pull-requests.md")).toMatch(/merges Autopilot PRs/);
+    });
   });
 
   describe("merge", () => {
