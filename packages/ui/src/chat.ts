@@ -13,6 +13,9 @@ export type ChatPresence = 'working' | 'available' | 'offline';
 
 export interface ChatMessage { id: string; role: 'owner' | 'agent' | 'tool'; /** Who wrote an owner-side message; the owner when absent. */ from?: ChatSender; text: string; /** A slash command that started this line. @req FR:reactor/chat/who.automation */ command?: { name: string; args: string }; /** The skill prompt the command expanded to. */ expansion?: string; tool?: { name: string; target?: string }; result?: string; failed?: boolean; streaming?: boolean; /** When it was written, in ms. */ at?: number }
 
+/** The PR a chat of Tori helps with: the PR, and the PR agent chat to read, as the host builds a read-only summary of it. @req FR:reactor/chat/tori.context */
+export interface ToriContext { repo: string; number: number; chatId?: string }
+
 export interface ChatView {
   chatId: string; kind: 'pr' | 'reactor' | 'repo' | 'agent'; title: string; prNumber?: number; repo: string;
   state: 'idle' | 'busy' | 'turn' | 'error';
@@ -27,6 +30,8 @@ export interface ChatView {
   /** An agent chat: the role, the permission mode of its session, its latest report, and a message it holds for approval. @req FR:reactor/releases/engage.status */
   agent?: { id: string; role?: string; mode?: string; status?: string; held?: { text: string }; /** A session Reactor did not start: its questions cannot show here. @req FR:reactor/chat/ask.external */ noAsk?: boolean };
   /** A question of the agent that waits for the owner. @req FR:reactor/chat/ask.question */
+  /** The PR Tori helps with, while the context is attached. @req FR:reactor/chat/tori.context */
+  context?: { repo: string; number: number; sessionId?: string };
   ask?: { id: string; questions: { question: string; header?: string; multiSelect: boolean; options: { label: string; description?: string }[] }[] };
 }
 
@@ -76,7 +81,9 @@ export interface ChatHost {
   /** The newest reply of the agent of a PR that the owner has not seen. @req FR:reactor/chat/notify.reply */
   reply?(repo: string, prNumber: number): Promise<{ id: string; text: string } | undefined>;
   /** The Reactor chat, which keeps one session of its own. @req FR:reactor/chat/kinds.reactor */
-  openReactor(): Promise<ChatView>;
+  openReactor(context?: ToriContext): Promise<ChatView>;
+  /** Attaches the context to the chat of Tori, or detaches it with null. @req FR:reactor/chat/tori.context.remove */
+  context?(chatId: string, context: ToriContext | null): Promise<ChatView>;
   /** A chat that is open already, such as a session a chat started. @req FR:reactor/chat/open.@http.view */
   attach(chatId: string): Promise<ChatView>;
   /** Opens the session in Claude Desktop, on the explicit choice of the owner. @req FR:reactor/chat/open.@http.desktop */

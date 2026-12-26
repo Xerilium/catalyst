@@ -12,6 +12,7 @@ import { presenceShown } from './presence';
 import { createPortal } from 'react-dom';
 import { Tooltip, PanelLeft24Regular, Add16Regular, ArrowDown12Regular, ArrowUp16Regular, Bot16Regular, Button, Chat16Regular, ChevronRight16Regular, Delete16Regular, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Dismiss16Regular, Dismiss24Regular, ErrorCircle16Regular, LockClosed16Regular, Menu, MenuDivider, MenuItem, MenuItemRadio, MenuList, MenuPopover, MenuTrigger, MoreHorizontal24Regular, Open24Regular, Stop16Filled } from './genesis';
 import { roleLabel } from './agentsUi';
+import { ToriContextBar } from './toriContext';
 import { commandsOf, localCommand, modelOf, slashMatches } from './slash';
 import { MODELS, wordsOf } from './models';
 import type { AgentInfo } from './agents';
@@ -19,7 +20,7 @@ import { ModelMenu, SessionSwitcher, type SwitchItem } from './chatBits';
 import { ToriLive } from './toriLive';
 import { AskCard } from './askCard';
 import { StatusIcon } from './statusIcon';
-import { ChatFail, type ChatHost, type ChatMessage, type ChatNext, type ChatSender, type ChatView } from './chat';
+import { ChatFail, type ChatHost, type ChatMessage, type ChatNext, type ChatSender, type ChatView, type ToriContext } from './chat';
 import { JumpToLatest, ToolRow, groupLabel, refName, Avatar, cardName, commandOf, ICONS, kindOf, stepLabel, verbOf, CopyMessage } from './chatParts';
 import { Markdown } from './markdown';
 import { repoName } from './board';
@@ -44,8 +45,8 @@ const CARD = 2;
 const GROUP = 1;
 
 /** What a chat is about: a PR, Reactor itself, or a chat that is open already. */
-export type ChatTarget = { kind: 'pr'; repo: string; prNumber: number } | { kind: 'reactor' } | { kind: 'agent'; id: string } | { kind: 'chat'; chatId: string; title: string };
-export interface ChatPanelProps { host: ChatHost; target: ChatTarget; title: string; open: Open; onClose: () => void; onMonitoring?: () => void; /** Tori only: whether she docks beside the list, and the switch. @req FR:reactor/chat/tori.dock */ dock?: { docked: boolean; flip: () => void }; /** Where the header goes, as the address bar of the pane does; without it the header shows above the feed. @req FR:reactor/chat/tab.pr.top */ /** The active and recent PR agent sessions, and the pick that opens one on its Chat tab. @req FR:reactor/chat/switch.list */ sessions?: { items: SwitchItem[]; onPick: (key: string) => void; /** The agents of the owner, listed with the PR sessions. @req FR:reactor/releases/engage.open */ agents?: AgentInfo[]; onAgent?: (id: string) => void }; headerHost?: HTMLElement | null; /** Text the composer starts with; the owner sends it. */ draft?: string }
+export type ChatTarget = { kind: 'pr'; repo: string; prNumber: number } | { kind: 'reactor'; context?: ToriContext } | { kind: 'agent'; id: string } | { kind: 'chat'; chatId: string; title: string };
+export interface ChatPanelProps { host: ChatHost; target: ChatTarget; title: string; open: Open; onClose: () => void; onMonitoring?: () => void; /** Tori only: whether she docks beside the list, and the switch. @req FR:reactor/chat/tori.dock */ dock?: { docked: boolean; flip: () => void }; /** Where the header goes, as the address bar of the pane does; without it the header shows above the feed. @req FR:reactor/chat/tab.pr.top */ /** The active and recent PR agent sessions, and the pick that opens one on its Chat tab. @req FR:reactor/chat/switch.list */ sessions?: { items: SwitchItem[]; onPick: (key: string) => void; /** The agents of the owner, listed with the PR sessions. @req FR:reactor/releases/engage.open */ agents?: AgentInfo[]; onAgent?: (id: string) => void }; headerHost?: HTMLElement | null; /** Text the composer starts with; the owner sends it. */ draft?: string; /** A PR agent chat: opens Tori with this PR as her context. @req FR:reactor/chat/tori.context.slash */ onTori?: (context: ToriContext) => void }
 
 type Msg = ChatMessage & { queued?: boolean };
 type Row =
@@ -122,7 +123,7 @@ function Step({ m, open, expanded, onToggle }: { m: Msg; open: boolean; expanded
 /** The window in which the same text is not sent twice, so a held key or a double click sends once. @req FR:reactor/chat/composer.dupe */
 export const SEND_AGAIN_MS = 3000;
 
-export function ChatPanel({ host, target, title: first, open, onClose, onMonitoring, headerHost, draft, dock, sessions }: ChatPanelProps) {
+export function ChatPanel({ host, target, title: first, open, onClose, onMonitoring, headerHost, draft, dock, sessions, onTori }: ChatPanelProps) {
   // A chat opens from a PR or Reactor; a session it started opens on top, and Back returns. @req FR:reactor/chat/kinds.spawn.link
   const [stack, setStack] = useState<{ target: ChatTarget; title: string }[]>([{ target, title: first }]);
   const here = stack[stack.length - 1]!;
@@ -147,7 +148,7 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
     let off: (() => void) | undefined;
     setView(null); setFail(null);
     const tg = here.target;
-    const get = tg.kind === 'pr' ? host.open(tg.repo, tg.prNumber) : tg.kind === 'reactor' ? host.openReactor() : tg.kind === 'agent' ? (host.agents ? host.agents.open(tg.id) : Promise.reject(new ChatFail(S.chatAgentNone))) : host.attach(tg.chatId);
+    const get = tg.kind === 'pr' ? host.open(tg.repo, tg.prNumber) : tg.kind === 'reactor' ? host.openReactor(tg.context) : tg.kind === 'agent' ? (host.agents ? host.agents.open(tg.id) : Promise.reject(new ChatFail(S.chatAgentNone))) : host.attach(tg.chatId);
     get.then((v) => {
       if (!on) return;
       setView(v);
@@ -311,7 +312,7 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
   };
 
   // The commands: the ones the chat runs itself, and the ones the agent reports. Esc closes the list until the owner types again. @req FR:reactor/chat/composer.slash.list
-  const allCmds = useMemo(() => commandsOf(view?.commands ?? [], view?.kind === 'agent'), [view?.commands, view?.kind]);
+  const allCmds = useMemo(() => commandsOf(view?.commands ?? [], view?.kind === 'agent', view?.kind === 'pr' && !!onTori), [view?.commands, view?.kind, onTori]);
   const [slashOff, setSlashOff] = useState(false);
   const hints = useMemo(() => (slashOff ? [] : slashMatches(text, allCmds)), [text, allCmds, slashOff]);
   useEffect(() => { setSlash(0); }, [hints.length]);
@@ -326,6 +327,8 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
       if (m) { setting({ model: m }); setSays(t('chatSlashSet', { what: wordsOf(MODELS, m) })); } else setSays(t('chatSlashBadModel', { models: MODELS.map(([v]) => v).join(', ') }));
     } else if (c.name === 'mode') {
       if (c.arg === 'plan' || c.arg === 'auto') { setting({ plan: c.arg === 'plan' }); setSays(t('chatSlashSet', { what: c.arg })); } else setSays(S.chatSlashBadMode);
+    } else if (c.name === 'tori') {
+      if (view?.prNumber) onTori?.({ repo: view.repo, number: view.prNumber, chatId: view.chatId });
     } else if (c.name === 'status') setSays(t('chatSlashStatusLine', { presence: presenceLabel, model: view?.model ?? view?.defaultModel ?? S.chatSlashModeDefault, mode: view?.agent?.mode ?? mode }));
     else setSays(allCmds.map((x) => `/${x.name}${x.desc ? ` - ${x.desc}` : ''}`).join('\n'));
     setText('');
@@ -548,6 +551,7 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
         {busy && <div className="rx-strip" data-tone="warn">{t('chatRunningStrip', { action: view?.busyBy?.action ?? '' })}</div>}
         {ignored && <div className="rx-strip" data-tone="quiet" role="status" data-testid="send-ignored">{S.chatAlreadySent}</div>}
         {!busy && offline && empty && <div className="rx-strip" data-tone="quiet">{S.chatOfflineStrip}</div>}
+        {view?.kind === 'reactor' && view.context && <ToriContextBar context={view.context} onRemove={() => { void host.context?.(view.chatId, null).catch(() => undefined); setView((c) => { if (!c) return c; const { context: _x, ...rest } = c; return rest; }); }} onPrompt={(p) => { void host.send(view.chatId, { text: p }).catch((e: unknown) => setFail({ text: e instanceof Error ? e.message : S.chatFail })); }} />}
         {files.length > 0 && <ul className="rx-chatfiles">{files.map((f, i) => <li key={`${f.name}${i}`} className="rx-filechip">{f.name}<button type="button" aria-label={`${S.chatRemove} ${f.name}`} onClick={() => setFiles((x) => x.filter((_, j) => j !== i))}><Dismiss16Regular /></button></li>)}</ul>}
         {hints.length > 0 && (
           <ul className="rx-slash" role="listbox" id="rx-slash" aria-label={S.chatSlashList}>

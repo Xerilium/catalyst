@@ -8,6 +8,7 @@ import { useLightDismiss } from './pop';
 import { ReleaseView } from './ReleaseView';
 import { ArrowClockwise16Regular, ArrowCounterclockwise16Regular, Filter16Regular, Button, ErrorBoundary, ErrorCircle24Regular, Link, ProgressBar, TaskListSquareLtr24Regular, ThemeRegion, useTheme } from './genesis';
 import type { LoadStatus, QueueHost } from './host';
+import type { ToriContext } from './chat';
 import { LATEST, DECISION_SUBS, decisionKind, subgroups, PULLS, applyMarks, groupRows, isOpen, layers, ownOpen, rowsShown, milestoneChips, needsMeCount, repoName, rowKey, setRepoNames, visible, counted, listRows, type Sel } from './board';
 import { Banners } from './banner';
 import { pinTheme, subscribeTheme, themeSnapshot } from './theme';
@@ -292,7 +293,14 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const [prKey] = useState<string | null>(() => { try { return new URLSearchParams(location.search).get('chat'); } catch { return null; } });
   const [prOpen, setPrOpen] = useState(prKey !== null && /^.+#\d+$/.test(prKey));
   useEffect(() => { if (prOpen && host.chat) setToriOpen(true); }, [prOpen, host.chat]);
-  const toggleTori = () => { setToriDraft(undefined); setAgentId(null); setPrOpen(false); setToriOpen((o) => !o); };
+  // Tori opens with the PR of the pane as her context, or the PR a chat sent with /tori. @req FR:reactor/chat/tori.context
+  const [toriCtx, setToriCtx] = useState<ToriContext | undefined>();
+  const toggleTori = () => {
+    setToriDraft(undefined); setAgentId(null); setPrOpen(false);
+    if (!toriOpen) { const m = /^(.+)#(\d+)$/.exec(pane.active ?? ''); setToriCtx(m ? { repo: m[1]!, number: Number(m[2]) } : undefined); }
+    setToriOpen((o) => !o);
+  };
+  const askTori = (c: ToriContext) => { setToriDraft(undefined); setAgentId(null); setPrOpen(false); setToriCtx(c); setToriOpen(true); };
   const openAgent = (id: string) => { setToriDraft(undefined); setPrOpen(false); setAgentId(id); setToriOpen(true); };
   const unread = useChatUnread(host.chat);
   const agentsList = useAgents(host.chat);
@@ -568,7 +576,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       if (!host.chat || !m) return null;
       const row = all.find((x) => `${x.repo}#${x.number}`.toLowerCase() === key.toLowerCase());
       return <ChatPanel key={key} host={host.chat} target={{ kind: 'pr', repo: m[1]!, prNumber: Number(m[2]) }} title={row ? refOf(row) : key} open={(u, o) => openLink.current(u, o)}
-        headerHost={headerHost} onClose={() => { close(); setChatDraft(undefined); }} {...(chatDraft ? { draft: chatDraft } : {})} {...(openMonitoring ? { onMonitoring: () => { close(); openMonitoring(); } } : {})} />;
+        headerHost={headerHost} onTori={askTori} onClose={() => { close(); setChatDraft(undefined); }} {...(chatDraft ? { draft: chatDraft } : {})} {...(openMonitoring ? { onMonitoring: () => { close(); openMonitoring(); } } : {})} />;
     },
   };
   const pane = usePane({ chat: paneChat, host, saved: ps.pane ?? {}, save: savePane, ready: !loading, rows: rowsNow, next: nextRow, hidden: settingsOpen || monitoringOpen, reserve: rail.shown && railOn ? rail.width : 0, onSites: openSettings, icons, onFilter: (repos) => patch({ repos }), onAct: (r, k) => void act(r, k as ActionKind) });
@@ -882,7 +890,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       {hostUi.dialog}
       {/* The panel mounts in the shell, not in the board, so it opens above Settings and Monitoring while the board is hidden. @req FR:reactor/chat/tori.dock */}
       {toriOpen && host.chat && inShell(
-        <aside className="rx-tori" data-testid="tori-panel" data-docked={toriDock || undefined}><ChatPanel key={prOpen ? prKey : agentId ?? 'tori'} dock={{ docked: toriDock, flip: flipDock }} {...sessionsProp} host={host.chat} target={prOpen && prKey && !agentId ? { kind: 'pr', repo: prKey.split('#')[0]!, prNumber: Number(prKey.split('#')[1]) } : agentId ? { kind: 'agent', id: agentId } : { kind: 'reactor' }} title={prOpen && prKey && !agentId ? prKey : agentId ? S.chatKindAgent : S.chatTori} open={open} onClose={() => { setToriOpen(false); setToriDraft(undefined); setAgentId(null); setPrOpen(false); unread.refresh(); }} {...(toriDraft ? { draft: toriDraft } : {})} {...(openMonitoring ? { onMonitoring: () => { setToriOpen(false); openMonitoring(); } } : {})} /></aside>
+        <aside className="rx-tori" data-testid="tori-panel" data-docked={toriDock || undefined}><ChatPanel key={prOpen ? prKey : agentId ?? (toriCtx ? `tori:${toriCtx.repo}#${toriCtx.number}` : 'tori')} dock={{ docked: toriDock, flip: flipDock }} {...sessionsProp} host={host.chat} target={prOpen && prKey && !agentId ? { kind: 'pr', repo: prKey.split('#')[0]!, prNumber: Number(prKey.split('#')[1]) } : agentId ? { kind: 'agent', id: agentId } : { kind: 'reactor' }} title={prOpen && prKey && !agentId ? prKey : agentId ? S.chatKindAgent : S.chatTori} open={open} onClose={() => { setToriOpen(false); setToriDraft(undefined); setAgentId(null); setPrOpen(false); unread.refresh(); }} {...(toriDraft ? { draft: toriDraft } : {})} onTori={askTori} {...(openMonitoring ? { onMonitoring: () => { setToriOpen(false); openMonitoring(); } } : {})} /></aside>
       )}
       {handOff && host.collaborators && (
         <HandOffDialog title={refOf(handOff)} load={() => host.collaborators!(handOff.repo)} onCancel={() => setHandOff(null)}

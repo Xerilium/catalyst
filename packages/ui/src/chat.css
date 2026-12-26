@@ -384,3 +384,8 @@ html[data-tori-docked] .rx-main > .rx-work { margin-inline-start: min(440px, 92v
 .rx-chatlog { overflow-anchor: none; }
 /* A row outside the viewport skips its layout and paint, so a long history stays cheap to add to. @req FR:reactor/chat/read.perf */
 .rx-chatlog > .rx-chatmsg:not(:focus-within):not([data-streaming]) { content-visibility: auto; contain-intrinsic-size: auto 64px; }
+
+/* The context of a chat of Tori: the PR she helps with, and the prompts above the composer. @req FR:reactor/chat/tori.context */
+.rx-toricx { display: flex; flex-direction: column; gap: 8px; }
+.rx-toricx .rx-chips { margin: 0; justify-content: flex-start; }
+.rx-cxchip { display: inline-flex; align-items: center; align-self: flex-start; gap: 4px; padding-inline-start: 10px; border-radius: 999px; background: var(--gen-color-surface-2); border: 1px solid var(--rx-hair); font-size: 12px; line-height: 20px; color: var(--gen-color-text-secondary); }

@@ -2,6 +2,7 @@
  * The commands of the composer: the ones the chat runs itself, and the ones the agent reports.
  * @req FR:reactor/chat/composer.slash.list
  * @req FR:reactor/chat/composer.slash.catalyst
+ * @req FR:reactor/chat/tori.context.slash
  */
 import { MODELS } from './models';
 import { S } from './strings';
@@ -20,8 +21,9 @@ const LOCAL: { name: string; desc: () => string; own?: true }[] = [
 const CATALYST = 'catalyst:';
 
 /** Every command the composer offers: the Catalyst skills of the session first, then the local ones, then the rest. */
-export function commandsOf(hostCommands: string[], agentChat: boolean): SlashCmd[] {
-  const local = LOCAL.filter((c) => !(agentChat && c.own)).map((c) => ({ name: c.name, desc: c.desc(), local: true }));
+export function commandsOf(hostCommands: string[], agentChat: boolean, tori = false): SlashCmd[] {
+  // /tori opens Tori with this PR as her context; it leads the commands of Reactor. @req FR:reactor/chat/tori.context.slash
+  const local = [...(tori ? [{ name: 'tori', desc: S.chatSlashTori, local: true }] : []), ...LOCAL.filter((c) => !(agentChat && c.own)).map((c) => ({ name: c.name, desc: c.desc(), local: true }))];
   const names = new Set(local.map((c) => c.name));
   const rest = hostCommands.filter((c) => !names.has(c)).map((name) => ({ name, desc: '' }));
   return [...rest.filter((c) => c.name.startsWith(CATALYST)), ...local, ...rest.filter((c) => !c.name.startsWith(CATALYST))];

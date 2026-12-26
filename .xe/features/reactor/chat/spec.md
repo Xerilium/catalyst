@@ -211,6 +211,12 @@ Project Maintainer needs one agent that knows Reactor and every PR, apart from t
 - **FR:tori.activity** (P1): Her chat MUST show her PR activity only as one collapsed row, `Tori checked N PRs, fixed M`, that opens to one line for each PR and action, with the same action on the same PR merged into one line with a count, and each line opens to why, the evidence, and the result.; the group and its lines MUST use the same collapsed tool row as the tool steps of any chat, opening in flow
 - **FR:tori.autosweep** (P1): When status lists `start-auto`, her chat MUST show its text with one Start Auto-sweep button that calls `POST /api/tori/start-auto`.
 - **FR:tori.cap** (P1): When status carries `capped`, her chat MUST say once in one plain sentence that she paused for the hour or the day.
+- **FR:tori.context** (P1): When the chat of Tori opens while a PR is open in the pane or the chat of a PR agent is active, it MUST show a context chip above the composer that reads `Helping with {alias} {n}` with a remove button, and the host MUST attach a read-only summary of the tail of that agent chat to her turns while the chip shows
+  - **FR:tori.context.summary** (P1): Host MUST build the summary from the last 20 messages of the transcript as text, never the raw file, cut at a size cap, with the PR and the agent session id
+  - **FR:tori.context.remove** (P1): The remove button MUST detach the context at once, and Tori MUST NOT read the agent chat after it
+  - **FR:tori.context.prompts** (P1): With the chip showing, the chat MUST offer the prompts `Why is this stuck?`, `Fix it`, and `What did the agent just do?`, and one click MUST send the prompt
+  - **FR:tori.context.slash** (P1): A PR agent chat MUST list `/tori` first among the commands of Reactor, and it MUST open the chat of Tori with that PR as the context, and the agent session MUST get no message
+  - **FR:tori.context.readonly** (P1): Tori MUST NOT send a message into the session of a PR agent from this path; she answers the owner, and any action goes through her help and fix flow
 - **FR:tori.look** (P2): Tori MUST show the Reactor logo as its avatar
 - **FR:tori.intro** (P1): A fresh Tori chat MUST show her greeting as centered placeholder content, not as a message: her icon, the heading `Hi, I'm Tori 👋`, one muted line that she helps the owner be more productive with Catalyst and Reactor, and the suggestion chips, with no bubble and no name or time line; the greeting MUST go when the first message exists; Tori alone MAY use an emoji
 - **FR:tori.persona** (P1): Tori MUST follow a versioned persona file: concise, fun, and professional; straight to the point; one sentence when one is enough; a little fun now and then, never in every message; no guessing; never an answer from cached or stale state without saying so; managing the agent sessions is her primary job
@@ -224,14 +230,14 @@ Project Maintainer needs one agent that knows Reactor and every PR, apart from t
   - **FR:tori.web.limit** (P1): The tool MUST cut the text at 20 000 characters and allow at most 12 reads in a minute, and MUST say so in its answer.
   - **FR:tori.web.history** (P1): Each read, allowed or refused, MUST write one History entry with the address, the agent, and the PR.
 - **FR:tori.name** (P2): The sessions of Tori MUST carry the title `Catalyst-Reactor-Tori`.
+- **FR:tori.context.api** (P1): The owner MUST be able to attach a PR to the chat of Tori with `POST /api/chat` `{reactor:true, context:{repo, number, chatId?}}` or `POST /api/chat/:id/context` `{context}`, and detach it with `{context:null}`. The view of Tori MUST carry `context:{repo, number, sessionId?}` while it is attached, and a new attach MUST replace the earlier one.
+  - **FR:tori.context.block** (P1): While a PR is attached, each turn of Tori MUST get a read-only block with the PR key, the id of the agent session, and the summary of `FR:tori.context.summary`: each tool step reduced to one line with the count, secrets removed, at most 6000 characters. A tool call that names the attached session to message it MUST be refused.
 - **FR:tori.kb** (P3): Tori SHOULD later use a knowledge base of Catalyst and Reactor issues, to answer from known issues and to avoid a duplicate
 
 ### FR:presence: Show whether the agent is there
 
 Project Maintainer needs to see, as in Slack or Teams, whether an agent is working, available, or offline.
 
-- **FR:tori.context.api** (P1): The owner MUST be able to attach a PR to the chat of Tori with `POST /api/chat` `{reactor:true, context:{repo, number, chatId?}}` or `POST /api/chat/:id/context` `{context}`, and detach it with `{context:null}`. The view of Tori MUST carry `context:{repo, number, sessionId?}` while it is attached, and a new attach MUST replace the earlier one.
-  - **FR:tori.context.block** (P1): While a PR is attached, each turn of Tori MUST get a read-only block with the PR key, the id of the agent session, and the summary of `FR:tori.context.summary`: each tool step reduced to one line with the count, secrets removed, at most 6000 characters. A tool call that names the attached session to message it MUST be refused.
 - **FR:presence.states** (P1): Host MUST give a PR agent one of three states: working while a run or a turn goes, available whenever the chat can start or resume a session, which includes a PR or Tori with no session yet, and offline only when the agent cannot run, such as a run in the cloud or a failed sign-in
   - **FR:presence.states.http** (P2): Host MUST answer the state of a PR agent without opening the chat
 - **FR:presence.show** (P1): Page MUST show the state as a dot and a label in the chat header, and MUST offer the same dot and label with a Talk to the agent button for a card
