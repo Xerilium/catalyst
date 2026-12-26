@@ -136,6 +136,8 @@ export interface ChatDeps {
   /** The PR context as text, for a new session; undefined when none. */
   context?: (key: string) => Promise<string | undefined>;
   env?: () => NodeJS.ProcessEnv;
+  /** True while the terse output setting is on; the block joins the system prompt. @req FR:reactor/sweep-driver/run.terse */
+  terse?: () => boolean;
   /** The model and effort of the user's Claude settings. */
   defaults?: () => { model?: string; effort?: string };
   /** How often the transcript of an idle session is read again, in ms; 0 turns it off. @req FR:reactor/chat/tail.session */

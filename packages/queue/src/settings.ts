@@ -25,7 +25,7 @@ export const SETTING_KEYS = [
   // The model of the lean passes that write a review brief or resolve a blocker. @req FR:reactor/sweep-driver/brief.model
   'queue.briefModel',
   // The sweep driver.
-  'queue.agent.maxWorkers', 'queue.agent.auto', 'queue.agent.autoMin', 'queue.agent.maxSessions', 'queue.agent.maxServers', 'queue.agent.pushRebase', 'queue.autoResolve', 'queue.agent.worktreeDays', 'queue.agent.cpu', 'queue.agent.mem',
+  'queue.agent.maxWorkers', 'queue.agent.auto', 'queue.agent.autoMin', 'queue.agent.maxSessions', 'queue.agent.maxServers', 'queue.agent.pushRebase', 'queue.autoResolve', 'queue.agent.terse', 'queue.agent.worktreeDays', 'queue.agent.cpu', 'queue.agent.mem',
   'queue.agent.timeoutMin', 'queue.agent.maxRetries', 'queue.agent.serverPattern', 'queue.agent.allow', 'queue.agent.deny', 'queue.agent.chief', 'queue.agent.input',
   'queue.driver.nearPercent',
   // Tori's switch and caps. @req FR:reactor/tori/run.fix
@@ -50,7 +50,7 @@ export type SettingKey = (typeof SETTING_KEYS)[number];
  * @req FR:reactor/sweep-driver/config.history
  */
 const SETTING_NAMES: Record<string, string> = {
-  'queue.agent.auto': 'Auto-sweep', 'queue.agent.autoMin': 'Auto-sweep interval', 'queue.agent.maxSessions': 'Max sessions', 'queue.agent.maxServers': 'Max servers', 'queue.autoResolve': 'Resolve answered threads', 'queue.agent.worktreeDays': 'Worktree cleanup age', 'queue.agent.pushRebase': 'Push rebased branches',
+  'queue.agent.auto': 'Auto-sweep', 'queue.agent.autoMin': 'Auto-sweep interval', 'queue.agent.maxSessions': 'Max sessions', 'queue.agent.maxServers': 'Max servers', 'queue.autoResolve': 'Resolve answered threads', 'queue.agent.terse': 'Short agent output', 'queue.agent.worktreeDays': 'Worktree cleanup age', 'queue.agent.pushRebase': 'Push rebased branches',
   'queue.agent.cpu': 'CPU limit', 'queue.agent.mem': 'Memory limit', 'queue.agent.timeoutMin': 'Run time limit', 'queue.agent.maxRetries': 'Max retries',
   'queue.agent.cloudDir': 'Cloud folder', 'queue.agent.worktreeGB': 'Worktree size limit', 'queue.agent.cloudMax': 'Max cloud sessions', 'queue.agent.cloudTimeoutMin': 'Cloud run time limit', 'queue.agent.localTimeoutMin': 'Local run time limit', 'queue.agent.quickSlots': 'Status updates at once', 'queue.agent.quickSlotsAuto': 'Status updates at once, automatic', 'queue.agent.runIn': 'Where runs go',
   'queue.briefModel': 'Brief model', 'queue.agent.model': 'Model', 'queue.agent.effort': 'Effort', 'queue.driver.nearPercent': 'Near-limit percent', 'queue.names': 'Repo names', 'queue.checkouts': 'Checkouts',

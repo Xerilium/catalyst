@@ -287,6 +287,11 @@ function Options({ host, driver, values, save, testing, onTest }: { host: QueueH
         <span className="rx-grow"><Labeled info={S.sAutoResolveInfo}>{S.sAutoResolve}</Labeled></span>
         <Switch checked={!/^(false|off|no|0)$/i.test((values['queue.autoResolve'] ?? '').trim())} aria-label={S.sAutoResolve} onChange={(_, d) => void save({ 'queue.autoResolve': String(d.checked) }, S.sToastAuto)} />
       </div>
+      {/* Short agent output, on unless turned off. @req FR:reactor/sweep-driver/run.terse */}
+      <div className="rx-srow">
+        <span className="rx-grow"><Labeled info={S.sTerseInfo}>{S.sTerse}</Labeled></span>
+        <Switch checked={!/^(false|off|no|0)$/i.test((values['queue.agent.terse'] ?? '').trim())} aria-label={S.sTerse} onChange={(_, d) => void save({ 'queue.agent.terse': String(d.checked) }, S.sToastAuto)} />
+      </div>
       {/* One pass of cleanup on a click. @req FR:reactor/sweep-driver/settings.card.cleanup */}
       {host.cleanWorktrees && <div className="rx-srow">
         <span className="rx-grow"><Labeled info={S.sCleanInfo}>{S.sCleanLabel}</Labeled>{cleaned && <span className="rx-m" role="status"> {cleaned}</span>}</span>

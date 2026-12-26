@@ -47,7 +47,7 @@ export function labelNames(kind: FlagKind | 'autopilot', cfg: LabelConfig): stri
 export const repoClassOf = (info: RepoInfo): RepoClass => (info.catalyst ? 'catalyst' : 'other');
 
 /** The commands of a Catalyst repo. They are fixed: no setting changes them. @req FR:reactor/actions/dispatch.command.catalyst.fixed */
-const CATALYST: Record<'review' | 'sweep', string> = { review: '/catalyst:pr-review {pr}', sweep: '/catalyst:pr-sweep {pr}' };
+const CATALYST: Record<'review' | 'sweep', string> = { review: '/catalyst:pr-review {pr} autonomous', sweep: '/catalyst:pr-sweep {pr} autonomous' };
 
 /**
  * The command to run for a PR. A Catalyst repo has a fixed command; any other repo takes the owner's commands for that repo, else the bundled guidance.

@@ -47,9 +47,9 @@ AI session needs to end its report with a question in a fixed machine format so 
 
 Project Maintainer needs every Reactor-run session to ask in the format so that a question never lands as free text.
 
-- **FR:prompt.all** (P1): The prompt of every review, update, resolve, assist, and comment run, on this Mac and in the cloud, MUST tell the agent to ask the owner only through the `REACTOR-QUESTION:` line and block, and never to wait for an answer in the session
+- ~~**FR:prompt.all**~~: [deprecated: FR:sweep-driver/run.prompt.minimal] (P1): The prompt of every review, update, resolve, assist, and comment run, on this Mac and in the cloud, MUST tell the agent to ask the owner only through the `REACTOR-QUESTION:` line and block, and never to wait for an answer in the session
   > - @req FR:reactor/sweep-driver/context.prompt
-- **FR:prompt.rules** (P1): The prompt MUST state the limits of `FR:format.input`, say that one question set per run is the maximum, and say to ask only when no safe default exists
+- ~~**FR:prompt.rules**~~: [deprecated: FR:sweep-driver/run.prompt.minimal] (P1): The prompt MUST state the limits of `FR:format.input`, say that one question set per run is the maximum, and say to ask only when no safe default exists
   - **FR:prompt.rules.label** (P1): The prompt MUST ask for a label of at most 8 words with no `A)` or `1.` prefix, a description that does not repeat the label, a consequence for every option, and the reason of the recommendation in its description, and MUST forbid a question in plain prose
   - **FR:prompt.rules.recommend** (P1): The prompt MUST ask the agent to mark its recommended option, and to say the consequence of each option in one sentence
   - **FR:prompt.rules.ask** (P2): The prompt MUST tell the agent to end the run after the question with its work saved, and to treat the answer as a new instruction when the run resumes

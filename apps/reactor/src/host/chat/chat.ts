@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { REACTOR_TRAILER } from '../trailer';
+import { TERSE_PROMPT } from '@xerilium/catalyst-queue/terse';
 import { runEnv } from '../driver/safety';
 import { plainError } from './errors';
 import { fileIssue, anonymize } from './issue';
@@ -177,6 +178,7 @@ export function createChat(d: ChatDeps): ChatApi {
     // A PR with no session loads through the Catalyst action of a sweep run, with the same context. @req FR:reactor/chat/open.session.fresh
     if (fresh && c.kind === 'pr') lines.push(`Before you answer, load this PR the way a Reactor sweep run does: use the Skill tool to run the Catalyst action catalyst:pr-update for ${c.key} (catalyst:pr-review when the PR is by another author), read-only. Do not push or comment until the owner asks.`);
     if (fresh && c.seed) lines.push('The context of this PR:', c.seed);
+    if (d.terse?.() !== false) lines.push(TERSE_PROMPT);
     return lines.join('\n');
   };
 

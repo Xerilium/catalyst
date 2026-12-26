@@ -15,7 +15,7 @@ const say = (text: string, session = 's-new'): SdkMessage[] => [
 ];
 async function* yieldAll(list: SdkMessage[]): AsyncGenerator<SdkMessage> { for (const m of list) yield m; }
 
-function rig(o: { script?: Script; transcript?: Record<string, SdkMessage[]>; last?: { sessionId?: string; cwd?: string; runId?: string; cloudOnly?: boolean }; reactorLast?: { sessionId?: string; cwd?: string; runId?: string }; busy?: { runId: string; action: string }; changedOk?: boolean; exists?: boolean; issues?: import('../src/host/chat/issue').IssueDeps; tailMs?: number; keys?: string[]; agents?: import('../src/host/chat/types').AgentPort } = {}) {
+function rig(o: { terse?: boolean; script?: Script; transcript?: Record<string, SdkMessage[]>; last?: { sessionId?: string; cwd?: string; runId?: string; cloudOnly?: boolean }; reactorLast?: { sessionId?: string; cwd?: string; runId?: string }; busy?: { runId: string; action: string }; changedOk?: boolean; exists?: boolean; issues?: import('../src/host/chat/issue').IssueDeps; tailMs?: number; keys?: string[]; agents?: import('../src/host/chat/types').AgentPort } = {}) {
   const calls: { prompt: string | AsyncIterable<unknown>; o: SdkOptions }[] = [];
   const sdk: AgentSdk = {
     query(prompt, opts) {
@@ -48,6 +48,7 @@ function rig(o: { script?: Script; transcript?: Record<string, SdkMessage[]>; la
   const chat = createChat({
     sdk, driver,
     folder: { exists: (dir: string) => (dir === '/checkouts/other' ? true : o.exists ?? true), make: async (k, n) => { made.push(`${k}:${n ?? ''}`); return '/work/new'; }, root: () => '/work' },
+    ...(o.terse === false ? { terse: () => false } : {}),
     context: async () => 'Context: the PR fixes login.',
     repos: () => ['acme/app', 'acme/other', 'acme/nofolder'],
     repoFolder: (r) => (r === 'acme/other' ? '/checkouts/other' : undefined),
@@ -95,6 +96,17 @@ describe('open a chat', () => {
     const view = r.chat.view(v.chatId)!;
     expect(view.messages.length).toBeGreaterThan(0);
     for (const m of view.messages) expect(m.at).toBeGreaterThan(0);
+  });
+  // @req FR:reactor/sweep-driver/run.terse
+  it('appends the terse output block to the system prompt of a chat, unless the setting is off', async () => {
+    const { TERSE_PROMPT } = await import('@xerilium/catalyst-queue/terse');
+    for (const on of [true, false]) {
+      const r = rig(on ? {} : { terse: false });
+      const v = await open(r);
+      await r.chat.send(v.chatId, { text: 'Hi' });
+      await settle(r, v.chatId);
+      expect(r.calls[0]!.o.appendSystemPrompt.includes(TERSE_PROMPT)).toBe(on);
+    }
   });
   // @req FR:reactor/chat/open.session
   it('starts a new session seeded from the PR context when the PR has none', async () => {

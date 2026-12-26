@@ -216,7 +216,7 @@ export interface UiExecutorDeps {
   /** The saved friendly names of repos, so a warning names the PR as the owner knows it. @req FR:reactor/sweep-driver/block.notice.names */
   names?: () => string | undefined;
   /** The model and the effort of a local run, by its action. @req FR:reactor/sweep-driver/settings.card.model */
-  agent?: (w: Work) => { model?: string; effort?: string };
+  agent?: (w: Work) => { model?: string; effort?: string; appendSystem?: string };
   /** True when Reactor may push a rebased branch: the repo allows a push to the PR's own branch. @req FR:reactor/sweep-driver/prep.push */
   canPush?: (w: Work) => boolean;
   /** Rebases a PR branch that pins an older Catalyst before any run. Off for a host with no `gh`. @req FR:reactor/sweep-driver/prep */

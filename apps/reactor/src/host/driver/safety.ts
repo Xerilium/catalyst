@@ -1,7 +1,6 @@
 /**
  * What a run may and may not do: the tool lists, the prompt, the clean environment, and the one guarded merge step.
  */
-import { REACTOR_TRAILER } from '../trailer';
 import { stepsTask } from './steps';
 import type { Work } from './executor';
 import { causeOf } from './errors';
@@ -71,45 +70,16 @@ export function runEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 }
 
 /**
- * What earlier runs of the PR learned, for the prompt of every run, a resumed one too.
- * @req FR:reactor/sweep-driver/context.prompt
- * @req FR:reactor/sweep-driver/context.resume.fallback
- */
-export function contextLines(w: Work): string[] {
-  const c = w.context;
-  if (!c) return [];
-  const list = (name: string, xs: string[]) => (xs.length ? [`${name}:`, ...xs.map((x) => `- ${x}`)] : []);
-  const body = [...list('Decisions', c.decisions), ...list('Open threads', c.threads), ...(c.lastReport.trim() ? ['Last report:', c.lastReport.trim()] : []), ...list('Suggested tasks', c.followups)];
-  return body.length ? ['', `What earlier runs of ${w.key} learned:`, ...body] : [];
-}
-
-/**
- * The prompt of a run. It names the work and forbids the steps only the owner takes.
- * @req FR:reactor/sweep-driver/switch.never.prompt
- * @req FR:reactor/sweep-driver/run.comment
- * @req FR:reactor/sweep-driver/run.trailer
+ * The prompt of a run: the command and the owner's comment, nothing else. Catalyst owns the rules of a run.
+ * A review run adds the one line that names the verdict word, since only Reactor reads it.
+ * @req FR:reactor/sweep-driver/run.prompt.minimal
  */
 import { verdictInstruction } from '../verdicts';
-import { FOLLOWUP_PROMPT } from '@xerilium/catalyst-queue/followups';
 export function buildPrompt(w: Work): string {
-  const task = taskOf(w);
   return [
-    task,
+    taskOf(w),
     ...(w.comment ? ['', `The owner left this comment on ${w.key}. Treat it as context for your work:`, w.comment] : []),
-    ...contextLines(w),
-    '',
-    `Work only on ${w.key}, in your own working folder.`,
-    'You MUST NOT merge the PR by hand, mark it Ready, or add or remove any label (Autopilot, Ready, and "Needs: Review" included). Do not push to main.',
-    // A resolve run leaves the push to Reactor, which checks the rebase first. @req FR:reactor/sweep-driver/prep.resolve.verify
-    ...(w.resolve || w.followup ? [] : ['You may push the PR branch with --force-with-lease after a rebase, and never with a plain --force.']),
-    // @req FR:reactor/sweep-driver/wip.prompt
-    'Reactor manages the WIP label. Do not add or remove it; skip any WIP step.',
-    `End each commit message you write with this trailer line: ${REACTOR_TRAILER}. When a Catalyst playbook adds a plain "Co-authored-by: Catalyst AI" line, put this line in its place, so the commit has one.`,
-    'Reactor takes every merge step itself. When you finish, stop and say what you did in a few lines.',
-    'End your report with the headings Decisions, Open threads, and Suggested tasks, each with a bullet list or "None". Reactor saves them to the PR context.',
-    // Separate work goes to Reactor as a line, never to a PR comment. @req FR:reactor/followups/report.line
-    ...(w.steps ? [] : [FOLLOWUP_PROMPT]),
-    ...(w.kind === 'review' ? [verdictInstruction()] : []),
+    ...(w.kind === 'review' && !w.steps ? ['', verdictInstruction()] : []),
   ].join('\n');
 }
 
@@ -143,26 +113,9 @@ export function resolveTask(files: string[], _push: boolean, answer?: string): s
   ].join('\n');
 }
 
-/**
- * How a run asks the owner: one line and one block at the end of its report, never a wait in the session.
- * Reactor's own run prompt carries it; no Catalyst resource changes.
- * @req FR:reactor/decisions/prompt.all
- * @req FR:reactor/decisions/prompt.rules
- */
-export const QUESTION_RULES = [
-  'Ask the owner only when no safe default exists, and never wait for an answer in this session. Save your work, then end your report with one line `REACTOR-QUESTION: <one-line summary>` and one fenced block that starts with ```json reactor-question.',
-  'The block holds {"version":1,"questions":[...]} with one to four questions at most, and one question set for the whole run. Each question has: id (unique), header (at most 24 characters), question (at most 300), context (Markdown, at most 6000), options (two to six), and optional multiSelect, allowOther, and links (https only).',
-  'Each option has: label (a short phrase of at most 8 words, with no A) or 1. prefix), description (one sentence that does not repeat the label), recommended (true for the one you recommend), and consequence (one sentence on what happens if the owner picks it). Give every option a consequence.',
-  'Never ask in plain prose: a question without the block reaches the owner as raw text, and Reactor cannot read it. Never put a fragment of the question outside the block. Put your reason for the recommended option in its description, not in the question.',
-  'The owner answers with one PR comment. Treat that answer as a new instruction when your run resumes.',
-].join('\n');
-
-/** The rule on a denied step: no request for a permission. @req FR:reactor/sweep-driver/run.prompt.noask */
-export const PERMISSION_RULES = 'Never ask the owner to grant a permission or to allow a command. When a step is denied, use an allowed way instead; if none exists, end your report once with the exact command that was denied, and nothing else about it.';
-
 export function taskOf(w: Work): string {
   const task = taskBody(w);
-  return w.steps ? `${task}\n${PERMISSION_RULES}` : `${task}\n${PERMISSION_RULES}\n${QUESTION_RULES}`;
+  return task;
 }
 
 function taskBody(w: Work): string {

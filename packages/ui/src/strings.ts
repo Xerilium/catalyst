@@ -1881,6 +1881,8 @@ export const EN = {
   sWorktreeDays: 'Cleanup age',
   sWorktreeDaysInfo: 'Reactor removes the working folder of a PR that had no run for this many days. 0 keeps every folder.',
   sWorktreeDaysKeep: 'Keep',
+  sTerse: 'Short agent output',
+  sTerseInfo: 'Agents write short, plain reports: results, decisions needed, and blockers only. Turn it off for full reports.',
   sAutoResolve: 'Resolve answered review threads',
   sAutoResolveInfo: 'When an agent replies to a review thread on your Autopilot PR and its commit is in the PR, Reactor resolves the thread. Turn it off to resolve threads yourself.',
   sWorktreeGBInfo: 'Reactor keeps the working folder of each PR until the PR closes. When the folders together pass this size, it removes the least recently used first.',

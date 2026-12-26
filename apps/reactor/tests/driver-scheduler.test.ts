@@ -429,11 +429,10 @@ describe('an Autopilot PR the owner side must fix', () => {
     r.s.observe!();
     r.advance(COOLDOWN_MS + 1000);
     r.setBoard(rows(), new Date(r.now()).toISOString());
-    // One targeted pass follows, with the exact blocker and the rule to decide by itself. @req FR:reactor/sweep-driver/auto.resolve.pass
+    // One more pass follows, as the plain command: no custom task, no lean model, no diff check. @req FR:reactor/sweep-driver/run.prompt.minimal
     expect(await r.s.tick()).toEqual(['o/r#1']);
-    expect(r.s.pending().find((w) => w.key === 'o/r#1')!.task).toMatch(/Failing check: x[\s\S]*Decide and fix each one yourself/);
-    // The pass runs on the lean model. @req FR:reactor/sweep-driver/brief.model
-    expect(r.s.pending().find((w) => w.key === 'o/r#1')!.lean).toBe(true);
+    expect(r.s.pending().find((w) => w.key === 'o/r#1')!.task).toBeUndefined();
+    expect(r.s.pending().find((w) => w.key === 'o/r#1')!.lean).toBeUndefined();
     r.run('o/r#1');
     r.s.handled!('o/r#1');
     r.advance(60_000);

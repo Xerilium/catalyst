@@ -48,6 +48,7 @@ import { createCloudStore } from './executor-cloud-store';
 import { createContextStore } from './context';
 import { createStatusPlanner } from './status';
 import { commandFor, GitHubWriter, repoClassOf } from '@xerilium/catalyst-queue/write';
+import { TERSE_PROMPT, terseOn } from '@xerilium/catalyst-queue/terse';
 import { tokenSource } from '../token';
 import { createPreflight, type Preflight } from './preflight';
 import { createSignIn } from './signin';
@@ -190,7 +191,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
       procStart: (pid) => processStart(pid),
       // The model and the effort follow the saved settings at each start. @req FR:reactor/sweep-driver/settings.card.model
       // The third resolve session of a PR runs at the highest effort. @req FR:reactor/sweep-driver/prep.resolve.limit
-      agent: (w) => (w.lean ? { model: briefModel(values()), effort: 'low' } : { ...agentChoice(values(), agentKindOf(w)), ...(doctor.runtime().effort ? { effort: doctor.runtime().effort } : {}), ...(w.resolve && (w.level ?? 1) >= 3 ? { effort: 'max' } : {}) }),
+      agent: (w) => ({ ...(terseOn(values()) ? { appendSystem: TERSE_PROMPT } : {}), ...(w.lean ? { model: briefModel(values()), effort: 'low' } : { ...agentChoice(values(), agentKindOf(w)), ...(doctor.runtime().effort ? { effort: doctor.runtime().effort } : {}), ...(w.resolve && (w.level ?? 1) >= 3 ? { effort: 'max' } : {}) }) }),
       names: () => values()['queue.names'],
       // A status update runs `npx catalyst pr` with no agent. @req FR:reactor/sweep-driver/status.run
       exec: (cmd, args, o) => execTool(cmd, args, { cwd: o.cwd, env: o.env, maxBuffer: 8 * 1024 * 1024, timeout: 10 * 60_000 }).then((r) => ({ code: r.code, out: `${r.out}${r.err}` })),
@@ -381,6 +382,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
   // The in-app chat resumes the session of a PR with the Agent SDK, from the working folder of its last run; a removed worktree is made again at the same path. @req FR:reactor/chat/open.folder
   const gitOut = (cwd: string, args: string[]) => execTool('git', ['-C', cwd, ...args], { env: process.env, timeout: 20_000 }).then((r) => (r.code === 0 ? r.out.trim() : ''));
   const chat = createChat({
+    terse: () => terseOn(values()),
     sdk: mock ? mockSdk() : realSdk(),
     // The mock shell gives every PR a session with a history, so its chat opens as a real one would. PR 1 is a cloud run (Offline) and PR 2 has no session (empty history), and PR 3 has 640 messages (paging), to see those states.
     get driver() { return mock ? { ...driver.chat, lastSession: (k: string) => { const s = driver.chat.lastSession(k); if (/#1$/.test(k)) return { cloudOnly: true }; if (/#2$/.test(k)) return {}; if (/#3$/.test(k)) { mkdirSync(reactorPath('mock'), { recursive: true }); return { sessionId: MOCK_LONG_SESSION, cwd: reactorPath('mock') }; } mkdirSync(reactorPath('mock'), { recursive: true }); return { ...s, sessionId: MOCK_PR_SESSION, cwd: reactorPath('mock') }; } } as typeof driver.chat : driver.chat; },

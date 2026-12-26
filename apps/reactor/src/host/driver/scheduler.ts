@@ -1,5 +1,4 @@
 import { readJsonFile } from '../atomic';
-import { targetedTask } from '@xerilium/catalyst-queue/valid';
 /**
  * Auto-sweep: the background sweeps, a full accounting that uses no AI until a programmatic check shows an action is required.
  * The board read is the cheap check of each repo. A PR that changed gets `catalyst pr {n}` first, and only a PR that the board still shows as needing an action after that check gets an AI session.
@@ -235,9 +234,8 @@ export function createScheduler(d: SchedulerDeps): Scheduler {
           // The board must read again after the check, so its group shows what the check set. @req FR:reactor/sweep-driver/auto.sweep
           if (p.repoClass === 'catalyst' && done !== undefined && boardAt <= done) { skipped.push({ key, reason: 'waits for a board read after its check' }); continue; }
           if (p.repoClass === 'catalyst' && done !== undefined) { checkedFp.set(lc(key), { fp: activityOf(r) ?? '', at: done }); trim(checkedFp, MAX_HANDLED); }
-          // Step 3: the board still shows an action. @req FR:reactor/sweep-driver/auto.sweep
-          const aim = handled.get(lc(key))?.noop && !handled.get(lc(key))?.targeted && ownerBlocked(r) && !labelOnly(r) && !mergeReady(r) ? targetedTask(r, key) : undefined;
-          items.set(lc(key), { id: autoId(key), key, kind: w.kind, repoClass: p.repoClass, ...(p.command ? { command: p.command } : {}), ...(aim ? { task: aim, lean: true } : {}), at });
+          // Step 3: the board still shows an action; the run is the plain command, never a diff check. @req FR:reactor/sweep-driver/run.prompt.minimal
+          items.set(lc(key), { id: autoId(key), key, kind: w.kind, repoClass: p.repoClass, ...(p.command ? { command: p.command } : {}), at });
           d.log('driver.auto', { key, kind: w.kind, group: w.group });
           out.push(key); progress.changed = out.length;
         } catch (e) {

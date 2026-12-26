@@ -67,31 +67,18 @@ describe('safety lists', () => {
 describe('prompt and env', () => {
   // @req FR:reactor/sweep-driver/switch.never.prompt
   // @req FR:reactor/sweep-driver/run.comment
-  it('forbids the steps, names the PR, and carries a comment as context', () => {
+  // @req FR:reactor/sweep-driver/run.prompt.minimal
+  it('is the command alone: no rules, no report format, no trailer, no context of earlier runs', () => {
+    const w = { id: 'w', key: 'o/r#5', kind: 'sweep' as const, repoClass: 'catalyst' as const, command: '/catalyst:pr-sweep 5 autonomous', at: 'x', context: { decisions: ['d'], threads: [], followups: [], lastReport: 'Nothing changed.' } };
+    expect(buildPrompt(w as never)).toBe('/catalyst:pr-sweep 5 autonomous');
+  });
+  it('adds the owner comment, and for a review the one verdict line', () => {
     const p = buildPrompt({ id: 'w', key: 'o/r#5', kind: 'assist', repoClass: 'other', at: 'x', comment: 'Please fix the typo.' });
-    for (const s of ['merge', 'ready', 'label']) expect(p.toLowerCase()).toContain(s);
-    expect(p).toContain('o/r#5');
+    expect(p).toContain('Move PR o/r#5 forward');
     expect(p).toContain('Please fix the typo.');
-    expect(buildPrompt({ id: 'w', key: 'o/r#5', kind: 'review', repoClass: 'catalyst', command: '/catalyst:pr-review 5', at: 'x' })).toContain('/catalyst:pr-review 5');
-  });
-  // @req FR:reactor/sweep-driver/switch.never.prompt
-  it('lets a run push its PR branch with a lease, except a resolve run, which leaves the push to Reactor', () => {
-    expect(buildPrompt({ id: 'w', key: 'o/r#5', kind: 'assist', repoClass: 'other', at: 'x' })).toContain('--force-with-lease');
-    expect(buildPrompt({ id: 'w', key: 'o/r#5', kind: 'assist', repoClass: 'other', at: 'x', resolve: ['a.ts'] })).not.toContain('--force-with-lease');
-  });
-  // @req FR:reactor/sweep-driver/wip.prompt
-  it('tells every kind of run that Reactor manages the WIP label', () => {
-    for (const kind of ['review', 'assist', 'comment', 'sweep'] as const) {
-      expect(buildPrompt({ id: 'w', key: 'o/r#5', kind, repoClass: 'other', at: 'x' }), kind).toContain('Reactor manages the WIP label. Do not add or remove it; skip any WIP step.');
-    }
-    expect(buildPrompt({ id: 'w', key: 'o/r#5', kind: 'assist', repoClass: 'other', at: 'x', resolve: ['a.ts'] })).toContain('Reactor manages the WIP label.');
-  });
-  // @req FR:reactor/sweep-driver/run.trailer
-  it('tells each run, on this Mac and in the cloud, to end its commits with the one Reactor trailer', () => {
-    const p = buildPrompt({ id: 'w', key: 'o/r#5', kind: 'assist', repoClass: 'other', at: 'x' });
-    expect(REACTOR_TRAILER).toBe('Co-authored-by: Catalyst Reactor <catalyst-noreply@xerilium.com>');
-    expect(p.split(REACTOR_TRAILER)).toHaveLength(2);
-    expect(p).toContain('Co-authored-by: Catalyst AI');
+    const r = buildPrompt({ id: 'w', key: 'o/r#5', kind: 'review', repoClass: 'catalyst', command: '/catalyst:pr-review 5 autonomous', at: 'x' });
+    expect(r.split('\n').filter(Boolean)).toHaveLength(2);
+    expect(r).toContain('REACTOR-VERDICT');
   });
   // @req FR:reactor/app/host.trailer
   it('ends a commit message with the Reactor trailer once, in place of any Catalyst trailer', () => {
@@ -233,5 +220,23 @@ describe('merge with the board label', () => {
     expect(reads).toEqual([]);
     expect(ran).toEqual([]);
     expect(log).toEqual(['merge.skipped']);
+  });
+});
+
+// @req FR:reactor/sweep-driver/run.terse
+describe('the terse output block', () => {
+  it('is short, and the setting is on unless turned off', async () => {
+    const { TERSE_PROMPT, terseOn } = await import('@xerilium/catalyst-queue/terse');
+    expect(TERSE_PROMPT.split(/\s+/).length).toBeLessThan(110);
+    expect(TERSE_PROMPT).toContain('Never write #123');
+    expect(terseOn({})).toBe(true);
+    expect(terseOn({ 'queue.agent.terse': 'false' })).toBe(false);
+  });
+  it('goes to the CLI as the appended system prompt, never into the message of the run', async () => {
+    const { cliRunner } = await import('../src/host/driver/runner');
+    const calls: string[][] = [];
+    const r = cliRunner({ spawn: ((_c: string, a: string[]) => { calls.push(a); throw new Error('stop'); }) as never, files: { open: () => 3, close: () => undefined } as never } as never);
+    await r.launch({ prompt: '/catalyst:pr-sweep 5 autonomous', cwd: '/w', allow: [], deny: [], env: {}, work: {} as never, appendSystem: 'TERSE' } as never).catch(() => undefined);
+    expect(calls[0]).toEqual(expect.arrayContaining(['--append-system-prompt', 'TERSE']));
   });
 });

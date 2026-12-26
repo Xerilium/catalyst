@@ -273,7 +273,7 @@ describe('act', () => {
     const { a, dispatcher, writer } = make({ settings: () => ({ 'queue.repo-commands': JSON.stringify({ 'o/r': { review: '/mine {pr}' }, 'o/y': { update: '/up {pr}' } }) }) });
     const r = await a.act('o/r#7', { kind: 'review' });
     expect(r.message).toBe('Queued a review of o/r #7.');
-    expect(r.request).toMatchObject({ kind: 'review', repoClass: 'catalyst', command: '/catalyst:pr-review 7', status: 'queued' });
+    expect(r.request).toMatchObject({ kind: 'review', repoClass: 'catalyst', command: '/catalyst:pr-review 7 autonomous', status: 'queued' });
     await a.act('o/r#8', { kind: 'sweep' });
     (writer.repoInfo as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ catalyst: false, labels: {} });
     await a.act('o/x#9', { kind: 'sweep' });

@@ -32,27 +32,6 @@ const PHRASE: Partial<Record<GroupId, string>> = {
 // A bare verdict word is never the phrase. @req FR:reactor/decisions/quality.card
 export const doNextOf = (r: QueueRow): string => [r.detail?.verdict?.split(/[.\n]/)[0]?.trim()].find((x) => x && !isBare(x)) || PHRASE[r.group as GroupId] || 'Open it and decide';
 
-/**
- * The task of the one targeted pass on a PR that a run left as it was: the exact blockers, and the rule to decide and fix by itself.
- * @req FR:reactor/sweep-driver/auto.resolve.pass
- */
-export function targetedTask(r: QueueRow, label: string): string {
-  const b = r.detail?.blockers;
-  const lines: string[] = [];
-  if (b?.threads?.count) lines.push(`${b.threads.count} open thread${b.threads.count > 1 ? 's' : ''}${b.threads.url ? ` (${b.threads.url})` : ''}${b.threads.snippet ? `; the last says: "${cleanText(b.threads.snippet)}"` : ''}`);
-  for (const c of b?.checks ?? []) if (c.state === 'fail') lines.push(`Failing check: ${c.name}${c.url ? ` (${c.url})` : ''}`);
-  if (b?.conflict) lines.push('Merge conflict with the base branch');
-  if (b?.changes?.length) lines.push(`Changes requested by ${b.changes.join(', ')}`);
-  return [
-    `Work on ${label} with one goal: clear what blocks it. The last run changed nothing.`,
-    'Blockers:', ...lines.map((l) => `- ${l}`),
-    'Decide and fix each one yourself: edit the description or the diff, reply, resolve the threads, and ask for a new review. Use the specs and standards of the repo to choose.',
-    'Ask the owner only when two valid directions exist and the repo cannot settle which. Then end with REACTOR-QUESTION and put the evidence in the question.',
-    'If a thread or a check waits on another PR to land, end the report with one line `REACTOR-BLOCKED-BY: owner/repo#N` for each such PR.',
-    'Keep the report under 120 words.',
-  ].join('\n');
-}
-
 /** The labels of a PR with their colors; the labels the board reads itself are left out. */
 export function labelsOf(names: string[], colors: Record<string, string> = {}): { name: string; color?: string }[] {
   return names.filter((n) => !/^(needs|status):/i.test(n)).map((name) => ({ name, ...(colors[name] ? { color: colors[name] } : {}) }));

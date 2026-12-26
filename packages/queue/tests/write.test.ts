@@ -54,8 +54,8 @@ describe('repo class and commands', () => {
   // @req FR:reactor/actions/dispatch.command.catalyst.fixed
   it('keeps the commands of a Catalyst repo fixed', () => {
     const v = { [REPO_COMMANDS_KEY]: JSON.stringify({ 'o/r': { review: '/mine', sweep: '/mine' } }) };
-    expect(commandFor('review', 'catalyst', 'o/r', 5, v)).toBe('/catalyst:pr-review 5');
-    expect(commandFor('sweep', 'catalyst', 'o/r', 5, v)).toBe('/catalyst:pr-sweep 5');
+    expect(commandFor('review', 'catalyst', 'o/r', 5, v)).toBe('/catalyst:pr-review 5 autonomous');
+    expect(commandFor('sweep', 'catalyst', 'o/r', 5, v)).toBe('/catalyst:pr-sweep 5 autonomous');
   });
   // @req FR:reactor/actions/dispatch.command.repo
   it('takes the commands of the repo, with the PR and repo filled in', () => {

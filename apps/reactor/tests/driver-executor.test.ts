@@ -87,12 +87,11 @@ describe('ui executor', () => {
   // @req FR:reactor/sweep-driver/switch.never.tools
   // @req FR:reactor/sweep-driver/switch.never.prompt
   // @req NFR:reactor/sweep-driver/safe
-  it('gives a run the deny list, a prompt that forbids the steps, and no token', async () => {
+  it('gives a run the deny list and no token', async () => {
     const c = fakeRunner('cli', { result: { ok: true } });
     await exec([c.r]).run(work(), ctx().c);
     const s = c.specs[0]!;
     expect(s.deny).toContain('Bash(gh pr merge:*)');
-    expect(s.prompt).toMatch(/MUST NOT merge/);
     expect(s.env.GH_TOKEN).toBeUndefined();
     expect(s.env.PATH).toBe('/bin');
   });
@@ -645,13 +644,12 @@ describe('context and status in the ui executor', () => {
    * @req FR:reactor/sweep-driver/context.resume
    * @req FR:reactor/sweep-driver/context.write
    */
-  it('puts the context in the prompt, resumes the session, and answers the report and the session id', async () => {
+  it('keeps the context out of the prompt, resumes the session, and answers the report and the session id', async () => {
     const c = fakeRunner('cli', { result: { ok: true, report: 'Did it', sessionId: 'sess-7654321' } });
     const out = await exec([c.r]).run(work({ context: { decisions: ['Keep X'], threads: [], lastReport: 'Earlier', followups: ['Do Y'] }, resume: 'sess-1234567' }), ctx().c);
     expect(out).toEqual({ status: 'done', report: 'Did it', sessionId: 'sess-7654321' });
     expect(c.specs[0]!.resume).toBe('sess-1234567');
-    expect(c.specs[0]!.prompt).toMatch(/learned:[\s\S]*Keep X[\s\S]*Earlier[\s\S]*Do Y/);
-    expect(c.specs[0]!.prompt).toMatch(/Decisions, Open threads, and Suggested tasks/);
+    expect(c.specs[0]!.prompt).not.toMatch(/Keep X|Earlier|Do Y/);
   });
   // @req FR:reactor/sweep-driver/context.resume.fallback
   // @req FR:reactor/sweep-driver/context.resume.lost
@@ -934,11 +932,10 @@ describe('the tools of a run in its own folder', () => {
     }
   });
   // @req FR:reactor/sweep-driver/run.prompt.noask
-  it('tells every run never to ask for a permission, and to use another way or end with the exact denied command once', async () => {
+  it('adds no rule about permissions to the prompt: Catalyst owns it', async () => {
     const c = fakeRunner('cli', { result: { ok: true } });
     await exec([c.r]).run(work({ kind: 'sweep' }), ctx().c);
-    expect(c.specs[0]!.prompt).toMatch(/Never ask the owner to grant a permission/);
-    expect(c.specs[0]!.prompt).toMatch(/exact command that was denied/);
+    expect(c.specs[0]!.prompt).not.toMatch(/permission/);
   });
   // @req FR:reactor/sweep-driver/run.refused.complaint
   it('treats a report that complains of a blocked permission as a fault of Reactor, never a question of the owner', async () => {

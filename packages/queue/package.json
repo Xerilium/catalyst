@@ -50,6 +50,7 @@
     "./valid": "./src/valid.ts",
     "./blocked": "./src/blocked.ts",
     "./card": "./src/card.ts",
+    "./terse": "./src/terse.ts",
     "./need": "./src/need.ts",
     "./resolve": "./src/resolve.ts",
     "./marker": "./src/marker.ts"

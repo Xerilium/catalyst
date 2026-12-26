@@ -124,15 +124,14 @@ describe('suggested tasks through the driver', () => {
 
 describe('the prompts and the folder', () => {
   /** @req FR:reactor/followups/report.line */
-  it('asks each run for REACTOR-FOLLOWUP lines', () => {
-    for (const kind of ['review', 'assist', 'comment', 'sweep'] as const) expect(buildPrompt({ id: 'x', key: 'o/r#1', kind, repoClass: 'other', at: '' })).toContain('REACTOR-FOLLOWUP:');
-    expect(buildPrompt({ id: 'x', key: 'o/r#1', kind: 'assist', repoClass: 'other', at: '', resolve: ['a.ts'] })).toContain('REACTOR-FOLLOWUP:');
+  // @req FR:reactor/sweep-driver/run.prompt.minimal
+  it('adds no REACTOR-FOLLOWUP request to a run: the reader stays, the rules belong to Catalyst', () => {
+    for (const kind of ['review', 'assist', 'comment', 'sweep'] as const) expect(buildPrompt({ id: 'x', key: 'o/r#1', kind, repoClass: 'other', at: '' })).not.toContain('REACTOR-FOLLOWUP');
   });
   /** @req FR:reactor/followups/start.session.guard */
-  it('puts the no-merge, no-Ready, and no-label rules in the prompt of a suggested task session', () => {
+  it('sends a suggested task session its task alone: the hook guard holds the rules', () => {
     const p = buildPrompt({ id: 'followup:abc', key: 'acme/web', kind: 'assist', repoClass: 'other', at: '', task: '/catalyst:fix x', followup: 'abc' });
-    expect(p).toMatch(/MUST NOT merge the PR by hand, mark it Ready, or add or remove any label/);
-    expect(p).not.toMatch(/force-with-lease/);
+    expect(p).toBe('/catalyst:fix x');
   });
   it('gives each suggested task its own folder', () => {
     expect(stableFolder({ id: 'followup:abc', key: 'acme/web', kind: 'assist', repoClass: 'other', at: '', followup: 'abc' })).toBe('followup-abc');

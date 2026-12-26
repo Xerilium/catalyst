@@ -192,12 +192,9 @@ const list = (title: string, items: string[]) => (items.length ? [`${title}:`, .
  * @req FR:reactor/sweep-driver/cloud.safe
  */
 export function cloudPrompt(w: Work, runId: string, branch: string): string {
-  const c: PrContext | undefined = w.context;
-  const context = c ? ['', `What earlier runs of ${w.key} learned:`, ...list('Decisions', c.decisions), ...list('Open threads', c.threads), ...(c.lastReport.trim() ? ['Last report:', c.lastReport.trim()] : []), ...list('Suggested tasks', c.followups)] : [];
   return [
     ...(usesCatalyst(w) ? [...catalystSteps(), ''] : []),
     buildPrompt(w),
-    ...context,
     '',
     `You run as a Claude Code cloud session for Reactor. You are on the PR branch ${branch}. Push your commits to this branch only. Do not open a new PR.`,
     'Use `gh api` REST calls for GitHub, because GraphQL is blocked in the cloud.',

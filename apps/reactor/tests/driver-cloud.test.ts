@@ -86,15 +86,12 @@ describe('cloud prompt and output', () => {
   // @req FR:reactor/sweep-driver/cloud.prompt
   // @req FR:reactor/sweep-driver/context.prompt
   // @req FR:reactor/sweep-driver/cloud.safe
-  it('carries the task, the rules, the PR context, and the line of the run', () => {
+  it('carries the command, the branch, and the line of the run, and no context of earlier runs', () => {
     const p = cloudPrompt(work({ context: { decisions: ['Keep the API'], threads: ['nit in a.ts'], lastReport: 'Fixed tests.', followups: ['docs'] } }), 'run9', 'feat/x');
     expect(p).toContain('/catalyst:pr-review 7');
-    expect(p).toContain('You MUST NOT merge the PR');
-    // @req FR:reactor/sweep-driver/run.trailer
-    expect(p.split('Co-authored-by: Catalyst Reactor <catalyst-noreply@xerilium.com>')).toHaveLength(2);
-    expect(p).toContain('Keep the API');
-    expect(p).toContain('nit in a.ts');
-    expect(p).toContain('Fixed tests.');
+    expect(p).not.toContain('You MUST NOT merge the PR');
+    expect(p).not.toContain('Keep the API');
+    expect(p).not.toContain('Fixed tests.');
     expect(p).toContain('feat/x');
     expect(p).toContain(CONTEXT_MARKER);
     expect(p).toContain('reactor-run:run9');
