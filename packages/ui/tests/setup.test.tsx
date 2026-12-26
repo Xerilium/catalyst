@@ -90,6 +90,8 @@ describe('setup wizard', () => {
     expect(dots[0]!.getAttribute('aria-current')).toBe('step');
   });
   // @req FR:reactor/setup/wizard.steps.install
+  // @req FR:reactor/setup/wizard.steps
+  // @req FR:reactor/setup/walk.dialog.states
   it('lists the four tools with a check on each installed one and the exact command of the next missing one only', async () => {
     const r = rig(view({ gh: missing('gh', 'brew install gh'), node: missing('node', 'brew install node') }));
     render(<SetupDialog host={r.h} />);
@@ -186,6 +188,7 @@ describe('setup wizard', () => {
     expect(r.spy.open).toHaveBeenCalledWith('https://brew.sh', { external: true });
   });
   // @req FR:reactor/setup/wizard.steps.signin
+  // @req FR:reactor/setup/wizard.steps
   it('lists GitHub then Claude Code on step 2, and starts a sign-in only on the click', async () => {
     const user = userEvent.setup();
     const r = rig(view({ 'github-auth': { state: 'needs-signin', actual: 'needs-signin', reason: 'x' }, 'claude-auth': { state: 'needs-signin', actual: 'needs-signin', reason: 'x' } }));
@@ -242,6 +245,8 @@ describe('setup wizard', () => {
     expect(within(d).getByRole('button', { name: 'Close' })).toBeTruthy();
   });
   // @req FR:reactor/setup/skip.consequence
+  // @req FR:reactor/setup/wizard.nav.skip
+  // @req FR:reactor/setup/walk.why
   it('says the plain consequence in the line of the row, and Skip for now marks the open items skipped with no confirm', async () => {
     const user = userEvent.setup();
     const r = rig(view({ claude: missing('claude', 'brew install --cask claude-code') }));
@@ -400,6 +405,7 @@ describe('setup gate', () => {
 
 describe('setup card', () => {
   // @req FR:reactor/setup/repair.card
+  // @req FR:reactor/setup/repair.card.summary
   it('lists each item with its state and Check again, and a summary', async () => {
     const user = userEvent.setup();
     const r = rig(view({ gh: missing('gh', 'brew install gh') }));
@@ -422,6 +428,7 @@ describe('setup card', () => {
   });
   // @req FR:reactor/setup/repair.fix
   // @req FR:reactor/setup/skip.quiet
+  // @req FR:reactor/setup/repair.card.open
   it('opens the dialog from Fix on the row, and keeps one calm line for skipped items', async () => {
     const user = userEvent.setup();
     const r = rig(view({ gh: missing('gh', 'brew install gh'), claude: { state: 'skipped', actual: 'missing', skipped: true } }));
