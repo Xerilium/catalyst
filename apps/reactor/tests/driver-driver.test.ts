@@ -131,6 +131,7 @@ describe('the verdict of a review run', () => {
 
 describe('the snapshot counts Draft review', () => {
   // @req FR:reactor/sweep-driver/snapshot.counts
+  // @req FR:reactor/sweep-driver/snapshot.view
   it('counts the rows of Draft review with the other board groups', () => {
     const mk = (n: number, group: string) => ({ url: `https://github.com/o/r/pull/${n}`, repo: 'o/r', number: n, title: `T${n}`, action: 'publish', reason: '', minutes: 1, collection: 'C', group, detail: { subject: `T${n}`, draftReview: true } }) as never;
     const r = rig({ board: () => ({ v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows: [mk(1, 'draft-review'), mk(2, 'draft-review'), mk(3, 'publish')], stalled: 0, hidden: 0 }) });
@@ -254,6 +255,7 @@ describe('the queue snapshot', () => {
   // @req FR:reactor/sweep-driver/snapshot.counts
   // @req FR:reactor/sweep-driver/snapshot.why
   // @req FR:reactor/sweep-driver/snapshot.log
+  // @req FR:reactor/sweep-driver/queued.subs
   it('counts what is queued, running and on the board, names why each item waits, and logs it every minute', async () => {
     const rows = [brow(7, 'sweep'), brow(8, 'my-wip', { wipAt: '2026-12-17T09:00:00Z' }), brow(9, 'my-wip', { agent: 'https://claude.ai/code/x' }), brow(10, 'unreviewed')];
     const auto = { pending: () => [], started: () => undefined, ended: () => undefined, parked: () => [{ key: 'o/r#7', at: '2026-12-17T09:00:00Z', retryAt: '2026-12-17T10:00:00Z', level: 0 }], explain: (row: { number: number }) => (row.number === 7 ? 'parked until the PR changes' : row.number === 10 ? 'waits for the next look in 3 min' : undefined), nextAt: () => 0, runNow: async () => [], tick: async () => [], due: () => false } as never;
@@ -2654,6 +2656,7 @@ describe('every notice that asked the owner to act is a decision', () => {
 describe('setup block, quota and Run now override', () => {
   const failed = (id: 'claude' | 'auth' | 'cloud', o: { optional?: boolean; reason?: string } = {}) => ({ ok: !!o.optional, checks: [{ id, ok: false, reason: o.reason ?? `${id} fails.`, ...(o.optional ? { optional: true } : {}) }] }) as never;
   // @req FR:reactor/sweep-driver/view.block
+  // @req FR:reactor/sweep-driver/view.block.check
   it('answers block: full for a failed required check, partial for a failed optional one, none for sign-in', () => {
     expect(rig({ check: failed('claude', { reason: 'Claude Code is not installed.' }) }).driver.view().block).toEqual({ kind: 'setup', level: 'full', check: 'claude', label: 'Install Claude Code', fix: 'Claude Code is not installed.' });
     expect(rig({ check: failed('cloud', { optional: true, reason: 'Cloud needs setup.' }) }).driver.view().block).toEqual({ kind: 'setup', level: 'partial', check: 'cloud', label: 'Set up cloud runs', fix: 'Cloud needs setup.' });
@@ -2851,6 +2854,7 @@ describe('a rebase conflict never loops', () => {
   });
 });
 
+// @req FR:reactor/sweep-driver/wip
 describe('the WIP label belongs to Reactor during an AI run', () => {
   /** A WIP writer that notes each call and answers as the test says. */
   const wipRig = (o: { present?: boolean; addFails?: boolean; dropFails?: boolean } = {}) => {
@@ -2903,6 +2907,7 @@ describe('the WIP label belongs to Reactor during an AI run', () => {
     expect(w.calls).toEqual([]);
   });
   // @req FR:reactor/sweep-driver/wip.held
+  // @req FR:reactor/sweep-driver/wip.held.quiet
   it('does not start a run on a PR that has WIP that Reactor did not add, puts the work back, and tries again later, not in a loop', async () => {
     const w = wipRig({ present: true });
     const r = rig({ wip: w.wip });

@@ -57,6 +57,7 @@ describe('PR-to-PR dependencies', () => {
     expect(r.requeued).toEqual(['o/r#32']);
     expect(r.notes).toEqual(['Queued: PR 57 merged or closed']);
   });
+  // @req FR:reactor/sweep-driver/depends.cycle
   it('ignores a cycle, with a log line', async () => {
     const r = rig([pr(1, { body: 'Depends on #2' }), pr(2, { body: 'Depends on #1' })]);
     await r.tick();

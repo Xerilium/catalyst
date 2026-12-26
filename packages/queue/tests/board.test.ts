@@ -145,6 +145,9 @@ describe('groups', () => {
   });
   // @req FR:reactor/queue/groups.review.publish
   // @req FR:reactor/queue/groups.review.wait
+  // @req FR:reactor/queue/groups.review.published
+  // @req FR:reactor/queue/groups.review.draft
+  // @req FR:reactor/queue/groups.review
   it('puts a draft review of the owner in Draft review, one Reactor saved in Publish draft review, a wait verdict in Waiting on others, and keeps approve and change verdicts in the recommendation groups', () => {
     const draft = { url: 'https://github.com/o/r/pull/1#review', body: 'x', comments: [] };
     expect(groupOf(other({ requested: ['owner'], pendingReview: draft }))).toBe('draft-review');

@@ -686,6 +686,7 @@ export interface ReadScope {
 /**
  * Every search of a read, each with the owner it lists.
  * @req FR:reactor/queue/policy.owners.new
+ * @req FR:reactor/queue/policy.owners
  */
 export function searchPlan(user: string, owners: string[], _scope: ReadScope = {}): { q: string; who: string }[] {
   const mine = owners.map((o) => ` ${qualifier(o)}`).join('');

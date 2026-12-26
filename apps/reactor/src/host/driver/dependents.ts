@@ -19,6 +19,7 @@ export interface DependentsDeps {
 }
 
 /** The native list of a PR is read again after this long, and at most this many are read in one pass. */
+// @req FR:reactor/sweep-driver/depends.read
 export const NATIVE_FRESH_MS = 10 * 60_000;
 export const NATIVE_PER_PASS = 5;
 
@@ -71,6 +72,7 @@ export function createDependents(d: DependentsDeps) {
         if (live.length) next.set(k, live); else next.delete(k);
       }
       for (const [k, before] of by) {
+        // @req FR:reactor/sweep-driver/depends.cycle
         const now = next.get(k) ?? [];
         if (before.length && now.length < before.length && !now.length) {
           d.requeue(k);

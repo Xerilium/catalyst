@@ -12,6 +12,7 @@ describe('whose turn it is', () => {
     expect(row(pr({ assignees: ['owner'] })).group).toBe('autopilot');
     expect(row(pr()).group).toBe('autopilot');
   });
+  // @req FR:reactor/queue/rows.assignee
   it('puts a PR with another person in Waiting, with the assignee on the row, whoever wrote it', () => {
     const mine = row(pr({ assignees: ['dev'] }));
     expect(mine.group).toBe('waiting-other');

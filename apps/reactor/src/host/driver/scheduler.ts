@@ -299,6 +299,7 @@ export function createScheduler(d: SchedulerDeps): Scheduler {
       const at = last === undefined ? d.now() : last + autoMs(d.values());
       return `waits for the next look in ${mins(at - d.now())}`;
     },
+    // @req FR:reactor/sweep-driver/auto.place
     place(r) {
       if (!isAutopilotRow(r) || r.detail?.agent || r.detail?.draft) return undefined;
       const key = `${r.repo}#${r.number}`;

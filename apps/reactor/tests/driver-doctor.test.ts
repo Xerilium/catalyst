@@ -20,6 +20,9 @@ function rig(o: { ask?: DoctorDeps['ask'] } = {}) {
 
 describe('the doctor: a known signature', () => {
   // @req FR:reactor/sweep-driver/doctor.known
+  // @req FR:reactor/sweep-driver/doctor.history
+  // @req FR:reactor/sweep-driver/doctor.nobypass
+  // @req FR:reactor/sweep-driver/doctor
   it('allows the refused tool class for this install by itself, with no AI session, and writes History and the log', async () => {
     let asked = 0;
     const r = rig({ ask: async () => { asked++; return undefined; } });

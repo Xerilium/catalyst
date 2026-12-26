@@ -535,7 +535,7 @@ Project Maintainer needs a capacity ring in the left nav so that the load and th
 - **FR:gauge.ring** (P1): Page MUST show a ring in the rail footer made of one segment for each session the limit allows, with a segment filled for each session that runs
   - **FR:gauge.ring.tone** (P2): Page MUST color the ring by the pressure of CPU and memory: ok up to 90% of their limit, warn above 90%, and over above the limit; the sessions count and a hold for load or schedule MUST NOT change the color
   - **FR:gauge.ring.state** (P1): Page MUST show a dashed ring when off and a pause glyph when paused or waiting for capacity
-  - **FR:gauge.ring.nocolor** (P2): Page MUST NOT use color alone to show a state
+  - **FR:gauge.ring.nocolor** (P2): [@req:exempt=visual rule] Page MUST NOT use color alone to show a state
 - **FR:gauge.label** (P1): The rail item MUST read `Sweep`, never `Capacity`, with a dot on the ring in the tone of its state (running, waiting, paused, or off)
 - **FR:gauge.tip** (P2): Page MUST label the ring with `Auto-sweep:` and the state, then, while it runs, the binding metric and the CPU, such as `Auto-sweep: Running · Sessions: 2 of 3 · CPU 41%`
   - **FR:gauge.tip.cause** (P1): Page MUST label the ring with the text of `cause` while a metric is near or over
@@ -550,13 +550,13 @@ Project Maintainer needs a capacity ring in the left nav so that the load and th
     - **FR:gauge.popover.sessions.columns** (P2): The session lists MUST size the repo column to the narrowest width that fits the longest repo name of all rows, MUST NOT wrap a repo name, and MUST give the PR links the rest of the line with no wrap.
     - **FR:gauge.popover.open** (P2): The flyout MUST open while the pointer is over its button and close when the pointer leaves it and the flyout; a click MUST pin it open until a click outside or Escape.
   - **FR:gauge.popover.order** (P1): The popover MUST show, in this order, the Auto-sweep control on the header line, the notice, Quick actions, Local sessions, Cloud sessions, Servers, Queue, and the meter row (the Monitoring link), with the chevron of a Servers row ending on the same right edge as the counts of the other sections and the test count left of it so nothing shifts from row to row; it MUST hide each section with nothing running and MUST NOT say that nothing runs
-  - **FR:gauge.popover.borders** (P2): Adjacent sections of the popover MUST share one 1px divider, with no margin gap between them and no second border; each section MUST have equal padding at its top and bottom
+  - **FR:gauge.popover.borders** (P2): [@req:exempt=visual rule] Adjacent sections of the popover MUST share one 1px divider, with no margin gap between them and no second border; each section MUST have equal padding at its top and bottom
   - **FR:rebuild** (P2): The state menu of the flyout MUST offer `Rebuild queue`, which asks first (`Clears parked and handled marks and re-reads every PR once. Requests and runs are kept.`) and then calls `rebuildQueue` of the host; the item MUST be the last item of the menu.
   - **FR:gauge.popover.queue** (P1): The popover MUST show a `Queue` section with the count of pending work in its heading and the next three waiting items by `rank` below it, with the same totals as the nav count (`view.queue.totals`)
   - **FR:gauge.popover.servers** (P1): Servers MUST show one row for each running test server: one text `{repo} {pr}: {title}` that stays inside the container and cuts with an ellipsis, where only the PR number is a link that opens the PR in Reactor, and the test count; the row MUST NOT show an external-link icon
   - **FR:gauge.popover.tori** (P3): Popover MUST show a `Tori` section after Servers with the count in its header and a row for each PR whose `detail.tori` is `fixing` (repo, number, one line of `what`), a click opening the PR, and MUST hide the section when none; the PR list, its groups, and its rows MUST NOT show Tori
   - **FR:gauge.popover.keys** (P2): Popover MUST reach Monitoring from a button with the keyboard, in the KPI band and in the Servers title
-  - **FR:gauge.popover.size** (P2): Popover MUST stay compact, 400px wide and 560px high at most, and scroll inside when its content is longer
+  - **FR:gauge.popover.size** (P2): [@req:exempt=visual rule] Popover MUST stay compact, 400px wide and 560px high at most, and scroll inside when its content is longer
   - **FR:gauge.popover.auto** (P1): The header line MUST end with one segmented control: an `Auto` segment with a pie, and a state segment (`Disabled`, `Running`, `Paused`) that opens a menu with Pause or Resume, Stop, Run now, and Settings; the whole control MUST take the color of its state
   - **FR:gauge.popover.pie** (P1): The pie MUST be a filled pie with no numbers whose filled part is the share of the interval left until the next sweep, MUST say the time left in its tooltip, and MUST show only while Auto-sweep runs, in green
   - **FR:gauge.tip.count** (P1): The Sweep button MUST keep its name `Sweep`, and the wide nav MUST show `{active} + {queued}`, collapsed it MUST show `{active}` while any work runs, else `{queued}` in the warning tone
@@ -609,7 +609,7 @@ Project Maintainer needs a capacity ring in the left nav so that the load and th
     - **FR:settings.limits.text** (P2): The CPU and memory limit info MUST end in the word limit.
     - **FR:settings.limits.near** (P2): The limit warning row MUST be named Limit warning, with an info balloon and a 5% step.
     - **FR:limits.worktree** (P2): Settings > Sweep > Limits MUST offer a `Storage limit` row, right after Memory limit, in GB (`queue.agent.worktreeGB`, whole GB from 1 to 5000, default 20), with an info balloon saying Reactor keeps the working folder of each PR until the PR closes and removes the least recently used when the total passes the limit.
-    - **FR:held.signin.wrap** (P2): The line MUST flow in the space it has, with no fixed box that cuts a phrase
+    - **FR:held.signin.wrap** (P2): [@req:exempt=visual rule] The line MUST flow in the space it has, with no fixed box that cuts a phrase
     - **FR:gauge.popover.servers.click** (P2): The Servers section MUST sit between line separators with a right chevron at the end of each server row, to the right of its PR and test count (none beside the section count), and the whole section MUST open Monitoring at the Activity tab; a PR link in a row keeps its own action; the chevron MUST be 20px wide with no margin, so it ends on the same right edge as the number in the section headers
   - **FR:gauge.popover.servers.open** (P1): The PR number of a server row MUST open the server in the pane, as the Server tab of its PR, and put that PR in focus in the board list; the row MUST show the test count once
     - **FR:gauge.ring.fill** (P1): The ring MUST light its segments in order from the first, in the one color of the current state; the extra non-AI segment MUST light only when every session slot is lit
@@ -916,29 +916,29 @@ Project Maintainer needs the executor to be replaceable so that an Arc playbook 
 
 Each limit below says what it protects and whether it adapts. A limit whose reason no commit, test, or spec records is marked `reason unknown, kept`, and Host MUST keep it unchanged until evidence shows what it protects and a better rule protects it as well.
 
-- **FR:limits.sessions** (P0): `queue.agent.maxSessions` (1-16) purpose inferred from its name (the CPU, memory, and Claude quota); reason unknown, kept; fixed by the owner
-- **FR:limits.servers** (P0): `queue.agent.maxServers` (0-16) purpose inferred from its name; reason unknown, kept; fixed by the owner
-- **FR:limits.load** (P0): The CPU and memory thresholds hold new runs above the high mark and release 5 points lower; the hysteresis stops a start and stop loop (stated in `governor.ts`); what the marks protect is inferred as the owner's other work, reason unknown, kept
-- **FR:limits.quick** (P1): `queue.agent.quickSlots` and `FR:quick.cap`: base 3 kept (reason unknown); scales up only with headroom and a long queue
-- **FR:limits.quota** (P0): The GitHub quota gate holds status updates while GitHub allows few requests, because a spent quota stops every action; it adapts to the quota read
-- **FR:limits.cloud** (P1): `queue.agent.cloudMax` (1-20) purpose inferred from its name; reason unknown, kept; fixed by the owner
-- **FR:limits.timeout.local** (P0): `queue.agent.localTimeoutMin` (60) stops a hung agent from holding a place all night; fixed, because a run longer than the limit is not normal
-- **FR:limits.timeout.status** (P1): 10 minutes for a status update, because the median is about 3 minutes and a longer one is hung; fixed
-- **FR:limits.timeout.cloud** (P1): `queue.agent.cloudTimeoutMin` (60) ends the tracking of a cloud run with no result; fixed by the owner
-- **FR:limits.result.exit** (P1): 30 seconds after a result, a process that stays is stopped; fixed, because the result is final (new with this change)
-- **FR:limits.retries** (P1): `queue.agent.maxRetries` (0-5, default 3) with a 30 s backoff limits the tries of one failing run; reason unknown beyond `FR:run.retry`, kept; fixed by the owner
-- **FR:limits.cancel.wait** (P1): Work cancelled with nothing run waits 60 s, doubling to 30 min, so it never spins (the spec of `FR:run.retry.cancel` says so); adaptive by repeats
-- **FR:limits.park** (P1): The same failure twice parks a PR for 4 hours or until it changes, reason unknown beyond `FR:park.repeat`, kept; fixed
-- **FR:limits.resolve** (P1): At most 3 resolve sessions for one rebase conflict, then a 30 min rest, reason for 3 unknown, kept; the rest after the third session is the rule of `FR:prep.resolve.limit`
-- **FR:limits.bot** (P1): A bot PR waits 10 minutes for its bot to rebase set with `FR:bot.rebase`; reason for 10 minutes unknown, kept
-- **FR:limits.ratio** (P1): Two updates for each review keeps reviews from starving (commit `aef549b9`); a lane with no work gives its places to the other
-- **FR:limits.starve** (P0): Work that waited 4 hours goes first, so no PR starves (new with this change; the log showed Autopilot PRs waiting for days)
-- **FR:limits.cooldown** (P1): One hour between AI sessions on one PR, reason unknown, kept (`FR:auto.cooldown` states the rule only)
-- **FR:limits.fill** (P1): The worklist fills once a minute, reason unknown, kept (`FR:auto.idle.never` states the rule only)
-- **FR:limits.stall** (P1): The watchdog acts after 5 minutes of a backlog that nothing runs, and tells the owner after 15; reason for the times unknown, kept
-- **FR:limits.tori** (P1): Tori asks at most 4 times an hour and 24 times a day, with a doubling wait for a repeated problem, so she never uses AI without bound (`FR:ask.budget`); the doubling wait from 10 minutes has no recorded reason, kept
-- **FR:limits.brief** (P2): The brief of the next 3 Focus cards is asked, never the whole board, reason for 3 unknown, kept (`FR:brief.lazy` states the rule only)
-- **FR:limits.log** (P2): Log, notes, history, and cache sizes are capped so the files never grow without end (`FR:memory.caps`)
+- **FR:limits.sessions** (P0): [@req:exempt=limiter register, kept by decision] `queue.agent.maxSessions` (1-16) purpose inferred from its name (the CPU, memory, and Claude quota); reason unknown, kept; fixed by the owner
+- **FR:limits.servers** (P0): [@req:exempt=limiter register, kept by decision] `queue.agent.maxServers` (0-16) purpose inferred from its name; reason unknown, kept; fixed by the owner
+- **FR:limits.load** (P0): [@req:exempt=limiter register, kept by decision] The CPU and memory thresholds hold new runs above the high mark and release 5 points lower; the hysteresis stops a start and stop loop (stated in `governor.ts`); what the marks protect is inferred as the owner's other work, reason unknown, kept
+- **FR:limits.quick** (P1): [@req:exempt=limiter register, kept by decision] `queue.agent.quickSlots` and `FR:quick.cap`: base 3 kept (reason unknown); scales up only with headroom and a long queue
+- **FR:limits.quota** (P0): [@req:exempt=limiter register, kept by decision] The GitHub quota gate holds status updates while GitHub allows few requests, because a spent quota stops every action; it adapts to the quota read
+- **FR:limits.cloud** (P1): [@req:exempt=limiter register, kept by decision] `queue.agent.cloudMax` (1-20) purpose inferred from its name; reason unknown, kept; fixed by the owner
+- **FR:limits.timeout.local** (P0): [@req:exempt=limiter register, kept by decision] `queue.agent.localTimeoutMin` (60) stops a hung agent from holding a place all night; fixed, because a run longer than the limit is not normal
+- **FR:limits.timeout.status** (P1): [@req:exempt=limiter register, kept by decision] 10 minutes for a status update, because the median is about 3 minutes and a longer one is hung; fixed
+- **FR:limits.timeout.cloud** (P1): [@req:exempt=limiter register, kept by decision] `queue.agent.cloudTimeoutMin` (60) ends the tracking of a cloud run with no result; fixed by the owner
+- **FR:limits.result.exit** (P1): [@req:exempt=limiter register, kept by decision] 30 seconds after a result, a process that stays is stopped; fixed, because the result is final (new with this change)
+- **FR:limits.retries** (P1): [@req:exempt=limiter register, kept by decision] `queue.agent.maxRetries` (0-5, default 3) with a 30 s backoff limits the tries of one failing run; reason unknown beyond `FR:run.retry`, kept; fixed by the owner
+- **FR:limits.cancel.wait** (P1): [@req:exempt=limiter register, kept by decision] Work cancelled with nothing run waits 60 s, doubling to 30 min, so it never spins (the spec of `FR:run.retry.cancel` says so); adaptive by repeats
+- **FR:limits.park** (P1): [@req:exempt=limiter register, kept by decision] The same failure twice parks a PR for 4 hours or until it changes, reason unknown beyond `FR:park.repeat`, kept; fixed
+- **FR:limits.resolve** (P1): [@req:exempt=limiter register, kept by decision] At most 3 resolve sessions for one rebase conflict, then a 30 min rest, reason for 3 unknown, kept; the rest after the third session is the rule of `FR:prep.resolve.limit`
+- **FR:limits.bot** (P1): [@req:exempt=limiter register, kept by decision] A bot PR waits 10 minutes for its bot to rebase set with `FR:bot.rebase`; reason for 10 minutes unknown, kept
+- **FR:limits.ratio** (P1): [@req:exempt=limiter register, kept by decision] Two updates for each review keeps reviews from starving (commit `aef549b9`); a lane with no work gives its places to the other
+- **FR:limits.starve** (P0): [@req:exempt=limiter register, kept by decision] Work that waited 4 hours goes first, so no PR starves (new with this change; the log showed Autopilot PRs waiting for days)
+- **FR:limits.cooldown** (P1): [@req:exempt=limiter register, kept by decision] One hour between AI sessions on one PR, reason unknown, kept (`FR:auto.cooldown` states the rule only)
+- **FR:limits.fill** (P1): [@req:exempt=limiter register, kept by decision] The worklist fills once a minute, reason unknown, kept (`FR:auto.idle.never` states the rule only)
+- **FR:limits.stall** (P1): [@req:exempt=limiter register, kept by decision] The watchdog acts after 5 minutes of a backlog that nothing runs, and tells the owner after 15; reason for the times unknown, kept
+- **FR:limits.tori** (P1): [@req:exempt=limiter register, kept by decision] Tori asks at most 4 times an hour and 24 times a day, with a doubling wait for a repeated problem, so she never uses AI without bound (`FR:ask.budget`); the doubling wait from 10 minutes has no recorded reason, kept
+- **FR:limits.brief** (P2): [@req:exempt=limiter register, kept by decision] The brief of the next 3 Focus cards is asked, never the whole board, reason for 3 unknown, kept (`FR:brief.lazy` states the rule only)
+- **FR:limits.log** (P2): [@req:exempt=limiter register, kept by decision] Log, notes, history, and cache sizes are capped so the files never grow without end (`FR:memory.caps`)
 
 ### Non-functional Requirements
 
