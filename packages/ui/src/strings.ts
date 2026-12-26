@@ -755,7 +755,7 @@ export const EN = {
   chatFromCopilot: 'Copilot',
   chatFromCodex: 'Codex',
   chatReactor: 'Chat',
-  chatUnreadN: 'Chat {{n}} unread',
+  chatUnreadN: 'Chat, {{n}} unread',
   chatReactorTip: 'Chat',
   chatDock: 'Dock beside the list',
   chatUndock: 'Undock to an overlay',

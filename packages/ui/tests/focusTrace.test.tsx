@@ -71,3 +71,88 @@ describe('the confirm of the board', () => {
     expect(r.h.confirm).not.toHaveBeenCalled();
   });
 });
+
+describe('the queue while Focus is on', () => {
+  const live = async (first: number[]) => {
+    const user = userEvent.setup();
+    let rows = first.map(appr);
+    let fire: () => void = () => undefined;
+    const r = rig(rows, { open: { approval: true } } as never, {}, { setAction: vi.fn(async () => undefined), confirm: vi.fn(async () => true), subscribe: vi.fn((fn: () => void) => { fire = fn; return () => undefined; }) } as never);
+    await show(r);
+    await user.keyboard('f');
+    await screen.findByTestId('focus-card');
+    const update = async (next: number[]) => {
+      rows = next.map(appr);
+      const { list } = await import('./rig');
+      (r.h.queue as ReturnType<typeof vi.fn>).mockImplementation(async () => list(rows));
+      fire();
+    };
+    return { user, update };
+  };
+  // @req FR:reactor/focus/queue.live
+  // @req FR:reactor/focus/queue.live.chip
+  // @req FR:reactor/focus/queue.live.calm
+  // @req FR:reactor/focus/queue.live.fold
+  it('shows an added PR as a +n new chip, leaves the card alone, and folds it in on a click', async () => {
+    const { user, update } = await live([1, 2]);
+    const title = screen.getByTestId('focus-title').textContent;
+    await update([1, 2, 3]);
+    const chip = await screen.findByTestId('focus-new');
+    expect(chip).toHaveTextContent('1');
+    expect(screen.getByTestId('focus-title').textContent).toBe(title);
+    await user.click(chip);
+    expect(screen.queryByTestId('focus-new')).toBeNull();
+  });
+  // @req FR:reactor/focus/queue.live.drop
+  // @req FR:reactor/focus/queue.live.gone
+  // @req FR:reactor/focus/queue.live.keep
+  it('marks a shown card This PR changed when it stops waiting, and keeps it', async () => {
+    const { update } = await live([1, 2]);
+    await update([2]);
+    expect(await screen.findByText('This PR changed')).toBeInTheDocument();
+    expect(screen.getByTestId('focus-card')).toBeInTheDocument();
+  });
+});
+
+describe('the line, the holds, and the empty state', () => {
+  const six = async () => {
+    const user = userEvent.setup();
+    const r = rig([1, 2, 3, 4, 5, 6].map(appr), { open: { approval: true } } as never, {}, { setAction: vi.fn(async () => undefined), confirm: vi.fn(async () => true) } as never);
+    await show(r);
+    await user.keyboard('f');
+    await screen.findByTestId('focus-card');
+    return user;
+  };
+  // @req FR:reactor/focus/progress.line.live
+  it('updates the line when a card is done', async () => {
+    const user = await six();
+    const before = screen.getByTestId('focus-progress').textContent;
+    await user.click(screen.getByTestId('focus-primary'));
+    expect(screen.getByTestId('focus-progress').textContent).not.toBe(before);
+  });
+  // @req FR:reactor/focus/undo.back.many
+  // @req FR:reactor/focus/a11y.announce
+  it('holds several actions at once and undoes the latest first, with each notice announced', async () => {
+    const user = await six();
+    for (let i = 0; i < 3; i++) await user.click(screen.getByTestId('focus-primary'));
+    expect(screen.getAllByTestId('focus-held-undo')).toHaveLength(3);
+    expect(document.querySelectorAll('.rx-fo-held[role=status], .rx-fo-held[role=alert]').length).toBe(3);
+    await user.keyboard('u');
+    expect(screen.getAllByTestId('focus-held-undo')).toHaveLength(2);
+  });
+  // @req FR:reactor/focus/states.empty
+  it('says the queue is clear when nothing waits on the owner', async () => {
+    const { FocusView } = await import('../src/focus/FocusView');
+    const { render } = await import('@testing-library/react');
+    render(<FocusView rows={[]} now={Date.now()} item={() => undefined} open={vi.fn()} act={vi.fn()} onShow={vi.fn()} onExit={vi.fn()} />);
+    expect(await screen.findByTestId('focus-empty')).toBeInTheDocument();
+  });
+  // @req FR:reactor/focus/order.stable.calm
+  it('keeps the order of the cards when nothing changes', async () => {
+    const user = await six();
+    const t = screen.getByTestId('focus-title').textContent;
+    await user.keyboard('j');
+    await user.keyboard('k');
+    expect(screen.getByTestId('focus-title').textContent).toBe(t);
+  });
+});

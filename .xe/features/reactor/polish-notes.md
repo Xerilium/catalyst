@@ -129,5 +129,5 @@ None open. Decided: chat keeps one avatar per run of messages from one sender.
 - Unbuilt: `card.alternatives.comment`, `card.alternatives.draft`, `card.decision.default`, `card.decision.edit`, `card.followup`, `keys.digits.decision`, `keys.why.pop`.
 - Unbuilt: `undo.back.restore`, `undo.sent`, `undo.sent.say`, `progress.bar`, `progress.next`, `states.empty.count`, `states.empty.scope`, `states.empty.clear`.
 - Unbuilt: `states.loading`, `states.failed`, `states.stale`, `states.pane`, `states.offline`, `states.offline.send`.
-- Built, no test yet: `queue.live`, `queue.live.drop`, `queue.live.chip`, `queue.live.fold`, `queue.live.calm`, `queue.live.keep`, `queue.live.gone`, `order.stable.calm`, `progress.line.live`, `undo.back.many`, `states.empty`, `a11y.announce`.
+- Checked: each unbuilt id above has no code, no string in use, and no test. The strings `focusUpNext` and `focusNext` are unused and belong to `progress.next`.
 - Not testable in jsdom: `a11y.contrast`, `a11y.contrast.color`.
