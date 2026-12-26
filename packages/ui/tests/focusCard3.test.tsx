@@ -90,7 +90,7 @@ describe('the action row of a question', () => {
   it('has Submit, Skip, and the overflow in one row, and no Back on the first question', async () => {
     const { user } = await go([dec(qs({}, true))]);
     const sec = within(card()).getByRole('region', { name: 'Question' });
-    const row = sec.querySelector('.rx-iv-f') as HTMLElement;
+    const row = sec.querySelector('.rx-qact') as HTMLElement;
     expect(within(row).queryByRole('button', { name: 'Back' })).toBeNull();
     expect(within(row).getByTestId('focus-skip')).toBeInTheDocument();
     expect(within(row).getByTestId('focus-overflow')).toHaveAccessibleName('More actions');
@@ -99,7 +99,8 @@ describe('the action row of a question', () => {
     expect(card().querySelector('.rx-fo-acts')).toBeNull();
     await user.click(within(sec).getByRole('radio', { name: /One/ }));
     await user.click(within(row).getByRole('button', { name: 'Next' }));
-    expect(within(sec.querySelector('.rx-iv-f') as HTMLElement).getByRole('button', { name: 'Back' })).toBeInTheDocument();
+    // The answered question folds into a summary that goes back to it.
+    expect(within(sec).getByRole('button', { name: /Which way\?.*One/ })).toBeInTheDocument();
   });
   it('puts Skip last of the buttons, before the overflow menu, on a card with no question too', async () => {
     await go([mk(1, 'approval', {}, { action: 'approve', minutes: 1 })]);

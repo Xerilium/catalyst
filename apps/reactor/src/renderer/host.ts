@@ -4,7 +4,7 @@
 import type { ActResult, ActionKind, Banner, PageState, PollView, RefreshResult, SavedActions } from '@xerilium/catalyst-queue/schema';
 import type { FocusCommand } from '@xerilium/catalyst-queue/focus';
 import { detectPlatform, type AccountView, type AutopilotView, type CatalystPr, type UpgradeCheck, type CatalystView, type RepoCatalyst, type PmView, type CloudSetupEvent, type CloudSetupState, type CloudView, type CommandsView, type DriverView, type RepoCloudCheck, type Preflight, type Run, type Usage, type Verification, type OpenOptions, type PaneCommand, type PaneEvent, type PaneHost, type Platform, type PolicyView, type QueueHost, type SetupId, type SetupOptionId, type SetupView, type ShellCommand } from '@xerilium/catalyst-ui';
-import { ChatFail, type ChatEvent, type ChatNext, type ChatPresence, type ChatView, type AgentInfo } from '@xerilium/catalyst-ui';
+import { ApiError, ChatFail, type ChatEvent, type ChatNext, type ChatPresence, type ChatView, type AgentInfo } from '@xerilium/catalyst-ui';
 import { CATALYST_VERSION } from '../version';
 import { createKeyQueue, createStreams } from './streams';
 
@@ -40,7 +40,7 @@ async function chatCall(url: string, body: unknown): Promise<unknown> {
 async function fail(res: Response): Promise<never> {
   const body = (await res.json().catch(() => ({}))) as { message?: string } & Record<string, unknown>;
   const { message, ...rest } = body;
-  throw Object.assign(new Error(message ?? 'That failed.'), rest);
+  throw Object.assign(new ApiError(message ?? 'That failed.', res.status), rest);
 }
 
 /** One POST of the setup routes; answers the new view. */
@@ -175,6 +175,7 @@ export function httpHost(): ReactorHost {
       async reset(id) { await chatCall(`/api/chat/${id}/reset`, {}); },
       async interrupt(id) { await chatCall(`/api/chat/${id}/interrupt`, {}); },
       async cancel(id, index, text) { await chatCall(`/api/chat/${id}/cancel`, { index, text }); },
+      async sendNow(id, index, text) { await chatCall(`/api/chat/${id}/send-now`, { index, text }); },
       async answer(id, askId, r) { await chatCall(`/api/chat/${id}/answer`, { askId, ...r }); },
       async settings(id, patch) { return (await chatCall(`/api/chat/${id}/settings`, patch)) as ChatView; },
       async close(id) { await fetch(`/api/chat/${id}`, { method: 'DELETE' }); },

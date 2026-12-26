@@ -10,7 +10,8 @@ import { focusKey, focusQueue, waitsOnOwner, type FocusCommand, type FocusMode, 
 import { Button, Spinner, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, ChevronRight16Regular, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, MoreHorizontal16Regular } from '../genesis';
 import type { QueueHost } from '../host';
 import { Callout } from '../callout';
-import { DecisionInterview, type InterviewItem } from '../interview';
+import type { InterviewItem } from '../interview';
+import { DecisionSet } from '../decisionSet';
 import { useDecisions } from '../decisionPanel';
 import { linkOpen, type Open } from '../links';
 import { repoName } from '../board';
@@ -344,10 +345,10 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
       if (id === 'skip') skip(); else if (id === 'later' || id === 'snooze') snooze(); else if (id === 'undo') undo();
       else { const a = all.find((x) => x.id === id); if (a) run(a); }
     } else if (c.type === 'answer') {
-      const box = root.current?.querySelector('.rx-iv');
+      const box = root.current?.querySelector('.rx-qc');
       if (!box) return;
-      if (c.option) box.querySelectorAll<HTMLInputElement>('.rx-dq-opts input')[c.option - 1]?.click();
-      if (c.button) [...box.querySelectorAll<HTMLButtonElement>('footer button')].find((b) => b.textContent?.trim().toLowerCase() === c.button!.toLowerCase())?.click();
+      if (c.option) box.querySelectorAll<HTMLInputElement>('.rx-qopts input')[c.option - 1]?.click();
+      if (c.button) [...box.querySelectorAll<HTMLButtonElement>('.rx-qact button')].find((b) => b.textContent?.trim().toLowerCase() === c.button!.toLowerCase())?.click();
     }
   };
   useEffect(() => agent?.onCommand((c) => cmdRef.current(c)), [agent]);
@@ -363,7 +364,7 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
       if (el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable)) return;
       // Esc closes the popover first, then leaves. @req FR:reactor/focus/keys.exit
       if (e.key === 'Escape') { e.preventDefault(); if (helpRef.current || dialogClosed.current) { closeHelp(); return; } sendNow(); onExit(row); return; }
-      if (el?.closest('.rx-iv') && /^([1-9]|Enter|Arrow.*)$/.test(e.key)) return;
+      if (el?.closest('.rx-qc') && /^([1-9]|Enter|Arrow.*)$/.test(e.key)) return;
       // A focused button runs its own click on Enter.
       if (e.key === 'Enter' && el?.tagName === 'BUTTON') return;
       // At the end, Enter runs the main button and G goes again. @req FR:reactor/focus/progress.summary.primary
@@ -618,7 +619,7 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
             {dec
               ? <DecisionCard questions={dec} facts={factsOf(row, now)} open={open} onAnswer={(a) => hold(row, 'done', 'Answered', undefined, a)} onOpenPr={() => open(row.url, { external: true })} extra={<><Button appearance="secondary" size="small" data-testid="focus-open-pr" onClick={() => open(row.url, { external: true })}>{S.focusOpenPr}</Button>{skipBtn}{overflowMenu}</>} />
               : q
-              ? <DecisionInterview inline items={[q]} open={open} onClose={(a) => { hold(row, 'done', 'Answered', undefined, a); }} onSkip={skip} extra={<>{skipBtn}{overflowMenu}</>} {...(onRestate ? { onRestate: () => onRestate(row) } : {})} />
+              ? <DecisionSet set={q.set} prKey={q.prKey} open={open} onDone={(a) => { hold(row, 'done', 'Answered', undefined, a); }} extra={<>{skipBtn}{overflowMenu}</>} {...(onRestate ? { onRestate: () => onRestate(row) } : {})} />
               : (
               <>
                   {preparing ? <div className="rx-fo-prep" role="status" aria-busy="true"><Spinner size="tiny" /><h3 className="rx-fo-h3" data-testid="focus-ask">{heading}</h3></div> : <h3 className="rx-fo-h3" data-testid="focus-ask" title={heading}>{heading}</h3>}

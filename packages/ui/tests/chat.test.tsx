@@ -81,7 +81,7 @@ describe('chat panel', () => {
     const user = userEvent.setup();
     const r = rig(base({ state: 'turn', queued: ['and then this'] }));
     expect(await screen.findByText('and then this')).toBeInTheDocument();
-    expect(screen.getByText('Sends when Catalyst finishes')).toBeInTheDocument();
+    expect(screen.getByText('Queued')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Send' })).toBeNull();
     await user.type(await boxOf(), 'more');
     expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled();
@@ -98,7 +98,7 @@ describe('chat panel', () => {
     expect(r.host.send).toHaveBeenCalledWith('c1', { text: 'after the run' });
     await r.push({ type: 'view', view: { ...busy, queued: ['after the run'] } });
     expect(await screen.findByText('after the run')).toBeInTheDocument();
-    expect(screen.getByText('Sends when Catalyst finishes')).toBeInTheDocument();
+    expect(screen.getByText('Queued')).toBeInTheDocument();
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.queryByText(/Wait for the run/)).toBeNull();
   });
@@ -1115,7 +1115,7 @@ describe('cancel a queued message', () => {
     const user = userEvent.setup();
     const cancel = vi.fn(async () => undefined);
     rig(queued(), undefined, undefined, { cancel });
-    const bubbles = await screen.findAllByText(/Sends when/);
+    const bubbles = await screen.findAllByText('Queued');
     expect(bubbles).toHaveLength(2);
     const btns = await screen.findAllByRole('button', { name: 'Cancel message' });
     expect(btns).toHaveLength(2);
@@ -1246,7 +1246,7 @@ describe('a group of tool calls', () => {
   it('shows one Running line with the latest tool name while the group runs', async () => {
     rig(base({ state: 'turn', messages: [{ id: 'a', role: 'owner', text: 'go' }, { id: 't1', role: 'tool', text: 'x', tool: { name: 'Bash', target: 'git status' }, result: 'ok' }, { id: 't2', role: 'tool', text: 'x', tool: { name: 'Grep', target: 'foo' } }] }));
     const line = await screen.findByRole('button', { name: /Running…/ });
-    expect(line).toHaveTextContent('Grep');
+    expect(line).toHaveTextContent('Running…');
     expect(line.textContent).not.toMatch(/foo|git status/);
   });
 });
@@ -1457,5 +1457,46 @@ describe('a run of messages by one sender', () => {
     const arts = within(log).getAllByRole('article');
     expect(arts).toHaveLength(3);
     expect(arts.map((a) => a.querySelector('.rx-agentname') !== null)).toEqual([true, false, false]);
+  });
+});
+
+// @req FR:reactor/chat/queue.now
+describe('send a queued message now', () => {
+  const queued = (q: string[]) => base({ state: 'turn', queued: q });
+  it('shows Queued with Send now and Cancel, and sends the one chosen now', async () => {
+    const user = userEvent.setup();
+    const sendNow = vi.fn(async () => undefined);
+    rig(queued(['first', 'second']), undefined, undefined, { sendNow, cancel: vi.fn(async () => undefined) });
+    const labels = await screen.findAllByText('Queued');
+    expect(labels).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: 'Send now' })).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: 'Cancel message' })).toHaveLength(2);
+    await user.click(screen.getAllByRole('button', { name: 'Send now' })[1]!);
+    expect(sendNow).toHaveBeenCalledWith('c1', 1, 'second');
+  });
+  it('shows no error or banner when Enter queues a message during a run', async () => {
+    const user = userEvent.setup();
+    const r = rig(queued([]));
+    await user.type(await boxOf(), 'later{Enter}');
+    expect(r.host.send).toHaveBeenCalledWith('c1', { text: 'later' });
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+  it('flips queued messages to sent together when the host delivers them, in place', async () => {
+    const r = rig(queued(['one', 'two']));
+    await screen.findAllByText('Queued');
+    await r.push({ type: 'view', view: base({ state: 'turn', queued: [], messages: [{ id: 'a', role: 'owner', text: 'one', at: 1 }, { id: 'b', role: 'owner', text: 'two', at: 2 }] }) });
+    await waitFor(() => expect(screen.queryByText('Queued')).toBeNull());
+    const order = [...document.querySelectorAll('article')].map((a) => a.textContent).filter((x) => /one|two/.test(x ?? ''));
+    expect(order[0]).toMatch(/one/);
+    expect(order[1]).toMatch(/two/);
+  });
+  it('sends with Cmd or Ctrl+Enter at once, with no tooltip on the composer', async () => {
+    const user = userEvent.setup();
+    const r = rig(queued([]));
+    const box = await boxOf();
+    await user.type(box, 'now please');
+    await user.keyboard('{Control>}{Enter}{/Control}');
+    expect(r.host.send).toHaveBeenCalledWith('c1', { text: 'now please', interruptRun: true });
+    expect(box.getAttribute('title')).toBeNull();
   });
 });

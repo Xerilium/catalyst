@@ -247,12 +247,17 @@ describe("avatars", () => {
 // @req FR:reactor/chat/ask.card
 describe("one question card", () => {
   it("builds the questions of the chat and of Focus on the shared QuestionCard, with no radios or options of their own", () => {
-    for (const f of ["askCard.tsx", "focus/DecisionCard.tsx"]) {
+    for (const f of ["askCard.tsx", "focus/DecisionCard.tsx", "decisionSet.tsx"]) {
       const src = readFileSync(join(SRC, f), "utf8");
       expect(src, f).toContain("QuestionCard");
       expect(src, f).not.toMatch(/<(RadioGroup|Radio|Checkbox|OptionList)\b|type='(radio|checkbox)'/);
     }
     const own = files(/\.tsx$/).filter((f) => f !== "questionCard.tsx" && /rx-qh|rx-qprogress/.test(read(f)));
     expect(own).toEqual([]);
+    // Focus draws a decision through DecisionSet, which draws the shared card. No second interview exists.
+    expect(readFileSync(join(SRC, "focus/FocusView.tsx"), "utf8")).toContain("DecisionSet");
+    expect(files(/\.tsx?$/).filter((f) => /DecisionInterview/.test(read(f)))).toEqual([]);
+    // The board panel of a row (decisionPanel.tsx) still draws its own options; no other question surface may.
+    for (const f of ["ChatPanel.tsx", "focus/FocusView.tsx", "focus/DecisionCard.tsx", "askCard.tsx", "decisionSet.tsx"]) expect(readFileSync(join(SRC, f), "utf8"), f).not.toMatch(/type=.(radio|checkbox).|<(RadioGroup|Radio|Checkbox)\b/);
   });
 });

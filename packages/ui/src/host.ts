@@ -279,3 +279,8 @@ export interface SetupItem {
 }
 export type SetupOptionId = 'collections' | 'catalyst' | 'autopilot' | 'commands' | 'cloud';
 export interface SetupView { platform: string; offline: boolean; items: SetupItem[]; ready: number; done: boolean; step?: SetupId; lastPass?: string; options?: Partial<Record<SetupOptionId, 'chosen' | 'skipped'>> }
+
+/** A failed request of the host: the message of its body and the HTTP status, so a page can tell a closed question (409) from a failure by the status. */
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number) { super(message); this.name = 'ApiError'; }
+}

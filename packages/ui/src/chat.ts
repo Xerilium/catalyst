@@ -92,6 +92,8 @@ export interface ChatHost {
   interrupt(chatId: string): Promise<void>;
   /** Takes a queued message back; it never reaches the session. @req FR:reactor/chat/queue.cancel */
   cancel?(chatId: string, index: number, text: string): Promise<void>;
+  /** Delivers a queued message at once, by interrupting the step that runs. @req FR:reactor/chat/queue.now */
+  sendNow?(chatId: string, index: number, text: string): Promise<void>;
   /** The answer of the owner to a question of the agent, or a skip. @req FR:reactor/chat/ask.question */
   answer?(chatId: string, askId: string, r: { answers: Record<string, string> } | { declined: true }): Promise<void>;
   /** Clears the history and drops the session; the next message starts a fresh one. @req FR:reactor/chat/reset */

@@ -21,7 +21,7 @@ describe('the Answer button', () => {
     const user = userEvent.setup();
     await show(rig(rows(), { open: { decision: true } } as never));
     await user.click(screen.getByRole('button', { name: 'Answer 3' }));
-    expect(within(screen.getByRole('group', { name: 'Answer' })).getByText('1 of 3')).toBeInTheDocument();
+    expect(within(screen.getByRole('group', { name: 'Answer' })).getByText('Question 1 of 3')).toBeInTheDocument();
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('region', { name: 'Focus' })).toBeNull();
     // The group header has the Focus icon, which starts Focus on the group.

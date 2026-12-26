@@ -50,9 +50,10 @@ const svg = (d: ReactNode) => <svg viewBox="0 0 16 16" width="16" height="16" fi
 export type StepKind = 'read' | 'edit' | 'bash' | 'search' | 'web' | 'agent' | 'other';
 const KIND: Record<string, StepKind> = { Read: 'read', NotebookRead: 'read', Glob: 'search', Grep: 'search', LS: 'search', Edit: 'edit', MultiEdit: 'edit', Write: 'edit', NotebookEdit: 'edit', Bash: 'bash', WebFetch: 'web', WebSearch: 'web', SendMessage: 'agent' };
 const VERB: Record<StepKind, string> = { read: 'Read', edit: 'Edited', bash: 'Ran', search: 'Searched', web: 'Fetched', agent: 'Messaged agent', other: 'Used' };
-export const kindOf = (m: ChatMessage): StepKind => KIND[m.tool?.name ?? ''] ?? 'other';
+/** A tool with no name is a command. */
+export const kindOf = (m: ChatMessage): StepKind => (m.tool && !m.tool.name ? 'bash' : KIND[m.tool?.name ?? ''] ?? 'other');
 /** The verb of a step; a tool named Read says Read, and an unknown tool says its own name. */
-export const verbOf = (m: ChatMessage): string => (m.tool && !KIND[m.tool.name] ? m.tool.name : VERB[kindOf(m)]);
+export const verbOf = (m: ChatMessage): string => (m.tool?.name && !KIND[m.tool.name] ? m.tool.name : VERB[kindOf(m)]);
 export const ICONS: Record<StepKind, ReactNode> = {
   read: svg(<><path d="M4 1.8h5l3 3V14H4z" /><path d="M9 1.8V5h3" /></>),
   edit: svg(<path d="M10.5 2.5l3 3L5.5 13.5 2 14l.5-3.5z" />),
@@ -87,13 +88,18 @@ export function groupLabel(ms: ChatMessage[]): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+/** The collapsed line of a group that runs, such as `Running 3 commands…`. @req FR:reactor/chat/read.steps.group */
+export const runningLabel = (ms: ChatMessage[]): string => (ms.some((m) => kindOf(m) !== 'bash') ? S.chatRunningLine : ms.length === 1 ? S.chatRunningOne : t('chatRunningMany', { n: ms.length }));
+
 /** The words of the live step, such as `Reading FocusView.tsx`; Thinking when no step runs. */
 export function stepLabel(m: ChatMessage | undefined): string {
   if (!m?.tool || m.result !== undefined) return S.chatThinking;
   const x = m.tool.target?.split('/').pop() ?? '';
   const k = kindOf(m);
+  // A command never shows its text outside the expanded row.
+  if (k === 'bash') return S.chatRunningOne;
   if (!x) return S.chatThinking;
-  return k === 'read' ? t('chatReading', { x }) : k === 'edit' ? t('chatEditing', { x }) : k === 'bash' ? t('chatRunningStep', { x }) : k === 'search' ? t('chatSearching', { x }) : t('chatWorkingStep', { x });
+  return k === 'read' ? t('chatReading', { x }) : k === 'edit' ? t('chatEditing', { x }) : k === 'search' ? t('chatSearching', { x }) : t('chatWorkingStep', { x });
 }
 
 /**

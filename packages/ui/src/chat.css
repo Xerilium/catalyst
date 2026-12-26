@@ -409,3 +409,5 @@ html[data-tori-docked] .rx-main > .rx-work { margin-inline-start: min(440px, 92v
 .rx-qsumq { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--gen-color-text-secondary); }
 .rx-qsuma { flex: none; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .rx-qsum:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: 1px; }
+.rx-qc:focus { outline: none; }
+.rx-qnow { min-width: 0; padding-inline: 6px; }

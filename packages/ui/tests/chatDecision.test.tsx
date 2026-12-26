@@ -2,7 +2,8 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { QuestionSet } from '@xerilium/catalyst-queue/question';
-import { DecisionInterview } from '../src/interview';
+import { ApiError } from '../src/host';
+import { DecisionSet } from '../src/decisionSet';
 import { DecisionsProvider } from '../src/decisionPanel';
 import { mk, rig, show } from './rig';
 
@@ -13,7 +14,7 @@ const chat: QuestionSet = {
 const setup = (post: (p: string, b?: Record<string, unknown>) => Promise<Record<string, unknown>>, onChange = vi.fn(), onSkip = vi.fn()) => {
   const user = userEvent.setup();
   const act = vi.fn(async () => undefined);
-  render(<DecisionsProvider post={post as never} onChange={onChange} act={act as never}><DecisionInterview inline items={[{ set: chat, prKey: 'o/r#1', label: 'o/r 1' }]} open={vi.fn()} onClose={vi.fn()} onSkip={onSkip} /></DecisionsProvider>);
+  render(<DecisionsProvider post={post as never} onChange={onChange} act={act as never}><DecisionSet set={chat} prKey='o/r#1' open={vi.fn()} onDone={vi.fn()} /></DecisionsProvider>);
   return { user, act, onChange, onSkip };
 };
 
@@ -29,13 +30,24 @@ describe('a question of a chat in Focus', () => {
     expect(onChange).toHaveBeenCalled();
   });
   it('says calmly that the question was answered or skipped when the chat no longer holds it, and refreshes', async () => {
-    const post = vi.fn(async () => { throw new Error('That question is no longer open in the chat.'); });
+    const post = vi.fn(async () => { throw new ApiError('Whatever the host says.', 409); });
     const { user, onChange } = setup(post);
     await user.click(await screen.findByRole('radio', { name: /Main/ }));
     await user.click(screen.getByRole('button', { name: /submit|send|answer/i }));
     expect(await screen.findByText('Already answered or skipped')).toBeInTheDocument();
     expect(screen.queryByText(/no longer open/)).toBeNull();
     expect(onChange).toHaveBeenCalled();
+  });
+});
+
+describe('a failure that is not a 409', () => {
+  it('keeps its own message, even when it reads like a closed question', async () => {
+    const post = vi.fn(async () => { throw new ApiError('The chat is closed.', 502); });
+    const { user, onChange } = setup(post);
+    await user.click(await screen.findByRole('radio', { name: /Main/ }));
+    await user.click(screen.getByRole('button', { name: /submit|send|answer/i }));
+    expect(await screen.findByText('The chat is closed.')).toBeInTheDocument();
+    expect(onChange).not.toHaveBeenCalled();
   });
 });
 

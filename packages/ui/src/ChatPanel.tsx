@@ -21,7 +21,7 @@ import { ToriLive } from './toriLive';
 import { AskCard } from './askCard';
 import { StatusIcon } from './statusIcon';
 import { ChatFail, type ChatHost, type ChatMessage, type ChatNext, type ChatSender, type ChatView, type ToriContext } from './chat';
-import { JumpToLatest, ToolRow, groupLabel, refName, Avatar, cardName, commandOf, ICONS, kindOf, stepLabel, verbOf, CopyMessage } from './chatParts';
+import { JumpToLatest, ToolRow, groupLabel, runningLabel, refName, Avatar, cardName, commandOf, ICONS, kindOf, stepLabel, verbOf, CopyMessage } from './chatParts';
 import { Markdown } from './markdown';
 import { repoName } from './board';
 import type { Open } from './links';
@@ -296,6 +296,11 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
     if (q === undefined || !view) return;
     try { await host.cancel?.(view.chatId, i, q); if (!text.trim()) setText(q); } catch { /* the queue moved on: the message went already */ }
   };
+  const sendNowQueued = async (i: number) => {
+    const q = view?.queued[i];
+    if (q === undefined || !view) return;
+    try { await host.sendNow?.(view.chatId, i, q); } catch { /* the queue moved on: the message went already */ }
+  };
   const onFeedKey = (e: KeyboardEvent<HTMLDivElement>) => {
     const art = (e.target as HTMLElement).closest('article') as HTMLElement | null;
     if (!art) return;
@@ -417,12 +422,12 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
     if (r.kind === 'steps') {
       // The group is collapsed always; while it runs it shows one Running line with the name of the latest tool. @req FR:reactor/chat/read.steps.group
       const live = turn && r.id === rows.at(-1)?.id && r.ms.some((x) => x.result === undefined && !x.failed);
-      const exp = open_ && !live;
+      const exp = open_;
       return (
         <>
           <button type="button" className="rx-step rx-stepgroup" aria-expanded={exp} data-running={live || undefined} onClick={() => flip(r.id)}>
-            <span className="rx-stepverb">{live ? S.chatRunningLine : groupLabel(r.ms)}</span>{live && <span className="rx-steptarget">{r.ms.at(-1)?.tool?.name ?? ''}</span>}
-            {!live && <ChevronRight16Regular className="rx-stepchev" aria-hidden />}
+            <span className="rx-stepverb">{live ? runningLabel(r.ms) : groupLabel(r.ms)}</span>
+            <ChevronRight16Regular className="rx-stepchev" aria-hidden />
             {live && <span className="rx-steprun" aria-hidden />}
           </button>
           {exp && <div className="rx-steplist rx-stepcard">{r.ms.map((m) => <div key={m.id}><Step m={m} open expanded={!!folded[m.id]} onToggle={() => flip(m.id)} /></div>)}</div>}
@@ -451,7 +456,7 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
         </>
       );
     }
-    if (r.lane === 'me') return <>{groupHead(i, 'me') && stamp(r) && <div className="rx-agenthead rx-mehead">{clock(stamp(r))}</div>}<div className="rx-mebubble"><p>{m.text}</p></div>{m.queued && <span className="rx-queuednote">{t('chatQueuedNote', { name: agentName })}{canCancel && <Button size="small" appearance="subtle" className="rx-tbb rx-qcancel" icon={<Dismiss16Regular />} aria-label={S.chatCancelMsg} title={S.chatCancelMsg} onClick={() => void cancelQueued(Number(m.id.slice(1)))} />}</span>}</>;
+    if (r.lane === 'me') return <>{groupHead(i, 'me') && stamp(r) && <div className="rx-agenthead rx-mehead">{clock(stamp(r))}</div>}<div className="rx-mebubble"><p>{m.text}</p></div>{m.queued && <span className="rx-queuednote">{S.chatQueuedNote}{host.sendNow && <Button size="small" appearance="subtle" className="rx-qnow" onClick={() => void sendNowQueued(Number(m.id.slice(1)))}>{S.chatSendNow}</Button>}{canCancel && <Button size="small" appearance="subtle" className="rx-tbb rx-qcancel" icon={<Dismiss16Regular />} aria-label={S.chatCancelMsg} title={S.chatCancelMsg} onClick={() => void cancelQueued(Number(m.id.slice(1)))} />}</span>}</>;
     const long = hist.current.has(r.id) && lineCount(m.text) > LONG && !m.streaming;
     const txt = long && !open_ ? headOf(m.text) : m.text;
     return (
@@ -561,7 +566,7 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
             {/* A question of the agent waits for the owner. @req FR:reactor/chat/ask.question */}
             {view.ask && <AskCard key={view.ask.id} ask={view.ask} who={agentName} from={agent} send={(r) => { void host.answer?.(view.chatId, view.ask!.id, r); }} />}
             {/* @req FR:reactor/chat/think */}
-            {turn && !streaming && !view.ask && (
+            {turn && !streaming && !view.ask && liveStep !== S.chatRunningOne && (
               <>
               {rows.at(-1)?.lane !== 'agent' && <div className="rx-thinkhead" data-testid="think-head"><span className="rx-avslot"><Avatar from={agent} size={24} /></span><div className="rx-agenthead"><span className="rx-agentname">{agentName}</span></div></div>}
               <div className="rx-think" data-testid="thinking" aria-hidden>
@@ -598,7 +603,7 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
             if (hints.length && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setSlashOff(true); return; }
             // Enter on a command typed in full runs it; on a part of one, it completes it.
             if (hints.length && (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey && text !== `/${hints[slash]!.name}`))) { e.preventDefault(); setText(`/${hints[slash]!.name} `); return; }
-            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); if (e.repeat) ignore(); else void send(false); }
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); if (e.repeat) ignore(); else void send(e.metaKey || e.ctrlKey); }
             else if (e.key === 'ArrowUp' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); focusArticle(articles().at(-1)); }
           }} />
         <div className="rx-composerrow">
