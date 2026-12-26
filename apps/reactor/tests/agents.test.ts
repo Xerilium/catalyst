@@ -44,6 +44,7 @@ describe('the agents list', () => {
     r.sessions.pop();
     expect((await r.agents.list()).find((a) => a.id === 'local_b')).toMatchObject({ gone: true, presence: 'offline' });
   });
+  // @req FR:reactor/releases/agents.presence
   it('maps the state of Desktop to presence: working, needing input, available, offline', async () => {
     const r = rig([s('local_w', 'A', { working: true, state: 'working' }), s('local_n', 'B', { state: 'needs_input' }), s('local_u', 'C', { state: 'unread' }), s('local_i', 'D'), s('local_o', 'E', { live: false })]);
     const v = Object.fromEntries((await r.agents.list()).map((a) => [a.id, a]));
@@ -57,6 +58,7 @@ describe('the agents list', () => {
     expect(v.map((a) => a.mode)).toEqual(['default', 'unknown']);
     expect(await r.agents.status('local_b')).toMatchObject({ mode: 'unknown' });
   });
+  // @req FR:reactor/releases/agents.scope.auto
   it('links a session to the repo of its folder and carries its PR number', async () => {
     const r = rig([s('local_a', 'Fix', { cwd: '/w/hub', prNumber: 7 })], {}, { repoOf: (cwd) => (cwd === '/w/hub' ? 'acme/hub' : undefined) });
     const [a] = await r.agents.list();
@@ -76,6 +78,8 @@ describe('the agents list', () => {
     expect((await r.agents.list('v16')).map((a) => a.id)).toEqual(['local_b']);
     expect(await r.agents.update('nope', { role: 'lead' })).toBeUndefined();
   });
+  // @req FR:reactor/releases/agents.private
+  // @req FR:reactor/releases/agents.list.private
   it('reads no transcript to list, and never puts one in the view', async () => {
     const r = rig([s('local_a', 'Lead', { state: 'unread' })], { local_a: [{ at: '2026-12-24T09:30:00Z', kind: 'message', from: 'agent', text: 'SECRET CODE' }] });
     expect(JSON.stringify(await r.agents.list())).not.toContain('SECRET CODE');

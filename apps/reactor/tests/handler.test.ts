@@ -94,6 +94,7 @@ describe('host', () => {
   });
   /**
    * @req FR:reactor/queue-feed/private.loopback
+   * @req FR:reactor/release/trust.calls.loopback
    * @req FR:reactor/queue-feed/fresh.@http
    * @req FR:reactor/queue-feed/fresh.@http.queue
    */

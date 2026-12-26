@@ -5,6 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+// @req FR:reactor/releases/agents.scope.auto
 export function repoOfClone(cwd: string, read: (file: string) => string = (f) => readFileSync(f, 'utf8')): string | undefined {
   let text: string;
   try { text = read(join(cwd, '.git', 'config')); } catch { return undefined; }

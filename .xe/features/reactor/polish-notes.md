@@ -65,6 +65,10 @@ Each pass: what was fixed, what was skipped, and items that need a product decis
 
 - Done: gap 804 to about 570 (focus, sweep-driver, decisions in progress). Each id was read in code and test; heuristic matches were not used.
 - Unbuilt, verified by reading: decisions panel.content.ask (age and run), panel.discuss.cloud, use.next and many.next (Next decision), stale.detect, stale.detect.read, stale.closed, stale.panel.again, format.parse.bad (the History note), draft.private (30-day drop), many.one (Replaced state and History entry), submit.history.answer (comment link); sweep-driver settings.card.pause (sPauseTip is not shown); focus states.offline, states.empty.scope, progress.next, states.loading, states.failed, states.stale.
+- Release spec (99 ids): the plan is not built. What exists (the builder config, the update check, the fuses) is tagged under app/install.*. Unbuilt: the release script, smoke test, SBOM, stage list, settings-folder schema and migration (keep.version, keep.migrate), the About panel version and channel, winget. Linked: trust.calls.loopback.
+- Decision needed: release trust.runtime says the JIT entitlement only; apps/reactor/build/entitlements.mac.plist also allows unsigned executable memory and network client and server. Record a reason for each, or remove it.
+- Decision needed: release get.feed names the repo Xerilium/reactor with tag v{version}; the builder config publishes to Xerilium/catalyst with the prefix reactor-v. Pick one.
+- Releases agents (24 ids): linked bridge, presence, scope, and privacy; unbuilt: start.* (start an agent from a release), focus.* agent cards, engage.held.card, attention.triage, cloud.list, cloud.chat.
 - Decision needed: decisions draft.drop says the host drops the draft on submit, but the panel reads the draft of a closed set as its read-only answer, so the host keeps it. Pick one: keep the answers as the record (change the spec), or store them apart.
 - Decision needed: decisions stale.panel.anyway names the comment line "Answered against an older head of the PR"; the code writes "The PR changed after the AI asked." Pick one wording.
 

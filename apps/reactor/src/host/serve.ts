@@ -66,6 +66,7 @@ export async function startHost({ store, port = 0, staticDir, extras, secret }: 
     createReadStream(file).on('error', () => res.destroy()).pipe(res);
   });
   // `127.0.0.1` binds loopback only. @req FR:reactor/queue-feed/private.loopback
+  // @req FR:reactor/release/trust.calls.loopback
   await new Promise<void>((ok) => server.listen(port, '127.0.0.1', ok));
   const bound = (server.address() as { port: number }).port;
   own = new Set([`127.0.0.1:${bound}`, `localhost:${bound}`]);

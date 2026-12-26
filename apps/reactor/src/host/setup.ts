@@ -103,6 +103,7 @@ const SIGNIN: Partial<Record<ItemId, { cmd: string; args: string[] }>> = { 'gith
 const line = (c: { cmd: string; args: string[] }) => [c.cmd, ...c.args].join(' ');
 
 /** True when `cmd args` is one command of the install table or the sign-in list. @req FR:reactor/setup/install.official.table */
+// @req FR:reactor/setup/install.official.nopipe
 export function isOfficial(platform: NodeJS.Platform, cmd: string, args: string[]): boolean {
   const same = (c: { cmd: string; args: string[] }) => c.cmd === cmd && c.args.length === args.length && c.args.every((a, i) => a === args[i]);
   const table = INSTALL_TABLE[platform as 'darwin' | 'win32'];
@@ -289,6 +290,7 @@ export function createSetup(deps: SetupDeps): SetupApi {
   const build = async (): Promise<SetupView> => {
     const saved = load();
     const raw = await detect();
+    // @req FR:reactor/setup/platform.windows.git
     const need = (id: ItemId) => NEEDS[id].concat(platform === 'win32' && id === 'claude' ? ['git'] : []);
     // Catalyst is read only when its tools are ready, so it makes no GitHub call before then.
     let repos: string[] | undefined;
@@ -299,8 +301,10 @@ export function createSetup(deps: SetupDeps): SetupApi {
       if (repos?.length) raw.catalyst = { state: 'missing', reason: repos.length === 1 ? 'Catalyst is not in 1 repo.' : `Catalyst is not in ${repos.length} repos.` };
     }
     const bad = ITEM_IDS.some((id) => raw[id].state !== 'ready');
+    // @req FR:reactor/setup/offline.local
     const offline = bad && !(await Promise.all(['https://github.com', 'https://registry.npmjs.org'].map(reach))).some(Boolean);
     const brew = platform === 'darwin' ? !!(await probe('brew', { ...env }).catch(() => undefined)) : true;
+    // @req FR:reactor/setup/platform.windows.winget
     const winget = platform === 'win32' ? !!(await probe('winget', { ...env }).catch(() => undefined)) : true;
     const items: SetupItem[] = ITEM_IDS.map((id) => {
       const r = raw[id];
@@ -365,6 +369,8 @@ export function createSetup(deps: SetupDeps): SetupApi {
     if (deps.pty) {
       try {
         const r = resolveCommand(c.cmd, c.args, { platform, env: e });
+        // @req FR:reactor/setup/install.terminal.admin
+        // @req FR:reactor/setup/signin.private
         const term = deps.pty(r.file, r.args, { cwd: homedir(), env: e, cols: 100, rows: 24 });
         l.term = term; l.terminal = 'panel';
         term.onData((d) => { l.out = (l.out + d).slice(-50_000); emit(id, { type: 'out', data: d }); });

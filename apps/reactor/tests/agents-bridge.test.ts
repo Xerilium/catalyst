@@ -14,6 +14,7 @@ describe('the Desktop bridge', () => {
   };
   const wrap = (result: unknown) => ({ code: 0, out: JSON.stringify({ result: typeof result === 'string' ? result : JSON.stringify(result), is_error: false }) });
 
+  // @req FR:reactor/releases/agents.bridge.state
   it('is available only when Claude Desktop started Reactor, with no AI call to find out', () => {
     expect(desktopAvailable(DESK)).toBe(true);
     expect(desktopAvailable({ PATH: '/bin' })).toBe(false);
@@ -21,9 +22,11 @@ describe('the Desktop bridge', () => {
     expect(r.tools.bridge()).toEqual({ available: false, reason: 'Open Reactor from Claude Desktop to list its sessions.' });
     expect(r.calls).toEqual([]);
   });
+  // @req FR:reactor/releases/agents.bridge.setting
   it('is off when the owner turns agents.desktopBridge off', () => {
     expect(rig({ values: { 'agents.desktopBridge': 'false' } }).tools.bridge()).toEqual({ available: false, reason: 'The Desktop bridge is off in Settings.' });
   });
+  // @req FR:reactor/releases/agents.bridge
   it('passes the Claude Code variables on, and never a GitHub, registry or Anthropic key', () => {
     const e = bridgeEnv(DESK);
     expect(e).toMatchObject({ CLAUDE_CODE_HOST_SESSION_ID: 'local_x', CLAUDE_CODE_CHILD_SESSION: '1', CLAUDE_AGENT_SDK_MCP_NO_PREFIX: '1', PATH: '/bin', HOME: '/h' });

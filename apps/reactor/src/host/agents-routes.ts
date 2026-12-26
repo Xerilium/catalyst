@@ -21,6 +21,7 @@ export function createAgentRoutes(agents: Agents): DriverRoutes {
       const method = req.method ?? 'GET';
       if (path === BASE) {
         if (method !== 'GET') { no(res); return true; }
+        // @req FR:reactor/releases/agents.bridge.state
         const bridge = agents.bridge();
         json(res, 200, { agents: await agents.list(new URL(req.url ?? path, 'http://host').searchParams.get('scope') ?? undefined), bridge, ...(bridge.reason ? { hint: bridge.reason } : {}) });
         return true;

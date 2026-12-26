@@ -112,6 +112,7 @@ export function createAgents(d: {
   };
   const sessions = async (fresh = false): Promise<SessionInfo[]> => d.tools.list(fresh ? { fresh } : undefined).catch(() => []);
   const nameOf = (id: string, title: string): string => { const r = saved[id]?.role ?? classifyRole(title); return r ? LABEL[r] : title; };
+  // @req FR:reactor/releases/agents.presence
   const presenceOf = (s: SessionInfo | undefined): AgentView['presence'] => (!s || s.live === false ? 'offline' : s.working || s.state === 'working' ? 'working' : 'available');
 
   /** The view of one session. A session needing input is a message that needs the owner; an unread one is for information. */

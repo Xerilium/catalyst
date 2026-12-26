@@ -11,6 +11,7 @@ import type { SessionEvent, SessionInfo, SessionTools } from './agents';
 
 type Exec = (cmd: string, args: string[], o: { env: NodeJS.ProcessEnv; timeout: number }) => Promise<{ code: number; out: string }>;
 
+// @req FR:reactor/releases/agents.bridge
 const TOOLS = ['list_sessions', 'get_session', 'list_events', 'send_message'].map((t) => `mcp__ccd_session_mgmt__${t}`);
 const LIST_TTL_MS = 60_000;
 const CALL_TIMEOUT_MS = 90_000;
@@ -19,10 +20,12 @@ const BREAKER_FAILS = 3;
 const BREAKER_MS = 10 * 60_000;
 const KEEP = new Set(['PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'TMPDIR', 'LANG', 'TERM', 'SystemRoot', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'ComSpec']);
 const PREFIX = /^(CLAUDE_CODE_|CLAUDE_AGENT_SDK_)/;
+// @req FR:reactor/releases/agents.bridge.setting
 const OFF = 'The Desktop bridge is off in Settings.';
 const NOT_DESKTOP = 'Open Reactor from Claude Desktop to list its sessions.';
 
 /** True when the environment is one Claude Desktop gave a session. No AI call. */
+// @req FR:reactor/releases/agents.bridge.state
 export const desktopAvailable = (env: NodeJS.ProcessEnv): boolean => !!(env.CLAUDE_CODE_HOST_SESSION_ID || env.CLAUDE_CODE_CHILD_SESSION);
 
 /** The environment of a bridge call: the Claude Code variables and the basics, and never a GitHub, registry or Anthropic key. */

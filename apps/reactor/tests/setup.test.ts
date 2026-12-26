@@ -163,6 +163,7 @@ describe('setup install', () => {
     expect(Object.values(INSTALL_TABLE[platform]).map((c) => [c!.cmd, ...c!.args].join(' '))).toContain(command);
   });
   // @req FR:reactor/setup/install.official.table
+  // @req FR:reactor/setup/install.official.nopipe
   it('refuses any command outside the table and any piped script', () => {
     expect(isOfficial('darwin', 'brew', ['install', 'gh'])).toBe(true);
     expect(isOfficial('darwin', 'brew', ['install', 'gh', 'extra'])).toBe(false);
@@ -314,6 +315,7 @@ describe('setup sign-in', () => {
     expect(readFileSync(r.file, 'utf8')).not.toContain('ABCD-1234');
   });
   // @req FR:reactor/setup/offline.cannot
+  // @req FR:reactor/setup/offline.local
   it('holds each install and sign-in while offline, and still detects the tools', async () => {
     const r = rig({ ...ready, net: false });
     const v = await r.setup.get();
