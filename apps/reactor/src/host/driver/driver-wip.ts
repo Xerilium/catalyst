@@ -1,0 +1,59 @@
+/**
+ * The WIP label of a run: add it before an AI run, take it off when the run ends. State stays in the driver.
+ * @req FR:reactor/sweep-driver/wip.start
+ * @req FR:reactor/sweep-driver/wip.end
+ */
+import type { Work } from './executor';
+import type { Registry } from './registry';
+import type { Note } from './types';
+import { prLabel } from '@xerilium/catalyst-queue/settings';
+import { clip, type Entry } from './driver-support';
+
+export interface WipDeps {
+  d: { values: () => Record<string, string>; registry: Registry; wip?: { ensure(key: string): Promise<{ added: boolean }>; has?(key: string): Promise<boolean>; label(): string; drop(key: string): Promise<unknown> } };
+  log: (event: string, fields: Record<string, unknown>) => void;
+  addNote: (n: Omit<Note, 'at'>) => void;
+}
+
+export function createWip({ d, log, addNote }: WipDeps) {
+  const wipFailed = (key: string, what: string, x: unknown) => {
+    const cause = clip(x instanceof Error ? x.message : String(x));
+    // A WIP label step that failed is no notice: nothing for the owner to do, and the sweep takes the label off later. It stays in the log and in History. @req FR:reactor/sweep-driver/wip.stale
+    log('driver.wip', { key, what, ...(cause ? { error: cause } : {}) });
+    const pr = key.includes('#');
+    addNote({ key, kind: 'action', action: 'wip', outcome: 'failed', level: 'warning', text: `${prLabel(key, d.values()['queue.names'])}: ${what} failed${cause ? `: ${cause}` : ''}`, ...(cause ? { cause } : {}), ...(pr ? { repo: key.slice(0, key.indexOf('#')), number: Number(key.slice(key.indexOf('#') + 1)) } : {}) });
+  };
+
+  /**
+   * Adds the WIP label before an AI run. Answers true when the PR has the label and Reactor did not add it, so the run must not start.
+   * A failed add never blocks the run.
+   * @req FR:reactor/sweep-driver/wip.start
+   * @req FR:reactor/sweep-driver/wip.held
+   */
+  const wipOn = async (w: Work, e: Entry): Promise<boolean> => {
+    if (!d.wip || !w.key.includes('#')) return false;
+    // A status update never adds the label, but it never runs on a PR that someone else holds with it. @req FR:reactor/sweep-driver/wip.held.status
+    if (w.kind === 'update-status') { try { return (await d.wip.has?.(w.key)) === true; } catch { return false; } }
+    try {
+      const r = await d.wip.ensure(w.key);
+      if (!r.added) return true;
+      d.registry.update(e.runId, { wip: d.wip.label() });
+    } catch (x) { wipFailed(w.key, `Adding the ${d.wip.label()} label`, x); }
+    return false;
+  };
+
+  /**
+   * Takes the WIP label off when this run added it and no other run of Reactor is live on the PR; another live run takes the label over.
+   * A failed removal keeps the record, so the next start tries again.
+   * @req FR:reactor/sweep-driver/wip.end
+   * @req FR:reactor/sweep-driver/wip.survive
+   */
+  const wipOff = async (runId: string): Promise<void> => {
+    const r = d.registry.get(runId);
+    if (!d.wip || !r?.wip) return;
+    const other = d.registry.active().find((x) => x.id !== runId && x.kind !== 'server' && x.key.toLowerCase() === r.key.toLowerCase());
+    if (other) { d.registry.update(other.id, { wip: r.wip }); d.registry.update(runId, { wip: '' }); return; }
+    try { await d.wip.drop(r.key); d.registry.update(runId, { wip: '' }); } catch (x) { wipFailed(r.key, `Removing the ${r.wip} label`, x); }
+  };
+  return { wipFailed, wipOn, wipOff };
+}
