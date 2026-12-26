@@ -41,17 +41,23 @@ Each pass: what was fixed, what was skipped, and items that need a product decis
 - Done: `driver.ts` went from 2 268 to 1 734 lines in four commits with no change of behavior (interface, support, repeat guard, bot wait, WIP steps). The rest shares live state; a further split needs a state object, not a move.
 - Added: each board read now logs request time, search wait, retries, and the slowest request, so the next slow read names its cause. A cold read measured 6 s and a warm read under 1 s, so the slow reads are not a fixed cost.
 
-## Pass 3 (light mode, 600/1200)
 ## Host pass 5 (security and resources)
 
 - Fixed: a board read now goes first. A new install waits up to 5 s for a read in flight and runs under `nice` on macOS and Linux. A PR-attached Tori turn runs only read tools, the page tool, and the issue tool. Cloud results count only from the signed-in user. A question always belongs to the PR of its report. The guard refuses a push that deletes a branch. Page text carries a data banner.
 - Checked, no change: page read (https only, no redirect, per-view filter, 12 a minute, 20 000 chars); hook and `gh api` allowlist; `/api/tori/help` (bounded, only a note); logs rotate at 2 MB over 5 files; run output files go after 3 days at start.
 - Open: run output files are cleared at start only, and one file has no size cap. The audit shows 2 dev-tool advisories (glob, minimatch) in the root install; neither ships in Reactor. Idle CPU with 400 PRs needs a quiet machine.
 
+## Pass 3 (light mode, 600/1200)
 
 - Fixed: Settings and Monitoring no longer show the Focus commands, scope menu, or keyboard help while Focus is on, and the empty command bar band under their title is gone.
 - Decided: the Monitoring "Show all" bar was the Focus scope menu leaking into a back page, so it is removed there; the board scope stays in the title.
 - Checked clean: board, row detail, Focus card, Tori, sweep flyout, settings in light mode.
+
+## Passes 4-6 (setup, keyboard, states, 360 px)
+
+- Fixed: the command bar search pushed 42px past the window edge at 360 px. It now shrinks to the space left.
+- Checked clean: setup (install, run, sign-in, repos) in light and dark at 600/900; tab order and focus rings on board, Settings, Tori and Focus; Esc closes Tori, flyout and Start Focus; loading, error and empty board at 360/900.
+- Not walked: native pane states (Electron only).
 
 ## Needs a product decision
 

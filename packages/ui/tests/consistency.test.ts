@@ -73,6 +73,10 @@ describe('consistency of the UI source', () => {
   it('the command bar hides when a page with a back arrow has no search and the bar has no command left', () => {
     expect(read('topbar.tsx')).toMatch(/hidden=\{p\.noSearch && !\(p\.refresh && !p\.back\) && !\(p\.focus && !p\.back\)/);
   });
+  /** @req FR:reactor/board-page/look.narrow */
+  it('the command bar search can shrink under 420 px', () => {
+    expect(read('page.css')).toMatch(/@media \(max-width: 420px\) \{ \.rx-cmdbar \.rx-search \{ flex: 1 1 0; width: auto; min-width: 44px;/);
+  });
   it('the Focus commands never show on a page with a back arrow, such as Settings or Monitoring', () => {
     const bad = read('topbar.tsx').split('\n').filter((l) => /p\.focusBar( &&|\?)/.test(l) && !/!p\.back/.test(l));
     expect(bad.map((l) => l.trim().slice(0, 80))).toEqual([]);
