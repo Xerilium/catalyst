@@ -10,6 +10,8 @@ const none = () => undefined;
 describe('agent guard', () => {
   // @req FR:reactor/sweep-driver/switch.never.hook
   // @req FR:reactor/sweep-driver/switch.never.tools
+  // @req FR:reactor/sweep-driver/wip.prompt
+  // @req FR:reactor/sweep-driver/switch.never
   it('refuses merge, ready, close, label, API, merge-playbook, and push-to-main steps anywhere in a command', () => {
     for (const c of [
       'gh pr merge 5 --squash', 'cd x && gh  pr merge 5', 'gh pr ready 5', 'gh pr edit 5 --add-label Autopilot', 'gh pr edit 5 --remove-label=Ready', 'gh issue edit 5 --add-label x', 'gh label create x', 'gh label delete x',

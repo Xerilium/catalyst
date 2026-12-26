@@ -68,6 +68,7 @@ describe('prompt and env', () => {
   // @req FR:reactor/sweep-driver/switch.never.prompt
   // @req FR:reactor/sweep-driver/run.comment
   // @req FR:reactor/sweep-driver/run.prompt.minimal
+  // @req FR:reactor/sweep-driver/wip.prompt
   it('is the command alone: no rules, no report format, no trailer, no context of earlier runs', () => {
     const w = { id: 'w', key: 'o/r#5', kind: 'sweep' as const, repoClass: 'catalyst' as const, command: '/catalyst:pr-sweep 5 autonomous', at: 'x', context: { decisions: ['d'], threads: [], followups: [], lastReport: 'Nothing changed.' } };
     expect(buildPrompt(w as never)).toBe('/catalyst:pr-sweep 5 autonomous');
@@ -93,6 +94,7 @@ describe('prompt and env', () => {
     expect(e).toEqual({ PATH: '/bin', HOME: '/h', CATALYST_DRIVER: 'reactor', CATALYST_DRIVER_TRAILER: REACTOR_TRAILER });
   });
   // @req FR:reactor/sweep-driver/context.comment.driver
+  // @req FR:reactor/sweep-driver/run.trailer
   it('names Reactor as the driver of every run it starts, whatever the host env says', () => {
     expect(runEnv({ PATH: '/bin' }).CATALYST_DRIVER).toBe('reactor');
     expect(runEnv({ PATH: '/bin', CATALYST_DRIVER: 'other', CATALYST_DRIVER_TRAILER: 'x' }).CATALYST_DRIVER_TRAILER).toBe(REACTOR_TRAILER);

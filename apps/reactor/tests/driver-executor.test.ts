@@ -481,6 +481,7 @@ describe('worktrees', () => {
    * @req FR:reactor/sweep-driver/run.worktree.orphan
    * @req FR:reactor/sweep-driver/run.worktree.merged
    * @req FR:reactor/sweep-driver/run.worktree.owner
+   * @req FR:reactor/sweep-driver/run.worktree.prune
    */
   it('removes the worktrees of PRs that are gone and the orphans, keeps those of open PRs and the live run, and leaves the owner branches', async () => {
     const x = world({ open: new Set(['o/r#5']) });
@@ -495,6 +496,8 @@ describe('worktrees', () => {
     const n = await x.w.sweep!();
     expect(n).toMatchObject({ worktrees: 2, kept: 0 });
     expect(x.removed.sort()).toEqual([gone.dir, join('/r/wt', 'dead')].sort());
+    // The entries of the source repo for the removed folders are pruned too. @req FR:reactor/sweep-driver/run.worktree.prune
+    expect(x.calls.some((c) => c[3] === 'worktree' && c[4] === 'prune')).toBe(true);
     expect(x.dirs.has(kept.dir)).toBe(true);
     expect(x.dirs.has(live.dir)).toBe(true);
     expect([...x.branches.get(x.dev)!].sort()).toEqual(['feature-x', 'main', 'reactor/run-o_r_5', 'reactor/run-o_r_7']);
@@ -502,6 +505,7 @@ describe('worktrees', () => {
   // @req FR:reactor/sweep-driver/run.worktree.one
   // @req FR:reactor/sweep-driver/run.worktree.age
   // @req FR:reactor/sweep-driver/run.worktree.bound
+  // @req FR:reactor/sweep-driver/run.worktree.clean
   it('removes leftovers of any kind or suffix, and the worktree of a PR with no run for the cleanup age, a bounded number a pass', async () => {
     const x = world({ open: new Set(['o/r#5']) });
     const one = await x.w.prepare(work(), 'o_r_5');
@@ -574,6 +578,7 @@ describe('worktrees', () => {
     expect(n).toMatchObject({ worktrees: 2, kept: 1 });
   });
   // @req FR:reactor/sweep-driver/view.workspace
+  // @req FR:reactor/sweep-driver/monitor.volume
   it('answers the workspace numbers with the root as a home-relative path, read at most once a minute', async () => {
     const x = world();
     await x.w.prepare(work(), 'one');
@@ -803,6 +808,7 @@ describe('model and effort of a local run', () => {
     expect(h.ranWith).not.toContain('SECRET PROMPT');
   });
   /** @req FR:reactor/sweep-driver/settings.card.model */
+  // @req FR:reactor/sweep-driver/registry.record.model
   it('passes --model and --effort to claude only when set, logs them, and records them on the run', async () => {
     const child = fakeChild();
     let seen: string[] = [];

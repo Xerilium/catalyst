@@ -1,6 +1,7 @@
 /**
  * The totals of Queued for AI, from one list of items. The nav, the Sweep flyout, and the Monitoring queue line all read these.
  * @req FR:reactor/sweep-driver/queue.totals
+ * @req FR:reactor/sweep-driver/queue.totals.one
  */
 import type { QueueItem, QueueTotals } from './types';
 

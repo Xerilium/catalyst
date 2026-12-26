@@ -343,6 +343,7 @@ export function createActions({ file, now = () => new Date(), writer, dispatcher
       const [repo = '', n = ''] = key.split('#');
       try { return await (await signedIn()).prInfo(repo, Number(n)); } catch (e) { throw e instanceof WriteError ? new ActionError(statusOf(e), e.message) : e; }
     },
+    // @req FR:reactor/sweep-driver/bot.rebase.gate
     async botRebase(key, bot) {
       keyed(key);
       const [repo = '', n = ''] = key.split('#');

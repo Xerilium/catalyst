@@ -1227,6 +1227,7 @@ describe('AI actions offered only when they run', () => {
     createDriver({ executors: [r.fx.ex], dispatcher: r.dispatcher, comments: { list: () => r.comments.list, consume: () => undefined }, registry: r.registry, governor: r.governor, sampler: r.sampler, values: () => r.values, clock: r.clock, file: join(r.dir, 'driver.json'), check });
 
   // @req FR:reactor/sweep-driver/signin.notice
+  // @req FR:reactor/sweep-driver/notice.persistent
   it('shows one Sign in notice when the check and the AI test fail for the same sign-in, keeps the error in its fix, and resolves it when the sign-in works', async () => {
     const r = rig();
     let signed = false;
@@ -1641,6 +1642,7 @@ describe('PR context and status in the driver', () => {
 
   // @req FR:reactor/sweep-driver/notice.network
   // @req FR:reactor/sweep-driver/status.banner.cause
+  // @req FR:reactor/sweep-driver/notice.persistent
   it('says one network notice and the cause for a status update that fails with no network, and adds no note or notice for the PR', async () => {
     let due = true;
     let up = false;

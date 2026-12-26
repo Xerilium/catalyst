@@ -101,6 +101,7 @@ export const RESULT_GRACE_MS = 30_000;
  * @req FR:reactor/sweep-driver/live.input.text
  * @req FR:reactor/sweep-driver/live.input.auth
  * @req FR:reactor/sweep-driver/live.end
+ * @req FR:reactor/sweep-driver/registry.record.model
  */
 export function cliRunner({ spawn = spawnTool as Spawn, command = 'claude', platform = process.platform, timer, kill, taskkill, graceMs, input = () => 'text', uuid = randomUUID, files = { open: (f: string) => openSync(f, 'a'), close: (fd: number) => closeSync(fd), read: readFrom }, every = (fn, ms) => { const t = setInterval(fn, ms); t.unref?.(); return () => clearInterval(t); } }: { spawn?: Spawn; command?: string; platform?: NodeJS.Platform; timer?: Timer; kill?: Kill; taskkill?: (args: string[]) => void; graceMs?: number; input?: () => InputMode; uuid?: () => string; /** The output file of a run that outlives this process. */ files?: { open(file: string): number; close(fd: number): void; read(file: string, at: number): Buffer }; /** Repeats a function; answers how to stop it. */ every?: (fn: () => void, ms: number) => () => void } = {}): Runner {
   return {

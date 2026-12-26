@@ -26,6 +26,7 @@ describe('PR-to-PR dependencies', () => {
     expect(r.x.unblocks('o/r#57')).toEqual(['o/r#32']);
     expect(r.x.gateOf('o/r#57')).toBeUndefined();
   });
+  // @req FR:reactor/sweep-driver/depends.read
   it('reads the body lines with no call, and reads the native list at most once in ten minutes and five a pass', async () => {
     const r = rig([pr(1, { body: 'Depends on #2' }), pr(2), ...Array.from({ length: 8 }, (_, i) => pr(10 + i, { threads: held }))]);
     await r.tick();

@@ -48,6 +48,7 @@ export function createBots({ d, clock, botWait, resolves, save, record, tick }: 
   function resolveOrAskBot(w: Work, files: string[]): void {
     const k = w.key.toLowerCase();
     const at = new Date(clock.now()).toISOString();
+    // @req FR:reactor/sweep-driver/bot.rebase.gate
     const bot = (d.board?.()?.rows ?? []).find((r) => `${r.repo}#${r.number}`.toLowerCase() === k)?.detail?.author;
     if (!d.botRebase || !bot || !/^(dependabot|renovate)\[bot\]$/.test(bot)) { resolves.set(k, { key: w.key, files, repoClass: w.repoClass, at, orig: w }); return; }
     // A restart keeps the wait: the bot was asked already, and is not asked again. @req FR:reactor/sweep-driver/bot.rebase.persist

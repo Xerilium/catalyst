@@ -2,6 +2,7 @@
  * Live tests: Reactor starts the dev server of a PR in Needs live test, so the owner can test it.
  * One server runs at a time by default (`queue.agent.maxServers`), the rest wait, and a server stops when its PR leaves the group.
  * @req FR:reactor/sweep-driver/live
+ * @req FR:reactor/sweep-driver/live.limit
  */
 import type { PrReport, QueueList } from '@xerilium/catalyst-queue/schema';
 import { repoLabel, prLabel } from '@xerilium/catalyst-queue/settings';

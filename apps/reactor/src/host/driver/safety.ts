@@ -62,6 +62,7 @@ export function readLists(values: Record<string, string>): { allow: string[]; de
 
 const STRIP = new Set(['GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN', 'GITHUB_PAT', 'NODE_AUTH_TOKEN', 'NPM_TOKEN']);
 /** The environment of a run: no token of GitHub or of the registry. @req NFR:reactor/sweep-driver/safe */
+// @req FR:reactor/sweep-driver/run.trailer
 export function runEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const out: NodeJS.ProcessEnv = {};
   for (const [k, v] of Object.entries(env)) if (!STRIP.has(k.toUpperCase()) && v !== undefined) out[k] = v;
@@ -75,6 +76,9 @@ export function runEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
  * The prompt of a run: the command and the owner's comment, nothing else. Catalyst owns the rules of a run.
  * A review run adds the one line that names the verdict word, since only Reactor reads it.
  * @req FR:reactor/sweep-driver/run.prompt.minimal
+ * @req FR:reactor/sweep-driver/switch.never.prompt
+ * @req FR:reactor/sweep-driver/wip.prompt
+ * @req FR:reactor/sweep-driver/run.prompt.noask
  */
 import { verdictInstruction } from '../verdicts';
 export function buildPrompt(w: Work): string {

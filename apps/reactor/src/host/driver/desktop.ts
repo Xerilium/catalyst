@@ -19,6 +19,8 @@ export type DesktopResult = { ok: true; restored: boolean } | { ok: false; statu
 
 export function createDesktop(d: DesktopDeps): { open(run: Run | undefined): Promise<DesktopResult> } {
   return {
+    // @req FR:reactor/sweep-driver/talk.desktop.restore
+    // @req FR:reactor/sweep-driver/talk.desktop.refuse
     async open(run) {
       if (!run) return { ok: false, status: 404, message: 'This run is gone.' };
       if (run.backend === 'cloud') return { ok: false, status: 409, message: 'A cloud session opens on the web, not in Claude Desktop.' };

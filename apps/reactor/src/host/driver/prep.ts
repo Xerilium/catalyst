@@ -46,6 +46,7 @@ export interface PrepInput {
   branchPackage: string | undefined;
 }
 
+// @req FR:reactor/sweep-driver/prep.conflict
 export async function prepareBranch(i: PrepInput): Promise<PrepResult> {
   const git = (...a: string[]) => i.exec('git', ['-C', i.dir, ...a], { cwd: i.dir });
   const mine = versionOf(catalystPin(i.branchPackage));

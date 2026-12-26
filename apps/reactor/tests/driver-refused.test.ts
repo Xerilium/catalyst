@@ -27,6 +27,7 @@ async function finish(lines: string[], code = 0) {
 
 describe('a refused command ends the run as failed', () => {
   // @req FR:reactor/sweep-driver/run.refused
+  // @req FR:reactor/sweep-driver/run.prompt.noask
   it('fails a run whose tool call needed approval, and names the blocked step in a few words, though the agent said done', async () => {
     const r = await finish([use('t1', 'git rebase origin/dev'), refusal('t1', 'This command requires approval'), ok]);
     expect(r.ok).toBe(false);

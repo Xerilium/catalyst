@@ -39,6 +39,14 @@ describe('driver routes', () => {
     expect(v).toMatchObject({ enabled: true, state: 'running', capacity: { binding: expect.any(String), meters: expect.any(Array) } });
     expect(v.capacity.meters.map((m: { kind: string }) => m.kind)).toEqual(['sessions', 'servers', 'cpu', 'mem']);
   });
+  // @req FR:reactor/sweep-driver/run.worktree.clean
+  it('answers Clean up now on POST only, with one pass and no removal when no cleaner is set', async () => {
+    const { host } = await start();
+    expect((await fetch(url(host, '/api/driver/clean-worktrees'))).status).toBe(405);
+    const r = await fetch(url(host, '/api/driver/clean-worktrees'), { method: 'POST' });
+    expect(r.status).toBe(200);
+    expect(await r.json()).toMatchObject({ worktrees: 0 });
+  });
   // @req FR:reactor/sweep-driver/stop.all
   it('answers the report of Stop and save and of Force stop on POST only, and pauses the driver', async () => {
     const { host, driver } = await start();

@@ -191,6 +191,7 @@ const list = (title: string, items: string[]) => (items.length ? [`${title}:`, .
  * @req FR:reactor/sweep-driver/cloud.prompt
  * @req FR:reactor/sweep-driver/context.prompt
  * @req FR:reactor/sweep-driver/cloud.safe
+ * @req FR:reactor/sweep-driver/run.trailer
  */
 export function cloudPrompt(w: Work, runId: string, branch: string): string {
   return [

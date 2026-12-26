@@ -12,6 +12,7 @@ import { dirname } from 'node:path';
  * @req FR:reactor/sweep-driver/switch.never.hook
  * @req FR:reactor/sweep-driver/switch.never.tools
  * @req FR:reactor/sweep-driver/merge
+ * @req FR:reactor/sweep-driver/switch.never
  */
 export function checkCommand(command: string, script: (name: string) => string | undefined, depth = 0, branches: string[] = ['main', 'master']): string | undefined {
   // The default branch is the one the repo names; main and master are the guess only when it is unknown. @req FR:reactor/sweep-driver/switch.never.hook.hardening

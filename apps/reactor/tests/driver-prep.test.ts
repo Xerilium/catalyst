@@ -48,6 +48,7 @@ describe('PR prep before any AI', () => {
     expect(await prepareBranch(input(git({ push: 1 }), { canPush: true }))).toMatchObject({ rebased: true, pushed: false, note: expect.stringContaining('push of the branch failed') });
   });
   // @req FR:reactor/sweep-driver/prep.resolve.text
+  // @req FR:reactor/sweep-driver/prep.conflict
   it('names at most three conflict files in the error, then how many more, and keeps the full list', async () => {
     const g = git({ rebase: 1, conflicts: 'a.ts\nb.ts\nc.ts\nd.ts\ne.ts\n' });
     const r = await prepareBranch(input(g, { canPush: true }));
