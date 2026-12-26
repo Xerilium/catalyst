@@ -7,7 +7,7 @@ import type { QueueList } from '@xerilium/catalyst-queue/schema';
 import { countText, pinGlyph } from '../src/rail';
 import { QueuePage, type QueueHost, type ShellCommand } from '../src';
 import { GroupSection } from '../src/rows';
-import { NOW, list, mk, rig, show, wide, ready } from './rig';
+import { NOW, REFRESH, list, mk, rig, show, wide, ready } from './rig';
 
 const css = readFileSync(join(__dirname, '..', 'src', 'page.css'), 'utf8');
 const rows = [
@@ -264,7 +264,7 @@ describe('top bar', () => {
     expect(css).toMatch(/html\[data-platform=win32\][^{]*\.rx-hr[^{]*\{ padding-inline-end: calc\(100vw - env\(titlebar-area-width/);
     expect(css).not.toMatch(/display-mode: fullscreen/);
     expect(css).not.toMatch(/\.rx-wtb/);
-    expect(screen.getByRole('button', { name: 'Refresh' })).toHaveClass('rx-cb');
+    expect(screen.getByRole('button', { name: REFRESH })).toHaveClass('rx-cb');
   });
   /**
    * @req FR:reactor/board-page/look.header.nav
@@ -322,7 +322,7 @@ describe('top bar', () => {
     const r = shell({ actions: async () => ({ actions: [], comments: [] }) });
     await show(r);
     expect(screen.queryByRole('button', { name: /^Run/ })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Refresh' }).textContent).toBe('Refresh list');
+    expect(screen.getByRole('button', { name: REFRESH }).textContent).toBe('Refresh list');
   });
   /** @req FR:reactor/board-page/look.header.list.age */
   it('shows the as-of age beside Refresh only when the queue is over 10 minutes old', async () => {
@@ -385,13 +385,13 @@ describe('settings view', () => {
     await show(shell());
     await user.click(within(rail()).getByRole('button', { name: 'Settings' }));
     await screen.findByRole('main', { name: 'Settings' });
-    expect(screen.queryByRole('button', { name: 'Refresh' })).toBeNull();
+    expect(screen.queryByRole('button', { name: REFRESH })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Show or hide the PR pane' })).toBeNull();
     expect(within(rail()).getByRole('button', { name: 'Core 3' })).not.toHaveAttribute('inert');
     expect(screen.getByRole('searchbox', { name: 'Search settings' })).toBeEnabled();
     await user.click(within(rail()).getByRole('button', { name: 'Core 3' }));
     await waitFor(() => expect(screen.queryByRole('main', { name: 'Settings' })).toBeNull());
-    expect(screen.getByRole('button', { name: 'Refresh' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: REFRESH })).toBeEnabled();
   });
   /** @req FR:reactor/board-page/settings.gear */
   it('leaves Settings for the board when the Settings button is picked again, and marks it pressed meanwhile', async () => {
@@ -482,7 +482,7 @@ describe('states', () => {
     const r = rig([], {}, { repos: [{ repo: 'acme/app', collection: 'Core' }] });
     render(<QueuePage host={r.h} now={() => NOW} />);
     expect(await screen.findByText('Nothing waits on you.')).toBeInTheDocument();
-    await user.click(screen.getAllByRole('button', { name: 'Refresh' }).at(-1)!);
+    await user.click(screen.getAllByRole('button', { name: REFRESH }).at(-1)!);
     expect(r.h.act).toHaveBeenCalledWith({ type: 'refresh' });
   });
   /** @req FR:reactor/board-page/settings.first */

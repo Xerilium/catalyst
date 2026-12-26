@@ -3,6 +3,7 @@
  * Details (how often it looks, the worktrees folder, and Run a test), Limits, and the blocks Settings passes in (Catalyst repos and Other repos).
  * Each fold shows a one-line summary and nests its block at the shared indent.
  */
+import { Fail } from './notify';
 import { PrimaryToggle } from './toggles';
 import { RxSlider } from './RxSlider';
 import { StatusIcon } from './statusIcon';
@@ -174,7 +175,7 @@ function Platform({ host, driver, values, save, testing, onTest, onLimits, auto 
       {driver
         ? null
         : <div className="rx-capr"><span className="rx-capt">{S.capAutoRow}</span><span className="rx-capoff"><span className="rx-m" role="status">{on ? S.capRunning : S.capDisabled}</span>{!on && <Button size="small" appearance="subtle" onClick={() => void turn(true)}>{S.capStart}</Button>}</span></div>}
-      {why && <p className="rx-srow rx-err" role="alert">{t('sAutoCantTurnOn', { reason: why })}</p>}
+      <Fail id="auto-on" text={why ? t('sAutoCantTurnOn', { reason: why }) : undefined} />
       {paused && driver?.resumeBlock && <div className="rx-srow"><span className="rx-grow rx-err" role="status">{t('tripBlocked', { reason: driver.resumeBlock })}</span><Button size="small" appearance="subtle" icon={<ArrowSync16Regular />} onClick={() => void driver.recheck()}>{S.tripRecheck}</Button></div>}
       <ErrorFlyout open={fixing} onClose={() => setFixing(false)} title={v?.block?.label ?? S.sAiErrTitle} error={v?.block?.fix ?? S.sFixClaudeText} what={v?.block?.label ?? S.sAiErrTitle}><p className="rx-err" role="alert">{v?.block?.fix ?? S.sFixClaudeText}</p></ErrorFlyout>
       <ErrorFlyout open={open && v?.quota?.detail !== undefined} onClose={() => setOpen(false)} title={S.sQuotaTitle} what={S.sQuotaTitle}><p>{v?.quota?.detail}</p></ErrorFlyout>

@@ -3,6 +3,7 @@
  * @req FR:reactor/sweep-driver/servers.context
  * @req FR:reactor/sweep-driver/servers.stop
  */
+import { Fail } from './notify';
 import { useState } from 'react';
 import { Button, Link } from './genesis';
 import type { Server } from './driver';
@@ -49,7 +50,7 @@ export function StopServer({ s, driver, onDone }: { s: Server; driver: Driver; o
   return (
     <>
       <Button size="small" appearance="subtle" aria-label={t('srvStopAria', { command: s.command })} onClick={(e) => { e.stopPropagation(); void stop(); }}>{S.srvStop}</Button>
-      {why && <span className="rx-err" role="alert">{why}</span>}
+      <Fail id="server" text={why} />
     </>
   );
 }

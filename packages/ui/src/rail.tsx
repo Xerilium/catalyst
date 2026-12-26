@@ -240,7 +240,7 @@ export function Rail({ pinnedView, tray, disabled, pins = [], onPins, settingsOn
         aria-label={`${it.label}${it.count !== undefined ? ` ${it.count}` : ''}`} tabIndex={i === 0 ? 0 : -1} inert={(disabled && !it.gear) || undefined}
         onClick={(e) => it.onClick(e)} onContextMenu={(e) => { if (it.only || it.onMore) { e.preventDefault(); setCtx(it); } }} onKeyDown={(e) => { if (it.pin && (e.key === 'Delete' || e.key === 'Backspace')) { e.preventDefault(); const next = e.currentTarget.closest('.rx-pw')?.nextElementSibling?.querySelector<HTMLButtonElement>('[data-tile]') ?? e.currentTarget.closest('.rx-pw')?.previousElementSibling?.querySelector<HTMLButtonElement>('[data-tile]'); it.pin.remove(); next?.focus(); } else tileKey(e, i, it); }}
         onKeyUp={(e) => { if (e.key === ' ' && it.onMulti) e.preventDefault(); }}>
-        <span className="rx-tg" aria-hidden>{it.glyph}</span><span className="rx-tl">{it.label}</span>
+        <span className="rx-tg" aria-hidden>{it.glyph}</span><span className="rx-tl">{it.label}</span>{it.count !== undefined && ' '}
         {it.count !== undefined && <span className="rx-tc" data-needs={(it.needs ?? 0) > 0 || undefined} data-empty={it.count === 0 || undefined} aria-hidden>{countText(it.count)}</span>}
       </button>
     </Tooltip>

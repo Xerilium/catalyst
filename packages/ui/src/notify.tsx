@@ -117,6 +117,25 @@ export const useNotify = () => useContext(Ctx)?.push;
 /** The whole tray, for the page that feeds it the host notices; undefined outside a tray provider. */
 export const useNotifyApi = () => useContext(Ctx);
 
+/**
+ * A failure that one action caused: one keyed error notice in the tray, gone when the text clears or the page leaves.
+ * Without a tray it draws the same words in place, so a page outside the shell still says what failed.
+ * Form-field checks do not use it: they stay beside their field.
+ * @req FR:reactor/board-page/notify.fail
+ */
+export function Fail({ id, text, action }: { id: string; text: string | null | undefined; action?: { label: string; run: () => void } }) {
+  const api = useContext(Ctx);
+  const push = api?.push; const clearKey = api?.clearKey;
+  const run = useRef(action); run.current = action;
+  const clear = useRef(clearKey); clear.current = clearKey;
+  useEffect(() => {
+    if (!push) return;
+    if (!text) { clear.current?.(`fail:${id}`); return; }
+    push({ text, kind: 'error', key: `fail:${id}`, ...(run.current ? { action: { label: run.current.label, run: () => run.current?.run() } } : {}) });
+  }, [text, id, push]);
+  return !api && text ? <p className="rx-err" role="alert"><StatusIcon tone="critical" />{text}</p> : null;
+}
+
 /** The notices saved for this window: plain text, kind, time, and read state; Undo does not outlive the page. @req FR:reactor/board-page/notify.session */
 const load = (): Notice[] => {
   try { const v = JSON.parse(sessionStorage.getItem(KEY) ?? '[]') as Notice[]; return Array.isArray(v) ? v.filter((n) => typeof n?.text === 'string') : []; } catch { return []; }

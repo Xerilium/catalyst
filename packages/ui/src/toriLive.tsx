@@ -6,6 +6,7 @@
  * @req FR:reactor/chat/tori.cap
  * @req FR:reactor/chat/tori.setting
  */
+import { Fail } from './notify';
 import { useCallback, useEffect, useState } from 'react';
 import { Button, InfoLabel, Switch } from './genesis';
 import type { ToriEntry, ToriHost, ToriStatus } from './chat';
@@ -108,7 +109,7 @@ export function ToriFix({ tori }: { tori: ToriHost }) {
         <span className="rx-grow"><InfoLabel info={status.copy}>{S.chatToriFix}</InfoLabel></span>
         <Switch checked={status.fixing} aria-label={S.chatToriFix} onChange={(_, d) => flip(d.checked)} />
       </div>
-      {fail && <p role="alert" className="rx-err">{fail}</p>}
+      <Fail id="tori-fix" text={fail} />
     </>
   );
 }

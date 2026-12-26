@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { S } from '../src/strings';
+import { a11yFaults } from './a11y';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -51,6 +52,7 @@ const open = async (d = drive(), tab = '') => {
   await ready();
   return { ...d, r, main: await screen.findByRole('main', { name: 'Monitoring' }) };
 };
+const named = () => a11yFaults();
 const section = (main: HTMLElement, name: string) => within(main).findByRole('region', { name });
 /** The dialog of Fluent mounts after its motion, which takes longer on a busy machine. */
 const SLOW = { timeout: 5000 };
@@ -371,7 +373,7 @@ describe('monitoring servers', () => {
     expect(within(row).getByRole('link', { name: 'localhost:5173' })).toBeInTheDocument();
     await user.click(within(row).getByRole('button', { name: /Stop/ }));
     await waitFor(() => expect(stopServer).toHaveBeenCalledWith(4120));
-    expect(await within(srv).findByRole('alert')).toHaveTextContent('not started by Reactor');
+    expect(await screen.findByText(/not started by Reactor/)).toBeInTheDocument();
   });
   it('shows the command, port, and origin, Reactor only by default, and opens the details of a server', async () => {
     const user = userEvent.setup();
@@ -1012,5 +1014,15 @@ describe('the Open storage action of the Monitoring banner', () => {
   it('offers Show Reactor folder only when the host can show a folder', async () => {
     const { main } = await open(full(), 'activity');
     expect(within(main).queryByRole('button', { name: 'Show Reactor folder' })).toBeNull();
+  });
+});
+
+// @req FR:reactor/board-page/look.a11y
+describe('the a11y of Monitoring', () => {
+  it('names every control, in every tab', async () => {
+    const user = userEvent.setup();
+    const { main } = await open();
+    expect(named()).toEqual([]);
+    for (const tab of within(main).queryAllByRole('tab')) { await user.click(tab); expect(named()).toEqual([]); }
   });
 });

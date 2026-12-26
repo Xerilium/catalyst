@@ -221,6 +221,7 @@ Project Maintainer needs one agent that knows Reactor and every PR, apart from t
   - **FR:tori.context.remove** (P1): The remove button MUST detach the context at once, and Tori MUST NOT read the agent chat after it
   - **FR:tori.context.prompts** (P1): With the chip showing, the chat MUST offer the prompts `Why is this stuck?`, `Fix it`, and `What did the agent just do?`, and one click MUST send the prompt
   - **FR:tori.context.slash** (P1): A PR agent chat MUST list `/tori` first among the commands of Reactor, and it MUST open the chat of Tori with that PR as the context, and the agent session MUST get no message
+  - **FR:tori.context.nav** (P1): When the owner opens Tori from the rail with a PR open in the pane, the chat MUST open with that PR attached
   - **FR:tori.context.readonly** (P1): Tori MUST NOT send a message into the session of a PR agent from this path; she answers the owner, and any action goes through her help and fix flow
 - **FR:tori.look** (P2): Tori MUST show the Reactor logo as its avatar
 - **FR:tori.intro** (P1): A fresh Tori chat MUST show her greeting as centered placeholder content, not as a message: her icon, the heading `Hi, I'm Tori 👋`, one muted line that she helps the owner be more productive with Catalyst and Reactor, and the suggestion chips, with no bubble and no name or time line; the greeting MUST go when the first message exists; Tori alone MAY use an emoji

@@ -2,21 +2,9 @@ import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { mk, rig, show } from './rig';
+import { a11yFaults } from './a11y';
 
-/** The name of a control by the common rules: aria-label, aria-labelledby, content, title, alt, placeholder, a label. */
-const computeAccessibleName = (el: HTMLElement): string => {
-  const by = el.getAttribute('aria-labelledby')?.split(' ').map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
-  const label = el.id ? document.querySelector(`label[for="${el.id}"]`)?.textContent : el.closest('label')?.textContent;
-  return el.getAttribute('aria-label') || by || el.textContent?.trim() || label || el.getAttribute('title') || el.getAttribute('alt') || el.getAttribute('placeholder') || (el.querySelector('svg[aria-label], img[alt]')?.getAttribute('aria-label') ?? '') || '';
-};
-const named = (root: ParentNode) => {
-  const bad: string[] = [];
-  for (const el of root.querySelectorAll<HTMLElement>('button, a[href], input:not([type=hidden]), select, textarea, [role=button], [role=menuitem], [role=switch], [role=checkbox], [role=radio], [role=tab], [role=img]')) {
-    if (el.closest('[aria-hidden=true], [hidden]') || el.hasAttribute('data-tabster-dummy')) continue;
-    if (!computeAccessibleName(el).trim()) bad.push(`${el.tagName.toLowerCase()}.${String(el.className).slice(0, 30)}`);
-  }
-  return bad;
-};
+const named = a11yFaults;
 const levels = (root: ParentNode) => [...root.querySelectorAll('h1, h2, h3, h4, h5, h6')].map((h) => Number(h.tagName[1]));
 
 // @req FR:reactor/board-page/look.a11y

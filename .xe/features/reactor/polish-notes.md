@@ -99,6 +99,12 @@ Each pass: what was fixed, what was skipped, and items that need a product decis
 - Skipped: label-in-name on rail tiles and Refresh list (emoji and count in the name, and 24 tests use the name Refresh). The Fluent focus-trap dummy node fails aria-hidden-focus, and it is not ours.
 - Checked clean: Focus with one milestone (due chip beside the header, track, red Leave focus, keyboard); notices use one tray, one balloon, and the keyed dedupe, with strings under 12 words.
 
+## Passes 15-17 (label in name, wiring, inline errors)
+
+- Fixed: Tori opened from the rail never got the PR of the pane (the page dropped the context), now with a test. Refresh list and the model pill carry their visible text in their names. A failure of one action is one keyed error notice (Fail) in six places, and a test fails on new inline alerts.
+- Added: tests for /tori in the pane chat, the one milestone order in every list, Leave focus in every mode, Autopilot on the strip, and names on Settings, Monitoring, the tray, chat, setup, and the Focus questions.
+- Skipped: the Chat tile name (Chat, 1 unread) leaves out its visible count. Lighthouse across empty, error, and loading states ran only on the board; the states have names checked in tests.
+
 ## Needs a product decision
 
 None open. Decided: chat keeps one avatar per run of messages from one sender.

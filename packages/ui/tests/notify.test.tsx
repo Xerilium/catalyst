@@ -1,12 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { a11yFaults } from './a11y';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { FluentProvider, webLightTheme } from '@fluentui/react-components';
 import { useState, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GroupId, QueueList, QueueRow } from '@xerilium/catalyst-queue/schema';
-import { blockedOf, groupKeyOf, groupTitleOf, listPlace, toastPlace, NotifyProvider, NotifyTray, TOAST_MS, useNotify, useNotifyApi, type Blocked, type HostNotice, type NoticeInput } from '../src/notify';
+import { Fail, blockedOf, groupKeyOf, groupTitleOf, listPlace, toastPlace, NotifyProvider, NotifyTray, TOAST_MS, useNotify, useNotifyApi, type Blocked, type HostNotice, type NoticeInput } from '../src/notify';
 import { FlyoutRoot } from '../src/flyout';
 import { QueuePage, type QueueHost } from '../src';
 import { ready } from './rig';
@@ -33,7 +34,32 @@ const bell = () => screen.getByRole('button', { name: /^Notifications/ });
 beforeEach(() => sessionStorage.clear());
 afterEach(() => vi.useRealTimers());
 
+// @req FR:reactor/board-page/notify.fail
+describe('a failure of one action', () => {
+  it('shows as one error notice that its text replaces and an empty text clears, and as a line in place outside a tray', async () => {
+    const { rerender } = render(<NotifyProvider><Fail id='x' text='First.' /><NotifyTray place='rail' /></NotifyProvider>);
+    expect(await screen.findByText('First.')).toBeInTheDocument();
+    rerender(<NotifyProvider><Fail id='x' text='Second.' /><NotifyTray place='rail' /></NotifyProvider>);
+    expect(await screen.findByText('Second.')).toBeInTheDocument();
+    expect(screen.queryByText('First.')).toBeNull();
+    rerender(<NotifyProvider><Fail id='x' text='' /><NotifyTray place='rail' /></NotifyProvider>);
+    await waitFor(() => expect(screen.queryByText('Second.')).toBeNull());
+  });
+  it('draws the words in place when no tray is there', () => {
+    render(<Fail id='y' text='Could not stop it.' />);
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not stop it.');
+  });
+});
+
 describe('notifications tray', () => {
+  // @req FR:reactor/board-page/look.a11y
+  it('names every control of the tray, with a notice, its action, and its list open', async () => {
+    const user = userEvent.setup();
+    render(<Rig />);
+    say({ text: 'Asked for a review.', action: { label: 'Retry', run: () => undefined } });
+    await user.click(bell());
+    expect(a11yFaults()).toEqual([]);
+  });
   /**
    * @req FR:reactor/board-page/notify
    * @req FR:reactor/board-page/notify.toast
