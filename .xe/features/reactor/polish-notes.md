@@ -71,7 +71,7 @@ Each pass: what was fixed, what was skipped, and items that need a product decis
 - Note: release get.feed names Xerilium/reactor with tag v{version}; the builder config publishes to Xerilium/catalyst with the prefix reactor-v. Left for the release plan.
 - Releases agents (24 ids): linked bridge, presence, scope, and privacy; unbuilt: start.* (start an agent from a release), focus.* agent cards, engage.held.card, attention.triage, cloud.list, cloud.chat.
 - Left for the Focus engineer: about 100 focus ids have no code or test link (queue.*, states.*, undo.*, keys.digits*, keys.move*, a11y.*, progress.*, path.*, card.decision.*, fast.*, safe.*). Link each, or mark it unbuilt; a guess from the strings would be wrong.
-- Left until the chat and board-page UI settle: chat (69) and board-page (92) ids sit in files that another engineer edits now.
+- Chat (69 ids): 40 linked. Unbuilt or unproven: composer.menu (no Add folder item), kinds.agent and kinds.agent.picker, attention.unread badge, tab.toggle, head.tile, read.tables.fold, work.count.over (no cap test), first-token, tori.kb, open.out, kinds.pr. composer.radius and read.look.theme are visual only. Left: code tags for tori.context.nav (QueuePage) and a11y.switch (chatBits), files the UI engineer is editing.
 - Decided: decisions draft.drop keeps the draft (the spec now says so), and stale.panel.anyway uses the line the code writes; no other system reads it.
 
 ## Pass 3 (light mode, 600/1200)
