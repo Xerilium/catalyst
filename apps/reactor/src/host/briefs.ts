@@ -29,7 +29,10 @@ export function createBriefs(d: BriefDeps) {
   const keep = () => { if (d.file) try { writeAtomic(d.file, Object.fromEntries(asked)); } catch (e) { d.log('driver.failure', { error: e instanceof Error ? e.message : String(e) }); } };
   return {
     async run(): Promise<void> {
-      const next = focusQueue(d.rows(), { now: d.now() }).slice(0, BRIEF_CARDS).map((c) => c.row);
+      // A PR with no brief is work of the AI, so Focus does not list it yet. Rank it as the card it becomes, with its brief in place.
+      const wait = new Map(d.rows().filter((r) => r.detail?.preparing).map((r) => [`${r.repo}#${r.number}`, r]));
+      const ranked = [...wait.values()].map((r) => ({ ...r, detail: { ...r.detail, preparing: false, brief: r.detail?.brief ?? 'pending' } }) as QueueRow);
+      const next = focusQueue(ranked, { now: d.now() }).slice(0, BRIEF_CARDS).map((c) => wait.get(`${c.row.repo}#${c.row.number}`)!);
       for (const r of next) {
         const key = `${r.repo}#${r.number}`;
         if (!r.detail?.preparing || asked.get(key.toLowerCase()) === briefFp(r)) continue;
