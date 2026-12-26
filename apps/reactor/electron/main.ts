@@ -342,15 +342,6 @@ ipcMain.handle('reactor:fullscreen', (e) => (fromPage(e) ? !!BrowserWindow.fromW
 ipcMain.on('reactor:version', (e) => { e.returnValue = fromPage(e) ? app.getVersion() : ''; });
 ipcMain.handle('reactor:about', (e) => { if (fromPage(e)) app.showAboutPanel(); });
 
-/**
- * The page asks for the app menu under its Menu button, where the menu bar hides.
- * @req FR:reactor/app/native.menu.windows.button
- */
-ipcMain.handle('reactor:menu', (e) => {
-  const win = BrowserWindow.fromWebContents(e.sender);
-  if (fromPage(e) && win) Menu.getApplicationMenu()?.popup({ window: win, x: 8, y: 44 });
-});
-
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance', focusExistingWindow);
