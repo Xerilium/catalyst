@@ -58,6 +58,7 @@ Field rules:
 
 Example:
 
+````text
 CATALYST-ESCALATION: 2 questions need the owner
 ```json catalyst-escalation
 {
@@ -70,8 +71,18 @@ CATALYST-ESCALATION: 2 questions need the owner
       "summary": "Reviewer wants the public flag renamed. Rename it?",
       "context": "The flag ships in the CLI; renaming breaks scripts that pass it.",
       "options": [
-        { "id": "a", "label": "Keep the name", "effect": "Reply with the reasoning; no code change", "recommended": true },
-        { "id": "b", "label": "Rename it", "effect": "Rename and keep the old name as an alias", "recommended": false }
+        {
+          "id": "a",
+          "label": "Keep the name",
+          "effect": "Reply with the reasoning; no code change",
+          "recommended": true
+        },
+        {
+          "id": "b",
+          "label": "Rename it",
+          "effect": "Rename and keep the old name as an alias",
+          "recommended": false
+        }
       ]
     },
     {
@@ -81,13 +92,24 @@ CATALYST-ESCALATION: 2 questions need the owner
       "summary": "Review keeps widening scope. Split the PR?",
       "context": "Three review rounds added unrelated changes to a half-done set.",
       "options": [
-        { "id": "a", "label": "Split it", "effect": "Move the new work to a follow-up PR", "recommended": true },
-        { "id": "b", "label": "Absorb it", "effect": "Keep growing this PR", "recommended": false }
+        {
+          "id": "a",
+          "label": "Split it",
+          "effect": "Move the new work to a follow-up PR",
+          "recommended": true
+        },
+        {
+          "id": "b",
+          "label": "Absorb it",
+          "effect": "Keep growing this PR",
+          "recommended": false
+        }
       ]
     }
   ]
 }
 ```
+````
 
 ### 6. Answers
 

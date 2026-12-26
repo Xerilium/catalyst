@@ -89,3 +89,17 @@
 **Rejected**:
 
 - **Count it as failed**: A runner hiccup would hold every PR it touched until someone re-ran it.
+
+## Autonomous means unattended, with one Catalyst-owned escalation block
+
+**Decision**: Under `autonomous`, pr-sweep, pr-update, and pr-review never ask. They take the safe default, report a denied command once, wait on pending checks, and end the report with one `CATALYST-ESCALATION: {summary}` line plus a fenced `json catalyst-escalation` block. A sweep with no mode set stays attended: it asks its escalations through AUQ when someone can answer.
+
+**Date**: 2026-12-25
+
+**Why**: An external driver can start the command with only `autonomous` and parse the report, with no wrapper prompt. One block with `questions[]` carries any number of questions, and `answers` in a `json catalyst-answers` block resolves them in the next run. Keeping the unset sweep attended leaves people running `/catalyst:pr-sweep` by hand with their end-of-run questions.
+
+**Rejected**:
+
+- **Keep the driver's `REACTOR-QUESTION` name**: Ties the format to one consumer.
+- **Make the sweep default unattended**: Hides questions from people running it by hand.
+- **One block per question**: A driver would parse several blocks and could not tell the last from a lost one.
