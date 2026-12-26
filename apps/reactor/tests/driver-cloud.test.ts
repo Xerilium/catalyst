@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { REACTOR_TRAILER } from '../src/host/trailer';
 import { createDispatcher } from '../src/host/dispatch';
 import { aiActionsOf, createDriver, type Clock } from '../src/host/driver/driver';
 import type { Outcome, RunContext, SweepExecutor, Work } from '../src/host/driver/executor';
@@ -138,6 +139,7 @@ describe('cloud prompt and output', () => {
     expect(cloudPrompt(work(), 'run9', 'feat/x')).toContain('gh api -F body=@file');
     // A cloud run names Reactor as the driver, in the prompt, because its env is not ours. @req FR:reactor/sweep-driver/context.comment.driver
     expect(cloudPrompt(work(), 'run9', 'feat/x')).toContain('CATALYST_DRIVER=reactor');
+    expect(cloudPrompt(work(), 'run9', 'feat/x')).toContain(`CATALYST_DRIVER_TRAILER=${REACTOR_TRAILER}`);
     expect(checkPrompt('o/r', '7', 'line')).toContain('gh api -F body=@file');
     // A comment that only looks like a file name in the middle of a text is no stray.
     const ok = cloudRig({ values: { 'queue.agent.cloudTimeoutMin': '5' }, stray: JSON.stringify('See @someone for the file @/tmp/x.md') });

@@ -8,6 +8,7 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { entryMatches, parseCollections } from '@xerilium/catalyst-queue/policy';
 import { reactorPath } from '../userdir';
+import { REACTOR_TRAILER } from '../trailer';
 import { cloudRoot } from './cloud-dir';
 import { createCloudStore, type CloudStore, type RepoCheck } from './executor-cloud-store';
 import type { Outcome, PrContext, RunContext, RunIn, SetupNeed, SweepExecutor, Work } from './executor';
@@ -199,7 +200,7 @@ export function cloudPrompt(w: Work, runId: string, branch: string): string {
     `You run as a Claude Code cloud session for Reactor. You are on the PR branch ${branch}. Push your commits to this branch only. Do not open a new PR.`,
     'Use `gh api` REST calls for GitHub, because GraphQL is blocked in the cloud.',
     // The cloud session has no env of ours, so the prompt names the driver. @req FR:reactor/sweep-driver/context.comment.driver
-    'Reactor is the driver of this run: set `CATALYST_DRIVER=reactor` in your shell before any Catalyst command, and use driver=reactor when a playbook takes it as an input.',
+    'Reactor is the driver of this run: in your shell, before any Catalyst command, set `CATALYST_DRIVER=reactor` and `CATALYST_DRIVER_TRAILER=' + REACTOR_TRAILER + '`, and use driver=reactor when a playbook takes it as an input.',
     `When you finish, write your final report into the PR context comment of ${w.key}: edit the one comment that contains ${CONTEXT_MARKER}, or add it if there is none.`,
     `Keep its first line ${CONTEXT_MARKER} and its sections Decisions, Open threads, Last report, Suggested tasks, and Session. Put your report under Last report and the next steps under Suggested tasks.`,
     `The last line of that comment MUST always be the status of this run. Right after you start, write the comment with the last line exactly: ${runLine(runId)} working`,

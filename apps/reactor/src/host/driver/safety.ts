@@ -2,6 +2,7 @@
  * What a run may and may not do: the tool lists, the prompt, the clean environment, and the one guarded merge step.
  */
 import { stepsTask } from './steps';
+import { REACTOR_TRAILER } from '../trailer';
 import type { Work } from './executor';
 import { causeOf } from './errors';
 
@@ -66,6 +67,7 @@ export function runEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   for (const [k, v] of Object.entries(env)) if (!STRIP.has(k.toUpperCase()) && v !== undefined) out[k] = v;
   // Every run Reactor starts names Reactor as its driver, so the context comment of pr-update carries `[Reactor]`. @req FR:reactor/sweep-driver/context.comment.driver
   out.CATALYST_DRIVER = 'reactor';
+  out.CATALYST_DRIVER_TRAILER = REACTOR_TRAILER;
   return out;
 }
 

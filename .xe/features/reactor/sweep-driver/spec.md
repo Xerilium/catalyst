@@ -445,7 +445,7 @@ Project Maintainer needs each run of a PR to start from what the last run learne
 - **FR:context.comment** (P1): Host MUST keep the context of a PR in one PR comment that it edits in place, marked `<!-- reactor-context -->` and starting `🤖 [AI]`, with the sections Decisions, Open threads, Last report, Suggested tasks, and Session
 
   - **FR:context.comment.prefix** (P1): A comment Reactor writes MUST start with `⚛️ [Catalyst][Reactor]`; Host MUST read a comment with the older prefix `🤖 [AI]` as Reactor's, open or closed, and write the new prefix when it edits it
-  - **FR:context.comment.driver** (P1): Host MUST set `CATALYST_DRIVER=reactor` in the env of every run it starts on this Mac, and tell a cloud run in its prompt
+  - **FR:context.comment.driver** (P1): Host MUST set `CATALYST_DRIVER=reactor` and `CATALYST_DRIVER_TRAILER` (the exact commit trailer line of Reactor) in the env of every run it starts on this Mac, and tell a cloud run in its prompt
   - **FR:review.verdict.prompt** (P1): The prompt of a review run MUST ask for one final line `REACTOR-VERDICT: <approve | request-changes | wait | escalate | publish>`, and `publish` only when the run saved a draft review and did not submit it
   - **FR:review.verdict.publish** (P2): The verdict `publish` MUST reach the board as `publish`; a `publish` verdict with no pending draft left MUST show as Not reviewed
   - **FR:review.verdict.parse** (P1): Host MUST read the last such line of the report of a finished review run; `changes` and `request changes` mean `request-changes`, any other text is `unknown`, and a report with no line has no verdict

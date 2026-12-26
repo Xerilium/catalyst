@@ -48,7 +48,7 @@ export function reportBlockers(report: string | undefined, repo: string, self: n
   for (const line of (report ?? '').split(/\r?\n/)) {
     const m = /^\s*REACTOR-BLOCKED-BY:\s*(.+)$/.exec(line);
     if (!m) continue;
-    for (const b of bodyBlockers(`Depends on ${m[1]}`, repo, self)) out.push({ ...b, source: 'ai' });
+    for (const b of bodyBlockers(`Depends on ${m[1]!.replace(/(^|[\s,])(\d+)(?=[\s,]|$)/g, '$1#$2')}`, repo, self)) out.push({ ...b, source: 'ai' });
   }
   return out;
 }

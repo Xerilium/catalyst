@@ -179,8 +179,8 @@ export function createFollowups(d: FollowupDeps): Followups {
     const parent = o.followup ? find(o.followup) : undefined;
     // The URL of what a suggested task session created. @req FR:reactor/followups/start.link
     if (parent) { const url = LINK.exec(text ?? '')?.[0]; if (url) { parent.url = url; save(); } }
-    const { items: lines, bad } = parseFollowupLines(text);
     const source = parent?.sources[0]?.pr ?? pr;
+    const { items: lines, bad } = parseFollowupLines(text, { repo: /^(.+)#\d+$/.exec(source)?.[1] });
     for (const reason of bad) d.history?.({ key: source, kind: 'check', action: 'followup', what: `Dropped a suggested task line: ${reason}`, outcome: 'done' });
     const touched: string[] = [source];
     for (const l of lines) {

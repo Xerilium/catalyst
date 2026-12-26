@@ -37,7 +37,9 @@ AI session needs to end its report with a question in a fixed machine format so 
 - **FR:format.parse** (P1): Host MUST read the block of the final report of each finished run into one question set of its PR
   - **FR:format.parse.bad** (P1): Host MUST fall back to the legacy view (`FR:legacy`) for a block that is not valid, cut at a limit, or has a version it does not know, and MUST write one History note with the reason
   - **FR:format.parse.recommend** (P2): Host MUST drop the `recommended` mark from every option but the first when a single-select question marks more than one
-  - **FR:format.parse.cut** (P2): Host MUST keep at most four questions, and MUST cut a text over its limit at a word with no ellipsis added to a label
+  - **FR:format.parse.cut** (P2): Host MUST cut a text over its limit at a word with no ellipsis added to a label, and MUST keep every question, with no cap
+  - **FR:format.driver** (P1): Host MUST read the escalation block of the Catalyst driver protocol: `{questions:[{id, pr, question, context, options:[{label, action}], allowText}]}`. It MUST accept a block with no `version`, no `id` (then `{pr}-{n}`), and no `pr`; it MUST read `allowText` as `allowOther`, `action` as the consequence of the option, and the first option as the recommended one when none is marked.
+  - **FR:answer.block** (P1): The comment that answers a card MUST end with a fenced block `json reactor-answers`: `{answers:[{pr, id, option}]}` with the zero-based index of the chosen option, or `text` for a free-text answer, one entry for each chosen option.
 - **FR:format.raise** (P1): Host MUST raise one Needs decision row (`ai-question`) for each open question set, whose ask tag and word-limited fields come from the summary line
   > - @req FR:reactor/queue/groups.decision
 - **FR:format.id** (P0): Host MUST give each set a stable id from its PR, run, and normalized summary, and MUST NOT raise it again after a restart or a rerun of the same run

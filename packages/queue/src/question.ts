@@ -6,7 +6,7 @@
  */
 
 export interface QuestionOption { label: string; description?: string; recommended?: boolean; consequence?: string; /** Why the AI recommends it; set on the recommended option only. */ why?: string }
-export interface Question { /** The reader was not sure of the text: the original shows, and no option is preselected. @req FR:reactor/decisions/legacy.confidence */ unsure?: boolean; id: string; header: string; question: string; context?: string; options: QuestionOption[]; multiSelect?: boolean; allowOther?: boolean; links?: { label: string; url: string }[] }
+export interface Question { /** The PR the question is about, when known. @req FR:reactor/decisions/format.driver */ pr?: number; /** The reader was not sure of the text: the original shows, and no option is preselected. @req FR:reactor/decisions/legacy.confidence */ unsure?: boolean; id: string; header: string; question: string; context?: string; options: QuestionOption[]; multiSelect?: boolean; allowOther?: boolean; links?: { label: string; url: string }[] }
 export interface Answer { question: string; options: string[]; other?: string; note?: string }
 export type QuestionState = 'open' | 'answered' | 'stale' | 'dismissed' | 'replaced';
 /** The question of one run, with what Host adds. @req FR:reactor/decisions/$question-set */
@@ -53,12 +53,17 @@ export function parseBlock(report: string | undefined): { questions: Question[] 
   let raw: unknown;
   try { raw = JSON.parse(m[1]!); } catch { return { bad: 'The block is not valid JSON.' }; }
   const o = raw as { version?: unknown; questions?: unknown };
-  if (o?.version !== 1) return { bad: 'The block has a version Reactor does not know.' };
+  if (o?.version !== undefined && o.version !== 1) return { bad: 'The block has a version Reactor does not know.' };
   if (!Array.isArray(o.questions) || !o.questions.length) return { bad: 'The block holds no question.' };
   const seen = new Set<string>();
   const questions: Question[] = [];
+  // The driver protocol has no version; its first option is the recommended one. @req FR:reactor/decisions/format.driver
+  const driver = o.version === undefined;
+  let n = 0;
   for (const q of (o.questions as Record<string, unknown>[])) {
-    const id = str(q?.id).trim();
+    n++;
+    const pr = Number.isInteger(q?.pr) && (q.pr as number) > 0 ? (q.pr as number) : undefined;
+    const id = str(q?.id).trim() || `${pr ?? 'q'}-${n}`;
     const question = cutWord(str(q?.question), LIMITS.question);
     const opts = Array.isArray(q?.options) ? (q.options as Record<string, unknown>[]) : [];
     if (!id || seen.has(id) || !question || opts.length < LIMITS.optionsMin) return { bad: 'A question lacks an id, a text, or two options.' };
@@ -72,13 +77,14 @@ export function parseBlock(report: string | undefined): { questions: Question[] 
       const rec = x.recommended === true && (multi || !marked);
       if (rec) marked = true;
       const description = str(x.description).trim();
-      const consequence = str(x.consequence).trim();
+      const consequence = (str(x.consequence) || str(x.action)).trim();
       return [{ label, ...(description ? { description } : {}), ...(rec ? { recommended: true } : {}), ...(consequence ? { consequence } : {}) }];
     });
     if (options.length < LIMITS.optionsMin) return { bad: 'A question lacks two options.' };
+    if (driver && !multi && !marked) options[0]!.recommended = true;
     const context = cutWord(str(q.context), LIMITS.context);
     const links = (Array.isArray(q.links) ? (q.links as Record<string, unknown>[]) : []).flatMap((l) => (/^https:\/\/[^\s]+$/.test(str(l?.url)) && str(l?.label).trim() ? [{ label: cutWord(str(l.label), LIMITS.label), url: str(l.url) }] : []));
-    questions.push({ id, header: cutWord(str(q.header) || question, LIMITS.header), question, ...(context ? { context } : {}), options, multiSelect: multi, allowOther: q.allowOther !== false, ...(links.length ? { links } : {}) });
+    questions.push({ id, header: cutWord(str(q.header) || question, LIMITS.header), question, ...(context ? { context } : {}), options, multiSelect: multi, allowOther: q.allowText !== undefined ? q.allowText === true : q.allowOther !== false, ...(pr ? { pr } : {}), ...(links.length ? { links } : {}) });
   }
   return questions.length ? { questions } : { bad: 'The block holds no usable question.' };
 }
@@ -188,7 +194,9 @@ export function questionSetOf(key: string, report: string | undefined, run?: str
   if (!t) return undefined;
   const id = setId(key, run, t.summary);
   const block = parseBlock(report);
-  if (block && 'questions' in block) return { set: { version: 1, id, summary: t.summary, questions: block.questions, state: 'open', ...(run ? { run } : {}) } };
+  // A question with no PR takes the PR of the key. @req FR:reactor/decisions/format.driver
+  const keyPr = Number(/#(\d+)$/.exec(key)?.[1]) || undefined;
+  if (block && 'questions' in block) return { set: { version: 1, id, summary: t.summary, questions: block.questions.map((x) => (x.pr || !keyPr ? x : { ...x, pr: keyPr })), state: 'open', ...(run ? { run } : {}) } };
   // The options and the closing question leave the problem text. @req FR:reactor/decisions/legacy.options.parse
   const p = proseQuestion(t.rest);
   const q: Question = p
@@ -214,6 +222,22 @@ export function answerProblem(set: QuestionSet, answers: Answer[]): string | und
 /** The marker that makes a second submit find the first comment. @req FR:reactor/decisions/submit.comment */
 export const answerMarker = (id: string): string => `<!-- reactor-answer:${id} -->`;
 
+/** The block the agent reads: zero-based option index, or text. @req FR:reactor/decisions/answer.block */
+export function answerBlock(set: QuestionSet, answers: Answer[]): string {
+  const out: { pr?: number; id: string; option?: number; text?: string }[] = [];
+  for (const q of set.questions) {
+    const a = answers.find((x) => x.question === q.id);
+    if (!a) continue;
+    const pr = q.pr;
+    for (const label of a.options) {
+      const i = q.options.findIndex((o) => o.label === label);
+      out.push(i >= 0 ? { ...(pr ? { pr } : {}), id: q.id, option: i } : { ...(pr ? { pr } : {}), id: q.id, text: label });
+    }
+    if (a.other?.trim()) out.push({ ...(pr ? { pr } : {}), id: q.id, text: a.other.trim() });
+  }
+  return '```json reactor-answers\n' + JSON.stringify({ answers: out }) + '\n```';
+}
+
 /** The comment that answers a set, as plain Markdown. @req FR:reactor/decisions/submit.comment.text */
 export function answerComment(prefix: string, set: QuestionSet, answers: Answer[], stale = false): string {
   const parts = set.questions.map((q) => {
@@ -221,5 +245,5 @@ export function answerComment(prefix: string, set: QuestionSet, answers: Answer[
     const what = [...(a?.options ?? []), ...(a?.other?.trim() ? [a.other.trim()] : [])].map((x) => `- ${x}`).join('\n');
     return `**${q.header}:** ${q.question}\n${what}${a?.note?.trim() ? `\n\nNote: ${a.note.trim()}` : ''}`;
   });
-  return [`${prefix} Answer to the AI’s question.`, ...(stale ? ['The PR changed after the AI asked.'] : []), '', parts.join('\n\n'), '', answerMarker(set.id)].join('\n');
+  return [`${prefix} Answer to the AI’s question.`, ...(stale ? ['The PR changed after the AI asked.'] : []), '', parts.join('\n\n'), '', answerBlock(set, answers), '', answerMarker(set.id)].join('\n');
 }

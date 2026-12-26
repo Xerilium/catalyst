@@ -71,11 +71,13 @@ const LINE = /^[\s>*\-`]*REACTOR-FOLLOWUP:\s*(.*?)[\s`]*$/;
  * @req FR:reactor/followups/report.parse
  * @req FR:reactor/followups/report.parse.bad
  */
-export function parseFollowupLines(report: string | undefined): ParsedFollowups {
+export function parseFollowupLines(report: string | undefined, ctx: { repo?: string } = {}): ParsedFollowups {
   const out: ParsedFollowups = { items: [], bad: [] };
   for (const raw of (report ?? '').split(/\r?\n/)) {
     const m = LINE.exec(raw);
     if (!m) continue;
+    // One line of plain text is a task in the repo of the PR. @req FR:reactor/followups/report.parse
+    if (m[1] && !m[1].startsWith('{') && ctx.repo && REPO.test(ctx.repo)) { const t = m[1].replace(/\s+/g, ' ').trim(); out.items.push({ repo: ctx.repo, kind: 'issue', title: t.slice(0, 200), brief: t.slice(0, 4000) }); continue; }
     let j: unknown;
     try { j = JSON.parse(m[1]!); } catch { out.bad.push('The line is not valid JSON.'); continue; }
     if (!j || typeof j !== 'object' || Array.isArray(j)) { out.bad.push('The line is not valid JSON.'); continue; }

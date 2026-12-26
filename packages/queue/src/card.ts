@@ -20,7 +20,7 @@ export const isQuestion = (s: string | undefined): s is string => !!s && !isBare
 /** What an option does: open the PR, run Assist, or send the answer to the agent as a reply. */
 export type OptionAction = 'open' | 'assist' | 'settings' | 'reply';
 export interface CardOption { label: string; action: OptionAction }
-export interface CardQuestion { question: string; context: string; options: CardOption[]; /** The card offers a text box whose reply goes to the agent. */ allowText: boolean }
+export interface CardQuestion { /** The id of the question in the escalation block, as `{pr}-{n}`. @req FR:reactor/decisions/format.driver */ id?: string; pr?: number; question: string; context: string; options: CardOption[]; /** The card offers a text box whose reply goes to the agent. */ allowText: boolean }
 export interface DecisionCard { /** The first question: the title of the card. */ title: string; questions: CardQuestion[] }
 
 /** The title of a row for a card: its subject, else its title, else its repo and number; never a bare word. */
@@ -38,6 +38,8 @@ const contextOf = (...parts: (string | undefined)[]): string => parts.map(clean)
 export function cardOf(d: Pick<RowDetail, 'question' | 'ask' | 'proposal' | 'problem' | 'context'>): DecisionCard | undefined {
   const set = d.question;
   const own: CardQuestion[] = (set?.questions ?? []).filter((q) => isQuestion(q.question)).map((q) => ({
+    id: q.id,
+    ...(q.pr ? { pr: q.pr } : {}),
     question: clean(q.question),
     context: contextOf(q.context, set?.questions.length === 1 ? d.context : undefined, set?.questions.length === 1 ? d.problem : undefined),
     options: q.options.filter((o) => !isBare(o.label)).slice(0, 4).map((o, i) => ({ label: o.label, action: i === 0 && set?.action && set.action !== 'chat' && set.action !== 'followup' ? (set.action === 'comment' ? 'reply' : set.action) : 'reply' })),
