@@ -248,6 +248,7 @@ const isTyping = (el: Element | null) => !!el?.closest('input, textarea, select,
  * @req FR:reactor/board-page/keep.save
  * @req FR:reactor/board-page/keep.restore
  */
+const ROW_CHUNK = 100;
 function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }) {
   const [state, setState] = useState<Phase>({ phase: 'loading' });
   const [feedback, setFeedback] = useState(false);
@@ -514,6 +515,19 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const rowsNow = marked;
   const sel: Sel = { repos: ps.repos ?? [], milestones: ps.milestones ?? [], search, needs: needsMe, pinned: !!ps.pinnedOnly };
   const shown = listRows(boardRows, sel);
+  /**
+   * A view of many PRs draws its first rows at once and the rest in chunks, so a switch of view answers at once.
+   * @req FR:reactor/board-page/look.perf.chunks
+   */
+  const viewKey = JSON.stringify([sel.repos, sel.milestones, sel.needs, sel.pinned]);
+  const [chunk, setChunk] = useState({ key: viewKey, n: ROW_CHUNK });
+  const rowLimit = chunk.key === viewKey ? chunk.n : ROW_CHUNK;
+  if (chunk.key !== viewKey) setChunk({ key: viewKey, n: ROW_CHUNK });
+  useEffect(() => {
+    if (shown.length <= rowLimit) return undefined;
+    const id = setTimeout(() => setChunk((c) => ({ key: viewKey, n: (c.key === viewKey ? c.n : ROW_CHUNK) + ROW_CHUNK })), 30);
+    return () => clearTimeout(id);
+  }, [shown.length, rowLimit, viewKey]);
   // A group with no row after the filters drops out of this list. Its saved open state and order stay in the page state, so it returns as it was:
   // @req FR:reactor/board-page/open.groups.filtered.kinds
   // @req FR:reactor/board-page/open.groups.filtered.keep
@@ -974,7 +988,8 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
 
 
   /** One group section; `sub` draws it under its parent. @req FR:reactor/board-page/open.groups.layered */
-  const rowsOf = (gid: GroupId, all: QueueRow[]) => <>{all.filter((r) => !isFollowupRow(r)).map((r) => {
+  let rowBudget = rowLimit;
+  const rowsOf = (gid: GroupId, all: QueueRow[]) => <>{(() => { const own = all.filter((r) => !isFollowupRow(r)); const take = own.slice(0, Math.max(0, rowBudget)); rowBudget -= take.length; return take; })().map((r) => {
           const key = rowKey(r);
           const v = ps.viewed?.[key];
           const upd = r.detail?.updatedAt;

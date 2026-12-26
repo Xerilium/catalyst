@@ -423,6 +423,7 @@ Project Maintainer needs every board action on the keyboard so that they clear t
 - **FR:keys.help** (P2): `?` MUST open a cheat sheet that lists these keys
   - **FR:look.dialog.fit** (P2): Every dialog MUST keep a 16px margin from each edge of the window, and be at most 600px wide, unless its own rule sets a size
   - **FR:look.perf** (P2): A change to one row MUST draw that row alone on a board of 400 PRs. A row MUST open in under 100ms
+  - **FR:look.perf.chunks** (P2): A view of more than 100 PRs MUST draw its first 100 rows at once and the rest in chunks, so a switch of view answers in under 100ms
   - **FR:look.copy** (P2): Every string MUST follow one rule set. It uses one ellipsis character and an en dash. It writes PR and Autopilot as shown, says select and not click, and has no exclamation mark
   - **FR:look.dialog.focus** (P2): When a dialog closes, the focus MUST return to the control that opened it
   - **FR:look.narrow** (P2): At 360px wide the command bar MUST fit the window, with the search shrinking to the space left

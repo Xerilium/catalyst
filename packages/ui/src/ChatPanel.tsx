@@ -105,6 +105,9 @@ function SysRow({ text, icon, action, alert }: { text: string; icon: 'info' | 'e
 
 /** How many rows one page of history draws. */
 const HISTORY_PAGE = 80;
+/** An older page is smaller than the first, so the frame that draws it stays short. */
+// @req FR:reactor/chat/read.history.step
+const HISTORY_STEP = 40;
 
 /** How far from its bottom the feed may be before Jump to latest shows. */
 const JUMP_AFTER = 96;
@@ -142,6 +145,7 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
   const [slash, setSlash] = useState(0);
   const [said, setSaid] = useState('');
   const [resetting, setResetting] = useState(false);
+  const [tries, setTries] = useState(0);
 
   useEffect(() => {
     let on = true;
@@ -165,7 +169,7 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
     }).catch((e: unknown) => { if (on) setFail({ text: e instanceof Error ? e.message : S.chatFail, ...(e instanceof ChatFail && e.next ? { next: e.next } : {}) }); });
     return () => { on = false; off?.(); };
     // The chat opens once for each place on the stack.
-  }, [host, here]);
+  }, [host, here, tries]);
   // Leaving the panel, or its tab, keeps the chat on the host: a working agent, its history, and the sent and queued messages stay for the next visit. @req FR:reactor/chat/parity.close
 
   const tori = view?.kind === 'reactor' || here.target.kind === 'reactor';
@@ -181,7 +185,7 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
   // Only the newest rows are drawn; older pages load when the owner scrolls to the top. @req FR:reactor/chat/read.history
   const [pages, setPages] = useState(1);
   const allRows = useMemo(() => rowsOf(msgs), [msgs]);
-  const rows = useMemo(() => allRows.slice(Math.max(0, allRows.length - pages * HISTORY_PAGE)), [allRows, pages]);
+  const rows = useMemo(() => allRows.slice(Math.max(0, allRows.length - (HISTORY_PAGE + (pages - 1) * HISTORY_STEP))), [allRows, pages]);
   const hiddenRows = allRows.length - rows.length;
   const last = rows.at(-1)?.id;
   const rove = rows.some((r) => r.id === cur) ? cur : last;
@@ -492,7 +496,7 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
       )}
       <div className="rx-chatlogw">
         {!view && !fail && <div className="rx-skel" data-testid="chat-skeleton" aria-busy="true" aria-label={S.chatSkeleton}><span /><span /><span /><span /></div>}
-        {!view && fail && <div className="rx-chatempty"><SysRow text={fail.text} icon="error" alert action={fail.next ? { label: fail.next, run: () => next(fail.next!) } : undefined} /></div>}
+        {!view && fail && <div className="rx-chatempty"><SysRow text={fail.text} icon="error" alert action={fail.next ? { label: fail.next, run: () => next(fail.next!) } : { label: S.retryNow, run: () => setTries((n) => n + 1) }} /></div>}
         {signedOut && (
           <div className="rx-chatempty">
             <span className="rx-emptyico" aria-hidden><LockClosed16Regular /></span>

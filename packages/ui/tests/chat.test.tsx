@@ -200,6 +200,16 @@ describe('chat panel', () => {
     await user.click(screen.getByRole('button', { name: 'Open monitoring' }));
     expect(r.onMonitoring).toHaveBeenCalled();
   });
+  // @req FR:reactor/chat/read.retry
+  it('offers Try again when a chat fails to open, and opens it on a second try', async () => {
+    const user = userEvent.setup();
+    const r = rig(new Error('The host did not answer.'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('The host did not answer.');
+    vi.mocked(r.host.open).mockResolvedValueOnce(base());
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    await feedOf();
+    expect(r.host.open).toHaveBeenCalledTimes(2);
+  });
   // @req FR:reactor/chat/parity.close
   it('keeps the chat on the host when the panel unmounts, and shows the history, the sent message and the queued one again on return', async () => {
     const view = base({ state: 'turn', messages: [{ id: 'h', role: 'agent', text: 'Earlier reply' }, { id: 'o', role: 'owner', text: 'My sent message' }], queued: ['My queued one'] });
