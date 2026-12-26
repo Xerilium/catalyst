@@ -1166,7 +1166,7 @@ describe('the side of each message block', () => {
     expect(rule(".rx-chatmsg[data-look='agent']")).toMatch(/align-self: flex-start/);
     expect(css).not.toMatch(/data-look='automation'\]\[data-from='reactor'\] \{ align-self: flex-end/);
     expect(rule(".rx-chatmsg[data-look='automation']")).toMatch(/align-self: flex-start/);
-    expect(css).toMatch(/--rx-blockmax: min\(72%/);
+    expect(css).toMatch(/--rx-blockmax: min\(80%/);
     for (const sel of [".rx-chatmsg[data-look='me']", ".rx-chatmsg[data-look='agent']"]) expect(rule(sel)).toMatch(/max-width: var\(--rx-blockmax\)/);
     expect(rule('.rx-think')).toMatch(/align-self: flex-start/);
     expect(css).not.toMatch(/\.rx-chatlog > \* \{ width: 100%/);

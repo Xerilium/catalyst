@@ -20,7 +20,7 @@ import { FlyoutRoot } from './flyout';
 import { ActionMenu, Details, type SavedFor, type SelectProps } from './rows';
 import { S, t } from './strings';
 import { useLightDismiss } from './pop';
-import { appliedOf } from './actionSets';
+import { appliedOf, offersAutopilot } from './actionSets';
 
 type SavedPane = NonNullable<PageState['pane']>;
 const IDLE: PaneState = { url: '', title: '', loading: false, canBack: false, canForward: false };
@@ -402,6 +402,9 @@ function useChatTab(host: ChatHost | undefined, row: QueueRow | undefined, chatO
   };
 }
 
+/** The action menu props without the Chat item; the Chat and PR toggle opens the chat. */
+const withoutChat = (p: SelectProps): SelectProps => { const { chat: _chat, ...rest } = p; return rest; };
+
 function Toolbar({ state, address, row, repos, icons, onFilter, pane, onAct, toggle, strip, chatTab, chatOn, onHeaderHost, agentHost }: { /** The agent of the PR shows as a chip beside the actions. */ agentHost?: ChatHost; /** Chat shows: the second row is the header of the chat. */ chatOn?: boolean; onHeaderHost?: (el: HTMLElement | null) => void; /** Adds the Chat tab, and picks a tab of the pane. */ chatTab?: (k: PaneTab) => void; state: PaneState; /** The PR strip: absent when the PR is not listed. */ strip?: { data: StripData; open: boolean; toggle: () => void }; /** The PR the header names, on either tab. */ address: string; row?: QueueRow; /** Every repo of the row's collection. */ repos: string[]; icons?: Record<string, string>; onFilter?: (repos: string[]) => void; pane: (c: PaneCommand) => void; onAct?: (row: QueueRow, kind: string) => void; /** The pane toggle, at the end of the first row. */ toggle: () => void }) {
   const chatExtras = useChatTab(agentHost, row, chatOn, () => chatTab?.('chat'));
   const s = toolbarState(state);
@@ -412,7 +415,6 @@ function Toolbar({ state, address, row, repos, icons, onFilter, pane, onAct, tog
   const sep = <span className="rx-csep" aria-hidden>/</span>;
   const prTitle = crumb?.kind === 'pr' ? crumb.title || row?.title || '' : '';
   const mine = !!row && row.detail?.mine !== false;
-  const has = (k: string) => (row?.detail?.flags as string[] | undefined)?.includes(k);
   return (
     <div className="rx-tb-wrap" role="toolbar" aria-label={S.paneLabel}>
       <div className="rx-tb">
@@ -432,13 +434,13 @@ function Toolbar({ state, address, row, repos, icons, onFilter, pane, onAct, tog
         <div className="rx-tbr">
           {strip && <Button size="small" appearance="subtle" className="rx-tbb" aria-label={strip.open ? S.paneStripHide : S.paneStripShow} title={strip.open ? S.paneStripHide : S.paneStripShow} aria-expanded={strip.open} icon={strip.open ? <ChevronDown16Regular /> : <ChevronRight16Regular />} onClick={strip.toggle} />}
           {row && mine && onAct && <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.act_sweep} title={S.act_sweep} icon={<Broom24Regular />} onClick={() => onAct(row, 'sweep')} />}
-          {row && mine && onAct && !has('autopilot') && (row.group === 'autopilot-draft' || !/^autopilot/.test(String(row.group ?? ''))) && <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.act_autopilot} title={S.act_autopilot} icon={<Bot24Regular />} onClick={() => onAct(row, 'autopilot')} />}
+          {row && mine && onAct && offersAutopilot(row) && <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.act_autopilot} title={S.act_autopilot} icon={<Bot24Regular />} onClick={() => onAct(row, 'autopilot')} />}
+          {/* The action menu sits left of the PR and Chat toggle, so the Chat item is not in it. @req FR:reactor/app/pane.toolbar.actions.order */}
+          {row && strip?.data.select && <ActionMenu {...withoutChat(strip.data.select)} strip omit={['sweep', 'autopilot']} own={row.detail?.mine ?? !row.detail?.author} applied={appliedOf(row)} canRequest={row.group === 'review'} pinned={!!row.detail?.pinned} draft={!!row.detail?.draft} />}
           {(state.tabs || chatTab) && (
             <PrimaryToggle<PaneTab> label={S.paneTabs} role="tablist" className="rx-pvtabs" value={chatOn ? 'chat' : state.tabs?.active ?? 'pr'} onPick={(k) => (chatTab ? chatTab(k) : pane({ type: 'tab', tab: k as 'pr' | 'server' }))} items={tabItems(!!state.tabs, !!chatTab)} extras={chatExtras} />
           )}
           {state.tabs && row && <TestDetails row={row} onAct={onAct} />}
-          {/* The action menu ends the row of the actions, right-aligned with them. @req FR:reactor/app/pane.toolbar.commands */}
-          {row && strip?.data.select && <ActionMenu {...strip.data.select} strip omit={['sweep', 'autopilot']} own={row.detail?.mine ?? !row.detail?.author} applied={appliedOf(row)} canRequest={row.group === 'review'} pinned={!!row.detail?.pinned} draft={!!row.detail?.draft} />}
           <Button size="small" appearance="subtle" className="rx-tbb rx-tbw" aria-label={S.togglePane} aria-pressed title={S.togglePane} icon={<PanelRight24Regular />} onClick={toggle} />
         </div>
       </div>

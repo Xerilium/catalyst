@@ -22,7 +22,6 @@ import { StatusIcon } from './statusIcon';
 import { ChatFail, type ChatHost, type ChatMessage, type ChatNext, type ChatSender, type ChatView } from './chat';
 import { JumpToLatest, ToolRow, groupLabel, refName, Avatar, cardName, commandOf, ICONS, kindOf, stepLabel, verbOf, CopyMessage } from './chatParts';
 import { Markdown } from './markdown';
-import { MARKS } from './senders';
 import { repoName } from './board';
 import type { Open } from './links';
 import { S, t } from './strings';
@@ -424,7 +423,7 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
       return (
         <>
           {/* The name sits above the card, like the name of any other sender. @req FR:reactor/chat/read.who */}
-          <div className="rx-cardhead"><span className="rx-cardmark" aria-hidden>{MARKS[m.from!]}</span><span className="rx-cardname">{cardName(m.from!)}</span>{cmd && !m.command && <span className="rx-cardcmd"> · {cmd}</span>}{clock(stamp(r))}</div>
+          <div className="rx-cardhead"><Avatar from={m.from!} size={24} /><span className="rx-cardname">{cardName(m.from!)}</span>{cmd && !m.command && <span className="rx-cardcmd"> · {cmd}</span>}{clock(stamp(r))}</div>
           {(txt || long) && <div className="rx-cardbox">
             {txt && <p className="rx-cardbody">{txt}</p>}
             {long && <Button size="small" appearance="transparent" className="rx-chatmore" onClick={() => flip(r.id)}>{open_ ? S.chatHidePrompt : S.chatShowPrompt}</Button>}

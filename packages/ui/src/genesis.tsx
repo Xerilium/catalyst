@@ -16,7 +16,7 @@ export { Skeleton, SkeletonItem } from '@fluentui/react-components';
 /** An area where the focus trap of a dialog does not move the focus, such as a terminal that takes its own keys. @req FR:reactor/sweep-driver/cloud.setup.terminal.focus */
 export { useUncontrolledFocus } from '@fluentui/react-components';
 /** The busy mark of a running step; Genesis has no spinner yet. @req FR:reactor/sweep-driver/cloud.setup.icons */
-export { Spinner, Persona, PresenceBadge, Card, CardHeader } from '@fluentui/react-components';
+export { Spinner, Persona, PresenceBadge, Card, CardHeader, Avatar as FluentAvatar } from '@fluentui/react-components';
 export { Badge, Button, Checkbox, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Input, Link, Menu, MenuDivider, MenuItem, MenuItemCheckbox, MenuItemRadio, MenuList, MenuPopover, MenuTrigger, ProgressBar, MessageBar, MessageBarActions, MessageBarBody, MenuButton, Select, Switch, Textarea, ToggleButton, Tooltip, Popover, PopoverSurface, PopoverTrigger, Combobox, Option, OptionGroup, Slider, OverlayDrawer, DrawerHeader, DrawerHeaderTitle, DrawerBody, PortalMountNodeProvider } from '@fluentui/react-components';
 export { Bug16Regular, Comment16Regular, CommentEdit16Regular, Eye16Regular, Flash16Regular, Prohibited16Regular, Star16Regular, ThumbLike16Regular, ThumbDislike16Regular, Wand16Regular, Hourglass16Regular, Pin16Regular, Pin16Filled } from '@fluentui/react-icons';
 export { ArrowClockwise20Regular, ArrowLeft20Regular, ArrowRight20Regular, Dismiss20Regular, Filter20Regular, MoreHorizontal20Regular, Navigation20Regular, Open20Regular, PanelLeft20Regular, PanelRight20Regular } from '@fluentui/react-icons';

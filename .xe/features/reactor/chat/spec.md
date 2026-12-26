@@ -132,6 +132,7 @@ Project Maintainer needs the composer to work as the Code tab of Claude Desktop 
 - **FR:composer.model** (P1): The model and the effort MUST be one control with one menu, as in Settings, with models sorted by capability and efforts from low to high; any note on cost MUST be right-aligned subtext
 - **FR:composer.slash** (P1): Typing a slash MUST open a list of commands that filters as the owner types and takes the arrows and Enter
   - **FR:composer.slash.list** (P1): The list MUST show each command with a short description, the commands of the chat first and then the commands and skills the agent reports, and MUST filter on the letters after the slash
+  - **FR:composer.slash.catalyst** (P1): The list MUST put the Catalyst skills the session reports (`catalyst:pr-sweep`, `catalyst:fix`, and the rest) first, above the commands of the chat and every other command, and the session MUST be the source of the list, so a repo with no Catalyst shows none
   - **FR:composer.slash.local** (P1): The chat MUST run `/clear` (a new session, after a confirm), `/model <name>`, `/mode plan|auto`, `/status`, and `/help` itself and say what it did in the thread; an agent chat MUST NOT offer `/clear`, `/model`, or `/mode`, since another session owns them
 - **FR:composer.menu.no-plugin** (P2): The plus menu MUST NOT offer plugins
 - **FR:composer.box** (P1): The composer MUST be one rounded box that spans the full width of the chat frame; Enter MUST send, Shift+Enter MUST add a line, and an icon-only round Send button MUST stay disabled until there is text
@@ -162,6 +163,8 @@ Project Maintainer needs a long chat to stay readable.
 - **FR:read.new** (P1): When messages arrive while the owner has scrolled up, the feed MUST show a New divider above the first unread message until the feed returns to the bottom.
 - **FR:read.look** (P1): Chat MUST give each voice its own lane: the owner as a flat brand-tint bubble at the end; automation as a quiet card with its mark, its name, and its command; the agent as flat text beside a 24px avatar; and Tori with the Reactor logo on a brand gradient
   - **FR:read.look.group** (P2): Chat MUST show the avatar and the name once for a run of messages by one sender
+  - **FR:read.look.avatar** (P1): Chat MUST draw the mark of every sender (the header icon, the agent of a message, and the card of an automated prompt) with one shared avatar built on the Fluent Avatar, in the same slot: 24px, left of the name, with a presence dot where presence applies; Catalyst MUST show its `{*}` mark and Reactor its logo in that slot
+  - **FR:read.look.align** (P2): Chat MUST align the agent and automated blocks to the start and the owner's blocks to the end, each at most 80% of the pane and at most 640px wide
   - **FR:read.look.theme** (P2): Chat MUST read in light, dark, and forced colors, and MUST NOT use color as the only signal
 - **FR:read.steps** (P1): A tool step MUST be one row with an icon for its kind, a verb, and its target; three or more steps in a row MUST fold into one row that names the count
 - **FR:read.code** (P2): A code block MUST show its language and a Copy button that says Copied for a moment, and MUST fold a block of more than 20 lines to 12 with Show all

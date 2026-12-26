@@ -1,6 +1,7 @@
 /**
  * The commands of the composer: the ones the chat runs itself, and the ones the agent reports.
  * @req FR:reactor/chat/composer.slash.list
+ * @req FR:reactor/chat/composer.slash.catalyst
  */
 import { MODELS } from './models';
 import { S } from './strings';
@@ -16,18 +17,23 @@ const LOCAL: { name: string; desc: () => string; own?: true }[] = [
   { name: 'help', desc: () => S.chatSlashHelp },
 ];
 
-/** Every command the composer offers, the local ones first. */
+const CATALYST = 'catalyst:';
+
+/** Every command the composer offers: the Catalyst skills of the session first, then the local ones, then the rest. */
 export function commandsOf(hostCommands: string[], agentChat: boolean): SlashCmd[] {
   const local = LOCAL.filter((c) => !(agentChat && c.own)).map((c) => ({ name: c.name, desc: c.desc(), local: true }));
   const names = new Set(local.map((c) => c.name));
-  return [...local, ...hostCommands.filter((c) => !names.has(c)).map((name) => ({ name, desc: '' }))];
+  const rest = hostCommands.filter((c) => !names.has(c)).map((name) => ({ name, desc: '' }));
+  return [...rest.filter((c) => c.name.startsWith(CATALYST)), ...local, ...rest.filter((c) => !c.name.startsWith(CATALYST))];
 }
 
 /** The commands the typed text names so far: `/` lists all, `/mo` lists `model` and `mode`; none once a space follows. */
 export function slashMatches(text: string, all: SlashCmd[]): SlashCmd[] {
   if (!text.startsWith('/') || /\s/.test(text)) return [];
   const q = text.slice(1).toLowerCase();
-  return all.filter((c) => c.name.toLowerCase().startsWith(q)).slice(0, 8);
+  // A skill also matches by its short name, so `/fix` finds `catalyst:fix`.
+  const hit = (n: string) => n.startsWith(q) || (n.includes(':') && n.slice(n.indexOf(':') + 1).startsWith(q));
+  return all.filter((c) => hit(c.name.toLowerCase())).slice(0, 8);
 }
 
 /** A local command typed in full, with its words after it, or undefined. */

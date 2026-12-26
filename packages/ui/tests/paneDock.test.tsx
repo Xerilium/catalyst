@@ -64,9 +64,10 @@ describe('pane dock', () => {
     const user = userEvent.setup();
     const r = rig({ rows: [mk(1, 'review', { detail: { subject: 'Subject 1', context: 'Strip context' } }), mk(2)] });
     (r.h as QueueHost).setAction = vi.fn(async () => undefined);
+    (r.h as unknown as { chat: unknown }).chat = {};
     await show(r);
     await user.click(within(rowOf(1)).getByRole('link', { name: '1' }));
-    await r.push(state({}));
+    await r.push(state({ tabs: { active: 'pr', server: 'http://localhost:4100' } }));
     expect(within(toolbar()).queryByText('Strip context')).toBeNull();
     await user.click(within(toolbar()).getByRole('button', { name: 'Show PR details' }));
     const strip = screen.getByRole('region', { name: 'PR details' });
@@ -76,9 +77,9 @@ describe('pane dock', () => {
     expect(within(toolbar()).getAllByRole('button', { name: 'Action' }).length).toBe(1);
     // The actions open in a real menu anchored to the button, so the strip never grows: no Sweep or Autopilot (the top bar has them), and no More submenu. @req FR:reactor/board-page/act.menu.shared
     const trigger = within(toolbar()).getByRole('button', { name: 'Action' });
-    // Inline with the other actions, right before the pane toggle at the end.
+    // Left of the PR and Chat toggle. @req FR:reactor/app/pane.toolbar.actions.order
     expect(trigger.parentElement).toHaveClass('rx-tbr');
-    expect(trigger.nextElementSibling).toHaveClass('rx-tbw');
+    expect(trigger.nextElementSibling).toHaveClass('rx-pvtabs');
     expect(trigger.className).toContain('rx-tbb');
     await user.click(trigger);
     const menu = await screen.findByRole('menu');
@@ -87,13 +88,25 @@ describe('pane dock', () => {
     const names = within(menu).getAllByRole('menuitem').map((o) => o.textContent);
     expect(names).toEqual(expect.arrayContaining(['Refresh', 'Comment…', 'Pin', 'Assign…', 'Snooze']));
     expect(names.at(-1)).toBe('Snooze');
-    for (const n of ['Sweep', 'Autopilot', 'More']) expect(names).not.toContain(n);
+    for (const n of ['Sweep', 'Autopilot', 'More', 'Chat']) expect(names).not.toContain(n);
     await user.keyboard('{Escape}');
     expect(within(toolbar()).getAllByRole('button', { name: 'Sweep' })).toHaveLength(1);
     expect(within(toolbar()).getByRole('button', { name: 'More' })).toBeInTheDocument();
     expect(r.saved.at(-1)?.pane).toMatchObject({ strip: true });
     await user.click(within(toolbar()).getByRole('button', { name: 'Hide PR details' }));
     expect(screen.queryByRole('region', { name: 'PR details' })).toBeNull();
+  });
+  /** @req FR:reactor/app/pane.toolbar.actions.order */
+  it('hides Autopilot in the top bar and the menu when the PR already has it', async () => {
+    const user = userEvent.setup();
+    const r = rig({ rows: [mk(1, 'review', { detail: { subject: 'S', mine: true, autopilot: true, applied: ['autopilot'] } }), mk(2)] });
+    (r.h as QueueHost).setAction = vi.fn(async () => undefined);
+    await show(r);
+    await user.click(within(rowOf(1)).getByRole('link', { name: '1' }));
+    await r.push(state({}));
+    expect(within(toolbar()).queryByRole('button', { name: 'Autopilot' })).toBeNull();
+    await user.click(within(toolbar()).getByRole('button', { name: 'Action' }));
+    expect(within(await screen.findByRole('menu')).queryByRole('menuitem', { name: 'Autopilot' })).toBeNull();
   });
   // @req FR:reactor/app/pane.external
   it('opens the default browser on Cmd-click, Ctrl-click, and middle-click, and leaves the pane shut', async () => {

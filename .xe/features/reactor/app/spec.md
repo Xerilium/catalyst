@@ -241,6 +241,7 @@ Project Maintainer needs the PR to open beside the list, signed in to GitHub onc
   - **FR:pane.toolbar.chip.act** (P2): Collection and repo chips MUST filter the board to that collection or repo, and the PR chip MUST copy the link
   - **FR:pane.toolbar.chip.other** (P2): Toolbar MUST show a chip with the host name for a page that is no PR
   - **FR:pane.toolbar.loading** (P2): Toolbar MUST show a loading bar under it while the pane loads
+  - **FR:pane.toolbar.actions.order** (P2): The PR action menu of the pane header MUST sit left of the PR and Chat toggle, MUST NOT hold a Chat item (the toggle opens it), and MUST offer Autopilot, here and in the top bar, only for a PR that does not have it (`FR:reactor/board-page/act.autopilot.once`)
   - **FR:pane.toolbar.menu** (P2): Menu MUST offer Reload, Copy link, Open in browser, Find in page, Zoom in, Zoom out, Actual size, Allowed sign-in sites, and Sign out, with the shortcuts, and MUST show an icon on each item
   - **FR:pane.toolbar.menu.reload** (P1): Menu MUST hold Reload, and `Cmd`+R or `Ctrl`+R MUST reload the pane
   - **FR:pane.toolbar.menu.native** (P1): Menu MUST open as a native menu under its button, and the pane MUST stay visible while it is open

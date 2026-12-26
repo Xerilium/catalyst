@@ -26,6 +26,8 @@
 .rx-av { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 8px; background: var(--gen-color-surface-2); color: var(--gen-color-text-secondary); }
 .rx-av[data-size='28'] { width: 28px; height: 28px; border-radius: 9px; }
 .rx-av[data-size='48'] { width: 48px; height: 48px; border-radius: 14px; }
+.rx-avf { background: transparent; color: inherit; width: 100%; height: 100%; min-width: 0; border-radius: inherit; }
+.rx-avf .fui-Avatar__icon { font-size: inherit; width: 100%; height: 100%; display: inline-flex; align-items: center; justify-content: center; }
 .rx-avm { display: inline-flex; width: 14px; height: 14px; }
 .rx-av[data-size='48'] .rx-avm { width: 26px; height: 26px; }
 .rx-avm svg { width: 100%; height: auto; max-height: 100%; }
@@ -82,12 +84,10 @@
 .rx-mdcodemore { margin: 0 4px 4px; font-size: 12px; }
 .rx-mdcode[data-folded] pre { -webkit-mask-image: linear-gradient(#000 calc(100% - 32px), transparent); mask-image: linear-gradient(#000 calc(100% - 32px), transparent); }
 
-/* Automation: a quiet card with its mark, never an avatar. */
+/* Automation: a quiet card under the avatar and name of its sender. */
 .rx-chatmsg[data-look='automation'] { margin-inline-start: 32px; color: var(--gen-color-text-secondary); font-size: 13px; line-height: 20px; margin-block-start: 12px; }
 .rx-cardbox { padding: 8px 12px; border-radius: 12px; background: var(--gen-color-surface-2); border: 1px solid var(--rx-hair); width: fit-content; max-width: 100%; box-sizing: border-box; }
 .rx-cardhead { display: flex; align-items: center; gap: 8px; min-height: 20px; }
-.rx-cardmark { display: inline-flex; width: 16px; height: 16px; color: var(--gen-color-brand-60); }
-.rx-cardmark svg { width: 100%; height: auto; }
 .rx-cardname { font-weight: 600; }
 .rx-cardcmd { font-family: var(--gen-type-code-family); font-size: 12px; color: var(--rx-tert); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rx-cardbody { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -323,7 +323,7 @@ html[data-tori-docked] .rx-main > .rx-work { margin-inline-start: min(440px, 92v
 .rx-qcancel { margin-inline-start: 4px; vertical-align: middle; }
 
 /* Every block is pinned to its side, with one max width: the owner and Reactor on the right, the rest on the left. @req FR:reactor/chat/read.side */
-.rx-chat { --rx-blockmax: min(72%, 560px); }
+.rx-chat { --rx-blockmax: min(80%, 640px); }
 .rx-chatmsg { text-align: start; }
 .rx-chatmsg[data-look='me'] { align-self: flex-end; max-width: var(--rx-blockmax); min-width: 0; }
 .rx-chatmsg[data-look='agent'] { align-self: flex-start; max-width: var(--rx-blockmax); margin-inline-start: 32px; }
