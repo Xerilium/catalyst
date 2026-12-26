@@ -197,6 +197,7 @@ export function createFollowups(d: FollowupDeps): Followups {
         continue;
       }
       const f: Followup = { id, repo, kind: l.kind, title: l.title, brief: l.brief, sources: [{ pr: source, origin: 'report' }], state: 'waiting', at: new Date(now()).toISOString(), ...(parent ? { nospawn: true } : {}) };
+      // @req FR:reactor/followups/repo.catalyst.missing
       if (l.kind === 'catalyst-fix' && !catalyst()) { f.state = 'not-allowed'; f.reason = 'Catalyst repo is not set'; }
       else if (!repoAllowed(repo, ctxOf(f))) { f.state = 'not-allowed'; f.reason = 'That repo is not one Reactor works in'; }
       else {
@@ -243,10 +244,12 @@ export function createFollowups(d: FollowupDeps): Followups {
         const clone = d.clone;
         const go = (has: boolean) => {
           if (has) { cloning.delete(f.id); ready.add(f.id); touch(); return; }
+          // @req FR:reactor/followups/repo.clone.state
           f.reason = `Cloning ${f.repo}`;
           touch(f.sources.map((s) => s.pr));
           void clone(f.repo).then((r) => {
             cloning.delete(f.id);
+            // @req FR:reactor/followups/repo.clone.fail
             if (r.ok) { ready.add(f.id); delete f.reason; } else { f.state = 'failed'; f.reason = clip(r.error) ?? `No access to ${f.repo}`; note(f, 'Suggested task not started', 'failed', f.reason); }
             touch(f.sources.map((s) => s.pr));
           });
