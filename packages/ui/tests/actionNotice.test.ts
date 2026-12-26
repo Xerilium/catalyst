@@ -19,4 +19,9 @@ describe('the progress notice of a requested action', () => {
     expect(progressText('Sweep', pr, { state: 'not-started' })).toBe('Sweep not started on FH API #36');
     expect(progressText('Sweep', pr, { state: 'not-started', reason: 'Sign in to GitHub' })).toBe('Sweep not started on FH API #36 · Sign in to GitHub');
   });
+  it('uses the place of the host and ends as failed or cancelled with the plain cause', () => {
+    expect(progressText('Sweep', pr, { state: 'waiting', rank: 5, position: 2, why: 'Waiting for memory: 91% used' })).toBe('Sweep requested on FH API #36 · queued, position 2, waiting for a slot (Waiting for memory: 91% used)');
+    expect(progressText('Sweep', pr, { state: 'ended', outcome: 'failed', reason: 'gh is down' })).toBe('Sweep failed on FH API #36 · gh is down');
+    expect(progressText('Sweep', pr, { state: 'ended', outcome: 'cancelled' })).toBe('Sweep cancelled on FH API #36');
+  });
 });

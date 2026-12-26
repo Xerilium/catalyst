@@ -689,23 +689,36 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
    * A requested action is one notice from the click to the end: it names the PR, links to it, shows the place and the wait reason of the host, and ends as done or failed.
    * @req FR:reactor/board-page/act.progress
    */
-  const watching = useRef(new Map<string, { action: string; pr: string; url: string; seen: boolean; settled?: number; retry: () => void; timer?: ReturnType<typeof setTimeout> }>());
-  const tell = (key: string, p: Progress, kind: 'info' | 'done' | 'warning' | 'error' = 'info', extra: { undo?: () => void; text?: string; retry?: boolean } = {}) => {
+  const watching = useRef(new Map<string, { action: string; pr: string; url: string; seen: boolean; /** When the owner asked, in ms. */ at: number; settled?: number; retry: () => void; timer?: ReturnType<typeof setTimeout> }>());
+  const tell = (key: string, p: Progress, kind: 'info' | 'done' | 'warning' | 'error' = 'info', extra: { undo?: () => void; text?: string; retry?: boolean; action?: { label: string; run: () => void } } = {}) => {
     const w = watching.current.get(key);
     if (!w) return;
-    notify?.({ text: extra.text ?? progressText(w.action, w.pr, p), kind, key: `act:${key}`, ...(extra.undo ? { undo: extra.undo } : {}), action: extra.retry ? { label: S.actRetry, run: w.retry } : { label: S.actOpenPr, run: () => host.open(w.url) } });
+    notify?.({ text: extra.text ?? progressText(w.action, w.pr, p), kind, key: `act:${key}`, ...(extra.undo ? { undo: extra.undo } : {}), action: extra.action ?? (extra.retry ? { label: S.actRetry, run: w.retry } : { label: S.actOpenPr, run: () => host.open(w.url) }) });
   };
   const qref = useRef<NonNullable<NonNullable<typeof driver>['view']>['queue']>(undefined);
   qref.current = driver?.view?.queue;
-  /** Only a run the queue showed and then finished is done; one that never showed did not start. */
+  /** Only the host's list of ended runs marks a run as done, failed, or cancelled; a run in neither list did not start. */
   const check = (key: string) => {
     const w = watching.current.get(key);
     if (!w) return;
-    const it = qref.current?.items.find((x) => x.key === key);
-    if (it) { w.seen = true; tell(key, it.state === 'running' ? { state: 'running' } : { state: 'waiting', ...(it.rank ? { rank: it.rank } : {}), ...(it.why ? { why: it.why } : {}) }); return; }
-    if (!w.settled) return;
-    if (w.seen) { tell(key, 'done', 'done'); clearTimeout(w.timer); watching.current.delete(key); }
-    else if (Date.now() - w.settled >= 10000) { tell(key, { state: 'not-started', ...(qref.current?.hold ? { reason: qref.current.hold } : {}) }, 'warning', { retry: true }); clearTimeout(w.timer); watching.current.delete(key); }
+    const queue = qref.current;
+    const it = queue?.items.find((x) => x.key === key);
+    if (it) {
+      w.seen = true;
+      const start = it.startAnyway && host.post ? { label: S.actStartAnyway, run: () => { void host.post!('/api/driver/start-anyway', {}).then(() => driver?.refresh()); } } : undefined;
+      tell(key, it.state === 'running' ? { state: 'running' } : { state: 'waiting', ...(it.rank ? { rank: it.rank } : {}), ...(it.position ? { position: it.position.n } : {}), ...(it.why ? { why: it.why } : {}) }, 'info', start ? { action: start } : {});
+      return;
+    }
+    const end = queue?.finished?.find((f) => f.key === key && Date.parse(f.at) >= w.at - 1000);
+    const stop = () => { clearTimeout(w.timer); watching.current.delete(key); };
+    if (end) {
+      if (end.outcome === 'done') tell(key, 'done', 'done');
+      else tell(key, { state: 'ended', outcome: end.outcome, ...(end.reason ? { reason: end.reason } : {}) }, end.outcome === 'failed' ? 'error' : 'warning', { retry: true });
+      stop();
+    } else if (w.settled && Date.now() - w.settled >= 10000) {
+      tell(key, { state: 'not-started', ...(queue?.hold ? { reason: queue.hold } : {}) }, 'warning', { retry: true });
+      stop();
+    }
   };
   const qitems = driver?.view?.queue?.items;
   useEffect(() => { for (const key of [...watching.current.keys()]) check(key); }, [qitems]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -731,7 +744,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     setErr(key);
     // The owner sees the request at once, before the host answers. @req FR:reactor/board-page/act.progress
     const progressive = AI_KINDS.includes(kind) || kind === 'hand-off';
-    if (progressive) { clearTimeout(watching.current.get(key)?.timer); watching.current.set(key, { action: kind === 'hand-off' ? S.actHandOff : actionName(kind), pr: `${repoName(row.repo)} #${row.number}`, url: row.url, seen: false, retry: () => { void act(row, kind, assignee, true); } }); tell(key, undefined); }
+    if (progressive) { clearTimeout(watching.current.get(key)?.timer); watching.current.set(key, { action: kind === 'hand-off' ? S.actHandOff : actionName(kind), pr: `${repoName(row.repo)} #${row.number}`, url: row.url, seen: false, at: Date.now(), retry: () => { void act(row, kind, assignee, true); } }); tell(key, undefined); }
     // The row moves at once from local state; it goes back if the host fails. @req FR:reactor/board-page/act.optimistic
     const before = saved.actions[key];
     if (SAVED_KINDS.includes(kind)) setSaved((s) => ({ ...s, actions: { ...s.actions, [key]: { kind, at: new Date(now()).toISOString() } } }));
