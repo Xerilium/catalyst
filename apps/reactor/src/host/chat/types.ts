@@ -86,8 +86,13 @@ export type ChatEvent = { type: 'view'; view: ChatView } | { type: 'delta'; id: 
 export interface SdkMessage { type: string; [k: string]: unknown }
 
 /** One running query of the SDK. */
+/** One user message the host puts into a running turn. */
+export interface SdkUserInput { type: 'user'; message: { role: 'user'; content: string | unknown[] }; parent_tool_use_id: null; session_id: string; priority?: 'now' | 'next' | 'later' }
+
 export interface SdkQuery extends AsyncIterable<SdkMessage> {
   interrupt(): Promise<unknown>;
+  /** Puts messages into the turn that runs; a query that cannot take them leaves this out. @req FR:reactor/chat/send.inject */
+  streamInput?(stream: AsyncIterable<SdkUserInput>): Promise<void>;
   /** The slash commands and skills of the session. */
   supportedCommands?(): Promise<{ name: string }[]>;
 }

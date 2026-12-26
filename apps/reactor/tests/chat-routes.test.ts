@@ -67,6 +67,12 @@ describe('chat routes', () => {
     expect((await post('/api/chat/c1/answer', { askId: 'a1', declined: true })).status).toBe(200);
     expect(answer).toHaveBeenLastCalledWith('c1', 'a1', { declined: true });
     expect((await post('/api/chat/c1/answer', { askId: 'a1' })).status).toBe(400);
+    // @req FR:reactor/chat/send.now
+    (chat as Record<string, unknown>).sendNow = vi.fn(async (_c: string, i: number) => (i === 0 ? { ok: true as const } : { ok: false as const, status: 409, message: 'That message is no longer queued.' }));
+    expect((await post('/api/chat/c1/send-now', { index: 0, text: 'two' })).status).toBe(200);
+    expect((chat as unknown as { sendNow: ReturnType<typeof vi.fn> }).sendNow).toHaveBeenCalledWith('c1', 0, 'two');
+    expect((await post('/api/chat/c1/send-now', { index: 3, text: 'x' })).status).toBe(409);
+    expect((await post('/api/chat/c1/send-now', { text: 'x' })).status).toBe(400);
     // @req NFR:reactor/chat/no-prompt
     expect((await post('/api/chat/c1/permissions/p1', { decision: 'allow' })).status).toBe(404);
     expect((await post('/api/chat/c1/settings', { plan: true })).status).toBe(200);

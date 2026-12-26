@@ -73,6 +73,8 @@ export function realSdk(load: () => Promise<Sdk> = () => import('@anthropic-ai/c
       return {
         async *[Symbol.asyncIterator]() { const q = await start(); for await (const m of q) yield m as unknown as SdkMessage; },
         async interrupt() { return real?.interrupt(); },
+        // A message into the running turn. @req FR:reactor/chat/send.inject
+        async streamInput(it) { return (await start()).streamInput(it as never); },
         async supportedCommands() { return (await start()).supportedCommands(); },
       };
     },

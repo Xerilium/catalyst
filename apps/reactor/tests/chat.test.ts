@@ -17,13 +17,15 @@ const say = (text: string, session = 's-new'): SdkMessage[] => [
 ];
 async function* yieldAll(list: SdkMessage[]): AsyncGenerator<SdkMessage> { for (const m of list) yield m; }
 
-function rig(o: { web?: NonNullable<Parameters<typeof createChat>[0]["web"]>; terse?: boolean; script?: Script; transcript?: Record<string, SdkMessage[]>; last?: { sessionId?: string; cwd?: string; runId?: string; cloudOnly?: boolean }; reactorLast?: { sessionId?: string; cwd?: string; runId?: string }; busy?: { runId: string; action: string }; changedOk?: boolean; exists?: boolean; issues?: import('../src/host/chat/issue').IssueDeps; tailMs?: number; keys?: string[]; agents?: import('../src/host/chat/types').AgentPort } = {}) {
+function rig(o: { keepOnInterrupt?: boolean; web?: NonNullable<Parameters<typeof createChat>[0]["web"]>; terse?: boolean; script?: Script; transcript?: Record<string, SdkMessage[]>; last?: { sessionId?: string; cwd?: string; runId?: string; cloudOnly?: boolean }; reactorLast?: { sessionId?: string; cwd?: string; runId?: string }; busy?: { runId: string; action: string }; changedOk?: boolean; exists?: boolean; issues?: import('../src/host/chat/issue').IssueDeps; tailMs?: number; keys?: string[]; agents?: import('../src/host/chat/types').AgentPort } = {}) {
   const calls: { prompt: string | AsyncIterable<unknown>; o: SdkOptions }[] = [];
+  const streamed: { text: string; priority?: string }[] = [];
+  const interrupts = { n: 0 };
   const sdk: AgentSdk = {
     query(prompt, opts) {
       calls.push({ prompt, o: opts });
       const gen = (o.script ?? (() => yieldAll(say('Hello'))))(prompt, opts, calls.length);
-      return { [Symbol.asyncIterator]: () => gen, interrupt: vi.fn(async () => { opts.abort.abort(); }), supportedCommands: async () => [{ name: 'review' }, { name: 'sweep' }] };
+      return { [Symbol.asyncIterator]: () => gen, interrupt: vi.fn(async () => { interrupts.n++; if (!o.keepOnInterrupt) opts.abort.abort(); }), streamInput: async (it: AsyncIterable<{ message: { content: unknown }; priority?: string }>) => { for await (const m of it) streamed.push({ text: String(m.message.content), ...(m.priority ? { priority: m.priority } : {}) }); }, supportedCommands: async () => [{ name: 'review' }, { name: 'sweep' }] };
     },
     transcript: async (id) => o.transcript?.[id] ?? [],
   };
@@ -63,7 +65,7 @@ function rig(o: { web?: NonNullable<Parameters<typeof createChat>[0]["web"]>; te
     git: { head: async () => 'h0', since: async () => ['fix: login redirect'] },
     id: (() => { let n = 0; return () => `id${++n}`; })(),
   });
-  return { chat, calls, driver, ended, made, desktops };
+  return { chat, calls, driver, ended, made, desktops, streamed, interrupts };
 }
 const open = async (r: ReturnType<typeof rig>) => { const x = await r.chat.open('acme/app', 7); if (!x.ok) throw new Error(x.message); return x.view; };
 const lastView = (r: ReturnType<typeof rig>, id: string) => r.chat.view(id)!;
@@ -1009,5 +1011,102 @@ describe('the sessions Reactor knows, with no chat open', () => {
     if (!v.ok) throw new Error('open');
     expect(text(v.view)).toEqual(['agent:Old news', 'agent:Fresh from the agent']);
     expect(r.chat.reply('acme/app', 7)).toBeUndefined();
+  });
+});
+// A send while the agent works behaves like Claude Code.
+const step = (n: number): SdkMessage[] => [
+  { type: 'assistant', uuid: `tu${n}`, session_id: 's-new', message: { content: [{ type: 'tool_use', id: `t${n}`, name: 'Read', input: { file_path: 'a' } }] } },
+  { type: 'user', uuid: `tr${n}`, session_id: 's-new', message: { content: [{ type: 'tool_result', tool_use_id: `t${n}`, content: 'ok' }] } },
+];
+const held = (): { gate: Promise<void>; release: () => void } => { let release: () => void = () => undefined; const gate = new Promise<void>((ok) => { release = ok; }); return { gate, release }; };
+// @req FR:reactor/chat/send.inject
+// @req FR:reactor/chat/send.batch
+// @req FR:reactor/chat/send.now
+// @req FR:reactor/chat/send.state
+describe('sends while the agent works', () => {
+  const stepper = (h: { gate: Promise<void> }): Script => async function* (_p, _o, n) {
+    yield { type: 'system', subtype: 'init', session_id: 's-new' };
+    if (n === 1) { yield step(1)[0]!; await h.gate; yield step(1)[1]!; }
+    yield* yieldAll(say(n === 1 ? 'First' : 'Second').slice(3));
+  };
+  it('injects all queued messages, in order, in one view that also shrinks the queue, at the next step', async () => {
+    const h = held();
+    const r = rig({ script: stepper(h) });
+    const v = await open(r);
+    const views: ChatView[] = [];
+    r.chat.subscribe(v.chatId, (e) => { if (e.type === 'view') views.push(e.view); });
+    await r.chat.send(v.chatId, { text: 'one' });
+    await vi.waitFor(() => expect(r.calls).toHaveLength(1));
+    await r.chat.send(v.chatId, { text: 'two' });
+    await r.chat.send(v.chatId, { text: 'three' });
+    expect(lastView(r, v.chatId).queued).toEqual(['two', 'three']);
+    expect(r.streamed).toEqual([]);
+    h.release();
+    await settle(r, v.chatId);
+    await vi.waitFor(() => expect(r.streamed).toEqual([{ text: 'two', priority: 'next' }, { text: 'three', priority: 'next' }]));
+    expect(r.calls).toHaveLength(1);
+    const flip = views.find((x) => x.messages.some((m) => m.text === 'two'))!;
+    expect(flip.queued).toEqual([]);
+    expect(flip.messages.filter((m) => m.role === 'owner').map((m) => m.text)).toEqual(['one', 'two', 'three']);
+  });
+  it('sends a backlog that built up after the last step together, in one message, never one per turn', async () => {
+    const h = held();
+    const r = rig({ script: async function* (_p, _o, n) { if (n === 1) await h.gate; yield* yieldAll(say(n === 1 ? 'First' : 'Second')); } });
+    const v = await open(r);
+    await r.chat.send(v.chatId, { text: 'one' });
+    await r.chat.send(v.chatId, { text: 'two' });
+    await r.chat.send(v.chatId, { text: 'three' });
+    h.release();
+    await vi.waitFor(() => expect(r.calls).toHaveLength(2));
+    await settle(r, v.chatId);
+    expect(r.calls[1]!.prompt).toBe('two\n\nthree');
+    expect(r.calls).toHaveLength(2);
+    expect(text(lastView(r, v.chatId)).filter((t) => t.startsWith('owner:'))).toEqual(['owner:one', 'owner:two', 'owner:three']);
+  });
+  it('sends now: interrupts the step, delivers the message at once with priority now, and keeps the session and its mode', async () => {
+    const h = held();
+    const r = rig({ keepOnInterrupt: true, script: stepper(h) });
+    const v = await open(r);
+    await r.chat.send(v.chatId, { text: 'one' });
+    await vi.waitFor(() => expect(r.calls).toHaveLength(1));
+    await r.chat.send(v.chatId, { text: 'two' });
+    await r.chat.send(v.chatId, { text: 'three' });
+    const x = await r.chat.sendNow(v.chatId, 0, 'two');
+    expect(x).toEqual({ ok: true });
+    expect(r.interrupts.n).toBe(1);
+    await vi.waitFor(() => expect(r.streamed).toEqual([{ text: 'two', priority: 'now' }]));
+    expect(lastView(r, v.chatId).queued).toEqual(['three']);
+    expect(r.calls).toHaveLength(1);
+    expect(r.calls[0]!.o.abort.signal.aborted).toBe(false);
+    expect(r.calls[0]!.o.permissionMode).toBe('bypassPermissions');
+    expect(lastView(r, v.chatId).state).toBe('turn');
+    h.release();
+    await settle(r, v.chatId);
+  });
+  it('refuses to send now a message that is no longer queued', async () => {
+    const h = held();
+    const r = rig({ script: stepper(h) });
+    const v = await open(r);
+    await r.chat.send(v.chatId, { text: 'one' });
+    await vi.waitFor(() => expect(r.calls).toHaveLength(1));
+    expect(await r.chat.sendNow(v.chatId, 0, 'ghost')).toMatchObject({ ok: false, status: 409 });
+    h.release();
+    await settle(r, v.chatId);
+  });
+  it('keeps the queue with the chat across a reload, and cancel still takes back one that went unsent', async () => {
+    const h = held();
+    const r = rig({ script: stepper(h) });
+    const v = await open(r);
+    await r.chat.send(v.chatId, { text: 'one' });
+    await vi.waitFor(() => expect(r.calls).toHaveLength(1));
+    await r.chat.send(v.chatId, { text: 'two' });
+    await r.chat.send(v.chatId, { text: 'three' });
+    const again = await r.chat.open('acme/app', 7);
+    expect(again.ok && again.view.queued).toEqual(['two', 'three']);
+    expect(await r.chat.cancel(v.chatId, 0, 'two')).toEqual({ ok: true });
+    h.release();
+    await settle(r, v.chatId);
+    expect(r.streamed.map((s) => s.text)).toEqual(['three']);
+    expect(await r.chat.cancel(v.chatId, 0, 'three')).toMatchObject({ ok: false, status: 409 });
   });
 });

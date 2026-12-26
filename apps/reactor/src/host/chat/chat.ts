@@ -18,7 +18,7 @@ import { contextBlock, contextRefusal, summaryOf, type Attached, type ContextRef
 import { TORI_PERSONA } from './persona';
 import { changesPr, decide, denial, refusedText, startedSessions } from './guard';
 import { absorb, fromTranscript, targetOf } from './history';
-import type { AskQuestion, ChatPresence, ChatDeps, ChatError, ChatEvent, ChatMessage, ChatView, SdkMessage, SdkOptions, SdkQuery } from './types';
+import type { AskQuestion, ChatPresence, ChatDeps, ChatError, ChatEvent, ChatMessage, ChatView, SdkMessage, SdkOptions, SdkQuery, SdkUserInput } from './types';
 
 export type ChatResult = { ok: true } | { ok: false; status: number; message: string; next?: ChatError['next'] };
 export interface Attachment { mediaType: string; data: string }
@@ -31,7 +31,7 @@ const EFFORTS = new Set(['low', 'medium', 'high', 'xhigh', 'max']);
 const MODEL = /^[\w.[\]-]{1,60}$/;
 const COMMANDS_WAIT_MS = 3000;
 
-interface Turn { denied: Map<string, number>; runId: string; abort: AbortController; query?: SdkQuery; stopped: boolean; changed: boolean }
+interface Turn { /** True while the running query takes messages into its turn. */ live?: boolean; /** Results of an interrupted step that are no failure. */ skipError?: number; denied: Map<string, number>; runId: string; abort: AbortController; query?: SdkQuery; stopped: boolean; changed: boolean }
 interface Chat {
   /** The id of the last agent reply the owner opened the chat on. */
   seenReply?: string;
@@ -74,6 +74,8 @@ export interface ChatApi {
   interrupt(chatId: string): Promise<void>;
   /** Takes a queued message out of the queue, so the session never gets it. @req FR:reactor/chat/queue.cancel */
   cancel(chatId: string, index: number, text: string): Promise<ChatResult>;
+  /** Interrupts the step that runs and delivers the queued message, with the ones before it, at once. @req FR:reactor/chat/send.now */
+  sendNow(chatId: string, index: number, text: string): Promise<ChatResult>;
   /** The answer of the owner to the question of the agent, or a skip. @req FR:reactor/chat/ask.question */
   answer(chatId: string, askId: string, r: { answers: Record<string, string> } | { declined: true }): Promise<ChatResult>;
   settings(chatId: string, patch: { model?: string; effort?: string; plan?: boolean }): ChatView | undefined;
@@ -164,7 +166,7 @@ export function createChat(d: ChatDeps): ChatApi {
     if (!c.busyBy) return;
     delete c.busyBy;
     emit(c);
-    const next = c.waiting ?? c.queued.shift();
+    const next = c.waiting ?? takeQueued(c);
     delete c.waiting;
     void reload(c).then(() => { if (next) void begin(c, next); });
   };
@@ -264,6 +266,39 @@ export function createChat(d: ChatDeps): ChatApi {
     return j ? { behavior: 'deny', message: j.message, ...(j.interrupt ? { interrupt: true } : {}) } : { behavior: 'allow', updatedInput: input };
   };
 
+  /**
+   * Takes every queued message out of the queue as one message, in the order sent, and shows each in the thread.
+   * @req FR:reactor/chat/send.batch
+   */
+  const takeQueued = (c: Chat): SendInput | undefined => {
+    const items = c.queued.splice(0);
+    if (!items.length) return undefined;
+    for (const q of items) if (!q.shown) { c.messages.push({ id: newId(), role: 'owner', from: 'owner', text: q.text, at: Date.now() }); q.shown = true; }
+    const files = items.flatMap((q) => q.attachments ?? []);
+    return { text: items.map((q) => q.text).join('\n\n'), ...(files.length ? { attachments: files } : {}), shown: true };
+  };
+
+  const userInput = (m: SendInput, priority: 'now' | 'next'): SdkUserInput => ({
+    type: 'user', parent_tool_use_id: null, session_id: '', priority,
+    message: { role: 'user', content: m.attachments?.length ? [{ type: 'text', text: m.text }, ...m.attachments.map((a) => ({ type: 'image', source: { type: 'base64', media_type: a.mediaType, data: a.data } }))] : m.text },
+  });
+
+  /**
+   * Puts queued messages into the turn that runs, in order. They leave the queue and show in the thread in one view.
+   * Answers false when the turn cannot take them; they stay queued then.
+   * @req FR:reactor/chat/send.inject
+   * @req FR:reactor/chat/send.state
+   */
+  const inject = (c: Chat, t: Turn, items: SendInput[], priority: 'now' | 'next'): boolean => {
+    const q = t.query;
+    if (!t.live || !q?.streamInput || !items.length) return false;
+    for (const m of items) { c.queued.splice(c.queued.indexOf(m), 1); if (!m.shown) { c.messages.push({ id: newId(), role: 'owner', from: 'owner', text: m.text, at: Date.now() }); m.shown = true; } }
+    const list = items.map((m) => userInput(m, priority));
+    void q.streamInput((async function* () { yield* list; })()).catch((e: unknown) => { log('chat.failure', { key: c.key, error: e instanceof Error ? e.message : String(e) }); });
+    emit(c);
+    return true;
+  };
+
   const promptOf = (m: SendInput): string | AsyncIterable<unknown> => {
     if (!m.attachments?.length) return m.text;
     const content = [{ type: 'text', text: m.text }, ...m.attachments.map((a) => ({ type: 'image', source: { type: 'base64', media_type: a.mediaType, data: a.data } }))];
@@ -286,6 +321,7 @@ export function createChat(d: ChatDeps): ChatApi {
     let q: SdkQuery;
     try { q = d.sdk.query(promptOf(m), opts); } catch (e) { return { error: plainError(e) }; }
     t.query = q;
+    t.live = true;
     let told: string | undefined = c.sessionId;
     let error: ChatError | undefined;
     try {
@@ -302,12 +338,17 @@ export function createChat(d: ChatDeps): ChatApi {
           }
         }
         feed(c, msg);
-        if (msg.type === 'result' && msg.is_error === true && !t.stopped) error = plainError(typeof msg.result === 'string' ? msg.result : 'error');
+        // A step the owner sent past ends with an error result that is no failure. @req FR:reactor/chat/send.now
+        if (msg.type === 'result' && t.skipError) { t.skipError--; }
+        else if (msg.type === 'result' && msg.is_error === true && !t.stopped) error = plainError(typeof msg.result === 'string' ? msg.result : 'error');
+        // The next step of the agent starts after a tool result: every queued message goes in now. @req FR:reactor/chat/send.inject
+        if (msg.type === 'user' && c.queued.length && !t.stopped) inject(c, t, [...c.queued], 'next');
         emit(c);
       }
     } catch (e) {
       if (!t.stopped) { log('chat.failure', { key: c.key, error: e instanceof Error ? e.message : String(e) }); error = plainError(e); }
     }
+    t.live = false;
     if (c.streaming) { c.streaming.streaming = false; if (c.streaming.text) c.messages.push(c.streaming); c.streaming = undefined; }
     return error ? { error } : {};
   };
@@ -383,7 +424,7 @@ export function createChat(d: ChatDeps): ChatApi {
           emit(c);
           result = await runQuery(c, turn, next, fresh);
           last = [...c.messages].reverse().find((m) => m.role === 'agent')?.text ?? last;
-          next = turn.stopped || result.error ? undefined : c.queued.shift();
+          next = turn.stopped || result.error ? undefined : takeQueued(c);
         }
       } catch (e) {
         log('chat.failure', { key: c.key, error: e instanceof Error ? e.message : String(e) });
@@ -616,6 +657,18 @@ export function createChat(d: ChatDeps): ChatApi {
       if (!c || c.queued[index]?.text !== text || (c.kind === 'agent' && !(c.agentId && d.agents?.cancel?.(c.agentId, index)))) return { ok: false, status: 409, message: 'That message is no longer queued.' };
       c.queued.splice(index, 1);
       emit(c);
+      return { ok: true };
+    },
+    async sendNow(id, index, text) {
+      const c = chats.get(id);
+      const m = c?.queued[index];
+      if (!c || !m || m.text !== text) return { ok: false, status: 409, message: 'That message is no longer queued.' };
+      const t = c.turn;
+      if (!t?.live || !t.query?.streamInput) return { ok: false, status: 409, message: 'The agent is not working on a step now.' };
+      const items = c.queued.slice(0, index + 1);
+      t.skipError = (t.skipError ?? 0) + 1;
+      try { await t.query.interrupt(); } catch { /* the step ended on its own */ }
+      if (!inject(c, t, items, 'now')) { t.skipError--; return { ok: false, status: 409, message: 'That message is no longer queued.' }; }
       return { ok: true };
     },
     async answer(id, askId, r) {

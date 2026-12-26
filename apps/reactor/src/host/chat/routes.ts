@@ -65,7 +65,7 @@ export function createChatRoutes(chat: ChatApi): ChatRoutes {
         if (r.ok) json(res, 200, r.view); else json(res, r.status, { message: r.message, ...(r.next ? { next: r.next } : {}) });
         return true;
       }
-      const m = /^\/api\/chat\/([\w-]+)(?:\/(messages|events|interrupt|settings|desktop|reset|answer|cancel|context))?$/.exec(path);
+      const m = /^\/api\/chat\/([\w-]+)(?:\/(messages|events|interrupt|settings|desktop|reset|answer|cancel|send-now|context))?$/.exec(path);
       if (!m) { json(res, 404, { message: 'Not found.' }); return true; }
       const id = m[1]!;
       if (!m[2]) {
@@ -109,6 +109,13 @@ export function createChatRoutes(chat: ChatApi): ChatRoutes {
       if (m[2] === 'cancel') {
         if (!Number.isInteger(b.index) || typeof b.text !== 'string') { json(res, 400, { message: 'Send the place and the text of the message.' }); return true; }
         const r = await chat.cancel(id, b.index as number, b.text);
+        if (r.ok) json(res, 200, r); else json(res, r.status, { message: r.message });
+        return true;
+      }
+      // Interrupts the step that runs and delivers a queued message at once. @req FR:reactor/chat/send.now
+      if (m[2] === 'send-now') {
+        if (!Number.isInteger(b.index) || typeof b.text !== 'string') { json(res, 400, { message: 'Send the place and the text of the message.' }); return true; }
+        const r = await chat.sendNow(id, b.index as number, b.text);
         if (r.ok) json(res, 200, r); else json(res, r.status, { message: r.message });
         return true;
       }
