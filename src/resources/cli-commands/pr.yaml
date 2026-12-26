@@ -23,7 +23,7 @@ inputs:
     description: Comma-separated names of checks to ignore, added to pullRequests.reconcile.skipChecks
     required: false
   - boolean: skip-merge
-    description: Reconcile labels and assignees but never merge. Agents that only review, update, or sweep a PR MUST pass it; without it an Autopilot PR that meets every gate merges
+    description: Reconcile labels and assignees but never merge. For humans only; playbooks never pass it
     required: false
 
 steps:
