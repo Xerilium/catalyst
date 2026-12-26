@@ -62,6 +62,16 @@ export const quotaCritical = (q: NonNullable<DriverView['quota']>, now = Date.no
 /**
  * The status of Auto-sweep: the base state, then the most severe cause that augments it. A wait is not a state.
  * @req FR:reactor/sweep-driver/status.states
+ * @req FR:reactor/sweep-driver/status.state.1
+ * @req FR:reactor/sweep-driver/status.state.2
+ * @req FR:reactor/sweep-driver/status.state.3
+ * @req FR:reactor/sweep-driver/status.state.4
+ * @req FR:reactor/sweep-driver/status.state.5
+ * @req FR:reactor/sweep-driver/status.state.6
+ * @req FR:reactor/sweep-driver/status.state.7
+ * @req FR:reactor/sweep-driver/status.state.8
+ * @req FR:reactor/sweep-driver/status.state.9
+ * @req FR:reactor/sweep-driver/status.stack
  */
 export function statusOf(v: DriverView): Status {
   const base: Status['base'] = v.state === 'off' || !v.enabled ? 'disabled' : v.state === 'paused' ? 'paused' : 'running';
