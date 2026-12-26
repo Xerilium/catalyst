@@ -55,6 +55,13 @@ Each pass: what was fixed, what was skipped, and items that need a product decis
 - Coverage ledger (FR with no @req on code or test): host and queue 804 in all: sweep-driver 119, decisions 85, setup 45, chat 69, queue 15, followups 13, queue-feed 10 (the perf.* family is not built), tori 8, actions 4, github-connection 3 (read.marker not built). The renderer features hold the rest. Many are parent FRs whose children carry the tests; each needs a read, so none were bulk-annotated.
 
 ## Pass 3 (light mode, 600/1200)
+## Host pass 7 (coverage gap)
+
+- Done: the gap fell from 804 to 754. The limiter register (23 `limits.*`) and 4 pure visual rules are exempt in the spec; 10 status states, the doctor, view, queue, depends, and WIP ids now link code and tests.
+- Open: 754 FR remain: board-page 92, release 99, focus 200, sweep-driver 100, decisions 85, chat 69, setup 45, releases 24, app 18, queue 15, followups 13, queue-feed 10, tori 8, actions 4, github-connection 3. Each needs a read of its code and test, so a bulk link was refused: a token match gave wrong links in a trial.
+- Unbuilt (no code found): queue-feed perf.* (9 ids), github-connection read.marker, sweep-driver doctor.slot test, run.worktree.prune test, monitor.volume test.
+- Re-measure of board reads: waits for a restart of the app onto fb51290c; /tmp/reactor-watch.log shows only the 02:07 launch.
+
 
 - Fixed: Settings and Monitoring no longer show the Focus commands, scope menu, or keyboard help while Focus is on, and the empty command bar band under their title is gone.
 - Decided: the Monitoring "Show all" bar was the Focus scope menu leaking into a back page, so it is removed there; the board scope stays in the title.
