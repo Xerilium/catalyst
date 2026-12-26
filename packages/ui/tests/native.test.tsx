@@ -260,6 +260,7 @@ describe('top bar', () => {
     // The collapsed nav: the toggle starts at 80px, vertically centered, and the top bar clears it. @req FR:reactor/board-page/look.titlebar.collapsed
     expect(css).toMatch(/html\[data-lights=on\]\[data-nav=collapsed\] \.rx-rail \.rx-rhead > \* \{ position: fixed; inset-inline-start: 80px; top: 0; height: var\(--rx-hh\); display: flex; align-items: center;/);
     expect(css).toMatch(/html\[data-lights=on\]\[data-nav=collapsed\] \.rx-head \.rx-hl \{ padding-inline-start: max\(0px, calc\(80px \+ 40px - var\(--rx-rail-w, 0px\)\)\); \}/);
+    // @req FR:reactor/board-page/look.titlebar.windows
     expect(css).toMatch(/html\[data-platform=win32\][^{]*\.rx-hr[^{]*\{ padding-inline-end: calc\(100vw - env\(titlebar-area-width/);
     expect(css).not.toMatch(/display-mode: fullscreen/);
     expect(css).not.toMatch(/\.rx-wtb/);
@@ -268,6 +269,7 @@ describe('top bar', () => {
   /**
    * @req FR:reactor/board-page/look.header.nav
    * @req FR:reactor/board-page/look.header.nav
+   * @req FR:reactor/board-page/look.header.filters
    */
   it('holds the nav toggle in the nav header while the nav shows, expanded or collapsed, and at the start of the list header while it is hidden', async () => {
     await show(shell());
