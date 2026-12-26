@@ -19,6 +19,11 @@ describe('agent guard', () => {
     ]) expect(checkCommand(c, none), c).toBeDefined();
   });
   // @req FR:reactor/sweep-driver/switch.never.tools
+  it('refuses a push that deletes a branch, which would close the PR', () => {
+    for (const c of ['git push origin --delete feat/x', 'git push origin :feat/x', 'git push -d origin feat/x', 'git push --delete origin feat/x']) expect(checkCommand(c, none), c).toMatch(/delete/i);
+    for (const c of ['git push origin feat/x', 'git push --force-with-lease origin HEAD:feat/x', 'git push origin HEAD:refs/heads/feat/x']) expect(checkCommand(c, none), c).toBeUndefined();
+  });
+  // @req FR:reactor/sweep-driver/switch.never.tools
   it('lets a run push its own branch with a lease, which a rebase needs, and refuses a plain force push', () => {
     for (const c of ['git push --force-with-lease', 'git push --force-with-lease origin feat/x', 'git push origin feat/x --force-with-lease', 'git push --force-with-lease=feat/x:abc123 origin feat/x', 'git push --force-with-lease --force-if-includes origin HEAD']) expect(checkCommand(c, none), c).toBeUndefined();
     for (const c of ['git push --force', 'git push origin feat --force', 'git push -f origin feat', 'git push origin +feat']) expect(checkCommand(c, none), c).toMatch(/force/);

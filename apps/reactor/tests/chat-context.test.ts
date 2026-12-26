@@ -28,14 +28,14 @@ describe('the summary of the agent session', () => {
 // @req FR:reactor/chat/tori.context.readonly
 describe('the read-only rule', () => {
   const a = { repo: 'o/r', number: 7, sessionId: 'local_abc-123', summary: '' };
-  it('refuses a message into the attached session, in a tool or in a shell', () => {
-    expect(contextRefusal('mcp__ccd_session_mgmt__send_message', { to: 'local_abc-123', message: 'hi' }, a)).toMatch(/MUST NOT/);
-    expect(contextRefusal('SendMessage', { to: 'local_abc-123' }, a)).toMatch(/MUST NOT/);
-    expect(contextRefusal('Bash', { command: 'claude --resume local_abc-123 -p "hi"' }, a)).toMatch(/MUST NOT/);
+  it('refuses every tool that could reach a session, by its id or not', () => {
+    for (const tool of ['mcp__ccd_session_mgmt__send_message', 'SendMessage', 'Bash', 'Task', 'Skill', 'Edit', 'Write', 'WebFetch', 'mcp__reactor__spawn_session', 'mcp__ccd_session__start_session', 'mcp__some__unknown_tool']) {
+      expect(contextRefusal(tool, { to: 'local_abc-123' }, a), tool).toMatch(/reads and answers only/);
+      expect(contextRefusal(tool, { to: 'someone-else' }, a), tool).toMatch(/reads and answers only/);
+    }
   });
-  it('allows other sessions and nothing when no PR is attached', () => {
-    expect(contextRefusal('SendMessage', { to: 'local_other' }, a)).toBeUndefined();
-    expect(contextRefusal('SendMessage', { to: 'local_abc-123' }, undefined)).toBeUndefined();
-    expect(contextRefusal('Read', { file_path: '/x' }, a)).toBeUndefined();
+  it('allows the read tools and the page and issue tools, and nothing is refused with no PR attached', () => {
+    for (const tool of ['Read', 'Glob', 'Grep', 'LS', 'TodoWrite', 'AskUserQuestion', 'mcp__reactor__read_web_page', 'mcp__reactor__file_catalyst_issue']) expect(contextRefusal(tool, {}, a), tool).toBeUndefined();
+    expect(contextRefusal('Bash', { command: 'ls' }, undefined)).toBeUndefined();
   });
 });

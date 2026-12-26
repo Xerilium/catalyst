@@ -510,8 +510,13 @@ export function createCloudExecutor({
   };
 
   /** The marked comments of a PR that carry a line of the run that ends it, read once with read-only `gh`. A `working` line does not end it. */
+  // The session writes the comment with the sign-in of the owner, so only that author counts: no one else can forge a result or a report on a PR. A login that is unknown reads nothing. @req NFR:reactor/sweep-driver/safe
+  let me: Promise<string> | undefined;
+  const login = (): Promise<string> => (me ??= gh(['api', 'user', '--jq', '.login']).then((r) => { const l = r.out.trim(); return r.code === 0 && /^[A-Za-z0-9-]{1,39}(\[bot\])?$/.test(l) ? l : ''; }).then((l) => { if (!l) me = undefined; return l; }));
   const read = async (repo: string, n: string, marker: string, line: string): Promise<string | undefined> => {
-    const r = await gh(['api', '--paginate', `repos/${repo}/issues/${n}/comments`, '--jq', `.[] | select(.body | contains("${marker}")) | .body`]);
+    const who = await login();
+    if (!who) return undefined;
+    const r = await gh(['api', '--paginate', `repos/${repo}/issues/${n}/comments`, '--jq', `.[] | select(.user.login == "${who}" and (.body | contains("${marker}"))) | .body`]);
     if (r.code !== 0 || !r.out.includes(marker)) return undefined;
     // @req FR:reactor/sweep-driver/cloud.prompt.status
     const st = statusOf(r.out, line.slice('reactor-run:'.length));

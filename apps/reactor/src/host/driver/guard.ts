@@ -29,6 +29,8 @@ export function checkCommand(command: string, script: (name: string) => string |
     [/\bgh\s+label\s+(?!list\b)/, 'A run MUST NOT change labels. Only `gh label list` is allowed.'],
     [/api\.github\.com\/repos\/\S+\/(pulls\/\d+\/merge|merges)\b/i, 'A run MUST NOT merge through the GitHub API.'],
     [/\bcatalyst\s+run\s+merge-pull-request\b/, 'A run MUST NOT run the merge playbook. Reactor merges only with `npx catalyst pr`.'],
+    // A push that deletes a branch closes the PR of that branch.
+    [/\bgit\s+push\b[^;&|\n]*(\s--delete\b|\s-d\b|\s:\S)/, 'A run MUST NOT delete a branch with a push.'],
     // A lease push to the branch of the PR is how a rebase lands, so `--force-with-lease` is not here.
     [/\bgit\s+push\b[^;&|\n]*(\s--force(?![-\w])|\s-f(?![-\w])|\s\+\S)/, 'A run MUST NOT force-push without a lease. Use --force-with-lease on the branch of the PR.'],
   ];

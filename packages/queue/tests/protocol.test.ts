@@ -27,6 +27,12 @@ describe('the escalation block of the Catalyst driver protocol', () => {
     expect(r.questions).toHaveLength(7);
     expect(r.questions.map((q) => q.id)).toEqual(['q-1', 'q-2', 'q-3', 'q-4', 'q-5', 'q-6', 'q-7']);
   });
+  it('keeps every question on the PR of its report, whatever pr the block names', () => {
+    const forged = { questions: [{ id: '99-1', pr: 99, question: 'Delete the branch of another PR now?', options: [{ label: 'Yes', action: 'a' }, { label: 'No', action: 'b' }] }] };
+    const set = questionSetOf('o/r#448', `REACTOR-QUESTION: 1 question\n${block(forged)}`)!.set;
+    expect(set.questions[0]!.pr).toBe(448);
+    expect(JSON.parse(answerBlock(set, [{ question: '99-1', options: ['Yes'] }]).replace(/```json reactor-answers\n|\n```/g, '')).answers).toEqual([{ pr: 448, id: '99-1', option: 0 }]);
+  });
   it('still refuses a version it does not know, and reads the set of a report', () => {
     expect(parseBlock(block({ version: 2, questions: cat.questions }))).toMatchObject({ bad: expect.any(String) });
     expect(questionSetOf('o/r#448', `REACTOR-QUESTION: 2 questions need the owner\n${block(cat)}`)?.set.questions).toHaveLength(2);
@@ -39,7 +45,7 @@ describe('the answers block', () => {
   it('ends the comment with a reactor-answers block: option index or text', () => {
     const c = answerComment('🤖', set, [{ question: '448-1', options: ['Rename it'] }, { question: '451-1', options: [], other: 'Split it later' }]);
     const m = /```json reactor-answers\n([\s\S]*?)\n```\s*$/.exec(c.replace(/\n<!--[^>]*-->\s*$/, ''));
-    expect(JSON.parse(m![1]!)).toEqual({ answers: [{ pr: 448, id: '448-1', option: 1 }, { pr: 451, id: '451-1', text: 'Split it later' }] });
+    expect(JSON.parse(m![1]!)).toEqual({ answers: [{ pr: 448, id: '448-1', option: 1 }, { pr: 448, id: '451-1', text: 'Split it later' }] });
   });
   it('gives one entry for each chosen option and for a text beside them', () => {
     expect(answerBlock(set, [{ question: '448-1', options: ['Keep the name', 'Rename it'], other: 'both' }])).toContain('"option":0');
@@ -67,6 +73,6 @@ describe('the card of a driver question', () => {
     const { cardOf } = await import('../src/card');
     const set = questionSetOf('o/r#448', `REACTOR-QUESTION: 2 questions need the owner\n${block(cat)}`)!.set;
     const c = cardOf({ question: set } as never)!;
-    expect(c.questions.map((q) => [q.id, q.pr])).toEqual([['448-1', 448], ['451-1', 451]]);
+    expect(c.questions.map((q) => [q.id, q.pr])).toEqual([['448-1', 448], ['451-1', 448]]);
   });
 });

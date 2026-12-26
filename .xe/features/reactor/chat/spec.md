@@ -235,7 +235,7 @@ Project Maintainer needs one agent that knows Reactor and every PR, apart from t
   - **FR:tori.web.history** (P1): Each read, allowed or refused, MUST write one History entry with the address, the agent, and the PR.
 - **FR:tori.name** (P2): The sessions of Tori MUST carry the title `Catalyst-Reactor-Tori`.
 - **FR:tori.context.api** (P1): The owner MUST be able to attach a PR to the chat of Tori with `POST /api/chat` `{reactor:true, context:{repo, number, chatId?}}` or `POST /api/chat/:id/context` `{context}`, and detach it with `{context:null}`. The view of Tori MUST carry `context:{repo, number, sessionId?}` while it is attached, and a new attach MUST replace the earlier one.
-  - **FR:tori.context.block** (P1): While a PR is attached, each turn of Tori MUST get a read-only block with the PR key, the id of the agent session, and the summary of `FR:tori.context.summary`: each tool step reduced to one line with the count, secrets removed, at most 6000 characters. A tool call that names the attached session to message it MUST be refused.
+  - **FR:tori.context.block** (P1): While a PR is attached, each turn of Tori MUST get a read-only block with the PR key, the id of the agent session, and the summary of `FR:tori.context.summary`: each tool step reduced to one line with the count, secrets removed, at most 6000 characters. In a turn with a PR attached only the read tools and the page and issue tools of Tori MUST run, and any other tool MUST be refused.
 - **FR:tori.kb** (P3): Tori SHOULD later use a knowledge base of Catalyst and Reactor issues, to answer from known issues and to avoid a duplicate
 
 ### FR:presence: Show whether the agent is there

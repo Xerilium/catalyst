@@ -24,7 +24,7 @@ const AUTH_OK = JSON.stringify({ loggedIn: true, authMethod: 'claude.ai' });
 const comment = (runId: string) => `${CONTEXT_MARKER}\n⚛️ [Catalyst][Reactor] Reactor context\n## Decisions\n- none\n## Last report\nReviewed the PR. Two nits.\n## Suggested tasks\n- fix nits\n${runLine(runId)}`;
 
 /** A scripted `gh` and `git`, and a fake pseudo terminal for `claude`. Each call is kept; no real command starts. */
-function fakeExec(o: { pr?: { code: number; out: string }; clone?: number; cloneOut?: string; start?: { code: number; out: string }; polls?: string[]; list?: Record<string, string>; stray?: string } = {}) {
+function fakeExec(o: { pr?: { code: number; out: string }; clone?: number; cloneOut?: string; start?: { code: number; out: string }; polls?: string[]; list?: Record<string, string>; stray?: string; login?: string } = {}) {
   const calls: { cmd: string; args: string[]; cwd?: string; env: NodeJS.ProcessEnv; timeoutMs?: number }[] = [];
   const polls = [...(o.polls ?? [])];
   const exec: CloudExec = async (cmd, args, opts) => {
@@ -33,6 +33,7 @@ function fakeExec(o: { pr?: { code: number; out: string }; clone?: number; clone
     if (cmd === 'gh' && args[0] === 'pr' && args[1] === 'list') return { code: 0, out: o.list?.[args.includes('@me') ? 'mine' : 'all'] ?? '[]' };
     if (cmd === 'gh' && args[0] === 'repo') { if (!o.clone) mkdirSync(join(args[3]!, '.git'), { recursive: true }); return { code: o.clone ?? 0, out: o.cloneOut ?? '' }; }
     if (cmd === 'git') return { code: 0, out: '' };
+    if (cmd === 'gh' && args[0] === 'api' && args[1] === 'user') return o.login === '' ? { code: 1, out: '' } : { code: 0, out: `${o.login ?? 'me'}\n` };
     if (cmd === 'gh' && args[0] === 'api' && args.some((a) => a.includes('created_at'))) return { code: 0, out: o.stray ?? '' };
     if (cmd === 'gh' && args[0] === 'api') return { code: 0, out: polls.shift() ?? '' };
     return { code: 1, out: 'unexpected' };
@@ -226,8 +227,11 @@ describe('cloud executor', () => {
     // @req FR:reactor/sweep-driver/registry.record.command @req FR:reactor/sweep-driver/registry.record.with
     expect(r.spawned).toEqual([{ backend: 'cloud', url: 'https://claude.ai/code/session_01ABC', command: '/catalyst:pr-review 7', ranWith: 'claude --cloud' }]);
     // Each read of the PR is read-only, after 30 s, then 60 s, then 120 s.
+    // Only a comment of the signed-in user counts, so no one else can forge the result or the report of a run. @req NFR:reactor/sweep-driver/safe
+    const reads = r.calls.filter((c) => c.args[0] === 'api' && c.args[1] !== 'user');
+    expect(reads.every((c) => c.args.some((a) => a.includes('.user.login == "me"')))).toBe(true);
     expect(r.calls.filter((c) => c.args[0] === 'api').every((c) => !c.args.includes('-X') && !c.args.includes('--method'))).toBe(true);
-    expect(r.calls.filter((c) => c.args[0] === 'api')).toHaveLength(3);
+    expect(r.calls.filter((c) => c.args[0] === 'api' && c.args[1] !== 'user')).toHaveLength(3);
     expect(r.time()).toBe(210_000);
     // No session is kept after a result; a run that ends well proves the repo.
     expect(r.store.get().sessions).toEqual([]);
@@ -355,6 +359,14 @@ describe('cloud executor', () => {
     // No session starts on a check.
     expect(late.calls.some((c) => c.cmd === 'claude')).toBe(false);
   });
+  // @req NFR:reactor/sweep-driver/safe
+  it('reads no comment when the sign-in is unknown, so a forged result never counts', async () => {
+    const done = comment('run9').replace(runLine('run9'), `${runLine('run9')} done`);
+    const r = cloudRig({ polls: [done, done, done, done, done, done, done, done], login: '', values: { 'queue.agent.cloudTimeoutMin': '5' } });
+    const out = await r.ex.run(work(), r.ctx());
+    expect(out.status).not.toBe('done');
+    expect(r.calls.filter((c) => c.args[0] === 'api' && c.args[1] !== 'user' && c.args.includes('--paginate') && !c.args.some((a) => a.includes('created_at')))).toHaveLength(0);
+  });
   // @req FR:reactor/sweep-driver/cloud.track
   // @req FR:reactor/sweep-driver/cloud.track.blocked
   it('keeps tracking while the session works, and ends a blocked run with its reason, no retry, and an offer of this Mac', async () => {
@@ -362,7 +374,7 @@ describe('cloud executor', () => {
     const done = comment('run9').replace(runLine('run9'), `${runLine('run9')} done`);
     const r = cloudRig({ polls: [working, done] });
     expect(await r.ex.run(work(), r.ctx())).toEqual({ status: 'done', report: 'Reviewed the PR. Two nits.' });
-    expect(r.calls.filter((c) => c.cmd === 'gh' && c.args[0] === 'api')).toHaveLength(2);
+    expect(r.calls.filter((c) => c.cmd === 'gh' && c.args[0] === 'api' && c.args[1] !== 'user')).toHaveLength(2);
     const blocked = comment('run9').replace(runLine('run9'), `${runLine('run9')} blocked: The tests need a secret.`);
     const b = cloudRig({ polls: [blocked] });
     expect(await b.ex.run(work(), b.ctx())).toEqual({ status: 'failed', error: 'The cloud session is blocked: The tests need a secret.', noRetry: true, offerLocal: true });

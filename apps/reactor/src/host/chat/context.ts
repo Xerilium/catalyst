@@ -43,10 +43,16 @@ export function contextBlock(a: Attached): string {
   ].join('\n');
 }
 
-/** The tool call that names the attached session to message it, or undefined. @req FR:reactor/chat/tori.context.readonly */
+/**
+ * The tools of a turn with a PR attached: read tools and the two tools of Tori that act on nothing of the PR. Any other tool is refused, so no tool, shell, or
+ * session tool can reach the agent session of the PR, by its id or by any other way.
+ * @req FR:reactor/chat/tori.context.readonly
+ */
+const CONTEXT_TOOLS = /^(?:Read|Glob|Grep|LS|TodoWrite|AskUserQuestion)$|(?:^|__)(?:read_web_page|file_catalyst_issue)$/;
+
+/** Why a tool call is refused in a turn with a PR attached, or undefined. */
 export function contextRefusal(tool: string, input: Record<string, unknown>, a: Attached | undefined): string | undefined {
-  if (!a?.sessionId) return undefined;
-  const names = (v: unknown): boolean => typeof v === 'string' ? v.includes(a.sessionId!) : Array.isArray(v) ? v.some(names) : !!v && typeof v === 'object' && Object.values(v).some(names);
-  const messaging = /(?:^|__)(?:send_message|SendMessage)$/.test(tool) || tool === 'Bash';
-  return messaging && names(input) ? 'Tori MUST NOT send a message into the agent session of the attached PR.' : undefined;
+  void input;
+  if (!a) return undefined;
+  return CONTEXT_TOOLS.test(tool) ? undefined : 'With a PR attached, Tori reads and answers only. Any action goes through her help and fix flow.';
 }

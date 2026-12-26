@@ -194,9 +194,9 @@ export function questionSetOf(key: string, report: string | undefined, run?: str
   if (!t) return undefined;
   const id = setId(key, run, t.summary);
   const block = parseBlock(report);
-  // A question with no PR takes the PR of the key. @req FR:reactor/decisions/format.driver
+  // A question always belongs to the PR of its report: a PR number inside the block never moves it, so no report can ask or take an answer for another PR. @req FR:reactor/decisions/format.driver
   const keyPr = Number(/#(\d+)$/.exec(key)?.[1]) || undefined;
-  if (block && 'questions' in block) return { set: { version: 1, id, summary: t.summary, questions: block.questions.map((x) => (x.pr || !keyPr ? x : { ...x, pr: keyPr })), state: 'open', ...(run ? { run } : {}) } };
+  if (block && 'questions' in block) return { set: { version: 1, id, summary: t.summary, questions: block.questions.map((x) => (keyPr && x.pr !== keyPr ? { ...x, pr: keyPr } : x)), state: 'open', ...(run ? { run } : {}) } };
   // The options and the closing question leave the problem text. @req FR:reactor/decisions/legacy.options.parse
   const p = proseQuestion(t.rest);
   const q: Question = p
