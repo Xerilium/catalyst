@@ -70,7 +70,7 @@ export function wipLabelOf(env: NodeJS.ProcessEnv, appDir: string): string {
  */
 export function createReader(appDir: string, env: NodeJS.ProcessEnv = process.env, saved?: () => SavedActions, log: Log = noLog, autopilot: AutopilotCache = new AutopilotCache()) {
   // One ETag store, one Autopilot cache, and one poll state for the life of the host, so each refresh asks GitHub only what changed.
-  const stats = { requests: 0, notModified: 0 };
+  const stats = { requests: 0, notModified: 0, requestMs: 0, paceMs: 0, retries: 0, slowMs: 0 } as import('@xerilium/catalyst-queue/github').ReadStats;
   const kept = pollStore(env);
   const poll = new Poller(pollOptions(appDir, env), Date.now, kept.load());
   // The facts, the repo times and the quota of the last run: a start reads only what is due. @req FR:reactor/github-connection/poll.start
@@ -92,7 +92,7 @@ export function createReader(appDir: string, env: NodeJS.ProcessEnv = process.en
     async read(onStep?: (s: ReadStep) => void): Promise<QueueList> {
       const file = policyFile(env, appDir);
       gen++;
-      stats.requests = 0; stats.notModified = 0;
+      stats.requests = 0; stats.notModified = 0; stats.requestMs = 0; stats.paceMs = 0; stats.retries = 0; stats.slowMs = 0; delete stats.slow;
       const began = Date.now();
       log.write('read.start', {});
       const force = forceNext;

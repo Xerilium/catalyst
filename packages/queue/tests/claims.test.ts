@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { buildQueue } from '../src/queue';
-import { GROUP_ORDER } from '../src/schema';
+import { GROUP_ORDER, type GroupId } from '../src/schema';
 import { ctx, pr } from './helpers';
 import { CLAIMS } from './claims-table';
 

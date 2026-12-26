@@ -469,6 +469,21 @@ describe('readFactsLight', () => {
     await new GitHub('t', f, 0, etags, 0, stats).login();
     expect(stats).toEqual({ requests: 2, notModified: 1 });
   });
+  // @req FR:reactor/github-connection/read.time
+  it('times its requests, its retries, and its waits, and names the slowest', async () => {
+    let n = 0;
+    const f: Fetch = async () => { n++; await new Promise((r) => setTimeout(r, 15)); return n === 1 ? { ok: false, status: 503, headers: hdr({}), json: async () => ({}) } : { ok: true, status: 200, headers: hdr({}), json: async () => ({ login: 'me', total_count: 0, items: [] }) }; };
+    const stats: Record<string, unknown> = { requests: 0, notModified: 0, requestMs: 0, paceMs: 0, retries: 0, slowMs: 0 };
+    const gh = new GitHub('t', f, 0, new Map(), 40, stats as never);
+    await gh.login();
+    await gh.searchLight('is:pr');
+    await gh.searchLight('is:pr');
+    expect(stats.retries).toBe(1);
+    expect(stats.requestMs as number).toBeGreaterThanOrEqual(60);
+    expect(stats.paceMs as number).toBeGreaterThanOrEqual(10);
+    expect(stats.slowMs as number).toBeGreaterThanOrEqual(15);
+    expect(stats.slow).toBe('/user');
+  });
   // @req FR:reactor/github-connection/read.cond
   it('sends no ETag for a read it never made and none for GraphQL', async () => {
     const seen: Record<string, string>[] = [];

@@ -89,6 +89,7 @@ Project Maintainer needs every open PR in scope read to the end so that no PR is
   - **FR:read.cond.store** (P2): Reader MUST store each `ETag` with its answer until the process ends, at most 5,000 answers and 64 MB, the oldest going first
   - **FR:read.cond.account** (P2): Reader MUST keep each stored answer for the sign-in that read it, so another account never gets the first account's answer
   - **FR:read.cond.count** (P2): Reader MUST count the requests of a read and those GitHub answered `304`, and give both counts to the host for its log
+  - **FR:read.time** (P2): Reader MUST also give the host the time spent in requests, the time spent waiting for a search slot, the count of retries, and the slowest request by its path, so the log of a slow read names its cause
 - **FR:read.autopilot** (P2): Reader MUST find which repos of a read have the Autopilot label defined, with one batched GraphQL request for all the repos that have no fresh answer
   > - @req FR:reactor/queue/groups.autopilot.repo
   - **FR:read.autopilot.cache** (P2): Reader MUST keep the answer of each repo in memory for 10 minutes, and MUST NOT ask again for a repo with a fresh answer

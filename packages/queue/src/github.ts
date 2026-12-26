@@ -211,7 +211,8 @@ const MASS_QUERY = 240;
 const prsOf = (after?: string) => `pullRequests(states: OPEN, first: ${SUMMARY_PAGE}, orderBy: {field: UPDATED_AT, direction: DESC}${after ? `, after: ${JSON.stringify(after)}` : ''}) { pageInfo { hasNextPage endCursor } nodes { ${SUMMARY} } }`;
 const repoOf = (alias: string, repo: string, after?: string) => { const [owner, name] = repo.split('/'); return `${alias}: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) { ${prsOf(after)} }`; };
 /** Counts of one read's REST and GraphQL requests, and of those GitHub answered 304. Filled by the `GitHub` that gets it. */
-export interface ReadStats { requests: number; notModified: number }
+/** The counts of one read; the optional fields time it, so a slow read names its cause. @req FR:reactor/github-connection/read.time */
+export interface ReadStats { requests: number; notModified: number; requestMs?: number; paceMs?: number; retries?: number; slowMs?: number; slow?: string }
 const MAX_ETAGS = 5000;
 /** An `owner/repo` name that is safe to put in a query. */
 const REPO_NAME = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
@@ -232,7 +233,7 @@ export class GitHub {
     const at = Math.max(Date.now(), this.searchAt + gapMs);
     this.searchAt = at;
     const wait = at - Date.now();
-    if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+    if (wait > 0) { await new Promise((r) => setTimeout(r, wait)); if (this.stats && this.stats.paceMs !== undefined) this.stats.paceMs += wait; }
   }
   /** Told the time of each completed check run, by repo and check name. */
   observe?: (repo: string, name: string, ms: number) => void;
@@ -263,6 +264,7 @@ export class GitHub {
     // A REST read made before is sent with its stored ETag; GitHub answers 304 and does not count it against the quota.
     const key = `${this.scope} ${url}`;
     const known = body ? undefined : this.etags.get(key);
+    const began = Date.now();
     for (let attempt = 0; ; attempt++) {
       res = await this.fetchFn(url, {
         method: body ? 'POST' : 'GET',
@@ -270,10 +272,20 @@ export class GitHub {
         ...(body ? { body: JSON.stringify(body) } : {}),
       });
       if (res.ok || !RETRY_STATUS.has(res.status) || attempt >= 2) break;
+      if (this.stats && this.stats.retries !== undefined) this.stats.retries++;
       await new Promise((r) => setTimeout(r, this.retryMs * (attempt + 1)));
     }
     const h = (n: string) => res.headers?.get(n) ?? null;
-    if (this.stats) { this.stats.requests++; if (res.status === 304) this.stats.notModified++; }
+    if (this.stats) {
+      this.stats.requests++;
+      if (res.status === 304) this.stats.notModified++;
+      if (this.stats.requestMs !== undefined) {
+        const ms = Date.now() - began;
+        this.stats.requestMs += ms;
+        // The slowest request, by its path and never its query or body.
+        if (ms > (this.stats.slowMs ?? 0)) { this.stats.slowMs = ms; try { const u = new URL(url); this.stats.slow = body ? `graphql ${String((body as { query?: string }).query ?? '').replace(/\s+/g, ' ').slice(0, 24)}` : u.pathname.replace(/^\/repos\/[^/]+\/[^/]+/, '').replace(/\d+/g, 'N') || u.pathname; } catch { /* no address */ } }
+      }
+    }
     this.track(h, !!body);
     if (res.status === 304 && known) return { json: known.json, notModified: true };
     const primary = isRateLimit(res.status, h);
