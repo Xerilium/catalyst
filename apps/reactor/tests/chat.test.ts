@@ -15,7 +15,7 @@ const say = (text: string, session = 's-new'): SdkMessage[] => [
 ];
 async function* yieldAll(list: SdkMessage[]): AsyncGenerator<SdkMessage> { for (const m of list) yield m; }
 
-function rig(o: { terse?: boolean; script?: Script; transcript?: Record<string, SdkMessage[]>; last?: { sessionId?: string; cwd?: string; runId?: string; cloudOnly?: boolean }; reactorLast?: { sessionId?: string; cwd?: string; runId?: string }; busy?: { runId: string; action: string }; changedOk?: boolean; exists?: boolean; issues?: import('../src/host/chat/issue').IssueDeps; tailMs?: number; keys?: string[]; agents?: import('../src/host/chat/types').AgentPort } = {}) {
+function rig(o: { web?: NonNullable<Parameters<typeof createChat>[0]["web"]>; terse?: boolean; script?: Script; transcript?: Record<string, SdkMessage[]>; last?: { sessionId?: string; cwd?: string; runId?: string; cloudOnly?: boolean }; reactorLast?: { sessionId?: string; cwd?: string; runId?: string }; busy?: { runId: string; action: string }; changedOk?: boolean; exists?: boolean; issues?: import('../src/host/chat/issue').IssueDeps; tailMs?: number; keys?: string[]; agents?: import('../src/host/chat/types').AgentPort } = {}) {
   const calls: { prompt: string | AsyncIterable<unknown>; o: SdkOptions }[] = [];
   const sdk: AgentSdk = {
     query(prompt, opts) {
@@ -54,6 +54,7 @@ function rig(o: { terse?: boolean; script?: Script; transcript?: Record<string, 
     repoFolder: (r) => (r === 'acme/other' ? '/checkouts/other' : undefined),
     reactorFolder: () => '/home/.xe/reactor',
     ...(o.issues ? { issues: o.issues } : {}),
+    ...(o.web ? { web: o.web } : {}),
     ...(o.agents ? { agents: o.agents } : {}), tailMs: o.tailMs ?? 0,
     desktop: async (runId) => { desktops.push(runId); return { ok: true }; },
     env: () => ({ GH_TOKEN: 'x', PATH: '/bin' }),
@@ -622,6 +623,32 @@ describe('Tori', () => {
     await r.chat.send(p.chatId, { text: 'hi' });
     await vi.waitFor(() => expect(r.calls).toHaveLength(2));
     expect(r.calls[1]!.o.fileIssue).toBeUndefined();
+  });
+  // @req FR:reactor/chat/tori.web
+  // @req FR:reactor/chat/tori.name
+  it('gives every chat the page tool when it is wired, names Tori with her title, and tells the reader who asked', async () => {
+    const reads: { url: string; who: { agent: string; pr?: string } }[] = [];
+    const r = rig({ web: { read: async (url, who) => { reads.push({ url, who }); return { ok: true, message: 'text' }; } } });
+    const x = await r.chat.openReactor();
+    if (!x.ok) throw new Error('open');
+    await r.chat.send(x.view.chatId, { text: 'hi' });
+    await vi.waitFor(() => expect(r.calls).toHaveLength(1));
+    expect(r.calls[0]!.o.title).toBe('Catalyst-Reactor-Tori');
+    expect(await r.calls[0]!.o.readPage!('https://github.com/o/r/pull/1')).toEqual({ ok: true, message: 'text' });
+    expect(reads[0]).toMatchObject({ url: 'https://github.com/o/r/pull/1', who: { agent: 'Tori' } });
+    const p = await open(r);
+    await r.chat.send(p.chatId, { text: 'hi' });
+    await vi.waitFor(() => expect(r.calls).toHaveLength(2));
+    expect(r.calls[1]!.o.title).toBeUndefined();
+    expect(r.calls[1]!.o.readPage).toBeDefined();
+  });
+  it('has no page tool when none is wired', async () => {
+    const r = rig({});
+    const x = await r.chat.openReactor();
+    if (!x.ok) throw new Error('open');
+    await r.chat.send(x.view.chatId, { text: 'hi' });
+    await vi.waitFor(() => expect(r.calls).toHaveLength(1));
+    expect(r.calls[0]!.o.readPage).toBeUndefined();
   });
   // @req FR:reactor/chat/tori.issue.confirm
   it('asks the owner in the chat before each issue: the tool is refused until confirmed is true, with no prompt', async () => {

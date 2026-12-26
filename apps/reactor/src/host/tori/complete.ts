@@ -10,7 +10,7 @@ type Exec = (cmd: string, args: string[], o: { env: NodeJS.ProcessEnv; timeout: 
 
 export function claudeComplete(env: NodeJS.ProcessEnv = process.env, exec: Exec = execTool): (prompt: string, model: string) => Promise<string> {
   return async (prompt, model) => {
-    const r = await exec('claude', ['-p', '--model', model, '--tools', '', '--permission-mode', 'default', prompt], { env: runEnv(env), timeout: 120_000 });
+    const r = await exec('claude', ['-p', '--name', 'Catalyst-Reactor-Tori', '--model', model, '--tools', '', '--permission-mode', 'default', prompt], { env: runEnv(env), timeout: 120_000 });
     return r.code === 0 ? r.out : '';
   };
 }

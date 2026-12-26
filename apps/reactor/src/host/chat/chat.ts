@@ -13,6 +13,7 @@ import { TERSE_PROMPT } from '@xerilium/catalyst-queue/terse';
 import { runEnv } from '../driver/safety';
 import { plainError } from './errors';
 import { fileIssue, anonymize } from './issue';
+import { TORI_TITLE } from './persona';
 import { TORI_PERSONA } from './persona';
 import { changesPr, decide, denial, refusedText, startedSessions } from './guard';
 import { absorb, fromTranscript, targetOf } from './history';
@@ -263,6 +264,8 @@ export function createChat(d: ChatDeps): ChatApi {
       cwd: c.cwd!, ...(c.sessionId ? { resume: c.sessionId } : {}), ...(c.model ? { model: c.model } : {}), ...(c.effort ? { effort: c.effort } : {}),
       permissionMode: c.plan ? 'plan' : 'bypassPermissions', canUseTool: canUse(c), preToolUse: (tool, input) => guard(c, tool, input),
       abort: t.abort, env: runEnv(d.env?.() ?? process.env), appendSystemPrompt: system(c, fresh), spawn: (repo, prompt) => spawnFrom(c, repo, prompt),
+      ...(d.web ? { readPage: (url: string) => d.web!.read(url, { agent: c.kind === 'reactor' ? 'Tori' : 'Chat agent', ...(c.key ? { pr: c.key } : {}) }, t.abort.signal) } : {}),
+      ...(c.kind === 'reactor' ? { title: TORI_TITLE } : {}),
       ...(c.kind === 'reactor' && d.issues ? { fileIssue: (title: string, body: string) => fileIssue(d.issues!, title, body) } : {}),
     };
     let q: SdkQuery;

@@ -105,6 +105,10 @@ export interface SdkOptions {
   spawn: (repo: string, prompt: string) => Promise<{ ok: boolean; message: string }>;
   /** Files one anonymous issue in the Catalyst repo; only the Reactor chat has it. @req FR:reactor/chat/tori.issue */
   fileIssue?: (title: string, body: string) => Promise<{ ok: boolean; message: string }>;
+  /** Reads one page of a listed site; absent, the agent has no web tool. @req FR:reactor/chat/tori.web */
+  readPage?: (url: string) => Promise<{ ok: boolean; message: string }>;
+  /** The title of a new session. @req FR:reactor/chat/tori.name */
+  title?: string;
 }
 
 /** The Agent SDK edge. @req FR:reactor/chat/parity.auth */
@@ -154,6 +158,8 @@ export interface ChatDeps {
   /** Opens the session of a run in Claude Desktop, on the explicit choice of the owner. @req FR:reactor/chat/open.@http.desktop */
   /** Creates an issue in the Catalyst repo; absent, Tori has no issue tool. @req FR:reactor/chat/tori.issue */
   issues?: import('./issue').IssueDeps;
+  /** The read-only page tool; absent, no chat has it. @req FR:reactor/chat/tori.web */
+  web?: { read: (url: string, who: { agent: string; pr?: string }, signal?: AbortSignal) => Promise<{ ok: boolean; message: string }> };
   desktop?: (runId: string) => Promise<{ ok: true } | { ok: false; message: string }>;
   id?: () => string;
   log?: (event: string, fields: Record<string, unknown>) => void;

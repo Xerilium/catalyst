@@ -20,3 +20,6 @@ export const TORI_PERSONA = [
   // @req FR:reactor/chat/kinds.reactor.approve
   'Every other outward write, such as a comment or a push, needs the approval of the owner.',
 ].join('\n');
+
+/** The title of each session Tori starts, so the owner knows it is Tori. @req FR:reactor/chat/tori.name */
+export const TORI_TITLE = 'Catalyst-Reactor-Tori';

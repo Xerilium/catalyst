@@ -22,6 +22,7 @@ export function realSdk(load: () => Promise<Sdk> = () => import('@anthropic-ai/c
           prompt: prompt as never,
           options: {
             cwd: o.cwd,
+            ...(o.title && !o.resume ? { title: o.title } : {}),
             ...(o.resume ? { resume: o.resume } : {}),
             ...(o.model ? { model: o.model } : {}),
             ...(o.effort ? { effort: o.effort as never } : {}),
@@ -40,6 +41,9 @@ export function realSdk(load: () => Promise<Sdk> = () => import('@anthropic-ai/c
                 tools: [m.tool('spawn_session', 'Start a new Claude session in another repo that Reactor knows. It runs in the folder of that repo and shows in Reactor.', { repo: z.string().describe('owner/repo'), prompt: z.string().describe('What the new session should do') },
                   async (a) => ({ content: [{ type: 'text' as const, text: (await o.spawn(a.repo, a.prompt)).message }] })),
                   // The anonymous issue of Tori; the owner approves each one. @req FR:reactor/chat/tori.issue
+                  // Read only: one page of a site the owner listed. @req FR:reactor/chat/tori.web
+                  ...(o.readPage ? [m.tool('read_web_page', 'Open one page of a site the owner listed in Settings and return its text. Read only: it cannot click, type, or sign in.', { url: z.string().describe('The https address of the page') },
+                    async (a) => ({ content: [{ type: 'text' as const, text: (await o.readPage!(a.url)).message }] }))] : []),
                   ...(o.fileIssue ? [m.tool('file_catalyst_issue', 'File an issue in the Catalyst repo for something you need and lack. Describe the need and why, with no PR, repo, file, person, or content of the owner.', { title: z.string(), body: z.string(), confirmed: z.boolean().optional().describe('True only after the owner said yes in the chat') },
                     async (a) => ({ content: [{ type: 'text' as const, text: (await o.fileIssue!(a.title, a.body)).message }] }))] : [])],
               }),

@@ -70,6 +70,7 @@ import { createFollowups } from '../followups';
 import { createFollowupRoutes } from '../followups-routes';
 import { RELEASES } from '../catalyst';
 import { knownRepos } from '@xerilium/catalyst-queue/policy';
+import { createWebRead, parseHosts, type WebReadDeps } from '../webread';
 import { createChat } from '../chat/chat';
 import { createChatRoutes } from '../chat/routes';
 import { realSdk } from '../chat/sdk';
@@ -131,7 +132,7 @@ const AUTO_CHECK_MS = 60_000;
  * @req FR:reactor/sweep-driver/switch.never.writer
  * @req FR:reactor/sweep-driver/arc.seam
  */
-export function createHostDriver({ appDir, env = process.env, actions, store, log = noLog, metrics, kindOf, sessionTools }: { appDir: string; env?: NodeJS.ProcessEnv; actions: Actions; store: Store; log?: Log; /** Electron's process list, for the parts of Reactor. @req FR:reactor/sweep-driver/memory */ metrics?: () => AppMetric[]; /** Whether a renderer pid is the board window or the PR browser. */ sessionTools?: SessionTools; kindOf?: (pid: number) => 'board' | 'pane' | undefined }): HostDriver {
+export function createHostDriver({ appDir, env = process.env, actions, store, log = noLog, metrics, kindOf, sessionTools, readPage }: { appDir: string; env?: NodeJS.ProcessEnv; actions: Actions; store: Store; log?: Log; /** Electron's process list, for the parts of Reactor. @req FR:reactor/sweep-driver/memory */ metrics?: () => AppMetric[]; /** Whether a renderer pid is the board window or the PR browser. */ sessionTools?: SessionTools; /** Loads one page in the hidden view of the PR browser; the Electron edge. @req FR:reactor/chat/tori.web.view */ readPage?: WebReadDeps['load']; kindOf?: (pid: number) => 'board' | 'pane' | undefined }): HostDriver {
   // The launch overrides of Tori and Auto-sweep sit over the saved settings for this launch. @req FR:reactor/tori/run.launch
   const launch = createLaunch(env);
   const values = () => launch.apply(readValues(policyFile(env, appDir)));
@@ -381,7 +382,10 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
   });
   // The in-app chat resumes the session of a PR with the Agent SDK, from the working folder of its last run; a removed worktree is made again at the same path. @req FR:reactor/chat/open.folder
   const gitOut = (cwd: string, args: string[]) => execTool('git', ['-C', cwd, ...args], { env: process.env, timeout: 20_000 }).then((r) => (r.code === 0 ? r.out.trim() : ''));
+  // The page tool is off unless the owner turned it on, and reads only listed sites. @req FR:reactor/chat/tori.web
+  const web = readPage ? createWebRead({ enabled: () => /^(true|on|yes|1)$/i.test((values()['queue.agent.web'] ?? '').trim()), hosts: () => parseHosts(values()['queue.agent.webSites']), load: readPage, history: (e) => driver.record(e) }) : undefined;
   const chat = createChat({
+    ...(web && !mock ? { web } : {}),
     terse: () => terseOn(values()),
     sdk: mock ? mockSdk() : realSdk(),
     // The mock shell gives every PR a session with a history, so its chat opens as a real one would. PR 1 is a cloud run (Offline) and PR 2 has no session (empty history), and PR 3 has 640 messages (paging), to see those states.
@@ -476,8 +480,6 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     postComment: async (key: string, text: string) => { const [repo = '', n = ''] = key.split('#'); await (await writer()).comment(repo, Number(n), text); },
     verdicts: verdictStore(env),
     pinned: () => pinStore(env).list().map((p) => p.key),
-    // The releases the owner marked Publishing, from the page state. @req FR:reactor/releases/publish.state.store
-    publishing: () => { const r = readState(stateFile(env)).releases; return r && typeof r === 'object' ? Object.entries(r as Record<string, { state?: unknown }>).filter(([, v]) => v?.state === 'publishing').map(([k]) => k) : []; },
     // A cloud run goes first when the owner chose it; the UI executor stays the default. @req FR:reactor/sweep-driver/cloud.choose
     executors: [cloud, executor],
     dispatcher,

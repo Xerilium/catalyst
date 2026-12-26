@@ -13,6 +13,7 @@ import { shouldOffer, updateSkip } from './update';
 import { allowedAgent, allowedNavigation, badgeOf, trustedSender, windowPrefs } from './policy';
 import { openRoute, parsePaneCommand } from './pane';
 import { createPane } from './paneview';
+import { createPageReader } from './webread';
 import { CATALYST_VERSION } from '../src/version';
 import { aboutOptions, HELP_LINKS, menuTemplate, OVERLAY_HEIGHT, overlayColors, parseCommand, windowOptions, type ShellCommand } from './chrome';
 import { confirmOptions, parseTheme } from './bridge';
@@ -174,7 +175,7 @@ async function open() {
   app.on('browser-window-focus', () => void store.catchUp('focus'));
   // The parts of Reactor by process: the board window is the main web contents of a window; any other is the PR browser. @req FR:reactor/sweep-driver/memory
   const kindOf = (pid: number): 'board' | 'pane' | undefined => { const wc = webContents.getAllWebContents().find((w) => !w.isDestroyed() && w.getOSProcessId() === pid); return !wc ? undefined : BrowserWindow.getAllWindows().some((w) => w.webContents === wc) ? 'board' : 'pane'; };
-  const sweep = createHostDriver({ appDir: __dirname, env: process.env, actions, store, log, metrics: () => app.getAppMetrics(), kindOf });
+  const sweep = createHostDriver({ appDir: __dirname, env: process.env, actions, store, log, metrics: () => app.getAppMetrics(), kindOf, readPage: createPageReader() });
   history.bind((e) => sweep.driver.record(e), () => sweep.driver.quick());
   actions.bind({ release: (key) => sweep.driver.release(key) });
   // With no window in focus and Auto-sweep off, the host reads nothing on its own timer; a focus reads what is due. @req FR:reactor/github-connection/poll.quiet

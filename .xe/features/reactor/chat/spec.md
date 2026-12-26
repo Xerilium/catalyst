@@ -132,6 +132,7 @@ Project Maintainer needs the composer to work as the Code tab of Claude Desktop 
 - **FR:composer.model** (P1): The model and the effort MUST be one control with one menu, as in Settings, with models sorted by capability and efforts from low to high; any note on cost MUST be right-aligned subtext
 - **FR:composer.slash** (P1): Typing a slash MUST open a list of commands that filters as the owner types and takes the arrows and Enter
   - **FR:composer.slash.list** (P1): The list MUST show each command with a short description, the commands of the chat first and then the commands and skills the agent reports, and MUST filter on the letters after the slash
+  - **FR:composer.focus** (P2): A click anywhere in the composer MUST focus the text box, except a click on a button, menu, or other control, which handles itself
   - **FR:composer.slash.catalyst** (P1): The list MUST put the Catalyst skills the session reports (`catalyst:pr-sweep`, `catalyst:fix`, and the rest) first, above the commands of the chat and every other command, and the session MUST be the source of the list, so a repo with no Catalyst shows none
   - **FR:composer.slash.local** (P1): The chat MUST run `/clear` (a new session, after a confirm), `/model <name>`, `/mode plan|auto`, `/status`, and `/help` itself and say what it did in the thread; an agent chat MUST NOT offer `/clear`, `/model`, or `/mode`, since another session owns them
 - **FR:composer.menu.no-plugin** (P2): The plus menu MUST NOT offer plugins
@@ -164,7 +165,9 @@ Project Maintainer needs a long chat to stay readable.
 - **FR:read.look** (P1): Chat MUST give each voice its own lane: the owner as a flat brand-tint bubble at the end; automation as a quiet card with its mark, its name, and its command; the agent as flat text beside a 24px avatar; and Tori with the Reactor logo on a brand gradient
   - **FR:read.look.group** (P2): Chat MUST show the avatar and the name once for a run of messages by one sender
   - **FR:read.look.avatar** (P1): Chat MUST draw the mark of every sender (the header icon, the agent of a message, and the card of an automated prompt) with one shared avatar built on the Fluent Avatar, in the same slot: 24px, left of the name, with a presence dot where presence applies; Catalyst MUST show its `{*}` mark and Reactor its logo in that slot
-  - **FR:read.look.align** (P2): Chat MUST align the agent and automated blocks to the start and the owner's blocks to the end, each at most 80% of the pane and at most 640px wide
+  - **FR:read.look.align** (P2): Chat MUST align the agent and automated blocks to the start and the owner's blocks to the end, each as wide as its content up to 90% of the pane, and MUST use the whole pane width with no centered column
+  - **FR:read.look.gutter** (P2): Chat MUST put the avatar of a sender other than the owner in a left gutter, level with the first line of the message, with the name and the time above the block and outside it; the time of an owner message sits above the bubble, at the end
+  - **FR:read.dateline** (P2): Chat MUST show a day as a full-width rule with the label centered on it, and the label MUST have the pane background so the rule does not pass through the text
   - **FR:read.look.theme** (P2): Chat MUST read in light, dark, and forced colors, and MUST NOT use color as the only signal
 - **FR:read.steps** (P1): A tool step MUST be one row with an icon for its kind, a verb, and its target; three or more steps in a row MUST fold into one row that names the count
 - **FR:read.code** (P2): A code block MUST show its language and a Copy button that says Copied for a moment, and MUST fold a block of more than 20 lines to 12 with Show all
@@ -215,6 +218,12 @@ Project Maintainer needs one agent that knows Reactor and every PR, apart from t
 - **FR:tori.persona.sessions** (P1): Tori MUST be able to list and message other sessions, start sessions in other repos, and hand work off, with no approval prompt, and MUST say in one sentence what she did and link the session; the chat MUST record the ids that its start_session calls return, from their results in the transcript so the list survives a restart, MUST allow stop_session only for those, and the guard MUST deny stop, archive, and delete of any other session, and every hard rule on outward writes stays.
 - **FR:tori.issue** (P1): Tori MUST have a tool that files an issue in the Catalyst repo for something she lacks, saying what is needed and why, fully anonymous: no PR, repo, file, person, or content from the repos of the owner
   - **FR:tori.issue.confirm** (P1): The tool MUST refuse until the owner confirmed in the chat while the confirm flag is on, which is the default; the refusal MUST be a plain sentence for the agent, never a prompt
+- **FR:tori.web** (P1): Tori and the chats MUST have a read-only tool that opens one page and returns its text, only when the owner turned on Let agents read sites (setting `queue.agent.web`, default off) and only for a host in Sites agents may read (setting `queue.agent.webSites`, default empty). The tool MUST NOT click, type, fill a form, download, or run script of an agent.
+  - **FR:tori.web.allow** (P1): The tool MUST refuse a page whose host is not in the list, and a page that redirects to a host that is not in the list, each with a plain reason that names the host. It MUST accept only `https` addresses with no user name or port.
+  - **FR:tori.web.view** (P1): The page MUST load in a hidden view in the signed-in partition of the PR pane, and the view MUST NOT take the visible tab. The tool MUST return only text, never a cookie, storage, or token, and MUST NOT sign in or handle a password.
+  - **FR:tori.web.limit** (P1): The tool MUST cut the text at 20 000 characters and allow at most 12 reads in a minute, and MUST say so in its answer.
+  - **FR:tori.web.history** (P1): Each read, allowed or refused, MUST write one History entry with the address, the agent, and the PR.
+- **FR:tori.name** (P2): The sessions of Tori MUST carry the title `Catalyst-Reactor-Tori`.
 - **FR:tori.kb** (P3): Tori SHOULD later use a knowledge base of Catalyst and Reactor issues, to answer from known issues and to avoid a duplicate
 
 ### FR:presence: Show whether the agent is there
