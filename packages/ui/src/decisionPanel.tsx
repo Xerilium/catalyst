@@ -37,12 +37,14 @@ export function discussDraft(set: QuestionSet): string {
 
 const host = (url: string) => { try { return new URL(url).host; } catch { return url; } };
 const NO_TEXT = (e: KeyboardEvent) => !(e.target instanceof HTMLElement) || !/^(INPUT|TEXTAREA)$/.test(e.target.tagName) || (e.target as HTMLInputElement).type === 'radio' || (e.target as HTMLInputElement).type === 'checkbox';
+// @req FR:reactor/decisions/panel.options.other
 const answered = (q: Question, a: Answer | undefined) => !!a && (a.options.length > 0 || (q.allowOther !== false && !!a.other?.trim()));
 const LONG = 12;
 /** Sets with an effect of their own have no Dismiss: the owner picks the option that leaves them. @req FR:reactor/decisions/structured.actions */
 export const OWN_EFFECT = ['comment', 'followup', 'chat'];
 
 /** The context of a question: Markdown, cut after 12 lines with Show more. @req FR:reactor/decisions/panel.content.long */
+// @req FR:reactor/decisions/panel.content.markdown
 export function Context({ text, open }: { text: string; open: Open }) {
   const [all, setAll] = useState(false);
   const lines = text.split('\n');
@@ -71,12 +73,16 @@ export function DecisionPanel({ set, open, prKey, idPrefix = 'dq' }: { set: Ques
   const patch = (id: string, p: Partial<Answer>) => api?.change(set, [...answers.filter((a) => a.question !== id), { ...mine(id), ...p }]);
   const missing = answerProblem(set, answers);
   const ready = !missing && !st?.busy;
+  // @req FR:reactor/decisions/panel.options.multi
   const pick = (qq: Question, label: string) => {
     const a = mine(qq.id);
     patch(qq.id, { options: qq.multiSelect ? (a.options.includes(label) ? a.options.filter((x) => x !== label) : [...a.options, label]) : [label] });
   };
   const send = () => { if (ready) void api?.submit(set, answers, stale, prKey); };
 
+  // @req FR:reactor/decisions/use.keys
+  // @req FR:reactor/decisions/use.keys.move
+  // @req FR:reactor/decisions/use.keys.submit
   const keys = (e: KeyboardEvent) => {
     if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); send(); return; }
     if (e.key === 'Escape') { e.stopPropagation(); (root.current?.closest<HTMLElement>('[data-row]') ?? null)?.focus(); return; }
@@ -94,6 +100,7 @@ export function DecisionPanel({ set, open, prKey, idPrefix = 'dq' }: { set: Ques
     }
   };
 
+  // @req FR:reactor/decisions/panel.answered
   if (closed) {
     return (
       <section className="rx-dq" aria-label={S.dqTitle} data-state={set.state}>
@@ -108,6 +115,8 @@ export function DecisionPanel({ set, open, prKey, idPrefix = 'dq' }: { set: Ques
     );
   }
 
+  // @req FR:reactor/decisions/panel.options.none
+  // @req FR:reactor/decisions/use.aria
   const optCards = (qq: Question) => (
     <div role={qq.multiSelect ? 'group' : 'radiogroup'} aria-labelledby={`${idPrefix}-${set.id}-${qq.id}-q`} className="rx-dq-opts">
       {qq.options.map((o, i) => {
@@ -138,6 +147,7 @@ export function DecisionPanel({ set, open, prKey, idPrefix = 'dq' }: { set: Ques
           <input type="text" data-other value={mine(qq.id).other ?? ''} onChange={(e) => patch(qq.id, { other: e.target.value })} maxLength={4000} />
         </label>
       )}
+      {/* @req FR:reactor/decisions/panel.options.note */}
       <label className="rx-dq-note">{S.dqNote}
         <textarea data-note rows={2} value={mine(qq.id).note ?? ''} onChange={(e) => patch(qq.id, { note: e.target.value })} maxLength={4000} />
       </label>
@@ -147,6 +157,7 @@ export function DecisionPanel({ set, open, prKey, idPrefix = 'dq' }: { set: Ques
   return (
     <section ref={root} className="rx-dq" aria-label={S.dqTitle} data-legacy={set.legacy || undefined} onKeyDown={keys}>
       {stale && <p className="rx-dq-stale" role="status">{S.dqStale}</p>}
+      {/* @req FR:reactor/decisions/panel.progress */}
       {many && (
         <ol className="rx-dq-steps" aria-label={t('dqProgress', { done: set.questions.filter((x) => answered(x, answers.find((a) => a.question === x.id))).length, n: set.questions.length })}>
           {set.questions.map((x, i) => (
@@ -156,11 +167,13 @@ export function DecisionPanel({ set, open, prKey, idPrefix = 'dq' }: { set: Ques
         </ol>
       )}
       {set.questions.map(form)}
+      {/* @req FR:reactor/decisions/panel.review */}
       {many && review && <ul className="rx-dq-review" aria-label={S.dqReview}>{set.questions.map((x) => <li key={x.id}><b>{x.header}:</b> {[...(answers.find((a) => a.question === x.id)?.options ?? []), answers.find((a) => a.question === x.id)?.other?.trim()].filter(Boolean).join('; ') || S.dqUnanswered}</li>)}</ul>}
       <div className="rx-dq-act">
         {many && !review && <Button size="small" appearance="secondary" onClick={() => setReview(true)}>{S.dqReview}</Button>}
         <Button size="small" appearance="primary" disabledFocusable={!ready} onClick={send}>{stale ? S.dqAnswerAnyway : st?.busy ? S.dqSending : S.dqSubmit}</Button>
         {api?.discuss && <Button size="small" appearance="secondary" onClick={() => api.discuss!(prKey, discussDraft(set))}>{S.dqDiscuss}</Button>}
+        {/* @req FR:reactor/decisions/panel.dismiss */}
         {!OWN_EFFECT.includes(set.action as never) && confirmDismiss
           ? <><span>{S.dqDismissAsk}</span><Button size="small" appearance="secondary" onClick={() => void api?.dismiss(set)}>{S.dqDismissYes}</Button><Button size="small" appearance="subtle" onClick={() => setConfirmDismiss(false)}>{S.dqDismissNo}</Button></>
           : !OWN_EFFECT.includes(set.action as never) && <Button size="small" appearance="subtle" onClick={() => setConfirmDismiss(true)}>{S.dqDismiss}</Button>}
@@ -173,6 +186,8 @@ export function DecisionPanel({ set, open, prKey, idPrefix = 'dq' }: { set: Ques
 
 /** Keeps the answers of every set in one place, so the row and the strip agree, and saves a draft after 400 ms. @req FR:reactor/decisions/panel.where.sync */
 export function DecisionsProvider({ post, discuss, onChange, act, children }: { /** Runs the effect of a set with an action; answers the plain cause when it fails. @req FR:reactor/decisions/structured.actions */ act?: (set: QuestionSet, answers: Answer[], key?: string) => Promise<string | undefined>; post: (path: string, body?: Record<string, unknown>) => Promise<Record<string, unknown>>; discuss?: (key: string, draft: string) => void; onChange?: () => void; children: ReactNode }) {
+  // @req FR:reactor/decisions/panel.discuss.back
+  // @req FR:reactor/decisions/draft.restore
   const [local, setLocal] = useState<Record<string, Answer[]>>({});
   const [state, setState] = useState<Record<string, { busy?: boolean; error?: string; done?: boolean }>>({});
   const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});

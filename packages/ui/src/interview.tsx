@@ -120,6 +120,8 @@ export function DecisionInterview({ items, open, onClose, inline, extra, onSkip,
         <footer className="rx-iv-f">
           {!slim && <Button size="small" appearance="secondary" disabled={at === 0 && qi === 0} onClick={back}>{S.ivBack}</Button>}
           {!slim && <Button size="small" appearance="subtle" className="rx-iv-skip" onClick={skip}>{S.ivSkip}</Button>}
+          {/* @req FR:reactor/decisions/interview.submit.last */}
+          {/* @req FR:reactor/decisions/interview.submit.single */}
           {last
             ? <Button size="small" appearance="primary" disabledFocusable={!!answerProblem(set, answers) || !!st?.busy} onClick={() => void submit()}>{st?.busy ? S.dqSending : S.ivSubmit}</Button>
             : <Button size="small" appearance="primary" disabledFocusable={!q || !ok(q)} onClick={next}>{S.ivNext}</Button>}
