@@ -137,6 +137,8 @@ export interface DriverDeps {
   botRebase?: (key: string, bot: string) => Promise<void>;
   /** Reads whether a PR is open and whether it still conflicts. @req FR:reactor/sweep-driver/bot.rebase.check */
   prInfo?: (key: string) => Promise<{ state: 'open' | 'closed' | 'merged'; mergeable: 'MERGEABLE' | 'CONFLICTING' | 'UNKNOWN' }>;
+  /** Hands the answer of the owner to the waiting tool call of a chat. @req FR:reactor/chat/ask.decision */
+  answerChat?: (chatId: string, askId: string, r: { answers: Record<string, string> } | { declined: true }) => Promise<{ ok: boolean; message?: string }>;
   decisions?: Pick<Decisions, 'raise' | 'open' | 'answer' | 'reopen' | 'clear' | 'list' | 'takeLegacy'> & Partial<Pick<Decisions, 'byId' | 'draft' | 'close'>>;
   /** True when the network answers: any reply from GitHub counts. While the network is down, Host asks every 30 s. @req FR:reactor/sweep-driver/notice.network.probe */
   probe?: () => Promise<boolean>;

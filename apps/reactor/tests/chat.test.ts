@@ -4,6 +4,7 @@ import type { AgentSdk, ChatView, SdkMessage, SdkOptions } from '../src/host/cha
 import type { ChatSeam } from '../src/host/driver/types';
 
 const KEY = 'acme/app#7';
+const asked: Record<string, unknown>[] = [];
 const logged: { event: string; fields?: Record<string, unknown> }[] = [];
 type Script = (prompt: string | AsyncIterable<unknown>, o: SdkOptions, n: number) => AsyncGenerator<SdkMessage>;
 
@@ -47,7 +48,7 @@ function rig(o: { web?: NonNullable<Parameters<typeof createChat>[0]["web"]>; te
   const made: string[] = [];
   const desktops: string[] = [];
   const chat = createChat({
-    sdk, driver, log: (event, fields) => { logged.push({ event, ...(fields ? { fields } : {}) }); },
+    sdk, driver, onAsk: (e) => { asked.push(e as never); }, log: (event, fields) => { logged.push({ event, ...(fields ? { fields } : {}) }); },
     folder: { exists: (dir: string) => (dir === '/checkouts/other' ? true : o.exists ?? true), make: async (k, n) => { made.push(`${k}:${n ?? ''}`); return '/work/new'; }, root: () => '/work' },
     ...(o.terse === false ? { terse: () => false } : {}),
     context: async () => 'Context: the PR fixes login.',
@@ -851,6 +852,41 @@ describe('a question of the agent', () => {
     await r.chat.answer(v.chatId, lastView(r, v.chatId).ask!.id, { declined: true });
     await settle(r, v.chatId);
     expect(box.out).toMatchObject({ behavior: 'deny', message: expect.stringMatching(/owner (chose to skip|declined)/i) });
+  });
+  // @req FR:reactor/chat/ask.decision
+  it('tells the host of the open question of a PR chat, and of its end as answered in the chat, skipped, or stopped', async () => {
+    for (const how of ['answer', 'skip', 'stop'] as const) {
+      asked.length = 0;
+      const r = rig({ script: asking({}) });
+      const v = await open(r);
+      await r.chat.send(v.chatId, { text: 'escalate' });
+      await vi.waitFor(() => expect(lastView(r, v.chatId).ask).toBeTruthy());
+      const ask = lastView(r, v.chatId).ask!;
+      expect(asked).toEqual([{ type: 'open', chatId: v.chatId, askId: ask.id, key: KEY, questions: ask.questions }]);
+      if (how === 'answer') await r.chat.answer(v.chatId, ask.id, { answers: { 'Escalate which thread?': 'Thread 1' } });
+      else if (how === 'skip') await r.chat.answer(v.chatId, ask.id, { declined: true });
+      else await r.chat.interrupt(v.chatId);
+      await settle(r, v.chatId);
+      expect(asked[1]).toEqual({ type: 'close', chatId: v.chatId, askId: ask.id, answered: how === 'answer' });
+    }
+  });
+  // @req FR:reactor/chat/ask.decision
+  it('raises no decision for a chat with no PR, and one for Tori with a PR attached', async () => {
+    asked.length = 0;
+    const r = rig({ script: asking({}) });
+    const t = await r.chat.openReactor();
+    if (!t.ok) throw new Error('open');
+    await r.chat.send(t.view.chatId, { text: 'go' });
+    await vi.waitFor(() => expect(lastView(r, t.view.chatId).ask).toBeTruthy());
+    expect(asked).toEqual([]);
+    await r.chat.interrupt(t.view.chatId);
+    await settle(r, t.view.chatId);
+    asked.length = 0;
+    const a = await r.chat.openReactor({ repo: 'acme/app', number: 7 });
+    if (!a.ok) throw new Error('open');
+    await r.chat.send(a.view.chatId, { text: 'go' });
+    await vi.waitFor(() => expect(lastView(r, a.view.chatId).ask).toBeTruthy());
+    expect(asked[0]).toMatchObject({ type: 'open', key: KEY });
   });
   // @req FR:reactor/chat/ask.stop
   it('ends the question as declined when the owner stops the turn', async () => {

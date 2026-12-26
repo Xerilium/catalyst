@@ -33,6 +33,7 @@ import { createDoctor } from './doctor';
 import { cloudSessions, collectionOfRepo, createCloudExecutor, runInOf, type CloudExec } from './executor-cloud';
 import { collectionNotes, type CollectionState } from './collections';
 import { decisionStore } from '../decisions';
+import { chatAskDecision } from '../chat/ask-decision';
 import { verdictStore } from '../verdicts';
 import { pinStore } from '../pins';
 import { createLive, liveHandle, type ServerProc } from '../live';
@@ -392,7 +393,20 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
   const gitOut = (cwd: string, args: string[]) => execTool('git', ['-C', cwd, ...args], { env: process.env, timeout: 20_000 }).then((r) => (r.code === 0 ? r.out.trim() : ''));
   // The page tool is off unless the owner turned it on, and reads only listed sites. @req FR:reactor/chat/tori.web
   const web = readPage ? createWebRead({ enabled: () => /^(true|on|yes|1)$/i.test((values()['queue.agent.web'] ?? '').trim()), hosts: () => parseHosts(values()['queue.agent.webSites']), load: readPage, history: (e) => driver.record(e) }) : undefined;
+  // The question of a PR chat is a decision of the PR while it waits; it leaves when answered in the chat or on the board, skipped, or when the run ends. @req FR:reactor/chat/ask.decision
+  const decisionsOfChat = decisionStore(env);
+  for (const x of decisionsOfChat.list()) if (x.set?.source === 'chat') decisionsOfChat.clear(x.key);
   const chat = createChat({
+    onAsk: (e) => {
+      if (e.type === 'open') {
+        const had = decisionsOfChat.open(e.key);
+        if (!had || had.set?.source === 'chat') decisionsOfChat.raise(chatAskDecision(e.key, e.chatId, e.askId, e.questions));
+      } else {
+        const x = decisionsOfChat.list().find((y) => y.set?.chat?.askId === e.askId);
+        if (x) { decisionsOfChat.close(x.set!.id, e.answered ? 'answered' : 'dismissed'); decisionsOfChat.clear(x.key); }
+      }
+      driver.poke();
+    },
     ...(web && !mock ? { web } : {}),
     terse: () => terseOn(values()),
     sdk: mock ? mockSdk() : realSdk(),
@@ -484,6 +498,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     prInfo: (key) => actions.prInfo(key),
     steps: liveSteps,
     decisions: decisionStore(env),
+    answerChat: (chatId, askId, r) => chat.answer(chatId, askId, r),
     probe: async () => { const ac = new AbortController(); const t = setTimeout(() => ac.abort(), 5000); try { await fetch('https://api.github.com/zen', { method: 'HEAD', signal: ac.signal }); return true; } catch { return false; } finally { clearTimeout(t); } },
     postComment: async (key: string, text: string) => { const [repo = '', n = ''] = key.split('#'); await (await writer()).comment(repo, Number(n), text); },
     verdicts: verdictStore(env),

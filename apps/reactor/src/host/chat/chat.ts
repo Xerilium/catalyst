@@ -244,10 +244,13 @@ export function createChat(d: ChatDeps): ChatApi {
     const questions = askQuestions(input);
     const declined = { behavior: 'deny' as const, message: 'The owner chose to skip this question. Do not ask it again; go on with your best judgment or say what you need.' };
     if (!questions.length) return declined;
+    // A PR chat, and Tori with a PR attached, raise the question as a decision of that PR.
+    const pr = c.kind === 'pr' ? c.key : c.kind === 'reactor' && c.context ? `${c.context.repo}#${c.context.number}` : undefined;
     const r = await new Promise<{ answers: Record<string, string> } | { declined: true }>((ok) => {
-      const done = (x: { answers: Record<string, string> } | { declined: true }) => { signal.removeEventListener('abort', off); if (c.ask?.done === done) { delete c.ask; emit(c); } ok(x); };
+      const done = (x: { answers: Record<string, string> } | { declined: true }) => { signal.removeEventListener('abort', off); if (c.ask?.done === done) { const askId = c.ask.id; delete c.ask; if (pr) d.onAsk?.({ type: 'close', chatId: c.id, askId, answered: 'answers' in x }); emit(c); } ok(x); };
       const off = () => done({ declined: true });
       c.ask = { id: newId(), questions, done };
+      if (pr) d.onAsk?.({ type: 'open', chatId: c.id, askId: c.ask.id, key: pr, questions });
       if (signal.aborted) return off();
       signal.addEventListener('abort', off, { once: true });
       emit(c);

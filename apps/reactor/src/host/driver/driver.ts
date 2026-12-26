@@ -27,6 +27,7 @@ import { approxMB, STEP_MS, trim, type Memory } from './memory';
 import { UPGRADE_CATALYST_TASK, buildFixTask, STRAY_TASK } from './safety';
 import { filesText } from './prep';
 import { approvedClean, type DispatchRequest } from '@xerilium/catalyst-queue/schema';
+import { chatAnswers } from '../chat/ask-decision';
 import { answerComment, answerProblem, questionSetOf, questionText } from '@xerilium/catalyst-queue/question';
 import { AUTO_ACTION } from './scheduler';
 import { QUICK_DEFAULT, drainMin as drainOf, paceOf, phaseSummary, quickPlan as quickPlanOf, type QuickPlan } from './pace';
@@ -1522,6 +1523,16 @@ export function createDriver(d: DriverDeps): Driver {
       // @req FR:reactor/decisions/submit.validate
       const bad = answerProblem(f.set, answers);
       if (bad) return { status: 400, message: bad };
+      // A question of a chat goes to the waiting tool call, as the card of the chat sends it: no comment, no second message. @req FR:reactor/chat/ask.decision
+      if (f.set.source === 'chat' && f.set.chat) {
+        const sent = await d.answerChat?.(f.set.chat.chatId, f.set.chat.askId, { answers: chatAnswers(f.set, answers) });
+        if (!sent?.ok) { d.decisions!.clear!(f.key); emit(); return { status: 409, message: sent?.message ?? 'That question is no longer open in the chat.' }; }
+        d.decisions!.close!(id, 'answered');
+        d.decisions!.clear!(f.key);
+        record({ key: f.key, kind: 'action', action: 'answer', what: `Answered the question of the chat: ${f.set.questions.map((q) => q.header).join(', ')}`, outcome: 'done' });
+        emit();
+        return { status: 200, posted: false };
+      }
       if (!d.postComment) return { status: 503, message: 'Reactor cannot post to GitHub now.' };
       // @req FR:reactor/decisions/submit.comment.fail
       try { await d.postComment(f.key, answerComment(REACTOR_PREFIX, f.set, answers, !!opts?.stale)); }
@@ -1541,6 +1552,7 @@ export function createDriver(d: DriverDeps): Driver {
     },
     questionDismiss(id) {
       const f = d.decisions?.byId?.(id);
+      if (f?.set.source === 'chat' && f.set.chat) { void d.answerChat?.(f.set.chat.chatId, f.set.chat.askId, { declined: true }); d.decisions!.close!(id, 'dismissed'); d.decisions!.clear!(f.key); emit(); return true; }
       if (!f || !d.decisions?.close?.(id, 'dismissed')) return false;
       record({ key: f.key, kind: 'action', action: 'dismiss', what: 'Dismissed the question of the AI', outcome: 'done' });
       emit();

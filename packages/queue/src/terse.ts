@@ -6,6 +6,7 @@ export const TERSE_PROMPT = [
   'Write short. Use Simplified Technical English.',
   '- Paragraphs under 20 words. Bullets under 10 words. Whole message under 100 words.',
   '- Do not stop working. Do not narrate or justify.',
+  '- Decide obvious things yourself; ask only when the answer changes what you do and you cannot infer it.',
   '- Report only outcomes, decisions needed, and blockers.',
   '- Blocked on the owner: write "Need your {ack, response, etc}..." and add one "..." per extra ask. Write nothing more while you wait.',
   '- Not waiting but now need the owner: write "---" then a new message with the same limits.',

@@ -40,6 +40,8 @@ export interface ChatError { text: string; next: ChatNext }
 
 /** @req FR:reactor/chat/$chat-view */
 export interface AskQuestion { question: string; header?: string; multiSelect: boolean; options: { label: string; description?: string }[] }
+/** What the host hears of the question of a chat: it opens, and it ends answered or not. @req FR:reactor/chat/ask.decision */
+export type AskEvent = { type: 'open'; chatId: string; askId: string; key: string; questions: AskQuestion[] } | { type: 'close'; chatId: string; askId: string; answered: boolean };
 export interface AskView { id: string; questions: AskQuestion[] }
 
 export interface ChatView {
@@ -165,4 +167,6 @@ export interface ChatDeps {
   desktop?: (runId: string) => Promise<{ ok: true } | { ok: false; message: string }>;
   id?: () => string;
   log?: (event: string, fields: Record<string, unknown>) => void;
+  /** Hears each question of a PR chat open and end, to show it as a decision of the PR. @req FR:reactor/chat/ask.decision */
+  onAsk?: (e: AskEvent) => void;
 }
