@@ -197,6 +197,7 @@ AI Agent needs to iterate review and update cycles without supervision so that a
 - **FR:loop.input** (P2):
   - `pr-number` (int?) – if missing, use the same discovery as the update workflow (most recent open PRs authored by the user)
   - `max-rounds` (int?) – Bounds total iterations; Default: 3
+  - `execution-mode` (`autonomous`?) – accepted for symmetry with the other pull request commands; the loop always runs autonomously, and `autonomous` adds the escalation block per @req FR:autonomous.report
 - **FR:loop.setup** (P2): Command MUST verify the PR exists, check out the PR branch, and stop if uncommitted changes exist
   - **FR:loop.setup.uncommitted** (P1): Command MUST stop before the first round if uncommitted changes exist; the loop MUST NOT discard user work
   - **FR:loop.setup.pending-review** (P2): Command MUST check for an unsubmitted review owned by the executing account before the first round and ask the user how to proceed, per FR:update.research.pending-review
@@ -218,7 +219,10 @@ AI Agent needs to iterate review and update cycles without supervision so that a
   - **FR:loop.exit.round-limit** (P1): Command MUST stop when the round limit is reached, reporting unresolved findings
   - **FR:loop.exit.no-progress** (P1): Command MUST stop when a round resolves no findings and applies no changes, to prevent a loop that never converges
   - **FR:loop.exit.blocked** (P1): Command MUST stop and surface to the user when a step fails or a merge conflict occurs
-- **FR:loop.consult** (P1): Command MUST consult the user via AUQ on all flagged items once, at the end of the loop after every other finding is resolved
+- ~~**FR:loop.consult**~~: [deprecated: FR:loop.consult.attended] Command MUST consult the user via AUQ on all flagged items once, at the end of the loop after every other finding is resolved
+- **FR:loop.consult.attended** (P1): Command MUST consult the user via AUQ on all flagged items once, at the end of the loop after every other finding is resolved, unless `execution-mode` is `autonomous`
+  - **FR:loop.consult.escalate** (P1): Command MUST escalate each flagged item through the escalation block instead, when `execution-mode` is `autonomous`
+    > - @req FR:autonomous.escalate
 - **FR:loop.pass** (P2): Command MUST post a pr-loop pass comment naming the full head SHA when the loop ends clean
   > - @req FR:playbook-actions-git/github-pr-get.loop-review
   > - @req FR:playbook-actions-git/github-pr-get.loop-review.pass
@@ -412,20 +416,19 @@ AI Agent needs to work every open PR that involves the user, routed by the user'
 
 ### FR:autonomous: Run unattended
 
-AI Agent needs `/catalyst:pr-sweep`, `/catalyst:pr-update`, and `/catalyst:pr-review` to run to the end with nobody present, so that an external driver can start any of them with only the command and `autonomous`.
+AI Agent needs `/catalyst:pr-sweep`, `/catalyst:pr-update`, `/catalyst:pr-review`, and `/catalyst:pr-loop` to run to the end with nobody present, so that an external driver can start any of them with only the command and `autonomous`.
 
 - **FR:autonomous.input** (P1):
   - `execution-mode` (`autonomous`|`interactive`?) – `autonomous` runs unattended; Default: the project config, else the command's own default
-  - `answers` (fenced block `json catalyst-answers`?) – answers to an earlier escalation, as `{"version": 1, "answers": [{"pr": 12, "id": "12-1", "option": "a"}]}`; each entry has `pr`, `id`, and either `option` (an option id) or `text`
-- **FR:autonomous.schema** (P1): Escalation block JSON object `{"version": 1, "questions": [...]}`
-  - `version` (`1`) – block format version
+  - `answers` (fenced block `json reactor-answers`?) – answers to an earlier escalation, as `{"answers": [{"pr": 12, "id": "12-1", "option": 0}]}`; each entry has `pr`, `id`, and either `option` (zero-based index into the question's options) or `text`
+- **FR:autonomous.schema** (P1): Escalation block JSON object `{"questions": [...]}`
   - `questions` (object[], at least 1) – one entry per open question
     - `id` (string) – `{pr-number}-{n}`, unique in the block
     - `pr` (int) – PR number the question concerns
-    - `url` (string) – PR URL
-    - `summary` (string) – one-line question
+    - `question` (string) – one-line question
     - `context` (string) – what the owner needs to know to choose
-    - `options` (object[], at least 2) – `id` (lowercase letter), `label` (string), `effect` (string, what happens if chosen), `recommended` (boolean, true on exactly one option)
+    - `options` (object[], at least 2) – `label` (string), `action` (string, what Command does if chosen); the first option is the recommended one
+    - `allowText` (boolean) – true when the owner may answer in free text
 - **FR:autonomous.mode** (P1): Command MUST run unattended when `execution-mode` is `autonomous`
   > - @req FR:workflow-context/execution-modes.autonomous
   - **FR:autonomous.mode.no-ask** (P1): Command MUST NOT ask the user anything or wait for a reply under `autonomous`
@@ -446,14 +449,37 @@ AI Agent needs `/catalyst:pr-sweep`, `/catalyst:pr-update`, and `/catalyst:pr-re
 - **FR:autonomous.report** (P1): Command MUST end its report with the escalation block when any question is open
   - **FR:autonomous.report.absent** (P1): Command MUST NOT write the escalation block when no question is open
   - **FR:autonomous.report.last** (P1): Command MUST write nothing after the escalation block
-  - **FR:autonomous.report.line** (P1): Command MUST start the block with one line `CATALYST-ESCALATION: {summary}`, where `{summary}` is one line naming the question count
-  - **FR:autonomous.report.fence** (P1): Command MUST write the schema's JSON object in a fenced block whose info string is `json catalyst-escalation`, directly after the line
+  - **FR:autonomous.report.line** (P1): Command MUST start the block with one line `REACTOR-QUESTION: {summary}`, where `{summary}` is one line naming the question count
+  - **FR:autonomous.report.fence** (P1): Command MUST write the schema's JSON object in a fenced block whose info string is `json reactor-question`, directly after the line
   - **FR:autonomous.report.once** (P1): Command MUST write at most one escalation block per report
 - **FR:autonomous.answers** (P1): Command MUST apply each answer in `answers` and treat that question as resolved
   - **FR:autonomous.answers.stale** (P2): Command MUST ignore an answer whose PR or question no longer applies
     - **FR:autonomous.answers.stale.report** (P2): Command MUST name each ignored answer in the report
 - **FR:autonomous.output** (P1): Final report
   - The PR report the command already prints
+  - The escalation block, last, when any question is open
+
+### FR:driver: Run under a driver
+
+AI Agent needs the pull request commands to follow an outside driver's conventions when one starts them, so that the driver can own merging, labels, commits, and report parsing.
+
+- **FR:driver.input** (P1):
+  - `CATALYST_DRIVER` (env, string?) – driver name; any non-empty value turns driver mode on
+  - `CATALYST_DRIVER_TRAILER` (env, string?) – one full git trailer line for the driver's commits
+- **FR:driver.generic** (P1): Command MUST treat every driver name the same, with no behavior tied to one name
+- **FR:driver.wip** (P1): Command MUST skip the WIP label step of the sweep when a driver is set
+  > - @req FR:sweep.wip
+- **FR:driver.merge** (P1): Command MUST skip the reconcile and merge step, `npx catalyst pr`, when a driver is set
+  - **FR:driver.merge.no-flag** (P1): Command MUST NOT use `--skip-merge` to skip it
+- **FR:driver.trailer** (P1): Command MUST add `CATALYST_DRIVER_TRAILER` to every commit it makes when a driver is set
+  > - @req FR:workflow-context/commit.trailer.extra
+- **FR:driver.headings** (P1): Command MUST write the report's sections under the headings Decisions, Open threads, and Suggested tasks when a driver is set
+- **FR:driver.followup** (P1): Command MUST write one line `{DRIVER}-FOLLOWUP: {task}` per suggested task, where `{DRIVER}` is the driver name in upper case
+- **FR:driver.blocked-by** (P1): Command MUST write one line `{DRIVER}-BLOCKED-BY: {pr-number or url}` per PR or issue that blocks this PR
+- **FR:driver.order** (P2): Command MUST write the driver lines before the escalation block
+- **FR:driver.output** (P1): Final report
+  - Sections Decisions, Open threads, Suggested tasks
+  - `{DRIVER}-FOLLOWUP` and `{DRIVER}-BLOCKED-BY` lines
   - The escalation block, last, when any question is open
 
 ### FR:labels: Get the repository's pull request label names

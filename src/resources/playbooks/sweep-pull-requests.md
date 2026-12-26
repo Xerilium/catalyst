@@ -9,7 +9,7 @@ Works every open PR that involves the user, routed by the user's role in each, t
 - **pr-numbers** (optional) — Limit the sweep to these PRs.
 - **scope** (optional) — `update` or `review`, matching the update and review commands. Defaults to both.
 - **execution-mode** (optional) — `autonomous` or `interactive`. `autonomous` runs unattended. `interactive` keeps the delegated workflows' own consultation, like the review and update commands. Unset: project config, else attended (escalations asked through AUQ when someone can answer).
-- **answers** (optional) — answers to an earlier escalation, as a `json catalyst-answers` block
+- **answers** (optional) — answers to an earlier escalation, as a `json reactor-answers` block
 - **ai-platform** (optional) — AI platform name for comment prefixes. Defaults to "AI".
 
 ## Labels
@@ -71,7 +71,7 @@ Work every PR the same way, Autopilot or Blocked or not. Each PR takes exactly o
 - **User authored it** → Execute @node_modules/@xerilium/catalyst/playbooks/update-pull-request.md (update pass)
 - **User reviews it** → Execute @node_modules/@xerilium/catalyst/playbooks/review-pull-request.md (review pass)
 
-In every mode except `interactive`, bypass the delegated workflow's consultation and commit approvals. Under `autonomous`, first Execute @node_modules/@xerilium/catalyst/playbooks/actions/pr-autonomous.md and follow it for the whole run.
+In every mode except `interactive`, bypass the delegated workflow's consultation and commit approvals. Under `autonomous`, first Execute @node_modules/@xerilium/catalyst/playbooks/actions/pr-autonomous.md and follow it for the whole run. When the `CATALYST_DRIVER` env var is set, Execute @node_modules/@xerilium/catalyst/playbooks/actions/pr-driver.md and follow it for the whole run. It overrides Phase 2 and Reconcile.
 
 #### Update pass
 

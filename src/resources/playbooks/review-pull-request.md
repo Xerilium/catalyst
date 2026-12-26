@@ -6,12 +6,12 @@ Reviews a PR for quality, functional correctness, and alignment with project goa
 
 - **pr-number** (optional) — GitHub PR number to review. If omitted, resolved via Phase 0.
 - **execution-mode** (optional) — `autonomous` or `interactive`. Unset: project config, else `interactive`.
-- **answers** (optional) — answers to an earlier escalation, as a `json catalyst-answers` block
+- **answers** (optional) — answers to an earlier escalation, as a `json reactor-answers` block
 - **ai-platform** (optional) — AI platform name for comment prefixes. Defaults to "AI".
 
 ## Execution mode
 
-Under `autonomous`, Execute @node_modules/@xerilium/catalyst/playbooks/actions/pr-autonomous.md and follow it for the whole run. Post only clear-cut findings, and escalate each judgment finding through the escalation block instead of posting it. Everything below that consults the user (AUQ, "stop and ask") takes the safe default instead.
+Under `autonomous`, Execute @node_modules/@xerilium/catalyst/playbooks/actions/pr-autonomous.md and follow it for the whole run. When the `CATALYST_DRIVER` env var is set, Execute @node_modules/@xerilium/catalyst/playbooks/actions/pr-driver.md and follow it for the whole run. Post only clear-cut findings, and escalate each judgment finding through the escalation block instead of posting it. Everything below that consults the user (AUQ, "stop and ask") takes the safe default instead.
 
 ## Process
 

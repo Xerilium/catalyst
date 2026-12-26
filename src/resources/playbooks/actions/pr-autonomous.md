@@ -1,13 +1,13 @@
 # Run Pull Request Commands Unattended
 
-Rules for `/catalyst:pr-sweep`, `/catalyst:pr-update`, and `/catalyst:pr-review` when `execution-mode` is `autonomous`. An external driver sends only the command and `autonomous`; no wrapper prompt is needed.
+Rules for `/catalyst:pr-sweep`, `/catalyst:pr-update`, `/catalyst:pr-review`, and `/catalyst:pr-loop` when `execution-mode` is `autonomous`. An external driver sends only the command and `autonomous`; no wrapper prompt is needed.
 
 ‼️ Write for **Plain Language**: like a human explaining it to a teammate
 
 ## Inputs
 
 - `execution-mode`: `autonomous` or `interactive`. `interactive` keeps the command's own consultation. Skip this action unless the mode is `autonomous`.
-- `answers` (optional): fenced block `json catalyst-answers` with answers to an earlier escalation (see Answers)
+- `answers` (optional): fenced block `json reactor-answers` with answers to an earlier escalation (see Answers)
 
 ## Instructions
 
@@ -44,67 +44,46 @@ When any question is open, the escalation block is the last thing in the report:
 
 The block is one line, then a fenced block, with nothing between them:
 
-- Line: `CATALYST-ESCALATION: {summary}`, where `{summary}` is one line naming the question count
-- Fence: info string `json catalyst-escalation`, holding one JSON object
+- Line: `REACTOR-QUESTION: {summary}`, where `{summary}` is one line naming the question count
+- Fence: info string `json reactor-question`, holding one JSON object
 
 Field rules:
 
-- `version`: `1`
 - `questions`: one entry per open question; at least 1
 - `id`: `{pr-number}-{n}`, unique in the block
-- `pr`: PR number; `url`: PR URL
-- `summary`: one line; `context`: one line
-- `options`: at least 2; each has `id` (lowercase letter), `label`, `effect` (what happens if chosen), and `recommended` (true on exactly one)
+- `pr`: PR number
+- `question`: one line; `context`: one line
+- `options`: at least 2; each has `label` and `action` (what happens if chosen); the first option is the recommended one
+- `allowText`: true when the owner may answer in free text
 
 Example:
 
 ````text
-CATALYST-ESCALATION: 2 questions need the owner
-```json catalyst-escalation
+REACTOR-QUESTION: 2 questions need the owner
+```json reactor-question
 {
-  "version": 1,
   "questions": [
     {
       "id": "448-1",
       "pr": 448,
-      "url": "https://github.com/org/repo/pull/448",
-      "summary": "Reviewer wants the public flag renamed. Rename it?",
+      "question": "Reviewer wants the public flag renamed. Rename it?",
       "context": "The flag ships in the CLI; renaming breaks scripts that pass it.",
       "options": [
-        {
-          "id": "a",
-          "label": "Keep the name",
-          "effect": "Reply with the reasoning; no code change",
-          "recommended": true
-        },
-        {
-          "id": "b",
-          "label": "Rename it",
-          "effect": "Rename and keep the old name as an alias",
-          "recommended": false
-        }
-      ]
+        { "label": "Keep the name", "action": "Reply with the reasoning; no code change" },
+        { "label": "Rename it", "action": "Rename and keep the old name as an alias" }
+      ],
+      "allowText": true
     },
     {
       "id": "451-1",
       "pr": 451,
-      "url": "https://github.com/org/repo/pull/451",
-      "summary": "Review keeps widening scope. Split the PR?",
+      "question": "Review keeps widening scope. Split the PR?",
       "context": "Three review rounds added unrelated changes to a half-done set.",
       "options": [
-        {
-          "id": "a",
-          "label": "Split it",
-          "effect": "Move the new work to a follow-up PR",
-          "recommended": true
-        },
-        {
-          "id": "b",
-          "label": "Absorb it",
-          "effect": "Keep growing this PR",
-          "recommended": false
-        }
-      ]
+        { "label": "Split it", "action": "Move the new work to a follow-up PR" },
+        { "label": "Absorb it", "action": "Keep growing this PR" }
+      ],
+      "allowText": false
     }
   ]
 }
@@ -113,7 +92,7 @@ CATALYST-ESCALATION: 2 questions need the owner
 
 ### 6. Answers
 
-When `answers` is given, apply each answer to its PR and treat that question as resolved. The answer is `{"version": 1, "answers": [{"pr": 448, "id": "448-1", "option": "a"}]}` in a fenced block with info string `json catalyst-answers`; each entry has `pr`, `id`, and either `option` (an option id) or `text`.
+When `answers` is given, apply each answer to its PR and treat that question as resolved. The answer is `{"answers": [{"pr": 448, "id": "448-1", "option": 0}]}` in a fenced block with info string `json reactor-answers`; each entry has `pr`, `id`, and either `option` (zero-based index into the options) or `text`.
 
 A stale answer (its PR or question no longer applies): ignore it and name it in the report.
 

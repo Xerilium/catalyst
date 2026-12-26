@@ -14,5 +14,5 @@ Execute @node_modules/@xerilium/catalyst/playbooks/sweep-pull-requests.md
 Map inputs:
 
 - Arguments → `pr-numbers`, `scope`, and `execution-mode` (`autonomous` runs unattended)
-- A `json catalyst-answers` block → `answers`
+- A `json reactor-answers` block → `answers`
 - `ai-platform` → "$$AI_PLATFORM$$"

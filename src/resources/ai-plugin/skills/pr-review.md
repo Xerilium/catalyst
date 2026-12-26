@@ -15,5 +15,5 @@ Map inputs:
 
 - First argument → `pr-number`
 - `autonomous` or `interactive` → `execution-mode`
-- A `json catalyst-answers` block → `answers`
+- A `json reactor-answers` block → `answers`
 - `ai-platform` → "$$AI_PLATFORM$$"

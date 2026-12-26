@@ -13,8 +13,9 @@ describe("Pull Request Workflow: unattended autonomous mode", () => {
     "sweep-pull-requests.md",
     "update-pull-request.md",
     "review-pull-request.md",
+    "loop-pull-request.md",
   ];
-  const SKILLS = ["pr-sweep.md", "pr-update.md", "pr-review.md"];
+  const SKILLS = ["pr-sweep.md", "pr-update.md", "pr-review.md", "pr-loop.md"];
 
   const actionHas = (re: RegExp) => async () => {
     expect(await read(ACTION)).toMatch(re);
@@ -24,7 +25,7 @@ describe("Pull Request Workflow: unattended autonomous mode", () => {
   async function exampleBlock(): Promise<{ line: string; json: any }> {
     const text = await read(ACTION);
     const m = text.match(
-      /^(CATALYST-ESCALATION: [^\n]+)\n```json catalyst-escalation\n([\s\S]+?)\n```\s*$/m,
+      /^(REACTOR-QUESTION: [^\n]+)\n```json reactor-question\n([\s\S]+?)\n```\s*$/m,
     );
     expect(m).not.toBeNull();
     return { line: m![1], json: JSON.parse(m![2]) };
@@ -136,10 +137,10 @@ describe("Pull Request Workflow: unattended autonomous mode", () => {
     /** @req FR:pull-request-workflow/autonomous.report */
     /** @req FR:pull-request-workflow/autonomous.report.line */
     /** @req FR:pull-request-workflow/autonomous.report.fence */
-    it("example is one summary line plus a fenced json catalyst-escalation block", async () => {
+    it("example is one summary line plus a fenced json reactor-question block", async () => {
       const { line, json } = await exampleBlock();
-      expect(line).toMatch(/^CATALYST-ESCALATION: .+/);
-      expect(json.version).toBe(1);
+      expect(line).toMatch(/^REACTOR-QUESTION: .+/);
+      expect(Object.keys(json)).toEqual(["questions"]);
     });
 
     /** @req FR:pull-request-workflow/autonomous.schema */
@@ -153,21 +154,16 @@ describe("Pull Request Workflow: unattended autonomous mode", () => {
         expect(ids.has(q.id)).toBe(false);
         ids.add(q.id);
         expect(Number.isInteger(q.pr)).toBe(true);
-        expect(q.url).toMatch(/^https:\/\//);
-        for (const k of ["summary", "context"]) {
+        for (const k of ["question", "context"]) {
           expect(typeof q[k]).toBe("string");
           expect(q[k]).not.toMatch(/\n/);
         }
+        expect(typeof q.allowText).toBe("boolean");
         expect(q.options.length).toBeGreaterThanOrEqual(2);
-        let recommended = 0;
         for (const o of q.options) {
-          expect(o.id).toMatch(/^[a-z]$/);
           expect(typeof o.label).toBe("string");
-          expect(typeof o.effect).toBe("string");
-          expect(typeof o.recommended).toBe("boolean");
-          if (o.recommended) recommended++;
+          expect(typeof o.action).toBe("string");
         }
-        expect(recommended).toBe(1);
       }
     });
 
@@ -187,7 +183,7 @@ describe("Pull Request Workflow: unattended autonomous mode", () => {
     /** @req FR:pull-request-workflow/autonomous.answers */
     it(
       "applies each answer and treats the question as resolved",
-      actionHas(/json catalyst-answers[\s\S]*apply[^\n]*resolved/i),
+      actionHas(/json reactor-answers[\s\S]*apply[^\n]*resolved/i),
     );
 
     /** @req FR:pull-request-workflow/autonomous.answers.stale */
@@ -195,6 +191,91 @@ describe("Pull Request Workflow: unattended autonomous mode", () => {
     it(
       "ignores a stale answer and names it in the report",
       actionHas(/stale answer[^\n]*ignore[^\n]*name it in the report/i),
+    );
+  });
+
+  describe("loop", () => {
+    /** @req FR:pull-request-workflow/loop.consult.attended */
+    /** @req FR:pull-request-workflow/loop.consult.escalate */
+    it("loop escalates instead of the end-of-loop AUQ under autonomous", async () => {
+      expect(await read("playbooks/loop-pull-request.md")).toMatch(
+        /Under `autonomous`[^\n]*escalate each flagged item through the escalation block instead of the end-of-loop AUQ/,
+      );
+    });
+  });
+
+  describe("driver", () => {
+    const driverHas = (re: RegExp) => async () => {
+      expect(await read("playbooks/actions/pr-driver.md")).toMatch(re);
+    };
+
+    /** @req FR:pull-request-workflow/driver.input */
+    it.each(PLAYBOOKS)(
+      "%s runs the driver action when CATALYST_DRIVER is set",
+      async (file) => {
+        expect(await read("playbooks", file)).toMatch(
+          /CATALYST_DRIVER` env var is set, Execute @node_modules\/@xerilium\/catalyst\/playbooks\/actions\/pr-driver\.md/,
+        );
+      },
+    );
+
+    /** @req FR:pull-request-workflow/driver.input */
+    it(
+      "reads the driver name and trailer from the environment",
+      driverHas(
+        /printenv CATALYST_DRIVER[\s\S]*printenv CATALYST_DRIVER_TRAILER/,
+      ),
+    );
+
+    /** @req FR:pull-request-workflow/driver.generic */
+    it("is generic: never branches on a driver name", async () => {
+      const text = await read("playbooks/actions/pr-driver.md");
+      expect(text).toMatch(/Never branch on a specific driver name/);
+      expect(text).not.toMatch(/reactor/i);
+    });
+
+    /** @req FR:pull-request-workflow/driver.wip */
+    it("skips the sweep WIP step", driverHas(/Skip the sweep's Phase 2/));
+
+    /** @req FR:pull-request-workflow/driver.merge */
+    /** @req FR:pull-request-workflow/driver.merge.no-flag */
+    it(
+      "skips reconcile and merge without --skip-merge",
+      driverHas(
+        /Skip the reconcile and merge step[^\n]*npx catalyst pr[\s\S]*Never use `--skip-merge`/,
+      ),
+    );
+
+    /** @req FR:pull-request-workflow/driver.trailer */
+    it(
+      "adds the driver trailer to every commit",
+      driverHas(
+        /CATALYST_DRIVER_TRAILER`, when set, to the `extra-trailers` of every/,
+      ),
+    );
+
+    /** @req FR:pull-request-workflow/driver.headings */
+    it(
+      "writes the three headings",
+      driverHas(/`Decisions`, `Open threads`, and `Suggested tasks`/),
+    );
+
+    /** @req FR:pull-request-workflow/driver.followup */
+    /** @req FR:pull-request-workflow/driver.blocked-by */
+    it(
+      "writes FOLLOWUP and BLOCKED-BY lines",
+      driverHas(
+        /\{DRIVER\}-FOLLOWUP: \{task\}[\s\S]*\{DRIVER\}-BLOCKED-BY: \{pr-number or url\}/,
+      ),
+    );
+
+    /** @req FR:pull-request-workflow/driver.order */
+    /** @req FR:pull-request-workflow/driver.output */
+    it(
+      "keeps the escalation block last",
+      driverHas(
+        /before any escalation block[\s\S]*escalation block stays the last thing/,
+      ),
     );
   });
 });

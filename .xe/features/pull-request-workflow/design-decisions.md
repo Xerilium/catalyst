@@ -90,16 +90,16 @@
 
 - **Count it as failed**: A runner hiccup would hold every PR it touched until someone re-ran it.
 
-## Autonomous means unattended, with one Catalyst-owned escalation block
+## Autonomous means unattended, with one Reactor-shaped escalation block
 
-**Decision**: Under `autonomous`, pr-sweep, pr-update, and pr-review never ask. They take the safe default, report a denied command once, wait on pending checks, and end the report with one `CATALYST-ESCALATION: {summary}` line plus a fenced `json catalyst-escalation` block. A sweep with no mode set stays attended: it asks its escalations through AUQ when someone can answer.
+**Decision**: Under `autonomous`, pr-sweep, pr-update, pr-review, and pr-loop never ask. They take the safe default, report a denied command once, wait on pending checks, and end the report with one `REACTOR-QUESTION: {summary}` line plus a fenced `json reactor-question` block (`questions[]` of `question`, `context`, `options[{label, action}]`, `allowText`, plus `id` and `pr` so answers can name them). A sweep with no mode set stays attended: it asks its escalations through AUQ when someone can answer. A `CATALYST_DRIVER` env var of any value switches on driver rules (no WIP step, no `npx catalyst pr`, driver trailer, fixed headings, `{DRIVER}-FOLLOWUP` and `{DRIVER}-BLOCKED-BY` lines).
 
 **Date**: 2026-12-25
 
-**Why**: An external driver can start the command with only `autonomous` and parse the report, with no wrapper prompt. One block with `questions[]` carries any number of questions, and `answers` in a `json catalyst-answers` block resolves them in the next run. Keeping the unset sweep attended leaves people running `/catalyst:pr-sweep` by hand with their end-of-run questions.
+**Why**: An outside driver starts the command with only `autonomous` and parses the report with no wrapper prompt. Keeping the driver's existing block shape means no parser change; `id` and `pr` are additive and let `json reactor-answers` resolve a question in the next run. Keeping the unset sweep attended leaves people running it by hand with their end-of-run questions. Driver rules key off an env var, not a name, so any driver can use them.
 
 **Rejected**:
 
-- **Keep the driver's `REACTOR-QUESTION` name**: Ties the format to one consumer.
+- **A Catalyst-named block (`CATALYST-ESCALATION`)**: Forces every driver parser to change for no gain.
 - **Make the sweep default unattended**: Hides questions from people running it by hand.
-- **One block per question**: A driver would parse several blocks and could not tell the last from a lost one.
+- **Skip the merge with `--skip-merge`**: The flag hides the real fix; the driver mode skips the step itself.
