@@ -53,12 +53,39 @@ export function changesPr(tool: string, input: Record<string, unknown>): boolean
 export const refusedText = (why: string): string => `Refused: ${why.replace(/^A (chat|run) MUST NOT /, "A chat never ").replace(/ MUST /, " must ")}`;
 
 /**
+ * Removes the body of each heredoc, since it is text for a program and not a command. A heredoc fed to a shell keeps its body.
+ * @req FR:reactor/chat/guard.ordinary
+ */
+export function dropHeredocs(command: string): string {
+  return command.replace(/^([^\n]*<<-?\s*(['"]?)(\w+)\2[^\n]*)\n[\s\S]*?\n[ \t]*\3[ \t]*(?=\n|$)/gm, (all, head: string) => (/\b(?:ba|z|da|k)?sh\b|\beval\b|\bsource\b/.test(head) ? all : head));
+}
+
+/**
+ * The text of a command with the inside of each quoted string blanked, so a `>` in a query, a filter, or a pattern is not read as a redirect.
+ * @req FR:reactor/chat/guard.ordinary
+ */
+export function unquoted(s: string): string {
+  let out = '';
+  let q = '';
+  let keep = false;
+  for (let i = 0; i < s.length; i += 1) {
+    const ch = s[i]!;
+    if (q) { if (ch === '\\' && q === '"') { out += keep ? ch + (s[i + 1] ?? '') : '  '; i += 1; continue; } if (ch === q) { q = ''; out += ch; } else out += keep ? ch : ' '; continue; }
+    if (ch === '\\') { out += '  '; i += 1; continue; }
+    if (ch === '"' || ch === "'") { q = ch; keep = />\s*$/.test(out); }
+    out += ch;
+  }
+  return out;
+}
+
+/**
  * The subcommands of a shell command: it splits on `&&`, `||`, `;`, `|`, `&`, and new lines outside quotes, and pulls the text of `$( )` and backticks out as subcommands too.
  * A long quoted argument, such as a `--jq` filter, stays inside its subcommand.
  * @req NFR:reactor/chat/no-prompt
  */
 export function subcommands(command: string): string[] {
   const out: string[] = [];
+  command = dropHeredocs(command);
   const walk = (s: string) => {
     let cur = '';
     let q: '"' | "'" | '' = '';
@@ -143,7 +170,7 @@ export function decide(tool: string, input: Record<string, unknown>, o: { cwd?: 
     // Catalyst enforces its own gates, so every `catalyst` command runs; the raw git and gh steps stay under the owner rules.
     const subs = subcommands(input.command);
     const mine = (s: string) => /^(?:npx\s+(?:-y\s+)?|pnpm\s+(?:exec\s+)?|pnpx\s+)?(?:@xerilium\/)?catalyst(?:\s|$)/.test(s);
-    for (const sub of subs.some(mine) ? subs.filter((s) => !mine(s)) : [input.command, ...subs]) {
+    for (const sub of subs.some(mine) ? subs.filter((s) => !mine(s)) : [dropHeredocs(input.command), ...subs]) {
       const why = hardRule('Bash', { command: sub }, scripts);
       if (why) return why;
       if (/(^|\s)sudo\b/.test(sub)) return 'A chat MUST NOT run a command as root.';
@@ -156,7 +183,7 @@ export function decide(tool: string, input: Record<string, unknown>, o: { cwd?: 
           if (/^(~|\/|\.\.)/.test(p) && (p === '/' || !o.cwd || checkPath(p.replace(/^~/, process.env.HOME ?? '~'), o.cwd))) return 'A chat MUST NOT delete outside its working folder.';
         }
       }
-      if (o.cwd) for (const m of sub.matchAll(/(?:^|[^\w>&])\d?>>?\s*(?!&)(['"]?)([^\s'"|;&]+)\1/g)) {
+      if (o.cwd) for (const m of unquoted(sub).matchAll(/(?:^|[^\w>&])\d?>>?\s*(?!&)(['"]?)([^\s'"|;&]+)\1/g)) {
         const target = m[2]!;
         if (target === '/dev/null' || target.startsWith('/dev/')) continue;
         const why = checkPath(target.replace(/^~/, process.env.HOME ?? '~'), o.cwd);
