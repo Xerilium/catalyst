@@ -63,6 +63,9 @@ export function wipLabelOf(env: NodeJS.ProcessEnv, appDir: string): string {
   try { return loadPolicy(policyFile(env, appDir), { readFile: (p) => readFileSync(p, 'utf8') }).labels.wip; } catch { return loadPolicy(undefined, { readFile: () => '{}' }).labels.wip; }
 }
 
+/** The runs of Reactor, set by the driver: the PRs it holds now and the runs on record. @req FR:reactor/queue/groups.wip.mine */
+export const runWork: { current?: () => { busy: Set<string>; runs: Map<string, { startedAt: string; endedAt?: string }[]> } } = {};
+
 /**
  * The reader: GitHub through the PR library, on the owner's own sign-in, and what it keeps of its last read: the list can be rebuilt from the saved actions, or with one PR read again, with no full read.
  * @req FR:reactor/actions/refresh.one
@@ -84,7 +87,7 @@ export function createReader(appDir: string, env: NodeJS.ProcessEnv = process.en
   /** The PRs in view of the manual refresh, when it names them. */
   let forceView: string[] | undefined;
   const answers = diskEtags(join(dirname(cacheFile(env)), 'answers'));
-  const io = { pinned: () => pinStore(env).list().map((p) => p.key), adopted: () => adoptedStore(env).adopted(), handedOff: () => adoptedStore(env).handedOff(), extraReports: () => new Map([...verdictStore(env).reports(), ...decisionStore(env).reports(), ...(liveHandle.current?.reports() ?? [])]), stats, etags: answers, autopilot, labels: new LabelCache(), poll, fetch: githubMeter(env).wrap((url: string, init: Parameters<typeof fetch>[1]) => fetch(url, init)) as never, env, now: () => new Date(), readFile: (p: string) => readFileSync(p, 'utf8') };
+  const io = { work: () => runWork.current?.() ?? {}, pinned: () => pinStore(env).list().map((p) => p.key), adopted: () => adoptedStore(env).adopted(), handedOff: () => adoptedStore(env).handedOff(), extraReports: () => new Map([...verdictStore(env).reports(), ...decisionStore(env).reports(), ...(liveHandle.current?.reports() ?? [])]), stats, etags: answers, autopilot, labels: new LabelCache(), poll, fetch: githubMeter(env).wrap((url: string, init: Parameters<typeof fetch>[1]) => fetch(url, init)) as never, env, now: () => new Date(), readFile: (p: string) => readFileSync(p, 'utf8') };
   let state: ReadState | undefined;
   /** Counts the full reads that began, so a one-PR read that a full read overtook is not put in place. */
   let gen = 0;
@@ -149,7 +152,7 @@ export function createReader(appDir: string, env: NodeJS.ProcessEnv = process.en
     /** The list of the last read with the saved actions now, or undefined when nothing was read yet. */
     relist(): QueueList | undefined {
       if (!state) return undefined;
-      return decorate(buildQueue(state.facts, { ...state.ctx, now: io.now() }, saved?.()));
+      return decorate(buildQueue(state.facts, { ...state.ctx, ...(runWork.current?.() ?? {}), now: io.now() }, saved?.()));
     },
     /**
      * Marks a repo as having the Autopilot label in the last read, so the next relist offers Autopilot there.

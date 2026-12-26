@@ -15,6 +15,10 @@ export interface RuleCtx {
   /** Lowercase `owner/repo#n` of PRs the owner handed off, with the login each went to. The mark holds even when `catalyst pr` resets the assignee. @req FR:reactor/queue/groups.assignee.mark */
   handedOff?: ReadonlyMap<string, string>;
   now: Date;
+  /** Lowercase `owner/repo#n` of PRs a run of Reactor holds now: running, queued, or claimed by the sweep. @req FR:reactor/queue/groups.wip.mine */
+  busy?: ReadonlySet<string>;
+  /** The runs of Reactor by lowercase `owner/repo#n`, with when each began and ended. @req FR:reactor/queue/groups.wip.mine */
+  runs?: ReadonlyMap<string, { startedAt: string; endedAt?: string }[]>;
   /** Lowercase PR urls an active agent works on. */
   agentPrs: Set<string>;
   /** Reports by lowercase PR url. */

@@ -73,3 +73,28 @@ describe('the merge state of GitHub', () => {
     expect(r.group).toBe('waiting-gate');
   });
 });
+
+// @req FR:reactor/queue/groups.wip.mine
+describe('the WIP label of the owner and the runs of Reactor', () => {
+  const key = 'acme/app#900';
+  const wipPr = (o: Record<string, unknown> = {}) => pr({ number: 900, author: 'owner', labels: ['Status: ✋ WIP'] as never, wipAt: '2026-11-12T11:55:00Z', ...o } as never);
+  const rowOf = (c: Parameters<typeof ctx>[0]) => buildQueue([wipPr()], ctx(c)).rows[0]!;
+  it('puts the PR in Queued for AI while a run holds it, whatever the label says', () => {
+    expect(rowOf({ busy: new Set([key]) }).group).toBe('pending');
+  });
+  it('puts the PR in My WIP when no run holds it', () => {
+    expect(rowOf({}).group).toBe('my-wip');
+  });
+  it('keeps a label the run left on out of My WIP for ten minutes after the run ends', () => {
+    const runs = new Map([[key, [{ startedAt: '2026-11-12T11:50:00Z', endedAt: '2026-11-12T11:56:00Z' }]]]);
+    expect(rowOf({ runs }).group).not.toBe('my-wip');
+  });
+  it('counts the label as the owner label once the grace is over', () => {
+    const runs = new Map([[key, [{ startedAt: '2026-11-12T11:20:00Z', endedAt: '2026-11-12T11:30:00Z' }]]]);
+    expect(rowOf({ runs }).group).toBe('my-wip');
+  });
+  it('counts a label added before the run began as the owner label', () => {
+    const runs = new Map([[key, [{ startedAt: '2026-11-12T11:57:00Z', endedAt: '2026-11-12T11:58:00Z' }]]]);
+    expect(rowOf({ runs }).group).toBe('my-wip');
+  });
+});

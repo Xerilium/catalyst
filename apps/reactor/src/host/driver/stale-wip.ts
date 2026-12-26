@@ -3,11 +3,12 @@
  * no run of Reactor holds it, and no agent session is on it. It reads the last board and makes one write for each PR.
  * @req FR:reactor/sweep-driver/stale.wip
  */
+import { LEAK_GRACE_MS } from '@xerilium/catalyst-queue/board';
 import type { QueueList } from '@xerilium/catalyst-queue/schema';
 
 export const STALE_WIP_MS = 24 * 3_600_000;
 /** The time after a run ends in which a label still counts as the run's marker. */
-export const LEAK_GRACE_MS = 2 * 60_000;
+export { LEAK_GRACE_MS };
 /** The wait before the same PR is tried again. @req FR:reactor/sweep-driver/stale.wip.once */
 const RETRY_MS = 3_600_000;
 
@@ -35,7 +36,7 @@ export function createStaleWip(d: StaleWipDeps): { sweep(): Promise<string[]> } 
         const x = r.detail;
         const key = `${r.repo}#${r.number}`;
         // A label added while a run of Reactor held the PR is the run's marker, never the owner's: when the run is over, it goes. An owner label stays. @req FR:reactor/sweep-driver/wip.leak
-        if (r.group === 'my-wip' && x?.wip && x.wipAt && !d.running(key) && d.runs && d.runs(key).some((u) => Date.parse(x.wipAt!) >= Date.parse(u.startedAt) - 1000 && Date.parse(x.wipAt!) <= (u.endedAt ? Date.parse(u.endedAt) : Infinity) + LEAK_GRACE_MS)) {
+        if (r.group !== 'waiting-wip' && !x?.author && x?.wip && x.wipAt && !d.running(key) && d.runs && d.runs(key).some((u) => Date.parse(x.wipAt!) >= Date.parse(u.startedAt) - 1000 && Date.parse(x.wipAt!) <= (u.endedAt ? Date.parse(u.endedAt) : Infinity) + LEAK_GRACE_MS)) {
           const label = d.wipLabel();
           const what = `Removed the ${label} label: a run of Reactor added it and left it on`;
           try { await d.drop(key, label); out.push(key); d.record({ key, kind: 'action', action: 'wip', what, outcome: 'done' }); }

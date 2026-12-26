@@ -184,6 +184,19 @@ const forcedGroup = (g: string | undefined): GroupId | undefined => {
 /** Needs live test splits in two: a server runs or starts, or the PR waits. @req FR:reactor/queue/groups.live.active */
 const liveOf = (r: PrReport | undefined): GroupId => (r?.serverState === 'running' || r?.serverState === 'starting' ? 'live-active' : 'live');
 
+/** The time after a run ends in which the WIP label it added still counts as the run's marker. */
+export const LEAK_GRACE_MS = 10 * 60_000;
+
+/** True when the WIP label was added while a run of Reactor held the PR, and that run ended less than the grace ago (or runs). */
+export function leftByRun(pr: QueueFacts, ctx: Pick<RuleCtx, 'runs' | 'now'>): boolean {
+  const at = Date.parse(pr.wipAt ?? '');
+  if (!Number.isFinite(at)) return false;
+  return (ctx.runs?.get(`${pr.repo}#${pr.number}`.toLowerCase()) ?? []).some((u) => {
+    const end = u.endedAt ? Date.parse(u.endedAt) : Infinity;
+    return at >= Date.parse(u.startedAt) - 1000 && at <= end + LEAK_GRACE_MS && ctx.now.getTime() <= end + LEAK_GRACE_MS;
+  });
+}
+
 export function boardGroupOf(pr: QueueFacts, ctx: RuleCtx, s: SavedFor): GroupId {
   const p = ctx.policy;
   const user = ctx.user;
@@ -236,7 +249,12 @@ export function boardGroupOf(pr: QueueFacts, ctx: RuleCtx, s: SavedFor): GroupId
   // @req FR:reactor/queue/groups.others.mine
   // @req FR:reactor/queue/groups.autopilot.off
   // The owner's PR with the WIP label the owner added is work in progress, Autopilot label or not; an open agent session alone is not. @req FR:reactor/queue/groups.wip.mine
-  if (wip) return 'my-wip';
+  // Agents run under the sign-in of the owner, so only the run record tells a label of the owner from one of a run. @req FR:reactor/queue/groups.wip.mine
+  if (wip) {
+    const k = `${pr.repo}#${pr.number}`.toLowerCase();
+    if (ctx.busy?.has(k)) return 'pending';
+    if (!leftByRun(pr, ctx)) return 'my-wip';
+  }
   // The owner's draft is always Needs Autopilot > Draft, label or not. @req FR:reactor/queue/groups.autopilot.draft.mine
   if (pr.draft) return 'autopilot-draft';
   // A repo without the Autopilot label has no sweep to wait for: the owner decides and merges. @req FR:reactor/queue/groups.autopilot.off

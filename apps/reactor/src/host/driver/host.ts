@@ -21,7 +21,7 @@ import type { RuntimeChange } from '@xerilium/catalyst-queue/poll';
 import { createThreadResolver } from './resolve-threads';
 import { cleanOrphanScans } from './disk';
 import { diskHooks, diskMeter } from './worktree';
-import { auditFile, auditTo, autopilotLabelOf, policyFile, wipLabelOf } from '../queue';
+import { auditFile, auditTo, autopilotLabelOf, policyFile, runWork, wipLabelOf } from '../queue';
 import type { Store } from '../store';
 import { quotaOf } from './quota';
 import { ackStore } from '../acks';
@@ -310,6 +310,14 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     drop: (k, l) => actions.dropLabel(k, l),
     record: (e) => driver.record(e),
   });
+  // The board reads which PRs a run holds and when runs began and ended, so it can tell a WIP label of the owner from one of a run. @req FR:reactor/queue/groups.wip.mine
+  runWork.current = () => {
+    const low = (k: string) => k.toLowerCase();
+    const busy = new Set<string>([...registry.active().filter((r) => r.kind !== 'server' && r.kind !== 'update-status').map((r) => low(r.key)), ...dispatcher.list().filter((r) => r.status === 'queued' || r.status === 'claimed').map((r) => low(r.key))]);
+    const runs = new Map<string, { startedAt: string; endedAt?: string }[]>();
+    for (const r of registry.list()) { if (r.kind === 'server' || r.kind === 'update-status') continue; const k = low(r.key); runs.set(k, [...(runs.get(k) ?? []), { startedAt: r.startedAt, ...(r.endedAt ? { endedAt: r.endedAt } : {}) }]); }
+    return { busy, runs };
+  };
   const keepBoard = () => { store.get().then((l) => { board = l; tidy(); if (!mock && tidyOn) void staleWip.sweep().catch(() => undefined); if (!mock) { learnRepos(l); void live.tick().catch(() => undefined); } scheduler.observe?.(); statusPlan.observe?.(); if (!mock) void scheduler.fill().then(() => driver.poke(), () => driver.poke()); else driver.poke(); }, () => undefined); };
   // The state of one PR that left the board, read only to confirm it merged or closed. @req FR:reactor/sweep-driver/clean.merged
   const prState = async (key: string): Promise<PrState | undefined> => {
