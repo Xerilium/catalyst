@@ -69,6 +69,14 @@ describe('consistency of the UI source', () => {
     expect(read('monitor.css')).toMatch(/\.rx-monh \{[^}]*justify-content: flex-end/);
     expect(read('MonitoringView.tsx')).toMatch(/className="rx-tbb" icon=\{<MoreHorizontal16Regular \/>\} aria-label=\{S\.monGlobal\}/);
   });
+  /** @req FR:reactor/focus/view.header */
+  it('the command bar hides when a page with a back arrow has no search and the bar has no command left', () => {
+    expect(read('topbar.tsx')).toMatch(/hidden=\{p\.noSearch && !\(p\.refresh && !p\.back\) && !\(p\.focus && !p\.back\)/);
+  });
+  it('the Focus commands never show on a page with a back arrow, such as Settings or Monitoring', () => {
+    const bad = read('topbar.tsx').split('\n').filter((l) => /p\.focusBar( &&|\?)/.test(l) && !/!p\.back/.test(l));
+    expect(bad.map((l) => l.trim().slice(0, 80))).toEqual([]);
+  });
   it('the warning and critical colors come from the status tokens', () => {
     for (const f of files(/\.css$/)) {
       for (const line of read(f).split('\n')) {

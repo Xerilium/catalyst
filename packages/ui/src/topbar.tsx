@@ -141,7 +141,7 @@ export function TopBar(p: Props) {
               </MenuPopover>
             </Menu>
           )}
-          {p.focusBar && (
+          {!p.back && p.focusBar && (
             <span className="rx-hfo">
               <Button appearance="subtle" className="rx-hb rx-hi" data-testid="focus-help" icon={<Keyboard24Regular />} aria-label={S.focusHelp} title={S.focusHelp} aria-keyshortcuts="?" onClick={p.focusBar.keys} />
             </span>
@@ -149,7 +149,7 @@ export function TopBar(p: Props) {
           {p.pane && !p.back && !p.pane.on && <Button appearance="subtle" className="rx-hb rx-hi" icon={<PanelRight24Regular />} aria-label={S.togglePane} aria-pressed={p.pane.on} title={S.togglePane} onClick={p.pane.toggle} />}
         </div>
       </div>
-      <div className="rx-hs rx-cmdbar" hidden={p.noSearch && !p.refresh && !p.focus ? true : undefined} role="toolbar" aria-label={S.commandBar}>
+      <div className="rx-hs rx-cmdbar" hidden={p.noSearch && !(p.refresh && !p.back) && !(p.focus && !p.back) && !(p.filters && !p.back) ? true : undefined} role="toolbar" aria-label={S.commandBar}>
         {p.focus?.on && !p.back && <Button appearance="subtle" className="rx-cb rx-cbleave" data-testid="focus-leave" icon={<Dismiss16Regular />} aria-label={S.focusLeave} onClick={p.focus.onLeave}>{S.focusLeave}</Button>}
         {p.focus && !p.focus.on && !p.back && (
           <span className="rx-split2 rx-fsplit" role="group" aria-label={S.focusSplit} data-testid="focus-split">
@@ -164,7 +164,7 @@ export function TopBar(p: Props) {
             )}
           </span>
         )}
-        {p.focusBar && <span className="rx-hrf rx-fcmds">{p.focusBar.commands}</span>}
+        {!p.back && p.focusBar && <span className="rx-hrf rx-fcmds">{p.focusBar.commands}</span>}
         {p.filters && !p.back && <Button appearance="subtle" className="rx-cb rx-cbf" icon={<Filter24Regular />} iconPosition="before" aria-label={S.filters} title={S.filters} onClick={p.filters}>{S.filters}<ChevronDown16Regular aria-hidden /></Button>}
         <span className="rx-hrf" ref={hr} onKeyDown={(e) => { if (e.key === 'Escape' && fly) { e.stopPropagation(); setFly(false); } }}>
             {p.refresh && !p.back && !p.focusBar && (
