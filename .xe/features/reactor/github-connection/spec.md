@@ -68,6 +68,7 @@ Project Maintainer needs every open PR in scope read to the end so that no PR is
   - **FR:read.page.pace** (P1): Reader MUST space search requests at least 2 seconds apart
     - GitHub allows 30 search requests a minute
 - **FR:read.window** (P1): Reader MUST read each list of a PR to its end
+  - **FR:read.window.parallel** (P2): Reader MUST read the long lists of the PRs of one full read together, four PRs at a time
   - Lists: reviews, comments, review threads, and changed files
   - **FR:read.window.search** (P1): Reader MUST fail with a message when one search matches more PRs than GitHub returns
 - **FR:read.ci** (P2): Reader MUST fetch CI results apart from the PR search
@@ -117,6 +118,7 @@ Project Maintainer needs Reactor to see every update in every repo it reads so t
     - The max interval passed since its last GraphQL read
 - **FR:poll.discover** (P2): Reader MUST search for repos with open PRs once each discovery interval and on each manual refresh
   - **FR:poll.discover.graphql** (P1): Reader MUST run the discovery by GraphQL search, 100 PRs a page, and never by REST search, whose limit of 30 requests a minute one discovery of this size used up
+  - **FR:poll.discover.after** (P1): Reader MUST run a discovery that is due after the read it came with ends, and not before it, when it knows repos already, so a board read never waits for it; a first read and a manual refresh MUST wait for it
 - **FR:poll.due** (P1): Reader MUST read only the repos whose next check is due
   - **FR:poll.due.ci** (P1): Reader MUST check a repo with running CI at the expected finish of its earliest running check
     - Expected finish: start of the check plus its learned duration in that repo; 10 minutes when none is learned

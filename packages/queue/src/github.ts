@@ -541,7 +541,10 @@ export class GitHub {
     for (let i = 0; i < ids.length; i += 20) batches.push(ids.slice(i, i + 20));
     for (const r of await Promise.all(batches.map((b) => this.call('https://api.github.com/graphql', { query: HYDRATE, variables: { ids: b } }) as Promise<Node>))) {
       if (!r.data?.nodes || r.errors?.length) throw new Error(`GitHub read failed: ${String(r.errors?.[0]?.message ?? 'no data').slice(0, 120)}`);
-      for (const n of (r.data?.nodes ?? []) as Node[]) if (n?.url) { await this.complete(n); out.set(String(n.url).toLowerCase(), factsOf(n)); }
+      // The long lists of several PRs are read together, four at a time, and not one PR after another. @req FR:reactor/github-connection/read.window.parallel
+      const found = ((r.data?.nodes ?? []) as Node[]).filter((n) => n?.url);
+      await pool(found, 4, (n) => this.complete(n));
+      for (const n of found) out.set(String(n.url).toLowerCase(), factsOf(n));
     }
     return out;
   }
@@ -761,6 +764,7 @@ const keepLimit = <T>(empty: T) => (e: unknown): T => { if (e instanceof RateLim
  * @req FR:reactor/github-connection/read.labels
  * @req FR:reactor/github-connection/read.labels.cache
  * @req FR:reactor/github-connection/read.labels.unknown
+ * @req FR:reactor/github-connection/read.labels.limit
  */
 export class LabelCache {
   private readonly known = new Map<string, { at: number; flags: FlagKind[] }>();

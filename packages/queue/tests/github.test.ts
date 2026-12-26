@@ -597,6 +597,23 @@ describe('long lists', () => {
     expect(facts.threads!.filter((x) => !x.resolved)).toHaveLength(44);
     expect(bodies.some((q) => q.includes('after: "t1"'))).toBe(true);
   });
+  // @req FR:reactor/github-connection/read.window.parallel
+  it('reads the long lists of several PRs together, four at a time, and keeps each PR\'s own list', async () => {
+    let open = 0; let most = 0;
+    const f: Fetch = async (_u, init) => {
+      const q = JSON.parse(init.body!).query as string;
+      if (!q.includes('node(id:')) return { ok: true, status: 200, json: async () => ({ data: { nodes: Array.from({ length: 10 }, (_, i) => node(i + 1, { id: `N${i + 1}`, files: { pageInfo: info(true, `f${i + 1}`), nodes: [{ path: `a${i + 1}`, additions: 1, deletions: 0 }] } })) } }) };
+      open++; most = Math.max(most, open);
+      await new Promise((r) => setTimeout(r, 5));
+      open--;
+      const n = /after: "f(\d+)"/.exec(q)![1]!;
+      return { ok: true, status: 200, json: async () => ({ data: { node: { files: { pageInfo: info(false, 'x'), nodes: [{ path: `b${n}`, additions: 1, deletions: 0 }] } } } }) };
+    };
+    const out = await new GitHub('t', f).hydrate(Array.from({ length: 10 }, (_, i) => `N${i + 1}`));
+    expect(most).toBeGreaterThan(1);
+    expect(most).toBeLessThanOrEqual(4);
+    expect(out.get('https://github.com/o/r/pull/3')!.files!.map((x) => x.path)).toEqual(['a3', 'b3']);
+  });
   // @req FR:reactor/github-connection/read.window.search
   it('says so when a GraphQL search runs past the most it reads', async () => {
     const page = Array.from({ length: 10 }, (_, i) => node(i + 1, { id: 'N' }));

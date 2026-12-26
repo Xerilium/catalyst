@@ -122,6 +122,8 @@ const both = (a: DriverRoutes, b: DriverRoutes): DriverRoutes => ({ handle: asyn
 
 /** How often a host that waits for the lock tries again. */
 const LOCK_RETRY_MS = 30_000;
+/** How often the host tidies the output files of runs. */
+const RUNS_TIDY_MS = 3_600_000;
 /** How often the host checks again what runs need. @req FR:reactor/sweep-driver/switch.state.check */
 const CHECK_MS = 60_000;
 /** How often a cloud run that waits for a result is read again. */
@@ -140,6 +142,8 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
   const mock = env.REACTOR_MOCK_RUNNER === '1';
   const clock = realClock;
   const governor = createGovernor({ limits: () => parseLimits(values()) });
+  // The output files are tidied at start and each hour after it, so a host that runs for days keeps none past its age or size. @req FR:reactor/sweep-driver/run.survive.tidy
+  const tidyRuns = () => prepareRuns(reactorPath('runs'), new Set(registry.active().map((r) => r.id)));
   const registry = createRegistry({ file: mock ? reactorPath('mock', 'runs.json') : runsFile(env) });
   const write = (e: string, f: Record<string, unknown>) => log.write(e, f);
   // A scan of Reactor's folders ends with the host, and an earlier instance's orphaned scan stops now. @req FR:reactor/sweep-driver/monitor.storage.scan
@@ -191,7 +195,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
       env,
       log: write,
       // The output of a run goes to a file, so the run keeps working when Reactor quits. @req FR:reactor/sweep-driver/run.survive
-      runs: prepareRuns(reactorPath('runs'), new Set(registry.active().map((r) => r.id))),
+      runs: tidyRuns(),
       procStart: (pid) => processStart(pid),
       // The model and the effort follow the saved settings at each start. @req FR:reactor/sweep-driver/settings.card.model
       // The third resolve session of a PR runs at the highest effort. @req FR:reactor/sweep-driver/prep.resolve.limit
@@ -239,6 +243,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
   let checking: (() => void) | undefined;
   let reading: (() => void) | undefined;
   let retry: (() => void) | undefined;
+  let tidyRunsTimer: (() => void) | undefined;
   let running = false;
   const begin = (): boolean => {
     if (!lock.take()) { holder = lock.holder() ?? 0; return false; }
@@ -618,6 +623,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
         const seen = new Map<string, (typeof recent)[number]>(recent.map((x) => [`${x.repo}#${x.number}`, x]));
         void cloud.scanStray([...seen.values()].map((x) => ({ key: `${x.repo}#${x.number}`, since: x.startedAt }))).then((hits) => driver.strays(hits.map((k) => ({ key: k, ...(seen.get(k)?.url ? { url: seen.get(k)!.url! } : {}) }))), () => undefined);
       }, CLOUD_READ_MS);
+      if (!mock) tidyRunsTimer = clock.every(() => { tidyRuns(); }, RUNS_TIDY_MS);
       auto = clock.every(() => { if (!mock && driver.autoOn() && scheduler.due()) void scheduler.tick().then((added) => { if (added.length) driver.poke(); }); }, AUTO_CHECK_MS);
       if (begin()) return;
       log.write('driver.locked', { pid: holder });
@@ -630,6 +636,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
       checking?.(); checking = undefined;
       reading?.(); reading = undefined;
       auto?.(); auto = undefined;
+      tidyRunsTimer?.(); tidyRunsTimer = undefined;
       tidyOn = false;
       if (running) { running = false; await driver.stop(); }
       lock.release();

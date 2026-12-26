@@ -38,6 +38,7 @@ import { createDispatcher, dispatchFile } from '../src/host/dispatch';
 import { importPolicy, migrateLegacy } from '../src/host/userdir';
 import { createLog } from '../src/host/log';
 import { createHostDriver } from '../src/host/driver/host';
+import { guardProcess } from '../src/host/process-guard';
 import { TYPING_SCRIPT, isOwnerInput, quitAsk, quitGuard } from './quit';
 import { isActive } from '../src/host/driver/types';
 import { fixPath } from '../src/host/path';
@@ -150,6 +151,8 @@ async function open() {
   migrateLegacy({ log: (e, fields) => moved.push([e, fields]) });
   importPolicy({ appDir: __dirname, log: (e, fields) => moved.push([e, fields]) });
   const log = createLog();
+  // A stray error never ends the host. @req FR:reactor/sweep-driver/failure.survive
+  guardProcess(process, (e, f) => log.write(e, f));
   for (const [e, fields] of moved) log.write(e, fields);
   // A Dock or Finder start has a bare PATH; take the login shell one before any tool runs. @req FR:reactor/app/host.path
   await fixPath({ log: (e, fields) => log.write(e, fields) });

@@ -3,7 +3,7 @@
  * @req FR:reactor/sweep-driver/run.survive
  */
 import { execFileSync, spawn as nodeSpawn } from 'node:child_process';
-import { mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { closeSync, mkdirSync, openSync, readdirSync, readSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { agentError, killTree, readFrom, refusedError, streamParser, type RunHandle, type RunResult } from './runner';
 import type { Run } from './types';
@@ -103,8 +103,23 @@ export function adoptRun(run: Run, { startOf = (p) => processStart(p), read = re
 
 /** The most days an output file of a run that is not active stays. */
 const KEEP_DAYS = 3;
+/** The most bytes an output file of a run that is not active keeps, and the tail it keeps past that. The result is read already. */
+export const KEEP_BYTES = 8 * 1024 * 1024;
+const TAIL_BYTES = 1024 * 1024;
+
+/** Cuts a file to its last bytes. */
+function keepTail(file: string, bytes: number): void {
+  const fd = openSync(file, 'r');
+  try {
+    const size = statSync(file).size;
+    const buf = Buffer.alloc(Math.min(bytes, size));
+    readSync(fd, buf, 0, buf.length, size - buf.length);
+    closeSync(fd);
+    writeFileSync(file, buf);
+  } catch (e) { try { closeSync(fd); } catch { /* closed */ } throw e; }
+}
 /**
- * Makes the folder of the output files, and removes the files of runs that are not active and are older than a few days.
+ * Makes the folder of the output files, removes the files of runs that are not active and are older than a few days, and cuts a file of a run that is not active past 8 MB to its last 1 MB.
  * @req FR:reactor/sweep-driver/run.survive
  */
 export function prepareRuns(dir: string, active: Set<string>, now = Date.now()): string {
@@ -113,7 +128,11 @@ export function prepareRuns(dir: string, active: Set<string>, now = Date.now()):
     for (const f of readdirSync(dir)) {
       const id = f.replace(/\.jsonl$/, '');
       if (active.has(id)) continue;
-      try { if (now - statSync(join(dir, f)).mtimeMs > KEEP_DAYS * 86_400_000) rmSync(join(dir, f), { force: true }); } catch { /* gone already */ }
+      try {
+        const st = statSync(join(dir, f));
+        if (now - st.mtimeMs > KEEP_DAYS * 86_400_000) rmSync(join(dir, f), { force: true });
+        else if (st.size > KEEP_BYTES) keepTail(join(dir, f), TAIL_BYTES);
+      } catch { /* gone already */ }
     }
   } catch { /* a folder that cannot be made leaves runs that end with this process */ }
   return dir;

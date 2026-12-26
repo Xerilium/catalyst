@@ -47,6 +47,13 @@ Each pass: what was fixed, what was skipped, and items that need a product decis
 - Checked, no change: page read (https only, no redirect, per-view filter, 12 a minute, 20 000 chars); hook and `gh api` allowlist; `/api/tori/help` (bounded, only a note); logs rotate at 2 MB over 5 files; run output files go after 3 days at start.
 - Open: run output files are cleared at start only, and one file has no size cap. The audit shows 2 dev-tool advisories (glob, minimatch) in the root install; neither ships in Reactor. Idle CPU with 400 PRs needs a quiet machine.
 
+## Host pass 6 (live reads, failures, coverage)
+
+- Measured (log, old build, 57 reads since 02:07): p50 0.9 s, p95 19.6 s, max 45.6 s. Slow reads had 12 to 32 requests: the 10-minute repo discovery (up to 10 serial searches) and long lists read one PR after another. Idle CPU 0.2 to 1.0 %, memory 343 MB main and 228 MB renderer, no orphan claude process.
+- Fixed: a due discovery runs after the read it came with when repos are known, and the long lists of a full read are read four PRs at a time. The first read and a manual refresh still wait. Re-measure after the next restart; the old build lacks the timing fields.
+- Fixed: output files of ended runs are tidied each hour, and cut past 8 MB to their last 1 MB. A stray error in a timer or promise is logged and the host keeps going.
+- Coverage ledger (FR with no @req on code or test): host and queue 804 in all: sweep-driver 119, decisions 85, setup 45, chat 69, queue 15, followups 13, queue-feed 10 (the perf.* family is not built), tori 8, actions 4, github-connection 3 (read.marker not built). The renderer features hold the rest. Many are parent FRs whose children carry the tests; each needs a read, so none were bulk-annotated.
+
 ## Pass 3 (light mode, 600/1200)
 
 - Fixed: Settings and Monitoring no longer show the Focus commands, scope menu, or keyboard help while Focus is on, and the empty command bar band under their title is gone.

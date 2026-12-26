@@ -99,6 +99,10 @@ export class Poller {
   /** Filled by the `GitHub` that gets it. */
   readonly budget: RateBudget = {};
   discoveredAt = Number.NEGATIVE_INFINITY;
+  /** The discovery that runs after a read, if one does. @req FR:reactor/github-connection/poll.discover.after */
+  discovering: Promise<void> | undefined;
+  /** The repos known. */
+  known(): number { return this.repos.size; }
   private readonly repos = new Map<string, RepoState>();
   private readonly prs = new Map<string, PrEntry>();
   private readonly durations = new Map<string, number[]>();
@@ -456,14 +460,19 @@ export async function readFactsPolled(gh: GitHub, poll: Poller, r: PolledRead): 
   const scoped = force && r.view && r.view.length ? { repos: new Set(r.view.map((k) => lc(k.slice(0, k.indexOf('#'))))), urls: new Set(r.view.map((k) => `https://github.com/${lc(k.slice(0, k.indexOf('#')))}/pull/${k.slice(k.indexOf('#') + 1)}`)) } : undefined;
   gh.observe ??= (repo, name, ms) => poll.learn(repo, name, ms);
   // A held quota waits for its reset before it searches too.
-  if ((force && !scoped) || (!poll.heldUntil(now) && now - poll.discoveredAt >= poll.opts.discoverMs && !(force && scoped))) {
+  const discover = async (quiet: boolean): Promise<void> => {
     const plan = searchPlan(r.user, r.owners, r.scope);
     const found = new Map<string, string>();
     // One search at a time, by GraphQL: the REST search allows 30 requests a minute, and one discovery used all of them. @req FR:reactor/github-connection/poll.discover.graphql
-    for (const [i, { q, who }] of plan.entries()) { onStep({ step: 'list', owner: who, n: i + 1, of: plan.length }); for (const name of await gh.searchRepoNames(q)) found.set(lc(name), name); }
+    for (const [i, { q, who }] of plan.entries()) { if (!quiet) onStep({ step: 'list', owner: who, n: i + 1, of: plan.length }); for (const name of await gh.searchRepoNames(q)) found.set(lc(name), name); }
     poll.setRepos([...found.values()].filter((x) => !repoExcluded(x, exclude)), now);
     poll.discoveredAt = now;
-  }
+  };
+  const wantDiscover = (force && !scoped) || (!poll.heldUntil(now) && now - poll.discoveredAt >= poll.opts.discoverMs && !(force && scoped));
+  // A discovery that is due while the repos are known runs after the read, so it never stretches the read. A first read, and a manual refresh, wait for it. @req FR:reactor/github-connection/poll.discover.after
+  const after = wantDiscover && !force && poll.known() > 0;
+  if (poll.discovering && (force || !after)) await poll.discovering;
+  if (wantDiscover && !after) await discover(false);
   const due = poll.due(now, force).filter((k) => !repoExcluded(k, exclude) && (!scoped || scoped.repos.has(lc(k))));
   const graph: string[] = [];
   // Many repos due at once are read with one search for all of them, with no check of each. @req FR:reactor/github-connection/poll.mass
@@ -518,5 +527,9 @@ export async function readFactsPolled(gh: GitHub, poll: Poller, r: PolledRead): 
   });
   for (const k of due) poll.schedule(k, now, changed.has(k));
   poll.lastReadAt = poll.now();
+  if (after && !poll.discovering) {
+    // A failure of the later discovery leaves it due, so the next read tries again; a rate limit shows in the next read.
+    poll.discovering = discover(true).catch(() => undefined).finally(() => { poll.discovering = undefined; });
+  }
   return poll.facts(exclude);
 }

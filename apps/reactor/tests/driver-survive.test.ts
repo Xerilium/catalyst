@@ -1,10 +1,10 @@
 import { EventEmitter } from 'node:events';
-import { mkdtempSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createDispatcher } from '../src/host/dispatch';
-import { adoptRun, prepareRuns, sameProcess } from '../src/host/driver/adopt';
+import { adoptRun, KEEP_BYTES, prepareRuns, sameProcess } from '../src/host/driver/adopt';
 import { createDriver, type Clock } from '../src/host/driver/driver';
 import type { Outcome, SweepExecutor, Work } from '../src/host/driver/executor';
 import { createGovernor, parseLimits } from '../src/host/driver/governor';
@@ -156,6 +156,24 @@ describe('a run that outlives the host', () => {
     const h2 = await r2.launch({ prompt: 'p', cwd: '/w', allow: [], deny: [], env: {}, work: { id: 'q1', key: 'o/r#5', kind: 'sweep', repoClass: 'catalyst', at: '' }, outFile: '/runs/run2.jsonl' });
     child2.emit('close', 0);
     await expect(h2.done).resolves.toMatchObject({ ok: true, report: 'Done.', sessionId: 'sess-1234567' });
+  });
+  /** @req FR:reactor/sweep-driver/run.survive.tidy */
+  it('removes old output files, cuts a big file of an ended run to its tail, and leaves an active run alone', () => {
+    const dir = join(mkdtempSync(join(tmpdir(), 'reactor-runs-')), 'runs');
+    mkdirSync(dir, { recursive: true });
+    const day = 86_400_000;
+    const now = Date.now();
+    const put = (id: string, size: number, ageDays: number, tail = 'END') => { const f = join(dir, `${id}.jsonl`); writeFileSync(f, Buffer.concat([Buffer.alloc(size - tail.length, 97), Buffer.from(tail)])); utimesSync(f, new Date(now - ageDays * day), new Date(now - ageDays * day)); return f; };
+    const old = put('old', 100, 4);
+    const big = put('big', KEEP_BYTES + 10, 0);
+    const live = put('live', KEEP_BYTES + 10, 0);
+    const small = put('small', 1000, 1);
+    prepareRuns(dir, new Set(['live']), now);
+    expect(existsSync(old)).toBe(false);
+    expect(statSync(big).size).toBe(1024 * 1024);
+    expect(readFileSync(big, 'utf8').endsWith('END')).toBe(true);
+    expect(statSync(live).size).toBe(KEEP_BYTES + 10);
+    expect(statSync(small).size).toBe(1000);
   });
   /** @req FR:reactor/sweep-driver/run.survive */
   it('makes the folder of the output files', () => {

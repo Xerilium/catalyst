@@ -246,14 +246,37 @@ describe('readFactsPolled', () => {
 
   // @req FR:reactor/github-connection/poll.discover
   it('searches for repos once a discovery interval, and on a manual refresh', async () => {
-    const { gh, c, read } = setup({ 'o/a': prs(1) });
+    const { gh, c, poll, read } = setup({ 'o/a': prs(1) });
     await read();
     c.advance(5 * MIN); await read();
     expect(count(gh.log, 'search')).toBe(3);
     c.advance(6 * MIN); await read();
+    await poll.discovering;
     expect(count(gh.log, 'search')).toBe(6);
     await read(true);
     expect(count(gh.log, 'search')).toBe(9);
+  });
+
+  // @req FR:reactor/github-connection/poll.discover.after
+  it('answers a read before a due discovery ends, and waits for it on the first read and on a manual refresh', async () => {
+    const { gh, c, poll, read } = setup({ 'o/a': prs(1) });
+    await read();
+    expect(poll.discovering).toBeUndefined();
+    expect(count(gh.log, 'search')).toBe(3);
+    c.advance(11 * MIN);
+    const before = count(gh.log, 'search');
+    await read();
+    // The read answered with most searches of the discovery still to run.
+    expect(poll.discovering).toBeDefined();
+    expect(count(gh.log, 'search')).toBeLessThan(before + 3);
+    await poll.discovering;
+    expect(count(gh.log, 'search')).toBe(before + 3);
+    expect(poll.discovering).toBeUndefined();
+    c.advance(11 * MIN); await read();
+    const pending = poll.discovering;
+    await read(true);
+    expect(poll.discovering).toBeUndefined();
+    await pending;
   });
 
   // @req FR:reactor/github-connection/poll.manual
