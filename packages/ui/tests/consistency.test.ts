@@ -266,4 +266,11 @@ describe("one question card", () => {
     expect(css).toMatch(/\.rx-act\.fui-Button:active[^{]*\{[^}]*background/);
     expect(css).toMatch(/\.rx-menu \.fui-MenuItem:active/);
   });
+  // @req FR:reactor/sweep-driver/quit.toast
+  it("names a PR by the alias of Reactor in the quit toast, with no raw owner", () => {
+    const src = readFileSync(join(__dirname, "../src/QueuePage.tsx"), "utf8");
+    const fn = src.slice(src.indexOf("export function drainText"), src.indexOf("function QuitPin"));
+    expect(fn).toMatch(/repoName\(/);
+    expect(fn).not.toMatch(/replace\(\/\^\[\^\/\]/);
+  });
 });

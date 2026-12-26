@@ -563,6 +563,16 @@ describe('the quit toast', () => {
     expect(one.bar).toHaveTextContent('Quitting after app #1 finishes');
   });
   /** @req FR:reactor/sweep-driver/quit.toast */
+  it('drains: names a session with the alias of Reactor for its repo, as the chat and notices do', async () => {
+    const d = drive(view({ draining: { left: 1, on: [{ key: 'acme/app#36', kind: 'review' }] } } as never));
+    const r = rig([mk(1, 'review')], {}, { names: { 'acme/app': 'FH API' } }, d.host as never);
+    render(<QueuePage host={r.h} now={() => NOW} />);
+    await ready();
+    const bar = await screen.findByTestId('quit-toast');
+    expect(bar).toHaveTextContent('Quitting after FH API #36 finishes');
+    expect(bar).not.toHaveTextContent('acme');
+  });
+  /** @req FR:reactor/sweep-driver/quit.toast */
   it('drains: Quit now ends the wait and quits at once', async () => {
     const user = userEvent.setup();
     const { bar, quitDriver } = await run({ draining: { left: 2 } });

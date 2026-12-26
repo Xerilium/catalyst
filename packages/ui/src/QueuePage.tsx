@@ -132,7 +132,7 @@ function ErrorNote({ message, onRetry, onSettings }: { message: string; onRetry:
 /** What the quit waits for: the sessions by name, three at most and then +n, or the count when the host names none. */
 export function drainText(left: number, on?: { key: string }[]): string {
   if (!on?.length) return left === 1 ? S.drainOne : t('drainMany', { left });
-  const name = (k: string) => k.replace(/^[^/]*\//, '').replace('#', ' #');
+  const name = (k: string) => { const [repo = '', n] = k.split('#'); return `${repoName(repo)}${n ? ` #${n}` : ''}`; };
   const shown = on.slice(0, 3).map((x) => name(x.key)).join(', ');
   const more = Math.max(left, on.length) - Math.min(on.length, 3);
   return t(on.length === 1 && left === 1 ? 'drainNamedOne' : 'drainNamed', { names: more > 0 ? `${shown} +${more}` : shown });
