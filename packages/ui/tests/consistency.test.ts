@@ -257,7 +257,7 @@ describe("one question card", () => {
     // Focus draws a decision through DecisionSet, which draws the shared card. No second interview exists.
     expect(readFileSync(join(SRC, "focus/FocusView.tsx"), "utf8")).toContain("DecisionSet");
     expect(files(/\.tsx?$/).filter((f) => /DecisionInterview/.test(read(f)))).toEqual([]);
-    // The board panel of a row (decisionPanel.tsx) still draws its own options; no other question surface may.
-    for (const f of ["ChatPanel.tsx", "focus/FocusView.tsx", "focus/DecisionCard.tsx", "askCard.tsx", "decisionSet.tsx"]) expect(readFileSync(join(SRC, f), "utf8"), f).not.toMatch(/type=.(radio|checkbox).|<(RadioGroup|Radio|Checkbox)\b/);
+    // No question surface draws its own options: chat, Focus, and the board row all use the shared card.
+    for (const f of ["ChatPanel.tsx", "focus/FocusView.tsx", "focus/DecisionCard.tsx", "askCard.tsx", "decisionSet.tsx", "decisionPanel.tsx"]) expect(readFileSync(join(SRC, f), "utf8"), f).not.toMatch(/type=.(radio|checkbox).|<(RadioGroup|Radio|Checkbox)\b/);
   });
 });

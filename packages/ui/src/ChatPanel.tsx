@@ -351,7 +351,11 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
   const sent = useRef<{ text: string; at: number } | undefined>(undefined);
   /** An ignored send is dropped with no note or banner. @req FR:reactor/chat/composer.dupe */
   const ignore = () => undefined;
-  const send = async (interruptRun = false) => {
+  const send = async (now = false) => {
+    // Send now interrupts only the step that runs when the host can; a hard stop of the whole run is the fallback. @req FR:reactor/chat/queue.now
+    const stepOnly = now && !!host.sendNow && !!turn;
+    const interruptRun = now && !stepOnly;
+    const place = view?.queued.length ?? 0;
     if (!view || (!text.trim() && !files.length)) return;
     const local = localCommand(text, allCmds);
     if (local) { runLocal(local); return; }
@@ -365,6 +369,7 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
     try {
       const attachments = await Promise.all(held.filter((f) => IMAGE.test(f.type)).map(readFile));
       await host.send(view.chatId, { text: body, ...(attachments.length ? { attachments } : {}), ...(interruptRun ? { interruptRun: true } : {}) });
+      if (stepOnly) await host.sendNow!(view.chatId, place, body).catch(() => undefined);
     } catch (e) { sent.current = undefined; setText((x) => x || body); setFiles((x) => (x.length ? x : held)); setFail({ text: e instanceof Error ? e.message : S.chatFail, ...(e instanceof ChatFail && e.next ? { next: e.next } : {}) }); }
   };
   const next = (n: ChatNext) => {

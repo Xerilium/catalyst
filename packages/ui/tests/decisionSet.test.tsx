@@ -86,4 +86,45 @@ describe("a question set in the shared card", () => {
     setup(set);
     expect(screen.getByText(/Why: It leaves one migration/)).toBeInTheDocument();
   });
+  // @req FR:reactor/decisions/use.keys
+  describe('keys of the shared card', () => {
+    it('goes on with Enter once the question is answered, goes back with Back or Backspace, and sends with Enter on the last', async () => {
+      const { user, post } = setup(one);
+      await user.click(screen.getByText('Question One?'));
+      await user.keyboard('{Enter}');
+      expect(screen.getByText('Question 2 of 2')).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Back' }));
+      expect(screen.getByText('Question 1 of 2')).toBeInTheDocument();
+      await user.keyboard('{Enter}');
+      await user.keyboard('1');
+      await user.keyboard('{Backspace}');
+      expect(screen.getByText('Question 1 of 2')).toBeInTheDocument();
+      await user.keyboard('{Enter}');
+      await user.keyboard('2');
+      await user.keyboard('{Enter}');
+      await vi.waitFor(() => expect(post).toHaveBeenCalledWith('/api/decisions/s1/answer', expect.anything()));
+    });
+    it('moves between the checkboxes of a many-answer question with Up and Down', async () => {
+      const many: QuestionSet = { version: 1, id: 's5', summary: 's', state: 'open', questions: [{ ...q('a', 'One'), multiSelect: true }] };
+      const { user } = setup(many);
+      const [first, second] = screen.getAllByRole('checkbox');
+      first!.focus();
+      await user.keyboard('{ArrowDown}');
+      expect(document.activeElement).toBe(second);
+      await user.keyboard('{ArrowUp}');
+      expect(document.activeElement).toBe(first);
+    });
+    it('opens the text box with o and the note with n, and sends with Ctrl+Enter', async () => {
+      const { user, post } = setup(single);
+      await user.click(screen.getByText('Question Three?'));
+      await user.keyboard('o');
+      expect(screen.getByRole('textbox', { name: /Something else/ })).toBeInTheDocument();
+      await user.click(screen.getByText('Question Three?'));
+      await user.keyboard('2');
+      await user.keyboard('n');
+      expect(screen.getByRole('textbox', { name: 'Note (optional)' })).toBeInTheDocument();
+      await user.keyboard('{Control>}{Enter}{/Control}');
+      await vi.waitFor(() => expect(post).not.toHaveBeenCalledWith('/api/decisions/s2/answer', { answers: [] }));
+    });
+  });
 });

@@ -27,7 +27,7 @@ describe('decision panel', () => {
     expect(screen.getByText('Which side wins for the whole branch?')).toBeInTheDocument();
     expect(screen.getByText('Recommended')).toBeInTheDocument();
     expect(screen.getByText(/Drops the older file/)).toBeInTheDocument();
-    expect(screen.getAllByRole('radio')).toHaveLength(3);
+    expect(screen.getAllByRole('radio')).toHaveLength(4);
     for (const r of screen.getAllByRole('radio')) expect(r).not.toBeChecked();
     expect(screen.getByRole('radiogroup')).toBeInTheDocument();
     // @req FR:reactor/decisions/panel.content.markdown
@@ -49,6 +49,7 @@ describe('decision panel', () => {
     await user.click(submit);
     expect(post).not.toHaveBeenCalledWith('/api/decisions/q1/answer', expect.anything());
     await user.click(screen.getByRole('radio', { name: /Collapse/ }));
+    await user.click(screen.getByRole('button', { name: 'Add a note' }));
     await user.type(screen.getByLabelText('Note (optional)'), 'thanks');
     await user.click(screen.getByRole('button', { name: 'Submit answer' }));
     expect(post).toHaveBeenCalledWith('/api/decisions/q1/answer', { answers: [{ question: 'a', options: ['Collapse'], note: 'thanks' }] });
@@ -56,7 +57,8 @@ describe('decision panel', () => {
   // @req FR:reactor/decisions/panel.options.other
   it('counts a written Other answer', async () => {
     const { user, post } = setup();
-    await user.type(screen.getByLabelText('Other'), 'my way');
+    await user.click(screen.getByRole('radio', { name: 'Other' }));
+    await user.type(screen.getByRole('textbox', { name: /^Other/ }), 'my way');
     await user.click(screen.getByRole('button', { name: 'Submit answer' }));
     expect(post).toHaveBeenCalledWith('/api/decisions/q1/answer', { answers: [{ question: 'a', options: [], other: 'my way' }] });
   });
@@ -101,20 +103,22 @@ describe('decision panel', () => {
     await user.click(screen.getByRole('button', { name: 'Submit answer' }));
     expect(await screen.findByText(/gh down/)).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: /Collapse/ })).toBeChecked();
-    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    // The Submit button stays on, so the owner tries again from it.
+    expect(screen.getByRole('button', { name: 'Submit answer' })).toBeEnabled();
   });
   // @req FR:reactor/decisions/panel.progress
   // @req FR:reactor/decisions/panel.review
   it('steps through several questions and shows the count', async () => {
     const s = set(); s.questions.push({ id: 'b', header: 'Tests', question: 'Run the tests?', options: [{ label: 'Yes' }, { label: 'No' }], allowOther: false });
     const { user } = setup(s);
-    expect(screen.getByRole('list', { name: '0 of 2 answered' })).toBeInTheDocument();
+    expect(screen.getByText('Question 1 of 2')).toBeInTheDocument();
     await user.click(screen.getByRole('radio', { name: /Collapse/ }));
-    expect(screen.getByRole('list', { name: '1 of 2 answered' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /Tests/ }));
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    expect(screen.getByText('Question 2 of 2')).toBeInTheDocument();
     await user.click(screen.getByRole('radio', { name: 'Yes' }));
-    await user.click(screen.getByRole('button', { name: 'Review answers' }));
-    expect(within(screen.getByRole('list', { name: 'Review answers' })).getByText('Collapse', { exact: false })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Submit answer' })).toBeEnabled();
+    // The answered question folds into a summary with its answer.
+    expect(within(screen.getByRole('list', { name: 'Answered questions' })).getByText('Collapse', { exact: false })).toBeInTheDocument();
   });
   // @req FR:reactor/decisions/panel.answered
   it('shows an answered set read-only with its comment link', () => {
@@ -148,7 +152,7 @@ describe('shared answer state and keys', () => {
     const s = set({ draft: [{ question: 'a', options: ['Keep both'], other: 'with a flag', note: 'ask later' }] });
     render(<DecisionsProvider post={vi.fn(async () => ({}))}><DecisionPanel set={s} open={open} prKey="o/r#1" /></DecisionsProvider>);
     expect(screen.getByRole('radio', { name: /Keep both/ })).toBeChecked();
-    expect(screen.getByLabelText('Other')).toHaveValue('with a flag');
+    expect(screen.getByRole('textbox', { name: /^Other/ })).toHaveValue('with a flag');
     expect(screen.getByLabelText(/Note/)).toHaveValue('ask later');
   });
   // @req FR:reactor/decisions/panel.where.sync
@@ -166,6 +170,7 @@ describe('shared answer state and keys', () => {
     const tree = (on: boolean) => <DecisionsProvider post={vi.fn(async () => ({}))}>{on ? <DecisionPanel set={set()} open={open} prKey="o/r#1" /> : <p>chat</p>}</DecisionsProvider>;
     const { rerender } = render(tree(true));
     await user.click(screen.getByRole('radio', { name: /By hand/ }));
+    await user.click(screen.getByRole('button', { name: 'Add a note' }));
     await user.type(screen.getByLabelText(/Note/), 'later');
     rerender(tree(false));
     expect(screen.queryByRole('radio')).toBeNull();
@@ -177,13 +182,11 @@ describe('shared answer state and keys', () => {
   it('moves between the questions of a set with [ and ]', async () => {
     const user = userEvent.setup();
     render(<DecisionsProvider post={vi.fn(async () => ({}))}><DecisionPanel set={two()} open={open} prKey="o/r#1" /></DecisionsProvider>);
-    const step = (i: number) => screen.getAllByRole('button', { name: /Side|Tests/ }).filter((b) => b.closest('ol'))[i]!;
-    await user.click(step(0));
-    expect(step(0).getAttribute('aria-current')).toBe('step');
+    await user.click(screen.getByRole('radio', { name: /Collapse/ }));
     await user.keyboard(']');
-    expect(step(1).getAttribute('aria-current')).toBe('step');
+    expect(screen.getByText('Question 2 of 2')).toBeInTheDocument();
     await user.keyboard('[[');
-    expect(step(0).getAttribute('aria-current')).toBe('step');
+    expect(screen.getByText('Question 1 of 2')).toBeInTheDocument();
   });
   // @req FR:reactor/decisions/use.keys.submit
   it('submits on Ctrl+Enter only when every question is answered', async () => {

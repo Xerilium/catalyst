@@ -1,43 +1,59 @@
 /**
- * A question set of a PR, as the shared question card: the context, the options with what each does, the recommended option
- * preselected, a draft that is kept, and the answer posted through the decisions of the host. Chat questions and `REACTOR-QUESTION` sets both draw here.
+ * A question set of a PR, as the shared question card: the context, the links, the options with what each does, a note, a draft that is kept,
+ * and the answer posted through the decisions of the host. Focus and the board row both draw here, and the answers live in the decisions of
+ * the host, so two cards of one set agree. Chat questions and `REACTOR-QUESTION` sets both draw here.
  * @req FR:reactor/decisions/interview
  * @req FR:reactor/decisions/interview.steps
  * @req FR:reactor/decisions/interview.submit
  * @req FR:reactor/decisions/legacy.confidence
+ * @req FR:reactor/decisions/panel.options
+ * @req FR:reactor/decisions/panel.where.sync
  * @req FR:reactor/chat/ask.card
  */
-import type { ReactNode } from 'react';
+import type { KeyboardEvent, ReactNode } from 'react';
 import type { Answer, QuestionSet } from '@xerilium/catalyst-queue/question';
-import { Button } from './genesis';
+import { Button, Link } from './genesis';
 import { Context, useDecisions } from './decisionPanel';
+import { linkOpen } from './links';
 import { QuestionCard, type CardAnswer } from './questionCard';
 import { S, t } from './strings';
 import type { Open } from './rows';
 
-const toAnswers = (set: QuestionSet, parts: CardAnswer[]): Answer[] => set.questions.map((q, i) => ({
-  question: q.id, options: parts[i]?.options ?? [], ...(parts[i]?.other.trim() ? { other: parts[i]!.other.trim() } : {}), ...(parts[i]?.note.trim() ? { note: parts[i]!.note.trim() } : {}),
-}));
+/** The answers for the host; a draft keeps the text as typed, a send trims it. */
+const toAnswers = (set: QuestionSet, parts: CardAnswer[], trim = false): Answer[] => set.questions.map((q, i) => {
+  const fix = (x: string | undefined) => (trim ? (x ?? '').trim() : x ?? '');
+  const [other, note] = [fix(parts[i]?.other), fix(parts[i]?.note)] as [string, string];
+  return { question: q.id, options: parts[i]?.options ?? [], ...(other.trim() ? { other } : {}), ...(note.trim() ? { note } : {}) };
+});
+const host = (url: string) => { try { return new URL(url).host; } catch { return url; } };
 
-export function DecisionSet({ set, prKey, open, onDone, extra, onRestate }: {
+export function DecisionSet({ set, prKey, open, onDone, extra, onRestate, preselect = true, sendText, otherLabel, notice, onEscape, onKey, stale = set.state === 'stale' }: {
   set: QuestionSet;
   prKey: string;
   open: Open;
   /** Runs after the answer is sent, with the answer as text. */
-  onDone: (answer: string) => void;
-  /** More buttons of the host, after the card. */
+  onDone?: (answer: string) => void;
+  /** More buttons of the host, in the row of the card. */
   extra?: ReactNode;
   /** Asks the AI to restate a question the reader was not sure of. */
   onRestate?: () => void;
+  /** The recommended option is chosen at first, unless the reader was not sure. @req FR:reactor/decisions/interview.steps */
+  preselect?: boolean;
+  /** The text of the Send button. */
+  sendText?: string;
+  otherLabel?: string;
+  notice?: ReactNode;
+  onEscape?: () => void;
+  onKey?: (e: KeyboardEvent) => boolean;
+  stale?: boolean;
 }) {
   const api = useDecisions();
   const st = api?.status(set.id);
-  const saved = api?.answers(set) ?? [];
-  // The recommended option is preselected, unless the reader was not sure. @req FR:reactor/decisions/legacy.confidence
-  const initial = set.questions.map((q) => {
+  const saved = api?.answers(set);
+  const value: CardAnswer[] | undefined = saved && set.questions.map((q) => {
     const a = saved.find((x) => x.question === q.id);
-    if (a?.options.length || a?.other?.trim()) return { options: a.options, other: a.other ?? '', note: a.note ?? '' };
-    const rec = q.unsure ? [] : q.options.filter((o) => o.recommended).map((o) => o.label);
+    if (a?.options.length || a?.other?.trim() || a?.note?.trim()) return { options: a.options, other: a.other ?? '', note: a.note ?? '' };
+    const rec = preselect && !q.unsure ? q.options.filter((o) => o.recommended).map((o) => o.label) : [];
     return { options: q.multiSelect ? rec : rec.slice(0, 1), other: '', note: '' };
   });
   return (
@@ -52,7 +68,12 @@ export function DecisionSet({ set, prKey, open, onDone, extra, onRestate }: {
         questions={set.questions.map((q) => ({
           question: q.question,
           ...(q.header ? { header: q.header } : {}),
-          ...(q.context ? { context: <Context text={q.context} open={open} /> } : {}),
+          context: q.context || q.links?.length ? (
+            <>
+              {q.context && <Context text={q.context} open={open} />}
+              {q.links?.length ? <p className="rx-dq-links">{q.links.map((l) => <span key={l.url}><Link href={l.url} {...linkOpen(l.url, open)}>{l.label}</Link> <span className="rx-dq-host">({host(l.url)})</span> </span>)}</p> : null}
+            </>
+          ) : undefined,
           options: q.options.map((o) => ({ label: o.label, recommended: o.recommended === true, description: [o.description, o.consequence, o.why ? t('dqWhy', { text: o.why }) : ''].filter(Boolean).join(' ') })),
           multi: q.multiSelect === true,
           allowText: q.allowOther === true,
@@ -60,21 +81,26 @@ export function DecisionSet({ set, prKey, open, onDone, extra, onRestate }: {
           textWithOption: set.action === 'comment',
           allowNote: true,
         }))}
-        initial={initial}
+        {...(value ? { value } : {})}
         onChange={(parts) => api?.change(set, toAnswers(set, parts))}
-        actions={extra}
         busy={!!st?.busy}
         error={st?.error}
-        sendLabel={(n) => (n > 1 ? t('focusSendAnswers', { n }) : S.ivSubmit)}
+        notice={notice ?? (stale ? <p className="rx-dq-stale" role="status">{S.dqStale}</p> : undefined)}
+        {...(otherLabel ? { otherLabel } : {})}
+        {...(onEscape ? { onEscape } : {})}
+        {...(onKey ? { onKey } : {})}
+        actions={extra}
+        sendLabel={(n) => sendText ?? (stale ? S.dqAnswerAnyway : n > 1 ? t('focusSendAnswers', { n }) : S.ivSubmit)}
         textLabel={(n) => t('focusReplyLabel', { n })}
         testIds={{ send: 'focus-submit', question: 'focus-dq', ask: 'focus-ask' }}
         onSend={(_text, parts) => {
-          const answers = toAnswers(set, parts);
-          void api?.submit(set, answers, set.state === 'stale', prKey).then((err) => {
-            if (!err) onDone(answers.flatMap((a) => [...a.options, a.other ?? '']).map((x) => x.trim()).filter(Boolean).join(', '));
+          const answers = toAnswers(set, parts, true);
+          void api?.submit(set, answers, stale, prKey).then((err) => {
+            if (!err) onDone?.(answers.flatMap((a) => [...a.options, a.other ?? '']).map((x) => x.trim()).filter(Boolean).join(', '));
           });
         }}
       />
+      {st?.done && <p className="rx-dq-live" role="status" aria-live="polite">{S.dqPosted}</p>}
     </div>
   );
 }

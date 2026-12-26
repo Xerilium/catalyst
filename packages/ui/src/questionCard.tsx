@@ -1,9 +1,12 @@
 /**
- * The one card for questions that wait on the owner, in the chat and in Focus: one question at a time under an "n of m" progress line,
- * the question as the heading with its context under it, aligned option rows (a radio for one answer, a checkbox for many) with their
- * descriptions, "Something else" as a collapsed option that opens a text box, Next or Send, and Skip. A question that is answered
+ * The one card for questions that wait on the owner, in the chat, in Focus, and on the board row: one question at a time under an "n of m" progress
+ * line, the question as the heading with its context under it, aligned option rows (a radio for one answer, a checkbox for many) with their
+ * descriptions, "Something else" as a collapsed option that opens a text box, an optional note, Back, Next or Send, and Skip. An answered question
  * folds into a one-line summary that opens it again. Send turns on when every question has an answer; until then the card names what is missing.
+ * Keys: a number picks an option, Enter goes on or sends, Backspace or `[` goes back, `]` goes on, Up and Down move between checkboxes,
+ * `o` opens the text box, `n` opens the note, Ctrl or Cmd+Enter sends, and Esc leaves.
  * @req FR:reactor/chat/ask.card
+ * @req FR:reactor/decisions/use.keys
  */
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Button, Checkbox, Input, Radio, RadioGroup, Textarea } from './genesis';
@@ -28,10 +31,10 @@ export interface CardQuestion {
 /** The answer to one question: the options picked, the text typed in Something else, and the note. */
 export interface CardAnswer { options: string[]; other: string; note: string }
 
-const ELSE = '\u0000else';
 const blank = (): CardAnswer => ({ options: [], other: '', note: '' });
+const TEXT = (e: KeyboardEvent) => e.target instanceof HTMLElement && /^(INPUT|TEXTAREA)$/.test(e.target.tagName) && !/^(radio|checkbox)$/.test((e.target as HTMLInputElement).type);
 
-export function QuestionCard({ questions, onSend, onSkip, sendLabel, textLabel, testIds, onOpen, initial, onChange, busy, error, skipLabel, actions }: {
+export function QuestionCard({ questions, onSend, onSkip, sendLabel, textLabel, testIds, onOpen, value, initial, onChange, busy, error, skipLabel, actions, notice, otherLabel = S.chatAskOther, onEscape, onKey }: {
   questions: CardQuestion[];
   /** Gets one answer for each question, in order, as text and as its parts. */
   onSend: (answers: string[], parts: CardAnswer[]) => void;
@@ -43,7 +46,9 @@ export function QuestionCard({ questions, onSend, onSkip, sendLabel, textLabel, 
   testIds?: { send?: string; question?: string; ask?: string; context?: string };
   /** An option with the action `open` calls this, and answers nothing. */
   onOpen?: () => void;
-  /** The answers to start with, such as a draft or the recommended options. */
+  /** The answers when the host keeps them, so two cards of one set agree. */
+  value?: CardAnswer[];
+  /** The answers to start with, when the card keeps them. */
   initial?: Partial<CardAnswer>[];
   /** Runs when an answer changes, so a draft can be saved. */
   onChange?: (parts: CardAnswer[]) => void;
@@ -54,28 +59,37 @@ export function QuestionCard({ questions, onSend, onSkip, sendLabel, textLabel, 
   skipLabel?: string;
   /** More buttons of the host, in the row of Send and Skip. */
   actions?: ReactNode;
+  /** A line above the question, such as a warning. */
+  notice?: ReactNode;
+  /** The name of the "something else" option and its text box. */
+  otherLabel?: string;
+  /** Esc in the card. */
+  onEscape?: () => void;
+  /** A key of the host; answers true when it handled the key. */
+  onKey?: (e: KeyboardEvent) => boolean;
 }) {
   const many = questions.length > 1;
   const root = useRef<HTMLDivElement>(null);
   const [step, setStep] = useState(0);
-  // A step moves the focus to the card, so the number keys work on the new question.
-  useEffect(() => { if (step > 0) root.current?.focus(); }, [step]);
-  const [parts, setParts] = useState<CardAnswer[]>(() => questions.map((q, i) => {
-    const a = { ...blank(), ...initial?.[i] };
-    return { ...a, options: a.options.filter((o) => q.options.some((x) => x.label === o)).concat(a.other ? [ELSE] : []) };
-  }));
+  const [own, setOwn] = useState<CardAnswer[]>(() => questions.map((_, i) => ({ ...blank(), ...initial?.[i] })));
+  const parts = value ?? own;
+  // The text box of "something else" is open while it holds text, or when the owner opened it.
+  const [elseOn, setElseOn] = useState<boolean[]>(() => questions.map((_, i) => !!parts[i]?.other.trim()));
   const [noting, setNoting] = useState<boolean[]>(() => questions.map(() => false));
+  // A step moves the focus to the card, so the keys work on the new question.
+  const moved = useRef(false);
+  useEffect(() => { if (moved.current) root.current?.focus(); moved.current = true; }, [step]);
   const set = <T,>(list: T[], i: number, v: T) => list.map((x, n) => (n === i ? v : x));
   const update = (i: number, p: Partial<CardAnswer>) => {
     const next = set(parts, i, { ...parts[i]!, ...p });
-    setParts(next);
-    onChange?.(next.map((a) => ({ ...a, options: a.options.filter((o) => o !== ELSE) })));
+    if (!value) setOwn(next);
+    onChange?.(next);
   };
+  const typedOf = (i: number) => (elseOn[i] || !questions[i]!.options.length || questions[i]!.textWithOption ? parts[i]!.other.trim() : '');
   const answer = (i: number) => {
     const q = questions[i]!;
-    const a = parts[i]!;
-    const picks = a.options.filter((x) => x !== ELSE);
-    const typed = a.options.includes(ELSE) || !q.options.length || q.textWithOption ? a.other.trim() : '';
+    const picks = parts[i]!.options;
+    const typed = typedOf(i);
     if (q.textWithOption) return [...picks, ...(typed ? [typed] : [])].join('; ');
     return q.multi ? [...picks, ...(typed ? [typed] : [])].join(', ') : typed || picks.join(', ');
   };
@@ -83,36 +97,61 @@ export function QuestionCard({ questions, onSend, onSkip, sendLabel, textLabel, 
   const missing = done.flatMap((d, i) => (d ? [] : [i + 1]));
   const last = step === questions.length - 1;
   const q = questions[step]!;
+  const a = parts[step]!;
   const real = q.options.filter((o) => o.action !== 'open');
   const opens = q.options.filter((o) => o.action === 'open');
-  const a = parts[step]!;
-  const elseOpen = a.options.includes(ELSE);
-  const choose = (v: string[]) => update(step, { options: v, ...(v.includes(ELSE) || q.textWithOption ? {} : { other: '' }) });
+  const elseHere = !!elseOn[step] && !q.textWithOption;
+  const choose = (v: string[]) => {
+    if (!q.multi && !q.textWithOption) setElseOn((e) => set(e, step, false));
+    update(step, { options: v, ...(!q.multi && !q.textWithOption ? { other: '' } : {}) });
+  };
+  const pickElse = (on: boolean) => {
+    setElseOn((e) => set(e, step, on));
+    update(step, q.multi ? (on ? {} : { other: '' }) : { options: [], other: on ? a.other : '' });
+  };
   const rowLabel = (o: { label: string; description?: string; recommended?: boolean }, n?: number) => (
     <span className="rx-qlabel"><span className="rx-qname">{n !== undefined && n < 6 && <span className="rx-dq-key" aria-hidden>{n + 1}</span>}{o.label}{o.recommended && <span className="rx-qrec"> {S.dqRecommended}</span>}</span>{o.description && <span className="rx-qdesc">{o.description}</span>}</span>
   );
   const name = many ? q.question : S.focusActions;
-  const rows = [...real.map((o, n) => ({ value: o.label, node: rowLabel(o, n) })), ...(q.allowText && real.length && !q.textWithOption ? [{ value: ELSE, node: rowLabel({ label: S.chatAskOther }) }] : [])];
-  const typedBox = q.allowText && (elseOpen || !real.length || q.textWithOption) && (
+  const ELSE = '\u0000else';
+  const rows = [...real.map((o, n) => ({ value: o.label, node: rowLabel(o, n) })), ...(q.allowText && real.length && !q.textWithOption ? [{ value: ELSE, node: rowLabel({ label: otherLabel }) }] : [])];
+  const checked = (v: string) => (v === ELSE ? elseHere : a.options.includes(v));
+  const typedBox = q.allowText && (elseHere || !real.length || q.textWithOption) && (
     real.length
-      ? <Input className="rx-qelse" aria-label={q.textWithOption ? S.dqOther : `${S.chatAskOther}: ${q.question}`} placeholder={q.textWithOption ? S.dqOther : S.chatAskOther} value={a.other} onChange={(_, d) => update(step, { other: d.value })} />
-      : <Textarea className="rx-qelse" aria-label={textLabel(step + 1, q.question)} placeholder={S.focusReplyHint} value={a.other} onChange={(_, d) => update(step, { other: d.value })} resize="vertical" />
+      ? <Input className="rx-qelse" data-other aria-label={q.textWithOption ? S.dqOther : `${otherLabel}: ${q.question}`} placeholder={q.textWithOption ? S.dqOther : otherLabel} value={a.other} maxLength={4000} onChange={(_, d) => update(step, { other: d.value })} />
+      : <Textarea className="rx-qelse" data-other aria-label={textLabel(step + 1, q.question)} placeholder={S.focusReplyHint} value={a.other} onChange={(_, d) => update(step, { other: d.value })} resize="vertical" />
   );
-  const send = () => { if (!busy && missing.length === 0) onSend(questions.map((_, i) => answer(i)), parts.map((x, i) => ({ ...x, options: x.options.filter((o) => o !== ELSE), other: x.options.includes(ELSE) || !questions[i]!.options.length || questions[i]!.textWithOption ? x.other.trim() : '' }))); };
-  // A number picks the option with that place in the list. @req FR:reactor/decisions/interview.steps
+  const ready = missing.length === 0 && !busy;
+  const send = () => { if (ready) onSend(questions.map((_, i) => answer(i)), questions.map((_, i) => ({ ...parts[i]!, other: typedOf(i) }))); };
+  const forward = () => { if (!done[step]) return; if (last || missing.length === 0) send(); else setStep(step + 1); };
+  const back = () => setStep((s) => Math.max(0, s - 1));
+  const focusIn = (sel: string) => root.current?.querySelector<HTMLElement>(sel)?.focus();
   const keys = (e: KeyboardEvent) => {
-    if (e.altKey || e.metaKey || e.ctrlKey || (e.target instanceof HTMLElement && /^(INPUT|TEXTAREA)$/.test(e.target.tagName) && !/^(radio|checkbox)$/.test((e.target as HTMLInputElement).type))) return;
+    if (e.key === 'Escape' && onEscape) { e.stopPropagation(); onEscape(); return; }
+    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); send(); return; }
+    if (e.altKey || e.metaKey || e.ctrlKey || TEXT(e)) return;
+    if (onKey?.(e)) { e.preventDefault(); return; }
     const o = /^[1-6]$/.test(e.key) ? real[Number(e.key) - 1] : undefined;
-    if (!o) return;
-    e.preventDefault();
-    choose(q.multi ? (a.options.includes(o.label) ? a.options.filter((x) => x !== o.label) : [...a.options, o.label]) : [o.label]);
+    if (o) { e.preventDefault(); choose(q.multi ? (a.options.includes(o.label) ? a.options.filter((x) => x !== o.label) : [...a.options, o.label]) : [o.label]); return; }
+    if (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); forward(); }
+    else if (e.key === 'Backspace' || e.key === '[') { e.preventDefault(); back(); }
+    else if (e.key === ']') { e.preventDefault(); if (done[step]) setStep((s) => Math.min(questions.length - 1, s + 1)); }
+    else if (e.key === 'o' && q.allowText) { e.preventDefault(); if (real.length && !q.textWithOption) pickElse(true); setTimeout(() => focusIn('[data-other]'), 0); }
+    else if (e.key === 'n' && q.allowNote) { e.preventDefault(); setNoting((n) => set(n, step, true)); setTimeout(() => focusIn('[data-note]'), 0); }
+    else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && q.multi) {
+      const boxes = [...(root.current?.querySelectorAll<HTMLInputElement>('.rx-qopts input[type=checkbox]') ?? [])];
+      const i = boxes.indexOf(document.activeElement as HTMLInputElement);
+      if (i >= 0) { e.preventDefault(); boxes[(i + (e.key === 'ArrowDown' ? 1 : -1) + boxes.length) % boxes.length]?.focus(); }
+    }
   };
+  const shown = questions.map((_, i) => i).filter((i) => i !== step && (i < step || done[i]));
   return (
     <div ref={root} tabIndex={-1} className="rx-qc" data-testid={testIds?.question ?? 'question-card'} onKeyDown={keys}>
-      {many && (
+      {notice}
+      {many && shown.length > 0 && (
         <ol className="rx-qsums" aria-label={S.qDone}>
-          {questions.slice(0, step).map((s, i) => (
-            <li key={i}><button type="button" className="rx-qsum" onClick={() => setStep(i)}><span className="rx-qsumq">{s.question}</span><span className="rx-qsuma">{answer(i) || S.qUnanswered}</span></button></li>
+          {shown.map((i) => (
+            <li key={i}><button type="button" className="rx-qsum" onClick={() => setStep(i)}><span className="rx-qsumq">{questions[i]!.question}</span><span className="rx-qsuma">{answer(i) || S.qUnanswered}</span></button></li>
           ))}
         </ol>
       )}
@@ -121,17 +160,18 @@ export function QuestionCard({ questions, onSend, onSkip, sendLabel, textLabel, 
       <h3 className={testIds?.ask ? 'rx-qh rx-fo-h3' : 'rx-qh'} title={q.question} {...(step === 0 && testIds?.ask ? { 'data-testid': testIds.ask } : {})}>{q.question}</h3>
       {q.context && <div className="rx-qctx" {...(step === 0 && testIds?.context ? { 'data-testid': testIds.context } : {})}>{q.context}</div>}
       {rows.length > 0 && (q.multi
-        ? <div role="group" aria-label={name} className="rx-qopts">{rows.map((r) => <Checkbox key={r.value} label={r.node} checked={a.options.includes(r.value)} onChange={(_, d) => choose(d.checked ? [...a.options, r.value] : a.options.filter((x) => x !== r.value))} />)}</div>
-        : <RadioGroup aria-label={name} className="rx-qopts" value={a.options[0] ?? ''} onChange={(_, d) => choose([d.value])}>{rows.map((r) => <Radio key={r.value} value={r.value} label={r.node} />)}</RadioGroup>)}
+        ? <div role="group" aria-label={name} className="rx-qopts">{rows.map((r) => <Checkbox key={r.value} label={r.node} checked={checked(r.value)} onChange={(_, d) => (r.value === ELSE ? pickElse(!!d.checked) : choose(d.checked ? [...a.options, r.value] : a.options.filter((x) => x !== r.value)))} />)}</div>
+        : <RadioGroup aria-label={name} className="rx-qopts" value={a.options[0] ?? (elseHere ? ELSE : '')} onChange={(_, d) => (d.value === ELSE ? pickElse(true) : choose([d.value]))}>{rows.map((r) => <Radio key={r.value} value={r.value} label={r.node} />)}</RadioGroup>)}
       {typedBox}
       {q.allowNote && (noting[step] || a.note
-        ? <Textarea className="rx-qelse" aria-label={S.dqNote} placeholder={S.dqNote} value={a.note} onChange={(_, d) => update(step, { note: d.value })} resize="vertical" />
+        ? <Textarea className="rx-qelse" data-note aria-label={S.dqNote} placeholder={S.dqNote} value={a.note} onChange={(_, d) => update(step, { note: d.value })} resize="vertical" />
         : <Button size="small" appearance="transparent" className="rx-qnote" onClick={() => setNoting((n) => set(n, step, true))}>{S.dqAddNote}</Button>)}
       {opens.length > 0 && <div className="rx-qopen">{opens.map((o) => <Button key={o.label} appearance="secondary" onClick={() => onOpen?.()}>{o.label}</Button>)}</div>}
       <div className="rx-qact">
         {last || missing.length === 0
-          ? <Button appearance="primary" data-primary {...(testIds?.send ? { 'data-testid': testIds.send } : {})} disabled={missing.length > 0 || !!busy} onClick={send}>{busy ? S.dqSending : sendLabel(questions.length)}</Button>
+          ? <Button appearance="primary" data-primary {...(testIds?.send ? { 'data-testid': testIds.send } : {})} disabled={!ready} onClick={send}>{busy ? S.dqSending : sendLabel(questions.length)}</Button>
           : <Button appearance="primary" data-primary disabled={!done[step]} onClick={() => setStep(step + 1)}>{S.qNext}</Button>}
+        {step > 0 && <Button appearance="subtle" onClick={back}>{S.ivBack}</Button>}
         {onSkip && <Button appearance="subtle" onClick={onSkip}>{skipLabel ?? S.chatAskSkip}</Button>}
         {actions}
       </div>

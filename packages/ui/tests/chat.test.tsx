@@ -1490,7 +1490,16 @@ describe('send a queued message now', () => {
     expect(order[0]).toMatch(/one/);
     expect(order[1]).toMatch(/two/);
   });
-  it('sends with Cmd or Ctrl+Enter at once, with no tooltip on the composer', async () => {
+  it('with Cmd or Ctrl+Enter queues the message and sends it now, which interrupts only the step', async () => {
+    const user = userEvent.setup();
+    const sendNow = vi.fn(async () => undefined);
+    const r = rig(queued(['a']), undefined, undefined, { sendNow });
+    await user.type(await boxOf(), 'now please');
+    await user.keyboard('{Control>}{Enter}{/Control}');
+    expect(r.host.send).toHaveBeenCalledWith('c1', { text: 'now please' });
+    await waitFor(() => expect(sendNow).toHaveBeenCalledWith('c1', 1, 'now please'));
+  });
+  it('falls back to a hard stop with Cmd or Ctrl+Enter when the host cannot send now, with no tooltip on the composer', async () => {
     const user = userEvent.setup();
     const r = rig(queued([]));
     const box = await boxOf();

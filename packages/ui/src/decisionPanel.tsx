@@ -9,6 +9,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type K
 import type { Answer, Question, QuestionSet } from '@xerilium/catalyst-queue/question';
 import { answerProblem } from '@xerilium/catalyst-queue/question';
 import { Button, Link } from './genesis';
+import { DecisionSet } from './decisionSet';
 import { Markdown } from './markdown';
 import { linkOpen } from './links';
 import { S, t } from './strings';
@@ -58,48 +59,12 @@ export function Context({ text, open }: { text: string; open: Open }) {
   );
 }
 
-export function DecisionPanel({ set, open, prKey, idPrefix = 'dq' }: { set: QuestionSet; open: Open; /** The PR key `owner/repo#n`, for the chat. */ prKey: string; idPrefix?: string }) {
+export function DecisionPanel({ set, open, prKey }: { set: QuestionSet; open: Open; /** The PR key `owner/repo#n`, for the chat. */ prKey: string; idPrefix?: string }) {
   const api = useDecisions();
-  const [step, setStep] = useState(0);
-  const root = useRef<HTMLDivElement>(null);
+  const root = useRef<HTMLElement>(null);
   const [confirmDismiss, setConfirmDismiss] = useState(false);
-  const [review, setReview] = useState(false);
-  const answers = api?.answers(set) ?? [];
-  const st = api?.status(set.id);
-  const many = set.questions.length > 1;
-  const q = set.questions[step]!;
-  const stale = set.state === 'stale';
   const closed = set.state === 'answered' || set.state === 'dismissed' || set.state === 'replaced';
-  const mine = (id: string): Answer => answers.find((a) => a.question === id) ?? { question: id, options: [] };
-  const patch = (id: string, p: Partial<Answer>) => api?.change(set, [...answers.filter((a) => a.question !== id), { ...mine(id), ...p }]);
-  const missing = answerProblem(set, answers);
-  const ready = !missing && !st?.busy;
-  // @req FR:reactor/decisions/panel.options.multi
-  const pick = (qq: Question, label: string) => {
-    const a = mine(qq.id);
-    patch(qq.id, { options: qq.multiSelect ? (a.options.includes(label) ? a.options.filter((x) => x !== label) : [...a.options, label]) : [label] });
-  };
-  const send = () => { if (ready) void api?.submit(set, answers, stale, prKey); };
-
-  // @req FR:reactor/decisions/use.keys
-  // @req FR:reactor/decisions/use.keys.move
-  // @req FR:reactor/decisions/use.keys.submit
-  const keys = (e: KeyboardEvent) => {
-    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); send(); return; }
-    if (e.key === 'Escape') { e.stopPropagation(); (root.current?.closest<HTMLElement>('[data-row]') ?? null)?.focus(); return; }
-    if (!NO_TEXT(e) || e.altKey || e.metaKey || e.ctrlKey) return;
-    if (/^[1-6]$/.test(e.key)) { const o = q.options[Number(e.key) - 1]; if (o) { e.preventDefault(); pick(q, o.label); } }
-    else if (e.key === 'o') { e.preventDefault(); root.current?.querySelector<HTMLElement>('[data-other]')?.focus(); }
-    else if (e.key === 'n') { e.preventDefault(); root.current?.querySelector<HTMLElement>('[data-note]')?.focus(); }
-    else if (e.key === 'd' && api?.discuss) { e.preventDefault(); api.discuss(prKey, discussDraft(set)); }
-    else if (e.key === '[') setStep((s) => Math.max(0, s - 1));
-    else if (e.key === ']') setStep((s) => Math.min(set.questions.length - 1, s + 1));
-    else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      const boxes = [...(root.current?.querySelectorAll<HTMLInputElement>('input[data-opt]') ?? [])];
-      const i = boxes.indexOf(document.activeElement as HTMLInputElement);
-      if (i >= 0 && (q.multiSelect)) { e.preventDefault(); boxes[(i + (e.key === 'ArrowDown' ? 1 : -1) + boxes.length) % boxes.length]?.focus(); }
-    }
-  };
+  const answers = api?.answers(set) ?? [];
 
   // @req FR:reactor/decisions/panel.answered
   if (closed) {
@@ -116,71 +81,25 @@ export function DecisionPanel({ set, open, prKey, idPrefix = 'dq' }: { set: Ques
     );
   }
 
-  // @req FR:reactor/decisions/panel.options.none
-  // @req FR:reactor/decisions/use.aria
-  const optCards = (qq: Question) => (
-    <div role={qq.multiSelect ? 'group' : 'radiogroup'} aria-labelledby={`${idPrefix}-${set.id}-${qq.id}-q`} className="rx-dq-opts">
-      {qq.options.map((o, i) => {
-        const on = mine(qq.id).options.includes(o.label);
-        return (
-          <label key={o.label} className="rx-dq-opt" data-on={on || undefined} data-rec={o.recommended || undefined}>
-            <input type={qq.multiSelect ? 'checkbox' : 'radio'} name={`${idPrefix}-${set.id}-${qq.id}`} data-opt checked={on} onChange={() => pick(qq, o.label)} aria-describedby={`${idPrefix}-${set.id}-${qq.id}-${i}`} />
-            <span className="rx-dq-ot">
-              <span className="rx-dq-key" aria-hidden>{i + 1}</span>
-              <b>{o.label}</b>
-              {o.recommended && <span className="rx-dq-rec"><span aria-hidden>★ </span>{S.dqRecommended}</span>}
-              <span id={`${idPrefix}-${set.id}-${qq.id}-${i}`} className="rx-dq-od">{o.description}{o.why && <i> {t('dqWhy', { text: o.why })}</i>}{o.consequence && <i> {t('dqConsequence', { text: o.consequence })}</i>}</span>
-            </span>
-          </label>
-        );
-      })}
-    </div>
-  );
-
-  const form = (qq: Question) => (
-    <div key={qq.id} className="rx-dq-q" hidden={many && qq !== q}>
-      <h4 id={`${idPrefix}-${set.id}-${qq.id}-q`}>{qq.header && many ? `${qq.header}: ` : ''}{qq.question}</h4>
-      {qq.context && <Context text={qq.context} open={open} />}
-      {qq.links?.length ? <p className="rx-dq-links">{qq.links.map((l) => <span key={l.url}><Link href={l.url} {...linkOpen(l.url, open)}>{l.label}</Link> <small>({host(l.url)})</small> </span>)}</p> : null}
-      {optCards(qq)}
-      {qq.allowOther !== false && (
-        <label className="rx-dq-other">{S.dqOther}
-          <input type="text" data-other value={mine(qq.id).other ?? ''} onChange={(e) => patch(qq.id, { other: e.target.value })} maxLength={4000} />
-        </label>
-      )}
-      {/* @req FR:reactor/decisions/panel.options.note */}
-      <label className="rx-dq-note">{S.dqNote}
-        <textarea data-note rows={2} value={mine(qq.id).note ?? ''} onChange={(e) => patch(qq.id, { note: e.target.value })} maxLength={4000} />
-      </label>
-    </div>
-  );
-
+  const dismissable = !OWN_EFFECT.includes(set.action as never) || set.source === 'chat';
   return (
-    <section ref={root} className="rx-dq" aria-label={S.dqTitle} data-legacy={set.legacy || undefined} onKeyDown={keys}>
-      {stale && <p className="rx-dq-stale" role="status">{S.dqStale}</p>}
-      {/* @req FR:reactor/decisions/panel.progress */}
-      {many && (
-        <ol className="rx-dq-steps" aria-label={t('dqProgress', { done: set.questions.filter((x) => answered(x, answers.find((a) => a.question === x.id))).length, n: set.questions.length })}>
-          {set.questions.map((x, i) => (
-            <li key={x.id}><button type="button" aria-current={i === step ? 'step' : undefined} onClick={() => { setStep(i); setReview(false); }}>
-              {x.header}{answered(x, answers.find((a) => a.question === x.id)) ? ` (${S.dqDone})` : ''}</button></li>
-          ))}
-        </ol>
-      )}
-      {set.questions.map(form)}
-      {/* @req FR:reactor/decisions/panel.review */}
-      {many && review && <ul className="rx-dq-review" aria-label={S.dqReview}>{set.questions.map((x) => <li key={x.id}><b>{x.header}:</b> {[...(answers.find((a) => a.question === x.id)?.options ?? []), answers.find((a) => a.question === x.id)?.other?.trim()].filter(Boolean).join('; ') || S.dqUnanswered}</li>)}</ul>}
-      <div className="rx-dq-act">
-        {many && !review && <Button size="small" appearance="secondary" onClick={() => setReview(true)}>{S.dqReview}</Button>}
-        <Button size="small" appearance="primary" disabledFocusable={!ready} onClick={send}>{stale ? S.dqAnswerAnyway : st?.busy ? S.dqSending : S.dqSubmit}</Button>
-        {api?.discuss && <Button size="small" appearance="secondary" onClick={() => api.discuss!(prKey, discussDraft(set))}>{S.dqDiscuss}</Button>}
-        {/* @req FR:reactor/decisions/panel.dismiss */}
-        {(!OWN_EFFECT.includes(set.action as never) || set.source === 'chat') && confirmDismiss
-          ? <><span>{S.dqDismissAsk}</span><Button size="small" appearance="secondary" onClick={() => void api?.dismiss(set)}>{S.dqDismissYes}</Button><Button size="small" appearance="subtle" onClick={() => setConfirmDismiss(false)}>{S.dqDismissNo}</Button></>
-          : (!OWN_EFFECT.includes(set.action as never) || set.source === 'chat') && <Button size="small" appearance="subtle" onClick={() => setConfirmDismiss(true)}>{S.dqDismiss}</Button>}
-      </div>
-      <p className="rx-dq-live" role="status" aria-live="polite">{st?.error ?? (st?.done ? S.dqPosted : stale ? '' : missing && many ? '' : '')}</p>
-      {st?.error && <Button size="small" appearance="secondary" onClick={send}>{S.dqTryAgain}</Button>}
+    <section ref={root} className="rx-dq" aria-label={S.dqTitle} data-legacy={set.legacy || undefined}>
+      <DecisionSet
+        set={set} prKey={prKey} open={open} preselect={false} sendText={set.state === 'stale' ? S.dqAnswerAnyway : S.dqSubmit} otherLabel={S.dqOther}
+        // Esc returns to the row. @req FR:reactor/decisions/use.keys
+        onEscape={() => (root.current?.closest<HTMLElement>('[data-row]') ?? null)?.focus()}
+        // D asks the AI. @req FR:reactor/decisions/panel.discuss
+        onKey={(e) => { if (e.key === 'd' && api?.discuss) { api.discuss(prKey, discussDraft(set)); return true; } return false; }}
+        extra={
+          <>
+            {api?.discuss && <Button size="small" appearance="secondary" onClick={() => api.discuss!(prKey, discussDraft(set))}>{S.dqDiscuss}</Button>}
+            {/* @req FR:reactor/decisions/panel.dismiss */}
+            {dismissable && (confirmDismiss
+              ? <><span>{S.dqDismissAsk}</span><Button size="small" appearance="secondary" onClick={() => void api?.dismiss(set)}>{S.dqDismissYes}</Button><Button size="small" appearance="subtle" onClick={() => setConfirmDismiss(false)}>{S.dqDismissNo}</Button></>
+              : <Button size="small" appearance="subtle" onClick={() => setConfirmDismiss(true)}>{S.dqDismiss}</Button>)}
+          </>
+        }
+      />
     </section>
   );
 }
