@@ -25,6 +25,8 @@ describe('the Focus card of a decision', () => {
     expect(screen.getByTestId('focus-context-text')).toHaveTextContent('Two branches carry the same fix');
   });
   // @req FR:reactor/focus/card.decision.answers
+  // @req FR:reactor/focus/path.options
+  // @req FR:reactor/focus/path.options.confirm
   it('makes each option a radio, and a confirm button answers and resolves the decision', async () => {
     const user = await go([decide(1)]);
     const card = screen.getByTestId('focus-card');

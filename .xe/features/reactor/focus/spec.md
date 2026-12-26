@@ -55,7 +55,7 @@ Project Maintainer needs to start a walkthrough in one step from anywhere on the
   - **FR:pre.order** (P2): The dialog MUST list its options in this order: `Include pinned`, the milestone rows, `Include PRs with no milestone`, the `Include other {alias} PRs` rows, then `Include all repos`
   - **FR:pre.start** (P1): The primary button MUST read `Start focus (n)`, where n is the live count of the chosen cards
   - **FR:pre.skip** (P2): Page MUST start Focus at once when the view offers no choice
-  - **FR:pre.milestone.none** (P1): Page MUST NOT open the dialog when one milestone is in the view, because the milestone is the scope
+  - **FR:pre.milestone.none** (P1): Page MUST NOT open the dialog when one milestone is in the view
 - **FR:enter.key** (P1): `f` on the board, with no text field focused, MUST start Focus
   - **FR:enter.key.help** (P1): The cheat sheet MUST list `f`
     > - @req FR:reactor/board-page/keys.help
@@ -90,7 +90,7 @@ Project Maintainer needs the queue to hold the PRs whose next move is theirs, in
   > - @req FR:reactor/queue/groups.tree.needs
   >
   > The leaves are Draft review, Publish draft review, Recommend: Approve, Recommend: Request changes, Needs decision with its suggested tasks, Needs live test, and the four Needs Autopilot leaves.
-  - **FR:queue.set.never** (P0): Page MUST NOT queue a PR from Queued for AI, Paused, Snoozed, My WIP, or Waiting on others, except a stalled PR
+  - **FR:queue.set.never** (P0): Page MUST NOT queue a PR from Queued for AI, Paused, Snoozed, My WIP, or Waiting on others
   - **FR:queue.set.stalled** (P1): Page MUST queue a stalled PR as the step `Assign to AI`
   - **FR:queue.set.group** (P1): Page MUST read the group of a pinned PR from `detail.pinnedFrom`
 - **FR:queue.scope** (P1): Page MUST apply the collection, repo, milestone, and search selection of the board to the queue
@@ -155,7 +155,7 @@ Project Maintainer needs a quiet card with one clear question or action, so that
 
 - **FR:view.header** (P1): The top bar MUST be the header of Focus, with `Focus: {view}` as its title
   - **FR:view.header.sub** (P1): The top bar MUST show `n of m questions` where the PR count shows on the board
-  - **FR:view.header.cleared** (P1): The top bar MUST show `n of m cleared` in place of the question count while one milestone is in scope, and the minutes MUST move to its tooltip
+  - **FR:view.header.cleared** (P1): The top bar MUST show `n of m cleared` while one milestone is in scope
   - **FR:view.header.one** (P1): The top bar MUST show `1 question` when one card remains, and never `1 of 1`
   - **FR:view.header.back** (P2): The top bar of Settings and Monitoring MUST show no Focus command, scope menu, or key help while Focus is on
   - **FR:view.header.time** (P1): The top bar MUST show `~n min left` where the updated time shows on the board, and `~n h left` (one decimal when under 10) once the time passes 90 minutes
@@ -279,21 +279,27 @@ Project Maintainer needs to move fast without fear, so that every action has a s
 
 ### FR:path: Walk the path to ship
 
-- **FR:path** (P0): With one milestone in scope, Focus MUST show the path to ship: the due chip, the milestone name, the ship track, and one step at a time
+- **FR:path** (P0): Focus MUST show the path to ship for one milestone, one step at a time
   - **FR:path.step** (P0): A PR MUST be a step only when its main button changes the PR
   - **FR:path.step.never** (P0): `Review` and `Open the PR` MUST NOT be the main button of a step
-  - **FR:path.ai** (P0): Work that the AI does MUST show on the track and in the path, and MUST NOT be a step
-  - **FR:path.ready** (P0): A PR MUST join the path only when its AI review is ready, and a vague question MUST go back to the AI
-  - **FR:path.nomerge** (P0): The step for a PR that can merge MUST read `Turn on Autopilot`, and Focus MUST NOT merge
-  - **FR:path.progress** (P0): The progress line MUST read `n of m cleared`, with `n need you · n with the AI` under the track
-  - **FR:path.due** (P1): The due chip MUST sit beside the title of the Focus header, and MUST read `Due {Mmm d} – {n} days left`, red when overdue, yellow within 3 days, else neutral, and MUST NOT show without a due date
+  - **FR:path.ai** (P0): Work that the AI does MUST show on the track and not as a step
+  - **FR:path.ready** (P0): A PR MUST join the path only when its AI review is ready
+  - **FR:path.ready.vague** (P1): A vague question MUST go back to the AI and not show as a step
+  - **FR:path.nomerge** (P0): The step for a PR that can merge MUST read `Turn on Autopilot`
+  - **FR:path.progress** (P0): The progress line MUST read `n of m cleared`, with the need-you and AI counts under the track
+  - **FR:path.due** (P1): The due chip MUST sit beside the title of the Focus header, and read `Due {Mmm d} – {n} days left`
+  - **FR:path.due.tone** (P2): The due chip MUST be red when overdue, yellow within 3 days, and neutral after
+  - **FR:path.due.none** (P2): The due chip MUST NOT show when the milestone has no due date
   - **FR:path.name** (P1): The Focus header and each milestone reference MUST read `{alias} {milestone}`, with the repo alias of Reactor
-- **FR:path.due.header** (P2): The list header MUST NOT show the due date while Focus is on, and MUST show it otherwise
-  - **FR:path.track** (P0): The ship track MUST draw one segment per PR, by who owns each part, and a click MUST jump to that step
-  - **FR:path.finish** (P0): The finish state MUST read `{Milestone} is ready to ship` with one next step, `Open the milestone`, that opens the GitHub milestones page in the pane
-  - **FR:path.blocked** (P1): When nothing needs the owner and the AI holds PRs, Focus MUST read `Nothing needs you now` with `Back to the list`
-  - **FR:path.options** (P1): A question MUST show a radio for one answer and a checkbox for many, and the answer MUST send from one confirm button
-- **FR:path.flat** (P2): The question, context, and options MUST sit on the page surface, in no nested container
+  - **FR:path.due.header** (P2): The list header MUST NOT show the due date while Focus is on
+  - **FR:path.track** (P0): The ship track MUST draw one segment per PR, by who owns each part
+  - **FR:path.track.click** (P1): A click on a segment MUST jump to that step
+  - **FR:path.finish** (P0): The finish state MUST read `{Milestone} is ready to ship` with one next step
+  - **FR:path.finish.open** (P1): `Open the milestone` MUST open the GitHub milestones page in the pane
+  - **FR:path.blocked** (P1): When only the AI holds PRs, Focus MUST read `Nothing needs you now` with `Back to the list`
+  - **FR:path.options** (P1): A question MUST show a radio for one answer and a checkbox for many
+  - **FR:path.options.confirm** (P1): One confirm button MUST send the answer of a question
+  - **FR:path.flat** (P2): The question, context, and options MUST sit on the page surface, in no nested container
 - **FR:path.details** (P2): The size, checks, review state, and last activity MUST sit in a collapsed `Details` section
 
 ### FR:progress: See progress and how long it takes

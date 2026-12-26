@@ -60,7 +60,7 @@ interface Props {
   /** Shows the nav when it is hidden; the command bar holds the Filters command. @req FR:reactor/board-page/look.header.filters */
   filters?: () => void;
   tray?: ReactNode;
-  refresh?: { onClick: () => void; /** Refresh all: runs the sweep now, as Run now does. @req FR:reactor/board-page/look.header.refresh.all */ onAll?: () => void; busy: boolean; tip: string; stale?: string; /** The updated time, always, such as `Updated 3 min ago`. */ age?: string; /** The flyout: what the last refresh did, and the log buttons. */ panel?: { lines: string[]; error: boolean; onOpenLog?: () => void; onRevealLog?: () => void } };
+  refresh?: { onClick: () => void; /** Refresh all: runs the sweep now, as Run now does. */ onAll?: () => void; busy: boolean; tip: string; stale?: string; /** The updated time, always, such as `Updated 3 min ago`. */ age?: string; /** The flyout: what the last refresh did, and the log buttons. */ panel?: { lines: string[]; error: boolean; onOpenLog?: () => void; onRevealLog?: () => void } };
   pane?: { on: boolean; toggle: () => void };
   /** The Focus split button, next to Refresh list. @req FR:reactor/focus/enter.button */
   focus?: {
@@ -175,7 +175,7 @@ export function TopBar(p: Props) {
         <span className="rx-hrf" ref={hr} onKeyDown={(e) => { if (e.key === 'Escape' && fly) { e.stopPropagation(); setFly(false); } }}>
             {p.refresh && !p.back && !p.focusBar && (
               <span className="rx-split2" role="group" aria-label={S.refreshGroup}>
-              <Button appearance="subtle" className="rx-cb rx-rf" data-busy={p.refresh.busy || undefined} icon={<ArrowClockwise24Regular />} disabled={!!p.back} aria-label={S.refreshList} title={p.refresh.tip} onClick={(e) => { if (p.refresh!.panel && (e.shiftKey || e.ctrlKey || e.metaKey)) setFly((v) => !v); else p.refresh!.onClick(); }} onKeyDown={(e) => { if (p.refresh!.panel && (e.key === 'ArrowDown' || e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) { e.preventDefault(); setFly(true); } }} aria-haspopup={p.refresh.panel ? 'true' : undefined} aria-expanded={p.refresh.panel ? fly : undefined}>{S.refreshList}</Button>
+              <Button appearance="subtle" className="rx-cb rx-rf" data-busy={p.refresh.busy || undefined} icon={<ArrowClockwise24Regular />} disabled={!!p.back} aria-label={S.refresh} title={p.refresh.tip} onClick={(e) => { if (p.refresh!.panel && (e.shiftKey || e.ctrlKey || e.metaKey)) setFly((v) => !v); else p.refresh!.onClick(); }} onKeyDown={(e) => { if (p.refresh!.panel && (e.key === 'ArrowDown' || e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) { e.preventDefault(); setFly(true); } }} aria-haspopup={p.refresh.panel ? 'true' : undefined} aria-expanded={p.refresh.panel ? fly : undefined}>{S.refreshList}</Button>
                 {p.refresh.onAll && (
                   <Menu>
                     <MenuTrigger disableButtonEnhancement><Button appearance="subtle" className="rx-cb rx-cbm" icon={<ChevronDown16Regular />} aria-label={S.refreshMore} title={S.refreshMore} /></MenuTrigger>

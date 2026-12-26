@@ -3,7 +3,6 @@
  * @req FR:reactor/followups/list
  * @req FR:reactor/followups/own
  */
-import { Fail } from './notify';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { FOLLOWUP_KINDS, type Followup, type FollowupKind, type FollowupState } from '@xerilium/catalyst-queue/followups';
 import { Button, Checkbox, Link, Select, Textarea } from './genesis';
@@ -113,7 +112,7 @@ export function FollowupLine({ f, api, open, from }: { f: Followup; api: Followu
           <div className="rx-fu-acts"><Button size="small" appearance="primary" disabled={busy} onClick={() => void run('edit', editing)}>{S.fuSaveBrief}</Button><Button size="small" onClick={() => setEditing(undefined)}>{S.fuCancel}</Button></div>
         </div>
       )}
-      <Fail id={`followup:${f.id}`} text={error} />
+      {error && <span className="rx-fu-why" role="alert">{error}</span>}
       {editing === undefined && (waits || f.state === 'failed' || f.state === 'not-allowed' || f.state === 'already-open') && (
         <div className="rx-fu-acts">
           {(waits || f.state === 'failed') && <Button size="small" appearance="primary" disabled={busy} onClick={() => void run('start')}>{f.state === 'failed' ? S.fuTryAgain : S.fuStart}</Button>}
@@ -186,7 +185,7 @@ export function StartFollowup({ pr, text, onStarted }: { pr: string; text: strin
               <div className="rx-fu-acts"><Button size="small" disabled={busy} onClick={() => void go(true)}>{S.fuStartAnyway}</Button><Button size="small" appearance="subtle" onClick={() => setMatch(undefined)}>{S.fuCancel}</Button></div>
             </div>
           )}
-          <Fail id="followup-own" text={error} />
+          {error && <span className="rx-fuo-note" role="alert">{error}</span>}
         </>
       )}
     </div>

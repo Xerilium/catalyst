@@ -14,6 +14,7 @@ const AUTOPILOT_LEAVES: readonly GroupId[] = ['autopilot-approved', 'autopilot-a
 const groupOf = (r: QueueRow): GroupId | undefined => (r.detail?.pinned ? r.detail.pinnedFrom : r.group);
 
 /** True when the PR holds a real question: each question has at least two options. @req FR:reactor/focus/path.ready */
+// @req FR:reactor/focus/path.ready.vague
 export const realQuestion = (r: QueueRow): boolean => {
   const d = r.detail;
   const qs: { question?: string; options?: unknown[] }[] = [...(d?.question?.questions ?? []), ...(d?.decision?.questions ?? [])];

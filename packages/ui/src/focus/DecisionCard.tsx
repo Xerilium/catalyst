@@ -60,6 +60,7 @@ export function DecisionCard({ questions, facts, open, onAnswer, onOpenPr, extra
           )}
         </div>
       ))}
+      {/* @req FR:reactor/focus/path.options.confirm */}
       <div className="rx-fo-acts"><Button appearance="primary" size="large" data-primary data-testid="focus-primary" disabled={!ready} onClick={() => onAnswer(many ? joined() : answerOf(0))}>{many ? t('focusSendAnswers', { n: questions.length }) : S.focusReplySend}</Button></div>
       {details.length > 0 && (
         <Disclosure label={S.details} className="rx-fo-det">

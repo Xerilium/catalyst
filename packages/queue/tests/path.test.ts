@@ -27,6 +27,7 @@ describe('a step changes the PR', () => {
   it('never makes a Review or Open the PR step', () => {
     for (const g of ['approval', 'review', 'unreviewed'] as GroupId[]) expect(isStep(row(1, g, { brief: 'x', verdict: 'Discuss' }))).toBe(false);
   });
+  // @req FR:reactor/focus/path.ready.vague
   it('sends a vague question back to the AI and keeps a real one as a step', () => {
     expect(classify(row(1, 'decision', { question: q('  ', opts) })).state).toBe('ai');
     expect(classify(row(2, 'decision', { question: q('Should X prorate?', opts) }))).toEqual({ state: 'step', step: 'decision' });

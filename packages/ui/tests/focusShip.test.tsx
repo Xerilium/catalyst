@@ -114,3 +114,38 @@ describe('the path to ship', () => {
     void r;
   });
 });
+
+describe('the finish state', () => {
+  // @req FR:reactor/focus/path.finish
+  // @req FR:reactor/focus/path.finish.open
+  it('reads ready to ship once every PR is merged, and opens the milestone page', async () => {
+    const { FocusView } = await import('../src/focus/FocusView');
+    const { render } = await import('@testing-library/react');
+    const open = vi.fn();
+    const user = userEvent.setup();
+    render(<FocusView rows={[]} now={NOW} ship={{ name: 'v1.0', url: 'https://github.com/acme/app/milestones', rows: [] }} item={() => undefined} open={open} act={vi.fn()} onShow={vi.fn()} onExit={vi.fn()} />);
+    expect(await screen.findByTestId('focus-ship-title')).toHaveTextContent('v1.0 is ready to ship');
+    await user.click(screen.getByTestId('focus-open-milestone'));
+    expect(open).toHaveBeenCalledWith('https://github.com/acme/app/milestones');
+  });
+});
+
+describe('the track', () => {
+  // @req FR:reactor/focus/path.track.click
+  it('jumps to the step of the segment that the owner clicks', async () => {
+    const { user } = await start();
+    await user.keyboard('f');
+    const first = (await screen.findByTestId('focus-title')).textContent;
+    const segs = screen.getAllByTestId('focus-seg');
+    await user.click(segs[2]!);
+    expect(screen.getByTestId('focus-title').textContent).not.toBe(first);
+  });
+  // @req FR:reactor/focus/path.due.tone
+  // @req FR:reactor/focus/path.due.none
+  it('shows no chip without a due date', async () => {
+    const { user } = await start(board(undefined as never).map((r) => ({ ...r, detail: { ...r.detail!, milestone: { name: 'v1.0' } } })));
+    await user.keyboard('f');
+    await screen.findByTestId('focus-ship');
+    expect(screen.queryByTestId('focus-due')).toBeNull();
+  });
+});

@@ -577,7 +577,7 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
             <h2 tabIndex={-1} ref={head} data-testid="focus-ship-title">{title}</h2>
             <p>{line}</p>
             <div className="rx-fo-acts" role="group" aria-label={S.focusActions}>
-              {!idle && !almost && <Button appearance="primary" size="large" data-primary data-testid="focus-open-milestone" onClick={() => open(ship.url)}>{S.focusOpenMilestone}</Button>}
+              {!idle && !almost && <Button appearance="primary" size="large" data-primary data-testid="focus-open-milestone" onClick={() => open(ship.url) /* @req FR:reactor/focus/path.finish.open */}>{S.focusOpenMilestone}</Button>}
               <Button appearance={idle || almost ? 'primary' : 'secondary'} size="large" data-testid="focus-back" onClick={() => onExit()}>{S.focusBack}</Button>
             </div>
           </div>

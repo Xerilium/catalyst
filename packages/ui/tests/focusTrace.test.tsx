@@ -60,3 +60,14 @@ describe('the announcements', () => {
     expect(css).toMatch(/prefers-reduced-motion: reduce\)[^}]*\.rx-fo-card[^}]*transition: none/);
   });
 });
+
+describe('the confirm of the board', () => {
+  // @req FR:reactor/focus/card.primary.confirm
+  it('is not asked in Focus, and is asked on the board', async () => {
+    const { user, r } = await go();
+    await user.click(screen.getByTestId('focus-primary'));
+    await user.click(await screen.findByTestId('focus-send-now'));
+    expect(r.h.setAction).toHaveBeenCalled();
+    expect(r.h.confirm).not.toHaveBeenCalled();
+  });
+});

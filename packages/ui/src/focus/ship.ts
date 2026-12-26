@@ -39,6 +39,8 @@ export interface DueChip { text: string; tone: 'over' | 'soon' | 'ok' }
  * The due chip of the milestone: the date and the days left, red when late, yellow within 3 days.
  * @req FR:reactor/focus/path.due
  */
+// @req FR:reactor/focus/path.due.tone
+// @req FR:reactor/focus/path.due.none
 export function dueChip(dueOn: string | undefined, now: number): DueChip | undefined {
   const due = dueOn ? Date.parse(dueOn) : NaN;
   if (Number.isNaN(due)) return undefined;

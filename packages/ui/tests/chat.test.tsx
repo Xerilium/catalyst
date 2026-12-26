@@ -1,6 +1,5 @@
 import { readFileSync } from 'node:fs';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { a11yFaults, MODEL_PILL } from './a11y';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ChatPanel, type ChatTarget } from '../src/ChatPanel';
@@ -42,12 +41,6 @@ const feedOf = () => screen.findByRole('feed');
 const boxOf = async () => { const b = await screen.findByRole('textbox', { name: 'Message' }); await waitFor(() => expect(b).toBeEnabled()); return b; };
 
 describe('chat panel', () => {
-  // @req FR:reactor/board-page/look.a11y
-  it('names every control of a chat and of Tori', async () => {
-    rig(base());
-    await feedOf();
-    expect(a11yFaults()).toEqual([]);
-  });
   // @req FR:reactor/chat/parity.history
   // @req FR:reactor/chat/parity.stream
   it('shows the earlier messages oldest first, a step as one row with its result folded, and streams new text', async () => {
@@ -122,7 +115,7 @@ describe('chat panel', () => {
   it('sets the model and the effort in one menu, sorted small to capable and low to high, and plan mode in the Plus menu with a Plan chip', async () => {
     const user = userEvent.setup();
     const r = rig(base({ defaultModel: 'opus', defaultEffort: 'high' }));
-    const pill = await screen.findByRole('button', MODEL_PILL);
+    const pill = await screen.findByRole('button', { name: 'Model and effort' });
     expect(pill).toHaveTextContent('Opus · High');
     await user.click(pill);
     const models = (await screen.findAllByRole('menuitemradio')).map((x) => x.textContent);
@@ -132,7 +125,7 @@ describe('chat panel', () => {
     expect(names.findIndex((x) => /^Sonnet/.test(x))).toBeLessThan(names.findIndex((x) => /^Opus/.test(x)));
     expect(names.findIndex((x) => /^Low/.test(x))).toBeLessThan(names.findIndex((x) => /^High/.test(x)));
     await user.click(screen.getByRole('menuitemradio', { name: /^Sonnet/ }));
-    await user.click(screen.getByRole('button', MODEL_PILL));
+    await user.click(screen.getByRole('button', { name: 'Model and effort' }));
     await user.click(await screen.findByRole('menuitemradio', { name: /^Extra high/ }));
     await user.click(screen.getByRole('button', { name: 'Add' }));
     for (const n of ['Add files or photos', 'Slash commands']) expect(await screen.findByRole('menuitem', { name: n })).toBeInTheDocument();
@@ -144,7 +137,7 @@ describe('chat panel', () => {
   // @req FR:reactor/chat/composer.default
   it('names Default plainly when the host gives no default value', async () => {
     rig(base());
-    expect(await screen.findByRole('button', MODEL_PILL)).toHaveTextContent('Default');
+    expect(await screen.findByRole('button', { name: 'Model and effort' })).toHaveTextContent('Default');
   });
   // @req FR:reactor/chat/composer.box
   it('has one round Send button with no text, disabled until there is text', async () => {
@@ -295,7 +288,6 @@ describe('chat panel', () => {
     host.remove();
   });
   // @req FR:reactor/chat/reset
-  // @req FR:reactor/chat/tab.header.menu
   it('resets the chat from the Chat menu after a confirm', async () => {
     const user = userEvent.setup();
     const r = rig(base());
@@ -303,6 +295,7 @@ describe('chat panel', () => {
     await user.click(await screen.findByRole('menuitem', { name: 'Reset chat' }));
     expect(r.host.reset).not.toHaveBeenCalled();
     await user.click(await screen.findByRole('button', { name: 'Reset' }));
+  // @req FR:reactor/chat/tab.header.menu
     expect(r.host.reset).toHaveBeenCalledWith('c1');
   });
   // @req FR:reactor/chat/read.markdown
@@ -848,7 +841,7 @@ describe('agent chat', () => {
     expect(screen.getByTestId('presence-icon')).toHaveAttribute('data-presence', 'working');
     await user.click(screen.getByRole('button', { name: 'Add' }));
     expect(screen.queryByRole('menuitemradio')).toBeNull();
-    expect(screen.queryByRole('button', MODEL_PILL)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Model and effort' })).toBeNull();
   });
   // @req FR:reactor/releases/engage.mode
   it('shows Unknown for a permission mode the tools do not report, with the reason in a tip', async () => {

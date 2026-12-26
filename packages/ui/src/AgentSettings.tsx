@@ -2,7 +2,6 @@
  * The Settings blocks that concern agents and Catalyst: the Catalyst repos, and the other repos with their commands, Install, and Autopilot.
  * Each block folds behind a row with its own chevron and a one-line summary, inside the Sweep card.
  */
-import { Fail } from './notify';
 import { Fragment, createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { repoLabel } from '@xerilium/catalyst-queue/settings';
 import { ArrowClockwise16Regular, Spinner, ArrowDownload16Regular, Bot16Regular, Button, CheckmarkCircle16Regular, Circle16Regular, Warning16Regular, ChevronRight16Regular, Combobox, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Dismiss16Regular, InfoLabel, Link, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, MoreHorizontal16Regular, Option, OptionGroup, ProgressBar, Skeleton, SkeletonItem } from './genesis';
@@ -698,7 +697,7 @@ export function CatalystHealth({ host, cat: loaded, loading, names = {}, icons =
   const under = (r: CatRow, st?: Run) => (
     <>
       {host && st && (st.state === 'busy' || st.state === 'current' || st.state === 'error') && <PrRun run={st} host={host} className="rx-catn" busy={t('sUpgrading', { repo: r.name })} done="" current={t('sUpToDate', { repo: r.name })} failure={(reason) => t('sUpgradeFailed', { repo: r.name, reason })} onRetry={() => setAsking(r.repo)} onBranch={() => undefined} />}
-      <Fail id={`autopilot:${r.repo}`} text={apErr[r.repo]} />
+      {apErr[r.repo] && <p className="rx-m rx-catn rx-err" role="alert">{apErr[r.repo]}</p>}
     </>
   );
   const versions = (list: CatRow[]) => list.map((r, i) => {

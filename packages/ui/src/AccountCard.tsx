@@ -1,7 +1,6 @@
 /**
  * The Account card: who the board reads as, where that sign-in comes from, and how to change or end it.
  */
-import { Fail } from './notify';
 import { useCallback, useEffect, useState } from 'react';
 import { ArrowExit16Regular, ArrowSync16Regular, Button, Desktop16Regular, Info16Regular, Key16Regular, Menu, MenuDivider, MenuItem, MenuItemRadio, MenuList, MenuPopover, MenuTrigger, MoreHorizontal16Regular, Person16Regular, PersonSwap16Regular } from './genesis';
 import type { AccountView, QueueHost } from './host';
@@ -75,7 +74,7 @@ export function AccountCard({ host, user, onDone }: { host: QueueHost; user: str
             </Menu>
           </div>
         </div>
-        <Fail id="account" text={error} />
+        {error && <p className="rx-err" role="alert">{error}</p>}
       </section>
     </>
   );

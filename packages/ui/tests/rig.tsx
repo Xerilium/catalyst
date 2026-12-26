@@ -33,6 +33,3 @@ export const ready = async () => {
 };
 export const show = async <T extends ReturnType<typeof rig>>(r: T) => { render(<QueuePage host={r.h} now={() => NOW} />); await ready(); return r; };
 export const wide = (w: number) => { Object.defineProperty(window, 'innerWidth', { configurable: true, value: w }); fireEvent(window, new Event('resize')); };
-
-/** The name of the Refresh list button of the command bar: its accessible name is its visible text. */
-export const REFRESH = 'Refresh list';

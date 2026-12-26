@@ -3,12 +3,12 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RefreshResult } from '@xerilium/catalyst-queue/schema';
 import { SettingsView, type QueueHost } from '../src';
-import { NOW, REFRESH, mk, rig, show, wide } from './rig';
+import { NOW, mk, rig, show, wide } from './rig';
 
 beforeEach(() => { history.replaceState(null, '', '#'); localStorage.clear(); wide(1440); });
 
 const result = (over: Partial<RefreshResult>): RefreshResult => ({ state: 'updated', readAt: new Date(NOW).toISOString(), added: 0, changed: 0, removed: 0, ...over });
-const clickRefresh = async () => { await userEvent.setup().click(screen.getByRole('button', { name: REFRESH })); };
+const clickRefresh = async () => { await userEvent.setup().click(screen.getByRole('button', { name: 'Refresh' })); };
 
 const cmdbar = () => document.querySelector('.rx-cmdbar')!;
 
@@ -16,7 +16,7 @@ describe('refresh place and scope', () => {
   // @req FR:reactor/board-page/state.refresh.place
   it('sits once, as a split button at the start of the command bar, with its label', async () => {
     await show(rig([mk(1, 'approval')], {}, {}, { act: vi.fn(async () => result({})) }));
-    const btns = screen.getAllByRole('button', { name: REFRESH });
+    const btns = screen.getAllByRole('button', { name: 'Refresh' });
     expect(btns).toHaveLength(1);
     expect(btns[0]!.closest('.rx-cmdbar')).not.toBeNull();
     expect(btns[0]!.closest('.rx-head')).not.toBeNull();
@@ -110,9 +110,9 @@ describe('refresh result', () => {
     let done: (r: RefreshResult) => void = () => undefined;
     await show(rig([mk(1, 'approval')], {}, {}, { act: vi.fn(() => new Promise<RefreshResult>((r) => { done = r; })) }));
     await clickRefresh();
-    expect(screen.getByRole('button', { name: REFRESH })).toHaveAttribute('data-busy', 'true');
+    expect(screen.getByRole('button', { name: 'Refresh' })).toHaveAttribute('data-busy', 'true');
     done(result({ state: 'current' }));
-    await waitFor(() => expect(screen.getByRole('button', { name: REFRESH })).not.toHaveAttribute('data-busy'));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Refresh' })).not.toHaveAttribute('data-busy'));
   });
 });
 
@@ -138,12 +138,12 @@ describe('refresh status flyout', () => {
   it('refreshes on a plain click and opens the flyout on a Hold Shift, Ctrl, or Cmd and click', async () => {
     const user = userEvent.setup();
     const r = await show(hostWith());
-    await user.click(screen.getByRole('button', { name: REFRESH }));
+    await user.click(screen.getByRole('button', { name: 'Refresh' }));
     expect(r.h.act).toHaveBeenCalledTimes(1);
     expect(flyout()).toBeNull();
     for (const key of ['Shift', 'Control', 'Meta']) {
       await user.keyboard(`{${key}>}`);
-      await user.click(screen.getByRole('button', { name: REFRESH }));
+      await user.click(screen.getByRole('button', { name: 'Refresh' }));
       await user.keyboard(`{/${key}}`);
       expect(flyout()).not.toBeNull();
       await user.keyboard('{Escape}');
@@ -155,7 +155,7 @@ describe('refresh status flyout', () => {
   it('opens from the keyboard with the Down arrow and closes on Escape', async () => {
     const user = userEvent.setup();
     await show(hostWith());
-    screen.getByRole('button', { name: REFRESH }).focus();
+    screen.getByRole('button', { name: 'Refresh' }).focus();
     await user.keyboard('{ArrowDown}');
     expect(flyout()).not.toBeNull();
     await user.keyboard('{Escape}');
@@ -167,14 +167,14 @@ describe('refresh status flyout', () => {
     const act = vi.fn(async () => { throw new Error('GitHub rejected your sign-in.'); });
     const h = hostWith({ act });
     await show(h);
-    screen.getByRole('button', { name: REFRESH }).focus();
+    screen.getByRole('button', { name: 'Refresh' }).focus();
     await user.keyboard('{ArrowDown}');
     expect(within(flyout()!).getByText(/No refresh since the app opened/)).toBeInTheDocument();
     await user.keyboard('{Escape}');
-    await user.click(screen.getByRole('button', { name: REFRESH }));
+    await user.click(screen.getByRole('button', { name: 'Refresh' }));
     await screen.findByRole('alert');
     await user.keyboard('{Shift>}');
-    await user.click(screen.getByRole('button', { name: REFRESH }));
+    await user.click(screen.getByRole('button', { name: 'Refresh' }));
     await user.keyboard('{/Shift}');
     const f = within(flyout()!);
     expect(f.getByText(/Last refresh /)).toBeInTheDocument();
@@ -182,7 +182,7 @@ describe('refresh status flyout', () => {
     await user.click(f.getByRole('button', { name: 'Open log' }));
     expect(h.h.openLog).toHaveBeenCalledOnce();
     await user.keyboard('{Shift>}');
-    await user.click(screen.getByRole('button', { name: REFRESH }));
+    await user.click(screen.getByRole('button', { name: 'Refresh' }));
     await user.keyboard('{/Shift}');
     await user.click(within(flyout()!).getByRole('button', { name: 'Reveal log' }));
     expect(h.h.revealLog).toHaveBeenCalledOnce();
@@ -190,7 +190,7 @@ describe('refresh status flyout', () => {
   // @req FR:reactor/board-page/state.refresh.tip
   it('names the modifier-click in the Refresh tooltip', async () => {
     await show(hostWith());
-    expect(screen.getByRole('button', { name: REFRESH }).getAttribute('title')).not.toMatch(/Hold Shift/);
+    expect(screen.getByRole('button', { name: 'Refresh' }).getAttribute('title')).not.toMatch(/Hold Shift/);
   });
 });
 

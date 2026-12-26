@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { mk, REFRESH, rig, show } from './rig';
+import { mk, rig, show } from './rig';
 
 describe('brand', () => {
   /**
@@ -33,7 +33,7 @@ describe('top bar and rail', () => {
   /** @req FR:reactor/board-page/state.refresh.tip */
   it('shows Refresh as an icon button, and no Run button while nothing is marked', async () => {
     await show(rig([mk(1, 'approval')]));
-    expect(screen.getByRole('button', { name: REFRESH })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Refresh' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Run/ })).toBeNull();
   });
   /** @req FR:reactor/board-page/filter.scope.active */

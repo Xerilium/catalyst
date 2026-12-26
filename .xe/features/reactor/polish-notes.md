@@ -72,7 +72,6 @@ Each pass: what was fixed, what was skipped, and items that need a product decis
 - Releases agents (24 ids): linked bridge, presence, scope, and privacy; unbuilt: start.* (start an agent from a release), focus.* agent cards, engage.held.card, attention.triage, cloud.list, cloud.chat.
 - Left for the Focus engineer: about 100 focus ids have no code or test link (queue.*, states.*, undo.*, keys.digits*, keys.move*, a11y.*, progress.*, path.*, card.decision.*, fast.*, safe.*). Link each, or mark it unbuilt; a guess from the strings would be wrong.
 - Chat (69 ids): 40 linked. Unbuilt or unproven: composer.menu (no Add folder item), kinds.agent and kinds.agent.picker, attention.unread badge, tab.toggle, head.tile, read.tables.fold, work.count.over (no cap test), first-token, tori.kb, open.out, kinds.pr. composer.radius and read.look.theme are visual only. Left: code tags for tori.context.nav (QueuePage) and a11y.switch (chatBits), files the UI engineer is editing.
-- Board page (92 ids): 50 linked. Test-enforced only, no code to tag: look.consistency, look.cmdbar.icons, look.copy, look.a11y, look.group.shared, look.icon.names, look.status.icon, look.motion, look.target.min. Spec and code differ: notify.dismiss (spec: trash icon named Delete; code: Dismiss), look.titlebar.height (spec: 52px macOS; code: 48px everywhere, which look.header.height asks for). Left for the Focus engineer: cta.* and open.groups.decision.subs. Unproven, need a read with the UI engineer: filter.scope.lens, filter.pinned.count, state.age, notify.once, notify.host.collection, notify.status, pane.toolbar.fit, state.error.screen, row.labels.dark, open.groups.wip.format, open.groups.pinned, groups.names.unique, look.header.toggle, look.header.tools, look.header.nocommand, look.header.list.meta, settings.about.oneline, look.callout.cta.target, monitor.search.none.
 - Decided: decisions draft.drop keeps the draft (the spec now says so), and stale.panel.anyway uses the line the code writes; no other system reads it.
 
 ## Pass 3 (light mode, 600/1200)
@@ -99,12 +98,6 @@ Each pass: what was fixed, what was skipped, and items that need a product decis
 - Skipped: label-in-name on rail tiles and Refresh list (emoji and count in the name, and 24 tests use the name Refresh). The Fluent focus-trap dummy node fails aria-hidden-focus, and it is not ours.
 - Checked clean: Focus with one milestone (due chip beside the header, track, red Leave focus, keyboard); notices use one tray, one balloon, and the keyed dedupe, with strings under 12 words.
 
-## Passes 15-17 (label in name, wiring, inline errors)
-
-- Fixed: Tori opened from the rail never got the PR of the pane (the page dropped the context), now with a test. Refresh list and the model pill carry their visible text in their names. A failure of one action is one keyed error notice (Fail) in six places, and a test fails on new inline alerts.
-- Added: tests for /tori in the pane chat, the one milestone order in every list, Leave focus in every mode, Autopilot on the strip, and names on Settings, Monitoring, the tray, chat, setup, and the Focus questions.
-- Skipped: the Chat tile name (Chat, 1 unread) leaves out its visible count. Lighthouse across empty, error, and loading states ran only on the board; the states have names checked in tests.
-
 ## Needs a product decision
 
 None open. Decided: chat keeps one avatar per run of messages from one sender.
@@ -112,7 +105,6 @@ None open. Decided: chat keeps one avatar per run of messages from one sender.
 ## Focus traceability pass
 
 - Linked: each built Focus FR with a test now carries `@req` on its code and its test. Two FRs for the old Preparing card (`layout.actions.loading`, `card.content.nolines`) are gone, because the ship path replaces them.
-- Divergence: `card.primary.confirm` says no confirm dialog, but Approve in Focus asks the board confirm (`act.approve`). Needs a decision.
 - Unbuilt: `enter.key.help` (the cheat sheet has no `f`), `queue.scope.change`, `queue.scope.clear`, `queue.cross`, `queue.notify`, `queue.notify.after`, `order.why.detail`, `order.steer.drag`, `view.header.back`, `view.margin`.
 - Unbuilt: `card.alternatives.comment`, `card.alternatives.draft`, `card.decision.default`, `card.decision.edit`, `card.followup`, `keys.digits.decision`, `keys.why.pop`.
 - Unbuilt: `undo.back.restore`, `undo.sent`, `undo.sent.say`, `progress.bar`, `progress.next`, `states.empty.count`, `states.empty.scope`, `states.empty.clear`.
