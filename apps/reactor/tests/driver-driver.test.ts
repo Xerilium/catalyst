@@ -1729,6 +1729,7 @@ describe('the processing order', () => {
   };
   const wk = (n: number, kind: 'review' | 'sweep', minute = n): Work => ({ id: `auto:o/r#${n}`, key: `o/r#${n}`, kind, repoClass: 'other', at: at(minute) });
   // @req FR:reactor/sweep-driver/run.order.tier
+  // @req FR:reactor/sweep-driver/queue.tag
   it('starts what the owner asked for first, then updates on Autopilot-approved PRs, other approved PRs, Autopilot PRs not approved, and the rest, oldest first inside a tier', () => {
     const items = [wk(1, 'sweep', 1), wk(2, 'sweep', 2), wk(3, 'sweep', 3), wk(4, 'sweep', 4), wk(5, 'sweep', 5)];
     const rows = [prow(1, 'unreviewed'), prow(2, 'sweep'), prow(3, 'approval', { approved: true }), prow(4, 'sweep', { approved: true }), prow(5, 'unreviewed')];
@@ -2134,6 +2135,8 @@ describe('flyout data', () => {
     expect(sc.scopes).toEqual(['hybrid', 'reactor', 'system']);
     expect(sc.default).toBe('hybrid');
     expect(sc.boxes.map((b) => b.id)).toEqual(['sessions', 'servers', 'cpu', 'mem']);
+    // The capacity data carries the cores and the memory of the machine. @req FR:reactor/sweep-driver/monitor.scope.totals
+    expect(sc.totals).toEqual({ cores: expect.any(Number), memMB: expect.any(Number) });
     expect(sc.boxes.find((b) => b.id === 'cpu')).toMatchObject({ reactor: 20, outside: 10, system: 30, limit: 80 });
   });
   // @req FR:reactor/sweep-driver/flyout.idle
@@ -3174,6 +3177,31 @@ describe('a bot PR that conflicts', () => {
     expect(botRebase).toHaveBeenCalledTimes(1);
     for (let i = 0; i < 12; i++) { b.clock.fire(61_000); await b.driver.tick(); await flush(); }
     expect(resolves(b)).toHaveLength(1);
+  });
+  // @req FR:reactor/sweep-driver/doctor.slot
+  it('gives the doctor the slot only when no work waits and none runs, and gives it up when the wait is aborted', async () => {
+    const r = rig();
+    r.driver.start();
+    queue(r, 'o/r#1', 'review');
+    await r.driver.tick();
+    await flush();
+    let idle: boolean | undefined;
+    void r.driver.whenIdle!().then((v) => { idle = v; });
+    await flush();
+    expect(idle).toBeUndefined();
+    r.fx.started[0]!.finish({ status: 'done' });
+    await r.driver.idle();
+    r.clock.fire(31_000);
+    await flush();
+    expect(idle).toBe(true);
+    const stop = new AbortController();
+    queue(r, 'o/r#2', 'review');
+    let gone: boolean | undefined;
+    void r.driver.whenIdle!(stop.signal).then((v) => { gone = v; });
+    stop.abort();
+    r.clock.fire(31_000);
+    await flush();
+    expect(gone).toBe(false);
   });
   // @req FR:reactor/sweep-driver/bot.rebase.gate
   it('asks only dependabot and renovate, not any account that ends in [bot]', async () => {
