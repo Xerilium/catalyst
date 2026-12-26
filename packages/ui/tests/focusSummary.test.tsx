@@ -68,6 +68,7 @@ describe('the walkthrough report', () => {
     expect(/\p{Extended_Pictographic}/u.test(box().textContent ?? '')).toBe(false);
   });
   // @req FR:reactor/focus/progress.summary.primary
+  // @req FR:reactor/focus/progress.summary.again
   it('says Nothing moved this time, and offers Go again as the main button', async () => {
     const user = await go(rows());
     for (let i = 0; i < 3; i++) await user.keyboard('s');

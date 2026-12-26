@@ -29,6 +29,9 @@ export interface KeyInput { key: string; meta: boolean; ctrl: boolean; alt: bool
  * @req FR:reactor/board-page/keys.search
  * @req FR:reactor/board-page/keys.group
  * @req FR:reactor/board-page/keys.help
+ * @req FR:reactor/focus/enter.key
+ * @req FR:reactor/focus/keys.accept
+ * @req FR:reactor/focus/keys.skip
  */
 export function keyAction(k: KeyInput, chord: boolean): KeyAction | null {
   if (k.meta || k.ctrl || k.alt) return null;

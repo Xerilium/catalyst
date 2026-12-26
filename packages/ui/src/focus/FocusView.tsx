@@ -74,6 +74,62 @@ export interface FocusProps {
   onFix?: (r: QueueRow) => Promise<unknown> | void;
 }
 
+// @req FR:reactor/focus/view.header.one
+// @req FR:reactor/focus/view.exit
+// @req FR:reactor/focus/view.keys
+// @req FR:reactor/focus/view.text
+// @req FR:reactor/focus/layout.ref
+// @req FR:reactor/focus/layout.ref.labels
+// @req FR:reactor/focus/layout.title
+// @req FR:reactor/focus/layout.ref.plain
+// @req FR:reactor/focus/layout.ref.pane
+// @req FR:reactor/focus/layout.ref.gap
+// @req FR:reactor/focus/layout.context
+// @req FR:reactor/focus/layout.context.tier
+// @req FR:reactor/focus/layout.unblocks
+// @req FR:reactor/focus/layout.unblocks.list
+// @req FR:reactor/focus/layout.question
+// @req FR:reactor/focus/layout.question.multi
+// @req FR:reactor/focus/layout.question.fit
+// @req FR:reactor/focus/layout.question.none
+// @req FR:reactor/focus/layout.actions
+// @req FR:reactor/focus/layout.actions.question
+// @req FR:reactor/focus/layout.actions.skip
+// @req FR:reactor/focus/layout.actions.done
+// @req FR:reactor/focus/layout.actions.snooze
+// @req FR:reactor/focus/review.kind
+// @req FR:reactor/focus/review.verdict
+// @req FR:reactor/focus/review.brief
+// @req FR:reactor/focus/review.concerns
+// @req FR:reactor/focus/review.concerns.more
+// @req FR:reactor/focus/review.size
+// @req FR:reactor/focus/review.primary.combo
+// @req FR:reactor/focus/review.autopilot
+// @req FR:reactor/focus/card.content
+// @req FR:reactor/focus/card.primary
+// @req FR:reactor/focus/card.primary.one
+// @req FR:reactor/focus/card.alternatives.applies
+// @req FR:reactor/focus/card.always
+// @req FR:reactor/focus/card.decision.single
+// @req FR:reactor/focus/card.advance
+// @req FR:reactor/focus/undo.hold.notice
+// @req FR:reactor/focus/undo.back
+// @req FR:reactor/focus/progress.summary.line
+// @req FR:reactor/focus/progress.summary.waiting
+// @req FR:reactor/focus/progress.summary.empty
+// @req FR:reactor/focus/progress.summary.back
+// @req FR:reactor/focus/progress.summary.answer
+// @req FR:reactor/focus/progress.summary.failed.many
+// @req FR:reactor/focus/progress.summary.plain
+// @req FR:reactor/focus/progress.summary.again
+// @req FR:reactor/focus/batch.choose
+// @req FR:reactor/focus/batch.choose.remember
+// @req FR:reactor/focus/batch.box.left
+// @req FR:reactor/focus/batch.rest
+// @req FR:reactor/focus/agent.ui
+// @req FR:reactor/focus/a11y.labels
+// @req FR:reactor/focus/a11y.ring
+// @req FR:reactor/focus/path.finish
 export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onExit, onClearScope, onFix, mode: mode0 = 'all', boxMinutes: box0, saved, scopeOf, onSave, agent, onChrome, renderAgent, onRestate }: FocusProps) {
   const [mode, setMode] = useState<FocusMode>(mode0);
   const [boxMinutes, setBox] = useState<number | undefined>(box0);

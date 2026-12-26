@@ -110,6 +110,9 @@ describe('the focus header', () => {
 
 // @req FR:reactor/focus/layout.ref
 describe('the card layout', () => {
+  // @req FR:reactor/focus/layout.title
+  // @req FR:reactor/focus/layout.context
+  // @req FR:reactor/focus/layout.context.tier
   it('shows the ref, labels, and milestone above a large title, then the context, with no tier wording', async () => {
     await go([withX(1, 'approval', { labels: [{ name: 'bug', color: 'd73a4a' }], milestone: { name: 'v2' }, verdict: 'Safe' })]);
     const ref = screen.getByTestId('focus-ref');
@@ -123,6 +126,7 @@ describe('the card layout', () => {
     expect(card().querySelector('svg:not([aria-hidden])')).toBeNull();
   });
   // @req FR:reactor/focus/layout.unblocks
+  // @req FR:reactor/focus/layout.unblocks.list
   it('shows Unblocks n PRs as a collapsed section that lists one line per PR', async () => {
     const base = withX(1, 'approval', {}, {});
     const child = mk(2, 'pending', { stackedOn: 'acme/app#1' } as never, { action: 'sweep' });
@@ -137,6 +141,7 @@ describe('the card layout', () => {
     expect(li.querySelector('a')).toBeNull();
   });
   // @req FR:reactor/focus/layout.question
+  // @req FR:reactor/focus/path.options
   it('shows the question as a heading with radio options inside the card', async () => {
     await go([withX(3, 'decision', { ask: 'Pick', tag: 'Decide', question: qs })]);
     const sec = within(card()).getByRole('region', { name: 'Question' });
@@ -196,6 +201,7 @@ describe('the actions', () => {
     }
     expect(screen.queryByTestId('focus-alt-request-changes')).toBeNull();
   });
+  // @req FR:reactor/focus/card.alternatives.applies
   it('offers only the valid actions the host sends', async () => {
     await go([withX(1, 'approval', { validActions: ['approve', 'done'] })]);
     expect(screen.getByTestId('focus-primary')).toHaveTextContent('Approve');
@@ -213,6 +219,7 @@ describe('the actions', () => {
     expect(row.querySelectorAll('[data-primary]')).toHaveLength(1);
     expect(row.querySelectorAll('button:not([aria-haspopup])').length).toBeLessThanOrEqual(3);
   });
+  // @req FR:reactor/focus/layout.actions.question
   it('takes the options of a question from the question, with no PR actions', async () => {
     await go([withX(3, 'decision', { ask: 'Pick', tag: 'Decide', question: qs })]);
     expect(screen.queryByTestId('focus-primary')).toBeNull();
@@ -220,6 +227,7 @@ describe('the actions', () => {
     expect(screen.getByTestId('focus-skip')).toBeInTheDocument();
   });
   // @req FR:reactor/focus/layout.actions.snooze
+  // @req FR:reactor/focus/card.always
   it('always offers Snooze in the overflow menu', async () => {
     const { user, setAction } = await go([withX(1, 'approval', { mine: true })]);
     await user.click(screen.getByTestId('focus-overflow'));

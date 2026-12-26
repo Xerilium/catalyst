@@ -60,6 +60,7 @@ describe('the Focus card of a decision', () => {
     expect(await screen.findByTestId('focus-held-undo')).toBeInTheDocument();
   });
   // @req FR:reactor/focus/review.facts
+  // @req FR:reactor/focus/card.decision.details
   it('shows no Why you row, and keeps Size, Checks, Review, and Last activity collapsed after the answers', async () => {
     const user = await go([decide(1)]);
     const card = screen.getByTestId('focus-card');

@@ -105,6 +105,12 @@ interface Props {
  */
 export function TopBar(p: Props) {
   const [fly, setFly] = useState(false);
+  // @req FR:reactor/focus/enter.button.place
+  // @req FR:reactor/focus/enter.button.count
+  // @req FR:reactor/focus/enter.button.primary
+  // @req FR:reactor/focus/enter.button.leave.plain
+  // @req FR:reactor/focus/enter.button.leave.danger
+  // @req FR:reactor/focus/enter.button.hidden
   const hr = useRef<HTMLDivElement>(null);
   useLightDismiss(fly, (n) => !!hr.current?.contains(n), () => setFly(false), false);
   return (

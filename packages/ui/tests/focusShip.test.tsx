@@ -35,6 +35,8 @@ describe('the due chip', () => {
 
 // @req FR:reactor/focus/path
 describe('the path to ship', () => {
+  // @req FR:reactor/focus/view.header.cleared
+  // @req FR:reactor/focus/path.progress
   it('starts at once for one milestone, with no dialog, and reads n of m cleared', async () => {
     const { user } = await start();
     await user.keyboard('f');

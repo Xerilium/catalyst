@@ -15,6 +15,7 @@ const card = () => screen.getByTestId('focus-card');
 
 // @req FR:reactor/focus/review.kind
 describe('the review card', () => {
+  // @req FR:reactor/focus/review.verdict
   it('has no options and no radio group, and shows the verdict as its heading', async () => {
     await go([rev()]);
     expect(within(card()).queryAllByRole('radio')).toHaveLength(0);
@@ -31,6 +32,7 @@ describe('the review card', () => {
     expect(screen.getByTestId('focus-brief')).toHaveTextContent('The change is small and tested.');
   });
   // @req FR:reactor/focus/review.concerns
+  // @req FR:reactor/focus/review.concerns.more
   it('lists the top 3 concerns, and says how many more with no control', async () => {
     await go([rev({ concerns: ['One src/a.ts:1', 'Two src/b.ts:2', 'Three src/c.ts:3', 'Four src/d.ts:4', 'Five src/e.ts:5'], concernsTotal: 7 })]);
     const list = screen.getByTestId('focus-concerns');
@@ -110,6 +112,7 @@ describe('the button of a fix', () => {
     expect(await screen.findByText('Sign in failed')).toBeInTheDocument();
     expect(screen.getByTestId('focus-card')).toBeInTheDocument();
   });
+  // @req FR:reactor/focus/review.fix.stay
   it('opens the PR when the link of the fix is pr', async () => {
     const user = userEvent.setup();
     const open = vi.fn();

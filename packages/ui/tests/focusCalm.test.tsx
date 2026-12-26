@@ -27,6 +27,7 @@ afterEach(() => { vi.useRealTimers(); });
 
 // @req FR:reactor/focus/enter.button
 describe('the Focus split button', () => {
+  // @req FR:reactor/focus/enter.button.place
   it('sits in the command bar next to Refresh list, with the count of the view', async () => {
     await go();
     const bar = screen.getByRole('toolbar');
@@ -76,6 +77,8 @@ describe('the pane', () => {
 
 // @req FR:reactor/focus/view.exit
 describe('the calm card', () => {
+  // @req FR:reactor/focus/enter.button.count
+  // @req FR:reactor/focus/view.header.sub
   it('has a Leave focus command, no close button, and shows the progress in the header', async () => {
     const { user } = await go();
     await user.keyboard('f');
@@ -116,6 +119,8 @@ describe('the calm card', () => {
   });
   // @req FR:reactor/focus/view.alt
   // @req FR:reactor/focus/view.skip
+  // @req FR:reactor/focus/card.primary.one
+  // @req FR:reactor/focus/card.alternatives
   it('has one primary button, one alternative, Skip, and an overflow menu with Snooze', async () => {
     const { user } = await go();
     await user.keyboard('f');

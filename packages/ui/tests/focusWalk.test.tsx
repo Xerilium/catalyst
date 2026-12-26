@@ -75,6 +75,7 @@ describe('entry points', () => {
 
 // @req FR:reactor/focus/enter.exit
 describe('leave and resume', () => {
+  // @req FR:reactor/focus/enter.exit.row
   it('leaves on Esc and puts the focus on the row of the last card', async () => {
     const { user } = await start();
     await user.keyboard('{Escape}');

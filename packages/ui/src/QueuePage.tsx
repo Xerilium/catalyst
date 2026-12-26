@@ -149,7 +149,11 @@ function QuitPin({ driver, host }: { driver: Driver | undefined; host: QueueHost
 }
 
 /** The commands of Focus, in the command bar: the time filter, and Start over. @req FR:reactor/focus/view.commands */
+// @req FR:reactor/focus/view.commands.one
+// @req FR:reactor/focus/view.commands.icon
+// @req FR:reactor/focus/view.commands.why
 function FocusCommands({ chrome }: { chrome: FocusChrome }) {
+  // @req FR:reactor/focus/enter.resume.reset
   const one = chrome.filter.options.length <= 1;
   return (
     <>
@@ -985,6 +989,11 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
         })}{all.filter(isFollowupRow).map((r) => <FollowupRowItem key={r.followup.id} row={r} open={open} />)}</>;
   // Queued for AI holds real subgroups, each collapsible like the others. @req FR:reactor/board-page/open.groups.pending.subs
   /** The Focus icon of a group header: the count of cards it walks, for the tooltip. @req FR:reactor/focus/enter.group.tip */
+  // @req FR:reactor/focus/enter.group.other
+  // @req FR:reactor/focus/enter.group.hover
+  // @req FR:reactor/focus/enter.group.count
+  // @req FR:reactor/focus/enter.group.click
+  // @req FR:reactor/focus/enter.group.text
   const focusN = (rows: QueueRow[]) => rows.filter(waitsOnOwner).length;
   const queuedGroup = (g: { id: GroupId; rows: QueueRow[] }, title?: string, sub?: boolean) => QUEUED_SUBS.filter((s) => g.rows.some((r) => (r.detail?.queued?.sub ?? 'update') === s)).length < 2 ? (
     // One kind alone shows flat, with no sub-group header. @req FR:reactor/board-page/open.groups.sub.rule

@@ -36,6 +36,9 @@ const msOf = (r: QueueRow) => r.detail?.milestone?.name;
  * @req FR:reactor/focus/pre.other
  * @req FR:reactor/focus/pre.pinned
  * @req FR:reactor/focus/pre.scope
+ * @req FR:reactor/focus/pre.base.pinned
+ * @req FR:reactor/focus/pre.alias
+ * @req FR:reactor/focus/pre.repos
  */
 export function preBoxes(i: PreInput): PreBox[] {
   const inView = new Set(i.view.map(keyOf));

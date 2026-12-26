@@ -36,6 +36,10 @@ describe('Focus', () => {
     expect(screen.queryByRole('region', { name: 'Focus' })).toBeNull();
   });
   // @req FR:reactor/focus/card.content
+  // @req FR:reactor/focus/card.content.why
+  // @req FR:reactor/focus/card.primary
+  // @req FR:reactor/focus/undo.hold.notice
+  // @req FR:reactor/focus/keys.accept
   it('shows the first card by tier, with the why line and one primary action', async () => {
     const { user } = await start();
     await user.click(fbtn());
@@ -46,6 +50,8 @@ describe('Focus', () => {
     expect(document.querySelectorAll('.rx-fo-acts [data-primary]')).toHaveLength(1);
   });
   // @req FR:reactor/focus/undo.hold
+  // @req FR:reactor/focus/card.advance
+  // @req FR:reactor/focus/keys.skip
   it('holds an action for 8 seconds, shows the next card at once, and sends it after the hold', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const { user, setAction } = await start();
@@ -84,6 +90,7 @@ describe('Focus', () => {
     expect(screen.getByRole('article')).not.toHaveTextContent('Subject 1');
   });
   // @req FR:reactor/focus/card.decision
+  // @req FR:reactor/focus/card.decision.single
   it('draws the decision as the interview inside the card, not as a dialog', async () => {
     const { user } = await start();
     await user.click(fbtn());
@@ -95,12 +102,14 @@ describe('Focus', () => {
     expect(within(card).queryByRole('button', { name: 'Next' })).toBeNull();
   });
   // @req FR:reactor/focus/enter.group
+  // @req FR:reactor/focus/enter.group.click
   it('starts on one group from the Focus these button in its header', async () => {
     const { user } = await start();
     await user.click(screen.getAllByRole('button', { name: 'Focus these' })[0]!);
     expect(screen.getByRole('region', { name: 'Focus' })).toBeInTheDocument();
   });
   // @req FR:reactor/board-page/cta.group.none
+  // @req FR:reactor/focus/enter.group.text
   it('shows no text button in a group header, only the Focus icon', async () => {
     await start();
     const sec = document.querySelector('section[data-group-id="decision"]') as HTMLElement;

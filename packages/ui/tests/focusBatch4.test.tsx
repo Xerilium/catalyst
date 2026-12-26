@@ -37,6 +37,7 @@ describe('the header and the commands', () => {
 
 describe('the card ref and title', () => {
   // @req FR:reactor/focus/layout.ref
+  // @req FR:reactor/focus/layout.ref.plain
   it('links the repo and number to the PR, with no hash', async () => {
     const open = vi.fn();
     const user = await go([appr(1)], { open });
@@ -68,6 +69,7 @@ describe('the card ref and title', () => {
 describe('labels and command icons', () => {
   const labeled = { labels: [{ name: ':bug: Bug', color: 'd73a4a' }, { name: 'plain' }] };
   // @req FR:reactor/board-page/row.labels
+  // @req FR:reactor/focus/layout.ref.labels
   it('shows a label as a pill in its own GitHub color, with the emoji kept', async () => {
     await go([appr(1, labeled)]);
     const pill = within(screen.getByTestId('focus-card')).getAllByTestId('label')[0]!;
