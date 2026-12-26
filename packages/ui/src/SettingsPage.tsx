@@ -150,6 +150,7 @@ function Settings({ host, driver, onDone, section, search = '', layout = 'layere
     <main className="rx-set" aria-label={S.settingsTitle}>
       <div className="rx-sc">
         <h2 className="rx-sr">{S.settingsTitle}</h2>
+        {/* @req FR:reactor/board-page/settings.hint.none */}
         <p className="rx-sl"><span className="rx-saved" role="status">{toast ? S.sSaved : ''}</span></p>
         {error && <Callout tone="critical" className="rx-serr"><span className="rx-sbt">{error}</span></Callout>}
         {!view ? <p className="rx-note" role="status">{error ? '' : S.sLoading}</p> : (

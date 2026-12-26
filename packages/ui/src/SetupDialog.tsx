@@ -274,6 +274,7 @@ export function SetupDialog({ host, onSettings }: { host: QueueHost; /** Opens t
     <>
       <span className="rx-sr" role="status" aria-live="polite">{live}</span>
       <div className="rx-wiz-top">
+        {/* @req FR:reactor/board-page/setup.wizard.progress */}
         <StepProgress steps={STEPS.map((n) => S[`setupStep${n}` as 'setupStep1'])} current={step} label={S.setupStepsLabel} />
         {!gated && <Button appearance="subtle" size="small" className="rx-tbb" aria-label={S.setupClose} title={S.setupClose} icon={<Dismiss16Regular />} onClick={close} />}
       </div>

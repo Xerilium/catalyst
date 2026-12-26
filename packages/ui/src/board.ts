@@ -32,6 +32,7 @@ export const groupOfRow = (r: Pick<QueueRow, 'group'>): GroupId => (GROUP_ORDER.
  * One section per non-empty leaf group, in group order.
  * @req FR:reactor/board-page/open.groups
  */
+// @req FR:reactor/board-page/open.groups.filtered
 export function groupRows(rows: QueueRow[], needsMe = false): { id: GroupId; rows: QueueRow[] }[] {
   return GROUP_ORDER.filter((id) => !needsMe || NEEDS_ME_GROUPS.includes(id)).map((id) => ({ id, rows: rows.filter((r) => groupOfRow(r) === id) })).filter((g) => g.rows.length > 0);
 }
@@ -105,6 +106,7 @@ export const DEFAULT_OPEN: readonly (GroupId | ParentId)[] = ['pinned', 'approva
  * @req FR:reactor/board-page/keep.owner.only
  * @req FR:reactor/board-page/keep.owner.layout
  */
+// @req FR:reactor/board-page/keep.defaults.queued
 export const isOpen = (open: Record<string, boolean>, id: GroupId | ParentId, layout: 'layered' | 'flat' = 'flat'): boolean =>
   open[id] ?? (layout === 'layered' && !!parentOf(id as GroupId) ? true : DEFAULT_OPEN.includes(id));
 
@@ -309,6 +311,7 @@ export function filteredLinks(rows: QueueRow[], s: Sel): { repo: string; name: s
   return [...pairs.values()].sort((a, b) => baseName(a.repo).toLowerCase().localeCompare(baseName(b.repo).toLowerCase()) || String(a.ms).localeCompare(String(b.ms))).map((p) => ({ ...p, name: baseName(p.repo), url: PULLS(p.repo, p.ms) }));
 }
 
+// @req FR:reactor/board-page/filter.milestone.latest.count
 /** Rows marked `latest` under the repo and search filters. @req FR:reactor/board-page/filter.milestone.latest */
 export const latestCount = (rows: QueueRow[], s: Sel, needsMe = false): number => counted(rows, { ...s, needs: needsMe || s.needs }, 'milestones').filter((r) => r.detail?.latest).length;
 

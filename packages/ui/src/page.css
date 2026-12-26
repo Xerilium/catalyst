@@ -6,7 +6,10 @@
    @req FR:reactor/board-page/look.type */
 body { margin: 0; background: var(--gen-color-surface-1); }
 /* The chrome band is 52px on macOS, and 48px on Windows under a 40px title bar. The page sets data-platform on the root. */
+/* The header rows share one height, and the row is a drag region. @req FR:reactor/board-page/look.header.height */
 html { --rx-hh: 48px; --rx-tb: 0px; --rx-hov: color-mix(in srgb, var(--gen-color-text-primary) 6%, transparent); --rx-press: color-mix(in srgb, var(--gen-color-text-primary) 10%, transparent); --rx-sel: color-mix(in srgb, var(--gen-color-brand-50) 14%, transparent); --rx-chrome: color-mix(in srgb, var(--gen-color-surface-2) 80%, var(--gen-color-surface-1)); }
+/* A scrim is the shadow color at 32% in light and 50% in dark. @req FR:reactor/board-page/look.scrim */
+/* Text links use brand 60 in light and brand 70 in dark. @req FR:reactor/board-page/look.link */
 [data-gen-mode] { --rx-scrim: color-mix(in srgb, var(--gen-color-shadow-cast) 32%, transparent); --rx-link: var(--gen-color-brand-60); }
 [data-gen-mode=dark] { --rx-scrim: color-mix(in srgb, var(--gen-color-shadow-cast) 50%, transparent); --rx-link: var(--gen-color-brand-70); --rx-sel: color-mix(in srgb, var(--gen-color-brand-50) 22%, transparent); }
 .rx-region { min-height: 100vh; background: var(--gen-color-surface-1); color: var(--gen-color-text-primary); font-family: var(--gen-type-family); font-size: var(--gen-type-body1-size); line-height: var(--gen-type-body1-line-height); -webkit-font-smoothing: antialiased; }
@@ -153,6 +156,7 @@ html .fui-DialogSurface { width: calc(100vw - 32px); max-width: 600px; }
 
 /* The window: the sidebar, the board, and the PR pane, side by side. The shell's view sits over .rx-slot.
    @req FR:reactor/app/pane.@view */
+/* The shell and the split have one rule each, and the window never scrolls. @req FR:reactor/board-page/layout.shell */
 .rx-shell { display: flex; flex-direction: column; height: 100vh; }
 .rx-main { display: flex; flex: 1 1 0; min-height: 0; position: relative; }
 .rx-split { display: flex; flex: 1 1 0; min-height: 0; position: relative; overflow: hidden; }
@@ -240,6 +244,7 @@ html[data-shell=native][data-platform=darwin] body, html[data-shell=native][data
 .rx-ttl > h1 { flex: none; }
 /* The count after the title gives way first, with an ellipsis, so it never runs under the age. @req FR:reactor/board-page/look.header.list.age */
 .rx-ttl > span { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Under 480px the updated time hides unless it is stale. @req FR:reactor/board-page/look.header.list.age.narrow */
 @media (max-width: 480px) { .rx-hage:not(.rx-stale) { display: none; } }
 .rx-hage { color: var(--gen-color-text-secondary); margin-inline-start: auto; flex: none; align-self: center; font-size: var(--gen-type-caption1-size); line-height: 16px; white-space: nowrap; padding-inline-end: var(--gen-space-s); }
 .rx-hage.rx-stale { color: var(--gen-color-status-warning-fg); }
@@ -291,6 +296,7 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-tcv svg { width: 12px; height: 12px; }
 .rx-rail[data-wide] .rx-tcv, .rx-rail[data-over] .rx-tcv { position: static; margin-inline-start: auto; width: 16px; height: 16px; }
 .rx-rail[data-wide] .rx-tcv svg, .rx-rail[data-over] .rx-tcv svg { width: 16px; height: 16px; }
+/* The count badge of a tile is dark, and brand when the tile is selected. @req FR:reactor/board-page/filter.scope.tile.badge */
 .rx-tc { position: absolute; top: -4px; inset-inline-end: -6px; min-width: 16px; height: 16px; box-sizing: border-box; padding: 0 4px; border-radius: var(--gen-radius-pill); background: var(--gen-color-neutral-40); color: var(--gen-color-text-primary); box-shadow: 0 0 0 2px var(--rx-chrome); font-size: var(--gen-type-caption1-size); line-height: 16px; text-align: center; font-weight: var(--gen-type-weight-semibold); font-variant-numeric: tabular-nums; pointer-events: none; }
 .rx-rail { --rx-seg-fill: var(--gen-color-brand-70); }
 :is([data-gen-mode=dark]) .rx-rail { --rx-seg-fill: var(--gen-color-brand-110); }
@@ -745,6 +751,7 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-cmdbar { display: flex; align-items: center; justify-content: flex-start; gap: 0; height: 40px; box-sizing: border-box; padding: 0 var(--gen-space-m); }
 .rx-cmdbar .rx-search { flex: 0 1 180px; width: 180px; min-width: 120px; transition: width var(--gen-duration-quick) var(--gen-ease-deliberate), flex-basis var(--gen-duration-quick) var(--gen-ease-deliberate); }
 /* Under 420 px the search shrinks to what is left of the row, so it never pushes past the window edge. */
+/* At 360px the search shrinks to the space left. @req FR:reactor/board-page/look.narrow */
 @media (max-width: 420px) { .rx-cmdbar .rx-search { flex: 1 1 0; width: auto; min-width: 44px; } }
 .rx-cmdbar .rx-search:focus-within { flex-basis: 50ch; width: 50ch; max-width: 70%; }
 .rx-split2 { display: inline-flex; align-items: center; }

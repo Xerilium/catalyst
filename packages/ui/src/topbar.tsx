@@ -60,7 +60,7 @@ interface Props {
   /** Shows the nav when it is hidden; the command bar holds the Filters command. @req FR:reactor/board-page/look.header.filters */
   filters?: () => void;
   tray?: ReactNode;
-  refresh?: { onClick: () => void; /** Refresh all: runs the sweep now, as Run now does. */ onAll?: () => void; busy: boolean; tip: string; stale?: string; /** The updated time, always, such as `Updated 3 min ago`. */ age?: string; /** The flyout: what the last refresh did, and the log buttons. */ panel?: { lines: string[]; error: boolean; onOpenLog?: () => void; onRevealLog?: () => void } };
+  refresh?: { onClick: () => void; /** Refresh all: runs the sweep now, as Run now does. @req FR:reactor/board-page/look.header.refresh.all */ onAll?: () => void; busy: boolean; tip: string; stale?: string; /** The updated time, always, such as `Updated 3 min ago`. */ age?: string; /** The flyout: what the last refresh did, and the log buttons. */ panel?: { lines: string[]; error: boolean; onOpenLog?: () => void; onRevealLog?: () => void } };
   pane?: { on: boolean; toggle: () => void };
   /** The Focus split button, next to Refresh list. @req FR:reactor/focus/enter.button */
   focus?: {

@@ -407,6 +407,7 @@ function useChatTab(host: ChatHost | undefined, row: QueueRow | undefined, chatO
 /** The action menu props without the Chat item; the Chat and PR toggle opens the chat. */
 const withoutChat = (p: SelectProps): SelectProps => { const { chat: _chat, ...rest } = p; return rest; };
 
+// @req FR:reactor/board-page/read.toolbar
 function Toolbar({ state, address, row, repos, icons, onFilter, pane, onAct, toggle, strip, chatTab, chatOn, onHeaderHost, agentHost }: { /** The agent of the PR shows as a chip beside the actions. */ agentHost?: ChatHost; /** Chat shows: the second row is the header of the chat. */ chatOn?: boolean; onHeaderHost?: (el: HTMLElement | null) => void; /** Adds the Chat tab, and picks a tab of the pane. */ chatTab?: (k: PaneTab) => void; state: PaneState; /** The PR strip: absent when the PR is not listed. */ strip?: { data: StripData; open: boolean; toggle: () => void }; /** The PR the header names, on either tab. */ address: string; row?: QueueRow; /** Every repo of the row's collection. */ repos: string[]; icons?: Record<string, string>; onFilter?: (repos: string[]) => void; pane: (c: PaneCommand) => void; onAct?: (row: QueueRow, kind: string) => void; /** The pane toggle, at the end of the first row. */ toggle: () => void }) {
   const chatExtras = useChatTab(agentHost, row, chatOn, () => chatTab?.('chat'));
   const s = toolbarState(state);

@@ -721,6 +721,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
         return host.setAction!(key, { ...body, confirm: true });
       })) as ActResult | void;
       const undo = flag ? () => { void (async () => { setBusy((b) => ({ ...b, [key]: kind })); try { await host.setAction!(key, drop[0] ? { kind: drop[0], op: 'add', replaces: kind as FlagKind } : { kind, op: op === 'add' ? 'remove' : 'add' }); } catch (e) { say({ text: e instanceof Error ? e.message : String(e), key, error: true }); } await settle(key); })(); }
+      // @req FR:reactor/board-page/act.mark.undo
         : kind === 'snooze' || kind === 'review' || kind === 'sweep' || kind === 'assist' || kind === 'autopilot' ? () => { void (async () => { try { await host.setAction!(key, null); } catch { /* the page reads the list again */ } await load(); })(); } : undefined;
       say({ text: (r && r.message) || actionName(kind), key, ...(undo ? { undo } : {}) });
     } catch (e) {

@@ -57,6 +57,7 @@ export function keyAction(k: KeyInput, chord: boolean): KeyAction | null {
 }
 
 /** The keys the cheat sheet lists, each with its words. */
+// @req FR:reactor/board-page/keys.advertise
 const LIST: [string[], 'keyMove' | 'keyOpen' | 'keyExternal' | 'keyDetails' | 'keyAction' | 'keyComment' | 'keySearch' | 'keyScope' | 'keyGroup' | 'keyEscape' | 'keyPane' | 'keySwitch' | 'keyHelp' | 'keyFocus' | 'keySettings' | 'keyNav'][] = [
   [['j', 'k'], 'keyMove'], [['Enter'], 'keyOpen'], [['Space', '→', '←'], 'keyDetails'], [['a'], 'keyAction'], [['c'], 'keyComment'], [['o'], 'keyExternal'],
   [['/'], 'keySearch'], [['s'], 'keyScope'], [['g', '1-6'], 'keyGroup'], [['Esc'], 'keyEscape'], [['Cmd+\\'], 'keyPane'], [['Cmd+B'], 'keyNav'], [['F6'], 'keySwitch'], [['f'], 'keyFocus'], [['?'], 'keyHelp'], [['Cmd+,'], 'keySettings'],

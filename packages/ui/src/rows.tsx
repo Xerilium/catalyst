@@ -147,18 +147,22 @@ function Extras({ row, group, now, open, saved }: { row: QueueRow; group: GroupI
       {(group === 'live' || group === 'live-active') && (() => { const sv = serverOf(d); return sv.state === 'running' ? (group === 'live' ? <Link href={sv.url} title={S.server} {...linkOpen(sv.url!, open, { server: row.url })}>{S.openServer}</Link> : null) : sv.state === 'starting' ? <span className="rx-lvst"><Spinner size="extra-tiny" />{S.liveStarting}</span> : <span title={S.noServer}>{S.liveNone}</span>; })()}
       {(d.autopilot || isWipGroup(group)) && d.updatedAt && <span title={S.sinceUpdate}>{age(now, d.updatedAt)}</span>}
       {(isWipGroup(group) || d.queued?.sub === 'wip') && d.wipAt && <span className="rx-wip" data-stale={isWipStale(d.wipAt, now) || undefined} title={isWipStale(d.wipAt, now) ? S.wipStaleTip : S.sinceUpdate}>{t('wipAge', { age: age(now, d.wipAt) })}</span>}
+      {/* @req FR:reactor/board-page/open.groups.pending.wip */}
       {isWipGroup(group) && d.wipNote && <span className="rx-qwhy" title={d.wipNote}>{d.wipNote}</span>}
+      {/* @req FR:reactor/board-page/open.rows.turn */}
       {d.assignee && <span className="rx-qtag" title={t('tagWithTip', { login: d.assignee })}>{t('tagWith', { login: d.assignee })}</span>}
       {d.adopted === 'bot' && <span className="rx-qtag" title={S.tagAdoptedTip}>{S.tagAdopted}</span>}
       {/* The cause the whole group shares sits in a tooltip; the line shows only what differs. @req FR:reactor/board-page/open.rows.queued.meta */}
       {/* The one reason the row is next. @req FR:reactor/board-page/open.rows.queued.reason */}
       {group === 'pending' && d.queued && queuedReason(d, now) && <span className="rx-qtag rx-qreason">{queuedReason(d, now)}</span>}
+      {/* @req FR:reactor/board-page/open.rows.queued.tags */}
       {group === 'pending' && d.queued?.origin && !(d.queued.origin === 'asked' && queuedReason(d, now)) && <span className="rx-qtag" title={d.queued.why}>{d.queued.origin === 'asked' ? S.qOriginAsked : S.qOriginAuto}</span>}
       {group === 'pending' && !d.queued?.origin && d.queued?.why && <span className="rx-qtag" title={d.queued.why}>{d.queued.why}</span>}
       {group === 'pending' && d.queued?.autopilot && <span className="rx-qtag">{d.queued.approved ? S.qApproved : S.qNotApproved}</span>}
       {group === 'pending' && d.queued?.rank !== undefined && (d.queued.sub === 'review' || d.queued.sub === 'update') && <span className="rx-rank" title={S.qRank}>#{d.queued.rank}</span>}
       {group === 'pinned' && d.pinnedFrom && <span className="rx-pinfrom" title={t('pinFrom', { group: flatTitle(d.pinnedFrom) })}>{flatTitle(d.pinnedFrom)}</span>}
       {group === 'pinned' && d.pinnedHidden && <span className="rx-pinhid" title={S[`pinHidden_${d.pinnedHidden}` as 'pinHidden_hidden']}>{S[`pinHidden_${d.pinnedHidden}` as 'pinHidden_hidden']}</span>}
+      {/* @req FR:reactor/board-page/open.groups.waiting.review */}
       {group === 'waiting-review' && d.waitingReview && <span className="rx-qwhy" title={d.waitingReview}>{d.waitingReview}</span>}
       {d.draftReview && <span className="rx-qwhy" title={S.draftReview}>{S.draftReview}</span>}
       {park}
@@ -364,6 +368,7 @@ export const KindIcon = ({ kind }: { kind: ActionKind }) => { const I = KIND_ICO
 const FLAG_ITEMS: readonly ActionKind[] = ['blocker', 'priority', 'stretch'];
 const OTHERS_ONLY: readonly ActionKind[] = ['review', 'approve'];
 const OWN_ONLY: readonly ActionKind[] = ['sweep', 'autopilot'];
+// @req FR:reactor/board-page/act.menu.shared
 export function ActionMenu({ runNow = false, chat, kind, labels, flags = [], busy, hasComment, open, onOpen, onPick, own = true, applied = [], canRequest = false, pinned = false, draft = false, strip = false, omit = [] }: SelectProps & { /** The trigger of the PR strip: a toolbar icon button with its own open state. */ strip?: boolean; /** Kinds to leave out: the ones the host already shows. */ omit?: readonly ActionKind[]; /** The PR is a draft of the owner, so Mark ready shows. @req FR:reactor/board-page/act.ready */ draft?: boolean; /** The PR is pinned: the command reads Unpin, with a filled pin. @req FR:reactor/board-page/act.pin */ pinned?: boolean; /** The row is in Recommend: Request changes, so the owner can submit that review. @req FR:reactor/board-page/act.request */ canRequest?: boolean; /** The owner wrote the PR. */ own?: boolean; /** The action labels the PR has. */ applied?: readonly string[] }) {
   const column = useContext(BoardColumn);
   const gate = useContext(AiGateContext);

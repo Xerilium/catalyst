@@ -762,6 +762,7 @@ export function CatalystHealth({ host, cat: loaded, loading, names = {}, icons =
   const allAction = () => {
     if (all && typeof all === 'object' && all.failed.length > 0) return <Button size="small" appearance="outline" disabled={!!all.retrying} onClick={(e) => { e.stopPropagation(); void retryFailed(all.failed); }}>{t('sUpgradeRetryFailed', { n: all.failed.length })}</Button>;
     return canUpgrade && can.ok && pickable().length > 1 ? <Button size="small" appearance="outline" disabled={all === 'busy'} onClick={(e) => { e.stopPropagation(); setAll('ask'); }}>{S.sUpgradeAll}</Button> : undefined;
+    // @req FR:reactor/board-page/settings.catalyst.all
   };
   const parts = [behind.length === 1 ? S.sHealthUpgradeOne : behind.length ? t('sHealthUpgrade', { n: behind.length }) : '', noAp.length === 1 ? S.sHealthNoAutopilotOne : noAp.length ? t('sHealthNoAutopilot', { n: noAp.length }) : ''].filter(Boolean);
   const summary = reading ? S.sHealthReading : parts.length ? <span className="rx-vbehind">{parts.join(' · ')}</span> : S.sHealthOk;
