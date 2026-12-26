@@ -1,30 +1,20 @@
 /**
  * The sweep driver: it looks for pending work, asks the governor, and runs each item through an executor. Every edge is injected.
  */
-import { buildFlyout, FIX, EXPIRED_ERROR, SIGNIN_ERROR, blockOf, buildQueueSnapshot, capacityOf, failedChecks, idleOf, signInOf } from './view';
+import { buildFlyout, EXPIRED_ERROR, SIGNIN_ERROR, blockOf, buildQueueSnapshot, capacityOf, failedChecks, idleOf, signInOf } from './view';
 import { configNote, isOn, localTimeoutMs, maxRetries, serverPattern, timeoutMs, type ConfigChange } from './config';
 export { configNote, isOn, localTimeoutMs, maxRetries, serverPattern, timeoutMs, type ConfigChange };
-import { NETWORK_ERROR, RECHECK_MS, causeCode, causeLook, causeReason } from './causes';
+import { NETWORK_ERROR, RECHECK_MS } from './causes';
 import { readJsonFile } from '../atomic';
-import { activityOf, ownerBlocked } from './handled';
+import { activityOf } from './handled';
 import { isAutopilotRow } from '@xerilium/catalyst-queue/need';
-import { readFileSync } from 'node:fs';
-import { cpus, totalmem } from 'node:os';
-import type { PrSavedComment, QueueList } from '@xerilium/catalyst-queue/schema';
 import { createSaver } from './saver';
-import type { AgentDispatcher } from '../dispatch';
-import { reactorPath } from '../userdir';
-import type { ContextStore } from './context';
 import { REACTOR_PREFIX } from './context';
-import { SAVE_STOP_PROMPT, PERMISSION_COMPLAINT, type Work, type SweepExecutor, type Outcome, type LiveRun, type SetupNeed, repoOfKey } from './executor';
-import type { Governor } from './governor';
+import { SAVE_STOP_PROMPT, PERMISSION_COMPLAINT, type Work, type SweepExecutor, type Outcome, type SetupNeed, repoOfKey } from './executor';
 import type { ChatSeam } from './types';
-import type { Preflight } from './preflight';
 import type { Registry } from './registry';
-import type { Sampler } from './sampler';
 import { UNREADABLE } from './usage';
-import type { Proof, Verifier } from './verify';
-import { autoMs, CHECK_FRESH_MS, type Scheduler } from './scheduler';
+import { autoMs, CHECK_FRESH_MS } from './scheduler';
 import { limiters } from './limiters';
 import { phaseStats } from './phases';
 import { reportBlockers } from '@xerilium/catalyst-queue/blocked';
@@ -33,7 +23,7 @@ import { groupOfNotice, type NoticeGroup } from './notice-group';
 import { noticeRuleProblem, prNotice } from './notice-text';
 import { errorLine } from './errors';
 import type { Decisions } from '../decisions';
-import { parseSteps, type LiveSteps } from './steps';
+import { parseSteps } from './steps';
 import { approxMB, STEP_MS, trim, type Memory } from './memory';
 import { UPGRADE_CATALYST_TASK, buildFixTask, STRAY_TASK } from './safety';
 import { filesText } from './prep';
@@ -43,407 +33,16 @@ import { AUTO_ACTION } from './scheduler';
 import { QUICK_DEFAULT, drainMin as drainOf, paceOf, phaseSummary, quickPlan as quickPlanOf, type QuickPlan } from './pace';
 import { prLabel, repoLabel } from '@xerilium/catalyst-queue/settings';
 import type { RuntimeChange } from '@xerilium/catalyst-queue/poll';
-import { cloudMax as cloudLimit } from './executor-cloud';
 import { cloudRoot, defaultCloudDir } from './cloud-dir';
-import { isActive, isFailed, type HistoryEntry, type AiActions, type Cleanup, type DriverState, type DriverView, type Hold, type Note, type Notice, type NoticeDetail, type FlyoutData, type LiveServerRow, type Idle, type PausedBy, type Prompt, type Server, type Session, type Workspace, type Run, type RunKind, type RunStatus, type StopReport, type StopResult, type Usage, type CacheStat, runFacts } from './types';
+import { isActive, isFailed, type HistoryEntry, type Cleanup, type DriverState, type DriverView, type Hold, type Note, type Notice, type FlyoutData, type PausedBy, type Prompt, type Server, type Session, type Workspace, type Run, type RunKind, type RunStatus, type StopResult, type Usage, runFacts } from './types';
 import type { RunHandle } from './runner';
 import { worktreeCapGB } from './worktree';
 
-/** The edge to time. A test drives it by hand. */
-export interface Clock {
-  now(): number;
-  /** Calls `fn` every `ms`. Answers the stop. */
-  every(fn: () => void, ms: number): () => void;
-  /** Calls `fn` once after `ms`. Answers the stop. */
-  after(fn: () => void, ms: number): () => void;
-}
-export const realClock: Clock = {
-  now: () => Date.now(),
-  every(fn, ms) { const t = setInterval(fn, ms); t.unref?.(); return () => clearInterval(t); },
-  after(fn, ms) { const t = setTimeout(fn, ms); t.unref?.(); return () => clearTimeout(t); },
-};
-
-/** The pause file: `REACTOR_DRIVER_FILE`, else `~/.xe/reactor/driver.json`. @req FR:reactor/sweep-driver/switch.state.persist */
-export function driverFile(env: NodeJS.ProcessEnv = process.env): string {
-  return env.REACTOR_DRIVER_FILE || reactorPath('driver.json');
-}
-
-export interface DriverDeps {
-  /** In order of choice; the last one is the UI executor, the default. @req FR:reactor/sweep-driver/arc.seam */
-  executors: SweepExecutor[];
-  /** Says why GitHub allows few requests now, or nothing when there is room. @req FR:reactor/sweep-driver/quick.cap.rate */
-  rateLow?: () => string | undefined;
-  /** The requests GitHub still allows now, the least of its budgets; none when unknown. @req FR:reactor/sweep-driver/quick.cap.view */
-  rateRemaining?: () => number | undefined;
-  /** While the GitHub quota holds reads and quick runs: when it resets. @req FR:reactor/sweep-driver/view.quota */
-  /** The GitHub requests and quota for Monitoring. @req FR:reactor/sweep-driver/monitor.github */
-  github?: () => import('../github-meter').GithubUse | undefined;
-  quota?: () => { resetAt: string; severity?: 'warn' | 'critical'; detail?: string; resource?: string; remaining?: number; limit?: number } | undefined;
-  /** True while the sign-in of Claude Code runs. @req FR:reactor/sweep-driver/signin.start */
-  signingIn?: () => boolean;
-  dispatcher: Pick<AgentDispatcher, 'list' | 'claim' | 'finish' | 'reclaim' | 'release'> & Partial<Pick<AgentDispatcher, 'cancel'>> & Partial<Pick<AgentDispatcher, 'dispatch'>>;
-  comments: { list(): PrSavedComment[]; /** Called when a comment run is done. */ consume(c: PrSavedComment): void };
-  /** Tells the PR list that a comment or an action of the owner was handled. @req FR:reactor/sweep-driver/ack.row */
-  acked?: (key: string, text: string) => void;
-  registry: Registry;
-  governor: Governor;
-  sampler: Sampler;
-  /** The pid of the host, whose tree counts as started by Reactor. Defaults to this process. */
-  hostPid?: number;
-  /** The saved settings. */
-  values: () => Record<string, string>;
-  clock?: Clock;
-  file?: string;
-  log?: (event: string, fields: Record<string, unknown>) => void;
-  /** Why no run may start now, such as another host that holds the lock; undefined when runs may start. @req FR:reactor/sweep-driver/run.lock.held */
-  blocked?: () => string | undefined;
-  /** Stops the live runs an earlier host left, by pid. @req FR:reactor/sweep-driver/run.stop.orphan */
-  reap?: (pids: number[]) => void;
-  /** Takes over a run an earlier host left, when its process still runs. @req FR:reactor/sweep-driver/run.survive */
-  adopt?: (run: Run) => RunHandle | undefined;
-  /**
-   * The WIP label of a PR, which Reactor owns during an AI run. `ensure` answers whether it added the label; `drop` takes it off.
-   * @req FR:reactor/sweep-driver/wip
-   */
-  wip?: { label(): string; /** Whether the PR has the label; a read that never adds it, for a status update. @req FR:reactor/sweep-driver/wip.held.status */ has?(key: string): Promise<boolean>; ensure(key: string): Promise<{ added: boolean }>; drop(key: string): Promise<void> };
-  /** Kills the process tree of a run Reactor started, and nothing else. @req FR:reactor/sweep-driver/stop.all.force */
-  kill?: (run: Run) => void;
-  /** The lazy review briefs. @req FR:reactor/sweep-driver/brief.lazy */
-  briefs?: { run(): Promise<void> };
-  /** Stops one server process, gracefully. @req FR:reactor/sweep-driver/servers.stop */
-  killServer?: (pid: number) => void;
-  /** The cores and the memory of this machine in MB, to turn the figures of a run into a percent of the machine. */
-  machine?: () => { cores: number; memMB: number };
-  /** How long Stop and save waits for the runs to save, in ms. @req FR:reactor/sweep-driver/stop.all.save */
-  saveWaitMs?: number;
-  /** The last check before runs, kept fresh by the host; undefined before the first. @req FR:reactor/sweep-driver/switch.state.check */
-  check?: () => Preflight | undefined;
-  /** The AI test and its proof; leave out for a driver that needs no proof. @req FR:reactor/sweep-driver/verify.proof */
-  verifier?: Pick<Verifier, 'proof' | 'view' | 'ran' | 'broke'> & Partial<Pick<Verifier, 'needed' | 'run' | 'notice' | 'everProven'>>;
-  /** The notices of other parts, such as a status update that failed. @req FR:reactor/sweep-driver/status.history */
-  notices?: () => Notice[];
-  /** The suggested tasks: fresh sessions in a target repo that the owner approved or a narrow policy started. @req FR:reactor/followups/start */
-  followups?: Pick<import('../followups').Followups, 'pending' | 'tick' | 'started' | 'ended' | 'report'>;
-  /** Resolves the review threads an agent answered. @req FR:reactor/sweep-driver/resolve.threads */
-  resolver?: { tick(record: (e: HistoryEntry) => void): Promise<number> };
-  /** PR-to-PR dependencies: one pass per look, and the PRs that others wait on. @req FR:reactor/sweep-driver/depends */
-  dependents?: { tick(record: (e: HistoryEntry) => void): Promise<void>; unblocks(key: string): string[]; fromAi?(key: string, refs: { repo: string; number: number }[]): void };
-  /** Removes the requests and comments that no longer apply, and answers them. @req FR:reactor/sweep-driver/clean.tick */
-  clean?: () => Promise<Cleanup[]>;
-  /** The status updates due now, as `update-status` work with the id `status:{key}`; `started` begins the cooldown of the PR. @req FR:reactor/sweep-driver/status.run */
-  status?: { pending(): Work[]; started(key: string): void };
-  /** The sessions no process list shows, such as cloud runs. @req FR:reactor/sweep-driver/cloud.track.link */
-  otherSessions?: () => Session[];
-  /** The PR title of a board row, by `owner/repo#n`. @req FR:reactor/sweep-driver/registry.record.pr */
-  titleOf?: (key: string) => string | undefined;
-  /** The worktrees root, its worktrees and branches, and its disk use, read at each sample. @req FR:reactor/sweep-driver/view.workspace */
-  workspace?: () => Promise<Workspace>;
-  /** Removes the worktrees nobody needs, a bounded batch at a time; the settings action Clean up now. @req FR:reactor/sweep-driver/run.worktree.clean */
-  cleanWorktrees?: (limit: number) => Promise<{ worktrees: number; kept?: number }>;
-  /** Opens the session of a run in Claude Desktop. @req FR:reactor/sweep-driver/talk.desktop */
-  desktop?: { open(run: Run | undefined): Promise<import('./desktop').DesktopResult> };
-  /** The last board read, with no new read. @req FR:reactor/sweep-driver/snapshot.counts */
-  board?: () => QueueList | undefined;
-  /** The Auto-sweep worklist: items with the id `auto:{key}`, started with no request. @req FR:reactor/sweep-driver/auto.worklist */
-  auto?: Pick<Scheduler, 'pending' | 'explain' | 'place' | 'started' | 'ended' | 'parked' | 'handled' | 'nextAt' | 'runNow' | 'sweep' | 'reset'> & { fill?: Scheduler['fill'] };
-  /** The live-test servers, as the live module reports them. @req FR:reactor/sweep-driver/flyout.servers */
-  liveServers?: () => { key: string; state: LiveServerRow['state']; url?: string; note?: string; steps?: string[]; startedAt?: string }[];
-  /** Reads every repo again, for Run now. @req FR:reactor/sweep-driver/sweep.now */
-  readBoard?: () => Promise<unknown>;
-  /** What Reactor itself uses, for the usage on request; sampled once a minute. @req FR:reactor/sweep-driver/memory */
-  memory?: Pick<Memory, 'view' | 'sample'>;
-  /** The PR context: read before a run, written after it. @req FR:reactor/sweep-driver/context.seam */
-  context?: Pick<ContextStore, 'load' | 'save'>;
-  /** The decisions Reactor raises on a PR, answered by the owner's normal action. @req FR:reactor/sweep-driver/decision */
-  /** The pinned PRs: the snapshot counts them in `pinned`, and nothing else reads them. @req FR:reactor/queue/groups.pinned */
-  pinned?: () => string[];
-  /** The store of the verdicts of review runs. @req FR:reactor/sweep-driver/review.verdict.store */
-  verdicts?: Pick<import('../verdicts').Verdicts, 'record'>;
-  /** Finds the cause of a failure of Reactor itself, and fixes what is known. @req FR:reactor/sweep-driver/doctor */
-  doctor?: Pick<import('./doctor').Doctor, 'diagnose'>;
-  /** Asks a bot to rebase its own PR with the bot's command. Rejects for a PR from a fork. @req FR:reactor/sweep-driver/bot.rebase */
-  botRebase?: (key: string, bot: string) => Promise<void>;
-  /** Reads whether a PR is open and whether it still conflicts. @req FR:reactor/sweep-driver/bot.rebase.check */
-  prInfo?: (key: string) => Promise<{ state: 'open' | 'closed' | 'merged'; mergeable: 'MERGEABLE' | 'CONFLICTING' | 'UNKNOWN' }>;
-  decisions?: Pick<Decisions, 'raise' | 'open' | 'answer' | 'reopen' | 'clear' | 'list' | 'takeLegacy'> & Partial<Pick<Decisions, 'byId' | 'draft' | 'close'>>;
-  /** True when the network answers: any reply from GitHub counts. While the network is down, Host asks every 30 s. @req FR:reactor/sweep-driver/notice.network.probe */
-  probe?: () => Promise<boolean>;
-  /** Posts a comment on a PR as the owner, for the answer of a decision panel. @req FR:reactor/decisions/submit.comment */
-  postComment?: (key: string, text: string) => Promise<void>;
-  /** The test steps an AI session derives for a live test. @req FR:reactor/sweep-driver/live.steps.derive */
-  steps?: LiveSteps;
-  /** The collection of a repo, as the board names it, for a setup prompt. @req FR:reactor/sweep-driver/cloud.hold.choices */
-  collectionOf?: (repo: string) => string;
-}
-
-export interface Driver {
-  /** The seam of the in-app chat. @req FR:reactor/chat/own.one */
-  chat: ChatSeam;
-  /** Reconciles, then starts the tick and the sampling. */
-  start(): void;
-  /** The in-memory lists of the driver, with their entries and rough size. @req FR:reactor/sweep-driver/memory */
-  caches(sized?: boolean): CacheStat[];
-  /** Ends the timers and stops each run, and starts no run after it. A run that stops this way goes back to queued at the next start. Settles when the runs ended. @req FR:reactor/sweep-driver/run.stop */
-  stop(): Promise<void>;
-  /** Looks for work at once: an action was saved. */
-  poke(): void;
-  /** One look for work. Two calls at once make one look and one more after it. */
-  tick(): Promise<void>;
-  /** One sample of the machine and of each run. */
-  sample(): Promise<void>;
-  view(): DriverView;
-  pause(): void;
-  /** Clears the pause, the reason, and the failed-run count. @req FR:reactor/sweep-driver/breaker.resume.reset */
-  resume(): void;
-  /** True while the pause flag is set, whatever the switch says. @req FR:reactor/sweep-driver/breaker.resume.guard */
-  paused(): boolean;
-  /** Starts no new run while on; the runs and the sweep in flight go on. It is kept in memory only, so a restart starts clean. @req FR:reactor/sweep-driver/run.stop.quit.done */
-  drain(on: boolean): void;
-  /** True while the driver starts no new run for a quit when done. */
-  draining(): boolean;
-  /** Whether Auto-sweep is on. */
-  autoOn(): boolean;
-  /** Sets what the page shows of the quit that waits for the owner; undefined clears it. @req FR:reactor/sweep-driver/run.stop.quit.settle */
-  setQuit(s: DriverView['quit']): void;
-  /** The owner's answer to that: set by the shell. Answers false when no quit waits. @req FR:reactor/sweep-driver/run.stop.quit.actions */
-  quitAction(a: 'now' | 'cancel' | 'snooze'): boolean;
-  onQuitAction?: (a: 'now' | 'cancel' | 'snooze') => void;
-  /** Stops one run; with `save`, it asks the run to save its work and stop, when the run takes a message. Answers it, or undefined when there is none. @req FR:reactor/sweep-driver/live.savestop */
-  cancel(runId: string, opts?: { save?: boolean }): Run | undefined;
-  /** Lets go of a PR that is no longer the owner's turn: stops its runs as Stop does, and drops its queued work. @req FR:reactor/sweep-driver/release */
-  release(key: string): void;
-  /** Stops every run Reactor started: `save` asks each local run to save and stop, then stops what is left after a wait; `force` kills their process trees. Pauses the driver first. @req FR:reactor/sweep-driver/stop.all */
-  stopAll(mode: 'save' | 'force'): Promise<StopReport>;
-  /** Stops one server that Reactor started; never one outside Reactor. @req FR:reactor/sweep-driver/servers.stop */
-  stopServer(pid: number): Promise<{ ok: boolean; reason?: string }>;
-  /** Marks a click that takes time as running until the returned function is called. @req FR:reactor/sweep-driver/flyout.quick */
-  quick(): () => void;
-  /** Takes the WIP label that Reactor added off a PR, after a failed removal. @req FR:reactor/sweep-driver/wip.stale */
-  removeWip(key: string): Promise<{ ok: boolean; reason?: string }>;
-  /** Calls `fn` after each pass of the sweep: the worklist fill of Auto-sweep, and a manual sweep. @req FR:reactor/tori/run.sweep */
-  onPass(fn: () => void | Promise<void>): void;
-  /** Reads every repo and runs a look now; false while Auto-sweep is off or paused. @req FR:reactor/sweep-driver/sweep.now */
-  sweepNow(): Promise<boolean>;
-  /** Pauses and ends the sweep step; running work finishes and nothing is lost. @req FR:reactor/sweep-driver/stop.finish */
-  stopFinish(): void;
-  /** Clears the cooldown and the park of the work of a PR, so it may start again. @req FR:reactor/sweep-driver/doctor.fix.set */
-  clearWait(key: string): void;
-  /** Waits until no work waits and none runs; false when the wait ends first. The doctor session takes a slot only then. @req FR:reactor/sweep-driver/doctor.slot */
-  whenIdle(signal?: AbortSignal): Promise<boolean>;
-  /** Clears the parked, handled, and idle marks and the cooldowns, reads the board once, and writes one History entry; owner click only. @req FR:reactor/sweep-driver/queue.rebuild */
-  rebuildQueue(): Promise<void>;
-  /** Clean up now: removes up to 100 worktrees nobody needs and writes one History entry. @req FR:reactor/sweep-driver/run.worktree.clean */
-  cleanWorktrees(): Promise<{ worktrees: number; kept: number }>;
-  /** True while Save and stop can reach the run. @req FR:reactor/sweep-driver/live.savestop */
-  canSaveStop(runId: string): boolean;
-  /** Removes the failed runs from the registry. Answers how many. @req FR:reactor/sweep-driver/monitor.clear */
-  clearFailed(): number;
-  /** What uses the machine now, read on request with the top 8. @req FR:reactor/sweep-driver/governor.top.@http */
-  /** The queue now, and a `driver.snapshot` line in the log. @req FR:reactor/sweep-driver/snapshot.log */
-  snapshot(): import('./types').QueueSnapshot;
-  /** The work Reactor does or will do, one entry for each piece, with its subgroup of Queued for AI. @req FR:reactor/sweep-driver/queued.subs */
-  work(): Array<{ key: string; sub?: import('@xerilium/catalyst-queue/schema').QueuedSub; kind: string; why?: string; since?: string; nextReason?: 'request' | 'pinned' | 'blocker' | 'priority' | 'waited'; place?: { group: 'waiting-gate' | 'waiting-review' | 'decision'; gate?: string; cause?: string } }>;
-  /** Opens the session of a run in Claude Desktop. @req FR:reactor/sweep-driver/talk.desktop */
-  desktop(runId: string): Promise<import('./desktop').DesktopResult>;
-  /** The usage now; `top` is how many groups to rank, from 1 to 10, 3 when it is left out. @req FR:reactor/sweep-driver/governor.top.count */
-  usage(top?: number): Promise<Usage>;
-  runs(): Run[];
-  /** Calls `fn` when a run, the load, or the state changes. */
-  subscribe(fn: () => void): () => void;
-  /** Resolves when no run is going. */
-  idle(): Promise<void>;
-  /** Adds a History note. @req FR:reactor/sweep-driver/context.history */
-  note(n: Omit<Note, 'at'>): void;
-  /** Adds a click or a check with no AI to History, with the friendly name, the title, and the outcome. @req FR:reactor/sweep-driver/context.history.complete */
-  record(e: HistoryEntry): void;
-  /** The PRs that hold a comment with only a file name from a cloud session; each gets one notice, and a PR that no longer does loses it. @req FR:reactor/sweep-driver/cloud.track.scan */
-  strays(list: { key: string; url?: string }[]): void;
-  /** A repo's learned CI run time changed: one History entry, and a notice only past the owner's percent. @req FR:reactor/sweep-driver/runtime.learned */
-  runtimeChange(c: RuntimeChange): void;
-  /** One open setup prompt, by id. @req FR:reactor/sweep-driver/cloud.hold */
-  prompt(id: string): Prompt | undefined;
-  /** Marks that the owner chose to set up now; the prompt stays until the repo is ready. @req FR:reactor/sweep-driver/cloud.hold.choices */
-  setupStarted(id: string): void;
-  /** Queues the action of a cloud run the driver offered to run on this Mac. Answers the request, or undefined when there is no such offer. @req FR:reactor/sweep-driver/cloud.local */
-  runLocal(runId: string): DispatchRequest | { comment: string } | undefined;
-  /** Names the outcome of a notice the owner resolves now, so the tray says what fixed it. @req FR:reactor/sweep-driver/block.resolve.outcome */
-  resolveNotice(id: string, outcome: string): void;
-  /** The details of an open or resolved notice, or undefined. @req FR:reactor/sweep-driver/status.details */
-  noticeDetail(id: string): NoticeDetail | undefined;
-  /** The set with this id, for the panel. @req FR:reactor/decisions/submit.@http.view */
-  questionView(id: string): import('@xerilium/catalyst-queue/question').QuestionSet | undefined;
-  /** Saves a draft. @req FR:reactor/decisions/draft.save */
-  questionDraft(id: string, answers: import('@xerilium/catalyst-queue/question').Answer[]): boolean;
-  /** Posts the answer as one PR comment and resumes the AI. @req FR:reactor/decisions/submit.@http.answer */
-  questionAnswer(id: string, answers: import('@xerilium/catalyst-queue/question').Answer[], opts?: { stale?: boolean }): Promise<{ status: number; message?: string; posted?: boolean; commentUrl?: string }>;
-  /** Closes a set with no comment and no run. @req FR:reactor/decisions/submit.@http.dismiss */
-  questionDismiss(id: string): boolean;
-  /** Clears the wait of the work a notice is about, so the AI tries again; false when the notice has no PR. */
-  retryNotice(id: string): boolean;
-  /** Raises or updates one notice of the tray by id, with its cause and what was tried; the same id updates it in place. @req FR:reactor/tori/activity.notice */
-  raise(n: { id: string; text: string; kind?: 'info' | 'warning' | 'error'; explain: string; tried?: string; /** One action the page posts to a host route. */ action?: { label: string; path: string } }): void;
-  /** Removes a raised notice. */
-  clearNotice(id: string): void;
-}
-
-/** A status update starts no agent, so it goes first; the rest go oldest first. @req FR:reactor/sweep-driver/run.order.tier */
-/** The most actions with no AI that run at once. @req FR:reactor/sweep-driver/quick.cap */
-/** Updates of Auto-sweep that start for each review when both lanes have work. @req FR:reactor/sweep-driver/run.order.balance */
-export const UPDATE_REVIEW_RATIO = 2;
-/** The last tier of updates: no board row, or another update. @req FR:reactor/sweep-driver/run.order.tier */
-const UPDATE_TIERS = 5;
-/** Auto-sweep work that waited this long goes before the rest, so no PR starves. @req FR:reactor/sweep-driver/run.order.starve */
-export const STARVE_MS = 4 * 3_600_000;
-/** A status update past this wall clock stops, so a hung one never holds one of the few status places. @req FR:reactor/sweep-driver/run.timeout.status */
-export const STATUS_LIMIT_MS = 10 * 60_000;
-const runKind = (w: Work): RunKind => (w.kind === 'comment' ? 'assist' : w.kind);
-const TICK_MS = 10_000;
-/** A local date and time with the time zone, for an entry of History. @req FR:reactor/sweep-driver/context.history.when */
-export const whenOf = (iso: string): string => new Date(iso).toLocaleString([], { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit', timeZoneName: 'short' });
-/**
- * A run that uses an AI session of Reactor's cap on parallel AI runs; a check with no AI never counts as a session, and a chat the owner opened does.
- * @req FR:reactor/sweep-driver/governor.sessions.ai
- * @req FR:reactor/chat/work.count
- */
-const isAiRun = (r: { kind: string; backend: string }): boolean => r.kind !== 'server' && r.kind !== 'update-status' && r.backend !== 'check';
-/** The cleanups the view and the file keep. @req FR:reactor/sweep-driver/clean.log */
-const KEEP_CLEANED = 50;
-const SAMPLE_MS = 5_000;
-/** How often the queue snapshot goes to the log. @req FR:reactor/sweep-driver/snapshot.log */
-const SNAPSHOT_MS = 60_000;
-const SNAPSHOT_ITEMS = 200;
-/** A snapshot with no change still goes to the log this often. */
-export const HEARTBEAT_MS = 5 * 60_000;
-/** The notes the view and the file keep. @req FR:reactor/sweep-driver/context.history */
-const KEEP_NOTES = 200;
-/** A repeat of the same action on the same PR within this time updates its note. @req FR:reactor/sweep-driver/context.history.merge */
-const MERGE_MS = 60_000;
-/** The backend name of a cloud run, which lists its own sessions. */
-const CLOUD_BACKEND = 'cloud';
-/** How long Stop and save waits for the runs to save. */
-const SAVE_WAIT_MS = 120_000;
-/** The groups a usage read on request ranks. @req FR:reactor/sweep-driver/governor.top.reactor */
-const TOP_ON_ASK = 3;
-/** How often the sessions and servers are read. */
-const INVENTORY_MS = 15_000;
-
-/** The kind of a systemic cause, for the page. @req FR:reactor/sweep-driver/status.banner.cause */
-export const fatalCode = causeCode;
-
-/**
- * A systemic cause in a failure, as the words the owner reads: one that holds every run, not one PR. Undefined for a failure of one PR or one repo.
- * A cause that names one repo, such as Catalyst not installed in it, is not systemic.
- * @req FR:reactor/sweep-driver/breaker.fatal
- */
-export const fatalReason = causeReason;
+import { type Clock, realClock, driverFile, type DriverDeps, type Driver } from './driver-api';
+export { type Clock, realClock, driverFile, type DriverDeps, type Driver };
+import { UPDATE_REVIEW_RATIO, UPDATE_TIERS, STARVE_MS, STATUS_LIMIT_MS, runKind, TICK_MS, whenOf, isAiRun, KEEP_CLEANED, SAMPLE_MS, SNAPSHOT_MS, SNAPSHOT_ITEMS, HEARTBEAT_MS, KEEP_NOTES, MERGE_MS, CLOUD_BACKEND, SAVE_WAIT_MS, TOP_ON_ASK, INVENTORY_MS, fatalCode, fatalReason, MAX_OFFERS, promptText, BACKOFF_MS, MAX_RESOLVES, breakerNotice, PERSISTENT, RESOLVE_WAIT_MS, BOT_REBASE_WAIT_MS, BOT_POLL_MS, RESOLVE_REST_MS, outcomeOf, aiActionsOf, promptChoices, promptId, STOP_REASON, sentence, clip, type Trip, type Cause, type Entry } from './driver-support';
 export { RECHECK_MS };
-
-/** The most offers to run locally that stay. @req FR:reactor/sweep-driver/memory.caps */
-const MAX_OFFERS = 50;
-
-/**
- * The sentence of a cloud setup prompt, from the steps left and the PRs waiting.
- * @req FR:reactor/sweep-driver/block.notice.names
- */
-export function promptText(name: string, missing: readonly string[], waiting?: number): string {
-  const head = `${name} needs cloud setup. Steps left: ${missing.join(', ')}.`;
-  return waiting === undefined ? head : `${head} ${plural(waiting, '1 PR is waiting', '{n} PRs are waiting')}.`;
-}
-
-/** The wait before a retry. @req FR:reactor/sweep-driver/run.retry.backoff */
-export const BACKOFF_MS = 30_000;
-/** The most resolve runs for one PR before the owner decides. @req FR:reactor/sweep-driver/prep.resolve.limit */
-/** Resolve sessions for one PR before the AI gives up; the third runs at the highest effort. @req FR:reactor/sweep-driver/prep.resolve.limit */
-const MAX_RESOLVES = 3;
-/** The wait before the first new resolve session; it doubles for each one after. */
-/** The notices of the whole driver: sign-in, hold, check, AI test, rate limit, pause, and stall. @req FR:reactor/sweep-driver/notice.persistent */
-/**
- * The notice of a systemic cause that holds every run. Reactor retries a limit or an overload by itself, so that is info.
- * A cause only the owner can fix is an error with the action that fixes it.
- * @req FR:reactor/board-page/notify.tone
- * @req FR:reactor/sweep-driver/status.banner.cause
- */
-const breakerNotice = (sys: { reason: string; code?: string; error?: string; at: string }): Notice => {
-  const { severity, fix } = causeLook(sys.code);
-  const base = { id: 'breaker', at: sys.at, text: sys.reason, details: { explain: `Auto-sweep started no new runs. ${sys.reason}`, ...(sys.error ? { cause: sys.error } : {}), runLog: true } };
-  if (severity === 'info') return { ...base, kind: 'info' };
-  return { ...base, kind: 'error', action: { label: fix.label, open: fix.open as 'auto-setup' | 'details' | 'storage' } };
-};
-
-const PERSISTENT = /^(signin|network|breaker|check|verify:ai|rate-?limit|pause|paused|driver-stall)$/;
-const RESOLVE_WAIT_MS = 60_000;
-/** How long a bot has to rebase its own PR before Reactor resolves it. @req FR:reactor/sweep-driver/bot.rebase */
-const BOT_REBASE_WAIT_MS = 10 * 60_000;
-/** How often Driver reads a bot PR to see whether the bot rebased it. */
-const BOT_POLL_MS = 60_000;
-/** How long a PR rests after the AI gave up on its conflict. @req FR:reactor/sweep-driver/decision.rebase.fail */
-const RESOLVE_REST_MS = 30 * 60_000;
-/** The question a resolve session leaves for the owner. @req FR:reactor/sweep-driver/decision.rebase.ask */
-
-
-/**
- * The outcome of a notice if its cause clears with no hint from the owner.
- * @req FR:reactor/sweep-driver/block.resolve.outcome
- */
-export function outcomeOf(n: Pick<Notice, 'id'>, checks: string[], prompts: ReadonlyMap<string, Pick<Prompt, 'started'>>): string {
-  if (n.id === 'breaker') return OUTCOME.resumed;
-  if (n.id === 'signin') return OUTCOME.signedIn;
-  if (n.id === 'check') return checks.length !== 1 ? OUTCOME.checks : checks[0] === 'auth' ? OUTCOME.signedIn : checks[0] === 'claude' ? OUTCOME.installed : checks[0] === 'limits' ? OUTCOME.limits : checks[0] === 'cloud' ? OUTCOME.cloud : OUTCOME.checks;
-  if (n.id.startsWith('verify:')) return OUTCOME.verified;
-  if (prompts.has(n.id)) return prompts.get(n.id)!.started ? OUTCOME.cloud : OUTCOME.gone;
-  if (n.id.startsWith('local:')) return OUTCOME.runEnded;
-  if (n.id.startsWith('status:')) return OUTCOME.status;
-  return OUTCOME.other;
-}
-
-
-
-/**
- * Whether the board may offer AI actions: when every required check passes and a test or a real run proved they work, whatever Auto-sweep says.
- * @req FR:reactor/sweep-driver/ai.view
- * @req FR:reactor/sweep-driver/ai.view.ready
- * @req FR:reactor/sweep-driver/ai.view.reason
- * @req FR:reactor/sweep-driver/verify.proof
- */
-export function aiActionsOf(check?: Preflight, proof: Proof = { ok: true }): AiActions {
-  const failed = failedChecks(check)[0];
-  // The cloud check names its own fix. @req FR:reactor/sweep-driver/cloud.ready
-  const fix = failed ? (failed.id === 'cloud' && failed.reason ? failed.reason : FIX[failed.id]) : undefined;
-  // The Auto-sweep state does not matter: a click runs now. @req FR:reactor/sweep-driver/ai.view.ready
-  // A failed check names its fix in the reason; the page offers no setup action. @req FR:reactor/sweep-driver/ai.view
-  if (fix) return { ready: false, reason: fix };
-  // Queued is not enough: only a proof that runs end well offers the actions. @req FR:reactor/sweep-driver/verify.proof
-  return proof.ok ? { ready: true } : { ready: false, reason: proof.reason ?? 'Run a test to confirm AI actions work', fix: 'verify' };
-}
-
-/** The choices of a setup prompt, in order. @req FR:reactor/sweep-driver/cloud.hold.choices */
-export const promptChoices = (repo: string, collection: string, names?: string): Prompt['choices'] => [
-  { id: 'setup', label: 'Set up now' },
-  { id: 'local-pr', label: 'Run this PR locally' },
-  { id: 'local-repo', label: `Run ${repoLabel(repo, names)} locally` },
-  ...(collection ? [{ id: 'local-collection' as const, label: `Run ${collection} locally` }] : []),
-  { id: 'local-all', label: 'Run all repos locally' },
-];
-/** The id of the setup prompt of a repo. */
-export const promptId = (repo: string): string => `setup:${repo.toLowerCase()}`;
-const plural = (n: number, one: string, many: string) => (n === 1 ? one : many.replace('{n}', String(n)));
-
-/** Why no run starts after the driver stopped. */
-const STOP_REASON = 'Reactor is stopping its runs. Restart Reactor to run them again.';
-
-
-/** The most of an error the registry keeps. @req FR:reactor/sweep-driver/run.retry.reason */
-
-/** Ends text with one full stop and never cuts a word. */
-const sentence = (s: string): string => { const t = s.replace(/\s+/g, ' ').trim(); return /[.!?]$/.test(t) ? t : `${t}.`; };
-const clip = (s: string | undefined): string | undefined => { const t = s?.replace(/\s+/g, ' ').trim(); return t ? (t.length > 200 ? `${t.slice(0, 199)}…` : t) : undefined; };
-
-/** A pause an older build of the driver saved. */
-interface Trip { failures: number; error?: string; at: string }
-/** A systemic cause that holds new runs, its last error, and when one run may try again. @req FR:reactor/sweep-driver/breaker.fatal */
-interface Cause { reason: string; /** The kind, for the page. */ code?: NonNullable<ReturnType<typeof fatalCode>>; error?: string; at: string; until: number }
-
-interface Entry { runId: string; key: string; runKind: RunKind; ac: AbortController; why?: 'timeout' | 'cancel' | 'shutdown'; request?: string; done: Promise<void>; /** The channel to the running agent, when it takes messages. @req FR:reactor/sweep-driver/live.send */ live?: LiveRun }
+export { UPDATE_REVIEW_RATIO, STARVE_MS, STATUS_LIMIT_MS, whenOf, HEARTBEAT_MS, fatalCode, fatalReason, promptText, BACKOFF_MS, outcomeOf, aiActionsOf, promptChoices, promptId };
 
 /**
  * @req FR:reactor/sweep-driver/run.now
