@@ -31,7 +31,7 @@ describe('the phrase of what to do', () => {
       expect(p.length).toBeGreaterThan(3);
       expect(p.toLowerCase()).not.toContain('no recommendation');
     }
-    expect(doNextOf(row(1, 'review'))).toBe('Review and add Autopilot');
+    expect(doNextOf(row(1, 'review'))).toBe('Review it, then approve or request changes');
   });
 });
 

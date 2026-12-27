@@ -87,6 +87,7 @@ Project Maintainer needs one click to approve so that no agent is needed.
     - Assign-me on a bot PR that GitHub will not assign MUST keep the local mark of `FR:queue/rows.adopted` and say so
   - **FR:assign.pick** (P2): Host MUST answer `GET /api/collaborators?repo=` with the people who can be assigned in the repo, for the hand-off picker
 - **FR:re-request-review** (P1): Host MUST ask again the reviewers whose last review asked for changes on `PUT /api/actions/{key}` with `{kind: 're-request-review'}`, with one GitHub write by the owner, say plainly when no reviewer asked for changes, and read the PR again; a PR that waits on its reviewer lists the action as valid
+- **FR:author.rule** (P0): Host MUST refuse Autopilot on a PR the owner did not author, and approve and request changes on a PR the owner authored, with a plain `Blocked:` reason and no write, for a click, a saved action, and an action of Tori; a PR the owner took over counts as the own
   - **FR:assign.fork** (P1): Host MUST refuse `assign-me` and `hand-off` on a PR whose branch is in a fork with 403 and a plain reason, and write nothing
   - **FR:bot.rebase.scope** (P1): Host MUST ask only Dependabot (a comment) or Renovate (the `rebase` label, taken off first when the PR has it, so GitHub fires a new event) to rebase, and MUST refuse any other bot with 400 and write nothing
   - **FR:request-changes.identity** (P1): When the owner gives no text, Host MUST post the default Request changes text with the agent prefix `🤖 [AI]`, so a reader and the queue rules can tell Reactor wrote it

@@ -112,7 +112,7 @@ export interface ActionsOptions {
   /** False when the repo does not have the Autopilot label. */
   autopilotAvailable?: (repo: string) => Promise<boolean>;
   /** The PRs of others the owner took on or handed off. @req FR:reactor/actions/assign */
-  adopted?: Pick<import('./adopted').Adopted, 'adopt' | 'handOff'>;
+  adopted?: Pick<import('./adopted').Adopted, 'adopt' | 'handOff'> & Partial<Pick<import('./adopted').Adopted, 'adopted'>>;
 }
 
 const FLAG = new Set<string>(FLAG_KINDS);
@@ -207,6 +207,13 @@ export function createActions({ file, now = () => new Date(), writer, dispatcher
       const at = `${repo} #${n}`;
       // A failed check counts as available, as the board does. @req FR:reactor/actions/set.kinds.autopilot
       if (k === 'autopilot' && !(await dep.autopilotAvailable(repo).catch(() => true))) throw new ActionError(409, NOT_AVAILABLE);
+      // Approve is for the PRs of others and Autopilot for the PRs of the owner, never the other way. @req FR:reactor/actions/author.rule
+      if (k === 'autopilot' || k === 'approve' || k === 'request-changes') {
+        const w = await signedIn();
+        const mine = (adopted?.adopted?.() ?? []).some((x) => x.toLowerCase() === key.toLowerCase()) || await (async () => { try { const [by, me] = await Promise.all([w.authoredBy(repo, n), w.me()]); return by.login.toLowerCase() === me.toLowerCase(); } catch (e) { throw e instanceof WriteError ? new ActionError(statusOf(e), e.message) : e; } })();
+        if (k === 'autopilot' && !mine) throw new ActionError(409, `Blocked: Autopilot is only for your own PRs. ${at} is by someone else.`);
+        if (k !== 'autopilot' && mine) throw new ActionError(409, `Blocked: You cannot ${k === 'approve' ? 'approve' : 'request changes on'} your own PR. ${at} is yours.`);
+      }
       if (busy.has(key)) throw new ActionError(409, `Another action on ${at} is still running.`);
       busy.add(key);
       try {

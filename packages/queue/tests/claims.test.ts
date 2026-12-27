@@ -98,3 +98,40 @@ describe('the WIP label of the owner and the runs of Reactor', () => {
     expect(rowOf({ runs }).group).toBe('my-wip');
   });
 });
+
+// @req FR:reactor/queue/valid.author
+describe('approve is for the PRs of others, and Autopilot for the PRs of the owner', () => {
+  const variants: Record<string, unknown>[] = [
+    {}, { draft: true }, { labels: AP }, { reviews: [{ author: 'other', state: 'APPROVED', commitOid: 'abc1234def' }] },
+    { threads: [thread] }, { checks: [{ name: 'ci', state: 'failing', startedAt: '2026-11-12T09:00:00Z' }] }, { mergeable: 'CONFLICTING' },
+    { labels: ['Status: 🚧 WIP'] }, { assignees: ['other'] }, { labels: AP, reviews: [{ author: 'other', state: 'APPROVED', commitOid: 'abc1234def' }] },
+  ];
+  const rowsOf = (author: string) => variants.map((v) => groupOf(pr({ author, requested: author === 'owner' ? [] : ['owner'], ...v } as never)));
+  const mineRows = rowsOf('owner');
+  const otherRows = rowsOf('other');
+  it('offers the owner own PR Autopilot, Sweep, and the like, and never approve, request changes, or review', () => {
+    for (const r of mineRows) {
+      const v = r.detail?.validActions ?? [];
+      expect(v, `${r.group}`).not.toEqual(expect.arrayContaining(['approve']));
+      for (const bad of ['approve', 'request-changes', 'review'] as const) expect(v, `${r.group} ${bad}`).not.toContain(bad);
+      if (r.detail?.applied?.includes('autopilot')) expect(v).not.toContain('autopilot'); else expect(v, r.group).toContain('autopilot');
+    }
+  });
+  it('offers the PR of another person Review, Approve, and Request changes, and never Autopilot', () => {
+    for (const r of otherRows) {
+      const v = r.detail?.validActions ?? [];
+      expect(v, r.group).not.toContain('autopilot');
+      for (const ok of ['approve', 'request-changes', 'review'] as const) expect(v, `${r.group} ${ok}`).toContain(ok);
+    }
+  });
+  it('never says Autopilot on a PR of someone else, nor Approve on the PR of the owner, in the phrase of what to do next', () => {
+    for (const r of otherRows) expect(r.detail?.doNext ?? '', r.group).not.toMatch(/autopilot/i);
+    for (const r of mineRows) expect(r.detail?.doNext ?? '', r.group).not.toMatch(/approve|request changes/i);
+  });
+  it('keeps the groups of Autopilot to the PRs of the owner and the groups of review to the PRs of others', () => {
+    const autopilot = new Set(['autopilot', 'autopilot-approved', 'autopilot-attention', 'autopilot-draft']);
+    const review = new Set(['draft-review', 'publish', 'approval', 'review', 'unreviewed', 'recommend-wait']);
+    for (const r of mineRows) expect(review.has(r.group as string), `mine in ${r.group}`).toBe(false);
+    for (const r of otherRows) expect(autopilot.has(r.group as string), `other in ${r.group}`).toBe(false);
+  });
+});

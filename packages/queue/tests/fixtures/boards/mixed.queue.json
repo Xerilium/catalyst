@@ -76,7 +76,6 @@
           "approve",
           "request-changes",
           "review",
-          "autopilot",
           "done"
         ],
         "doNext": "Finish and publish the review",
@@ -114,10 +113,9 @@
           "approve",
           "request-changes",
           "review",
-          "autopilot",
           "done"
         ],
-        "doNext": "Review and add Autopilot",
+        "doNext": "Review it, then approve or request changes",
         "preparing": true
       }
     },

@@ -1,7 +1,7 @@
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { QueueList } from '@xerilium/catalyst-queue/schema';
 import { GitHubWriter, WriteError } from '@xerilium/catalyst-queue/write';
 import { ActionError, createActions, isAction, nextMonday, renameRetry } from '../src/host/actions';
@@ -15,6 +15,10 @@ const list: QueueList = { v: 1, at: 'x', user: 'u', rows: [], pendingLive: [], s
 let host: RunningHost | undefined;
 afterEach(async () => { await host?.close(); host = undefined; vi.useRealTimers(); });
 
+/** The author of every PR in a test: someone else, and the owner (dev) in an Autopilot test. */
+let author = 'other';
+beforeEach((ctx) => { author = /utopilot|ready step/.test(ctx.task.name) ? 'dev' : 'other'; });
+
 /** A writer that never reaches GitHub: every call is a spy. */
 const stubWriter = (over: Partial<Record<'approve' | 'markReady' | 'ensureLabel' | 'requestChanges' | 'setLabel' | 'repoInfo' | 'authored' | 'assign' | 'me' | 'authoredBy' | 'comment' | 'requestReview' | 'refreshLabel', unknown>> = {}) => {
   const w = {
@@ -23,7 +27,8 @@ const stubWriter = (over: Partial<Record<'approve' | 'markReady' | 'ensureLabel'
     setLabel: vi.fn(async (_r: string, _n: number, kind: string, op?: string) => ({ label: `L-${kind}`, added: op !== 'remove' })),
     repoInfo: vi.fn(async () => ({ catalyst: true, labels: {} })),
     authored: vi.fn(async () => false),
-    authoredBy: vi.fn(async () => ({ login: 'dev', bot: false, fork: false })),
+    authoredBy: vi.fn(async () => ({ login: author, bot: false, fork: false })),
+    me: vi.fn(async () => 'dev'),
     markReady: vi.fn(async () => { throw new WriteError(409, 'o/r #1 is not a draft.'); }),
     ...over,
   };
@@ -440,7 +445,9 @@ describe('act', () => {
     const { a, writer } = make({ autopilotAvailable: async (repo) => repo !== 'xerilium/off' });
     await expect(a.act('xerilium/off#3', { kind: 'autopilot' })).rejects.toMatchObject({ status: 409, message: "Autopilot isn't available in this repo." });
     expect(writer.setLabel).not.toHaveBeenCalled();
+    author = 'other';
     await expect(a.act('xerilium/off#3', { kind: 'approve' })).resolves.toBeTruthy();
+    author = 'dev';
     await expect(a.act('xerilium/on#3', { kind: 'autopilot' })).resolves.toBeTruthy();
   });
   // @req FR:reactor/actions/set.kinds.autopilot
@@ -472,6 +479,8 @@ describe('act', () => {
     const real = new GitHubWriter('tok', async (url, init) => {
       calls.push(`${init.method} ${url.replace('https://api.github.com', '')}`);
       const ok = (x: unknown) => ({ ok: true, status: 200, json: async () => x });
+      if (url.endsWith('/pulls/4')) return ok({ user: { login: 'other' } });
+      if (url.endsWith('/user')) return ok({ login: 'dev' });
       if (url.endsWith('/labels?per_page=100')) return ok([]);
       if (url.includes('/labels/')) return ok({ name: 'Release: Blocker ⛔' });
       return init.method === 'GET' ? { ok: false, status: 404, json: async () => ({}) } : ok({});
@@ -638,5 +647,29 @@ describe('asking for a review again', () => {
     const { a } = make({ writer: async () => stubWriter({ requestReview: vi.fn(async () => []) }) });
     const r = await a.act('o/r#4', { kind: 're-request-review' });
     expect(r.message).toBe('No reviewer asked for changes on o/r #4, so nobody was asked.');
+  });
+});
+
+describe('who may be approved and who may have Autopilot', () => {
+  // @req FR:reactor/actions/author.rule
+  it('blocks Autopilot on the PR of someone else, and approve and request changes on the PR of the owner, with a plain reason and no write', async () => {
+    const { a, writer, dispatcher } = make();
+    author = 'other';
+    await expect(a.act('o/r#5', { kind: 'autopilot' })).rejects.toMatchObject({ status: 409, message: 'Blocked: Autopilot is only for your own PRs. o/r #5 is by someone else.' });
+    author = 'dev';
+    await expect(a.act('o/r#6', { kind: 'approve' })).rejects.toMatchObject({ status: 409, message: 'Blocked: You cannot approve your own PR. o/r #6 is yours.' });
+    await expect(a.act('o/r#6', { kind: 'request-changes' })).rejects.toMatchObject({ status: 409, message: 'Blocked: You cannot request changes on your own PR. o/r #6 is yours.' });
+    expect(writer.setLabel).not.toHaveBeenCalled();
+    expect(writer.approve).not.toHaveBeenCalled();
+    expect(dispatcher.list()).toEqual([]);
+    expect(a.get().actions).toEqual([]);
+  });
+  it('lets the owner approve the PR of someone else and add Autopilot to their own, and counts an adopted PR as the own', async () => {
+    const { a, writer } = make({ adopted: { adopt: () => undefined, handOff: () => undefined, adopted: () => ['o/r#9'] } });
+    author = 'other';
+    await expect(a.act('o/r#4', { kind: 'approve' })).resolves.toBeTruthy();
+    await expect(a.act('o/r#9', { kind: 'autopilot' })).resolves.toBeTruthy();
+    expect(writer.approve).toHaveBeenCalledWith('o/r', 4);
+    await expect(a.act('o/r#9', { kind: 'approve' })).rejects.toMatchObject({ message: expect.stringMatching(/^Blocked: You cannot approve your own PR/) });
   });
 });

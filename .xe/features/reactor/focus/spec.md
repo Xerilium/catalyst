@@ -216,7 +216,6 @@ Project Maintainer needs a short AI review on a card with no question, so that a
   - **FR:review.concerns.more** (P1): Card MUST show `+n more concerns` as quiet text with no control when the PR has more
 - **FR:review.size** (P2): The status line MUST show the files, added, and deleted lines of the PR
 - **FR:review.primary** (P0): The primary button MUST follow the verdict, from the valid actions of the PR
-  - **FR:review.primary.combo** (P2): An approving verdict MUST show `Approve + Autopilot` when both actions are valid
 - **FR:review.autopilot** (P2): Card MUST say `Add Autopilot to this PR` as its heading, and `Autopilot` as its only primary button, when the ask is Autopilot
 - **FR:review.fix** (P1): Card MUST run the route or link of a Reactor fix from its primary button
   - **FR:review.fix.stay** (P1): A fix button that only opens a page MUST keep the card in the walkthrough

@@ -8,13 +8,20 @@ import { cleanText } from './clean';
 import { isBare } from './card';
 import type { ActionKind, GroupId, QueueRow } from './schema';
 
+/**
+ * Whether an action fits the author of the PR: approve, request changes, and review are for the PRs of others, and Autopilot is for the PRs of the owner, never both.
+ * One place decides it for the list of valid actions, and the host asks the same question before it writes.
+ * @req FR:reactor/queue/valid.author
+ */
+export const fitsAuthor = (kind: ActionKind, mine: boolean): boolean => (kind === 'autopilot' ? mine : kind === 'approve' || kind === 'request-changes' || kind === 'review' ? !mine : true);
+
 /** The actions that apply to this PR; Snooze always does. */
 export function validActionsOf(r: QueueRow): ActionKind[] {
   const d = r.detail;
   const mine = !!d?.mine;
   const out: ActionKind[] = ['snooze', 'pin', 'refresh', 'assist', 'sweep'];
-  if (!mine) out.push('approve', 'request-changes', 'review');
-  if (!d?.applied?.includes('autopilot')) out.push('autopilot');
+  for (const k of ['approve', 'request-changes', 'review'] as const) if (fitsAuthor(k, mine)) out.push(k);
+  if (fitsAuthor('autopilot', mine) && !d?.applied?.includes('autopilot')) out.push('autopilot');
   if (d?.draft) out.push('ready');
   if (!d?.draft) out.push('done');
   // A PR that waits in the queue for the AI can start now. @req FR:reactor/queue/valid.actions.run-now
@@ -25,8 +32,8 @@ export function validActionsOf(r: QueueRow): ActionKind[] {
 }
 
 const PHRASE: Partial<Record<GroupId, string>> = {
-  'draft-review': 'Finish and publish the review', publish: 'Publish the review', approval: 'Approve or request changes', review: 'Review and add Autopilot', unreviewed: 'Review and add Autopilot',
-  decision: 'Answer the question', 'live-active': 'Test it live', live: 'Test it live', 'autopilot-approved': 'Merge or hold it', 'autopilot-attention': 'Handle what blocks it', autopilot: 'Add Autopilot', 'autopilot-draft': 'Take it out of draft and add Autopilot',
+  'draft-review': 'Finish and publish the review', publish: 'Publish the review', approval: 'Approve or request changes', review: 'Review it, then approve or request changes', unreviewed: 'Review it, then approve or request changes',
+  decision: 'Answer the question', 'live-active': 'Test it live', live: 'Test it live', 'autopilot-approved': 'Add Autopilot to merge it', 'autopilot-attention': 'Handle what blocks it', autopilot: 'Add Autopilot', 'autopilot-draft': 'Take it out of draft and add Autopilot',
 };
 /** One plain phrase of what to do with the PR; never empty. */
 // A bare verdict word is never the phrase. @req FR:reactor/decisions/quality.card
