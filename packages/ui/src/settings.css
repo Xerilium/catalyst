@@ -59,7 +59,7 @@
 .rx-res li .fui-Button { margin-inline-start: auto; }
 .rx-pad { margin-inline-start: auto; }
 .rx-ic { position: relative; }
-.rx-icb { width: 28px; height: 28px; border: 1px solid transparent; border-radius: var(--gen-radius-s); background: var(--gen-color-surface-2); font-size: 16px; line-height: 1; cursor: pointer; transition: background var(--gen-duration-quick) var(--gen-ease-deliberate); }
+.rx-icb { width: 28px; height: 28px; border: 1px solid transparent; border-radius: var(--gen-radius-s); background: var(--gen-color-surface-2); font-size: var(--gen-type-body2-size); line-height: 1; cursor: pointer; transition: background var(--gen-duration-quick) var(--gen-ease-deliberate); }
 .rx-icb:hover, .rx-icb[aria-expanded=true] { border-color: var(--gen-color-surface-stroke); }
 .rx-toast { position: fixed; inset-inline: 0; bottom: var(--gen-space-m); display: flex; justify-content: center; pointer-events: none; z-index: 60; }
 .rx-toast:empty { display: none; }
@@ -69,7 +69,7 @@
 
 /* The header strip: bare repo icons overlap by 4px, with no tile or ring, right-aligned before the switch. @req FR:reactor/board-page/settings.structure.strip */
 .rx-strip { display: inline-flex; align-items: center; justify-content: flex-end; margin-inline-end: var(--gen-space-m); padding-inline-start: var(--gen-space-xs); white-space: nowrap; overflow: hidden; }
-.rx-sc1 { display: inline-grid; place-items: center; width: 26px; height: 26px; margin-inline-start: -4px; font-size: 16px; color: var(--gen-color-text-secondary); }
+.rx-sc1 { display: inline-grid; place-items: center; width: 26px; height: 26px; margin-inline-start: -4px; font-size: var(--gen-type-body2-size); color: var(--gen-color-text-secondary); }
 .rx-sc1 .rx-fi svg { width: 16px; height: 16px; }
 .rx-sc1[data-off] { opacity: .5; }
 /* The Account: one container, one row. @req FR:reactor/board-page/settings.account */
@@ -122,7 +122,7 @@
 .rx-pmode button { height: 28px; padding: 0 var(--gen-space-m); border: 0; border-radius: var(--gen-radius-s); background: none; color: var(--gen-color-text-secondary); font: inherit; cursor: pointer; }
 .rx-pmode button[aria-selected=true] { background: var(--rx-sel, var(--gen-color-surface-2)); color: var(--gen-color-brand-50); font-weight: var(--gen-type-weight-semibold); }
 .rx-ptabs { display: flex; justify-content: space-between; gap: var(--gen-space-xxs); }
-.rx-ptabs button { flex: 1; height: 28px; border: 0; border-radius: var(--gen-radius-s); background: none; font-size: 16px; cursor: pointer; }
+.rx-ptabs button { flex: 1; height: 28px; border: 0; border-radius: var(--gen-radius-s); background: none; font-size: var(--gen-type-body2-size); cursor: pointer; }
 .rx-ptabs button:hover { background: var(--gen-color-surface-2); }
 .rx-pbody { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; margin-inline: calc(var(--gen-space-xxs) * -1); padding: var(--gen-space-xxs); }
 .rx-psec { position: sticky; top: calc(var(--gen-space-xxs) * -1); z-index: 1; padding: var(--gen-space-xs) 0; background: var(--gen-color-surface-raised); font-size: var(--gen-type-caption1-size); font-weight: var(--gen-type-weight-semibold); color: var(--gen-color-text-secondary); }
@@ -201,7 +201,7 @@
 /* The Catalyst versions: a behind repo reads as a quiet warning. @req FR:reactor/board-page/settings.catalyst */
 .rx-vbehind { color: var(--gen-color-text-secondary); font-size: var(--gen-type-caption1-size); }
 /* A repo row: its icon, name, version in mono, and the status in body text with a tone icon. */
-.rx-cati { display: inline-grid; place-items: center; width: 24px; flex: none; font-size: 16px; color: var(--gen-color-text-secondary); }
+.rx-cati { display: inline-grid; place-items: center; width: 24px; flex: none; font-size: var(--gen-type-body2-size); color: var(--gen-color-text-secondary); }
 .rx-catv { flex: none; width: 5rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rx-catv[data-tone=warn] { color: var(--gen-color-text-primary); }
 .rx-cata { flex: none; width: 5.25rem; display: flex; align-items: center; justify-content: flex-start; white-space: nowrap; }

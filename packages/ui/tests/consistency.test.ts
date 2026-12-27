@@ -375,3 +375,30 @@ describe('the spacing of the css', () => {
   });
 });
 const OFF_SCALE_NOW = 74;
+
+describe('the type of the css', () => {
+  /** @req FR:reactor/board-page/look.consistency */
+  it('takes the font family, size, weight, and line height from the Genesis type tokens, with no raw value on the scale', () => {
+    const SIZE = new Set([10, 12, 14, 16, 20, 24, 28, 32]);
+    const LINE = new Set([14, 16, 20, 22, 26, 32, 36, 40]);
+    const WEIGHT = new Set([300, 400, 500, 600, 700]);
+    const bad: string[] = [];
+    let offSize = 0;
+    for (const f of files(/\.css$/)) {
+      read(f).split('\n').forEach((line, i) => {
+        for (const m of line.matchAll(/(?:^|[\s{;])(font-size|line-height|font-weight|font-family):\s*([^;}]+)/g)) {
+          const v = m[2]!.trim();
+          if (m[1] === 'font-family' && !/^(var\(|inherit|initial)/.test(v)) bad.push(`${f}:${i + 1} ${m[1]}: ${v}`);
+          const px = v.match(/^(\d+(?:\.\d+)?)px$/);
+          if (m[1] === 'font-size' && px) { if (SIZE.has(Number(px[1]))) bad.push(`${f}:${i + 1} font-size: ${v}`); else offSize += 1; }
+          if (m[1] === 'line-height' && px && LINE.has(Number(px[1]))) bad.push(`${f}:${i + 1} line-height: ${v}`);
+          if (m[1] === 'font-weight' && WEIGHT.has(Number(v))) bad.push(`${f}:${i + 1} font-weight: ${v}`);
+        }
+      });
+    }
+    expect(bad, 'a raw value that has a token').toEqual([]);
+    // The sizes between the steps (11, 12.5, 13, 15, 18 px) only go down: a new one fails here.
+    expect(offSize).toBeLessThanOrEqual(OFF_SIZE_NOW);
+  });
+});
+const OFF_SIZE_NOW = 27;

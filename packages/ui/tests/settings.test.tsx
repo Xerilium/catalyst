@@ -802,7 +802,7 @@ describe('about', () => {
     expect(within(c).getByText(`© ${new Date().getFullYear()} Xerilium LLC`)).toBeInTheDocument();
     const ver = within(c).getByText('v1.2.3');
     expect(ver.previousElementSibling).toHaveTextContent('Reactor');
-    expect(rules('.rx-aver')).toMatch(/monospace/);
+    expect(rules('.rx-aver')).toMatch(/--gen-type-code-family/);
     expect(rules('.rx-arow')).toMatch(/align-items: *baseline/);
     expect(c.querySelector('.rx-acard')).not.toHaveTextContent(/json|policy/i);
       });

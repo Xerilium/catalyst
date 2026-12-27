@@ -3,7 +3,7 @@
 .rx-toast2.rx-ntoast:not([style*=inset]) { position: fixed; inset-inline-start: calc(52px + var(--gen-space-m)); bottom: var(--gen-space-m); }
 .rx-toast2.rx-ntoast[data-place=top]:not([style*=inset]) { top: calc(var(--rx-hh, 52px) + var(--gen-space-s)); bottom: auto; }
 .rx-toast2.rx-ntoast:empty { display: none; }
-.rx-toast2.rx-ntoast .rx-markin { position: relative; pointer-events: auto; display: inline-flex; align-items: flex-start; gap: var(--gen-space-s); padding: 6px 6px 6px 10px; border-radius: var(--gen-radius-m); background: var(--gen-color-surface-raised, var(--gen-color-surface-1)); color: var(--gen-color-text-primary); border: 1px solid var(--gen-color-surface-stroke); font-size: var(--gen-type-body1-size); line-height: 20px; box-shadow: var(--gen-elevation-shadow16); animation: rx-nin var(--gen-duration-normal) var(--gen-ease-deliberate); }
+.rx-toast2.rx-ntoast .rx-markin { position: relative; pointer-events: auto; display: inline-flex; align-items: flex-start; gap: var(--gen-space-s); padding: 6px 6px 6px 10px; border-radius: var(--gen-radius-m); background: var(--gen-color-surface-raised, var(--gen-color-surface-1)); color: var(--gen-color-text-primary); border: 1px solid var(--gen-color-surface-stroke); font-size: var(--gen-type-body1-size); line-height: var(--gen-type-body1-line-height); box-shadow: var(--gen-elevation-shadow16); animation: rx-nin var(--gen-duration-normal) var(--gen-ease-deliberate); }
 .rx-toast2.rx-ntoast[data-place=top] .rx-markin { animation-name: rx-ndown; }
 .rx-toast2.rx-ntoast[data-place=rail] .rx-markin { animation-name: rx-rise; }
 .rx-toast2.rx-ntoast .rx-markin[data-kind=error] { border-color: var(--gen-color-status-error-border, var(--gen-color-surface-stroke)); }
@@ -23,31 +23,31 @@
 [data-kind=warning] > .rx-nico { color: var(--gen-color-status-warning-fg); }
 [data-kind=error] > .rx-nico { color: var(--gen-color-status-error-fg); }
 .rx-ntext { min-width: 0; overflow-wrap: anywhere; }
-.rx-ngroupreason { display: block; color: var(--gen-color-text-secondary); font-size: 12px; line-height: 16px; }
+.rx-ngroupreason { display: block; color: var(--gen-color-text-secondary); font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); }
 /* A resolved notice: muted, with a green check and what fixed it. @req FR:reactor/board-page/notify.resolved */
 .rx-nitem[data-resolved] .rx-ntext { color: var(--gen-color-text-secondary); }
 .rx-nitem[data-resolved] > .rx-nico { color: var(--gen-color-status-success-fg); }
-.rx-nout { color: var(--gen-color-text-secondary); font-size: var(--gen-type-caption1-size); line-height: 16px; }
+.rx-nout { color: var(--gen-color-text-secondary); font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); }
 
 .rx-npop { position: absolute; z-index: 60; width: 360px; max-width: calc(100% - 16px); display: flex; flex-direction: column; pointer-events: auto; background: var(--gen-color-surface-raised, var(--gen-color-surface-1)); color: var(--gen-color-text-primary); border: 1px solid var(--gen-color-surface-stroke); border-radius: 10px; box-shadow: var(--gen-elevation-shadow16); overflow: hidden; animation: rx-rise var(--gen-duration-quick) var(--gen-ease-deliberate); }
 .rx-npanel { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; }
 .rx-nhead { flex: none; display: flex; align-items: center; gap: var(--gen-space-xs); padding: var(--gen-space-s) var(--gen-space-s) var(--gen-space-s) 14px; border-bottom: 1px solid color-mix(in srgb, var(--gen-color-surface-stroke) 70%, transparent); }
-.rx-nhead h2 { flex: 1 1 auto; margin: 0; font-size: var(--gen-type-body1-size); line-height: 20px; font-weight: var(--gen-type-weight-semibold); }
+.rx-nhead h2 { flex: 1 1 auto; margin: 0; font-size: var(--gen-type-body1-size); line-height: var(--gen-type-body1-line-height); font-weight: var(--gen-type-weight-semibold); }
 .rx-nhead .fui-Button { min-width: 0; }
 .rx-nlist { flex: 1 1 auto; min-height: 0; overflow-y: auto; list-style: none; margin: 0; padding: var(--gen-space-xs); }
 .rx-nitem { position: relative; display: grid; grid-template-columns: 20px 1fr auto; align-items: start; gap: var(--gen-space-s); padding: var(--gen-space-s) var(--gen-space-xs) var(--gen-space-s) var(--gen-space-m); border-radius: var(--gen-radius-m); }
 .rx-nitem + .rx-nitem { margin-top: 1px; }
 .rx-nitem:hover { background: var(--rx-hov); }
 .rx-nitem[data-unread]::before { content: ''; position: absolute; inset-inline-start: 3px; top: 16px; width: 6px; height: 6px; border-radius: 50%; background: var(--gen-color-brand-50); }
-.rx-nbody { display: grid; gap: var(--gen-space-xxs); min-width: 0; font-size: var(--gen-type-body1-size); line-height: 20px; }
+.rx-nbody { display: grid; gap: var(--gen-space-xxs); min-width: 0; font-size: var(--gen-type-body1-size); line-height: var(--gen-type-body1-line-height); }
 .rx-nitem[data-unread] .rx-ntext { font-weight: var(--gen-type-weight-semibold); }
-.rx-nmeta { display: flex; align-items: center; gap: var(--gen-space-s); color: var(--gen-color-text-secondary); font-size: var(--gen-type-caption1-size); line-height: 16px; }
+.rx-nmeta { display: flex; align-items: center; gap: var(--gen-space-s); color: var(--gen-color-text-secondary); font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); }
 .rx-nundo.fui-Button { min-width: 24px; height: 24px; padding: 0 var(--gen-space-xs); color: var(--rx-link); font-size: var(--gen-type-caption1-size); font-weight: var(--gen-type-weight-semibold); }
 .rx-ndis.fui-Button { min-width: 24px; width: 24px; height: 24px; opacity: .7; }
 .rx-nitem:hover .rx-ndis, .rx-ndis:focus-visible { opacity: 1; }
 .rx-nempty { margin: 0; padding: var(--gen-space-m) var(--gen-space-l); color: var(--gen-color-text-secondary); text-align: center; outline: none; }
 .rx-bell[data-place=top] { position: relative; }
-.rx-nbadge { position: absolute; top: 2px; inset-inline-end: 0; min-width: 16px; height: 16px; box-sizing: border-box; padding: 0 var(--gen-space-xs); border-radius: 8px; background: var(--gen-color-brand-50); color: var(--rx-on-brand); font-size: 10px; line-height: 16px; font-weight: var(--gen-type-weight-semibold); font-variant-numeric: tabular-nums; pointer-events: none; }
+.rx-nbadge { position: absolute; top: 2px; inset-inline-end: 0; min-width: 16px; height: 16px; box-sizing: border-box; padding: 0 var(--gen-space-xs); border-radius: 8px; background: var(--gen-color-brand-50); color: var(--rx-on-brand); font-size: var(--gen-type-caption2-size); line-height: var(--gen-type-caption1-line-height); font-weight: var(--gen-type-weight-semibold); font-variant-numeric: tabular-nums; pointer-events: none; }
 @keyframes rx-nin { from { opacity: 0; transform: translateX(-8px); } to { opacity: 1; transform: none; } }
 @keyframes rx-ndown { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .rx-toast2.rx-ntoast .rx-markin, .rx-npop { animation: none; } }
@@ -56,7 +56,7 @@
 /* A group of the same error: its PRs open under it, indented. @req FR:reactor/board-page/notify.group */
 .rx-nsub { padding: var(--gen-space-xs) 0 0; margin-inline-start: -8px; }
 .rx-nsub .rx-nitem { padding-inline-start: var(--gen-space-s); }
-.rx-nblock { flex: none; margin: 0; border-radius: 0; font-size: var(--gen-type-body1-size); line-height: 20px; }
+.rx-nblock { flex: none; margin: 0; border-radius: 0; font-size: var(--gen-type-body1-size); line-height: var(--gen-type-body1-line-height); }
 .rx-nact { display: flex; flex-wrap: wrap; gap: var(--gen-space-xs); margin-top: var(--gen-space-xs); }
 /*
  * The setup prompt: compact, with its choices on one line at the end. Fluent puts the actions in the last two of three columns,
@@ -75,13 +75,13 @@
 /* The details of a notice. @req FR:reactor/board-page/notify.details */
 .rx-nd { display: grid; gap: var(--gen-space-l); }
 .rx-nd-grid { display: grid; grid-template-columns: max-content 1fr; gap: var(--gen-space-xs) var(--gen-space-l); margin: 0; }
-.rx-nd-grid dt { color: var(--gen-color-text-secondary); font-size: var(--gen-type-caption1-size); font-weight: var(--gen-type-weight-semibold); line-height: 20px; }
+.rx-nd-grid dt { color: var(--gen-color-text-secondary); font-size: var(--gen-type-caption1-size); font-weight: var(--gen-type-weight-semibold); line-height: var(--gen-type-body1-line-height); }
 .rx-nd-grid dd { margin: 0; overflow-wrap: anywhere; }
 .rx-nd-prs { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--gen-space-s); }
 .rx-nd-prs li { display: grid; gap: var(--gen-space-xxs); }
 .rx-nd-msg { color: var(--gen-color-text-secondary); font-size: var(--gen-type-caption1-size); overflow-wrap: anywhere; }
 .rx-nd-outh { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--gen-space-xs); color: var(--gen-color-text-secondary); }
-.rx-nd-pre { margin: 0; max-height: 50vh; overflow-x: hidden; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding: var(--gen-space-s) var(--gen-space-m); border-radius: var(--gen-radius-m); background: var(--gen-color-surface-2); font-family: var(--gen-type-code-family, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: 12px; line-height: 18px; white-space: pre; }
+.rx-nd-pre { margin: 0; max-height: 50vh; overflow-x: hidden; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding: var(--gen-space-s) var(--gen-space-m); border-radius: var(--gen-radius-m); background: var(--gen-color-surface-2); font-family: var(--gen-type-code-family, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: var(--gen-type-caption1-size); line-height: 18px; white-space: pre; }
 .rx-nd-foot { margin: var(--gen-space-l) 0 0; font-size: var(--gen-type-caption1-size); }
 .rx-nd-wait { color: var(--gen-color-text-secondary); }
 
@@ -109,6 +109,6 @@
 /* The Details expander of a notice that failed or did not start. @req FR:reactor/board-page/act.progress */
 
 /* The page dims at once when the owner chooses Quit; a click says Quitting… again. @req FR:reactor/sweep-driver/quit.local */
-.rx-quitdim { position: fixed; inset: 0; z-index: 900; display: flex; align-items: center; justify-content: center; cursor: progress; background: color-mix(in srgb, var(--gen-color-surface-1) 55%, transparent); font-size: var(--gen-type-body2-size); font-weight: 600; color: var(--gen-color-text-primary); }
+.rx-quitdim { position: fixed; inset: 0; z-index: 900; display: flex; align-items: center; justify-content: center; cursor: progress; background: color-mix(in srgb, var(--gen-color-surface-1) 55%, transparent); font-size: var(--gen-type-body2-size); font-weight: var(--gen-type-weight-semibold); color: var(--gen-color-text-primary); }
 .rx-quitdim[data-ack] span { animation: rx-quitack 0.3s ease-out; }
 @keyframes rx-quitack { from { transform: scale(1.12); } to { transform: none; } }

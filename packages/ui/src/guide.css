@@ -8,7 +8,7 @@
 .rx-gitem { padding: 6px var(--gen-space-s); border-radius: var(--gen-radius-m); scroll-margin: var(--gen-space-xl); }
 .rx-gitem[aria-current] { background: var(--rx-sel); box-shadow: inset 3px 0 0 var(--gen-color-brand-50); }
 .rx-gline { display: flex; align-items: center; gap: var(--gen-space-s); min-height: 22px; }
-.rx-gname { flex: 1 1 auto; min-width: 0; margin: 0; color: var(--gen-color-text-primary); font-size: var(--gen-type-body1-size); line-height: 20px; font-weight: var(--gen-type-weight-semibold); }
+.rx-gname { flex: 1 1 auto; min-width: 0; margin: 0; color: var(--gen-color-text-primary); font-size: var(--gen-type-body1-size); line-height: var(--gen-type-body1-line-height); font-weight: var(--gen-type-weight-semibold); }
 .rx-gico { display: inline-block; width: 20px; text-align: center; }
 .rx-gitem:not([data-sub]) .rx-gdesc { padding-inline-start: var(--gen-space-xxl); }
 .rx-gitem[data-sub] .rx-gname { font-size: var(--gen-type-caption1-size); line-height: 18px; }
