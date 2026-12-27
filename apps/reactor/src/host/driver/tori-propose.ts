@@ -7,10 +7,12 @@ import { cutWord, LIMITS, type QuestionSet } from '@xerilium/catalyst-queue/ques
 import { fitsAuthor } from '@xerilium/catalyst-queue/valid';
 import type { Decision } from '../decisions';
 
-export const PROPOSALS = ['approve', 'request-changes', 'comment', 'close', 'setting', 'autopilot', 'loop', 'loop-autopilot'] as const;
+/** The actions of the page that only the owner's Confirm runs: each goes through the same host path and guard as its button. @req FR:reactor/chat/tori.parity */
+export const OWNER_KINDS = ['ready', 'live', 'blocker', 'priority', 'stretch', 'assign-me', 'hand-off', 'assign-back', 're-request-review'] as const;
+export const PROPOSALS = ['approve', 'request-changes', 'comment', 'close', 'setting', 'autopilot', 'loop', 'loop-autopilot', ...OWNER_KINDS] as const;
 export type ProposalKind = (typeof PROPOSALS)[number];
 /** What Tori never does, with any text: the host blocks each one with the plain reason. */
-export const NEVER = /^(merge|label|add-label|remove-label|ready|push|permission|permission-mode|delete|force-push)$/i;
+export const NEVER = /^(merge|label|add-label|remove-label|push|permission|permission-mode|delete|force-push)$/i;
 
 export const CONFIRM = 'Confirm';
 export const SKIP = 'Skip';
@@ -22,6 +24,15 @@ const WORDS: Record<ProposalKind, (label: string, t: string) => string> = {
   'request-changes': (l, t) => `Request changes on ${l} with this text: ${t}`,
   comment: (l, t) => `Post this comment on ${l} as you: ${t}`,
   close: (l) => `Close ${l} without merging?`,
+  ready: (l) => `Mark ${l} ready for review?`,
+  live: (l) => `Flag ${l} as Live, or take the flag off if it has it?`,
+  blocker: (l) => `Flag ${l} as a Blocker, or take the flag off if it has it?`,
+  priority: (l) => `Flag ${l} as Priority, or take the flag off if it has it?`,
+  stretch: (l) => `Flag ${l} as Stretch, or take the flag off if it has it?`,
+  'assign-me': (l) => `Assign ${l} to you?`,
+  'hand-off': (l, t) => `Hand ${l} off to ${t}?`,
+  'assign-back': (l) => `Take ${l} back from the other person?`,
+  're-request-review': (l) => `Ask the reviewers of ${l} for a new review?`,
   // Autopilot merges the PR when it is ready, so the card says so and only the owner's Confirm adds it. @req FR:reactor/chat/tori.parity
   autopilot: (l) => `Add Autopilot to ${l}? It merges the PR once it is ready.`,
   setting: (_l, t) => `Change this setting: ${t}`,
@@ -39,7 +50,8 @@ export function proposalOf(kind: string, key: string, payload: Record<string, un
   if ((k === 'comment' || k === 'request-changes') && !body) return { ok: false, message: 'Blocked: A comment needs its text. Send the exact text in the payload.' };
   const setting = k === 'setting' ? `${String(payload?.key ?? '')} = ${String(payload?.value ?? '')}` : '';
   if (k === 'setting' && (!payload?.key || payload.value === undefined)) return { ok: false, message: 'Blocked: A setting needs its key and its value in the payload.' };
-  const text = k === 'setting' ? setting : body;
+  if (k === 'hand-off' && typeof payload?.assignee !== 'string') return { ok: false, message: 'Blocked: Say who gets the PR: Send the person in the payload as assignee.' };
+  const text = k === 'setting' ? setting : k === 'hand-off' ? String(payload!.assignee).trim() : body;
   return { ok: true, proposal: { kind: k, key, text, ...(payload ? { payload } : {}) }, question: cutWord(WORDS[k](label, text), LIMITS.question) };
 }
 
@@ -103,7 +115,7 @@ export function createToriActs(d: ToriHostDeps) {
       const p = proposalOf(kind, key, payload, d.label(key));
       if (!p.ok) return { ok: false, message: p.message };
       // The author rule holds at the proposal too: approve and request changes on the PRs of others, Autopilot and Loop on the PRs of the owner. @req FR:reactor/queue/valid.author
-      if (p.proposal.kind !== 'comment' && p.proposal.kind !== 'close' && p.proposal.kind !== 'setting' && d.mine) {
+      if ((OWNER_KINDS as readonly string[]).includes(p.proposal.kind) === false && p.proposal.kind !== 'comment' && p.proposal.kind !== 'close' && p.proposal.kind !== 'setting' && d.mine) {
         const mine = await d.mine(key).catch(() => undefined);
         if (mine !== undefined && !fitsAuthor(p.proposal.kind, mine)) return { ok: false, message: `Blocked: ${p.proposal.kind === 'approve' || p.proposal.kind === 'request-changes' ? `You cannot ${p.proposal.kind === 'approve' ? 'approve' : 'request changes on'} your own PR` : `${p.proposal.kind === 'autopilot' ? 'Autopilot' : 'Loop'} is only for your own PRs`}. ${d.label(key)} is ${mine ? 'yours' : 'by someone else'}.` };
       }
@@ -120,6 +132,9 @@ export function createToriActs(d: ToriHostDeps) {
         case 'request-changes': return run(() => d.act(t.key, { kind: 'request-changes', body: t.text }), 'Requested changes.');
         case 'comment': return run(() => d.comment(t.key, t.text), 'Posted the comment.');
         case 'close': return run(() => d.close(repo, n), 'Closed the PR.');
+        case 'ready': case 'live': case 'blocker': case 'priority': case 'stretch': case 'assign-me': case 'assign-back': case 're-request-review':
+          return run(() => d.act(t.key, { kind: t.kind, source: 'tori', confirmed: true }), `Done: ${t.kind}.`);
+        case 'hand-off': return run(() => d.act(t.key, { kind: 'hand-off', source: 'tori', confirmed: true, assignee: t.text }), 'Handed the PR off.');
         case 'autopilot': return run(() => d.act(t.key, { kind: 'autopilot', source: 'tori', confirmed: true }), 'Added Autopilot.');
         case 'loop': case 'loop-autopilot': return run(() => d.act(t.key, { kind: t.kind, source: 'tori', confirmed: true, confirm: true }), t.kind === 'loop' ? 'Started the loop.' : 'Started the loop. Autopilot goes on only if it ends clean.');
         case 'setting': return run(async () => d.setting(String(t.payload?.key ?? ''), String(t.payload?.value ?? '')), 'Changed the setting.');

@@ -30,7 +30,7 @@ describe('a proposal of Tori', () => {
   });
   it('never raises a card for merge, a label, ready, a push, a permission mode, or a delete', async () => {
     const t = deps();
-    for (const kind of ['merge', 'label', 'add-label', 'remove-label', 'ready', 'push', 'permission-mode', 'delete', 'force-push', 'rm -rf']) {
+    for (const kind of ['merge', 'label', 'add-label', 'remove-label', 'push', 'permission-mode', 'delete', 'force-push', 'rm -rf']) {
       expect(await t.acts.propose(kind, key, { text: 'x' }), kind).toMatchObject({ ok: false, message: expect.stringMatching(/^Blocked: /) });
     }
     expect(t.raised).toEqual([]);

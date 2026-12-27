@@ -6,8 +6,8 @@ import { fitsAuthor, validActionsOf } from '@xerilium/catalyst-queue/valid';
 import { ACT_TOOLS } from '../src/host/chat/sdk';
 import { createToriActs, PROPOSALS, type ToriHostDeps } from '../src/host/driver/tori-propose';
 
-/** How Tori reaches each action of the page: a tool she runs, a proposal the owner confirms, or nothing, with the reason. */
-type Path = { tool: string } | { propose: string } | { owner: string };
+/** How Tori reaches each action of the page: a tool she runs, or a proposal the owner confirms. No action of the page is without one. */
+type Path = { tool: string } | { propose: string };
 const PATH: Record<ActionKind, Path> = {
   sweep: { tool: 'request_sweep' },
   review: { tool: 'request_review' },
@@ -22,15 +22,15 @@ const PATH: Record<ActionKind, Path> = {
   autopilot: { propose: 'autopilot' },
   loop: { propose: 'loop' },
   'loop-autopilot': { propose: 'loop-autopilot' },
-  ready: { owner: 'Tori never marks a PR ready.' },
-  live: { owner: 'Tori never sets a label.' },
-  blocker: { owner: 'Tori never sets a label.' },
-  priority: { owner: 'Tori never sets a label.' },
-  stretch: { owner: 'Tori never sets a label.' },
-  'assign-me': { owner: 'An assignment changes who owns the PR for other people.' },
-  'hand-off': { owner: 'An assignment changes who owns the PR for other people.' },
-  'assign-back': { owner: 'An assignment changes who owns the PR for other people.' },
-  're-request-review': { owner: 'It pings the reviewer: only the owner asks a person again.' },
+  ready: { propose: 'ready' },
+  live: { propose: 'live' },
+  blocker: { propose: 'blocker' },
+  priority: { propose: 'priority' },
+  stretch: { propose: 'stretch' },
+  'assign-me': { propose: 'assign-me' },
+  'hand-off': { propose: 'hand-off' },
+  'assign-back': { propose: 'assign-back' },
+  're-request-review': { propose: 're-request-review' },
 };
 
 const row = (mine: boolean): QueueRow => ({ url: 'https://github.com/o/r/pull/1', repo: 'o/r', number: 1, title: 't', action: 'approve', reason: '', detail: { mine } } as unknown as QueueRow);
@@ -50,13 +50,12 @@ const deps = (mine: boolean | undefined) => {
 
 describe('Tori parity with the actions of the page', () => {
   // @req FR:reactor/chat/tori.parity
-  it('gives every action of the page a path for Tori, or a plain reason it has none', () => {
+  it('gives every action of the page a path for Tori', () => {
     expect(Object.keys(PATH).sort()).toEqual([...ACTION_KINDS].sort());
     const toolNames = ACT_TOOLS.map((t) => t.name);
     for (const [kind, p] of Object.entries(PATH)) {
       if ('tool' in p) expect(toolNames, kind).toContain(p.tool);
-      else if ('propose' in p) expect(PROPOSALS as readonly string[], kind).toContain(p.propose);
-      else expect(p.owner.length, kind).toBeGreaterThan(10);
+      else expect(PROPOSALS as readonly string[], kind).toContain(p.propose);
     }
     // The valid actions of any row are all covered.
     for (const mine of [true, false]) for (const k of validActionsOf(row(mine))) expect(PATH[k], k).toBeDefined();
@@ -92,17 +91,37 @@ describe('Tori parity with the actions of the page', () => {
     const t = createToriActs(d);
     await t.sweep('o/r#1'); await t.review('o/r#1'); await t.assign('o/r#1', 'x'); await t.pin('o/r#1'); await t.snooze('o/r#1'); await t.done('o/r#1');
     for (const kind of ['approve', 'request-changes', 'autopilot', 'loop', 'loop-autopilot'] as const) await t.confirm({ kind, key: 'o/r#1', text: 'Text.' } as never);
-    expect(acts.map((a) => a.body.kind)).toEqual(['sweep', 'review', 'assist', 'pin', 'snooze', 'done', 'approve', 'request-changes', 'autopilot', 'loop', 'loop-autopilot']);
+    for (const kind of ['ready', 'live', 'blocker', 'priority', 'stretch', 'assign-me', 'assign-back', 're-request-review'] as const) await t.confirm({ kind, key: 'o/r#1', text: '' } as never);
+    await t.confirm({ kind: 'hand-off', key: 'o/r#1', text: 'someone' } as never);
+    expect(acts.map((a) => a.body.kind)).toEqual(['sweep', 'review', 'assist', 'pin', 'snooze', 'done', 'approve', 'request-changes', 'autopilot', 'loop', 'loop-autopilot', 'ready', 'live', 'blocker', 'priority', 'stretch', 'assign-me', 'assign-back', 're-request-review', 'hand-off']);
+    expect((acts.at(-1)!.body as unknown as { assignee: string }).assignee).toBe('someone');
     for (const a of acts) expect(ACTION_KINDS as readonly string[]).toContain(a.body.kind);
   });
 
   // @req FR:reactor/chat/tori.parity
-  it('still refuses merge, label, ready, push, and a permission change at any text', async () => {
+  it('still refuses merge, any other label, push, and a permission change at any text', async () => {
     const { d } = deps(false);
-    for (const kind of ['merge', 'label', 'ready', 'push', 'permission-mode', 'delete', 'force-push']) {
+    for (const kind of ['merge', 'label', 'add-label', 'push', 'permission-mode', 'delete', 'force-push']) {
       const r = await createToriActs(d).propose(kind, 'o/r#1');
       expect(r.ok, kind).toBe(false);
     }
     void vi;
+  });
+});
+
+describe('the proposals of the owner-only actions', () => {
+  // @req FR:reactor/chat/tori.parity
+  it('raises a card for each, and runs nothing until the owner confirms; a hand-off needs the person', async () => {
+    for (const kind of ['ready', 'live', 'blocker', 'priority', 'stretch', 'assign-me', 'assign-back', 're-request-review']) {
+      const { d, raised, acts } = deps(true);
+      const r = await createToriActs(d).propose(kind, 'o/r#1');
+      expect(r.ok, kind).toBe(true);
+      expect(raised, kind).toHaveLength(1);
+      expect(acts, kind).toEqual([]);
+    }
+    const none = deps(true);
+    expect((await createToriActs(none.d).propose('hand-off', 'o/r#1')).ok).toBe(false);
+    const some = deps(true);
+    expect((await createToriActs(some.d).propose('hand-off', 'o/r#1', { assignee: 'someone' })).ok).toBe(true);
   });
 });
