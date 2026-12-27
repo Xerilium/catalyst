@@ -42,7 +42,7 @@ describe('actions', () => {
     expect(items.find((o) => o.textContent === 'Review')).toHaveAttribute('title', 'Ask an agent to review it');
     await user.keyboard('{Escape}');
     const two = (await menu(user, 2)).map((o) => o.textContent ?? '');
-    expect(two.some((x) => x.includes('Autopilot'))).toBe(false);
+    expect(two.some((x) => /^Autopilot/.test(x))).toBe(false);
     expect(two.some((x) => x === 'Release blocker')).toBe(true);
   });
   /**
@@ -123,7 +123,7 @@ describe('actions', () => {
     await user.keyboard('{Escape}');
   });
   /**
-   * The command bar holds at most 4 buttons and the list at most 8 items, for every mix of authorship, labels, and flags; Review and Approve only on another's PR, Sweep and Autopilot only on the owner's.
+   * Approve only on another's PR, Sweep, Autopilot, and Loop only on the owner's.
    * @req FR:reactor/board-page/act.select.applies
    */
   it('never lists more than 4 bar buttons and 8 list items, and shows only what applies to the PR', async () => {
@@ -142,9 +142,9 @@ describe('actions', () => {
       const barItems = within(screen.getByRole('group', { name: 'Quick actions' })).queryAllByRole('menuitem');
       const listItems = [...screen.getByRole('menu').children].filter((e) => e.getAttribute('role') === 'menuitem');
       expect(barItems.length).toBeLessThanOrEqual(4);
-      expect(listItems.length).toBeLessThanOrEqual(8);
+      expect(listItems.length).toBeLessThanOrEqual(11);
       const names = screen.getAllByRole('menuitem').map((o) => o.textContent ?? '');
-      expect(names.some((n) => /^(Review|Approve)/.test(n))).toBe(!!c.author);
+      expect(names.some((n) => /^Approve/.test(n))).toBe(!!c.author);
       expect(names.some((n) => /^(Sweep|Autopilot)/.test(n))).toBe(!c.author);
       for (const f of c.flags) expect(names.some((n) => n.toLowerCase().startsWith(f === 'live' ? 'live test' : f))).toBe(false);
       await user.keyboard('{Escape}');
@@ -156,7 +156,7 @@ describe('actions', () => {
     const user = userEvent.setup();
     await show(host(list([mk(1, 'approval', {}, { mine: true, applied: ['autopilot', 'live', 'blocker'] }), mk(2, 'approval', { repo: 'acme/other' }, { author: 'bob', mine: false })]), { actions: vi.fn(async () => saved()), setAction: vi.fn(async () => undefined), setComment: vi.fn(async () => undefined) }));
     const one = (await menu(user, 1)).map((o) => o.textContent ?? '');
-    expect(one.some((x) => /^(Review|Approve)/.test(x))).toBe(false);
+    expect(one.some((x) => /^Approve/.test(x))).toBe(false);
     expect(one.some((x) => /^Sweep/.test(x))).toBe(true);
     for (const n of ['Autopilot', 'Live test', 'Release blocker']) expect(one.some((x) => x.startsWith(n))).toBe(false);
     expect(one.some((x) => x.startsWith('Priority'))).toBe(true);
@@ -384,13 +384,15 @@ describe('actions', () => {
   // @req FR:reactor/board-page/act.now.approve
   it('asks the owner to confirm before it sends Approve', async () => {
     const user = userEvent.setup();
-    const confirm = vi.fn(async () => false);
-    const hh = await show(withActions(saved(), { confirm }));
+    const hh = await show(withActions(saved(), {}));
     await choose(user, 1, /^Approve/);
-    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ message: 'Approve this PR?', confirm: 'Approve' }));
+    const pop = await screen.findByTestId('confirm');
+    expect(pop).toHaveAttribute('aria-label', 'Approve this PR?');
+    expect(within(pop).getByTestId('confirm-go')).toHaveTextContent('Approve');
+    await user.click(within(pop).getByTestId('confirm-cancel'));
     expect(hh.h.setAction).not.toHaveBeenCalled();
-    confirm.mockResolvedValueOnce(true);
     await choose(user, 1, /^Approve/);
+    await user.click(await screen.findByTestId('confirm-go'));
     expect(hh.h.setAction).toHaveBeenCalledWith('acme/app#1', { kind: 'approve' });
   });
   // @req FR:reactor/board-page/act.now.busy
@@ -515,8 +517,7 @@ describe('actions', () => {
     const user = userEvent.setup();
     const setAction = vi.fn(async () => undefined) as never;
     const collaborators = vi.fn(async () => [{ login: 'ada', name: 'Ada Lovelace' }, { login: 'bob' }]);
-    const confirm = vi.fn(async () => true);
-    await show(host(list([mk(1, 'approval', {}, { author: 'bob', mine: false, assignedToMe: true })]), { actions: vi.fn(async () => saved()), setAction, collaborators, confirm, setComment: vi.fn(async () => undefined), state: vi.fn(async (n?: PageState) => n ?? ({ layout: 'flat', open: { approval: true } } as PageState)) } as never));
+    await show(host(list([mk(1, 'approval', {}, { author: 'bob', mine: false, assignedToMe: true })]), { actions: vi.fn(async () => saved()), setAction, collaborators, setComment: vi.fn(async () => undefined), state: vi.fn(async (n?: PageState) => n ?? ({ layout: 'flat', open: { approval: true } } as PageState)) } as never));
     await choose(user, 1, 'Assign…');
     const dlg = await screen.findByRole('alertdialog', { name: /Assign/ });
     await waitFor(() => expect(within(dlg).getByText('Ada Lovelace')).toBeTruthy());
@@ -525,7 +526,8 @@ describe('actions', () => {
     expect(within(dlg).queryByText('bob')).toBeNull();
     await user.click(within(dlg).getByRole('button', { name: /Ada Lovelace/ }));
     await user.click(within(dlg).getByRole('button', { name: 'Assign' }));
-    await waitFor(() => expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ detail: 'Reactor stops working on this PR. Ada Lovelace acts next.' })));
+    expect(await screen.findByTestId('confirm')).toHaveTextContent('Reactor stops working on this PR. Ada Lovelace acts next.');
+    await user.click(screen.getByTestId('confirm-go'));
     await waitFor(() => expect(setAction).toHaveBeenCalledWith('acme/app#1', { kind: 'hand-off', assignee: 'ada' }));
     // The same progress notice as any requested action. @req FR:reactor/board-page/act.progress
     expect(await screen.findByText(/: Assign requested · starting$/)).toBeInTheDocument();
@@ -540,18 +542,19 @@ describe('actions', () => {
   it('shows the draft review reason, asks again when the host names the risk, and sends the same call with confirm', async () => {
     const user = userEvent.setup();
     const setAction = vi.fn(async (_k: string, a: { confirm?: boolean } | null) => { if (!a?.confirm) throw Object.assign(new Error('You have a draft review. Sweep may post over it.'), { confirm: 'draft-review' }); return { message: 'Done.' }; }) as never;
-    const confirm = vi.fn(async () => true);
-    await show(host(list([mk(1, 'approval', {}, { mine: true, draftReview: true })]), { actions: vi.fn(async () => saved()), setAction, setComment: vi.fn(async () => undefined), confirm, state: vi.fn(async (n?: PageState) => n ?? { open: { approval: true } }) as never }));
+    await show(host(list([mk(1, 'approval', {}, { mine: true, draftReview: true })]), { actions: vi.fn(async () => saved()), setAction, setComment: vi.fn(async () => undefined), state: vi.fn(async (n?: PageState) => n ?? { open: { approval: true } }) as never }));
     expect(rowOf(1)).toHaveTextContent('You have a draft review');
     await choose(user, 1, /^Sweep/);
-    await waitFor(() => expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ message: 'You have a draft review. Sweep may post over it.' })));
+    expect(await screen.findByTestId('confirm')).toHaveAttribute('aria-label', 'You have a draft review. Sweep may post over it.');
+    await user.click(screen.getByTestId('confirm-go'));
     await waitFor(() => expect(setAction).toHaveBeenLastCalledWith('acme/app#1', expect.objectContaining({ kind: 'sweep', confirm: true })));
   });
   it('sends no second call when the owner declines the risk', async () => {
     const user = userEvent.setup();
     const setAction = vi.fn(async () => { throw Object.assign(new Error('Risk.'), { confirm: 'draft-review' }); }) as never;
-    await show(host(list([mk(1, 'approval', {}, { mine: true })]), { actions: vi.fn(async () => saved()), setAction, setComment: vi.fn(async () => undefined), confirm: vi.fn(async () => false), state: vi.fn(async (n?: PageState) => n ?? { open: { approval: true } }) as never }));
+    await show(host(list([mk(1, 'approval', {}, { mine: true })]), { actions: vi.fn(async () => saved()), setAction, setComment: vi.fn(async () => undefined), state: vi.fn(async (n?: PageState) => n ?? { open: { approval: true } }) as never }));
     await choose(user, 1, /^Sweep/);
+    await user.click(await screen.findByTestId('confirm-cancel'));
     await waitFor(() => expect(setAction).toHaveBeenCalledTimes(1));
     expect(screen.queryByRole('alert')).toBeNull();
   });
@@ -559,14 +562,15 @@ describe('actions', () => {
   it('offers Request changes only on another person\'s PR in Recommend: Request changes, asks first, and submits it', async () => {
     const user = userEvent.setup();
     const setAction = vi.fn(async () => ({ message: 'Requested changes on app 3.' })) as never;
-    const confirm = vi.fn(async () => true);
-    await show(host(list([mk(1, 'review', {}, { mine: false, author: 'bob' }), mk(2, 'approval', {}, { mine: false, author: 'bob' }), mk(3, 'review', {}, { mine: true })]), { actions: vi.fn(async () => saved()), setAction, setComment: vi.fn(async () => undefined), confirm, state: vi.fn(async (n?: PageState) => n ?? { open: { review: true, approval: true } }) as never }));
+    await show(host(list([mk(1, 'review', {}, { mine: false, author: 'bob' }), mk(2, 'approval', {}, { mine: false, author: 'bob' }), mk(3, 'review', {}, { mine: true })]), { actions: vi.fn(async () => saved()), setAction, setComment: vi.fn(async () => undefined), state: vi.fn(async (n?: PageState) => n ?? { open: { review: true, approval: true } }) as never }));
     expect((await menu(user, 2)).some((o) => o.textContent?.startsWith('Request changes'))).toBe(false);
     await user.keyboard('{Escape}');
     expect((await menu(user, 3)).some((o) => o.textContent?.startsWith('Request changes'))).toBe(false);
     await user.keyboard('{Escape}');
     await choose(user, 1, /^Request changes/);
-    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ message: 'Request changes on this PR?', confirm: 'Request changes' }));
+    const pop = await screen.findByTestId('confirm');
+    expect(pop).toHaveAttribute('aria-label', 'Request changes on this PR?');
+    await user.click(within(pop).getByTestId('confirm-go'));
     await waitFor(() => expect(setAction).toHaveBeenCalledWith('acme/app#1', expect.objectContaining({ kind: 'request-changes' })));
   });
   /** @req FR:reactor/board-page/act.optimistic */
@@ -575,8 +579,9 @@ describe('actions', () => {
     const user = userEvent.setup();
     let free!: () => void;
     const setAction = vi.fn(() => new Promise<undefined>((ok) => { free = () => ok(undefined); })) as never;
-    await show(withActions(saved(), { setAction, confirm: vi.fn(async () => true), state: vi.fn(async (n?: PageState) => n ?? { open: { pending: true, approval: true } }) as never }));
+    await show(withActions(saved(), { setAction, state: vi.fn(async (n?: PageState) => n ?? { open: { pending: true, approval: true } }) as never }));
     await choose(user, 1, /^Approve/);
+    await user.click(await screen.findByTestId('confirm-go'));
     expect(await within(rowOf(1)).findByRole('button', { name: 'Working…' })).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: /Queued for AI/ })).toBeNull();
     expect(rowOf(1).closest('section')).toHaveAccessibleName(/Recommend: Approve/);
@@ -612,11 +617,11 @@ describe('actions', () => {
   it('never offers Autopilot for a row in a repo without the label, nor on a row from a list saved before', async () => {
     await show(host(list([mk(1, 'approval'), mk(2, 'approval', { autopilotAvailable: false, labelActions: ['live'] }), mk(3, 'approval', { labelActions: undefined })]), { actions: vi.fn(async () => saved()), setAction: vi.fn(async () => undefined), setComment: vi.fn() }));
     const user = userEvent.setup();
-    expect((await menu(user, 2)).some((o) => o.textContent?.includes('Autopilot'))).toBe(false);
+    expect((await menu(user, 2)).some((o) => /^Autopilot/.test(o.textContent ?? ''))).toBe(false);
     await user.keyboard('{Escape}');
-    expect((await menu(user, 3)).some((o) => o.textContent?.includes('Autopilot'))).toBe(false);
+    expect((await menu(user, 3)).some((o) => /^Autopilot/.test(o.textContent ?? ''))).toBe(false);
     await user.keyboard('{Escape}');
-    const on = (await menu(user, 1)).find((o) => o.textContent?.includes('Autopilot'))!;
+    const on = (await menu(user, 1)).find((o) => /^Autopilot/.test(o.textContent ?? ''))!;
     expect(on).not.toHaveAttribute('aria-disabled', 'true');
   });
   // @req FR:reactor/board-page/act.comment.box

@@ -18,7 +18,7 @@ const RULES: Rule[] = [
   { name: 'status glyph', use: 'StatusIcon (src/statusIcon.tsx) for warning, critical, info, and success marks, never a typed glyph', ext: /\.tsx$/, count: (s) => (s.match(/[▲⚠△▼⛔]/g) ?? []).length, ceiling: {} },
   { name: 'status icon import', use: 'StatusIcon (src/statusIcon.tsx), not Warning or ErrorCircle icons, for a status mark', ext: /\.tsx$/, skip: ['genesis.tsx', 'statusIcon.tsx'], count: (s) => (s.match(/<(Warning|ErrorCircle|Info)16(Regular|Filled)\b/g) ?? []).length, ceiling: { 'MonitoringView.tsx': 1, 'ChatPanel.tsx': 1, 'AccountCard.tsx': 1 } },
   { name: 'hex color', use: 'a --gen-color-* token, never a hex color', ext: /\.(tsx|css)$/, count: (s) => (s.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b(?![\w-])/g) ?? []).filter((m) => !/^#[0-9]+$/.test(m)).length, ceiling: { 'AccountCard.tsx': 1, 'notify.tsx': 1, 'about.css': 20, 'settings.css': 1 } },
-  { name: 'own outside-press listener', use: 'Pop or useLightDismiss (src/pop.tsx) to close on an outside press', ext: /\.tsx$/, skip: ['pop.tsx', 'flyout.tsx'], count: (s) => (s.match(/document\.addEventListener\(\s*['"](mousedown|pointerdown)['"]/g) ?? []).length, ceiling: {} },
+  { name: 'own outside-press listener', use: 'Pop or useLightDismiss (src/pop.tsx) to close on an outside press', ext: /\.tsx$/, skip: ['pop.tsx', 'flyout.tsx', 'confirmPopover.tsx'], count: (s) => (s.match(/document\.addEventListener\(\s*['"](mousedown|pointerdown)['"]/g) ?? []).length, ceiling: {} },
   { name: 'own menu or tooltip', use: 'the Genesis Menu, Popover, and Tooltip, not a role=menu, role=tooltip, or role=listbox of your own', ext: /\.tsx$/, skip: ['genesis.tsx'], count: (s) => (s.match(/role=["'](menu|tooltip|listbox)["']/g) ?? []).length, ceiling: { 'ChatPanel.tsx': 1 } },
   { name: 'own mount node', use: 'the layer of the shell (PortalMountNodeProvider) and menuPlace (src/menuPlace.ts); never a mountNode of your own, which opens a card far from its control', ext: /\.tsx$/, skip: ['genesis.tsx', 'paneDock.tsx'], count: (s) => (s.match(/\bmountNode=/g) ?? []).length, ceiling: { 'rows.tsx': 2, 'CapacityGauge.tsx': 1 } },
   { name: 'description in a Settings row', use: 'InfoLabel (src/genesis.tsx) on the label of the row, not an inline gray description', ext: /\.tsx$/, skip: [], count: (s) => (s.match(/<p className="rx-hint/g) ?? []).length, ceiling: {} },
@@ -272,5 +272,35 @@ describe("one question card", () => {
     const fn = src.slice(src.indexOf("export function drainText"), src.indexOf("function QuitPin"));
     expect(fn).toMatch(/repoName\(/);
     expect(fn).not.toMatch(/replace\(\/\^\[\^\/\]/);
+  });
+});
+
+describe('a PR is named in one way', () => {
+  /** @req FR:reactor/board-page/ui.pr-ref */
+  it('shows no "#n" in a string, a notice, or a row: every PR reads "{alias} {n}" through prRef', () => {
+    const allowed = /#\$\{n\.action\}|Issue #|rx-rank|label\.color|--rx-lbl|\bPull Request #|`#\$\{hex|#\{\{n\}\}\s*of|url\(#/;
+    const bad: string[] = [];
+    for (const f of files(/\.(ts|tsx)$/)) {
+      read(f).split('\n').forEach((line, i) => {
+        if (/^\s*(\/\/|\*|\/\*)/.test(line) || allowed.test(line)) return;
+        if (/(^|[\s'"`(>:])#(\$\{|\{\{|\{[a-z.]+\}|\d)/.test(line) && !/#\$\{(gid|hex)/.test(line)) bad.push(`${f}:${i + 1}`);
+      });
+    }
+    expect(bad).toEqual([]);
+  });
+});
+
+describe("a failure always says why", () => {
+  /** @req FR:reactor/board-page/notify.reason */
+  it("never shows No reason recorded: the fallback names what happened", () => {
+    expect(files(/\.(ts|tsx)$/).filter((f) => /No reason recorded/.test(read(f)))).toEqual([]);
+  });
+});
+
+describe("a menu item is one line", () => {
+  /** @req FR:reactor/board-page/act.menu.shared */
+  it("renders no second line in a menu item: no secondaryContent, and no sub-line span inside a MenuItem", () => {
+    const bad = files(/\.tsx$/).filter((f) => /secondaryContent/.test(read(f)) || /<MenuItem[^>]*>[^\n]*<span className="rx-(fsl|fmi|misub)"/.test(read(f)));
+    expect(bad).toEqual([]);
   });
 });

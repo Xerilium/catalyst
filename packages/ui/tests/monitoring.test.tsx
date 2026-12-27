@@ -363,7 +363,6 @@ describe('monitoring servers', () => {
     const d = drive();
     const stopServer = vi.fn(async () => ({ ok: false, reason: 'This server was not started by Reactor, so Reactor does not stop it.' }));
     (d.host as Record<string, unknown>).stopServer = stopServer;
-    (d.host as Record<string, unknown>).confirm = vi.fn(async () => true);
     const { main } = await open(d, 'activity');
     const srv = await section(main, 'Servers');
     const row = rowsOf(srv)[0]!;
@@ -372,6 +371,7 @@ describe('monitoring servers', () => {
     expect(pr).toHaveAttribute('href', 'https://github.com/acme/api/pull/54');
     expect(within(row).getByRole('link', { name: 'localhost:5173' })).toBeInTheDocument();
     await user.click(within(row).getByRole('button', { name: /Stop/ }));
+    await user.click(await screen.findByTestId('confirm-go'));
     await waitFor(() => expect(stopServer).toHaveBeenCalledWith(4120));
     expect(await screen.findByText(/not started by Reactor/)).toBeInTheDocument();
   });
@@ -489,7 +489,7 @@ describe('the Auto-sweep worklist and setting changes', () => {
     expect(rows[0]!.textContent).toContain('Status update');
     expect(rows[0]!.textContent).toContain('app');
     expect(rows[0]!.textContent).not.toContain('acme/');
-    expect(rows[0]!.textContent).toContain('#3');
+    expect(rows[0]!.textContent).toContain('3');
     expect(rows[0]!.textContent).toContain('Add search');
     expect(rows[1]!.textContent).toContain('Failed');
     await user.click(rows[1]!.querySelector('button')!);
@@ -497,7 +497,7 @@ describe('the Auto-sweep worklist and setting changes', () => {
     expect(dlg.textContent).toContain('GitHub said no.');
     expect(dlg.textContent).toContain('2026-12-18 09:30 PST');
     expect(within(dlg).getByRole('link', { name: 'web' })).toBeTruthy();
-    await user.click(within(dlg).getByRole('link', { name: '#8' }));
+    await user.click(within(dlg).getByRole('link', { name: / 8$/ }));
     expect(d.r.h.open).toHaveBeenCalledWith('https://github.com/acme/web/pull/8');
   });
 });
@@ -617,12 +617,12 @@ describe('the PR of a run and a session', () => {
     await user.click(within(hist).getByText('Sweep on api#54'));
     const fly = await screen.findByRole('dialog', { name: 'Sweep on api#54' }, SLOW);
     const facts = Object.fromEntries([...fly.querySelectorAll('dt')].map((dt) => [dt.textContent, dt.nextElementSibling?.textContent]));
-    expect(facts).toMatchObject({ Repo: 'api', PR: '#54', Title: 'Fix the login redirect', Command: 'catalyst run sweep acme/api#54 --yes', 'Ran with': 'Claude Code 2.1 (sdk)' });
+    expect(facts).toMatchObject({ Repo: 'api', PR: 'api 54', Title: 'Fix the login redirect', Command: 'catalyst run sweep acme/api#54 --yes', 'Ran with': 'Claude Code 2.1 (sdk)' });
     await user.click(within(fly).getByRole('link', { name: 'api' }));
     expect(d.r.h.open).toHaveBeenLastCalledWith('https://github.com/acme/api', { external: true });
     expect(within(fly).getByRole('button', { name: 'Copy details' })).toBeTruthy();
-    expect(within(fly).getByRole('button', { name: 'Open PR #54 on GitHub' })).toBeTruthy();
-    await user.click(within(fly).getByRole('link', { name: '#54' }));
+    expect(within(fly).getByRole('button', { name: 'Open api 54 on GitHub' })).toBeTruthy();
+    await user.click(within(fly).getByRole('link', { name: / 54$/ }));
     expect(d.r.h.open).toHaveBeenLastCalledWith('https://github.com/acme/api/pull/54');
   });
 
@@ -634,7 +634,7 @@ describe('the PR of a run and a session', () => {
     await user.click(within(await screen.findByRole('list', { name: 'History' }, SLOW)).getByText('Sweep on app#1'));
     const fly = await screen.findByRole('dialog', { name: 'Sweep on app#1' }, SLOW);
     const facts = Object.fromEntries([...fly.querySelectorAll('dt')].map((dt) => [dt.textContent, dt.nextElementSibling?.textContent]));
-    expect(facts).toMatchObject({ Repo: 'app', PR: '#1', Title: 'Title 1', 'Ran with': 'sdk' });
+    expect(facts).toMatchObject({ Repo: 'app', PR: 'app 1', Title: 'Title 1', 'Ran with': 'sdk' });
     expect(facts.Command).toBe('/catalyst:pr-sweep 1');
   });
 
@@ -646,7 +646,7 @@ describe('the PR of a run and a session', () => {
     await user.click(within(await section((await screen.findByRole('main', { name: 'Monitoring' })), 'Sessions')).getByText('Reactor run'));
     const fly = await screen.findByRole('dialog', { name: 'Sweep on api#54' }, SLOW);
     const facts = Object.fromEntries([...fly.querySelectorAll('dt')].map((dt) => [dt.textContent, dt.nextElementSibling?.textContent]));
-    expect(facts).toMatchObject({ Repo: 'api', PR: '#54', Title: 'Fix the login redirect', 'Started from': 'claude -p "sweep acme/api#54"' });
+    expect(facts).toMatchObject({ Repo: 'api', PR: 'api 54', Title: 'Fix the login redirect', 'Started from': 'claude -p "sweep acme/api#54"' });
   });
 });
 
@@ -819,7 +819,7 @@ describe('Chat', () => {
   });
   /** @req FR:reactor/chat/tab.web */
   it('opens the PR chat in the panel from the chat address, where a web shell has no pane', async () => {
-    const chat = { open: vi.fn(async () => ({ chatId: 'c1', kind: 'pr', title: 'acme/app #1', repo: 'acme/app', state: 'idle', messages: [], queued: [], plan: false, commands: [], spawned: [], canDesktop: false, presence: 'available' })), openReactor: vi.fn(), attach: vi.fn(), desktop: vi.fn(), send: vi.fn(), interrupt: vi.fn(), settings: vi.fn(), close: vi.fn(async () => undefined), reset: vi.fn(async () => undefined), stream: vi.fn(() => () => undefined), presence: vi.fn() };
+    const chat = { open: vi.fn(async () => ({ chatId: 'c1', kind: 'pr', title: 'acme/app 1', repo: 'acme/app', state: 'idle', messages: [], queued: [], plan: false, commands: [], spawned: [], canDesktop: false, presence: 'available' })), openReactor: vi.fn(), attach: vi.fn(), desktop: vi.fn(), send: vi.fn(), interrupt: vi.fn(), settings: vi.fn(), close: vi.fn(async () => undefined), reset: vi.fn(async () => undefined), stream: vi.fn(() => () => undefined), presence: vi.fn() };
     const d = drive(view(), []);
     history.replaceState(null, '', '/?chat=acme%2Fapp%231#/');
     const r = rig([mk(1, 'review')], {}, {}, { ...d.host, chat, setAction: vi.fn(async () => undefined) } as never);

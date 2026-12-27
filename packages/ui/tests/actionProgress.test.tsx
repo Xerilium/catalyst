@@ -41,7 +41,7 @@ describe('the notice of a requested action ends as the host says', () => {
   });
   it('says cancelled', async () => {
     await setup({ finished: [{ key: KEY, kind: 'sweep', outcome: 'cancelled', at: at() }] });
-    expect(await screen.findByText(/^.*: Sweep cancelled · No reason recorded$/)).toBeInTheDocument();
+    expect(await screen.findByText(/^.*: Sweep cancelled · Stopped before it reported a reason$/)).toBeInTheDocument();
   });
   it('says Not started when the run is in neither list within 10 seconds, never done', async () => {
     await setup({ finished: [] }, true);
@@ -59,7 +59,7 @@ describe('the notice of a requested action ends as the host says', () => {
     const list = await screen.findByRole('dialog');
     expect(list.querySelector('details')).toBeNull();
     expect(list).not.toHaveTextContent(/free slot|may be paused|did not see/);
-    expect(list).toHaveTextContent(/Sweep not started · No reason recorded/);
+    expect(list).toHaveTextContent(/Sweep not started · Stopped before it reported a reason/);
     expect(within(list).getByRole('button', { name: 'Retry' })).toBeInTheDocument();
     expect(within(list).getByRole('button', { name: 'Details' })).toBeInTheDocument();
     expect(within(list).queryByRole('button', { name: 'Open log' })).toBeNull();

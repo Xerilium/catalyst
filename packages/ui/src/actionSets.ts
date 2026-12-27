@@ -7,15 +7,17 @@ import type { Followup } from '@xerilium/catalyst-queue/followups';
 import type { QueueRow } from '@xerilium/catalyst-queue/schema';
 import { S, t } from './strings';
 
-const AUTOPILOT_ONLY = ['autopilot-approved', 'autopilot-attention', 'autopilot'];
+/** True for a PR of the owner: the host says so, else it has no other author. */
+export const ownsPr = (r: Pick<QueueRow, 'detail'>): boolean => r.detail?.mine ?? !r.detail?.author;
 
 /**
- * The one rule for the Autopilot action, for every surface: offer it only for a PR that lacks Autopilot (no label, not in an Autopilot group) and is not paused. A draft without the label keeps it.
+ * The one rule for the Autopilot action, for every surface: offer it for every PR of the owner that lacks the label, in any group, draft or not, paused or not; never for the PR of someone else or one that has it.
+ * The groups under Needs Autopilot hold PRs without the label, so they keep it.
  * @req FR:reactor/board-page/act.autopilot.once
  */
 export function offersAutopilot(r: Pick<QueueRow, 'group' | 'detail'>): boolean {
   const d = r.detail;
-  return !d?.applied?.includes('autopilot') && !d?.autopilot && !AUTOPILOT_ONLY.includes(r.group ?? '') && r.group !== 'paused';
+  return ownsPr(r) && !d?.applied?.includes('autopilot') && !d?.autopilot;
 }
 
 /** The labels a PR has for the action menu, with Autopilot added when it is not offered, so every menu hides it the same way. */

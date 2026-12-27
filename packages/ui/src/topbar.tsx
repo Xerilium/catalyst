@@ -167,7 +167,7 @@ export function TopBar(p: Props) {
               <Menu>
                 <MenuTrigger disableButtonEnhancement><Button appearance="primary" className="rx-cb rx-cbm rx-cbp" data-testid="focus-menu" icon={<ChevronDown16Regular />} aria-label={S.focusMenuMore} title={S.focusMenuMore} /></MenuTrigger>
                 <MenuPopover className="rx-menu"><MenuList>
-                  {p.focus.items.map((it) => <MenuItem key={it.id} data-testid={`focus-${it.id}`} disabled={it.disabled} onClick={it.onPick}><span className="rx-fmi">{it.label}<span className="rx-fsl">{it.line}</span></span></MenuItem>)}
+                  {p.focus.items.map((it) => <MenuItem key={it.id} data-testid={`focus-${it.id}`} disabled={it.disabled} title={it.line} onClick={it.onPick}>{it.label}</MenuItem>)}
                 </MenuList></MenuPopover>
               </Menu>
             )}

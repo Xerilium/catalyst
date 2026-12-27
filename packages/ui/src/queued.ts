@@ -3,6 +3,7 @@
  */
 import type { GroupId, QueueRow } from '@xerilium/catalyst-queue/schema';
 import type { Queued } from './driver';
+import { prName } from './board';
 import { actionName, ageText, flatTitle, S, t } from './strings';
 
 /** The board groups where each kind still has work to do. A kind with no entry fits any group. */
@@ -23,7 +24,7 @@ export interface Needed { verdict: 'stale' | 'maybe' | 'needed'; text: string }
  * @req FR:reactor/sweep-driver/monitor.queued.needed
  */
 export function stillNeeded(q: Queued, row: QueueRow | undefined, runs: { key: string; status: string }[], now: number): Needed {
-  const words = { n: queuedNumber(q.key), kind: queuedKind(q).toLowerCase() };
+  const words = { pr: prName(q.key.replace(/#.*$/, ''), queuedNumber(q.key)), kind: queuedKind(q).toLowerCase() };
   if (!row) return { verdict: 'stale', text: t('queuedGone', words) };
   const busy = runs.some((r) => r.key === q.key && (r.status === 'running' || r.status === 'starting'));
   if (busy || row.detail?.agent) return { verdict: 'stale', text: t('queuedBusy', words) };

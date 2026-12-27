@@ -1,6 +1,7 @@
 /**
  * The capacity ring in the rail footer, and the popover it opens.
  */
+import { askConfirm } from './confirmPopover';
 import { menuPlace } from './menuPlace';
 import { useFlyoutRoot } from './flyout';
 import { cloneElement, useEffect, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from 'react';
@@ -10,6 +11,7 @@ import { requestHighlight } from './highlight';
 import { Popover, PopoverSurface, PopoverTrigger, ErrorCircle16Regular, ArrowClockwise20Regular, ArrowSync20Regular, Person20Regular, Button, Settings20Regular, ChevronDown16Regular, ChevronRight20Regular, Link, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Pause12Filled, Pause20Regular, Play20Regular, Spinner, Stop20Regular, Tooltip } from './genesis';
 import { AutoSetup } from './autoRun';
 import { type LiveServer, statusOf, quotaCritical, durText, fillOf, heldReason, isActive, labelOf, badgeOf, queueTotals, meterOf, meterTone, otherOf, prUrl, railText, tipOf, toneOf, whyText, type DriverView, type Meter, type MeterKind, type Run } from './capacity';
+import { prRef } from '@xerilium/catalyst-queue/prRef';
 import type { QueueRow } from '@xerilium/catalyst-queue/schema';
 import { AUTO_MIN_DEFAULT } from '@xerilium/catalyst-queue/settings';
 import { repoName } from './board';
@@ -264,7 +266,7 @@ function StateMenu({ driver, state, close, mark = true, onSettings, onCause }: {
   const start = item('start', <Play20Regular />, S.capStart, S.capStartDesc, () => void driver.setEnabled(true), noStart);
   const check = item('check', <ArrowSync20Regular />, state === 'off' ? S.capRunOnce : S.capRunNow, S.capRunNowDesc, () => void driver.sweepNow(), locked);
   // Rebuild queue asks first: it clears the marks and reads every PR once. @req FR:reactor/sweep-driver/rebuild
-  const rebuild = driver.rebuildQueue ? [item('rebuild', <ArrowClockwise20Regular />, S.capRebuild, S.capRebuildDesc, () => { void (async () => { const ask = { message: S.capRebuild, detail: S.capRebuildAsk, confirm: S.capRebuild, cancel: S.approveCancel }; const ok = driver.host.confirm ? await driver.host.confirm(ask) : (globalThis.confirm?.(`${ask.message}\n${ask.detail}`) ?? true); if (ok) await driver.rebuildQueue!(); })(); }, locked)] : [];
+  const rebuild = driver.rebuildQueue ? [item('rebuild', <ArrowClockwise20Regular />, S.capRebuild, S.capRebuildDesc, () => { void (async () => { const ask = { message: S.capRebuild, detail: S.capRebuildAsk, confirm: S.capRebuild, cancel: S.approveCancel }; const ok = await askConfirm(ask); if (ok) await driver.rebuildQueue!(); })(); }, locked)] : [];
   const root = useFlyoutRoot();
   const menuOf = (list: ReactElement[]) => (
     <>
@@ -557,7 +559,7 @@ export function CapacityGauge({ place = 'rail', driver, rows = [], monitoringOn,
                   {cloud.length > 0 && <Group title={S.capCloud} figure={String(cloud.length)} runs={cloud} onOpen={openPr} />}
                   {/* Servers sit below the sessions, above the queue. @req FR:reactor/sweep-driver/gauge.popover.order */}
                   <Servers list={servers} ctx={new Map((view.servers ?? []).filter((x) => x.key).map((x) => [x.key!.toLowerCase(), x] as const))} driver={driver} onOpen={openServer} onMonitoring={() => toMonitoring('activity')} />
-                  <FlySection title={S.capQueue} figure={queueTotals(view, active.length).queued} className="rx-sesq">{nextThree(view).length > 0 && <ol className="rx-nextq">{nextThree(view).map((i) => <li key={i.key}><span className="rx-m">{i.rank}</span> {i.repo} #{i.pr}</li>)}</ol>}</FlySection>
+                  <FlySection title={S.capQueue} figure={queueTotals(view, active.length).queued} className="rx-sesq">{nextThree(view).length > 0 && <ol className="rx-nextq">{nextThree(view).map((i) => <li key={i.key}><span className="rx-m">{i.rank}</span> {prRef(i.repo, i.pr)}</li>)}</ol>}</FlySection>
                   <div className="rx-kpib" onClick={() => toMonitoring()}>
                     <div className="rx-kpig">
                       <Kpi kind="sessions" meter={sessionsKpi} />

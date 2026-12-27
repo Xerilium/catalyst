@@ -9,17 +9,18 @@ import type { ChatHost } from './chat';
 import { ChatTabPresence, useReplyNote, usePresenceOf } from './AgentPresence';
 import { Popover, PopoverSurface, PopoverTrigger } from './genesis';
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactElement, type KeyboardEvent as ReactKey, type PointerEvent, type ReactNode } from 'react';
-import type { PageState, QueueRow } from '@xerilium/catalyst-queue/schema';
-import { PanelRight24Regular, ArrowClockwise24Regular, ArrowLeft24Regular, ArrowRight24Regular, Bot24Regular, Broom24Regular, Button, ChevronDown16Regular, ChevronRight16Regular, ClipboardTaskListLtr24Regular, PortalMountNodeProvider, Dismiss16Regular, Input, LockClosed16Regular, MoreHorizontal24Regular, Open16Regular, Open24Regular, ProgressBar, Spinner, ToggleButton } from './genesis';
+import type { ActionKind, PageState, QueueRow } from '@xerilium/catalyst-queue/schema';
+import { Checkmark24Regular, PanelRight24Regular, ArrowClockwise24Regular, ArrowLeft24Regular, ArrowRight24Regular, Bot24Regular, Broom24Regular, Button, ChevronDown16Regular, ChevronRight16Regular, ClipboardTaskListLtr24Regular, PortalMountNodeProvider, Dismiss16Regular, Input, LockClosed16Regular, MoreHorizontal24Regular, Open16Regular, Open24Regular, ProgressBar, Spinner, ToggleButton } from './genesis';
 import type { QueueHost } from './host';
 import type { Platform } from './platform';
 import { DEFAULT_COLLECTION_ICON, RepoIcon } from './icons';
 import { repoIconOf } from './repoIcon';
 import { crumbOf, chipOf, paneKey, paneReserve, paneLayout, prKeyOf, stepWidth, toolbarState, type PaneCommand, type PaneEvent, type PaneNotice, type PaneState, type OpenOptions } from './pane';
-import { repoName, rowKey } from './board';
+import { prName, repoName, rowKey } from './board';
 import { FlyoutRoot } from './flyout';
-import { ActionMenu, Details, type SavedFor, type SelectProps } from './rows';
-import { S, t } from './strings';
+import { extraOf } from './focus/extra';
+import { ActionMenu, KindIcon, OWN_AGENT_KINDS, Details, type SavedFor, type SelectProps } from './rows';
+import { S, actionHint, actionName, t } from './strings';
 import { useLightDismiss } from './pop';
 import { appliedOf, offersAutopilot } from './actionSets';
 
@@ -406,6 +407,8 @@ function useChatTab(host: ChatHost | undefined, row: QueueRow | undefined, chatO
 }
 
 /** The action menu props without the Chat item; the Chat and PR toggle opens the chat. */
+/** The agent actions the host lists as valid for a PR of the owner; with no list, all three. */
+const approveOffered = (row: QueueRow): boolean => (extraOf(row).validActions ? extraOf(row).validActions!.includes('approve') : true);
 const withoutChat = (p: SelectProps): SelectProps => { const { chat: _chat, ...rest } = p; return rest; };
 
 // @req FR:reactor/board-page/read.toolbar
@@ -429,8 +432,8 @@ function Toolbar({ state, address, row, repos, icons, onFilter, pane, onAct, tog
               <RepoIcon value={icons?.[row.collection] ?? DEFAULT_COLLECTION_ICON} /><span>{row.collection}</span></button></>}
             {sep}<button type="button" className="rx-cr" data-kind="repo" title={t('paneShowOnly', { name: `${crumb.owner}/${crumb.repo}` })} onClick={() => onFilter?.([`${crumb.owner}/${crumb.repo}`])}>
               <RepoIcon value={repoIconOf(row?.repo ?? crumb.repo, row?.detail?.emoji)} /><span>{row ? repoName(row.repo) : crumb.repo}</span></button>
-            {sep}<button type="button" className="rx-cr rx-cr-pr" data-kind="pr" title={`${S.paneCopy}: ${prTitle || `#${crumb.number}`}`} aria-label={`${S.paneCopy}: #${crumb.number} ${prTitle}`.trim()} onClick={copy}>
-              <b>#{crumb.number}</b><i className="rx-pdiv" aria-hidden /><span>{prTitle}</span></button>
+            {sep}<button type="button" className="rx-cr rx-cr-pr" data-kind="pr" title={`${S.paneCopy}: ${prTitle || prName(crumb.repo, crumb.number)}`} aria-label={`${S.paneCopy}: ${prName(crumb.repo, crumb.number)} ${prTitle}`.trim()} onClick={copy}>
+              <b>{crumb.number}</b><i className="rx-pdiv" aria-hidden /><span>{prTitle}</span></button>
           </>}
           {crumb?.kind === 'page' && <>{sep}<button type="button" className="rx-cr rx-cr-pr" data-kind="page" title={state.url} aria-label={`${S.paneCopy}: ${state.url}`} onClick={copy}><span>{crumb.host}</span></button></>}
           {!crumb && <span className="rx-cr-fill" />}
@@ -439,8 +442,10 @@ function Toolbar({ state, address, row, repos, icons, onFilter, pane, onAct, tog
           {strip && <Button size="small" appearance="subtle" className="rx-tbb" aria-label={strip.open ? S.paneStripHide : S.paneStripShow} title={strip.open ? S.paneStripHide : S.paneStripShow} aria-expanded={strip.open} icon={strip.open ? <ChevronDown16Regular /> : <ChevronRight16Regular />} onClick={strip.toggle} />}
           {row && mine && onAct && <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.act_sweep} title={S.act_sweep} icon={<Broom24Regular />} onClick={() => onAct(row, 'sweep')} />}
           {row && mine && onAct && offersAutopilot(row) && <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.act_autopilot} title={S.act_autopilot} icon={<Bot24Regular />} onClick={() => onAct(row, 'autopilot')} />}
+          {/* Approve is the primary command on a PR of someone else, as Autopilot is on a PR of the owner. Review, Loop, and Loop then Autopilot are in the menu only. @req FR:reactor/app/pane.toolbar.actions.order */}
+          {row && !mine && onAct && approveOffered(row) && <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.act_approve} title={S.act_approve} data-testid="strip-approve" icon={<Checkmark24Regular />} onClick={() => onAct(row, 'approve')} />}
           {/* The action menu sits left of the PR and Chat toggle, so the Chat item is not in it. @req FR:reactor/app/pane.toolbar.actions.order */}
-          {row && strip?.data.select && <ActionMenu {...withoutChat(strip.data.select)} strip omit={['sweep', 'autopilot']} own={row.detail?.mine ?? !row.detail?.author} applied={appliedOf(row)} canRequest={row.group === 'review'} pinned={!!row.detail?.pinned} draft={!!row.detail?.draft} />}
+          {row && strip?.data.select && <ActionMenu {...withoutChat(strip.data.select)} strip omit={['sweep', 'autopilot', 'approve']} own={row.detail?.mine ?? !row.detail?.author} {...(extraOf(row).validActions ? { valid: extraOf(row).validActions } : {})} applied={appliedOf(row)} canRequest={row.group === 'review'} pinned={!!row.detail?.pinned} draft={!!row.detail?.draft} />}
           {(state.tabs || chatTab) && (
             <PrimaryToggle<PaneTab> label={S.paneTabs} role="tablist" className="rx-pvtabs" value={chatOn ? 'chat' : state.tabs?.active ?? 'pr'} onPick={(k) => (chatTab ? chatTab(k) : pane({ type: 'tab', tab: k as 'pr' | 'server' }))} items={tabItems(!!state.tabs, !!chatTab)} extras={chatExtras} />
           )}
@@ -543,7 +548,7 @@ function Empty({ next, onNext }: { next?: QueueRow; onNext: () => void }) {
       <Open16Regular />
       <h2>{S.paneEmptyTitle}</h2>
       <p>{S.paneEmptyHint}</p>
-      {next && <Button appearance="primary" onClick={onNext}>{t('paneNext', { chip: chipOf(next.url) ?? `#${next.number}` })}</Button>}
+      {next && <Button appearance="primary" onClick={onNext}>{t('paneNext', { chip: chipOf(next.url) ?? prName(next.repo, next.number) })}</Button>}
     </div>
   );
 }

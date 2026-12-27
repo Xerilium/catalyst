@@ -26,14 +26,14 @@
 .rx-av { --rx-d: 24px; position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; width: var(--rx-d); height: var(--rx-d); border-radius: 50%; background: var(--gen-color-surface-2); color: var(--gen-color-text-secondary); }
 .rx-av[data-size='28'] { --rx-d: 28px; }
 .rx-av[data-size='48'] { --rx-d: 48px; }
-.rx-av .rx-avf { border-radius: 50%; color: inherit; width: 100%; height: 100%; min-width: 0; }
-.rx-avf .fui-Avatar__icon { font-size: inherit; width: 100%; height: 100%; display: inline-flex; align-items: center; justify-content: center; }
+.rx-av .rx-avf { box-sizing: border-box; display: flex; align-items: center; justify-content: center; border-radius: 50%; color: inherit; width: 100%; height: 100%; min-width: 0; }
 /* The glyph box is 75% of the circle at every size, so the padding is even on all four sides; no use of the avatar sets its own. */
 .rx-avm { display: flex; align-items: center; justify-content: center; width: calc(var(--rx-d) * 0.75); height: calc(var(--rx-d) * 0.75); }
 .rx-avm svg { display: block; width: 100%; height: auto; max-height: 100%; }
 .rx-av[data-agent='reactor'], .rx-av[data-agent='catalyst'], .rx-av[data-agent='claude'], .rx-av[data-agent='agent'] { color: var(--gen-color-text-on-brand); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gen-color-text-on-brand) 14%, transparent); }
 /* The circle is the cyan-to-violet gradient of the mark, from the dark steps of the light ramp (the avatar pins that ramp), so a white glyph reads in both themes. It sits on the Fluent avatar, whose neutral grey would cover anything behind it. */
-.rx-av { --rx-avbg: linear-gradient(135deg, var(--gen-color-accent-50), var(--gen-color-brand-60)); }
+/* Literal stops of the light ramp (accent-50 and brand-60): a var would resolve in the dark mode of the page, to pastels, and a plain div has nothing for a component style to override. */
+.rx-av { --rx-avbg: linear-gradient(135deg, rgb(0 102 112), rgb(92 50 166)); }
 .rx-av[data-agent='reactor'] .rx-avf, .rx-av[data-agent='catalyst'] .rx-avf, .rx-av[data-agent='claude'] .rx-avf, .rx-av[data-agent='agent'] .rx-avf { background: var(--rx-avbg); color: var(--gen-color-text-on-brand); }
 .rx-av .rx-toriico { width: 100%; height: 100%; }
 .rx-av[data-agent='gemini'] { background: var(--rx-ag-gemini-bg); color: var(--rx-ag-gemini-fg); }
@@ -51,7 +51,7 @@
 
 /* The feed: no box, the page behind it. */
 .rx-chatlogw { position: relative; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
-.rx-chatlog { flex: 1 1 auto; overflow-y: auto; overflow-anchor: auto; display: flex; flex-direction: column; gap: 4px; padding: 16px 16px 16px; padding-block-end: 32px; box-sizing: border-box; scroll-padding: 16px; }
+.rx-chatlog { flex: 1 1 auto; overflow-y: auto; overflow-anchor: none; display: flex; flex-direction: column; gap: 4px; padding: 16px 16px 16px; padding-block-end: 32px; box-sizing: border-box; scroll-padding: 16px; }
 /* The feed uses the whole pane: no centered column. @req FR:reactor/chat/read.look.align */
 @container (min-width: 640px) { .rx-chatlog { padding: 16px; } .rx-composer { margin-inline: 12px; } }
 .rx-chatmsg { position: relative; box-sizing: border-box; outline: none; border-radius: 8px; min-width: 0; }
@@ -107,7 +107,11 @@
 @media (prefers-reduced-motion: no-preference) { .rx-steprun { animation: rx-arc 0.9s linear infinite; } }
 .rx-stepchev { width: 12px; height: 12px; flex: none; color: var(--rx-tert); transition: transform 0.18s; }
 .rx-step[aria-expanded='true'] .rx-stepchev { transform: rotate(90deg); }
-.rx-stepout { margin: 4px 0; padding: 8px 12px; max-height: 240px; overflow: auto; border-radius: 8px; background: var(--gen-color-surface-2); font-family: var(--gen-type-code-family); font-size: 12.5px; line-height: 18px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.rx-stepout { margin: 4px 0; padding: 8px 12px; max-height: 320px; overflow: auto; border-radius: 8px; background: var(--gen-color-surface-2); font-family: var(--gen-type-code-family); font-size: 12.5px; line-height: 18px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.rx-stepbox { position: relative; }
+.rx-stepcopy { position: absolute; inset-block-start: 8px; inset-inline-end: 4px; z-index: 1; }
+.rx-stepfull { display: inline-block; margin-block: 2px 4px; font-size: 12px; }
+.rx-stepall { max-height: none; }
 .rx-steplist { padding-inline-start: 8px; }
 .rx-stepcard { margin-block: 4px; padding: 4px; border: 1px solid var(--rx-hair); border-radius: 10px; background: var(--gen-color-surface-2); }
 .rx-stepcard .rx-steptarget { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -413,7 +417,9 @@ html[data-tori-docked] .rx-main > .rx-work { margin-inline-start: min(440px, 92v
 .rx-qnow { min-width: 0; padding-inline: 6px; }
 
 /* A run of commands lines up with the text in the message box: its border and padding. @req FR:reactor/chat/read.look */
-.rx-chatmsg[data-look='agent'][data-role='step'], .rx-chatmsg[data-look='agent'][data-role='steps'] { padding-inline: 45px 13px; }
+/* The row keeps the 32px of every sender, so its name lines up; only the commands move in by the border and padding of the box. */
+.rx-chatmsg[data-look='agent'][data-role='step'], .rx-chatmsg[data-look='agent'][data-role='steps'] { padding-inline: 32px 0; }
+.rx-chatmsg[data-look='agent'][data-role='step'] > :not(.rx-avslot):not(.rx-agenthead), .rx-chatmsg[data-look='agent'][data-role='steps'] > :not(.rx-avslot):not(.rx-agenthead) { margin-inline: 13px; }
 
 /* The folded sections of a report: one quiet line that opens in place. @req FR:reactor/chat/read.report */
 .rx-repsum { all: unset; box-sizing: border-box; display: block; margin-block-start: 8px; padding: 4px 8px; border-radius: var(--gen-radius-s); cursor: pointer; font-size: 13px; line-height: 20px; color: var(--gen-color-text-secondary); }
@@ -442,3 +448,10 @@ html[data-tori-docked] .rx-main > .rx-work { margin-inline-start: min(440px, 92v
 .rx-actdet dl > div { display: contents; }
 .rx-actdet dt { color: var(--gen-color-text-secondary); }
 .rx-actdet dd { margin: 0; overflow-wrap: anywhere; }
+
+/* The confirmation popover: a small surface beside the command that asked. @req FR:reactor/board-page/ui.confirm */
+.rx-confirm { display: flex; flex-direction: column; gap: 8px; width: max-content; max-width: min(360px, calc(100vw - 24px)); padding: 12px 16px; box-sizing: border-box; }
+.rx-cf-t { font-size: 14px; line-height: 20px; font-weight: 600; }
+.rx-cf-b { font-size: 13px; line-height: 20px; display: flex; flex-direction: column; gap: 8px; }
+.rx-cf-b p { margin: 0; }
+.rx-cf-a { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }

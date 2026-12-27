@@ -29,12 +29,12 @@ describe('chat avatars', () => {
     await vi.waitFor(() => expect(document.activeElement?.tagName).toBe('TEXTAREA'));
   });
   /** @req FR:reactor/chat/read.look.avatar */
-  it('draws every sender mark through the one Avatar, built on the Fluent Avatar, in a 24px slot', () => {
+  it('draws every sender mark through the one Avatar, a plain gradient circle, in a 24px slot', () => {
     const { container } = render(<>{(['reactor', 'catalyst', 'claude', 'owner'] as const).map((f) => <Avatar key={f} from={f} size={24} />)}</>);
     const all = [...container.querySelectorAll('[data-testid=sender-icon]')];
     expect(all).toHaveLength(4);
     for (const a of all) {
-      expect(a.querySelector('.fui-Avatar')).not.toBeNull();
+      expect(a.querySelector('.rx-avf')).not.toBeNull();
       expect(a.querySelector('svg')).not.toBeNull();
       expect(a).toHaveAttribute('data-size', '24');
     }
