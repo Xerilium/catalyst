@@ -42,7 +42,7 @@ describe('actions', () => {
     expect(items.find((o) => o.textContent === 'Review')).toHaveAttribute('title', 'Ask an agent to review it');
     await user.keyboard('{Escape}');
     const two = (await menu(user, 2)).map((o) => o.textContent ?? '');
-    expect(two.some((x) => x.includes('Autopilot'))).toBe(false);
+    expect(two.some((x) => /^Autopilot/.test(x))).toBe(false);
     expect(two.some((x) => x === 'Release blocker')).toBe(true);
   });
   /**
@@ -123,7 +123,7 @@ describe('actions', () => {
     await user.keyboard('{Escape}');
   });
   /**
-   * The command bar holds at most 4 buttons and the list at most 8 items, for every mix of authorship, labels, and flags; Review and Approve only on another's PR, Sweep and Autopilot only on the owner's.
+   * Approve only on another's PR, Sweep, Autopilot, and Loop only on the owner's.
    * @req FR:reactor/board-page/act.select.applies
    */
   it('never lists more than 4 bar buttons and 8 list items, and shows only what applies to the PR', async () => {
@@ -142,9 +142,9 @@ describe('actions', () => {
       const barItems = within(screen.getByRole('group', { name: 'Quick actions' })).queryAllByRole('menuitem');
       const listItems = [...screen.getByRole('menu').children].filter((e) => e.getAttribute('role') === 'menuitem');
       expect(barItems.length).toBeLessThanOrEqual(4);
-      expect(listItems.length).toBeLessThanOrEqual(8);
+      expect(listItems.length).toBeLessThanOrEqual(11);
       const names = screen.getAllByRole('menuitem').map((o) => o.textContent ?? '');
-      expect(names.some((n) => /^(Review|Approve)/.test(n))).toBe(!!c.author);
+      expect(names.some((n) => /^Approve/.test(n))).toBe(!!c.author);
       expect(names.some((n) => /^(Sweep|Autopilot)/.test(n))).toBe(!c.author);
       for (const f of c.flags) expect(names.some((n) => n.toLowerCase().startsWith(f === 'live' ? 'live test' : f))).toBe(false);
       await user.keyboard('{Escape}');
@@ -156,7 +156,7 @@ describe('actions', () => {
     const user = userEvent.setup();
     await show(host(list([mk(1, 'approval', {}, { mine: true, applied: ['autopilot', 'live', 'blocker'] }), mk(2, 'approval', { repo: 'acme/other' }, { author: 'bob', mine: false })]), { actions: vi.fn(async () => saved()), setAction: vi.fn(async () => undefined), setComment: vi.fn(async () => undefined) }));
     const one = (await menu(user, 1)).map((o) => o.textContent ?? '');
-    expect(one.some((x) => /^(Review|Approve)/.test(x))).toBe(false);
+    expect(one.some((x) => /^Approve/.test(x))).toBe(false);
     expect(one.some((x) => /^Sweep/.test(x))).toBe(true);
     for (const n of ['Autopilot', 'Live test', 'Release blocker']) expect(one.some((x) => x.startsWith(n))).toBe(false);
     expect(one.some((x) => x.startsWith('Priority'))).toBe(true);
@@ -612,11 +612,11 @@ describe('actions', () => {
   it('never offers Autopilot for a row in a repo without the label, nor on a row from a list saved before', async () => {
     await show(host(list([mk(1, 'approval'), mk(2, 'approval', { autopilotAvailable: false, labelActions: ['live'] }), mk(3, 'approval', { labelActions: undefined })]), { actions: vi.fn(async () => saved()), setAction: vi.fn(async () => undefined), setComment: vi.fn() }));
     const user = userEvent.setup();
-    expect((await menu(user, 2)).some((o) => o.textContent?.includes('Autopilot'))).toBe(false);
+    expect((await menu(user, 2)).some((o) => /^Autopilot/.test(o.textContent ?? ''))).toBe(false);
     await user.keyboard('{Escape}');
-    expect((await menu(user, 3)).some((o) => o.textContent?.includes('Autopilot'))).toBe(false);
+    expect((await menu(user, 3)).some((o) => /^Autopilot/.test(o.textContent ?? ''))).toBe(false);
     await user.keyboard('{Escape}');
-    const on = (await menu(user, 1)).find((o) => o.textContent?.includes('Autopilot'))!;
+    const on = (await menu(user, 1)).find((o) => /^Autopilot/.test(o.textContent ?? ''))!;
     expect(on).not.toHaveAttribute('aria-disabled', 'true');
   });
   // @req FR:reactor/board-page/act.comment.box

@@ -15,7 +15,9 @@ import { DecisionSet } from '../decisionSet';
 import { useDecisions } from '../decisionPanel';
 import { linkOpen, type Open } from '../links';
 import { repoName } from '../board';
-import { S, groupTitle, t } from '../strings';
+import { S, actionHint, actionName, groupTitle, t } from '../strings';
+import { KindIcon, OWN_AGENT_KINDS } from '../rows';
+import { SplitAction } from '../splitAction';
 import type { FocusChrome } from './chrome';
 import { cardActions, plainAction, verdictOf, type CardAction } from './actions';
 import { extraOf, unblocksOf } from './extra';
@@ -47,6 +49,8 @@ const SUM_ROWS = 5;
 interface Held { key: string; row: QueueRow; label: string; kind: ActionKind; timer: ReturnType<typeof setTimeout>; at: number; mins: number }
 
 export interface FocusProps {
+  /** Asks the owner to accept the cost of a Loop; resolves false on Cancel. @req FR:reactor/actions/loop.cost */
+  onAgent?: () => Promise<boolean>;
   /** The rows in scope: the board's selection, or the group or PRs the owner picked. */
   rows: QueueRow[];
   /** The milestone in scope: Focus shows the path to ship. @req FR:reactor/focus/path */
@@ -136,7 +140,7 @@ export interface FocusProps {
 // @req FR:reactor/focus/a11y.labels
 // @req FR:reactor/focus/a11y.ring
 // @req FR:reactor/focus/path.finish
-export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onExit, onClearScope, onFix, mode: mode0 = 'all', boxMinutes: box0, saved, scopeOf, onSave, agent, onChrome, renderAgent, onRestate }: FocusProps) {
+export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onExit, onClearScope, onFix, onAgent, mode: mode0 = 'all', boxMinutes: box0, saved, scopeOf, onSave, agent, onChrome, renderAgent, onRestate }: FocusProps) {
   const [mode, setMode] = useState<FocusMode>(mode0);
   const [boxMinutes, setBox] = useState<number | undefined>(box0);
   const [done, setDone] = useState<string[]>(saved?.done ?? []);
@@ -458,6 +462,13 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
   const overflow = alternatives.filter((a) => a !== secondary);
 
   // @req FR:reactor/focus/keys.show
+  // Review, Loop, and Loop then Autopilot, for the PR of the owner when the host lists them. Never the primary. @req FR:reactor/actions/loop.split
+  const ownKinds = row && row.detail?.mine ? OWN_AGENT_KINDS.filter((k) => (extraOf(row).validActions ? extraOf(row).validActions!.includes(k) : true)) : [];
+  const pickAgent = async (k: ActionKind) => { if (!row) return; if (k !== 'review' && onAgent && !(await onAgent())) return; hold(row, k, actionName(k)); };
+  const agentSplit = ownKinds.length > 0 ? (
+    <SplitAction group={S.loopSplit} more={S.loopSplitMore} testId="focus-agent-split" label={actionName(ownKinds.includes('review') ? 'review' : ownKinds[0]!)} onPrimary={() => void pickAgent(ownKinds.includes('review') ? 'review' : ownKinds[0]!)}
+      items={ownKinds.filter((k) => k !== 'review').map((k) => ({ id: k, label: actionName(k), hint: actionHint(k), icon: <KindIcon kind={k} />, onPick: () => void pickAgent(k) }))} />
+  ) : null;
   const skipBtn = <Button appearance="secondary" size="small" className="rx-fo-skip" data-testid="focus-skip" aria-keyshortcuts="s" title={`${S.focusSkip} (s)`} onClick={skip}>{S.focusSkip}</Button>;
   const overflowMenu = (
     <Menu>
@@ -639,6 +650,7 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
                     {primary && <Button appearance="primary" size="large" data-primary data-testid="focus-primary" aria-keyshortcuts="Enter" title={`${primary.label} (Enter)`} onClick={() => run(primary)}>{primary.label}</Button>}
                     {secondary && <Button appearance="secondary" size="small" data-testid={`focus-alt-${secondary.id}`} aria-keyshortcuts="2" title={`${secondary.label} (2)`} onClick={() => run(secondary)}>{secondary.label}</Button>}
                     {skipBtn}
+                    {agentSplit}
                     {overflowMenu}
                   </div>}
                 </>

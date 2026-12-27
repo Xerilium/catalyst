@@ -728,6 +728,17 @@ export const EN = {
   act_clear: 'Clear {{name}}',
   act_done: 'Done',
   act_review: 'Review',
+  act_loop: 'Loop',
+  'act_loop-autopilot': 'Loop then Autopilot',
+  loopHint: 'Uses more tokens',
+  loopAutopilotHint: 'Runs a loop. Adds Autopilot only if it ends clean.',
+  loopSplit: 'Review options',
+  loopSplitMore: 'More ways to review',
+  loopCostTitle: 'Start a loop?',
+  loopCostBody: 'A loop reviews and updates the PR in rounds until the review is clean. It uses more tokens than one review.',
+  loopCostStart: 'Start',
+  loopCostCancel: 'Cancel',
+  loopCostAsk: 'Don\'t ask again',
   act_snooze: 'Snooze',
   act_approve: 'Approve',
   act_pin: 'Pin',
@@ -2142,7 +2153,7 @@ export const actionWord = (kind: ActionKind): string => `${ACTION_ICON[kind]} ${
 export const actionText = (kind: ActionKind): string => ACTION_TEXT[kind];
 /** The description of an action kind under its name in the menu, with no second copy of the name. @req FR:reactor/board-page/act.select.words */
 export const actionHint = (kind: ActionKind): string => {
-  if (kind === 'refresh') return S.actRefreshTip; const s = ACTION_TEXT[kind].replace(/^[^:]+:\s*/, ''); return s.charAt(0).toUpperCase() + s.slice(1); };
+  if (kind === 'refresh') return S.actRefreshTip; if (kind === 'loop') return S.loopHint; if (kind === 'loop-autopilot') return S.loopAutopilotHint; const s = ACTION_TEXT[kind].replace(/^[^:]+:\s*/, ''); return s.charAt(0).toUpperCase() + s.slice(1); };
 /** The name of a PR type, for its tooltip and accessible name. @req FR:reactor/board-page/open.rows.type.tip */
 export const typeName = (type: RowType): string => t(`type_${type}`);
 /**

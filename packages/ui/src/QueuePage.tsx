@@ -2,6 +2,7 @@
  * The board page: PRs in attention groups with filters, row details, and one action per row.
  */
 import { parseEmoji } from './policy';
+import { LOOP_CONFIRM, LoopCostDialog, loopConfirmed, loopNoteOff } from './loopCost';
 import { setRepoIcons } from './repoIcon';
 import { dueChip } from './focus/ship';
 import { createPortal } from 'react-dom';
@@ -463,7 +464,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   // The collection icons of the policy, for the rail tiles: @req FR:reactor/board-page/settings.structure.icon
   useEffect(() => {
     if (!host.policy) return;
-    const read = () => host.policy!().then((v) => { setRepoIcons(parseEmoji(v.values['queue.emoji'])); setRepoTick((n) => n + 1); return v; }).then((v) => setIcons(Object.fromEntries((v.values['queue.collection-icons'] ?? '').split(';').flatMap((p) => { const [k = '', e = ''] = p.split('='); return k.trim() && e.trim() ? [[k.trim(), e.trim()] as [string, string]] : []; })))).catch(() => undefined);
+    const read = () => host.policy!().then((v) => { loopOff.current = loopNoteOff(v.values); setRepoIcons(parseEmoji(v.values['queue.emoji'])); setRepoTick((n) => n + 1); return v; }).then((v) => setIcons(Object.fromEntries((v.values['queue.collection-icons'] ?? '').split(';').flatMap((p) => { const [k = '', e = ''] = p.split('='); return k.trim() && e.trim() ? [[k.trim(), e.trim()] as [string, string]] : []; })))).catch(() => undefined);
     void read();
     return host.subscribe(() => void read());
   }, [host]);
@@ -760,11 +761,17 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   useEffect(() => { for (const key of [...watching.current.keys()]) check(key); }, [qitems]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => { for (const w of watching.current.values()) clearTimeout(w.timer); }, []);
   const IMPORTANCE: readonly FlagKind[] = ['blocker', 'priority', 'stretch'];
+  const loopOff = useRef(false);
+  const [loopAsk, setLoopAsk] = useState<{ done: (ok: boolean) => void } | null>(null);
+  /** True once the owner accepted what a Loop costs, or turned the note off. */
+  const askLoop = (): Promise<boolean> => (loopConfirmed() || loopOff.current ? Promise.resolve(true) : new Promise<boolean>((done) => setLoopAsk({ done })));
   const act = async (row: QueueRow, kind: ActionKind, assignee?: string, noConfirm?: boolean): Promise<{ failed: string } | undefined> => {
     let failed: string | undefined;
     const key = rowKey(row);
     if (busy[key] || !host.setAction) return;
     if (kind === 'hand-off' && !assignee) { setHandOff(row); return; }
+    // The first Loop of a session says what it costs. @req FR:reactor/actions/loop.cost
+    if ((kind === 'loop' || kind === 'loop-autopilot') && !(await askLoop())) return;
     // Focus holds the action 8 seconds with Undo, so it asks no confirm. @req FR:reactor/focus/card.primary.confirm
     if (!noConfirm && (kind === 'approve' || kind === 'request-changes')) {
       const rc = kind === 'request-changes';
@@ -795,7 +802,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     const drop = flag && op === 'add' ? IMPORTANCE.filter((x) => x !== flag && row.detail?.flags?.includes(x)) : [];
     if (flag) setFlagsNow((f) => ({ ...f, [key]: { kind: flag, on: op === 'add', ...(drop.length ? { drop } : {}) } }));
     try {
-      const body: { kind: ActionKind; op?: 'add' | 'remove'; replaces?: FlagKind; assignee?: string } = { kind, ...(assignee ? { assignee } : {}), ...(op ? { op } : {}), ...(drop[0] ? { replaces: drop[0] } : {}) };
+      const body: { kind: ActionKind; confirm?: boolean; op?: 'add' | 'remove'; replaces?: FlagKind; assignee?: string } = { kind, ...(kind === 'loop' || kind === 'loop-autopilot' ? { confirm: true as const } : {}), ...(assignee ? { assignee } : {}), ...(op ? { op } : {}), ...(drop[0] ? { replaces: drop[0] } : {}) };
       // The host names a risk, such as a pending draft review; the owner confirms it and the same call goes again. @req FR:reactor/board-page/act.draft
       const r = (await host.setAction(key, body).catch(async (e: unknown) => {
         if ((e as { confirm?: string }).confirm !== 'draft-review') throw e;
@@ -1026,6 +1033,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       {toriOpen && host.chat && inShell(
         <aside className="rx-tori" data-testid="tori-panel" data-docked={toriDock || undefined}><ChatPanel activity={activityActions} key={prOpen ? prKey : agentId ?? (toriCtx ? `tori:${toriCtx.repo}#${toriCtx.number}` : 'tori')} dock={{ docked: toriDock, flip: flipDock }} {...sessionsProp} host={host.chat} target={prOpen && prKey && !agentId ? { kind: 'pr', repo: prKey.split('#')[0]!, prNumber: Number(prKey.split('#')[1]) } : agentId ? { kind: 'agent', id: agentId } : { kind: 'reactor', ...(toriCtx ? { context: toriCtx } : {}) }} title={prOpen && prKey && !agentId ? prKey : agentId ? S.chatKindAgent : S.chatTori} open={open} onClose={() => { setToriOpen(false); setToriDraft(undefined); setAgentId(null); setPrOpen(false); unread.refresh(); }} {...(toriDraft ? { draft: toriDraft } : {})} onTori={askTori} {...(openMonitoring ? { onMonitoring: () => { setToriOpen(false); openMonitoring(); } } : {})} /></aside>
       )}
+      {loopAsk && <LoopCostDialog onStart={(skip) => { loopAsk.done(true); setLoopAsk(null); if (skip) void host.policy?.({ [LOOP_CONFIRM]: 'false' }).then(() => { loopOff.current = true; }, () => undefined); }} onCancel={() => { loopAsk.done(false); setLoopAsk(null); }} />}
       {handOff && host.collaborators && (
         <HandOffDialog title={refOf(handOff)} load={() => host.collaborators!(handOff.repo)} onCancel={() => setHandOff(null)}
           meCurrent={!handOff.detail?.handedOff && !handOff.detail?.assignee && (handOff.detail?.mine ?? !handOff.detail?.author ? true : !!handOff.detail?.assignedToMe)} current={handOff.detail?.assignee}
@@ -1157,7 +1165,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       <QuitPin driver={driver} host={host} />
       <Banners banners={banners} open={open} />
       {pre && <PreFocus key={preBoxList.map((b) => `${b.id}:${b.rows.length}`).join('|')} boxes={preBoxList} cards={cardsOf} onClose={() => setPre(false)} onStart={(rows) => { setPre(false); startFocus({ keys: rows.map(keyOf), all: true }); }} />}
-      {focus ? <FocusView key={JSON.stringify(focus)} onFix={runFix} {...(ship ? { ship } : {})} {...(host.chat ? { renderAgent: (row: QueueRow) => <AgentTalk host={host.chat} repo={row.repo} prNumber={row.number} onOpen={() => requestChat(row)} /> } : {})} rows={focusRows(focus)} now={now()} {...(focus.keys ? { scope: t('focusKeys', { n: focus.keys.length }) } : focus.all ? { scope: S.focusAllScope } : focus.group ? { scope: groupTitle(focus.group) } : focus.parent ? { scope: groupTitle(focus.parent as ParentId) } : {})} {...(Object.keys(focus).length ? { scopeOf: focus } : {})} {...(resumeFocus(ps.focus, focus, now()) ? { saved: resumeFocus(ps.focus, focus, now()) } : {})} mode={ps.focus?.mode} boxMinutes={ps.focus?.boxMinutes} onSave={(k) => patch({ focus: k })} item={itemOf} open={open} act={(row, kind) => (isFollowupRow(row) ? undefined : act(row, kind, undefined, true))} onShow={(r) => { if (!r?.url || !host.pane) return; if (!focusPane.current) { focusPane.current = true; pane.openUrl(r.url); } else if (pane.isOpen) host.open(r.url); }} agent={host.focus} onChrome={setChrome} onExit={leaveFocus} onClearScope={() => setFocus({})} onRestate={host.setComment ? (r) => { setComment(rowKey(r), S.restateComment, r); void act(r, 'assist'); } : undefined} />
+      {focus ? <FocusView key={JSON.stringify(focus)} onFix={runFix} onAgent={askLoop} {...(ship ? { ship } : {})} {...(host.chat ? { renderAgent: (row: QueueRow) => <AgentTalk host={host.chat} repo={row.repo} prNumber={row.number} onOpen={() => requestChat(row)} /> } : {})} rows={focusRows(focus)} now={now()} {...(focus.keys ? { scope: t('focusKeys', { n: focus.keys.length }) } : focus.all ? { scope: S.focusAllScope } : focus.group ? { scope: groupTitle(focus.group) } : focus.parent ? { scope: groupTitle(focus.parent as ParentId) } : {})} {...(Object.keys(focus).length ? { scopeOf: focus } : {})} {...(resumeFocus(ps.focus, focus, now()) ? { saved: resumeFocus(ps.focus, focus, now()) } : {})} mode={ps.focus?.mode} boxMinutes={ps.focus?.boxMinutes} onSave={(k) => patch({ focus: k })} item={itemOf} open={open} act={(row, kind) => (isFollowupRow(row) ? undefined : act(row, kind, undefined, true))} onShow={(r) => { if (!r?.url || !host.pane) return; if (!focusPane.current) { focusPane.current = true; pane.openUrl(r.url); } else if (pane.isOpen) host.open(r.url); }} agent={host.focus} onChrome={setChrome} onExit={leaveFocus} onClearScope={() => setFocus({})} onRestate={host.setComment ? (r) => { setComment(rowKey(r), S.restateComment, r); void act(r, 'assist'); } : undefined} />
       : all.length === 0 ? <><EmptyNote first={first} onRefresh={() => void refresh()} onSettings={openSettings} /><OwnNote status={status} onSettings={openSettings} /></> : (
         <>
           <div className="rx-groups" data-release={oneRelease ? true : undefined}>
