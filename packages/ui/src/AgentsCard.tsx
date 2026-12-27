@@ -8,7 +8,7 @@
  */
 import { prName } from './board';
 import { useEffect, useState } from 'react';
-import { Add16Regular, Button, Dismiss16Regular, InfoLabel, Link, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Select } from './genesis';
+import { Target16Regular, Add16Regular, Button, Dismiss16Regular, InfoLabel, Link, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Select } from './genesis';
 import type { AgentInfo, AgentList, AgentRole, AgentScope } from './agents';
 import type { QueueHost } from './host';
 import { Callout } from './callout';
@@ -64,7 +64,7 @@ export function AgentsCard({ host, collections, repos, now = Date.now }: { host:
               <Menu>
                 <MenuTrigger disableButtonEnhancement><Button size="small" appearance="subtle" className="rx-tbb" icon={<Add16Regular />} aria-label={t('agScopeAdd', { title: a.title })} title={t('agScopeAdd', { title: a.title })} /></MenuTrigger>
                 <MenuPopover><MenuList>
-                  {options.filter((o) => !a.scopes.some((x) => same(x, o))).map((o) => <MenuItem key={`${o.kind}:${o.name}`} onClick={() => set(a, { scopes: [...own(a.scopes), o] })}>{scopeText(o)}</MenuItem>)}
+                  {options.filter((o) => !a.scopes.some((x) => same(x, o))).map((o) => <MenuItem key={`${o.kind}:${o.name}`} icon={<Target16Regular />} onClick={() => set(a, { scopes: [...own(a.scopes), o] })}>{scopeText(o)}</MenuItem>)}
                 </MenuList></MenuPopover>
               </Menu>
             </span>

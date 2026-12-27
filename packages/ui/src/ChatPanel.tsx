@@ -12,7 +12,7 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type K
 import { presenceShown } from './presence';
 import { createPortal } from 'react-dom';
 import { Flyout } from './flyout';
-import { Tooltip, Link, Checkmark16Regular, Copy16Regular, PanelLeft24Regular, Add16Regular, ArrowDown12Regular, ArrowUp16Regular, Bot16Regular, Button, Chat16Regular, ChevronRight16Regular, Delete16Regular, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Dismiss16Regular, Dismiss24Regular, ErrorCircle16Regular, LockClosed16Regular, Menu, MenuDivider, MenuItem, MenuItemRadio, MenuList, MenuPopover, MenuTrigger, MoreHorizontal24Regular, Open24Regular, Stop16Filled } from './genesis';
+import { Folder16Regular, Flash16Regular, Tooltip, Link, Checkmark16Regular, Copy16Regular, PanelLeft24Regular, Add16Regular, ArrowDown12Regular, ArrowUp16Regular, Bot16Regular, Button, Chat16Regular, ChevronRight16Regular, Delete16Regular, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Dismiss16Regular, Dismiss24Regular, ErrorCircle16Regular, LockClosed16Regular, Menu, MenuDivider, MenuItem, MenuItemRadio, MenuList, MenuPopover, MenuTrigger, MoreHorizontal24Regular, Open24Regular, Stop16Filled } from './genesis';
 import { roleLabel } from './agentsUi';
 import { ToriContextBar } from './toriContext';
 import { commandsOf, localCommand, modelOf, slashMatches } from './slash';
@@ -751,8 +751,8 @@ export function ChatPanel({ activity, host, target, title: first, open, onClose,
           <Menu positioning={{ position: 'above', align: 'start' }} checkedValues={{ mode: [view?.plan ? 'plan' : 'auto'] }} onCheckedValueChange={(_, d) => setting({ plan: d.checkedItems[0] === 'plan' })}>
             <MenuTrigger disableButtonEnhancement><Button size="small" shape="circular" appearance="subtle" icon={<Add16Regular />} aria-label={S.chatAdd} title={S.chatAdd} disabled={!view || signedOut} /></MenuTrigger>
             <MenuPopover><MenuList>
-              <MenuItem onClick={() => pick.current?.click()}>{S.chatAddFiles}</MenuItem>
-              <MenuItem onClick={() => { setText((x) => (x.startsWith('/') ? x : `/${x}`)); box.current?.focus(); }}>{S.chatSlash}</MenuItem>
+              <MenuItem icon={<Folder16Regular />} onClick={() => pick.current?.click()}>{S.chatAddFiles}</MenuItem>
+              <MenuItem icon={<Flash16Regular />} onClick={() => { setText((x) => (x.startsWith('/') ? x : `/${x}`)); box.current?.focus(); }}>{S.chatSlash}</MenuItem>
               {!other && <><MenuDivider />
               <MenuItemRadio name="mode" value="auto">{S.chatModeAuto}</MenuItemRadio>
               <MenuItemRadio name="mode" value="plan">{S.chatModePlan}</MenuItemRadio></>}

@@ -8,7 +8,7 @@ import { Chat16Regular, ChevronRight16Regular, Dismiss12Regular, Flag20Regular, 
 import { DEFAULT_COLLECTION_ICON, RepoIcon } from './icons';
 import { LATEST, NONE, countOf, latestCount, latestTip, milestoneChips, milestoneMenu, repoChips, repoName, counted, visible, type Container, type MilestoneChip, type Sel } from './board';
 import { Pop } from './pop';
-import { Menu, MenuItem, MenuList, MenuPopover } from './genesis';
+import { Target16Regular, Filter16Regular, Menu, MenuItem, MenuList, MenuPopover } from './genesis';
 import { CapacityGauge } from './CapacityGauge';
 import type { Driver } from './driver';
 import { S, t } from './strings';
@@ -284,8 +284,8 @@ export function Rail({ pinnedView, tray, disabled, pins = [], onPins, settingsOn
         <Menu open onOpenChange={(_, d) => { if (!d.open) setCtx(null); }} positioning={{ target: anchors.current.get(ctx.key) ?? undefined, position: 'after', align: 'start' }}>
           <MenuPopover>
             <MenuList>
-              {ctx.only && <MenuItem onClick={() => { ctx.only!(); setCtx(null); }}>{S.railOnly}</MenuItem>}
-              {ctx.onMore && <MenuItem onClick={() => { ctx.onMore!(); setCtx(null); }}>{S.railChooseRepos}</MenuItem>}
+              {ctx.only && <MenuItem icon={<Target16Regular />} onClick={() => { ctx.only!(); setCtx(null); }}>{S.railOnly}</MenuItem>}
+              {ctx.onMore && <MenuItem icon={<Filter16Regular />} onClick={() => { ctx.onMore!(); setCtx(null); }}>{S.railChooseRepos}</MenuItem>}
             </MenuList>
           </MenuPopover>
         </Menu>

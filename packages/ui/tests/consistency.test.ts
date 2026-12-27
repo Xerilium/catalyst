@@ -304,3 +304,27 @@ describe("a menu item is one line", () => {
     expect(bad).toEqual([]);
   });
 });
+
+describe("a command in a menu has an icon", () => {
+  /** @req FR:reactor/board-page/act.menu.shared */
+  it("gives every MenuItem an icon, except a radio (its own mark) and a disabled note", () => {
+    const missing: string[] = [];
+    for (const f of files(/\.tsx$/)) {
+      const s = read(f);
+      const re = /<MenuItem\b/g;
+      let m: RegExpExecArray | null;
+      while ((m = re.exec(s))) {
+        let i = m.index + m[0].length, depth = 0, q: string | null = null;
+        for (; i < s.length; i++) {
+          const ch = s[i]!;
+          if (q) { if (ch === q && s[i - 1] !== "\\") q = null; continue; }
+          if (ch === '"' || ch === "'" || ch === "`") { q = ch; continue; }
+          if (ch === "{") depth++; else if (ch === "}") depth--; else if (ch === ">" && depth === 0 && s[i - 1] !== "=") break;
+        }
+        const tag = s.slice(m.index, i + 1);
+        if (!/\bicon=/.test(tag) && !/^<MenuItem disabled>$/.test(tag)) missing.push(`${f}:${s.slice(0, m.index).split("\n").length}`);
+      }
+    }
+    expect(missing).toEqual([]);
+  });
+});
