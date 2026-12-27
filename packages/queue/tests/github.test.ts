@@ -642,6 +642,15 @@ describe('long lists', () => {
     expect(fileCalls).toBe(9);
     expect(out.get('https://github.com/o/r/pull/1')!.files).toHaveLength(1000);
   });
+  // @req FR:reactor/github-connection/read.gone.repo
+  it('answers an empty list for a repo that is deleted, so its PRs leave the board, and answers nothing for a repo that failed some other way', async () => {
+    const prs = { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [node(1)] };
+    const f: Fetch = async () => ({ ok: true, status: 200, json: async () => ({ data: { r0: { pullRequests: prs }, r1: null, r2: null }, errors: [{ type: 'NOT_FOUND', path: ['r1'], message: 'Could not resolve to a Repository with the name o/gone.' }, { type: 'FORBIDDEN', path: ['r2'], message: 'blocked' }] }) });
+    const out = await new GitHub('t', f).repoSummaries(['o/r', 'o/gone', 'o/blocked']);
+    expect(out.get('o/r')).toHaveLength(1);
+    expect(out.get('o/gone')).toEqual([]);
+    expect(out.has('o/blocked')).toBe(false);
+  });
   // @req FR:reactor/github-connection/read.window.search
   it('says so when a GraphQL search runs past the most it reads', async () => {
     const page = Array.from({ length: 10 }, (_, i) => node(i + 1, { id: 'N' }));

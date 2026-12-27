@@ -372,7 +372,8 @@ export class GitHub {
       if (!r.data) throw new Error(`GitHub read failed: ${String(r.errors?.[0]?.message ?? 'no data').slice(0, 120)}`);
       group.forEach((repo, i) => {
         const prs = r.data[`r${i}`]?.pullRequests as Node | undefined;
-        if (!prs) return;
+        // A repo that is deleted has no open PR; a repo that failed otherwise is left out, so its PRs stay. @req FR:reactor/github-connection/read.gone.repo
+        if (!prs) { if (r.data[`r${i}`] == null && (r.errors as Node[] | undefined)?.some((e) => e?.type === 'NOT_FOUND' && e.path?.[0] === `r${i}`)) out.set(repo.toLowerCase(), []); return; }
         out.set(repo.toLowerCase(), nodes(prs).filter((n) => n?.url));
         if (prs.pageInfo?.hasNextPage) more.push({ repo, after: String(prs.pageInfo.endCursor) });
       });
