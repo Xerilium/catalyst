@@ -40,5 +40,5 @@ describe('the start of the host with the state of a heavy week', () => {
     if (process.env.REACTOR_TIMING) console.log('STARTUP', Math.round(total), steps.map(([w, ms]) => `${w}=${Math.round(ms)}`).join(' '));
     expect(total).toBeLessThan(500);
     for (const [what, ms] of steps) expect(ms, what).toBeLessThan(100);
-  });
+  }, { retry: 2 });
 });

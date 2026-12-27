@@ -59,7 +59,13 @@ export const isAgentText = (body: string, p: PrPolicy) => p.agentPrefixes.some((
 /** The owner's words, not an agent speaking under the owner's login. */
 export const isHuman = (author: string, body: string, user: string, p: PrPolicy) => same(author, user) && !isAgentText(body, p);
 
-const waitRe = (p: PrPolicy) => new RegExp(`\\b(${p.waitPhrases.map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})\\b`, 'i');
+// The pattern is built once for each policy, not once for each comment. @req NFR:reactor/queue/perf.build
+const waitCache = new WeakMap<PrPolicy, RegExp>();
+const waitRe = (p: PrPolicy): RegExp => {
+  let re = waitCache.get(p);
+  if (!re) { re = new RegExp(`\\b(${p.waitPhrases.map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})\\b`, 'i'); waitCache.set(p, re); }
+  return re;
+};
 /** A report or review sha names the head when it is at least 7 characters and a prefix of it, or the other way around. */
 export const shaAtHead = (sha: string | undefined, head: string): boolean => {
   const a = (sha ?? '').toLowerCase(), h = head.toLowerCase();

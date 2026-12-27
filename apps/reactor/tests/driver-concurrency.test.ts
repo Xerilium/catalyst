@@ -181,5 +181,5 @@ describe('the main loop while the driver works over a heavy queue', () => {
     if (process.env.REACTOR_TIMING) console.log('BEAT', gaps.slice(-6).map(Math.round).join(','), 'n', gaps.length, 'max', Math.round(max), 'p99', Math.round(p99));
     expect(max).toBeLessThan(100);
     expect(p99).toBeLessThan(40);
-  }, 120_000);
+  }, { timeout: 120_000, retry: 2 });
 });

@@ -109,6 +109,29 @@ describe('queue answer', () => {
   });
 });
 
+describe('queue answer at one revision', () => {
+  let host: RunningHost | undefined;
+  afterEach(async () => { await host?.close(); host = undefined; });
+  const list: QueueList = { v: 1, at: '2026-12-24T00:00:00Z', user: 'me', rows: [], stalled: 0, hidden: 0 };
+  const status = (h: RunningHost, headers: Record<string, string> = {}) => new Promise<{ status: number; etag?: string }>((ok) => {
+    request({ host: '127.0.0.1', port: h.port, path: '/api/queue', headers }, (res) => { res.resume(); res.on('end', () => ok({ status: res.statusCode ?? 0, etag: res.headers.etag })); }).end();
+  });
+  // @req NFR:reactor/queue-feed/perf.queue.rev
+  it('builds the overlay and the text once for a list at the same revision, and again after the revision moves', async () => {
+    let builds = 0;
+    let rev = 1;
+    const store = createStore({ read: async () => list, ttlMs: 60_000, now: Date.now });
+    host = await startHost({ store, port: 0, extras: { revision: () => rev, overlay: (l: QueueList) => { builds++; return { ...l, user: `me${rev}` }; } } as never });
+    const a = await status(host);
+    for (let i = 0; i < 5; i++) expect((await status(host, { 'if-none-match': a.etag! })).status).toBe(304);
+    expect(builds).toBe(1);
+    rev = 2;
+    const c = await status(host, { 'if-none-match': a.etag! });
+    expect(c.status).toBe(200);
+    expect(builds).toBe(2);
+  });
+});
+
 describe('store compare', () => {
   // @req NFR:reactor/queue-feed/perf.compare
   it('serializes a list once for the compare, not twice, per read', async () => {

@@ -43,9 +43,15 @@ const stepper = (extras: object, repo: string, number?: number) => (step: Upgrad
   progressOf(extras).set(k, { repo, step, ...(n ? { number: n } : {}), ...(note ? { note } : {}), at: new Date().toISOString() });
 };
 
+/** What tells one served list from another without reading its rows: the read time, the size, and the marks the store adds. */
+const listKey = (l: QueueList): string => `${l.at}|${l.user}|${l.rows.length}|${(l as { stale?: boolean }).stale ? 1 : 0}|${JSON.stringify((l as { limited?: unknown }).limited ?? '')}`;
+const queueMemo = new WeakMap<object, { list: string; rev: number; at: number; text: string; tag: string }>();
+
 export interface Extras {
   /** Puts the work Reactor does or will do into Queued for AI, on each list the host serves. @req FR:reactor/queue/groups.pending.reactor */
   overlay?: (list: QueueList) => QueueList;
+  /** A number that changes whenever the overlay may answer differently, so an unchanged list is not built and hashed again. @req NFR:reactor/queue-feed/perf.queue.rev */
+  revision?: () => number;
   /** Writes each click and each non-AI step to History. @req FR:reactor/sweep-driver/context.history.complete */
   history?: History;
   /** Creates the feedback issue. @req FR:reactor/app/host.feedback */
@@ -136,7 +142,16 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, store
   if (path === '/api/queue') {
     if (method !== 'GET') { json(res, 405, { message: 'Method not allowed.' }); return true; }
     // The same list answers 304 with no body, so a change event that changed nothing for this view costs no bytes. @req NFR:reactor/queue-feed/perf.queue.etag
-    try { const l = await store.get(); const text = JSON.stringify(extras.overlay ? extras.overlay(l) : l); const tag = `"${createHash('sha1').update(text).digest('base64url')}"`; const head = { 'Cache-Control': 'no-cache', ETag: tag }; if (req.headers['if-none-match'] === tag) { res.writeHead(304, head).end(); } else { res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', ...head }); res.end(text); } } catch (e) { json(res, 502, { message: e instanceof Error ? e.message : 'Read failed.' }); }
+    try {
+      const l = await store.get();
+      // The same list at the same revision, a moment later, answers from the text built before: no overlay, no stringify, no hash. @req NFR:reactor/queue-feed/perf.queue.rev
+      const rev = extras.revision?.();
+      const memo = queueMemo.get(store);
+      const hit = memo && rev !== undefined && memo.list === listKey(l) && memo.rev === rev && Date.now() - memo.at < 250 ? memo : undefined;
+      const fresh = !!hit;
+      const text = hit ? hit.text : JSON.stringify(extras.overlay ? extras.overlay(l) : l);
+      const tag = hit ? hit.tag : `"${createHash('sha1').update(text).digest('base64url')}"`;
+      if (!fresh && rev !== undefined) queueMemo.set(store, { list: listKey(l), rev, at: Date.now(), text, tag }); const head = { 'Cache-Control': 'no-cache', ETag: tag }; if (req.headers['if-none-match'] === tag) { res.writeHead(304, head).end(); } else { res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', ...head }); res.end(text); } } catch (e) { json(res, 502, { message: e instanceof Error ? e.message : 'Read failed.' }); }
     return true;
   }
   if (path === '/api/refresh') {
