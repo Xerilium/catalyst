@@ -1,0 +1,108 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it, vi } from 'vitest';
+import { ACTION_KINDS, type ActionKind, type QueueRow } from '@xerilium/catalyst-queue/schema';
+import { fitsAuthor, validActionsOf } from '@xerilium/catalyst-queue/valid';
+import { ACT_TOOLS } from '../src/host/chat/sdk';
+import { createToriActs, PROPOSALS, type ToriHostDeps } from '../src/host/driver/tori-propose';
+
+/** How Tori reaches each action of the page: a tool she runs, a proposal the owner confirms, or nothing, with the reason. */
+type Path = { tool: string } | { propose: string } | { owner: string };
+const PATH: Record<ActionKind, Path> = {
+  sweep: { tool: 'request_sweep' },
+  review: { tool: 'request_review' },
+  assist: { tool: 'assign_to_ai' },
+  refresh: { tool: 'refresh' },
+  pin: { tool: 'pin_or_snooze' },
+  snooze: { tool: 'pin_or_snooze' },
+  done: { tool: 'pin_or_snooze' },
+  'run-now': { tool: 'start_anyway' },
+  approve: { propose: 'approve' },
+  'request-changes': { propose: 'request-changes' },
+  autopilot: { propose: 'autopilot' },
+  loop: { propose: 'loop' },
+  'loop-autopilot': { propose: 'loop-autopilot' },
+  ready: { owner: 'Tori never marks a PR ready.' },
+  live: { owner: 'Tori never sets a label.' },
+  blocker: { owner: 'Tori never sets a label.' },
+  priority: { owner: 'Tori never sets a label.' },
+  stretch: { owner: 'Tori never sets a label.' },
+  'assign-me': { owner: 'An assignment changes who owns the PR for other people.' },
+  'hand-off': { owner: 'An assignment changes who owns the PR for other people.' },
+  'assign-back': { owner: 'An assignment changes who owns the PR for other people.' },
+  're-request-review': { owner: 'It pings the reviewer: only the owner asks a person again.' },
+};
+
+const row = (mine: boolean): QueueRow => ({ url: 'https://github.com/o/r/pull/1', repo: 'o/r', number: 1, title: 't', action: 'approve', reason: '', detail: { mine } } as unknown as QueueRow);
+
+const deps = (mine: boolean | undefined) => {
+  const acts: { key: string; body: { kind: string } }[] = [];
+  const raised: unknown[] = [];
+  const d: ToriHostDeps = {
+    act: async (key, body) => { acts.push({ key, body: body as { kind: string } }); },
+    setComment: () => undefined, refreshPr: async () => undefined, rebuild: async () => undefined, answer: async () => ({ status: 200 }), resolveThreads: async () => undefined,
+    startAnyway: () => undefined, comment: async () => undefined, close: async () => undefined, setting: () => undefined,
+    decisions: { open: () => undefined, raise: (x) => { raised.push(x); } }, label: (k) => k, id: () => 'x',
+    ...(mine === undefined ? {} : { mine: async () => mine }),
+  };
+  return { d, acts, raised };
+};
+
+describe('Tori parity with the actions of the page', () => {
+  // @req FR:reactor/chat/tori.parity
+  it('gives every action of the page a path for Tori, or a plain reason it has none', () => {
+    expect(Object.keys(PATH).sort()).toEqual([...ACTION_KINDS].sort());
+    const toolNames = ACT_TOOLS.map((t) => t.name);
+    for (const [kind, p] of Object.entries(PATH)) {
+      if ('tool' in p) expect(toolNames, kind).toContain(p.tool);
+      else if ('propose' in p) expect(PROPOSALS as readonly string[], kind).toContain(p.propose);
+      else expect(p.owner.length, kind).toBeGreaterThan(10);
+    }
+    // The valid actions of any row are all covered.
+    for (const mine of [true, false]) for (const k of validActionsOf(row(mine))) expect(PATH[k], k).toBeDefined();
+  });
+
+  // @req FR:reactor/chat/tori.parity
+  it('runs every tool of Tori in the chat, and lists each one in the prompt of the chat', () => {
+    const chat = readFileSync(join(__dirname, '..', 'src/host/chat/chat.ts'), 'utf8');
+    const ctx = readFileSync(join(__dirname, '..', 'src/host/chat/context.ts'), 'utf8');
+    for (const t of ACT_TOOLS) { expect(chat, t.name).toContain(`case '${t.name}'`); expect(ctx, t.name).toContain(t.name); }
+  });
+
+  // @req FR:reactor/chat/tori.parity
+  // @req FR:reactor/queue/valid.author
+  it('lets a proposal through only when the author fits, the same rule as the list of valid actions', async () => {
+    for (const mine of [true, false]) {
+      for (const kind of ['approve', 'request-changes', 'autopilot', 'loop', 'loop-autopilot'] as const) {
+        const { d, raised } = deps(mine);
+        const r = await createToriActs(d).propose(kind, 'o/r#1', kind === 'request-changes' ? { text: 'Fix it.' } : undefined);
+        expect(r.ok, `${kind} mine=${mine}`).toBe(fitsAuthor(kind, mine));
+        expect(raised.length).toBe(r.ok ? 1 : 0);
+        // The row offers the action to the owner exactly when it fits.
+        const offered = validActionsOf(row(mine)).includes(kind);
+        if (kind !== 'autopilot' && kind !== 'loop-autopilot') expect(offered, kind).toBe(fitsAuthor(kind, mine));
+        if (!r.ok) expect(r.message).toMatch(/^Blocked: /);
+      }
+    }
+  });
+
+  // @req FR:reactor/chat/tori.parity
+  it('runs a confirmed proposal and each quick action through the one host path with the guard, and never a kind the page does not know', async () => {
+    const { d, acts } = deps(undefined);
+    const t = createToriActs(d);
+    await t.sweep('o/r#1'); await t.review('o/r#1'); await t.assign('o/r#1', 'x'); await t.pin('o/r#1'); await t.snooze('o/r#1'); await t.done('o/r#1');
+    for (const kind of ['approve', 'request-changes', 'autopilot', 'loop', 'loop-autopilot'] as const) await t.confirm({ kind, key: 'o/r#1', text: 'Text.' } as never);
+    expect(acts.map((a) => a.body.kind)).toEqual(['sweep', 'review', 'assist', 'pin', 'snooze', 'done', 'approve', 'request-changes', 'autopilot', 'loop', 'loop-autopilot']);
+    for (const a of acts) expect(ACTION_KINDS as readonly string[]).toContain(a.body.kind);
+  });
+
+  // @req FR:reactor/chat/tori.parity
+  it('still refuses merge, label, ready, push, and a permission change at any text', async () => {
+    const { d } = deps(false);
+    for (const kind of ['merge', 'label', 'ready', 'push', 'permission-mode', 'delete', 'force-push']) {
+      const r = await createToriActs(d).propose(kind, 'o/r#1');
+      expect(r.ok, kind).toBe(false);
+    }
+    void vi;
+  });
+});

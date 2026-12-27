@@ -4,12 +4,13 @@
  * @req FR:reactor/chat/tori.propose
  */
 import { cutWord, LIMITS, type QuestionSet } from '@xerilium/catalyst-queue/question';
+import { fitsAuthor } from '@xerilium/catalyst-queue/valid';
 import type { Decision } from '../decisions';
 
-export const PROPOSALS = ['approve', 'request-changes', 'comment', 'close', 'setting', 'loop', 'loop-autopilot'] as const;
+export const PROPOSALS = ['approve', 'request-changes', 'comment', 'close', 'setting', 'autopilot', 'loop', 'loop-autopilot'] as const;
 export type ProposalKind = (typeof PROPOSALS)[number];
 /** What Tori never does, with any text: the host blocks each one with the plain reason. */
-export const NEVER = /^(merge|label|add-label|remove-label|autopilot|ready|push|permission|permission-mode|delete|force-push)$/i;
+export const NEVER = /^(merge|label|add-label|remove-label|ready|push|permission|permission-mode|delete|force-push)$/i;
 
 export const CONFIRM = 'Confirm';
 export const SKIP = 'Skip';
@@ -21,6 +22,8 @@ const WORDS: Record<ProposalKind, (label: string, t: string) => string> = {
   'request-changes': (l, t) => `Request changes on ${l} with this text: ${t}`,
   comment: (l, t) => `Post this comment on ${l} as you: ${t}`,
   close: (l) => `Close ${l} without merging?`,
+  // Autopilot merges the PR when it is ready, so the card says so and only the owner's Confirm adds it. @req FR:reactor/chat/tori.parity
+  autopilot: (l) => `Add Autopilot to ${l}? It merges the PR once it is ready.`,
   setting: (_l, t) => `Change this setting: ${t}`,
   // Loop costs many tokens: the card says so, and only the owner's Confirm starts it. @req FR:reactor/actions/loop.cost.owner
   loop: (l) => `Run a loop on ${l}? It runs several rounds and uses more tokens.`,
@@ -63,6 +66,8 @@ export interface ToriHostDeps {
   setting: (key: string, value: string) => void;
   decisions: { open(key: string): { set?: QuestionSet } | undefined; raise(d: Omit<Decision, 'at' | 'answered'>): void };
   label: (key: string) => string;
+  /** Whether the owner wrote the PR; none when the host cannot tell yet. @req FR:reactor/chat/tori.parity */
+  mine?: (key: string) => Promise<boolean | undefined>;
   id: () => string;
 }
 
@@ -84,6 +89,9 @@ export function createToriActs(d: ToriHostDeps) {
     async assign(key: string, task: string) {
       return run(async () => { d.setComment(key, { text: task }); await d.act(key, { kind: 'assist', source: 'tori' }); }, 'Gave the PR to the AI with your task.');
     },
+    pin: (key: string) => run(() => d.act(key, { kind: 'pin', source: 'tori' }), 'Pinned the PR, or unpinned it if it was pinned.'),
+    done: (key: string) => run(() => d.act(key, { kind: 'done', source: 'tori' }), 'Marked the PR done.'),
+    snooze: (key: string) => run(() => d.act(key, { kind: 'snooze', source: 'tori' }), 'Snoozed the PR until Monday.'),
     refresh: (key?: string) => run(() => (key ? d.refreshPr(key) : d.rebuild()), key ? 'Read the PR again.' : 'Read the board again.'),
     async answer(id: string, answers: Record<string, string>) {
       const r = await d.answer(id, Object.entries(answers).map(([question, option]) => ({ question, options: [option] })));
@@ -94,6 +102,11 @@ export function createToriActs(d: ToriHostDeps) {
     async propose(kind: string, key: string, payload?: Record<string, unknown>) {
       const p = proposalOf(kind, key, payload, d.label(key));
       if (!p.ok) return { ok: false, message: p.message };
+      // The author rule holds at the proposal too: approve and request changes on the PRs of others, Autopilot and Loop on the PRs of the owner. @req FR:reactor/queue/valid.author
+      if (p.proposal.kind !== 'comment' && p.proposal.kind !== 'close' && p.proposal.kind !== 'setting' && d.mine) {
+        const mine = await d.mine(key).catch(() => undefined);
+        if (mine !== undefined && !fitsAuthor(p.proposal.kind, mine)) return { ok: false, message: `Blocked: ${p.proposal.kind === 'approve' || p.proposal.kind === 'request-changes' ? `You cannot ${p.proposal.kind === 'approve' ? 'approve' : 'request changes on'} your own PR` : `${p.proposal.kind === 'autopilot' ? 'Autopilot' : 'Loop'} is only for your own PRs`}. ${d.label(key)} is ${mine ? 'yours' : 'by someone else'}.` };
+      }
       const open = d.decisions.open(key);
       if (open && open.set?.source !== 'tori') return { ok: false, message: 'Blocked: The PR has a decision open already. Ask the owner to answer it first.' };
       d.decisions.raise(proposalDecision(p.proposal, p.question, d.id()));
@@ -107,6 +120,7 @@ export function createToriActs(d: ToriHostDeps) {
         case 'request-changes': return run(() => d.act(t.key, { kind: 'request-changes', body: t.text }), 'Requested changes.');
         case 'comment': return run(() => d.comment(t.key, t.text), 'Posted the comment.');
         case 'close': return run(() => d.close(repo, n), 'Closed the PR.');
+        case 'autopilot': return run(() => d.act(t.key, { kind: 'autopilot', source: 'tori', confirmed: true }), 'Added Autopilot.');
         case 'loop': case 'loop-autopilot': return run(() => d.act(t.key, { kind: t.kind, source: 'tori', confirmed: true, confirm: true }), t.kind === 'loop' ? 'Started the loop.' : 'Started the loop. Autopilot goes on only if it ends clean.');
         case 'setting': return run(async () => d.setting(String(t.payload?.key ?? ''), String(t.payload?.value ?? '')), 'Changed the setting.');
         default: return { ok: false, message: `Blocked: Tori cannot run ${t.kind}.` };

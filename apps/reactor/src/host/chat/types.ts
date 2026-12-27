@@ -123,6 +123,11 @@ export interface ToriActs {
   answer(id: string, answers: Record<string, string>): Promise<ToriResult>;
   resolveThreads(key: string, ids: string[]): Promise<ToriResult>;
   startAnyway(): Promise<ToriResult>;
+  /** Pins the PR, or snoozes it until Monday; the same paths as the Pin and Snooze buttons. @req FR:reactor/chat/tori.parity */
+  pin(key: string): Promise<ToriResult>;
+  snooze(key: string): Promise<ToriResult>;
+  /** Marks the PR done; the same path as the Done button. */
+  done(key: string): Promise<ToriResult>;
   /** Raises a decision of the PR; runs nothing. @req FR:reactor/chat/tori.propose */
   propose(kind: string, key: string, payload?: Record<string, unknown>): Promise<ToriResult>;
 }

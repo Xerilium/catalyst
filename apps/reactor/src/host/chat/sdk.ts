@@ -10,16 +10,17 @@ import { z } from 'zod';
 type Sdk = typeof import('@anthropic-ai/claude-agent-sdk');
 
 /** The action tools of Tori. Each answers one plain sentence; the host decides and records. @req FR:reactor/chat/tori.act */
-const ACT_TOOLS: { name: string; about: string; shape: (z: typeof import('zod').z) => Record<string, unknown> }[] = [
+export const ACT_TOOLS: { name: string; about: string; shape: (z: typeof import('zod').z) => Record<string, unknown> }[] = [
   { name: 'request_sweep', about: 'Ask Reactor to sweep one PR. Same as the Sweep button.', shape: (z) => ({ pr: z.string().describe('owner/repo#12') }) },
   { name: 'request_review', about: 'Ask Reactor to review one PR. Same as the Review button.', shape: (z) => ({ pr: z.string() }) },
   { name: 'assign_to_ai', about: 'Give one PR to the AI with a task.', shape: (z) => ({ pr: z.string(), task: z.string() }) },
+  { name: 'pin_or_snooze', about: 'Pin one PR to the top, snooze it until Monday, or mark it done. Same as the Pin, Snooze, and Done buttons.', shape: (z) => ({ pr: z.string(), mode: z.enum(['pin', 'snooze', 'done']) }) },
   { name: 'refresh', about: 'Read one PR again, or the whole board when pr is left out.', shape: (z) => ({ pr: z.string().optional() }) },
   { name: 'message_agent', about: 'Send a message into the Reactor chat of a PR. It shows there as from Tori and queues while the agent works.', shape: (z) => ({ pr: z.string(), text: z.string() }) },
   { name: 'answer_decision', about: 'Answer a decision. Only when the owner told you the answer in this chat: Pass their words in owner_said. Otherwise ask the owner.', shape: (z) => ({ id: z.string(), answers: z.record(z.string(), z.string()), owner_said: z.string().optional() }) },
   { name: 'resolve_review_threads', about: 'Resolve review threads of a PR by id.', shape: (z) => ({ pr: z.string(), ids: z.array(z.string()) }) },
   { name: 'start_anyway', about: 'Start the requests that wait for memory.', shape: () => ({}) },
-  { name: 'propose_action', about: 'Propose approve, request-changes, comment, close, setting, loop, or loop-autopilot (a loop uses many tokens, so only the owner starts it). It never runs: The owner confirms on a card. Send the exact text in payload.text (a setting: payload.key and payload.value).', shape: (z) => ({ kind: z.string(), pr: z.string().optional(), payload: z.record(z.string(), z.unknown()).optional() }) },
+  { name: 'propose_action', about: 'Propose approve or request-changes (PRs of others only), autopilot, loop, or loop-autopilot (PRs of the owner only), comment, close, or setting (a loop uses many tokens, so only the owner starts it). It never runs: The owner confirms on a card. Send the exact text in payload.text (a setting: payload.key and payload.value).', shape: (z) => ({ kind: z.string(), pr: z.string().optional(), payload: z.record(z.string(), z.unknown()).optional() }) },
 ];
 
 export function realSdk(load: () => Promise<Sdk> = () => import('@anthropic-ai/claude-agent-sdk')): AgentSdk {

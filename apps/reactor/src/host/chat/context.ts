@@ -49,7 +49,7 @@ export function contextBlock(a: Attached): string {
  * session tool can reach the agent session of the PR, by its id or by any other way.
  * @req FR:reactor/chat/tori.context.readonly
  */
-const CONTEXT_TOOLS = /^(?:Read|Glob|Grep|LS|TodoWrite|AskUserQuestion)$|(?:^|__)(?:read_web_page|file_catalyst_issue|request_sweep|request_review|assign_to_ai|refresh|message_agent|answer_decision|resolve_review_threads|start_anyway|propose_action)$/;
+const CONTEXT_TOOLS = /^(?:Read|Glob|Grep|LS|TodoWrite|AskUserQuestion)$|(?:^|__)(?:read_web_page|file_catalyst_issue|request_sweep|request_review|assign_to_ai|pin_or_snooze|refresh|message_agent|answer_decision|resolve_review_threads|start_anyway|propose_action)$/;
 
 const READERS = new Set(['cat', 'head', 'tail', 'ls', 'grep', 'rg', 'jq', 'wc', 'sort', 'uniq', 'cut', 'tr', 'echo', 'date', 'pwd', 'stat', 'file', 'basename', 'dirname', 'column', 'nl', 'tac', 'diff']);
 const GH_READ = /^gh (?:pr (?:view|list|checks|diff|status)|issue (?:view|list|status)|run (?:view|list)|repo view|release (?:view|list)|workflow (?:view|list)|search )/;

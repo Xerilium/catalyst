@@ -415,6 +415,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     comment: async (k, t) => { const [repo = '', n = ''] = k.split('#'); await (await writer()).comment(repo, Number(n), t); },
     close: async (repo, n) => (await writer()).closePr(repo, n), setting: (k, v) => { if (!putSettings) throw new Error('This version of Reactor cannot save settings.'); putSettings({ [k]: v }); },
     decisions: decisionsOfChat, label: (k) => prLabel(k, values()['queue.names']), id: () => randomUUID().slice(0, 8),
+    mine: async (k) => (await store.get()).rows.find((r) => `${r.repo}#${r.number}`.toLowerCase() === k.toLowerCase())?.detail?.mine,
   });
   confirmToriFn = toriActs?.confirm;
   const chat = createChat({
