@@ -49,8 +49,6 @@ export function changesPr(tool: string, input: Record<string, unknown>): boolean
   return /\bgit\s+(commit|push|rebase|merge|cherry-pick|reset|am|apply|revert|checkout\s+-b)\b|\bgh\s+(pr|issue)\s+(comment|edit|close|review)\b|\bgh\s+api\b[^;&|]*(-X|--method)\s*(POST|PUT|PATCH|DELETE)/i.test(input.command);
 }
 
-/** The words of a refusal as one plain sentence for the page. */
-export const refusedText = (why: string): string => `Refused: ${why.replace(/^A (chat|run) MUST NOT /, "A chat never ").replace(/ MUST /, " must ")}`;
 
 /** Programs that only read a heredoc as data. Any other program, such as a shell, xargs, eval, or an interpreter, may run it. */
 const DATA_READERS = new Set(['cat', 'tee', 'grep', 'egrep', 'fgrep', 'rg', 'jq', 'sed', 'awk', 'sort', 'uniq', 'wc', 'head', 'tail', 'cut', 'tr', 'diff', 'gh', 'git', 'echo', 'printf', 'cd', 'ls', 'true']);

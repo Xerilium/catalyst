@@ -23,9 +23,10 @@ const all = ROOTS.flatMap(files).flatMap((f) => literals(f).map((l) => ({ ...l, 
 const rel = (x: { file: string; line: number }) => `${x.file}:${x.line}`;
 
 // Text of the app the owner reads: a sentence that starts with a capital and has a colon followed by a lowercase word.
-const COLON = /^[A-Z][A-Za-z' ]*: [a-z][a-z]*(?=[ ,.;]|$)/;
+// A template may start with a word and a placeholder, such as `Finding ${i}: the`.
+const COLON = /^[A-Z][A-Za-z' ]*(?:\$\{[^}]*\}[A-Za-z' ]*)*: [a-z][a-z]*(?=[ ,.;]|$)/;
 // Code, commands, and values that follow a colon with no sentence: the allowlist.
-const ALLOW = [/^Usage: /, /^(Voice|Review|Snooze|Run now|Approve|Take out of draft|Assign to me|Hand off|Assign back to me|Ask for a new review|Request changes|Pin|Autopilot|Sweep|Needs live test|Refresh|Assist|Release (blocker|priority|stretch)): /, /^Say what to do: /, /^Your answer: /];
+const ALLOW = [/^Usage: /, /^Say what to do: /];
 
 describe('the copy of the host', () => {
   // @req NFR:reactor/chat/copy.colon

@@ -38,7 +38,7 @@ export function createStaleWip(d: StaleWipDeps): { sweep(): Promise<string[]> } 
         // A label added while a run of Reactor held the PR is the run's marker, never the owner's: when the run is over, it goes. An owner label stays. @req FR:reactor/sweep-driver/wip.leak
         if (r.group !== 'waiting-wip' && !x?.author && x?.wip && x.wipAt && !d.running(key) && d.runs && d.runs(key).some((u) => Date.parse(x.wipAt!) >= Date.parse(u.startedAt) - 1000 && Date.parse(x.wipAt!) <= (u.endedAt ? Date.parse(u.endedAt) : Infinity) + LEAK_GRACE_MS)) {
           const label = d.wipLabel();
-          const what = `Removed the ${label} label: a run of Reactor added it and left it on`;
+          const what = `Removed the ${label} label: A run of Reactor added it and left it on`;
           try { await d.drop(key, label); out.push(key); d.record({ key, kind: 'action', action: 'wip', what, outcome: 'done' }); }
           catch (e) { d.record({ key, kind: 'action', action: 'wip', what, outcome: 'failed', cause: e instanceof Error ? e.message : String(e) }); }
           continue;
@@ -49,7 +49,7 @@ export function createStaleWip(d: StaleWipDeps): { sweep(): Promise<string[]> } 
         tried.set(key.toLowerCase(), d.now());
         const label = d.wipLabel();
         const hrs = (iso: string | undefined) => { const h = Math.floor((d.now() - Date.parse(iso ?? '')) / 3_600_000); return `${h} hour${h === 1 ? '' : 's'} ago`; };
-        const what = `Removed the ${label} label: it was added ${hrs(x.wipAt)}, and the last commit was ${hrs(x.headAt)}`;
+        const what = `Removed the ${label} label: It was added ${hrs(x.wipAt)}, and the last commit was ${hrs(x.headAt)}`;
         try { await d.drop(key, label); out.push(key); d.record({ key, kind: 'action', action: 'wip', what, outcome: 'done' }); }
         catch (e) { d.record({ key, kind: 'action', action: 'wip', what, outcome: 'failed', cause: e instanceof Error ? e.message : String(e) }); }
       }

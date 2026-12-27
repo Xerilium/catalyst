@@ -290,7 +290,8 @@ describe('permissions and the hard rules', () => {
     await ask(r, 'Bash', { command: 'gh pr merge 7 --squash' });
     const m = lastView(r, v.chatId).messages.find((x) => x.blocked)!;
     expect(m.blocked).toMatchObject({ kind: 'blocked', reason: expect.stringMatching(/merge/), hint: expect.any(String) });
-    expect(m.text).toMatch(/^Refused:/);
+    expect(m.text).toBe(`Blocked: ${m.blocked!.reason} ${m.blocked!.hint}`);
+    expect(m.text).not.toMatch(/Refused/);
     await r.chat.interrupt(v.chatId);
   });
   // @req NFR:reactor/chat/no-prompt
@@ -350,7 +351,7 @@ describe('permissions and the hard rules', () => {
       expect(x, c).toMatchObject({ behavior: 'deny' });
       expect(await r.calls[0]!.o.preToolUse('Bash', { command: c }), c).toBeDefined();
     }
-    expect(lastView(r, v.chatId).messages.some((m) => /refused/i.test(m.text))).toBe(true);
+    expect(lastView(r, v.chatId).messages.some((m) => /^Blocked: /.test(m.text))).toBe(true);
     await r.chat.interrupt(v.chatId);
   });
   // @req FR:reactor/chat/guard.push

@@ -16,7 +16,7 @@ import { fileIssue, anonymize } from './issue';
 import { TORI_TITLE } from './persona';
 import { blockedOf, contextBlock, contextRefusal, summaryOf, type Attached, type ContextRef } from './context';
 import { TORI_PERSONA } from './persona';
-import { changesPr, decide, denial, refusedText, startedSessions } from './guard';
+import { changesPr, decide, denial, startedSessions } from './guard';
 import { absorb, fromTranscript, targetOf } from './history';
 import type { ToriResult, AskQuestion, ChatSender, ChatPresence, ChatDeps, ChatError, ChatEvent, ChatMessage, ChatView, SdkMessage, SdkOptions, SdkQuery, SdkUserInput } from './types';
 
@@ -239,7 +239,7 @@ export function createChat(d: ChatDeps): ChatApi {
     const again = !!t && (t.denied.get(key) ?? 0) >= 1;
     if (t) t.denied.set(key, (t.denied.get(key) ?? 0) + 1);
     // @req FR:reactor/chat/guard.refused
-    if (!issue) note(c, refusedText(why), blockedOf(why));
+    if (!issue) { const b = blockedOf(why); note(c, `Blocked: ${b.reason} ${b.hint}`, b); }
     if (again && t) { note(c, `Stopped: ${message.replace(/^Not allowed: /, '')}`); void stop(c); }
     emit(c);
     return { message, interrupt: again };

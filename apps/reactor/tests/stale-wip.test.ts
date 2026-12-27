@@ -25,7 +25,7 @@ describe('stale WIP label', () => {
     const r = rig([row(1), row(2, { wipAt: ago(2) }), row(3, { headAt: ago(3) }), row(4), row(5, { agent: 'https://claude.ai/code/x' }), row(6, { wip: false }), row(7, { headAt: undefined })], { running: ['o/r#4'] });
     expect(await r.s.sweep()).toEqual(['o/r#1']);
     expect(r.drops).toEqual(['o/r#1 Status: WIP']);
-    expect(r.notes).toMatchObject([{ key: 'o/r#1', kind: 'action', action: 'wip', outcome: 'done', what: 'Removed the Status: WIP label: it was added 30 hours ago, and the last commit was 30 hours ago' }]);
+    expect(r.notes).toMatchObject([{ key: 'o/r#1', kind: 'action', action: 'wip', outcome: 'done', what: 'Removed the Status: WIP label: It was added 30 hours ago, and the last commit was 30 hours ago' }]);
   });
   // @req FR:reactor/sweep-driver/stale.wip.once
   it('tries a PR once an hour at most, and says why when it cannot remove the label', async () => {
@@ -52,7 +52,7 @@ describe('a WIP label that a run of Reactor added', () => {
   it('is removed once its run ended, however young the label, and the removal goes to History', async () => {
     const r = leak([row(1, { wipAt: T(20) })], { 'o/r#1': [{ startedAt: T(30), endedAt: T(10) }] });
     expect(await r.s.sweep()).toEqual(['o/r#1']);
-    expect(r.notes).toMatchObject([{ key: 'o/r#1', outcome: 'done', what: 'Removed the Status: WIP label: a run of Reactor added it and left it on' }]);
+    expect(r.notes).toMatchObject([{ key: 'o/r#1', outcome: 'done', what: 'Removed the Status: WIP label: A run of Reactor added it and left it on' }]);
   });
   it('is left alone while the run is live, and an owner label added outside every run stays', async () => {
     const live = leak([row(1, { wipAt: T(20) })], { 'o/r#1': [{ startedAt: T(30) }] }, ['o/r#1']);

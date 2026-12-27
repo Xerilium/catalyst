@@ -3329,7 +3329,7 @@ describe('an identical failure repeats', () => {
     // Only digits differ: the same failure.
     await fail(r, `${REG} (v1.2.4)`);
     expect(r.fx.started).toHaveLength(2);
-    const note = r.driver.view().notes?.find((n) => n.text.includes('Parked FH 2: the same failure 2 times'));
+    const note = r.driver.view().notes?.find((n) => n.text.includes('Parked FH 2: The same failure 2 times'));
     expect(note).toMatchObject({ outcome: 'failed' });
     for (let i = 0; i < 5; i++) { r.clock.fire(61_000); await r.driver.tick(); await flush(); }
     expect(r.fx.started).toHaveLength(2);

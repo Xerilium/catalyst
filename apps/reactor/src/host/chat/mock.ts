@@ -2,7 +2,7 @@ import type { AgentSdk, SdkMessage } from './types';
 
 const sleep = (ms: number) => new Promise<void>((ok) => setTimeout(ok, ms));
 const CODE = "export function sum(xs: number[]): number {\n  return xs.reduce((a, b) => a + b, 0);\n}\n\nconst total = sum([1, 2, 3]);\nconsole.log(total);";
-const LONG = Array.from({ length: 16 }, (_, i) => `Finding ${i + 1}: the check on line ${40 + i} reads the value before the cache fills, so a cold start returns the old answer.`).join('\n\n');
+const LONG = Array.from({ length: 16 }, (_, i) => `Finding ${i + 1}: The check on line ${40 + i} reads the value before the cache fills, so a cold start returns the old answer.`).join('\n\n');
 
 /**
  * A scripted SDK for `REACTOR_MOCK_RUNNER=1`: it starts no agent. A plain message gets one short reply.
@@ -51,7 +51,7 @@ export function mockSdk(): AgentSdk {
         }
         if (/\bgrow\b/.test(text)) {
           let all = '';
-          for (let i = 1; i <= 12; i += 1) { const piece = `Paragraph ${i}: the cache fills after the first read.\n\n`; all += piece; yield { type: 'stream_event', session_id: 'mock-session-0001', event: { type: 'content_block_delta', delta: { type: 'text_delta', text: piece } } }; await sleep(700); }
+          for (let i = 1; i <= 12; i += 1) { const piece = `Paragraph ${i}: The cache fills after the first read.\n\n`; all += piece; yield { type: 'stream_event', session_id: 'mock-session-0001', event: { type: 'content_block_delta', delta: { type: 'text_delta', text: piece } } }; await sleep(700); }
           yield { type: 'assistant', uuid: `mock-g-${Date.now()}`, session_id: 'mock-session-0001', message: { content: [{ type: 'text', text: all }] } };
           yield { type: 'result', subtype: 'success', is_error: false, result: all, session_id: 'mock-session-0001' };
           return;
@@ -76,7 +76,7 @@ function mockLongHistory(): SdkMessage[] {
   for (let i = 0; i < 640; i += 1) {
     const ts = new Date(t0 + i * 1_350_000).toISOString();
     const owner = i % 2 === 0;
-    out.push({ type: owner ? 'user' : 'assistant', uuid: `L${i}`, session_id: MOCK_LONG_SESSION, timestamp: ts, message: { content: owner ? `Question ${i / 2 + 1}: what about case ${i}?` : [{ type: 'text', text: `Answer ${(i + 1) / 2}: case ${i - 1} is handled by the cache. See \`src/cache.ts\`.` }] } } as SdkMessage);
+    out.push({ type: owner ? 'user' : 'assistant', uuid: `L${i}`, session_id: MOCK_LONG_SESSION, timestamp: ts, message: { content: owner ? `Question ${i / 2 + 1}: What about case ${i}?` : [{ type: 'text', text: `Answer ${(i + 1) / 2}: Case ${i - 1} is handled by the cache. See \`src/cache.ts\`.` }] } } as SdkMessage);
   }
   return out;
 }

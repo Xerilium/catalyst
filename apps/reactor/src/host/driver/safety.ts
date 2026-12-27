@@ -128,7 +128,7 @@ function taskBody(w: Work): string {
   return w.task ? w.task : w.steps ? stepsTask() : w.fixCatalyst ? REPLACE_CATALYST_TASK : w.resolve ? resolveTask(w.resolve, !!w.resolvePush, w.answer) : w.command?.trim()
     ? w.command
     : w.kind === 'assist' || w.kind === 'comment'
-      ? `Move PR ${w.key} forward: read it, find the next step, and do it.`
+      ? `Move PR ${w.key} forward: Read it, find the next step, and do it.`
       : `Work on PR ${w.key}.`;
 }
 

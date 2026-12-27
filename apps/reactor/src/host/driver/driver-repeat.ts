@@ -60,7 +60,7 @@ export function createRepeat({ d, clock, repeats, save, log, record, emit, runNo
       return;
     }
     log('driver.repeat-park', { key: w.key, request: w.id, kind: w.kind, times: n, error: clip(error) });
-    record({ key: w.key, kind: 'check', action: 'park', what: `Parked ${label}: the same failure ${n} times`, outcome: 'failed', cause: clip(error) ?? error, items: ['Reactor tries again when the PR changes, or in 4 hours.'] });
+    record({ key: w.key, kind: 'check', action: 'park', what: `Parked ${label}: The same failure ${n} times`, outcome: 'failed', cause: clip(error) ?? error, items: ['Reactor tries again when the PR changes, or in 4 hours.'] });
     if (!w.id.startsWith('status:')) failureNotice(w, runId, error, clip(error), undefined);
     emit();
   }
