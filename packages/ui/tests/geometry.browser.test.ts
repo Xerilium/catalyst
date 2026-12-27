@@ -193,7 +193,7 @@ run('the avatar circle', () => {
       const avatars = page.locator('.rx-av[data-agent]');
       expect(await avatars.count(), 'an avatar in the chat').toBeGreaterThan(0);
       const shot = (await avatars.first().screenshot()).toString('base64');
-      const px = await page.evaluate(async (b64) => {
+      const px = await page.evaluate(async ([b64, bw]) => {
         const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
         const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
         const x = c.getContext('2d')!; x.drawImage(img, 0, 0);
@@ -239,4 +239,45 @@ run("the sender name row of the chat", () => {
       expect(new Set(names.map((n) => n.left)), JSON.stringify(names)).toEqual(new Set([32]));
     } finally { await page.close(); }
   }, 60000);
+});
+
+// @req FR:reactor/sweep-driver/settings.card.platform.icon
+run("the Claude icon of the Sweep card", () => {
+  let browser: Browser;
+  beforeAll(async () => { browser = await chromium.launch({ executablePath: CHROME! }); });
+  afterAll(async () => { await browser?.close(); });
+  for (const scheme of ["light", "dark"] as const) {
+    it(`paints the orange spark on no disc, 40 px, in the ${scheme} theme: orange at the center, the card at the corner`, async () => {
+      const page = await browser.newPage({ viewport: { width: 1200, height: 800 }, colorScheme: scheme });
+      try {
+        await page.route(/\/api\/driver\/preflight/, async (route) => { const res = await route.fetch(); const j = (await res.json()) as { checks?: { id: string; ok: boolean }[] }; return route.fulfill({ response: res, json: { ...j, checks: (j.checks ?? []).map((c) => ({ ...c, ok: true })) } }); });
+        await page.route(/\/api\/driver(\?|$)/, async (route) => {
+          if (route.request().method() !== "GET") return route.continue();
+          const res = await route.fetch();
+          const j = (await res.json()) as Record<string, unknown>;
+          return route.fulfill({ response: res, json: { ...j, agent: { email: "me@example.org", via: "Claude CLI" }, verify: { ok: true, at: new Date().toISOString(), durationMs: 10 }, block: undefined } });
+        });
+        await page.goto(URL_!); await page.waitForTimeout(2500);
+        await page.getByRole("button", { name: "Settings" }).first().click(); await page.waitForTimeout(1200);
+        await page.keyboard.press("Escape");
+        const icon = page.locator(".rx-aiav").first();
+        await icon.scrollIntoViewIfNeeded(); await page.waitForTimeout(500);
+        expect(await icon.getAttribute("data-linked")).not.toBeNull();
+        const box = (await icon.boundingBox())!;
+        expect(Math.round(box.width)).toBe(40);
+        const png = await page.screenshot({ clip: { x: box.x - 6, y: box.y, width: box.width + 12, height: box.height } });
+        const px = await page.evaluate(async ([b64, bw]) => {
+          const img = new Image(); img.src = "data:image/png;base64," + b64; await img.decode();
+          const c = document.createElement("canvas"); c.width = img.width; c.height = img.height;
+          const g = c.getContext("2d")!; g.drawImage(img, 0, 0);
+          const at = (x: number, y: number) => Array.from(g.getImageData(Math.round(x), Math.round(y), 1, 1).data.slice(0, 3));
+          const k = img.width / (Number(bw) + 12);
+          return { center: at(img.width / 2, img.height / 2), corner: at(6 * k + 1 * k, 1 * k), outside: at(1, img.height / 2) };
+        }, [png.toString("base64"), box.width] as const);
+        expect(px.center[0], JSON.stringify(px)).toBeGreaterThan(190);
+        expect(px.center[0]! - px.center[2]!, "orange: red well above blue").toBeGreaterThan(60);
+        expect(px.corner, "the corner shows the card, not a disc").toEqual(px.outside);
+      } finally { await page.close(); }
+    }, 60000);
+  }
 });

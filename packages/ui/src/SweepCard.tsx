@@ -157,7 +157,7 @@ function Platform({ host, driver, values, save, testing, onTest, onLimits, auto 
   return (
     <div className="rx-basic">
       <div className="rx-acrow rx-airow" data-health={health}>
-        <span className="rx-av rx-aiav" aria-hidden data-tool={aiToolOf(via)} data-linked={linked || undefined}><AiToolIcon tool={aiToolOf(via)} /></span>
+        <span className="rx-av rx-aiav" aria-hidden data-tool={aiToolOf(via)} data-linked={linked || undefined}><AiToolIcon tool={aiToolOf(via)} linked={linked} /></span>
         <div className="rx-aid">
           <div className="rx-wn">{S.sAiName}</div>
           {simple
