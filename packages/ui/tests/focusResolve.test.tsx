@@ -81,15 +81,3 @@ describe('a step with an agent run', () => {
   });
 });
 
-// @req FR:reactor/board-page/notify.burst
-describe('the notices of an action taken inside Focus', () => {
-  it('raises no notice and no toast for a success: the step, the Undo line, and the count already say it', async () => {
-    const { user } = await start([step(1), step(2), step(3)]);
-    await user.keyboard('{Enter}');
-    await user.click(await screen.findByTestId('focus-send-now'));
-    await waitFor(() => expect(screen.queryByTestId('focus-held-undo')).toBeNull());
-    await new Promise((r) => setTimeout(r, 300));
-    expect(document.querySelector('.rx-ntoast')).toBeNull();
-    expect(screen.getByRole('button', { name: /^Notifications/ }).getAttribute('aria-label')).not.toMatch(/unread/);
-  });
-});

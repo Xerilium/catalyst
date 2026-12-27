@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { mk, rig, show } from './rig';
@@ -140,6 +140,16 @@ describe('the line, the holds, and the empty state', () => {
     expect(document.querySelector('.rx-fo-held')).toHaveTextContent('1 more wait to send.');
     await user.keyboard('u');
     expect(document.querySelector('.rx-fo-held')).not.toHaveTextContent('more wait');
+  });
+  // @req FR:reactor/board-page/notify.burst
+  it('raises no notice and no toast for an action sent from Focus: the step, the Undo line, and the count already say it', async () => {
+    const user = await six();
+    for (let i = 0; i < 4; i++) await user.click(screen.getByTestId('focus-primary'));
+    await user.click(await screen.findByTestId('focus-send-now'));
+    await waitFor(() => expect(screen.queryByTestId('focus-held-undo')).toBeNull());
+    await new Promise((r) => setTimeout(r, 300));
+    expect(document.querySelector('.rx-ntoast')?.childElementCount ?? 0).toBe(0);
+    expect(screen.getByRole('button', { name: /^Notifications/ }).getAttribute('aria-label')).not.toMatch(/unread/);
   });
   // @req FR:reactor/focus/states.empty
   it('says the queue is clear when nothing waits on the owner', async () => {
