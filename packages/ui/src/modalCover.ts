@@ -6,29 +6,28 @@
 import { useEffect, useRef } from 'react';
 import type { PaneHost } from './pane';
 
-/**
- * A floating surface that covers the pane for as long as it is open, wherever it lands: dialogs, Fluent menus and popovers, listboxes, flyouts, balloons, pickers, and toasts. There is no geometry test for these.
- * @req FR:reactor/app/pane.cover
- */
-export const MODAL_SELECTOR = ['.fui-DialogSurface', '[aria-modal="true"]', '[data-rx-modal]', '.fui-MenuPopover', '.fui-PopoverSurface', '[role="menu"]', '[role="listbox"]', '.rx-flyp', '.rx-fly', '.rx-rfpop', '.rx-npop', '.rx-balloon', '.rx-agcard', '.rx-infop', '.fui-InfoLabel__info', '.rx-slash', '.rx-picker', '.rx-iv-scrim', '.rx-gate', '.rx-float', '.rx-toast', '.rx-toast2', '.rx-quitdim'].join(',');
-/** Hover tooltips and bare dialog or status surfaces cover the pane only while they overlap the slot. */
-const LAYER_SELECTOR = ['[role="tooltip"]', '.fui-Tooltip__content', '[role="dialog"]', '[role="alertdialog"]', '[role="status"]', '[role="alert"]'].join(',');
+/** A surface that is always modal: its scrim covers the window. */
+export const MODAL_SELECTOR = '.fui-DialogSurface,[aria-modal="true"],[data-rx-modal]';
+/** A surface that covers the pane only when it overlaps the slot. Any new floating kind goes here, never in the component. */
+const LAYER_SELECTOR = ['[role="dialog"]', '[role="alertdialog"]', '[role="menu"]', '[role="listbox"]', '[role="tooltip"]', '[role="status"]', '[role="alert"]', '.fui-MenuPopover', '.fui-PopoverSurface', '.fui-Tooltip__content', '.fui-DialogSurface', '.rx-toast', '.rx-toast2', '.rx-quitdim', '.rx-picker', '.rx-fly', '.rx-flyp', '.rx-rfpop', '.rx-balloon', '.rx-npop', '.rx-agcard', '.rx-infop', '.fui-InfoLabel__info', '.rx-slash', '.rx-iv-scrim', '.rx-gate', '.rx-float'].join(',');
 
-/** A control of the top bar, the pane toolbar, or the rail that holds a menu or popover open. */
-export const OPEN_TRIGGER_SELECTOR = '.rx-head [aria-haspopup][aria-expanded="true"], .rx-tb [aria-haspopup][aria-expanded="true"], .rx-rail [aria-haspopup][aria-expanded="true"]';
+/**
+ * A control of the top bar or the rail that holds a menu or popover open. Whatever it opens covers the pane, wherever it lands, so a menu never depends on the geometry guess below.
+ * Fluent sets aria-expanded on the trigger of every open menu and popover.
+ */
+export const OPEN_TRIGGER_SELECTOR = '.rx-head [aria-expanded="true"], .rx-rail [aria-expanded="true"], .rx-head [data-state="open"]';
 
 const overlaps = (a: DOMRect, b: DOMRect) => a.width > 0 && a.height > 0 && b.width > 0 && b.height > 0 && a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 
 /** Why a surface covers the slot of the pane: the selector that matched, or null when none does. The shell logs it. */
 export function coverReason(doc: Document = document): string | null {
-  const hit = doc.querySelector(MODAL_SELECTOR);
-  if (hit) return `open:${hit.getAttribute('role') ?? hit.className}`;
+  if (doc.querySelector(MODAL_SELECTOR)) return MODAL_SELECTOR;
   if (doc.querySelector(OPEN_TRIGGER_SELECTOR)) return OPEN_TRIGGER_SELECTOR;
   const slot = doc.querySelector('.rx-slot');
   if (!slot) return null;
   const box = slot.getBoundingClientRect();
-  const near = [...doc.querySelectorAll(LAYER_SELECTOR)].find((el) => !slot.contains(el) && overlaps(el.getBoundingClientRect(), box));
-  return near ? `layer:${near.getAttribute('role') ?? near.className}` : null;
+  const hit = [...doc.querySelectorAll(LAYER_SELECTOR)].find((el) => !slot.contains(el) && overlaps(el.getBoundingClientRect(), box));
+  return hit ? `layer:${hit.getAttribute('role') ?? hit.className}` : null;
 }
 
 /** True while a surface covers the slot of the pane. */

@@ -56,6 +56,10 @@ describe('pane policy', () => {
   // @req FR:reactor/app/host.bridge.pane
   it('accepts exactly the pane commands', () => {
     for (const t of ['back', 'forward', 'reload', 'stop', 'close', 'clear', 'focus']) expect(parsePaneCommand({ type: t })).toEqual({ type: t });
+    // A command the page sends but the shell refuses is silently lost: the menu-behind-the-browser bug.
+    expect(parsePaneCommand({ type: 'cover', on: true, reason: 'open:menu' })).toEqual({ type: 'cover', on: true, reason: 'open:menu' });
+    expect(parsePaneCommand({ type: 'cover', on: false })).toEqual({ type: 'cover', on: false });
+    expect(parsePaneCommand({ type: 'cover', on: 'yes' })).toBeNull();
     expect(parsePaneCommand({ type: 'zoom', value: 'in' })).toEqual({ type: 'zoom', value: 'in' });
     expect(parsePaneCommand({ type: 'zoom', value: 'huge' })).toBeNull();
     expect(parsePaneCommand({ type: 'find', text: 'x', forward: false })).toEqual({ type: 'find', text: 'x', forward: false });

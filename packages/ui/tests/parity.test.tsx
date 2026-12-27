@@ -982,12 +982,12 @@ describe('marks move the row', () => {
 
 describe('action menu order', () => {
   // @req FR:reactor/board-page/act.select.bar
-  it('lists Sweep, Review, Loop, Loop then Autopilot, Live test, Assist, Importance, Assign…, then Snooze below the command bar, with the flags inside the Importance submenu', async () => {
+  it('lists Sweep, Live test, Assist, Importance, Assign…, then Snooze below the command bar, with the flags inside the Importance submenu', async () => {
     const user = userEvent.setup();
     await show(rig({ rows: [mk(1, 'approval')], }));
     await user.click(trigger(1));
     const list = [...screen.getByRole('menu').children].filter((e) => e.getAttribute('role') === 'menuitem').map((m) => m.textContent);
-    expect(list).toEqual(['Sweep', 'Review', 'LoopUses more tokens', 'Loop then AutopilotRuns a loop. Adds Autopilot only if it ends clean.', 'Live test', 'Assist', 'Importance', 'Assign…', 'Snooze']);
+    expect(list).toEqual(['Sweep', 'Live test', 'Assist', 'Importance', 'Assign…', 'Snooze']);
     expect(screen.queryByRole('menuitem', { name: 'Blocker' })).toBeNull();
   });
 });

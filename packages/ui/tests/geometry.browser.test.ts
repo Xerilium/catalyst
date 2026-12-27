@@ -28,8 +28,7 @@ const SURFACES: Surface[] = [
   { name: 'row action menu', kind: 'anchored', open: async (p) => { const l = p.locator('.rx-row .rx-act').first(); await l.click(); return l; } },
   { name: 'refresh menu', kind: 'anchored', open: async (p) => { const l = p.locator('.rx-split2 .rx-cbm').first(); await l.click(); return l; } },
   { name: 'rail tile tooltip', kind: 'anchored', wide: true, arrow: true, open: async (p) => { const l = p.locator('.rx-rail [data-tile]').first(); await l.hover(); return l; } },
-  { name: 'collection repo flyout', kind: 'anchored', wide: true, from: (p) => p.locator('.rx-rail'), open: async (p) => { // Needs me and Pinned lead the rail and have no repo flyout; the first collection is the first wrap that is neither.
- const w = p.locator('.rx-cw').filter({ hasNot: p.locator('[aria-label^="Needs me"], [aria-label^="Pinned"]') }).first(); await w.hover(); const l = w.locator('.rx-fb'); await l.click(); return l; } },
+  { name: 'collection repo flyout', kind: 'anchored', wide: true, from: (p) => p.locator('.rx-rail'), open: async (p) => { const w = p.locator('.rx-cw').first(); await w.hover(); const l = w.locator('.rx-fb'); await l.click(); return l; } },
   { name: 'sweep flyout', kind: 'anchored', wide: true, from: (p) => p.locator('.rx-rail'), open: async (p) => { const l = p.locator('.rx-rail [data-tile]').filter({ hasText: 'Sweep' }).first(); await l.click(); return l; } },
   { name: 'agent hover card', kind: 'anchored', arrow: true, open: async (p) => { await p.locator('[data-testid=focus-start]').first().click(); const go = p.getByRole('button', { name: /^Start focus/ }); if (await go.count()) await go.click(); await p.waitForTimeout(800); const l = p.locator('.rx-agentchip').first(); await l.hover(); return l; } },
   { name: 'settings info tip', kind: 'anchored', wide: true, arrow: true, open: async (p) => { await p.getByRole('button', { name: 'Settings' }).first().click(); await p.waitForTimeout(1000); const l = p.locator('.rx-infob:visible').first(); await l.hover(); return l; } },
@@ -181,62 +180,6 @@ run('the avatar circle', () => {
         expect(Math.abs(m.gy), `${k}: the asterisk or atom is on the circle center down (${m.gy})`).toBeLessThanOrEqual(0.5);
         if (m.badge && Number(k) >= 28 || k === 'intro') { expect(m.badge, `${k}: presence dot`).not.toBeNull(); expect(m.badge!.inside, `${k}: dot inside the circle box`).toBe(true); expect(Math.abs(m.badge!.w - (m.d * 0.25 + 4)), `${k}: dot is 25% plus its ring`).toBeLessThanOrEqual(1); }
       }
-    } finally { await page.close(); }
-  }, 60000);
-  // The pixels of the circle, not its computed style: the gradient must reach the screen, in the light and the dark theme of the page.
-  it.each(['light', 'dark'] as const)('paints a chromatic gradient on the screen, not a flat grey, in the %s theme', async (scheme) => {
-    const page = await browser.newPage({ viewport: { width: 1200, height: 800 }, colorScheme: scheme });
-    try {
-      await page.goto(URL_!); await page.waitForTimeout(2500);
-      if (await page.locator('[data-testid=focus-leave]').count()) { await page.keyboard.press('Escape'); await page.waitForTimeout(500); }
-      await page.locator('[data-chat-toggle]').first().click(); await page.waitForTimeout(1500);
-      const avatars = page.locator('.rx-av[data-agent]');
-      expect(await avatars.count(), 'an avatar in the chat').toBeGreaterThan(0);
-      const shot = (await avatars.first().screenshot()).toString('base64');
-      const px = await page.evaluate(async (b64) => {
-        const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
-        const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
-        const x = c.getContext('2d')!; x.drawImage(img, 0, 0);
-        return [[0.14, 0.4], [0.14, 0.6], [0.5, 0.92], [0.86, 0.4], [0.7, 0.14], [0.3, 0.14]].map(([fx, fy]) => Array.from(x.getImageData(Math.round(img.width * fx!), Math.round(img.height * fy!), 1, 1).data).slice(0, 3));
-      }, shot);
-      // A stroke of the white glyph can land on a sample; the rest is the circle.
-      const fill = px.filter(([r, g, b]) => !(r! > 240 && g! > 240 && b! > 240));
-      expect(fill.length, 'samples of the circle').toBeGreaterThanOrEqual(3);
-      for (const [r, g, b] of fill) expect(Math.max(r!, g!, b!) - Math.min(r!, g!, b!), `chromatic, not grey: ${r},${g},${b}`).toBeGreaterThan(25);
-      expect(new Set(fill.map((p) => p.join())).size, 'the circle is a gradient, not one color').toBeGreaterThan(1);
-      for (const [r, g, b] of fill) expect((r! + g! + b!) / 3, `dark enough for a white glyph: ${r},${g},${b}`).toBeLessThan(150);
-    } finally { await page.close(); }
-  }, 60000);
-});
-
-// @req FR:reactor/chat/read.who
-run("the sender name row of the chat", () => {
-  let browser: Browser;
-  beforeAll(async () => { browser = await chromium.launch({ executablePath: CHROME! }); });
-  afterAll(async () => { await browser?.close(); });
-  it("starts at the same x for every sender and every kind of first row, a command run included", async () => {
-    const page = await browser.newPage({ viewport: { width: 1200, height: 800 } });
-    const now = Date.now();
-    try {
-      await page.route("**/api/chat", async (route) => {
-        if (route.request().method() !== "POST") return route.continue();
-        const res = await route.fetch();
-        let j: { messages?: unknown[] } | undefined;
-        try { j = (await res.json()) as typeof j; } catch { return route.fulfill({ response: res }); }
-        if (j?.messages) j.messages = [
-          { id: "o1", role: "owner", text: "hello", at: now - 60000 },
-          { id: "c1", role: "owner", from: "catalyst", text: "/catalyst:pr-sweep acme app 7", command: { name: "/catalyst:pr-sweep", args: "acme app 7" }, expansion: "Sweep the PR.", at: now - 50000 },
-          { id: "t1", role: "tool", text: "Bash ls", tool: { name: "Bash", target: "ls" }, result: "a", at: now - 40000 },
-          { id: "a1", role: "agent", text: "Done.", at: now - 30000 },
-        ];
-        return route.fulfill({ response: res, json: j });
-      });
-      await page.goto(URL_!); await page.waitForTimeout(2500);
-      if (await page.locator("[data-testid=focus-leave]").count()) { await page.keyboard.press("Escape"); await page.waitForTimeout(500); }
-      await page.locator("[data-chat-toggle]").first().click(); await page.waitForTimeout(2000);
-      const names = await page.evaluate(() => [...document.querySelectorAll(".rx-chatlog > article")].flatMap((a) => { const n = a.querySelector(".rx-agentname, .rx-cardname"); return n ? [{ name: n.textContent, left: Math.round(n.getBoundingClientRect().left - a.getBoundingClientRect().left), role: (a as HTMLElement).dataset.role }] : []; }));
-      expect(names.length, "sender names in the feed").toBeGreaterThan(1);
-      expect(new Set(names.map((n) => n.left)), JSON.stringify(names)).toEqual(new Set([32]));
     } finally { await page.close(); }
   }, 60000);
 });

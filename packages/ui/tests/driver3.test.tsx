@@ -554,13 +554,13 @@ describe('the quit toast', () => {
   it('drains: names the sessions it waits for, three at most, then +n', async () => {
     const on = (n: number) => Array.from({ length: n }, (_, i) => ({ key: `acme/app#${i + 1}`, kind: 'review' }));
     const two = await run({ draining: { left: 2, on: on(2) } });
-    expect(two.bar).toHaveTextContent('Quitting after app 1, app 2 finish');
+    expect(two.bar).toHaveTextContent('Quitting after app #1, app #2 finish');
     cleanup();
     const five = await run({ draining: { left: 5, on: on(5) } });
-    expect(five.bar).toHaveTextContent('Quitting after app 1, app 2, app 3 +2 finish');
+    expect(five.bar).toHaveTextContent('Quitting after app #1, app #2, app #3 +2 finish');
     cleanup();
     const one = await run({ draining: { left: 1, on: on(1) } });
-    expect(one.bar).toHaveTextContent('Quitting after app 1 finishes');
+    expect(one.bar).toHaveTextContent('Quitting after app #1 finishes');
   });
   /** @req FR:reactor/sweep-driver/quit.toast */
   it('drains: names a session with the alias of Reactor for its repo, as the chat and notices do', async () => {
@@ -569,7 +569,7 @@ describe('the quit toast', () => {
     render(<QueuePage host={r.h} now={() => NOW} />);
     await ready();
     const bar = await screen.findByTestId('quit-toast');
-    expect(bar).toHaveTextContent('Quitting after FH API 36 finishes');
+    expect(bar).toHaveTextContent('Quitting after FH API #36 finishes');
     expect(bar).not.toHaveTextContent('acme');
   });
   /** @req FR:reactor/sweep-driver/quit.local */
@@ -758,7 +758,7 @@ describe('Queued for AI subgroups', () => {
     await ready();
     await user.click(await ring());
     const q = within(await screen.findByRole('dialog')).getByRole('region', { name: 'Queue' });
-    expect([...q.querySelectorAll('li')].map((l) => l.textContent)).toEqual(['1 app 1', '2 app 2', '3 app 3']);
+    expect([...q.querySelectorAll('li')].map((l) => l.textContent)).toEqual(['1 app #1', '2 app #2', '3 app #3']);
   });
   /** @req FR:reactor/board-page/open.groups.pending.wip */
   it('shows the WIP note on a WIP row', async () => {
@@ -867,7 +867,7 @@ describe('the Queue line and one set of totals', () => {
     const live = mk(9, 'live-active', { server: 'http://localhost:4100', steps: ['a'] }, { repo: 'acme/web', title: 'Add search' });
     const d = drive(view({ servers: [{ pid: 77, command: 'node dev', port: 4100, owner: 'reactor', cpu: 0, memMB: 1, startedAt: new Date(NOW).toISOString(), key: 'acme/web#9', repo: 'acme/web', number: 9, kind: 'live', url: 'http://localhost:4100', stoppable: true }] } as never));
     const stopServer = vi.fn(async () => ({ ok: true }));
-    const r = rig([live], {}, {}, { ...d.host, stopServer } as never);
+    const r = rig([live], {}, {}, { ...d.host, stopServer, confirm: vi.fn(async () => true) } as never);
     render(<QueuePage host={r.h} now={() => NOW} />);
     await ready();
     await user.click(await ring());
@@ -875,7 +875,6 @@ describe('the Queue line and one set of totals', () => {
     expect(srv.textContent).toContain('Live test');
     expect(srv.textContent).toContain(':4100');
     await user.click(within(srv).getByRole('button', { name: /Stop the server/ }));
-    await user.click(await screen.findByTestId('confirm-go'));
     await waitFor(() => expect(stopServer).toHaveBeenCalledWith(77));
   });
   /** @req FR:reactor/sweep-driver/gauge.popover.tori */
@@ -946,8 +945,9 @@ describe('the counts of Queued for AI', () => {
     history.replaceState(null, '', '#/');
     const user = userEvent.setup();
     const rebuild = vi.fn(async () => view());
+    const confirm = vi.fn(async () => true);
     const d = drive();
-    const r = rig([mk(1, 'approval')], {}, {}, { ...d.host, rebuildQueue: rebuild } as never);
+    const r = rig([mk(1, 'approval')], {}, {}, { ...d.host, rebuildQueue: rebuild, confirm } as never);
     render(<QueuePage host={r.h} now={() => NOW} />);
     await ready();
     await user.click(await ring());
@@ -956,8 +956,7 @@ describe('the counts of Queued for AI', () => {
     const items = (await screen.findAllByRole('menuitem')).map((i) => i.textContent);
     expect(items[items.length - 1]).toBe('Refresh all PRs');
     await user.click(await screen.findByRole('menuitem', { name: 'Refresh all PRs' }));
-    expect(await screen.findByTestId('confirm')).toHaveTextContent('Clears the PRs set to Retrying later and reads every PR from GitHub once. Requests and runs stay.');
-    await user.click(screen.getByTestId('confirm-go'));
+    await waitFor(() => expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ detail: 'Clears the PRs set to Retrying later and reads every PR from GitHub once. Requests and runs stay.' })));
     await waitFor(() => expect(rebuild).toHaveBeenCalled());
   });
   /** @req FR:reactor/board-page/open.groups.pending.counts */

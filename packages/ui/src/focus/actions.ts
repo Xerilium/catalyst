@@ -62,7 +62,7 @@ export function cardActions(r: QueueRow, hasQuestion: boolean): { primary: CardA
   const pool: CardAction[] = [A('approve', 'Approve'), A('request-changes', 'Request changes'), A('autopilot', TURN_ON), A('ready', 'Take out of draft'), A('assign-me', 'Assign to me'), A('hand-off', 'Assign or hand off'), A('done', 'Done')]
     .filter((a) => a.id !== primary.id && applies(a.kind!) && (a.kind !== 'autopilot' || offersAutopilot(r)) && (a.kind !== 'ready' || draft) && (a.kind !== 'assign-me' || step === 'stalled'));
   // Loop and Loop then Autopilot sit in More for the PR of the owner, after the 3 alternatives, and never as the primary. @req FR:reactor/actions/loop.menu
-  const loops = [A('review', actionName('review')), A('loop', actionName('loop')), A('loop-autopilot', actionName('loop-autopilot'))].filter((l) => mine && l.id !== primary.id && applies(l.kind!) && (l.kind !== 'loop-autopilot' || offersAutopilot(r)));
+  const loops = [A('loop', actionName('loop')), A('loop-autopilot', actionName('loop-autopilot'))].filter((l) => mine && applies(l.kind!) && (l.kind !== 'loop-autopilot' || offersAutopilot(r)));
   return { primary, alternatives: [...pool.slice(0, 3), ...loops] };
 }
 

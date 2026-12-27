@@ -3,7 +3,6 @@
  * @req FR:reactor/sweep-driver/servers.context
  * @req FR:reactor/sweep-driver/servers.stop
  */
-import { askConfirm } from './confirmPopover';
 import { Fail } from './notify';
 import { useState } from 'react';
 import { Button, Link } from './genesis';
@@ -40,7 +39,7 @@ export function StopServer({ s, driver, onDone }: { s: Server; driver: Driver; o
   if (!s.stoppable || !host.stopServer) return null;
   const stop = async () => {
     const ask = { message: S.srvStopAsk, detail: t('srvStopDetail', { port: s.port ?? '–' }), confirm: S.srvStop, cancel: S.cancel };
-    const ok = await askConfirm(ask);
+    const ok = host.confirm ? await host.confirm(ask) : (globalThis.confirm?.(`${ask.message}\n${ask.detail}`) ?? true);
     if (!ok) return;
     const r = await host.stopServer!(s.pid).catch((e: unknown) => ({ ok: false, reason: e instanceof Error ? e.message : String(e) }));
     if (!r.ok) { setWhy(r.reason ?? ''); return; }

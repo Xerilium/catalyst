@@ -219,6 +219,7 @@ export function parsePaneCommand(c: unknown): PaneCommand | null {
       const x = o.x; const y = o.y;
       return typeof x === 'number' && typeof y === 'number' && [x, y].every((v) => Number.isFinite(v) && v >= 0 && v <= MAX) ? { type: 'menu', x: Math.round(x), y: Math.round(y) } : null;
     }
+    case 'cover': return typeof o.on === 'boolean' ? { type: 'cover', on: o.on, ...(typeof o.reason === 'string' ? { reason: o.reason.slice(0, 120) } : {}) } : null;
     case 'allow': return validHost(o.host) ? { type: 'allow', host: o.host.toLowerCase() } : null;
     case 'zoom': return o.value === 'in' || o.value === 'out' || o.value === 'reset' ? { type: 'zoom', value: o.value } : null;
     case 'find': return typeof o.text === 'string' ? { type: 'find', text: o.text.slice(0, 200), ...(typeof o.forward === 'boolean' ? { forward: o.forward } : {}) } : null;

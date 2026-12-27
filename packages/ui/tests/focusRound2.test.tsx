@@ -140,8 +140,8 @@ describe('the card layout', () => {
     expect(b).toHaveAttribute('aria-expanded', 'false');
     await user.click(b);
     const li = within(screen.getByRole('list', { name: 'Unblocked PRs' })).getByRole('listitem');
-    expect(li).toHaveTextContent('2');
-    expect(li).toHaveAttribute('title', expect.stringContaining('2'));
+    expect(li).toHaveTextContent('#2');
+    expect(li).toHaveAttribute('title', expect.stringContaining('#2'));
     expect(li.querySelector('a')).toBeNull();
   });
   // @req FR:reactor/focus/layout.question

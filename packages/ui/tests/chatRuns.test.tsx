@@ -55,7 +55,7 @@ describe('the look of a run', () => {
     expect(css).toMatch(/\.rx-chatmsg\[data-look='agent'\] \{ padding-inline-start: 32px/);
   });
   it('pads the commands row so its text lines up with the text in the message box', () => {
-    expect(css).toMatch(/\[data-role='steps'\] > :not\(\.rx-avslot\):not\(\.rx-agenthead\)[^{]*\{[^}]*margin-inline: 13px/);
+    expect(css).toMatch(/\[data-role='steps'\][^{]*\{[^}]*padding-inline: 45px 13px/);
   });
   it('keeps a small gap under the name, rounds boxes with the radius of cards and inputs, and leaves room above the composer', () => {
     expect(css).toMatch(/\.rx-agenthead \{ margin-block-end: 4px/);

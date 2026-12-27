@@ -6,7 +6,7 @@
 import { Button, ChatMultiple16Regular, Menu, MenuDivider, MenuItem, MenuItemRadio, MenuList, MenuPopover, MenuTrigger, Tooltip, ChevronDown16Regular } from './genesis';
 import { ReactorMark } from './mark';
 import { PresenceDot } from './presence';
-import { prName, repoName } from './board';
+import { repoName } from './board';
 import type { AgentInfo } from './agents';
 import { roleLabel } from './agentsUi';
 import type { ChatPresence } from './chat';
@@ -53,7 +53,7 @@ export function SessionSwitcher({ items, current, onPick, agents = [], onAgent, 
             <MenuItem key={x.key} className="rx-swit" disabled={x.key.toLowerCase() === current?.toLowerCase()} onClick={() => onPick(x.key)}
               icon={<PresenceDot state={x.presence} className="rx-avb rx-swb" />}
               secondaryContent={x.presence === 'working' ? S.chatSwitchWorking : S.chatSwitchIdle}>
-              <span className="rx-swref">{prName(x.repo, x.number)}</span> <span className="rx-swst">{x.status}</span>
+              <span className="rx-swref">{repoName(x.repo)} #{x.number}</span> <span className="rx-swst">{x.status}</span>
             </MenuItem>
           ))}
           {liveAgents.length > 0 && <MenuDivider />}

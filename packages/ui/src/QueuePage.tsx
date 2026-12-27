@@ -1,9 +1,7 @@
 /**
  * The board page: PRs in attention groups with filters, row details, and one action per row.
  */
-import { ConfirmHost, askConfirm } from './confirmPopover';
 import { parseEmoji } from './policy';
-import { LOOP_CONFIRM, LoopCostDialog, loopConfirmed, loopNoteOff } from './loopCost';
 import { setRepoIcons } from './repoIcon';
 import { dueChip } from './focus/ship';
 import { createPortal } from 'react-dom';
@@ -14,7 +12,7 @@ import { timeLeft } from './focus/timeLeft';
 import { ArrowClockwise16Regular, ArrowCounterclockwise16Regular, Filter16Regular, Button, ErrorBoundary, ErrorCircle24Regular, Link, ProgressBar, TaskListSquareLtr24Regular, ThemeRegion, useTheme } from './genesis';
 import type { LoadStatus, QueueHost } from './host';
 import type { ActivityEvent, ToriContext } from './chat';
-import { LATEST, DECISION_SUBS, decisionKind, subgroups, PULLS, applyMarks, groupRows, isOpen, layers, ownOpen, rowsShown, milestoneChips, needsMeCount, repoName, prName, rowKey, setRepoNames, visible, counted, listRows, type Sel } from './board';
+import { LATEST, DECISION_SUBS, decisionKind, subgroups, PULLS, applyMarks, groupRows, isOpen, layers, ownOpen, rowsShown, milestoneChips, needsMeCount, repoName, rowKey, setRepoNames, visible, counted, listRows, type Sel } from './board';
 import { Banners } from './banner';
 import { pinTheme, subscribeTheme, themeSnapshot } from './theme';
 import { NoMatch } from './filters';
@@ -50,7 +48,7 @@ import { S, ageText, actionName, flatTitle, groupTitle, limitText, shownText, sn
 // @req FR:reactor/board-page/look.values.known
 import './page.css';
 import { GroupsGuideProvider, guideCounts, useGuideCounts } from './guide';
-import { progressAction, prFailKey, prNoticeKey, prSentence, progressText, type Progress } from './actionNotice';
+import { prFailKey, prNoticeKey, prSentence, progressText, type Progress } from './actionNotice';
 import { NotifyProvider, NotifyTray, useNotify, useNotifyApi } from './notify';
 import { useHostNotices, type PageStep } from './prompt';
 import { requestHighlight } from './highlight';
@@ -136,7 +134,7 @@ function ErrorNote({ message, onRetry, onSettings }: { message: string; onRetry:
 /** What the quit waits for: the sessions by name, three at most and then +n, or the count when the host names none. */
 export function drainText(left: number, on?: { key: string }[]): string {
   if (!on?.length) return left === 1 ? S.drainOne : t('drainMany', { left });
-  const name = (k: string) => { const [repo = '', n] = k.split('#'); return n ? prName(repo, n) : repoName(repo); };
+  const name = (k: string) => { const [repo = '', n] = k.split('#'); return `${repoName(repo)}${n ? ` #${n}` : ''}`; };
   const shown = on.slice(0, 3).map((x) => name(x.key)).join(', ');
   const more = Math.max(left, on.length) - Math.min(on.length, 3);
   return t(on.length === 1 && left === 1 ? 'drainNamedOne' : 'drainNamed', { names: more > 0 ? `${shown} +${more}` : shown });
@@ -465,7 +463,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   // The collection icons of the policy, for the rail tiles: @req FR:reactor/board-page/settings.structure.icon
   useEffect(() => {
     if (!host.policy) return;
-    const read = () => host.policy!().then((v) => { loopOff.current = loopNoteOff(v.values); setRepoIcons(parseEmoji(v.values['queue.emoji'])); setRepoTick((n) => n + 1); return v; }).then((v) => setIcons(Object.fromEntries((v.values['queue.collection-icons'] ?? '').split(';').flatMap((p) => { const [k = '', e = ''] = p.split('='); return k.trim() && e.trim() ? [[k.trim(), e.trim()] as [string, string]] : []; })))).catch(() => undefined);
+    const read = () => host.policy!().then((v) => { setRepoIcons(parseEmoji(v.values['queue.emoji'])); setRepoTick((n) => n + 1); return v; }).then((v) => setIcons(Object.fromEntries((v.values['queue.collection-icons'] ?? '').split(';').flatMap((p) => { const [k = '', e = ''] = p.split('='); return k.trim() && e.trim() ? [[k.trim(), e.trim()] as [string, string]] : []; })))).catch(() => undefined);
     void read();
     return host.subscribe(() => void read());
   }, [host]);
@@ -704,7 +702,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     setSaved((s) => { const { [key]: _gone, ...rest } = s.comments; return { ...s, comments: text ? { ...rest, [key]: { text, at: new Date().toISOString() } } : rest }; });
     setDraft(key, undefined);
     host.setComment?.(key, text).catch(() => undefined);
-    if (text && row) flash({ text: t('commentSaved', { pr: prName(row.repo, row.number) }), key, undo: () => setComment(key, prev ?? null) });
+    if (text && row) flash({ text: t('commentSaved', { repo: repoName(row.repo), n: row.number }), key, undo: () => setComment(key, prev ?? null) });
   };
   /** Shows the host's message, or its refusal, in the line under the header. */
   const say = (m: Mark) => flash(m);
@@ -762,27 +760,21 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   useEffect(() => { for (const key of [...watching.current.keys()]) check(key); }, [qitems]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => { for (const w of watching.current.values()) clearTimeout(w.timer); }, []);
   const IMPORTANCE: readonly FlagKind[] = ['blocker', 'priority', 'stretch'];
-  const loopOff = useRef(false);
-  const [loopAsk, setLoopAsk] = useState<{ done: (ok: boolean) => void } | null>(null);
-  /** True once the owner accepted what a Loop costs, or turned the note off. */
-  const askLoop = (): Promise<boolean> => (loopConfirmed() || loopOff.current ? Promise.resolve(true) : new Promise<boolean>((done) => setLoopAsk({ done })));
   const act = async (row: QueueRow, kind: ActionKind, assignee?: string, noConfirm?: boolean): Promise<{ failed: string } | undefined> => {
     let failed: string | undefined;
     const key = rowKey(row);
     if (busy[key] || !host.setAction) return;
     if (kind === 'hand-off' && !assignee) { setHandOff(row); return; }
-    // The first Loop of a session says what it costs. @req FR:reactor/actions/loop.cost
-    if ((kind === 'loop' || kind === 'loop-autopilot') && !(await askLoop())) return;
     // Focus holds the action 8 seconds with Undo, so it asks no confirm. @req FR:reactor/focus/card.primary.confirm
     if (!noConfirm && (kind === 'approve' || kind === 'request-changes')) {
       const rc = kind === 'request-changes';
-      const ask = { message: rc ? S.requestDialog : S.approveDialog, detail: t(rc ? 'requestDetail' : 'approveDetail', { pr: prName(row.repo, row.number), title: row.detail?.subject ?? row.title }), confirm: rc ? S.requestGo : S.approveGo, cancel: S.approveCancel };
-      const ok = await askConfirm(ask);
+      const ask = { message: rc ? S.requestDialog : S.approveDialog, detail: t(rc ? 'requestDetail' : 'approveDetail', { repo: repoName(row.repo), n: row.number, title: row.detail?.subject ?? row.title }), confirm: rc ? S.requestGo : S.approveGo, cancel: S.approveCancel };
+      const ok = host.confirm ? await host.confirm(ask) : (globalThis.confirm?.(`${ask.message}\n${ask.detail}`) ?? true);
       if (!ok) return;
     }
     if (kind !== 'pin') {
       const ts = new Date().toISOString();
-      const row: ActivityEvent = { id: `opt:${key}:${kind}`, ts, updated: ts, kind, text: t('actReqRow', { action: progressAction(kind) }), summary: t('actReqRow', { action: progressAction(kind) }), state: 'requested', actor: 'owner', key };
+      const row: ActivityEvent = { id: `opt:${key}:${kind}`, ts, updated: ts, kind, text: t('actReqRow', { action: actionName(kind) }), summary: t('actReqRow', { action: actionName(kind) }), state: 'requested', actor: 'owner', key };
       setActPending((s) => ({ pending: [...s.pending.filter((x) => x.id !== row.id && Date.now() - Date.parse(x.ts) < 30000), row], version: s.version + 1 }));
     }
     const flag = (FLAG_KINDS as readonly string[]).includes(kind) ? (kind as FlagKind) : undefined;
@@ -793,7 +785,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     setErr(key);
     // The owner sees the request at once, before the host answers. @req FR:reactor/board-page/act.progress
     const progressive = AI_KINDS.includes(kind) || kind === 'hand-off';
-    if (progressive) { clearTimeout(watching.current.get(key)?.timer); watching.current.set(key, { kind, action: kind === 'hand-off' ? S.actHandOff : progressAction(kind), pr: prName(row.repo, row.number), url: row.url, seen: false, at: Date.now(), retry: () => { void act(row, kind, assignee, true); } }); tell(key, undefined); }
+    if (progressive) { clearTimeout(watching.current.get(key)?.timer); watching.current.set(key, { kind, action: kind === 'hand-off' ? S.actHandOff : actionName(kind), pr: `${repoName(row.repo)} #${row.number}`, url: row.url, seen: false, at: Date.now(), retry: () => { void act(row, kind, assignee, true); } }); tell(key, undefined); }
     // The row moves at once from local state; it goes back if the host fails. @req FR:reactor/board-page/act.optimistic
     const before = saved.actions[key];
     if (SAVED_KINDS.includes(kind)) setSaved((s) => ({ ...s, actions: { ...s.actions, [key]: { kind, at: new Date(now()).toISOString() } } }));
@@ -803,12 +795,12 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     const drop = flag && op === 'add' ? IMPORTANCE.filter((x) => x !== flag && row.detail?.flags?.includes(x)) : [];
     if (flag) setFlagsNow((f) => ({ ...f, [key]: { kind: flag, on: op === 'add', ...(drop.length ? { drop } : {}) } }));
     try {
-      const body: { kind: ActionKind; confirm?: boolean; op?: 'add' | 'remove'; replaces?: FlagKind; assignee?: string } = { kind, ...(kind === 'loop' || kind === 'loop-autopilot' ? { confirm: true as const } : {}), ...(assignee ? { assignee } : {}), ...(op ? { op } : {}), ...(drop[0] ? { replaces: drop[0] } : {}) };
+      const body: { kind: ActionKind; op?: 'add' | 'remove'; replaces?: FlagKind; assignee?: string } = { kind, ...(assignee ? { assignee } : {}), ...(op ? { op } : {}), ...(drop[0] ? { replaces: drop[0] } : {}) };
       // The host names a risk, such as a pending draft review; the owner confirms it and the same call goes again. @req FR:reactor/board-page/act.draft
       const r = (await host.setAction(key, body).catch(async (e: unknown) => {
         if ((e as { confirm?: string }).confirm !== 'draft-review') throw e;
         const ask = { message: (e as Error).message, detail: '', confirm: actionName(kind), cancel: S.approveCancel };
-        const ok = await askConfirm(ask);
+        const ok = host.confirm ? await host.confirm(ask) : (globalThis.confirm?.(ask.message) ?? true);
         if (!ok) throw new Declined();
         return host.setAction!(key, { ...body, confirm: true });
       })) as ActResult | void;
@@ -818,7 +810,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       if (progressive) { const w = watching.current.get(key); if (w) { w.settled = Date.now(); w.timer = setTimeout(() => check(key), 10100); } tell(key, undefined, 'info', { ...(undo ? { undo } : {}), ...(r?.message ? { text: r.message } : {}) }); void driver?.refresh(); }
       else {
         // The one builder: the PR, the label of the action, and the state; a pending intent ends as done when the host drops it. @req FR:reactor/board-page/notify.pr.replace
-        const pr = prName(row.repo, row.number); const label = progressAction(kind);
+        const pr = `${repoName(row.repo)} #${row.number}`; const label = actionName(kind);
         if (r?.pending) pendingActs.current.set(key, { label, pr });
         notify?.({ text: r?.pending ? prSentence(pr, label, r.message) : r?.message ? prSentence(pr, label, r.message) : t('actDone', { action: label, pr }), kind: r?.pending ? 'info' : 'done', ...(r?.pending ? { state: 'working' as const } : {}), key: prNoticeKey(key), ...(undo ? { undo } : {}) });
       }
@@ -826,7 +818,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       const message = e instanceof Error ? e.message : String(e);
       failed = message;
       if (progressive) { if (e instanceof Declined) notifyApi?.clearKey(prNoticeKey(key)); else tell(key, undefined, 'error', { text: message }); watching.current.delete(key); }
-      if (!(e instanceof Declined)) { setErr(key, message); if (!progressive) notify?.({ text: prSentence(prName(row.repo, row.number), actionName(kind), message), kind: 'error', key: prFailKey(key, actionName(kind)) }); }
+      if (!(e instanceof Declined)) { setErr(key, message); if (!progressive) notify?.({ text: prSentence(`${repoName(row.repo)} #${row.number}`, actionName(kind), message), kind: 'error', key: prFailKey(key, actionName(kind)) }); }
       // @req FR:reactor/board-page/act.optimistic.rollback
       if (SAVED_KINDS.includes(kind)) setSaved((s) => { const { [key]: _gone, ...rest } = s.actions; return { ...s, actions: before ? { ...rest, [key]: before } : rest }; });
     }
@@ -1030,12 +1022,10 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       <BoardColumn.Provider value={column}><AiGateContext.Provider value={aiGate}><ParkedContext.Provider value={parked}>{settingsOpen || monitoringOpen ? <div className="rx-bd">{body}</div> : <main className="rx-bd" aria-label={S.title}>{body}</main>}</ParkedContext.Provider></AiGateContext.Provider></BoardColumn.Provider>
       {/* The prompt and Set up cloud open from the board too; Settings has its own Set up cloud. @req FR:reactor/sweep-driver/cloud.setup.prompt */}
       {hostUi.dialog}
-      <ConfirmHost />
       {/* The panel mounts in the shell, not in the board, so it opens above Settings and Monitoring while the board is hidden. @req FR:reactor/chat/tori.dock */}
       {toriOpen && host.chat && inShell(
         <aside className="rx-tori" data-testid="tori-panel" data-docked={toriDock || undefined}><ChatPanel activity={activityActions} key={prOpen ? prKey : agentId ?? (toriCtx ? `tori:${toriCtx.repo}#${toriCtx.number}` : 'tori')} dock={{ docked: toriDock, flip: flipDock }} {...sessionsProp} host={host.chat} target={prOpen && prKey && !agentId ? { kind: 'pr', repo: prKey.split('#')[0]!, prNumber: Number(prKey.split('#')[1]) } : agentId ? { kind: 'agent', id: agentId } : { kind: 'reactor', ...(toriCtx ? { context: toriCtx } : {}) }} title={prOpen && prKey && !agentId ? prKey : agentId ? S.chatKindAgent : S.chatTori} open={open} onClose={() => { setToriOpen(false); setToriDraft(undefined); setAgentId(null); setPrOpen(false); unread.refresh(); }} {...(toriDraft ? { draft: toriDraft } : {})} onTori={askTori} {...(openMonitoring ? { onMonitoring: () => { setToriOpen(false); openMonitoring(); } } : {})} /></aside>
       )}
-      {loopAsk && <LoopCostDialog onStart={(skip) => { loopAsk.done(true); setLoopAsk(null); if (skip) void host.policy?.({ [LOOP_CONFIRM]: 'false' }).then(() => { loopOff.current = true; }, () => undefined); }} onCancel={() => { loopAsk.done(false); setLoopAsk(null); }} />}
       {handOff && host.collaborators && (
         <HandOffDialog title={refOf(handOff)} load={() => host.collaborators!(handOff.repo)} onCancel={() => setHandOff(null)}
           meCurrent={!handOff.detail?.handedOff && !handOff.detail?.assignee && (handOff.detail?.mine ?? !handOff.detail?.author ? true : !!handOff.detail?.assignedToMe)} current={handOff.detail?.assignee}
@@ -1045,7 +1035,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
             // Me takes the turn back, or takes it; any other person gets a confirm first. @req FR:reactor/board-page/act.assign
             if (!p) { if (row.detail?.handedOff || row.detail?.assignee) await act(row, row.detail?.handedOff ? 'assign-back' : 'assign-me'); else if (!(row.detail?.mine ?? !row.detail?.author) && !row.detail?.assignedToMe) await act(row, 'assign-me'); return; }
             const ask = { message: t('handOffAsk', { ref: refOf(row) }), detail: t('handOffDetail', { name: p.name ?? p.login }), confirm: S.handOffConfirm, cancel: S.approveCancel };
-            const ok = await askConfirm(ask);
+            const ok = host.confirm ? await host.confirm(ask) : (globalThis.confirm?.(`${ask.message}\n${ask.detail}`) ?? true);
             if (ok) await act(row, 'hand-off', p.login);
           }} />
       )}
@@ -1167,7 +1157,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       <QuitPin driver={driver} host={host} />
       <Banners banners={banners} open={open} />
       {pre && <PreFocus key={preBoxList.map((b) => `${b.id}:${b.rows.length}`).join('|')} boxes={preBoxList} cards={cardsOf} onClose={() => setPre(false)} onStart={(rows) => { setPre(false); startFocus({ keys: rows.map(keyOf), all: true }); }} />}
-      {focus ? <FocusView key={JSON.stringify(focus)} onFix={runFix} onAgent={askLoop} {...(ship ? { ship } : {})} {...(host.chat ? { renderAgent: (row: QueueRow) => <AgentTalk host={host.chat} repo={row.repo} prNumber={row.number} onOpen={() => requestChat(row)} /> } : {})} rows={focusRows(focus)} now={now()} {...(focus.keys ? { scope: t('focusKeys', { n: focus.keys.length }) } : focus.all ? { scope: S.focusAllScope } : focus.group ? { scope: groupTitle(focus.group) } : focus.parent ? { scope: groupTitle(focus.parent as ParentId) } : {})} {...(Object.keys(focus).length ? { scopeOf: focus } : {})} {...(resumeFocus(ps.focus, focus, now()) ? { saved: resumeFocus(ps.focus, focus, now()) } : {})} mode={ps.focus?.mode} boxMinutes={ps.focus?.boxMinutes} onSave={(k) => patch({ focus: k })} item={itemOf} open={open} act={(row, kind) => (isFollowupRow(row) ? undefined : act(row, kind, undefined, true))} onShow={(r) => { if (!r?.url || !host.pane) return; if (!focusPane.current) { focusPane.current = true; pane.openUrl(r.url); } else if (pane.isOpen) host.open(r.url); }} agent={host.focus} onChrome={setChrome} onExit={leaveFocus} onClearScope={() => setFocus({})} onRestate={host.setComment ? (r) => { setComment(rowKey(r), S.restateComment, r); void act(r, 'assist'); } : undefined} />
+      {focus ? <FocusView key={JSON.stringify(focus)} onFix={runFix} {...(ship ? { ship } : {})} {...(host.chat ? { renderAgent: (row: QueueRow) => <AgentTalk host={host.chat} repo={row.repo} prNumber={row.number} onOpen={() => requestChat(row)} /> } : {})} rows={focusRows(focus)} now={now()} {...(focus.keys ? { scope: t('focusKeys', { n: focus.keys.length }) } : focus.all ? { scope: S.focusAllScope } : focus.group ? { scope: groupTitle(focus.group) } : focus.parent ? { scope: groupTitle(focus.parent as ParentId) } : {})} {...(Object.keys(focus).length ? { scopeOf: focus } : {})} {...(resumeFocus(ps.focus, focus, now()) ? { saved: resumeFocus(ps.focus, focus, now()) } : {})} mode={ps.focus?.mode} boxMinutes={ps.focus?.boxMinutes} onSave={(k) => patch({ focus: k })} item={itemOf} open={open} act={(row, kind) => (isFollowupRow(row) ? undefined : act(row, kind, undefined, true))} onShow={(r) => { if (!r?.url || !host.pane) return; if (!focusPane.current) { focusPane.current = true; pane.openUrl(r.url); } else if (pane.isOpen) host.open(r.url); }} agent={host.focus} onChrome={setChrome} onExit={leaveFocus} onClearScope={() => setFocus({})} onRestate={host.setComment ? (r) => { setComment(rowKey(r), S.restateComment, r); void act(r, 'assist'); } : undefined} />
       : all.length === 0 ? <><EmptyNote first={first} onRefresh={() => void refresh()} onSettings={openSettings} /><OwnNote status={status} onSettings={openSettings} /></> : (
         <>
           <div className="rx-groups" data-release={oneRelease ? true : undefined}>

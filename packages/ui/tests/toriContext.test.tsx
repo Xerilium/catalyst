@@ -23,7 +23,7 @@ describe('Tori context', () => {
   /** @req FR:reactor/chat/tori.context */
   it('opens Tori with the context and shows the chip above the composer', async () => {
     const host = mount(view({ kind: 'reactor', chatId: 'rx', title: 'Tori', repo: '', context: { repo: 'acme/app', number: 7 } }), { kind: 'reactor', context: CTX });
-    expect(await screen.findByText('About app 7')).toBeInTheDocument();
+    expect(await screen.findByText('About app #7')).toBeInTheDocument();
     expect(host.openReactor).toHaveBeenCalledWith(CTX);
     const chip = screen.getByTestId('tori-context');
     expect(chip.compareDocumentPosition(screen.getByRole('textbox')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -32,21 +32,21 @@ describe('Tori context', () => {
   it('detaches the context when the chip is removed, and the prompts go with it', async () => {
     const user = userEvent.setup();
     const host = mount(view({ kind: 'reactor', chatId: 'rx', title: 'Tori', repo: '', context: { repo: 'acme/app', number: 7 } }), { kind: 'reactor', context: CTX });
-    await screen.findByText('About app 7');
+    await screen.findByText('About app #7');
     await user.click(screen.getByRole('button', { name: 'Stop helping with this PR' }));
     expect(host.context).toHaveBeenCalledWith('rx', null);
     await waitFor(() => expect(screen.queryByTestId('tori-context')).toBeNull());
-    expect(screen.queryByRole('button', { name: 'Fix app 7' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Fix app #7' })).toBeNull();
   });
   /** @req FR:reactor/chat/tori.context.prompts */
   it('offers three prompts and sends one on a click', async () => {
     const user = userEvent.setup();
     const host = mount(view({ kind: 'reactor', chatId: 'rx', title: 'Tori', repo: '', context: { repo: 'acme/app', number: 7 } }), { kind: 'reactor', context: CTX });
-    await screen.findByText('About app 7');
+    await screen.findByText('About app #7');
     const names = within(screen.getByTestId('tori-prompts')).getAllByRole('button').map((b) => b.textContent);
-    expect(names).toEqual(['Why is app 7 stuck?', 'Fix app 7', 'What did the app 7 agent just do?']);
-    await user.click(screen.getByRole('button', { name: 'Fix app 7' }));
-    expect(host.send).toHaveBeenCalledWith('rx', expect.objectContaining({ text: 'Fix app 7' }));
+    expect(names).toEqual(['Why is app #7 stuck?', 'Fix app #7', 'What did the app #7 agent just do?']);
+    await user.click(screen.getByRole('button', { name: 'Fix app #7' }));
+    expect(host.send).toHaveBeenCalledWith('rx', expect.objectContaining({ text: 'Fix app #7' }));
   });
   /** @req FR:reactor/chat/tori.context */
   it('shows no chip and no prompts for Tori without a context', async () => {

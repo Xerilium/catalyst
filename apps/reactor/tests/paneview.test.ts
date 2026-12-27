@@ -91,26 +91,6 @@ describe('pane cover', () => {
     expect(views[0]!.visible).toBe(false);
     vi.useRealTimers();
   });
-  it('keeps a cover that arrives before the view shows, so the view stays hidden when it comes, until the cover is lifted', async () => {
-    const sent: unknown[] = [];
-    const p = createPane(win(), (e) => sent.push(e));
-    p.run({ type: 'cover', on: true, reason: 'open:toast' });
-    p.load(URL1);
-    p.run({ type: 'bounds', bounds: { x: 720, y: 40, width: 700, height: 600 } });
-    expect(views[0]!.visible).toBe(false);
-    p.run({ type: 'cover', on: false });
-    expect(views[0]!.visible).toBe(true);
-    vi.useRealTimers();
-  });
-  it('logs every cover command, and why a cover is skipped when the pane has no view or is hidden', async () => {
-    const logs: [string, Record<string, unknown> | undefined][] = [];
-    const p = createPane(win(), () => undefined, (e, f) => logs.push([e, f]));
-    p.run({ type: 'cover', on: true, reason: 'open:menu' });
-    expect(logs.map(([e]) => e)).toEqual(['pane.cover.cmd', 'pane.cover.skip']);
-    expect(logs[0]![1]).toMatchObject({ on: true, reason: 'open:menu', hasView: false });
-    expect(logs[1]![1]).toMatchObject({ hasView: false, visible: false, kept: true });
-    vi.useRealTimers();
-  });
   it('hides the view again when something shows it while covered, and logs the miss', async () => {
     const logs: string[] = [];
     const p = createPane(win(), () => undefined, (e) => logs.push(e));

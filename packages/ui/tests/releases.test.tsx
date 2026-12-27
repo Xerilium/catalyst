@@ -118,7 +118,7 @@ describe('the Agents list in Settings', () => {
     const { host, list } = await open({ agents: vi.fn(async () => ({ agents: a })) });
     const row = (await within(list).findByText('Waiting agent')).closest('li') as HTMLElement;
     expect(within(row).getByTestId('needs-you')).toHaveTextContent('Needs you');
-    await user.click(within(row).getByRole('link', { name: / 42$/ }));
+    await user.click(within(row).getByRole('link', { name: 'PR #42' }));
     expect(host.open).toHaveBeenCalledWith('https://github.com/acme/app/pull/42');
     expect(row).toHaveTextContent('Permission: Unknown');
     await user.hover(within(row).getByRole('button', { name: 'Information' }));

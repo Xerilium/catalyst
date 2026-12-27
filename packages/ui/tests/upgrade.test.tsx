@@ -64,9 +64,9 @@ describe('the Catalyst repos rows', () => {
     const h = rig({ catalyst: async () => cat({ 'acme/app': { catalyst: true, version: '0.4.1', upgradePr: { number: 6, url: PR, state: 'open', autopilot: true } }, 'acme/web': { catalyst: true, version: '0.4.1', upgradePr: { number: 7, url: 'https://github.test/acme/web/pull/7', state: 'open' } } }), upgradeCatalyst: vi.fn() });
     await show(h);
     const app = rowOf('acme / app');
-    const link = within(app).getByRole('link', { name: /\b6$/ });
+    const link = within(app).getByRole('link', { name: /PR #6/ });
     expect(link.querySelector('svg')).not.toBeNull();
-    expect(within(rowOf('acme / web')).getByRole('link', { name: /\b7$/ }).querySelector('svg')).toBeNull();
+    expect(within(rowOf('acme / web')).getByRole('link', { name: 'PR #7' }).querySelector('svg')).toBeNull();
     expect(within(app).queryByRole('button', { name: 'Upgrade' })).toBeNull();
     await user.click(link);
     expect(h.open).toHaveBeenCalledWith(PR);
@@ -93,7 +93,7 @@ describe('the Catalyst repos rows', () => {
     expect(within(act).queryByRole('img', { name: /Autopilot/ })).toBeNull();
     done();
     await waitFor(() => expect(within(act).queryByRole('progressbar')).toBeNull());
-    await waitFor(() => expect(within(rowOf('acme / app')).getByRole('link', { name: /\b6$/ }).querySelector('svg')).not.toBeNull());
+    await waitFor(() => expect(within(rowOf('acme / app')).getByRole('link', { name: /PR #6/ }).querySelector('svg')).not.toBeNull());
   });
 });
 
@@ -218,6 +218,6 @@ describe('buttons never wrap', () => {
     const buttons = [...dlg.querySelectorAll('button')];
     expect(buttons.length).toBeGreaterThan(1);
     for (const b of buttons) expect(b.matches(nowrap), b.textContent ?? '').toBe(true);
-    expect(dlg.querySelector('.rx-cf-a')).not.toBeNull();
+    expect(dlg.querySelector('.fui-DialogActions')).not.toBeNull();
   });
 });

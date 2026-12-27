@@ -95,7 +95,7 @@ describe('the walkthrough report', () => {
     await user.keyboard('{Enter}');
     const waiting = within(box()).getByRole('region', { name: /Still waiting on you/ });
     expect(within(waiting).getAllByRole('listitem').length).toBeGreaterThan(0);
-    expect(within(box()).getByTestId('focus-open-next')).toHaveTextContent(/^Open \w+ \d/);
+    expect(within(box()).getByTestId('focus-open-next')).toHaveTextContent(/^Open #\d/);
   });
   // @req FR:reactor/focus/a11y.focus
   it('moves the keyboard focus to the heading', async () => {

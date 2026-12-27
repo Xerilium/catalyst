@@ -44,25 +44,13 @@ describe('the shared cover signal', () => {
     el.remove();
   });
   // @req FR:reactor/app/pane.cover.menu
-  it.each([['.fui-MenuPopover'], ['.fui-PopoverSurface'], ['.rx-flyp'], ['.rx-toast']])('covers the pane for as long as %s is open, wherever it sits, with no geometry test', async (cls) => {
-    const pane = host();
-    render(<Probe pane={pane} />);
-    const el = document.createElement('div');
-    el.className = cls.slice(1);
-    el.getBoundingClientRect = () => ({ left: 900, top: 0, right: 1100, bottom: 200, width: 200, height: 200, x: 900, y: 0, toJSON: () => ({}) });
-    document.body.appendChild(el);
-    await waitFor(() => expect(covers(pane)).toEqual([true]));
-    expect((pane.command as ReturnType<typeof vi.fn>).mock.calls[0]![0]).toMatchObject({ on: true, reason: expect.stringContaining('open:') });
-    el.remove();
-    await waitFor(() => expect(covers(pane)).toEqual([true, false]));
-  });
-  it('covers for a hover tooltip only while it overlaps the pane', async () => {
+  it('covers the pane while a menu overlaps it, and not while the menu sits beside it', async () => {
     const pane = host();
     render(<Probe pane={pane} />);
     const slot = document.querySelector('.rx-slot') as HTMLElement;
     slot.getBoundingClientRect = () => ({ left: 0, top: 100, right: 500, bottom: 600, width: 500, height: 500, x: 0, y: 100, toJSON: () => ({}) });
     const el = document.createElement('div');
-    el.setAttribute('role', 'tooltip');
+    el.className = 'fui-MenuPopover';
     el.getBoundingClientRect = () => ({ left: 900, top: 0, right: 1100, bottom: 200, width: 200, height: 200, x: 900, y: 0, toJSON: () => ({}) });
     document.body.appendChild(el);
     await new Promise((r) => setTimeout(r, 20));
@@ -71,15 +59,22 @@ describe('the shared cover signal', () => {
     el.setAttribute('hidden', 'false');
     await waitFor(() => expect(covers(pane)).toEqual([true]));
     el.remove();
+    await waitFor(() => expect(covers(pane)).toEqual([true, false]));
   });
-  it('does not cover for the strip toggle that is only expanded, with no menu', async () => {
+  it('covers the pane when a menu is placed by its style after it mounts, as the top bar menu is', async () => {
     const pane = host();
     render(<Probe pane={pane} />);
-    const bar = document.createElement('div'); bar.className = 'rx-tb';
-    const b = document.createElement('button'); b.setAttribute('aria-expanded', 'true'); bar.appendChild(b); document.body.appendChild(bar);
-    await new Promise((r) => setTimeout(r, 30));
+    const slot = document.querySelector('.rx-slot') as HTMLElement;
+    slot.getBoundingClientRect = () => ({ left: 0, top: 100, right: 500, bottom: 600, width: 500, height: 500, x: 0, y: 100, toJSON: () => ({}) });
+    const el = document.createElement('div');
+    el.className = 'fui-MenuPopover';
+    document.body.appendChild(el);
+    await new Promise((r) => setTimeout(r, 20));
     expect(covers(pane)).toEqual([]);
-    bar.remove();
+    el.getBoundingClientRect = () => ({ left: 300, top: 50, right: 500, bottom: 250, width: 200, height: 200, x: 300, y: 50, toJSON: () => ({}) });
+    el.style.transform = 'translate(300px, 50px)';
+    await waitFor(() => expect(covers(pane)).toEqual([true]));
+    el.remove();
   });
   it('lifts the cover when the page unmounts while a dialog is open', async () => {
     const pane = host();
@@ -138,7 +133,6 @@ describe('a menu opened from the top bar or the rail', () => {
     const btn = document.createElement('button');
     bar.appendChild(btn);
     document.body.appendChild(bar);
-    btn.setAttribute('aria-haspopup', 'menu');
     btn.setAttribute('aria-expanded', 'true');
     await waitFor(() => expect(covers(pane)).toEqual([true]));
     expect((pane.command as ReturnType<typeof vi.fn>).mock.calls[0]![0]).toMatchObject({ on: true, reason: expect.stringContaining('aria-expanded') });

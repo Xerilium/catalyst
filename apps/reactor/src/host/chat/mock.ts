@@ -86,8 +86,8 @@ export const MOCK_PR_SESSION = 'mock-pr-session';
 
 /** A transcript over three days: the owner, a Reactor command, tool groups, a table, code, a long thread. */
 function mockHistory(): SdkMessage[] {
-  // Whole days back at a fixed hour, so the history spans the same calendar days at any time of day. Today is never in the future.
-  const at = (d: number, min: number) => { const t = new Date(); t.setHours(d === 0 ? 0 : 12, 0, 0, 0); t.setDate(t.getDate() - d); return new Date(Math.min(Date.now(), t.getTime() + min * 60_000)).toISOString(); };
+  const day = 86_400_000;
+  const at = (d: number, min: number) => new Date(Date.now() - d * day + min * 60_000).toISOString();
   const out: SdkMessage[] = [];
   let n = 0;
   const say = (role: 'user' | 'assistant', text: string, ts: string) => out.push({ type: role, uuid: `h${n++}`, session_id: MOCK_PR_SESSION, timestamp: ts, message: { content: role === 'user' ? text : [{ type: 'text', text }] } } as SdkMessage);
@@ -105,6 +105,6 @@ function mockHistory(): SdkMessage[] {
   step('Bash', { command: 'pnpm test' }, '1 failed, 214 passed', at(1, 4));
   step('SendMessage', { to: 'Lead', message: 'Tests pass on my side.' }, 'sent', at(1, 5));
   say('assistant', `## What changed\n\nI read the cache first, then checked.\n\n| File | Change | Lines |\n| --- | --- | --- |\n| src/cache.ts | read before check | 12 |\n| tests/cache.test.ts | cold start case | 30 |\n\n\`\`\`ts\n${CODE}\n\`\`\``, at(1, 8));
-  say('assistant', LONG, at(0, 0));
+  say('assistant', LONG, at(0.02, 0));
   return out;
 }
