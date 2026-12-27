@@ -3,6 +3,7 @@
  */
 import { appendFileSync, mkdirSync, renameSync, statSync } from 'node:fs';
 import { execFile } from 'node:child_process';
+import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { reactorPath } from './userdir';
 
@@ -23,10 +24,18 @@ export function logFile(env: NodeJS.ProcessEnv = process.env): string {
 }
 
 /** A value that could be a credential never reaches the file. */
-const SECRET = /(gh[pousr]_[A-Za-z0-9]{10,}|github_pat_[A-Za-z0-9_]{10,}|Bearer\s+\S+|Basic\s+\S{8,})/g;
+const SECRET = /(gh[pousr]_[A-Za-z0-9]{10,}|github_pat_[A-Za-z0-9_]{10,}|sk-[A-Za-z0-9_-]{16,}|xox[abprs]-[A-Za-z0-9-]{10,}|npm_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]*|Bearer\s+\S+|Basic\s+\S{8,}|\/\/[^\s/@:]+:[^\s/@]+@)/g;
+/** A mail address or the name of a user in a path never reaches the file. */
+const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/g;
+const USER_PATH = /((?:\/Users\/|\/home\/|[A-Za-z]:[\\/]+Users[\\/]+))[^\\/\s"']+/gi;
+export const scrub = (text: string, home: string = homedir()): string => {
+  let t = text;
+  if (home.length > 3) t = t.split(home).join('~');
+  return t.replace(SECRET, (m) => (m.startsWith('//') ? '//[hidden]@' : '[hidden]')).replace(EMAIL, '[email]').replace(USER_PATH, '$1~');
+};
 const KEY = /token|secret|password|authorization|credential|header/i;
 const clean = (v: unknown, depth = 0): unknown => {
-  if (typeof v === 'string') return v.replace(SECRET, '[hidden]').slice(0, 500);
+  if (typeof v === 'string') return scrub(v).slice(0, 500);
   if (v instanceof Date) return v.toISOString();
   if (Array.isArray(v)) return depth > 2 ? undefined : v.slice(0, 20).map((x) => clean(x, depth + 1));
   if (v && typeof v === 'object') return depth > 2 ? undefined : Object.fromEntries(Object.entries(v).filter(([k]) => !KEY.test(k)).map(([k, x]) => [k, clean(x, depth + 1)]));

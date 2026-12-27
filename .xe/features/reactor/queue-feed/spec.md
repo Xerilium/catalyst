@@ -69,7 +69,7 @@ Project Maintainer needs the queue to appear at once and stay current so that th
   - **FR:fresh.limit.hold** (P1): Host MUST NOT read GitHub again before the reset time
 - **FR:fresh.log** (P2): Host MUST write an app log of plain JSON lines, one per event, in `~/.xe/reactor/logs`, built with `node:path`
   - **FR:fresh.log.events** (P2): Host MUST log each read (start, duration, rows, requests, and requests GitHub answered 304), each rate limit with its reset time, each failed read, each refresh request including one the cap answered, and each PR action, one-PR refresh, and agent dispatch record
-  - **FR:fresh.log.private** (P1): Log MUST hold no token, credential, or request header
+  - **FR:fresh.log.private** (P1): Log MUST hold no token, credential, or request header, no mail address, and no user name in a path; the files of the log MUST stay at five at most
   - **FR:fresh.log.rotate** (P2): Host MUST keep the log to at most five files of 2 MB each, moving each file one place older when the newest is full and dropping the oldest
   - **FR:fresh.log.@http** (P2): `POST /api/log/open` opens the log in the system's default app, and `POST /api/log/reveal` shows it in the system file manager; the host answers 204 and no route returns log entries
   - **FR:fresh.log.swap** (P3): Host MUST write the log through one small module, so a later logger replaces it with no other change

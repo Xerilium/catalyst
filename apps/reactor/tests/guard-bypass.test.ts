@@ -99,3 +99,22 @@ describe('the chat guard shares the same checks', () => {
     expect(hardRule('Bash', { command: 'git push --force-with-lease origin HEAD:feat/x' })).toBeUndefined();
   });
 });
+
+describe('the hook log line', () => {
+  // @req FR:reactor/queue-feed/fresh.log.private
+  it('hides a mail address, a user path, and a key in the refused command', async () => {
+    const { mkdtempSync, readFileSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const { spawnSync } = await import('node:child_process');
+    const { installHook } = await import('../src/host/driver/guard');
+    const d = mkdtempSync(join(tmpdir(), 'reactor-hooklog-'));
+    const file = join(d, 'guard.cjs');
+    installHook(file);
+    const log = join(d, 'log.jsonl');
+    const input = JSON.stringify({ tool_name: 'Bash', cwd: d, tool_input: { command: 'gh pr merge 5 # jane@corp.test /Users/jane/x sk-abcdefghijklmnopqrst' } });
+    const r = spawnSync('node', [file], { input, env: { ...process.env, REACTOR_LOG_FILE: log } });
+    expect(r.status).toBe(2);
+    expect(readFileSync(log, 'utf8')).not.toMatch(/jane|corp|sk-abc/);
+  });
+});

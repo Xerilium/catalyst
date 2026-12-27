@@ -131,7 +131,7 @@ const resolveReal = ${resolveReal.toString()};
 function logRefusal(tool, command, rule, cwd) {
   try {
     const file = process.env.REACTOR_LOG_FILE || path.join(process.env.REACTOR_DIR || path.join(require('os').homedir(), '.xe', 'reactor'), 'logs', 'reactor.log');
-    const clip = String(command || '').replace(/(gh[pousr]_[A-Za-z0-9]{10,}|github_pat_[A-Za-z0-9_]{10,}|Bearer\\s+\\S+)/g, '[hidden]').slice(0, 300);
+    const clip = String(command || '').replace(/(gh[pousr]_[A-Za-z0-9]{10,}|github_pat_[A-Za-z0-9_]{10,}|sk-[A-Za-z0-9_-]{16,}|Bearer\\s+\\S+)/g, '[hidden]').replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)+/g, '[email]').replace(/((?:\\/Users\\/|\\/home\\/))[^\\/\\s"']+/g, '$1~').slice(0, 300);
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.appendFileSync(file, JSON.stringify({ at: new Date().toISOString(), event: 'guard.refused', where: 'run', tool, command: clip, rule, cwd }) + '\\n');
   } catch { /* no log, no change */ }
