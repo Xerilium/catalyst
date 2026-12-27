@@ -13,7 +13,7 @@ import { timeLeft } from './focus/timeLeft';
 import { ArrowClockwise16Regular, ArrowCounterclockwise16Regular, Filter16Regular, Button, ErrorBoundary, ErrorCircle24Regular, Link, ProgressBar, TaskListSquareLtr24Regular, ThemeRegion, useTheme } from './genesis';
 import type { LoadStatus, QueueHost } from './host';
 import type { ActivityEvent, ToriContext } from './chat';
-import { LATEST, DECISION_SUBS, decisionKind, subgroups, PULLS, applyMarks, groupRows, isOpen, layers, ownOpen, rowsShown, milestoneChips, needsMeCount, repoName, rowKey, setRepoNames, visible, counted, listRows, type Sel } from './board';
+import { LATEST, DECISION_SUBS, decisionKind, subgroups, PULLS, applyMarks, groupRows, isOpen, layers, ownOpen, rowsShown, milestoneChips, needsMeCount, repoName, prName, rowKey, setRepoNames, visible, counted, listRows, type Sel } from './board';
 import { Banners } from './banner';
 import { pinTheme, subscribeTheme, themeSnapshot } from './theme';
 import { NoMatch } from './filters';
@@ -135,7 +135,7 @@ function ErrorNote({ message, onRetry, onSettings }: { message: string; onRetry:
 /** What the quit waits for: the sessions by name, three at most and then +n, or the count when the host names none. */
 export function drainText(left: number, on?: { key: string }[]): string {
   if (!on?.length) return left === 1 ? S.drainOne : t('drainMany', { left });
-  const name = (k: string) => { const [repo = '', n] = k.split('#'); return `${repoName(repo)}${n ? ` #${n}` : ''}`; };
+  const name = (k: string) => { const [repo = '', n] = k.split('#'); return n ? prName(repo, n) : repoName(repo); };
   const shown = on.slice(0, 3).map((x) => name(x.key)).join(', ');
   const more = Math.max(left, on.length) - Math.min(on.length, 3);
   return t(on.length === 1 && left === 1 ? 'drainNamedOne' : 'drainNamed', { names: more > 0 ? `${shown} +${more}` : shown });
@@ -703,7 +703,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     setSaved((s) => { const { [key]: _gone, ...rest } = s.comments; return { ...s, comments: text ? { ...rest, [key]: { text, at: new Date().toISOString() } } : rest }; });
     setDraft(key, undefined);
     host.setComment?.(key, text).catch(() => undefined);
-    if (text && row) flash({ text: t('commentSaved', { repo: repoName(row.repo), n: row.number }), key, undo: () => setComment(key, prev ?? null) });
+    if (text && row) flash({ text: t('commentSaved', { pr: prName(row.repo, row.number) }), key, undo: () => setComment(key, prev ?? null) });
   };
   /** Shows the host's message, or its refusal, in the line under the header. */
   const say = (m: Mark) => flash(m);
@@ -775,7 +775,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     // Focus holds the action 8 seconds with Undo, so it asks no confirm. @req FR:reactor/focus/card.primary.confirm
     if (!noConfirm && (kind === 'approve' || kind === 'request-changes')) {
       const rc = kind === 'request-changes';
-      const ask = { message: rc ? S.requestDialog : S.approveDialog, detail: t(rc ? 'requestDetail' : 'approveDetail', { repo: repoName(row.repo), n: row.number, title: row.detail?.subject ?? row.title }), confirm: rc ? S.requestGo : S.approveGo, cancel: S.approveCancel };
+      const ask = { message: rc ? S.requestDialog : S.approveDialog, detail: t(rc ? 'requestDetail' : 'approveDetail', { pr: prName(row.repo, row.number), title: row.detail?.subject ?? row.title }), confirm: rc ? S.requestGo : S.approveGo, cancel: S.approveCancel };
       const ok = host.confirm ? await host.confirm(ask) : (globalThis.confirm?.(`${ask.message}\n${ask.detail}`) ?? true);
       if (!ok) return;
     }
@@ -792,7 +792,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     setErr(key);
     // The owner sees the request at once, before the host answers. @req FR:reactor/board-page/act.progress
     const progressive = AI_KINDS.includes(kind) || kind === 'hand-off';
-    if (progressive) { clearTimeout(watching.current.get(key)?.timer); watching.current.set(key, { kind, action: kind === 'hand-off' ? S.actHandOff : progressAction(kind), pr: `${repoName(row.repo)} #${row.number}`, url: row.url, seen: false, at: Date.now(), retry: () => { void act(row, kind, assignee, true); } }); tell(key, undefined); }
+    if (progressive) { clearTimeout(watching.current.get(key)?.timer); watching.current.set(key, { kind, action: kind === 'hand-off' ? S.actHandOff : progressAction(kind), pr: prName(row.repo, row.number), url: row.url, seen: false, at: Date.now(), retry: () => { void act(row, kind, assignee, true); } }); tell(key, undefined); }
     // The row moves at once from local state; it goes back if the host fails. @req FR:reactor/board-page/act.optimistic
     const before = saved.actions[key];
     if (SAVED_KINDS.includes(kind)) setSaved((s) => ({ ...s, actions: { ...s.actions, [key]: { kind, at: new Date(now()).toISOString() } } }));
@@ -817,7 +817,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       if (progressive) { const w = watching.current.get(key); if (w) { w.settled = Date.now(); w.timer = setTimeout(() => check(key), 10100); } tell(key, undefined, 'info', { ...(undo ? { undo } : {}), ...(r?.message ? { text: r.message } : {}) }); void driver?.refresh(); }
       else {
         // The one builder: the PR, the label of the action, and the state; a pending intent ends as done when the host drops it. @req FR:reactor/board-page/notify.pr.replace
-        const pr = `${repoName(row.repo)} #${row.number}`; const label = progressAction(kind);
+        const pr = prName(row.repo, row.number); const label = progressAction(kind);
         if (r?.pending) pendingActs.current.set(key, { label, pr });
         notify?.({ text: r?.pending ? prSentence(pr, label, r.message) : r?.message ? prSentence(pr, label, r.message) : t('actDone', { action: label, pr }), kind: r?.pending ? 'info' : 'done', ...(r?.pending ? { state: 'working' as const } : {}), key: prNoticeKey(key), ...(undo ? { undo } : {}) });
       }
@@ -825,7 +825,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       const message = e instanceof Error ? e.message : String(e);
       failed = message;
       if (progressive) { if (e instanceof Declined) notifyApi?.clearKey(prNoticeKey(key)); else tell(key, undefined, 'error', { text: message }); watching.current.delete(key); }
-      if (!(e instanceof Declined)) { setErr(key, message); if (!progressive) notify?.({ text: prSentence(`${repoName(row.repo)} #${row.number}`, actionName(kind), message), kind: 'error', key: prFailKey(key, actionName(kind)) }); }
+      if (!(e instanceof Declined)) { setErr(key, message); if (!progressive) notify?.({ text: prSentence(prName(row.repo, row.number), actionName(kind), message), kind: 'error', key: prFailKey(key, actionName(kind)) }); }
       // @req FR:reactor/board-page/act.optimistic.rollback
       if (SAVED_KINDS.includes(kind)) setSaved((s) => { const { [key]: _gone, ...rest } = s.actions; return { ...s, actions: before ? { ...rest, [key]: before } : rest }; });
     }

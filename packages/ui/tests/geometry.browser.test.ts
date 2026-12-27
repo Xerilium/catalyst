@@ -182,4 +182,28 @@ run('the avatar circle', () => {
       }
     } finally { await page.close(); }
   }, 60000);
+  // The pixels of the circle, not its computed style: the gradient must reach the screen, in the light and the dark theme of the page.
+  it.each(['light', 'dark'] as const)('paints a chromatic gradient on the screen, not a flat grey, in the %s theme', async (scheme) => {
+    const page = await browser.newPage({ viewport: { width: 1200, height: 800 }, colorScheme: scheme });
+    try {
+      await page.goto(URL_!); await page.waitForTimeout(2500);
+      if (await page.locator('[data-testid=focus-leave]').count()) { await page.keyboard.press('Escape'); await page.waitForTimeout(500); }
+      await page.locator('[data-chat-toggle]').first().click(); await page.waitForTimeout(1500);
+      const avatars = page.locator('.rx-av[data-agent]');
+      expect(await avatars.count(), 'an avatar in the chat').toBeGreaterThan(0);
+      const shot = (await avatars.first().screenshot()).toString('base64');
+      const px = await page.evaluate(async (b64) => {
+        const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
+        const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+        const x = c.getContext('2d')!; x.drawImage(img, 0, 0);
+        return [[0.14, 0.4], [0.14, 0.6], [0.5, 0.92], [0.86, 0.4], [0.7, 0.14], [0.3, 0.14]].map(([fx, fy]) => Array.from(x.getImageData(Math.round(img.width * fx!), Math.round(img.height * fy!), 1, 1).data).slice(0, 3));
+      }, shot);
+      // A stroke of the white glyph can land on a sample; the rest is the circle.
+      const fill = px.filter(([r, g, b]) => !(r! > 240 && g! > 240 && b! > 240));
+      expect(fill.length, 'samples of the circle').toBeGreaterThanOrEqual(3);
+      for (const [r, g, b] of fill) expect(Math.max(r!, g!, b!) - Math.min(r!, g!, b!), `chromatic, not grey: ${r},${g},${b}`).toBeGreaterThan(25);
+      expect(new Set(fill.map((p) => p.join())).size, 'the circle is a gradient, not one color').toBeGreaterThan(1);
+      for (const [r, g, b] of fill) expect((r! + g! + b!) / 3, `dark enough for a white glyph: ${r},${g},${b}`).toBeLessThan(150);
+    } finally { await page.close(); }
+  }, 60000);
 });

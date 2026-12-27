@@ -24,7 +24,8 @@ import { ServerAddress, ServerPr, StopServer, serverKind } from './serverContext
 import { causesOf, diskTone, runCauseAction, DISK_TILE } from './sweepCause';
 import { HIGHLIGHT_MS, takeHighlight } from './highlight';
 import { TopList } from './UsageBlock';
-import { repoName } from './board';
+import { prRef } from '@xerilium/catalyst-queue/prRef';
+import { prName, repoName } from './board';
 import { S, actionName, ageText, flatTitle, t } from './strings';
 import './settings.css';
 import './monitor.css';
@@ -209,7 +210,7 @@ function PrRows({ pr, onOpen }: { pr: PrFacts; onOpen: (url: string, external?: 
   return (
     <>
       <Fact name={S.runDetRepo}><Link href={repoUrl} title={pr.repo} onClick={go(repoUrl, true)}>{repoName(pr.repo)}</Link></Fact>
-      <Fact name={S.runDetPr}><Link href={url} onClick={go(url)}>#{pr.number}</Link></Fact>
+      <Fact name={S.runDetPr}><Link href={url} onClick={go(url)}>{prName(pr.repo, pr.number)}</Link></Fact>
       {pr.title && <Fact name={S.runDetTitle}>{pr.title}</Fact>}
     </>
   );
@@ -586,7 +587,7 @@ function QueuedSection({ items, rows, runs, now, waiting = 0, queue, totals, par
               const kind = queuedKind(q);
               return (
                 <tr key={`${q.key}|${q.kind}`} className="rx-qrow" onClick={(e) => { (e.currentTarget as HTMLElement).querySelector('button')?.focus(); setOpen(q); }}>
-                  <th scope="row"><span className="rx-m">{q.key.replace(/#.*$/, '')}</span><span className="rx-qnum">#{queuedNumber(q.key)}</span></th>
+                  <th scope="row"><span className="rx-m">{prRef(q.key.replace(/#.*$/, ''), queuedNumber(q.key))}</span></th>
                   <td className="rx-cmd"><button type="button" className="rx-qopen rx-cut" title={row?.title} aria-label={t('queuedOpen', { kind: kind.toLowerCase(), key: q.key })} aria-haspopup="dialog">{row ? row.title : S.queuedCardGone}</button></td>
                   <td>{kind}</td>
                   <td>{age(now, q.at)}</td>
@@ -598,7 +599,7 @@ function QueuedSection({ items, rows, runs, now, waiting = 0, queue, totals, par
               const row = rowOf(p.key);
               return (
                 <tr key={`parked|${p.key}`} className="rx-qrow" data-parked>
-                  <th scope="row"><span className="rx-m">{p.key.replace(/#.*$/, '')}</span><span className="rx-qnum">#{queuedNumber(p.key)}</span></th>
+                  <th scope="row"><span className="rx-m">{prRef(p.key.replace(/#.*$/, ''), queuedNumber(p.key))}</span></th>
                   <td className="rx-cmd"><span className="rx-cut" title={row?.title}>{row ? row.title : S.queuedCardGone}</span></td>
                   <td><span className="rx-qtag">{S.queuedParked}</span></td>
                   <td>–</td>
@@ -686,7 +687,7 @@ function RunFlyout({ run, rows, onOpen, onOpenPr, onRecheck, onClose }: { run: R
         <span className="rx-m" role="status">{check.text ?? (copied ? S.runCopied : '')}</span>
         {noResult && <Button size="small" appearance="primary" icon={<ArrowSync16Regular />} disabled={check.busy} onClick={() => void recheck()}>{check.busy ? S.runRechecking : S.runRecheck}</Button>}
         <Button size="small" appearance="secondary" icon={<Copy16Regular />} onClick={copy}>{S.runCopy}</Button>
-        {url && <Button size="small" appearance="secondary" icon={<Open16Regular />} onClick={() => onOpen(url)}>{t('runOpenPr', { n })}</Button>}
+        {url && <Button size="small" appearance="secondary" icon={<Open16Regular />} onClick={() => onOpen(url)}>{t('runOpenPr', { pr: prName(run.key.replace(/#.*$/, ''), n) })}</Button>}
       </div>
     </ErrorFlyout>
   );
@@ -714,7 +715,7 @@ function StepRow({ note, rows, onOpen }: { note: Note; rows: QueueRow[]; onOpen:
       <button type="button" className="rx-hlrow" aria-haspopup="dialog" onClick={onOpen}>
         <span className="rx-hico"><StepIcon action={note.action} /></span>
         <time className="rx-m rx-mono">{clock(stepMs(note))}</time>
-        <span className="rx-grow rx-hname">{stepText(note)}{pr && <span className="rx-m"> · {repoName(pr.repo)} #{pr.number}{pr.title ? ` ${pr.title}` : ''}</span>}</span>
+        <span className="rx-grow rx-hname">{stepText(note)}{pr && <span className="rx-m"> · {prName(pr.repo, pr.number)}{pr.title ? ` ${pr.title}` : ''}</span>}</span>
         <span className="rx-hst">{note.outcome === 'failed' ? S.stepFailed : S.stepDone}</span>
       </button>
     </li>

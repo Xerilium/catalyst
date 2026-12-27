@@ -26,14 +26,14 @@
 .rx-av { --rx-d: 24px; position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; width: var(--rx-d); height: var(--rx-d); border-radius: 50%; background: var(--gen-color-surface-2); color: var(--gen-color-text-secondary); }
 .rx-av[data-size='28'] { --rx-d: 28px; }
 .rx-av[data-size='48'] { --rx-d: 48px; }
-.rx-av .rx-avf { border-radius: 50%; color: inherit; width: 100%; height: 100%; min-width: 0; }
-.rx-avf .fui-Avatar__icon { font-size: inherit; width: 100%; height: 100%; display: inline-flex; align-items: center; justify-content: center; }
+.rx-av .rx-avf { box-sizing: border-box; display: flex; align-items: center; justify-content: center; border-radius: 50%; color: inherit; width: 100%; height: 100%; min-width: 0; }
 /* The glyph box is 75% of the circle at every size, so the padding is even on all four sides; no use of the avatar sets its own. */
 .rx-avm { display: flex; align-items: center; justify-content: center; width: calc(var(--rx-d) * 0.75); height: calc(var(--rx-d) * 0.75); }
 .rx-avm svg { display: block; width: 100%; height: auto; max-height: 100%; }
 .rx-av[data-agent='reactor'], .rx-av[data-agent='catalyst'], .rx-av[data-agent='claude'], .rx-av[data-agent='agent'] { color: var(--gen-color-text-on-brand); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gen-color-text-on-brand) 14%, transparent); }
 /* The circle is the cyan-to-violet gradient of the mark, from the dark steps of the light ramp (the avatar pins that ramp), so a white glyph reads in both themes. It sits on the Fluent avatar, whose neutral grey would cover anything behind it. */
-.rx-av { --rx-avbg: linear-gradient(135deg, var(--gen-color-accent-50), var(--gen-color-brand-60)); }
+/* Literal stops of the light ramp (accent-50 and brand-60): a var would resolve in the dark mode of the page, to pastels, and a plain div has nothing for a component style to override. */
+.rx-av { --rx-avbg: linear-gradient(135deg, rgb(0 102 112), rgb(92 50 166)); }
 .rx-av[data-agent='reactor'] .rx-avf, .rx-av[data-agent='catalyst'] .rx-avf, .rx-av[data-agent='claude'] .rx-avf, .rx-av[data-agent='agent'] .rx-avf { background: var(--rx-avbg); color: var(--gen-color-text-on-brand); }
 .rx-av .rx-toriico { width: 100%; height: 100%; }
 .rx-av[data-agent='gemini'] { background: var(--rx-ag-gemini-bg); color: var(--rx-ag-gemini-fg); }

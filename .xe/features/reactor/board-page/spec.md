@@ -428,6 +428,7 @@ Project Maintainer needs every board action on the keyboard so that they clear t
   - **FR:look.copy** (P2): Every string MUST follow one rule set. It uses one ellipsis character and an en dash. It writes PR and Autopilot as shown, says select and not click, and has no exclamation mark
   - **FR:look.a11y** (P2): Every control MUST have a name. The board MUST have one main landmark. Heading levels MUST NOT skip a level
   - **FR:notify.fail** (P2): A failure that one action causes MUST show as one keyed error notice and MUST NOT show as inline text. Only the check of a field, a step of a dialog, and a state stay inline
+  - **FR:ui.pr-ref** (P1): Every text that names a PR MUST read `{alias} {n}`, for example `API 36`, built by the one shared `prRef` function, and MUST NOT show `#{n}`. A consistency test fails on a hand-built `#{n}` in a user-visible string of the UI or the host. GitHub addresses and code comments stay as they are.
   - **FR:look.dialog.focus** (P2): When a dialog closes, the focus MUST return to the control that opened it
   - **FR:look.narrow** (P2): At 360px wide the command bar MUST fit the window, with the search shrinking to the space left
   - **FR:keys.help.size** (P3): Cheat sheet MUST be a dialog 480px wide

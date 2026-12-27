@@ -19,12 +19,12 @@ describe('the one builder of PR notices', () => {
     expect(prFailKey('acme/app#1', 'Sweep')).toBe('pr:acme/app#1:fail:Sweep');
   });
   it('turns a "Working on it" message of the host into the in-progress state of the action, by label', () => {
-    expect(prSentence('app #1', 'Run now', 'Working on it: run-now on API 36.')).toBe('app #1: Run now in progress');
-    expect(prSentence('app #1', 'Refresh', 'Working on it: reading API 36 again.')).toBe('app #1: Refresh in progress');
+    expect(prSentence('app 1', 'Run now', 'Working on it: run-now on API 36.')).toBe('app 1: Run now in progress');
+    expect(prSentence('app 1', 'Refresh', 'Working on it: reading API 36 again.')).toBe('app 1: Refresh in progress');
   });
   it('adds the prefix to a host sentence that lacks it, and keeps one that has it', () => {
-    expect(prSentence('app #1', 'Pin', 'pinned.')).toBe('app #1: Pinned.');
-    expect(prSentence('app #1', 'Pin', 'app #1: Pin done')).toBe('app #1: Pin done');
+    expect(prSentence('app 1', 'Pin', 'pinned.')).toBe('app 1: Pinned.');
+    expect(prSentence('app 1', 'Pin', 'app 1: Pin done')).toBe('app 1: Pin done');
   });
 });
 
@@ -50,7 +50,7 @@ describe('PR notices in the bell', () => {
     const list = await rows();
     const text = list.map((r) => r.querySelector('.rx-ntext')!.textContent!);
     expect(text.length).toBe(1);
-    expect(text[0]).toMatch(/^app #1: /);
+    expect(text[0]).toMatch(/^app 1: /);
     expect(text.join(' ')).not.toMatch(/Working on it|run-now|hand-off/);
     expect(list[0]!.getAttribute('data-kind')).toBe('info');
     // In progress is a spinner, never a check.
@@ -69,7 +69,7 @@ describe('PR notices in the bell', () => {
     await pick(/^Sweep/);
     await act(async () => { await vi.advanceTimersByTimeAsync(300); });
     const list = await rows();
-    expect(list.map((r) => r.querySelector('.rx-ntext')!.textContent)).toEqual(['app #1: Sweep done']);
+    expect(list.map((r) => r.querySelector('.rx-ntext')!.textContent)).toEqual(['app 1: Sweep done']);
     expect(list[0]!.getAttribute('data-kind')).toBe('done');
     expect(list[0]!.getAttribute('data-unread')).toBeNull();
   });

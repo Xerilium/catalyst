@@ -135,7 +135,7 @@ describe('pane dock', () => {
     await user.click(within(rowOf(1)).getByRole('link', { name: '1' }));
     await r.push(state({ canBack: false, canForward: true }));
     const names = within(toolbar()).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent);
-    expect(names).toEqual(['Core', 'app', 'Copy link: #1 Title 1', 'Show PR details', 'Sweep', 'Autopilot', 'Review', 'More ways to review', 'Show or hide the PR pane', 'Back', 'Forward', 'Refresh page', 'Open in default browser', 'More']);
+    expect(names).toEqual(['Core', 'app', 'Copy link: app 1 Title 1', 'Show PR details', 'Sweep', 'Autopilot', 'Review', 'More ways to review', 'Show or hide the PR pane', 'Back', 'Forward', 'Refresh page', 'Open in default browser', 'More']);
     expect(within(toolbar()).queryByRole('button', { name: 'Close pane' })).toBeNull();
     // Reload sits right after Forward. @req FR:reactor/app/pane.toolbar.menu.reload
     expect(within(toolbar()).getByRole('button', { name: 'Back' })).toHaveAttribute('aria-disabled', 'true');
@@ -165,7 +165,7 @@ describe('pane dock', () => {
     expect(chips).toEqual(['collection', 'repo', 'pr']);
     expect(within(addr).getByText('Core')).toBeInTheDocument();
     const pr = addr.querySelector('[data-kind=pr]')!;
-    expect(pr).toHaveTextContent('#1');
+    expect(pr).toHaveTextContent('1');
     expect(pr).toHaveTextContent('Page title');
     expect(pr).toHaveAttribute('title', expect.stringContaining('Page title'));
     expect(addr.querySelectorAll('.rx-csep')).toHaveLength(3);

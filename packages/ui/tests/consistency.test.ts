@@ -274,3 +274,18 @@ describe("one question card", () => {
     expect(fn).not.toMatch(/replace\(\/\^\[\^\/\]/);
   });
 });
+
+describe('a PR is named in one way', () => {
+  /** @req FR:reactor/board-page/ui.pr-ref */
+  it('shows no "#n" in a string, a notice, or a row: every PR reads "{alias} {n}" through prRef', () => {
+    const allowed = /#\$\{n\.action\}|Issue #|rx-rank|label\.color|--rx-lbl|\bPull Request #|`#\$\{hex|#\{\{n\}\}\s*of|url\(#/;
+    const bad: string[] = [];
+    for (const f of files(/\.(ts|tsx)$/)) {
+      read(f).split('\n').forEach((line, i) => {
+        if (/^\s*(\/\/|\*|\/\*)/.test(line) || allowed.test(line)) return;
+        if (/(^|[\s'"`(>:])#(\$\{|\{\{|\{[a-z.]+\}|\d)/.test(line) && !/#\$\{(gid|hex)/.test(line)) bad.push(`${f}:${i + 1}`);
+      });
+    }
+    expect(bad).toEqual([]);
+  });
+});

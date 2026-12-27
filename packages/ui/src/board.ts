@@ -271,6 +271,9 @@ export const repoTitle = (repoOrKey: string): string => repoLabel(repoOrKey, NAM
 export const repoFriendly = (repo: string): string => NAMES[repo.toLowerCase()] ?? repo;
 
 /** The display name of a repo, else its name without the owner. @req FR:reactor/board-page/filter.repo.tip */
+import { prRef } from '@xerilium/catalyst-queue/prRef';
+/** A PR as the owner reads it: "{alias} {n}", from the repo. @req FR:reactor/board-page/ui.pr-ref */
+export const prName = (repo: string, n: number | string): string => prRef(repoName(repo), n);
 export const repoName = (repo: string): string => NAMES[repo.toLowerCase()] ?? baseName(repo);
 
 export const PULLS = (repo: string, ms?: string): string => `https://github.com/${repo}/pulls${ms === undefined ? '' : `?q=${encodeURIComponent(`is:pr is:open${ms === NONE ? ' no:milestone' : ` milestone:"${ms}"`}`)}`}`;

@@ -16,7 +16,7 @@ import type { Platform } from './platform';
 import { DEFAULT_COLLECTION_ICON, RepoIcon } from './icons';
 import { repoIconOf } from './repoIcon';
 import { crumbOf, chipOf, paneKey, paneReserve, paneLayout, prKeyOf, stepWidth, toolbarState, type PaneCommand, type PaneEvent, type PaneNotice, type PaneState, type OpenOptions } from './pane';
-import { repoName, rowKey } from './board';
+import { prName, repoName, rowKey } from './board';
 import { FlyoutRoot } from './flyout';
 import { extraOf } from './focus/extra';
 import { SplitAction } from './splitAction';
@@ -433,8 +433,8 @@ function Toolbar({ state, address, row, repos, icons, onFilter, pane, onAct, tog
               <RepoIcon value={icons?.[row.collection] ?? DEFAULT_COLLECTION_ICON} /><span>{row.collection}</span></button></>}
             {sep}<button type="button" className="rx-cr" data-kind="repo" title={t('paneShowOnly', { name: `${crumb.owner}/${crumb.repo}` })} onClick={() => onFilter?.([`${crumb.owner}/${crumb.repo}`])}>
               <RepoIcon value={repoIconOf(row?.repo ?? crumb.repo, row?.detail?.emoji)} /><span>{row ? repoName(row.repo) : crumb.repo}</span></button>
-            {sep}<button type="button" className="rx-cr rx-cr-pr" data-kind="pr" title={`${S.paneCopy}: ${prTitle || `#${crumb.number}`}`} aria-label={`${S.paneCopy}: #${crumb.number} ${prTitle}`.trim()} onClick={copy}>
-              <b>#{crumb.number}</b><i className="rx-pdiv" aria-hidden /><span>{prTitle}</span></button>
+            {sep}<button type="button" className="rx-cr rx-cr-pr" data-kind="pr" title={`${S.paneCopy}: ${prTitle || prName(crumb.repo, crumb.number)}`} aria-label={`${S.paneCopy}: ${prName(crumb.repo, crumb.number)} ${prTitle}`.trim()} onClick={copy}>
+              <b>{prName(crumb.repo, crumb.number)}</b><i className="rx-pdiv" aria-hidden /><span>{prTitle}</span></button>
           </>}
           {crumb?.kind === 'page' && <>{sep}<button type="button" className="rx-cr rx-cr-pr" data-kind="page" title={state.url} aria-label={`${S.paneCopy}: ${state.url}`} onClick={copy}><span>{crumb.host}</span></button></>}
           {!crumb && <span className="rx-cr-fill" />}
@@ -552,7 +552,7 @@ function Empty({ next, onNext }: { next?: QueueRow; onNext: () => void }) {
       <Open16Regular />
       <h2>{S.paneEmptyTitle}</h2>
       <p>{S.paneEmptyHint}</p>
-      {next && <Button appearance="primary" onClick={onNext}>{t('paneNext', { chip: chipOf(next.url) ?? `#${next.number}` })}</Button>}
+      {next && <Button appearance="primary" onClick={onNext}>{t('paneNext', { chip: chipOf(next.url) ?? prName(next.repo, next.number) })}</Button>}
     </div>
   );
 }

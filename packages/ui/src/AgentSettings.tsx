@@ -2,6 +2,7 @@
  * The Settings blocks that concern agents and Catalyst: the Catalyst repos, and the other repos with their commands, Install, and Autopilot.
  * Each block folds behind a row with its own chevron and a one-line summary, inside the Sweep card.
  */
+import { prName } from './board';
 import { Fail } from './notify';
 import { Fragment, createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { repoLabel } from '@xerilium/catalyst-queue/settings';
@@ -18,7 +19,7 @@ import { DEFAULT_COLLECTION_ICON, RepoIcon } from './icons';
 import { repoIconOf } from './repoIcon';
 
 type Save = (patch: Values, text: string) => Promise<void>;
-const STEP_LABEL: Record<CommandStep, 'sCmdSweep' | 'sCmdReview' | 'sCmdUpdate'> = { sweep: 'sCmdSweep', review: 'sCmdReview', update: 'sCmdUpdate' };
+const STEP_LABEL: Record<CommandStep, 'sCmdSweep' | 'sCmdReview' | 'sCmdUpdate' | 'sCmdLoop'> = { sweep: 'sCmdSweep', review: 'sCmdReview', update: 'sCmdUpdate', loop: 'sCmdLoop' };
 const fail = (e: unknown) => (e instanceof Error ? e.message : String(e));
 /** A name with spaces around each `/`. @req FR:reactor/board-page/settings.catalyst.align */
 export const spaced = (name: string): string => name.replaceAll(/\s*\/\s*/g, ' / ');
@@ -130,7 +131,7 @@ function PrRun({ run, host, busy, done, current = '', failure, onRetry, onBranch
   if (run.state === 'busy') return <div className={`rx-prun ${className}`} role="status" aria-live="polite"><p className="rx-m rx-progt">{busy}</p><ProgressBar /></div>;
   if (run.state === 'current') return <p className={`rx-m ${className}`} role="status">{current}</p>;
   if (run.state === 'done') return <div className={`rx-prdone ${className}`}><p className="rx-m" role="status">{done} {link(run.pr, S.sInstalledLink)}</p>{children}</div>;
-  if (run.state === 'open') return <p className={`rx-m ${className}`} role="status">{run.found ? foundPr : S.sBranchPrOpen} {link(run.pr, t('sBranchPrLink', { n: run.pr.number }))}</p>;
+  if (run.state === 'open') return <p className={`rx-m ${className}`} role="status">{run.found ? foundPr : S.sBranchPrOpen} {link(run.pr, t('sBranchPrLink', { pr: prName(/([^/]+\/[^/]+)\/pull\//i.exec(run.pr.url)?.[1] ?? '', run.pr.number) }))}</p>;
   if (run.state === 'branch') {
     return (
       <div className={`rx-brn ${className}`}>
@@ -336,6 +337,7 @@ export function CommandsBlock({ host, values, save, cat: loaded, loading, repos,
       {found && found.platforms.length > 0 && <p className="rx-srow rx-m rx-cmdp" data-testid="commands-source">{t('sCmdSource', { platforms })}</p>}
       {!cat && <p className="rx-note rx-srow" role="status">{loading ? S.sCommandsLoading : S.sCommandsNone}</p>}
       {cat && others.length === 0 && <p className="rx-note rx-srow">{S.sCommandsNone}</p>}
+      {cat && Object.values(cat.repos).some((v) => v.catalyst) && <p className="rx-note rx-srow" data-testid="commands-catalyst-note">{S.sCmdCatalystNote}</p>}
       {others.map((repo) => {
         const mine = found?.repos[repo];
         const groups = groupCommands(found?.commands ?? [], mine?.commands, cannot);
@@ -680,7 +682,7 @@ export function CatalystHealth({ host, cat: loaded, loading, names = {}, icons =
    */
   const action = (r: CatRow, st: Run | undefined, tip?: string) => {
     const pr = prOf(st);
-    if (pr && host) return <PrAnchor host={host} pr={pr}>{apBusy[r.repo] ? <span className="rx-apon"><Spinner size="extra-tiny" aria-label={S.sUpgradeAutopilotBusy} /></span> : apOf(r.repo, st) === true && <span className="rx-apon" role="img" aria-label={S.sUpgradeAutopilotOn} title={S.sUpgradeAutopilotOn}><Bot16Regular aria-hidden /></span>}{t('sBranchPrLink', { n: pr.number })}</PrAnchor>;
+    if (pr && host) return <PrAnchor host={host} pr={pr}>{apBusy[r.repo] ? <span className="rx-apon"><Spinner size="extra-tiny" aria-label={S.sUpgradeAutopilotBusy} /></span> : apOf(r.repo, st) === true && <span className="rx-apon" role="img" aria-label={S.sUpgradeAutopilotOn} title={S.sUpgradeAutopilotOn}><Bot16Regular aria-hidden /></span>}{t('sBranchPrLink', { pr: prName(r.repo, pr.number) })}</PrAnchor>;
     if (canUpgrade && !hasPr(r.repo)) return <Button size="small" appearance="outline" disabledFocusable={!can.ok || st?.state === 'busy'} title={can.ok ? tip : can.reason} onClick={() => setAsking(r.repo)}>{S.sUpgrade}</Button>;
     return null;
   };

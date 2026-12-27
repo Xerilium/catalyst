@@ -62,12 +62,12 @@ describe('the circle and the stroke of every mark keep their gradient', () => {
     });
     expect(new Set(ids).size).toBe(ids.length);
   });
-  it('fills the circle of each avatar with the cyan-to-violet gradient of the mark, on the Fluent avatar itself so its neutral grey never shows', () => {
+  it('fills the circle of each avatar with the cyan-to-violet gradient of the mark, on a plain div, so no component style can cover it', () => {
     for (const from of ['reactor', 'catalyst', 'claude', 'agent']) {
       const sel = `.rx-av[data-agent='${from}'] .rx-avf`;
       expect(css, from).toMatch(new RegExp(`${sel.replace(/[[\]().']/g, '\\$&')}[^{]*\\{[^}]*background: var\\(--rx-avbg\\)[^}]*color: var\\(--gen-color-text-on-brand\\)`));
     }
-    expect(css).toMatch(/--rx-avbg: linear-gradient\(135deg, var\(--gen-color-accent-50\), var\(--gen-color-brand-60\)\)/);
+    expect(css).toMatch(/--rx-avbg: linear-gradient\(135deg, rgb\(0 102 112\), rgb\(92 50 166\)\)/);
   });
   it('pins the light ramp on the avatar, so the circle is the same dark gradient in the light and the dark theme', () => {
     const { container } = render(<Avatar from="catalyst" size={24} />);

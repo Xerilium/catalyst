@@ -27,6 +27,7 @@ import { ActivityBody, visibleActivity } from './chatActivity';
 import { JumpToLatest, ToolRow, groupLabel, runningLabel, refName, Avatar, cardName, commandOf, ICONS, kindOf, stepLabel, verbOf, CopyMessage } from './chatParts';
 import { Markdown } from './markdown';
 import { repoName } from './board';
+import { prRef } from '@xerilium/catalyst-queue/prRef';
 import type { Open } from './links';
 import { S, t } from './strings';
 import './chat.css';
@@ -359,10 +360,13 @@ export function ChatPanel({ activity, host, target, title: first, open, onClose,
     if (q === undefined || !view) return;
     try { await host.cancel?.(view.chatId, i, q); if (!text.trim()) setText(q); } catch { /* the queue moved on: the message went already */ }
   };
+  /** The plain reason the host gave when Send now failed, shown on that queued row. */
+  const [queueErr, setQueueErr] = useState<Record<number, string>>({});
   const sendNowQueued = async (i: number) => {
     const q = view?.queued[i];
     if (q === undefined || !view) return;
-    try { await host.sendNow?.(view.chatId, i, q); } catch { /* the queue moved on: the message went already */ }
+    setQueueErr((e) => { const { [i]: _drop, ...rest } = e; return rest; });
+    try { await host.sendNow?.(view.chatId, i, q); } catch (e) { setQueueErr((x) => ({ ...x, [i]: e instanceof Error && e.message ? e.message : S.chatFail })); }
   };
   const onFeedKey = (e: KeyboardEvent<HTMLDivElement>) => {
     const art = (e.target as HTMLElement).closest('article') as HTMLElement | null;
@@ -432,7 +436,7 @@ export function ChatPanel({ activity, host, target, title: first, open, onClose,
     try {
       const attachments = await Promise.all(held.filter((f) => IMAGE.test(f.type)).map(readFile));
       await host.send(view.chatId, { text: body, ...(attachments.length ? { attachments } : {}), ...(interruptRun ? { interruptRun: true } : {}) });
-      if (stepOnly) await host.sendNow!(view.chatId, place, body).catch(() => undefined);
+      if (stepOnly) await host.sendNow!(view.chatId, place, body).catch((e: unknown) => { setQueueErr((x) => ({ ...x, [place]: e instanceof Error && e.message ? e.message : S.chatFail })); });
     } catch (e) { sent.current = undefined; setText((x) => x || body); setFiles((x) => (x.length ? x : held)); setFail({ text: e instanceof Error ? e.message : S.chatFail, ...(e instanceof ChatFail && e.next ? { next: e.next } : {}) }); }
   };
   const next = (n: ChatNext) => {
@@ -535,7 +539,7 @@ export function ChatPanel({ activity, host, target, title: first, open, onClose,
         </>
       );
     }
-    if (r.lane === 'me') return <>{groupHead(i, 'me') && stamp(r) && <div className="rx-agenthead rx-mehead">{clock(stamp(r))}</div>}<div className="rx-mebubble"><p>{m.text}</p></div>{m.delivery && <span className="rx-delivery" data-state={m.delivery}>{m.delivery === 'saved' ? S.chatDeliverySaved : m.delivery === 'delivered' ? S.chatDeliveryDelivered : S.chatDeliverySeen}</span>}{m.queued && <span className="rx-queuednote">{S.chatQueuedNote}{host.sendNow && <Button size="small" appearance="subtle" className="rx-qnow" onClick={() => void sendNowQueued(Number(m.id.slice(1)))}>{S.chatSendNow}</Button>}{canCancel && <Button size="small" appearance="subtle" className="rx-tbb rx-qcancel" icon={<Dismiss16Regular />} aria-label={S.chatCancelMsg} title={S.chatCancelMsg} onClick={() => void cancelQueued(Number(m.id.slice(1)))} />}</span>}</>;
+    if (r.lane === 'me') return <>{groupHead(i, 'me') && stamp(r) && <div className="rx-agenthead rx-mehead">{clock(stamp(r))}</div>}<div className="rx-mebubble"><p>{m.text}</p></div>{m.delivery && <span className="rx-delivery" data-state={m.delivery}>{m.delivery === 'saved' ? S.chatDeliverySaved : m.delivery === 'delivered' ? S.chatDeliveryDelivered : S.chatDeliverySeen}</span>}{m.queued && <span className="rx-queuednote">{S.chatQueuedNote}{host.sendNow && <Button size="small" appearance="subtle" className="rx-qnow" onClick={() => void sendNowQueued(Number(m.id.slice(1)))}>{S.chatSendNow}</Button>}{canCancel && <Button size="small" appearance="subtle" className="rx-tbb rx-qcancel" icon={<Dismiss16Regular />} aria-label={S.chatCancelMsg} title={S.chatCancelMsg} onClick={() => void cancelQueued(Number(m.id.slice(1)))} />}</span>}{m.queued && queueErr[Number(m.id.slice(1))] && <span className="rx-delivery" role="status" data-state="failed" data-testid="queue-error">{queueErr[Number(m.id.slice(1))]}</span>}</>;
     const long = hist.current.has(r.id) && lineCount(m.text) > LONG && !m.streaming;
     // Decisions, Open threads and Suggested tasks fold into one line; Reactor shows them elsewhere. @req FR:reactor/chat/read.report
     const rep = m.streaming ? { kept: m.text, sections: [] } : foldReport(m.text);
@@ -625,7 +629,7 @@ export function ChatPanel({ activity, host, target, title: first, open, onClose,
                   <div className="rx-intro" data-testid="tori-intro"><Avatar from={agent} size={48} presence={view.presence} /><h3 className="rx-emptytitle">{S.chatToriIntro1}</h3><p className="rx-emptysub">{S.chatToriIntro2}</p></div>
                 ) : <>
                   <Avatar from={agent} size={48} presence={view.presence} />
-                  <h3 className="rx-emptytitle">{other ? t('chatAgentReady', { name: agentName }) : offline ? t('chatNoSession', { n: num ?? '' }) : t('chatReady', { name: agentName, n: num ?? '' })}</h3>
+                  <h3 className="rx-emptytitle">{other ? t('chatAgentReady', { name: agentName }) : offline ? t('chatNoSession', { pr: alias && num !== undefined ? prRef(alias, num) : '' }) : t('chatReady', { name: agentName, pr: alias && num !== undefined ? prRef(alias, num) : '' })}</h3>
                   <p className="rx-emptysub">{other ? S.chatAgentReadySub : offline ? S.chatNoSessionSub : t('chatReadySub', { name: agentName })}</p>
                 </>}
                 <ul className="rx-chips">{chips.map((c) => <li key={c}><button type="button" className="rx-chip" onClick={() => { setText(c); box.current?.focus(); }}>{c}</button></li>)}</ul>

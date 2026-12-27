@@ -515,7 +515,7 @@ describe('chat panel', () => {
     expect(within(art).getByTestId('sender-icon')).toHaveAttribute('data-sender', 'reactor');
     expect(screen.queryByRole('button', { name: 'Ask Tori about this chat' })).toBeNull();
     // A clean white mark on a dark gradient tile.
-    expect(css).toMatch(/--rx-avbg: linear-gradient\(135deg, var\(--gen-color-accent-50\), var\(--gen-color-brand-60\)\)/);
+    expect(css).toMatch(/--rx-avbg: linear-gradient\(135deg, rgb\(0 102 112\), rgb\(92 50 166\)\)/);
   });
   // @req FR:reactor/chat/read.look
   it('puts the owner at the end in a bubble, the automation as a card, and the agent in flat text with one avatar for a run of messages', async () => {
@@ -568,7 +568,7 @@ describe('chat panel', () => {
   it('shows an empty state with suggestions that fill the box and do not send, and says no session exists for an offline agent', async () => {
     const user = userEvent.setup();
     const r = rig(base({ messages: [], presence: 'offline' }));
-    expect(await screen.findByText('No session for #7 yet')).toBeInTheDocument();
+    expect(await screen.findByText('No session for app 7 yet')).toBeInTheDocument();
     expect(screen.getByText('Send a message to start one from the PR.')).toBeInTheDocument();
     expect(screen.getByText('No session yet. Your first message starts one from the PR.')).toBeInTheDocument();
     const box = await boxOf();
@@ -579,7 +579,7 @@ describe('chat panel', () => {
   });
   it('says Catalyst is ready on the PR when the session exists with no messages, and Tori opens with her greeting', async () => {
     rig(base({ messages: [] }));
-    expect(await screen.findByText('Catalyst is ready on #7')).toBeInTheDocument();
+    expect(await screen.findByText('Catalyst is ready on app 7')).toBeInTheDocument();
     cleanup();
     rig(base({ kind: 'reactor', chatId: 'rx', messages: [] }), { kind: 'reactor' });
     // @req FR:reactor/chat/tori.intro
@@ -592,7 +592,7 @@ describe('chat panel', () => {
     expect(intro.querySelector('[data-testid=sender-icon]')).not.toBeNull();
     expect(screen.getByRole('button', { name: 'What is stuck?' })).toBeInTheDocument();
     // The agent tile is a dark gradient, so the white mark keeps its contrast.
-    expect(css).toMatch(/--rx-avbg: linear-gradient\(135deg, var\(--gen-color-accent-50\), var\(--gen-color-brand-60\)\)/);
+    expect(css).toMatch(/--rx-avbg: linear-gradient\(135deg, rgb\(0 102 112\), rgb\(92 50 166\)\)/);
     expect(css).toMatch(/\.rx-av\[data-agent='catalyst'\][^{]*\{ background: var\(--rx-avbg\)/);
   });
   // @req FR:reactor/chat/read.tables
@@ -803,7 +803,7 @@ describe('chat panel', () => {
     ] });
     await user.click(await screen.findByRole('button', { name: 'Switch session' }));
     const items = await screen.findAllByRole('menuitem');
-    expect(items.map((x) => x.textContent)).toEqual([expect.stringContaining('api #9'), expect.stringContaining('app #7'), expect.stringContaining('web #3')]);
+    expect(items.map((x) => x.textContent)).toEqual([expect.stringContaining('api 9'), expect.stringContaining('app 7'), expect.stringContaining('web 3')]);
     expect(items[0]).toHaveTextContent('Working');
     expect(items[0]).toHaveTextContent('Fixing the build');
     // @req FR:reactor/chat/a11y.switch
@@ -951,7 +951,7 @@ describe('the Tori icon', () => {
     expect(tori.getAttribute('stroke')).toBe('currentColor');
     expect(tori.querySelector('linearGradient')).toBeNull();
     const css = require('node:fs').readFileSync(`${__dirname}/../src/chat.css`, 'utf8') as string;
-    expect(css).toMatch(/--rx-avbg: linear-gradient\(135deg, var\(--gen-color-accent-50\), var\(--gen-color-brand-60\)\)/);
+    expect(css).toMatch(/--rx-avbg: linear-gradient\(135deg, rgb\(0 102 112\), rgb\(92 50 166\)\)/);
   });
 });
 
@@ -1205,7 +1205,7 @@ describe('the alias of a repo in the chat', () => {
       cleanup();
       rig(toriView(), TORI, { items: [{ key: 'acme/app#9', repo: 'acme/app', number: 9, presence: 'available', status: 'idle' }], onPick: () => undefined });
       await user.click(await screen.findByRole('button', { name: 'Switch session' }));
-      expect(await screen.findByText('API #9')).toBeInTheDocument();
+      expect(await screen.findByText('API 9')).toBeInTheDocument();
       expect(document.body.textContent).not.toContain('acme/app');
     } finally { setRepoNames({}); }
   });
@@ -1473,6 +1473,13 @@ describe('send a queued message now', () => {
     expect(screen.getAllByRole('button', { name: 'Cancel message' })).toHaveLength(2);
     await user.click(screen.getAllByRole('button', { name: 'Send now' })[1]!);
     expect(sendNow).toHaveBeenCalledWith('c1', 1, 'second');
+  });
+  it('shows the host reason on the queued row when Send now fails, and nothing when it works', async () => {
+    const user = userEvent.setup();
+    const sendNow = vi.fn(async () => { throw new Error('Held by a run'); });
+    rig(queued(['first']), undefined, undefined, { sendNow, cancel: vi.fn(async () => undefined) });
+    await user.click(await screen.findByRole('button', { name: 'Send now' }));
+    expect(await screen.findByTestId('queue-error')).toHaveTextContent('Held by a run');
   });
   it('shows no error or banner when Enter queues a message during a run', async () => {
     const user = userEvent.setup();

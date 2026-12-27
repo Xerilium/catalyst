@@ -554,13 +554,13 @@ describe('the quit toast', () => {
   it('drains: names the sessions it waits for, three at most, then +n', async () => {
     const on = (n: number) => Array.from({ length: n }, (_, i) => ({ key: `acme/app#${i + 1}`, kind: 'review' }));
     const two = await run({ draining: { left: 2, on: on(2) } });
-    expect(two.bar).toHaveTextContent('Quitting after app #1, app #2 finish');
+    expect(two.bar).toHaveTextContent('Quitting after app 1, app 2 finish');
     cleanup();
     const five = await run({ draining: { left: 5, on: on(5) } });
-    expect(five.bar).toHaveTextContent('Quitting after app #1, app #2, app #3 +2 finish');
+    expect(five.bar).toHaveTextContent('Quitting after app 1, app 2, app 3 +2 finish');
     cleanup();
     const one = await run({ draining: { left: 1, on: on(1) } });
-    expect(one.bar).toHaveTextContent('Quitting after app #1 finishes');
+    expect(one.bar).toHaveTextContent('Quitting after app 1 finishes');
   });
   /** @req FR:reactor/sweep-driver/quit.toast */
   it('drains: names a session with the alias of Reactor for its repo, as the chat and notices do', async () => {
@@ -569,7 +569,7 @@ describe('the quit toast', () => {
     render(<QueuePage host={r.h} now={() => NOW} />);
     await ready();
     const bar = await screen.findByTestId('quit-toast');
-    expect(bar).toHaveTextContent('Quitting after FH API #36 finishes');
+    expect(bar).toHaveTextContent('Quitting after FH API 36 finishes');
     expect(bar).not.toHaveTextContent('acme');
   });
   /** @req FR:reactor/sweep-driver/quit.local */
@@ -758,7 +758,7 @@ describe('Queued for AI subgroups', () => {
     await ready();
     await user.click(await ring());
     const q = within(await screen.findByRole('dialog')).getByRole('region', { name: 'Queue' });
-    expect([...q.querySelectorAll('li')].map((l) => l.textContent)).toEqual(['1 app #1', '2 app #2', '3 app #3']);
+    expect([...q.querySelectorAll('li')].map((l) => l.textContent)).toEqual(['1 app 1', '2 app 2', '3 app 3']);
   });
   /** @req FR:reactor/board-page/open.groups.pending.wip */
   it('shows the WIP note on a WIP row', async () => {

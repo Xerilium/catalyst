@@ -50,7 +50,7 @@ describe('pane rules', () => {
   // @req FR:reactor/app/pane.toolbar.chip
   // @req FR:reactor/app/pane.active
   it('names the PR an address shows', () => {
-    expect(chipOf('https://github.com/acme/app/pull/918/files')).toBe('app #918');
+    expect(chipOf('https://github.com/acme/app/pull/918/files')).toBe('app 918');
     expect(chipOf('https://github.com/acme/app/issues/3')).toBeNull();
     expect(prKeyOf('https://github.com/acme/app/pull/918#x')).toBe('acme/app#918');
     expect(prKeyOf('https://github.com/acme')).toBeNull();
