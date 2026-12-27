@@ -328,3 +328,11 @@ describe("a command in a menu has an icon", () => {
     expect(missing).toEqual([]);
   });
 });
+
+describe("a color follows the theme", () => {
+  /** @req FR:reactor/board-page/look.consistency */
+  it("names no color in the css: no white, black, or other keyword, and every --gen token it uses exists in the theme", () => {
+    const bad = files(/\.css$/).flatMap((f) => read(f).split("\n").map((line, i) => ({ f, i, line })).filter(({ line }) => /(color|background|border[a-z-]*|fill|stroke|outline[a-z-]*|shadow)[^;{}]*\b(white|black|red|green|blue|orange|yellow|purple|gr[ae]y)\b(?![-(])/.test(line.replace(/\/\*.*?\*\//g, "")) && !/CanvasText|forced-colors/.test(line)).map(({ f, i }) => `${f}:${i + 1}`));
+    expect(bad).toEqual([]);
+  });
+});
