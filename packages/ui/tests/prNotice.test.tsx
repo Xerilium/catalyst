@@ -53,6 +53,16 @@ describe('PR notices in the bell', () => {
     expect(text[0]).toMatch(/^app #1: /);
     expect(text.join(' ')).not.toMatch(/Working on it|run-now|hand-off/);
     expect(list[0]!.getAttribute('data-kind')).toBe('info');
+    // In progress is a spinner, never a check.
+    expect(list[0]!.querySelector('[data-state=working]')).not.toBeNull();
+    expect(list[0]!.querySelector('[data-tone=success]')).toBeNull();
+  });
+  it('shows a held request with the clock', async () => {
+    const { pick, rows } = await setup({ items: [{ key: KEY, kind: 'sweep', state: 'waiting', why: 'Waiting for memory: 91% used', position: { n: 2, of: 3 }, rank: 2 }] });
+    await pick(/^Sweep/);
+    await act(async () => { await vi.advanceTimersByTimeAsync(300); });
+    const list = await rows();
+    expect(list[0]!.querySelector('[data-state=held]')).not.toBeNull();
   });
   it('replaces the row of a PR in place when a later state arrives, so one row per PR stays', async () => {
     const { pick, rows } = await setup({ finished: [{ key: KEY, kind: 'sweep', outcome: 'done', at: at() }] });

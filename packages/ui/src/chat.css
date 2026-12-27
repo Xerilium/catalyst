@@ -426,3 +426,13 @@ html[data-tori-docked] .rx-main > .rx-work { margin-inline-start: min(440px, 92v
 
 /* The muted line under a message to the agent: where it stands. @req FR:reactor/chat/read.delivery */
 .rx-delivery { align-self: flex-end; margin-block-start: 2px; font-size: 12px; line-height: 16px; color: var(--gen-color-text-secondary); }
+
+/* The activity rows of a PR: one compact line each, under the header of the sender. @req FR:reactor/chat/read.activity */
+.rx-chatmsg[data-look='activity'] { align-self: flex-start; max-width: var(--rx-blockmax); position: relative; padding-inline-start: 32px; }
+.rx-actrow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gen-space-xs) var(--gen-space-s); font-size: var(--gen-type-caption1-size); color: var(--gen-color-text-secondary); min-height: 24px; }
+.rx-acticon { display: inline-flex; width: 16px; height: 16px; align-items: center; justify-content: center; flex: none; }
+.rx-acttext { min-width: 0; overflow-wrap: anywhere; }
+.rx-actchip { padding: 0 6px; border-radius: var(--gen-radius-m); background: var(--gen-color-surface-2); font-size: var(--gen-type-caption2-size); white-space: nowrap; }
+.rx-actchip[data-state='failed'] { color: var(--gen-color-status-error-fg); }
+.rx-actchip[data-state='held'] { color: var(--gen-color-status-warning-fg); }
+.rx-actreason { flex-basis: 100%; padding-inline-start: 24px; color: var(--gen-color-text-secondary); }

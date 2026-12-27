@@ -16,12 +16,21 @@ export interface ChatMessage { id: string; role: 'owner' | 'agent' | 'tool'; /**
 /** The PR a chat of Tori helps with: the PR, and the PR agent chat to read, as the host builds a read-only summary of it. @req FR:reactor/chat/tori.context */
 export interface ToriContext { repo: string; number: number; chatId?: string }
 
+/** One event of the activity of a PR, as the host sends it. A row with the same `id` replaces the earlier one. @req FR:reactor/chat/read.activity */
+export interface ActivityEvent {
+  id: string; ts: string; updated: string; kind: string; text: string;
+  state: 'requested' | 'queued' | 'started' | 'done' | 'failed' | 'cancelled' | 'held' | 'saved' | 'delivered' | 'acked' | 'info';
+  actor: 'owner' | 'tori' | 'reactor' | 'agent'; key: string; reason?: string;
+}
+
 export interface ChatView {
   chatId: string; kind: 'pr' | 'reactor' | 'repo' | 'agent'; title: string; prNumber?: number; repo: string;
   state: 'idle' | 'busy' | 'turn' | 'error';
   presence: ChatPresence;
   busyBy?: { runId: string; action: string };
   messages: ChatMessage[]; queued: string[];
+  /** What happened for the PR, by time; it shows with no live session. @req FR:reactor/chat/read.activity */
+  activity?: ActivityEvent[];
   model?: string; effort?: string; plan: boolean; commands: string[];
   spawned: { chatId: string; repo: string }[]; canDesktop: boolean;
   /** The model and effort in use when the chat sets none. */

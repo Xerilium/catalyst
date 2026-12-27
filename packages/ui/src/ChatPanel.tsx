@@ -20,9 +20,10 @@ import { ModelMenu, SessionSwitcher, type SwitchItem } from './chatBits';
 import { ToriLive } from './toriLive';
 import { AskCard } from './askCard';
 import { StatusIcon } from './statusIcon';
-import { ChatFail, type ChatHost, type ChatMessage, type ChatNext, type ChatSender, type ChatView, type ToriContext } from './chat';
+import { ChatFail, type ActivityEvent, type ChatHost, type ChatMessage, type ChatNext, type ChatSender, type ChatView, type ToriContext } from './chat';
 import { loadChatDraft, saveChatDraft } from './chatDrafts';
 import { foldReport } from './reportFold';
+import { ActivityBody, visibleActivity } from './chatActivity';
 import { JumpToLatest, ToolRow, groupLabel, runningLabel, refName, Avatar, cardName, commandOf, ICONS, kindOf, stepLabel, verbOf, CopyMessage } from './chatParts';
 import { Markdown } from './markdown';
 import { repoName } from './board';
@@ -50,13 +51,14 @@ const GROUP = 1;
 
 /** What a chat is about: a PR, Reactor itself, or a chat that is open already. */
 export type ChatTarget = { kind: 'pr'; repo: string; prNumber: number } | { kind: 'reactor'; context?: ToriContext } | { kind: 'agent'; id: string } | { kind: 'chat'; chatId: string; title: string };
-export interface ChatPanelProps { host: ChatHost; target: ChatTarget; title: string; open: Open; onClose: () => void; onMonitoring?: () => void; /** Tori only: whether she docks beside the list, and the switch. @req FR:reactor/chat/tori.dock */ dock?: { docked: boolean; flip: () => void }; /** Where the header goes, as the address bar of the pane does; without it the header shows above the feed. @req FR:reactor/chat/tab.pr.top */ /** The active and recent PR agent sessions, and the pick that opens one on its Chat tab. @req FR:reactor/chat/switch.list */ sessions?: { items: SwitchItem[]; onPick: (key: string) => void; /** The agents of the owner, listed with the PR sessions. @req FR:reactor/releases/engage.open */ agents?: AgentInfo[]; onAgent?: (id: string) => void }; headerHost?: HTMLElement | null; /** Text the composer starts with; the owner sends it. */ draft?: string; /** A PR agent chat: opens Tori with this PR as her context. @req FR:reactor/chat/tori.context.slash */ onTori?: (context: ToriContext) => void }
+export interface ChatPanelProps { /** What the owner can do from an activity row. @req FR:reactor/chat/read.activity */ activity?: { retry: (e: ActivityEvent) => void; startAnyway: () => void }; host: ChatHost; target: ChatTarget; title: string; open: Open; onClose: () => void; onMonitoring?: () => void; /** Tori only: whether she docks beside the list, and the switch. @req FR:reactor/chat/tori.dock */ dock?: { docked: boolean; flip: () => void }; /** Where the header goes, as the address bar of the pane does; without it the header shows above the feed. @req FR:reactor/chat/tab.pr.top */ /** The active and recent PR agent sessions, and the pick that opens one on its Chat tab. @req FR:reactor/chat/switch.list */ sessions?: { items: SwitchItem[]; onPick: (key: string) => void; /** The agents of the owner, listed with the PR sessions. @req FR:reactor/releases/engage.open */ agents?: AgentInfo[]; onAgent?: (id: string) => void }; headerHost?: HTMLElement | null; /** Text the composer starts with; the owner sends it. */ draft?: string; /** A PR agent chat: opens Tori with this PR as her context. @req FR:reactor/chat/tori.context.slash */ onTori?: (context: ToriContext) => void }
 
 type Msg = ChatMessage & { queued?: boolean };
 type Row =
   | { id: string; kind: 'msg'; m: Msg; lane: 'me' | 'automation' | 'agent' }
   | { id: string; kind: 'step'; m: Msg; lane: 'agent' }
   | { id: string; kind: 'steps'; ms: Msg[]; lane: 'agent' }
+  | { id: string; kind: 'act'; ev: ActivityEvent; lane: 'activity' }
   | { id: string; kind: 'sys'; text: string; icon: 'info' | 'error' | 'lock'; action?: { label: string; run: () => void }; lane: 'sys' };
 
 const lineCount = (s: string) => s.split('\n').length;
@@ -105,6 +107,25 @@ function rowsOf(msgs: Msg[]): Row[] {
   return rows;
 }
 
+/** Who an activity row speaks as: Tori for her own, Reactor for the rest. */
+const senderOf = (e: ActivityEvent): 'tori' | 'reactor' => (e.actor === 'tori' ? 'tori' : 'reactor');
+/** When a row was written, in ms. */
+const rowAt = (r: Row | undefined): number | undefined => (r?.kind === 'msg' || r?.kind === 'step' ? r.m.at : r?.kind === 'steps' ? r.ms[0]?.at : r?.kind === 'act' ? Date.parse(r.ev.ts) : undefined);
+/** The rows of the thread with the activity rows between them, by time; a row with no time keeps its place. */
+function withActivity(rows: Row[], events: ActivityEvent[]): Row[] {
+  if (!events.length) return rows;
+  const acts: Row[] = events.map((ev) => ({ id: `act:${ev.id}`, kind: 'act', ev, lane: 'activity' }));
+  acts.sort((a, b) => (rowAt(a) ?? 0) - (rowAt(b) ?? 0));
+  const out: Row[] = [];
+  let k = 0;
+  for (const r of rows) {
+    const at = rowAt(r);
+    while (k < acts.length && at !== undefined && rowAt(acts[k]) !== undefined && rowAt(acts[k])! <= at) out.push(acts[k++]!);
+    out.push(r);
+  }
+  return [...out, ...acts.slice(k)];
+}
+
 function SysRow({ text, icon, action, alert }: { text: string; icon: 'info' | 'error' | 'lock'; action?: { label: string; run: () => void } | undefined; alert?: boolean }) {
   return (
     <div className="rx-sysrow" data-icon={icon} role={alert ? 'alert' : undefined}>
@@ -138,7 +159,7 @@ function Step({ m, open, expanded, onToggle }: { m: Msg; open: boolean; expanded
 /** The window in which the same text is not sent twice, so a held key or a double click sends once. @req FR:reactor/chat/composer.dupe */
 export const SEND_AGAIN_MS = 3000;
 
-export function ChatPanel({ host, target, title: first, open, onClose, onMonitoring, headerHost, draft, dock, sessions, onTori }: ChatPanelProps) {
+export function ChatPanel({ activity, host, target, title: first, open, onClose, onMonitoring, headerHost, draft, dock, sessions, onTori }: ChatPanelProps) {
   // A chat opens from a PR or Reactor; a session it started opens on top, and Back returns. @req FR:reactor/chat/kinds.spawn.link
   const [stack, setStack] = useState<{ target: ChatTarget; title: string }[]>([{ target, title: first }]);
   const here = stack[stack.length - 1]!;
@@ -206,7 +227,8 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
   const msgs = useMemo<Msg[]>(() => [...(view?.messages ?? []), ...(view?.queued ?? []).map((q, i) => ({ id: `q${i}`, role: 'owner' as const, from: 'owner' as const, text: q, queued: true }))], [view?.messages, view?.queued]);
   // Only the newest rows are drawn; older pages load when the owner scrolls to the top. @req FR:reactor/chat/read.history
   const [pages, setPages] = useState(1);
-  const allRows = useMemo(() => rowsOf(msgs), [msgs]);
+  // The activity rows join the thread by time. @req FR:reactor/chat/read.activity
+  const allRows = useMemo(() => withActivity(rowsOf(msgs), visibleActivity(view?.activity ?? [], new Set(msgs.map((m) => m.id)))), [msgs, view?.activity]);
   const rows = useMemo(() => allRows.slice(Math.max(0, allRows.length - (HISTORY_PAGE + (pages - 1) * HISTORY_STEP))), [allRows, pages]);
   const hiddenRows = allRows.length - rows.length;
   const last = rows.at(-1)?.id;
@@ -417,10 +439,17 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
   const chips = tori ? [S.chatChipStuck, S.chatChipNeedMe, S.chatChipProblems] : other ? [S.chatChipAgentDoing, S.chatChipAgentBlocked] : [S.chatChipCi, S.chatChipReview, S.chatChipLeft];
   const placeholder = offline ? t('chatPhOffline', { name: agentName }) : busy ? S.chatPhBusy : t('chatPhDefault', { name: agentName });
 
-  const stamp = (r: Row | undefined) => (r?.kind === 'msg' || r?.kind === 'step' ? r.m.at : r?.kind === 'steps' ? r.ms[0]?.at : undefined);
+  const stamp = rowAt;
   // A post opens a group when the sender changes or 2 minutes pass; only the first of a group shows name and time. @req FR:reactor/chat/read.who
   // @req FR:reactor/chat/read.look.group
   const groupHead = (i: number, lane: Row['lane']) => {
+    if (lane === 'activity') {
+      let k = i - 1;
+      while (k >= 0 && rows[k]!.lane === 'sys') k -= 1;
+      const [a, b] = [rows[i], rows[k]];
+      if (!a || a.kind !== 'act' || !b || b.kind !== 'act' || senderOf(a.ev) !== senderOf(b.ev)) return true;
+      return Date.parse(a.ev.ts) - Date.parse(b.ev.ts) > RUN_GAP_MS;
+    }
     if (lane !== 'agent' && lane !== 'me') return false;
     // A system row (a tool error, a notice line) does not split a run of one sender.
     let j = i - 1;
@@ -444,6 +473,7 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
   const clock = (at: number | undefined) => at ? <time className="rx-posttime" dateTime={new Date(at).toISOString()} title={new Date(at).toLocaleString()}>{new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</time> : null;
   const body = (r: Row, i: number) => {
     const open_ = !!folded[r.id];
+    if (r.kind === 'act') return <ActivityBody ev={r.ev} retry={activity?.retry} startAnyway={activity?.startAnyway} />;
     if (r.kind === 'sys') return <SysRow text={r.text} icon={r.icon} action={r.action} />;
     if (r.kind === 'step') return <Step m={r.m} open expanded={open_} onToggle={() => flip(r.id)} />;
     if (r.kind === 'steps') {
@@ -591,6 +621,7 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
               <article className="rx-chatmsg" data-id={r.id} data-look={r.lane === 'sys' ? 'system' : r.lane} data-role={r.kind === 'msg' ? r.m.role : r.kind} data-from={r.kind === 'msg' ? r.m.from ?? 'owner' : undefined}
                 data-streaming={r.kind === 'msg' && r.m.streaming ? '' : undefined} data-queued={r.kind === 'msg' && r.m.queued ? '' : undefined} data-tone={r.kind === 'msg' && r.lane === 'automation' && /^Blocked:/.test(r.m.text) ? 'warn' : undefined} data-head={groupHead(i, r.lane) || undefined}
                 tabIndex={r.id === rove ? 0 : -1} aria-posinset={i + 1} aria-setsize={rows.length} aria-expanded={foldable(r, hist.current.has(r.id)) ? !!folded[r.id] : undefined} onFocus={() => setCur(r.id)}>
+                {r.kind === 'act' && groupHead(i, 'activity') && <><span className="rx-avslot"><Avatar from="reactor" size={24} /></span><div className="rx-agenthead"><span className="rx-agentname">{senderOf(r.ev) === 'tori' ? S.chatTori : cardName('reactor')}</span>{clock(stamp(r))}</div></>}
                 {r.lane === 'agent' && groupHead(i, 'agent') && <><span className="rx-avslot"><Avatar from={agent} size={24} presence={view.presence} /></span><div className="rx-agenthead"><span className="rx-agentname">{agentName}</span>{clock(stamp(r))}</div></>}
                 {body(r, i)}
               </article>

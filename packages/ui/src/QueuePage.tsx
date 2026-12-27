@@ -629,13 +629,19 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const switchItems = useMemo(() => (driver?.view?.sessions ?? []).filter((s) => s.repo && s.number != null).map((s) => ({ key: `${s.repo}#${s.number}`, repo: s.repo!, number: s.number!, presence: (s.status === 'active' ? 'working' : 'available') as 'working' | 'available', status: s.title || (s.name.replace(/\s/g, '').toLowerCase() === `${s.repo}#${s.number}`.replace(/\s/g, '').toLowerCase() ? s.kindLabel : s.name) })), [driver?.view?.sessions]);
   const switchTo = (key: string) => { const r = all.find((x) => `${x.repo}#${x.number}`.toLowerCase() === key.toLowerCase()); if (r) requestChat(r); };
   const sessionsProp = host.chat && (switchItems.length || agentsList.length) ? { sessions: { items: switchItems, onPick: switchTo, agents: agentsList, onAgent: openAgent } } : {};
+  /** The chat of a PR key, where its activity shows. @req FR:reactor/chat/read.activity */
+  const openChatOf = (key: string) => { const r = all.find((x) => `${x.repo}#${x.number}`.toLowerCase() === key.toLowerCase()); if (r) requestChat(r); };
+  const activityActions = {
+    retry: (e: { key: string; kind: string }) => { const r = all.find((x) => `${x.repo}#${x.number}`.toLowerCase() === e.key.toLowerCase()); if (r) void act(r, e.kind as ActionKind, undefined, true); },
+    startAnyway: () => { void host.post?.('/api/driver/start-anyway', {}).then(() => driver?.refresh()); },
+  };
   const paneChat = {
     enabled: !!host.chat, ...(host.chat ? { host: host.chat } : {}), want: chatWant,
     render: (key: string, close: () => void, headerHost: HTMLElement | null) => {
       const m = /^(.+)#(\d+)$/.exec(key);
       if (!host.chat || !m) return null;
       const row = all.find((x) => `${x.repo}#${x.number}`.toLowerCase() === key.toLowerCase());
-      return <ChatPanel key={key} host={host.chat} target={{ kind: 'pr', repo: m[1]!, prNumber: Number(m[2]) }} title={row ? refOf(row) : key} open={(u, o) => openLink.current(u, o)}
+      return <ChatPanel key={key} activity={activityActions} host={host.chat} target={{ kind: 'pr', repo: m[1]!, prNumber: Number(m[2]) }} title={row ? refOf(row) : key} open={(u, o) => openLink.current(u, o)}
         headerHost={headerHost} onTori={askTori} onClose={() => { close(); setChatDraft(undefined); }} {...(chatDraft ? { draft: chatDraft } : {})} {...(openMonitoring ? { onMonitoring: () => { close(); openMonitoring(); } } : {})} />;
     },
   };
@@ -715,7 +721,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     if (!w) return;
     // A new request drops the failure row of the same action. @req FR:reactor/board-page/notify.pr.replace
     if (p === undefined && kind === 'info') notifyApi?.clearKey(prFailKey(key, w.action));
-    notify?.({ text: extra.text ? prSentence(w.pr, w.action, extra.text) : progressText(w.action, w.pr, p), kind, key: kind === 'error' || kind === 'warning' ? prFailKey(key, w.action) : prNoticeKey(key), ...(extra.undo ? { undo: extra.undo } : {}), action: extra.action ?? (extra.retry ? { label: S.actRetry, run: w.retry } : { label: S.actOpenPr, run: () => host.open(w.url) }), ...(extra.retry ? { action2: { label: S.actOpenLog, run: () => openMonitoring?.() } } : {}), ...(extra.details ? { details: extra.details } : {}) });
+    notify?.({ text: extra.text ? prSentence(w.pr, w.action, extra.text) : progressText(w.action, w.pr, p), kind, ...(kind === 'info' ? { state: p && typeof p === 'object' && p.state === 'waiting' && p.why ? 'held' as const : 'working' as const } : {}), key: kind === 'error' || kind === 'warning' ? prFailKey(key, w.action) : prNoticeKey(key), ...(extra.undo ? { undo: extra.undo } : {}), action: extra.action ?? (extra.retry ? { label: S.actRetry, run: w.retry } : (host.chat ? { label: S.actOpenChat, run: () => openChatOf(key) } : { label: S.actOpenPr, run: () => host.open(w.url) })), ...(extra.retry ? { action2: { label: S.actOpenLog, run: () => openMonitoring?.() } } : {}), ...(extra.details ? { details: extra.details } : {}) });
   };
   const qref = useRef<NonNullable<NonNullable<typeof driver>['view']>['queue']>(undefined);
   qref.current = driver?.view?.queue;
@@ -793,7 +799,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
         // The one builder: the PR, the label of the action, and the state; a pending intent ends as done when the host drops it. @req FR:reactor/board-page/notify.pr.replace
         const pr = `${repoName(row.repo)} #${row.number}`; const label = actionName(kind);
         if (r?.pending) pendingActs.current.set(key, { label, pr });
-        notify?.({ text: r?.pending ? prSentence(pr, label, r.message) : r?.message ? prSentence(pr, label, r.message) : t('actDone', { action: label, pr }), kind: r?.pending ? 'info' : 'done', key: prNoticeKey(key), ...(undo ? { undo } : {}) });
+        notify?.({ text: r?.pending ? prSentence(pr, label, r.message) : r?.message ? prSentence(pr, label, r.message) : t('actDone', { action: label, pr }), kind: r?.pending ? 'info' : 'done', ...(r?.pending ? { state: 'working' as const } : {}), key: prNoticeKey(key), ...(undo ? { undo } : {}) });
       }
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
