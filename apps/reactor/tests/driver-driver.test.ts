@@ -3756,3 +3756,24 @@ describe('an action Tori proposed', () => {
     expect(ran).toHaveLength(1);
   });
 });
+
+describe('a note the chat session of its PR has', () => {
+  // @req FR:reactor/chat/note.deliver
+  it('starts no run of its own, after a restart too, while a note with no delivery still starts one', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'reactor-note-'));
+    const sent = [{ key: 'o/r#1', text: 'fix it', at: '2026-12-17T10:00:00Z', delivery: 'delivered' as const }];
+    const a = rig({ dir, comments: sent });
+    a.driver.start();
+    await a.driver.tick(); await flush();
+    expect(a.fx.started).toHaveLength(0);
+    await a.driver.stop();
+    const b = rig({ dir, comments: [{ ...sent[0]!, delivery: 'seen' as const }] });
+    b.driver.start();
+    await b.driver.tick(); await flush();
+    expect(b.fx.started).toHaveLength(0);
+    const c = rig({ dir, comments: [{ key: 'o/r#2', text: 'later', at: '2026-12-17T10:01:00Z' }] });
+    c.driver.start();
+    await c.driver.tick(); await flush();
+    expect(c.fx.started).toHaveLength(1);
+  });
+});

@@ -83,7 +83,7 @@ export function createTori(d: ToriDeps) {
     // A cause that comes back again and again becomes a fix: an anonymized issue, filed after the owner confirms. @req FR:reactor/tori/heal.issue
     const x = s.heal[cause]!;
     if (x.count >= RECUR && !s.drafts.some((q) => q.cause === cause)) {
-      const dr: Draft = { id: `heal-${cause}`, cause, repo: CATALYST_CAUSES.has(cause) ? 'catalyst' : 'reactor', title: anonymize(`Recurring ${cause} problem healed by Tori`), body: anonymize(`Cause class: ${cause}. Seen ${x.count} times. What failed: ${x.failed}. Remedy that worked: ${x.remedy.join(', ') || 'none yet'}. Suggested fix: remove the cause so the remedy is not needed.`), count: x.count, status: 'draft', at: iso(d.now()) };
+      const dr: Draft = { id: `heal-${cause}`, cause, repo: CATALYST_CAUSES.has(cause) ? 'catalyst' : 'reactor', title: anonymize(`Recurring ${cause} problem healed by Tori`), body: anonymize(`Cause class: ${cause}. Seen ${x.count} times. What failed: ${x.failed}. Remedy that worked: ${x.remedy.join(', ') || 'none yet'}. Suggested fix: Remove the cause so the remedy is not needed.`), count: x.count, status: 'draft', at: iso(d.now()) };
       s.drafts.push(dr);
       log({ kind: 'issue', what: `Drafted a fix for ${cause}`, why: `It came back ${x.count} times.`, evidence: [], result: d.values()['tori.issues.confirm'] === 'false' ? 'filing' : 'waits for your confirm' });
       if (d.values()['tori.issues.confirm'] === 'false') void fileDraft(dr.id);
@@ -210,7 +210,7 @@ export function createTori(d: ToriDeps) {
       if (asking.length) {
         const cap = capped();
         if (cap) {
-          if (!budgetLogged) { budgetLogged = true; log({ kind: 'budget', what: cap === 'day' ? 'Stopped for today: the daily cap is used' : 'Waiting for the hour budget', why: cap === 'day' ? `${maxDay()} AI turns a day.` : `${maxTurns()} AI turns an hour.`, evidence: [], result: 'stopped acting' }); if (cap === 'day') d.notify({ fingerprint: 'cap-day', text: `Tori used her ${maxDay()} checks for today. She stops acting until tomorrow.` }); }
+          if (!budgetLogged) { budgetLogged = true; log({ kind: 'budget', what: cap === 'day' ? 'Stopped for today: The daily cap is used' : 'Waiting for the hour budget', why: cap === 'day' ? `${maxDay()} AI turns a day.` : `${maxTurns()} AI turns an hour.`, evidence: [], result: 'stopped acting' }); if (cap === 'day') d.notify({ fingerprint: 'cap-day', text: `Tori used her ${maxDay()} checks for today. She stops acting until tomorrow.` }); }
         } else {
           budgetLogged = false;
           s.asks.push(now);

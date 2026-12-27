@@ -33,8 +33,8 @@ export interface Cleaner {
 }
 
 const DISPATCH: readonly string[] = ['review', 'sweep', 'assist'];
-const DONE_WORD: Record<string, string> = { review: 'Cleaned up: already reviewed', sweep: 'Cleaned up: already swept', assist: 'Cleaned up: Assist already ran' };
-const BUSY = 'Cleaned up: an agent session already works on it';
+const DONE_WORD: Record<string, string> = { review: 'Cleaned up: Already reviewed', sweep: 'Cleaned up: Already swept', assist: 'Cleaned up: Assist already ran' };
+const BUSY = 'Cleaned up: An agent session already works on it';
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 const repoOf = (key: string) => key.slice(0, key.indexOf('#')).toLowerCase();
 const numOf = (key: string) => Number(key.slice(key.indexOf('#') + 1));
@@ -115,7 +115,7 @@ export function createCleaner(d: CleanerDeps): Cleaner {
       // @req FR:reactor/sweep-driver/clean.done
       if (!comment && runs.some((r) => same(r.key, it.key) && r.kind === it.kind && r.status === 'done' && Date.parse(r.endedAt ?? '') > at)) reason = DONE_WORD[it.kind];
       // A saved action whose request ended failed or cancelled, with no open request for it, waits for nothing. @req FR:reactor/sweep-driver/clean.failed
-      else if (!comment && it.source === 'action' && endedBad(it)) reason = endedBad(it) === 'failed' ? 'Cleaned up: the request failed' : 'Cleaned up: the request was cancelled';
+      else if (!comment && it.source === 'action' && endedBad(it)) reason = endedBad(it) === 'failed' ? 'Cleaned up: The request failed' : 'Cleaned up: The request was cancelled';
       // @req FR:reactor/sweep-driver/clean.busy
       else if (!comment && (runs.some((r) => same(r.key, it.key) && isActive(r) && r.kind !== it.kind)
         || list?.rows.some((r) => same(`${r.repo}#${r.number}`, it.key) && !!r.detail?.agent))) reason = BUSY;

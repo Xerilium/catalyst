@@ -119,7 +119,7 @@ describe('quit when done', () => {
     r.finish();
     r.timers.shift()!();
     await flush();
-    expect(r.order).toEqual(['drain', 'undrain', 'stop', 'close', 'quit']);
+    expect(r.order).toEqual(['drain', 'stop', 'close', 'quit']);
   });
   // @req FR:reactor/sweep-driver/run.stop.quit.cap
   it('quits after five minutes of waiting though runs are left, since they go on and the next start takes them back', async () => {
@@ -136,7 +136,7 @@ describe('quit when done', () => {
     t = DRAIN_CAP_MS;
     timers.shift()!();
     await flush();
-    expect(order).toEqual(['drain', 'undrain', 'stop', 'close', 'quit']);
+    expect(order).toEqual(['drain', 'stop', 'close', 'quit']);
   });
   // @req FR:reactor/sweep-driver/run.stop.quit.done
   it('asks again on a second quit: Cancel starts runs again, and Quit goes at once', async () => {
@@ -155,7 +155,7 @@ describe('quit when done', () => {
     await flush();
     b.on(b.e);
     await flush();
-    expect(b.order).toEqual(['drain', 'undrain', 'stop', 'close', 'quit']);
+    expect(b.order).toEqual(['drain', 'stop', 'close', 'quit']);
   });
 });
 
@@ -208,7 +208,7 @@ describe('quit when done: the end of the runs', () => {
     await r.advance(1000);
     expect(r.shown.slice(-2)).toEqual(['count 1', 'clear']);
     await flush();
-    expect(r.order).toEqual(['drain', 'undrain', 'stop', 'close', 'closing', 'quit']);
+    expect(r.order).toEqual(['drain', 'stop', 'close', 'closing', 'quit']);
   });
   // @req FR:reactor/sweep-driver/run.stop.quit.settle
   it('waits while the owner types, looks again every 5 seconds, and starts the countdown once the keyboard was idle for 10 seconds', async () => {
@@ -280,7 +280,7 @@ describe('quit when done: the end of the runs', () => {
     await b.advance(2000);
     b.on.act('now');
     await flush();
-    expect(b.order).toEqual(['drain', 'undrain', 'stop', 'close', 'closing', 'quit']);
+    expect(b.order).toEqual(['drain', 'stop', 'close', 'closing', 'quit']);
     const c = rig();
     c.on(c.e);
     await flush();
@@ -315,7 +315,7 @@ describe('quit when done: the end of the runs', () => {
     await r.advance(2000);
     r.on(r.e);
     await flush();
-    expect(r.order).toEqual(['drain', 'undrain', 'stop', 'close', 'closing', 'quit']);
+    expect(r.order).toEqual(['drain', 'stop', 'close', 'closing', 'quit']);
   });
   // @req FR:reactor/sweep-driver/run.stop.quit.window
   it('tells the shell that the window may close only right before the final quit', async () => {
@@ -386,5 +386,34 @@ describe('quit when done: the choice starts the count', () => {
     c.on.act('now');
     await flush();
     expect(c.order.slice(-1)).toEqual(['quit']);
+  });
+});
+
+describe('the first state of a quit', () => {
+  // @req FR:reactor/sweep-driver/run.stop.quit.report
+  it('sets draining in the same tick as the quit, before any wait, and marks each step with its time', async () => {
+    const marks: string[] = [];
+    const order: string[] = [];
+    let t = 0;
+    let done: () => void = () => undefined;
+    const on = quitGuard({
+      stop: () => new Promise<void>((r) => { order.push('stop'); done = () => { marks.length; r(); }; }), close: async () => undefined, quit: () => undefined, timer: () => undefined,
+      drain: (v) => order.push(`drain:${v}`), mark: (s) => { marks.push(`${s}@${t}`); }, now: () => t,
+    });
+    on({ preventDefault: () => undefined });
+    expect(order[0]).toBe('drain:true');
+    expect(marks.slice(0, 2)).toEqual(['quit-requested@0', 'draining-set@0']);
+    t = 40;
+    done();
+    await flush();
+    expect(marks).toEqual(['quit-requested@0', 'draining-set@0', 'work-stopped@40', 'exit@40']);
+  });
+  it('sets draining right after the owner picks Quit, before the stop', async () => {
+    const order: string[] = [];
+    const on = quitGuard({ stop: () => { order.push('stop'); return new Promise<void>(() => undefined); }, close: async () => undefined, quit: () => undefined, timer: () => undefined, active: () => 1, ask: async () => 'quit', drain: (v) => order.push(`drain:${v}`) });
+    on({ preventDefault: () => undefined });
+    await flush();
+    expect(order.indexOf('drain:true')).toBeGreaterThanOrEqual(0);
+    expect(order.indexOf('drain:true')).toBeLessThan(order.indexOf('stop'));
   });
 });

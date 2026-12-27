@@ -18,7 +18,7 @@ const say = (text: string, session = 's-new'): SdkMessage[] => [
 ];
 async function* yieldAll(list: SdkMessage[]): AsyncGenerator<SdkMessage> { for (const m of list) yield m; }
 
-function rig(o: { act?: import('../src/host/chat/types').ToriActs; recorded?: { key: string; what: string; outcome: string }[]; keepOnInterrupt?: boolean; web?: NonNullable<Parameters<typeof createChat>[0]["web"]>; terse?: boolean; script?: Script; transcript?: Record<string, SdkMessage[]>; last?: { sessionId?: string; cwd?: string; runId?: string; cloudOnly?: boolean }; reactorLast?: { sessionId?: string; cwd?: string; runId?: string }; busy?: { runId: string; action: string }; changedOk?: boolean; exists?: boolean; issues?: import('../src/host/chat/issue').IssueDeps; tailMs?: number; keys?: string[]; agents?: import('../src/host/chat/types').AgentPort } = {}) {
+function rig(o: { act?: import('../src/host/chat/types').ToriActs; recorded?: { key: string; what: string; outcome: string }[]; keepOnInterrupt?: boolean; notes?: { text: string; at: string; delivery?: 'saved' | 'delivered' | 'seen' }[]; web?: NonNullable<Parameters<typeof createChat>[0]["web"]>; terse?: boolean; script?: Script; transcript?: Record<string, SdkMessage[]>; last?: { sessionId?: string; cwd?: string; runId?: string; cloudOnly?: boolean }; reactorLast?: { sessionId?: string; cwd?: string; runId?: string }; busy?: { runId: string; action: string }; changedOk?: boolean; exists?: boolean; issues?: import('../src/host/chat/issue').IssueDeps; tailMs?: number; keys?: string[]; agents?: import('../src/host/chat/types').AgentPort } = {}) {
   const calls: { prompt: string | AsyncIterable<unknown>; o: SdkOptions }[] = [];
   const streamed: { text: string; priority?: string }[] = [];
   const interrupts = { n: 0 };
@@ -60,6 +60,7 @@ function rig(o: { act?: import('../src/host/chat/types').ToriActs; recorded?: { 
     reactorFolder: () => '/home/.xe/reactor',
     ...(o.issues ? { issues: o.issues } : {}),
     ...(o.act ? { act: o.act } : {}),
+    ...(o.notes ? { notes: () => o.notes!, noteState: (_k: string, at: string, st: 'delivered' | 'seen') => { const n = o.notes!.find((x) => x.at === at); if (n) n.delivery = st; } } : {}),
     ...(o.recorded ? { record: (e: { key: string; what: string; outcome: string }) => { o.recorded!.push(e); }, label: (k: string) => `FH API ${k.slice(k.indexOf('#'))}` } : {}),
     ...(o.web ? { web: o.web } : {}),
     ...(o.agents ? { agents: o.agents } : {}), tailMs: o.tailMs ?? 0,
@@ -605,7 +606,7 @@ describe('Tori', () => {
   it('gives Tori the versioned persona: concise, no guessing, no stale answers, sessions first', async () => {
     const { TORI_PERSONA, TORI_PERSONA_VERSION, TORI_INTRO } = await import('../src/host/chat/persona');
     expect(TORI_PERSONA_VERSION).toBe(1);
-    for (const re of [/concise, fun, and professional/, /straight to the point/, /one sentence/, /Do not guess/, /cached or stale state/, /manage the agent sessions/, /file_catalyst_issue/, /fully anonymous/]) expect(TORI_PERSONA).toMatch(re);
+    for (const re of [/Concise, fun, and professional/, /straight to the point/, /one sentence/, /Do not guess/, /cached or stale state/, /manage the agent sessions/, /file_catalyst_issue/, /fully anonymous/]) expect(TORI_PERSONA).toMatch(re);
     expect(TORI_INTRO).toBe("Hi, I'm Tori 👋\n\nI'm here to help you be more productive with Catalyst and Reactor. Let me know if you have any questions!");
   });
   // @req FR:reactor/chat/tori.persona.model
@@ -1212,5 +1213,48 @@ describe('the action tools of Tori', () => {
     const at = { repo: 'acme/app', number: 7, sessionId: '', summary: '' };
     for (const n of ['request_sweep', 'request_review', 'assign_to_ai', 'refresh', 'message_agent', 'answer_decision', 'resolve_review_threads', 'start_anyway']) expect(contextRefusal(`mcp__reactor__${n}`, {}, at), n).toBeUndefined();
     for (const command of ['gh pr merge 7', 'gh pr ready 7', 'gh pr edit 7 --add-label Autopilot', 'gh pr edit 7 --remove-label "Status: Ready"', 'git push origin main', 'claude --resume x']) expect(contextRefusal('Bash', { command }, at), command).toMatch(/cannot do that/);
+  });
+});
+
+// @req FR:reactor/chat/note.deliver
+describe('a note saved for the agent of a PR', () => {
+  const at = () => new Date().toISOString();
+  it('shows in the chat of a PR with no live session as saved, with no send', async () => {
+    const notes = [{ text: 'Use the old API.', at: at() }];
+    const r = rig({ notes });
+    const v = await open(r);
+    expect(v.messages.filter((m) => m.role === 'owner')).toMatchObject([{ text: 'Use the old API.', from: 'owner', delivery: 'saved' }]);
+    expect(r.calls).toHaveLength(0);
+    expect(await r.chat.deliver('acme/other#1', 'x', at())).toEqual({ state: 'none' });
+  });
+  it('goes into the live session once, as the message of the owner, delivered then seen when the agent replies, and never twice', async () => {
+    const notes: { text: string; at: string; delivery?: 'saved' | 'delivered' | 'seen' }[] = [];
+    const r = rig({ notes });
+    const v = await open(r);
+    const n: { text: string; at: string; delivery?: 'saved' | 'delivered' | 'seen' } = { text: 'Use the old API.', at: at() };
+    notes.push(n);
+    expect(await r.chat.deliver('acme/app#7', n.text, n.at)).toEqual({ state: 'delivered' });
+    expect(n.delivery).toBe('delivered');
+    await settle(r, v.chatId);
+    await vi.waitFor(() => expect(n).toMatchObject({ delivery: 'seen' }));
+    const view = lastView(r, v.chatId);
+    expect(view.messages.filter((m) => m.role === 'owner' && m.text === n.text)).toHaveLength(1);
+    expect(view.messages.find((m) => m.text === n.text)).toMatchObject({ delivery: 'seen' });
+    expect(r.calls).toHaveLength(1);
+  });
+  it('is delivered while the agent works, queued, and the transcript says delivered until the agent replies', async () => {
+    const h = held();
+    const notes: { text: string; at: string; delivery?: 'saved' | 'delivered' | 'seen' }[] = [];
+    const r = rig({ notes, script: async function* (_p, _o, n) { if (n === 1) await h.gate; yield* yieldAll(say('Done')); } });
+    const v = await open(r);
+    await r.chat.send(v.chatId, { text: 'start' });
+    await vi.waitFor(() => expect(r.calls).toHaveLength(1));
+    const n: { text: string; at: string; delivery?: 'saved' | 'delivered' | 'seen' } = { text: 'Also check X.', at: at() };
+    notes.push(n);
+    await r.chat.deliver('acme/app#7', n.text, n.at);
+    expect(n.delivery).toBe('delivered');
+    expect(lastView(r, v.chatId).queued).toEqual(['Also check X.']);
+    h.release();
+    await settle(r, v.chatId);
   });
 });

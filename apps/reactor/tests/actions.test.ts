@@ -97,6 +97,21 @@ describe('actions store', () => {
     a.setComment('o/r#1', { text: 'note 2' });
     expect(a.get().actions).toHaveLength(1);
   });
+  // @req FR:reactor/chat/note.deliver
+  it('tells the host about each saved note, keeps it saved when nothing delivers it, and keeps the delivery state in the file', () => {
+    const { a } = make();
+    const seen: string[] = [];
+    a.onComment = (c) => { seen.push(c.text); };
+    const c = a.setComment('o/r#1', { text: 'note' });
+    expect(seen).toEqual(['note']);
+    expect(a.get().comments[0]).toEqual(c);
+    a.markComment?.('o/r#1', c.at, 'delivered');
+    expect(a.get().comments[0]).toMatchObject({ text: 'note', delivery: 'delivered' });
+    a.markComment?.('o/r#1', 'other-time', 'seen');
+    expect(a.get().comments[0]!.delivery).toBe('delivered');
+    a.onComment = () => { throw new Error('no'); };
+    expect(() => a.setComment('o/r#1', { text: 'again' })).not.toThrow();
+  });
   it('refuses an unknown kind and a bad key', async () => {
     const { a } = make();
     await expect(a.act('o/r#1', { kind: 'merge' })).rejects.toThrow(/not an action/);

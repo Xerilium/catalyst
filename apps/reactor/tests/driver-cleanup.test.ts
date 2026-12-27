@@ -68,7 +68,7 @@ describe('stale queue cleanup', () => {
   /** @req FR:reactor/sweep-driver/clean.done */
   it('removes a request once a run of the same PR and kind ended well after it was queued', async () => {
     const r = rig({ actions: [review(1), { key: 'o/r#2', kind: 'sweep', at: iso(T0) }, review(3)], list: board([row(1), row(2), row(3)]), runs: [run('o/r#1', 'review', 'done', T0 + 60_000), run('o/r#2', 'sweep', 'done', T0 - 60_000), run('o/r#3', 'review', 'failed', T0 + 60_000)] });
-    expect((await r.c.sweep()).map((x) => [x.key, x.reason])).toEqual([['o/r#1', 'Cleaned up: already reviewed']]);
+    expect((await r.c.sweep()).map((x) => [x.key, x.reason])).toEqual([['o/r#1', 'Cleaned up: Already reviewed']]);
     expect(r.a.s.actions.map((a) => a.key)).toEqual(['o/r#2', 'o/r#3']);
   });
   /** @req FR:reactor/sweep-driver/clean.failed */
@@ -82,8 +82,8 @@ describe('stale queue cleanup', () => {
     ask(2, 'sweep', 'cancelled');
     ask(3, 'review', 'open');
     expect((await r.c.sweep()).map((x) => [x.key, x.kind, x.reason])).toEqual([
-      ['o/r#1', 'review', 'Cleaned up: the request failed'],
-      ['o/r#2', 'sweep', 'Cleaned up: the request was cancelled'],
+      ['o/r#1', 'review', 'Cleaned up: The request failed'],
+      ['o/r#2', 'sweep', 'Cleaned up: The request was cancelled'],
     ]);
     expect(r.a.s.actions.map((a) => a.key)).toEqual(['o/r#3', 'o/r#4']);
   });
@@ -95,8 +95,8 @@ describe('stale queue cleanup', () => {
       runs: [run('o/r#1', 'sweep', 'running')],
     });
     expect((await r.c.sweep()).map((x) => [x.key, x.kind, x.reason])).toEqual([
-      ['o/r#1', 'review', 'Cleaned up: an agent session already works on it'],
-      ['o/r#2', 'review', 'Cleaned up: an agent session already works on it'],
+      ['o/r#1', 'review', 'Cleaned up: An agent session already works on it'],
+      ['o/r#2', 'review', 'Cleaned up: An agent session already works on it'],
     ]);
     expect(r.a.s.comments).toHaveLength(1);
   });

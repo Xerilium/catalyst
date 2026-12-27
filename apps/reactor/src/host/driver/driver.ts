@@ -313,7 +313,8 @@ export function createDriver(d: DriverDeps): Driver {
     const comments = d.comments.list();
     // A comment a rerun carries is never offered twice. @req FR:reactor/sweep-driver/prep.resolve.rerun
     const carried = new Set([...reruns.values()].map((w) => baseId(w.id)));
-    for (const c of comments) { const id = `comment:${c.key}:${c.at}`; if (!halted.has(id) && !carried.has(id)) out.push({ id, key: c.key, kind: 'comment', repoClass: 'other', comment: c.text, at: c.at, ...(localIds.has(id) ? { runIn: 'local' as const } : {}) }); }
+    // A note the chat session of its PR already has is never a new request: no run repeats it. @req FR:reactor/chat/note.deliver
+    for (const c of comments) { const id = `comment:${c.key}:${c.at}`; if (!halted.has(id) && !carried.has(id) && c.delivery !== 'delivered' && c.delivery !== 'seen') out.push({ id, key: c.key, kind: 'comment', repoClass: 'other', comment: c.text, at: c.at, ...(localIds.has(id) ? { runIn: 'local' as const } : {}) }); }
     // A status update runs with no agent, whatever Auto-sweep says, and is never tried again: its cooldown brings it back. @req FR:reactor/sweep-driver/status.run
     for (const w of d.status?.pending() ?? []) if (w.kind === 'update-status' && w.id === `status:${w.key}`) out.push(w);
     // The test steps of a live test come from an AI session on the PR, with the capacity rules of any session. @req FR:reactor/sweep-driver/live.steps.derive
@@ -914,7 +915,7 @@ export function createDriver(d: DriverDeps): Driver {
   const deliver = () => {
     for (const c of d.comments.list()) {
       const id = `comment:${c.key}:${c.at}`;
-      if (halted.has(id)) continue;
+      if (halted.has(id) || c.delivery === 'delivered' || c.delivery === 'seen') continue;
       const e = [...inflight.values()].find((x) => x.key.toLowerCase() === c.key.toLowerCase() && x.request !== id && x.live?.open());
       if (!e?.live?.send(c.text)) continue;
       d.comments.consume(c);
@@ -1133,7 +1134,7 @@ export function createDriver(d: DriverDeps): Driver {
     void d.dependents?.tick(record).catch(() => undefined);
     // A PR held for a draft review of the owner is told once, in the History. @req FR:reactor/sweep-driver/auto.draft
     const heldNow = new Set((d.board?.()?.rows ?? []).filter((r) => r.detail?.draftReview && kindOfRow(r)).map((r) => `${r.repo}#${r.number}`));
-    for (const key of heldNow) if (!draftNoted.has(key)) { draftNoted.add(key); record({ key, kind: 'check', action: 'draft-review', what: 'Held: you have a draft review, so no AI action runs until you publish or delete it', outcome: 'done' }); }
+    for (const key of heldNow) if (!draftNoted.has(key)) { draftNoted.add(key); record({ key, kind: 'check', action: 'draft-review', what: 'Held: You have a draft review, so no AI action runs until you publish or delete it', outcome: 'done' }); }
     for (const key of draftNoted) if (!heldNow.has(key)) draftNoted.delete(key);
     // Work whose place needs setup waits for the owner's choice, and starts on a later look. @req FR:reactor/sweep-driver/cloud.hold
     const setupHeld = holdForSetup(pending());
@@ -1498,6 +1499,8 @@ export function createDriver(d: DriverDeps): Driver {
     },
     drain(on) { if (draining === on) return; draining = on; log(on ? 'driver.drain' : 'driver.drain.off', {}); emit(); },
     draining: () => draining,
+    /** Whether a sweep reads now: a cheap flag that builds no view. */
+    sweeping: () => sweepRunOf().running,
     autoOn: () => enabled(),
     setQuit(s) { if (JSON.stringify(s) === JSON.stringify(quitView)) return; quitView = s; emit(); },
     quitAction(a) { if (!quitView && !draining) return false; api.onQuitAction?.(a); return true; },

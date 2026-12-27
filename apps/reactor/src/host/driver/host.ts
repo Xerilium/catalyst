@@ -421,6 +421,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
   });
   confirmToriFn = toriActs?.confirm;
   const chat = createChat({
+    ...(mock ? {} : { notes: (k: string) => actions.get().comments.filter((x) => x.key.toLowerCase() === k.toLowerCase()), noteState: (k: string, at: string, s: 'delivered' | 'seen') => actions.markComment?.(k, at, s) }),
     ...(toriActs ? { act: toriActs, record: (e) => driver.record(e), label: (k: string) => prLabel(k, values()['queue.names']) } : {}),
     onAsk: (e) => {
       if (e.type === 'open') {
@@ -460,6 +461,8 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     log: write,
   });
   chatGone = (k, r) => chat.gone(k, r);
+  // A saved note also goes into the live chat session of its PR; with none, it stays saved and rides the next run. @req FR:reactor/chat/note.deliver
+  if (!mock) actions.onComment = (c) => { void chat.deliver(c.key, c.text, c.at).catch(() => undefined); };
   const chatRoutes = createChatRoutes(chat);
   // The follow-ups: listed for the owner, started as fresh sessions in the target repo by the one driver. @req FR:reactor/followups/start
   const followups = createFollowups({

@@ -44,7 +44,7 @@ export const quitAsk = (n: number) => ({
  * @req FR:reactor/sweep-driver/run.stop.quit.ask
  * @req FR:reactor/sweep-driver/run.stop.quit.done
  */
-export function quitGuard({ stop, close, quit, active = () => 0, ask = async () => 'quit', busy = active, drain = () => undefined, idleMs, typing = async () => false, announce = () => undefined, closing = () => undefined, chosen = () => undefined, now = Date.now, wait = QUIT_WAIT_MS, timer = (fn, ms) => { setTimeout(fn, ms); } }: {
+export function quitGuard({ stop, close, quit, active = () => 0, ask = async () => 'quit', busy = active, drain = () => undefined, idleMs, typing = async () => false, announce = () => undefined, closing = () => undefined, mark = () => undefined, chosen = () => undefined, now = Date.now, wait = QUIT_WAIT_MS, timer = (fn, ms) => { setTimeout(fn, ms); } }: {
   stop: () => Promise<void>;
   close: () => Promise<void>;
   /** Quits again; the guard then lets it through. */
@@ -67,15 +67,23 @@ export function quitGuard({ stop, close, quit, active = () => 0, ask = async () 
   closing?: () => void;
   /** Called when the owner chooses Quit when done: input before it never counts. @req FR:reactor/sweep-driver/run.stop.quit.settle */
   chosen?: () => void;
+  /** Logs one step of the quit with its time: quit-requested, draining-set, work-stopped, exit. */
+  mark?: (step: string) => void;
   now?: () => number;
   wait?: number;
   timer?: (fn: () => void, ms: number) => void;
 }): ((e: { preventDefault(): void }) => void) & { act(a: QuitAction): void } {
+  // Tracks the drain so a step never sets the same state twice.
+  let held = false;
+  const setDrain = (on: boolean) => { held = on; drain(on); };
   let phase: 'open' | 'asking' | 'draining' | 'settling' | 'stopping' | 'done' = 'open';
   const end = () => {
     phase = 'stopping';
+    // The first state shows at once: no new run starts, and the page can say that the app is closing. @req FR:reactor/sweep-driver/run.stop.quit.report
+    if (!held) setDrain(true);
+    mark('draining-set');
     const capped = Promise.race([stop().catch(() => undefined), new Promise<void>((ok) => timer(ok, active() <= 0 ? Math.min(wait, QUIT_FAST_MS) : wait))]);
-    void capped.then(() => close().catch(() => undefined)).finally(() => { phase = 'done'; closing(); quit(); });
+    void capped.then(() => { mark('work-stopped'); return close().catch(() => undefined); }).finally(() => { phase = 'done'; closing(); mark('exit'); quit(); });
   };
   const choice = (c: QuitChoice | boolean): QuitChoice => (c === true ? 'quit' : c === false ? 'cancel' : c);
   // Looks for the end of the runs; a cancel in between stops the wait.
@@ -92,7 +100,7 @@ export function quitGuard({ stop, close, quit, active = () => 0, ask = async () 
   // The runs are done. With no input for a minute the countdown starts; with input or a typed field, the app waits and looks again. @req FR:reactor/sweep-driver/run.stop.quit.settle
   let round = 0;
   const settle = () => {
-    if (!idleMs) { drain(false); end(); return; }
+    if (!idleMs) { end(); return; }
     phase = 'settling';
     const mine = ++round;
     const live = () => phase === 'settling' && mine === round;
@@ -105,7 +113,7 @@ export function quitGuard({ stop, close, quit, active = () => 0, ask = async () 
         void quiet().then((ok) => {
           if (!live()) return;
           if (!ok) { hold(); return; }
-          if (left <= 1) { announce(undefined); drain(false); end(); } else count(left - 1);
+          if (left <= 1) { announce(undefined); end(); } else count(left - 1);
         });
       }, 1000);
     };
@@ -118,13 +126,13 @@ export function quitGuard({ stop, close, quit, active = () => 0, ask = async () 
   const act = (a: QuitAction) => {
     // The banner's Cancel ends the wait for the runs: the app stays open and starts runs again. @req FR:reactor/sweep-driver/run.stop.quit.actions
     if (phase === 'draining') {
-      if (a === 'cancel') { loop++; drain(false); phase = 'open'; } else if (a === 'now') { loop++; drain(false); end(); }
+      if (a === 'cancel') { loop++; setDrain(false); phase = 'open'; } else if (a === 'now') { loop++; end(); }
       return;
     }
     if (phase !== 'settling') return;
     round++;
-    if (a === 'now') { announce(undefined); drain(false); end(); return; }
-    if (a === 'cancel') { announce(undefined); drain(false); phase = 'open'; return; }
+    if (a === 'now') { announce(undefined); end(); return; }
+    if (a === 'cancel') { announce(undefined); setDrain(false); phase = 'open'; return; }
     // A snooze: the page shows nothing for a minute, then the wait looks again.
     announce(undefined);
     const mine = round;
@@ -133,6 +141,7 @@ export function quitGuard({ stop, close, quit, active = () => 0, ask = async () 
   const guard = (e: { preventDefault(): void }) => {
     if (phase === 'done') return;
     e.preventDefault();
+    if (phase === 'open') mark('quit-requested');
     if (phase === 'asking' || phase === 'stopping') return;
     const n = active();
     if (phase === 'open' && n <= 0) { end(); return; }
@@ -140,16 +149,16 @@ export function quitGuard({ stop, close, quit, active = () => 0, ask = async () 
     phase = 'asking';
     void ask(Math.max(n, busy())).catch(() => 'cancel' as const).then((c) => {
       const pick = choice(c);
-      if (pick === 'quit') { round++; announce(undefined); drain(false); end(); }
+      if (pick === 'quit') { round++; announce(undefined); end(); }
       // A second Quit when done while the app waits to quit looks again at once.
       else if (pick === 'when-done') {
         chosen();
-        drain(true);
+        setDrain(true);
         drainedAt = now();
         // With nothing to wait for, the countdown starts now. @req FR:reactor/sweep-driver/run.stop.quit.settle
         if (was === 'settling' || busy() <= 0) { settle(); } else { phase = 'draining'; watch(); }
       }
-      else if (was === 'draining' || was === 'settling') { round++; announce(undefined); drain(false); phase = 'open'; }
+      else if (was === 'draining' || was === 'settling') { round++; announce(undefined); setDrain(false); phase = 'open'; }
       else phase = 'open';
     });
   };

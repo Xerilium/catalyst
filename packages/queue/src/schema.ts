@@ -134,7 +134,7 @@ export interface ActResult { key: string; kind: ActionKind; message: string; lab
 /** @req FR:reactor/queue/$pr-action */
 export interface PrAction { key: string; kind: ActionKind; at: string; until?: string; error?: string }
 /** @req FR:reactor/queue/$pr-comment */
-export interface PrSavedComment { key: string; text: string; at: string }
+export interface PrSavedComment { key: string; text: string; at: string; /** Where the note stands: saved, delivered to the live chat session of the PR, or seen by its agent. Saved when absent. @req FR:reactor/chat/note.deliver */ delivery?: 'saved' | 'delivered' | 'seen' }
 /** The saved actions and comments of every PR. */
 export interface SavedActions { actions: PrAction[]; comments: PrSavedComment[]; /** Intents the host works on or failed lately, so a reloaded page shows the rows as pending. @req FR:reactor/actions/intent.pending */ pending?: { id: string; key: string; kind: string; op?: 'add' | 'remove'; replaces?: FlagKind; at: string; status: 'pending' | 'running' | 'done' | 'failed'; error?: string }[] }
 /** What a Focus walkthrough covers when it is not the whole selection. @req FR:reactor/focus/$focus-state */

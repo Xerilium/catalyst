@@ -36,6 +36,10 @@ export interface Actions {
   hasLabel?(key: string, label: string): Promise<boolean>;
   setComment(key: string, body: unknown): PrSavedComment;
   clearComment(key: string): void;
+  /** Marks a saved note as delivered to the chat session of its PR, or seen by its agent. @req FR:reactor/chat/note.deliver */
+  markComment?(key: string, at: string, delivery: 'delivered' | 'seen'): void;
+  /** Called after each save of a note, so the host can deliver it to a live chat session. @req FR:reactor/chat/note.deliver */
+  onComment?: (c: PrSavedComment) => void;
   subscribe(fn: () => void): () => void;
   /** Gives the actions the store's one-PR read, its relist, and the Autopilot check of a repo, once the store exists. */
   /** Reads whether a PR is open and whether it conflicts, straight from GitHub. @req FR:reactor/sweep-driver/bot.rebase.check */
@@ -187,7 +191,10 @@ export function createActions({ file, now = () => new Date(), writer, dispatcher
   const reread = async (key: string) => { await refresh(key).catch(() => undefined); };
   const setSaved = (a: PrAction) => { const s = get(); save({ ...s, actions: [...s.actions.filter((x) => x.key !== a.key), a] }); };
 
+  let onComment: ((c: PrSavedComment) => void) | undefined;
   return {
+    get onComment() { return onComment; },
+    set onComment(f) { onComment = f; },
     get,
     async act(key, body) {
       keyed(key);
@@ -336,8 +343,10 @@ export function createActions({ file, now = () => new Date(), writer, dispatcher
       const c: PrSavedComment = { key, text, at: now().toISOString() };
       const s = get();
       save({ ...s, comments: [...s.comments.filter((x) => x.key !== key), c] });
+      try { onComment?.(c); } catch { /* A failed delivery leaves the note saved. */ }
       return c;
     },
+    markComment(key, at, delivery) { const s = get(); if (!s.comments.some((x) => x.key === key && x.at === at)) return; save({ ...s, comments: s.comments.map((x) => (x.key === key && x.at === at ? { ...x, delivery } : x)) }); },
     clearComment(key) { keyed(key); const s = get(); save({ ...s, comments: s.comments.filter((x) => x.key !== key) }); },
     async prInfo(key) {
       keyed(key);
@@ -375,6 +384,8 @@ export function createActions({ file, now = () => new Date(), writer, dispatcher
 export function withLog(actions: Actions, log: Log): Actions {
   return {
     ...actions,
+    get onComment() { return actions.onComment; },
+    set onComment(f) { actions.onComment = f; },
     async act(key, body) {
       const kind = (body as { kind?: unknown } | undefined)?.kind;
       const began = Date.now();

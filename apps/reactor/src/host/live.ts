@@ -205,7 +205,7 @@ export function createLive(d: LiveDeps): Live {
           if (cur && (cur.state === 'running' || cur.state === 'starting') && head && cur.head && head !== cur.head) {
             await release(k);
             state.delete(k);
-            acks.set(k, { at: (d.now?.() ?? new Date()).toISOString(), text: `Your fix is in: the PR moved to ${head.slice(0, 7)}, and the server restarted on it.` });
+            acks.set(k, { at: (d.now?.() ?? new Date()).toISOString(), text: `Your fix is in: The PR moved to ${head.slice(0, 7)}, and the server restarted on it.` });
             await start(key, head);
             continue;
           }

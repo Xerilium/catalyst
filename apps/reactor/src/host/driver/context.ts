@@ -14,8 +14,9 @@ export const CONTEXT_MARKER = '<!-- reactor-context -->';
 /** The prefix of a comment Reactor writes. An older build wrote `🤖 [AI]`; both read as Reactor's. @req FR:reactor/sweep-driver/context.comment.prefix */
 export const REACTOR_PREFIX = '⚛️ [Catalyst][Reactor]';
 const OPEN_HEAD = `${REACTOR_PREFIX} Reactor context for this PR. Reactor edits this comment after each run.`;
-const CLOSED_HEAD = `${REACTOR_PREFIX} Reactor context for this PR. Closed: the PR is merged or closed.`;
-const CLOSED_HEADS = [CLOSED_HEAD, '🤖 [AI] Reactor context for this PR. Closed: the PR is merged or closed.'];
+const CLOSED_HEAD = `${REACTOR_PREFIX} Reactor context for this PR. Closed: The PR is merged or closed.`;
+// A comment an older build wrote reads as closed too, with the old prefix or the old lowercase word. @req FR:reactor/sweep-driver/context.comment.prefix
+const CLOSED_HEADS = [CLOSED_HEAD, `${REACTOR_PREFIX} Reactor context for this PR. Closed: the PR is merged or closed.`, '🤖 [AI] Reactor context for this PR. Closed: The PR is merged or closed.', '🤖 [AI] Reactor context for this PR. Closed: the PR is merged or closed.'];
 const isClosed = (body: string) => CLOSED_HEADS.some((h) => body.includes(h));
 const SECTIONS = { decisions: 'Decisions', threads: 'Open threads', lastReport: 'Last report', followups: 'Suggested tasks', sessionId: 'Session' } as const;
 /** The most items a list keeps, and the longest report kept. */

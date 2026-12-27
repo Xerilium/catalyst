@@ -254,7 +254,7 @@ export function createInstall({ env, names, proc = real, token: tokenFn = () => 
       const staged = (await must('git', ['diff', '--cached', '--name-only'], 'Reactor could not read the changes.')).split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
       if (staged.length === 0) throw new ActionError(409, '`catalyst init` changed nothing.');
       const deps = staged.find((p) => /(^|\/)node_modules\//.test(p));
-      if (deps) throw new ActionError(500, `Reactor stopped: it would commit ${deps}.`);
+      if (deps) throw new ActionError(500, `Reactor stopped: It would commit ${deps}.`);
       // @req FR:reactor/app/host.trailer
       await must('git', ['commit', '-m', withTrailer(o.title)], 'Reactor could not commit the changes.');
       // Only the upgrade branch of a reset is forced, and only if no one pushed to it since the check.

@@ -80,7 +80,7 @@ describe('a PR with a server gets a fix-up', () => {
     expect(r.procs).toHaveLength(2);
     expect(r.live.servers().map((s) => [s.key, s.state, s.head]).sort()).toEqual([['o/r#1', 'starting', 'bbbbbbb2'], ['o/r#2', 'queued', undefined]]);
     const rep = r.live.reports().get('https://github.com/o/r/pull/1');
-    expect(rep?.ack?.text).toBe('Your fix is in: the PR moved to bbbbbbb, and the server restarted on it.');
+    expect(rep?.ack?.text).toBe('Your fix is in: The PR moved to bbbbbbb, and the server restarted on it.');
     // The comment run ends: the fix ack stays, and the PR leaving the group drops it.
     r.live.acked('o/r#1', 'Your comment was handled.');
     expect(r.live.reports().get('https://github.com/o/r/pull/1')?.ack?.text).toMatch(/Your fix is in/);

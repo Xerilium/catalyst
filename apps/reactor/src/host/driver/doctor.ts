@@ -82,7 +82,7 @@ export function parseVerdict(text: string | undefined): Verdict | undefined {
 }
 
 export const doctorPrompt = (f: Failure, dir: string): string => [
-  'You are the Reactor doctor. Find why this run of Reactor failed. You may only read: the logs, runs.json, the run transcript, and the config in this folder. Change nothing.',
+  'You are the Reactor doctor. Find why this run of Reactor failed. You may only read: The logs, runs.json, the run transcript, and the config in this folder. Change nothing.',
   `Failure: ${f.kind} on ${f.key}. ${f.error ?? ''}`,
   ...(f.refused?.length ? [`Blocked steps: ${f.refused.slice(0, 3).map(shortRefusal).join('; ')}`] : []),
   `Look in ${dir}: logs/reactor.log, runs.json, and the transcript of run ${f.runId ?? 'unknown'}.`,

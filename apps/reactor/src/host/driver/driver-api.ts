@@ -181,6 +181,8 @@ export interface Driver {
   drain(on: boolean): void;
   /** True while the driver starts no new run for a quit when done. */
   draining(): boolean;
+  /** Whether a sweep reads now. It builds no view. */
+  sweeping(): boolean;
   /** Whether Auto-sweep is on. */
   autoOn(): boolean;
   /** Sets what the page shows of the quit that waits for the owner; undefined clears it. @req FR:reactor/sweep-driver/run.stop.quit.settle */

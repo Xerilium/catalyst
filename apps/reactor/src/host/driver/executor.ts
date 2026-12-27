@@ -113,7 +113,7 @@ export interface LiveRun {
 }
 
 /** The message of Save and stop: the agent ends with a report the host saves to the PR context. @req FR:reactor/sweep-driver/live.savestop */
-export const SAVE_STOP_PROMPT = 'Reactor asks you to stop now. Start no new step. Push only work that is complete and passes its checks. Then end with your final report: what you did, what is left, the open threads, and the next step, so the next run of this PR continues from it.';
+export const SAVE_STOP_PROMPT = 'Reactor asks you to stop now. Start no new step. Push only work that is complete and passes its checks. Then end with your final report: What you did, what is left, the open threads, and the next step, so the next run of this PR continues from it.';
 export interface Outcome {
   status: 'done' | 'failed' | 'cancelled';
   error?: string;
@@ -337,7 +337,7 @@ export function createUiExecutor({ names, runners, lists, runtime, settings = ()
       const r = await prepareBranch({ dir, base: p.base, head: p.head, ...(/^[\w./-]+$/.test(p.def) ? { defaultBranch: p.def } : {}), canPush: p.canPush, readOnly, label: prLabel(w.key, names?.()), exec: p.run, branchPackage: readText(join(dir, 'package.json')) });
       log('driver.prep', { key: w.key, rebased: r.rebased, ...(r.pushed !== undefined ? { pushed: r.pushed } : {}), ...(r.conflicts ? { conflicts: r.conflicts } : {}), ...(r.note ? { note: r.note } : {}) });
       if (r.rebased || r.error) history?.({ key: w.key, kind: 'check', action: 'rebase', what: 'Rebase onto the default branch', outcome: r.error ? 'failed' : 'done', ...(r.error ? { cause: r.error } : {}) });
-      if (r.oldPin) history?.({ key: w.key, kind: 'check', action: 'rebase', what: `Rebase skipped: the PR is stacked on ${p.base} and pins Catalyst ${r.oldPin}`, outcome: 'done' });
+      if (r.oldPin) history?.({ key: w.key, kind: 'check', action: 'rebase', what: `Rebase skipped: The PR is stacked on ${p.base} and pins Catalyst ${r.oldPin}`, outcome: 'done' });
       return r.error ? { error: r.error, ...(r.conflicts?.length ? { conflicts: r.conflicts } : {}) } : r.oldPin ? { oldPin: r.oldPin } : undefined;
     } catch { return undefined; }
   };

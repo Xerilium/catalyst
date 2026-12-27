@@ -30,6 +30,8 @@ export interface ChatMessage {
   result?: string;
   /** True when the result is an error. */
   failed?: boolean;
+  /** The state of a note the owner saved for the agent of the PR. @req FR:reactor/chat/note.deliver */
+  delivery?: 'saved' | 'delivered' | 'seen';
   /** A step the host refused, so the page can show it as a Reactor notice. @req FR:reactor/chat/guard.notice */
   blocked?: { kind: 'blocked'; reason: string; hint: string };
   /** True while the agent still writes it. */
@@ -200,6 +202,10 @@ export interface ChatDeps {
   onAsk?: (e: AskEvent) => void;
   /** The action tools of Tori; absent, she has none. @req FR:reactor/chat/tori.act */
   act?: ToriActs;
+  /** The notes the owner saved for the agent of a PR. @req FR:reactor/chat/note.deliver */
+  notes?: (key: string) => { text: string; at: string; delivery?: 'saved' | 'delivered' | 'seen' }[];
+  /** Tells the store that a note reached the session or that its agent saw it. */
+  noteState?: (key: string, at: string, delivery: 'delivered' | 'seen') => void;
   /** Writes one row of the History. */
   record?: (e: { key: string; kind: 'action'; action: string; what: string; outcome: 'done' | 'failed'; cause?: string }) => void;
   /** The friendly name of a PR, such as `FH API #36`. */
