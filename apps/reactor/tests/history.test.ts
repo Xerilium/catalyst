@@ -33,11 +33,37 @@ describe('history of clicks', () => {
     const h = createHistory();
     const sink = vi.fn();
     h.bind(sink);
-    const a = withHistory(base({ act: async (_k, b) => { if ((b as { kind: string }).kind === 'approve') throw new Error('Not allowed.'); return { message: 'ok' } as never; } }), h);
+    const a = withHistory(base({ get: () => ({ actions: [{ key: 'o/r#1', kind: 'ready', at: 'x' }], comments: [] }) as never, act: async (_k, b) => { if ((b as { kind: string }).kind === 'approve') throw new Error('Not allowed.'); return { message: 'ok' } as never; } }), h);
     await a.act('o/r#1', { kind: 'snooze' });
     await expect(a.act('o/r#1', { kind: 'approve' })).rejects.toThrow('Not allowed.');
     await a.act('o/r#1', { kind: 'ready' });
     a.clearAction('o/r#1');
     expect(sink.mock.calls.map((c) => [c[0].action, c[0].outcome, c[0].cause])).toEqual([['snooze', 'done', undefined], ['approve', 'failed', 'Not allowed.'], ['ready', 'done', undefined], ['clear', 'done', undefined]]);
+  });
+});
+
+describe('the History words of an action', () => {
+  // @req FR:reactor/chat/activity.feed
+  it('names every kind of action, never the generic word Action', async () => {
+    const { ACTION_KINDS } = await import('@xerilium/catalyst-queue/schema');
+    const h = createHistory();
+    const seen: string[] = [];
+    h.bind((e) => { seen.push(e.what); }, undefined as never);
+    const a = withHistory(base(), h);
+    for (const kind of ACTION_KINDS) await a.act('o/r#1', { kind });
+    expect(seen).toHaveLength(ACTION_KINDS.length);
+    expect(seen.filter((w) => !w || /^Action$/i.test(w))).toEqual([]);
+  });
+  it('writes Cleared the saved action only when an action was saved', () => {
+    const h = createHistory();
+    const seen: string[] = [];
+    h.bind((e) => { seen.push(e.what); }, undefined as never);
+    let saved = false;
+    const a = withHistory(base({ get: () => ({ actions: saved ? [{ key: 'o/r#1', kind: 'sweep', at: 'x' }] : [], comments: [] }) as never }), h);
+    a.clearAction('o/r#1');
+    expect(seen).toEqual([]);
+    saved = true;
+    a.clearAction('o/r#1');
+    expect(seen).toEqual(['Cleared the saved action']);
   });
 });

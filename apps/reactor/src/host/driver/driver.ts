@@ -1716,7 +1716,7 @@ export function createDriver(d: DriverDeps): Driver {
     /** The activity feed of one PR, from the History, the requests, the runs, the decisions, and the saved notes. @req FR:reactor/chat/activity.feed */
     activity(key, since) {
       const reqs = d.dispatcher.list().filter((r) => sameKey(r.key, key)).slice(-20).map((r) => ({ id: r.id, kind: r.kind, status: r.status, at: r.at, trail: d.dispatcher.trail?.(r.id) ?? [] }));
-      return activityOf({ key, notes, requests: reqs, runs: api.runs(), decisions: (d.decisions?.list() ?? []).filter((x) => sameKey(x.key, key) && x.set?.source !== 'chat').map((x) => ({ ...(x.set?.id ? { id: x.set.id } : {}), ask: x.ask, at: x.at, ...(x.answered ? { answered: true } : {}) })), comments: d.comments.list().filter((c) => sameKey(c.key, key)), label: prLabel(key, d.values()['queue.names']) }, since);
+      return activityOf({ key, notes, requests: reqs, runs: api.runs(), decisions: (d.decisions?.list() ?? []).filter((x) => sameKey(x.key, key) && x.set?.source !== 'chat').map((x) => ({ ...(x.set?.id ? { id: x.set.id } : {}), ask: x.ask, at: x.at, ...(x.answered ? { answered: true } : {}) })), comments: d.comments.list().filter((c) => sameKey(c.key, key)), label: prLabel(key, d.values()['queue.names']) }, since, (n) => log('activity.dropped', { key: n.key, action: n.action ?? '' }));
     },
     startAnyway() { override = { left: pending().length, at: clock.now() }; api.poke(); },
     onPass(fn) { passFn = fn; },

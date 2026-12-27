@@ -70,7 +70,7 @@ const requestState = (status: string, trail: TrailEntry[]): { state: ActivitySta
  * Builds the feed in time order. `since` keeps the events that began or changed after it.
  * @req FR:reactor/chat/activity.feed
  */
-export function activityOf(i: ActivityInput, since?: string): ActivityEvent[] {
+export function activityOf(i: ActivityInput, since?: string, onDrop?: (n: Note) => void): ActivityEvent[] {
   const out: ActivityEvent[] = [];
   const haveRequest = new Set(i.requests.map((r) => r.kind));
   for (const r of i.requests) {
@@ -78,8 +78,27 @@ export function activityOf(i: ActivityInput, since?: string): ActivityEvent[] {
     const ended = s.state === 'failed' || s.state === 'cancelled';
     out.push({ id: `req:${r.id}`, ts: r.at, updated: s.updated ?? r.at, kind: r.kind, text: `${VERB[r.kind] ?? r.kind} requested for ${i.label}`, state: s.state, actor: 'owner', key: i.key, ...(s.reason ? { reason: s.reason } : ended ? { noReason: true as const } : {}), ...(s.by ? { by: s.by } : {}), trail: r.trail.map((t) => ({ at: t.at, state: t.state, ...(t.reason ? { reason: t.reason } : {}), ...(t.by ? { by: t.by } : {}) })) });
   }
+  const byRequest = new Map(out.map((e) => [e.id, e]));
   for (const run of i.runs) {
     if (!same(run.key, i.key)) continue;
+    // A run that served a request is part of its row: the final state, and a trail with both. @req FR:reactor/chat/activity.feed
+    const row = run.request ? byRequest.get(`req:${run.request}`) : undefined;
+    if (row) {
+      const rs: ActivityState = run.status === 'running' || run.status === 'starting' ? 'started' : run.status === 'done' ? 'done' : run.status === 'cancelled' ? 'cancelled' : 'failed';
+      const t = [...(row.trail ?? [])];
+      t.push({ at: run.startedAt, state: 'started' });
+      if (run.endedAt && !t.some((x) => x.state === rs)) t.push({ at: run.endedAt, state: rs, ...(run.error ? { reason: run.error } : {}), ...(run.by ? { by: run.by } : {}) });
+      t.sort((a, b) => ms(a.at) - ms(b.at));
+      row.trail = t;
+      const end = run.endedAt ?? run.startedAt;
+      if (ms(end) >= ms(row.updated)) {
+        row.state = rs; row.updated = end;
+        if (run.by) row.by = run.by;
+        if (run.error) { row.reason = run.error; delete row.noReason; } else if (run.by && !row.reason) { row.reason = BY_TEXT[run.by] ?? 'Ended.'; delete row.noReason; }
+        if (rs === 'started' || rs === 'done') { delete row.reason; delete row.noReason; }
+      }
+      continue;
+    }
     const state: ActivityState = run.status === 'running' || run.status === 'starting' ? 'started' : run.status === 'done' ? 'done' : run.status === 'cancelled' ? 'cancelled' : 'failed';
     out.push({ id: `run:${run.id}`, ts: run.startedAt, updated: run.endedAt ?? run.startedAt, kind: 'run', text: `${state === 'started' ? 'Run started' : state === 'done' ? 'Run finished' : state === 'cancelled' ? 'Run cancelled' : 'Run failed'} on ${i.label}`, state, actor: 'agent', key: i.key, ...(run.error && (state === 'failed' || state === 'cancelled') ? { reason: run.error } : run.by && (state === 'failed' || state === 'cancelled') ? { reason: BY_TEXT[run.by] ?? 'Ended.' } : state === 'failed' || state === 'cancelled' ? { noReason: true as const } : {}), ...(run.by ? { by: run.by } : {}), trail: [{ at: run.startedAt, state: 'started' }, ...(run.endedAt ? [{ at: run.endedAt, state, ...(run.error ? { reason: run.error } : {}), ...(run.by ? { by: run.by } : {}) }] : [])] });
   }
@@ -87,6 +106,8 @@ export function activityOf(i: ActivityInput, since?: string): ActivityEvent[] {
     if (!same(n.key, i.key)) continue;
     const a = n.action ?? '';
     if (NOISE.has(a) || (REQUESTED.has(a) && haveRequest.has(a))) continue;
+    // A row with no human label is dropped and reported, never shown as a generic Action. @req FR:reactor/chat/activity.feed
+    if (!/:\s*\S/.test(n.text) && !n.text.trim() || /^(?:[^:]*:\s*)?(?:Action|Request)?\.?$/.test(n.text.trim())) { onDrop?.(n); continue; }
     const held = /^Held\b/.test(n.text);
     out.push({
       id: `hist:${n.at}:${a || n.kind}`, ts: n.at, updated: n.at, kind: a || n.kind, text: n.text,
@@ -96,7 +117,15 @@ export function activityOf(i: ActivityInput, since?: string): ActivityEvent[] {
   }
   for (const d of i.decisions) out.push({ id: `dec:${d.id ?? d.at}`, ts: d.at, updated: d.at, kind: 'decision', text: d.answered ? `Decision answered: ${d.ask}` : `Decision raised: ${d.ask}`, state: d.answered ? 'done' : 'requested', actor: 'reactor', key: i.key });
   for (const c of i.comments) out.push({ id: `note:${c.at}`, ts: c.at, updated: c.at, kind: 'message', text: c.text, state: c.delivery === 'seen' ? 'acked' : c.delivery === 'delivered' ? 'delivered' : 'saved', actor: 'owner', key: i.key });
-  const sorted = out.sort((a, b) => ms(a.ts) - ms(b.ts) || a.id.localeCompare(b.id));
+  // The same words within one minute are one event.
+  const seen = new Map<string, number>();
+  const unique = out.filter((e) => {
+    if (!e.id.startsWith('hist:')) return true;
+    const last = seen.get(e.text);
+    seen.set(e.text, ms(e.ts));
+    return last === undefined || ms(e.ts) - last >= 60_000;
+  });
+  const sorted = unique.sort((a, b) => ms(a.ts) - ms(b.ts) || a.id.localeCompare(b.id));
   const cut = since ? ms(since) : 0;
   return cut ? sorted.filter((e) => ms(e.updated) > cut || ms(e.ts) > cut) : sorted;
 }

@@ -58,4 +58,25 @@ describe('the activity feed of a PR', () => {
     const f = activityOf(base({ notes: [note('2026-12-26T10:00:00.000Z', 'rebase', 'FH API #36: Rebase failed', { outcome: 'failed', cause: 'A conflict' }), note('2026-12-26T10:01:00.000Z', 'draft-review', 'Held: You have a draft review')] }));
     expect(f).toMatchObject([{ state: 'failed', reason: 'A conflict' }, { state: 'held' }]);
   });
+  it('shows a request and the run that served it as one row with the final state and a trail', () => {
+    const at = '2026-12-26T10:00:00.000Z';
+    const f = activityOf(base({
+      requests: [{ id: 'r9', kind: 'sweep', status: 'cancelled', at, trail: [{ at, state: 'requested' }, { at: '2026-12-26T10:00:05.000Z', state: 'cancelled', reason: 'The owner stopped it.', by: 'owner' }] }],
+      runs: [{ id: 'u9', key: KEY, kind: 'sweep', request: 'r9', backend: 'sdk', startedAt: '2026-12-26T10:00:02.000Z', endedAt: '2026-12-26T10:00:05.000Z', status: 'cancelled', error: 'The owner stopped it.', by: 'owner', servers: 0, attempt: 1 } as never],
+    }));
+    expect(f).toHaveLength(1);
+    expect(f[0]).toMatchObject({ id: 'req:r9', state: 'cancelled', by: 'owner', reason: 'The owner stopped it.' });
+    expect(f[0]!.trail!.map((x) => x.state)).toEqual(['requested', 'started', 'cancelled']);
+  });
+  it('drops a row with no human label and reports it, and repeats of the same words in one minute', () => {
+    const dropped: string[] = [];
+    const f = activityOf(base({
+      notes: [
+        note('2026-12-26T10:00:00.000Z', 'mystery', 'FH API #36: Action'), note('2026-12-26T10:00:10.000Z', 'clear', 'FH API #36: Cleared the saved action'),
+        note('2026-12-26T10:00:20.000Z', 'clear', 'FH API #36: Cleared the saved action'), note('2026-12-26T10:05:00.000Z', 'clear', 'FH API #36: Cleared the saved action'),
+      ],
+    }), undefined, (n) => { dropped.push(n.text); });
+    expect(f.map((e) => e.ts)).toEqual(['2026-12-26T10:00:10.000Z', '2026-12-26T10:05:00.000Z']);
+    expect(dropped).toEqual(['FH API #36: Action']);
+  });
 });

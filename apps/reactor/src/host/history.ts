@@ -29,6 +29,7 @@ export function createHistory(): History {
 /** What each saved action reads as in History. */
 const WHAT: Record<string, string> = {
   done: 'Mark done', review: 'Review request', snooze: 'Snooze', approve: 'Approve', ready: 'Take out of draft', autopilot: 'Autopilot label', 'assign-me': 'Assign to me', 'hand-off': 'Hand off', 'assign-back': 'Assign back to me', sweep: 'Sweep request', live: 'Live test flag',
+  pin: 'Pin', 'run-now': 'Run now', 're-request-review': 'Review asked again', 'request-changes': 'Request changes',
   refresh: 'Refresh', blocker: 'Blocker flag', priority: 'Priority flag', stretch: 'Stretch flag', assist: 'Assist request',
 };
 
@@ -43,7 +44,7 @@ export function withHistory(actions: Actions, h: History): Actions {
     ...actions,
     async act(key, body) {
       const kind = String((body as { kind?: unknown } | undefined)?.kind ?? 'action');
-      const what = WHAT[kind] ?? 'Action';
+      const what = WHAT[kind] ?? 'Request';
       const end = h.begin();
       try {
         const r = await actions.act(key, body);
@@ -54,7 +55,8 @@ export function withHistory(actions: Actions, h: History): Actions {
         throw e;
       } finally { end(); }
     },
-    clearAction(key) { actions.clearAction(key); h.record({ key, kind: 'action', action: 'clear', what: 'Cleared the saved action', outcome: 'done' }); },
+    // Nothing saved, nothing changed, so nothing to say. @req FR:reactor/chat/activity.feed
+    clearAction(key) { const had = actions.get().actions.some((x) => x.key === key); actions.clearAction(key); if (had) h.record({ key, kind: 'action', action: 'clear', what: 'Cleared the saved action', outcome: 'done' }); },
     setComment(key, body) {
       try { const r = actions.setComment(key, body); h.record({ key, kind: 'action', action: 'comment', what: 'Saved comment', outcome: 'done' }); return r; }
       catch (e) { h.record({ key, kind: 'action', action: 'comment', what: 'Saved comment', outcome: 'failed', cause: why(e) }); throw e; }

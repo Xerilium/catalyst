@@ -32,7 +32,7 @@ export interface MigrateDeps {
   /** The log file and its older files. */
   files: string[];
   actions: { get(): { actions: PrAction[] }; clearAction(key: string): void };
-  dispatcher: { list(): DispatchRequest[]; cancel(key: string, kind: DispatchRequest['kind']): void };
+  dispatcher: { list(): DispatchRequest[]; cancel(key: string, kind: DispatchRequest['kind'], why?: { reason?: string; by: import('../dispatch').EndedBy }): void };
   /** Copies the files before the first removal. A failed copy removes nothing. */
   backup: () => void;
 }
@@ -71,6 +71,6 @@ export function migrateAuto(d: MigrateDeps): MigrateResult {
   d.backup();
   // Clearing the action also cancels its open request.
   for (const a of auto) d.actions.clearAction(a.key);
-  for (const r of cancel) d.dispatcher.cancel(r.key, r.kind);
+  for (const r of cancel) d.dispatcher.cancel(r.key, r.kind, { reason: 'A newer request replaced it.', by: 'superseded' });
   return { actions: auto.length, requests: cancel.length, kept: saved.length - auto.length };
 }
