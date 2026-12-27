@@ -17,7 +17,6 @@ import { linkOpen, type Open } from '../links';
 import { prName, repoName } from '../board';
 import { S, actionHint, actionName, groupTitle, t } from '../strings';
 import { KindIcon, OWN_AGENT_KINDS } from '../rows';
-import { SplitAction } from '../splitAction';
 import type { FocusChrome } from './chrome';
 import { cardActions, plainAction, verdictOf, type CardAction } from './actions';
 import { extraOf, unblocksOf } from './extra';
@@ -519,12 +518,7 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
 
   // @req FR:reactor/focus/keys.show
   // Review, Loop, and Loop then Autopilot, for the PR of the owner when the host lists them. Never the primary. @req FR:reactor/actions/loop.split
-  const ownKinds = row && row.detail?.mine ? OWN_AGENT_KINDS.filter((k) => (extraOf(row).validActions ? extraOf(row).validActions!.includes(k) : true)) : [];
   const pickAgent = async (k: ActionKind) => { if (!row) return; if (k !== 'review' && onAgent && !(await onAgent())) return; hold(row, k, actionName(k)); };
-  const agentSplit = ownKinds.length > 0 ? (
-    <SplitAction group={S.loopSplit} more={S.loopSplitMore} testId="focus-agent-split" label={actionName(ownKinds.includes('review') ? 'review' : ownKinds[0]!)} onPrimary={() => void pickAgent(ownKinds.includes('review') ? 'review' : ownKinds[0]!)}
-      items={ownKinds.filter((k) => k !== 'review').map((k) => ({ id: k, label: actionName(k), hint: actionHint(k), icon: <KindIcon kind={k} />, onPick: () => void pickAgent(k) }))} />
-  ) : null;
   const skipBtn = <Button appearance="secondary" size="small" className="rx-fo-skip" data-testid="focus-skip" aria-keyshortcuts="s" title={`${S.focusSkip} (s)`} onClick={skip}>{S.focusSkip}</Button>;
   const overflowMenu = (
     <Menu>
@@ -708,7 +702,6 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
                     {primary && <Button appearance="primary" size="large" data-primary data-testid="focus-primary" aria-keyshortcuts="Enter" title={`${primary.label} (Enter)`} onClick={() => run(primary)}>{primary.label}</Button>}
                     {secondary && <Button appearance="secondary" size="small" data-testid={`focus-alt-${secondary.id}`} aria-keyshortcuts="2" title={`${secondary.label} (2)`} onClick={() => run(secondary)}>{secondary.label}</Button>}
                     {skipBtn}
-                    {agentSplit}
                     {overflowMenu}
                   </div>}
                 </>

@@ -4,7 +4,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ActionKind } from '@xerilium/catalyst-queue/schema';
 import { ActionMenu } from '../src/rows';
 import { LoopCostDialog, resetLoopConfirmed, loopConfirmed, loopNoteOff } from '../src/loopCost';
-import { SplitAction } from '../src/splitAction';
 import './setup';
 
 afterEach(() => { cleanup(); resetLoopConfirmed(); });
@@ -47,34 +46,11 @@ describe('Review, Loop, and Loop then Autopilot in the menus', () => {
   });
 });
 
-/** @req FR:reactor/actions/loop.split */
-describe('the split button of Review', () => {
-  const rig = () => {
-    const onPrimary = vi.fn(); const loop = vi.fn(); const both2 = vi.fn();
-    render(<SplitAction group="Review options" more="More ways to review" label="Review" testId="sp" onPrimary={onPrimary}
-      items={[{ id: 'loop', label: 'Loop', hint: 'Uses more tokens', onPick: loop }, { id: 'loop-autopilot', label: 'Loop then Autopilot', hint: 'Runs a loop. Adds Autopilot only if it ends clean.', onPick: both2 }]} />);
-    return { onPrimary, loop, both2 };
-  };
-  it('is a group of a primary and a chevron, and the chevron always has a menu', async () => {
-    rig();
-    const g = screen.getByRole('group', { name: 'Review options' });
-    expect(within(g).getAllByRole('button')).toHaveLength(2);
-    await userEvent.setup().click(screen.getByRole('button', { name: 'More ways to review' }));
-    const m = (await screen.findAllByRole('menuitem')).map((e) => e.textContent);
-    expect(m).toEqual(['LoopUses more tokens', 'Loop then AutopilotRuns a loop. Adds Autopilot only if it ends clean.']);
-    expect(m.filter((x) => both(x ?? ''))).toEqual([]);
-  });
-  it('runs Review on Enter and opens the menu on Alt+Down, and remembers nothing', async () => {
-    const { onPrimary, loop } = rig();
-    const user = userEvent.setup();
-    screen.getByRole('button', { name: 'Review' }).focus();
-    await user.keyboard('{Enter}');
-    expect(onPrimary).toHaveBeenCalledTimes(1);
-    await user.keyboard('{Alt>}{ArrowDown}{/Alt}');
-    await user.click(await screen.findByRole('menuitem', { name: /^Loop Uses/ }));
-    expect(loop).toHaveBeenCalledTimes(1);
-    expect(onPrimary).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole('button', { name: 'Review' })).toBeInTheDocument();
+/** @req FR:reactor/actions/loop.menu */
+describe("Review, Loop, and Loop then Autopilot are never a button of the toolbar or the Focus action row", () => {
+  it("has no split button left in the source", async () => {
+    const { existsSync } = await import("node:fs");
+    expect(existsSync("src/splitAction.tsx")).toBe(false);
   });
 });
 
