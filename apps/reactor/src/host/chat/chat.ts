@@ -13,14 +13,14 @@ import { TERSE_PROMPT } from '@xerilium/catalyst-queue/terse';
 import { runEnv } from '../driver/safety';
 import { plainError } from './errors';
 import { fileIssue, anonymize } from './issue';
-import { TORI_TITLE } from './persona';
+import { TORI_BUDGET_USD, TORI_MAX_TURNS, TORI_TITLE } from './persona';
 import { blockedOf, contextBlock, contextRefusal, summaryOf, type Attached, type ContextRef } from './context';
 import { TORI_PERSONA } from './persona';
 import { changesPr, decide, denial, startedSessions } from './guard';
 import { absorb, fromTranscript, targetOf } from './history';
 import type { ToriResult, AskQuestion, ChatSender, ChatPresence, ChatDeps, ChatError, ChatEvent, ChatMessage, ChatView, SdkMessage, SdkOptions, SdkQuery, SdkUserInput } from './types';
 import { COMMANDS_WAIT_MS } from '../limits';
-import { CHAT_AGENT_POLL_MS } from '../limits';
+import { CHAT_AGENT_POLL_MS, TORI_IDLE_MS } from '../limits';
 
 export type ChatResult = { ok: true; /** How a send-now ended when no step was interrupted: sent as a normal message, or gone out already. */ state?: 'sent' | 'already-sent' } | { ok: false; status: number; message: string; next?: ChatError['next'] };
 export interface Attachment { mediaType: string; data: string }
@@ -435,6 +435,24 @@ export function createChat(d: ChatDeps): ChatApi {
     return (async function* () { yield { type: 'user', message: { role: 'user', content }, parent_tool_use_id: null, session_id: '' }; })();
   };
 
+  /**
+   * An open Tori with no turn and no page in it frees its session after the idle time; the next open reads the saved session again.
+   * @req FR:reactor/chat/tori.sessions
+   */
+  const idleTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  const armIdle = (c: Chat): void => {
+    if (c.kind !== 'reactor') return;
+    const ms = d.toriIdleMs ?? TORI_IDLE_MS;
+    clearTimeout(idleTimers.get(c.id));
+    if (!ms) return;
+    const t = setTimeout(() => {
+      if (!chats.has(c.id) || c.turn || c.loop || c.listeners.size > 0) { armIdle(c); return; }
+      void api.close(c.id).then(() => d.log?.('tori.idle', { ms }));
+    }, ms);
+    t.unref?.();
+    idleTimers.set(c.id, t);
+  };
+
   /** One query of the SDK for one message. Returns the text of the last agent line and whether it failed. */
   const runQuery = async (c: Chat, t: Turn, m: SendInput, fresh: boolean): Promise<{ error?: ChatError }> => {
     t.abort = new AbortController();
@@ -445,7 +463,7 @@ export function createChat(d: ChatDeps): ChatApi {
       permissionMode: c.plan ? 'plan' : 'bypassPermissions', canUseTool: canUse(c), preToolUse: (tool, input) => guard(c, tool, input),
       abort: t.abort, env: runEnv(d.env?.() ?? process.env), appendSystemPrompt: system(c, fresh), spawn: (repo, prompt) => spawnFrom(c, repo, prompt),
       ...(d.web ? { readPage: (url: string) => d.web!.read(url, { agent: c.kind === 'reactor' ? 'Tori' : 'Chat agent', ...(c.key ? { pr: c.key } : {}) }, t.abort.signal) } : {}),
-      ...(c.kind === 'reactor' ? { title: TORI_TITLE } : {}),
+      ...(c.kind === 'reactor' ? { title: TORI_TITLE, maxTurns: TORI_MAX_TURNS, maxBudgetUsd: TORI_BUDGET_USD } : {}),
       ...(c.kind === 'reactor' && d.act ? { act: (name: string, args: Record<string, unknown>) => toriAct(c, name, args) } : {}),
       ...(c.kind === 'reactor' && d.issues ? { fileIssue: (title: string, body: string) => fileIssue(d.issues!, title, body) } : {}),
     };
@@ -566,6 +584,7 @@ export function createChat(d: ChatDeps): ChatApi {
       // @req FR:reactor/chat/errors.keep
       if (result.error) c.error = result.error;
       c.turn = undefined;
+      armIdle(c);
       await d.driver.end(turn.runId, {
         ok: !result.error, ...(turn.stopped ? { cancelled: true } : {}), ...(result.error ? { error: result.error.text } : {}),
         changed: turn.changed, ...(turn.changed ? { summary: sentence(last).slice(0, 120) } : {}), ...(commits?.length ? { commits } : {}),
@@ -690,7 +709,7 @@ export function createChat(d: ChatDeps): ChatApi {
     async openReactor(context) {
       const key = 'reactor';
       const have = [...chats.values()].find((x) => x.kind === 'reactor');
-      if (have) { if (!have.turn && !have.loop) await reload(have); if (context) have.context = await attach(context); return { ok: true, view: viewOf(have) }; }
+      if (have) { armIdle(have); if (!have.turn && !have.loop) await reload(have); if (context) have.context = await attach(context); return { ok: true, view: viewOf(have) }; }
       const s = d.driver.lastSession(key);
       const c: Chat = { id: newId(), kind: 'reactor', key, repo: '', spawned: [], messages: [], queued: [], plan: false, commands: [], listeners: new Set(), cwd: s.cwd ?? d.reactorFolder?.() ?? d.folder.root() };
       if (s.sessionId) {
@@ -701,6 +720,7 @@ export function createChat(d: ChatDeps): ChatApi {
       c.off = d.driver.subscribe(() => onDriver(c));
       if (context) c.context = await attach(context);
       chats.set(c.id, c);
+      armIdle(c);
       return { ok: true, view: viewOf(c) };
     },
     /** @req FR:reactor/chat/tori.context */
@@ -878,6 +898,8 @@ export function createChat(d: ChatDeps): ChatApi {
     async close(id) {
       const c = chats.get(id);
       if (!c) return;
+      clearTimeout(idleTimers.get(id));
+      idleTimers.delete(id);
       await stop(c);
       await c.loop;
       c.off?.();

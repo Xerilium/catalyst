@@ -21,5 +21,9 @@ export const TORI_PERSONA = [
   'Every other outward write, such as a comment or a push, needs the approval of the owner.',
 ].join('\n');
 
+/** The most steps and the most dollars one turn of Tori may use, and the time an open Tori with no one in it waits before it frees its session. @req FR:reactor/chat/tori.sessions */
+export const TORI_MAX_TURNS = 30;
+export const TORI_BUDGET_USD = 2;
+
 /** The title of each session Tori starts, so the owner knows it is Tori. @req FR:reactor/chat/tori.name */
 export const TORI_TITLE = 'Catalyst-Reactor-Tori';

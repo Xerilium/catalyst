@@ -269,6 +269,8 @@ export const TOOL_MEDIUM_MS = 20_000;
 export const TORI_REPLY_MS = 120_000;
 
 // Timers
+/** How long an open Tori with no turn and no page waits before it frees its session. @req FR:reactor/chat/tori.sessions */
+export const TORI_IDLE_MS = 30 * 60_000;
 /** The most often the saved tags of the board reach the disk. */
 export const ETAG_SAVE_MS = 2000;
 /** How long the request file waits for more changes before it is written. */

@@ -139,6 +139,9 @@ export interface SdkOptions {
   effort?: string;
   /** Auto runs every step the rules allow, as a PR run does; Plan makes no change. Neither asks. */
   permissionMode: 'bypassPermissions' | 'plan';
+  /** The most steps and dollars of one turn; Tori sets both. @req FR:reactor/chat/tori.sessions */
+  maxTurns?: number;
+  maxBudgetUsd?: number;
   /** Decides at once, never waits on the owner. @req NFR:reactor/chat/no-prompt */
   canUseTool: (tool: string, input: Record<string, unknown>, o: { signal: AbortSignal }) => Promise<{ behavior: 'allow'; updatedInput?: Record<string, unknown> } | { behavior: 'deny'; message: string }>;
   preToolUse: (tool: string, input: Record<string, unknown>) => Promise<string | undefined>;
@@ -192,6 +195,8 @@ export interface ChatDeps {
   defaults?: () => { model?: string; effort?: string };
   /** How often the transcript of an idle session is read again, in ms; 0 turns it off. @req FR:reactor/chat/tail.session */
   tailMs?: number;
+  /** How long an open Tori with no turn and no page waits before it frees its session, in ms; 0 turns it off. @req FR:reactor/chat/tori.sessions */
+  toriIdleMs?: number;
   /** The package scripts of a folder, so the guard reads what `npm run` runs. */
   scripts?: (cwd: string) => Record<string, string>;
   /** The head commit of a folder, and the commit subjects since a head. */

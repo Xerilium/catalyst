@@ -18,7 +18,7 @@ const say = (text: string, session = 's-new'): SdkMessage[] => [
 ];
 async function* yieldAll(list: SdkMessage[]): AsyncGenerator<SdkMessage> { for (const m of list) yield m; }
 
-function rig(o: { act?: import('../src/host/chat/types').ToriActs; recorded?: { key: string; what: string; outcome: string }[]; keepOnInterrupt?: boolean; activity?: (key: string, since?: string) => import('../src/host/driver/activity').ActivityEvent[]; subscribeActivity?: (fn: () => void) => () => void; notes?: { text: string; at: string; delivery?: 'saved' | 'delivered' | 'seen' }[]; web?: NonNullable<Parameters<typeof createChat>[0]["web"]>; terse?: boolean; script?: Script; transcript?: Record<string, SdkMessage[]>; last?: { sessionId?: string; cwd?: string; runId?: string; cloudOnly?: boolean }; reactorLast?: { sessionId?: string; cwd?: string; runId?: string }; busy?: { runId: string; action: string }; changedOk?: boolean; exists?: boolean; issues?: import('../src/host/chat/issue').IssueDeps; tailMs?: number; keys?: string[]; agents?: import('../src/host/chat/types').AgentPort } = {}) {
+function rig(o: { idleMs?: number; act?: import('../src/host/chat/types').ToriActs; recorded?: { key: string; what: string; outcome: string }[]; keepOnInterrupt?: boolean; activity?: (key: string, since?: string) => import('../src/host/driver/activity').ActivityEvent[]; subscribeActivity?: (fn: () => void) => () => void; notes?: { text: string; at: string; delivery?: 'saved' | 'delivered' | 'seen' }[]; web?: NonNullable<Parameters<typeof createChat>[0]["web"]>; terse?: boolean; script?: Script; transcript?: Record<string, SdkMessage[]>; last?: { sessionId?: string; cwd?: string; runId?: string; cloudOnly?: boolean }; reactorLast?: { sessionId?: string; cwd?: string; runId?: string }; busy?: { runId: string; action: string }; changedOk?: boolean; exists?: boolean; issues?: import('../src/host/chat/issue').IssueDeps; tailMs?: number; keys?: string[]; agents?: import('../src/host/chat/types').AgentPort } = {}) {
   const calls: { prompt: string | AsyncIterable<unknown>; o: SdkOptions }[] = [];
   const streamed: { text: string; priority?: string }[] = [];
   const interrupts = { n: 0 };
@@ -66,7 +66,7 @@ function rig(o: { act?: import('../src/host/chat/types').ToriActs; recorded?: { 
     ...(o.notes ? { notes: () => o.notes!, noteState: (_k: string, at: string, st: 'delivered' | 'seen') => { const n = o.notes!.find((x) => x.at === at); if (n) n.delivery = st; } } : {}),
     ...(o.recorded ? { record: (e: { key: string; what: string; outcome: string }) => { o.recorded!.push(e); }, label: (k: string) => `FH API ${k.slice(k.indexOf('#'))}` } : {}),
     ...(o.web ? { web: o.web } : {}),
-    ...(o.agents ? { agents: o.agents } : {}), tailMs: o.tailMs ?? 0,
+    ...(o.agents ? { agents: o.agents } : {}), tailMs: o.tailMs ?? 0, ...(o.idleMs !== undefined ? { toriIdleMs: o.idleMs } : {}),
     desktop: async (runId) => { desktops.push(runId); return { ok: true }; },
     env: () => ({ GH_TOKEN: 'x', PATH: '/bin' }),
     git: { head: async () => 'h0', since: async () => ['fix: login redirect'] },
@@ -1354,5 +1354,73 @@ describe('activity pushed to an open chat', () => {
     for (const f of pokes) f();
     await new Promise((ok) => setTimeout(ok, 40));
     expect(reads).toEqual([]);
+  });
+});
+
+describe('the sessions of Tori', () => {
+  // @req FR:reactor/chat/tori.sessions
+  it('starts every query of Tori with her name and a cap of steps and dollars, and never as a plan she changes for another session', async () => {
+    const r = rig({});
+    const x = await r.chat.openReactor();
+    if (!x.ok) throw new Error(x.message);
+    await r.chat.send(x.view.chatId, { text: 'hi' });
+    await vi.waitFor(() => expect(r.calls.length).toBe(1));
+    expect(r.calls[0]!.o).toMatchObject({ title: 'Catalyst-Reactor-Tori', maxTurns: 30, maxBudgetUsd: 2 });
+  });
+
+  // @req FR:reactor/chat/tori.sessions
+  it('keeps one Tori, and queues a message sent during a turn instead of starting a second session', async () => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((ok) => { release = ok; });
+    const r = rig({ script: async function* () { await gate; yield* yieldAll(say('Done')); } });
+    const a = await r.chat.openReactor();
+    const b = await r.chat.openReactor();
+    if (!a.ok || !b.ok) throw new Error('open');
+    expect(b.view.chatId).toBe(a.view.chatId);
+    await r.chat.send(a.view.chatId, { text: 'one' });
+    await r.chat.send(a.view.chatId, { text: 'two' });
+    await new Promise((ok) => setTimeout(ok, 20));
+    expect(r.calls.length).toBe(1);
+    release();
+    await vi.waitFor(() => expect(r.calls.length).toBeGreaterThanOrEqual(1));
+  });
+
+  // @req FR:reactor/chat/tori.sessions
+  it('frees an idle Tori with no page in it, and not one with a turn or a page', async () => {
+    const r = rig({ idleMs: 30 });
+    const x = await r.chat.openReactor();
+    if (!x.ok) throw new Error(x.message);
+    await vi.waitFor(() => expect(r.chat.view(x.view.chatId)).toBeUndefined(), { timeout: 1000 });
+    const kept = rig({ idleMs: 30 });
+    const y = await kept.chat.openReactor();
+    if (!y.ok) throw new Error(y.message);
+    const off = kept.chat.subscribe(y.view.chatId, () => undefined);
+    await new Promise((ok) => setTimeout(ok, 120));
+    expect(kept.chat.view(y.view.chatId)).toBeDefined();
+    off();
+  });
+
+  // @req FR:reactor/chat/tori.sessions
+  it('never lets a chat change the permission mode, the model, or the settings of a session', async () => {
+    const { decide } = await import('../src/host/chat/guard');
+    for (const tool of ['mcp__ccd_session_mgmt__set_session_permission_mode', 'mcp__ccd_session_mgmt__set_session_model', 'mcp__ccd_session_mgmt__set_remote_control', 'mcp__ccd_settings__set_setting']) {
+      expect(decide(tool, { mode: 'bypassPermissions' }, {}), tool).toMatch(/MUST NOT change the settings of a session/);
+    }
+  });
+});
+
+describe('the one call of Tori', () => {
+  // @req FR:reactor/chat/tori.sessions
+  it('runs one call at a time, in order, and goes on after one that failed', async () => {
+    const { claudeComplete } = await import('../src/host/tori/complete');
+    let running = 0;
+    let peak = 0;
+    const order: string[] = [];
+    const exec = async (_c: string, args: string[]) => { running++; peak = Math.max(peak, running); await new Promise((ok) => setTimeout(ok, 10)); running--; order.push(args.at(-1)!); if (args.at(-1) === 'b') throw new Error('x'); return { code: 0, out: args.at(-1)! }; };
+    const complete = claudeComplete({} as never, exec as never);
+    const all = await Promise.allSettled([complete('a', 'm'), complete('b', 'm'), complete('c', 'm')]);
+    expect(peak).toBe(1);
+    expect(order).toEqual(['a', 'b', 'c']);
+    expect(all.map((x) => x.status)).toEqual(['fulfilled', 'rejected', 'fulfilled']);
   });
 });

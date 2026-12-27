@@ -41,6 +41,8 @@ export function realSdk(load: () => Promise<Sdk> = () => import('@anthropic-ai/c
             ...(o.model ? { model: o.model } : {}),
             ...(o.effort ? { effort: o.effort as never } : {}),
             permissionMode: o.permissionMode,
+            ...(o.maxTurns ? { maxTurns: o.maxTurns } : {}),
+            ...(o.maxBudgetUsd ? { maxBudgetUsd: o.maxBudgetUsd } : {}),
             ...(o.permissionMode === 'bypassPermissions' ? { allowDangerouslySkipPermissions: true } : {}),
             includePartialMessages: true,
             abortController: o.abort,

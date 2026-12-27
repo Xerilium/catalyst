@@ -148,6 +148,8 @@ export function denial(why: string): string {
  */
 /** The tools that end or remove a session; messaging, starting, and handing off stay open. @req FR:reactor/chat/tori.persona.sessions */
 const SESSION_END = /(?:^|__)(?:stop_session|delete_session|archive_session|clear_session)$/;
+/** A tool that changes the settings of a session, such as its permission mode, its model, or its title: no chat does it to any session. @req FR:reactor/chat/tori.sessions */
+const SESSION_SET = /(?:^|__)(?:set_session_[a-z_]+|set_remote_control|detach_session|move_sessions|set_setting)$/;
 const SESSION_STOP = /(?:^|__)stop_session$/;
 const SESSION_START = /(?:^|__)start_session$/;
 const SESSION_ID = /\b(?:local_[\w-]+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\b/g;
@@ -168,6 +170,7 @@ export function startedSessions(messages: { tool?: { name: string }; result?: st
 export function decide(tool: string, input: Record<string, unknown>, o: { cwd?: string; plan?: boolean; scripts?: (name: string) => string | undefined; started?: Set<string> }): string | undefined {
   const scripts = o.scripts ?? (() => undefined);
   if (SESSION_STOP.test(tool) && Object.values(input).some((v) => typeof v === 'string' && !!o.started?.has(v))) return undefined;
+  if (SESSION_SET.test(tool)) return 'A chat MUST NOT change the settings of a session, such as its permission mode.';
   if (SESSION_END.test(tool)) return 'A chat MUST NOT stop or remove a session it did not start.';
   if (o.plan && (WRITE_TOOLS.has(tool) || (tool === 'Bash' && typeof input.command === 'string' && changesPr(tool, input)))) return 'Plan mode is on, so a chat makes no change.';
   if (tool === 'Bash' && typeof input.command === 'string') {
