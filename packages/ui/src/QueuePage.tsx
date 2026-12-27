@@ -63,6 +63,7 @@ import { FollowupRowItem, followupRows, isFollowupRow } from './FollowupsGroup';
 import { choseFirst, replyText } from './actionSets';
 import { CloudSetupDialog } from './CloudSetup';
 import { SetupDialog } from './SetupDialog';
+import { createNoticeGate } from './noticeGate';
 import { StatesPage } from './statesPage';
 import { errorText } from './errorText';
 import { timeText, dayTimeText } from './format';
@@ -464,7 +465,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
 
   // While the host works on intents, the page asks again until they end. @req FR:reactor/board-page/act.optimistic.journal
   const pendingActs = useRef(new Map<string, { label: string; pr: string }>());
-  useEffect(() => { for (const [k, v] of [...pendingActs.current]) if (!intents[k]) { pendingActs.current.delete(k); notify?.({ text: t('actDone', { action: v.label, pr: v.pr }), kind: 'done', key: prNoticeKey(k) }); } }, [intents]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { for (const [k, v] of [...pendingActs.current]) if (!intents[k]) { pendingActs.current.delete(k); gate.speak({ action: v.label, rowKey: k, input: { text: t('actDone', { action: v.label, pr: v.pr }), kind: 'done', key: prNoticeKey(k) } }); } }, [intents]); // eslint-disable-line react-hooks/exhaustive-deps
   const pendingN = Object.keys(intents).length;
   const pendingRef = useRef(0);
   pendingRef.current = pendingN;
@@ -526,6 +527,10 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   // The interview walks the open questions of the PRs it got, one after another. @req FR:reactor/decisions/interview.all
   // Focus walks the PRs that wait on the owner, one card at a time. It replaces the interview popup. @req FR:reactor/focus/enter.@page
   const [focus, setFocus] = useState<FocusScope | undefined>();
+  // The one gate of the notices of an action: none for a success inside Focus, one for a burst outside it. @req FR:reactor/board-page/notify.burst
+  const live = useRef({ notify, notifyApi, focus });
+  live.current = { notify, notifyApi, focus };
+  const gate = useRef(createNoticeGate({ inFocus: () => !!live.current.focus, notify: (n) => live.current.notify?.(n), clear: (k) => live.current.notifyApi?.clearKey(k) })).current;
   const askOpen = (r: QueueRow) => !!r.detail?.question && (r.detail.question.state === 'open' || r.detail.question.state === 'stale');
   /** The key of a row for the interview: a follow-up has its own id. */
   const keyOf = (r: QueueRow) => (isFollowupRow(r) ? `followup:${r.followup.id}` : rowKey(r));
@@ -739,7 +744,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     if (!w) return;
     // A new request drops the failure row of the same action. @req FR:reactor/board-page/notify.pr.replace
     if (p === undefined && kind === 'info') notifyApi?.clearKey(prFailKey(key, w.action));
-    notify?.({ text: extra.text ? prSentence(w.pr, w.action, extra.text) : progressText(w.action, w.pr, p), kind, ...(kind === 'info' ? { state: p && typeof p === 'object' && p.state === 'waiting' && p.why ? 'held' as const : 'working' as const } : {}), key: kind === 'error' || kind === 'warning' ? prFailKey(key, w.action) : prNoticeKey(key), ...(extra.undo ? { undo: extra.undo } : {}), action: extra.action ?? (extra.retry ? { label: S.actRetry, run: w.retry } : (host.chat ? { label: S.actOpenChat, run: () => openChatOf(key) } : { label: S.actOpenPr, run: () => host.open(w.url) })), ...(extra.retry ? { action2: { label: S.notifyDetails, run: () => openChatOf(key, w.kind) } } : {}) });
+    gate.speak({ action: w.action, rowKey: key, input: { text: extra.text ? prSentence(w.pr, w.action, extra.text) : progressText(w.action, w.pr, p), kind, ...(kind === 'info' ? { state: p && typeof p === 'object' && p.state === 'waiting' && p.why ? 'held' as const : 'working' as const } : {}), key: kind === 'error' || kind === 'warning' ? prFailKey(key, w.action) : prNoticeKey(key), ...(extra.undo ? { undo: extra.undo } : {}), action: extra.action ?? (extra.retry ? { label: S.actRetry, run: w.retry } : (host.chat ? { label: S.actOpenChat, run: () => openChatOf(key) } : { label: S.actOpenPr, run: () => host.open(w.url) })), ...(extra.retry ? { action2: { label: S.notifyDetails, run: () => openChatOf(key, w.kind) } } : {}) } });
   };
   const qref = useRef<NonNullable<NonNullable<typeof driver>['view']>['queue']>(undefined);
   qref.current = driver?.view?.queue;
@@ -835,7 +840,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
         // The one builder: the PR, the label of the action, and the state; a pending intent ends as done when the host drops it. @req FR:reactor/board-page/notify.pr.replace
         const pr = prName(row.repo, row.number); const label = progressAction(kind);
         if (r?.pending) pendingActs.current.set(key, { label, pr });
-        notify?.({ text: r?.pending ? prSentence(pr, label, r.message) : r?.message ? prSentence(pr, label, r.message) : t('actDone', { action: label, pr }), kind: r?.pending ? 'info' : 'done', ...(r?.pending ? { state: 'working' as const } : {}), key: prNoticeKey(key), ...(undo ? { undo } : {}) });
+        gate.speak({ action: label, rowKey: key, input: { text: r?.pending ? prSentence(pr, label, r.message) : r?.message ? prSentence(pr, label, r.message) : t('actDone', { action: label, pr }), kind: r?.pending ? 'info' : 'done', ...(r?.pending ? { state: 'working' as const } : {}), key: prNoticeKey(key), ...(undo ? { undo } : {}) } });
       }
     } catch (e) {
       const message = errorText(e);

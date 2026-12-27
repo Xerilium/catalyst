@@ -3,7 +3,7 @@ import { Dialog, DialogBody, DialogSurface, DialogTitle } from '@fluentui/react-
 import { useState } from 'react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { useModalCover } from '../src/modalCover';
+import { coverReason, useModalCover } from '../src/modalCover';
 import type { PaneHost } from '../src/pane';
 
 const host = () => ({ command: vi.fn(), onState: () => () => undefined }) satisfies PaneHost;
@@ -49,6 +49,7 @@ describe('the shared cover signal', () => {
     render(<Probe pane={pane} />);
     const el = document.createElement('div');
     el.className = cls.slice(1);
+    el.textContent = 'x';
     el.getBoundingClientRect = () => ({ left: 900, top: 0, right: 1100, bottom: 200, width: 200, height: 200, x: 900, y: 0, toJSON: () => ({}) });
     document.body.appendChild(el);
     await waitFor(() => expect(covers(pane)).toEqual([true]));
@@ -112,6 +113,7 @@ describe('every floating surface covers the pane by itself', () => {
     slot();
     const el = document.createElement('div');
     el.className = cls;
+    el.textContent = 'x';
     place(el);
     await waitFor(() => expect(covers(pane)).toContain(true));
     el.remove();
@@ -145,5 +147,19 @@ describe('a menu opened from the top bar or the rail', () => {
     btn.setAttribute('aria-expanded', 'false');
     await waitFor(() => expect(covers(pane)).toEqual([true, false]));
     bar.remove();
+  });
+});
+
+// @req FR:reactor/app/pane.cover
+describe('a container that is always mounted', () => {
+  it('covers the pane only while it holds something: the empty toast containers of the page do not', () => {
+    const div = document.createElement('div');
+    div.innerHTML = '<div class="rx-toast2 rx-ntoast"></div><div class="rx-toast"></div>';
+    document.body.append(div);
+    try {
+      expect(coverReason()).toBeNull();
+      div.querySelector('.rx-toast2')!.append(document.createElement('span'));
+      expect(coverReason()).toMatch(/^open:/);
+    } finally { div.remove(); }
   });
 });

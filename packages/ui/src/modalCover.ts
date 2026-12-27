@@ -10,7 +10,7 @@ import type { PaneHost } from './pane';
  * A floating surface that covers the pane for as long as it is open, wherever it lands: dialogs, Fluent menus and popovers, listboxes, flyouts, balloons, pickers, and toasts. There is no geometry test for these.
  * @req FR:reactor/app/pane.cover
  */
-export const MODAL_SELECTOR = ['.fui-DialogSurface', '[aria-modal="true"]', '[data-rx-modal]', '.fui-MenuPopover', '.fui-PopoverSurface', '[role="menu"]', '[role="listbox"]', '.rx-flyp', '.rx-fly', '.rx-rfpop', '.rx-npop', '.rx-balloon', '.rx-agcard', '.rx-infop', '.fui-InfoLabel__info', '.rx-slash', '.rx-picker', '.rx-iv-scrim', '.rx-gate', '.rx-float', '.rx-toast', '.rx-toast2', '.rx-quitdim'].join(',');
+export const MODAL_SELECTOR = ['.fui-DialogSurface', '[aria-modal="true"]', '[data-rx-modal]', '.fui-MenuPopover', '.fui-PopoverSurface', '[role="menu"]', '[role="listbox"]', '.rx-flyp', '.rx-fly', '.rx-rfpop', '.rx-npop', '.rx-balloon', '.rx-agcard', '.rx-infop', '.fui-InfoLabel__info', '.rx-slash', '.rx-picker', '.rx-iv-scrim', '.rx-gate', '.rx-float', '.rx-toast:not(:empty)', '.rx-toast2:not(:empty)', '.rx-quitdim'].join(',');
 /** Hover tooltips and bare dialog or status surfaces cover the pane only while they overlap the slot. */
 const LAYER_SELECTOR = ['[role="tooltip"]', '.fui-Tooltip__content', '[role="dialog"]', '[role="alertdialog"]', '[role="status"]', '[role="alert"]'].join(',');
 

@@ -561,6 +561,8 @@ export const EN = {
   actWorking: '{{pr}}: {{action}} in progress',
   actRunning: '{{pr}}: {{action}} running',
   actDone: '{{pr}}: {{action}} done',
+  actBatchInfo: '{{action}} requested on {{n}} PRs.',
+  actBatchDone: '{{action}} done on {{n}} PRs.',
   actOpenPr: 'Open PR',
   actRetry: 'Retry',
   actOpenLog: 'Open log',
