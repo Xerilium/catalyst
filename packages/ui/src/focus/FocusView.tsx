@@ -23,6 +23,8 @@ import { cardActions, plainAction, verdictOf, type CardAction } from './actions'
 import { extraOf, unblocksOf } from './extra';
 import { factsOf } from './facts';
 import { ShipTrack } from './ShipTrack';
+import { outcomeOf } from './resolve';
+import { isStep } from '@xerilium/catalyst-queue/path';
 import { Disclosure } from '../disclosure';
 import { FactsStrip } from './FactsStrip';
 import { dueChip, finishOf, shipInfo, type Seg } from './ship';
@@ -206,11 +208,64 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
   const row = key ? byKey.get(key)?.row ?? seen.current.get(key) : undefined;
   // @req FR:reactor/focus/queue.live.gone
   const gone = !!key && !byKey.has(key) && !done.includes(key);
+  const doneRef = useRef(done);
+  doneRef.current = done;
+  /** The steps that another surface answered, with the note for the next card. @req FR:reactor/focus/queue.live.gone */
+  const [auto, setAuto] = useState<Record<string, { label: string; what: string; pr: string; at: number }>>({});
+  const [stepNote, setStepNote] = useState<{ text: string; from: string; at?: string } | undefined>(undefined);
+  const [updated, setUpdated] = useState<string | undefined>(undefined);
+  const sigs = useRef(new Map<string, string>());
+  const keyRef = useRef(key);
+  keyRef.current = key;
   /** The PRs of the milestone from the start, for the ship track. @req FR:reactor/focus/path.track */
   const baseKeys = useRef<string[]>([]);
   if (ship) for (const r of ship.rows) { const k = focusKey(r); if (!baseKeys.current.includes(k)) baseKeys.current.push(k); }
   const info = ship ? shipInfo(baseKeys.current, ship.rows, { done, snoozed, ...(key && !gone ? { cur: key } : {}) }) : undefined;
   const pickSeg = (sg: Seg) => { const at = order.indexOf(sg.key); if (at >= 0 && !done.includes(sg.key)) setCur(at); else if (sg.row) open(sg.row.url); };
+  // A step whose PR stops needing the owner resolves from the state of the PR, from any surface. @req FR:reactor/focus/queue.live.gone
+  // @req FR:reactor/focus/queue.live.gone.advance
+  useEffect(() => {
+    if (!gone || !key || !row) return;
+    const k = key;
+    const o = outcomeOf(rows.find((r) => focusKey(r) === k));
+    const pr = `${repoName(row.repo)} ${row.number}`;
+    setAuto((a) => ({ ...a, [k]: { label: o.label, what: o.what, pr, at: Date.now() } }));
+    setOutcomes((x) => ({ ...x, [k]: { label: o.label, title: plain(cardTitle(row)) } }));
+    const nd = [...doneRef.current, k];
+    doneRef.current = nd;
+    setDone(nd);
+    setTimeout(() => {
+      if (keyRef.current !== k) return;
+      advance({ done: doneRef.current });
+      setStepNote({ text: t('focusAutoNote', { what: o.what, pr }), from: k });
+    }, 600);
+  }, [gone, key]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The note shows on the next card only, and goes when the owner moves on.
+  useEffect(() => { setStepNote((n) => (n ? (n.at === undefined ? (key !== n.from ? { ...n, at: key } : n) : n.at !== key ? undefined : n) : n)); setUpdated(undefined); }, [key]);
+  // A PR that needs the owner again within 5 seconds brings the step back with the reason. @req FR:reactor/focus/queue.live.gone.undo
+  useEffect(() => {
+    for (const [k, a] of Object.entries(auto)) {
+      const back = rows.find((r) => focusKey(r) === k);
+      if (Date.now() - a.at > 5000 || !back || !waitsOnOwner(back) || !isStep(back) || !doneRef.current.includes(k)) continue;
+      const nd = doneRef.current.filter((x) => x !== k);
+      doneRef.current = nd;
+      setDone(nd);
+      setAuto((x) => { const { [k]: _gone, ...rest } = x; return rest; });
+      setOutcomes((x) => { const { [k]: _o, ...rest } = x; return rest; });
+      setStepNote(undefined);
+      setOrder((o) => [k, ...o.filter((x) => x !== k)]);
+      setCur(0);
+      setMsg(S.focusAutoFail);
+    }
+  }, [rows]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A step that only refreshed stays, with a small chip. @req FR:reactor/focus/queue.live.keep
+  useEffect(() => {
+    if (!key || !row || !byKey.has(key)) return;
+    const sig = JSON.stringify([row.group, row.detail]);
+    const prev = sigs.current.get(key);
+    sigs.current.set(key, sig);
+    if (prev !== undefined && prev !== sig) setUpdated(key);
+  }, [rows]); // eslint-disable-line react-hooks/exhaustive-deps
   // @req FR:reactor/focus/card.advance.pane
   useEffect(() => { onShow(row); }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -625,7 +680,9 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
           <div className="rx-fo-ctx" data-testid="focus-context">
             {/* The state and the time only: the milestone shows in the top line. @req FR:reactor/focus/layout.context.state */}
             <p className="rx-fo-why" data-testid="focus-why">{[preparing || manual ? '' : groupName, sz ? t('focusSize', { files: sz.files, added: sz.added, deleted: sz.deleted }) : '', card ? `${card.minutes} min` : ''].filter(Boolean).join(' · ')}</p>
-            {gone && <Callout tone="warn"><span className="rx-sbt">{S.focusChanged}</span></Callout>}
+            {key && auto[key] && !gone && <Callout tone="info" data-testid="focus-resolved"><span className="rx-sbt">{auto[key]!.label}</span></Callout>}
+            {stepNote && stepNote.at === key && <p className="rx-fo-note" data-testid="focus-note">{stepNote.text}</p>}
+            {updated === key && <span className="rx-fo-upd" data-testid="focus-updated">{S.focusUpdated}</span>}
             {unblocks.length > 0 && (
               <div className="rx-fo-unb">
                 <button type="button" className="rx-fo-tg" data-testid="focus-unblocks" aria-expanded={unOpen} aria-controls={`${uid}-unb`} onClick={() => setUnOpen(!unOpen)}><ChevronRight16Regular aria-hidden /><span>{unblocks.length === 1 ? S.focusUnblocks1 : t('focusUnblocksN', { n: unblocks.length })}</span></button>

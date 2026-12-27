@@ -105,8 +105,11 @@ Project Maintainer needs the queue to hold the PRs whose next move is theirs, in
   - **FR:queue.live.chip** (P1): Page MUST show added PRs as a `+n new` chip in the header
   - **FR:queue.live.fold** (P1): A click on the chip MUST fold the added PRs into the queue at their scored place
   - **FR:queue.live.calm** (P0): Page MUST NOT change the card, its draft, its answer, or its action while the owner works
-  - **FR:queue.live.gone** (P1): Page MUST mark a shown card `This PR changed` when its PR stops waiting on the owner
-  - **FR:queue.live.keep** (P1): Page MUST keep a changed card until the owner moves on
+  - **FR:queue.live.gone** (P1): Page MUST resolve a shown step when its PR stops needing the owner, from any surface
+  - **FR:queue.live.gone.outcome** (P1): Page MUST name the true outcome of the step in one quiet line in the report
+  - **FR:queue.live.gone.advance** (P1): Page MUST advance to the next step after a short pause, with one note on that card
+  - **FR:queue.live.gone.undo** (P1): Page MUST return to the step with the reason when the PR needs the owner again within 5 seconds
+  - **FR:queue.live.keep** (P1): Page MUST keep a step whose PR only refreshed, and show a small `Updated` chip
 - **FR:queue.notify** (P1): Page MUST hold the notices that name a PR in the queue while a card is open
   - **FR:queue.notify.after** (P1): Page MUST show the held notices in the tray after the walkthrough
     > - @req FR:reactor/board-page/notify

@@ -105,12 +105,10 @@ describe('the queue while Focus is on', () => {
   });
   // @req FR:reactor/focus/queue.live.drop
   // @req FR:reactor/focus/queue.live.gone
-  // @req FR:reactor/focus/queue.live.keep
-  it('marks a shown card This PR changed when it stops waiting, and keeps it', async () => {
+  it('resolves a shown card when its PR leaves, and names why', async () => {
     const { update } = await live([1, 2]);
     await update([2]);
-    expect(await screen.findByText('This PR changed')).toBeInTheDocument();
-    expect(screen.getByTestId('focus-card')).toBeInTheDocument();
+    expect(await screen.findByText('Merged or closed')).toBeInTheDocument();
   });
 });
 
