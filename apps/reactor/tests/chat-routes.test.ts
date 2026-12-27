@@ -130,3 +130,15 @@ describe('chat routes', () => {
     await reader.cancel();
   });
 });
+
+describe('the activity route', () => {
+  // @req FR:reactor/chat/activity.feed
+  it('answers the feed of a PR by its encoded key with since passed on, and refuses a bad key and any other method', async () => {
+    const activity = vi.fn((k: string, since?: string) => [{ id: 'req:1', key: k, since }]);
+    const { base, post } = await start({ activity });
+    const ok = await fetch(`${base}/api/chat/${encodeURIComponent('acme/app#7')}/activity?since=2026-12-26T09:00:00Z`);
+    expect([ok.status, await ok.json()]).toEqual([200, { key: 'acme/app#7', events: [{ id: 'req:1', key: 'acme/app#7', since: '2026-12-26T09:00:00Z' }] }]);
+    expect((await fetch(`${base}/api/chat/${encodeURIComponent('no key')}/activity`)).status).toBe(400);
+    expect((await post(`/api/chat/${encodeURIComponent('acme/app#7')}/activity`, {})).status).toBe(405);
+  });
+});

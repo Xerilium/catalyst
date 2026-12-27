@@ -65,6 +65,17 @@ export function createChatRoutes(chat: ChatApi): ChatRoutes {
         if (r.ok) json(res, 200, r.view); else json(res, r.status, { message: r.message, ...(r.next ? { next: r.next } : {}) });
         return true;
       }
+      // The activity feed of a PR, with no chat open. @req FR:reactor/chat/activity.feed
+      const feed = /^\/api\/chat\/([^/]+)\/activity$/.exec(path);
+      if (feed) {
+        if (method !== 'GET') { no(res); return true; }
+        let key = '';
+        try { key = decodeURIComponent(feed[1]!); } catch { /* A bad escape is a bad key. */ }
+        if (!/^[\w.-]+\/[\w.-]+#\d+$/.test(key)) { json(res, 400, { message: 'Send the PR as owner/repo#12.' }); return true; }
+        const since = new URL(req.url ?? '', 'http://localhost').searchParams.get('since') ?? undefined;
+        json(res, 200, { key, events: chat.activity(key, since) });
+        return true;
+      }
       const m = /^\/api\/chat\/([\w-]+)(?:\/(messages|events|interrupt|settings|desktop|reset|answer|cancel|send-now|context))?$/.exec(path);
       if (!m) { json(res, 404, { message: 'Not found.' }); return true; }
       const id = m[1]!;

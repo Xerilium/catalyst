@@ -75,6 +75,8 @@ export interface ChatView {
   presence: ChatPresence;
   /** The PR attached to Tori. @req FR:reactor/chat/tori.context */
   context?: { repo: string; number: number; sessionId?: string };
+  /** The activity feed of the PR, for the page to merge into the thread by time; the same rows as GET /api/chat/:pr/activity. @req FR:reactor/chat/activity.feed */
+  activity?: import('../driver/activity').ActivityEvent[];
   /** The model and the effort used when the chat sets none. */
   defaultModel?: string;
   defaultEffort?: string;
@@ -202,6 +204,8 @@ export interface ChatDeps {
   onAsk?: (e: AskEvent) => void;
   /** The action tools of Tori; absent, she has none. @req FR:reactor/chat/tori.act */
   act?: ToriActs;
+  /** The activity feed of a PR: what happened for it, by time. @req FR:reactor/chat/activity.feed */
+  activity?: (key: string, since?: string) => import('../driver/activity').ActivityEvent[];
   /** The notes the owner saved for the agent of a PR. @req FR:reactor/chat/note.deliver */
   notes?: (key: string) => { text: string; at: string; delivery?: 'saved' | 'delivered' | 'seen' }[];
   /** Tells the store that a note reached the session or that its agent saw it. */

@@ -18,7 +18,7 @@ const say = (text: string, session = 's-new'): SdkMessage[] => [
 ];
 async function* yieldAll(list: SdkMessage[]): AsyncGenerator<SdkMessage> { for (const m of list) yield m; }
 
-function rig(o: { act?: import('../src/host/chat/types').ToriActs; recorded?: { key: string; what: string; outcome: string }[]; keepOnInterrupt?: boolean; notes?: { text: string; at: string; delivery?: 'saved' | 'delivered' | 'seen' }[]; web?: NonNullable<Parameters<typeof createChat>[0]["web"]>; terse?: boolean; script?: Script; transcript?: Record<string, SdkMessage[]>; last?: { sessionId?: string; cwd?: string; runId?: string; cloudOnly?: boolean }; reactorLast?: { sessionId?: string; cwd?: string; runId?: string }; busy?: { runId: string; action: string }; changedOk?: boolean; exists?: boolean; issues?: import('../src/host/chat/issue').IssueDeps; tailMs?: number; keys?: string[]; agents?: import('../src/host/chat/types').AgentPort } = {}) {
+function rig(o: { act?: import('../src/host/chat/types').ToriActs; recorded?: { key: string; what: string; outcome: string }[]; keepOnInterrupt?: boolean; activity?: (key: string, since?: string) => import('../src/host/driver/activity').ActivityEvent[]; notes?: { text: string; at: string; delivery?: 'saved' | 'delivered' | 'seen' }[]; web?: NonNullable<Parameters<typeof createChat>[0]["web"]>; terse?: boolean; script?: Script; transcript?: Record<string, SdkMessage[]>; last?: { sessionId?: string; cwd?: string; runId?: string; cloudOnly?: boolean }; reactorLast?: { sessionId?: string; cwd?: string; runId?: string }; busy?: { runId: string; action: string }; changedOk?: boolean; exists?: boolean; issues?: import('../src/host/chat/issue').IssueDeps; tailMs?: number; keys?: string[]; agents?: import('../src/host/chat/types').AgentPort } = {}) {
   const calls: { prompt: string | AsyncIterable<unknown>; o: SdkOptions }[] = [];
   const streamed: { text: string; priority?: string }[] = [];
   const interrupts = { n: 0 };
@@ -60,6 +60,7 @@ function rig(o: { act?: import('../src/host/chat/types').ToriActs; recorded?: { 
     reactorFolder: () => '/home/.xe/reactor',
     ...(o.issues ? { issues: o.issues } : {}),
     ...(o.act ? { act: o.act } : {}),
+    ...(o.activity ? { activity: o.activity } : {}),
     ...(o.notes ? { notes: () => o.notes!, noteState: (_k: string, at: string, st: 'delivered' | 'seen') => { const n = o.notes!.find((x) => x.at === at); if (n) n.delivery = st; } } : {}),
     ...(o.recorded ? { record: (e: { key: string; what: string; outcome: string }) => { o.recorded!.push(e); }, label: (k: string) => `FH API ${k.slice(k.indexOf('#'))}` } : {}),
     ...(o.web ? { web: o.web } : {}),
@@ -1256,5 +1257,19 @@ describe('a note saved for the agent of a PR', () => {
     expect(lastView(r, v.chatId).queued).toEqual(['Also check X.']);
     h.release();
     await settle(r, v.chatId);
+  });
+});
+
+// @req FR:reactor/chat/activity.feed
+describe('the activity feed in a chat', () => {
+  const ev = (id: string) => ({ id, ts: '2026-12-26T10:00:00.000Z', updated: '2026-12-26T10:00:00.000Z', kind: 'sweep', text: 'Sweep requested for FH API #36', state: 'requested' as const, actor: 'owner' as const, key: 'acme/app#7' });
+  it('is in the view of a PR chat and answers with no chat open, with since passed on', async () => {
+    const seen: (string | undefined)[] = [];
+    const r = rig({ activity: (k, since) => { seen.push(since); return k === 'acme/app#7' ? [ev('req:1')] : []; } });
+    const v = await open(r);
+    expect(v.activity).toEqual([ev('req:1')]);
+    expect(r.chat.activity('acme/app#7', '2026-12-26T09:00:00.000Z')).toEqual([ev('req:1')]);
+    expect(seen.at(-1)).toBe('2026-12-26T09:00:00.000Z');
+    expect(r.chat.activity('acme/other#1')).toEqual([]);
   });
 });

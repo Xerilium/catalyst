@@ -1,0 +1,50 @@
+import { describe, expect, it } from 'vitest';
+import { activityOf, type ActivityInput } from '../src/host/driver/activity';
+
+const KEY = 'acme/app#36';
+const base = (o: Partial<ActivityInput> = {}): ActivityInput => ({ key: KEY, notes: [], requests: [], runs: [], decisions: [], comments: [], label: 'FH API #36', ...o });
+const note = (at: string, action: string, text: string, extra: Record<string, unknown> = {}) => ({ at, key: KEY, kind: 'action' as const, action, text, outcome: 'done' as const, level: 'info' as const, ...extra });
+
+// @req FR:reactor/chat/activity.feed
+describe('the activity feed of a PR', () => {
+  it('shows one row for a request that updates in place from requested to queued with a reason, to started, to done', () => {
+    const at = '2026-12-26T10:00:00.000Z';
+    const rq = (state: string, reason?: string, t = at) => ({ id: 'r1', kind: 'sweep', status: state === 'done' ? 'done' : 'queued', at, trail: [{ at: t, state: state as never, ...(reason ? { reason } : {}) }] });
+    const step = (r: ReturnType<typeof rq>) => activityOf(base({ requests: [r] }));
+    expect(step(rq('requested'))).toMatchObject([{ id: 'req:r1', kind: 'sweep', state: 'requested', actor: 'owner', text: 'Sweep requested for FH API #36' }]);
+    expect(step(rq('held', 'Waiting for memory: 91% used', '2026-12-26T10:01:00.000Z'))[0]).toMatchObject({ id: 'req:r1', state: 'queued', reason: 'Waiting for memory: 91% used', ts: at, updated: '2026-12-26T10:01:00.000Z' });
+    expect(step(rq('started'))[0]!.state).toBe('started');
+    expect(step(rq('failed', 'The run failed'))[0]).toMatchObject({ state: 'failed', reason: 'The run failed' });
+    expect(step(rq('dropped', 'The PR merged'))[0]).toMatchObject({ state: 'cancelled' });
+    expect(step(rq('done'))).toHaveLength(1);
+  });
+  it('merges notes, runs, decisions, and saved notes in time order, and leaves out pin and refresh', () => {
+    const f = activityOf(base({
+      notes: [note('2026-12-26T10:05:00.000Z', 'snooze', 'FH API #36: Snoozed until Monday'), note('2026-12-26T10:06:00.000Z', 'pin', 'Pinned'), note('2026-12-26T10:07:00.000Z', 'refresh', 'Refreshed'), note('2026-12-26T10:08:00.000Z', 'tori', 'Tori: Requested a sweep on FH API #36')],
+      runs: [{ id: 'u1', key: KEY, kind: 'sweep', backend: 'sdk', startedAt: '2026-12-26T10:02:00.000Z', endedAt: '2026-12-26T10:04:00.000Z', status: 'failed', error: 'The checks failed', servers: 0, attempt: 1 } as never],
+      decisions: [{ id: 'q1', ask: 'Which release?', at: '2026-12-26T10:03:00.000Z' }],
+      comments: [{ text: 'Use the old API.', at: '2026-12-26T10:01:00.000Z', delivery: 'delivered' }],
+    }));
+    expect(f.map((e) => e.id)).toEqual(['note:2026-12-26T10:01:00.000Z', 'run:u1', 'dec:q1', 'hist:2026-12-26T10:05:00.000Z:snooze', 'hist:2026-12-26T10:08:00.000Z:tori']);
+    expect(f[0]).toMatchObject({ kind: 'message', state: 'delivered', actor: 'owner' });
+    expect(f[1]).toMatchObject({ state: 'failed', reason: 'The checks failed', actor: 'agent' });
+    expect(f[4]).toMatchObject({ actor: 'tori' });
+  });
+  it('never repeats a request as a History row, and a saved note keeps the id of its message in the thread', () => {
+    const f = activityOf(base({
+      requests: [{ id: 'r2', kind: 'review', status: 'queued', at: '2026-12-26T09:00:00.000Z', trail: [] }],
+      notes: [note('2026-12-26T09:00:01.000Z', 'review', 'FH API #36: Requested a review')],
+      comments: [{ text: 'Hi', at: '2026-12-26T09:30:00.000Z', delivery: 'seen' }],
+    }));
+    expect(f.map((e) => e.id)).toEqual(['req:r2', 'note:2026-12-26T09:30:00.000Z']);
+    expect(f[1]!.state).toBe('acked');
+  });
+  it('keeps the other PRs out, and since keeps what began or changed after it', () => {
+    const f = activityOf(base({ notes: [{ ...note('2026-12-26T10:00:00.000Z', 'snooze', 'x'), key: 'acme/app#37' }, note('2026-12-26T10:00:00.000Z', 'snooze', 'a'), note('2026-12-26T11:00:00.000Z', 'priority', 'b')] }), '2026-12-26T10:30:00.000Z');
+    expect(f.map((e) => e.text)).toEqual(['b']);
+  });
+  it('shows a failed note as failed with its cause and a held note as held', () => {
+    const f = activityOf(base({ notes: [note('2026-12-26T10:00:00.000Z', 'rebase', 'FH API #36: Rebase failed', { outcome: 'failed', cause: 'A conflict' }), note('2026-12-26T10:01:00.000Z', 'draft-review', 'Held: You have a draft review')] }));
+    expect(f).toMatchObject([{ state: 'failed', reason: 'A conflict' }, { state: 'held' }]);
+  });
+});

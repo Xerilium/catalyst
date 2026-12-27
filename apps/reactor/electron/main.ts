@@ -247,6 +247,8 @@ async function open() {
     chosen: () => { lastInputAt = 0; },
   });
   sweep.driver.onQuitAction = (a) => guard.act(a);
+  // The page shows the quit at once, before the guard asks the host. @req FR:reactor/sweep-driver/quit.local
+  app.on('before-quit', () => { for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('reactor:quitting'); });
   app.on('before-quit', guard);
 }
 

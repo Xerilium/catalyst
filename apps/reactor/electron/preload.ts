@@ -27,6 +27,12 @@ const bridge = {
     ipcRenderer.on('reactor:command', on);
     return () => { ipcRenderer.removeListener('reactor:command', on); };
   },
+  /** Tells the page the instant the owner chooses Quit, before the host answers. @req FR:reactor/sweep-driver/quit.local */
+  onQuitting: (listener: () => void) => {
+    const on = () => listener();
+    ipcRenderer.on('reactor:quitting', on);
+    return () => { ipcRenderer.removeListener('reactor:quitting', on); };
+  },
   open: (url: string, options?: { external?: boolean; server?: string; plain?: boolean }) => ipcRenderer.invoke('reactor:open', url, options),
   pane: (command: unknown) => ipcRenderer.invoke('reactor:pane', command),
   onPane: (listener: (event: unknown) => void) => {

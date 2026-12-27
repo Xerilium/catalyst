@@ -181,6 +181,8 @@ export interface Driver {
   drain(on: boolean): void;
   /** True while the driver starts no new run for a quit when done. */
   draining(): boolean;
+  /** The activity feed of one PR for its chat. @req FR:reactor/chat/activity.feed */
+  activity(key: string, since?: string): import('./activity').ActivityEvent[];
   /** Whether a sweep reads now. It builds no view. */
   sweeping(): boolean;
   /** Whether Auto-sweep is on. */

@@ -43,6 +43,7 @@ import { createBots, type BotWait, type ResolveEntry } from './driver-bots';
 import { createRepeat, type Repeat } from './driver-repeat';
 import { type Clock, realClock, driverFile, type DriverDeps, type Driver } from './driver-api';
 export { type Clock, realClock, driverFile, type DriverDeps, type Driver };
+import { activityOf } from './activity';
 import { UPDATE_REVIEW_RATIO, UPDATE_TIERS, STARVE_MS, STATUS_LIMIT_MS, runKind, TICK_MS, whenOf, isAiRun, KEEP_CLEANED, SAMPLE_MS, SNAPSHOT_MS, SNAPSHOT_ITEMS, HEARTBEAT_MS, KEEP_NOTES, MERGE_MS, CLOUD_BACKEND, SAVE_WAIT_MS, TOP_ON_ASK, INVENTORY_MS, fatalCode, fatalReason, MAX_OFFERS, promptText, BACKOFF_MS, MAX_RESOLVES, breakerNotice, PERSISTENT, RESOLVE_WAIT_MS, BOT_REBASE_WAIT_MS, RESOLVE_REST_MS, outcomeOf, aiActionsOf, promptChoices, promptId, STOP_REASON, sentence, clip, type Trip, type Cause, type Entry } from './driver-support';
 export { RECHECK_MS };
 export { UPDATE_REVIEW_RATIO, STARVE_MS, STATUS_LIMIT_MS, whenOf, HEARTBEAT_MS, fatalCode, fatalReason, promptText, BACKOFF_MS, outcomeOf, aiActionsOf, promptChoices, promptId };
@@ -1709,6 +1710,11 @@ export function createDriver(d: DriverDeps): Driver {
     },
     /** The owner starts the waiting requests over a memory wait, once for each. @req FR:reactor/sweep-driver/run.now.load */
     requests(key) { return d.dispatcher.list().filter((r) => sameKey(r.key, key)).slice(-8).reverse().map((r) => ({ id: r.id, kind: r.kind, status: r.status, at: r.at, trail: d.dispatcher.trail?.(r.id) ?? [] })); },
+    /** The activity feed of one PR, from the History, the requests, the runs, the decisions, and the saved notes. @req FR:reactor/chat/activity.feed */
+    activity(key, since) {
+      const reqs = d.dispatcher.list().filter((r) => sameKey(r.key, key)).slice(-20).map((r) => ({ id: r.id, kind: r.kind, status: r.status, at: r.at, trail: d.dispatcher.trail?.(r.id) ?? [] }));
+      return activityOf({ key, notes, requests: reqs, runs: api.runs(), decisions: (d.decisions?.list() ?? []).filter((x) => sameKey(x.key, key) && x.set?.source !== 'chat').map((x) => ({ ...(x.set?.id ? { id: x.set.id } : {}), ask: x.ask, at: x.at, ...(x.answered ? { answered: true } : {}) })), comments: d.comments.list().filter((c) => sameKey(c.key, key)), label: prLabel(key, d.values()['queue.names']) }, since);
+    },
     startAnyway() { override = { left: pending().length, at: clock.now() }; api.poke(); },
     onPass(fn) { passFn = fn; },
     async sweepNow() {

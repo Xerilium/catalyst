@@ -421,7 +421,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
   });
   confirmToriFn = toriActs?.confirm;
   const chat = createChat({
-    ...(mock ? {} : { notes: (k: string) => actions.get().comments.filter((x) => x.key.toLowerCase() === k.toLowerCase()), noteState: (k: string, at: string, s: 'delivered' | 'seen') => actions.markComment?.(k, at, s) }),
+    ...(mock ? {} : { activity: (k: string, s?: string) => driver.activity(k, s), notes: (k: string) => actions.get().comments.filter((x) => x.key.toLowerCase() === k.toLowerCase()), noteState: (k: string, at: string, s: 'delivered' | 'seen') => actions.markComment?.(k, at, s) }),
     ...(toriActs ? { act: toriActs, record: (e) => driver.record(e), label: (k: string) => prLabel(k, values()['queue.names']) } : {}),
     onAsk: (e) => {
       if (e.type === 'open') {

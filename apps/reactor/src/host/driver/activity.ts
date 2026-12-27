@@ -1,0 +1,92 @@
+/**
+ * The activity feed of one PR: what Reactor and its actors did for it, one row for each event, built from the History notes, the requests with their trail, the runs, the decisions, and the saved notes,
+ * so it stays after a restart and shows with no live chat session. The chat merges it into its thread by time.
+ * @req FR:reactor/chat/activity.feed
+ */
+import type { Note, Run } from './types';
+import type { TrailEntry } from '../dispatch';
+
+export type ActivityState = 'requested' | 'queued' | 'started' | 'done' | 'failed' | 'cancelled' | 'held' | 'saved' | 'delivered' | 'acked' | 'info';
+export type ActivityActor = 'owner' | 'tori' | 'reactor' | 'agent';
+export interface ActivityEvent {
+  /** Stable for one event, so a row updates in place: `req:` for a request, `run:` for a run, `note:` for a saved note (the same id as its message in the thread), `hist:` for a History row. */
+  id: string;
+  /** When the event began, as ISO 8601. */
+  ts: string;
+  /** When the row last changed. */
+  updated: string;
+  kind: string;
+  text: string;
+  state: ActivityState;
+  actor: ActivityActor;
+  key: string;
+  /** Why it waits or failed, in plain words. */
+  reason?: string;
+}
+
+export interface ActivityInput {
+  key: string;
+  notes: Note[];
+  requests: { id: string; kind: string; status: string; at: string; trail: TrailEntry[] }[];
+  runs: Run[];
+  decisions: { id?: string; ask: string; at: string; answered?: boolean }[];
+  comments: { text: string; at: string; delivery?: 'saved' | 'delivered' | 'seen' }[];
+  /** The friendly name of the PR, such as `FH API #36`. */
+  label: string;
+}
+
+/** The History rows that are noise in a PR thread, or belong to the app and not to one PR. */
+const NOISE = new Set(['pin', 'unpin', 'refresh', 'install', 'doctor', 'clean-worktrees', 'rebuild-queue', 'web-read', 'upgrade', 'feedback', 'chat', 'comment', 'update-status', 'worktree']);
+const REQUESTED = new Set(['sweep', 'review', 'assist']);
+const VERB: Record<string, string> = { sweep: 'Sweep', review: 'Review', assist: 'Assist', comment: 'Comment' };
+const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+const ms = (iso: string) => Date.parse(iso) || 0;
+
+const requestState = (status: string, trail: TrailEntry[]): { state: ActivityState; reason?: string; updated?: string } => {
+  const last = trail.at(-1);
+  if (!last) return { state: status === 'queued' ? 'requested' : 'done' };
+  const r = last.reason ? { reason: last.reason } : {};
+  const u = { updated: last.at };
+  switch (last.state) {
+    case 'requested': return { state: 'requested', ...u };
+    case 'held': case 'released': return { state: 'queued', ...r, ...u };
+    case 'claimed': case 'started': return { state: 'started', ...u };
+    case 'done': return { state: 'done', ...u };
+    case 'failed': return { state: 'failed', ...r, ...u };
+    default: return { state: 'cancelled', ...r, ...u };
+  }
+};
+
+/**
+ * Builds the feed in time order. `since` keeps the events that began or changed after it.
+ * @req FR:reactor/chat/activity.feed
+ */
+export function activityOf(i: ActivityInput, since?: string): ActivityEvent[] {
+  const out: ActivityEvent[] = [];
+  const haveRequest = new Set(i.requests.map((r) => r.kind));
+  for (const r of i.requests) {
+    const s = requestState(r.status, r.trail);
+    out.push({ id: `req:${r.id}`, ts: r.at, updated: s.updated ?? r.at, kind: r.kind, text: `${VERB[r.kind] ?? r.kind} requested for ${i.label}`, state: s.state, actor: 'owner', key: i.key, ...(s.reason ? { reason: s.reason } : {}) });
+  }
+  for (const run of i.runs) {
+    if (!same(run.key, i.key)) continue;
+    const state: ActivityState = run.status === 'running' || run.status === 'starting' ? 'started' : run.status === 'done' ? 'done' : run.status === 'cancelled' ? 'cancelled' : 'failed';
+    out.push({ id: `run:${run.id}`, ts: run.startedAt, updated: run.endedAt ?? run.startedAt, kind: 'run', text: `${state === 'started' ? 'Run started' : state === 'done' ? 'Run finished' : state === 'cancelled' ? 'Run cancelled' : 'Run failed'} on ${i.label}`, state, actor: 'agent', key: i.key, ...(state === 'failed' && run.error ? { reason: run.error } : {}) });
+  }
+  for (const n of i.notes) {
+    if (!same(n.key, i.key)) continue;
+    const a = n.action ?? '';
+    if (NOISE.has(a) || (REQUESTED.has(a) && haveRequest.has(a))) continue;
+    const held = /^Held\b/.test(n.text);
+    out.push({
+      id: `hist:${n.at}:${a || n.kind}`, ts: n.at, updated: n.at, kind: a || n.kind, text: n.text,
+      state: n.outcome === 'failed' ? 'failed' : held ? 'held' : 'info', actor: /^Tori\b/.test(n.text.replace(/^[^:]*: /, '')) || /^Tori\b/.test(n.text) ? 'tori' : n.kind === 'action' && n.action && !/^(fixed|wip|rebase|bot-rebase|park|escalate|draft-review|depends|ask|followup)$/.test(n.action) ? 'owner' : 'reactor',
+      key: i.key, ...(n.cause ? { reason: n.cause } : {}),
+    });
+  }
+  for (const d of i.decisions) out.push({ id: `dec:${d.id ?? d.at}`, ts: d.at, updated: d.at, kind: 'decision', text: d.answered ? `Decision answered: ${d.ask}` : `Decision raised: ${d.ask}`, state: d.answered ? 'done' : 'requested', actor: 'reactor', key: i.key });
+  for (const c of i.comments) out.push({ id: `note:${c.at}`, ts: c.at, updated: c.at, kind: 'message', text: c.text, state: c.delivery === 'seen' ? 'acked' : c.delivery === 'delivered' ? 'delivered' : 'saved', actor: 'owner', key: i.key });
+  const sorted = out.sort((a, b) => ms(a.ts) - ms(b.ts) || a.id.localeCompare(b.id));
+  const cut = since ? ms(since) : 0;
+  return cut ? sorted.filter((e) => ms(e.updated) > cut || ms(e.ts) > cut) : sorted;
+}

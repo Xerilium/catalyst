@@ -55,6 +55,8 @@ interface Chat {
 }
 
 export interface ChatApi {
+  /** The activity feed of a PR, with or without a live chat. @req FR:reactor/chat/activity.feed */
+  activity(key: string, since?: string): import('../driver/activity').ActivityEvent[];
   /** Sends a saved note into the live chat session of its PR; none when no session is live. @req FR:reactor/chat/note.deliver */
   deliver(key: string, text: string, at: string): Promise<{ state: 'delivered' | 'none' }>;
   open(repo: string, prNumber: number): Promise<{ ok: true; view: ChatView } | { ok: false; status: number; message: string; next?: ChatError['next'] }>;
@@ -137,6 +139,7 @@ export function createChat(d: ChatDeps): ChatApi {
     state: c.kind === 'agent' ? 'idle' : c.turn || c.loop ? 'turn' : c.error ? 'error' : c.busyBy ? 'busy' : 'idle',
     ...(c.busyBy ? { busyBy: c.busyBy } : {}),
     messages: withNotes(c),
+    ...(c.kind === 'pr' && c.key && d.activity ? { activity: d.activity(c.key) } : {}),
     queued: c.queued.map((q) => q.text),
     ...(c.model ? { model: c.model } : {}), ...(c.effort ? { effort: c.effort } : {}),
     ...(() => { const x = (d.defaults ?? defaults)(); return { ...(x.model ? { defaultModel: x.model } : {}), ...(x.effort ? { defaultEffort: x.effort } : {}) }; })(), plan: c.plan, commands: [...c.commands], spawned: c.spawned.map((x) => ({ ...x })), canDesktop: c.kind === 'agent' ? !!d.agents?.openDesktop : !!c.sessionId && !!d.desktop,
@@ -745,6 +748,7 @@ export function createChat(d: ChatDeps): ChatApi {
      * Sends a saved note into the live chat session of its PR, queued while the agent works. With no live session it does nothing, and the note rides the next run.
      * @req FR:reactor/chat/note.deliver
      */
+    activity: (key, since) => d.activity?.(key, since) ?? [],
     async deliver(key, text, at) {
       const c = [...chats.values()].find((x) => x.kind === 'pr' && x.key?.toLowerCase() === key.toLowerCase());
       if (!c) return { state: 'none' };

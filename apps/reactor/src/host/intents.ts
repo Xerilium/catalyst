@@ -54,6 +54,8 @@ export interface IntentActions extends Actions {
  */
 /**
  * What an action works on, in words: the action and the PR, so a notice of work in flight says what it is.
+ * The answer also carries the structured `pr`, `action` (the key of its label), and `state`, so the page builds its own sentence.
+ * No sentence carries an action id.
  * @req FR:reactor/actions/intent.context
  */
 export function workingOn(kind: string, op: string | undefined, label: string): string {
@@ -62,8 +64,8 @@ export function workingOn(kind: string, op: string | undefined, label: string): 
   const phrase = flag[kind] ? `${off ? 'removing' : 'adding'} the ${flag[kind]} label ${off ? 'from' : 'to'} ${label}`
     : kind === 'approve' ? `approving ${label}` : kind === 'ready' ? `marking ${label} ready for review` : kind === 'review' ? `asking for a review of ${label}` : kind === 'sweep' ? `asking for a sweep of ${label}`
     : kind === 'assist' ? `asking for help with ${label}` : kind === 'autopilot' ? `${off ? 'turning off' : 'turning on'} Autopilot for ${label}` : kind === 'refresh' ? `reading ${label} again`
-    : kind === 'done' ? `marking ${label} done` : `${kind} on ${label}`;
-  return `Working on it: ${phrase}.`;
+    : kind === 'done' ? `marking ${label} done` : kind === 'run-now' ? `starting the next AI action on ${label}` : kind === 'snooze' ? `snoozing ${label}` : kind === 'pin' ? `pinning ${label}` : `updating ${label}`;
+  return `${phrase[0]!.toUpperCase()}${phrase.slice(1)}.`;
 }
 
 export function withIntents(actions: Actions, { file, now = () => new Date(), id = randomUUID, has = () => false, onChange = () => undefined, label = (k: string) => k }: {
@@ -120,7 +122,7 @@ export function withIntents(actions: Actions, { file, now = () => new Date(), id
       onChange();
       if (LOCAL.has(kind)) return run(i);
       background(i);
-      return { key, kind: kind as ActResult['kind'], message: workingOn(kind, op === 'add' || op === 'remove' ? op : undefined, label(key)), pending: true, intent: i.id } as ActResult;
+      return { key, kind: kind as ActResult['kind'], message: workingOn(kind, op === 'add' || op === 'remove' ? op : undefined, label(key)), pending: true, intent: i.id, pr: key, action: kind, state: 'requested' } as ActResult;
     },
     resume() {
       for (const i of items) {
