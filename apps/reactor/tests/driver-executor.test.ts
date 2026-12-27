@@ -739,7 +739,7 @@ describe('Catalyst of the repo before any command or session', () => {
   const tree = (says: string, over: { version?: string | undefined } = {}) => {
     const calls: string[] = [];
     const run = async (cmd: string, args: string[]) => { calls.push([cmd, ...args].join(' ')); return args.includes('--version') ? { code: 0, out: says } : args.includes('--help') ? { code: 0, out: 'Commands:\n  pr  Update a PR' } : { code: 0, out: 'done' }; };
-    const deps = createDeps({ exists: (p) => p.endsWith('pnpm-lock.yaml') || p.endsWith('/.bin/catalyst'), platform: 'darwin', version: () => ('version' in over ? over.version : '0.4.1'), stamp: () => 's' });
+    const deps = createDeps({ exists: (p) => p.endsWith('pnpm-lock.yaml') || p.endsWith('/.bin/catalyst'), platform: 'darwin', version: () => ('version' in over ? over.version : '0.4.1'), stamp: () => 's', identify: () => ({ ours: says === '0.4.1' ? true : false, at: '/x/node_modules/other/cli.js' }) });
     return { calls, run, deps };
   };
   /** @req FR:reactor/sweep-driver/status.deps.command */

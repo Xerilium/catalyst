@@ -1,7 +1,7 @@
 /**
  * The install of a repo's own dependencies before Reactor runs `catalyst` in it, so npx never fetches an unrelated package of the same name.
  */
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { causeOf, detailLine } from './errors';
@@ -20,7 +20,7 @@ const MAX_DIRS = 100;
 
 export type DepsExec = (cmd: string, args: string[], o: { cwd: string; env: NodeJS.ProcessEnv; signal?: AbortSignal }) => Promise<{ code: number; out: string }>;
 /** A folder ready for `catalyst`: the command that runs the copy of the repo. */
-export type DepsResult = { ok: true; cmd: (args: string[]) => [string, string[]] } | { ok: false; error: string; details?: string; output: string; /** Set when the folder has no Catalyst of ours: the run must not start, and the owner is told. @req FR:reactor/sweep-driver/status.deps.version */ catalyst?: 'missing' | 'wrong' | 'old' | 'build' | 'build' };
+export type DepsResult = { ok: true; cmd: (args: string[]) => [string, string[]]; /** The package is right, but its command printed another version: a plain notice, never a stop. @req FR:reactor/sweep-driver/status.deps.identity */ note?: string } | { ok: false; error: string; details?: string; output: string; /** Set when the folder has no Catalyst of ours: the run must not start, and the owner is told. @req FR:reactor/sweep-driver/status.deps.version */ catalyst?: 'missing' | 'wrong' | 'old' | 'build' | 'build' };
 
 /** The install command of each package manager, by the lock file that names it. @req FR:reactor/sweep-driver/status.deps */
 export type Pm = 'npm' | 'pnpm' | 'yarn' | 'bun';
@@ -64,6 +64,21 @@ export function ownCatalyst(dir: string): { version: string; bin: string } | und
     const bin = typeof p.bin === 'string' ? p.bin : (p.bin as { catalyst?: unknown } | undefined)?.catalyst;
     return p.name === '@xerilium/catalyst' && typeof p.version === 'string' && typeof bin === 'string' ? { version: p.version, bin } : undefined;
   } catch { return undefined; }
+}
+/**
+ * Whether the `catalyst` bin of a folder is the @xerilium/catalyst package, by where it resolves, never by the version it prints.
+ * A Windows shim cannot resolve, so its text is read.
+ * @req FR:reactor/sweep-driver/status.deps.identity
+ */
+export interface BinIdentity { /** True or false when the bin shows where it comes from; undefined when it does not. */ ours: boolean | undefined; /** The resolved path, or the shim, for the owner to judge. */ at?: string }
+export function binIdentity(bin: string, platform: NodeJS.Platform = process.platform, real: (p: string) => string = realpathSync, text: (p: string) => string | undefined = (p) => { try { return readFileSync(p, 'utf8'); } catch { return undefined; } }): BinIdentity {
+  const slash = (p: string) => p.replace(/\\/g, '/');
+  try {
+    const at = real(bin);
+    if (platform !== 'win32' || !/\.cmd$/i.test(at)) return { ours: /\/node_modules\/@xerilium\/catalyst\//i.test(slash(at)), at };
+  } catch { if (platform !== 'win32') return { ours: undefined }; }
+  const shim = text(bin);
+  return shim === undefined ? { ours: undefined } : { ours: /@xerilium[\\/]catalyst/i.test(shim), at: bin };
 }
 const SEMVER = /\d+\.\d+\.\d+(?:-[\w.]+)?/;
 
@@ -122,7 +137,7 @@ const withRegistry = async <T>(dir: string, env: NodeJS.ProcessEnv, exec: DepsEx
  * @req FR:reactor/sweep-driver/status.deps.version
  * @req FR:reactor/sweep-driver/cause
  */
-export function createDeps({ own = ownCatalyst, exists = existsSync, platform = process.platform, version = installedCatalyst, stamp = lockStamp, read, gate, priority = false }: { /** Holds a new install while a board read is in flight. @req FR:reactor/sweep-driver/read.priority */ gate?: { idle(signal?: AbortSignal): Promise<void> }; /** Runs an install at a lower priority. */ priority?: boolean; read?: (f: string) => string | undefined; own?: (dir: string) => { version: string; bin: string } | undefined; exists?: (p: string) => boolean; platform?: NodeJS.Platform; /** The installed version of @xerilium/catalyst in a folder. */ version?: (dir: string) => string | undefined; /** Changes when the lock files of a folder change. */ stamp?: (dir: string) => string } = {}) {
+export function createDeps({ own = ownCatalyst, exists = existsSync, platform = process.platform, version = installedCatalyst, stamp = lockStamp, identify = binIdentity, read, gate, priority = false }: { /** Where the `catalyst` bin of a folder comes from. */ identify?: (bin: string, platform: NodeJS.Platform) => BinIdentity; /** Holds a new install while a board read is in flight. @req FR:reactor/sweep-driver/read.priority */ gate?: { idle(signal?: AbortSignal): Promise<void> }; /** Runs an install at a lower priority. */ priority?: boolean; read?: (f: string) => string | undefined; own?: (dir: string) => { version: string; bin: string } | undefined; exists?: (p: string) => boolean; platform?: NodeJS.Platform; /** The installed version of @xerilium/catalyst in a folder. */ version?: (dir: string) => string | undefined; /** Changes when the lock files of a folder change. */ stamp?: (dir: string) => string } = {}) {
   const done = new Map<string, Promise<DepsResult>>();
   // One install at a time for a repo: the first fills the shared store, and the others link from it. Parallel cold installs of one repo took minutes each. @req FR:reactor/sweep-driver/status.deps.serial
   const lanes = new Map<string, Promise<unknown>>();
@@ -166,8 +181,14 @@ export function createDeps({ own = ownCatalyst, exists = existsSync, platform = 
           }
           valid.set(dir, at); trim(valid, MAX_DIRS); return ok;
         }
-        const says = r.code === 0 ? `printed ${ran ?? 'no version'}` : `failed: ${detailLine(r.out) ?? 'no output'}`;
-        return { ok: false, error: `Catalyst in ${repo} is not the Catalyst package. Reactor did not run.`, details: `Installed @xerilium/catalyst ${have}. \`${[vc, ...va].join(' ')}\` ${says}.`, output: r.out, catalyst: 'wrong' };
+        const id = identify(bin, platform);
+        const bit = `\`${[vc, ...va].join(' ')}\` ${r.code === 0 ? `printed ${ran ?? 'no version'}` : `failed: ${detailLine(r.out) ?? 'no output'}`}`;
+        const evidence = `Bin ${id.at ?? 'unknown'}. ${bit}. Package @xerilium/catalyst ${have}.`;
+        // Only a bin that comes from another package is the wrong package. @req FR:reactor/sweep-driver/status.deps.identity
+        if (id.ours === false) return { ok: false, error: `Catalyst in ${repo} is not the Catalyst package. Reactor did not run.`, details: evidence, output: r.out, catalyst: 'wrong' };
+        // The right package that prints another number is a notice, and the run goes on. @req FR:reactor/sweep-driver/status.deps.identity
+        if (r.code === 0) { valid.set(dir, at); trim(valid, MAX_DIRS); return { ...ok, note: `Catalyst CLI reports ${ran ?? 'no version'}, package is ${have}.` }; }
+        return { ok: false, error: `Catalyst in ${repo} did not answer its version check. Reactor did not run.`, details: evidence, output: r.out };
       };
       const built = async (me: { version: string; bin: string }): Promise<DepsResult> => {
         const bin = join(dir, me.bin);

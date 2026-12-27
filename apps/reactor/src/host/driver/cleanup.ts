@@ -24,6 +24,8 @@ export interface CleanerDeps {
   prState?: (key: string) => Promise<PrState | undefined>;
   /** The PR contexts to close once their PR is merged or closed. @req FR:reactor/sweep-driver/context.clean */
   contexts?: { keys(): string[]; close(key: string): Promise<boolean> };
+  /** True while a decision waits on the PR, such as a failed pre-flight: its saved action stays so the owner's answer can run it. @req FR:reactor/sweep-driver/clean.held */
+  held?: (key: string) => boolean;
   now?: () => number;
 }
 
@@ -48,6 +50,7 @@ interface Item { key: string; kind: string; at: string; source: 'action' | 'comm
  * @req FR:reactor/sweep-driver/clean.busy
  * @req FR:reactor/sweep-driver/clean.keep
  * @req FR:reactor/sweep-driver/clean.failed
+ * @req FR:reactor/sweep-driver/clean.held
  */
 export function createCleaner(d: CleanerDeps): Cleaner {
   const now = d.now ?? Date.now;
@@ -115,7 +118,7 @@ export function createCleaner(d: CleanerDeps): Cleaner {
       // @req FR:reactor/sweep-driver/clean.done
       if (!comment && runs.some((r) => same(r.key, it.key) && r.kind === it.kind && r.status === 'done' && Date.parse(r.endedAt ?? '') > at)) reason = DONE_WORD[it.kind];
       // A saved action whose request ended failed or cancelled, with no open request for it, waits for nothing. @req FR:reactor/sweep-driver/clean.failed
-      else if (!comment && it.source === 'action' && endedBad(it)) reason = endedBad(it) === 'failed' ? 'Cleaned up: The request failed' : 'Cleaned up: The request was cancelled';
+      else if (!comment && it.source === 'action' && endedBad(it) && !d.held?.(it.key)) reason = endedBad(it) === 'failed' ? 'Cleaned up: The request failed' : 'Cleaned up: The request was cancelled';
       // @req FR:reactor/sweep-driver/clean.busy
       else if (!comment && (runs.some((r) => same(r.key, it.key) && isActive(r) && r.kind !== it.kind)
         || list?.rows.some((r) => same(`${r.repo}#${r.number}`, it.key) && !!r.detail?.agent))) reason = BUSY;

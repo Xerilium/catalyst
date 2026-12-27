@@ -1463,6 +1463,8 @@ describe('PR context and status in the driver', () => {
     expect((r.driver.view().notices ?? []).filter((n) => n.id.startsWith('catalyst:'))).toEqual([]);
     expect([...decisions.reports().values()]).toMatchObject([{ group: 'decision', tag: 'Fix Catalyst', pinned: true }]);
     expect([...decisions.reports().keys()]).toEqual(['https://github.com/o/r/pull/1']);
+    // The evidence is in the decision, so the owner can judge. @req FR:reactor/sweep-driver/status.deps.identity
+    expect(decisions.open('o/r#1')?.problem).toContain('printed 1.3.0');
     // The owner's Assist on the PR is the ack: the run replaces the package and skips the Catalyst check.
     queue(r, 'o/r#1', 'assist');
     await r.driver.tick();

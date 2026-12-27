@@ -26,7 +26,7 @@ function saved(actions: PrAction[] = [], comments: PrSavedComment[] = []) {
   };
 }
 
-function rig(o: { actions?: PrAction[]; comments?: PrSavedComment[]; list?: QueueList; runs?: Run[]; state?: Record<string, 'open' | 'merged' | 'closed'>; now?: number; contexts?: { keys(): string[]; close(key: string): Promise<boolean> } } = {}) {
+function rig(o: { actions?: PrAction[]; comments?: PrSavedComment[]; list?: QueueList; runs?: Run[]; state?: Record<string, 'open' | 'merged' | 'closed'>; now?: number; contexts?: { keys(): string[]; close(key: string): Promise<boolean> }; held?: (key: string) => boolean } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'reactor-clean-'));
   const dispatcher = createDispatcher({ file: join(dir, 'd.json'), now: () => new Date(T0) });
   const a = saved(o.actions, o.comments);
@@ -36,6 +36,7 @@ function rig(o: { actions?: PrAction[]; comments?: PrSavedComment[]; list?: Queu
     actions: a, dispatcher, runs: () => o.runs ?? [], board: () => o.list, now: () => now,
     prState: async (key) => { reads.push(key); return o.state?.[key]; },
     ...(o.contexts ? { contexts: o.contexts } : {}),
+    ...(o.held ? { held: o.held } : {}),
   });
   return { c, a, dispatcher, reads, dir, at: (ms: number) => { now = ms; } };
 }
@@ -86,6 +87,13 @@ describe('stale queue cleanup', () => {
       ['o/r#2', 'sweep', 'Cleaned up: The request was cancelled'],
     ]);
     expect(r.a.s.actions.map((a) => a.key)).toEqual(['o/r#3', 'o/r#4']);
+  });
+  /** @req FR:reactor/sweep-driver/clean.held */
+  it('keeps the saved action of a PR with an open decision, such as a failed pre-flight, and removes the others', async () => {
+    const r = rig({ actions: [{ key: 'o/r#1', kind: 'sweep', at: iso(T0) }, { key: 'o/r#2', kind: 'sweep', at: iso(T0) }], list: board([row(1), row(2)]), held: (k) => k === 'o/r#1' });
+    for (const n of [1, 2]) { const q = r.dispatcher.dispatch({ key: `o/r#${n}`, kind: 'sweep', repoClass: 'catalyst' }); r.dispatcher.claim(q.id); r.dispatcher.finish(q.id, 'cancelled'); }
+    expect((await r.c.sweep()).map((x) => x.key)).toEqual(['o/r#2']);
+    expect(r.a.s.actions.map((a) => a.key)).toEqual(['o/r#1']);
   });
   /** @req FR:reactor/sweep-driver/clean.busy */
   it('removes a request while an agent session works on its PR, but never a comment', async () => {

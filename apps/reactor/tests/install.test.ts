@@ -5,7 +5,7 @@ import { BRANCH, IGNORE, TITLE, bodyFor, createInstall, parseLabels, upgradeTitl
 type Call = { cmd: string; args: string[]; cwd?: string; env: NodeJS.ProcessEnv };
 
 /** A scripted shell: nothing starts. `fail` makes a command fail; `files` is what exists in the clone. */
-function shell(o: { fail?: (c: Call, n: number) => { code: number; out: string } | undefined; files?: string[]; status?: string; texts?: Record<string, string>; labels?: string; /** Branches already on GitHub. */ refs?: string[]; /** Open pull requests by head branch. */ open?: Record<string, number>; /** The add step put no catalyst copy in the clone. */ noBin?: boolean } = {}) {
+function shell(o: { identify?: import('../src/host/driver/deps').BinIdentity; fail?: (c: Call, n: number) => { code: number; out: string } | undefined; files?: string[]; status?: string; texts?: Record<string, string>; labels?: string; /** Branches already on GitHub. */ refs?: string[]; /** Open pull requests by head branch. */ open?: Record<string, number>; /** The add step put no catalyst copy in the clone. */ noBin?: boolean } = {}) {
   const calls: Call[] = [];
   const removed: string[] = [];
   const proc: Proc = async (cmd, args, e) => {
@@ -25,7 +25,7 @@ function shell(o: { fail?: (c: Call, n: number) => { code: number; out: string }
   };
   const written: Record<string, string> = {};
   const texts: Record<string, string> = { 'node_modules/@xerilium/catalyst/package.json': '{"version":"0.4.1"}', ...o.texts };
-  const api = createInstall({ env: { PATH: 'x', GH_TOKEN: 'real' }, proc, token: async () => 'tok', make: () => '/tmp/clone', remove: (d) => { removed.push(d); }, exists: (p) => (!o.noBin && p.endsWith('node_modules/.bin/catalyst')) || (o.files ?? []).some((f) => p.endsWith(f)), writeText: (f, t) => { written[f] = t; }, readText: (f) => { const k = Object.keys(texts).find((x) => f.endsWith(x)); return k === undefined ? undefined : texts[k]; } });
+  const api = createInstall({ env: { PATH: 'x', GH_TOKEN: 'real' }, proc, token: async () => 'tok', make: () => '/tmp/clone', remove: (d) => { removed.push(d); }, exists: (p) => (!o.noBin && p.endsWith('node_modules/.bin/catalyst')) || (o.files ?? []).some((f) => p.endsWith(f)), writeText: (f, t) => { written[f] = t; }, ...(o.identify ? { identify: () => o.identify! } : {}), readText: (f) => { const k = Object.keys(texts).find((x) => f.endsWith(x)); return k === undefined ? undefined : texts[k]; } });
   return { api, calls, removed, written };
 }
 const names = (calls: Call[]) => calls.filter((c) => !(c.cmd === 'gh' && c.args[0] === 'api') && !(c.args.includes('--version') && c.args.includes('catalyst'))).map((c) => `${c.cmd} ${c.args.slice(0, 2).join(' ')}`);
@@ -293,11 +293,17 @@ describe('upgrade Catalyst', () => {
       expect(at.calls.some((c) => c.args[0] === 'push')).toBe(false);
     }
   });
-  /** @req FR:reactor/sweep-driver/status.deps.version */
-  it('stops before catalyst init when the catalyst bin prints another version', async () => {
-    const bad = shell({ fail: (c) => (c.args.includes('--version') ? { code: 0, out: '1.3.0\n' } : undefined) });
-    await expect(bad.api.install({ repo: 'acme/web' })).rejects.toMatchObject({ message: 'Catalyst in acme/web is not the Catalyst package. Reactor did not run.' });
+  /** @req FR:reactor/sweep-driver/status.deps.identity */
+  it('stops before catalyst init only when the bin comes from another package, with the evidence', async () => {
+    const bad = shell({ identify: { ours: false, at: '/tmp/clone/node_modules/other/bin.js' }, fail: (c) => (c.args.includes('--version') ? { code: 0, out: '1.3.0\n' } : undefined) });
+    await expect(bad.api.install({ repo: 'acme/web' })).rejects.toMatchObject({ message: 'Catalyst in acme/web is not the Catalyst package. Reactor did not run.', detail: { details: expect.stringContaining('/tmp/clone/node_modules/other/bin.js') } });
     expect(bad.calls.some((c) => c.args.includes('init'))).toBe(false);
+  });
+  /** @req FR:reactor/sweep-driver/status.deps.identity */
+  it('goes on when the package is right and its command prints another number', async () => {
+    const ok = shell({ identify: { ours: true, at: '/tmp/clone/node_modules/@xerilium/catalyst/bin/catalyst.js' }, fail: (c) => (c.args.includes('--version') ? { code: 0, out: 'catalyst 0.4.2\n' } : undefined) });
+    await ok.api.install({ repo: 'acme/web' });
+    expect(ok.calls.some((c) => c.args.includes('init'))).toBe(true);
   });
 });
 

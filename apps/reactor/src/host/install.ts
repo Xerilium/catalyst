@@ -12,7 +12,7 @@ import { execTool } from './proc';
 import { withTrailer } from './trailer';
 import { causeOf, detailLine, gitCause } from './driver/errors';
 import { repoLabel } from '@xerilium/catalyst-queue/settings';
-import { catalystCmd, localBin, notInstalled } from './driver/deps';
+import { binIdentity, catalystCmd, localBin, notInstalled, type BinIdentity } from './driver/deps';
 
 /** What the label sync did: applied, each label that failed with the reason, and a note when it did not run. */
 export interface LabelsResult { applied: boolean; failed: { label: string; reason: string }[]; note?: string }
@@ -131,7 +131,7 @@ export function parseLabels(out: string): LabelsResult {
  * @req FR:reactor/app/host.install.error
  * @req FR:reactor/app/host.launch.text
  */
-export function createInstall({ env, names, proc = real, token: tokenFn = () => tokenSource(env).get(), make = () => mkdtempSync(join(tmpdir(), 'reactor-install-')), remove = (d: string) => rmSync(d, { recursive: true, force: true }), exists = existsSync, writeText = (f: string, t: string) => { writeTextAtomic(f, t, { mode: 0o644 }); }, readText = (f: string) => { try { return readFileSync(f, 'utf8'); } catch { return undefined; } } }: {
+export function createInstall({ env, names, proc = real, token: tokenFn = () => tokenSource(env).get(), make = () => mkdtempSync(join(tmpdir(), 'reactor-install-')), remove = (d: string) => rmSync(d, { recursive: true, force: true }), exists = existsSync, writeText = (f: string, t: string) => { writeTextAtomic(f, t, { mode: 0o644 }); }, readText = (f: string) => { try { return readFileSync(f, 'utf8'); } catch { return undefined; } }, identify = (bin: string) => binIdentity(bin) }: {
   env: NodeJS.ProcessEnv;
   /** The saved friendly names of repos, so a message says the name the owner knows. */
   names?: () => string | undefined;
@@ -145,6 +145,8 @@ export function createInstall({ env, names, proc = real, token: tokenFn = () => 
   writeText?: (file: string, text: string) => void;
   /** Reads a file of the clone; undefined when it is not there. */
   readText?: (file: string) => string | undefined;
+  /** Where the `catalyst` bin of the clone comes from. */
+  identify?: (bin: string) => BinIdentity;
 }): InstallApi {
   const label = (repo: string) => repoLabel(repo, names?.());
   const signIn = async () => { try { return await tokenFn(); } catch (e) { throw new ActionError(401, e instanceof Error ? e.message : 'No GitHub sign-in.'); } };
@@ -245,7 +247,12 @@ export function createInstall({ env, names, proc = real, token: tokenFn = () => 
       const want = (() => { try { return (JSON.parse(readText(join(dir, 'node_modules', '@xerilium', 'catalyst', 'package.json')) ?? '{}') as { version?: string }).version; } catch { return undefined; } })();
       const ver = catalystCmd(pm, ['--version']);
       const said = await run(ver[0], ver[1]);
-      if (said.code !== 0 || !want || /\d+\.\d+\.\d+(?:-[\w.]+)?/.exec(said.out)?.[0] !== want) throw step(`Catalyst in ${o.repo} is not the Catalyst package. Reactor did not run.`, `Installed @xerilium/catalyst ${want ?? 'none'}. \`${ver.flat().join(' ')}\` printed ${said.out.trim().split(/\r?\n/)[0] || 'nothing'}.`);
+      // Only a bin that comes from another package is wrong; a different printed version is not. @req FR:reactor/sweep-driver/status.deps.identity
+      const id = identify(localBin(dir));
+      const ran = /\d+\.\d+\.\d+(?:-[\w.]+)?/.exec(said.out)?.[0];
+      const evidence = `Bin ${id.at ?? 'unknown'}. \`${ver.flat().join(' ')}\` ${said.code === 0 ? `printed ${ran ?? 'no version'}` : `failed: ${said.out.trim().split(/\r?\n/)[0] || 'no output'}`}. Package @xerilium/catalyst ${want ?? 'none'}.`;
+      if (id.ours === false || !want) throw step(`Catalyst in ${o.repo} is not the Catalyst package. Reactor did not run.`, evidence);
+      if (said.code !== 0) throw step(`Catalyst in ${o.repo} did not answer its version check. Reactor did not run.`, evidence);
       const init = catalystCmd(pm, ['init', ...o.init]);
       const inited = await run(init[0], init[1], { GH_TOKEN: '', GITHUB_TOKEN: '', GH_ENTERPRISE_TOKEN: '', GITHUB_ENTERPRISE_TOKEN: '', GH_CONFIG_DIR: ghOff });
       if (inited.code !== 0) throw step(causeOf(inited.out, label(o.repo)), inited.out);

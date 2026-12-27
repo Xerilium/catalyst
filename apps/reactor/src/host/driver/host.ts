@@ -337,7 +337,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
   let chatGone: ((key: string, reason: 'pr-gone' | 'worktree-cleaned') => Promise<number>) | undefined;
   const cleaner = mock
     ? { sweep: async () => (demo ? ((demo = false), [{ at: new Date().toISOString(), key: 'demo/app#104', kind: 'review', reason: 'Cleaned up: PR merged' }]) : []) }
-    : createCleaner({ actions, dispatcher, runs: () => registry.list(), board: () => board, prState, ...(contexts ? { contexts: { keys: () => contexts.keys(), close: async (k: string) => { const r = await contexts.close(k); if (r) void chatGone?.(k, 'pr-gone'); return r; } } } : {}) });
+    : createCleaner({ actions, dispatcher, runs: () => registry.list(), board: () => board, prState, held: (k) => !!decisionStore(env).open(k), ...(contexts ? { contexts: { keys: () => contexts.keys(), close: async (k: string) => { const r = await contexts.close(k); if (r) void chatGone?.(k, 'pr-gone'); return r; } } } : {}) });
   // A stale status updates by itself, whatever Auto-sweep says. @req FR:reactor/sweep-driver/status.run
   const statusPlan = createStatusPlanner({ board: () => board, catalyst: (repo) => catalystRepos.get(repo.toLowerCase()) });
   // The AI test follows where runs go: with cloud runs, the cloud check stands for it, and no local session starts. @req FR:reactor/sweep-driver/verify.place

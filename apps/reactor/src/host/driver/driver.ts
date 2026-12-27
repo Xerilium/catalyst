@@ -767,7 +767,7 @@ export function createDriver(d: DriverDeps): Driver {
         : n.kind === 'old'
           ? { kind: 'old-catalyst' as const, tag: 'Upgrade Catalyst', ask: `Upgrade Catalyst for ${branchOld ? prLabel(w.key, d.values()['queue.names']) : name}`, proposal: 'Reactor runs an AI session that upgrades Catalyst when you run Assist on this PR.', task: UPGRADE_CATALYST_TASK }
           : { kind: 'wrong-catalyst' as const, tag: 'Fix Catalyst', ask: n.kind === 'missing' ? `Add Catalyst to ${name}` : 'Replace the wrong Catalyst package', proposal: n.kind === 'missing' ? 'Reactor adds @xerilium/catalyst when you run Assist on this PR.' : 'Replace it with @xerilium/catalyst. Reactor does this when you run Assist on this PR.' };
-      d.decisions.raise({ key: w.key, problem: text, ...row });
+      d.decisions.raise({ key: w.key, problem: n.kind === 'wrong' && n.details ? `${text} ${n.details}` : text, ...row });
       if (!notes.some((x) => x.key === w.key && x.text === text)) addNote({ key: w.key, kind: 'status', level: 'warning', text: `${text} Needs your decision on the PR.`, ...(n.details ? { items: [n.details] } : {}) });
       runNotices.delete(id);
       emit();

@@ -402,6 +402,7 @@ export function createUiExecutor({ names, runners, lists, runtime, settings = ()
             if (ctx.signal.aborted) return { status: 'cancelled' };
             if (!ready.ok && ready.catalyst) return { status: 'failed', error: ready.error, retryable: false, noCatalyst: { kind: ready.catalyst, ...(ready.details ? { details: ready.details } : {}) } };
             if (!ready.ok) return { status: 'failed', error: ready.error, retryable: false, ...(ready.output ? { output: redact(ready.output) } : {}) };
+            if (ready.ok && ready.note) log('deps.version-note', { key: w.key, note: ready.note });
           }
           const hook = settings();
           const pick = r.name === 'cli' ? agent(w) : {};
@@ -507,6 +508,7 @@ export function createUiExecutor({ names, runners, lists, runtime, settings = ()
         log('status.failed', { key: w.key, step: 'install', output });
         return { status: 'failed', error: ready.error, retryable: false, ...(ready.catalyst ? { noCatalyst: { kind: ready.catalyst, ...(ready.details ? { details: ready.details } : {}) } } : {}), ...(output ? { output } : {}) };
       }
+      if (ready.note) log('deps.version-note', { key: w.key, note: ready.note });
       // The copy of the repo, with no download. @req FR:reactor/sweep-driver/status.deps
       const [cmd, args] = ready.cmd(['pr', n]);
       // @req FR:reactor/sweep-driver/registry.record.command

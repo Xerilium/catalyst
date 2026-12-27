@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { catalystCmd, createDeps, installOf, localBin, type DepsExec, type DepsResult } from '../src/host/driver/deps';
+import { binIdentity, catalystCmd, createDeps, installOf, localBin, type DepsExec, type DepsResult } from '../src/host/driver/deps';
 
 const fake = (out: { code: number; out: string } = { code: 0, out: '' }, says = '1.0.0') => {
   const calls: { cmd: string; args: string[]; cwd: string }[] = [];
@@ -80,21 +80,33 @@ describe('the catalyst that runs is the Catalyst package', () => {
     expect(await mk().ensure('/w', 'o/r', f.exec, {})).toMatchObject({ ok: true });
     expect(f.calls.map((c) => [c.cmd, ...c.args].join(' '))).toEqual(['pnpm install --ignore-scripts', 'pnpm exec catalyst --version']);
   });
-  /** @req FR:reactor/sweep-driver/status.deps.version */
-  it('fails loudly with both versions when another package answers, and runs no other command', async () => {
+  /** @req FR:reactor/sweep-driver/status.deps.identity */
+  it('fails loudly with the bin, the output, and the version when the bin comes from another package, and runs no other command', async () => {
     const f = fake({ code: 0, out: '' }, '1.3.0');
-    const r = await mk().ensure('/w', 'o/r', f.exec, {});
+    const r = await mk({ identify: () => ({ ours: false, at: '/w/node_modules/other/cli.js' }) }).ensure('/w', 'o/r', f.exec, {});
     expect(r).toMatchObject({ ok: false, catalyst: 'wrong', error: 'Catalyst in o/r is not the Catalyst package. Reactor did not run.' });
-    expect((r as { details: string }).details).toContain('0.4.1');
-    expect((r as { details: string }).details).toContain('printed 1.3.0');
+    const d = (r as { details: string }).details;
+    expect(d).toContain('/w/node_modules/other/cli.js');
+    expect(d).toContain('0.4.1');
+    expect(d).toContain('printed 1.3.0');
     expect(f.calls).toHaveLength(2);
-    // Never kept as good.
-    await mk().ensure('/w', 'o/r', f.exec, {});
+  });
+  /** @req FR:reactor/sweep-driver/status.deps.identity */
+  it('is no wrong package when the bin is the package and prints another number: it runs, with a plain note', async () => {
+    const f = fake({ code: 0, out: '' }, 'Catalyst plugin 0.4.2');
+    const r = await mk({ identify: () => ({ ours: true, at: '/w/node_modules/@xerilium/catalyst/bin.js' }) }).ensure('/w', 'o/r', f.exec, {});
+    expect(r).toMatchObject({ ok: true, note: 'Catalyst CLI reports 0.4.2, package is 0.4.1.' });
+    // A bin that shows nothing about itself is no proof of a wrong package.
+    expect(await mk({ identify: () => ({ ours: undefined }) }).ensure('/w2', 'o/r', f.exec, {})).toMatchObject({ ok: true });
   });
   /** @req FR:reactor/sweep-driver/status.deps.version */
   it('fails when the version command fails, or when the install left no copy', async () => {
     const bad: DepsExec = async (_c, a) => (a.includes('--version') ? { code: 1, out: 'error: too many arguments.' } : { code: 0, out: '' });
-    expect(await mk().ensure('/w', 'o/r', bad, {})).toMatchObject({ ok: false, catalyst: 'wrong' });
+    // The package of the bin is right, but its command fails: a plain error, never the replace decision. @req FR:reactor/sweep-driver/status.deps.identity
+    const failed = await mk({ identify: () => ({ ours: true, at: '/w/node_modules/@xerilium/catalyst/bin.js' }) }).ensure('/w', 'o/r', bad, {});
+    expect(failed).toMatchObject({ ok: false, error: 'Catalyst in o/r did not answer its version check. Reactor did not run.' });
+    expect((failed as { catalyst?: string }).catalyst).toBeUndefined();
+    expect(await mk({ identify: () => ({ ours: false, at: '/x' }) }).ensure('/w', 'o/r', bad, {})).toMatchObject({ ok: false, catalyst: 'wrong' });
     const f = fake();
     expect(await mk({ version: () => undefined }).ensure('/w', 'o/r', f.exec, {})).toMatchObject({ ok: false, catalyst: 'missing', error: 'Catalyst is not installed in o/r.' });
     expect(f.calls.every((c) => !c.args.includes('--version'))).toBe(true);
@@ -236,5 +248,17 @@ describe('installs of one repo', () => {
     expect(s.ok).toBe(false);
     g.open.shift()!();
     await first;
+  });
+});
+
+describe('where the catalyst bin comes from', () => {
+  /** @req FR:reactor/sweep-driver/status.deps.identity */
+  it('is the package when the bin resolves into node_modules/@xerilium/catalyst, on any platform', () => {
+    expect(binIdentity('/w/node_modules/.bin/catalyst', 'darwin', () => '/w/node_modules/@xerilium/catalyst/bin/catalyst.js')).toMatchObject({ ours: true });
+    expect(binIdentity('/w/node_modules/.bin/catalyst', 'darwin', () => '/w/node_modules/other/bin.js')).toMatchObject({ ours: false, at: '/w/node_modules/other/bin.js' });
+    expect(binIdentity('/w/node_modules/.bin/catalyst', 'darwin', () => { throw new Error('ENOENT'); })).toEqual({ ours: undefined });
+    const shim = (t: string) => binIdentity('C:\\w\\node_modules\\.bin\\catalyst.cmd', 'win32', (p) => p, () => t);
+    expect(shim('node "%~dp0\\..\\@xerilium\\catalyst\\bin\\catalyst.js" %*')).toMatchObject({ ours: true });
+    expect(shim('node "%~dp0\\..\\other\\cli.js" %*')).toMatchObject({ ours: false });
   });
 });
