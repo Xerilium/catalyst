@@ -875,7 +875,7 @@ describe('agent chat', () => {
     const user = userEvent.setup();
     const r = agentRig(agentView({ canDesktop: true }));
     const btn = await screen.findByRole('button', { name: 'Open in Claude Desktop' });
-    expect(btn).toBeEnabled();
+    await waitFor(() => expect(btn).toBeEnabled());
     await user.click(btn);
     expect(r.host.desktop).toHaveBeenCalledWith('ag1');
     cleanup();
