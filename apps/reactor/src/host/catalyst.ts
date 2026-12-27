@@ -7,6 +7,7 @@ import { cleanVersion, compareVersions, installedVersion, type VersionFiles } fr
 import { ActionError } from './actions';
 import { githubMeter } from './github-meter';
 import { BRANCH, TITLE, upgradeBranch, upgradeTitle } from './install';
+import { TTL_MS } from './limits';
 
 export interface CatalystView {
   /** The version repos are compared to: the npm `latest`, which an upgrade can install. Empty when none is found, so no repo is flagged. @req FR:reactor/app/host.catalyst.latest */
@@ -51,7 +52,6 @@ export interface CatalystApi {
 
 const API = 'https://api.github.com';
 const NPM = 'https://registry.npmjs.org/@xerilium%2fcatalyst/latest';
-const TTL_MS = 10 * 60_000;
 const AT_ONCE = 4;
 const MAX_REPOS = 200;
 /** How many of the owner's recently pushed repos the package manager count reads. */

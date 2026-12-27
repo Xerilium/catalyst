@@ -8,6 +8,9 @@ import { randomUUID } from 'node:crypto';
 import { spawnTool } from '../proc';
 import type { Work } from './executor';
 import { causeOf, errorLine, redact } from './errors';
+import { RESULT_GRACE_MS } from '../limits';
+import { PS_LOOKUP_MS } from '../limits';
+export { RESULT_GRACE_MS };
 
 /** What a runner needs to start one run. The prompt never leaves the process. */
 export interface LaunchSpec { /** Skips the permission prompt; the deny list and the guard hook still refuse. Only for a run in its own folder. @req FR:reactor/sweep-driver/switch.worktree */ bypass?: boolean; /** The file that takes the output of the run, so the run keeps working when this process ends. @req FR:reactor/sweep-driver/run.survive */ outFile?: string; /** The model and the effort for `claude --model` and `--effort`; none for the Claude Code default. @req FR:reactor/sweep-driver/settings.card.model */ model?: string; effort?: string; /** Text appended to the system prompt of the run, such as the terse output block. @req FR:reactor/sweep-driver/run.terse */ appendSystem?: string; prompt: string; cwd: string; allow: string[]; deny: string[]; env: NodeJS.ProcessEnv; work: Work; /** The `--settings` JSON of the guard hook. @req FR:reactor/sweep-driver/switch.never.hook */ settings?: string; /** The most turns the agent takes; none for no limit. @req FR:reactor/sweep-driver/verify.same */ maxTurns?: number; /** The session to resume. @req FR:reactor/sweep-driver/context.resume */ resume?: string; /** Tells the session id once, as soon as the output names it. @req FR:reactor/sweep-driver/run.session.early */ onSession?: (id: string) => void }
@@ -75,8 +78,8 @@ export function processCommand(pid: number, platform: NodeJS.Platform = process.
   try {
     const out = platform === 'win32'
       // The command line, not the image name: a `claude.cmd` run shows as cmd.exe or node.exe, and only its command line names claude.
-      ? execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `(Get-CimInstance Win32_Process -Filter 'ProcessId=${Math.trunc(pid)}').CommandLine`], { encoding: 'utf8', windowsHide: true, timeout: 5000 })
-      : execFileSync('ps', ['-o', 'command=', '-p', String(pid)], { encoding: 'utf8', timeout: 5000 });
+      ? execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `(Get-CimInstance Win32_Process -Filter 'ProcessId=${Math.trunc(pid)}').CommandLine`], { encoding: 'utf8', windowsHide: true, timeout: PS_LOOKUP_MS })
+      : execFileSync('ps', ['-o', 'command=', '-p', String(pid)], { encoding: 'utf8', timeout: PS_LOOKUP_MS });
     return out.trim() || undefined;
   } catch { return undefined; }
 }
@@ -87,8 +90,6 @@ export type InputMode = 'stream' | 'text';
 /** One stream-json user message line. @req FR:reactor/sweep-driver/live.input */
 const userLine = (text: string, uuid: string): string => `${JSON.stringify({ type: 'user', message: { role: 'user', content: text }, parent_tool_use_id: null, session_id: '', uuid })}\n`;
 
-/** The wait for a process to exit after its result, before Reactor stops it. */
-export const RESULT_GRACE_MS = 30_000;
 /**
  * `claude -p` with stream-json output, on the owner's own Claude Code sign-in. The prompt goes in on stdin, so it shows in no process list.
  * With stream input the run stays open for more messages, and the input ends once each message has its answer.

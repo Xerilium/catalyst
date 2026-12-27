@@ -38,6 +38,8 @@ import { noLog, rollFile, type Log } from './log';
 import { readSessions, sessionsFile, withSessions } from './sessions';
 import { createStore, type Store } from './store';
 import { reactorPath, userPolicyFile } from './userdir';
+import { WAKE_MIN_MS, QUIET_RECHECK_MS, WAKE_LATE_MS, BOARD_TTL_MS, BOARD_REFRESH_CAP_MS } from './limits';
+export { WAKE_MIN_MS, QUIET_RECHECK_MS, WAKE_LATE_MS };
 
 /**
  * The one config file: `REACTOR_QUEUE_CONFIG`, else `.xe/config/reactor.json` in the home folder of the user, when it exists.
@@ -408,8 +410,6 @@ export function exclusionGuard(appDir: string, env: NodeJS.ProcessEnv = process.
   };
 }
 
-/** The least wait before a timed read, so a check that is due now never spins the timer. */
-export const WAKE_MIN_MS = 5_000;
 
 /**
  * When the host reads next by itself: the earliest next check of any repo, or the quota reset while the quota holds the reads.
@@ -425,8 +425,6 @@ export function nextWake(v: PollView, now: number): number | undefined {
   return Math.max(WAKE_MIN_MS, at - now);
 }
 
-/** How often a quiet host looks again whether someone is at the app or Auto-sweep is on. */
-export const QUIET_RECHECK_MS = 60_000;
 
 /**
  * What the timer after a read does: read at the next check, or, while nobody looks at the app and Auto-sweep is off, read nothing and look again in a minute.
@@ -435,8 +433,6 @@ export const QUIET_RECHECK_MS = 60_000;
  */
 export const wakePlan = (nextMs: number, quiet: boolean): { delay: number; read: boolean } => (quiet ? { delay: QUIET_RECHECK_MS, read: false } : { delay: nextMs, read: true });
 
-/** How late a timer may fire before the host counts it as a wake from sleep. */
-export const WAKE_LATE_MS = 120_000;
 
 /**
  * A heartbeat that calls `onWake` when the wall clock jumped past the beat by over `lateMs`, as after a sleep. Works where no power event comes.
@@ -528,7 +524,7 @@ export function hostStore(appDir: string, env: NodeJS.ProcessEnv = process.env, 
   };
   wakeWatch({ onWake: () => void catchUp('drift') });
   const read: typeof reader.read = (onStep) => reader.read(onStep).finally(arm);
-  const store = createStore({ read, relistFn: reader.relist, ...diskCache(env), guard: exclusionGuard(appDir, env), ttlMs: 60_000, now: Date.now, refreshCapMs: 10_000, log, ownOnly: () => !policyFile(env, appDir) });
+  const store = createStore({ read, relistFn: reader.relist, ...diskCache(env), guard: exclusionGuard(appDir, env), ttlMs: BOARD_TTL_MS, now: Date.now, refreshCapMs: BOARD_REFRESH_CAP_MS, log, ownOnly: () => !policyFile(env, appDir) });
   const fetchFn = githubMeter(env).wrap((url: string, init: Parameters<typeof fetch>[1]) => fetch(url, init)) as never;
   // The label name follows the policy file as it is now.
   const label = () => autopilotLabelOf(env, appDir);

@@ -10,6 +10,7 @@ import { OUTCOME } from './resolved';
 import { trim } from './memory';
 import { repoLabel } from '@xerilium/catalyst-queue/settings';
 import { type AiActions, type Notice, type Prompt, type Run, type RunKind } from './types';
+export { STARVE_MS, STATUS_LIMIT_MS, TICK_MS, SAMPLE_MS, SNAPSHOT_MS, HEARTBEAT_MS, MERGE_MS, SAVE_WAIT_MS, INVENTORY_MS, BACKOFF_MS, RESOLVE_WAIT_MS, BOT_REBASE_WAIT_MS, BOT_POLL_MS, RESOLVE_REST_MS } from '../limits';
 
 /** A status update starts no agent, so it goes first; the rest go oldest first. @req FR:reactor/sweep-driver/run.order.tier */
 /** The most actions with no AI that run at once. @req FR:reactor/sweep-driver/quick.cap */
@@ -17,12 +18,7 @@ import { type AiActions, type Notice, type Prompt, type Run, type RunKind } from
 export const UPDATE_REVIEW_RATIO = 2;
 /** The last tier of updates: no board row, or another update. @req FR:reactor/sweep-driver/run.order.tier */
 export const UPDATE_TIERS = 5;
-/** Auto-sweep work that waited this long goes before the rest, so no PR starves. @req FR:reactor/sweep-driver/run.order.starve */
-export const STARVE_MS = 4 * 3_600_000;
-/** A status update past this wall clock stops, so a hung one never holds one of the few status places. @req FR:reactor/sweep-driver/run.timeout.status */
-export const STATUS_LIMIT_MS = 10 * 60_000;
 export const runKind = (w: Work): RunKind => (w.kind === 'comment' ? 'assist' : w.kind);
-export const TICK_MS = 10_000;
 /** A local date and time with the time zone, for an entry of History. @req FR:reactor/sweep-driver/context.history.when */
 export const whenOf = (iso: string): string => new Date(iso).toLocaleString([], { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit', timeZoneName: 'short' });
 /**
@@ -33,24 +29,13 @@ export const whenOf = (iso: string): string => new Date(iso).toLocaleString([], 
 export const isAiRun = (r: { kind: string; backend: string }): boolean => r.kind !== 'server' && r.kind !== 'update-status' && r.backend !== 'check';
 /** The cleanups the view and the file keep. @req FR:reactor/sweep-driver/clean.log */
 export const KEEP_CLEANED = 50;
-export const SAMPLE_MS = 5_000;
-/** How often the queue snapshot goes to the log. @req FR:reactor/sweep-driver/snapshot.log */
-export const SNAPSHOT_MS = 60_000;
 export const SNAPSHOT_ITEMS = 200;
-/** A snapshot with no change still goes to the log this often. */
-export const HEARTBEAT_MS = 5 * 60_000;
 /** The notes the view and the file keep. @req FR:reactor/sweep-driver/context.history */
 export const KEEP_NOTES = 200;
-/** A repeat of the same action on the same PR within this time updates its note. @req FR:reactor/sweep-driver/context.history.merge */
-export const MERGE_MS = 60_000;
 /** The backend name of a cloud run, which lists its own sessions. */
 export const CLOUD_BACKEND = 'cloud';
-/** How long Stop and save waits for the runs to save. */
-export const SAVE_WAIT_MS = 120_000;
 /** The groups a usage read on request ranks. @req FR:reactor/sweep-driver/governor.top.reactor */
 export const TOP_ON_ASK = 3;
-/** How often the sessions and servers are read. */
-export const INVENTORY_MS = 15_000;
 
 /** The kind of a systemic cause, for the page. @req FR:reactor/sweep-driver/status.banner.cause */
 export const fatalCode = causeCode;
@@ -75,8 +60,6 @@ export function promptText(name: string, missing: readonly string[], waiting?: n
   return waiting === undefined ? head : `${head} ${plural(waiting, '1 PR is waiting', '{n} PRs are waiting')}.`;
 }
 
-/** The wait before a retry. @req FR:reactor/sweep-driver/run.retry.backoff */
-export const BACKOFF_MS = 30_000;
 /** The most resolve runs for one PR before the owner decides. @req FR:reactor/sweep-driver/prep.resolve.limit */
 /** Resolve sessions for one PR before the AI gives up; the third runs at the highest effort. @req FR:reactor/sweep-driver/prep.resolve.limit */
 export const MAX_RESOLVES = 3;
@@ -96,13 +79,6 @@ export const breakerNotice = (sys: { reason: string; code?: string; error?: stri
 };
 
 export const PERSISTENT = /^(signin|network|breaker|check|verify:ai|rate-?limit|pause|paused|driver-stall)$/;
-export const RESOLVE_WAIT_MS = 60_000;
-/** How long a bot has to rebase its own PR before Reactor resolves it. @req FR:reactor/sweep-driver/bot.rebase */
-export const BOT_REBASE_WAIT_MS = 10 * 60_000;
-/** How often Driver reads a bot PR to see whether the bot rebased it. */
-export const BOT_POLL_MS = 60_000;
-/** How long a PR rests after the AI gave up on its conflict. @req FR:reactor/sweep-driver/decision.rebase.fail */
-export const RESOLVE_REST_MS = 30 * 60_000;
 /** The question a resolve session leaves for the owner. @req FR:reactor/sweep-driver/decision.rebase.ask */
 
 

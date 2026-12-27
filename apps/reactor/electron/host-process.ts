@@ -12,9 +12,9 @@ import type { AppMetric } from '../src/host/driver/memory';
 import { isActive } from '../src/host/driver/types';
 import { buildHost } from './host-core';
 import type { HostState, MetricsPush } from './host-link';
+import { HOST_PROCESS_STATE_MS as STATE_MS } from '../src/host/limits';
+export { STATE_MS };
 
-/** The most often the host tells the shell its state. */
-export const STATE_MS = 250;
 
 interface ParentPort { postMessage(m: unknown): void; on(ev: 'message', fn: (e: { data: unknown }) => void): void }
 const parent = (process as unknown as { parentPort?: ParentPort }).parentPort;

@@ -8,6 +8,7 @@
  * @req FR:reactor/releases/engage.mode.never
  */
 import { readJsonFile, writeJsonAtomic } from './atomic';
+import { EVENTS_TTL_MS } from './limits';
 
 export type AgentRole = 'cos' | 'cio' | 'cto' | 'architect' | 'lead' | 'manager' | 'release-manager' | 'release';
 export interface AgentScope { kind: 'collection' | 'repo' | 'release'; name: string; /** Found from the folder of the session, not set by the owner. */ auto?: true }
@@ -55,7 +56,6 @@ function roleOf(t: string): AgentRole | undefined {
 const LABEL: Record<AgentRole, string> = { cos: 'Chief of Staff', cio: 'CIO', cto: 'CTO', architect: 'Architect', lead: 'Lead', manager: 'Manager', 'release-manager': 'Release manager', release: 'Release agent' };
 const ROLES = new Set<string>(Object.keys(LABEL));
 const SCOPE_KINDS = new Set(['collection', 'repo', 'release']);
-const EVENTS_TTL_MS = 30_000;
 /** The only link Reactor opens: a session of Claude Desktop. */
 const DESKTOP_LINK = 'claude://claude.ai/epitaxy/local_';
 

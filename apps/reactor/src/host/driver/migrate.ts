@@ -3,9 +3,9 @@
  */
 import { existsSync, readFileSync } from 'node:fs';
 import type { DispatchRequest, PrAction } from '@xerilium/catalyst-queue/schema';
+import { MATCH_MS } from '../limits';
+export { MATCH_MS };
 
-/** The most time between a logged Auto-sweep request and the saved action it wrote: both come from one call. */
-export const MATCH_MS = 5_000;
 
 /** One request an earlier Auto-sweep queued, as its log names it. */
 interface Queued { at: number; key: string; request: string }

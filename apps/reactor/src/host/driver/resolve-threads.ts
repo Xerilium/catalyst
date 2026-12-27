@@ -5,6 +5,8 @@
 import type { QueueFacts } from '@xerilium/catalyst-queue/schema';
 import { answeredThreads } from '@xerilium/catalyst-queue/resolve';
 import type { HistoryEntry } from './types';
+import { RESOLVE_EVERY_MS } from '../limits';
+export { RESOLVE_EVERY_MS };
 
 export interface ThreadResolverDeps {
   /** The facts of the last read. */
@@ -23,7 +25,6 @@ export interface ThreadResolverDeps {
 
 /** The most threads resolved in one pass, and the least time between passes. */
 export const RESOLVE_MAX = 10;
-export const RESOLVE_EVERY_MS = 2 * 60_000;
 
 export function createThreadResolver(d: ThreadResolverDeps) {
   let last = -Infinity;

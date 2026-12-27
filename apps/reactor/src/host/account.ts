@@ -4,6 +4,7 @@
 import { getToken, type RunGh } from '@xerilium/catalyst-queue/github';
 import { execTool } from './proc';
 import { ActionError } from './actions';
+import { TOOL_PROBE_MS } from './limits';
 
 export type SourceId = 'env' | 'gh';
 export interface AccountView {
@@ -21,7 +22,7 @@ const ORDER: SourceId[] = ['env', 'gh'];
 const LABEL: Record<SourceId, string> = { env: 'GITHUB_TOKEN', gh: 'GitHub CLI' };
 
 /** Runs `gh` through the launcher, so it finds the tool where the board does. */
-const runGh: RunGh = (args) => execTool('gh', args, { timeout: 4000 }).then((r) => { if (r.code !== 0) throw new Error('gh failed. Run `gh auth login`.'); return r.out; });
+const runGh: RunGh = (args) => execTool('gh', args, { timeout: TOOL_PROBE_MS }).then((r) => { if (r.code !== 0) throw new Error('gh failed. Run `gh auth login`.'); return r.out; });
 
 /**
  * @req FR:reactor/github-connection/auth.account

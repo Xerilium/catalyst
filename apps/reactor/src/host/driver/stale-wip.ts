@@ -5,12 +5,11 @@
  */
 import { LEAK_GRACE_MS } from '@xerilium/catalyst-queue/board';
 import type { QueueList } from '@xerilium/catalyst-queue/schema';
+import { STALE_WIP_MS, RETRY_MS } from '../limits';
+export { STALE_WIP_MS };
 
-export const STALE_WIP_MS = 24 * 3_600_000;
 /** The time after a run ends in which a label still counts as the run's marker. */
 export { LEAK_GRACE_MS };
-/** The wait before the same PR is tried again. @req FR:reactor/sweep-driver/stale.wip.once */
-const RETRY_MS = 3_600_000;
 
 export interface StaleWipDeps {
   /** The last board read, with no new read. */

@@ -48,6 +48,7 @@ export { type Clock, realClock, driverFile, type DriverDeps, type Driver };
 import { activityOf } from './activity';
 import type { EndedBy } from '../dispatch';
 import { UPDATE_REVIEW_RATIO, UPDATE_TIERS, STARVE_MS, STATUS_LIMIT_MS, runKind, TICK_MS, whenOf, isAiRun, KEEP_CLEANED, SAMPLE_MS, SNAPSHOT_MS, SNAPSHOT_ITEMS, HEARTBEAT_MS, KEEP_NOTES, MERGE_MS, CLOUD_BACKEND, SAVE_WAIT_MS, TOP_ON_ASK, INVENTORY_MS, fatalCode, fatalReason, MAX_OFFERS, promptText, BACKOFF_MS, MAX_RESOLVES, breakerNotice, PERSISTENT, RESOLVE_WAIT_MS, BOT_REBASE_WAIT_MS, RESOLVE_REST_MS, outcomeOf, aiActionsOf, promptChoices, promptId, STOP_REASON, sentence, clip, type Trip, type Cause, type Entry } from './driver-support';
+import { LOOK_RETRY_MS } from '../limits';
 export { RECHECK_MS };
 export { UPDATE_REVIEW_RATIO, STARVE_MS, STATUS_LIMIT_MS, whenOf, HEARTBEAT_MS, fatalCode, fatalReason, promptText, BACKOFF_MS, outcomeOf, aiActionsOf, promptChoices, promptId };
 
@@ -1770,7 +1771,7 @@ export function createDriver(d: DriverDeps): Driver {
         const look = () => {
           if (signal?.aborted || stopped || clock.now() - started > 30 * 60_000) { ok(false); return; }
           if (!pending().length && !d.registry.active().length) { ok(true); return; }
-          clock.after(look, 30_000);
+          clock.after(look, LOOK_RETRY_MS);
         };
         look();
       });

@@ -7,8 +7,8 @@
 import { WebContentsView } from 'electron';
 import { PANE_PARTITION, readViews } from './pane';
 import type { WebReadDeps } from '../src/host/webread';
+import { WEB_READ_TIMEOUT_MS } from '../src/host/limits';
 
-const TIMEOUT_MS = 20_000;
 
 export function createPageReader(): WebReadDeps['load'] {
   return async (url, allowed, signal) => {
@@ -25,7 +25,7 @@ export function createPageReader(): WebReadDeps['load'] {
     wc.setWindowOpenHandler(() => ({ action: 'deny' }));
     wc.session.setPermissionRequestHandler((_w, _p, done) => done(false));
     wc.session.on('will-download', (e) => e.preventDefault());
-    const timer = setTimeout(() => wc.stop(), TIMEOUT_MS);
+    const timer = setTimeout(() => wc.stop(), WEB_READ_TIMEOUT_MS);
     const abort = () => wc.stop();
     signal?.addEventListener('abort', abort);
     try {

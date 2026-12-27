@@ -8,6 +8,8 @@ import type { AppMetric } from '../src/host/driver/memory';
 import { isActive } from '../src/host/driver/types';
 import type { buildHost } from './host-core';
 import type { QuitState } from './quit';
+import { READY_MS, RESTART_WINDOW_MS } from '../src/host/limits';
+export { READY_MS, RESTART_WINDOW_MS };
 
 /** The quit state the page shows, as the driver takes it; none clears it. */
 export type QuitShown = QuitState | undefined;
@@ -79,10 +81,6 @@ export interface IsolatedOptions {
   every?: (fn: () => void, ms: number) => () => void;
 }
 
-/** The longest the host process may take to answer ready. */
-export const READY_MS = 30_000;
-/** A second stop within this time is not started again. */
-export const RESTART_WINDOW_MS = 60_000;
 
 /**
  * Starts the host process and keeps one. A stop of the process that no quit asked for starts it again once, with the same port and secret, so the page keeps its address; a second stop within a minute is left.

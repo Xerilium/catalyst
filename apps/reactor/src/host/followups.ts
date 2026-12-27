@@ -17,15 +17,14 @@ import { REACTOR_PREFIX } from './driver/context';
 import type { Work } from './driver/executor';
 import type { HistoryEntry, Notice } from './driver/types';
 import { reactorPath } from './userdir';
+import { DROP_MS, HOUR_MS } from './limits';
+export { DROP_MS };
 
 export type { Followup } from '@xerilium/catalyst-queue/followups';
 
 /** The file of the suggested tasks: `REACTOR_FOLLOWUPS_FILE`, else `~/.xe/reactor/followups.json`. @req FR:reactor/followups/track.keep */
 export const followupsFile = (env: NodeJS.ProcessEnv = process.env): string => env.REACTOR_FOLLOWUPS_FILE || reactorPath('followups.json');
 
-/** How long a suggested task of a closed or merged PR stays. @req FR:reactor/followups/track.drop */
-export const DROP_MS = 30 * 24 * 3_600_000;
-const HOUR_MS = 3_600_000;
 
 export interface FollowupDeps {
   file?: string;

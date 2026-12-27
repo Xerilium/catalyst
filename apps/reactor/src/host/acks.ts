@@ -7,6 +7,8 @@ import { readFileSync } from 'node:fs';
 import type { QueueList } from '@xerilium/catalyst-queue/schema';
 import { writeAtomic } from './actions';
 import { reactorPath } from './userdir';
+import { ACK_MS } from './limits';
+export { ACK_MS };
 
 export interface Ack { at: string; text: string }
 export interface Acks {
@@ -18,8 +20,6 @@ export interface Acks {
 }
 
 const MAX = 200;
-/** An ack leaves the row an hour after the handled comment, so a finished action never stays. @req FR:reactor/sweep-driver/ack.row */
-export const ACK_MS = 60 * 60_000;
 
 export function createAcks({ file, now = () => new Date() }: { file?: string; now?: () => Date } = {}): Acks {
   const items = new Map<string, Ack>();

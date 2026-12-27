@@ -6,9 +6,9 @@ import { isAutopilotRow } from '@xerilium/catalyst-queue/need';
 import { trim } from './memory';
 import { changedSince, type HandledMark } from './handled';
 import type { Work } from './executor';
+import { STATUS_COOLDOWN_MS } from '../limits';
+export { STATUS_COOLDOWN_MS };
 
-/** The least time between two status updates of one PR. @req FR:reactor/sweep-driver/status.cooldown */
-export const STATUS_COOLDOWN_MS = 60 * 60_000;
 
 export interface StatusPlannerDeps {
   board: () => QueueList | undefined;

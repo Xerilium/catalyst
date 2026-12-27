@@ -7,6 +7,7 @@ import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import type { DispatchKind, DispatchRequest } from '@xerilium/catalyst-queue/schema';
 import { reactorPath } from './userdir';
+import { DISPATCH_WRITE_MS } from './limits';
 
 export type TrailState = 'requested' | 'claimed' | 'started' | 'held' | 'released' | 'failed' | 'done' | 'cancelled' | 'dropped';
 /** Who ended a request: the owner, a quit of the app, a limit or time cap, a newer request, or a step of Reactor itself. @req FR:reactor/sweep-driver/request.trail.by */
@@ -95,7 +96,7 @@ export function createDispatcher({ file, now = () => new Date(), id = randomUUID
   const put = (f: string, value: unknown): void => {
     if (!lazyWritesOn()) { writeJsonLazy(f, value); return; }
     waiting.set(f, value);
-    timer ??= (() => { const t = setTimeout(drain, 25); t.unref?.(); return t; })();
+    timer ??= (() => { const t = setTimeout(drain, DISPATCH_WRITE_MS); t.unref?.(); return t; })();
   };
   const trailFile = `${file}.trail`;
   const loadTrails = (): Record<string, TrailEntry[]> => { try { const x = read(trailFile); return x && typeof x === 'object' && !Array.isArray(x) ? (x as Record<string, TrailEntry[]>) : {}; } catch { return {}; } };

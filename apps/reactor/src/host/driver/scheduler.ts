@@ -13,6 +13,8 @@ import { trim } from './memory';
 import type { Work } from './executor';
 import type { Parked } from './types';
 import { AUTO_MIN_DEFAULT } from '@xerilium/catalyst-queue/settings';
+import { CHECK_FRESH_MS, COOLDOWN_MS } from '../limits';
+export { CHECK_FRESH_MS, COOLDOWN_MS };
 
 /**
  * The action of each group that needs one; no other group gets an action.
@@ -22,15 +24,11 @@ export const AUTO_ACTION: Partial<Record<GroupId, 'review' | 'sweep'>> = { unrev
 /** The action of a row: its group names it, and an author reply in Pending changes gets a review. @req FR:reactor/sweep-driver/auto.replied */
 const kindOf = (r: QueueList['rows'][number]): 'review' | 'sweep' | undefined => (isAutopilotRow(r) ? 'sweep' : r.group ? AUTO_ACTION[r.group] ?? (r.group === 'changes' && r.detail?.authorReplied ? 'review' : undefined) : undefined);
 /** The groups whose PR gets a mark at first sight, so a sweep waits for a change. @req FR:reactor/sweep-driver/auto.changed.first */
-/** A status check holds for a PR in the same state this long. */
-export const CHECK_FRESH_MS = 6 * 3_600_000;
 const ON_CHANGE: ReadonlySet<GroupId> = new Set<GroupId>(['autopilot-approved', 'autopilot-attention', 'autopilot', 'autopilot-draft']);
 
 /** Why a PR with a draft review gets no action. @req FR:reactor/sweep-driver/auto.draft */
 export const NOOP_WHY = 'the last run changed nothing';
 export const DRAFT_WHY = 'You have a draft review';
-/** The least time between two actions the scheduler queues for one PR. @req FR:reactor/sweep-driver/auto.cooldown */
-export const COOLDOWN_MS = 60 * 60_000;
 
 /** The interval of the looks: `queue.agent.autoMin`, 1 to 120 minutes, default 20. @req FR:reactor/sweep-driver/auto.tick */
 export function autoMs(values: Record<string, string>): number {

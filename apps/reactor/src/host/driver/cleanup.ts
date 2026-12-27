@@ -6,11 +6,9 @@ import type { DispatchKind, QueueList, SavedActions } from '@xerilium/catalyst-q
 import { trim } from './memory';
 import type { AgentDispatcher } from '../dispatch';
 import { isActive, type Cleanup, type Run } from './types';
+import { GRACE_MS, CLEANUP_STATE_MS as STATE_MS } from '../limits';
+export { GRACE_MS };
 
-/** A request or a comment younger than this stays. @req FR:reactor/sweep-driver/clean.keep */
-export const GRACE_MS = 120_000;
-/** How long the state of one PR read from GitHub is kept. */
-const STATE_MS = 10 * 60_000;
 
 export type PrState = 'open' | 'merged' | 'closed';
 

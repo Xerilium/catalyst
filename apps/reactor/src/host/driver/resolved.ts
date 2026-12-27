@@ -2,9 +2,9 @@
  * The notices whose cause cleared: each keeps its words with the time it cleared and a short outcome, so the tray shows it as resolved.
  */
 import type { Notice } from './types';
+import { RESOLVED_MS } from '../limits';
+export { RESOLVED_MS };
 
-/** How long the host keeps a resolved notice, and how many it keeps. */
-export const RESOLVED_MS = 60 * 60_000;
 export const RESOLVED_MAX = 20;
 
 /** The outcome of each kind of notice when its cause clears with no hint. @req FR:reactor/sweep-driver/block.resolve.outcome */

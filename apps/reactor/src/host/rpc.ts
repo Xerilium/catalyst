@@ -1,3 +1,5 @@
+import { CALL_MS } from './limits';
+export { CALL_MS };
 /**
  * The line between the shell (Electron main) and the host process: requests with an answer, and events with none.
  * A port is a message channel: the parent port of a utility process, or the child handle of main.
@@ -17,8 +19,6 @@ type Wire =
   | { t: 'res'; id: number; ok: false; error: string }
   | { t: 'ev'; name: string; data: unknown };
 
-/** The longest a request waits for an answer before it fails. */
-export const CALL_MS = 10_000;
 
 const isWire = (m: unknown): m is Wire => !!m && typeof m === 'object' && typeof (m as { t?: unknown }).t === 'string';
 

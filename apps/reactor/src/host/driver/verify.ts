@@ -7,11 +7,9 @@ import { writeAtomic } from '../actions';
 import { reactorPath } from '../userdir';
 import type { SweepExecutor } from './executor';
 import type { Notice, Verification } from './types';
+import { VERIFY_MS, RETEST_MS } from '../limits';
+export { VERIFY_MS, RETEST_MS };
 
-/** The limit of one test. @req FR:reactor/sweep-driver/verify.same */
-export const VERIFY_MS = 90_000;
-/** The least time between two tests the host runs by itself after a failed one. @req FR:reactor/sweep-driver/verify.auto */
-export const RETEST_MS = 15 * 60_000;
 /** The reason while no proof holds and no test has run. @req FR:reactor/sweep-driver/ai.view.reason */
 export const NEED_TEST = 'Reactor checks the AI connection before the first run';
 

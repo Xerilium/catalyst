@@ -22,6 +22,7 @@ import type { DriverRoutes } from './driver/routes';
 import { anonymize, personalNames } from './anonymize';
 import { isOn } from './driver/driver';
 import type { History } from './history';
+import { REFRESH_WAIT_MS } from './limits';
 
 /** What to do with a branch an earlier run left. @req FR:reactor/app/host.install.branch */
 const branchOf = (v: unknown): { branch?: 'reuse' | 'new' } => (v === 'reuse' || v === 'new' ? { branch: v } : {});
@@ -57,8 +58,6 @@ export interface Extras {
   /** Creates the feedback issue. @req FR:reactor/app/host.feedback */
   feedback?: Feedback; /** Each repo's last and next check and the rate-limit budget. @req FR:reactor/github-connection/poll.view */ polling?: () => PollView; actions?: Actions; stateFile?: string; /** The banners file; defaults to `~/.xe/reactor/banners.json`. */ bannersFile?: string; /** The policy routes; a host without it answers 404 on them. */ policy?: PolicyApi; /** The account route; a host without it answers 404 on it. */ account?: AccountApi; /** The app log; a host without it answers 404 on the log routes. */ log?: Log; /** The Catalyst versions route; a host without it answers 404 on it. */ catalyst?: CatalystApi; /** The commands the owner has; a host without it answers 404 on the route. */ commands?: CommandsApi; /** The Catalyst install route; a host without it answers 404 on it. */ install?: InstallApi; /** The Autopilot route; a host without it answers 404 on it. */ autopilot?: AutopilotApi; /** The sweep driver routes; a host without it answers 404 on them. */ driver?: DriverRoutes; /** The first-run setup routes. @req FR:reactor/setup/first.@http */ setup?: DriverRoutes; /** Reads one PR into the board, such as a PR an install opened. @req FR:reactor/app/host.install.refresh */ refreshPr?: (key: string) => Promise<boolean | void>; /** The check before the switch turns on. @req FR:reactor/sweep-driver/preflight.block */ preflight?: () => Promise<{ ok: boolean; checks: { id: string; ok: boolean; optional?: boolean; reason: string }[] }> }
 
-/** The longest wait for the read of an installed PR before the answer. @req FR:reactor/app/host.install.refresh */
-const REFRESH_WAIT_MS = 30_000;
 
 /** The JSON body, or an error with a status when it is too big or not JSON. */
 async function readBody(req: IncomingMessage): Promise<unknown> {

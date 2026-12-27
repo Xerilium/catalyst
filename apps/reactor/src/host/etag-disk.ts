@@ -10,6 +10,7 @@ import { mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { pendingText, writeTextLazy } from './atomic';
 import { join } from 'node:path';
 import type { EtagCache } from '@xerilium/catalyst-queue/github';
+import { ETAG_SAVE_MS } from './limits';
 
 type Entry = { etag: string; json: unknown; bytes?: number };
 
@@ -37,7 +38,7 @@ export function diskEtags(dir: string, now: () => number = Date.now): DiskEtags 
     try { writeTextLazy(indexFile, JSON.stringify({ v: 1, entries: Object.fromEntries([...map].map(([k, e]) => [k, { etag: e.etag, ...(e.bytes !== undefined ? { bytes: e.bytes } : {}), f: `${createHash('sha1').update(k).digest('hex')}.json` }])) })); } catch { /* the next change saves again */ }
   };
   // The index is written at most once every 2 seconds.
-  const changed = () => { if (now() - lastWrite >= 2000) flush(); else if (!timer) { timer = setTimeout(flush, 2000); timer.unref?.(); } };
+  const changed = () => { if (now() - lastWrite >= ETAG_SAVE_MS) flush(); else if (!timer) { timer = setTimeout(flush, ETAG_SAVE_MS); timer.unref?.(); } };
   const cache: DiskEtags = {
     flush,
     get size() { return map.size; },

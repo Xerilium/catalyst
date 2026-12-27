@@ -3,6 +3,7 @@
  * @req FR:reactor/app/host.feedback
  */
 import { execTool } from './proc';
+import { TOOL_LONG_MS } from './limits';
 
 export const FEEDBACK_REPO = 'Xerilium/catalyst';
 export type Feedback = (i: { title: string; body: string }) => Promise<{ number: number; url: string }>;
@@ -17,7 +18,7 @@ const reason = (err: string): string => {
   return line ? `GitHub refused the issue: ${line.slice(0, 160)}` : 'GitHub did not create the issue.';
 };
 
-export function createFeedback(exec: Exec = (c, a) => execTool(c, a, { timeout: 30_000 })): Feedback {
+export function createFeedback(exec: Exec = (c, a) => execTool(c, a, { timeout: TOOL_LONG_MS })): Feedback {
   return async ({ title, body }) => {
     const t = title.trim();
     if (!t) throw new Error('Write a title for the issue.');

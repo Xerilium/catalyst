@@ -19,6 +19,8 @@ import { TORI_PERSONA } from './persona';
 import { changesPr, decide, denial, startedSessions } from './guard';
 import { absorb, fromTranscript, targetOf } from './history';
 import type { ToriResult, AskQuestion, ChatSender, ChatPresence, ChatDeps, ChatError, ChatEvent, ChatMessage, ChatView, SdkMessage, SdkOptions, SdkQuery, SdkUserInput } from './types';
+import { COMMANDS_WAIT_MS } from '../limits';
+import { CHAT_AGENT_POLL_MS } from '../limits';
 
 export type ChatResult = { ok: true; /** How a send-now ended when no step was interrupted: sent as a normal message, or gone out already. */ state?: 'sent' | 'already-sent' } | { ok: false; status: number; message: string; next?: ChatError['next'] };
 export interface Attachment { mediaType: string; data: string }
@@ -29,7 +31,6 @@ const IMAGES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
 const MAX_IMAGE = 7_000_000;
 const EFFORTS = new Set(['low', 'medium', 'high', 'xhigh', 'max']);
 const MODEL = /^[\w.[\]-]{1,60}$/;
-const COMMANDS_WAIT_MS = 3000;
 
 interface Turn { /** True while the running query takes messages into its turn. */ live?: boolean; /** Results of an interrupted step that are no failure. */ skipError?: number; denied: Map<string, number>; runId: string; abort: AbortController; query?: SdkQuery; stopped: boolean; changed: boolean }
 interface Chat {
@@ -860,7 +861,7 @@ export function createChat(d: ChatDeps): ChatApi {
       c.listeners.add(fn);
       fn({ type: 'view', view: viewOf(c) });
       // The state of an agent changes outside the chat, so a chat that is open reads it again. @req FR:reactor/releases/engage.status
-      const poll = c.kind === 'agent' ? setInterval(() => { void refreshAgent(c).then((changed) => { if (changed) emit(c); }); }, 5000) : undefined;
+      const poll = c.kind === 'agent' ? setInterval(() => { void refreshAgent(c).then((changed) => { if (changed) emit(c); }); }, CHAT_AGENT_POLL_MS) : undefined;
       poll?.unref?.();
       return () => { c.listeners.delete(fn); if (poll) clearInterval(poll); };
     },

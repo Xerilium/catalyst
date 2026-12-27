@@ -7,20 +7,20 @@ import { closeSync, mkdirSync, openSync, readdirSync, readSync, rmSync, statSync
 import { join } from 'node:path';
 import { agentError, killTree, readFrom, refusedError, streamParser, type RunHandle, type RunResult } from './runner';
 import type { Run } from './types';
+import { SAME_MS, KEEP_DAYS } from '../limits';
+import { PS_LOOKUP_MS } from '../limits';
 
 /** The start time of a pid in ms since the epoch, or undefined when no such process runs. */
 export function processStart(pid: number, platform: NodeJS.Platform = process.platform): number | undefined {
   try {
     const out = platform === 'win32'
-      ? execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `(Get-Process -Id ${Math.trunc(pid)} -ErrorAction Stop).StartTime.ToUniversalTime().ToString('o')`], { encoding: 'utf8', windowsHide: true, timeout: 5000 })
-      : execFileSync('ps', ['-o', 'lstart=', '-p', String(pid)], { encoding: 'utf8', timeout: 5000, env: { ...process.env, LC_ALL: 'C' } });
+      ? execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `(Get-Process -Id ${Math.trunc(pid)} -ErrorAction Stop).StartTime.ToUniversalTime().ToString('o')`], { encoding: 'utf8', windowsHide: true, timeout: PS_LOOKUP_MS })
+      : execFileSync('ps', ['-o', 'lstart=', '-p', String(pid)], { encoding: 'utf8', timeout: PS_LOOKUP_MS, env: { ...process.env, LC_ALL: 'C' } });
     const t = Date.parse(out.trim());
     return Number.isFinite(t) ? t : undefined;
   } catch { return undefined; }
 }
 
-/** `ps` shows the start to the second, so a start within this many ms is the same process. */
-const SAME_MS = 2000;
 /** True when the pid still runs the process that started at `start`; another process with a reused pid starts at another time. */
 export const sameProcess = (startOf: (pid: number) => number | undefined, pid: number, start: number | undefined): boolean => {
   const at = startOf(pid);
@@ -101,8 +101,6 @@ export function adoptRun(run: Run, { startOf = (p) => processStart(p), read = re
   };
 }
 
-/** The most days an output file of a run that is not active stays. */
-const KEEP_DAYS = 3;
 /** The most bytes an output file of a run that is not active keeps, and the tail it keeps past that. The result is read already. */
 export const KEEP_BYTES = 8 * 1024 * 1024;
 const TAIL_BYTES = 1024 * 1024;

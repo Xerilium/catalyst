@@ -8,24 +8,20 @@
  */
 import { basename } from 'node:path';
 import type { SessionEvent, SessionInfo, SessionTools } from './agents';
+import { LIST_TTL_MS, CALL_TIMEOUT_MS, BREAKER_MS, REPROBE_MS } from './limits';
 
 type Exec = (cmd: string, args: string[], o: { env: NodeJS.ProcessEnv; timeout: number }) => Promise<{ code: number; out: string }>;
 
 // @req FR:reactor/releases/agents.bridge
 const TOOLS = ['list_sessions', 'get_session', 'list_events', 'send_message'].map((t) => `mcp__ccd_session_mgmt__${t}`);
-const LIST_TTL_MS = 60_000;
-const CALL_TIMEOUT_MS = 90_000;
 const MAX_CALLS_PER_HOUR = 120;
 const BREAKER_FAILS = 3;
-const BREAKER_MS = 10 * 60_000;
 const KEEP = new Set(['PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'TMPDIR', 'LANG', 'TERM', 'SystemRoot', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'ComSpec']);
 const PREFIX = /^(CLAUDE_CODE_|CLAUDE_AGENT_SDK_)/;
 // @req FR:reactor/releases/agents.bridge.setting
 const OFF = 'The Desktop bridge is off in Settings.';
 /** A headless run has no Desktop session tools: Claude Desktop gives them only to the session it started, in its own process. @req FR:reactor/releases/agents.bridge.unavailable */
 const UNREACHABLE = 'Claude Desktop session tools are not reachable from Reactor.';
-/** The fewest minutes between two probes of an unavailable bridge, even when the owner asks. */
-const REPROBE_MS = 10 * 60_000;
 class Unavailable extends Error {}
 const NOT_DESKTOP = 'Open Reactor from Claude Desktop to list its sessions.';
 

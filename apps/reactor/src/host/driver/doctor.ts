@@ -8,6 +8,8 @@ import { readFileSync } from 'node:fs';
 import { writeAtomic } from '../actions';
 import { checkCommand } from './guard';
 import { shortRefusal, type Refusal } from './runner';
+import { DOCTOR_WINDOW_MS } from '../limits';
+export { DOCTOR_WINDOW_MS };
 
 /** The tools a fix may allow: file tools and shell in the folder of a run. Never a pattern of the deny list. @req FR:reactor/sweep-driver/doctor.fix.set */
 export const ALLOWABLE: readonly string[] = ['Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'Bash'];
@@ -15,8 +17,6 @@ export const ALLOWABLE: readonly string[] = ['Edit', 'Write', 'MultiEdit', 'Note
 export const FIXES = ['allow', 'effort', 'retry', 'clear-cooldown', 'reread-board', 'none'] as const;
 export type Fix = (typeof FIXES)[number];
 export const EFFORTS_UP = ['medium', 'high', 'xhigh', 'max'] as const;
-/** One doctor session per signature in this time. @req FR:reactor/sweep-driver/doctor.bound */
-export const DOCTOR_WINDOW_MS = 60 * 60_000;
 
 /** What the doctor changed for this install; the next runs read it. @req FR:reactor/sweep-driver/doctor.known */
 export interface Runtime { allow: string[]; bypass: boolean; effort?: string }

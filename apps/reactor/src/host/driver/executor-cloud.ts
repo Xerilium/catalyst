@@ -18,6 +18,8 @@ import { buildPrompt, runEnv, taskOf } from './safety';
 import { gitCause, redact } from './errors';
 import { repoLabel } from '@xerilium/catalyst-queue/settings';
 import { runFacts, type Run, type Session } from './types';
+import { POLL_MS, POLL_MAX_MS, START_MS, CHECK_MIN } from '../limits';
+export { POLL_MS, POLL_MAX_MS, START_MS, CHECK_MIN };
 
 /** Runs one command in a folder. A test replaces it, so no real `claude`, `git`, or `gh` starts. */
 export type CloudExec = (cmd: string, args: string[], opts: { cwd?: string; env: NodeJS.ProcessEnv; timeoutMs?: number }) => Promise<{ code: number; out: string }>;
@@ -28,15 +30,8 @@ export const CLOUD = 'cloud';
 export const CONTEXT_MARKER = '<!-- reactor-context -->';
 /** The least version of Claude Code with `--cloud` that this executor was proven on. @req FR:reactor/sweep-driver/cloud.ready */
 export const CLOUD_MIN_VERSION = '2.1.215';
-/** The first wait before the host reads the PR; each next wait doubles up to `POLL_MAX_MS`. @req FR:reactor/sweep-driver/cloud.track */
-export const POLL_MS = 30_000;
-export const POLL_MAX_MS = 120_000;
-/** The most time `claude --cloud` gets to print the link. */
-export const START_MS = 120_000;
 /** The most characters of start output the run log keeps. */
 const START_LOG_CHARS = 2000;
-/** The wait for the result of a cloud check of a repo, in minutes. */
-export const CHECK_MIN = 20;
 /** The marker of the comment of a cloud check. @req FR:reactor/sweep-driver/cloud.validate */
 export const CHECK_MARKER = '<!-- reactor-cloud-check -->';
 /** The settings of where runs go, per repo and per collection. @req FR:reactor/sweep-driver/cloud.choose */

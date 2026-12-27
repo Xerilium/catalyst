@@ -1,3 +1,5 @@
+import { CAUSES_RECHECK_MS as RECHECK_MS } from '../limits';
+export { RECHECK_MS };
 /**
  * The registry of systemic causes: one row for each reason that holds every run, not one PR.
  * One row has the pattern that finds it in an error, the sentence the owner reads, how loud it is, and the one fix the page offers.
@@ -6,8 +8,6 @@
  * @req FR:reactor/sweep-driver/status.banner.cause
  */
 
-/** The wait before one run tries again while a systemic cause holds. @req FR:reactor/sweep-driver/breaker.recheck */
-export const RECHECK_MS = 5 * 60_000;
 
 /** An error that says the network is down. */
 export const NETWORK_ERROR = /ENOTFOUND|EAI_AGAIN|ENETUNREACH|getaddrinfo|network is unreachable|could not resolve host|could not be reached|could not reach|fetch failed|ETIMEDOUT|ECONNRESET/i;

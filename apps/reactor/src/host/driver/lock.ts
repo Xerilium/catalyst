@@ -5,6 +5,8 @@ import { execFileSync } from 'node:child_process';
 import { closeSync, linkSync, mkdirSync, openSync, readFileSync, unlinkSync, writeFileSync, writeSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { reactorPath } from '../userdir';
+import { START_SLACK_MS } from '../limits';
+import { PS_LOOKUP_FAST_MS } from '../limits';
 
 /** The lock file: `REACTOR_LOCK_FILE`, else `~/.xe/reactor/host.lock`. @req FR:reactor/sweep-driver/run.lock */
 export const lockFile = (env: NodeJS.ProcessEnv = process.env): string => env.REACTOR_LOCK_FILE || reactorPath('host.lock');
@@ -27,10 +29,8 @@ export interface HostLock {
 export function procStartOf(pid: number): number | undefined {
   if (pid === process.pid) return Math.round(Date.now() - process.uptime() * 1000);
   if (process.platform === 'win32') return undefined;
-  try { const t = Date.parse(execFileSync('ps', ['-o', 'lstart=', '-p', String(pid)], { encoding: 'utf8', timeout: 3000 }).trim()); return Number.isFinite(t) ? t : undefined; } catch { return undefined; }
+  try { const t = Date.parse(execFileSync('ps', ['-o', 'lstart=', '-p', String(pid)], { encoding: 'utf8', timeout: PS_LOOKUP_FAST_MS }).trim()); return Number.isFinite(t) ? t : undefined; } catch { return undefined; }
 }
-/** The start of one process may differ this much between two readings. */
-const START_SLACK_MS = 10_000;
 const sleepSync = (ms: number): void => { try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); } catch { /* no wait */ } };
 
 /**

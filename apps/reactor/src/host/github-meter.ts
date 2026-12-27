@@ -6,9 +6,9 @@ import { readJsonFile } from './atomic';
 import { readFileSync } from 'node:fs';
 import { writeAtomic } from './actions';
 import { reactorPath } from './userdir';
+import { DAY_MIN } from './limits';
 
 const MIN = 60_000;
-const DAY_MIN = 24 * 60;
 
 /** What Monitoring shows of the GitHub use. */
 export interface GithubUse {

@@ -16,6 +16,7 @@ import type { DriverRoutes } from './driver/routes';
 import { runEnv } from './driver/safety';
 import { reactorPath } from './userdir';
 import { sendJson } from './http';
+import { SETUP_PROBE_MS, TOOL_PROBE_MS } from './limits';
 
 export type ItemId = 'git' | 'gh' | 'node' | 'claude' | 'github-auth' | 'claude-auth' | 'catalyst';
 /** The order of the rows. @req FR:reactor/setup/walk.dialog.order */
@@ -128,7 +129,7 @@ const REG_KEYS = ['HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\En
  * @req FR:reactor/setup/first.detect.path
  * @req FR:reactor/setup/platform.windows.path
  */
-export async function freshPath({ env, platform, home = homedir(), shell = env.SHELL || '/bin/zsh', read = shellPath, reg = (key) => execTool('reg', ['query', key, '/v', 'Path'], { timeout: 4000 }).then((r) => r.out) }: {
+export async function freshPath({ env, platform, home = homedir(), shell = env.SHELL || '/bin/zsh', read = shellPath, reg = (key) => execTool('reg', ['query', key, '/v', 'Path'], { timeout: TOOL_PROBE_MS }).then((r) => r.out) }: {
   env: NodeJS.ProcessEnv; platform: NodeJS.Platform; home?: string; shell?: string;
   read?: (shell: string) => Promise<string | undefined>; reg?: (key: string) => Promise<string>;
 }): Promise<string> {
@@ -144,7 +145,7 @@ export async function freshPath({ env, platform, home = homedir(), shell = env.S
 }
 
 type Run = (cmd: string, args: string[], env: NodeJS.ProcessEnv) => Promise<{ code: number; out: string }>;
-const realRun: Run = (cmd, args, env) => execTool(cmd, args, { env, timeout: 6000 }).then((r) => ({ code: r.code, out: `${r.out}${r.err}` }));
+const realRun: Run = (cmd, args, env) => execTool(cmd, args, { env, timeout: SETUP_PROBE_MS }).then((r) => ({ code: r.code, out: `${r.out}${r.err}` }));
 
 const realReach = async (url: string): Promise<boolean> => {
   try { await fetch(url, { method: 'HEAD', signal: AbortSignal.timeout(3000) }); return true; } catch { return false; }

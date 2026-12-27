@@ -30,6 +30,7 @@ import { createHostDriver } from '../src/host/driver/host';
 import { guardProcess } from '../src/host/process-guard';
 import { fixPath } from '../src/host/path';
 import { CATALYST_VERSION } from '../src/version';
+import { TOOL_MEDIUM_MS } from '../src/host/limits';
 
 /** What only the shell knows: Electron's process list, the PR pane, the window focus, and a restart of the app. */
 export interface ShellHooks {
@@ -82,7 +83,7 @@ export async function buildHost(hooks: ShellHooks) {
   // First-run setup: detect, install on one click, and sign in in a terminal. @req FR:reactor/setup/first.@http
   const setup = createSetup({
     env: process.env, preflight: sweep.preflight, pty: loadPty(), restart: hooks.restart,
-    openApp: async (text) => { const c = terminalLine(process.platform, text); return !!c && (await execTool(c.cmd, c.args, { env: process.env, timeout: 20_000 })).code === 0; },
+    openApp: async (text) => { const c = terminalLine(process.platform, text); return !!c && (await execTool(c.cmd, c.args, { env: process.env, timeout: TOOL_MEDIUM_MS })).code === 0; },
     catalystRepos: async () => { const repos = [...new Set((await store.get()).rows.map((r) => r.repo))]; if (!repos.length) return undefined; const v = await catalystApi.get(repos); return repos.filter((r) => { const x = v.repos[r] ?? v.repos[r.toLowerCase()]; return x && !x.catalyst; }); },
   });
   let overlayRev = 0;

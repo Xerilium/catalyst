@@ -13,6 +13,9 @@ import { execTool } from '../proc';
 import { createDiskMeter } from './disk';
 import type { Work } from './executor';
 import type { Workspace } from './types';
+import { STATS_MS } from '../limits';
+import { WORKTREE_CALL_MS } from '../limits';
+export { STATS_MS };
 
 export interface Worktree { dir: string; cleanup(): Promise<void> }
 export interface Worktrees {
@@ -27,7 +30,7 @@ export interface Worktrees {
   cloneRepo?(repo: string): Promise<{ ok: true } | { ok: false; error: string }>;
 }
 
-const run = (cmd: string, args: string[]): Promise<string> => execTool(cmd, args, { timeout: 5 * 60_000 }).then((r) => { if (r.code !== 0) throw new Error(r.err.trim() || `${cmd} failed`); return r.out; });
+const run = (cmd: string, args: string[]): Promise<string> => execTool(cmd, args, { timeout: WORKTREE_CALL_MS }).then((r) => { if (r.code !== 0) throw new Error(r.err.trim() || `${cmd} failed`); return r.out; });
 
 /** A safe owner or repo name: letters, digits, `.`, `_`, and `-`, and never `.` or `..`. */
 export const isName = (s: string): boolean => /^[A-Za-z0-9._-]+$/.test(s) && s !== '.' && s !== '..';
@@ -62,8 +65,6 @@ export const SWEEP_LIMIT = 20;
 /** The folder name of a PR's one worktree: `owner_repo_n`. @req FR:reactor/sweep-driver/run.worktree.one */
 export const folderOf = (key: string): string => key.replace(/[^\w-]/g, '_');
 
-/** How long one read of the workspace numbers serves. @req FR:reactor/sweep-driver/view.workspace */
-export const STATS_MS = 60_000;
 /** A tree of more folders than this is counted, not sized: one recursive size of it takes minutes. @req FR:reactor/sweep-driver/monitor.storage.shallow */
 export const SHALLOW_AT = 300;
 

@@ -6,6 +6,8 @@ import { prRef } from '@xerilium/catalyst-queue/prRef';
 import type { QueueFacts } from '@xerilium/catalyst-queue/schema';
 import { bodyBlockers, type BlockedBy } from '@xerilium/catalyst-queue/blocked';
 import type { HistoryEntry } from './types';
+import { NATIVE_FRESH_MS } from '../limits';
+export { NATIVE_FRESH_MS };
 
 export interface DependentsDeps {
   facts: () => QueueFacts[];
@@ -19,9 +21,6 @@ export interface DependentsDeps {
   log: (event: string, fields: Record<string, unknown>) => void;
 }
 
-/** The native list of a PR is read again after this long, and at most this many are read in one pass. */
-// @req FR:reactor/sweep-driver/depends.read
-export const NATIVE_FRESH_MS = 10 * 60_000;
 export const NATIVE_PER_PASS = 5;
 
 const lc = (s: string) => s.toLowerCase();

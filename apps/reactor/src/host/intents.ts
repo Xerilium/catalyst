@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs';
 import { FLAG_KINDS, type ActResult, type FlagKind, type LabelActionKind, type QueueList, type SavedActions } from '@xerilium/catalyst-queue/schema';
 import { ActionError, writeAtomic, type Actions } from './actions';
 import { reactorPath } from './userdir';
+import { KEEP_FAILED_MS } from './limits';
 
 export interface Intent {
   id: string;
@@ -30,8 +31,6 @@ export type PendingIntent = Pick<Intent, 'id' | 'key' | 'kind' | 'op' | 'replace
 
 export const intentsFile = (env: NodeJS.ProcessEnv = process.env): string => env.REACTOR_INTENTS_FILE || reactorPath('intents.json');
 
-/** Intents that end well leave the journal at once; a failed one stays this long for the page to show. */
-const KEEP_FAILED_MS = 10 * 60_000;
 const MAX = 200;
 /** Kinds that only touch this machine: they run before the answer, so the row changes at once. */
 const LOCAL = new Set(['snooze']);

@@ -21,6 +21,7 @@ import { parseWindowState, placeWindow, type WindowState } from './windowstate';
 import { createLog } from '../src/host/log';
 import { guardProcess } from '../src/host/process-guard';
 import { TYPING_SCRIPT, isOwnerInput, quitAsk, quitGuard } from './quit';
+import { WINDOW_SAVE_MS } from '../src/host/limits';
 
 // An unpackaged run names itself Electron; the menu and About panel must read Reactor. Runs before the menu builds. @req FR:reactor/app/host.name.dev
 app.setName('Reactor');
@@ -115,7 +116,7 @@ function keepState(win: BrowserWindow) {
     const b = win.getNormalBounds();
     try { writeFileSync(stateFilePath(), JSON.stringify({ ...b, maximized: win.isMaximized() })); } catch { /* the place is not kept this time */ }
   };
-  const later = () => { clearTimeout(timer); timer = setTimeout(save, 400); };
+  const later = () => { clearTimeout(timer); timer = setTimeout(save, WINDOW_SAVE_MS); };
   for (const ev of ['resize', 'move', 'maximize', 'unmaximize'] as const) win.on(ev as 'resize', later);
   win.on('close', () => { clearTimeout(timer); save(); });
 }

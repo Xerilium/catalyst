@@ -6,11 +6,10 @@ import { execFile, type ChildProcess } from 'node:child_process';
 import { execSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { sep } from 'node:path';
+import { SCAN_TIMEOUT_MS, SCAN_FRESH_MS } from '../limits';
+import { PS_LOOKUP_MS } from '../limits';
+export { SCAN_TIMEOUT_MS, SCAN_FRESH_MS };
 
-/** A scan that runs longer than this is killed. */
-export const SCAN_TIMEOUT_MS = 20_000;
-/** A measured value is kept this long before a scan runs again. */
-export const SCAN_FRESH_MS = 10 * 60_000;
 
 export interface DiskDeps {
   /** Runs `du -sk dirs` and answers its output; kills the child at the time limit. `child` is told the process, so it can be killed at exit. */
@@ -98,7 +97,7 @@ export function createDiskMeter(d: DiskDeps = {}) {
 export function cleanOrphanScans(home: string, o: { ps?: () => string; kill?: (pid: number) => void } = {}): number[] {
   if (process.platform === 'win32') return [];
   let table = '';
-  try { table = (o.ps ?? (() => execSync('ps -axo pid=,ppid=,command=', { encoding: 'utf8', timeout: 5000 })))(); } catch { return []; }
+  try { table = (o.ps ?? (() => execSync('ps -axo pid=,ppid=,command=', { encoding: 'utf8', timeout: PS_LOOKUP_MS })))(); } catch { return []; }
   const own = home.endsWith(sep) ? home : home + sep;
   const out: number[] = [];
   for (const line of table.split('\n')) {

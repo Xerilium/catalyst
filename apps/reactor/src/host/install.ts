@@ -13,6 +13,7 @@ import { withTrailer } from './trailer';
 import { causeOf, detailLine, gitCause } from './driver/errors';
 import { repoLabel } from '@xerilium/catalyst-queue/settings';
 import { binIdentity, catalystCmd, localBin, notInstalled, relTo, type BinIdentity } from './driver/deps';
+import { TOOL_RUN_MS } from './limits';
 
 /** What the label sync did: applied, each label that failed with the reason, and a note when it did not run. */
 export interface LabelsResult { applied: boolean; failed: { label: string; reason: string }[]; note?: string }
@@ -77,7 +78,7 @@ export const upgradeBodyFor = (version: string, from?: string): string => `Upgra
 `;
 
 /** Through the launcher, so a `.cmd` tool starts on Windows and no argument splits. @req FR:reactor/app/host.launch */
-const real: Proc = (cmd, args, o) => execTool(cmd, args, { ...(o.cwd ? { cwd: o.cwd } : {}), env: o.env, maxBuffer: 16 * 1024 * 1024, timeout: 10 * 60_000 }).then((r) => ({ code: r.code, out: `${r.out}${r.err}` }));
+const real: Proc = (cmd, args, o) => execTool(cmd, args, { ...(o.cwd ? { cwd: o.cwd } : {}), env: o.env, maxBuffer: 16 * 1024 * 1024, timeout: TOOL_RUN_MS }).then((r) => ({ code: r.code, out: `${r.out}${r.err}` }));
 const tail = (s: string) => s.trim().split(/\r?\n/).slice(-3).join(' ').slice(0, 300);
 /** The raw output for the Details toggle: the last lines, never the whole log. */
 const details = (s: string) => s.trim().split(/\r?\n/).slice(-40).join('\n').slice(-4000);

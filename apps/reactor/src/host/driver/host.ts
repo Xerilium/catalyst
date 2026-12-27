@@ -95,6 +95,9 @@ import { createScheduler } from './scheduler';
 import { createDependents } from './dependents';
 import { migrateAuto } from './migrate';
 import type { QueueList } from '@xerilium/catalyst-queue/schema';
+import { LOCK_RETRY_MS, RUNS_TIDY_MS, CHECK_MS, CLOUD_READ_MS, AUTO_CHECK_MS } from '../limits';
+import { TOOL_LONG_MS, TOOL_MEDIUM_MS, TOOL_RUN_MS, TOOL_SHORT_MS } from '../limits';
+import { NET_PROBE_MS } from '../limits';
 
 /** The settings of the policy file, as text. A file that cannot be read gives none. @req FR:reactor/sweep-driver/switch.config.file */
 export function readValues(file: string | undefined): Record<string, string> {
@@ -105,7 +108,7 @@ export function readValues(file: string | undefined): Record<string, string> {
 }
 
 /** Through the launcher. @req FR:reactor/app/host.launch */
-const proc: Proc = (cmd, args, env) => execTool(cmd, args, { env, maxBuffer: 8 * 1024 * 1024, timeout: 10 * 60_000 }).then((r) => ({ code: r.code, out: `${r.out}${r.err}` }));
+const proc: Proc = (cmd, args, env) => execTool(cmd, args, { env, maxBuffer: 8 * 1024 * 1024, timeout: TOOL_RUN_MS }).then((r) => ({ code: r.code, out: `${r.out}${r.err}` }));
 
 /** A probe: it answers in 20 seconds at most, and never throws. */
 /** A dev server in its own process group, so one stop ends the whole tree. @req FR:reactor/sweep-driver/live.stop */
@@ -121,23 +124,13 @@ function spawnServer(cmd: string, args: string[], cwd: string): ServerProc {
   };
 }
 
-const probe: Proc = (cmd, args, env) => execTool(cmd, args, { env, timeout: 20_000 }).then((r) => ({ code: r.code, out: `${r.out}${r.err}` }));
+const probe: Proc = (cmd, args, env) => execTool(cmd, args, { env, timeout: TOOL_MEDIUM_MS }).then((r) => ({ code: r.code, out: `${r.out}${r.err}` }));
 
 export interface HostDriver { driver: Driver; routes: DriverRoutes; /** Adds a History note for each setting a save changed. @req FR:reactor/sweep-driver/config.history */ settingsChanged(c: ConfigChange[]): void; /** The check before the switch turns on. */ preflight: () => Promise<Preflight>; /** Takes the host lock and starts the driver, or holds it while another host runs. */ start(): void; /** Gives the routes the save of the settings, for a place choice of a setup prompt. @req FR:reactor/sweep-driver/cloud.hold.choices */ bindSettings(put: (patch: Record<string, string>) => void): void; /** Stops the driver, waits for its runs, and frees the lock. */ stop(): Promise<void> }
 
 /** The cloud routes first, then the driver routes. */
 const both = (a: DriverRoutes, b: DriverRoutes): DriverRoutes => ({ handle: async (req, res, path) => (await a.handle(req, res, path)) || b.handle(req, res, path) });
 
-/** How often a host that waits for the lock tries again. */
-const LOCK_RETRY_MS = 30_000;
-/** How often the host tidies the output files of runs. */
-const RUNS_TIDY_MS = 3_600_000;
-/** How often the host checks again what runs need. @req FR:reactor/sweep-driver/switch.state.check */
-const CHECK_MS = 60_000;
-/** How often a cloud run that waits for a result is read again. */
-const CLOUD_READ_MS = 5 * 60_000;
-/** How often the host asks the scheduler whether a look is due. */
-const AUTO_CHECK_MS = 60_000;
 
 /**
  * @req FR:reactor/sweep-driver/switch.never.writer
@@ -210,7 +203,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
       agent: (w) => ({ ...(terseOn(values()) ? { appendSystem: TERSE_PROMPT } : {}), ...(w.lean ? { model: briefModel(values()), effort: 'low' } : { ...agentChoice(values(), agentKindOf(w)), ...(doctor.runtime().effort ? { effort: doctor.runtime().effort } : {}), ...(w.resolve && (w.level ?? 1) >= 3 ? { effort: 'max' } : {}) }) }),
       names: () => values()['queue.names'],
       // A status update runs `npx catalyst pr` with no agent. @req FR:reactor/sweep-driver/status.run
-      exec: (cmd, args, o) => execTool(cmd, args, { cwd: o.cwd, env: o.env, maxBuffer: 8 * 1024 * 1024, timeout: 10 * 60_000 }).then((r) => ({ code: r.code, out: `${r.out}${r.err}` })),
+      exec: (cmd, args, o) => execTool(cmd, args, { cwd: o.cwd, env: o.env, maxBuffer: 8 * 1024 * 1024, timeout: TOOL_RUN_MS }).then((r) => ({ code: r.code, out: `${r.out}${r.err}` })),
       // The only merge path. @req FR:reactor/sweep-driver/merge
       merge: () => ({
         facts: ghFacts(gh),
@@ -281,7 +274,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     body: async (repo, n) => { const r = await probe('gh', ['pr', 'view', String(n), '-R', repo, '--json', 'body', '--jq', '.body'], process.env).catch(() => undefined); return r?.code === 0 ? r.out : undefined; },
     prepare: (key) => trees.prepare({ id: `live:${key}`, key, kind: 'review', repoClass: 'other', at: new Date().toISOString() }, `live-${key.replace(/[^\w.-]/g, '-')}`),
     read: (dir, f) => { try { return readFileSync(join(dir, f), 'utf8'); } catch { return undefined; } },
-    install: async (dir, signal) => { const [pm, a] = installOf(dir); const r = await execTool(pm, a, { cwd: dir, timeout: 10 * 60_000, ...(signal ? { signal } : {}) }); return r.code === 0 ? { ok: true } : { ok: false, error: causeOf(`${r.out}${r.err}`, 'the repo') ?? detailLine(`${r.out}${r.err}`) }; },
+    install: async (dir, signal) => { const [pm, a] = installOf(dir); const r = await execTool(pm, a, { cwd: dir, timeout: TOOL_RUN_MS, ...(signal ? { signal } : {}) }); return r.code === 0 ? { ok: true } : { ok: false, error: causeOf(`${r.out}${r.err}`, 'the repo') ?? detailLine(`${r.out}${r.err}`) }; },
     runScript: (dir, s) => { const pm = installOf(dir)[0]; return pm === 'yarn' ? { cmd: 'yarn', args: [s] } : { cmd: pm, args: ['run', s] }; },
     spawn: spawnServer,
     limit: () => parseLimits(values()).maxServers,
@@ -403,12 +396,12 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     restore: async (key, folder) => { const wt = await trees.prepare({ id: `restore:${key}`, key, kind: 'assist', repoClass: 'other', at: new Date().toISOString() }, folder); await wt.cleanup(); },
     launch: async (cwd, id) => {
       // Claude refuses `--desktop` when its output is redirected, so `script` gives it a terminal of its own.
-      const r = await execTool('script', ['-q', '/dev/null', 'claude', '--desktop', '--resume', id], { cwd, env, timeout: 30_000 });
+      const r = await execTool('script', ['-q', '/dev/null', 'claude', '--desktop', '--resume', id], { cwd, env, timeout: TOOL_LONG_MS });
       if (r.code !== 0) throw new Error((r.err || r.out).trim().split('\n').pop() || `claude ended with code ${r.code}`);
     },
   });
   // The in-app chat resumes the session of a PR with the Agent SDK, from the working folder of its last run; a removed worktree is made again at the same path. @req FR:reactor/chat/open.folder
-  const gitOut = (cwd: string, args: string[]) => execTool('git', ['-C', cwd, ...args], { env: process.env, timeout: 20_000 }).then((r) => (r.code === 0 ? r.out.trim() : ''));
+  const gitOut = (cwd: string, args: string[]) => execTool('git', ['-C', cwd, ...args], { env: process.env, timeout: TOOL_MEDIUM_MS }).then((r) => (r.code === 0 ? r.out.trim() : ''));
   // The page tool is off unless the owner turned it on, and reads only listed sites. @req FR:reactor/chat/tori.web
   const web = readPage ? createWebRead({ enabled: () => /^(true|on|yes|1)$/i.test((values()['queue.agent.web'] ?? '').trim()), hosts: () => parseHosts(values()['queue.agent.webSites']), load: readPage, history: (e) => driver.record(e) }) : undefined;
   // The question of a PR chat is a decision of the PR while it waits; it leaves when answered in the chat or on the board, skipped, or when the run ends. @req FR:reactor/chat/ask.decision
@@ -533,7 +526,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     steps: liveSteps,
     decisions: decisionStore(env),
     answerChat: (chatId, askId, r) => chat.answer(chatId, askId, r),
-    probe: async () => { const ac = new AbortController(); const t = setTimeout(() => ac.abort(), 5000); try { await fetch('https://api.github.com/zen', { method: 'HEAD', signal: ac.signal }); return true; } catch { return false; } finally { clearTimeout(t); } },
+    probe: async () => { const ac = new AbortController(); const t = setTimeout(() => ac.abort(), NET_PROBE_MS); try { await fetch('https://api.github.com/zen', { method: 'HEAD', signal: ac.signal }); return true; } catch { return false; } finally { clearTimeout(t); } },
     postComment: async (key: string, text: string) => { const [repo = '', n = ''] = key.split('#'); await (await writer()).comment(repo, Number(n), text); },
     verdicts: verdictStore(env),
     pinned: () => pinStore(env).list().map((p) => p.key),
@@ -618,14 +611,14 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
   const setup = createCloudSetup({
     cloud: fake?.cloud ?? cloud, env: process.env,
     ...(fake ? { pty: fake.wrap(spawnPty) } : { pty: spawnPty }),
-    openApp: async (dir) => { const c = terminalApp(process.platform, dir); if (!c || mock) return false; return (await execTool(c.cmd, c.args, { env: process.env, timeout: 20_000 })).code === 0; },
+    openApp: async (dir) => { const c = terminalApp(process.platform, dir); if (!c || mock) return false; return (await execTool(c.cmd, c.args, { env: process.env, timeout: TOOL_MEDIUM_MS })).code === 0; },
   });
   const collections = new Map<string, CollectionState>();
   const collectionNames = new Map<string, string>();
   let putSettings: ((patch: Record<string, string>) => void) | undefined;
   // `claude auth login` opens the browser by itself; a check follows, and the driver resumes when it passes. @req FR:reactor/sweep-driver/signin.start
   const signIn = createSignIn({
-    run: (cmd, args) => (mock ? Promise.resolve({ code: 0, out: '' }) : execTool(cmd, args, { env: process.env, timeout: 10 * 60_000 }).then((r) => ({ code: r.code, out: `${r.out}${r.err}` }))),
+    run: (cmd, args) => (mock ? Promise.resolve({ code: 0, out: '' }) : execTool(cmd, args, { env: process.env, timeout: TOOL_RUN_MS }).then((r) => ({ code: r.code, out: `${r.out}${r.err}` }))),
     check: preflight,
     resume: () => { if (driver.paused()) driver.resume(); driver.poke(); },
     log: (e, f) => write(e, f ?? {}),
@@ -645,7 +638,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     ...(mock ? {} : { file: reactorPath('agents.json') }), tools: sessionTools ?? (mock ? mockSessionTools() : createDesktopBridge({ env: process.env, exec: execTool, values, log: (e, f) => log.write(e, f) })),
     raise: (n) => driver.raise({ id: n.id, text: n.text, kind: 'warning', explain: 'Approve it in Claude Desktop, and the agent reads it.', ...(n.action ? { action: n.action } : {}) }), clear: (id) => driver.clearNotice(id),
     // The deep link of a session opens it in Claude Desktop; only a link of that app is opened. @req FR:reactor/releases/engage.desktop
-    open: mock ? async () => true : async (link) => { const [cmd, args] = process.platform === 'darwin' ? ['open', [link]] : process.platform === 'win32' ? ['cmd', ['/c', 'start', '', link]] : ['xdg-open', [link]]; return (await execTool(cmd!, args as string[], { timeout: 10_000 })).code === 0; },
+    open: mock ? async () => true : async (link) => { const [cmd, args] = process.platform === 'darwin' ? ['open', [link]] : process.platform === 'win32' ? ['cmd', ['/c', 'start', '', link]] : ['xdg-open', [link]]; return (await execTool(cmd!, args as string[], { timeout: TOOL_SHORT_MS })).code === 0; },
     repoOf: (cwd) => repoOfClone(cwd),
   });
   driver.onPass(() => agents.pump());

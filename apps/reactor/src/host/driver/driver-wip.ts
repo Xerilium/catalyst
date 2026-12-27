@@ -8,6 +8,8 @@ import type { Registry } from './registry';
 import type { Note } from './types';
 import { prLabel } from '@xerilium/catalyst-queue/settings';
 import { clip, type Entry } from './driver-support';
+import { NO_LABEL_MS } from '../limits';
+export { NO_LABEL_MS };
 
 export interface WipDeps {
   d: { values: () => Record<string, string>; registry: Registry; wip?: { ensure(key: string): Promise<{ added: boolean }>; has?(key: string): Promise<boolean>; label(): string; drop(key: string): Promise<unknown> } };
@@ -15,8 +17,6 @@ export interface WipDeps {
   addNote: (n: Omit<Note, 'at'>) => void;
 }
 
-/** How long a repo with no WIP label is left alone before the add is tried again. */
-export const NO_LABEL_MS = 6 * 3_600_000;
 
 export function createWip({ d, log, addNote, now = Date.now }: WipDeps & { now?: () => number }) {
   /** The repos that have no WIP label: Reactor says so once and tries no more until the time passes. @req FR:reactor/sweep-driver/wip.nolabel */

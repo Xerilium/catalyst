@@ -5,8 +5,9 @@
  * @req FR:reactor/github-connection/auth.token.private.output
  */
 import { getToken, type RunGh } from '@xerilium/catalyst-queue/github';
+import { TOKEN_TTL_MS } from './limits';
+export { TOKEN_TTL_MS };
 
-export const TOKEN_TTL_MS = 60_000;
 
 export interface TokenSource {
   /** The token, from the last read when it is under a minute old. Throws when there is none. */

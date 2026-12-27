@@ -1,8 +1,5 @@
-/**
- * The board read goes first: a new install waits for a read in flight, for a few seconds at most, so a slow disk or a busy CPU never stretches the read.
- * @req FR:reactor/sweep-driver/read.priority
- */
-export const READ_WAIT_MS = 5_000;
+import { READ_WAIT_MS } from './limits';
+export { READ_WAIT_MS };
 
 export interface ReadGate {
   /** A board read began; the answer ends it. */

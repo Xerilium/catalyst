@@ -1,23 +1,13 @@
+import { QUIT_WAIT_MS, QUIT_FAST_MS, DONE_POLL_MS, DRAIN_CAP_MS, IDLE_MS, QUIT_RECHECK_MS as RECHECK_MS, SNOOZE_MS } from '../src/host/limits';
+export { QUIT_WAIT_MS, QUIT_FAST_MS, DONE_POLL_MS, DRAIN_CAP_MS, IDLE_MS, RECHECK_MS, SNOOZE_MS };
 /**
  * The quit step of the shell: the owner confirms when runs are active, then the driver stops and lets its runs go, so each local run keeps working and the next start adopts it.
  * Quit when done waits for the runs and the sweep in flight, with no new start, and never stops a run.
  */
 
-/** The longest the app waits for its runs at quit. @req FR:reactor/sweep-driver/run.stop.quit */
-export const QUIT_WAIT_MS = 8000;
-/** The longest the app waits to stop its own work when no run is active: a read or a timer never holds the quit. @req FR:reactor/sweep-driver/run.stop.quit.fast */
-export const QUIT_FAST_MS = 1500;
-/** How often a quit when done looks for the end of the runs. */
-export const DONE_POLL_MS = 2000;
-/** The longest a quit when done waits for runs: the runs go on after the app quits and the next start takes them back, so a longer wait only idles the free slots. @req FR:reactor/sweep-driver/run.stop.quit.cap */
-export const DRAIN_CAP_MS = 5 * 60_000;
 
-/** How long the keyboard must be quiet before the countdown starts, and how often the wait looks again. @req FR:reactor/sweep-driver/run.stop.quit.settle */
-export const IDLE_MS = 10_000;
-export const RECHECK_MS = 5_000;
 /** The seconds of the countdown, and the wait of a snooze. */
 export const COUNT_FROM = 10;
-export const SNOOZE_MS = 60_000;
 
 /** What the page shows once the runs are done: the hold-off while the owner works, or the countdown with the seconds left. */
 export type QuitState = { stage: 'wait' } | { stage: 'countdown'; left: number };

@@ -7,6 +7,9 @@ import * as nodeOs from 'node:os';
 import { etimeSeconds, inventoryOf, type InventoryQuery } from './inventory';
 import type { Server, Session, Usage } from './types';
 import { familyOf, parseLsof, parseNetstat, summarize, UNREADABLE } from './usage';
+import { WIN_TREE_MS, PORTS_MS, VM_MS, ROWS_MS } from '../limits';
+import { TOOL_SHORT_MS } from '../limits';
+export { WIN_TREE_MS, PORTS_MS };
 
 /** @req FR:reactor/sweep-driver/governor.sample */
 export interface Sampler {
@@ -92,13 +95,10 @@ export function treeStats(rows: ProcRow[], root: number, pattern: RegExp): TreeS
 }
 
 export type Exec = (cmd: string, args: string[]) => Promise<string>;
-const realExec: Exec = (cmd, args) => new Promise((ok, no) => { execFile(cmd, args, { maxBuffer: 16 * 1024 * 1024, timeout: 10_000, windowsHide: true }, (e, out) => (e ? no(e) : ok(out))); });
+const realExec: Exec = (cmd, args) => new Promise((ok, no) => { execFile(cmd, args, { maxBuffer: 16 * 1024 * 1024, timeout: TOOL_SHORT_MS, windowsHide: true }, (e, out) => (e ? no(e) : ok(out))); });
 type OsLike = Pick<typeof nodeOs, 'freemem' | 'totalmem'> & { cpus(): { times: { user: number; nice: number; sys: number; idle: number; irq: number } }[] };
 const timesOf = (os: OsLike): CpuTimes => os.cpus().map((c) => ({ idle: c.times.idle, total: c.times.user + c.times.nice + c.times.sys + c.times.idle + c.times.irq }));
 
-export const WIN_TREE_MS = 15_000;
-/** The port list costs more than `ps`, so it is read at most every 15 seconds. @req FR:reactor/sweep-driver/governor.census.server */
-export const PORTS_MS = 15_000;
 /** The working folder of each pid, from `lsof -Fpn`. @req FR:reactor/sweep-driver/governor.census.folder */
 export function parseCwd(text: string): Map<number, string> {
   const out = new Map<number, string>();
@@ -123,11 +123,7 @@ export function parseVmStat(text: string): { pageSize: number; available: number
   if (!size || free === undefined) return undefined;
   return { pageSize: Number(size[1]), available: free + (pages('inactive') ?? 0) + (pages('speculative') ?? 0) };
 }
-/** One `vm_stat` read serves the samples of this long. */
-const VM_MS = 4_000;
 
-/** The tree and the usage of one sample share one process list read. */
-const ROWS_MS = 1_000;
 
 /**
  * @req FR:reactor/sweep-driver/governor.sample

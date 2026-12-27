@@ -5,12 +5,11 @@
  */
 import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { basename } from 'node:path';
+import { BLOCK_MS, MAX_BLOCK_LOGS_PER_MIN } from './limits';
+export { BLOCK_MS };
 
-export const BLOCK_MS = 25;
 /** A JSON text under this size is too small to matter, and its timing is not taken. */
 const JSON_BYTES = 256 * 1024;
-const KEEP_MS = 5_000;
-const MAX_BLOCK_LOGS_PER_MIN = 30;
 
 export interface Op { op: string; ms: number; bytes?: number; at: number }
 type Sink = { write(event: string, fields: Record<string, unknown>): void };

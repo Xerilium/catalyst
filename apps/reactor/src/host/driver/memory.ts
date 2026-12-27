@@ -3,6 +3,8 @@
  * No heap snapshot and no profiler: only counts that cost nothing to read.
  */
 import type { CacheStat, MemorySegment, ReactorMemory, ReactorPart } from './types';
+import { STEP_MS } from '../limits';
+export { STEP_MS };
 
 /** One process of the app, as Electron's `app.getAppMetrics()` answers it; memory is in KB. */
 export interface AppMetric { pid: number; type: string; serviceName?: string; memory: { workingSetSize: number } }
@@ -31,7 +33,6 @@ export function splitParts(metrics: AppMetric[], kindOf: (pid: number) => 'board
 
 /** The 24 hours of the series, once a minute. @req FR:reactor/sweep-driver/memory.series */
 export const SERIES_MAX = 24 * 60;
-export const STEP_MS = 60_000;
 /** The rise over an hour that the page names. @req FR:reactor/sweep-driver/monitor.usage.trend */
 export const GROWTH = 0.2;
 

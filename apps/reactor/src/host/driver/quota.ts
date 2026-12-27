@@ -3,12 +3,12 @@
  * @req FR:reactor/sweep-driver/view.quota.detail
  */
 import type { PollView } from '@xerilium/catalyst-queue/schema';
+import { CRITICAL_MS } from '../limits';
 
 /** `critical` when the reset is more than 15 minutes away or the quota was hit before within the hour; `warn` otherwise. @req FR:reactor/sweep-driver/view.quota.severity */
 export type QuotaSeverity = 'warn' | 'critical';
 export interface QuotaView { resetAt: string; detail: string; severity: QuotaSeverity; resource?: string; remaining?: number; limit?: number }
 
-const CRITICAL_MS = 15 * 60_000;
 
 const NAMES: Record<string, string> = { core: 'REST', graphql: 'GraphQL', search: 'search' };
 

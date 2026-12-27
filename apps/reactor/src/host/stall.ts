@@ -1,10 +1,5 @@
-/**
- * Logs each stall of the main loop over 200 ms: a timer that should fire every 50 ms fires late by the length of the stall.
- * @req NFR:reactor/sweep-driver/perf.stall
- */
-export const STALL_MS = 200;
-/** A gap this long is a sleep of the computer or a jump of the clock, never a stall of the loop. */
-export const SLEEP_GAP_MS = 30_000;
+import { STALL_MS, SLEEP_GAP_MS } from './limits';
+export { STALL_MS, SLEEP_GAP_MS };
 
 export function watchStalls(
   log: { write(event: string, fields: Record<string, unknown>): void },
