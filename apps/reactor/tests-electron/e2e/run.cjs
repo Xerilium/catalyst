@@ -375,7 +375,7 @@ async function main() {
     gaps.sort((a, b) => a - b);
     const p99 = gaps[Math.floor(gaps.length * 0.99)] ?? 0;
     const ok = ms < 2000 && p99 < 100;
-    report('heavy', ok ? 'PASS' : 'FAIL', `board of ${count} PRs and 7 sessions: first rows ${ms} ms after a reload (limit 2000), main loop p99 ${Math.round(p99)} ms (limit 100); a cold first read took ${startMs} ms (the read is paced on purpose)`);
+    report('heavy', ok ? 'PASS' : 'FAIL', `board of ${count} PRs and 7 sessions: first rows ${ms} ms after a reload (limit 2000), main loop p99 ${Math.round(p99)} ms (limit 100); a cold first read took ${startMs} ms (paced only when the quota runs low)`);
   });
 
   if (want('stall')) await guard('stall', async () => {

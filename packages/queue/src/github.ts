@@ -210,6 +210,10 @@ const SUMMARY = 'id url number title createdAt updatedAt headRefOid isDraft merg
 const SUMMARY_PAGE = 100;
 /** The most requests of one client in flight at once. @req FR:reactor/github-connection/read.concurrency */
 const MAX_IN_FLIGHT = 4;
+/** The share of a quota that must be left for reads to go without a wait. */
+const HEALTHY_QUOTA = 0.3;
+/** How long reads keep the full gap after a secondary limit. */
+const HOT_MS = 10 * 60_000;
 /** The most characters of `repo:` qualifiers in one search; GitHub documents 256 for a whole query. */
 const MASS_QUERY = 240;
 const prsOf = (after?: string) => `pullRequests(states: OPEN, first: ${SUMMARY_PAGE}, orderBy: {field: UPDATED_AT, direction: DESC}${after ? `, after: ${JSON.stringify(after)}` : ''}) { pageInfo { hasNextPage endCursor } nodes { ${SUMMARY} } }`;
@@ -252,8 +256,19 @@ export class GitHub {
   }
   /** When the last search request began, for pacing. */
   private searchAt = 0;
-  /** Waits for the next free search slot. The slot is taken before the wait, so parallel callers queue and never burst. */
-  private async pace(gapMs: number): Promise<void> {
+  /** The quota GitHub reported last for each resource, kept here even when the caller keeps none. */
+  private readonly seen = new Map<string, { remaining: number; limit: number }>();
+  /** Until when reads pace at the full gap, after a secondary limit. */
+  private hotUntil = 0;
+  /**
+   * Waits for the next free search slot. The slot is taken before the wait, so parallel callers queue and never burst.
+   * The gap is zero while more than 30 percent of the quota of the resource is left and no secondary limit came lately; it is full when the quota is low or not known yet.
+   * @req FR:reactor/github-connection/read.pace.adaptive
+   */
+  private async pace(fullGapMs: number, resource: string): Promise<void> {
+    const q = this.seen.get(resource);
+    const healthy = !!q && q.limit > 0 && q.remaining / q.limit >= HEALTHY_QUOTA && Date.now() >= this.hotUntil;
+    const gapMs = healthy ? 0 : fullGapMs;
     const at = Math.max(Date.now(), this.searchAt + gapMs);
     this.searchAt = at;
     const wait = at - Date.now();
@@ -279,6 +294,7 @@ export class GitHub {
     const remaining = Number(h('x-ratelimit-remaining'));
     const limit = Number(h('x-ratelimit-limit'));
     const reset = Number(h('x-ratelimit-reset'));
+    if (h('x-ratelimit-remaining') !== null && Number.isFinite(remaining) && limit > 0) this.seen.set(h('x-ratelimit-resource') || (graphql ? 'graphql' : 'core'), { remaining, limit });
     if (!this.budget || !Number.isFinite(remaining) || h('x-ratelimit-remaining') === null || !(limit > 0)) return;
     this.budget[h('x-ratelimit-resource') || (graphql ? 'graphql' : 'core')] = { remaining, limit, resetAt: new Date(reset > 0 ? reset * 1000 : Date.now()).toISOString() };
   }
@@ -395,7 +411,7 @@ export class GitHub {
       let after: string | null = null;
       let over = false;
       for (let page = 0; page < SEARCH_CAP / 100; page++) {
-        await this.pace(this.searchGapMs);
+        await this.pace(this.searchGapMs, 'graphql');
         const r = (await this.call('https://api.github.com/graphql', { query: `query($q: String!, $after: String) { search(query: $q, type: ISSUE, first: 100, after: $after) { issueCount pageInfo { hasNextPage endCursor } nodes { ... on PullRequest { ${SUMMARY} repository { nameWithOwner } } } } }`, variables: { q, after } })) as Node;
         const s = r.data?.search as Node | undefined;
         if (!s) throw new Error(`GitHub read failed: ${String(r.errors?.[0]?.message ?? 'no data').slice(0, 120)}`);
@@ -440,6 +456,8 @@ export class GitHub {
     const at = after > 0 ? now + after * 1000 : dated > 0 ? dated : reset > 0 ? reset * 1000 : now + 15 * 60_000;
     const remaining = Number(h('x-ratelimit-remaining'));
     const resource = h('x-ratelimit-resource');
+    // A secondary limit or a Retry-After keeps reads at the full gap for ten minutes. @req FR:reactor/github-connection/read.pace.adaptive
+    if (burst || after > 0 || dated > 0) this.hotUntil = now + HOT_MS;
     return new RateLimitError(new Date(Math.max(at, now)), { kind: burst || after > 0 || dated > 0 ? 'secondary' : 'primary', ...(resource ? { resource } : {}), ...(h('x-ratelimit-remaining') !== null && Number.isFinite(remaining) ? { remaining } : {}) });
   }
 
@@ -478,7 +496,7 @@ export class GitHub {
     const names = new Map<string, string>();
     let after: string | null = null;
     for (let page = 0; page < SEARCH_CAP / 100; page++) {
-      await this.pace(Math.min(this.searchGapMs, 500));
+      await this.pace(Math.min(this.searchGapMs, 500), 'graphql');
       const r = (await this.call('https://api.github.com/graphql', { query: 'query($q: String!, $after: String) { search(query: $q, type: ISSUE, first: 100, after: $after) { issueCount pageInfo { hasNextPage endCursor } nodes { ... on PullRequest { repository { nameWithOwner } } } } }', variables: { q, after } })) as Node;
       const s = r.data?.search as Node | undefined;
       if (!s) throw new Error(`GitHub read failed: ${String(r.errors?.[0]?.message ?? 'no data').slice(0, 120)}`);
@@ -507,7 +525,7 @@ export class GitHub {
   async searchLight(q: string): Promise<LightPr[]> {
     const url = (page: number) => `https://api.github.com/search/issues?q=${encodeURIComponent(q)}&per_page=100&page=${page}`;
     const paced = async (page: number) => {
-      await this.pace(this.searchGapMs);
+      await this.pace(this.searchGapMs, 'search');
       return (await this.call(url(page))) as Node;
     };
     const first = await paced(1);

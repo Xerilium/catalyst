@@ -91,6 +91,8 @@ Project Maintainer needs every open PR in scope read to the end so that no PR is
   - **FR:read.cond.account** (P2): Reader MUST keep each stored answer for the sign-in that read it, so another account never gets the first account's answer
   - **FR:read.cond.count** (P2): Reader MUST count the requests of a read and those GitHub answered `304`, and give both counts to the host for its log
   - **FR:read.base** (P3): The host MUST send its GitHub API calls to a fake on this machine when `REACTOR_GITHUB_API` names a loopback address, and MUST ignore any other value, so a token never goes to another host
+  - **FR:read.pace.adaptive** (P1): Reader MUST wait between searches only when under 30 percent of the quota of that resource is left, when the quota is not yet known, or for ten minutes after a secondary limit or Retry-After, and MUST give the reset time from Retry-After
+  - **FR:poll.view.first** (P2): Reader MUST read the repos of the PRs in view before the other repos
   - **FR:read.gone** (P2): Host MUST read the other PRs of a batch when one PR is gone or blocked, and MUST still fail the read on any other error
   - **FR:read.concurrency** (P2): Reader MUST send the groups of one summary read and of one CI read together, keep at most four requests of one client in flight, halve that on a 5xx answer, and raise it again after eight clean answers
   - **FR:read.time** (P2): Reader MUST also give the host the time spent in requests, the time spent waiting for a search slot, the count of retries, and the slowest request by its path, so the log of a slow read names its cause

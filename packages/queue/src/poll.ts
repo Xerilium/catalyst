@@ -483,7 +483,10 @@ export async function readFactsPolled(gh: GitHub, poll: Poller, r: PolledRead): 
     if (moved || poll.needsGraph(k, now)) graph.push(k);
   });
   // Keep the order of the due list, so groups are stable.
-  const ordered = mass ? due : due.filter((k) => graph.includes(k));
+  // The repos of the PRs in view go first, so the first groups answer what the owner looks at. @req FR:reactor/github-connection/poll.view.first
+  const inView = new Set((r.view ?? []).map((k) => lc(k.slice(0, k.indexOf('#')))));
+  const base = mass ? due : due.filter((k) => graph.includes(k));
+  const ordered = inView.size ? [...base.filter((k) => inView.has(lc(k))), ...base.filter((k) => !inView.has(lc(k)))] : base;
   const names = ordered.map((k) => poll.name(k));
   const onGroup = (n: number, of: number) => onStep({ step: 'read', n, of });
   const sums = mass ? await gh.searchSummaries(names, onGroup) : await gh.repoSummaries(names, poll.opts.groupSize, onGroup);

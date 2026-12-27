@@ -823,3 +823,53 @@ describe('LabelCache', () => {
     expect(bodies).toHaveLength(0);
   });
 });
+
+describe('adaptive pacing', () => {
+  const rate = (remaining: number, limit = 5000, extra: Record<string, string> = {}) => ({ 'x-ratelimit-remaining': String(remaining), 'x-ratelimit-limit': String(limit), 'x-ratelimit-resource': 'graphql', 'x-ratelimit-reset': String(Math.floor(Date.now() / 1000) + 3000), ...extra });
+  const page = { data: { search: { issueCount: 0, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } } };
+  /** Eight reads of one GraphQL search with a fake meter; answers the time they took and the waits. */
+  async function run(remaining: number, gap: number) {
+    const stats = { requests: 0, notModified: 0, requestMs: 0, paceMs: 0 };
+    const f: Fetch = async () => ({ ok: true, status: 200, headers: hdr(rate(remaining)), json: async () => page });
+    const gh = new GitHub('t', f, 0, new Map(), gap, stats as never);
+    const began = Date.now();
+    for (let i = 0; i < 8; i++) await gh.searchRepoNames('is:pr');
+    return { ms: Date.now() - began, paceMs: stats.paceMs };
+  }
+  // @req FR:reactor/github-connection/read.pace.adaptive
+  it('does not wait between reads while the quota is healthy', async () => {
+    const r = await run(4800, 100);
+    expect(r.paceMs).toBeLessThan(30);
+    expect(r.ms).toBeLessThan(300);
+  });
+  // @req FR:reactor/github-connection/read.pace.adaptive
+  it('waits between reads once under 30 percent of the quota is left', async () => {
+    const r = await run(1000, 60);
+    expect(r.paceMs).toBeGreaterThanOrEqual(7 * 30);
+  });
+  // @req FR:reactor/github-connection/read.pace.adaptive
+  it('waits between reads when the quota is not known yet, so the first answers set the pace', async () => {
+    const f: Fetch = async () => ({ ok: true, status: 200, headers: hdr({}), json: async () => page });
+    const stats = { requests: 0, notModified: 0, requestMs: 0, paceMs: 0 };
+    const gh = new GitHub('t', f, 0, new Map(), 40, stats as never);
+    await gh.searchRepoNames('a');
+    await gh.searchRepoNames('b');
+    expect(stats.paceMs).toBeGreaterThanOrEqual(10);
+  });
+  // @req FR:reactor/github-connection/read.pace.adaptive
+  it('honors Retry-After, and paces hard for a while after a secondary limit even with quota left', async () => {
+    let n = 0;
+    const f: Fetch = async () => (n++ === 0
+      ? { ok: false, status: 403, headers: hdr(rate(4800, 5000, { 'retry-after': '7' })), json: async () => ({ message: 'secondary rate limit' }) }
+      : { ok: true, status: 200, headers: hdr(rate(4800)), json: async () => page });
+    const stats = { requests: 0, notModified: 0, requestMs: 0, paceMs: 0 };
+    const gh = new GitHub('t', f, 0, new Map(), 40, stats as never);
+    const before = Date.now();
+    const err = await gh.searchRepoNames('a').catch((e) => e);
+    expect(err).toBeInstanceOf(RateLimitError);
+    expect((err as RateLimitError).resetAt.getTime() - before).toBeGreaterThanOrEqual(6500);
+    await gh.searchRepoNames('b');
+    await gh.searchRepoNames('c');
+    expect(stats.paceMs).toBeGreaterThanOrEqual(30);
+  });
+});

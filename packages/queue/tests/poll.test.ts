@@ -524,6 +524,21 @@ describe('a start and a cold read', () => {
     return { gh, c, make };
   };
 
+  // @req FR:reactor/github-connection/poll.view.first
+  it('reads the repos of the PRs in view before the others', async () => {
+    const { gh, make } = rig({ 'o/a': prs(2), 'o/b': prs(2), 'o/c': prs(2) }, { massMin: 99, groupSize: 1 });
+    const order: string[] = [];
+    const spy: typeof gh.fetch = async (u, init) => {
+      for (const m of String((JSON.parse(String(init?.body ?? '{}')) as { query?: string }).query ?? '').matchAll(/repository\(owner: "o", name: "(\w)"\) \{ pullRequests/g)) order.push(m[1]!);
+      return gh.fetch(u, init);
+    };
+    const m = make();
+    const client = new GitHub('t', spy, 0, new Map(), 0, { requests: 0, notModified: 0 }, m.poll.budget);
+    await readFactsPolled(client, m.poll, { user: 'me', owners: ['o'], keep: () => true, view: ['o/c#1'] });
+    expect(order[0]).toBe('c');
+    expect(order.slice(1).sort()).toEqual(['a', 'b']);
+  });
+
   // @req FR:reactor/github-connection/poll.pace
   it('reads at most the cap in full a pass, shows the rest light, and finishes on the next passes', async () => {
     const { gh, c, make } = rig({ 'o/a': prs(100) }, { fullPerRead: 40, paceMs: 15_000 });
