@@ -84,6 +84,10 @@ export async function buildHost(hooks: ShellHooks) {
   const setup = createSetup({
     env: process.env, preflight: sweep.preflight, pty: loadPty(), restart: hooks.restart,
     openApp: async (text) => { const c = terminalLine(process.platform, text); return !!c && (await execTool(c.cmd, c.args, { env: process.env, timeout: TOOL_MEDIUM_MS })).code === 0; },
+    // The repos of the board and of the policy, and the cause when the board cannot be read. @req FR:reactor/setup/repos.count
+    repos: async () => { const rows = (await store.get()).rows; const list = new Set([...rows.map((r) => r.repo.toLowerCase()), ...policy.get().repos.map((r) => r.repo.toLowerCase())]); return { found: list.size }; },
+    // New names join the owners Reactor reads, once each. @req FR:reactor/setup/repos.save
+    saveRepos: async (names) => { const have = (policy.get().values['queue.owners'] ?? '').split(/[;,\s]+/).filter(Boolean); const seen = new Set(have.map((n) => n.toLowerCase())); const add = names.filter((n) => !seen.has(n.toLowerCase())); if (add.length) policy.put({ 'queue.owners': [...have, ...add].join(',') }); },
     catalystRepos: async () => { const repos = [...new Set((await store.get()).rows.map((r) => r.repo))]; if (!repos.length) return undefined; const v = await catalystApi.get(repos); return repos.filter((r) => { const x = v.repos[r] ?? v.repos[r.toLowerCase()]; return x && !x.catalyst; }); },
   });
   let overlayRev = 0;

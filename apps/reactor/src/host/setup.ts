@@ -67,6 +67,8 @@ export interface SetupView {
   step?: ItemId;
   lastPass?: string;
   options: Partial<Record<OptionId, OptionChoice>>;
+  /** How many repos the sign-in can read, and why the read failed; left out before GitHub is signed in. @req FR:reactor/setup/repos.count */
+  repos?: { found: number; error?: string };
 }
 /** The optional choices of step 3. @req FR:reactor/setup/wizard.repos */
 export const OPTION_IDS = ['collections', 'catalyst', 'autopilot', 'commands', 'cloud'] as const;
@@ -182,6 +184,10 @@ export interface SetupDeps {
   reach?: (url: string) => Promise<boolean>;
   /** The repos that lack Catalyst; undefined when unknown. */
   catalystRepos?: () => Promise<string[] | undefined>;
+  /** The count of repos the sign-in can read; it throws with the cause when the read fails. @req FR:reactor/setup/repos.count */
+  repos?: () => Promise<{ found: number }>;
+  /** Adds owner and repo names to the repos Reactor follows. @req FR:reactor/setup/repos.save */
+  saveRepos?: (names: string[]) => Promise<void>;
   file?: string;
   every?: (fn: () => void, ms: number) => () => void;
   now?: () => Date;
@@ -196,12 +202,25 @@ export interface SetupApi {
   option(id: unknown, choice: unknown): Promise<SetupView>;
   install(id: unknown, via?: unknown): Promise<SetupView>;
   signin(id: unknown): Promise<SetupView>;
+  /** Saves owner and repo names to the repos Reactor follows. @req FR:reactor/setup/repos.save */
+  saveRepos(names: unknown): Promise<SetupView>;
   input(id: string, data: string): boolean;
   resize(id: string, cols: number, rows: number): boolean;
   stop(id: string): void;
   /** Relaunches the app; false when the host cannot. */
   restart(): boolean;
   subscribe(id: string, fn: (e: { type: 'out'; data: string } | { type: 'state'; item?: SetupItem }) => void): () => void;
+}
+
+/** An owner, or an owner and a repo. */
+const REPO_NAME = /^[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)?$/;
+
+/** Why the read of repos failed, in plain words: a sign-in problem says so, else the message without a stack. */
+function reposCause(e: unknown): string {
+  const m = e instanceof Error ? e.message : String(e);
+  if (/credential|401|403|unauthori[sz]ed|sign-in|token/i.test(m)) return 'GitHub did not accept the sign-in. Sign in again, then check again.';
+  if (/ENOTFOUND|ECONNREFUSED|ETIMEDOUT|fetch failed|network|offline/i.test(m)) return 'Reactor could not reach GitHub.';
+  return `GitHub did not answer the read of your repos${m ? `: ${m.replace(/^\w*Error:\s*/, '').slice(0, 120)}` : ''}.`;
 }
 
 /** A refusal with a status. */
@@ -346,7 +365,12 @@ export function createSetup(deps: SetupDeps): SetupApi {
     const done = items.every((i) => i.state === 'ready' || i.state === 'skipped');
     if (done && !offline) { const s = load(); if (!s.lastPass || s.lastPass < now().toISOString()) save({ ...s, lastPass: now().toISOString() }); }
     const s2 = load();
-    last = { platform, offline, items, ready, done, options: s2.options ?? {}, ...(s2.step ? { step: s2.step } : {}), ...(s2.lastPass ? { lastPass: s2.lastPass } : {}) };
+    // The count is read only once GitHub is signed in. @req FR:reactor/setup/repos.count
+    let reposView: SetupView['repos'];
+    if (deps.repos && raw['github-auth'].state === 'ready') {
+      try { reposView = { found: (await deps.repos()).found }; } catch (e) { reposView = { found: 0, error: reposCause(e) }; }
+    }
+    last = { platform, offline, items, ready, done, options: s2.options ?? {}, ...(reposView ? { repos: reposView } : {}), ...(s2.step ? { step: s2.step } : {}), ...(s2.lastPass ? { lastPass: s2.lastPass } : {}) };
     return last;
   };
 
@@ -452,6 +476,19 @@ export function createSetup(deps: SetupDeps): SetupApi {
       await launch(i, 'signin', c);
       return build();
     },
+    async saveRepos(names) {
+      if (!Array.isArray(names) || names.length === 0 || names.length > 100) throw new SetupError(400, 'Send between 1 and 100 repo names.');
+      const seen = new Set<string>();
+      const clean: string[] = [];
+      for (const n of names) {
+        const name = typeof n === 'string' ? n.trim() : '';
+        if (!REPO_NAME.test(name) || name.split('/').some((p) => p === '.' || p === '..')) throw new SetupError(400, `${typeof n === 'string' && n.trim() ? n.trim().slice(0, 60) : 'An empty name'} is not an owner or a repo name. Use owner or owner/repo.`);
+        if (!seen.has(name.toLowerCase())) { seen.add(name.toLowerCase()); clean.push(name); }
+      }
+      if (!deps.saveRepos) throw new SetupError(501, 'Reactor cannot save repo names here.');
+      try { await deps.saveRepos(clean); } catch { throw new SetupError(500, 'Reactor could not save the repo names. Check that its settings file can be written, then try again.'); }
+      return build();
+    },
     input(id, data) { const l = lives.get(id as ItemId); if (!l?.term) return false; l.term.write(data); return true; },
     resize(id, cols, rows) { const l = lives.get(id as ItemId); if (!l?.term) return false; try { l.term.resize(Math.max(20, Math.min(400, cols)), Math.max(5, Math.min(200, rows))); } catch { /* it ended */ } return true; },
     stop(id) {
@@ -509,6 +546,7 @@ export function createSetupRoutes(setup: SetupApi): DriverRoutes {
           case '/api/setup/step': setup.step(b.id); json(res, 200, {}); return true;
           case '/api/setup/option': json(res, 200, await setup.option(b.id, b.choice)); return true;
           case '/api/setup/install': json(res, 200, await setup.install(b.id, b.via)); return true;
+          case '/api/setup/repos': json(res, 200, await setup.saveRepos(b.names)); return true;
           case '/api/setup/signin': json(res, 200, await setup.signin(b.id)); return true;
           case '/api/setup/input': json(res, setup.input(String(b.id), String(b.data ?? '').slice(0, 4096)) ? 200 : 409, {}); return true;
           case '/api/setup/resize': json(res, setup.resize(String(b.id), Number(b.cols) || 80, Number(b.rows) || 24) ? 200 : 409, {}); return true;
