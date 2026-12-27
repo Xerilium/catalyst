@@ -63,7 +63,7 @@ describe('the look of a run', () => {
     expect(css).toMatch(/\.rx-chatlog \{[^}]*padding-block-end: 32px/);
   });
   it('draws every agent mark with the gradient of Tori, a white glyph, and a glyph nudged to the optical center', () => {
-    expect(css).toMatch(/\.rx-av\[data-agent='catalyst'\][^{]*\{ background: linear-gradient\(135deg, color-mix\(in srgb, var\(--gen-color-accent-80\) 75%, black\)/);
+    expect(css).toMatch(/\.rx-av\[data-agent='catalyst'\][^{]*\{ background: var\(--rx-avbg\)/);
   });
 });
 

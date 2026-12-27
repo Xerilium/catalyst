@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import { startRibbons } from './ribbons';
 
 /** The one box of every mark, so the glyph sits at the same center in the circle of each avatar and in the About logo. */
@@ -25,11 +25,13 @@ export function glyphBounds(g: MarkGlyph): { x0: number; y0: number; x1: number;
  */
 export function MarkFrame({ glyph = 'atom', className, mono, testId }: { glyph?: MarkGlyph; className?: string; /** One color from the text color, for a mark on a tile of its own. */ mono?: boolean; testId?: string }) {
   const brace = 'M42 10 H30 Q20 10 20 20 V37 L9 50 L20 63 V80 Q20 90 30 90 H42';
-  const fill = mono ? 'currentColor' : 'url(#rx-mg)';
+  // One gradient for each mark, so a hidden copy never breaks the reference of another.
+  const gid = `rx-mg-${useId().replace(/:/g, '')}`;
+  const fill = mono ? 'currentColor' : `url(#${gid})`;
   return (
     <svg className={className} viewBox={`${MARK_BOX.x} ${MARK_BOX.y} ${MARK_BOX.w} ${MARK_BOX.h}`} preserveAspectRatio={mono ? 'xMidYMid meet' : 'xMinYMid meet'} fill="none" stroke={fill} strokeLinecap="round" strokeLinejoin="round" role="img" aria-label="Reactor" data-mark {...(testId ? { 'data-testid': testId } : {})} {...(mono ? {} : { 'data-gen-theme': 'genesis', 'data-gen-mode': 'light' })}>
       {!mono && <defs>
-        <linearGradient id="rx-mg" x1="5.5" y1="0" x2="114.5" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" style={{ stopColor: 'var(--gen-color-accent-80)' }} /><stop offset="1" style={{ stopColor: 'var(--gen-color-brand-80)' }} /></linearGradient>
+        <linearGradient id={gid} x1="5.5" y1="0" x2="114.5" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" style={{ stopColor: 'var(--gen-color-accent-80)' }} /><stop offset="1" style={{ stopColor: 'var(--gen-color-brand-80)' }} /></linearGradient>
       </defs>}
       <path d={brace} strokeWidth="6.5" />
       <path d={brace} strokeWidth="6.5" transform="translate(120 0) scale(-1 1)" />

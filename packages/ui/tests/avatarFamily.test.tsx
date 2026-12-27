@@ -48,3 +48,44 @@ describe('the avatars of Reactor, Tori and Catalyst are one template', () => {
     expect(readFileSync('src/senders.tsx', 'utf8')).not.toMatch(/M4\.6 2C3\.3/);
   });
 });
+
+// @req FR:reactor/chat/tori.look
+describe('the circle and the stroke of every mark keep their gradient', () => {
+  it('gives each mark that is not mono a gradient of its own, defined inside it, so no reference breaks when another copy is hidden', () => {
+    const { container } = render(<><MarkFrame /><MarkFrame glyph="asterisk" /><ReactorMark /></>);
+    const ids = [...container.querySelectorAll('svg')].map((svg) => {
+      const stroke = svg.getAttribute('stroke') ?? '';
+      const id = /^url\(#(.+)\)$/.exec(stroke)?.[1];
+      expect(id, 'stroke is a gradient reference').toBeTruthy();
+      expect(svg.querySelector(`linearGradient[id="${id}"]`)).not.toBeNull();
+      return id;
+    });
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+  it('fills the circle of each avatar with the cyan-to-violet gradient of the mark, on the Fluent avatar itself so its neutral grey never shows', () => {
+    for (const from of ['reactor', 'catalyst', 'claude', 'agent']) {
+      const sel = `.rx-av[data-agent='${from}'] .rx-avf`;
+      expect(css, from).toMatch(new RegExp(`${sel.replace(/[[\]().']/g, '\\$&')}[^{]*\\{[^}]*background: var\\(--rx-avbg\\)[^}]*color: var\\(--gen-color-text-on-brand\\)`));
+    }
+    expect(css).toMatch(/--rx-avbg: linear-gradient\(135deg, var\(--gen-color-accent-50\), var\(--gen-color-brand-60\)\)/);
+  });
+  it('pins the light ramp on the avatar, so the circle is the same dark gradient in the light and the dark theme', () => {
+    const { container } = render(<Avatar from="catalyst" size={24} />);
+    const f = container.querySelector('.rx-avf')!;
+    expect(f.getAttribute('data-gen-theme')).toBe('genesis');
+    expect(f.getAttribute('data-gen-mode')).toBe('light');
+  });
+  it('keeps a white glyph at 4.5:1 or more against both stops of the gradient', () => {
+    const values = readFileSync('node_modules/@xerilium/genesis-ui/dist/values.css', 'utf8');
+    const block = /\[data-gen-theme=genesis\]:where\(\[data-gen-mode=light\]\) \{([^}]*)\}/.exec(values)![1]!;
+    const hex = (n: string) => new RegExp(`--gen-color-${n}: (#[0-9a-f]{6})`).exec(block)![1]!;
+    const lum = (h: string) => { const c = [1, 3, 5].map((k) => parseInt(h.slice(k, k + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * c[0]! + 0.7152 * c[1]! + 0.0722 * c[2]!; };
+    const white = hex('text-on-brand');
+    expect(white).toBe('#ffffff');
+    for (const stop of [hex('accent-50'), hex('brand-60')]) expect((lum(white) + 0.05) / (lum(stop) + 0.05), stop).toBeGreaterThanOrEqual(4.5);
+  });
+  it('draws a mono glyph in the text color on that circle', () => {
+    const { container } = render(<Avatar from="catalyst" size={24} />);
+    expect(container.querySelector('.rx-avm svg')?.getAttribute('stroke')).toBe('currentColor');
+  });
+});

@@ -240,7 +240,7 @@ describe("avatars", () => {
     expect(clip).toEqual([]);
     const dim = rules(/\.rx-(av|avf|avm)\b/).filter((m) => /opacity/.test(m[2]!) && !/offline|data-presence/.test(m[1]!)).map((m) => m[1]!.trim());
     expect(dim).toEqual([]);
-    for (const k of ["reactor", "catalyst", "claude", "agent"]) expect(css).toMatch(new RegExp("\\.rx-av\\[data-agent=.\\b" + k + "\\b.[^{]*\\{[^}]*linear-gradient"));
+    for (const k of ["reactor", "catalyst", "claude", "agent"]) expect(css).toMatch(new RegExp("\\.rx-av\\[data-agent=.\\b" + k + "\\b.[^{]*\\{[^}]*(linear-gradient|var\\(--rx-avbg\\))"));
   });
 });
 
