@@ -33,6 +33,12 @@ const bridge = {
     ipcRenderer.on('reactor:quitting', on);
     return () => { ipcRenderer.removeListener('reactor:quitting', on); };
   },
+  /** The one plain line of what the quit does or waits for; it shows under Quitting until the app closes. @req NFR:reactor/sweep-driver/perf.quit */
+  onQuitStatus: (listener: (text: string) => void) => {
+    const on = (_e: unknown, text: unknown) => { if (typeof text === 'string') listener(text); };
+    ipcRenderer.on('reactor:quit-status', on);
+    return () => { ipcRenderer.removeListener('reactor:quit-status', on); };
+  },
   open: (url: string, options?: { external?: boolean; server?: string; plain?: boolean }) => ipcRenderer.invoke('reactor:open', url, options),
   pane: (command: unknown) => ipcRenderer.invoke('reactor:pane', command),
   onPane: (listener: (event: unknown) => void) => {

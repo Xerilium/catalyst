@@ -17,9 +17,9 @@ export const HOST_PROCESS_STATE_MS = 250;
 
 // electron/quit.ts
 /** The longest the app waits for its runs at quit. @req FR:reactor/sweep-driver/run.stop.quit */
-export const QUIT_WAIT_MS = 8000;
+export const QUIT_WAIT_MS = 2500;
 /** The longest the app waits to stop its own work when no run is active: a read or a timer never holds the quit. @req FR:reactor/sweep-driver/run.stop.quit.fast */
-export const QUIT_FAST_MS = 1500;
+export const QUIT_FAST_MS = 1000;
 /** How often a quit when done looks for the end of the runs. */
 export const DONE_POLL_MS = 2000;
 /** The longest a quit when done waits for runs: the runs go on after the app quits and the next start takes them back, so a longer wait only idles the free slots. @req FR:reactor/sweep-driver/run.stop.quit.cap */
@@ -285,3 +285,7 @@ export const WINDOW_SAVE_MS = 400;
 export const BOARD_TTL_MS = 60_000;
 /** The shortest time between two reads that the refresh button asks for. */
 export const BOARD_REFRESH_CAP_MS = 10_000;
+
+// electron/host-link.ts (quit)
+/** The longest the shell waits for the host process to stop or close at quit. @req NFR:reactor/sweep-driver/perf.quit */
+export const HOST_STOP_MS = 1500;

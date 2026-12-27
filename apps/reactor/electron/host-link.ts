@@ -8,7 +8,7 @@ import type { AppMetric } from '../src/host/driver/memory';
 import { isActive } from '../src/host/driver/types';
 import type { buildHost } from './host-core';
 import type { QuitState } from './quit';
-import { READY_MS, RESTART_WINDOW_MS } from '../src/host/limits';
+import { READY_MS, RESTART_WINDOW_MS, HOST_STOP_MS as STOP_MS } from '../src/host/limits';
 export { READY_MS, RESTART_WINDOW_MS };
 
 /** The quit state the page shows, as the driver takes it; none clears it. */
@@ -157,11 +157,11 @@ export async function isolatedLink(o: IsolatedOptions): Promise<HostLink> {
     get origin() { return origin; },
     get entry() { return entry; },
     start: () => { started = true; void rpc?.call('start').catch((e: Error) => o.log('host.start.failed', { error: e.message })); },
-    stop: async () => { await rpc?.call('stop', undefined, o.stopMs ?? 8000).catch((e: Error) => o.log('host.stop.late', { error: e.message })); },
+    stop: async () => { await rpc?.call('stop', undefined, o.stopMs ?? STOP_MS).catch((e: Error) => o.log('host.stop.late', { error: e.message })); },
     close: async () => {
       closing = true;
       stopPush?.();
-      await rpc?.call('close', undefined, o.stopMs ?? 8000).catch((e: Error) => o.log('host.close.late', { error: e.message }));
+      await rpc?.call('close', undefined, o.stopMs ?? STOP_MS).catch((e: Error) => o.log('host.close.late', { error: e.message }));
       child?.kill();
     },
     activeRuns: () => state.active,

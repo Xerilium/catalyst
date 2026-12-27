@@ -23,7 +23,7 @@ describe('quit guard', () => {
     expect(held).toBe(2);
   });
   // @req FR:reactor/sweep-driver/run.stop.quit
-  it('quits after 8 seconds when a run will not stop', async () => {
+  it('quits within 3 seconds when a run will not stop', async () => {
     const order: string[] = [];
     let fire: () => void = () => undefined;
     let waited = 0;
@@ -31,7 +31,7 @@ describe('quit guard', () => {
     on({ preventDefault: () => undefined });
     await flush();
     expect(waited).toBe(QUIT_WAIT_MS);
-    expect(QUIT_WAIT_MS).toBe(8000);
+    expect(QUIT_WAIT_MS).toBeLessThan(3000);
     fire();
     await flush();
     expect(order).toEqual(['close', 'quit']);
@@ -40,14 +40,14 @@ describe('quit guard', () => {
 
 describe('quit with no run', () => {
   // @req FR:reactor/sweep-driver/run.stop.quit.fast
-  it('waits at most 1.5 seconds for the work of the app itself, so the quit never looks frozen', async () => {
+  it('waits at most one second for the work of the app itself, so the quit never looks frozen', async () => {
     const order: string[] = [];
     let fire: () => void = () => undefined;
     let waited = 0;
     const on = quitGuard({ stop: () => new Promise<void>(() => undefined), close: async () => { order.push('close'); }, quit: () => order.push('quit'), active: () => 0, timer: (fn, ms) => { waited = ms; fire = fn; } });
     on({ preventDefault: () => undefined });
     expect(waited).toBe(QUIT_FAST_MS);
-    expect(QUIT_FAST_MS).toBeLessThan(2000);
+    expect(QUIT_FAST_MS).toBeLessThanOrEqual(1000);
     fire();
     await flush();
     expect(order).toEqual(['close', 'quit']);
@@ -415,5 +415,49 @@ describe('the first state of a quit', () => {
     await flush();
     expect(order.indexOf('drain:true')).toBeGreaterThanOrEqual(0);
     expect(order.indexOf('drain:true')).toBeLessThan(order.indexOf('stop'));
+  });
+});
+
+describe('the speed of a quit', () => {
+  // @req NFR:reactor/sweep-driver/perf.quit
+  it('says what it does in the turn of the quit, names the sessions that keep working, and quits within 3 seconds with a host that never answers', async () => {
+    const lines: { at: number; text: string }[] = [];
+    const timers: { at: number; fn: () => void }[] = [];
+    let t = 0;
+    let quitAt = -1;
+    const on = quitGuard({
+      stop: () => new Promise<void>(() => undefined), close: async () => undefined, quit: () => { quitAt = t; }, active: () => 7, ask: async () => 'quit',
+      status: (text) => lines.push({ at: t, text }), now: () => t, timer: (fn, ms) => { timers.push({ at: t + ms, fn }); },
+    });
+    on({ preventDefault: () => undefined });
+    await flush();
+    // The first line goes out in the turn of the quit, before any timer.
+    expect(lines[0]).toEqual({ at: 0, text: 'Quitting.' });
+    expect(lines.some((l) => l.text === 'Saving your work. 7 sessions keep working.')).toBe(true);
+    // Run the timers in order of time, as a clock would.
+    for (let guard = 0; guard < 20 && quitAt < 0; guard++) {
+      timers.sort((a, b) => a.at - b.at);
+      const next = timers.shift();
+      if (!next) { await flush(); continue; }
+      t = next.at;
+      next.fn();
+      await flush();
+    }
+    expect(lines.map((l) => l.text)).toContain('Still saving. Reactor closes in a moment.');
+    expect(lines.map((l) => l.text)).toContain('Closing Reactor.');
+    expect(quitAt).toBeGreaterThan(0);
+    expect(quitAt).toBeLessThan(3000);
+  });
+
+  // @req NFR:reactor/sweep-driver/perf.quit
+  it('quits at once, with no wait, when the stop finishes fast', async () => {
+    let quitAt = -1;
+    const t0 = performance.now();
+    const on = quitGuard({ stop: async () => undefined, close: async () => undefined, quit: () => { quitAt = performance.now() - t0; }, active: () => 7, ask: async () => 'quit' });
+    on({ preventDefault: () => undefined });
+    await flush();
+    await new Promise((ok) => setTimeout(ok, 20));
+    expect(quitAt).toBeGreaterThanOrEqual(0);
+    expect(quitAt).toBeLessThan(100);
   });
 });

@@ -34,7 +34,7 @@ export const quitAsk = (n: number) => ({
  * @req FR:reactor/sweep-driver/run.stop.quit.ask
  * @req FR:reactor/sweep-driver/run.stop.quit.done
  */
-export function quitGuard({ stop, close, quit, active = () => 0, ask = async () => 'quit', busy = active, drain = () => undefined, idleMs, typing = async () => false, announce = () => undefined, closing = () => undefined, mark = () => undefined, chosen = () => undefined, now = Date.now, wait = QUIT_WAIT_MS, timer = (fn, ms) => { setTimeout(fn, ms); } }: {
+export function quitGuard({ stop, close, quit, active = () => 0, ask = async () => 'quit', busy = active, drain = () => undefined, idleMs, typing = async () => false, announce = () => undefined, status = () => undefined, closing = () => undefined, mark = () => undefined, chosen = () => undefined, now = Date.now, wait = QUIT_WAIT_MS, timer = (fn, ms) => { setTimeout(fn, ms); } }: {
   stop: () => Promise<void>;
   close: () => Promise<void>;
   /** Quits again; the guard then lets it through. */
@@ -57,6 +57,8 @@ export function quitGuard({ stop, close, quit, active = () => 0, ask = async () 
   closing?: () => void;
   /** Called when the owner chooses Quit when done: input before it never counts. @req FR:reactor/sweep-driver/run.stop.quit.settle */
   chosen?: () => void;
+  /** Tells the page, in one plain line, what the quit does or waits for. The first line goes out in the same turn as the quit. @req NFR:reactor/sweep-driver/perf.quit */
+  status?: (text: string) => void;
   /** Logs one step of the quit with its time: quit-requested, draining-set, work-stopped, exit. */
   mark?: (step: string) => void;
   now?: () => number;
@@ -72,8 +74,12 @@ export function quitGuard({ stop, close, quit, active = () => 0, ask = async () 
     // The first state shows at once: no new run starts, and the page can say that the app is closing. @req FR:reactor/sweep-driver/run.stop.quit.report
     if (!held) setDrain(true);
     mark('draining-set');
+    const n = active();
+    status(n > 0 ? `Saving your work. ${n} ${n === 1 ? 'session keeps' : 'sessions keep'} working.` : 'Saving your work.');
+    // A save that is slow says what it waits for. @req NFR:reactor/sweep-driver/perf.quit
+    timer(() => { if (phase === 'stopping') status('Still saving. Reactor closes in a moment.'); }, 800);
     const capped = Promise.race([stop().catch(() => undefined), new Promise<void>((ok) => timer(ok, active() <= 0 ? Math.min(wait, QUIT_FAST_MS) : wait))]);
-    void capped.then(() => { mark('work-stopped'); return close().catch(() => undefined); }).finally(() => { phase = 'done'; closing(); mark('exit'); quit(); });
+    void capped.then(() => { mark('work-stopped'); status('Closing Reactor.'); return close().catch(() => undefined); }).finally(() => { phase = 'done'; closing(); mark('exit'); quit(); });
   };
   const choice = (c: QuitChoice | boolean): QuitChoice => (c === true ? 'quit' : c === false ? 'cancel' : c);
   // Looks for the end of the runs; a cancel in between stops the wait.
@@ -131,7 +137,7 @@ export function quitGuard({ stop, close, quit, active = () => 0, ask = async () 
   const guard = (e: { preventDefault(): void }) => {
     if (phase === 'done') return;
     e.preventDefault();
-    if (phase === 'open') mark('quit-requested');
+    if (phase === 'open') { mark('quit-requested'); status('Quitting.'); }
     if (phase === 'asking' || phase === 'stopping') return;
     const n = active();
     if (phase === 'open' && n <= 0) { end(); return; }

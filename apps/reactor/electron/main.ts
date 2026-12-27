@@ -6,6 +6,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, powerMonitor, screen, session, shell, utilityProcess, webContents } from 'electron';
 import { autoUpdater } from 'electron-updater';
+import { flushLazy } from '../src/host/atomic';
 import { buildHost } from './host-core';
 import { inProcessLink, isolatedLink, type HostLink } from './host-link';
 import { refusal } from '../src/host/webread';
@@ -205,7 +206,9 @@ async function open() {
     idleMs: () => Date.now() - lastInputAt,
     typing: () => (board && !board.isDestroyed() ? (board.webContents.executeJavaScript(TYPING_SCRIPT) as Promise<boolean>) : Promise.resolve(false)),
     announce: (s) => link.setQuit(s),
-    closing: () => { windowMayClose = true; },
+    // The state that waits in memory reaches the disk before the app goes, whatever the stop did. @req NFR:reactor/sweep-driver/perf.quit
+    closing: () => { windowMayClose = true; flushLazy(); },
+    status: (text) => { for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('reactor:quit-status', text); },
     // Typing before the choice never holds the quit. @req FR:reactor/sweep-driver/run.stop.quit.settle
     chosen: () => { lastInputAt = 0; },
   });
