@@ -815,7 +815,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
           const need = (e as { confirm?: string }).confirm;
           if (!need || accepted.includes(need)) throw e;
           if (need !== 'loop-cost') {
-            const ask = { message: (e as Error).message, detail: '', confirm: actionName(kind), cancel: S.approveCancel };
+            const ask = { message: errorText(e), detail: '', confirm: actionName(kind), cancel: S.approveCancel };
             if (!(await askConfirm(ask))) throw new Declined();
           }
           accepted.push(need);

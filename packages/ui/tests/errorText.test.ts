@@ -22,8 +22,9 @@ describe('the text of a failure', () => {
   it('is the only place that turns an error into text: no surface reads `e.message` or `String(e)` itself', () => {
     const SRC = join(__dirname, '..', 'src');
     const bad: string[] = [];
-    for (const f of readdirSync(SRC).filter((x) => /\.tsx?$/.test(x) && x !== 'errorText.ts')) {
-      readFileSync(join(SRC, f), 'utf8').split('\n').forEach((l, i) => { if (/instanceof Error \? \w+\.message : String\(\w+\)/.test(l)) bad.push(`${f}:${i + 1}`); });
+    const all = [...readdirSync(SRC).map((x) => x), ...readdirSync(join(SRC, 'focus')).map((x) => `focus/${x}`)].filter((x) => /\.tsx?$/.test(x) && x !== 'errorText.ts');
+    for (const f of all) {
+      readFileSync(join(SRC, f), 'utf8').split('\n').forEach((l, i) => { if (/instanceof Error[^?]*\?\s*\w+\.message|\(\w+ as Error\)\.message/.test(l)) bad.push(`${f}:${i + 1}`); });
     }
     expect(bad).toEqual([]);
   });

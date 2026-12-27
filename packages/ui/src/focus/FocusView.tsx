@@ -32,6 +32,7 @@ import { plain, plainItem } from './plain';
 import { SignpostIcon } from './SignpostIcon';
 import { activeDelta, backText, nextMonday, spentText, summaryCase } from './summary';
 import './focus.css';
+import { errorText } from '../errorText';
 
 /** How long an action waits before the host gets it. @req FR:reactor/focus/undo.hold */
 export const HOLD_MS = 8000;
@@ -290,7 +291,7 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
   };
   /** A send that failed stays in the report, marked. @req FR:reactor/focus/progress.summary.failed */
   // @req FR:reactor/focus/undo.error
-  const failed = (k: string, label: string, e: unknown) => { setOutcomes((o) => ({ ...o, [k]: { ...(o[k] ?? { label }), failed: true } })); setMsg(String(e instanceof Error ? e.message : e)); };
+  const failed = (k: string, label: string, e: unknown) => { setOutcomes((o) => ({ ...o, [k]: { ...(o[k] ?? { label }), failed: true } })); setMsg(errorText(e)); };
   const hold = (r: QueueRow, kind: ActionKind, label: string, answer?: string) => {
     const k = focusKey(r);
     acts.current.set(k, { kind });
@@ -339,7 +340,7 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
     // @req FR:reactor/focus/states.action
     // @req FR:reactor/focus/states.action.stay
     // @req FR:reactor/focus/card.advance.none
-    try { res = await onFix?.(row); } catch (e) { setMsg(String(e instanceof Error ? e.message : e)); return; }
+    try { res = await onFix?.(row); } catch (e) { setMsg(errorText(e)); return; }
     // A button that only goes to a page leaves the card: it clears when the cause clears. @req FR:reactor/focus/review.fix.stay
     if (res === 'navigated') return;
     setOutcomes((o) => ({ ...o, [key]: { label: 'Done', title: plain(cardTitle(row)) } }));

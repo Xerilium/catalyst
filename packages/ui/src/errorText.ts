@@ -8,8 +8,8 @@ import { S } from './strings';
 const LOST = /failed to fetch|networkerror|load failed|fetch failed|network request failed/i;
 
 /** The plain sentence of a failure: the message of the host as it is, a lost connection in one sentence, else `That failed.` */
-export function errorText(e: unknown): string {
+export function errorText(e: unknown, fallback: string = S.errUnknown): string {
   const raw = e instanceof Error ? e.message : typeof e === 'string' ? e : e && typeof e === 'object' && typeof (e as { message?: unknown }).message === 'string' ? (e as { message: string }).message : '';
   if (LOST.test(raw)) return S.errNetwork;
-  return raw.trim() || S.errUnknown;
+  return raw.trim() || fallback;
 }

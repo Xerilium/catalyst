@@ -32,6 +32,7 @@ import { repoName } from './board';
 import { prRef } from '@xerilium/catalyst-queue/prRef';
 import type { Open } from './links';
 import { S, t } from './strings';
+import { errorText } from './errorText';
 import { sameDay, dayLabelText, fullTimeText, timeText } from './format';
 import './chat.css';
 
@@ -232,7 +233,7 @@ export function ChatPanel({ activity, host, target, title: first, open, onClose,
           return { ...c, messages: has ? c.messages.map((m) => (m.id === e.id ? { ...m, text: m.text + e.text } : m)) : [...c.messages, { id: e.id, role: 'agent', text: e.text, streaming: true }] };
         });
       });
-    }).catch((e: unknown) => { if (on) setFail({ text: e instanceof Error ? e.message : S.chatFail, ...(e instanceof ChatFail && e.next ? { next: e.next } : {}) }); });
+    }).catch((e: unknown) => { if (on) setFail({ text: errorText(e, S.chatFail), ...(e instanceof ChatFail && e.next ? { next: e.next } : {}) }); });
     return () => { on = false; off?.(); };
     // The chat opens once for each place on the stack.
   }, [host, here, tries]);
@@ -280,7 +281,7 @@ export function ChatPanel({ activity, host, target, title: first, open, onClose,
   const rove = rows.some((r) => r.id === cur) ? cur : last;
   const busy = view?.state === 'busy';
   const turn = view?.state === 'turn';
-  const reset = async () => { if (!view) return; setResetting(false); try { await host.reset(view.chatId); setFail(null); } catch (e) { setFail({ text: e instanceof Error ? e.message : S.chatResetFail }); } };
+  const reset = async () => { if (!view) return; setResetting(false); try { await host.reset(view.chatId); setFail(null); } catch (e) { setFail({ text: errorText(e, S.chatResetFail) }); } };
   const signedOut = view?.error?.next === 'Sign in to Claude Code';
   const streaming = !!view?.messages.at(-1)?.streaming;
   const liveStep = turn ? stepLabel([...(view?.messages ?? [])].reverse().find((m) => m.tool)) : S.chatThinking;
@@ -413,7 +414,7 @@ export function ChatPanel({ activity, host, target, title: first, open, onClose,
     const q = view?.queued[i];
     if (q === undefined || !view) return;
     setQueueErr((e) => { const { [i]: _drop, ...rest } = e; return rest; });
-    try { await host.sendNow?.(view.chatId, i, q); } catch (e) { setQueueErr((x) => ({ ...x, [i]: e instanceof Error && e.message ? e.message : S.chatFail })); }
+    try { await host.sendNow?.(view.chatId, i, q); } catch (e) { setQueueErr((x) => ({ ...x, [i]: errorText(e, S.chatFail) })); }
   };
   const onFeedKey = (e: KeyboardEvent<HTMLDivElement>) => {
     const art = (e.target as HTMLElement).closest('article') as HTMLElement | null;
@@ -483,8 +484,8 @@ export function ChatPanel({ activity, host, target, title: first, open, onClose,
     try {
       const attachments = await Promise.all(held.filter((f) => IMAGE.test(f.type)).map(readFile));
       await host.send(view.chatId, { text: body, ...(attachments.length ? { attachments } : {}), ...(interruptRun ? { interruptRun: true } : {}) });
-      if (stepOnly) await host.sendNow!(view.chatId, place, body).catch((e: unknown) => { setQueueErr((x) => ({ ...x, [place]: e instanceof Error && e.message ? e.message : S.chatFail })); });
-    } catch (e) { sent.current = undefined; setText((x) => x || body); setFiles((x) => (x.length ? x : held)); setFail({ text: e instanceof Error ? e.message : S.chatFail, ...(e instanceof ChatFail && e.next ? { next: e.next } : {}) }); }
+      if (stepOnly) await host.sendNow!(view.chatId, place, body).catch((e: unknown) => { setQueueErr((x) => ({ ...x, [place]: errorText(e, S.chatFail) })); });
+    } catch (e) { sent.current = undefined; setText((x) => x || body); setFiles((x) => (x.length ? x : held)); setFail({ text: errorText(e, S.chatFail), ...(e instanceof ChatFail && e.next ? { next: e.next } : {}) }); }
   };
   const next = (n: ChatNext) => {
     if (n === 'Sign in to Claude Code') void host.signIn?.().catch(() => undefined);
@@ -725,7 +726,7 @@ export function ChatPanel({ activity, host, target, title: first, open, onClose,
         {/* @req FR:reactor/chat/composer.strip */}
         {busy && <div className="rx-strip" data-tone="warn">{t('chatRunningStrip', { action: view?.busyBy?.action ?? '' })}</div>}
         {!busy && offline && empty && <div className="rx-strip" data-tone="quiet">{S.chatOfflineStrip}</div>}
-        {view?.kind === 'reactor' && view.context && <ToriContextBar context={view.context} onRemove={() => { void host.context?.(view.chatId, null).catch(() => undefined); setView((c) => { if (!c) return c; const { context: _x, ...rest } = c; return rest; }); }} onPrompt={(p) => { void host.send(view.chatId, { text: p }).catch((e: unknown) => setFail({ text: e instanceof Error ? e.message : S.chatFail })); }} />}
+        {view?.kind === 'reactor' && view.context && <ToriContextBar context={view.context} onRemove={() => { void host.context?.(view.chatId, null).catch(() => undefined); setView((c) => { if (!c) return c; const { context: _x, ...rest } = c; return rest; }); }} onPrompt={(p) => { void host.send(view.chatId, { text: p }).catch((e: unknown) => setFail({ text: errorText(e, S.chatFail) })); }} />}
         {files.length > 0 && <ul className="rx-chatfiles">{files.map((f, i) => <li key={`${f.name}${i}`} className="rx-filechip">{f.name}<button type="button" aria-label={`${S.chatRemove} ${f.name}`} onClick={() => setFiles((x) => x.filter((_, j) => j !== i))}><Dismiss16Regular /></button></li>)}</ul>}
         {/* @req FR:reactor/chat/composer.slash */}
         {hints.length > 0 && (
