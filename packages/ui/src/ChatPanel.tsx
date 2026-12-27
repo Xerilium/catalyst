@@ -51,7 +51,7 @@ const GROUP = 1;
 
 /** What a chat is about: a PR, Reactor itself, or a chat that is open already. */
 export type ChatTarget = { kind: 'pr'; repo: string; prNumber: number } | { kind: 'reactor'; context?: ToriContext } | { kind: 'agent'; id: string } | { kind: 'chat'; chatId: string; title: string };
-export interface ChatPanelProps { /** What the owner can do from an activity row. @req FR:reactor/chat/read.activity */ activity?: { retry: (e: ActivityEvent) => void; startAnyway: () => void; log?: () => void; /** The row of this kind that a link of the bell points at; a new `n` opens it again. */ focus?: { kind: string; n: number } }; host: ChatHost; target: ChatTarget; title: string; open: Open; onClose: () => void; onMonitoring?: () => void; /** Tori only: whether she docks beside the list, and the switch. @req FR:reactor/chat/tori.dock */ dock?: { docked: boolean; flip: () => void }; /** Where the header goes, as the address bar of the pane does; without it the header shows above the feed. @req FR:reactor/chat/tab.pr.top */ /** The active and recent PR agent sessions, and the pick that opens one on its Chat tab. @req FR:reactor/chat/switch.list */ sessions?: { items: SwitchItem[]; onPick: (key: string) => void; /** The agents of the owner, listed with the PR sessions. @req FR:reactor/releases/engage.open */ agents?: AgentInfo[]; onAgent?: (id: string) => void }; headerHost?: HTMLElement | null; /** Text the composer starts with; the owner sends it. */ draft?: string; /** A PR agent chat: opens Tori with this PR as her context. @req FR:reactor/chat/tori.context.slash */ onTori?: (context: ToriContext) => void }
+export interface ChatPanelProps { /** What the owner can do from an activity row. @req FR:reactor/chat/read.activity */ activity?: { retry: (e: ActivityEvent) => void; startAnyway: () => void; log?: () => void; /** Rows of actions the owner just took, shown at once until the host row of the same action replaces them. */ pending?: ActivityEvent[]; /** Counts each action the owner takes, so the feed is read at once. */ version?: number; /** The row of this kind that a link of the bell points at; a new `n` opens it again. */ focus?: { kind: string; n: number } }; host: ChatHost; target: ChatTarget; title: string; open: Open; onClose: () => void; onMonitoring?: () => void; /** Tori only: whether she docks beside the list, and the switch. @req FR:reactor/chat/tori.dock */ dock?: { docked: boolean; flip: () => void }; /** Where the header goes, as the address bar of the pane does; without it the header shows above the feed. @req FR:reactor/chat/tab.pr.top */ /** The active and recent PR agent sessions, and the pick that opens one on its Chat tab. @req FR:reactor/chat/switch.list */ sessions?: { items: SwitchItem[]; onPick: (key: string) => void; /** The agents of the owner, listed with the PR sessions. @req FR:reactor/releases/engage.open */ agents?: AgentInfo[]; onAgent?: (id: string) => void }; headerHost?: HTMLElement | null; /** Text the composer starts with; the owner sends it. */ draft?: string; /** A PR agent chat: opens Tori with this PR as her context. @req FR:reactor/chat/tori.context.slash */ onTori?: (context: ToriContext) => void }
 
 type Msg = ChatMessage & { queued?: boolean };
 type Row =
@@ -228,10 +228,28 @@ export function ChatPanel({ activity, host, target, title: first, open, onClose,
   // Only the newest rows are drawn; older pages load when the owner scrolls to the top. @req FR:reactor/chat/read.history
   const [pages, setPages] = useState(1);
   // The activity rows join the thread by time. @req FR:reactor/chat/read.activity
+  // The feed is read again every second while the chat is open, and at once when an action is taken. @req FR:reactor/chat/read.activity.live
+  const [live, setLive] = useState<ActivityEvent[] | null>(null);
+  const pr = view?.kind === 'pr' && view.prNumber !== undefined ? { repo: view.repo, n: view.prNumber } : undefined;
+  useEffect(() => {
+    if (!pr || !host.activity) return undefined;
+    let alive = true;
+    const read = () => { if (document.visibilityState === 'hidden') return; void host.activity!(pr.repo, pr.n).then((e) => { if (alive) setLive(e); }).catch(() => undefined); };
+    read();
+    const id = setInterval(read, 1000);
+    return () => { alive = false; clearInterval(id); };
+  }, [host, pr?.repo, pr?.n, activity?.version]); // eslint-disable-line react-hooks/exhaustive-deps
+  const actFeed = useMemo(() => {
+    const mine = pr ? `${pr.repo}#${pr.n}`.toLowerCase() : '';
+    const base = (live ?? view?.activity ?? []).filter((e) => !mine || e.key.toLowerCase() === mine);
+    // A row of an action just taken goes when the host row of that action shows.
+    const wait = (activity?.pending ?? []).filter((q) => !base.some((e) => e.kind === q.kind && Date.parse(e.ts) >= Date.parse(q.ts) - 2000));
+    return [...base, ...wait];
+  }, [live, view?.activity, activity?.pending, pr?.repo, pr?.n]); // eslint-disable-line react-hooks/exhaustive-deps
   // A link of the bell opens the newest row of its action and scrolls to it. @req FR:reactor/chat/read.activity
-  const focusId = useMemo(() => (activity?.focus ? [...(view?.activity ?? [])].filter((e) => e.kind === activity.focus!.kind).sort((a, b) => Date.parse(b.ts) - Date.parse(a.ts))[0]?.id : undefined), [activity?.focus, view?.activity]);
-  useEffect(() => { if (!focusId) return; const el = [...document.querySelectorAll<HTMLElement>('.rx-chatmsg')].find((x) => x.dataset.id === `act:${focusId}`); el?.scrollIntoView?.({ block: 'center' }); }, [focusId, activity?.focus?.n, view?.activity]);
-  const allRows = useMemo(() => withActivity(rowsOf(msgs), visibleActivity(view?.activity ?? [], new Set(msgs.map((m) => m.id)))), [msgs, view?.activity]);
+  const focusId = useMemo(() => (activity?.focus ? [...actFeed].filter((e) => e.kind === activity.focus!.kind).sort((a, b) => Date.parse(b.ts) - Date.parse(a.ts))[0]?.id : undefined), [activity?.focus, view?.activity]);
+  useEffect(() => { if (!focusId) return; const el = [...document.querySelectorAll<HTMLElement>('.rx-chatmsg')].find((x) => x.dataset.id === `act:${focusId}`); el?.scrollIntoView?.({ block: 'center' }); }, [focusId, activity?.focus?.n, actFeed]);
+  const allRows = useMemo(() => withActivity(rowsOf(msgs), visibleActivity(actFeed, new Set(msgs.map((m) => m.id)))), [msgs, actFeed]);
   const rows = useMemo(() => allRows.slice(Math.max(0, allRows.length - (HISTORY_PAGE + (pages - 1) * HISTORY_STEP))), [allRows, pages]);
   const hiddenRows = allRows.length - rows.length;
   const last = rows.at(-1)?.id;

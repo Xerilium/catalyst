@@ -9,7 +9,7 @@ import { ReleaseView } from './ReleaseView';
 import { timeLeft } from './focus/timeLeft';
 import { ArrowClockwise16Regular, ArrowCounterclockwise16Regular, Filter16Regular, Button, ErrorBoundary, ErrorCircle24Regular, Link, ProgressBar, TaskListSquareLtr24Regular, ThemeRegion, useTheme } from './genesis';
 import type { LoadStatus, QueueHost } from './host';
-import type { ToriContext } from './chat';
+import type { ActivityEvent, ToriContext } from './chat';
 import { LATEST, DECISION_SUBS, decisionKind, subgroups, PULLS, applyMarks, groupRows, isOpen, layers, ownOpen, rowsShown, milestoneChips, needsMeCount, repoName, rowKey, setRepoNames, visible, counted, listRows, type Sel } from './board';
 import { Banners } from './banner';
 import { pinTheme, subscribeTheme, themeSnapshot } from './theme';
@@ -631,9 +631,11 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const sessionsProp = host.chat && (switchItems.length || agentsList.length) ? { sessions: { items: switchItems, onPick: switchTo, agents: agentsList, onAgent: openAgent } } : {};
   /** The chat of a PR key, where its activity shows. @req FR:reactor/chat/read.activity */
   const openChatOf = (key: string, kind?: string) => { const r = all.find((x) => `${x.repo}#${x.number}`.toLowerCase() === key.toLowerCase()); if (!r) return; if (kind) setActFocus((f) => ({ kind, n: (f?.n ?? 0) + 1 })); requestChat(r); };
+  // An action the owner takes shows in the open chat of its PR at once, as Requested, until the host row replaces it. @req FR:reactor/chat/read.activity.live
+  const [actPending, setActPending] = useState<{ pending: ActivityEvent[]; version: number }>({ pending: [], version: 0 });
   const [actFocus, setActFocus] = useState<{ kind: string; n: number } | undefined>();
   const activityActions = {
-    ...(actFocus ? { focus: actFocus } : {}), ...(openMonitoring ? { log: () => openMonitoring() } : {}),
+    pending: actPending.pending, version: actPending.version, ...(actFocus ? { focus: actFocus } : {}), ...(openMonitoring ? { log: () => openMonitoring() } : {}),
     retry: (e: { key: string; kind: string }) => { const r = all.find((x) => `${x.repo}#${x.number}`.toLowerCase() === e.key.toLowerCase()); if (r) void act(r, e.kind as ActionKind, undefined, true); },
     startAnyway: () => { void host.post?.('/api/driver/start-anyway', {}).then(() => driver?.refresh()); },
   };
@@ -765,6 +767,11 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       const ask = { message: rc ? S.requestDialog : S.approveDialog, detail: t(rc ? 'requestDetail' : 'approveDetail', { repo: repoName(row.repo), n: row.number, title: row.detail?.subject ?? row.title }), confirm: rc ? S.requestGo : S.approveGo, cancel: S.approveCancel };
       const ok = host.confirm ? await host.confirm(ask) : (globalThis.confirm?.(`${ask.message}\n${ask.detail}`) ?? true);
       if (!ok) return;
+    }
+    if (kind !== 'pin') {
+      const ts = new Date().toISOString();
+      const row: ActivityEvent = { id: `opt:${key}:${kind}`, ts, updated: ts, kind, text: t('actReqRow', { action: actionName(kind) }), summary: t('actReqRow', { action: actionName(kind) }), state: 'requested', actor: 'owner', key };
+      setActPending((s) => ({ pending: [...s.pending.filter((x) => x.id !== row.id && Date.now() - Date.parse(x.ts) < 30000), row], version: s.version + 1 }));
     }
     const flag = (FLAG_KINDS as readonly string[]).includes(kind) ? (kind as FlagKind) : undefined;
     const pin = kind === 'pin';
@@ -1013,7 +1020,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       {hostUi.dialog}
       {/* The panel mounts in the shell, not in the board, so it opens above Settings and Monitoring while the board is hidden. @req FR:reactor/chat/tori.dock */}
       {toriOpen && host.chat && inShell(
-        <aside className="rx-tori" data-testid="tori-panel" data-docked={toriDock || undefined}><ChatPanel key={prOpen ? prKey : agentId ?? (toriCtx ? `tori:${toriCtx.repo}#${toriCtx.number}` : 'tori')} dock={{ docked: toriDock, flip: flipDock }} {...sessionsProp} host={host.chat} target={prOpen && prKey && !agentId ? { kind: 'pr', repo: prKey.split('#')[0]!, prNumber: Number(prKey.split('#')[1]) } : agentId ? { kind: 'agent', id: agentId } : { kind: 'reactor', ...(toriCtx ? { context: toriCtx } : {}) }} title={prOpen && prKey && !agentId ? prKey : agentId ? S.chatKindAgent : S.chatTori} open={open} onClose={() => { setToriOpen(false); setToriDraft(undefined); setAgentId(null); setPrOpen(false); unread.refresh(); }} {...(toriDraft ? { draft: toriDraft } : {})} onTori={askTori} {...(openMonitoring ? { onMonitoring: () => { setToriOpen(false); openMonitoring(); } } : {})} /></aside>
+        <aside className="rx-tori" data-testid="tori-panel" data-docked={toriDock || undefined}><ChatPanel activity={activityActions} key={prOpen ? prKey : agentId ?? (toriCtx ? `tori:${toriCtx.repo}#${toriCtx.number}` : 'tori')} dock={{ docked: toriDock, flip: flipDock }} {...sessionsProp} host={host.chat} target={prOpen && prKey && !agentId ? { kind: 'pr', repo: prKey.split('#')[0]!, prNumber: Number(prKey.split('#')[1]) } : agentId ? { kind: 'agent', id: agentId } : { kind: 'reactor', ...(toriCtx ? { context: toriCtx } : {}) }} title={prOpen && prKey && !agentId ? prKey : agentId ? S.chatKindAgent : S.chatTori} open={open} onClose={() => { setToriOpen(false); setToriDraft(undefined); setAgentId(null); setPrOpen(false); unread.refresh(); }} {...(toriDraft ? { draft: toriDraft } : {})} onTori={askTori} {...(openMonitoring ? { onMonitoring: () => { setToriOpen(false); openMonitoring(); } } : {})} /></aside>
       )}
       {handOff && host.collaborators && (
         <HandOffDialog title={refOf(handOff)} load={() => host.collaborators!(handOff.repo)} onCancel={() => setHandOff(null)}

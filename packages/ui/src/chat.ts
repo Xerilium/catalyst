@@ -16,13 +16,21 @@ export interface ChatMessage { id: string; role: 'owner' | 'agent' | 'tool'; /**
 /** The PR a chat of Tori helps with: the PR, and the PR agent chat to read, as the host builds a read-only summary of it. @req FR:reactor/chat/tori.context */
 export interface ToriContext { repo: string; number: number; chatId?: string }
 
+export interface ActivityDetail { trigger?: string; asked?: string; reason?: string; by?: string; queuedAt?: string; startedAt?: string; endedAt?: string; durationMs?: number; outcome?: string; runId?: string; sessionId?: string; request?: string; ranWith?: string; url?: string }
 /** One event of the activity of a PR, as the host sends it. A row with the same `id` replaces the earlier one. @req FR:reactor/chat/read.activity */
 export interface ActivityEvent {
   id: string; ts: string; updated: string; kind: string; text: string;
   state: 'requested' | 'queued' | 'started' | 'done' | 'failed' | 'cancelled' | 'held' | 'saved' | 'delivered' | 'acked' | 'info';
   actor: 'owner' | 'tori' | 'reactor' | 'agent'; key: string; reason?: string;
   /** The states the host recorded for the row, with their times and reasons. */
-  trail?: { at: string; state: string; reason?: string }[];
+  trail?: { at: string; state: string; reason?: string; by?: string }[];
+  /** One line for the row; it never names the PR of the chat, and holds the cause of a cancel or failure. */
+  summary?: string;
+  /** What the row shows on expand; each field is here only when the host recorded it. */
+  detail?: ActivityDetail;
+  by?: string;
+  /** The host recorded no cause; only then does the page say so. */
+  noReason?: boolean;
 }
 
 export interface ChatView {
@@ -87,6 +95,8 @@ export interface ChatHost {
   /** Tori's watch, when the host runs it. */
   tori?: ToriHost;
   open(repo: string, prNumber: number): Promise<ChatView>;
+  /** The activity feed of a PR, read again while its chat is open so a row follows its states. @req FR:reactor/chat/read.activity.live */
+  activity?(repo: string, prNumber: number): Promise<ActivityEvent[]>;
   /** The state of the agent of a PR, with no chat opened. @req FR:reactor/chat/presence.states.http */
   presence?(repo: string, prNumber: number): Promise<ChatPresence>;
   /** The newest reply of the agent of a PR that the owner has not seen. @req FR:reactor/chat/notify.reply */

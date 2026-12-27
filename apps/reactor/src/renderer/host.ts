@@ -166,6 +166,8 @@ export function httpHost(): ReactorHost {
         async read(id) { await fetch('/api/agents/read', { method: 'POST', body: JSON.stringify({ id }) }); },
       },
       async open(repo, prNumber) { return (await chatCall('/api/chat', { repo, prNumber })) as ChatView; },
+      /** @req FR:reactor/chat/read.activity.live */
+      async activity(repo, prNumber) { const r = await fetch(`/api/chat/${encodeURIComponent(`${repo}#${prNumber}`)}/activity`); if (!r.ok) return []; return ((await r.json()) as { events: never[] }).events; },
       async reply(repo, prNumber) { const res = await fetch(`/api/chat/presence?repo=${encodeURIComponent(repo)}&pr=${prNumber}`); if (!res.ok) return undefined; return ((await res.json()) as { reply?: { id: string; text: string } }).reply; },
       async presence(repo, prNumber) { const res = await fetch(`/api/chat/presence?repo=${encodeURIComponent(repo)}&pr=${prNumber}`); if (!res.ok) return 'offline'; return ((await res.json()) as { presence: ChatPresence }).presence; },
       async openReactor(context) { return (await chatCall('/api/chat', { reactor: true, ...(context ? { context } : {}) })) as ChatView; },

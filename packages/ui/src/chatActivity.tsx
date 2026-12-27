@@ -35,31 +35,49 @@ function StateIcon({ state }: { state: ActivityEvent['state'] }) {
   );
 }
 
-/** One compact row: icon, text, chip. Details opens what the host recorded: the states with their times, the reason, Retry, and Open log. A held row says why and starts anyway. */
+/** How long a run took, as 1m 0s. */
+const span = (ms: number): string => { const s = Math.round(ms / 1000); return s >= 60 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${s}s`; };
+
+/** The fields of a row detail, only what the host recorded. */
+function fields(ev: ActivityEvent, time: (iso: string) => string): [string, string][] {
+  const d = ev.detail ?? {};
+  const out: [string, string | undefined][] = [
+    [S.actDtTrigger, d.trigger], [S.actDtAsked, d.asked], [S.actDtReason, d.reason ?? ev.reason], [S.actDtBy, d.by ?? ev.by],
+    [S.actDtQueued, d.queuedAt ? time(d.queuedAt) : undefined], [S.actDtStarted, d.startedAt ? time(d.startedAt) : undefined], [S.actDtEnded, d.endedAt ? time(d.endedAt) : undefined],
+    [S.actDtDuration, d.durationMs !== undefined ? span(d.durationMs) : undefined], [S.actDtResult, d.outcome], [S.actDtRun, d.runId], [S.actDtSession, d.sessionId], [S.actDtRanWith, d.ranWith],
+  ];
+  return out.filter((x): x is [string, string] => !!x[1]);
+}
+
+/**
+ * One compact row: icon, the one-line summary of the host, and a chip. Every row opens its detail: what the host recorded, with the times of its states, Retry, and Open log.
+ * A held row says why and starts anyway. The page never guesses a cause: it says so only when the host flags that it recorded none.
+ */
 export function ActivityBody({ ev, retry, startAnyway, log, expand }: { ev: ActivityEvent; retry?: ((e: ActivityEvent) => void) | undefined; startAnyway?: (() => void) | undefined; log?: (() => void) | undefined; expand?: boolean | undefined }) {
   const [open, setOpen] = useState(!!expand);
   useEffect(() => { if (expand) setOpen(true); }, [expand]);
   const ended = ev.state === 'failed' || ev.state === 'cancelled';
   const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' });
-  // Only what the host recorded: its trail, else its last state and time.
-  const steps = ev.trail?.length ? ev.trail : [{ at: ev.updated, state: ev.state, ...(ev.reason ? { reason: ev.reason } : {}) }];
   const label = (s: string) => CHIP[s as ActivityEvent['state']] || s;
+  const dl = fields(ev, time);
+  const trail = ev.trail?.length ? ev.trail : [{ at: ev.updated, state: ev.state }];
+  const has = dl.length > 0 || trail.length > 0 || ended;
   return (
     <div className="rx-actrow" data-state={ev.state} data-kind={ev.kind}>
       <StateIcon state={ev.state} />
-      <span className="rx-acttext">{ev.text}</span>
+      <span className="rx-acttext">{ev.summary || ev.text}</span>
       {CHIP[ev.state] && <span className="rx-actchip" data-state={ev.state}>{CHIP[ev.state]}</span>}
-      {ended && <>
-        <Button size="small" appearance="transparent" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{S.notifyDetails}</Button>
-        {retry && <Button size="small" appearance="transparent" onClick={() => retry(ev)}>{S.actRetry}</Button>}
-      </>}
+      {has && <Button size="small" appearance="transparent" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{S.notifyDetails}</Button>}
+      {ended && retry && <Button size="small" appearance="transparent" onClick={() => retry(ev)}>{S.actRetry}</Button>}
       {ev.state === 'held' && startAnyway && <Button size="small" appearance="transparent" onClick={startAnyway}>{S.actStartAnyway}</Button>}
-      {ev.state === 'held' && ev.reason && <span className="rx-actreason">{ev.reason}</span>}
-      {ended && open && (
+      {ev.state === 'held' && ev.reason && !ev.summary?.includes(ev.reason) && <span className="rx-actreason">{ev.reason}</span>}
+      {has && open && (
         <div className="rx-actdet">
-          <ul>{steps.map((s, i) => <li key={i}>{t('actAt', { state: label(s.state), time: time(s.at) })}{s.reason ? ` · ${s.reason}` : ''}</li>)}</ul>
-          {!steps.some((s) => s.reason) && <span className="rx-actreason">{S.actNoCause}</span>}
-          {log && <Button size="small" appearance="transparent" onClick={log}>{S.actOpenLog}</Button>}
+          {dl.length > 0 && <dl>{dl.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>}
+          {trail.length > 0 && <ul>{trail.map((s, i) => <li key={i}>{t('actAt', { state: label(s.state), time: time(s.at) })}{s.reason ? ` · ${s.reason}` : ''}</li>)}</ul>}
+          {ended && ev.noReason && !dl.some(([k]) => k === S.actDtReason) && <span className="rx-actreason">{S.actNoCause}</span>}
+          {log && ended && <Button size="small" appearance="transparent" onClick={log}>{S.actOpenLog}</Button>}
+          {ev.detail?.url && <Button size="small" appearance="transparent" onClick={() => window.open(ev.detail!.url, '_blank', 'noopener')}>{S.actDtLink}</Button>}
         </div>
       )}
     </div>
