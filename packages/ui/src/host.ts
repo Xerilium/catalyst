@@ -116,6 +116,8 @@ export interface QueueHost {
   onFullscreen?(fn: (on: boolean) => void): () => void;
   /** The shell tells the page the instant the owner chooses Quit (menu, Cmd+Q, window close), before the host answers. @req FR:reactor/sweep-driver/quit.local */
   onQuitting?(fn: () => void): () => void;
+  /** The shell sends one plain line each time the quit changes step. @req FR:reactor/sweep-driver/quit.local.status */
+  onQuitStatus?(fn: (text: string) => void): () => void;
   /** Opens the shell's menu under the header button, on a platform whose menu bar hides. @req FR:reactor/app/native.menu.windows.button */
   menu?(): void;
   /** Creates an issue in Xerilium/catalyst with the owner's own words, and answers it. @req FR:reactor/app/host.feedback */

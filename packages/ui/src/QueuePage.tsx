@@ -153,10 +153,12 @@ function QuitPin({ driver, host }: { driver: Driver | undefined; host: QueueHost
   const [local, setLocal] = useState(0);
   const [ack, setAck] = useState(false);
   const hostSays = !!quit || left > 0;
-  useEffect(() => host.onQuitting?.(() => { setLocal(Date.now()); setAck(false); }), [host]);
+  const [line, setLine] = useState('');
+  useEffect(() => host.onQuitting?.(() => { setLocal(Date.now()); setAck(false); setLine(''); }), [host]);
+  useEffect(() => host.onQuitStatus?.((x) => { setLine(x); }), [host]);
   useEffect(() => { if (hostSays) setLocal(0); }, [hostSays]);
-  // A quit the host cancels leaves no state, so the page gives up the wait after 5 seconds.
-  useEffect(() => { if (!local) return undefined; const id = setTimeout(() => setLocal(0), 5000); return () => clearTimeout(id); }, [local]);
+  // A quit the host cancels leaves no state, so the page gives up the wait after 5 seconds, unless the shell has sent a status line (it then quits within 3 seconds).
+  useEffect(() => { if (!local || line) return undefined; const id = setTimeout(() => setLocal(0), 5000); return () => clearTimeout(id); }, [local, line]);
   const send = (a: 'now' | 'cancel' | 'snooze') => { void host.quitDriver?.(a).then(() => driver?.refresh()); };
   const stop = () => { void host.drainDriver?.(false).then(() => driver?.refresh()); };
   const next = (() => {
@@ -169,7 +171,7 @@ function QuitPin({ driver, host }: { driver: Driver | undefined; host: QueueHost
   const set = api?.setPin;
   useEffect(() => { set?.(next); return () => set?.(null); // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, set, !!host.quitDriver, !!host.drainDriver]);
-  return local && !hostSays ? <div className="rx-quitdim" role="status" aria-live="polite" data-testid="quit-dim" data-ack={ack ? '1' : undefined} onPointerDown={() => setAck(true)} onClick={() => setAck(true)}><span>{S.quitting}</span></div> : null;
+  return local && !hostSays ? <div className="rx-quitdim" role="status" aria-live="polite" data-testid="quit-dim" data-ack={ack ? '1' : undefined} onPointerDown={() => setAck(true)} onClick={() => setAck(true)}><span>{S.quitting}</span>{line && <span className="rx-quitline" data-testid="quit-line">{line}</span>}</div> : null;
 }
 
 /** The commands of Focus, in the command bar: the time filter, and Start over. @req FR:reactor/focus/view.commands */

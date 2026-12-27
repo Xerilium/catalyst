@@ -193,14 +193,14 @@ Project Maintainer needs each Review, Sweep, Assist, and Autopilot request and e
 - **FR:run.cancel** (P1): Host MUST stop a run only when the owner stops it in Monitoring, with a polite stop first and a forced stop after 5 seconds, on every OS; a cleared request, a pause, or a limit MUST NOT stop a run
   - **FR:run.cancel.comment** (P1): Host MUST NOT start a saved comment again after the owner stops its run, until the owner edits the comment, across restarts too
 - **FR:run.stop** (P1): Host MUST start no new run after the driver stops
-  - **FR:run.stop.quit** (P1): App MUST stop the driver before it quits, and the driver MUST let each local run go with no stop (`FR:run.survive`); it waits up to 8 seconds only for a run that cannot outlive the app
+  - **FR:run.stop.quit** (P1): App MUST stop the driver before it quits, and the driver MUST let each local run go with no stop (`FR:run.survive`); it waits up to 2.5 seconds only for a run that cannot outlive the app
     - **FR:run.stop.quit.ask** (P1): App MUST ask with a native check before it quits while runs on this machine are active: `{n} runs are active. They keep working after you quit, and Reactor picks them up when it opens again.` with `Cancel` `Quit when done` and `Quit`; Cancel keeps the app and its runs
     - **FR:run.stop.quit.done** (P1): Quit when done MUST start no new run, let the local runs and the sweep in flight finish, then quit, and MUST NOT stop or kill any run; the view answers `draining` with the runs left, and `POST /api/driver/drain` with `{on:false}` ends the wait
     - **FR:run.stop.quit.cap** (P1): A quit when done MUST wait at most five minutes for runs, then quit as the other quits do, since the runs go on and the next start takes them back
     - **FR:run.stop.quit.window** (P1): Closing the one Reactor window (the red button, Cmd+W) MUST quit the app at once when no run on this machine is active, and otherwise through the check at quit, with the window open and interactive until the owner chooses
     - **FR:run.stop.quit.settle** (P1): When a quit when done has no run left, App MUST count down from 10 to 1 in a critical toast with `Cancel` and `Wait 1 min`, quit at 0, and hold the quit while the owner types in the last 10 seconds; the view answers `quit` as `{stage: 'wait'}` or `{stage: 'countdown', left}`
     - **FR:run.stop.quit.report** (P1): While the app waits to quit, the view MUST name the sessions it waits for, and Quit now MUST stay available
-    - **FR:run.stop.quit.fast** (P1): A quit with no active run MUST stop the work of the app itself, reads and timers, within 1.5 seconds and never wait for it longer
+    - **FR:run.stop.quit.fast** (P1): A quit with no active run MUST stop the work of the app itself, reads and timers, within 1 second and never wait for it longer
     - **FR:run.stop.quit.typing** (P1): App MUST NOT quit while a text field has focus with input that is not sent, such as the comment box or the search
     - **FR:run.stop.quit.actions** (P1): `POST /api/driver/quit` with `{action: 'now' | 'cancel' | 'snooze'}` MUST quit now, keep the app open and clear the drain, or wait one more minute; a second quit attempt MUST ask again, and Quit there MUST quit at once
   - **FR:run.stop.orphan** (P2): Host MUST stop a live run that an earlier host left with no output file (`FR:run.survive`), found by the pid in the registry and a `claude` command, before it returns its request to queued
@@ -586,6 +586,7 @@ Project Maintainer needs a capacity ring in the left nav so that the load and th
       - **FR:status.stack** (P1): When more than one cause applies, the status MUST show the most severe one: error over warning over none.
 - **FR:quit.toast** (P2): While the app waits to quit, the page MUST show one persistent critical toast that updates in place: `Quitting after {n} sessions finish` with Quit now and Cancel, `Waiting while you type. I'll quit when you stop.` with Quit and Keep open, or `Quitting in {n} seconds` with Cancel and Wait 1 min, where the countdown wins over the hold-off, and the hold-off over the wait
 - **FR:quit.local** (P1): The instant the owner chooses Quit (menu, Cmd+Q, or window close), the page MUST show `Quitting…` and dim itself within 100 ms, before the host answers, say it again on a click, and hand over to the host toast once the host reports how it quits.
+  - **FR:quit.local.status** (P2): The page MUST show the latest plain status line of the shell under `Quitting…`, and once a line has arrived it MUST NOT give up the wait after 5 seconds.
       - **FR:status.defaults** (P1): With no cause and Auto-sweep running, the status surfaces MUST show the defaults of the rules below.
         - **FR:status.defaults.icon** (P1): The left nav Sweep status MUST show no icon, and the ring color MUST always match the icon color.
         - **FR:status.defaults.count** (P2): The left nav Sweep count MUST be the standard display.

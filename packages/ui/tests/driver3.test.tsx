@@ -588,6 +588,25 @@ describe('the quit toast', () => {
     expect(dim).toHaveAttribute('data-ack', '1');
     expect(dim).toHaveTextContent('Quitting…');
   });
+  /** @req FR:reactor/sweep-driver/quit.local.status */
+  it('shows the latest status line of the shell under Quitting…, and keeps waiting past 5 seconds once a line has come', async () => {
+    {
+      const d = drive(view());
+      let fire: () => void = () => undefined;
+      let say: (t: string) => void = () => undefined;
+      (d.host as unknown as Record<string, unknown>).onQuitting = (fn: () => void) => { fire = fn; return () => undefined; };
+      (d.host as unknown as Record<string, unknown>).onQuitStatus = (fn: (t: string) => void) => { say = fn; return () => undefined; };
+      await page(d);
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      act(() => fire());
+      act(() => say('Saving your work. 7 sessions keep working.'));
+      expect(screen.getByTestId('quit-dim')).toHaveTextContent('Saving your work. 7 sessions keep working.');
+      act(() => { vi.advanceTimersByTime(8000); });
+      expect(screen.getByTestId('quit-dim')).toBeInTheDocument();
+      act(() => say('Closing Reactor.'));
+      expect(screen.getByTestId('quit-dim')).toHaveTextContent('Closing Reactor.');
+    }
+  });
   /** @req FR:reactor/sweep-driver/quit.local */
   it('hands over to the toast of the host, and drops the dim, once the host says how it quits', async () => {
     const d = drive(view());
