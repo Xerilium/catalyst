@@ -579,7 +579,7 @@ describe('cloud check of a repo', () => {
     expect(r.store.repo('o/r')).toMatchObject({ state: 'pass', url: 'https://claude.ai/code/session_01ABC' });
     const start = r.calls.find((c) => c.cmd === 'claude')!;
     expect(start.args[1]).toContain('Do not edit files, commit, or push.');
-    expect(start.args[1]).toContain('PR #4 of o/r');
+    expect(start.args[1]).toContain('PR 4 of o/r');
     expect(start.args[1]).toContain(CHECK_MARKER);
     expect(r.calls.filter((c) => c.cmd === 'git')[1]!.args).toContain('feat/y');
     expect(r.calls.filter((c) => c.cmd === 'claude')).toHaveLength(1);

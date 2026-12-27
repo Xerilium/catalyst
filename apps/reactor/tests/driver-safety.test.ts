@@ -231,7 +231,7 @@ describe('the terse output block', () => {
     const { TERSE_PROMPT, terseOn } = await import('@xerilium/catalyst-queue/terse');
     expect(TERSE_PROMPT.split(/\s+/).length).toBeLessThan(135);
     expect(TERSE_PROMPT).toContain("Decide obvious things yourself; ask only when the answer changes what you do and you cannot infer it.");
-    expect(TERSE_PROMPT).toContain('Never write #123');
+    expect(TERSE_PROMPT).toContain('Never write a PR number with a hash sign');
     expect(terseOn({})).toBe(true);
     expect(terseOn({ 'queue.agent.terse': 'false' })).toBe(false);
   });
