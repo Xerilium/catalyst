@@ -11,7 +11,8 @@ import { ConfirmPopover } from './confirmPopover';
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { presenceShown } from './presence';
 import { createPortal } from 'react-dom';
-import { Tooltip, PanelLeft24Regular, Add16Regular, ArrowDown12Regular, ArrowUp16Regular, Bot16Regular, Button, Chat16Regular, ChevronRight16Regular, Delete16Regular, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Dismiss16Regular, Dismiss24Regular, ErrorCircle16Regular, LockClosed16Regular, Menu, MenuDivider, MenuItem, MenuItemRadio, MenuList, MenuPopover, MenuTrigger, MoreHorizontal24Regular, Open24Regular, Stop16Filled } from './genesis';
+import { Flyout } from './flyout';
+import { Tooltip, Link, Checkmark16Regular, Copy16Regular, PanelLeft24Regular, Add16Regular, ArrowDown12Regular, ArrowUp16Regular, Bot16Regular, Button, Chat16Regular, ChevronRight16Regular, Delete16Regular, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Dismiss16Regular, Dismiss24Regular, ErrorCircle16Regular, LockClosed16Regular, Menu, MenuDivider, MenuItem, MenuItemRadio, MenuList, MenuPopover, MenuTrigger, MoreHorizontal24Regular, Open24Regular, Stop16Filled } from './genesis';
 import { roleLabel } from './agentsUi';
 import { ToriContextBar } from './toriContext';
 import { commandsOf, localCommand, modelOf, slashMatches } from './slash';
@@ -147,13 +148,32 @@ const HISTORY_STEP = 40;
 /** How far from its bottom the feed may be before Jump to latest shows. */
 const JUMP_AFTER = 96;
 
+/** The most lines of the output that show in the row; the rest opens in the flyout. */
+const OUT_LINES = 200;
+
+/** The details of a step: a box that caps at 320 px with its own scroll, a Copy button, and the full output in the flyout of the error details when it is long. @req FR:reactor/chat/read.stick */
+function StepOutput({ text, title }: { text: string; title: string }) {
+  const [full, setFull] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const lines = text.split('\n');
+  const big = lines.length > OUT_LINES;
+  const copy = () => { void navigator.clipboard?.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }, () => undefined); };
+  return (
+    <div className="rx-stepbox">
+      <Button size="small" appearance="subtle" className="rx-tbb rx-stepcopy" icon={copied ? <Checkmark16Regular /> : <Copy16Regular />} aria-label={S.stepCopy} title={S.stepCopy} onClick={copy} />
+      <pre className="rx-stepout" tabIndex={0}>{big ? lines.slice(0, OUT_LINES).join('\n') : text}</pre>
+      {big && <Link as="button" className="rx-stepfull" onClick={() => setFull(true)}>{S.stepFull}</Link>}
+      {big && <Flyout open={full} onClose={() => setFull(false)} title={title} label={title} width="lg"><pre className="rx-stepout rx-stepall">{text}</pre></Flyout>}
+    </div>
+  );
+}
+
 function Step({ m, open, expanded, onToggle }: { m: Msg; open: boolean; expanded: boolean; onToggle: () => void }) {
   const k = kindOf(m);
   const running = m.result === undefined && !m.failed;
   return (
     <ToolRow icon={ICONS[k]} verb={verbOf(m)} target={m.tool?.target} failed={m.failed} running={running} expandable={!!m.result} expanded={expanded} onToggle={onToggle}>
-      <pre className="rx-stepout" tabIndex={-1}>{k === 'bash' && m.tool?.target ? `$ ${m.tool.target}\n` : ''}{m.result}</pre>
-      {open && null}
+      <StepOutput text={`${k === 'bash' && m.tool?.target ? `$ ${m.tool.target}\n` : ''}${m.result ?? ''}`} title={verbOf(m)} />
     </ToolRow>
   );
 }
@@ -266,11 +286,18 @@ export function ChatPanel({ activity, host, target, title: first, open, onClose,
 
   // The feed keeps its bottom in view while text arrives, within 48px of it. @req FR:reactor/chat/read.layout
   const stick = useRef(true);
+  const lastDown = useRef<Element | null>(null);
+  // Any expand or collapse, a text selection, or the focus in a row freezes the follow until the owner scrolls back to the bottom or jumps. @req FR:reactor/chat/read.stick
+  const frozen = useRef(false);
+  const [froze, setFroze] = useState(false);
+  const userMove = useRef(false);
+  const keep = useRef<{ el: HTMLElement; top: number } | null>(null);
+  const setFreeze = (on: boolean) => { frozen.current = on; setFroze(on); if (on) stick.current = false; };
   // A message of the owner always lands at the bottom, and so does any message while the feed is at its bottom. @req FR:reactor/chat/read.jump
   const lastOwner = msgs.at(-1)?.role === 'owner' ? msgs.length : 0;
   /** A chat that opens takes the focus in its box, so the keyboard can type at once. @req FR:reactor/chat/composer.open */
   useEffect(() => { const a = document.activeElement; if (!a || a === document.body || a.tagName === 'BUTTON') box.current?.focus({ preventScroll: true }); }, [view?.chatId]);
-  useEffect(() => { if (lastOwner) stick.current = true; }, [lastOwner]);
+  useEffect(() => { if (lastOwner) { setFreeze(false); stick.current = true; } }, [lastOwner]);
   useEffect(() => {
     const el = feed.current;
     if (el && stick.current) el.scrollTop = el.scrollHeight;
@@ -312,6 +339,7 @@ export function ChatPanel({ activity, host, target, title: first, open, onClose,
     // A streamed row changes its id when it ends, so the count of rows seen marks the line, not an id.
     setFirstNew((cur) => cur ?? rows[seenCount.current]?.id ?? null);
   }, [rows]);
+  const newN = !stick.current ? Math.max(0, rows.length - seenCount.current) : 0;
   const lastTop = useRef(Infinity);
   // An older page is added above the viewport, so the scroll position moves by the height it adds and the message the owner reads stays put. @req FR:reactor/chat/read.history.anchor
   const anchor = useRef<{ h: number; top: number } | undefined>(undefined);
@@ -327,14 +355,15 @@ export function ChatPanel({ activity, host, target, title: first, open, onClose,
     const el = feed.current;
     if (!el) return;
     const end = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
-    stick.current = end;
-    if (end) { seenCount.current = rows.length; setFirstNew(null); }
+    if (end && userMove.current && frozen.current) setFreeze(false);
+    stick.current = end && !frozen.current;
+    if (end && !frozen.current) { seenCount.current = rows.length; setFirstNew(null); }
     setAtEnd(el.scrollHeight - el.scrollTop - el.clientHeight <= JUMP_AFTER);
     setScrolled(el.scrollTop > 4);
     if (el.scrollTop < 120 && el.scrollTop < lastTop.current && hiddenRows > 0) { anchor.current = { h: el.scrollHeight, top: el.scrollTop }; setPages((p) => p + 1); }
     lastTop.current = el.scrollTop;
   };
-  const jump = () => { const el = feed.current; if (el) { if (typeof el.scrollTo === 'function') el.scrollTo({ top: el.scrollHeight, behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); else el.scrollTop = el.scrollHeight; } stick.current = true; setAtEnd(true); };
+  const jump = () => { const el = feed.current; if (el) { if (typeof el.scrollTo === 'function') el.scrollTo({ top: el.scrollHeight, behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); else el.scrollTop = el.scrollHeight; } stick.current = true; setFreeze(false); setAtEnd(true); };
 
   // One polite status region says that the agent thinks, and what the finished message says; the feed is not a live region. @req FR:reactor/chat/think.status
   const wasTurn = useRef(false);
@@ -352,7 +381,23 @@ export function ChatPanel({ activity, host, target, title: first, open, onClose,
   });
   const articles = () => [...(feed.current?.querySelectorAll<HTMLElement>(':scope > article') ?? [])];
   const focusArticle = (el?: HTMLElement) => { el?.focus(); el?.scrollIntoView?.({ block: 'nearest' }); };
-  const flip = (id: string) => setFolded((f) => ({ ...f, [id]: !f[id] }));
+  // An expand keeps the top of its row where it was: the feed moves by what the row moved. @req FR:reactor/chat/read.stick
+  const flip = (id: string) => {
+    const f = feed.current;
+    const at = document.activeElement;
+    const art = (at && f?.contains(at) ? at : lastDown.current)?.closest?.('article') as HTMLElement | null | undefined;
+    if (f && art) keep.current = { el: art, top: art.getBoundingClientRect().top - f.getBoundingClientRect().top };
+    seenCount.current = rows.length;
+    setFreeze(true);
+    setFolded((x) => ({ ...x, [id]: !x[id] }));
+  };
+  useLayoutEffect(() => {
+    const k = keep.current; const f = feed.current;
+    if (!k || !f) return;
+    keep.current = null;
+    const now = k.el.getBoundingClientRect().top - f.getBoundingClientRect().top;
+    if (now !== k.top) f.scrollTop += now - k.top;
+  }, [folded]);
   /** @req FR:reactor/chat/tab.keys.move @req FR:reactor/chat/tab.keys.enter */
   /** A queued message can be taken back, @req FR:reactor/chat/queue.cancel */
   const canCancel = !!host.cancel;
@@ -618,7 +663,7 @@ export function ChatPanel({ activity, host, target, title: first, open, onClose,
         )}
         {view && !signedOut && (
           // @req FR:reactor/chat/tab.keys.feed
-          <div className="rx-chatlog" role="feed" aria-label={S.chatLog} aria-busy={turn || undefined} ref={feed} onScroll={onScroll} onKeyDown={onFeedKey}>
+          <div className="rx-chatlog" role="feed" aria-label={S.chatLog} aria-busy={turn || undefined} ref={feed} onScroll={onScroll} onKeyDown={(e) => { userMove.current = true; setTimeout(() => { userMove.current = false; }, 300); onFeedKey(e); }} onWheel={() => { userMove.current = true; setTimeout(() => { userMove.current = false; }, 300); }} onTouchMove={() => { userMove.current = true; setTimeout(() => { userMove.current = false; }, 300); }} onPointerDownCapture={(e) => { lastDown.current = e.target as Element; }} onMouseUp={() => { const sel = window.getSelection?.(); if (sel && !sel.isCollapsed && feed.current?.contains(sel.anchorNode)) setFreeze(true); }} onFocusCapture={(e) => { if ((e.target as HTMLElement).closest('article') && e.target !== feed.current) { seenCount.current = rows.length; setFreeze(true); } }}>
             {allRows.length > HISTORY_PAGE && hiddenRows === 0 && <div className="rx-dateline" role="separator" data-testid="history-end"><span>{S.chatHistoryAll}</span></div>}
             {view.notice && <SysRow text={view.notice} icon="info" />}
             {/* @req FR:reactor/chat/states.empty */}
@@ -674,7 +719,7 @@ export function ChatPanel({ activity, host, target, title: first, open, onClose,
             {shown && <SysRow text={shown.text} icon="error" alert action={shown.next ? { label: shown.next, run: () => next(shown.next!) } : undefined} />}
           </div>
         )}
-        <JumpToLatest show={!!view && !atEnd} onClick={jump} />
+        <JumpToLatest show={!!view && (!atEnd || (froze && newN > 0))} count={newN} onClick={jump} />
       </div>
       <div className="rx-composer" data-busy={busy || undefined} onClick={(e) => { if (!(e.target as HTMLElement).closest(INTERACTIVE)) box.current?.focus(); }}>
         {/* @req FR:reactor/chat/composer.strip */}

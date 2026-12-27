@@ -141,7 +141,7 @@ export function ToolRow({ icon, verb, target, failed, running, expandable, expan
 /** A key that names a repo, with the alias of Reactor for the repo, such as `acme/app#7` as `app#7`. @req FR:reactor/chat/head.alias */
 export const refName = (key: string): string => key.replace(/^([^#]*)/, (r) => repoName(r));
 
-export function JumpToLatest({ show, onClick }: { show: boolean; onClick: () => void }) {
+export function JumpToLatest({ show, onClick, count = 0 }: { show: boolean; onClick: () => void; /** The messages that came while the owner read. */ count?: number }) {
   if (!show) return null;
-  return <Button size="small" appearance="outline" className="rx-chatjump" icon={<ArrowDown12Regular />} onClick={onClick} data-testid="jump-latest">{S.chatJump}</Button>;
+  return <Button size="small" appearance="outline" className="rx-chatjump" icon={<ArrowDown12Regular />} onClick={onClick} data-testid="jump-latest">{count > 0 ? t('chatJumpN', { n: count }) : S.chatJump}</Button>;
 }

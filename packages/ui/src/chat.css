@@ -51,7 +51,7 @@
 
 /* The feed: no box, the page behind it. */
 .rx-chatlogw { position: relative; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
-.rx-chatlog { flex: 1 1 auto; overflow-y: auto; overflow-anchor: auto; display: flex; flex-direction: column; gap: 4px; padding: 16px 16px 16px; padding-block-end: 32px; box-sizing: border-box; scroll-padding: 16px; }
+.rx-chatlog { flex: 1 1 auto; overflow-y: auto; overflow-anchor: none; display: flex; flex-direction: column; gap: 4px; padding: 16px 16px 16px; padding-block-end: 32px; box-sizing: border-box; scroll-padding: 16px; }
 /* The feed uses the whole pane: no centered column. @req FR:reactor/chat/read.look.align */
 @container (min-width: 640px) { .rx-chatlog { padding: 16px; } .rx-composer { margin-inline: 12px; } }
 .rx-chatmsg { position: relative; box-sizing: border-box; outline: none; border-radius: 8px; min-width: 0; }
@@ -107,7 +107,11 @@
 @media (prefers-reduced-motion: no-preference) { .rx-steprun { animation: rx-arc 0.9s linear infinite; } }
 .rx-stepchev { width: 12px; height: 12px; flex: none; color: var(--rx-tert); transition: transform 0.18s; }
 .rx-step[aria-expanded='true'] .rx-stepchev { transform: rotate(90deg); }
-.rx-stepout { margin: 4px 0; padding: 8px 12px; max-height: 240px; overflow: auto; border-radius: 8px; background: var(--gen-color-surface-2); font-family: var(--gen-type-code-family); font-size: 12.5px; line-height: 18px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.rx-stepout { margin: 4px 0; padding: 8px 12px; max-height: 320px; overflow: auto; border-radius: 8px; background: var(--gen-color-surface-2); font-family: var(--gen-type-code-family); font-size: 12.5px; line-height: 18px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.rx-stepbox { position: relative; }
+.rx-stepcopy { position: absolute; inset-block-start: 8px; inset-inline-end: 4px; z-index: 1; }
+.rx-stepfull { display: inline-block; margin-block: 2px 4px; font-size: 12px; }
+.rx-stepall { max-height: none; }
 .rx-steplist { padding-inline-start: 8px; }
 .rx-stepcard { margin-block: 4px; padding: 4px; border: 1px solid var(--rx-hair); border-radius: 10px; background: var(--gen-color-surface-2); }
 .rx-stepcard .rx-steptarget { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
