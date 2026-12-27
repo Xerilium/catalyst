@@ -30,6 +30,7 @@ import { prName, repoName } from './board';
 import { S, actionName, ageText, flatTitle, t } from './strings';
 import './settings.css';
 import './monitor.css';
+import { errorText } from './errorText';
 
 const W = 100;
 const H = 24;
@@ -643,7 +644,7 @@ function RunFlyout({ run, rows, onOpen, onOpenPr, onRecheck, onClose }: { run: R
   const noResult = !!onRecheck && run.backend === 'cloud' && isFailed(run) && /^No result\b/.test(run.error ?? '');
   const recheck = async () => {
     setCheck({ busy: true });
-    try { const r = await onRecheck!(run.id); setCheck({ text: r.found ? S.runRecheckFound : r.message || S.runRecheckNone }); } catch (e) { setCheck({ text: e instanceof Error ? e.message : String(e) }); }
+    try { const r = await onRecheck!(run.id); setCheck({ text: r.found ? S.runRecheckFound : r.message || S.runRecheckNone }); } catch (e) { setCheck({ text: errorText(e) }); }
   };
   return (
     <ErrorFlyout open pin onClose={onClose} title={t('histRun', { kind: kindWord(run.kind), key: friendlyKey(run.key) })} className="rx-monfly" error={isFailed(run) ? run.error || S.runDetNoError : undefined} what={t('errRunWhat', { kind: kindWord(run.kind) })}>

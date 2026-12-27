@@ -24,11 +24,12 @@ import type { QueueHost } from './host';
 import type { Values } from './policy';
 import { S, ageText, t } from './strings';
 import { MODELS, EFFORTS, plain } from './models';
+import { errorText } from './errorText';
 
 type Save = (patch: Values, text: string) => Promise<void>;
 /** The minutes between looks when the owner set none: the default of the host. @req FR:reactor/sweep-driver/auto.tick */
 const AUTO_MIN = AUTO_MIN_DEFAULT;
-const fail = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const fail = (e: unknown) => errorText(e);
 
 /** The text of a helper: an info icon with a tooltip, beside the label of a single-line control. */
 export const Labeled = ({ info, children }: { info?: string; children: ReactNode }) => (info ? <InfoLabel info={info}>{children}</InfoLabel> : <>{children}</>);

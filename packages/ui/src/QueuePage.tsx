@@ -62,6 +62,7 @@ import { FollowupRowItem, followupRows, isFollowupRow } from './FollowupsGroup';
 import { choseFirst, replyText } from './actionSets';
 import { CloudSetupDialog } from './CloudSetup';
 import { SetupDialog } from './SetupDialog';
+import { errorText } from './errorText';
 
 type Phase = { phase: 'loading' } | { phase: 'error'; message: string } | { phase: 'ready'; list: QueueList };
 
@@ -443,7 +444,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const load = useCallback(async (quiet = false): Promise<QueueList | undefined> => {
     let next: QueueList;
     try { next = await host.queue(); setState((p) => (p.phase === 'ready' && sameList(p.list, next) ? p : { phase: 'ready', list: next })); }
-    catch (e) { setState({ phase: 'error', message: e instanceof Error ? e.message : String(e) }); return undefined; }
+    catch (e) { setState({ phase: 'error', message: errorText(e) }); return undefined; }
     // A read that changed nothing leaves the actions and banners as they are. @req FR:reactor/board-page/state.live.quiet
     const unchanged = quiet && !!lastList.current && sameList(lastList.current, next) && !pendingRef.current;
     lastList.current = next;
@@ -533,7 +534,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       if (set.action === 'assist') { if (first && row) await act(row, 'assist'); else if (!first) await host.post?.(`/api/decisions/${encodeURIComponent(set.id)}/dismiss`, {}).catch(() => undefined); return undefined; }
       if (set.action === 'settings') { if (first) openSettings?.(); return undefined; }
       if (set.action === 'comment') { const text = replyText(set, answers); if (text && key) setComment(key, text, row); return undefined; }
-    } catch (e) { return e instanceof Error ? e.message : String(e); }
+    } catch (e) { return errorText(e); }
     return undefined;
   };
   const railOn = (rail.shown || rail.over) && (!list || list.rows.length > 0);
@@ -820,7 +821,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
         }
       }
       // @req FR:reactor/board-page/act.mark.undo
-      const undo = flag ? () => { void (async () => { setBusy((b) => ({ ...b, [key]: kind })); try { await host.setAction!(key, drop[0] ? { kind: drop[0], op: 'add', replaces: kind as FlagKind } : { kind, op: op === 'add' ? 'remove' : 'add' }); } catch (e) { say({ text: e instanceof Error ? e.message : String(e), key, error: true }); } await settle(key); })(); }
+      const undo = flag ? () => { void (async () => { setBusy((b) => ({ ...b, [key]: kind })); try { await host.setAction!(key, drop[0] ? { kind: drop[0], op: 'add', replaces: kind as FlagKind } : { kind, op: op === 'add' ? 'remove' : 'add' }); } catch (e) { say({ text: errorText(e), key, error: true }); } await settle(key); })(); }
         : kind === 'snooze' || kind === 'review' || kind === 'sweep' || kind === 'assist' || kind === 'autopilot' ? () => { void (async () => { try { await host.setAction!(key, null); } catch { /* the page reads the list again */ } await load(); })(); } : undefined;
       if (progressive) { const w = watching.current.get(key); if (w) { w.settled = Date.now(); w.timer = setTimeout(() => check(key), 10100); } tell(key, undefined, 'info', { ...(undo ? { undo } : {}), ...(r?.message ? { text: r.message } : {}) }); void driver?.refresh(); }
       else {
@@ -830,7 +831,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
         notify?.({ text: r?.pending ? prSentence(pr, label, r.message) : r?.message ? prSentence(pr, label, r.message) : t('actDone', { action: label, pr }), kind: r?.pending ? 'info' : 'done', ...(r?.pending ? { state: 'working' as const } : {}), key: prNoticeKey(key), ...(undo ? { undo } : {}) });
       }
     } catch (e) {
-      const message = e instanceof Error ? e.message : String(e);
+      const message = errorText(e);
       failed = message;
       if (progressive) { if (e instanceof Declined) notifyApi?.clearKey(prNoticeKey(key)); else tell(key, undefined, 'error', { text: message }); watching.current.delete(key); }
       if (!(e instanceof Declined)) { setErr(key, message); if (!progressive) notify?.({ text: prSentence(prName(row.repo, row.number), actionName(kind), message), kind: 'error', key: prFailKey(key, actionName(kind)) }); }
@@ -857,7 +858,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   };
   const clear = async (key: string) => {
     setSaved((s) => { const { [key]: _gone, ...rest } = s.actions; return { ...s, actions: rest }; });
-    try { await host.setAction?.(key, null); } catch (e) { say({ text: e instanceof Error ? e.message : String(e), key, error: true }); }
+    try { await host.setAction?.(key, null); } catch (e) { say({ text: errorText(e), key, error: true }); }
     await load();
   };
   /**
@@ -920,7 +921,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       setNote({ text: parts ? t('refreshChanges', { time: clock(r.readAt), changes: parts }) : t('refreshUpdated', { time: clock(r.readAt) }), error: false });
     } catch (e) {
       const reset = (e as { resetAt?: unknown }).resetAt;
-      setNote({ text: typeof reset === 'string' ? t('refreshLimited', { time: clock(reset) }) : t('refreshFailed', { message: e instanceof Error ? e.message : String(e) }), error: true });
+      setNote({ text: typeof reset === 'string' ? t('refreshLimited', { time: clock(reset) }) : t('refreshFailed', { message: errorText(e) }), error: true });
     } finally { setRefreshing(false); }
   };
 

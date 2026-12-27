@@ -9,6 +9,7 @@ import { Callout } from './callout';
 import type { QueueHost } from './host';
 import { linkOpen } from './links';
 import { S, t } from './strings';
+import { errorText } from './errorText';
 
 export interface Feedback { product: 'catalyst' | 'reactor'; type: 'bug' | 'feature'; title: string; steps: string; expected: string; actual: string; problem: string; proposal: string; info: boolean }
 
@@ -49,7 +50,7 @@ export function FeedbackDialog({ host, onClose, prefill }: { host: QueueHost; on
     setBusy(true);
     setError('');
     try { setMade(await host.createIssue!(issueOf(f, { version: host.version, os: host.platform ? OS[host.platform] : undefined }))); }
-    catch (e) { setError(t('fbFailed', { reason: e instanceof Error ? e.message : String(e) })); }
+    catch (e) { setError(t('fbFailed', { reason: errorText(e) })); }
     finally { setBusy(false); }
   };
   const seg = <K extends 'product' | 'type'>(k: K, label: string, opts: readonly (readonly [Feedback[K], string])[]) => (

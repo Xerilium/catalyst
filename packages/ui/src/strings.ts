@@ -1998,6 +1998,8 @@ export const EN = {
   sQuickSlots: 'Status checks at once',
   sQuickSlotsInfo: 'Auto lets Reactor choose from GitHub quota and your Mac\'s load. It starts at 3 and scales up under a backlog.',
   sQuickAuto: 'Auto',
+  errNetwork: 'Reactor did not answer. Check that it is running, then try again.',
+  errUnknown: 'That failed.',
   sAutoOf: 'Auto ({{n}})',
   sAutoFor: 'Auto: {{label}}',
   monQuick: 'Status checks at once: {{n}} of up to {{max}}{{auto}}',

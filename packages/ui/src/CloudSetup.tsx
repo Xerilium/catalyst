@@ -10,6 +10,7 @@ import { Disclosure } from './disclosure';
 import { repoFriendly } from './board';
 import type { CloudSetupCause, CloudSetupState, QueueHost } from './host';
 import { S, t } from './strings';
+import { errorText } from './errorText';
 
 /** The repos waiting for setup. Any row can open the dialog; one mount shows it. */
 const queue = (() => {
@@ -189,7 +190,7 @@ export function CloudSetupDialog({ host, onDone }: { host: QueueHost; /** Called
     setReached('copy');
     setDetails(false);
     const off = host.onCloudSetup?.(repo, (e) => { if (e.type === 'state' && e.state.repo.toLowerCase() === repo.toLowerCase()) setState(e.state); });
-    void host.setupCloud?.(repo).then(setState, (e: unknown) => setState({ repo, step: 'fail', reason: e instanceof Error ? e.message : String(e) }));
+    void host.setupCloud?.(repo).then(setState, (e: unknown) => setState({ repo, step: 'fail', reason: errorText(e) }));
     return () => off?.();
   }, [host, repo]);
   useEffect(() => { const st = state?.step; if (st === 'copy' || st === 'trust' || st === 'check') setReached(st); }, [state?.step]);

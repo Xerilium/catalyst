@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ArrowExit16Regular, ArrowSync16Regular, Button, Desktop16Regular, Info16Regular, Key16Regular, Menu, MenuDivider, MenuItem, MenuItemRadio, MenuList, MenuPopover, MenuTrigger, MoreHorizontal16Regular, Person16Regular, PersonSwap16Regular } from './genesis';
 import type { AccountView, QueueHost } from './host';
 import { S, t } from './strings';
+import { errorText } from './errorText';
 
 /** The avatar of the login; a monogram stands in while it loads, and when it cannot. */
 function Avatar({ user }: { user: string }) {
@@ -31,7 +32,7 @@ export function AccountCard({ host, user, onDone }: { host: QueueHost; user: str
   const [error, setError] = useState('');
   const load = useCallback((pick?: AccountView['picked']) => {
     if (!host.account) return;
-    host.account(pick).then((v) => { setAcct(v); setError(''); }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
+    host.account(pick).then((v) => { setAcct(v); setError(''); }).catch((e: unknown) => setError(errorText(e)));
   }, [host]);
   useEffect(() => { load(); }, [load]);
   const source = acct?.sources.find((s) => s.id === acct.source);

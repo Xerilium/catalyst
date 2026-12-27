@@ -18,10 +18,11 @@ import { linkOpen } from './links';
 import { S, t } from './strings';
 import { DEFAULT_COLLECTION_ICON, RepoIcon } from './icons';
 import { repoIconOf } from './repoIcon';
+import { errorText } from './errorText';
 
 type Save = (patch: Values, text: string) => Promise<void>;
 const STEP_LABEL: Record<CommandStep, 'sCmdSweep' | 'sCmdReview' | 'sCmdUpdate' | 'sCmdLoop'> = { sweep: 'sCmdSweep', review: 'sCmdReview', update: 'sCmdUpdate', loop: 'sCmdLoop' };
-const fail = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const fail = (e: unknown) => errorText(e);
 /** A name with spaces around each `/`. @req FR:reactor/board-page/settings.catalyst.align */
 export const spaced = (name: string): string => name.replaceAll(/\s*\/\s*/g, ' / ');
 const SUGGESTS = 200;

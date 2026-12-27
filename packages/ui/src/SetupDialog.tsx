@@ -13,6 +13,7 @@ import { StepProgress } from './stepProgress';
 import { StepIcon, TermView, type TermIo } from './CloudSetup';
 import type { QueueHost, SetupId, SetupItem, SetupOptionId, SetupView } from './host';
 import { S, t } from './strings';
+import { errorText } from './errorText';
 
 /** The dialog opens from the page on first open and from the Setup check card. */
 const open = (() => {
@@ -240,7 +241,7 @@ export function SetupDialog({ host, onSettings }: { host: QueueHost; /** Opens t
     apply(v);
     go(step + 1);
   };
-  const run = (f?: Promise<SetupView>) => { setErr(''); f?.then(apply, (e: unknown) => setErr(e instanceof Error ? e.message : String(e))); };
+  const run = (f?: Promise<SetupView>) => { setErr(''); f?.then(apply, (e: unknown) => setErr(errorText(e))); };
   const pick = (o: SetupOptionId, c: 'chosen' | 'skipped') => { host.setupOption?.(o, c).then(apply, () => undefined); };
   const lack = item('catalyst').repos?.length ?? 0;
   const lines: Partial<Record<SetupOptionId, string>> = { catalyst: lack === 1 ? S.setupCatalystLackOne : t('setupCatalystLack', { n: lack }) };

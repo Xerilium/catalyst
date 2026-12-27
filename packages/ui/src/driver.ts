@@ -6,6 +6,7 @@ import { useAutoRun, type AutoRun } from './autoRun';
 import { emptyHistory, heldReason, pushHistory, type DriverView, type History, type Run, type Usage, type Verification } from './capacity';
 import type { QueueHost } from './host';
 import { t } from './strings';
+import { errorText } from './errorText';
 
 /** The poll, never faster than 5 seconds. @req FR:reactor/sweep-driver/gauge.live.rate */
 export const POLL_MS = 5000;
@@ -130,7 +131,7 @@ export function useDriver(host: QueueHost, now: () => number = Date.now): Driver
   const [error, setError] = useState('');
   const last = useRef<DriverView['state'] | undefined>(undefined);
   const has = !!host.driver;
-  const fail = (e: unknown) => setError(e instanceof Error ? e.message : String(e));
+  const fail = (e: unknown) => setError(errorText(e));
 
   const take = useCallback((v: DriverView) => {
     setView(v);

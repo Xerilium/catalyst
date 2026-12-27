@@ -30,6 +30,7 @@ import { readTheme, saveTheme, type Theme } from './theme';
 import './settings.css';
 import { GroupsGuideProvider, useGuide } from './guide';
 import './about.css';
+import { errorText } from './errorText';
 
 type Show = 'all' | 'included' | 'excluded';
 const SHOWS: [Show, 'sShowAll' | 'sShowIncluded' | 'sShowExcluded'][] = [['all', 'sShowAll'], ['included', 'sShowIncluded'], ['excluded', 'sShowExcluded']];
@@ -90,7 +91,7 @@ function Settings({ host, driver, onDone, section, search = '', layout = 'layere
     host.queue().then((l) => { setRead(withRowRepos(l)); setKnown(l.repos ?? []); setUser(l.user ?? ''); setOpen(l.rows.reduce<Record<string, number>>((m, r) => { m[r.repo] = (m[r.repo] ?? 0) + 1; return m; }, {})); }).catch(() => undefined);
   }, [host]);
   useEffect(() => {
-    host.policy?.().then(setView).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
+    host.policy?.().then(setView).catch((e: unknown) => setError(errorText(e)));
     readQueue();
     return host.subscribe(() => { readQueue(); host.policy?.().then(setView).catch(() => undefined); });
   }, [host, readQueue]);
@@ -129,8 +130,8 @@ function Settings({ host, driver, onDone, section, search = '', layout = 'layere
     setError('');
     try {
       setView(await host.policy(patch));
-      say({ text, undo: () => { host.policy!(restore(before)).then((v) => { setView(v); say({ text: S.sToastUndone }); }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))); } });
-    } catch (e) { setError(t('sSaveFailed', { message: e instanceof Error ? e.message : String(e) })); }
+      say({ text, undo: () => { host.policy!(restore(before)).then((v) => { setView(v); say({ text: S.sToastUndone }); }).catch((e: unknown) => setError(errorText(e))); } });
+    } catch (e) { setError(t('sSaveFailed', { message: errorText(e) })); }
   };
   // Autopilot per repo, for the Catalyst repos and the Other repos blocks. @req FR:reactor/board-page/settings.health.autopilot @req FR:reactor/board-page/settings.commands.repos.menu
   const cmdRepos = view ? commandRepos(view.values, known) : [];

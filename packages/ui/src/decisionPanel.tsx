@@ -15,6 +15,7 @@ import { linkOpen } from './links';
 import { S, t } from './strings';
 import { ApiError } from './host';
 import type { Open } from './rows';
+import { errorText } from './errorText';
 
 /** What the panel does with the host. */
 export interface DecisionsApi {
@@ -136,7 +137,7 @@ export function DecisionsProvider({ post, discuss, onChange, act, children }: { 
         onChange?.();
         return undefined;
       } catch (e) {
-        const raw = e instanceof Error ? e.message : String(e);
+        const raw = errorText(e);
         // The chat no longer holds the question: say so calmly and read the board again. @req FR:reactor/chat/ask.decision
         const gone = set.source === 'chat' && e instanceof ApiError && (e.status === 409 || e.status === 404);
         if (gone) onChange?.();

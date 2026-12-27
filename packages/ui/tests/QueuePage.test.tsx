@@ -171,7 +171,7 @@ describe('board', () => {
     const head = screen.getByRole('button', { name: /Waiting on others/ });
     expect(head).toHaveTextContent('⌛ Waiting on others3');
     expect(head).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByRole('button', { name: /^Approved\d/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Approved\s*\d/ })).toBeNull();
     expect(document.querySelectorAll('section[data-parent]')).toHaveLength(1);
     expect(document.querySelectorAll('section[data-sub]')).toHaveLength(0);
     await user.click(head);
@@ -179,9 +179,9 @@ describe('board', () => {
     expect(subs.map((x) => x.getAttribute('data-group-id'))).toEqual(['waiting', 'changes', 'waiting-draft']);
     expect(head.getAttribute('aria-controls')).toBe('rx-gb-grp-waiting');
     expect(screen.getByRole('link', { name: '1' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /^Approved\d/ }));
+    await user.click(screen.getByRole('button', { name: /^Approved\s*\d/ }));
     await waitFor(() => expect(screen.queryByRole('link', { name: '1' })).toBeNull());
-    await user.click(screen.getByRole('button', { name: /^Approved\d/ }));
+    await user.click(screen.getByRole('button', { name: /^Approved\s*\d/ }));
     expect(screen.getByRole('link', { name: '1' })).toBeInTheDocument();
     await user.click(head);
     expect(saves.at(-1)?.open).toMatchObject({ 'grp-waiting': false, waiting: true });

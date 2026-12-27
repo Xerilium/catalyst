@@ -801,7 +801,7 @@ Project Maintainer needs the page to look like every Genesis app so that it foll
   - **FR:look.motion.reduced** (P2): Page MUST turn every transition and animation off under `prefers-reduced-motion: reduce`
 - **FR:look.states** (P3): Page MUST show a skeleton of three groups while it loads
   - **FR:look.states.empty** (P3): Page MUST show `Nothing waits on you.` with a Refresh button for an empty queue
-  - **FR:look.states.error** (P3): Page MUST offer Retry and Open Settings in the error state
+  - **FR:look.states.error** (P3): Page MUST offer Retry and Open Settings in the error state A failure MUST read as a plain sentence from one function (`errorText`): the message of the host as it is, a lost connection as `Reactor did not answer. Check that it is running, then try again.`, never a raw `Failed to fetch` or an object.
 - **FR:look.titlebar.title** (P2): Top bar MUST show the scope in force as its title, such as `Needs me`, and under it `n of N open`, with no eyebrow and no count row on the board
 - **FR:look.titlebar.height** (P2): Top bar MUST be 52px tall on macOS and 48px tall on Windows, and a drag region whose controls are not
 - **FR:look.titlebar.collapsed** (P1): On macOS in a window that is not full screen, with the nav collapsed, the nav toggle MUST start 80px from the left edge, after the traffic lights, centered in the bar; the expanded nav, full screen, Windows, and the web keep their positions.
