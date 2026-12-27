@@ -210,6 +210,8 @@ const SUMMARY = 'id url number title createdAt updatedAt headRefOid isDraft merg
 const SUMMARY_PAGE = 100;
 /** The most requests of one client in flight at once. @req FR:reactor/github-connection/read.concurrency */
 const MAX_IN_FLIGHT = 4;
+/** The most pages of 100 files that one PR reads. */
+const MAX_FILE_PAGES = 10;
 /** The share of a quota that must be left for reads to go without a wait. */
 const HEALTHY_QUOTA = 0.3;
 /** How long reads keep the full gap after a secondary limit. */
@@ -567,7 +569,9 @@ export class GitHub {
       const list = n[name] as Node | undefined;
       const back = LISTS[name].dir === 'last';
       let info = list?.pageInfo as Node | undefined;
-      while (list && (back ? info?.hasPreviousPage : info?.hasNextPage)) {
+      // The files of a huge PR stop at 1000, so one PR of 5000 files costs 9 more requests and not 49. @req FR:reactor/github-connection/read.window.files
+      let pages = 0;
+      while (list && (back ? info?.hasPreviousPage : info?.hasNextPage) && !(name === 'files' && ++pages >= MAX_FILE_PAGES)) {
         const cursor = String(back ? info!.startCursor : info!.endCursor);
         const arg = `, ${back ? 'before' : 'after'}: ${JSON.stringify(cursor)}`;
         const r = (await this.call('https://api.github.com/graphql', { query: `query { node(id: ${JSON.stringify(String(n.id))}) { ... on PullRequest { ${listOf(name, 100, arg)} } } }` })) as Node;

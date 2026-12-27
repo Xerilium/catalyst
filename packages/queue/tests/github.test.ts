@@ -627,6 +627,21 @@ describe('long lists', () => {
     expect(most).toBeLessThanOrEqual(4);
     expect(out.get('https://github.com/o/r/pull/3')!.files!.map((x) => x.path)).toEqual(['a3', 'b3']);
   });
+  // @req FR:reactor/github-connection/read.window.files
+  it('reads the files of a huge PR only up to 1000, and still reads every page of the other lists', async () => {
+    let fileCalls = 0;
+    const page = (n: number, tag: string) => ({ pageInfo: { hasNextPage: true, hasPreviousPage: false, endCursor: `c${n}` }, nodes: Array.from({ length: 100 }, (_, i) => ({ path: `${tag}${n}-${i}`, additions: 1, deletions: 0 })) });
+    const f: Fetch = async (_u, init) => {
+      const q = JSON.parse(init.body!).query as string;
+      if (!q.includes('node(id:')) return { ok: true, status: 200, json: async () => ({ data: { nodes: [node(1, { id: 'N1', files: page(0, 'f') })] } }) };
+      fileCalls++;
+      const n = Number(/after: "c(\d+)"/.exec(q)![1]) + 1;
+      return { ok: true, status: 200, json: async () => ({ data: { node: { files: page(n, 'f') } } }) };
+    };
+    const out = await new GitHub('t', f).hydrate(['N1']);
+    expect(fileCalls).toBe(9);
+    expect(out.get('https://github.com/o/r/pull/1')!.files).toHaveLength(1000);
+  });
   // @req FR:reactor/github-connection/read.window.search
   it('says so when a GraphQL search runs past the most it reads', async () => {
     const page = Array.from({ length: 10 }, (_, i) => node(i + 1, { id: 'N' }));

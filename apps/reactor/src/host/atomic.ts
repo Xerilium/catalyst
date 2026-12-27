@@ -39,7 +39,7 @@ export function writeTextAtomic(file: string, text: string, o: { mode?: number; 
       const put = o.write ?? ((f: number, b: Buffer) => writeSync(f, b));
       for (let at = 0; at < buf.length;) {
         const n = put(fd, buf.subarray(at));
-        if (!(n > 0)) throw Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC' });
+        if (!(n > 0)) throw Object.assign(new Error('The disk is full. The write took no bytes.'), { code: 'ENOSPC' });
         at += n;
       }
       try { fsyncSync(fd); } catch { /* a disk that cannot flush still takes the rename */ } } finally { closeSync(fd); }

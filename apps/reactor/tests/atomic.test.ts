@@ -78,7 +78,7 @@ describe('a write on a disk that fills up', () => {
     writeTextAtomic(file, text, { write: (fd, buf) => writeSync(fd, buf, 0, Math.min(buf.length, 64)) });
     expect(readFileSync(file, 'utf8')).toBe(text);
     // A write that makes no progress is a failure, not a loop.
-    expect(() => writeTextAtomic(file, text, { write: () => 0 })).toThrow(/ENOSPC|no space/i);
+    expect(() => writeTextAtomic(file, text, { write: () => 0 })).toThrow(/disk is full/i);
     expect(readFileSync(file, 'utf8')).toBe(text);
   });
 });
