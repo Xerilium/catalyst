@@ -81,6 +81,8 @@ export function createPane(win: BrowserWindow, send: (e: PaneEvent) => void, log
   const snapAfterLoad = () => { clearTimeout(snapSoon); snapSoon = setTimeout(snapshot, 400); };
   /** Hides the view first and shows the last snapshot, so the view never paints above a menu while a capture runs. */
   const cover = (on: boolean, reason?: string) => {
+    // Every decision is logged, so a miss shows in reactor.log: the page asked, and what the shell did.
+    log?.('pane.cover.cmd', { on, reason, covered, visible, hasView: !!shown() });
     if (on === covered) return;
     if (!on) {
       covered = false;
@@ -90,12 +92,13 @@ export function createPane(win: BrowserWindow, send: (e: PaneEvent) => void, log
       setTimeout(() => { if (!covered && !win.isDestroyed()) send({ type: 'cover', image: null }); }, 60);
       return;
     }
+    // The cover is remembered even while the view does not exist or is hidden, so a view that shows later stays hidden until the page lifts the cover.
+    covered = true;
     const v = shown();
-    if (!v || !visible) return;
+    if (!v || !visible) { apply(); log?.('pane.cover.skip', { reason, hasView: !!v, visible, kept: true }); return; }
     const t0 = Date.now();
     // Ask for a fresh picture before the hide; the hide does not wait for it.
     const fresh = v.webContents.capturePage().then((img) => ((img.isEmpty?.() ?? false) ? null : img.toDataURL()), () => null);
-    covered = true;
     apply();
     if (snap) send({ type: 'cover', image: snap });
     let timer: ReturnType<typeof setTimeout> | undefined;
