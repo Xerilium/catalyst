@@ -289,3 +289,10 @@ describe('a PR is named in one way', () => {
     expect(bad).toEqual([]);
   });
 });
+
+describe("a failure always says why", () => {
+  /** @req FR:reactor/board-page/notify.reason */
+  it("never shows No reason recorded: the fallback names what happened", () => {
+    expect(files(/\.(ts|tsx)$/).filter((f) => /No reason recorded/.test(read(f)))).toEqual([]);
+  });
+});

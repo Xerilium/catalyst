@@ -58,8 +58,27 @@ app.whenReady().then(async () => {
     await sleep(500);
   }
   console.log(JSON.stringify({ results, cover: logs.filter(([e]) => e.startsWith('pane.cover')).map(([e, f]) => [e, f && { on: f.on, reason: f.reason, visible: f.visible, hasView: f.hasView }]) }, null, 1));
+  // The avatar of the chat, in the real Electron window: sample the pixels of the circle, as the owner sees them.
+  await win.loadURL(URL_); await sleep(3500);
+  await js("document.querySelector('[data-chat-toggle]')?.click()"); await sleep(2500);
+  win.focus();
+  const av = await js("(() => { const a = document.querySelector('.rx-av[data-agent]'); if (!a) return null; const r = a.getBoundingClientRect(); const f = a.querySelector('.rx-avf'); return { x: r.left, y: r.top, w: r.width, h: r.height, bg: getComputedStyle(f).backgroundImage, dark: matchMedia('(prefers-color-scheme: dark)').matches }; })()");
+  let avatar = { found: false };
+  if (av) {
+    // The pixels of the renderer itself, so another app in front cannot change them.
+    const img = await win.webContents.capturePage();
+    const k = img.getSize().width / cb.width; const bmp = img.toBitmap();
+    const at = (fx, fy) => { const i = (Math.round((av.y + av.h * fy) * k) * img.getSize().width + Math.round((av.x + av.w * fx) * k)) * 4; return [bmp[i + 2], bmp[i + 1], bmp[i]]; };
+    const pts = [[0.5, 0.9], [0.3, 0.88], [0.78, 0.78], [0.2, 0.75], [0.5, 0.1]].map(([fx, fy]) => at(fx, fy));
+    const fill = pts.filter(([r, g, b]) => (r + g + b) / 3 < 150);
+    const chroma = fill.map(([r, g, b]) => Math.max(r, g, b) - Math.min(r, g, b));
+    avatar = { found: true, size: av.w, dark: av.dark, bg: av.bg, points: pts, chromatic: fill.length >= 2 && chroma.every((c) => c > 25), mean: fill.map(([r, g, b]) => Math.round((r + g + b) / 3)) };
+  }
+  console.log("avatar", JSON.stringify(avatar));
   const opened = results.filter((r) => r.opened);
   const bad = opened.filter((r) => r.covered !== 'menu visible');
+  const avOk = avatar.found && avatar.chromatic;
   console.log(opened.length === 0 ? 'FAIL: no menu opened' : bad.length ? `FAIL: ${bad.length} menu(s) covered by the pane view` : 'PASS: every menu shows over the pane view');
-  app.exit(opened.length && !bad.length ? 0 : 1);
+  console.log(avOk ? 'PASS: the chat avatar is a chromatic gradient on screen' : 'FAIL: the chat avatar is grey or missing');
+  app.exit(opened.length && !bad.length && avOk ? 0 : 1);
 });

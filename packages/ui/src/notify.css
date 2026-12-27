@@ -23,6 +23,7 @@
 [data-kind=warning] > .rx-nico { color: var(--gen-color-status-warning-fg); }
 [data-kind=error] > .rx-nico { color: var(--gen-color-status-error-fg); }
 .rx-ntext { min-width: 0; overflow-wrap: anywhere; }
+.rx-ngroupreason { display: block; color: var(--gen-color-text-secondary); font-size: 12px; line-height: 16px; }
 /* A resolved notice: muted, with a green check and what fixed it. @req FR:reactor/board-page/notify.resolved */
 .rx-nitem[data-resolved] .rx-ntext { color: var(--gen-color-text-secondary); }
 .rx-nitem[data-resolved] > .rx-nico { color: var(--gen-color-status-success-fg); }

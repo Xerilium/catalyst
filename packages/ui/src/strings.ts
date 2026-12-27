@@ -617,7 +617,7 @@ export const EN = {
   actOpenPr: 'Open PR',
   actRetry: 'Retry',
   actOpenLog: 'Open log',
-  actNoCause: 'No reason recorded',
+  actNoCause: 'Stopped before it reported a reason',
   actDtTrigger: 'Trigger',
   actDtAsked: 'Asked',
   actDtReason: 'Reason',

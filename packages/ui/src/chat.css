@@ -417,7 +417,9 @@ html[data-tori-docked] .rx-main > .rx-work { margin-inline-start: min(440px, 92v
 .rx-qnow { min-width: 0; padding-inline: 6px; }
 
 /* A run of commands lines up with the text in the message box: its border and padding. @req FR:reactor/chat/read.look */
-.rx-chatmsg[data-look='agent'][data-role='step'], .rx-chatmsg[data-look='agent'][data-role='steps'] { padding-inline: 45px 13px; }
+/* The row keeps the 32px of every sender, so its name lines up; only the commands move in by the border and padding of the box. */
+.rx-chatmsg[data-look='agent'][data-role='step'], .rx-chatmsg[data-look='agent'][data-role='steps'] { padding-inline: 32px 0; }
+.rx-chatmsg[data-look='agent'][data-role='step'] > :not(.rx-avslot):not(.rx-agenthead), .rx-chatmsg[data-look='agent'][data-role='steps'] > :not(.rx-avslot):not(.rx-agenthead) { margin-inline: 13px; }
 
 /* The folded sections of a report: one quiet line that opens in place. @req FR:reactor/chat/read.report */
 .rx-repsum { all: unset; box-sizing: border-box; display: block; margin-block-start: 8px; padding: 4px 8px; border-radius: var(--gen-radius-s); cursor: pointer; font-size: 13px; line-height: 20px; color: var(--gen-color-text-secondary); }

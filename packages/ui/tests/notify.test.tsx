@@ -379,6 +379,15 @@ describe('grouped notices', () => {
     expect(rows()).toHaveLength(1);
     expect(rows()[0]).toHaveTextContent('· 2 times');
   });
+  /** @req FR:reactor/board-page/notify.group.reason */
+  it("shows the most common reason of the host under a group, so it says what failed", async () => {
+    const user = userEvent.setup();
+    render(<Rig />);
+    sync([1, 2, 3].map((n) => ({ ...fail("FinOps hubs", n), group: "run.failed:finops", groupTitle: "Runs failed in FinOps hubs", groupReason: "Sign in to GitHub" })));
+    await user.click(bell());
+    expect(rows()[0]!.querySelector(".rx-ngroupreason")).toHaveTextContent("Sign in to GitHub");
+    expect(rows()[0]).toHaveTextContent("Runs failed in FinOps hubs · 3 times");
+  });
   /** @req FR:reactor/board-page/notify.group @req FR:reactor/board-page/notify.group.toast */
   it('groups 2 notices of the same error in one repo into one row with the count, which opens to each PR and dismisses them all', async () => {
     const user = userEvent.setup();
