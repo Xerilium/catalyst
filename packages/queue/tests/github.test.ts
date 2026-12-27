@@ -124,6 +124,12 @@ describe('facts', () => {
     expect(f.threads?.[0]?.nodeId).toBe('T1');
     expect(f.threads?.[0]?.comments?.map((x) => x.author)).toEqual(['starter', 'b', 'c', 'd']);
   });
+  // @req FR:reactor/queue/rows.fields.draftreview
+  it('sets a pending review only from a PENDING review: not a draft PR, and not a submitted review', () => {
+    expect(factsOf(node(9, { isDraft: true })).pendingReview).toBeUndefined();
+    const submitted = factsOf(node(9, { reviews: { nodes: [{ state: 'COMMENTED', body: 'x', author: { login: 'other' } }, { state: 'APPROVED', body: '', author: { login: 'me' } }] } }));
+    expect(submitted.pendingReview).toBeUndefined();
+  });
   it('maps a pending review and the head commit time', () => {
     const f = factsOf(node(8, { commits: { nodes: [{ commit: { committedDate: '2026-11-11T00:00:00Z' } }] }, reviews: { nodes: [{ state: 'PENDING', body: 'draft', url: 'pu', author: { login: 'me' }, comments: { nodes: [{ path: 'a.ts', body: 'nit' }] } }, { state: 'COMMENTED', body: 'x', author: { login: 'me' }, commit: { oid: 's' } }] } }));
     expect(f.headAt).toBe('2026-11-11T00:00:00Z');

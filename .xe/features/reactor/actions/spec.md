@@ -75,7 +75,7 @@ Project Maintainer needs one click to approve so that no agent is needed.
 - **FR:approve.review** (P1): Host MUST submit an approving review on the PR with the owner's own GitHub token, and answer the result
   - **FR:pin** (P1): Host MUST pin or unpin a PR on `PUT /api/actions/{key}` with `{kind: 'pin', op: 'add' | 'remove'}`, at once, with no agent and no GitHub call
     - **FR:pin.keep** (P1): Host MUST keep the pins in `~/.xe/reactor/pins.json`, written in one step, for at most 200 PRs, newest first
-  - **FR:draft.confirm** (P1): Host MUST answer 409 with `{message, confirm: 'draft-review'}` to an action that asks an AI session to work on a PR with a draft review of the owner, and MUST queue it only when the request repeats with `confirm: true`
+  - **FR:draft.confirm** (P1): Host MUST answer 409 with `{message, confirm: 'draft-review'}` to an action that asks an AI session to work on a PR with a draft review of the owner, and MUST queue it only when the request repeats with `confirm: true`; Autopilot is the one exception: it MUST add the label, take the draft out of draft, and queue its sweep with no confirm, because Autopilot is the owner's "done" act
   - **FR:request-changes** (P1): Host MUST submit a separate Request changes review on `POST /api/actions/{key}` with `{kind: 'request-changes', body?}`, with the owner's own GitHub token and without holding the PR
   - **FR:ready** (P1): Host MUST take a draft PR out of draft on `PUT /api/actions/{key}` with `{kind: 'ready'}`, with the owner's own GitHub token and no agent, and read the PR again
     - It answers `Took {repo name} {n} out of draft.`

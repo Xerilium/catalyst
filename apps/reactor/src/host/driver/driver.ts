@@ -299,8 +299,13 @@ export function createDriver(d: DriverDeps): Driver {
     d.dispatcher.note?.(id, state, reason);
   };
   /** Why a queued request is out of the pending work, or undefined when it is in. A request never leaves the queue with no reason. @req FR:reactor/sweep-driver/request.trail */
+  /** The PRs with a draft review of the owner on the last board read. */
+  const draftedNow = () => new Set((d.board?.()?.rows ?? []).filter((r) => r.detail?.draftReview).map((r) => `${r.repo}#${r.number}`.toLowerCase()));
+  /** An Autopilot click is never refused for a draft review: its sweep waits for the owner to submit it. @req FR:reactor/sweep-driver/auto.draft.autopilot */
+  const draftHeld = (r: { key: string; origin?: string }) => r.origin === 'autopilot' && draftedNow().has(r.key.toLowerCase());
   const skipWhy = (r: { id: string; key: string }): string | undefined => {
     const n = tries.get(r.id) ?? 0;
+    if (draftHeld({ key: r.key, origin: d.dispatcher.list().find((q) => q.id === r.id)?.origin })) return 'waiting for your draft review';
     if (n >= limit()) return `gave up after ${n} ${n === 1 ? 'try' : 'tries'}`;
     if (paused && n > 0) return 'paused after a failed try';
     if (failedAt.has(r.id) && clock.now() - failedAt.get(r.id)! < BACKOFF_MS) return 'waiting after a failed try';
@@ -314,7 +319,7 @@ export function createDriver(d: DriverDeps): Driver {
     const requests = d.dispatcher.list();
     tidy([...requests.filter((r) => r.status === 'queued' || r.status === 'claimed').map((r) => r.id), ...autoItems().map((w) => w.id), ...(d.steps?.wanting() ?? []).map((k) => `steps:${k}`)]);
     // A request may name its own place. @req FR:reactor/sweep-driver/cloud.local
-    const out: Work[] = requests.filter((r) => r.status === 'queued').map((r) => ({ id: r.id, key: r.key, kind: r.kind, repoClass: r.repoClass, ...(r.command ? { command: r.command } : {}), ...(r.runIn ? { runIn: r.runIn } : {}), ...(r.lean ? { lean: true } : {}), ...(r.asked ? { asked: r.asked } : {}), ...(r.then && !r.chained ? { then: r.then } : {}), ...(r.answer ? { answer: r.answer } : {}), ...decisionWork(r.key, r.kind), at: r.at }));
+    const out: Work[] = requests.filter((r) => r.status === 'queued' && !draftHeld(r)).map((r) => ({ id: r.id, key: r.key, kind: r.kind, repoClass: r.repoClass, ...(r.command ? { command: r.command } : {}), ...(r.runIn ? { runIn: r.runIn } : {}), ...(r.lean ? { lean: true } : {}), ...(r.asked ? { asked: r.asked } : {}), ...(r.then && !r.chained ? { then: r.then } : {}), ...(r.answer ? { answer: r.answer } : {}), ...decisionWork(r.key, r.kind), at: r.at }));
     const comments = d.comments.list();
     // A comment a rerun carries is never offered twice. @req FR:reactor/sweep-driver/prep.resolve.rerun
     const carried = new Set([...reruns.values()].map((w) => baseId(w.id)));

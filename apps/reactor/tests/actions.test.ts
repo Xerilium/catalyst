@@ -206,6 +206,15 @@ describe('act', () => {
     await a.act('o/r#5', { kind: 'review' });
     expect(dispatcher.list()).toHaveLength(2);
   });
+  // @req FR:reactor/actions/draft.confirm
+  it('never asks to confirm Autopilot for a draft review, and queues its sweep; every other AI kind still asks', async () => {
+    const { a, dispatcher } = make();
+    a.bind({ draftReview: () => true });
+    const r = await a.act('o/r#4', { kind: 'autopilot' });
+    expect(r.label).toBeTruthy();
+    expect(dispatcher.list()).toMatchObject([{ key: 'o/r#4', kind: 'sweep', origin: 'autopilot' }]);
+    for (const kind of ['sweep', 'review', 'assist']) await expect(a.act('o/r#5', { kind } as never)).rejects.toMatchObject({ status: 409, detail: { confirm: 'draft-review' } });
+  });
   // @req FR:reactor/sweep-driver/wip.start
   // @req FR:reactor/sweep-driver/wip.end
   // @req FR:reactor/sweep-driver/wip.cost

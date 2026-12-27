@@ -281,8 +281,8 @@ export function createActions({ file, now = () => new Date(), writer, dispatcher
           // The first Loop of a session shows a one-line cost note; the setting turns it off. @req FR:reactor/actions/loop.cost.host
           if (loopKind && !(obj(body) && body.confirm === true) && !loopNoted && settings()['queue.loop.confirm'] !== 'false') throw new ActionError(409, 'Loop runs several rounds and uses more tokens. Start?', { confirm: 'loop-cost' });
           if (loopKind) loopNoted = true;
-          // An AI run can change the comments of a draft review and break where they attach, so the owner confirms first. @req FR:reactor/actions/draft.confirm
-          if (!(obj(body) && body.confirm === true) && (await dep.draftReview(key))) throw new ActionError(409, `You have a draft review on ${at}. An AI run can change its comments and break where they attach. Confirm to run it anyway.`, { confirm: 'draft-review' });
+          // An AI run can change the comments of a draft review and break where they attach, so the owner confirms first. Autopilot is the owner's "done" act: it never asks, and its sweep waits. @req FR:reactor/actions/draft.confirm
+          if (k !== 'autopilot' && !(obj(body) && body.confirm === true) && (await dep.draftReview(key))) throw new ActionError(409, `You have a draft review on ${at}. An AI run can change its comments and break where they attach. Confirm to run it anyway.`, { confirm: 'draft-review' });
           const w = await signedIn();
           let label: { label: string; added: boolean } | undefined;
           // A draft never merges: the owner's Autopilot click takes it out of draft first, with the owner's token. A PR that is no draft skips this; a refusal stops before the label. @req FR:reactor/actions/autopilot.ready

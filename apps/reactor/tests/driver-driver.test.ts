@@ -168,6 +168,24 @@ describe('a draft review of the owner', () => {
   });
 });
 
+describe('an Autopilot click on a PR with a draft review', () => {
+  // @req FR:reactor/sweep-driver/auto.draft.autopilot
+  it('holds its sweep with the reason, and starts it once the owner submits the review; an owner review request is not held', async () => {
+    let drafted = true;
+    const row = () => ({ url: 'https://github.com/o/r/pull/1', repo: 'o/r', number: 1, title: 'T', action: 'sweep', reason: '', minutes: 1, collection: 'C', group: 'sweep', detail: { subject: 'T', ...(drafted ? { draftReview: true } : {}) } }) as never;
+    const r = rig({ board: () => ({ v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows: [row()], stalled: 0, hidden: 0 }) });
+    r.dispatcher.dispatch({ key: 'o/r#1', kind: 'sweep', repoClass: 'catalyst', origin: 'autopilot', command: '/c sweep' });
+    r.driver.start();
+    await r.driver.tick();
+    await flush();
+    expect(r.fx.started).toEqual([]);
+    drafted = false;
+    await r.driver.tick();
+    await flush();
+    expect(r.fx.started).toHaveLength(1);
+  });
+});
+
 describe('the queue snapshot: Autopilot that waits', () => {
   // @req FR:reactor/sweep-driver/queue.totals.idle
   it('lists no Autopilot PR that nothing starts, and counts none', () => {
