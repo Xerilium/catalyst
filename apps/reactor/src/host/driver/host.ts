@@ -331,9 +331,11 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
   const dispatcher = mock ? mockDispatcher({ clock }) : createDispatcher({ file: dispatchFile(env) });
   // The mock shows one cleanup and touches no real request. @req FR:reactor/sweep-driver/clean.tick
   let demo = mock;
+  // The chats of a PR that left the board are told, so a page drops their drafts. @req FR:reactor/chat/gone.draft
+  let chatGone: ((key: string, reason: 'pr-gone' | 'worktree-cleaned') => Promise<number>) | undefined;
   const cleaner = mock
     ? { sweep: async () => (demo ? ((demo = false), [{ at: new Date().toISOString(), key: 'demo/app#104', kind: 'review', reason: 'Cleaned up: PR merged' }]) : []) }
-    : createCleaner({ actions, dispatcher, runs: () => registry.list(), board: () => board, prState, ...(contexts ? { contexts } : {}) });
+    : createCleaner({ actions, dispatcher, runs: () => registry.list(), board: () => board, prState, ...(contexts ? { contexts: { keys: () => contexts.keys(), close: async (k: string) => { const r = await contexts.close(k); if (r) void chatGone?.(k, 'pr-gone'); return r; } } } : {}) });
   // A stale status updates by itself, whatever Auto-sweep says. @req FR:reactor/sweep-driver/status.run
   const statusPlan = createStatusPlanner({ board: () => board, catalyst: (repo) => catalystRepos.get(repo.toLowerCase()) });
   // The AI test follows where runs go: with cloud runs, the cloud check stands for it, and no local session starts. @req FR:reactor/sweep-driver/verify.place
@@ -444,6 +446,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     git: { head: async (cwd) => (await gitOut(cwd, ['rev-parse', 'HEAD'])) || undefined, since: async (cwd, head) => (await gitOut(cwd, ['log', '--format=%h %s', `${head}..HEAD`])).split('\n').filter(Boolean).slice(0, 20) },
     log: write,
   });
+  chatGone = (k, r) => chat.gone(k, r);
   const chatRoutes = createChatRoutes(chat);
   // The follow-ups: listed for the owner, started as fresh sessions in the target repo by the one driver. @req FR:reactor/followups/start
   const followups = createFollowups({

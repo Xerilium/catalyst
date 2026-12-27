@@ -284,6 +284,26 @@ export function createDriver(d: DriverDeps): Driver {
 
   const autoItems = (): Work[] => d.auto?.pending() ?? [];
   const isAuto = (id: string) => id.startsWith('auto:');
+  /** Adds a state to the trail of a request: only a request of the owner has one, and the same state twice adds nothing. @req FR:reactor/sweep-driver/request.trail */
+  const noted = new Map<string, string>();
+  const trail = (id: string, state: import('../dispatch').TrailState, reason?: string) => {
+    if (/^(auto|status|comment|steps|rerun|resolve|followup):/.test(id)) return;
+    const k = `${state}|${reason ?? ''}`;
+    if (noted.get(id) === k) return;
+    noted.set(id, k);
+    d.dispatcher.note?.(id, state, reason);
+  };
+  /** Why a queued request is out of the pending work, or undefined when it is in. A request never leaves the queue with no reason. @req FR:reactor/sweep-driver/request.trail */
+  const skipWhy = (r: { id: string; key: string }): string | undefined => {
+    const n = tries.get(r.id) ?? 0;
+    if (n >= limit()) return `gave up after ${n} ${n === 1 ? 'try' : 'tries'}`;
+    if (paused && n > 0) return 'paused after a failed try';
+    if (failedAt.has(r.id) && clock.now() - failedAt.get(r.id)! < BACKOFF_MS) return 'waiting after a failed try';
+    if (awayKeys().has(r.key.toLowerCase())) return 'the PR is with another person';
+    const c = cancelledAt.get(r.id);
+    if (c && clock.now() < c.until) return 'waiting after a stop';
+    return undefined;
+  };
   /** The pending work: status updates first, then the rest oldest first, of any kind. @req FR:reactor/sweep-driver/run.order.tier */
   const pending = (): Work[] => {
     const requests = d.dispatcher.list();
@@ -323,6 +343,7 @@ export function createDriver(d: DriverDeps): Driver {
       if (c && clock.now() < c.until) { if (!c.logged) { c.logged = true; log('driver.loop', { key: w.key, request: w.id, times: c.n, waitMs: c.until - clock.now() }); } return false; }
       return true;
     });
+    for (const r of requests) if (r.status === 'queued') { const why = skipWhy(r) ?? (held.has(r.key.toLowerCase()) ? 'waiting for the resolve run of the PR' : undefined); if (why) trail(r.id, 'held', why); }
     // A request the owner made goes before the worklist, then the oldest; a resolve run and its rerun go first. @req FR:reactor/sweep-driver/quick.cap
     // A suggested task starts after the work of an open PR that waits. @req FR:reactor/followups/start.cap.order
     return [...inOrder(free), ...(d.followups?.pending() ?? [])];
@@ -537,7 +558,7 @@ export function createDriver(d: DriverDeps): Driver {
       // A request with tries left goes back to queued, and a saved comment stays. @req FR:reactor/sweep-driver/run.retry
       // A worklist item has no request: it stays for a retry, and leaves the worklist once it ends for good. @req FR:reactor/sweep-driver/auto.retries
       if (isAuto(w.id)) { if (!(failed && !gaveUp)) d.auto?.ended(w.key, gaveUp ? 'gaveup' : status === 'done' ? 'done' : 'cancelled', clip(error)); }
-      else if (!comment) { if (failed && !gaveUp) d.dispatcher.release(w.id); else d.dispatcher.finish(w.id, status === 'done' ? 'done' : status === 'cancelled' ? 'cancelled' : 'failed'); }
+      else if (!comment) { if (failed && !gaveUp) { d.dispatcher.note?.(w.id, 'failed', `${clip(error) ?? 'The run failed'}; it tries again`); d.dispatcher.release(w.id); } else d.dispatcher.finish(w.id, status === 'done' ? 'done' : status === 'cancelled' ? 'cancelled' : 'failed', status === 'done' ? undefined : clip(error) ?? (status === 'cancelled' ? 'stopped' : 'The run failed')); noted.delete(w.id); }
       else if (status === 'done') { const c = d.comments.list().find((x) => x.key === w.key && `comment:${x.key}:${x.at}` === cid); if (c) { d.comments.consume(c); d.acked?.(w.key, 'Your comment was handled.'); } }
     }
     // A failed action parks and holds no other PR; only the owner pauses. @req FR:reactor/sweep-driver/breaker @req FR:reactor/sweep-driver/park
@@ -856,6 +877,7 @@ export function createDriver(d: DriverDeps): Driver {
     else if (w.id.startsWith('rerun:')) reruns.delete(w.key.toLowerCase());
     else if (w.id.startsWith('steps:') || w.id.startsWith('followup:')) { /* no request: the steps state or the suggested task store holds it */ }
     else if (!w.id.startsWith('comment:') && !d.dispatcher.claim(w.id)) return;
+    trail(w.id, 'started');
     const title = d.titleOf?.(w.key);
     const run = d.registry.start({ key: w.key, kind: rk, backend: ex.name, request: w.id, attempt: (tries.get(w.id) ?? 0) + 1, ...(title ? { title } : {}) });
     if (w.followup) d.followups?.started(w.followup, run.id);
@@ -1053,7 +1075,7 @@ export function createDriver(d: DriverDeps): Driver {
   /** The question of a PR the AI gave up on: what happened, and what the owner can say. @req FR:reactor/sweep-driver/queue.waiting.gone */
 
   const queueNow = (): import('./types').QueueSnapshot => buildQueueSnapshot({
-    d, clock, pending, autoItems, busy, blocked, failing, holding, isAuto, isAiRun, STARVE_MS, BACKOFF_MS, SNAPSHOT_ITEMS, lastWhy, failedAt, repeats, inflight,
+    d, clock, pending, autoItems, skipWhy, busy, blocked, failing, holding, isAuto, isAiRun, STARVE_MS, BACKOFF_MS, SNAPSHOT_ITEMS, lastWhy, failedAt, repeats, inflight,
     get sys() { return sys; }, get draining() { return draining; }, get paused() { return paused; },
   });
   /** Writes the queue to the log as one line. @req FR:reactor/sweep-driver/snapshot.log */
@@ -1158,7 +1180,7 @@ export function createDriver(d: DriverDeps): Driver {
       const quick = w.kind === 'update-status' && ex.place !== 'cloud';
       const quickGate = quick ? ([...inflight.values()].filter((e) => e.runKind === 'update-status').length >= quickSlots() ? `${quickSlots()} status updates run at once` : d.rateLow?.()) : undefined;
       const gate = quickGate ?? (ex.place === 'cloud' ? ex.admit?.() || (usage().sessions >= (d.governor.capacity(usage()).meters.find((m) => m.kind === 'sessions')?.limit ?? Infinity) && !overridden() ? 'the session limit is reached' : undefined) : (() => { const a = d.governor.admit(usage(), { ai: w.kind !== 'update-status', requested: !isAuto(w.id) && !/^(status|rerun|resolve|comment|steps):/.test(w.id) }); return a.ok || overridden() ? undefined : a.reason; })());
-      if (gate) { held.add(w.id); why.set(w.id, gate); continue; }
+      if (gate) { held.add(w.id); why.set(w.id, gate); trail(w.id, 'held', gate); continue; }
       lastWait = '';
       const before = inflight.size;
       begin(w, ex);
@@ -1671,6 +1693,7 @@ export function createDriver(d: DriverDeps): Driver {
       try { await d.wip.drop(key); runNotices.delete(`wip:${key.toLowerCase()}`); details.delete(`wip:${key.toLowerCase()}`); for (const r of d.registry.list()) if (r.key.toLowerCase() === key.toLowerCase() && r.wip) d.registry.update(r.id, { wip: '' }); emit(); return { ok: true }; } catch (x) { return { ok: false, reason: x instanceof Error ? x.message : String(x) }; }
     },
     /** The owner starts the waiting requests over a memory wait, once for each. @req FR:reactor/sweep-driver/run.now.load */
+    requests(key) { return d.dispatcher.list().filter((r) => sameKey(r.key, key)).slice(-8).reverse().map((r) => ({ id: r.id, kind: r.kind, status: r.status, at: r.at, trail: d.dispatcher.trail?.(r.id) ?? [] })); },
     startAnyway() { override = { left: pending().length, at: clock.now() }; api.poke(); },
     onPass(fn) { passFn = fn; },
     async sweepNow() {

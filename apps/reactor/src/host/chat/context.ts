@@ -51,9 +51,60 @@ export function contextBlock(a: Attached): string {
  */
 const CONTEXT_TOOLS = /^(?:Read|Glob|Grep|LS|TodoWrite|AskUserQuestion)$|(?:^|__)(?:read_web_page|file_catalyst_issue)$/;
 
-/** Why a tool call is refused in a turn with a PR attached, or undefined. */
+const READERS = new Set(['cat', 'head', 'tail', 'ls', 'grep', 'rg', 'jq', 'wc', 'sort', 'uniq', 'cut', 'tr', 'echo', 'date', 'pwd', 'stat', 'file', 'basename', 'dirname', 'column', 'nl', 'tac', 'diff']);
+const GH_READ = /^gh (?:pr (?:view|list|checks|diff|status)|issue (?:view|list|status)|run (?:view|list)|repo view|release (?:view|list)|workflow (?:view|list)|search )/;
+const GIT_READ = /^git (?:-C \S+ )?(?:log|diff|show|status|blame|rev-parse|rev-list|ls-files|ls-tree|grep|shortlog|describe|cat-file|merge-base|remote -v|config --get\S*|branch(?: (?:-a|-r|-v|-vv|-l|--list|--show-current|--contains \S+))*|tag(?: (?:-l|--list))?|stash list|worktree list)(?: |$)/;
+
+/** One command of a shell line is a read: gh or git reads, a plain reader, a GET of the GitHub API, or a query of its GraphQL. */
+function readOnlySegment(seg: string): boolean {
+  const c = seg.trim();
+  if (!c) return true;
+  if (GH_READ.test(c) || GIT_READ.test(c)) return true;
+  if (/^gh api /.test(c)) {
+    const method = /(?:-X|--method)[ =]+(\S+)/.exec(c)?.[1]?.toUpperCase();
+    if (method && method !== 'GET') return false;
+    if (/\bgraphql\b/.test(c)) {
+      // A query reads; the one mutation allowed resolves a review thread. @req FR:reactor/chat/tori.context.investigate
+      const muts = [...c.matchAll(/\bmutation\b[^{]*\{\s*(?:\w+\s*:\s*)?(\w+)/g)].map((m) => m[1]);
+      return muts.every((m) => m === 'resolveReviewThread');
+    }
+    return !/(?:^| )(?:-f|-F|--field|--raw-field|--input)\b/.test(c);
+  }
+  const prog = c.split(/\s+/)[0]!;
+  if (prog === 'sed') return !/(^| )-[a-zA-Z]*i/.test(c) && !/--in-place/.test(c);
+  if (prog === 'awk') return !/system\s*\(|>\s*"|\|\s*"/.test(c);
+  if (prog === 'find') return !/ -(?:exec|execdir|delete|ok)\b|-fprint/.test(c);
+  return READERS.has(prog);
+}
+
+/** A shell line that only reads: every command of it is a read, and nothing redirects, expands, or runs a nested command. */
+export function readOnlyShell(command: string): boolean {
+  // Text in quotes is data: a `>` or a `;` inside it ends nothing.
+  const bare = command.replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, "''");
+  if (/\$\(|`|<\(|>\(|<<|\n/.test(bare)) return false;
+  if (/(?:^|[^&\d])>|\d>(?!&\d)/.test(bare.replace(/\d?>\s*\/dev\/null|2>&1|&>\s*\/dev\/null/g, ''))) return false;
+  const parts = command.split(/(?<!\\)(?:&&|\|\||;|\|)(?=(?:[^'"]|'[^']*'|"[^"]*")*$)/);
+  return parts.every((p) => readOnlySegment(p));
+}
+
+const BLOCKED = 'Tori cannot do that while a PR is attached. Reading is fine. To change anything, hand it to the PR agent through help and fix.';
+
+/** Why a tool call is refused in a turn with a PR attached, or undefined. Only a write is refused. */
 export function contextRefusal(tool: string, input: Record<string, unknown>, a: Attached | undefined): string | undefined {
-  void input;
   if (!a) return undefined;
-  return CONTEXT_TOOLS.test(tool) ? undefined : 'With a PR attached, Tori reads and answers only. Any action goes through her help and fix flow.';
+  if (CONTEXT_TOOLS.test(tool)) return undefined;
+  // The shell reads: gh and git reads, and the logs and runs of Reactor. Any write, merge, label, push, or nested command is refused. @req FR:reactor/chat/tori.context.investigate
+  if (tool === 'Bash' && typeof input.command === 'string' && readOnlyShell(input.command)) return undefined;
+  return BLOCKED;
+}
+
+/**
+ * A refusal as a notice the page renders: what was refused and what to do instead.
+ * @req FR:reactor/chat/guard.notice
+ */
+export function blockedOf(why: string): { kind: 'blocked'; reason: string; hint: string } {
+  if (why === BLOCKED) return { kind: 'blocked', reason: 'Tori cannot change anything while a PR is attached.', hint: 'Reading is fine. Hand the change to the PR agent through help and fix.' };
+  const reason = why.replace(/^A (chat|run) MUST NOT /, 'A chat never ').replace(/ MUST /, ' must ').replace(/\.?$/, '.');
+  const hint = /outside its working folder/.test(why) ? 'Work inside the folder of this chat.' : /merge|label|ready|push|force/i.test(why) ? 'Ask the owner to do it, or leave it to Reactor.' : 'Use another way, or ask the owner.';
+  return { kind: 'blocked', reason, hint };
 }

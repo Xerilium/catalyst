@@ -252,7 +252,7 @@ export interface QueueSnapshot {
   /** At most 200 items, running first. */
   items: QueueItem[];
   /** The last runs that ended, newest first: how each ended and why, so a page can tell done from failed from never started. @req FR:reactor/sweep-driver/queue.reason.each */
-  finished: Array<{ key: string; kind: string; outcome: 'done' | 'failed' | 'cancelled'; reason?: string; at: string }>;
+  finished: Array<{ key: string; kind: string; outcome: 'done' | 'failed' | 'cancelled'; reason?: string; at: string; /** The request this run answered, with the states it went through. @req FR:reactor/sweep-driver/request.trail */ request?: string; trail?: Array<{ at: string; state: string; reason?: string }> }>;
   /** Each PR of My WIP, and what puts it there: a run of Reactor, an agent session, or a WIP label. */
   sweepActive: Array<{ key: string; reactorRun: boolean; agent?: string; wipAt?: string }>;
 }

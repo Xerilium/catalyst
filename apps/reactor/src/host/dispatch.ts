@@ -9,6 +9,9 @@ import type { DispatchKind, DispatchRequest } from '@xerilium/catalyst-queue/sch
 import { writeAtomic } from './actions';
 import { reactorPath } from './userdir';
 
+export type TrailState = 'requested' | 'claimed' | 'started' | 'held' | 'released' | 'failed' | 'done' | 'cancelled' | 'dropped';
+export interface TrailEntry { at: string; state: TrailState; reason?: string }
+
 /** What a caller asks for. `command` is already filled in. */
 export interface DispatchInput { key: string; kind: DispatchKind; repoClass: DispatchRequest['repoClass']; command?: string; /** Where this one request runs, over the setting. @req FR:reactor/sweep-driver/cloud.local */ runIn?: DispatchRequest['runIn']; lean?: boolean }
 
@@ -25,7 +28,11 @@ export interface AgentDispatcher {
   /** Takes a queued request for a run. False when it is not queued any more. @req FR:reactor/sweep-driver/run.claim */
   claim(id: string): boolean;
   /** Ends a claimed request. A request the owner cancelled stays cancelled. @req FR:reactor/sweep-driver/run.output */
-  finish(id: string, status: 'done' | 'failed' | 'cancelled'): void;
+  finish(id: string, status: 'done' | 'failed' | 'cancelled', reason?: string): void;
+  /** Adds a state to the trail of a request; the same state and reason twice in a row adds one. @req FR:reactor/sweep-driver/request.trail */
+  note(id: string, state: TrailState, reason?: string): void;
+  /** Every state a request went through, oldest first, with when and why. @req FR:reactor/sweep-driver/request.trail */
+  trail(id: string): TrailEntry[];
   /** Returns one claimed request to queued, for a retry. @req FR:reactor/sweep-driver/run.retry */
   release(id: string): void;
   /** Returns each claimed request that has no live run to queued. Answers their ids. @req FR:reactor/sweep-driver/run.claim.reconcile */
@@ -56,6 +63,16 @@ export function createDispatcher({ file, now = () => new Date(), id = randomUUID
   const load = (): DispatchRequest[] => {
     try { const x: unknown = readJsonFile(file); return Array.isArray((x as { requests?: unknown })?.requests) ? (x as { requests: unknown[] }).requests.filter(isRequest) : []; } catch { return []; }
   };
+  const trailFile = `${file}.trail`;
+  const loadTrails = (): Record<string, TrailEntry[]> => { try { const x = readJsonFile(trailFile); return x && typeof x === 'object' && !Array.isArray(x) ? (x as Record<string, TrailEntry[]>) : {}; } catch { return {}; } };
+  const note = (rid: string, state: TrailState, reason?: string) => {
+    const all = loadTrails();
+    const list = all[rid] ?? [];
+    const last = list.at(-1);
+    if (last && last.state === state && last.reason === reason && state !== 'requested') return;
+    all[rid] = [...list, { at: now().toISOString(), state, ...(reason ? { reason: reason.slice(0, 300) } : {}) }].slice(-30);
+    writeAtomic(trailFile, all);
+  };
   const save = (requests: DispatchRequest[]) => {
     const open = requests.filter((r) => OPEN.has(r.status));
     const done = requests.filter((r) => !OPEN.has(r.status)).slice(-KEEP_DONE);
@@ -67,10 +84,11 @@ export function createDispatcher({ file, now = () => new Date(), id = randomUUID
       const same = (r: DispatchRequest) => r.key.toLowerCase() === input.key.toLowerCase() && r.kind === input.kind && OPEN.has(r.status);
       const open = all.find(same);
       // An ask for work that is open already counts, so a park of that work ends. @req FR:reactor/sweep-driver/wip.held.park
-      if (open) { const again = { ...open, asked: (open.asked ?? 0) + 1 }; save(all.map((r) => (r.id === open.id ? again : r))); return again; }
+      if (open) { const again = { ...open, asked: (open.asked ?? 0) + 1 }; save(all.map((r) => (r.id === open.id ? again : r))); note(open.id, 'requested', 'asked again'); return again; }
       // An assist request carries no command: the agent decides what the PR needs.
       const req: DispatchRequest = { id: id(), key: input.key, kind: input.kind, repoClass: input.repoClass, ...(input.kind !== 'assist' && input.command ? { command: input.command } : {}), ...(input.runIn ? { runIn: input.runIn } : {}), ...(input.lean ? { lean: true } : {}), status: 'queued', at: now().toISOString() };
       save([...all, req]);
+      note(req.id, 'requested');
       return req;
     },
     list: () => load(),
@@ -78,17 +96,22 @@ export function createDispatcher({ file, now = () => new Date(), id = randomUUID
       const all = load();
       if (!all.some((r) => r.id === rid && r.status === 'queued')) return false;
       save(all.map((r) => (r.id === rid ? { ...r, status: 'claimed' as const } : r)));
+      note(rid, 'claimed');
       return true;
     },
-    finish(rid, status) {
+    finish(rid, status, reason) {
       const all = load();
       if (!all.some((r) => r.id === rid && r.status === 'claimed')) return;
       save(all.map((r) => (r.id === rid ? { ...r, status } : r)));
+      note(rid, status, reason);
     },
+    note,
+    trail: (rid) => loadTrails()[rid] ?? [],
     release(rid) {
       const all = load();
       if (!all.some((r) => r.id === rid && r.status === 'claimed')) return;
       save(all.map((r) => (r.id === rid ? { ...r, status: 'queued' as const } : r)));
+      note(rid, 'released');
     },
     reclaim(live) {
       const all = load();
@@ -99,7 +122,9 @@ export function createDispatcher({ file, now = () => new Date(), id = randomUUID
     cancel(key, kind) {
       const all = load();
       if (!all.some((r) => OPEN.has(r.status) && r.key.toLowerCase() === key.toLowerCase() && (!kind || r.kind === kind))) return;
-      save(all.map((r) => (OPEN.has(r.status) && r.key.toLowerCase() === key.toLowerCase() && (!kind || r.kind === kind) ? { ...r, status: 'cancelled' as const } : r)));
+      const hit = (r: DispatchRequest) => OPEN.has(r.status) && r.key.toLowerCase() === key.toLowerCase() && (!kind || r.kind === kind);
+      for (const r of all.filter(hit)) note(r.id, 'dropped');
+      save(all.map((r) => (hit(r) ? { ...r, status: 'cancelled' as const } : r)));
     },
   };
 }

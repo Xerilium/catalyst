@@ -14,7 +14,7 @@ import { runEnv } from '../driver/safety';
 import { plainError } from './errors';
 import { fileIssue, anonymize } from './issue';
 import { TORI_TITLE } from './persona';
-import { contextBlock, contextRefusal, summaryOf, type Attached, type ContextRef } from './context';
+import { blockedOf, contextBlock, contextRefusal, summaryOf, type Attached, type ContextRef } from './context';
 import { TORI_PERSONA } from './persona';
 import { changesPr, decide, denial, refusedText, startedSessions } from './guard';
 import { absorb, fromTranscript, targetOf } from './history';
@@ -74,6 +74,8 @@ export interface ChatApi {
   interrupt(chatId: string): Promise<void>;
   /** Takes a queued message out of the queue, so the session never gets it. @req FR:reactor/chat/queue.cancel */
   cancel(chatId: string, index: number, text: string): Promise<ChatResult>;
+  /** Tells each chat of the PR that it is gone, then closes it. @req FR:reactor/chat/gone.draft */
+  gone(key: string, reason: 'pr-gone' | 'worktree-cleaned'): Promise<number>;
   /** Interrupts the step that runs and delivers the queued message, with the ones before it, at once. @req FR:reactor/chat/send.now */
   sendNow(chatId: string, index: number, text: string): Promise<ChatResult>;
   /** The answer of the owner to the question of the agent, or a skip. @req FR:reactor/chat/ask.question */
@@ -142,10 +144,10 @@ export function createChat(d: ChatDeps): ChatApi {
     return JSON.stringify([c.presence, c.agent, c.queued.length, c.notice]) !== before;
   };
   const emit = (c: Chat) => { const view = viewOf(c); for (const fn of [...c.listeners]) fn({ type: 'view', view }); };
-  const note = (c: Chat, text: string) => {
+  const note = (c: Chat, text: string, blocked?: ChatMessage['blocked']) => {
     const last = c.messages.at(-1);
     if (last?.text === text) return;
-    c.messages.push({ id: `n${c.messages.length}-${Date.now()}`, role: 'tool', text, failed: true, at: Date.now() });
+    c.messages.push({ id: `n${c.messages.length}-${Date.now()}`, role: 'tool', text, failed: true, ...(blocked ? { blocked } : {}), at: Date.now() });
   };
 
   const loadHistory = async (c: Chat): Promise<ChatMessage[]> => {
@@ -212,7 +214,7 @@ export function createChat(d: ChatDeps): ChatApi {
     const again = !!t && (t.denied.get(key) ?? 0) >= 1;
     if (t) t.denied.set(key, (t.denied.get(key) ?? 0) + 1);
     // @req FR:reactor/chat/guard.refused
-    if (!issue) note(c, refusedText(why));
+    if (!issue) note(c, refusedText(why), blockedOf(why));
     if (again && t) { note(c, `Stopped: ${message.replace(/^Not allowed: /, '')}`); void stop(c); }
     emit(c);
     return { message, interrupt: again };
@@ -697,6 +699,14 @@ export function createChat(d: ChatDeps): ChatApi {
       return () => { c.listeners.delete(fn); if (poll) clearInterval(poll); };
     },
     /** Frees the session and keeps it for the next chat. @req FR:reactor/chat/parity.close @req FR:reactor/chat/own.release */
+    async gone(key, reason) {
+      const hit = [...chats.values()].filter((c) => c.key.toLowerCase() === key.toLowerCase() && c.kind !== 'reactor');
+      for (const c of hit) {
+        for (const fn of [...c.listeners]) fn({ type: 'gone', chatId: c.id, key, reason });
+        await api.close(c.id);
+      }
+      return hit.length;
+    },
     async close(id) {
       const c = chats.get(id);
       if (!c) return;

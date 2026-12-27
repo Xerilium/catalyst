@@ -56,6 +56,14 @@ describe('driver routes', () => {
     expect(driver.paused()).toBe(true);
     expect(await (await fetch(url(host, '/api/driver/force-stop'), { method: 'POST' })).json()).toEqual({ mode: 'force', results: [] });
   });
+  // @req FR:reactor/sweep-driver/request.trail
+  it('answers the requests of one PR with their trails, and refuses a bad key', async () => {
+    const { host, driver } = await start();
+    vi.spyOn(driver, 'requests').mockReturnValue([{ id: 'q1', kind: 'sweep', status: 'queued', at: 'x', trail: [{ at: 'x', state: 'requested' }] }]);
+    expect(await (await fetch(url(host, '/api/driver/requests?key=o%2Fr%2312'))).json()).toMatchObject({ key: 'o/r#12', requests: [{ id: 'q1' }] });
+    expect((await fetch(url(host, '/api/driver/requests?key=bad'))).status).toBe(400);
+    expect((await fetch(url(host, '/api/driver/requests?key=o%2Fr%2312'), { method: 'POST' })).status).toBe(405);
+  });
   // @req FR:reactor/sweep-driver/run.now.load
   it('starts the requests that wait for memory on POST only', async () => {
     const { host, driver } = await start();

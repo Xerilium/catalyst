@@ -53,3 +53,29 @@ describe('dispatcher', () => {
     expect(atDefaultHome(() => dispatchFile({}))).toMatch(/\.xe[\\/]reactor[\\/]dispatches\.json$/);
   });
 });
+
+describe('the trail of a request', () => {
+  // @req FR:reactor/sweep-driver/request.trail
+  it('records each state of a request with its time and reason, and keeps it after the request ends', () => {
+    const { d } = make();
+    const r = d.dispatch({ key: 'o/r#5', kind: 'sweep', repoClass: 'catalyst' });
+    expect(d.claim(r.id)).toBe(true);
+    d.note(r.id, 'started');
+    d.note(r.id, 'held', 'Sessions at the limit of 3.');
+    d.note(r.id, 'held', 'Sessions at the limit of 3.');
+    d.finish(r.id, 'failed', 'The AI sign-in expired.');
+    expect(d.trail(r.id).map((t) => [t.state, t.reason])).toEqual([
+      ['requested', undefined], ['claimed', undefined], ['started', undefined], ['held', 'Sessions at the limit of 3.'], ['failed', 'The AI sign-in expired.'],
+    ]);
+    expect(d.trail(r.id)[0]!.at).toBe('2026-12-16T10:00:00.000Z');
+  });
+  // @req FR:reactor/sweep-driver/request.trail
+  it('records a request that the owner took back as dropped, and one asked again as requested again', () => {
+    const { d } = make();
+    const r = d.dispatch({ key: 'o/r#5', kind: 'sweep', repoClass: 'catalyst' });
+    d.dispatch({ key: 'o/r#5', kind: 'sweep', repoClass: 'catalyst' });
+    d.cancel('o/r#5', 'sweep');
+    expect(d.trail(r.id).map((t) => t.state)).toEqual(['requested', 'requested', 'dropped']);
+    expect(d.trail('nope')).toEqual([]);
+  });
+});

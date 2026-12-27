@@ -3706,3 +3706,31 @@ describe('the quit when done', () => {
     expect(r.driver.view().draining).toMatchObject({ left: 1, on: [{ key: 'o/r#1', kind: 'sweep' }] });
   });
 });
+
+describe('the trail of a request in the driver', () => {
+  // @req FR:reactor/sweep-driver/request.trail
+  it('records requested, claimed, started, and the failure with its reason, and lists the ended request', async () => {
+    const r = rig({ values: { 'queue.agent.maxRetries': '0' } });
+    const q = queue(r, 'o/r#1', 'review');
+    await r.driver.tick();
+    r.fx.started[0]!.finish({ status: 'failed', error: 'The AI sign-in expired.', retryable: false });
+    await r.driver.idle();
+    const states = r.dispatcher.trail(q.id).map((x) => x.state);
+    expect(states).toEqual(['requested', 'claimed', 'started', 'failed']);
+    expect(r.dispatcher.trail(q.id).at(-1)!.reason).toMatch(/sign-in expired/);
+    expect(r.driver.requests('o/r#1')[0]).toMatchObject({ id: q.id, status: 'failed' });
+    expect(r.driver.snapshot().finished[0]).toMatchObject({ key: 'o/r#1', outcome: 'failed', reason: expect.stringMatching(/sign-in expired/) });
+  });
+  // @req FR:reactor/sweep-driver/request.trail
+  it('keeps a request that left the pending work in the queue with the cause, and records it as held', async () => {
+    const r = rig({ values: { 'queue.agent.maxRetries': '1' } });
+    const q = queue(r, 'o/r#2', 'sweep');
+    await r.driver.tick();
+    r.fx.started[0]!.finish({ status: 'failed', error: 'boom' });
+    await r.driver.idle();
+    await r.driver.tick();
+    const item = r.driver.snapshot().items.find((i) => i.key === 'o/r#2')!;
+    expect(item).toMatchObject({ state: 'waiting', source: 'request', why: expect.stringMatching(/failed try|gave up/) });
+    expect(r.dispatcher.trail(q.id).some((x) => x.state === 'held' && /failed try|gave up/.test(x.reason ?? ''))).toBe(true);
+  });
+});

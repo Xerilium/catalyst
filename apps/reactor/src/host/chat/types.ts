@@ -30,6 +30,8 @@ export interface ChatMessage {
   result?: string;
   /** True when the result is an error. */
   failed?: boolean;
+  /** A step the host refused, so the page can show it as a Reactor notice. @req FR:reactor/chat/guard.notice */
+  blocked?: { kind: 'blocked'; reason: string; hint: string };
   /** True while the agent still writes it. */
   streaming?: boolean;
   /** When it was written, in ms; absent for a line the history gave no time. @req FR:reactor/chat/read.who */
@@ -80,7 +82,9 @@ export interface ChatView {
 }
 
 /** What the page streams: a whole view, or the text the agent adds to one message. */
-export type ChatEvent = { type: 'view'; view: ChatView } | { type: 'delta'; id: string; text: string };
+export type ChatEvent = { type: 'view'; view: ChatView } | { type: 'delta'; id: string; text: string }
+  /** The PR of the chat left the board, or its worktree was cleaned: the page drops the saved draft of the chat. @req FR:reactor/chat/gone.draft */
+  | { type: 'gone'; chatId: string; key: string; reason: 'pr-gone' | 'worktree-cleaned' };
 
 /** The part of an SDK message the chat reads. */
 export interface SdkMessage { type: string; [k: string]: unknown }

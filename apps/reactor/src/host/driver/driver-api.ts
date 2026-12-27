@@ -53,7 +53,7 @@ export interface DriverDeps {
   quota?: () => { resetAt: string; severity?: 'warn' | 'critical'; detail?: string; resource?: string; remaining?: number; limit?: number } | undefined;
   /** True while the sign-in of Claude Code runs. @req FR:reactor/sweep-driver/signin.start */
   signingIn?: () => boolean;
-  dispatcher: Pick<AgentDispatcher, 'list' | 'claim' | 'finish' | 'reclaim' | 'release'> & Partial<Pick<AgentDispatcher, 'cancel'>> & Partial<Pick<AgentDispatcher, 'dispatch'>>;
+  dispatcher: Pick<AgentDispatcher, 'list' | 'claim' | 'finish' | 'reclaim' | 'release'> & Partial<Pick<AgentDispatcher, 'cancel' | 'note' | 'trail'>> & Partial<Pick<AgentDispatcher, 'dispatch'>>;
   comments: { list(): PrSavedComment[]; /** Called when a comment run is done. */ consume(c: PrSavedComment): void };
   /** Tells the PR list that a comment or an action of the owner was handled. @req FR:reactor/sweep-driver/ack.row */
   acked?: (key: string, text: string) => void;
@@ -163,6 +163,8 @@ export interface Driver {
   poke(): void;
   /** Starts the waiting requests over a wait for memory, once for each. @req FR:reactor/sweep-driver/run.now.load */
   startAnyway(): void;
+  /** The requests of one PR, the last eight, each with the states it went through and why. @req FR:reactor/sweep-driver/request.trail */
+  requests(key: string): Array<{ id: string; kind: string; status: string; at: string; trail: Array<{ at: string; state: string; reason?: string }> }>;
   /** One look for work. Two calls at once make one look and one more after it. */
   tick(): Promise<void>;
   /** One sample of the machine and of each run. */

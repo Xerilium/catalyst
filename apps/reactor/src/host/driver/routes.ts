@@ -152,6 +152,14 @@ export function createDriverRoutes(driver: Driver, preflight?: () => Promise<Pre
         json(res, 200, driver.view());
         return true;
       }
+      // The requests of one PR with the states each went through. @req FR:reactor/sweep-driver/request.trail
+      if (path === '/api/driver/requests') {
+        if (method !== 'GET') { no(res); return true; }
+        const key = new URL(req.url ?? '', 'http://x').searchParams.get('key') ?? '';
+        if (!/^[\w.-]+\/[\w.-]+#\d+$/.test(key)) { json(res, 400, { message: 'Send the key of the PR, such as owner/repo#12.' }); return true; }
+        json(res, 200, { key, requests: driver.requests(key) });
+        return true;
+      }
       // Start anyway: the requests that wait for memory start once. @req FR:reactor/sweep-driver/run.now.load
       if (path === '/api/driver/start-anyway') {
         if (method !== 'POST') { no(res); return true; }

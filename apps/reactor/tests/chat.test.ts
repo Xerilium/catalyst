@@ -278,6 +278,16 @@ describe('permissions and the hard rules', () => {
     expect(e.fields).toMatchObject({ where: 'chat', tool: 'Bash', rule: expect.stringMatching(/merge/), cwd: '/work/new' });
     expect(String(e.fields!.command).length).toBe(300);
   });
+  // @req FR:reactor/chat/guard.notice
+  it('puts each refusal in the transcript as a notice with a reason and a hint', async () => {
+    const r = rig({ script: stuck });
+    const v = await started(r);
+    await ask(r, 'Bash', { command: 'gh pr merge 7 --squash' });
+    const m = lastView(r, v.chatId).messages.find((x) => x.blocked)!;
+    expect(m.blocked).toMatchObject({ kind: 'blocked', reason: expect.stringMatching(/merge/), hint: expect.any(String) });
+    expect(m.text).toMatch(/^Refused:/);
+    await r.chat.interrupt(v.chatId);
+  });
   // @req NFR:reactor/chat/no-prompt
   it('refuses at once with Not allowed, the reason, and what to try, and ends the turn when the same step is refused twice', async () => {
     const r = rig({ script: stuck });
@@ -1013,6 +1023,20 @@ describe('the sessions Reactor knows, with no chat open', () => {
     expect(r.chat.reply('acme/app', 7)).toBeUndefined();
   });
 });
+// @req FR:reactor/chat/gone.draft
+describe('a chat whose PR is gone', () => {
+  it('tells its listeners with the key and the reason, then closes the chat', async () => {
+    const r = rig();
+    const v = await open(r);
+    const seen: unknown[] = [];
+    r.chat.subscribe(v.chatId, (e) => { if (e.type === 'gone') seen.push(e); });
+    expect(await r.chat.gone('acme/app#7', 'pr-gone')).toBe(1);
+    expect(seen).toEqual([{ type: 'gone', chatId: v.chatId, key: 'acme/app#7', reason: 'pr-gone' }]);
+    expect(r.chat.view(v.chatId)).toBeUndefined();
+    expect(await r.chat.gone('acme/app#7', 'pr-gone')).toBe(0);
+  });
+});
+
 // A send while the agent works behaves like Claude Code.
 const step = (n: number): SdkMessage[] => [
   { type: 'assistant', uuid: `tu${n}`, session_id: 's-new', message: { content: [{ type: 'tool_use', id: `t${n}`, name: 'Read', input: { file_path: 'a' } }] } },

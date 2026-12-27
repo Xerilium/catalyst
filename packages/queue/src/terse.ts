@@ -11,6 +11,7 @@ export const TERSE_PROMPT = [
   '- Blocked on the owner: write "Need your {ack, response, etc}..." and add one "..." per extra ask. Write nothing more while you wait.',
   '- Not waiting but now need the owner: write "---" then a new message with the same limits.',
   '- Link every PR as [123](url). Never write #123.',
+  '- After a colon, capitalize the first word.',
 ].join('\n');
 
 /** The setting is on unless the owner turns it off. */

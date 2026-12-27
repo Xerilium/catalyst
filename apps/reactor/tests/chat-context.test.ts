@@ -29,14 +29,37 @@ describe('the summary of the agent session', () => {
 describe('the read-only rule', () => {
   const a = { repo: 'o/r', number: 7, sessionId: 'local_abc-123', summary: '' };
   it('refuses every tool that could reach a session, by its id or not', () => {
-    for (const tool of ['mcp__ccd_session_mgmt__send_message', 'SendMessage', 'Bash', 'Task', 'Skill', 'Edit', 'Write', 'WebFetch', 'mcp__reactor__spawn_session', 'mcp__ccd_session__start_session', 'mcp__some__unknown_tool']) {
-      expect(contextRefusal(tool, { to: 'local_abc-123' }, a), tool).toMatch(/reads and answers only/);
-      expect(contextRefusal(tool, { to: 'someone-else' }, a), tool).toMatch(/reads and answers only/);
+    for (const tool of ['mcp__ccd_session_mgmt__send_message', 'SendMessage', 'Task', 'Skill', 'Edit', 'Write', 'WebFetch', 'mcp__reactor__spawn_session', 'mcp__ccd_session__start_session', 'mcp__some__unknown_tool']) {
+      expect(contextRefusal(tool, { to: 'local_abc-123' }, a), tool).toMatch(/cannot do that/);
+      expect(contextRefusal(tool, { to: 'someone-else' }, a), tool).toMatch(/cannot do that/);
     }
   });
   it('allows the read tools and the page and issue tools, and nothing is refused with no PR attached', () => {
     for (const tool of ['Read', 'Glob', 'Grep', 'LS', 'TodoWrite', 'AskUserQuestion', 'mcp__reactor__read_web_page', 'mcp__reactor__file_catalyst_issue']) expect(contextRefusal(tool, {}, a), tool).toBeUndefined();
     expect(contextRefusal('Bash', { command: 'ls' }, undefined)).toBeUndefined();
+  });
+});
+
+// @req FR:reactor/chat/tori.context.investigate
+describe('read-only investigation with a PR attached', () => {
+  const a = { repo: 'o/r', number: 7, sessionId: 'local_abc-123', summary: '' };
+  const ok = [
+    'gh pr view 36 -R allytehq/allyte-api', 'gh pr checks 36', 'gh pr diff 36 | head -50', 'gh pr list -R o/r --state open', 'gh run list -R o/r --limit 5', 'gh run view 123 --log',
+    'gh api repos/o/r/pulls/36', "gh api graphql -f query='query { viewer { login } }'", 'gh api repos/o/r/pulls/36 --method GET',
+    "gh api graphql -f query='mutation { resolveReviewThread(input:{threadId:\"x\"}){thread{id}} }'",
+    'git log --oneline -5', 'git diff main...HEAD', 'git show HEAD', 'git status', 'git branch -a',
+    'tail -n 200 ~/.xe/reactor/logs/reactor.log | grep refused', 'cat ~/.xe/reactor/runs.json | jq .', 'ls -la && git status 2>&1',
+  ];
+  const no = [
+    'gh pr merge 36', 'gh pr edit 36 --add-label x', 'gh pr view 1; gh pr merge 1', 'gh api -X POST repos/o/r/issues', 'gh api repos/o/r/issues -f title=x',
+    "gh api graphql -f query='mutation { mergePullRequest(input:{pullRequestId:\"x\"}){clientMutationId} }'",
+    'git push', 'git commit -m x', 'git checkout main', 'git reset --hard', 'rm -rf x', 'gh pr view 36 > /tmp/x', 'echo hi >> f', 'claude --resume abc -p hi', 'gh pr view $(rm x)', 'sed -i s/a/b/ f', 'find . -delete', 'gh label create x',
+  ];
+  it('allows read-only shell commands of gh and git and the reads of Reactor logs', () => {
+    for (const command of ok) expect(contextRefusal('Bash', { command }, a), command).toBeUndefined();
+  });
+  it('refuses writes, merges, labels, pushes, redirects and chained or nested writes, and says what to do instead', () => {
+    for (const command of no) expect(contextRefusal('Bash', { command }, a), command).toMatch(/cannot do that.*help and fix/);
   });
 });
 

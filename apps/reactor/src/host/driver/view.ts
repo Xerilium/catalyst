@@ -27,6 +27,8 @@ export interface QueueFacts {
   /** The work that waits and runs, in order. */
   pending: () => Work[];
   autoItems: () => Work[];
+  /** Why a queued request is out of the pending work, if it is. */
+  skipWhy: (r: { id: string; key: string }) => string | undefined;
   busy: (key: string) => boolean;
   blocked: () => unknown;
   failing: () => readonly unknown[];
@@ -45,6 +47,20 @@ export interface QueueFacts {
   SNAPSHOT_ITEMS: number;
 }
 
+/** The last ended runs and ended requests, newest first. A request that ended with no run shows too, with its reason. @req FR:reactor/sweep-driver/request.trail */
+function finishedOf(d: DriverDeps): QueueSnapshot['finished'] {
+  const runs = d.registry.list().filter((r) => r.endedAt && r.kind !== 'server').map((r) => {
+    const trail = r.request ? d.dispatcher.trail?.(r.request) : undefined;
+    return { key: r.key, kind: r.kind, outcome: r.status === 'done' ? 'done' as const : r.status === 'cancelled' ? 'cancelled' as const : 'failed' as const, ...(r.error ? { reason: r.error } : {}), at: r.endedAt!, ...(r.request && trail?.length ? { request: r.request, trail } : {}) };
+  });
+  const have = new Set(runs.map((x) => x.request).filter(Boolean));
+  const reqs = d.dispatcher.list().filter((r) => (r.status === 'failed' || r.status === 'cancelled') && !have.has(r.id)).map((r) => {
+    const trail = d.dispatcher.trail?.(r.id) ?? [];
+    return { key: r.key, kind: r.kind, outcome: r.status === 'failed' ? 'failed' as const : 'cancelled' as const, ...(trail.at(-1)?.reason ? { reason: trail.at(-1)!.reason! } : r.status === 'cancelled' ? { reason: 'dropped' } : {}), at: trail.at(-1)?.at ?? r.at, request: r.id, trail };
+  });
+  return [...runs, ...reqs].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, 30);
+}
+
 /**
  * The queue as the page and the log show it: what runs, what waits and why, the parked work, and the board rows the sweep acts on.
  * @req FR:reactor/sweep-driver/queue.reason
@@ -52,7 +68,7 @@ export interface QueueFacts {
  * @req FR:reactor/sweep-driver/queued.subs
  */
 export function buildQueueSnapshot(f: QueueFacts): QueueSnapshot {
-  const { d, clock, pending, autoItems, busy, blocked, failing, holding, sys, draining, paused, lastWhy, failedAt, repeats, inflight, isAuto, isAiRun, STARVE_MS, BACKOFF_MS, SNAPSHOT_ITEMS } = f;
+  const { d, clock, pending, autoItems, skipWhy, busy, blocked, failing, holding, sys, draining, paused, lastWhy, failedAt, repeats, inflight, isAuto, isAiRun, STARVE_MS, BACKOFF_MS, SNAPSHOT_ITEMS } = f;
     const items: QueueItem[] = [];
     const sourceOf = (id: string): QueueItem['source'] => (id.startsWith('auto:') ? 'worklist' : id.startsWith('status:') ? 'status' : id.startsWith('comment:') ? 'comment' : id.startsWith('steps:') ? 'steps' : 'request');
     // The runs of Reactor, an AI session or a check, each in its subgroup. @req FR:reactor/sweep-driver/queued.subs
@@ -90,6 +106,11 @@ export function buildQueueSnapshot(f: QueueFacts): QueueSnapshot {
       const nr = reasonOf(w);
       const place = check ? ++checkPlace : rankOf.get(w.id);
       items.push({ key: w.key, kind: w.kind, source: sourceOf(w.id), state: 'waiting', why, ...(why?.startsWith(MEM_WAIT) ? { startAnyway: true } : {}), position: { n: place ?? 0, of: check ? checksWaiting : rankOf.size }, sub, ...(rankOf.has(w.id) ? { rank: rankOf.get(w.id)! } : {}), since: w.at, ...(nr ? { nextReason: nr } : {}), ...tagOf(w.key, isAuto(w.id)) });
+    }
+    // A request that is out of the pending work still shows, with the cause: it never vanishes with no reason. @req FR:reactor/sweep-driver/request.trail
+    for (const r of d.dispatcher.list().filter((x) => x.status === 'queued' && !ids.has(x.id) && !repeats.get(`${x.key}|${x.kind}`.toLowerCase())?.parked)) {
+      const why = skipWhy(r) ?? 'waiting for the resolve run of the PR';
+      items.push({ key: r.key, kind: r.kind, source: 'request', state: 'waiting', why, sub: r.kind === 'review' ? 'review' as const : 'update' as const, since: r.at, ...tagOf(r.key, false) });
     }
     // A worklist item that is left out of the pending work, with the cause.
     for (const w of autoItems()) {
@@ -172,7 +193,7 @@ export function buildQueueSnapshot(f: QueueFacts): QueueSnapshot {
       ...(global ? { hold: global } : {}),
       totals: queueTotals(items),
       items: items.slice(0, SNAPSHOT_ITEMS),
-      finished: d.registry.list().filter((r) => r.endedAt && r.kind !== 'server').sort((a, b) => Date.parse(b.endedAt!) - Date.parse(a.endedAt!)).slice(0, 30).map((r) => ({ key: r.key, kind: r.kind, outcome: r.status === 'done' ? 'done' as const : r.status === 'cancelled' ? 'cancelled' as const : 'failed' as const, ...(r.error ? { reason: r.error } : {}), at: r.endedAt! })),
+      finished: finishedOf(d),
       sweepActive,
     };
 }

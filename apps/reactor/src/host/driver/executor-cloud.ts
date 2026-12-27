@@ -203,7 +203,7 @@ export function cloudPrompt(w: Work, runId: string, branch: string): string {
     // The cloud session has no env of ours, so the prompt names the driver. @req FR:reactor/sweep-driver/context.comment.driver
     'Reactor is the driver of this run: in your shell, before any Catalyst command, set `CATALYST_DRIVER=reactor` and `CATALYST_DRIVER_TRAILER=' + REACTOR_TRAILER + '`, and use driver=reactor when a playbook takes it as an input.',
     `When you finish, write your final report into the PR context comment of ${w.key}: edit the one comment that contains ${CONTEXT_MARKER}, or add it if there is none.`,
-    `Keep its first line ${CONTEXT_MARKER} and its sections Decisions, Open threads, Last report, Suggested tasks, and Session. Put your report under Last report and the next steps under Suggested tasks.`,
+    `Keep its first line ${CONTEXT_MARKER} and its sections Decisions, Open threads, Last report, Suggested tasks, and Session. Put your report under Last report and the next steps under Suggested tasks. State each decision, open thread, and task once, in one short line; leave a section out when it has nothing new.`,
     `The last line of that comment MUST always be the status of this run. Right after you start, write the comment with the last line exactly: ${runLine(runId)} working`,
     `When you finish, set that line to exactly: ${runLine(runId)} done`,
     `When you cannot finish, such as when a step fails or you need the owner, set that line to: ${runLine(runId)} blocked: {the reason in one sentence}`,
