@@ -593,6 +593,8 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
   let auto: (() => void) | undefined;
   // Each board change checks the queue again. @req FR:reactor/sweep-driver/clean.tick
   store.subscribe(keepBoard);
+  // A read that GitHub refuses, or that cannot reach it, holds new runs with a plain notice; a good read lifts the hold. @req FR:reactor/sweep-driver/breaker.fatal.github-signin
+  store.watchErrors?.((e) => { if (e) driver.cause(e.message); else driver.clearCause(); });
   keepBoard();
   // An action saved may be a new request. @req FR:reactor/sweep-driver/run.tick
   actions.subscribe(() => driver.poke());
