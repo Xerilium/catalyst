@@ -325,6 +325,8 @@ describe('worktrees', () => {
   const world = (o: { origin?: string; fetchFails?: boolean; checkout?: boolean; open?: Set<string>; capGB?: number; disk?: Record<string, number> } = {}) => {
     const dirty = new Set<string>();
     const ahead = new Set<string>();
+    // Folders whose PR was force-pushed: the old head is not in the new one, and nothing was added to it.
+    const forced = new Set<string>();
     const held = new Map<string, string>();
     const notes: [string, string][] = [];
     let clockMs = 1000;
@@ -342,7 +344,7 @@ describe('worktrees', () => {
       const verb = a[2];
       if (verb === 'remote') return o.origin ?? 'git@github.com:O/R.git\n';
       if (verb === 'status') return dirty.has(src) ? ' M file.ts\n' : '';
-      if (verb === 'rev-list') return ahead.has(src) ? '1\n' : '0\n';
+      if (verb === 'rev-list') return ahead.has(src) ? '1\n' : forced.has(src) && String(a[4]).startsWith('FETCH_HEAD') ? '2\n' : '0\n';
       if (verb === 'reset') return '';
       if (verb === 'fetch') { if (o.fetchFails) throw new Error('no PR head'); const b = a[5]!.split(':refs/heads/')[1]; if (b) branches.get(src)?.add(b); return ''; }
       if (verb === 'worktree' && a[3] === 'add') {
@@ -371,7 +373,7 @@ describe('worktrees', () => {
       now: () => (clockMs += 10 + skew), indexFile: '/r/index.json', capGB: () => o.capGB ?? 20, open: () => o.open, notify: (k, what) => { notes.push([k, what]); },
     });
     // The sources file lives in the fake disk too.
-    return { w, calls, removed, branches, dirs, files, dev, dirty, ahead, notes, age: (ms: number) => { skew += ms; } };
+    return { w, calls, removed, branches, dirs, files, dev, dirty, ahead, forced, notes, age: (ms: number) => { skew += ms; } };
   };
   // @req FR:reactor/sweep-driver/run.worktree.stable
   // @req FR:reactor/sweep-driver/run.worktree.reuse
@@ -472,6 +474,24 @@ describe('worktrees', () => {
     const third = await x.w.prepare(work(), 'o_r_5');
     expect(third.dir).not.toBe(first.dir);
     expect(x.notes[1]![1]).toMatch(/commits that are not pushed/);
+  });
+  // @req FR:reactor/sweep-driver/run.worktree.forced
+  it('resets a kept worktree after the PR is force-pushed, and still keeps one that holds commits of its own', async () => {
+    const x = world();
+    const first = await x.w.prepare(work(), 'o_r_5');
+    await first.cleanup();
+    // The last run left the old head as it was: a force-push makes it look ahead of the new head, and it is no unsaved work.
+    x.forced.add(first.dir);
+    const again = await x.w.prepare(work(), 'o_r_5');
+    expect(again.dir).toBe(first.dir);
+    expect(x.notes).toEqual([]);
+    expect(x.calls).toContainEqual(['git', '-C', first.dir, 'update-ref', expect.stringMatching(/^refs\/reactor\/head-/), 'FETCH_HEAD']);
+    await again.cleanup();
+    // A commit on top of the head Reactor put there is work that is not pushed.
+    x.ahead.add(first.dir);
+    const third = await x.w.prepare(work(), 'o_r_5');
+    expect(third.dir).not.toBe(first.dir);
+    expect(x.notes[0]![1]).toMatch(/commits that are not pushed/);
   });
   /**
    * @req FR:reactor/sweep-driver/run.worktree

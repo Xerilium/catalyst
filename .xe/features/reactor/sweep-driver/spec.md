@@ -165,6 +165,7 @@ Project Maintainer needs each Review, Sweep, Assist, and Autopilot request and e
   - **FR:run.worktree.checkouts** (P2): Host MUST find the owner's checkout in the folder of `queue.checkouts`, and use the cache clone when none is set
   - **FR:run.worktree.prune** (P3): Host MUST prune the worktree entries of the source repo when it removes a worktree
   - **FR:run.worktree.keep** (P1): Host MUST keep the worktree and its run-local branch of a PR when a run ends, whatever its end state; only the worktree of a status update, which has a path of its own per run, goes when the run ends
+  - **FR:run.worktree.forced** (P2): After a force-push, the kept worktree of the PR MUST reset to the new head, and only commits past the head that Reactor put there last count as work that is not pushed
   - **FR:run.worktree.reuse** (P1): A run of a PR with a kept worktree MUST fetch the PR head into it and reset it to that head, with no new clone and no new worktree; a kept worktree with uncommitted changes or commits that are not pushed MUST NOT be reset, and the run takes a worktree of its own, with a History entry that says why
   - **FR:run.worktree.merged** (P1): Host MUST remove the worktrees of a PR once the PR is merged or closed, that is, when it is no longer an open PR of the board
   - **FR:run.worktree.size** (P2): Host MUST keep the worktrees under the size set by `queue.agent.worktreeGB` (default 20 GB), and past it MUST remove the least recently used first, never one a live run uses

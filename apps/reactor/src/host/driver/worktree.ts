@@ -250,9 +250,12 @@ export function createWorktrees({
             // Fetch the PR head into the kept worktree and reset it there, unless it holds work that is not saved. @req FR:reactor/sweep-driver/run.worktree.reuse
             const fetched = await git('git', ['-C', dir, 'fetch', '--quiet', 'origin', `refs/pull/${n}/head`]).then(() => true, () => false);
             const dirty = String((await git('git', ['-C', dir, 'status', '--porcelain']).catch(() => 'unreadable')) ?? '').trim();
-            const ahead = fetched ? Number(String((await git('git', ['-C', dir, 'rev-list', '--count', 'FETCH_HEAD..HEAD']).catch(() => '1')) ?? '1').trim()) : 0;
+            // Work that is not pushed is what lies past the head that Reactor put here last; after a force-push the old head is not in the new one, and it is no unsaved work. @req FR:reactor/sweep-driver/run.worktree.forced
+            const mark = `refs/reactor/head-${nodePath.basename(dir)}`;
+            const base = await git('git', ['-C', dir, 'rev-parse', '--verify', '--quiet', mark]).then(() => mark, () => 'FETCH_HEAD');
+            const ahead = fetched ? Number(String((await git('git', ['-C', dir, 'rev-list', '--count', `${base}..HEAD`]).catch(() => '1')) ?? '1').trim()) : 0;
             if (!dirty && ahead === 0) {
-              if (fetched) await git('git', ['-C', dir, 'reset', '--hard', '--quiet', 'FETCH_HEAD']);
+              if (fetched) { await git('git', ['-C', dir, 'reset', '--hard', '--quiet', 'FETCH_HEAD']); await git('git', ['-C', dir, 'update-ref', mark, 'FETCH_HEAD']).catch(() => undefined); }
               remember(src);
               return await kept(dir, runId);
             }
@@ -274,6 +277,7 @@ export function createWorktrees({
         // The run-local branch starts at the head of the PR; with no PR head, at the head of the source.
         const fetched = await git('git', ['-C', src, 'fetch', '--quiet', 'origin', `+refs/pull/${n}/head:refs/heads/${branch}`]).then(() => true, () => false);
         await git('git', ['-C', src, 'worktree', 'add', ...(fetched ? [dir, branch] : ['-b', branch, dir])]);
+        if (fetched) await git('git', ['-C', dir, 'update-ref', `refs/reactor/head-${nodePath.basename(dir)}`, 'HEAD']).catch(() => undefined);
         remember(src);
       } catch { return empty(); }
       // A run that cannot share the PR's worktree works in a short-lived one, removed when the run ends. @req FR:reactor/sweep-driver/run.worktree.one
