@@ -63,6 +63,7 @@ import { FollowupRowItem, followupRows, isFollowupRow } from './FollowupsGroup';
 import { choseFirst, replyText } from './actionSets';
 import { CloudSetupDialog } from './CloudSetup';
 import { SetupDialog } from './SetupDialog';
+import { StatesPage } from './statesPage';
 import { errorText } from './errorText';
 import { timeText, dayTimeText } from './format';
 
@@ -234,6 +235,8 @@ class Declined extends Error {}
  * @req FR:reactor/board-page/act.nomerge
  */
 export function QueuePage(props: { host: QueueHost; now?: () => number }) {
+  // A page of every shared component in each state, for a reviewer. @req FR:reactor/board-page/look.consistency
+  if (location.hash === '#/states') return <Region native={false}><StatesPage /></Region>;
   return (
     <Region native={!!(props.host as { setTheme?: unknown }).setTheme}>
       {/* One groups guide for the board and Settings. @req FR:reactor/board-page/guide */}

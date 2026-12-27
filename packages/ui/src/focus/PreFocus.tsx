@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import type { QueueRow } from '@xerilium/catalyst-queue/schema';
 import { Button, Checkbox, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Play24Regular } from '../genesis';
 import { S, t } from '../strings';
+import { numText } from '../format';
 import { preKpis, preRows, type PreBox } from './preset';
 
 /**
@@ -30,7 +31,7 @@ export function PreFocus({ boxes, cards, onStart, onClose }: {
         <DialogBody>
           <DialogTitle>{S.preTitle}</DialogTitle>
           <DialogContent>
-            <p className="rx-pf-kpi" data-testid="pre-kpis">{[t('preKpiPrs', { n: k.prs }), k.files ? t('preKpiFiles', { n: k.files }) : '', k.lines ? t('preKpiLines', { n: k.lines }) : '', k.spec ? t('preKpiSpec', { n: k.spec }) : ''].filter(Boolean).join(' · ')}</p>
+            <p className="rx-pf-kpi" data-testid="pre-kpis">{[t('preKpiPrs', { n: k.prs }), k.files ? t('preKpiFiles', { n: numText(k.files) }) : '', k.lines ? t('preKpiLines', { n: numText(k.lines) }) : '', k.spec ? t('preKpiSpec', { n: numText(k.spec) }) : ''].filter(Boolean).join(' · ')}</p>
             <div className="rx-pf-opts">
               {shown.map(({ b, n }) => <Checkbox key={b.id} data-testid={`pre-${b.id}`} label={label(b, n)} checked={(b.kind === 'other' && on.allrepos === true) || (on[b.id] ?? b.on)} disabled={b.kind === 'other' && on.allrepos === true} onChange={(_, d) => setOn({ ...on, [b.id]: !!d.checked })} />)}
             </div>

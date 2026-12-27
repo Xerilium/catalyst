@@ -884,3 +884,12 @@ li:not(:hover):not(:focus-within):not([aria-selected=true]) .rx-answer { opacity
 /* A press shows at once on every command button and menu item, before the host answers. @req FR:reactor/board-page/act.progress */
 .rx-act.fui-Button:active:not(:disabled), .rx-tbb.fui-Button:active:not(:disabled), .rx-cb.fui-Button:active:not(:disabled), .rx-menu .fui-MenuItem:active { background: var(--rx-press); }
 .rx-crash { padding: var(--gen-space-xl) var(--gen-space-l); }
+
+/* The page of component states at #/states. */
+.rx-states { box-sizing: border-box; height: 100vh; overflow: auto; padding: var(--gen-space-xl); background: var(--gen-color-surface-1); color: var(--gen-color-text-primary); }
+.rx-states h1 { margin: 0 0 var(--gen-space-l); font-size: var(--gen-type-title3-size); line-height: var(--gen-type-title3-line-height); }
+.rx-states-row { display: grid; grid-template-columns: 180px 1fr; align-items: start; gap: var(--gen-space-l); padding: var(--gen-space-m) 0; border-top: 1px solid var(--gen-color-surface-stroke); }
+.rx-states-row h3 { margin: 0; font-size: var(--gen-type-body1-size); font-weight: var(--gen-type-weight-semibold); }
+.rx-states-cells { display: flex; flex-wrap: wrap; gap: var(--gen-space-xl); }
+.rx-states-cell { display: grid; gap: var(--gen-space-xs); margin: 0; min-width: 120px; }
+.rx-states-cell figcaption { font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); color: var(--gen-color-text-secondary); }

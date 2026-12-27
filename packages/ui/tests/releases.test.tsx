@@ -130,6 +130,18 @@ describe('the Agents list in Settings', () => {
     expect(await within(off.list).findByText('Open Reactor from Claude Desktop to list its sessions.')).toBeInTheDocument();
     expect(within(off.list).queryByText('No agent sessions found.')).toBeNull();
   });
+  /** @req FR:reactor/releases/agents.bridge.unavailable */
+  it('shows a standing not-reachable bridge as calm info with its plain reason: no alert, no retry button, and one read of the host', async () => {
+    const reason = 'Claude Desktop session tools are not reachable from Reactor.';
+    const agents = vi.fn(async () => ({ agents: [], bridge: { available: false, reason } }));
+    const off = await open({ agents });
+    const note = await within(off.list).findByText(reason);
+    expect(note.closest('[role=alert]')).toBeNull();
+    expect(note.closest('[role=status]')).not.toBeNull();
+    expect(within(off.list).queryByRole('button', { name: /retry|try again|check again/i })).toBeNull();
+    await new Promise((r) => setTimeout(r, 300));
+    expect(agents).toHaveBeenCalledTimes(1);
+  });
   it('shows the empty note when the bridge works and no session exists', async () => {
     const { list } = await open({ agents: vi.fn(async () => ({ agents: [], bridge: { available: true } })) });
     expect(await within(list).findByText('No agent sessions found.')).toHaveClass('rx-note');
