@@ -944,9 +944,9 @@ describe('System lists', () => {
   /** @req FR:reactor/sweep-driver/monitor.system */
   it('styles the Reactor row on the System tab with the brand accent, as the old flyout did', () => {
     for (const rule of [
-      /:is\(\.rx-topfly, \.rx-sysl\) \.rx-urow\[data-reactor\] \{[^}]*border-inline-start-color: var\(--gen-color-brand-50\)/,
-      /:is\(\.rx-topfly, \.rx-sysl\) \.rx-urow\[data-reactor\] \.rx-urow-n \{[^}]*color: var\(--gen-color-brand-50\)/,
-      /:is\(\.rx-topfly, \.rx-sysl\) \.rx-urow\[data-reactor\] \.rx-ubar-f \{[^}]*background: var\(--gen-color-brand-50\)/,
+      /\.rx-sysl \.rx-urow\[data-reactor\] \{[^}]*border-inline-start-color: var\(--gen-color-brand-50\)/,
+      /\.rx-sysl \.rx-urow\[data-reactor\] \.rx-urow-n \{[^}]*color: var\(--gen-color-brand-50\)/,
+      /\.rx-sysl \.rx-urow\[data-reactor\] \.rx-ubar-f \{[^}]*background: var\(--gen-color-brand-50\)/,
       /\.rx-sysl \.rx-urow\.rx-umore \{[^}]*height: 56px/,
     ]) expect(css).toMatch(rule);
     expect(css).toMatch(/\.rx-sysl \{[^}]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)[^}]*gap: var\(--gen-space-xxl/);

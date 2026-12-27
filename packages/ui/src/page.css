@@ -7,13 +7,12 @@
 body { margin: 0; background: var(--gen-color-surface-1); }
 /* The chrome band is 52px on macOS, and 48px on Windows under a 40px title bar. The page sets data-platform on the root. */
 /* The header rows share one height, and the row is a drag region. @req FR:reactor/board-page/look.header.height */
-html { --rx-hh: 48px; --rx-tb: 0px; --rx-hov: color-mix(in srgb, var(--gen-color-text-primary) 6%, transparent); --rx-press: color-mix(in srgb, var(--gen-color-text-primary) 10%, transparent); --rx-sel: color-mix(in srgb, var(--gen-color-brand-50) 14%, transparent); --rx-chrome: color-mix(in srgb, var(--gen-color-surface-2) 80%, var(--gen-color-surface-1)); }
+html { --rx-hh: 48px; --rx-hov: color-mix(in srgb, var(--gen-color-text-primary) 6%, transparent); --rx-press: color-mix(in srgb, var(--gen-color-text-primary) 10%, transparent); --rx-sel: color-mix(in srgb, var(--gen-color-brand-50) 14%, transparent); --rx-chrome: color-mix(in srgb, var(--gen-color-surface-2) 80%, var(--gen-color-surface-1)); }
 /* A scrim is the shadow color at 32% in light and 50% in dark. @req FR:reactor/board-page/look.scrim */
 /* Text links use brand 60 in light and brand 70 in dark. @req FR:reactor/board-page/look.link */
 [data-gen-mode] { --rx-scrim: color-mix(in srgb, var(--gen-color-shadow-cast) 32%, transparent); --rx-link: var(--gen-color-brand-60); }
 [data-gen-mode=dark] { --rx-scrim: color-mix(in srgb, var(--gen-color-shadow-cast) 50%, transparent); --rx-link: var(--gen-color-brand-70); --rx-sel: color-mix(in srgb, var(--gen-color-brand-50) 22%, transparent); }
 .rx-region { min-height: 100vh; background: var(--gen-color-surface-1); color: var(--gen-color-text-primary); font-family: var(--gen-type-family); font-size: var(--gen-type-body1-size); line-height: var(--gen-type-body1-line-height); -webkit-font-smoothing: antialiased; }
-.rx-solo { min-height: 100vh; }
 /* Focus: a 2px accent ring on every control; macOS draws a soft 3px ring. @req FR:reactor/board-page/look.native.focus */
 /* Scrollbars: macOS keeps the system overlay bars; the others get thin neutral bars. @req FR:reactor/board-page/look.native.scroll */
 html:not([data-platform=darwin]) * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--gen-color-text-secondary) 55%, transparent) transparent; }
@@ -43,8 +42,6 @@ html:not([data-platform=darwin]) * { scrollbar-width: thin; scrollbar-color: col
 /* A zero chip: muted color at full strength with a dashed border. @req FR:reactor/board-page/filter.counts.zero */
 .rx-chip[data-zero] { color: var(--gen-color-text-secondary); border-style: dashed; }
 .rx-mi { display: flex; gap: var(--gen-space-m); min-width: 220px; white-space: nowrap; }
-.rx-mc { margin-inline-start: auto; color: var(--gen-color-text-secondary); }
-.rx-mz { color: var(--gen-color-text-secondary); }
 /* Filtered-none: the line, one chip for each active filter, and Clear filters. */
 .rx-none { display: grid; justify-items: center; gap: var(--gen-space-s); padding: var(--gen-space-xxxl) var(--gen-space-l); }
 .rx-none .rx-note { padding: 0; }
@@ -236,8 +233,6 @@ html[data-shell=native][data-platform=darwin] body, html[data-shell=native][data
 .rx-head .fui-Button__icon, .rx-tb .fui-Button__icon { font-size: 24px; }
 .rx-hi.fui-Button { width: 32px; min-width: 32px; padding: 0; }
 .rx-hb.fui-Button[aria-pressed=true] { color: var(--gen-color-brand-50); }
-.rx-xs.fui-Button { width: 32px; min-width: 32px; height: 32px; padding: 0; color: var(--gen-color-text-secondary); }
-.rx-xs.fui-Button:hover { color: var(--gen-color-text-primary); }
 /* A click leaves no ring on a header control: only the keyboard shows one. @req FR:reactor/board-page/look.header.focus */
 .rx-head .fui-Button:focus:not(:focus-visible):not([data-fui-focus-visible]), .rx-tb .fui-Button:focus:not(:focus-visible):not([data-fui-focus-visible]) { outline: none; box-shadow: none; }
 .rx-ttl { display: flex; align-items: baseline; gap: var(--gen-space-s); min-width: 0; line-height: 18px; }
@@ -256,10 +251,8 @@ html[data-shell=native][data-platform=darwin] body, html[data-shell=native][data
 .rx-search input:focus-visible { outline: none; box-shadow: none; }
 .rx-search input::placeholder { color: var(--gen-color-text-secondary); }
 .rx-search input::-webkit-search-cancel-button { display: none; }
-.rx-search:focus-within .rx-kbd { display: none; }
 .rx-sx { display: grid; place-items: center; width: 24px; height: 24px; border: 0; border-radius: 4px; background: none; color: inherit; padding: 0; }
 .rx-sx:hover { background: var(--rx-press); }
-.rx-kbd { font-family: var(--gen-type-code-family); font-size: var(--gen-type-caption1-size); line-height: 16px; border: 1px solid var(--gen-color-surface-stroke); border-radius: 4px; padding: 0 5px; color: var(--gen-color-text-secondary); }
 .rx-stale { font-size: var(--gen-type-caption1-size); color: var(--gen-color-status-warning-fg); white-space: nowrap; }
 .rx-hr { position: relative; }
 /* The Sweep flyout of the top bar opens under its button, at the end edge. @req FR:reactor/board-page/nav.tools.top */
@@ -453,9 +446,7 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
   .rx-dt { margin-inline-start: 16px; }
   .rx-kv:not([data-fact]) { grid-template-columns: 1fr; gap: var(--gen-space-xxs); }
   .rx-kv[data-fact] { grid-template-columns: 6rem minmax(0, 1fr); }
-  .rx-fcols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .rx-search { flex: 1 1 100%; }
-  .rx-asof { display: none; }
   .rx-skr { grid-template-columns: 1.6rem 1.6rem 3.6rem 1fr; }
   .rx-skr .rx-sk:nth-child(n+5) { display: none; }
 }
@@ -476,7 +467,7 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-ring { display: block; overflow: visible; }
 .rx-ring-t { stroke: currentColor; opacity: .28; }
 .rx-ring-f { stroke: currentColor; transition: stroke-dasharray var(--gen-duration-normal) var(--gen-ease-deliberate); }
-.rx-ring-p rect, .rx-ring-p circle, .rx-ring-d { fill: currentColor; }
+.rx-ring-p rect, .rx-ring-p circle { fill: currentColor; }
 .rx-ring-p path { fill: currentColor; stroke: currentColor; stroke-width: 0.8; }
 .rx-ring[data-tone=off] { color: var(--gen-color-text-secondary); }
 .rx-ring[data-tone=ok] { color: var(--gen-color-status-success-fg); }
@@ -495,7 +486,6 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 /* What's using it: the cause line takes the tone; the bars stay neutral, because the machine is over, not the group. @req FR:reactor/sweep-driver/usage.block */
 .rx-use { margin: 0 8px 6px; }
 .rx-use.rx-card { margin: 0 0 var(--gen-space-m); padding: var(--gen-space-m); }
-.rx-use-h { margin: 0; font-size: var(--gen-type-body1-size); font-weight: var(--gen-type-weight-semibold); color: var(--gen-color-text-primary); }
 .rx-use-l, .rx-use-c, .rx-use-x { margin: 2px 0 0; font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); color: var(--gen-color-text-secondary); font-variant-numeric: tabular-nums; }
 .rx-use-l[data-level=near] { color: var(--gen-color-status-warning-fg); }
 .rx-use-l[data-level=over] { color: var(--gen-color-status-error-fg); }
@@ -510,16 +500,10 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-urow-c { font-size: var(--gen-type-caption1-size); color: var(--gen-color-text-secondary); }
 /* The Reactor row of the memory list: its name opens its parts, and a small trend line sits by its figure. @req FR:reactor/sweep-driver/monitor.usage.reactor @req FR:reactor/sweep-driver/monitor.usage.trend */
 .rx-utrend { flex: none; margin-left: auto; color: var(--gen-color-text-secondary); }
-.rx-urx { margin: var(--gen-space-s) 0 0; padding: var(--gen-space-s); border: 1px solid var(--gen-color-surface-stroke); border-radius: var(--gen-radius-s); }
-.rx-urx-l, .rx-urx-c { list-style: none; margin: 0; padding: 0; }
-.rx-urx-l li { display: flex; justify-content: space-between; gap: var(--gen-space-s); }
 .rx-ubadge { display: inline-block; padding: 0 6px; border: 1px solid var(--gen-color-surface-stroke); border-radius: 999px; color: var(--gen-color-text-primary); }
 /* The popover cause lines sit under the meters with no list. @req FR:reactor/sweep-driver/gauge.popover.usage */
 .rx-use-p { margin: 0 8px 6px; }
 /* Capacity of Monitoring: the meters with no card, the cause lines, and the link to the machine flyout. @req FR:reactor/sweep-driver/monitor.usage */
-.rx-capmore.fui-Button { min-width: 0; height: auto; min-height: 0; margin: var(--gen-space-xs) 0 0; padding: 2px var(--gen-space-xs); font-weight: var(--gen-type-weight-regular); color: var(--gen-color-brand-50); }
-.rx-capmore.fui-Button:hover { color: var(--gen-color-brand-50); background: var(--rx-hov); }
-.rx-capmore .fui-Button__icon { color: inherit; }
 /* The machine flyout: the top users with their toggle, then every session and server. */
 .rx-usew .rx-use { margin: 0; }
 .rx-useh { margin: 0; font-size: var(--gen-type-body1-size); line-height: var(--gen-type-body1-line-height); font-weight: var(--gen-type-weight-semibold); color: var(--gen-color-text-primary); }
@@ -536,7 +520,6 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-qrow { cursor: pointer; }
 .rx-qrow:hover { background: var(--rx-hov); }
 .rx-qrow:focus-within { outline: 2px solid var(--gen-color-brand-50); outline-offset: -2px; }
-.rx-qnum { margin-inline-start: 2px; font-weight: var(--gen-type-weight-semibold); }
 .rx-qopen { all: unset; cursor: pointer; text-align: start; }
 .rx-qcard { display: flex; flex-direction: column; gap: 2px; }
 .rx-monfly p { margin: 0 0 var(--gen-space-s); }
@@ -575,8 +558,6 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-hstat { display: flex; align-items: center; gap: var(--gen-space-xs); font-weight: var(--gen-type-weight-semibold); }
 /* The stop card keeps clear of the Monitoring title. */
 .rx-mon .rx-monh + .rx-err, .rx-mon .rx-monh + .rx-stopped { margin-top: var(--gen-space-l); }
-.rx-labsep > span + span::before { content: "·"; margin-inline-end: var(--gen-space-s); }
-.rx-usef .fui-Button__icon { margin-inline-end: var(--gen-space-xs); }
 .rx-seg { display: inline-flex; gap: 2px; padding: 2px; border-radius: 6px; background: var(--gen-color-surface-2, var(--gen-color-surface-raised)); }
 .rx-seg .fui-ToggleButton[aria-pressed=true] { background: var(--gen-color-surface-1); color: var(--gen-color-text-primary); font-weight: var(--gen-type-weight-semibold); }
 .rx-mtbl .rx-num { text-align: end; font-variant-numeric: tabular-nums; }
@@ -623,7 +604,6 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-capsd[data-state=held] { background: var(--gen-color-text-secondary); }
 .rx-capsg { color: var(--gen-color-text-secondary); }
 .rx-mi { display: flex; flex-direction: column; }
-.rx-mid { font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); max-width: 280px; white-space: normal; }
 .rx-kpib { display: flex; align-items: stretch; gap: var(--gen-space-xs); padding: var(--gen-space-m) var(--gen-space-s) var(--gen-space-m) var(--gen-space-l); background: var(--gen-color-surface-2); cursor: default; }
 .rx-kpib:hover { background: var(--rx-hov); }
 .rx-kpig { flex: 1 1 auto; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--gen-space-s); }
@@ -634,11 +614,6 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-capn { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--gen-space-s); margin: 0; padding: var(--gen-space-s) var(--gen-space-l); font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); color: var(--gen-color-text-primary); }
 .rx-capn[data-tone=error], .rx-capn[data-tone=critical] { background: color-mix(in srgb, var(--gen-color-status-error-fg) 14%, transparent); }
 .rx-capn[data-tone=warn] { background: color-mix(in srgb, var(--gen-color-status-warning-fg) 14%, transparent); }
-.rx-capn .rx-glyph { flex: none; }
-.rx-capn[data-tone=error] .rx-glyph, .rx-capn[data-tone=critical] .rx-glyph { color: var(--gen-color-status-error-fg); }
-.rx-capn[data-tone=warn] .rx-glyph { color: var(--gen-color-status-warning-fg); }
-.rx-glyph .rx-ring-p rect, .rx-glyph .rx-ring-p circle { fill: currentColor; }
-.rx-glyph .rx-ring-p path { fill: currentColor; stroke: currentColor; stroke-width: 0.8; }
 .rx-sesb { padding: var(--gen-space-s) var(--gen-space-l) var(--gen-space-s); }
 .rx-sesh { display: flex; justify-content: space-between; margin-bottom: var(--gen-space-xs); font-size: var(--gen-type-caption1-size); font-weight: var(--gen-type-weight-semibold); color: var(--gen-color-text-secondary); }
 .rx-sesl { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--gen-space-m); }
@@ -650,8 +625,6 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-ses { display: grid; grid-template-columns: var(--rx-sesw) minmax(0, 1fr); column-gap: var(--gen-space-m); align-items: start; }
 .rx-sesr { display: block; white-space: nowrap; font-weight: var(--gen-type-weight-semibold); }
 .rx-sesp { display: flex; flex-wrap: nowrap; gap: var(--gen-space-xs) var(--gen-space-s); min-width: 0; overflow: hidden; white-space: nowrap; }
-.rx-nothing { padding: var(--gen-space-m) var(--gen-space-l) var(--gen-space-l); }
-.rx-nothing p { margin: 0; }
 /* Needs live test: the Active server and Pending headers, the starting state, and the larger row of an active server. @req FR:reactor/board-page/open.groups.live.split */
 .rx-lvst { display: inline-flex; align-items: center; gap: var(--gen-space-xs); color: var(--gen-color-text-secondary); }
 .rx-ack { display: flex; align-items: center; gap: var(--gen-space-xs); padding: 0 var(--gen-space-m) var(--gen-space-xs) 76px; font-size: var(--gen-type-caption1-size); color: var(--gen-color-text-secondary); }
@@ -667,11 +640,10 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 
 /* The Auto-sweep control: two segments flush with the top and the end of the header. @req FR:reactor/sweep-driver/gauge.popover.auto */
 .rx-aseg { display: flex; align-items: stretch; border-inline-start: 1px solid var(--gen-color-surface-stroke); border-block-end: 1px solid var(--gen-color-surface-stroke); border-end-start-radius: var(--gen-radius-m); font-size: var(--gen-type-caption1-size); }
-.rx-asa, .rx-ass, .rx-aseg .rx-capst { display: inline-flex; align-items: center; gap: var(--gen-space-xs); height: auto; padding: 0 var(--gen-space-m); border: 0; border-radius: 0; background: transparent; color: var(--gen-color-text-primary); font-family: var(--gen-type-family); font-size: inherit; cursor: default; }
+.rx-asa, .rx-aseg .rx-capst { display: inline-flex; align-items: center; gap: var(--gen-space-xs); height: auto; padding: 0 var(--gen-space-m); border: 0; border-radius: 0; background: transparent; color: var(--gen-color-text-primary); font-family: var(--gen-type-family); font-size: inherit; cursor: default; }
 .rx-asa { color: var(--gen-color-text-secondary); }
-.rx-asa + .rx-capst, .rx-asa + .rx-ass { border-inline-start: 1px solid var(--gen-color-surface-stroke); }
+.rx-asa + .rx-capst { border-inline-start: 1px solid var(--gen-color-surface-stroke); }
 .rx-aseg .rx-capst:hover { background: var(--rx-hov); }
-.rx-ass { color: var(--gen-color-text-secondary); }
 /* The two segments are set apart, and a sign-in error reads red. @req FR:reactor/sweep-driver/held.signin.tone */
 .rx-aseg > :nth-child(n+2) { border-inline-start: 1px solid color-mix(in srgb, var(--gen-color-text-secondary) 45%, transparent); }
 .rx-aseg[data-state=error] { background: color-mix(in srgb, var(--gen-color-status-error-fg) 14%, transparent); }
@@ -685,7 +657,6 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-pie[data-state=paused] { color: var(--gen-color-brand-50); }
 .rx-srv { display: grid; grid-template-columns: minmax(0, 1fr) auto 24px 24px; column-gap: var(--gen-space-m); align-items: center; }
 .rx-srvm { display: block; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rx-srvt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--gen-color-text-secondary); }
 .rx-srvn { white-space: nowrap; font-size: var(--gen-type-caption1-size); }
 .rx-kpib { border-block-start: 1px solid var(--gen-color-surface-stroke); }
 .rx-sesb + .rx-sesb { border-block-start: 1px solid var(--gen-color-surface-stroke); }
@@ -707,8 +678,6 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-pvtabs .rx-segb { height: 24px; padding: 0 var(--gen-space-s); font-size: var(--gen-type-caption1-size); }
 
 /* The address bar of the Server tab sits under the PR header. @req FR:reactor/app/pane.server.bar */
-.rx-sbar { display: flex; padding: 0 var(--gen-space-s) var(--gen-space-xs); }
-.rx-sbar .fui-Input { flex: 1; min-width: 0; }
 
 /* The loading screen of the pane. @req FR:reactor/app/pane.loading */
 .rx-pload { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: var(--gen-space-s); background: var(--rx-chrome); color: var(--gen-color-text-secondary); font-size: var(--gen-type-caption1-size); }
@@ -833,20 +802,7 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 /* The answer panel of an AI question. @req FR:reactor/decisions/panel.options */
 .rx-dq { display: flex; flex-direction: column; gap: var(--gen-space-s); margin-block: var(--gen-space-xs); min-width: 0; }
 .rx-dq h4 { margin: 0; font-size: var(--gen-type-body1-size); font-weight: var(--gen-type-weight-semibold); overflow-wrap: anywhere; }
-.rx-dq-opts { display: flex; flex-direction: column; gap: var(--gen-space-xs); }
-.rx-dq-opt { display: flex; gap: var(--gen-space-s); align-items: flex-start; padding: var(--gen-space-s); border: 1px solid var(--gen-color-surface-stroke); border-radius: var(--gen-radius-m); cursor: pointer; min-width: 0; }
-.rx-dq-opt[data-on] { border-color: var(--gen-color-brand-50); background: var(--gen-color-surface-raised); }
-.rx-dq-opt:focus-within { outline: 2px solid var(--gen-color-brand-50); outline-offset: 1px; }
-.rx-dq-ot { display: flex; flex-wrap: wrap; gap: 2px var(--gen-space-xs); min-width: 0; overflow-wrap: anywhere; }
 .rx-dq-key { color: var(--gen-color-text-secondary); font-variant-numeric: tabular-nums; }
-.rx-dq-rec { font-size: var(--gen-type-caption1-size); color: var(--gen-color-text-primary); font-weight: var(--gen-type-weight-semibold); }
-.rx-dq-od { flex-basis: 100%; color: var(--gen-color-text-secondary); font-size: var(--gen-type-caption1-size); }
-.rx-dq-other, .rx-dq-note { display: flex; flex-direction: column; gap: 2px; font-size: var(--gen-type-caption1-size); }
-.rx-dq-other input, .rx-dq-note textarea { font-family: var(--gen-type-family); font-size: inherit; padding: var(--gen-space-xs); border: 1px solid var(--gen-color-surface-stroke); border-radius: var(--gen-radius-s); background: transparent; color: inherit; resize: vertical; }
-.rx-dq-act { display: flex; flex-wrap: wrap; gap: var(--gen-space-xs); align-items: center; }
-.rx-dq-steps { display: flex; flex-wrap: wrap; gap: var(--gen-space-xs); list-style: none; margin: 0; padding: 0; }
-.rx-dq-steps button { font-family: var(--gen-type-family); font-size: inherit; padding: 2px var(--gen-space-s); border: 1px solid var(--gen-color-surface-stroke); border-radius: var(--gen-radius-s); background: transparent; color: inherit; cursor: pointer; }
-.rx-dq-steps button[aria-current] { border-color: var(--gen-color-brand-50); font-weight: var(--gen-type-weight-semibold); }
 .rx-dq-stale { margin: 0; padding: var(--gen-space-xs) var(--gen-space-s); border-inline-start: 3px solid var(--gen-color-brand-50); }
 .rx-dq-ctx .rx-md { max-width: 100%; overflow-wrap: anywhere; }
 .rx-dq-live { margin: 0; min-height: 1em; font-size: var(--gen-type-caption1-size); }
@@ -860,23 +816,14 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-sb .rx-sbc { flex: none; }
 .rx-sbl { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--gen-space-s); }
 .rx-sbl li { display: flex; align-items: center; gap: var(--gen-space-s); }
-.rx-capwhy { display: block; font-size: var(--gen-type-caption1-size); color: var(--gen-color-text-secondary); }
-.rx-capwhy[data-tone=error] { color: var(--gen-color-status-error-fg); }
-.rx-capwhy[data-tone=warn] { color: var(--gen-color-status-warning-fg); }
 .rx-meter-h { font-size: var(--gen-type-caption1-size); }
 .rx-meter-h[data-tone=warn] { color: var(--gen-color-status-warning-fg); }
 .rx-meter-h[data-tone=over] { color: var(--gen-color-status-error-fg); }
 .rx-trip-h { display: flex; align-items: center; gap: var(--gen-space-s); }
 .rx-trip[data-tone] .rx-trip-r { color: var(--gen-color-text-primary); }
 .rx-answer { flex: none; }
-.rx-answer-all { margin-inline-start: auto; }
 .rx-iv-scrim { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: var(--rx-scrim); }
 .rx-iv { width: min(640px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow: auto; box-sizing: border-box; padding: var(--gen-space-l); border-radius: var(--gen-radius-l); background: var(--gen-color-surface-raised); border: 1px solid var(--gen-color-surface-stroke); display: flex; flex-direction: column; gap: var(--gen-space-m); outline: none; }
-.rx-iv-h { display: flex; align-items: center; gap: var(--gen-space-s); }
-.rx-iv-pr { font-weight: var(--gen-type-weight-semibold); flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rx-iv-n { color: var(--gen-color-text-secondary); }
-.rx-iv-f { display: flex; justify-content: flex-end; gap: var(--gen-space-s); }
-.rx-iv-q h3 { margin: 0 0 var(--gen-space-s); font-size: var(--gen-type-body1-size); }
 
 .rx-callout[data-tone=info] { background: color-mix(in srgb, var(--gen-color-brand-50) 14%, var(--gen-color-surface-raised)); border-inline-start-color: var(--gen-color-brand-50); }
 .rx-callout[data-tone=success] { background: color-mix(in srgb, var(--gen-color-status-success-fg) 18%, var(--gen-color-surface-raised)); border-inline-start-color: var(--gen-color-status-success-fg); }
@@ -884,7 +831,6 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 .rx-gfocus { opacity: 0; }
 .rx-gt:hover .rx-gfocus, .rx-gfocus:focus-visible, .rx-gt:has(:focus-visible) .rx-gfocus { opacity: 1; }
 li:not(:hover):not(:focus-within):not([aria-selected=true]) .rx-answer { opacity: 0; }
-.rx-fbar { display: flex; align-items: center; gap: var(--gen-space-m); padding: var(--gen-space-s) var(--gen-space-l); }
 
 /* Focus split button: one joined pill, square inner corners, hairline divider, no gap */
 .rx-fsplit { gap: 0; }
@@ -930,7 +876,7 @@ li:not(:hover):not(:focus-within):not([aria-selected=true]) .rx-answer { opacity
 .rx-ringsi { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: calc(var(--rx-ring) * 0.55); line-height: 0; }
 .rx-ringsi .rx-si { display: flex; align-items: center; justify-content: center; }
 .rx-ringsi .rx-si svg { width: 1em; height: 1em; }
-.rx-capg .rx-ringw, .rx-capg-lg .rx-ringw { --rx-ring: 20px; }
+.rx-capg .rx-ringw { --rx-ring: 20px; }
 /* The release view above the groups. @req FR:reactor/releases/view.@page */
 
 /* Every row of a release shares its milestone, so the chip adds nothing. @req FR:reactor/releases/view.chip */

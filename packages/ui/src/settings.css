@@ -48,7 +48,6 @@
 .rx-tri[data-state=mixed] i { inset-inline-start: 12px; background: var(--gen-color-text-on-brand); }
 .rx-tri[data-state=mixed] i::after { content: ''; position: absolute; inset: 6px 3px; border-radius: 1px; background: var(--gen-color-primary); }
 .rx-newp { display: flex; justify-content: flex-end; margin-top: var(--gen-space-xs); }
-.rx-addrow { align-items: stretch; }
 .rx-addp { padding: var(--gen-space-m); border: 1px solid var(--gen-color-surface-stroke); border-radius: var(--gen-radius-m); background: var(--gen-color-surface-1); }
 .rx-first .rx-addp { margin-top: var(--gen-space-m); }
 .rx-inl { flex: 1; padding: 0; border: 0; background: none; }
@@ -82,19 +81,7 @@
 .rx-aid .rx-m[data-none] { color: var(--gen-color-status-error-fg); }
 .rx-aact { display: flex; gap: var(--gen-space-s); }
 /* The token source: a quiet disclosure under one hairline, indented to the text. @req FR:reactor/board-page/settings.account.source */
-.rx-acmore { border-top: 1px solid var(--gen-color-surface-stroke); padding: var(--gen-space-xs) var(--gen-space-l); }
-.rx-adisc { display: inline-flex; align-items: center; gap: var(--gen-space-xs); min-height: 28px; padding: 0; border: 0; background: transparent; color: var(--gen-color-text-secondary); font: inherit; font-size: var(--gen-type-caption1-size); cursor: pointer; }
-.rx-adisc:hover { color: var(--gen-color-text-primary); }
-.rx-adisc svg { transition: transform var(--gen-duration-quick) var(--gen-ease-deliberate); }
-.rx-adisc[aria-expanded=true] svg { transform: rotate(90deg); }
-.rx-asrc { display: grid; justify-items: start; gap: var(--gen-space-xs); padding: var(--gen-space-xs) 0 var(--gen-space-s); }
-.rx-asrc .fui-Select { min-width: 180px; }
-.rx-mrow .fui-Select { min-width: 200px; }
-.rx-msel { display: inline-flex; align-items: center; gap: var(--gen-space-s); }
-.rx-mact { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gen-space-s); padding: var(--gen-space-xs) 0; }
-.rx-mactn { flex: none; width: 4.5rem; }
-.rx-mact .fui-Select { min-width: 150px; }
-.rx-acmore + .rx-err, .rx-acrow + .rx-err { margin: 0; padding: 0 var(--gen-space-l) var(--gen-space-m); }
+.rx-acrow + .rx-err { margin: 0; padding: 0 var(--gen-space-l) var(--gen-space-m); }
 /* A repo row has columns that line up across the rows of a collection: icon, name, owner/repo, open count, switch, menu. */
 /* A nested row, and a warning or an error in a nested block, starts at the shared indent. */
 .rx-kids > .rx-srow, .rx-kids > .rx-warn, .rx-kids > .rx-err { padding-inline-start: var(--rx-indent); }
@@ -158,7 +145,6 @@
 @media (prefers-reduced-motion: reduce) { .rx-set *, .rx-set *::before, .rx-set *::after, .rx-toast * { transition: none !important; animation: none !important; } }
 
 /* A hint under a card, aligned with the card's inset. */
-.rx-below { margin: var(--gen-space-xs) 0 0 var(--gen-space-m); }
 /* Agent commands: one block for each repo, with a Sweep, Review, and Update field. @req FR:reactor/board-page/settings.commands.repos */
 .rx-cmdrepo { position: relative; display: grid; gap: var(--gen-space-xs); padding: var(--gen-space-s) var(--gen-space-m) var(--gen-space-m); }
 .rx-kids > .rx-cmdrepo::before { content: ''; position: absolute; inset-inline: var(--rx-indent) 0; top: 0; border-top: 1px solid color-mix(in srgb, var(--gen-color-surface-stroke) 70%, transparent); }
@@ -182,22 +168,12 @@
 /* A suggestion from a platform Reactor cannot run yet. @req FR:reactor/board-page/settings.commands.suggest.platform */
 .rx-otag { margin-inline-start: var(--gen-space-s); padding: 0 6px; border-radius: 4px; background: color-mix(in srgb, var(--gen-color-text-primary) 8%, transparent); color: var(--gen-color-text-secondary); font-size: var(--gen-type-caption1-size); white-space: nowrap; }
 .rx-acrow + .rx-srow::before { content: ''; position: absolute; inset-inline: var(--gen-space-m) 0; top: 0; border-top: 1px solid color-mix(in srgb, var(--gen-color-surface-stroke) 70%, transparent); }
-.rx-mav { background: var(--gen-color-surface-2); color: var(--gen-color-text-secondary); }
-.rx-mst { display: inline-flex; align-items: center; gap: var(--gen-space-xs); }
-.rx-mst i { width: 8px; height: 8px; border-radius: 50%; background: var(--gen-color-text-secondary); }
-.rx-mst[data-status=running] i { background: var(--gen-color-status-success-fg); }
 /* Idle is a normal state, so its dot is neutral; amber is for held or stopped. */
-.rx-mst[data-status=idle] i { background: var(--gen-color-text-secondary); }
 /* Auto-sweep: neutral while not set up, green while it runs, amber while paused. @req FR:reactor/sweep-driver/settings.card.status */
-.rx-mst[data-status=paused] i, .rx-mst[data-status=held] i { background: var(--gen-color-status-warning-fg); }
-.rx-auto .rx-mst { font-size: var(--gen-type-caption1-size); color: var(--gen-color-text-secondary); }
 .rx-setb { padding: var(--gen-space-xs) var(--gen-space-m) 0 var(--rx-indent); }
 .rx-setb .rx-pfl { margin: 0; }
 .rx-mono, .rx-path { font-family: var(--gen-type-code-family, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: var(--gen-type-caption1-size); }
 .rx-path { flex: 0 1 22rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: start; color: var(--gen-color-text-secondary); }
-.rx-pathin { flex: 0 1 22rem; min-width: 10rem; }
-.rx-pathlink.fui-Link { display: inline-flex; align-items: center; gap: var(--gen-space-xs); direction: ltr; max-width: 22rem; }
-.rx-pathlink bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rx-num { width: 5rem; flex: none; }
 /* A limit row: label, slider, and the value, which edits in place, right-aligned in the same column on every row. @req FR:reactor/sweep-driver/settings.card.edit */
 .rx-srow.rx-wk { display: grid; grid-template-columns: minmax(0, 1fr) 12rem 5rem; column-gap: var(--gen-space-s); }
@@ -221,9 +197,7 @@
 .rx-slw[data-disabled] { opacity: .5; }
 /* Fluent draws a tick at every step on the rail. With 200 steps the ticks tint the whole track, so no slider shows them. */
 .rx-slw .fui-Slider__rail::before { background-image: none; }
-.rx-band { position: absolute; inset-inline: 0 auto; width: 44%; top: 50%; height: 8px; margin-top: -4px; border-radius: var(--gen-radius-s); background: color-mix(in srgb, var(--gen-color-brand-50) 22%, transparent); pointer-events: none; }
 .rx-warn { display: flex; align-items: center; gap: var(--gen-space-xs); margin: 0; padding: 0 var(--gen-space-m) var(--gen-space-m); color: var(--gen-color-status-warning-fg); }
-.rx-merr { margin: 0; padding: 0 var(--gen-space-m) var(--gen-space-m); }
 /* The Catalyst versions: a behind repo reads as a quiet warning. @req FR:reactor/board-page/settings.catalyst */
 .rx-vbehind { color: var(--gen-color-text-secondary); font-size: var(--gen-type-caption1-size); }
 /* A repo row: its icon, name, version in mono, and the status in body text with a tone icon. */
@@ -235,9 +209,6 @@
 .rx-apon { display: inline-flex; color: var(--gen-color-text-secondary); }
 .rx-catm { flex: none; width: 32px; display: flex; justify-content: center; }
 .rx-cathelp { margin-inline-start: auto; text-align: end; white-space: nowrap; }
-.rx-vst { display: inline-flex; align-items: center; gap: var(--gen-space-xs); min-width: 8.5rem; font-size: var(--gen-type-caption1-size); color: var(--gen-color-text-secondary); }
-.rx-vst[data-tone=ok] svg { color: var(--gen-color-status-success-fg); }
-.rx-vst[data-tone=warn] { color: var(--gen-color-status-warning-fg); }
 /* A group of the versions list: a fold row with its count, then its rows nested. @req FR:reactor/board-page/settings.catalyst */
 .rx-catset + .rx-catset { border-top: 1px solid color-mix(in srgb, var(--gen-color-surface-stroke) 70%, transparent); }
 .rx-catf .rx-grow { font-weight: var(--gen-type-weight-semibold); }
@@ -275,10 +246,8 @@
 .rx-tbl tbody th { font-weight: var(--gen-type-weight-semibold); }
 .rx-monlog { list-style: none; margin: 0; padding: 0; }
 .rx-labact { display: inline-flex; align-items: center; gap: var(--gen-space-s); margin-inline-end: var(--gen-space-s); }
-.rx-gave { vertical-align: -3px; margin-inline-end: var(--gen-space-xs); color: var(--gen-color-status-warning-fg); }
 td[data-status=gaveup] { color: var(--gen-color-status-warning-fg); }
 td[data-status=failed], td[data-status=timeout] { color: var(--gen-color-status-error-fg); }
-td[data-status=failed] .rx-gave, td[data-status=timeout] .rx-gave { color: inherit; }
 .rx-pfsheet { max-width: 520px; }
 .rx-pfl { list-style: none; margin: var(--gen-space-m) 0; padding: 0; display: flex; flex-direction: column; gap: var(--gen-space-s); }
 .rx-pfr { display: flex; align-items: flex-start; gap: var(--gen-space-s); min-height: 32px; }
@@ -287,7 +256,6 @@ td[data-status=failed] .rx-gave, td[data-status=timeout] .rx-gave { color: inher
 .rx-pfr[data-optional] .rx-pfi { color: var(--gen-color-text-secondary); }
 .rx-pfb { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .rx-pft { margin-inline-start: var(--gen-space-s); padding: 0 var(--gen-space-xs); border-radius: var(--gen-radius-m); background: color-mix(in srgb, var(--gen-color-text-primary) 8%, transparent); font-size: var(--gen-type-caption1-size); color: var(--gen-color-text-secondary); }
-.rx-pfm { display: flex; align-items: center; justify-content: space-between; gap: var(--gen-space-s); margin-top: var(--gen-space-xs); }
 .rx-pfa { display: inline-flex; gap: var(--gen-space-xs); flex: none; }
 
 .rx-instp { border: 0; margin: var(--gen-space-m) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--gen-space-xs); }
@@ -327,7 +295,6 @@ td[data-status=failed] .rx-gave, td[data-status=timeout] .rx-gave { color: inher
 .rx-aiav[data-tool=claude], .rx-aiav[data-tool=claude][data-linked] { background: transparent; border-radius: 0; }
 .rx-aiav svg { width: 24px; height: 24px; }
 .rx-aiav[data-tool=claude] svg { width: 40px; height: 40px; }
-.rx-aibadge { flex: none; }
 /* The reason takes the place of the sign-in line; Details stays on its line. @req FR:reactor/sweep-driver/settings.card.error */
 .rx-aierr { color: var(--gen-color-status-error-fg); overflow-wrap: anywhere; }
 .rx-aierr[data-tone] { display: flex; align-items: center; gap: var(--gen-space-xs); }
@@ -342,8 +309,6 @@ td[data-status=failed] .rx-gave, td[data-status=timeout] .rx-gave { color: inher
 /* A fold of the Sweep card: a hairline above each fold row, and a summary that never wraps. @req FR:reactor/sweep-driver/settings.card.fold */
 .rx-sfold > .rx-fold::before { content: ''; position: absolute; inset-inline: var(--gen-space-m) 0; top: 0; border-top: 1px solid color-mix(in srgb, var(--gen-color-surface-stroke) 70%, transparent); }
 .rx-fsum { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: end; }
-.rx-mname { display: flex; align-items: baseline; gap: var(--gen-space-s); min-width: 0; }
-.rx-mname .rx-wn { font-size: var(--gen-type-body1-size); }
 /* The Catalyst repos block: each level steps in by the shared nest token, so a repo row starts at the left edge of its collection name. @req FR:reactor/board-page/settings.nest.group */
 .rx-health > .rx-srow, .rx-health .rx-catf { padding-inline-start: var(--rx-indent); }
 .rx-health .rx-catg { padding-inline-start: calc(var(--rx-indent) + var(--rx-step)); }
@@ -375,13 +340,7 @@ td[data-status=failed] .rx-gave, td[data-status=timeout] .rx-gave { color: inher
 .rx-setup { width: min(720px, calc(100vw - 32px)); max-width: none; max-height: calc(100vh - 64px); padding: var(--gen-space-xxl); border-radius: var(--gen-radius-l); box-shadow: var(--gen-elevation-shadow28); background: var(--gen-color-surface-raised); }
 @media (max-width: 560px) { .rx-setup { padding: var(--gen-space-xl); } }
 .rx-setup-repo { margin: calc(-1 * var(--gen-space-s)) 0 var(--gen-space-xl); font-family: var(--gen-type-code-family); }
-.rx-steps { list-style: none; margin: 0; padding: 0; }
-.rx-steps li { position: relative; display: grid; grid-template-columns: 24px minmax(0, 1fr); column-gap: var(--gen-space-m); padding-block: var(--gen-space-s); color: var(--gen-color-text-secondary); }
-.rx-steps li[data-state='now'], .rx-steps li[data-state='done'], .rx-steps li[data-state='fail'] { color: var(--gen-color-text-primary); }
-.rx-steps li:not(:last-child)::after { content: ''; position: absolute; inset-inline-start: 11px; top: calc(var(--gen-space-s) + 26px); bottom: calc(-1 * var(--gen-space-s) + 2px); width: 2px; background: var(--gen-color-surface-stroke); }
-.rx-steps li[data-state='done']:not(:last-child)::after { background: var(--gen-color-status-success-fg); }
 .rx-stepb { min-width: 0; }
-.rx-stepn { display: flex; align-items: center; justify-content: space-between; gap: var(--gen-space-s); min-height: 24px; font-family: var(--gen-type-body1-strong-family, var(--gen-type-family)); font-size: var(--gen-type-body1-strong-size); font-weight: var(--gen-type-body1-strong-weight); }
 .rx-stept { font-size: var(--gen-type-caption1-size); font-weight: var(--gen-type-weight-regular); font-variant-numeric: tabular-nums; }
 .rx-stepd { margin: 0; min-height: 20px; font-size: var(--gen-type-body1-size); line-height: var(--gen-type-body1-line-height); overflow-wrap: anywhere; }
 /* The node of a step: its number, a turning arc, a check, or an x. @req FR:reactor/sweep-driver/cloud.setup.icons */
@@ -396,7 +355,6 @@ td[data-status=failed] .rx-gave, td[data-status=timeout] .rx-gave { color: inher
 @keyframes rx-turn { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .rx-vic .rx-arc { animation: none; } }
 .rx-setup-fail { margin: 0; color: var(--gen-color-status-error-fg); }
-.rx-setup-more.fui-Link { display: inline-flex; align-items: center; gap: var(--gen-space-xxs, 2px); margin-top: var(--gen-space-xs); }
 .rx-chev { transition: transform var(--gen-duration-quick, 120ms); }
 .rx-chev[data-open]:not(.fui-Button) { transform: rotate(90deg); }
 .rx-setup-how { display: flex; align-items: center; gap: var(--gen-space-xs); margin: var(--gen-space-s) 0 0; font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); }
@@ -420,12 +378,7 @@ td[data-status=failed] .rx-gave, td[data-status=timeout] .rx-gave { color: inher
 .fui-DialogBody code, .fui-DialogContent code { white-space: nowrap; }
 
 /* The setup dialog: the rows of the setup check. @req FR:reactor/setup/walk.dialog */
-.rx-setupall .rx-steps li { padding-block: var(--gen-space-m); }
-.rx-setupall .rx-steps li:not(:last-child)::after { display: none; }
-.rx-sstate { font-size: var(--gen-type-caption1-size); font-weight: var(--gen-type-weight-regular); }
-.rx-sact { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gen-space-s); margin-top: var(--gen-space-s); }
 .rx-sconseq { font-size: var(--gen-type-caption1-size); }
-.rx-setup-count { margin: 0 0 var(--gen-space-m); }
 .rx-stepd[data-fail] { color: var(--gen-color-status-error-fg); }
 
 /* The setup flow: step marks, a checklist, and one main button in the footer. @req FR:reactor/setup/wizard.indicator @req FR:reactor/setup/walk.dialog */

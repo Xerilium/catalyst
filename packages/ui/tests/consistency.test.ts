@@ -336,3 +336,17 @@ describe("a color follows the theme", () => {
     expect(bad).toEqual([]);
   });
 });
+
+describe("the css in use", () => {
+  /** @req FR:reactor/board-page/look.consistency */
+  it("has no .rx- class that no code uses, and no --rx- variable that nothing reads", () => {
+    const code = files(/\.tsx?$/).map(read).join("\n") + readdirSync(join(SRC, "focus")).filter((f) => /\.tsx?$/.test(f)).map((f) => readFileSync(join(SRC, "focus", f), "utf8")).join("\n");
+    const css = files(/\.css$/).map(read).join("\n");
+    const built = [...code.matchAll(/["'`]([A-Za-z0-9_-]*?)\$\{/g)].map((m) => m[1]!).filter((p) => p.length > 3);
+    const classes = [...new Set(css.match(/\.rx-[A-Za-z0-9_-]+/g))].map((c) => c.slice(1));
+    const deadClass = classes.filter((c) => !code.includes(c) && !built.some((p) => c.startsWith(p)));
+    const vars = [...new Set(css.match(/--rx-[A-Za-z0-9_-]+/g))];
+    const deadVar = vars.filter((v) => (css + code).split(v).length < 3 && !built.some((p) => v.slice(2).startsWith(p)) && !/-claude-|-gemini-|-copilot-|-codex-/.test(v));
+    expect({ deadClass, deadVar }).toEqual({ deadClass: [], deadVar: [] });
+  });
+});

@@ -35,7 +35,7 @@ describe('the copy rules', () => {
   });
   it('has no doubled space', () => { expect(bad((v) => /\S {2,}\S/.test(v))).toEqual([]); });
   it('tells the owner to select, never to click, tap, or press a control', () => {
-    const allowed = new Set(['capNavTip', 'sWebInfo', 'sSessionsWarn', 'sAutoTip']);
+    const allowed = new Set(['capNavTip', 'sWebInfo', 'sSessionsWarn']);
     expect(bad((v, k) => !allowed.has(k) && /\b(click|tap)\b/i.test(v))).toEqual([]);
   });
   it('has no exclamation mark, no please, and no sorry', () => {
@@ -45,7 +45,6 @@ describe('the copy rules', () => {
   it('has no placeholder text', () => { expect(bad((v) => /lorem|\btbd\b|\btodo\b|xxx/i.test(v))).toEqual([]); });
   it('writes the placeholder of a box in one form', () => {
     expect(values.find((e) => e.key === 'chatPhDefault')?.text).toBe('Message {{name}}. Type / for commands.');
-    expect(values.find((e) => e.key === 'chatPlaceholder')?.text).toBe('Message the AI. Type / for commands.');
   });
 });
 
@@ -58,5 +57,20 @@ describe('the info balloon', () => {
     const all = [...readdirSync('src').filter((f) => f.endsWith('.tsx')), ...readdirSync('src/focus').filter((f) => f.endsWith('.tsx')).map((f) => `focus/${f}`)];
     const users = all.filter((f) => /\bInfo16Regular\b|\bInfo20Regular\b/.test(src(f)));
     expect(users.filter((f) => !files.includes(f))).toEqual([]);
+  });
+});
+
+// @req FR:reactor/board-page/look.copy
+describe("the strings in use", () => {
+  it("has no string that no code reads: a key shows in the source outside strings.ts, or as the stem of a built key", () => {
+    const own = readdirSync("src", { withFileTypes: true });
+    const src = [...own.filter((e) => e.isFile() && /\.tsx?$/.test(e.name) && e.name !== "strings.ts").map((e) => readFileSync(`src/${e.name}`, "utf8")), ...readdirSync("src/focus").filter((f) => /\.tsx?$/.test(f)).map((f) => readFileSync(`src/focus/${f}`, "utf8"))].join("\n");
+    const own2 = readFileSync("src/strings.ts", "utf8");
+    const words = new Set(src.match(/[A-Za-z0-9_]+/g));
+    const stems = [...(src + own2).matchAll(/[A-Za-z0-9]+_(?=\$\{|['"`]\s*\+)/g)].map((m) => m[0]);
+    const stems2 = [...(src + own2).matchAll(/['"`]([A-Za-z0-9]+_?)\$\{/g)].map((m) => m[1]!);
+    const all = [...stems, ...stems2];
+    const unused = values.map((e) => e.key).filter((k) => !words.has(k) && !all.some((s) => k.startsWith(s)) && (own2.match(new RegExp(`\\b${k}\\b`, "g")) ?? []).length < 2);
+    expect(unused).toEqual([]);
   });
 });

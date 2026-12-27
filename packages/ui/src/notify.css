@@ -107,9 +107,6 @@
 .rx-nd-step { white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* The Details expander of a notice that failed or did not start. @req FR:reactor/board-page/act.progress */
-.rx-ndetails { margin-block-start: 4px; font-size: 12px; line-height: 16px; color: var(--gen-color-text-secondary); }
-.rx-ndetails summary { cursor: pointer; }
-.rx-ndetails ul { margin: 4px 0 0; padding-inline-start: 16px; }
 
 /* The page dims at once when the owner chooses Quit; a click says Quitting… again. @req FR:reactor/sweep-driver/quit.local */
 .rx-quitdim { position: fixed; inset: 0; z-index: 900; display: flex; align-items: center; justify-content: center; cursor: progress; background: color-mix(in srgb, var(--gen-color-surface-1) 55%, transparent); font-size: var(--gen-type-body2-size); font-weight: 600; color: var(--gen-color-text-primary); }
