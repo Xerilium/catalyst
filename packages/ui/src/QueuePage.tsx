@@ -803,15 +803,22 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     const drop = flag && op === 'add' ? IMPORTANCE.filter((x) => x !== flag && row.detail?.flags?.includes(x)) : [];
     if (flag) setFlagsNow((f) => ({ ...f, [key]: { kind: flag, on: op === 'add', ...(drop.length ? { drop } : {}) } }));
     try {
-      const body: { kind: ActionKind; confirm?: boolean; op?: 'add' | 'remove'; replaces?: FlagKind; assignee?: string } = { kind, ...(kind === 'loop' || kind === 'loop-autopilot' ? { confirm: true as const } : {}), ...(assignee ? { assignee } : {}), ...(op ? { op } : {}), ...(drop[0] ? { replaces: drop[0] } : {}) };
+      const body: { kind: ActionKind; confirm?: string[]; op?: 'add' | 'remove'; replaces?: FlagKind; assignee?: string } = { kind, ...(assignee ? { assignee } : {}), ...(op ? { op } : {}), ...(drop[0] ? { replaces: drop[0] } : {}) };
       // The host names a risk, such as a pending draft review; the owner confirms it and the same call goes again. @req FR:reactor/board-page/act.draft
-      const r = (await host.setAction(key, body).catch(async (e: unknown) => {
-        if ((e as { confirm?: string }).confirm !== 'draft-review') throw e;
-        const ask = { message: (e as Error).message, detail: '', confirm: actionName(kind), cancel: S.approveCancel };
-        const ok = await askConfirm(ask);
-        if (!ok) throw new Declined();
-        return host.setAction!(key, { ...body, confirm: true });
-      })) as ActResult | void;
+      // Each confirm is its own step: the call carries only the ones the owner accepted, so the cost note of a Loop never skips the draft review. The cost note was asked before the call. @req FR:reactor/board-page/act.draft
+      const accepted: string[] = [];
+      let r: ActResult | void;
+      for (;;) {
+        try { r = (await host.setAction(key, { ...body, ...(accepted.length ? { confirm: accepted } : {}) })) as ActResult | void; break; } catch (e) {
+          const need = (e as { confirm?: string }).confirm;
+          if (!need || accepted.includes(need)) throw e;
+          if (need !== 'loop-cost') {
+            const ask = { message: (e as Error).message, detail: '', confirm: actionName(kind), cancel: S.approveCancel };
+            if (!(await askConfirm(ask))) throw new Declined();
+          }
+          accepted.push(need);
+        }
+      }
       // @req FR:reactor/board-page/act.mark.undo
       const undo = flag ? () => { void (async () => { setBusy((b) => ({ ...b, [key]: kind })); try { await host.setAction!(key, drop[0] ? { kind: drop[0], op: 'add', replaces: kind as FlagKind } : { kind, op: op === 'add' ? 'remove' : 'add' }); } catch (e) { say({ text: e instanceof Error ? e.message : String(e), key, error: true }); } await settle(key); })(); }
         : kind === 'snooze' || kind === 'review' || kind === 'sweep' || kind === 'assist' || kind === 'autopilot' ? () => { void (async () => { try { await host.setAction!(key, null); } catch { /* the page reads the list again */ } await load(); })(); } : undefined;

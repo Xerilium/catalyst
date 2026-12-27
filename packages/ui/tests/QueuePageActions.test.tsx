@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { resetLoopConfirmed } from '../src/loopCost';
 import { join } from 'node:path';
 import { act, render, screen, waitFor, within, fireEvent } from '@testing-library/react';
 import { ready } from './rig';
@@ -541,13 +542,31 @@ describe('actions', () => {
   // @req FR:reactor/board-page/act.draft
   it('shows the draft review reason, asks again when the host names the risk, and sends the same call with confirm', async () => {
     const user = userEvent.setup();
-    const setAction = vi.fn(async (_k: string, a: { confirm?: boolean } | null) => { if (!a?.confirm) throw Object.assign(new Error('You have a draft review. Sweep may post over it.'), { confirm: 'draft-review' }); return { message: 'Done.' }; }) as never;
+    const setAction = vi.fn(async (_k: string, a: { confirm?: string[] } | null) => { if (!a?.confirm?.includes('draft-review')) throw Object.assign(new Error('You have a draft review. Sweep may post over it.'), { confirm: 'draft-review' }); return { message: 'Done.' }; }) as never;
     await show(host(list([mk(1, 'approval', {}, { mine: true, draftReview: true })]), { actions: vi.fn(async () => saved()), setAction, setComment: vi.fn(async () => undefined), state: vi.fn(async (n?: PageState) => n ?? { open: { approval: true } }) as never }));
     expect(rowOf(1)).toHaveTextContent('You have a draft review');
     await choose(user, 1, /^Sweep/);
     expect(await screen.findByTestId('confirm')).toHaveAttribute('aria-label', 'You have a draft review. Sweep may post over it.');
     await user.click(screen.getByTestId('confirm-go'));
-    await waitFor(() => expect(setAction).toHaveBeenLastCalledWith('acme/app#1', expect.objectContaining({ kind: 'sweep', confirm: true })));
+    await waitFor(() => expect(setAction).toHaveBeenLastCalledWith('acme/app#1', expect.objectContaining({ kind: 'sweep', confirm: ['draft-review'] })));
+  });
+  // @req FR:reactor/board-page/act.draft
+  // @req FR:reactor/actions/loop.cost
+  it('takes the cost note and the draft review of a Loop as two separate confirms, so a draft review still asks after the cost', async () => {
+    const user = userEvent.setup();
+    resetLoopConfirmed();
+    const setAction = vi.fn(async (_k: string, a: { confirm?: string[] } | null) => {
+      if (!a?.confirm?.includes('loop-cost')) throw Object.assign(new Error('Loop uses more tokens. Start?'), { confirm: 'loop-cost' });
+      if (!a.confirm.includes('draft-review')) throw Object.assign(new Error('You have a draft review.'), { confirm: 'draft-review' });
+      return { message: 'Done.' };
+    }) as never;
+    await show(host(list([mk(1, 'approval', {}, { mine: true, draftReview: true })]), { actions: vi.fn(async () => saved()), setAction, setComment: vi.fn(async () => undefined), state: vi.fn(async (n?: PageState) => n ?? { open: { approval: true } }) as never }));
+    await choose(user, 1, /^Loop$/);
+    await user.click(await screen.findByTestId('loop-cost-start'));
+    expect(await screen.findByTestId('confirm')).toHaveAttribute('aria-label', 'You have a draft review.');
+    await user.click(screen.getByTestId('confirm-go'));
+    await waitFor(() => expect(setAction).toHaveBeenLastCalledWith('acme/app#1', expect.objectContaining({ kind: 'loop', confirm: ['loop-cost', 'draft-review'] })));
+    expect((setAction as unknown as { mock: { calls: [string, { confirm?: unknown }][] } }).mock.calls[0]![1].confirm).toBeUndefined();
   });
   it('sends no second call when the owner declines the risk', async () => {
     const user = userEvent.setup();

@@ -71,6 +71,8 @@ export function writeAtomic(f: string, data: unknown): void { writeJsonAtomic(f,
 const str = (v: unknown): v is string => typeof v === 'string';
 const opt = (v: unknown): boolean => v === undefined || str(v);
 const obj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+/** Whether the owner accepted this one confirm: `true` takes every one, a name or a list of names takes only those. @req FR:reactor/actions/draft.confirm */
+const accepted = (body: unknown, what: string): boolean => obj(body) && (body.confirm === true || body.confirm === what || (Array.isArray(body.confirm) && body.confirm.includes(what)));
 /** `owner/repo#n` with safe names: no `.` or `..` part, so a key never walks out of a folder. @req FR:reactor/sweep-driver/run.worktree.repo */
 const KEY = /^(?!\.{1,2}\/)[A-Za-z0-9._-]+\/(?!\.{1,2}#)[A-Za-z0-9._-]+#\d+$/;
 
@@ -279,10 +281,10 @@ export function createActions({ file, now = () => new Date(), writer, dispatcher
         // Run now: the next AI action of the PR as an owner request, which starts before all Auto-sweep work. @req FR:reactor/actions/run-now
         if (DISPATCH.has(k) || k === 'autopilot' || (k as string) === 'run-now' || (k as string) === 'loop-autopilot') {
           // The first Loop of a session shows a one-line cost note; the setting turns it off. @req FR:reactor/actions/loop.cost.host
-          if (loopKind && !(obj(body) && body.confirm === true) && !loopNoted && settings()['queue.loop.confirm'] !== 'false') throw new ActionError(409, 'Loop runs several rounds and uses more tokens. Start?', { confirm: 'loop-cost' });
+          if (loopKind && !accepted(body, 'loop-cost') && !loopNoted && settings()['queue.loop.confirm'] !== 'false') throw new ActionError(409, 'Loop runs several rounds and uses more tokens. Start?', { confirm: 'loop-cost' });
           if (loopKind) loopNoted = true;
           // An AI run can change the comments of a draft review and break where they attach, so the owner confirms first. Autopilot is the owner's "done" act: it never asks, and its sweep waits. @req FR:reactor/actions/draft.confirm
-          if (k !== 'autopilot' && !(obj(body) && body.confirm === true) && (await dep.draftReview(key))) throw new ActionError(409, `You have a draft review on ${at}. An AI run can change its comments and break where they attach. Confirm to run it anyway.`, { confirm: 'draft-review' });
+          if (k !== 'autopilot' && !accepted(body, 'draft-review') && (await dep.draftReview(key))) throw new ActionError(409, `You have a draft review on ${at}. An AI run can change its comments and break where they attach. Confirm to run it anyway.`, { confirm: 'draft-review' });
           const w = await signedIn();
           let label: { label: string; added: boolean } | undefined;
           // A draft never merges: the owner's Autopilot click takes it out of draft first, with the owner's token. A PR that is no draft skips this; a refusal stops before the label. @req FR:reactor/actions/autopilot.ready
