@@ -187,6 +187,15 @@ export class GitHubWriter {
   }
 
   /**
+   * Closes a PR without merging it. Only the owner confirms it.
+   * @req FR:reactor/chat/tori.propose
+   */
+  async closePr(repo: string, n: number): Promise<void> {
+    await this.call('PATCH', `/repos/${repo}/pulls/${n}`, { state: 'closed' });
+    this.opts.audit?.({ repo, number: n, step: 'close' });
+  }
+
+  /**
    * Resolves one review thread. It never unresolves, and it touches nothing else.
    * @req FR:reactor/sweep-driver/resolve.threads
    */

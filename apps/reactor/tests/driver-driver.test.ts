@@ -53,7 +53,7 @@ function fakeExecutor(name = 'ui', can: (w: Work) => boolean = () => true) {
 const tick = () => new Promise<void>((r) => setTimeout(r, 0));
 const flush = async () => { for (let i = 0; i < 5; i++) await tick(); };
 
-function rig(opts: { answerChat?: (chatId: string, askId: string, r: { answers: Record<string, string> } | { declined: true }) => Promise<{ ok: boolean }>; dir?: string; killServer?: (pid: number) => void; postComment?: (key: string, text: string) => Promise<void>; board?: () => import('@xerilium/catalyst-queue/schema').QueueList | undefined; decisions?: Parameters<typeof createDriver>[0]['decisions']; values?: Record<string, string>; executors?: SweepExecutor[]; comments?: PrSavedComment[]; context?: Parameters<typeof createDriver>[0]['context']; auto?: Parameters<typeof createDriver>[0]['auto']; rateLow?: () => string | undefined; check?: import('../src/host/driver/preflight').Preflight; quota?: () => { resetAt: string; detail?: string } | undefined; github?: () => import('../src/host/github-meter').GithubUse | undefined; verifyProof?: () => { ok: boolean; reason?: string }; titleOf?: (key: string) => string | undefined; pinned?: () => string[]; verdicts?: Parameters<typeof createDriver>[0]['verdicts']; wip?: Parameters<typeof createDriver>[0]['wip']; status?: Parameters<typeof createDriver>[0]['status']; doctor?: Parameters<typeof createDriver>[0]['doctor']; botRebase?: Parameters<typeof createDriver>[0]['botRebase']; prInfo?: Parameters<typeof createDriver>[0]['prInfo'] } = {}) {
+function rig(opts: { confirmTori?: (t: unknown) => Promise<{ ok: boolean; message: string }>; answerChat?: (chatId: string, askId: string, r: { answers: Record<string, string> } | { declined: true }) => Promise<{ ok: boolean }>; dir?: string; killServer?: (pid: number) => void; postComment?: (key: string, text: string) => Promise<void>; board?: () => import('@xerilium/catalyst-queue/schema').QueueList | undefined; decisions?: Parameters<typeof createDriver>[0]['decisions']; values?: Record<string, string>; executors?: SweepExecutor[]; comments?: PrSavedComment[]; context?: Parameters<typeof createDriver>[0]['context']; auto?: Parameters<typeof createDriver>[0]['auto']; rateLow?: () => string | undefined; check?: import('../src/host/driver/preflight').Preflight; quota?: () => { resetAt: string; detail?: string } | undefined; github?: () => import('../src/host/github-meter').GithubUse | undefined; verifyProof?: () => { ok: boolean; reason?: string }; titleOf?: (key: string) => string | undefined; pinned?: () => string[]; verdicts?: Parameters<typeof createDriver>[0]['verdicts']; wip?: Parameters<typeof createDriver>[0]['wip']; status?: Parameters<typeof createDriver>[0]['status']; doctor?: Parameters<typeof createDriver>[0]['doctor']; botRebase?: Parameters<typeof createDriver>[0]['botRebase']; prInfo?: Parameters<typeof createDriver>[0]['prInfo'] } = {}) {
   const dir = opts.dir ?? mkdtempSync(join(tmpdir(), 'reactor-drv-'));
   const clock = fakeClock();
   const values: Record<string, string> = { 'queue.agent.auto': 'true', ...(opts.values ?? {}) };
@@ -68,7 +68,7 @@ function rig(opts: { answerChat?: (chatId: string, askId: string, r: { answers: 
   comments.list.push(...(opts.comments ?? []));
   const logs: [string, Record<string, unknown>][] = [];
   const fx = fakeExecutor();
-  const driver = createDriver({ executors: opts.executors ?? [fx.ex], dispatcher, comments: { list: () => comments.list, consume: (c) => { comments.consumed.push(c); comments.list = comments.list.filter((x) => x !== c); } }, registry, governor, sampler, values: () => values, clock, file: join(dir, 'driver.json'), log: (e, f) => logs.push([e, f]), ...(opts.killServer ? { killServer: opts.killServer } : {}), ...(opts.postComment ? { postComment: opts.postComment } : {}), ...(opts.context ? { context: opts.context } : {}), ...(opts.auto ? { auto: opts.auto } : {}), ...(opts.doctor ? { doctor: opts.doctor } : {}), ...(opts.botRebase ? { botRebase: opts.botRebase } : {}), ...(opts.prInfo ? { prInfo: opts.prInfo } : {}), ...(opts.board ? { board: opts.board } : {}), ...(opts.rateLow ? { rateLow: opts.rateLow } : {}), ...(opts.check ? { check: () => opts.check } : {}), ...(opts.quota ? { quota: opts.quota } : {}), ...(opts.github ? { github: opts.github } : {}), ...(opts.titleOf ? { titleOf: opts.titleOf } : {}), ...(opts.decisions ? { decisions: opts.decisions } : {}), ...(opts.answerChat ? { answerChat: opts.answerChat } : {}), ...(opts.verdicts ? { verdicts: opts.verdicts } : {}), ...(opts.pinned ? { pinned: opts.pinned } : {}), ...(opts.wip ? { wip: opts.wip } : {}), ...(opts.status ? { status: opts.status } : {}) });
+  const driver = createDriver({ executors: opts.executors ?? [fx.ex], dispatcher, comments: { list: () => comments.list, consume: (c) => { comments.consumed.push(c); comments.list = comments.list.filter((x) => x !== c); } }, registry, governor, sampler, values: () => values, clock, file: join(dir, 'driver.json'), log: (e, f) => logs.push([e, f]), ...(opts.killServer ? { killServer: opts.killServer } : {}), ...(opts.postComment ? { postComment: opts.postComment } : {}), ...(opts.context ? { context: opts.context } : {}), ...(opts.auto ? { auto: opts.auto } : {}), ...(opts.doctor ? { doctor: opts.doctor } : {}), ...(opts.botRebase ? { botRebase: opts.botRebase } : {}), ...(opts.prInfo ? { prInfo: opts.prInfo } : {}), ...(opts.board ? { board: opts.board } : {}), ...(opts.rateLow ? { rateLow: opts.rateLow } : {}), ...(opts.check ? { check: () => opts.check } : {}), ...(opts.quota ? { quota: opts.quota } : {}), ...(opts.github ? { github: opts.github } : {}), ...(opts.titleOf ? { titleOf: opts.titleOf } : {}), ...(opts.decisions ? { decisions: opts.decisions } : {}), ...(opts.answerChat ? { answerChat: opts.answerChat } : {}), ...(opts.confirmTori ? { confirmTori: opts.confirmTori as never } : {}), ...(opts.verdicts ? { verdicts: opts.verdicts } : {}), ...(opts.pinned ? { pinned: opts.pinned } : {}), ...(opts.wip ? { wip: opts.wip } : {}), ...(opts.status ? { status: opts.status } : {}) });
   return { dir, clock, values, dispatcher, registry, governor, load, driver, fx, comments, logs, treeCalls, sampler };
 }
 const queue = (r: ReturnType<typeof rig>, key: string, kind: 'review' | 'sweep' | 'assist') => r.dispatcher.dispatch({ key, kind, repoClass: 'catalyst', command: `/c ${kind}` });
@@ -3732,5 +3732,27 @@ describe('the trail of a request in the driver', () => {
     const item = r.driver.snapshot().items.find((i) => i.key === 'o/r#2')!;
     expect(item).toMatchObject({ state: 'waiting', source: 'request', why: expect.stringMatching(/failed try|gave up/) });
     expect(r.dispatcher.trail(q.id).some((x) => x.state === 'held' && /failed try|gave up/.test(x.reason ?? ''))).toBe(true);
+  });
+});
+
+describe('an action Tori proposed', () => {
+  // @req FR:reactor/chat/tori.propose
+  it('runs only on Confirm, writes the History row Tori proposed and owner confirmed, and a skip runs nothing', async () => {
+    const decisions = createDecisions();
+    const ran: unknown[] = [];
+    const r = rig({ decisions, confirmTori: async (t) => { ran.push(t); return { ok: true, message: 'Approved.' }; } });
+    const { proposalDecision, proposalOf } = await import('../src/host/driver/tori-propose');
+    const p = proposalOf('approve', 'o/r#36', undefined, 'FH API #36');
+    if (!p.ok) throw new Error('bad');
+    const d = proposalDecision(p.proposal, p.question, 'a1');
+    decisions.raise(d);
+    expect(ran).toEqual([]);
+    expect(await r.driver.questionAnswer(d.set!.id, [{ question: 'q0', options: ['Confirm'] }])).toMatchObject({ status: 200, posted: false });
+    expect(ran).toEqual([expect.objectContaining({ kind: 'approve', key: 'o/r#36' })]);
+    expect(r.driver.view().notes?.some((n) => /Tori proposed, owner confirmed: Approve FH API #36\?/.test(n.text))).toBe(true);
+    const q = proposalDecision(p.proposal, p.question, 'a2');
+    decisions.raise({ ...q, key: 'o/r#37', set: { ...q.set!, tori: { ...q.set!.tori!, key: 'o/r#37' } } });
+    expect(await r.driver.questionAnswer(q.set!.id, [{ question: 'q0', options: ['Skip'] }])).toMatchObject({ status: 200 });
+    expect(ran).toHaveLength(1);
   });
 });

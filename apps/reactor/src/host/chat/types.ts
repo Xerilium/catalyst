@@ -101,6 +101,24 @@ export interface SdkQuery extends AsyncIterable<SdkMessage> {
   supportedCommands?(): Promise<{ name: string }[]>;
 }
 
+/** The answer of an action tool of Tori: one plain sentence. */
+export type ToriResult = { ok: boolean; message: string };
+/**
+ * What Tori does for the owner, through the same host paths as the buttons of the page, so each guard, limit, and History entry applies.
+ * @req FR:reactor/chat/tori.act
+ */
+export interface ToriActs {
+  sweep(key: string): Promise<ToriResult>;
+  review(key: string): Promise<ToriResult>;
+  assign(key: string, task: string): Promise<ToriResult>;
+  refresh(key?: string): Promise<ToriResult>;
+  answer(id: string, answers: Record<string, string>): Promise<ToriResult>;
+  resolveThreads(key: string, ids: string[]): Promise<ToriResult>;
+  startAnyway(): Promise<ToriResult>;
+  /** Raises a decision of the PR; runs nothing. @req FR:reactor/chat/tori.propose */
+  propose(kind: string, key: string, payload?: Record<string, unknown>): Promise<ToriResult>;
+}
+
 export interface SdkOptions {
   cwd: string;
   resume?: string;
@@ -122,6 +140,8 @@ export interface SdkOptions {
   readPage?: (url: string) => Promise<{ ok: boolean; message: string }>;
   /** The title of a new session. @req FR:reactor/chat/tori.name */
   title?: string;
+  /** The action tools of Tori; only the Reactor chat has them. @req FR:reactor/chat/tori.act */
+  act?: (name: string, args: Record<string, unknown>) => Promise<ToriResult>;
 }
 
 /** The Agent SDK edge. @req FR:reactor/chat/parity.auth */
@@ -178,4 +198,10 @@ export interface ChatDeps {
   log?: (event: string, fields: Record<string, unknown>) => void;
   /** Hears each question of a PR chat open and end, to show it as a decision of the PR. @req FR:reactor/chat/ask.decision */
   onAsk?: (e: AskEvent) => void;
+  /** The action tools of Tori; absent, she has none. @req FR:reactor/chat/tori.act */
+  act?: ToriActs;
+  /** Writes one row of the History. */
+  record?: (e: { key: string; kind: 'action'; action: string; what: string; outcome: 'done' | 'failed'; cause?: string }) => void;
+  /** The friendly name of a PR, such as `FH API #36`. */
+  label?: (key: string) => string;
 }

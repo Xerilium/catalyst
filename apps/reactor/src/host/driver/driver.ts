@@ -1545,6 +1545,17 @@ export function createDriver(d: DriverDeps): Driver {
       // @req FR:reactor/decisions/submit.validate
       const bad = answerProblem(f.set, answers);
       if (bad) return { status: 400, message: bad };
+      // An action Tori proposed runs only on the click of the owner, through the normal host path. @req FR:reactor/chat/tori.propose
+      if (f.set.source === 'tori' && f.set.tori) {
+        const yes = answers.some((a) => a.options.includes('Confirm'));
+        d.decisions!.close!(id, yes ? 'answered' : 'dismissed');
+        d.decisions!.clear!(f.key);
+        if (!yes) { record({ key: f.key, kind: 'action', action: 'tori', what: `Tori proposed, owner skipped: ${f.set.summary}`, outcome: 'done' }); emit(); return { status: 200, posted: false }; }
+        const r = (await d.confirmTori?.(f.set.tori)) ?? { ok: false, message: 'Reactor cannot run that now.' };
+        record({ key: f.key, kind: 'action', action: 'tori', what: `Tori proposed, owner confirmed: ${f.set.summary}`, outcome: r.ok ? 'done' : 'failed', ...(r.ok ? {} : { cause: r.message }) });
+        emit();
+        return r.ok ? { status: 200, posted: false } : { status: 502, message: r.message };
+      }
       // A question of a chat goes to the waiting tool call, as the card of the chat sends it: no comment, no second message. @req FR:reactor/chat/ask.decision
       if (f.set.source === 'chat' && f.set.chat) {
         const sent = await d.answerChat?.(f.set.chat.chatId, f.set.chat.askId, { answers: chatAnswers(f.set, answers) });
@@ -1574,6 +1585,7 @@ export function createDriver(d: DriverDeps): Driver {
     },
     questionDismiss(id) {
       const f = d.decisions?.byId?.(id);
+      if (f?.set.source === 'tori') { d.decisions!.close!(id, 'dismissed'); d.decisions!.clear!(f.key); record({ key: f.key, kind: 'action', action: 'tori', what: `Tori proposed, owner skipped: ${f.set.summary}`, outcome: 'done' }); emit(); return true; }
       if (f?.set.source === 'chat' && f.set.chat) { void d.answerChat?.(f.set.chat.chatId, f.set.chat.askId, { declined: true }); d.decisions!.close!(id, 'dismissed'); d.decisions!.clear!(f.key); emit(); return true; }
       if (!f || !d.decisions?.close?.(id, 'dismissed')) return false;
       record({ key: f.key, kind: 'action', action: 'dismiss', what: 'Dismissed the question of the AI', outcome: 'done' });

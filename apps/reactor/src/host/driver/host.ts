@@ -22,6 +22,8 @@ import { createThreadResolver } from './resolve-threads';
 import { cleanOrphanScans } from './disk';
 import { diskHooks, diskMeter } from './worktree';
 import { watchStalls } from '../stall';
+import { createToriActs } from './tori-propose';
+import { randomUUID } from 'node:crypto';
 import { auditFile, auditTo, autopilotLabelOf, policyFile, runWork, wipLabelOf } from '../queue';
 import type { Store } from '../store';
 import { quotaOf } from './quota';
@@ -408,7 +410,18 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
   // The question of a PR chat is a decision of the PR while it waits; it leaves when answered in the chat or on the board, skipped, or when the run ends. @req FR:reactor/chat/ask.decision
   const decisionsOfChat = decisionStore(env);
   for (const x of decisionsOfChat.list()) if (x.set?.source === 'chat') decisionsOfChat.clear(x.key);
+  // The action tools of Tori run through the host paths of the buttons, and a proposal runs only on the click of the owner. @req FR:reactor/chat/tori.act
+  let confirmToriFn: ((t: NonNullable<import('@xerilium/catalyst-queue/question').QuestionSet['tori']>) => Promise<{ ok: boolean; message: string }>) | undefined;
+  const toriActs = mock ? undefined : createToriActs({
+    act: (k, b) => actions.act(k, b), setComment: (k, b) => actions.setComment(k, b), refreshPr: (k) => actions.act(k, { kind: 'refresh' }), rebuild: () => driver.rebuildQueue(),
+    answer: (id, a) => driver.questionAnswer(id, a), resolveThreads: async (repo, n, id) => (await writer()).resolveThread(repo, n, id), startAnyway: () => driver.startAnyway(),
+    comment: async (k, t) => { const [repo = '', n = ''] = k.split('#'); await (await writer()).comment(repo, Number(n), t); },
+    close: async (repo, n) => (await writer()).closePr(repo, n), setting: (k, v) => { if (!putSettings) throw new Error('This version of Reactor cannot save settings.'); putSettings({ [k]: v }); },
+    decisions: decisionsOfChat, label: (k) => prLabel(k, values()['queue.names']), id: () => randomUUID().slice(0, 8),
+  });
+  confirmToriFn = toriActs?.confirm;
   const chat = createChat({
+    ...(toriActs ? { act: toriActs, record: (e) => driver.record(e), label: (k: string) => prLabel(k, values()['queue.names']) } : {}),
     onAsk: (e) => {
       if (e.type === 'open') {
         const had = decisionsOfChat.open(e.key);
@@ -492,6 +505,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     log: write,
   });
   const driver = createDriver({
+    confirmTori: (t) => (confirmToriFn ? confirmToriFn(t) : Promise.resolve({ ok: false, message: 'Reactor cannot run that now.' })),
     briefs,
     followups,
     dependents,

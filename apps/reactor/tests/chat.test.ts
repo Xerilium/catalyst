@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { contextRefusal } from '../src/host/chat/context';
 import { createChat } from '../src/host/chat/chat';
 import type { AgentSdk, ChatView, SdkMessage, SdkOptions } from '../src/host/chat/types';
 import type { ChatSeam } from '../src/host/driver/types';
@@ -17,7 +18,7 @@ const say = (text: string, session = 's-new'): SdkMessage[] => [
 ];
 async function* yieldAll(list: SdkMessage[]): AsyncGenerator<SdkMessage> { for (const m of list) yield m; }
 
-function rig(o: { keepOnInterrupt?: boolean; web?: NonNullable<Parameters<typeof createChat>[0]["web"]>; terse?: boolean; script?: Script; transcript?: Record<string, SdkMessage[]>; last?: { sessionId?: string; cwd?: string; runId?: string; cloudOnly?: boolean }; reactorLast?: { sessionId?: string; cwd?: string; runId?: string }; busy?: { runId: string; action: string }; changedOk?: boolean; exists?: boolean; issues?: import('../src/host/chat/issue').IssueDeps; tailMs?: number; keys?: string[]; agents?: import('../src/host/chat/types').AgentPort } = {}) {
+function rig(o: { act?: import('../src/host/chat/types').ToriActs; recorded?: { key: string; what: string; outcome: string }[]; keepOnInterrupt?: boolean; web?: NonNullable<Parameters<typeof createChat>[0]["web"]>; terse?: boolean; script?: Script; transcript?: Record<string, SdkMessage[]>; last?: { sessionId?: string; cwd?: string; runId?: string; cloudOnly?: boolean }; reactorLast?: { sessionId?: string; cwd?: string; runId?: string }; busy?: { runId: string; action: string }; changedOk?: boolean; exists?: boolean; issues?: import('../src/host/chat/issue').IssueDeps; tailMs?: number; keys?: string[]; agents?: import('../src/host/chat/types').AgentPort } = {}) {
   const calls: { prompt: string | AsyncIterable<unknown>; o: SdkOptions }[] = [];
   const streamed: { text: string; priority?: string }[] = [];
   const interrupts = { n: 0 };
@@ -58,6 +59,8 @@ function rig(o: { keepOnInterrupt?: boolean; web?: NonNullable<Parameters<typeof
     repoFolder: (r) => (r === 'acme/other' ? '/checkouts/other' : undefined),
     reactorFolder: () => '/home/.xe/reactor',
     ...(o.issues ? { issues: o.issues } : {}),
+    ...(o.act ? { act: o.act } : {}),
+    ...(o.recorded ? { record: (e: { key: string; what: string; outcome: string }) => { o.recorded!.push(e); }, label: (k: string) => `FH API ${k.slice(k.indexOf('#'))}` } : {}),
     ...(o.web ? { web: o.web } : {}),
     ...(o.agents ? { agents: o.agents } : {}), tailMs: o.tailMs ?? 0,
     desktop: async (runId) => { desktops.push(runId); return { ok: true }; },
@@ -1132,5 +1135,82 @@ describe('sends while the agent works', () => {
     await settle(r, v.chatId);
     expect(r.streamed.map((s) => s.text)).toEqual(['three']);
     expect(await r.chat.cancel(v.chatId, 0, 'three')).toMatchObject({ ok: false, status: 409 });
+  });
+});
+
+// Tori acts through the host paths of the buttons, and every action shows in History and in the transcripts.
+const acts = () => {
+  const calls: [string, ...unknown[]][] = [];
+  const ok = (name: string) => async (...a: unknown[]) => { calls.push([name, ...a]); return { ok: true, message: 'Done.' }; };
+  return { calls, act: { sweep: ok('sweep'), review: ok('review'), assign: ok('assign'), refresh: ok('refresh'), answer: ok('answer'), resolveThreads: ok('resolveThreads'), startAnyway: ok('startAnyway') } as import('../src/host/chat/types').ToriActs };
+};
+// @req FR:reactor/chat/tori.act
+describe('the action tools of Tori', () => {
+  const tori = async (r: ReturnType<typeof rig>) => {
+    const x = await r.chat.openReactor();
+    if (!x.ok) throw new Error('open');
+    await r.chat.send(x.view.chatId, { text: 'hi' });
+    await vi.waitFor(() => expect(r.calls.length).toBeGreaterThan(0));
+    return { id: x.view.chatId, act: r.calls[0]!.o.act! };
+  };
+  it('offers the tools to Tori only', async () => {
+    const a = acts();
+    const r = rig({ act: a.act });
+    const t = await tori(r);
+    expect(t.act).toBeTypeOf('function');
+    const p = await open(r);
+    await r.chat.send(p.chatId, { text: 'hi' });
+    await vi.waitFor(() => expect(r.calls).toHaveLength(2));
+    expect(r.calls[1]!.o.act).toBeUndefined();
+  });
+  it('requests a sweep, a review, an assist with its task, and a refresh, and writes a History row for each', async () => {
+    const a = acts();
+    const recorded: { key: string; what: string; outcome: string }[] = [];
+    const r = rig({ act: a.act, recorded });
+    const t = await tori(r);
+    expect(await t.act('request_sweep', { pr: 'acme/app#36' })).toMatchObject({ ok: true });
+    expect(await t.act('request_review', { pr: 'acme/app#36' })).toMatchObject({ ok: true });
+    expect(await t.act('assign_to_ai', { pr: 'acme/app#36', task: 'Fix the flaky test' })).toMatchObject({ ok: true });
+    expect(await t.act('refresh', { pr: 'acme/app#36' })).toMatchObject({ ok: true });
+    expect(await t.act('refresh', {})).toMatchObject({ ok: true });
+    expect(a.calls).toEqual([['sweep', 'acme/app#36'], ['review', 'acme/app#36'], ['assign', 'acme/app#36', 'Fix the flaky test'], ['refresh', 'acme/app#36'], ['refresh', undefined]]);
+    expect(recorded.map((x) => x.what)).toEqual(['Tori: Requested a sweep on FH API #36', 'Tori: Requested a review of FH API #36', 'Tori: Assigned FH API #36 to the AI', 'Tori: Refreshed FH API #36', 'Tori: Refreshed the board']);
+    expect(recorded.every((x) => x.outcome === 'done')).toBe(true);
+    expect(lastView(r, t.id).messages.some((m) => m.text === 'Tori: Requested a sweep on FH API #36')).toBe(true);
+  });
+  it('answers a decision only when the owner said the answer, and otherwise asks', async () => {
+    const a = acts();
+    const r = rig({ act: a.act });
+    const t = await tori(r);
+    expect(await t.act('answer_decision', { id: 'd1', answers: { Q: 'A' } })).toMatchObject({ ok: false, message: expect.stringMatching(/^Blocked: Ask the owner first/) });
+    expect(a.calls).toEqual([]);
+    expect(await t.act('answer_decision', { id: 'd1', answers: { Q: 'A' }, owner_said: 'Use A.' })).toMatchObject({ ok: true });
+    expect(a.calls).toEqual([['answer', 'd1', { Q: 'A' }]]);
+  });
+  it('resolves review threads, starts a request over a memory wait, and refuses a bad PR key with a plain message', async () => {
+    const a = acts();
+    const r = rig({ act: a.act });
+    const t = await tori(r);
+    expect(await t.act('resolve_review_threads', { pr: 'acme/app#36', ids: ['T1', 'T2'] })).toMatchObject({ ok: true });
+    expect(await t.act('start_anyway', {})).toMatchObject({ ok: true });
+    expect(a.calls).toEqual([['resolveThreads', 'acme/app#36', ['T1', 'T2']], ['startAnyway']]);
+    expect(await t.act('request_sweep', { pr: 'nope' })).toMatchObject({ ok: false, message: expect.stringMatching(/^Blocked: .*owner\/repo#12/) });
+  });
+  it('sends a message into the chat of the PR as Tori, queued while it works, and shows it in that transcript', async () => {
+    const a = acts();
+    const recorded: { key: string; what: string; outcome: string }[] = [];
+    const r = rig({ act: a.act, recorded });
+    const t = await tori(r);
+    expect(await t.act('message_agent', { pr: 'acme/app#7', text: 'Please rebase.' })).toMatchObject({ ok: true });
+    await vi.waitFor(() => expect(r.calls.length).toBeGreaterThan(1));
+    const pr = await open(r);
+    const m = lastView(r, pr.chatId).messages.find((x) => x.text === 'Please rebase.');
+    expect(m).toMatchObject({ role: 'owner', from: 'reactor' });
+    expect(recorded.map((x) => x.what)).toContain('Tori: Messaged the agent of FH API #7');
+  });
+  it('allows each tool in a turn with a PR attached, and still refuses a merge, a label, and a push', () => {
+    const at = { repo: 'acme/app', number: 7, sessionId: '', summary: '' };
+    for (const n of ['request_sweep', 'request_review', 'assign_to_ai', 'refresh', 'message_agent', 'answer_decision', 'resolve_review_threads', 'start_anyway']) expect(contextRefusal(`mcp__reactor__${n}`, {}, at), n).toBeUndefined();
+    for (const command of ['gh pr merge 7', 'gh pr ready 7', 'gh pr edit 7 --add-label Autopilot', 'gh pr edit 7 --remove-label "Status: Ready"', 'git push origin main', 'claude --resume x']) expect(contextRefusal('Bash', { command }, at), command).toMatch(/cannot do that/);
   });
 });

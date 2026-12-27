@@ -9,6 +9,19 @@ import { z } from 'zod';
 
 type Sdk = typeof import('@anthropic-ai/claude-agent-sdk');
 
+/** The action tools of Tori. Each answers one plain sentence; the host decides and records. @req FR:reactor/chat/tori.act */
+const ACT_TOOLS: { name: string; about: string; shape: (z: typeof import('zod').z) => Record<string, unknown> }[] = [
+  { name: 'request_sweep', about: 'Ask Reactor to sweep one PR. Same as the Sweep button.', shape: (z) => ({ pr: z.string().describe('owner/repo#12') }) },
+  { name: 'request_review', about: 'Ask Reactor to review one PR. Same as the Review button.', shape: (z) => ({ pr: z.string() }) },
+  { name: 'assign_to_ai', about: 'Give one PR to the AI with a task.', shape: (z) => ({ pr: z.string(), task: z.string() }) },
+  { name: 'refresh', about: 'Read one PR again, or the whole board when pr is left out.', shape: (z) => ({ pr: z.string().optional() }) },
+  { name: 'message_agent', about: 'Send a message into the Reactor chat of a PR. It shows there as from Tori and queues while the agent works.', shape: (z) => ({ pr: z.string(), text: z.string() }) },
+  { name: 'answer_decision', about: 'Answer a decision. Only when the owner told you the answer in this chat: pass their words in owner_said. Otherwise ask the owner.', shape: (z) => ({ id: z.string(), answers: z.record(z.string(), z.string()), owner_said: z.string().optional() }) },
+  { name: 'resolve_review_threads', about: 'Resolve review threads of a PR by id.', shape: (z) => ({ pr: z.string(), ids: z.array(z.string()) }) },
+  { name: 'start_anyway', about: 'Start the requests that wait for memory.', shape: () => ({}) },
+  { name: 'propose_action', about: 'Propose approve, request-changes, comment, close, or setting. It never runs: the owner confirms on a card. Send the exact text in payload.text (a setting: payload.key and payload.value).', shape: (z) => ({ kind: z.string(), pr: z.string().optional(), payload: z.record(z.string(), z.unknown()).optional() }) },
+];
+
 export function realSdk(load: () => Promise<Sdk> = () => import('@anthropic-ai/claude-agent-sdk')): AgentSdk {
   let mod: Promise<Sdk> | undefined;
   const sdk = () => (mod ??= load());
@@ -44,6 +57,8 @@ export function realSdk(load: () => Promise<Sdk> = () => import('@anthropic-ai/c
                   // Read only: one page of a site the owner listed. @req FR:reactor/chat/tori.web
                   ...(o.readPage ? [m.tool('read_web_page', 'Open one page of a site the owner listed in Settings and return its text. Read only: it cannot click, type, or sign in.', { url: z.string().describe('The https address of the page') },
                     async (a) => ({ content: [{ type: 'text' as const, text: (await o.readPage!(a.url)).message }] }))] : []),
+                  // The action tools of Tori, through the host. @req FR:reactor/chat/tori.act
+                  ...(o.act ? ACT_TOOLS.map((t) => m.tool(t.name, t.about, t.shape(z) as never, (async (a: Record<string, unknown>) => ({ content: [{ type: 'text' as const, text: (await o.act!(t.name, a)).message }] })) as never) as never) : []),
                   ...(o.fileIssue ? [m.tool('file_catalyst_issue', 'File an issue in the Catalyst repo for something you need and lack. Describe the need and why, with no PR, repo, file, person, or content of the owner.', { title: z.string(), body: z.string(), confirmed: z.boolean().optional().describe('True only after the owner said yes in the chat') },
                     async (a) => ({ content: [{ type: 'text' as const, text: (await o.fileIssue!(a.title, a.body)).message }] }))] : [])],
               }),
