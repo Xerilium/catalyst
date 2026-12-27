@@ -303,6 +303,8 @@ export function createActions({ file, now = () => new Date(), writer, dispatcher
           if (!dispatcher) throw new ActionError(503, 'This version of Reactor cannot ask an agent.');
           const origin = k === 'run-now' ? 'run-now' : k === 'autopilot' ? 'autopilot' : obj(body) && body.source === 'tori' ? 'tori' : 'owner';
           const request = dispatcher.dispatch({ key, kind: dk, repoClass, origin, ...(command ? { command } : {}), ...((k as string) === 'loop-autopilot' ? { then: 'autopilot' as const } : {}) });
+          // The cost note counts as shown only when the run was accepted; a declined draft review shows it again. @req FR:reactor/actions/loop.cost.host
+          if (loopKind) loopNoted = true;
           setSaved({ key, kind: dk, at: now().toISOString() });
           if (label) await reread(key);
           return { key, kind: k, request, ...(label ? { label: label.label, added: label.added } : {}), ...(readied ? { ready: true } : {}), message: label ? (readied ? `Took ${at} out of draft, added ${label.label}, and queued a sweep.` : `Added ${label.label} to ${at} and queued a sweep.`) : `Queued ${A_AN[dk]} ${at}.` };

@@ -696,6 +696,20 @@ describe('Loop on the PRs of the owner', () => {
     await a.act('o/r#5', { kind: 'loop', confirm: ['loop-cost', 'draft-review'] } as never);
     expect(dispatcher.list()).toHaveLength(1);
   });
+  // @req FR:reactor/actions/loop.cost.host
+  it('shows the cost note again after a draft review was declined, because no Loop started', async () => {
+    const { a, dispatcher } = make();
+    author = 'dev';
+    a.bind({ draftReview: () => true });
+    await expect(a.act('o/r#5', { kind: 'loop', confirm: 'loop-cost' } as never)).rejects.toMatchObject({ status: 409, detail: { confirm: 'draft-review' } });
+    await expect(a.act('o/r#5', { kind: 'loop' })).rejects.toMatchObject({ status: 409, detail: { confirm: 'loop-cost' } });
+    expect(dispatcher.list()).toHaveLength(0);
+    await a.act('o/r#5', { kind: 'loop', confirm: ['loop-cost', 'draft-review'] } as never);
+    expect(dispatcher.list()).toHaveLength(1);
+    // A Loop started, so the note is done for the session.
+    a.bind({ draftReview: () => false });
+    await expect(a.act('o/r#6', { kind: 'loop' })).resolves.toBeTruthy();
+  });
   // @req FR:reactor/actions/loop.run
   // @req FR:reactor/actions/loop.command
   it('queues one loop request with the loop command, the owner as origin, and no Autopilot', async () => {
