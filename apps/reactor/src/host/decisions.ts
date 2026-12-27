@@ -79,6 +79,8 @@ export interface Decision {
   task?: string;
   /** The action that stopped, for `cloud-stopped`: Assist runs it again on this Mac. @req FR:reactor/sweep-driver/decision.cloud */
   work?: { kind: 'review' | 'sweep' | 'assist' | 'comment'; repoClass: 'catalyst' | 'other'; command?: string };
+  /** The Loop that asked this question: the answer starts a fresh loop with the same command and chain. @req FR:reactor/actions/loop.resume */
+  loop?: { command?: string; repoClass: 'catalyst' | 'other'; then?: 'autopilot' };
   /** The files that conflict, for a rebase conflict an earlier build raised as a decision, which the host turns into a resolve session. @req FR:reactor/sweep-driver/decision.rebase */
   files?: string[];
   at: string;

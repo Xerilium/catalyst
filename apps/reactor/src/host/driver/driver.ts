@@ -2,7 +2,7 @@
  * The sweep driver: it looks for pending work, asks the governor, and runs each item through an executor. Every edge is injected.
  */
 import { buildFlyout, EXPIRED_ERROR, SIGNIN_ERROR, blockOf, buildQueueSnapshot, capacityOf, failedChecks, idleOf, signInOf } from './view';
-import { configNote, isOn, localTimeoutMs, maxRetries, serverPattern, timeoutMs, type ConfigChange } from './config';
+import { configNote, isOn, localTimeoutMs, loopTimeoutMs, maxRetries, serverPattern, timeoutMs, type ConfigChange } from './config';
 export { configNote, isOn, localTimeoutMs, maxRetries, serverPattern, timeoutMs, type ConfigChange };
 import { NETWORK_ERROR, RECHECK_MS } from './causes';
 import { readJsonFile } from '../atomic';
@@ -314,7 +314,7 @@ export function createDriver(d: DriverDeps): Driver {
     const requests = d.dispatcher.list();
     tidy([...requests.filter((r) => r.status === 'queued' || r.status === 'claimed').map((r) => r.id), ...autoItems().map((w) => w.id), ...(d.steps?.wanting() ?? []).map((k) => `steps:${k}`)]);
     // A request may name its own place. @req FR:reactor/sweep-driver/cloud.local
-    const out: Work[] = requests.filter((r) => r.status === 'queued').map((r) => ({ id: r.id, key: r.key, kind: r.kind, repoClass: r.repoClass, ...(r.command ? { command: r.command } : {}), ...(r.runIn ? { runIn: r.runIn } : {}), ...(r.lean ? { lean: true } : {}), ...(r.asked ? { asked: r.asked } : {}), ...(r.then && !r.chained ? { then: r.then } : {}), ...decisionWork(r.key, r.kind), at: r.at }));
+    const out: Work[] = requests.filter((r) => r.status === 'queued').map((r) => ({ id: r.id, key: r.key, kind: r.kind, repoClass: r.repoClass, ...(r.command ? { command: r.command } : {}), ...(r.runIn ? { runIn: r.runIn } : {}), ...(r.lean ? { lean: true } : {}), ...(r.asked ? { asked: r.asked } : {}), ...(r.then && !r.chained ? { then: r.then } : {}), ...(r.answer ? { answer: r.answer } : {}), ...decisionWork(r.key, r.kind), at: r.at }));
     const comments = d.comments.list();
     // A comment a rerun carries is never offered twice. @req FR:reactor/sweep-driver/prep.resolve.rerun
     const carried = new Set([...reruns.values()].map((w) => baseId(w.id)));
@@ -463,7 +463,7 @@ export function createDriver(d: DriverDeps): Driver {
       case 'wrong-catalyst': return { fixCatalyst: true, decision: true };
       case 'no-live-test': return { ack: true };
       case 'old-catalyst': case 'catalyst-build': return { fixCatalyst: true, decision: true, ...(dec.task ? { task: dec.task } : {}) };
-      case 'ai-question': return { resolve: dec.files ?? [], decision: true };
+      case 'ai-question': return dec.loop ? {} : { resolve: dec.files ?? [], decision: true };
       case 'stray-comment': return { decision: true, ...(dec.task ? { task: dec.task } : {}) };
       case 'cloud-stopped': return { decision: true, runIn: 'local', ...(dec.work ? { kind: dec.work.kind, repoClass: dec.work.repoClass, ...(dec.work.command ? { command: dec.work.command } : {}) } : {}) };
       default: return {};
@@ -655,7 +655,7 @@ export function createDriver(d: DriverDeps): Driver {
       const req = d.dispatcher.list().find((r) => r.id === w.id);
       if (status === 'done') await d.loop?.reread(w.key).catch(() => undefined);
       const row = d.board?.()?.rows.find((r) => `${r.repo}#${r.number}`.toLowerCase() === w.key.toLowerCase());
-      const end = loopEnd({ status, ...(why === 'cancel' ? { cancelledBy: 'owner' } : {}), ...(report ? { report } : {}), ...(error ? { error } : {}), ...(row ? { row } : {}) });
+      const end = loopEnd({ minutes: Math.round(loopTimeoutMs(d.values()) / 60_000), status, ...(why === 'cancel' ? { cancelledBy: 'owner' } : {}), ...(report ? { report } : {}), ...(error ? { error } : {}), ...(row ? { row } : {}) });
       record({ key: w.key, kind: 'check', action: 'loop', what: end.clean ? 'Loop ended clean' : `Loop ended: ${end.why.replace(/\.$/, '')}`, outcome: 'done', ...(!end.clean && end.items.length ? { items: end.items } : {}) });
       if (!req?.then || req.chained) return;
       // The intent is spent once, whatever the result. @req FR:reactor/actions/loop.autopilot.once
@@ -673,7 +673,8 @@ export function createDriver(d: DriverDeps): Driver {
       } else {
         d.loop?.clear?.(w.key);
         const q = end.question;
-        if (q && d.decisions) d.decisions.raise({ key: w.key, kind: 'ai-question', tag: 'Decide', ask: clip(q)!, problem: `The loop of ${label} stopped to ask you: ${q} Autopilot was not added.`, proposal: 'Answer on the PR, then run Loop again.' });
+        const qs = q ? questionSetOf(w.key, report, w.id) : undefined;
+        if (q && d.decisions) d.decisions.raise({ key: w.key, kind: 'ai-question', tag: 'Decide', ...(qs ? { set: qs.set } : {}), loop: { repoClass: w.repoClass, ...(w.command ? { command: w.command } : {}), ...(req.then ? { then: req.then } : {}) }, ask: clip(q)!, problem: `The loop of ${label} stopped to ask you: ${q} Autopilot was not added.`, proposal: 'Answer on the PR, then run Loop again.' });
         else runNotices.set(`loop:${w.key}`, { id: `loop:${w.key}`, at: new Date(clock.now()).toISOString(), kind: 'warning', text: prNotice(label, 'Autopilot was not added because the loop did not end clean.'), details: { explain: `${end.why} Reactor did not add Autopilot.`, ...(end.items.length ? { cause: end.items.join('; ') } : {}) }, fix: 'Open the PR and decide.', action: { label: 'Open details', open: 'details' } });
       }
       emit();
@@ -783,7 +784,7 @@ export function createDriver(d: DriverDeps): Driver {
   const execute = async (w: Work, ex: SweepExecutor, e: Entry): Promise<void> => {
     // @req FR:reactor/sweep-driver/cloud.track.timeout
     // A cloud run past its wall clock ends only its tracking. A run on this Mac has a generous safety limit: a slow run is normal, but a hung agent never holds a slot. @req FR:reactor/sweep-driver/run.timeout.flag @req FR:reactor/sweep-driver/run.timeout.local
-    const wall = ex.place === 'cloud' ? (ex.timeoutMs?.() ?? timeoutMs(d.values())) : w.kind === 'update-status' ? Math.min(STATUS_LIMIT_MS, localTimeoutMs(d.values())) : localTimeoutMs(d.values());
+    const wall = ex.place === 'cloud' ? (ex.timeoutMs?.() ?? timeoutMs(d.values())) : w.kind === 'update-status' ? Math.min(STATUS_LIMIT_MS, localTimeoutMs(d.values())) : w.kind === 'loop' ? loopTimeoutMs(d.values()) : localTimeoutMs(d.values());
     const stopTimer = clock.after(() => { e.why = 'timeout'; e.ac.abort(); }, wall);
     let status: Exclude<RunStatus, 'starting' | 'running'> = 'failed';
     let error: string | undefined;
@@ -826,7 +827,9 @@ export function createDriver(d: DriverDeps): Driver {
       detached = !!out.detached;
       more = { ...(out.setup ? { setup: out.setup } : {}), ...(out.offerLocal ? { offerLocal: true } : {}), ...(out.refused?.length ? { refused: true } : {}) };
       status = e.ac.signal.aborted ? (e.why === 'timeout' ? 'timeout' : 'cancelled') : out.status;
-      if (status === 'timeout' && ex.place !== 'cloud' && !error) error = `The run went past its time limit of ${Math.round(wall / 60_000)} min, so Reactor stopped it.`;
+      // A Loop that times out says so plainly and never runs again by itself. @req FR:reactor/actions/loop.timeout
+      if (status === 'timeout' && w.kind === 'loop' && ex.place !== 'cloud') { error = `Timed out after ${Math.round(wall / 60_000)} min`; noRetry = true; }
+      else if (status === 'timeout' && ex.place !== 'cloud' && !error) error = `The run went past its time limit of ${Math.round(wall / 60_000)} min, so Reactor stopped it.`;
       // Nothing ran: no try, no park, and one notice for the repo. @req FR:reactor/sweep-driver/status.deps.version
       if (noCatalyst && status === 'failed') { status = 'cancelled'; noCatalystNotice(w, noCatalyst, error); }
       // A branch that did not rebase: an AI session resolves it; when that fails, one Needs decision row lists the files. @req FR:reactor/sweep-driver/prep.resolve @req FR:reactor/sweep-driver/decision.rebase
@@ -896,7 +899,7 @@ export function createDriver(d: DriverDeps): Driver {
     entries.set(r.id, e);
     e.ac.signal.addEventListener('abort', () => (e.why === 'shutdown' ? h.release?.() : h.cancel()), { once: true });
     // An adopted run has the same safety limit, counted from the adoption. @req FR:reactor/sweep-driver/run.timeout.local
-    const wall = localTimeoutMs(d.values());
+    const wall = w.kind === 'loop' ? loopTimeoutMs(d.values()) : localTimeoutMs(d.values());
     const stopTimer = clock.after(() => { e.why = 'timeout'; e.ac.abort(); }, wall);
     log('driver.adopt', { key: r.key, run: r.id, pid: r.pid });
     e.done = h.done.then(async (res) => {
@@ -904,7 +907,7 @@ export function createDriver(d: DriverDeps): Driver {
       // A refused step, or a report that asks the owner to allow one, is a fault of Reactor: no retry, and the doctor looks at it. @req FR:reactor/sweep-driver/run.survive.refused
       const complaint = res.ok && res.report ? PERMISSION_COMPLAINT.exec(res.report)?.[0] : undefined;
       const refused = res.refused?.length ? res.refused : complaint ? [{ tool: 'Bash', target: complaint.slice(0, 160) }] : undefined;
-      const error = e.why === 'timeout' ? `The run went past its time limit of ${Math.round(wall / 60_000)} min, so Reactor stopped it.` : complaint ? 'The AI reported that a step was blocked by permissions, so Reactor treats the run as failed. Reactor looks at the cause.' : res.error;
+      const error = e.why === 'timeout' ? (w.kind === 'loop' ? `Timed out after ${Math.round(wall / 60_000)} min` : `The run went past its time limit of ${Math.round(wall / 60_000)} min, so Reactor stopped it.`) : complaint ? 'The AI reported that a step was blocked by permissions, so Reactor treats the run as failed. Reactor looks at the cause.' : res.error;
       stopTimer();
       const status = e.ac.signal.aborted ? (e.why === 'timeout' ? 'timeout' : 'cancelled') : res.cancelled ? 'cancelled' : res.ok && !refused ? 'done' : 'failed';
       if (res.sessionId) d.registry.update(r.id, { sessionId: res.sessionId });
@@ -1627,7 +1630,9 @@ export function createDriver(d: DriverDeps): Driver {
       // The AI goes on with the answer. @req FR:reactor/decisions/submit.resume
       const dec = d.decisions!.list().find((x) => x.set?.id === id);
       const text = f.set.questions.map((q) => { const a = answers.find((x) => x.question === q.id); return `${q.question} ${[...(a?.options ?? []), a?.other?.trim(), a?.note?.trim() ? `(${a.note.trim()})` : ''].filter(Boolean).join('; ')}`; }).join(' ');
-      resolves.set(f.key.toLowerCase(), { key: f.key, files: dec?.files ?? [], repoClass: 'other', at: new Date(clock.now()).toISOString(), answer: text });
+      // The answer of a Loop starts a fresh Loop with the answer and the same chain: the owner does not click Loop again. @req FR:reactor/actions/loop.resume
+      if (dec?.loop && d.dispatcher.dispatch) { d.dispatcher.dispatch({ key: f.key, kind: 'loop', origin: 'owner', repoClass: dec.loop.repoClass, ...(dec.loop.command ? { command: dec.loop.command } : {}), ...(dec.loop.then ? { then: dec.loop.then } : {}), answer: text }); d.decisions!.clear!(f.key); }
+      else resolves.set(f.key.toLowerCase(), { key: f.key, files: dec?.files ?? [], repoClass: 'other', at: new Date(clock.now()).toISOString(), answer: text });
       record({ key: f.key, kind: 'action', action: 'answer', what: `Answered the question of the AI: ${f.set.questions.map((q) => q.header).join(', ')}`, outcome: 'done', cause: [...new Set(answers.flatMap((a) => a.options))].join(', ') || 'A written answer' });
       emit();
       api.poke();

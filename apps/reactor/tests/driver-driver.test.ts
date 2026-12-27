@@ -3857,3 +3857,49 @@ describe('a Loop chained to Autopilot', () => {
     expect(calls).toEqual([]);
   });
 });
+
+describe('the answer and the time limit of a Loop', () => {
+  const mkRow = () => ({ url: 'https://github.com/o/r/pull/1', repo: 'o/r', number: 1, title: 'T', action: 'review', reason: '', minutes: 1, collection: 'C', group: 'autopilot', detail: { subject: 'T', mine: true } }) as never;
+  const board = () => ({ v: 1, at: '2026-12-26T10:00:00Z', user: 'u', rows: [mkRow()], stalled: 0, hidden: 0 }) as never;
+  const START = (r: ReturnType<typeof rig>) => r.dispatcher.dispatch({ key: 'o/r#1', kind: 'loop', repoClass: 'catalyst', origin: 'owner', command: '/catalyst:pr-loop 1', then: 'autopilot' });
+  // @req FR:reactor/actions/loop.resume
+  it('starts a fresh Loop with the answer when the owner answers its question, keeps the Autopilot chain, and adds the label when that loop ends clean', async () => {
+    const decisions = createDecisions();
+    const calls: string[] = [];
+    const posted: string[] = [];
+    const r = rig({ decisions, postComment: async (k, t) => { posted.push(k + t); }, loop: { reread: async () => undefined, autopilot: async (k) => { calls.push(k); }, clear: () => undefined }, board });
+    START(r);
+    r.driver.start(); await r.driver.tick(); await flush();
+    r.fx.started[0]!.finish({ status: 'done', report: 'REACTOR-QUESTION: Keep the old name?\n```json reactor-question\n{"version":1,"questions":[{"id":"q1","question":"Keep the old name?","header":"Name","options":[{"label":"Keep"},{"label":"Rename"}]}]}\n```\nREACTOR-LOOP: escalated' });
+    await flush();
+    const d = decisions.open('o/r#1')!;
+    expect(d.kind).toBe('ai-question');
+    expect(calls).toEqual([]);
+    expect(await r.driver.questionAnswer(d.set!.id, [{ question: d.set!.questions[0]!.id, options: ['Keep'] }])).toMatchObject({ status: 200 });
+    const open = r.dispatcher.list().filter((x) => x.status === 'queued');
+    expect(open).toHaveLength(1);
+    expect(open[0]).toMatchObject({ kind: 'loop', then: 'autopilot', command: '/catalyst:pr-loop 1', answer: expect.stringMatching(/Keep the old name\? Keep/) });
+    await r.driver.tick(); await flush();
+    expect(r.fx.started).toHaveLength(2);
+    expect(r.fx.started[1]!.work).toMatchObject({ kind: 'loop', then: 'autopilot', answer: expect.stringMatching(/Keep/) });
+    r.fx.started[1]!.finish({ status: 'done', report: 'REACTOR-LOOP: clean' });
+    await flush();
+    expect(calls).toEqual(['o/r#1']);
+  });
+  // @req FR:reactor/actions/loop.timeout
+  it('stops a Loop at its own limit, says Timed out after N min, clears the chain, adds no Autopilot, and tries no second run', async () => {
+    const calls: string[] = [];
+    const r = rig({ values: { 'queue.agent.localTimeoutMin': '10', 'queue.loop.timeoutMin': '45' }, loop: { reread: async () => undefined, autopilot: async (k) => { calls.push(k); }, clear: (k) => { calls.push('clear ' + k); } }, board });
+    START(r);
+    r.driver.start(); await r.driver.tick(); await flush();
+    r.clock.fire(44 * 60_000);
+    expect(r.fx.started[0]!.ctx.signal.aborted).toBe(false);
+    r.clock.fire(61_000);
+    expect(r.fx.started[0]!.ctx.signal.aborted).toBe(true);
+    await r.driver.idle(); await flush();
+    expect(r.registry.list()[0]).toMatchObject({ error: 'Timed out after 45 min' });
+    expect(calls).toEqual(['clear o/r#1']);
+    expect(r.driver.view().notices?.some((n) => /Autopilot was not added/.test(n.text))).toBe(true);
+    expect(r.dispatcher.list().filter((x) => x.status === 'queued')).toHaveLength(0);
+  });
+});

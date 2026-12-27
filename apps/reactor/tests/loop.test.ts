@@ -44,3 +44,17 @@ describe('whether a loop ended clean', () => {
     expect(loopEnd({ status: 'timeout' })).toMatchObject({ clean: false });
   });
 });
+
+// @req FR:reactor/actions/loop.timeout
+describe('the time limit of a Loop', () => {
+  it('is its own setting, longer than the standard limit by default, and reads only a whole number of 5 to 1440', async () => {
+    const { loopTimeoutMs } = await import('../src/host/driver/config');
+    expect(loopTimeoutMs({})).toBe(120 * 60_000);
+    expect(loopTimeoutMs({ 'queue.loop.timeoutMin': '45' })).toBe(45 * 60_000);
+    expect(loopTimeoutMs({ 'queue.loop.timeoutMin': '4' })).toBe(120 * 60_000);
+    expect(loopTimeoutMs({ 'queue.loop.timeoutMin': '1441' })).toBe(120 * 60_000);
+  });
+  it('says Timed out after N min as the reason', () => {
+    expect(loopEnd({ status: 'timeout', minutes: 45 })).toMatchObject({ clean: false, why: 'Timed out after 45 min.' });
+  });
+});

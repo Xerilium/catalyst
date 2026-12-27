@@ -46,11 +46,11 @@ export type LoopEnd = { clean: true } | { clean: false; why: string; items: stri
  * Whether a finished run of a Loop ended clean. Anything but a clean report on a PR with nothing open is dirty, and the reason names the first cause.
  * @req FR:reactor/actions/loop.autopilot.clean
  */
-export function loopEnd(o: { status: string; cancelledBy?: string; report?: string; error?: string; row?: QueueRow }): LoopEnd {
+export function loopEnd(o: { minutes?: number; status: string; cancelledBy?: string; report?: string; error?: string; row?: QueueRow }): LoopEnd {
   const ask = questionText(o.report);
   if (ask) return { clean: false, why: 'The loop asked you a question.', items: [], question: ask.summary };
   if (o.status === 'cancelled') return { clean: false, why: o.cancelledBy === 'owner' ? 'You stopped the loop.' : 'The loop was stopped before it finished.', items: [] };
-  if (o.status === 'timeout') return { clean: false, why: 'The loop went past its time limit.', items: [] };
+  if (o.status === 'timeout') return { clean: false, why: o.minutes ? `Timed out after ${o.minutes} min.` : 'The loop went past its time limit.', items: [] };
   if (o.status !== 'done') return { clean: false, why: `The loop failed${o.error ? `: ${o.error.replace(/\.$/, '')}` : ''}.`, items: [] };
   const said = parseLoop(o.report);
   if (said === 'escalated') return { clean: false, why: 'The loop escalated.', items: [] };

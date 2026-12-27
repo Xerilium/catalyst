@@ -10,7 +10,7 @@ export interface Preflight { ok: boolean; checks: Check[]; /** The version line 
 
 /** The name of each limit as the Settings page shows it. @req FR:reactor/sweep-driver/preflight.check */
 export const LIMIT_NAMES: Record<string, string> = {
-  'queue.agent.maxSessions': 'Max sessions', 'queue.agent.maxServers': 'Max servers', 'queue.agent.maxRetries': 'Max retries', 'queue.agent.timeoutMin': 'Run time limit',
+  'queue.agent.maxSessions': 'Max sessions', 'queue.agent.maxServers': 'Max servers', 'queue.agent.maxRetries': 'Max retries', 'queue.agent.timeoutMin': 'Run time limit', 'queue.loop.timeoutMin': 'Loop time limit',
   'queue.agent.cloudMax': 'Max cloud runs', 'queue.agent.cloudTimeoutMin': 'Cloud run time limit', 'queue.agent.quickSlots': 'Status updates at once', 'queue.agent.quickSlotsAuto': 'Status updates at once, automatic', 'queue.agent.localTimeoutMin': 'Local run time limit', 'queue.driver.nearPercent': 'Near-limit percent', 'queue.agent.cpu': 'CPU limit', 'queue.agent.mem': 'Memory limit',
 };
 
@@ -30,6 +30,7 @@ export function invalidLimits(values: Record<string, string>): string[] {
   whole('queue.agent.maxRetries', 0, 5);
   whole('queue.agent.timeoutMin', 1, 240);
   whole('queue.agent.localTimeoutMin', 5, 1440);
+  whole('queue.loop.timeoutMin', 5, 1440);
   whole('queue.agent.quickSlots', 1, 12);
   // @req FR:reactor/sweep-driver/cloud.capacity @req FR:reactor/sweep-driver/cloud.track.timeout
   whole('queue.agent.cloudMax', 1, 20);

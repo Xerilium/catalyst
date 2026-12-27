@@ -87,6 +87,7 @@ export function buildPrompt(w: Work): string {
     taskOf(w),
     ...(w.comment ? ['', `The owner left this comment on ${w.key}. Treat it as context for your work:`, w.comment] : []),
     ...(w.kind === 'review' && !w.steps ? ['', verdictInstruction()] : []),
+    ...(w.kind === 'loop' && w.answer ? ['', `The owner answered your earlier question: "${w.answer}". Apply that answer and go on with the loop.`] : []),
     ...(w.kind === 'loop' ? ['', loopInstruction()] : []),
   ].join('\n');
 }

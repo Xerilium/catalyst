@@ -96,6 +96,8 @@ Project Maintainer needs one click to approve so that no agent is needed.
 - **FR:loop.autopilot** (P0): Loop then Autopilot MUST add the Autopilot label through the normal Autopilot path only when the loop ends clean, MUST write History `Added Autopilot after a clean loop (chosen by you)` and a notice, and on a PR with Autopilot on or a PR of someone else MUST be blocked
 - **FR:loop.autopilot.clean** (P0): A loop ends clean only when its run is done, its report says `clean` and asks nothing, and the PR shows no unresolved thread, failing check, conflict, or change request; any other end MUST add no label, clear the saved action, and raise a notice with the reason and the open items, or a decision when the loop asked a question
 - **FR:loop.autopilot.once** (P0): The chain MUST be saved on the request and marked spent before the label goes on, so a double click or a restart in the middle of a loop adds the label at most once
+- **FR:loop.resume** (P0): The answer of the owner to the question of a Loop MUST start a fresh Loop of the PR with the answer as context and the same Autopilot chain, with no second click on Loop
+- **FR:loop.timeout** (P1): A Loop MUST have its own run time limit, `queue.loop.timeoutMin` (5 to 1440, default 120, longer than the standard limit), and a Loop that passes it MUST end with the reason `Timed out after N min`, run no second time, clear the chain, and add no Autopilot
   - **FR:assign.fork** (P1): Host MUST refuse `assign-me` and `hand-off` on a PR whose branch is in a fork with 403 and a plain reason, and write nothing
   - **FR:bot.rebase.scope** (P1): Host MUST ask only Dependabot (a comment) or Renovate (the `rebase` label, taken off first when the PR has it, so GitHub fires a new event) to rebase, and MUST refuse any other bot with 400 and write nothing
   - **FR:request-changes.identity** (P1): When the owner gives no text, Host MUST post the default Request changes text with the agent prefix `🤖 [AI]`, so a reader and the queue rules can tell Reactor wrote it
@@ -149,10 +151,6 @@ Project Maintainer needs to hand a step to an agent with one click so that each 
 ### FR:comment: Leave an instruction on a PR
 
 Project Maintainer needs to leave a note on a PR so that AI acts on it as an instruction.
-
-- **FR:loop.menu** (P1): The PR action menu, the row menu, and the top bar menu MUST list Review, Loop (`Uses more tokens`), and Loop then Autopilot (`Runs a loop. Adds Autopilot only if it ends clean.`) below Sweep and above Live test, only on a PR the owner authored and only when the host lists the action as valid
-- **FR:loop.split** (P1): A button that offers Review on a PR of the owner MUST be a split button: Review as the primary, and a chevron that always opens Loop and Loop then Autopilot, with Enter on the primary, Alt+Down for the chevron, and nothing remembered between sessions
-- **FR:loop.cost** (P1): The first Loop or Loop then Autopilot of a session MUST ask the owner to Start or Cancel after a one-line cost note, with a Don't ask again box that sets `queue.loop.confirm` to `false`
 
 - **FR:comment.@http** (P1): Interface: `PUT` and `DELETE` on `/api/comments/{owner}/{repo}/{number}`
 - **FR:comment.input** (P1): Comment (@req FR:reactor/queue/$pr-comment) — one per PR

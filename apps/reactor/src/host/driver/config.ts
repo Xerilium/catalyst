@@ -21,6 +21,15 @@ export function localTimeoutMs(values: Record<string, string>): number {
   return (Number.isInteger(n) && n >= 5 && n <= 1440 ? n : 60) * 60_000;
 }
 
+/**
+ * The wall clock of a Loop on this Mac, in ms: `queue.loop.timeoutMin`, 5 to 1440, default 120, longer than the standard limit because a loop runs several rounds.
+ * @req FR:reactor/actions/loop.timeout
+ */
+export function loopTimeoutMs(values: Record<string, string>): number {
+  const n = Number(values['queue.loop.timeoutMin']);
+  return (Number.isInteger(n) && n >= 5 && n <= 1440 ? n : 120) * 60_000;
+}
+
 /** The retries after the first try: `queue.agent.maxRetries`, 0 to 5, default 3. @req FR:reactor/sweep-driver/run.retry */
 export function maxRetries(values: Record<string, string>): number {
   const v = values['queue.agent.maxRetries']?.trim();

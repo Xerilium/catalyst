@@ -36,6 +36,8 @@ export const SETTING_KEYS = [
   'queue.followups.auto',
   // Whether the first Loop of a session shows its cost note. @req FR:reactor/actions/loop.cost.host
   'queue.loop.confirm',
+  // The run time limit of a Loop, in minutes. @req FR:reactor/actions/loop.timeout
+  'queue.loop.timeoutMin',
   // The model and the effort of a local run: the global default, then one for each action. @req FR:reactor/sweep-driver/settings.card.model
   'queue.agent.model', 'queue.agent.effort', 'queue.agent.model.sweep', 'queue.agent.model.review', 'queue.agent.model.update', 'queue.agent.effort.sweep', 'queue.agent.effort.review', 'queue.agent.effort.update',
   // Accepted so an older save does not fail; Host no longer reads it (`FR:reactor/sweep-driver/breaker.parked`).
@@ -56,7 +58,7 @@ const SETTING_NAMES: Record<string, string> = {
   'queue.agent.cpu': 'CPU limit', 'queue.agent.mem': 'Memory limit', 'queue.agent.timeoutMin': 'Run time limit', 'queue.agent.maxRetries': 'Max retries',
   'queue.agent.cloudDir': 'Cloud folder', 'queue.agent.worktreeGB': 'Worktree size limit', 'queue.agent.cloudMax': 'Max cloud sessions', 'queue.agent.cloudTimeoutMin': 'Cloud run time limit', 'queue.agent.localTimeoutMin': 'Local run time limit', 'queue.agent.quickSlots': 'Status updates at once', 'queue.agent.quickSlotsAuto': 'Status updates at once, automatic', 'queue.agent.runIn': 'Where runs go',
   'queue.briefModel': 'Brief model', 'queue.agent.model': 'Model', 'queue.agent.effort': 'Effort', 'queue.driver.nearPercent': 'Near-limit percent', 'queue.names': 'Repo names', 'queue.checkouts': 'Checkouts',
-  'queue.poll.runtimeChangePct': 'CI run time change that notifies', 'queue.followups.auto': 'Suggested tasks', 'tori.fix': 'Let Tori fix problems', 'queue.loop.confirm': 'Loop cost note',
+  'queue.poll.runtimeChangePct': 'CI run time change that notifies', 'queue.followups.auto': 'Suggested tasks', 'tori.fix': 'Let Tori fix problems', 'queue.loop.confirm': 'Loop cost note', 'queue.loop.timeoutMin': 'Loop time limit',
 };
 export const settingName = (key: string): string => SETTING_NAMES[key] ?? key;
 
