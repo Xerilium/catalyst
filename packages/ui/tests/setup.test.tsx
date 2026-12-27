@@ -429,3 +429,67 @@ describe('account sign out', () => {
     await waitFor(() => expect(screen.getByRole('menuitem', { name: 'Sign out' }).getAttribute('aria-disabled')).not.toBe('true'));
   });
 });
+
+/**
+ * The Needs repos screen shows only when the sign-in reads no repo; the owner adds repos by name.
+ * @req FR:reactor/setup/repos.screen
+ */
+describe('the Needs repos screen', () => {
+  afterEach(() => { localStorage.clear(); });
+  const withRepos = (repos?: SetupView['repos']) => view({}, repos ? { repos } : {});
+  const rigRepos = (v: SetupView) => {
+    const r = rig(v);
+    (r.spy as unknown as Record<string, unknown>).setupRepos = vi.fn(async () => { r.set({ ...v, repos: { found: 2 } }); return { ...v, repos: { found: 2 } }; });
+    return r;
+  };
+  it('opens when every need is met and the sign-in reads no repo, and asks for names', async () => {
+    const r = rigRepos(withRepos({ found: 0 }));
+    render(<SetupDialog host={r.h} />);
+    const d = await dialog();
+    expect(nameOf(d)).toBe('Choose your repos');
+    expect(d.textContent).toContain('Your GitHub account shows no repos. Add one by name.');
+    expect(within(footOf(d)).getByRole('button', { name: 'Use 0 repos' })).toBeDisabled();
+  });
+  it('stays closed when the sign-in reads repos, or says nothing about them', async () => {
+    for (const v of [withRepos({ found: 3 }), withRepos()]) {
+      const r = rigRepos(v);
+      render(<SetupDialog host={r.h} />);
+      await waitFor(() => expect(r.spy.setup).toHaveBeenCalled());
+      expect(screen.queryByRole('dialog')).toBeNull();
+      cleanup();
+    }
+  });
+  it('sends the names that were typed, once each, and closes when the host reads repos', async () => {
+    const user = userEvent.setup();
+    const r = rigRepos(withRepos({ found: 0 }));
+    render(<SetupDialog host={r.h} />);
+    const d = await dialog();
+    await user.type(within(d).getByRole('textbox', { name: /repos/i }), 'acme/app, acme, acme/app');
+    await user.click(within(footOf(d)).getByRole('button', { name: 'Use 2 repos' }));
+    expect((r.spy as unknown as { setupRepos: ReturnType<typeof vi.fn> }).setupRepos).toHaveBeenCalledWith(['acme/app', 'acme']);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), { timeout: 3000 });
+  });
+  it('shows the plain reason when the host refuses a name, and keeps the screen', async () => {
+    const user = userEvent.setup();
+    const r = rigRepos(withRepos({ found: 0 }));
+    (r.spy as unknown as { setupRepos: ReturnType<typeof vi.fn> }).setupRepos.mockRejectedValueOnce(new Error('"a b" is not a repo name'));
+    render(<SetupDialog host={r.h} />);
+    const d = await dialog();
+    await user.type(within(d).getByRole('textbox', { name: /repos/i }), 'acme/app');
+    await user.click(within(footOf(d)).getByRole('button', { name: 'Use 1 repo' }));
+    expect(await within(d).findByText('"a b" is not a repo name')).toBeInTheDocument();
+  });
+  it('says why when the read failed, and keeps Skip for now quiet on the next open', async () => {
+    const user = userEvent.setup();
+    const r = rigRepos(withRepos({ found: 0, error: 'GitHub is rate limited' }));
+    render(<SetupDialog host={r.h} />);
+    const d = await dialog();
+    expect(d.textContent).toContain('GitHub is rate limited');
+    await user.click(within(footOf(d)).getByRole('button', { name: 'Skip for now' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    cleanup();
+    render(<SetupDialog host={r.h} />);
+    await waitFor(() => expect(r.spy.setup.mock.calls.length).toBeGreaterThan(2));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});

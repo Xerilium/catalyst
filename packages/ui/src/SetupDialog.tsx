@@ -4,7 +4,7 @@
  * @req FR:reactor/setup/walk
  */
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { ArrowSync16Regular, Button, Copy16Regular, Dialog, DialogSurface, Dismiss16Regular, Open16Regular, ProgressBar } from './genesis';
+import { ArrowSync16Regular, Button, Copy16Regular, Dialog, DialogSurface, Dismiss16Regular, Input, Open16Regular, ProgressBar } from './genesis';
 import { ChecklistRow } from './checklistRow';
 import { Disclosure } from './disclosure';
 import { MarkFrame } from './mark';
@@ -63,6 +63,13 @@ const done = (i: SetupItem | undefined) => !i || i.state === 'ready' || i.state 
 /** The first need that is not ready or skipped. @req FR:reactor/setup/wizard.start */
 export const firstNeed = (v: SetupView | undefined): SetupItem | undefined => (v ? NEEDS.map((id) => v.items.find((i) => i.id === id)).find((i) => i && !done(i)) : undefined);
 
+/** The names a text holds: owners and repos, split at commas and spaces, once each. @req FR:reactor/setup/repos.screen */
+export const repoNames = (text: string): string[] => [...new Set(text.split(/[\s,]+/).filter(Boolean))];
+/** True when every need is met and the sign-in reads no repo. */
+const reposAsked = (v: SetupView | undefined): boolean => !!v && !firstNeed(v) && v.repos?.found === 0;
+const SKIP_KEY = 'rx-setup-repos-skipped';
+const reposSkipped = (): boolean => { try { return localStorage.getItem(SKIP_KEY) === '1'; } catch { return false; } };
+
 type Ring = 'check' | 'work' | 'ready' | 'off' | 'todo';
 type Badge = 'ok' | 'err' | undefined;
 interface Screen { state: string; name: string; line: string; ring: Ring; badge?: Badge; command?: string; source?: string; manual?: string; term?: 'fold' | 'open' | 'app'; details?: string; main?: { label: string; run: () => void; quiet?: boolean; icon?: boolean }; skip?: boolean }
@@ -79,7 +86,7 @@ function SetupMark({ ring, badge }: { ring: Ring; badge?: Badge }) {
 }
 
 /** One screen of one need. The terminal stays folded until the owner opens it. */
-function SetupScreen({ host, id, sc, heading, onFocusMain }: { host: QueueHost; id: SetupId; sc: Screen; heading: React.RefObject<HTMLHeadingElement | null>; onFocusMain: () => void }) {
+function SetupScreen({ host, id, sc, heading, onFocusMain, children }: { host: QueueHost; id: SetupId; sc: Screen; heading: React.RefObject<HTMLHeadingElement | null>; onFocusMain: () => void; children?: React.ReactNode }) {
   const io = useMemo<TermIo>(() => ({
     subscribe: (fn) => host.onSetupOut?.(id, fn),
     input: (d) => void host.setupInput?.(id, d),
@@ -92,6 +99,7 @@ function SetupScreen({ host, id, sc, heading, onFocusMain }: { host: QueueHost; 
       <h1 className="rx-sf-name" ref={heading} tabIndex={-1}>{sc.name}</h1>
       {sc.line && <p className="rx-sf-line" id="rx-setup-lead">{sc.line}</p>}
       <div className="rx-sf-extra">
+        {children}
         {sc.command && (
           <div className="rx-code" data-testid="setup-command">
             <pre>{sc.command}</pre>
@@ -135,6 +143,7 @@ export function SetupDialog({ host }: { host: QueueHost; /** Opens the Settings 
   const [err, setErr] = useState('');
   const [ready, setReady] = useState(false);
   const [skips, setSkips] = useState<SetupId[]>([]);
+  const [names, setNames] = useState('');
   const heading = useRef<HTMLHeadingElement>(null);
   const foot = useRef<HTMLDivElement>(null);
   const prev = useRef<Map<SetupId, string>>(new Map());
@@ -150,7 +159,7 @@ export function SetupDialog({ host }: { host: QueueHost; /** Opens the Settings 
   }, []);
   const load = useCallback(() => { host.setup?.().then(apply, () => undefined); }, [host, apply]);
   // The first open: read the check, and open the dialog when a need is left.
-  useEffect(() => { if (!host.setup) return; host.setup().then((v) => { apply(v); if (firstNeed(v)) open.set(true); }, () => undefined); }, [host, apply]);
+  useEffect(() => { if (!host.setup) return; host.setup().then((v) => { apply(v); if (firstNeed(v) || (reposAsked(v) && !reposSkipped())) open.set(true); }, () => undefined); }, [host, apply]);
   // The check runs again by itself: every 2 seconds while a terminal runs or the network is gone, and when the window gets the focus. @req FR:reactor/setup/signin.detect
   const busy = !!view?.items.some((i) => i.session && !i.session.failed);
   useEffect(() => {
@@ -165,6 +174,7 @@ export function SetupDialog({ host }: { host: QueueHost; /** Opens the Settings 
   }, [on, load]);
   useEffect(() => { if (!on) { had.current = false; setSkips([]); return; } load(); }, [on, load]);
   const need = firstNeed(view);
+  const reposNeed = !need && reposAsked(view) && !reposSkipped();
   const gated = requiredMissing(view);
   // The last need is met: the page says Reactor is ready for 600 ms, then closes. @req FR:reactor/setup/wizard.done
   const gate = useRef(false);
@@ -172,7 +182,7 @@ export function SetupDialog({ host }: { host: QueueHost; /** Opens the Settings 
   useEffect(() => () => clearTimeout(timer.current), []);
   useEffect(() => {
     if (!view) return;
-    if (need) {
+    if (need || reposNeed) {
       had.current = true;
       // Once the gate lifts, the sheet opens on the next need. @req FR:reactor/setup/wizard.gate
       if (gate.current && !gated) open.set(true);
@@ -181,9 +191,9 @@ export function SetupDialog({ host }: { host: QueueHost; /** Opens the Settings 
     }
     gate.current = false;
     if (had.current) { had.current = false; setReady(true); timer.current = setTimeout(() => { setReady(false); open.set(false); }, 600); } else if (on) open.set(false);
-  }, [need, view, on, gated]);
+  }, [need, reposNeed, view, on, gated]);
   // The focus moves to the name of each new screen, so a screen reader reads it.
-  const shown = ready ? 'ready' : need?.id ?? '';
+  const shown = ready ? 'ready' : need?.id ?? (reposNeed ? 'repos' : '');
   useEffect(() => { heading.current?.focus(); }, [shown]);
   if (!view && on) return <SetupDialogShell gated={false} progress={0} total={NEEDS.length} live="" foot={null} onClose={() => open.set(false)}><div className="rx-sf" data-ring="check" data-need="checking"><SetupMark ring="check" /><span className="rx-sf-state">{S.setupState_checking}</span><h1 className="rx-sf-name" ref={heading} tabIndex={-1}>{S.setupWinTitle}</h1><p className="rx-sf-line" id="rx-setup-lead">{S.setupCheckLine}</p></div></SetupDialogShell>;
   if (!view) return null;
@@ -193,7 +203,32 @@ export function SetupDialog({ host }: { host: QueueHost; /** Opens the Settings 
     const sc: Screen = { state: S.setupState_ready, name: S.setupReady, line: '', ring: 'ready', badge: 'ok' };
     return <SetupDialogShell gated={false} progress={NEEDS.length} total={NEEDS.length} live={live} foot={null} onClose={close}><SetupScreen host={host} id={'git'} sc={sc} heading={heading} onFocusMain={() => undefined} /></SetupDialogShell>;
   }
-  if (!need || (!on && !gated)) return null;
+  if (!need && !reposNeed) return null;
+  if (!need) {
+    if (!on) return null;
+    // @req FR:reactor/setup/repos.screen
+    const list = repoNames(names);
+    const sc: Screen = { state: S.setupState_repos, name: S.setupReposName, line: view.repos?.error ? `${S.setupReposLine} ${view.repos.error}` : S.setupReposLine, ring: 'todo' };
+    const use = () => { if (!list.length) return; setErr(''); host.setupRepos?.(list).then(apply, (e: unknown) => setErr(errorText(e))); };
+    const skipRepos = () => { try { localStorage.setItem(SKIP_KEY, '1'); } catch { /* the choice lasts for this run */ } had.current = false; open.set(false); };
+    const foot = (
+      <div className="rx-setup-foot">
+        <span className="rx-grow" />
+        <Button appearance="subtle" onClick={skipRepos}>{S.setupSkipFor}</Button>
+        <Button appearance="primary" data-primary disabled={!list.length} onClick={use}>{list.length === 1 ? S.setupReposUseOne : t('setupReposUse', { n: list.length })}</Button>
+      </div>
+    );
+    return (
+      <SetupDialogShell gated={false} progress={NEEDS.length} total={NEEDS.length} live={live} foot={foot} onClose={() => open.set(false)} onKey={(e) => { if (e.key === 'Enter' && list.length && (e.target as HTMLElement).tagName === 'INPUT') { e.preventDefault(); use(); } }}>
+        <SetupScreen host={host} id="git" sc={sc} heading={heading} onFocusMain={() => undefined}>
+          <Input aria-label={S.setupReposLabel} placeholder="owner/repo" value={names} onChange={(_, d) => setNames(d.value)} />
+          <p className="rx-sf-note">{S.setupReposHint}</p>
+          {err && <p className="rx-sf-note" role="alert">{err}</p>}
+        </SetupScreen>
+      </SetupDialogShell>
+    );
+  }
+  if (!on && !gated) return null;
   const run = (f?: Promise<SetupView>) => { setErr(''); f?.then(apply, (e: unknown) => setErr(errorText(e))); };
   const recheck = () => { host.setupRecheck?.().then(apply, () => undefined); };
   const sc = screenOf(host, need, view, run, recheck, err);

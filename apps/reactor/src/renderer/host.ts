@@ -221,6 +221,7 @@ export function httpHost(): ReactorHost {
     async setupInstall(id: SetupId, via?: 'npm') { return setupPost('/api/setup/install', { id, ...(via ? { via } : {}) }); },
     async setupSignin(id: SetupId) { return setupPost('/api/setup/signin', { id }); },
     async setupStop(id: SetupId) { await fetch('/api/setup/stop', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) }); },
+    async setupRepos(names: string[]) { return setupPost('/api/setup/repos', { names }); },
     async setupOption(id: SetupOptionId, choice: 'chosen' | 'skipped') { return setupPost('/api/setup/option', { id, choice }); },
     async setupStep(id: SetupId) { await fetch('/api/setup/step', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) }); },
     onSetupOut(id: SetupId, fn: (data: string) => void) { return listen(`/api/setup/events?id=${encodeURIComponent(id)}`, ['out'], (_type, data) => fn(JSON.parse(data) as string), { out: 'all' }); },

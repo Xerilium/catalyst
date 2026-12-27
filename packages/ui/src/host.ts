@@ -238,6 +238,8 @@ export interface QueueHost {
   setupSignin?(id: SetupId): Promise<SetupView>;
   setupStop?(id: SetupId): Promise<void>;
   setupStep?(id: SetupId): Promise<void>;
+  /** Saves owner and repo names to the repos Reactor reads; a bad name is refused with a plain message. @req FR:reactor/setup/repos.save */
+  setupRepos?(names: string[]): Promise<SetupView>;
   /** Keeps the choice of one optional repo step. @req FR:reactor/setup/wizard.repos.keep */
   setupOption?(id: SetupOptionId, choice: 'chosen' | 'skipped'): Promise<SetupView>;
   /** Calls `fn` with the terminal output of a row. Returns the unsubscribe. */
@@ -282,7 +284,7 @@ export interface SetupItem {
   session?: { kind: 'install' | 'signin'; terminal: 'panel' | 'app' | 'none'; command: string; failed?: string };
 }
 export type SetupOptionId = 'collections' | 'catalyst' | 'autopilot' | 'commands' | 'cloud';
-export interface SetupView { platform: string; offline: boolean; items: SetupItem[]; ready: number; done: boolean; step?: SetupId; lastPass?: string; options?: Partial<Record<SetupOptionId, 'chosen' | 'skipped'>> }
+export interface SetupView { platform: string; offline: boolean; /** How many repos the GitHub sign-in can read, and why the read failed; absent before GitHub is signed in. @req FR:reactor/setup/repos.count */ repos?: { found: number; error?: string }; items: SetupItem[]; ready: number; done: boolean; step?: SetupId; lastPass?: string; options?: Partial<Record<SetupOptionId, 'chosen' | 'skipped'>> }
 
 /** A failed request of the host: the message of its body and the HTTP status, so a page can tell a closed question (409) from a failure by the status. */
 export class ApiError extends Error {
