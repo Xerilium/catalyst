@@ -4,6 +4,7 @@
  * @req FR:reactor/decisions/quality.card
  */
 import type { RowDetail } from './schema';
+import { prRef } from './prRef';
 
 /** A word or a state that says nothing: it never stands alone as a title, a question, a cause, or a button. */
 // @req FR:reactor/decisions/quality.invariant
@@ -25,7 +26,7 @@ export interface CardQuestion { /** The id of the question in the escalation blo
 export interface DecisionCard { /** The first question: the title of the card. */ title: string; questions: CardQuestion[] }
 
 /** The title of a row for a card: its subject, else its title, else its repo and number; never a bare word. */
-export const cardTitle = (r: { repo: string; number: number; title: string; detail?: { subject?: string } }): string => [r.detail?.subject, r.title].find((x) => !isBare(x)) ?? `${r.repo} #${r.number}`;
+export const cardTitle = (r: { repo: string; number: number; title: string; detail?: { subject?: string } }): string => [r.detail?.subject, r.title].find((x) => !isBare(x)) ?? prRef(r.repo, r.number);
 
 const clean = (s: string | undefined): string => (s ?? '').replace(/\s+/g, ' ').trim();
 /** A context paragraph that explains the question: the stored reasoning, never a bare word or a stock line. */

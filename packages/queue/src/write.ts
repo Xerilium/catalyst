@@ -6,6 +6,7 @@ import { REPO_COMMANDS_KEY, otherCommand, parseRepoCommands } from './commands';
 import { nativeBlockers, type BlockedBy } from './blocked';
 import type { Fetch } from './github';
 import type { FlagKind } from './schema';
+import { prRef } from './prRef';
 
 /** A refusal with a status and a message that is safe to show. */
 export class WriteError extends Error {
@@ -202,7 +203,7 @@ export class GitHubWriter {
    */
   async resolveThread(repo: string, n: number, threadId: string): Promise<void> {
     const done = (await this.call('POST', '/graphql', { query: 'mutation($id:ID!){resolveReviewThread(input:{threadId:$id}){thread{isResolved}}}', variables: { id: threadId } })).json as { errors?: { message?: string }[] };
-    if (done.errors?.length) throw new WriteError(403, done.errors[0]?.message ?? `GitHub did not resolve the thread on ${repo} #${n}.`);
+    if (done.errors?.length) throw new WriteError(403, done.errors[0]?.message ?? `GitHub did not resolve the thread on ${prRef(repo, n)}.`);
     this.opts.audit?.({ repo, number: n, step: 'resolve thread' });
   }
 
@@ -248,7 +249,7 @@ export class GitHubWriter {
     const add = logins.filter((l) => !now.some((x) => x.toLowerCase() === l.toLowerCase()));
     if (add.length) {
       const r = (await this.call('POST', `/repos/${repo}/issues/${n}/assignees`, { assignees: add })).json as { assignees?: { login: string }[] };
-      if (!logins.every((l) => r.assignees?.some((a) => a.login.toLowerCase() === l.toLowerCase()))) throw new WriteError(403, `GitHub did not assign ${logins.join(', ')} to ${repo} #${n}. The person may not have access to the repo.`);
+      if (!logins.every((l) => r.assignees?.some((a) => a.login.toLowerCase() === l.toLowerCase()))) throw new WriteError(403, `GitHub did not assign ${logins.join(', ')} to ${prRef(repo, n)}. The person may not have access to the repo.`);
     }
     this.opts.audit?.({ repo, number: n, step: `assign ${logins.join(', ') || 'no one'}` });
   }
@@ -281,11 +282,11 @@ export class GitHubWriter {
     const [o = '', r = ''] = repo.split('/');
     const read = (await this.call('POST', '/graphql', { query: 'query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){id isDraft viewerCanUpdate}}}', variables: { o, r, n } })).json as { data?: { repository?: { pullRequest?: { id?: string; isDraft?: boolean; viewerCanUpdate?: boolean } | null } | null }; errors?: { message?: string }[] };
     const pr = read.data?.repository?.pullRequest;
-    if (!pr?.id) throw new WriteError(read.errors?.length ? 403 : 404, read.errors?.[0]?.message ?? `${repo} #${n} was not found.`);
-    if (!pr.isDraft) throw new WriteError(409, `${repo} #${n} is not a draft.`);
-    if (!pr.viewerCanUpdate) throw new WriteError(403, `You cannot edit ${repo} #${n}, so you cannot mark it ready.`);
+    if (!pr?.id) throw new WriteError(read.errors?.length ? 403 : 404, read.errors?.[0]?.message ?? `${prRef(repo, n)} was not found.`);
+    if (!pr.isDraft) throw new WriteError(409, `${prRef(repo, n)} is not a draft.`);
+    if (!pr.viewerCanUpdate) throw new WriteError(403, `You cannot edit ${prRef(repo, n)}, so you cannot mark it ready.`);
     const done = (await this.call('POST', '/graphql', { query: 'mutation($id:ID!){markPullRequestReadyForReview(input:{pullRequestId:$id}){pullRequest{isDraft}}}', variables: { id: pr.id } })).json as { errors?: { message?: string }[] };
-    if (done.errors?.length) throw new WriteError(403, done.errors[0]?.message ?? `GitHub did not mark ${repo} #${n} ready.`);
+    if (done.errors?.length) throw new WriteError(403, done.errors[0]?.message ?? `GitHub did not mark ${prRef(repo, n)} ready.`);
     this.opts.audit?.({ repo, number: n, step: 'take out of draft' });
   }
 

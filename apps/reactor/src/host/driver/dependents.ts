@@ -2,6 +2,7 @@
  * The PR-to-PR dependencies of the owner's PRs: which PR waits on which. Reactor only reads them, from GitHub's native list, the PR body, and the AI pass on a changed report; it never writes one.
  * @req FR:reactor/sweep-driver/depends
  */
+import { prRef } from '@xerilium/catalyst-queue/prRef';
 import type { QueueFacts } from '@xerilium/catalyst-queue/schema';
 import { bodyBlockers, type BlockedBy } from '@xerilium/catalyst-queue/blocked';
 import type { HistoryEntry } from './types';
@@ -91,7 +92,7 @@ export function createDependents(d: DependentsDeps) {
       const list = by.get(lc(key));
       if (!list?.length) return undefined;
       const self = lc(key.slice(0, key.indexOf('#')));
-      return `PR ${list.map((b) => (lc(b.repo) === self ? String(b.number) : `${b.repo}#${b.number}`)).join(', ')}`;
+      return `PR ${list.map((b) => (lc(b.repo) === self ? String(b.number) : prRef(b.repo, b.number))).join(', ')}`;
     },
     /** The PRs that wait on this one, for the boost: `Unblocks PR 32`. */
     unblocks(key: string): string[] {

@@ -484,7 +484,11 @@ export function createDriver(d: DriverDeps): Driver {
   };
 
 
+  /** The reason of a failed run that gave none: the last reason of its request, else this sentence. @req FR:reactor/sweep-driver/run.reason */
+  const NO_REASON = 'Stopped before it reported a reason';
+  const lastReason = (id: string): string | undefined => [...(d.dispatcher.trail?.(id) ?? [])].reverse().find((t) => t.reason)?.reason;
   const end = (w: Work, e: Entry, status: Exclude<RunStatus, 'starting' | 'running'>, error?: string, exitCode?: number, noRetry?: boolean, more: { setup?: SetupNeed; offerLocal?: boolean; wipHeld?: boolean; refused?: boolean } = {}) => {
+    if (!clip(error) && (status === 'failed' || status === 'timeout')) error = lastReason(w.id) ?? NO_REASON;
     // A PR that has someone else's WIP label holds the work: no try, back to pending, and a wait that doubles. @req FR:reactor/sweep-driver/wip.held
     if (more.wipHeld) {
       const label = d.wip?.label() ?? 'WIP';
@@ -1098,6 +1102,8 @@ export function createDriver(d: DriverDeps): Driver {
     }
     failureNotice(w, runId, error, res?.cause ?? error, res?.question, refused[0] ? [refused[0].tool, refused[0].target ?? refused[0].command].filter(Boolean).join(' ') : undefined);
   };
+  /** The trail of a request as one line, for the details of a failure notice. @req FR:reactor/sweep-driver/run.reason */
+  const trailText = (id: string): string => { const t = d.dispatcher.trail?.(id) ?? []; return t.length ? t.map((x) => `${x.state}${x.reason ? ` (${x.reason.replace(/\.$/, '')})` : ''}`).join(', then ') + '.' : 'Reactor ran the update, then looked for the cause of the failure.'; };
   /** One plain notice for a run that failed for a cause of Reactor: what failed, why, and the run log. @req FR:reactor/sweep-driver/doctor.escalate @req FR:reactor/sweep-driver/notice.copy */
   const failureNotice = (w: Work, runId: string, error: string | undefined, cause: string | undefined, question?: string, step?: string) => {
     const id = `doctor:${w.key.toLowerCase()}`;
@@ -1107,7 +1113,7 @@ export function createDriver(d: DriverDeps): Driver {
     // One short line; the full cause, the exact step, and the choices are in the details. @req FR:reactor/board-page/notify.pr.short @req FR:reactor/board-page/notify.details.flyout
     const noun = w.resolve ? 'Rebase' : w.kind === 'review' ? 'Review' : baseId(w.id).startsWith('comment:') ? 'Answer' : 'Update';
     const text = prNotice(label, step ? `${noun} stopped. The AI needs your OK for one step.` : `${noun} failed.`);
-    runNotices.set(id, { id, at: new Date(clock.now()).toISOString(), kind: 'error', text, details: { explain: `Reactor could not ${verb} ${label}. ${sentence(cause ?? error ?? 'The AI session did not finish.')}`, ...(step ? { step } : {}), ...(cause ? { cause: sentence(cause) } : {}), tried: 'Reactor ran the update, then looked for the cause of the failure.', runLog: true, choices: [...(question ? [{ label: 'Allow the step', path: `/api/driver/notices/${encodeURIComponent(id)}/retry` }] : [])] }, ...(question ? { fix: question } : {}), group: `run.failed:${repoOfKey(w.key)}`, groupTitle: `Runs failed in ${repoLabel(repoOfKey(w.key), d.values()['queue.names'])}`, action: { label: 'Open run log', open: 'details' } });
+    runNotices.set(id, { id, at: new Date(clock.now()).toISOString(), kind: 'error', text, details: { explain: `Reactor could not ${verb} ${label}. ${sentence(cause ?? error ?? NO_REASON)}`, ...(step ? { step } : {}), cause: sentence(cause ?? error ?? NO_REASON), tried: trailText(w.id), runLog: true, choices: [...(question ? [{ label: 'Allow the step', path: `/api/driver/notices/${encodeURIComponent(id)}/retry` }] : [])] }, ...(question ? { fix: question } : {}), group: `run.failed:${repoOfKey(w.key)}`, groupTitle: `Runs failed in ${repoLabel(repoOfKey(w.key), d.values()['queue.names'])}`, action: { label: 'Open run log', open: 'details' } });
     record({ key: w.key, kind: 'check', action: 'doctor', what: 'Reactor looked for the cause of a failed run', outcome: 'failed', cause: cause ?? error });
     log('driver.doctor', { key: w.key, run: runId, result: 'told the owner' });
     emit();
@@ -1483,6 +1489,10 @@ export function createDriver(d: DriverDeps): Driver {
         if (process.env.NODE_ENV === 'test') { const bad = noticeRuleProblem(out); if (bad) throw new Error(`Notice ${out.id} ${bad}`); }
         byId.set(n0.id, out);
       }
+      // The most common reason of the failed runs of a repo, on each notice of the group. @req FR:reactor/sweep-driver/run.reason
+      const tally = new Map<string, Map<string, number>>();
+      for (const n of byId.values()) if (n.group?.startsWith('run.failed:') && n.details?.cause) { const m = tally.get(n.group) ?? new Map<string, number>(); m.set(n.details.cause, (m.get(n.details.cause) ?? 0) + 1); tally.set(n.group, m); }
+      for (const [id, n] of byId) { const m = n.group ? tally.get(n.group) : undefined; if (m) byId.set(id, { ...n, groupReason: [...m.entries()].sort((a, b) => b[1] - a[1])[0]![0] }); }
       const notices = [...byId.values()];
       // A notice whose cause cleared stays as resolved, with what fixed it. @req FR:reactor/sweep-driver/block.resolve @req FR:reactor/sweep-driver/block.resolve.outcome
       noticeLog.observe(notices.map((n) => ({ notice: n, outcome: outcomeOf(n, checks.map((c) => c.id), prompts) })));

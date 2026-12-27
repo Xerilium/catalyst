@@ -3,6 +3,7 @@
  * @req FR:reactor/focus/order.score
  */
 import { isStep } from './path';
+import { prRef } from './prRef';
 import { isNeedsMe, type FocusSaved, type FocusScope, type GroupId, type QueueRow } from './schema';
 
 export type FocusMode = 'all' | 'quick' | 'box';
@@ -98,7 +99,7 @@ export function whyLine(c: Pick<FocusCard, 'tier' | 'unblock' | 'minutes' | 'act
   const d = r.detail;
   if (c.tier < 3) parts.push(d?.importance ? LABEL[d.importance] : d?.milestone?.name ?? 'Due soon');
   if (c.unblock === 2) parts.push('unblocks Autopilot');
-  else if (c.unblock === 1) { const k = focusKey(r); const o = all.find((x) => x.detail?.stackedOn === k); parts.push(o ? `unblocks #${o.number}` : 'unblocks a PR'); }
+  else if (c.unblock === 1) { const k = focusKey(r); const o = all.find((x) => x.detail?.stackedOn === k); parts.push(o ? `unblocks ${prRef(o.repo, o.number)}` : 'unblocks a PR'); }
   if (!parts.length) parts.push(c.action);
   parts.push(`${c.minutes} min`);
   return parts.join(' · ');

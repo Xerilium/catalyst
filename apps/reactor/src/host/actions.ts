@@ -6,6 +6,7 @@ import { readJsonFile, renameRetry, writeJsonAtomic } from './atomic';
 import { dirname, join } from 'node:path';
 import type { Log } from './log';
 import { ACTION_KINDS, DISPATCH_KINDS, FLAG_KINDS, type ActResult, type DispatchKind, type FlagKind, type PrAction, type PrSavedComment, type SavedActions } from '@xerilium/catalyst-queue/schema';
+import { prLabel } from '@xerilium/catalyst-queue/settings';
 import { WriteError, commandFor, labelNames, repoClassOf, type GitHubWriter } from '@xerilium/catalyst-queue/write';
 import type { AgentDispatcher } from './dispatch';
 import { reactorPath } from './userdir';
@@ -206,7 +207,7 @@ export function createActions({ file, now = () => new Date(), writer, dispatcher
       const op = obj(body) && (body.op === 'add' || body.op === 'remove') ? body.op : undefined;
       const repo = key.slice(0, key.indexOf('#'));
       const n = Number(key.slice(key.indexOf('#') + 1));
-      const at = `${repo} #${n}`;
+      const at = prLabel(key, settings()['queue.names']);
       // A failed check counts as available, as the board does. @req FR:reactor/actions/set.kinds.autopilot
       if (k === 'autopilot' && !(await dep.autopilotAvailable(repo).catch(() => true))) throw new ActionError(409, NOT_AVAILABLE);
       // Approve is for the PRs of others and Autopilot for the PRs of the owner, never the other way. @req FR:reactor/actions/author.rule
@@ -381,7 +382,7 @@ export function createActions({ file, now = () => new Date(), writer, dispatcher
         if (!/^(?:dependabot|renovate)\[bot\]$/i.test(bot)) throw new ActionError(400, `Reactor does not ask ${bot || 'that author'} to rebase.`);
         const w = await signedIn();
         const info = await w.authoredBy(repo, Number(n));
-        if (info.fork) throw new ActionError(403, `${repo} #${n} comes from a fork, so Reactor does not ask the bot to rebase it.`);
+        if (info.fork) throw new ActionError(403, `${prLabel(key, settings()['queue.names'])} comes from a fork, so Reactor does not ask the bot to rebase it.`);
         // Dependabot reads a comment; Renovate reads the rebase label. @req FR:reactor/sweep-driver/bot.rebase
         if (/^renovate\[bot\]$/i.test(bot)) await w.refreshLabel(repo, Number(n), 'rebase');
         else await w.comment(repo, Number(n), '@dependabot rebase');

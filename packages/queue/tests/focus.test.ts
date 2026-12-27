@@ -90,7 +90,7 @@ describe('the why line', () => {
   it('names the milestone and the stacked PR', () => {
     const b = row(2, 'approval', { minutes: 2, detail: { subject: 's', milestone: { name: 'Release 1.2', dueOn: new Date(NOW + 10 * DAY).toISOString() } } });
     const c = row(3, 'approval', { detail: { subject: 's', stackedOn: focusKey(b) } });
-    expect(focusQueue([b, c], { now: NOW }).find((x) => x.key === focusKey(b))!.why).toBe('Release 1.2 · unblocks #3 · 2 min');
+    expect(focusQueue([b, c], { now: NOW }).find((x) => x.key === focusKey(b))!.why).toBe('Release 1.2 · unblocks a/r0 3 · 2 min');
   });
   it('says nothing of tier 3 but the action and minutes', () => {
     expect(whyLine({ tier: 3, unblock: 0, minutes: 4, action: 'approve' } as never, row(1, 'approval'))).toBe('approve · 4 min');

@@ -249,7 +249,7 @@ export function checkPrompt(repo: string, n: string, line: string): string {
     `This is a Reactor cloud check of ${repo}. Do not edit files, commit, or push.`,
     '1. Run `git remote -v` and `git status`, to show that you can read the repo.',
     '2. Load Catalyst: Run `npx -y -p @xerilium/catalyst catalyst-bootstrap`. If it fails, run `npm install --no-save --no-package-lock @xerilium/catalyst`. Then make sure that `node_modules/@xerilium/catalyst/skills/pr-review/SKILL.md` exists.',
-    `3. Write one comment on PR #${n} of ${repo} with \`gh api\` REST calls, because GraphQL is blocked: Edit the comment that contains ${CHECK_MARKER}, or add it if there is none.`,
+    `3. Write one comment on PR ${n} of ${repo} with \`gh api\` REST calls, because GraphQL is blocked: Edit the comment that contains ${CHECK_MARKER}, or add it if there is none.`,
     `Its lines: ${CHECK_MARKER}, then ⚛️ [Catalyst][Reactor] Reactor cloud check, then \`Result: pass\` or \`Result: fail: {the step that failed and its error}\`, and last exactly: ${line}`,
     FILE_RULE,
   ].join('\n');

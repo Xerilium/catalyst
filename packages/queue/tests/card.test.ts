@@ -55,7 +55,7 @@ describe('the decision card', () => {
     expect(c.questions[1]!.allowText).toBe(false);
   });
   it('titles a card with the PR, never a bare word', () => {
-    expect(cardTitle({ repo: 'o/r', number: 3, title: 'escalate', detail: { subject: 'escalate' } })).toBe('o/r #3');
+    expect(cardTitle({ repo: 'o/r', number: 3, title: 'escalate', detail: { subject: 'escalate' } })).toBe('o/r 3');
     expect(cardTitle({ repo: 'o/r', number: 3, title: 'Add export', detail: { subject: 'escalate' } })).toBe('Add export');
   });
   it('never gives a bare verdict as the next step phrase', () => {

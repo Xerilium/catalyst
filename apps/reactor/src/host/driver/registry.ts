@@ -94,7 +94,7 @@ export function createRegistry({ file, now = () => new Date(), id = randomUUID, 
     },
     // A change of status is saved; a new figure only reaches the page.
     update: (rid, p) => patch(rid, p, p.status !== undefined || p.sessionId !== undefined || p.pid !== undefined || p.attempt !== undefined || p.backend !== undefined || p.url !== undefined || p.command !== undefined || p.outFile !== undefined || p.model !== undefined || p.effort !== undefined || 'error' in p || p.wip !== undefined || p.phases !== undefined),
-    finish: (rid, status, extra) => patch(rid, { status, endedAt: now().toISOString(), ...(extra?.error ? { error: extra.error } : {}), ...(extra?.by ? { by: extra.by } : {}), ...(extra?.attempt !== undefined ? { attempt: extra.attempt } : {}), ...(extra?.exitCode !== undefined ? { exitCode: extra.exitCode } : {}) }, true),
+    finish: (rid, status, extra) => patch(rid, { status, endedAt: now().toISOString(), ...(extra?.error ? { error: extra.error } : status === 'failed' || status === 'gaveup' || status === 'timeout' ? { error: 'Stopped before it reported a reason' } : {}), ...(extra?.by ? { by: extra.by } : {}), ...(extra?.attempt !== undefined ? { attempt: extra.attempt } : {}), ...(extra?.exitCode !== undefined ? { exitCode: extra.exitCode } : {}) }, true),
     clearFailed() {
       const n = runs.filter(isFailed).length;
       if (!n) return 0;

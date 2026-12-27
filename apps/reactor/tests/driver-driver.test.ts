@@ -3903,3 +3903,37 @@ describe('the answer and the time limit of a Loop', () => {
     expect(r.dispatcher.list().filter((x) => x.status === 'queued')).toHaveLength(0);
   });
 });
+
+describe('a failed run always has a reason', () => {
+  const failTwice = async (rr: ReturnType<typeof rig>, out: Outcome) => { rr.driver.start(); await rr.driver.tick(); await flush(); rr.fx.started[0]!.finish(out); await flush(); };
+  // @req FR:reactor/sweep-driver/run.reason
+  it('records Stopped before it reported a reason when a run fails with none, and keeps the trail in the details of the notice', async () => {
+    const r = rig({ values: { 'queue.agent.maxRetries': '0' } });
+    queue(r, 'o/r#1', 'review');
+    await failTwice(r, { status: 'failed' });
+    expect(r.registry.list()[0]!.error).toBe('Stopped before it reported a reason');
+  });
+  it('uses the last reason of the request when the run gave none', async () => {
+    const r = rig({ values: { 'queue.agent.maxRetries': '0' } });
+    const q = queue(r, 'o/r#1', 'review');
+    r.dispatcher.note(q.id, 'held', 'Waiting for memory');
+    await failTwice(r, { status: 'failed' });
+    expect(r.registry.list()[0]!.error).toBe('Waiting for memory');
+  });
+});
+
+describe('the group of failed runs of a repo', () => {
+  // @req FR:reactor/sweep-driver/run.reason
+  it('names the most common reason on each notice of the group and puts the trail in the details', async () => {
+    const out = { status: 'failed' as const, error: 'The AI session was blocked from running a command (Edit a.md).', retryable: false, refused: [{ tool: 'Edit', target: 'a.md' }] };
+    const r = rig({ values: { 'queue.names': 'o/r=FH' }, doctor: { diagnose: async () => ({ signature: 'refused:Edit:a', action: 'ask' as const, cause: out.error }) } });
+    r.driver.start();
+    for (const k of ['o/r#1', 'o/r#2']) { queue(r, k, 'sweep'); await r.driver.tick(); await flush(); }
+    for (const p of r.fx.started) p.finish(out);
+    await flush();
+    for (let i = 0; i < 5; i++) { r.clock.fire(130_000); await r.driver.tick(); await flush(); }
+    const ns = r.driver.view().notices!.filter((x) => x.id.startsWith('doctor:'));
+    expect(ns.length).toBeGreaterThan(0);
+    for (const n of ns) { expect(n).toMatchObject({ groupTitle: 'Runs failed in FH', groupReason: expect.stringMatching(/blocked/) }); expect(n.details?.tried).toMatch(/started/); }
+  });
+});

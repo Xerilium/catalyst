@@ -30,7 +30,7 @@ const stubWriter = (over: Partial<Record<'approve' | 'markReady' | 'ensureLabel'
     authoredBy: vi.fn(async () => ({ login: author, bot: false, fork: false })),
     me: vi.fn(async () => 'dev'),
     hasLabel: vi.fn(async () => false),
-    markReady: vi.fn(async () => { throw new WriteError(409, 'o/r #1 is not a draft.'); }),
+    markReady: vi.fn(async () => { throw new WriteError(409, 'o / r 1 is not a draft.'); }),
     ...over,
   };
   return w as typeof w & GitHubWriter;
@@ -142,7 +142,7 @@ describe('act', () => {
     const { a } = make();
     const r = await a.act('o/r#1', { kind: 'snooze', until: '2000-01-01' });
     expect(new Date(r.until!)).toEqual(new Date(2026, 11, 14));
-    expect(r.message).toBe('Snoozed o/r #1 until Dec 14.');
+    expect(r.message).toBe('Snoozed o / r 1 until Dec 14.');
     expect(a.get().actions[0]).toMatchObject({ key: 'o/r#1', kind: 'snooze', until: r.until });
   });
   // @req FR:reactor/actions/snooze.until.expire
@@ -161,7 +161,7 @@ describe('act', () => {
   // @req FR:reactor/actions/refresh.one
   it('reads one PR again for Done and for Refresh, and saves nothing', async () => {
     const { a, refreshed, writer } = make();
-    expect((await a.act('o/r#2', { kind: 'done' })).message).toBe('Refreshed o/r #2.');
+    expect((await a.act('o/r#2', { kind: 'done' })).message).toBe('Refreshed o / r 2.');
     await a.act('o/r#3', { kind: 'refresh' });
     expect(refreshed).toEqual(['o/r#2', 'o/r#3']);
     expect(a.get().actions).toEqual([]);
@@ -177,7 +177,7 @@ describe('act', () => {
     const { a, writer, refreshed } = make();
     const r = await a.act('o/r#4', { kind: 'approve' });
     expect(writer.approve).toHaveBeenCalledWith('o/r', 4);
-    expect(r.message).toBe('Approved o/r #4.');
+    expect(r.message).toBe('Approved o / r 4.');
     expect(refreshed).toEqual(['o/r#4']);
     expect(a.get().actions).toEqual([]);
   });
@@ -186,9 +186,9 @@ describe('act', () => {
     const pinned: string[] = [];
     const { a, writer, dispatcher, relists } = make({ pins: { set: (k: string, on: boolean) => { if (on) pinned.push(k); else pinned.splice(pinned.indexOf(k), 1); }, has: (k: string) => pinned.includes(k) } as never });
     const r = await a.act('o/r#4', { kind: 'pin', op: 'add' });
-    expect(r.message).toBe('Pinned o/r #4.');
+    expect(r.message).toBe('Pinned o / r 4.');
     expect(pinned).toEqual(['o/r#4']);
-    expect((await a.act('o/r#4', { kind: 'pin', op: 'remove' })).message).toBe('Unpinned o/r #4.');
+    expect((await a.act('o/r#4', { kind: 'pin', op: 'remove' })).message).toBe('Unpinned o / r 4.');
     expect(pinned).toEqual([]);
     expect(writer.setLabel).not.toHaveBeenCalled();
     expect(dispatcher.list()).toHaveLength(0);
@@ -229,15 +229,15 @@ describe('act', () => {
     const { a, refreshed } = make({ writer: async () => writer });
     const r = await a.act('o/r#4', { kind: 'ready' });
     expect(markReady).toHaveBeenCalledWith('o/r', 4);
-    expect(r.message).toBe('Took o/r #4 out of draft.');
+    expect(r.message).toBe('Took o / r 4 out of draft.');
     expect(refreshed).toEqual(['o/r#4']);
     expect(a.get().actions).toEqual([]);
   });
   // @req FR:reactor/actions/ready
   it('passes the refusal of a PR that is no draft or that the owner cannot edit, and reads nothing again', async () => {
-    const markReady = vi.fn(async () => { throw new WriteError(409, 'o/r #4 is not a draft.'); });
+    const markReady = vi.fn(async () => { throw new WriteError(409, 'o / r 4 is not a draft.'); });
     const { a, refreshed } = make({ writer: async () => stubWriter({ markReady }) });
-    await expect(a.act('o/r#4', { kind: 'ready' })).rejects.toMatchObject({ status: 409, message: 'o/r #4 is not a draft.' });
+    await expect(a.act('o/r#4', { kind: 'ready' })).rejects.toMatchObject({ status: 409, message: 'o / r 4 is not a draft.' });
     expect(refreshed).toEqual([]);
   });
   // @req FR:reactor/actions/request-changes
@@ -248,7 +248,7 @@ describe('act', () => {
     const { a, refreshed } = make({ writer: async () => writer });
     const r = await a.act('o/r#4', { kind: 'request-changes' });
     expect(requestChanges).toHaveBeenLastCalledWith('o/r', 4, expect.stringMatching(/^🤖 \[AI\] .*earlier comments/));
-    expect(r.message).toBe('Requested changes on o/r #4.');
+    expect(r.message).toBe('Requested changes on o / r 4.');
     await a.act('o/r#4', { kind: 'request-changes', body: 'Fix the null check first.' });
     expect(requestChanges).toHaveBeenLastCalledWith('o/r', 4, 'Fix the null check first.');
     expect(refreshed).toEqual(['o/r#4', 'o/r#4']);
@@ -275,10 +275,10 @@ describe('act', () => {
     const { a, writer, refreshed } = make();
     for (const kind of ['live', 'blocker', 'priority', 'stretch']) {
       const r = await a.act('o/r#6', { kind, op: 'add' });
-      expect(r).toMatchObject({ label: `L-${kind}`, added: true, message: `Added L-${kind} to o/r #6.` });
+      expect(r).toMatchObject({ label: `L-${kind}`, added: true, message: `Added L-${kind} to o / r 6.` });
     }
     const r = await a.act('o/r#6', { kind: 'blocker', op: 'remove' });
-    expect(r).toMatchObject({ added: false, message: 'Removed L-blocker from o/r #6.' });
+    expect(r).toMatchObject({ added: false, message: 'Removed L-blocker from o / r 6.' });
     expect(writer.setLabel).toHaveBeenLastCalledWith('o/r', 6, 'blocker', 'remove');
     await a.act('o/r#6', { kind: 'priority', op: 'add', replaces: 'blocker' });
     expect(writer.setLabel).toHaveBeenLastCalledWith('o/r', 6, 'priority', 'add', undefined, 'blocker');
@@ -304,7 +304,7 @@ describe('act', () => {
   it('records a request for review, sweep, and assist, with the command of the repo class', async () => {
     const { a, dispatcher, writer } = make({ settings: () => ({ 'queue.repo-commands': JSON.stringify({ 'o/r': { review: '/mine {pr}' }, 'o/y': { update: '/up {pr}' } }) }) });
     const r = await a.act('o/r#7', { kind: 'review' });
-    expect(r.message).toBe('Queued a review of o/r #7.');
+    expect(r.message).toBe('Queued a review of o / r 7.');
     expect(r.request).toMatchObject({ kind: 'review', repoClass: 'catalyst', command: '/catalyst:pr-review 7 autonomous', status: 'queued' });
     await a.act('o/r#8', { kind: 'sweep' });
     (writer.repoInfo as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ catalyst: false, labels: {} });
@@ -348,7 +348,7 @@ describe('act', () => {
     const { a, writer, dispatcher } = make({ autopilotLabel: () => 'Custom AP' });
     const r = await a.act('o/r#11', { kind: 'autopilot' });
     expect(writer.setLabel).toHaveBeenCalledWith('o/r', 11, 'autopilot', 'add', 'Custom AP');
-    expect(r.message).toBe('Added L-autopilot to o/r #11 and queued a sweep.');
+    expect(r.message).toBe('Added L-autopilot to o / r 11 and queued a sweep.');
     expect(dispatcher.list().map((q) => q.kind)).toEqual(['sweep']);
   });
   // @req FR:reactor/actions/assign
@@ -360,23 +360,23 @@ describe('act', () => {
     a.bind({ release });
     const r = await a.act('o/r#4', { kind: 'hand-off', assignee: 'dev-1' });
     expect(assign).toHaveBeenLastCalledWith('o/r', 4, ['dev-1']);
-    expect(r.message).toBe('Handed o/r #4 off to dev-1.');
+    expect(r.message).toBe('Handed o / r 4 off to dev-1.');
     expect(handOff).toHaveBeenLastCalledWith('o/r#4', true, 'dev-1');
     expect(release).toHaveBeenCalledWith('o/r#4');
     const back = await a.act('o/r#4', { kind: 'assign-back' });
     expect(assign).toHaveBeenLastCalledWith('o/r', 4, ['me']);
-    expect(back.message).toBe('Assigned o/r #4 to you.');
+    expect(back.message).toBe('Assigned o / r 4 to you.');
     expect(handOff).toHaveBeenLastCalledWith('o/r#4', false);
     expect(refreshed).toEqual(['o/r#4', 'o/r#4']);
     expect(a.get().actions).toEqual([]);
   });
   // @req FR:reactor/actions/assign
   it('refuses a hand-off with no person or a bad login, and passes on a refusal of GitHub', async () => {
-    const assign = vi.fn(async () => { throw new WriteError(403, 'GitHub did not assign dev to o/r #4.'); });
+    const assign = vi.fn(async () => { throw new WriteError(403, 'GitHub did not assign dev to o / r 4.'); });
     const { a } = make({ writer: async () => stubWriter({ assign, me: vi.fn(async () => 'me') }) });
     await expect(a.act('o/r#4', { kind: 'hand-off' })).rejects.toMatchObject({ status: 400 });
     await expect(a.act('o/r#4', { kind: 'hand-off', assignee: 'a b; rm' })).rejects.toMatchObject({ status: 400 });
-    await expect(a.act('o/r#4', { kind: 'hand-off', assignee: 'dev' })).rejects.toMatchObject({ status: 409, message: 'GitHub did not assign dev to o/r #4.' });
+    await expect(a.act('o/r#4', { kind: 'hand-off', assignee: 'dev' })).rejects.toMatchObject({ status: 409, message: 'GitHub did not assign dev to o / r 4.' });
     expect(assign).toHaveBeenCalledTimes(1);
   });
   // @req FR:reactor/actions/assign.fork
@@ -427,7 +427,7 @@ describe('act', () => {
     const { a, dispatcher } = make({ writer: async () => writer });
     const r = await a.act('o/r#12', { kind: 'autopilot' });
     expect(order).toEqual(['ready', 'label']);
-    expect(r).toMatchObject({ ready: true, message: 'Took o/r #12 out of draft, added Autopilot, and queued a sweep.' });
+    expect(r).toMatchObject({ ready: true, message: 'Took o / r 12 out of draft, added Autopilot, and queued a sweep.' });
     expect(dispatcher.list()).toHaveLength(1);
   });
   // @req FR:reactor/actions/autopilot.ready
@@ -435,9 +435,9 @@ describe('act', () => {
     const a1 = make({ writer: async () => stubWriter() });
     expect((await a1.a.act('o/r#13', { kind: 'autopilot' })).ready).toBeUndefined();
     const setLabel = vi.fn(async () => ({ label: 'Autopilot', added: true }));
-    const writer = stubWriter({ setLabel, markReady: vi.fn(async () => { throw new WriteError(403, 'You cannot edit o/r #14, so you cannot mark it ready.'); }) });
+    const writer = stubWriter({ setLabel, markReady: vi.fn(async () => { throw new WriteError(403, 'You cannot edit o / r 14, so you cannot mark it ready.'); }) });
     const { a, dispatcher } = make({ writer: async () => writer });
-    await expect(a.act('o/r#14', { kind: 'autopilot' })).rejects.toMatchObject({ status: 403, message: 'You cannot edit o/r #14, so you cannot mark it ready. Autopilot was not added.' });
+    await expect(a.act('o/r#14', { kind: 'autopilot' })).rejects.toMatchObject({ status: 403, message: 'You cannot edit o / r 14, so you cannot mark it ready. Autopilot was not added.' });
     expect(setLabel).not.toHaveBeenCalled();
     expect(dispatcher.list()).toHaveLength(0);
   });
@@ -517,7 +517,7 @@ describe('routes', () => {
     const { u, relistCount } = await start();
     const r = await put(u('/api/actions/o/r/5'), { kind: 'snooze' });
     expect(r.status).toBe(200);
-    expect((await r.json()).message).toMatch(/^Snoozed o\/r #5 until /);
+    expect((await r.json()).message).toMatch(/^Snoozed o \/ r 5 until /);
     expect((await (await fetch(u('/api/actions'))).json()).actions).toHaveLength(1);
     expect((await fetch(u('/api/actions/o/r/5'), { method: 'DELETE' })).status).toBe(204);
     expect((await (await fetch(u('/api/actions'))).json()).actions).toEqual([]);
@@ -641,13 +641,13 @@ describe('asking for a review again', () => {
     const { a, refreshed } = make({ writer: async () => stubWriter({ requestReview }) });
     const r = await a.act('o/r#4', { kind: 're-request-review' });
     expect(requestReview).toHaveBeenCalledWith('o/r', 4);
-    expect(r.message).toBe('Asked Roland to review o/r #4 again.');
+    expect(r.message).toBe('Asked Roland to review o / r 4 again.');
     expect(refreshed.length).toBeGreaterThan(0);
   });
   it('says plainly when no reviewer asked for changes', async () => {
     const { a } = make({ writer: async () => stubWriter({ requestReview: vi.fn(async () => []) }) });
     const r = await a.act('o/r#4', { kind: 're-request-review' });
-    expect(r.message).toBe('No reviewer asked for changes on o/r #4, so nobody was asked.');
+    expect(r.message).toBe('No reviewer asked for changes on o / r 4, so nobody was asked.');
   });
 });
 
@@ -656,10 +656,10 @@ describe('who may be approved and who may have Autopilot', () => {
   it('blocks Autopilot on the PR of someone else, and approve and request changes on the PR of the owner, with a plain reason and no write', async () => {
     const { a, writer, dispatcher } = make();
     author = 'other';
-    await expect(a.act('o/r#5', { kind: 'autopilot' })).rejects.toMatchObject({ status: 409, message: 'Blocked: Autopilot is only for your own PRs. o/r #5 is by someone else.' });
+    await expect(a.act('o/r#5', { kind: 'autopilot' })).rejects.toMatchObject({ status: 409, message: 'Blocked: Autopilot is only for your own PRs. o / r 5 is by someone else.' });
     author = 'dev';
-    await expect(a.act('o/r#6', { kind: 'approve' })).rejects.toMatchObject({ status: 409, message: 'Blocked: You cannot approve your own PR. o/r #6 is yours.' });
-    await expect(a.act('o/r#6', { kind: 'request-changes' })).rejects.toMatchObject({ status: 409, message: 'Blocked: You cannot request changes on your own PR. o/r #6 is yours.' });
+    await expect(a.act('o/r#6', { kind: 'approve' })).rejects.toMatchObject({ status: 409, message: 'Blocked: You cannot approve your own PR. o / r 6 is yours.' });
+    await expect(a.act('o/r#6', { kind: 'request-changes' })).rejects.toMatchObject({ status: 409, message: 'Blocked: You cannot request changes on your own PR. o / r 6 is yours.' });
     expect(writer.setLabel).not.toHaveBeenCalled();
     expect(writer.approve).not.toHaveBeenCalled();
     expect(dispatcher.list()).toEqual([]);
@@ -701,13 +701,13 @@ describe('Loop on the PRs of the owner', () => {
   it('blocks Loop and Loop then Autopilot on the PR of someone else, with no write', async () => {
     const { a, dispatcher } = make();
     author = 'other';
-    for (const kind of ['loop', 'loop-autopilot']) await expect(a.act('o/r#5', { kind, confirm: true })).rejects.toMatchObject({ status: 409, message: 'Blocked: Loop is only for your own PRs. o/r #5 is by someone else.' });
+    for (const kind of ['loop', 'loop-autopilot']) await expect(a.act('o/r#5', { kind, confirm: true })).rejects.toMatchObject({ status: 409, message: 'Blocked: Loop is only for your own PRs. o / r 5 is by someone else.' });
     expect(dispatcher.list()).toEqual([]);
   });
   it('blocks Loop then Autopilot while Autopilot is on, and still allows Loop alone', async () => {
     const { a, dispatcher } = make({ writer: async () => stubWriter({ hasLabel: vi.fn(async () => true) }) });
     author = 'dev';
-    await expect(a.act('o/r#5', { kind: 'loop-autopilot', confirm: true })).rejects.toMatchObject({ status: 409, message: expect.stringMatching(/^Blocked: o\/r #5 has Autopilot on already/) });
+    await expect(a.act('o/r#5', { kind: 'loop-autopilot', confirm: true })).rejects.toMatchObject({ status: 409, message: expect.stringMatching(/^Blocked: o \/ r 5 has Autopilot on already/) });
     expect(dispatcher.list()).toEqual([]);
     await expect(a.act('o/r#5', { kind: 'loop', confirm: true })).resolves.toBeTruthy();
   });
