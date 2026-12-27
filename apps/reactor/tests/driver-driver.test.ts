@@ -3777,3 +3777,25 @@ describe('a note the chat session of its PR has', () => {
     expect(c.fx.started).toHaveLength(1);
   });
 });
+
+describe('why a run or request ended', () => {
+  // @req FR:reactor/sweep-driver/request.trail.by
+  it('names the owner and the cause for a stop, and says no cause was recorded when there is none, never a guess', async () => {
+    const r = rig();
+    const q = queue(r, 'o/r#5', 'sweep');
+    await r.driver.tick();
+    r.driver.cancel(r.driver.runs()[0]!.id);
+    r.fx.started[0]!.finish({ status: 'cancelled' } as never);
+    await r.driver.idle();
+    expect(r.driver.snapshot().finished[0]).toMatchObject({ key: 'o/r#5', outcome: 'cancelled', by: 'owner', reason: 'The owner stopped it.' });
+    expect(r.driver.snapshot().finished[0]!.noReason).toBeUndefined();
+    expect(r.dispatcher.trail(q.id).at(-1)).toMatchObject({ state: 'cancelled', by: 'owner', reason: 'The owner stopped it.' });
+    const w = rig();
+    const q2 = queue(w, 'o/r#6', 'sweep');
+    w.dispatcher.cancel('o/r#6', 'sweep');
+    const row = w.driver.snapshot().finished.find((x) => x.request === q2.id)!;
+    expect(row).toMatchObject({ outcome: 'cancelled', noReason: true });
+    expect(row.reason).toBeUndefined();
+    expect(row.by).toBeUndefined();
+  });
+});

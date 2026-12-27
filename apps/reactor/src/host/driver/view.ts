@@ -7,6 +7,7 @@ import { approvedClean, type QueuedSub } from '@xerilium/catalyst-queue/schema';
 import { isAutopilotRow, mergeReady } from '@xerilium/catalyst-queue/need';
 import { DRAFT_WHY, NOOP_WHY } from './scheduler';
 import { MEM_WAIT } from './governor';
+import { BY_TEXT } from './activity';
 import type { Work } from './executor';
 import type { Clock, DriverDeps } from './driver';
 import type { QueueItem, QueueSnapshot } from './types';
@@ -51,12 +52,12 @@ export interface QueueFacts {
 function finishedOf(d: DriverDeps): QueueSnapshot['finished'] {
   const runs = d.registry.list().filter((r) => r.endedAt && r.kind !== 'server').map((r) => {
     const trail = r.request ? d.dispatcher.trail?.(r.request) : undefined;
-    return { key: r.key, kind: r.kind, outcome: r.status === 'done' ? 'done' as const : r.status === 'cancelled' ? 'cancelled' as const : 'failed' as const, ...(r.error ? { reason: r.error } : {}), at: r.endedAt!, ...(r.request && trail?.length ? { request: r.request, trail } : {}) };
+    return { key: r.key, kind: r.kind, outcome: r.status === 'done' ? 'done' as const : r.status === 'cancelled' ? 'cancelled' as const : 'failed' as const, ...(r.error ? { reason: r.error } : r.by ? { reason: BY_TEXT[r.by] ?? 'Ended.' } : r.status === 'done' ? {} : { noReason: true as const }), ...(r.by ? { by: r.by } : {}), at: r.endedAt!, ...(r.request && trail?.length ? { request: r.request, trail } : {}) };
   });
   const have = new Set(runs.map((x) => x.request).filter(Boolean));
   const reqs = d.dispatcher.list().filter((r) => (r.status === 'failed' || r.status === 'cancelled') && !have.has(r.id)).map((r) => {
     const trail = d.dispatcher.trail?.(r.id) ?? [];
-    return { key: r.key, kind: r.kind, outcome: r.status === 'failed' ? 'failed' as const : 'cancelled' as const, ...(trail.at(-1)?.reason ? { reason: trail.at(-1)!.reason! } : r.status === 'cancelled' ? { reason: 'dropped' } : {}), at: trail.at(-1)?.at ?? r.at, request: r.id, trail };
+    return { key: r.key, kind: r.kind, outcome: r.status === 'failed' ? 'failed' as const : 'cancelled' as const, ...(trail.at(-1)?.reason ? { reason: trail.at(-1)!.reason! } : trail.at(-1)?.by ? { reason: BY_TEXT[trail.at(-1)!.by!] ?? 'Ended.' } : { noReason: true as const }), ...(trail.at(-1)?.by ? { by: trail.at(-1)!.by! } : {}), at: trail.at(-1)?.at ?? r.at, request: r.id, trail };
   });
   return [...runs, ...reqs].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, 30);
 }

@@ -79,3 +79,20 @@ describe('the trail of a request', () => {
     expect(d.trail('nope')).toEqual([]);
   });
 });
+
+describe('who ended a request', () => {
+  // @req FR:reactor/sweep-driver/request.trail.by
+  it('records the cause and who ended it on the trail, and leaves both out when nobody recorded them', () => {
+    const { d } = make();
+    const a = d.dispatch({ key: 'o/r#1', kind: 'sweep', repoClass: 'catalyst' });
+    d.cancel('o/r#1', 'sweep', { reason: 'The owner cleared it.', by: 'owner' });
+    expect(d.trail(a.id).at(-1)).toMatchObject({ state: 'dropped', reason: 'The owner cleared it.', by: 'owner' });
+    const b = d.dispatch({ key: 'o/r#2', kind: 'review', repoClass: 'catalyst' });
+    d.claim(b.id);
+    d.finish(b.id, 'cancelled', 'The run went past its time limit.', 'limiter');
+    expect(d.trail(b.id).at(-1)).toMatchObject({ state: 'cancelled', by: 'limiter' });
+    const c = d.dispatch({ key: 'o/r#3', kind: 'sweep', repoClass: 'catalyst' });
+    d.cancel('o/r#3', 'sweep');
+    expect(d.trail(c.id).at(-1)).toEqual({ at: expect.any(String), state: 'dropped' });
+  });
+});

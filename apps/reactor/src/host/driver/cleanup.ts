@@ -127,7 +127,7 @@ export function createCleaner(d: CleanerDeps): Cleaner {
       if (!reason) continue;
       if (it.source === 'action') d.actions.clearAction(it.key);
       else if (comment) d.actions.clearComment(it.key);
-      else d.dispatcher.cancel(it.key, it.kind as DispatchKind);
+      else d.dispatcher.cancel(it.key, it.kind as DispatchKind, { reason, by: 'system' });
       out.push({ at: new Date(now()).toISOString(), key: it.key, kind: it.kind, reason });
     }
     // A PR that left the board merged or closed: its context cache goes, and its comment says closed. @req FR:reactor/sweep-driver/context.clean @req FR:reactor/sweep-driver/context.history

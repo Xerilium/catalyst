@@ -43,6 +43,17 @@ describe('the activity feed of a PR', () => {
     const f = activityOf(base({ notes: [{ ...note('2026-12-26T10:00:00.000Z', 'snooze', 'x'), key: 'acme/app#37' }, note('2026-12-26T10:00:00.000Z', 'snooze', 'a'), note('2026-12-26T11:00:00.000Z', 'priority', 'b')] }), '2026-12-26T10:30:00.000Z');
     expect(f.map((e) => e.text)).toEqual(['b']);
   });
+  it('carries who ended a request, and says no cause was recorded for an ended row with none', () => {
+    const at = '2026-12-26T10:00:00.000Z';
+    const f = activityOf(base({ requests: [{ id: 'a', kind: 'sweep', status: 'cancelled', at, trail: [{ at, state: 'cancelled', reason: 'The owner stopped it.', by: 'owner' }] }, { id: 'b', kind: 'review', status: 'cancelled', at, trail: [{ at, state: 'dropped' }] }] }));
+    expect(f.find((e) => e.id === 'req:a')).toMatchObject({ state: 'cancelled', by: 'owner', reason: 'The owner stopped it.' });
+    expect(f.find((e) => e.id === 'req:a')!.trail).toEqual([{ at, state: 'cancelled', reason: 'The owner stopped it.', by: 'owner' }]);
+    const who = activityOf(base({ requests: [{ id: 'c', kind: 'sweep', status: 'cancelled', at, trail: [{ at, state: 'dropped', by: 'superseded' }] }] }));
+    expect(who[0]).toMatchObject({ reason: 'Replaced by a newer request.', by: 'superseded' });
+    const b = f.find((e) => e.id === 'req:b')!;
+    expect(b).toMatchObject({ state: 'cancelled', noReason: true });
+    expect(b.reason).toBeUndefined();
+  });
   it('shows a failed note as failed with its cause and a held note as held', () => {
     const f = activityOf(base({ notes: [note('2026-12-26T10:00:00.000Z', 'rebase', 'FH API #36: Rebase failed', { outcome: 'failed', cause: 'A conflict' }), note('2026-12-26T10:01:00.000Z', 'draft-review', 'Held: You have a draft review')] }));
     expect(f).toMatchObject([{ state: 'failed', reason: 'A conflict' }, { state: 'held' }]);

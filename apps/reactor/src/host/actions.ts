@@ -334,7 +334,7 @@ export function createActions({ file, now = () => new Date(), writer, dispatcher
       const gone = s.actions.find((x) => x.key === key);
       clearTimeout(timers.get(key));
       save({ ...s, actions: s.actions.filter((x) => x.key !== key) });
-      if (gone && DISPATCH.has(gone.kind)) dispatcher?.cancel(key, gone.kind as DispatchKind);
+      if (gone && DISPATCH.has(gone.kind)) dispatcher?.cancel(key, gone.kind as DispatchKind, { reason: 'The owner cleared it.', by: 'owner' });
     },
     setComment(key, body) {
       keyed(key);

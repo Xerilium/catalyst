@@ -10,7 +10,9 @@ import { writeAtomic } from './actions';
 import { reactorPath } from './userdir';
 
 export type TrailState = 'requested' | 'claimed' | 'started' | 'held' | 'released' | 'failed' | 'done' | 'cancelled' | 'dropped';
-export interface TrailEntry { at: string; state: TrailState; reason?: string }
+/** Who ended a request: the owner, a quit of the app, a limit or time cap, a newer request, or a step of Reactor itself. @req FR:reactor/sweep-driver/request.trail.by */
+export type EndedBy = 'owner' | 'quit' | 'limiter' | 'superseded' | 'system';
+export interface TrailEntry { at: string; state: TrailState; reason?: string; by?: EndedBy }
 
 /** What a caller asks for. `command` is already filled in. */
 export interface DispatchInput { key: string; kind: DispatchKind; repoClass: DispatchRequest['repoClass']; command?: string; /** Where this one request runs, over the setting. @req FR:reactor/sweep-driver/cloud.local */ runIn?: DispatchRequest['runIn']; lean?: boolean }
@@ -24,13 +26,13 @@ export interface AgentDispatcher {
   dispatch(input: DispatchInput): DispatchRequest;
   list(): DispatchRequest[];
   /** Ends an open request of the PR, such as when the owner clears the mark. */
-  cancel(key: string, kind?: DispatchKind): void;
+  cancel(key: string, kind?: DispatchKind, why?: { reason?: string; by: EndedBy }): void;
   /** Takes a queued request for a run. False when it is not queued any more. @req FR:reactor/sweep-driver/run.claim */
   claim(id: string): boolean;
   /** Ends a claimed request. A request the owner cancelled stays cancelled. @req FR:reactor/sweep-driver/run.output */
-  finish(id: string, status: 'done' | 'failed' | 'cancelled', reason?: string): void;
+  finish(id: string, status: 'done' | 'failed' | 'cancelled', reason?: string, by?: EndedBy): void;
   /** Adds a state to the trail of a request; the same state and reason twice in a row adds one. @req FR:reactor/sweep-driver/request.trail */
-  note(id: string, state: TrailState, reason?: string): void;
+  note(id: string, state: TrailState, reason?: string, by?: EndedBy): void;
   /** Every state a request went through, oldest first, with when and why. @req FR:reactor/sweep-driver/request.trail */
   trail(id: string): TrailEntry[];
   /** Returns one claimed request to queued, for a retry. @req FR:reactor/sweep-driver/run.retry */
@@ -65,12 +67,12 @@ export function createDispatcher({ file, now = () => new Date(), id = randomUUID
   };
   const trailFile = `${file}.trail`;
   const loadTrails = (): Record<string, TrailEntry[]> => { try { const x = readJsonFile(trailFile); return x && typeof x === 'object' && !Array.isArray(x) ? (x as Record<string, TrailEntry[]>) : {}; } catch { return {}; } };
-  const note = (rid: string, state: TrailState, reason?: string) => {
+  const note = (rid: string, state: TrailState, reason?: string, by?: EndedBy) => {
     const all = loadTrails();
     const list = all[rid] ?? [];
     const last = list.at(-1);
     if (last && last.state === state && last.reason === reason && state !== 'requested') return;
-    all[rid] = [...list, { at: now().toISOString(), state, ...(reason ? { reason: reason.slice(0, 300) } : {}) }].slice(-30);
+    all[rid] = [...list, { at: now().toISOString(), state, ...(reason ? { reason: reason.slice(0, 300) } : {}), ...(by ? { by } : {}) }].slice(-30);
     writeAtomic(trailFile, all);
   };
   const save = (requests: DispatchRequest[]) => {
@@ -99,11 +101,11 @@ export function createDispatcher({ file, now = () => new Date(), id = randomUUID
       note(rid, 'claimed');
       return true;
     },
-    finish(rid, status, reason) {
+    finish(rid, status, reason, by) {
       const all = load();
       if (!all.some((r) => r.id === rid && r.status === 'claimed')) return;
       save(all.map((r) => (r.id === rid ? { ...r, status } : r)));
-      note(rid, status, reason);
+      note(rid, status, reason, by);
     },
     note,
     trail: (rid) => loadTrails()[rid] ?? [],
@@ -119,11 +121,11 @@ export function createDispatcher({ file, now = () => new Date(), id = randomUUID
       if (stale.length) save(all.map((r) => (stale.includes(r.id) ? { ...r, status: 'queued' as const } : r)));
       return stale;
     },
-    cancel(key, kind) {
+    cancel(key, kind, why) {
       const all = load();
       if (!all.some((r) => OPEN.has(r.status) && r.key.toLowerCase() === key.toLowerCase() && (!kind || r.kind === kind))) return;
       const hit = (r: DispatchRequest) => OPEN.has(r.status) && r.key.toLowerCase() === key.toLowerCase() && (!kind || r.kind === kind);
-      for (const r of all.filter(hit)) note(r.id, 'dropped');
+      for (const r of all.filter(hit)) note(r.id, 'dropped', why?.reason, why?.by);
       save(all.map((r) => (hit(r) ? { ...r, status: 'cancelled' as const } : r)));
     },
   };

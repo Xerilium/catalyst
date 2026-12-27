@@ -22,6 +22,12 @@ export interface ActivityEvent {
   key: string;
   /** Why it waits or failed, in plain words. */
   reason?: string;
+  /** Who ended it, when the host recorded it: owner, quit, limiter, superseded, or system. */
+  by?: string;
+  /** The states a request or a run went through with their times, for the details of a row. */
+  trail?: { at: string; state: string; reason?: string; by?: string }[];
+  /** True when a failed or cancelled row has no recorded cause: the page says so and never guesses. */
+  noReason?: true;
 }
 
 export interface ActivityInput {
@@ -42,10 +48,13 @@ const VERB: Record<string, string> = { sweep: 'Sweep', review: 'Review', assist:
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 const ms = (iso: string) => Date.parse(iso) || 0;
 
-const requestState = (status: string, trail: TrailEntry[]): { state: ActivityState; reason?: string; updated?: string } => {
+/** Says who ended it when the host recorded who but no cause. */
+export const BY_TEXT: Record<string, string> = { owner: 'Cancelled by the owner.', quit: 'Stopped by quit.', limiter: 'Stopped by the limiter.', superseded: 'Replaced by a newer request.', system: 'Ended by Reactor.' };
+
+const requestState = (status: string, trail: TrailEntry[]): { state: ActivityState; reason?: string; by?: string; updated?: string } => {
   const last = trail.at(-1);
   if (!last) return { state: status === 'queued' ? 'requested' : 'done' };
-  const r = last.reason ? { reason: last.reason } : {};
+  const r = { ...(last.reason ? { reason: last.reason } : last.by ? { reason: BY_TEXT[last.by] ?? 'Ended.' } : {}), ...(last.by ? { by: last.by } : {}) };
   const u = { updated: last.at };
   switch (last.state) {
     case 'requested': return { state: 'requested', ...u };
@@ -66,12 +75,13 @@ export function activityOf(i: ActivityInput, since?: string): ActivityEvent[] {
   const haveRequest = new Set(i.requests.map((r) => r.kind));
   for (const r of i.requests) {
     const s = requestState(r.status, r.trail);
-    out.push({ id: `req:${r.id}`, ts: r.at, updated: s.updated ?? r.at, kind: r.kind, text: `${VERB[r.kind] ?? r.kind} requested for ${i.label}`, state: s.state, actor: 'owner', key: i.key, ...(s.reason ? { reason: s.reason } : {}) });
+    const ended = s.state === 'failed' || s.state === 'cancelled';
+    out.push({ id: `req:${r.id}`, ts: r.at, updated: s.updated ?? r.at, kind: r.kind, text: `${VERB[r.kind] ?? r.kind} requested for ${i.label}`, state: s.state, actor: 'owner', key: i.key, ...(s.reason ? { reason: s.reason } : ended ? { noReason: true as const } : {}), ...(s.by ? { by: s.by } : {}), trail: r.trail.map((t) => ({ at: t.at, state: t.state, ...(t.reason ? { reason: t.reason } : {}), ...(t.by ? { by: t.by } : {}) })) });
   }
   for (const run of i.runs) {
     if (!same(run.key, i.key)) continue;
     const state: ActivityState = run.status === 'running' || run.status === 'starting' ? 'started' : run.status === 'done' ? 'done' : run.status === 'cancelled' ? 'cancelled' : 'failed';
-    out.push({ id: `run:${run.id}`, ts: run.startedAt, updated: run.endedAt ?? run.startedAt, kind: 'run', text: `${state === 'started' ? 'Run started' : state === 'done' ? 'Run finished' : state === 'cancelled' ? 'Run cancelled' : 'Run failed'} on ${i.label}`, state, actor: 'agent', key: i.key, ...(state === 'failed' && run.error ? { reason: run.error } : {}) });
+    out.push({ id: `run:${run.id}`, ts: run.startedAt, updated: run.endedAt ?? run.startedAt, kind: 'run', text: `${state === 'started' ? 'Run started' : state === 'done' ? 'Run finished' : state === 'cancelled' ? 'Run cancelled' : 'Run failed'} on ${i.label}`, state, actor: 'agent', key: i.key, ...(run.error && (state === 'failed' || state === 'cancelled') ? { reason: run.error } : run.by && (state === 'failed' || state === 'cancelled') ? { reason: BY_TEXT[run.by] ?? 'Ended.' } : state === 'failed' || state === 'cancelled' ? { noReason: true as const } : {}), ...(run.by ? { by: run.by } : {}), trail: [{ at: run.startedAt, state: 'started' }, ...(run.endedAt ? [{ at: run.endedAt, state, ...(run.error ? { reason: run.error } : {}), ...(run.by ? { by: run.by } : {}) }] : [])] });
   }
   for (const n of i.notes) {
     if (!same(n.key, i.key)) continue;

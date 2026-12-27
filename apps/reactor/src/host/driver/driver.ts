@@ -44,6 +44,7 @@ import { createRepeat, type Repeat } from './driver-repeat';
 import { type Clock, realClock, driverFile, type DriverDeps, type Driver } from './driver-api';
 export { type Clock, realClock, driverFile, type DriverDeps, type Driver };
 import { activityOf } from './activity';
+import type { EndedBy } from '../dispatch';
 import { UPDATE_REVIEW_RATIO, UPDATE_TIERS, STARVE_MS, STATUS_LIMIT_MS, runKind, TICK_MS, whenOf, isAiRun, KEEP_CLEANED, SAMPLE_MS, SNAPSHOT_MS, SNAPSHOT_ITEMS, HEARTBEAT_MS, KEEP_NOTES, MERGE_MS, CLOUD_BACKEND, SAVE_WAIT_MS, TOP_ON_ASK, INVENTORY_MS, fatalCode, fatalReason, MAX_OFFERS, promptText, BACKOFF_MS, MAX_RESOLVES, breakerNotice, PERSISTENT, RESOLVE_WAIT_MS, BOT_REBASE_WAIT_MS, RESOLVE_REST_MS, outcomeOf, aiActionsOf, promptChoices, promptId, STOP_REASON, sentence, clip, type Trip, type Cause, type Entry } from './driver-support';
 export { RECHECK_MS };
 export { UPDATE_REVIEW_RATIO, STARVE_MS, STATUS_LIMIT_MS, whenOf, HEARTBEAT_MS, fatalCode, fatalReason, promptText, BACKOFF_MS, outcomeOf, aiActionsOf, promptChoices, promptId };
@@ -181,6 +182,8 @@ export function createDriver(d: DriverDeps): Driver {
     const same = (x: Note) => (n.key.startsWith('collection:') ? x.key === n.key : !!n.action && x.key === n.key && x.action === n.action && x.kind === n.kind && now - Date.parse(x.at) < MERGE_MS);
     notes = [...notes.filter((x) => !same(x)), { at: new Date(now).toISOString(), ...n }].slice(-KEEP_NOTES); save(); emit();
   };
+  /** Who ended a run, from why it stopped; no cause means nobody is named. @req FR:reactor/sweep-driver/request.trail.by */
+  const endedBy = (why: Entry['why'], status: string): EndedBy | undefined => (why === 'cancel' ? 'owner' : why === 'timeout' ? 'limiter' : why === 'shutdown' ? 'quit' : status === 'cancelled' ? undefined : undefined);
   const record = (e: HistoryEntry) => {
     const names = d.values()['queue.names'];
     const pr = e.key.includes('#');
@@ -555,12 +558,12 @@ export function createDriver(d: DriverDeps): Driver {
     else if (status === 'done') cancelledAt.delete(w.id);
     save();
     const final = gaveUp ? 'gaveup' : status;
-    d.registry.finish(e.runId, final, { ...(clip(error) ? { error: clip(error)! } : {}), ...(failed ? { attempt: n } : {}), ...(exitCode !== undefined ? { exitCode } : {}) });
+    d.registry.finish(e.runId, final, { ...(clip(error) ? { error: clip(error)! } : e.why === 'cancel' ? { error: 'The owner stopped it.' } : {}), ...(endedBy(e.why, status) ? { by: endedBy(e.why, status)! } : {}), ...(failed ? { attempt: n } : {}), ...(exitCode !== undefined ? { exitCode } : {}) });
     if (e.why !== 'shutdown') {
       // A request with tries left goes back to queued, and a saved comment stays. @req FR:reactor/sweep-driver/run.retry
       // A worklist item has no request: it stays for a retry, and leaves the worklist once it ends for good. @req FR:reactor/sweep-driver/auto.retries
       if (isAuto(w.id)) { if (!(failed && !gaveUp)) d.auto?.ended(w.key, gaveUp ? 'gaveup' : status === 'done' ? 'done' : 'cancelled', clip(error)); }
-      else if (!comment) { if (failed && !gaveUp) { d.dispatcher.note?.(w.id, 'failed', `${clip(error) ?? 'The run failed'}; it tries again`); d.dispatcher.release(w.id); } else d.dispatcher.finish(w.id, status === 'done' ? 'done' : status === 'cancelled' ? 'cancelled' : 'failed', status === 'done' ? undefined : clip(error) ?? (status === 'cancelled' ? 'stopped' : 'The run failed')); noted.delete(w.id); }
+      else if (!comment) { if (failed && !gaveUp) { d.dispatcher.note?.(w.id, 'failed', `${clip(error) ?? 'The run failed'}; it tries again`); d.dispatcher.release(w.id); } else { const by = endedBy(e.why, status); d.dispatcher.finish(w.id, status === 'done' ? 'done' : status === 'cancelled' ? 'cancelled' : 'failed', status === 'done' ? undefined : clip(error) ?? (e.why === 'cancel' ? 'The owner stopped it.' : status === 'cancelled' ? undefined : 'The run failed'), by); } noted.delete(w.id); }
       else if (status === 'done') { const c = d.comments.list().find((x) => x.key === w.key && `comment:${x.key}:${x.at}` === cid); if (c) { d.comments.consume(c); d.acked?.(w.key, 'Your comment was handled.'); } }
     }
     // A failed action parks and holds no other PR; only the owner pauses. @req FR:reactor/sweep-driver/breaker @req FR:reactor/sweep-driver/park
@@ -1601,7 +1604,7 @@ export function createDriver(d: DriverDeps): Driver {
       const k = key.toLowerCase();
       resolves.delete(k);
       reruns.delete(k);
-      for (const r of d.dispatcher.list()) if (r.key.toLowerCase() === k && (r.status === 'queued' || r.status === 'claimed')) d.dispatcher.cancel?.(r.key, r.kind);
+      for (const r of d.dispatcher.list()) if (r.key.toLowerCase() === k && (r.status === 'queued' || r.status === 'claimed')) d.dispatcher.cancel?.(r.key, r.kind, { reason: 'The owner cleared it.', by: 'owner' });
       let stopped = 0;
       for (const e of inflight.values()) if (e.key.toLowerCase() === k && !e.ac.signal.aborted) { e.why = 'cancel'; e.ac.abort(); stopped++; }
       log('driver.release', { key, stopped });

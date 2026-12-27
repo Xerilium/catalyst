@@ -234,7 +234,7 @@ describe('rows', () => {
       saved: { actions: [{ key: 'acme/app#1', kind: 'approve', at: hoursAgo(2) }], comments: [{ key: 'acme/other#2', text: 'Check JPY', at: hoursAgo(26) }] },
     }));
     await waitFor(() => expect(rowOf(1)).toHaveTextContent('👍 2h'));
-    expect(within(rowOf(1)).getByText('👍 2h')).toHaveAttribute('title', 'Approve: submit my approval');
+    expect(within(rowOf(1)).getByText('👍 2h')).toHaveAttribute('title', 'Approve: Submit my approval');
     expect(within(rowOf(2)).getByText('💬 1d')).toHaveAttribute('title', 'Check JPY');
   });
   // @req FR:reactor/board-page/open.rows.cap
@@ -288,7 +288,7 @@ describe('details', () => {
     const r = await show(rig({ rows: [mk(1, 'approval', {})], saved: { actions: [{ key: 'acme/app#1', kind: 'approve', at: hoursAgo(2) }], comments: [] } }));
     await waitFor(() => expect(within(rowOf(1)).getByRole('button', { name: 'Toggle details' })).toBeInTheDocument());
     const li = await open(r, 1);
-    expect(li.querySelector('.rx-kv')).toHaveTextContent('ActionApprove: submit my approval · set 2h ago');
+    expect(li.querySelector('.rx-kv')).toHaveTextContent('ActionApprove: Submit my approval · set 2h ago');
   });
   /**
    * @req FR:reactor/board-page/details.format
