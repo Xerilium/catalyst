@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createPins } from '../src/host/pins';
-import { readJsonFile, renameRetry, setStateLog, writeJsonAtomic, writeTextAtomic } from '../src/host/atomic';
+import { readJsonFile, renameRetry, setStateLog, watchWrites, writeJsonAtomic, writeTextAtomic } from '../src/host/atomic';
 
 const dir = () => mkdtempSync(join(tmpdir(), 'reactor-atomic-'));
 
@@ -80,5 +80,23 @@ describe('a write on a disk that fills up', () => {
     // A write that makes no progress is a failure, not a loop.
     expect(() => writeTextAtomic(file, text, { write: () => 0 })).toThrow(/disk is full/i);
     expect(readFileSync(file, 'utf8')).toBe(text);
+  });
+});
+
+describe('the watch of writes', () => {
+  // @req FR:reactor/queue-feed/fresh.userdir.atomic.watch
+  it('tells the watcher about a failed write with its code, and once about the first good write after it', () => {
+    const d = dir();
+    writeTextAtomic(join(d, 'warm.json'), '{}');
+    const seen: string[] = [];
+    const off = watchWrites((e) => seen.push(e.ok ? 'ok' : `fail ${e.code}`));
+    writeTextAtomic(join(d, 'a.json'), '{}');
+    expect(seen).toEqual([]);
+    expect(() => writeTextAtomic(join(d, 'a.json'), '{}', { write: () => { throw Object.assign(new Error('x'), { code: 'EACCES' }); } })).toThrow();
+    expect(() => writeTextAtomic(join(d, 'a.json'), '{}', { write: () => 0 })).toThrow();
+    writeTextAtomic(join(d, 'a.json'), '{"b":1}');
+    writeTextAtomic(join(d, 'a.json'), '{"b":2}');
+    expect(seen).toEqual(['fail EACCES', 'fail ENOSPC', 'ok']);
+    off();
   });
 });

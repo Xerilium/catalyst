@@ -255,7 +255,8 @@ export type ReadStep =
   | { step: 'signin' }
   | { step: 'list'; owner: string; n: number; of: number }
   | { step: 'read'; n: number; of: number }
-  | { step: 'detail'; of: number };
+  /** The PRs read in full so far (`n`) of the PRs to read (`of`). @req FR:reactor/github-connection/read.progress.prs */
+  | { step: 'detail'; of: number; n?: number };
 
 /**
  * @req FR:reactor/queue/$queue-row
@@ -453,6 +454,8 @@ export interface QueueList {
   v: 1; at: string; user: string; rows: QueueRow[];
   /** The rows come from an older row shape and are read again. @req FR:reactor/queue-feed/fresh.cache.disk.shape.version */
   stale?: boolean;
+  /** The rows are from the last session and no read has confirmed them yet. @req FR:reactor/queue-feed/fresh.cache.marked */
+  cached?: boolean;
   /** Collection names in policy order. @req FR:reactor/queue/policy.projects.order */
   collections?: string[];
   /** Display name by `owner/repo`; omitted when none. @req FR:reactor/queue/policy.names */

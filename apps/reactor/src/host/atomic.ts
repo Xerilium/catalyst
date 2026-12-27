@@ -44,7 +44,25 @@ export function writeTextAtomic(file: string, text: string, o: { mode?: number; 
       }
       try { fsyncSync(fd); } catch { /* a disk that cannot flush still takes the rename */ } } finally { closeSync(fd); }
     renameRetry(tmp, file);
-  } catch (e) { rmSync(tmp, { force: true }); throw e; }
+    if (failing) { failing = false; told({ ok: true }); }
+  } catch (e) { rmSync(tmp, { force: true }); failing = true; told({ ok: false, code: (e as NodeJS.ErrnoException).code ?? 'UNKNOWN', file }); throw e; }
+}
+
+/** Who is told when a write fails and when one works again. @req FR:reactor/queue-feed/fresh.userdir.atomic.watch */
+export type WriteEvent = { ok: true } | { ok: false; code: string; file: string };
+const watchers = new Set<(e: WriteEvent) => void>();
+let failing = false;
+/** Calls `fn` with each failed write, and once with the first good write after a failure. */
+export function watchWrites(fn: (e: WriteEvent) => void): () => void { watchers.add(fn); return () => { watchers.delete(fn); }; }
+const told = (e: WriteEvent) => { for (const fn of watchers) { try { fn(e); } catch { /* a watcher never fails a write */ } } };
+
+/** The cause of a failed write in plain words, for the notice. @req FR:reactor/sweep-driver/breaker.fatal.save */
+export function saveFailure(code: string): string {
+  if (code === 'ENOSPC') return 'The disk is full. Reactor cannot save its files.';
+  if (code === 'EACCES' || code === 'EPERM') return 'Reactor cannot save its files. The folder is not writable.';
+  if (code === 'EROFS') return 'Reactor cannot save its files. The disk is read-only.';
+  if (code === 'EDQUOT') return 'Reactor cannot save its files. The disk quota is used up.';
+  return 'Reactor cannot save its files. The disk did not take the write.';
 }
 
 /** Writes JSON atomically. */

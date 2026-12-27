@@ -499,7 +499,8 @@ export async function readFactsPolled(gh: GitHub, poll: Poller, r: PolledRead): 
     if (d.changed) changed.add(k);
     full.push(...d.full.map((n) => ({ repo: k, n })));
   }
-  onStep({ step: 'detail', of: full.length });
+  onStep({ step: 'detail', of: full.length, n: 0 });
+  let done = 0;
   let read = new Map<string, QueueFacts>();
   // The PRs in view first, in their own call, so they land before the rest. @req FR:reactor/github-connection/poll.view.scope
   const first = scoped ? full.filter((x) => scoped.urls.has(lc(String(x.n.url)))) : [];
@@ -513,7 +514,7 @@ export async function readFactsPolled(gh: GitHub, poll: Poller, r: PolledRead): 
     const now1 = part.slice(0, take);
     room -= now1.length;
     if (!now1.length) continue;
-    try { for (const [k, v] of await gh.hydrate(now1.map((x) => String(x.n.id)))) read.set(k, v); } catch (e) { if (e instanceof RateLimitError) throw e; }
+    try { for (const [k, v] of await gh.hydrate(now1.map((x) => String(x.n.id)), (got) => onStep({ step: 'detail', of: full.length, n: done + got }))) read.set(k, v); done += now1.length; } catch (e) { if (e instanceof RateLimitError) throw e; }
   }
   for (const { repo, n } of full) { if (later.has(n)) poll.defer(repo, n, now); else poll.store(repo, n, read.get(lc(String(n.url))), now); }
   // CI of many PRs in one request for each 20; a PR with no answer, or with more than 100 checks, is read on its own. @req FR:reactor/github-connection/read.ci.batch

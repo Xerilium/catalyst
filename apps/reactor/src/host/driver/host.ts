@@ -99,6 +99,7 @@ import type { QueueList } from '@xerilium/catalyst-queue/schema';
 import { LOCK_RETRY_MS, RUNS_TIDY_MS, CHECK_MS, CLOUD_READ_MS, AUTO_CHECK_MS } from '../limits';
 import { TOOL_LONG_MS, TOOL_MEDIUM_MS, TOOL_RUN_MS, TOOL_SHORT_MS } from '../limits';
 import { NET_PROBE_MS } from '../limits';
+import { saveFailure, watchWrites } from '../atomic';
 
 /** The settings of the policy file, as text. A file that cannot be read gives none. @req FR:reactor/sweep-driver/switch.config.file */
 export function readValues(file: string | undefined): Record<string, string> {
@@ -595,6 +596,8 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
   store.subscribe(keepBoard);
   // A read that GitHub refuses, or that cannot reach it, holds new runs with a plain notice; a good read lifts the hold. @req FR:reactor/sweep-driver/breaker.fatal.github-signin
   store.watchErrors?.((e) => { if (e) driver.cause(e.message); else driver.clearCause(); });
+  // A state file that cannot be saved holds new runs, and the first good write lifts the hold. @req FR:reactor/sweep-driver/breaker.fatal.save
+  watchWrites((e) => { if (e.ok) driver.clearCause('write'); else driver.cause(saveFailure(e.code), 'write'); });
   keepBoard();
   // An action saved may be a new request. @req FR:reactor/sweep-driver/run.tick
   actions.subscribe(() => driver.poke());

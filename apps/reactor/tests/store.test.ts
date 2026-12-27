@@ -82,6 +82,27 @@ describe('store', () => {
     expect(saved).toHaveLength(1);
     expect((await s.get()).rows).toHaveLength(3);
   });
+  // @req FR:reactor/queue-feed/fresh.cache.marked
+  it('marks the rows of a saved list as cached until a read confirms them, and keeps the mark when the read fails', async () => {
+    let release!: (l: QueueList) => void;
+    let fail = true;
+    const c = clock();
+    const s = createStore({ read: () => (fail ? Promise.reject(new Error('Could not reach GitHub.')) : new Promise((ok) => { release = ok; })), ttlMs: 10, now: c.now, seed: list(2) });
+    expect((await s.get()).cached).toBe(true);
+    await s.idle();
+    c.tick(50);
+    expect((await s.get()).cached).toBe(true);
+    await s.idle();
+    fail = false;
+    c.tick(5000);
+    await s.get();
+    await vi.waitFor(() => expect(release).toBeTypeOf('function'));
+    release(list(3));
+    await s.idle();
+    const after = await s.get();
+    expect(after.rows).toHaveLength(3);
+    expect(after.cached).toBeUndefined();
+  });
   // @req FR:reactor/queue-feed/fresh.cache.first
   it('waits for the first read', async () => {
     const read = vi.fn(async () => list(1));

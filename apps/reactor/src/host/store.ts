@@ -91,7 +91,9 @@ export function createStore({ relistFn, read, ttlMs, now, seed, save, refreshCap
   const limited = () => (limit && now() < limit.until ? limit : undefined);
   /** The cached list, with the reset time while a rate limit holds. */
   // A saved list keeps the reset time it was saved with; once that time passed, the list says no limit.
-  const view = (l: QueueList): QueueList => { const k = limited(); const { limitedUntil: _old, ...g } = guard(l); return k ? { ...g, limitedUntil: new Date(k.until).toISOString() } : g; };
+  // Rows from a saved list are marked as cached until one read of this session confirms them. @req FR:reactor/queue-feed/fresh.cache.marked
+  let confirmed = !seed;
+  const view = (l: QueueList): QueueList => { const k = limited(); const { limitedUntil: _old, cached: _c, ...g } = guard(l); const out = k ? { ...g, limitedUntil: new Date(k.until).toISOString() } : g; return confirmed ? out : { ...out, cached: true }; };
 
   const run = (): Promise<QueueList> => (inflight ??= (async () => {
     // Never read before the reset time.
@@ -101,6 +103,7 @@ export function createStore({ relistFn, read, ttlMs, now, seed, save, refreshCap
     try {
       const list = await read((s) => { step = s; });
       const wasLimited = !!limit;
+      confirmed = true;
       limit = undefined;
       lastError = undefined;
       for (const fn of errSubs) fn(undefined);

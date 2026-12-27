@@ -37,7 +37,7 @@ export const CAUSES: readonly CauseRow[] = [
   { code: 'signin', test: new RegExp(`not logged in|please run /login|not signed in|invalid api key|authentication_error|${GITHUB_SIGNIN.source}`, 'i'), severity: 'error', reason: (e) => (GITHUB_SIGNIN.test(e) ? 'GitHub sign-in expired. Sign in to GitHub and Reactor retries.' : 'Claude Code is not signed in. Sign in and Reactor retries.') },
   { code: 'not-installed', test: /Claude Code is not installed|`claude` command was not found|spawn claude ENOENT/i, severity: 'error', reason: () => 'Claude Code is not installed. Install it and Reactor retries.', fix: { label: 'Open setup', open: 'auto-setup' } },
   { code: 'cannot-start', test: /no backend could start|did not start/i, severity: 'error', reason: (e) => `Runs cannot start: ${e.replace(/\.$/, '')}.` },
-  { code: 'disk', test: /ENOSPC|no space left|disk is full/i, severity: 'error', reason: () => 'The disk is full. Free some space and Reactor retries.', fix: { label: 'Open storage', open: 'storage' } },
+  { code: 'disk', test: /ENOSPC|no space left|disk is full|cannot save its files/i, severity: 'error', reason: (e) => (/ENOSPC|no space left|disk is full/i.test(e) ? 'The disk is full. Free some space and Reactor retries.' : `${e.replace(/\s+$/, '')} Fix it and Reactor retries.`), fix: { label: 'Open storage', open: 'storage' } },
   { code: 'github-limit', test: /API rate limit exceeded|secondary rate limit|GitHub quota/i, severity: 'info', reason: () => 'GitHub rate limit reached. Reactor retries when it resets.' },
   { code: 'network', test: NETWORK_ERROR, severity: 'error', reason: () => 'No network. Reactor retries when it is back.' },
   {

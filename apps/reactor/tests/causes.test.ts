@@ -43,3 +43,12 @@ describe('the GitHub sign-in cause', () => {
     expect(causeCode('The app returns HTTP 401 for a bad page')).toBeUndefined();
   });
 });
+
+// @req FR:reactor/sweep-driver/breaker.fatal.save
+describe('the cause of a state file that cannot be saved', () => {
+  it('names a full disk and a folder that cannot be written in plain words, both as the disk cause', () => {
+    expect(causeCode('Reactor cannot save its files. The folder is not writable.')).toBe('disk');
+    expect(causeReason('Reactor cannot save its files. The folder is not writable.')).toBe('Reactor cannot save its files. The folder is not writable. Fix it and Reactor retries.');
+    expect(causeReason('ENOSPC: no space left on device')).toContain('disk is full');
+  });
+});

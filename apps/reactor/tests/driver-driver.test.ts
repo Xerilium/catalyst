@@ -4002,3 +4002,23 @@ describe('a cause found outside a run', () => {
     expect(r.driver.view().holdCause).toBeUndefined();
   });
 });
+
+describe('a state file that cannot be saved', () => {
+  // @req FR:reactor/sweep-driver/breaker.fatal.save
+  it('holds new runs with the cause until a write works, and a good read does not lift it', async () => {
+    const r = rig();
+    queue(r, 'o/r#1', 'sweep');
+    r.driver.cause('Reactor cannot save its files. The folder is not writable.', 'write');
+    await r.driver.tick();
+    await flush();
+    expect(r.fx.started).toHaveLength(0);
+    expect(r.driver.view()).toMatchObject({ state: 'waiting', hold: 'cause', reason: 'Reactor cannot save its files. The folder is not writable. Fix it and Reactor retries.' });
+    expect(r.dispatcher.list().find((q) => q.key === 'o/r#1')!.status).toBe('queued');
+    r.driver.clearCause('read');
+    expect(r.driver.view().state).toBe('waiting');
+    r.driver.clearCause('write');
+    await r.driver.tick();
+    await flush();
+    expect(r.fx.started).toHaveLength(1);
+  });
+});

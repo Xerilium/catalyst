@@ -539,6 +539,20 @@ describe('a start and a cold read', () => {
     expect(order.slice(1).sort()).toEqual(['a', 'b']);
   });
 
+  // @req FR:reactor/github-connection/read.progress.prs
+  it('reports the PRs read so far of the PRs to read, and ends on all of them', async () => {
+    const { gh, make } = rig({ 'o/a': prs(45), 'o/b': prs(10) }, { massMin: 99, fullPerRead: 100 });
+    const m = make();
+    const steps: { step: string; n?: number; of: number }[] = [];
+    const client = new GitHub('t', gh.fetch, 0, new Map(), 0, { requests: 0, notModified: 0 }, m.poll.budget);
+    await readFactsPolled(client, m.poll, { user: 'me', owners: ['o'], keep: () => true, onStep: (s) => { if (s.step === 'detail') steps.push(s); } });
+    expect(steps[0]).toMatchObject({ n: 0, of: 55 });
+    const ns = steps.map((s) => s.n ?? 0);
+    expect(ns).toEqual([...ns].sort((a, b) => a - b));
+    expect(steps.at(-1)).toMatchObject({ n: 55, of: 55 });
+    expect(steps.length).toBeGreaterThan(2);
+  });
+
   // @req FR:reactor/github-connection/poll.pace
   it('reads at most the cap in full a pass, shows the rest light, and finishes on the next passes', async () => {
     const { gh, c, make } = rig({ 'o/a': prs(100) }, { fullPerRead: 40, paceMs: 15_000 });

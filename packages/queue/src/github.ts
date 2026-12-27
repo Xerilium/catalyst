@@ -590,7 +590,7 @@ export class GitHub {
   }
 
   /** Full facts (threads, comments, files, pending review) for PRs by node id, 20 a call. @req FR:reactor/github-connection/read.light */
-  async hydrate(ids: string[]): Promise<Map<string, QueueFacts>> {
+  async hydrate(ids: string[], onBatch: (got: number) => void = () => undefined): Promise<Map<string, QueueFacts>> {
     const out = new Map<string, QueueFacts>();
     const batches: string[][] = [];
     for (let i = 0; i < ids.length; i += 20) batches.push(ids.slice(i, i + 20));
@@ -601,6 +601,7 @@ export class GitHub {
       const found = ((r.data?.nodes ?? []) as Node[]).filter((n) => n?.url);
       await pool(found, 4, (n) => this.complete(n));
       for (const n of found) out.set(String(n.url).toLowerCase(), factsOf(n));
+      onBatch(out.size);
     }
     return out;
   }
