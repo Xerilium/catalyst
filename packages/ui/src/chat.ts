@@ -66,7 +66,7 @@ export interface AgentsHost {
   read(id: string): Promise<void>;
 }
 
-export type ChatEvent = { type: 'view'; view: ChatView } | { type: 'delta'; id: string; text: string };
+export type ChatEvent = { type: 'view'; view: ChatView } | { type: 'activity'; chatId: string; key: string; version: string; events: ActivityEvent[] } | { type: 'delta'; id: string; text: string };
 
 /** A refusal of the host, with the next action it names. */
 export class ChatFail extends Error { constructor(message: string, readonly next?: ChatNext) { super(message); } }

@@ -161,3 +161,17 @@ describe('the activity of the open chat stays live', () => {
     expect(screen.queryByText('Other')).toBeNull();
   });
 });
+
+/** @req FR:reactor/chat/read.activity.live */
+describe('the activity event of the chat stream', () => {
+  it('replaces the feed at once with the events of the host, with no poll', async () => {
+    let send: (e: unknown) => void = () => undefined;
+    const v = view({ activity: [ev('req:1', { state: 'queued', summary: 'Sweep queued' })] });
+    const host = { open: vi.fn(async () => v), openReactor: vi.fn(), attach: vi.fn(), desktop: vi.fn(), send: vi.fn(), interrupt: vi.fn(), reset: vi.fn(), settings: vi.fn(), close: vi.fn(), signIn: vi.fn(), stream: vi.fn((_id: string, fn: (e: unknown) => void) => { send = fn; return () => undefined; }) } as never;
+    render(<ChatPanel host={host} target={{ kind: 'pr', repo: 'acme/app', prNumber: 7 }} title="App 7" open={() => undefined} onClose={() => undefined} />);
+    expect(await screen.findByText('Queued')).toBeInTheDocument();
+    act(() => send({ type: 'activity', chatId: 'c1', key: 'acme/app#7', version: '2', events: [ev('req:1', { state: 'done', summary: 'Sweep done' })] }));
+    expect(await screen.findByText('Done')).toBeInTheDocument();
+    expect(screen.getAllByRole('article')).toHaveLength(1);
+  });
+});

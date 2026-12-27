@@ -182,7 +182,7 @@ export function httpHost(): ReactorHost {
       async answer(id, askId, r) { await chatCall(`/api/chat/${id}/answer`, { askId, ...r }); },
       async settings(id, patch) { return (await chatCall(`/api/chat/${id}/settings`, patch)) as ChatView; },
       async close(id) { await fetch(`/api/chat/${id}`, { method: 'DELETE' }); },
-      stream(id, fn) { return listen(`/api/chat/${id}/events`, ['view', 'delta'], (_type, data) => { try { fn(JSON.parse(data) as ChatEvent); } catch { /* a bad line is skipped */ } }); },
+      stream(id, fn) { return listen(`/api/chat/${id}/events`, ['view', 'delta', 'activity'], (_type, data) => { try { fn(JSON.parse(data) as ChatEvent); } catch { /* a bad line is skipped */ } }); },
       async signIn() { const res = await fetch('/api/driver/sign-in', { method: 'POST' }); if (!res.ok) await fail(res); },
     },
     async quitDriver(action) { const res = await fetch('/api/driver/quit', { method: 'POST', body: JSON.stringify({ action }) }); if (!res.ok && res.status !== 409) await fail(res); },

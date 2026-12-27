@@ -202,6 +202,7 @@ export function ChatPanel({ activity, host, target, title: first, open, onClose,
       off = host.stream(v.chatId, (e) => {
         if (!on) return;
         if (e.type === 'view') setView(e.view);
+        else if (e.type === 'activity') setLive(e.events);
         else setView((c) => {
           if (!c) return c;
           const has = c.messages.some((m) => m.id === e.id);
