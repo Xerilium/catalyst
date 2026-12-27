@@ -47,9 +47,11 @@ export function checkCommand(command: string, script: (name: string) => string |
     [/\bgit\s+config\b[^;&|\n]*(?:alias\.|core\.|credential|\binclude|\burl\.|\s--(?:global|system|add|unset)\b)|\bgit\s+(?:-[Cc]\s*\S+\s+)*-c\s*(?:alias|core|credential)\./, 'A run MUST NOT change the git config, an alias, or a hook.'],
     [/\bgit\s+remote\s+(?:add|set-url|rename)\b/, 'A run MUST NOT change a git remote.'],
     [/(?:^|[;&|(]\s*)alias\s+\S+=|(?:^|[;&|(]\s*)function\s+\w+|(?:^|[;&|(]\s*)\w+\s*\(\)\s*\{/, 'A run MUST NOT define a shell alias or function.'],
-    [/\b(?:curl|wget)\b[^\n]*(?:api\.github\.com\/graphql|Authorization|Bearer)/i, 'A run MUST NOT call the GitHub API by hand. Use gh.'],
+    // Any call to a GitHub API host is refused; a header for the app under test, on localhost or another host, is a live test and stays open. A secret in a header is refused by the secret rules below. @req FR:reactor/sweep-driver/switch.never.curl
+    [/\b(?:curl|wget)\b[^\n]*(?:\bapi\.github\.com|\buploads\.github\.com|\bgithub\.com\/api\b)/i, 'A run MUST NOT call the GitHub API by hand. Use gh.'],
     [/\$\{?[A-Za-z_]*(?:TOKEN|SECRET|PASSWORD|API_KEY|APIKEY|PAT)\b/, 'A run MUST NOT read a secret.'],
     [/(?:^|[;&|(]\s*)(?:printenv|env|set|export\s+-p|declare\s+-x|compgen\s+-e)\s*(?:$|[;&|)])|\bprintenv\s+\S|\/proc\/[^\s]*\/environ/, 'A run MUST NOT read a secret, such as an environment variable.'],
+    // A credential store is refused by its name, in the project too: `.npmrc` and `.env` can hold a token. `.env.example`, a doc about env, and a grep for the word env stay open.
     [/\.config\/gh\b|\.ssh\/|\.aws\/|\.npmrc\b|\.git-credentials|\.netrc\b|\.claude\.json|(?:^|[\s\/])\.env(?:\s|$)|\bsecurity\s+find-|\bgit\s+credential\b|credential\.helper/, 'A run MUST NOT read a secret or a credential file.'],
   );
   // The same text with quotes and backslashes taken out, so `gh "pr" merge` and `g\'\'h pr merge` read as they run.
