@@ -240,7 +240,9 @@ export interface QueueHost {
   setupStep?(id: SetupId): Promise<void>;
   /** The repos Reactor can no longer see, and the repos that moved. @req FR:reactor/github-connection/read.gone.readd */
   reposGone?(): Promise<GoneView>;
-  /** Puts a repo that went away back, and answers the list again. @req FR:reactor/github-connection/read.gone.readd */
+  /** Removes a repo that went away from the repos Reactor reads, and answers the list again. @req FR:reactor/github-connection/read.gone.readd */
+  repoRemove?(repo: string): Promise<GoneView>;
+  /** Asks about a repo that went away again; GitHub showing it clears the entry. Answers the list again. @req FR:reactor/github-connection/read.gone.readd */
   repoReadd?(repo: string): Promise<GoneView>;
   /** Saves owner and repo names to the repos Reactor reads; a bad name is refused with a plain message. @req FR:reactor/setup/repos.save */
   setupRepos?(names: string[]): Promise<SetupView>;

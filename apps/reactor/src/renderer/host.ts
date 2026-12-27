@@ -223,6 +223,7 @@ export function httpHost(): ReactorHost {
     async setupStop(id: SetupId) { await fetch('/api/setup/stop', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) }); },
     async reposGone() { const res = await fetch('/api/repos/gone'); if (!res.ok) await fail(res); return (await res.json()) as GoneView; },
     async repoReadd(repo: string) { const res = await fetch('/api/repos/readd', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ repo }) }); if (!res.ok) await fail(res); return (await res.json()) as GoneView; },
+    async repoRemove(repo: string) { const res = await fetch('/api/repos/remove', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ repo }) }); if (!res.ok) await fail(res); return (await res.json()) as GoneView; },
     async setupRepos(names: string[]) { return setupPost('/api/setup/repos', { names }); },
     async setupOption(id: SetupOptionId, choice: 'chosen' | 'skipped') { return setupPost('/api/setup/option', { id, choice }); },
     async setupStep(id: SetupId) { await fetch('/api/setup/step', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) }); },

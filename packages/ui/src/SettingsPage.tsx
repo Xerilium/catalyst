@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { StatusIcon } from './statusIcon';
 import { Add16Regular, ArrowClockwise16Regular, ArrowDown16Regular, ArrowUp16Regular, Button, ChevronRight16Regular, Delete16Regular, Desktop16Regular, Dismiss16Regular, Emoji16Regular, ErrorCircle16Regular, Folder16Regular, FolderArrowRight16Regular, InfoLabel, Input, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, MoreHorizontal16Regular, Open16Regular, Rename16Regular, Switch, TextBulletListLtr16Regular, WeatherMoon16Regular, WeatherSunny16Regular } from './genesis';
 import { Callout } from './callout';
+import { ConfirmPopover } from './confirmPopover';
 import type { CatalystView, GoneView, PolicyView, QueueHost } from './host';
 import type { Driver } from './driver';
 import type { OpenOptions } from './pane';
@@ -229,6 +230,7 @@ function Settings({ host, driver, onDone, section, search = '', layout = 'layere
 function GoneRepos({ host }: { host: QueueHost }) {
   const [v, setV] = useState<GoneView>();
   const [err, setErr] = useState('');
+  const [ask, setAsk] = useState('');
   useEffect(() => { let live = true; host.reposGone?.().then((x) => { if (live) setV(x); }, () => undefined); return () => { live = false; }; }, [host]);
   if (!v || (!v.gone.length && !v.moved.length)) return null;
   return (
@@ -236,9 +238,13 @@ function GoneRepos({ host }: { host: QueueHost }) {
       <Label>{S.sGoneTitle}</Label>
       <div className="rx-card">
         {v.gone.map((g) => (
-          <div key={g.repo} className="rx-srow"><span className="rx-grow"><span className="rx-m">{g.repo}</span> <span className="rx-sl">{g.cause}</span></span>
-            <Button size="small" appearance="subtle" aria-label={t('sGoneReaddOne', { repo: g.repo })} onClick={() => { setErr(''); host.repoReadd?.(g.repo).then(setV, (e: unknown) => setErr(errorText(e))); }}>{S.sGoneReadd}</Button></div>
+          <div key={g.repo} className="rx-srow"><span className="rx-grow"><span className="rx-m">{g.repo}</span> <span className="rx-sl">{S.sGoneCause}</span></span>
+            <Button size="small" appearance="subtle" aria-label={t('sGoneCheckOne', { repo: g.repo })} onClick={() => { setErr(''); host.repoReadd?.(g.repo).then(setV, (e: unknown) => setErr(errorText(e))); }}>{S.sGoneCheck}</Button>
+            <Button size="small" appearance="subtle" aria-label={t('sGoneRemoveOne', { repo: g.repo })} onClick={() => setAsk(g.repo)}>{S.sGoneRemove}</Button></div>
         ))}
+        {ask && (
+          <ConfirmPopover title={t('sGoneRemoveTitle', { repo: ask })} onCancel={() => setAsk('')} actions={<><Button appearance="primary" onClick={() => { const repo = ask; setAsk(''); setErr(''); host.repoRemove?.(repo).then(setV, (e: unknown) => setErr(errorText(e))); }}>{S.sGoneRemove}</Button><Button onClick={() => setAsk('')}>{S.cancel}</Button></>}>{S.sGoneRemoveBody}</ConfirmPopover>
+        )}
         {v.moved.map((m) => <div key={m.from} className="rx-srow"><span className="rx-grow"><span className="rx-m">{m.from}</span> <span className="rx-sl">{t('sGoneNow', { to: m.to })}</span></span></div>)}
         <Fail id="gone-readd" text={err} />
       </div>
