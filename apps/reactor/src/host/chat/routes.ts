@@ -3,16 +3,13 @@
  * @req FR:reactor/chat/open.@http
  * @req NFR:reactor/chat/local
  */
-import { readJsonObject } from '../http';
+import { readJsonObject, sendJson } from '../http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { ChatApi } from './chat';
 
 export interface ChatRoutes { handle(req: IncomingMessage, res: ServerResponse, path: string): Promise<boolean> }
 
-const json = (res: ServerResponse, status: number, body: unknown) => {
-  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
-  res.end(JSON.stringify(body));
-};
+const json = sendJson;
 const no = (res: ServerResponse) => json(res, 405, { message: 'Method not allowed.' });
 /** A message with an image can be large. */
 const MAX_BODY = 10_000_000;

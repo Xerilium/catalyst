@@ -25,3 +25,44 @@ export function plainError(e: unknown, configFile?: string): Error {
   if (reset instanceof Date) Object.assign(out, { resetAt: reset });
   return out;
 }
+
+const SYSTEM: [RegExp, string][] = [
+  [/\bENOENT\b/, 'A file that Reactor needs was not found.'],
+  [/\b(?:EACCES|EPERM)\b/, 'Reactor has no permission to use a file that it needs.'],
+  [/\bENOSPC\b/, 'The disk is full.'],
+  [/\bEMFILE\b|\bENFILE\b/, 'Too many files are open.'],
+  [/\bEADDRINUSE\b/, 'That port is in use already.'],
+  [/\bEEXIST\b/, 'A file that Reactor needs exists already.'],
+  [/\bENOTDIR\b|\bEISDIR\b/, 'A path that Reactor needs is not what it expected.'],
+];
+const FALLBACK = 'Something went wrong. The log has the details.';
+
+/**
+ * One plain sentence for any text that reaches the page as an error: no stack, no raw JSON, no class name, no system code, and no user name in a path.
+ * A sentence that is plain already stays as it is.
+ * @req NFR:reactor/queue-feed/error.plain
+ */
+export function plainMessage(raw: unknown): string {
+  let text = typeof raw === 'string' ? raw : raw instanceof Error ? raw.message : '';
+  // A JSON text says its own message, or nothing useful.
+  const t = text.trim();
+  if (/^[[{]/.test(t)) {
+    try {
+      const x: unknown = JSON.parse(t);
+      const o = (Array.isArray(x) ? x[0] : x) as Record<string, unknown> | string | undefined;
+      const m = typeof o === 'string' ? o : typeof o?.message === 'string' ? o.message : typeof o?.error === 'string' ? o.error : '';
+      text = m;
+    } catch { text = ''; }
+  }
+  // The first line that is not a stack frame.
+  const line = text.split(/\r?\n/).map((l) => l.trim()).find((l) => l && !/^at\s/.test(l) && !/^\(?node:/.test(l)) ?? '';
+  let out = line.replace(/^(?:[A-Z][A-Za-z]*)?Error:\s*/, '').replace(/^(?:Uncaught|Unhandled)\s+/i, '');
+  const sys = SYSTEM.find(([re]) => re.test(line));
+  if (sys) out = sys[1];
+  else if (/^Unexpected (?:token|end of JSON)|in JSON at position|is not valid JSON/i.test(out)) out = 'A reply could not be read.';
+  else if (/\b(?:undefined|null) is not|Cannot read propert|is not a function|is not iterable|Maximum call stack/i.test(out)) out = FALLBACK;
+  out = out.replace(/((?:\/Users\/|\/home\/|[A-Za-z]:[\\/]+Users[\\/]+))[^\\/\s'"]+/gi, '$1~').replace(/\s+/g, ' ').trim();
+  if (!out) return FALLBACK;
+  if (out.length > 300) out = `${out.slice(0, 297).replace(/\s+\S*$/, '')}...`;
+  return /[.!?`)"']$/.test(out) ? out : `${out}.`;
+}

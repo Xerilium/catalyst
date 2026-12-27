@@ -5,7 +5,7 @@
  * @req FR:reactor/focus/agent.act
  * @req FR:reactor/focus/agent.private
  */
-import { readJsonBody } from './http';
+import { readJsonBody, sendJson } from './http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
 /** The commands of the page, none of which merges a PR. @req FR:reactor/focus/agent.act.kinds @req FR:reactor/focus/agent.act.nomerge */
@@ -23,10 +23,7 @@ const listeners = new Set<(c: FocusCommand) => void>();
 /** Clears the state, for a test. */
 export function resetFocus(): void { snapshot = undefined; pending = []; seq = 0; listeners.clear(); }
 
-const json = (res: ServerResponse, status: number, body: unknown) => {
-  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
-  res.end(JSON.stringify(body));
-};
+const json = sendJson;
 const read = (req: IncomingMessage): Promise<unknown> => readJsonBody(req).then((x) => x ?? {});
 const obj = (v: unknown): Record<string, unknown> | undefined => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : undefined);
 

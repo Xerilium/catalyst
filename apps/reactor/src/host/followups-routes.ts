@@ -3,15 +3,12 @@
  * @req FR:reactor/followups/list
  * @req FR:reactor/followups/own
  */
-import { readJsonObject } from './http';
+import { readJsonObject, sendJson } from './http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { DriverRoutes } from './driver/routes';
 import type { Followups } from './followups';
 
-const json = (res: ServerResponse, status: number, body: unknown) => {
-  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
-  res.end(JSON.stringify(body));
-};
+const json = sendJson;
 const body = (req: IncomingMessage): Promise<Record<string, unknown>> => readJsonObject(req);
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 

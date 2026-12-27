@@ -157,6 +157,7 @@ Measured on a real 296-PR board (24 Dec 2026, offline fixtures reproduce the sha
 - **NFR:perf.state** (P1): Host MUST NOT rewrite the saved PR facts when no PR changed in a read; the repo times and the quota MUST go to a small file of their own
 - **NFR:perf.queue.etag** (P2): Host MUST answer `GET /api/queue` with an `ETag` and status 304 with no body when the client sends the same tag
 - **NFR:perf.compare** (P3): Host MUST NOT serialize the last list again to compare it with the next
+- **NFR:error.plain** (P1): Host MUST send each error answer to the page as one plain sentence that names the cause: no stack trace, no class name, no raw JSON, no system code such as ENOENT, and no user name in a path; every route MUST answer through the one JSON function that enforces this
 - **NFR:perf.log** (P2): Host MUST keep the log under 10 MB in total
 - **NFR:perf.compare.facts** (P2): Host MUST find that no saved PR changed without serializing the PRs again; a PR is serialized again only when its facts or its checks changed
 - **NFR:perf.start** (P2): Host MUST NOT read the saved PR facts while it starts; it reads them after it listens, or at the first call that needs them

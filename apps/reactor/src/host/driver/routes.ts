@@ -1,7 +1,7 @@
 /**
  * The driver routes. The host handler checks the origin before it calls them, and no answer carries a token or a prompt.
  */
-import { readJsonObject } from '../http';
+import { readJsonObject, sendJson } from '../http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { whenOf, type Driver } from './driver';
 import type { Preflight } from './preflight';
@@ -15,10 +15,7 @@ export interface DriverRoutes {
   handle(req: IncomingMessage, res: ServerResponse, path: string): Promise<boolean>;
 }
 
-const json = (res: ServerResponse, status: number, body: unknown) => {
-  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
-  res.end(JSON.stringify(body));
-};
+const json = sendJson;
 const no = (res: ServerResponse) => json(res, 405, { message: 'Method not allowed.' });
 
 /** A small JSON body; an empty or bad one is `{}`. */

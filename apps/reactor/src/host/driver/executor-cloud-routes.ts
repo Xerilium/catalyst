@@ -2,7 +2,7 @@
  * The cloud routes: the state of the cloud, a cloud check of a repo on request, and a read for a late result.
  * The host handler checks the origin before it calls them.
  */
-import { readJsonObject } from '../http';
+import { readJsonObject, sendJson } from '../http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { CloudExecutor } from './executor-cloud';
 import type { CloudSetup } from './executor-cloud-setup';
@@ -13,10 +13,7 @@ import type { DriverRoutes } from './routes';
 /** What a page gets of the cloud: the check of each repo, and the runs that wait for a result. */
 export interface CloudView { repos: Record<string, RepoCheck>; waiting: string[] }
 
-const json = (res: ServerResponse, status: number, body: unknown) => {
-  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
-  res.end(JSON.stringify(body));
-};
+const json = sendJson;
 
 const body = (req: IncomingMessage): Promise<Record<string, unknown>> => readJsonObject(req);
 

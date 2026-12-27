@@ -4,6 +4,7 @@
  * @req FR:reactor/queue-feed/private.body
  */
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { plainMessage } from './plain';
 
 /** The most bytes of JSON a route reads, unless it names its own limit. */
 export const MAX_BODY = 64 * 1024;
@@ -33,7 +34,17 @@ export async function readJsonObject(req: IncomingMessage, max: number = MAX_BOD
   return x as Record<string, unknown>;
 }
 
+/** The body of an error answer with its `message` as one plain sentence. @req NFR:reactor/queue-feed/error.plain */
+export const plainBody = (status: number, body: unknown): unknown => {
+  if (status < 400 || !body || typeof body !== 'object' || Array.isArray(body)) return body;
+  const o = body as Record<string, unknown>;
+  if (typeof o.message === 'string') return { ...o, message: plainMessage(o.message) };
+  if (typeof o.error === 'string') return { ...o, error: plainMessage(o.error) };
+  return body;
+};
+
 export const sendJson = (res: ServerResponse, status: number, body: unknown): void => {
+  body = plainBody(status, body);
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
   res.end(JSON.stringify(body));
 };

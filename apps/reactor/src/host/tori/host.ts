@@ -10,6 +10,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Driver } from '../driver/driver';
 import { CATALYST_REPO, fileIssue } from '../chat/issue';
 import type { DetectInput } from './detect';
+import { sendJson } from '../http';
 import { TOOL_NAMES, createTori, type Bundle, type Call, type Tori, type ToriTools, type ToolArgs } from './tori';
 
 export interface ToriHostDeps {
@@ -85,7 +86,7 @@ export function createToriHost(d: ToriHostDeps): { tori: Tori; routes: { handle(
   });
   // Tori checks on each pass of the sweep, never on a timer of her own. @req FR:reactor/tori/run.sweep
   d.driver.onPass(() => tori.tick().catch((e) => d.log('driver.failure', { error: e instanceof Error ? e.message : String(e) })));
-  const send = (res: ServerResponse, status: number, body: unknown) => { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(body)); };
+  const send = sendJson;
   const routes = {
     async handle(req: IncomingMessage, res: ServerResponse, path: string): Promise<boolean> {
       if (!path.startsWith('/api/tori/')) return false;

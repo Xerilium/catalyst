@@ -15,6 +15,7 @@ import type { Pty, SpawnPty } from './driver/executor-cloud-setup';
 import type { DriverRoutes } from './driver/routes';
 import { runEnv } from './driver/safety';
 import { reactorPath } from './userdir';
+import { sendJson } from './http';
 
 export type ItemId = 'git' | 'gh' | 'node' | 'claude' | 'github-auth' | 'claude-auth' | 'catalyst';
 /** The order of the rows. @req FR:reactor/setup/walk.dialog.order */
@@ -473,7 +474,7 @@ export function createSetup(deps: SetupDeps): SetupApi {
   return api;
 }
 
-const json = (res: ServerResponse, status: number, body: unknown) => { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(body)); };
+const json = sendJson;
 const readBody = (req: IncomingMessage): Promise<Record<string, unknown>> => readJsonObject(req);
 
 /**
