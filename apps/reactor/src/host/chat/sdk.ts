@@ -6,6 +6,10 @@
 import type { AgentSdk, SdkMessage, SdkOptions, SdkQuery } from './types';
 
 import { z } from 'zod';
+import { stat } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { BIG_TRANSCRIPT_BYTES, readTranscript, transcriptFile } from './transcript';
 
 type Sdk = typeof import('@anthropic-ai/claude-agent-sdk');
 
@@ -96,9 +100,18 @@ export function realSdk(load: () => Promise<Sdk> = () => import('@anthropic-ai/c
         async supportedCommands() { return (await start()).supportedCommands(); },
       };
     },
+    /** A big file reads only its end, and a file the SDK cannot read reads here; no read throws. @req FR:reactor/chat/tail.robust */
     async transcript(sessionId, cwd) {
-      const m = await sdk();
-      return (await m.getSessionMessages(sessionId, { dir: cwd })) as unknown as SdkMessage[];
+      const root = join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'projects');
+      const file = transcriptFile(sessionId, cwd, root);
+      const size = file ? await stat(file).then((x) => x.size).catch(() => -1) : -1;
+      if (file && size > BIG_TRANSCRIPT_BYTES) return (await readTranscript(file)).messages;
+      try {
+        const m = await sdk();
+        return (await m.getSessionMessages(sessionId, { dir: cwd })) as unknown as SdkMessage[];
+      } catch {
+        return file && size >= 0 ? (await readTranscript(file)).messages : [];
+      }
     },
   };
 }
