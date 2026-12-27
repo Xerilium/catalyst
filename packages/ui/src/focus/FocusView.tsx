@@ -44,7 +44,7 @@ const KEYMAP = [['Enter', 'focusKeyEnter'], ['1-4', 'focusKeyDigits'], ['j / k',
 const oneLine = (text: string): string => text.split(/\r?\n/).find((l) => l.trim())?.replace(/\s+/g, ' ').trim() ?? '';
 
 const SUM_ROWS = 5;
-interface Held { key: string; row: QueueRow; label: string; kind: ActionKind; then?: ActionKind; timer: ReturnType<typeof setTimeout>; at: number; mins: number }
+interface Held { key: string; row: QueueRow; label: string; kind: ActionKind; timer: ReturnType<typeof setTimeout>; at: number; mins: number }
 
 export interface FocusProps {
   /** The rows in scope: the board's selection, or the group or PRs the owner picked. */
@@ -165,7 +165,7 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
   const [spent, setSpent] = useState(spentMs.current);
   /** What each finished card did, for the report. @req FR:reactor/focus/progress.summary.moved */
   const [outcomes, setOutcomes] = useState<Record<string, FocusOutcome>>(saved?.outcomes ?? {});
-  const acts = useRef(new Map<string, { kind: ActionKind; then?: ActionKind }>());
+  const acts = useRef(new Map<string, { kind: ActionKind }>());
   const [showAll, setShowAll] = useState<Record<string, boolean>>({});
   const root = useRef<HTMLDivElement>(null);
   const heldRef = useRef<Held[]>([]);
@@ -226,25 +226,22 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
     setCur(0);
     return q;
   };
-  /** Sends the action, and the one that follows it. */
-  const fire = async (h: { row: QueueRow; kind: ActionKind; then?: ActionKind }) => {
-    for (const kind of [h.kind, ...(h.then ? [h.then] : [])]) {
-      const res = await act(h.row, kind);
-      if (res && typeof res === 'object' && 'failed' in res) throw new Error(String((res as { failed: string }).failed));
-    }
+  const fire = async (h: { row: QueueRow; kind: ActionKind }) => {
+    const res = await act(h.row, h.kind);
+    if (res && typeof res === 'object' && 'failed' in res) throw new Error(String((res as { failed: string }).failed));
   };
   /** A send that failed stays in the report, marked. @req FR:reactor/focus/progress.summary.failed */
   // @req FR:reactor/focus/undo.error
   const failed = (k: string, label: string, e: unknown) => { setOutcomes((o) => ({ ...o, [k]: { ...(o[k] ?? { label }), failed: true } })); setMsg(String(e instanceof Error ? e.message : e)); };
-  const hold = (r: QueueRow, kind: ActionKind, label: string, then?: ActionKind, answer?: string) => {
+  const hold = (r: QueueRow, kind: ActionKind, label: string, answer?: string) => {
     const k = focusKey(r);
-    acts.current.set(k, { kind, ...(then ? { then } : {}) });
+    acts.current.set(k, { kind });
     setOutcomes((o) => ({ ...o, [k]: { label, ...(answer ? { answer } : {}), ...(kind === 'snooze' ? { until: new Date(nextMonday(now)).toISOString() } : {}), title: plain(cardTitle(r)) } }));
     // A snooze moves the PR out of the walkthrough, but costs no effort of the owner.
     const mins = kind === 'snooze' ? 0 : byKey.get(k)?.minutes ?? 0;
-    const send = () => { setHeld((h) => h.filter((x) => x.key !== k)); fire({ row: r, kind, ...(then ? { then } : {}) }).catch((e) => failed(k, label, e)); };
+    const send = () => { setHeld((h) => h.filter((x) => x.key !== k)); fire({ row: r, kind }).catch((e) => failed(k, label, e)); };
     const timer = setTimeout(send, HOLD_MS);
-    setHeld((h) => [...h.slice(-(MAX_HELD - 1)), { key: k, row: r, label, kind, ...(then ? { then } : {}), timer, at: Date.now(), mins }]);
+    setHeld((h) => [...h.slice(-(MAX_HELD - 1)), { key: k, row: r, label, kind, timer, at: Date.now(), mins }]);
     const nextDone = [...done, k];
     setDone(nextDone);
     setUsed(used + mins);
@@ -297,7 +294,7 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
     if (a.run === 'review') { open(row.url, { external: true }); return; }
     if (a.run === 'answer') return;
     if (a.run === 'fix') { void doFix(); return; }
-    hold(row, a.kind!, a.label, a.then);
+    hold(row, a.kind!, a.label);
   };
   /** Folds the added PRs in at their scored place; the card on screen stays. @req FR:reactor/focus/queue.live.fold */
   // @req FR:reactor/focus/queue.live.chip
@@ -484,7 +481,7 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
   const mainIs = sumCase === 'clear' ? 'back' : sumCase === 'nothing' || !nextCard ? (sumKeys.skipped.length ? 'again' : 'back') : 'next';
   sumRef.current = finished ? { enter: mainIs === 'next' ? openNext : mainIs === 'again' ? goAgain : () => onExit(), again: sumKeys.skipped.length ? goAgain : undefined } : undefined;
   useEffect(() => { if (finished) head.current?.focus(); }, [finished]);
-  const PAST: Record<string, string> = { Approve: 'Approved', 'Request changes': 'Asked for changes', 'Take out of draft': 'Marked ready', Autopilot: 'Set to Autopilot', 'Approve + Autopilot': 'Approved, then Autopilot', 'Mark live test done': 'Marked done', Done: 'Marked done', 'Assign or hand off': 'Handed off', Answered: 'Answered' };
+  const PAST: Record<string, string> = { Approve: 'Approved', 'Request changes': 'Asked for changes', 'Take out of draft': 'Marked ready', Autopilot: 'Set to Autopilot', 'Mark live test done': 'Marked done', Done: 'Marked done', 'Assign or hand off': 'Handed off', Answered: 'Answered' };
   const whyOf = (w: string) => ({ decide: 'Waiting on your answer', approve: 'Needs your review', review: 'Needs your review', autopilot: 'Ready for Autopilot', publish: 'Ready to publish', validate: 'Needs a live test' } as Record<string, string>)[w.trim().toLowerCase()] ?? plain(w);
   const prLine = (k: string, detail: string) => { const r = seen.current.get(k); return r ? { k, title: plain(cardTitle(r)), ref: `${repoName(r.repo)} #${r.number}`, detail } : undefined; };
   const li = (x: NonNullable<ReturnType<typeof prLine>>, icon: string, out?: ReactNode) => (
@@ -621,9 +618,9 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
           </div>
           <section className="rx-fo-q" aria-label={S.focusQuestion}>
             {dec
-              ? <DecisionCard questions={dec} facts={factsOf(row, now)} open={open} onAnswer={(a) => hold(row, 'done', 'Answered', undefined, a)} onOpenPr={() => open(row.url, { external: true })} extra={<><Button appearance="secondary" size="small" data-testid="focus-open-pr" onClick={() => open(row.url, { external: true })}>{S.focusOpenPr}</Button>{skipBtn}{overflowMenu}</>} />
+              ? <DecisionCard questions={dec} facts={factsOf(row, now)} open={open} onAnswer={(a) => hold(row, 'done', 'Answered', a)} onOpenPr={() => open(row.url, { external: true })} extra={<><Button appearance="secondary" size="small" data-testid="focus-open-pr" onClick={() => open(row.url, { external: true })}>{S.focusOpenPr}</Button>{skipBtn}{overflowMenu}</>} />
               : q
-              ? <DecisionSet set={q.set} prKey={q.prKey} open={open} onDone={(a) => { hold(row, 'done', 'Answered', undefined, a); }} extra={<>{skipBtn}{overflowMenu}</>} {...(onRestate ? { onRestate: () => onRestate(row) } : {})} />
+              ? <DecisionSet set={q.set} prKey={q.prKey} open={open} onDone={(a) => { hold(row, 'done', 'Answered', a); }} extra={<>{skipBtn}{overflowMenu}</>} {...(onRestate ? { onRestate: () => onRestate(row) } : {})} />
               : (
               <>
                   {preparing ? <div className="rx-fo-prep" role="status" aria-busy="true"><Spinner size="tiny" /><h3 className="rx-fo-h3" data-testid="focus-ask">{heading}</h3></div> : <h3 className="rx-fo-h3" data-testid="focus-ask" title={heading}>{heading}</h3>}

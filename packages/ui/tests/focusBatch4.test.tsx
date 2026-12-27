@@ -62,7 +62,7 @@ describe('the card ref and title', () => {
   });
   // @req FR:reactor/focus/review.autopilot
   it('says Add Autopilot to this PR, with Autopilot as the only primary', async () => {
-    await go([mk(1, 'approval', {}, { action: 'autopilot' })]);
+    await go([mk(1, 'approval', { mine: true }, { action: 'autopilot' })]);
     expect(screen.getByTestId('focus-ask')).toHaveTextContent('Add Autopilot to this PR');
     expect(screen.getByTestId('focus-primary')).toHaveTextContent(/^Turn on Autopilot/);
   });
@@ -219,7 +219,7 @@ describe('Esc with a menu open', () => {
 describe('a draft PR', () => {
   // @req FR:reactor/focus/card.primary.draft
   it('takes Autopilot as the primary button, with Take out of draft in the overflow menu', async () => {
-    const user = await go([mk(1, 'approval', { draft: true, brief: 'Fine.', verdict: 'approve' }, { action: 'autopilot', minutes: 1, labelActions: ['autopilot', 'ready'] as never })]);
+    const user = await go([mk(1, 'approval', { mine: true, draft: true, brief: 'Fine.', verdict: 'approve' }, { action: 'autopilot', minutes: 1, labelActions: ['autopilot', 'ready'] as never })]);
     expect(screen.getByTestId('focus-primary')).toHaveTextContent('Turn on Autopilot');
     await user.click(screen.getByTestId('focus-overflow'));
     expect(await screen.findByTestId('focus-alt-ready')).toHaveTextContent('Take out of draft');

@@ -11,7 +11,7 @@ import { S } from '../strings';
 import { offersAutopilot } from '../actionSets';
 
 /** What a button of a card does: a board action, the interview, or the PR in the pane. */
-export type CardAction = { id: string; label: string; kind?: ActionKind; /** A second action that follows the first, as in Approve + Autopilot. */ then?: ActionKind; run: 'act' | 'answer' | 'review' | 'fix' };
+export type CardAction = { id: string; label: string; kind?: ActionKind; run: 'act' | 'answer' | 'review' | 'fix' };
 
 export type Verdict = 'approve' | 'request-changes' | 'discuss';
 /** The verdict in the one-line verdict of the AI. @req FR:reactor/focus/review.verdict.words */
@@ -34,34 +34,33 @@ const REVIEW: CardAction = { id: 'review', label: 'Review', run: 'review' };
 export function cardActions(r: QueueRow, hasQuestion: boolean): { primary: CardAction; alternatives: CardAction[] } {
   const draft = !!r.detail?.draft;
   const valid = extraOf(r).validActions;
-  // The owner's own PR takes no review of the owner. @req FR:reactor/focus/layout.actions.valid
+  // Approve is for the PR of someone else and Autopilot for the PR of the owner, never both; the host says which apply, and the owner of the PR decides only when it says nothing. @req FR:reactor/focus/layout.actions.valid
   const mine = !!r.detail?.mine;
   // @req FR:reactor/focus/card.nomerge.actions
-  const applies = (k: ActionKind) => (valid ? valid.includes(k) : !(mine && (k === 'approve' || k === 'request-changes'))) && !(r.detail?.applied ?? []).includes(k as never) && (!r.labelActions || ['approve', 'request-changes', 'done', 'hand-off'].includes(k) || r.labelActions.includes(k as never));
+  const applies = (k: ActionKind) => (valid ? valid.includes(k) : mine ? k !== 'approve' && k !== 'request-changes' : k !== 'autopilot') && !(r.detail?.applied ?? []).includes(k as never) && (!r.labelActions || ['approve', 'request-changes', 'done', 'hand-off'].includes(k) || r.labelActions.includes(k as never));
   const verdict = hasQuestion ? undefined : verdictOf(r);
-  const combo = !!valid?.includes('autopilot') && !draft && applies('autopilot') && offersAutopilot(r);
   // The primary button follows the verdict. @req FR:reactor/focus/review.primary
   // A fix that Reactor offers has a button and no question. @req FR:reactor/focus/review.fix
   const fix: CardAction | undefined = !hasQuestion && r.detail?.cta ? { id: 'fix', label: r.detail.cta, run: 'fix' } : undefined;
   const byVerdict: CardAction | undefined =
-    verdict === 'approve' && applies('approve') ? { ...A('approve', combo ? 'Approve + Autopilot' : 'Approve'), ...(combo ? { then: 'autopilot' as ActionKind } : {}) }
+    verdict === 'approve' && applies('approve') ? A('approve', 'Approve')
     : verdict === 'request-changes' && applies('request-changes') ? A('request-changes', 'Request changes')
     : verdict === 'discuss' ? { id: 'review', label: 'Open the PR', run: 'review' }
     : undefined;
   // A draft PR takes Autopilot first, where the host offers it. @req FR:reactor/focus/card.primary.draft
-  const draftPilot: CardAction | undefined = draft && !hasQuestion && !fix && (valid ? valid.includes('autopilot') : true) && offersAutopilot(r) ? A('autopilot', TURN_ON) : undefined;
+  const draftPilot: CardAction | undefined = draft && !hasQuestion && !fix && applies('autopilot') && offersAutopilot(r) ? A('autopilot', TURN_ON) : undefined;
   // The step decides the main button; Focus never merges. @req FR:reactor/focus/path.nomerge
   const step = hasQuestion ? undefined : classify(r).step;
-  const byStep: CardAction | undefined = step === 'stalled' ? A('assist', 'Assign to AI') : step === 'autopilot' ? A('autopilot', TURN_ON) : step === 'publish' ? A('approve', 'Publish draft review') : undefined;
+  const byStep: CardAction | undefined = step === 'stalled' ? A('assist', 'Assign to AI') : step === 'autopilot' && applies('autopilot') ? A('autopilot', TURN_ON) : step === 'publish' && applies('approve') ? A('approve', 'Publish draft review') : undefined;
   // @req FR:reactor/focus/card.primary.map
   const primary: CardAction = fix ?? byStep ?? draftPilot ?? byVerdict ?? (
     hasQuestion || r.action === 'decide' ? ANSWER
     : r.action === 'approve' || r.action === 'publish' ? (applies('approve') ? A('approve', 'Approve') : REVIEW)
     : r.action === 'validate' ? A('done', 'Mark live test done')
-    : r.action === 'autopilot' ? (draft ? A('ready', 'Take out of draft') : offersAutopilot(r) ? A('autopilot', TURN_ON) : REVIEW)
+    : r.action === 'autopilot' ? (draft ? A('ready', 'Take out of draft') : offersAutopilot(r) && applies('autopilot') ? A('autopilot', TURN_ON) : REVIEW)
     : REVIEW);
   const pool: CardAction[] = [A('approve', 'Approve'), A('request-changes', 'Request changes'), A('autopilot', TURN_ON), A('ready', 'Take out of draft'), A('assign-me', 'Assign to me'), A('hand-off', 'Assign or hand off'), A('done', 'Done')]
-    .filter((a) => a.id !== primary.id && a.kind !== primary.then && applies(a.kind!) && (a.kind !== 'autopilot' || offersAutopilot(r)) && (a.kind !== 'ready' || draft) && (a.kind !== 'assign-me' || step === 'stalled'));
+    .filter((a) => a.id !== primary.id && applies(a.kind!) && (a.kind !== 'autopilot' || offersAutopilot(r)) && (a.kind !== 'ready' || draft) && (a.kind !== 'assign-me' || step === 'stalled'));
   return { primary, alternatives: pool.slice(0, 3) };
 }
 

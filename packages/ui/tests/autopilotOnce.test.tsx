@@ -23,7 +23,6 @@ describe('the Autopilot action is offered once, by one rule', () => {
     for (const r of [labelled(), inGroup()]) {
       const { primary, alternatives } = cardActions(r, false);
       expect([primary, ...alternatives].map((a) => a.id)).not.toContain('autopilot');
-      expect(primary.then).toBeUndefined();
     }
     expect(cardActions(draftBare(), false).primary.id).toBe('autopilot');
     expect(cardActions(bare(), false).alternatives.map((a) => a.id)).toContain('autopilot');

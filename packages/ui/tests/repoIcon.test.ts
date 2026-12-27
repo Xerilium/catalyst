@@ -39,4 +39,17 @@ describe('one icon for a repo everywhere', () => {
     expect(lines.find((l) => l.repo === 'acme/ftk')!.emoji).toBe(TOOLBOX);
     expect(lines.find((l) => l.repo === 'acme/b')!.emoji).toBe('fluent:Cloud');
   });
+  it('gives one repo one icon in the flyout, the rail chips, the rows, the pane crumb, and Settings, and no surface draws the default on its own', () => {
+    setRepoIcons([['acme/ftk', TOOLBOX]]);
+    const rows = [row(1, 'acme/ftk', 'fluent:Flash'), row(2, 'acme/ftk')];
+    const seen = new Set([
+      ...repoChips(rows, SEL).flatMap((c) => c.chips).filter((c) => c.repo === 'acme/ftk').map((c) => c.emoji),
+      ...milestoneChips(rows, SEL).flatMap((m) => m.repos).filter((r) => r.repo === 'acme/ftk').map((r) => r.emoji),
+      ...rows.map(emojiOf), repoIconOf('acme/ftk', rows[0]!.detail?.emoji),
+    ]);
+    expect([...seen]).toEqual([TOOLBOX]);
+    const { readFileSync, readdirSync } = require('node:fs') as typeof import('node:fs');
+    const direct = readdirSync('src').filter((f) => /\.tsx?$/.test(f) && !/^(emoji|repoIcon)\.ts$/.test(f)).filter((f) => /\brepoIcon\(/.test(readFileSync(`src/${f}`, 'utf8')));
+    expect(direct, 'only the picker of Settings reads the pure default').toEqual(['SettingsPage.tsx']);
+  });
 });

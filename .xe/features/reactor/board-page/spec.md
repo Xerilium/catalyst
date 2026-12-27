@@ -202,7 +202,7 @@ Project Maintainer needs to narrow the board to one repo, one milestone, or one 
   - **FR:filter.repo.ties** (P3): Page MUST break equal counts by the first repos of the policy, a repo that no first repo names first, then by name
     > - @req FR:reactor/queue/policy.first-repos
   - **FR:filter.repo.order** (P2): Page MUST order the containers as the queue lists the collections
-  - **FR:filter.repo.emoji** (P2): Chip MUST show the repo emoji its rows carry, else a fixed emoji from the repo name
+  - **FR:filter.repo.emoji** (P2): Every place that shows a repo MUST show one icon for it: the Settings value of the repo, else of its owner, else the emoji its rows carry, else a fixed emoji from the repo name
 - **FR:filter.milestone** (P1): Page MUST show a Milestones group in the scope rail with a `Latest` tile, a tile for each pinned milestone, and a `More` tile that opens a popover with:
   - A `Latest` item
   - An item for each milestone

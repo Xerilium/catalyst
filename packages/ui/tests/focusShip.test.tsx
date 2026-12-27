@@ -10,7 +10,7 @@ const opt = (label: string) => ({ label, description: label });
 const board = (dueOn = '2026-01-09T00:00:00Z') => [
   mk(1, 'approval', { ...ms(dueOn), brief: 'Fine.', verdict: 'Safe to approve' }, { action: 'approve', minutes: 1 }),
   mk(2, 'decision', { ...ms(dueOn), question: { questions: [{ header: 'H', question: 'Should it prorate?', options: [opt('Yes'), opt('No')] }] } as never, decision: { title: 'Should it prorate?', questions: [{ question: 'Should it prorate?', context: 'c', options: [{ label: 'Yes', action: 'reply' }, { label: 'No', action: 'reply' }] }] } as never }, { action: 'decide', minutes: 1 }),
-  mk(3, 'approval', { ...ms(dueOn), brief: 'Ready.' }, { action: 'autopilot', minutes: 1 }),
+  mk(3, 'approval', { mine: true, ...ms(dueOn), brief: 'Ready.' }, { action: 'autopilot', minutes: 1 }),
   mk(4, 'my-wip', { ...ms(dueOn), stalled: 'No agent works on this PR' }, { action: 'review', minutes: 1 }),
   mk(5, 'pending', { ...ms(dueOn), queued: { sub: 'queued' } as never }, { action: 'review', minutes: 1 }),
 ];

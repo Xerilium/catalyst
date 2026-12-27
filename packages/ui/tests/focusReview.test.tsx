@@ -58,16 +58,15 @@ describe('the review card', () => {
     await go([rev({ verdict: 'Request changes: breaks callers' })]);
     expect(screen.getByTestId('focus-primary')).toHaveTextContent('Request changes');
   });
-  // @req FR:reactor/focus/review.primary.combo
-  it('shows Approve + Autopilot when both actions are valid, and sends both', async () => {
+  // @req FR:reactor/focus/review.primary.exclusive
+  it('shows plain Approve and sends only Approve, even when the host lists Autopilot as valid', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const { user, setAction } = await go([rev({ validActions: ['approve', 'autopilot', 'request-changes'] })]);
-    expect(screen.getByTestId('focus-primary')).toHaveTextContent('Approve + Autopilot');
+    expect(screen.getByTestId('focus-primary')).toHaveTextContent(/^Approve$/);
     await user.click(screen.getByTestId('focus-primary'));
     await user.click(screen.getByTestId('focus-send-now'));
-    await vi.waitFor(() => expect(setAction).toHaveBeenCalledTimes(2));
-    expect(setAction).toHaveBeenNthCalledWith(1, 'acme/app#1', expect.objectContaining({ kind: 'approve' }));
-    expect(setAction).toHaveBeenNthCalledWith(2, 'acme/app#1', expect.objectContaining({ kind: 'autopilot' }));
+    await vi.waitFor(() => expect(setAction).toHaveBeenCalledTimes(1));
+    expect(setAction).toHaveBeenCalledWith('acme/app#1', expect.objectContaining({ kind: 'approve' }));
     vi.useRealTimers();
   });
   // @req FR:reactor/focus/review.preparing

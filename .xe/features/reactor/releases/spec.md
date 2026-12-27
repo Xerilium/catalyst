@@ -28,8 +28,8 @@ Project Maintainer needs to see one release by the groups the board already has 
 - **FR:view.@page** (P1): Interface: a `Release` filter in the board filter that selects a release by milestone name
   > - @req FR:reactor/queue/rows.milestone
   - **FR:view.@page.scope** (P1): The filter MUST select the PRs of that milestone in every repo of the collection
-- **FR:view.lean** (P1): Page MUST show only the release name and due date above the board groups, and MUST NOT repeat the group counts or the PR list
-- **FR:view.due** (P1): Page MUST show the due date of the milestone and the days left, and mark a past due date
+- **FR:view.lean** (P1): Page MUST show only the release name and its due chip in the top bar, with no block above the board groups, and MUST NOT repeat the group counts or the PR list
+- **FR:view.due** (P1): Top bar MUST show the due date of the open release and the days left as one chip, and mark a past due date
 - **FR:view.chip** (P1): Page MUST omit the milestone chip from PR rows, since every row shares the release
 - **FR:view.all** (P2): Page MUST list every release of the selection with its counts, due date, one line each
 

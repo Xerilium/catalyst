@@ -216,6 +216,7 @@ Project Maintainer needs a short AI review on a card with no question, so that a
   - **FR:review.concerns.more** (P1): Card MUST show `+n more concerns` as quiet text with no control when the PR has more
 - **FR:review.size** (P2): The status line MUST show the files, added, and deleted lines of the PR
 - **FR:review.primary** (P0): The primary button MUST follow the verdict, from the valid actions of the PR
+  - **FR:review.primary.exclusive** (P0): A card MUST show Approve and Request changes only on the PR of someone else, and Autopilot only on the PR of the owner, with no button, label, or action that joins them
 - **FR:review.autopilot** (P2): Card MUST say `Add Autopilot to this PR` as its heading, and `Autopilot` as its only primary button, when the ask is Autopilot
 - **FR:review.fix** (P1): Card MUST run the route or link of a Reactor fix from its primary button
   - **FR:review.fix.stay** (P1): A fix button that only opens a page MUST keep the card in the walkthrough
@@ -300,6 +301,7 @@ Project Maintainer needs to move fast without fear, so that every action has a s
   - **FR:path.options** (P1): A question MUST show a radio for one answer and a checkbox for many
   - **FR:path.options.confirm** (P1): One confirm button MUST send the answer of a question
   - **FR:path.flat** (P2): The question, context, and options MUST sit on the page surface, in no nested container
+- **FR:review.facts** (P2): Details MUST show the facts the board knows, with no wait for the AI: author, size, checks, review state, and last activity, each as an icon and a value in one wrapping strip
 - **FR:path.details** (P2): The size, checks, review state, and last activity MUST sit in a collapsed `Details` section
 
 ### FR:progress: See progress and how long it takes
