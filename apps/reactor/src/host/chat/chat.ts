@@ -161,8 +161,14 @@ export function createChat(d: ChatDeps): ChatApi {
       }
     }, d.pulseMs ?? 250);
   };
-  d.driver.subscribe(pulse);
-  d.subscribeActivity?.(pulse);
+  // The listeners attach on the first subscriber, never while the chat is built: the driver may not exist yet. @req FR:reactor/chat/activity.push
+  let wired = false;
+  const wire = () => {
+    if (wired) return;
+    wired = true;
+    d.driver.subscribe(pulse);
+    d.subscribeActivity?.(pulse);
+  };
   const viewOf = (c: Chat): ChatView => ({
     chatId: c.id, kind: c.kind, title: c.kind === 'agent' ? (c.title ?? 'Agent') : c.kind === 'reactor' ? 'Tori' : c.kind === 'repo' ? c.repo : `${c.repo}#${c.prNumber}`, ...(c.prNumber !== undefined ? { prNumber: c.prNumber } : {}), repo: c.repo,
     presence: presenceOf(c),
@@ -825,6 +831,7 @@ export function createChat(d: ChatDeps): ChatApi {
     subscribe(id, fn) {
       const c = chats.get(id);
       if (!c) return () => undefined;
+      wire();
       c.listeners.add(fn);
       fn({ type: 'view', view: viewOf(c) });
       // The state of an agent changes outside the chat, so a chat that is open reads it again. @req FR:reactor/releases/engage.status
