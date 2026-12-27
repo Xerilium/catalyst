@@ -288,7 +288,7 @@ html[data-tori-docked] .rx-main > .rx-work { margin-inline-start: min(440px, 92v
 .rx-swun { font-weight: 600; color: var(--gen-color-text-secondary); }
 .rx-swun[data-level='needs-you'] { color: var(--gen-color-brand-50); }
 .rx-tc[data-level='fyi'] { background: var(--gen-color-neutral-40); }
-.rx-tc[data-level='needs-you'] { background: var(--gen-color-brand-50); color: var(--gen-color-text-on-brand); }
+.rx-tc[data-level='needs-you'] { background: var(--gen-color-brand-50); color: var(--rx-on-brand); }
 .rx-tile[aria-pressed=true] .rx-tc[data-level] { background: var(--rx-seg-fill); }
 .rx-swask { padding: 6px 12px 2px; font-size: 12px; line-height: 16px; color: var(--gen-color-text-secondary); }
 .rx-slashopt { gap: 12px; }

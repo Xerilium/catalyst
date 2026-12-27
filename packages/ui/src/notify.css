@@ -47,7 +47,7 @@
 .rx-nitem:hover .rx-ndis, .rx-ndis:focus-visible { opacity: 1; }
 .rx-nempty { margin: 0; padding: var(--gen-space-m) var(--gen-space-l); color: var(--gen-color-text-secondary); text-align: center; outline: none; }
 .rx-bell[data-place=top] { position: relative; }
-.rx-nbadge { position: absolute; top: 2px; inset-inline-end: 0; min-width: 16px; height: 16px; box-sizing: border-box; padding: 0 4px; border-radius: 8px; background: var(--gen-color-brand-50); color: var(--gen-color-text-on-brand); font-size: 10px; line-height: 16px; font-weight: var(--gen-type-weight-semibold); font-variant-numeric: tabular-nums; pointer-events: none; }
+.rx-nbadge { position: absolute; top: 2px; inset-inline-end: 0; min-width: 16px; height: 16px; box-sizing: border-box; padding: 0 4px; border-radius: 8px; background: var(--gen-color-brand-50); color: var(--rx-on-brand); font-size: 10px; line-height: 16px; font-weight: var(--gen-type-weight-semibold); font-variant-numeric: tabular-nums; pointer-events: none; }
 @keyframes rx-nin { from { opacity: 0; transform: translateX(-8px); } to { opacity: 1; transform: none; } }
 @keyframes rx-ndown { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .rx-toast2.rx-ntoast .rx-markin, .rx-npop { animation: none; } }

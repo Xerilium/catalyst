@@ -787,7 +787,7 @@ Project Maintainer needs the page to look like every Genesis app so that it foll
 - **FR:look.names** (P2): Page MUST give each emoji cell an accessible name and a tooltip
   - Names: the repo name, the type name, and `Owner session: {title}`
   - **FR:look.names.chevron** (P2): Chevron MUST set `aria-expanded`, `aria-controls`, and the tooltip `Details`
-- **FR:look.contrast** (P2): Page MUST show every text at a contrast of at least 4.5 to 1
+- **FR:look.contrast** (P2): Page MUST show every text at a contrast of at least 4.5 to 1 Text on the brand color MUST use `--rx-on-brand` (white in light mode, the dark surface in dark mode). A test computes the pairs of text and background tokens in both modes.
 - **FR:look.native** (P2): Page MUST look like a desktop app, not a web page
   - **FR:look.native.scroll** (P3): Page MUST use thin overlay scrollbars in the board, Settings, and menus
   - **FR:look.native.focus** (P2): Page MUST show a 2px accent focus ring on every focusable control

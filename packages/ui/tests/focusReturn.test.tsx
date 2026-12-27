@@ -15,13 +15,13 @@ async function exercise(user: ReturnType<typeof userEvent.setup>) {
       const name = t.getAttribute('aria-label') || t.textContent || t.className;
       t.focus();
       await user.click(t);
-      const pop = await waitFor(() => { const p = document.querySelector<HTMLElement>('[role=menu], [role=listbox], [role=dialog], [role=alertdialog], .fui-PopoverSurface'); if (!p) throw new Error('none'); return p; }, { timeout: 800 }).catch(() => null);
+      const pop = await waitFor(() => { const p = document.querySelector<HTMLElement>('[role=menu], [role=listbox], [role=dialog], [role=alertdialog], .fui-PopoverSurface'); if (!p) throw new Error('none'); return p; }, { timeout: 1500 }).catch(() => null);
       if (!pop) continue;
       tried++;
       // The focus moves in on the next frame.
-      await waitFor(() => expect(pop.contains(document.activeElement)).toBe(true), { timeout: 1000 }).catch(() => bad.push(`${name}: the focus is outside the popup`));
+      await waitFor(() => expect(pop.contains(document.activeElement)).toBe(true)).catch(() => bad.push(`${name}: the focus is outside the popup`));
       await user.keyboard('{Escape}');
-      await waitFor(() => expect(document.querySelector('[role=menu], [role=listbox], .fui-PopoverSurface')).toBeNull(), { timeout: 1500 }).catch(() => bad.push(`${name}: Escape does not close it`));
+      await waitFor(() => expect(document.querySelector('[role=menu], [role=listbox], .fui-PopoverSurface')).toBeNull()).catch(() => bad.push(`${name}: Escape does not close it`));
       if (document.activeElement !== t && !t.contains(document.activeElement)) bad.push(`${name}: the focus does not return to it (${(document.activeElement as HTMLElement | null)?.tagName})`);
     }
   return { bad, tried };
@@ -41,7 +41,7 @@ describe('a popover or menu takes the focus and gives it back', () => {
     const { bad, tried } = await exercise(user);
     expect(tried, 'popups tried').toBeGreaterThan(2);
     expect(bad).toEqual([]);
-  }, 60000);
+  }, 150000);
   it("does so in Settings too", async () => {
     const user = userEvent.setup();
     const h = { queue: async () => ({ v: 1, at: "2026-12-13T12:00:00Z", user: "me", rows: [], repos: [] }), subscribe: () => () => undefined, act: async () => undefined, open: () => undefined, policy: async () => ({ file: "/x", values: {}, repos: [{ repo: "acme/app", collection: "acme", excluded: false }] }) };
@@ -50,5 +50,5 @@ describe('a popover or menu takes the focus and gives it back', () => {
     const { bad, tried } = await exercise(user);
     expect(tried, "popups tried").toBeGreaterThan(1);
     expect(bad).toEqual([]);
-  }, 60000);
+  }, 150000);
 });

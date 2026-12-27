@@ -18,6 +18,9 @@ html { --rx-hh: 48px; --rx-hov: color-mix(in srgb, var(--gen-color-text-primary)
 html:not([data-platform=darwin]) * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--gen-color-text-secondary) 55%, transparent) transparent; }
 /* Links: chrome controls take no underline rule here; only the PR number link underlines on hover. @req FR:reactor/board-page/look.native.links */
 /* The page fills the window; no centered column. @req FR:reactor/board-page/look.fill */
+/* Text on the brand color: the Genesis `text-on-brand` stays white in dark mode, where the brand color is light. */
+:root { --rx-on-brand: var(--gen-color-text-on-brand); }
+[data-gen-mode=dark] { --rx-on-brand: var(--gen-color-surface-1); }
 .rx-page { container: board / inline-size; min-height: 100%; }
 .rx-bd { padding: 0 6px 24px; }
 /* The header is the fixed toolbar and a drag region; its controls are not. @req FR:reactor/app/native.titlebar.drag @req FR:reactor/app/native.titlebar.inset */
