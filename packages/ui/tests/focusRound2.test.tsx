@@ -117,7 +117,7 @@ describe('the card layout', () => {
   // @req FR:reactor/focus/layout.context.tier
   // @req FR:reactor/focus/layout.ref.milestone
   it('shows the ref, labels, and milestone above a large title, then the context, with no tier wording', async () => {
-    await go([withX(1, 'approval', { labels: [{ name: 'bug', color: 'd73a4a' }], milestone: { name: 'v2' }, verdict: 'Safe' })]);
+    await go([withX(1, 'approval', { labels: [{ name: 'bug', color: 'd73a4a' }], milestone: { name: 'app v2' }, verdict: 'Safe' })]);
     const ref = screen.getByTestId('focus-ref');
     expect(ref).toHaveTextContent('app 1');
     const line = ref.parentElement!;

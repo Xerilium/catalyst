@@ -142,6 +142,9 @@ export interface FocusProps {
 // @req FR:reactor/focus/a11y.labels
 // @req FR:reactor/focus/a11y.ring
 // @req FR:reactor/focus/path.finish
+/** The milestone name with the repo alias cut off its front; the ref to the left names the repo. @req FR:reactor/focus/layout.context.state */
+const unAliased = (name: string, repo: string): string => { const a = repoName(repo); return name.toLowerCase().startsWith(a.toLowerCase() + " ") ? name.slice(a.length + 1) : name; };
+
 export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onExit, onClearScope, onFix, onAgent, mode: mode0 = 'all', boxMinutes: box0, saved, scopeOf, onSave, agent, onChrome, renderAgent, onRestate }: FocusProps) {
   const [mode, setMode] = useState<FocusMode>(mode0);
   const [boxMinutes, setBox] = useState<number | undefined>(box0);
@@ -668,7 +671,7 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
           <div className="rx-fo-refline">
             <a className="rx-fo-ref" data-testid="focus-ref" href={row.url} {...linkOpen(row.url, open)}>{repoName(row.repo)} {row.number}</a>
             <Labels labels={extra.labels} />
-            {row.detail?.milestone && <span className="rx-fo-ms" data-testid="focus-milestone"><SignpostIcon />{plain(row.detail.milestone.name)}</span>}
+            {row.detail?.milestone && <span className="rx-fo-ms" data-testid="focus-milestone"><SignpostIcon />{unAliased(plain(row.detail.milestone.name), row.repo)}</span>}
             {renderAgent && <div className="rx-fo-agent" data-testid="focus-agent">{renderAgent(row)}</div>}
           </div>
           <h2 className="rx-fo-title" data-testid="focus-title">{plain(cardTitle(row))}</h2>

@@ -286,19 +286,6 @@ function StateMenu({ driver, state, close, mark = true, onSettings, onCause }: {
 }
 
 
-/** A filled pie of the share left, with no numbers. @req FR:reactor/sweep-driver/gauge.popover.pie */
-function Pie({ left, state }: { left: number; state: 'off' | 'running' | 'paused' }) {
-  const a = 2 * Math.PI * left;
-  const x = 10 + 8 * Math.sin(a);
-  const y = 10 - 8 * Math.cos(a);
-  return (
-    <svg className="rx-pie" width="16" height="16" viewBox="0 0 20 20" data-state={state} data-left={String(Math.round(left * 100) / 100)} aria-hidden focusable="false">
-      <circle className="rx-pie-t" cx="10" cy="10" r="8" />
-      {left >= 1 ? <circle className="rx-pie-f" cx="10" cy="10" r="8" /> : left > 0 ? <path className="rx-pie-f" d={`M10 10 L10 2 A8 8 0 ${left > 0.5 ? 1 : 0} 1 ${x.toFixed(2)} ${y.toFixed(2)} Z`} /> : null}
-    </svg>
-  );
-}
-
 /**
  * The Auto-sweep control at the end of the header line: an Auto segment with a pie, and the state segment with its menu.
  * @req FR:reactor/sweep-driver/gauge.popover.auto
@@ -311,8 +298,6 @@ function AutoSeg({ driver, state, onSettings, onCause }: { driver: Driver; state
   const sw = view?.flyout?.sweep;
   const at = sw?.nextAt ?? idle?.nextCheckAt;
   const next = at ? Date.parse(at) - driver.now() : NaN;
-  const total = sw?.intervalMs ?? idle?.intervalMs ?? AUTO_MIN_DEFAULT * 60_000;
-  const left = state === 'off' || !Number.isFinite(next) ? 0 : Math.min(1, Math.max(0, next / total));
   const tip = Number.isFinite(next) && state !== 'off' ? t('capPieTip', { age: next > 0 ? durText(next) : S.capSoon }) : S.capPieNone;
   const kind = state === 'off' ? 'off' : state === 'paused' ? 'paused' : 'running';
   const st = view ? statusOf(view) : undefined;
@@ -322,7 +307,7 @@ function AutoSeg({ driver, state, onSettings, onCause }: { driver: Driver; state
   return (
     <div className="rx-aseg" data-state={signInBtn || (st?.icon === 'error' && state === 'running') ? 'error' : kind}>
       <Tooltip relationship="description" content={tip} positioning="below" withArrow>
-        <span className="rx-asa" role="status" tabIndex={0}>{driver.sweeping ? <><span>{S.capSweeping}</span><Spinner size="extra-tiny" /></> : <><span>{S.capAuto}</span>{kind === 'running' && <Pie left={left} state={kind} />}</>}</span>
+        <span className="rx-asa" role="status" tabIndex={0}>{driver.sweeping ? <><span>{S.capSweeping}</span><Spinner size="extra-tiny" /></> : <span>{S.capAuto}</span>}</span>
       </Tooltip>
       {signInBtn
         ? <Button className="rx-asb" size="small" appearance="primary" data-appearance="primary" disabled={!!view?.signingIn} icon={view?.signingIn ? <Spinner size="extra-tiny" /> : undefined} onClick={() => void driver.setPaused(false)}>{S.capSignIn}</Button>

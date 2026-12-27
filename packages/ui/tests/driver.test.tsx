@@ -37,9 +37,8 @@ describe('the Sweep flyout layout', () => {
     await user.click(await ring());
     const dlg = await screen.findByRole('dialog');
     const seg = dlg.querySelector('.rx-aseg') as HTMLElement;
-    expect(seg.querySelector('.rx-pie')?.getAttribute('data-state')).toBe('running');
-    expect(seg.querySelector('.rx-pie')?.getAttribute('data-left')).toBe('0.25');
-    expect(seg.querySelector('.rx-pie')?.textContent).toBe('');
+    // The Auto box holds text only: no countdown ring or icon. @req FR:reactor/sweep-driver/gauge.popover.pie
+    expect(seg.querySelector('.rx-asa svg')).toBeNull();
     expect(seg.textContent).toContain('Auto');
     await user.click(within(seg).getByRole('button', { name: 'Auto-sweep: Running. Open menu' }));
     const items = await screen.findAllByRole('menuitem');
