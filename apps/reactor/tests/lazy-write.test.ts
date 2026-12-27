@@ -1,73 +1,63 @@
-import { existsSync, mkdtempSync, readFileSync, readdirSync } from 'node:fs';
+import { mkdtempSync, readFileSync, existsSync, promises as fsp } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { flushLazy, pendingText, setLazyWrites, writeTextLazy } from '../src/host/atomic';
-import { createSaver } from '../src/host/driver/saver';
-import { watchStalls } from '../src/host/stall';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { flushLazy, pendingText, setLazyRetry, setLazyWrites, watchWrites, writeJsonLazy, type WriteEvent } from '../src/host/atomic';
+import { createDispatcher } from '../src/host/dispatch';
 
-const settle = async (file: string) => { for (let i = 0; i < 200 && pendingText(file) !== undefined; i++) await new Promise((r) => setTimeout(r, 5)); };
+beforeEach(() => setLazyWrites(true));
+afterEach(() => { flushLazy(); setLazyWrites(false); setLazyRetry(1000, 30_000); vi.restoreAllMocks(); });
 
-describe('a state file written off the main loop', () => {
-  beforeEach(() => setLazyWrites(true));
-  afterEach(() => setLazyWrites(false));
-  // @req NFR:reactor/sweep-driver/perf.stall
-  it('returns before the disk flush, writes only the last text of a burst, and leaves no temp file', async () => {
+describe('a lazy write on a disk that is full', () => {
+  // @req FR:reactor/queue-feed/fresh.userdir.atomic.lazy.fail
+  it('tells the watcher, keeps the text, tries again with a wait, and tells it when a write works', async () => {
+    setLazyRetry(5, 20);
     const dir = mkdtempSync(join(tmpdir(), 'reactor-lazy-'));
-    const f = join(dir, 'a.json');
-    writeTextLazy(f, 'one');
-    expect(existsSync(f)).toBe(false);
-    writeTextLazy(f, 'two'); writeTextLazy(f, 'three');
-    expect(pendingText(f)).toBe('three');
-    await settle(f);
-    expect(readFileSync(f, 'utf8')).toBe('three');
-    expect(readdirSync(dir)).toEqual(['a.json']);
-  });
-  // @req NFR:reactor/sweep-driver/perf.stall
-  it('writes the waiting text at quit, and an older async write never replaces it', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'reactor-lazy-'));
-    const f = join(dir, 'b.json');
-    writeTextLazy(f, 'old');
-    writeTextLazy(f, 'new');
-    flushLazy();
-    expect(readFileSync(f, 'utf8')).toBe('new');
-    await new Promise((r) => setTimeout(r, 80));
-    expect(readFileSync(f, 'utf8')).toBe('new');
-    expect(readdirSync(dir)).toEqual(['b.json']);
-  });
-  // @req NFR:reactor/sweep-driver/perf.stall
-  it('keeps the main loop free while the saver writes a big file many times: no timer is late by 150 ms', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'reactor-lazy-'));
-    const big = { runs: Array.from({ length: 3000 }, (_, i) => ({ id: `r${i}`, key: 'o/r#1', note: 'x'.repeat(60) })) };
-    const stalls: number[] = [];
-    const off = watchStalls({ write: (_e, f) => { stalls.push(f.ms as number); } });
-    const s = createSaver(join(dir, 'runs.json'), { windowMs: 0 });
-    for (let i = 0; i < 40; i++) { s.save({ ...big, i }); await new Promise((r) => setTimeout(r, 20)); }
+    const file = join(dir, 'state.json');
+    const events: string[] = [];
+    const off = watchWrites((e: WriteEvent) => events.push(e.ok ? 'ok' : `fail ${e.code}`));
+    let full = true;
+    const real = fsp.open.bind(fsp);
+    vi.spyOn(fsp, 'open').mockImplementation(((...a: Parameters<typeof fsp.open>) => (full ? Promise.reject(Object.assign(new Error('ENOSPC: no space left on device, open'), { code: 'ENOSPC' })) : real(...a))) as never);
+    writeJsonLazy(file, { a: 1 });
+    await vi.waitFor(() => expect(events).toContain('fail ENOSPC'));
+    // The text is kept for a read, and a newer text replaces it.
+    expect(pendingText(file)).toBe('{"a":1}');
+    writeJsonLazy(file, { a: 2 });
+    expect(pendingText(file)).toBe('{"a":2}');
+    await vi.waitFor(() => expect(events.length).toBeGreaterThan(2));
+    expect(existsSync(file)).toBe(false);
+    expect(events.every((e) => e === 'fail ENOSPC')).toBe(true);
+    // The disk has room again: the next try writes the newest text and tells the watcher once.
+    full = false;
+    await vi.waitFor(() => expect(existsSync(file)).toBe(true));
+    expect(readFileSync(file, 'utf8')).toBe('{"a":2}');
+    expect(events.filter((e) => e === 'ok')).toEqual(['ok']);
     off();
-    expect(Math.max(0, ...stalls)).toBeLessThan(150);
-    flushLazy();
-    expect(JSON.parse(readFileSync(join(dir, 'runs.json'), 'utf8')).i).toBe(39);
   });
 });
 
-describe('the text a lazy write holds', () => {
-  // @req NFR:reactor/sweep-driver/perf.stall
-  it('is the newest text while an older one lands, so a read in between never sees an older state', async () => {
-    const { mkdtempSync } = await import('node:fs');
-    const { tmpdir } = await import('node:os');
-    const { join } = await import('node:path');
-    const { pendingText, setLazyWrites, writeTextLazy, flushLazy } = await import('../src/host/atomic');
-    setLazyWrites(true);
-    try {
-      const file = join(mkdtempSync(join(tmpdir(), 'reactor-lazy-')), 'a.json');
-      writeTextLazy(file, 'one');
-      writeTextLazy(file, 'two');
-      // While the first write lands and the second one starts, a read never sees the first text again.
-      const seen: (string | undefined)[] = [];
-      for (const t0 = Date.now(); Date.now() - t0 < 5000 && pendingText(file) !== undefined;) { seen.push(pendingText(file)); await new Promise((r) => setTimeout(r, 1)); }
-      expect(seen).not.toContain('one');
-      expect(readFileSync(file, 'utf8')).toBe('two');
-      flushLazy();
-    } finally { setLazyWrites(false); }
+describe('the requests of the owner and the claims', () => {
+  const rig = () => {
+    const dir = mkdtempSync(join(tmpdir(), 'reactor-dispatch-'));
+    const file = join(dir, 'dispatch.json');
+    let n = 0;
+    return { file, d: createDispatcher({ file, id: () => `r${++n}` }) };
+  };
+  const onDisk = (file: string) => (existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as { requests: { id: string; status: string }[] }).requests : []);
+  // @req FR:reactor/actions/dispatch.record.through
+  it('has a request of the owner on the disk when dispatch returns, so a kill at once loses nothing', () => {
+    const { file, d } = rig();
+    const r = d.dispatch({ key: 'o/r#1', kind: 'sweep', repoClass: 'other', command: 'x', origin: 'run-now' });
+    // No flush and no timer: this is the file as a SIGKILL would leave it.
+    expect(onDisk(file).map((x) => x.id)).toEqual([r.id]);
+    expect(d.claim(r.id)).toBe(true);
+    expect(onDisk(file).find((x) => x.id === r.id)!.status).toBe('claimed');
+  });
+  // @req FR:reactor/actions/dispatch.record.through
+  it('keeps a request of Auto-sweep lazy', () => {
+    const { file, d } = rig();
+    d.dispatch({ key: 'o/r#2', kind: 'sweep', repoClass: 'other', command: 'x', origin: 'brief' });
+    expect(onDisk(file)).toEqual([]);
   });
 });

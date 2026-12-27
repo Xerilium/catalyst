@@ -1,7 +1,10 @@
 /**
  * The agent dispatcher: records each step an agent is to do. It starts no agent.
  */
-import { beforeFlush, lazyWritesOn, pendingText, readJsonFile, writeJsonLazy } from './atomic';
+import { beforeFlush, lazyWritesOn, pendingText, readJsonFile, writeJsonAtomic, writeJsonLazy } from './atomic';
+
+/** The origins of work that the owner asked for. */
+const OWNER_ORIGINS = new Set(['owner', 'run-now', 'autopilot', 'tori']);
 import { randomUUID } from 'node:crypto';
 import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -93,7 +96,9 @@ export function createDispatcher({ file, now = () => new Date(), id = randomUUID
   let timer: ReturnType<typeof setTimeout> | undefined;
   const drain = (): void => { clearTimeout(timer); timer = undefined; for (const [f, value] of [...waiting]) { waiting.delete(f); writeJsonLazy(f, value); } };
   beforeFlush.add(drain);
-  const put = (f: string, value: unknown): void => {
+  // A request of the owner, and its claim, are on the disk before the call returns; a kill at once loses neither. @req FR:reactor/actions/dispatch.record.through
+  const put = (f: string, value: unknown, through = false): void => {
+    if (through) { waiting.delete(f); writeJsonAtomic(f, value); return; }
     if (!lazyWritesOn()) { writeJsonLazy(f, value); return; }
     waiting.set(f, value);
     timer ??= (() => { const t = setTimeout(drain, DISPATCH_WRITE_MS); t.unref?.(); return t; })();
@@ -109,10 +114,10 @@ export function createDispatcher({ file, now = () => new Date(), id = randomUUID
     const all = Object.assign(cur, { [rid]: [...list, { at: now().toISOString(), state, ...(reason ? { reason: reason.slice(0, 300) } : {}), ...(by ? { by } : {}) }].slice(-30) });
     put(trailFile, all);
   };
-  const save = (requests: DispatchRequest[]) => {
+  const save = (requests: DispatchRequest[], through = false) => {
     const open = requests.filter((r) => OPEN.has(r.status));
     const done = requests.filter((r) => !OPEN.has(r.status)).slice(-KEEP_DONE);
-    put(file, { v: 1, requests: [...done, ...open].sort((a, b) => a.at.localeCompare(b.at)) });
+    put(file, { v: 1, requests: [...done, ...open].sort((a, b) => a.at.localeCompare(b.at)) }, through);
   };
   return {
     dispatch(input) {
@@ -125,7 +130,7 @@ export function createDispatcher({ file, now = () => new Date(), id = randomUUID
       if (open) { const again = { ...open, asked: (open.asked ?? 0) + 1, ...(input.then && !open.then ? { then: input.then } : {}) }; save(all.map((r) => (r.id === open.id ? again : r))); note(open.id, 'requested', 'asked again'); return again; }
       // An assist request carries no command: the agent decides what the PR needs.
       const req: DispatchRequest = { id: id(), key: input.key, kind: input.kind, ...(input.origin ? { origin: input.origin } : {}), ...(input.origin ? { origin: input.origin } : {}), repoClass: input.repoClass, ...(input.kind !== 'assist' && input.command ? { command: input.command } : {}), ...(input.runIn ? { runIn: input.runIn } : {}), ...(input.lean ? { lean: true } : {}), ...(input.then ? { then: input.then } : {}), ...(input.answer ? { answer: input.answer } : {}), status: 'queued', at: now().toISOString() };
-      save([...all, req]);
+      save([...all, req], OWNER_ORIGINS.has(String(input.origin)));
       note(req.id, 'requested');
       return req;
     },
@@ -133,7 +138,7 @@ export function createDispatcher({ file, now = () => new Date(), id = randomUUID
     claim(rid) {
       const all = load();
       if (!all.some((r) => r.id === rid && r.status === 'queued')) return false;
-      save(all.map((r) => (r.id === rid ? { ...r, status: 'claimed' as const } : r)));
+      save(all.map((r) => (r.id === rid ? { ...r, status: 'claimed' as const } : r)), OWNER_ORIGINS.has(String(all.find((r) => r.id === rid)?.origin)));
       note(rid, 'claimed');
       return true;
     },

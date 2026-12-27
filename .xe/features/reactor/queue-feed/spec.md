@@ -85,6 +85,7 @@ Project Maintainer needs the queue to appear at once and stay current so that th
 - **FR:fresh.error** (P1): Host MUST answer a failed first read with a status 502 and the readable message
   > - @req FR:reactor/queue/list.exit
   - **FR:fresh.error.watch** (P2): Host MUST tell the driver about each failed read and each good read after it
+  - **FR:fresh.userdir.atomic.lazy.fail** (P2): Host MUST report a lazy write that fails to the watchers of writes, keep its text for reads, and try it again with a growing wait until it works
   - **FR:fresh.userdir.atomic.watch** (P3): Host MUST tell the driver about each failed write of a state file, with its code, and about the first good write after it
   - **FR:fresh.cache.marked** (P2): Host MUST mark the rows of a saved list as cached until one read of the session confirms them
   - **FR:fresh.userdir.atomic.full** (P3): Host MUST keep the old state file and leave no part file when the disk fills during a write, and MUST NOT rename a file that holds less than the whole text

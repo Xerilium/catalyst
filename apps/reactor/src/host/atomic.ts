@@ -98,13 +98,19 @@ interface Lazy { text: string; mode?: number; next?: { text: string; mode?: numb
 const lazy = new Map<string, Lazy>();
 let lazySeq = 0;
 let lazyOn = true;
+let LAZY_RETRY_MS = 1000;
+let LAZY_RETRY_MAX_MS = 30_000;
+/** Sets the first wait and the longest wait of a retry of a lazy write; a test sets small ones. */
+export function setLazyRetry(firstMs: number, maxMs: number): void { LAZY_RETRY_MS = firstMs; LAZY_RETRY_MAX_MS = maxMs; }
 /** Turns lazy writes off, so a test reads the file the moment a state changes. */
 export function setLazyWrites(on: boolean): void { lazyOn = on; }
 
 /**
  * Writes a file atomically without holding the main loop: the flush to the disk, which can take hundreds of milliseconds when the disk is busy, runs off the loop.
  * A write that comes while another of the same file runs becomes the next one, so only the last text of a burst is written, and a write never lands out of order.
+ * A write that fails is told to the watchers like a sync one, the text is kept for a read, and the write is tried again with a growing wait until it works; a newer text replaces the kept one.
  * @req NFR:reactor/sweep-driver/perf.stall
+ * @req FR:reactor/queue-feed/fresh.userdir.atomic.lazy.fail
  */
 export function writeTextLazy(file: string, text: string, o: { mode?: number } = {}): void {
   if (!lazyOn) { writeTextAtomic(file, text, o); return; }
@@ -114,6 +120,7 @@ export function writeTextLazy(file: string, text: string, o: { mode?: number } =
   lazy.set(file, entry);
   void (async () => {
     let cur: { text: string; mode?: number } | undefined = entry;
+    let backoff = LAZY_RETRY_MS;
     while (cur && !entry.sync) {
       const tmp = `${file}.${process.pid}.${++lazySeq}.tmp`;
       try {
@@ -123,7 +130,15 @@ export function writeTextLazy(file: string, text: string, o: { mode?: number } =
         // A flush at quit wrote the file already, so this older text must not replace it.
         if (entry.sync) { await fsp.rm(tmp, { force: true }); break; }
         await fsp.rename(tmp, file);
-      } catch { await fsp.rm(tmp, { force: true }).catch(() => undefined); }
+        backoff = LAZY_RETRY_MS;
+        if (failing) { failing = false; told({ ok: true }); }
+      } catch (e) {
+        await fsp.rm(tmp, { force: true }).catch(() => undefined);
+        failing = true;
+        told({ ok: false, code: (e as NodeJS.ErrnoException).code ?? 'UNKNOWN', file });
+        // With no newer text, the same text is tried again after a wait.
+        if (!entry.next) { await new Promise<void>((ok) => { const t = setTimeout(ok, backoff); t.unref?.(); }); backoff = Math.min(backoff * 2, LAZY_RETRY_MAX_MS); continue; }
+      }
       cur = entry.next; entry.next = undefined;
       // The waiting text is the newest one, so a read of the file before the rename sees it.
       if (cur) entry.text = cur.text;
