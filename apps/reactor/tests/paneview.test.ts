@@ -60,13 +60,15 @@ describe('pane cover', () => {
     p.run({ type: 'bounds', bounds: { x: 300, y: 100, width: 400, height: 300 }, viewport: { width: 720, height: 450 } });
     expect(v.bounds).toEqual({ x: 600, y: 200, width: 800, height: 600 });
   });
-  it('sends a snapshot, then hides the view, and brings it back with the same bounds and no reload', async () => {
+  it('hides the view at once, before any capture ends, and shows the last snapshot', async () => {
     const { p, sent, v } = setup();
+    let done: (i: { toDataURL: () => string }) => void = () => undefined;
+    v.webContents.capturePage = () => { v.shots += 1; return new Promise((r) => { done = r as typeof done; }); };
     p.run({ type: 'cover', on: true });
-    await vi.advanceTimersByTimeAsync(0);
-    expect(v.shots).toBe(1);
-    expect(sent).toContainEqual({ type: 'cover', image: 'data:image/png;base64,SNAP' });
+    expect(v.visible, 'hidden in the same turn, with the capture still pending').toBe(false);
+    await vi.advanceTimersByTimeAsync(100);
     expect(v.visible).toBe(false);
+    done({ toDataURL: () => 'data:image/png;base64,LATE' });
     p.run({ type: 'cover', on: false });
     expect(v.visible).toBe(true);
     await vi.advanceTimersByTimeAsync(100);
@@ -74,6 +76,33 @@ describe('pane cover', () => {
     expect(v.bounds).toEqual({ x: 720, y: 40, width: 700, height: 600 });
     expect(v.loads).toEqual([URL1]);
     expect(v.webContents.reload).not.toHaveBeenCalled();
+    vi.useRealTimers();
+  });
+  it('sends a fresh snapshot when the capture ends within 80 ms, and logs the cover with its reason', async () => {
+    const logs: [string, Record<string, unknown> | undefined][] = [];
+    const sent: unknown[] = [];
+    const p = createPane(win(), (e) => sent.push(e), (e, f) => logs.push([e, f]));
+    p.load(URL1);
+    p.run({ type: 'bounds', bounds: { x: 720, y: 40, width: 700, height: 600 } });
+    p.run({ type: 'cover', on: true, reason: '[role=menu]' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sent).toContainEqual({ type: 'cover', image: 'data:image/png;base64,SNAP' });
+    expect(logs.find(([e]) => e === 'pane.cover')?.[1]).toMatchObject({ on: true, reason: '[role=menu]', fresh: true });
+    expect(views[0]!.visible).toBe(false);
+    vi.useRealTimers();
+  });
+  it('hides the view again when something shows it while covered, and logs the miss', async () => {
+    const logs: string[] = [];
+    const p = createPane(win(), () => undefined, (e) => logs.push(e));
+    p.load(URL1);
+    p.run({ type: 'bounds', bounds: { x: 720, y: 40, width: 700, height: 600 } });
+    const v = views[0]! as FakeView & { getVisible?: () => boolean };
+    v.getVisible = () => true;
+    p.run({ type: 'cover', on: true });
+    v.visible = true;
+    await vi.advanceTimersByTimeAsync(200);
+    expect(v.visible).toBe(false);
+    expect(logs).toContain('pane.cover.watchdog');
     vi.useRealTimers();
   });
   it('keeps the view hidden when bounds arrive while covered, and shows nothing when the pane is hidden', async () => {

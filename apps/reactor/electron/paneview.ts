@@ -66,20 +66,52 @@ export function createPane(win: BrowserWindow, send: (e: PaneEvent) => void, log
   // A dialog over the pane: the view is hidden and the page shows its snapshot. @req FR:reactor/app/pane.cover
   let covered = false;
   const apply = () => { view?.setVisible(visible && !covered && shown() === view); serverView?.setVisible(visible && !covered && shown() === serverView); };
-  const cover = (on: boolean) => {
+  // The last good picture of the view, taken while the pane is idle, so a cover never waits on a capture. @req FR:reactor/app/pane.cover
+  let snap: string | null = null;
+  let snapBusy = false;
+  const snapshot = () => {
+    const v = shown();
+    if (snapBusy || covered || !visible || !v || v.webContents.isLoading()) return;
+    snapBusy = true;
+    v.webContents.capturePage().then((img) => { if (!covered && !(img.isEmpty?.() ?? false)) snap = img.toDataURL(); }, () => undefined).finally(() => { snapBusy = false; });
+  };
+  const snapTimer = setInterval(snapshot, 3000);
+  (snapTimer as { unref?: () => void }).unref?.();
+  let snapSoon: ReturnType<typeof setTimeout> | undefined;
+  const snapAfterLoad = () => { clearTimeout(snapSoon); snapSoon = setTimeout(snapshot, 400); };
+  /** Hides the view first and shows the last snapshot, so the view never paints above a menu while a capture runs. */
+  const cover = (on: boolean, reason?: string) => {
     if (on === covered) return;
     if (!on) {
       covered = false;
       apply();
+      log?.('pane.cover', { on: false, reason });
       // The page drops the snapshot a moment after the view is back, so nothing flashes.
       setTimeout(() => { if (!covered && !win.isDestroyed()) send({ type: 'cover', image: null }); }, 60);
       return;
     }
     const v = shown();
     if (!v || !visible) return;
+    const t0 = Date.now();
+    // Ask for a fresh picture before the hide; the hide does not wait for it.
+    const fresh = v.webContents.capturePage().then((img) => ((img.isEmpty?.() ?? false) ? null : img.toDataURL()), () => null);
     covered = true;
-    const hide = () => { if (covered) apply(); };
-    v.webContents.capturePage().then((img) => { if (covered) send({ type: 'cover', image: img.toDataURL() }); setTimeout(hide, 0); }, hide);
+    apply();
+    if (snap) send({ type: 'cover', image: snap });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const limit = new Promise<null>((r) => { timer = setTimeout(() => r(null), 80); });
+    void Promise.race([fresh, limit]).then((img) => {
+      clearTimeout(timer);
+      if (img) snap = img;
+      if (covered && img) send({ type: 'cover', image: img });
+      log?.('pane.cover', { on: true, reason, captureMs: Date.now() - t0, fresh: !!img, cached: !!snap, visibleAfter: !!(v as { getVisible?: () => boolean }).getVisible?.() });
+    });
+    // If the view shows while covered, hide it again.
+    setTimeout(() => {
+      if (!covered) return;
+      const showing = (v as { getVisible?: () => boolean }).getVisible?.();
+      if (showing !== false) { apply(); log?.('pane.cover.watchdog', { reason, showing }); }
+    }, 150);
   };
   const closeServer = () => { if (serverView) { win.contentView.removeChildView(serverView); (serverView.webContents as { close?: () => void }).close?.(); serverView = null; serverOrigin = ''; } tab = 'pr'; apply(); };
   let notice: PaneNotice | undefined;
@@ -111,7 +143,7 @@ export function createPane(win: BrowserWindow, send: (e: PaneEvent) => void, log
   const nav = (wc: { loadURL(u: string): Promise<void> }, url: string) => { phase.set(wc, 'loading'); if (view && !win.isDestroyed()) send({ type: 'state', state: state() }); return wc.loadURL(url); };
   const track = (wc: { on(ev: string, fn: (...a: never[]) => void): unknown }) => {
     wc.on('did-start-loading', () => { phase.set(wc, 'loading'); });
-    wc.on('did-finish-load', () => { phase.set(wc, 'loaded'); emit(); });
+    wc.on('did-finish-load', () => { phase.set(wc, 'loaded'); emit(); snapAfterLoad(); });
     // Error -3 is a load the page cancelled.
     wc.on('did-fail-load', ((_e: unknown, code: number, _d: unknown, _u: unknown, main: boolean) => { if (main && code !== -3) { phase.set(wc, 'failed'); emit(); } }) as never);
   };
@@ -276,7 +308,7 @@ export function createPane(win: BrowserWindow, send: (e: PaneEvent) => void, log
     },
     /** Runs one page command. */
     run(c: PaneCommand) {
-      if (c.type === 'cover') { cover(c.on); return; }
+      if (c.type === 'cover') { cover(c.on, c.reason); return; }
       if (c.type === 'bounds') {
         // A hide keeps the page, so the view comes back with its address, history, and scroll. @req FR:reactor/app/pane.layer
         if (!c.bounds) { last = null; visible = false; apply(); return; }

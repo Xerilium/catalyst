@@ -28,7 +28,7 @@ export type PaneCommand =
   | { type: 'find'; text: string; forward?: boolean }
   /** `diag` is a few numbers of the page layout for the host log (`pane.bounds`); it changes nothing. */
   /** A dialog opens over the pane (on) or closes (off): the shell sends a snapshot and hides the view, because a native view paints above the page. @req FR:reactor/app/pane.cover */
-  | { type: 'cover'; on: boolean }
+  | { type: 'cover'; on: boolean; /** The selector that matched, for the log. */ reason?: string }
   | { type: 'bounds'; bounds: PaneBounds | null; /** The CSS size of the page, so the shell finds the zoom from the window itself. @req FR:reactor/app/pane.bounds.factor */ viewport?: { width: number; height: number }; diag?: Record<string, number | boolean> };
 
 /** A key pressed while the pane has focus, sent back so the page keeps one key map. */

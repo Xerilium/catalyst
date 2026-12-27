@@ -122,3 +122,22 @@ describe('every floating surface covers the pane by itself', () => {
     el.remove();
   });
 });
+
+// @req FR:reactor/app/pane.cover
+describe('a menu opened from the top bar or the rail', () => {
+  it.each([['.rx-head'], ['.rx-rail']])('covers the pane while a control of %s holds a menu open, wherever the menu lands, and reports why', async (root) => {
+    const pane = host();
+    render(<Probe pane={pane} />);
+    const bar = document.createElement('div');
+    bar.className = root.slice(1);
+    const btn = document.createElement('button');
+    bar.appendChild(btn);
+    document.body.appendChild(bar);
+    btn.setAttribute('aria-expanded', 'true');
+    await waitFor(() => expect(covers(pane)).toEqual([true]));
+    expect((pane.command as ReturnType<typeof vi.fn>).mock.calls[0]![0]).toMatchObject({ on: true, reason: expect.stringContaining('aria-expanded') });
+    btn.setAttribute('aria-expanded', 'false');
+    await waitFor(() => expect(covers(pane)).toEqual([true, false]));
+    bar.remove();
+  });
+});
