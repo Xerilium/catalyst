@@ -1,12 +1,11 @@
 /**
  * The agent dispatcher: records each step an agent is to do. It starts no agent.
  */
-import { readJsonFile } from './atomic';
+import { pendingText, readJsonFile, writeJsonLazy } from './atomic';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { DispatchKind, DispatchRequest } from '@xerilium/catalyst-queue/schema';
-import { writeAtomic } from './actions';
 import { reactorPath } from './userdir';
 
 export type TrailState = 'requested' | 'claimed' | 'started' | 'held' | 'released' | 'failed' | 'done' | 'cancelled' | 'dropped';
@@ -65,22 +64,33 @@ const isRequest = (x: unknown): x is DispatchRequest => {
  */
 export function createDispatcher({ file, now = () => new Date(), id = randomUUID }: { file: string; now?: () => Date; id?: () => string }): AgentDispatcher {
   const load = (): DispatchRequest[] => {
-    try { const x: unknown = readJsonFile(file); return Array.isArray((x as { requests?: unknown })?.requests) ? (x as { requests: unknown[] }).requests.filter(isRequest) : []; } catch { return []; }
+    try { const x: unknown = read(file); return Array.isArray((x as { requests?: unknown })?.requests) ? (x as { requests: unknown[] }).requests.filter(isRequest) : []; } catch { return []; }
+  };
+  // A change lands on the disk a moment later, so a read takes the waiting text first. @req NFR:reactor/sweep-driver/perf.stall
+  const parsed = new Map<string, { text: string; value: unknown }>();
+  const read = (f: string): unknown => {
+    const p = pendingText(f);
+    if (p !== undefined) {
+      const hit = parsed.get(f);
+      if (hit && hit.text === p) return hit.value;
+      try { const value: unknown = JSON.parse(p); parsed.set(f, { text: p, value }); return value; } catch { /* the file is read instead */ }
+    }
+    return readJsonFile(f);
   };
   const trailFile = `${file}.trail`;
-  const loadTrails = (): Record<string, TrailEntry[]> => { try { const x = readJsonFile(trailFile); return x && typeof x === 'object' && !Array.isArray(x) ? (x as Record<string, TrailEntry[]>) : {}; } catch { return {}; } };
+  const loadTrails = (): Record<string, TrailEntry[]> => { try { const x = read(trailFile); return x && typeof x === 'object' && !Array.isArray(x) ? { ...(x as Record<string, TrailEntry[]>) } : {}; } catch { return {}; } };
   const note = (rid: string, state: TrailState, reason?: string, by?: EndedBy) => {
     const all = loadTrails();
     const list = all[rid] ?? [];
     const last = list.at(-1);
     if (last && last.state === state && last.reason === reason && state !== 'requested') return;
     all[rid] = [...list, { at: now().toISOString(), state, ...(reason ? { reason: reason.slice(0, 300) } : {}), ...(by ? { by } : {}) }].slice(-30);
-    writeAtomic(trailFile, all);
+    writeJsonLazy(trailFile, all);
   };
   const save = (requests: DispatchRequest[]) => {
     const open = requests.filter((r) => OPEN.has(r.status));
     const done = requests.filter((r) => !OPEN.has(r.status)).slice(-KEEP_DONE);
-    writeAtomic(file, { v: 1, requests: [...done, ...open].sort((a, b) => a.at.localeCompare(b.at)) });
+    writeJsonLazy(file, { v: 1, requests: [...done, ...open].sort((a, b) => a.at.localeCompare(b.at)) });
   };
   return {
     dispatch(input) {

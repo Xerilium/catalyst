@@ -95,6 +95,8 @@ export function writeTextLazy(file: string, text: string, o: { mode?: number } =
         await fsp.rename(tmp, file);
       } catch { await fsp.rm(tmp, { force: true }).catch(() => undefined); }
       cur = entry.next; entry.next = undefined;
+      // The waiting text is the newest one, so a read of the file before the rename sees it.
+      if (cur) entry.text = cur.text;
     }
     if (lazy.get(file) === entry) lazy.delete(file);
   })();

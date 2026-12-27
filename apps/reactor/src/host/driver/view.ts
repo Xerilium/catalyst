@@ -29,7 +29,7 @@ export interface QueueFacts {
   pending: () => Work[];
   autoItems: () => Work[];
   /** Why a queued request is out of the pending work, if it is. */
-  skipWhy: (r: { id: string; key: string }) => string | undefined;
+  skipWhy: (r: { id: string; key: string; origin?: string }) => string | undefined;
   busy: (key: string) => boolean;
   blocked: () => unknown;
   failing: () => readonly unknown[];

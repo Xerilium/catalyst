@@ -49,3 +49,25 @@ describe('a state file written off the main loop', () => {
     expect(JSON.parse(readFileSync(join(dir, 'runs.json'), 'utf8')).i).toBe(39);
   });
 });
+
+describe('the text a lazy write holds', () => {
+  // @req NFR:reactor/sweep-driver/perf.stall
+  it('is the newest text while an older one lands, so a read in between never sees an older state', async () => {
+    const { mkdtempSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const { pendingText, setLazyWrites, writeTextLazy, flushLazy } = await import('../src/host/atomic');
+    setLazyWrites(true);
+    try {
+      const file = join(mkdtempSync(join(tmpdir(), 'reactor-lazy-')), 'a.json');
+      writeTextLazy(file, 'one');
+      writeTextLazy(file, 'two');
+      // While the first write lands and the second one starts, a read never sees the first text again.
+      const seen: (string | undefined)[] = [];
+      for (const t0 = Date.now(); Date.now() - t0 < 5000 && pendingText(file) !== undefined;) { seen.push(pendingText(file)); await new Promise((r) => setTimeout(r, 1)); }
+      expect(seen).not.toContain('one');
+      expect(readFileSync(file, 'utf8')).toBe('two');
+      flushLazy();
+    } finally { setLazyWrites(false); }
+  });
+});

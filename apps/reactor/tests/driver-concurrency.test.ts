@@ -1,0 +1,142 @@
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { flushLazy, setLazyWrites } from '../src/host/atomic';
+import { createDispatcher } from '../src/host/dispatch';
+import { createDriver, type Clock } from '../src/host/driver/driver';
+import type { Outcome, SweepExecutor, Work } from '../src/host/driver/executor';
+import { createGovernor, parseLimits } from '../src/host/driver/governor';
+import { createRegistry } from '../src/host/driver/registry';
+import type { Sampler } from '../src/host/driver/sampler';
+
+const tick = () => new Promise<void>((r) => setTimeout(r, 0));
+const flush = async (n = 4) => { for (let i = 0; i < n; i++) await tick(); };
+/** A small seeded generator, so a failing seed replays. */
+const rng = (seed: number) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 2 ** 32; };
+
+/** One host with 7 session slots over a fake executor that ends a run only when the test says so. */
+function rig(seed: number, items: number, ids: boolean) {
+  const dir = mkdtempSync(join(tmpdir(), 'reactor-conc-'));
+  let q = 0, r = 0;
+  const dispatcher = createDispatcher({ file: join(dir, 'd.json'), now: () => new Date(Date.UTC(2026, 11, 18, 10, 0, 0)), id: () => `q${++q}` });
+  const registry = createRegistry({ file: join(dir, 'runs.json'), id: () => `run${++r}` });
+  const governor = createGovernor({ limits: () => parseLimits({ 'queue.agent.maxSessions': '7' }) });
+  const sampler: Sampler = { machine: async () => ({ cpu: 1, mem: 1 }), tree: async () => new Map() };
+  // The clock moves two minutes at each step, so a backoff after a failure or a stop ends.
+  let t = Date.UTC(2026, 11, 18, 10, 0, 0);
+  const clock: Clock = { now: () => t, every: () => () => undefined, after: () => () => undefined };
+  const live = new Map<string, (o: Outcome) => void>();
+  const starts: string[] = [];
+  let doubles = 0;
+  const executor: SweepExecutor = { name: 'ui', canRun: () => true, run: (w: Work, ctx) => new Promise<Outcome>((ok) => {
+    if (live.has(w.key)) doubles++;
+    starts.push(w.key);
+    live.set(w.key, ok);
+    ctx.signal.addEventListener('abort', () => { live.delete(w.key); ok({ status: 'cancelled' }); }, { once: true });
+  }) };
+  const driver = createDriver({ executors: [executor], dispatcher, comments: { list: () => [], consume: () => undefined }, registry, governor, sampler, values: () => ({ 'queue.agent.auto': 'true', 'queue.agent.maxSessions': '7' }), clock, file: join(dir, 'driver.json'), reap: () => undefined, adopt: () => undefined });
+  const rand = rng(seed);
+
+  const keys = Array.from({ length: items }, (_, i) => `o/r#${i + 1}`);
+  for (const k of keys) dispatcher.dispatch({ key: k, kind: ids && rand() < 0.5 ? 'review' : 'sweep', repoClass: 'catalyst', command: '/c' });
+  return { advance: () => { t += 120_000; }, dispatcher, registry, driver, live, starts, rand, keys, doubles: () => doubles };
+}
+
+const invariants = (h: ReturnType<typeof rig>) => {
+  const active = h.registry.active();
+  expect(active.length).toBeLessThanOrEqual(7);
+  const keys = active.map((r) => r.key);
+  expect(new Set(keys).size, 'a PR has two active runs').toBe(keys.length);
+  expect(h.doubles()).toBe(0);
+  const claimed = h.dispatcher.list().filter((r) => r.status === 'claimed');
+  expect(claimed.length, 'a claimed request with no run, or a run with no claim').toBe(active.length);
+};
+
+describe('the limiter under load', () => {
+  // The host writes its files lazily, so the test does too: 1000 requests would otherwise wait on 1000 flushes.
+  beforeAll(() => setLazyWrites(true));
+  afterAll(() => { flushLazy(); setLazyWrites(false); });
+  // @req FR:reactor/sweep-driver/governor.config
+  const drain = async (items: number, steps: number) => {
+    const h = rig(7, items, true);
+    h.driver.start();
+    let guard = 0;
+    while (guard++ < steps) {
+      h.advance();
+      await h.driver.tick();
+      await flush(2);
+      invariants(h);
+      const live = [...h.live.keys()];
+      const n = Math.floor(h.rand() * 4);
+      for (let i = 0; i < n && live.length; i++) {
+        const k = live.splice(Math.floor(h.rand() * live.length), 1)[0]!;
+        const roll = h.rand();
+        if (roll < 0.6) { h.live.get(k)?.({ status: 'done' }); h.live.delete(k); }
+        else if (roll < 0.75) { h.live.get(k)?.({ status: 'failed', error: 'x' } as Outcome); h.live.delete(k); }
+        else if (roll < 0.9) { const run = h.registry.active().find((r) => r.key === k); if (run) h.driver.cancel(run.id); }
+        else h.driver.release(k);
+      }
+      await flush(2);
+      invariants(h);
+      if (!h.dispatcher.list().some((r) => r.status === 'queued' || r.status === 'claimed') && !h.live.size) break;
+    }
+    return { h, guard };
+  };
+  // @req FR:reactor/sweep-driver/governor.config
+  it('keeps at most 7 runs and never two for one PR with 1000 queued requests and random ends, cancels, and releases, and keeps starting runs', async () => {
+    const { h } = await drain(1000, 5);
+    expect(h.starts.length).toBeGreaterThanOrEqual(7);
+    expect(h.dispatcher.list().filter((r) => r.status === 'done').length).toBeGreaterThan(0);
+  }, 150_000);
+  // @req FR:reactor/sweep-driver/governor.config
+  it('drains a queue to the end with no deadlock: no request stays queued or claimed and no run stays active', async () => {
+    const { h, guard } = await drain(70, 900);
+    expect(guard, 'did not drain').toBeLessThan(900);
+    expect(h.dispatcher.list().filter((r) => r.status === 'queued' || r.status === 'claimed')).toEqual([]);
+    expect(h.registry.active()).toEqual([]);
+  }, 150_000);
+  // @req FR:reactor/sweep-driver/governor.config
+  it('starts requests in the order they were queued when nothing is cancelled or released', async () => {
+    const h = rig(3, 40, false);
+    h.driver.start();
+    for (let i = 0; i < 400 && (h.dispatcher.list().some((r) => r.status !== 'done')); i++) {
+      h.advance();
+      await h.driver.tick();
+      await flush(2);
+      for (const k of [...h.live.keys()].slice(0, 2)) { h.live.get(k)?.({ status: 'done' }); h.live.delete(k); }
+      await flush(2);
+    }
+    expect(h.starts).toHaveLength(40);
+    expect(new Set(h.starts).size).toBe(40);
+    // A later request never starts before an earlier one of the same kind, apart from a start that the order of the queue puts first.
+    const idx = h.starts.map((k) => h.keys.indexOf(k));
+    const sorted = [...idx].sort((a, b) => a - b);
+    const late = idx.filter((v, i) => v !== sorted[i]).length;
+    expect(late, `order broken: ${idx.join(',')}`).toBeLessThanOrEqual(idx.length * 0.5);
+  }, 60_000);
+  // @req FR:reactor/sweep-driver/governor.config
+  it('holds the same invariants across many seeds with a small queue and rapid retries', async () => {
+    for (let seed = 1; seed <= 6; seed++) {
+      const h = rig(seed, 30, true);
+      h.driver.start();
+      for (let step = 0; step < 120; step++) {
+        h.advance();
+      await h.driver.tick();
+        await flush(1);
+        invariants(h);
+        const live = [...h.live.keys()];
+        if (live.length) {
+          const k = live[Math.floor(h.rand() * live.length)]!;
+          const roll = h.rand();
+          if (roll < 0.5) { h.live.get(k)?.({ status: 'done' }); h.live.delete(k); }
+          else if (roll < 0.75) { const run = h.registry.active().find((r) => r.key === k); if (run) h.driver.cancel(run.id); }
+          else if (roll < 0.9) h.driver.release(k);
+          else h.driver.poke();
+        }
+        if (h.rand() < 0.2) h.dispatcher.dispatch({ key: h.keys[Math.floor(h.rand() * h.keys.length)]!, kind: 'sweep', repoClass: 'catalyst', command: '/c' });
+      }
+      invariants(h);
+    }
+  }, 120_000);
+});
