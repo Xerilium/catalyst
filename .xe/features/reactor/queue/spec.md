@@ -53,20 +53,20 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
   - Needs decision
   - Needs live test, by label or by the owner's own live validation checklist (`FR:groups.live.checklist`)
   - The remaining groups, by who wrote the PR
-- **FR:groups.tree** (P1): Queue MUST place every PR in one leaf group, and MUST define each leaf under one parent or alone, in this order:
+- **FR:groups.tree** (P1): Queue MUST place every PR in one leaf group, and MUST define each leaf under one parent or alone, in this order, and this list is the only statement of the approved groups; no group, sub-group, or title outside it exists, and a change to it needs the owner's approval:
   - Pinned
-  - Queued for AI
+  - Queued for AI: Running now, Reviews, Updates, Refreshing PR status, WIP
   - Needs review: Draft review, Publish draft review, Recommend: Approve, Recommend: Request changes, Not reviewed
-  - Needs decision
-  - Needs live test
+  - Needs decision: Questions, Approvals, Suggested tasks, Escalations
+  - Needs live test: Active server, Pending
   - My WIP
   - Needs Autopilot: Approved by others, Needs attention, Pending review, Draft
   - On hold: Paused by label (`paused`), Snoozed
   - Waiting on others: Approved, Needs review, Pending changes, Recommend: Wait for changes, WIP, Draft
   - Does not fit a group
   - **FR:groups.tree.id** (P2): Row MUST carry the leaf id in `group`, and MUST NOT carry a parent, since the tree fixes the parent of each leaf
-    - Leaf ids: `pinned`, `pending`, `draft-review`, `publish`, `approval`, `review`, `unreviewed`, `decision`, `live`, `autopilot-approved`, `autopilot-attention`, `autopilot`, `my-wip`, `autopilot-draft`, `sweep`, `paused`, `snoozed`, `waiting`, `waiting-other`, `waiting-gate`, `waiting-review`, `changes`, `recommend-wait`, `waiting-wip`, `waiting-draft`, `fit`; Queued for AI > Autopilot shows the `sweep` leaf (`FR:groups.pending.autopilot`)
-  - **FR:groups.claims** (P1): Each group MUST hold only PRs whose facts match its label. `waiting` (Approved by you) holds only PRs of another person that the owner approved, never a PR the owner wrote. `waiting-other` holds a PR that another person is assigned. `waiting-gate` holds an Autopilot PR that waits on one named gate, such as a running check, another PR, or a parked run, and the row names it; a check that waits over one hour is sweep work, not a wait. `waiting-review` holds an Autopilot PR that waits on a named reviewer. An Autopilot PR with an open thread, a failing check, a conflict, or the Needs: Attention label is Queued for AI. Host MUST read the merge state of GitHub with each poll: an approved Autopilot PR that is CLEAN or UNSTABLE (non-required checks only) is Queued for AI > Merge with no wait on a running check, and a DIRTY, BEHIND, or BLOCKED PR is work for the agent unless a named gate holds it.
+    - Leaf ids: `pinned`, `pending`, `draft-review`, `publish`, `approval`, `review`, `unreviewed`, `decision`, `live-active`, `live`, `my-wip`, `autopilot-approved`, `autopilot-attention`, `autopilot`, `autopilot-draft`, `paused`, `snoozed`, `waiting`, `waiting-review`, `changes`, `recommend-wait`, `waiting-wip`, `waiting-draft`, `fit`; the sub-groups of Queued for AI and Needs decision are `detail.queued.sub` and the kind of the decision, not leaf ids
+  - **FR:groups.claims** (P1): Each group MUST hold only PRs whose facts match its label, and the next action of a PR picks its group. `waiting` (Approved) holds only PRs of another person that the owner approved, never a PR the owner wrote. `waiting-review` (Waiting on others > Needs review) holds an Autopilot PR that waits on a named reviewer. An Autopilot PR that waits on a running check, another PR, or a parked run is Queued for AI > Refreshing PR status, with the gate on the row (`detail.gate`), because Reactor reads it again when the gate clears; a parked run that cannot clear is Needs decision. A check that waits over one hour is sweep work, not a wait. An Autopilot PR with an open thread, a failing check, a conflict, or the Needs: Attention label is Queued for AI > Updates. Host MUST read the merge state of GitHub with each poll: an approved Autopilot PR that is CLEAN or UNSTABLE (non-required checks only) is Queued for AI > Updates with the mark `merge` and no wait on a running check, and a DIRTY, BEHIND, or BLOCKED PR is work for the agent unless a named gate holds it.
   - **FR:groups.pinned** (P1): Pinned: Host MUST show each PR the owner pinned only in this top-level group, newest pin first; the board shows the group only while the `Pinned` nav item is selected (see `FR:reactor/board-page/filter.pinned`)
   - The row carries `detail.pinned`, `detail.pinnedFrom` (the group it would be in), and `detail.pinnedAt`
   - The sweep and the queue process a pinned PR by its real group
@@ -77,7 +77,7 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
   - **FR:groups.pending.reactor** (P1): Host MUST put into this group each PR that Reactor does or will do work on, over the group the board gave it, so a PR shows once
   - A PR that is handled and unchanged, in cooldown, or held while Auto-sweep is off stays in its own group
   - A My WIP row with a WIP label, no Reactor run, and no agent session stays there with `detail.wipNote` `WIP label, no Reactor run`
-  - **FR:groups.pending.sub** (P1): A row here MUST carry `detail.queued` with one `sub` of `running`, `checking`, `review`, `update`, or `wip`, the first that fits by next action (Autopilot is no subgroup)
+  - **FR:groups.pending.sub** (P1): A row here MUST carry `detail.queued` with one `sub` of `running` (Running now), `review` (Reviews), `update` (Updates, which holds every AI action that changes or answers a PR, a rebase, a reply, and a merge), `checking` (Refreshing PR status, no AI), or `wip` (WIP), the first that fits by next action (Autopilot and Merge are no subgroup, only a mark on the row)
   - The other `detail.queued` fields are `kind`, `why`, `idle`, `rank` (place in the processing order), `origin`, `autopilot`, and `approved`; a decision the host raised carries `detail.decisionKind`
   - **FR:groups.pending.except** (P1): Queue MUST leave a PR with Snooze out of this group
     - Queue MUST also leave out a PR with Live test once a server runs
@@ -130,13 +130,13 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
   - **FR:groups.autopilot.sort** (P2): Queue MUST sort the four leaves by changed `.xe/` lines, fewest first, then by changed lines
 - **FR:groups.sweep** (P1): Queue MUST NOT have an Autopilot group or an idle leaf: an open Autopilot PR of the owner (not draft, paused, WIP, or in live test) has exactly one state, and `need.ts` MUST return one of four, never idle:
   1. Work or due: Queued for AI (`pending`), queued or running, with the reason on the row; the one-hour cooldown shows as `next sweep in N min`
-  2. A named gate outside Reactor: a running check, a required reviewer, the author, a merge queue, or a registry park; it shows in the Waiting group of that gate (`waiting-review`, `waiting`), with the gate on the row (`detail.gate`)
+  2. A named gate outside Reactor: a running check, a required reviewer, the author, a merge queue, or a registry park; a required reviewer shows in Waiting on others > Needs review (`waiting-review`), and any other gate shows in Queued for AI > Refreshing PR status, with the gate on the row (`detail.gate`)
   3. A run ended, nothing changed, and no gate: a bug state, so the PR goes to Needs decision with the cause (`FR:reactor/sweep-driver/auto.idle.cause`)
-  4. Merge-ready: Queued for AI > Merge (`sub: merge`), with `approved` set (`FR:groups.pending.autopilot.split`), until the sweep merges it; a merge that fails or changes nothing goes to Needs decision
-  - Queue MUST mark the row `detail.autopilot`; the id `sweep` remains only to read a list an older host saved, and no host writes it
+  4. Merge-ready: Queued for AI > Updates (`sub: update`, mark `merge`), with `approved` set (`FR:groups.pending.autopilot.split`), until the sweep merges it; a merge that fails or changes nothing goes to Needs decision
+  - Queue MUST mark the row `detail.autopilot`; the id `sweep` remains only to read a list an older host saved, and no host writes it or shows it as a group
   - **FR:groups.wip.mine** (P1): My WIP: Queue MUST place the owner's PR with the WIP label in this top-level group (an open agent session alone never does). While a run of Reactor holds the PR, running or queued or claimed by the sweep, the label never counts as the owner's: the PR is in Queued for AI. A label that a run added and left on is the run's marker: for 10 minutes after the run ends the PR is not in My WIP, and the host removes the label; after that the label counts as the owner's. Agents run under the sign-in of the owner, so only the run record tells the two apart, with no subgroups, between Needs live test and Needs Autopilot, Autopilot label or not
   - **FR:groups.wip.others** (P1): Waiting on others > WIP: Queue MUST place another person's PR with the WIP label here, between Pending changes and Draft, draft or not
-  - **FR:groups.pending.autopilot** (P1): An Autopilot PR of the owner that waits for CI or a review and has no Reactor work MUST show in the Waiting group of that gate, not in Queued for AI; one with a merge conflict, open threads, a failing check, or a `Needs:` label has work, so it shows in `update`
+  - **FR:groups.pending.autopilot** (P1): An Autopilot PR of the owner that waits for CI or a review and has no Reactor work MUST show in Waiting on others > Needs review when the gate is a reviewer and in Queued for AI > Refreshing PR status when the gate is a check, another PR, or a parked run; one with a merge conflict, open threads, a failing check, or a `Needs:` label has work, so it shows in `update`
     - **FR:groups.pending.autopilot.split** (P1): Host MUST mark an Autopilot PR `approved` in `detail.queued` when the board read shows it approved with no failing check, conflict, open thread, or requested change, with no extra GitHub call
 - **FR:groups.paused** (P1): Paused by label, a leaf of the top-level parent `On hold` (id `grp-paused`) beside Snoozed, in that order; the parent MUST show the sum of its leaves and collapse like every other parent: Queue MUST place a PR with the label `Status: Paused` here
 - **FR:groups.snoozed** (P1): Snoozed: Queue MUST place a PR here while the owner has a live snooze on it, whatever else is true of it, and MUST NOT count it as Needs me
@@ -144,7 +144,7 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
   - **FR:groups.snoozed.expire** (P1): Queue MUST place a PR whose snooze ended in its own group again
 - **FR:groups.others** (P1): Waiting on others: Queue MUST place a PR here in one of three leaves, when no group above takes it
   - **FR:groups.others.merge** (P1): Approved: another person's non-draft PR the owner approved
-- **FR:groups.assignee** (P1): The GitHub assignee of a PR is whose turn it is: Queue MUST place a PR with an assignee other than the owner in Waiting on others, whoever wrote it, unless the PR is paused
+- **FR:groups.assignee** (P1): The GitHub assignee of a PR is whose turn it is: Queue MUST place a PR with an assignee other than the owner in Waiting on others, whoever wrote it, in the leaf its other facts pick (Approved, Needs review, Pending changes, Recommend: Wait for changes, WIP, or Draft) and in Pending changes when none applies, with the assignee on the row, unless the PR is paused
   - A PR assigned to the owner, or to no one, keeps the group its own rules give
   - A PR the owner snoozed or saved an action on keeps that group
   - The assignee shows who acts next and gives no ownership of the PR
