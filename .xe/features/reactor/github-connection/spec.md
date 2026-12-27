@@ -44,6 +44,7 @@ Project Maintainer needs to see when GitHub stops reads so that a missing queue 
 - **FR:limit.stop** (P1): Reader MUST stop at once when GitHub says the rate limit is used up
   - **FR:limit.which** (P1): Reader MUST say which limit hit on a rate-limit error: the quota of a resource (`core`, `graphql`, `search`) or a secondary limit (a `Retry-After` header or a secondary-limit message), with the quota left when GitHub reports it
   - **FR:limit.stop.retry** (P1): Reader MUST give up on a rate-limited read without a second try
+  - **FR:limit.stop.skew** (P3): Reader MUST take the gap between its clock and the Date of GitHub out of a reset time
   - **FR:limit.stop.reset** (P1): Reader MUST report when the quota resets
     - Source: `Retry-After` (seconds or a date), then `X-RateLimit-Reset`; a quarter hour from now when neither is sent
 - **FR:limit.signal** (P1): Reader MUST treat any of these as a rate limit:

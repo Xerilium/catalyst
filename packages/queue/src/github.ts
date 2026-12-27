@@ -292,7 +292,11 @@ export class GitHub {
    * Keep the quota that GitHub reports with an answer.
    * @req FR:reactor/github-connection/poll.budget
    */
+  /** The clock of GitHub minus this clock, from the `Date` of the last answer; zero until one is seen. */
+  private skewMs = 0;
   private track(h: (n: string) => string | null, graphql: boolean): void {
+    const sent = Date.parse(h('date') ?? '');
+    if (Number.isFinite(sent)) { const gap = sent - Date.now(); this.skewMs = Math.abs(gap) > 5000 ? gap : 0; }
     const remaining = Number(h('x-ratelimit-remaining'));
     const limit = Number(h('x-ratelimit-limit'));
     const reset = Number(h('x-ratelimit-reset'));
@@ -456,7 +460,8 @@ export class GitHub {
     const after = Number(raw);
     const dated = raw && !(after > 0) ? Date.parse(raw) : NaN;
     const reset = Number(h('x-ratelimit-reset'));
-    const at = after > 0 ? now + after * 1000 : dated > 0 ? dated : reset > 0 ? reset * 1000 : now + 15 * 60_000;
+    // The reset time is on the clock of GitHub; this computer's clock may be off, so the gap between them is taken out. @req FR:reactor/github-connection/limit.stop.skew
+    const at = after > 0 ? now + after * 1000 : dated > 0 ? dated - this.skewMs : reset > 0 ? reset * 1000 - this.skewMs : now + 15 * 60_000;
     const remaining = Number(h('x-ratelimit-remaining'));
     const resource = h('x-ratelimit-resource');
     // A secondary limit or a Retry-After keeps reads at the full gap for ten minutes. @req FR:reactor/github-connection/read.pace.adaptive

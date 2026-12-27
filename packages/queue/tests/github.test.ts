@@ -897,3 +897,26 @@ describe('adaptive pacing', () => {
     expect(stats.paceMs).toBeGreaterThanOrEqual(30);
   });
 });
+
+describe('a clock that is off', () => {
+  // @req FR:reactor/github-connection/limit.stop.skew
+  it('turns the reset time of GitHub into the time of this computer, when this clock is an hour ahead', async () => {
+    const real = Date.now();
+    const githubNow = real - 3_600_000;
+    const resetAt = Math.floor((githubNow + 10 * 60_000) / 1000);
+    const f: Fetch = async () => ({ ok: false, status: 403, headers: hdr({ 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': String(resetAt), date: new Date(githubNow).toUTCString() }), json: async () => ({ message: 'API rate limit exceeded' }) });
+    const err = await new GitHub('t', f, 0).login().catch((e) => e);
+    expect(err).toBeInstanceOf(RateLimitError);
+    const wait = (err as RateLimitError).resetAt.getTime() - Date.now();
+    // About ten minutes from now, not now.
+    expect(wait).toBeGreaterThan(9 * 60_000);
+    expect(wait).toBeLessThan(11 * 60_000);
+  });
+  // @req FR:reactor/github-connection/limit.stop.skew
+  it('trusts the reset time as it is when the clock of the answer is not sent or is close', async () => {
+    const reset = Math.floor(Date.now() / 1000) + 300;
+    const f: Fetch = async () => ({ ok: false, status: 403, headers: hdr({ 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': String(reset) }), json: async () => ({}) });
+    const err = (await new GitHub('t', f, 0).login().catch((e) => e)) as RateLimitError;
+    expect(Math.abs(err.resetAt.getTime() - reset * 1000)).toBeLessThan(1500);
+  });
+});
