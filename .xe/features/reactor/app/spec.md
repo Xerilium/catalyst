@@ -315,6 +315,7 @@ Project Maintainer needs the PR to open beside the list, signed in to GitHub onc
 
 ### Non-functional Requirements
 
+- **NFR:test.e2e** (P2): The built app MUST have one end-to-end smoke in real Electron, with a fake GitHub, a fake claude, and a temp home, that checks the board, the pane, the chat history, the overlays over the pane, the stall of the host, the quit with seven sessions, the identity of a bin, and the buttons by author
 - **NFR:privacy** (P1): Reactor MUST send no data off the machine except to GitHub, to Claude, and over the opt-in feedback path
 
 ## Data Model

@@ -13,7 +13,8 @@
     "test": "vitest run",
     "type-check": "tsc --noEmit",
     "package": "pnpm build && tsx scripts/package.ts",
-    "package:dir": "pnpm build && tsx scripts/package.ts --dir"
+    "package:dir": "pnpm build && tsx scripts/package.ts --dir",
+    "test:e2e": "pnpm build && node tests-electron/e2e/all.mjs"
   },
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "^0.3.355",

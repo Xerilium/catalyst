@@ -6,7 +6,7 @@
 import type { AgentSdk, SdkMessage, SdkOptions, SdkQuery } from './types';
 
 import { z } from 'zod';
-import { stat } from 'node:fs/promises';
+import { realpath, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { BIG_TRANSCRIPT_BYTES, readTranscript, transcriptFile } from './transcript';
@@ -103,12 +103,16 @@ export function realSdk(load: () => Promise<Sdk> = () => import('@anthropic-ai/c
     /** A big file reads only its end, and a file the SDK cannot read reads here; no read throws. @req FR:reactor/chat/tail.robust */
     async transcript(sessionId, cwd) {
       const root = join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'projects');
-      const file = transcriptFile(sessionId, cwd, root);
+      // Claude Code names the project folder by the real path of the working folder.
+      const real = await realpath(cwd).catch(() => cwd);
+      const file = transcriptFile(sessionId, real, root);
       const size = file ? await stat(file).then((x) => x.size).catch(() => -1) : -1;
       if (file && size > BIG_TRANSCRIPT_BYTES) return (await readTranscript(file)).messages;
       try {
         const m = await sdk();
-        return (await m.getSessionMessages(sessionId, { dir: cwd })) as unknown as SdkMessage[];
+        const got = (await m.getSessionMessages(sessionId, { dir: cwd })) as unknown as SdkMessage[];
+        // A file the SDK reads as empty may still hold lines this reader keeps.
+        return got.length || !file || size < 0 ? got : (await readTranscript(file)).messages;
       } catch {
         return file && size >= 0 ? (await readTranscript(file)).messages : [];
       }

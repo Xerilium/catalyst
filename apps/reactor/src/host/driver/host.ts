@@ -2,6 +2,7 @@
  * Builds the sweep driver for a host: the real edges, or the scripted ones when `REACTOR_MOCK_RUNNER=1`. `REACTOR_MOCK_USAGE=real` reads the real process list with the scripted runner.
  */
 import { createAgents, noSessionTools, type SessionTools } from '../agents';
+import { withApiBase } from '../api-base';
 import { createAgentRoutes } from '../agents-routes';
 import { createDesktopBridge } from '../agents-bridge';
 import { mockSessionTools } from '../agents-mock';
@@ -222,7 +223,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
   const spawnPty = loadPty();
   const cloud = createCloudExecutor({ exec: cloudExec, values, env: process.env, store: cloudStore, log: write, ...(mock || !spawnPty ? {} : { pty: spawnPty }), notReady: () => { const c = last?.checks.find((x) => x.id === 'cloud'); return c && !c.ok ? c.reason : undefined; } });
   // The PR context comment, written with the owner's GitHub sign-in. The mock writes none. @req FR:reactor/sweep-driver/context.comment
-  const writer = async () => new GitHubWriter(await tokenSource(env).get(), (url, init) => fetch(url, init) as never, { audit: auditTo(auditFile(env)) });
+  const writer = async () => new GitHubWriter(await tokenSource(env).get(), (url, init) => withApiBase(fetch, env)(url, init), { audit: auditTo(auditFile(env)) });
   const contexts = mock ? undefined : createContextStore({ writer });
   // Whether each repo has a Catalyst config, read once a board change names it. @req FR:reactor/sweep-driver/status.run
   const catalystRepos = new Map<string, boolean>();
