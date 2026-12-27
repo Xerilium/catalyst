@@ -23,7 +23,7 @@ import { factsOf } from './facts';
 import { ShipTrack } from './ShipTrack';
 import { Disclosure } from '../disclosure';
 import { FactsStrip } from './FactsStrip';
-import { dueChip, shipInfo, type Seg } from './ship';
+import { dueChip, finishOf, shipInfo, type Seg } from './ship';
 import { DecisionCard, decisionOf } from './DecisionCard';
 import { plain, plainItem } from './plain';
 import { SignpostIcon } from './SignpostIcon';
@@ -205,7 +205,7 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
   /** The PRs of the milestone from the start, for the ship track. @req FR:reactor/focus/path.track */
   const baseKeys = useRef<string[]>([]);
   if (ship) for (const r of ship.rows) { const k = focusKey(r); if (!baseKeys.current.includes(k)) baseKeys.current.push(k); }
-  const info = ship ? shipInfo(baseKeys.current, ship.rows, { done, ...(key && !gone ? { cur: key } : {}) }) : undefined;
+  const info = ship ? shipInfo(baseKeys.current, ship.rows, { done, snoozed, ...(key && !gone ? { cur: key } : {}) }) : undefined;
   const pickSeg = (sg: Seg) => { const at = order.indexOf(sg.key); if (at >= 0 && !done.includes(sg.key)) setCur(at); else if (sg.row) open(sg.row.url); };
   // @req FR:reactor/focus/card.advance.pane
   useEffect(() => { onShow(row); }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -475,6 +475,8 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
   // @req FR:reactor/focus/states.empty.back
   const sumCase = summaryCase(sumKeys.moved.length, waitCards.length + sumKeys.skipped.length);
   const openNext = () => { if (mode !== 'all') pick('all'); else advance({}); };
+  /** The chip of added PRs: inline after the count, one button that adds them to the path. @req FR:reactor/focus/path.new */
+  const newChip = fresh.length > 0 ? <Button size="small" appearance="secondary" className="rx-fo-new" data-testid="focus-new" onClick={fold}>{t(fresh.length === 1 ? 'focusNewPr' : 'focusNewPrs', { n: fresh.length })}</Button> : null;
   const goAgain = () => { setSkipped([]); const q2 = focusQueue(rows, { ...opts, skipped: [] }); setOrder(q2.map((c) => c.key)); setCur(0); };
   const nextCard = waitCards[0];
   const clamp = (x: string, n: number) => (x.length > n ? `${x.slice(0, n - 1).trimEnd()}…` : x);
@@ -560,11 +562,11 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
       {ship && info && (
         <div className="rx-sh-wrap" data-testid="focus-ship">
           <ShipTrack info={info} line={t('focusTrackLine', { n: info.cleared, m: info.m, need: info.needs, ai: info.ai + info.others })} onPick={pickSeg} />
-          <div className="rx-sh-line" data-testid="focus-track-line"><span><b>{t('focusCleared', { n: info.cleared, m: info.m })}</b></span><span>{t('focusSplitLine', { need: info.needs, ai: info.ai })}{info.others > 0 ? t('focusSplitOthers', { n: info.others }) : ''}</span></div>
+          <div className="rx-sh-line" data-testid="focus-track-line"><span><b>{t('focusCleared', { n: info.cleared, m: info.m })}</b>{newChip}</span><span>{t('focusSplitLine', { need: info.needs, ai: info.ai })}{info.others > 0 ? t('focusSplitOthers', { n: info.others }) : ''}{info.snoozed > 0 ? t('focusSplitSnoozed', { n: info.snoozed }) : ''}</span></div>
         </div>
       )}
       {/* @req FR:reactor/focus/queue.live.chip */}
-      {fresh.length > 0 && <Button size="small" appearance="secondary" className="rx-fo-new" data-testid="focus-new" onClick={fold}>{t('focusNew', { n: fresh.length })}</Button>}
+      {!ship && newChip}
       {/* @req FR:reactor/focus/a11y.region */}
       {/* @req FR:reactor/focus/a11y.announce */}
       <p className="rx-fo-live" role="status" aria-live="polite">{row ? t('focusLive', { title: cardTitle(row), why: card?.why ?? '', n: done.length + cur + 1, total }) : ''}</p>
@@ -578,17 +580,20 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
       {msg && <Callout tone="critical"><span className="rx-sbt">{msg}</span></Callout>}
       {ship && info && (finished || (empty && done.length === 0)) && (() => {
         // @req FR:reactor/focus/path.blocked
-        const idle = info.needs === 0 && info.ai + info.others > 0;
-        const almost = info.needs === 0 && info.ai + info.others === 0 && info.passed > 0;
-        const title = idle ? S.focusIdle : almost ? t('focusAlmost', { name: ship.name }) : t('focusReady', { name: ship.name });
-        const line = idle ? t('focusIdleLine', { n: info.ai + info.others }) : almost ? t('focusAlmostLine', { n: info.passed }) : t('focusReadyLine', { m: info.m });
+        const kind = finishOf(info);
+        const skippedN = info.segs.filter((x) => (x.state === 'step' || x.state === 'cur') && skipped.includes(x.key)).length;
+        const why = [skippedN > 0 ? t('focusStillSkipped', { n: skippedN }) : '', info.needs - skippedN > 0 ? t('focusStillFiltered', { n: info.needs - skippedN }) : ''].filter(Boolean).join(', ');
+        const title = { still: t('focusStill', { n: info.needs }), snoozed: t('focusSnoozedTitle', { n: info.snoozed }), idle: S.focusIdle, almost: t('focusAlmost', { name: ship.name }), ready: t('focusReady', { name: ship.name }) }[kind];
+        const line = { still: t('focusStillLine', { why }), snoozed: S.focusSnoozedLine, idle: t('focusIdleLine', { n: info.ai + info.others }), almost: t('focusAlmostLine', { n: info.passed }), ready: t('focusReadyLine', { m: info.m }) }[kind];
+        const goThem = () => { setMode('all'); setBox(undefined); setSkipped([]); const q2 = focusQueue(rows, { ...opts, mode: 'all', boxMinutes: undefined, skipped: [] } as typeof opts); setOrder(q2.map((c) => c.key)); setCur(0); };
         return (
           <div className="rx-sh-end" data-testid="focus-ship-end">
             <h2 tabIndex={-1} ref={head} data-testid="focus-ship-title">{title}</h2>
             <p>{line}</p>
             <div className="rx-fo-acts" role="group" aria-label={S.focusActions}>
-              {!idle && !almost && <Button appearance="primary" size="large" data-primary data-testid="focus-open-milestone" onClick={() => open(ship.url) /* @req FR:reactor/focus/path.finish.open */}>{S.focusOpenMilestone}</Button>}
-              <Button appearance={idle || almost ? 'primary' : 'secondary'} size="large" data-testid="focus-back" onClick={() => onExit()}>{S.focusBack}</Button>
+              {kind === 'still' && <Button appearance="primary" size="large" data-primary data-testid="focus-go-them" onClick={goThem}>{S.focusGoThem}</Button>}
+              {kind === 'ready' && <Button appearance="primary" size="large" data-primary data-testid="focus-open-milestone" onClick={() => open(ship.url) /* @req FR:reactor/focus/path.finish.open */}>{S.focusOpenMilestone}</Button>}
+              <Button appearance={kind === 'ready' || kind === 'still' ? 'secondary' : 'primary'} size="large" data-testid="focus-back" onClick={() => onExit()}>{S.focusBack}</Button>
             </div>
           </div>
         );

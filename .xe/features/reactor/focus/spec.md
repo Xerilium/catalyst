@@ -296,6 +296,11 @@ Project Maintainer needs to move fast without fear, so that every action has a s
   - **FR:path.track** (P0): The ship track MUST draw one segment per PR, by who owns each part
   - **FR:path.track.click** (P1): A click on a segment MUST jump to that step
   - **FR:path.finish** (P0): The finish state MUST read `{Milestone} is ready to ship` with one next step
+  - **FR:path.finish.ready** (P0): The finish state MUST read `ready to ship` only when every PR is cleared and none is skipped, snoozed, or held
+  - **FR:path.finish.still** (P0): When the queue ends with PRs that still need the owner, the finish state MUST read `{n} still need you` with the cause
+  - **FR:path.finish.still.go** (P0): `Go to them` MUST re-queue exactly the skipped and filtered PRs, and `Open the milestone` MUST NOT show
+  - **FR:path.finish.one** (P1): The finish state MUST show one title, and the title MUST agree with the counts under the track
+  - **FR:path.new** (P1): The new-PR chip MUST sit inline after the count, read `{n} new PR`, and add those PRs to the path on a click
   - **FR:path.finish.open** (P1): `Open the milestone` MUST open the GitHub milestones page in the pane
   - **FR:path.blocked** (P1): When only the AI holds PRs, Focus MUST read `Nothing needs you now` with `Back to the list`
   - **FR:path.options** (P1): A question MUST show a radio for one answer and a checkbox for many

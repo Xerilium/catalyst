@@ -4,24 +4,25 @@ import { focusKey } from '@xerilium/catalyst-queue/focus';
 import { S, t } from '../strings';
 
 /** What one PR of the milestone is on the path. @req FR:reactor/focus/path.track */
-export type SegState = 'cleared' | 'passed' | 'cur' | 'step' | 'ai' | 'others';
+export type SegState = 'cleared' | 'passed' | 'cur' | 'step' | 'ai' | 'others' | 'snoozed';
 
 export interface Seg { key: string; state: SegState; row?: QueueRow }
 
-export interface ShipInfo { segs: Seg[]; m: number; cleared: number; needs: number; ai: number; others: number; passed: number }
+export interface ShipInfo { segs: Seg[]; m: number; cleared: number; needs: number; ai: number; others: number; passed: number; snoozed: number }
 
-const ORDER: SegState[] = ['cleared', 'passed', 'cur', 'step', 'ai', 'others'];
+const ORDER: SegState[] = ['cleared', 'passed', 'cur', 'step', 'snoozed', 'ai', 'others'];
 
 /**
  * The segments of the ship track, in path order, and the counts under it.
  * @req FR:reactor/focus/path.progress
  * @req FR:reactor/focus/path.track
  */
-export function shipInfo(base: string[], rows: QueueRow[], o: { done: string[]; cur?: string }): ShipInfo {
+export function shipInfo(base: string[], rows: QueueRow[], o: { done: string[]; cur?: string; snoozed?: string[] }): ShipInfo {
   const by = new Map(rows.map((r) => [focusKey(r), r] as const));
   const segs: Seg[] = base.map((key) => {
     const row = by.get(key);
     if (!row) return { key, state: 'cleared' as const };
+    if (o.snoozed?.includes(key)) return { key, state: 'snoozed' as const, row };
     if (o.done.includes(key)) return { key, state: 'passed' as const, row };
     if (key === o.cur) return { key, state: 'cur' as const, row };
     const c = classify(row).state;
@@ -29,7 +30,7 @@ export function shipInfo(base: string[], rows: QueueRow[], o: { done: string[]; 
   });
   segs.sort((a, b) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state));
   const n = (s: SegState) => segs.filter((x) => x.state === s).length;
-  return { segs, m: segs.length, cleared: n('cleared') + n('passed'), needs: n('cur') + n('step'), ai: n('ai'), others: n('others'), passed: n('passed') };
+  return { segs, m: segs.length, cleared: n('cleared') + n('passed'), needs: n('cur') + n('step'), ai: n('ai'), others: n('others'), passed: n('passed'), snoozed: n('snoozed') };
 }
 
 const DAY = 86_400_000;
@@ -50,4 +51,19 @@ export function dueChip(dueOn: string | undefined, now: number): DueChip | undef
   if (days < 0) return { tone: 'over', text: t(days === -1 ? 'focusDueOver1' : 'focusDueOver', { date, n: -days }) };
   if (days === 0) return { tone: 'soon', text: S.focusDueToday };
   return { tone: days <= 3 ? 'soon' : 'ok', text: t(days === 1 ? 'focusDueLeft1' : 'focusDueLeft', { date, n: days }) };
+}
+
+export type FinishKind = 'ready' | 'almost' | 'idle' | 'snoozed' | 'still';
+
+/**
+ * Which finish state the counts allow. Ready to ship needs every PR cleared and none skipped, snoozed, or held.
+ * @req FR:reactor/focus/path.finish.ready
+ * @req FR:reactor/focus/path.finish.one
+ */
+export function finishOf(i: Pick<ShipInfo, 'm' | 'cleared' | 'needs' | 'ai' | 'others' | 'passed' | 'snoozed'>): FinishKind {
+  if (i.needs > 0) return 'still';
+  if (i.snoozed > 0) return 'snoozed';
+  if (i.ai + i.others > 0) return 'idle';
+  if (i.passed > 0) return 'almost';
+  return i.cleared === i.m ? 'ready' : 'idle';
 }

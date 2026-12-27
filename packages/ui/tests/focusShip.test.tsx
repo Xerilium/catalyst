@@ -149,3 +149,54 @@ describe('the track', () => {
     expect(screen.queryByTestId('focus-due')).toBeNull();
   });
 });
+
+describe('the finish title', () => {
+  const kinds = async () => (await import('../src/focus/ship')).finishOf;
+  // @req FR:reactor/focus/path.finish.ready
+  // @req FR:reactor/focus/path.finish.one
+  it('reads ready to ship only when every PR is cleared and none is left over', async () => {
+    const finishOf = await kinds();
+    const out: Record<string, number> = {};
+    for (const needs of [0, 2]) for (const ai of [0, 1]) for (const others of [0, 1]) for (const snoozed of [0, 1]) for (const passed of [0, 1]) for (const cleared of [0, 3, 6]) {
+      const m = 6;
+      const k = finishOf({ m, cleared: cleared + passed, needs, ai, others, passed, snoozed });
+      out[k] = (out[k] ?? 0) + 1;
+      if (k === 'ready') expect(needs + ai + others + snoozed + passed).toBe(0);
+      if (k === 'ready') expect(cleared).toBe(m);
+      if (needs > 0) expect(k).toBe('still');
+      if (needs === 0 && snoozed > 0) expect(k).toBe('snoozed');
+    }
+    expect(Object.keys(out).sort()).toEqual(['almost', 'idle', 'ready', 'snoozed', 'still']);
+  });
+  it('never contradicts the counts line in a walked milestone', async () => {
+    const { user } = await start(board(), {});
+    await user.keyboard('f');
+    await user.click(await screen.findByTestId('focus-skip'));
+    for (let i = 0; i < 6 && !screen.queryByTestId('focus-ship-end'); i++) {
+      const p = screen.queryByTestId('focus-primary');
+      if (!p) break;
+      const radio = screen.queryAllByRole('radio');
+      if (radio.length) await user.click(radio[0]!);
+      await user.click(p);
+      if (screen.queryByTestId('focus-send-now')) await user.click(screen.getByTestId('focus-send-now'));
+    }
+    const end = await screen.findByTestId('focus-ship-end');
+    expect(end).not.toHaveTextContent('ready to ship');
+    expect(screen.getByTestId('focus-track-line')).toHaveTextContent('need you');
+  });
+  // @req FR:reactor/focus/path.finish.still
+  // @req FR:reactor/focus/path.finish.still.go
+  it('says how many still need you when a step was skipped, and Go to them brings them back', async () => {
+    const rows = [board()[0]!, board()[1]!];
+    const { user } = await start(rows, {});
+    await user.keyboard('f');
+    await user.click(await screen.findByTestId('focus-skip'));
+    await user.click(await screen.findByTestId('focus-skip'));
+    const end = await screen.findByTestId('focus-ship-end');
+    expect(within(end).getByRole('heading')).toHaveTextContent(/still need you/);
+    expect(screen.queryByTestId('focus-open-milestone')).toBeNull();
+    await user.click(screen.getByTestId('focus-go-them'));
+    expect(await screen.findByTestId('focus-card')).toBeInTheDocument();
+    expect(screen.queryByTestId('focus-ship-end')).toBeNull();
+  });
+});

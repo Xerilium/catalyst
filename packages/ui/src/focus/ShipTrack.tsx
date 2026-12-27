@@ -6,7 +6,7 @@ import type { Seg, ShipInfo } from './ship';
  * @req FR:reactor/focus/path.track
  */
 export function ShipTrack({ info, line, onPick }: { info: ShipInfo; line: string; onPick: (s: Seg) => void }) {
-  const word = (s: Seg) => ({ cleared: S.focusSegCleared, passed: S.focusSegPassed, cur: S.focusSegNeeds, step: S.focusSegNeeds, ai: S.focusSegAi, others: S.focusSegOthers })[s.state];
+  const word = (s: Seg) => ({ cleared: S.focusSegCleared, passed: S.focusSegPassed, cur: S.focusSegNeeds, step: S.focusSegNeeds, ai: S.focusSegAi, others: S.focusSegOthers, snoozed: S.focusSegSnoozed })[s.state];
   const label = (s: Seg) => (s.row ? t('focusSegTip', { pr: `${s.row.repo.split('/').pop()} ${s.row.number}`, title: s.row.detail?.subject ?? s.row.title, state: word(s) }) : t('focusSegGone', { pr: s.key }));
   return (
     <div className="rx-sh" data-testid="focus-track" role="img" aria-label={line}>

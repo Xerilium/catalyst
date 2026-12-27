@@ -252,12 +252,12 @@ describe('new cards', () => {
     const next = mk(5, 'autopilot-approved', { importance: 'blocker' }, { action: 'autopilot', minutes: 1 });
     (h.queue as unknown as Mock).mockResolvedValue(list([...rows(), next]));
     await act(async () => { ((h.subscribe as unknown as Mock).mock.calls[0]![0] as () => void)(); });
-    const chip = await screen.findByRole('button', { name: '+1 new' });
+    const chip = await screen.findByRole('button', { name: '1 new PR' });
     expect(card()).toHaveTextContent('Subject 1');
     expect(prog()).toMatch(/1 of 3/);
     await user.click(chip);
     expect(card()).toHaveTextContent('Subject 1');
-    expect(screen.queryByRole('button', { name: '+1 new' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '1 new PR' })).toBeNull();
     await user.keyboard('j');
     expect(card()).toHaveTextContent('Subject 5');
   });

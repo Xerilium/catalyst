@@ -10,6 +10,8 @@
 .rx-fo-mode { background: transparent; color: var(--gen-color-text-primary); border: 1px solid var(--gen-color-surface-stroke); border-radius: var(--gen-radius-m); padding: 4px var(--gen-space-s); font-size: inherit; font-family: inherit; }
 .rx-fo-mode:disabled { opacity: .55; }
 .rx-fo-new { align-self: flex-start; margin-block-end: var(--gen-space-m); }
+.rx-sh-line .rx-fo-new { margin: 0 0 0 8px; }
+.rx-sh-seg[data-s=snoozed] i { border-top: 1px dotted var(--gen-color-text-secondary); }
 .rx-fo-card { display: flex; flex-direction: column; min-width: 0; }
 /* One column, one left edge: the crumb, title, status, question, actions, and disclosures all start at the same x. @req FR:reactor/focus/layout.edge */
 .rx-fo-refline { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-height: 20px; margin-block-end: 12px; color: var(--gen-color-text-secondary); font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: .01em; font-variant-numeric: tabular-nums; min-width: 0; }
