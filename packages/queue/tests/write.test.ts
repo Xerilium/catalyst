@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Fetch } from '../src/github';
-import { FALLBACK, REPO_COMMANDS_KEY, fallbackCommand, parseRepoCommands, stringifyRepoCommands } from '../src/commands';
+import { COMMAND_STEPS, FALLBACK, REPO_COMMANDS_KEY, fallbackCommand, parseRepoCommands, stringifyRepoCommands } from '../src/commands';
 import { AUTOPILOT_LABEL, GitHubWriter, WriteError, commandFor, labelNames, repoClassOf } from '../src/write';
 
 /** A fake GitHub: no request leaves the process. Records each one. */
@@ -56,9 +56,63 @@ describe('repo class and commands', () => {
     const v = { [REPO_COMMANDS_KEY]: JSON.stringify({ 'o/r': { review: '/mine', sweep: '/mine' } }) };
     expect(commandFor('review', 'catalyst', 'o/r', 5, v)).toBe('/catalyst:pr-review 5 autonomous');
     expect(commandFor('sweep', 'catalyst', 'o/r', 5, v)).toBe('/catalyst:pr-sweep 5 autonomous');
-    // @req FR:reactor/actions/loop.command
-    expect(commandFor('loop', 'catalyst', 'o/r', 5, v)).toBe('/catalyst:pr-loop 5');
-    expect(commandFor('loop', 'other', 'o/r', 5, v)).toBe('/catalyst:pr-loop 5');
+  });
+  // @req FR:reactor/actions/dispatch.command.loop
+  describe('the command of a Loop', () => {
+    const own = { [REPO_COMMANDS_KEY]: JSON.stringify({ 'o/r': { loop: '/my-loop {repo}#{pr}' } }) };
+    const some = { [REPO_COMMANDS_KEY]: JSON.stringify({ 'o/r': { review: '/my-review {pr}', update: '/my-update {pr}' } }) };
+    const no = (t: string) => { expect(t).not.toMatch(/merge the|gh pr merge|add-label|--add-label/i); expect(t).toMatch(/never merge/i); expect(t).toMatch(/never add or remove a label/i); };
+    it('takes the own loop command of a repo that is not a Catalyst repo, and ignores one saved for a Catalyst repo', () => {
+      expect(commandFor('loop', 'other', 'o/r', 5, own)).toBe('/my-loop o/r#5');
+      expect(commandFor('loop', 'catalyst', 'o/r', 5, own)).toBe('/catalyst:pr-loop 5');
+      const all = { [REPO_COMMANDS_KEY]: JSON.stringify({ 'o/r': { loop: '/l', review: '/r', update: '/u', sweep: '/s' } }) };
+      expect(commandFor('review', 'catalyst', 'o/r', 5, all)).toBe('/catalyst:pr-review 5 autonomous');
+      expect(commandFor('sweep', 'catalyst', 'o/r', 5, all)).toBe('/catalyst:pr-sweep 5 autonomous');
+    });
+    it('runs the Catalyst loop in a Catalyst repo with no loop command of its own', () => {
+      expect(commandFor('loop', 'catalyst', 'o/r', 5, {})).toBe('/catalyst:pr-loop 5');
+      expect(commandFor('loop', 'catalyst', 'o/r', 5, some)).toBe('/catalyst:pr-loop 5');
+    });
+    const REV = 'Review it with /pr-review 5';
+    const UPD = 'with /pr-update 5';
+    const DIRECT_REV = 'Review the diff yourself';
+    const DIRECT_UPD = 'Fix the real findings yourself: Edit, commit, and push to the PR branch';
+    const check = (t: string) => { expect(t).toContain('PR 5 of o/r'); expect(t).toContain('at most 5 rounds'); expect(t).toContain('REACTOR-LOOP: clean | dirty | escalated'); expect(t).toContain('REACTOR-QUESTION'); expect(t).not.toMatch(/[{}]/); no(t); };
+    it('uses both commands of the repo, and names no direct step', () => {
+      const t = commandFor('loop', 'other', 'o/r', 5, {}, false, { review: '/pr-review {pr}', update: '/pr-update {pr}' });
+      check(t);
+      expect(t).toContain(REV); expect(t).toContain(UPD);
+      expect(t).not.toContain(DIRECT_REV); expect(t).not.toContain(DIRECT_UPD);
+    });
+    it('uses the review command and does the fix step directly when the repo has no update command', () => {
+      const t = commandFor('loop', 'other', 'o/r', 5, {}, false, { review: '/pr-review {pr}' });
+      check(t);
+      expect(t).toContain(REV); expect(t).toContain(DIRECT_UPD);
+      expect(t).not.toMatch(/pr-update/);
+    });
+    it('reviews the diff directly and uses the update command when the repo has no review command', () => {
+      const t = commandFor('loop', 'other', 'o/r', 5, {}, false, { update: '/pr-update {pr}' });
+      check(t);
+      expect(t).toContain(DIRECT_REV); expect(t).toContain(UPD);
+      expect(t).not.toMatch(/pr-review/);
+    });
+    it('does both steps directly when the repo has no PR command, and names no command', () => {
+      const t = commandFor('loop', 'other', 'o/r', 5, {});
+      check(t);
+      expect(t).toContain(DIRECT_REV); expect(t).toContain(DIRECT_UPD);
+      expect(t).not.toMatch(/pr-review|pr-update/);
+    });
+    it('takes the review and update commands the owner set for the repo before an installed one', () => {
+      const t = commandFor('loop', 'other', 'o/r', 5, some, false, { review: '/pr-review {pr}' });
+      check(t);
+      expect(t).toContain('Review it with /my-review 5'); expect(t).toContain('with /my-update 5');
+      expect(t).not.toContain('/pr-review');
+    });
+    it('shows the guidance with the PR left open as the placeholder of the editor, and lists loop as a step', () => {
+      expect(COMMAND_STEPS).toContain('loop');
+      expect(fallbackCommand('loop')).toContain('PR {pr} of {repo}');
+      expect(parseRepoCommands(JSON.stringify({ 'O/R': { loop: ' /x ' } }))).toEqual({ 'o/r': { loop: '/x' } });
+    });
   });
   // @req FR:reactor/actions/dispatch.command.repo
   it('takes the commands of the repo, with the PR and repo filled in', () => {

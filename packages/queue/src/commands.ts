@@ -1,13 +1,15 @@
 /**
- * The agent commands of a repo that is not a Catalyst repo: the owner's own Sweep, Review, and Update, and the generic guidance Reactor runs when one is empty.
+ * The agent commands of a repo that is not a Catalyst repo: the owner's own Sweep, Review, Update, and Loop, and the generic guidance Reactor runs when one is empty.
  */
 
 /** The key that holds the commands of every repo, as JSON text: `{ "owner/repo": { "sweep": "", "review": "", "update": "" } }`. @req FR:reactor/actions/dispatch.command.repo */
 export const REPO_COMMANDS_KEY = 'queue.repo-commands';
 
-export type CommandStep = 'sweep' | 'review' | 'update';
+export type CommandStep = 'sweep' | 'review' | 'update' | 'loop';
 export type RepoCommands = Partial<Record<CommandStep, string>>;
-export const COMMAND_STEPS: CommandStep[] = ['sweep', 'review', 'update'];
+export const COMMAND_STEPS: CommandStep[] = ['sweep', 'review', 'update', 'loop'];
+/** The most rounds the guidance of a Loop allows. */
+export const LOOP_ROUNDS = 5;
 
 /**
  * The generic guidance, bundled as data. Nothing reads it from a path at run time.
@@ -22,8 +24,28 @@ export const FALLBACK = {
   adapted: ['"own PR" is read as a PR the signed-in owner authored', '{pr} is added after the command name'],
 };
 
+/** The PR commands a repo has, as the name to run for each step: its own setting, else an installed one such as `/pr-review`. Absent means the agent does the step. */
+export interface PrCommands { review?: string; update?: string }
+
+/**
+ * The guidance of a Loop for a repo with no loop command and no Catalyst: rounds of review and update.
+ * Each step is one snippet: a step with a command runs it, and a step with none is done by the agent, so the text never names a command the repo lacks.
+ * It adds no merge and no label. Reactor asks for the final line and the questions in its own prompt too.
+ * @req FR:reactor/actions/dispatch.command.loop
+ */
+const STEP = {
+  review: (cmd?: string) => (cmd ? `Review it with ${cmd}` : 'Review the diff yourself for correctness, tests, and UX or API impact'),
+  update: (cmd?: string) => (cmd ? `Fix the real findings, and answer and resolve the review threads, with ${cmd}` : 'Fix the real findings yourself: Edit, commit, and push to the PR branch, then answer and resolve the review threads'),
+};
+export function fallbackLoop(own?: RepoCommands, has?: PrCommands): string {
+  const review = own?.review || has?.review;
+  const update = own?.update || has?.update;
+  return `Run rounds on PR {pr} of {repo} until clean, at most ${LOOP_ROUNDS} rounds. Each round: 1) ${STEP.review(review)}. 2) ${STEP.update(update)}. 3) Wait for the checks and fix each failure. Stop when a round finds nothing new, the checks pass, and no thread is open. Never merge and never add or remove a label. Escalate anything that changes UX or API or product quality with a REACTOR-QUESTION line. End with one final line: REACTOR-LOOP: clean | dirty | escalated.`;
+}
+
 /** The default command of a step, with `{pr}` and `{repo}` left in, for a placeholder. */
-export function fallbackCommand(step: 'review' | 'update'): string {
+export function fallbackCommand(step: 'review' | 'update' | 'loop'): string {
+  if (step === 'loop') return fallbackLoop();
   const text = FALLBACK[step];
   const space = text.indexOf(' ');
   return `${text.slice(0, space)} {pr}${text.slice(space)}`;
@@ -61,7 +83,8 @@ export function stringifyRepoCommands(map: Record<string, RepoCommands>): string
  * @req FR:reactor/actions/dispatch.command.sweep
  * @req FR:reactor/actions/dispatch.command.fallback
  */
-export function otherCommand(step: CommandStep, authored: boolean, own: RepoCommands | undefined): string {
-  if (step === 'sweep') return own?.sweep || otherCommand(authored ? 'update' : 'review', authored, own);
+export function otherCommand(step: CommandStep, authored: boolean, own: RepoCommands | undefined, has?: PrCommands): string {
+  if (step === 'sweep') return own?.sweep || otherCommand(authored ? 'update' : 'review', authored, own, has);
+  if (step === 'loop') return own?.loop || fallbackLoop(own, has);
   return own?.[step] || fallbackCommand(step);
 }

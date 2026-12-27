@@ -181,3 +181,16 @@ export function createCommands({ env = process.env, home = homedir(), checkouts 
     },
   };
 }
+
+/**
+ * The review and update commands a repo can run, from the commands the host found: the user's, the plugins', and the repo's own, such as `/pr-review` or `/team:pr-update`.
+ * A step with no such command is done by the agent, so the guidance of a Loop never names one that is missing.
+ * @req FR:reactor/actions/dispatch.command.loop
+ */
+export function installedPrCommands(view: CommandsView, repo: string): { review?: string; update?: string } {
+  const names = [...(view.repos[repo]?.commands ?? []), ...view.commands].map((c) => c.name).filter((n) => !n.startsWith('/catalyst:'));
+  const find = (step: 'review' | 'update') => names.find((n) => new RegExp(`^/(?:[\\w.-]+:)?pr-${step}$`).test(n));
+  const review = find('review');
+  const update = find('update');
+  return { ...(review ? { review: `${review} {pr}` } : {}), ...(update ? { update: `${update} {pr}` } : {}) };
+}

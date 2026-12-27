@@ -688,6 +688,14 @@ describe('Loop on the PRs of the owner', () => {
     await a.act('o/r#5', { kind: 'loop', confirm: true });
     expect(dispatcher.list().filter((x) => x.kind === 'loop')).toHaveLength(1);
   });
+  // @req FR:reactor/actions/dispatch.command.loop
+  it('queues the bundled guidance as the command of a Loop in a repo with no Catalyst and no loop command', async () => {
+    const { a } = make({ writer: async () => stubWriter({ repoInfo: vi.fn(async () => ({ catalyst: false, labels: {} })) }) });
+    author = 'dev';
+    const r = await a.act('o/r#5', { kind: 'loop', confirm: true });
+    expect(r.request).toMatchObject({ kind: 'loop', repoClass: 'other', command: expect.stringContaining('Run rounds on PR 5 of o/r') });
+    expect(r.request!.command).toContain('REACTOR-LOOP: clean | dirty | escalated');
+  });
   // @req FR:reactor/actions/loop.autopilot
   it('records the chain on the request of Loop then Autopilot, and a double click keeps one request', async () => {
     const { a, dispatcher, writer } = make();

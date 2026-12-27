@@ -2,7 +2,7 @@
  * The only GitHub writes the host makes: an approving review, one label added or removed, and the Autopilot label created in a repo.
  * No other endpoint is reachable from here, and the token never leaves this module.
  */
-import { REPO_COMMANDS_KEY, otherCommand, parseRepoCommands } from './commands';
+import { REPO_COMMANDS_KEY, otherCommand, parseRepoCommands, type PrCommands } from './commands';
 import { nativeBlockers, type BlockedBy } from './blocked';
 import type { Fetch } from './github';
 import type { FlagKind } from './schema';
@@ -57,9 +57,10 @@ const CATALYST: Record<'review' | 'sweep' | 'loop', string> = { review: '/cataly
  * @req FR:reactor/actions/dispatch.command.repo
  * @req FR:reactor/actions/dispatch.command.sweep
  */
-export function commandFor(kind: 'review' | 'sweep' | 'loop', cls: RepoClass, repo: string, pr: number, settings: Record<string, string>, authored = false): string {
-  // Loop is a Catalyst command in any repo: no repo setting changes it. @req FR:reactor/actions/loop.command
-  const text = cls === 'catalyst' || kind === 'loop' ? CATALYST[kind as 'review' | 'sweep' | 'loop'] : otherCommand(kind as 'review' | 'sweep', authored, parseRepoCommands(settings[REPO_COMMANDS_KEY])[repo.toLowerCase()]);
+export function commandFor(kind: 'review' | 'sweep' | 'loop', cls: RepoClass, repo: string, pr: number, settings: Record<string, string>, authored = false, has?: PrCommands): string {
+  const own = parseRepoCommands(settings[REPO_COMMANDS_KEY])[repo.toLowerCase()];
+  // A Catalyst repo always runs the Catalyst command; a repo setting never changes it. Any other repo takes its own command, then the bundled guidance. @req FR:reactor/actions/dispatch.command.loop
+  const text = cls === 'catalyst' ? CATALYST[kind] : otherCommand(kind, authored, own, has);
   return text.replaceAll('{pr}', String(pr)).replaceAll('{repo}', repo);
 }
 

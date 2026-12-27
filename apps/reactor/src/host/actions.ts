@@ -106,6 +106,8 @@ export interface ActionsOptions {
   settings?: () => Record<string, string>;
   /** The Autopilot label of the policy, when it sets one. */
   autopilotLabel?: () => string | undefined;
+  /** The review and update commands a repo has installed, for the guidance of a Loop. @req FR:reactor/actions/dispatch.command.loop */
+  prCommands?: (repo: string) => import('@xerilium/catalyst-queue/commands').PrCommands | Promise<import('@xerilium/catalyst-queue/commands').PrCommands>;
   /** Reads one PR again and tells the page. */
   refresh?: (key: string) => Promise<void>;
   /** Tells the page a snooze ended, with no GitHub read. */
@@ -150,7 +152,7 @@ const statusOf = (e: WriteError): number => (e.status === 401 ? 401 : e.status >
  * @req FR:reactor/actions/comment.edit
  * @req FR:reactor/actions/comment.coexist
  */
-export function createActions({ file, now = () => new Date(), writer, dispatcher, settings = () => ({}), autopilotLabel = () => undefined, refresh: refresh0 = async () => undefined, relist: relist0 = () => undefined, autopilotAvailable: available0 = async () => true, pins, adopted }: ActionsOptions): Actions {
+export function createActions({ file, now = () => new Date(), writer, dispatcher, settings = () => ({}), autopilotLabel = () => undefined, prCommands, refresh: refresh0 = async () => undefined, relist: relist0 = () => undefined, autopilotAvailable: available0 = async () => true, pins, adopted }: ActionsOptions): Actions {
   let dep = { release: (_key: string): void => undefined, refresh: refresh0, relist: relist0, autopilotAvailable: available0, draftReview: (_key: string): Promise<boolean> | boolean => false, nextKind: (_key: string): Promise<'review' | 'sweep' | undefined> | 'review' | 'sweep' | undefined => undefined };
   const refresh = (key: string) => dep.refresh(key);
   const relist = () => dep.relist();
@@ -294,7 +296,8 @@ export function createActions({ file, now = () => new Date(), writer, dispatcher
           const dk: DispatchKind = k === 'autopilot' ? 'sweep' : loopKind ? 'loop' : (k as string) === 'run-now' ? ((await dep.nextKind?.(key)) ?? 'sweep') : (k as DispatchKind);
           const repoClass = repoClassOf(await w.repoInfo(repo));
           const authored = dk === 'sweep' && repoClass === 'other' ? await w.authored(repo, n) : false;
-          const command = dk === 'assist' ? undefined : commandFor(dk, repoClass, repo, n, settings(), authored);
+          const has = dk === 'loop' && repoClass === 'other' ? await Promise.resolve(prCommands?.(repo)).catch(() => undefined) : undefined;
+          const command = dk === 'assist' ? undefined : commandFor(dk, repoClass, repo, n, settings(), authored, has);
           if (!dispatcher) throw new ActionError(503, 'This version of Reactor cannot ask an agent.');
           const origin = k === 'run-now' ? 'run-now' : k === 'autopilot' ? 'autopilot' : obj(body) && body.source === 'tori' ? 'tori' : 'owner';
           const request = dispatcher.dispatch({ key, kind: dk, repoClass, origin, ...(command ? { command } : {}), ...((k as string) === 'loop-autopilot' ? { then: 'autopilot' as const } : {}) });

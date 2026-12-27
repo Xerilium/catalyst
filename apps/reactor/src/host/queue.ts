@@ -22,6 +22,7 @@ import { decisionStore } from './decisions';
 import { liveHandle } from './live';
 import { Poller, type PollOptions, type PollSaved, type RuntimeChange } from '@xerilium/catalyst-queue/poll';
 import { REPO_COMMANDS_KEY } from '@xerilium/catalyst-queue/commands';
+import { createCommands, installedPrCommands } from './commands';
 import { GitHubWriter } from '@xerilium/catalyst-queue/write';
 import { githubMeter } from './github-meter';
 import type { Action, PollView, QueueList, ReadStep, SavedActions } from '@xerilium/catalyst-queue/schema';
@@ -336,6 +337,7 @@ function policyList(appDir: string, env: NodeJS.ProcessEnv, name: string): strin
  * @req FR:reactor/actions/set.store
  */
 export function hostActions(appDir: string, env: NodeJS.ProcessEnv = process.env): Actions {
+  const commands = createCommands({ env, checkouts: () => env.REACTOR_CHECKOUTS || policyList(appDir, env, 'queue.checkouts')[0] || '' });
   let writer: { token: string; w: GitHubWriter } | undefined;
   return createActions({
     file: actionsFile(env),
@@ -351,11 +353,12 @@ export function hostActions(appDir: string, env: NodeJS.ProcessEnv = process.env
     adopted: adoptedStore(env),
     settings: () => policyValues(appDir, env, CMD_KEYS),
     autopilotLabel: () => policyValues(appDir, env, ['queue.label.autopilot'])['queue.label.autopilot'],
+    prCommands: (repo) => installedPrCommands(commands.list([repo]), repo),
   });
 }
 
 /** The setting key of the agent commands. @req FR:reactor/actions/dispatch.command.repo */
-const CMD_KEYS = [REPO_COMMANDS_KEY];
+const CMD_KEYS = [REPO_COMMANDS_KEY, 'queue.names', 'queue.loop.confirm'];
 
 /** Text values of some policy keys; a key the file lacks is left out. */
 function policyValues(appDir: string, env: NodeJS.ProcessEnv, keys: string[]): Record<string, string> {
