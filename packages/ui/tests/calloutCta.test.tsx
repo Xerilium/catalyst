@@ -60,7 +60,7 @@ describe("callout action colors", () => {
 });
 
 const view = (over: Partial<DriverView> = {}): DriverView => ({ enabled: true, state: 'running', capacity: { meters: [{ kind: 'sessions', used: 1, limit: 3 }], binding: 'sessions' }, ...over } as DriverView);
-const handlers = (): CauseHandlers & Record<CauseAction, ReturnType<typeof vi.fn>> => ({ resume: vi.fn(), signin: vi.fn(), setup: vi.fn(), storage: vi.fn(), folder: vi.fn(), check: vi.fn() });
+const handlers = (): CauseHandlers & Record<CauseAction, ReturnType<typeof vi.fn>> => ({ resume: vi.fn(), signin: vi.fn(), setup: vi.fn(), storage: vi.fn(), folder: vi.fn() });
 const ALL: CauseAction[] = ['resume', 'storage', 'signin', 'setup', 'folder'];
 
 // @req FR:reactor/sweep-driver/status.banner.target

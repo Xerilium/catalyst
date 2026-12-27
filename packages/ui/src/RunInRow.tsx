@@ -7,7 +7,6 @@ import { openCloudSetup } from './CloudSetup';
 import type { CloudView, QueueHost, RepoCloudCheck } from './host';
 import type { Values } from './policy';
 import { S, t } from './strings';
-import { errorText } from './errorText';
 
 type Where = 'local' | 'cloud';
 /** Whether cloud runs are ready, from the `cloud` check of the host. */
@@ -53,7 +52,7 @@ export function useCloudReady(host: QueueHost, values: Values): { on: boolean; r
     try {
       const c = (await host.preflight()).checks.find((x) => x.id === 'cloud');
       setReady(!c || c.ok ? { state: 'ok' } : { state: 'fail', reason: c.reason });
-    } catch (e) { setReady({ state: 'fail', reason: errorText(e) }); }
+    } catch (e) { setReady({ state: 'fail', reason: e instanceof Error ? e.message : String(e) }); }
   }, [host]);
   useEffect(() => { if (on) void check(); }, [on, check]);
   return { on, ready, check };

@@ -11,7 +11,6 @@ import type { QueueHost } from './host';
 import { linkOpen, type Open } from './links';
 import { S, t } from './strings';
 import './followups.css';
-import { errorText } from './errorText';
 
 /** The result of an owner follow-up from the Comment box. */
 export type StartResult = { ok: true } | { ok: false; message: string; match?: Followup };
@@ -31,7 +30,7 @@ export const FollowupsContext = createContext<FollowupsApi | undefined>(undefine
 
 /** How often the list is read again while the page is open. */
 const POLL_MS = 5000;
-const why = (e: unknown): string => errorText(e);
+const why = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 /** The follow-ups of the host, read on a change of the runs and on a short poll; undefined when the host has none. */
 export function useFollowups(host: QueueHost): FollowupsApi | undefined {

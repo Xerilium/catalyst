@@ -7,12 +7,10 @@
  * @req FR:reactor/chat/composer.box
  * @req FR:reactor/chat/read.look
  */
-import { ConfirmPopover } from './confirmPopover';
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { presenceShown } from './presence';
 import { createPortal } from 'react-dom';
-import { Flyout } from './flyout';
-import { Folder16Regular, Flash16Regular, Tooltip, Link, Checkmark16Regular, Copy16Regular, PanelLeft24Regular, Add16Regular, ArrowDown12Regular, ArrowUp16Regular, Bot16Regular, Button, Chat16Regular, ChevronRight16Regular, Delete16Regular, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Dismiss16Regular, Dismiss24Regular, ErrorCircle16Regular, LockClosed16Regular, Menu, MenuDivider, MenuItem, MenuItemRadio, MenuList, MenuPopover, MenuTrigger, MoreHorizontal24Regular, Open24Regular, Stop16Filled } from './genesis';
+import { Tooltip, PanelLeft24Regular, Add16Regular, ArrowDown12Regular, ArrowUp16Regular, Bot16Regular, Button, Chat16Regular, ChevronRight16Regular, Delete16Regular, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Dismiss16Regular, Dismiss24Regular, ErrorCircle16Regular, LockClosed16Regular, Menu, MenuDivider, MenuItem, MenuItemRadio, MenuList, MenuPopover, MenuTrigger, MoreHorizontal24Regular, Open24Regular, Stop16Filled } from './genesis';
 import { roleLabel } from './agentsUi';
 import { ToriContextBar } from './toriContext';
 import { commandsOf, localCommand, modelOf, slashMatches } from './slash';
@@ -29,11 +27,8 @@ import { ActivityBody, visibleActivity } from './chatActivity';
 import { JumpToLatest, ToolRow, groupLabel, runningLabel, refName, Avatar, cardName, commandOf, ICONS, kindOf, stepLabel, verbOf, CopyMessage } from './chatParts';
 import { Markdown } from './markdown';
 import { repoName } from './board';
-import { prRef } from '@xerilium/catalyst-queue/prRef';
 import type { Open } from './links';
 import { S, t } from './strings';
-import { errorText } from './errorText';
-import { sameDay, dayLabelText, fullTimeText, timeText } from './format';
 import './chat.css';
 
 const readFile = (f: File): Promise<{ mediaType: string; data: string }> => new Promise((ok, no) => {
@@ -150,32 +145,13 @@ const HISTORY_STEP = 40;
 /** How far from its bottom the feed may be before Jump to latest shows. */
 const JUMP_AFTER = 96;
 
-/** The most lines of the output that show in the row; the rest opens in the flyout. */
-const OUT_LINES = 200;
-
-/** The details of a step: a box that caps at 320 px with its own scroll, a Copy button, and the full output in the flyout of the error details when it is long. @req FR:reactor/chat/read.stick */
-function StepOutput({ text, title }: { text: string; title: string }) {
-  const [full, setFull] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const lines = text.split('\n');
-  const big = lines.length > OUT_LINES;
-  const copy = () => { void navigator.clipboard?.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }, () => undefined); };
-  return (
-    <div className="rx-stepbox">
-      <Button size="small" appearance="subtle" className="rx-tbb rx-stepcopy" icon={copied ? <Checkmark16Regular /> : <Copy16Regular />} aria-label={S.stepCopy} title={S.stepCopy} onClick={copy} />
-      <pre className="rx-stepout" tabIndex={0}>{big ? lines.slice(0, OUT_LINES).join('\n') : text}</pre>
-      {big && <Link as="button" className="rx-stepfull" onClick={() => setFull(true)}>{S.stepFull}</Link>}
-      {big && <Flyout open={full} onClose={() => setFull(false)} title={title} label={title} width="lg"><pre className="rx-stepout rx-stepall">{text}</pre></Flyout>}
-    </div>
-  );
-}
-
 function Step({ m, open, expanded, onToggle }: { m: Msg; open: boolean; expanded: boolean; onToggle: () => void }) {
   const k = kindOf(m);
   const running = m.result === undefined && !m.failed;
   return (
     <ToolRow icon={ICONS[k]} verb={verbOf(m)} target={m.tool?.target} failed={m.failed} running={running} expandable={!!m.result} expanded={expanded} onToggle={onToggle}>
-      <StepOutput text={`${k === 'bash' && m.tool?.target ? `$ ${m.tool.target}\n` : ''}${m.result ?? ''}`} title={verbOf(m)} />
+      <pre className="rx-stepout" tabIndex={-1}>{k === 'bash' && m.tool?.target ? `$ ${m.tool.target}\n` : ''}{m.result}</pre>
+      {open && null}
     </ToolRow>
   );
 }
@@ -233,7 +209,7 @@ export function ChatPanel({ activity, host, target, title: first, open, onClose,
           return { ...c, messages: has ? c.messages.map((m) => (m.id === e.id ? { ...m, text: m.text + e.text } : m)) : [...c.messages, { id: e.id, role: 'agent', text: e.text, streaming: true }] };
         });
       });
-    }).catch((e: unknown) => { if (on) setFail({ text: errorText(e, S.chatFail), ...(e instanceof ChatFail && e.next ? { next: e.next } : {}) }); });
+    }).catch((e: unknown) => { if (on) setFail({ text: e instanceof Error ? e.message : S.chatFail, ...(e instanceof ChatFail && e.next ? { next: e.next } : {}) }); });
     return () => { on = false; off?.(); };
     // The chat opens once for each place on the stack.
   }, [host, here, tries]);
@@ -281,25 +257,18 @@ export function ChatPanel({ activity, host, target, title: first, open, onClose,
   const rove = rows.some((r) => r.id === cur) ? cur : last;
   const busy = view?.state === 'busy';
   const turn = view?.state === 'turn';
-  const reset = async () => { if (!view) return; setResetting(false); try { await host.reset(view.chatId); setFail(null); } catch (e) { setFail({ text: errorText(e, S.chatResetFail) }); } };
+  const reset = async () => { if (!view) return; setResetting(false); try { await host.reset(view.chatId); setFail(null); } catch (e) { setFail({ text: e instanceof Error ? e.message : S.chatResetFail }); } };
   const signedOut = view?.error?.next === 'Sign in to Claude Code';
   const streaming = !!view?.messages.at(-1)?.streaming;
   const liveStep = turn ? stepLabel([...(view?.messages ?? [])].reverse().find((m) => m.tool)) : S.chatThinking;
 
   // The feed keeps its bottom in view while text arrives, within 48px of it. @req FR:reactor/chat/read.layout
   const stick = useRef(true);
-  const lastDown = useRef<Element | null>(null);
-  // Any expand or collapse, a text selection, or the focus in a row freezes the follow until the owner scrolls back to the bottom or jumps. @req FR:reactor/chat/read.stick
-  const frozen = useRef(false);
-  const [froze, setFroze] = useState(false);
-  const userMove = useRef(false);
-  const keep = useRef<{ el: HTMLElement; top: number } | null>(null);
-  const setFreeze = (on: boolean) => { frozen.current = on; setFroze(on); if (on) stick.current = false; };
   // A message of the owner always lands at the bottom, and so does any message while the feed is at its bottom. @req FR:reactor/chat/read.jump
   const lastOwner = msgs.at(-1)?.role === 'owner' ? msgs.length : 0;
   /** A chat that opens takes the focus in its box, so the keyboard can type at once. @req FR:reactor/chat/composer.open */
   useEffect(() => { const a = document.activeElement; if (!a || a === document.body || a.tagName === 'BUTTON') box.current?.focus({ preventScroll: true }); }, [view?.chatId]);
-  useEffect(() => { if (lastOwner) { setFreeze(false); stick.current = true; } }, [lastOwner]);
+  useEffect(() => { if (lastOwner) stick.current = true; }, [lastOwner]);
   useEffect(() => {
     const el = feed.current;
     if (el && stick.current) el.scrollTop = el.scrollHeight;
@@ -341,7 +310,6 @@ export function ChatPanel({ activity, host, target, title: first, open, onClose,
     // A streamed row changes its id when it ends, so the count of rows seen marks the line, not an id.
     setFirstNew((cur) => cur ?? rows[seenCount.current]?.id ?? null);
   }, [rows]);
-  const newN = !stick.current ? Math.max(0, rows.length - seenCount.current) : 0;
   const lastTop = useRef(Infinity);
   // An older page is added above the viewport, so the scroll position moves by the height it adds and the message the owner reads stays put. @req FR:reactor/chat/read.history.anchor
   const anchor = useRef<{ h: number; top: number } | undefined>(undefined);
@@ -357,15 +325,14 @@ export function ChatPanel({ activity, host, target, title: first, open, onClose,
     const el = feed.current;
     if (!el) return;
     const end = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
-    if (end && userMove.current && frozen.current) setFreeze(false);
-    stick.current = end && !frozen.current;
-    if (end && !frozen.current) { seenCount.current = rows.length; setFirstNew(null); }
+    stick.current = end;
+    if (end) { seenCount.current = rows.length; setFirstNew(null); }
     setAtEnd(el.scrollHeight - el.scrollTop - el.clientHeight <= JUMP_AFTER);
     setScrolled(el.scrollTop > 4);
     if (el.scrollTop < 120 && el.scrollTop < lastTop.current && hiddenRows > 0) { anchor.current = { h: el.scrollHeight, top: el.scrollTop }; setPages((p) => p + 1); }
     lastTop.current = el.scrollTop;
   };
-  const jump = () => { const el = feed.current; if (el) { if (typeof el.scrollTo === 'function') el.scrollTo({ top: el.scrollHeight, behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); else el.scrollTop = el.scrollHeight; } stick.current = true; setFreeze(false); setAtEnd(true); };
+  const jump = () => { const el = feed.current; if (el) { if (typeof el.scrollTo === 'function') el.scrollTo({ top: el.scrollHeight, behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); else el.scrollTop = el.scrollHeight; } stick.current = true; setAtEnd(true); };
 
   // One polite status region says that the agent thinks, and what the finished message says; the feed is not a live region. @req FR:reactor/chat/think.status
   const wasTurn = useRef(false);
@@ -383,23 +350,7 @@ export function ChatPanel({ activity, host, target, title: first, open, onClose,
   });
   const articles = () => [...(feed.current?.querySelectorAll<HTMLElement>(':scope > article') ?? [])];
   const focusArticle = (el?: HTMLElement) => { el?.focus(); el?.scrollIntoView?.({ block: 'nearest' }); };
-  // An expand keeps the top of its row where it was: the feed moves by what the row moved. @req FR:reactor/chat/read.stick
-  const flip = (id: string) => {
-    const f = feed.current;
-    const at = document.activeElement;
-    const art = (at && f?.contains(at) ? at : lastDown.current)?.closest?.('article') as HTMLElement | null | undefined;
-    if (f && art) keep.current = { el: art, top: art.getBoundingClientRect().top - f.getBoundingClientRect().top };
-    seenCount.current = rows.length;
-    setFreeze(true);
-    setFolded((x) => ({ ...x, [id]: !x[id] }));
-  };
-  useLayoutEffect(() => {
-    const k = keep.current; const f = feed.current;
-    if (!k || !f) return;
-    keep.current = null;
-    const now = k.el.getBoundingClientRect().top - f.getBoundingClientRect().top;
-    if (now !== k.top) f.scrollTop += now - k.top;
-  }, [folded]);
+  const flip = (id: string) => setFolded((f) => ({ ...f, [id]: !f[id] }));
   /** @req FR:reactor/chat/tab.keys.move @req FR:reactor/chat/tab.keys.enter */
   /** A queued message can be taken back, @req FR:reactor/chat/queue.cancel */
   const canCancel = !!host.cancel;
@@ -408,13 +359,10 @@ export function ChatPanel({ activity, host, target, title: first, open, onClose,
     if (q === undefined || !view) return;
     try { await host.cancel?.(view.chatId, i, q); if (!text.trim()) setText(q); } catch { /* the queue moved on: the message went already */ }
   };
-  /** The plain reason the host gave when Send now failed, shown on that queued row. */
-  const [queueErr, setQueueErr] = useState<Record<number, string>>({});
   const sendNowQueued = async (i: number) => {
     const q = view?.queued[i];
     if (q === undefined || !view) return;
-    setQueueErr((e) => { const { [i]: _drop, ...rest } = e; return rest; });
-    try { await host.sendNow?.(view.chatId, i, q); } catch (e) { setQueueErr((x) => ({ ...x, [i]: errorText(e, S.chatFail) })); }
+    try { await host.sendNow?.(view.chatId, i, q); } catch { /* the queue moved on: the message went already */ }
   };
   const onFeedKey = (e: KeyboardEvent<HTMLDivElement>) => {
     const art = (e.target as HTMLElement).closest('article') as HTMLElement | null;
@@ -484,8 +432,8 @@ export function ChatPanel({ activity, host, target, title: first, open, onClose,
     try {
       const attachments = await Promise.all(held.filter((f) => IMAGE.test(f.type)).map(readFile));
       await host.send(view.chatId, { text: body, ...(attachments.length ? { attachments } : {}), ...(interruptRun ? { interruptRun: true } : {}) });
-      if (stepOnly) await host.sendNow!(view.chatId, place, body).catch((e: unknown) => { setQueueErr((x) => ({ ...x, [place]: errorText(e, S.chatFail) })); });
-    } catch (e) { sent.current = undefined; setText((x) => x || body); setFiles((x) => (x.length ? x : held)); setFail({ text: errorText(e, S.chatFail), ...(e instanceof ChatFail && e.next ? { next: e.next } : {}) }); }
+      if (stepOnly) await host.sendNow!(view.chatId, place, body).catch(() => undefined);
+    } catch (e) { sent.current = undefined; setText((x) => x || body); setFiles((x) => (x.length ? x : held)); setFail({ text: e instanceof Error ? e.message : S.chatFail, ...(e instanceof ChatFail && e.next ? { next: e.next } : {}) }); }
   };
   const next = (n: ChatNext) => {
     if (n === 'Sign in to Claude Code') void host.signIn?.().catch(() => undefined);
@@ -530,20 +478,21 @@ export function ChatPanel({ activity, host, target, title: first, open, onClose,
     while (j >= 0 && rows[j]!.lane === 'sys') j -= 1;
     if (j < 0 || rows[j]!.lane !== lane) return true;
     const [at, before] = [stamp(rows[i]), stamp(rows[j])];
-    return !!at && !!before && (at - before > RUN_GAP_MS || !sameDay(at, before));
+    return !!at && !!before && (at - before > RUN_GAP_MS || new Date(at).toDateString() !== new Date(before).toDateString());
   };
   // A centered line names the day above the first post of each day. @req FR:reactor/chat/read.day
   const dayLine = (i: number): string | null => {
     const at = stamp(rows[i]);
     if (!at) return null;
     const prev = rows.slice(0, i).map(stamp).filter(Boolean).at(-1);
-    if (prev && sameDay(prev, at)) return null;
+    const key = (n: number) => new Date(n).toDateString();
+    if (prev && key(prev) === key(at)) return null;
     const now = Date.now();
-    if (sameDay(at, now)) return S.chatToday;
-    if (sameDay(at, now - 86400000)) return S.chatYesterday;
-    return dayLabelText(at);
+    if (key(at) === key(now)) return S.chatToday;
+    if (key(at) === key(now - 86400000)) return S.chatYesterday;
+    return new Date(at).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
   };
-  const clock = (at: number | undefined) => at ? <time className="rx-posttime" dateTime={new Date(at).toISOString()} title={fullTimeText(at)}>{timeText(at)}</time> : null;
+  const clock = (at: number | undefined) => at ? <time className="rx-posttime" dateTime={new Date(at).toISOString()} title={new Date(at).toLocaleString()}>{new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</time> : null;
   const body = (r: Row, i: number) => {
     const open_ = !!folded[r.id];
     if (r.kind === 'act') return <ActivityBody ev={r.ev} retry={activity?.retry} startAnyway={activity?.startAnyway} log={activity?.log} expand={focusId === r.ev.id} />;
@@ -586,7 +535,7 @@ export function ChatPanel({ activity, host, target, title: first, open, onClose,
         </>
       );
     }
-    if (r.lane === 'me') return <>{groupHead(i, 'me') && stamp(r) && <div className="rx-agenthead rx-mehead">{clock(stamp(r))}</div>}<div className="rx-mebubble"><p>{m.text}</p></div>{m.delivery && <span className="rx-delivery" data-state={m.delivery}>{m.delivery === 'saved' ? S.chatDeliverySaved : m.delivery === 'delivered' ? S.chatDeliveryDelivered : S.chatDeliverySeen}</span>}{m.queued && <span className="rx-queuednote">{S.chatQueuedNote}{host.sendNow && <Button size="small" appearance="subtle" className="rx-qnow" onClick={() => void sendNowQueued(Number(m.id.slice(1)))}>{S.chatSendNow}</Button>}{canCancel && <Button size="small" appearance="subtle" className="rx-tbb rx-qcancel" icon={<Dismiss16Regular />} aria-label={S.chatCancelMsg} title={S.chatCancelMsg} onClick={() => void cancelQueued(Number(m.id.slice(1)))} />}</span>}{m.queued && queueErr[Number(m.id.slice(1))] && <span className="rx-delivery" role="status" data-state="failed" data-testid="queue-error">{queueErr[Number(m.id.slice(1))]}</span>}</>;
+    if (r.lane === 'me') return <>{groupHead(i, 'me') && stamp(r) && <div className="rx-agenthead rx-mehead">{clock(stamp(r))}</div>}<div className="rx-mebubble"><p>{m.text}</p></div>{m.delivery && <span className="rx-delivery" data-state={m.delivery}>{m.delivery === 'saved' ? S.chatDeliverySaved : m.delivery === 'delivered' ? S.chatDeliveryDelivered : S.chatDeliverySeen}</span>}{m.queued && <span className="rx-queuednote">{S.chatQueuedNote}{host.sendNow && <Button size="small" appearance="subtle" className="rx-qnow" onClick={() => void sendNowQueued(Number(m.id.slice(1)))}>{S.chatSendNow}</Button>}{canCancel && <Button size="small" appearance="subtle" className="rx-tbb rx-qcancel" icon={<Dismiss16Regular />} aria-label={S.chatCancelMsg} title={S.chatCancelMsg} onClick={() => void cancelQueued(Number(m.id.slice(1)))} />}</span>}</>;
     const long = hist.current.has(r.id) && lineCount(m.text) > LONG && !m.streaming;
     // Decisions, Open threads and Suggested tasks fold into one line; Reactor shows them elsewhere. @req FR:reactor/chat/read.report
     const rep = m.streaming ? { kept: m.text, sections: [] } : foldReport(m.text);
@@ -664,7 +613,7 @@ export function ChatPanel({ activity, host, target, title: first, open, onClose,
         )}
         {view && !signedOut && (
           // @req FR:reactor/chat/tab.keys.feed
-          <div className="rx-chatlog" role="feed" aria-label={S.chatLog} aria-busy={turn || undefined} ref={feed} onScroll={onScroll} onKeyDown={(e) => { userMove.current = true; setTimeout(() => { userMove.current = false; }, 300); onFeedKey(e); }} onWheel={() => { userMove.current = true; setTimeout(() => { userMove.current = false; }, 300); }} onTouchMove={() => { userMove.current = true; setTimeout(() => { userMove.current = false; }, 300); }} onPointerDownCapture={(e) => { lastDown.current = e.target as Element; }} onMouseUp={() => { const sel = window.getSelection?.(); if (sel && !sel.isCollapsed && feed.current?.contains(sel.anchorNode)) setFreeze(true); }} onFocusCapture={(e) => { if ((e.target as HTMLElement).closest('article') && e.target !== feed.current) { seenCount.current = rows.length; setFreeze(true); } }}>
+          <div className="rx-chatlog" role="feed" aria-label={S.chatLog} aria-busy={turn || undefined} ref={feed} onScroll={onScroll} onKeyDown={onFeedKey}>
             {allRows.length > HISTORY_PAGE && hiddenRows === 0 && <div className="rx-dateline" role="separator" data-testid="history-end"><span>{S.chatHistoryAll}</span></div>}
             {view.notice && <SysRow text={view.notice} icon="info" />}
             {/* @req FR:reactor/chat/states.empty */}
@@ -676,7 +625,7 @@ export function ChatPanel({ activity, host, target, title: first, open, onClose,
                   <div className="rx-intro" data-testid="tori-intro"><Avatar from={agent} size={48} presence={view.presence} /><h3 className="rx-emptytitle">{S.chatToriIntro1}</h3><p className="rx-emptysub">{S.chatToriIntro2}</p></div>
                 ) : <>
                   <Avatar from={agent} size={48} presence={view.presence} />
-                  <h3 className="rx-emptytitle">{other ? t('chatAgentReady', { name: agentName }) : offline ? t('chatNoSession', { pr: alias && num !== undefined ? prRef(alias, num) : '' }) : t('chatReady', { name: agentName, pr: alias && num !== undefined ? prRef(alias, num) : '' })}</h3>
+                  <h3 className="rx-emptytitle">{other ? t('chatAgentReady', { name: agentName }) : offline ? t('chatNoSession', { n: num ?? '' }) : t('chatReady', { name: agentName, n: num ?? '' })}</h3>
                   <p className="rx-emptysub">{other ? S.chatAgentReadySub : offline ? S.chatNoSessionSub : t('chatReadySub', { name: agentName })}</p>
                 </>}
                 <ul className="rx-chips">{chips.map((c) => <li key={c}><button type="button" className="rx-chip" onClick={() => { setText(c); box.current?.focus(); }}>{c}</button></li>)}</ul>
@@ -720,13 +669,13 @@ export function ChatPanel({ activity, host, target, title: first, open, onClose,
             {shown && <SysRow text={shown.text} icon="error" alert action={shown.next ? { label: shown.next, run: () => next(shown.next!) } : undefined} />}
           </div>
         )}
-        <JumpToLatest show={!!view && (!atEnd || (froze && newN > 0))} count={newN} onClick={jump} />
+        <JumpToLatest show={!!view && !atEnd} onClick={jump} />
       </div>
       <div className="rx-composer" data-busy={busy || undefined} onClick={(e) => { if (!(e.target as HTMLElement).closest(INTERACTIVE)) box.current?.focus(); }}>
         {/* @req FR:reactor/chat/composer.strip */}
         {busy && <div className="rx-strip" data-tone="warn">{t('chatRunningStrip', { action: view?.busyBy?.action ?? '' })}</div>}
         {!busy && offline && empty && <div className="rx-strip" data-tone="quiet">{S.chatOfflineStrip}</div>}
-        {view?.kind === 'reactor' && view.context && <ToriContextBar context={view.context} onRemove={() => { void host.context?.(view.chatId, null).catch(() => undefined); setView((c) => { if (!c) return c; const { context: _x, ...rest } = c; return rest; }); }} onPrompt={(p) => { void host.send(view.chatId, { text: p }).catch((e: unknown) => setFail({ text: errorText(e, S.chatFail) })); }} />}
+        {view?.kind === 'reactor' && view.context && <ToriContextBar context={view.context} onRemove={() => { void host.context?.(view.chatId, null).catch(() => undefined); setView((c) => { if (!c) return c; const { context: _x, ...rest } = c; return rest; }); }} onPrompt={(p) => { void host.send(view.chatId, { text: p }).catch((e: unknown) => setFail({ text: e instanceof Error ? e.message : S.chatFail })); }} />}
         {files.length > 0 && <ul className="rx-chatfiles">{files.map((f, i) => <li key={`${f.name}${i}`} className="rx-filechip">{f.name}<button type="button" aria-label={`${S.chatRemove} ${f.name}`} onClick={() => setFiles((x) => x.filter((_, j) => j !== i))}><Dismiss16Regular /></button></li>)}</ul>}
         {/* @req FR:reactor/chat/composer.slash */}
         {hints.length > 0 && (
@@ -752,8 +701,8 @@ export function ChatPanel({ activity, host, target, title: first, open, onClose,
           <Menu positioning={{ position: 'above', align: 'start' }} checkedValues={{ mode: [view?.plan ? 'plan' : 'auto'] }} onCheckedValueChange={(_, d) => setting({ plan: d.checkedItems[0] === 'plan' })}>
             <MenuTrigger disableButtonEnhancement><Button size="small" shape="circular" appearance="subtle" icon={<Add16Regular />} aria-label={S.chatAdd} title={S.chatAdd} disabled={!view || signedOut} /></MenuTrigger>
             <MenuPopover><MenuList>
-              <MenuItem icon={<Folder16Regular />} onClick={() => pick.current?.click()}>{S.chatAddFiles}</MenuItem>
-              <MenuItem icon={<Flash16Regular />} onClick={() => { setText((x) => (x.startsWith('/') ? x : `/${x}`)); box.current?.focus(); }}>{S.chatSlash}</MenuItem>
+              <MenuItem onClick={() => pick.current?.click()}>{S.chatAddFiles}</MenuItem>
+              <MenuItem onClick={() => { setText((x) => (x.startsWith('/') ? x : `/${x}`)); box.current?.focus(); }}>{S.chatSlash}</MenuItem>
               {!other && <><MenuDivider />
               <MenuItemRadio name="mode" value="auto">{S.chatModeAuto}</MenuItemRadio>
               <MenuItemRadio name="mode" value="plan">{S.chatModePlan}</MenuItemRadio></>}
@@ -769,7 +718,13 @@ export function ChatPanel({ activity, host, target, title: first, open, onClose,
             : <Button size="small" shape="circular" appearance="primary" className="rx-composersend" icon={<ArrowUp16Regular />} aria-label={busy ? S.chatStopRunSend : S.chatSend} title={busy ? S.chatStopRunSend : S.chatSend} disabled={!can || (busy && !text.trim())} onClick={() => void send(busy)} />}
         </div>
       </div>
-      {resetting && <ConfirmPopover title={S.chatResetTitle} onCancel={() => setResetting(false)} testId="chat-reset" actions={<><Button appearance="primary" onClick={() => void reset()}>{S.chatResetOk}</Button><Button appearance="secondary" onClick={() => setResetting(false)}>{S.chatResetNo}</Button></>}>{S.chatResetBody}</ConfirmPopover>}
+      <Dialog open={resetting} onOpenChange={(_, d) => setResetting(d.open)}>
+        <DialogSurface><DialogBody>
+          <DialogTitle>{S.chatResetTitle}</DialogTitle>
+          <DialogContent>{S.chatResetBody}</DialogContent>
+          <DialogActions><Button appearance="secondary" onClick={() => setResetting(false)}>{S.chatResetNo}</Button><Button appearance="primary" onClick={() => void reset()}>{S.chatResetOk}</Button></DialogActions>
+        </DialogBody></DialogSurface>
+      </Dialog>
     </section>
   );
 }

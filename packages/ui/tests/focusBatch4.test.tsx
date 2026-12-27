@@ -1,4 +1,4 @@
-import { screen, within, act, waitFor, fireEvent } from '@testing-library/react';
+import { screen, within, act, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { a11yFaults } from './a11y';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -191,22 +191,6 @@ describe('the questions before Focus', () => {
     const order = [/^Include pinned/, /^Include acme.* v1|^Include .* v1/, /no milestone/, /^Include other/, /^Include all repos/].map(at).filter((n) => n >= 0);
     expect(order).toEqual([...order].sort((x, y) => x - y));
     if (at(/^Include all repos/) >= 0) expect(at(/^Include all repos/)).toBe(labels.length - 1);
-  });
-  // @req FR:reactor/focus/pre.scroll
-  it('fades the foot of the list while more rows wait below, scrolls by keyboard, and drops the fade at the end', async () => {
-    const dims = { sh: 600, ch: 300 };
-    const sh = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(() => dims.sh);
-    const ch = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(() => dims.ch);
-    try {
-      const user = await start(board(), { repos: ['acme/app'] });
-      const dlg = await open(user);
-      const list = dlg.querySelector('.rx-pf-opts') as HTMLElement;
-      await waitFor(() => expect(list).toHaveAttribute('data-more'));
-      expect(list.tabIndex).toBe(0);
-      list.scrollTop = 300;
-      fireEvent.scroll(list);
-      await waitFor(() => expect(list).not.toHaveAttribute('data-more'));
-    } finally { sh.mockRestore(); ch.mockRestore(); }
   });
   // @req FR:reactor/focus/pre
   it('closes on Esc, and f does not start Focus under an open dialog', async () => {

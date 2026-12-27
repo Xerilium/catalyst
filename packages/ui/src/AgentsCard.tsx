@@ -6,9 +6,8 @@
  * @req FR:reactor/releases/agents.scope.many
  * @req FR:reactor/releases/agents.stale
  */
-import { prName } from './board';
 import { useEffect, useState } from 'react';
-import { Target16Regular, Add16Regular, Button, Dismiss16Regular, InfoLabel, Link, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Select } from './genesis';
+import { Add16Regular, Button, Dismiss16Regular, InfoLabel, Link, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Select } from './genesis';
 import type { AgentInfo, AgentList, AgentRole, AgentScope } from './agents';
 import type { QueueHost } from './host';
 import { Callout } from './callout';
@@ -46,7 +45,7 @@ export function AgentsCard({ host, collections, repos, now = Date.now }: { host:
       <ul className="rx-agl">
         {(agents ?? []).map((a) => (
           <li key={a.id} className="rx-srow rx-agr" data-gone={a.gone || undefined}>
-            <span className="rx-grow rx-agt"><b>{a.title}{a.prNumber ? <> {prRepo(a) ? <Link href={prUrl(prRepo(a)!, a.prNumber)} {...linkOpen(prUrl(prRepo(a)!, a.prNumber), host.open)}>{t('agPr', { pr: prName(prRepo(a) ?? '', a.prNumber) })}</Link> : <span className="rx-m">{t('agPr', { pr: prName(prRepo(a) ?? '', a.prNumber) })}</span>}</> : null}</b>
+            <span className="rx-grow rx-agt"><b>{a.title}{a.prNumber ? <> {prRepo(a) ? <Link href={prUrl(prRepo(a)!, a.prNumber)} {...linkOpen(prUrl(prRepo(a)!, a.prNumber), host.open)}>{t('agPr', { n: a.prNumber })}</Link> : <span className="rx-m">{t('agPr', { n: a.prNumber })}</span>}</> : null}</b>
               <span className="rx-m">{a.folder}{a.lastAt && ` · ${t('agActive', { age: ageText(now() - Date.parse(a.lastAt)) })}`}</span>
               <span className="rx-m"><InfoLabel info={S.agModeInfo}>{t('agMode', { mode: !a.mode || a.mode === 'unknown' ? S.agModeUnknown : a.mode })}</InfoLabel></span></span>
             {a.needsInput && <span className="rx-agn" data-testid="needs-you">{S.agNeedsInput}</span>}
@@ -64,7 +63,7 @@ export function AgentsCard({ host, collections, repos, now = Date.now }: { host:
               <Menu>
                 <MenuTrigger disableButtonEnhancement><Button size="small" appearance="subtle" className="rx-tbb" icon={<Add16Regular />} aria-label={t('agScopeAdd', { title: a.title })} title={t('agScopeAdd', { title: a.title })} /></MenuTrigger>
                 <MenuPopover><MenuList>
-                  {options.filter((o) => !a.scopes.some((x) => same(x, o))).map((o) => <MenuItem key={`${o.kind}:${o.name}`} icon={<Target16Regular />} onClick={() => set(a, { scopes: [...own(a.scopes), o] })}>{scopeText(o)}</MenuItem>)}
+                  {options.filter((o) => !a.scopes.some((x) => same(x, o))).map((o) => <MenuItem key={`${o.kind}:${o.name}`} onClick={() => set(a, { scopes: [...own(a.scopes), o] })}>{scopeText(o)}</MenuItem>)}
                 </MenuList></MenuPopover>
               </Menu>
             </span>

@@ -69,7 +69,7 @@ Project Maintainer needs the queue to appear at once and stay current so that th
   - **FR:fresh.limit.hold** (P1): Host MUST NOT read GitHub again before the reset time
 - **FR:fresh.log** (P2): Host MUST write an app log of plain JSON lines, one per event, in `~/.xe/reactor/logs`, built with `node:path`
   - **FR:fresh.log.events** (P2): Host MUST log each read (start, duration, rows, requests, and requests GitHub answered 304), each rate limit with its reset time, each failed read, each refresh request including one the cap answered, and each PR action, one-PR refresh, and agent dispatch record
-  - **FR:fresh.log.private** (P1): Log MUST hold no token, credential, or request header, no mail address, and no user name in a path; the files of the log MUST stay at five at most
+  - **FR:fresh.log.private** (P1): Log MUST hold no token, credential, or request header
   - **FR:fresh.log.rotate** (P2): Host MUST keep the log to at most five files of 2 MB each, moving each file one place older when the newest is full and dropping the oldest
   - **FR:fresh.log.@http** (P2): `POST /api/log/open` opens the log in the system's default app, and `POST /api/log/reveal` shows it in the system file manager; the host answers 204 and no route returns log entries
   - **FR:fresh.log.swap** (P3): Host MUST write the log through one small module, so a later logger replaces it with no other change
@@ -84,11 +84,6 @@ Project Maintainer needs the queue to appear at once and stay current so that th
   - **FR:fresh.config.path** (P2): Host MUST build every path with `node:path`, with no fixed separator and no `~`
 - **FR:fresh.error** (P1): Host MUST answer a failed first read with a status 502 and the readable message
   > - @req FR:reactor/queue/list.exit
-  - **FR:fresh.error.watch** (P2): Host MUST tell the driver about each failed read and each good read after it
-  - **FR:fresh.userdir.atomic.lazy.fail** (P2): Host MUST report a lazy write that fails to the watchers of writes, keep its text for reads, and try it again with a growing wait until it works
-  - **FR:fresh.userdir.atomic.watch** (P3): Host MUST tell the driver about each failed write of a state file, with its code, and about the first good write after it
-  - **FR:fresh.cache.marked** (P2): Host MUST mark the rows of a saved list as cached until one read of the session confirms them
-  - **FR:fresh.userdir.atomic.full** (P3): Host MUST keep the old state file and leave no part file when the disk fills during a write, and MUST NOT rename a file that holds less than the whole text
   - **FR:fresh.error.plain** (P1): Host MUST word each failed read as one plain sentence that names the cause and the fix
     - Causes: no token, a rejected sign-in, no network, a rate limit with its retry time, a config file that is missing or not JSON
 
@@ -124,7 +119,6 @@ Project Maintainer needs the host to reach GitHub on their sign-in so that nothi
 
 - **FR:private.token** (P1): Host MUST NOT send a GitHub token to the window or in any response
   > - @req FR:reactor/github-connection/auth.token.private
-- **FR:private.answer** (P1): Host MUST answer every request, a page it cannot read or a handler that throws included, with a plain 500 and never an empty response
 - **FR:private.loopback** (P1): Host MUST listen on the loopback address only
 - **FR:private.origin** (P1): Host MUST reject a request whose `Host` or `Origin` header is not the host's own address
 - **FR:private.write** (P1): Host MUST NOT write to GitHub, except as the owner's explicit click asks, with the owner's own token inside the host process
@@ -162,9 +156,7 @@ Measured on a real 296-PR board (24 Dec 2026, offline fixtures reproduce the sha
 
 - **NFR:perf.state** (P1): Host MUST NOT rewrite the saved PR facts when no PR changed in a read; the repo times and the quota MUST go to a small file of their own
 - **NFR:perf.queue.etag** (P2): Host MUST answer `GET /api/queue` with an `ETag` and status 304 with no body when the client sends the same tag
-- **NFR:perf.queue.rev** (P2): Host MUST answer `GET /api/queue` from the text it built before while the list and a revision number of the overlay are unchanged (at most 250 ms old), with no overlay, no stringify, and no hash
 - **NFR:perf.compare** (P3): Host MUST NOT serialize the last list again to compare it with the next
-- **NFR:error.plain** (P1): Host MUST send each error answer to the page as one plain sentence that names the cause: no stack trace, no class name, no raw JSON, no system code such as ENOENT, and no user name in a path; every route MUST answer through the one JSON function that enforces this; each event of a stream and each notice text or cause that comes from an error MUST read the same way, and a stream route MUST write its events through one function
 - **NFR:perf.log** (P2): Host MUST keep the log under 10 MB in total
 - **NFR:perf.compare.facts** (P2): Host MUST find that no saved PR changed without serializing the PRs again; a PR is serialized again only when its facts or its checks changed
 - **NFR:perf.start** (P2): Host MUST NOT read the saved PR facts while it starts; it reads them after it listens, or at the first call that needs them

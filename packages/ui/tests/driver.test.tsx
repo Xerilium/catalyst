@@ -37,8 +37,9 @@ describe('the Sweep flyout layout', () => {
     await user.click(await ring());
     const dlg = await screen.findByRole('dialog');
     const seg = dlg.querySelector('.rx-aseg') as HTMLElement;
-    // The Auto box holds text only: no countdown ring or icon. @req FR:reactor/sweep-driver/gauge.popover.pie
-    expect(seg.querySelector('.rx-asa svg')).toBeNull();
+    expect(seg.querySelector('.rx-pie')?.getAttribute('data-state')).toBe('running');
+    expect(seg.querySelector('.rx-pie')?.getAttribute('data-left')).toBe('0.25');
+    expect(seg.querySelector('.rx-pie')?.textContent).toBe('');
     expect(seg.textContent).toContain('Auto');
     await user.click(within(seg).getByRole('button', { name: 'Auto-sweep: Running. Open menu' }));
     const items = await screen.findAllByRole('menuitem');
@@ -510,33 +511,18 @@ describe('the Auto-sweep card', () => {
     await waitFor(() => expect(r.puts).toContainEqual({ 'queue.agent.localTimeoutMin': '120' }));
   });
 
-  /** @req FR:reactor/actions/loop.timeout */
-  it('edits the Loop time limit as the run time limit is edited: 120 by default, 5 to 1440, saved to queue.loop.timeoutMin, with its balloon', async () => {
-    const user = userEvent.setup();
-    const r = await open();
-    await limits(user);
-    const f = screen.getByRole('slider', { name: 'Loop time limit' });
-    const peer = screen.getByRole('slider', { name: 'Stop a run after' });
-    expect(f).toHaveValue('120');
-    expect(f).toHaveAttribute('min', '5');
-    expect(f.className).toBe(peer.className);
-    expect(f.closest('.rx-lim')?.className ?? '').toBe(peer.closest('.rx-lim')?.className ?? '');
-    slide('Loop time limit', '90');
-    await waitFor(() => expect(r.puts).toContainEqual({ 'queue.loop.timeoutMin': '90' }));
-  });
-
   /** @req FR:reactor/sweep-driver/settings.card.quick */
-  it('edits Status checks at once as a slider of 1 to 12 with an Auto switch in its row: Auto locks the slider and the value reads Auto (n)', async () => {
+  it('edits Status checks at once as a slider of 1 to 12 with an Auto box: Auto locks the slider at the current value', async () => {
     const user = userEvent.setup();
     const r = await open();
     await limits(user);
-    const auto = screen.getByRole('switch', { name: 'Auto: Status checks at once' });
+    const auto = screen.getByRole('checkbox', { name: 'Auto' });
     expect(auto).toBeChecked();
     const f = screen.getByRole('slider', { name: 'Status checks at once' });
     expect(f).toBeDisabled();
     expect(f).toHaveAttribute('min', '1');
     expect(f).toHaveAttribute('max', '12');
-    expect(screen.getByText('Auto (3)')).toBeInTheDocument();
+    expect(screen.getByText('Now 3')).toBeInTheDocument();
     await user.click(auto);
     await waitFor(() => expect(r.puts).toContainEqual({ 'queue.agent.quickSlotsAuto': 'false' }));
     await waitFor(() => expect(screen.getByRole('slider', { name: 'Status checks at once' })).toBeEnabled());

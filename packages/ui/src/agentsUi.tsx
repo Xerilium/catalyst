@@ -52,7 +52,7 @@ export function ChatWithAgent({ host, scope, onOpen, agents }: { host?: ChatHost
         <div className="rx-swask" role="presentation">{S.chatAgentPick}</div>
         <MenuList aria-label={S.chatAgentPick}>
           {live.map((a) => (
-            <MenuItem key={a.id} className="rx-swit" icon={<PresenceDot state={a.presence ?? 'available'} className="rx-avb rx-swb" />} title={roleLabel(a.role, '')} onClick={() => onOpen(a.id)}>
+            <MenuItem key={a.id} className="rx-swit" icon={<PresenceDot state={a.presence ?? 'available'} className="rx-avb rx-swb" />} secondaryContent={roleLabel(a.role, '')} onClick={() => onOpen(a.id)}>
               <span className="rx-swref">{a.title}</span>
             </MenuItem>
           ))}

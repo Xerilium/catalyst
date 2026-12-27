@@ -18,7 +18,7 @@ const PROMPT_NOTICE: DriverNotice = { id: PROMPT.id, at: AT, kind: 'warning', te
 
 // A full run loads the machine, so a wait may take longer than the default second. Tabster hides a modal dialog in jsdom a moment after it opens,
 // because jsdom has no layout, so the dialog queries take hidden elements (as in the Monitoring tests).
-configure({ asyncUtilTimeout: 10000 });
+configure({ asyncUtilTimeout: 5000 });
 
 beforeEach(() => { localStorage.clear(); sessionStorage.clear(); history.replaceState(null, '', '/'); });
 

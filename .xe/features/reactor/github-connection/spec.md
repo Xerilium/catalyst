@@ -44,7 +44,6 @@ Project Maintainer needs to see when GitHub stops reads so that a missing queue 
 - **FR:limit.stop** (P1): Reader MUST stop at once when GitHub says the rate limit is used up
   - **FR:limit.which** (P1): Reader MUST say which limit hit on a rate-limit error: the quota of a resource (`core`, `graphql`, `search`) or a secondary limit (a `Retry-After` header or a secondary-limit message), with the quota left when GitHub reports it
   - **FR:limit.stop.retry** (P1): Reader MUST give up on a rate-limited read without a second try
-  - **FR:limit.stop.skew** (P3): Reader MUST take the gap between its clock and the Date of GitHub out of a reset time
   - **FR:limit.stop.reset** (P1): Reader MUST report when the quota resets
     - Source: `Retry-After` (seconds or a date), then `X-RateLimit-Reset`; a quarter hour from now when neither is sent
 - **FR:limit.signal** (P1): Reader MUST treat any of these as a rate limit:
@@ -91,19 +90,6 @@ Project Maintainer needs every open PR in scope read to the end so that no PR is
   - **FR:read.cond.store** (P2): Reader MUST store each `ETag` with its answer until the process ends, at most 5,000 answers and 64 MB, the oldest going first
   - **FR:read.cond.account** (P2): Reader MUST keep each stored answer for the sign-in that read it, so another account never gets the first account's answer
   - **FR:read.cond.count** (P2): Reader MUST count the requests of a read and those GitHub answered `304`, and give both counts to the host for its log
-  - **FR:read.base** (P3): The host MUST send its GitHub API calls to a fake on this machine when `REACTOR_GITHUB_API` names a loopback address, and MUST ignore any other value, so a token never goes to another host
-  - **FR:read.pace.adaptive** (P1): Reader MUST wait between searches only when under 30 percent of the quota of that resource is left, when the quota is not yet known, or for ten minutes after a secondary limit or Retry-After, and MUST give the reset time from Retry-After
-  - **FR:poll.view.first** (P2): Reader MUST read the repos of the PRs in view before the other repos
-  - **FR:read.window.files** (P3): Reader MUST read at most 1000 files of one PR
-  - **FR:read.progress.prs** (P2): The read step MUST count the PRs read so far of the PRs to read, and not the groups of repos
-  - **FR:read.gone.notice** (P2): Host MUST tell the owner once, in History, that a repo named in full can no longer be seen, with the cause GitHub gives, MUST stop reading it, and MUST keep it in a quiet list
-  - **FR:read.gone.readd** (P2): Host MUST put a listed repo back in the repos it reads on request
-  - **FR:read.gone.remove** (P2): Host MUST remove a listed repo from the repos it reads only when the owner asks
-  - **FR:read.gone.keep** (P2): Host MUST ask about a listed repo again after the sign-in changed
-  - **FR:read.moved** (P2): Host MUST map the saved name of a repo that GitHub moved to its new name, and tell the owner once
-  - **FR:read.gone.repo** (P2): Reader MUST treat a repo that GitHub answers as not found as having no open PR, so its PRs leave the board, and MUST keep the PRs of a repo that failed in any other way
-  - **FR:read.gone** (P2): Host MUST read the other PRs of a batch when one PR is gone or blocked, and MUST still fail the read on any other error
-  - **FR:read.concurrency** (P2): Reader MUST send the groups of one summary read and of one CI read together, keep at most four requests of one client in flight, halve that on a 5xx answer, and raise it again after eight clean answers
   - **FR:read.time** (P2): Reader MUST also give the host the time spent in requests, the time spent waiting for a search slot, the count of retries, and the slowest request by its path, so the log of a slow read names its cause
 - **FR:read.autopilot** (P2): Reader MUST find which repos of a read have the Autopilot label defined, with one batched GraphQL request for all the repos that have no fresh answer
   > - @req FR:reactor/queue/groups.autopilot.repo

@@ -6,7 +6,7 @@
 import { Button, ChatMultiple16Regular, Menu, MenuDivider, MenuItem, MenuItemRadio, MenuList, MenuPopover, MenuTrigger, Tooltip, ChevronDown16Regular } from './genesis';
 import { ReactorMark } from './mark';
 import { PresenceDot } from './presence';
-import { prName, repoName } from './board';
+import { repoName } from './board';
 import type { AgentInfo } from './agents';
 import { roleLabel } from './agentsUi';
 import type { ChatPresence } from './chat';
@@ -52,14 +52,14 @@ export function SessionSwitcher({ items, current, onPick, agents = [], onAgent, 
           {sorted.map((x) => (
             <MenuItem key={x.key} className="rx-swit" disabled={x.key.toLowerCase() === current?.toLowerCase()} onClick={() => onPick(x.key)}
               icon={<PresenceDot state={x.presence} className="rx-avb rx-swb" />}
-              title={x.presence === 'working' ? S.chatSwitchWorking : S.chatSwitchIdle}>
-              <span className="rx-swref">{prName(x.repo, x.number)}</span> <span className="rx-swst">{x.status}</span>
+              secondaryContent={x.presence === 'working' ? S.chatSwitchWorking : S.chatSwitchIdle}>
+              <span className="rx-swref">{repoName(x.repo)} #{x.number}</span> <span className="rx-swst">{x.status}</span>
             </MenuItem>
           ))}
           {liveAgents.length > 0 && <MenuDivider />}
           {liveAgents.map((a) => (
             <MenuItem key={a.id} className="rx-swit" data-agent={a.id} disabled={a.id === currentAgent} onClick={() => onAgent?.(a.id)}
-              icon={<PresenceDot state={a.presence ?? 'available'} className="rx-avb rx-swb" />} title={`${roleLabel(a.role, '')} · ${a.presence === 'working' ? S.chatPresWorking : a.presence === 'offline' ? S.chatPresOffline : S.chatPresAvailable}`}>
+              icon={<PresenceDot state={a.presence ?? 'available'} className="rx-avb rx-swb" />} secondaryContent={`${roleLabel(a.role, '')} · ${a.presence === 'working' ? S.chatPresWorking : a.presence === 'offline' ? S.chatPresOffline : S.chatPresAvailable}`}>
               <span className="rx-swref">{a.title}</span>{(a.unread ?? 0) > 0 && <span className="rx-swun" data-level={a.level ?? 'fyi'}> {a.unread}</span>}
             </MenuItem>
           ))}
@@ -86,10 +86,10 @@ export function ModelMenu({ model, effort, defaultModel, defaultEffort, disabled
       </MenuTrigger>
       <MenuPopover><MenuList>
         <div className="rx-menuh" role="presentation">{S.chatModel}</div>
-        <MenuItemRadio name="model" value="_" title={defaultModel ? wordsOf(MODELS, defaultModel) : undefined}>{S.chatModelDefault}</MenuItemRadio>
-        {SORTED.map(([v, k]) => <MenuItemRadio key={v} name="model" value={v} {...(NOTE[v] ? { title: NOTE[v] } : {})}>{plain(S[k])}</MenuItemRadio>)}
+        <MenuItemRadio name="model" value="_" secondaryContent={defaultModel ? wordsOf(MODELS, defaultModel) : ''}>{S.chatModelDefault}</MenuItemRadio>
+        {SORTED.map(([v, k]) => <MenuItemRadio key={v} name="model" value={v} {...(NOTE[v] ? { secondaryContent: NOTE[v] } : {})}>{plain(S[k])}</MenuItemRadio>)}
         <div className="rx-menuh" role="presentation">{S.chatEffort}</div>
-        <MenuItemRadio name="effort" value="_" title={defaultEffort ? wordsOf(EFFORTS, defaultEffort) : undefined}>{S.chatEffortDefault}</MenuItemRadio>
+        <MenuItemRadio name="effort" value="_" secondaryContent={defaultEffort ? wordsOf(EFFORTS, defaultEffort) : ''}>{S.chatEffortDefault}</MenuItemRadio>
         {EFFORTS.map(([v, k]) => <MenuItemRadio key={v} name="effort" value={v}>{plain(S[k])}</MenuItemRadio>)}
       </MenuList></MenuPopover>
     </Menu>

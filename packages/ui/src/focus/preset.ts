@@ -54,7 +54,6 @@ export function preBoxes(i: PreInput): PreBox[] {
   }
   const noneOn = none.length > 0;
   const extra = i.pool.filter((r) => !inView.has(keyOf(r)));
-  none.push(...extra.filter((r) => !msOf(r)));
   const others = new Map<string, PreBox>();
   for (const r of extra) {
     if (!msOf(r)) continue;

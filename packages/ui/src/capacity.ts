@@ -3,7 +3,6 @@
  */
 import type { DriverNotice, DriverPrompt, GithubView, Note, Server, Session, Workspace } from './driver';
 import { t } from './strings';
-import { timeText } from './format';
 
 export type MeterKind = 'sessions' | 'servers' | 'cpu' | 'mem';
 export interface Meter { kind: MeterKind; used: number; limit: number }
@@ -194,7 +193,7 @@ function tipText(v: DriverView): string {
   if (st.setup === 'full') return v.block?.label ?? v.block?.fix ?? t('capTipSetup');
   const extra: string[] = [];
   if (st.setup === 'partial') extra.push(v.block?.label ?? t('capTipSetup'));
-  if (v.quota) extra.push(v.quota.resetAt ? t('capQuotaTip', { time: timeText(v.quota.resetAt) }) : t('capQuotaTipNone'));
+  if (v.quota) extra.push(v.quota.resetAt ? t('capQuotaTip', { time: new Date(v.quota.resetAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }) : t('capQuotaTipNone'));
   if (st.over) extra.push(t('capOver', { name: t(st.over.kind === 'cpu' ? 'capCpuName' : 'capMemName'), used: pct(st.over.used), limit: pct(st.over.limit) }));
   // The host's own reason for a wait names the cause when no meter does. @req FR:reactor/sweep-driver/status.tip
   if (!st.over && v.state === 'waiting' && v.reason && v.hold !== 'check') extra.push(v.reason.trim().replace(/\.$/, ''));
@@ -369,7 +368,7 @@ export function sparkPoints(values: number[], w: number, h: number): string {
 }
 
 /** The limit settings, with the defaults of the host. @req FR:reactor/sweep-driver/governor.config */
-export interface Limits { sessions: number; servers: number; cpu: [number, number]; mem: [number, number]; retries: number; /** Status checks at once; undefined lets Reactor choose. @req FR:reactor/sweep-driver/settings.card.quick */ quickSlots?: number; quickAuto: boolean; /** Minutes before a run on this computer is stopped. @req FR:reactor/sweep-driver/settings.card.timeout */ localTimeoutMin: number; /** Minutes before a Loop is stopped. @req FR:reactor/actions/loop.timeout */ loopTimeoutMin: number; /** The total size of the kept worktrees, in GB. @req FR:reactor/sweep-driver/limits.worktree */ worktreeGB: number; /** The near mark the owner saved; undefined when it is not set. */ near?: number }
+export interface Limits { sessions: number; servers: number; cpu: [number, number]; mem: [number, number]; retries: number; /** Status checks at once; undefined lets Reactor choose. @req FR:reactor/sweep-driver/settings.card.quick */ quickSlots?: number; quickAuto: boolean; /** Minutes before a run on this computer is stopped. @req FR:reactor/sweep-driver/settings.card.timeout */ localTimeoutMin: number; /** The total size of the kept worktrees, in GB. @req FR:reactor/sweep-driver/limits.worktree */ worktreeGB: number; /** The near mark the owner saved; undefined when it is not set. */ near?: number }
 const pair = (raw: string | undefined, def: [number, number]): [number, number] => {
   const m = /^\s*(\d+)\s*\/\s*(\d+)\s*$/.exec(raw ?? '');
   return m ? [Number(m[1]), Number(m[2])] : def;
@@ -378,7 +377,7 @@ export function limitsOf(values: Record<string, string>): Limits {
   const whole = (raw: string | undefined, def: number) => (raw !== undefined && /^\d+$/.test(raw.trim()) ? Number(raw) : def);
   const sessions = whole(values['queue.agent.maxSessions'], whole(values['queue.agent.maxWorkers'], 3));
   const near = wholeIn(values['queue.driver.nearPercent'] ?? '', 50, 99);
-  return { sessions, servers: whole(values['queue.agent.maxServers'], 1), cpu: pair(values['queue.agent.cpu'], [80, 60]), mem: pair(values['queue.agent.mem'], [85, 70]), retries: Math.min(5, whole(values['queue.agent.maxRetries'], 3)), quickSlots: wholeIn(values['queue.agent.quickSlots'] ?? '', 1, 12), quickAuto: values['queue.agent.quickSlotsAuto'] !== 'false', localTimeoutMin: wholeIn(values['queue.agent.localTimeoutMin'] ?? '', 5, 1440) ?? 60, loopTimeoutMin: wholeIn(values['queue.loop.timeoutMin'] ?? '', 5, 1440) ?? 120, worktreeGB: wholeIn(values['queue.agent.worktreeGB'] ?? '', 1, 5000) ?? 20, ...(near !== undefined ? { near } : {}) };
+  return { sessions, servers: whole(values['queue.agent.maxServers'], 1), cpu: pair(values['queue.agent.cpu'], [80, 60]), mem: pair(values['queue.agent.mem'], [85, 70]), retries: Math.min(5, whole(values['queue.agent.maxRetries'], 3)), quickSlots: wholeIn(values['queue.agent.quickSlots'] ?? '', 1, 12), quickAuto: values['queue.agent.quickSlotsAuto'] !== 'false', localTimeoutMin: wholeIn(values['queue.agent.localTimeoutMin'] ?? '', 5, 1440) ?? 60, worktreeGB: wholeIn(values['queue.agent.worktreeGB'] ?? '', 1, 5000) ?? 20, ...(near !== undefined ? { near } : {}) };
 }
 
 /** The switch, from the policy: a missing key is off. @req FR:reactor/sweep-driver/switch.config.default */

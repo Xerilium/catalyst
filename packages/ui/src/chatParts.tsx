@@ -29,7 +29,7 @@ import { PresenceDot, type PresenceState } from './presence';
 export function Avatar({ from, size = 24, presence }: { from: ChatSender; size?: 24 | 28 | 48; presence?: PresenceState | undefined }) {
   return (
     <span className="rx-av" style={{ ['--rx-d' as string]: `${size}px` }} data-agent={from} data-size={size} data-testid="sender-icon" data-sender={from} aria-hidden>
-      <span className="rx-avf" data-gen-theme="genesis" data-gen-mode="light"><span className="rx-avm">{from === 'reactor' ? <ToriIcon /> : MARKS[from]}</span></span>
+      <FluentAvatar size={size} shape="circular" color="neutral" className="rx-avf" data-gen-theme="genesis" data-gen-mode="light" icon={<span className="rx-avm">{from === 'reactor' ? <ToriIcon /> : MARKS[from]}</span>} />
       {presence && <PresenceDot state={presence} className="rx-avb" testId="avatar-badge" />}
     </span>
   );
@@ -141,7 +141,7 @@ export function ToolRow({ icon, verb, target, failed, running, expandable, expan
 /** A key that names a repo, with the alias of Reactor for the repo, such as `acme/app#7` as `app#7`. @req FR:reactor/chat/head.alias */
 export const refName = (key: string): string => key.replace(/^([^#]*)/, (r) => repoName(r));
 
-export function JumpToLatest({ show, onClick, count = 0 }: { show: boolean; onClick: () => void; /** The messages that came while the owner read. */ count?: number }) {
+export function JumpToLatest({ show, onClick }: { show: boolean; onClick: () => void }) {
   if (!show) return null;
-  return <Button size="small" appearance="outline" className="rx-chatjump" icon={<ArrowDown12Regular />} onClick={onClick} data-testid="jump-latest">{count > 0 ? t('chatJumpN', { n: count }) : S.chatJump}</Button>;
+  return <Button size="small" appearance="outline" className="rx-chatjump" icon={<ArrowDown12Regular />} onClick={onClick} data-testid="jump-latest">{S.chatJump}</Button>;
 }

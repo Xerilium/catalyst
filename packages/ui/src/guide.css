@@ -8,14 +8,14 @@
 .rx-gitem { padding: 6px var(--gen-space-s); border-radius: var(--gen-radius-m); scroll-margin: var(--gen-space-xl); }
 .rx-gitem[aria-current] { background: var(--rx-sel); box-shadow: inset 3px 0 0 var(--gen-color-brand-50); }
 .rx-gline { display: flex; align-items: center; gap: var(--gen-space-s); min-height: 22px; }
-.rx-gname { flex: 1 1 auto; min-width: 0; margin: 0; color: var(--gen-color-text-primary); font-size: var(--gen-type-body1-size); line-height: var(--gen-type-body1-line-height); font-weight: var(--gen-type-weight-semibold); }
+.rx-gname { flex: 1 1 auto; min-width: 0; margin: 0; color: var(--gen-color-text-primary); font-size: var(--gen-type-body1-size); line-height: 20px; font-weight: var(--gen-type-weight-semibold); }
 .rx-gico { display: inline-block; width: 20px; text-align: center; }
-.rx-gitem:not([data-sub]) .rx-gdesc { padding-inline-start: var(--gen-space-xxl); }
+.rx-gitem:not([data-sub]) .rx-gdesc { padding-inline-start: 24px; }
 .rx-gitem[data-sub] .rx-gname { font-size: var(--gen-type-caption1-size); line-height: 18px; }
-.rx-gdesc { margin: var(--gen-space-xxs) 0 0; color: var(--gen-color-text-secondary); font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); }
+.rx-gdesc { margin: 2px 0 0; color: var(--gen-color-text-secondary); font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); }
 .rx-gyou { flex: none; padding: 0 6px; border-radius: 999px; background: color-mix(in srgb, var(--gen-color-brand-50) 14%, transparent); color: var(--gen-color-brand-50); font-size: 11px; line-height: 18px; font-weight: var(--gen-type-weight-semibold); white-space: nowrap; }
 .rx-gnum { flex: none; min-width: 20px; text-align: end; color: var(--gen-color-text-secondary); font-size: var(--gen-type-caption1-size); font-variant-numeric: tabular-nums; }
 .rx-gitem[data-you] .rx-gnum { color: var(--gen-color-brand-50); font-weight: var(--gen-type-weight-semibold); }
 .rx-gnum[data-zero] { opacity: .5; font-weight: var(--gen-type-weight-regular); }
-.rx-gkids { margin-block-start: var(--gen-space-xxs); margin-inline-start: 18px; padding-inline-start: 6px; border-inline-start: 1px solid var(--gen-color-surface-stroke); }
+.rx-gkids { margin-block-start: 2px; margin-inline-start: 18px; padding-inline-start: 6px; border-inline-start: 1px solid var(--gen-color-surface-stroke); }
 .rx-gnone { margin: var(--gen-space-l) 0; color: var(--gen-color-text-secondary); text-align: center; }

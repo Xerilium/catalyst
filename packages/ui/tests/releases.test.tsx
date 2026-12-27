@@ -118,7 +118,7 @@ describe('the Agents list in Settings', () => {
     const { host, list } = await open({ agents: vi.fn(async () => ({ agents: a })) });
     const row = (await within(list).findByText('Waiting agent')).closest('li') as HTMLElement;
     expect(within(row).getByTestId('needs-you')).toHaveTextContent('Needs you');
-    await user.click(within(row).getByRole('link', { name: / 42$/ }));
+    await user.click(within(row).getByRole('link', { name: 'PR #42' }));
     expect(host.open).toHaveBeenCalledWith('https://github.com/acme/app/pull/42');
     expect(row).toHaveTextContent('Permission: Unknown');
     await user.hover(within(row).getByRole('button', { name: 'Information' }));
@@ -129,18 +129,6 @@ describe('the Agents list in Settings', () => {
     const off = await open({ agents: vi.fn(async () => ({ agents: [], bridge: { available: false, reason: 'Open Reactor from Claude Desktop to list its sessions.' } })) });
     expect(await within(off.list).findByText('Open Reactor from Claude Desktop to list its sessions.')).toBeInTheDocument();
     expect(within(off.list).queryByText('No agent sessions found.')).toBeNull();
-  });
-  /** @req FR:reactor/releases/agents.bridge.unavailable */
-  it('shows a standing not-reachable bridge as calm info with its plain reason: no alert, no retry button, and one read of the host', async () => {
-    const reason = 'Claude Desktop session tools are not reachable from Reactor.';
-    const agents = vi.fn(async () => ({ agents: [], bridge: { available: false, reason } }));
-    const off = await open({ agents });
-    const note = await within(off.list).findByText(reason);
-    expect(note.closest('[role=alert]')).toBeNull();
-    expect(note.closest('[role=status]')).not.toBeNull();
-    expect(within(off.list).queryByRole('button', { name: /retry|try again|check again/i })).toBeNull();
-    await new Promise((r) => setTimeout(r, 300));
-    expect(agents).toHaveBeenCalledTimes(1);
   });
   it('shows the empty note when the bridge works and no session exists', async () => {
     const { list } = await open({ agents: vi.fn(async () => ({ agents: [], bridge: { available: true } })) });

@@ -9,7 +9,6 @@ import { Callout, calloutTone } from './callout';
 import { causesOf } from './sweepCause';
 import type { Driver } from './driver';
 import { S, t } from './strings';
-import { timeText } from './format';
 
 /** True while the driver stopped itself, with a reason. */
 export const stoppedByDriver = (driver: Driver): boolean => driver.view?.state === 'paused' && !!driver.view.reason;
@@ -43,7 +42,7 @@ export function StopCard({ driver, onSettings }: {
         <ul className="rx-trip-d rx-m">
           <li>{trip.failures === 1 ? S.tripOne : t('tripMany', { n: trip.failures })}</li>
           {trip.error && <li>{t('tripError', { error: trip.error })}</li>}
-          {when && !Number.isNaN(when.getTime()) && <li>{t('tripAt', { time: timeText(when) })}</li>}
+          {when && !Number.isNaN(when.getTime()) && <li>{t('tripAt', { time: when.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) })}</li>}
         </ul>
       )}
       {view.state === 'paused' && resumeBlock && <span className="rx-err" role="status">{t('tripBlocked', { reason: resumeBlock })}</span>}

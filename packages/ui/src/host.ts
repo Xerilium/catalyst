@@ -91,7 +91,7 @@ export interface QueueHost {
    * Rejects with the host's plain message when the step fails. `op` says add or remove for a flag.
    * @req FR:reactor/actions/set.result
    */
-  setAction?(key: string, action: { kind: ActionKind; /** The login of the person whose turn it is, for `hand-off`. @req FR:reactor/board-page/act.handoff */ assignee?: string; op?: 'add' | 'remove'; /** The importance label this one swaps out: the host removes it and adds this one in one step. @req FR:reactor/board-page/act.select.importance */ replaces?: FlagKind; /** True after the owner confirmed the risk the host named, such as a pending draft review. @req FR:reactor/board-page/act.draft */ confirm?: string[] } | null): Promise<ActResult | void>;
+  setAction?(key: string, action: { kind: ActionKind; /** The login of the person whose turn it is, for `hand-off`. @req FR:reactor/board-page/act.handoff */ assignee?: string; op?: 'add' | 'remove'; /** The importance label this one swaps out: the host removes it and adds this one in one step. @req FR:reactor/board-page/act.select.importance */ replaces?: FlagKind; /** True after the owner confirmed the risk the host named, such as a pending draft review. @req FR:reactor/board-page/act.draft */ confirm?: boolean } | null): Promise<ActResult | void>;
   /** Shares what Focus shows with an agent, and takes its commands. @req FR:reactor/focus/agent.read @req FR:reactor/focus/agent.act */
   focus?: { publish(s: FocusSnapshot): void; onCommand(fn: (c: FocusCommand) => void): () => void };
   /** Saves the comment of one PR, or clears it with null. */
@@ -116,8 +116,6 @@ export interface QueueHost {
   onFullscreen?(fn: (on: boolean) => void): () => void;
   /** The shell tells the page the instant the owner chooses Quit (menu, Cmd+Q, window close), before the host answers. @req FR:reactor/sweep-driver/quit.local */
   onQuitting?(fn: () => void): () => void;
-  /** The shell sends one plain line each time the quit changes step. @req FR:reactor/sweep-driver/quit.local.status */
-  onQuitStatus?(fn: (text: string) => void): () => void;
   /** Opens the shell's menu under the header button, on a platform whose menu bar hides. @req FR:reactor/app/native.menu.windows.button */
   menu?(): void;
   /** Creates an issue in Xerilium/catalyst with the owner's own words, and answers it. @req FR:reactor/app/host.feedback */
@@ -238,14 +236,6 @@ export interface QueueHost {
   setupSignin?(id: SetupId): Promise<SetupView>;
   setupStop?(id: SetupId): Promise<void>;
   setupStep?(id: SetupId): Promise<void>;
-  /** The repos Reactor can no longer see, and the repos that moved. @req FR:reactor/github-connection/read.gone.readd */
-  reposGone?(): Promise<GoneView>;
-  /** Removes a repo that went away from the repos Reactor reads, and answers the list again. @req FR:reactor/github-connection/read.gone.readd */
-  repoRemove?(repo: string): Promise<GoneView>;
-  /** Asks about a repo that went away again; GitHub showing it clears the entry. Answers the list again. @req FR:reactor/github-connection/read.gone.readd */
-  repoReadd?(repo: string): Promise<GoneView>;
-  /** Saves owner and repo names to the repos Reactor reads; a bad name is refused with a plain message. @req FR:reactor/setup/repos.save */
-  setupRepos?(names: string[]): Promise<SetupView>;
   /** Keeps the choice of one optional repo step. @req FR:reactor/setup/wizard.repos.keep */
   setupOption?(id: SetupOptionId, choice: 'chosen' | 'skipped'): Promise<SetupView>;
   /** Calls `fn` with the terminal output of a row. Returns the unsubscribe. */
@@ -290,9 +280,7 @@ export interface SetupItem {
   session?: { kind: 'install' | 'signin'; terminal: 'panel' | 'app' | 'none'; command: string; failed?: string };
 }
 export type SetupOptionId = 'collections' | 'catalyst' | 'autopilot' | 'commands' | 'cloud';
-/** The quiet list of repos that went away or moved. */
-export interface GoneView { gone: { repo: string; at: string; cause: string }[]; moved: { from: string; to: string; at: string }[] }
-export interface SetupView { platform: string; offline: boolean; /** How many repos the GitHub sign-in can read, and why the read failed; absent before GitHub is signed in. @req FR:reactor/setup/repos.count */ repos?: { found: number; error?: string }; items: SetupItem[]; ready: number; done: boolean; step?: SetupId; lastPass?: string; options?: Partial<Record<SetupOptionId, 'chosen' | 'skipped'>> }
+export interface SetupView { platform: string; offline: boolean; items: SetupItem[]; ready: number; done: boolean; step?: SetupId; lastPass?: string; options?: Partial<Record<SetupOptionId, 'chosen' | 'skipped'>> }
 
 /** A failed request of the host: the message of its body and the HTTP status, so a page can tell a closed question (409) from a failure by the status. */
 export class ApiError extends Error {

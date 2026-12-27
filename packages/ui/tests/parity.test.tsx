@@ -156,7 +156,7 @@ describe('rows', () => {
     }));
     const live = screen.getByRole('region', { name: /Needs live test/ });
     expect(within(live).getByRole('button', { name: /Active server\s*3/ })).toHaveAttribute('aria-expanded', 'true');
-    expect(within(live).getByRole('button', { name: /Pending\s*1/ })).toBeInTheDocument();
+    expect(within(live).getByRole('button', { name: /Waiting for a server\s*1/ })).toBeInTheDocument();
     const ex = (n: number) => within(rowOf(n)).getByText((_, el) => el?.getAttribute('data-cell') === 'extras');
     expect(ex(3).textContent).toBe('Starting');
     expect(within(rowOf(3)).getAllByRole('progressbar').length).toBeGreaterThan(0);
@@ -365,7 +365,7 @@ describe('design v3 rows', () => {
   it('gives milestone and lines one fixed width in every group, sizes extras and actions to the widest content, and keeps the trailing padding to the small token', () => {
     // The rows share the group columns through subgrid, so one width fits the whole group.
     expect(css).toMatch(/\.rx-row \{ display: grid; grid-template-columns: subgrid; grid-column: 1 \/ -1; min-width: 0; \}/);
-    expect(css).toMatch(/\.rx-rl \{ grid-template-columns: subgrid; grid-column: 1 \/ -1; align-items: center; column-gap: 0; padding: 3px var\(--gen-space-s\) 3px var\(--gen-space-xxs\); \}/);
+    expect(css).toMatch(/\.rx-rl \{ grid-template-columns: subgrid; grid-column: 1 \/ -1; align-items: center; column-gap: 0; padding: 3px var\(--gen-space-s\) 3px 2px; \}/);
     // The gap sits on the cell, only when it has content, so an empty column takes no width.
     expect(css).toMatch(/\[data-cell=milestone\]:not\(:empty\)[^{]*\[data-cell=lines\]:not\(:empty\)[^{]*\{ margin-inline-start: var\(--gen-space-s\); \}/);
     expect(css).not.toMatch(/\.rx-rl \{[^}]*column-gap: var\(--gen-space-s\); padding: 3px 8px/);
@@ -793,7 +793,7 @@ describe('keys', () => {
     expect(css).not.toMatch(/\.rx-page \{[^}]*max-width/);
     expect(css).toMatch(/\.rx-hb\.fui-Button \{ height: 32px; min-height: 32px/);
     // The header icons are 20px, and the PR and Server toggle is as tall as the buttons. @req FR:reactor/board-page/look.header.icons
-    expect(css).toMatch(/\.rx-head \.fui-Button__icon, \.rx-tb \.fui-Button__icon \{ font-size: var\(--gen-type-title3-size\); \}/);
+    expect(css).toMatch(/\.rx-head \.fui-Button__icon, \.rx-tb \.fui-Button__icon \{ font-size: 24px; \}/);
     expect(css).toMatch(/\.rx-hi\.fui-Button \{ width: 32px; min-width: 32px;/);
     expect(css).toMatch(/\.rx-tbb\.fui-Button \{[^}]*width: 32px[^}]*height: 32px/);
     expect(css).toMatch(/\.rx-pvtabs \.rx-segb \{[^}]*height: 24px/);
@@ -982,12 +982,12 @@ describe('marks move the row', () => {
 
 describe('action menu order', () => {
   // @req FR:reactor/board-page/act.select.bar
-  it('lists Sweep, Review, Loop, Loop then Autopilot, Live test, Assist, Importance, Assign…, then Snooze below the command bar, with the flags inside the Importance submenu', async () => {
+  it('lists Sweep, Live test, Assist, Importance, Assign…, then Snooze below the command bar, with the flags inside the Importance submenu', async () => {
     const user = userEvent.setup();
     await show(rig({ rows: [mk(1, 'approval')], }));
     await user.click(trigger(1));
     const list = [...screen.getByRole('menu').children].filter((e) => e.getAttribute('role') === 'menuitem').map((m) => m.textContent);
-    expect(list).toEqual(['Sweep', 'Review', 'Loop', 'Loop then Autopilot', 'Live test', 'Assist', 'Importance', 'Assign…', 'Snooze']);
+    expect(list).toEqual(['Sweep', 'Live test', 'Assist', 'Importance', 'Assign…', 'Snooze']);
     expect(screen.queryByRole('menuitem', { name: 'Blocker' })).toBeNull();
   });
 });

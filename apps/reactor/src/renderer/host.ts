@@ -3,7 +3,7 @@
  */
 import type { ActResult, ActionKind, Banner, PageState, PollView, RefreshResult, SavedActions } from '@xerilium/catalyst-queue/schema';
 import type { FocusCommand } from '@xerilium/catalyst-queue/focus';
-import { detectPlatform, type AccountView, type GoneView, type AutopilotView, type CatalystPr, type UpgradeCheck, type CatalystView, type RepoCatalyst, type PmView, type CloudSetupEvent, type CloudSetupState, type CloudView, type CommandsView, type DriverView, type RepoCloudCheck, type Preflight, type Run, type Usage, type Verification, type OpenOptions, type PaneCommand, type PaneEvent, type PaneHost, type Platform, type PolicyView, type QueueHost, type SetupId, type SetupOptionId, type SetupView, type ShellCommand } from '@xerilium/catalyst-ui';
+import { detectPlatform, type AccountView, type AutopilotView, type CatalystPr, type UpgradeCheck, type CatalystView, type RepoCatalyst, type PmView, type CloudSetupEvent, type CloudSetupState, type CloudView, type CommandsView, type DriverView, type RepoCloudCheck, type Preflight, type Run, type Usage, type Verification, type OpenOptions, type PaneCommand, type PaneEvent, type PaneHost, type Platform, type PolicyView, type QueueHost, type SetupId, type SetupOptionId, type SetupView, type ShellCommand } from '@xerilium/catalyst-ui';
 import { ApiError, ChatFail, type ChatEvent, type ChatNext, type ChatPresence, type ChatView, type AgentInfo } from '@xerilium/catalyst-ui';
 import { CATALYST_VERSION } from '../version';
 import { createKeyQueue, createStreams } from './streams';
@@ -221,10 +221,6 @@ export function httpHost(): ReactorHost {
     async setupInstall(id: SetupId, via?: 'npm') { return setupPost('/api/setup/install', { id, ...(via ? { via } : {}) }); },
     async setupSignin(id: SetupId) { return setupPost('/api/setup/signin', { id }); },
     async setupStop(id: SetupId) { await fetch('/api/setup/stop', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) }); },
-    async reposGone() { const res = await fetch('/api/repos/gone'); if (!res.ok) await fail(res); return (await res.json()) as GoneView; },
-    async repoReadd(repo: string) { const res = await fetch('/api/repos/readd', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ repo }) }); if (!res.ok) await fail(res); return (await res.json()) as GoneView; },
-    async repoRemove(repo: string) { const res = await fetch('/api/repos/remove', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ repo }) }); if (!res.ok) await fail(res); return (await res.json()) as GoneView; },
-    async setupRepos(names: string[]) { return setupPost('/api/setup/repos', { names }); },
     async setupOption(id: SetupOptionId, choice: 'chosen' | 'skipped') { return setupPost('/api/setup/option', { id, choice }); },
     async setupStep(id: SetupId) { await fetch('/api/setup/step', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) }); },
     onSetupOut(id: SetupId, fn: (data: string) => void) { return listen(`/api/setup/events?id=${encodeURIComponent(id)}`, ['out'], (_type, data) => fn(JSON.parse(data) as string), { out: 'all' }); },

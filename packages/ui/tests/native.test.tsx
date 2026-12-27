@@ -691,6 +691,7 @@ describe('header icons', () => {
     expect(css).toMatch(/\.rx-hb\.fui-Button \{[^}]*height: 32px/);
     expect(css).toMatch(/\.rx-hi\.fui-Button \{[^}]*width: 32px/);
     expect(css).toMatch(/\.rx-tbb\.fui-Button \{[^}]*width: 32px[^}]*height: 32px/);
+    expect(css).toMatch(/\.rx-xs\.fui-Button \{[^}]*width: 32px[^}]*height: 32px/);
     expect(css).toMatch(/\.rx-hl, \.rx-hr \{[^}]*gap: var\(--gen-space-s\)/);
     expect(css).toMatch(/\.rx-hb\.fui-Button, \.rx-tbb\.fui-Button \{[^}]*color: var\(--gen-color-text-primary\)/);
   });

@@ -379,15 +379,6 @@ describe('grouped notices', () => {
     expect(rows()).toHaveLength(1);
     expect(rows()[0]).toHaveTextContent('· 2 times');
   });
-  /** @req FR:reactor/board-page/notify.group.reason */
-  it("shows the most common reason of the host under a group, so it says what failed", async () => {
-    const user = userEvent.setup();
-    render(<Rig />);
-    sync([1, 2, 3].map((n) => ({ ...fail("FinOps hubs", n), group: "run.failed:finops", groupTitle: "Runs failed in FinOps hubs", groupReason: "Sign in to GitHub" })));
-    await user.click(bell());
-    expect(rows()[0]!.querySelector(".rx-ngroupreason")).toHaveTextContent("Sign in to GitHub");
-    expect(rows()[0]).toHaveTextContent("Runs failed in FinOps hubs · 3 times");
-  });
   /** @req FR:reactor/board-page/notify.group @req FR:reactor/board-page/notify.group.toast */
   it('groups 2 notices of the same error in one repo into one row with the count, which opens to each PR and dismisses them all', async () => {
     const user = userEvent.setup();
@@ -689,39 +680,5 @@ describe('notices that ask for the same action', () => {
     const rows = within(screen.getByRole('dialog', { name: 'Notifications' })).getAllByRole('listitem').filter((li) => !li.closest('.rx-nsub'));
     expect(rows).toHaveLength(3);
     expect(rows.some((r) => /· 2 times/.test(r.textContent ?? ''))).toBe(true);
-  });
-});
-
-// @req FR:reactor/board-page/notify.group
-describe('a burst of 50 notices', () => {
-  const at = new Date(Date.UTC(2026, 11, 13, 12)).toISOString();
-  const err = (repo: string, n: number): HostNotice => ({ id: `status:${repo}#${n}`, text: `Could not update ${repo} PR ${n}. catalyst pr ${n} failed: Error: gh api failed.`, kind: 'error', at });
-  const info = (n: number): HostNotice => ({ id: `info:${n}`, text: `Reviewed PR ${n}.`, kind: 'info', at });
-  const sync = (list: HostNotice[]) => act(() => tray!.sync(list));
-  const rows = () => within(screen.getByRole('dialog', { name: 'Notifications' })).getAllByRole('listitem').filter((li) => !li.closest('.rx-nsub'));
-  it('groups the failures of one repo, shows at most one toast, counts the groups, and keeps every notice in the history', async () => {
-    const user = userEvent.setup();
-    render(<Rig />);
-    const burst = [...Array.from({ length: 30 }, (_, i) => err('FinOps hubs', i + 1)), ...Array.from({ length: 10 }, (_, i) => err('Toolkit', i + 1)), ...Array.from({ length: 10 }, (_, i) => info(i + 1))];
-    expect(burst).toHaveLength(50);
-    sync(burst);
-    expect(document.querySelectorAll('.rx-ntoast').length, 'toasts on screen').toBeLessThanOrEqual(1);
-    const name = bell().getAttribute('aria-label') ?? '';
-    const unread = Number(/(\d+) unread/.exec(name)?.[1] ?? 0);
-    expect(unread, name).toBeLessThanOrEqual(12);
-    await user.click(bell());
-    const list = rows();
-    expect(list.length, 'rows for 50 notices').toBeLessThanOrEqual(12);
-    expect(list.some((r) => /· 30 times/.test(r.textContent ?? '')), 'FinOps hubs as one group of 30').toBe(true);
-    expect(list.some((r) => /· 10 times/.test(r.textContent ?? '') && /Toolkit/.test(r.textContent ?? '')), 'Toolkit as one group of 10').toBe(true);
-    for (const r of list) expect(r.querySelectorAll('button:not([aria-expanded]):not([aria-label*="Dismiss"]):not([aria-label*="Close"])').length, `one action at most on: ${r.textContent}`).toBeLessThanOrEqual(2);
-  });
-  it('shows no raw error text or code in a row of the burst', async () => {
-    const user = userEvent.setup();
-    render(<Rig />);
-    sync(Array.from({ length: 50 }, (_, i) => err('FinOps hubs', i + 1)));
-    await user.click(bell());
-    const text = within(screen.getByRole('dialog', { name: 'Notifications' })).getByRole('list').textContent ?? '';
-    expect(text).not.toMatch(/Error:|gh api failed|\bat \w+\.\w+\(/);
   });
 });

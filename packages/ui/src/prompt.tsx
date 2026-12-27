@@ -10,7 +10,6 @@ import type { QueueHost } from './host';
 import { blockedOf, useNotifyApi, type Blocked } from './notify';
 import { S, t } from './strings';
 import { NoticeDetails } from './noticeDetail';
-import { errorText } from './errorText';
 
 /** How long a PR the owner just asked an AI action for may still open its prompt. */
 export const WATCH_MS = 120_000;
@@ -105,7 +104,7 @@ export function useHostNotices(host: QueueHost, driver: Driver | undefined, now:
   const [openId, setOpenId] = useState<string | null>(null);
   const [detail, setDetail] = useState<{ ids: string[]; title?: string } | null>(null);
   const watched = useRef(new Map<string, number>());
-  const fail = useCallback((e: unknown) => api?.push({ text: t('notifyFailed', { error: errorText(e) }), kind: 'error' }), [api]);
+  const fail = useCallback((e: unknown) => api?.push({ text: t('notifyFailed', { error: e instanceof Error ? e.message : String(e) }), kind: 'error' }), [api]);
 
   const notices = view?.notices;
   const resolved = view?.resolved;

@@ -28,8 +28,7 @@ const SURFACES: Surface[] = [
   { name: 'row action menu', kind: 'anchored', open: async (p) => { const l = p.locator('.rx-row .rx-act').first(); await l.click(); return l; } },
   { name: 'refresh menu', kind: 'anchored', open: async (p) => { const l = p.locator('.rx-split2 .rx-cbm').first(); await l.click(); return l; } },
   { name: 'rail tile tooltip', kind: 'anchored', wide: true, arrow: true, open: async (p) => { const l = p.locator('.rx-rail [data-tile]').first(); await l.hover(); return l; } },
-  { name: 'collection repo flyout', kind: 'anchored', wide: true, from: (p) => p.locator('.rx-rail'), open: async (p) => { // Needs me and Pinned lead the rail and have no repo flyout; the first collection is the first wrap that is neither.
- const w = p.locator('.rx-cw').filter({ hasNot: p.locator('[aria-label^="Needs me"], [aria-label^="Pinned"]') }).first(); await w.hover(); const l = w.locator('.rx-fb'); await l.click(); return l; } },
+  { name: 'collection repo flyout', kind: 'anchored', wide: true, from: (p) => p.locator('.rx-rail'), open: async (p) => { const w = p.locator('.rx-cw').first(); await w.hover(); const l = w.locator('.rx-fb'); await l.click(); return l; } },
   { name: 'sweep flyout', kind: 'anchored', wide: true, from: (p) => p.locator('.rx-rail'), open: async (p) => { const l = p.locator('.rx-rail [data-tile]').filter({ hasText: 'Sweep' }).first(); await l.click(); return l; } },
   { name: 'agent hover card', kind: 'anchored', arrow: true, open: async (p) => { await p.locator('[data-testid=focus-start]').first().click(); const go = p.getByRole('button', { name: /^Start focus/ }); if (await go.count()) await go.click(); await p.waitForTimeout(800); const l = p.locator('.rx-agentchip').first(); await l.hover(); return l; } },
   { name: 'settings info tip', kind: 'anchored', wide: true, arrow: true, open: async (p) => { await p.getByRole('button', { name: 'Settings' }).first().click(); await p.waitForTimeout(1000); const l = p.locator('.rx-infob:visible').first(); await l.hover(); return l; } },
@@ -40,8 +39,6 @@ const SURFACES: Surface[] = [
 ];
 
 const box = async (p: Page, sel: string): Promise<Box | null> => p.evaluate((s) => { const el = [...document.querySelectorAll(s)].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; }).pop(); if (!el) return null; const r = el.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; }, sel);
-/** A notice of the mock shell can sit over the command bar; it is a transient toast, so these tests close it first. */
-const calm = async (p: Page) => { for (const b of await p.locator('.rx-ntoast .rx-nx').all()) await b.click({ timeout: 1000 }).catch(() => undefined); };
 const gap = (a: Box, p: Box) => Math.max(0, a.l - p.r, p.l - a.r, a.t - p.b, p.t - a.b);
 
 run('where surfaces open', () => {
@@ -53,7 +50,7 @@ run('where surfaces open', () => {
       it(`${s.name} at ${size.w} px opens within 8 px of its control, inside the window, unclipped`, async () => {
         const page = await browser.newPage({ viewport: { width: size.w, height: size.h } });
         try {
-          await page.goto(URL_!); await page.waitForTimeout(2500); await calm(page);
+          await page.goto(URL_!); await page.waitForTimeout(2500);
           if (await page.locator('[data-testid=focus-leave]').count()) { await page.keyboard.press('Escape'); await page.waitForTimeout(500); }
           const control = await s.open(page);
           await page.waitForTimeout(700);
@@ -83,7 +80,7 @@ run('sweep flyout layout', () => {
     it(`orders the sections and ends every count and the Servers chevron on one right edge at ${w} px`, async () => {
       const page = await browser.newPage({ viewport: { width: w, height: 900 } });
       try {
-        await page.goto(URL_!); await page.waitForTimeout(2500); await calm(page);
+        await page.goto(URL_!); await page.waitForTimeout(2500);
         if (await page.locator('[data-testid=focus-leave]').count()) { await page.keyboard.press('Escape'); await page.waitForTimeout(500); }
         await page.locator('.rx-capb:visible').first().click();
         await page.waitForTimeout(900);
@@ -114,7 +111,7 @@ run('rail at short heights', () => {
     it(`keeps the system items visible and scrolls only the milestones at ${h} px tall`, async () => {
       const page = await browser.newPage({ viewport: { width: 1200, height: h } });
       try {
-        await page.goto(URL_!); await page.waitForTimeout(2500); await calm(page);
+        await page.goto(URL_!); await page.waitForTimeout(2500);
         if (await page.locator('[data-testid=focus-leave]').count()) { await page.keyboard.press('Escape'); await page.waitForTimeout(500); }
         await page.waitForTimeout(600);
         const m = await page.evaluate(() => {
@@ -146,7 +143,7 @@ run('the avatar circle', () => {
   it('sizes the glyph to 75% of the circle and centers it, fills it with the gradient, and scales the presence dot, at every size', async () => {
     const page = await browser.newPage({ viewport: { width: 1200, height: 800 } });
     try {
-      await page.goto(URL_!); await page.waitForTimeout(2500); await calm(page);
+      await page.goto(URL_!); await page.waitForTimeout(2500);
       if (await page.locator('[data-testid=focus-leave]').count()) { await page.keyboard.press('Escape'); await page.waitForTimeout(500); }
       await page.locator('[data-chat-toggle]').first().click(); await page.waitForTimeout(1200);
       const out = await page.evaluate(() => {
@@ -183,227 +180,6 @@ run('the avatar circle', () => {
         expect(Math.abs(m.gy), `${k}: the asterisk or atom is on the circle center down (${m.gy})`).toBeLessThanOrEqual(0.5);
         if (m.badge && Number(k) >= 28 || k === 'intro') { expect(m.badge, `${k}: presence dot`).not.toBeNull(); expect(m.badge!.inside, `${k}: dot inside the circle box`).toBe(true); expect(Math.abs(m.badge!.w - (m.d * 0.25 + 4)), `${k}: dot is 25% plus its ring`).toBeLessThanOrEqual(1); }
       }
-    } finally { await page.close(); }
-  }, 60000);
-  // The pixels of the circle, not its computed style: the gradient must reach the screen, in the light and the dark theme of the page.
-  it.each(['light', 'dark'] as const)('paints a chromatic gradient on the screen, not a flat grey, in the %s theme', async (scheme) => {
-    const page = await browser.newPage({ viewport: { width: 1200, height: 800 }, colorScheme: scheme });
-    try {
-      await page.goto(URL_!); await page.waitForTimeout(2500); await calm(page);
-      if (await page.locator('[data-testid=focus-leave]').count()) { await page.keyboard.press('Escape'); await page.waitForTimeout(500); }
-      await page.locator('[data-chat-toggle]').first().click(); await page.waitForTimeout(1500);
-      const avatars = page.locator('.rx-av[data-agent]');
-      expect(await avatars.count(), 'an avatar in the chat').toBeGreaterThan(0);
-      const shot = (await avatars.first().screenshot()).toString('base64')
-      const px = await page.evaluate(async (b64) => {
-        const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
-        const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
-        const x = c.getContext('2d')!; x.drawImage(img, 0, 0);
-        return [[0.14, 0.4], [0.14, 0.6], [0.5, 0.92], [0.86, 0.4], [0.7, 0.14], [0.3, 0.14]].map(([fx, fy]) => Array.from(x.getImageData(Math.round(img.width * fx!), Math.round(img.height * fy!), 1, 1).data).slice(0, 3));
-      }, shot);
-      // A stroke of the white glyph can land on a sample; the rest is the circle.
-      const fill = px.filter(([r, g, b]) => !(r! > 240 && g! > 240 && b! > 240));
-      expect(fill.length, 'samples of the circle').toBeGreaterThanOrEqual(3);
-      for (const [r, g, b] of fill) expect(Math.max(r!, g!, b!) - Math.min(r!, g!, b!), `chromatic, not grey: ${r},${g},${b}`).toBeGreaterThan(25);
-      expect(new Set(fill.map((p) => p.join())).size, 'the circle is a gradient, not one color').toBeGreaterThan(1);
-      for (const [r, g, b] of fill) expect((r! + g! + b!) / 3, `dark enough for a white glyph: ${r},${g},${b}`).toBeLessThan(150);
-    } finally { await page.close(); }
-  }, 60000);
-});
-
-// @req FR:reactor/chat/read.who
-run("the sender name row of the chat", () => {
-  let browser: Browser;
-  beforeAll(async () => { browser = await chromium.launch({ executablePath: CHROME! }); });
-  afterAll(async () => { await browser?.close(); });
-  it("starts at the same x for every sender and every kind of first row, a command run included", async () => {
-    const page = await browser.newPage({ viewport: { width: 1200, height: 800 } });
-    const now = Date.now();
-    try {
-      await page.route("**/api/chat", async (route) => {
-        if (route.request().method() !== "POST") return route.continue();
-        const res = await route.fetch();
-        let j: { messages?: unknown[] } | undefined;
-        try { j = (await res.json()) as typeof j; } catch { return route.fulfill({ response: res }); }
-        if (j?.messages) j.messages = [
-          { id: "o1", role: "owner", text: "hello", at: now - 60000 },
-          { id: "c1", role: "owner", from: "catalyst", text: "/catalyst:pr-sweep acme app 7", command: { name: "/catalyst:pr-sweep", args: "acme app 7" }, expansion: "Sweep the PR.", at: now - 50000 },
-          { id: "t1", role: "tool", text: "Bash ls", tool: { name: "Bash", target: "ls" }, result: "a", at: now - 40000 },
-          { id: "a1", role: "agent", text: "Done.", at: now - 30000 },
-        ];
-        return route.fulfill({ response: res, json: j });
-      });
-      await page.goto(URL_!); await page.waitForTimeout(2500); await calm(page);
-      if (await page.locator("[data-testid=focus-leave]").count()) { await page.keyboard.press("Escape"); await page.waitForTimeout(500); }
-      await page.locator("[data-chat-toggle]").first().click(); await page.waitForTimeout(2000);
-      const names = await page.evaluate(() => [...document.querySelectorAll(".rx-chatlog > article")].flatMap((a) => { const n = a.querySelector(".rx-agentname, .rx-cardname"); return n ? [{ name: n.textContent, left: Math.round(n.getBoundingClientRect().left - a.getBoundingClientRect().left), role: (a as HTMLElement).dataset.role }] : []; }));
-      expect(names.length, "sender names in the feed").toBeGreaterThan(1);
-      expect(new Set(names.map((n) => n.left)), JSON.stringify(names)).toEqual(new Set([32]));
-    } finally { await page.close(); }
-  }, 60000);
-});
-
-// @req FR:reactor/sweep-driver/settings.card.platform.icon
-run("the Claude icon of the Sweep card", () => {
-  let browser: Browser;
-  beforeAll(async () => { browser = await chromium.launch({ executablePath: CHROME! }); });
-  afterAll(async () => { await browser?.close(); });
-  for (const scheme of ["light", "dark"] as const) {
-    it(`paints the orange spark on no disc, 40 px, in the ${scheme} theme: orange at the center, the card at the corner`, async () => {
-      const page = await browser.newPage({ viewport: { width: 1200, height: 800 }, colorScheme: scheme });
-      try {
-        await page.route(/\/api\/driver\/preflight/, async (route) => { const res = await route.fetch(); const j = (await res.json()) as { checks?: { id: string; ok: boolean }[] }; return route.fulfill({ response: res, json: { ...j, checks: (j.checks ?? []).map((c) => ({ ...c, ok: true })) } }); });
-        await page.route(/\/api\/driver(\?|$)/, async (route) => {
-          if (route.request().method() !== "GET") return route.continue();
-          const res = await route.fetch();
-          const j = (await res.json()) as Record<string, unknown>;
-          return route.fulfill({ response: res, json: { ...j, agent: { email: "me@example.org", via: "Claude CLI" }, verify: { ok: true, at: new Date().toISOString(), durationMs: 10 }, block: undefined } });
-        });
-        await page.goto(URL_!); await page.waitForTimeout(2500); await calm(page);
-        await page.getByRole("button", { name: "Settings" }).first().click(); await page.waitForTimeout(1200);
-        await page.keyboard.press("Escape");
-        const icon = page.locator(".rx-aiav").first();
-        await icon.scrollIntoViewIfNeeded(); await page.waitForTimeout(500);
-        expect(await icon.getAttribute("data-linked")).not.toBeNull();
-        const box = (await icon.boundingBox())!;
-        expect(Math.round(box.width)).toBe(40);
-        const png = await page.screenshot({ clip: { x: box.x - 6, y: box.y, width: box.width + 12, height: box.height } });
-        const px = await page.evaluate(async ([b64, bw]) => {
-          const img = new Image(); img.src = "data:image/png;base64," + b64; await img.decode();
-          const c = document.createElement("canvas"); c.width = img.width; c.height = img.height;
-          const g = c.getContext("2d")!; g.drawImage(img, 0, 0);
-          const at = (x: number, y: number) => Array.from(g.getImageData(Math.round(x), Math.round(y), 1, 1).data.slice(0, 3));
-          const k = img.width / (Number(bw) + 12);
-          return { center: at(img.width / 2, img.height / 2), corner: at(6 * k + 1 * k, 1 * k), outside: at(1, img.height / 2) };
-        }, [png.toString("base64"), box.width] as const);
-        expect(px.center[0], JSON.stringify(px)).toBeGreaterThan(190);
-        expect(px.center[0]! - px.center[2]!, "orange: red well above blue").toBeGreaterThan(60);
-        expect(px.corner, "the corner shows the card, not a disc").toEqual(px.outside);
-      } finally { await page.close(); }
-    }, 60000);
-  }
-});
-
-// @req FR:reactor/sweep-driver/settings.card.quick
-run("the rows of the Limits group", () => {
-  let browser: Browser;
-  beforeAll(async () => { browser = await chromium.launch({ executablePath: CHROME! }); });
-  afterAll(async () => { await browser?.close(); });
-  it("have one height and one value edge, the Auto row included", async () => {
-    const page = await browser.newPage({ viewport: { width: 1200, height: 900 } });
-    try {
-      await page.goto(URL_!); await page.waitForTimeout(2500); await calm(page);
-      await page.getByRole("button", { name: "Settings" }).first().click(); await page.waitForTimeout(1200);
-      await page.keyboard.press("Escape");
-      const fold = page.locator("[data-testid=limits-summary]").first();
-      await fold.scrollIntoViewIfNeeded(); await fold.click(); await page.waitForTimeout(800);
-      const rows = await page.evaluate(() => [...document.querySelectorAll(".rx-srow.rx-wk")].map((r) => {
-        const v = r.querySelector("output.rx-val")!.getBoundingClientRect();
-        return { label: (r.textContent ?? "").slice(0, 24), h: Math.round(r.getBoundingClientRect().height), valRight: Math.round(v.right) };
-      }));
-      expect(rows.length, "limit rows").toBeGreaterThan(6);
-      expect(rows.some((r) => /^Status checks/.test(r.label)), "the Auto row is in the group").toBe(true);
-      expect(new Set(rows.map((r) => r.h)), JSON.stringify(rows)).toHaveProperty("size", 1);
-      expect(new Set(rows.map((r) => r.valRight)), JSON.stringify(rows)).toHaveProperty("size", 1);
-    } finally { await page.close(); }
-  }, 60000);
-});
-
-// @req FR:reactor/board-page/look.consistency
-run("narrow windows and 200% zoom", () => {
-  let browser: Browser;
-  beforeAll(async () => { browser = await chromium.launch({ executablePath: CHROME! }); });
-  afterAll(async () => { await browser?.close(); });
-  // Plain browser script, run in the page.
-  const CHECK = `(() => {
-    const vw = window.innerWidth; const out = [];
-    if (document.documentElement.scrollWidth > vw + 1) out.push('page scrolls sideways: ' + document.documentElement.scrollWidth + ' > ' + vw);
-    const els = [...document.querySelectorAll('button, a[href], input, [role=slider], [role=tab], [role=switch]')].filter((e) => { const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && !e.closest('[inert], [hidden]'); });
-    for (const e of els) { const r = e.getBoundingClientRect(); let p = e.parentElement; let clipped = false; while (p) { const cs = getComputedStyle(p); if (/hidden|clip/.test(cs.overflowX)) { const pr = p.getBoundingClientRect(); if (r.right > pr.right + 1 || r.left < pr.left - 1) { clipped = true; out.push('clipped by ' + p.className.toString().slice(0, 30) + ': ' + (e.getAttribute('aria-label') || e.textContent || e.className).toString().slice(0, 30)); break; } } p = p.parentElement; } if (!clipped && (r.right > vw + 1 || r.left < -1)) out.push('off screen: ' + (e.getAttribute('aria-label') || e.textContent || '').toString().slice(0, 30) + ' ' + Math.round(r.left) + '..' + Math.round(r.right)); }
-    // overlap of two interactive elements in the same toolbar-like parent
-    const seen = new Set();
-    for (let i = 0; i < els.length; i++) for (let j = i + 1; j < els.length; j++) { const a = els[i], c = els[j]; if (a.contains(c) || c.contains(a) || a.parentElement !== c.parentElement) continue; const ra = a.getBoundingClientRect(), rc = c.getBoundingClientRect(); const ox = Math.min(ra.right, rc.right) - Math.max(ra.left, rc.left), oy = Math.min(ra.bottom, rc.bottom) - Math.max(ra.top, rc.top); if (ox > 2 && oy > 2) { const k = a.className + c.className; if (!seen.has(k)) { seen.add(k); out.push('overlap: ' + (a.getAttribute('aria-label') || a.textContent || '').toString().slice(0, 20) + ' x ' + (c.getAttribute('aria-label') || c.textContent || '').toString().slice(0, 20)); } } }
-    return out;
-  })()`;
-  for (const [w, h] of [[800, 700], [640, 560], [600, 500], [2560, 1440]] as const) {
-    it(`has no sideways scroll, no clipped or off-screen control, and no overlapping controls on the board, chat, Focus, and Settings at ${w} px`, async () => {
-      const page = await browser.newPage({ viewport: { width: w, height: h } });
-      try {
-        const bad: string[] = [];
-        const look = async (name: string) => { for (const f of (await page.evaluate(CHECK)) as string[]) bad.push(`${name}: ${f}`); };
-        await page.goto(URL_!); await page.waitForTimeout(2500); await calm(page); await look("board");
-        await page.locator("[data-chat-toggle]").first().click().catch(() => undefined); await page.waitForTimeout(1200); await look("chat");
-        await page.goto(URL_!); await page.waitForTimeout(2000);
-        await page.getByRole("button", { name: "Settings" }).first().click().catch(() => undefined); await page.waitForTimeout(1200); await page.keyboard.press("Escape"); await look("settings");
-        expect(bad).toEqual([]);
-      } finally { await page.close(); }
-    }, 90000);
-  }
-
-  it('keeps the same checks through a resize from tiny to huge and back, as a fullscreen or a second monitor does', async () => {
-    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
-    try {
-      const bad: string[] = [];
-      await page.goto(URL_!); await page.waitForTimeout(2500); await calm(page);
-      for (const [w, h] of [[600, 500], [2560, 1440], [1280, 800], [640, 560]] as const) {
-        await page.setViewportSize({ width: w, height: h }); await page.waitForTimeout(500);
-        for (const f of (await page.evaluate(CHECK)) as string[]) bad.push(`${w}x${h}: ${f}`);
-      }
-      expect(bad).toEqual([]);
-    } finally { await page.close(); }
-  }, 90000);
-});
-
-// @req FR:reactor/sweep-driver/monitor.quick
-run('the Monitoring overview', () => {
-  let browser: Browser;
-  beforeAll(async () => { browser = await chromium.launch({ executablePath: CHROME! }); });
-  afterAll(async () => { await browser?.close(); });
-  for (const [w, h] of [[1280, 800], [800, 700]] as const) {
-    it(`keeps the Status checks line below the cards, with a gap, at ${w} px`, async () => {
-      const page = await browser.newPage({ viewport: { width: w, height: h } });
-      try {
-        await page.goto(`${URL_!}#/monitoring`); await page.waitForTimeout(2500);
-        const r = await page.evaluate(() => {
-          const q = document.querySelector('.rx-quickrow');
-          if (!q) return null;
-          const top = q.getBoundingClientRect().top;
-          const cards = [...document.querySelectorAll('.rx-mgrp > *, .rx-mgrid2 > *')].map((c) => c.getBoundingClientRect()).filter((c) => c.width > 0 && c.top < top + 40 && c.bottom > top - 200);
-          const above = cards.filter((c) => c.top < top);
-          return { top, lowest: Math.max(...above.map((c) => c.bottom)) };
-        });
-        expect(r, 'the Status checks line shows').not.toBeNull();
-        expect(r!.top - r!.lowest, 'px between the lowest card and the line').toBeGreaterThanOrEqual(4);
-      } finally { await page.close(); }
-    }, 60000);
-  }
-});
-
-// @req FR:reactor/board-page/look.consistency
-run('switching light and dark while the app runs', () => {
-  let browser: Browser;
-  beforeAll(async () => { browser = await chromium.launch({ executablePath: CHROME! }); });
-  afterAll(async () => { await browser?.close(); });
-  it('repaints every surface, text, and avatar at once, and returns to the same colors, with no fade between', async () => {
-    const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, colorScheme: 'light' });
-    try {
-      await page.goto(URL_!); await page.waitForTimeout(2500); await calm(page);
-      await page.locator('[data-chat-toggle]').first().click().catch(() => undefined); await page.waitForTimeout(1000);
-      const SNAP = `(() => { const pick = (s) => { const e = document.querySelector(s); if (!e) return null; const c = getComputedStyle(e); return [c.backgroundColor, c.color, c.backgroundImage.slice(0, 60), c.borderTopColor].join('|'); };
-        return { mode: document.documentElement.getAttribute('data-gen-mode'), body: pick('body'), rail: pick('.rx-rail'), head: pick('.rx-head'), row: pick('.rx-row'), chat: pick('.rx-chat'), avatar: pick('.rx-av .rx-avf'), fade: [...document.querySelectorAll('body, .rx-rail, .rx-head, .rx-chat')].flatMap((e) => { const c = getComputedStyle(e); const d = c.transitionDuration.split(', '); return c.transitionProperty.split(', ').filter((p, i) => /background|color|all/.test(p) && parseFloat(d[i] ?? '0') > 0); }).join(',') }; })()`;
-      const light = (await page.evaluate(SNAP)) as Record<string, string | null>;
-      await page.emulateMedia({ colorScheme: 'dark' }); await page.waitForTimeout(400);
-      const dark = (await page.evaluate(SNAP)) as Record<string, string | null>;
-      await page.emulateMedia({ colorScheme: 'light' }); await page.waitForTimeout(400);
-      const back = (await page.evaluate(SNAP)) as Record<string, string | null>;
-      expect(dark.mode, 'the mode attribute follows the system').not.toBe(light.mode);
-      const same: string[] = [];
-      for (const k of ['body', 'rail', 'head', 'chat'] as const) if (light[k] !== null && light[k] === dark[k]) same.push(`${k} did not repaint: ${light[k]}`);
-      expect(same).toEqual([]);
-      expect(back, 'light after dark equals light before').toEqual(light);
-      // The avatar gradient is the same in both modes by design (a white glyph reads on it).
-      expect(dark.avatar).toBe(light.avatar);
-      expect(light.fade, 'no color fade on the shell, which would flash').toBe('');
     } finally { await page.close(); }
   }, 60000);
 });

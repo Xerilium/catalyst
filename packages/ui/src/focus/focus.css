@@ -78,7 +78,6 @@
 .rx-fo-q .rx-iv-f > [data-testid=focus-overflow], .rx-fo-acts > [data-testid=focus-overflow], .rx-fo-q .rx-iv-f [data-testid=focus-overflow] { min-width: 40px; padding-inline: 0; }
 .rx-fo-q .rx-iv-back { margin-inline-start: auto; }
 .rx-fo-q > .rx-fo-acts { margin-block-start: 24px; }
-.rx-fo-sum > .rx-fo-acts { position: sticky; bottom: 0; z-index: 1; margin-block-start: var(--gen-space-l); padding-block: var(--gen-space-l); background: var(--gen-color-surface-1); }
 /* The presence of the agent is one quiet row, never a fourth action. @req FR:reactor/focus/layout.agent */
 .rx-fo-agent { margin-inline-start: auto; min-width: 0; font-size: 13px; line-height: 20px; font-weight: 500; color: var(--gen-color-text-secondary); }
 .rx-fo-agent .rx-talk { display: inline-flex; align-items: center; gap: 8px; }
@@ -151,7 +150,6 @@ a.rx-fo-ref:hover { color: var(--gen-color-text-primary); text-decoration: under
 .rx-pav img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .rx-disc-h { display: flex; align-items: center; justify-content: space-between; gap: var(--gen-space-s); }
 .rx-pf-opts { max-height: min(50vh, 360px); overflow-y: auto; padding-inline-end: 4px; }
-.rx-pf-opts[data-more] { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 40px), transparent); }
 /* @req FR:reactor/focus/path.flat */
 .rx-fo-dq { display: flex; flex-direction: column; gap: var(--gen-space-s); margin-block-end: var(--gen-space-m); }
 .rx-fo-reply { display: flex; flex-direction: column; align-items: flex-start; gap: var(--gen-space-s); }

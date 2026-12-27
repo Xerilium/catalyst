@@ -1,7 +1,6 @@
 /**
  * The feedback form: a bug or a feature request for Catalyst or Reactor, sent as a GitHub issue through the host.
  */
-import { ConfirmPopover } from './confirmPopover';
 import { SecondaryToggle } from './toggles';
 import { useState } from 'react';
 import { Button, Checkbox, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Input, Link, Textarea, ToggleButton } from './genesis';
@@ -9,7 +8,6 @@ import { Callout } from './callout';
 import type { QueueHost } from './host';
 import { linkOpen } from './links';
 import { S, t } from './strings';
-import { errorText } from './errorText';
 
 export interface Feedback { product: 'catalyst' | 'reactor'; type: 'bug' | 'feature'; title: string; steps: string; expected: string; actual: string; problem: string; proposal: string; info: boolean }
 
@@ -50,7 +48,7 @@ export function FeedbackDialog({ host, onClose, prefill }: { host: QueueHost; on
     setBusy(true);
     setError('');
     try { setMade(await host.createIssue!(issueOf(f, { version: host.version, os: host.platform ? OS[host.platform] : undefined }))); }
-    catch (e) { setError(t('fbFailed', { reason: errorText(e) })); }
+    catch (e) { setError(t('fbFailed', { reason: e instanceof Error ? e.message : String(e) })); }
     finally { setBusy(false); }
   };
   const seg = <K extends 'product' | 'type'>(k: K, label: string, opts: readonly (readonly [Feedback[K], string])[]) => (
@@ -88,7 +86,15 @@ export function FeedbackDialog({ host, onClose, prefill }: { host: QueueHost; on
           </DialogBody>
         </DialogSurface>
       </Dialog>
-      {asking && <ConfirmPopover title={S.fbAskTitle} onCancel={() => setAsking(false)} actions={<><Button appearance="primary" onClick={() => void create()}>{S.fbCreate}</Button><Button onClick={() => setAsking(false)}>{S.fbBack}</Button></>}>{S.fbAskBody}</ConfirmPopover>}
+      <Dialog open={asking} modalType="alert" onOpenChange={(_, d) => { if (!d.open) setAsking(false); }}>
+        <DialogSurface aria-label={S.fbAskTitle}>
+          <DialogBody>
+            <DialogTitle>{S.fbAskTitle}</DialogTitle>
+            <DialogContent>{S.fbAskBody}</DialogContent>
+            <DialogActions><Button appearance="primary" onClick={() => void create()}>{S.fbCreate}</Button><Button onClick={() => setAsking(false)}>{S.fbBack}</Button></DialogActions>
+          </DialogBody>
+        </DialogSurface>
+      </Dialog>
     </>
   );
 }

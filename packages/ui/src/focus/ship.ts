@@ -2,7 +2,6 @@ import type { QueueRow } from '@xerilium/catalyst-queue/schema';
 import { classify } from '@xerilium/catalyst-queue/path';
 import { focusKey } from '@xerilium/catalyst-queue/focus';
 import { S, t } from '../strings';
-import { utcDateText } from '../format';
 
 /** What one PR of the milestone is on the path. @req FR:reactor/focus/path.track */
 export type SegState = 'cleared' | 'passed' | 'cur' | 'step' | 'ai' | 'others' | 'snoozed';
@@ -48,7 +47,7 @@ export function dueChip(dueOn: string | undefined, now: number): DueChip | undef
   if (Number.isNaN(due)) return undefined;
   const day = (ms: number) => Math.floor(ms / DAY);
   const days = day(due) - day(now);
-  const date = utcDateText(due);
+  const date = new Date(due).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
   if (days < 0) return { tone: 'over', text: t(days === -1 ? 'focusDueOver1' : 'focusDueOver', { date, n: -days }) };
   if (days === 0) return { tone: 'soon', text: S.focusDueToday };
   return { tone: days <= 3 ? 'soon' : 'ok', text: t(days === 1 ? 'focusDueLeft1' : 'focusDueLeft', { date, n: days }) };

@@ -7,7 +7,6 @@ import { ArrowSync16Regular, Button, CheckmarkCircle16Regular, Circle16Regular, 
 import type { Preflight, PreflightCheck } from './capacity';
 import type { QueueHost } from './host';
 import { S, type StringKey } from './strings';
-import { errorText } from './errorText';
 
 /** The words of each check. An older host may still send the check of the retired sweep manager, which the page leaves out. */
 const WORDS: Partial<Record<PreflightCheck['id'], { ok: StringKey; fail: StringKey; hint?: StringKey }>> = {
@@ -150,7 +149,7 @@ export function AutoSetup({ host, onStart, onCancel }: { host: QueueHost; onStar
   const check = useCallback(async () => {
     if (!host.preflight) { setResult({ ok: true, checks: [] }); return; }
     setBusy(true);
-    try { setResult(await host.preflight()); setError(''); } catch (e) { setError(errorText(e)); } finally { setBusy(false); }
+    try { setResult(await host.preflight()); setError(''); } catch (e) { setError(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
   }, [host]);
   useEffect(() => { void check(); }, [check]);
   return (

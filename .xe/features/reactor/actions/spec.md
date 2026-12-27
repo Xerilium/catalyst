@@ -138,7 +138,6 @@ Project Maintainer needs to hand a step to an agent with one click so that each 
 - **FR:run-now** (P0): Host MUST accept the action `run-now` on a PR and queue its next AI action (a review for an unreviewed PR, a sweep for the rest) as an owner request, which starts before all Auto-sweep work and ends a hold by the WIP label that waits for it
 - **FR:dispatch.record** (P1): Host MUST record each agent step as a request with `id`, `key`, `kind`, `repoClass`, `command`, `status`, and `at`, in a file in `.xe/reactor` of the user's home folder
   - **FR:dispatch.record.once** (P2): Host MUST keep one open request per PR and kind, so a second click does not queue it twice
-  - **FR:dispatch.record.through** (P2): Host MUST have a request of the owner, and its claim, on the disk before the call that makes it returns
   - **FR:dispatch.record.atomic** (P2): Host MUST write the file atomically
 - **FR:dispatch.command** (P1): Host MUST name the command of a `review` or `sweep` request by the repo's class
   - **FR:dispatch.command.catalyst** (P1): A Catalyst repo (one with `.xe/config/catalyst.json`) MUST default to `/catalyst:pr-review {pr}` and `/catalyst:pr-sweep {pr}`

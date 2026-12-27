@@ -64,20 +64,3 @@ describe('a step that another surface answered', () => {
     expect(await screen.findByTestId('focus-ship-end', undefined, { timeout: 3000 })).toHaveTextContent(/almost ready to ship/);
   });
 });
-
-// @req FR:reactor/focus/queue.live.agent
-describe('a step with an agent run', () => {
-  const run = (n: number, status: 'pending' | 'running') => mk(n, 'approval', { brief: 'Ready.', milestone: { name: 'v1.0' } }, { action: 'autopilot', minutes: 1, intents: [{ kind: 'sweep', status }] } as never);
-  it('shows the run as queued, then running, in the step, and moves on by itself when the PR stops needing the owner', async () => {
-    const { update } = await start([step(1), step(2)]);
-    expect(screen.queryByTestId('focus-working')).toBeNull();
-    await update([run(1, 'pending'), step(2)]);
-    expect(await screen.findByTestId('focus-working')).toHaveTextContent('Queued for Reactor. This step moves on when it finishes.');
-    await update([run(1, 'running'), step(2)]);
-    await waitFor(() => expect(screen.getByTestId('focus-working')).toHaveTextContent('Reactor is working on this now.'));
-    await update([step(2)]);
-    await waitFor(() => expect(screen.getByTestId('focus-title')).toHaveTextContent(/2/), { timeout: 3000 });
-    expect(screen.queryByTestId('focus-working')).toBeNull();
-  });
-});
-

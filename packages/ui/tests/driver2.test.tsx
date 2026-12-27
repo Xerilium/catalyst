@@ -64,7 +64,7 @@ describe('monitoring: order, gave up, clear failed, and retries', () => {
     await user.click(within(fly).getByRole('button', { name: 'Copy details' }));
     expect(writeText).toHaveBeenCalledWith(expect.stringContaining('Not logged in'));
     expect(await within(fly).findByText('Copied')).toBeTruthy();
-    await user.click(within(fly).getByRole('button', { name: 'Open app 7 on GitHub' }));
+    await user.click(within(fly).getByRole('button', { name: 'Open PR #7 on GitHub' }));
     expect(d.r.h.open).toHaveBeenCalledWith('https://github.com/acme/app/pull/7', { external: true });
   });
 
@@ -506,7 +506,7 @@ describe("what's using it", () => {
     await waitFor(() => expect(within(q).getAllByRole('row')).toHaveLength(3));
     const rows = within(q).getAllByRole('row').slice(1);
     // Oldest first; a snooze is no AI request.
-    expect(rows.map((r) => r.textContent)).toEqual(['acme/app 5Not on the board nowMessage agent2 min ago', 'acme/app 1Title 1Review1 min ago']);
+    expect(rows.map((r) => r.textContent)).toEqual(['acme/app#5Not on the board nowMessage agent2 min ago', 'acme/app#1Title 1Review1 min ago']);
     expect(within(q).queryAllByRole('button', { name: /^Cancel/ })).toHaveLength(0);
   });
 
@@ -528,9 +528,9 @@ describe("what's using it", () => {
     const q = await within(await mon()).findByRole('region', { name: 'Queued for AI' });
     await waitFor(() => expect(within(q).getAllByRole('row')).toHaveLength(3));
     // No hover card and no underlined number: the row is the one target.
-    await user.hover(within(q).getByText('acme/app 1'));
+    await user.hover(within(q).getByText('#1'));
     expect(screen.queryByRole('tooltip')).toBeNull();
-    expect(within(q).getByText('acme/app 1').getAttribute('tabindex')).toBeNull();
+    expect(within(q).getByText('#1').getAttribute('tabindex')).toBeNull();
     // A click on the kind cell opens the review; the summary reads the board row only.
     const before = calls();
     await user.click(within(q).getByText('Review'));
@@ -539,7 +539,7 @@ describe("what's using it", () => {
     expect(fly.textContent).toContain('Title 1');
     expect(fly.textContent).toContain('Needs review');
     expect(fly.textContent).toContain('/catalyst:pr-review 1');
-    expect(within(fly).getByRole('region', { name: 'Still needed?' }).textContent).toContain('app 1 is still in');
+    expect(within(fly).getByRole('region', { name: 'Still needed?' }).textContent).toContain('PR #1 is still in');
     expect(within(fly).queryByRole('button', { name: /Run now/ })).toBeNull();
     await user.click(within(fly).getByRole('button', { name: 'Keep' }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Review on app#1' })).toBeNull());
@@ -733,21 +733,3 @@ describe('the ring other-actions segment', () => {
   });
 });
 
-
-/** @req FR:reactor/sweep-driver/breaker.fatal.github-signin */
-describe('a hold for a GitHub sign-in that expired', () => {
-  const held = () => view({ state: 'waiting', holdCause: { code: 'signin', text: 'GitHub sign-in expired. Run gh auth login.' } });
-  it('shows the cause in the flyout with one Check again that asks the host to read again', async () => {
-    const user = userEvent.setup();
-    const d = drive(held());
-    const post = vi.fn(async () => ({}));
-    await page({ ...d, host: { ...d.host, post } } as never);
-    await user.click(await ring());
-    const pop = await screen.findByRole('dialog', { name: 'Sweep' });
-    expect(within(pop).getByText('GitHub sign-in expired. Run gh auth login.')).toBeTruthy();
-    const again = within(pop).getAllByRole('button', { name: 'Check again' });
-    expect(again).toHaveLength(1);
-    await user.click(again[0]!);
-    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/refresh'));
-  });
-});

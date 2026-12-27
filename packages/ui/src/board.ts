@@ -17,16 +17,6 @@ export interface MilestoneChip { key: string; name: string; /** Each repo that h
 /** `owner/repo#n`, the key of a saved action. @req FR:reactor/queue/$pr-action */
 export const rowKey = (r: Pick<QueueRow, 'repo' | 'number'>) => `${r.repo}#${r.number}`;
 
-/** The identity of a row in a count: a follow-up by its id, a PR by its key. */
-export const idOfRow = (r: QueueRow): string => { const f = (r as { followup?: { id: string } }).followup; return f ? `followup:${f.id}` : rowKey(r); };
-
-/**
- * The one count of a list: the distinct PRs (and follow-ups) in it.
- * Every badge, group header, title, and Focus path reads a count through this, so a number is always what its list shows.
- * @req FR:reactor/board-page/filter.counts.one-source
- */
-export const countOf = (rows: readonly QueueRow[]): number => new Set(rows.map(idOfRow)).size;
-
 /** The milestone key of a row: its name, shared by every repo, or `none`. */
 export const msKey = (r: QueueRow): string => r.detail?.milestone?.name ?? NONE;
 
@@ -88,7 +78,7 @@ export function layers(groups: { id: GroupId; rows: QueueRow[] }[]): Layer[] {
     if (!p) { out.push(g); continue; }
     if (out.some((l) => l.id === p)) continue;
     const kids = GROUP_TREE[p].flatMap((id) => groups.filter((x) => x.id === id));
-    out.push({ id: p, parent: true, count: countOf(kids.flatMap((k) => k.rows)), needs: kids.some((k) => isNeedsMe(k.id)), groups: kids });
+    out.push({ id: p, parent: true, count: kids.reduce((n, k) => n + k.rows.length, 0), needs: kids.some((k) => isNeedsMe(k.id)), groups: kids });
   }
   return out;
 }
@@ -97,7 +87,7 @@ export function layers(groups: { id: GroupId; rows: QueueRow[] }[]): Layer[] {
  * How many rows sit in the Needs me groups, for the window title.
  * @req FR:reactor/board-page/open.brand.window
  */
-export const needsMeCount = (rows: QueueRow[]): number => countOf(rows.filter((r) => isNeedsMe(groupOfRow(r))));
+export const needsMeCount = (rows: QueueRow[]): number => rows.filter((r) => isNeedsMe(groupOfRow(r))).length;
 
 /**
  * The groups open on first load: the sub-groups that default open and the parents that hold them.
@@ -148,12 +138,9 @@ const hasText = (s: Sel, r: QueueRow) => {
  * @req FR:reactor/board-page/filter.milestone.multi
  * @req FR:reactor/board-page/filter.milestone.latest
  */
-/** A PR is in a view once: a second row of the same PR or follow-up is dropped, so it sits in one leaf and counts once. @req FR:reactor/board-page/filter.counts.one-source */
-export const once = (rows: QueueRow[]): QueueRow[] => { const seen = new Set<string>(); return rows.filter((r) => { const k = idOfRow(r); if (seen.has(k)) return false; seen.add(k); return true; }); };
-
 export function visible(rows: QueueRow[], s: Sel, skip?: 'repos' | 'milestones'): QueueRow[] {
   // A pinned row ignores the filters. @req FR:reactor/board-page/act.pin.filters
-  return once(rows).filter((r) => r.group === 'pinned' || (skip === 'repos' || hasRepo(s, r)) && (skip === 'milestones' || hasMs(s, r)) && hasText(s, r));
+  return rows.filter((r) => r.group === 'pinned' || (skip === 'repos' || hasRepo(s, r)) && (skip === 'milestones' || hasMs(s, r)) && hasText(s, r));
 }
 
 /**
@@ -162,7 +149,7 @@ export function visible(rows: QueueRow[], s: Sel, skip?: 'repos' | 'milestones')
  * @req FR:reactor/board-page/filter.pinned.count
  */
 export function listRows(rows: QueueRow[], s: Sel): QueueRow[] {
-  return s.pinned ? once(rows).filter((r) => groupOfRow(r) === 'pinned' && hasRepo(s, r) && hasMs(s, r) && hasText(s, r)) : visible(rows, s).filter((r) => groupOfRow(r) !== 'pinned');
+  return s.pinned ? rows.filter((r) => groupOfRow(r) === 'pinned' && hasRepo(s, r) && hasMs(s, r) && hasText(s, r)) : visible(rows, s).filter((r) => groupOfRow(r) !== 'pinned');
 }
 
 /**
@@ -175,7 +162,7 @@ export function counted(rows: QueueRow[], s: Sel, skip?: 'repos' | 'milestones')
   return visible(rows, s, skip).filter((r) => { const g = groupOfRow(r); return g !== 'pinned' && g !== 'snoozed' && (!s.needs || isNeedsMe(g)); });
 }
 
-const tally = (rows: QueueRow[], by: (r: QueueRow) => string) => { const m = new Map<string, number>(); const seen = new Set<string>(); for (const r of rows) { const k = `${by(r)}\u0001${idOfRow(r)}`; if (seen.has(k)) continue; seen.add(k); m.set(by(r), (m.get(by(r)) ?? 0) + 1); } return m; };
+const tally = (rows: QueueRow[], by: (r: QueueRow) => string) => rows.reduce((m, r) => m.set(by(r), (m.get(by(r)) ?? 0) + 1), new Map<string, number>());
 
 const firstRank = (first: string[], repo: string) => { const i = first.findIndex((f) => f.toLowerCase() === repo.toLowerCase() || f.toLowerCase() === (repo.split('/')[1] ?? '').toLowerCase()); return i; };
 
@@ -284,9 +271,6 @@ export const repoTitle = (repoOrKey: string): string => repoLabel(repoOrKey, NAM
 export const repoFriendly = (repo: string): string => NAMES[repo.toLowerCase()] ?? repo;
 
 /** The display name of a repo, else its name without the owner. @req FR:reactor/board-page/filter.repo.tip */
-import { prRef } from '@xerilium/catalyst-queue/prRef';
-/** A PR as the owner reads it: "{alias} {n}", from the repo. @req FR:reactor/board-page/ui.pr-ref */
-export const prName = (repo: string, n: number | string): string => prRef(repoName(repo), n);
 export const repoName = (repo: string): string => NAMES[repo.toLowerCase()] ?? baseName(repo);
 
 export const PULLS = (repo: string, ms?: string): string => `https://github.com/${repo}/pulls${ms === undefined ? '' : `?q=${encodeURIComponent(`is:pr is:open${ms === NONE ? ' no:milestone' : ` milestone:"${ms}"`}`)}`}`;
@@ -331,7 +315,7 @@ export function filteredLinks(rows: QueueRow[], s: Sel): { repo: string; name: s
 
 // @req FR:reactor/board-page/filter.milestone.latest.count
 /** Rows marked `latest` under the repo and search filters. @req FR:reactor/board-page/filter.milestone.latest */
-export const latestCount = (rows: QueueRow[], s: Sel, needsMe = false): number => countOf(counted(rows, { ...s, needs: needsMe || s.needs }, 'milestones').filter((r) => r.detail?.latest));
+export const latestCount = (rows: QueueRow[], s: Sel, needsMe = false): number => counted(rows, { ...s, needs: needsMe || s.needs }, 'milestones').filter((r) => r.detail?.latest).length;
 
 /**
  * The rows as the owner's marks put them, before the host answers: a row with a queued request or a comment sits in Queued for AI,

@@ -29,12 +29,12 @@ describe('chat avatars', () => {
     await vi.waitFor(() => expect(document.activeElement?.tagName).toBe('TEXTAREA'));
   });
   /** @req FR:reactor/chat/read.look.avatar */
-  it('draws every sender mark through the one Avatar, a plain gradient circle, in a 24px slot', () => {
+  it('draws every sender mark through the one Avatar, built on the Fluent Avatar, in a 24px slot', () => {
     const { container } = render(<>{(['reactor', 'catalyst', 'claude', 'owner'] as const).map((f) => <Avatar key={f} from={f} size={24} />)}</>);
     const all = [...container.querySelectorAll('[data-testid=sender-icon]')];
     expect(all).toHaveLength(4);
     for (const a of all) {
-      expect(a.querySelector('.rx-avf')).not.toBeNull();
+      expect(a.querySelector('.fui-Avatar')).not.toBeNull();
       expect(a.querySelector('svg')).not.toBeNull();
       expect(a).toHaveAttribute('data-size', '24');
     }
@@ -144,9 +144,9 @@ describe("one header for each run of one sender", () => {
     expect(h[4]).toBe(true);
   });
   it("keeps the commands, the text, and the name at one left edge", () => {
-    expect(css).toContain(".rx-chatmsg[data-look='agent'] { padding-inline-start: var(--gen-space-xxxl);");
-    expect(css).toContain(".rx-think { padding-inline-start: var(--gen-space-xxxl); }");
-    expect(css).toContain(".rx-thinkhead { position: relative; margin-inline-start: var(--gen-space-xxxl);");
+    expect(css).toContain(".rx-chatmsg[data-look='agent'] { padding-inline-start: 32px;");
+    expect(css).toContain(".rx-think { padding-inline-start: 32px; }");
+    expect(css).toContain(".rx-thinkhead { position: relative; margin-inline-start: 32px;");
     expect(css).not.toMatch(/\[data-role='steps?'\][^{]*\{[^}]*margin-inline-start/);
   });
 });

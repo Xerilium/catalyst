@@ -166,9 +166,6 @@ Project Maintainer needs to skip a step they do not want so that setup never tra
 Project Maintainer needs setup to say what it cannot do offline so that a network failure is not read as a broken tool.
 
 - **FR:offline.detect** (P1): Host MUST detect that the network is missing from a failed reach of `github.com` and the npm registry, and MUST answer `offline` with the check
-- **FR:repos.count** (P2): Once GitHub is signed in, the setup view MUST report how many repos the sign-in can read and, when the read failed, the plain reason
-- **FR:repos.save** (P2): Host MUST save owner and repo names the page sends to the owners Reactor reads, once each, and refuse a bad name with a plain message
-- **FR:repos.screen** (P2): When every need is met and the sign-in reads no repo, Page MUST open one screen `Choose your repos` that takes owner and repo names, sends them once each, shows the plain reason when Host refuses a name or the read failed, and stays quiet after `Skip for now`
 - **FR:offline.local** (P1): While offline, Host MUST still detect each installed tool and each sign-in that the tool reports with no network
 - **FR:offline.cannot** (P1): While offline, Page MUST mark each install and each sign-in `Cannot do now`, say `Reactor cannot reach the internet. Installs and sign-ins need it.`, and keep `Skip for now` and `Check again`
 - **FR:offline.back** (P2): Page MUST check again when the network returns and refresh the rows with no click

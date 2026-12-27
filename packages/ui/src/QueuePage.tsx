@@ -1,9 +1,7 @@
 /**
  * The board page: PRs in attention groups with filters, row details, and one action per row.
  */
-import { ConfirmHost, askConfirm } from './confirmPopover';
 import { parseEmoji } from './policy';
-import { LOOP_CONFIRM, LoopCostDialog, loopConfirmed, loopNoteOff } from './loopCost';
 import { setRepoIcons } from './repoIcon';
 import { dueChip } from './focus/ship';
 import { createPortal } from 'react-dom';
@@ -11,10 +9,10 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, use
 import { FLAG_KINDS, GROUP_TREE, QUEUED_SUBS, parentOf, type ActionKind, type FocusScope, type ParentId, type ActResult, type FlagKind, type GroupId, type Banner, type PageState, type QueueList, type QueueRow } from '@xerilium/catalyst-queue/schema';
 import { useLightDismiss } from './pop';
 import { timeLeft } from './focus/timeLeft';
-import { ArrowClockwise16Regular, ArrowCounterclockwise16Regular, Filter16Regular, Button, ErrorCircle24Regular, Link, ProgressBar, TaskListSquareLtr24Regular, ThemeRegion, useTheme } from './genesis';
+import { ArrowClockwise16Regular, ArrowCounterclockwise16Regular, Filter16Regular, Button, ErrorBoundary, ErrorCircle24Regular, Link, ProgressBar, TaskListSquareLtr24Regular, ThemeRegion, useTheme } from './genesis';
 import type { LoadStatus, QueueHost } from './host';
 import type { ActivityEvent, ToriContext } from './chat';
-import { LATEST, DECISION_SUBS, countOf, decisionKind, subgroups, PULLS, applyMarks, groupRows, isOpen, layers, ownOpen, rowsShown, milestoneChips, needsMeCount, repoName, prName, rowKey, setRepoNames, visible, counted, listRows, type Sel } from './board';
+import { LATEST, DECISION_SUBS, decisionKind, subgroups, PULLS, applyMarks, groupRows, isOpen, layers, ownOpen, rowsShown, milestoneChips, needsMeCount, repoName, rowKey, setRepoNames, visible, counted, listRows, type Sel } from './board';
 import { Banners } from './banner';
 import { pinTheme, subscribeTheme, themeSnapshot } from './theme';
 import { NoMatch } from './filters';
@@ -45,13 +43,12 @@ import { focusQueue, resumeFocus, waitsOnOwner } from '@xerilium/catalyst-queue/
 import { AI_KINDS, AiGateContext, ParkedContext, parkedMap, rowChoices, type AiGate, BoardColumn, BoardRow, GroupSection, hasDetails, isWipGroup, isWipStale, type Open, type SavedFor, type SelectProps } from './rows';
 import { usePane, type StripData } from './paneDock';
 import { S, ageText, actionName, flatTitle, groupTitle, limitText, shownText, snoozedTitle, stepText, t } from './strings';
-import { PanelBoundary } from './panelBoundary';
 // The styles read Genesis `--gen-` values only.
 // @req FR:reactor/board-page/look.values.none
 // @req FR:reactor/board-page/look.values.known
 import './page.css';
 import { GroupsGuideProvider, guideCounts, useGuideCounts } from './guide';
-import { progressAction, prFailKey, prNoticeKey, prSentence, progressText, type Progress } from './actionNotice';
+import { prFailKey, prNoticeKey, prSentence, progressText, type Progress } from './actionNotice';
 import { NotifyProvider, NotifyTray, useNotify, useNotifyApi } from './notify';
 import { useHostNotices, type PageStep } from './prompt';
 import { requestHighlight } from './highlight';
@@ -63,10 +60,6 @@ import { FollowupRowItem, followupRows, isFollowupRow } from './FollowupsGroup';
 import { choseFirst, replyText } from './actionSets';
 import { CloudSetupDialog } from './CloudSetup';
 import { SetupDialog } from './SetupDialog';
-import { createNoticeGate } from './noticeGate';
-import { StatesPage } from './statesPage';
-import { errorText } from './errorText';
-import { timeText, dayTimeText } from './format';
 
 type Phase = { phase: 'loading' } | { phase: 'error'; message: string } | { phase: 'ready'; list: QueueList };
 
@@ -141,7 +134,7 @@ function ErrorNote({ message, onRetry, onSettings }: { message: string; onRetry:
 /** What the quit waits for: the sessions by name, three at most and then +n, or the count when the host names none. */
 export function drainText(left: number, on?: { key: string }[]): string {
   if (!on?.length) return left === 1 ? S.drainOne : t('drainMany', { left });
-  const name = (k: string) => { const [repo = '', n] = k.split('#'); return n ? prName(repo, n) : repoName(repo); };
+  const name = (k: string) => { const [repo = '', n] = k.split('#'); return `${repoName(repo)}${n ? ` #${n}` : ''}`; };
   const shown = on.slice(0, 3).map((x) => name(x.key)).join(', ');
   const more = Math.max(left, on.length) - Math.min(on.length, 3);
   return t(on.length === 1 && left === 1 ? 'drainNamedOne' : 'drainNamed', { names: more > 0 ? `${shown} +${more}` : shown });
@@ -155,12 +148,10 @@ function QuitPin({ driver, host }: { driver: Driver | undefined; host: QueueHost
   const [local, setLocal] = useState(0);
   const [ack, setAck] = useState(false);
   const hostSays = !!quit || left > 0;
-  const [line, setLine] = useState('');
-  useEffect(() => host.onQuitting?.(() => { setLocal(Date.now()); setAck(false); setLine(''); }), [host]);
-  useEffect(() => host.onQuitStatus?.((x) => { setLine(x); }), [host]);
+  useEffect(() => host.onQuitting?.(() => { setLocal(Date.now()); setAck(false); }), [host]);
   useEffect(() => { if (hostSays) setLocal(0); }, [hostSays]);
-  // A quit the host cancels leaves no state, so the page gives up the wait after 5 seconds, unless the shell has sent a status line (it then quits within 3 seconds).
-  useEffect(() => { if (!local || line) return undefined; const id = setTimeout(() => setLocal(0), 5000); return () => clearTimeout(id); }, [local, line]);
+  // A quit the host cancels leaves no state, so the page gives up the wait after 5 seconds.
+  useEffect(() => { if (!local) return undefined; const id = setTimeout(() => setLocal(0), 5000); return () => clearTimeout(id); }, [local]);
   const send = (a: 'now' | 'cancel' | 'snooze') => { void host.quitDriver?.(a).then(() => driver?.refresh()); };
   const stop = () => { void host.drainDriver?.(false).then(() => driver?.refresh()); };
   const next = (() => {
@@ -173,7 +164,7 @@ function QuitPin({ driver, host }: { driver: Driver | undefined; host: QueueHost
   const set = api?.setPin;
   useEffect(() => { set?.(next); return () => set?.(null); // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, set, !!host.quitDriver, !!host.drainDriver]);
-  return local && !hostSays ? <div className="rx-quitdim" role="status" aria-live="polite" data-testid="quit-dim" data-ack={ack ? '1' : undefined} onPointerDown={() => setAck(true)} onClick={() => setAck(true)}><span>{S.quitting}</span>{line && <span className="rx-quitline" data-testid="quit-line">{line}</span>}</div> : null;
+  return local && !hostSays ? <div className="rx-quitdim" role="status" aria-live="polite" data-testid="quit-dim" data-ack={ack ? '1' : undefined} onPointerDown={() => setAck(true)} onClick={() => setAck(true)}><span>{S.quitting}</span></div> : null;
 }
 
 /** The commands of Focus, in the command bar: the time filter, and Start over. @req FR:reactor/focus/view.commands */
@@ -236,12 +227,10 @@ class Declined extends Error {}
  * @req FR:reactor/board-page/act.nomerge
  */
 export function QueuePage(props: { host: QueueHost; now?: () => number }) {
-  // A page of every shared component in each state, for a reviewer. @req FR:reactor/board-page/look.consistency
-  if (location.hash === '#/states') return <Region native={false}><StatesPage /></Region>;
   return (
     <Region native={!!(props.host as { setTheme?: unknown }).setTheme}>
       {/* One groups guide for the board and Settings. @req FR:reactor/board-page/guide */}
-      <PanelBoundary page><NotifyProvider><GroupsGuideProvider><Board {...props} /></GroupsGuideProvider></NotifyProvider></PanelBoundary>
+      <ErrorBoundary><NotifyProvider><GroupsGuideProvider><Board {...props} /></GroupsGuideProvider></NotifyProvider></ErrorBoundary>
     </Region>
   );
 }
@@ -452,7 +441,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const load = useCallback(async (quiet = false): Promise<QueueList | undefined> => {
     let next: QueueList;
     try { next = await host.queue(); setState((p) => (p.phase === 'ready' && sameList(p.list, next) ? p : { phase: 'ready', list: next })); }
-    catch (e) { setState({ phase: 'error', message: errorText(e) }); return undefined; }
+    catch (e) { setState({ phase: 'error', message: e instanceof Error ? e.message : String(e) }); return undefined; }
     // A read that changed nothing leaves the actions and banners as they are. @req FR:reactor/board-page/state.live.quiet
     const unchanged = quiet && !!lastList.current && sameList(lastList.current, next) && !pendingRef.current;
     lastList.current = next;
@@ -465,7 +454,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
 
   // While the host works on intents, the page asks again until they end. @req FR:reactor/board-page/act.optimistic.journal
   const pendingActs = useRef(new Map<string, { label: string; pr: string }>());
-  useEffect(() => { for (const [k, v] of [...pendingActs.current]) if (!intents[k]) { pendingActs.current.delete(k); gate.speak({ action: v.label, rowKey: k, input: { text: t('actDone', { action: v.label, pr: v.pr }), kind: 'done', key: prNoticeKey(k) } }); } }, [intents]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { for (const [k, v] of [...pendingActs.current]) if (!intents[k]) { pendingActs.current.delete(k); notify?.({ text: t('actDone', { action: v.label, pr: v.pr }), kind: 'done', key: prNoticeKey(k) }); } }, [intents]); // eslint-disable-line react-hooks/exhaustive-deps
   const pendingN = Object.keys(intents).length;
   const pendingRef = useRef(0);
   pendingRef.current = pendingN;
@@ -474,7 +463,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   // The collection icons of the policy, for the rail tiles: @req FR:reactor/board-page/settings.structure.icon
   useEffect(() => {
     if (!host.policy) return;
-    const read = () => host.policy!().then((v) => { loopOff.current = loopNoteOff(v.values); setRepoIcons(parseEmoji(v.values['queue.emoji'])); setRepoTick((n) => n + 1); return v; }).then((v) => setIcons(Object.fromEntries((v.values['queue.collection-icons'] ?? '').split(';').flatMap((p) => { const [k = '', e = ''] = p.split('='); return k.trim() && e.trim() ? [[k.trim(), e.trim()] as [string, string]] : []; })))).catch(() => undefined);
+    const read = () => host.policy!().then((v) => { setRepoIcons(parseEmoji(v.values['queue.emoji'])); setRepoTick((n) => n + 1); return v; }).then((v) => setIcons(Object.fromEntries((v.values['queue.collection-icons'] ?? '').split(';').flatMap((p) => { const [k = '', e = ''] = p.split('='); return k.trim() && e.trim() ? [[k.trim(), e.trim()] as [string, string]] : []; })))).catch(() => undefined);
     void read();
     return host.subscribe(() => void read());
   }, [host]);
@@ -495,17 +484,15 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   useEffect(() => () => { clearTimeout(draftTimer.current); }, []);
   // The step, asked for once a second while the first queue loads: @req FR:reactor/board-page/state.loading.step.poll
   const loading = state.phase === 'loading' || !psReady;
-  // Rows kept from the last session show a quiet note, with the count of the read, until a read confirms them. @req FR:reactor/queue-feed/fresh.cache.marked
-  const cachedRows = state.phase === 'ready' && !!state.list.cached;
   useEffect(() => {
     if (!host.status) return;
     let live = true;
     const poll = () => { host.status!().then((s) => { if (live) setStatus(s); }).catch(() => undefined); };
     poll();
-    if (!loading && !cachedRows) return () => { live = false; };
+    if (!loading) return () => { live = false; };
     const t = setInterval(poll, 1000);
     return () => { live = false; clearInterval(t); };
-  }, [host, loading, cachedRows]);
+  }, [host, loading]);
 
   /** Saves what the owner changed, at once. @req FR:reactor/board-page/keep.save */
   const patch = useCallback((p: Partial<PageState>) => {
@@ -529,10 +516,6 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   // The interview walks the open questions of the PRs it got, one after another. @req FR:reactor/decisions/interview.all
   // Focus walks the PRs that wait on the owner, one card at a time. It replaces the interview popup. @req FR:reactor/focus/enter.@page
   const [focus, setFocus] = useState<FocusScope | undefined>();
-  // The one gate of the notices of an action: none for a success inside Focus, one for a burst outside it. @req FR:reactor/board-page/notify.burst
-  const live = useRef({ notify, notifyApi, focus });
-  live.current = { notify, notifyApi, focus };
-  const gate = useRef(createNoticeGate({ inFocus: () => !!live.current.focus, notify: (n) => live.current.notify?.(n), clear: (k) => live.current.notifyApi?.clearKey(k) })).current;
   const askOpen = (r: QueueRow) => !!r.detail?.question && (r.detail.question.state === 'open' || r.detail.question.state === 'stale');
   /** The key of a row for the interview: a follow-up has its own id. */
   const keyOf = (r: QueueRow) => (isFollowupRow(r) ? `followup:${r.followup.id}` : rowKey(r));
@@ -548,7 +531,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       if (set.action === 'assist') { if (first && row) await act(row, 'assist'); else if (!first) await host.post?.(`/api/decisions/${encodeURIComponent(set.id)}/dismiss`, {}).catch(() => undefined); return undefined; }
       if (set.action === 'settings') { if (first) openSettings?.(); return undefined; }
       if (set.action === 'comment') { const text = replyText(set, answers); if (text && key) setComment(key, text, row); return undefined; }
-    } catch (e) { return errorText(e); }
+    } catch (e) { return e instanceof Error ? e.message : String(e); }
     return undefined;
   };
   const railOn = (rail.shown || rail.over) && (!list || list.rows.length > 0);
@@ -666,8 +649,8 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       const m = /^(.+)#(\d+)$/.exec(key);
       if (!host.chat || !m) return null;
       const row = all.find((x) => `${x.repo}#${x.number}`.toLowerCase() === key.toLowerCase());
-      return <PanelBoundary><ChatPanel key={key} activity={activityActions} host={host.chat} target={{ kind: 'pr', repo: m[1]!, prNumber: Number(m[2]) }} title={row ? refOf(row) : key} open={(u, o) => openLink.current(u, o)}
-        headerHost={headerHost} onTori={askTori} onClose={() => { close(); setChatDraft(undefined); }} {...(chatDraft ? { draft: chatDraft } : {})} {...(openMonitoring ? { onMonitoring: () => { close(); openMonitoring(); } } : {})} /></PanelBoundary>;
+      return <ChatPanel key={key} activity={activityActions} host={host.chat} target={{ kind: 'pr', repo: m[1]!, prNumber: Number(m[2]) }} title={row ? refOf(row) : key} open={(u, o) => openLink.current(u, o)}
+        headerHost={headerHost} onTori={askTori} onClose={() => { close(); setChatDraft(undefined); }} {...(chatDraft ? { draft: chatDraft } : {})} {...(openMonitoring ? { onMonitoring: () => { close(); openMonitoring(); } } : {})} />;
     },
   };
   const pane = usePane({ chat: paneChat, host, saved: ps.pane ?? {}, save: savePane, ready: !loading, rows: rowsNow, next: nextRow, hidden: settingsOpen || monitoringOpen, reserve: rail.shown && railOn ? rail.width : 0, onSites: openSettings, icons, onFilter: (repos) => patch({ repos }), onAct: (r, k) => void act(r, k as ActionKind) });
@@ -719,7 +702,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     setSaved((s) => { const { [key]: _gone, ...rest } = s.comments; return { ...s, comments: text ? { ...rest, [key]: { text, at: new Date().toISOString() } } : rest }; });
     setDraft(key, undefined);
     host.setComment?.(key, text).catch(() => undefined);
-    if (text && row) flash({ text: t('commentSaved', { pr: prName(row.repo, row.number) }), key, undo: () => setComment(key, prev ?? null) });
+    if (text && row) flash({ text: t('commentSaved', { repo: repoName(row.repo), n: row.number }), key, undo: () => setComment(key, prev ?? null) });
   };
   /** Shows the host's message, or its refusal, in the line under the header. */
   const say = (m: Mark) => flash(m);
@@ -746,7 +729,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     if (!w) return;
     // A new request drops the failure row of the same action. @req FR:reactor/board-page/notify.pr.replace
     if (p === undefined && kind === 'info') notifyApi?.clearKey(prFailKey(key, w.action));
-    gate.speak({ action: w.action, rowKey: key, input: { text: extra.text ? prSentence(w.pr, w.action, extra.text) : progressText(w.action, w.pr, p), kind, ...(kind === 'info' ? { state: p && typeof p === 'object' && p.state === 'waiting' && p.why ? 'held' as const : 'working' as const } : {}), key: kind === 'error' || kind === 'warning' ? prFailKey(key, w.action) : prNoticeKey(key), ...(extra.undo ? { undo: extra.undo } : {}), action: extra.action ?? (extra.retry ? { label: S.actRetry, run: w.retry } : (host.chat ? { label: S.actOpenChat, run: () => openChatOf(key) } : { label: S.actOpenPr, run: () => host.open(w.url) })), ...(extra.retry ? { action2: { label: S.notifyDetails, run: () => openChatOf(key, w.kind) } } : {}) } });
+    notify?.({ text: extra.text ? prSentence(w.pr, w.action, extra.text) : progressText(w.action, w.pr, p), kind, ...(kind === 'info' ? { state: p && typeof p === 'object' && p.state === 'waiting' && p.why ? 'held' as const : 'working' as const } : {}), key: kind === 'error' || kind === 'warning' ? prFailKey(key, w.action) : prNoticeKey(key), ...(extra.undo ? { undo: extra.undo } : {}), action: extra.action ?? (extra.retry ? { label: S.actRetry, run: w.retry } : (host.chat ? { label: S.actOpenChat, run: () => openChatOf(key) } : { label: S.actOpenPr, run: () => host.open(w.url) })), ...(extra.retry ? { action2: { label: S.notifyDetails, run: () => openChatOf(key, w.kind) } } : {}) });
   };
   const qref = useRef<NonNullable<NonNullable<typeof driver>['view']>['queue']>(undefined);
   qref.current = driver?.view?.queue;
@@ -777,27 +760,21 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   useEffect(() => { for (const key of [...watching.current.keys()]) check(key); }, [qitems]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => { for (const w of watching.current.values()) clearTimeout(w.timer); }, []);
   const IMPORTANCE: readonly FlagKind[] = ['blocker', 'priority', 'stretch'];
-  const loopOff = useRef(false);
-  const [loopAsk, setLoopAsk] = useState<{ done: (ok: boolean) => void } | null>(null);
-  /** True once the owner accepted what a Loop costs, or turned the note off. */
-  const askLoop = (): Promise<boolean> => (loopConfirmed() || loopOff.current ? Promise.resolve(true) : new Promise<boolean>((done) => setLoopAsk({ done })));
   const act = async (row: QueueRow, kind: ActionKind, assignee?: string, noConfirm?: boolean): Promise<{ failed: string } | undefined> => {
     let failed: string | undefined;
     const key = rowKey(row);
     if (busy[key] || !host.setAction) return;
     if (kind === 'hand-off' && !assignee) { setHandOff(row); return; }
-    // The first Loop of a session says what it costs. @req FR:reactor/actions/loop.cost
-    if ((kind === 'loop' || kind === 'loop-autopilot') && !(await askLoop())) return;
     // Focus holds the action 8 seconds with Undo, so it asks no confirm. @req FR:reactor/focus/card.primary.confirm
     if (!noConfirm && (kind === 'approve' || kind === 'request-changes')) {
       const rc = kind === 'request-changes';
-      const ask = { message: rc ? S.requestDialog : S.approveDialog, detail: t(rc ? 'requestDetail' : 'approveDetail', { pr: prName(row.repo, row.number), title: row.detail?.subject ?? row.title }), confirm: rc ? S.requestGo : S.approveGo, cancel: S.approveCancel };
-      const ok = await askConfirm(ask);
+      const ask = { message: rc ? S.requestDialog : S.approveDialog, detail: t(rc ? 'requestDetail' : 'approveDetail', { repo: repoName(row.repo), n: row.number, title: row.detail?.subject ?? row.title }), confirm: rc ? S.requestGo : S.approveGo, cancel: S.approveCancel };
+      const ok = host.confirm ? await host.confirm(ask) : (globalThis.confirm?.(`${ask.message}\n${ask.detail}`) ?? true);
       if (!ok) return;
     }
     if (kind !== 'pin') {
       const ts = new Date().toISOString();
-      const row: ActivityEvent = { id: `opt:${key}:${kind}`, ts, updated: ts, kind, text: t('actReqRow', { action: progressAction(kind) }), summary: t('actReqRow', { action: progressAction(kind) }), state: 'requested', actor: 'owner', key };
+      const row: ActivityEvent = { id: `opt:${key}:${kind}`, ts, updated: ts, kind, text: t('actReqRow', { action: actionName(kind) }), summary: t('actReqRow', { action: actionName(kind) }), state: 'requested', actor: 'owner', key };
       setActPending((s) => ({ pending: [...s.pending.filter((x) => x.id !== row.id && Date.now() - Date.parse(x.ts) < 30000), row], version: s.version + 1 }));
     }
     const flag = (FLAG_KINDS as readonly string[]).includes(kind) ? (kind as FlagKind) : undefined;
@@ -808,7 +785,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     setErr(key);
     // The owner sees the request at once, before the host answers. @req FR:reactor/board-page/act.progress
     const progressive = AI_KINDS.includes(kind) || kind === 'hand-off';
-    if (progressive) { clearTimeout(watching.current.get(key)?.timer); watching.current.set(key, { kind, action: kind === 'hand-off' ? S.actHandOff : progressAction(kind), pr: prName(row.repo, row.number), url: row.url, seen: false, at: Date.now(), retry: () => { void act(row, kind, assignee, true); } }); tell(key, undefined); }
+    if (progressive) { clearTimeout(watching.current.get(key)?.timer); watching.current.set(key, { kind, action: kind === 'hand-off' ? S.actHandOff : actionName(kind), pr: `${repoName(row.repo)} #${row.number}`, url: row.url, seen: false, at: Date.now(), retry: () => { void act(row, kind, assignee, true); } }); tell(key, undefined); }
     // The row moves at once from local state; it goes back if the host fails. @req FR:reactor/board-page/act.optimistic
     const before = saved.actions[key];
     if (SAVED_KINDS.includes(kind)) setSaved((s) => ({ ...s, actions: { ...s.actions, [key]: { kind, at: new Date(now()).toISOString() } } }));
@@ -818,37 +795,30 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     const drop = flag && op === 'add' ? IMPORTANCE.filter((x) => x !== flag && row.detail?.flags?.includes(x)) : [];
     if (flag) setFlagsNow((f) => ({ ...f, [key]: { kind: flag, on: op === 'add', ...(drop.length ? { drop } : {}) } }));
     try {
-      const body: { kind: ActionKind; confirm?: string[]; op?: 'add' | 'remove'; replaces?: FlagKind; assignee?: string } = { kind, ...(assignee ? { assignee } : {}), ...(op ? { op } : {}), ...(drop[0] ? { replaces: drop[0] } : {}) };
+      const body: { kind: ActionKind; op?: 'add' | 'remove'; replaces?: FlagKind; assignee?: string } = { kind, ...(assignee ? { assignee } : {}), ...(op ? { op } : {}), ...(drop[0] ? { replaces: drop[0] } : {}) };
       // The host names a risk, such as a pending draft review; the owner confirms it and the same call goes again. @req FR:reactor/board-page/act.draft
-      // Each confirm is its own step: the call carries only the ones the owner accepted, so the cost note of a Loop never skips the draft review. The cost note was asked before the call. @req FR:reactor/board-page/act.draft
-      const accepted: string[] = [];
-      let r: ActResult | void;
-      for (;;) {
-        try { r = (await host.setAction(key, { ...body, ...(accepted.length ? { confirm: accepted } : {}) })) as ActResult | void; break; } catch (e) {
-          const need = (e as { confirm?: string }).confirm;
-          if (!need || accepted.includes(need)) throw e;
-          if (need !== 'loop-cost') {
-            const ask = { message: errorText(e), detail: '', confirm: actionName(kind), cancel: S.approveCancel };
-            if (!(await askConfirm(ask))) throw new Declined();
-          }
-          accepted.push(need);
-        }
-      }
+      const r = (await host.setAction(key, body).catch(async (e: unknown) => {
+        if ((e as { confirm?: string }).confirm !== 'draft-review') throw e;
+        const ask = { message: (e as Error).message, detail: '', confirm: actionName(kind), cancel: S.approveCancel };
+        const ok = host.confirm ? await host.confirm(ask) : (globalThis.confirm?.(ask.message) ?? true);
+        if (!ok) throw new Declined();
+        return host.setAction!(key, { ...body, confirm: true });
+      })) as ActResult | void;
       // @req FR:reactor/board-page/act.mark.undo
-      const undo = flag ? () => { void (async () => { setBusy((b) => ({ ...b, [key]: kind })); try { await host.setAction!(key, drop[0] ? { kind: drop[0], op: 'add', replaces: kind as FlagKind } : { kind, op: op === 'add' ? 'remove' : 'add' }); } catch (e) { say({ text: errorText(e), key, error: true }); } await settle(key); })(); }
+      const undo = flag ? () => { void (async () => { setBusy((b) => ({ ...b, [key]: kind })); try { await host.setAction!(key, drop[0] ? { kind: drop[0], op: 'add', replaces: kind as FlagKind } : { kind, op: op === 'add' ? 'remove' : 'add' }); } catch (e) { say({ text: e instanceof Error ? e.message : String(e), key, error: true }); } await settle(key); })(); }
         : kind === 'snooze' || kind === 'review' || kind === 'sweep' || kind === 'assist' || kind === 'autopilot' ? () => { void (async () => { try { await host.setAction!(key, null); } catch { /* the page reads the list again */ } await load(); })(); } : undefined;
       if (progressive) { const w = watching.current.get(key); if (w) { w.settled = Date.now(); w.timer = setTimeout(() => check(key), 10100); } tell(key, undefined, 'info', { ...(undo ? { undo } : {}), ...(r?.message ? { text: r.message } : {}) }); void driver?.refresh(); }
       else {
         // The one builder: the PR, the label of the action, and the state; a pending intent ends as done when the host drops it. @req FR:reactor/board-page/notify.pr.replace
-        const pr = prName(row.repo, row.number); const label = progressAction(kind);
+        const pr = `${repoName(row.repo)} #${row.number}`; const label = actionName(kind);
         if (r?.pending) pendingActs.current.set(key, { label, pr });
-        gate.speak({ action: label, rowKey: key, input: { text: r?.pending ? prSentence(pr, label, r.message) : r?.message ? prSentence(pr, label, r.message) : t('actDone', { action: label, pr }), kind: r?.pending ? 'info' : 'done', ...(r?.pending ? { state: 'working' as const } : {}), key: prNoticeKey(key), ...(undo ? { undo } : {}) } });
+        notify?.({ text: r?.pending ? prSentence(pr, label, r.message) : r?.message ? prSentence(pr, label, r.message) : t('actDone', { action: label, pr }), kind: r?.pending ? 'info' : 'done', ...(r?.pending ? { state: 'working' as const } : {}), key: prNoticeKey(key), ...(undo ? { undo } : {}) });
       }
     } catch (e) {
-      const message = errorText(e);
+      const message = e instanceof Error ? e.message : String(e);
       failed = message;
       if (progressive) { if (e instanceof Declined) notifyApi?.clearKey(prNoticeKey(key)); else tell(key, undefined, 'error', { text: message }); watching.current.delete(key); }
-      if (!(e instanceof Declined)) { setErr(key, message); if (!progressive) notify?.({ text: prSentence(prName(row.repo, row.number), actionName(kind), message), kind: 'error', key: prFailKey(key, actionName(kind)) }); }
+      if (!(e instanceof Declined)) { setErr(key, message); if (!progressive) notify?.({ text: prSentence(`${repoName(row.repo)} #${row.number}`, actionName(kind), message), kind: 'error', key: prFailKey(key, actionName(kind)) }); }
       // @req FR:reactor/board-page/act.optimistic.rollback
       if (SAVED_KINDS.includes(kind)) setSaved((s) => { const { [key]: _gone, ...rest } = s.actions; return { ...s, actions: before ? { ...rest, [key]: before } : rest }; });
     }
@@ -872,7 +842,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   };
   const clear = async (key: string) => {
     setSaved((s) => { const { [key]: _gone, ...rest } = s.actions; return { ...s, actions: rest }; });
-    try { await host.setAction?.(key, null); } catch (e) { say({ text: errorText(e), key, error: true }); }
+    try { await host.setAction?.(key, null); } catch (e) { say({ text: e instanceof Error ? e.message : String(e), key, error: true }); }
     await load();
   };
   /**
@@ -923,7 +893,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
    */
   const refresh = async () => {
     setRefreshing(true); setNote(undefined);
-    const clock = timeText;
+    const clock = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
     try {
       const r = await host.act(filtered || search.trim() ? { type: 'refresh', view: shown.map((x) => `${x.repo}#${x.number}`) } : { type: 'refresh' });
       if (!r) return;
@@ -935,7 +905,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       setNote({ text: parts ? t('refreshChanges', { time: clock(r.readAt), changes: parts }) : t('refreshUpdated', { time: clock(r.readAt) }), error: false });
     } catch (e) {
       const reset = (e as { resetAt?: unknown }).resetAt;
-      setNote({ text: typeof reset === 'string' ? t('refreshLimited', { time: clock(reset) }) : t('refreshFailed', { message: errorText(e) }), error: true });
+      setNote({ text: typeof reset === 'string' ? t('refreshLimited', { time: clock(reset) }) : t('refreshFailed', { message: e instanceof Error ? e.message : String(e) }), error: true });
     } finally { setRefreshing(false); }
   };
 
@@ -1028,11 +998,11 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
    * @req FR:reactor/board-page/open.none
    * @req FR:reactor/board-page/open.groups.none
    */
-  const shownCount = countOf(counted(boardRows, sel));
+  const shownCount = counted(boardRows, sel).length;
   const clearAll = () => { setSearch(''); patch({ act: false, repos: [], milestones: [], pinnedOnly: false }); };
   const ageMs = list ? now() - Math.max(Date.parse(list.at), readAt ?? 0) : 0;
-  const refreshPanel = { lines: last ? [t('refreshLast', { time: timeText(last.at) }), last.text] : [t('refreshNone', { age: ageText(ageMs) })], error: !!last?.error, onOpenLog: host.openLog && (() => void host.openLog?.()), onRevealLog: host.revealLog && (() => void host.revealLog?.()) };
-  const at = list ? dayTimeText(list.at) : '';
+  const refreshPanel = { lines: last ? [t('refreshLast', { time: new Date(last.at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) }), last.text] : [t('refreshNone', { age: ageText(ageMs) })], error: !!last?.error, onOpenLog: host.openLog && (() => void host.openLog?.()), onRevealLog: host.revealLog && (() => void host.revealLog?.()) };
+  const at = list ? new Date(list.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
   const tiles = list ? collectionTiles(boardRows, sel, list.collections, list.firstRepos, icons) : [];
   const filtered = needsMe || !!ps.pinnedOnly || sel.repos.length > 0 || sel.milestones.length > 0;
 
@@ -1052,12 +1022,10 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       <BoardColumn.Provider value={column}><AiGateContext.Provider value={aiGate}><ParkedContext.Provider value={parked}>{settingsOpen || monitoringOpen ? <div className="rx-bd">{body}</div> : <main className="rx-bd" aria-label={S.title}>{body}</main>}</ParkedContext.Provider></AiGateContext.Provider></BoardColumn.Provider>
       {/* The prompt and Set up cloud open from the board too; Settings has its own Set up cloud. @req FR:reactor/sweep-driver/cloud.setup.prompt */}
       {hostUi.dialog}
-      <ConfirmHost />
       {/* The panel mounts in the shell, not in the board, so it opens above Settings and Monitoring while the board is hidden. @req FR:reactor/chat/tori.dock */}
       {toriOpen && host.chat && inShell(
-        <aside className="rx-tori" data-testid="tori-panel" data-docked={toriDock || undefined}><PanelBoundary><ChatPanel activity={activityActions} key={prOpen ? prKey : agentId ?? (toriCtx ? `tori:${toriCtx.repo}#${toriCtx.number}` : 'tori')} dock={{ docked: toriDock, flip: flipDock }} {...sessionsProp} host={host.chat} target={prOpen && prKey && !agentId ? { kind: 'pr', repo: prKey.split('#')[0]!, prNumber: Number(prKey.split('#')[1]) } : agentId ? { kind: 'agent', id: agentId } : { kind: 'reactor', ...(toriCtx ? { context: toriCtx } : {}) }} title={prOpen && prKey && !agentId ? prKey : agentId ? S.chatKindAgent : S.chatTori} open={open} onClose={() => { setToriOpen(false); setToriDraft(undefined); setAgentId(null); setPrOpen(false); unread.refresh(); }} {...(toriDraft ? { draft: toriDraft } : {})} onTori={askTori} {...(openMonitoring ? { onMonitoring: () => { setToriOpen(false); openMonitoring(); } } : {})} /></PanelBoundary></aside>
+        <aside className="rx-tori" data-testid="tori-panel" data-docked={toriDock || undefined}><ChatPanel activity={activityActions} key={prOpen ? prKey : agentId ?? (toriCtx ? `tori:${toriCtx.repo}#${toriCtx.number}` : 'tori')} dock={{ docked: toriDock, flip: flipDock }} {...sessionsProp} host={host.chat} target={prOpen && prKey && !agentId ? { kind: 'pr', repo: prKey.split('#')[0]!, prNumber: Number(prKey.split('#')[1]) } : agentId ? { kind: 'agent', id: agentId } : { kind: 'reactor', ...(toriCtx ? { context: toriCtx } : {}) }} title={prOpen && prKey && !agentId ? prKey : agentId ? S.chatKindAgent : S.chatTori} open={open} onClose={() => { setToriOpen(false); setToriDraft(undefined); setAgentId(null); setPrOpen(false); unread.refresh(); }} {...(toriDraft ? { draft: toriDraft } : {})} onTori={askTori} {...(openMonitoring ? { onMonitoring: () => { setToriOpen(false); openMonitoring(); } } : {})} /></aside>
       )}
-      {loopAsk && <LoopCostDialog onStart={(skip) => { loopAsk.done(true); setLoopAsk(null); if (skip) void host.policy?.({ [LOOP_CONFIRM]: 'false' }).then(() => { loopOff.current = true; }, () => undefined); }} onCancel={() => { loopAsk.done(false); setLoopAsk(null); }} />}
       {handOff && host.collaborators && (
         <HandOffDialog title={refOf(handOff)} load={() => host.collaborators!(handOff.repo)} onCancel={() => setHandOff(null)}
           meCurrent={!handOff.detail?.handedOff && !handOff.detail?.assignee && (handOff.detail?.mine ?? !handOff.detail?.author ? true : !!handOff.detail?.assignedToMe)} current={handOff.detail?.assignee}
@@ -1067,14 +1035,14 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
             // Me takes the turn back, or takes it; any other person gets a confirm first. @req FR:reactor/board-page/act.assign
             if (!p) { if (row.detail?.handedOff || row.detail?.assignee) await act(row, row.detail?.handedOff ? 'assign-back' : 'assign-me'); else if (!(row.detail?.mine ?? !row.detail?.author) && !row.detail?.assignedToMe) await act(row, 'assign-me'); return; }
             const ask = { message: t('handOffAsk', { ref: refOf(row) }), detail: t('handOffDetail', { name: p.name ?? p.login }), confirm: S.handOffConfirm, cancel: S.approveCancel };
-            const ok = await askConfirm(ask);
+            const ok = host.confirm ? await host.confirm(ask) : (globalThis.confirm?.(`${ask.message}\n${ask.detail}`) ?? true);
             if (ok) await act(row, 'hand-off', p.login);
           }} />
       )}
-      {host.setup && <PanelBoundary><SetupDialog host={host} onSettings={openSettings} /></PanelBoundary>}
+      {host.setup && <SetupDialog host={host} onSettings={openSettings} />}
       {!settingsOpen && host.setupCloud && <CloudSetupDialog host={host} onDone={() => driver?.refresh()} />}
     </div>,
-    setColumn, top, settingsOpen ? <PanelBoundary><SettingsView host={host} driver={driver} section={settingsSection} search={settingsSearch} onDone={closeSettings} onOpenPr={(url, o) => { closeSettings(); open(url, o); }} layout={layout} onLayout={(l) => patch({ layout: l })} /></PanelBoundary> : monitoringOpen && driver ? <MonitoringView driver={driver} rows={list?.rows} onDone={closeMonitoring} onSettings={openSettings} /> : undefined, side, railOn && rail.shown ? rail.width : 0, stripOf,
+    setColumn, top, settingsOpen ? <SettingsView host={host} driver={driver} section={settingsSection} search={settingsSearch} onDone={closeSettings} onOpenPr={(url, o) => { closeSettings(); open(url, o); }} layout={layout} onLayout={(l) => patch({ layout: l })} /> : monitoringOpen && driver ? <MonitoringView driver={driver} rows={list?.rows} onDone={closeMonitoring} onSettings={openSettings} /> : undefined, side, railOn && rail.shown ? rail.width : 0, stripOf,
   )}</ReportContext.Provider></FollowupsContext.Provider></InterviewContext.Provider></DecisionsProvider></AgentChat.Provider>;
   // The expanded rail holds Notifications, Sweep, Feedback, and Settings; any other nav state moves them to the top bar. @req FR:reactor/board-page/nav.tools.top
   const toolsInRail = railOn && rail.shown;
@@ -1109,8 +1077,8 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     patch({ open: { ...ps.open, decision: true, 'decision-followups': true } });
     setTimeout(() => [...document.querySelectorAll<HTMLElement>('section.rx-grp-sec')].find((e) => e.dataset.groupId === 'decision-followups')?.scrollIntoView?.({ block: 'start' }), 50);
   };
-  const side = railOn ? <PanelBoundary><Rail pinnedView={{ on: !!ps.pinnedOnly, count: countOf(listRows(boardRows, { ...sel, pinned: true })), onChange: (on) => navPatch({ pinnedOnly: on }) }} tray={toolsInRail ? <NotifyTray place="rail" blocked={hostUi.blocked} /> : undefined} settingsOn={settingsOpen} navToggle={toolsInRail && list && list.rows.length > 0 ? railState : undefined} capacity={toolsInRail ? capacity : undefined} lens={{ on: needsMe, count: needsCount(boardRows, sel), onChange: (on) => navPatch({ act: on }) }} focus={{ on: !!focus, count: focusCount, onStart: () => startFocus(), onToggle: () => (focus ? leaveFocus() : startFocus()) }} rows={boardRows} sel={{ ...sel, pinned: false }} pins={ps.pins ?? []} onPins={(pins, milestones) => navPatch({ pins, ...(milestones ? { milestones } : {}) })} collections={list?.collections} firstRepos={list?.firstRepos} icons={icons} wide={rail.wide} over={rail.over}
-    onRepos={(repos) => navPatch({ repos })} onMilestones={(milestones) => navPatch({ milestones })} onSettings={toolsInRail && openSettings ? (settingsOpen ? closeSettings : openSettings) : undefined} onChat={toolsInRail && host.chat ? toggleTori : undefined} chatOn={toriOpen} unread={unread.count > 0 ? { count: unread.count, needsYou: unread.needsYou } : undefined} onFeedback={toolsInRail && host.createIssue ? () => setFeedback(true) : undefined} onOpenRepo={(repo) => open(PULLS(repo))} /></PanelBoundary> : undefined;
+  const side = railOn ? <Rail pinnedView={{ on: !!ps.pinnedOnly, count: listRows(boardRows, { ...sel, pinned: true }).length, onChange: (on) => navPatch({ pinnedOnly: on }) }} tray={toolsInRail ? <NotifyTray place="rail" blocked={hostUi.blocked} /> : undefined} settingsOn={settingsOpen} navToggle={toolsInRail && list && list.rows.length > 0 ? railState : undefined} capacity={toolsInRail ? capacity : undefined} lens={{ on: needsMe, count: needsCount(boardRows, sel), onChange: (on) => navPatch({ act: on }) }} focus={{ on: !!focus, count: focusCount, onStart: () => startFocus(), onToggle: () => (focus ? leaveFocus() : startFocus()) }} rows={boardRows} sel={{ ...sel, pinned: false }} pins={ps.pins ?? []} onPins={(pins, milestones) => navPatch({ pins, ...(milestones ? { milestones } : {}) })} collections={list?.collections} firstRepos={list?.firstRepos} icons={icons} wide={rail.wide} over={rail.over}
+    onRepos={(repos) => navPatch({ repos })} onMilestones={(milestones) => navPatch({ milestones })} onSettings={toolsInRail && openSettings ? (settingsOpen ? closeSettings : openSettings) : undefined} onChat={toolsInRail && host.chat ? toggleTori : undefined} chatOn={toriOpen} unread={unread.count > 0 ? { count: unread.count, needsYou: unread.needsYou } : undefined} onFeedback={toolsInRail && host.createIssue ? () => setFeedback(true) : undefined} onOpenRepo={(repo) => open(PULLS(repo))} /> : undefined;
 
   if (state.phase === 'error') return frame(<><ErrorNote message={state.message} onRetry={() => void load()} onSettings={openSettings} /><OwnNote status={status} onSettings={openSettings} /></>, bar(), side);
   if (state.phase === 'loading' || !psReady) return frame(<LoadingNote status={status} onSettings={openSettings} />, bar(), side);
@@ -1140,41 +1108,43 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   // @req FR:reactor/focus/enter.group.count
   // @req FR:reactor/focus/enter.group.click
   // @req FR:reactor/focus/enter.group.text
-  const focusN = (rows: QueueRow[]) => countOf(rows.filter(waitsOnOwner));
+  const focusN = (rows: QueueRow[]) => rows.filter(waitsOnOwner).length;
   const queuedGroup = (g: { id: GroupId; rows: QueueRow[] }, title?: string, sub?: boolean) => QUEUED_SUBS.filter((s) => g.rows.some((r) => (r.detail?.queued?.sub ?? 'update') === s)).length < 2 ? (
     // One kind alone shows flat, with no sub-group header. @req FR:reactor/board-page/open.groups.sub.rule
-    <GroupSection key={g.id} id={g.id} sub={sub} title={title} count={countOf(g.rows)} isOpen={isOpen(ps.open ?? {}, g.id, layout)}
+    <GroupSection key={g.id} id={g.id} sub={sub} title={title} count={queuedCount(g.rows.length)} isOpen={isOpen(ps.open ?? {}, g.id, layout)}
       onToggle={() => navPatch({ open: { ...ps.open, [g.id]: !isOpen(ps.open ?? {}, g.id, layout) } })}>
       {rowsOf(g.id, g.rows)}
     </GroupSection>
   ) : (
-    <GroupSection key={g.id} id={g.id} parent={!sub} sub={sub} title={title} count={countOf(g.rows)} isOpen={isOpen(ps.open ?? {}, g.id, layout)}
+    <GroupSection key={g.id} id={g.id} parent={!sub} sub={sub} title={title} count={queuedCount(g.rows.length)} isOpen={isOpen(ps.open ?? {}, g.id, layout)}
       onToggle={() => navPatch({ open: { ...ps.open, [g.id]: !isOpen(ps.open ?? {}, g.id, layout) } })}>
       {QUEUED_SUBS.map((s) => {
         const rows = g.rows.filter((r) => (r.detail?.queued?.sub ?? 'update') === s);
         if (rows.length === 0) return null;
         const id = `pending:${s}` as GroupId;
         const open = ps.open?.[id] ?? true;
-        return <GroupSection key={id} id={id} sub noInfo={s === 'wip'} desc={s === 'wip' ? undefined : S[`qdesc_${s}` as 'qdesc_review']} title={S[`qsub_${s}` as 'qsub_review']} count={countOf(rows)} note={s === 'wip' ? staleNote({ id: 'my-wip', rows }) : undefined} quiet isOpen={open} onToggle={() => navPatch({ open: { ...ps.open, [id]: !open } })}>{rowsOf('pending', rows)}</GroupSection>;
+        return <GroupSection key={id} id={id} sub noInfo={s === 'wip'} desc={s === 'wip' ? undefined : S[`qdesc_${s}` as 'qdesc_review']} title={S[`qsub_${s}` as 'qsub_review']} count={rows.length} note={s === 'wip' ? staleNote({ id: 'my-wip', rows }) : undefined} quiet isOpen={open} onToggle={() => navPatch({ open: { ...ps.open, [id]: !open } })}>{rowsOf('pending', rows)}</GroupSection>;
       })}
     </GroupSection>
   );
-  // The header counts the PRs in its list, like every other group: the work totals of the host count work items, not PRs. @req FR:reactor/board-page/open.groups.pending.counts
+  // The header reads the same totals as the nav, the flyout, and Monitoring; the rows only stand in while the host sends none. @req FR:reactor/board-page/open.groups.pending.counts
+  // With a filter on, the totals of every repo no longer apply: the header counts the rows in view. @req FR:reactor/board-page/open.groups.pending.counts.filtered
+  const queuedCount = (rows: number) => { const tt = driver?.view?.queue?.totals; return tt && !filtered && !search.trim() ? tt.inProgress + tt.pending : rows; };
   const staleNote = (g: { id: GroupId; rows: QueueRow[] }) => { if (!isWipGroup(g.id)) return undefined; const n = g.rows.filter((r) => isWipStale(r.detail?.wipAt, now())).length; return n ? t('groupStale', { n }) : undefined; };
   // Needs decision splits by kind when two or more kinds have rows, else it stays flat. @req FR:reactor/board-page/open.groups.decision.subs
   const decisionGroup = (g: { id: GroupId; rows: QueueRow[] }, title: string | undefined, sub: boolean | undefined, subs: { id: string; rows: QueueRow[] }[]) => (
-    <GroupSection key={g.id} id={g.id} parent={!sub} sub={sub} title={title} count={countOf(g.rows)} isOpen={isOpen(ps.open ?? {}, g.id, layout)}
+    <GroupSection key={g.id} id={g.id} parent={!sub} sub={sub} title={title} count={g.rows.length} isOpen={isOpen(ps.open ?? {}, g.id, layout)}
       onFocus={() => startFocus({ group: g.id })} focusN={focusN(g.rows)}
       onToggle={() => navPatch({ open: { ...ps.open, [g.id]: !isOpen(ps.open ?? {}, g.id, layout) } })}>
       {subs.map((s) => {
         const id = `decision-${s.id}` as GroupId;
         const on = ps.open?.[id] ?? true;
-        return <GroupSection key={id} id={id} sub desc={S[`dsubd_${s.id}` as 'dsubd_questions']} title={S[`dsub_${s.id}` as 'dsub_questions']} count={countOf(s.rows)} isOpen={on} onToggle={() => navPatch({ open: { ...ps.open, [id]: !on } })}>{rowsOf(g.id, s.rows)}</GroupSection>;
+        return <GroupSection key={id} id={id} sub desc={S[`dsubd_${s.id}` as 'dsubd_questions']} title={S[`dsub_${s.id}` as 'dsub_questions']} count={s.rows.length} isOpen={on} onToggle={() => navPatch({ open: { ...ps.open, [id]: !on } })}>{rowsOf(g.id, s.rows)}</GroupSection>;
       })}
     </GroupSection>
   );
   const group = (g: { id: GroupId; rows: QueueRow[] }, title?: string, sub?: boolean) => g.id === 'pending' ? queuedGroup(g, title, sub) : g.id === 'decision' && subgroups(g.rows, DECISION_SUBS, decisionKind) ? decisionGroup(g, title, sub, subgroups(g.rows, DECISION_SUBS, decisionKind)!) : (
-    <GroupSection key={g.id} id={g.id} onFocus={isNeedsMe(g.id) ? () => startFocus({ group: g.id }) : undefined} focusN={focusN(g.rows)} title={g.id === 'snoozed' ? snoozedTitle(g.rows.map((r) => r.detail?.snoozedUntil)) : title} sub={sub} count={countOf(g.rows)} note={staleNote(g)} isOpen={isOpen(ps.open ?? {}, g.id, layout)}
+    <GroupSection key={g.id} id={g.id} onFocus={isNeedsMe(g.id) ? () => startFocus({ group: g.id }) : undefined} focusN={focusN(g.rows)} title={g.id === 'snoozed' ? snoozedTitle(g.rows.map((r) => r.detail?.snoozedUntil)) : title} sub={sub} count={g.rows.length} note={staleNote(g)} isOpen={isOpen(ps.open ?? {}, g.id, layout)}
       onToggle={() => navPatch({ open: { ...ps.open, [g.id]: !isOpen(ps.open ?? {}, g.id, layout) } })}>
       {rowsOf(g.id, g.rows)}
     </GroupSection>
@@ -1184,11 +1154,10 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     <>
       {feedback && host.createIssue && <FeedbackDialog host={host} prefill={prefill} onClose={() => { setFeedback(false); setPrefill(undefined); }} />}
       {state.list.limitedUntil && <LimitBanner until={state.list.limitedUntil} />}
-      {cachedRows && <p className="rx-readline" role="status" data-testid="read-line">{S.readLast}{status.step?.step === 'detail' && status.step.n !== undefined ? ` · ${stepText(status.step)}` : ''}</p>}
       <QuitPin driver={driver} host={host} />
       <Banners banners={banners} open={open} />
       {pre && <PreFocus key={preBoxList.map((b) => `${b.id}:${b.rows.length}`).join('|')} boxes={preBoxList} cards={cardsOf} onClose={() => setPre(false)} onStart={(rows) => { setPre(false); startFocus({ keys: rows.map(keyOf), all: true }); }} />}
-      {focus ? <PanelBoundary><FocusView key={JSON.stringify(focus)} onFix={runFix} onAgent={askLoop} {...(ship ? { ship } : {})} {...(host.chat ? { renderAgent: (row: QueueRow) => <AgentTalk host={host.chat} repo={row.repo} prNumber={row.number} onOpen={() => requestChat(row)} /> } : {})} rows={focusRows(focus)} now={now()} {...(focus.keys ? { scope: t('focusKeys', { n: focus.keys.length }) } : focus.all ? { scope: S.focusAllScope } : focus.group ? { scope: groupTitle(focus.group) } : focus.parent ? { scope: groupTitle(focus.parent as ParentId) } : {})} {...(Object.keys(focus).length ? { scopeOf: focus } : {})} {...(resumeFocus(ps.focus, focus, now()) ? { saved: resumeFocus(ps.focus, focus, now()) } : {})} mode={ps.focus?.mode} boxMinutes={ps.focus?.boxMinutes} onSave={(k) => patch({ focus: k })} item={itemOf} open={open} act={(row, kind) => (isFollowupRow(row) ? undefined : act(row, kind, undefined, true))} onShow={(r) => { if (!r?.url || !host.pane) return; if (!focusPane.current) { focusPane.current = true; pane.openUrl(r.url); } else if (pane.isOpen) host.open(r.url); }} agent={host.focus} onChrome={setChrome} onExit={leaveFocus} onClearScope={() => setFocus({})} onRestate={host.setComment ? (r) => { setComment(rowKey(r), S.restateComment, r); void act(r, 'assist'); } : undefined} /></PanelBoundary>
+      {focus ? <FocusView key={JSON.stringify(focus)} onFix={runFix} {...(ship ? { ship } : {})} {...(host.chat ? { renderAgent: (row: QueueRow) => <AgentTalk host={host.chat} repo={row.repo} prNumber={row.number} onOpen={() => requestChat(row)} /> } : {})} rows={focusRows(focus)} now={now()} {...(focus.keys ? { scope: t('focusKeys', { n: focus.keys.length }) } : focus.all ? { scope: S.focusAllScope } : focus.group ? { scope: groupTitle(focus.group) } : focus.parent ? { scope: groupTitle(focus.parent as ParentId) } : {})} {...(Object.keys(focus).length ? { scopeOf: focus } : {})} {...(resumeFocus(ps.focus, focus, now()) ? { saved: resumeFocus(ps.focus, focus, now()) } : {})} mode={ps.focus?.mode} boxMinutes={ps.focus?.boxMinutes} onSave={(k) => patch({ focus: k })} item={itemOf} open={open} act={(row, kind) => (isFollowupRow(row) ? undefined : act(row, kind, undefined, true))} onShow={(r) => { if (!r?.url || !host.pane) return; if (!focusPane.current) { focusPane.current = true; pane.openUrl(r.url); } else if (pane.isOpen) host.open(r.url); }} agent={host.focus} onChrome={setChrome} onExit={leaveFocus} onClearScope={() => setFocus({})} onRestate={host.setComment ? (r) => { setComment(rowKey(r), S.restateComment, r); void act(r, 'assist'); } : undefined} />
       : all.length === 0 ? <><EmptyNote first={first} onRefresh={() => void refresh()} onSettings={openSettings} /><OwnNote status={status} onSettings={openSettings} /></> : (
         <>
           <div className="rx-groups" data-release={oneRelease ? true : undefined}>

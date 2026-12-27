@@ -1,4 +1,3 @@
-import { prRef } from '@xerilium/catalyst-queue/prRef';
 /**
  * The PR pane's rules and the shapes the shell and the page share. Pure.
  */
@@ -110,10 +109,10 @@ function prOf(url: string) {
 }
 
 /**
- * `repo n` for a PR address, from the shared PR name.
+ * `repo #n` for a PR address.
  * @req FR:reactor/app/pane.toolbar.chip
  */
-export function chipOf(url: string): string | null { const m = prOf(url); return m ? prRef(m[2]!, m[3]!) : null; }
+export function chipOf(url: string): string | null { const m = prOf(url); return m ? `${m[2]} #${m[3]}` : null; }
 
 /** What the toolbar shows of an address: a PR, or any other page by its host. */
 export type Crumb = { kind: 'pr'; owner: string; repo: string; number: number; title: string } | { kind: 'page'; host: string };

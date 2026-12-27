@@ -2,7 +2,7 @@
  * The top bar: one band across the window, with the rail toggle, the title and Refresh, the search box, and the pane toggle.
  */
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { Play16Regular, Chat16Regular, Keyboard24Regular, Play24Regular, ArrowClockwise24Regular, ArrowSync24Regular, ChevronDown16Regular, ArrowLeft24Regular, Button, Dismiss16Regular, Dismiss24Regular, Filter24Regular, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, MoreHorizontal24Regular, Navigation24Regular, PanelLeft24Regular, PanelRight24Regular, PersonFeedback24Regular, Search16Regular, Settings24Regular } from './genesis';
+import { Chat16Regular, Keyboard24Regular, Play24Regular, ArrowClockwise24Regular, ArrowSync24Regular, ChevronDown16Regular, ArrowLeft24Regular, Button, Dismiss16Regular, Dismiss24Regular, Filter24Regular, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, MoreHorizontal24Regular, Navigation24Regular, PanelLeft24Regular, PanelRight24Regular, PersonFeedback24Regular, Search16Regular, Settings24Regular } from './genesis';
 import { S, t } from './strings';
 import { useLightDismiss } from './pop';
 
@@ -167,7 +167,7 @@ export function TopBar(p: Props) {
               <Menu>
                 <MenuTrigger disableButtonEnhancement><Button appearance="primary" className="rx-cb rx-cbm rx-cbp" data-testid="focus-menu" icon={<ChevronDown16Regular />} aria-label={S.focusMenuMore} title={S.focusMenuMore} /></MenuTrigger>
                 <MenuPopover className="rx-menu"><MenuList>
-                  {p.focus.items.map((it) => <MenuItem key={it.id} icon={<Play16Regular />} data-testid={`focus-${it.id}`} disabled={it.disabled} title={it.line} onClick={it.onPick}>{it.label}</MenuItem>)}
+                  {p.focus.items.map((it) => <MenuItem key={it.id} data-testid={`focus-${it.id}`} disabled={it.disabled} onClick={it.onPick}><span className="rx-fmi">{it.label}<span className="rx-fsl">{it.line}</span></span></MenuItem>)}
                 </MenuList></MenuPopover>
               </Menu>
             )}

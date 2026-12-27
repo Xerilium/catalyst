@@ -7,7 +7,6 @@ import type { QueueRow } from '@xerilium/catalyst-queue/schema';
 import { PersonAvatar } from '../chatParts';
 import { CheckmarkCircle16Regular, Circle16Regular, Clock16Regular, Edit16Regular } from '../genesis';
 import { S, sinceText, t } from '../strings';
-import { numText } from '../format';
 
 const CI = { passing: S.focusCiPassing, failing: S.focusCiFailing, pending: S.focusCiPending } as const;
 
@@ -21,7 +20,7 @@ export function FactsStrip({ row, now }: { row: QueueRow; now: number }) {
   return (
     <div className="rx-fo-facts" role="list" aria-label={S.focusFacts}>
       {d.author && item('author', S.focusFactAuthor, <><PersonAvatar login={d.author} size={20} /><span>{d.author}</span></>)}
-      {size && item('size', S.focusFactSize, <><span>{size.files === 1 ? S.focusFile1 : t('focusFiles', { files: size.files })}</span><span className="rx-fa">+{size.added}</span><span className="rx-fd">-{size.deleted}</span>{d.xeLines ? <span className="rx-fmuted">{t('focusFactSpec', { n: numText(d.xeLines) })}</span> : null}</>)}
+      {size && item('size', S.focusFactSize, <><span>{size.files === 1 ? S.focusFile1 : t('focusFiles', { files: size.files })}</span><span className="rx-fa">+{size.added}</span><span className="rx-fd">-{size.deleted}</span>{d.xeLines ? <span className="rx-fmuted">{t('focusFactSpec', { n: d.xeLines })}</span> : null}</>)}
       {d.ci && d.ci !== 'none' && item('checks', S.focusFactChecks, <><i className="rx-dot" data-state={d.ci} aria-hidden /><span data-state={d.ci}>{CI[d.ci as keyof typeof CI] ?? d.ci}</span></>)}
       {item('review', S.focusFactReview, <>{d.approved ? <CheckmarkCircle16Regular aria-hidden /> : d.draft ? <Edit16Regular aria-hidden /> : <Circle16Regular aria-hidden />}<span>{review}</span></>)}
       {updated && item('activity', S.focusFactActivity, <><Clock16Regular aria-hidden /><span>{updated}</span></>)}
