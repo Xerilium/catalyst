@@ -9,7 +9,7 @@ export { diskPct, diskTone };
 import { S, t } from './strings';
 
 /** What a button of a banner does; the page maps it. */
-export type CauseAction = 'resume' | 'storage' | 'signin' | 'setup' | 'folder';
+export type CauseAction = 'resume' | 'storage' | 'signin' | 'setup' | 'folder' | 'check';
 export interface Cause { id: string; tone: 'warn' | 'error'; text: string; /** Absent when the owner can do nothing, such as with no network. @req FR:reactor/sweep-driver/status.banner.cta */ cta?: { label: string; action: CauseAction }; /** The quiet second action, such as showing the Reactor folder for a full disk. @req FR:reactor/sweep-driver/status.banner.folder */ cta2?: { label: string; action: CauseAction } }
 
 /** Where the owner is, so no action points there. @req FR:reactor/sweep-driver/status.banner.target */
@@ -31,13 +31,15 @@ export function visibleCauses(causes: Cause[], here: Here = {}): Cause[] {
 }
 
 /** What the page does for each action; `storage` opens Monitoring at the System tab and lights the disk tile. */
-export interface CauseHandlers { resume(): void; signin(): void; setup(): void; storage(): void; folder(): void }
+export interface CauseHandlers { resume(): void; signin(): void; setup(): void; storage(): void; folder(): void; check(): void }
 /** Runs an action, or does nothing when it hides; true when it did something. @req FR:reactor/sweep-driver/status.banner.target */
 export function runCauseAction(a: CauseAction, h: CauseHandlers, here: Here = {}): boolean {
   if (causeStep(a, here) === 'hide') return false;
   h[a]();
   return true;
 }
+/** The hold the host names for a GitHub sign-in that expired: one click reads again. @req FR:reactor/sweep-driver/breaker.fatal.github-signin */
+const GITHUB_EXPIRED = /^GitHub sign-in expired/;
 /** The tile that `storage` lights. */
 export const DISK_TILE = 'system-disk';
 
@@ -53,7 +55,7 @@ export function causesOf(v: DriverView | undefined, now = Date.now()): Cause[] {
   const st = statusOf(v);
   const hc = v.holdCause;
   if (hc?.code === 'network') out.push({ id: 'network', tone: 'error', text: S.causeNetwork });
-  else if (hc) out.push({ id: hc.code, tone: hc.code === 'github-limit' || hc.code === 'usage' || hc.code === 'overloaded' ? 'warn' : 'error', text: hc.text, ...(hc.code === 'signin' ? { cta: { label: S.sSignInAction, action: 'signin' as const } } : {}) });
+  else if (hc) out.push({ id: hc.code, tone: hc.code === 'github-limit' || hc.code === 'usage' || hc.code === 'overloaded' ? 'warn' : 'error', text: hc.text, ...(hc.code === 'signin' ? { cta: GITHUB_EXPIRED.test(hc.text) ? { label: S.causeCheckAgain, action: 'check' as const } : { label: S.sSignInAction, action: 'signin' as const } } : {}) });
   if (st.signIn && hc?.code !== 'signin') out.push({ id: 'signin', tone: 'error', text: st.signIn === 'expired' ? S.capSignInExpired : S.sSignInFirst, cta: { label: S.sSignInAction, action: 'signin' } });
   if (st.setup && v.block) out.push({ id: 'setup', tone: st.setup === 'full' ? 'error' : 'warn', text: v.block.label ?? S.capTipSetup, cta: { label: S.capSetupLink, action: 'setup' } });
   if (v.quota) out.push({ id: 'github-limit', tone: quotaCritical(v.quota, now) ? 'error' : 'warn', text: v.quota.resetAt ? t('causeGithubLimit', { time: t('causeInMin', { n: minutes(v.quota.resetAt, now) }) }) : S.causeGithubLimitNone });

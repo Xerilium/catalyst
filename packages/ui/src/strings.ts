@@ -1,6 +1,6 @@
 import { ACTION_ICON, ACTION_TEXT, parentOf, type ActionKind, type GroupId, type ParentId, type ReadStep, type RowType } from '@xerilium/catalyst-queue/schema';
 import { resolveString } from './genesis';
-import { dateText, dayTimeText, timeText } from './format';
+import { dateText, dayTimeText, numText, timeText } from './format';
 
 /**
  * Every UI word in one locale, and the English catalog the app registers with Genesis i18n.
@@ -1260,6 +1260,13 @@ export const EN = {
   capSetupLink: 'Set up Auto-sweep',
   capSignIn: 'Sign in',
   capSignInExpired: 'Sign-in expired',
+  causeCheckAgain: 'Check again',
+  sGoneTitle: 'No longer visible',
+  sGoneReadd: 'Re-add',
+  sGoneReaddOne: 'Re-add {{repo}}',
+  sGoneNow: 'Now {{to}}',
+  readLast: 'Last session',
+  stepDetailN: 'Reading {{n}} of {{of}}',
   capSignInNone: 'Not signed in',
   capStart: 'Start',
   capStartDesc: 'Turn Auto-sweep on',
@@ -1938,7 +1945,7 @@ export function stepText(s: ReadStep): string {
     case 'signin': return t('stepSignin');
     case 'list': return t('stepList', { owner: s.owner, n: s.n, of: s.of });
     case 'read': return t('stepRead', { n: s.n, of: s.of });
-    case 'detail': return t('stepDetail', { prs: prs(s.of) });
+    case 'detail': return s.n === undefined ? t('stepDetail', { prs: prs(s.of) }) : t('stepDetailN', { n: numText(s.n), of: numText(s.of) });
   }
 }
 

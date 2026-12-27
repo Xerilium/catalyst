@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { StatusIcon } from './statusIcon';
 import { Add16Regular, ArrowClockwise16Regular, ArrowDown16Regular, ArrowUp16Regular, Button, ChevronRight16Regular, Delete16Regular, Desktop16Regular, Dismiss16Regular, Emoji16Regular, ErrorCircle16Regular, Folder16Regular, FolderArrowRight16Regular, InfoLabel, Input, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, MoreHorizontal16Regular, Open16Regular, Rename16Regular, Switch, TextBulletListLtr16Regular, WeatherMoon16Regular, WeatherSunny16Regular } from './genesis';
 import { Callout } from './callout';
-import type { CatalystView, PolicyView, QueueHost } from './host';
+import type { CatalystView, GoneView, PolicyView, QueueHost } from './host';
 import type { Driver } from './driver';
 import type { OpenOptions } from './pane';
 import { PrimaryToggle } from './toggles';
@@ -31,6 +31,7 @@ import './settings.css';
 import { GroupsGuideProvider, useGuide } from './guide';
 import './about.css';
 import { errorText } from './errorText';
+import { Fail } from './notify';
 
 type Show = 'all' | 'included' | 'excluded';
 const SHOWS: [Show, 'sShowAll' | 'sShowIncluded' | 'sShowExcluded'][] = [['all', 'sShowAll'], ['included', 'sShowIncluded'], ['excluded', 'sShowExcluded']];
@@ -187,6 +188,7 @@ function Settings({ host, driver, onDone, section, search = '', layout = 'layere
               ))}
             </div>
             <div className="rx-newp"><Button appearance="subtle" icon={<Add16Regular />} onClick={() => { const name = newCollectionName(view.values); setRename(name); if (!opened.includes(name)) toggleOpen(name); void save(addCollection(view.values, name), t('sToastNewCollection', { name })); }}>{S.sNewCollection}</Button></div>
+            {host.reposGone && <GoneRepos host={host} />}
             {onLayout && (
               <>
                 <Label>{S.sBoard}</Label>
@@ -220,6 +222,30 @@ function Settings({ host, driver, onDone, section, search = '', layout = 'layere
 }
 
 /** A section label above a card. */
+/**
+ * The repos Reactor can no longer see wait here, quietly, with one click to put each back; a repo that moved shows its new name. Hidden when empty.
+ * @req FR:reactor/github-connection/read.gone.readd
+ */
+function GoneRepos({ host }: { host: QueueHost }) {
+  const [v, setV] = useState<GoneView>();
+  const [err, setErr] = useState('');
+  useEffect(() => { let live = true; host.reposGone?.().then((x) => { if (live) setV(x); }, () => undefined); return () => { live = false; }; }, [host]);
+  if (!v || (!v.gone.length && !v.moved.length)) return null;
+  return (
+    <section aria-label={S.sGoneTitle} data-testid="gone-repos">
+      <Label>{S.sGoneTitle}</Label>
+      <div className="rx-card">
+        {v.gone.map((g) => (
+          <div key={g.repo} className="rx-srow"><span className="rx-grow"><span className="rx-m">{g.repo}</span> <span className="rx-sl">{g.cause}</span></span>
+            <Button size="small" appearance="subtle" aria-label={t('sGoneReaddOne', { repo: g.repo })} onClick={() => { setErr(''); host.repoReadd?.(g.repo).then(setV, (e: unknown) => setErr(errorText(e))); }}>{S.sGoneReadd}</Button></div>
+        ))}
+        {v.moved.map((m) => <div key={m.from} className="rx-srow"><span className="rx-grow"><span className="rx-m">{m.from}</span> <span className="rx-sl">{t('sGoneNow', { to: m.to })}</span></span></div>)}
+        <Fail id="gone-readd" text={err} />
+      </div>
+    </section>
+  );
+}
+
 function Label({ children, aside }: { children: string; aside?: React.ReactNode }) {
   return <div className="rx-lab"><h3>{children}</h3>{aside}</div>;
 }

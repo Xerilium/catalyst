@@ -128,6 +128,7 @@ html:not([data-platform=darwin]) * { scrollbar-width: thin; scrollbar-color: col
 .rx-note { padding: var(--gen-space-l); color: var(--gen-color-text-secondary); }
 .rx-own { margin: var(--gen-space-s) auto 0; max-width: 60ch; text-align: center; font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); color: var(--gen-color-text-secondary); }
 .rx-own .fui-Link { font-size: inherit; }
+.rx-readline { margin: 0 0 var(--gen-space-s); font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); color: var(--gen-color-text-secondary); }
 /* States: loading skeleton, empty, first run, and error. @req FR:reactor/board-page/look.states */
 .rx-hero { display: grid; justify-items: center; gap: var(--gen-space-s); text-align: center; padding: 72px var(--gen-space-l) var(--gen-space-xxxl); }
 .rx-hero h2 { margin: 0; font-family: var(--gen-type-subtitle2-family); font-size: 18px; line-height: 24px; font-weight: var(--gen-type-weight-bold); }

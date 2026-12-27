@@ -495,15 +495,17 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   useEffect(() => () => { clearTimeout(draftTimer.current); }, []);
   // The step, asked for once a second while the first queue loads: @req FR:reactor/board-page/state.loading.step.poll
   const loading = state.phase === 'loading' || !psReady;
+  // Rows kept from the last session show a quiet note, with the count of the read, until a read confirms them. @req FR:reactor/queue-feed/fresh.cache.marked
+  const cachedRows = state.phase === 'ready' && !!state.list.cached;
   useEffect(() => {
     if (!host.status) return;
     let live = true;
     const poll = () => { host.status!().then((s) => { if (live) setStatus(s); }).catch(() => undefined); };
     poll();
-    if (!loading) return () => { live = false; };
+    if (!loading && !cachedRows) return () => { live = false; };
     const t = setInterval(poll, 1000);
     return () => { live = false; clearInterval(t); };
-  }, [host, loading]);
+  }, [host, loading, cachedRows]);
 
   /** Saves what the owner changed, at once. @req FR:reactor/board-page/keep.save */
   const patch = useCallback((p: Partial<PageState>) => {
@@ -1182,6 +1184,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     <>
       {feedback && host.createIssue && <FeedbackDialog host={host} prefill={prefill} onClose={() => { setFeedback(false); setPrefill(undefined); }} />}
       {state.list.limitedUntil && <LimitBanner until={state.list.limitedUntil} />}
+      {cachedRows && <p className="rx-readline" role="status" data-testid="read-line">{S.readLast}{status.step?.step === 'detail' && status.step.n !== undefined ? ` · ${stepText(status.step)}` : ''}</p>}
       <QuitPin driver={driver} host={host} />
       <Banners banners={banners} open={open} />
       {pre && <PreFocus key={preBoxList.map((b) => `${b.id}:${b.rows.length}`).join('|')} boxes={preBoxList} cards={cardsOf} onClose={() => setPre(false)} onStart={(rows) => { setPre(false); startFocus({ keys: rows.map(keyOf), all: true }); }} />}

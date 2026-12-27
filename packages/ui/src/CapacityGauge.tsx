@@ -467,7 +467,7 @@ export function CapacityGauge({ place = 'rail', driver, rows = [], monitoringOn,
   // The state control already offers Sign in and Set up, so the banner leaves those causes to it. @req FR:reactor/sweep-driver/status.banner.cta
   const causes = (state === 'off' || state === 'stopping' ? [] : causesOf(view)).filter((c) => !(c.cta && (c.cta.action === 'signin' || c.cta.action === 'setup')));
   /** What the action of a banner does. */
-  const runCause = (a: CauseAction) => runCauseAction(a, { resume: () => void driver.setPaused(false), signin: () => void driver.setPaused(false), setup: () => void driver.autoRun.setup(), storage: () => { toMonitoring('system'); requestHighlight(DISK_TILE); }, folder: () => void driver.host.revealLog?.() }, { canReveal: !!driver.host.revealLog });
+  const runCause = (a: CauseAction) => runCauseAction(a, { resume: () => void driver.setPaused(false), signin: () => void driver.setPaused(false), setup: () => void driver.autoRun.setup(), check: () => void driver.checkAgain(), storage: () => { toMonitoring('system'); requestHighlight(DISK_TILE); }, folder: () => void driver.host.revealLog?.() }, { canReveal: !!driver.host.revealLog });
   // One source for each list and its meter, so the two never disagree. @req FR:reactor/sweep-driver/gauge.popover.kpi.source
   const fromRows: LiveServer[] = rows.filter((r) => r.group === 'live-active' && serverOf(r.detail).state === 'running').map((r) => ({ key: `${r.repo}#${r.number}`, repo: r.repo, name: repoName(r.repo), number: r.number, title: r.title, tests: r.detail?.steps?.length ?? 0, url: serverOf(r.detail).url, prUrl: r.url, state: 'running' }));
   const hostServers = view.flyout?.servers;

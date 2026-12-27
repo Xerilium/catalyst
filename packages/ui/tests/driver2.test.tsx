@@ -733,3 +733,21 @@ describe('the ring other-actions segment', () => {
   });
 });
 
+
+/** @req FR:reactor/sweep-driver/breaker.fatal.github-signin */
+describe('a hold for a GitHub sign-in that expired', () => {
+  const held = () => view({ state: 'waiting', holdCause: { code: 'signin', text: 'GitHub sign-in expired. Run gh auth login.' } });
+  it('shows the cause in the flyout with one Check again that asks the host to read again', async () => {
+    const user = userEvent.setup();
+    const d = drive(held());
+    const post = vi.fn(async () => ({}));
+    await page({ ...d, host: { ...d.host, post } } as never);
+    await user.click(await ring());
+    const pop = await screen.findByRole('dialog', { name: 'Sweep' });
+    expect(within(pop).getByText('GitHub sign-in expired. Run gh auth login.')).toBeTruthy();
+    const again = within(pop).getAllByRole('button', { name: 'Check again' });
+    expect(again).toHaveLength(1);
+    await user.click(again[0]!);
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/refresh'));
+  });
+});
