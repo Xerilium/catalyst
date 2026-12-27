@@ -365,7 +365,7 @@ describe('design v3 rows', () => {
   it('gives milestone and lines one fixed width in every group, sizes extras and actions to the widest content, and keeps the trailing padding to the small token', () => {
     // The rows share the group columns through subgrid, so one width fits the whole group.
     expect(css).toMatch(/\.rx-row \{ display: grid; grid-template-columns: subgrid; grid-column: 1 \/ -1; min-width: 0; \}/);
-    expect(css).toMatch(/\.rx-rl \{ grid-template-columns: subgrid; grid-column: 1 \/ -1; align-items: center; column-gap: 0; padding: 3px var\(--gen-space-s\) 3px 2px; \}/);
+    expect(css).toMatch(/\.rx-rl \{ grid-template-columns: subgrid; grid-column: 1 \/ -1; align-items: center; column-gap: 0; padding: 3px var\(--gen-space-s\) 3px var\(--gen-space-xxs\); \}/);
     // The gap sits on the cell, only when it has content, so an empty column takes no width.
     expect(css).toMatch(/\[data-cell=milestone\]:not\(:empty\)[^{]*\[data-cell=lines\]:not\(:empty\)[^{]*\{ margin-inline-start: var\(--gen-space-s\); \}/);
     expect(css).not.toMatch(/\.rx-rl \{[^}]*column-gap: var\(--gen-space-s\); padding: 3px 8px/);

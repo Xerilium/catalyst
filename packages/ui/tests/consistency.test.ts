@@ -350,3 +350,28 @@ describe("the css in use", () => {
     expect({ deadClass, deadVar }).toEqual({ deadClass: [], deadVar: [] });
   });
 });
+
+describe('the spacing of the css', () => {
+  /** @req FR:reactor/board-page/look.consistency */
+  it('takes every gap, padding, and margin from the Genesis spacing scale, with no raw px on the scale', () => {
+    const SCALE = new Set([2, 4, 8, 12, 16, 20, 24, 32]);
+    const onScale: string[] = [];
+    let off = 0;
+    for (const f of files(/\.css$/)) {
+      read(f).split('\n').forEach((line, i) => {
+        for (const m of line.matchAll(/(?:^|[\s{;])((?:row-|column-)?gap|padding[a-z-]*|margin[a-z-]*):\s*([^;}]+)/g)) {
+          for (const v of m[2]!.matchAll(/(?<![\w.-])(\d+)px(?![\w-])/g)) {
+            const n = Number(v[1]);
+            if (n <= 1) continue;
+            if (SCALE.has(n)) onScale.push(`${f}:${i + 1} ${m[1]}: ${v[0]}`);
+            else off += 1;
+          }
+        }
+      });
+    }
+    expect(onScale, 'a raw px on the scale: use the --gen-space token').toEqual([]);
+    // The values between the steps (3, 6, 10, 14 px and so on) only go down: a new one fails here.
+    expect(off).toBeLessThanOrEqual(OFF_SCALE_NOW);
+  });
+});
+const OFF_SCALE_NOW = 74;

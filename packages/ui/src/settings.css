@@ -35,7 +35,7 @@
 .rx-chev2 svg { transition: transform var(--gen-duration-normal) var(--gen-ease-deliberate); }
 .rx-chev2[aria-expanded=true] svg { transform: rotate(90deg); }
 .rx-kids { background: color-mix(in srgb, var(--gen-color-surface-2) 40%, transparent); }
-.rx-ed { max-width: 100%; padding: 2px 6px; margin-inline-start: -6px; border: 1px solid transparent; border-radius: var(--gen-radius-s); background: none; font: inherit; font-weight: var(--gen-type-weight-semibold); color: inherit; text-align: start; cursor: text; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: background var(--gen-duration-quick) var(--gen-ease-deliberate); }
+.rx-ed { max-width: 100%; padding: var(--gen-space-xxs) 6px; margin-inline-start: -6px; border: 1px solid transparent; border-radius: var(--gen-radius-s); background: none; font: inherit; font-weight: var(--gen-type-weight-semibold); color: inherit; text-align: start; cursor: text; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: background var(--gen-duration-quick) var(--gen-ease-deliberate); }
 .rx-ed:hover { background: var(--gen-color-surface-2); }
 .rx-pn { font-size: var(--gen-type-body1-size); }
 .rx-edi { min-width: 160px; }
@@ -55,7 +55,7 @@
 .rx-ai .fui-Input { flex: 1; }
 .rx-res { list-style: none; margin: var(--gen-space-s) 0 0; padding: 0; }
 .rx-res:empty { display: none; }
-.rx-res li { display: flex; align-items: center; gap: var(--gen-space-s); min-height: 32px; padding: 2px 4px; border-top: 1px solid var(--gen-color-surface-stroke); font-size: var(--gen-type-caption1-size); }
+.rx-res li { display: flex; align-items: center; gap: var(--gen-space-s); min-height: 32px; padding: var(--gen-space-xxs) var(--gen-space-xs); border-top: 1px solid var(--gen-color-surface-stroke); font-size: var(--gen-type-caption1-size); }
 .rx-res li .fui-Button { margin-inline-start: auto; }
 .rx-pad { margin-inline-start: auto; }
 .rx-ic { position: relative; }
@@ -63,12 +63,12 @@
 .rx-icb:hover, .rx-icb[aria-expanded=true] { border-color: var(--gen-color-surface-stroke); }
 .rx-toast { position: fixed; inset-inline: 0; bottom: var(--gen-space-m); display: flex; justify-content: center; pointer-events: none; z-index: 60; }
 .rx-toast:empty { display: none; }
-.rx-toast > div { pointer-events: auto; display: inline-flex; align-items: center; gap: var(--gen-space-s); padding: 8px 8px 8px 14px; border-radius: var(--gen-radius-m); background: var(--gen-color-text-primary); color: var(--gen-color-surface-1); font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); box-shadow: var(--gen-elevation-shadow16); animation: rx-rise var(--gen-duration-normal) var(--gen-ease-deliberate); }
+.rx-toast > div { pointer-events: auto; display: inline-flex; align-items: center; gap: var(--gen-space-s); padding: var(--gen-space-s) var(--gen-space-s) var(--gen-space-s) 14px; border-radius: var(--gen-radius-m); background: var(--gen-color-text-primary); color: var(--gen-color-surface-1); font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); box-shadow: var(--gen-elevation-shadow16); animation: rx-rise var(--gen-duration-normal) var(--gen-ease-deliberate); }
 .rx-toast .fui-Button { color: inherit; font-weight: var(--gen-type-weight-semibold); text-decoration: underline; min-width: 0; }
 @keyframes rx-rise { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 
 /* The header strip: bare repo icons overlap by 4px, with no tile or ring, right-aligned before the switch. @req FR:reactor/board-page/settings.structure.strip */
-.rx-strip { display: inline-flex; align-items: center; justify-content: flex-end; margin-inline-end: var(--gen-space-m); padding-inline-start: 4px; white-space: nowrap; overflow: hidden; }
+.rx-strip { display: inline-flex; align-items: center; justify-content: flex-end; margin-inline-end: var(--gen-space-m); padding-inline-start: var(--gen-space-xs); white-space: nowrap; overflow: hidden; }
 .rx-sc1 { display: inline-grid; place-items: center; width: 26px; height: 26px; margin-inline-start: -4px; font-size: 16px; color: var(--gen-color-text-secondary); }
 .rx-sc1 .rx-fi svg { width: 16px; height: 16px; }
 .rx-sc1[data-off] { opacity: .5; }
@@ -76,7 +76,7 @@
 .rx-acrow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gen-space-m); padding: var(--gen-space-l); }
 .rx-av { position: relative; flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--gen-color-surface-2); color: var(--gen-color-text-secondary); font-weight: var(--gen-type-weight-semibold); }
 .rx-av img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
-.rx-aid { flex: 1 1 12rem; min-width: 0; display: grid; gap: 2px; }
+.rx-aid { flex: 1 1 12rem; min-width: 0; display: grid; gap: var(--gen-space-xxs); }
 .rx-wn { font-size: var(--gen-type-body1-size); font-weight: var(--gen-type-weight-semibold); overflow-wrap: anywhere; }
 .rx-aid .rx-m[data-none] { color: var(--gen-color-status-error-fg); }
 .rx-aact { display: flex; gap: var(--gen-space-s); }
@@ -108,7 +108,7 @@
 .rx-ent .rx-err { margin-top: 0; }
 .rx-bad.fui-Input, .rx-bad .fui-Input { border-color: var(--gen-color-status-error-border); }
 /* Theme: a segmented control. The selected segment keeps its icon, with a brand fill (darker in dark mode, for AA text) and a brand outline. @req FR:reactor/board-page/settings.appearance */
-.rx-segc { display: inline-flex; padding: 2px; gap: 2px; border-radius: var(--gen-radius-m); background: var(--gen-color-surface-2); border: 1px solid var(--gen-color-surface-stroke); }
+.rx-segc { display: inline-flex; padding: var(--gen-space-xxs); gap: var(--gen-space-xxs); border-radius: var(--gen-radius-m); background: var(--gen-color-surface-2); border: 1px solid var(--gen-color-surface-stroke); }
 .rx-segb { display: inline-flex; align-items: center; gap: var(--gen-space-xs); height: 28px; padding: 0 var(--gen-space-m); border: 0; border-radius: var(--gen-radius-s); background: transparent; color: var(--gen-color-text-secondary); font: inherit; font-size: var(--gen-type-caption1-size); cursor: pointer; transition: background var(--gen-duration-quick) var(--gen-ease-deliberate), color var(--gen-duration-quick) var(--gen-ease-deliberate); }
 .rx-segb:hover { background: var(--rx-hov, transparent); color: var(--gen-color-text-primary); }
 .rx-segb[aria-pressed=true], .rx-segb[aria-selected=true] { background: var(--rx-seg-fill); color: var(--gen-color-text-on-brand); font-weight: var(--gen-type-weight-semibold); box-shadow: inset 0 0 0 1px var(--gen-color-primary-on-surface); }
@@ -180,7 +180,7 @@
 .rx-wkl { display: flex; align-items: center; gap: var(--gen-space-m); min-width: 0; }
 .rx-autosw { flex: none; margin-block: -6px; }
 .rx-wk > .rx-num, .rx-wk > .rx-valb { justify-self: end; }
-.rx-valb { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: var(--gen-space-xxs); padding: 2px 4px 2px 6px; margin-inline-end: -4px; border-radius: var(--gen-radius-s); cursor: text; transition: background var(--gen-duration-quick) var(--gen-ease-deliberate); }
+.rx-valb { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: var(--gen-space-xxs); padding: var(--gen-space-xxs) var(--gen-space-xs) var(--gen-space-xxs) 6px; margin-inline-end: -4px; border-radius: var(--gen-radius-s); cursor: text; transition: background var(--gen-duration-quick) var(--gen-ease-deliberate); }
 .rx-valb svg { flex: none; color: var(--gen-color-text-secondary); opacity: 0; transition: opacity var(--gen-duration-quick) var(--gen-ease-deliberate); }
 .rx-valb:hover { background: var(--gen-color-surface-2); }
 /* The locked value of an Auto row keeps the box of an editable one, so its number ends on the same edge; it has no hover and no icon. */
@@ -217,7 +217,7 @@
 .rx-catg { min-height: 32px; font-size: var(--gen-type-caption1-size); font-weight: var(--gen-type-weight-semibold); color: var(--gen-color-text-secondary); }
 .rx-kids > .rx-catg::before { display: none; }
 /* A note under a repo row (progress, the PR, a leftover branch, or a failure), on the left edge of the repo name. */
-.rx-catn { margin: 0; padding: 0 var(--gen-space-m) var(--gen-space-s) calc(var(--rx-indent) + 24px + var(--gen-space-s)); }
+.rx-catn { margin: 0; padding: 0 var(--gen-space-m) var(--gen-space-s) calc(var(--rx-indent) + var(--gen-space-xxl) + var(--gen-space-s)); }
 /* Progress: the text on its own line, which never wraps, and a full-width bar under it. @req FR:reactor/board-page/settings.pr */
 .rx-prun { display: flex; flex-direction: column; align-items: stretch; gap: var(--gen-space-xs); }
 .rx-progt { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -251,10 +251,10 @@ td[data-status=failed], td[data-status=timeout] { color: var(--gen-color-status-
 .rx-pfsheet { max-width: 520px; }
 .rx-pfl { list-style: none; margin: var(--gen-space-m) 0; padding: 0; display: flex; flex-direction: column; gap: var(--gen-space-s); }
 .rx-pfr { display: flex; align-items: flex-start; gap: var(--gen-space-s); min-height: 32px; }
-.rx-pfi { flex: none; display: inline-flex; padding-top: 2px; color: var(--gen-color-status-error-fg); }
+.rx-pfi { flex: none; display: inline-flex; padding-top: var(--gen-space-xxs); color: var(--gen-color-status-error-fg); }
 .rx-pfr[data-ok] .rx-pfi { color: var(--gen-color-status-success-fg); }
 .rx-pfr[data-optional] .rx-pfi { color: var(--gen-color-text-secondary); }
-.rx-pfb { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.rx-pfb { min-width: 0; display: flex; flex-direction: column; gap: var(--gen-space-xxs); }
 .rx-pft { margin-inline-start: var(--gen-space-s); padding: 0 var(--gen-space-xs); border-radius: var(--gen-radius-m); background: color-mix(in srgb, var(--gen-color-text-primary) 8%, transparent); font-size: var(--gen-type-caption1-size); color: var(--gen-color-text-secondary); }
 .rx-pfa { display: inline-flex; gap: var(--gen-space-xs); flex: none; }
 

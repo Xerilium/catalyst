@@ -773,7 +773,7 @@ describe('chat panel', () => {
   // @req FR:reactor/chat/read.space
   it('spans the composer over the full width of the chat, and sets the line height to 1.58', () => {
     expect(css).not.toMatch(/\.rx-composer \{ margin-inline: auto; width: min\(720px/);
-    expect(css).toMatch(/\.rx-composer \{ margin-inline: 12px; \}/);
+    expect(css).toMatch(/\.rx-composer \{ margin-inline: var\(--gen-space-m\); \}/);
     expect(css).toMatch(/line-height: 1\.58/);
   });
   // @req FR:reactor/chat/composer.menu.anchor

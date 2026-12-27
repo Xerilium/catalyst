@@ -200,7 +200,7 @@ describe('board', () => {
   // @req FR:reactor/board-page/open.groups.layered.style
   it('draws a sub-group header one step in, smaller and muted', () => {
     const css = readFileSync(join(__dirname, '../src/page.css'), 'utf8');
-    expect(css).toMatch(/\.rx-grp-sec\[data-sub\] \{[^}]*margin-inline-start: 24px/);
+    expect(css).toMatch(/\.rx-grp-sec\[data-sub\] \{[^}]*margin-inline-start: var\(--gen-space-xxl\)/);
     expect(css).toMatch(/\.rx-grp-sec\[data-sub\] \.rx-gh\.fui-Button \{[^}]*color: var\(--gen-color-text-secondary\)/);
     expect(css).toMatch(/\.rx-grp-sec\[data-sub\] \.rx-gh \.fui-Button__content \{[^}]*font-weight: var\(--gen-type-weight-semibold\)/);
   });

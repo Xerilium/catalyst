@@ -40,6 +40,8 @@ const SURFACES: Surface[] = [
 ];
 
 const box = async (p: Page, sel: string): Promise<Box | null> => p.evaluate((s) => { const el = [...document.querySelectorAll(s)].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; }).pop(); if (!el) return null; const r = el.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; }, sel);
+/** A notice of the mock shell can sit over the command bar; it is a transient toast, so these tests close it first. */
+const calm = async (p: Page) => { for (const b of await p.locator('.rx-ntoast .rx-nx').all()) await b.click({ timeout: 1000 }).catch(() => undefined); };
 const gap = (a: Box, p: Box) => Math.max(0, a.l - p.r, p.l - a.r, a.t - p.b, p.t - a.b);
 
 run('where surfaces open', () => {
@@ -51,7 +53,7 @@ run('where surfaces open', () => {
       it(`${s.name} at ${size.w} px opens within 8 px of its control, inside the window, unclipped`, async () => {
         const page = await browser.newPage({ viewport: { width: size.w, height: size.h } });
         try {
-          await page.goto(URL_!); await page.waitForTimeout(2500);
+          await page.goto(URL_!); await page.waitForTimeout(2500); await calm(page);
           if (await page.locator('[data-testid=focus-leave]').count()) { await page.keyboard.press('Escape'); await page.waitForTimeout(500); }
           const control = await s.open(page);
           await page.waitForTimeout(700);
@@ -81,7 +83,7 @@ run('sweep flyout layout', () => {
     it(`orders the sections and ends every count and the Servers chevron on one right edge at ${w} px`, async () => {
       const page = await browser.newPage({ viewport: { width: w, height: 900 } });
       try {
-        await page.goto(URL_!); await page.waitForTimeout(2500);
+        await page.goto(URL_!); await page.waitForTimeout(2500); await calm(page);
         if (await page.locator('[data-testid=focus-leave]').count()) { await page.keyboard.press('Escape'); await page.waitForTimeout(500); }
         await page.locator('.rx-capb:visible').first().click();
         await page.waitForTimeout(900);
@@ -112,7 +114,7 @@ run('rail at short heights', () => {
     it(`keeps the system items visible and scrolls only the milestones at ${h} px tall`, async () => {
       const page = await browser.newPage({ viewport: { width: 1200, height: h } });
       try {
-        await page.goto(URL_!); await page.waitForTimeout(2500);
+        await page.goto(URL_!); await page.waitForTimeout(2500); await calm(page);
         if (await page.locator('[data-testid=focus-leave]').count()) { await page.keyboard.press('Escape'); await page.waitForTimeout(500); }
         await page.waitForTimeout(600);
         const m = await page.evaluate(() => {
@@ -144,7 +146,7 @@ run('the avatar circle', () => {
   it('sizes the glyph to 75% of the circle and centers it, fills it with the gradient, and scales the presence dot, at every size', async () => {
     const page = await browser.newPage({ viewport: { width: 1200, height: 800 } });
     try {
-      await page.goto(URL_!); await page.waitForTimeout(2500);
+      await page.goto(URL_!); await page.waitForTimeout(2500); await calm(page);
       if (await page.locator('[data-testid=focus-leave]').count()) { await page.keyboard.press('Escape'); await page.waitForTimeout(500); }
       await page.locator('[data-chat-toggle]').first().click(); await page.waitForTimeout(1200);
       const out = await page.evaluate(() => {
@@ -187,13 +189,13 @@ run('the avatar circle', () => {
   it.each(['light', 'dark'] as const)('paints a chromatic gradient on the screen, not a flat grey, in the %s theme', async (scheme) => {
     const page = await browser.newPage({ viewport: { width: 1200, height: 800 }, colorScheme: scheme });
     try {
-      await page.goto(URL_!); await page.waitForTimeout(2500);
+      await page.goto(URL_!); await page.waitForTimeout(2500); await calm(page);
       if (await page.locator('[data-testid=focus-leave]').count()) { await page.keyboard.press('Escape'); await page.waitForTimeout(500); }
       await page.locator('[data-chat-toggle]').first().click(); await page.waitForTimeout(1500);
       const avatars = page.locator('.rx-av[data-agent]');
       expect(await avatars.count(), 'an avatar in the chat').toBeGreaterThan(0);
-      const shot = (await avatars.first().screenshot()).toString('base64');
-      const px = await page.evaluate(async ([b64, bw]) => {
+      const shot = (await avatars.first().screenshot()).toString('base64')
+      const px = await page.evaluate(async (b64) => {
         const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
         const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
         const x = c.getContext('2d')!; x.drawImage(img, 0, 0);
@@ -231,7 +233,7 @@ run("the sender name row of the chat", () => {
         ];
         return route.fulfill({ response: res, json: j });
       });
-      await page.goto(URL_!); await page.waitForTimeout(2500);
+      await page.goto(URL_!); await page.waitForTimeout(2500); await calm(page);
       if (await page.locator("[data-testid=focus-leave]").count()) { await page.keyboard.press("Escape"); await page.waitForTimeout(500); }
       await page.locator("[data-chat-toggle]").first().click(); await page.waitForTimeout(2000);
       const names = await page.evaluate(() => [...document.querySelectorAll(".rx-chatlog > article")].flatMap((a) => { const n = a.querySelector(".rx-agentname, .rx-cardname"); return n ? [{ name: n.textContent, left: Math.round(n.getBoundingClientRect().left - a.getBoundingClientRect().left), role: (a as HTMLElement).dataset.role }] : []; }));
@@ -257,7 +259,7 @@ run("the Claude icon of the Sweep card", () => {
           const j = (await res.json()) as Record<string, unknown>;
           return route.fulfill({ response: res, json: { ...j, agent: { email: "me@example.org", via: "Claude CLI" }, verify: { ok: true, at: new Date().toISOString(), durationMs: 10 }, block: undefined } });
         });
-        await page.goto(URL_!); await page.waitForTimeout(2500);
+        await page.goto(URL_!); await page.waitForTimeout(2500); await calm(page);
         await page.getByRole("button", { name: "Settings" }).first().click(); await page.waitForTimeout(1200);
         await page.keyboard.press("Escape");
         const icon = page.locator(".rx-aiav").first();
@@ -290,7 +292,7 @@ run("the rows of the Limits group", () => {
   it("have one height and one value edge, the Auto row included", async () => {
     const page = await browser.newPage({ viewport: { width: 1200, height: 900 } });
     try {
-      await page.goto(URL_!); await page.waitForTimeout(2500);
+      await page.goto(URL_!); await page.waitForTimeout(2500); await calm(page);
       await page.getByRole("button", { name: "Settings" }).first().click(); await page.waitForTimeout(1200);
       await page.keyboard.press("Escape");
       const fold = page.locator("[data-testid=limits-summary]").first();
@@ -329,7 +331,7 @@ run("narrow windows and 200% zoom", () => {
       try {
         const bad: string[] = [];
         const look = async (name: string) => { for (const f of (await page.evaluate(CHECK)) as string[]) bad.push(`${name}: ${f}`); };
-        await page.goto(URL_!); await page.waitForTimeout(2500); await look("board");
+        await page.goto(URL_!); await page.waitForTimeout(2500); await calm(page); await look("board");
         await page.locator("[data-chat-toggle]").first().click().catch(() => undefined); await page.waitForTimeout(1200); await look("chat");
         await page.goto(URL_!); await page.waitForTimeout(2000);
         await page.getByRole("button", { name: "Settings" }).first().click().catch(() => undefined); await page.waitForTimeout(1200); await page.keyboard.press("Escape"); await look("settings");

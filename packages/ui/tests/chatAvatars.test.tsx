@@ -144,9 +144,9 @@ describe("one header for each run of one sender", () => {
     expect(h[4]).toBe(true);
   });
   it("keeps the commands, the text, and the name at one left edge", () => {
-    expect(css).toContain(".rx-chatmsg[data-look='agent'] { padding-inline-start: 32px;");
-    expect(css).toContain(".rx-think { padding-inline-start: 32px; }");
-    expect(css).toContain(".rx-thinkhead { position: relative; margin-inline-start: 32px;");
+    expect(css).toContain(".rx-chatmsg[data-look='agent'] { padding-inline-start: var(--gen-space-xxxl);");
+    expect(css).toContain(".rx-think { padding-inline-start: var(--gen-space-xxxl); }");
+    expect(css).toContain(".rx-thinkhead { position: relative; margin-inline-start: var(--gen-space-xxxl);");
     expect(css).not.toMatch(/\[data-role='steps?'\][^{]*\{[^}]*margin-inline-start/);
   });
 });
