@@ -1,9 +1,9 @@
 /**
  * The install of a repo's own dependencies before Reactor runs `catalyst` in it, so npx never fetches an unrelated package of the same name.
  */
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, mkdtempSync, openSync, readSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, isAbsolute, join, relative } from 'node:path';
 import { causeOf, detailLine } from './errors';
 import { trim } from './memory';
 
@@ -71,14 +71,29 @@ export function ownCatalyst(dir: string): { version: string; bin: string } | und
  * @req FR:reactor/sweep-driver/status.deps.identity
  */
 export interface BinIdentity { /** True or false when the bin shows where it comes from; undefined when it does not. */ ours: boolean | undefined; /** The resolved path, or the shim, for the owner to judge. */ at?: string }
-export function binIdentity(bin: string, platform: NodeJS.Platform = process.platform, real: (p: string) => string = realpathSync, text: (p: string) => string | undefined = (p) => { try { return readFileSync(p, 'utf8'); } catch { return undefined; } }): BinIdentity {
+export function binIdentity(bin: string, platform: NodeJS.Platform = process.platform, real: (p: string) => string = realpathSync, text: (p: string) => string | undefined = headText): BinIdentity {
   const slash = (p: string) => p.replace(/\\/g, '/');
+  let at: string | undefined;
+  try { at = real(bin); } catch { at = undefined; }
+  // A symlink of npm resolves into the package.
+  if (at !== undefined && /\/node_modules\/@xerilium\/catalyst\//i.test(slash(at))) return { ours: true, at };
+  // A symlink that resolves into another package is another package.
+  if (at !== undefined && /\/node_modules\/(?!\.bin\/)[^/]+/i.test(slash(at))) return { ours: false, at };
+  // A wrapper script of pnpm, yarn, bun, or a Windows .cmd names the package it runs, so its text is read.
+  const shim = text(at ?? bin);
+  if (shim === undefined) return at === undefined ? { ours: undefined } : { ours: undefined, at };
+  if (/@xerilium[\\/+]catalyst/i.test(shim)) return { ours: true, at: at ?? bin };
+  // A script that names a package of node_modules, which is not ours, is another package; a script that names none proves nothing.
+  return { ours: /node_modules[\\/]+(?:\.pnpm[\\/]+)?(?:@[\w.-]+[\\/+])?[\w.-]+/i.test(shim) ? false : undefined, at: at ?? bin };
+}
+/** A path inside the folder as a short relative path, so a temp folder never shows. */
+export const relTo = (dir: string, p: string): string => { const r = relative(dir, p).replace(/\\/g, '/'); return r.startsWith('..') || isAbsolute(r) ? p.split(/[\\/]/).slice(-3).join('/') : r; };
+/** The first 8 KB of a file when it is text, else undefined. */
+function headText(p: string): string | undefined {
   try {
-    const at = real(bin);
-    if (platform !== 'win32' || !/\.cmd$/i.test(at)) return { ours: /\/node_modules\/@xerilium\/catalyst\//i.test(slash(at)), at };
-  } catch { if (platform !== 'win32') return { ours: undefined }; }
-  const shim = text(bin);
-  return shim === undefined ? { ours: undefined } : { ours: /@xerilium[\\/]catalyst/i.test(shim), at: bin };
+    const fd = openSync(p, 'r');
+    try { const buf = Buffer.alloc(8192); const n = readSync(fd, buf, 0, buf.length, 0); const t = buf.subarray(0, n); return t.includes(0) ? undefined : t.toString('utf8'); } finally { closeSync(fd); }
+  } catch { return undefined; }
 }
 const SEMVER = /\d+\.\d+\.\d+(?:-[\w.]+)?/;
 
@@ -183,9 +198,9 @@ export function createDeps({ own = ownCatalyst, exists = existsSync, platform = 
         }
         const id = identify(bin, platform);
         const bit = `\`${[vc, ...va].join(' ')}\` ${r.code === 0 ? `printed ${ran ?? 'no version'}` : `failed: ${detailLine(r.out) ?? 'no output'}`}`;
-        const evidence = `Bin ${id.at ?? 'unknown'}. ${bit}. Package @xerilium/catalyst ${have}.`;
+        const evidence = `${id.at ? `The command ${relTo(dir, bin)} resolves to ${relTo(dir, id.at)}. ` : ''}${bit}. Package @xerilium/catalyst ${have}.`;
         // Only a bin that comes from another package is the wrong package. @req FR:reactor/sweep-driver/status.deps.identity
-        if (id.ours === false) return { ok: false, error: `Catalyst in ${repo} is not the Catalyst package. Reactor did not run.`, details: evidence, output: r.out, catalyst: 'wrong' };
+        if (id.ours === false) return { ok: false, error: `The catalyst command in ${repo} comes from another package. Reactor did not run.`, details: evidence, output: r.out, catalyst: 'wrong' };
         // The right package that prints another number is a notice, and the run goes on. @req FR:reactor/sweep-driver/status.deps.identity
         if (r.code === 0) { valid.set(dir, at); trim(valid, MAX_DIRS); return { ...ok, note: `Catalyst CLI reports ${ran ?? 'no version'}, package is ${have}.` }; }
         return { ok: false, error: `Catalyst in ${repo} did not answer its version check. Reactor did not run.`, details: evidence, output: r.out };

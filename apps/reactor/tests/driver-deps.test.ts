@@ -84,9 +84,10 @@ describe('the catalyst that runs is the Catalyst package', () => {
   it('fails loudly with the bin, the output, and the version when the bin comes from another package, and runs no other command', async () => {
     const f = fake({ code: 0, out: '' }, '1.3.0');
     const r = await mk({ identify: () => ({ ours: false, at: '/w/node_modules/other/cli.js' }) }).ensure('/w', 'o/r', f.exec, {});
-    expect(r).toMatchObject({ ok: false, catalyst: 'wrong', error: 'Catalyst in o/r is not the Catalyst package. Reactor did not run.' });
+    expect(r).toMatchObject({ ok: false, catalyst: 'wrong', error: 'The catalyst command in o/r comes from another package. Reactor did not run.' });
     const d = (r as { details: string }).details;
-    expect(d).toContain('/w/node_modules/other/cli.js');
+    expect(d).toContain('node_modules/.bin/catalyst resolves to node_modules/other/cli.js');
+    expect(d).not.toContain('/w/');
     expect(d).toContain('0.4.1');
     expect(d).toContain('printed 1.3.0');
     expect(f.calls).toHaveLength(2);
@@ -252,13 +253,29 @@ describe('installs of one repo', () => {
 });
 
 describe('where the catalyst bin comes from', () => {
+  const bin = '/w/node_modules/.bin/catalyst';
+  const wrapper = (text: string | undefined, resolved = bin) => binIdentity(bin, 'darwin', () => resolved, () => text);
   /** @req FR:reactor/sweep-driver/status.deps.identity */
-  it('is the package when the bin resolves into node_modules/@xerilium/catalyst, on any platform', () => {
-    expect(binIdentity('/w/node_modules/.bin/catalyst', 'darwin', () => '/w/node_modules/@xerilium/catalyst/bin/catalyst.js')).toMatchObject({ ours: true });
-    expect(binIdentity('/w/node_modules/.bin/catalyst', 'darwin', () => '/w/node_modules/other/bin.js')).toMatchObject({ ours: false, at: '/w/node_modules/other/bin.js' });
-    expect(binIdentity('/w/node_modules/.bin/catalyst', 'darwin', () => { throw new Error('ENOENT'); })).toEqual({ ours: undefined });
-    const shim = (t: string) => binIdentity('C:\\w\\node_modules\\.bin\\catalyst.cmd', 'win32', (p) => p, () => t);
-    expect(shim('node "%~dp0\\..\\@xerilium\\catalyst\\bin\\catalyst.js" %*')).toMatchObject({ ours: true });
-    expect(shim('node "%~dp0\\..\\other\\cli.js" %*')).toMatchObject({ ours: false });
+  it('is the package when the bin resolves into node_modules/@xerilium/catalyst, as an npm symlink does', () => {
+    expect(binIdentity(bin, 'darwin', () => '/w/node_modules/@xerilium/catalyst/bin/catalyst.js')).toMatchObject({ ours: true });
+    expect(binIdentity(bin, 'darwin', () => '/w/node_modules/.pnpm/@xerilium+catalyst@0.4.2/node_modules/@xerilium/catalyst/bin/catalyst.js')).toMatchObject({ ours: true });
+  });
+  /** @req FR:reactor/sweep-driver/status.deps.identity */
+  it('is the package when the wrapper script names it: pnpm, yarn classic and berry, bun, and a Windows shim', () => {
+    const pnpm = '#!/bin/sh\nbasedir=$(dirname "$(echo "$0" | sed -e \'s,\\\\,/,g\')")\nexec node "$basedir/../.pnpm/@xerilium+catalyst@0.4.2/node_modules/@xerilium/catalyst/bin/catalyst.js" "$@"\n';
+    expect(wrapper(pnpm)).toMatchObject({ ours: true });
+    expect(wrapper('#!/usr/bin/env node\nrequire("/w/node_modules/@xerilium/catalyst/bin/catalyst.js")')).toMatchObject({ ours: true });
+    expect(wrapper('#!/bin/sh\nexec "/w/.yarn/unplugged/@xerilium-catalyst-npm-0.4.2/node_modules/@xerilium/catalyst/bin/catalyst.js" "$@"')).toMatchObject({ ours: true });
+    expect(wrapper('#!/usr/bin/env bun\nimport "../@xerilium/catalyst/bin/catalyst.js"')).toMatchObject({ ours: true });
+    expect(binIdentity('C:\\w\\node_modules\\.bin\\catalyst.cmd', 'win32', (p) => p, () => 'node "%~dp0\\..\\@xerilium\\catalyst\\bin\\catalyst.js" %*')).toMatchObject({ ours: true });
+  });
+  /** @req FR:reactor/sweep-driver/status.deps.identity */
+  it('is another package only when the bin clearly comes from one, and unknown when it shows nothing', () => {
+    expect(binIdentity(bin, 'darwin', () => '/w/node_modules/other/bin.js')).toMatchObject({ ours: false, at: '/w/node_modules/other/bin.js' });
+    expect(wrapper('#!/bin/sh\nexec node "$basedir/../.pnpm/other@1.0.0/node_modules/other/cli.js" "$@"')).toMatchObject({ ours: false });
+    expect(binIdentity('C:\\w\\node_modules\\.bin\\catalyst.cmd', 'win32', (p) => p, () => 'node "%~dp0\\..\\other\\cli.js" %*')).toMatchObject({ ours: undefined });
+    expect(wrapper(undefined)).toMatchObject({ ours: undefined });
+    expect(wrapper('#!/bin/sh\necho hi')).toMatchObject({ ours: undefined });
+    expect(binIdentity(bin, 'darwin', () => { throw new Error('ENOENT'); }, () => undefined)).toEqual({ ours: undefined });
   });
 });

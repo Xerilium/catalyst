@@ -7,7 +7,7 @@
  */
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs';
-import { writeTextAtomic } from './atomic';
+import { pendingText, writeTextLazy } from './atomic';
 import { join } from 'node:path';
 import type { EtagCache } from '@xerilium/catalyst-queue/github';
 
@@ -34,7 +34,7 @@ export function diskEtags(dir: string, now: () => number = Date.now): DiskEtags 
   let timer: ReturnType<typeof setTimeout> | undefined;
   const flush = () => {
     clearTimeout(timer); timer = undefined; lastWrite = now();
-    try { writeTextAtomic(indexFile, JSON.stringify({ v: 1, entries: Object.fromEntries([...map].map(([k, e]) => [k, { etag: e.etag, ...(e.bytes !== undefined ? { bytes: e.bytes } : {}), f: `${createHash('sha1').update(k).digest('hex')}.json` }])) })); } catch { /* the next change saves again */ }
+    try { writeTextLazy(indexFile, JSON.stringify({ v: 1, entries: Object.fromEntries([...map].map(([k, e]) => [k, { etag: e.etag, ...(e.bytes !== undefined ? { bytes: e.bytes } : {}), f: `${createHash('sha1').update(k).digest('hex')}.json` }])) })); } catch { /* the next change saves again */ }
   };
   // The index is written at most once every 2 seconds.
   const changed = () => { if (now() - lastWrite >= 2000) flush(); else if (!timer) { timer = setTimeout(flush, 2000); timer.unref?.(); } };
@@ -44,10 +44,10 @@ export function diskEtags(dir: string, now: () => number = Date.now): DiskEtags 
     get: (key) => {
       const meta = map.get(key);
       if (!meta) return undefined;
-      try { return { ...meta, json: JSON.parse(readFileSync(file(key), "utf8")) }; } catch { map.delete(key); return undefined; }
+      try { return { ...meta, json: JSON.parse(pendingText(file(key)) ?? readFileSync(file(key), "utf8")) }; } catch { map.delete(key); return undefined; }
     },
     set(key, entry) {
-      try { writeTextAtomic(file(key), JSON.stringify(entry.json ?? null)); } catch { map.delete(key); return cache; }
+      try { writeTextLazy(file(key), JSON.stringify(entry.json ?? null)); } catch { map.delete(key); return cache; }
       map.set(key, { etag: entry.etag, json: undefined, ...(entry.bytes !== undefined ? { bytes: entry.bytes } : {}) });
       changed();
       return cache;

@@ -76,3 +76,21 @@ describe('the orphaned scans of an earlier instance', () => {
     expect(killed).toEqual([100]);
   });
 });
+
+// @req FR:reactor/sweep-driver/monitor.storage.scan
+describe('a slow first scan', () => {
+  it('holds the caller only for the budget, answers unknown, and a failed scan is not repeated before the fresh time', async () => {
+    let calls = 0;
+    const m = createDiskMeter({ waitMs: 20, du: (_d, _ms, onChild) => { calls++; onChild(child()); return new Promise(() => undefined); } });
+    const t0 = Date.now();
+    expect(await m.kb([dir])).toBe(0);
+    expect(Date.now() - t0).toBeLessThan(500);
+    let t = 1_000_000;
+    const f = createDiskMeter({ now: () => t, du: async () => { calls++; throw new Error('too long'); } });
+    expect(await f.kb([dir])).toBe(0);
+    const before = calls;
+    t += 1000;
+    await f.kb([dir]);
+    expect(calls).toBe(before);
+  });
+});

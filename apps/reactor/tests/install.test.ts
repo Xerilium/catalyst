@@ -296,7 +296,7 @@ describe('upgrade Catalyst', () => {
   /** @req FR:reactor/sweep-driver/status.deps.identity */
   it('stops before catalyst init only when the bin comes from another package, with the evidence', async () => {
     const bad = shell({ identify: { ours: false, at: '/tmp/clone/node_modules/other/bin.js' }, fail: (c) => (c.args.includes('--version') ? { code: 0, out: '1.3.0\n' } : undefined) });
-    await expect(bad.api.install({ repo: 'acme/web' })).rejects.toMatchObject({ message: 'Catalyst in acme/web is not the Catalyst package. Reactor did not run.', detail: { details: expect.stringContaining('/tmp/clone/node_modules/other/bin.js') } });
+    await expect(bad.api.install({ repo: 'acme/web' })).rejects.toMatchObject({ message: 'The catalyst command in acme/web comes from another package. Reactor did not run.', detail: { details: expect.stringContaining('resolves to node_modules/other/bin.js') } });
     expect(bad.calls.some((c) => c.args.includes('init'))).toBe(false);
   });
   /** @req FR:reactor/sweep-driver/status.deps.identity */

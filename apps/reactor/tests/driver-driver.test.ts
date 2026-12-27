@@ -1410,10 +1410,10 @@ describe('PR context and status in the driver', () => {
     driver.start();
     await driver.tick();
     await flush();
-    r.fx.started[0]!.finish({ status: 'failed', error: 'Catalyst in o/r is not the Catalyst package. Reactor did not run.', retryable: false, noCatalyst: { kind: 'wrong', details: 'Installed @xerilium/catalyst 0.4.1. `pnpm exec catalyst --version` printed 1.3.0.' } });
+    r.fx.started[0]!.finish({ status: 'failed', error: 'The catalyst command in o/r comes from another package. Reactor did not run.', retryable: false, noCatalyst: { kind: 'wrong', details: 'Installed @xerilium/catalyst 0.4.1. `pnpm exec catalyst --version` printed 1.3.0.' } });
     await driver.idle();
     await flush();
-    expect(driver.view().notices).toEqual([{ id: 'catalyst:o/r', at: expect.any(String), kind: 'error', text: 'FinOps hubs: Catalyst is not ready. Open the run log.', details: expect.objectContaining({ explain: 'Catalyst in FinOps hubs is not the Catalyst package. Reactor did not run.' }), group: 'catalyst.missing:o/r', groupTitle: 'FinOps hubs has no Catalyst', action: { label: 'Open run log', open: 'details' } }]);
+    expect(driver.view().notices).toEqual([{ id: 'catalyst:o/r', at: expect.any(String), kind: 'error', text: 'FinOps hubs: Catalyst is not ready. Open the run log.', details: expect.objectContaining({ explain: 'The catalyst command in FinOps hubs comes from another package. Reactor did not run.' }), group: 'catalyst.missing:o/r', groupTitle: 'FinOps hubs has no Catalyst', action: { label: 'Open run log', open: 'details' } }]);
     expect(driver.noticeDetail('catalyst:o/r')).toMatchObject({ output: expect.stringContaining('printed 1.3.0') });
     expect(driver.view().parked ?? []).toEqual([]);
     expect(r.registry.list()[0]!.status).toBe('cancelled');
@@ -1474,7 +1474,7 @@ describe('PR context and status in the driver', () => {
     queue(r, 'o/r#1', 'review');
     await r.driver.tick();
     await flush();
-    r.fx.started[0]!.finish({ status: 'failed', error: 'Catalyst in o/r is not the Catalyst package. Reactor did not run.', retryable: false, noCatalyst: { kind: 'wrong', details: 'printed 1.3.0' } });
+    r.fx.started[0]!.finish({ status: 'failed', error: 'The catalyst command in o/r comes from another package. Reactor did not run.', retryable: false, noCatalyst: { kind: 'wrong', details: 'printed 1.3.0' } });
     await r.driver.idle();
     await flush();
     // No dialog question, no notice; one row Needs decision with the ask.

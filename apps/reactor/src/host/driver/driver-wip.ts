@@ -15,7 +15,13 @@ export interface WipDeps {
   addNote: (n: Omit<Note, 'at'>) => void;
 }
 
-export function createWip({ d, log, addNote }: WipDeps) {
+/** How long a repo with no WIP label is left alone before the add is tried again. */
+export const NO_LABEL_MS = 6 * 3_600_000;
+
+export function createWip({ d, log, addNote, now = Date.now }: WipDeps & { now?: () => number }) {
+  /** The repos that have no WIP label: Reactor says so once and tries no more until the time passes. @req FR:reactor/sweep-driver/wip.nolabel */
+  const missing = new Map<string, number>();
+  const repoOf = (key: string) => key.slice(0, key.indexOf('#')).toLowerCase();
   const wipFailed = (key: string, what: string, x: unknown) => {
     const cause = clip(x instanceof Error ? x.message : String(x));
     // A WIP label step that failed is no notice: nothing for the owner to do, and the sweep takes the label off later. It stays in the log and in History. @req FR:reactor/sweep-driver/wip.stale
@@ -34,11 +40,16 @@ export function createWip({ d, log, addNote }: WipDeps) {
     if (!d.wip || !w.key.includes('#')) return false;
     // A status update never adds the label, but it never runs on a PR that someone else holds with it. @req FR:reactor/sweep-driver/wip.held.status
     if (w.kind === 'update-status') { try { return (await d.wip.has?.(w.key)) === true; } catch { return false; } }
+    const gone = missing.get(repoOf(w.key));
+    if (gone !== undefined && now() - gone < NO_LABEL_MS) return false;
     try {
       const r = await d.wip.ensure(w.key);
       if (!r.added) return true;
       d.registry.update(e.runId, { wip: d.wip.label() });
-    } catch (x) { wipFailed(w.key, `Adding the ${d.wip.label()} label`, x); }
+    } catch (x) {
+      if (/has no label/i.test(x instanceof Error ? x.message : String(x))) missing.set(repoOf(w.key), now());
+      wipFailed(w.key, `Adding the ${d.wip.label()} label`, x);
+    }
     return false;
   };
 

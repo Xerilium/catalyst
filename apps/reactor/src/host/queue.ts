@@ -29,7 +29,7 @@ import type { Action, PollView, QueueList, ReadStep, SavedActions } from '@xeril
 import { withPending } from './intents';
 import { withTori } from './tori/rows';
 import { actionsFile, createActions, type Actions } from './actions';
-import { readJsonFile, writeJsonAtomic, writeTextAtomic } from './atomic';
+import { readJsonFile, writeJsonAtomic, writeJsonLazy, writeTextAtomic } from './atomic';
 import { createAutopilot, type AutopilotApi } from './autopilot';
 import { createDispatcher, dispatchFile } from './dispatch';
 import { ACTION_WORD } from '@xerilium/catalyst-queue/strings';
@@ -318,7 +318,7 @@ export function diskCache(env: NodeJS.ProcessEnv = process.env): { seed?: QueueL
   return {
     ...(seed ? { seed } : {}),
     save(list) {
-      writeJsonAtomic(f, { ...list, shape: CACHE_SHAPE });
+      writeJsonLazy(f, { ...list, shape: CACHE_SHAPE });
     },
   };
 }

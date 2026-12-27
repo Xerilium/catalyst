@@ -19,6 +19,8 @@ export interface DiskDeps {
   log?: (event: string, fields: Record<string, unknown>) => void;
   timeoutMs?: number;
   freshMs?: number;
+  /** The longest a caller waits for a first scan; the scan goes on after it. */
+  waitMs?: number;
 }
 
 const realDu = (dirs: string[], timeoutMs: number, child: (c: ChildProcess) => void): Promise<string> =>
@@ -58,8 +60,9 @@ export function createDiskMeter(d: DiskDeps = {}) {
         return kb;
       } catch (e) {
         // The last good value stays; the next call tries again after the fresh time.
+        // With no value yet, an unknown size counts as 0, and the next scan waits for the fresh time, so a slow folder is never scanned over and over.
         const prev = values.get(key);
-        if (prev) values.set(key, { ...prev, at: now() });
+        values.set(key, { kb: prev?.kb ?? 0, at: now() });
         d.log?.('driver.disk', { ms: now() - t0, dirs: dirs.length, outcome: 'failed', error: e instanceof Error ? e.message : String(e) });
         return prev?.kb ?? 0;
       } finally { inflight.delete(key); }
@@ -78,7 +81,9 @@ export function createDiskMeter(d: DiskDeps = {}) {
       const v = values.get(key);
       if (v && now() - v.at < fresh) return v.kb;
       if (v) { void scan(key, there); return v.kb; }
-      return scan(key, there);
+      // A first scan never holds the caller past the budget: the size is unknown for now, and the scan goes on. @req FR:reactor/sweep-driver/monitor.storage.scan
+      const first = scan(key, there);
+      return Promise.race([first, new Promise<number>((res) => { const h = setTimeout(() => res(0), d.waitMs ?? 2000); h.unref?.(); void first.then(() => clearTimeout(h), () => clearTimeout(h)); })]);
     },
     /** Kills each scan still running: the host calls it at exit, so no `du` outlives the app. */
     killAll(): number { let n = 0; for (const c of live) { try { c.kill('SIGKILL'); n++; } catch { /* gone */ } } live.clear(); return n; },

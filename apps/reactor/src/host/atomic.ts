@@ -4,6 +4,7 @@
  * A file that cannot be read as JSON is copied to `.corrupt-<time>` and logged once, and the reader answers as if there were no file.
  * @req FR:reactor/queue-feed/fresh.userdir.atomic
  */
+import { promises as fsp } from 'node:fs';
 import { closeSync, copyFileSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeSync } from 'node:fs';
 import { dirname } from 'node:path';
 
@@ -60,5 +61,59 @@ export function readJsonFile(file: string, now: () => number = Date.now): unknow
     try { copyFileSync(file, kept); } catch { /* the log below still names the file */ }
     if (!reported.has(`bad:${file}`)) { reported.add(`bad:${file}`); sink('state.corrupt', { file, kept }); }
     return undefined;
+  }
+}
+
+interface Lazy { text: string; mode?: number; next?: { text: string; mode?: number }; sync?: boolean }
+const lazy = new Map<string, Lazy>();
+let lazySeq = 0;
+let lazyOn = true;
+/** Turns lazy writes off, so a test reads the file the moment a state changes. */
+export function setLazyWrites(on: boolean): void { lazyOn = on; }
+
+/**
+ * Writes a file atomically without holding the main loop: the flush to the disk, which can take hundreds of milliseconds when the disk is busy, runs off the loop.
+ * A write that comes while another of the same file runs becomes the next one, so only the last text of a burst is written, and a write never lands out of order.
+ * @req NFR:reactor/sweep-driver/perf.stall
+ */
+export function writeTextLazy(file: string, text: string, o: { mode?: number } = {}): void {
+  if (!lazyOn) { writeTextAtomic(file, text, o); return; }
+  const have = lazy.get(file);
+  if (have) { have.next = { text, ...(o.mode !== undefined ? { mode: o.mode } : {}) }; return; }
+  const entry: Lazy = { text, ...(o.mode !== undefined ? { mode: o.mode } : {}) };
+  lazy.set(file, entry);
+  void (async () => {
+    let cur: { text: string; mode?: number } | undefined = entry;
+    while (cur && !entry.sync) {
+      const tmp = `${file}.${process.pid}.${++lazySeq}.tmp`;
+      try {
+        await fsp.mkdir(dirname(file), { recursive: true });
+        const h = await fsp.open(tmp, 'w', cur.mode ?? 0o600);
+        try { await h.writeFile(cur.text); try { await h.sync(); } catch { /* a disk that cannot flush still takes the rename */ } } finally { await h.close(); }
+        // A flush at quit wrote the file already, so this older text must not replace it.
+        if (entry.sync) { await fsp.rm(tmp, { force: true }); break; }
+        await fsp.rename(tmp, file);
+      } catch { await fsp.rm(tmp, { force: true }).catch(() => undefined); }
+      cur = entry.next; entry.next = undefined;
+    }
+    if (lazy.get(file) === entry) lazy.delete(file);
+  })();
+}
+
+/** Writes JSON with `writeTextLazy`. */
+export function writeJsonLazy(file: string, data: unknown, o: { mode?: number; pretty?: boolean } = {}): void {
+  writeTextLazy(file, o.pretty ? `${JSON.stringify(data, null, 2)}\n` : JSON.stringify(data), o);
+}
+
+/** The text a lazy write of the file has not landed yet, or undefined. */
+export function pendingText(file: string): string | undefined { const e = lazy.get(file); return e ? (e.next ?? e).text : undefined; }
+
+/** Writes every waiting lazy write now, in order, for a quit: the process may end before the async writes do. */
+export function flushLazy(): void {
+  for (const [file, e] of [...lazy]) {
+    e.sync = true;
+    const last = e.next ?? e;
+    try { writeTextAtomic(file, last.text, last.mode !== undefined ? { mode: last.mode } : {}); } catch { /* the next change saves again */ }
+    lazy.delete(file);
   }
 }

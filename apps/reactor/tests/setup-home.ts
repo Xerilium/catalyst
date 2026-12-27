@@ -4,3 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 process.env.REACTOR_DIR = mkdtempSync(join(tmpdir(), 'reactor-test-home-'));
+
+// A state file is written the moment it changes, so a test reads it back at once. The lazy tests turn this on.
+import { setLazyWrites } from '../src/host/atomic';
+setLazyWrites(false);

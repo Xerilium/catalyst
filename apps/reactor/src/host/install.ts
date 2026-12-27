@@ -12,7 +12,7 @@ import { execTool } from './proc';
 import { withTrailer } from './trailer';
 import { causeOf, detailLine, gitCause } from './driver/errors';
 import { repoLabel } from '@xerilium/catalyst-queue/settings';
-import { binIdentity, catalystCmd, localBin, notInstalled, type BinIdentity } from './driver/deps';
+import { binIdentity, catalystCmd, localBin, notInstalled, relTo, type BinIdentity } from './driver/deps';
 
 /** What the label sync did: applied, each label that failed with the reason, and a note when it did not run. */
 export interface LabelsResult { applied: boolean; failed: { label: string; reason: string }[]; note?: string }
@@ -250,8 +250,8 @@ export function createInstall({ env, names, proc = real, token: tokenFn = () => 
       // Only a bin that comes from another package is wrong; a different printed version is not. @req FR:reactor/sweep-driver/status.deps.identity
       const id = identify(localBin(dir));
       const ran = /\d+\.\d+\.\d+(?:-[\w.]+)?/.exec(said.out)?.[0];
-      const evidence = `Bin ${id.at ?? 'unknown'}. \`${ver.flat().join(' ')}\` ${said.code === 0 ? `printed ${ran ?? 'no version'}` : `failed: ${said.out.trim().split(/\r?\n/)[0] || 'no output'}`}. Package @xerilium/catalyst ${want ?? 'none'}.`;
-      if (id.ours === false || !want) throw step(`Catalyst in ${o.repo} is not the Catalyst package. Reactor did not run.`, evidence);
+      const evidence = `${id.at ? `The command ${relTo(dir, localBin(dir))} resolves to ${relTo(dir, id.at)}. ` : ''}\`${ver.flat().join(' ')}\` ${said.code === 0 ? `printed ${ran ?? 'no version'}` : `failed: ${said.out.trim().split(/\r?\n/)[0] || 'no output'}`}. Package @xerilium/catalyst ${want ?? 'none'}.`;
+      if (id.ours === false || !want) throw step(`The catalyst command in ${o.repo} comes from another package. Reactor did not run.`, evidence);
       if (said.code !== 0) throw step(`Catalyst in ${o.repo} did not answer its version check. Reactor did not run.`, evidence);
       const init = catalystCmd(pm, ['init', ...o.init]);
       const inited = await run(init[0], init[1], { GH_TOKEN: '', GITHUB_TOKEN: '', GH_ENTERPRISE_TOKEN: '', GITHUB_ENTERPRISE_TOKEN: '', GH_CONFIG_DIR: ghOff });
