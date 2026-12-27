@@ -8,7 +8,7 @@ import { PrimaryToggle } from './toggles';
 import { RxSlider } from './RxSlider';
 import { StatusIcon } from './statusIcon';
 import { useContext, useEffect, useId, useState, type ReactElement, type ReactNode } from 'react';
-import { Checkbox, Switch, Textarea, ArrowSync16Regular, ChevronRight16Regular, Beaker16Regular, Button, Edit16Regular, InfoLabel, Input, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Warning16Regular, Bot16Regular, ChevronDown16Regular, Cloud16Regular, Desktop16Regular, DataUsage16Regular, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, MenuItemRadio, MenuDivider, ToggleButton, MenuButton } from './genesis';
+import { Switch, Textarea, ArrowSync16Regular, ChevronRight16Regular, Beaker16Regular, Button, Edit16Regular, InfoLabel, Input, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Warning16Regular, Bot16Regular, ChevronDown16Regular, Cloud16Regular, Desktop16Regular, DataUsage16Regular, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, MenuItemRadio, MenuDivider, ToggleButton, MenuButton } from './genesis';
 import { ErrorFlyout } from './errorReport';
 import { AiToolIcon, aiToolOf } from './aiTool';
 import { runInOf, useCloudReady } from './RunInRow';
@@ -74,7 +74,7 @@ function InPlace({ label, min, max, value, shown = value, unit = '', onSave }: {
  */
 export function LimitRow({ label, info, min, max, step = 1, value, unit = '', fieldMax, warnAbove, warn, onSave, disabled, note, auto }: {
   label: string; info?: string; min: number; max: number; step?: number; value: number; unit?: string;
-  fieldMax?: number; warnAbove?: number; warn?: string; onSave: (n: number) => void; /** The slider is locked. */ disabled?: boolean; /** Replaces the value field, such as Now 5. */ note?: string; /** An Auto box beside the slider. */ auto?: { on: boolean; label: string; onChange: (on: boolean) => void };
+  fieldMax?: number; warnAbove?: number; warn?: string; onSave: (n: number) => void; /** The slider is locked. */ disabled?: boolean; /** Replaces the value field, such as Now 5. */ note?: string; /** The Auto switch of the row: it sits after the label, so the slider and the value keep the columns of every row. While on, the slider is locked and the value reads `Auto (n)`. */ auto?: { on: boolean; label: string; onChange: (on: boolean) => void; now: number };
 }) {
   const [n, setN] = useState<number | null>(null);
   const now = n ?? value;
@@ -82,10 +82,9 @@ export function LimitRow({ label, info, min, max, step = 1, value, unit = '', fi
   return (
     <>
       <div className="rx-srow rx-wk">
-        <span className="rx-grow"><Labeled info={info}>{label}</Labeled></span>
-        <RxSlider min={min} max={max} step={step} disabled={disabled} value={now} label={label} onChange={setN} onCommit={() => n !== null && slid(n)} />
-        {note ? <span className="rx-m">{note}</span> : <InPlace label={label} min={min} max={fieldMax ?? max} value={value} shown={now} unit={unit} onSave={onSave} />}
-        {auto && <Checkbox label={auto.label} checked={auto.on} onChange={(_, d) => auto.onChange(!!d.checked)} />}
+        <span className="rx-grow rx-wkl"><Labeled info={info}>{label}</Labeled>{auto && <Switch className="rx-autosw" checked={auto.on} label={auto.label} aria-label={t('sAutoFor', { label })} onChange={(_, d) => auto.onChange(!!d.checked)} />}</span>
+        <RxSlider min={min} max={max} step={step} disabled={disabled || auto?.on} value={auto?.on ? auto.now : now} label={label} onChange={setN} onCommit={() => n !== null && slid(n)} />
+        {auto?.on ? <span className="rx-valb" data-static><output className="rx-val" aria-label={t('sValueOf', { label })}>{t('sAutoOf', { n: auto.now })}</output><Edit16Regular aria-hidden /></span> : note ? <span className="rx-m">{note}</span> : <InPlace label={label} min={min} max={fieldMax ?? max} value={value} shown={now} unit={unit} onSave={onSave} />}
       </div>
       {warnAbove !== undefined && now > warnAbove && warn && <p className="rx-warn rx-m" role="status"><StatusIcon tone="warning" />{warn}</p>}
     </>
@@ -401,7 +400,7 @@ export function SweepCard({ host, driver, values, save, children }: { host: Queu
         <LimitRow label={S.sWorktreeGB} info={S.sWorktreeGBInfo} min={1} max={200} fieldMax={5000} unit=" GB" value={lim.worktreeGB} onSave={(n) => put({ 'queue.agent.worktreeGB': String(n) })} />
         {/* The host answers its default, so the page holds no near mark of its own. @req FR:reactor/sweep-driver/governor.near */}
         {(lim.near ?? driver?.view?.capacity.near) !== undefined && <LimitRow label={S.sNear} info={S.sNearInfo} min={50} max={95} step={5} unit="%" value={(lim.near ?? driver?.view?.capacity.near)!} onSave={(n) => put({ 'queue.driver.nearPercent': String(n) })} />}
-        <LimitRow label={S.sQuickSlots} info={S.sQuickSlotsInfo} min={1} max={12} value={lim.quickAuto ? (driver?.view?.flyout?.quickSlots?.effective ?? lim.quickSlots ?? 3) : (lim.quickSlots ?? 3)} disabled={lim.quickAuto} note={lim.quickAuto ? t('sQuickNow', { n: driver?.view?.flyout?.quickSlots?.effective ?? lim.quickSlots ?? 3 }) : undefined} auto={{ on: lim.quickAuto, label: S.sQuickAuto, onChange: (on) => put({ 'queue.agent.quickSlotsAuto': String(on) }) }} onSave={(n) => put({ 'queue.agent.quickSlots': String(n) })} />
+        <LimitRow label={S.sQuickSlots} info={S.sQuickSlotsInfo} min={1} max={12} value={lim.quickAuto ? (driver?.view?.flyout?.quickSlots?.effective ?? lim.quickSlots ?? 3) : (lim.quickSlots ?? 3)} auto={{ on: lim.quickAuto, label: S.sQuickAuto, now: driver?.view?.flyout?.quickSlots?.effective ?? lim.quickSlots ?? 3, onChange: (on) => put({ 'queue.agent.quickSlotsAuto': String(on) }) }} onSave={(n) => put({ 'queue.agent.quickSlots': String(n) })} />
         <LimitRow label={S.sLocalTimeout} info={S.sLocalTimeoutInfo} min={5} max={240} fieldMax={1440} step={5} unit=" min" value={lim.localTimeoutMin} onSave={(n) => put({ 'queue.agent.localTimeoutMin': String(n) })} />
         {/* @req FR:reactor/actions/loop.timeout */}
         <LimitRow label={S.sLoopTimeout} info={S.sLoopTimeoutInfo} min={5} max={240} fieldMax={1440} step={5} unit=" min" value={lim.loopTimeoutMin} onSave={(n) => put({ 'queue.loop.timeoutMin': String(n) })} />

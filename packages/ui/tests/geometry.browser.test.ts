@@ -281,3 +281,28 @@ run("the Claude icon of the Sweep card", () => {
     }, 60000);
   }
 });
+
+// @req FR:reactor/sweep-driver/settings.card.quick
+run("the rows of the Limits group", () => {
+  let browser: Browser;
+  beforeAll(async () => { browser = await chromium.launch({ executablePath: CHROME! }); });
+  afterAll(async () => { await browser?.close(); });
+  it("have one height and one value edge, the Auto row included", async () => {
+    const page = await browser.newPage({ viewport: { width: 1200, height: 900 } });
+    try {
+      await page.goto(URL_!); await page.waitForTimeout(2500);
+      await page.getByRole("button", { name: "Settings" }).first().click(); await page.waitForTimeout(1200);
+      await page.keyboard.press("Escape");
+      const fold = page.locator("[data-testid=limits-summary]").first();
+      await fold.scrollIntoViewIfNeeded(); await fold.click(); await page.waitForTimeout(800);
+      const rows = await page.evaluate(() => [...document.querySelectorAll(".rx-srow.rx-wk")].map((r) => {
+        const v = r.querySelector("output.rx-val")!.getBoundingClientRect();
+        return { label: (r.textContent ?? "").slice(0, 24), h: Math.round(r.getBoundingClientRect().height), valRight: Math.round(v.right) };
+      }));
+      expect(rows.length, "limit rows").toBeGreaterThan(6);
+      expect(rows.some((r) => /^Status checks/.test(r.label)), "the Auto row is in the group").toBe(true);
+      expect(new Set(rows.map((r) => r.h)), JSON.stringify(rows)).toHaveProperty("size", 1);
+      expect(new Set(rows.map((r) => r.valRight)), JSON.stringify(rows)).toHaveProperty("size", 1);
+    } finally { await page.close(); }
+  }, 60000);
+});

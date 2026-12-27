@@ -201,10 +201,15 @@
 .rx-num { width: 5rem; flex: none; }
 /* A limit row: label, slider, and the value, which edits in place, right-aligned in the same column on every row. @req FR:reactor/sweep-driver/settings.card.edit */
 .rx-srow.rx-wk { display: grid; grid-template-columns: minmax(0, 1fr) 12rem 5rem; column-gap: var(--gen-space-s); }
+.rx-wkl { display: flex; align-items: center; gap: var(--gen-space-m); min-width: 0; }
+.rx-autosw { flex: none; margin-block: -6px; }
 .rx-wk > .rx-num, .rx-wk > .rx-valb { justify-self: end; }
 .rx-valb { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: var(--gen-space-xxs); padding: 2px 4px 2px 6px; margin-inline-end: -4px; border-radius: var(--gen-radius-s); cursor: text; transition: background var(--gen-duration-quick) var(--gen-ease-deliberate); }
 .rx-valb svg { flex: none; color: var(--gen-color-text-secondary); opacity: 0; transition: opacity var(--gen-duration-quick) var(--gen-ease-deliberate); }
 .rx-valb:hover { background: var(--gen-color-surface-2); }
+/* The locked value of an Auto row keeps the box of an editable one, so its number ends on the same edge; it has no hover and no icon. */
+.rx-valb[data-static], .rx-valb[data-static]:hover { background: none; cursor: default; }
+.rx-valb[data-static] svg { visibility: hidden; }
 .rx-valb:hover svg, .rx-valb:focus-visible svg { opacity: 1; }
 .rx-valb:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: -2px; }
 @media (hover: none) { .rx-valb svg { opacity: 1; } }

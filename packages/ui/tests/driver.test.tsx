@@ -527,17 +527,17 @@ describe('the Auto-sweep card', () => {
   });
 
   /** @req FR:reactor/sweep-driver/settings.card.quick */
-  it('edits Status checks at once as a slider of 1 to 12 with an Auto box: Auto locks the slider at the current value', async () => {
+  it('edits Status checks at once as a slider of 1 to 12 with an Auto switch in its row: Auto locks the slider and the value reads Auto (n)', async () => {
     const user = userEvent.setup();
     const r = await open();
     await limits(user);
-    const auto = screen.getByRole('checkbox', { name: 'Auto' });
+    const auto = screen.getByRole('switch', { name: 'Auto: Status checks at once' });
     expect(auto).toBeChecked();
     const f = screen.getByRole('slider', { name: 'Status checks at once' });
     expect(f).toBeDisabled();
     expect(f).toHaveAttribute('min', '1');
     expect(f).toHaveAttribute('max', '12');
-    expect(screen.getByText('Now 3')).toBeInTheDocument();
+    expect(screen.getByText('Auto (3)')).toBeInTheDocument();
     await user.click(auto);
     await waitFor(() => expect(r.puts).toContainEqual({ 'queue.agent.quickSlotsAuto': 'false' }));
     await waitFor(() => expect(screen.getByRole('slider', { name: 'Status checks at once' })).toBeEnabled());
