@@ -630,8 +630,10 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const switchTo = (key: string) => { const r = all.find((x) => `${x.repo}#${x.number}`.toLowerCase() === key.toLowerCase()); if (r) requestChat(r); };
   const sessionsProp = host.chat && (switchItems.length || agentsList.length) ? { sessions: { items: switchItems, onPick: switchTo, agents: agentsList, onAgent: openAgent } } : {};
   /** The chat of a PR key, where its activity shows. @req FR:reactor/chat/read.activity */
-  const openChatOf = (key: string) => { const r = all.find((x) => `${x.repo}#${x.number}`.toLowerCase() === key.toLowerCase()); if (r) requestChat(r); };
+  const openChatOf = (key: string, kind?: string) => { const r = all.find((x) => `${x.repo}#${x.number}`.toLowerCase() === key.toLowerCase()); if (!r) return; if (kind) setActFocus((f) => ({ kind, n: (f?.n ?? 0) + 1 })); requestChat(r); };
+  const [actFocus, setActFocus] = useState<{ kind: string; n: number } | undefined>();
   const activityActions = {
+    ...(actFocus ? { focus: actFocus } : {}), ...(openMonitoring ? { log: () => openMonitoring() } : {}),
     retry: (e: { key: string; kind: string }) => { const r = all.find((x) => `${x.repo}#${x.number}`.toLowerCase() === e.key.toLowerCase()); if (r) void act(r, e.kind as ActionKind, undefined, true); },
     startAnyway: () => { void host.post?.('/api/driver/start-anyway', {}).then(() => driver?.refresh()); },
   };
@@ -721,7 +723,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     if (!w) return;
     // A new request drops the failure row of the same action. @req FR:reactor/board-page/notify.pr.replace
     if (p === undefined && kind === 'info') notifyApi?.clearKey(prFailKey(key, w.action));
-    notify?.({ text: extra.text ? prSentence(w.pr, w.action, extra.text) : progressText(w.action, w.pr, p), kind, ...(kind === 'info' ? { state: p && typeof p === 'object' && p.state === 'waiting' && p.why ? 'held' as const : 'working' as const } : {}), key: kind === 'error' || kind === 'warning' ? prFailKey(key, w.action) : prNoticeKey(key), ...(extra.undo ? { undo: extra.undo } : {}), action: extra.action ?? (extra.retry ? { label: S.actRetry, run: w.retry } : (host.chat ? { label: S.actOpenChat, run: () => openChatOf(key) } : { label: S.actOpenPr, run: () => host.open(w.url) })), ...(extra.retry ? { action2: { label: S.actOpenLog, run: () => openMonitoring?.() } } : {}), ...(extra.details ? { details: extra.details } : {}) });
+    notify?.({ text: extra.text ? prSentence(w.pr, w.action, extra.text) : progressText(w.action, w.pr, p), kind, ...(kind === 'info' ? { state: p && typeof p === 'object' && p.state === 'waiting' && p.why ? 'held' as const : 'working' as const } : {}), key: kind === 'error' || kind === 'warning' ? prFailKey(key, w.action) : prNoticeKey(key), ...(extra.undo ? { undo: extra.undo } : {}), action: extra.action ?? (extra.retry ? { label: S.actRetry, run: w.retry } : (host.chat ? { label: S.actOpenChat, run: () => openChatOf(key) } : { label: S.actOpenPr, run: () => host.open(w.url) })), ...(extra.retry ? { action2: { label: S.notifyDetails, run: () => openChatOf(key, w.kind) } } : {}) });
   };
   const qref = useRef<NonNullable<NonNullable<typeof driver>['view']>['queue']>(undefined);
   qref.current = driver?.view?.queue;
@@ -741,10 +743,10 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     const stop = () => { clearTimeout(w.timer); watching.current.delete(key); };
     if (end) {
       if (end.outcome === 'done') tell(key, 'done', 'done');
-      else tell(key, { state: 'ended', outcome: end.outcome, ...(end.reason ? { reason: end.reason } : {}) }, end.outcome === 'failed' ? 'error' : 'warning', { retry: true, details: [t('actDetReason', { reason: end.reason || S.actNoCause }), t('actDetState', { state: end.outcome === 'failed' ? S.actStateFailed : S.actStateCancelled }), t('actDetAsked', { time: new Date(w.at).toLocaleTimeString() })] });
+      else tell(key, { state: 'ended', outcome: end.outcome, reason: end.reason || S.actNoCause }, end.outcome === 'failed' ? 'error' : 'warning', { retry: true });
       stop();
     } else if (w.settled && Date.now() - w.settled >= 10000) {
-      tell(key, { state: 'not-started', ...(queue?.hold ? { reason: queue.hold } : {}) }, 'warning', { retry: true, details: [t('actDetReason', { reason: queue?.hold || S.actNoCause }), t('actDetState', { state: S.actStateGone }), t('actDetAsked', { time: new Date(w.at).toLocaleTimeString() })] });
+      tell(key, { state: 'not-started', reason: queue?.hold || S.actNoCause }, 'warning', { retry: true });
       stop();
     }
   };

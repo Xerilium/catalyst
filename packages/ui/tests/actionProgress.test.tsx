@@ -41,7 +41,7 @@ describe('the notice of a requested action ends as the host says', () => {
   });
   it('says cancelled', async () => {
     await setup({ finished: [{ key: KEY, kind: 'sweep', outcome: 'cancelled', at: at() }] });
-    expect(await screen.findByText(/^.*: Sweep cancelled$/)).toBeInTheDocument();
+    expect(await screen.findByText(/^.*: Sweep cancelled · No reason recorded$/)).toBeInTheDocument();
   });
   it('says Not started when the run is in neither list within 10 seconds, never done', async () => {
     await setup({ finished: [] }, true);
@@ -51,16 +51,18 @@ describe('the notice of a requested action ends as the host says', () => {
     expect(screen.queryByText(/Sweep done/)).toBeNull();
     expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
   });
-  it('gives a notice that did not start a Details expander with the reason and the last host state, and an Open log action', async () => {
+  it('keeps a bell row to one line with one action and a Details link to the chat, and records no guess about why', async () => {
     const { user } = await setup({ finished: [] }, true);
     await act(async () => { await vi.advanceTimersByTimeAsync(10500); });
-    await screen.findByText(/: Sweep not started · /);
+    await screen.findByText(/: Sweep not started/);
     await user.click(document.querySelector<HTMLElement>('.rx-bell')!);
     const list = await screen.findByRole('dialog');
-    const det = within(list).getByText('Details').closest('details')!;
-    expect(det).toHaveTextContent(/Reason: Reactor did not see it start/);
-    expect(det).toHaveTextContent(/Last host state: Not in the queue/);
-    expect(within(list).getByRole('button', { name: 'Open log' })).toBeInTheDocument();
+    expect(list.querySelector('details')).toBeNull();
+    expect(list).not.toHaveTextContent(/free slot|may be paused|did not see/);
+    expect(list).toHaveTextContent(/Sweep not started · No reason recorded/);
+    expect(within(list).getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+    expect(within(list).getByRole('button', { name: 'Details' })).toBeInTheDocument();
+    expect(within(list).queryByRole('button', { name: 'Open log' })).toBeNull();
   });
   it('shows the place and the wait reason while the run waits', async () => {
     const { user, post } = await setup({ items: [{ key: KEY, kind: 'sweep', source: 'asked', state: 'waiting', rank: 4, position: { n: 2, of: 3 }, why: 'Waiting for memory: 91% used', startAnyway: true }] });

@@ -436,3 +436,5 @@ html[data-tori-docked] .rx-main > .rx-work { margin-inline-start: min(440px, 92v
 .rx-actchip[data-state='failed'] { color: var(--gen-color-status-error-fg); }
 .rx-actchip[data-state='held'] { color: var(--gen-color-status-warning-fg); }
 .rx-actreason { flex-basis: 100%; padding-inline-start: 24px; color: var(--gen-color-text-secondary); }
+.rx-actdet { flex-basis: 100%; padding-inline-start: 24px; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.rx-actdet ul { margin: 0; padding-inline-start: 16px; }

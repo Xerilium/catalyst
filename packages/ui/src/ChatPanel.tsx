@@ -51,7 +51,7 @@ const GROUP = 1;
 
 /** What a chat is about: a PR, Reactor itself, or a chat that is open already. */
 export type ChatTarget = { kind: 'pr'; repo: string; prNumber: number } | { kind: 'reactor'; context?: ToriContext } | { kind: 'agent'; id: string } | { kind: 'chat'; chatId: string; title: string };
-export interface ChatPanelProps { /** What the owner can do from an activity row. @req FR:reactor/chat/read.activity */ activity?: { retry: (e: ActivityEvent) => void; startAnyway: () => void }; host: ChatHost; target: ChatTarget; title: string; open: Open; onClose: () => void; onMonitoring?: () => void; /** Tori only: whether she docks beside the list, and the switch. @req FR:reactor/chat/tori.dock */ dock?: { docked: boolean; flip: () => void }; /** Where the header goes, as the address bar of the pane does; without it the header shows above the feed. @req FR:reactor/chat/tab.pr.top */ /** The active and recent PR agent sessions, and the pick that opens one on its Chat tab. @req FR:reactor/chat/switch.list */ sessions?: { items: SwitchItem[]; onPick: (key: string) => void; /** The agents of the owner, listed with the PR sessions. @req FR:reactor/releases/engage.open */ agents?: AgentInfo[]; onAgent?: (id: string) => void }; headerHost?: HTMLElement | null; /** Text the composer starts with; the owner sends it. */ draft?: string; /** A PR agent chat: opens Tori with this PR as her context. @req FR:reactor/chat/tori.context.slash */ onTori?: (context: ToriContext) => void }
+export interface ChatPanelProps { /** What the owner can do from an activity row. @req FR:reactor/chat/read.activity */ activity?: { retry: (e: ActivityEvent) => void; startAnyway: () => void; log?: () => void; /** The row of this kind that a link of the bell points at; a new `n` opens it again. */ focus?: { kind: string; n: number } }; host: ChatHost; target: ChatTarget; title: string; open: Open; onClose: () => void; onMonitoring?: () => void; /** Tori only: whether she docks beside the list, and the switch. @req FR:reactor/chat/tori.dock */ dock?: { docked: boolean; flip: () => void }; /** Where the header goes, as the address bar of the pane does; without it the header shows above the feed. @req FR:reactor/chat/tab.pr.top */ /** The active and recent PR agent sessions, and the pick that opens one on its Chat tab. @req FR:reactor/chat/switch.list */ sessions?: { items: SwitchItem[]; onPick: (key: string) => void; /** The agents of the owner, listed with the PR sessions. @req FR:reactor/releases/engage.open */ agents?: AgentInfo[]; onAgent?: (id: string) => void }; headerHost?: HTMLElement | null; /** Text the composer starts with; the owner sends it. */ draft?: string; /** A PR agent chat: opens Tori with this PR as her context. @req FR:reactor/chat/tori.context.slash */ onTori?: (context: ToriContext) => void }
 
 type Msg = ChatMessage & { queued?: boolean };
 type Row =
@@ -228,6 +228,9 @@ export function ChatPanel({ activity, host, target, title: first, open, onClose,
   // Only the newest rows are drawn; older pages load when the owner scrolls to the top. @req FR:reactor/chat/read.history
   const [pages, setPages] = useState(1);
   // The activity rows join the thread by time. @req FR:reactor/chat/read.activity
+  // A link of the bell opens the newest row of its action and scrolls to it. @req FR:reactor/chat/read.activity
+  const focusId = useMemo(() => (activity?.focus ? [...(view?.activity ?? [])].filter((e) => e.kind === activity.focus!.kind).sort((a, b) => Date.parse(b.ts) - Date.parse(a.ts))[0]?.id : undefined), [activity?.focus, view?.activity]);
+  useEffect(() => { if (!focusId) return; const el = [...document.querySelectorAll<HTMLElement>('.rx-chatmsg')].find((x) => x.dataset.id === `act:${focusId}`); el?.scrollIntoView?.({ block: 'center' }); }, [focusId, activity?.focus?.n, view?.activity]);
   const allRows = useMemo(() => withActivity(rowsOf(msgs), visibleActivity(view?.activity ?? [], new Set(msgs.map((m) => m.id)))), [msgs, view?.activity]);
   const rows = useMemo(() => allRows.slice(Math.max(0, allRows.length - (HISTORY_PAGE + (pages - 1) * HISTORY_STEP))), [allRows, pages]);
   const hiddenRows = allRows.length - rows.length;
@@ -473,7 +476,7 @@ export function ChatPanel({ activity, host, target, title: first, open, onClose,
   const clock = (at: number | undefined) => at ? <time className="rx-posttime" dateTime={new Date(at).toISOString()} title={new Date(at).toLocaleString()}>{new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</time> : null;
   const body = (r: Row, i: number) => {
     const open_ = !!folded[r.id];
-    if (r.kind === 'act') return <ActivityBody ev={r.ev} retry={activity?.retry} startAnyway={activity?.startAnyway} />;
+    if (r.kind === 'act') return <ActivityBody ev={r.ev} retry={activity?.retry} startAnyway={activity?.startAnyway} log={activity?.log} expand={focusId === r.ev.id} />;
     if (r.kind === 'sys') return <SysRow text={r.text} icon={r.icon} action={r.action} />;
     if (r.kind === 'step') return <Step m={r.m} open expanded={open_} onToggle={() => flip(r.id)} />;
     if (r.kind === 'steps') {

@@ -21,6 +21,8 @@ export interface ActivityEvent {
   id: string; ts: string; updated: string; kind: string; text: string;
   state: 'requested' | 'queued' | 'started' | 'done' | 'failed' | 'cancelled' | 'held' | 'saved' | 'delivered' | 'acked' | 'info';
   actor: 'owner' | 'tori' | 'reactor' | 'agent'; key: string; reason?: string;
+  /** The states the host recorded for the row, with their times and reasons. */
+  trail?: { at: string; state: string; reason?: string }[];
 }
 
 export interface ChatView {

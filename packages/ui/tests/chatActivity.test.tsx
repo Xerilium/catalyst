@@ -11,7 +11,7 @@ const view = (o: Partial<ChatView> = {}): ChatView => ({ chatId: 'c1', kind: 'pr
 const T0 = Date.parse('2026-03-01T10:00:00');
 const ev = (id: string, o: Partial<ActivityEvent> = {}): ActivityEvent => ({ id, ts: new Date(T0).toISOString(), updated: new Date(T0).toISOString(), kind: 'sweep', text: 'Asking for a sweep of app #7.', state: 'requested', actor: 'reactor', key: 'acme/app#7', ...o });
 const at = (s: number) => new Date(T0 + s * 1000).toISOString();
-function mount(v: ChatView, activity?: { retry: (e: ActivityEvent) => void; startAnyway: () => void }) {
+function mount(v: ChatView, activity?: { retry: (e: ActivityEvent) => void; startAnyway: () => void; log?: () => void; focus?: { kind: string; n: number } }) {
   const host = { open: vi.fn(async () => v), openReactor: vi.fn(async () => v), attach: vi.fn(), desktop: vi.fn(), send: vi.fn(), interrupt: vi.fn(), reset: vi.fn(), settings: vi.fn(), close: vi.fn(), signIn: vi.fn(), stream: vi.fn(() => () => undefined) } as never;
   render(<ChatPanel host={host} target={{ kind: 'pr', repo: 'acme/app', prNumber: 7 }} title="App 7" open={() => undefined} onClose={() => undefined} onMonitoring={() => undefined} {...(activity ? { activity } : {})} />);
 }
@@ -46,11 +46,29 @@ describe('the activity of a PR in its chat', () => {
     const user = userEvent.setup();
     mount(view({ activity: [ev('req:1', { state: 'failed', reason: 'gh is down' })] }), { retry, startAnyway: vi.fn() });
     const row = (await screen.findByRole('feed')).querySelector('article')!;
-    expect(within(row as HTMLElement).queryByText('gh is down')).toBeNull();
+    expect(within(row as HTMLElement).queryByText(/gh is down/)).toBeNull();
     await user.click(within(row as HTMLElement).getByText('Details'));
-    expect(within(row as HTMLElement).getByText('gh is down')).toBeInTheDocument();
+    expect(within(row as HTMLElement).getByText(/gh is down/)).toBeInTheDocument();
     await user.click(within(row as HTMLElement).getByRole('button', { name: 'Retry' }));
     expect(retry).toHaveBeenCalledWith(expect.objectContaining({ id: 'req:1' }));
+  });
+  it('opens the host trail of a request with timestamps, the reason, and Open log, and says No reason recorded when the host has none', async () => {
+    const user = userEvent.setup();
+    const log = vi.fn();
+    mount(view({ activity: [ev('req:1', { state: 'cancelled', trail: [{ at: at(0), state: 'requested' }, { at: at(60), state: 'cancelled', reason: 'Cancelled by the owner' }] } as never), ev('req:2', { state: 'cancelled', ts: at(120), updated: at(130) })] }), { retry: vi.fn(), startAnyway: vi.fn(), log });
+    const rows = [...(await screen.findByRole('feed')).querySelectorAll('article')] as HTMLElement[];
+    await user.click(within(rows[0]!).getByText('Details'));
+    expect(within(rows[0]!).getAllByRole('listitem').map((x) => x.textContent)).toEqual([expect.stringMatching(/Requested/), expect.stringMatching(/Cancelled by the owner/)]);
+    await user.click(within(rows[0]!).getByRole('button', { name: 'Open log' }));
+    expect(log).toHaveBeenCalled();
+    await user.click(within(rows[1]!).getByText('Details'));
+    expect(within(rows[1]!).getByText(/No reason recorded/)).toBeInTheDocument();
+    expect(within(rows[1]!).getByText(/Cancelled/, { selector: 'li' })).toBeInTheDocument();
+  });
+  it('opens the row a Details link of the bell points at, and scrolls to it', async () => {
+    mount(view({ activity: [ev('req:1', { state: 'failed', reason: 'gh is down' }), ev('req:9', { kind: 'review', ts: at(90), state: 'failed', reason: 'no token' })] }), { retry: vi.fn(), startAnyway: vi.fn(), focus: { kind: 'sweep', n: 1 } });
+    expect(await screen.findByText(/gh is down/)).toBeInTheDocument();
+    expect(screen.queryByText(/no token/)).toBeNull();
   });
   it('shows the reason of a held row with Start anyway', async () => {
     const startAnyway = vi.fn();

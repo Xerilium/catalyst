@@ -2,11 +2,11 @@
  * The activity of a PR as compact rows of its chat: what Reactor and Tori did for the PR, by time, with a state chip that updates in place.
  * @req FR:reactor/chat/read.activity
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button, Clock16Regular, Spinner } from './genesis';
 import { StatusIcon } from './statusIcon';
 import type { ActivityEvent } from './chat';
-import { S } from './strings';
+import { S, t } from './strings';
 
 /** What the thread does not show: the rows of pin and refresh, and a saved note that the thread shows as a message. */
 const QUIET = new Set(['pin', 'unpin', 'refresh']);
@@ -35,20 +35,33 @@ function StateIcon({ state }: { state: ActivityEvent['state'] }) {
   );
 }
 
-/** One compact row: icon, text, chip. A failed row opens its reason and retries; a held row says why and starts anyway. */
-export function ActivityBody({ ev, retry, startAnyway }: { ev: ActivityEvent; retry?: ((e: ActivityEvent) => void) | undefined; startAnyway?: (() => void) | undefined }) {
-  const [open, setOpen] = useState(false);
+/** One compact row: icon, text, chip. Details opens what the host recorded: the states with their times, the reason, Retry, and Open log. A held row says why and starts anyway. */
+export function ActivityBody({ ev, retry, startAnyway, log, expand }: { ev: ActivityEvent; retry?: ((e: ActivityEvent) => void) | undefined; startAnyway?: (() => void) | undefined; log?: (() => void) | undefined; expand?: boolean | undefined }) {
+  const [open, setOpen] = useState(!!expand);
+  useEffect(() => { if (expand) setOpen(true); }, [expand]);
+  const ended = ev.state === 'failed' || ev.state === 'cancelled';
+  const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' });
+  // Only what the host recorded: its trail, else its last state and time.
+  const steps = ev.trail?.length ? ev.trail : [{ at: ev.updated, state: ev.state, ...(ev.reason ? { reason: ev.reason } : {}) }];
+  const label = (s: string) => CHIP[s as ActivityEvent['state']] || s;
   return (
-    <div className="rx-actrow" data-state={ev.state}>
+    <div className="rx-actrow" data-state={ev.state} data-kind={ev.kind}>
       <StateIcon state={ev.state} />
       <span className="rx-acttext">{ev.text}</span>
       {CHIP[ev.state] && <span className="rx-actchip" data-state={ev.state}>{CHIP[ev.state]}</span>}
-      {ev.state === 'failed' && <>
-        {ev.reason && <Button size="small" appearance="transparent" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{S.notifyDetails}</Button>}
+      {ended && <>
+        <Button size="small" appearance="transparent" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{S.notifyDetails}</Button>
         {retry && <Button size="small" appearance="transparent" onClick={() => retry(ev)}>{S.actRetry}</Button>}
       </>}
       {ev.state === 'held' && startAnyway && <Button size="small" appearance="transparent" onClick={startAnyway}>{S.actStartAnyway}</Button>}
-      {ev.reason && (ev.state === 'held' || (ev.state === 'failed' && open)) && <span className="rx-actreason">{ev.reason}</span>}
+      {ev.state === 'held' && ev.reason && <span className="rx-actreason">{ev.reason}</span>}
+      {ended && open && (
+        <div className="rx-actdet">
+          <ul>{steps.map((s, i) => <li key={i}>{t('actAt', { state: label(s.state), time: time(s.at) })}{s.reason ? ` · ${s.reason}` : ''}</li>)}</ul>
+          {!steps.some((s) => s.reason) && <span className="rx-actreason">{S.actNoCause}</span>}
+          {log && <Button size="small" appearance="transparent" onClick={log}>{S.actOpenLog}</Button>}
+        </div>
+      )}
     </div>
   );
 }
