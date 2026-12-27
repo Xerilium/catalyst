@@ -119,6 +119,7 @@ Project Maintainer needs the host to reach GitHub on their sign-in so that nothi
 
 - **FR:private.token** (P1): Host MUST NOT send a GitHub token to the window or in any response
   > - @req FR:reactor/github-connection/auth.token.private
+- **FR:private.answer** (P1): Host MUST answer every request, a page it cannot read or a handler that throws included, with a plain 500 and never an empty response
 - **FR:private.loopback** (P1): Host MUST listen on the loopback address only
 - **FR:private.origin** (P1): Host MUST reject a request whose `Host` or `Origin` header is not the host's own address
 - **FR:private.write** (P1): Host MUST NOT write to GitHub, except as the owner's explicit click asks, with the owner's own token inside the host process

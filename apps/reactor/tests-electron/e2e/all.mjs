@@ -13,4 +13,7 @@ const run = (env, args) => spawnSync(electron, [fileURLToPath(new URL('./run.cjs
 
 const first = run({}, []);
 const second = run({ REACTOR_HOST: 'isolated' }, ['--only=start,stall,quit']);
-process.exit(first || second ? 1 : 0);
+const third = run({}, ['--only=startup,start']);
+const fourth = run({}, ['--only=chatslow,start']);
+const fifth = run({ E2E_PRS: '600' }, ['--only=start,heavy']);
+process.exit(first || second || third || fourth || fifth ? 1 : 0);

@@ -36,6 +36,7 @@ const report = (name, status, detail = '') => { results.push({ name, status, det
 const guard = async (name, fn) => { try { await fn(); } catch (e) { report(name, 'FAIL', String(e && e.message ? e.message : e).slice(0, 300)); } };
 
 let win;
+let startMs = 0;
 const js = (code) => win.webContents.executeJavaScript(code);
 const until = async (what, fn, ms = 20000, step = 250) => { const t0 = Date.now(); for (;;) { const v = await fn(); if (v) return v; if (Date.now() - t0 > ms) throw new Error(`timed out waiting for ${what}`); await sleep(step); } };
 
@@ -104,7 +105,7 @@ async function main() {
   const runs = [{ id: 'run-hist', key: 'acme/app#11', repo: 'acme/app', number: 11, kind: 'sweep', backend: 'cli', startedAt: new Date(Date.now() - 3_600_000).toISOString(), endedAt: new Date(Date.now() - 3_500_000).toISOString(), status: 'done', servers: 0, attempt: 1, sessionId: 'e2e-sess-0001', cwd: work }];
   // Seven live sessions for the quit check: real processes that sleep, adopted by their pid and start time.
   const sleepers = [];
-  if (want('quit')) {
+  if (want('quit') || only.includes('heavy')) {
     fs.mkdirSync(path.join(HOME, 'reactor', 'runs'), { recursive: true });
     for (let i = 0; i < 7; i++) {
       const p = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' });
@@ -129,21 +130,42 @@ async function main() {
   // The quit dialog: answer Quit, and keep the text to check that it warns of the active runs.
   const asked = [];
   dialog.showMessageBox = async (...a) => { const o = a.find((x) => x && typeof x === 'object' && 'message' in x) ?? {}; asked.push(`${o.message ?? ''} ${o.detail ?? ''}`); return { response: 2 }; };
+  // The startup check: the first two loads of the host address fail, as a host that is slow to answer does. The window must show a plain page, try again, and then show the board.
+  const urls = new Set();
+  let blocked = 0;
+  if (only.includes('startup')) {
+    session.defaultSession.webRequest.onBeforeRequest({ urls: ['http://127.0.0.1/*', 'http://127.0.0.1:*/*'] }, (d, cb) => { if (d.resourceType === 'mainFrame' && blocked < 2) { blocked++; cb({ cancel: true }); } else cb({}); });
+    setInterval(() => { const w = BrowserWindow.getAllWindows()[0]; if (w && !w.isDestroyed()) urls.add(w.webContents.getURL().slice(0, 30)); }, 20).unref();
+  }
+  // The slow chat check: the host answers the chat calls late, as it does while it starts. The chat must show a loading state, then the history.
+  if (only.includes('chatslow')) {
+    session.defaultSession.webRequest.onBeforeRequest({ urls: ['http://127.0.0.1/api/chat*', 'http://127.0.0.1:*/api/chat*'] }, (d, cb) => { if (/\/api\/chat\/(open|view)|\/api\/chat\?/.test(d.url) || d.method === 'POST') setTimeout(() => cb({}), 2500); else cb({}); });
+  }
   require(path.join(ROOT, 'dist/electron/main.cjs'));
 
   // 1. The window opens and the board renders from the fixture.
   const t0 = Date.now();
   await guard('start', async () => {
     win = await until('the board window', () => BrowserWindow.getAllWindows().find((w) => /^http:\/\/127\.0\.0\.1:/.test(w.webContents.getURL())), 30000);
-    await until('the board', () => js(`document.querySelectorAll('button.rx-gh').length > 0`), 30000);
+    await until('the board', () => js(`document.querySelectorAll('button.rx-gh').length > 0`), 90000);
     // A group the page keeps closed opens, so each row shows.
     await js(`document.querySelectorAll('button.rx-gh[aria-expanded="false"]').forEach(b => b.click())`);
-    await until('the three rows', async () => { await openGroups(); return js(`document.querySelectorAll('li.rx-row[data-key^="acme/app#"]').length >= 3`); }, 20000, 600);
+    await until('the three rows', async () => { await openGroups(); return js(`document.querySelectorAll('li.rx-row[data-key^="acme/app#"]').length >= 3`); }, 60000, 600);
     const keys = await js(`[...document.querySelectorAll('li.rx-row[data-key]')].map(r => r.getAttribute('data-key'))`);
     if (keys.length < 3) throw new Error(`the board shows ${keys.length} rows, not 3`);
-    report('start', 'PASS', `board with ${keys.length} rows after ${Date.now() - t0} ms`);
+    startMs = Date.now() - t0;
+    report('start', 'PASS', `board with ${keys.length} rows after ${startMs} ms`);
   });
   if (!win) return finish(gh, sleepers);
+
+  if (only.includes('startup')) await guard('startup', async () => {
+    const sawStarting = [...urls].some((u) => u.startsWith('data:text/html'));
+    const text = await js('document.body.innerText');
+    if (blocked < 2) throw new Error(`only ${blocked} loads were blocked, so the retry was not tried`);
+    if (!sawStarting) throw new Error('the window never showed the starting page');
+    if (/Reactor could not start|ERR_/.test(text)) throw new Error('the window ended on an error page');
+    report('startup', 'PASS', `${blocked} failed loads, the starting page showed, and the board loaded`);
+  });
 
   if (process.env.E2E_PROBE) await require(process.env.E2E_PROBE)({ js, sleep, win, until, webContents, tmp, click, escape, openGroups });
   if (want('buttons')) await guard('buttons', async () => {
@@ -197,6 +219,19 @@ async function main() {
     report('chat', 'PASS', 'the chat shows the history of the fixture transcript');
   });
 
+  if (only.includes('chatslow')) await guard('chatslow', async () => {
+    await openGroups();
+    await click(`document.querySelector('li.rx-row[data-key="acme/app#11"] [data-cell="number"] a')`);
+    await until('the Chat tab', () => js(`!!document.querySelector('.rx-segb')`), 10000);
+    await click(`[...document.querySelectorAll('.rx-segb')].find(e => e.textContent.trim() === 'Chat')`);
+    await sleep(500);
+    // Half a second in, the host has not answered: the page shows a loading state, never an empty panel.
+    const early = await js(`(() => { const busy = document.querySelectorAll('[role=progressbar], .fui-Spinner, [aria-busy="true"]').length; const text = document.body.innerText; return { busy, loading: /Loading|Opening|Starting|Connecting|Getting/i.test(text.split('Chat').pop() || ''), empty: !(document.body.innerText.split('Chat').pop() || '').trim() }; })()`);
+    if (early.empty || (!early.busy && !early.loading)) throw new Error(`no loading state at 500 ms: ${JSON.stringify(early)}`);
+    await until('the history after the wait', () => js(`document.body.innerText.includes('It adds the export button to the toolbar.')`), 20000);
+    report('chatslow', 'PASS', `loading state at 500 ms (${JSON.stringify(early)}), then the history`);
+  });
+
   if (want('overlay')) await guard('overlay', async () => {
     win.focus();
     // Back to the PR tab: the chat tab of an earlier check hides the page.
@@ -246,6 +281,101 @@ async function main() {
     }
     nativeTheme.themeSource = 'system';
     report('overlay', bad.length ? 'FAIL' : 'PASS', bad.length ? bad.join('; ') : notes.join('; '));
+  });
+
+  /** The pane page of the PR on show, once its view has a size. */
+  const paneSize = async () => { const w = paneWc(); return w ? w.executeJavaScript('[innerWidth, innerHeight]').catch(() => [0, 0]) : [0, 0]; };
+  const openPr = async () => {
+    await openGroups();
+    await click(`document.querySelector('li.rx-row[data-key="acme/app#11"] [data-cell="number"] a')`);
+    await until('the pane page', () => { const w = paneWc(); return w && !w.isLoading() ? w : null; }, 20000);
+    await until('a pane with a size', async () => { const z = await paneSize(); return z[0] > 0 && z[1] > 0; }, 25000, 500);
+  };
+
+  if (want('menus')) await guard('menus', async () => {
+    await openPr();
+    const before = coverCmds().length;
+    const stuck = [];
+    for (let i = 0; i < 20; i++) {
+      const top = i % 2 === 0;
+      await openGroups();
+      await click(top ? `document.querySelector('.rx-tb [aria-haspopup]')` : `document.querySelector('li.rx-row[data-key="acme/app#12"] [aria-haspopup]')`);
+      await sleep(450);
+      const opened = await js(`document.querySelectorAll('[role=menu]').length`);
+      await escape();
+      await escape();
+      const off = await until('the cover to turn off', () => coverCmds().at(-1)?.on === false, 6000, 150).then(() => true, () => false);
+      const z = await paneSize();
+      if (!opened) stuck.push(`#${i}: the menu did not open`);
+      else if (!off) stuck.push(`#${i}: the cover stayed on (${coverCmds().at(-1)?.reason})`);
+      else if (!(z[0] > 0 && z[1] > 0)) stuck.push(`#${i}: the pane has no size`);
+    }
+    const ons = coverCmds().slice(before).filter((c) => c.on === true).length;
+    report('menus', stuck.length ? 'FAIL' : 'PASS', stuck.length ? stuck.slice(0, 4).join('; ') : `20 menus opened and closed; ${ons} cover-on commands, every one followed by cover off; the pane kept its size`);
+  });
+
+  if (want('resize')) await guard('resize', async () => {
+    await openPr();
+    const slotRect = () => js(`(() => { const r = document.querySelector('.rx-slot').getBoundingClientRect(); return { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) }; })()`);
+    const lastBounds = () => { try { const l = fs.readFileSync(path.join(HOME, 'reactor', 'logs', 'reactor.log'), 'utf8').split('\n').filter((x) => /"event":"pane.bounds"/.test(x)).pop(); return l ? JSON.parse(l).applied : undefined; } catch { return undefined; } };
+    const near = (a, b) => a && b && Math.abs(a.x - b.x) <= 2 && Math.abs(a.y - b.y) <= 2 && Math.abs((a.w ?? a.width) - (b.w ?? b.width)) <= 2 && Math.abs((a.h ?? a.height) - (b.h ?? b.height)) <= 2;
+    const seen = [];
+    for (const [w, h] of [[1100, 700], [1500, 900], [1280, 820]]) {
+      win.setContentSize(w, h);
+      const ok = await until(`the bounds at ${w}x${h}`, async () => near(await slotRect(), lastBounds()), 8000, 250).then(() => true, () => false);
+      const slot = await slotRect();
+      // The page of the view follows its bounds a moment later.
+      const z = await until('the pane page to follow', async () => { const q = await paneSize(); return Math.abs(q[0] - slot.w) <= 3 ? q : null; }, 8000, 250).catch(async () => paneSize());
+      if (!ok) throw new Error(`at ${w}x${h} the pane bounds ${JSON.stringify(lastBounds())} do not follow the slot ${JSON.stringify(slot)}`);
+      if (!(z[0] > 0 && Math.abs(z[0] - slot.w) <= 3)) throw new Error(`at ${w}x${h} the pane page is ${z} wide, the slot ${slot.w}`);
+      seen.push(`${w}x${h}: slot ${slot.w}x${slot.h}`);
+    }
+    report('resize', 'PASS', seen.join('; '));
+  });
+
+  if (want('theme')) await guard('theme', async () => {
+    await openPr();
+    const lum = () => js(`(() => { for (const e of [document.body, document.querySelector('#root'), document.querySelector('#root > *'), document.querySelector('#root > * > *')]) { if (!e) continue; const m = getComputedStyle(e).backgroundColor.match(/[\\d.]+/g).map(Number); if (m.length < 4 || m[3] > 0) return (m[0] + m[1] + m[2]) / 3; } return -1; })()`);
+    const seen = [];
+    for (const theme of ['dark', 'light', 'dark', 'light']) {
+      nativeTheme.themeSource = theme;
+      await sleep(1200);
+      const l = await lum();
+      const z = await paneSize();
+      await until('the cover to turn off', () => coverCmds().at(-1)?.on !== true, 8000, 250).catch(() => undefined);
+      const cover = coverCmds().at(-1)?.on;
+      if (theme === 'dark' ? l > 110 : l < 150) throw new Error(`the page did not follow ${theme}: background ${Math.round(l)}`);
+      if (!(z[0] > 0)) throw new Error(`the pane has no size after the switch to ${theme}`);
+      if (cover === true) throw new Error(`the cover stayed on after the switch to ${theme} (${coverCmds().at(-1)?.reason})`);
+      seen.push(`${theme}: ${Math.round(l)}`);
+    }
+    nativeTheme.themeSource = 'system';
+    report('theme', 'PASS', `the page follows at runtime (background ${seen.join(', ')}), the pane keeps its size, no cover left on`);
+  });
+
+  if (only.includes('heavy')) await guard('heavy', async () => {
+    const keys = await js(`document.querySelectorAll('li.rx-row').length`);
+    const count = await js(`(document.body.innerText.match(/(\\d+) of (\\d+) open/) || [])[2] || ''`);
+    // A page that reloads on a warm host: the time to the first rows of 600 PRs.
+    const t = Date.now();
+    win.webContents.reload();
+    await until('the rows after the reload', () => js(`document.querySelectorAll('li.rx-row').length > 0 || document.querySelectorAll('button.rx-gh').length > 0`), 15000, 50);
+    const ms = Date.now() - t;
+    const entry = win.webContents.getURL();
+    const first = await fetch(entry, { redirect: 'manual' });
+    const cookie = (first.headers.get('set-cookie') ?? '').split(';')[0];
+    const origin = new URL(entry).origin;
+    const gaps = [];
+    let last = performance.now();
+    const beat = setInterval(() => { const n = performance.now(); gaps.push(n - last - 5); last = n; }, 5);
+    const end = Date.now() + 6000;
+    const hit = async () => { while (Date.now() < end) await Promise.all(['/api/queue', '/api/driver'].map((p) => fetch(origin + p, { headers: { cookie } }).then((r) => r.text()).catch(() => ''))); };
+    await Promise.all([hit(), hit(), hit()]);
+    clearInterval(beat);
+    gaps.sort((a, b) => a - b);
+    const p99 = gaps[Math.floor(gaps.length * 0.99)] ?? 0;
+    const ok = ms < 2000 && p99 < 100;
+    report('heavy', ok ? 'PASS' : 'FAIL', `board of ${count} PRs and 7 sessions: first rows ${ms} ms after a reload (limit 2000), main loop p99 ${Math.round(p99)} ms (limit 100); a cold first read took ${startMs} ms (the read is paced on purpose)`);
   });
 
   if (want('stall')) await guard('stall', async () => {

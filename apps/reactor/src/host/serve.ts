@@ -3,7 +3,7 @@
  */
 import { timingSafeEqual } from 'node:crypto';
 import { createReadStream, existsSync, statSync } from 'node:fs';
-import { createServer, type Server } from 'node:http';
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { extname, join, normalize, sep } from 'node:path';
 import { handleApi, sameOrigin, type Extras } from './handler';
 import type { Store } from './store';
@@ -35,9 +35,16 @@ export const CSP = "default-src 'self'; font-src 'self' data:; style-src 'self' 
  * @req FR:reactor/queue-feed/private.session
  * @req FR:reactor/queue-feed/private.session.cookie
  */
+/** A plain answer for a request the host could not serve. */
+const answer500 = (res: ServerResponse): void => { res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }).end('Reactor could not read that page. Try again in a moment.'); };
+
 export async function startHost({ store, port = 0, staticDir, extras, secret }: { store: Store; port?: number; staticDir?: string; /** The saved actions and page state; without it those routes answer 404. */ extras?: Extras; /** The secret of this launch; with it, each API request needs the cookie. A test host leaves it out. */ secret?: string }): Promise<RunningHost> {
   let own = new Set<string>();
-  const server = createServer(async (req, res) => {
+  const server = createServer((req, res) => {
+    // A handler that throws answers 500 too. @req FR:reactor/queue-feed/private.answer
+    void serve(req, res).catch(() => { if (!res.headersSent) answer500(res); else res.destroy(); });
+  });
+  const serve = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     const isOwn = (h: string) => own.has(h);
     // Every route, static files too, answers only to the host's own address. @req FR:reactor/queue-feed/private.origin
     if (!sameOrigin(req, isOwn)) { res.writeHead(403).end(); return; }
@@ -62,9 +69,12 @@ export async function startHost({ store, port = 0, staticDir, extras, secret }: 
     try { rel = normalize(decodeURIComponent((req.url ?? '/').split('?')[0] ?? '/')).replace(/^(\.\.[/\\])+/, ''); } catch { res.writeHead(400).end(); return; }
     let file = join(staticDir, rel);
     if (!file.startsWith(staticDir + sep) || !existsSync(file) || statSync(file).isDirectory()) file = join(staticDir, 'index.html');
-    res.writeHead(200, { 'Content-Type': TYPES[extname(file)] ?? 'application/octet-stream', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': CSP });
-    createReadStream(file).on('error', () => res.destroy()).pipe(res);
-  });
+    // The header goes out once the file is open, so a file that cannot be read answers 500 and never an empty response. @req FR:reactor/queue-feed/private.answer
+    if (!existsSync(file) || !statSync(file).isFile()) { answer500(res); return; }
+    const stream = createReadStream(file);
+    stream.once('open', () => { res.writeHead(200, { 'Content-Type': TYPES[extname(file)] ?? 'application/octet-stream', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': CSP }); stream.pipe(res); });
+    stream.once('error', () => { if (res.headersSent) res.destroy(); else answer500(res); });
+  };
   // `127.0.0.1` binds loopback only. @req FR:reactor/queue-feed/private.loopback
   // @req FR:reactor/release/trust.calls.loopback
   await new Promise<void>((ok) => server.listen(port, '127.0.0.1', ok));

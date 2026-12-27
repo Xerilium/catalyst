@@ -2,6 +2,7 @@
  * The desktop shell (Reactor): starts the local host, opens one window on it, and loads PR links in the pane beside the board.
  */
 import { randomBytes } from 'node:crypto';
+import { loadWithRetry } from './startup';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, powerMonitor, screen, session, shell, utilityProcess, webContents } from 'electron';
@@ -184,7 +185,8 @@ async function open() {
   win.on('close', (e) => { if (!windowMayClose) { e.preventDefault(); app.quit(); } });
   pane = createPane(win, (e) => { if (!win.isDestroyed()) win.webContents.send('reactor:pane', e); }, (e, f) => log.write(e, f));
   // The first address carries the secret of this launch once. @req FR:reactor/queue-feed/private.session.cookie
-  await win.loadURL(link.entry);
+  // A plain starting page shows at once; a load that fails is tried again, never a blank window and never a quit. @req FR:reactor/app/host.window.start
+  await loadWithRetry(win, link.entry, { dark: nativeTheme.shouldUseDarkColors, log: (e, f) => log.write(e, f) });
   offerUpdates(win, (e, f) => log.write(e, f));
   link.start();
   // The runs end before the app goes. @req FR:reactor/sweep-driver/run.stop.quit

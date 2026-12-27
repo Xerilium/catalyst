@@ -19,7 +19,10 @@ const PRS = [
   { number: 14, title: 'Update the dependency table', author: OTHER, draft: false },
 ];
 
-const node = (p, repo = 'acme/app') => ({
+/** A heavy board: E2E_PRS sets the count; the extra PRs spread over twenty repos. */
+for (let i = 0; i < Math.max(0, Number(process.env.E2E_PRS || 0) - PRS.length); i++) PRS.push({ number: 100 + i, title: `Generated PR ${i}`, author: i % 2 ? OTHER : ME, draft: i % 7 === 0, repo: `acme/app${i % 20}`, requested: i % 2 ? [ME] : [] });
+
+const node = (p, repo = p.repo || 'acme/app') => ({
   id: `PR_${p.number}`, url: `https://github.com/${repo}/pull/${p.number}`, number: p.number, title: p.title, isDraft: p.draft, createdAt: iso(600), updatedAt: iso(p.number),
   body: 'A fixture PR.', headRefOid: `sha${p.number}`, mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', reviewDecision: null, milestone: null, isCrossRepository: false,
   timelineItems: { nodes: [] }, repository: { nameWithOwner: repo }, author: { __typename: 'User', login: p.author }, labels: { nodes: [] },
@@ -30,20 +33,27 @@ const node = (p, repo = 'acme/app') => ({
 });
 
 /** The GraphQL answer for any query of the reader: every PR node holds every field the reader asks for. */
-function graphql(query) {
-  const nodes = PRS.map((p) => node(p));
+function graphql(query, vars = {}) {
+  const all = PRS.map((p) => node(p));
+  let nodes = all;
   const data = {};
   for (const m of query.matchAll(/(\w+): repository\(owner: "([^"]+)", name: "([^"]+)"\) \{ (pullRequests?)/g)) {
-    const [, alias, , , kind] = m;
-    if (kind === 'pullRequests') data[alias] = { pullRequests: { pageInfo: { hasNextPage: false, endCursor: null }, nodes } };
+    const [, alias, owner, name, kind] = m;
+    const repoNodes = all.filter((n) => n.repository.nameWithOwner.toLowerCase() === `${owner}/${name}`.toLowerCase());
+    if (kind === 'pullRequests') data[alias] = { pullRequests: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: repoNodes } };
     else {
       const n = Number(new RegExp(`${alias}: repository[^]*?pullRequest\\(number: (\\d+)\\)`).exec(query)?.[1] ?? 0);
-      const p = PRS.find((x) => x.number === n);
-      data[alias] = { pullRequest: p ? node(p) : null };
+      const p = repoNodes.find((x) => x.number === n);
+      data[alias] = { pullRequest: p ?? null };
     }
   }
-  if (/search\(/.test(query)) data.search = { issueCount: nodes.length, pageInfo: { hasNextPage: false, endCursor: null }, nodes };
-  if (/nodes\(ids:/.test(query)) data.nodes = nodes;
+  if (/search\(/.test(query)) {
+    const size = Number(/first: (\d+)/.exec(query)?.[1] ?? 100);
+    const from = Number(vars.after ?? 0) || 0;
+    data.search = { issueCount: nodes.length, pageInfo: { hasNextPage: from + size < nodes.length, endCursor: String(from + size) }, nodes: nodes.slice(from, from + size) };
+  }
+  if (/nodes\(ids:/.test(query)) data.nodes = all;
+  nodes = all;
   return { data };
 }
 
@@ -58,8 +68,8 @@ async function startGithub(log = []) {
       log.push(`${req.method} ${req.url.split('?')[0]}`);
       const send = (code, obj, headers = {}) => { res.writeHead(code, { 'content-type': 'application/json', 'x-ratelimit-remaining': '4999', 'x-ratelimit-limit': '5000', ...headers }); res.end(JSON.stringify(obj)); };
       if (req.url === '/user') return send(200, { login: ME });
-      if (req.url.startsWith('/graphql')) { let q = ''; try { q = String(JSON.parse(body).query ?? ''); } catch { /* none */ } return send(200, graphql(q)); }
-      if (req.url.startsWith('/search/issues')) return send(200, { total_count: PRS.length, items: PRS.map((p) => ({ number: p.number, title: p.title, html_url: `https://github.com/acme/app/pull/${p.number}`, repository_url: 'https://api.github.com/repos/acme/app', user: { login: p.author }, pull_request: {}, updated_at: iso(p.number), created_at: iso(600), draft: p.draft, node_id: `PR_${p.number}`, labels: [] })) });
+      if (req.url.startsWith('/graphql')) { let q = ''; let vars = {}; try { const j = JSON.parse(body); q = String(j.query ?? ''); vars = j.variables ?? {}; } catch { /* none */ } return send(200, graphql(q, vars)); }
+      if (req.url.startsWith('/search/issues')) return send(200, { total_count: PRS.length, items: PRS.slice((Number(new URL(req.url, 'http://x').searchParams.get('page') || 1) - 1) * 100, Number(new URL(req.url, 'http://x').searchParams.get('page') || 1) * 100).map((p) => ({ number: p.number, title: p.title, html_url: `https://github.com/${p.repo || 'acme/app'}/pull/${p.number}`, repository_url: `https://api.github.com/repos/${p.repo || 'acme/app'}`, user: { login: p.author }, pull_request: {}, updated_at: iso(p.number), created_at: iso(600), draft: p.draft, node_id: `PR_${p.number}`, labels: [] })) });
       if (req.method === 'GET') return send(200, req.url.includes('/pulls') || req.url.includes('/search') ? [] : {});
       return send(200, {});
     });
