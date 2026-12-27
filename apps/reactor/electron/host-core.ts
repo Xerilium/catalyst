@@ -14,7 +14,7 @@ import { execTool } from '../src/host/proc';
 import { createSetup, createSetupRoutes, terminalLine } from '../src/host/setup';
 import { createPolicy } from '../src/host/policy';
 import { readValues } from '../src/host/driver/host';
-import { prLabel } from '@xerilium/catalyst-queue/settings';
+import { prLabel, repoLabel } from '@xerilium/catalyst-queue/settings';
 import { createCatalyst } from '../src/host/catalyst';
 import { createCommands } from '../src/host/commands';
 import { createInstall } from '../src/host/install';
@@ -31,6 +31,11 @@ import { guardProcess } from '../src/host/process-guard';
 import { fixPath } from '../src/host/path';
 import { CATALYST_VERSION } from '../src/version';
 import { TOOL_MEDIUM_MS } from '../src/host/limits';
+import { createRepoRoutes, createRepoWatch } from '../src/host/repo-watch';
+import { tokenSource } from '../src/host/token';
+import { withApiBase } from '../src/host/api-base';
+import { GitHub } from '@xerilium/catalyst-queue/github';
+import { reactorPath } from '../src/host/userdir';
 
 /** What only the shell knows: Electron's process list, the PR pane, the window focus, and a restart of the app. */
 export interface ShellHooks {
@@ -90,8 +95,21 @@ export async function buildHost(hooks: ShellHooks) {
     saveRepos: async (names) => { const have = (policy.get().values['queue.owners'] ?? '').split(/[;,\s]+/).filter(Boolean); const seen = new Set(have.map((n) => n.toLowerCase())); const add = names.filter((n) => !seen.has(n.toLowerCase())); if (add.length) policy.put({ 'queue.owners': [...have, ...add].join(',') }); },
     catalystRepos: async () => { const repos = [...new Set((await store.get()).rows.map((r) => r.repo))]; if (!repos.length) return undefined; const v = await catalystApi.get(repos); return repos.filter((r) => { const x = v.repos[r] ?? v.repos[r.toLowerCase()]; return x && !x.catalyst; }); },
   });
+  // A repo named in full that moved is followed to its new name, and one that went is told once and listed quietly. @req FR:reactor/github-connection/read.moved @req FR:reactor/github-connection/read.gone.notice
+  const repoWatch = createRepoWatch({
+    file: reactorPath('repos-gone.json'),
+    owners: () => (policy.get().values['queue.owners'] ?? '').split(/[;,\s]+/).filter(Boolean),
+    saveOwners: (entries) => { policy.put({ 'queue.owners': entries.join(',') }); },
+    status: async (repo) => new GitHub(await tokenSource(process.env).get(), withApiBase(fetch, process.env) as never).repoStatus(repo),
+    record: (e) => sweep.driver.record(e),
+    name: (repo) => repoLabel(repo, policy.get().values['queue.names']),
+    now: Date.now,
+  });
+  // The first look waits for the first read; then one look each half hour.
+  setTimeout(() => void repoWatch.check().catch(() => undefined), 30_000).unref();
+  setInterval(() => void repoWatch.check().catch(() => undefined), 30 * 60_000).unref();
   let overlayRev = 0;
   sweep.driver.subscribe(() => { overlayRev++; });
-  const host = await startHost({ store, extras: { revision: () => overlayRev, overlay: (l) => { const pins = pinStore(process.env); for (const key of pins.prune(l)) sweep.driver.record({ key, kind: 'action', action: 'unpin', what: 'Unpinned: PR merged or closed', outcome: 'done' }); assignBots(l); void pruneHandoffs(l).then((keys) => { for (const key of keys) sweep.driver.record({ key, kind: 'action', action: 'assign-back', what: 'Hand-off ended: The PR is no longer with the other person', outcome: 'done' }); }); return withPins(withReactorWork(l, sweep.driver.work()), pins); }, actions, history, log, policy, polling: () => store.polling(), driver: sweep.routes, preflight: sweep.preflight, account: createAccount({ env: process.env, store }), setup: createSetupRoutes(setup), catalyst: catalystApi, commands: createCommands({ checkouts: () => process.env.REACTOR_CHECKOUTS || policy.get().values['queue.checkouts']?.split(',')[0]?.trim() || '' }), install: createInstall({ env: process.env, names: () => policy.get().values['queue.names'] }), refreshPr: (key) => store.refreshPr(key), autopilot: store.autopilot, stateFile: stateFile() }, staticDir: join(hooks.appDir, '..', 'renderer'), secret: hooks.secret, ...(hooks.port ? { port: hooks.port } : {}) });
+  const host = await startHost({ store, extras: { revision: () => overlayRev, overlay: (l) => { const pins = pinStore(process.env); for (const key of pins.prune(l)) sweep.driver.record({ key, kind: 'action', action: 'unpin', what: 'Unpinned: PR merged or closed', outcome: 'done' }); assignBots(l); void pruneHandoffs(l).then((keys) => { for (const key of keys) sweep.driver.record({ key, kind: 'action', action: 'assign-back', what: 'Hand-off ended: The PR is no longer with the other person', outcome: 'done' }); }); return withPins(withReactorWork(l, sweep.driver.work()), pins); }, actions, history, log, policy, polling: () => store.polling(), driver: sweep.routes, preflight: sweep.preflight, account: createAccount({ env: process.env, store }), setup: createSetupRoutes(setup), repos: createRepoRoutes(repoWatch), catalyst: catalystApi, commands: createCommands({ checkouts: () => process.env.REACTOR_CHECKOUTS || policy.get().values['queue.checkouts']?.split(',')[0]?.trim() || '' }), install: createInstall({ env: process.env, names: () => policy.get().values['queue.names'] }), refreshPr: (key) => store.refreshPr(key), autopilot: store.autopilot, stateFile: stateFile() }, staticDir: join(hooks.appDir, '..', 'renderer'), secret: hooks.secret, ...(hooks.port ? { port: hooks.port } : {}) });
   return { host, store, sweep, log, history };
 }

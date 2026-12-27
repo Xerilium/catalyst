@@ -469,6 +469,25 @@ export class GitHub {
     return new RateLimitError(new Date(Math.max(at, now)), { kind: burst || after > 0 || dated > 0 ? 'secondary' : 'primary', ...(resource ? { resource } : {}), ...(h('x-ratelimit-remaining') !== null && Number.isFinite(remaining) ? { remaining } : {}) });
   }
 
+  /**
+   * What GitHub says of a repo named in full. A rename or a transfer is a redirect that the client follows, so the name in the answer is the new one.
+   * @req FR:reactor/github-connection/read.moved
+   */
+  async repoStatus(repo: string): Promise<{ state: 'ok' } | { state: 'moved'; to: string } | { state: 'gone'; cause: string }> {
+    if (!REPO_NAME.test(repo)) throw new Error('That is not a repo name.');
+    try {
+      const r = (await this.call(`https://api.github.com/repos/${repo}`)) as Node;
+      const to = String(r.full_name ?? repo);
+      return to.toLowerCase() === repo.toLowerCase() ? { state: 'ok' } : { state: 'moved', to };
+    } catch (e) {
+      const status = /\((\d{3})\)/.exec(e instanceof Error ? e.message : '')?.[1];
+      if (status === '404') return { state: 'gone', cause: 'GitHub says the repo is not found. It was deleted or renamed, or the sign-in lost access.' };
+      if (status === '410') return { state: 'gone', cause: 'GitHub says the repo was deleted.' };
+      if (status === '451') return { state: 'gone', cause: 'GitHub says the repo is blocked.' };
+      throw e;
+    }
+  }
+
   async login(): Promise<string> {
     return String(((await this.call('https://api.github.com/user')) as Node).login);
   }

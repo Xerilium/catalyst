@@ -920,3 +920,18 @@ describe('a clock that is off', () => {
     expect(Math.abs(err.resetAt.getTime() - reset * 1000)).toBeLessThan(1500);
   });
 });
+
+describe('the status of a repo named in full', () => {
+  const answer = (status: number, body: unknown = {}): Fetch => async () => ({ ok: status < 300, status, headers: hdr({}), json: async () => body });
+  // @req FR:reactor/github-connection/read.moved
+  it('says ok, moved to the new name, or gone, and throws for a failure that says nothing of the repo', async () => {
+    expect(await new GitHub('t', answer(200, { full_name: 'Acme/App' }), 0).repoStatus('acme/app')).toEqual({ state: 'ok' });
+    expect(await new GitHub('t', answer(200, { full_name: 'newco/app' }), 0).repoStatus('acme/app')).toEqual({ state: 'moved', to: 'newco/app' });
+    expect(await new GitHub('t', answer(404), 0).repoStatus('acme/app')).toMatchObject({ state: 'gone', cause: expect.stringContaining('not found') });
+    expect(await new GitHub('t', answer(410), 0).repoStatus('acme/app')).toMatchObject({ state: 'gone', cause: expect.stringContaining('deleted') });
+    expect(await new GitHub('t', answer(451), 0).repoStatus('acme/app')).toMatchObject({ state: 'gone', cause: expect.stringContaining('blocked') });
+    await expect(new GitHub('t', answer(401), 0).repoStatus('acme/app')).rejects.toThrow('401');
+    await expect(new GitHub('t', answer(502), 0).repoStatus('acme/app')).rejects.toThrow('502');
+    await expect(new GitHub('t', answer(200, {}), 0).repoStatus('bad name')).rejects.toThrow();
+  });
+});
