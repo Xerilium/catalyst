@@ -298,3 +298,19 @@ describe('own repos only', () => {
     expect(s.status()).toEqual({});
   });
 });
+
+describe('store read errors', () => {
+  // @req FR:reactor/queue-feed/fresh.error.watch
+  it('tells the watchers about a failed read and then about a good one, with the plain message', async () => {
+    let fail = true;
+    const c = clock();
+    const s = createStore({ read: async () => { if (fail) throw new Error('GitHub rejected your sign-in. Run `gh auth login` and try again.'); return list(1); }, ttlMs: 100, now: c.now });
+    const seen: (string | undefined)[] = [];
+    s.watchErrors!((e) => seen.push(e?.message));
+    await expect(s.get()).rejects.toThrow('rejected');
+    fail = false;
+    c.tick(500);
+    await s.refresh();
+    expect(seen).toEqual(['GitHub rejected your sign-in. Run `gh auth login` and try again.', undefined]);
+  });
+});

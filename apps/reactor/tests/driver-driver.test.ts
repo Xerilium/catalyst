@@ -3971,3 +3971,34 @@ describe('the sync cost of the view', () => {
     expect(ms[10]!).toBeLessThan(20);
   });
 });
+
+describe('a cause found outside a run', () => {
+  // @req FR:reactor/sweep-driver/breaker.fatal.github-signin
+  // @req FR:reactor/sweep-driver/breaker.recheck
+  it('holds new runs with a notice when the read of GitHub says the sign-in expired, keeps the queue, and lets them start when the read works again', async () => {
+    const r = rig();
+    queue(r, 'o/r#1', 'sweep');
+    r.driver.cause('GitHub rejected your sign-in. Run `gh auth login` and try again.');
+    await r.driver.tick();
+    await flush();
+    expect(r.fx.started).toHaveLength(0);
+    const v = r.driver.view();
+    expect(v).toMatchObject({ state: 'waiting', hold: 'cause', reason: 'GitHub sign-in expired. Sign in to GitHub and Reactor retries.' });
+    expect(v.notices!.find((n) => n.id === 'breaker')).toMatchObject({ kind: 'error', action: { label: 'Check again', path: '/api/refresh' } });
+    expect(r.dispatcher.list().find((q) => q.key === 'o/r#1')!.status).toBe('queued');
+    r.driver.clearCause();
+    await r.driver.tick();
+    await flush();
+    expect(r.fx.started).toHaveLength(1);
+    expect((r.driver.view().notices ?? []).find((n) => n.id === 'breaker')).toBeUndefined();
+  });
+  // @req FR:reactor/sweep-driver/notice.network
+  it('treats a read that cannot reach GitHub as the network cause, and a failure of no cause as nothing', async () => {
+    const r = rig();
+    r.driver.cause('Could not reach GitHub. Check your network connection and try again.');
+    expect(r.driver.view().holdCause).toMatchObject({ code: 'network' });
+    r.driver.clearCause();
+    r.driver.cause('Something odd happened.');
+    expect(r.driver.view().holdCause).toBeUndefined();
+  });
+});

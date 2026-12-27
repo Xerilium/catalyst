@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync, writeSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -55,5 +55,30 @@ describe('the atomic state file', () => {
     expect(readdirSync(d).some((n) => n.startsWith('pins.json.corrupt-'))).toBe(true);
     expect(logs).toContain('state.corrupt');
     setStateLog(() => undefined);
+  });
+});
+
+describe('a write on a disk that fills up', () => {
+  // @req FR:reactor/queue-feed/fresh.userdir.atomic.full
+  it('keeps the old file and leaves no part file when the disk fills in the middle of a write', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'reactor-full-'));
+    const file = join(dir, 'state.json');
+    writeTextAtomic(file, '{"old":true}');
+    let calls = 0;
+    const write = (_fd: number, buf: Buffer): number => { if (calls++ === 0) return Math.floor(buf.length / 2); throw Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC' }); };
+    expect(() => writeTextAtomic(file, `{"new":"${'x'.repeat(100)}"}`, { write })).toThrow(/ENOSPC/);
+    expect(readFileSync(file, 'utf8')).toBe('{"old":true}');
+    expect(readdirSync(dir)).toEqual(['state.json']);
+  });
+  // @req FR:reactor/queue-feed/fresh.userdir.atomic.full
+  it('writes all of the text when the disk takes it in short pieces, and never renames a short file', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'reactor-short-'));
+    const file = join(dir, 'state.json');
+    const text = JSON.stringify({ a: 'y'.repeat(500) });
+    writeTextAtomic(file, text, { write: (fd, buf) => writeSync(fd, buf, 0, Math.min(buf.length, 64)) });
+    expect(readFileSync(file, 'utf8')).toBe(text);
+    // A write that makes no progress is a failure, not a loop.
+    expect(() => writeTextAtomic(file, text, { write: () => 0 })).toThrow(/ENOSPC|no space/i);
+    expect(readFileSync(file, 'utf8')).toBe(text);
   });
 });

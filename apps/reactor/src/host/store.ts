@@ -33,6 +33,8 @@ export interface Store {
   changed(): void;
   /** Calls `fn` after a read that changed the list. */
   subscribe(fn: () => void): () => void;
+  /** Calls `fn` with the error of a failed read, and with nothing after a read that worked. @req FR:reactor/queue-feed/fresh.error.watch */
+  watchErrors?(fn: (e: Error | undefined) => void): () => void;
   /** The step of the read in flight, and whether only the owner's own repos are read. */
   status(): { step?: ReadStep; ownOnly?: boolean };
   /** Resolves when no read is in flight. */
@@ -85,6 +87,7 @@ export function createStore({ relistFn, read, ttlMs, now, seed, save, refreshCap
   let lastError: Error | undefined;
   let step: ReadStep | undefined;
   const subs = new Set<() => void>();
+  const errSubs = new Set<(e: Error | undefined) => void>();
   const limited = () => (limit && now() < limit.until ? limit : undefined);
   /** The cached list, with the reset time while a rate limit holds. */
   // A saved list keeps the reset time it was saved with; once that time passed, the list says no limit.
@@ -100,6 +103,7 @@ export function createStore({ relistFn, read, ttlMs, now, seed, save, refreshCap
       const wasLimited = !!limit;
       limit = undefined;
       lastError = undefined;
+      for (const fn of errSubs) fn(undefined);
       failedAt = Number.NEGATIVE_INFINITY;
       const changed = !last || textOf(last.list) !== textOf(list) || wasLimited;
       last = { list, at: now() };
@@ -120,11 +124,13 @@ export function createStore({ relistFn, read, ttlMs, now, seed, save, refreshCap
       }
       failedAt = now();
       lastError = e instanceof Error ? e : new Error(String(e));
+      for (const fn of errSubs) fn(lastError);
       throw e;
     }
   })().finally(() => { inflight = undefined; step = undefined; }));
 
   return {
+    watchErrors(fn) { errSubs.add(fn); return () => { errSubs.delete(fn); }; },
     async get() {
       if (!last) return run();
       if (now() - last.at > ttlMs && now() - failedAt > ttlMs) run().catch(() => undefined);

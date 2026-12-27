@@ -25,12 +25,24 @@ export function renameRetry(from: string, to: string, rename: (a: string, b: str
 }
 
 /** Writes text beside the file, flushes it to the disk, and renames it over the file. Throws when it cannot. */
-export function writeTextAtomic(file: string, text: string, o: { mode?: number } = {}): void {
+/**
+ * The write goes in a loop, because a full disk can take part of the text and answer the count it took; a short file is never renamed over the target, and a write with no progress is a full disk.
+ * @req FR:reactor/queue-feed/fresh.userdir.atomic.full
+ */
+export function writeTextAtomic(file: string, text: string, o: { mode?: number; /** For tests: the write of the bytes. */ write?: (fd: number, buf: Buffer) => number } = {}): void {
   mkdirSync(dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.tmp`;
   try {
     const fd = openSync(tmp, 'w', o.mode ?? 0o600);
-    try { writeSync(fd, text); try { fsyncSync(fd); } catch { /* a disk that cannot flush still takes the rename */ } } finally { closeSync(fd); }
+    try {
+      const buf = Buffer.from(text);
+      const put = o.write ?? ((f: number, b: Buffer) => writeSync(f, b));
+      for (let at = 0; at < buf.length;) {
+        const n = put(fd, buf.subarray(at));
+        if (!(n > 0)) throw Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC' });
+        at += n;
+      }
+      try { fsyncSync(fd); } catch { /* a disk that cannot flush still takes the rename */ } } finally { closeSync(fd); }
     renameRetry(tmp, file);
   } catch (e) { rmSync(tmp, { force: true }); throw e; }
 }

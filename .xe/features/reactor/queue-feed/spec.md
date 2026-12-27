@@ -84,6 +84,8 @@ Project Maintainer needs the queue to appear at once and stay current so that th
   - **FR:fresh.config.path** (P2): Host MUST build every path with `node:path`, with no fixed separator and no `~`
 - **FR:fresh.error** (P1): Host MUST answer a failed first read with a status 502 and the readable message
   > - @req FR:reactor/queue/list.exit
+  - **FR:fresh.error.watch** (P2): Host MUST tell the driver about each failed read and each good read after it
+  - **FR:fresh.userdir.atomic.full** (P3): Host MUST keep the old state file and leave no part file when the disk fills during a write, and MUST NOT rename a file that holds less than the whole text
   - **FR:fresh.error.plain** (P1): Host MUST word each failed read as one plain sentence that names the cause and the fix
     - Causes: no token, a rejected sign-in, no network, a rate limit with its retry time, a config file that is missing or not JSON
 

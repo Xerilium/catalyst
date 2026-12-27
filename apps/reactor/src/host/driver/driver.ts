@@ -4,7 +4,7 @@
 import { buildFlyout, EXPIRED_ERROR, SIGNIN_ERROR, blockOf, buildQueueSnapshot, capacityOf, failedChecks, idleOf, signInOf } from './view';
 import { configNote, isOn, localTimeoutMs, loopTimeoutMs, maxRetries, serverPattern, timeoutMs, type ConfigChange } from './config';
 export { configNote, isOn, localTimeoutMs, maxRetries, serverPattern, timeoutMs, type ConfigChange };
-import { NETWORK_ERROR, RECHECK_MS } from './causes';
+import { NETWORK_ERROR, RECHECK_MS, classify } from './causes';
 import { readJsonFile } from '../atomic';
 import { isAutopilotRow } from '@xerilium/catalyst-queue/need';
 import { createSaver } from './saver';
@@ -533,6 +533,7 @@ export function createDriver(d: DriverDeps): Driver {
     if (fatal) {
       d.verifier?.broke(fatal);
       const first = !sys;
+      sysFromRead = false;
       sys = { reason: fatal, ...(fatalCode(error) ? { code: fatalCode(error)! } : {}), ...(clip(error) ? { error: clip(error)! } : {}), at: sys?.at ?? new Date(clock.now()).toISOString(), until: clock.now() + RECHECK_MS };
       d.registry.finish(e.runId, 'failed', { ...(clip(error) ? { error: clip(error)! } : {}), ...(exitCode !== undefined ? { exitCode } : {}) });
       if (!w.id.startsWith('status:') && !isAuto(w.id) && !w.id.startsWith('comment:')) d.dispatcher.release(w.id);
@@ -704,6 +705,8 @@ export function createDriver(d: DriverDeps): Driver {
       emit();
     } catch (x) { log('driver.loop', { key: w.key, error: x instanceof Error ? x.message : String(x) }); }
   };
+  /** Whether the hold in `sys` came from a failed read of GitHub, so only a good read lifts it. */
+  let sysFromRead = false;
   /** A status update that failed: a History note and a notice. @req FR:reactor/sweep-driver/status.history */
   /** When a status update last failed for want of a network; the network notice shows while it is recent. @req FR:reactor/sweep-driver/notice.network */
   let netAt: number | undefined;
@@ -1428,6 +1431,26 @@ export function createDriver(d: DriverDeps): Driver {
       return api.idle().finally(flushFiles);
     },
     poke() { if (!stopped) void api.tick(); },
+    cause(error) {
+      const row = classify(error);
+      // A rate limit is the store's own hold; any other failure is the failure of one read.
+      if (!row || !['signin', 'network', 'disk'].includes(row.code) || (row.code === 'signin' && !/^GitHub/.test(row.reason(error)))) return;
+      const first = !sys;
+      if (sys && !sysFromRead) return;
+      sys = { reason: row.reason(error), code: row.code, error: clip(error) ?? '', at: sys?.at ?? new Date(clock.now()).toISOString(), until: clock.now() + RECHECK_MS };
+      sysFromRead = true;
+      log(first ? 'driver.hold' : 'driver.failure', { reason: sys.reason, from: 'read' });
+      clock.after(() => { emit(); void api.tick(); }, RECHECK_MS);
+      emit();
+    },
+    clearCause() {
+      if (!sys || !sysFromRead) return;
+      log('driver.unhold', { reason: sys.reason, why: 'read' });
+      sys = undefined;
+      sysFromRead = false;
+      emit();
+      void api.tick();
+    },
     tick() {
       probeNetwork();
       if (looking) { again = true; return looking; }

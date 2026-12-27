@@ -75,6 +75,8 @@ export const breakerNotice = (sys: { reason: string; code?: string; error?: stri
   const { severity, fix } = causeLook(sys.code);
   const base = { id: 'breaker', at: sys.at, text: sys.reason, details: { explain: `Auto-sweep started no new runs. ${sys.reason}`, ...(sys.error ? { cause: sys.error } : {}), runLog: true } };
   if (severity === 'info') return { ...base, kind: 'info' };
+  // A refused GitHub sign-in is checked again with one click: a read that works lifts the hold. @req FR:reactor/sweep-driver/breaker.fatal.github-signin
+  if (sys.code === 'signin' && /^GitHub sign-in expired/.test(sys.reason)) return { ...base, kind: 'error', action: { label: 'Check again', path: '/api/refresh' } };
   return { ...base, kind: 'error', action: { label: fix.label, open: fix.open as 'auto-setup' | 'details' | 'storage' } };
 };
 

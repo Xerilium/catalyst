@@ -167,6 +167,10 @@ export interface Driver {
   stop(): Promise<void>;
   /** Looks for work at once: an action was saved. */
   poke(): void;
+  /** A failed read of GitHub that names a cause (a refused sign-in, no network, a full disk) holds new runs like a failed run would; any other text is ignored. @req FR:reactor/sweep-driver/breaker.fatal.github-signin */
+  cause(error: string): void;
+  /** A read of GitHub worked: lifts the hold that a read set, and no other. */
+  clearCause(): void;
   /** Starts the waiting requests over a wait for memory, once for each. @req FR:reactor/sweep-driver/run.now.load */
   startAnyway(): void;
   /** The requests of one PR, the last eight, each with the states it went through and why. @req FR:reactor/sweep-driver/request.trail */

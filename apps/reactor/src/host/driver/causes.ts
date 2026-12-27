@@ -12,6 +12,9 @@ export { RECHECK_MS };
 /** An error that says the network is down. */
 export const NETWORK_ERROR = /ENOTFOUND|EAI_AGAIN|ENETUNREACH|getaddrinfo|network is unreachable|could not resolve host|could not be reached|could not reach|fetch failed|ETIMEDOUT|ECONNRESET/i;
 
+/** An error that says the sign-in of GitHub was refused. */
+const GITHUB_SIGNIN = /GitHub rejected your sign-in|\bBad credentials\b|authentication failed for 'https:\/\/github\.com/i;
+
 export type CauseCode = 'network' | 'github-limit' | 'disk' | 'signin' | 'not-installed' | 'usage' | 'overloaded' | 'cannot-start';
 
 export interface CauseRow {
@@ -30,7 +33,8 @@ const min = RECHECK_MS / 60_000;
 
 export const CAUSES: readonly CauseRow[] = [
   // @req FR:reactor/sweep-driver/breaker.fatal.signin
-  { code: 'signin', test: /not logged in|please run \/login|not signed in|invalid api key|authentication_error/i, severity: 'error', reason: () => 'Claude Code is not signed in. Sign in and Reactor retries.' },
+  // The sign-in of GitHub is a sign-in cause too; the sentence names which one. @req FR:reactor/sweep-driver/breaker.fatal.github-signin
+  { code: 'signin', test: new RegExp(`not logged in|please run /login|not signed in|invalid api key|authentication_error|${GITHUB_SIGNIN.source}`, 'i'), severity: 'error', reason: (e) => (GITHUB_SIGNIN.test(e) ? 'GitHub sign-in expired. Sign in to GitHub and Reactor retries.' : 'Claude Code is not signed in. Sign in and Reactor retries.') },
   { code: 'not-installed', test: /Claude Code is not installed|`claude` command was not found|spawn claude ENOENT/i, severity: 'error', reason: () => 'Claude Code is not installed. Install it and Reactor retries.', fix: { label: 'Open setup', open: 'auto-setup' } },
   { code: 'cannot-start', test: /no backend could start|did not start/i, severity: 'error', reason: (e) => `Runs cannot start: ${e.replace(/\.$/, '')}.` },
   { code: 'disk', test: /ENOSPC|no space left|disk is full/i, severity: 'error', reason: () => 'The disk is full. Free some space and Reactor retries.', fix: { label: 'Open storage', open: 'storage' } },

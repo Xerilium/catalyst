@@ -31,3 +31,15 @@ describe('the registry of systemic causes', () => {
     expect(causeLook(undefined).severity).toBe('error');
   });
 });
+
+// @req FR:reactor/sweep-driver/breaker.fatal.github-signin
+describe('the GitHub sign-in cause', () => {
+  it('is found in a GitHub sign-in failure, says GitHub, and is no Claude sign-in', () => {
+    for (const e of ['GitHub rejected your sign-in. Run `gh auth login` and try again.', 'gh: Bad credentials (HTTP 401)', "fatal: Authentication failed for 'https://github.com/o/r.git/'"]) {
+      expect(causeCode(e), e).toBe('signin');
+      expect(causeReason(e), e).toBe('GitHub sign-in expired. Sign in to GitHub and Reactor retries.');
+    }
+    expect(causeReason('Not logged in · Please run /login')).toContain('Claude Code is not signed in');
+    expect(causeCode('The app returns HTTP 401 for a bad page')).toBeUndefined();
+  });
+});
