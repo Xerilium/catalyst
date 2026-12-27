@@ -247,6 +247,7 @@ export const EN = {
   ageSeconds: '{{n}} s ago',
   ageMinutes: '{{n}} min ago',
   ageHours: '{{n}} h ago',
+  ageDays: '{{n}} d ago',
   stepSignin: 'Signing in to GitHub…',
   stepList: 'Listing PRs for {{owner}} ({{n}} of {{of}})…',
   stepRead: 'Reading PR {{n}} of {{of}}…',
@@ -1920,7 +1921,8 @@ export function ageText(ms: number): string {
   const s = Math.max(0, Math.round(ms / 1000));
   if (s < 60) return t('ageSeconds', { n: s });
   if (s < 3600) return t('ageMinutes', { n: Math.floor(s / 60) });
-  return t('ageHours', { n: Math.floor(s / 3600) });
+  if (s < 172_800) return t('ageHours', { n: Math.floor(s / 3600) });
+  return t('ageDays', { n: Math.floor(s / 86_400) });
 }
 
 /** The loading line for one read step. */
