@@ -9,7 +9,7 @@ import type { ChatHost } from './chat';
 import { ChatTabPresence, useReplyNote, usePresenceOf } from './AgentPresence';
 import { Popover, PopoverSurface, PopoverTrigger } from './genesis';
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactElement, type KeyboardEvent as ReactKey, type PointerEvent, type ReactNode } from 'react';
-import type { PageState, QueueRow } from '@xerilium/catalyst-queue/schema';
+import type { ActionKind, PageState, QueueRow } from '@xerilium/catalyst-queue/schema';
 import { PanelRight24Regular, ArrowClockwise24Regular, ArrowLeft24Regular, ArrowRight24Regular, Bot24Regular, Broom24Regular, Button, ChevronDown16Regular, ChevronRight16Regular, ClipboardTaskListLtr24Regular, PortalMountNodeProvider, Dismiss16Regular, Input, LockClosed16Regular, MoreHorizontal24Regular, Open16Regular, Open24Regular, ProgressBar, Spinner, ToggleButton } from './genesis';
 import type { QueueHost } from './host';
 import type { Platform } from './platform';
@@ -19,8 +19,9 @@ import { crumbOf, chipOf, paneKey, paneReserve, paneLayout, prKeyOf, stepWidth, 
 import { repoName, rowKey } from './board';
 import { FlyoutRoot } from './flyout';
 import { extraOf } from './focus/extra';
-import { ActionMenu, Details, type SavedFor, type SelectProps } from './rows';
-import { S, t } from './strings';
+import { SplitAction } from './splitAction';
+import { ActionMenu, KindIcon, OWN_AGENT_KINDS, Details, type SavedFor, type SelectProps } from './rows';
+import { S, actionHint, actionName, t } from './strings';
 import { useLightDismiss } from './pop';
 import { appliedOf, offersAutopilot } from './actionSets';
 
@@ -407,6 +408,8 @@ function useChatTab(host: ChatHost | undefined, row: QueueRow | undefined, chatO
 }
 
 /** The action menu props without the Chat item; the Chat and PR toggle opens the chat. */
+/** The agent actions the host lists as valid for a PR of the owner; with no list, all three. */
+const agentKinds = (row: QueueRow): ActionKind[] => OWN_AGENT_KINDS.filter((k) => (extraOf(row).validActions ? extraOf(row).validActions!.includes(k) : true)) as ActionKind[];
 const withoutChat = (p: SelectProps): SelectProps => { const { chat: _chat, ...rest } = p; return rest; };
 
 // @req FR:reactor/board-page/read.toolbar
@@ -440,6 +443,11 @@ function Toolbar({ state, address, row, repos, icons, onFilter, pane, onAct, tog
           {strip && <Button size="small" appearance="subtle" className="rx-tbb" aria-label={strip.open ? S.paneStripHide : S.paneStripShow} title={strip.open ? S.paneStripHide : S.paneStripShow} aria-expanded={strip.open} icon={strip.open ? <ChevronDown16Regular /> : <ChevronRight16Regular />} onClick={strip.toggle} />}
           {row && mine && onAct && <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.act_sweep} title={S.act_sweep} icon={<Broom24Regular />} onClick={() => onAct(row, 'sweep')} />}
           {row && mine && onAct && offersAutopilot(row) && <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.act_autopilot} title={S.act_autopilot} icon={<Bot24Regular />} onClick={() => onAct(row, 'autopilot')} />}
+          {/* Review as a split button, with Loop and Loop then Autopilot in its menu, on a PR of the owner that the host lists them for. @req FR:reactor/actions/loop.split */}
+          {row && mine && onAct && agentKinds(row).length > 0 && (
+            <SplitAction group={S.loopSplit} more={S.loopSplitMore} testId="strip-agent-split" appearance="subtle" label={actionName('review')} onPrimary={() => onAct(row, 'review')}
+              items={agentKinds(row).filter((k) => k !== 'review').map((k) => ({ id: k, label: actionName(k), hint: actionHint(k), icon: <KindIcon kind={k} />, onPick: () => onAct(row, k) }))} />
+          )}
           {/* The action menu sits left of the PR and Chat toggle, so the Chat item is not in it. @req FR:reactor/app/pane.toolbar.actions.order */}
           {row && strip?.data.select && <ActionMenu {...withoutChat(strip.data.select)} strip omit={['sweep', 'autopilot']} own={row.detail?.mine ?? !row.detail?.author} {...(extraOf(row).validActions ? { valid: extraOf(row).validActions } : {})} applied={appliedOf(row)} canRequest={row.group === 'review'} pinned={!!row.detail?.pinned} draft={!!row.detail?.draft} />}
           {(state.tabs || chatTab) && (

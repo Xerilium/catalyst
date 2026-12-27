@@ -2007,6 +2007,8 @@ export const EN = {
   monQuickBase: 'No backlog: {{n}}',
   monQuickFixedWhy: 'Set to {{n}} in Settings',
   sLocalTimeout: 'Stop a run after',
+  sLoopTimeout: 'Loop time limit',
+  sLoopTimeoutInfo: 'How long one Loop may run before it stops. Loops run several rounds.',
   sLocalTimeoutInfo: 'Reactor stops a run on this computer that takes longer than this many minutes.',
   sMaxRetries: 'Max retries',
   sMaxRetriesHint: 'Reactor tries a failed action again this many times. It then waits and tries again later.',

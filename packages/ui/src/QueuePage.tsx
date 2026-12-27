@@ -49,7 +49,7 @@ import { S, ageText, actionName, flatTitle, groupTitle, limitText, shownText, sn
 // @req FR:reactor/board-page/look.values.known
 import './page.css';
 import { GroupsGuideProvider, guideCounts, useGuideCounts } from './guide';
-import { prFailKey, prNoticeKey, prSentence, progressText, type Progress } from './actionNotice';
+import { progressAction, prFailKey, prNoticeKey, prSentence, progressText, type Progress } from './actionNotice';
 import { NotifyProvider, NotifyTray, useNotify, useNotifyApi } from './notify';
 import { useHostNotices, type PageStep } from './prompt';
 import { requestHighlight } from './highlight';
@@ -781,7 +781,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     }
     if (kind !== 'pin') {
       const ts = new Date().toISOString();
-      const row: ActivityEvent = { id: `opt:${key}:${kind}`, ts, updated: ts, kind, text: t('actReqRow', { action: actionName(kind) }), summary: t('actReqRow', { action: actionName(kind) }), state: 'requested', actor: 'owner', key };
+      const row: ActivityEvent = { id: `opt:${key}:${kind}`, ts, updated: ts, kind, text: t('actReqRow', { action: progressAction(kind) }), summary: t('actReqRow', { action: progressAction(kind) }), state: 'requested', actor: 'owner', key };
       setActPending((s) => ({ pending: [...s.pending.filter((x) => x.id !== row.id && Date.now() - Date.parse(x.ts) < 30000), row], version: s.version + 1 }));
     }
     const flag = (FLAG_KINDS as readonly string[]).includes(kind) ? (kind as FlagKind) : undefined;
@@ -792,7 +792,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     setErr(key);
     // The owner sees the request at once, before the host answers. @req FR:reactor/board-page/act.progress
     const progressive = AI_KINDS.includes(kind) || kind === 'hand-off';
-    if (progressive) { clearTimeout(watching.current.get(key)?.timer); watching.current.set(key, { kind, action: kind === 'hand-off' ? S.actHandOff : actionName(kind), pr: `${repoName(row.repo)} #${row.number}`, url: row.url, seen: false, at: Date.now(), retry: () => { void act(row, kind, assignee, true); } }); tell(key, undefined); }
+    if (progressive) { clearTimeout(watching.current.get(key)?.timer); watching.current.set(key, { kind, action: kind === 'hand-off' ? S.actHandOff : progressAction(kind), pr: `${repoName(row.repo)} #${row.number}`, url: row.url, seen: false, at: Date.now(), retry: () => { void act(row, kind, assignee, true); } }); tell(key, undefined); }
     // The row moves at once from local state; it goes back if the host fails. @req FR:reactor/board-page/act.optimistic
     const before = saved.actions[key];
     if (SAVED_KINDS.includes(kind)) setSaved((s) => ({ ...s, actions: { ...s.actions, [key]: { kind, at: new Date(now()).toISOString() } } }));
@@ -817,7 +817,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       if (progressive) { const w = watching.current.get(key); if (w) { w.settled = Date.now(); w.timer = setTimeout(() => check(key), 10100); } tell(key, undefined, 'info', { ...(undo ? { undo } : {}), ...(r?.message ? { text: r.message } : {}) }); void driver?.refresh(); }
       else {
         // The one builder: the PR, the label of the action, and the state; a pending intent ends as done when the host drops it. @req FR:reactor/board-page/notify.pr.replace
-        const pr = `${repoName(row.repo)} #${row.number}`; const label = actionName(kind);
+        const pr = `${repoName(row.repo)} #${row.number}`; const label = progressAction(kind);
         if (r?.pending) pendingActs.current.set(key, { label, pr });
         notify?.({ text: r?.pending ? prSentence(pr, label, r.message) : r?.message ? prSentence(pr, label, r.message) : t('actDone', { action: label, pr }), kind: r?.pending ? 'info' : 'done', ...(r?.pending ? { state: 'working' as const } : {}), key: prNoticeKey(key), ...(undo ? { undo } : {}) });
       }

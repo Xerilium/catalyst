@@ -511,6 +511,21 @@ describe('the Auto-sweep card', () => {
     await waitFor(() => expect(r.puts).toContainEqual({ 'queue.agent.localTimeoutMin': '120' }));
   });
 
+  /** @req FR:reactor/actions/loop.timeout */
+  it('edits the Loop time limit as the run time limit is edited: 120 by default, 5 to 1440, saved to queue.loop.timeoutMin, with its balloon', async () => {
+    const user = userEvent.setup();
+    const r = await open();
+    await limits(user);
+    const f = screen.getByRole('slider', { name: 'Loop time limit' });
+    const peer = screen.getByRole('slider', { name: 'Stop a run after' });
+    expect(f).toHaveValue('120');
+    expect(f).toHaveAttribute('min', '5');
+    expect(f.className).toBe(peer.className);
+    expect(f.closest('.rx-lim')?.className ?? '').toBe(peer.closest('.rx-lim')?.className ?? '');
+    slide('Loop time limit', '90');
+    await waitFor(() => expect(r.puts).toContainEqual({ 'queue.loop.timeoutMin': '90' }));
+  });
+
   /** @req FR:reactor/sweep-driver/settings.card.quick */
   it('edits Status checks at once as a slider of 1 to 12 with an Auto box: Auto locks the slider at the current value', async () => {
     const user = userEvent.setup();

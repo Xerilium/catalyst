@@ -25,3 +25,15 @@ describe('the progress notice of a requested action', () => {
     expect(progressText('Sweep', pr, { state: 'ended', outcome: 'cancelled' })).toBe('FH API #36: Sweep cancelled');
   });
 });
+
+// @req FR:reactor/actions/loop.menu
+describe('the notice of a Loop', () => {
+  it('names a Loop and the Loop of Loop then Autopilot the same, so phase one reads Loop running', async () => {
+    const { progressAction } = await import('../src/actionNotice');
+    expect(progressAction('loop')).toBe('Loop');
+    expect(progressAction('loop-autopilot')).toBe('Loop');
+    expect(progressAction('sweep')).toBe('Sweep');
+    expect(progressText(progressAction('loop-autopilot'), 'API #36', { state: 'running' })).toBe('API #36: Loop running');
+    expect(progressText('Loop', 'API #36', 'done')).toBe('API #36: Loop done');
+  });
+});

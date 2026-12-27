@@ -7,7 +7,7 @@
 import type { ActionKind, QueueRow } from '@xerilium/catalyst-queue/schema';
 import { classify } from '@xerilium/catalyst-queue/path';
 import { extraOf } from './extra';
-import { S } from '../strings';
+import { S, actionName } from '../strings';
 import { offersAutopilot } from '../actionSets';
 
 /** What a button of a card does: a board action, the interview, or the PR in the pane. */
@@ -37,7 +37,7 @@ export function cardActions(r: QueueRow, hasQuestion: boolean): { primary: CardA
   // Approve is for the PR of someone else and Autopilot for the PR of the owner, never both; the host says which apply, and the owner of the PR decides only when it says nothing. @req FR:reactor/focus/layout.actions.valid
   const mine = !!r.detail?.mine;
   // @req FR:reactor/focus/card.nomerge.actions
-  const applies = (k: ActionKind) => (valid ? valid.includes(k) : mine ? k !== 'approve' && k !== 'request-changes' : k !== 'autopilot') && !(r.detail?.applied ?? []).includes(k as never) && (!r.labelActions || ['approve', 'request-changes', 'done', 'hand-off'].includes(k) || r.labelActions.includes(k as never));
+  const applies = (k: ActionKind) => (valid ? valid.includes(k) : mine ? k !== 'approve' && k !== 'request-changes' : k !== 'autopilot' && k !== 'loop' && k !== 'loop-autopilot') && !(r.detail?.applied ?? []).includes(k as never) && (!r.labelActions || ['approve', 'request-changes', 'done', 'hand-off', 'loop', 'loop-autopilot'].includes(k) || r.labelActions.includes(k as never));
   const verdict = hasQuestion ? undefined : verdictOf(r);
   // The primary button follows the verdict. @req FR:reactor/focus/review.primary
   // A fix that Reactor offers has a button and no question. @req FR:reactor/focus/review.fix
@@ -61,7 +61,9 @@ export function cardActions(r: QueueRow, hasQuestion: boolean): { primary: CardA
     : REVIEW);
   const pool: CardAction[] = [A('approve', 'Approve'), A('request-changes', 'Request changes'), A('autopilot', TURN_ON), A('ready', 'Take out of draft'), A('assign-me', 'Assign to me'), A('hand-off', 'Assign or hand off'), A('done', 'Done')]
     .filter((a) => a.id !== primary.id && applies(a.kind!) && (a.kind !== 'autopilot' || offersAutopilot(r)) && (a.kind !== 'ready' || draft) && (a.kind !== 'assign-me' || step === 'stalled'));
-  return { primary, alternatives: pool.slice(0, 3) };
+  // Loop and Loop then Autopilot sit in More for the PR of the owner, after the 3 alternatives, and never as the primary. @req FR:reactor/actions/loop.menu
+  const loops = [A('loop', actionName('loop')), A('loop-autopilot', actionName('loop-autopilot'))].filter((l) => mine && applies(l.kind!) && (l.kind !== 'loop-autopilot' || offersAutopilot(r)));
+  return { primary, alternatives: [...pool.slice(0, 3), ...loops] };
 }
 
 /** The action in plain words, as the heading of a card with no question. @req FR:reactor/focus/layout.question.plain */

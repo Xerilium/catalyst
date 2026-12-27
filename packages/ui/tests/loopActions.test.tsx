@@ -100,3 +100,25 @@ describe('the cost note of the first Loop', () => {
     expect(loopNoteOff({})).toBe(false);
   });
 });
+
+/** @req FR:reactor/actions/loop.menu */
+describe('Loop in Focus More and in the activity feed', () => {
+  it('puts Loop and Loop then Autopilot in More for a PR of the owner, after the alternatives, never as the primary, and not for others', async () => {
+    const { cardActions } = await import('../src/focus/actions');
+    const { mk } = await import('./rig');
+    const mine = cardActions(mk(1, 'approval', { mine: true }, { action: 'approve', labelActions: ['autopilot'] }) as never, false);
+    expect(mine.primary.id).not.toMatch(/^loop/);
+    expect(mine.alternatives.slice(-2).map((a) => a.id)).toEqual(['loop', 'loop-autopilot']);
+    expect([mine.primary, ...mine.alternatives].filter((a) => both(a.label))).toEqual([]);
+    const others = cardActions(mk(2, 'approval', { mine: false }, { action: 'approve' }) as never, false);
+    expect([others.primary, ...others.alternatives].some((a) => /loop/.test(a.id))).toBe(false);
+    const listed = cardActions(mk(3, 'approval', { mine: true, validActions: ['review', 'loop'] } as never, { action: 'approve' }) as never, false);
+    expect(listed.alternatives.some((a) => a.id === 'loop-autopilot')).toBe(false);
+  });
+  it('names the Loop of Loop then Autopilot a Loop in its first phase, and keeps host loop rows in the feed', async () => {
+    const { visibleActivity } = await import('../src/chatActivity');
+    const base = { ts: '2026-03-01T10:00:00Z', updated: '2026-03-01T10:00:00Z', actor: 'reactor', key: 'acme/app#1' };
+    const rows = visibleActivity([{ ...base, id: 'a', kind: 'loop', text: 'Loop running', summary: 'Loop running', state: 'running' }, { ...base, id: 'b', kind: 'loop', text: 'Added Autopilot after a clean loop.', summary: 'Added Autopilot', state: 'done' }] as never, new Set());
+    expect(rows.map((r) => r.summary)).toEqual(['Loop running', 'Added Autopilot']);
+  });
+});

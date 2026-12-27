@@ -298,6 +298,7 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
     if (a.run === 'review') { open(row.url, { external: true }); return; }
     if (a.run === 'answer') return;
     if (a.run === 'fix') { void doFix(); return; }
+    if (a.kind === 'loop' || a.kind === 'loop-autopilot') { void pickAgent(a.kind); return; }
     hold(row, a.kind!, a.label);
   };
   /** Folds the added PRs in at their scored place; the card on screen stays. @req FR:reactor/focus/queue.live.fold */
@@ -458,7 +459,7 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
   const concerns = (row?.detail?.concerns ?? []).map(plain).filter(Boolean);
   const concernsMore = Math.max(0, (row?.detail?.concernsTotal ?? concerns.length) - 3);
   const sz = row?.detail?.size;
-  const secondary = preparing ? undefined : alternatives.find((a) => a.id !== 'done' && a.id !== 'ready');
+  const secondary = preparing ? undefined : alternatives.find((a) => a.id !== 'done' && a.id !== 'ready' && a.kind !== 'loop' && a.kind !== 'loop-autopilot');
   const overflow = alternatives.filter((a) => a !== secondary);
 
   // @req FR:reactor/focus/keys.show
