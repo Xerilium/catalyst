@@ -30,7 +30,7 @@ export function createHistory(): History {
 const WHAT: Record<string, string> = {
   done: 'Mark done', review: 'Review request', snooze: 'Snooze', approve: 'Approve', ready: 'Take out of draft', autopilot: 'Autopilot label', 'assign-me': 'Assign to me', 'hand-off': 'Hand off', 'assign-back': 'Assign back to me', sweep: 'Sweep request', live: 'Live test flag',
   pin: 'Pin', 'run-now': 'Run now', 're-request-review': 'Review asked again', 'request-changes': 'Request changes',
-  refresh: 'Refresh', blocker: 'Blocker flag', priority: 'Priority flag', stretch: 'Stretch flag', assist: 'Assist request',
+  refresh: 'Refresh', blocker: 'Blocker flag', priority: 'Priority flag', stretch: 'Stretch flag', assist: 'Assist request', loop: 'Loop request', 'loop-autopilot': 'Loop then Autopilot request',
 };
 
 const why = (e: unknown): string => (e instanceof Error ? e.message : String(e));

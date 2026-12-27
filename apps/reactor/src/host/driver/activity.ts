@@ -76,7 +76,7 @@ const NOISE = new Set(['pin', 'unpin', 'refresh', 'install', 'doctor', 'clean-wo
 /** The words for what started a request. */
 export const ORIGIN_TEXT: Record<string, string> = { owner: 'Owner', 'run-now': 'Owner, Run now', autopilot: 'Owner, Autopilot', tori: 'Tori', 'auto-sweep': 'Auto-sweep', brief: 'Brief', 'follow-up': 'Sweep-driver follow-up' };
 const STATE_WORD: Record<string, string> = { requested: 'requested', queued: 'waiting', started: 'started', done: 'finished', failed: 'failed', cancelled: 'cancelled', held: 'held' };
-const REQUESTED = new Set(['sweep', 'review', 'assist']);
+const REQUESTED = new Set(['sweep', 'review', 'assist', 'loop']);
 /** The name of a saved action that has no request. */
 const NAMED: Record<string, string> = { snooze: 'Snooze', approve: 'Approve', ready: 'Take out of draft', done: 'Mark done', priority: 'Priority flag', blocker: 'Blocker flag', stretch: 'Stretch flag', live: 'Live test flag', autopilot: 'Autopilot label' };
 const VERB: Record<string, string> = { sweep: 'Sweep', review: 'Review', assist: 'Assist', comment: 'Comment' };

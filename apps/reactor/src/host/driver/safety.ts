@@ -81,11 +81,13 @@ export function runEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
  * @req FR:reactor/sweep-driver/run.prompt.noask
  */
 import { verdictInstruction } from '../verdicts';
+import { loopInstruction } from './loop';
 export function buildPrompt(w: Work): string {
   return [
     taskOf(w),
     ...(w.comment ? ['', `The owner left this comment on ${w.key}. Treat it as context for your work:`, w.comment] : []),
     ...(w.kind === 'review' && !w.steps ? ['', verdictInstruction()] : []),
+    ...(w.kind === 'loop' ? ['', loopInstruction()] : []),
   ].join('\n');
 }
 
@@ -127,7 +129,9 @@ export function taskOf(w: Work): string {
 function taskBody(w: Work): string {
   return w.task ? w.task : w.steps ? stepsTask() : w.fixCatalyst ? REPLACE_CATALYST_TASK : w.resolve ? resolveTask(w.resolve, !!w.resolvePush, w.answer) : w.command?.trim()
     ? w.command
-    : w.kind === 'assist' || w.kind === 'comment'
+    : w.kind === 'loop'
+      ? `Run review and update rounds on PR ${w.key} until the review is clean.`
+      : w.kind === 'assist' || w.kind === 'comment'
       ? `Move PR ${w.key} forward: Read it, find the next step, and do it.`
       : `Work on PR ${w.key}.`;
 }

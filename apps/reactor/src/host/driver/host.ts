@@ -576,6 +576,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     ...(mock ? {} : { status: statusPlan, auto: scheduler }),
     liveServers: () => (mock ? mockLiveServers() : live.servers()),
     readBoard: refreshBoard,
+    loop: { reread: async (k) => { await actions.act(k, { kind: 'refresh' }); }, autopilot: async (k) => { await actions.act(k, { kind: 'autopilot', source: 'loop' }); }, clear: (k) => actions.clearAction(k) },
     ...(contexts ? { context: contexts } : {}),
     otherSessions: () => cloudSessions(registry.list()),
     titleOf: (key) => { const k = key.toLowerCase(); return board?.rows.find((r) => `${r.repo}#${r.number}`.toLowerCase() === k)?.title; },

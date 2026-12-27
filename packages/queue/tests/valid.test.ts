@@ -17,6 +17,18 @@ describe('the valid actions of a PR', () => {
     const other = validActionsOf(row(2, 'review', { mine: false }));
     expect(other).toEqual(expect.arrayContaining(['approve', 'request-changes', 'snooze']));
   });
+  // @req FR:reactor/queue/valid.loop
+  it('offers Review on both kinds of PR, Loop only on the PR of the owner, and Loop then Autopilot only while Autopilot is off', () => {
+    const own = validActionsOf(row(1, 'review', { mine: true }));
+    expect(own).toEqual(expect.arrayContaining(['review', 'loop', 'loop-autopilot']));
+    const other = validActionsOf(row(2, 'review', { mine: false }));
+    expect(other).toContain('review');
+    expect(other).not.toContain('loop');
+    expect(other).not.toContain('loop-autopilot');
+    const on = validActionsOf(row(3, 'review', { mine: true, applied: ['autopilot'] }));
+    expect(on).toContain('loop');
+    expect(on).not.toContain('loop-autopilot');
+  });
   it('offers autopilot on a draft too, and never on a PR that has it on', () => {
     expect(validActionsOf(row(3, 'autopilot-draft', { mine: true, draft: true }))).toContain('autopilot');
     expect(validActionsOf(row(4, 'review', { mine: true, applied: ['autopilot'] }))).not.toContain('autopilot');

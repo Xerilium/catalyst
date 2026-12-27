@@ -77,7 +77,7 @@ export const TYPE_NAME: Record<RowType, string> = {
 /** The contract of the button of a fix Reactor offers: call `route`, or open `link` in the page when the fix is page-only. @req FR:reactor/sweep-driver/decision.cta.action */
 export interface CtaAction { kind: 'sign-in' | 'update-catalyst' | 'fix-with-ai' | 'run-local' | 'open-pr' | 'start-auto-sweep' | 'open-settings' | 'open-monitoring'; label: string; route?: { method: 'POST' | 'PUT'; path: string; body?: Record<string, unknown> }; link?: 'settings:account' | 'settings' | 'monitoring' | 'pr' }
 
-export const ACTION_KINDS = ['done', 'review', 'snooze', 'approve', 'ready', 'request-changes', 'pin', 'autopilot', 'sweep', 'live', 'refresh', 'blocker', 'priority', 'stretch', 'assist', 'assign-me', 'hand-off', 'assign-back', 're-request-review', 'run-now'] as const;
+export const ACTION_KINDS = ['done', 'review', 'snooze', 'approve', 'ready', 'request-changes', 'pin', 'autopilot', 'sweep', 'live', 'refresh', 'blocker', 'priority', 'stretch', 'assist', 'assign-me', 'hand-off', 'assign-back', 're-request-review', 'run-now', 'loop', 'loop-autopilot'] as const;
 export type ActionKind = (typeof ACTION_KINDS)[number];
 /** The kinds that set a label on the PR, one click to add and one to remove. @req FR:reactor/actions/label */
 export const FLAG_KINDS = ['live', 'blocker', 'priority', 'stretch'] as const;
@@ -94,17 +94,19 @@ export function flagOfLabel(name: string): FlagKind | undefined {
 export const LABEL_ACTION_KINDS = ['autopilot', ...FLAG_KINDS] as const;
 export type LabelActionKind = (typeof LABEL_ACTION_KINDS)[number];
 /** The kinds an agent does; the host records a request for each. @req FR:reactor/actions/dispatch.record */
-export const DISPATCH_KINDS = ['review', 'sweep', 'assist'] as const;
+export const DISPATCH_KINDS = ['review', 'sweep', 'assist', 'loop'] as const;
 export type DispatchKind = (typeof DISPATCH_KINDS)[number];
 /** The icon of each kind. @req FR:reactor/actions/set.kinds.text */
 export const ACTION_ICON: Record<ActionKind, string> = {
-  'run-now': '▶️', done: '✅', review: '🔍', snooze: '💤', approve: '👍', ready: '🚀', 'request-changes': '✋', pin: '📌', autopilot: '🤖', sweep: '🧹', live: '🔬', refresh: '🔄', 'assign-me': '🙋', 'hand-off': '🤝', 're-request-review': '🔁', 'assign-back': '↩️', assist: '🪄', blocker: '⛔', priority: '⭐', stretch: '🍒',
+  'run-now': '▶️', done: '✅', review: '🔍', snooze: '💤', approve: '👍', ready: '🚀', 'request-changes': '✋', pin: '📌', autopilot: '🤖', sweep: '🧹', live: '🔬', refresh: '🔄', 'assign-me': '🙋', 'hand-off': '🤝', 're-request-review': '🔁', 'assign-back': '↩️', assist: '🪄', blocker: '⛔', priority: '⭐', stretch: '🍒', loop: '🔁', 'loop-autopilot': '🔁',
 };
 
 /** One-line description of each kind. @req FR:reactor/actions/set.kinds.text */
 export const ACTION_TEXT: Record<ActionKind, string> = {
   done: 'Done: I did it, refresh the row',
   review: 'Review: Ask an agent to review it',
+  loop: 'Loop: Run review and update rounds until the review is clean. Uses more tokens.',
+  'loop-autopilot': 'Loop, then Autopilot: Run the loop, then add Autopilot if it ends clean. Uses more tokens.',
   snooze: 'Snooze: Pause until Monday',
   'run-now': 'Run now: Start the AI on it now, ahead of the queue',
   approve: 'Approve: Submit my approval',
@@ -127,7 +129,7 @@ export const ACTION_TEXT: Record<ActionKind, string> = {
 /** @req FR:reactor/actions/$dispatch-request */
 /** What started a request: the owner's click, Run now, an Autopilot click, Tori, Auto-sweep, a brief, or a follow-up of the sweep driver. @req FR:reactor/chat/activity.detail */
 export type RequestOrigin = 'owner' | 'run-now' | 'autopilot' | 'tori' | 'auto-sweep' | 'brief' | 'follow-up';
-export interface DispatchRequest { id: string; key: string; kind: DispatchKind; origin?: RequestOrigin; repoClass: 'catalyst' | 'other'; command?: string; /** Where this one request runs, over the setting. @req FR:reactor/sweep-driver/cloud.local */ runIn?: 'local' | 'cloud'; /** A lean pass for a brief: the smallest sufficient model. @req FR:reactor/sweep-driver/brief.model */ lean?: boolean; /** How many times the owner asked again while this request was open; an ask ends a park. @req FR:reactor/sweep-driver/wip.held.park */ asked?: number; status: 'queued' | 'claimed' | 'done' | 'failed' | 'cancelled'; at: string }
+export interface DispatchRequest { id: string; key: string; kind: DispatchKind; origin?: RequestOrigin; repoClass: 'catalyst' | 'other'; command?: string; /** Where this one request runs, over the setting. @req FR:reactor/sweep-driver/cloud.local */ runIn?: 'local' | 'cloud'; /** A lean pass for a brief: the smallest sufficient model. @req FR:reactor/sweep-driver/brief.model */ lean?: boolean; /** How many times the owner asked again while this request was open; an ask ends a park. @req FR:reactor/sweep-driver/wip.held.park */ asked?: number; /** A Loop the owner chained to Autopilot: the label goes on only when the loop ends clean. @req FR:reactor/actions/loop.autopilot */ then?: 'autopilot'; /** The chain ran once: no restart or second click adds the label again. @req FR:reactor/actions/loop.autopilot.once */ chained?: boolean; status: 'queued' | 'claimed' | 'done' | 'failed' | 'cancelled'; at: string }
 /**
  * What the host answers to an action: one plain line, and the details that apply.
  * @req FR:reactor/actions/set.result

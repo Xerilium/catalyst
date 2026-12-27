@@ -338,7 +338,7 @@ export interface DriverView {
   prompts?: Prompt[];
 }
 
-export type RunKind = 'review' | 'sweep' | 'assist' | 'update-status' | 'server' | 'chat';
+export type RunKind = 'review' | 'sweep' | 'assist' | 'loop' | 'update-status' | 'server' | 'chat';
 export type RunStatus = 'starting' | 'running' | 'done' | 'failed' | 'gaveup' | 'cancelled' | 'timeout';
 
 /** @req FR:reactor/sweep-driver/$run */

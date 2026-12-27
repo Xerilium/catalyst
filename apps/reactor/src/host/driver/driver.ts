@@ -28,6 +28,7 @@ import { UPGRADE_CATALYST_TASK, buildFixTask, STRAY_TASK } from './safety';
 import { filesText } from './prep';
 import { approvedClean, type DispatchRequest } from '@xerilium/catalyst-queue/schema';
 import { chatAnswers } from '../chat/ask-decision';
+import { loopEnd } from './loop';
 import { answerComment, answerProblem, questionSetOf, questionText } from '@xerilium/catalyst-queue/question';
 import { AUTO_ACTION } from './scheduler';
 import { QUICK_DEFAULT, drainMin as drainOf, paceOf, phaseSummary, quickPlan as quickPlanOf, type QuickPlan } from './pace';
@@ -313,7 +314,7 @@ export function createDriver(d: DriverDeps): Driver {
     const requests = d.dispatcher.list();
     tidy([...requests.filter((r) => r.status === 'queued' || r.status === 'claimed').map((r) => r.id), ...autoItems().map((w) => w.id), ...(d.steps?.wanting() ?? []).map((k) => `steps:${k}`)]);
     // A request may name its own place. @req FR:reactor/sweep-driver/cloud.local
-    const out: Work[] = requests.filter((r) => r.status === 'queued').map((r) => ({ id: r.id, key: r.key, kind: r.kind, repoClass: r.repoClass, ...(r.command ? { command: r.command } : {}), ...(r.runIn ? { runIn: r.runIn } : {}), ...(r.lean ? { lean: true } : {}), ...(r.asked ? { asked: r.asked } : {}), ...decisionWork(r.key, r.kind), at: r.at }));
+    const out: Work[] = requests.filter((r) => r.status === 'queued').map((r) => ({ id: r.id, key: r.key, kind: r.kind, repoClass: r.repoClass, ...(r.command ? { command: r.command } : {}), ...(r.runIn ? { runIn: r.runIn } : {}), ...(r.lean ? { lean: true } : {}), ...(r.asked ? { asked: r.asked } : {}), ...(r.then && !r.chained ? { then: r.then } : {}), ...decisionWork(r.key, r.kind), at: r.at }));
     const comments = d.comments.list();
     // A comment a rerun carries is never offered twice. @req FR:reactor/sweep-driver/prep.resolve.rerun
     const carried = new Set([...reruns.values()].map((w) => baseId(w.id)));
@@ -640,6 +641,44 @@ export function createDriver(d: DriverDeps): Driver {
       (x: unknown) => log('driver.context', { key: w.key, error: x instanceof Error ? x.message : String(x) }),
     );
   };
+  /**
+   * The end of a Loop: one History line with the result, and, for a Loop chained to Autopilot, the label only when the loop ended clean.
+   * The chain is marked before the label goes on, so a restart or a second click adds it at most once. A question of the loop is a decision, never a stall.
+   * @req FR:reactor/actions/loop.run
+   * @req FR:reactor/actions/loop.autopilot
+   * @req FR:reactor/actions/loop.autopilot.once
+   */
+  const loopEnded = async (w: Work, why: Entry['why'], status: string, report: string | undefined, error: string | undefined): Promise<void> => {
+    if (w.kind !== 'loop' || why === 'shutdown') return;
+    try {
+      const label = prLabel(w.key, d.values()['queue.names']);
+      const req = d.dispatcher.list().find((r) => r.id === w.id);
+      if (status === 'done') await d.loop?.reread(w.key).catch(() => undefined);
+      const row = d.board?.()?.rows.find((r) => `${r.repo}#${r.number}`.toLowerCase() === w.key.toLowerCase());
+      const end = loopEnd({ status, ...(why === 'cancel' ? { cancelledBy: 'owner' } : {}), ...(report ? { report } : {}), ...(error ? { error } : {}), ...(row ? { row } : {}) });
+      record({ key: w.key, kind: 'check', action: 'loop', what: end.clean ? 'Loop ended clean' : `Loop ended: ${end.why.replace(/\.$/, '')}`, outcome: 'done', ...(!end.clean && end.items.length ? { items: end.items } : {}) });
+      if (!req?.then || req.chained) return;
+      // The intent is spent once, whatever the result. @req FR:reactor/actions/loop.autopilot.once
+      if (!d.dispatcher.markChained?.(w.id)) return;
+      if (end.clean) {
+        try {
+          await d.loop!.autopilot(w.key);
+          record({ key: w.key, kind: 'action', action: 'autopilot', what: 'Added Autopilot after a clean loop (chosen by you)', outcome: 'done' });
+          runNotices.set(`loop:${w.key}`, { id: `loop:${w.key}`, at: new Date(clock.now()).toISOString(), kind: 'info', text: prNotice(label, 'Added Autopilot after a clean loop.'), details: { explain: `The loop of ${label} ended clean, so Reactor added Autopilot, as you chose.` }, action: { label: 'Open details', open: 'details' } });
+        } catch (x) {
+          const cause = x instanceof Error ? x.message.split('\n')[0]! : String(x);
+          record({ key: w.key, kind: 'action', action: 'autopilot', what: 'Added Autopilot after a clean loop', outcome: 'failed', cause });
+          runNotices.set(`loop:${w.key}`, { id: `loop:${w.key}`, at: new Date(clock.now()).toISOString(), kind: 'warning', text: prNotice(label, 'The loop ended clean, but Autopilot was not added.'), details: { explain: `The loop of ${label} ended clean, but Reactor could not add Autopilot. Add it by hand.`, cause }, fix: 'Add Autopilot by hand.', action: { label: 'Open details', open: 'details' } });
+        }
+      } else {
+        d.loop?.clear?.(w.key);
+        const q = end.question;
+        if (q && d.decisions) d.decisions.raise({ key: w.key, kind: 'ai-question', tag: 'Decide', ask: clip(q)!, problem: `The loop of ${label} stopped to ask you: ${q} Autopilot was not added.`, proposal: 'Answer on the PR, then run Loop again.' });
+        else runNotices.set(`loop:${w.key}`, { id: `loop:${w.key}`, at: new Date(clock.now()).toISOString(), kind: 'warning', text: prNotice(label, 'Autopilot was not added because the loop did not end clean.'), details: { explain: `${end.why} Reactor did not add Autopilot.`, ...(end.items.length ? { cause: end.items.join('; ') } : {}) }, fix: 'Open the PR and decide.', action: { label: 'Open details', open: 'details' } });
+      }
+      emit();
+    } catch (x) { log('driver.loop', { key: w.key, error: x instanceof Error ? x.message : String(x) }); }
+  };
   /** A status update that failed: a History note and a notice. @req FR:reactor/sweep-driver/status.history */
   /** When a status update last failed for want of a network; the network notice shows while it is recent. @req FR:reactor/sweep-driver/notice.network */
   let netAt: number | undefined;
@@ -834,6 +873,7 @@ export function createDriver(d: DriverDeps): Driver {
       if (status === 'done' && !w.resolve) resolveRuns.delete(w.key.toLowerCase());
       if (out.sessionId) d.registry.update(e.runId, { sessionId: out.sessionId });
       if (status === 'done') after(w, out);
+      if (!out.detached) await loopEnded(w, e.why, status, out.report, error);
     } finally { stopTimer(); }
     // A run let go at quit keeps working: the registry keeps it active, and the next host adopts it. @req FR:reactor/sweep-driver/run.survive
     if (detached && e.why === 'shutdown') { log('driver.detached', { key: w.key, request: w.id, run: e.runId }); return; }
@@ -859,7 +899,7 @@ export function createDriver(d: DriverDeps): Driver {
     const wall = localTimeoutMs(d.values());
     const stopTimer = clock.after(() => { e.why = 'timeout'; e.ac.abort(); }, wall);
     log('driver.adopt', { key: r.key, run: r.id, pid: r.pid });
-    e.done = h.done.then((res) => {
+    e.done = h.done.then(async (res) => {
       if (e.why === 'shutdown') { stopTimer(); return; }
       // A refused step, or a report that asks the owner to allow one, is a fault of Reactor: no retry, and the doctor looks at it. @req FR:reactor/sweep-driver/run.survive.refused
       const complaint = res.ok && res.report ? PERMISSION_COMPLAINT.exec(res.report)?.[0] : undefined;
@@ -872,6 +912,7 @@ export function createDriver(d: DriverDeps): Driver {
       const outcome = res.report?.split('\n').map((x) => x.replace(/^[#>*\s-]+/, '').trim()).find(Boolean);
       if (outcome) d.registry.update(r.id, { outcome: outcome.slice(0, 200) });
       if (status === 'done') after(w, { status: 'done', ...(res.report ? { report: res.report } : {}), ...(res.sessionId ? { sessionId: res.sessionId } : {}) });
+      await loopEnded(w, e.why, status, res.report, error);
       // The label an earlier host added for this run goes when the run ends. @req FR:reactor/sweep-driver/wip.survive
       return wipOff(r.id).then(() => { end(w, e, status, error, res.exitCode, !!refused, refused ? { refused: true } : {}); if (refused && status === 'failed') void doctorRefused(w, r.id, refused as never, error); });
     }).catch((x: unknown) => { d.registry.finish(r.id, 'failed'); log('driver.failure', { key: r.key, run: r.id, error: x instanceof Error ? x.message : String(x) }); }).finally(() => { inflight.delete(keyOf(r.key, r.kind)); entries.delete(r.id); emit(); if (!stopped) void api.tick(); });

@@ -19,7 +19,7 @@ const ACT_TOOLS: { name: string; about: string; shape: (z: typeof import('zod').
   { name: 'answer_decision', about: 'Answer a decision. Only when the owner told you the answer in this chat: Pass their words in owner_said. Otherwise ask the owner.', shape: (z) => ({ id: z.string(), answers: z.record(z.string(), z.string()), owner_said: z.string().optional() }) },
   { name: 'resolve_review_threads', about: 'Resolve review threads of a PR by id.', shape: (z) => ({ pr: z.string(), ids: z.array(z.string()) }) },
   { name: 'start_anyway', about: 'Start the requests that wait for memory.', shape: () => ({}) },
-  { name: 'propose_action', about: 'Propose approve, request-changes, comment, close, or setting. It never runs: The owner confirms on a card. Send the exact text in payload.text (a setting: payload.key and payload.value).', shape: (z) => ({ kind: z.string(), pr: z.string().optional(), payload: z.record(z.string(), z.unknown()).optional() }) },
+  { name: 'propose_action', about: 'Propose approve, request-changes, comment, close, setting, loop, or loop-autopilot (a loop uses many tokens, so only the owner starts it). It never runs: The owner confirms on a card. Send the exact text in payload.text (a setting: payload.key and payload.value).', shape: (z) => ({ kind: z.string(), pr: z.string().optional(), payload: z.record(z.string(), z.unknown()).optional() }) },
 ];
 
 export function realSdk(load: () => Promise<Sdk> = () => import('@anthropic-ai/claude-agent-sdk')): AgentSdk {

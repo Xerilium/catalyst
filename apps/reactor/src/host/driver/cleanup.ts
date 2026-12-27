@@ -32,7 +32,7 @@ export interface Cleaner {
   sweep(): Promise<Cleanup[]>;
 }
 
-const DISPATCH: readonly string[] = ['review', 'sweep', 'assist'];
+const DISPATCH: readonly string[] = ['review', 'sweep', 'assist', 'loop'];
 const DONE_WORD: Record<string, string> = { review: 'Cleaned up: Already reviewed', sweep: 'Cleaned up: Already swept', assist: 'Cleaned up: Assist already ran' };
 const BUSY = 'Cleaned up: An agent session already works on it';
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();

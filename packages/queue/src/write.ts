@@ -47,7 +47,7 @@ export function labelNames(kind: FlagKind | 'autopilot', cfg: LabelConfig): stri
 export const repoClassOf = (info: RepoInfo): RepoClass => (info.catalyst ? 'catalyst' : 'other');
 
 /** The commands of a Catalyst repo. They are fixed: no setting changes them. @req FR:reactor/actions/dispatch.command.catalyst.fixed */
-const CATALYST: Record<'review' | 'sweep', string> = { review: '/catalyst:pr-review {pr} autonomous', sweep: '/catalyst:pr-sweep {pr} autonomous' };
+const CATALYST: Record<'review' | 'sweep' | 'loop', string> = { review: '/catalyst:pr-review {pr} autonomous', sweep: '/catalyst:pr-sweep {pr} autonomous', loop: '/catalyst:pr-loop {pr}' };
 
 /**
  * The command to run for a PR. A Catalyst repo has a fixed command; any other repo takes the owner's commands for that repo, else the bundled guidance.
@@ -56,8 +56,9 @@ const CATALYST: Record<'review' | 'sweep', string> = { review: '/catalyst:pr-rev
  * @req FR:reactor/actions/dispatch.command.repo
  * @req FR:reactor/actions/dispatch.command.sweep
  */
-export function commandFor(kind: 'review' | 'sweep', cls: RepoClass, repo: string, pr: number, settings: Record<string, string>, authored = false): string {
-  const text = cls === 'catalyst' ? CATALYST[kind] : otherCommand(kind, authored, parseRepoCommands(settings[REPO_COMMANDS_KEY])[repo.toLowerCase()]);
+export function commandFor(kind: 'review' | 'sweep' | 'loop', cls: RepoClass, repo: string, pr: number, settings: Record<string, string>, authored = false): string {
+  // Loop is a Catalyst command in any repo: no repo setting changes it. @req FR:reactor/actions/loop.command
+  const text = cls === 'catalyst' || kind === 'loop' ? CATALYST[kind as 'review' | 'sweep' | 'loop'] : otherCommand(kind as 'review' | 'sweep', authored, parseRepoCommands(settings[REPO_COMMANDS_KEY])[repo.toLowerCase()]);
   return text.replaceAll('{pr}', String(pr)).replaceAll('{repo}', repo);
 }
 

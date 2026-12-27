@@ -6,7 +6,7 @@ import { readJsonFile, renameRetry, writeJsonAtomic } from './atomic';
 import { dirname, join } from 'node:path';
 import type { Log } from './log';
 import { ACTION_KINDS, DISPATCH_KINDS, FLAG_KINDS, type ActResult, type DispatchKind, type FlagKind, type PrAction, type PrSavedComment, type SavedActions } from '@xerilium/catalyst-queue/schema';
-import { WriteError, commandFor, repoClassOf, type GitHubWriter } from '@xerilium/catalyst-queue/write';
+import { WriteError, commandFor, labelNames, repoClassOf, type GitHubWriter } from '@xerilium/catalyst-queue/write';
 import type { AgentDispatcher } from './dispatch';
 import { reactorPath } from './userdir';
 
@@ -120,7 +120,7 @@ const DISPATCH = new Set<string>(DISPATCH_KINDS);
 /** The longest wait of one timer; a longer snooze waits in more than one step. */
 const MAX_TIMER = 2 ** 31 - 1;
 const short = (d: Date) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-const A_AN: Record<DispatchKind, string> = { review: 'a review of', sweep: 'a sweep of', assist: 'an assist on' };
+const A_AN: Record<DispatchKind, string> = { review: 'a review of', sweep: 'a sweep of', assist: 'an assist on', loop: 'a loop on' };
 
 /** The status an `ActionError` takes for a refusal from GitHub. */
 const statusOf = (e: WriteError): number => (e.status === 401 ? 401 : e.status >= 500 ? 502 : 409);
@@ -155,6 +155,8 @@ export function createActions({ file, now = () => new Date(), writer, dispatcher
   const relist = () => dep.relist();
   const subs = new Set<() => void>();
   const busy = new Set<string>();
+  /** True once the owner saw the cost note of Loop in this session. @req FR:reactor/actions/loop.cost.host */
+  let loopNoted = false;
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
   const load = (): SavedActions => {
     try {
@@ -208,11 +210,17 @@ export function createActions({ file, now = () => new Date(), writer, dispatcher
       // A failed check counts as available, as the board does. @req FR:reactor/actions/set.kinds.autopilot
       if (k === 'autopilot' && !(await dep.autopilotAvailable(repo).catch(() => true))) throw new ActionError(409, NOT_AVAILABLE);
       // Approve is for the PRs of others and Autopilot for the PRs of the owner, never the other way. @req FR:reactor/actions/author.rule
-      if (k === 'autopilot' || k === 'approve' || k === 'request-changes') {
+      const loopKind = k === 'loop' || (k as string) === 'loop-autopilot';
+      // Loop costs many tokens: Tori only proposes it, and the owner's click on the card is the start. Auto-sweep never starts one. @req FR:reactor/actions/loop.cost.owner
+      if (loopKind && obj(body) && body.source === 'tori' && body.confirmed !== true) throw new ActionError(409, `Blocked: Tori only proposes a Loop. You start it from the card or the menu of ${at}.`);
+      if (k === 'autopilot' || k === 'approve' || k === 'request-changes' || loopKind) {
         const w = await signedIn();
         const mine = (adopted?.adopted?.() ?? []).some((x) => x.toLowerCase() === key.toLowerCase()) || await (async () => { try { const [by, me] = await Promise.all([w.authoredBy(repo, n), w.me()]); return by.login.toLowerCase() === me.toLowerCase(); } catch (e) { throw e instanceof WriteError ? new ActionError(statusOf(e), e.message) : e; } })();
         if (k === 'autopilot' && !mine) throw new ActionError(409, `Blocked: Autopilot is only for your own PRs. ${at} is by someone else.`);
-        if (k !== 'autopilot' && mine) throw new ActionError(409, `Blocked: You cannot ${k === 'approve' ? 'approve' : 'request changes on'} your own PR. ${at} is yours.`);
+        if (loopKind && !mine) throw new ActionError(409, `Blocked: Loop is only for your own PRs. ${at} is by someone else.`);
+        if (k !== 'autopilot' && !loopKind && mine) throw new ActionError(409, `Blocked: You cannot ${k === 'approve' ? 'approve' : 'request changes on'} your own PR. ${at} is yours.`);
+        // Loop then Autopilot is for a PR that has no Autopilot yet. @req FR:reactor/actions/loop.autopilot
+        if ((k as string) === 'loop-autopilot' && await (async () => { try { const names = autopilotLabel() ? [autopilotLabel()!] : labelNames('autopilot', (await w.repoInfo(repo)).labels); for (const nm of names) if (await w.hasLabel(repo, n, nm)) return true; return false; } catch { return false; } })()) throw new ActionError(409, `Blocked: ${at} has Autopilot on already. Use Loop alone.`);
       }
       if (busy.has(key)) throw new ActionError(409, `Another action on ${at} is still running.`);
       busy.add(key);
@@ -266,7 +274,10 @@ export function createActions({ file, now = () => new Date(), writer, dispatcher
           return { key, kind: k, message: `Refreshed ${at}.` };
         }
         // Run now: the next AI action of the PR as an owner request, which starts before all Auto-sweep work. @req FR:reactor/actions/run-now
-        if (DISPATCH.has(k) || k === 'autopilot' || (k as string) === 'run-now') {
+        if (DISPATCH.has(k) || k === 'autopilot' || (k as string) === 'run-now' || (k as string) === 'loop-autopilot') {
+          // The first Loop of a session shows a one-line cost note; the setting turns it off. @req FR:reactor/actions/loop.cost.host
+          if (loopKind && !(obj(body) && body.confirm === true) && !loopNoted && settings()['queue.loop.confirm'] !== 'false') throw new ActionError(409, 'Loop runs several rounds and uses more tokens. Start?', { confirm: 'loop-cost' });
+          if (loopKind) loopNoted = true;
           // An AI run can change the comments of a draft review and break where they attach, so the owner confirms first. @req FR:reactor/actions/draft.confirm
           if (!(obj(body) && body.confirm === true) && (await dep.draftReview(key))) throw new ActionError(409, `You have a draft review on ${at}. An AI run can change its comments and break where they attach. Confirm to run it anyway.`, { confirm: 'draft-review' });
           const w = await signedIn();
@@ -279,13 +290,13 @@ export function createActions({ file, now = () => new Date(), writer, dispatcher
             }
           }
           if (k === 'autopilot') label = await w.setLabel(repo, n, 'autopilot', 'add', autopilotLabel()).catch((e: unknown) => { throw e instanceof WriteError ? new ActionError(statusOf(e), e.message) : e; });
-          const dk: DispatchKind = k === 'autopilot' ? 'sweep' : (k as string) === 'run-now' ? ((await dep.nextKind?.(key)) ?? 'sweep') : (k as DispatchKind);
+          const dk: DispatchKind = k === 'autopilot' ? 'sweep' : loopKind ? 'loop' : (k as string) === 'run-now' ? ((await dep.nextKind?.(key)) ?? 'sweep') : (k as DispatchKind);
           const repoClass = repoClassOf(await w.repoInfo(repo));
           const authored = dk === 'sweep' && repoClass === 'other' ? await w.authored(repo, n) : false;
           const command = dk === 'assist' ? undefined : commandFor(dk, repoClass, repo, n, settings(), authored);
           if (!dispatcher) throw new ActionError(503, 'This version of Reactor cannot ask an agent.');
           const origin = k === 'run-now' ? 'run-now' : k === 'autopilot' ? 'autopilot' : obj(body) && body.source === 'tori' ? 'tori' : 'owner';
-          const request = dispatcher.dispatch({ key, kind: dk, repoClass, origin, ...(command ? { command } : {}) });
+          const request = dispatcher.dispatch({ key, kind: dk, repoClass, origin, ...(command ? { command } : {}), ...((k as string) === 'loop-autopilot' ? { then: 'autopilot' as const } : {}) });
           setSaved({ key, kind: dk, at: now().toISOString() });
           if (label) await reread(key);
           return { key, kind: k, request, ...(label ? { label: label.label, added: label.added } : {}), ...(readied ? { ready: true } : {}), message: label ? (readied ? `Took ${at} out of draft, added ${label.label}, and queued a sweep.` : `Added ${label.label} to ${at} and queued a sweep.`) : `Queued ${A_AN[dk]} ${at}.` };

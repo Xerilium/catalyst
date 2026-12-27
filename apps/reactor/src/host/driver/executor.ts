@@ -28,7 +28,9 @@ export interface Work {
   /** The id of the request, or `comment:{key}:{at}` for a comment. */
   id: string;
   key: string;
-  kind: 'sweep' | 'review' | 'assist' | 'comment' | 'update-status';
+  kind: 'sweep' | 'review' | 'assist' | 'comment' | 'update-status' | 'loop';
+  /** A Loop the owner chained to Autopilot: the label goes on only when the loop ends clean. @req FR:reactor/actions/loop.autopilot */
+  then?: 'autopilot';
   repoClass: DispatchRequest['repoClass'];
   command?: string;
   /** The text of a saved comment. */

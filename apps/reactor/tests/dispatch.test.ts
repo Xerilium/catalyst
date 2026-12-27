@@ -96,3 +96,23 @@ describe('who ended a request', () => {
     expect(d.trail(c.id).at(-1)).toEqual({ at: expect.any(String), state: 'dropped' });
   });
 });
+
+describe('a Loop request', () => {
+  // @req FR:reactor/actions/loop.autopilot.once
+  it('keeps the chain across a restart, and marks it spent once', () => {
+    const { d, file } = make();
+    const r = d.dispatch({ key: 'o/r#5', kind: 'loop', origin: 'owner', repoClass: 'catalyst', command: '/catalyst:pr-loop 5', then: 'autopilot' });
+    expect(r).toMatchObject({ kind: 'loop', then: 'autopilot' });
+    const again = createDispatcher({ file, now: () => new Date('2026-12-16T10:00:00Z') });
+    expect(again.list()[0]).toMatchObject({ then: 'autopilot' });
+    expect(again.markChained(r.id)).toBe(true);
+    expect(again.markChained(r.id)).toBe(false);
+    expect(createDispatcher({ file }).list()[0]).toMatchObject({ chained: true });
+  });
+  // @req FR:reactor/actions/loop.cost.owner
+  it('refuses a loop that Auto-sweep, a brief, or a follow-up asks for', () => {
+    const { d } = make();
+    for (const origin of ['auto-sweep', 'brief', 'follow-up'] as const) expect(() => d.dispatch({ key: 'o/r#5', kind: 'loop', origin, repoClass: 'catalyst' })).toThrow(/Only you start a Loop/);
+    expect(d.list()).toEqual([]);
+  });
+});

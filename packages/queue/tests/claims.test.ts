@@ -109,18 +109,21 @@ describe('approve is for the PRs of others, and Autopilot for the PRs of the own
   const rowsOf = (author: string) => variants.map((v) => groupOf(pr({ author, requested: author === 'owner' ? [] : ['owner'], ...v } as never)));
   const mineRows = rowsOf('owner');
   const otherRows = rowsOf('other');
-  it('offers the owner own PR Autopilot, Sweep, and the like, and never approve, request changes, or review', () => {
+  it('offers the owner own PR Autopilot, Sweep, and the like, and Review, Loop, and Loop then Autopilot, and never approve or request changes', () => {
     for (const r of mineRows) {
       const v = r.detail?.validActions ?? [];
       expect(v, `${r.group}`).not.toEqual(expect.arrayContaining(['approve']));
-      for (const bad of ['approve', 'request-changes', 'review'] as const) expect(v, `${r.group} ${bad}`).not.toContain(bad);
-      if (r.detail?.applied?.includes('autopilot')) expect(v).not.toContain('autopilot'); else expect(v, r.group).toContain('autopilot');
+      for (const bad of ['approve', 'request-changes'] as const) expect(v, `${r.group} ${bad}`).not.toContain(bad);
+      for (const ok of ['review', 'loop'] as const) expect(v, `${r.group} ${ok}`).toContain(ok);
+      // @req FR:reactor/queue/valid.loop
+      if (r.detail?.applied?.includes('autopilot')) { expect(v).not.toContain('autopilot'); expect(v, r.group).not.toContain('loop-autopilot'); } else { expect(v, r.group).toContain('autopilot'); expect(v, r.group).toContain('loop-autopilot'); }
     }
   });
   it('offers the PR of another person Review, Approve, and Request changes, and never Autopilot', () => {
     for (const r of otherRows) {
       const v = r.detail?.validActions ?? [];
       expect(v, r.group).not.toContain('autopilot');
+      for (const bad of ['loop', 'loop-autopilot'] as const) expect(v, `${r.group} ${bad}`).not.toContain(bad);
       for (const ok of ['approve', 'request-changes', 'review'] as const) expect(v, `${r.group} ${ok}`).toContain(ok);
     }
   });

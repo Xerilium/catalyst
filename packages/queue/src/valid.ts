@@ -1,6 +1,7 @@
 /**
  * What the owner can do with a PR, the phrase of what to do next, and the decision the host raises when a run changed nothing.
  * @req FR:reactor/queue/valid.actions
+ * @req FR:reactor/queue/valid.loop
  * @req FR:reactor/queue/rows.doNext
  * @req FR:reactor/decisions/structured.actions.noeffect
  */
@@ -9,11 +10,11 @@ import { isBare } from './card';
 import type { ActionKind, GroupId, QueueRow } from './schema';
 
 /**
- * Whether an action fits the author of the PR: approve, request changes, and review are for the PRs of others, and Autopilot is for the PRs of the owner, never both.
+ * Whether an action fits the author of the PR: approve and request changes are for the PRs of others; Autopilot and Loop are for the PRs of the owner; Review fits both. Approve and Autopilot never go together.
  * One place decides it for the list of valid actions, and the host asks the same question before it writes.
  * @req FR:reactor/queue/valid.author
  */
-export const fitsAuthor = (kind: ActionKind, mine: boolean): boolean => (kind === 'autopilot' ? mine : kind === 'approve' || kind === 'request-changes' || kind === 'review' ? !mine : true);
+export const fitsAuthor = (kind: ActionKind, mine: boolean): boolean => (kind === 'autopilot' || kind === 'loop' || kind === 'loop-autopilot' ? mine : kind === 'approve' || kind === 'request-changes' ? !mine : true);
 
 /** The actions that apply to this PR; Snooze always does. */
 export function validActionsOf(r: QueueRow): ActionKind[] {
@@ -22,6 +23,9 @@ export function validActionsOf(r: QueueRow): ActionKind[] {
   const out: ActionKind[] = ['snooze', 'pin', 'refresh', 'assist', 'sweep'];
   for (const k of ['approve', 'request-changes', 'review'] as const) if (fitsAuthor(k, mine)) out.push(k);
   if (fitsAuthor('autopilot', mine) && !d?.applied?.includes('autopilot')) out.push('autopilot');
+  // Loop runs review and update rounds on the owner's own PR; Loop then Autopilot only while Autopilot is off. @req FR:reactor/queue/valid.loop
+  if (fitsAuthor('loop', mine)) out.push('loop');
+  if (fitsAuthor('loop-autopilot', mine) && !d?.applied?.includes('autopilot')) out.push('loop-autopilot');
   if (d?.draft) out.push('ready');
   if (!d?.draft) out.push('done');
   // A PR that waits in the queue for the AI can start now. @req FR:reactor/queue/valid.actions.run-now

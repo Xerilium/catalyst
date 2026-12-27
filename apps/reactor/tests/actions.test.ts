@@ -20,7 +20,7 @@ let author = 'other';
 beforeEach((ctx) => { author = /utopilot|ready step/.test(ctx.task.name) ? 'dev' : 'other'; });
 
 /** A writer that never reaches GitHub: every call is a spy. */
-const stubWriter = (over: Partial<Record<'approve' | 'markReady' | 'ensureLabel' | 'requestChanges' | 'setLabel' | 'repoInfo' | 'authored' | 'assign' | 'me' | 'authoredBy' | 'comment' | 'requestReview' | 'refreshLabel', unknown>> = {}) => {
+const stubWriter = (over: Partial<Record<'approve' | 'markReady' | 'ensureLabel' | 'requestChanges' | 'setLabel' | 'repoInfo' | 'authored' | 'assign' | 'me' | 'authoredBy' | 'comment' | 'requestReview' | 'refreshLabel' | 'hasLabel', unknown>> = {}) => {
   const w = {
     approve: vi.fn(async () => undefined),
     requestReview: vi.fn(async () => ['Roland']),
@@ -29,6 +29,7 @@ const stubWriter = (over: Partial<Record<'approve' | 'markReady' | 'ensureLabel'
     authored: vi.fn(async () => false),
     authoredBy: vi.fn(async () => ({ login: author, bot: false, fork: false })),
     me: vi.fn(async () => 'dev'),
+    hasLabel: vi.fn(async () => false),
     markReady: vi.fn(async () => { throw new WriteError(409, 'o/r #1 is not a draft.'); }),
     ...over,
   };
@@ -671,5 +672,62 @@ describe('who may be approved and who may have Autopilot', () => {
     await expect(a.act('o/r#9', { kind: 'autopilot' })).resolves.toBeTruthy();
     expect(writer.approve).toHaveBeenCalledWith('o/r', 4);
     await expect(a.act('o/r#9', { kind: 'approve' })).rejects.toMatchObject({ message: expect.stringMatching(/^Blocked: You cannot approve your own PR/) });
+  });
+});
+
+describe('Loop on the PRs of the owner', () => {
+  // @req FR:reactor/actions/loop.run
+  // @req FR:reactor/actions/loop.command
+  it('queues one loop request with the loop command, the owner as origin, and no Autopilot', async () => {
+    const { a, dispatcher } = make();
+    author = 'dev';
+    const r = await a.act('o/r#5', { kind: 'loop', confirm: true });
+    expect(r.request).toMatchObject({ kind: 'loop', origin: 'owner', command: '/catalyst:pr-loop 5' });
+    expect(r.request?.then).toBeUndefined();
+    // One Loop for each PR: a second click is the same request. @req FR:reactor/actions/loop.run
+    await a.act('o/r#5', { kind: 'loop', confirm: true });
+    expect(dispatcher.list().filter((x) => x.kind === 'loop')).toHaveLength(1);
+  });
+  // @req FR:reactor/actions/loop.autopilot
+  it('records the chain on the request of Loop then Autopilot, and a double click keeps one request', async () => {
+    const { a, dispatcher, writer } = make();
+    author = 'dev';
+    await a.act('o/r#5', { kind: 'loop-autopilot', confirm: true });
+    await a.act('o/r#5', { kind: 'loop-autopilot', confirm: true });
+    expect(dispatcher.list()).toHaveLength(1);
+    expect(dispatcher.list()[0]).toMatchObject({ kind: 'loop', then: 'autopilot' });
+    expect(writer.setLabel).not.toHaveBeenCalled();
+  });
+  it('blocks Loop and Loop then Autopilot on the PR of someone else, with no write', async () => {
+    const { a, dispatcher } = make();
+    author = 'other';
+    for (const kind of ['loop', 'loop-autopilot']) await expect(a.act('o/r#5', { kind, confirm: true })).rejects.toMatchObject({ status: 409, message: 'Blocked: Loop is only for your own PRs. o/r #5 is by someone else.' });
+    expect(dispatcher.list()).toEqual([]);
+  });
+  it('blocks Loop then Autopilot while Autopilot is on, and still allows Loop alone', async () => {
+    const { a, dispatcher } = make({ writer: async () => stubWriter({ hasLabel: vi.fn(async () => true) }) });
+    author = 'dev';
+    await expect(a.act('o/r#5', { kind: 'loop-autopilot', confirm: true })).rejects.toMatchObject({ status: 409, message: expect.stringMatching(/^Blocked: o\/r #5 has Autopilot on already/) });
+    expect(dispatcher.list()).toEqual([]);
+    await expect(a.act('o/r#5', { kind: 'loop', confirm: true })).resolves.toBeTruthy();
+  });
+  // @req FR:reactor/actions/loop.cost.host
+  it('asks once per session before the first Loop, and never when the setting turns the note off', async () => {
+    const m = make();
+    author = 'dev';
+    await expect(m.a.act('o/r#5', { kind: 'loop' })).rejects.toMatchObject({ status: 409, message: 'Loop runs several rounds and uses more tokens. Start?', detail: { confirm: 'loop-cost' } });
+    expect(m.dispatcher.list()).toEqual([]);
+    await m.a.act('o/r#5', { kind: 'loop', confirm: true });
+    await expect(m.a.act('o/r#6', { kind: 'loop' })).resolves.toBeTruthy();
+    const off = make({ settings: () => ({ 'queue.loop.confirm': 'false' }) });
+    await expect(off.a.act('o/r#5', { kind: 'loop' })).resolves.toBeTruthy();
+  });
+  // @req FR:reactor/actions/loop.cost.owner
+  it('never starts a Loop for Tori by herself, and never from Auto-sweep, a brief, or a follow-up', async () => {
+    const m = make();
+    author = 'dev';
+    await expect(m.a.act('o/r#5', { kind: 'loop', source: 'tori', confirm: true })).rejects.toMatchObject({ status: 409, message: expect.stringMatching(/^Blocked: Tori only proposes a Loop/) });
+    expect(m.dispatcher.list()).toEqual([]);
+    for (const origin of ['auto-sweep', 'brief', 'follow-up'] as const) expect(() => m.dispatcher.dispatch({ key: 'o/r#5', kind: 'loop', origin, repoClass: 'catalyst' })).toThrow(/Only you start a Loop/);
   });
 });

@@ -53,7 +53,7 @@ function fakeExecutor(name = 'ui', can: (w: Work) => boolean = () => true) {
 const tick = () => new Promise<void>((r) => setTimeout(r, 0));
 const flush = async () => { for (let i = 0; i < 5; i++) await tick(); };
 
-function rig(opts: { confirmTori?: (t: unknown) => Promise<{ ok: boolean; message: string }>; answerChat?: (chatId: string, askId: string, r: { answers: Record<string, string> } | { declined: true }) => Promise<{ ok: boolean }>; dir?: string; killServer?: (pid: number) => void; postComment?: (key: string, text: string) => Promise<void>; board?: () => import('@xerilium/catalyst-queue/schema').QueueList | undefined; decisions?: Parameters<typeof createDriver>[0]['decisions']; values?: Record<string, string>; executors?: SweepExecutor[]; comments?: PrSavedComment[]; context?: Parameters<typeof createDriver>[0]['context']; auto?: Parameters<typeof createDriver>[0]['auto']; rateLow?: () => string | undefined; check?: import('../src/host/driver/preflight').Preflight; quota?: () => { resetAt: string; detail?: string } | undefined; github?: () => import('../src/host/github-meter').GithubUse | undefined; verifyProof?: () => { ok: boolean; reason?: string }; titleOf?: (key: string) => string | undefined; pinned?: () => string[]; verdicts?: Parameters<typeof createDriver>[0]['verdicts']; wip?: Parameters<typeof createDriver>[0]['wip']; status?: Parameters<typeof createDriver>[0]['status']; doctor?: Parameters<typeof createDriver>[0]['doctor']; botRebase?: Parameters<typeof createDriver>[0]['botRebase']; prInfo?: Parameters<typeof createDriver>[0]['prInfo'] } = {}) {
+function rig(opts: { confirmTori?: (t: unknown) => Promise<{ ok: boolean; message: string }>; answerChat?: (chatId: string, askId: string, r: { answers: Record<string, string> } | { declined: true }) => Promise<{ ok: boolean }>; dir?: string; killServer?: (pid: number) => void; postComment?: (key: string, text: string) => Promise<void>; board?: () => import('@xerilium/catalyst-queue/schema').QueueList | undefined; decisions?: Parameters<typeof createDriver>[0]['decisions']; values?: Record<string, string>; executors?: SweepExecutor[]; comments?: PrSavedComment[]; context?: Parameters<typeof createDriver>[0]['context']; auto?: Parameters<typeof createDriver>[0]['auto']; rateLow?: () => string | undefined; check?: import('../src/host/driver/preflight').Preflight; quota?: () => { resetAt: string; detail?: string } | undefined; github?: () => import('../src/host/github-meter').GithubUse | undefined; verifyProof?: () => { ok: boolean; reason?: string }; titleOf?: (key: string) => string | undefined; pinned?: () => string[]; verdicts?: Parameters<typeof createDriver>[0]['verdicts']; wip?: Parameters<typeof createDriver>[0]['wip']; status?: Parameters<typeof createDriver>[0]['status']; doctor?: Parameters<typeof createDriver>[0]['doctor']; botRebase?: Parameters<typeof createDriver>[0]['botRebase']; prInfo?: Parameters<typeof createDriver>[0]['prInfo']; loop?: Parameters<typeof createDriver>[0]['loop'] } = {}) {
   const dir = opts.dir ?? mkdtempSync(join(tmpdir(), 'reactor-drv-'));
   const clock = fakeClock();
   const values: Record<string, string> = { 'queue.agent.auto': 'true', ...(opts.values ?? {}) };
@@ -68,7 +68,7 @@ function rig(opts: { confirmTori?: (t: unknown) => Promise<{ ok: boolean; messag
   comments.list.push(...(opts.comments ?? []));
   const logs: [string, Record<string, unknown>][] = [];
   const fx = fakeExecutor();
-  const driver = createDriver({ executors: opts.executors ?? [fx.ex], dispatcher, comments: { list: () => comments.list, consume: (c) => { comments.consumed.push(c); comments.list = comments.list.filter((x) => x !== c); } }, registry, governor, sampler, values: () => values, clock, file: join(dir, 'driver.json'), log: (e, f) => logs.push([e, f]), ...(opts.killServer ? { killServer: opts.killServer } : {}), ...(opts.postComment ? { postComment: opts.postComment } : {}), ...(opts.context ? { context: opts.context } : {}), ...(opts.auto ? { auto: opts.auto } : {}), ...(opts.doctor ? { doctor: opts.doctor } : {}), ...(opts.botRebase ? { botRebase: opts.botRebase } : {}), ...(opts.prInfo ? { prInfo: opts.prInfo } : {}), ...(opts.board ? { board: opts.board } : {}), ...(opts.rateLow ? { rateLow: opts.rateLow } : {}), ...(opts.check ? { check: () => opts.check } : {}), ...(opts.quota ? { quota: opts.quota } : {}), ...(opts.github ? { github: opts.github } : {}), ...(opts.titleOf ? { titleOf: opts.titleOf } : {}), ...(opts.decisions ? { decisions: opts.decisions } : {}), ...(opts.answerChat ? { answerChat: opts.answerChat } : {}), ...(opts.confirmTori ? { confirmTori: opts.confirmTori as never } : {}), ...(opts.verdicts ? { verdicts: opts.verdicts } : {}), ...(opts.pinned ? { pinned: opts.pinned } : {}), ...(opts.wip ? { wip: opts.wip } : {}), ...(opts.status ? { status: opts.status } : {}) });
+  const driver = createDriver({ executors: opts.executors ?? [fx.ex], dispatcher, comments: { list: () => comments.list, consume: (c) => { comments.consumed.push(c); comments.list = comments.list.filter((x) => x !== c); } }, registry, governor, sampler, values: () => values, clock, file: join(dir, 'driver.json'), log: (e, f) => logs.push([e, f]), ...(opts.killServer ? { killServer: opts.killServer } : {}), ...(opts.postComment ? { postComment: opts.postComment } : {}), ...(opts.context ? { context: opts.context } : {}), ...(opts.auto ? { auto: opts.auto } : {}), ...(opts.doctor ? { doctor: opts.doctor } : {}), ...(opts.botRebase ? { botRebase: opts.botRebase } : {}), ...(opts.prInfo ? { prInfo: opts.prInfo } : {}), ...(opts.board ? { board: opts.board } : {}), ...(opts.rateLow ? { rateLow: opts.rateLow } : {}), ...(opts.check ? { check: () => opts.check } : {}), ...(opts.quota ? { quota: opts.quota } : {}), ...(opts.github ? { github: opts.github } : {}), ...(opts.titleOf ? { titleOf: opts.titleOf } : {}), ...(opts.decisions ? { decisions: opts.decisions } : {}), ...(opts.answerChat ? { answerChat: opts.answerChat } : {}), ...(opts.confirmTori ? { confirmTori: opts.confirmTori as never } : {}), ...(opts.verdicts ? { verdicts: opts.verdicts } : {}), ...(opts.pinned ? { pinned: opts.pinned } : {}), ...(opts.wip ? { wip: opts.wip } : {}), ...(opts.status ? { status: opts.status } : {}), ...(opts.loop ? { loop: opts.loop } : {}) });
   return { dir, clock, values, dispatcher, registry, governor, load, driver, fx, comments, logs, treeCalls, sampler };
 }
 const queue = (r: ReturnType<typeof rig>, key: string, kind: 'review' | 'sweep' | 'assist') => r.dispatcher.dispatch({ key, kind, repoClass: 'catalyst', command: `/c ${kind}` });
@@ -3797,5 +3797,63 @@ describe('why a run or request ended', () => {
     expect(row).toMatchObject({ outcome: 'cancelled', noReason: true });
     expect(row.reason).toBeUndefined();
     expect(row.by).toBeUndefined();
+  });
+});
+
+describe('a Loop chained to Autopilot', () => {
+  const mkRow = (detail: Record<string, unknown> = {}) => ({ url: 'https://github.com/o/r/pull/1', repo: 'o/r', number: 1, title: 'T', action: 'review', reason: '', minutes: 1, collection: 'C', group: 'autopilot', detail: { subject: 'T', mine: true, ...detail } }) as never;
+  const setup = (detail: Record<string, unknown> = {}) => {
+    const calls: string[] = [];
+    const r = rig({ loop: { reread: async () => undefined, autopilot: async (k) => { calls.push(k); }, clear: (k) => { calls.push(`clear ${k}`); } }, board: () => ({ v: 1, at: '2026-12-26T10:00:00Z', user: 'u', rows: [mkRow(detail)], stalled: 0, hidden: 0 }) });
+    r.dispatcher.dispatch({ key: 'o/r#1', kind: 'loop', repoClass: 'catalyst', origin: 'owner', command: '/catalyst:pr-loop 1', then: 'autopilot' });
+    return { r, calls };
+  };
+  const run = async (r: ReturnType<typeof rig>, o: Outcome) => { r.driver.start(); await r.driver.tick(); await flush(); expect(r.fx.started).toHaveLength(1); r.fx.started[0]!.finish(o); await flush(); };
+  // @req FR:reactor/actions/loop.autopilot
+  // @req FR:reactor/actions/loop.autopilot.once
+  it('adds Autopilot exactly once when the loop ends clean, and writes History and a notice', async () => {
+    const { r, calls } = setup();
+    await run(r, { status: 'done', report: 'Two rounds.\nREACTOR-LOOP: clean' });
+    expect(calls).toEqual(['o/r#1']);
+    expect(r.dispatcher.list()[0]).toMatchObject({ status: 'done', chained: true });
+    expect(r.driver.view().notes?.some((n) => /Added Autopilot after a clean loop \(chosen by you\)/.test(n.text))).toBe(true);
+    expect(r.driver.view().notices?.some((n) => /Added Autopilot after a clean loop/.test(n.text))).toBe(true);
+  });
+  it('adds nothing when the request already chained once, as after a restart or a second click', async () => {
+    const { r, calls } = setup();
+    r.dispatcher.markChained(r.dispatcher.list()[0]!.id);
+    await run(r, { status: 'done', report: 'REACTOR-LOOP: clean' });
+    expect(calls).toEqual([]);
+  });
+  it.each([
+    ['a loop that says dirty', { status: 'done', report: 'Two open.\nREACTOR-LOOP: dirty' } as Outcome, {}],
+    ['a loop that says clean while a thread is open', { status: 'done', report: 'REACTOR-LOOP: clean' } as Outcome, { blockers: { threads: { count: 2 } } }],
+    ['a loop that says clean while a check fails', { status: 'done', report: 'REACTOR-LOOP: clean' } as Outcome, { ci: 'failing' }],
+    ['a loop with no result line', { status: 'done', report: 'Done.' } as Outcome, {}],
+    ['a loop that escalated', { status: 'done', report: 'REACTOR-LOOP: escalated' } as Outcome, {}],
+    ['a loop that failed', { status: 'failed', error: 'boom' } as Outcome, {}],
+    ['a loop that was cancelled', { status: 'cancelled' } as Outcome, {}],
+  ])('adds no Autopilot for %s, clears the saved action, and says why in a notice', async (_n, out, detail) => {
+    const { r, calls } = setup(detail);
+    await run(r, out);
+    expect(calls).toEqual(['clear o/r#1']);
+    expect(r.driver.view().notices?.some((n) => /Autopilot was not added/.test(n.text))).toBe(true);
+  });
+  // @req FR:reactor/actions/loop.noask
+  it('turns a question of the loop into a decision, with no Autopilot', async () => {
+    const decisions = createDecisions({ file: join(mkdtempSync(join(tmpdir(), 'reactor-loop-')), 'dec.json') });
+    const calls: string[] = [];
+    const r = rig({ decisions, loop: { reread: async () => undefined, autopilot: async (k) => { calls.push(k); } }, board: () => ({ v: 1, at: '2026-12-26T10:00:00Z', user: 'u', rows: [mkRow()], stalled: 0, hidden: 0 }) });
+    r.dispatcher.dispatch({ key: 'o/r#1', kind: 'loop', repoClass: 'catalyst', origin: 'owner', command: '/catalyst:pr-loop 1', then: 'autopilot' });
+    await run(r, { status: 'done', report: 'REACTOR-QUESTION: Which of the two fixes do you want?\nREACTOR-LOOP: escalated' });
+    expect(calls).toEqual([]);
+    expect(decisions.open('o/r#1')).toMatchObject({ kind: 'ai-question' });
+  });
+  it('leaves a plain Loop alone: no chain, no Autopilot', async () => {
+    const calls: string[] = [];
+    const r = rig({ loop: { reread: async () => undefined, autopilot: async (k) => { calls.push(k); } }, board: () => ({ v: 1, at: '2026-12-26T10:00:00Z', user: 'u', rows: [mkRow()], stalled: 0, hidden: 0 }) });
+    r.dispatcher.dispatch({ key: 'o/r#1', kind: 'loop', repoClass: 'catalyst', origin: 'owner', command: '/catalyst:pr-loop 1' });
+    await run(r, { status: 'done', report: 'REACTOR-LOOP: clean' });
+    expect(calls).toEqual([]);
   });
 });

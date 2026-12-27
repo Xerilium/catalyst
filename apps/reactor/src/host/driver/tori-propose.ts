@@ -6,7 +6,7 @@
 import { cutWord, LIMITS, type QuestionSet } from '@xerilium/catalyst-queue/question';
 import type { Decision } from '../decisions';
 
-export const PROPOSALS = ['approve', 'request-changes', 'comment', 'close', 'setting'] as const;
+export const PROPOSALS = ['approve', 'request-changes', 'comment', 'close', 'setting', 'loop', 'loop-autopilot'] as const;
 export type ProposalKind = (typeof PROPOSALS)[number];
 /** What Tori never does, with any text: the host blocks each one with the plain reason. */
 export const NEVER = /^(merge|label|add-label|remove-label|autopilot|ready|push|permission|permission-mode|delete|force-push)$/i;
@@ -22,6 +22,9 @@ const WORDS: Record<ProposalKind, (label: string, t: string) => string> = {
   comment: (l, t) => `Post this comment on ${l} as you: ${t}`,
   close: (l) => `Close ${l} without merging?`,
   setting: (_l, t) => `Change this setting: ${t}`,
+  // Loop costs many tokens: the card says so, and only the owner's Confirm starts it. @req FR:reactor/actions/loop.cost.owner
+  loop: (l) => `Run a loop on ${l}? It runs several rounds and uses more tokens.`,
+  'loop-autopilot': (l) => `Run a loop on ${l}, then add Autopilot if it ends clean? It runs several rounds and uses more tokens.`,
 };
 
 /** The text of the proposal as the card and the History show it, or a plain reason it is no proposal. */
@@ -104,6 +107,7 @@ export function createToriActs(d: ToriHostDeps) {
         case 'request-changes': return run(() => d.act(t.key, { kind: 'request-changes', body: t.text }), 'Requested changes.');
         case 'comment': return run(() => d.comment(t.key, t.text), 'Posted the comment.');
         case 'close': return run(() => d.close(repo, n), 'Closed the PR.');
+        case 'loop': case 'loop-autopilot': return run(() => d.act(t.key, { kind: t.kind, source: 'tori', confirmed: true, confirm: true }), t.kind === 'loop' ? 'Started the loop.' : 'Started the loop. Autopilot goes on only if it ends clean.');
         case 'setting': return run(async () => d.setting(String(t.payload?.key ?? ''), String(t.payload?.value ?? '')), 'Changed the setting.');
         default: return { ok: false, message: `Blocked: Tori cannot run ${t.kind}.` };
       }

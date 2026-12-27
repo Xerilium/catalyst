@@ -38,6 +38,8 @@
           "refresh",
           "assist",
           "sweep",
+          "review",
+          "loop",
           "done"
         ],
         "doNext": "Open it and decide"
@@ -162,7 +164,10 @@
           "refresh",
           "assist",
           "sweep",
+          "review",
           "autopilot",
+          "loop",
+          "loop-autopilot",
           "ready"
         ],
         "doNext": "Answer the question"
@@ -201,7 +206,10 @@
           "refresh",
           "assist",
           "sweep",
+          "review",
           "autopilot",
+          "loop",
+          "loop-autopilot",
           "done"
         ],
         "doNext": "Test it live"
@@ -241,7 +249,10 @@
           "refresh",
           "assist",
           "sweep",
+          "review",
           "autopilot",
+          "loop",
+          "loop-autopilot",
           "done"
         ],
         "doNext": "Add Autopilot"
@@ -281,7 +292,10 @@
           "refresh",
           "assist",
           "sweep",
+          "review",
           "autopilot",
+          "loop",
+          "loop-autopilot",
           "done"
         ],
         "doNext": "Add Autopilot"
@@ -316,7 +330,10 @@
           "refresh",
           "assist",
           "sweep",
+          "review",
           "autopilot",
+          "loop",
+          "loop-autopilot",
           "done"
         ],
         "doNext": "Add Autopilot"
@@ -351,7 +368,10 @@
           "refresh",
           "assist",
           "sweep",
+          "review",
           "autopilot",
+          "loop",
+          "loop-autopilot",
           "done"
         ],
         "doNext": "Add Autopilot"
@@ -391,7 +411,10 @@
           "refresh",
           "assist",
           "sweep",
+          "review",
           "autopilot",
+          "loop",
+          "loop-autopilot",
           "ready"
         ],
         "doNext": "Take it out of draft and add Autopilot"
@@ -435,7 +458,10 @@
           "refresh",
           "assist",
           "sweep",
+          "review",
           "autopilot",
+          "loop",
+          "loop-autopilot",
           "ready"
         ],
         "doNext": "Take it out of draft and add Autopilot"

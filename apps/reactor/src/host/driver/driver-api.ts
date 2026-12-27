@@ -53,7 +53,7 @@ export interface DriverDeps {
   quota?: () => { resetAt: string; severity?: 'warn' | 'critical'; detail?: string; resource?: string; remaining?: number; limit?: number } | undefined;
   /** True while the sign-in of Claude Code runs. @req FR:reactor/sweep-driver/signin.start */
   signingIn?: () => boolean;
-  dispatcher: Pick<AgentDispatcher, 'list' | 'claim' | 'finish' | 'reclaim' | 'release'> & Partial<Pick<AgentDispatcher, 'cancel' | 'note' | 'trail'>> & Partial<Pick<AgentDispatcher, 'dispatch'>>;
+  dispatcher: Pick<AgentDispatcher, 'list' | 'claim' | 'finish' | 'reclaim' | 'release'> & Partial<Pick<AgentDispatcher, 'cancel' | 'note' | 'trail'>> & Partial<Pick<AgentDispatcher, 'dispatch' | 'markChained'>>;
   comments: { list(): PrSavedComment[]; /** Called when a comment run is done. */ consume(c: PrSavedComment): void };
   /** Tells the PR list that a comment or an action of the owner was handled. @req FR:reactor/sweep-driver/ack.row */
   acked?: (key: string, text: string) => void;
@@ -122,6 +122,8 @@ export interface DriverDeps {
   liveServers?: () => { key: string; state: LiveServerRow['state']; url?: string; note?: string; steps?: string[]; startedAt?: string }[];
   /** Reads every repo again, for Run now. @req FR:reactor/sweep-driver/sweep.now */
   readBoard?: () => Promise<unknown>;
+  /** What a Loop needs of the PR: read it again, add Autopilot after a clean loop, and clear its saved action. @req FR:reactor/actions/loop.autopilot */
+  loop?: { reread(key: string): Promise<void>; autopilot(key: string): Promise<void>; clear?(key: string): void };
   /** What Reactor itself uses, for the usage on request; sampled once a minute. @req FR:reactor/sweep-driver/memory */
   memory?: Pick<Memory, 'view' | 'sample'>;
   /** The PR context: read before a run, written after it. @req FR:reactor/sweep-driver/context.seam */

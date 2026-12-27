@@ -66,3 +66,20 @@ describe('a proposal of Tori', () => {
     expect(await t.acts.confirm({ kind: 'merge', key, text: '' })).toMatchObject({ ok: false, message: expect.stringMatching(/^Blocked: /) });
   });
 });
+
+// @req FR:reactor/actions/loop.cost.owner
+describe('Tori and a Loop', () => {
+  it('can propose a loop, with the cost in the card, and runs nothing until the owner confirms', async () => {
+    const t = deps();
+    expect(proposalOf('loop', key, undefined, 'FH API #36')).toMatchObject({ ok: true, question: 'Run a loop on FH API #36? It runs several rounds and uses more tokens.' });
+    expect(proposalOf('loop-autopilot', key, undefined, 'FH API #36')).toMatchObject({ ok: true, question: expect.stringMatching(/then add Autopilot if it ends clean\? It runs several rounds and uses more tokens\.$/) });
+    expect(await t.acts.propose('loop', key)).toMatchObject({ ok: true, message: expect.stringMatching(/Nothing ran/) });
+    for (const f of Object.values(t.run)) expect(f).not.toHaveBeenCalled();
+  });
+  it('has no tool that runs a loop: only the confirm of the owner does, through the normal path', async () => {
+    const t = deps();
+    expect(Object.keys(t.acts)).not.toContain('loop');
+    await t.acts.confirm({ kind: 'loop-autopilot', key, text: '' });
+    expect(t.run.act).toHaveBeenCalledWith(key, { kind: 'loop-autopilot', source: 'tori', confirmed: true, confirm: true });
+  });
+});
