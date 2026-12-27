@@ -156,7 +156,7 @@ describe('rows', () => {
     }));
     const live = screen.getByRole('region', { name: /Needs live test/ });
     expect(within(live).getByRole('button', { name: /Active server\s*3/ })).toHaveAttribute('aria-expanded', 'true');
-    expect(within(live).getByRole('button', { name: /Waiting for a server\s*1/ })).toBeInTheDocument();
+    expect(within(live).getByRole('button', { name: /Pending\s*1/ })).toBeInTheDocument();
     const ex = (n: number) => within(rowOf(n)).getByText((_, el) => el?.getAttribute('data-cell') === 'extras');
     expect(ex(3).textContent).toBe('Starting');
     expect(within(rowOf(3)).getAllByRole('progressbar').length).toBeGreaterThan(0);

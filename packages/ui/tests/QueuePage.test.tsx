@@ -35,7 +35,7 @@ describe('board', () => {
     await show();
     const names = screen.getAllByRole('button').filter((b) => b.hasAttribute('data-group')).map((b) => [b.textContent, b.getAttribute('aria-expanded')]);
     expect(names).toEqual([
-      ['👀 Needs review3', 'true'], ['Recommend: Approve2', 'true'], ['Recommend: Request changes1', 'true'], ['🧭 Needs decision1', 'true'], ['🔬 Needs live test1', 'true'], ['🔬 Waiting for a server1', 'true'],
+      ['👀 Needs review3', 'true'], ['Recommend: Approve2', 'true'], ['Recommend: Request changes1', 'true'], ['🧭 Needs decision1', 'true'], ['🔬 Needs live test1', 'true'], ['🔬 Pending1', 'true'],
       ['🏷️ Needs Autopilot1', 'false'], ['⏸️ On hold1', 'false'], ['⌛ Waiting on others1', 'false'],
     ]);
     expect(screen.queryByRole('link', { name: '6' })).toBeNull();
@@ -47,9 +47,9 @@ describe('board', () => {
     // A sub-group opens by default once its parent opens. @req FR:reactor/board-page/keep.defaults.sub
     await user.click(screen.getByRole('button', { name: /Needs Autopilot\s?1/ }));
     expect(screen.getByRole('link', { name: '6' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /Waiting for review/ }));
+    await user.click(screen.getByRole('button', { name: /Pending review/ }));
     await waitFor(() => expect(screen.queryByRole('link', { name: '6' })).toBeNull(), { timeout: 5000 });
-    await user.click(screen.getByRole('button', { name: /Waiting for review/ }));
+    await user.click(screen.getByRole('button', { name: /Pending review/ }));
     expect(screen.getByRole('link', { name: '6' })).toBeInTheDocument();
     await act(async () => hh.fire());
     expect(screen.getByRole('link', { name: '6' })).toBeInTheDocument();
@@ -98,7 +98,7 @@ describe('board', () => {
     expect(rowOf(5)).toHaveTextContent('v1');
     // A sub-group opens with its parent. A click on it would close it, and its rows go when the fade timer ends.
     await user.click(screen.getByRole('button', { name: /Needs Autopilot\s?1/ }));
-    expect(screen.getByRole('button', { name: /Waiting for review/ })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: /Pending review/ })).toHaveAttribute('aria-expanded', 'true');
     expect(rowOf(6)).toHaveTextContent('.xe 6');
     expect(rowOf(6)).not.toHaveTextContent('99 ln');
     await user.click(screen.getByRole('button', { name: /Waiting on others/ }));
@@ -171,7 +171,7 @@ describe('board', () => {
     const head = screen.getByRole('button', { name: /Waiting on others/ });
     expect(head).toHaveTextContent('⌛ Waiting on others3');
     expect(head).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByRole('button', { name: /Approved by you/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Approved\d/ })).toBeNull();
     expect(document.querySelectorAll('section[data-parent]')).toHaveLength(1);
     expect(document.querySelectorAll('section[data-sub]')).toHaveLength(0);
     await user.click(head);
@@ -179,9 +179,9 @@ describe('board', () => {
     expect(subs.map((x) => x.getAttribute('data-group-id'))).toEqual(['waiting', 'changes', 'waiting-draft']);
     expect(head.getAttribute('aria-controls')).toBe('rx-gb-grp-waiting');
     expect(screen.getByRole('link', { name: '1' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /Approved by you/ }));
+    await user.click(screen.getByRole('button', { name: /^Approved\d/ }));
     await waitFor(() => expect(screen.queryByRole('link', { name: '1' })).toBeNull());
-    await user.click(screen.getByRole('button', { name: /Approved by you/ }));
+    await user.click(screen.getByRole('button', { name: /^Approved\d/ }));
     expect(screen.getByRole('link', { name: '1' })).toBeInTheDocument();
     await user.click(head);
     expect(saves.at(-1)?.open).toMatchObject({ 'grp-waiting': false, waiting: true });

@@ -20,7 +20,7 @@ describe('still needed', () => {
   });
   /** @req FR:reactor/sweep-driver/monitor.queued.needed */
   it('says a request may not be needed when the PR moved out of the groups its kind serves', () => {
-    expect(stillNeeded(q(), mk(3, 'waiting'), [], NOW)).toEqual({ verdict: 'maybe', text: 'app 3 moved to ⌛ Waiting on others: Approved by you. Check whether this review is still needed.' });
+    expect(stillNeeded(q(), mk(3, 'waiting'), [], NOW)).toEqual({ verdict: 'maybe', text: 'app 3 moved to ⌛ Waiting on others: Approved. Check whether this review is still needed.' });
     expect(stillNeeded(q({ kind: 'sweep' }), mk(3, 'pending'), [], NOW).verdict).toBe('needed');
     expect(stillNeeded(q({ kind: 'sweep' }), mk(3, 'approval'), [], NOW).verdict).toBe('maybe');
     expect(stillNeeded(q({ kind: 'autopilot' }), mk(3, 'autopilot'), [], NOW).verdict).toBe('maybe');
@@ -30,7 +30,7 @@ describe('still needed', () => {
   /** @req FR:reactor/sweep-driver/monitor.queued.needed */
   it('says to check a request when the PR changed after it was queued', () => {
     expect(stillNeeded(q(), mk(3, 'unreviewed', { updatedAt: at(5) }), [], NOW)).toEqual({ verdict: 'maybe', text: 'app 3 changed 5 min ago, after you queued this. Check that it is still needed.' });
-    expect(stillNeeded(q(), mk(3, 'unreviewed', { updatedAt: at(40) }), [], NOW)).toEqual({ verdict: 'needed', text: 'app 3 is still in 👀 Needs review: Not reviewed. This review is still needed.' });
+    expect(stillNeeded(q(), mk(3, 'unreviewed', { updatedAt: at(40) }), [], NOW)).toEqual({ verdict: 'needed', text: 'app 3 is still in 👀 Needs review: Pending AI review. This review is still needed.' });
   });
 });
 

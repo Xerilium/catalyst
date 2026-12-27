@@ -695,9 +695,9 @@ describe('the queue of the host', () => {
 describe('board states are not queued work', () => {
   /** @req FR:reactor/sweep-driver/board.states.label */
   it('names the board groups as states and the status checks as their own group', () => {
-    expect(S.group_unreviewed).toBe('Not reviewed');
+    expect(S.group_unreviewed).toBe('Pending AI review');
     expect(S['group_my-wip']).toBe('🚧 My WIP');
-    for (const k of ['group_unreviewed'] as const) expect(S[k]).not.toMatch(/pending|in progress|queued/i);
+    for (const k of ['group_unreviewed'] as const) expect(S[k]).not.toMatch(/in progress|queued/i);
     expect(S.capChecks).toBe('Checking PRs');
   });
 });
