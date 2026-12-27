@@ -8,7 +8,7 @@ import { agentChoice } from '@xerilium/catalyst-queue/settings';
 import { createDeps } from '../src/host/driver/deps';
 import { agentKindOf, createUiExecutor, launchLine, projectName, savedSession, stableFolder, type Work } from '../src/host/driver/executor';
 import { LaunchError, cliRunner, killTree, sdkRunner, type LaunchSpec, type RunHandle, type RunResult, type Runner } from '../src/host/driver/runner';
-import { createWorktrees, SHALLOW_AT, sourceOf, STATS_MS, tilde, worktreeCapGB } from '../src/host/driver/worktree';
+import { createWorktrees, folderOf, SHALLOW_AT, sourceOf, STATS_MS, tilde, worktreeCapGB } from '../src/host/driver/worktree';
 
 const work = (o: Partial<Work> = {}): Work => ({ id: 'q1', key: 'o/r#5', kind: 'sweep', repoClass: 'catalyst', command: '/catalyst:pr-sweep 5', at: '2026-12-17T10:00:00Z', ...o });
 const wts = { prepare: async () => ({ dir: '/w/1', cleanup: async () => { cleaned++; } }) };
@@ -390,6 +390,28 @@ describe('worktrees', () => {
     // While it runs, a second run of the same name works elsewhere.
     const other = await x.w.prepare(work(), 'o_r_5');
     expect(other.dir).not.toBe(again.dir);
+  });
+  // @req FR:reactor/sweep-driver/run.worktree.reuse
+  // @req FR:reactor/sweep-driver/run.worktree.prune
+  it('holds one folder for each PR over 100 runs, and the sweep leaves no folder of a PR that is gone', async () => {
+    const x = world({ open: new Set(['o/r#1', 'o/r#2', 'o/r#3']) });
+    const adds = () => x.calls.filter((c) => c[3] === 'worktree' && c[4] === 'add').length;
+    const seen = new Set<string>();
+    for (let i = 0; i < 100; i++) {
+      const n = (i % 5) + 1;
+      const wt = await x.w.prepare(work({ key: `o/r#${n}` } as never), folderOf(`o/r#${n}`));
+      seen.add(wt.dir);
+      await wt.cleanup();
+    }
+    // Five PRs make five folders, however many runs they have.
+    expect(seen.size).toBe(5);
+    expect(adds()).toBe(5);
+    const root = [...x.dirs].filter((d) => d.startsWith('/r/wt/') && d.split('/').length === 4);
+    expect(root.length).toBeLessThanOrEqual(5);
+    // PR 4 and 5 are not open now: the sweep removes their folders and keeps the open ones.
+    await x.w.sweep?.();
+    const left = [...x.dirs].filter((d) => d.startsWith('/r/wt/') && d.split('/').length === 4);
+    expect(left.length).toBeLessThanOrEqual(3);
   });
   // @req FR:reactor/sweep-driver/prep.resolve.keep
   it('keeps the worktree of a resolved branch that was not pushed as it is for the rerun, with no fetch and no reset', async () => {
