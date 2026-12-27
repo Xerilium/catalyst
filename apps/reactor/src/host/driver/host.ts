@@ -638,7 +638,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
   setToriSource(() => toriHost.tori.fixing());
   // The agents of the owner, reached only through the session tools. The adapter of the session tools is injected; with none, the list is empty. @req FR:reactor/releases/agents.list.private
   const agents = createAgents({
-    ...(mock ? {} : { file: reactorPath('agents.json') }), tools: sessionTools ?? (mock ? mockSessionTools() : createDesktopBridge({ env: process.env, exec: execTool, values })),
+    ...(mock ? {} : { file: reactorPath('agents.json') }), tools: sessionTools ?? (mock ? mockSessionTools() : createDesktopBridge({ env: process.env, exec: execTool, values, log: (e, f) => log.write(e, f) })),
     raise: (n) => driver.raise({ id: n.id, text: n.text, kind: 'warning', explain: 'Approve it in Claude Desktop, and the agent reads it.', ...(n.action ? { action: n.action } : {}) }), clear: (id) => driver.clearNotice(id),
     // The deep link of a session opens it in Claude Desktop; only a link of that app is opened. @req FR:reactor/releases/engage.desktop
     open: mock ? async () => true : async (link) => { const [cmd, args] = process.platform === 'darwin' ? ['open', [link]] : process.platform === 'win32' ? ['cmd', ['/c', 'start', '', link]] : ['xdg-open', [link]]; return (await execTool(cmd!, args as string[], { timeout: 10_000 })).code === 0; },

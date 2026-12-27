@@ -22,6 +22,11 @@ const KEEP = new Set(['PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'TMPDIR', 'LAN
 const PREFIX = /^(CLAUDE_CODE_|CLAUDE_AGENT_SDK_)/;
 // @req FR:reactor/releases/agents.bridge.setting
 const OFF = 'The Desktop bridge is off in Settings.';
+/** A headless run has no Desktop session tools: Claude Desktop gives them only to the session it started, in its own process. @req FR:reactor/releases/agents.bridge.unavailable */
+const UNREACHABLE = 'Claude Desktop session tools are not reachable from Reactor.';
+/** The fewest minutes between two probes of an unavailable bridge, even when the owner asks. */
+const REPROBE_MS = 10 * 60_000;
+class Unavailable extends Error {}
 const NOT_DESKTOP = 'Open Reactor from Claude Desktop to list its sessions.';
 
 /** True when the environment is one Claude Desktop gave a session. No AI call. */
@@ -45,7 +50,7 @@ function parseAnswer(out: string): unknown {
   const result = outer.result;
   if (outer.is_error === true || typeof result !== 'string') throw new Error('The Desktop bridge answered with an error.');
   const text = result.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
-  if (/^NOT AVAILABLE/i.test(text)) throw new Error('Claude Desktop session tools are not available to this Reactor.');
+  if (/^NOT AVAILABLE/i.test(text)) throw new Unavailable(UNREACHABLE);
   try { return JSON.parse(text); } catch { throw new Error('The Desktop bridge answered text that is not JSON.'); }
 }
 
@@ -81,17 +86,22 @@ function eventOf(x: unknown): SessionEvent | undefined {
   return undefined;
 }
 
-export function createDesktopBridge(d: { env: NodeJS.ProcessEnv; exec: Exec; now?: () => number; values: () => Record<string, string> }): SessionTools & { bridge(): { available: boolean; reason?: string } } {
+export function createDesktopBridge(d: { env: NodeJS.ProcessEnv; exec: Exec; now?: () => number; values: () => Record<string, string>; /** Each call is one line of the log: the tool, the time, the outcome, and the reason; never the prompt or an id. */ log?: (event: string, fields: Record<string, unknown>) => void }): SessionTools & { bridge(): { available: boolean; reason?: string } } {
   const now = d.now ?? Date.now;
   let fails = 0;
   let openUntil = 0;
+  /** What the last failure was, so the pause says it. */
+  let lastFail = '';
+  /** Set when the headless run answered that the tools do not exist; it stays until the app restarts or the owner asks again after 10 min. @req FR:reactor/releases/agents.bridge.unavailable */
+  let unavailableAt: number | undefined;
   let calls: number[] = [];
   let cached: { at: number; list: SessionInfo[] } | undefined;
   const off = () => /^(false|off|no|0)$/i.test((d.values()['agents.desktopBridge'] ?? '').trim());
   const bridge = (): { available: boolean; reason?: string } => {
     if (off()) return { available: false, reason: OFF };
     if (!desktopAvailable(d.env)) return { available: false, reason: NOT_DESKTOP };
-    if (now() < openUntil) return { available: false, reason: `The Desktop bridge is paused after repeated failures. It tries again in ${Math.max(1, Math.ceil((openUntil - now()) / 60_000))} min.` };
+    if (unavailableAt !== undefined) return { available: false, reason: UNREACHABLE };
+    if (now() < openUntil) return { available: false, reason: `The Desktop bridge is paused: ${lastFail || 'its last calls failed'}. It tries again in ${Math.max(1, Math.ceil((openUntil - now()) / 60_000))} min.` };
     return { available: true };
   };
   /** One headless run: one tool, one answer. Counts toward the hourly cap and the breaker. */
@@ -103,13 +113,21 @@ export function createDesktopBridge(d: { env: NodeJS.ProcessEnv; exec: Exec; now
     calls.push(now());
     const model = d.values()['queue.briefModel']?.trim() || 'haiku';
     const prompt = `Call the tool mcp__ccd_session_mgmt__${tool} with exactly these arguments: ${JSON.stringify(args)}. Return only its raw JSON result, nothing else. If the tool does not exist, answer exactly: NOT AVAILABLE.`;
+    const t0 = now();
+    const done = (outcome: string, reason?: string) => d.log?.('bridge.call', { tool, ms: now() - t0, outcome, ...(reason ? { reason } : {}) });
     try {
       const r = await d.exec('claude', ['-p', prompt, '--model', model, '--max-turns', '3', '--output-format', 'json', '--allowedTools', TOOLS.join(',')], { env: bridgeEnv(d.env), timeout: CALL_TIMEOUT_MS });
-      if (r.code !== 0) throw new Error('The Desktop bridge call failed.');
+      if (r.code !== 0) throw new Error(now() - t0 >= CALL_TIMEOUT_MS - 1000 ? `timed out after ${Math.round(CALL_TIMEOUT_MS / 1000)} s` : `exited with code ${r.code}`);
       const x = parseAnswer(r.out);
       fails = 0;
+      done('ok');
       return x;
     } catch (e) {
+      const why = e instanceof Error ? e.message : String(e);
+      // No tools in the headless run is a standing fact, not a failure: no breaker, and no probe again by itself.
+      if (e instanceof Unavailable) { unavailableAt = now(); done('unavailable', why); throw e; }
+      done('failed', why);
+      lastFail = /^(timed out|exited)/.test(why) ? `the last call ${why}` : why.replace(/\.$/, '').replace(/^The Desktop bridge /, 'the last call ');
       if (++fails >= BREAKER_FAILS) { openUntil = now() + BREAKER_MS; fails = 0; }
       throw e;
     }
@@ -117,6 +135,8 @@ export function createDesktopBridge(d: { env: NodeJS.ProcessEnv; exec: Exec; now
   return {
     bridge,
     async list(o) {
+      // The owner's refresh may probe an unavailable bridge again, but never twice in 10 minutes.
+      if (unavailableAt !== undefined && o?.fresh && now() - unavailableAt >= REPROBE_MS) unavailableAt = undefined;
       if (!o?.fresh && cached && now() - cached.at < LIST_TTL_MS) return cached.list;
       const x = await run('list_sessions', {});
       const items = Array.isArray(x) ? x : Array.isArray(rec(x).sessions) ? rec(x).sessions as unknown[] : [];

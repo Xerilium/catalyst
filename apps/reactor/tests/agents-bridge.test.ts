@@ -9,8 +9,9 @@ describe('the Desktop bridge', () => {
     const calls: { cmd: string; args: string[]; env: NodeJS.ProcessEnv }[] = [];
     const answers = o.answers ?? [];
     const exec = async (cmd: string, args: string[], x: { env: NodeJS.ProcessEnv; timeout: number }) => { calls.push({ cmd, args, env: x.env }); return answers.shift() ?? { code: 1, out: '' }; };
-    const tools = createDesktopBridge({ env: o.env ?? DESK, exec, now: () => at, values: () => o.values ?? {} });
-    return { tools, calls, tick: (ms: number) => { at += ms; } };
+    const logs: { event: string; fields: Record<string, unknown> }[] = [];
+    const tools = createDesktopBridge({ env: o.env ?? DESK, exec, now: () => at, values: () => o.values ?? {}, log: (event, fields) => logs.push({ event, fields }) });
+    return { tools, calls, logs, tick: (ms: number) => { at += ms; } };
   };
   const wrap = (result: unknown) => ({ code: 0, out: JSON.stringify({ result: typeof result === 'string' ? result : JSON.stringify(result), is_error: false }) });
 
@@ -65,7 +66,7 @@ describe('the Desktop bridge', () => {
     expect(r.calls[1]!.args.join(' ')).toContain('status?');
   });
   it('throws when a send answers an error, and opens a breaker after 3 failed calls, then tries again after 10 minutes', async () => {
-    const r = rig({ answers: [{ code: 1, out: '' }, { code: 0, out: 'not json' }, wrap('NOT AVAILABLE'), wrap([])] });
+    const r = rig({ answers: [{ code: 1, out: '' }, { code: 0, out: 'not json' }, { code: 0, out: JSON.stringify({ result: 'x', is_error: true }) }, wrap([])] });
     for (let i = 0; i < 3; i++) await expect(r.tools.list()).rejects.toThrow();
     expect(r.tools.bridge()).toMatchObject({ available: false });
     expect(r.tools.bridge().reason).toContain('paused');
@@ -81,5 +82,30 @@ describe('the Desktop bridge', () => {
     await expect(r.tools.send('a', 'more')).rejects.toThrow('limit');
     r.tick(61 * 60_000);
     await expect(r.tools.send('a', 'again')).resolves.toBeUndefined();
+  });
+  // @req FR:reactor/releases/agents.bridge.unavailable
+  it('treats NOT AVAILABLE as a standing fact: one probe, no breaker text, no probe again until the owner asks after 10 minutes', async () => {
+    const r = rig({ answers: [wrap('NOT AVAILABLE'), wrap('NOT AVAILABLE')] });
+    await expect(r.tools.list()).rejects.toThrow('Claude Desktop session tools are not reachable from Reactor.');
+    expect(r.tools.bridge()).toEqual({ available: false, reason: 'Claude Desktop session tools are not reachable from Reactor.' });
+    for (let n = 0; n < 6; n++) await expect(r.tools.list({ fresh: true })).rejects.toThrow('not reachable');
+    r.tick(60 * 60_000);
+    expect(r.tools.bridge().reason).not.toMatch(/paused/);
+    expect(r.calls).toHaveLength(1);
+    await expect(r.tools.send('a', 'hi')).rejects.toThrow('not reachable');
+    expect(r.calls).toHaveLength(1);
+    await expect(r.tools.list({ fresh: true })).rejects.toThrow('not reachable');
+    expect(r.calls).toHaveLength(2);
+  });
+  // @req FR:reactor/releases/agents.bridge.unavailable
+  it('says what failed when calls fail, pauses after three, and logs each outcome with no prompt or id', async () => {
+    const r = rig({ answers: [{ code: 1, out: '' }, { code: 1, out: '' }, { code: 1, out: '' }] });
+    for (let n = 0; n < 3; n++) await expect(r.tools.events('secret-id')).rejects.toThrow('exited with code 1');
+    expect(r.tools.bridge().reason).toBe('The Desktop bridge is paused: the last call exited with code 1. It tries again in 10 min.');
+    expect(r.logs.map((l) => [l.event, l.fields.tool, l.fields.outcome, l.fields.reason])).toEqual(Array(3).fill(['bridge.call', 'list_events', 'failed', 'exited with code 1']));
+    expect(JSON.stringify(r.logs)).not.toContain('secret-id');
+    const ok = rig({ answers: [wrap([])] });
+    await ok.tools.list();
+    expect(ok.logs).toMatchObject([{ event: 'bridge.call', fields: { tool: 'list_sessions', outcome: 'ok' } }]);
   });
 });
