@@ -28,9 +28,20 @@ import { PresenceDot, type PresenceState } from './presence';
 
 export function Avatar({ from, size = 24, presence }: { from: ChatSender; size?: 24 | 28 | 48; presence?: PresenceState | undefined }) {
   return (
-    <span className="rx-av" data-agent={from} data-size={size} data-testid="sender-icon" data-sender={from} aria-hidden>
+    <span className="rx-av" style={{ ['--rx-d' as string]: `${size}px` }} data-agent={from} data-size={size} data-testid="sender-icon" data-sender={from} aria-hidden>
       <FluentAvatar size={size} shape="circular" color="neutral" className="rx-avf" data-gen-theme="genesis" data-gen-mode="light" icon={<span className="rx-avm">{from === 'reactor' ? <ToriIcon /> : MARKS[from]}</span>} />
       {presence && <PresenceDot state={presence} className="rx-avb" testId="avatar-badge" />}
+    </span>
+  );
+}
+
+/** The small circle of a person on GitHub: their picture, and their initial while it loads or when it cannot. @req FR:reactor/focus/path.details */
+export function PersonAvatar({ login, size = 20 }: { login: string; size?: number }) {
+  const [bad, setBad] = useState(false);
+  return (
+    <span className="rx-pav" style={{ width: size, height: size }} aria-hidden>
+      <span>{(login[0] ?? '?').toUpperCase()}</span>
+      {!bad && <img src={`https://avatars.githubusercontent.com/${encodeURIComponent(login)}?s=${size * 2}`} alt="" draggable={false} onError={() => setBad(true)} />}
     </span>
   );
 }

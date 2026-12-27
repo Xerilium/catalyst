@@ -145,9 +145,9 @@ describe('the Answer button of notice details', () => {
     const fly = await screen.findByRole('dialog');
     await within(fly).findByText('Reactor could not rebase.');
     expect(within(fly).queryAllByRole('button', { name: /run log|full log/i }).length + within(fly).queryAllByText(/open full log/i).length).toBe(1);
-    const more = fly.querySelector('details.rx-nd-out') as HTMLDetailsElement;
+    const more = fly.querySelector('.rx-nd-out') as HTMLElement;
     expect(more).not.toBeNull();
-    expect(more.open).toBe(false);
+    expect(more.querySelector('[aria-expanded]')).toHaveAttribute('aria-expanded', 'false');
     unmount();
     const same = hostOf([detail(8, { output: 'catalyst pr 8 failed: Error: gh api failed: HTTP 502.' })]);
     render(<NoticeDetails host={same.host} ids={['status:o/r#8']} onClose={() => undefined} now={NOW} />);

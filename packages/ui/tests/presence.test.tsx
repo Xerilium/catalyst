@@ -28,8 +28,8 @@ describe('agent presence', () => {
     const { rerender } = render(<AgentTalk host={host} repo="acme/app" prNumber={7} onOpen={on} />);
     const chip = await screen.findByRole('button', { name: /^app 7 agent, Working/ });
     expect(presence).toHaveBeenCalledWith('acme/app', 7);
-        // A Fluent Persona with its presence badge, named like the chat header.
-    expect(chip.querySelector('.fui-Persona')).not.toBeNull();
+    // The shared circle avatar, with the name and the status line beside it; no Persona.
+    expect(chip.querySelector('.fui-Persona')).toBeNull();
     // The shared chat avatar shows the Catalyst mark, not initials.
     expect(chip.querySelector('[data-testid="sender-icon"][data-sender="catalyst"]')).not.toBeNull();
     expect(chip.textContent).not.toContain('FA');

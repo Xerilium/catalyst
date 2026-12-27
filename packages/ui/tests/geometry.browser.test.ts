@@ -134,3 +134,52 @@ run('rail at short heights', () => {
     }, 60000);
   }
 });
+
+// @req FR:reactor/chat/tori.look
+run('the avatar circle', () => {
+  let browser: Browser;
+  beforeAll(async () => { browser = await chromium.launch({ executablePath: CHROME! }); });
+  afterAll(async () => { await browser?.close(); });
+  it('sizes the glyph to 75% of the circle and centers it, fills it with the gradient, and scales the presence dot, at every size', async () => {
+    const page = await browser.newPage({ viewport: { width: 1200, height: 800 } });
+    try {
+      await page.goto(URL_!); await page.waitForTimeout(2500);
+      if (await page.locator('[data-testid=focus-leave]').count()) { await page.keyboard.press('Escape'); await page.waitForTimeout(500); }
+      await page.locator('[data-chat-toggle]').first().click(); await page.waitForTimeout(1200);
+      const out = await page.evaluate(() => {
+        const intro = document.querySelector('[data-testid=tori-intro] .rx-av') ?? document.querySelector('.rx-chatempty .rx-av') ?? document.querySelector('.rx-chat .rx-av');
+        if (!intro) return { missing: true as const };
+        const measure = (av: Element) => {
+          const c = av.getBoundingClientRect();
+          const s = av.querySelector('.rx-avm svg')!.getBoundingClientRect();
+          const g = av.querySelector('[data-glyph]')?.getBoundingClientRect() ?? s;
+          const l = s.left, r = s.right, t = s.top, b = s.bottom;
+          const f = av.querySelector('.rx-avf') as HTMLElement;
+          const badge = av.querySelector('.rx-avb') as HTMLElement | null;
+          const bb = badge?.getBoundingClientRect();
+          return { d: c.width, w: (r - l) / c.width, dx: (l + r) / 2 - (c.left + c.width / 2), dy: (t + b) / 2 - (c.top + c.height / 2), gx: (g.left + g.right) / 2 - (c.left + c.width / 2), gy: (g.top + g.bottom) / 2 - (c.top + c.height / 2), bg: getComputedStyle(f).backgroundImage, badge: bb ? { w: bb.width, inside: bb.left >= c.left - 0.5 && bb.right <= c.right + 0.5 && bb.top >= c.top - 0.5 && bb.bottom <= c.bottom + 0.5 } : null };
+        };
+        const host = document.createElement('div'); host.style.cssText = 'position:fixed;left:0;top:0;display:flex;gap:8px;z-index:99999;background:#fff';
+        const rows: Record<string, ReturnType<typeof measure>> = { intro: measure(intro) };
+        for (const d of [20, 24, 28, 48]) {
+          const c = intro.cloneNode(true) as HTMLElement; c.style.setProperty('--rx-d', `${d}px`); c.dataset.size = String(d);
+          if (!c.querySelector('.rx-avb')) { const b = document.createElement('span'); b.className = 'rx-avb'; b.dataset.state = 'available'; c.appendChild(b); }
+          host.appendChild(c); document.body.appendChild(host); rows[String(d)] = measure(c);
+        }
+        host.remove();
+        return { rows };
+      });
+      expect(out, 'no avatar in the chat').not.toHaveProperty('missing');
+      const rows = (out as { rows: Record<string, { d: number; w: number; dx: number; dy: number; gx: number; gy: number; bg: string; badge: { w: number; inside: boolean } | null }> }).rows;
+      for (const [k, m] of Object.entries(rows)) {
+        expect(m.bg, `${k}: the circle has the gradient`).toMatch(/linear-gradient/);
+        expect(Math.abs(m.w - 0.75), `${k}: glyph is 75% of the circle (${m.w})`).toBeLessThanOrEqual(0.02);
+        expect(Math.abs(m.dx), `${k}: glyph centered across (${m.dx})`).toBeLessThanOrEqual(0.5);
+        expect(Math.abs(m.dy), `${k}: glyph centered down (${m.dy})`).toBeLessThanOrEqual(0.5);
+        expect(Math.abs(m.gx), `${k}: the asterisk or atom is on the circle center across (${m.gx})`).toBeLessThanOrEqual(0.5);
+        expect(Math.abs(m.gy), `${k}: the asterisk or atom is on the circle center down (${m.gy})`).toBeLessThanOrEqual(0.5);
+        if (m.badge && Number(k) >= 28 || k === 'intro') { expect(m.badge, `${k}: presence dot`).not.toBeNull(); expect(m.badge!.inside, `${k}: dot inside the circle box`).toBe(true); expect(Math.abs(m.badge!.w - (m.d * 0.25 + 4)), `${k}: dot is 25% plus its ring`).toBeLessThanOrEqual(1); }
+      }
+    } finally { await page.close(); }
+  }, 60000);
+});

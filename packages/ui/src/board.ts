@@ -3,7 +3,7 @@
  */
 import { GROUP_ORDER, GROUP_TREE, NEEDS_ME_GROUPS, PARENT_ORDER, isNeedsMe, parentOf, type ActionKind, type FlagKind, type GroupId, type ParentId, type QueueRow, type RowDetail } from '@xerilium/catalyst-queue/schema';
 import { repoLabel } from '@xerilium/catalyst-queue/settings';
-import { repoIcon } from './emoji';
+import { repoIconOf } from './repoIcon';
 
 /** The selection of the `Latest` chip and of rows with no milestone. */
 export const LATEST = 'latest';
@@ -21,7 +21,7 @@ export const rowKey = (r: Pick<QueueRow, 'repo' | 'number'>) => `${r.repo}#${r.n
 export const msKey = (r: QueueRow): string => r.detail?.milestone?.name ?? NONE;
 
 /** The icon (an emoji or a Fluent icon) a row carries for its repo, else a fixed one. @req FR:reactor/board-page/filter.repo.emoji */
-export const emojiOf = (r: Pick<QueueRow, 'repo' | 'detail'>): string => r.detail?.emoji ?? repoIcon(r.repo);
+export const emojiOf = (r: Pick<QueueRow, 'repo' | 'detail'>): string => repoIconOf(r.repo, r.detail?.emoji);
 
 /** Group ids older saved lists carry. */
 const LEGACY: Record<string, GroupId> = { 'autopilot-review': 'pending' };
@@ -183,7 +183,9 @@ export function repoChips(rows: QueueRow[], s: Sel, collections: string[] = [], 
   const shown = tally(counted(rows, s, 'repos'), (r) => r.repo);
   const collection = new Map(rows.map((r) => [r.repo, r.collection] as const));
   const names = [...new Set(collection.values())];
-  const emoji = new Map(rows.map((r) => [r.repo, emojiOf(r)] as const));
+  // A repo has one icon: the one a row of it carries wins over the default of a row that has none.
+  const emoji = new Map<string, string>();
+  for (const r of rows) if (!emoji.has(r.repo) || r.detail?.emoji) emoji.set(r.repo, emojiOf(r));
   const rank = (n: string) => { const i = collections.indexOf(n); return i < 0 ? collections.length : i; };
   const total = (n: string) => [...all].reduce((t, [repo, c]) => t + (collection.get(repo) === n ? c : 0), 0);
   return names.sort((a, b) => rank(a) - rank(b) || total(b) - total(a) || a.localeCompare(b)).map((name) => ({

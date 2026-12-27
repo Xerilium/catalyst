@@ -14,6 +14,7 @@ import { PrimaryToggle } from './toggles';
 import { FoldRequest, CatalystHealth, CommandsBlock, Fold, OpenPr, commandsSummary, plainRepos, useAutopilot } from './AgentSettings';
 import { IconPicker } from './IconPicker';
 import { repoIcon } from './emoji';
+import { repoIconOf } from './repoIcon';
 import { DEFAULT_COLLECTION_ICON, RepoIcon } from './icons';
 import { AccountCard } from './AccountCard';
 import { SetupCard } from './SetupDialog';
@@ -363,7 +364,7 @@ function Collection({ block, blocks, view, host, save, word, show, filtering, na
   const at = named.findIndex((b) => b.name === block.name);
   const icon = collectionIcons(v)[block.name];
   const state = boardState(block);
-  const strip = [...block.repos].sort((a, b) => rank(a.repo) - rank(b.repo)).slice(0, 6).map((l) => ({ repo: l.repo, icon: l.emoji ?? repoIcon(l.repo), off: !l.included }));
+  const strip = [...block.repos].sort((a, b) => rank(a.repo) - rank(b.repo)).slice(0, 6).map((l) => ({ repo: l.repo, icon: l.emoji ?? repoIconOf(l.repo), off: !l.included }));
   const others = blocks.filter((b) => b.name !== block.name);
   const edit = () => { if (!expanded) onOpen(); setRules(true); };
   return (

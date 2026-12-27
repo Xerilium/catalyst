@@ -71,6 +71,8 @@ interface Props {
     items: { id: string; label: string; line: string; onPick: () => void; disabled?: boolean }[];
   };
   /** While Focus is on, the bar is its header and the command bar holds its commands. @req FR:reactor/focus/view.header */
+  /** The due chip of the one milestone the board shows, beside the title. @req FR:reactor/releases/view.due */
+  due?: { text: string; tone: string };
   focusBar?: { sub: string; due?: { text: string; tone: string }; time: string; keys: () => void; exit: () => void; commands: ReactNode };
   /** The tools the rail does not hold: the Sweep control, and the More menu with Feedback and Settings. @req FR:reactor/board-page/nav.tools.top */
   tools?: { sweep?: ReactNode; onChat?: () => void; onFeedback?: () => void; onSettings?: () => void; settingsOn?: boolean };
@@ -127,6 +129,7 @@ export function TopBar(p: Props) {
           </div>
           {/* The time of the last read sits at the right end of the title row, yellow when stale. @req FR:reactor/board-page/look.header.list.age */}
           {!p.back && p.focusBar?.due && <span className="rx-sh-chip" data-u={p.focusBar.due.tone} data-testid="focus-due">{p.focusBar.due.text}</span>}
+          {!p.back && !p.focusBar && p.due && <span className="rx-sh-chip" data-u={p.due.tone} data-testid="release-due">{p.due.text}</span>}
           {!p.back && p.focusBar ? <span className="rx-hage" data-testid="focus-time">{p.focusBar.time}</span> : !p.back && p.refresh && (p.refresh.stale ? <span className="rx-hage rx-stale">{p.refresh.stale}</span> : p.refresh.age && <span className="rx-hage">{p.refresh.age}</span>)}
   
         </div>

@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ChatHost, ChatPresence } from './chat';
 import { S, t } from './strings';
 import { PresenceIcon } from './chatBits';
-import { Card, CardHeader, Persona, Popover, PopoverSurface, PopoverTrigger } from './genesis';
+import { Card, CardHeader, Popover, PopoverSurface, PopoverTrigger } from './genesis';
 import { Avatar } from './chatParts';
 import { PresenceDot } from './presence';
 import type { ChatSender } from './chat';
@@ -72,7 +72,7 @@ export function useReplyNote(host: ChatHost | undefined, repo: string, prNumber:
 }
 
 /**
- * The agent of a PR as a coworker, the way Teams and Slack show a person: a Fluent Persona with its presence badge, a name, and a status line. The name is the one of the chat header.
+ * The agent of a PR as a coworker, the way Teams and Slack show a person: the shared avatar circle, a name, and a status line with its presence dot. The name is the one of the chat header.
  * A card with the details opens on hover. The whole chip opens the chat. Every place that shows the agent of a PR uses this one chip.
  * @req FR:reactor/chat/presence.show
  * @req FR:reactor/chat/presence.show.offline
@@ -84,7 +84,7 @@ export function AgentChip({ name, state, waiting, onOpen, from = 'catalyst' }: {
     <Popover openOnHover openOnContext={false} mouseLeaveDelay={150} positioning="below-end" withArrow>
       <PopoverTrigger disableButtonEnhancement>
         <button type="button" className="rx-agentchip" data-state={shown} aria-label={t('chatAgentChip', { name, state: status })} onClick={onOpen}>
-          <Persona name={name} secondaryText={<span className="rx-chipstatus"><PresenceDot state={shown} />{status}</span>} avatar={{ initials: null, icon: <Avatar from={from} size={24} />, color: 'neutral' }} size="small" />
+          <Avatar from={from} size={24} /><span className="rx-chiptext"><span className="rx-chipname">{name}</span><span className="rx-chipstatus"><PresenceDot state={shown} />{status}</span></span>
         </button>
       </PopoverTrigger>
       <PopoverSurface role="dialog" aria-label={name} className="rx-agcard">

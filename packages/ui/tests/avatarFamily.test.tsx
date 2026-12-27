@@ -89,3 +89,48 @@ describe('the circle and the stroke of every mark keep their gradient', () => {
     expect(container.querySelector('.rx-avm svg')?.getAttribute('stroke')).toBe('currentColor');
   });
 });
+
+// @req FR:reactor/chat/tori.look
+describe('every avatar is the one component, a gradient circle', () => {
+  it('keeps no Persona and no Fluent avatar outside the one component', () => {
+    const { readdirSync } = require('node:fs') as typeof import('node:fs');
+    const offenders = readdirSync('src').filter((f) => /\.tsx$/.test(f) && !['chatParts.tsx', 'genesis.tsx'].includes(f)).filter((f) => /<Persona\b|<FluentAvatar\b|<FluentA\b/.test(readFileSync(`src/${f}`, 'utf8')));
+    expect(offenders).toEqual([]);
+  });
+  it('never squares an avatar: no rule sets the radius of a Fluent avatar to zero, and the circle keeps its radius', () => {
+    expect(css).not.toMatch(/\.fui-Avatar \{[^}]*border-radius: 0/);
+    expect(css).toMatch(/\.rx-av \.rx-avf \{[^}]*border-radius: 50%/);
+  });
+  it('draws the presence chip of the PR agent with the shared avatar, in the gradient circle', async () => {
+    const { AgentChip } = await import('../src/AgentPresence');
+    const src = readFileSync('src/AgentPresence.tsx', 'utf8');
+    expect(src).toMatch(/<Avatar from=/);
+    expect(AgentChip).toBeTypeOf('function');
+  });
+});
+
+describe('the presence chip', () => {
+  it('renders a gradient circle avatar with the name and the status beside it, with no Persona', async () => {
+    const { AgentChip } = await import('../src/AgentPresence');
+    const { container } = render(<AgentChip name="FTK 2505 agent" state="available" onOpen={() => undefined} />);
+    expect(container.querySelector('.fui-Persona')).toBeNull();
+    const av = container.querySelector('.rx-agentchip .rx-av .rx-avf');
+    expect(av).not.toBeNull();
+    expect(av!.getAttribute('data-gen-mode')).toBe('light');
+    expect(container.querySelector('.rx-agentchip')).toHaveTextContent('FTK 2505 agent');
+    expect(container.querySelector('.rx-agentchip')).toHaveTextContent('Available');
+  });
+});
+
+// @req FR:reactor/chat/tori.look
+describe('the avatar geometry rules', () => {
+  it('sets the glyph box to 75% of the circle and the presence dot to 25% plus its 2px ring, from one size variable, in the shared rules', () => {
+    expect(css).toMatch(/\.rx-avm \{[^}]*width: calc\(var\(--rx-d\) \* 0\.75\)[^}]*height: calc\(var\(--rx-d\) \* 0\.75\)/);
+    expect(css).toMatch(/\.rx-av \.rx-avb \{[^}]*inset-block-end: 0[^}]*inset-inline-end: 0[^}]*width: calc\(var\(--rx-d\) \* 0\.25 \+ 4px\)/);
+    expect(css).not.toMatch(/\.rx-hdav \.rx-avb \{[^}]*(width|inset)/);
+  });
+  it('gives each avatar its size as the one variable', () => {
+    const { container } = render(<Avatar from="reactor" size={48} presence="available" />);
+    expect((container.querySelector('.rx-av') as HTMLElement).style.getPropertyValue('--rx-d')).toBe('48px');
+  });
+});

@@ -21,6 +21,8 @@ import { cardActions, plainAction, verdictOf, type CardAction } from './actions'
 import { extraOf, unblocksOf } from './extra';
 import { factsOf } from './facts';
 import { ShipTrack } from './ShipTrack';
+import { Disclosure } from '../disclosure';
+import { FactsStrip } from './FactsStrip';
 import { dueChip, shipInfo, type Seg } from './ship';
 import { DecisionCard, decisionOf } from './DecisionCard';
 import { plain, plainItem } from './plain';
@@ -149,6 +151,8 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
   /** When the dialog last closed: the Esc that closed it must not also leave Focus. */
   const dialogClosed = useRef(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  // One choice for every step, kept for the session; closed until the owner opens it. @req FR:reactor/focus/path.details
+  const [detOpen, setDetOpen] = useState(() => { try { return sessionStorage.getItem('reactor.focus.details') === '1'; } catch { return false; } });
   const [unOpen, setUnOpen] = useState(false);
   const [help, setHelpState] = useState(false);
   /** The dialog state at once: a key can come before the next render. */
@@ -600,7 +604,7 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
           <div className="rx-fo-refline">
             <a className="rx-fo-ref" data-testid="focus-ref" href={row.url} {...linkOpen(row.url, open)}>{repoName(row.repo)} {row.number}</a>
             <Labels labels={extra.labels} />
-            {row.detail?.milestone && <span className="rx-fo-ms" data-testid="focus-milestone"><SignpostIcon />{`${repoName(row.repo)} ${plain(row.detail.milestone.name)}`}</span>}
+            {row.detail?.milestone && <span className="rx-fo-ms" data-testid="focus-milestone"><SignpostIcon />{plain(row.detail.milestone.name)}</span>}
             {renderAgent && <div className="rx-fo-agent" data-testid="focus-agent">{renderAgent(row)}</div>}
           </div>
           <h2 className="rx-fo-title" data-testid="focus-title">{plain(cardTitle(row))}</h2>
@@ -640,9 +644,9 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
           </section>
             {/* @req FR:reactor/focus/path.details */}
           {row && !dec && !q && (
-            <details className="rx-fo-det" data-testid="focus-details"><summary>{S.focusDetails}</summary>
-              <dl className="rx-fo-facts" aria-label={S.focusFacts}>{factsOf(row, now).map((f) => <div key={f.id} data-fact={f.id}><dt>{f.label}</dt><dd>{f.value}</dd></div>)}</dl>
-            </details>
+            <Disclosure className="rx-fo-det" testId="focus-details" label={S.focusDetails} open={detOpen} onToggle={() => { const next = !detOpen; setDetOpen(next); try { sessionStorage.setItem('reactor.focus.details', next ? '1' : '0'); } catch { /* no storage */ } }}>
+              <FactsStrip row={row} now={now} />
+            </Disclosure>
           )}
           {more && (
             <div className="rx-fo-moreb">

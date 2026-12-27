@@ -23,29 +23,28 @@
 .rx-chatsr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* The avatar tile and its presence badge. */
-.rx-av { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; background: var(--gen-color-surface-2); color: var(--gen-color-text-secondary); }
-.rx-av[data-size='28'] { width: 28px; height: 28px; }
-.rx-av[data-size='48'] { width: 48px; height: 48px; }
-.rx-avf { color: inherit; width: 100%; height: 100%; min-width: 0; border-radius: inherit; }
+.rx-av { --rx-d: 24px; position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; width: var(--rx-d); height: var(--rx-d); border-radius: 50%; background: var(--gen-color-surface-2); color: var(--gen-color-text-secondary); }
+.rx-av[data-size='28'] { --rx-d: 28px; }
+.rx-av[data-size='48'] { --rx-d: 48px; }
+.rx-av .rx-avf { border-radius: 50%; color: inherit; width: 100%; height: 100%; min-width: 0; }
 .rx-avf .fui-Avatar__icon { font-size: inherit; width: 100%; height: 100%; display: inline-flex; align-items: center; justify-content: center; }
-.rx-avm { display: inline-flex; width: 14px; height: 14px; }
-.rx-av[data-size='48'] .rx-avm { width: 26px; height: 26px; }
-.rx-avm svg { width: 100%; height: auto; max-height: 100%; }
+/* The glyph box is 75% of the circle at every size, so the padding is even on all four sides; no use of the avatar sets its own. */
+.rx-avm { display: flex; align-items: center; justify-content: center; width: calc(var(--rx-d) * 0.75); height: calc(var(--rx-d) * 0.75); }
+.rx-avm svg { display: block; width: 100%; height: auto; max-height: 100%; }
 .rx-av[data-agent='reactor'], .rx-av[data-agent='catalyst'], .rx-av[data-agent='claude'], .rx-av[data-agent='agent'] { color: var(--gen-color-text-on-brand); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gen-color-text-on-brand) 14%, transparent); }
 /* The circle is the cyan-to-violet gradient of the mark, from the dark steps of the light ramp (the avatar pins that ramp), so a white glyph reads in both themes. It sits on the Fluent avatar, whose neutral grey would cover anything behind it. */
 .rx-av { --rx-avbg: linear-gradient(135deg, var(--gen-color-accent-50), var(--gen-color-brand-60)); }
 .rx-av[data-agent='reactor'] .rx-avf, .rx-av[data-agent='catalyst'] .rx-avf, .rx-av[data-agent='claude'] .rx-avf, .rx-av[data-agent='agent'] .rx-avf { background: var(--rx-avbg); color: var(--gen-color-text-on-brand); }
-.rx-av[data-agent='reactor'] .rx-avm, .rx-av[data-agent='catalyst'] .rx-avm, .rx-av[data-agent='claude'] .rx-avm, .rx-av[data-agent='agent'] .rx-avm { width: 78%; height: 78%; }
 .rx-av .rx-toriico { width: 100%; height: 100%; }
 .rx-av[data-agent='gemini'] { background: var(--rx-ag-gemini-bg); color: var(--rx-ag-gemini-fg); }
 .rx-av[data-agent='copilot'] { background: var(--rx-ag-copilot-bg); color: var(--rx-ag-copilot-fg); }
 .rx-av[data-agent='codex'] { background: var(--rx-ag-codex-bg); color: var(--rx-ag-codex-fg); }
-.rx-avb { position: absolute; inset-block-end: -3px; inset-inline-end: -3px; width: 10px; height: 10px; box-sizing: border-box; border-radius: 50%; border: 2px solid var(--gen-color-surface-1); background: var(--gen-color-text-secondary); }
+/* The presence dot is 25% of the circle plus its 2px ring, at the corner of the circle box, so it is never clipped. */
+.rx-av .rx-avb { position: absolute; inset-block-end: 0; inset-inline-end: 0; width: calc(var(--rx-d) * 0.25 + 4px); height: calc(var(--rx-d) * 0.25 + 4px); box-sizing: border-box; border-radius: 50%; border: 2px solid var(--gen-color-surface-1); background: var(--gen-color-text-secondary); }
 .rx-av[data-size='24'] .rx-avb { display: none; }
 .rx-hdav { display: inline-flex; flex: none; border-radius: 50%; }
 .rx-hdav:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: 2px; }
 /* The header icon: a clear badge at its corner with a ring in the header color, never cut off; a working agent pulses the badge only. @req FR:reactor/chat/head.icon */
-.rx-hdav .rx-avb { width: 12px; height: 12px; inset-block-end: -4px; inset-inline-end: -4px; border-width: 2px; border-color: var(--gen-color-surface-1); }
 .rx-hdav { position: relative; overflow: visible; }
 @keyframes rx-pulsebadge { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
 @keyframes rx-arc { to { transform: rotate(360deg); } }
@@ -190,7 +189,8 @@
 .rx-agentchip { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: var(--gen-space-s); min-height: 32px; padding: 2px var(--gen-space-s) 2px 2px; border-radius: var(--gen-radius-m); cursor: default; }
 .rx-agentchip:hover { background: var(--gen-color-surface-2); }
 .rx-agentchip:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: 1px; }
-.rx-agentchip .fui-Persona { overflow: visible; }
+.rx-chiptext { display: inline-flex; flex-direction: column; min-width: 0; line-height: 1.2; }
+.rx-chipname { font-weight: var(--gen-type-weight-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rx-agcard .fui-Card { min-width: 180px; }
 
 /* Tori has a panel of her own, beside the nav, below the top bar; the pane never covers it. @req FR:reactor/chat/tori.panel */
@@ -309,7 +309,6 @@ html[data-tori-docked] .rx-main > .rx-work { margin-inline-start: min(440px, 92v
 .rx-emptytitle, .rx-emptysub { text-wrap: balance; max-width: 34ch; margin-inline: auto; }
 .rx-chatempty { text-align: center; }
 .rx-composerbox::placeholder { text-wrap: balance; }
-.rx-agentchip .fui-Avatar { background: transparent; border-radius: 0; overflow: visible; }
 
 /* A question of the agent, as a card in the thread. @req FR:reactor/chat/ask.question */
 .rx-qcard { display: flex; flex-direction: column; gap: 12px; align-self: flex-start; max-width: min(72%, 560px); min-width: min(100%, 260px); box-sizing: border-box; padding: 12px 14px; border-radius: 12px; background: var(--gen-color-surface-2); border: 1px solid var(--rx-hair); text-align: start; }

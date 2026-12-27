@@ -9,56 +9,42 @@ const rows = () => [
   mk(1, 'review', ms('v16', '2026-12-20')), mk(2, 'approval', ms('v16', '2026-12-20')), mk(3, 'waiting', ms('v16', '2026-12-20')),
   mk(4, 'review', ms('v17', '2026-12-01')),
 ];
-const release = () => screen.findByRole('region', { name: 'Release v16' });
+const due = () => screen.findByTestId('release-due');
 
-describe('the release view', () => {
+describe('the release in the top bar', () => {
   /** @req FR:reactor/releases/view.@page @req FR:reactor/releases/view.@page.scope */
-  it('shows when one milestone is selected, with only the PRs of that milestone', async () => {
-    const r = rig(rows(), { milestones: ['v16'] });
-    await show(r);
-    const view = await release();
-    expect(within(view).getByRole('heading', { name: 'v16' })).toBeInTheDocument();
+  it('lists only the PRs of the one milestone, with no body line that repeats the title', async () => {
+    await show(rig(rows(), { milestones: ['v16'] }));
+    await due();
     expect(screen.queryByText('Title 4')).toBeNull();
-  });
-  it('does not show with no milestone or with two', async () => {
-    await show(rig(rows(), {}));
     expect(screen.queryByRole('region', { name: /^Release / })).toBeNull();
+    expect(document.querySelector('.rx-rel')).toBeNull();
   });
-  /** @req FR:reactor/releases/view.lean */
-  it("shows no group counts or PR list above the groups", async () => {
-    await show(rig(rows(), { milestones: ["v16"] }));
-    const view = await release();
-    expect(within(view).queryAllByRole("list")).toHaveLength(0);
+  it('shows no chip with no milestone or with two', async () => {
+    await show(rig(rows(), {}));
+    expect(screen.queryByTestId('release-due')).toBeNull();
   });
   /** @req FR:reactor/releases/view.due */
-  it('shows the due date and the days left', async () => {
+  it('shows the due date and the days left as a chip beside the title, neutral when far, with no icon', async () => {
     await show(rig(rows(), { milestones: ['v16'] }));
-    expect(within(await release()).getByText(/Due Dec 20 · 7 days left/)).toBeInTheDocument();
+    const chip = await due();
+    expect(chip).toHaveTextContent(/Due Dec 20 . 7 days left/);
+    expect(chip).toHaveAttribute('data-u', 'ok');
+    expect(chip.querySelector('svg, .rx-si')).toBeNull();
+    expect(chip.className).toContain('rx-sh-chip');
   });
-  it('marks a past due date', async () => {
+  it('marks a past due date red, with no icon', async () => {
     await show(rig(rows(), { milestones: ['v17'] }));
-    const view = await screen.findByRole('region', { name: 'Release v17' });
-    expect(within(view).getByText(/12 days overdue/)).toBeInTheDocument();
-    expect(view.querySelector('.rx-si[data-tone=warning]')).not.toBeNull();
+    const chip = await due();
+    expect(chip).toHaveTextContent(/12 days overdue/);
+    expect(chip).toHaveAttribute('data-u', 'over');
+    expect(chip.querySelector('svg, .rx-si')).toBeNull();
   });
   /** @req FR:reactor/releases/view.chip */
   it("hides the milestone chip of the rows", async () => {
     await show(rig(rows(), { milestones: ["v16"] }));
-    await release();
+    await due();
     expect(document.querySelector(".rx-groups")).toHaveAttribute("data-release");
-  });
-});
-
-describe('the release header row', () => {
-  /** @req FR:reactor/releases/view.lean */
-  it('is one flat row that never wraps or clips: no box, no bottom gap, the name and due line shrink', async () => {
-    const { readFileSync } = await import('node:fs');
-    const { join } = await import('node:path');
-    const css = readFileSync(join(__dirname, '..', 'src', 'page.css'), 'utf8');
-    expect(css).toMatch(/\.rx-rel \{[^}]*margin: 0; padding: 0; border: 0; background: none/);
-    expect(css).toMatch(/\.rx-relh \{[^}]*flex-wrap: nowrap[^}]*height: 40px/);
-    expect(css).toMatch(/\.rx-relh h2 \{[^}]*text-overflow: ellipsis/);
-    expect(css).toMatch(/\.rx-reld \{[^}]*text-overflow: ellipsis/);
   });
 });
 
@@ -66,9 +52,8 @@ describe('Focus on a release', () => {
   /** @req FR:reactor/focus/enter.button */
   it('keeps the one Focus control of the toolbar for a selected release, with no publish state', async () => {
     await show(rig(rows(), { milestones: ['v16'] }));
-    const view = await release();
-    expect(within(view).queryByRole('group', { name: 'Publish state' })).toBeNull();
-    expect(within(view).queryByRole('button')).toBeNull();
+    await due();
+    expect(screen.queryByRole('group', { name: 'Publish state' })).toBeNull();
     expect(screen.queryByText(/Planned|Publishing/)).toBeNull();
     expect(screen.getAllByRole('button', { name: /^Focus \(/ })).toHaveLength(1);
   });

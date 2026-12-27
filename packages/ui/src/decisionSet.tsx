@@ -13,6 +13,7 @@
 import type { KeyboardEvent, ReactNode } from 'react';
 import type { Answer, QuestionSet } from '@xerilium/catalyst-queue/question';
 import { Button, Link } from './genesis';
+import { Disclosure } from './disclosure';
 import { Context, useDecisions } from './decisionPanel';
 import { linkOpen } from './links';
 import { QuestionCard, type CardAnswer } from './questionCard';
@@ -60,7 +61,7 @@ export function DecisionSet({ set, prKey, open, onDone, extra, onRestate, presel
     <div className="rx-ds" role="group" aria-label={S.ivTitle}>
       {set.original && (
         <>
-          <details className="rx-iv-orig"><summary>{S.ivOriginal}</summary><pre>{set.original}</pre></details>
+          <Disclosure className="rx-iv-orig" label={S.ivOriginal}><pre>{set.original}</pre></Disclosure>
           {onRestate && <Button size="small" appearance="secondary" onClick={onRestate}>{S.ivRestate}</Button>}
         </>
       )}

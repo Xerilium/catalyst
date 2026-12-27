@@ -15,7 +15,7 @@ import type { OpenOptions } from './pane';
 import { linkOpen } from './links';
 import { S, t } from './strings';
 import { DEFAULT_COLLECTION_ICON, RepoIcon } from './icons';
-import { repoIcon } from './emoji';
+import { repoIconOf } from './repoIcon';
 
 type Save = (patch: Values, text: string) => Promise<void>;
 const STEP_LABEL: Record<CommandStep, 'sCmdSweep' | 'sCmdReview' | 'sCmdUpdate'> = { sweep: 'sCmdSweep', review: 'sCmdReview', update: 'sCmdUpdate' };
@@ -687,7 +687,7 @@ export function CatalystHealth({ host, cat: loaded, loading, names = {}, icons =
   /** The row of a Catalyst repo: icon, name, installed version, action, and menu, in fixed columns. @req FR:reactor/board-page/settings.catalyst.cols */
   const row = (r: CatRow, menu: ReactNode, act: ReactNode, o: { role?: boolean } = {}) => (
     <div className="rx-srow rx-catr" {...(o.role ? { role: 'group', 'aria-label': r.name } : {})}>
-      <span className="rx-cati" aria-hidden><RepoIcon value={icons[r.repo.toLowerCase()] ?? repoIcon(r.repo)} /></span>
+      <span className="rx-cati" aria-hidden><RepoIcon value={icons[r.repo.toLowerCase()] ?? repoIconOf(r.repo)} /></span>
       <span className="rx-grow" title={r.repo}>{r.name}</span>
       <span className="rx-m rx-catv" data-tone={r.behind ? 'warn' : undefined} {...(r.version ? {} : { title: S.sCatalystNoVersion })}>{r.version ? <span className="rx-mono">{r.version}</span> : S.sCatalystNoVersion}</span>
       <span className="rx-cata">{act}</span>

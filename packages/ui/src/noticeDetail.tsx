@@ -3,6 +3,7 @@
  */
 import { useEffect, useState } from 'react';
 import { Button, Copy16Regular, Link } from './genesis';
+import { Disclosure } from './disclosure';
 import { ErrorFlyout } from './errorReport';
 import type { NoticeDetail } from './driver';
 import type { QueueHost } from './host';
@@ -93,11 +94,9 @@ export function NoticeDetails({ host, ids, title, onClose, onAction, now = Date.
             </section>
           )}
           {top.output && !repeats && (
-            <details className="rx-nd-out" aria-label={S.ndOutput}>
-              <summary className="rx-nd-outh"><span>{group ? t('ndOutputOf', { pr: top.label ?? top.id }) : S.ndOutput}</span>
-                <Button size="small" appearance="subtle" icon={<Copy16Regular />} onClick={(e) => { e.preventDefault(); void copy(); }}>{copied ? S.ndCopied : S.ndCopy}</Button></summary>
+            <Disclosure className="rx-nd-out" label={group ? t('ndOutputOf', { pr: top.label ?? top.id }) : S.ndOutput} aside={<Button size="small" appearance="subtle" icon={<Copy16Regular />} onClick={() => { void copy(); }}>{copied ? S.ndCopied : S.ndCopy}</Button>}>
               <pre className="rx-nd-pre" tabIndex={0}>{top.output}</pre>
-            </details>
+            </Disclosure>
           )}
           {!group && top.action && top.action.open !== 'details' && onAction && !top.resolved && (
             <div className="rx-nd-act"><Button appearance="primary" onClick={() => { onClose(); onAction(top.id); }}>{top.action.label}</Button></div>

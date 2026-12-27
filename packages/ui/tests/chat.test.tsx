@@ -1305,7 +1305,7 @@ describe('an empty message between tool calls', () => {
 // @req FR:reactor/chat/presence.toggle
 describe('presence marks', () => {
   it('draws the header badge with a ring and a pulse on the badge only, and the tab dot in the brand color, never red', () => {
-    expect(css).toMatch(/\.rx-hdav \.rx-avb \{[^}]*width: 12px[^}]*border-width: 2px/);
+    expect(css).toMatch(/\.rx-av \.rx-avb \{[^}]*width: calc\(var\(--rx-d\) \* 0\.25 \+ 4px\)[^}]*border: 2px solid/);
     expect(css).toMatch(/\.rx-pd\[data-state='working'\] \{ animation: rx-pulsebadge/);
     expect(css).not.toMatch(/::after \{ animation: rx-arc/);
     expect(css).toMatch(/\.rx-pd\[data-state='working'\] \{ background: var\(--gen-color-brand-50\)/);

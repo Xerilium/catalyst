@@ -1,11 +1,13 @@
 /**
  * The board page: PRs in attention groups with filters, row details, and one action per row.
  */
+import { parseEmoji } from './policy';
+import { setRepoIcons } from './repoIcon';
+import { dueChip } from './focus/ship';
 import { createPortal } from 'react-dom';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { FLAG_KINDS, GROUP_TREE, QUEUED_SUBS, parentOf, type ActionKind, type FocusScope, type ParentId, type ActResult, type FlagKind, type GroupId, type Banner, type PageState, type QueueList, type QueueRow } from '@xerilium/catalyst-queue/schema';
 import { useLightDismiss } from './pop';
-import { ReleaseView } from './ReleaseView';
 import { timeLeft } from './focus/timeLeft';
 import { ArrowClockwise16Regular, ArrowCounterclockwise16Regular, Filter16Regular, Button, ErrorBoundary, ErrorCircle24Regular, Link, ProgressBar, TaskListSquareLtr24Regular, ThemeRegion, useTheme } from './genesis';
 import type { LoadStatus, QueueHost } from './host';
@@ -461,7 +463,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   // The collection icons of the policy, for the rail tiles: @req FR:reactor/board-page/settings.structure.icon
   useEffect(() => {
     if (!host.policy) return;
-    const read = () => host.policy!().then((v) => setIcons(Object.fromEntries((v.values['queue.collection-icons'] ?? '').split(';').flatMap((p) => { const [k = '', e = ''] = p.split('='); return k.trim() && e.trim() ? [[k.trim(), e.trim()] as [string, string]] : []; })))).catch(() => undefined);
+    const read = () => host.policy!().then((v) => { setRepoIcons(parseEmoji(v.values['queue.emoji'])); setRepoTick((n) => n + 1); return v; }).then((v) => setIcons(Object.fromEntries((v.values['queue.collection-icons'] ?? '').split(';').flatMap((p) => { const [k = '', e = ''] = p.split('='); return k.trim() && e.trim() ? [[k.trim(), e.trim()] as [string, string]] : []; })))).catch(() => undefined);
     void read();
     return host.subscribe(() => void read());
   }, [host]);
@@ -632,6 +634,8 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   /** The chat of a PR key, where its activity shows. @req FR:reactor/chat/read.activity */
   const openChatOf = (key: string, kind?: string) => { const r = all.find((x) => `${x.repo}#${x.number}`.toLowerCase() === key.toLowerCase()); if (!r) return; if (kind) setActFocus((f) => ({ kind, n: (f?.n ?? 0) + 1 })); requestChat(r); };
   // An action the owner takes shows in the open chat of its PR at once, as Requested, until the host row replaces it. @req FR:reactor/chat/read.activity.live
+  // The icons of Settings reach every place that draws a repo icon through one resolver. @req FR:reactor/board-page/filter.repo.emoji
+  const [, setRepoTick] = useState(0);
   const [actPending, setActPending] = useState<{ pending: ActivityEvent[]; version: number }>({ pending: [], version: 0 });
   const [actFocus, setActFocus] = useState<{ kind: string; n: number } | undefined>();
   const activityActions = {
@@ -1051,6 +1055,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       menu={openMenu} back={settingsOpen ? closeSettings : monitoringOpen ? closeMonitoring : undefined} heading={monitoringOpen && !settingsOpen ? S.monTitle : undefined} noSearch={monitoringOpen && !settingsOpen} filters={list && list.rows.length > 0 && !railOn && rail.fits ? () => rail.toggle({}) : undefined}
       rail={list && list.rows.length > 0 ? railState : undefined}
       focus={list && list.rows.length > 0 ? { count: focusCount, on: !!focus, onLeave: chrome?.exit ?? (() => leaveFocus()), items: [], onView: askFocus } : undefined}
+      due={!focus && ship?.dueOn ? dueChip(ship.dueOn, now()) : undefined}
       focusBar={focus && chrome ? { ...(chrome.ship?.due ? { due: chrome.ship.due } : {}), sub: chrome.ship ? t('focusCleared', { n: chrome.ship.n, m: chrome.ship.m }) : chrome.m === 1 ? t('focusPos1', { n: chrome.n }) : t('focusPos', { n: chrome.n, m: chrome.m }), time: chrome.minutes > 0 && !chrome.ship ? timeLeft(chrome.minutes) : '', keys: chrome.keys, exit: chrome.exit, commands: <FocusCommands chrome={chrome} /> } : undefined}
       refresh={list ? { onClick: () => void refresh(), onAll: driver?.view ? () => void driver.sweepNow() : undefined, busy: refreshing, tip: t('refreshTip', { age: ageText(ageMs), time: at }), panel: refreshPanel, stale: ageMs > STALE_MS ? t('staleAge', { age: ageText(ageMs) }) : undefined, age: t('staleAge', { age: ageText(ageMs) }) } : undefined}
       pane={host.pane ? { on: pane.isOpen, toggle: pane.toggle } : undefined} tray={toolsInRail ? undefined : <NotifyTray place="top" blocked={hostUi.blocked} />}
@@ -1155,7 +1160,6 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       {focus ? <FocusView key={JSON.stringify(focus)} onFix={runFix} {...(ship ? { ship } : {})} {...(host.chat ? { renderAgent: (row: QueueRow) => <AgentTalk host={host.chat} repo={row.repo} prNumber={row.number} onOpen={() => requestChat(row)} /> } : {})} rows={focusRows(focus)} now={now()} {...(focus.keys ? { scope: t('focusKeys', { n: focus.keys.length }) } : focus.all ? { scope: S.focusAllScope } : focus.group ? { scope: groupTitle(focus.group) } : focus.parent ? { scope: groupTitle(focus.parent as ParentId) } : {})} {...(Object.keys(focus).length ? { scopeOf: focus } : {})} {...(resumeFocus(ps.focus, focus, now()) ? { saved: resumeFocus(ps.focus, focus, now()) } : {})} mode={ps.focus?.mode} boxMinutes={ps.focus?.boxMinutes} onSave={(k) => patch({ focus: k })} item={itemOf} open={open} act={(row, kind) => (isFollowupRow(row) ? undefined : act(row, kind, undefined, true))} onShow={(r) => { if (!r?.url || !host.pane) return; if (!focusPane.current) { focusPane.current = true; pane.openUrl(r.url); } else if (pane.isOpen) host.open(r.url); }} agent={host.focus} onChrome={setChrome} onExit={leaveFocus} onClearScope={() => setFocus({})} onRestate={host.setComment ? (r) => { setComment(rowKey(r), S.restateComment, r); void act(r, 'assist'); } : undefined} />
       : all.length === 0 ? <><EmptyNote first={first} onRefresh={() => void refresh()} onSettings={openSettings} /><OwnNote status={status} onSettings={openSettings} /></> : (
         <>
-          {oneRelease && <ReleaseView name={oneRelease} rows={shown} now={now()} />}
           <div className="rx-groups" data-release={oneRelease ? true : undefined}>
             {groups.length === 0 && <NoMatch sel={sel} needsMe={needsMe} onNeedsMe={(on) => navPatch({ act: on })} onRepos={(repos) => navPatch({ repos })} onMilestones={(milestones) => navPatch({ milestones })} onSearch={setSearch} onClear={clearAll} />}
             {layout === 'flat' ? groups.map((g) => group(g, flatTitle(g.id))) : layers(groups).map((l) => (l.parent

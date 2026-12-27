@@ -131,10 +131,22 @@ a.rx-fo-ref:hover { color: var(--gen-color-text-primary); text-decoration: under
 .rx-fo-skel { display: flex; gap: 8px; margin: 24px 0 0; }
 .rx-fo-skel > span { height: 40px; width: 120px; border-radius: 10px; background: var(--gen-color-surface-raised); }
 .rx-fo-skel > span:last-child { width: 72px; }
-.rx-fo-facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 12px 0 0; font-size: 14px; line-height: 20px; }
-.rx-fo-facts > div { display: contents; }
-.rx-fo-facts dt { color: var(--gen-color-text-secondary); }
-.rx-fo-facts dd { margin: 0; color: var(--gen-color-text-primary); }
+.rx-fo-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin: 8px 0 0; font-size: 13px; line-height: 20px; color: var(--gen-color-text-primary); }
+.rx-fact { display: inline-flex; align-items: center; gap: 4px; min-height: 24px; }
+.rx-fact svg { flex: none; width: 16px; height: 16px; color: var(--gen-color-text-secondary); }
+.rx-fa { color: var(--gen-color-status-success-fg); }
+.rx-fd { color: var(--gen-color-status-error-fg); }
+.rx-fmuted { color: var(--gen-color-text-secondary); }
+.rx-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--gen-color-text-secondary); }
+.rx-dot[data-state=passing] { background: var(--gen-color-status-success-fg); }
+.rx-dot[data-state=failing] { background: var(--gen-color-status-error-fg); }
+.rx-dot[data-state=pending] { background: var(--gen-color-status-warning-fg); }
+.rx-fact [data-state=passing] { color: var(--gen-color-status-success-fg); }
+.rx-fact [data-state=failing] { color: var(--gen-color-status-error-fg); }
+.rx-fact [data-state=pending] { color: var(--gen-color-status-warning-fg); }
+.rx-pav { position: relative; flex: none; display: inline-grid; place-items: center; border-radius: 50%; overflow: hidden; background: var(--gen-color-surface-2); color: var(--gen-color-text-secondary); font-size: 11px; font-weight: var(--gen-type-weight-semibold); }
+.rx-pav img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.rx-disc-h { display: flex; align-items: center; justify-content: space-between; gap: var(--gen-space-s); }
 .rx-pf-opts { max-height: min(50vh, 360px); overflow-y: auto; padding-inline-end: 4px; }
 /* @req FR:reactor/focus/path.flat */
 .rx-fo-dq { display: flex; flex-direction: column; gap: var(--gen-space-s); margin-block-end: var(--gen-space-m); }
@@ -155,13 +167,14 @@ a.rx-fo-ref:hover { color: var(--gen-color-text-primary); text-decoration: under
 .rx-sh-seg[data-s=cur] i { background: none; box-shadow: inset 0 0 0 1.5px var(--gen-color-brand-50); }
 .rx-sh-seg[data-s=others] i { border-top: 1px dashed var(--gen-color-text-secondary); }
 .rx-sh-seg:hover i { filter: brightness(1.3); }
+/* The progress and the PR below it are unrelated groups: 32 px apart, the track and its counts 4 px. */
+.rx-sh-wrap { margin-block-end: 32px; }
 .rx-sh-line { display: flex; justify-content: space-between; margin-top: 4px; font-size: 12px; line-height: 16px; color: var(--gen-color-text-secondary); }
 .rx-sh-line b { color: var(--gen-color-text-primary); font-weight: 600; }
 .rx-sh-end { margin-top: 24px; padding: 24px 0; text-align: start; }
 .rx-sh-end h2 { margin: 0; font-size: 20px; line-height: 28px; font-weight: 600; }
 .rx-sh-end p { margin: 8px 0 0; max-width: 46ch; color: var(--gen-color-text-secondary); }
 .rx-fo-det { margin-top: 16px; }
-.rx-fo-det summary { cursor: pointer; font-size: 12px; color: var(--gen-color-text-secondary); }
 @media (prefers-reduced-motion: reduce) { .rx-sh-seg i { transition: none; } }
 
 .rx-ol { display: flex; flex-direction: column; gap: var(--gen-space-xs); }

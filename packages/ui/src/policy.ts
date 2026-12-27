@@ -327,7 +327,7 @@ export function listRepos(view: PolicyView, read: { repo: string; collection?: s
     return {
       repo, owner: hand ? null : ownerOf(repo), byHand: has(byHand, repo),
       included: !has(csv(v['queue.exclude-repos']), repo),
-      emoji: emoji.find(([k]) => same(k, repo))?.[1], open: open[repo] ?? open[names.find((n) => same(n, repo)) ?? repo] ?? 0,
+      emoji: (emoji.find(([k]) => same(k, repo)) ?? emoji.find(([k]) => same(k, ownerOf(repo))))?.[1], open: open[repo] ?? open[names.find((n) => same(n, repo)) ?? repo] ?? 0,
     };
   });
   const rank = (l: RepoLine) => (l.owner === null ? 1 : 0);

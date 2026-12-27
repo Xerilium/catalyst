@@ -244,13 +244,28 @@ describe('label pills in the dark theme', () => {
 });
 
 describe('the facts of a PR with no review', () => {
+  // @req FR:reactor/focus/path.details
+  it('keeps Details closed by default and remembers the choice for the session', async () => {
+    sessionStorage.removeItem('reactor.focus.details');
+    await go([appr(1, { brief: 'Fine.', verdict: 'approve', author: 'octo' } as never)]);
+    const b = screen.getByTestId('focus-details');
+    expect(b).toHaveAttribute('aria-expanded', 'false');
+    expect(document.querySelector('.rx-fo-facts')).not.toBeVisible();
+    await userEvent.setup().click(b);
+    expect(b).toHaveAttribute('aria-expanded', 'true');
+    expect(sessionStorage.getItem('reactor.focus.details')).toBe('1');
+    sessionStorage.removeItem('reactor.focus.details');
+  });
   // @req FR:reactor/focus/review.facts
   // @req FR:reactor/focus/path.details
   it('shows the facts the board knows, with no wait for the AI', async () => {
     await go([appr(1, { brief: 'Fine.', verdict: 'approve', author: 'octo', ci: 'failing', files: 3, added: 40, deleted: 12, xeLines: 25, size: undefined, updatedAt: '2026-12-13T09:00:00Z' } as never)]);
     const facts = document.querySelector('.rx-fo-facts') as HTMLElement;
     expect(within(facts).getByText('octo')).toBeInTheDocument();
-    expect(facts).toHaveTextContent('3 files, +40 -12, 25 spec lines');
+    expect(facts).toHaveTextContent('3 files');
+    expect(facts.querySelector('.rx-fa')).toHaveTextContent('+40');
+    expect(facts.querySelector('.rx-fd')).toHaveTextContent('-12');
+    expect(facts).toHaveTextContent('25 spec lines');
     expect(facts).toHaveTextContent('Failing');
     expect(facts).toHaveTextContent('Not approved yet');
     expect(facts).toHaveTextContent('3h ago');

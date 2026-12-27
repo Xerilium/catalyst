@@ -14,6 +14,7 @@ import { PanelRight24Regular, ArrowClockwise24Regular, ArrowLeft24Regular, Arrow
 import type { QueueHost } from './host';
 import type { Platform } from './platform';
 import { DEFAULT_COLLECTION_ICON, RepoIcon } from './icons';
+import { repoIconOf } from './repoIcon';
 import { crumbOf, chipOf, paneKey, paneReserve, paneLayout, prKeyOf, stepWidth, toolbarState, type PaneCommand, type PaneEvent, type PaneNotice, type PaneState, type OpenOptions } from './pane';
 import { repoName, rowKey } from './board';
 import { FlyoutRoot } from './flyout';
@@ -427,7 +428,7 @@ function Toolbar({ state, address, row, repos, icons, onFilter, pane, onAct, tog
             {row && <>{sep}<button type="button" className="rx-cr" data-kind="collection" title={t('paneShowOnly', { name: row.collection })} onClick={() => onFilter?.(repos)}>
               <RepoIcon value={icons?.[row.collection] ?? DEFAULT_COLLECTION_ICON} /><span>{row.collection}</span></button></>}
             {sep}<button type="button" className="rx-cr" data-kind="repo" title={t('paneShowOnly', { name: `${crumb.owner}/${crumb.repo}` })} onClick={() => onFilter?.([`${crumb.owner}/${crumb.repo}`])}>
-              {row?.detail?.emoji && <RepoIcon value={row.detail.emoji} />}<span>{row ? repoName(row.repo) : crumb.repo}</span></button>
+              <RepoIcon value={repoIconOf(row?.repo ?? crumb.repo, row?.detail?.emoji)} /><span>{row ? repoName(row.repo) : crumb.repo}</span></button>
             {sep}<button type="button" className="rx-cr rx-cr-pr" data-kind="pr" title={`${S.paneCopy}: ${prTitle || `#${crumb.number}`}`} aria-label={`${S.paneCopy}: #${crumb.number} ${prTitle}`.trim()} onClick={copy}>
               <b>#{crumb.number}</b><i className="rx-pdiv" aria-hidden /><span>{prTitle}</span></button>
           </>}

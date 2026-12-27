@@ -932,13 +932,6 @@ li:not(:hover):not(:focus-within):not([aria-selected=true]) .rx-answer { opacity
 .rx-ringsi .rx-si svg { width: 1em; height: 1em; }
 .rx-capg .rx-ringw, .rx-capg-lg .rx-ringw { --rx-ring: 20px; }
 /* The release view above the groups. @req FR:reactor/releases/view.@page */
-.rx-rel { margin: 0; padding: 0; border: 0; background: none; }
-.rx-relh { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--gen-space-m); height: 40px; box-sizing: border-box; padding: 0 var(--gen-space-m); min-width: 0; }
-.rx-relh h2 { flex: 0 1 auto; min-width: 0; margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--gen-type-body1-size); font-weight: var(--gen-type-weight-semibold, 600); }
-.rx-reld { flex: 0 1 auto; min-width: 0; display: inline-flex; align-items: center; gap: var(--gen-space-xs); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.rx-reld[data-past] { color: var(--gen-color-status-warning-fg); }
-.rx-relh > .rx-grow { flex: 1 1 0; min-width: 0; }
-.rx-relh > :not(h2):not(.rx-reld):not(.rx-grow) { flex: none; white-space: nowrap; }
 
 /* Every row of a release shares its milestone, so the chip adds nothing. @req FR:reactor/releases/view.chip */
 .rx-groups[data-release] .rx-ms { visibility: hidden; }
