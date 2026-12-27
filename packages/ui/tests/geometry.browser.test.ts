@@ -338,3 +338,28 @@ run("narrow windows and 200% zoom", () => {
     }, 90000);
   }
 });
+
+// @req FR:reactor/sweep-driver/monitor.quick
+run('the Monitoring overview', () => {
+  let browser: Browser;
+  beforeAll(async () => { browser = await chromium.launch({ executablePath: CHROME! }); });
+  afterAll(async () => { await browser?.close(); });
+  for (const [w, h] of [[1280, 800], [800, 700]] as const) {
+    it(`keeps the Status checks line below the cards, with a gap, at ${w} px`, async () => {
+      const page = await browser.newPage({ viewport: { width: w, height: h } });
+      try {
+        await page.goto(`${URL_!}#/monitoring`); await page.waitForTimeout(2500);
+        const r = await page.evaluate(() => {
+          const q = document.querySelector('.rx-quickrow');
+          if (!q) return null;
+          const top = q.getBoundingClientRect().top;
+          const cards = [...document.querySelectorAll('.rx-mgrp > *, .rx-mgrid2 > *')].map((c) => c.getBoundingClientRect()).filter((c) => c.width > 0 && c.top < top + 40 && c.bottom > top - 200);
+          const above = cards.filter((c) => c.top < top);
+          return { top, lowest: Math.max(...above.map((c) => c.bottom)) };
+        });
+        expect(r, 'the Status checks line shows').not.toBeNull();
+        expect(r!.top - r!.lowest, 'px between the lowest card and the line').toBeGreaterThanOrEqual(4);
+      } finally { await page.close(); }
+    }, 60000);
+  }
+});

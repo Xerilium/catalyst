@@ -867,7 +867,7 @@ li:not(:hover):not(:focus-within):not([aria-selected=true]) .rx-answer { opacity
 .rx-row[data-group=pending] .rx-qtag { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* The time to clear the queue sits in line with the flyout header. @req FR:reactor/sweep-driver/queue.drain */
 .rx-drain { margin: 0; padding: var(--gen-space-xs) var(--gen-space-l); color: var(--gen-color-text-secondary); }
-.rx-quickrow { margin: calc(-1 * var(--gen-space-s)) 0 var(--gen-space-m); }
+.rx-quickrow { margin: var(--gen-space-s) 0 var(--gen-space-m); }
 /* The status icon takes its color from the status token of its tone. @req FR:reactor/board-page/look.status.icon */
 .rx-si { display: inline-flex; flex: none; }
 .rx-si[data-tone=warning] { color: var(--gen-color-status-warning-fg); }
