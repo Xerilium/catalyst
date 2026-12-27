@@ -215,7 +215,9 @@ export function createDriver(d: DriverDeps): Driver {
   // What uses the machine, read only while a metric is near or over. @req FR:reactor/sweep-driver/governor.top.idle
   let used: Usage | undefined;
 
-  const emit = () => { settleSweep(); for (const fn of subs) fn(); };
+  /** The longest run of work in one pass before the loop is given back. */
+  const SLICE_MS = 15;
+  const emit = () => { snap = undefined; settleSweep(); for (const fn of subs) fn(); };
   // Only the runs of Reactor count; the servers and sessions it did not start never do. @req FR:reactor/sweep-driver/governor.census.limit
   // A cloud run uses nothing of this Mac. @req FR:reactor/sweep-driver/cloud.capacity
   const remote = new Set(d.executors.filter((x) => x.place === 'cloud').map((x) => x.name));
@@ -301,7 +303,13 @@ export function createDriver(d: DriverDeps): Driver {
   };
   /** Why a queued request is out of the pending work, or undefined when it is in. A request never leaves the queue with no reason. @req FR:reactor/sweep-driver/request.trail */
   /** The PRs with a draft review of the owner on the last board read. */
-  const draftedNow = () => new Set((d.board?.()?.rows ?? []).filter((r) => r.detail?.draftReview).map((r) => `${r.repo}#${r.number}`.toLowerCase()));
+  // A set read from the board is built once for each board list, not once for each request. @req NFR:reactor/sweep-driver/perf.tick
+  const fromBoard = (pick: (r: import('@xerilium/catalyst-queue/schema').QueueRow) => boolean) => {
+    let seen: unknown;
+    let rows = new Set<string>();
+    return (): Set<string> => { const b = d.board?.(); if (b !== seen || !b) { seen = b; rows = new Set((b?.rows ?? []).filter(pick).map((r) => `${r.repo}#${r.number}`.toLowerCase())); } return rows; };
+  };
+  const draftedNow = fromBoard((r) => !!r.detail?.draftReview);
   /** An Autopilot click is never refused for a draft review: its sweep waits for the owner to submit it. @req FR:reactor/sweep-driver/auto.draft.autopilot */
   const draftHeld = (r: { key: string; origin?: string }) => r.origin === 'autopilot' && draftedNow().has(r.key.toLowerCase());
   const skipWhy = (r: { id: string; key: string; origin?: string }): string | undefined => {
@@ -1139,7 +1147,16 @@ export function createDriver(d: DriverDeps): Driver {
   };
   /** The question of a PR the AI gave up on: what happened, and what the owner can say. @req FR:reactor/sweep-driver/queue.waiting.gone */
 
-  const queueNow = (): import('./types').QueueSnapshot => buildQueueSnapshot({
+  // The queue is built once for the calls of one turn of the loop, so a view that asks for it three times pays once. A change through `emit` drops it. @req NFR:reactor/sweep-driver/perf.tick
+  let snap: import('./types').QueueSnapshot | undefined;
+  const queueNow = (): import('./types').QueueSnapshot => {
+    if (snap) return snap;
+    const q = buildQueueNow();
+    snap = q;
+    queueMicrotask(() => { if (snap === q) snap = undefined; });
+    return q;
+  };
+  const buildQueueNow = (): import('./types').QueueSnapshot => buildQueueSnapshot({
     d, clock, pending, autoItems, skipWhy, busy, blocked, failing, holding, isAuto, isAiRun, STARVE_MS, BACKOFF_MS, SNAPSHOT_ITEMS, lastWhy, failedAt, repeats, inflight,
     get sys() { return sys; }, get draining() { return draining; }, get paused() { return paused; },
   });
@@ -1157,9 +1174,7 @@ export function createDriver(d: DriverDeps): Driver {
   const { watchBots, resolveOrAskBot } = createBots({ d, clock, botWait, resolves, save, record, tick: () => api.tick() });
   const { parkable, repeatSeen, repeatHeld } = createRepeat({ d, clock, repeats, save, log, record, emit, runNotices, failureNotice, isAuto });
   /** The PRs that an assignee other than the owner holds, in lower case. @req FR:reactor/sweep-driver/release */
-  function awayKeys(): Set<string> {
-    return new Set((d.board?.()?.rows ?? []).filter((r) => r.detail?.assignee).map((r) => `${r.repo}#${r.number}`.toLowerCase()));
-  }
+  const awayKeys = fromBoard((r) => !!r.detail?.assignee);
   let filledAt = -Infinity;
   let passFn: (() => void | Promise<void>) | undefined;
   const passed = () => { try { void Promise.resolve(passFn?.()).catch(() => undefined); } catch { /* a watcher never stops the sweep */ } };
@@ -1228,15 +1243,20 @@ export function createDriver(d: DriverDeps): Driver {
         addNote({ key: w.key, kind: 'check', level: 'info', text: `Stopped the status update of ${prLabel(w.key, d.values()['queue.names'])} so the action you asked for starts now.` });
       }
     }
+    // The pending list is read again only after a run starts or a request is settled: a held item changes nothing, so the pass over 1000 queued requests costs one read. @req NFR:reactor/sweep-driver/perf.tick
+    let all = pending();
+    // The pass gives the loop back after each 15 ms of work, so a queue of 1000 never holds the window or the PR pane. @req NFR:reactor/sweep-driver/perf.tick
+    let sliceAt = performance.now();
     for (;;) {
+      if (performance.now() - sliceAt > SLICE_MS) { await new Promise<void>((ok) => setImmediate(ok)); sliceAt = performance.now(); if (stopped || draining) return; all = pending(); }
       // One run per PR at a time, of any kind. @req FR:reactor/sweep-driver/run.claim.once
-      const all = pending();
       backlogNow = all.length;
       const w = all.find((x) => !held.has(x.id) && !busy(x.key));
       if (!w) { waiting(() => waitClasses(all, held, why), () => all.length); return; }
       // The owner accepted that no live test is needed: no AI, the host settles it. @req FR:reactor/sweep-driver/live.steps.none
       if (w.ack) {
         if (d.dispatcher.claim(w.id)) { const r = d.steps?.get(w.key); if (r) d.steps!.put(w.key, { ...r, accepted: true }); d.decisions?.clear(w.key); d.dispatcher.finish(w.id, 'done'); record({ key: w.key, kind: 'action', action: 'live', what: 'No live test needed', outcome: 'done' }); emit(); }
+        all = pending();
         continue;
       }
       const ex = d.executors.find((x) => x.canRun(w));
@@ -1251,6 +1271,7 @@ export function createDriver(d: DriverDeps): Driver {
       begin(w, ex);
       // A claim another process won leaves nothing started; stop the loop rather than spin.
       if (inflight.size === before) return;
+      all = pending();
     }
   };
 

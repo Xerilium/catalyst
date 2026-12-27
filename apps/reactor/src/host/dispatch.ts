@@ -1,9 +1,9 @@
 /**
  * The agent dispatcher: records each step an agent is to do. It starts no agent.
  */
-import { pendingText, readJsonFile, writeJsonLazy } from './atomic';
+import { beforeFlush, lazyWritesOn, pendingText, readJsonFile, writeJsonLazy } from './atomic';
 import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import type { DispatchKind, DispatchRequest } from '@xerilium/catalyst-queue/schema';
 import { reactorPath } from './userdir';
@@ -68,29 +68,50 @@ export function createDispatcher({ file, now = () => new Date(), id = randomUUID
   };
   // A change lands on the disk a moment later, so a read takes the waiting text first. @req NFR:reactor/sweep-driver/perf.stall
   const parsed = new Map<string, { text: string; value: unknown }>();
+  const onDisk = new Map<string, { sig: string; value: unknown }>();
   const read = (f: string): unknown => {
+    if (waiting.has(f)) return waiting.get(f);
     const p = pendingText(f);
     if (p !== undefined) {
       const hit = parsed.get(f);
       if (hit && hit.text === p) return hit.value;
       try { const value: unknown = JSON.parse(p); parsed.set(f, { text: p, value }); return value; } catch { /* the file is read instead */ }
     }
-    return readJsonFile(f);
+    // A file that did not change since the last read is not parsed again. @req NFR:reactor/sweep-driver/perf.tick
+    let sig = '';
+    try { const st = statSync(f); sig = `${st.mtimeMs}:${st.size}`; } catch { return readJsonFile(f); }
+    const hit = onDisk.get(f);
+    if (hit && hit.sig === sig) return hit.value;
+    const value = readJsonFile(f);
+    onDisk.set(f, { sig, value });
+    return value;
+  };
+  // A write keeps the value it wrote, so the next read parses nothing. @req NFR:reactor/sweep-driver/perf.tick
+  // The value stays in memory and is written a moment later, once for a burst of changes. @req NFR:reactor/sweep-driver/perf.tick
+  const waiting = new Map<string, unknown>();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const drain = (): void => { clearTimeout(timer); timer = undefined; for (const [f, value] of [...waiting]) { waiting.delete(f); writeJsonLazy(f, value); } };
+  beforeFlush.add(drain);
+  const put = (f: string, value: unknown): void => {
+    if (!lazyWritesOn()) { writeJsonLazy(f, value); return; }
+    waiting.set(f, value);
+    timer ??= (() => { const t = setTimeout(drain, 25); t.unref?.(); return t; })();
   };
   const trailFile = `${file}.trail`;
-  const loadTrails = (): Record<string, TrailEntry[]> => { try { const x = read(trailFile); return x && typeof x === 'object' && !Array.isArray(x) ? { ...(x as Record<string, TrailEntry[]>) } : {}; } catch { return {}; } };
+  const loadTrails = (): Record<string, TrailEntry[]> => { try { const x = read(trailFile); return x && typeof x === 'object' && !Array.isArray(x) ? (x as Record<string, TrailEntry[]>) : {}; } catch { return {}; } };
   const note = (rid: string, state: TrailState, reason?: string, by?: EndedBy) => {
-    const all = loadTrails();
-    const list = all[rid] ?? [];
+    const cur = loadTrails();
+    const list = cur[rid] ?? [];
     const last = list.at(-1);
     if (last && last.state === state && last.reason === reason && state !== 'requested') return;
-    all[rid] = [...list, { at: now().toISOString(), state, ...(reason ? { reason: reason.slice(0, 300) } : {}), ...(by ? { by } : {}) }].slice(-30);
-    writeJsonLazy(trailFile, all);
+    // The trail object is the one this process keeps, so a note adds to it with no copy of the other 1000.
+    const all = Object.assign(cur, { [rid]: [...list, { at: now().toISOString(), state, ...(reason ? { reason: reason.slice(0, 300) } : {}), ...(by ? { by } : {}) }].slice(-30) });
+    put(trailFile, all);
   };
   const save = (requests: DispatchRequest[]) => {
     const open = requests.filter((r) => OPEN.has(r.status));
     const done = requests.filter((r) => !OPEN.has(r.status)).slice(-KEEP_DONE);
-    writeJsonLazy(file, { v: 1, requests: [...done, ...open].sort((a, b) => a.at.localeCompare(b.at)) });
+    put(file, { v: 1, requests: [...done, ...open].sort((a, b) => a.at.localeCompare(b.at)) });
   };
   return {
     dispatch(input) {

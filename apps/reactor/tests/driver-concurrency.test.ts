@@ -140,3 +140,46 @@ describe('the limiter under load', () => {
     }
   }, 120_000);
 });
+
+describe('the main loop while the driver works over a heavy queue', () => {
+  beforeAll(() => setLazyWrites(true));
+  afterAll(() => { flushLazy(); setLazyWrites(false); });
+  // @req NFR:reactor/sweep-driver/perf.tick
+  it('keeps the gap between two turns of the loop under 100 ms, and the 99th percentile under 40 ms (about 20 ms alone, the suite runs it with other tests), with 1000 queued requests and 600 PRs', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'reactor-beat-'));
+    let q = 0, r = 0;
+    const dispatcher = createDispatcher({ file: join(dir, 'd.json'), id: () => `q${++q}` });
+    const registry = createRegistry({ file: join(dir, 'runs.json'), id: () => `run${++r}` });
+    const governor = createGovernor({ limits: () => parseLimits({ 'queue.agent.maxSessions': '7' }) });
+    const sampler: Sampler = { machine: async () => ({ cpu: 1, mem: 1 }), tree: async () => new Map() };
+    const clock: Clock = { now: () => Date.now(), every: () => () => undefined, after: () => () => undefined };
+    const live: ((o: Outcome) => void)[] = [];
+    const ex: SweepExecutor = { name: 'ui', canRun: () => true, run: () => new Promise<Outcome>((ok) => { live.push(ok); }) };
+    const rows = Array.from({ length: 600 }, (_, i) => ({ url: `https://github.com/o/r/pull/${i + 1}`, repo: 'o/r', number: i + 1, title: `T${i + 1}`, action: 'sweep', reason: '', minutes: 1, collection: 'C', group: i % 3 ? 'pending' : 'unreviewed', detail: { subject: `T${i + 1}` } }) as never);
+    const board = () => ({ v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows, stalled: 0, hidden: 0 }) as never;
+    const driver = createDriver({ executors: [ex], dispatcher, comments: { list: () => [], consume: () => undefined }, registry, governor, sampler, values: () => ({ 'queue.agent.auto': 'true', 'queue.agent.maxSessions': '7' }), clock, file: join(dir, 'driver.json'), reap: () => undefined, adopt: () => undefined, board } as never);
+    for (let i = 0; i < 1000; i++) dispatcher.dispatch({ key: `o/r#${(i % 600) + 1}`, kind: i % 2 ? 'review' : 'sweep', repoClass: 'catalyst', command: '/c', at: undefined } as never);
+    // A heartbeat every 5 ms records how late each turn of the loop came.
+    const gaps: number[] = [];
+    let last = performance.now();
+    let warm = false;
+    const beat = setInterval(() => { const t = performance.now(); if (warm) gaps.push(t - last - 5); last = t; }, 5);
+    const ts = performance.now(); driver.start(); if (process.env.REACTOR_TIMING) console.log("START", Math.round(performance.now() - ts));
+    for (let step = 0; step < (process.env.STEPS ? Number(process.env.STEPS) : 12); step++) {
+      const yieldLoop = () => new Promise((ok) => setImmediate(ok));
+      const t1 = performance.now(); await driver.tick(); const t2 = performance.now(); await yieldLoop(); driver.view(); const t3 = performance.now(); await yieldLoop(); driver.snapshot(); const t4 = performance.now(); await yieldLoop();
+      warm = true;
+      if (process.env.REACTOR_TIMING) console.log('STEP', Math.round(t2 - t1), Math.round(t3 - t2), Math.round(t4 - t3));
+      const t5 = performance.now(); for (const done of live.splice(0, 3)) done({ status: "done" });
+      await new Promise((ok) => setImmediate(ok));
+      if (process.env.REACTOR_TIMING) console.log("ENDS", Math.round(performance.now() - t5));
+    }
+    clearInterval(beat);
+    gaps.sort((a, b) => a - b);
+    const max = gaps.at(-1) ?? 0;
+    const p99 = gaps[Math.floor(gaps.length * 0.99)] ?? 0;
+    if (process.env.REACTOR_TIMING) console.log('BEAT', gaps.slice(-6).map(Math.round).join(','), 'n', gaps.length, 'max', Math.round(max), 'p99', Math.round(p99));
+    expect(max).toBeLessThan(100);
+    expect(p99).toBeLessThan(40);
+  }, 120_000);
+});

@@ -111,7 +111,12 @@ export function writeJsonLazy(file: string, data: unknown, o: { mode?: number; p
 export function pendingText(file: string): string | undefined { const e = lazy.get(file); return e ? (e.next ?? e).text : undefined; }
 
 /** Writes every waiting lazy write now, in order, for a quit: the process may end before the async writes do. */
+/** Whether state files are written behind the caller. */
+export const lazyWritesOn = (): boolean => lazyOn;
+/** Work to finish before the lazy writes are flushed, such as a write that waits to be serialized. */
+export const beforeFlush = new Set<() => void>();
 export function flushLazy(): void {
+  for (const fn of [...beforeFlush]) { try { fn(); } catch { /* the flush goes on */ } }
   for (const [file, e] of [...lazy]) {
     e.sync = true;
     const last = e.next ?? e;
