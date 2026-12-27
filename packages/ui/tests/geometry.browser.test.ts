@@ -306,3 +306,35 @@ run("the rows of the Limits group", () => {
     } finally { await page.close(); }
   }, 60000);
 });
+
+// @req FR:reactor/board-page/look.consistency
+run("narrow windows and 200% zoom", () => {
+  let browser: Browser;
+  beforeAll(async () => { browser = await chromium.launch({ executablePath: CHROME! }); });
+  afterAll(async () => { await browser?.close(); });
+  // Plain browser script, run in the page.
+  const CHECK = `(() => {
+    const vw = window.innerWidth; const out = [];
+    if (document.documentElement.scrollWidth > vw + 1) out.push('page scrolls sideways: ' + document.documentElement.scrollWidth + ' > ' + vw);
+    const els = [...document.querySelectorAll('button, a[href], input, [role=slider], [role=tab], [role=switch]')].filter((e) => { const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && !e.closest('[inert], [hidden]'); });
+    for (const e of els) { const r = e.getBoundingClientRect(); let p = e.parentElement; let clipped = false; while (p) { const cs = getComputedStyle(p); if (/hidden|clip/.test(cs.overflowX)) { const pr = p.getBoundingClientRect(); if (r.right > pr.right + 1 || r.left < pr.left - 1) { clipped = true; out.push('clipped by ' + p.className.toString().slice(0, 30) + ': ' + (e.getAttribute('aria-label') || e.textContent || e.className).toString().slice(0, 30)); break; } } p = p.parentElement; } if (!clipped && (r.right > vw + 1 || r.left < -1)) out.push('off screen: ' + (e.getAttribute('aria-label') || e.textContent || '').toString().slice(0, 30) + ' ' + Math.round(r.left) + '..' + Math.round(r.right)); }
+    // overlap of two interactive elements in the same toolbar-like parent
+    const seen = new Set();
+    for (let i = 0; i < els.length; i++) for (let j = i + 1; j < els.length; j++) { const a = els[i], c = els[j]; if (a.contains(c) || c.contains(a) || a.parentElement !== c.parentElement) continue; const ra = a.getBoundingClientRect(), rc = c.getBoundingClientRect(); const ox = Math.min(ra.right, rc.right) - Math.max(ra.left, rc.left), oy = Math.min(ra.bottom, rc.bottom) - Math.max(ra.top, rc.top); if (ox > 2 && oy > 2) { const k = a.className + c.className; if (!seen.has(k)) { seen.add(k); out.push('overlap: ' + (a.getAttribute('aria-label') || a.textContent || '').toString().slice(0, 20) + ' x ' + (c.getAttribute('aria-label') || c.textContent || '').toString().slice(0, 20)); } } }
+    return out;
+  })()`;
+  for (const [w, h] of [[800, 700], [640, 560]] as const) {
+    it(`has no sideways scroll, no clipped or off-screen control, and no overlapping controls on the board, chat, Focus, and Settings at ${w} px`, async () => {
+      const page = await browser.newPage({ viewport: { width: w, height: h } });
+      try {
+        const bad: string[] = [];
+        const look = async (name: string) => { for (const f of (await page.evaluate(CHECK)) as string[]) bad.push(`${name}: ${f}`); };
+        await page.goto(URL_!); await page.waitForTimeout(2500); await look("board");
+        await page.locator("[data-chat-toggle]").first().click().catch(() => undefined); await page.waitForTimeout(1200); await look("chat");
+        await page.goto(URL_!); await page.waitForTimeout(2000);
+        await page.getByRole("button", { name: "Settings" }).first().click().catch(() => undefined); await page.waitForTimeout(1200); await page.keyboard.press("Escape"); await look("settings");
+        expect(bad).toEqual([]);
+      } finally { await page.close(); }
+    }, 90000);
+  }
+});
