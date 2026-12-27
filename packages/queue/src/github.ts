@@ -191,6 +191,8 @@ const secondaryLimit = async (res: { ok: boolean; status: number; json(): Promis
  * A GraphQL answer that carries a rate limit error is a rate limit.
  * @req FR:reactor/github-connection/limit.signal
  */
+/** An error that says one node cannot be read (gone or forbidden) and sits on a node that came back null. */
+const goneNode = (e: Node, list: unknown): boolean => (e?.type === 'NOT_FOUND' || e?.type === 'FORBIDDEN') && Array.isArray(e.path) && e.path.length === 2 && e.path[0] === 'nodes' && typeof e.path[1] === 'number' && Array.isArray(list) && (list as unknown[])[e.path[1]] == null;
 const graphqlLimited = (r: Node): boolean => !!r?.errors?.some((e: Node) => e.type === 'RATE_LIMITED' || /rate limit/i.test(String(e.message ?? '')));
 
 /** REST answers by URL, kept with their ETag so a repeat read can be conditional. */
@@ -565,7 +567,8 @@ export class GitHub {
     const batches: string[][] = [];
     for (let i = 0; i < ids.length; i += 20) batches.push(ids.slice(i, i + 20));
     for (const r of await Promise.all(batches.map((b) => this.call('https://api.github.com/graphql', { query: HYDRATE, variables: { ids: b } }) as Promise<Node>))) {
-      if (!r.data?.nodes || r.errors?.length) throw new Error(`GitHub read failed: ${String(r.errors?.[0]?.message ?? 'no data').slice(0, 120)}`);
+      // A PR in a repo that is deleted, moved out of reach, or blocked by SSO comes back as a null node with one error on its own path; the others still read. Any other error fails the read. @req FR:reactor/github-connection/read.gone
+      if (!r.data?.nodes || (r.errors as Node[] | undefined)?.some((e) => !goneNode(e, r.data.nodes))) throw new Error(`GitHub read failed: ${String(r.errors?.[0]?.message ?? 'no data').slice(0, 120)}`);
       // The long lists of several PRs are read together, four at a time, and not one PR after another. @req FR:reactor/github-connection/read.window.parallel
       const found = ((r.data?.nodes ?? []) as Node[]).filter((n) => n?.url);
       await pool(found, 4, (n) => this.complete(n));

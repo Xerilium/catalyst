@@ -643,6 +643,22 @@ describe('long lists', () => {
     const f: Fetch = async () => ({ ok: true, status: 200, json: async () => ({ data: { nodes: [null] }, errors: [{ message: 'node failed' }] }) });
     await expect(new GitHub('t', f).hydrate(['N1'])).rejects.toThrow('GitHub read failed: node failed');
   });
+  // @req FR:reactor/github-connection/read.gone
+  it('reads the other PRs when one PR is gone or blocked, and fails on any other error', async () => {
+    const body = (errors: unknown[]) => ({ data: { nodes: [null, node(2, { id: 'N2', files: { totalCount: 0, pageInfo: { hasNextPage: false }, nodes: [] } })] }, errors });
+    const gone = [{ type: 'NOT_FOUND', path: ['nodes', 0], message: 'Could not resolve to a node' }];
+    const blocked = [{ type: 'FORBIDDEN', path: ['nodes', 0], message: 'Resource protected by organization SAML enforcement.' }];
+    for (const errors of [gone, blocked]) {
+      const f: Fetch = async () => ({ ok: true, status: 200, json: async () => body(errors) });
+      const out = await new GitHub('t', f).hydrate(['N1', 'N2']);
+      expect([...out.keys()]).toEqual(['https://github.com/o/r/pull/2']);
+    }
+    // An error that is not about one missing node still fails the read, and so does one on a node that has data.
+    for (const errors of [[{ type: 'INTERNAL', path: ['nodes', 0], message: 'boom' }], [{ type: 'NOT_FOUND', path: ['nodes', 1], message: 'x' }], [{ type: 'NOT_FOUND', message: 'no path' }]]) {
+      const f: Fetch = async () => ({ ok: true, status: 200, json: async () => body(errors) });
+      await expect(new GitHub('t', f).hydrate(['N1', 'N2'])).rejects.toThrow('GitHub read failed');
+    }
+  });
   // @req FR:reactor/github-connection/read.window.search
   it('says so when one search matches more than GitHub returns', async () => {
     const f: Fetch = async () => ({ ok: true, status: 200, json: async () => ({ total_count: 1001, items: [] }) });
