@@ -16,32 +16,54 @@ import { dirname } from 'node:path';
  */
 export function checkCommand(command: string, script: (name: string) => string | undefined, depth = 0, branches: string[] = ['main', 'master']): string | undefined {
   // The default branch is the one the repo names; main and master are the guess only when it is unknown. @req FR:reactor/sweep-driver/switch.never.hook.hardening
-  const protectedRe = new RegExp('\\bgit\\s+push\\b[^;&|\\n]*[\\s:](?:refs/heads/)?(' + branches.map((b) => b.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')(?=\\s|$|[;&|])');
+  // `git` may carry options before the verb, such as `-C dir` or `-c key=value`, so each push rule starts from this prefix.
+  const gp = 'git(?:\\s+(?:-[Cc]\\s*\\S+|--[\\w-]+(?:=\\S+)?))*\\s+push\\b';
+  const protectedRe = new RegExp(gp + '[^;&|\\n]*[\\s:](?:refs/heads/)?(' + branches.map((b) => b.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')(?=[\\s;&|)`]|$)');
   const rules: [RegExp, string][] = [
     [/\bgh\s+alias\b/, 'A run MUST NOT set a gh alias.'],
     [/\beval\b/, 'A run MUST NOT use eval.'],
     [/\bgh\s+auth\s+(?:token\b|status\b[^;&|\n]*\s(?:-t|--show-token)\b)/, 'A run MUST NOT read a secret, such as the GitHub token.'],
-    [/\bgh\s+pr\s+merge\b/, 'A run MUST NOT merge a PR. Reactor merges only with `npx catalyst pr`.'],
+    [/\bgh(?:\s+-\S+(?:\s+[^-\s]\S*)?)*\s+pr(?:\s+-\S+(?:\s+[^-\s]\S*)?)*\s+merge\b/, 'A run MUST NOT merge a PR. Reactor merges only with `npx catalyst pr`.'],
     [/(^|[\s;&|(])sudo\b/, 'A run MUST NOT run a command as root.'],
     [/\b(?:curl|wget)\b[^|\n]*\|\s*(?:sudo\s+)?(?:sh|bash|zsh)\b/, 'A run MUST NOT run a script it downloads.'],
-    [/\bgh\s+pr\s+ready\b/, 'A run MUST NOT mark a PR ready. Reactor does that when the owner asks.'],
+    [/\bgh(?:\s+-\S+(?:\s+[^-\s]\S*)?)*\s+pr(?:\s+-\S+(?:\s+[^-\s]\S*)?)*\s+ready\b/, 'A run MUST NOT mark a PR ready. Reactor does that when the owner asks.'],
     // A PR or issue edit may change the body and the title. A label flag is refused, because Reactor changes labels.
     [/\bgh\s+(?:pr|issue)\s+edit\b[^;&|\n]*\s--(?:add|remove)-label\b/, 'A run MUST NOT change labels. Reactor does that.'],
     [/\bgh\s+label\s+(?!list\b)/, 'A run MUST NOT change labels. Only `gh label list` is allowed.'],
     [/api\.github\.com\/repos\/\S+\/(pulls\/\d+\/merge|merges)\b/i, 'A run MUST NOT merge through the GitHub API.'],
     [/\bcatalyst\s+run\s+merge-pull-request\b/, 'A run MUST NOT run the merge playbook. Reactor merges only with `npx catalyst pr`.'],
     // A push that deletes a branch closes the PR of that branch.
-    [/\bgit\s+push\b[^;&|\n]*(\s--delete\b|\s-d\b|\s:\S)/, 'A run MUST NOT delete a branch with a push.'],
+    [new RegExp(gp + '[^;&|\\n]*(\\s--delete\\b|\\s-d\\b|\\s:\\S)'), 'A run MUST NOT delete a branch with a push.'],
     // A lease push to the branch of the PR is how a rebase lands, so `--force-with-lease` is not here.
-    [/\bgit\s+push\b[^;&|\n]*(\s--force(?![-\w])|\s-f(?![-\w])|\s\+\S)/, 'A run MUST NOT force-push without a lease. Use --force-with-lease on the branch of the PR.'],
+    [new RegExp(gp + '[^;&|\\n]*(\\s--force(?![-\\w])|\\s-f(?![-\\w])|\\s\\+\\S)'), 'A run MUST NOT force-push without a lease. Use --force-with-lease on the branch of the PR.'],
   ];
-  for (const [re, why] of rules) if (re.test(command)) return why;
-  const pm = protectedRe.exec(command);
+  // A push of every ref, a mirror, or a glob refspec reaches the default branch without naming it.
+  rules.push([new RegExp(gp + '[^;&|\\n]*(\\s--(?:mirror|all|prune)\\b|\\s\\S*\\*)'), 'A run MUST push only the branch of its PR, by name.']);
+  rules.push(
+    [/\bgh\s+(?:pr|issue)\s+(?:edit|create)\b[^;&|\n]*\s(?:-l\b|--label\b)/, 'A run MUST NOT change labels. Reactor does that.'],
+    [/\bgh\s+(?:codespace|workflow\s+(?:run|enable|disable)|run\s+(?:rerun|cancel|delete))\b|\/(?:dispatches|codespaces)\b/, 'A run MUST NOT start a workflow, a codespace, or a cloud session.'],
+    [/(?:^|[;&|(`]|\$\()\s*(?:(?:env|npx|exec|nohup|time|command|sudo)\s+|[A-Za-z_]\w*=\S*\s+)*(?:@anthropic-ai\/)?claude(?:-code)?(?=\s|$|[;&|)])/, 'A run MUST NOT start a Claude session. Only the owner does.'],
+    [/\bclaude\b[^;&|\n]*\s--(?:cloud|remote|teleport)\b/, 'A run MUST NOT start a cloud session.'],
+    [/\bgit\s+config\b[^;&|\n]*(?:alias\.|core\.|credential|\binclude|\burl\.|\s--(?:global|system|add|unset)\b)|\bgit\s+(?:-[Cc]\s*\S+\s+)*-c\s*(?:alias|core|credential)\./, 'A run MUST NOT change the git config, an alias, or a hook.'],
+    [/\bgit\s+remote\s+(?:add|set-url|rename)\b/, 'A run MUST NOT change a git remote.'],
+    [/(?:^|[;&|(]\s*)alias\s+\S+=|(?:^|[;&|(]\s*)function\s+\w+|(?:^|[;&|(]\s*)\w+\s*\(\)\s*\{/, 'A run MUST NOT define a shell alias or function.'],
+    [/\b(?:curl|wget)\b[^\n]*(?:api\.github\.com\/graphql|Authorization|Bearer)/i, 'A run MUST NOT call the GitHub API by hand. Use gh.'],
+    [/\$\{?[A-Za-z_]*(?:TOKEN|SECRET|PASSWORD|API_KEY|APIKEY|PAT)\b/, 'A run MUST NOT read a secret.'],
+    [/(?:^|[;&|(]\s*)(?:printenv|env|set|export\s+-p|declare\s+-x|compgen\s+-e)\s*(?:$|[;&|)])|\bprintenv\s+\S|\/proc\/[^\s]*\/environ/, 'A run MUST NOT read a secret, such as an environment variable.'],
+    [/\.config\/gh\b|\.ssh\/|\.aws\/|\.npmrc\b|\.git-credentials|\.netrc\b|\.claude\.json|(?:^|[\s\/])\.env(?:\s|$)|\bsecurity\s+find-|\bgit\s+credential\b|credential\.helper/, 'A run MUST NOT read a secret or a credential file.'],
+  );
+  // The same text with quotes and backslashes taken out, so `gh "pr" merge` and `g\'\'h pr merge` read as they run.
+  const flat = command.replace(/\\(?=\S)/g, '').replace(/["']/g, '');
+  for (const text of flat === command ? [command] : [command, flat]) for (const [re, why] of rules) if (re.test(text)) return why;
+  if (flat !== command) { const w = checkCommand(flat, script, depth, branches); if (w) return w; }
+  const pm = protectedRe.exec(command) ?? protectedRe.exec(flat);
   if (pm) return `A run MUST NOT push to ${pm[1]}.`;
   // A shell string runs a command too, so the command inside it gets the same check.
   if (depth < 3) for (const m of command.matchAll(/\b(?:ba|z|da|k)?sh\s+-[a-z]*c[a-z]*\s+(?:"((?:[^"\\]|\\.)*)"|'([^']*)')/g)) { const inner = checkCommand(m[1] ?? m[2] ?? '', script, depth + 1, branches); if (inner) return inner; }
   // gh api is allowed. This is a text check, not a guarantee: a call whose arguments name a merge, a ready mark, or a label is refused.
-  for (const m of command.matchAll(/\bgh\s+api\b([^;&|]*)/g)) {
+  for (const m of flat.matchAll(/\bgh\s+api\b([^;&|]*)/g)) {
+    // A query read from a file, a variable, or a pipe cannot be checked, so it is refused.
+    if (/\bgraphql\b/.test(m[1]!) && /(?:-[fF]|--(?:raw-)?field)[\s=]*query=(?:@|\$)|--input\b|query=\$/.test(m[1]!)) return 'A run MUST write a graphql query in the command, so Reactor can check it.';
     if (/\/merge|mergePullRequest|enablePullRequestAutoMerge|markPullRequestReadyForReview|ready_for_review|addLabelsToLabelable|removeLabelsFromLabelable|labels/i.test(m[1]!)) return 'A run MUST NOT merge, mark ready, or change labels with gh api. Reactor does that.';
     // Reads and the review work stay open: threads, comments, reactions, and resolveReviewThread. Refs, repo and branch deletion, secrets, settings, and permissions do not.
     if (/(?:-X|--method)[\s=]*(?:POST|PUT|PATCH|DELETE)[^\n]*\/git\/refs|\/git\/refs[^\n]*(?:-X|--method)[\s=]*(?:POST|PUT|PATCH|DELETE)|deleteRef|updateRef|createRef|deleteBranchProtectionRule|deleteRepository|archiveRepository|transferRepository/i.test(m[1]!)) return 'A run MUST NOT update or delete a ref, a branch, or a repo with gh api.';
