@@ -460,6 +460,7 @@ Project Maintainer needs to see what the page is doing so that a slow or failed 
   - **FR:state.limit.queue** (P1): Page MUST keep showing the queue below the banner
 - **FR:state.error** (P2): Page MUST show the host's error message when the read fails
   - **FR:state.error.retry** (P2): Page MUST offer a retry button beside the message
+  - **FR:state.crash** (P1): A render error in a panel (the rail, the chat, Settings, Focus, the setup dialog) MUST show a plain card in that panel with `Try again`, and leave the rest of the window working. A failure of the whole page MUST show the same card with `Reload` too. The card MUST NOT show the error text.
 - **FR:state.live** (P2): Page MUST re-read the queue when the host signals a change
   - **FR:state.live.quiet** (P2): Page MUST draw nothing when a re-read gives the same list apart from its read time, MUST NOT read actions and banners again then unless an action is pending, and MUST redraw for age labels once a minute
 - **FR:state.refresh** (P2): Page MUST offer one Refresh icon button in the top bar that asks the host to read GitHub again, and no other refresh button anywhere; it is read-only, uses no AI, and works while Auto-sweep is disabled; its label never says Run

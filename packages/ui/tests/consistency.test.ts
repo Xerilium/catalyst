@@ -80,7 +80,7 @@ describe('consistency of the UI source', () => {
   /** @req FR:reactor/board-page/notify.fail */
   it('has no ad-hoc inline error text: a failure goes through Fail, and only a field check, a step of a dialog, or a state stays inline', () => {
     // The inline alerts left: the checks of a field (AgentSettings 2, SettingsPage 2, SweepCard range and folder), a step of a dialog (CloudSetup, SetupDialog), a state (Monitoring, the board error, the AI gate in SweepCard, the note of a follow-up).
-    const allowed: Record<string, number> = { 'AgentSettings.tsx': 2, 'CloudSetup.tsx': 1, 'MonitoringView.tsx': 1, 'QueuePage.tsx': 1, 'SettingsPage.tsx': 2, 'SetupDialog.tsx': 1, 'SweepCard.tsx': 6, 'followups.tsx': 1, 'notify.tsx': 1 };
+    const allowed: Record<string, number> = { 'AgentSettings.tsx': 2, 'CloudSetup.tsx': 1, 'MonitoringView.tsx': 1, 'panelBoundary.tsx': 1, 'QueuePage.tsx': 1, 'SettingsPage.tsx': 2, 'SetupDialog.tsx': 1, 'SweepCard.tsx': 6, 'followups.tsx': 1, 'notify.tsx': 1 };
     const over = files(/\.tsx$/).map((f) => [f, (read(f).match(/role="alert"/g) ?? []).length] as const).filter(([f, n]) => n > (allowed[f.split('/').pop()!] ?? 0)).map(([f]) => f);
     expect(over).toEqual([]);
   });

@@ -889,3 +889,4 @@ li:not(:hover):not(:focus-within):not([aria-selected=true]) .rx-answer { opacity
 .rx-cmdbar .rx-search { margin-inline-start: auto; }
 /* A press shows at once on every command button and menu item, before the host answers. @req FR:reactor/board-page/act.progress */
 .rx-act.fui-Button:active:not(:disabled), .rx-tbb.fui-Button:active:not(:disabled), .rx-cb.fui-Button:active:not(:disabled), .rx-menu .fui-MenuItem:active { background: var(--rx-press); }
+.rx-crash { padding: var(--gen-space-xl) var(--gen-space-l); }
