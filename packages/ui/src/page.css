@@ -4,7 +4,7 @@
    @req FR:reactor/board-page/look.values.known
    @req FR:reactor/board-page/look.palette
    @req FR:reactor/board-page/look.type */
-body { margin: 0; background: var(--gen-color-surface-1); }
+body { margin: 0; transition: none; background: var(--gen-color-surface-1); }
 /* The chrome band is 52px on macOS, and 48px on Windows under a 40px title bar. The page sets data-platform on the root. */
 /* The header rows share one height, and the row is a drag region. @req FR:reactor/board-page/look.header.height */
 html { --rx-hh: 48px; --rx-hov: color-mix(in srgb, var(--gen-color-text-primary) 6%, transparent); --rx-press: color-mix(in srgb, var(--gen-color-text-primary) 10%, transparent); --rx-sel: color-mix(in srgb, var(--gen-color-brand-50) 14%, transparent); --rx-chrome: color-mix(in srgb, var(--gen-color-surface-2) 80%, var(--gen-color-surface-1)); }

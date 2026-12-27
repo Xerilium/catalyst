@@ -325,7 +325,7 @@ run("narrow windows and 200% zoom", () => {
     for (let i = 0; i < els.length; i++) for (let j = i + 1; j < els.length; j++) { const a = els[i], c = els[j]; if (a.contains(c) || c.contains(a) || a.parentElement !== c.parentElement) continue; const ra = a.getBoundingClientRect(), rc = c.getBoundingClientRect(); const ox = Math.min(ra.right, rc.right) - Math.max(ra.left, rc.left), oy = Math.min(ra.bottom, rc.bottom) - Math.max(ra.top, rc.top); if (ox > 2 && oy > 2) { const k = a.className + c.className; if (!seen.has(k)) { seen.add(k); out.push('overlap: ' + (a.getAttribute('aria-label') || a.textContent || '').toString().slice(0, 20) + ' x ' + (c.getAttribute('aria-label') || c.textContent || '').toString().slice(0, 20)); } } }
     return out;
   })()`;
-  for (const [w, h] of [[800, 700], [640, 560]] as const) {
+  for (const [w, h] of [[800, 700], [640, 560], [600, 500], [2560, 1440]] as const) {
     it(`has no sideways scroll, no clipped or off-screen control, and no overlapping controls on the board, chat, Focus, and Settings at ${w} px`, async () => {
       const page = await browser.newPage({ viewport: { width: w, height: h } });
       try {
@@ -339,6 +339,19 @@ run("narrow windows and 200% zoom", () => {
       } finally { await page.close(); }
     }, 90000);
   }
+
+  it('keeps the same checks through a resize from tiny to huge and back, as a fullscreen or a second monitor does', async () => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    try {
+      const bad: string[] = [];
+      await page.goto(URL_!); await page.waitForTimeout(2500); await calm(page);
+      for (const [w, h] of [[600, 500], [2560, 1440], [1280, 800], [640, 560]] as const) {
+        await page.setViewportSize({ width: w, height: h }); await page.waitForTimeout(500);
+        for (const f of (await page.evaluate(CHECK)) as string[]) bad.push(`${w}x${h}: ${f}`);
+      }
+      expect(bad).toEqual([]);
+    } finally { await page.close(); }
+  }, 90000);
 });
 
 // @req FR:reactor/sweep-driver/monitor.quick
@@ -364,4 +377,33 @@ run('the Monitoring overview', () => {
       } finally { await page.close(); }
     }, 60000);
   }
+});
+
+// @req FR:reactor/board-page/look.consistency
+run('switching light and dark while the app runs', () => {
+  let browser: Browser;
+  beforeAll(async () => { browser = await chromium.launch({ executablePath: CHROME! }); });
+  afterAll(async () => { await browser?.close(); });
+  it('repaints every surface, text, and avatar at once, and returns to the same colors, with no fade between', async () => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, colorScheme: 'light' });
+    try {
+      await page.goto(URL_!); await page.waitForTimeout(2500); await calm(page);
+      await page.locator('[data-chat-toggle]').first().click().catch(() => undefined); await page.waitForTimeout(1000);
+      const SNAP = `(() => { const pick = (s) => { const e = document.querySelector(s); if (!e) return null; const c = getComputedStyle(e); return [c.backgroundColor, c.color, c.backgroundImage.slice(0, 60), c.borderTopColor].join('|'); };
+        return { mode: document.documentElement.getAttribute('data-gen-mode'), body: pick('body'), rail: pick('.rx-rail'), head: pick('.rx-head'), row: pick('.rx-row'), chat: pick('.rx-chat'), avatar: pick('.rx-av .rx-avf'), fade: [...document.querySelectorAll('body, .rx-rail, .rx-head, .rx-chat')].flatMap((e) => { const c = getComputedStyle(e); const d = c.transitionDuration.split(', '); return c.transitionProperty.split(', ').filter((p, i) => /background|color|all/.test(p) && parseFloat(d[i] ?? '0') > 0); }).join(',') }; })()`;
+      const light = (await page.evaluate(SNAP)) as Record<string, string | null>;
+      await page.emulateMedia({ colorScheme: 'dark' }); await page.waitForTimeout(400);
+      const dark = (await page.evaluate(SNAP)) as Record<string, string | null>;
+      await page.emulateMedia({ colorScheme: 'light' }); await page.waitForTimeout(400);
+      const back = (await page.evaluate(SNAP)) as Record<string, string | null>;
+      expect(dark.mode, 'the mode attribute follows the system').not.toBe(light.mode);
+      const same: string[] = [];
+      for (const k of ['body', 'rail', 'head', 'chat'] as const) if (light[k] !== null && light[k] === dark[k]) same.push(`${k} did not repaint: ${light[k]}`);
+      expect(same).toEqual([]);
+      expect(back, 'light after dark equals light before').toEqual(light);
+      // The avatar gradient is the same in both modes by design (a white glyph reads on it).
+      expect(dark.avatar).toBe(light.avatar);
+      expect(light.fade, 'no color fade on the shell, which would flash').toBe('');
+    } finally { await page.close(); }
+  }, 60000);
 });
