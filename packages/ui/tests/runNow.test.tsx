@@ -50,7 +50,7 @@ describe('the reason a queued row is next', () => {
     await show(rig([mk(1, 'pending', { queued: { sub: 'review', origin: 'asked', rank: 1 } }), mk(2, 'pending', { queued: { sub: 'review', origin: 'auto' }, flags: ['blocker'] }), mk(3, 'pending', { queued: { sub: 'review', origin: 'asked', rank: 2 } })], { open: { pending: true, 'pending:review': true } } as never));
     expect(rowOf(1).querySelector('.rx-qreason')).toHaveTextContent('Running next');
     expect(rowOf(2).querySelector('.rx-qreason')).toHaveTextContent('Release blocker');
-    expect(rowOf(3).querySelector('.rx-qreason')).toHaveTextContent('Next: your request');
+    expect(rowOf(3).querySelector('.rx-qreason')).toHaveTextContent('Next: Your request');
   });
   it('uses the reason of the host, with the wait of a PR that waited too long', async () => {
     const since = new Date(Date.now() - 5 * 3_600_000).toISOString();

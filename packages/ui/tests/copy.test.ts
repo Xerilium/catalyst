@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 /** The words of the page. Each rule here is one rule of the copy standard that a machine can check. */
@@ -17,6 +17,22 @@ describe('the copy rules', () => {
   it('uses the en dash with spaces for a break, never a hyphen or an em dash', () => { expect(bad((v) => / - /.test(v) || v.includes('\u2014'))).toEqual([]); });
   it('says PR, never pull request', () => { expect(bad((v) => /pull request/i.test(v))).toEqual([]); });
   it('writes Autopilot with a capital', () => { expect(bad((v) => /autopilot/.test(v) && !/Autopilot/.test(v))).toEqual([]); });
+  // The first word after a colon takes a capital, in every message of the page. The allowlist holds code, paths, URLs, and times.
+  it('capitalizes the first word after a colon', () => {
+    const code = /(?:https?|file|mailto|localhost|owner\/repo|gh pr view)$/i;
+    const hits = values.filter((e) => [...e.text.matchAll(/(\S*): ([a-z])/g)].some((m) => !code.test(m[1] ?? '') && !/^[\d.]+$/.test(m[1] ?? ''))).map((e) => e.key);
+    expect(hits).toEqual([]);
+  });
+  it('capitalizes the first word after a colon in the other text of the page: seed data, labels, and templates', () => {
+    const hits: string[] = [];
+    for (const f of readdirSync('src').filter((x) => /\.tsx?$/.test(x) && x !== 'strings.ts' && x !== 'emojiData.ts')) {
+      readFileSync(`src/${f}`, 'utf8').split('\n').forEach((l, i) => {
+        if (/^\s*(\/\/|\*|\/\*)|=>|import /.test(l)) return;
+        if (/['"`>][A-Z][A-Za-z #{}]+: [a-z][a-z ]+[^'"`<]*['"`<]/.test(l)) hits.push(`${f}:${i + 1}`);
+      });
+    }
+    expect(hits).toEqual([]);
+  });
   it('has no doubled space', () => { expect(bad((v) => /\S {2,}\S/.test(v))).toEqual([]); });
   it('tells the owner to select, never to click, tap, or press a control', () => {
     const allowed = new Set(['capNavTip', 'sWebInfo', 'sSessionsWarn', 'sAutoTip']);

@@ -336,7 +336,9 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   }, [toriOpen]);
   // A floating Tori closes on a press outside her; a docked one stays. Her own toggle and anything opened from inside her do not count. The window losing focus does not close her.
   // @req FR:reactor/chat/tori.dismiss
-  useLightDismiss(toriOpen && !toriDock, (n) => !!(n as Element).closest?.('.rx-tori, [data-chat-toggle]') || !!(n.parentElement?.closest?.('.rx-tori, [data-chat-toggle]')), () => setToriOpen(false), false, false);
+  // A control that opens a flyout counts as inside, so the flyout opens on top of her and she stays.
+  const FLYOUT_OPENER = '.rx-tori, [data-chat-toggle], [aria-haspopup], .rx-bell, .rx-capb';
+  useLightDismiss(toriOpen && !toriDock, (n) => !!(n as Element).closest?.(FLYOUT_OPENER) || !!(n.parentElement?.closest?.(FLYOUT_OPENER)), () => setToriOpen(false), false, false);
   // The panel starts under the page header, whatever its height. @req FR:reactor/chat/tori.dock
   useEffect(() => {
     if (!toriOpen) return undefined;
@@ -698,10 +700,10 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
    * @req FR:reactor/board-page/act.progress
    */
   const watching = useRef(new Map<string, { action: string; pr: string; url: string; seen: boolean; /** When the owner asked, in ms. */ at: number; settled?: number; retry: () => void; timer?: ReturnType<typeof setTimeout> }>());
-  const tell = (key: string, p: Progress, kind: 'info' | 'done' | 'warning' | 'error' = 'info', extra: { undo?: () => void; text?: string; retry?: boolean; action?: { label: string; run: () => void } } = {}) => {
+  const tell = (key: string, p: Progress, kind: 'info' | 'done' | 'warning' | 'error' = 'info', extra: { undo?: () => void; text?: string; retry?: boolean; action?: { label: string; run: () => void }; details?: string[] } = {}) => {
     const w = watching.current.get(key);
     if (!w) return;
-    notify?.({ text: extra.text ?? progressText(w.action, w.pr, p), kind, key: `act:${key}`, ...(extra.undo ? { undo: extra.undo } : {}), action: extra.action ?? (extra.retry ? { label: S.actRetry, run: w.retry } : { label: S.actOpenPr, run: () => host.open(w.url) }) });
+    notify?.({ text: extra.text ?? progressText(w.action, w.pr, p), kind, key: `act:${key}:${w.action}`, ...(extra.undo ? { undo: extra.undo } : {}), action: extra.action ?? (extra.retry ? { label: S.actRetry, run: w.retry } : { label: S.actOpenPr, run: () => host.open(w.url) }), ...(extra.retry ? { action2: { label: S.actOpenLog, run: () => openMonitoring?.() } } : {}), ...(extra.details ? { details: extra.details } : {}) });
   };
   const qref = useRef<NonNullable<NonNullable<typeof driver>['view']>['queue']>(undefined);
   qref.current = driver?.view?.queue;
@@ -721,10 +723,10 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     const stop = () => { clearTimeout(w.timer); watching.current.delete(key); };
     if (end) {
       if (end.outcome === 'done') tell(key, 'done', 'done');
-      else tell(key, { state: 'ended', outcome: end.outcome, ...(end.reason ? { reason: end.reason } : {}) }, end.outcome === 'failed' ? 'error' : 'warning', { retry: true });
+      else tell(key, { state: 'ended', outcome: end.outcome, ...(end.reason ? { reason: end.reason } : {}) }, end.outcome === 'failed' ? 'error' : 'warning', { retry: true, details: [t('actDetReason', { reason: end.reason || S.actNoCause }), t('actDetState', { state: end.outcome === 'failed' ? S.actStateFailed : S.actStateCancelled }), t('actDetAsked', { time: new Date(w.at).toLocaleTimeString() })] });
       stop();
     } else if (w.settled && Date.now() - w.settled >= 10000) {
-      tell(key, { state: 'not-started', ...(queue?.hold ? { reason: queue.hold } : {}) }, 'warning', { retry: true });
+      tell(key, { state: 'not-started', ...(queue?.hold ? { reason: queue.hold } : {}) }, 'warning', { retry: true, details: [t('actDetReason', { reason: queue?.hold || S.actNoCause }), t('actDetState', { state: S.actStateGone }), t('actDetAsked', { time: new Date(w.at).toLocaleTimeString() })] });
       stop();
     }
   };
@@ -779,7 +781,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
       failed = message;
-      if (progressive) { if (e instanceof Declined) notifyApi?.clearKey(`act:${key}`); else tell(key, undefined, 'error', { text: message }); watching.current.delete(key); }
+      if (progressive) { if (e instanceof Declined) notifyApi?.clearKey(`act:${key}:${watching.current.get(key)?.action ?? ''}`); else tell(key, undefined, 'error', { text: message }); watching.current.delete(key); }
       if (!(e instanceof Declined)) { setErr(key, message); if (!progressive) say({ text: message, key, error: true }); }
       // @req FR:reactor/board-page/act.optimistic.rollback
       if (SAVED_KINDS.includes(kind)) setSaved((s) => { const { [key]: _gone, ...rest } = s.actions; return { ...s, actions: before ? { ...rest, [key]: before } : rest }; });

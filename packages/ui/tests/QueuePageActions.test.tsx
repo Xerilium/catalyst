@@ -55,7 +55,7 @@ describe('actions', () => {
     const setAction = vi.fn(() => new Promise<void>((r) => { release = r; }));
     await show(withActions(saved(), { setAction } as never));
     await choose(user, 1, 'Review');
-    expect(await screen.findByText(/^Review requested on .* · starting$/)).toBeInTheDocument();
+    expect(await screen.findByText(/: Review requested · starting$/)).toBeInTheDocument();
     release();
   });
   /**
@@ -69,10 +69,10 @@ describe('actions', () => {
       const setAction = vi.fn(async () => undefined);
       await show(withActions(saved(), { setAction } as never));
       await choose(user, 1, 'Review');
-      await screen.findByText(/^Review requested on .* · starting$|^Asked/);
+      await screen.findByText(/: Review requested · starting$|^Asked/);
       await act(async () => { await vi.advanceTimersByTimeAsync(10500); });
-      expect(await screen.findByText(/^Review not started on /)).toBeInTheDocument();
-      expect(screen.queryByText(/Review done on/)).toBeNull();
+      expect(await screen.findByText(/: Review not started/)).toBeInTheDocument();
+      expect(screen.queryByText(/Review done/)).toBeNull();
       await user.click(screen.getByRole('button', { name: 'Retry' }));
       expect(setAction).toHaveBeenCalledTimes(2);
     } finally { vi.useRealTimers(); }
@@ -528,7 +528,7 @@ describe('actions', () => {
     await waitFor(() => expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ detail: 'Reactor stops working on this PR. Ada Lovelace acts next.' })));
     await waitFor(() => expect(setAction).toHaveBeenCalledWith('acme/app#1', { kind: 'hand-off', assignee: 'ada' }));
     // The same progress notice as any requested action. @req FR:reactor/board-page/act.progress
-    expect(await screen.findByText(/^Assign requested on .* · starting$/)).toBeInTheDocument();
+    expect(await screen.findByText(/: Assign requested · starting$/)).toBeInTheDocument();
   });
   /** @req FR:reactor/board-page/open.rows.turn */
   it('tags a PR whose next action is another person\'s, and a bot PR Reactor adopted', async () => {

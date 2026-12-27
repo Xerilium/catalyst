@@ -55,7 +55,7 @@ export const FIXTURE_WORKSPACE: Workspace = { root: '~/.xe/reactor/worktrees', w
 export const FIXTURE_NOTES: Note[] = [
   { at: '2026-12-17T10:20:00.000Z', key: 'acme/api#54', kind: 'followups', text: '2 suggested tasks', items: ['Add a test for the retry path', 'Update the API docs'] },
   { at: '2026-12-17T10:30:00.000Z', key: 'acme/web#12', kind: 'context', text: 'Closed the saved context: PR merged' },
-  { at: '2026-12-17T10:40:00.000Z', key: 'acme/api#61', kind: 'status', text: 'Updated the status: the label was out of date' },
+  { at: '2026-12-17T10:40:00.000Z', key: 'acme/api#61', kind: 'status', text: 'Updated the status: The label was out of date' },
 ];
 /** Sample notices for tests and previews. */
 export const FIXTURE_NOTICES: DriverNotice[] = [

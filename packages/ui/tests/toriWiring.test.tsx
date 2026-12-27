@@ -50,7 +50,7 @@ describe('the page opens Tori with the PR of the pane', () => {
     expect(document.querySelector('li[data-active]')).not.toBeNull();
     await user.click(railChat());
     await waitFor(() => expect(r.chat.openReactor).toHaveBeenLastCalledWith({ repo: 'acme/app', number: 1 }));
-    expect(await screen.findByText(/Helping with/)).toBeInTheDocument();
+    expect(await screen.findByText(/About /)).toBeInTheDocument();
   });
   // @req FR:reactor/chat/tori.context.slash
   it('opens Tori on the PR of the pane chat when the owner runs /tori there', async () => {
@@ -66,5 +66,19 @@ describe('the page opens Tori with the PR of the pane', () => {
     await user.keyboard('{Enter}');
     await waitFor(() => expect(r.chat.openReactor).toHaveBeenCalledWith({ repo: 'acme/app', number: 1, chatId: 'c1' }));
     expect(await screen.findByTestId('tori-panel')).toBeInTheDocument();
+  });
+  // @req FR:reactor/chat/tori.dismiss
+  it('keeps Tori open when another flyout opens on top of her', async () => {
+    const user = userEvent.setup();
+    const r = rig();
+    render(<QueuePage host={r.h} now={() => NOW} />);
+    await ready();
+    await user.click(document.querySelector<HTMLElement>('[data-chat-toggle]')!);
+    expect(await screen.findByTestId('tori-panel')).toBeInTheDocument();
+    await user.click(document.querySelector<HTMLElement>('.rx-bell, .rx-capb')!);
+    expect(screen.getByTestId('tori-panel')).toBeInTheDocument();
+    // A press on the page itself still closes her.
+    await user.click(document.querySelector('main')!);
+    await waitFor(() => expect(screen.queryByTestId('tori-panel')).toBeNull());
   });
 });

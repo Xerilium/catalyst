@@ -151,6 +151,7 @@ Project Maintainer needs the composer to work as the Code tab of Claude Desktop 
 - **FR:composer.slash** (P1): Typing a slash MUST open a list of commands that filters as the owner types and takes the arrows and Enter
   - **FR:composer.slash.list** (P1): The list MUST show each command with a short description, the commands of the chat first and then the commands and skills the agent reports, and MUST filter on the letters after the slash
   - **FR:composer.focus** (P2): A click anywhere in the composer MUST focus the text box, except a click on a button, menu, or other control, which handles itself
+  - **FR:composer.draft** (P1): Chat MUST keep the text of each composer by chat id, restore it when the pane closes and opens, the PR changes, or the app restarts, and drop it on send and when its chat is removed.
   - **FR:composer.open** (P2): A chat that opens MUST focus its text box, unless the focus is already in a field
   - **FR:composer.slash.catalyst** (P1): The list MUST put the Catalyst skills the session reports (`catalyst:pr-sweep`, `catalyst:fix`, and the rest) first, above the commands of the chat and every other command, and the session MUST be the source of the list, so a repo with no Catalyst shows none
   - **FR:composer.slash.local** (P1): The chat MUST run `/clear` (a new session, after a confirm), `/model <name>`, `/mode plan|auto`, `/status`, and `/help` itself and say what it did in the thread; an agent chat MUST NOT offer `/clear`, `/model`, or `/mode`, since another session owns them
@@ -189,6 +190,7 @@ Project Maintainer needs a long chat to stay readable.
   - **FR:read.look.gutter** (P2): Chat MUST put the avatar of a sender other than the owner in a left gutter, level with the first line of the message, with the name and the time above the block and outside it; the time of an owner message sits above the bubble, at the end
   - **FR:read.dateline** (P2): Chat MUST show a day as a full-width rule with the label centered on it, and the label MUST have the pane background so the rule does not pass through the text
   - **FR:read.look.theme** (P2): Chat MUST read in light, dark, and forced colors, and MUST NOT use color as the only signal
+- **FR:read.report** (P2): Chat MUST fold the Decisions, Open threads, and Suggested tasks sections of an agent report (a heading and a list, never the first paragraph) into one line such as `Decisions (3) · Open threads (2) · Suggested tasks (4)` that opens in place.
 - **FR:read.steps** (P1): A tool step MUST be one row with an icon for its kind, a verb, and its target; three or more steps in a row MUST fold into one row that names the count
 - **FR:read.code** (P2): A code block MUST show its language and a Copy button that says Copied for a moment, and MUST fold a block of more than 20 lines to 12 with Show all
 - **FR:think** (P1): While the agent works, Chat MUST show in the agent lane a label that names the step with a moving highlight, then a caret after the streamed text, with no dots
@@ -231,10 +233,10 @@ Project Maintainer needs one agent that knows Reactor and every PR, apart from t
 - **FR:tori.activity** (P1): Her chat MUST show her PR activity only as one collapsed row, `Tori checked N PRs, fixed M`, that opens to one line for each PR and action, with the same action on the same PR merged into one line with a count, and each line opens to why, the evidence, and the result.; the group and its lines MUST use the same collapsed tool row as the tool steps of any chat, opening in flow
 - **FR:tori.autosweep** (P1): When status lists `start-auto`, her chat MUST show its text with one Start Auto-sweep button that calls `POST /api/tori/start-auto`.
 - **FR:tori.cap** (P1): When status carries `capped`, her chat MUST say once in one plain sentence that she paused for the hour or the day.
-- **FR:tori.context** (P1): When the chat of Tori opens while a PR is open in the pane or the chat of a PR agent is active, it MUST show a context chip above the composer that reads `Helping with {alias} {n}` with a remove button, and the host MUST attach a read-only summary of the tail of that agent chat to her turns while the chip shows
+- **FR:tori.context** (P1): When the chat of Tori opens while a PR is open in the pane or the chat of a PR agent is active, it MUST show a context chip above the composer that reads `About {alias} #{n}` with a remove button, and the host MUST attach a read-only summary of the tail of that agent chat to her turns while the chip shows
   - **FR:tori.context.summary** (P1): Host MUST build the summary from the last 20 messages of the transcript as text, never the raw file, cut at a size cap, with the PR and the agent session id
   - **FR:tori.context.remove** (P1): The remove button MUST detach the context at once, and Tori MUST NOT read the agent chat after it
-  - **FR:tori.context.prompts** (P1): With the chip showing, the chat MUST offer the prompts `Why is this stuck?`, `Fix it`, and `What did the agent just do?`, and one click MUST send the prompt
+  - **FR:tori.context.prompts** (P1): With the chip showing, the chat MUST offer the prompts `Why is {alias} #{n} stuck?`, `Fix {alias} #{n}`, and `What did the {alias} #{n} agent just do?`, and MUST show no prompts when no PR is attached, and one click MUST send the prompt
   - **FR:tori.context.slash** (P1): A PR agent chat MUST list `/tori` first among the commands of Reactor, and it MUST open the chat of Tori with that PR as the context, and the agent session MUST get no message
   - **FR:tori.context.nav** (P1): When the owner opens Tori from the rail with a PR open in the pane, the chat MUST open with that PR attached
   - **FR:tori.context.readonly** (P1): Tori MUST NOT send a message into the session of a PR agent from this path; she answers the owner, and any action goes through her help and fix flow
@@ -271,6 +273,7 @@ Project Maintainer needs every state of the chat to look finished.
 - **FR:states.loading** (P1): Chat MUST show a skeleton with the geometry of the feed while it opens, and no spinner
 - **FR:states.empty** (P1): Chat MUST show a centered empty state with the avatar, a title, and up to three suggestions that fill the box and do not send; an offline agent MUST say that no session exists yet
 - **FR:states.signedout** (P2): Chat MUST replace the feed with a Sign in action when Claude Code is signed out, and MUST disable the composer
+- **FR:states.blocked** (P1): Chat MUST show a blocked tool call as a message from Reactor, with the Reactor avatar and a warn look, that reads `Blocked: {reason}. {what to do instead}` (never `Refused`, never a red alert), at most once for the same text in a turn.
 - **FR:states.errors** (P1): Chat MUST show an error as a row in the feed where it happened, with one action, and MUST keep the text that failed to send
 - **FR:head.presence** (P1): The header MUST show the agent icon, a clean one-color mark on a solid brand tile, with a presence badge on it, left of the agent name with the PR number, and no separate presence circle; a tip and a label MUST name the state and the step while the agent works
   - **FR:head.name** (P1): The header of a PR chat MUST name its agent `{repo} {number} agent`, as the chip of the toolbar does, and MUST NOT offer the sessions switcher, which only the global Chat panel has

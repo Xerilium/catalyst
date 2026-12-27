@@ -5,7 +5,7 @@
  */
 import type { ReactNode } from 'react';
 import { Bot16Regular, Person16Regular } from './genesis';
-import { ReactorMark } from './mark';
+import { MarkFrame, ReactorMark } from './mark';
 import type { ChatSender } from './chat';
 import { S } from './strings';
 
@@ -19,7 +19,7 @@ export const MARKS: Record<ChatSender, ReactNode> = {
   // @req FR:reactor/chat/tori.look
   reactor: <ReactorMark className="rx-whologo" />,
   // An asterisk in braces, as the Reactor logo is an atom in braces.
-  catalyst: svg(<><path d="M4.6 2C3.3 2 3 2.7 3 3.6v1.5c0 .9-.5 1.7-1.5 2.9 1 1.2 1.5 2 1.5 2.9v1.5c0 .9.3 1.6 1.6 1.6M11.4 2C12.7 2 13 2.7 13 3.6v1.5c0 .9.5 1.7 1.5 2.9-1 1.2-1.5 2-1.5 2.9v1.5c0 .9-.3 1.6-1.6 1.6" /><path d="M8 5.2v5.6M5.6 6.6l4.8 2.8M10.4 6.6L5.6 9.4" /></>),
+  catalyst: <MarkFrame glyph="asterisk" mono className="rx-toriico" />,
   // A burst.
   claude: <></>,
   // A four-point star.

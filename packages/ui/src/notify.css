@@ -106,3 +106,8 @@
 .rx-nd-step { white-space: pre-wrap; overflow-wrap: anywhere; }
 .rx-nd-out > summary { cursor: default; list-style: none; }
 .rx-nd-out > summary::-webkit-details-marker { display: none; }
+
+/* The Details expander of a notice that failed or did not start. @req FR:reactor/board-page/act.progress */
+.rx-ndetails { margin-block-start: 4px; font-size: 12px; line-height: 16px; color: var(--gen-color-text-secondary); }
+.rx-ndetails summary { cursor: pointer; }
+.rx-ndetails ul { margin: 4px 0 0; padding-inline-start: 16px; }

@@ -31,25 +31,36 @@ describe('the notice of a requested action ends as the host says', () => {
 
   it('says done when the host lists the run as done', async () => {
     await setup({ finished: [{ key: KEY, kind: 'sweep', outcome: 'done', at: at() }] });
-    expect(await screen.findByText(/^Sweep done on /)).toBeInTheDocument();
+    expect(await screen.findByText(/^.*: Sweep done$/)).toBeInTheDocument();
   });
   it('says failed with the plain cause and a Retry that asks again', async () => {
     const { user, setAction } = await setup({ finished: [{ key: KEY, kind: 'sweep', outcome: 'failed', reason: 'gh is down', at: at() }] });
-    expect(await screen.findByText(/^Sweep failed on .* · gh is down$/)).toBeInTheDocument();
+    expect(await screen.findByText(/^.*: Sweep failed · gh is down$/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Retry' }));
     expect(setAction).toHaveBeenCalledTimes(2);
   });
   it('says cancelled', async () => {
     await setup({ finished: [{ key: KEY, kind: 'sweep', outcome: 'cancelled', at: at() }] });
-    expect(await screen.findByText(/^Sweep cancelled on /)).toBeInTheDocument();
+    expect(await screen.findByText(/^.*: Sweep cancelled$/)).toBeInTheDocument();
   });
   it('says Not started when the run is in neither list within 10 seconds, never done', async () => {
     await setup({ finished: [] }, true);
-    expect(await screen.findByText(/^Sweep requested on .*/)).toBeInTheDocument();
+    expect(await screen.findByText(/: Sweep requested/)).toBeInTheDocument();
     await act(async () => { await vi.advanceTimersByTimeAsync(10500); });
-    expect(await screen.findByText(/^Sweep not started on /)).toBeInTheDocument();
-    expect(screen.queryByText(/Review done on/)).toBeNull();
+    expect(await screen.findByText(/: Sweep not started/)).toBeInTheDocument();
+    expect(screen.queryByText(/Sweep done/)).toBeNull();
     expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+  });
+  it('gives a notice that did not start a Details expander with the reason and the last host state, and an Open log action', async () => {
+    const { user } = await setup({ finished: [] }, true);
+    await act(async () => { await vi.advanceTimersByTimeAsync(10500); });
+    await screen.findByText(/: Sweep not started · /);
+    await user.click(document.querySelector<HTMLElement>('.rx-bell')!);
+    const list = await screen.findByRole('dialog');
+    const det = within(list).getByText('Details').closest('details')!;
+    expect(det).toHaveTextContent(/Reason: Reactor did not see it start/);
+    expect(det).toHaveTextContent(/Last host state: Not in the queue/);
+    expect(within(list).getByRole('button', { name: 'Open log' })).toBeInTheDocument();
   });
   it('shows the place and the wait reason while the run waits', async () => {
     const { user, post } = await setup({ items: [{ key: KEY, kind: 'sweep', source: 'asked', state: 'waiting', rank: 4, position: { n: 2, of: 3 }, why: 'Waiting for memory: 91% used', startAnyway: true }] });

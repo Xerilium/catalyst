@@ -24,7 +24,7 @@ vi.stubGlobal('matchMedia', (query: string) => ({
 /** jsdom has no `ResizeObserver`; Fluent's message bar reads it. */
 vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
 
-afterEach(() => { cleanup(); vi.useRealTimers(); media.dark = false; });
+afterEach(() => { cleanup(); vi.useRealTimers(); media.dark = false; try { localStorage.removeItem('rx-chat-draft:c1'); Object.keys(localStorage).filter((k) => k.startsWith('rx-chat-draft:')).forEach((k) => localStorage.removeItem(k)); } catch { /* no storage */ } });
 
 /**
  * jsdom has no layout: the body has a 0 x 0 box and each `offsetParent` is null.

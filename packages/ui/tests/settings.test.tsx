@@ -619,7 +619,7 @@ describe('appearance', () => {
     expect(within(group).getByRole('button', { name: 'Layered' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.queryByRole('tooltip')).toBeNull();
     await user.click(within(screen.getByText('Groups').closest('.rx-srow') as HTMLElement).getByRole('button', { name: /information/i }));
-    expect(await screen.findByText('Layered: sub-groups sit under their parent. Flat: every group is on one level.')).toBeInTheDocument();
+    expect(await screen.findByText('Layered: Sub-groups sit under their parent. Flat: Every group is on one level.')).toBeInTheDocument();
     await user.keyboard('{Escape}');
     expect(screen.queryByText('Board groups')).toBeNull();
     await user.click(within(group).getByRole('button', { name: 'Flat' }));
@@ -637,7 +637,7 @@ describe('appearance', () => {
     const info = within(screen.getByText('Groups').closest('.rx-srow') as HTMLElement).getByRole('button', { name: /information/i });
     await user.hover(info);
     const balloon = await screen.findByRole('dialog', { name: 'Information' });
-    expect(balloon).toHaveTextContent('Layered: sub-groups sit under their parent.');
+    expect(balloon).toHaveTextContent('Layered: Sub-groups sit under their parent.');
     await user.click(within(balloon).getByRole('button', { name: 'What are the groups?' }));
     const guide = await screen.findByRole('dialog', { name: 'PR groups' });
     expect(within(guide).getAllByText('Approved by you').length).toBeGreaterThan(0);

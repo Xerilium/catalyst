@@ -32,8 +32,8 @@
 .rx-av[data-size='48'] .rx-avm { width: 26px; height: 26px; }
 .rx-avm svg { width: 100%; height: auto; max-height: 100%; }
 .rx-av[data-agent='reactor'], .rx-av[data-agent='catalyst'], .rx-av[data-agent='claude'], .rx-av[data-agent='agent'] { color: var(--gen-color-text-on-brand); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gen-color-text-on-brand) 14%, transparent); }
+.rx-av[data-agent='catalyst'], .rx-av[data-agent='claude'], .rx-av[data-agent='agent'] { background: linear-gradient(135deg, color-mix(in srgb, var(--gen-color-accent-80) 75%, black), color-mix(in srgb, var(--gen-color-brand-80) 75%, black)); }
 .rx-av[data-agent='reactor'] { background: linear-gradient(135deg, color-mix(in srgb, var(--gen-color-accent-80) 75%, black), color-mix(in srgb, var(--gen-color-brand-80) 75%, black)); }
-.rx-av[data-agent='catalyst'], .rx-av[data-agent='claude'], .rx-av[data-agent='agent'] { background: linear-gradient(135deg, color-mix(in srgb, var(--gen-color-accent) 50%, black), color-mix(in srgb, var(--gen-color-brand-110) 40%, black)); }
 .rx-av[data-agent='reactor'] .rx-avm, .rx-av[data-agent='catalyst'] .rx-avm, .rx-av[data-agent='claude'] .rx-avm, .rx-av[data-agent='agent'] .rx-avm { width: 78%; height: 78%; }
 .rx-av .rx-toriico { width: 100%; height: 100%; }
 .rx-av[data-agent='gemini'] { background: var(--rx-ag-gemini-bg); color: var(--rx-ag-gemini-fg); }
@@ -51,14 +51,14 @@
 
 /* The feed: no box, the page behind it. */
 .rx-chatlogw { position: relative; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
-.rx-chatlog { flex: 1 1 auto; overflow-y: auto; overflow-anchor: auto; display: flex; flex-direction: column; gap: 4px; padding: 16px 16px 16px; box-sizing: border-box; scroll-padding: 16px; }
+.rx-chatlog { flex: 1 1 auto; overflow-y: auto; overflow-anchor: auto; display: flex; flex-direction: column; gap: 4px; padding: 16px 16px 16px; padding-block-end: 32px; box-sizing: border-box; scroll-padding: 16px; }
 /* The feed uses the whole pane: no centered column. @req FR:reactor/chat/read.look.align */
 @container (min-width: 640px) { .rx-chatlog { padding: 16px; } .rx-composer { margin-inline: 12px; } }
 .rx-chatmsg { position: relative; box-sizing: border-box; outline: none; border-radius: 8px; min-width: 0; }
 .rx-chatmsg:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: 2px; }
 .rx-chatmsg[data-head] { margin-block-start: 12px; }
 .rx-chatmsg[data-look='me'] { align-self: flex-end; margin-block-start: 12px; }
-.rx-mebubble { width: fit-content; max-width: 100%; margin-inline-start: auto; padding: 8px 12px; border-radius: 16px; background: var(--rx-bubble); box-sizing: border-box; }
+.rx-mebubble { width: fit-content; max-width: 100%; margin-inline-start: auto; padding: 8px 12px; border-radius: var(--gen-radius-m); background: var(--rx-bubble); box-sizing: border-box; }
 .rx-chatmsg[data-look='me'] p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .rx-chatmsg[data-queued] { opacity: 0.6; }
 .rx-queuednote { display: block; margin-block-start: 2px; font-size: 12px; line-height: 16px; color: var(--gen-color-text-secondary); text-align: end; }
@@ -88,7 +88,7 @@
 
 /* Automation: a quiet card under the avatar and name of its sender. */
 .rx-chatmsg[data-look='automation'] { margin-inline-start: 32px; color: var(--gen-color-text-secondary); font-size: 13px; line-height: 20px; margin-block-start: 12px; }
-.rx-cardbox { padding: 8px 12px; border-radius: 12px; background: var(--gen-color-surface-2); border: 1px solid var(--rx-hair); width: fit-content; max-width: 100%; box-sizing: border-box; }
+.rx-cardbox { padding: 8px 12px; border-radius: var(--gen-radius-m); background: var(--gen-color-surface-2); border: 1px solid var(--rx-hair); width: fit-content; max-width: 100%; box-sizing: border-box; }
 .rx-cardhead { display: flex; align-items: center; gap: 8px; min-height: 20px; }
 .rx-cardname { font-weight: 600; }
 .rx-cardcmd { font-family: var(--gen-type-code-family); font-size: 12px; color: var(--rx-tert); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -227,9 +227,9 @@
 .rx-chat[data-agent='tori'] { --rx-agentbg: color-mix(in srgb, var(--gen-color-accent) 8%, var(--gen-color-surface-1)); --rx-agentln: color-mix(in srgb, var(--gen-color-accent) 28%, transparent); }
 .rx-avslot { position: absolute; inset-inline-start: -32px; inset-block-start: 0; }
 .rx-chatmsg[data-look='agent'] { margin-inline-start: 32px; max-width: calc(100% - 32px); }
-.rx-bubble { padding: 8px 12px; border-radius: var(--gen-radius-l); background: var(--rx-agentbg); border: 1px solid var(--rx-agentln); }
+.rx-bubble { padding: 8px 12px; border-radius: var(--gen-radius-m); background: var(--rx-agentbg); border: 1px solid var(--rx-agentln); }
 .rx-intro { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
-.rx-agenthead { margin-block-end: 2px; }
+.rx-agenthead { margin-block-end: 4px; }
 .rx-bubble { width: fit-content; max-width: 100%; box-sizing: border-box; }
 .rx-chatmsg[data-look='automation'] { margin-inline-start: 32px; }
 .rx-think { padding-inline-start: 32px; }
@@ -411,3 +411,15 @@ html[data-tori-docked] .rx-main > .rx-work { margin-inline-start: min(440px, 92v
 .rx-qsum:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: 1px; }
 .rx-qc:focus { outline: none; }
 .rx-qnow { min-width: 0; padding-inline: 6px; }
+
+/* A run of commands lines up with the text in the message box: its border and padding. @req FR:reactor/chat/read.look */
+.rx-chatmsg[data-look='agent'][data-role='step'], .rx-chatmsg[data-look='agent'][data-role='steps'] { padding-inline: 13px; }
+
+/* The folded sections of a report: one quiet line that opens in place. @req FR:reactor/chat/read.report */
+.rx-repsum { all: unset; box-sizing: border-box; display: block; margin-block-start: 8px; padding: 4px 8px; border-radius: var(--gen-radius-s); cursor: pointer; font-size: 13px; line-height: 20px; color: var(--gen-color-text-secondary); }
+.rx-repsum:hover, .rx-repsum:focus-visible { background: var(--rx-hov); }
+.rx-repsum::before { content: '\25B8'; display: inline-block; margin-inline-end: 6px; transition: transform 0.18s; }
+.rx-repsum[aria-expanded=true]::before { transform: rotate(90deg); }
+
+/* A blocked call is calm: a warn tint on the box, no red. @req FR:reactor/chat/states.blocked */
+.rx-chatmsg[data-tone=warn] .rx-cardbox { background: color-mix(in srgb, var(--gen-color-status-warning-fg) 10%, var(--gen-color-surface-1)); border-color: color-mix(in srgb, var(--gen-color-status-warning-fg) 35%, transparent); }

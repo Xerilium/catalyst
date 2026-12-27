@@ -395,7 +395,7 @@ describe('design v3 rows', () => {
     const li = await open(r, 1);
     const k = [...li.querySelectorAll('.rx-k')].find((e) => e.textContent === '.xe lines')!;
     expect(k.closest('.rx-kv')!.querySelector('.rx-v')).toHaveTextContent('4');
-    expect(k).toHaveAttribute('title', 'Added plus deleted lines in files under .xe/: the specs, plans, and other Catalyst files.');
+    expect(k).toHaveAttribute('title', 'Added plus deleted lines in files under .xe/: The specs, plans, and other Catalyst files.');
   });
   /**
    * @req FR:reactor/board-page/details.blockers
@@ -410,7 +410,7 @@ describe('design v3 rows', () => {
     fireEvent.click(within(kv as HTMLElement).getByRole('link', { name: 'Test' }));
     expect(r.h.open).toHaveBeenCalledWith('https://github.com/o/r/runs/1', { external: true });
     const li2 = await open(r, 2);
-    expect(li2).toHaveTextContent('Needs attention label may be outdated: no failing checks or open threads.');
+    expect(li2).toHaveTextContent('Needs attention label may be outdated: No failing checks or open threads.');
   });
   // @req FR:reactor/board-page/open.groups.pad
   it('puts 16px of space above the first group', () => {

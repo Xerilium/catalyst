@@ -21,6 +21,8 @@ import { ToriLive } from './toriLive';
 import { AskCard } from './askCard';
 import { StatusIcon } from './statusIcon';
 import { ChatFail, type ChatHost, type ChatMessage, type ChatNext, type ChatSender, type ChatView, type ToriContext } from './chat';
+import { loadChatDraft, saveChatDraft } from './chatDrafts';
+import { foldReport } from './reportFold';
 import { JumpToLatest, ToolRow, groupLabel, runningLabel, refName, Avatar, cardName, commandOf, ICONS, kindOf, stepLabel, verbOf, CopyMessage } from './chatParts';
 import { Markdown } from './markdown';
 import { repoName } from './board';
@@ -78,6 +80,7 @@ const foldable = (r: Row, old: boolean): boolean => r.kind === 'steps' ? true : 
 function rowsOf(msgs: Msg[]): Row[] {
   const rows: Row[] = [];
   let run: Msg[] = [];
+  const said = new Set<string>();
   const flush = () => {
     if (run.length >= GROUP) rows.push({ id: `g:${run[0]!.id}`, kind: 'steps', ms: run, lane: 'agent' });
     else for (const m of run) rows.push({ id: m.id, kind: 'step', m, lane: 'agent' });
@@ -88,6 +91,13 @@ function rowsOf(msgs: Msg[]): Row[] {
     // A message with no text and no content is not drawn, and does not split a group of tool calls. @req FR:reactor/chat/read.empty.none
     if (m.role !== 'tool' && !m.text.trim() && !m.command && !m.streaming) continue;
     flush();
+    if (m.role === 'owner' && !m.from) said.clear();
+    // A blocked tool call is a calm message from Reactor, one for each turn. @req FR:reactor/chat/states.blocked
+    if (m.role === 'tool' && /^(Blocked|Refused):/.test(m.text)) {
+      const text = m.text.replace(/^Refused:/, 'Blocked:');
+      if (!said.has(text)) { said.add(text); rows.push({ id: m.id, kind: 'msg', m: { ...m, role: 'owner', from: 'reactor', text, failed: false }, lane: 'automation' }); }
+      continue;
+    }
     if (m.role === 'tool') rows.push({ id: m.id, kind: 'sys', text: m.text, icon: m.failed ? 'error' : 'info', lane: 'sys' });
     else rows.push({ id: m.id, kind: 'msg', m, lane: m.role === 'agent' ? 'agent' : isAuto(m) ? 'automation' : 'me' });
   }
@@ -136,6 +146,15 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
   const [view, setView] = useState<ChatView | null>(null);
   const [fail, setFail] = useState<{ text: string; next?: ChatNext } | null>(null);
   const [text, setText] = useState(draft ?? '');
+  // The text of the box is kept by chat, so it comes back after the pane closes. @req FR:reactor/chat/composer.draft
+  const restored = useRef<string | undefined>(undefined);
+  const chatKey = view?.chatId;
+  useEffect(() => {
+    if (!chatKey || restored.current === chatKey) return;
+    restored.current = chatKey;
+    if (!draft) { const kept = loadChatDraft(chatKey); if (kept) setText((x) => x || kept); }
+  }, [chatKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (chatKey && restored.current === chatKey) saveChatDraft(chatKey, text); }, [chatKey, text]);
   const [files, setFiles] = useState<File[]>([]);
   const feed = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
@@ -403,8 +422,11 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
   // @req FR:reactor/chat/read.look.group
   const groupHead = (i: number, lane: Row['lane']) => {
     if (lane !== 'agent' && lane !== 'me') return false;
-    if (rows[i - 1]?.lane !== lane) return true;
-    const [at, before] = [stamp(rows[i]), stamp(rows[i - 1])];
+    // A system row (a tool error, a notice line) does not split a run of one sender.
+    let j = i - 1;
+    while (j >= 0 && rows[j]!.lane === 'sys') j -= 1;
+    if (j < 0 || rows[j]!.lane !== lane) return true;
+    const [at, before] = [stamp(rows[i]), stamp(rows[j])];
     return !!at && !!before && (at - before > RUN_GAP_MS || new Date(at).toDateString() !== new Date(before).toDateString());
   };
   // A centered line names the day above the first post of each day. @req FR:reactor/chat/read.day
@@ -463,12 +485,21 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
     }
     if (r.lane === 'me') return <>{groupHead(i, 'me') && stamp(r) && <div className="rx-agenthead rx-mehead">{clock(stamp(r))}</div>}<div className="rx-mebubble"><p>{m.text}</p></div>{m.queued && <span className="rx-queuednote">{S.chatQueuedNote}{host.sendNow && <Button size="small" appearance="subtle" className="rx-qnow" onClick={() => void sendNowQueued(Number(m.id.slice(1)))}>{S.chatSendNow}</Button>}{canCancel && <Button size="small" appearance="subtle" className="rx-tbb rx-qcancel" icon={<Dismiss16Regular />} aria-label={S.chatCancelMsg} title={S.chatCancelMsg} onClick={() => void cancelQueued(Number(m.id.slice(1)))} />}</span>}</>;
     const long = hist.current.has(r.id) && lineCount(m.text) > LONG && !m.streaming;
-    const txt = long && !open_ ? headOf(m.text) : m.text;
+    // Decisions, Open threads and Suggested tasks fold into one line; Reactor shows them elsewhere. @req FR:reactor/chat/read.report
+    const rep = m.streaming ? { kept: m.text, sections: [] } : foldReport(m.text);
+    const repOpen = !!folded[`${r.id}~rep`];
+    const txt = long && !open_ ? headOf(rep.kept) : rep.kept;
     return (
       <>
         {/* The name and the time sit above the bubble, the avatar beside them. @req FR:reactor/chat/read.who */}
         <div className="rx-bubble">
           <div className="rx-fade" data-folded={long && !open_ ? '' : undefined}><Markdown text={txt} open={open} rich /></div>
+          {rep.sections.length > 0 && (
+            <>
+              <button type="button" className="rx-repsum" aria-expanded={repOpen} onClick={() => flip(`${r.id}~rep`)}>{rep.sections.map((s) => `${s.title} (${s.count})`).join(' · ')}</button>
+              {repOpen && rep.sections.map((s) => <Markdown key={s.title} text={s.text} open={open} rich />)}
+            </>
+          )}
           {long && <Button size="small" appearance="transparent" className="rx-chatmore" aria-label={open_ ? S.chatShowLess : S.chatShowMore} onClick={() => flip(r.id)}>{open_ ? S.chatShowLess : t('chatShowMoreN', { n: lineCount(m.text) - SHOWN })}</Button>}
           {!m.streaming && m.text.trim() && <CopyMessage text={m.text} />}
         </div>
@@ -558,7 +589,7 @@ export function ChatPanel({ host, target, title: first, open, onClose, onMonitor
               {/* @req FR:reactor/chat/read.look.align */}
               {/* @req FR:reactor/chat/read.look.gutter */}
               <article className="rx-chatmsg" data-id={r.id} data-look={r.lane === 'sys' ? 'system' : r.lane} data-role={r.kind === 'msg' ? r.m.role : r.kind} data-from={r.kind === 'msg' ? r.m.from ?? 'owner' : undefined}
-                data-streaming={r.kind === 'msg' && r.m.streaming ? '' : undefined} data-queued={r.kind === 'msg' && r.m.queued ? '' : undefined} data-head={groupHead(i, r.lane) || undefined}
+                data-streaming={r.kind === 'msg' && r.m.streaming ? '' : undefined} data-queued={r.kind === 'msg' && r.m.queued ? '' : undefined} data-tone={r.kind === 'msg' && r.lane === 'automation' && /^Blocked:/.test(r.m.text) ? 'warn' : undefined} data-head={groupHead(i, r.lane) || undefined}
                 tabIndex={r.id === rove ? 0 : -1} aria-posinset={i + 1} aria-setsize={rows.length} aria-expanded={foldable(r, hist.current.has(r.id)) ? !!folded[r.id] : undefined} onFocus={() => setCur(r.id)}>
                 {r.lane === 'agent' && groupHead(i, 'agent') && <><span className="rx-avslot"><Avatar from={agent} size={24} presence={view.presence} /></span><div className="rx-agenthead"><span className="rx-agentname">{agentName}</span>{clock(stamp(r))}</div></>}
                 {body(r, i)}
