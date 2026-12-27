@@ -31,7 +31,7 @@ import { guardProcess } from '../src/host/process-guard';
 import { fixPath } from '../src/host/path';
 import { CATALYST_VERSION } from '../src/version';
 import { REPO_WATCH_EVERY_MS, REPO_WATCH_FIRST_MS, TOOL_MEDIUM_MS } from '../src/host/limits';
-import { createRepoRoutes, createRepoWatch } from '../src/host/repo-watch';
+import { createRepoRoutes, createRepoWatch, signatureOf } from '../src/host/repo-watch';
 import { tokenSource } from '../src/host/token';
 import { withApiBase } from '../src/host/api-base';
 import { GitHub } from '@xerilium/catalyst-queue/github';
@@ -100,6 +100,7 @@ export async function buildHost(hooks: ShellHooks) {
     file: reactorPath('repos-gone.json'),
     owners: () => (policy.get().values['queue.owners'] ?? '').split(/[;,\s]+/).filter(Boolean),
     saveOwners: (entries) => { policy.put({ 'queue.owners': entries.join(',') }); },
+    signature: async () => signatureOf(await tokenSource(process.env).get()),
     status: async (repo) => new GitHub(await tokenSource(process.env).get(), withApiBase(fetch, process.env) as never).repoStatus(repo),
     record: (e) => sweep.driver.record(e),
     name: (repo) => repoLabel(repo, policy.get().values['queue.names']),
