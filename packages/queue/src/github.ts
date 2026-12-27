@@ -206,6 +206,8 @@ export type SummaryNode = Node;
 /** The fields of one PR in a repo summary. */
 const SUMMARY = 'id url number title createdAt updatedAt headRefOid isDraft mergeable mergeStateStatus reviewDecision author { __typename login } labels(first: 30) { nodes { name color } } reviewThreads(first: 100) { nodes { isResolved } } commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }';
 const SUMMARY_PAGE = 100;
+/** The most requests of one client in flight at once. @req FR:reactor/github-connection/read.concurrency */
+const MAX_IN_FLIGHT = 4;
 /** The most characters of `repo:` qualifiers in one search; GitHub documents 256 for a whole query. */
 const MASS_QUERY = 240;
 const prsOf = (after?: string) => `pullRequests(states: OPEN, first: ${SUMMARY_PAGE}, orderBy: {field: UPDATED_AT, direction: DESC}${after ? `, after: ${JSON.stringify(after)}` : ''}) { pageInfo { hasNextPage endCursor } nodes { ${SUMMARY} } }`;
@@ -226,6 +228,26 @@ const REPO_NAME = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
  * @req FR:reactor/github-connection/limit.stop
  */
 export class GitHub {
+  /**
+   * The requests in flight at once, for every caller of this client. A 5xx answer halves it, down to one; eight clean answers in a row raise it again, up to the most.
+   * @req FR:reactor/github-connection/read.concurrency
+   */
+  private cap = MAX_IN_FLIGHT;
+  private maxCap = MAX_IN_FLIGHT;
+  private inFlight = 0;
+  private clean = 0;
+  private readonly line: (() => void)[] = [];
+  /** Sets the most requests in flight; one makes every read serial. */
+  setConcurrency(n: number): void { this.maxCap = Math.max(1, Math.trunc(n)); this.cap = Math.min(this.cap, this.maxCap); }
+  private async slot<T>(work: () => Promise<T>): Promise<T> {
+    while (this.inFlight >= this.cap) await new Promise<void>((ok) => this.line.push(ok));
+    this.inFlight++;
+    try { return await work(); } finally { this.inFlight--; this.line.shift()?.(); }
+  }
+  private settle(ok: boolean): void {
+    if (!ok) { this.clean = 0; this.cap = Math.max(1, Math.floor(this.cap / 2)); return; }
+    if (++this.clean >= 8 && this.cap < this.maxCap) { this.cap++; this.clean = 0; }
+  }
   /** When the last search request began, for pacing. */
   private searchAt = 0;
   /** Waits for the next free search slot. The slot is taken before the wait, so parallel callers queue and never burst. */
@@ -266,11 +288,12 @@ export class GitHub {
     const known = body ? undefined : this.etags.get(key);
     const began = Date.now();
     for (let attempt = 0; ; attempt++) {
-      res = await this.fetchFn(url, {
+      res = await this.slot(() => this.fetchFn(url, {
         method: body ? 'POST' : 'GET',
         headers: { Authorization: `Bearer ${this.token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'catalyst-queue', ...(body ? { 'Content-Type': 'application/json' } : {}), ...(known ? { 'If-None-Match': known.etag } : {}) },
         ...(body ? { body: JSON.stringify(body) } : {}),
-      });
+      }));
+      this.settle(res.ok || !RETRY_STATUS.has(res.status));
       if (res.ok || !RETRY_STATUS.has(res.status) || attempt >= 2) break;
       if (this.stats && this.stats.retries !== undefined) this.stats.retries++;
       await new Promise((r) => setTimeout(r, this.retryMs * (attempt + 1)));
@@ -321,9 +344,11 @@ export class GitHub {
     const groups: string[][] = [];
     for (let i = 0; i < safe.length; i += Math.max(1, groupSize)) groups.push(safe.slice(i, i + Math.max(1, groupSize)));
     const more: { repo: string; after: string }[] = [];
+    let began = 0;
+    // The groups go out together; the client caps what is in flight and slows down when GitHub answers 5xx. @req FR:reactor/github-connection/read.concurrency
+    const answers = await Promise.all(groups.map(async (group) => { onGroup(++began, groups.length); return (await this.call('https://api.github.com/graphql', { query: `query { ${group.map((repo, i) => repoOf(`r${i}`, repo)).join(' ')} }` })) as Node; }));
     for (const [g, group] of groups.entries()) {
-      onGroup(g + 1, groups.length);
-      const r = (await this.call('https://api.github.com/graphql', { query: `query { ${group.map((repo, i) => repoOf(`r${i}`, repo)).join(' ')} }` })) as Node;
+      const r = answers[g]!;
       if (!r.data) throw new Error(`GitHub read failed: ${String(r.errors?.[0]?.message ?? 'no data').slice(0, 120)}`);
       group.forEach((repo, i) => {
         const prs = r.data[`r${i}`]?.pullRequests as Node | undefined;
@@ -635,8 +660,10 @@ export class GitHub {
   async checksBatch(prs: { repo: string; number: number }[], groupSize = 20): Promise<Map<string, PrCheck[]>> {
     const out = new Map<string, PrCheck[]>();
     const safe = prs.filter((p) => REPO_NAME.test(p.repo) && Number.isInteger(p.number));
-    for (let i = 0; i < safe.length; i += groupSize) {
-      const group = safe.slice(i, i + groupSize);
+    const groupsOf: { repo: string; number: number }[][] = [];
+    for (let i = 0; i < safe.length; i += groupSize) groupsOf.push(safe.slice(i, i + groupSize));
+    // The groups go out together under the cap of the client. @req FR:reactor/github-connection/read.concurrency
+    await Promise.all(groupsOf.map(async (group) => {
       const parts = group.map((p, j) => { const [owner, name] = p.repo.split('/'); return `p${j}: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) { pullRequest(number: ${p.number}) { ${CHECKS} } }`; });
       const r = (await this.call('https://api.github.com/graphql', { query: `query { ${parts.join(' ')} }` })) as Node;
       if (!r.data) throw new Error(`GitHub read failed: ${String(r.errors?.[0]?.message ?? 'no data').slice(0, 120)}`);
@@ -647,7 +674,7 @@ export class GitHub {
         const got = this.checksOfCommit(p.repo, commit);
         if (got) out.set(key, got);
       });
-    }
+    }));
     return out;
   }
 
