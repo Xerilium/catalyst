@@ -363,7 +363,6 @@ describe('monitoring servers', () => {
     const d = drive();
     const stopServer = vi.fn(async () => ({ ok: false, reason: 'This server was not started by Reactor, so Reactor does not stop it.' }));
     (d.host as Record<string, unknown>).stopServer = stopServer;
-    (d.host as Record<string, unknown>).confirm = vi.fn(async () => true);
     const { main } = await open(d, 'activity');
     const srv = await section(main, 'Servers');
     const row = rowsOf(srv)[0]!;
@@ -372,6 +371,7 @@ describe('monitoring servers', () => {
     expect(pr).toHaveAttribute('href', 'https://github.com/acme/api/pull/54');
     expect(within(row).getByRole('link', { name: 'localhost:5173' })).toBeInTheDocument();
     await user.click(within(row).getByRole('button', { name: /Stop/ }));
+    await user.click(await screen.findByTestId('confirm-go'));
     await waitFor(() => expect(stopServer).toHaveBeenCalledWith(4120));
     expect(await screen.findByText(/not started by Reactor/)).toBeInTheDocument();
   });

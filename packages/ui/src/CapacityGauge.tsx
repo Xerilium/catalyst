@@ -1,6 +1,7 @@
 /**
  * The capacity ring in the rail footer, and the popover it opens.
  */
+import { askConfirm } from './confirmPopover';
 import { menuPlace } from './menuPlace';
 import { useFlyoutRoot } from './flyout';
 import { cloneElement, useEffect, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from 'react';
@@ -265,7 +266,7 @@ function StateMenu({ driver, state, close, mark = true, onSettings, onCause }: {
   const start = item('start', <Play20Regular />, S.capStart, S.capStartDesc, () => void driver.setEnabled(true), noStart);
   const check = item('check', <ArrowSync20Regular />, state === 'off' ? S.capRunOnce : S.capRunNow, S.capRunNowDesc, () => void driver.sweepNow(), locked);
   // Rebuild queue asks first: it clears the marks and reads every PR once. @req FR:reactor/sweep-driver/rebuild
-  const rebuild = driver.rebuildQueue ? [item('rebuild', <ArrowClockwise20Regular />, S.capRebuild, S.capRebuildDesc, () => { void (async () => { const ask = { message: S.capRebuild, detail: S.capRebuildAsk, confirm: S.capRebuild, cancel: S.approveCancel }; const ok = driver.host.confirm ? await driver.host.confirm(ask) : (globalThis.confirm?.(`${ask.message}\n${ask.detail}`) ?? true); if (ok) await driver.rebuildQueue!(); })(); }, locked)] : [];
+  const rebuild = driver.rebuildQueue ? [item('rebuild', <ArrowClockwise20Regular />, S.capRebuild, S.capRebuildDesc, () => { void (async () => { const ask = { message: S.capRebuild, detail: S.capRebuildAsk, confirm: S.capRebuild, cancel: S.approveCancel }; const ok = await askConfirm(ask); if (ok) await driver.rebuildQueue!(); })(); }, locked)] : [];
   const root = useFlyoutRoot();
   const menuOf = (list: ReactElement[]) => (
     <>

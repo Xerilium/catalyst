@@ -867,7 +867,7 @@ describe('the Queue line and one set of totals', () => {
     const live = mk(9, 'live-active', { server: 'http://localhost:4100', steps: ['a'] }, { repo: 'acme/web', title: 'Add search' });
     const d = drive(view({ servers: [{ pid: 77, command: 'node dev', port: 4100, owner: 'reactor', cpu: 0, memMB: 1, startedAt: new Date(NOW).toISOString(), key: 'acme/web#9', repo: 'acme/web', number: 9, kind: 'live', url: 'http://localhost:4100', stoppable: true }] } as never));
     const stopServer = vi.fn(async () => ({ ok: true }));
-    const r = rig([live], {}, {}, { ...d.host, stopServer, confirm: vi.fn(async () => true) } as never);
+    const r = rig([live], {}, {}, { ...d.host, stopServer } as never);
     render(<QueuePage host={r.h} now={() => NOW} />);
     await ready();
     await user.click(await ring());
@@ -875,6 +875,7 @@ describe('the Queue line and one set of totals', () => {
     expect(srv.textContent).toContain('Live test');
     expect(srv.textContent).toContain(':4100');
     await user.click(within(srv).getByRole('button', { name: /Stop the server/ }));
+    await user.click(await screen.findByTestId('confirm-go'));
     await waitFor(() => expect(stopServer).toHaveBeenCalledWith(77));
   });
   /** @req FR:reactor/sweep-driver/gauge.popover.tori */
@@ -945,9 +946,8 @@ describe('the counts of Queued for AI', () => {
     history.replaceState(null, '', '#/');
     const user = userEvent.setup();
     const rebuild = vi.fn(async () => view());
-    const confirm = vi.fn(async () => true);
     const d = drive();
-    const r = rig([mk(1, 'approval')], {}, {}, { ...d.host, rebuildQueue: rebuild, confirm } as never);
+    const r = rig([mk(1, 'approval')], {}, {}, { ...d.host, rebuildQueue: rebuild } as never);
     render(<QueuePage host={r.h} now={() => NOW} />);
     await ready();
     await user.click(await ring());
@@ -956,7 +956,8 @@ describe('the counts of Queued for AI', () => {
     const items = (await screen.findAllByRole('menuitem')).map((i) => i.textContent);
     expect(items[items.length - 1]).toBe('Refresh all PRs');
     await user.click(await screen.findByRole('menuitem', { name: 'Refresh all PRs' }));
-    await waitFor(() => expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ detail: 'Clears the PRs set to Retrying later and reads every PR from GitHub once. Requests and runs stay.' })));
+    expect(await screen.findByTestId('confirm')).toHaveTextContent('Clears the PRs set to Retrying later and reads every PR from GitHub once. Requests and runs stay.');
+    await user.click(screen.getByTestId('confirm-go'));
     await waitFor(() => expect(rebuild).toHaveBeenCalled());
   });
   /** @req FR:reactor/board-page/open.groups.pending.counts */

@@ -999,7 +999,7 @@ describe('composer commands', () => {
     await user.type(box, '/mode plan{Enter}');
     expect(r.host.settings).toHaveBeenCalledWith('c1', { plan: true });
     await user.type(box, '/clear{Enter}');
-    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    expect(await screen.findByRole('alertdialog')).toBeInTheDocument();
     expect(r.host.send).not.toHaveBeenCalled();
   });
   // @req FR:reactor/chat/composer.slash.local

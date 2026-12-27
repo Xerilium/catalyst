@@ -442,3 +442,10 @@ html[data-tori-docked] .rx-main > .rx-work { margin-inline-start: min(440px, 92v
 .rx-actdet dl > div { display: contents; }
 .rx-actdet dt { color: var(--gen-color-text-secondary); }
 .rx-actdet dd { margin: 0; overflow-wrap: anywhere; }
+
+/* The confirmation popover: a small surface beside the command that asked. @req FR:reactor/board-page/ui.confirm */
+.rx-confirm { display: flex; flex-direction: column; gap: 8px; width: max-content; max-width: min(360px, calc(100vw - 24px)); padding: 12px 16px; box-sizing: border-box; }
+.rx-cf-t { font-size: 14px; line-height: 20px; font-weight: 600; }
+.rx-cf-b { font-size: 13px; line-height: 20px; display: flex; flex-direction: column; gap: 8px; }
+.rx-cf-b p { margin: 0; }
+.rx-cf-a { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }

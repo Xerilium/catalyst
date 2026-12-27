@@ -7,6 +7,7 @@
  * @req FR:reactor/chat/composer.box
  * @req FR:reactor/chat/read.look
  */
+import { ConfirmPopover } from './confirmPopover';
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { presenceShown } from './presence';
 import { createPortal } from 'react-dom';
@@ -722,13 +723,7 @@ export function ChatPanel({ activity, host, target, title: first, open, onClose,
             : <Button size="small" shape="circular" appearance="primary" className="rx-composersend" icon={<ArrowUp16Regular />} aria-label={busy ? S.chatStopRunSend : S.chatSend} title={busy ? S.chatStopRunSend : S.chatSend} disabled={!can || (busy && !text.trim())} onClick={() => void send(busy)} />}
         </div>
       </div>
-      <Dialog open={resetting} onOpenChange={(_, d) => setResetting(d.open)}>
-        <DialogSurface><DialogBody>
-          <DialogTitle>{S.chatResetTitle}</DialogTitle>
-          <DialogContent>{S.chatResetBody}</DialogContent>
-          <DialogActions><Button appearance="secondary" onClick={() => setResetting(false)}>{S.chatResetNo}</Button><Button appearance="primary" onClick={() => void reset()}>{S.chatResetOk}</Button></DialogActions>
-        </DialogBody></DialogSurface>
-      </Dialog>
+      {resetting && <ConfirmPopover title={S.chatResetTitle} onCancel={() => setResetting(false)} testId="chat-reset" actions={<><Button appearance="primary" onClick={() => void reset()}>{S.chatResetOk}</Button><Button appearance="secondary" onClick={() => setResetting(false)}>{S.chatResetNo}</Button></>}>{S.chatResetBody}</ConfirmPopover>}
     </section>
   );
 }

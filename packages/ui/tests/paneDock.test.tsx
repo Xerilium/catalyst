@@ -125,7 +125,8 @@ describe('pane dock', () => {
     expect(within(toolbar()).queryByRole("button", { name: "Sweep" })).toBeNull();
     expect(within(toolbar()).queryByRole("button", { name: "Autopilot" })).toBeNull();
     await user.click(within(toolbar()).getByRole("button", { name: "Approve" }));
-    expect((r.h as QueueHost).setAction).toHaveBeenCalled();
+    await user.click(await screen.findByTestId("confirm-go"));
+    await waitFor(() => expect((r.h as QueueHost).setAction).toHaveBeenCalled());
     await user.click(within(toolbar()).getByRole("button", { name: "Action" }));
     const names = (await screen.findAllByRole("menuitem")).map((e) => e.textContent ?? "");
     expect(names.some((n) => /^Request changes/.test(n))).toBe(true);

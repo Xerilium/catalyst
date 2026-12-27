@@ -3,7 +3,8 @@
  * @req FR:reactor/actions/loop.cost
  */
 import { useState } from 'react';
-import { Button, Checkbox, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle } from './genesis';
+import { Button, Checkbox } from './genesis';
+import { ConfirmPopover } from './confirmPopover';
 import { S } from './strings';
 
 /** Whether this window already confirmed a Loop. Nothing else is kept between sessions. */
@@ -18,20 +19,8 @@ export const loopNoteOff = (values: Record<string, string> | undefined): boolean
 export function LoopCostDialog({ onStart, onCancel }: { onStart: (dontAsk: boolean) => void; onCancel: () => void }) {
   const [skip, setSkip] = useState(false);
   return (
-    <Dialog open modalType="alert" onOpenChange={(_, d) => { if (!d.open) onCancel(); }}>
-      <DialogSurface data-testid="loop-cost">
-        <DialogBody>
-          <DialogTitle>{S.loopCostTitle}</DialogTitle>
-          <DialogContent>
-            <p>{S.loopCostBody}</p>
-            <Checkbox checked={skip} onChange={(_, d) => setSkip(!!d.checked)} label={S.loopCostAsk} data-testid="loop-cost-skip" />
-          </DialogContent>
-          <DialogActions>
-            <Button appearance="primary" data-testid="loop-cost-start" onClick={() => { confirmed = true; onStart(skip); }}>{S.loopCostStart}</Button>
-            <Button appearance="secondary" data-testid="loop-cost-cancel" onClick={onCancel}>{S.loopCostCancel}</Button>
-          </DialogActions>
-        </DialogBody>
-      </DialogSurface>
-    </Dialog>
+    <ConfirmPopover title={S.loopCostTitle} onCancel={() => onCancel()} testId="loop-cost" actions={<><Button appearance="primary" data-testid="loop-cost-start" onClick={() => { confirmed = true; onStart(skip); }}>{S.loopCostStart}</Button>
+            <Button appearance="secondary" data-testid="loop-cost-cancel" onClick={onCancel}>{S.loopCostCancel}</Button></>}><p>{S.loopCostBody}</p>
+            <Checkbox checked={skip} onChange={(_, d) => setSkip(!!d.checked)} label={S.loopCostAsk} data-testid="loop-cost-skip" /></ConfirmPopover>
   );
 }

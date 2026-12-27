@@ -2,6 +2,7 @@
  * The Settings blocks that concern agents and Catalyst: the Catalyst repos, and the other repos with their commands, Install, and Autopilot.
  * Each block folds behind a row with its own chevron and a one-line summary, inside the Sweep card.
  */
+import { ConfirmPopover } from './confirmPopover';
 import { prName } from './board';
 import { Fail } from './notify';
 import { Fragment, createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
@@ -410,12 +411,8 @@ function InstallDialog({ host, repo, name = repo, onGo, onCancel }: { host?: Que
   const [pm, setPm] = useState<Pm>('npm');
   const go = useFirstFocus();
   return (
-    <Dialog open modalType="alert" onOpenChange={(_, d) => { if (!d.open) onCancel(); }}>
-      <DialogSurface aria-label={t('sInstallTitle', { repo: name })}>
-        <DialogBody>
-          <DialogTitle>{t('sInstallTitle', { repo: name })}</DialogTitle>
-          <DialogContent>
-            <p className="rx-m" style={{ whiteSpace: 'pre-line' }}>{S.sInstallDetail}</p>
+    <ConfirmPopover title={t('sInstallTitle', { repo: name })} onCancel={() => onCancel()} actions={<><Button ref={go} appearance="primary" disabled={picked.length === 0} onClick={() => onGo(picked, labels, pm)}>{S.sInstallGo}</Button>
+            <Button onClick={onCancel}>{S.sInstallCancel}</Button></>}><p className="rx-m" style={{ whiteSpace: 'pre-line' }}>{S.sInstallDetail}</p>
             <fieldset className="rx-instp">
               <legend>{S.sInstallPlatforms}</legend>
               {(Object.keys(PLATFORM_LABEL) as (keyof typeof PLATFORM_LABEL)[]).map((p) => (
@@ -427,15 +424,7 @@ function InstallDialog({ host, repo, name = repo, onGo, onCancel }: { host?: Que
             <div className="rx-instp">
               <label className="rx-instl"><input type="checkbox" checked={labels} aria-describedby="rx-lblh" onChange={(e) => setLabels(e.target.checked)} /> {S.sInstallLabels}</label>
               <p id="rx-lblh" className="rx-m rx-lblh">{S.sInstallLabelsHint}</p>
-            </div>
-          </DialogContent>
-          <DialogActions>
-            <Button ref={go} appearance="primary" disabled={picked.length === 0} onClick={() => onGo(picked, labels, pm)}>{S.sInstallGo}</Button>
-            <Button onClick={onCancel}>{S.sInstallCancel}</Button>
-          </DialogActions>
-        </DialogBody>
-      </DialogSurface>
-    </Dialog>
+            </div></ConfirmPopover>
   );
 }
 
@@ -469,24 +458,12 @@ function UpgradeDialog({ host, repo, name, version, branch, onGo, onFound, onCan
   const checking = check === 'busy';
   const latest = check === 'none' || (typeof check === 'object' && check.targetsLatest);
   return (
-    <Dialog open modalType="alert" onOpenChange={(_, d) => { if (!d.open) onCancel(); }}>
-      <DialogSurface aria-label={title}>
-        <DialogBody>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogContent>
-            <p className="rx-m" role={checking ? 'status' : undefined}>{!branch ? S.sUpgradeDetail : checking ? S.sUpgradeChecking : latest ? S.sUpgradeBranchLatest : S.sUpgradeBranchOld}</p>
-            <AutopilotOption on={ap} onChange={setAp} />
-          </DialogContent>
-          <DialogActions>
-            {!branch
+    <ConfirmPopover title={title} onCancel={() => onCancel()} actions={<>{!branch
               ? <Button ref={go} appearance="primary" onClick={() => onGo({ autopilot: ap })}>{S.sUpgrade}</Button>
               : <Button ref={go} appearance="primary" disabledFocusable={checking} onClick={() => { if (!checking) onGo({ autopilot: ap, mode: latest ? 'reuse' : 'reset' }); }}>{checking ? S.sUpgrade : latest ? S.sUpgradeOpenPr : S.sUpgradeUpdateBranch}</Button>}
             {branch && !checking && <Button onClick={() => onGo({ autopilot: ap, mode: 'new' })}>{S.sUpgradeNewBranch}</Button>}
-            <Button onClick={onCancel}>{S.sInstallCancel}</Button>
-          </DialogActions>
-        </DialogBody>
-      </DialogSurface>
-    </Dialog>
+            <Button onClick={onCancel}>{S.sInstallCancel}</Button></>}><p className="rx-m" role={checking ? 'status' : undefined}>{!branch ? S.sUpgradeDetail : checking ? S.sUpgradeChecking : latest ? S.sUpgradeBranchLatest : S.sUpgradeBranchOld}</p>
+            <AutopilotOption on={ap} onChange={setAp} /></ConfirmPopover>
   );
 }
 
@@ -503,26 +480,14 @@ function UpgradeAllDialog({ repos, version, onGo, onCancel }: { repos: { repo: s
   const go = useFirstFocus();
   const title = t('sUpgradeTitle', { scope: t('sUpgradeScopeRepos', { n: repos.length }), version });
   return (
-    <Dialog open modalType="alert" onOpenChange={(_, d) => { if (!d.open) onCancel(); }}>
-      <DialogSurface aria-label={title}>
-        <DialogBody>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogContent>
-            <p className="rx-m" style={{ whiteSpace: 'pre-line' }}>{S.sUpgradeAllDetail}</p>
+    <ConfirmPopover title={title} onCancel={() => onCancel()} actions={<><Button ref={go} appearance="primary" disabled={picked.length === 0} onClick={() => onGo(repos.map((r) => r.repo).filter((r) => picked.includes(r)), ap)}>{S.sUpgrade}</Button>
+            <Button onClick={onCancel}>{S.sInstallCancel}</Button></>}><p className="rx-m" style={{ whiteSpace: 'pre-line' }}>{S.sUpgradeAllDetail}</p>
             <fieldset className="rx-instp">
               <legend>{S.sUpgradeAllPick}</legend>
               {repos.map((r) => <label key={r.repo} className="rx-instl"><input type="checkbox" checked={picked.includes(r.repo)} onChange={(e) => setPicked((c) => (e.target.checked ? [...c, r.repo] : c.filter((x) => x !== r.repo)))} /> {r.name}</label>)}
             </fieldset>
             {picked.length === 0 && <p className="rx-err" role="alert">{S.sUpgradeAllNone}</p>}
-            <AutopilotOption on={ap} onChange={setAp} />
-          </DialogContent>
-          <DialogActions>
-            <Button ref={go} appearance="primary" disabled={picked.length === 0} onClick={() => onGo(repos.map((r) => r.repo).filter((r) => picked.includes(r)), ap)}>{S.sUpgrade}</Button>
-            <Button onClick={onCancel}>{S.sInstallCancel}</Button>
-          </DialogActions>
-        </DialogBody>
-      </DialogSurface>
-    </Dialog>
+            <AutopilotOption on={ap} onChange={setAp} /></ConfirmPopover>
   );
 }
 
@@ -845,24 +810,12 @@ export function useAutopilot(host: QueueHost, repos: string[], say: { done: (tex
 function EnableAutopilotDialog({ repo, label, onGo, onCancel }: { repo: string; label: AutopilotView['label']; onGo: () => void; onCancel: () => void }) {
   const go = useFirstFocus();
   return (
-    <Dialog open modalType="alert" onOpenChange={(_, d) => { if (!d.open) onCancel(); }}>
-      <DialogSurface aria-label={t('sEnableAutopilotTitle', { repo })}>
-        <DialogBody>
-          <DialogTitle>{t('sEnableAutopilotTitle', { repo })}</DialogTitle>
-          <DialogContent>
-            <p className="rx-m">{S.sEnableAutopilotDetail}</p>
+    <ConfirmPopover title={t('sEnableAutopilotTitle', { repo })} onCancel={() => onCancel()} actions={<><Button ref={go} appearance="primary" onClick={onGo}>{S.sEnableAutopilotGo}</Button>
+            <Button onClick={onCancel}>{S.sInstallCancel}</Button></>}><p className="rx-m">{S.sEnableAutopilotDetail}</p>
             <dl className="rx-apl">
               <dt>{S.sEnableAutopilotName}</dt><dd><b>{label.name}</b></dd>
               <dt>{S.sEnableAutopilotColor}</dt><dd><span className="rx-apsw" aria-hidden style={{ background: `#${label.color}` }} /> #{label.color}</dd>
               <dt>{S.sEnableAutopilotDescription}</dt><dd>{label.description}</dd>
-            </dl>
-          </DialogContent>
-          <DialogActions>
-            <Button ref={go} appearance="primary" onClick={onGo}>{S.sEnableAutopilotGo}</Button>
-            <Button onClick={onCancel}>{S.sInstallCancel}</Button>
-          </DialogActions>
-        </DialogBody>
-      </DialogSurface>
-    </Dialog>
+            </dl></ConfirmPopover>
   );
 }

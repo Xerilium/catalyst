@@ -218,6 +218,6 @@ describe('buttons never wrap', () => {
     const buttons = [...dlg.querySelectorAll('button')];
     expect(buttons.length).toBeGreaterThan(1);
     for (const b of buttons) expect(b.matches(nowrap), b.textContent ?? '').toBe(true);
-    expect(dlg.querySelector('.fui-DialogActions')).not.toBeNull();
+    expect(dlg.querySelector('.rx-cf-a')).not.toBeNull();
   });
 });

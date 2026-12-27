@@ -1,6 +1,7 @@
 /**
  * Monitoring, in the window in place of the board, in one column: the stop card, Capacity, Queued for AI, Sessions, Servers, History, and GitHub checks. Each detail opens in the full-height flyout.
  */
+import { ConfirmPopover } from './confirmPopover';
 import { SecondaryToggle } from './toggles';
 
 type Tab = 'overview' | 'activity' | 'github' | 'system' | 'history';
@@ -283,37 +284,17 @@ function StopConfirm({ s: now, onStop, onCancel }: { s: Session | null; onStop: 
   if (!s) return null;
   const title = t('sesStopTitle', { name: s.name });
   return (
-    <Dialog open={!!now} modalType="alert" onOpenChange={(_, d) => { if (!d.open) onCancel(); }}>
-      <DialogSurface aria-label={title}>
-        <DialogBody>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogContent><p className="rx-m">{S.sesStopLoss}</p></DialogContent>
-          <DialogActions>
-            {s.canSaveStop && <Button appearance="primary" icon={<Save16Regular />} onClick={() => onStop(s, 'save')}>{S.sesSaveStop}</Button>}
+    !now ? null : <ConfirmPopover title={title} onCancel={() => onCancel()} actions={<>{s.canSaveStop && <Button appearance="primary" icon={<Save16Regular />} onClick={() => onStop(s, 'save')}>{S.sesSaveStop}</Button>}
             <Button appearance={s.canSaveStop ? 'secondary' : 'primary'} icon={<Stop16Filled />} onClick={() => onStop(s, 'stop')}>{S.monStop}</Button>
-            <Button icon={<Dismiss16Regular />} data-autofocus onClick={onCancel}>{S.sesStopCancel}</Button>
-          </DialogActions>
-        </DialogBody>
-      </DialogSurface>
-    </Dialog>
+            <Button icon={<Dismiss16Regular />} data-autofocus onClick={onCancel}>{S.sesStopCancel}</Button></>}><p className="rx-m">{S.sesStopLoss}</p></ConfirmPopover>
   );
 }
 
 /** The confirm of Force stop: sessions end now. Cancel has the focus. @req FR:reactor/sweep-driver/monitor.force */
 function ForceConfirm({ open, onForce, onCancel }: { open: boolean; onForce: () => void; onCancel: () => void }) {
   return (
-    <Dialog open={open} modalType="alert" onOpenChange={(_, d) => { if (!d.open) onCancel(); }}>
-      <DialogSurface aria-label={S.monForceTitle}>
-        <DialogBody>
-          <DialogTitle>{S.monForceTitle}</DialogTitle>
-          <DialogContent><p className="rx-m">{S.monForceBody}</p></DialogContent>
-          <DialogActions>
-            <Button className="rx-danger" icon={<Stop16Filled />} onClick={onForce}>{S.monForce}</Button>
-            <Button appearance="primary" icon={<Dismiss16Regular />} autoFocus data-autofocus onClick={onCancel}>{S.monForceCancel}</Button>
-          </DialogActions>
-        </DialogBody>
-      </DialogSurface>
-    </Dialog>
+    !open ? null : <ConfirmPopover title={S.monForceTitle} onCancel={() => onCancel()} actions={<><Button className="rx-danger" icon={<Stop16Filled />} onClick={onForce}>{S.monForce}</Button>
+            <Button appearance="primary" icon={<Dismiss16Regular />} autoFocus data-autofocus onClick={onCancel}>{S.monForceCancel}</Button></>}><p className="rx-m">{S.monForceBody}</p></ConfirmPopover>
   );
 }
 

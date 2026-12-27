@@ -1,6 +1,7 @@
 /**
  * The board page: PRs in attention groups with filters, row details, and one action per row.
  */
+import { ConfirmHost, askConfirm } from './confirmPopover';
 import { parseEmoji } from './policy';
 import { LOOP_CONFIRM, LoopCostDialog, loopConfirmed, loopNoteOff } from './loopCost';
 import { setRepoIcons } from './repoIcon';
@@ -776,7 +777,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     if (!noConfirm && (kind === 'approve' || kind === 'request-changes')) {
       const rc = kind === 'request-changes';
       const ask = { message: rc ? S.requestDialog : S.approveDialog, detail: t(rc ? 'requestDetail' : 'approveDetail', { pr: prName(row.repo, row.number), title: row.detail?.subject ?? row.title }), confirm: rc ? S.requestGo : S.approveGo, cancel: S.approveCancel };
-      const ok = host.confirm ? await host.confirm(ask) : (globalThis.confirm?.(`${ask.message}\n${ask.detail}`) ?? true);
+      const ok = await askConfirm(ask);
       if (!ok) return;
     }
     if (kind !== 'pin') {
@@ -807,7 +808,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       const r = (await host.setAction(key, body).catch(async (e: unknown) => {
         if ((e as { confirm?: string }).confirm !== 'draft-review') throw e;
         const ask = { message: (e as Error).message, detail: '', confirm: actionName(kind), cancel: S.approveCancel };
-        const ok = host.confirm ? await host.confirm(ask) : (globalThis.confirm?.(ask.message) ?? true);
+        const ok = await askConfirm(ask);
         if (!ok) throw new Declined();
         return host.setAction!(key, { ...body, confirm: true });
       })) as ActResult | void;
@@ -1029,6 +1030,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       <BoardColumn.Provider value={column}><AiGateContext.Provider value={aiGate}><ParkedContext.Provider value={parked}>{settingsOpen || monitoringOpen ? <div className="rx-bd">{body}</div> : <main className="rx-bd" aria-label={S.title}>{body}</main>}</ParkedContext.Provider></AiGateContext.Provider></BoardColumn.Provider>
       {/* The prompt and Set up cloud open from the board too; Settings has its own Set up cloud. @req FR:reactor/sweep-driver/cloud.setup.prompt */}
       {hostUi.dialog}
+      <ConfirmHost />
       {/* The panel mounts in the shell, not in the board, so it opens above Settings and Monitoring while the board is hidden. @req FR:reactor/chat/tori.dock */}
       {toriOpen && host.chat && inShell(
         <aside className="rx-tori" data-testid="tori-panel" data-docked={toriDock || undefined}><ChatPanel activity={activityActions} key={prOpen ? prKey : agentId ?? (toriCtx ? `tori:${toriCtx.repo}#${toriCtx.number}` : 'tori')} dock={{ docked: toriDock, flip: flipDock }} {...sessionsProp} host={host.chat} target={prOpen && prKey && !agentId ? { kind: 'pr', repo: prKey.split('#')[0]!, prNumber: Number(prKey.split('#')[1]) } : agentId ? { kind: 'agent', id: agentId } : { kind: 'reactor', ...(toriCtx ? { context: toriCtx } : {}) }} title={prOpen && prKey && !agentId ? prKey : agentId ? S.chatKindAgent : S.chatTori} open={open} onClose={() => { setToriOpen(false); setToriDraft(undefined); setAgentId(null); setPrOpen(false); unread.refresh(); }} {...(toriDraft ? { draft: toriDraft } : {})} onTori={askTori} {...(openMonitoring ? { onMonitoring: () => { setToriOpen(false); openMonitoring(); } } : {})} /></aside>
@@ -1043,7 +1045,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
             // Me takes the turn back, or takes it; any other person gets a confirm first. @req FR:reactor/board-page/act.assign
             if (!p) { if (row.detail?.handedOff || row.detail?.assignee) await act(row, row.detail?.handedOff ? 'assign-back' : 'assign-me'); else if (!(row.detail?.mine ?? !row.detail?.author) && !row.detail?.assignedToMe) await act(row, 'assign-me'); return; }
             const ask = { message: t('handOffAsk', { ref: refOf(row) }), detail: t('handOffDetail', { name: p.name ?? p.login }), confirm: S.handOffConfirm, cancel: S.approveCancel };
-            const ok = host.confirm ? await host.confirm(ask) : (globalThis.confirm?.(`${ask.message}\n${ask.detail}`) ?? true);
+            const ok = await askConfirm(ask);
             if (ok) await act(row, 'hand-off', p.login);
           }} />
       )}
