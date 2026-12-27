@@ -612,7 +612,7 @@ describe('drafts', () => {
     const user = userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) });
     const r = await show(rig({ rows }));
     await user.click(trigger(1));
-    await user.click(screen.getByRole('menuitem', { name: /^Comment…/ }));
+    await user.click(screen.getByRole('menuitem', { name: /^Message agent…/ }));
     const before = r.saves.length;
     await user.type(within(rowOf(1)).getByRole('textbox'), 'ab');
     expect(within(rowOf(1)).getByRole('textbox')).toHaveValue('ab');
@@ -849,8 +849,8 @@ describe('keys', () => {
     const user = userEvent.setup();
     await show(rig({ rows }));
     await user.keyboard('ja');
-    expect(await screen.findByRole('menuitem', { name: /Comment…/ })).toHaveAttribute('title', expect.not.stringContaining('(c)'));
-    await user.click(screen.getByRole('menuitem', { name: /Comment…/ }));
+    expect(await screen.findByRole('menuitem', { name: /Message agent…/ })).toHaveAttribute('title', expect.not.stringContaining('(c)'));
+    await user.click(screen.getByRole('menuitem', { name: /Message agent…/ }));
     expect(within(rowOf(1)).getByRole('textbox')).toBeInTheDocument();
   });
   // @req FR:reactor/board-page/keys.comment
@@ -957,8 +957,8 @@ describe('marks move the row', () => {
     expect(within(screen.getByRole('region', { name: /Recommend: Approve/ })).getByRole('link', { name: '1' })).toBeInTheDocument();
     await pick(user, 1, /^Review/);
     await waitFor(() => expect(within(screen.getByRole('region', { name: /Queued for AI/ })).getByRole('link', { name: '1' })).toBeInTheDocument());
-    await pick(user, 2, /^Comment/);
-    await user.type(screen.getByPlaceholderText('Write a note for the AI on this PR'), 'hi');
+    await pick(user, 2, /^Message agent/);
+    await user.type(screen.getByPlaceholderText('Write a message for the agent on this PR'), 'hi');
     await user.click(screen.getByRole('button', { name: 'Save' }));
     expect(within(screen.getByRole('region', { name: /Queued for AI/ })).getByRole('link', { name: '2' })).toBeInTheDocument();
   });

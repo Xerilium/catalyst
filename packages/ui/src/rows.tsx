@@ -13,6 +13,7 @@ import { useInterview } from './interview';
 import { menuPlace } from './menuPlace';
 import { emojiOf, repoName } from './board';
 import { Emo, RepoIcon, TypeIcon } from './icons';
+import { CommandMenu } from './menuLayout';
 import { S, actionHint, actionName, actionText, etaText, flatTitle, groupDesc, groupTitle, sinceText, stalledText, t, typeName } from './strings';
 import { useGuide } from './guide';
 import { appliedOf } from './actionSets';
@@ -416,13 +417,12 @@ export function ActionMenu({ runNow = false, chat, kind, labels, flags = [], bus
   const [stripOpen, setStripOpen] = useState(false);
   const menuOpen = strip ? stripOpen : open;
   const setMenuOpen = strip ? setStripOpen : onOpen;
+  const commands = barKinds.length === 1 ? barButton(barKinds[0]!, true) : barKinds.length > 1 ? <div ref={bar} role="group" aria-label={S.actQuick} className="rx-cbar" onKeyDownCapture={onBarKey}>{barKinds.map((k) => barButton(k))}</div> : undefined;
   const rows = (flat: boolean) => (
     <>
-          {/* A PR that waits in the queue can start now: the first item. @req FR:reactor/board-page/act.run-now */}
+          {/* A PR that waits in the queue can start now; it opens the list with Clear, beside Sweep. @req FR:reactor/board-page/act.run-now */}
           {has('run-now') && <MenuItem key="run-now" icon={<KindIcon kind="run-now" />} title={actionHint('run-now')} disabled={!!busy} onClick={() => onPick('run-now')}>{S['act_run-now']}</MenuItem>}
-          {barKinds.length === 1 ? barButton(barKinds[0]!, true) : barKinds.length > 1 && <div ref={bar} role="group" aria-label={S.actQuick} className="rx-cbar" onKeyDownCapture={onBarKey}>{barKinds.map((k) => barButton(k))}</div>}
           {kind && <MenuItem key="clear" icon={<Dismiss16Regular />} disabled={!!busy} onClick={() => onPick('')}>{t('act_clear', { name: actionName(kind) })}</MenuItem>}
-          <MenuDivider />
           {list.map((k) => (k === 'flag' && flat ? flagKinds.map((r) => listItem(r)) : k === 'flag'
             ? (
               <Menu key="flag" mountNode={column} positioning={menuPlace(column, 'after', 'start')}>
@@ -460,9 +460,9 @@ export function ActionMenu({ runNow = false, chat, kind, labels, flags = [], bus
         <Button size="small" appearance="subtle" className={strip ? "rx-tbb" : "rx-act"} data-on={(!strip && kind) || hasComment || undefined} data-busy={(!strip && busy) || undefined} aria-busy={(!strip && !!busy) || undefined} aria-label={!strip && busy ? S.actBusy : S.actionLabel} title={!strip && busy ? S.actBusy : S.actionTitle} icon={!strip && busy ? <Hourglass16Regular /> : strip ? <MoreHorizontal24Regular /> : kind ? <KindIcon kind={kind} /> : <MoreHorizontal16Regular />} data-kind={(!strip && kind) || undefined} />
       </MenuTrigger>
       <MenuPopover className="rx-menu rx-cbar-menu" onKeyDownCapture={onListKey}>
-        <MenuList>
+        <CommandMenu commands={commands}>
           {rows(false)}
-        </MenuList>
+        </CommandMenu>
       </MenuPopover>
     </Menu>
     </>

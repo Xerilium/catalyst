@@ -11,7 +11,7 @@ export type ChatSender = 'owner' | 'reactor' | 'catalyst' | 'claude' | 'gemini' 
 /** Whether the agent of a PR is working, available to resume, or offline. @req FR:reactor/chat/presence.states */
 export type ChatPresence = 'working' | 'available' | 'offline';
 
-export interface ChatMessage { id: string; role: 'owner' | 'agent' | 'tool'; /** Who wrote an owner-side message; the owner when absent. */ from?: ChatSender; text: string; /** A slash command that started this line. @req FR:reactor/chat/who.automation */ command?: { name: string; args: string }; /** The skill prompt the command expanded to. */ expansion?: string; tool?: { name: string; target?: string }; result?: string; failed?: boolean; streaming?: boolean; /** When it was written, in ms. */ at?: number }
+export interface ChatMessage { id: string; role: 'owner' | 'agent' | 'tool'; /** Where a message to the agent stands: kept for the next run, delivered to it, or seen by it. @req FR:reactor/chat/read.delivery */ delivery?: 'saved' | 'delivered' | 'seen'; /** Who wrote an owner-side message; the owner when absent. */ from?: ChatSender; text: string; /** A slash command that started this line. @req FR:reactor/chat/who.automation */ command?: { name: string; args: string }; /** The skill prompt the command expanded to. */ expansion?: string; tool?: { name: string; target?: string }; result?: string; failed?: boolean; streaming?: boolean; /** When it was written, in ms. */ at?: number }
 
 /** The PR a chat of Tori helps with: the PR, and the PR agent chat to read, as the host builds a read-only summary of it. @req FR:reactor/chat/tori.context */
 export interface ToriContext { repo: string; number: number; chatId?: string }

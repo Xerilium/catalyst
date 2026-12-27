@@ -46,7 +46,7 @@ import { S, ageText, actionName, flatTitle, groupTitle, limitText, shownText, sn
 // @req FR:reactor/board-page/look.values.known
 import './page.css';
 import { GroupsGuideProvider, guideCounts, useGuideCounts } from './guide';
-import { progressText, type Progress } from './actionNotice';
+import { prFailKey, prNoticeKey, prSentence, progressText, type Progress } from './actionNotice';
 import { NotifyProvider, NotifyTray, useNotify, useNotifyApi } from './notify';
 import { useHostNotices, type PageStep } from './prompt';
 import { requestHighlight } from './highlight';
@@ -142,6 +142,14 @@ function QuitPin({ driver, host }: { driver: Driver | undefined; host: QueueHost
   const view = driver?.view;
   const quit = view?.quit;
   const left = view?.draining?.left ?? 0;
+  // The shell says the owner chose Quit; the page shows it before the host answers, and the host toast takes over. @req FR:reactor/sweep-driver/quit.local
+  const [local, setLocal] = useState(0);
+  const [ack, setAck] = useState(false);
+  const hostSays = !!quit || left > 0;
+  useEffect(() => host.onQuitting?.(() => { setLocal(Date.now()); setAck(false); }), [host]);
+  useEffect(() => { if (hostSays) setLocal(0); }, [hostSays]);
+  // A quit the host cancels leaves no state, so the page gives up the wait after 5 seconds.
+  useEffect(() => { if (!local) return undefined; const id = setTimeout(() => setLocal(0), 5000); return () => clearTimeout(id); }, [local]);
   const send = (a: 'now' | 'cancel' | 'snooze') => { void host.quitDriver?.(a).then(() => driver?.refresh()); };
   const stop = () => { void host.drainDriver?.(false).then(() => driver?.refresh()); };
   const next = (() => {
@@ -154,7 +162,7 @@ function QuitPin({ driver, host }: { driver: Driver | undefined; host: QueueHost
   const set = api?.setPin;
   useEffect(() => { set?.(next); return () => set?.(null); // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, set, !!host.quitDriver, !!host.drainDriver]);
-  return null;
+  return local && !hostSays ? <div className="rx-quitdim" role="status" aria-live="polite" data-testid="quit-dim" data-ack={ack ? '1' : undefined} onPointerDown={() => setAck(true)} onClick={() => setAck(true)}><span>{S.quitting}</span></div> : null;
 }
 
 /** The commands of Focus, in the command bar: the time filter, and Start over. @req FR:reactor/focus/view.commands */
@@ -443,6 +451,8 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   loadRef.current = load;
 
   // While the host works on intents, the page asks again until they end. @req FR:reactor/board-page/act.optimistic.journal
+  const pendingActs = useRef(new Map<string, { label: string; pr: string }>());
+  useEffect(() => { for (const [k, v] of [...pendingActs.current]) if (!intents[k]) { pendingActs.current.delete(k); notify?.({ text: t('actDone', { action: v.label, pr: v.pr }), kind: 'done', key: prNoticeKey(k) }); } }, [intents]); // eslint-disable-line react-hooks/exhaustive-deps
   const pendingN = Object.keys(intents).length;
   const pendingRef = useRef(0);
   pendingRef.current = pendingN;
@@ -699,11 +709,13 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
    * A requested action is one notice from the click to the end: it names the PR, links to it, shows the place and the wait reason of the host, and ends as done or failed.
    * @req FR:reactor/board-page/act.progress
    */
-  const watching = useRef(new Map<string, { action: string; pr: string; url: string; seen: boolean; /** When the owner asked, in ms. */ at: number; settled?: number; retry: () => void; timer?: ReturnType<typeof setTimeout> }>());
+  const watching = useRef(new Map<string, { kind?: string; action: string; pr: string; url: string; seen: boolean; /** When the owner asked, in ms. */ at: number; settled?: number; retry: () => void; timer?: ReturnType<typeof setTimeout> }>());
   const tell = (key: string, p: Progress, kind: 'info' | 'done' | 'warning' | 'error' = 'info', extra: { undo?: () => void; text?: string; retry?: boolean; action?: { label: string; run: () => void }; details?: string[] } = {}) => {
     const w = watching.current.get(key);
     if (!w) return;
-    notify?.({ text: extra.text ?? progressText(w.action, w.pr, p), kind, key: `act:${key}:${w.action}`, ...(extra.undo ? { undo: extra.undo } : {}), action: extra.action ?? (extra.retry ? { label: S.actRetry, run: w.retry } : { label: S.actOpenPr, run: () => host.open(w.url) }), ...(extra.retry ? { action2: { label: S.actOpenLog, run: () => openMonitoring?.() } } : {}), ...(extra.details ? { details: extra.details } : {}) });
+    // A new request drops the failure row of the same action. @req FR:reactor/board-page/notify.pr.replace
+    if (p === undefined && kind === 'info') notifyApi?.clearKey(prFailKey(key, w.action));
+    notify?.({ text: extra.text ? prSentence(w.pr, w.action, extra.text) : progressText(w.action, w.pr, p), kind, key: kind === 'error' || kind === 'warning' ? prFailKey(key, w.action) : prNoticeKey(key), ...(extra.undo ? { undo: extra.undo } : {}), action: extra.action ?? (extra.retry ? { label: S.actRetry, run: w.retry } : { label: S.actOpenPr, run: () => host.open(w.url) }), ...(extra.retry ? { action2: { label: S.actOpenLog, run: () => openMonitoring?.() } } : {}), ...(extra.details ? { details: extra.details } : {}) });
   };
   const qref = useRef<NonNullable<NonNullable<typeof driver>['view']>['queue']>(undefined);
   qref.current = driver?.view?.queue;
@@ -719,7 +731,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       tell(key, it.state === 'running' ? { state: 'running' } : { state: 'waiting', ...(it.rank ? { rank: it.rank } : {}), ...(it.position ? { position: it.position.n } : {}), ...(it.why ? { why: it.why } : {}) }, 'info', start ? { action: start } : {});
       return;
     }
-    const end = queue?.finished?.find((f) => f.key === key && Date.parse(f.at) >= w.at - 1000);
+    const end = queue?.finished?.find((f) => f.key === key && (!w.kind || !f.kind || f.kind === w.kind) && Date.parse(f.at) >= w.at - 1000);
     const stop = () => { clearTimeout(w.timer); watching.current.delete(key); };
     if (end) {
       if (end.outcome === 'done') tell(key, 'done', 'done');
@@ -754,7 +766,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     setErr(key);
     // The owner sees the request at once, before the host answers. @req FR:reactor/board-page/act.progress
     const progressive = AI_KINDS.includes(kind) || kind === 'hand-off';
-    if (progressive) { clearTimeout(watching.current.get(key)?.timer); watching.current.set(key, { action: kind === 'hand-off' ? S.actHandOff : actionName(kind), pr: `${repoName(row.repo)} #${row.number}`, url: row.url, seen: false, at: Date.now(), retry: () => { void act(row, kind, assignee, true); } }); tell(key, undefined); }
+    if (progressive) { clearTimeout(watching.current.get(key)?.timer); watching.current.set(key, { kind, action: kind === 'hand-off' ? S.actHandOff : actionName(kind), pr: `${repoName(row.repo)} #${row.number}`, url: row.url, seen: false, at: Date.now(), retry: () => { void act(row, kind, assignee, true); } }); tell(key, undefined); }
     // The row moves at once from local state; it goes back if the host fails. @req FR:reactor/board-page/act.optimistic
     const before = saved.actions[key];
     if (SAVED_KINDS.includes(kind)) setSaved((s) => ({ ...s, actions: { ...s.actions, [key]: { kind, at: new Date(now()).toISOString() } } }));
@@ -777,12 +789,17 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       const undo = flag ? () => { void (async () => { setBusy((b) => ({ ...b, [key]: kind })); try { await host.setAction!(key, drop[0] ? { kind: drop[0], op: 'add', replaces: kind as FlagKind } : { kind, op: op === 'add' ? 'remove' : 'add' }); } catch (e) { say({ text: e instanceof Error ? e.message : String(e), key, error: true }); } await settle(key); })(); }
         : kind === 'snooze' || kind === 'review' || kind === 'sweep' || kind === 'assist' || kind === 'autopilot' ? () => { void (async () => { try { await host.setAction!(key, null); } catch { /* the page reads the list again */ } await load(); })(); } : undefined;
       if (progressive) { const w = watching.current.get(key); if (w) { w.settled = Date.now(); w.timer = setTimeout(() => check(key), 10100); } tell(key, undefined, 'info', { ...(undo ? { undo } : {}), ...(r?.message ? { text: r.message } : {}) }); void driver?.refresh(); }
-      else say({ text: (r && r.message) || actionName(kind), key, ...(undo ? { undo } : {}) });
+      else {
+        // The one builder: the PR, the label of the action, and the state; a pending intent ends as done when the host drops it. @req FR:reactor/board-page/notify.pr.replace
+        const pr = `${repoName(row.repo)} #${row.number}`; const label = actionName(kind);
+        if (r?.pending) pendingActs.current.set(key, { label, pr });
+        notify?.({ text: r?.pending ? prSentence(pr, label, r.message) : r?.message ? prSentence(pr, label, r.message) : t('actDone', { action: label, pr }), kind: r?.pending ? 'info' : 'done', key: prNoticeKey(key), ...(undo ? { undo } : {}) });
+      }
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
       failed = message;
-      if (progressive) { if (e instanceof Declined) notifyApi?.clearKey(`act:${key}:${watching.current.get(key)?.action ?? ''}`); else tell(key, undefined, 'error', { text: message }); watching.current.delete(key); }
-      if (!(e instanceof Declined)) { setErr(key, message); if (!progressive) say({ text: message, key, error: true }); }
+      if (progressive) { if (e instanceof Declined) notifyApi?.clearKey(prNoticeKey(key)); else tell(key, undefined, 'error', { text: message }); watching.current.delete(key); }
+      if (!(e instanceof Declined)) { setErr(key, message); if (!progressive) notify?.({ text: prSentence(`${repoName(row.repo)} #${row.number}`, actionName(kind), message), kind: 'error', key: prFailKey(key, actionName(kind)) }); }
       // @req FR:reactor/board-page/act.optimistic.rollback
       if (SAVED_KINDS.includes(kind)) setSaved((s) => { const { [key]: _gone, ...rest } = s.actions; return { ...s, actions: before ? { ...rest, [key]: before } : rest }; });
     }

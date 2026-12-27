@@ -17,7 +17,9 @@ describe('Run now on a queued row', () => {
     expect(within(rowOf(2)).queryByRole('button', { name: 'Run now' })).toBeNull();
     await user.click(within(rowOf(1)).getByRole('button', { name: /^Action/ }));
     const items = await screen.findAllByRole('menuitem');
-    expect(items[0]).toHaveTextContent('Run now');
+    // The row of icons is first; Run now opens the list below it.
+    expect(items[0]!.closest('.rx-cbar')).not.toBeNull();
+    expect(items.filter((i) => !i.closest('.rx-cbar'))[0]).toHaveTextContent('Run now');
     await user.keyboard('{Escape}');
     await user.click(btn);
     expect(setAction).toHaveBeenCalledWith('acme/app#1', expect.objectContaining({ kind: 'run-now' }));

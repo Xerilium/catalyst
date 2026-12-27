@@ -87,7 +87,7 @@
 .rx-mdcode[data-folded] pre { -webkit-mask-image: linear-gradient(#000 calc(100% - 32px), transparent); mask-image: linear-gradient(#000 calc(100% - 32px), transparent); }
 
 /* Automation: a quiet card under the avatar and name of its sender. */
-.rx-chatmsg[data-look='automation'] { margin-inline-start: 32px; color: var(--gen-color-text-secondary); font-size: 13px; line-height: 20px; margin-block-start: 12px; }
+.rx-chatmsg[data-look='automation'] { padding-inline-start: 32px; color: var(--gen-color-text-secondary); font-size: 13px; line-height: 20px; margin-block-start: 12px; }
 .rx-cardbox { padding: 8px 12px; border-radius: var(--gen-radius-m); background: var(--gen-color-surface-2); border: 1px solid var(--rx-hair); width: fit-content; max-width: 100%; box-sizing: border-box; }
 .rx-cardhead { display: flex; align-items: center; gap: 8px; min-height: 20px; }
 .rx-cardname { font-weight: 600; }
@@ -225,13 +225,13 @@
 /* Each voice has its own container and color, so it is clear who said what. @req FR:reactor/chat/read.look */
 .rx-chat { --rx-lh: 1.58; --rx-agentbg: color-mix(in srgb, var(--gen-color-status-info-fg) 7%, var(--gen-color-surface-1)); --rx-agentln: color-mix(in srgb, var(--gen-color-status-info-fg) 24%, transparent); }
 .rx-chat[data-agent='tori'] { --rx-agentbg: color-mix(in srgb, var(--gen-color-accent) 8%, var(--gen-color-surface-1)); --rx-agentln: color-mix(in srgb, var(--gen-color-accent) 28%, transparent); }
-.rx-avslot { position: absolute; inset-inline-start: -32px; inset-block-start: 0; }
-.rx-chatmsg[data-look='agent'] { margin-inline-start: 32px; max-width: calc(100% - 32px); }
+.rx-avslot { position: absolute; inset-inline-start: 0; inset-block-start: 0; }
+.rx-chatmsg[data-look='agent'] { padding-inline-start: 32px; }
 .rx-bubble { padding: 8px 12px; border-radius: var(--gen-radius-m); background: var(--rx-agentbg); border: 1px solid var(--rx-agentln); }
 .rx-intro { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
 .rx-agenthead { margin-block-end: 4px; }
 .rx-bubble { width: fit-content; max-width: 100%; box-sizing: border-box; }
-.rx-chatmsg[data-look='automation'] { margin-inline-start: 32px; }
+.rx-chatmsg[data-look='automation'] { padding-inline-start: 32px; }
 .rx-think { padding-inline-start: 32px; }
 .rx-chatmsg .rx-md p, .rx-chatmsg .rx-md ul, .rx-chatmsg .rx-md ol { margin: 0 0 0.75em; }
 .rx-chatmsg .rx-md li { margin-block-end: 0.25em; }
@@ -330,9 +330,9 @@ html[data-tori-docked] .rx-main > .rx-work { margin-inline-start: min(440px, 92v
 .rx-chat { --rx-blockmax: 90%; }
 .rx-chatmsg { text-align: start; }
 .rx-chatmsg[data-look='me'] { align-self: flex-end; max-width: var(--rx-blockmax); min-width: 0; }
-.rx-chatmsg[data-look='agent'] { align-self: flex-start; max-width: calc(var(--rx-blockmax) - 32px); margin-inline-start: 32px; }
+.rx-chatmsg[data-look='agent'] { align-self: flex-start; max-width: var(--rx-blockmax); }
 .rx-chatmsg[data-look='agent'][data-role='steps'] { width: calc(var(--rx-blockmax) - 32px); max-width: calc(100% - 32px); }
-.rx-chatmsg[data-look='automation'] { align-self: flex-start; max-width: calc(var(--rx-blockmax) - 32px); }
+.rx-chatmsg[data-look='automation'] { align-self: flex-start; max-width: var(--rx-blockmax); }
 .rx-think { align-self: flex-start; }
 .rx-chatmsg pre { max-width: 100%; overflow-x: auto; }
 
@@ -413,7 +413,7 @@ html[data-tori-docked] .rx-main > .rx-work { margin-inline-start: min(440px, 92v
 .rx-qnow { min-width: 0; padding-inline: 6px; }
 
 /* A run of commands lines up with the text in the message box: its border and padding. @req FR:reactor/chat/read.look */
-.rx-chatmsg[data-look='agent'][data-role='step'], .rx-chatmsg[data-look='agent'][data-role='steps'] { padding-inline: 13px; }
+.rx-chatmsg[data-look='agent'][data-role='step'], .rx-chatmsg[data-look='agent'][data-role='steps'] { padding-inline: 45px 13px; }
 
 /* The folded sections of a report: one quiet line that opens in place. @req FR:reactor/chat/read.report */
 .rx-repsum { all: unset; box-sizing: border-box; display: block; margin-block-start: 8px; padding: 4px 8px; border-radius: var(--gen-radius-s); cursor: pointer; font-size: 13px; line-height: 20px; color: var(--gen-color-text-secondary); }
@@ -423,3 +423,6 @@ html[data-tori-docked] .rx-main > .rx-work { margin-inline-start: min(440px, 92v
 
 /* A blocked call is calm: a warn tint on the box, no red. @req FR:reactor/chat/states.blocked */
 .rx-chatmsg[data-tone=warn] .rx-cardbox { background: color-mix(in srgb, var(--gen-color-status-warning-fg) 10%, var(--gen-color-surface-1)); border-color: color-mix(in srgb, var(--gen-color-status-warning-fg) 35%, transparent); }
+
+/* The muted line under a message to the agent: where it stands. @req FR:reactor/chat/read.delivery */
+.rx-delivery { align-self: flex-end; margin-block-start: 2px; font-size: 12px; line-height: 16px; color: var(--gen-color-text-secondary); }

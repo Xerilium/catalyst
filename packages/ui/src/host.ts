@@ -114,6 +114,8 @@ export interface QueueHost {
   fullscreen?(): Promise<boolean>;
   /** Calls `fn` when the window enters or leaves full screen. Returns the unsubscribe. */
   onFullscreen?(fn: (on: boolean) => void): () => void;
+  /** The shell tells the page the instant the owner chooses Quit (menu, Cmd+Q, window close), before the host answers. @req FR:reactor/sweep-driver/quit.local */
+  onQuitting?(fn: () => void): () => void;
   /** Opens the shell's menu under the header button, on a platform whose menu bar hides. @req FR:reactor/app/native.menu.windows.button */
   menu?(): void;
   /** Creates an issue in Xerilium/catalyst with the owner's own words, and answers it. @req FR:reactor/app/host.feedback */

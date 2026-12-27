@@ -46,8 +46,16 @@ describe('every sender run has its avatar, name and time on a header row', () =>
 const css = readFileSync('src/chat.css', 'utf8');
 // @req FR:reactor/chat/read.look
 describe('the look of a run', () => {
+  // The log skips the paint of rows that are off screen (content-visibility), which also clips whatever sticks out of a row.
+  // An avatar outside its row disappeared in the real app; the slot lives inside the padding of the row, never at a negative inset.
+  it('keeps the avatar slot inside its row, so the paint containment of the row can never clip it', () => {
+    expect(css).not.toMatch(/\.rx-avslot[^{]*\{[^}]*inset-inline-start: -/);
+    expect(css).toMatch(/\.rx-avslot \{[^}]*position: absolute; inset-inline-start: 0/);
+    expect(css).not.toMatch(/\.rx-chatmsg\[data-look='(agent|automation)'\] \{[^}]*margin-inline-start/);
+    expect(css).toMatch(/\.rx-chatmsg\[data-look='agent'\] \{ padding-inline-start: 32px/);
+  });
   it('pads the commands row so its text lines up with the text in the message box', () => {
-    expect(css).toMatch(/\[data-role='steps'\][^{]*\{[^}]*padding-inline: 13px/);
+    expect(css).toMatch(/\[data-role='steps'\][^{]*\{[^}]*padding-inline: 45px 13px/);
   });
   it('keeps a small gap under the name, rounds boxes with the radius of cards and inputs, and leaves room above the composer', () => {
     expect(css).toMatch(/\.rx-agenthead \{ margin-block-end: 4px/);
@@ -76,5 +84,14 @@ describe('a blocked tool call', () => {
     mount(view({ messages: [blocked('b1'), blocked('b2', T0 + 1000), { id: 'o', role: 'owner' as const, text: 'try again', at: T0 + 2000 }, blocked('b3', T0 + 3000)] }));
     const arts = within(await screen.findByRole('feed')).getAllByRole('article');
     expect(arts.filter((a) => a.textContent?.includes('Blocked:'))).toHaveLength(2);
+  });
+});
+
+// @req FR:reactor/chat/read.delivery
+describe('a message to the agent', () => {
+  it('shows a muted line with where it stands', async () => {
+    mount(view({ messages: [{ id: 'o1', role: 'owner' as const, text: 'Please rebase', at: T0, delivery: 'saved' as const }, { id: 'o2', role: 'owner' as const, text: 'Then merge', at: T0 + 1000, delivery: 'seen' as const }] }));
+    expect(await screen.findByText('Saved, sends with the next run')).toBeInTheDocument();
+    expect(screen.getByText('Seen by the agent')).toBeInTheDocument();
   });
 });

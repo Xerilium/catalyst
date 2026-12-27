@@ -580,6 +580,7 @@ Project Maintainer needs a capacity ring in the left nav so that the load and th
       - **FR:status.state.9** (P1): While the GitHub quota is reached the icon MUST be a yellow warning, and the status stays Running.
       - **FR:status.stack** (P1): When more than one cause applies, the status MUST show the most severe one: error over warning over none.
 - **FR:quit.toast** (P2): While the app waits to quit, the page MUST show one persistent critical toast that updates in place: `Quitting after {n} sessions finish` with Quit now and Cancel, `Waiting while you type. I'll quit when you stop.` with Quit and Keep open, or `Quitting in {n} seconds` with Cancel and Wait 1 min, where the countdown wins over the hold-off, and the hold-off over the wait
+- **FR:quit.local** (P1): The instant the owner chooses Quit (menu, Cmd+Q, or window close), the page MUST show `Quitting…` and dim itself within 100 ms, before the host answers, say it again on a click, and hand over to the host toast once the host reports how it quits.
       - **FR:status.defaults** (P1): With no cause and Auto-sweep running, the status surfaces MUST show the defaults of the rules below.
         - **FR:status.defaults.icon** (P1): The left nav Sweep status MUST show no icon, and the ring color MUST always match the icon color.
         - **FR:status.defaults.count** (P2): The left nav Sweep count MUST be the standard display.

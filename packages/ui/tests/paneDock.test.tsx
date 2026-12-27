@@ -86,7 +86,7 @@ describe('pane dock', () => {
     expect(strip.contains(menu)).toBe(false);
     expect(strip.querySelector('.rx-pstripm')).toBeNull();
     const names = within(menu).getAllByRole('menuitem').map((o) => o.textContent);
-    expect(names).toEqual(expect.arrayContaining(['Refresh', 'Comment…', 'Pin', 'Assign…', 'Snooze']));
+    expect(names).toEqual(expect.arrayContaining(['Refresh', 'Message agent…', 'Pin', 'Assign…', 'Snooze']));
     expect(names.at(-1)).toBe('Snooze');
     for (const n of ['Sweep', 'Autopilot', 'More', 'Chat']) expect(names).not.toContain(n);
     await user.keyboard('{Escape}');

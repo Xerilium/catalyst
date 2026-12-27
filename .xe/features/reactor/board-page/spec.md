@@ -321,15 +321,15 @@ Project Maintainer needs to pick what happens next on a PR in the row itself so 
   - **FR:act.select.words** (P2): Each menu option MUST show a flat monochrome Fluent icon (no emoji) and its full name on one line, in the standard menu look, with the one-line description in its tooltip and none below the name; the Refresh option MUST say what it does, `Read this PR again from GitHub now`
   - **FR:act.select.on** (P3): Row MUST highlight the select while an action or a comment is set
   - **FR:act.select.clear** (P2): Select MUST show `Clear {action}` with a Dismiss icon as its first option while an action is set
-- **FR:act.comment** (P1): Page MUST open a comment box on Comment and save it on `Cmd+Enter` or `Ctrl+Enter`
+- **FR:act.comment** (P1): Page MUST open a message box on Message agent and save it on `Cmd+Enter` or `Ctrl+Enter`
   > - @req FR:reactor/actions/comment.@http
   - **FR:act.comment.edit** (P2): Row MUST show a saved comment with Edit and Clear
   - **FR:act.comment.keep** (P2): Row MUST stay open while the owner types
   - **FR:act.comment.box** (P2): The open comment box MUST fill the row width and offer Save, Cancel, and Clear
-    - **FR:act.comment.box.text** (P3): The box MUST show three lines and the hint `Comment for AI on this PR`
+    - **FR:act.comment.box.text** (P3): The box MUST show three lines and the hint `Write a message for the agent on this PR`
     - **FR:act.comment.resize** (P3): The comment box MUST resize vertically by drag, and a box opened later in the session MUST open at the height the owner last dragged it to.
     - **FR:act.comment.box.clear** (P3): The box MUST offer Clear only for a saved comment
-  - **FR:act.comment.label** (P3): The select MUST read `Comment…`, or `Edit comment` when a comment exists, with a comment icon
+  - **FR:act.comment.label** (P3): The select MUST read `Message agent…`, or `Edit message` when a message exists, with a comment icon
   - **FR:act.comment.coexist** (P2): Page MUST keep a saved comment when the owner picks an action
     - Page MUST also keep an action when the owner saves a comment
   - **FR:act.comment.draft** (P1): Page MUST save the draft of a comment on each keystroke, at most 400 ms later

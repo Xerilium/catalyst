@@ -180,7 +180,7 @@ export function NotifyProvider({ children }: { children: ReactNode }) {
     const kind = n.kind ?? 'done';
     const same = n.key ? latest.current.find((x) => x.key === n.key) : undefined;
     const id = same?.id ?? `${Date.now().toString(36)}-${(seq.current += 1)}`;
-    const made: Notice = { id, text: n.text, kind, at: Date.now(), read: false, ...(n.key ? { key: n.key } : {}), ...(n.undo ? { undo: n.undo } : {}), ...(n.action ? { action: n.action.label, run: n.action.run } : {}), ...(n.action2 ? { action2: n.action2.label, run2: n.action2.run } : {}), ...(n.details?.length ? { lines: n.details } : {}) };
+    const made: Notice = { id, text: n.text, kind, at: Date.now(), read: !!n.key?.startsWith('pr:') && kind === 'done', ...(n.key ? { key: n.key } : {}), ...(n.undo ? { undo: n.undo } : {}), ...(n.action ? { action: n.action.label, run: n.action.run } : {}), ...(n.action2 ? { action2: n.action2.label, run2: n.action2.run } : {}), ...(n.details?.length ? { lines: n.details } : {}) };
     // The same text again for the same key is one notice, not a second toast.
     if (same && same.text === n.text && same.kind === kind) { setItems((all) => all.map((x) => (x.id === id ? { ...x, ...made, read: x.read, at: x.at } : x))); return; }
     setItems((all) => [made, ...all.filter((x) => x.id !== id)].slice(0, MAX));

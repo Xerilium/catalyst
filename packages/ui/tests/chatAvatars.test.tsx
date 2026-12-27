@@ -59,7 +59,7 @@ describe('chat avatars', () => {
     expect(css).not.toMatch(/\(100% - 720px\)/);
     expect(css).not.toMatch(/\.rx-fade \{[^}]*max-width: 68ch/);
     expect(css).toMatch(/\.rx-chatmsg\[data-look='me'\] \{ align-self: flex-end; max-width: var\(--rx-blockmax\)/);
-    expect(css).toMatch(/\.rx-chatmsg\[data-look='agent'\] \{ align-self: flex-start; max-width: calc\(var\(--rx-blockmax\) - 32px\)/);
+    expect(css).toMatch(/\.rx-chatmsg\[data-look='agent'\] \{ align-self: flex-start; max-width: var\(--rx-blockmax\)/);
   });
   /** @req FR:reactor/chat/read.look.gutter */
   it('keeps the time out of every message block: above the owner bubble and above the agent bubble', async () => {
@@ -144,7 +144,7 @@ describe("one header for each run of one sender", () => {
     expect(h[4]).toBe(true);
   });
   it("keeps the commands, the text, and the name at one left edge", () => {
-    expect(css).toContain(".rx-chatmsg[data-look='agent'] { margin-inline-start: 32px;");
+    expect(css).toContain(".rx-chatmsg[data-look='agent'] { padding-inline-start: 32px;");
     expect(css).toContain(".rx-think { padding-inline-start: 32px; }");
     expect(css).toContain(".rx-thinkhead { position: relative; margin-inline-start: 32px;");
     expect(css).not.toMatch(/\[data-role='steps?'\][^{]*\{[^}]*margin-inline-start/);

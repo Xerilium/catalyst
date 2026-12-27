@@ -9,7 +9,7 @@ import type { PaneHost } from './pane';
 /** A surface that is always modal: its scrim covers the window. */
 export const MODAL_SELECTOR = '.fui-DialogSurface,[aria-modal="true"],[data-rx-modal]';
 /** A surface that covers the pane only when it overlaps the slot. Any new floating kind goes here, never in the component. */
-const LAYER_SELECTOR = ['[role="dialog"]', '[role="alertdialog"]', '[role="menu"]', '[role="listbox"]', '[role="tooltip"]', '[role="status"]', '[role="alert"]', '.fui-MenuPopover', '.fui-PopoverSurface', '.fui-Tooltip__content', '.fui-DialogSurface', '.rx-toast', '.rx-toast2', '.rx-picker', '.rx-iv-scrim', '.rx-gate', '.rx-float'].join(',');
+const LAYER_SELECTOR = ['[role="dialog"]', '[role="alertdialog"]', '[role="menu"]', '[role="listbox"]', '[role="tooltip"]', '[role="status"]', '[role="alert"]', '.fui-MenuPopover', '.fui-PopoverSurface', '.fui-Tooltip__content', '.fui-DialogSurface', '.rx-toast', '.rx-toast2', '.rx-quitdim', '.rx-picker', '.rx-iv-scrim', '.rx-gate', '.rx-float'].join(',');
 
 const overlaps = (a: DOMRect, b: DOMRect) => a.width > 0 && a.height > 0 && b.width > 0 && b.height > 0 && a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 

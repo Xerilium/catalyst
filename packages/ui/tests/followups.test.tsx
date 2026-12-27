@@ -153,7 +153,7 @@ describe('the Comment box of a row', () => {
     await show(r);
     const li = screen.getByRole('link', { name: '1' }).closest('li') as HTMLElement;
     await user.click(within(li).getByRole('button', { name: /action/i }));
-    await user.click(await screen.findByRole('menuitem', { name: /^Comment…/ }));
+    await user.click(await screen.findByRole('menuitem', { name: /^Message agent…/ }));
     await user.type(within(li).getByRole('textbox'), 'Add a retry');
     await user.click(within(li).getByRole('checkbox', { name: 'Start a suggested task' }));
     await user.selectOptions(await within(li).findByRole('combobox', { name: 'Repo' }), 'acme/app');

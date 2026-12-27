@@ -572,6 +572,38 @@ describe('the quit toast', () => {
     expect(bar).toHaveTextContent('Quitting after FH API #36 finishes');
     expect(bar).not.toHaveTextContent('acme');
   });
+  /** @req FR:reactor/sweep-driver/quit.local */
+  it('shows Quitting… at once on the quit signal of the shell, dims the page, and says it again on a click, before the host answers', async () => {
+    const d = drive(view());
+    let fire: () => void = () => undefined;
+    (d.host as unknown as Record<string, unknown>).onQuitting = (fn: () => void) => { fire = fn; return () => undefined; };
+    const user = userEvent.setup();
+    await page(d);
+    expect(screen.queryByTestId('quit-dim')).toBeNull();
+    act(() => fire());
+    const dim = screen.getByTestId('quit-dim');
+    expect(dim).toHaveTextContent('Quitting…');
+    expect(dim).toHaveAttribute('role', 'status');
+    await user.click(dim);
+    expect(dim).toHaveAttribute('data-ack', '1');
+    expect(dim).toHaveTextContent('Quitting…');
+  });
+  /** @req FR:reactor/sweep-driver/quit.local */
+  it('hands over to the toast of the host, and drops the dim, once the host says how it quits', async () => {
+    const d = drive(view());
+    let fire: () => void = () => undefined;
+    (d.host as unknown as Record<string, unknown>).onQuitting = (fn: () => void) => { fire = fn; return () => undefined; };
+    (d.host as unknown as Record<string, unknown>).quitDriver = vi.fn(async () => undefined);
+    (d.host as unknown as Record<string, unknown>).drainDriver = vi.fn(async () => undefined);
+    await page(d);
+    act(() => fire());
+    expect(screen.getByTestId('quit-dim')).toBeInTheDocument();
+    d.s.view = view({ draining: { left: 2 } } as never);
+    act(() => { d.s.listeners.forEach((l) => l()); });
+    const bar = await screen.findByTestId('quit-toast');
+    await waitFor(() => expect(bar).toHaveTextContent('Quitting after 2 sessions finish'));
+    expect(screen.queryByTestId('quit-dim')).toBeNull();
+  });
   /** @req FR:reactor/sweep-driver/quit.toast */
   it('drains: Quit now ends the wait and quits at once', async () => {
     const user = userEvent.setup();
