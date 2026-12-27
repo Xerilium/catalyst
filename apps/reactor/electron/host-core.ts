@@ -30,7 +30,7 @@ import { createHostDriver } from '../src/host/driver/host';
 import { guardProcess } from '../src/host/process-guard';
 import { fixPath } from '../src/host/path';
 import { CATALYST_VERSION } from '../src/version';
-import { TOOL_MEDIUM_MS } from '../src/host/limits';
+import { REPO_WATCH_EVERY_MS, REPO_WATCH_FIRST_MS, TOOL_MEDIUM_MS } from '../src/host/limits';
 import { createRepoRoutes, createRepoWatch } from '../src/host/repo-watch';
 import { tokenSource } from '../src/host/token';
 import { withApiBase } from '../src/host/api-base';
@@ -106,8 +106,8 @@ export async function buildHost(hooks: ShellHooks) {
     now: Date.now,
   });
   // The first look waits for the first read; then one look each half hour.
-  setTimeout(() => void repoWatch.check().catch(() => undefined), 30_000).unref();
-  setInterval(() => void repoWatch.check().catch(() => undefined), 30 * 60_000).unref();
+  setTimeout(() => void repoWatch.check().catch(() => undefined), REPO_WATCH_FIRST_MS).unref();
+  setInterval(() => void repoWatch.check().catch(() => undefined), REPO_WATCH_EVERY_MS).unref();
   let overlayRev = 0;
   sweep.driver.subscribe(() => { overlayRev++; });
   const host = await startHost({ store, extras: { revision: () => overlayRev, overlay: (l) => { const pins = pinStore(process.env); for (const key of pins.prune(l)) sweep.driver.record({ key, kind: 'action', action: 'unpin', what: 'Unpinned: PR merged or closed', outcome: 'done' }); assignBots(l); void pruneHandoffs(l).then((keys) => { for (const key of keys) sweep.driver.record({ key, kind: 'action', action: 'assign-back', what: 'Hand-off ended: The PR is no longer with the other person', outcome: 'done' }); }); return withPins(withReactorWork(l, sweep.driver.work()), pins); }, actions, history, log, policy, polling: () => store.polling(), driver: sweep.routes, preflight: sweep.preflight, account: createAccount({ env: process.env, store }), setup: createSetupRoutes(setup), repos: createRepoRoutes(repoWatch), catalyst: catalystApi, commands: createCommands({ checkouts: () => process.env.REACTOR_CHECKOUTS || policy.get().values['queue.checkouts']?.split(',')[0]?.trim() || '' }), install: createInstall({ env: process.env, names: () => policy.get().values['queue.names'] }), refreshPr: (key) => store.refreshPr(key), autopilot: store.autopilot, stateFile: stateFile() }, staticDir: join(hooks.appDir, '..', 'renderer'), secret: hooks.secret, ...(hooks.port ? { port: hooks.port } : {}) });

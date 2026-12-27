@@ -291,3 +291,7 @@ export const BOARD_REFRESH_CAP_MS = 10_000;
 // electron/host-link.ts (quit)
 /** The longest the shell waits for the host process to stop or close at quit. @req NFR:reactor/sweep-driver/perf.quit */
 export const HOST_STOP_MS = 1500;
+
+/** The wait before the first look at repos that moved or went, and the time between looks. @req FR:reactor/github-connection/read.moved */
+export const REPO_WATCH_FIRST_MS = 30_000;
+export const REPO_WATCH_EVERY_MS = 30 * 60_000;
