@@ -7,6 +7,7 @@ import { Button, Clock16Regular, Spinner } from './genesis';
 import { StatusIcon } from './statusIcon';
 import type { ActivityEvent } from './chat';
 import { S, t } from './strings';
+import { secondsText } from './format';
 
 /** What the thread does not show: the rows of pin and refresh, and a saved note that the thread shows as a message. */
 const QUIET = new Set(['pin', 'unpin', 'refresh']);
@@ -57,7 +58,7 @@ export function ActivityBody({ ev, retry, startAnyway, log, expand }: { ev: Acti
   const [open, setOpen] = useState(!!expand);
   useEffect(() => { if (expand) setOpen(true); }, [expand]);
   const ended = ev.state === 'failed' || ev.state === 'cancelled';
-  const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' });
+  const time = secondsText;
   const label = (s: string) => CHIP[s as ActivityEvent['state']] || s;
   const dl = fields(ev, time);
   const trail = ev.trail?.length ? ev.trail : [{ at: ev.updated, state: ev.state }];

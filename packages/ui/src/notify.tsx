@@ -12,6 +12,7 @@ import { Pop } from './pop';
 import { Callout, CalloutAction, noticeTone } from './callout';
 import { countText } from './rail';
 import { S, sinceText, t } from './strings';
+import { fullTimeText } from './format';
 import './notify.css';
 
 export type NoticeKind = 'done' | 'info' | 'warning' | 'error';
@@ -430,7 +431,7 @@ export function NotifyTray({ place, blocked }: { place: 'rail' | 'top'; /** Set 
         <span className="rx-ntext">{n.text}</span>
        
         {n.resolved && <span className="rx-nout">{t('notifyResolved', { outcome: n.resolved })}</span>}
-        <span className="rx-nmeta"><time dateTime={new Date(n.at).toISOString()} title={new Date(n.at).toLocaleString()}>{when(n.at, now)}</time>
+        <span className="rx-nmeta"><time dateTime={new Date(n.at).toISOString()} title={fullTimeText(n.at)}>{when(n.at, now)}</time>
           {n.undo && <Button size="small" appearance="transparent" className="rx-nundo" onClick={() => api.undo(n.id)}>{S.undo}</Button>}
           {n.hasDetails && n.hostId && <Button size="small" appearance="transparent" className="rx-nundo" onClick={() => { close(); api.details([n.hostId!]); }}>{S.notifyDetails}</Button>}
           {n.action && !n.resolved && <Button size="small" appearance="transparent" className="rx-nundo" onClick={() => { close(); api.act(n.id); }}>{n.action}</Button>}
@@ -508,7 +509,7 @@ export function NotifyTray({ place, blocked }: { place: 'rail' | 'top'; /** Set 
                           <span className="rx-ntext">{t('notifyGroup', { title: e.title, n: e.items.length })}</span>
                           {latest.groupReason && <span className="rx-ngroupreason">{latest.groupReason}</span>}
                           {done && latest.resolved && <span className="rx-nout">{t('notifyResolved', { outcome: latest.resolved })}</span>}
-                          <span className="rx-nmeta"><time dateTime={new Date(latest.at).toISOString()} title={new Date(latest.at).toLocaleString()}>{when(latest.at, now)}</time>
+                          <span className="rx-nmeta"><time dateTime={new Date(latest.at).toISOString()} title={fullTimeText(latest.at)}>{when(latest.at, now)}</time>
                             {e.items.some((n) => n.hostId) && <Button size="small" appearance="transparent" className="rx-nundo" onClick={() => { close(); api.details(e.items.flatMap((n) => (n.hostId ? [n.hostId] : [])), e.title); }}>{S.notifyDetails}</Button>}
                             <Button size="small" appearance="transparent" className="rx-nundo" aria-expanded={open1} aria-controls={sub} onClick={() => toggle(e.key)}>{open1 ? S.notifyGroupHide : t('notifyGroupShow', { n: e.items.length })}</Button></span>
                           {open1 && <ul className="rx-nlist rx-nsub" id={sub}>{e.items.map((n) => item(n, false))}</ul>}

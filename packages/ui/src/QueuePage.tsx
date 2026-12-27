@@ -63,6 +63,7 @@ import { choseFirst, replyText } from './actionSets';
 import { CloudSetupDialog } from './CloudSetup';
 import { SetupDialog } from './SetupDialog';
 import { errorText } from './errorText';
+import { timeText, dayTimeText } from './format';
 
 type Phase = { phase: 'loading' } | { phase: 'error'; message: string } | { phase: 'ready'; list: QueueList };
 
@@ -909,7 +910,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
    */
   const refresh = async () => {
     setRefreshing(true); setNote(undefined);
-    const clock = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+    const clock = timeText;
     try {
       const r = await host.act(filtered || search.trim() ? { type: 'refresh', view: shown.map((x) => `${x.repo}#${x.number}`) } : { type: 'refresh' });
       if (!r) return;
@@ -1017,8 +1018,8 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const shownCount = countOf(counted(boardRows, sel));
   const clearAll = () => { setSearch(''); patch({ act: false, repos: [], milestones: [], pinnedOnly: false }); };
   const ageMs = list ? now() - Math.max(Date.parse(list.at), readAt ?? 0) : 0;
-  const refreshPanel = { lines: last ? [t('refreshLast', { time: new Date(last.at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) }), last.text] : [t('refreshNone', { age: ageText(ageMs) })], error: !!last?.error, onOpenLog: host.openLog && (() => void host.openLog?.()), onRevealLog: host.revealLog && (() => void host.revealLog?.()) };
-  const at = list ? new Date(list.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+  const refreshPanel = { lines: last ? [t('refreshLast', { time: timeText(last.at) }), last.text] : [t('refreshNone', { age: ageText(ageMs) })], error: !!last?.error, onOpenLog: host.openLog && (() => void host.openLog?.()), onRevealLog: host.revealLog && (() => void host.revealLog?.()) };
+  const at = list ? dayTimeText(list.at) : '';
   const tiles = list ? collectionTiles(boardRows, sel, list.collections, list.firstRepos, icons) : [];
   const filtered = needsMe || !!ps.pinnedOnly || sel.repos.length > 0 || sel.milestones.length > 0;
 

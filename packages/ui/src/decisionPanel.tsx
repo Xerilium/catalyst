@@ -16,6 +16,7 @@ import { S, t } from './strings';
 import { ApiError } from './host';
 import type { Open } from './rows';
 import { errorText } from './errorText';
+import { fullTimeText } from './format';
 
 /** What the panel does with the host. */
 export interface DecisionsApi {
@@ -72,7 +73,7 @@ export function DecisionPanel({ set, open, prKey }: { set: QuestionSet; open: Op
     return (
       <section className="rx-dq" aria-label={S.dqTitle} data-state={set.state}>
         <p className="rx-dq-done">{set.state === 'answered' ? S.dqAnswered : set.state === 'dismissed' ? S.dqDismissed : S.dqReplaced}
-          {set.answeredAt && <> <time dateTime={set.answeredAt}>{new Date(set.answeredAt).toLocaleString()}</time></>}
+          {set.answeredAt && <> <time dateTime={set.answeredAt}>{fullTimeText(set.answeredAt)}</time></>}
           {set.commentUrl && <> <Link href={set.commentUrl} {...linkOpen(set.commentUrl, open)}>{S.dqComment}</Link></>}</p>
         {set.questions.map((qq) => {
           const a = answers.find((x) => x.question === qq.id) ?? set.draft?.find((x) => x.question === qq.id);

@@ -3,6 +3,7 @@
  */
 import type { DriverNotice, DriverPrompt, GithubView, Note, Server, Session, Workspace } from './driver';
 import { t } from './strings';
+import { timeText } from './format';
 
 export type MeterKind = 'sessions' | 'servers' | 'cpu' | 'mem';
 export interface Meter { kind: MeterKind; used: number; limit: number }
@@ -193,7 +194,7 @@ function tipText(v: DriverView): string {
   if (st.setup === 'full') return v.block?.label ?? v.block?.fix ?? t('capTipSetup');
   const extra: string[] = [];
   if (st.setup === 'partial') extra.push(v.block?.label ?? t('capTipSetup'));
-  if (v.quota) extra.push(v.quota.resetAt ? t('capQuotaTip', { time: new Date(v.quota.resetAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }) : t('capQuotaTipNone'));
+  if (v.quota) extra.push(v.quota.resetAt ? t('capQuotaTip', { time: timeText(v.quota.resetAt) }) : t('capQuotaTipNone'));
   if (st.over) extra.push(t('capOver', { name: t(st.over.kind === 'cpu' ? 'capCpuName' : 'capMemName'), used: pct(st.over.used), limit: pct(st.over.limit) }));
   // The host's own reason for a wait names the cause when no meter does. @req FR:reactor/sweep-driver/status.tip
   if (!st.over && v.state === 'waiting' && v.reason && v.hold !== 'check') extra.push(v.reason.trim().replace(/\.$/, ''));

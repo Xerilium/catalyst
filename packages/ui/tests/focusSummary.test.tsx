@@ -28,7 +28,7 @@ describe('the summary helpers', () => {
   it('words the return time', () => {
     const mon = nextMonday(NOW);
     expect(new Date(mon).getDay()).toBe(1);
-    expect(backText(mon, mon - 3 * 86_400_000)).toBe('Back Mon 9:00 AM');
+    expect(backText(mon, mon - 3 * 86_400_000)).toBe('Back Mon 09:00');
     expect(backText(NOW + 3 * 3_600_000, NOW)).toBe('Back in 3 h');
   });
   it('picks the case', () => {
@@ -54,7 +54,7 @@ describe('the walkthrough report', () => {
     expect(moved).toHaveTextContent('Approved');
     const later = within(box()).getByRole('region', { name: /For later/ });
     expect(later).toHaveTextContent('Subject 3');
-    expect(later).toHaveTextContent(/Back (Mon|Tue|Wed|Thu|Fri|Sat|Sun) 9:00 AM|Back tomorrow/);
+    expect(later).toHaveTextContent(/Back (Mon|Tue|Wed|Thu|Fri|Sat|Sun) 09:00|Back tomorrow/);
     expect(later).toHaveTextContent('Subject 2');
     expect(later).toHaveTextContent('First in Go again');
     expect(screen.getByTestId('focus-sum-line')).toHaveTextContent(/1 moved forward · 2 for later · (sending 2 · )?(under a minute|\d+ min) in Focus/);

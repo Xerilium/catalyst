@@ -1,3 +1,4 @@
+import { timeText } from '../format';
 /** Pure parts of the walkthrough report. */
 export const IDLE_MS = 120_000;
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -18,8 +19,7 @@ export function backText(until: number, now: number): string {
   const ms = until - now;
   if (ms < 3_600_000 * 24) return ms < 3_600_000 * 2 ? 'Back soon' : ms < 3_600_000 * 12 ? `Back in ${Math.round(ms / 3_600_000)} h` : 'Back tomorrow';
   const d = new Date(until);
-  const h = d.getHours();
-  return `Back ${DAYS[d.getDay()]} ${h % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
+  return `Back ${DAYS[d.getDay()]} ${timeText(d)}`;
 }
 
 /** The active time in the status line. */

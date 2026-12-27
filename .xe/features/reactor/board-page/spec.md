@@ -427,6 +427,7 @@ Project Maintainer needs every board action on the keyboard so that they clear t
   - **FR:look.perf** (P2): A change to one row MUST draw that row alone on a board of 400 PRs. A row MUST open in under 100ms
   - **FR:look.perf.chunks** (P2): A view of more than 100 PRs MUST draw its first 100 rows at once and the rest in chunks, so a switch of view answers in under 100ms
   - **FR:look.copy** (P2): Every string MUST follow one rule set. It uses one ellipsis character and an en dash. It writes PR and Autopilot as shown, says select and not click, and has no exclamation mark
+  - **FR:look.time** (P2): Every time, date, and count MUST come from one formatter: the 24-hour clock (`16:05`), the short month (`Dec 28`, with the year only for another year), and thousands separators (`12,345`). A component MUST NOT call `toLocale*` or read the hours itself.
   - **FR:look.a11y** (P2): Every control MUST have a name. The board MUST have one main landmark. Heading levels MUST NOT skip a level
   - **FR:notify.fail** (P2): A failure that one action causes MUST show as one keyed error notice and MUST NOT show as inline text. Only the check of a field, a step of a dialog, and a state stay inline
   - **FR:ui.pr-ref** (P1): Every text that names a PR MUST read `{alias} {n}`, for example `API 36`, built by the one shared `prRef` function, and MUST NOT show `#{n}`. A consistency test fails on a hand-built `#{n}` in a user-visible string of the UI or the host. GitHub addresses and code comments stay as they are.

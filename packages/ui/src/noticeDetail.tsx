@@ -11,12 +11,13 @@ import { repoName } from './board';
 import { linkOpen } from './links';
 import { useInterview } from './interview';
 import { S, sinceText, t } from './strings';
+import { zonedTimeText } from './format';
 import './notify.css';
 
 /** The repo of a notice key such as `owner/repo#7`, as its friendly name. */
 const repoOf = (key?: string) => { const r = key?.split('#')[0]; return r ? repoName(r) : ''; };
 /** The local date and time of an ISO time, with its time zone. */
-const absolute = (iso: string) => new Date(iso).toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
+const absolute = zonedTimeText;
 
 /** The words of a notice without its first sentence: the error. */
 const errorOf = (d: NoticeDetail) => d.fix ?? d.text.split(/(?<=[.!?])\s/).slice(1).join(' ');

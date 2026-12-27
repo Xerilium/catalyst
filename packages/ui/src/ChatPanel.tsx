@@ -32,6 +32,7 @@ import { repoName } from './board';
 import { prRef } from '@xerilium/catalyst-queue/prRef';
 import type { Open } from './links';
 import { S, t } from './strings';
+import { sameDay, dayLabelText, fullTimeText, timeText } from './format';
 import './chat.css';
 
 const readFile = (f: File): Promise<{ mediaType: string; data: string }> => new Promise((ok, no) => {
@@ -528,21 +529,20 @@ export function ChatPanel({ activity, host, target, title: first, open, onClose,
     while (j >= 0 && rows[j]!.lane === 'sys') j -= 1;
     if (j < 0 || rows[j]!.lane !== lane) return true;
     const [at, before] = [stamp(rows[i]), stamp(rows[j])];
-    return !!at && !!before && (at - before > RUN_GAP_MS || new Date(at).toDateString() !== new Date(before).toDateString());
+    return !!at && !!before && (at - before > RUN_GAP_MS || !sameDay(at, before));
   };
   // A centered line names the day above the first post of each day. @req FR:reactor/chat/read.day
   const dayLine = (i: number): string | null => {
     const at = stamp(rows[i]);
     if (!at) return null;
     const prev = rows.slice(0, i).map(stamp).filter(Boolean).at(-1);
-    const key = (n: number) => new Date(n).toDateString();
-    if (prev && key(prev) === key(at)) return null;
+    if (prev && sameDay(prev, at)) return null;
     const now = Date.now();
-    if (key(at) === key(now)) return S.chatToday;
-    if (key(at) === key(now - 86400000)) return S.chatYesterday;
-    return new Date(at).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+    if (sameDay(at, now)) return S.chatToday;
+    if (sameDay(at, now - 86400000)) return S.chatYesterday;
+    return dayLabelText(at);
   };
-  const clock = (at: number | undefined) => at ? <time className="rx-posttime" dateTime={new Date(at).toISOString()} title={new Date(at).toLocaleString()}>{new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</time> : null;
+  const clock = (at: number | undefined) => at ? <time className="rx-posttime" dateTime={new Date(at).toISOString()} title={fullTimeText(at)}>{timeText(at)}</time> : null;
   const body = (r: Row, i: number) => {
     const open_ = !!folded[r.id];
     if (r.kind === 'act') return <ActivityBody ev={r.ev} retry={activity?.retry} startAnyway={activity?.startAnyway} log={activity?.log} expand={focusId === r.ev.id} />;

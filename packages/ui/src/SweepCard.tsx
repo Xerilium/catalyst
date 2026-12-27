@@ -25,6 +25,7 @@ import type { Values } from './policy';
 import { S, ageText, t } from './strings';
 import { MODELS, EFFORTS, plain } from './models';
 import { errorText } from './errorText';
+import { timeText } from './format';
 
 type Save = (patch: Values, text: string) => Promise<void>;
 /** The minutes between looks when the owner set none: the default of the host. @req FR:reactor/sweep-driver/auto.tick */
@@ -142,7 +143,7 @@ function Platform({ host, driver, values, save, testing, onTest, onLimits, auto 
   const reason = aiFail ? ver?.error ?? '' : cloud.ready.state === 'fail' ? t('sCloudNotReady', { reason: cloud.ready.reason }) : '';
   // The summary names what the status needs in plain words; a sign-in swaps the model picker for the Sign in button. @req FR:reactor/sweep-driver/status.settings
   const needSignIn = !!st?.signIn;
-  const simple = needSignIn ? (st!.signIn === 'expired' ? S.capSignInExpired : S.sSignInFirst) : st?.setup && v?.block ? (v.block.label ?? S.capTipSetup) : v?.quota ? (v.quota.resetAt ? t('capQuotaTip', { time: new Date(v.quota.resetAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }) : S.capQuotaTipNone) : '';
+  const simple = needSignIn ? (st!.signIn === 'expired' ? S.capSignInExpired : S.sSignInFirst) : st?.setup && v?.block ? (v.block.label ?? S.capTipSetup) : v?.quota ? (v.quota.resetAt ? t('capQuotaTip', { time: timeText(v.quota.resetAt) }) : S.capQuotaTipNone) : '';
   const blocked = st?.setup === 'full' && !needSignIn;
   // The quota line takes the tone and the glyph of the ring. @req FR:reactor/sweep-driver/status.quota.severity
   const quotaTone = v?.quota && !needSignIn && !st?.setup ? (quotaCritical(v.quota) ? 'error' as const : 'warn' as const) : undefined;

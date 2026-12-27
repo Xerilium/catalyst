@@ -31,12 +31,13 @@ import { S, actionName, ageText, flatTitle, t } from './strings';
 import './settings.css';
 import './monitor.css';
 import { errorText } from './errorText';
+import { timeText, zonedTimeText, numText } from './format';
 
 const W = 100;
 const H = 24;
 /** `owner/repo#n` as the friendly repo name and the number. */
 const friendlyKey = (key: string): string => key.replace(/^([^#]*)/, (r) => repoName(r));
-const clock = (ms: number) => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+const clock = timeText;
 const age = (now: number, iso: string) => { const ms = now - Date.parse(iso); return Number.isNaN(ms) ? '–' : ageText(Math.max(0, ms)); };
 
 /**
@@ -80,7 +81,7 @@ const resetIn = (iso: string | undefined, now: number): string | undefined => {
   if (Number.isNaN(s)) return undefined;
   return s < 60 ? `${s} sec` : `${Math.ceil(s / 60)} min`;
 };
-const num = (n: number) => n.toLocaleString('en-US');
+const num = numText;
 
 /** The meter cards of a scope: Hybrid counts Reactor and outside work, System counts everything, Reactor shows the app. @req FR:reactor/sweep-driver/monitor.scope */
 function useMeterCards(driver: Driver, scope: Scope, usage: Usage | null) {
@@ -683,7 +684,7 @@ const StepIcon = ({ action }: { action?: string }) => (action === 'update-status
 /** The words of a step: the host text, or a plain label for a known action with no text. @req FR:reactor/sweep-driver/monitor.table.step.wip */
 const stepText = (n: Note): string => n.text || (n.action === 'wip' ? S.stepWip : n.text);
 const stepMs = (n: Note) => Date.parse(n.at) || 0;
-const absTime = (n: Note) => n.when ?? new Date(stepMs(n)).toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
+const absTime = (n: Note) => n.when ?? zonedTimeText(stepMs(n));
 const stepPr = (n: Note, rows: QueueRow[]) => prOfRun({ key: n.key, repo: n.repo, number: n.number, title: n.title }, rows);
 
 /**

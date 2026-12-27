@@ -7,7 +7,7 @@ import { ACTION_ICON, ACTION_KINDS, FLAG_KINDS, LABEL_ACTION_KINDS, isNeedsMe, t
 import { ArrowRepeatAll16Regular, Play16Regular, ErrorCircle16Filled, MenuItemRadio, Rocket16Filled, Rocket16Regular, Star16Filled, Beaker16Regular, Bot16Regular, Broom16Regular, Checkmark16Regular, Comment16Regular, CommentEdit16Regular, DataUsage16Regular, Dismiss16Regular, Eye16Regular, Flag16Regular, Flash16Regular, Hourglass16Regular, Open16Regular, Person16Regular, Settings16Regular, Prohibited16Regular, Star16Regular, ThumbLike16Regular, ThumbDislike16Regular, Pin16Regular, Pin16Filled, CheckmarkCircle16Regular, Wand16Regular, ArrowClockwise16Regular, ErrorCircle16Regular, Button, ChevronRight16Regular, ClockAlarm16Regular, ArrowSyncDismiss16Regular, InfoBalloon, InfoLabel, Link, Spinner, MoreHorizontal16Regular, MoreHorizontal24Regular, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, Textarea, Chat16Regular, PersonAdd16Regular, PersonArrowRight16Regular, ArrowUndo16Regular } from './genesis';
 import type { OpenOptions } from './pane';
 import { extraOf } from './focus/extra';
-import { compactCount, fieldLines } from './format';
+import { compactCount, fieldLines, numText } from './format';
 import { Inline, Markdown } from './markdown';
 import { DecisionPanel } from './decisionPanel';
 import { useInterview } from './interview';
@@ -103,7 +103,7 @@ function Pinned({ row, group }: { row: QueueRow; group: GroupId }) {
   return (
     <>
       <span data-cell="milestone">{d?.milestone && <Tag className="rx-ms" title={`${repoName(row.repo)} · ${d.milestone.name}`}>{d.milestone.name}</Tag>}</span>
-      <span data-cell="lines">{xe ? <span title={S.xeTip}>{n === undefined ? '.xe ?' : t('xe', { n: compactCount(n) })}</span> : (n !== undefined && <span title={`${S.linesTip}: ${n.toLocaleString('en-US')}`}>{t('ln', { n: compactCount(n) })}</span>)}</span>
+      <span data-cell="lines">{xe ? <span title={S.xeTip}>{n === undefined ? '.xe ?' : t('xe', { n: compactCount(n) })}</span> : (n !== undefined && <span title={`${S.linesTip}: ${numText(n)}`}>{t('ln', { n: compactCount(n) })}</span>)}</span>
     </>
   );
 }

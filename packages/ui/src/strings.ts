@@ -1,5 +1,6 @@
 import { ACTION_ICON, ACTION_TEXT, parentOf, type ActionKind, type GroupId, type ParentId, type ReadStep, type RowType } from '@xerilium/catalyst-queue/schema';
 import { resolveString } from './genesis';
+import { dateText, dayTimeText, timeText } from './format';
 
 /**
  * Every UI word in one locale, and the English catalog the app registers with Genesis i18n.
@@ -1937,7 +1938,7 @@ export function stepText(s: ReadStep): string {
 }
 
 /** `Rate limited. Retry at 14:05.` in local time. */
-export const limitText = (iso: string) => { const d = new Date(iso); return t('limit', { time: `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` }); };
+export const limitText = (iso: string) => t('limit', { time: timeText(iso) });
 
 export const prs = (n: number) => t(n === 1 ? 'prOne' : 'prMany', { n });
 /** The tip and label of a stalled row. @req FR:reactor/board-page/open.rows.stalled */
@@ -1983,7 +1984,7 @@ export function sinceText(ms: number): string {
  */
 export function snoozedTitle(ends: (string | undefined)[]): string {
   const at = ends.map((e) => Date.parse(e ?? '')).filter((x) => x > 0).sort((a, b) => a - b)[0];
-  return at === undefined ? S.snoozedSome : t('snoozedUntil', { date: new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) });
+  return at === undefined ? S.snoozedSome : t('snoozedUntil', { date: dateText(at) });
 }
 
 /**
@@ -2000,6 +2001,5 @@ export function etaText(eta: string): string {
   if (!/^\d{4}-\d\d-\d\dT/.test(eta)) return eta;
   const d = new Date(eta);
   if (Number.isNaN(d.getTime())) return eta;
-  const hm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-  return `${d.toLocaleString('en-US', { month: 'short' })} ${d.getDate()} ${hm}`;
+  return dayTimeText(d, d);
 }
