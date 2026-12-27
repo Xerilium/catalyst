@@ -8,6 +8,7 @@ import { NETWORK_ERROR, RECHECK_MS } from './causes';
 import { readJsonFile } from '../atomic';
 import { isAutopilotRow } from '@xerilium/catalyst-queue/need';
 import { createSaver } from './saver';
+import { timedOp } from '../blockwatch';
 import { REACTOR_PREFIX } from './context';
 import { SAVE_STOP_PROMPT, PERMISSION_COMPLAINT, type Work, type SweepExecutor, type Outcome, type SetupNeed, repoOfKey } from './executor';
 import type { ChatSeam } from './types';
@@ -287,7 +288,7 @@ export function createDriver(d: DriverDeps): Driver {
   const keyOf = (key: string, kind: RunKind) => `${key.toLowerCase()}|${kind}`;
   const busy = (key: string) => [...inflight.values()].some((e) => e.key.toLowerCase() === key.toLowerCase());
 
-  const autoItems = (): Work[] => d.auto?.pending() ?? [];
+  const autoItems = (): Work[] => timedOp('driver.auto.pending', () => d.auto?.pending() ?? []);
   const isAuto = (id: string) => id.startsWith('auto:');
   /** Adds a state to the trail of a request: only a request of the owner has one, and the same state twice adds nothing. @req FR:reactor/sweep-driver/request.trail */
   const noted = new Map<string, string>();
@@ -315,7 +316,8 @@ export function createDriver(d: DriverDeps): Driver {
     return undefined;
   };
   /** The pending work: status updates first, then the rest oldest first, of any kind. @req FR:reactor/sweep-driver/run.order.tier */
-  const pending = (): Work[] => {
+  const pending = (): Work[] => timedOp('driver.pending', () => pendingNow());
+  const pendingNow = (): Work[] => {
     const requests = d.dispatcher.list();
     tidy([...requests.filter((r) => r.status === 'queued' || r.status === 'claimed').map((r) => r.id), ...autoItems().map((w) => w.id), ...(d.steps?.wanting() ?? []).map((k) => `steps:${k}`)]);
     // A request may name its own place. @req FR:reactor/sweep-driver/cloud.local
@@ -1859,5 +1861,8 @@ export function createDriver(d: DriverDeps): Driver {
     },
     async idle() { while (inflight.size) await Promise.all([...inflight.values()].map((e) => e.done)); },
   };
+  // The view is the biggest sync build of the host, so a slow one is named. @req NFR:reactor/sweep-driver/perf.stall.attribution
+  const plainView = api.view.bind(api);
+  api.view = () => timedOp('driver.view', plainView);
   return api;
 }

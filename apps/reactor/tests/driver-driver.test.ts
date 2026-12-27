@@ -3957,3 +3957,18 @@ describe('the group of failed runs of a repo', () => {
     for (const n of ns) { expect(n).toMatchObject({ groupTitle: 'Runs failed in FH', groupReason: expect.stringMatching(/blocked/) }); expect(n.details?.tried).toMatch(/started/); }
   });
 });
+
+describe('the sync cost of the view', () => {
+  // @req NFR:reactor/sweep-driver/perf.stall
+  it('builds the view of a board of 400 rows in a few milliseconds, so a poll never holds the main loop', async () => {
+    const rows = Array.from({ length: 400 }, (_, i) => ({ url: `https://github.com/o/r/pull/${i + 1}`, repo: 'o/r', number: i + 1, title: `T${i}`, action: 'sweep', reason: '', minutes: 1, collection: 'C', group: i % 3 ? 'autopilot' : 'sweep', detail: { subject: `T${i}`, ...(i % 7 === 0 ? { draftReview: true } : {}) } })) as never[];
+    const r = rig({ board: () => ({ v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows, stalled: 0, hidden: 0 }) });
+    r.driver.start();
+    await r.driver.tick();
+    await flush();
+    const ms: number[] = [];
+    for (let i = 0; i < 20; i++) { const t0 = performance.now(); r.driver.view(); ms.push(performance.now() - t0); }
+    ms.sort((a, b) => a - b);
+    expect(ms[10]!).toBeLessThan(20);
+  });
+});

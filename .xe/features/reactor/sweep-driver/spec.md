@@ -956,6 +956,8 @@ Each limit below says what it protects and whether it adapts. A limit whose reas
 
 - **NFR:cost** (P3): Host MUST use no more than 1% of one CPU core on average for sampling and the tick while idle
 - **NFR:perf.stall** (P2): Host MUST log `host.stall` with the length for each stall of the main loop over 200 ms; state files MUST be flushed to the disk off the main loop (the host shares the loop of the app window and the PR pane), with the last write of a burst winning and every waiting write landing at quit
+- **NFR:perf.stall.attribution** (P2): Host MUST name what blocks the main loop: each `host.stall` line MUST carry the slowest sync operations of its window as `top`, a single sync section of 25 ms or more MUST be logged as `host.block {op, ms, bytes?}` (at most 30 a minute, a file by its name and never its folder, no content), and the delay of the loop MUST be logged every 30 seconds as `host.loop {p50, p99, max}`
+- **NFR:perf.isolation** (P2): Host SHOULD run in its own process, so a stall of the host never freezes the window, the PR pane, or chat; the page, the preload bridge, and the access secret handling stay as they are, and the design and steps are in the notes `host-isolation.md`
 - **NFR:deps** (P3): Host MUST add no runtime dependency for sampling
 - **NFR:safe** (P1): Host MUST pass no GitHub write token to a run
 - **NFR:writes** (P1): Host MUST write a state file only when its content changed; `driver.json` also at most once a second (the first change at once, the rest of the second as one write, and the waiting change at stop), and `runs.json` at once so a pid is never lost

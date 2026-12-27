@@ -22,6 +22,10 @@ import { createThreadResolver } from './resolve-threads';
 import { cleanOrphanScans } from './disk';
 import { diskHooks, diskMeter } from './worktree';
 import { watchStalls } from '../stall';
+import { createBlockWatch, setActiveWatch } from '../blockwatch';
+import { syncBuiltinESMExports } from 'node:module';
+/** The real module object of a built-in, which a wrapper can replace functions on. */
+const builtin = (name: string): Record<string, unknown> | undefined => (process as unknown as { getBuiltinModule?: (n: string) => Record<string, unknown> }).getBuiltinModule?.(name);
 import { createToriActs } from './tori-propose';
 import { randomUUID } from 'node:crypto';
 import { auditFile, auditTo, autopilotLabelOf, policyFile, runWork, wipLabelOf } from '../queue';
@@ -654,7 +658,18 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     routes: both(createAgentRoutes(agents), both(toriHost.routes, both(createFollowupRoutes(followups, () => driver.poke()), both(chatRoutes, both(createCloudRoutes(cloud, registry, () => driver.poke(), setup), createDriverRoutes(driver, preflight, verify, { values, put: (p) => { if (!putSettings) throw new Error('This version of Reactor cannot save settings.'); putSettings(p); } }, signIn)))))), preflight,
     start() {
       // A stall of the main loop over 200 ms goes to the log. @req NFR:reactor/sweep-driver/perf.stall
-      if (!mock) stopStall = watchStalls(log);
+      if (!mock) {
+        // The sync work of the host is timed, so the next stall names its blocker. @req NFR:reactor/sweep-driver/perf.stall.attribution
+        const watch = createBlockWatch(log);
+        const mods = Object.fromEntries((['fs', 'child_process'] as const).flatMap((n) => { const m = builtin(n); return m ? [[n, m]] : []; }));
+        setActiveWatch(watch);
+        const undo = watch.patch(mods);
+        syncBuiltinESMExports();
+        const unpatch = () => { undo(); setActiveWatch(undefined); syncBuiltinESMExports(); };
+        const stopLoop = watch.loop();
+        const stopWatch = watchStalls(log, { blame: (ms) => watch.top(ms) });
+        stopStall = () => { stopWatch(); stopLoop(); unpatch(); };
+      }
       // A launch that forces Auto-sweep on also clears a pause. @req FR:reactor/tori/run.launch
       if (launch.autoOn() && driver.paused()) driver.resume();
       recheck();

@@ -6,7 +6,7 @@ export const STALL_MS = 200;
 
 export function watchStalls(
   log: { write(event: string, fields: Record<string, unknown>): void },
-  o: { now?: () => number; every?: (fn: () => void, ms: number) => () => void; step?: number } = {},
+  o: { now?: () => number; every?: (fn: () => void, ms: number) => () => void; step?: number; /** What ran in the window of the stall, for the log line. */ blame?: (windowMs: number) => unknown[] } = {},
 ): () => void {
   const now = o.now ?? Date.now;
   const step = o.step ?? 50;
@@ -16,6 +16,6 @@ export function watchStalls(
     const t = now();
     const late = t - last - step;
     last = t;
-    if (late > STALL_MS) log.write('host.stall', { ms: Math.round(late) });
+    if (late > STALL_MS) { const top = o.blame?.(late + step) ?? []; log.write('host.stall', { ms: Math.round(late), ...(top.length ? { top } : {}) }); }
   }, step);
 }
