@@ -6,6 +6,7 @@
 import { readJsonObject, sendJson } from '../http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { ChatApi } from './chat';
+import { sseFrame } from '../http';
 
 export interface ChatRoutes { handle(req: IncomingMessage, res: ServerResponse, path: string): Promise<boolean> }
 
@@ -88,7 +89,7 @@ export function createChatRoutes(chat: ChatApi): ChatRoutes {
         if (!chat.view(id)) { json(res, 404, { message: 'This chat is closed.' }); return true; }
         res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
         res.write(': ready\n\n');
-        const off = chat.subscribe(id, (e) => { res.write(`event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`); });
+        const off = chat.subscribe(id, (e) => { res.write(sseFrame(e.type, e)); });
         req.on('close', off);
         return true;
       }

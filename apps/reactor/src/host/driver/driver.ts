@@ -49,6 +49,7 @@ import { activityOf } from './activity';
 import type { EndedBy } from '../dispatch';
 import { UPDATE_REVIEW_RATIO, UPDATE_TIERS, STARVE_MS, STATUS_LIMIT_MS, runKind, TICK_MS, whenOf, isAiRun, KEEP_CLEANED, SAMPLE_MS, SNAPSHOT_MS, SNAPSHOT_ITEMS, HEARTBEAT_MS, KEEP_NOTES, MERGE_MS, CLOUD_BACKEND, SAVE_WAIT_MS, TOP_ON_ASK, INVENTORY_MS, fatalCode, fatalReason, MAX_OFFERS, promptText, BACKOFF_MS, MAX_RESOLVES, breakerNotice, PERSISTENT, RESOLVE_WAIT_MS, BOT_REBASE_WAIT_MS, RESOLVE_REST_MS, outcomeOf, aiActionsOf, promptChoices, promptId, STOP_REASON, sentence, clip, type Trip, type Cause, type Entry } from './driver-support';
 import { LOOK_RETRY_MS } from '../limits';
+import { plainIfRaw } from '../plain';
 export { RECHECK_MS };
 export { UPDATE_REVIEW_RATIO, STARVE_MS, STATUS_LIMIT_MS, whenOf, HEARTBEAT_MS, fatalCode, fatalReason, promptText, BACKOFF_MS, outcomeOf, aiActionsOf, promptChoices, promptId };
 
@@ -95,6 +96,9 @@ export { UPDATE_REVIEW_RATIO, STARVE_MS, STATUS_LIMIT_MS, whenOf, HEARTBEAT_MS, 
  * @req FR:reactor/sweep-driver/live.savestop.fallback
  * @req FR:reactor/sweep-driver/live.savestop.report
  */
+/** A notice whose headline or cause is raw text, such as a stack or a JSON body, says it as one plain sentence. @req NFR:reactor/queue-feed/error.plain */
+const plainNotice = <T extends { text: string; details?: { cause?: string } }>(n: T): T => ({ ...n, text: plainIfRaw(n.text), ...(n.details?.cause ? { details: { ...n.details, cause: plainIfRaw(n.details.cause) } } : {}) });
+
 export function createDriver(d: DriverDeps): Driver {
   const clock = d.clock ?? realClock;
   const file = d.file ?? driverFile();
@@ -1516,7 +1520,7 @@ export function createDriver(d: DriverDeps): Driver {
         const out = { ...(n0.group ? n0 : { ...n0, ...g! }), ...whole };
         // Every notice obeys the tone and action rules; a test fails on one that does not. @req FR:reactor/board-page/notify.tone
         if (process.env.NODE_ENV === 'test') { const bad = noticeRuleProblem(out); if (bad) throw new Error(`Notice ${out.id} ${bad}`); }
-        byId.set(n0.id, out);
+        byId.set(n0.id, plainNotice(out));
       }
       // The most common reason of the failed runs of a repo, on each notice of the group. @req FR:reactor/sweep-driver/run.reason
       const tally = new Map<string, Map<string, number>>();

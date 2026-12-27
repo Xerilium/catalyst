@@ -4,7 +4,7 @@
  * @req FR:reactor/queue-feed/private.body
  */
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { plainMessage } from './plain';
+import { plainDeep, plainMessage } from './plain';
 
 /** The most bytes of JSON a route reads, unless it names its own limit. */
 export const MAX_BODY = 64 * 1024;
@@ -48,3 +48,9 @@ export const sendJson = (res: ServerResponse, status: number, body: unknown): vo
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
   res.end(JSON.stringify(body));
 };
+
+/**
+ * One event of a stream, with each error text plain, like the answer of a route.
+ * @req NFR:reactor/queue-feed/error.plain
+ */
+export const sseFrame = (event: string, data: unknown): string => `event: ${event}\ndata: ${JSON.stringify(plainDeep(data))}\n\n`;

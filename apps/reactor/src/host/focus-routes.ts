@@ -7,6 +7,7 @@
  */
 import { readJsonBody, sendJson } from './http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { sseFrame } from './http';
 
 /** The commands of the page, none of which merges a PR. @req FR:reactor/focus/agent.act.kinds @req FR:reactor/focus/agent.act.nomerge */
 export const FOCUS_COMMANDS = ['run', 'skip', 'later', 'next', 'prev', 'undo', 'pin', 'answer', 'exit'] as const;
@@ -63,7 +64,7 @@ export async function handleFocus(req: IncomingMessage, res: ServerResponse, pat
   if (path === '/api/focus/events' && method === 'GET') {
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
     res.write(': ready\n\n');
-    const send = (c: FocusCommand) => res.write(`event: command\ndata: ${JSON.stringify(c)}\n\n`);
+    const send = (c: FocusCommand) => res.write(sseFrame('command', c));
     for (const c of pending) send(c);
     pending = [];
     listeners.add(send);

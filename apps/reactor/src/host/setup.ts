@@ -17,6 +17,7 @@ import { runEnv } from './driver/safety';
 import { reactorPath } from './userdir';
 import { sendJson } from './http';
 import { SETUP_PROBE_MS, TOOL_PROBE_MS } from './limits';
+import { sseFrame } from './http';
 
 export type ItemId = 'git' | 'gh' | 'node' | 'claude' | 'github-auth' | 'claude-auth' | 'catalyst';
 /** The order of the rows. @req FR:reactor/setup/walk.dialog.order */
@@ -493,7 +494,7 @@ export function createSetupRoutes(setup: SetupApi): DriverRoutes {
           asId(id);
           res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
           res.write(': ready\n\n');
-          const off = setup.subscribe(id, (e) => res.write(`event: ${e.type}\ndata: ${JSON.stringify(e.type === 'out' ? e.data : e.item ?? null)}\n\n`));
+          const off = setup.subscribe(id, (e) => res.write(sseFrame(e.type, e.type === 'out' ? e.data : e.item ?? null)));
           req.on('close', off);
           return true;
         }

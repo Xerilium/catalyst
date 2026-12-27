@@ -9,6 +9,7 @@ import type { CloudSetup } from './executor-cloud-setup';
 import type { RepoCheck } from './executor-cloud-store';
 import type { Registry } from './registry';
 import type { DriverRoutes } from './routes';
+import { sseFrame } from '../http';
 
 /** What a page gets of the cloud: the check of each repo, and the runs that wait for a result. */
 export interface CloudView { repos: Record<string, RepoCheck>; waiting: string[] }
@@ -91,7 +92,7 @@ async function setupRoute(setup: CloudSetup, req: IncomingMessage, res: ServerRe
     if (!REPO.test(repo)) { json(res, 400, { message: 'Name a repo as owner/repo.' }); return true; }
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
     res.write(': ready\n\n');
-    const off = setup.subscribe(repo, (e) => res.write(`event: ${e.type}\ndata: ${JSON.stringify(e.type === 'out' ? e.data : e.state)}\n\n`));
+    const off = setup.subscribe(repo, (e) => res.write(sseFrame(e.type, e.type === 'out' ? e.data : e.state)));
     req.on('close', off);
     return true;
   }

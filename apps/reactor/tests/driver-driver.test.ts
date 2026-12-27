@@ -2062,7 +2062,7 @@ describe('global stop actions', () => {
 
 describe('status update failure with no error text', () => {
   // @req FR:reactor/sweep-driver/status.history.plain
-  it('says the first error line of the output when the run gave no error text', async () => {
+  it('says the first error line of the output, with no class name when the run gave no error text', async () => {
     let due = true;
     const r = rig();
     const driver = createDriver({ executors: [r.fx.ex], dispatcher: r.dispatcher, comments: { list: () => [], consume: () => undefined }, registry: r.registry, governor: r.governor, sampler: r.sampler, values: () => ({}), clock: r.clock, file: join(r.dir, 'd4.json'), status: { pending: () => (due ? [{ id: 'status:o/r#2', key: 'o/r#2', kind: 'update-status', repoClass: 'catalyst', at: '' }] : []), started: () => { due = false; } } });
@@ -2072,7 +2072,7 @@ describe('status update failure with no error text', () => {
     r.fx.started[0]!.finish({ status: 'failed', output: 'Reading PR 2...\nError: gh api failed: HTTP 502 Bad Gateway\n    at run (~/cli.js:1:1)' });
     await driver.idle();
     await flush();
-    expect(driver.view().notices?.[0]).toMatchObject({ id: 'status:o/r#2', details: expect.objectContaining({ cause: 'Error: gh api failed: HTTP 502 Bad Gateway.' }) });
+    expect(driver.view().notices?.[0]).toMatchObject({ id: 'status:o/r#2', details: expect.objectContaining({ cause: 'gh api failed: HTTP 502 Bad Gateway.' }) });
   });
 });
 

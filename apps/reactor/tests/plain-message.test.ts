@@ -48,3 +48,36 @@ describe('an error that reaches the page', () => {
     expect(JSON.parse(out[0]!).message).toMatch(/^Something went wrong/);
   });
 });
+
+describe('streams and notices', () => {
+  // @req NFR:reactor/queue-feed/error.plain
+  it('writes the error text of a stream event as one plain sentence, and leaves a plain sentence and other text alone', async () => {
+    const { sseFrame } = await import('../src/host/http');
+    const raw = 'TypeError: Cannot read properties of undefined (reading \'x\')\n    at run (/Users/someone/app/a.js:1:2)';
+    const frame = sseFrame('error', { type: 'error', message: raw, view: { error: '{"message":"Bad credentials"}', title: 'Fix: the thing' } });
+    const data = JSON.parse(frame.split('\ndata: ')[1]!.trim()) as { message: string; view: { error: string; title: string } };
+    expect(data.message).toBe('Something went wrong. The log has the details.');
+    expect(data.view.error).toBe('Bad credentials.');
+    expect(data.view.title).toBe('Fix: the thing');
+    expect(frame.startsWith('event: error\ndata: ')).toBe(true);
+    expect(sseFrame('out', 'plain pty text\n')).toContain('plain pty text');
+  });
+
+  // @req NFR:reactor/queue-feed/error.plain
+  it('leaves a plain notice text as it is and rewrites a raw one', async () => {
+    const { plainIfRaw } = await import('../src/host/plain');
+    expect(plainIfRaw('No network. Reactor retries when it is back.')).toBe('No network. Reactor retries when it is back.');
+    expect(plainIfRaw('Error: ENOENT: no such file or directory, open \'/Users/someone/x\'')).toBe('A file that Reactor needs was not found.');
+    expect(plainIfRaw('line one\nline two')).toBe('line one\nline two');
+  });
+
+  // @req NFR:reactor/queue-feed/error.plain
+  it('has no stream route that writes an event by hand', async () => {
+    const { readdirSync, readFileSync, statSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const root = join(__dirname, '..', 'src', 'host');
+    const walk = (d: string): string[] => readdirSync(d).flatMap((n) => { const p = join(d, n); return statSync(p).isDirectory() ? walk(p) : p.endsWith('.ts') ? [p] : []; });
+    const by_hand = walk(root).filter((f) => /res\.write\(`event: \$\{/.test(readFileSync(f, 'utf8')));
+    expect(by_hand).toEqual([]);
+  });
+});
