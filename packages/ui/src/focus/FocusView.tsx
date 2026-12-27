@@ -16,6 +16,7 @@ import { useDecisions } from '../decisionPanel';
 import { linkOpen, type Open } from '../links';
 import { prName, repoName } from '../board';
 import { S, actionHint, actionName, groupTitle, t } from '../strings';
+import { FOCUS_SHEET, focusKeyId } from './keys';
 import { KindIcon, OWN_AGENT_KINDS } from '../rows';
 import type { FocusChrome } from './chrome';
 import { cardActions, plainAction, verdictOf, type CardAction } from './actions';
@@ -43,7 +44,6 @@ const MORE_MINUTES = 15;
 // @req FR:reactor/focus/batch.choose.box
 const BOXES = [5, 10, 15, 30, 60];
 /** The keys of the cheat sheet, with the string that names each. @req FR:reactor/focus/keys.why */
-const KEYMAP = [['Enter', 'focusKeyEnter'], ['1-4', 'focusKeyDigits'], ['j / k', 'focusKeyMove'], ['s', 'focusSkip'], ['l', 'focusSnooze'], ['u', 'focusUndo'], ['?', 'focusKeyHelp'], ['Esc', 'focusKeyEsc']] as const;
 /** One line of text: the first line, trimmed, with no markup left over. */
 const oneLine = (text: string): string => text.split(/\r?\n/).find((l) => l.trim())?.replace(/\s+/g, ' ').trim() ?? '';
 
@@ -433,18 +433,19 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
       if (e.key === 'Enter' && el?.tagName === 'BUTTON') return;
       // At the end, Enter runs the main button and G goes again. @req FR:reactor/focus/progress.summary.primary
       if (!row && sumRef.current) { if (e.key === 'Enter') { e.preventDefault(); sumRef.current.enter(); } else if (e.key === 'g') sumRef.current.again?.(); return; }
-      const k = e.key;
-      if (k === 'Enter' && primary) { e.preventDefault(); run(primary); }
+      // One registry of keys. @req FR:reactor/focus/view.keys
+      const id = focusKeyId(e.key);
+      if (id === 'primary') { if (primary) { e.preventDefault(); run(primary); } }
       // @req FR:reactor/focus/keys.digits
-      else if (/^[1-4]$/.test(k)) { const a = all[Number(k) - 1]; if (a) { e.preventDefault(); run(a); } }
+      else if (id === 'digit') { const a = all[Number(e.key) - 1]; if (a) { e.preventDefault(); run(a); } }
       // @req FR:reactor/focus/keys.move
       // @req FR:reactor/focus/keys.move.safe
-      else if (k === 'j' || k === 'ArrowRight') move(1);
-      else if (k === 'k' || k === 'ArrowLeft') move(-1);
-      else if (k === 's') skip();
-      else if (k === 'l') snooze();
-      else if (k === 'u') undo();
-      else if (k === '?') setHelp(!helpRef.current);
+      else if (id === 'next') move(1);
+      else if (id === 'prev') move(-1);
+      else if (id === 'skip') skip();
+      else if (id === 'snooze') snooze();
+      else if (id === 'undo') undo();
+      else if (id === 'help') setHelp(!helpRef.current);
     };
     document.addEventListener('keydown', down);
     return () => document.removeEventListener('keydown', down);
@@ -618,7 +619,7 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
           <DialogBody>
             <DialogTitle>{S.focusSheet}</DialogTitle>
             <DialogContent>
-              <dl>{KEYMAP.map(([k, w]) => <div key={k} className="rx-keyrow"><dt><kbd>{k}</kbd></dt><dd>{S[w]}</dd></div>)}</dl>
+              <dl>{FOCUS_SHEET.map(([k, w]) => <div key={k} className="rx-keyrow"><dt><kbd>{k}</kbd></dt><dd>{S[w]}</dd></div>)}</dl>
             </DialogContent>
             <DialogActions><Button appearance="primary" data-testid="focus-sheet-close" onClick={() => closeHelp()}>{S.focusSheetClose}</Button></DialogActions>
           </DialogBody>
@@ -635,9 +636,10 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
       {/* @req FR:reactor/focus/a11y.region */}
       {/* @req FR:reactor/focus/a11y.announce */}
       <p className="rx-fo-live" role="status" aria-live="polite">{row ? t('focusLive', { title: cardTitle(row), why: card?.why ?? '', n: done.length + cur + 1, total }) : ''}</p>
-      {held.map((h) => (
+      {/* One line for the newest held action, so the card does not move down with each step. @req FR:reactor/focus/undo.hold.one */}
+      {held.slice(-1).map((h) => (
         <Callout key={h.key} tone="info" className="rx-fo-held">
-          <span className="rx-sbt">{t('focusHeld', { action: h.label, pr: `${repoName(h.row.repo)} ${h.row.number}`, s: Math.round(HOLD_MS / 1000) })}</span>
+          <span className="rx-sbt">{t('focusHeld', { action: h.label, pr: `${repoName(h.row.repo)} ${h.row.number}`, s: Math.round(HOLD_MS / 1000) })}{held.length > 1 ? ` ${t('focusHeldMore', { n: held.length - 1 })}` : ''}</span>
           <Button size="small" appearance="secondary" data-testid="focus-held-undo" onClick={undo}>{S.focusUndo}</Button>
           <Button size="small" appearance="subtle" data-testid="focus-send-now" onClick={sendNow}>{S.focusSendNow}</Button>
         </Callout>
@@ -678,6 +680,8 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
           <div className="rx-fo-ctx" data-testid="focus-context">
             {/* The state and the time only: the milestone shows in the top line. @req FR:reactor/focus/layout.context.state */}
             <p className="rx-fo-why" data-testid="focus-why">{[preparing || manual ? '' : groupName, sz ? t('focusSize', { files: sz.files, added: sz.added, deleted: sz.deleted }) : '', card ? `${card.minutes} min` : ''].filter(Boolean).join(' · ')}</p>
+            {/* The state of an agent run on this step, until it finishes and the step moves on. @req FR:reactor/focus/queue.live.agent */}
+            {(() => { const w = row.intents?.find((i) => i.status !== 'failed'); return w ? <Callout tone="info" data-testid="focus-working" data-state={w.status}><span className="rx-sbt">{w.status === 'running' ? S.focusIntentRunning : S.focusIntentQueued}</span></Callout> : null; })()}
             {key && auto[key] && !gone && <Callout tone="info" data-testid="focus-resolved"><span className="rx-sbt">{auto[key]!.label}</span></Callout>}
             {stepNote && stepNote.at === key && <p className="rx-fo-note" data-testid="focus-note">{stepNote.text}</p>}
             {updated === key && <span className="rx-fo-upd" data-testid="focus-updated">{S.focusUpdated}</span>}

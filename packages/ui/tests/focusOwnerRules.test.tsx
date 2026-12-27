@@ -30,6 +30,10 @@ describe('Focus, by the rules of the owner', () => {
   it('left-aligns the content: no centered text in the card or its commands', () => {
     expect(css).not.toMatch(/\.rx-fo[^{]*\{[^}]*text-align:\s*center/);
   });
+  // @req FR:reactor/focus/path.finish
+  it('keeps the next action of the summary in view at the foot of the window, whatever the length of the lists', () => {
+    expect(css).toMatch(/\.rx-fo-sum > \.rx-fo-acts \{[^}]*position: sticky;[^}]*bottom: 0/);
+  });
   it('draws the due date as text in a chip with no icon', async () => {
     const rule = css.split('\n').find((l) => /\.rx-fo-due|\.rx-due/.test(l)) ?? '';
     expect(rule).not.toMatch(/background-image|content:\s*url/);

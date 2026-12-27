@@ -133,10 +133,13 @@ describe('the line, the holds, and the empty state', () => {
   it('holds several actions at once and undoes the latest first, with each notice announced', async () => {
     const user = await six();
     for (let i = 0; i < 3; i++) await user.click(screen.getByTestId('focus-primary'));
-    expect(screen.getAllByTestId('focus-held-undo')).toHaveLength(3);
-    expect(document.querySelectorAll('.rx-fo-held[role=status], .rx-fo-held[role=alert]').length).toBe(3);
+    // @req FR:reactor/focus/undo.hold.one
+    expect(screen.getAllByTestId('focus-held-undo')).toHaveLength(1);
+    expect(document.querySelector('.rx-fo-held')).toHaveTextContent('2 more wait to send.');
     await user.keyboard('u');
-    expect(screen.getAllByTestId('focus-held-undo')).toHaveLength(2);
+    expect(document.querySelector('.rx-fo-held')).toHaveTextContent('1 more wait to send.');
+    await user.keyboard('u');
+    expect(document.querySelector('.rx-fo-held')).not.toHaveTextContent('more wait');
   });
   // @req FR:reactor/focus/states.empty
   it('says the queue is clear when nothing waits on the owner', async () => {
