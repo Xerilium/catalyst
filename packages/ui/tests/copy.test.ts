@@ -61,6 +61,24 @@ describe('the info balloon', () => {
 });
 
 // @req FR:reactor/board-page/look.copy
+describe("the help of a setting", () => {
+  it("is one or two short sentences, with no jargon", () => {
+    const help = values.filter((e) => /^s[A-Za-z0-9_]*(Info|Hint)$/.test(e.key));
+    expect(help.length, "help strings found").toBeGreaterThan(20);
+    const long = help.filter((e) => e.text.length > 150 || e.text.split(/(?<=[.!?])\s+/).length > 2).map((e) => e.key);
+    expect(long).toEqual([]);
+    expect(help.filter((e) => /\bheuristic|\bSDK\b|\bdaemon|\bpayload|\bidempot|\bregex|\bstdout|\bcgroup/i.test(e.text)).map((e) => e.key)).toEqual([]);
+  });
+});
+
+// @req FR:reactor/board-page/look.copy
+describe("the empty and missing words", () => {
+  it("has no raw No data, N/A, null, undefined, or NaN in a string", () => {
+    expect(bad((v) => /\\bno data\\b|\\bn\/a\\b|\\bnull\\b|\\bundefined\\b|\\bNaN\\b/i.test(v))).toEqual([]);
+  });
+});
+
+// @req FR:reactor/board-page/look.copy
 describe("the strings in use", () => {
   it("has no string that no code reads: a key shows in the source outside strings.ts, or as the stem of a built key", () => {
     const own = readdirSync("src", { withFileTypes: true });

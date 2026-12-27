@@ -456,9 +456,9 @@ describe('includes', () => {
     const user = userEvent.setup();
     const r = await openIncludes(user);
     // The hint is in the info balloon of the title, not inline.
-    expect(within(panel()).queryByText(/Use \* to match any text/)).toBeNull();
+    expect(within(panel()).queryByText(/Use \* as a wildcard/)).toBeNull();
     await user.hover(within(panel()).getByRole('button', { name: 'Information' }));
-    expect(await screen.findByText(/Use \* to match any text/)).toBeInTheDocument();
+    expect(await screen.findByText(/Use \* as a wildcard/)).toBeInTheDocument();
     await user.unhover(within(panel()).getByRole('button', { name: 'Information' }));
     expect(within(panel()).getByRole('textbox', { name: 'Add account or repo' })).toHaveAttribute('placeholder', 'account or account/repo');
     await user.type(box(), 'beta/lib{Enter}');

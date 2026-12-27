@@ -402,3 +402,25 @@ describe('the type of the css', () => {
   });
 });
 const OFF_SIZE_NOW = 27;
+
+describe('the shared pieces', () => {
+  /** @req FR:reactor/board-page/look.consistency */
+  it('draws a presence dot, an avatar, and a chip only in the file that owns each, so no page hand-rolls another', () => {
+    const OWNERS: Record<string, string[]> = {
+      // The one presence dot; the pane and the chat use it through PresenceDot.
+      'rx-pd': ['presence.tsx'],
+      // The circle of a sender (chatParts), the photo of the account, and the tile of an AI tool.
+      'rx-av': ['chatParts.tsx', 'AccountCard.tsx', 'SweepCard.tsx'],
+      // The filter chip and the suggestion chip of the chat.
+      'rx-chip': ['filters.tsx', 'ChatPanel.tsx', 'toriContext.tsx'],
+    };
+    const bad: string[] = [];
+    for (const f of files(/\.tsx$/)) {
+      const text = read(f);
+      for (const [cls, owners] of Object.entries(OWNERS)) {
+        if (new RegExp(`className=(?:"|\\{\`|\\{')[^"}]*\\b${cls}\\b(?![-\\w])`).test(text) && !owners.includes(f.split('/').pop()!)) bad.push(`${f} draws ${cls}`);
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+});

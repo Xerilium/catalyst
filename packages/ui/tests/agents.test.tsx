@@ -59,7 +59,7 @@ describe('Other repos', () => {
     for (const step of ['Sweep', 'Review', 'Update']) { expect(cmd('acme/web', step)).toHaveValue(''); expect(cmd('acme/web', step)).toHaveAttribute('placeholder', 'Built-in guidance'); }
     expect(cmd('acme/web', 'Update').closest('label')).toHaveAttribute('title', expect.stringContaining('best interest of acme/web users'));
     // One short line across the width, and the full words in an info tooltip.
-    const hint = screen.getByText('Use {pr} and {repo} in a command. Separate steps with ;. Leave a field empty for built-in guidance.');
+    const hint = screen.getByText('Use {pr} and {repo} in a command, and ; between steps. An empty field uses built-in guidance.');
     expect(hint).not.toHaveClass('rx-hint');
     await userEvent.click(within(hint.closest('.rx-srow') as HTMLElement).getByRole('button', { name: /information/i }));
     expect(await screen.findByText(/\{pr\} is the PR number/)).toBeInTheDocument();
@@ -143,7 +143,7 @@ describe('Other repos', () => {
     await waitFor(() => expect(JSON.parse(r.puts.at(-1)!['queue.repo-commands']!)['acme/web'].review).toBe('/sh'));
     expect(cmd('acme/web', 'Review')).toHaveValue('/sh');
     await user.type(cmd('acme/web', 'Update'), '/ti');
-    await user.click(screen.getByText(/Leave a field empty/));
+    await user.click(screen.getByText(/An empty field uses built-in/));
     await waitFor(() => expect(JSON.parse(r.puts.at(-1)!['queue.repo-commands']!)['acme/web'].update).toBe('/ti'));
     await user.type(cmd('acme/web', 'Sweep'), '/ti');
     await user.keyboard('{ArrowDown}{Enter}');
