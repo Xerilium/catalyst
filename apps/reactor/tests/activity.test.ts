@@ -11,7 +11,7 @@ describe('the activity feed of a PR', () => {
     const at = '2026-12-26T10:00:00.000Z';
     const rq = (state: string, reason?: string, t = at) => ({ id: 'r1', kind: 'sweep', status: state === 'done' ? 'done' : 'queued', at, trail: [{ at: t, state: state as never, ...(reason ? { reason } : {}) }] });
     const step = (r: ReturnType<typeof rq>) => activityOf(base({ requests: [r] }));
-    expect(step(rq('requested'))).toMatchObject([{ id: 'req:r1', kind: 'sweep', state: 'requested', actor: 'owner', text: 'Sweep requested for FH API #36' }]);
+    expect(step(rq('requested'))).toMatchObject([{ id: 'req:r1', kind: 'sweep', state: 'requested', actor: 'owner', text: 'Sweep requested', summary: 'Sweep requested' }]);
     expect(step(rq('held', 'Waiting for memory: 91% used', '2026-12-26T10:01:00.000Z'))[0]).toMatchObject({ id: 'req:r1', state: 'queued', reason: 'Waiting for memory: 91% used', ts: at, updated: '2026-12-26T10:01:00.000Z' });
     expect(step(rq('started'))[0]!.state).toBe('started');
     expect(step(rq('failed', 'The run failed'))[0]).toMatchObject({ state: 'failed', reason: 'The run failed' });
@@ -78,5 +78,24 @@ describe('the activity feed of a PR', () => {
     }), undefined, (n) => { dropped.push(n.text); });
     expect(f.map((e) => e.ts)).toEqual(['2026-12-26T10:00:10.000Z', '2026-12-26T10:05:00.000Z']);
     expect(dropped).toEqual(['FH API #36: Action']);
+  });
+  it('gives each row a one-line summary and a detail block of only what Reactor recorded, and never repeats the PR', () => {
+    const at = '2026-12-26T10:00:00.000Z';
+    const f = activityOf(base({
+      requests: [{ id: 'r1', kind: 'sweep', status: 'cancelled', at, origin: 'run-now', command: '/catalyst:pr-sweep 36 autonomous', trail: [{ at, state: 'requested' }, { at: '2026-12-26T10:00:09.000Z', state: 'cancelled', reason: 'The owner stopped it.', by: 'owner' }] },
+        { id: 'r2', kind: 'assist', status: 'queued', at: '2026-12-26T10:10:00.000Z', trail: [{ at: '2026-12-26T10:10:00.000Z', state: 'requested' }] }],
+      runs: [{ id: 'u1', key: KEY, kind: 'sweep', request: 'r1', backend: 'sdk', startedAt: '2026-12-26T10:00:02.000Z', endedAt: '2026-12-26T10:00:09.000Z', status: 'cancelled', error: 'The owner stopped it.', by: 'owner', sessionId: 's-1', outcome: 'Fixed the lint errors.', command: '/catalyst:pr-sweep 36 autonomous', ranWith: 'claude -p', servers: 0, attempt: 1 } as never],
+      notes: [note('2026-12-26T10:20:00.000Z', 'snooze', 'FH API #36: Snoozed until Monday')],
+    }));
+    const a = f.find((e) => e.id === 'req:r1')!;
+    expect(a.summary).toBe('Sweep cancelled: The owner stopped it.');
+    expect(a.detail).toEqual({ trigger: 'Owner, Run now', asked: '/catalyst:pr-sweep 36 autonomous', queuedAt: '2026-12-26T10:00:00.000Z', request: 'r1', startedAt: '2026-12-26T10:00:02.000Z', endedAt: '2026-12-26T10:00:09.000Z', durationMs: 7000, runId: 'u1', sessionId: 's-1', outcome: 'Fixed the lint errors.', ranWith: 'claude -p' });
+    const b = f.find((e) => e.id === 'req:r2')!;
+    expect(b.summary).toBe('Assist requested');
+    expect(b.detail).toEqual({ asked: 'Saved action: Assist', queuedAt: '2026-12-26T10:10:00.000Z', request: 'r2' });
+    const n = f.find((e) => e.id.startsWith('hist:'))!;
+    expect(n.text).toBe('Snoozed until Monday');
+    expect(n.detail).toMatchObject({ trigger: 'Owner', asked: 'Saved action: Snooze' });
+    for (const e of f) { expect(e.summary).not.toMatch(/#36|FH API/); expect(e.text).not.toMatch(/#36|FH API/); expect(e.summary).not.toMatch(/^Action\b/); }
   });
 });

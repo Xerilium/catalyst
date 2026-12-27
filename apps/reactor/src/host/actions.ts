@@ -277,7 +277,8 @@ export function createActions({ file, now = () => new Date(), writer, dispatcher
           const authored = dk === 'sweep' && repoClass === 'other' ? await w.authored(repo, n) : false;
           const command = dk === 'assist' ? undefined : commandFor(dk, repoClass, repo, n, settings(), authored);
           if (!dispatcher) throw new ActionError(503, 'This version of Reactor cannot ask an agent.');
-          const request = dispatcher.dispatch({ key, kind: dk, repoClass, ...(command ? { command } : {}) });
+          const origin = k === 'run-now' ? 'run-now' : k === 'autopilot' ? 'autopilot' : obj(body) && body.source === 'tori' ? 'tori' : 'owner';
+          const request = dispatcher.dispatch({ key, kind: dk, repoClass, origin, ...(command ? { command } : {}) });
           setSaved({ key, kind: dk, at: now().toISOString() });
           if (label) await reread(key);
           return { key, kind: k, request, ...(label ? { label: label.label, added: label.added } : {}), ...(readied ? { ready: true } : {}), message: label ? (readied ? `Took ${at} out of draft, added ${label.label}, and queued a sweep.` : `Added ${label.label} to ${at} and queued a sweep.`) : `Queued ${A_AN[dk]} ${at}.` };

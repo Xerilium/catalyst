@@ -868,6 +868,9 @@ export function createDriver(d: DriverDeps): Driver {
       stopTimer();
       const status = e.ac.signal.aborted ? (e.why === 'timeout' ? 'timeout' : 'cancelled') : res.cancelled ? 'cancelled' : res.ok && !refused ? 'done' : 'failed';
       if (res.sessionId) d.registry.update(r.id, { sessionId: res.sessionId });
+      // The first line of the final report is the outcome line of the run. @req FR:reactor/chat/activity.detail
+      const outcome = res.report?.split('\n').map((x) => x.replace(/^[#>*\s-]+/, '').trim()).find(Boolean);
+      if (outcome) d.registry.update(r.id, { outcome: outcome.slice(0, 200) });
       if (status === 'done') after(w, { status: 'done', ...(res.report ? { report: res.report } : {}), ...(res.sessionId ? { sessionId: res.sessionId } : {}) });
       // The label an earlier host added for this run goes when the run ends. @req FR:reactor/sweep-driver/wip.survive
       return wipOff(r.id).then(() => { end(w, e, status, error, res.exitCode, !!refused, refused ? { refused: true } : {}); if (refused && status === 'failed') void doctorRefused(w, r.id, refused as never, error); });
@@ -1496,7 +1499,7 @@ export function createDriver(d: DriverDeps): Driver {
       let out: DispatchRequest | { comment: string } | undefined;
       // A saved comment runs again here; any other action goes back as a request that names this Mac.
       if (w.kind === 'comment') { halted.delete(w.id); localIds.add(w.id); save(); out = { comment: w.id }; }
-      else if (w.kind !== 'update-status' && d.dispatcher.dispatch) out = d.dispatcher.dispatch({ key: w.key, kind: w.kind, repoClass: w.repoClass, ...(w.command ? { command: w.command } : {}), runIn: 'local' });
+      else if (w.kind !== 'update-status' && d.dispatcher.dispatch) out = d.dispatcher.dispatch({ key: w.key, kind: w.kind, repoClass: w.repoClass, ...(w.command ? { command: w.command } : {}), runIn: 'local', origin: 'follow-up' });
       emit();
       api.poke();
       return out;
@@ -1712,7 +1715,7 @@ export function createDriver(d: DriverDeps): Driver {
       try { await d.wip.drop(key); runNotices.delete(`wip:${key.toLowerCase()}`); details.delete(`wip:${key.toLowerCase()}`); for (const r of d.registry.list()) if (r.key.toLowerCase() === key.toLowerCase() && r.wip) d.registry.update(r.id, { wip: '' }); emit(); return { ok: true }; } catch (x) { return { ok: false, reason: x instanceof Error ? x.message : String(x) }; }
     },
     /** The owner starts the waiting requests over a memory wait, once for each. @req FR:reactor/sweep-driver/run.now.load */
-    requests(key) { return d.dispatcher.list().filter((r) => sameKey(r.key, key)).slice(-8).reverse().map((r) => ({ id: r.id, kind: r.kind, status: r.status, at: r.at, trail: d.dispatcher.trail?.(r.id) ?? [] })); },
+    requests(key) { return d.dispatcher.list().filter((r) => sameKey(r.key, key)).slice(-8).reverse().map((r) => ({ id: r.id, kind: r.kind, status: r.status, at: r.at, ...(r.origin ? { origin: r.origin } : {}), ...(r.command ? { command: r.command } : {}), trail: d.dispatcher.trail?.(r.id) ?? [] })); },
     /** The activity feed of one PR, from the History, the requests, the runs, the decisions, and the saved notes. @req FR:reactor/chat/activity.feed */
     activity(key, since) {
       const reqs = d.dispatcher.list().filter((r) => sameKey(r.key, key)).slice(-20).map((r) => ({ id: r.id, kind: r.kind, status: r.status, at: r.at, trail: d.dispatcher.trail?.(r.id) ?? [] }));

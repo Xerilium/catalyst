@@ -16,7 +16,7 @@ export interface BriefDeps {
   rows: () => QueueRow[];
   now: () => number;
   plan: (key: string, kind: 'review') => Promise<{ repoClass: 'catalyst' | 'other'; command?: string }>;
-  dispatch: (i: { key: string; kind: 'review'; repoClass: 'catalyst' | 'other'; command?: string; lean: true }) => void;
+  dispatch: (i: { key: string; kind: 'review'; repoClass: 'catalyst' | 'other'; command?: string; lean: true; origin?: 'brief' }) => void;
   log: (event: string, fields: Record<string, unknown>) => void;
 }
 
@@ -38,7 +38,7 @@ export function createBriefs(d: BriefDeps) {
         if (!r.detail?.preparing || asked.get(key.toLowerCase()) === briefFp(r)) continue;
         try {
           const p = await d.plan(key, 'review');
-          d.dispatch({ key, kind: 'review', repoClass: p.repoClass, ...(p.command ? { command: p.command } : {}), lean: true });
+          d.dispatch({ key, kind: 'review', repoClass: p.repoClass, ...(p.command ? { command: p.command } : {}), lean: true, origin: 'brief' });
           asked.set(key.toLowerCase(), briefFp(r));
           d.log('driver.brief', { key });
         } catch (e) { d.log('driver.failure', { key, error: e instanceof Error ? e.message : String(e) }); }

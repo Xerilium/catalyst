@@ -8,7 +8,37 @@ import type { TrailEntry } from '../dispatch';
 
 export type ActivityState = 'requested' | 'queued' | 'started' | 'done' | 'failed' | 'cancelled' | 'held' | 'saved' | 'delivered' | 'acked' | 'info';
 export type ActivityActor = 'owner' | 'tori' | 'reactor' | 'agent';
+/**
+ * What the page shows when a row expands. Each field is here only when Reactor recorded it, so a missing one is never a guess.
+ * @req FR:reactor/chat/activity.detail
+ */
+export interface ActivityDetail {
+  /** What started it: Owner, Run now, Autopilot, Tori, Auto-sweep, Brief, Sweep-driver follow-up, or Decision answer. */
+  trigger?: string;
+  /** What was asked: the command or prompt Reactor sent, or the saved action. */
+  asked?: string;
+  reason?: string;
+  by?: string;
+  queuedAt?: string;
+  startedAt?: string;
+  endedAt?: string;
+  durationMs?: number;
+  /** The first line of the final report of the run. */
+  outcome?: string;
+  runId?: string;
+  sessionId?: string;
+  request?: string;
+  /** The program and arguments that ran it, redacted. */
+  ranWith?: string;
+  /** The link of a cloud session. */
+  url?: string;
+}
+
 export interface ActivityEvent {
+  /** One line for the row. It never repeats the PR number or its name: the chat is for that PR. */
+  summary: string;
+  /** What the row shows on expand. */
+  detail: ActivityDetail;
   /** Stable for one event, so a row updates in place: `req:` for a request, `run:` for a run, `note:` for a saved note (the same id as its message in the thread), `hist:` for a History row. */
   id: string;
   /** When the event began, as ISO 8601. */
@@ -33,7 +63,7 @@ export interface ActivityEvent {
 export interface ActivityInput {
   key: string;
   notes: Note[];
-  requests: { id: string; kind: string; status: string; at: string; trail: TrailEntry[] }[];
+  requests: { id: string; kind: string; status: string; at: string; origin?: string; command?: string; trail: TrailEntry[] }[];
   runs: Run[];
   decisions: { id?: string; ask: string; at: string; answered?: boolean }[];
   comments: { text: string; at: string; delivery?: 'saved' | 'delivered' | 'seen' }[];
@@ -43,7 +73,12 @@ export interface ActivityInput {
 
 /** The History rows that are noise in a PR thread, or belong to the app and not to one PR. */
 const NOISE = new Set(['pin', 'unpin', 'refresh', 'install', 'doctor', 'clean-worktrees', 'rebuild-queue', 'web-read', 'upgrade', 'feedback', 'chat', 'comment', 'update-status', 'worktree']);
+/** The words for what started a request. */
+export const ORIGIN_TEXT: Record<string, string> = { owner: 'Owner', 'run-now': 'Owner, Run now', autopilot: 'Owner, Autopilot', tori: 'Tori', 'auto-sweep': 'Auto-sweep', brief: 'Brief', 'follow-up': 'Sweep-driver follow-up' };
+const STATE_WORD: Record<string, string> = { requested: 'requested', queued: 'waiting', started: 'started', done: 'finished', failed: 'failed', cancelled: 'cancelled', held: 'held' };
 const REQUESTED = new Set(['sweep', 'review', 'assist']);
+/** The name of a saved action that has no request. */
+const NAMED: Record<string, string> = { snooze: 'Snooze', approve: 'Approve', ready: 'Take out of draft', done: 'Mark done', priority: 'Priority flag', blocker: 'Blocker flag', stretch: 'Stretch flag', live: 'Live test flag', autopilot: 'Autopilot label' };
 const VERB: Record<string, string> = { sweep: 'Sweep', review: 'Review', assist: 'Assist', comment: 'Comment' };
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 const ms = (iso: string) => Date.parse(iso) || 0;
@@ -76,7 +111,7 @@ export function activityOf(i: ActivityInput, since?: string, onDrop?: (n: Note) 
   for (const r of i.requests) {
     const s = requestState(r.status, r.trail);
     const ended = s.state === 'failed' || s.state === 'cancelled';
-    out.push({ id: `req:${r.id}`, ts: r.at, updated: s.updated ?? r.at, kind: r.kind, text: `${VERB[r.kind] ?? r.kind} requested for ${i.label}`, state: s.state, actor: 'owner', key: i.key, ...(s.reason ? { reason: s.reason } : ended ? { noReason: true as const } : {}), ...(s.by ? { by: s.by } : {}), trail: r.trail.map((t) => ({ at: t.at, state: t.state, ...(t.reason ? { reason: t.reason } : {}), ...(t.by ? { by: t.by } : {}) })) });
+    out.push({ id: `req:${r.id}`, ts: r.at, updated: s.updated ?? r.at, kind: r.kind, text: `${VERB[r.kind] ?? r.kind} requested`, summary: '', detail: { ...(r.origin && ORIGIN_TEXT[r.origin] ? { trigger: ORIGIN_TEXT[r.origin]! } : {}), asked: r.command ?? `Saved action: ${VERB[r.kind] ?? r.kind}`, queuedAt: r.at, request: r.id }, state: s.state, actor: r.origin === 'tori' ? 'tori' : 'owner', key: i.key, ...(s.reason ? { reason: s.reason } : ended ? { noReason: true as const } : {}), ...(s.by ? { by: s.by } : {}), trail: r.trail.map((t) => ({ at: t.at, state: t.state, ...(t.reason ? { reason: t.reason } : {}), ...(t.by ? { by: t.by } : {}) })) });
   }
   const byRequest = new Map(out.map((e) => [e.id, e]));
   for (const run of i.runs) {
@@ -91,6 +126,7 @@ export function activityOf(i: ActivityInput, since?: string, onDrop?: (n: Note) 
       t.sort((a, b) => ms(a.at) - ms(b.at));
       row.trail = t;
       const end = run.endedAt ?? run.startedAt;
+      Object.assign(row.detail, { startedAt: run.startedAt, runId: run.id, ...(run.endedAt ? { endedAt: run.endedAt, durationMs: Math.max(0, ms(run.endedAt) - ms(run.startedAt)) } : {}), ...(run.sessionId ? { sessionId: run.sessionId } : {}), ...(run.outcome ? { outcome: run.outcome } : {}), ...(run.command ? { asked: run.command } : {}), ...(run.ranWith ? { ranWith: run.ranWith } : {}), ...(run.url ? { url: run.url } : {}) });
       if (ms(end) >= ms(row.updated)) {
         row.state = rs; row.updated = end;
         if (run.by) row.by = run.by;
@@ -100,7 +136,7 @@ export function activityOf(i: ActivityInput, since?: string, onDrop?: (n: Note) 
       continue;
     }
     const state: ActivityState = run.status === 'running' || run.status === 'starting' ? 'started' : run.status === 'done' ? 'done' : run.status === 'cancelled' ? 'cancelled' : 'failed';
-    out.push({ id: `run:${run.id}`, ts: run.startedAt, updated: run.endedAt ?? run.startedAt, kind: 'run', text: `${state === 'started' ? 'Run started' : state === 'done' ? 'Run finished' : state === 'cancelled' ? 'Run cancelled' : 'Run failed'} on ${i.label}`, state, actor: 'agent', key: i.key, ...(run.error && (state === 'failed' || state === 'cancelled') ? { reason: run.error } : run.by && (state === 'failed' || state === 'cancelled') ? { reason: BY_TEXT[run.by] ?? 'Ended.' } : state === 'failed' || state === 'cancelled' ? { noReason: true as const } : {}), ...(run.by ? { by: run.by } : {}), trail: [{ at: run.startedAt, state: 'started' }, ...(run.endedAt ? [{ at: run.endedAt, state, ...(run.error ? { reason: run.error } : {}), ...(run.by ? { by: run.by } : {}) }] : [])] });
+    out.push({ id: `run:${run.id}`, ts: run.startedAt, updated: run.endedAt ?? run.startedAt, kind: 'run', text: `Run ${STATE_WORD[state]}`, summary: '', detail: { startedAt: run.startedAt, runId: run.id, ...(run.endedAt ? { endedAt: run.endedAt, durationMs: Math.max(0, ms(run.endedAt) - ms(run.startedAt)) } : {}), ...(run.sessionId ? { sessionId: run.sessionId } : {}), ...(run.outcome ? { outcome: run.outcome } : {}), ...(run.command ? { asked: run.command } : {}), ...(run.ranWith ? { ranWith: run.ranWith } : {}), ...(run.url ? { url: run.url } : {}), ...(run.request ? { request: run.request } : {}) }, state, actor: 'agent', key: i.key, ...(run.error && (state === 'failed' || state === 'cancelled') ? { reason: run.error } : run.by && (state === 'failed' || state === 'cancelled') ? { reason: BY_TEXT[run.by] ?? 'Ended.' } : state === 'failed' || state === 'cancelled' ? { noReason: true as const } : {}), ...(run.by ? { by: run.by } : {}), trail: [{ at: run.startedAt, state: 'started' }, ...(run.endedAt ? [{ at: run.endedAt, state, ...(run.error ? { reason: run.error } : {}), ...(run.by ? { by: run.by } : {}) }] : [])] });
   }
   for (const n of i.notes) {
     if (!same(n.key, i.key)) continue;
@@ -110,13 +146,21 @@ export function activityOf(i: ActivityInput, since?: string, onDrop?: (n: Note) 
     if (!/:\s*\S/.test(n.text) && !n.text.trim() || /^(?:[^:]*:\s*)?(?:Action|Request)?\.?$/.test(n.text.trim())) { onDrop?.(n); continue; }
     const held = /^Held\b/.test(n.text);
     out.push({
-      id: `hist:${n.at}:${a || n.kind}`, ts: n.at, updated: n.at, kind: a || n.kind, text: n.text,
+      id: `hist:${n.at}:${a || n.kind}`, ts: n.at, updated: n.at, kind: a || n.kind, text: n.text.startsWith(`${i.label}: `) ? n.text.slice(i.label.length + 2) : n.text, summary: '', detail: { ...(n.cause ? { reason: n.cause } : {}) },
       state: n.outcome === 'failed' ? 'failed' : held ? 'held' : 'info', actor: /^Tori\b/.test(n.text.replace(/^[^:]*: /, '')) || /^Tori\b/.test(n.text) ? 'tori' : n.kind === 'action' && n.action && !/^(fixed|wip|rebase|bot-rebase|park|escalate|draft-review|depends|ask|followup)$/.test(n.action) ? 'owner' : 'reactor',
       key: i.key, ...(n.cause ? { reason: n.cause } : {}),
     });
+    const last = out[out.length - 1]!;
+    last.detail.trigger = last.actor === 'owner' ? 'Owner' : last.actor === 'tori' ? 'Tori' : 'Reactor';
+    if (VERB[a] || NAMED[a]) last.detail.asked = `Saved action: ${VERB[a] ?? NAMED[a]}`;
   }
-  for (const d of i.decisions) out.push({ id: `dec:${d.id ?? d.at}`, ts: d.at, updated: d.at, kind: 'decision', text: d.answered ? `Decision answered: ${d.ask}` : `Decision raised: ${d.ask}`, state: d.answered ? 'done' : 'requested', actor: 'reactor', key: i.key });
-  for (const c of i.comments) out.push({ id: `note:${c.at}`, ts: c.at, updated: c.at, kind: 'message', text: c.text, state: c.delivery === 'seen' ? 'acked' : c.delivery === 'delivered' ? 'delivered' : 'saved', actor: 'owner', key: i.key });
+  for (const d of i.decisions) out.push({ id: `dec:${d.id ?? d.at}`, ts: d.at, updated: d.at, kind: 'decision', text: d.answered ? `Decision answered: ${d.ask}` : `Decision raised: ${d.ask}`, summary: '', detail: { trigger: d.answered ? 'Decision answer' : 'Reactor', queuedAt: d.at }, state: d.answered ? 'done' : 'requested', actor: 'reactor', key: i.key });
+  for (const c of i.comments) out.push({ id: `note:${c.at}`, ts: c.at, updated: c.at, kind: 'message', text: c.text, summary: '', detail: { trigger: 'Owner', asked: 'Message the agent', queuedAt: c.at }, state: c.delivery === 'seen' ? 'acked' : c.delivery === 'delivered' ? 'delivered' : 'saved', actor: 'owner', key: i.key });
+  // The row says what happened in one line, with the cause for a stop. @req FR:reactor/chat/activity.detail
+  for (const e of out) {
+    const verb = VERB[e.kind] ?? (e.kind === 'run' ? 'Run' : '');
+    e.summary = e.id.startsWith('req:') || e.id.startsWith('run:') ? `${verb} ${STATE_WORD[e.state] ?? e.state}${e.reason ? `: ${e.reason.replace(/^./, (c) => c.toUpperCase())}` : e.noReason ? '' : ''}` : e.text;
+  }
   // The same words within one minute are one event.
   const seen = new Map<string, number>();
   const unique = out.filter((e) => {

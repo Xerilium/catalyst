@@ -321,6 +321,14 @@ describe('act', () => {
     await a.act('o/r#8', { kind: 'run-now' } as never);
     expect(dispatcher.list().map((q) => [q.key, q.kind, q.status])).toEqual([['o/r#7', 'review', 'queued'], ['o/r#8', 'sweep', 'queued']]);
   });
+  // @req FR:reactor/chat/activity.detail
+  it('records what started a request: a click, Run now, and Tori', async () => {
+    const { a, dispatcher } = make();
+    await a.act('o/r#1', { kind: 'review' });
+    await a.act('o/r#2', { kind: 'run-now' } as never);
+    await a.act('o/r#3', { kind: 'sweep', source: 'tori' } as never);
+    expect(dispatcher.list().map((q) => [q.key, q.origin])).toEqual([['o/r#1', 'owner'], ['o/r#2', 'run-now'], ['o/r#3', 'tori']]);
+  });
   it('does not queue a second request, and cancels the open one when the mark is cleared', async () => {
     const { a, dispatcher } = make();
     await a.act('o/r#7', { kind: 'review' });

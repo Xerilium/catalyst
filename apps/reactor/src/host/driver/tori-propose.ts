@@ -76,10 +76,10 @@ export function createToriActs(d: ToriHostDeps) {
     try { await f(); return { ok: true, message: done }; } catch (e) { return { ok: false, message: plain(e) }; }
   };
   return {
-    sweep: (key: string) => run(() => d.act(key, { kind: 'sweep' }), 'Requested the sweep.'),
-    review: (key: string) => run(() => d.act(key, { kind: 'review' }), 'Requested the review.'),
+    sweep: (key: string) => run(() => d.act(key, { kind: 'sweep', source: 'tori' }), 'Requested the sweep.'),
+    review: (key: string) => run(() => d.act(key, { kind: 'review', source: 'tori' }), 'Requested the review.'),
     async assign(key: string, task: string) {
-      return run(async () => { d.setComment(key, { text: task }); await d.act(key, { kind: 'assist' }); }, 'Gave the PR to the AI with your task.');
+      return run(async () => { d.setComment(key, { text: task }); await d.act(key, { kind: 'assist', source: 'tori' }); }, 'Gave the PR to the AI with your task.');
     },
     refresh: (key?: string) => run(() => (key ? d.refreshPr(key) : d.rebuild()), key ? 'Read the PR again.' : 'Read the board again.'),
     async answer(id: string, answers: Record<string, string>) {

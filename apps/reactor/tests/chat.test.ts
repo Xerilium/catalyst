@@ -1263,7 +1263,7 @@ describe('a note saved for the agent of a PR', () => {
 
 // @req FR:reactor/chat/activity.feed
 describe('the activity feed in a chat', () => {
-  const ev = (id: string) => ({ id, ts: '2026-12-26T10:00:00.000Z', updated: '2026-12-26T10:00:00.000Z', kind: 'sweep', text: 'Sweep requested for FH API #36', state: 'requested' as const, actor: 'owner' as const, key: 'acme/app#7' });
+  const ev = (id: string) => ({ id, ts: '2026-12-26T10:00:00.000Z', updated: '2026-12-26T10:00:00.000Z', kind: 'sweep', text: 'Sweep requested', summary: 'Sweep requested', detail: {}, state: 'requested' as const, actor: 'owner' as const, key: 'acme/app#7' });
   it('is in the view of a PR chat and answers with no chat open, with since passed on', async () => {
     const seen: (string | undefined)[] = [];
     const r = rig({ activity: (k, since) => { seen.push(since); return k === 'acme/app#7' ? [ev('req:1')] : []; } });

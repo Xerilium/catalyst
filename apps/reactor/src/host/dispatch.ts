@@ -15,7 +15,7 @@ export type EndedBy = 'owner' | 'quit' | 'limiter' | 'superseded' | 'system';
 export interface TrailEntry { at: string; state: TrailState; reason?: string; by?: EndedBy }
 
 /** What a caller asks for. `command` is already filled in. */
-export interface DispatchInput { key: string; kind: DispatchKind; repoClass: DispatchRequest['repoClass']; command?: string; /** Where this one request runs, over the setting. @req FR:reactor/sweep-driver/cloud.local */ runIn?: DispatchRequest['runIn']; lean?: boolean }
+export interface DispatchInput { key: string; kind: DispatchKind; origin?: import('@xerilium/catalyst-queue/schema').RequestOrigin; repoClass: DispatchRequest['repoClass']; command?: string; /** Where this one request runs, over the setting. @req FR:reactor/sweep-driver/cloud.local */ runIn?: DispatchRequest['runIn']; lean?: boolean }
 
 /**
  * The seam to whatever launches agents. This pass records; a later pass reads the queue and starts them.
@@ -88,7 +88,7 @@ export function createDispatcher({ file, now = () => new Date(), id = randomUUID
       // An ask for work that is open already counts, so a park of that work ends. @req FR:reactor/sweep-driver/wip.held.park
       if (open) { const again = { ...open, asked: (open.asked ?? 0) + 1 }; save(all.map((r) => (r.id === open.id ? again : r))); note(open.id, 'requested', 'asked again'); return again; }
       // An assist request carries no command: the agent decides what the PR needs.
-      const req: DispatchRequest = { id: id(), key: input.key, kind: input.kind, repoClass: input.repoClass, ...(input.kind !== 'assist' && input.command ? { command: input.command } : {}), ...(input.runIn ? { runIn: input.runIn } : {}), ...(input.lean ? { lean: true } : {}), status: 'queued', at: now().toISOString() };
+      const req: DispatchRequest = { id: id(), key: input.key, kind: input.kind, ...(input.origin ? { origin: input.origin } : {}), ...(input.origin ? { origin: input.origin } : {}), repoClass: input.repoClass, ...(input.kind !== 'assist' && input.command ? { command: input.command } : {}), ...(input.runIn ? { runIn: input.runIn } : {}), ...(input.lean ? { lean: true } : {}), status: 'queued', at: now().toISOString() };
       save([...all, req]);
       note(req.id, 'requested');
       return req;

@@ -400,6 +400,8 @@ export interface Run {
   command?: string;
   /** What ran the run, such as `claude (local CLI)`. @req FR:reactor/sweep-driver/registry.record.with */
   ranWith?: string;
+  /** The first line of the final report of the run. @req FR:reactor/chat/activity.detail */
+  outcome?: string;
 }
 
 /** A run that ended without success. */

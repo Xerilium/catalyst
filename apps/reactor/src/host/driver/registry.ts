@@ -11,7 +11,7 @@ import { isActive, isFailed, type Run, type RunKind, type RunStatus } from './ty
 export interface Registry {
   /** @req FR:reactor/sweep-driver/registry.record.pr */
   start(o: { key: string; kind: RunKind; backend: string; request?: string; pid?: number; attempt?: number; title?: string }): Run;
-  update(id: string, patch: Partial<Pick<Run, 'pid' | 'status' | 'cpu' | 'memMB' | 'servers' | 'attempt' | 'backend' | 'sessionId' | 'url' | 'error' | 'command' | 'ranWith' | 'outFile' | 'procStart' | 'cwd' | 'model' | 'effort' | 'wip' | 'phases'>>): Run | undefined;
+  update(id: string, patch: Partial<Pick<Run, 'pid' | 'status' | 'cpu' | 'memMB' | 'servers' | 'attempt' | 'backend' | 'sessionId' | 'outcome' | 'url' | 'error' | 'command' | 'ranWith' | 'outFile' | 'procStart' | 'cwd' | 'model' | 'effort' | 'wip' | 'phases'>>): Run | undefined;
   finish(id: string, status: Exclude<RunStatus, 'starting' | 'running'>, extra?: { error?: string; attempt?: number; exitCode?: number; by?: import('../dispatch').EndedBy }): Run | undefined;
   /** Removes each failed, timed-out, and gave-up run. Answers how many. @req FR:reactor/sweep-driver/monitor.clear */
   clearFailed(): number;
