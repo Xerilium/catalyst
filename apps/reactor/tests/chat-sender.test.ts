@@ -71,3 +71,27 @@ describe('a slash-command invocation in a transcript', () => {
     expect(list).toEqual([]);
   });
 });
+
+// @req FR:reactor/chat/who.command
+describe('the command line Reactor shows', () => {
+  const tagged = (name: string, args: string) => user(`<command-message>${name.replace(/^\//, '')}</command-message>\n<command-name>${name}</command-name>\n<command-args>${args}</command-args>`);
+  it.each([
+    ['review', '/catalyst:pr-review 2508 autonomous'],
+    ['sweep', '/catalyst:pr-sweep 2508 autonomous'],
+    ['loop', '/catalyst:pr-loop 2508'],
+    ['update', '/catalyst:pr-update 2508'],
+  ])('shows the exact command of a %s run, the first line of the prompt sent', (_k, sent) => {
+    const [name, ...args] = sent.split(' ');
+    const m = fromTranscript([tagged(name!, args.join(' '))], { reactor: true })[0]!;
+    expect(m).toMatchObject({ from: 'reactor', text: sent });
+  });
+  it('never shows the alias of the repo that a model put in front of the number, and names the Catalyst command in full', () => {
+    const m = fromTranscript([tagged('/pr-sweep', 'FTK 2508')], { reactor: true })[0]!;
+    expect(m.text).toBe('/catalyst:pr-sweep 2508');
+    expect(m.command).toEqual({ name: '/catalyst:pr-sweep', args: '2508' });
+  });
+  it('leaves the command of the owner and any other command as it was written', () => {
+    expect(fromTranscript([tagged('/pr-sweep', 'FTK 2508')])[0]!.text).toBe('/pr-sweep FTK 2508');
+    expect(fromTranscript([tagged('/deploy', 'FTK 2508')], { reactor: true })[0]!.text).toBe('/deploy FTK 2508');
+  });
+});

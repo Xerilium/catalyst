@@ -20,7 +20,7 @@ import { changesPr, decide, denial, startedSessions } from './guard';
 import { absorb, fromTranscript, targetOf } from './history';
 import type { ToriResult, AskQuestion, ChatSender, ChatPresence, ChatDeps, ChatError, ChatEvent, ChatMessage, ChatView, SdkMessage, SdkOptions, SdkQuery, SdkUserInput } from './types';
 
-export type ChatResult = { ok: true } | { ok: false; status: number; message: string; next?: ChatError['next'] };
+export type ChatResult = { ok: true; /** How a send-now ended when no step was interrupted: sent as a normal message, or gone out already. */ state?: 'sent' | 'already-sent' } | { ok: false; status: number; message: string; next?: ChatError['next'] };
 export interface Attachment { mediaType: string; data: string }
 export interface SendInput { /** Who wrote it; the owner when absent. Tori writes as reactor. */ from?: ChatSender; /** True once the thread shows the message, so the outbox never lists it twice. */ shown?: boolean; text: string; attachments?: Attachment[]; interruptRun?: boolean }
 
@@ -248,7 +248,7 @@ export function createChat(d: ChatDeps): ChatApi {
       'Push only to the branch of this PR, with a lease. Never merge, never mark ready, never change labels, never push to the default branch, never read or print a secret.',
     ];
     // A PR with no session loads through the Catalyst action of a sweep run, with the same context. @req FR:reactor/chat/open.session.fresh
-    if (fresh && c.kind === 'pr') lines.push(`Before you answer, load this PR the way a Reactor sweep run does: Use the Skill tool to run the Catalyst action catalyst:pr-update for ${c.key} (catalyst:pr-review when the PR is by another author), read-only. Do not push or comment until the owner asks.`);
+    if (fresh && c.kind === 'pr') lines.push(`Before you answer, load this PR the way a Reactor sweep run does: Use the Skill tool to run the Catalyst action catalyst:pr-update (catalyst:pr-review when the PR is by another author), read-only, with the PR number ${c.key.slice(c.key.indexOf('#') + 1)} as the only argument: No repo name, no alias, no owner. Do not push or comment until the owner asks.`);
     if (fresh && c.seed) lines.push('The context of this PR:', c.seed);
     if (c.kind === 'reactor' && c.context) lines.push(contextBlock(c.context));
     if (d.terse?.() !== false) lines.push(TERSE_PROMPT);
@@ -801,17 +801,42 @@ export function createChat(d: ChatDeps): ChatApi {
       emit(c);
       return { ok: true };
     },
+    /**
+     * Sends a queued message now, and always says how it ended: an interrupt of the step that runs, a normal send when nothing runs, a drop when it went already, or the reason it cannot go.
+     * @req FR:reactor/chat/send.now
+     * @req FR:reactor/chat/send.now.outcome
+     */
     async sendNow(id, index, text) {
       const c = chats.get(id);
-      const m = c?.queued[index];
-      if (!c || !m || m.text !== text) return { ok: false, status: 409, message: 'That message is no longer queued.' };
+      const end = (outcome: string, r: ChatResult): ChatResult => { log('chat.send-now', { chat: id, ...(c?.key ? { key: c.key } : {}), outcome, ...(r.ok ? {} : { status: r.status, reason: r.message }) }); return r; };
+      if (!c) return end('closed', { ok: false, status: 404, message: 'This chat is closed.' });
+      // The queue may have moved since the page drew it: find the message by its text. @req FR:reactor/chat/send.now.outcome
+      const at = c.queued[index]?.text === text ? index : c.queued.findIndex((q) => q.text === text);
+      const m = c.queued[at];
+      if (!m) {
+        if (c.messages.some((x) => x.role === 'owner' && x.text === text)) return end('already-sent', { ok: true, state: 'already-sent' });
+        return end('gone', { ok: false, status: 409, message: 'That message is not in the queue now. It was edited, taken back, or never sent.' });
+      }
       const t = c.turn;
-      if (!t?.live || !t.query?.streamInput) return { ok: false, status: 409, message: 'The agent is not working on a step now.' };
-      const items = c.queued.slice(0, index + 1);
-      t.skipError = (t.skipError ?? 0) + 1;
-      try { await t.query.interrupt(); } catch { /* the step ended on its own */ }
-      if (!inject(c, t, items, 'now')) { t.skipError--; return { ok: false, status: 409, message: 'That message is no longer queued.' }; }
-      return { ok: true };
+      if (t?.live && t.query?.streamInput) {
+        const items = c.queued.slice(0, at + 1);
+        t.skipError = (t.skipError ?? 0) + 1;
+        try { await t.query.interrupt(); } catch { /* the step ended on its own */ }
+        if (!inject(c, t, items, 'now')) { t.skipError--; return end('not-injected', { ok: false, status: 409, message: 'The agent could not take the message now. It stays queued and goes out when the step ends.' }); }
+        return end('interrupted', { ok: true });
+      }
+      // An attached session of an agent takes the message at its own next step: nothing here can interrupt it. @req FR:reactor/chat/send.now.outcome
+      if (c.kind === 'agent') return end('agent', { ok: false, status: 409, message: 'This session is not working in Reactor, so it cannot be interrupted. It gets the message at its next step.' });
+      if (c.turn || c.loop) return end('between-steps', { ok: false, status: 409, message: 'The agent is between steps. The message goes out as soon as the step ends.' });
+      if (d.driver.busyBy(c.key)) return end('held', { ok: false, status: 409, message: 'A run of this PR holds the session. The message goes out when the run ends.' });
+      // Nothing runs: send it now, as a normal message. @req FR:reactor/chat/send.now.outcome
+      c.queued.splice(at, 1);
+      delete c.error;
+      c.messages.push({ id: newId(), role: 'owner', from: m.from ?? 'owner', text: m.text, at: Date.now() });
+      m.shown = true;
+      emit(c);
+      void begin(c, m);
+      return end('sent', { ok: true, state: 'sent' });
     },
     async answer(id, askId, r) {
       const c = chats.get(id);

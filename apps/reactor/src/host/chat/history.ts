@@ -58,9 +58,18 @@ export function absorb(list: ChatMessage[], m: SdkMessage, o: { reactor?: boolea
     if (!text.trim() || NOISE.test(text)) return;
     const tag = /<command-name>\s*(\/[^<\s]+)\s*<\/command-name>/.exec(text);
     if (tag) {
-      const args = (/<command-args>([\s\S]*?)<\/command-args>/.exec(text)?.[1] ?? '').trim();
+      let args = (/<command-args>([\s\S]*?)<\/command-args>/.exec(text)?.[1] ?? '').trim();
+      let name = tag[1]!;
+      // A Catalyst action Reactor ran shows as the exact command it sends: the full name and the PR number, never the alias of the repo. @req FR:reactor/chat/who.command
+      const act = o.reactor ? /^\/(?:catalyst:)?(pr-(?:review|sweep|update|loop))$/.exec(name) : null;
+      if (act) {
+        name = `/catalyst:${act[1]}`;
+        const words = args.split(/\s+/).filter(Boolean);
+        const n = words.findIndex((w) => /^\d+$/.test(w));
+        if (n > 0) args = words.slice(n).join(' ');
+      }
       // Reactor launched the run, so the command is its own line; one typed in Claude Desktop is the owner's. @req FR:reactor/chat/who.automation
-      list.push({ id: uuid, role: 'owner', from: o.reactor ? 'reactor' : 'owner', text: [tag[1], args].filter(Boolean).join(' '), command: { name: tag[1]!, args }, ...at });
+      list.push({ id: uuid, role: 'owner', from: o.reactor ? 'reactor' : 'owner', text: [name, args].filter(Boolean).join(' '), command: { name, args }, ...at });
       return;
     }
     // The skill prompt that follows a command folds into the line of the command. @req FR:reactor/chat/who.agents

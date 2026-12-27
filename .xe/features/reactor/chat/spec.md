@@ -60,6 +60,7 @@ Project Maintainer needs the chat to behave as the Code tab of Claude Desktop so
   - **FR:send.inject** (P1): A message sent while the agent works MUST reach the same turn at the next step of the agent, between tool rounds, with no wait for the turn to end; a host that cannot reach the running turn sends it when the turn ends
   - **FR:send.batch** (P1): Messages queued together MUST all be delivered together, in the order sent, in one delivery; never one per turn
   - **FR:send.now** (P1): Send now MUST interrupt the step of the agent that runs and deliver the queued message, with the ones queued before it, at once, and the turn MUST go on with the new input; it MUST NOT end the session or change its permission mode, and a message no longer queued MUST answer 409
+  - **FR:send.now.outcome** (P0): Send now MUST end in a visible outcome and a log line `chat.send-now`: interrupt the step and deliver when one runs; send as a normal message when nothing runs; drop the row with no error when the message went already; and otherwise answer 409 with the plain reason (edited or taken back, held by a run, between steps, attached session), which the queued row shows inline
   - **FR:send.state** (P1): The queue MUST belong to the chat and survive a reload of the window; a message MUST leave the queue and show as sent in the same view that the host delivers it in
   - **FR:send.inject** (P1): A message sent while the agent works MUST reach the same turn at the next step of the agent, between tool rounds, with no wait for the turn to end; a host that cannot reach the running turn sends it when the turn ends
   - **FR:send.batch** (P1): Messages queued together MUST all be delivered together, in the order sent, in one delivery; never one per turn
@@ -223,6 +224,7 @@ Project Maintainer needs to tell what they typed from what automation sent.
 
 - **FR:who.owner** (P1): Chat MUST name You only for a message the owner typed
 - **FR:who.automation** (P1): Chat MUST name Reactor or Catalyst, with its icon, for a prompt that Reactor or Catalyst sent, found from the message origin, its command and skill markers, or its run kind; a slash command that Reactor sent MUST be one Reactor message block on the left, with the Reactor icon and name above and the command in the block, such as `/catalyst:pr-sweep 57`, with its arguments (the repo alias and number when a PR chat has none), and the skill prompt it expanded to MUST fold under that line rather than show as a message; a command the owner typed in Claude Desktop is the owner's
+- **FR:who.command** (P1): The line of a Catalyst action that Reactor ran MUST show the exact command, such as `/catalyst:pr-sweep 2508 autonomous`, with the full name and the PR number, and never the alias of the repo
 - **FR:who.agents** (P2): Chat MUST name the AI that wrote a prompt, with its icon, for Claude, Gemini, Copilot, and Codex, and a generic robot icon for any other agent
 
 ### FR:tori: Talk to Tori, the agent of Reactor

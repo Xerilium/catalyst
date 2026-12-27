@@ -33,7 +33,7 @@ function rig(o: { act?: import('../src/host/chat/types').ToriActs; recorded?: { 
   let busy = o.busy;
   const subs = new Set<() => void>();
   const ended: Parameters<ChatSeam['end']>[1][] = [];
-  const driver: ChatSeam & { began: number; begun: string[]; changed: ReturnType<typeof vi.fn>; stopped: string[]; free(): void } = {
+  const driver: ChatSeam & { began: number; begun: string[]; changed: ReturnType<typeof vi.fn>; stopped: string[]; free(quiet?: boolean): void } = {
     began: 0, stopped: [],
     busyBy: () => busy,
     sessionKeys: () => o.keys ?? [],
@@ -45,7 +45,7 @@ function rig(o: { act?: import('../src/host/chat/types').ToriActs; recorded?: { 
     end: async (_id: string, r: Parameters<ChatSeam['end']>[1]) => { ended.push(r); },
     stopRun: (id: string) => { driver.stopped.push(id); },
     subscribe: (fn: () => void) => { subs.add(fn); return () => { subs.delete(fn); }; },
-    free() { busy = undefined; for (const f of subs) f(); },
+    free(quiet = false) { busy = undefined; if (!quiet) for (const f of subs) f(); },
   } as never;
   driver.changed = driver.changed as never;
   const made: string[] = [];
@@ -1124,6 +1124,49 @@ describe('sends while the agent works', () => {
     expect(await r.chat.sendNow(v.chatId, 0, 'ghost')).toMatchObject({ ok: false, status: 409 });
     h.release();
     await settle(r, v.chatId);
+  });
+  // @req FR:reactor/chat/send.now.outcome
+  it('sends now with no live step as a normal message at once, and logs the outcome', async () => {
+    logged.length = 0;
+    const r = rig({ busy: { runId: 'r9', action: 'Review' } });
+    const v = await open(r);
+    await r.chat.send(v.chatId, { text: 'later' });
+    expect(lastView(r, v.chatId).queued).toEqual(['later']);
+    // The run ended and nothing flushed the queue yet.
+    r.driver.free(true);
+    expect(await r.chat.sendNow(v.chatId, 0, 'later')).toEqual({ ok: true, state: 'sent' });
+    await vi.waitFor(() => expect(r.calls).toHaveLength(1));
+    expect(r.calls[0]!.prompt).toBe('later');
+    expect(lastView(r, v.chatId).queued).toEqual([]);
+    expect(logged.find((l) => l.event === 'chat.send-now')?.fields).toMatchObject({ outcome: 'sent' });
+  });
+  // @req FR:reactor/chat/send.now.outcome
+  it('finds the message by its text when the queue moved, and drops the row with no error when it went already', async () => {
+    logged.length = 0;
+    const h = held();
+    const r = rig({ keepOnInterrupt: true, script: stepper(h) });
+    const v = await open(r);
+    await r.chat.send(v.chatId, { text: 'one' });
+    await vi.waitFor(() => expect(r.calls).toHaveLength(1));
+    await r.chat.send(v.chatId, { text: 'two' });
+    await r.chat.send(v.chatId, { text: 'three' });
+    expect(await r.chat.sendNow(v.chatId, 0, 'three')).toEqual({ ok: true });
+    await vi.waitFor(() => expect(r.streamed.length).toBeGreaterThan(0));
+    expect(await r.chat.sendNow(v.chatId, 1, 'three')).toEqual({ ok: true, state: 'already-sent' });
+    expect(logged.filter((l) => l.event === 'chat.send-now').map((l) => l.fields?.outcome)).toEqual(['interrupted', 'already-sent']);
+    h.release();
+    await settle(r, v.chatId);
+  });
+  // @req FR:reactor/chat/send.now.outcome
+  it('says why a message cannot be sent now: edited or taken back, held by a run, or the agent between steps', async () => {
+    logged.length = 0;
+    const r = rig({ busy: { runId: 'r9', action: 'Review' } });
+    const v = await open(r);
+    await r.chat.send(v.chatId, { text: 'later' });
+    expect(await r.chat.sendNow(v.chatId, 0, 'later (edited)')).toMatchObject({ ok: false, status: 409, message: 'That message is not in the queue now. It was edited, taken back, or never sent.' });
+    expect(await r.chat.sendNow(v.chatId, 0, 'later')).toMatchObject({ ok: false, status: 409, message: 'A run of this PR holds the session. The message goes out when the run ends.' });
+    expect(lastView(r, v.chatId).queued).toEqual(['later']);
+    expect(logged.filter((l) => l.event === 'chat.send-now').map((l) => l.fields?.outcome)).toEqual(['gone', 'held']);
   });
   it('keeps the queue with the chat across a reload, and cancel still takes back one that went unsent', async () => {
     const h = held();
