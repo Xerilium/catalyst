@@ -199,12 +199,14 @@ async function main() {
 
   if (want('overlay')) await guard('overlay', async () => {
     win.focus();
-    await sleep(500);
+    // Back to the PR tab: the chat tab of an earlier check hides the page.
+    await click(`[...document.querySelectorAll('.rx-segb')].find(e => e.textContent.trim() === 'PR')`);
+    await sleep(1500);
     const slotOf = () => js(`(() => { const s = document.querySelector('.rx-slot, [data-pane-slot]'); if (!s) return null; const r = s.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; })()`);
     const slot = await slotOf();
     if (!slot) throw new Error('no pane slot in the page');
     // A capture of the screen needs the permission of the OS; with none, it shows no pane.
-    const probe = shot().color(slot.x + slot.w / 2, slot.y + slot.h - 8);
+    const probe = shot().color(slot.x + slot.w / 2, slot.y + slot.h / 2);
     if (!isPaneBlue(probe)) { report('overlay', 'SKIP', `the screen capture does not show the pane (color ${probe}): grant Screen Recording to this app, and keep the window on screen`); return; }
     const rowMenuOf = async (key) => { await openGroups(); await click(`document.querySelector('li.rx-row[data-key="${key}"] [aria-haspopup]')`); await sleep(700); };
     const rowMenu = () => rowMenuOf('acme/app#12');
