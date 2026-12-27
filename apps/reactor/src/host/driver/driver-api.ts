@@ -111,6 +111,8 @@ export interface DriverDeps {
   /** The worktrees root, its worktrees and branches, and its disk use, read at each sample. @req FR:reactor/sweep-driver/view.workspace */
   workspace?: () => Promise<Workspace>;
   /** Removes the worktrees nobody needs, a bounded batch at a time; the settings action Clean up now. @req FR:reactor/sweep-driver/run.worktree.clean */
+  /** Holds the folder of an adopted run until the run ends. @req FR:reactor/sweep-driver/run.worktree.lock */
+  holdFolder?: (cwd: string) => () => void;
   cleanWorktrees?: (limit: number) => Promise<{ worktrees: number; kept?: number }>;
   /** Opens the session of a run in Claude Desktop. @req FR:reactor/sweep-driver/talk.desktop */
   desktop?: { open(run: Run | undefined): Promise<import('./desktop').DesktopResult> };

@@ -27,6 +27,8 @@ export interface Worktrees {
   /** True when the repo has a copy here: the owner's checkout or the cache clone. @req FR:reactor/followups/repo.checkout */
   hasRepo?(repo: string): Promise<boolean>;
   /** Clones the repo into the cache folder with the sign-in of the owner; the plain cause when it fails. @req FR:reactor/followups/repo.clone */
+  /** Marks a folder as in use by a run an earlier host left, so no run starts in it and the sweep leaves it; the release gives it back. @req FR:reactor/sweep-driver/run.worktree.lock */
+  hold?(dir: string): () => void;
   cloneRepo?(repo: string): Promise<{ ok: true } | { ok: false; error: string }>;
 }
 
@@ -191,6 +193,11 @@ export function createWorktrees({
   const branchesOf = async (src: string): Promise<string[]> => String((await git('git', ['-C', src, 'for-each-ref', '--format=%(refname:short)', `refs/heads/${BRANCH_PREFIX}*`]).catch(() => '')) ?? '').split('\n').map((s) => s.trim()).filter((b) => b.startsWith(BRANCH_PREFIX));
 
   return {
+    hold(dir) {
+      const name = nodePath.basename(dir);
+      inUse.add(name);
+      return () => { inUse.delete(name); };
+    },
     async hasRepo(repo) {
       const [owner = '', name = ''] = repo.split('/');
       if (!isName(owner) || !isName(name)) return false;

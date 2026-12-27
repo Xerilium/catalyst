@@ -185,13 +185,13 @@ describe('a run that outlives the host', () => {
 const idle: Clock = { now: () => 0, every: () => () => undefined, after: () => () => undefined };
 
 describe('a restart of the driver', () => {
-  const mk = (dir: string, over: { adopt?: (r: Run) => RunHandle | undefined; executor?: SweepExecutor; clock?: Clock } = {}) => {
+  const mk = (dir: string, over: { adopt?: (r: Run) => RunHandle | undefined; hold?: (cwd: string) => () => void; executor?: SweepExecutor; clock?: Clock } = {}) => {
     const dispatcher = createDispatcher({ file: join(dir, 'd.json'), now: () => new Date(Date.UTC(2026, 11, 18, 10, 0, 0)), id: () => 'q1' });
     const registry = createRegistry({ file: join(dir, 'runs.json'), id: () => 'run1' });
     const governor = createGovernor({ limits: () => parseLimits({}) });
     const sampler: Sampler = { machine: async () => ({ cpu: 1, mem: 1 }), tree: async () => new Map() };
     const reaped: number[][] = [];
-    const driver = createDriver({ executors: [over.executor!], dispatcher, comments: { list: () => [], consume: () => undefined }, registry, governor, sampler, values: () => ({ 'queue.agent.auto': 'true' }), clock: over.clock ?? idle, file: join(dir, 'driver.json'), reap: (p) => reaped.push(p), ...(over.adopt ? { adopt: over.adopt } : {}) });
+    const driver = createDriver({ executors: [over.executor!], dispatcher, comments: { list: () => [], consume: () => undefined }, registry, governor, sampler, values: () => ({ 'queue.agent.auto': 'true' }), clock: over.clock ?? idle, file: join(dir, 'driver.json'), reap: (p) => reaped.push(p), ...(over.adopt ? { adopt: over.adopt } : {}), ...(over.hold ? { holdFolder: over.hold } : {}) });
     return { dispatcher, registry, driver, reaped };
   };
   /** @req FR:reactor/sweep-driver/run.survive */
@@ -217,15 +217,20 @@ describe('a restart of the driver', () => {
     let finish!: (r: { ok: boolean; report?: string }) => void;
     const handle: RunHandle = { pid: 77, done: new Promise((ok) => { finish = ok; }), cancel: () => undefined, open: () => false };
     const adopted: Run[] = [];
-    const b = mk(dir, { executor: { name: 'ui', canRun: () => true, run: async () => ({ status: 'done' }) }, adopt: (r) => { adopted.push(r); return handle; } });
+    const held: string[] = [];
+    const released: string[] = [];
+    const b = mk(dir, { executor: { name: 'ui', canRun: () => true, run: async () => ({ status: 'done' }) }, adopt: (r) => { adopted.push(r); return handle; }, hold: (cwd) => { held.push(cwd); return () => { released.push(cwd); }; } });
     b.driver.start();
     await flush();
     expect(adopted.map((r) => [r.id, r.pid, r.outFile, r.procStart, r.cwd])).toEqual([['run1', 77, '/runs/run1.jsonl', 1_000_000, '/w/1']]);
     expect(b.reaped).toEqual([]);
     expect(b.registry.active().map((r) => r.status)).toEqual(['running']);
     expect(b.dispatcher.list().map((r) => r.status)).toEqual(['claimed']);
+    expect(held).toEqual(['/w/1']);
+    expect(released).toEqual([]);
     finish({ ok: true, report: 'Reviewed.' });
     await flush();
+    expect(released).toEqual(['/w/1']);
     expect(b.registry.list()[0]).toMatchObject({ status: 'done' });
     expect(b.dispatcher.list().map((r) => r.status)).toEqual(['done']);
   });

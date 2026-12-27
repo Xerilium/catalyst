@@ -580,6 +580,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     titleOf: (key) => { const k = key.toLowerCase(); return board?.rows.find((r) => `${r.repo}#${r.number}`.toLowerCase() === k)?.title; },
     collectionOf: (repo) => collectionOfRepo(values(), repo),
     workspace: () => trees.stats!(),
+    holdFolder: (cwd) => trees.hold?.(cwd) ?? (() => undefined),
     cleanWorktrees: async (limit) => { const n = await trees.sweep!({ limit }); return { worktrees: n.worktrees, ...(n.kept ? { kept: n.kept } : {}) }; },
     board: () => board,
     desktop,

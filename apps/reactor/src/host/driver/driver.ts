@@ -926,7 +926,8 @@ export function createDriver(d: DriverDeps): Driver {
     const wall = w.kind === 'loop' ? loopTimeoutMs(d.values()) : localTimeoutMs(d.values());
     const stopTimer = clock.after(() => { e.why = 'timeout'; e.ac.abort(); }, wall);
     log('driver.adopt', { key: r.key, run: r.id, pid: r.pid });
-    e.done = h.done.then(async (res) => {
+    const free = r.cwd ? d.holdFolder?.(r.cwd) : undefined;
+    e.done = h.done.finally(() => free?.()).then(async (res) => {
       if (e.why === 'shutdown') { stopTimer(); return; }
       // A refused step, or a report that asks the owner to allow one, is a fault of Reactor: no retry, and the doctor looks at it. @req FR:reactor/sweep-driver/run.survive.refused
       const complaint = res.ok && res.report ? PERMISSION_COMPLAINT.exec(res.report)?.[0] : undefined;

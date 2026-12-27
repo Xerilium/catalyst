@@ -391,6 +391,36 @@ describe('worktrees', () => {
     const other = await x.w.prepare(work(), 'o_r_5');
     expect(other.dir).not.toBe(again.dir);
   });
+  // @req FR:reactor/sweep-driver/run.worktree.lock
+  it('never starts a second run in the folder that a run of an earlier host still holds, and takes the folder back when that run ends', async () => {
+    const x = world();
+    const first = await x.w.prepare(work(), 'o_r_5');
+    await first.cleanup();
+    // A run that outlived its host holds the folder: the new host holds it before any run starts.
+    const release = x.w.hold!(first.dir);
+    const resets = () => x.calls.filter((c) => c[3] === 'reset').length;
+    const other = await x.w.prepare(work(), 'o_r_5');
+    expect(other.dir).not.toBe(first.dir);
+    expect(resets()).toBe(0);
+    // The sweep leaves a folder that is held.
+    await x.w.sweep!({});
+    expect(x.removed).not.toContain(first.dir);
+    release();
+    const again = await x.w.prepare(work(), 'o_r_5');
+    expect(again.dir).toBe(first.dir);
+    expect(resets()).toBe(1);
+  });
+  // @req FR:reactor/sweep-driver/run.worktree.lock
+  it('gives two runs that start at once two folders, and one that is dirty a third', async () => {
+    const x = world();
+    const [a, b] = await Promise.all([x.w.prepare(work(), 'o_r_5'), x.w.prepare(work(), 'o_r_5')]);
+    expect(a.dir).not.toBe(b.dir);
+    await a.cleanup();
+    x.dirty.add(a.dir);
+    const dirtyOne = await x.w.prepare(work(), 'o_r_5');
+    expect([a.dir, b.dir]).not.toContain(dirtyOne.dir);
+    expect(x.calls.filter((c) => c[3] === 'reset')).toHaveLength(0);
+  });
   // @req FR:reactor/sweep-driver/run.worktree.reuse
   // @req FR:reactor/sweep-driver/run.worktree.prune
   it('holds one folder for each PR over 100 runs, and the sweep leaves no folder of a PR that is gone', async () => {
