@@ -7,6 +7,8 @@ import { build } from 'esbuild';
 const common = { bundle: true, platform: 'node', format: 'cjs', target: 'node22', external: ['electron', 'node-pty', '@anthropic-ai/claude-agent-sdk'], logLevel: 'info', sourcemap: true };
 await build({ ...common, entryPoints: ['electron/main.ts'], outfile: 'dist/electron/main.cjs' });
 await build({ ...common, entryPoints: ['electron/preload.ts'], outfile: 'dist/electron/preload.cjs' });
+// The host process of REACTOR_HOST=isolated. @req FR:reactor/app/host.isolated
+await build({ ...common, entryPoints: ['electron/host-process.ts'], outfile: 'dist/electron/host-process.cjs' });
 // The window, the About panel, and the dev Dock read the icon next to the main bundle. @req FR:reactor/app/host.icon
 copyFileSync('build/icon.png', 'dist/electron/icon.png');
 

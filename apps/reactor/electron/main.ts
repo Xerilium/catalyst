@@ -4,11 +4,11 @@
 import { randomBytes } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, powerMonitor, screen, session, shell, webContents } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, powerMonitor, screen, session, shell, utilityProcess, webContents } from 'electron';
 import { autoUpdater } from 'electron-updater';
-import { startHost } from '../src/host/serve';
-import { autopilotLabelOf, hostActions, hostStore } from '../src/host/queue';
-import { stateFile, withLog } from '../src/host/actions';
+import { buildHost } from './host-core';
+import { inProcessLink, isolatedLink, type HostLink } from './host-link';
+import { refusal } from '../src/host/webread';
 import { shouldOffer, updateSkip } from './update';
 import { allowedAgent, allowedNavigation, badgeOf, trustedSender, windowPrefs } from './policy';
 import { openRoute, parsePaneCommand } from './pane';
@@ -18,30 +18,9 @@ import { CATALYST_VERSION } from '../src/version';
 import { aboutOptions, HELP_LINKS, menuTemplate, OVERLAY_HEIGHT, overlayColors, parseCommand, windowOptions, type ShellCommand } from './chrome';
 import { confirmOptions, parseTheme } from './bridge';
 import { parseWindowState, placeWindow, type WindowState } from './windowstate';
-import { createAccount } from '../src/host/account';
-import { loadPty } from '../src/host/driver/executor-cloud-setup';
-import { execTool } from '../src/host/proc';
-import { createSetup, createSetupRoutes, terminalLine } from '../src/host/setup';
-import { createPolicy } from '../src/host/policy';
-import { policyFile } from '../src/host/queue';
-import { readValues } from '../src/host/driver/host';
-import { prLabel } from '@xerilium/catalyst-queue/settings';
-import { createCatalyst } from '../src/host/catalyst';
-import { createCommands } from '../src/host/commands';
-import { createInstall } from '../src/host/install';
-import { createHistory, withHistory } from '../src/host/history';
-import { intentsFile, withIntents } from '../src/host/intents';
-import { withReactorWork } from '../src/host/reactor-work';
-import { adoptedStore, createBotAssigner, createHandoffPruner } from '../src/host/adopted';
-import { pinStore, withPins } from '../src/host/pins';
-import { createDispatcher, dispatchFile } from '../src/host/dispatch';
-import { importPolicy, migrateLegacy } from '../src/host/userdir';
 import { createLog } from '../src/host/log';
-import { createHostDriver } from '../src/host/driver/host';
 import { guardProcess } from '../src/host/process-guard';
 import { TYPING_SCRIPT, isOwnerInput, quitAsk, quitGuard } from './quit';
-import { isActive } from '../src/host/driver/types';
-import { fixPath } from '../src/host/path';
 
 // An unpackaged run names itself Electron; the menu and About panel must read Reactor. Runs before the menu builds. @req FR:reactor/app/host.name.dev
 app.setName('Reactor');
@@ -141,61 +120,42 @@ function keepState(win: BrowserWindow) {
   win.on('close', () => { clearTimeout(timer); save(); });
 }
 
+/** The host is in this process, or with `REACTOR_HOST=isolated` in its own process, so a stall of the host never freezes the window. @req FR:reactor/app/host.isolated */
+async function openHost(): Promise<{ link: HostLink; log: ReturnType<typeof createLog> }> {
+  const secret = randomBytes(32).toString('hex');
+  if (process.env.REACTOR_HOST === 'isolated') {
+    const log = createLog();
+    guardProcess(process, (e, f) => log.write(e, f));
+    const reader = createPageReader();
+    const link = await isolatedLink({
+      secret, log: (e, f) => log.write(e, f),
+      spawn: () => {
+        const p = utilityProcess.fork(join(__dirname, 'host-process.cjs'), [], { serviceName: 'Reactor host', stdio: 'pipe' });
+        p.stderr?.on('data', (b: Buffer) => log.write('host.stderr', { text: String(b).slice(0, 2000) }));
+        return { port: { postMessage: (m) => p.postMessage(m), onMessage: (fn) => { p.on('message', fn); } }, onExit: (fn) => { p.on('exit', fn); }, kill: () => { p.kill(); } };
+      },
+      metrics: () => { const metrics = app.getAppMetrics(); const kinds: Record<number, 'board' | 'pane'> = {}; for (const m of metrics) { const k = kindOf(m.pid); if (k) kinds[m.pid] = k; } return { metrics, kinds }; },
+      readPage: async (url, hosts) => reader(url, (to) => !refusal(to, hosts)),
+      restart: () => { app.relaunch(); app.quit(); },
+      restarted: () => log.write('host.restarted.notice', { text: 'Host restarted' }),
+      gone: () => { void dialog.showMessageBox({ type: 'error', message: 'The Reactor host stopped.', detail: 'Running sessions keep working. Quit and open Reactor again to reach them.' }); },
+    });
+    return { link, log };
+  }
+  const core = await buildHost({ appDir: __dirname, secret, metrics: () => app.getAppMetrics(), kindOf, readPage: createPageReader(), restart: () => { app.relaunch(); app.quit(); }, focused: () => BrowserWindow.getAllWindows().some((w) => !w.isDestroyed() && w.isFocused()) });
+  return { link: inProcessLink(core), log: core.log };
+}
+
+/** The parts of Reactor by process: the board window is the main web contents of a window; any other is the PR browser. @req FR:reactor/sweep-driver/memory */
+const kindOf = (pid: number): 'board' | 'pane' | undefined => { const wc = webContents.getAllWebContents().find((w) => !w.isDestroyed() && w.getOSProcessId() === pid); return !wc ? undefined : BrowserWindow.getAllWindows().some((w) => w.webContents === wc) ? 'board' : 'pane'; };
+
 /**
  * Starts the host and opens the one window on it.
  * @req FR:reactor/app/host.window
  */
 async function open() {
-  // Files an earlier build kept in the old folder move to the Reactor folder once. @req FR:reactor/queue-feed/fresh.userdir.migrate
-  const moved: [string, Record<string, unknown>][] = [];
-  migrateLegacy({ log: (e, fields) => moved.push([e, fields]) });
-  importPolicy({ appDir: __dirname, log: (e, fields) => moved.push([e, fields]) });
-  const log = createLog();
-  // A stray error never ends the host. @req FR:reactor/sweep-driver/failure.survive
-  guardProcess(process, (e, f) => log.write(e, f));
-  for (const [e, fields] of moved) log.write(e, fields);
-  // A Dock or Finder start has a bare PATH; take the login shell one before any tool runs. @req FR:reactor/app/host.path
-  await fixPath({ log: (e, fields) => log.write(e, fields) });
-  const history = createHistory();
-  // A click writes its intent to the journal and answers at once; the work runs from the journal, and a restart resumes it. @req FR:reactor/actions/intent
-  const dispatched = createDispatcher({ file: dispatchFile(process.env) });
-  let relist: () => void = () => undefined;
-  const actions = withIntents(withHistory(withLog(hostActions(__dirname), log), history), {
-    file: intentsFile(process.env),
-    // The notice of work in flight names the PR by its friendly name. @req FR:reactor/actions/intent.context
-    label: (key) => prLabel(key, readValues(policyFile(process.env, __dirname))['queue.names']),
-    has: (i) => ['review', 'sweep', 'assist'].includes(i.kind) && dispatched.list().some((r) => r.key.toLowerCase() === i.key.toLowerCase() && r.kind === i.kind && (r.status === 'queued' || r.status === 'claimed' || Date.parse(r.at) >= Date.parse(i.at))),
-    onChange: () => relist(),
-  });
-  const store = hostStore(__dirname, process.env, actions, log);
-  const assignBots = createBotAssigner({ act: (key, body) => actions.act(key, body) });
-  const pruneHandoffs = createHandoffPruner({ store: adoptedStore(process.env), state: (key) => actions.prInfo(key) });
-  relist = () => { void store.relist().catch(() => undefined); };
-  actions.resume();
-  // Catch up on GitHub after a sleep or when the owner comes back to the app. @req FR:reactor/github-connection/poll.catchup @req FR:reactor/github-connection/poll.catchup.focus
-  powerMonitor.on('resume', () => void store.catchUp('resume'));
-  powerMonitor.on('unlock-screen', () => void store.catchUp('unlock'));
-  app.on('browser-window-focus', () => void store.catchUp('focus'));
-  // The parts of Reactor by process: the board window is the main web contents of a window; any other is the PR browser. @req FR:reactor/sweep-driver/memory
-  const kindOf = (pid: number): 'board' | 'pane' | undefined => { const wc = webContents.getAllWebContents().find((w) => !w.isDestroyed() && w.getOSProcessId() === pid); return !wc ? undefined : BrowserWindow.getAllWindows().some((w) => w.webContents === wc) ? 'board' : 'pane'; };
-  const sweep = createHostDriver({ appDir: __dirname, env: process.env, actions, store, log, metrics: () => app.getAppMetrics(), kindOf, readPage: createPageReader() });
-  history.bind((e) => sweep.driver.record(e), () => sweep.driver.quick());
-  actions.bind({ release: (key) => sweep.driver.release(key) });
-  // With no window in focus and Auto-sweep off, the host reads nothing on its own timer; a focus reads what is due. @req FR:reactor/github-connection/poll.quiet
-  store.setQuiet(() => !sweep.driver.autoOn() && !BrowserWindow.getAllWindows().some((w) => !w.isDestroyed() && w.isFocused()));
-  const policy = createPolicy({ appDir: __dirname, env: process.env, store, changed: (c) => sweep.settingsChanged(c) });
-  sweep.bindSettings((p) => { policy.put(p); });
-  const catalystApi = createCatalyst({ env: process.env, current: CATALYST_VERSION, held: () => !!store.polling().heldUntil, autopilotLabel: () => autopilotLabelOf(process.env, __dirname) });
-  // First-run setup: detect, install on one click, and sign in in a terminal. @req FR:reactor/setup/first.@http
-  const setup = createSetup({
-    env: process.env, preflight: sweep.preflight, pty: loadPty(), restart: () => { app.relaunch(); app.quit(); },
-    openApp: async (text) => { const c = terminalLine(process.platform, text); return !!c && (await execTool(c.cmd, c.args, { env: process.env, timeout: 20_000 })).code === 0; },
-    catalystRepos: async () => { const repos = [...new Set((await store.get()).rows.map((r) => r.repo))]; if (!repos.length) return undefined; const v = await catalystApi.get(repos); return repos.filter((r) => { const x = v.repos[r] ?? v.repos[r.toLowerCase()]; return x && !x.catalyst; }); },
-  });
-  let overlayRev = 0;
-  sweep.driver.subscribe(() => { overlayRev++; });
-  const host = await startHost({ store, extras: { revision: () => overlayRev, overlay: (l) => { const pins = pinStore(process.env); for (const key of pins.prune(l)) sweep.driver.record({ key, kind: 'action', action: 'unpin', what: 'Unpinned: PR merged or closed', outcome: 'done' }); assignBots(l); void pruneHandoffs(l).then((keys) => { for (const key of keys) sweep.driver.record({ key, kind: 'action', action: 'assign-back', what: 'Hand-off ended: The PR is no longer with the other person', outcome: 'done' }); }); return withPins(withReactorWork(l, sweep.driver.work()), pins); }, actions, history, log, policy, polling: () => store.polling(), driver: sweep.routes, preflight: sweep.preflight, account: createAccount({ env: process.env, store }), setup: createSetupRoutes(setup), catalyst: catalystApi, commands: createCommands({ checkouts: () => process.env.REACTOR_CHECKOUTS || policy.get().values['queue.checkouts']?.split(',')[0]?.trim() || '' }), install: createInstall({ env: process.env, names: () => policy.get().values['queue.names'] }), refreshPr: (key) => store.refreshPr(key), autopilot: store.autopilot, stateFile: stateFile() }, staticDir: join(__dirname, '..', 'renderer'), secret: randomBytes(32).toString('hex') });
-  const origin = host.origin;
+  const { link, log } = await openHost();
+  const origin = link.origin;
   trusted = origin;
   session.defaultSession.setPermissionRequestHandler((_wc, _permission, done) => done(false));
   // Only the board page may write the clipboard (Copy link); every other check fails.
@@ -222,12 +182,12 @@ async function open() {
   win.on('close', (e) => { if (!windowMayClose) { e.preventDefault(); app.quit(); } });
   pane = createPane(win, (e) => { if (!win.isDestroyed()) win.webContents.send('reactor:pane', e); }, (e, f) => log.write(e, f));
   // The first address carries the secret of this launch once. @req FR:reactor/queue-feed/private.session.cookie
-  await win.loadURL(host.entry);
+  await win.loadURL(link.entry);
   offerUpdates(win, (e, f) => log.write(e, f));
-  sweep.start();
+  link.start();
   // The runs end before the app goes. @req FR:reactor/sweep-driver/run.stop.quit
   // A quit with local runs asks first; a cloud run goes on without the app. @req FR:reactor/sweep-driver/run.stop.quit.ask
-  const active = () => sweep.driver.runs().filter((r) => isActive(r) && r.backend !== 'cloud').length;
+  const active = () => link.activeRuns();
   const ask = async (n: number) => {
     const q = quitAsk(n);
     const opts = { type: 'warning' as const, message: q.message, detail: q.detail, buttons: [q.cancel, q.whenDone, q.confirm], defaultId: 1, cancelId: 0 };
@@ -236,19 +196,24 @@ async function open() {
   };
   // The runs and the sweep that a quit when done waits for. @req FR:reactor/sweep-driver/run.stop.quit.done
   // The view is heavy to build, so a quit never builds it for one flag. @req FR:reactor/sweep-driver/run.stop.quit.report
-  const busy = () => active() + (sweep.driver.sweeping() ? 1 : 0);
+  const busy = () => active() + (link.sweeping() ? 1 : 0);
   // After the runs, the app quits only when the owner is idle, and never with a field of unsent input. @req FR:reactor/sweep-driver/run.stop.quit.settle
   const guard = quitGuard({
-    stop: () => sweep.stop(), close: () => host.close(), quit: () => app.quit(), active, ask, busy, drain: (on) => sweep.driver.drain(on),
+    stop: () => link.stop(), close: () => link.close(), quit: () => app.quit(), active, ask, busy, drain: (on) => link.drain(on),
     mark: (step) => log.write('app.quit', { step, at: Date.now() }),
     idleMs: () => Date.now() - lastInputAt,
     typing: () => (board && !board.isDestroyed() ? (board.webContents.executeJavaScript(TYPING_SCRIPT) as Promise<boolean>) : Promise.resolve(false)),
-    announce: (s) => sweep.driver.setQuit(s),
+    announce: (s) => link.setQuit(s),
     closing: () => { windowMayClose = true; },
     // Typing before the choice never holds the quit. @req FR:reactor/sweep-driver/run.stop.quit.settle
     chosen: () => { lastInputAt = 0; },
   });
-  sweep.driver.onQuitAction = (a) => guard.act(a);
+  link.onQuitAction((a) => guard.act(a));
+  // Catch up on GitHub after a sleep or when the owner comes back to the app. @req FR:reactor/github-connection/poll.catchup @req FR:reactor/github-connection/poll.catchup.focus
+  powerMonitor.on('resume', () => link.catchUp('resume'));
+  powerMonitor.on('unlock-screen', () => link.catchUp('unlock'));
+  app.on('browser-window-focus', () => { link.catchUp('focus'); link.focus(true); });
+  app.on('browser-window-blur', () => link.focus(BrowserWindow.getAllWindows().some((w) => !w.isDestroyed() && w.isFocused())));
   // The page shows the quit at once, before the guard asks the host. @req FR:reactor/sweep-driver/quit.local
   app.on('before-quit', () => { for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('reactor:quitting'); });
   app.on('before-quit', guard);
