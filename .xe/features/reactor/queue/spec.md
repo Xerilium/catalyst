@@ -56,7 +56,7 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
 - **FR:groups.tree** (P1): Queue MUST place every PR in one leaf group, and MUST define each leaf under one parent or alone, in this order, and this list is the only statement of the approved groups; no group, sub-group, or title outside it exists, and a change to it needs the owner's approval:
   - Pinned
   - Queued for AI: Running now, Reviews, Updates, Refreshing PR status, WIP
-  - Needs review: Draft review, Publish draft review, Recommend: Approve, Recommend: Request changes, Not reviewed
+  - Needs review: Draft review, Publish draft review, Recommend: Approve, Recommend: Request changes, Pending AI review
   - Needs decision: Questions, Approvals, Suggested tasks, Escalations
   - Needs live test: Active server, Pending
   - My WIP
@@ -72,6 +72,7 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
   - The sweep and the queue process a pinned PR by its real group
     - **FR:groups.pinned.always** (P1): Queue MUST give a pinned PR a row in Pinned even when a list rule would hide it, without a change to the Needs me count or the totals; the row carries `detail.pinnedHidden` as `excluded`, `hidden`, or `snoozed`
     - **FR:groups.pinned.gone** (P1): Host MUST unpin a PR, and write `Unpinned: PR merged or closed` to the History, only when a newer read of GitHub answers that the PR is merged or closed
+  - **FR:groups.tree.legacy** (P2): Queue MUST read the ids that an older host saved and that the tree no longer holds as their leaf (`waiting-other` as Pending changes, `waiting-gate` as Queued for AI, the `merge` sub-group as Updates), and MUST NOT write them; a PR that another person holds MUST land in the Waiting on others leaf its facts pick, else Pending changes, with the assignee on the row; an Autopilot PR that waits on a running check MUST land in Queued for AI > Refreshing PR status with the gate on the row; a PR ready to merge MUST land in Updates, marked as a merge
   - **FR:groups.tree.needs** (P1): Queue MUST count these leaves as Needs me: Recommend: Approve, Recommend: Request changes, Needs decision, Needs live test, and the four Needs Autopilot leaves
 - **FR:groups.pending** (P1): Queued for AI: Queue MUST place a PR here only while the owner has a queued request or a comment on it
   - **FR:groups.pending.reactor** (P1): Host MUST put into this group each PR that Reactor does or will do work on, over the group the board gave it, so a PR shows once
@@ -88,7 +89,7 @@ Project Maintainer needs each PR sorted by the step it waits on so that group or
   - The owner has no approval on it and started no unresolved thread on it, whether or not an earlier thread of the owner is resolved
   - **FR:groups.review.approve** (P1): Recommend: Approve: the report verdict is `approve`; this is where an approval-ready PR lands, so there is no separate Needs approval group
   - **FR:groups.review.changes** (P1): Recommend: Request changes: the report has a verdict other than `approve`
-  - **FR:groups.review.pending** (P1): Not reviewed: Queue MUST place another person's PR here while no report verdict exists for the head commit, and Host MUST queue an AI review for it
+  - **FR:groups.review.pending** (P1): Pending AI review: Queue MUST place another person's PR here while no report verdict exists for the head commit, and Host MUST queue an AI review for it
   - **FR:groups.review.published** (P1): Queue MUST place a PR whose review run ended with the verdict `publish`, with no draft review left, in Waiting on others > Pending changes, and a new head commit MUST give it no verdict again
   - **FR:groups.review.draft** (P1): Draft review: Queue MUST place another person's PR here, first in Needs review and counted as Needs me, while the owner holds a pending (draft) review on it (`detail.draftReview`)
   - **FR:groups.review.publish** (P1): Publish draft review: Queue MUST place a PR here, counted as Needs me, when Reactor saved a draft review (the verdict `publish`) and the owner has not submitted it

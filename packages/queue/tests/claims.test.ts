@@ -31,13 +31,13 @@ describe('a group says only what the facts say', () => {
     const r = groupOf(pr({ ...own, checks: [{ name: 'ci', state: 'pending', startedAt: '2026-11-12T09:00:00Z' }] } as never));
     expect(r.group).toBe('pending');
   });
-  it('puts an Autopilot PR whose check just started in Waiting on a gate', () => {
+  it('puts an Autopilot PR whose check just started in Queued for AI, with the gate on the row', () => {
     const r = groupOf(pr({ ...own, checks: [{ name: 'ci', state: 'pending', startedAt: '2026-11-12T11:50:00Z' }] } as never));
-    expect(r.group).toBe('waiting-gate');
+    expect(r).toMatchObject({ group: 'pending', detail: { gate: 'a running check' } });
   });
-  it('puts a PR that another person is assigned in Held by someone, never Approved by you', () => {
+  it('puts a PR that another person is assigned in Pending changes, never Approved, and never in a group of its own', () => {
     const r = groupOf(pr({ ...own, assignees: ['other'] } as never));
-    expect(r.group).toBe('waiting-other');
+    expect(r.group).toBe('changes');
   });
 });
 
@@ -50,7 +50,8 @@ describe('the invariant of every group', () => {
       const claim = CLAIMS[r.group as GroupId];
       if (claim) expect(claim(r), `${r.repo}#${r.number} in ${r.group}`).toBe(true);
     }
-    expect(GROUP_ORDER).toContain('waiting-gate');
+    expect(GROUP_ORDER).not.toContain('waiting-gate');
+    expect(GROUP_ORDER).not.toContain('waiting-other');
   });
 });
 
@@ -70,7 +71,7 @@ describe('the merge state of GitHub', () => {
   it('queues DIRTY and BEHIND for the agent, and keeps a required running check as a named wait', () => {
     for (const mergeState of ['DIRTY', 'BEHIND']) expect(groupOf(pr({ author: 'owner', labels: ready, reviews: approved, mergeState } as never)).group).toBe('pending');
     const r = groupOf(pr({ author: 'owner', labels: ready, mergeState: 'BLOCKED', checks: [{ name: 'ci', state: 'pending', startedAt: '2026-11-12T11:55:00Z' }] } as never));
-    expect(r.group).toBe('waiting-gate');
+    expect(r).toMatchObject({ group: 'pending', detail: { gate: 'a running check' } });
   });
 });
 

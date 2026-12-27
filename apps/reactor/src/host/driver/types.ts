@@ -197,6 +197,10 @@ export interface CapacityBox { id: 'sessions' | 'servers' | 'cpu' | 'mem'; limit
  */
 export interface QueueItem {
   key: string;
+  /** An Updates row that merges the PR. */
+  merge?: boolean;
+  /** The gate that a Refreshing PR status row waits on. */
+  gate?: string;
   kind: string;
   /** A request, the worklist of Auto-sweep, a saved comment, a status update, or a board row the sweep has not queued. */
   source: 'request' | 'worklist' | 'comment' | 'status' | 'steps' | 'board';
@@ -210,7 +214,7 @@ export interface QueueItem {
   /** The subgroup of Queued for AI the item belongs to; none for work Reactor will not act on. @req FR:reactor/sweep-driver/queued.subs */
   sub?: import('@xerilium/catalyst-queue/schema').QueuedSub;
   /** Where an open Autopilot PR without work belongs: a Waiting group with its gate, or the owner with the cause. @req FR:reactor/queue/groups.sweep */
-  place?: { group: 'waiting-gate' | 'waiting-review' | 'decision'; gate?: string; cause?: string };
+  place?: { group: 'waiting-review' | 'decision'; gate?: string; cause?: string };
   /** The place in the processing order of the AI work, 1 first. @req FR:reactor/sweep-driver/queue.rank */
   rank?: number;
   /** Who started it. @req FR:reactor/sweep-driver/queue.tag */

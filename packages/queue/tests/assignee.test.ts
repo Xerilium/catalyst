@@ -15,14 +15,14 @@ describe('whose turn it is', () => {
   // @req FR:reactor/queue/rows.assignee
   it('puts a PR with another person in Waiting, with the assignee on the row, whoever wrote it', () => {
     const mine = row(pr({ assignees: ['dev'] }));
-    expect(mine.group).toBe('waiting-other');
+    expect(mine.group).toBe('changes');
     expect(mine.detail).toMatchObject({ assignee: 'dev' });
     expect(mine.detail?.assignedToMe).toBeUndefined();
-    expect(row(pr({ author: 'dev', requested: ['owner'], assignees: ['dev'] })).group).toBe('waiting-other');
+    expect(row(pr({ author: 'dev', requested: ['owner'], assignees: ['dev'] })).group).toBe('changes');
   });
   it('takes the turn back when the owner is among the assignees', () => {
     const r = row(pr({ author: 'dev', requested: ['owner'], assignees: ['dev', 'owner'] }));
-    expect(r.group).not.toBe('waiting-other');
+    expect(r.group).not.toBe('changes');
     expect(r.detail?.assignee).toBeUndefined();
     expect(r.detail?.assignedToMe).toBe(true);
   });
@@ -37,15 +37,15 @@ describe('a hand-off mark', () => {
   it('keeps the PR with the person when catalyst pr reset the assignee to the owner, and shows the person and the hand-off', () => {
     const p = pr();
     const r = row(p, mark(p));
-    expect(r.group).toBe('waiting-other');
+    expect(r.group).toBe('changes');
     expect(r.detail).toMatchObject({ assignee: 'dev', handedOff: true });
   });
   it('ends when a human assigned a PR of another person to the owner and no longer to that person', () => {
     const p = pr({ author: 'dev2', requested: ['owner'], assignees: ['owner'] });
-    expect(row(p, mark(p)).group).not.toBe('waiting-other');
+    expect(row(p, mark(p)).group).not.toBe('changes');
     expect(row(p, mark(p)).detail?.handedOff).toBeUndefined();
     const still = pr({ author: 'dev2', requested: ['owner'], assignees: ['owner', 'dev'] });
-    expect(row(still, mark(still)).group).toBe('waiting-other');
+    expect(row(still, mark(still)).group).toBe('changes');
   });
   it('stays on a PR of the owner even when the assignee is the owner', () => {
     const p = pr({ assignees: ['owner'] });
@@ -78,6 +78,6 @@ describe('adopted PRs', () => {
     expect(marked.detail?.adopted).toBe('bot');
   });
   it('lets an assignee that is another person take an adopted PR out of the owner turn', () => {
-    expect(row(bot({ assignees: ['dev'] }), ctx({ policy: { owners: ['acme'] } })).group).toBe('waiting-other');
+    expect(row(bot({ assignees: ['dev'] }), ctx({ policy: { owners: ['acme'] } })).group).toBe('changes');
   });
 });

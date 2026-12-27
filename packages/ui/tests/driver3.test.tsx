@@ -706,7 +706,7 @@ describe('Queued for AI subgroups', () => {
   const q = (sub: string, why?: string) => ({ queued: { sub, ...(why ? { why } : {}) } }) as never;
   // The info balloon of a subgroup: its own one-line description.
   /** @req FR:reactor/board-page/open.groups.pending.subs */
-  it('orders the rows into Running now, Refreshing PR status, Reviews, and Updates, each with an info balloon, and hides an empty one', async () => {
+  it('orders the rows into Running now, Reviews, Updates, and Refreshing PR status, each with an info balloon, and hides an empty one', async () => {
     history.replaceState(null, '', '#/');
     const rows = [mk(2, 'pending', q('running')), mk(3, 'pending', q('update')), mk(4, 'pending', q('review')), mk(5, 'pending', q('checking'))];
     const r = rig(rows, { open: { pending: true } }, {}, drive().host as never);
@@ -714,13 +714,13 @@ describe('Queued for AI subgroups', () => {
     await ready();
     const sec = await screen.findByRole('region', { name: /Queued for AI/ });
     const subs = [...sec.querySelectorAll('section[data-sub]')];
-    expect(subs.map((s) => s.getAttribute('aria-label'))).toEqual(['Running now', 'Refreshing PR status', 'Reviews', 'Updates']);
+    expect(subs.map((s) => s.getAttribute('aria-label'))).toEqual(['Running now', 'Reviews', 'Updates', 'Refreshing PR status']);
     for (const k of ['review', 'update', 'checking'] as const) expect((S as Record<string, string>)[`qdesc_${k}`]!.split(/\s+/).length).toBeLessThan(15);
     expect(S.qdesc_review).toBe('The AI reviews each PR when a session is free.');
     expect(S.qdesc_checking).toBe('Reactor re-reads each PR to decide what is next. No AI session.');
-    expect(within(subs[2] as HTMLElement).getByRole('button', { name: 'About this group' })).toBeTruthy();
+    expect(within(subs[1] as HTMLElement).getByRole('button', { name: 'About this group' })).toBeTruthy();
     const user = userEvent.setup();
-    const folded = within(subs[3] as HTMLElement).getByRole('button', { name: /Updates/ });
+    const folded = within(subs[2] as HTMLElement).getByRole('button', { name: /Updates/ });
     expect(folded).toHaveAttribute('aria-expanded', 'true');
     await user.click(folded);
     expect(folded).toHaveAttribute('aria-expanded', 'false');

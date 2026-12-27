@@ -1821,7 +1821,7 @@ export function createDriver(d: DriverDeps): Driver {
     clearFailed: () => d.registry.clearFailed(),
     snapshot() { return logQueue(true); },
     /** The work Reactor does or will do, by PR, for Queued for AI. @req FR:reactor/sweep-driver/queued.subs */
-    work() { return queueNow().items.filter((i) => i.sub || i.place).map((i) => ({ key: i.key, ...(i.sub ? { sub: i.sub } : {}), ...(i.place ? { place: i.place } : {}), kind: i.kind, ...(i.why ? { why: i.why } : {}), ...(i.rank ? { rank: i.rank } : {}), ...(i.origin ? { origin: i.origin } : {}), ...(i.since ? { since: i.since } : {}), ...(i.nextReason ? { nextReason: i.nextReason } : {}), ...(i.autopilot ? { autopilot: true, approved: !!i.approved } : {}) })); },
+    work() { return queueNow().items.filter((i) => i.sub || i.place).map((i) => ({ key: i.key, ...(i.sub ? { sub: i.sub } : {}), ...(i.place ? { place: i.place } : {}), kind: i.kind, ...(i.why ? { why: i.why } : {}), ...(i.rank ? { rank: i.rank } : {}), ...(i.origin ? { origin: i.origin } : {}), ...(i.since ? { since: i.since } : {}), ...(i.nextReason ? { nextReason: i.nextReason } : {}), ...(i.merge ? { merge: true } : {}), ...(i.gate ? { gate: i.gate } : {}), ...(i.autopilot ? { autopilot: true, approved: !!i.approved } : {}) })); },
     async desktop(runId) {
       if (!d.desktop) return { ok: false, status: 409, message: 'Claude Desktop cannot be opened from here.' };
       const r = await d.desktop.open(d.registry.list().find((x) => x.id === runId));

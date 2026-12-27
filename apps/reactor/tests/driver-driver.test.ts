@@ -210,14 +210,13 @@ describe('the queue totals and the rebuild', () => {
     const r = rig({ auto: auto as never, executors: [fakeExecutor('none', () => false).ex], board: () => ({ v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows, stalled: 0, hidden: 0 }) });
     const v = r.driver.view();
     const t = v.queue!.totals;
-    expect(t).toEqual({ inProgress: 0, pending: 3, total: 3 });
+    expect(t).toEqual({ inProgress: 0, pending: 4, total: 4 });
     expect(v.flyout!.nav).toEqual({ active: t.inProgress, queued: t.pending });
     // The header of Queued for AI counts the rows the overlay puts there; a PR that waits stays in its own group.
     const list = withReactorWork({ v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows, stalled: 0, hidden: 0 } as never, r.driver.work());
     const inQueue = list.rows.filter((x) => x.group === 'pending');
     expect(inQueue.length).toBe(t.pending);
-    expect(list.rows.filter((x) => x.group === 'pending')).toHaveLength(3);
-    expect(list.rows.find((x) => x.number === 1)!.group).toBe('waiting-gate');
+    expect(list.rows.filter((x) => x.group === 'pending')).toHaveLength(4);
   });
 });
 
@@ -240,13 +239,13 @@ describe('an open Autopilot PR has exactly one state', () => {
     const v = r.driver.view();
     const item = (n: number) => v.queue!.items.find((i) => i.key === `o/r#${n}`)!;
     expect(item(36)).toMatchObject({ state: 'waiting', sub: 'update', why: 'next sweep in 35 min' });
-    expect(item(39)).toMatchObject({ sub: 'merge' });
-    expect(item(37)).toMatchObject({ place: { group: 'waiting-gate', gate: 'a running check' } });
+    expect(item(39)).toMatchObject({ sub: 'update', merge: true });
+    expect(item(37)).toMatchObject({ sub: 'checking', gate: 'a running check' });
     expect(item(38)).toMatchObject({ place: { group: 'waiting-review' } });
     for (const n of [36, 37, 38, 39]) expect(item(n).sub || item(n).place, `o/r#${n}`).toBeTruthy();
-    expect(v.queue!.totals).toEqual({ inProgress: 0, pending: 2, total: 2 });
+    expect(v.queue!.totals).toEqual({ inProgress: 0, pending: 3, total: 3 });
     const list = withReactorWork({ v: 1, at: '2026-12-17T10:00:00Z', user: 'u', rows, stalled: 0, hidden: 0 } as never, r.driver.work());
-    expect(list.rows.map((x) => [x.number, x.group])).toEqual([[36, 'pending'], [37, 'waiting-gate'], [38, 'waiting-review'], [39, 'pending']]);
+    expect(list.rows.map((x) => [x.number, x.group])).toEqual([[36, 'pending'], [37, 'pending'], [38, 'waiting-review'], [39, 'pending']]);
     expect(list.rows.find((x) => x.number === 37)!.detail!.gate).toBe('a running check');
   });
 });
@@ -1754,7 +1753,7 @@ describe('the processing order', () => {
     expect(order()).toEqual(['o/r#9', 'o/r#4', 'o/r#3', 'o/r#2', 'o/r#1', 'o/r#5']);
     // The rank of each item is its place, and the subgroup is the action type.
     const q = r.driver.view().queue!.items;
-    expect(q.find((i) => i.key === 'o/r#4')).toMatchObject({ rank: 2, sub: 'merge', origin: 'auto', autopilot: true, approved: true });
+    expect(q.find((i) => i.key === 'o/r#4')).toMatchObject({ rank: 2, sub: 'update', merge: true, origin: 'auto', autopilot: true, approved: true });
     expect(q.find((i) => i.key === 'o/r#9')).toMatchObject({ rank: 1, sub: 'update', origin: 'asked' });
   });
   // @req FR:reactor/sweep-driver/run.order.urgency

@@ -37,14 +37,14 @@ describe('an open Autopilot PR is never idle', () => {
     const list = buildQueue(facts, ctx());
     for (const r of list.rows) {
       expect(r.group).not.toBe('sweep');
-      expect(['pending', 'waiting-gate', 'waiting-review', 'decision']).toContain(r.group);
+      expect(['pending', 'waiting-review', 'decision']).toContain(r.group);
       expect(r.detail?.autopilot).toBe(true);
     }
     const g = (n: number) => list.rows.find((r) => r.number === n)!;
     // The shape of allyte-api#36: 40 open threads that only the owner wrote.
     expect(g(36).group).toBe('pending');
     expect(g(36).detail?.blockers?.threads?.count).toBe(40);
-    expect(g(37)).toMatchObject({ group: 'waiting-gate', detail: { gate: 'a running check' } });
+    expect(g(37)).toMatchObject({ group: 'pending', detail: { gate: 'a running check' } });
     expect(g(38).group).toBe('pending');
   });
   it('never lists the Autopilot group, and reads it only from an older list', () => {

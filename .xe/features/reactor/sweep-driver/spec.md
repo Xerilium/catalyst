@@ -318,7 +318,7 @@ Project Maintainer needs Auto-sweep to sweep the PRs that need AI action on a sc
 
     | Group | Action |
     | --- | --- |
-    | Needs review > Not reviewed (`FR:reactor/queue/groups.review.pending`) | review |
+    | Needs review > Pending AI review (`FR:reactor/queue/groups.review.pending`) | review |
     | Needs Autopilot > Approved by others, Needs attention, Pending review, Draft (`FR:reactor/queue/groups.autopilot`) | sweep, only when it changed after Reactor first saw it (`FR:auto.changed.first`) |
     | Autopilot PR (`FR:reactor/queue/groups.sweep`) | sweep, queued by need; waits only on a named gate |
 
@@ -331,7 +331,7 @@ Project Maintainer needs Auto-sweep to sweep the PRs that need AI action on a sc
     - **FR:auto.handled.labels** (P1): A change of a label MUST count only when the decision logic reads it: the Autopilot, Paused, and WIP labels of the policy and any `Needs:` label (`detail.labelKey`); Release and importance labels MUST NOT count; a label Reactor set during its own run sets the baseline
     - **FR:auto.handled.baseline** (P1): Host MUST take what the first board read after the end of a run shows as the mark of the PR
     - **FR:auto.handled.upgrade** (P1): A mark with no activity MUST get the activity of the first row that has some, with no change counted when the PR was not updated after the mark
-    - **FR:auto.noverdict** (P1): A PR in Not reviewed that no review of the current head gave a verdict MUST be queued for one review for each head commit, whatever mark it has; a review that still leaves none MUST NOT run again for the same head
+    - **FR:auto.noverdict** (P1): A PR in Pending AI review that no review of the current head gave a verdict MUST be queued for one review for each head commit, whatever mark it has; a review that still leaves none MUST NOT run again for the same head
     - **FR:auto.handled.any** (P1): Every run of the PR that ends done MUST set its mark, an Auto-sweep AI session or one the owner asked for, but not a programmatic check or a status update (`FR:status.run`)
     - **FR:auto.handled.fallback** (P2): When the host has no mark of the PR but its registry has a run, Host MUST count the PR as changed only when it was updated after the end of that run
     - **FR:auto.handled.keep** (P1): Host MUST keep the mark of each PR (the end of its last run and what the board showed then) in `~/.xe/reactor/auto.json` across restarts, for at most 2,000 PRs, and drop the mark of a PR that left the board
@@ -459,7 +459,7 @@ Project Maintainer needs each run of a PR to start from what the last run learne
   - **FR:context.comment.prefix** (P1): A comment Reactor writes MUST start with `⚛️ [Catalyst][Reactor]`; Host MUST read a comment with the older prefix `🤖 [AI]` as Reactor's, open or closed, and write the new prefix when it edits it
   - **FR:context.comment.driver** (P1): Host MUST set `CATALYST_DRIVER=reactor` and `CATALYST_DRIVER_TRAILER` (the exact commit trailer line of Reactor) in the env of every run it starts on this Mac, and tell a cloud run in its prompt
   - **FR:review.verdict.prompt** (P1): The prompt of a review run MUST ask for one final line `REACTOR-VERDICT: <approve | request-changes | wait | escalate | publish>`, and `publish` only when the run saved a draft review and did not submit it
-  - **FR:review.verdict.publish** (P2): The verdict `publish` MUST reach the board as `publish`; a `publish` verdict with no pending draft left MUST show as Not reviewed
+  - **FR:review.verdict.publish** (P2): The verdict `publish` MUST reach the board as `publish`; a `publish` verdict with no pending draft left MUST show as Pending AI review
   - **FR:review.verdict.parse** (P1): Host MUST read the last such line of the report of a finished review run; `changes` and `request changes` mean `request-changes`, any other text is `unknown`, and a report with no line has no verdict
   - **FR:review.verdict.store** (P1): Host MUST keep the verdict with the head commit the board showed when the run ended, in `~/.xe/reactor/verdicts.json` for at most 500 PRs, give it to the board as a report, read the board again, and write `driver.verdict` to the log; a new head commit drops the verdict
   - **FR:context.write** (P1): Host MUST write the comment itself from the agent's final report after each run
@@ -699,7 +699,7 @@ Project Maintainer needs a Monitoring page so that the full list and the load hi
   - **FR:monitor.queued.canonical** (P1): Monitoring MUST list only queued and parked PRs under Queued for AI, with a `Parked` badge and the reason on a parked row and a reason in every `Why queued` cell, MUST use the word queued for waiting work, and MUST sum the numbers of its header (`n queued · n parked`) from the rows and the Auto-sweep line it shows
   - **FR:monitor.queued.why** (P2): Queued for AI MUST show a `Why waiting` column with the plain-words `why` of the matching item of `view.queue` (same PR and kind), and a line of the queue counts in its header: `{running} running · {queued} queued · {parked} parked`, with the same totals as the nav count (`FR:gauge.popover.queue`).
   - **FR:monitor.table.step.wip** (P2): History MUST show the removal of a stale WIP label (`action: wip`) with a flat icon and the words `Removed stale WIP label` when the host sends no text.
-  - **FR:board.states.label** (P1): The flyout and Monitoring MUST NOT call a board group queued work: `Not reviewed`, `My WIP`, and Waiting on others > `WIP` (PRs that carry the WIP label) are board states; `queued` and `running` MUST count driver items only; non-AI status checks MUST show as their own sub-group, `Refreshing PR status {running} of {n}`.
+  - **FR:board.states.label** (P1): The flyout and Monitoring MUST NOT call a board group queued work: `Pending AI review`, `My WIP`, and Waiting on others > `WIP` (PRs that carry the WIP label) are board states; `queued` and `running` MUST count driver items only; non-AI status checks MUST show as their own sub-group, `Refreshing PR status {running} of {n}`.
   - **FR:monitor.queued.auto** (P2): Queued for AI MUST show `Auto-sweep: {n} PRs waiting` as one line in its header while `autoWaiting` (`FR:auto.count`) is above 0, and MUST NOT list those PRs as rows
   - **FR:monitor.queued.card** (P2): Flyout MUST show a summary of the PR from the board row with no network read: title, author, state, reason, group, and last update
   - **FR:monitor.queued.detail** (P1): A request row MUST open its details flyout: the full text of a comment, or the command a request runs and why

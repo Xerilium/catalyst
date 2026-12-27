@@ -13,7 +13,7 @@ export type Action = 'autopilot' | 'publish' | 'approve' | 'signoff' | 'decide' 
  */
 export const GROUP_ORDER = [
   'pinned', 'pending', 'draft-review', 'publish', 'approval', 'review', 'unreviewed', 'decision', 'live-active', 'live', 'my-wip', 'autopilot-approved', 'autopilot-attention', 'autopilot', 'autopilot-draft',
-  'paused', 'snoozed', 'waiting', 'waiting-other', 'waiting-gate', 'waiting-review', 'changes', 'recommend-wait', 'waiting-wip', 'waiting-draft', 'fit',
+  'paused', 'snoozed', 'waiting', 'waiting-review', 'changes', 'recommend-wait', 'waiting-wip', 'waiting-draft', 'fit',
 ] as const;
 /** `sweep` is read from a list an older host saved; no host writes it. @req FR:reactor/queue/groups.sweep */
 export type GroupId = (typeof GROUP_ORDER)[number];
@@ -31,7 +31,7 @@ export const GROUP_TREE: Record<ParentId, readonly GroupId[]> = {
   'grp-live': ['live-active', 'live'],
   'grp-needs-autopilot': ['autopilot-approved', 'autopilot-attention', 'autopilot', 'autopilot-draft'],
   'grp-paused': ['paused', 'snoozed'],
-  'grp-waiting': ['waiting', 'waiting-other', 'waiting-gate', 'waiting-review', 'changes', 'recommend-wait', 'waiting-wip', 'waiting-draft'],
+  'grp-waiting': ['waiting', 'waiting-review', 'changes', 'recommend-wait', 'waiting-wip', 'waiting-draft'],
 };
 /** The parent of a leaf group, or undefined for a group that stands alone. */
 export const parentOf = (g: GroupId): ParentId | undefined => PARENT_ORDER.find((p) => GROUP_TREE[p].includes(g));
@@ -40,8 +40,18 @@ export const parentOf = (g: GroupId): ParentId | undefined => PARENT_ORDER.find(
  * The subgroups of Queued for AI, by action type, in order: AI sessions running now, status checks (Refreshing PR status), reviews, updates (any AI action that changes or answers a PR), and PRs Reactor holds with the WIP label.
  * @req FR:reactor/queue/groups.pending.sub
  */
-export const QUEUED_SUBS = ['running', 'checking', 'review', 'update', 'merge', 'wip'] as const;
+export const QUEUED_SUBS = ['running', 'review', 'update', 'checking', 'wip'] as const;
 export type QueuedSub = (typeof QUEUED_SUBS)[number];
+
+/**
+ * The ids of groups that an older host saved and that the approved tree no longer holds, with the leaf each one reads as. Read from an old saved list, never written.
+ * @req FR:reactor/queue/groups.tree.legacy
+ */
+export const LEGACY_GROUP_ID: Readonly<Record<string, GroupId>> = { 'waiting-other': 'changes', 'waiting-gate': 'pending', 'autopilot-review': 'pending' };
+/** The leaf a saved group id reads as: a current id stays, a legacy id maps, and an unknown id is undefined. */
+export const normalizeGroup = (id: string): GroupId | undefined => ((GROUP_ORDER as readonly string[]).includes(id) ? (id as GroupId) : LEGACY_GROUP_ID[id]);
+/** The sub-group a saved Queued for AI sub reads as: `merge` was part of Updates. */
+export const normalizeSub = (sub: string): QueuedSub | undefined => (sub === 'merge' ? 'update' : (QUEUED_SUBS as readonly string[]).includes(sub) ? (sub as QueuedSub) : undefined);
 
 /**
  * True when an Autopilot PR is approved with no failing check, conflict, open thread, or requested change.
@@ -400,7 +410,7 @@ export interface RowDetail {
   decision?: import("./card").DecisionCard;
   /** The owner's review of another person's PR that is not approved: the open threads, the state, and the words of the last note, linked. @req FR:reactor/queue/rows.reviewed */
   reviewed?: { threads: number; state: string; note?: string; url?: string };
-  queued?: { sub: QueuedSub; kind?: string; why?: string; /** The place in the processing order of the whole backlog, 1 first. @req FR:reactor/sweep-driver/queue.rank */ rank?: number; /** Who started it: the owner asked, or Auto-sweep found it. @req FR:reactor/sweep-driver/queue.tag */ origin?: 'asked' | 'auto'; /** An Autopilot PR. */ autopilot?: boolean; /** An Autopilot PR that is approved with no blocker. */ approved?: boolean; /** When the work entered the queue, ISO. @req FR:reactor/sweep-driver/queue.reason */ since?: string; /** Why the host put it where it is: the owner asked, a release blocker or priority, a pin, or it waited too long. @req FR:reactor/sweep-driver/queue.reason */ nextReason?: 'request' | 'pinned' | 'blocker' | 'priority' | 'waited' };
+  queued?: { sub: QueuedSub; /** An Updates row that merges the PR. */ merge?: boolean; kind?: string; why?: string; /** The place in the processing order of the whole backlog, 1 first. @req FR:reactor/sweep-driver/queue.rank */ rank?: number; /** Who started it: the owner asked, or Auto-sweep found it. @req FR:reactor/sweep-driver/queue.tag */ origin?: 'asked' | 'auto'; /** An Autopilot PR. */ autopilot?: boolean; /** An Autopilot PR that is approved with no blocker. */ approved?: boolean; /** When the work entered the queue, ISO. @req FR:reactor/sweep-driver/queue.reason */ since?: string; /** Why the host put it where it is: the owner asked, a release blocker or priority, a pin, or it waited too long. @req FR:reactor/sweep-driver/queue.reason */ nextReason?: 'request' | 'pinned' | 'blocker' | 'priority' | 'waited' };
   /** Set on a Sweep in progress row that has a WIP label and no run of Reactor. @req FR:reactor/queue/groups.pending.reactor */
   wipNote?: string;
 }

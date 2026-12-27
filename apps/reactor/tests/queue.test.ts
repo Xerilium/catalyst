@@ -56,6 +56,15 @@ describe('diskCache', () => {
     writeFileSync(cacheFile(env), JSON.stringify({ ...list, shape: CACHE_SHAPE, rows: [row] }));
     expect(diskCache(env).seed?.rows).toHaveLength(1);
   });
+  // @req FR:reactor/queue/groups.tree.legacy
+  it('reads the groups of an older saved list as the approved leaves', () => {
+    const row = { url: 'u', repo: 'o/r', number: 1, title: 't', action: 'sweep', reason: 'r', minutes: 3, collection: 'o' };
+    mkdirSync(join(dir, 'sub'), { recursive: true });
+    writeFileSync(cacheFile(env), JSON.stringify({ ...list, shape: CACHE_SHAPE, rows: [{ ...row, group: 'waiting-other' }, { ...row, number: 2, group: 'waiting-gate' }, { ...row, number: 3, group: 'pending', detail: { subject: 's', queued: { sub: 'merge' } } }, { ...row, number: 4, group: 'waiting' }] }));
+    const rows = diskCache(env).seed!.rows;
+    expect(rows.map((r) => r.group)).toEqual(['changes', 'pending', 'pending', 'waiting']);
+    expect(rows[2]!.detail!.queued).toMatchObject({ sub: 'update', merge: true });
+  });
   // @req FR:reactor/queue-feed/fresh.cache.disk.atomic.clean
   it('removes temp files an earlier run left, and the temp file of a failed save', () => {
     mkdirSync(join(dir, 'sub'), { recursive: true });

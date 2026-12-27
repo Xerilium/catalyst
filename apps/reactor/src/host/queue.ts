@@ -25,7 +25,7 @@ import { REPO_COMMANDS_KEY } from '@xerilium/catalyst-queue/commands';
 import { createCommands, installedPrCommands } from './commands';
 import { GitHubWriter } from '@xerilium/catalyst-queue/write';
 import { githubMeter } from './github-meter';
-import type { Action, PollView, QueueList, ReadStep, SavedActions } from '@xerilium/catalyst-queue/schema';
+import { normalizeGroup, normalizeSub, type Action, type PollView, type QueueList, type ReadStep, type SavedActions } from '@xerilium/catalyst-queue/schema';
 import { withPending } from './intents';
 import { withTori } from './tori/rows';
 import { actionsFile, createActions, type Actions } from './actions';
@@ -302,6 +302,21 @@ function sweepTemp(f: string): void {
  * @req FR:reactor/queue-feed/fresh.cache.disk.atomic
  * @req FR:reactor/queue-feed/fresh.cache.disk.atomic.clean
  */
+/**
+ * A saved list read with the current groups: an id or a sub-group that an older host wrote maps to its leaf, and nothing writes the old ids again.
+ * @req FR:reactor/queue/groups.tree.legacy
+ */
+export function readableList(list: QueueList): QueueList {
+  return { ...list, rows: list.rows.map((r) => {
+    const group = r.group ? normalizeGroup(r.group) ?? r.group : r.group;
+    const q = r.detail?.queued;
+    const sub = q ? normalizeSub(q.sub) ?? q.sub : undefined;
+    const merge = q?.sub === ('merge' as string);
+    if (group === r.group && (!q || sub === q.sub)) return r;
+    return { ...r, ...(group ? { group } : {}), ...(q ? { detail: { ...r.detail!, queued: { ...q, sub: sub!, ...(merge ? { merge: true } : {}) } } } : {}) };
+  }) };
+}
+
 export function diskCache(env: NodeJS.ProcessEnv = process.env): { seed?: QueueList; save(list: QueueList): void } {
   const f = cacheFile(env);
   sweepTemp(f);
@@ -312,7 +327,7 @@ export function diskCache(env: NodeJS.ProcessEnv = process.env): { seed?: QueueL
     if (isQueueList(x)) {
       const { shape, ...rest } = x as QueueList & { shape?: number };
       // The rows stay visible, marked stale, without the fields whose shape changed. @req FR:reactor/queue-feed/fresh.cache.disk.shape.version
-      seed = shape === CACHE_SHAPE ? rest : { ...rest, stale: true, rows: rest.rows.map((r) => { if (!r.detail?.steps) return r; const { steps: _s, ...detail } = r.detail; return { ...r, detail }; }) };
+      seed = readableList(shape === CACHE_SHAPE ? rest : { ...rest, stale: true, rows: rest.rows.map((r) => { if (!r.detail?.steps) return r; const { steps: _s, ...detail } = r.detail; return { ...r, detail }; }) });
     }
   } catch { /* none yet */ }
   return {

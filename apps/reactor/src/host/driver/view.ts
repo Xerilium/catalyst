@@ -103,10 +103,11 @@ export function buildQueueSnapshot(f: QueueFacts): QueueSnapshot {
       const why = global ?? (unb.length ? `unblocks ${unb.map((k) => `PR ${k.slice(k.indexOf('#') + 1)}`).join(', ')}` : undefined) ?? lastWhy.get(w.id) ?? (busy(w.key) ? 'a run on the PR' : failedAt.has(w.id) && clock.now() - failedAt.get(w.id)! < BACKOFF_MS ? 'waiting after a failed try' : 'starts at the next look');
       const check = w.kind === 'update-status';
       // The subgroup is the action type: a review, or an update of any other kind. @req FR:reactor/sweep-driver/queued.subs
-      const sub: QueuedSub = check ? 'checking' : w.kind === 'review' ? 'review' : boardRows.get(w.key.toLowerCase()) && mergeReady(boardRows.get(w.key.toLowerCase())!) ? 'merge' : 'update';
+      const sub: QueuedSub = check ? 'checking' : w.kind === 'review' ? 'review' : 'update';
+      const merging = !check && w.kind !== 'review' && !!boardRows.get(w.key.toLowerCase()) && mergeReady(boardRows.get(w.key.toLowerCase())!);
       const nr = reasonOf(w);
       const place = check ? ++checkPlace : rankOf.get(w.id);
-      items.push({ key: w.key, kind: w.kind, source: sourceOf(w.id), state: 'waiting', why, ...(why?.startsWith(MEM_WAIT) ? { startAnyway: true } : {}), position: { n: place ?? 0, of: check ? checksWaiting : rankOf.size }, sub, ...(rankOf.has(w.id) ? { rank: rankOf.get(w.id)! } : {}), since: w.at, ...(nr ? { nextReason: nr } : {}), ...tagOf(w.key, isAuto(w.id)) });
+      items.push({ key: w.key, kind: w.kind, source: sourceOf(w.id), state: 'waiting', why, ...(why?.startsWith(MEM_WAIT) ? { startAnyway: true } : {}), position: { n: place ?? 0, of: check ? checksWaiting : rankOf.size }, sub, ...(merging ? { merge: true } : {}), ...(rankOf.has(w.id) ? { rank: rankOf.get(w.id)! } : {}), since: w.at, ...(nr ? { nextReason: nr } : {}), ...tagOf(w.key, isAuto(w.id)) });
     }
     // A request that is out of the pending work still shows, with the cause: it never vanishes with no reason. @req FR:reactor/sweep-driver/request.trail
     for (const r of d.dispatcher.list().filter((x) => x.status === 'queued' && !ids.has(x.id) && !repeats.get(`${x.key}|${x.kind}`.toLowerCase())?.parked)) {
@@ -166,8 +167,10 @@ export function buildQueueSnapshot(f: QueueFacts): QueueSnapshot {
       if (!p) continue;
       const key = `${r.repo}#${r.number}`;
       if (items.some((i) => i.key.toLowerCase() === key.toLowerCase())) continue;
-      if (p.place === 'queued' || p.place === 'merge') items.push({ key, kind: 'sweep', source: 'board', state: 'waiting', why: p.place === 'merge' ? `ready to merge: ${p.why ?? 'the next sweep merges it'}` : p.why ?? 'next sweep', sub: p.place === 'merge' ? 'merge' : 'update', ...tagOf(key, true) });
-      else if (p.place === 'waiting') items.push({ key, kind: 'sweep', source: 'board', state: 'waiting', why: `waits on ${p.gate}`, place: { group: p.gate?.startsWith('a required reviewer') ? 'waiting-review' : 'waiting-gate', gate: p.gate! } });
+      if (p.place === 'queued' || p.place === 'merge') items.push({ key, kind: 'sweep', source: 'board', state: 'waiting', why: p.place === 'merge' ? `ready to merge: ${p.why ?? 'the next sweep merges it'}` : p.why ?? 'next sweep', sub: 'update', ...(p.place === 'merge' ? { merge: true } : {}), ...tagOf(key, true) });
+      // A reviewer is Waiting on others; any other gate is Refreshing PR status, with the gate on the row. @req FR:reactor/queue/groups.sweep
+      else if (p.place === 'waiting' && p.gate?.startsWith('a required reviewer')) items.push({ key, kind: 'sweep', source: 'board', state: 'waiting', why: `waits on ${p.gate}`, place: { group: 'waiting-review', gate: p.gate } });
+      else if (p.place === 'waiting') items.push({ key, kind: 'sweep', source: 'board', state: 'waiting', why: `waits on ${p.gate}`, sub: 'checking', gate: p.gate!, ...tagOf(key, true) });
       else items.push({ key, kind: 'sweep', source: 'board', state: 'waiting', why: p.cause, place: { group: 'decision', cause: p.cause! } });
     }
     // The rows that go to Queued for AI count there, as the overlay places them. @req FR:reactor/queue/groups.sweep
