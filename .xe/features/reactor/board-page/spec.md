@@ -259,7 +259,7 @@ Project Maintainer needs to narrow the board to one repo, one milestone, or one 
 - **FR:filter.combine** (P1): Page MUST combine repo, milestone, and search with AND
 - **FR:filter.counts** (P1): Chip counts MUST reflect the other active filters and the search
   - **FR:filter.counts.same** (P1): The count of every tile (view, collection, repo, milestone, Sweep) MUST be the number of rows the list would show if that tile were picked, with the rest of the selection held fixed, and the header count MUST be the same function of the current selection; with several collections picked, a view tile MUST count the union once per PR; a pinned or snoozed row MUST count in none
-  - **FR:filter.counts.one-source** (P1): Tiles and header MUST take their rows from the one function the list filters with
+  - **FR:filter.counts.one-source** (P1): Tiles and header MUST take their rows from the one function the list filters with A count MUST be the number of distinct PRs in its list, through one function (`countOf`): a leaf counts its rows, a parent is the sum of its leaves, a PR sits in one leaf of a view, and the rail badge, the group header, the page title, and the Focus path read the same function; the work totals of the host never set a group count. A seeded property test over 500 boards and every selection, and a scan that bans a local `.length` count in the nav, header, and rail, enforce it.
   - **FR:filter.counts.order** (P2): Chip order MUST use the unfiltered counts
   - **FR:filter.counts.zero** (P2): Page MUST keep a zero-count chip visible, in muted color at full strength with a dashed border
     - Page MUST NOT lower the opacity of the text

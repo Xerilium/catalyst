@@ -14,7 +14,7 @@ import { timeLeft } from './focus/timeLeft';
 import { ArrowClockwise16Regular, ArrowCounterclockwise16Regular, Filter16Regular, Button, ErrorBoundary, ErrorCircle24Regular, Link, ProgressBar, TaskListSquareLtr24Regular, ThemeRegion, useTheme } from './genesis';
 import type { LoadStatus, QueueHost } from './host';
 import type { ActivityEvent, ToriContext } from './chat';
-import { LATEST, DECISION_SUBS, decisionKind, subgroups, PULLS, applyMarks, groupRows, isOpen, layers, ownOpen, rowsShown, milestoneChips, needsMeCount, repoName, prName, rowKey, setRepoNames, visible, counted, listRows, type Sel } from './board';
+import { LATEST, DECISION_SUBS, countOf, decisionKind, subgroups, PULLS, applyMarks, groupRows, isOpen, layers, ownOpen, rowsShown, milestoneChips, needsMeCount, repoName, prName, rowKey, setRepoNames, visible, counted, listRows, type Sel } from './board';
 import { Banners } from './banner';
 import { pinTheme, subscribeTheme, themeSnapshot } from './theme';
 import { NoMatch } from './filters';
@@ -1013,7 +1013,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
    * @req FR:reactor/board-page/open.none
    * @req FR:reactor/board-page/open.groups.none
    */
-  const shownCount = counted(boardRows, sel).length;
+  const shownCount = countOf(counted(boardRows, sel));
   const clearAll = () => { setSearch(''); patch({ act: false, repos: [], milestones: [], pinnedOnly: false }); };
   const ageMs = list ? now() - Math.max(Date.parse(list.at), readAt ?? 0) : 0;
   const refreshPanel = { lines: last ? [t('refreshLast', { time: new Date(last.at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) }), last.text] : [t('refreshNone', { age: ageText(ageMs) })], error: !!last?.error, onOpenLog: host.openLog && (() => void host.openLog?.()), onRevealLog: host.revealLog && (() => void host.revealLog?.()) };
@@ -1094,7 +1094,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     patch({ open: { ...ps.open, decision: true, 'decision-followups': true } });
     setTimeout(() => [...document.querySelectorAll<HTMLElement>('section.rx-grp-sec')].find((e) => e.dataset.groupId === 'decision-followups')?.scrollIntoView?.({ block: 'start' }), 50);
   };
-  const side = railOn ? <Rail pinnedView={{ on: !!ps.pinnedOnly, count: listRows(boardRows, { ...sel, pinned: true }).length, onChange: (on) => navPatch({ pinnedOnly: on }) }} tray={toolsInRail ? <NotifyTray place="rail" blocked={hostUi.blocked} /> : undefined} settingsOn={settingsOpen} navToggle={toolsInRail && list && list.rows.length > 0 ? railState : undefined} capacity={toolsInRail ? capacity : undefined} lens={{ on: needsMe, count: needsCount(boardRows, sel), onChange: (on) => navPatch({ act: on }) }} focus={{ on: !!focus, count: focusCount, onStart: () => startFocus(), onToggle: () => (focus ? leaveFocus() : startFocus()) }} rows={boardRows} sel={{ ...sel, pinned: false }} pins={ps.pins ?? []} onPins={(pins, milestones) => navPatch({ pins, ...(milestones ? { milestones } : {}) })} collections={list?.collections} firstRepos={list?.firstRepos} icons={icons} wide={rail.wide} over={rail.over}
+  const side = railOn ? <Rail pinnedView={{ on: !!ps.pinnedOnly, count: countOf(listRows(boardRows, { ...sel, pinned: true })), onChange: (on) => navPatch({ pinnedOnly: on }) }} tray={toolsInRail ? <NotifyTray place="rail" blocked={hostUi.blocked} /> : undefined} settingsOn={settingsOpen} navToggle={toolsInRail && list && list.rows.length > 0 ? railState : undefined} capacity={toolsInRail ? capacity : undefined} lens={{ on: needsMe, count: needsCount(boardRows, sel), onChange: (on) => navPatch({ act: on }) }} focus={{ on: !!focus, count: focusCount, onStart: () => startFocus(), onToggle: () => (focus ? leaveFocus() : startFocus()) }} rows={boardRows} sel={{ ...sel, pinned: false }} pins={ps.pins ?? []} onPins={(pins, milestones) => navPatch({ pins, ...(milestones ? { milestones } : {}) })} collections={list?.collections} firstRepos={list?.firstRepos} icons={icons} wide={rail.wide} over={rail.over}
     onRepos={(repos) => navPatch({ repos })} onMilestones={(milestones) => navPatch({ milestones })} onSettings={toolsInRail && openSettings ? (settingsOpen ? closeSettings : openSettings) : undefined} onChat={toolsInRail && host.chat ? toggleTori : undefined} chatOn={toriOpen} unread={unread.count > 0 ? { count: unread.count, needsYou: unread.needsYou } : undefined} onFeedback={toolsInRail && host.createIssue ? () => setFeedback(true) : undefined} onOpenRepo={(repo) => open(PULLS(repo))} /> : undefined;
 
   if (state.phase === 'error') return frame(<><ErrorNote message={state.message} onRetry={() => void load()} onSettings={openSettings} /><OwnNote status={status} onSettings={openSettings} /></>, bar(), side);
@@ -1125,43 +1125,41 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   // @req FR:reactor/focus/enter.group.count
   // @req FR:reactor/focus/enter.group.click
   // @req FR:reactor/focus/enter.group.text
-  const focusN = (rows: QueueRow[]) => rows.filter(waitsOnOwner).length;
+  const focusN = (rows: QueueRow[]) => countOf(rows.filter(waitsOnOwner));
   const queuedGroup = (g: { id: GroupId; rows: QueueRow[] }, title?: string, sub?: boolean) => QUEUED_SUBS.filter((s) => g.rows.some((r) => (r.detail?.queued?.sub ?? 'update') === s)).length < 2 ? (
     // One kind alone shows flat, with no sub-group header. @req FR:reactor/board-page/open.groups.sub.rule
-    <GroupSection key={g.id} id={g.id} sub={sub} title={title} count={queuedCount(g.rows.length)} isOpen={isOpen(ps.open ?? {}, g.id, layout)}
+    <GroupSection key={g.id} id={g.id} sub={sub} title={title} count={countOf(g.rows)} isOpen={isOpen(ps.open ?? {}, g.id, layout)}
       onToggle={() => navPatch({ open: { ...ps.open, [g.id]: !isOpen(ps.open ?? {}, g.id, layout) } })}>
       {rowsOf(g.id, g.rows)}
     </GroupSection>
   ) : (
-    <GroupSection key={g.id} id={g.id} parent={!sub} sub={sub} title={title} count={queuedCount(g.rows.length)} isOpen={isOpen(ps.open ?? {}, g.id, layout)}
+    <GroupSection key={g.id} id={g.id} parent={!sub} sub={sub} title={title} count={countOf(g.rows)} isOpen={isOpen(ps.open ?? {}, g.id, layout)}
       onToggle={() => navPatch({ open: { ...ps.open, [g.id]: !isOpen(ps.open ?? {}, g.id, layout) } })}>
       {QUEUED_SUBS.map((s) => {
         const rows = g.rows.filter((r) => (r.detail?.queued?.sub ?? 'update') === s);
         if (rows.length === 0) return null;
         const id = `pending:${s}` as GroupId;
         const open = ps.open?.[id] ?? true;
-        return <GroupSection key={id} id={id} sub noInfo={s === 'wip'} desc={s === 'wip' ? undefined : S[`qdesc_${s}` as 'qdesc_review']} title={S[`qsub_${s}` as 'qsub_review']} count={rows.length} note={s === 'wip' ? staleNote({ id: 'my-wip', rows }) : undefined} quiet isOpen={open} onToggle={() => navPatch({ open: { ...ps.open, [id]: !open } })}>{rowsOf('pending', rows)}</GroupSection>;
+        return <GroupSection key={id} id={id} sub noInfo={s === 'wip'} desc={s === 'wip' ? undefined : S[`qdesc_${s}` as 'qdesc_review']} title={S[`qsub_${s}` as 'qsub_review']} count={countOf(rows)} note={s === 'wip' ? staleNote({ id: 'my-wip', rows }) : undefined} quiet isOpen={open} onToggle={() => navPatch({ open: { ...ps.open, [id]: !open } })}>{rowsOf('pending', rows)}</GroupSection>;
       })}
     </GroupSection>
   );
-  // The header reads the same totals as the nav, the flyout, and Monitoring; the rows only stand in while the host sends none. @req FR:reactor/board-page/open.groups.pending.counts
-  // With a filter on, the totals of every repo no longer apply: the header counts the rows in view. @req FR:reactor/board-page/open.groups.pending.counts.filtered
-  const queuedCount = (rows: number) => { const tt = driver?.view?.queue?.totals; return tt && !filtered && !search.trim() ? tt.inProgress + tt.pending : rows; };
+  // The header counts the PRs in its list, like every other group: the work totals of the host count work items, not PRs. @req FR:reactor/board-page/open.groups.pending.counts
   const staleNote = (g: { id: GroupId; rows: QueueRow[] }) => { if (!isWipGroup(g.id)) return undefined; const n = g.rows.filter((r) => isWipStale(r.detail?.wipAt, now())).length; return n ? t('groupStale', { n }) : undefined; };
   // Needs decision splits by kind when two or more kinds have rows, else it stays flat. @req FR:reactor/board-page/open.groups.decision.subs
   const decisionGroup = (g: { id: GroupId; rows: QueueRow[] }, title: string | undefined, sub: boolean | undefined, subs: { id: string; rows: QueueRow[] }[]) => (
-    <GroupSection key={g.id} id={g.id} parent={!sub} sub={sub} title={title} count={g.rows.length} isOpen={isOpen(ps.open ?? {}, g.id, layout)}
+    <GroupSection key={g.id} id={g.id} parent={!sub} sub={sub} title={title} count={countOf(g.rows)} isOpen={isOpen(ps.open ?? {}, g.id, layout)}
       onFocus={() => startFocus({ group: g.id })} focusN={focusN(g.rows)}
       onToggle={() => navPatch({ open: { ...ps.open, [g.id]: !isOpen(ps.open ?? {}, g.id, layout) } })}>
       {subs.map((s) => {
         const id = `decision-${s.id}` as GroupId;
         const on = ps.open?.[id] ?? true;
-        return <GroupSection key={id} id={id} sub desc={S[`dsubd_${s.id}` as 'dsubd_questions']} title={S[`dsub_${s.id}` as 'dsub_questions']} count={s.rows.length} isOpen={on} onToggle={() => navPatch({ open: { ...ps.open, [id]: !on } })}>{rowsOf(g.id, s.rows)}</GroupSection>;
+        return <GroupSection key={id} id={id} sub desc={S[`dsubd_${s.id}` as 'dsubd_questions']} title={S[`dsub_${s.id}` as 'dsub_questions']} count={countOf(s.rows)} isOpen={on} onToggle={() => navPatch({ open: { ...ps.open, [id]: !on } })}>{rowsOf(g.id, s.rows)}</GroupSection>;
       })}
     </GroupSection>
   );
   const group = (g: { id: GroupId; rows: QueueRow[] }, title?: string, sub?: boolean) => g.id === 'pending' ? queuedGroup(g, title, sub) : g.id === 'decision' && subgroups(g.rows, DECISION_SUBS, decisionKind) ? decisionGroup(g, title, sub, subgroups(g.rows, DECISION_SUBS, decisionKind)!) : (
-    <GroupSection key={g.id} id={g.id} onFocus={isNeedsMe(g.id) ? () => startFocus({ group: g.id }) : undefined} focusN={focusN(g.rows)} title={g.id === 'snoozed' ? snoozedTitle(g.rows.map((r) => r.detail?.snoozedUntil)) : title} sub={sub} count={g.rows.length} note={staleNote(g)} isOpen={isOpen(ps.open ?? {}, g.id, layout)}
+    <GroupSection key={g.id} id={g.id} onFocus={isNeedsMe(g.id) ? () => startFocus({ group: g.id }) : undefined} focusN={focusN(g.rows)} title={g.id === 'snoozed' ? snoozedTitle(g.rows.map((r) => r.detail?.snoozedUntil)) : title} sub={sub} count={countOf(g.rows)} note={staleNote(g)} isOpen={isOpen(ps.open ?? {}, g.id, layout)}
       onToggle={() => navPatch({ open: { ...ps.open, [g.id]: !isOpen(ps.open ?? {}, g.id, layout) } })}>
       {rowsOf(g.id, g.rows)}
     </GroupSection>

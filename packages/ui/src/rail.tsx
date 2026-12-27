@@ -6,7 +6,7 @@ import { isNeedsMe, type QueueRow } from '@xerilium/catalyst-queue/schema';
 import { unreadLabel } from './agentsUi';
 import { Chat16Regular, ChevronRight16Regular, Dismiss12Regular, Flag20Regular, PersonAlert20Regular, Play16Regular, Pin20Regular, Play20Regular, Search16Regular, PersonFeedback20Regular, Settings20Regular, Tooltip } from './genesis';
 import { DEFAULT_COLLECTION_ICON, RepoIcon } from './icons';
-import { LATEST, NONE, latestCount, latestTip, milestoneChips, milestoneMenu, repoChips, repoName, counted, visible, type Container, type MilestoneChip, type Sel } from './board';
+import { LATEST, NONE, countOf, latestCount, latestTip, milestoneChips, milestoneMenu, repoChips, repoName, counted, visible, type Container, type MilestoneChip, type Sel } from './board';
 import { Pop } from './pop';
 import { Menu, MenuItem, MenuList, MenuPopover } from './genesis';
 import { CapacityGauge } from './CapacityGauge';
@@ -59,7 +59,7 @@ export function useRail() {
 }
 
 /** The count of a needs-me tile: the Needs me rows under the repo, milestone, and search filters. */
-export const needsCount = (rows: QueueRow[], sel: Sel): number => counted(rows, { ...sel, needs: true }).length;
+export const needsCount = (rows: QueueRow[], sel: Sel): number => countOf(counted(rows, { ...sel, needs: true }));
 
 /** One collection of the rail: its repos, its count, and its Needs me count. */
 export interface CollectionTile { name: string; repos: Container['chips']; count: number; needs: number; icon?: string }
@@ -72,7 +72,7 @@ export function collectionTiles(rows: QueueRow[], sel: Sel, collections: string[
   const shown = counted(rows, { ...sel, needs: true }, 'repos');
   return repoChips(rows, sel, collections, firstRepos).map((c) => ({
     name: c.name, repos: c.chips, count: c.chips.reduce((n, x) => n + x.count, 0),
-    needs: shown.filter((r) => r.collection === c.name).length, icon: icons[c.name],
+    needs: countOf(shown.filter((r) => r.collection === c.name)), icon: icons[c.name],
   }));
 }
 
