@@ -77,6 +77,8 @@ export interface ChatView {
   context?: { repo: string; number: number; sessionId?: string };
   /** The activity feed of the PR, for the page to merge into the thread by time; the same rows as GET /api/chat/:pr/activity. @req FR:reactor/chat/activity.feed */
   activity?: import('../driver/activity').ActivityEvent[];
+  /** Changes whenever the feed of the PR changes, so the page knows when to read it again. @req FR:reactor/chat/activity.push */
+  activityVersion?: string;
   /** The model and the effort used when the chat sets none. */
   defaultModel?: string;
   defaultEffort?: string;
@@ -86,7 +88,9 @@ export interface ChatView {
 }
 
 /** What the page streams: a whole view, or the text the agent adds to one message. */
-export type ChatEvent = { type: 'view'; view: ChatView } | { type: 'delta'; id: string; text: string }
+export type ChatEvent = { type: 'view'; view: ChatView }
+  /** The feed of the PR changed: the new version with the whole feed, sent to an open chat of that PR only. @req FR:reactor/chat/activity.push */
+  | { type: 'activity'; chatId: string; key: string; version: string; events: import('../driver/activity').ActivityEvent[] } | { type: 'delta'; id: string; text: string }
   /** The PR of the chat left the board, or its worktree was cleaned: the page drops the saved draft of the chat. @req FR:reactor/chat/gone.draft */
   | { type: 'gone'; chatId: string; key: string; reason: 'pr-gone' | 'worktree-cleaned' };
 
@@ -206,6 +210,10 @@ export interface ChatDeps {
   act?: ToriActs;
   /** The activity feed of a PR: what happened for it, by time. @req FR:reactor/chat/activity.feed */
   activity?: (key: string, since?: string) => import('../driver/activity').ActivityEvent[];
+  /** Calls back when anything that feeds an activity feed may have changed: an action, a saved note, a request, a run, or a decision. @req FR:reactor/chat/activity.push */
+  subscribeActivity?: (fn: () => void) => () => void;
+  /** The wait that joins a burst of changes into one check. */
+  pulseMs?: number;
   /** The notes the owner saved for the agent of a PR. @req FR:reactor/chat/note.deliver */
   notes?: (key: string) => { text: string; at: string; delivery?: 'saved' | 'delivered' | 'seen' }[];
   /** Tells the store that a note reached the session or that its agent saw it. */

@@ -50,6 +50,8 @@ interface Chat {
   busyBy?: { runId: string; action: string };
   turn?: Turn; loop?: Promise<void>;
   listeners: Set<(e: ChatEvent) => void>;
+  /** The version of the feed the page has. */
+  actVersion?: string;
   off?: () => void;
   seed?: string;
 }
@@ -133,13 +135,41 @@ export function createChat(d: ChatDeps): ChatApi {
     }
     return out.sort((a, b) => (a.at ?? 0) - (b.at ?? 0));
   };
+  /** A short stable fingerprint of a feed: it changes when a row, its state, or its words change. */
+  const versionOf = (events: { id: string; updated: string; state: string; summary: string }[]): string => {
+    let h = 5381;
+    for (const ch of events.map((e) => `${e.id}|${e.updated}|${e.state}|${e.summary}`).join('\n')) h = ((h * 33) ^ ch.charCodeAt(0)) >>> 0;
+    return `${events.length}.${h.toString(36)}`;
+  };
+  /**
+   * Sends an activity event to each open chat of a PR whose feed changed. A burst joins into one check, and a chat with no listener costs no read.
+   * @req FR:reactor/chat/activity.push
+   */
+  let pulseTimer: ReturnType<typeof setTimeout> | undefined;
+  const pulse = () => {
+    if (pulseTimer) return;
+    pulseTimer = setTimeout(() => {
+      pulseTimer = undefined;
+      if (!d.activity) return;
+      for (const c of chats.values()) {
+        if (c.kind !== 'pr' || !c.key || !c.listeners.size) continue;
+        const events = d.activity(c.key);
+        const version = versionOf(events);
+        if (version === c.actVersion) continue;
+        c.actVersion = version;
+        for (const fn of [...c.listeners]) fn({ type: 'activity', chatId: c.id, key: c.key, version, events });
+      }
+    }, d.pulseMs ?? 250);
+  };
+  d.driver.subscribe(pulse);
+  d.subscribeActivity?.(pulse);
   const viewOf = (c: Chat): ChatView => ({
     chatId: c.id, kind: c.kind, title: c.kind === 'agent' ? (c.title ?? 'Agent') : c.kind === 'reactor' ? 'Tori' : c.kind === 'repo' ? c.repo : `${c.repo}#${c.prNumber}`, ...(c.prNumber !== undefined ? { prNumber: c.prNumber } : {}), repo: c.repo,
     presence: presenceOf(c),
     state: c.kind === 'agent' ? 'idle' : c.turn || c.loop ? 'turn' : c.error ? 'error' : c.busyBy ? 'busy' : 'idle',
     ...(c.busyBy ? { busyBy: c.busyBy } : {}),
     messages: withNotes(c),
-    ...(c.kind === 'pr' && c.key && d.activity ? { activity: d.activity(c.key) } : {}),
+    ...(c.kind === 'pr' && c.key && d.activity ? (() => { const events = d.activity!(c.key); const version = versionOf(events); c.actVersion = version; return { activity: events, activityVersion: version }; })() : {}),
     queued: c.queued.map((q) => q.text),
     ...(c.model ? { model: c.model } : {}), ...(c.effort ? { effort: c.effort } : {}),
     ...(() => { const x = (d.defaults ?? defaults)(); return { ...(x.model ? { defaultModel: x.model } : {}), ...(x.effort ? { defaultEffort: x.effort } : {}) }; })(), plan: c.plan, commands: [...c.commands], spawned: c.spawned.map((x) => ({ ...x })), canDesktop: c.kind === 'agent' ? !!d.agents?.openDesktop : !!c.sessionId && !!d.desktop,

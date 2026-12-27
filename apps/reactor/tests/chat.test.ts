@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { contextRefusal } from '../src/host/chat/context';
 import { createChat } from '../src/host/chat/chat';
-import type { AgentSdk, ChatView, SdkMessage, SdkOptions } from '../src/host/chat/types';
+import type { AgentSdk, ChatEvent, ChatView, SdkMessage, SdkOptions } from '../src/host/chat/types';
 import type { ChatSeam } from '../src/host/driver/types';
 
 const KEY = 'acme/app#7';
@@ -18,7 +18,7 @@ const say = (text: string, session = 's-new'): SdkMessage[] => [
 ];
 async function* yieldAll(list: SdkMessage[]): AsyncGenerator<SdkMessage> { for (const m of list) yield m; }
 
-function rig(o: { act?: import('../src/host/chat/types').ToriActs; recorded?: { key: string; what: string; outcome: string }[]; keepOnInterrupt?: boolean; activity?: (key: string, since?: string) => import('../src/host/driver/activity').ActivityEvent[]; notes?: { text: string; at: string; delivery?: 'saved' | 'delivered' | 'seen' }[]; web?: NonNullable<Parameters<typeof createChat>[0]["web"]>; terse?: boolean; script?: Script; transcript?: Record<string, SdkMessage[]>; last?: { sessionId?: string; cwd?: string; runId?: string; cloudOnly?: boolean }; reactorLast?: { sessionId?: string; cwd?: string; runId?: string }; busy?: { runId: string; action: string }; changedOk?: boolean; exists?: boolean; issues?: import('../src/host/chat/issue').IssueDeps; tailMs?: number; keys?: string[]; agents?: import('../src/host/chat/types').AgentPort } = {}) {
+function rig(o: { act?: import('../src/host/chat/types').ToriActs; recorded?: { key: string; what: string; outcome: string }[]; keepOnInterrupt?: boolean; activity?: (key: string, since?: string) => import('../src/host/driver/activity').ActivityEvent[]; subscribeActivity?: (fn: () => void) => () => void; notes?: { text: string; at: string; delivery?: 'saved' | 'delivered' | 'seen' }[]; web?: NonNullable<Parameters<typeof createChat>[0]["web"]>; terse?: boolean; script?: Script; transcript?: Record<string, SdkMessage[]>; last?: { sessionId?: string; cwd?: string; runId?: string; cloudOnly?: boolean }; reactorLast?: { sessionId?: string; cwd?: string; runId?: string }; busy?: { runId: string; action: string }; changedOk?: boolean; exists?: boolean; issues?: import('../src/host/chat/issue').IssueDeps; tailMs?: number; keys?: string[]; agents?: import('../src/host/chat/types').AgentPort } = {}) {
   const calls: { prompt: string | AsyncIterable<unknown>; o: SdkOptions }[] = [];
   const streamed: { text: string; priority?: string }[] = [];
   const interrupts = { n: 0 };
@@ -61,6 +61,8 @@ function rig(o: { act?: import('../src/host/chat/types').ToriActs; recorded?: { 
     ...(o.issues ? { issues: o.issues } : {}),
     ...(o.act ? { act: o.act } : {}),
     ...(o.activity ? { activity: o.activity } : {}),
+    ...(o.subscribeActivity ? { subscribeActivity: o.subscribeActivity } : {}),
+    pulseMs: 5,
     ...(o.notes ? { notes: () => o.notes!, noteState: (_k: string, at: string, st: 'delivered' | 'seen') => { const n = o.notes!.find((x) => x.at === at); if (n) n.delivery = st; } } : {}),
     ...(o.recorded ? { record: (e: { key: string; what: string; outcome: string }) => { o.recorded!.push(e); }, label: (k: string) => `FH API ${k.slice(k.indexOf('#'))}` } : {}),
     ...(o.web ? { web: o.web } : {}),
@@ -1272,5 +1274,42 @@ describe('the activity feed in a chat', () => {
     expect(r.chat.activity('acme/app#7', '2026-12-26T09:00:00.000Z')).toEqual([ev('req:1')]);
     expect(seen.at(-1)).toBe('2026-12-26T09:00:00.000Z');
     expect(r.chat.activity('acme/other#1')).toEqual([]);
+  });
+});
+
+// @req FR:reactor/chat/activity.push
+describe('activity pushed to an open chat', () => {
+  const ev = (id: string, state: 'requested' | 'started' | 'cancelled' = 'requested') => ({ id, ts: '2026-12-26T10:00:00.000Z', updated: '2026-12-26T10:00:00.000Z', kind: 'sweep', text: 'Sweep requested', summary: 'Sweep requested', detail: {}, state, actor: 'owner' as const, key: 'acme/app#7' });
+  it('sends one activity event with a new version when the feed of that PR changed, wherever the action started, and none when nothing changed', async () => {
+    let feed = [ev('req:1')];
+    const pokes = new Set<() => void>();
+    const r = rig({ activity: () => feed, subscribeActivity: (fn) => { pokes.add(fn); return () => pokes.delete(fn); } });
+    const v = await open(r);
+    expect(v.activityVersion).toBeTruthy();
+    const got: ChatEvent[] = [];
+    r.chat.subscribe(v.chatId, (e) => { got.push(e); });
+    for (const f of pokes) f();
+    await new Promise((ok) => setTimeout(ok, 40));
+    expect(got.filter((e) => e.type === 'activity')).toEqual([]);
+    feed = [ev('req:1', 'started'), ev('req:2')];
+    for (const f of pokes) { f(); f(); f(); }
+    await vi.waitFor(() => expect(got.filter((e) => e.type === 'activity')).toHaveLength(1));
+    const e = got.find((x) => x.type === 'activity') as Extract<ChatEvent, { type: 'activity' }>;
+    expect(e).toMatchObject({ chatId: v.chatId, key: 'acme/app#7', events: feed });
+    expect(e.version).not.toBe(v.activityVersion);
+    expect(r.chat.view(v.chatId)!.activityVersion).toBe(e.version);
+    r.driver.free();
+    await new Promise((ok) => setTimeout(ok, 40));
+    expect(got.filter((x) => x.type === 'activity')).toHaveLength(1);
+  });
+  it('does not send to a chat of another PR, and a chat with no listener costs no read', async () => {
+    const reads: string[] = [];
+    const pokes = new Set<() => void>();
+    const r = rig({ activity: (k) => { reads.push(k); return []; }, subscribeActivity: (fn) => { pokes.add(fn); return () => pokes.delete(fn); } });
+    await open(r);
+    reads.length = 0;
+    for (const f of pokes) f();
+    await new Promise((ok) => setTimeout(ok, 40));
+    expect(reads).toEqual([]);
   });
 });
