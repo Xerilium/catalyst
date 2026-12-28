@@ -135,13 +135,13 @@ a.rx-fo-ref:hover { color: var(--gen-color-text-primary); text-decoration: under
 .rx-fo-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin: 8px 0 0; font-size: 13px; line-height: 20px; color: var(--gen-color-text-primary); }
 .rx-fact { display: inline-flex; align-items: center; gap: 4px; min-height: 24px; }
 .rx-fact svg { flex: none; width: 16px; height: 16px; color: var(--gen-color-text-secondary); }
-.rx-fa { color: var(--gen-color-status-success-fg); }
-.rx-fd { color: var(--gen-color-status-error-fg); }
+.rx-fadd { color: var(--gen-color-status-success-fg); }
+.rx-fdel { color: var(--gen-color-status-error-fg); }
 .rx-fmuted { color: var(--gen-color-text-secondary); }
-.rx-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--gen-color-text-secondary); }
-.rx-dot[data-state=passing] { background: var(--gen-color-status-success-fg); }
-.rx-dot[data-state=failing] { background: var(--gen-color-status-error-fg); }
-.rx-dot[data-state=pending] { background: var(--gen-color-status-warning-fg); }
+.rx-fdot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--gen-color-text-secondary); }
+.rx-fdot[data-state=passing] { background: var(--gen-color-status-success-fg); }
+.rx-fdot[data-state=failing] { background: var(--gen-color-status-error-fg); }
+.rx-fdot[data-state=pending] { background: var(--gen-color-status-warning-fg); }
 .rx-fact [data-state=passing] { color: var(--gen-color-status-success-fg); }
 .rx-fact [data-state=failing] { color: var(--gen-color-status-error-fg); }
 .rx-fact [data-state=pending] { color: var(--gen-color-status-warning-fg); }

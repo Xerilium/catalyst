@@ -324,6 +324,7 @@ Project Maintainer needs to move fast without fear, so that every action has a s
   - **FR:path.options.confirm** (P1): One confirm button MUST send the answer of a question
   - **FR:path.flat** (P2): The question, context, and options MUST sit on the page surface, in no nested container
 - **FR:review.facts** (P2): Details MUST show the facts the board knows, with no wait for the AI: author, size, checks, review state, and last activity, each as an icon and a value in one wrapping strip
+  - **FR:review.facts.align** (P1): Every item of the strip, and every part of an item, MUST sit on one center line
 - **FR:path.details** (P2): The size, checks, review state, and last activity MUST sit in a collapsed `Details` section
 
 ### FR:progress: See progress and how long it takes

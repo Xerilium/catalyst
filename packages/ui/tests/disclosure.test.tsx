@@ -56,11 +56,11 @@ describe('the facts of a PR as one strip', () => {
     expect(author).toHaveTextContent('octo');
     const size = s.querySelector('[data-fact=size]')!;
     expect(size).toHaveTextContent('4 files');
-    expect(size.querySelector('.rx-fa')).toHaveTextContent('+108');
-    expect(size.querySelector('.rx-fd')).toHaveTextContent('-5');
+    expect(size.querySelector('.rx-fadd')).toHaveTextContent('+108');
+    expect(size.querySelector('.rx-fdel')).toHaveTextContent('-5');
     expect(size).toHaveTextContent('25 spec lines');
     const checks = s.querySelector('[data-fact=checks]')!;
-    expect(checks.querySelector('.rx-dot[data-state=failing]')).not.toBeNull();
+    expect(checks.querySelector('.rx-fdot[data-state=failing]')).not.toBeNull();
     expect(checks).toHaveTextContent('Failing');
     expect(s.querySelector('[data-fact=review]')).toHaveTextContent('Not approved yet');
     expect(s.querySelector('[data-fact=review] svg')).not.toBeNull();

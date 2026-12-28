@@ -432,3 +432,15 @@ describe('the shared pieces', () => {
     expect(bad).toEqual([]);
   });
 });
+
+// A class that two sheets style leaks the layout of one into the other: `.rx-fa` (form actions) pushed the added lines of the facts row down.
+// @req FR:reactor/focus/review.facts.align
+describe('the classes of Focus', () => {
+  it('styles no one-class rule of focus.css in another sheet', () => {
+    const bare = (css: string) => new Set([...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/(?:^|[{}])\s*([^{}@;]+)\{/g)].flatMap((m) => m[1]!.split(',').map((x) => x.trim()).filter((x) => /^\.[\w-]+$/.test(x))));
+    const mine = bare(read('focus/focus.css'));
+    expect(mine.size).toBeGreaterThan(10);
+    const twice = files(/\.css$/).flatMap((f) => [...bare(read(f))].filter((c) => mine.has(c)).map((c) => `${c} ${f}`));
+    expect(twice).toEqual([]);
+  });
+});

@@ -407,3 +407,33 @@ run('switching light and dark while the app runs', () => {
     } finally { await page.close(); }
   }, 60000);
 });
+
+// @req FR:reactor/focus/review.facts.align
+run('the facts row of Details', () => {
+  let browser: Browser;
+  beforeAll(async () => { browser = await chromium.launch({ executablePath: CHROME! }); });
+  afterAll(async () => { await browser?.close(); });
+  it('puts every item and every part of an item on one center line', async () => {
+    const page = await browser.newPage({ viewport: { width: 1200, height: 800 } });
+    try {
+      await page.goto(URL_!); await page.waitForTimeout(6000); await calm(page);
+      if (!(await page.locator('[data-testid=focus-leave]').count())) { await page.getByRole('button', { name: /^Focus \(/ }).first().click(); await page.waitForTimeout(1500); const go = page.getByRole('button', { name: /^Start focus/ }); if (await go.count()) await go.first().click(); await page.waitForTimeout(2000); }
+      let seen = false;
+      for (let i = 0; i < 20 && !seen; i++) {
+        const more = page.getByRole('button', { name: 'Details', exact: true }).first();
+        if ((await more.getAttribute('aria-expanded')) !== 'true') await more.click();
+        await page.waitForTimeout(500);
+        const facts = await page.evaluate(() => [...document.querySelectorAll('.rx-fo-facts .rx-fact')].map((f) => { const r = f.getBoundingClientRect(); return { id: (f as HTMLElement).dataset.fact!, top: r.top, mid: r.top + r.height / 2, h: r.height, parts: [...f.children].map((c) => { const q = c.getBoundingClientRect(); return q.top + q.height / 2; }) }; }).filter((f) => f.h > 0));
+        if (facts.some((f) => f.id === 'size')) {
+          seen = true;
+          for (const f of facts) {
+            expect(f.h, f.id + ' is one line tall').toBe(24);
+            expect(Math.abs(f.mid - facts[0]!.mid), f.id + ' is level with the first item').toBeLessThanOrEqual(0.5);
+            for (const m of f.parts) expect(Math.abs(m - f.mid), 'a part of ' + f.id + ' is on its center').toBeLessThanOrEqual(0.5);
+          }
+        } else { await page.getByRole('button', { name: 'Skip', exact: true }).first().click(); await page.waitForTimeout(900); }
+      }
+      expect(seen, 'a card with a size in its facts').toBe(true);
+    } finally { await page.close(); }
+  }, 90000);
+});

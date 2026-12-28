@@ -279,8 +279,8 @@ describe('the facts of a PR with no review', () => {
     const facts = document.querySelector('.rx-fo-facts') as HTMLElement;
     expect(within(facts).getByText('octo')).toBeInTheDocument();
     expect(facts).toHaveTextContent('3 files');
-    expect(facts.querySelector('.rx-fa')).toHaveTextContent('+40');
-    expect(facts.querySelector('.rx-fd')).toHaveTextContent('-12');
+    expect(facts.querySelector('.rx-fadd')).toHaveTextContent('+40');
+    expect(facts.querySelector('.rx-fdel')).toHaveTextContent('-12');
     expect(facts).toHaveTextContent('25 spec lines');
     expect(facts).toHaveTextContent('Failing');
     expect(facts).toHaveTextContent('Not approved yet');
