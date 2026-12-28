@@ -179,15 +179,11 @@ describe('setup screens', () => {
     void ok;
   });
   // @req FR:reactor/setup/wizard.main
-  it('runs the main button on Return, unless the focus is on another button', async () => {
+  it('runs nothing on Return from the sheet: only the focused button acts', async () => {
     const user = userEvent.setup();
     const r = rig(view({ claude: missing('claude', 'brew install claude') }));
     render(<SetupDialog host={r.h} />);
-    const d = await dialog();
-    await user.keyboard('{Enter}');
-    expect(r.spy.setupInstall).toHaveBeenCalledWith('claude');
-    r.spy.setupInstall.mockClear();
-    within(d).getByRole('button', { name: 'Skip for now' }).focus();
+    await dialog();
     await user.keyboard('{Enter}');
     expect(r.spy.setupInstall).not.toHaveBeenCalled();
   });

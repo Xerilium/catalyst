@@ -189,7 +189,7 @@ describe('the card layout', () => {
   it('draws the presence of the agent inline in the card', async () => {
     const user = userEvent.setup();
     await show(rig([withX(1, 'approval', {})], { open: { approval: true } } as never));
-    await user.keyboard('f');
+    await user.click(screen.getByTestId('focus-start'));
     expect(screen.queryByTestId('focus-agent')).toBeNull();
   });
 });

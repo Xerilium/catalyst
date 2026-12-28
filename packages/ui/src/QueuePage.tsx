@@ -964,28 +964,19 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     return () => document.removeEventListener('keydown', down);
   });
 
-  // The single keys: @req FR:reactor/board-page/keys.@keys
-/**
- * @req FR:reactor/board-page/read.active.scroll
- */
-  const chord = useRef(0);
+  // The keys of the board: a focused row keeps its arrows, Enter, and Space; from the page only Cmd+/ acts. @req FR:reactor/board-page/keys.mod
   const keys = useRef<(e: KeyboardEvent) => void>(undefined);
   keys.current = (e) => {
     if (e.defaultPrevented || isTyping(e.target as Element)) return;
     if (focus) return;
-    const k = keyAction({ key: e.key, meta: e.metaKey, ctrl: e.ctrlKey, alt: e.altKey, shift: e.shiftKey }, Date.now() - chord.current < 1500);
-    chord.current = 0;
+    const k = keyAction({ key: e.key, meta: e.metaKey, ctrl: e.ctrlKey, alt: e.altKey, shift: e.shiftKey });
     if (!k) return;
-    const target = e.target as Element;
-    const here = target.closest('li.rx-row[data-key]') as HTMLElement | null;
-    const onRowOrBody = target === document.body || target === here || target === document.documentElement;
-    const cur = view.find((v) => v.key === (here ? here.dataset.key : (focusKey ?? undefined)));
     const stop = () => e.preventDefault();
     if (k.type === 'help') { stop(); setHelpOpen(true); return; }
-    if (k.type === 'focus') { stop(); if (!focus && focusQueue(focusRows(undefined), { now: now() }).length) askFocus(); return; }
-    if (k.type === 'search') { stop(); searchRef.current?.focus(); return; }
-    if (k.type === 'scope') { stop(); document.querySelector<HTMLElement>('.rx-rail [data-tile]')?.focus(); return; }
-    if (k.type === 'chord') { chord.current = Date.now(); return; }
+    const target = e.target as Element;
+    const here = target.closest('li.rx-row[data-key]') as HTMLElement | null;
+    if (!here || target !== here) return;
+    const cur = view.find((v) => v.key === here.dataset.key);
     if (k.type === 'move') {
       if (!view.length) return;
       stop();
@@ -995,24 +986,10 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       el?.focus(); el?.scrollIntoView?.({ block: 'nearest' });
       return;
     }
-    if (k.type === 'group') {
-      const id = (['approval', 'decision', 'review', 'live', 'autopilot-approved', 'autopilot'] as const)[k.n - 1]!;
-      const g = groups.find((x) => x.id === id);
-      if (!g) return;
-      stop();
-      const par = parentOf(id);
-      if (!rowsShown(ps.open ?? {}, id, layout)) patch({ open: { ...ps.open, [id]: true, ...(par ? { [par]: true } : {}) } });
-      owe.current = { key: rowKey(g.rows[0]!) };
-      setFocusKey(rowKey(g.rows[0]!));
-      return;
-    }
-    if (!cur || !onRowOrBody) return;
+    if (!cur) return;
     const { row, key, group } = cur;
     const more = hasDetails(row.detail, group, savedFor(key, row), row.stale);
     if (k.type === 'open') { stop(); open(row.url); }
-    else if (k.type === 'external') { stop(); open(row.url, { external: true }); }
-    else if (k.type === 'action' && host.setAction) { stop(); setMenuKey(key); }
-    else if (k.type === 'comment' && host.setComment) { stop(); pick(row, 'comment'); }
     else if (more && (k.type === 'toggle' || k.type === 'expand' || k.type === 'collapse')) {
       stop();
       const on = k.type === 'toggle' ? !ps.details?.[key] : k.type === 'expand';

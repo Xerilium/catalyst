@@ -9,7 +9,7 @@ const appr = (n: number) => mk(n, 'approval', {}, { action: 'approve', minutes: 
 const go = async () => {
   const user = userEvent.setup();
   await show(rig([appr(1), appr(2), appr(3)], { open: { approval: true } } as never, {}, { setAction: vi.fn(async () => undefined), confirm: vi.fn(async () => true) } as never));
-  await user.keyboard('f');
+  await user.click(screen.getByTestId('focus-start'));
   return user;
 };
 const css = readFileSync(resolve(process.cwd(), 'src/focus/focus.css'), 'utf8');

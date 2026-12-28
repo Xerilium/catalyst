@@ -440,9 +440,12 @@ describe('chat panel', () => {
     await user.keyboard('{ArrowUp}');
     expect(document.activeElement).toBe(arts[29]);
     expect(arts[29]!.tabIndex).toBe(0);
-    await user.keyboard('k');
+    await user.keyboard('{ArrowUp}');
     expect(document.activeElement).toBe(arts[28]);
+    // A letter moves nothing. @req FR:reactor/board-page/keys.mod
     await user.keyboard('j');
+    expect(document.activeElement).toBe(arts[28]);
+    await user.keyboard('{ArrowDown}');
     expect(document.activeElement).toBe(arts[29]);
     await user.keyboard('{Home}');
     expect(document.activeElement).toBe(arts[0]);
@@ -1123,7 +1126,7 @@ describe('cancel a queued message', () => {
     expect(cancel).toHaveBeenCalledWith('c1', 0, 'and then this');
     expect(await boxOf()).toHaveValue('and then this');
   });
-  it('keeps what the owner typed when the composer has text, and cancels with Delete on the focused bubble', async () => {
+  it('keeps what the owner typed when the composer has text, and Delete on the focused bubble cancels nothing', async () => {
     const user = userEvent.setup();
     const cancel = vi.fn(async () => undefined);
     rig(queued(), undefined, undefined, { cancel });
@@ -1132,6 +1135,8 @@ describe('cancel a queued message', () => {
     const art = (await screen.findAllByRole('article')).find((a) => a.hasAttribute('data-queued') && /last one/.test(a.textContent ?? ''))!;
     art.focus();
     await user.keyboard('{Delete}');
+    expect(cancel).not.toHaveBeenCalled();
+    await user.click(within(art).getByRole('button', { name: 'Cancel message' }));
     expect(cancel).toHaveBeenCalledWith('c1', 1, 'last one');
     expect(box).toHaveValue('draft');
   });

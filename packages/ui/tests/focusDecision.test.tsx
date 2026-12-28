@@ -11,7 +11,7 @@ const decide = (n: number, d: Record<string, unknown> = {}) => mk(n, 'decision',
 const go = async (rows: ReturnType<typeof decide>[], host: object = {}) => {
   const user = userEvent.setup();
   await show(rig(rows, { open: { decision: true } } as never, {}, { setAction: vi.fn(async () => undefined), confirm: vi.fn(async () => true), ...host } as never));
-  await user.keyboard('f');
+  await user.click(screen.getByTestId('focus-start'));
   return user;
 };
 afterEach(() => { vi.useRealTimers(); });

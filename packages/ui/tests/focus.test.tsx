@@ -28,10 +28,10 @@ describe('Focus', () => {
     const b = fbtn();
     expect(b).toHaveTextContent('3');
   });
-  // @req FR:reactor/focus/enter.key
+  // @req FR:reactor/focus/enter.button
   it('starts on f and leaves on Escape', async () => {
     const { user } = await start();
-    await user.keyboard('f');
+    await user.click(screen.getByTestId('focus-start'));
     expect(screen.getByRole('region', { name: 'Focus' })).toBeInTheDocument();
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('region', { name: 'Focus' })).toBeNull();
@@ -40,7 +40,7 @@ describe('Focus', () => {
   // @req FR:reactor/focus/card.content.why
   // @req FR:reactor/focus/card.primary
   // @req FR:reactor/focus/undo.hold.notice
-  // @req FR:reactor/focus/keys.accept
+  // @req FR:reactor/focus/keys.accept.mod
   it('shows the first card by tier, with the why line and one primary action', async () => {
     const { user } = await start();
     await user.click(fbtn());
@@ -52,12 +52,12 @@ describe('Focus', () => {
   });
   // @req FR:reactor/focus/undo.hold
   // @req FR:reactor/focus/card.advance
-  // @req FR:reactor/focus/keys.skip
+  // @req FR:reactor/focus/keys.undo
   it('holds an action for 8 seconds, shows the next card at once, and sends it after the hold', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const { user, setAction } = await start();
     await user.click(fbtn());
-    await user.keyboard('{Enter}');
+    await user.keyboard('{Control>}{Enter}{/Control}');
     expect(screen.getByRole('article')).not.toHaveTextContent('Subject 1');
     expect(screen.getByText(/Approve on .* in 8 seconds/)).toBeInTheDocument();
     expect(setAction).not.toHaveBeenCalled();
@@ -69,8 +69,8 @@ describe('Focus', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const { user, setAction } = await start();
     await user.click(fbtn());
-    await user.keyboard('{Enter}');
-    await user.keyboard('u');
+    await user.keyboard('{Control>}{Enter}{/Control}');
+    await user.keyboard('{Control>}z{/Control}');
     expect(screen.getByRole('article')).toHaveTextContent('Subject 1');
     await act(async () => { vi.advanceTimersByTime(9000); });
     expect(setAction).not.toHaveBeenCalled();
@@ -79,7 +79,7 @@ describe('Focus', () => {
   it('sends a held action when the owner leaves Focus', async () => {
     const { user, setAction } = await start();
     await user.click(fbtn());
-    await user.keyboard('{Enter}');
+    await user.keyboard('{Control>}{Enter}{/Control}');
     await user.keyboard('{Escape}');
     await vi.waitFor(() => expect(setAction).toHaveBeenCalled());
   });
@@ -87,7 +87,7 @@ describe('Focus', () => {
   it('moves a skipped card to the end of the walkthrough', async () => {
     const { user } = await start();
     await user.click(fbtn());
-    await user.keyboard('s');
+    await user.click(screen.getByTestId('focus-skip'));
     expect(screen.getByRole('article')).not.toHaveTextContent('Subject 1');
   });
   // @req FR:reactor/focus/card.decision
@@ -95,7 +95,7 @@ describe('Focus', () => {
   it('draws the decision as the interview inside the card, not as a dialog', async () => {
     const { user } = await start();
     await user.click(fbtn());
-    await user.keyboard('s');
+    await user.click(screen.getByTestId('focus-skip'));
     const card = screen.getByRole('article');
     expect(within(card).getByRole('group', { name: 'Answer' })).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).toBeNull();

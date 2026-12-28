@@ -800,7 +800,6 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 /* The answer panel of an AI question. @req FR:reactor/decisions/panel.options */
 .rx-dq { display: flex; flex-direction: column; gap: var(--gen-space-s); margin-block: var(--gen-space-xs); min-width: 0; }
 .rx-dq h4 { margin: 0; font-size: var(--gen-type-body1-size); font-weight: var(--gen-type-weight-semibold); overflow-wrap: anywhere; }
-.rx-dq-key { color: var(--gen-color-text-secondary); font-variant-numeric: tabular-nums; }
 .rx-dq-stale { margin: 0; padding: var(--gen-space-xs) var(--gen-space-s); border-inline-start: 3px solid var(--gen-color-brand-50); }
 .rx-dq-ctx .rx-md { max-width: 100%; overflow-wrap: anywhere; }
 .rx-dq-live { margin: 0; min-height: 1em; font-size: var(--gen-type-caption1-size); }

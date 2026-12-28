@@ -40,7 +40,7 @@ describe('the path to ship', () => {
   // @req FR:reactor/focus/pre.milestone.none
   it('starts at once for one milestone, with no dialog, and reads n of m cleared', async () => {
     const { user } = await start();
-    await user.keyboard('f');
+    await user.click(screen.getByTestId('focus-start'));
     expect(screen.queryByTestId('pre-focus')).toBeNull();
     expect(await screen.findByTestId('focus-ship')).toBeInTheDocument();
     expect(screen.getByTestId('focus-progress')).toHaveTextContent('0 of 5 cleared');
@@ -49,7 +49,7 @@ describe('the path to ship', () => {
   // @req FR:reactor/focus/path.track
   it('draws one segment per PR and labels the track', async () => {
     const { user } = await start();
-    await user.keyboard('f');
+    await user.click(screen.getByTestId('focus-start'));
     const track = await screen.findByTestId('focus-track');
     expect(track.getAttribute('role')).toBe('img');
     expect(screen.getAllByTestId('focus-seg')).toHaveLength(5);
@@ -60,7 +60,7 @@ describe('the path to ship', () => {
   it('shows the due chip in Focus only, and the list header shows the due date otherwise', async () => {
     const { user } = await start();
     expect(document.body.textContent).toMatch(/Jan 9/);
-    await user.keyboard('f');
+    await user.click(screen.getByTestId('focus-start'));
     const chip = await screen.findByTestId('focus-due');
     expect(chip).toHaveTextContent('Due Jan 9');
     // @req FR:reactor/focus/path.name
@@ -70,7 +70,7 @@ describe('the path to ship', () => {
   // @req FR:reactor/focus/path.step.never
   it('never shows a Review or Open the PR main button, and no Preparing card', async () => {
     const { user } = await start();
-    await user.keyboard('f');
+    await user.click(screen.getByTestId('focus-start'));
     await screen.findByTestId('focus-primary');
     for (let i = 0; i < 4; i++) {
       const p = screen.queryByTestId('focus-primary');
@@ -85,7 +85,7 @@ describe('the path to ship', () => {
   // @req FR:reactor/focus/card.nomerge
   it('clears every step by its main button, advances the progress, and ends at the finish state', async () => {
     const { user, r } = await start(board(), {});
-    await user.keyboard('f');
+    await user.click(screen.getByTestId('focus-start'));
     const seen: string[] = [];
     for (let i = 0; i < 6 && !screen.queryByTestId('focus-ship-end'); i++) {
       const p = await screen.findByTestId('focus-primary');
@@ -106,7 +106,7 @@ describe('the path to ship', () => {
   it('opens the GitHub milestone page from Open the milestone', async () => {
     const rows = board().slice(0, 1).map((x) => mk(1, 'approval', { ...ms(), brief: 'Fine.', verdict: 'Safe to approve' }, { action: 'approve', minutes: 1 }));
     const { user, r } = await start(rows);
-    await user.keyboard('f');
+    await user.click(screen.getByTestId('focus-start'));
     await user.click(await screen.findByTestId('focus-primary'));
     if (screen.queryByTestId('focus-send-now')) await user.click(screen.getByTestId('focus-send-now'));
     await waitFor(() => expect(screen.getByTestId('focus-ship-end')).toBeInTheDocument());
@@ -134,7 +134,7 @@ describe('the track', () => {
   // @req FR:reactor/focus/path.track.click
   it('jumps to the step of the segment that the owner clicks', async () => {
     const { user } = await start();
-    await user.keyboard('f');
+    await user.click(screen.getByTestId('focus-start'));
     const first = (await screen.findByTestId('focus-title')).textContent;
     const segs = screen.getAllByTestId('focus-seg');
     await user.click(segs[2]!);
@@ -144,7 +144,7 @@ describe('the track', () => {
   // @req FR:reactor/focus/path.due.none
   it('shows no chip without a due date', async () => {
     const { user } = await start(board(undefined as never).map((r) => ({ ...r, detail: { ...r.detail!, milestone: { name: 'v1.0' } } })));
-    await user.keyboard('f');
+    await user.click(screen.getByTestId('focus-start'));
     await screen.findByTestId('focus-ship');
     expect(screen.queryByTestId('focus-due')).toBeNull();
   });
@@ -170,7 +170,7 @@ describe('the finish title', () => {
   });
   it('never contradicts the counts line in a walked milestone', async () => {
     const { user } = await start(board(), {});
-    await user.keyboard('f');
+    await user.click(screen.getByTestId('focus-start'));
     await user.click(await screen.findByTestId('focus-skip'));
     for (let i = 0; i < 6 && !screen.queryByTestId('focus-ship-end'); i++) {
       const p = screen.queryByTestId('focus-primary');
@@ -189,7 +189,7 @@ describe('the finish title', () => {
   it('says how many still need you when a step was skipped, and Go to them brings them back', async () => {
     const rows = [board()[0]!, board()[1]!];
     const { user } = await start(rows, {});
-    await user.keyboard('f');
+    await user.click(screen.getByTestId('focus-start'));
     await user.click(await screen.findByTestId('focus-skip'));
     await user.click(await screen.findByTestId('focus-skip'));
     const end = await screen.findByTestId('focus-ship-end');

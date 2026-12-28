@@ -245,13 +245,8 @@ export function SetupDialog({ host }: { host: QueueHost; /** Opens the Settings 
       {sc.main && <Button appearance={sc.main.quiet ? 'secondary' : 'primary'} data-primary={sc.main.quiet ? undefined : true} icon={sc.main.icon ? <Open16Regular /> : undefined} onClick={sc.main.run}>{sc.main.label}</Button>}
     </div>
   );
-  // Return runs the main button, unless the focus is on another control or in the terminal.
-  const onKey = (e: React.KeyboardEvent) => {
-    const el = e.target as HTMLElement;
-    if (e.key === 'Enter' && sc.main && !sc.main.quiet && !el.closest('button, a, input, textarea, select, .rx-term')) { e.preventDefault(); sc.main.run(); }
-  };
   return (
-    <SetupDialogShell gated={gated} progress={count} total={NEEDS.length} live={live} foot={footEl} onClose={close} onKey={onKey}>
+    <SetupDialogShell gated={gated} progress={count} total={NEEDS.length} live={live} foot={footEl} onClose={close}>
       <SetupScreen host={host} id={need.id} sc={sc} heading={heading} onFocusMain={focusMain} />
     </SetupDialogShell>
   );

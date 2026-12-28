@@ -255,7 +255,7 @@ Project Maintainer needs to narrow the board to one repo, one milestone, or one 
   - **FR:filter.scope.space** (P1): Page MUST NOT list repos in the rail itself, and MUST NOT take board width for chip rows
 - **FR:filter.search** (P1): Page MUST filter by number, title, repo name, feature, and subject as the owner types, and MUST NOT match the type prefix of a title or the owner of a repo
   - **FR:filter.search.ring** (P1): Search box MUST draw its focus ring around the whole box, border included, and no ring on its inner field
-  - **FR:filter.search.keys** (P2): `/` and `Cmd+F` or `Ctrl+F` MUST focus the search box, and `Esc` MUST clear it, then leave it
+  - **FR:filter.search.keys** (P2): `Cmd+F` or `Ctrl+F` MUST focus the search box, and `Esc` MUST clear it, then leave it
 - **FR:filter.combine** (P1): Page MUST combine repo, milestone, and search with AND
 - **FR:filter.counts** (P1): Chip counts MUST reflect the other active filters and the search
   - **FR:filter.counts.same** (P1): The count of every tile (view, collection, repo, milestone, Sweep) MUST be the number of rows the list would show if that tile were picked, with the rest of the selection held fixed, and the header count MUST be the same function of the current selection; with several collections picked, a view tile MUST count the union once per PR; a pinned or snoozed row MUST count in none
@@ -403,26 +403,29 @@ Project Maintainer needs a clicked PR to open beside the list so that they read 
 
 Project Maintainer needs every board action on the keyboard so that they clear the list without the pointer.
 
-- **FR:keys.@keys** (P1): Interface: single keys, active while no text field has the focus and no modifier is held
-- **FR:keys.advertise** (P1): Page MUST list shortcuts in exactly two places: the Keyboard shortcuts dialog (`?` and a menu entry), and a native-style accelerator at the right of a menu item whose exact command has one; no tooltip, label, hint line, or key chip elsewhere shows a key
+- ~~**FR:keys.@keys**~~: [deprecated: FR:keys.mod] Interface: single keys, active while no text field has the focus and no modifier is held
+- **FR:keys.mod** (P0): The board MUST act only on a key held with `Cmd` (`Ctrl` off macOS), on `Esc`, or on a key of the control that has the focus: a single key from the page MUST never act, move, or open anything
+- **FR:keys.sheet** (P1): `Cmd+/` MUST open the cheat sheet
+- **FR:keys.advertise** (P1): Page MUST list shortcuts in exactly two places: the Keyboard shortcuts dialog (`Cmd+/` and a menu entry), and a native-style accelerator at the right of a menu item whose exact command has one; no tooltip, label, hint line, or key chip elsewhere shows a key
 - **FR:keys.rows** (P1): Page MUST keep one row in the tab order
-  - **FR:keys.rows.move** (P1): Page MUST move the focus between rows with `j` and `k`, or `Down` and `Up`
+  - ~~**FR:keys.rows.move**~~: [deprecated: FR:keys.rows.arrows] Page MUST move the focus between rows with `j` and `k`, or `Down` and `Up`
+  - **FR:keys.rows.arrows** (P1): `Down` and `Up` MUST move the focus between rows only while a row has the focus
   - **FR:keys.rows.closed** (P2): Page MUST skip the rows of a closed group
   - **FR:keys.rows.ring** (P2): Row MUST show a 2px accent focus ring
-- **FR:keys.open** (P1): `Enter` MUST load the PR of the focused row in the pane
-  - **FR:keys.open.external** (P2): `o` MUST open the PR in the default browser
-- **FR:keys.details** (P1): `Space` and `Right` MUST open the details of the focused row
-  - **FR:keys.details.close** (P1): `Left` MUST close the details
-  - **FR:keys.details.toggle** (P2): `Space` MUST close open details
-- **FR:keys.action** (P1): `a` MUST open the action select of the focused row
-- **FR:keys.comment** (P1): `c` MUST open the comment box of the focused row
-- **FR:keys.search** (P1): `/` MUST focus the search field
-- **FR:keys.scope** (P2): `s` MUST focus the scope rail
-- **FR:keys.group** (P2): `g` then a digit from 1 to 6 MUST move the focus to the first row of that group, in Flat and in Layered
+- **FR:keys.open** (P1): `Enter` on a focused row MUST load its PR in the pane
+  - ~~**FR:keys.open.external**~~: [deprecated: FR:keys.mod] `o` MUST open the PR in the default browser
+- **FR:keys.details** (P1): `Space` and `Right` on a focused row MUST open its details
+  - **FR:keys.details.close** (P1): `Left` on a focused row MUST close its details
+  - **FR:keys.details.toggle** (P2): `Space` on a focused row MUST close open details
+- ~~**FR:keys.action**~~: [deprecated: FR:keys.mod] `a` MUST open the action select of the focused row
+- ~~**FR:keys.comment**~~: [deprecated: FR:keys.mod] `c` MUST open the comment box of the focused row
+- ~~**FR:keys.search**~~: [deprecated: FR:filter.search.keys] `/` MUST focus the search field
+- ~~**FR:keys.scope**~~: [deprecated: FR:keys.mod] `s` MUST focus the scope rail
+- ~~**FR:keys.group**~~: [deprecated: FR:keys.mod] `g` then a digit from 1 to 6 MUST move the focus to the first row of that group, in Flat and in Layered
   - Groups 1 to 6 are Recommend: Approve, Needs decision, Recommend: Request changes, Needs live test, Needs Autopilot Approved, and Needs Autopilot Pending review
-  - **FR:keys.group.open** (P2): Page MUST open a closed group it jumps to
+  - ~~**FR:keys.group.open**~~: [deprecated: FR:keys.mod] Page MUST open a closed group it jumps to
 - **FR:keys.escape** (P2): `Esc` MUST clear the search first, then close an open menu
-- **FR:keys.help** (P2): `?` MUST open a cheat sheet that lists these keys
+- ~~**FR:keys.help**~~: [deprecated: FR:keys.sheet] `?` MUST open a cheat sheet that lists these keys
   - **FR:look.dialog.fit** (P2): Every dialog MUST keep a 16px margin from each edge of the window, and be at most 600px wide, unless its own rule sets a size
   - **FR:look.perf** (P2): A change to one row MUST draw that row alone on a board of 400 PRs. A row MUST open in under 100ms
   - **FR:look.perf.chunks** (P2): A view of more than 100 PRs MUST draw its first 100 rows at once and the rest in chunks, so a switch of view answers in under 100ms

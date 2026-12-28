@@ -745,27 +745,32 @@ describe('rail flyout', () => {
 describe('keys', () => {
   const rows = [mk(1, 'approval', { why: 'W1' }), mk(2, 'approval', { why: 'W2' }), mk(3, 'paused', { why: 'W3' }), mk(4, 'decision', { why: 'W4' })];
   const focused = () => document.activeElement?.closest('li')?.getAttribute('data-key');
+  /** Puts the keyboard focus on the one row of the tab order. */
+  const onRow = () => act(() => document.querySelector<HTMLElement>('li.rx-row[tabindex="0"]')!.focus());
   // @req FR:reactor/board-page/keys.rows
   it('keeps one row in the tab order', async () => {
     await show(rig({ rows }));
     expect([...document.querySelectorAll('li.rx-row')].filter((l) => l.getAttribute('tabindex') === '0')).toHaveLength(1);
   });
   // @req FR:reactor/board-page/keys.rows.move
+  // @req FR:reactor/board-page/keys.rows.arrows
   // @req FR:reactor/board-page/keys.rows.closed
-  it('moves the focus between rows with j and k, Down and Up, and skips the rows of a closed group', async () => {
+  // @req FR:reactor/board-page/keys.mod
+  it('moves the focus between rows with Down and Up from a focused row, skips the rows of a closed group, and takes no letter and no arrow from the page', async () => {
     const user = userEvent.setup();
     await show(rig({ rows }));
+    await user.keyboard('j{ArrowDown}');
+    expect(focused()).toBeUndefined();
+    onRow();
     await user.keyboard('j');
     expect(focused()).toBe('acme/app#1');
-    await user.keyboard('j');
+    await user.keyboard('{ArrowDown}');
     expect(focused()).toBe('acme/app#2');
     await user.keyboard('{ArrowDown}');
     expect(focused()).toBe('acme/app#4');
     await user.keyboard('{ArrowDown}');
     expect(focused()).toBe('acme/app#4');
-    await user.keyboard('k');
-    expect(focused()).toBe('acme/app#2');
-    await user.keyboard('{ArrowUp}');
+    await user.keyboard('{ArrowUp}{ArrowUp}');
     expect(focused()).toBe('acme/app#1');
   });
   /**
@@ -811,17 +816,20 @@ describe('keys', () => {
   /**
    * @req FR:reactor/board-page/keys.open
    * @req FR:reactor/board-page/read.click.focus
-   * @req FR:reactor/board-page/keys.open.external
    */
-  it('loads the PR on Enter and keeps the focus on the board, and opens the default browser on o', async () => {
+  it('loads the PR on Enter from a focused row and keeps the focus on the board, and takes no o', async () => {
     const user = userEvent.setup();
     const r = await show(rig({ rows, pane: true }));
-    await user.keyboard('j{Enter}');
+    await user.keyboard('{Enter}');
+    expect(r.h.open).not.toHaveBeenCalled();
+    onRow();
+    await user.keyboard('{Enter}');
     expect(r.h.open).toHaveBeenCalledWith('https://github.com/acme/app/pull/1');
     expect(focused()).toBe('acme/app#1');
     expect(r.command).not.toHaveBeenCalledWith({ type: 'focus' });
+    (r.h.open as ReturnType<typeof vi.fn>).mockClear();
     await user.keyboard('o');
-    expect(r.h.open).toHaveBeenLastCalledWith('https://github.com/acme/app/pull/1', { external: true });
+    expect(r.h.open).not.toHaveBeenCalled();
   });
   /**
    * @req FR:reactor/board-page/keys.details
@@ -831,7 +839,8 @@ describe('keys', () => {
   it('opens details on Space or Right, closes them on Left, and toggles on Space', async () => {
     const user = userEvent.setup();
     await show(rig({ rows }));
-    await user.keyboard('j ');
+    onRow();
+    await user.keyboard(' ');
     expect(screen.getByText('W1')).toBeInTheDocument();
     await user.keyboard(' ');
     expect(screen.queryByText('W1')).toBeNull();
@@ -840,48 +849,20 @@ describe('keys', () => {
     await user.keyboard('{ArrowLeft}');
     expect(screen.queryByText('W1')).toBeNull();
   });
-  /**
-   * @req FR:reactor/board-page/keys.action
-   * @req FR:reactor/board-page/keys.comment
-   * @req FR:reactor/board-page/keys.names
-   */
-  it('opens the action menu on a, with the key in the Comment tooltip, and the comment box on c', async () => {
+  // @req FR:reactor/board-page/keys.mod
+  it('takes no letter for the action menu, the comment box, the search, a group, or Focus', async () => {
     const user = userEvent.setup();
     await show(rig({ rows }));
-    await user.keyboard('ja');
-    expect(await screen.findByRole('menuitem', { name: /Message agent…/ })).toHaveAttribute('title', expect.not.stringContaining('(c)'));
-    await user.click(screen.getByRole('menuitem', { name: /Message agent…/ }));
-    expect(within(rowOf(1)).getByRole('textbox')).toBeInTheDocument();
-  });
-  // @req FR:reactor/board-page/keys.comment
-  it('opens the comment box on c', async () => {
-    const user = userEvent.setup();
-    await show(rig({ rows }));
-    await user.keyboard('jc');
-    expect(within(rowOf(1)).getByRole('textbox')).toBeInTheDocument();
-  });
-  // @req FR:reactor/board-page/keys.search
-  it('focuses the search field on /', async () => {
-    const user = userEvent.setup();
-    await show(rig({ rows }));
-    await user.keyboard('/');
-    expect(screen.getByRole('searchbox')).toHaveFocus();
-    await user.keyboard('j');
-    expect(screen.getByRole('searchbox')).toHaveValue('j');
+    onRow();
+    await user.keyboard('acsfg1/?');
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByTestId('focus-view')).toBeNull();
+    expect(within(rowOf(1)).queryByRole('textbox')).toBeNull();
+    expect(screen.getByRole('searchbox')).not.toHaveFocus();
+    expect(focused()).toBe('acme/app#1');
   });
   // @req FR:reactor/board-page/keys.group
-  // @req FR:reactor/board-page/keys.group.open
-  it('jumps to the first row of a Needs me group on g and a digit, and opens a closed group', async () => {
-    const user = userEvent.setup();
-    const r = await show(rig({ rows: [mk(1, 'approval'), mk(2, 'autopilot'), mk(3, 'autopilot')], state: { open: { approval: true, autopilot: false } } }));
-    expect(screen.queryByRole('link', { name: '2' })).toBeNull();
-    await user.keyboard('g6');
-    await waitFor(() => expect(focused()).toBe('acme/app#2'));
-    expect(screen.getByRole('link', { name: '2' })).toBeInTheDocument();
-    expect(r.saves.at(-1)!.open!.autopilot).toBe(true);
-    await user.keyboard('g1');
-    await waitFor(() => expect(focused()).toBe('acme/app#1'));
-  });
   // @req FR:reactor/board-page/read.active.scroll
   it('scrolls the row into view after a keyboard move', async () => {
     const user = userEvent.setup();
@@ -889,25 +870,26 @@ describe('keys', () => {
     Element.prototype.scrollIntoView = scroll;
     await show(rig({ rows }));
     expect(scroll).not.toHaveBeenCalled();
-    await user.keyboard('j');
+    onRow();
+    await user.keyboard('{ArrowDown}');
     expect(scroll).toHaveBeenCalled();
   });
   /**
-   * @req FR:reactor/board-page/keys.help
+   * @req FR:reactor/board-page/keys.sheet
    * @req FR:reactor/board-page/keys.help.size
    * @req FR:reactor/board-page/keys.help.close
    * @req FR:reactor/board-page/keys.help.layer
    * @req FR:reactor/board-page/read.layer
    */
-  it('opens a cheat sheet on ? beside the pane, keeps the pane in view, and returns the focus to the row on Esc', async () => {
+  it('opens a cheat sheet on Cmd+/ beside the pane, keeps the pane in view, and returns the focus to the row on Esc', async () => {
     const user = userEvent.setup();
     const r = await show(rig({ rows, pane: true, state: { pane: { open: true, url: 'https://github.com/acme/app/pull/1' } } }));
-    await user.keyboard('j');
+    onRow();
     r.command.mockClear();
-    await user.keyboard('?');
+    await user.keyboard('{Control>}/{/Control}');
     const dialog = await screen.findByRole('dialog', { name: 'Keyboard shortcuts' });
     expect(dialog).toHaveClass('rx-keys');
-    for (const key of ['j', 'Enter', 'a', 'c', 'o', '/', 'g', 'Esc', '?']) expect(within(dialog).getAllByText(key).length).toBeGreaterThan(0);
+    for (const key of ['Enter', 'Space', 'Esc', 'Ctrl+F', 'Ctrl+/']) expect(within(dialog).getAllByText(key).length).toBeGreaterThan(0);
     expect(screen.getByTestId('layer-root')).toContainElement(dialog);
     expect(r.command).not.toHaveBeenCalledWith({ type: 'bounds', bounds: null });
     await user.keyboard('{Escape}');
@@ -918,7 +900,7 @@ describe('keys', () => {
     const user = userEvent.setup();
     const r = await show(rig({ rows }));
     await user.click(screen.getByRole('searchbox'));
-    await user.keyboard('a?');
+    await user.keyboard('a?{Control>}/{/Control}');
     expect(screen.queryByRole('menu')).toBeNull();
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(r.h.open).not.toHaveBeenCalled();

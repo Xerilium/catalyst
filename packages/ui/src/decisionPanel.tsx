@@ -90,8 +90,7 @@ export function DecisionPanel({ set, open, prKey }: { set: QuestionSet; open: Op
         set={set} prKey={prKey} open={open} preselect={false} sendText={set.state === 'stale' ? S.dqAnswerAnyway : S.dqSubmit} otherLabel={S.dqOther}
         // Esc returns to the row. @req FR:reactor/decisions/use.keys
         onEscape={() => (root.current?.closest<HTMLElement>('[data-row]') ?? null)?.focus()}
-        // D asks the AI. @req FR:reactor/decisions/panel.discuss
-        onKey={(e) => { if (e.key === 'd' && api?.discuss) { api.discuss(prKey, discussDraft(set)); return true; } return false; }}
+        // The button asks the AI. @req FR:reactor/decisions/panel.discuss
         extra={
           <>
             {api?.discuss && <Button size="small" appearance="secondary" onClick={() => api.discuss!(prKey, discussDraft(set))}>{S.dqDiscuss}</Button>}

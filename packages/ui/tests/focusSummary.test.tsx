@@ -8,7 +8,7 @@ const rows = () => [mk(1, 'approval', {}, { action: 'approve', minutes: 1 }), mk
 const go = async (r: ReturnType<typeof rows>) => {
   const user = userEvent.setup();
   await show(rig(r, { open: { approval: true } } as never, {}, { setAction: vi.fn(async () => undefined), confirm: vi.fn(async () => true) } as never));
-  await user.keyboard('f');
+  await user.click(screen.getByTestId('focus-start'));
   return user;
 };
 const box = () => screen.getByTestId('focus-summary');
@@ -45,9 +45,9 @@ describe('the walkthrough report', () => {
   // @req FR:reactor/focus/progress.summary.line
   it('names each PR in its section, with the action, the return time, and the reason', async () => {
     const user = await go(rows());
-    await user.keyboard('{Enter}');
-    await user.keyboard('s');
-    await user.keyboard('l');
+    await user.keyboard('{Control>}{Enter}{/Control}');
+    await user.click(screen.getByTestId('focus-skip'));
+    await user.click(screen.getByTestId('focus-overflow')); await user.click(await screen.findByTestId('focus-snooze'));
     expect(screen.getByRole('heading', { level: 1, name: 'Done for now' })).toBeInTheDocument();
     const moved = within(box()).getByRole('region', { name: /Moved forward/ });
     expect(moved).toHaveTextContent('Subject 1');
@@ -62,7 +62,7 @@ describe('the walkthrough report', () => {
   // @req FR:reactor/focus/progress.summary.plain
   it('shows no time saved, no count list, and no emoji', async () => {
     const user = await go(rows());
-    await user.keyboard('{Enter}'); await user.keyboard('s'); await user.keyboard('s');
+    await user.keyboard('{Control>}{Enter}{/Control}'); await user.click(screen.getByTestId('focus-skip')); await user.click(screen.getByTestId('focus-skip'));
     expect(box()).not.toHaveTextContent(/saved|spent|Walkthrough done|PRs? done/);
     expect(box().getAttribute('role')).toBeNull();
     expect(/\p{Extended_Pictographic}/u.test(box().textContent ?? '')).toBe(false);
@@ -71,7 +71,7 @@ describe('the walkthrough report', () => {
   // @req FR:reactor/focus/progress.summary.again
   it('says Nothing moved this time, and offers Go again as the main button', async () => {
     const user = await go(rows());
-    for (let i = 0; i < 3; i++) await user.keyboard('s');
+    for (let i = 0; i < 3; i++) await user.click(screen.getByTestId('focus-skip'));
     expect(screen.getByRole('heading', { level: 1, name: 'Nothing moved this time' })).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: /Moved forward/ })).toBeNull();
     expect(within(box()).getAllByRole('button')[0]).toHaveTextContent('Go again');
@@ -80,7 +80,7 @@ describe('the walkthrough report', () => {
   // @req FR:reactor/focus/states.empty.back
   it('says Your queue is clear when all is done, with Back to the list as the main button', async () => {
     const user = await go(rows());
-    for (let i = 0; i < 3; i++) await user.keyboard('{Enter}');
+    for (let i = 0; i < 3; i++) await user.keyboard('{Control>}{Enter}{/Control}');
     expect(screen.getByRole('heading', { level: 1, name: 'Your queue is clear' })).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: /For later/ })).toBeNull();
     expect(screen.queryByRole('region', { name: /Still waiting/ })).toBeNull();
@@ -91,16 +91,16 @@ describe('the walkthrough report', () => {
     const r = [mk(1, 'approval', {}, { action: 'approve', minutes: 1 }), mk(2, 'approval', {}, { action: 'approve', minutes: 4 }), mk(3, 'approval', {}, { action: 'approve', minutes: 4 })];
     const user = await go(r);
     await user.selectOptions(screen.getByTestId('focus-scope'), 'box5');
-    await user.keyboard('{Enter}');
-    await user.keyboard('{Enter}');
+    await user.keyboard('{Control>}{Enter}{/Control}');
+    await user.keyboard('{Control>}{Enter}{/Control}');
     const waiting = within(box()).getByRole('region', { name: /Still waiting on you/ });
     expect(within(waiting).getAllByRole('listitem').length).toBeGreaterThan(0);
     expect(within(box()).getByTestId('focus-open-next')).toHaveTextContent(/^Open \w+ \d/);
   });
-  // @req FR:reactor/focus/a11y.focus
+  // @req FR:reactor/focus/a11y.focus.title
   it('moves the keyboard focus to the heading', async () => {
     const user = await go(rows());
-    for (let i = 0; i < 3; i++) await user.keyboard('s');
+    for (let i = 0; i < 3; i++) await user.click(screen.getByTestId('focus-skip'));
     expect(screen.getByRole('heading', { level: 1, name: 'Nothing moved this time' })).toHaveFocus();
   });
 });

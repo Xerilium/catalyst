@@ -11,7 +11,7 @@ describe('test layout', () => {
   it('keeps an open dialog visible to role queries, and focuses its first control', async () => {
     const user = userEvent.setup();
     await show(rig([mk(1, 'approval'), mk(2, 'review')]));
-    await user.keyboard('?');
+    await user.keyboard('{Control>}/{/Control}');
     await new Promise((r) => setTimeout(r, 600));
     const dlg = screen.getByRole('dialog', { name: 'Keyboard shortcuts' });
     expect(dlg).not.toHaveAttribute('aria-hidden');

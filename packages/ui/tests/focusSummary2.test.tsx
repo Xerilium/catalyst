@@ -12,7 +12,7 @@ const go = async (rows: ReturnType<typeof appr>[], setAction = vi.fn(async () =>
   const user = userEvent.setup();
   const r = rig(rows, { open: { approval: true, decision: true }, ...state } as never, {}, { setAction, confirm: vi.fn(async () => true) } as never);
   await show(r);
-  await user.keyboard('f');
+  await user.click(screen.getByTestId('focus-start'));
   return { user, setAction, saves: r.saves };
 };
 const box = () => screen.getByTestId('focus-summary');
@@ -29,7 +29,7 @@ describe('the report gaps', () => {
   it('shows Did not send with Try again when the action fails, and sends it again', async () => {
     const setAction = vi.fn(async () => { throw new Error('No'); });
     const { user } = await go([appr(1)], setAction);
-    await user.keyboard('{Enter}');
+    await user.keyboard('{Control>}{Enter}{/Control}');
     await user.click(screen.getByTestId('focus-send-now'));
     const row = await within(box()).findByText('Did not send');
     expect(row).toBeInTheDocument();
@@ -41,8 +41,8 @@ describe('the report gaps', () => {
   it('says how many did not send when 2 or more fail, with Try all again', async () => {
     const setAction = vi.fn(async () => { throw new Error('No'); });
     const { user } = await go([appr(1), appr(2)], setAction);
-    await user.keyboard('{Enter}');
-    await user.keyboard('{Enter}');
+    await user.keyboard('{Control>}{Enter}{/Control}');
+    await user.keyboard('{Control>}{Enter}{/Control}');
     await user.click(screen.getAllByTestId('focus-send-now')[0]!);
     expect(await screen.findByText('2 actions did not send')).toBeInTheDocument();
     setAction.mockClear();
@@ -52,7 +52,7 @@ describe('the report gaps', () => {
   // @req FR:reactor/focus/progress.summary.more
   it('shows 5 rows of a long section, and the rest behind Show n more', async () => {
     const { user } = await go([1, 2, 3, 4, 5, 6, 7].map(appr));
-    for (let i = 0; i < 7; i++) await user.keyboard('{Enter}');
+    for (let i = 0; i < 7; i++) await user.keyboard('{Control>}{Enter}{/Control}');
     const sec = within(box()).getByRole('region', { name: /Moved forward/ });
     expect(within(sec).getAllByRole('listitem')).toHaveLength(5);
     await user.click(within(sec).getByRole('button', { name: 'Show 2 more' }));
@@ -62,7 +62,7 @@ describe('the report gaps', () => {
   // @req FR:reactor/focus/progress.summary.persist
   it('saves the outcome of each card with the walkthrough, and reads it back', async () => {
     const first = await go([appr(1), appr(2)]);
-    await first.user.keyboard('{Enter}');
+    await first.user.keyboard('{Control>}{Enter}{/Control}');
     const saved = first.saves.at(-1) as { focus?: { outcomes?: Record<string, { label: string }> } };
     expect(saved.focus?.outcomes?.['acme/app#1']?.label).toBe('Approve');
   });
@@ -98,7 +98,7 @@ describe('the agent command stream', () => {
     const user = userEvent.setup();
     await show(rig([appr(1)], { open: { approval: true } } as never, {}, { focus: { publish: vi.fn(), onCommand } } as never));
     expect(onCommand).not.toHaveBeenCalled();
-    await user.keyboard('f');
+    await user.click(screen.getByTestId('focus-start'));
     expect(onCommand).toHaveBeenCalledTimes(1);
     await user.keyboard('{Escape}');
     expect(off).toHaveBeenCalled();

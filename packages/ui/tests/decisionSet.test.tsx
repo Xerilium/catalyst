@@ -49,11 +49,11 @@ describe("a question set in the shared card", () => {
     expect((answers[0]![1] as { answers: unknown[] }).answers).toEqual([{ question: "a", options: ["Beta"] }, { question: "b", options: ["Alpha"] }]);
     await vi.waitFor(() => expect(onDone).toHaveBeenCalledWith("Beta, Alpha"));
   });
-  it("is driven by a number key that picks an option", async () => {
+  it("takes no number key: a digit chooses nothing", async () => {
     const { user } = setup(one);
     await user.click(screen.getByText("Question One?"));
     await user.keyboard("1");
-    expect(screen.getByRole("radio", { name: /Alpha/ })).toBeChecked();
+    expect(screen.getByRole("radio", { name: /Alpha/ })).not.toBeChecked();
   });
   it("shows the error when the post fails, keeps the answers, and does not report done", async () => {
     const post = vi.fn(async (p: string, ..._r: unknown[]) => { if (p.endsWith("/answer")) throw new Error("GitHub is down"); return {}; });
@@ -86,22 +86,23 @@ describe("a question set in the shared card", () => {
     setup(set);
     expect(screen.getByText(/Why: It leaves one migration/)).toBeInTheDocument();
   });
-  // @req FR:reactor/decisions/use.keys
+  // @req FR:reactor/decisions/use.keys.safe
   describe('keys of the shared card', () => {
-    it('goes on with Enter once the question is answered, goes back with Back or Backspace, and sends with Enter on the last', async () => {
+    it('takes no Enter, digit, or Backspace from the card, goes back with the Back button, and sends with Ctrl+Enter', async () => {
       const { user, post } = setup(one);
+      await user.click(screen.getByRole('radio', { name: /Alpha/ }));
       await user.click(screen.getByText('Question One?'));
       await user.keyboard('{Enter}');
+      expect(screen.getByText('Question 1 of 2')).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Next' }));
+      await user.click(screen.getByText('Question Two?'));
+      await user.keyboard('{Backspace}');
       expect(screen.getByText('Question 2 of 2')).toBeInTheDocument();
       await user.click(screen.getByRole('button', { name: 'Back' }));
       expect(screen.getByText('Question 1 of 2')).toBeInTheDocument();
-      await user.keyboard('{Enter}');
-      await user.keyboard('1');
-      await user.keyboard('{Backspace}');
-      expect(screen.getByText('Question 1 of 2')).toBeInTheDocument();
-      await user.keyboard('{Enter}');
-      await user.keyboard('2');
-      await user.keyboard('{Enter}');
+      await user.click(screen.getByRole('button', { name: 'Next' }));
+      await user.click(screen.getByRole('radio', { name: /Alpha/ }));
+      await user.keyboard('{Control>}{Enter}{/Control}');
       await vi.waitFor(() => expect(post).toHaveBeenCalledWith('/api/decisions/s1/answer', expect.anything()));
     });
     it('moves between the checkboxes of a many-answer question with Up and Down', async () => {
@@ -114,14 +115,14 @@ describe("a question set in the shared card", () => {
       await user.keyboard('{ArrowUp}');
       expect(document.activeElement).toBe(first);
     });
-    it('opens the text box with o and the note with n, and sends with Ctrl+Enter', async () => {
+    it('takes no letter for the text box or the note, and sends with Ctrl+Enter', async () => {
       const { user, post } = setup(single);
       await user.click(screen.getByText('Question Three?'));
-      await user.keyboard('o');
+      await user.keyboard('on');
+      expect(screen.queryByRole('textbox')).toBeNull();
+      await user.click(screen.getByRole('radio', { name: /Something else/ }));
       expect(screen.getByRole('textbox', { name: /Something else/ })).toBeInTheDocument();
-      await user.click(screen.getByText('Question Three?'));
-      await user.keyboard('2');
-      await user.keyboard('n');
+      await user.click(screen.getByRole('button', { name: 'Add a note' }));
       expect(screen.getByRole('textbox', { name: 'Note (optional)' })).toBeInTheDocument();
       await user.keyboard('{Control>}{Enter}{/Control}');
       await vi.waitFor(() => expect(post).not.toHaveBeenCalledWith('/api/decisions/s2/answer', { answers: [] }));

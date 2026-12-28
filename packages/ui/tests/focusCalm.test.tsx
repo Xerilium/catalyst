@@ -68,10 +68,10 @@ describe('the pane', () => {
   it('opens when Focus starts and follows each card', async () => {
     const open = vi.fn();
     const { user, saves } = await go({}, { pane: pane(), open });
-    await user.keyboard('f');
+    await user.click(screen.getByTestId('focus-start'));
     expect(open).toHaveBeenLastCalledWith('https://github.com/acme/app/pull/1');
     await waitFor(() => expect(saves.at(-1)?.pane?.open).toBe(true));
-    await user.keyboard('j');
+    await user.keyboard('{Control>}{ArrowRight}{/Control}');
     expect(open).toHaveBeenLastCalledWith('https://github.com/acme/app/pull/3');
   });
 });
@@ -83,7 +83,7 @@ describe('the calm card', () => {
   // @req FR:reactor/focus/view.commands
   it('has a Leave focus command, no close button, and shows the progress in the header', async () => {
     const { user } = await go();
-    await user.keyboard('f');
+    await user.click(screen.getByTestId('focus-start'));
     // @req FR:reactor/focus/view.exit
     expect(screen.queryByRole('button', { name: 'Exit Focus' })).toBeNull();
     expect(document.querySelector('.rx-head [data-testid=focus-exit]')).toBeNull();
@@ -97,7 +97,7 @@ describe('the calm card', () => {
   // @req FR:reactor/focus/view.scope
   it('has one compact scope and mode control with the counts, and no Take row', async () => {
     const { user } = await go();
-    await user.keyboard('f');
+    await user.click(screen.getByTestId('focus-start'));
     const sel = screen.getByTestId('focus-scope');
     expect(sel).toHaveAccessibleName('Show all');
     expect(sel.querySelector('option:checked')?.textContent).toBe('Show all · 3');
@@ -107,7 +107,7 @@ describe('the calm card', () => {
   // @req FR:reactor/focus/view.text
   it('derives the lines from structured fields, with no joined labels and no stray marks', async () => {
     const { user } = await go();
-    await user.keyboard('f');
+    await user.click(screen.getByTestId('focus-start'));
     expect(card()).not.toHaveTextContent('Needs review:');
     expect(card()).not.toHaveTextContent(/Needs review: Recommend/);
     expect(within(card()).queryByText('?')).toBeNull();
@@ -125,7 +125,7 @@ describe('the calm card', () => {
   // @req FR:reactor/focus/card.alternatives
   it('has one primary button, one alternative, Skip, and an overflow menu with Snooze', async () => {
     const { user } = await go();
-    await user.keyboard('f');
+    await user.click(screen.getByTestId('focus-start'));
     expect(document.querySelectorAll('[data-testid="focus-card"] [data-primary]')).toHaveLength(1);
     expect(screen.getByTestId('focus-primary')).toHaveTextContent('Approve');
     expect(screen.getByTestId('focus-alt-request-changes')).toBeInTheDocument();
@@ -135,16 +135,16 @@ describe('the calm card', () => {
     expect(await screen.findByTestId('focus-snooze')).toHaveTextContent('Snooze until Monday');
   });
   // @req FR:reactor/focus/view.keys
-  // @req FR:reactor/focus/keys.show
-  it('shows keys in tooltips only, and opens the cheat sheet on ?', async () => {
+  // @req FR:reactor/focus/view.keys.hint
+  it('shows no key on a button, and opens the cheat sheet on Cmd+/', async () => {
     const { user } = await go();
-    await user.keyboard('f');
+    await user.click(screen.getByTestId('focus-start'));
     // @req FR:reactor/focus/view.keys.hint
     expect(screen.getByTestId('focus-primary').querySelector('kbd')).toBeNull();
-    expect(screen.getByTestId('focus-skip')).toHaveAttribute('title', 'Skip (s)');
-    await user.keyboard('?');
+    expect(screen.getByTestId('focus-skip')).not.toHaveAttribute('title');
+    await user.keyboard('{Control>}/{/Control}');
     const sheet = screen.getByRole('dialog', { name: 'Focus shortcuts' });
-    expect(within(sheet).getByText('Skip')).toBeInTheDocument();
+    expect(within(sheet).getByText('Next card')).toBeInTheDocument();
     // @req FR:reactor/focus/keys.exit
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog', { name: 'Focus shortcuts' })).toBeNull();
@@ -156,7 +156,7 @@ describe('the calm card', () => {
 describe('agent ready', () => {
   it('gives each control a stable name, role, and test id', async () => {
     const { user } = await go();
-    await user.keyboard('f');
+    await user.click(screen.getByTestId('focus-start'));
     for (const id of ['focus-view', 'focus-progress', 'focus-scope', 'focus-card', 'focus-title', 'focus-why', 'focus-primary', 'focus-skip', 'focus-overflow']) expect(screen.getByTestId(id), id).toBeInTheDocument();
     for (const el of document.querySelectorAll('[data-testid^="focus-"]')) {
       if (el.tagName === 'BUTTON') expect(el, el.getAttribute('data-testid') ?? '').toHaveAccessibleName();
@@ -173,7 +173,7 @@ describe('agent ready', () => {
   it('publishes the queue, the current card, and why it is next', async () => {
     const a = agent();
     const { user } = await go({}, { focus: a.focus });
-    await user.keyboard('f');
+    await user.click(screen.getByTestId('focus-start'));
     const s = a.last();
     expect(s).toMatchObject({ on: true, position: 1, total: 3, current: { pr: 'acme/app#1', title: 'Subject 1', why: 'Blocker · 1 min', recommendation: 'Safe to approve', primary: { id: 'approve', label: 'Approve' } } });
     expect(s.queue!.map((c) => c.pr)).toEqual(['acme/app#1', 'acme/app#3', 'acme/app#2']);
@@ -184,7 +184,7 @@ describe('agent ready', () => {
   it('publishes on: false when Focus ends', async () => {
     const a = agent();
     const { user } = await go({}, { focus: a.focus });
-    await user.keyboard('f');
+    await user.click(screen.getByTestId('focus-start'));
     await user.keyboard('{Escape}');
     expect(a.last().on).toBe(false);
   });
@@ -192,7 +192,7 @@ describe('agent ready', () => {
   it('runs skip, next, prev, and exit as the controls do', async () => {
     const a = agent();
     const { user } = await go({}, { focus: a.focus });
-    await user.keyboard('f');
+    await user.click(screen.getByTestId('focus-start'));
     await a.send({ type: 'skip' });
     expect(card()).toHaveTextContent('Subject 3');
     await a.send({ type: 'next' });
@@ -206,7 +206,7 @@ describe('agent ready', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const a = agent();
     const { user, setAction } = await go({}, { focus: a.focus });
-    await user.keyboard('f');
+    await user.click(screen.getByTestId('focus-start'));
     await a.send({ type: 'run', action: 'request-changes' });
     expect(setAction).not.toHaveBeenCalled();
     await a.send({ type: 'undo' });
@@ -218,7 +218,7 @@ describe('agent ready', () => {
   it('snoozes through the same path', async () => {
     const a = agent();
     const { user } = await go({}, { focus: a.focus });
-    await user.keyboard('f');
+    await user.click(screen.getByTestId('focus-start'));
     await a.send({ type: 'later' });
     expect(card()).toHaveTextContent('Subject 3');
     expect(screen.getByText(/Snooze on app 1/)).toBeInTheDocument();
@@ -226,7 +226,7 @@ describe('agent ready', () => {
   it('answers a decision by option and button', async () => {
     const a = agent();
     const { user } = await go({}, { focus: a.focus });
-    await user.keyboard('f');
+    await user.click(screen.getByTestId('focus-start'));
     await a.send({ type: 'skip' });
     expect(card()).toHaveTextContent('Subject 3');
     await a.send({ type: 'answer', option: 2 });

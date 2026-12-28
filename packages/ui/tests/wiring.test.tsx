@@ -22,7 +22,7 @@ describe('the one order of milestones', () => {
     const sel = { repos: [], milestones: [], search: '', needs: false, pinned: false };
     expect(milestoneChips(rows, sel).map((c) => c.name)).toEqual(ordered);
     expect(milestoneMenu(milestoneChips([...rows].reverse(), sel)).map((c) => c.name)).toEqual(ordered);
-    await user.keyboard('f');
+    await user.click(screen.getByTestId('focus-start'));
     const dlg = await screen.findByTestId('pre-focus');
     const boxes = within(dlg).getAllByRole('checkbox').map((c) => /v[\d.]+/.exec(c.getAttribute('aria-label') ?? c.closest('label')?.textContent ?? c.parentElement?.textContent ?? '')?.[0]);
     expect(boxes.filter(Boolean)).toEqual(ordered);
@@ -45,7 +45,7 @@ describe('Leave focus in every mode of Focus', () => {
     const user = userEvent.setup();
     // The whole board, through the questions.
     await show(rig(rows(), { open: { approval: true } } as never));
-    await user.keyboard('f');
+    await user.click(screen.getByTestId('focus-start'));
     await user.click(await screen.findByTestId('pre-start'));
     await screen.findByTestId('focus-view');
     expect(leave()).toBeVisible();

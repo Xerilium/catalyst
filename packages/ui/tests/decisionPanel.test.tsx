@@ -1,3 +1,4 @@
+import { S } from '../src/strings';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
@@ -62,20 +63,19 @@ describe('decision panel', () => {
     await user.click(screen.getByRole('button', { name: 'Submit answer' }));
     expect(post).toHaveBeenCalledWith('/api/decisions/q1/answer', { answers: [{ question: 'a', options: [], other: 'my way' }] });
   });
-  // @req FR:reactor/decisions/use.keys
+  // @req FR:reactor/decisions/use.keys.safe
   // @req FR:reactor/decisions/panel.discuss
-  it('chooses by digit, submits with Ctrl+Enter, and starts Discuss with d', async () => {
+  it('takes no digit or letter, submits with Ctrl+Enter, and starts Discuss from its button', async () => {
     const discuss = vi.fn();
-    const { user, post, container } = setup(set(), vi.fn(async () => ({})), discuss);
-    const panel = container.querySelector('section')!;
-    panel.focus();
+    const { user, post } = setup(set(), vi.fn(async () => ({})), discuss);
     await user.click(screen.getByRole('radio', { name: /Collapse/ }));
-    await user.keyboard('2');
-    expect(screen.getByRole('radio', { name: /Keep both/ })).toBeChecked();
-    await user.keyboard('d');
-    expect(discuss).toHaveBeenCalledWith('o/r#1', discussDraft(set()));
+    await user.keyboard('2d');
+    expect(screen.getByRole('radio', { name: /Collapse/ })).toBeChecked();
+    expect(discuss).not.toHaveBeenCalled();
     await user.keyboard('{Control>}{Enter}{/Control}');
-    expect(post).toHaveBeenCalledWith('/api/decisions/q1/answer', { answers: [{ question: 'a', options: ['Keep both'] }] });
+    expect(post).toHaveBeenCalledWith('/api/decisions/q1/answer', { answers: [{ question: 'a', options: ['Collapse'] }] });
+    await user.click(screen.getByRole('button', { name: S.dqDiscuss }));
+    expect(discuss).toHaveBeenCalledWith('o/r#1', discussDraft(set()));
   });
   // @req FR:reactor/decisions/panel.options.multi
   it('takes many options for a multi-select question', async () => {
@@ -178,14 +178,12 @@ describe('shared answer state and keys', () => {
     expect(screen.getByRole('radio', { name: /By hand/ })).toBeChecked();
     expect(screen.getByLabelText(/Note/)).toHaveValue('later');
   });
-  // @req FR:reactor/decisions/use.keys.move
-  it('moves between the questions of a set with [ and ]', async () => {
+  // @req FR:reactor/decisions/use.keys.arrows
+  it('takes no [ or ] to move between the questions of a set', async () => {
     const user = userEvent.setup();
     render(<DecisionsProvider post={vi.fn(async () => ({}))}><DecisionPanel set={two()} open={open} prKey="o/r#1" /></DecisionsProvider>);
     await user.click(screen.getByRole('radio', { name: /Collapse/ }));
     await user.keyboard(']');
-    expect(screen.getByText('Question 2 of 2')).toBeInTheDocument();
-    await user.keyboard('[[');
     expect(screen.getByText('Question 1 of 2')).toBeInTheDocument();
   });
   // @req FR:reactor/decisions/use.keys.submit
@@ -196,7 +194,7 @@ describe('shared answer state and keys', () => {
     screen.getAllByRole('radio')[0]!.focus();
     await user.keyboard('{Control>}{Enter}{/Control}');
     expect(post).not.toHaveBeenCalled();
-    await user.keyboard('1');
+    await user.click(screen.getByRole('radio', { name: /Collapse/ }));
     await user.keyboard('{Control>}{Enter}{/Control}');
     expect(post).toHaveBeenCalledWith('/api/decisions/q1/answer', { answers: [{ question: 'a', options: ['Collapse'] }] });
   });

@@ -22,7 +22,7 @@ const go = async (state: PageState = {}, host: Record<string, unknown> = {}) => 
   const r = await show(rig(rows(), { open: { approval: true, decision: true }, ...state } as never, {}, { setAction, confirm: vi.fn(async () => true), ...host } as never));
   return { user, setAction, ...r };
 };
-const start = async (state: PageState = {}) => { const g = await go(state); await g.user.keyboard('f'); return g; };
+const start = async (state: PageState = {}) => { const g = await go(state); await g.user.click(screen.getByTestId('focus-start')); return g; };
 const card = () => screen.getByRole('article');
 const prog = () => [screen.queryByTestId('focus-progress')?.textContent?.replace(/ questions?/, ''), screen.queryByTestId('focus-time')?.textContent].filter(Boolean).join(' · ');
 const last = (saves: PageState[]) => saves.at(-1)?.focus;
@@ -86,7 +86,7 @@ describe('leave and resume', () => {
   // @req FR:reactor/focus/keys.exit
   it('closes the shortcuts dialog on the first Esc and leaves on the second', async () => {
     const { user } = await start();
-    await user.keyboard('?');
+    await user.keyboard('{Control>}/{/Control}');
     expect(screen.getByRole('dialog', { name: 'Focus shortcuts' })).toBeInTheDocument();
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -98,18 +98,18 @@ describe('leave and resume', () => {
   // @req FR:reactor/focus/enter.resume
   it('saves the position, the skips, and the mode with the page state', async () => {
     const { user, saves } = await start();
-    await user.keyboard('s');
+    await user.click(screen.getByTestId('focus-skip'));
     await waitFor(() => expect(last(saves)).toMatchObject({ on: true, mode: 'all', current: 'acme/app#3', skipped: ['acme/app#1'] }));
   });
   // @req FR:reactor/focus/enter.exit.keep
   it('keeps the position and the skips when the owner leaves and returns', async () => {
     const { user, saves } = await start();
-    await user.keyboard('s');
+    await user.click(screen.getByTestId('focus-skip'));
     await user.keyboard('{Escape}');
     await waitFor(() => expect(last(saves)).toMatchObject({ on: false, current: 'acme/app#3', skipped: ['acme/app#1'] }));
-    await user.keyboard('f');
+    await user.click(screen.getByTestId('focus-start'));
     expect(card()).toHaveTextContent('Subject 3');
-    await user.keyboard('j');
+    await user.keyboard('{Control>}{ArrowRight}{/Control}');
     expect(card()).toHaveTextContent('Subject 2');
   });
   // @req FR:reactor/focus/enter.resume.card
@@ -139,7 +139,7 @@ describe('leave and resume', () => {
   // @req FR:reactor/focus/enter.resume.clear
   it('clears the skips and the pins on Start over', async () => {
     const { user, saves } = await start();
-    await user.keyboard('s');
+    await user.click(screen.getByTestId('focus-skip'));
     expect(card()).toHaveTextContent('Subject 3');
     await user.click(screen.getByTestId('focus-startover'));
     expect(card()).toHaveTextContent('Subject 1');
@@ -148,7 +148,7 @@ describe('leave and resume', () => {
   // @req FR:reactor/focus/undo.hold.send
   it('sends a held action once when the owner leaves', async () => {
     const { user, setAction } = await start();
-    await user.keyboard('{Enter}');
+    await user.keyboard('{Control>}{Enter}{/Control}');
     await user.keyboard('{Escape}');
     await vi.waitFor(() => expect(setAction).toHaveBeenCalled());
     await new Promise((r) => setTimeout(r, 50));
@@ -156,7 +156,7 @@ describe('leave and resume', () => {
   });
   it('sends a held action when the page closes', async () => {
     const { user, setAction } = await start();
-    await user.keyboard('{Enter}');
+    await user.keyboard('{Control>}{Enter}{/Control}');
     expect(setAction).not.toHaveBeenCalled();
     act(() => { window.dispatchEvent(new Event('pagehide')); });
     await vi.waitFor(() => expect(setAction).toHaveBeenCalledWith('acme/app#1', expect.objectContaining({ kind: 'approve' })));
@@ -170,7 +170,7 @@ describe('time fit', () => {
   const startT = async () => {
     const user = userEvent.setup();
     await show(rig(trows(), { open: { approval: true } } as never, {}, { setAction: vi.fn(async () => undefined) } as never));
-    await user.keyboard('f');
+    await user.click(screen.getByTestId('focus-start'));
     return { user };
   };
   // @req FR:reactor/focus/view.commands.show
@@ -185,7 +185,7 @@ describe('time fit', () => {
   it('disables the filter when only one option remains', async () => {
     const user = userEvent.setup();
     await show(rig([mk(1, 'approval', {}, { action: 'approve', minutes: 1 })], { open: { approval: true } } as never));
-    await user.keyboard('f');
+    await user.click(screen.getByTestId('focus-start'));
     expect(screen.getByTestId('focus-scope')).toBeDisabled();
   });
   // @req FR:reactor/focus/batch.quick
@@ -206,7 +206,7 @@ describe('time fit', () => {
   it('counts the effort of the done cards against the box', async () => {
     const { user } = await startT();
     await pick(user, 'box5');
-    await user.keyboard('{Enter}');
+    await user.keyboard('{Control>}{Enter}{/Control}');
     expect(card()).not.toHaveTextContent('Subject 1');
     expect(prog()).toMatch(/2 of 3/);
   });
@@ -215,15 +215,15 @@ describe('time fit', () => {
     const { user } = await start();
     await pick(user, 'quick');
     await user.keyboard('{Escape}');
-    await user.keyboard('f');
+    await user.click(screen.getByTestId('focus-start'));
     expect(screen.getByTestId('focus-scope')).toHaveValue('quick');
   });
   // @req FR:reactor/focus/progress.summary
   it('ends with a report that offers the way back to the list', async () => {
     const { user } = await start();
-    await user.keyboard('s');
-    await user.keyboard('l');
-    await user.keyboard('{Enter}');
+    await user.click(screen.getByTestId('focus-skip'));
+    await user.click(screen.getByTestId('focus-overflow')); await user.click(await screen.findByTestId('focus-snooze'));
+    await user.keyboard('{Control>}{Enter}{/Control}');
     const box = screen.getByTestId('focus-summary');
     expect(within(box).getByRole('heading', { level: 1 })).toBeInTheDocument();
     expect(within(box).getByTestId('focus-sum-line')).toHaveTextContent(/in Focus/);
@@ -235,10 +235,10 @@ describe('time fit', () => {
     const user = userEvent.setup();
     const r = [mk(1, 'approval', { importance: 'blocker' }, { action: 'approve', minutes: 1 }), mk(2, 'approval', {}, { action: 'approve', minutes: 4 }), mk(3, 'approval', {}, { action: 'approve', minutes: 4 })];
     await show(rig(r, { open: { approval: true } } as never, {}, { setAction: vi.fn(async () => undefined) } as never));
-    await user.keyboard('f');
+    await user.click(screen.getByTestId('focus-start'));
     await user.selectOptions(screen.getByTestId('focus-scope'), 'box5');
-    await user.keyboard('{Enter}');
-    await user.keyboard('{Enter}');
+    await user.keyboard('{Control>}{Enter}{/Control}');
+    await user.keyboard('{Control>}{Enter}{/Control}');
     const box = document.querySelector('.rx-fo-sum') as HTMLElement;
     await user.click(within(box).getByRole('button', { name: 'Add more time' }));
     expect(card()).toHaveTextContent('Subject 3');
@@ -258,7 +258,7 @@ describe('new cards', () => {
     await user.click(chip);
     expect(card()).toHaveTextContent('Subject 1');
     expect(screen.queryByRole('button', { name: '1 new PR' })).toBeNull();
-    await user.keyboard('j');
+    await user.keyboard('{Control>}{ArrowRight}{/Control}');
     expect(card()).toHaveTextContent('Subject 5');
   });
 });

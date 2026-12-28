@@ -7,7 +7,7 @@ const go = async (rows: ReturnType<typeof mk>[]) => {
   const user = userEvent.setup();
   const setAction = vi.fn(async () => undefined);
   await show(rig(rows, { open: { approval: true } } as never, {}, { setAction } as never));
-  await user.keyboard('f');
+  await user.click(screen.getByTestId('focus-start'));
   return { user, setAction };
 };
 const rev = (x: Record<string, unknown> = {}, top: Record<string, unknown> = {}) => mk(1, 'approval', { brief: 'The change is small and tested. It renames one helper.', verdict: 'Safe to approve', concerns: ['Naming in src/a.ts:12', 'No test for src/b.ts:40'], concernsTotal: 2, size: { files: 3, added: 20, deleted: 4 }, ...x } as never, { action: 'approve', minutes: 2, ...top } as never);
@@ -97,8 +97,8 @@ describe('the button of a fix', () => {
     const user = userEvent.setup();
     const post = vi.fn(async () => ({}));
     await show(rig([fix({ kind: 'sign-in', label: 'Sign in', route: { method: 'POST', path: '/api/driver/sign-in' } }), mk(2, 'approval', {}, { action: 'approve' })], { open: { approval: true, decision: true } } as never, {}, { post } as never));
-    await user.keyboard('f');
-    await user.keyboard('j');
+    await user.click(screen.getByTestId('focus-start'));
+    await user.keyboard('{Control>}{ArrowRight}{/Control}');
     await user.click(screen.getByTestId('focus-primary'));
     expect(post).toHaveBeenCalledWith('/api/driver/sign-in', undefined);
     expect(screen.getByTestId('focus-title')).toHaveTextContent('Subject 2');
@@ -110,7 +110,7 @@ describe('the button of a fix', () => {
     const user = userEvent.setup();
     const post = vi.fn(async () => { throw new Error('Sign in failed'); });
     await show(rig([fix({ kind: 'sign-in', label: 'Sign in', route: { method: 'POST', path: '/api/driver/sign-in' } })], { open: { decision: true } } as never, {}, { post } as never));
-    await user.keyboard('f');
+    await user.click(screen.getByTestId('focus-start'));
     await user.click(screen.getByTestId('focus-primary'));
     expect(await screen.findByText('Sign in failed')).toBeInTheDocument();
     expect(screen.getByTestId('focus-card')).toBeInTheDocument();
@@ -120,7 +120,7 @@ describe('the button of a fix', () => {
     const user = userEvent.setup();
     const open = vi.fn();
     await show(rig([fix({ kind: 'open-pr', label: 'Open the PR', link: 'pr' })], { open: { decision: true } } as never, {}, { open } as never));
-    await user.keyboard('f');
+    await user.click(screen.getByTestId('focus-start'));
     await user.click(screen.getByTestId('focus-primary'));
     expect(open).toHaveBeenCalled();
     expect(screen.getByTestId('focus-card')).toHaveTextContent('Sign in');

@@ -57,9 +57,9 @@ Project Maintainer needs to start a walkthrough in one step from anywhere on the
   - **FR:pre.start** (P1): The primary button MUST read `Start focus (n)`, where n is the live count of the chosen cards
   - **FR:pre.skip** (P2): Page MUST start Focus at once when the view offers no choice
   - **FR:pre.milestone.none** (P1): Page MUST NOT open the dialog when one milestone is in the view
-- **FR:enter.key** (P1): `f` on the board, with no text field focused, MUST start Focus
-  - **FR:enter.key.help** (P1): The cheat sheet MUST list `f`
-    > - @req FR:reactor/board-page/keys.help
+- ~~**FR:enter.key**~~: [deprecated: FR:enter.button] `f` on the board, with no text field focused, MUST start Focus
+  - ~~**FR:enter.key.help**~~: [deprecated: FR:enter.button] The cheat sheet MUST list `f`
+    > - @req FR:reactor/board-page/keys.sheet
 - **FR:enter.group** (P1): Page MUST show a play icon in the header of the group Needs decision
   - **FR:enter.group.click** (P1): A click on the icon MUST start Focus with only the cards of that group
   - **FR:enter.group.other** (P2): Page MUST show the icon in the header of each group, parent or leaf, whose rows wait on the owner
@@ -256,7 +256,7 @@ Project Maintainer needs the card to say what the PR is, why it is theirs, and w
 - **FR:card.decision** (P1): Card MUST render the question set of a decision inline as the interview of the decision panel
   > - @req FR:reactor/decisions/interview
   - **FR:card.decision.single** (P1): Card MUST NOT use a second panel or a popup
-  - **FR:card.decision.default** (P1): `Enter` on a decision with a recommended option MUST accept the recommended option for each question and submit
+  - **FR:card.decision.default** (P1): `Cmd+Enter` or `Ctrl+Enter` on a decision with a recommended option MUST accept the recommended option for each question and submit
   - **FR:card.decision.edit** (P1): Card MUST keep every choice and note while the owner works
   - **FR:card.decision.complete** (P1): Card MUST NOT submit a question set that has an unanswered question
 - **FR:card.followup** (P1): Card MUST show a suggested task as its brief with `Start` as the primary action and `Dismiss` as an alternative
@@ -268,6 +268,16 @@ Project Maintainer needs the card to say what the PR is, why it is theirs, and w
   - **FR:card.advance.pane** (P1): Page MUST load the next PR in the pane
   - **FR:card.advance.none** (P2): Page MUST keep the card on screen with the cause when an action cannot start
 
+### FR:back: Go back to a card
+
+Project Maintainer needs to return to a card that left the screen, so that a stray press never loses the PR under review.
+
+- **FR:back.show** (P0): Page MUST show a `Back` button beside `Skip`, on decision cards, and on the end summary whenever there is a card to return to
+- **FR:back.history** (P0): `Back` MUST return to the card shown before, after Skip, Snooze, an action, a move, or an automatic advance, and each further `Back` MUST go one card further
+- **FR:back.unskip** (P1): `Back` to a skipped card MUST take the skip off it
+- **FR:back.held** (P0): `Back` to a card whose action is held and not sent MUST cancel the action as Undo does, and the card MUST say so
+- **FR:back.sent** (P0): `Back` to a card whose action was sent, or whose PR no longer needs the owner, MUST open that PR in the pane and say why the card is not back
+
 ### FR:undo: Undo any action
 
 Project Maintainer needs to move fast without fear, so that every action has a short window to take it back.
@@ -276,7 +286,7 @@ Project Maintainer needs to move fast without fear, so that every action has a s
   - **FR:undo.hold.notice** (P0): Page MUST show a notice with `Undo` and a countdown while an action is held
   - **FR:undo.hold.one** (P1): Page MUST show one notice for all held actions, naming the newest and the count of those waiting behind it, so the card does not move down with each step
   - **FR:undo.hold.send** (P1): Page MUST send a held action at once when the owner leaves Focus, closes the window, or picks `Send now`
-- **FR:undo.back** (P1): `u` or `Undo` MUST cancel the last held action and bring its card back as the current card
+- **FR:undo.back** (P1): `Cmd+Z` or `Undo` MUST cancel the last held action and bring its card back as the current card
   - **FR:undo.back.restore** (P1): Undo MUST restore the draft and the answers that the card held
   - **FR:undo.back.many** (P2): Page MUST hold up to 5 actions at once and undo the latest first
 - **FR:undo.sent** (P1): Page MUST undo an action that reached the host the way the board does
@@ -378,26 +388,32 @@ Reactor manager needs to read and run Focus through the host, so that an agent c
 
 Project Maintainer needs every Focus action on the keyboard, so that a walkthrough never needs the pointer.
 
-- **FR:keys.@keys** (P1): Interface: single keys, active while no text field has the focus and no modifier is held
-- **FR:keys.accept** (P0): `Enter` MUST run the recommended action of the card
-- **FR:keys.digits** (P1): The digits `1` to `4` MUST run the primary action and then the alternatives in the order on screen
-  - **FR:keys.digits.decision** (P1): On a decision, the digits MUST choose the option of that number
-    > - @req FR:reactor/decisions/use.keys
-- **FR:keys.move** (P1): `j` or `Right` MUST show the next card and `k` or `Left` the one before
+- ~~**FR:keys.@keys**~~: [deprecated: FR:keys.mod] Interface: single keys, active while no text field has the focus and no modifier is held
+- **FR:keys.mod** (P0): Focus MUST act only on a key held with `Cmd` (`Ctrl` off macOS), or `Esc`: a single key MUST never act, move, skip, snooze, choose, or open anything, a focused control keeps its native keys, and no shortcut acts while a text field has the focus
+- **FR:keys.accept.mod** (P0): `Cmd+Enter` MUST run the recommended action of the card
+- **FR:keys.move.mod** (P1): `Cmd+Right` MUST show the next card, and `Cmd+Left` MUST do what `Back` does (`FR:back`)
+- **FR:keys.undo** (P1): `Cmd+Z` MUST run Undo, and Skip and Snooze MUST have no key
+- **FR:keys.sheet** (P2): `Cmd+/` MUST open the cheat sheet of Focus with the whole map
+- ~~**FR:keys.accept**~~: [deprecated: FR:keys.accept.mod] `Enter` MUST run the recommended action of the card
+- ~~**FR:keys.digits**~~: [deprecated: FR:keys.mod] The digits `1` to `4` MUST run the primary action and then the alternatives in the order on screen
+  - ~~**FR:keys.digits.decision**~~: [deprecated: FR:keys.mod] On a decision, the digits MUST choose the option of that number
+    > - @req FR:reactor/decisions/use.keys.safe
+- ~~**FR:keys.move**~~: [deprecated: FR:keys.move.mod] `j` or `Right` MUST show the next card and `k` or `Left` the one before
   - **FR:keys.move.safe** (P1): Moving between cards MUST NOT send an action
-- **FR:keys.skip** (P1): `s` MUST run Skip, `l` Snooze, and `u` Undo
-- **FR:keys.why** (P2): `?` MUST open the cheat sheet of Focus with the whole map
-  - **FR:keys.why.pop** (P3): `w` MUST open the popover of `FR:order.why.detail`
+- ~~**FR:keys.skip**~~: [deprecated: FR:keys.undo] `s` MUST run Skip, `l` Snooze, and `u` Undo
+- ~~**FR:keys.why**~~: [deprecated: FR:keys.sheet] `?` MUST open the cheat sheet of Focus with the whole map
+  - ~~**FR:keys.why.pop**~~: [deprecated: FR:keys.mod] `w` MUST open the popover of `FR:order.why.detail`
 - **FR:keys.exit** (P1): `Esc` MUST close an open menu or popover first, then leave Focus
-- **FR:keys.show** (P1): Each button MUST show its key on hover and keyboard focus only
+- ~~**FR:keys.show**~~: [deprecated: FR:view.keys.hint] Each button MUST show its key on hover and keyboard focus only
 
 ### FR:a11y: Use Focus with a screen reader and no motion
 
 Project Maintainer needs Focus to work without sight or a pointer, so that it never blocks them.
 
 - **FR:a11y.region** (P1): Page MUST announce each new card in a polite live region with its title, `FR:order.why` line, and position
-- **FR:a11y.focus** (P1): Page MUST move the keyboard focus to the primary button of the new card
+- ~~**FR:a11y.focus**~~: [deprecated: FR:a11y.focus.title] Page MUST move the keyboard focus to the primary button of the new card
   - **FR:a11y.focus.return** (P1): Page MUST return the keyboard focus to the row of the last card when Focus ends
+- **FR:a11y.focus.title** (P1): Page MUST move the keyboard focus to the title of the new card, never to a button, so that a stray `Enter` or `Space` does nothing
 - **FR:a11y.labels** (P1): Each button MUST carry a name and its key in `aria-keyshortcuts`
 - **FR:a11y.announce** (P1): Page MUST announce a held action, an undo, an error, and `+n new` in a live region
 - **FR:a11y.contrast** (P2): Page MUST keep every text at a contrast of 4.5 to 1 in both looks

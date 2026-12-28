@@ -6,7 +6,7 @@
  * Keys: a number picks an option, Enter goes on or sends, Backspace or `[` goes back, `]` goes on, Up and Down move between checkboxes,
  * `o` opens the text box, `n` opens the note, Ctrl or Cmd+Enter sends, and Esc leaves.
  * @req FR:reactor/chat/ask.card
- * @req FR:reactor/decisions/use.keys
+ * @req FR:reactor/decisions/use.keys.safe
  */
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Button, Checkbox, Input, Radio, RadioGroup, Textarea } from './genesis';
@@ -34,7 +34,7 @@ export interface CardAnswer { options: string[]; other: string; note: string }
 const blank = (): CardAnswer => ({ options: [], other: '', note: '' });
 const TEXT = (e: KeyboardEvent) => e.target instanceof HTMLElement && /^(INPUT|TEXTAREA)$/.test(e.target.tagName) && !/^(radio|checkbox)$/.test((e.target as HTMLInputElement).type);
 
-export function QuestionCard({ questions, onSend, onSkip, sendLabel, textLabel, testIds, onOpen, value, initial, onChange, busy, error, skipLabel, actions, notice, otherLabel = S.chatAskOther, onEscape, onKey }: {
+export function QuestionCard({ questions, onSend, onSkip, sendLabel, textLabel, testIds, onOpen, value, initial, onChange, busy, error, skipLabel, actions, notice, otherLabel = S.chatAskOther, onEscape }: {
   questions: CardQuestion[];
   /** Gets one answer for each question, in order, as text and as its parts. */
   onSend: (answers: string[], parts: CardAnswer[]) => void;
@@ -65,8 +65,6 @@ export function QuestionCard({ questions, onSend, onSkip, sendLabel, textLabel, 
   otherLabel?: string;
   /** Esc in the card. */
   onEscape?: () => void;
-  /** A key of the host; answers true when it handled the key. */
-  onKey?: (e: KeyboardEvent) => boolean;
 }) {
   const many = questions.length > 1;
   const root = useRef<HTMLDivElement>(null);
@@ -109,12 +107,12 @@ export function QuestionCard({ questions, onSend, onSkip, sendLabel, textLabel, 
     setElseOn((e) => set(e, step, on));
     update(step, q.multi ? (on ? {} : { other: '' }) : { options: [], other: on ? a.other : '' });
   };
-  const rowLabel = (o: { label: string; description?: string; recommended?: boolean }, n?: number) => (
-    <span className="rx-qlabel"><span className="rx-qname">{n !== undefined && n < 6 && <span className="rx-dq-key" aria-hidden>{n + 1}</span>}{o.label}{o.recommended && <span className="rx-qrec"> {S.dqRecommended}</span>}</span>{o.description && <span className="rx-qdesc">{o.description}</span>}</span>
+  const rowLabel = (o: { label: string; description?: string; recommended?: boolean }) => (
+    <span className="rx-qlabel"><span className="rx-qname">{o.label}{o.recommended && <span className="rx-qrec"> {S.dqRecommended}</span>}</span>{o.description && <span className="rx-qdesc">{o.description}</span>}</span>
   );
   const name = many ? q.question : S.focusActions;
   const ELSE = '\u0000else';
-  const rows = [...real.map((o, n) => ({ value: o.label, node: rowLabel(o, n) })), ...(q.allowText && real.length && !q.textWithOption ? [{ value: ELSE, node: rowLabel({ label: otherLabel }) }] : [])];
+  const rows = [...real.map((o) => ({ value: o.label, node: rowLabel(o) })), ...(q.allowText && real.length && !q.textWithOption ? [{ value: ELSE, node: rowLabel({ label: otherLabel }) }] : [])];
   const checked = (v: string) => (v === ELSE ? elseHere : a.options.includes(v));
   const typedBox = q.allowText && (elseHere || !real.length || q.textWithOption) && (
     real.length
@@ -122,23 +120,14 @@ export function QuestionCard({ questions, onSend, onSkip, sendLabel, textLabel, 
       : <Textarea className="rx-qelse" data-other aria-label={textLabel(step + 1, q.question)} placeholder={S.focusReplyHint} value={a.other} onChange={(_, d) => update(step, { other: d.value })} resize="vertical" />
   );
   const ready = missing.length === 0 && !busy;
-  const send = () => { if (ready) onSend(questions.map((_, i) => answer(i)), questions.map((_, i) => ({ ...parts[i]!, other: typedOf(i) }))); };
-  const forward = () => { if (!done[step]) return; if (last || missing.length === 0) send(); else setStep(step + 1); };
   const back = () => setStep((s) => Math.max(0, s - 1));
-  const focusIn = (sel: string) => root.current?.querySelector<HTMLElement>(sel)?.focus();
+  const send = () => { if (ready) onSend(questions.map((_, i) => answer(i)), questions.map((_, i) => ({ ...parts[i]!, other: typedOf(i) }))); };
   const keys = (e: KeyboardEvent) => {
     if (e.key === 'Escape' && onEscape) { e.stopPropagation(); onEscape(); return; }
     if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); send(); return; }
     if (e.altKey || e.metaKey || e.ctrlKey || TEXT(e)) return;
-    if (onKey?.(e)) { e.preventDefault(); return; }
-    const o = /^[1-6]$/.test(e.key) ? real[Number(e.key) - 1] : undefined;
-    if (o) { e.preventDefault(); choose(q.multi ? (a.options.includes(o.label) ? a.options.filter((x) => x !== o.label) : [...a.options, o.label]) : [o.label]); return; }
-    if (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); forward(); }
-    else if (e.key === 'Backspace' || e.key === '[') { e.preventDefault(); back(); }
-    else if (e.key === ']') { e.preventDefault(); if (done[step]) setStep((s) => Math.min(questions.length - 1, s + 1)); }
-    else if (e.key === 'o' && q.allowText) { e.preventDefault(); if (real.length && !q.textWithOption) pickElse(true); setTimeout(() => focusIn('[data-other]'), 0); }
-    else if (e.key === 'n' && q.allowNote) { e.preventDefault(); setNoting((n) => set(n, step, true)); setTimeout(() => focusIn('[data-note]'), 0); }
-    else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && q.multi) {
+    // No single key chooses, moves, or opens: a focused option keeps its native keys, and its arrows move within the group. @req FR:reactor/decisions/use.keys.safe
+    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && q.multi) {
       const boxes = [...(root.current?.querySelectorAll<HTMLInputElement>('.rx-qopts input[type=checkbox]') ?? [])];
       const i = boxes.indexOf(document.activeElement as HTMLInputElement);
       if (i >= 0) { e.preventDefault(); boxes[(i + (e.key === 'ArrowDown' ? 1 : -1) + boxes.length) % boxes.length]?.focus(); }

@@ -18,7 +18,7 @@ const qs = (o: Partial<QuestionSet['questions'][0]> = {}, more = false): Questio
 const go = async (rows: ReturnType<typeof mk>[]) => {
   const user = userEvent.setup();
   await show(rig(rows, { open: { approval: true, decision: true } } as never, {}, { setAction: vi.fn(async () => undefined) } as never));
-  await user.keyboard('f');
+  await user.click(screen.getByTestId('focus-start'));
   return { user };
 };
 const dec = (q: QuestionSet, x: Record<string, unknown> = {}) => mk(3, 'decision', { ask: 'Pick', tag: 'Decide', question: q, ...x } as never, { action: 'decide', minutes: 4 } as never);
@@ -74,14 +74,15 @@ describe('the free text of a question', () => {
 
 // @req FR:reactor/focus/layout.question.options
 describe('the options', () => {
-  it('show one plain sentence of consequence with no prefix, and a quiet key hint beside each radio', async () => {
+  it('show one plain sentence of consequence with no prefix, and no key hint', async () => {
     await go([dec(qs())]);
     const sec = within(card()).getByRole('region', { name: 'Question' });
     expect(sec).not.toHaveTextContent('If you pick this');
     expect(sec.querySelector('.rx-dq-od i')).toBeNull();
     expect(within(sec).getByText('Ships today.')).toBeInTheDocument();
     expect(within(sec).getAllByRole('radio')).toHaveLength(2);
-    expect(sec.querySelectorAll('.rx-dq-key[aria-hidden]')).toHaveLength(2);
+    // No key chooses an option, so no key hint shows. @req FR:reactor/decisions/use.keys.safe
+    expect(sec.querySelectorAll('.rx-dq-key')).toHaveLength(0);
   });
 });
 
@@ -144,7 +145,7 @@ describe('the agent row', () => {
 
 // @req FR:reactor/focus/view.keys
 describe('the shortcuts dialog', () => {
-  // @req FR:reactor/focus/keys.why
+  // @req FR:reactor/focus/keys.sheet
   it('is one real dialog from the header icon and from ?, with a Close button, and closes on Esc without leaving Focus', async () => {
     const { user } = await go([mk(1, 'approval', {}, { action: 'approve', minutes: 1 })]);
     await user.click(screen.getByTestId('focus-help'));
@@ -153,11 +154,11 @@ describe('the shortcuts dialog', () => {
     expect(document.querySelectorAll('.fui-DialogSurface')).toHaveLength(1);
     expect(document.querySelector('.rx-fo-sheet')).toBeNull();
     expect(within(d).getByRole('button', { name: 'Close' })).toBeInTheDocument();
-    expect(within(d).getByText('Skip')).toBeInTheDocument();
+    expect(within(d).getByText('Next card')).toBeInTheDocument();
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.getByTestId('focus-view')).toBeInTheDocument();
-    await user.keyboard('?');
+    await user.keyboard('{Control>}/{/Control}');
     expect(await screen.findAllByRole('dialog')).toHaveLength(1);
     expect(screen.getByRole('dialog')).toHaveAccessibleName('Focus shortcuts');
   });

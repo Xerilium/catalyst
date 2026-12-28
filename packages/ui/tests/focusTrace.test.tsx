@@ -10,26 +10,26 @@ const go = async () => {
   const user = userEvent.setup();
   const r = rig([appr(1), appr(2)], { open: { approval: true } } as never, {}, { setAction: vi.fn(async () => undefined), confirm: vi.fn(async () => true) } as never);
   await show(r);
-  await user.keyboard('f');
+  await user.click(screen.getByTestId('focus-start'));
   await screen.findByTestId('focus-card');
   return { user, r };
 };
 
 describe('the keys of a card', () => {
-  // @req FR:reactor/focus/keys.digits
-  it('runs the action in the place of the digit', async () => {
+  // @req FR:reactor/focus/keys.mod
+  it('runs no action on a digit', async () => {
     const { user } = await go();
     await user.keyboard('1');
-    expect(await screen.findByTestId('focus-held-undo')).toBeInTheDocument();
+    expect(screen.queryByTestId('focus-held-undo')).toBeNull();
   });
-  // @req FR:reactor/focus/keys.move
+  // @req FR:reactor/focus/keys.move.mod
   // @req FR:reactor/focus/keys.move.safe
   it('moves with j and k and sends no action', async () => {
     const { user, r } = await go();
     const title = screen.getByTestId('focus-title').textContent;
-    await user.keyboard('j');
+    await user.keyboard('{Control>}{ArrowRight}{/Control}');
     expect(screen.getByTestId('focus-title').textContent).not.toBe(title);
-    await user.keyboard('k');
+    await user.keyboard('{Control>}{ArrowLeft}{/Control}');
     expect(screen.getByTestId('focus-title').textContent).toBe(title);
     expect(r.h.setAction).not.toHaveBeenCalled();
     expect(screen.queryByTestId('focus-held-undo')).toBeNull();
@@ -79,7 +79,7 @@ describe('the queue while Focus is on', () => {
     let fire: () => void = () => undefined;
     const r = rig(rows, { open: { approval: true } } as never, {}, { setAction: vi.fn(async () => undefined), confirm: vi.fn(async () => true), subscribe: vi.fn((fn: () => void) => { fire = fn; return () => undefined; }) } as never);
     await show(r);
-    await user.keyboard('f');
+    await user.click(screen.getByTestId('focus-start'));
     await screen.findByTestId('focus-card');
     const update = async (next: number[]) => {
       rows = next.map(appr);
@@ -117,7 +117,7 @@ describe('the line, the holds, and the empty state', () => {
     const user = userEvent.setup();
     const r = rig([1, 2, 3, 4, 5, 6].map(appr), { open: { approval: true } } as never, {}, { setAction: vi.fn(async () => undefined), confirm: vi.fn(async () => true) } as never);
     await show(r);
-    await user.keyboard('f');
+    await user.click(screen.getByTestId('focus-start'));
     await screen.findByTestId('focus-card');
     return user;
   };
@@ -136,9 +136,9 @@ describe('the line, the holds, and the empty state', () => {
     // @req FR:reactor/focus/undo.hold.one
     expect(screen.getAllByTestId('focus-held-undo')).toHaveLength(1);
     expect(document.querySelector('.rx-fo-held')).toHaveTextContent('2 more wait to send.');
-    await user.keyboard('u');
+    await user.keyboard('{Control>}z{/Control}');
     expect(document.querySelector('.rx-fo-held')).toHaveTextContent('1 more wait to send.');
-    await user.keyboard('u');
+    await user.keyboard('{Control>}z{/Control}');
     expect(document.querySelector('.rx-fo-held')).not.toHaveTextContent('more wait');
   });
   // @req FR:reactor/board-page/notify.burst
@@ -162,8 +162,8 @@ describe('the line, the holds, and the empty state', () => {
   it('keeps the order of the cards when nothing changes', async () => {
     const user = await six();
     const t = screen.getByTestId('focus-title').textContent;
-    await user.keyboard('j');
-    await user.keyboard('k');
+    await user.keyboard('{Control>}{ArrowRight}{/Control}');
+    await user.keyboard('{Control>}{ArrowLeft}{/Control}');
     expect(screen.getByTestId('focus-title').textContent).toBe(t);
   });
 });

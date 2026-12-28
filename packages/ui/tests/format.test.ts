@@ -50,38 +50,23 @@ describe('words', () => {
 });
 
 describe('key map', () => {
-  // @req FR:reactor/board-page/keys.@keys
-  it('reads single keys only: a held modifier does nothing, except Shift on ?', () => {
-    expect(keyAction(k('j', { meta: true }), false)).toBeNull();
-    expect(keyAction(k('j', { ctrl: true }), false)).toBeNull();
-    expect(keyAction(k('J', { shift: true }), false)).toBeNull();
-    expect(keyAction(k('?', { shift: true }), false)).toEqual({ type: 'help' });
-  });
-  // @req FR:reactor/board-page/keys.rows.move
-  it('moves with j and k or Down and Up', () => {
-    expect([keyAction(k('j'), false), keyAction(k('ArrowDown'), false)]).toEqual([{ type: 'move', by: 1 }, { type: 'move', by: 1 }]);
-    expect([keyAction(k('k'), false), keyAction(k('ArrowUp'), false)]).toEqual([{ type: 'move', by: -1 }, { type: 'move', by: -1 }]);
+  // @req FR:reactor/board-page/keys.mod
+  it('reads no single letter, and only Cmd+/ or Ctrl+/ from a modified key', () => {
+    for (const x of ['j', 'k', 'o', 'a', 'c', 's', 'g', 'f', '?', '/', '3']) expect(keyAction(k(x))).toBeNull();
+    expect(keyAction(k('ArrowDown', { meta: true }))).toBeNull();
+    expect(keyAction(k('/', { meta: true }))).toEqual({ type: 'help' });
+    expect(keyAction(k('/', { ctrl: true }))).toEqual({ type: 'help' });
   });
   /**
+   * @req FR:reactor/board-page/keys.rows.arrows
    * @req FR:reactor/board-page/keys.open
-   * @req FR:reactor/board-page/keys.open.external
    * @req FR:reactor/board-page/keys.details
    * @req FR:reactor/board-page/keys.details.close
    * @req FR:reactor/board-page/keys.details.toggle
-   * @req FR:reactor/board-page/keys.action
-   * @req FR:reactor/board-page/keys.comment
-   * @req FR:reactor/board-page/keys.search
    */
-  it('maps each triage key to its action', () => {
-    const t = (key: string) => keyAction(k(key), false)?.type;
-    expect([t('Enter'), t('o'), t(' '), t('ArrowRight'), t('ArrowLeft'), t('a'), t('c'), t('/')]).toEqual(['open', 'external', 'toggle', 'expand', 'collapse', 'action', 'comment', 'search']);
-  });
-  // @req FR:reactor/board-page/keys.group
-  it('jumps to a group on g then a digit from 1 to 6 only', () => {
-    expect(keyAction(k('g'), false)).toEqual({ type: 'chord' });
-    expect(keyAction(k('3'), true)).toEqual({ type: 'group', n: 3 });
-    expect(keyAction(k('7'), true)).toBeNull();
-    expect(keyAction(k('3'), false)).toBeNull();
+  it('maps the keys of a focused row', () => {
+    const t = (key: string) => keyAction(k(key))?.type;
+    expect([t('ArrowDown'), t('ArrowUp'), t('Enter'), t(' '), t('ArrowRight'), t('ArrowLeft')]).toEqual(['move', 'move', 'open', 'toggle', 'expand', 'collapse']);
   });
 });
 

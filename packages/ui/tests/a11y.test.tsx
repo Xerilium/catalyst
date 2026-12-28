@@ -29,7 +29,7 @@ describe('the board keeps the rules of a11y that jsdom can check', () => {
   it('names every control in Focus', async () => {
     const user = userEvent.setup();
     await show(rig(rows, { open: { approval: true, decision: true } } as never));
-    await user.keyboard('f');
+    await user.click(screen.getByTestId('focus-start'));
     await waitFor(() => expect(screen.queryByTestId('focus-card') ?? screen.queryByTestId('pre-focus')).not.toBeNull());
     expect(named(document.body)).toEqual([]);
   });

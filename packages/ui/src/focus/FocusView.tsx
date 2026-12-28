@@ -16,7 +16,8 @@ import { useDecisions } from '../decisionPanel';
 import { linkOpen, type Open } from '../links';
 import { prName, repoName } from '../board';
 import { S, actionHint, actionName, groupTitle, t } from '../strings';
-import { FOCUS_SHEET, focusKeyId } from './keys';
+import { focusKeyId, focusSheet } from './keys';
+import { detectPlatform } from '../platform';
 import { KindIcon, OWN_AGENT_KINDS } from '../rows';
 import type { FocusChrome } from './chrome';
 import { cardActions, plainAction, verdictOf, type CardAction } from './actions';
@@ -43,7 +44,7 @@ const MAX_HELD = 5;
 const MORE_MINUTES = 15;
 // @req FR:reactor/focus/batch.choose.box
 const BOXES = [5, 10, 15, 30, 60];
-/** The keys of the cheat sheet, with the string that names each. @req FR:reactor/focus/keys.why */
+/** The keys of the cheat sheet, with the string that names each. @req FR:reactor/focus/keys.sheet */
 /** One line of text: the first line, trimmed, with no markup left over. */
 const oneLine = (text: string): string => text.split(/\r?\n/).find((l) => l.trim())?.replace(/\s+/g, ' ').trim() ?? '';
 
@@ -163,6 +164,12 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
   // One choice for every step, kept for the session; closed until the owner opens it. @req FR:reactor/focus/path.details
   const [detOpen, setDetOpen] = useState(() => { try { return sessionStorage.getItem('reactor.focus.details') === '1'; } catch { return false; } });
   const [unOpen, setUnOpen] = useState(false);
+  /** The cards shown before this one, newest last. @req FR:reactor/focus/back.history */
+  const [history, setHistory] = useState<string[]>([]);
+  /** The card Back or Undo goes to, so the card it leaves is not added again. */
+  const backTo = useRef<string | undefined>(undefined);
+  /** Why Back did what it did, on the card it belongs to. @req FR:reactor/focus/back.sent */
+  const [backNote, setBackNote] = useState<{ text: string; at: string | undefined } | undefined>(undefined);
   const [help, setHelpState] = useState(false);
   /** The dialog state at once: a key can come before the next render. */
   const helpRef = useRef(false);
@@ -180,7 +187,7 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
   const heldRef = useRef<Held[]>([]);
   heldRef.current = held;
   const seen = useRef(new Map<string, QueueRow>());
-  const sumRef = useRef<{ enter: () => void; again: (() => void) | undefined } | undefined>(undefined);
+  const sumRef = useRef<{ enter: () => void } | undefined>(undefined);
   const head = useRef<HTMLHeadingElement>(null);
   // @req FR:reactor/focus/enter.exit.keep
   const saveRef = useRef(onSave);
@@ -269,6 +276,15 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
     sigs.current.set(key, sig);
     if (prev !== undefined && prev !== sig) setUpdated(key);
   }, [rows]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The card that leaves the screen goes into the history. @req FR:reactor/focus/back.history
+  const shownKey = useRef(key);
+  useEffect(() => {
+    const left = shownKey.current;
+    shownKey.current = key;
+    if (left && left !== key && (backTo.current === undefined || backTo.current !== key)) setHistory((h) => [...h.filter((k) => k !== left), left]);
+    backTo.current = undefined;
+    setBackNote((n) => (n && n.at === key ? n : undefined));
+  }, [key]);
   // @req FR:reactor/focus/card.advance.pane
   useEffect(() => { onShow(row); }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -278,8 +294,8 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
     const id = setInterval(() => { spentMs.current += activeDelta(1000, Date.now(), lastActive.current, document.visibilityState === 'visible'); setSpent(spentMs.current); }, 1000);
     return () => { clearInterval(id); for (const e of ev) window.removeEventListener(e, mark); };
   }, []);
-  // The keyboard focus moves to the primary button of a new card. @req FR:reactor/focus/a11y.focus
-  useEffect(() => { root.current?.querySelector<HTMLElement>('[data-primary]')?.focus(); }, [key, mode, boxMinutes]);
+  // The keyboard focus moves to the title of a new card, never to a button, so a stray Enter or Space does nothing. @req FR:reactor/focus/a11y.focus.title
+  useEffect(() => { root.current?.querySelector<HTMLElement>('[data-testid=focus-title]')?.focus(); }, [key, mode, boxMinutes]);
   // Held actions go out when Focus ends. @req FR:reactor/focus/undo.hold.send
   useEffect(() => () => { for (const h of heldRef.current) { clearTimeout(h.timer); void fire(h); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -310,9 +326,11 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
     setMsg('');
     advance({ done: nextDone, usedMin: used + mins });
   };
-  const undo = () => {
-    const h = heldRef.current.at(-1);
+  const undo = (which?: string) => {
+    const h = which ? heldRef.current.find((x) => x.key === which) : heldRef.current.at(-1);
     if (!h) return;
+    if (h.key !== key) backTo.current = h.key;
+    setHistory((x) => x.filter((k) => k !== h.key));
     clearTimeout(h.timer);
     setHeld((x) => x.filter((y) => y !== h));
     const d = done.filter((x) => x !== h.key);
@@ -336,6 +354,32 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
   // @req FR:reactor/focus/order.steer.later
   const snooze = () => { if (!row || !key) return; const s = [...snoozed, key]; setSnoozed(s); hold(row, 'snooze', S.focusSnooze); };
   const move = (d: number) => setCur((c) => Math.max(0, Math.min(order.length - 1, c + d)));
+  /**
+   * Goes back to the card shown before. A held action on it is cancelled and a skip is taken off; a card that cannot come back opens its PR, and says why.
+   * @req FR:reactor/focus/back.unskip
+   * @req FR:reactor/focus/back.held
+   * @req FR:reactor/focus/back.sent
+   */
+  const goBack = () => {
+    const k = history.at(-1);
+    if (!k) return;
+    setHistory((h) => h.slice(0, -1));
+    const r = rows.find((x) => focusKey(x) === k) ?? seen.current.get(k);
+    const pr = r ? `${repoName(r.repo)} ${r.number}` : k;
+    const h = heldRef.current.find((x) => x.key === k);
+    if (h) { undo(k); setHistory((x) => x.filter((y) => y !== k)); setBackNote({ text: t('focusBackCancelled', { action: h.label }), at: k }); return; }
+    const stays = (why: 'focusBackSent' | 'focusBackGone') => { setBackNote({ text: t(why, { pr }), at: key }); if (r) open(r.url); };
+    const sent = done.includes(k) && !auto[k];
+    const unskipped = skipped.filter((x) => x !== k);
+    const q = focusQueue(rows, { ...opts, skipped: unskipped, done: done.filter((x) => x !== k), snoozed: snoozed.filter((x) => x !== k) });
+    if (sent) { stays('focusBackSent'); return; }
+    if (!q.some((c) => c.key === k)) { stays('focusBackGone'); return; }
+    backTo.current = k;
+    setSkipped(unskipped);
+    if (done.includes(k)) { setDone(done.filter((x) => x !== k)); setSnoozed((s) => s.filter((x) => x !== k)); }
+    const at = order.indexOf(k);
+    if (at >= 0) setCur(at); else { setOrder([k, ...order.filter((x) => x !== k)]); setCur(0); }
+  };
   /** The fix runs, and the card is done: the PR leaves the walkthrough. */
   const doFix = async () => {
     if (!row || !key) return;
@@ -419,33 +463,29 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
 
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
       const el = e.target as HTMLElement | null;
       // A dialog over Focus keeps its own keys, Esc included. @req FR:reactor/focus/keys.exit
-      if (el?.closest('.fui-DialogSurface')) return;
-      // An open menu takes Esc to close itself. @req FR:reactor/focus/keys.exit
-      if (e.key === 'Escape' && (el?.closest('[role=menu]') || el?.getAttribute('aria-expanded') === 'true')) return;
-      if (el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable)) return;
-      // Esc closes the popover first, then leaves. @req FR:reactor/focus/keys.exit
-      if (e.key === 'Escape') { e.preventDefault(); if (helpRef.current || dialogClosed.current) { closeHelp(); return; } sendNow(); onExit(row); return; }
-      if (el?.closest('.rx-qc') && /^([1-9]|Enter|Arrow.*)$/.test(e.key)) return;
-      // A focused button runs its own click on Enter.
-      if (e.key === 'Enter' && el?.tagName === 'BUTTON') return;
-      // At the end, Enter runs the main button and G goes again. @req FR:reactor/focus/progress.summary.primary
-      if (!row && sumRef.current) { if (e.key === 'Enter') { e.preventDefault(); sumRef.current.enter(); } else if (e.key === 'g') sumRef.current.again?.(); return; }
-      // One registry of keys. @req FR:reactor/focus/view.keys
-      const id = focusKeyId(e.key);
-      if (id === 'primary') { if (primary) { e.preventDefault(); run(primary); } }
-      // @req FR:reactor/focus/keys.digits
-      else if (id === 'digit') { const a = all[Number(e.key) - 1]; if (a) { e.preventDefault(); run(a); } }
-      // @req FR:reactor/focus/keys.move
+      if (el?.closest('.fui-DialogSurface') && !helpRef.current) return;
+      const typing = !!el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable);
+      // Esc closes the popover first, then leaves. An open menu takes Esc to close itself. @req FR:reactor/focus/keys.exit
+      if (e.key === 'Escape') {
+        if (typing || el?.closest('.fui-DialogSurface, [role=menu]') || el?.getAttribute('aria-expanded') === 'true') return;
+        e.preventDefault(); if (helpRef.current || dialogClosed.current) { closeHelp(); return; } sendNow(); onExit(row); return;
+      }
+      // Only a key with Cmd or Ctrl acts, and never from a text field. @req FR:reactor/focus/keys.mod
+      const id = focusKeyId({ key: e.key, meta: e.metaKey, ctrl: e.ctrlKey, alt: e.altKey, shift: e.shiftKey });
+      if (!id || typing || e.defaultPrevented) return;
+      // @req FR:reactor/focus/keys.sheet
+      if (id === 'help') { e.preventDefault(); setHelp(!helpRef.current); return; }
+      if (helpRef.current) return;
+      // @req FR:reactor/focus/keys.accept.mod
+      if (id === 'primary') { if (el?.closest('.rx-qc')) return; e.preventDefault(); if (row) { if (primary) run(primary); } else sumRef.current?.enter(); }
+      // @req FR:reactor/focus/keys.move.mod
       // @req FR:reactor/focus/keys.move.safe
-      else if (id === 'next') move(1);
-      else if (id === 'prev') move(-1);
-      else if (id === 'skip') skip();
-      else if (id === 'snooze') snooze();
-      else if (id === 'undo') undo();
-      else if (id === 'help') setHelp(!helpRef.current);
+      else if (id === 'next') { e.preventDefault(); move(1); }
+      else if (id === 'back') { e.preventDefault(); goBack(); }
+      // @req FR:reactor/focus/keys.undo
+      else if (id === 'undo') { e.preventDefault(); undo(); }
     };
     document.addEventListener('keydown', down);
     return () => document.removeEventListener('keydown', down);
@@ -472,8 +512,6 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
 
   const g = row ? (row.detail?.pinned && row.detail.pinnedFrom ? row.detail.pinnedFrom : row.group) : undefined;
   const groupName = g ? plain(groupTitle(g)) : '';
-  /** The keys show in tooltips only, never on a button. @req FR:reactor/focus/view.keys.hint */
-  const hint = (_k: string) => null;
   const choice = mode === 'box' ? `box${boxMinutes}` : mode;
   const pick = (v: string) => { const m = v === 'all' ? 'all' : v === 'quick' ? 'quick' : 'box'; setMode(m); setBox(m === 'box' ? Number(v.slice(3)) : undefined); rebuild({ ...opts, mode: m, ...(m === 'box' ? { boxMinutes: Number(v.slice(3)) } : {}) }); setCur(0); };
 
@@ -521,10 +559,11 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
   const secondary = preparing ? undefined : alternatives.find((a) => a.id !== 'done' && a.id !== 'ready' && a.kind !== 'loop' && a.kind !== 'loop-autopilot');
   const overflow = alternatives.filter((a) => a !== secondary);
 
-  // @req FR:reactor/focus/keys.show
   // Review, Loop, and Loop then Autopilot, for the PR of the owner when the host lists them. Never the primary. @req FR:reactor/actions/loop.split
   const pickAgent = async (k: ActionKind) => { if (!row) return; if (k !== 'review' && onAgent && !(await onAgent())) return; hold(row, k, actionName(k)); };
-  const skipBtn = <Button appearance="secondary" size="small" className="rx-fo-skip" data-testid="focus-skip" aria-keyshortcuts="s" title={`${S.focusSkip} (s)`} onClick={skip}>{S.focusSkip}</Button>;
+  const skipBtn = <Button appearance="secondary" size="small" className="rx-fo-skip" data-testid="focus-skip" onClick={skip}>{S.focusSkip}</Button>;
+  /** Shows whenever there is a card to go back to. @req FR:reactor/focus/back.show */
+  const backBtn = (size: 'small' | 'large' = 'small') => (history.length > 0 ? <Button appearance="secondary" size={size} data-testid="focus-back-card" onClick={goBack}>{S.focusBackCard}</Button> : null);
   const overflowMenu = (
     <Menu>
               <MenuTrigger disableButtonEnhancement><Button appearance="subtle" data-testid="focus-overflow" icon={<MoreHorizontal16Regular />} aria-label={S.focusMoreActions} title={S.focusMoreActions} /></MenuTrigger>
@@ -547,7 +586,7 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
   const nextCard = waitCards[0];
   const clamp = (x: string, n: number) => (x.length > n ? `${x.slice(0, n - 1).trimEnd()}…` : x);
   const mainIs = sumCase === 'clear' ? 'back' : sumCase === 'nothing' || !nextCard ? (sumKeys.skipped.length ? 'again' : 'back') : 'next';
-  sumRef.current = finished ? { enter: mainIs === 'next' ? openNext : mainIs === 'again' ? goAgain : () => onExit(), again: sumKeys.skipped.length ? goAgain : undefined } : undefined;
+  sumRef.current = finished ? { enter: mainIs === 'next' ? openNext : mainIs === 'again' ? goAgain : () => onExit() } : undefined;
   useEffect(() => { if (finished) head.current?.focus(); }, [finished]);
   const PAST: Record<string, string> = { Approve: 'Approved', 'Request changes': 'Asked for changes', 'Take out of draft': 'Marked ready', Autopilot: 'Set to Autopilot', 'Mark live test done': 'Marked done', Done: 'Marked done', 'Assign or hand off': 'Handed off', Answered: 'Answered' };
   const whyOf = (w: string) => ({ decide: 'Waiting on your answer', approve: 'Needs your review', review: 'Needs your review', autopilot: 'Ready for Autopilot', publish: 'Ready to publish', validate: 'Needs a live test' } as Record<string, string>)[w.trim().toLowerCase()] ?? plain(w);
@@ -602,12 +641,13 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
       {sec('wait', S.focusSecWait, waitCards.slice(0, 3).map((c) => li({ k: c.key, title: plain(cardTitle(c.row)), ref: prName(c.row.repo, c.row.number), detail: [whyOf(c.why), `~${c.minutes} min`].filter(Boolean).join(' · ') }, 'dot')), waitCards.length, note)}
       <div className="rx-fo-acts" role="group" aria-label={S.focusActions}>
         {moreTimeOn && <Button appearance="primary" size="large" data-testid="focus-more-time" onClick={moreTime}>{S.focusMore}</Button>}
-        {mainIs === 'next' && nextCard && <Button appearance={moreTimeOn ? 'secondary' : 'primary'} size="large" {...(moreTimeOn ? {} : { 'data-primary': true })} data-testid="focus-open-next" aria-label={t('focusOpenNextAria', { pr: prName(nextCard.row.repo, nextCard.row.number), title: plain(cardTitle(nextCard.row)) })} onClick={openNext}>{t('focusOpenNext', { pr: prName(nextCard.row.repo, nextCard.row.number), title: clamp(plain(cardTitle(nextCard.row)), 32) })}{hint('Enter')}</Button>}
-        {mainIs === 'again' && <Button appearance="primary" size="large" data-primary data-testid="focus-again" onClick={goAgain}>{S.focusAgain}{hint('Enter')}</Button>}
-        {mainIs === 'back' && <Button appearance="primary" size="large" data-primary data-testid="focus-back" onClick={() => onExit()}>{S.focusBack}{hint('Enter')}</Button>}
-        {mainIs === 'next' && sumKeys.skipped.length > 0 && <Button appearance="secondary" size="large" data-testid="focus-again" onClick={goAgain}>{S.focusAgain}{hint('G')}</Button>}
-        {mainIs === 'again' && <Button appearance="secondary" size="large" data-testid="focus-back" onClick={() => onExit()}>{S.focusBack}{hint('Esc')}</Button>}
-        {mainIs === 'next' && <Button appearance="subtle" size="large" data-testid="focus-back" onClick={() => onExit()}>{S.focusBack}{hint('Esc')}</Button>}
+        {mainIs === 'next' && nextCard && <Button appearance={moreTimeOn ? 'secondary' : 'primary'} size="large" {...(moreTimeOn ? {} : { 'data-primary': true })} data-testid="focus-open-next" aria-label={t('focusOpenNextAria', { pr: prName(nextCard.row.repo, nextCard.row.number), title: plain(cardTitle(nextCard.row)) })} onClick={openNext}>{t('focusOpenNext', { pr: prName(nextCard.row.repo, nextCard.row.number), title: clamp(plain(cardTitle(nextCard.row)), 32) })}</Button>}
+        {mainIs === 'again' && <Button appearance="primary" size="large" data-primary data-testid="focus-again" onClick={goAgain}>{S.focusAgain}</Button>}
+        {mainIs === 'back' && <Button appearance="primary" size="large" data-primary data-testid="focus-back" onClick={() => onExit()}>{S.focusBack}</Button>}
+        {mainIs === 'next' && sumKeys.skipped.length > 0 && <Button appearance="secondary" size="large" data-testid="focus-again" onClick={goAgain}>{S.focusAgain}</Button>}
+        {mainIs === 'again' && <Button appearance="secondary" size="large" data-testid="focus-back" onClick={() => onExit()}>{S.focusBack}</Button>}
+        {mainIs === 'next' && <Button appearance="subtle" size="large" data-testid="focus-back" onClick={() => onExit()}>{S.focusBack}</Button>}
+        {backBtn('large')}
       </div>
     </div>
   );
@@ -619,7 +659,7 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
           <DialogBody>
             <DialogTitle>{S.focusSheet}</DialogTitle>
             <DialogContent>
-              <dl>{FOCUS_SHEET.map(([k, w]) => <div key={k} className="rx-keyrow"><dt><kbd>{k}</kbd></dt><dd>{S[w]}</dd></div>)}</dl>
+              <dl>{focusSheet(detectPlatform()).map(([k, w]) => <div key={k} className="rx-keyrow"><dt><kbd>{k}</kbd></dt><dd>{S[w]}</dd></div>)}</dl>
             </DialogContent>
             <DialogActions><Button appearance="primary" data-testid="focus-sheet-close" onClick={() => closeHelp()}>{S.focusSheetClose}</Button></DialogActions>
           </DialogBody>
@@ -640,10 +680,11 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
       {held.slice(-1).map((h) => (
         <Callout key={h.key} tone="info" className="rx-fo-held">
           <span className="rx-sbt">{t('focusHeld', { action: h.label, pr: `${repoName(h.row.repo)} ${h.row.number}`, s: Math.round(HOLD_MS / 1000) })}{held.length > 1 ? ` ${t('focusHeldMore', { n: held.length - 1 })}` : ''}</span>
-          <Button size="small" appearance="secondary" data-testid="focus-held-undo" onClick={undo}>{S.focusUndo}</Button>
+          <Button size="small" appearance="secondary" data-testid="focus-held-undo" onClick={() => undo()}>{S.focusUndo}</Button>
           <Button size="small" appearance="subtle" data-testid="focus-send-now" onClick={sendNow}>{S.focusSendNow}</Button>
         </Callout>
       ))}
+      {backNote && backNote.at === key && <Callout tone="info" data-testid="focus-back-note"><span className="rx-sbt" role="status">{backNote.text}</span></Callout>}
       {msg && <Callout tone="critical"><span className="rx-sbt">{msg}</span></Callout>}
       {ship && info && (finished || (empty && done.length === 0)) && (() => {
         // @req FR:reactor/focus/path.blocked
@@ -661,6 +702,7 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
               {kind === 'still' && <Button appearance="primary" size="large" data-primary data-testid="focus-go-them" onClick={goThem}>{S.focusGoThem}</Button>}
               {kind === 'ready' && <Button appearance="primary" size="large" data-primary data-testid="focus-open-milestone" onClick={() => open(ship.url) /* @req FR:reactor/focus/path.finish.open */}>{S.focusOpenMilestone}</Button>}
               <Button appearance={kind === 'ready' || kind === 'still' ? 'secondary' : 'primary'} size="large" data-testid="focus-back" onClick={() => onExit()}>{S.focusBack}</Button>
+              {backBtn('large')}
             </div>
           </div>
         );
@@ -676,7 +718,7 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
             {row.detail?.milestone && <span className="rx-fo-ms" data-testid="focus-milestone"><SignpostIcon />{unAliased(plain(row.detail.milestone.name), row.repo)}</span>}
             {renderAgent && <div className="rx-fo-agent" data-testid="focus-agent">{renderAgent(row)}</div>}
           </div>
-          <h2 className="rx-fo-title" data-testid="focus-title">{plain(cardTitle(row))}</h2>
+          <h2 className="rx-fo-title" data-testid="focus-title" tabIndex={-1}>{plain(cardTitle(row))}</h2>
           <div className="rx-fo-ctx" data-testid="focus-context">
             {/* The state and the time only: the milestone shows in the top line. @req FR:reactor/focus/layout.context.state */}
             <p className="rx-fo-why" data-testid="focus-why">{[preparing || manual ? '' : groupName, sz ? t('focusSize', { files: sz.files, added: sz.added, deleted: sz.deleted }) : '', card ? `${card.minutes} min` : ''].filter(Boolean).join(' · ')}</p>
@@ -694,9 +736,9 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
           </div>
           <section className="rx-fo-q" aria-label={S.focusQuestion}>
             {dec
-              ? <DecisionCard questions={dec} facts={factsOf(row, now)} open={open} onAnswer={(a) => hold(row, 'done', 'Answered', a)} onOpenPr={() => open(row.url, { external: true })} extra={<><Button appearance="secondary" size="small" data-testid="focus-open-pr" onClick={() => open(row.url, { external: true })}>{S.focusOpenPr}</Button>{skipBtn}{overflowMenu}</>} />
+              ? <DecisionCard questions={dec} facts={factsOf(row, now)} open={open} onAnswer={(a) => hold(row, 'done', 'Answered', a)} onOpenPr={() => open(row.url, { external: true })} extra={<>{backBtn()}<Button appearance="secondary" size="small" data-testid="focus-open-pr" onClick={() => open(row.url, { external: true })}>{S.focusOpenPr}</Button>{skipBtn}{overflowMenu}</>} />
               : q
-              ? <DecisionSet set={q.set} prKey={q.prKey} open={open} onDone={(a) => { hold(row, 'done', 'Answered', a); }} extra={<>{skipBtn}{overflowMenu}</>} {...(onRestate ? { onRestate: () => onRestate(row) } : {})} />
+              ? <DecisionSet set={q.set} prKey={q.prKey} open={open} onDone={(a) => { hold(row, 'done', 'Answered', a); }} extra={<>{backBtn()}{skipBtn}{overflowMenu}</>} {...(onRestate ? { onRestate: () => onRestate(row) } : {})} />
               : (
               <>
                   {preparing ? <div className="rx-fo-prep" role="status" aria-busy="true"><Spinner size="tiny" /><h3 className="rx-fo-h3" data-testid="focus-ask">{heading}</h3></div> : <h3 className="rx-fo-h3" data-testid="focus-ask" title={heading}>{heading}</h3>}
@@ -707,8 +749,9 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
                   )}
                   {!preparing && concernsMore > 0 && <p className="rx-fo-cmore" data-testid="focus-concerns-more">{t('focusConcernsMore', { n: concernsMore })}</p>}
                   {preparing ? <div className="rx-fo-skel" aria-hidden data-testid="focus-skel"><span /><span /></div> : <div className="rx-fo-acts" role="group" aria-label={S.focusActions}>
-                    {primary && <Button appearance="primary" size="large" data-primary data-testid="focus-primary" aria-keyshortcuts="Enter" title={`${primary.label} (Enter)`} onClick={() => run(primary)}>{primary.label}</Button>}
-                    {secondary && <Button appearance="secondary" size="small" data-testid={`focus-alt-${secondary.id}`} aria-keyshortcuts="2" title={`${secondary.label} (2)`} onClick={() => run(secondary)}>{secondary.label}</Button>}
+                    {primary && <Button appearance="primary" size="large" data-primary data-testid="focus-primary" onClick={() => run(primary)}>{primary.label}</Button>}
+                    {secondary && <Button appearance="secondary" size="small" data-testid={`focus-alt-${secondary.id}`} onClick={() => run(secondary)}>{secondary.label}</Button>}
+                    {backBtn()}
                     {skipBtn}
                     {overflowMenu}
                   </div>}

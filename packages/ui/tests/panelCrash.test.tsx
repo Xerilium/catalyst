@@ -33,7 +33,7 @@ const open = async (url = '/') => {
 describe('a panel that throws', () => {
   it.each([
     ['the rail', 'rail', '/', () => ready()],
-    ['Focus', 'focus', '/', async () => { await ready(); await userEvent.setup().keyboard('f'); }],
+    ['Focus', 'focus', '/', async () => { await ready(); await userEvent.setup().click(screen.getByTestId('focus-start')); }],
     ['Settings', 'settings', '/#/settings', () => ready()],
     ['the chat', 'chat', '/?chat=acme%2Fapp%231', () => ready()],
   ] as const)('shows a recoverable card for %s, keeps the rest, and recovers on Try again', async (_name, flag, url, go) => {

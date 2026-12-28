@@ -659,14 +659,13 @@ describe('AI actions offered only when they can run now', () => {
    * @req FR:reactor/sweep-driver/ai.menu
    * @req FR:reactor/sweep-driver/ai.menu.host
    */
-  it('starts no comment by key while off, and offers every action for a host with no driver', async () => {
+  it('offers no message while off, and offers every action for a host with no driver', async () => {
     const user = userEvent.setup();
     const byKey = async (v: DriverView) => {
       await open(v);
       await user.keyboard('{Escape}');
-      act(() => (document.querySelector('.rx-row') as HTMLElement).focus());
-      await user.keyboard('c');
-      const box = screen.queryByRole('textbox', { name: /message agent/i });
+      await user.click((await screen.findAllByRole('button', { name: /^Action/ }))[0]!);
+      const box = screen.queryByRole('menuitem', { name: /Message agent/ });
       cleanup();
       return box;
     };

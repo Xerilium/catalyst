@@ -139,15 +139,18 @@ describe('scope rail', () => {
    * @req FR:reactor/board-page/filter.milestone.pin
    * @req FR:reactor/board-page/filter.milestone.pin.remove
    */
-  it('restores pins, removes one with its button or Delete, and clears its selection', async () => {
+  it('restores pins, removes one with its button, never with a key, and clears its selection', async () => {
     const user = userEvent.setup();
     const r = await show(shell({}, rig(rows, { pins: ['v1', 'v9'], milestones: ['v1'] })));
     expect(within(rail()).getByRole('button', { name: 'v9 0' })).toBeInTheDocument();
     await user.click(within(rail()).getByRole('button', { name: 'Remove from navigation: v1' }));
     expect(r.saves.at(-1)!.pins).toEqual(['v9']);
     expect(r.saves.at(-1)!.milestones).toEqual([]);
+    // No single key removes a pin: the button does. @req FR:reactor/board-page/keys.mod
     within(rail()).getByRole('button', { name: 'v9 0' }).focus();
     await user.keyboard('{Delete}');
+    expect(r.saves.at(-1)!.pins).toEqual(['v9']);
+    await user.click(within(rail()).getByRole('button', { name: 'Remove from navigation: v9' }));
     expect(r.saves.at(-1)!.pins).toEqual([]);
   });
   /** @req FR:reactor/board-page/filter.milestone.pin.order */
@@ -218,13 +221,12 @@ describe('scope rail', () => {
     await user.click(screen.getByRole('button', { name: 'Filters' }));
     expect(within(rail()).getByRole('button', { name: 'Core 3' })).toBeInTheDocument();
   });
-  /** @req FR:reactor/board-page/keys.scope */
-  it('moves the focus to the rail on s and on the scope menu command', async () => {
+  /** @req FR:reactor/board-page/keys.mod */
+  it('moves the focus to the rail on the scope menu command, and on no letter', async () => {
     const user = userEvent.setup();
     const r = await show(shell());
     await user.keyboard('s');
-    expect(within(rail()).getByRole('button', { name: 'Needs me 2' })).toHaveFocus();
-    (document.activeElement as HTMLElement).blur();
+    expect(within(rail()).getByRole('button', { name: 'Needs me 2' })).not.toHaveFocus();
     await r.send('scope');
     expect(within(rail()).getByRole('button', { name: 'Needs me 2' })).toHaveFocus();
   });
@@ -434,7 +436,7 @@ describe('platform keys', () => {
   it.each([['darwin', 'Cmd'], ['win32', 'Ctrl'], ['linux', 'Ctrl']] as const)('writes %s shortcuts with %s', async (platform, mod) => {
     const user = userEvent.setup();
     await show(shell({ platform }));
-    await user.keyboard('?');
+    await user.keyboard('{Control>}/{/Control}');
     const dlg = await screen.findByRole('dialog', { name: 'Keyboard shortcuts' });
     expect(within(dlg).getByText(`${mod}+,`)).toBeInTheDocument();
     expect(within(dlg).getByText(`${mod}+\\`)).toBeInTheDocument();

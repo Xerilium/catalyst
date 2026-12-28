@@ -14,7 +14,7 @@ const start = async (rows: ReturnType<typeof step>[], state: object = {}) => {
   let fire: () => void = () => undefined;
   const r = rig(rows, { open: { approval: true }, ...state } as never, {}, { setAction: vi.fn(async () => undefined), confirm: vi.fn(async () => true), subscribe: vi.fn((fn: () => void) => { fire = fn; return () => undefined; }) } as never);
   await show(r);
-  await user.keyboard('f');
+  await user.click(screen.getByTestId('focus-start'));
   await screen.findByTestId('focus-card');
   const update = async (next: ReturnType<typeof step>[]) => {
     current = next;

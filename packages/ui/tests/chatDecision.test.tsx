@@ -57,7 +57,7 @@ describe('the board holds a question of a chat as a decision', () => {
     const post = vi.fn(async () => ({}));
     const user = userEvent.setup();
     await show(rig([row()], { open: { decision: true } } as never, {}, { post, setAction: vi.fn(async () => undefined) } as never));
-    await user.keyboard('f');
+    await user.click(screen.getByTestId('focus-start'));
     const card = await screen.findByTestId('focus-card');
     expect(card).toHaveTextContent('Which base?');
     await user.click(await screen.findByTestId('focus-skip'));

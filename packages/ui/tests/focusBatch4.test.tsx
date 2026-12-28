@@ -8,7 +8,7 @@ const appr = (n: number, d = {}, top = {}) => mk(n, 'approval', d, { action: 'ap
 const go = async (rows: ReturnType<typeof appr>[], host: object = {}) => {
   const user = userEvent.setup();
   await show(rig(rows, { open: { approval: true, decision: true } } as never, {}, { setAction: vi.fn(async () => undefined), confirm: vi.fn(async () => true), ...host } as never));
-  await user.keyboard('f');
+  await user.click(screen.getByTestId('focus-start'));
   return user;
 };
 afterEach(() => { vi.useRealTimers(); });
@@ -93,7 +93,7 @@ describe('labels and command icons', () => {
     await show(rig([appr(1), appr(2)], { open: { approval: true } } as never));
     const bad = () => [...screen.getByRole('toolbar').querySelectorAll('button')].filter((b) => !b.querySelector('svg') && !b.closest('[hidden]')).map((b) => b.textContent || b.getAttribute('aria-label'));
     expect(bad()).toEqual([]);
-    await user.keyboard('f');
+    await user.click(screen.getByTestId('focus-start'));
     expect(bad()).toEqual([]);
   });
 });
@@ -107,7 +107,7 @@ describe('the questions before Focus', () => {
     await show(rig(rows, { open: { approval: true }, ...state } as never));
     return user;
   };
-  const open = async (user: ReturnType<typeof userEvent.setup>) => { await user.keyboard('f'); return screen.findByTestId('pre-focus'); };
+  const open = async (user: ReturnType<typeof userEvent.setup>) => { await user.click(screen.getByTestId('focus-start')); return screen.findByTestId('pre-focus'); };
   const box = (dlg: HTMLElement, name: RegExp | string) => within(dlg).getByRole('checkbox', { name });
   // @req FR:reactor/board-page/look.a11y
   it('names every control of the questions before Focus', async () => {
@@ -118,7 +118,7 @@ describe('the questions before Focus', () => {
   // @req FR:reactor/focus/pre.skip
   it('starts at once when the view offers no choice', async () => {
     const user = await start([pr(1, undefined), pr(2, undefined)]);
-    await user.keyboard('f');
+    await user.click(screen.getByTestId('focus-start'));
     expect(screen.queryByTestId('pre-focus')).toBeNull();
     expect(await screen.findByTestId('focus-progress')).toBeInTheDocument();
   });

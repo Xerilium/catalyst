@@ -65,8 +65,6 @@
 .rx-fo-q .rx-dq-od:empty { display: none; }
 .rx-fo-q .rx-dq-rec { align-self: flex-start; font-size: 11px; line-height: 16px; font-weight: 500; padding: 0 8px; border-radius: 999px; color: var(--gen-color-brand-50); background: color-mix(in srgb, var(--gen-color-brand-50) 10%, transparent); }
 .rx-fo-q .rx-dq-rec span { display: none; }
-.rx-fo-q .rx-dq-key { position: absolute; inset-block-start: 12px; inset-inline-end: 16px; font-size: 11px; line-height: 16px; color: var(--gen-color-text-secondary); opacity: 0; transition: opacity 120ms; }
-.rx-fo-q .rx-dq-opt:hover .rx-dq-key, .rx-fo-q .rx-dq-opt:focus-within .rx-dq-key { opacity: .7; }
 .rx-fo-q .rx-dq-other, .rx-fo-q .rx-dq-note { margin-block-start: 16px; }
 .rx-fo-q .rx-dq-addnote { align-self: flex-start; margin-block-start: 8px; margin-inline-start: -8px; font-size: 13px; color: var(--gen-color-text-secondary); }
 .rx-fo-q .rx-dq-other input, .rx-fo-q .rx-dq-note textarea { width: 100%; box-sizing: border-box; border: 1px solid var(--gen-color-surface-stroke); border-radius: 12px; padding: 8px 12px; background: var(--gen-color-surface-1); }

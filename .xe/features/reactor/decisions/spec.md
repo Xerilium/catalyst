@@ -93,10 +93,13 @@ Project Maintainer needs the panel to work by keyboard and by screen reader so t
 
 - **FR:use.focus** (P1): The panel MUST be reachable by `Tab`, and Space and Right on the row MUST move the focus into the panel of a row that holds a question
   > - @req FR:reactor/board-page/keys.details
-- **FR:use.keys** (P1): While the focus is in the panel and no text field has it, a digit from 1 to 6 MUST choose the option of that number, `o` MUST focus `Other`, `n` MUST focus the note, `d` MUST start `Discuss with the agent`, and `Esc` MUST return the focus to the row
-  - **FR:use.keys.move** (P1): Up and Down MUST move between options, Space MUST choose or clear one, and `[` and `]` MUST move between the questions of a set
+- ~~**FR:use.keys**~~: [deprecated: FR:use.keys.safe] While the focus is in the panel and no text field has it, a digit from 1 to 6 MUST choose the option of that number, `o` MUST focus `Other`, `n` MUST focus the note, `d` MUST start `Discuss with the agent`, and `Esc` MUST return the focus to the row
+  - ~~**FR:use.keys.move**~~: [deprecated: FR:use.keys.arrows] Up and Down MUST move between options, Space MUST choose or clear one, and `[` and `]` MUST move between the questions of a set
   - **FR:use.keys.submit** (P1): `Cmd+Enter` or `Ctrl+Enter` MUST submit, and MUST do nothing while a question is unanswered
-- **FR:use.next** (P2): `n` with the focus on the board MUST jump to the next row that waits on a question, and Panel MUST offer `Next decision` after a submit
+- **FR:use.keys.safe** (P0): A single key MUST never choose, move between questions, or open a field of the panel; `Esc` MUST return the focus to the row, and a focused option keeps its native keys
+- **FR:use.keys.arrows** (P1): `Up` and `Down` MUST move between options while an option has the focus, and `Space` MUST choose or clear it
+- ~~**FR:use.next**~~: [deprecated: FR:use.next.offer] `n` with the focus on the board MUST jump to the next row that waits on a question, and Panel MUST offer `Next decision` after a submit
+- **FR:use.next.offer** (P2): Panel MUST offer `Next decision` after a submit
 - **FR:use.aria** (P1): Panel MUST use a `radiogroup` or a group of checkboxes with a label for each question, name the recommended option and the answered state as text, and announce a submit, an error, and a stale question in a polite live region
   - **FR:use.aria.contrast** (P2): Panel MUST keep every text at a contrast of 4.5 to 1 in both looks, and MUST NOT carry a meaning in color alone
   - **FR:use.aria.motion** (P3): Panel MUST show no motion when the system asks for reduced motion

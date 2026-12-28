@@ -430,9 +430,8 @@ export function ChatPanel({ activity, host, target, title: first, open, onClose,
     if (!onArt) return;
     const go = (n: number) => { e.preventDefault(); focusArticle(all[Math.max(0, Math.min(all.length - 1, n))]); };
     const r = rows.find((x) => x.id === art.dataset.id);
-    if (e.key === 'Delete' && canCancel && art.hasAttribute('data-queued')) { e.preventDefault(); void cancelQueued(Number(art.dataset.id?.slice(1))); }
-    else if (e.key === 'ArrowDown' || e.key === 'j') go(at + 1);
-    else if (e.key === 'ArrowUp' || e.key === 'k') go(at - 1);
+    if (e.key === 'ArrowDown') go(at + 1);
+    else if (e.key === 'ArrowUp') go(at - 1);
     else if (e.key === 'PageDown') go(at + 5);
     else if (e.key === 'PageUp') go(at - 5);
     else if (e.key === 'Home') go(0);
