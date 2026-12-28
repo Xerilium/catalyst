@@ -2,7 +2,7 @@
  * The desktop shell (Reactor): starts the local host, opens one window on it, and loads PR links in the pane beside the board.
  */
 import { randomBytes } from 'node:crypto';
-import { loadWithRetry } from './startup';
+import { failedPage, loadWithRetry, recoverRenderer } from './startup';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, powerMonitor, screen, session, shell, utilityProcess, webContents } from 'electron';
@@ -184,6 +184,14 @@ async function open() {
   // The window never closes, hides, or minimizes on its own: a close is a quit, which the guard may hold, and the window stays. @req FR:reactor/sweep-driver/run.stop.quit.window
   win.on('close', (e) => { if (!windowMayClose) { e.preventDefault(); app.quit(); } });
   pane = createPane(win, (e) => { if (!win.isDestroyed()) win.webContents.send('reactor:pane', e); }, (e, f) => log.write(e, f));
+  // A board page that dies comes back by itself. @req FR:reactor/app/host.window.recover
+  const recover = recoverRenderer({
+    hidePane: () => pane?.run({ type: 'bounds', bounds: null }),
+    reload: () => { if (!win.isDestroyed()) win.webContents.reload(); },
+    giveUp: () => { if (!win.isDestroyed()) void win.loadURL(failedPage(nativeTheme.shouldUseDarkColors, link.entry)).catch(() => undefined); },
+    log: (e, f) => log.write(e, f),
+  });
+  win.webContents.on('render-process-gone', (_e, d) => recover(d));
   // The first address carries the secret of this launch once. @req FR:reactor/queue-feed/private.session.cookie
   // A plain starting page shows at once; a load that fails is tried again, never a blank window and never a quit. @req FR:reactor/app/host.window.start
   await loadWithRetry(win, link.entry, { dark: nativeTheme.shouldUseDarkColors, log: (e, f) => log.write(e, f) });

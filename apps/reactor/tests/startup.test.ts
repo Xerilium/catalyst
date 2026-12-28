@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { failedPage, loadWithRetry, startingPage, LOAD_WAITS_MS } from '../electron/startup';
+import { failedPage, loadWithRetry, recoverRenderer, startingPage, LOAD_WAITS_MS, RECOVER_MAX, RECOVER_WINDOW_MS } from '../electron/startup';
 
 const win = (fails: number) => {
   const loaded: string[] = [];
@@ -44,5 +44,39 @@ describe('the first load of the window', () => {
     let gone = false;
     const w = { isDestroyed: () => gone, loadURL: async (u: string) => { if (u.startsWith('http')) { gone = true; throw new Error('x'); } } };
     return expect(loadWithRetry(w, 'http://h/', { dark: false, wait: async () => undefined })).resolves.toBe(false);
+  });
+});
+
+describe('a board page that dies', () => {
+  const rig = () => {
+    const did: string[] = [];
+    let at = 0;
+    const gone = recoverRenderer({ hidePane: () => did.push('hide'), reload: () => did.push('reload'), giveUp: () => did.push('give-up'), log: (e) => did.push(e), now: () => at });
+    return { did, gone, tick: (ms: number) => { at += ms; } };
+  };
+
+  // @req FR:reactor/app/host.window.recover
+  it('hides the pane and loads the board again', () => {
+    const r = rig();
+    r.gone({ reason: 'crashed', exitCode: 5 });
+    expect(r.did).toEqual(['app.renderer.gone', 'hide', 'reload']);
+  });
+
+  // @req FR:reactor/app/host.window.recover
+  it('stops loading after repeated deaths, and starts over after a quiet minute', () => {
+    const r = rig();
+    for (let i = 0; i <= RECOVER_MAX; i++) r.gone({ reason: 'oom', exitCode: 1 });
+    expect(r.did.filter((d) => d === 'reload')).toHaveLength(RECOVER_MAX);
+    expect(r.did.at(-1)).toBe('give-up');
+    r.tick(RECOVER_WINDOW_MS);
+    r.gone({ reason: 'oom', exitCode: 1 });
+    expect(r.did.at(-1)).toBe('reload');
+  });
+
+  // @req FR:reactor/app/host.window.recover
+  it('does nothing when the page ends cleanly', () => {
+    const r = rig();
+    r.gone({ reason: 'clean-exit', exitCode: 0 });
+    expect(r.did).toEqual([]);
   });
 });

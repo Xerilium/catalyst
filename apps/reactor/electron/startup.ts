@@ -48,3 +48,24 @@ export async function loadWithRetry(win: LoadTarget, url: string, o: { dark: boo
   if (!win.isDestroyed()) await win.loadURL(failedPage(o.dark, url)).catch(() => undefined);
   return false;
 }
+
+/** A window that dies this many times within the time below stays down, so a crash that repeats does not loop. */
+export const RECOVER_MAX = 3;
+export const RECOVER_WINDOW_MS = 60_000;
+
+/**
+ * Brings the board back after its page process dies: the pane hides (it lives on by itself and would be all that shows), then the page loads again. After repeated deaths the plain failed page shows.
+ * @req FR:reactor/app/host.window.recover
+ */
+export function recoverRenderer(o: { hidePane: () => void; reload: () => void; giveUp: () => void; log: (event: string, fields: Record<string, unknown>) => void; now?: () => number }) {
+  const now = o.now ?? Date.now;
+  let deaths: number[] = [];
+  return (d: { reason: string; exitCode: number }) => {
+    if (d.reason === 'clean-exit') return;
+    deaths = [...deaths.filter((t) => now() - t < RECOVER_WINDOW_MS), now()];
+    o.log('app.renderer.gone', { reason: d.reason, exitCode: d.exitCode, count: deaths.length });
+    o.hidePane();
+    if (deaths.length > RECOVER_MAX) o.giveUp();
+    else o.reload();
+  };
+}

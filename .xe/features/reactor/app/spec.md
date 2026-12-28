@@ -44,6 +44,7 @@ Project Maintainer needs to install Reactor like any desktop app so that they ne
 Project Maintainer needs one window that hosts the Reactor pages so that the queue appears and the count shows on the dock.
 
 - **FR:host.window.start** (P1): Shell MUST show a plain starting page in the window at once, MUST load the host address again after a first load that fails, with a wait between tries, and MUST end on a plain page with a way to try again, never a blank window and never a quit
+- **FR:host.window.recover** (P1): Shell MUST load the board again after its page process dies, with the pane hidden, and MUST show the plain failed page after repeated deaths.
 - **FR:host.window** (P1): Shell MUST open one window on the board page, served by its own host
   > - @req FR:reactor/board-page/open.@page
   > - @req FR:reactor/queue-feed/fresh.@http
