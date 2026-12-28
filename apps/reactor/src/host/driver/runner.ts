@@ -13,7 +13,7 @@ import { PS_LOOKUP_MS } from '../limits';
 export { RESULT_GRACE_MS };
 
 /** What a runner needs to start one run. The prompt never leaves the process. */
-export interface LaunchSpec { /** Skips the permission prompt; the deny list and the guard hook still refuse. Only for a run in its own folder. @req FR:reactor/sweep-driver/switch.worktree */ bypass?: boolean; /** The file that takes the output of the run, so the run keeps working when this process ends. @req FR:reactor/sweep-driver/run.survive */ outFile?: string; /** The model and the effort for `claude --model` and `--effort`; none for the Claude Code default. @req FR:reactor/sweep-driver/settings.card.model */ model?: string; effort?: string; /** Text appended to the system prompt of the run, such as the terse output block. @req FR:reactor/sweep-driver/run.terse */ appendSystem?: string; prompt: string; cwd: string; allow: string[]; deny: string[]; env: NodeJS.ProcessEnv; work: Work; /** The `--settings` JSON of the guard hook. @req FR:reactor/sweep-driver/switch.never.hook */ settings?: string; /** The most turns the agent takes; none for no limit. @req FR:reactor/sweep-driver/verify.same */ maxTurns?: number; /** The session to resume. @req FR:reactor/sweep-driver/context.resume */ resume?: string; /** Tells the session id once, as soon as the output names it. @req FR:reactor/sweep-driver/run.session.early */ onSession?: (id: string) => void }
+export interface LaunchSpec { /** The instructions of the owner from folders above their clone; never shown in a command line or a log. @req FR:reactor/sweep-driver/run.prompt.instructions.above */ instructions?: string; /** Skips the permission prompt; the deny list and the guard hook still refuse. Only for a run in its own folder. @req FR:reactor/sweep-driver/switch.worktree */ bypass?: boolean; /** The file that takes the output of the run, so the run keeps working when this process ends. @req FR:reactor/sweep-driver/run.survive */ outFile?: string; /** The model and the effort for `claude --model` and `--effort`; none for the Claude Code default. @req FR:reactor/sweep-driver/settings.card.model */ model?: string; effort?: string; /** Text appended to the system prompt of the run, such as the terse output block. @req FR:reactor/sweep-driver/run.terse */ appendSystem?: string; prompt: string; cwd: string; allow: string[]; deny: string[]; env: NodeJS.ProcessEnv; work: Work; /** The `--settings` JSON of the guard hook. @req FR:reactor/sweep-driver/switch.never.hook */ settings?: string; /** The most turns the agent takes; none for no limit. @req FR:reactor/sweep-driver/verify.same */ maxTurns?: number; /** The session to resume. @req FR:reactor/sweep-driver/context.resume */ resume?: string; /** Tells the session id once, as soon as the output names it. @req FR:reactor/sweep-driver/run.session.early */ onSession?: (id: string) => void }
 export interface RunResult { ok: boolean; /** The steps the run was refused; the host does not try again, and the doctor looks at the cause. @req FR:reactor/sweep-driver/run.refused */ refused?: Refusal[]; cancelled?: boolean; /** The run was let go and keeps working. @req FR:reactor/sweep-driver/run.survive */ detached?: boolean; error?: string; retryable?: boolean; /** The final answer of the agent, for the AI test only; never kept. @req FR:reactor/sweep-driver/verify.pass */ text?: string; /** The exit code of the agent process, when it exited. @req FR:reactor/sweep-driver/registry.record */ exitCode?: number; /** The final report of the agent. @req FR:reactor/sweep-driver/context.write */ report?: string; /** The session id from the output. @req FR:reactor/sweep-driver/context.resume */ sessionId?: string; /** True when the resume failed before the session started, so a new session may run. @req FR:reactor/sweep-driver/context.resume.fallback */ resumeFailed?: boolean }
 export interface RunHandle {
   pid?: number;
@@ -114,7 +114,10 @@ export function cliRunner({ spawn = spawnTool as Spawn, command = 'claude', plat
     launch: (spec) => new Promise<RunHandle>((ok, no) => {
       const stream = input() === 'stream';
       const args = stream ? ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose'] : ['-p', '--output-format', 'stream-json', '--verbose'];
-      if (spec.appendSystem) args.push('--append-system-prompt', spec.appendSystem);
+      const append = [spec.appendSystem, spec.instructions].filter(Boolean).join('\n\n');
+      if (append) args.push('--append-system-prompt', append);
+      // The text of the owner's files is in no record of the run.
+      const shown = (a: string) => (spec.instructions ? a.replace(spec.instructions, () => '<instructions>') : a);
       if (spec.model) args.push('--model', spec.model);
       if (spec.effort) args.push('--effort', spec.effort);
       if (spec.allow.length) args.push('--allowedTools', spec.allow.join(','));
@@ -199,9 +202,9 @@ export function cliRunner({ spawn = spawnTool as Spawn, command = 'claude', plat
         if (stream) write(spec.prompt);
         ok({
           ...(child.pid !== undefined ? { pid: child.pid } : {}),
-          ranWith: redact([command, ...args.map((a, i) => (args[i - 1] === '--settings' ? '<hook>' : a))].join(' ')) ?? command,
+          ranWith: redact([command, ...args.map((a, i) => (args[i - 1] === '--settings' ? '<hook>' : shown(a)))].join(' ')) ?? command,
           // Each argument is redacted by itself, so a long list never cuts the start of the command.
-          ranArgs: [command, ...args.map((a, i) => (args[i - 1] === '--settings' ? '<hook>' : redact(a) ?? a))],
+          ranArgs: [command, ...args.map((a, i) => (args[i - 1] === '--settings' ? '<hook>' : redact(shown(a)) ?? shown(a)))],
           ...(spec.outFile ? { release() { if (exited || cancelled) return; stopPoll(); child.unref(); (child.stdin as unknown as { unref?: () => void } | null)?.unref?.(); settle({ ok: false, cancelled: true, detached: true }); } } : {}),
           done,
           ...(stream ? { send: write, open: () => open && !cancelled && !exited } : {}),

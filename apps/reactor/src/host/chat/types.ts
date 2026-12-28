@@ -204,6 +204,8 @@ export interface ChatDeps {
   /** The repos Reactor knows, and the folder of each. @req FR:reactor/chat/kinds.spawn.known */
   repos?: () => string[];
   repoFolder?: (repo: string) => string | undefined;
+  /** The instructions of the owner from folders above their clone of a repo. @req FR:reactor/sweep-driver/run.prompt.instructions.above */
+  instructions?: (repo: string, cwd?: string) => string | undefined;
   /** The folder of the Reactor chat. @req FR:reactor/chat/kinds.reactor */
   reactorFolder?: () => string;
   /** Opens the session of a run in Claude Desktop, on the explicit choice of the owner. @req FR:reactor/chat/open.@http.desktop */

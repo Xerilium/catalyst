@@ -81,7 +81,9 @@ import { createFollowupRoutes } from '../followups-routes';
 import { RELEASES } from '../catalyst';
 import { knownRepos } from '@xerilium/catalyst-queue/policy';
 import { createWebRead, parseHosts, type WebReadDeps } from '../webread';
+import { homedir } from 'node:os';
 import { createChat } from '../chat/chat';
+import { ownerInstructions } from '../instructions';
 import { createChatRoutes } from '../chat/routes';
 import { realSdk } from '../chat/sdk';
 import { MOCK_LONG_SESSION, MOCK_PR_SESSION, mockSdk } from '../chat/mock';
@@ -159,6 +161,8 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
   setStateLog(write);
   // With no checkouts folder set, each run takes its worktree from a cache clone. @req FR:reactor/sweep-driver/run.worktree.checkouts
   const checkouts = () => env.REACTOR_CHECKOUTS || values()['queue.checkouts']?.split(',')[0]?.trim() || '';
+  /** @req FR:reactor/sweep-driver/run.prompt.instructions.above */
+  const instructionsFor = (repo: string, cwd?: string) => ownerInstructions(repo, { checkouts: checkouts(), home: env.HOME || env.USERPROFILE || homedir(), ...(cwd ? { cwd } : {}) });
   // Each run works in its own worktree under the fixed root. @req FR:reactor/sweep-driver/run.worktree
   // A worktree stays after its run; it goes when its PR is gone, as an orphan, or past the size. @req FR:reactor/sweep-driver/run.worktree.keep
   const trees = createWorktrees({
@@ -202,7 +206,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
       procStart: (pid) => processStart(pid),
       // The model and the effort follow the saved settings at each start. @req FR:reactor/sweep-driver/settings.card.model
       // The third resolve session of a PR runs at the highest effort. @req FR:reactor/sweep-driver/prep.resolve.limit
-      agent: (w) => ({ appendSystem: [...(terseOn(values()) ? [TERSE_PROMPT] : []), GUARD_NOTE].join('\n\n'), ...(w.lean ? { model: briefModel(values()), effort: 'low' } : { ...agentChoice(values(), agentKindOf(w)), ...(doctor.runtime().effort ? { effort: doctor.runtime().effort } : {}), ...(w.resolve && (w.level ?? 1) >= 3 ? { effort: 'max' } : {}) }) }),
+      agent: (w) => ({ instructions: instructionsFor(w.key.split('#')[0]!), appendSystem: [...(terseOn(values()) ? [TERSE_PROMPT] : []), GUARD_NOTE].join('\n\n'), ...(w.lean ? { model: briefModel(values()), effort: 'low' } : { ...agentChoice(values(), agentKindOf(w)), ...(doctor.runtime().effort ? { effort: doctor.runtime().effort } : {}), ...(w.resolve && (w.level ?? 1) >= 3 ? { effort: 'max' } : {}) }) }),
       names: () => values()['queue.names'],
       // A status update runs `npx catalyst pr` with no agent. @req FR:reactor/sweep-driver/status.run
       exec: (cmd, args, o) => execTool(cmd, args, { cwd: o.cwd, env: o.env, maxBuffer: 8 * 1024 * 1024, timeout: TOOL_RUN_MS }).then((r) => ({ code: r.code, out: `${r.out}${r.err}` })),
@@ -447,6 +451,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     ...(contexts ? { context: async (key: string) => { const c = await contexts.load(key); return c ? [c.lastReport, ...c.decisions.map((x) => `Decision: ${x}`), ...c.threads.map((x) => `Open thread: ${x}`)].filter(Boolean).join('\n') : undefined; } } : {}),
     // The repos Reactor knows are the repos of the board; a session starts in the checkout folder of the repo. @req FR:reactor/chat/kinds.spawn.known
     repos: () => [...new Set((board?.rows ?? []).map((r) => r.repo))],
+    instructions: instructionsFor,
     repoFolder: (repo) => { const root = checkouts(); const dir = root ? join(root, repo.split('/')[1] ?? '') : ''; return dir && existsSync(dir) ? dir : undefined; },
     reactorFolder: () => reactorPath(),
     // The agents of the owner, read when a chat opens; the host builds them after the chat. @req FR:reactor/releases/engage.direct

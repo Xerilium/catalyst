@@ -247,6 +247,8 @@ export function createChat(d: ChatDeps): ChatApi {
       'Never ask the owner to grant a permission or to allow a command. When a step is refused, use an allowed way instead, or report the exact refused command once and go on.',
       // @req FR:reactor/sweep-driver/run.prompt.edit
       EDIT_WITH_TOOLS,
+      // @req FR:reactor/sweep-driver/run.prompt.instructions.above
+      ...(c.kind !== 'reactor' && d.instructions?.(c.repo, c.cwd) ? [d.instructions(c.repo, c.cwd)!] : []),
       // @req FR:reactor/chat/guard.trailer
       `End each commit message you write with this trailer line: ${REACTOR_TRAILER}`,
       'Push only to the branch of this PR, with a lease. Never merge, never mark ready, never change labels, never push to the default branch, never read or print a secret.',

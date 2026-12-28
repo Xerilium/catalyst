@@ -162,6 +162,16 @@ describe('cli runner', () => {
     await r.launch(spec());
     expect(seen.join(' ')).not.toMatch(/--setting-sources|--bare|--safe-mode/);
   });
+  // @req FR:reactor/sweep-driver/run.prompt.instructions.above
+  it('gives claude the instructions of the owner, and records none of their text', async () => {
+    const child = fakeChild();
+    let seen: string[] = [];
+    const r = cliRunner({ spawn: ((_c: string, args: string[]) => { seen = args; setTimeout(() => child.emit('spawn'), 0); return child; }) as never, platform: 'darwin' });
+    const h = await r.launch({ ...spec(), appendSystem: 'RULES', instructions: 'PRIVATE TEXT' });
+    expect(seen[seen.indexOf('--append-system-prompt') + 1]).toBe('RULES\n\nPRIVATE TEXT');
+    expect(`${h.ranWith} ${JSON.stringify(h.ranArgs)}`).not.toContain('PRIVATE');
+    expect(h.ranWith).toContain('<instructions>');
+  });
   // @req FR:reactor/sweep-driver/run.backend
   it('spawns claude -p with stream-json, the lists, and the prompt on stdin', async () => {
     const child = fakeChild();
