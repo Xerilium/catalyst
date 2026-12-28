@@ -251,3 +251,90 @@ describe('pointerBody', () => {
     expect(isStateBody(body)).toBe(false);
   });
 });
+
+describe('agent state fields', () => {
+  const sweep = { at: '2026-12-27T00:00:00Z', outcome: 'clean' as const, head: 'a'.repeat(40) };
+
+  // @req FR:pull-request-workflow/state.schema
+  // @req FR:playbook-actions-git/$last-sweep
+  it('starts with empty blockers and keeps phase, owner, and lastSweep through a round trip', () => {
+    expect(emptyState().blockers).toEqual([]);
+    const s = state({ phase: 'update', owner: 'agent-1', lastSweep: sweep, blockers: [{ id: 'b1', text: 'CI red' }] });
+    expect(parseBody(renderBody(s))?.state).toEqual(s);
+    expect(parseBody(renderBody(emptyState()).replace(',"blockers":[]', ''))?.state.blockers).toEqual([]);
+  });
+
+  // @req FR:pull-request-workflow/state.phase
+  // @req FR:pull-request-workflow/state.owner
+  // @req FR:pull-request-workflow/state.header
+  it('shows phase and owner in the first line of the view', () => {
+    const view = renderBody(state({ phase: 'waiting', owner: 'author' })).split('\n')[1];
+    expect(view).toContain('phase waiting');
+    expect(view).toContain('owner author');
+  });
+
+  // @req FR:pull-request-workflow/state.blockers
+  // @req FR:pull-request-workflow/state.view.order
+  it('shows blockers after open threads and last sweep before the session', () => {
+    const body = renderBody(state({ blockers: [{ id: 'b', text: 'Needs API key rotation', status: 'open' }], lastSweep: sweep }));
+    const order = ['### Open threads', '### Blockers', '### Last report', '### Follow-ups', '### Last sweep', '### Session'].map((h) => body.indexOf(h));
+    expect(order.every((i) => i > 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(body).toContain('Needs API key rotation');
+  });
+
+  // @req FR:pull-request-workflow/state.sweep
+  // @req FR:playbook-actions-git/github-pr-state-set.merge.single
+  it('replaces phase, owner, and lastSweep and merges blockers by id', () => {
+    const base = state({ phase: 'review', owner: 'a', blockers: [{ id: 'b1', text: 'old' }], lastSweep: sweep });
+    const next = applyPatch(base, {
+      phase: 'ready',
+      owner: 'human',
+      lastSweep: { at: '2026-12-28T00:00:00Z', outcome: 'updated' },
+      blockers: [{ id: 'b1', text: 'new', status: 'resolved' }, { id: 'b2', text: 'second' }],
+    });
+    expect(next.phase).toBe('ready');
+    expect(next.owner).toBe('human');
+    expect(next.lastSweep).toEqual({ at: '2026-12-28T00:00:00Z', outcome: 'updated' });
+    expect(next.blockers.map((b) => b.id)).toEqual(['b1', 'b2']);
+    expect(next.blockers[0].text).toBe('new');
+  });
+
+  // @req FR:playbook-actions-git/github-pr-state-set.validate
+  it('rejects a malformed phase, owner, blockers, or lastSweep', () => {
+    const bad: Record<string, unknown>[] = [
+      { phase: 'bogus' },
+      { phase: 3 },
+      { owner: '' },
+      { owner: 'x'.repeat(101) },
+      { owner: 7 },
+      { blockers: 'none' },
+      { blockers: [{ text: 'no id' }] },
+      { lastSweep: 'today' },
+      { lastSweep: { at: '2026-12-27T00:00:00Z', outcome: 'maybe' } },
+      { lastSweep: { outcome: 'clean' } },
+      { lastSweep: { at: '2026-12-27T00:00:00Z', outcome: 'clean', head: 5 } },
+    ];
+    for (const patch of bad) {
+      expect(() => applyPatch(state(), patch)).toThrow(/patch|Patch|Item|item|must/i);
+    }
+  });
+
+  // @req FR:playbook-actions-git/github-pr-state-set.size.order
+  // @req FR:playbook-actions-git/github-pr-state-set.size.keep
+  it('cuts resolved blockers after resolved threads and never an open blocker', () => {
+    const big = (n: number) => 'x'.repeat(n);
+    const s = state({
+      threads: [{ id: 't', text: big(30000), status: 'resolved' }],
+      blockers: [
+        { id: 'br', text: big(30000), status: 'resolved' },
+        { id: 'bo', text: big(1000), status: 'open' },
+      ],
+      followUps: [{ id: 'f', text: big(1000), status: 'done' }],
+    });
+    const fit = fitBody(s);
+    expect(fit.state.blockers.map((b) => b.id)).toEqual(['bo']);
+    expect(fit.state.threads).toEqual([]);
+    expect(fit.state.truncated).toBeGreaterThan(0);
+  });
+});

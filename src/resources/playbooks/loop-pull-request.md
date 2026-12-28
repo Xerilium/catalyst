@@ -34,8 +34,9 @@ Resolving the PR and a pending-review check are the only interactive steps — e
 2. **Check for uncommitted changes** — if present, STOP and ask the user. The loop commits and pushes on the PR branch; it MUST NOT discard or absorb unrelated work.
 3. **Check out PR branch:** `gh pr checkout {pr-number}` — verify with `git branch --show-current` that it matches the PR's `headRefName`. If not, stop and ask the user.
 4. **Check for a pending review** — run the review workflow's Phase 1 pending-review check now, while the user is present. Offer only submit, discard, or stop (never add findings to it): each round posts its own review, so the loop must start with no pending review. Unthreaded replies are not an option here either.
-5. **Initialize round ledger** — track per round: findings by severity, changes applied, items flagged for review, tests run, and the `databaseId` of any thread answered via the pending-review consolidated-comment fallback. The ledger feeds Phases 4–5 and MUST persist across all rounds.
-6. **Create tracking todo list** — one entry per round, plus the end-of-loop consultation and summary.
+5. **Read PR state:** execute @node_modules/@xerilium/catalyst/playbooks/actions/pr-state.md with `mode` = `read`. Treat its open `blockers` as already-known findings
+6. **Initialize round ledger** — track per round: findings by severity, changes applied, items flagged for review, tests run, and the `databaseId` of any thread answered via the pending-review consolidated-comment fallback. The ledger feeds Phases 4–5 and MUST persist across all rounds.
+7. **Create tracking todo list** — one entry per round, plus the end-of-loop consultation and summary.
 
 ### Phase 2: Round Loop
 
@@ -91,7 +92,14 @@ Each flagged item MUST name what the AI was uncertain about or disagreed with, i
 
 **pr-loop pass:** post one only when `loopReview` is `true`, the loop ended ✅ or 📉, and nothing was flagged. Post it before you reconcile. Read `loopReview` from the `github-pr-get` action; it is `true` when `requireLoop` on the base branch is `always`, or `missing-codeowners` with no code owners and no required review. Post it with `npx catalyst pr comment {pr-number} --type loop --platform {ai-platform} --body "⚛️ [Catalyst] pr-loop passed for {head-sha}"` (full head SHA); the command adds the marker. The comment starts with `⚛️ [Catalyst] pr-loop passed` and names the full head SHA. Autopilot accepts it in place of a human review.
 
-Before the summary: Run `npx catalyst pr {pr-number} --skip-merge` (plain `catalyst pr` merges Autopilot PRs; never run it here)
+Before the summary: execute @node_modules/@xerilium/catalyst/playbooks/actions/pr-state.md with `mode` = `write` and this patch (the review and update steps wrote their own state each round; this write records the final result):
+
+- `phase`: `ready` when all findings resolved or diminishing returns, `waiting` when flagged items or the round limit remain, `update` when blocked
+- `owner`: `maintainer` for `ready`, else `author`
+- `blockers`: one open item per flagged or unresolved finding (`id` = `{path}:{line}`); mark the rest `resolved`
+- `report`: `summary` = the plain-language stop reason; `detail` = the per-round recap
+
+Then, before the summary: Run `npx catalyst pr {pr-number} --skip-merge` (plain `catalyst pr` merges Autopilot PRs; never run it here)
 
 Then, if the PR has the `Needs: PR loop 🔁` label and the loop did not end blocked: remove the label, then run `npx catalyst pr {pr-number} --skip-merge` once more to sync labels. Never merge here: the sweep or Autopilot merges. If the loop ended blocked, leave the label and skip this run.
 
@@ -128,6 +136,7 @@ Run only when `autonomy` is `true` in `.xe/config/catalyst.json`. Skip when the 
 | `gh pr view {pr} --json ...`                                | PR details                            |
 | `gh pr checkout {pr}`                                       | Check out PR branch                   |
 | `git branch --show-current`                                 | Verify checked-out branch             |
+| `npx catalyst pr state {pr} [--patch '{...}']`              | Read or write the PR state            |
 
 ## Error Handling
 

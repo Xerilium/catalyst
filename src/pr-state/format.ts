@@ -44,6 +44,20 @@ export interface Session {
   at: string;
 }
 
+/** The step a PR is in */
+export const PHASES = ['review', 'update', 'waiting', 'ready'] as const;
+export type Phase = (typeof PHASES)[number];
+
+/** How the last sweep pass ended */
+export const SWEEP_OUTCOMES = ['reviewed', 'updated', 'clean', 'skipped', 'blocked'] as const;
+
+// @req FR:playbook-actions-git/$last-sweep
+export interface LastSweep {
+  at: string;
+  outcome: (typeof SWEEP_OUTCOMES)[number];
+  head?: string;
+}
+
 // @req FR:playbook-actions-git/$pr-state
 // @req FR:pull-request-workflow/state.schema
 export interface PrState {
@@ -56,9 +70,19 @@ export interface PrState {
   rollout?: string;
   decisions: StateItem[];
   threads: StateItem[];
+  // @req FR:pull-request-workflow/state.blockers
+  blockers: StateItem[];
   followUps: StateItem[];
   report?: Report;
   session?: Session;
+  /** The step the PR is in */
+  // @req FR:pull-request-workflow/state.phase
+  phase?: Phase;
+  /** Opaque ID of the agent or person who acts next */
+  // @req FR:pull-request-workflow/state.owner
+  owner?: string;
+  // @req FR:pull-request-workflow/state.sweep
+  lastSweep?: LastSweep;
   [unknown: string]: unknown;
 }
 
@@ -66,13 +90,17 @@ export interface PrState {
 export interface StatePatch {
   decisions?: StateItem[];
   threads?: StateItem[];
+  blockers?: StateItem[];
   followUps?: StateItem[];
   report?: Report;
   session?: Session;
+  phase?: Phase;
+  owner?: string;
+  lastSweep?: LastSweep;
   [unknown: string]: unknown;
 }
 
-const LIST_SECTIONS = ['decisions', 'threads', 'followUps'] as const;
+const LIST_SECTIONS = ['decisions', 'threads', 'blockers', 'followUps'] as const;
 type ListSection = (typeof LIST_SECTIONS)[number];
 
 /** Fields only the writer sets; a patch cannot change them */
@@ -81,7 +109,7 @@ const WRITER_FIELDS = new Set(['v', 'rev', 'updated', 'truncated']);
 /** A new, empty, open state */
 // @req FR:playbook-actions-git/github-pr-state-get.empty
 export function emptyState(): PrState {
-  return { v: FORMAT_VERSION, rev: 0, status: 'open', decisions: [], threads: [], followUps: [] };
+  return { v: FORMAT_VERSION, rev: 0, status: 'open', decisions: [], threads: [], blockers: [], followUps: [] };
 }
 
 /** True when a comment body starts with the state marker */
@@ -173,10 +201,17 @@ function listView(items: StateItem[], checkbox: boolean): string {
 
 // @req FR:pull-request-workflow/state.view.prefix
 // @req FR:pull-request-workflow/state.view.order
+// @req FR:pull-request-workflow/state.header
 function renderView(state: PrState): string {
   const head = [`⚛️ [Catalyst] PR state · ${state.status} · rev ${state.rev}`];
   if (state.updated) {
     head.push(`updated ${state.updated}`);
+  }
+  if (state.phase) {
+    head.push(`phase ${state.phase}`);
+  }
+  if (state.owner) {
+    head.push(`owner ${oneLine(state.owner)}`);
   }
   if (state.truncated) {
     head.push(`${state.truncated} items cut to fit`);
@@ -186,6 +221,9 @@ function renderView(state: PrState): string {
   }
   const report = state.report
     ? [`${oneLine(state.report.summary)} (${state.report.at})`, ...(state.report.detail ? ['', state.report.detail] : [])].join('\n')
+    : 'None';
+  const sweep = state.lastSweep
+    ? `${state.lastSweep.outcome} (${state.lastSweep.at})${state.lastSweep.head ? ` at \`${state.lastSweep.head.slice(0, 7)}\`` : ''}`
     : 'None';
   const session = state.session
     ? `${state.session.kind} session ${state.session.url ? `[${state.session.id}](${state.session.url})` : state.session.id} (${state.session.at})`
@@ -201,6 +239,10 @@ function renderView(state: PrState): string {
     '',
     listView(state.threads, true),
     '',
+    '### Blockers',
+    '',
+    listView(state.blockers, true),
+    '',
     '### Last report',
     '',
     report,
@@ -208,6 +250,10 @@ function renderView(state: PrState): string {
     '### Follow-ups',
     '',
     listView(state.followUps, true),
+    '',
+    '### Last sweep',
+    '',
+    sweep,
     '',
     '### Session',
     '',
@@ -235,6 +281,29 @@ function checkItems(key: string, items: unknown): StateItem[] {
   return items as StateItem[];
 }
 
+// @req FR:playbook-actions-git/github-pr-state-set.validate
+function checkDriverField(key: string, value: unknown): void {
+  if (key === 'phase' && !(PHASES as readonly unknown[]).includes(value)) {
+    throw invalid(`Patch field "phase" must be one of: ${PHASES.join(', ')}`);
+  }
+  if (key === 'owner' && (typeof value !== 'string' || value.length < 1 || value.length > 100)) {
+    throw invalid('Patch field "owner" must be a string of 1-100 characters');
+  }
+  if (key === 'lastSweep') {
+    const sweep = value as Partial<LastSweep> | null;
+    const ok =
+      !!sweep &&
+      typeof sweep === 'object' &&
+      !Array.isArray(sweep) &&
+      typeof sweep.at === 'string' &&
+      (SWEEP_OUTCOMES as readonly unknown[]).includes(sweep.outcome) &&
+      (sweep.head === undefined || typeof sweep.head === 'string');
+    if (!ok) {
+      throw invalid(`Patch field "lastSweep" needs "at" and an "outcome" of: ${SWEEP_OUTCOMES.join(', ')}`);
+    }
+  }
+}
+
 /** Merge a patch into a state, section by section. Returns a new state. */
 // @req FR:playbook-actions-git/github-pr-state-set.merge
 export function applyPatch(state: PrState, patch: StatePatch): PrState {
@@ -246,6 +315,7 @@ export function applyPatch(state: PrState, patch: StatePatch): PrState {
     if ((LIST_SECTIONS as readonly string[]).includes(key)) {
       next[key as ListSection] = upsert(next[key as ListSection], checkItems(key, value));
     } else {
+      checkDriverField(key, value);
       // @req FR:playbook-actions-git/github-pr-state-set.merge.single
       next[key] = structuredClone(value);
     }
@@ -370,6 +440,7 @@ export function fitBody(state: PrState): { state: PrState; body: string } {
   }
   const drops: [ListSection, (i: StateItem) => boolean][] = [
     ['threads', (i) => i.status === 'resolved'],
+    ['blockers', (i) => i.status === 'resolved'],
     ['followUps', (i) => i.status === 'done'],
     ['decisions', () => true],
   ];

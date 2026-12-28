@@ -169,3 +169,23 @@
 **Why**: One way to do one thing. The flag duplicated the patch.
 
 **Rejected**: A separate close flag or action.
+
+## Driver fields are named schema fields, not prose
+
+**Decision**: Keep `phase`, `owner`, `blockers`, and `lastSweep` as named fields. A patch that sets them wrong fails and writes nothing. `phase` and `lastSweep.outcome` use closed lists; `owner` is a role, never a login.
+
+**Date**: 2026-12-27
+
+**Why**: An outside driver needs to branch on state without parsing text. The generic "any other field" merge accepted any shape, so each writer could drift.
+
+**Rejected**: Read the last report text (not machine-readable); free-form `phase` (drivers cannot branch on it); a login in `owner` (personal data in a shared comment).
+
+## Keep the `catalyst:pr-state` marker; do not reuse `catalyst:comment`
+
+**Decision**: The state comment keeps its own marker, `<!-- catalyst:pr-state v=1 -->`. It does not adopt the `catalyst:comment type=…` marker that PR comments carry.
+
+**Date**: 2026-12-27
+
+**Why**: The two markers serve different readers. A `catalyst:comment` marks one posted event (Review, Reply, Status, CI, Loop) so sweeps and loops can recognize their own comments. The state comment is one edited-in-place record that readers find by the oldest trusted marker, then parse from a data block. A `type=State` would also make the record depend on the event marker format, and a reader that scans for `catalyst:comment` would start treating the record as an event. The two never match each other's first line.
+
+**Rejected**: `type=State` on `catalyst:comment` (couples a mutable record to the event marker and its `type` list); one shared marker prefix with two sub-formats (no reader gains from it).

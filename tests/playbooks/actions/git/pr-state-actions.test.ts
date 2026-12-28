@@ -176,6 +176,14 @@ describe('github-pr-state-set', () => {
     expect(shell).not.toHaveBeenCalled();
   });
 
+  // @req FR:playbook-actions-git/github-pr-state-set.validate
+  // @req FR:playbook-actions-git/github-pr-state-set.validate.nowrite
+  it('rejects a malformed driver field and writes nothing', async () => {
+    const result = await set({ patch: { phase: 'bogus' } });
+    expect(result.code).toBe('PRStatePatchInvalid');
+    expect(fake.writes).toEqual([]);
+  });
+
   it('accepts the patch as a JSON string', async () => {
     await set({ patch: '{"followUps":[{"id":"f","text":"Docs"}]}' });
     expect(parseBody(fake.writes[0].body)!.state.followUps[0].text).toBe('Docs');

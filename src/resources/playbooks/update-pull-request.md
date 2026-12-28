@@ -102,9 +102,10 @@ If `pr-number` known, go to Phase 1
 
 4. **Check for a pending review** — `reviews.totalCount > 0` means the executing account has an unsubmitted review (GitHub shows pending reviews only to their author), which blocks threaded replies. Execute @node_modules/@xerilium/catalyst/playbooks/actions/auq.md to ask the user to choose: "I'll submit or discard it" (Recommended; re-check once they confirm), "Continue with unthreaded replies" (use the fallback in Error Handling), or "Cancel".
 
-5. **Check for unaddressed feedback** — if there are no unresponded threads and no outstanding annotations, run the Phase 8 title check, summarize PR state, and stop.
+5. **Check for unaddressed feedback** — if there are no unresponded threads and no outstanding annotations, run the Phase 8 title check, record state (Phase 9 step 1), summarize PR state, and stop.
 
-6. **Read project context** — `CLAUDE.md` and referenced guidelines, `.xe/features/` specs and `.xe/rollouts/` rollout plans if applicable, linked issues if referenced.
+6. **Read PR state:** execute @node_modules/@xerilium/catalyst/playbooks/actions/pr-state.md with `mode` = `read`
+7. **Read project context** — `CLAUDE.md` and referenced guidelines, `.xe/features/` specs and `.xe/rollouts/` rollout plans if applicable, linked issues if referenced.
 
 ### Phase 3: Classification
 
@@ -220,9 +221,17 @@ Steps 2–5 run only if implementation changes were made:
    - Update: `gh pr edit {pr-number} --body "{revised-body}"`
    - Report: "Updated PR body for accuracy"
 
-### Phase 9: Reconcile
+### Phase 9: Record State and Reconcile
 
-After the last push or reply: Run `npx catalyst pr {pr-number} --skip-merge` to sync labels/assignees (plain `catalyst pr` merges Autopilot PRs; never run it here)
+After the last push or reply:
+
+1. Execute @node_modules/@xerilium/catalyst/playbooks/actions/pr-state.md with `mode` = `write` and this patch:
+   - `threads`: one item per thread handled (`id` = `thread-{databaseId}`, `text` = the one-line ask, `url` = the thread link; `status` = `resolved` when answered and fixed, else `open`)
+   - `decisions`: one item per push-back, force-accept, or design choice (`id` = `decision-{databaseId}`; `text` = the choice and the reason)
+   - `blockers`: mark `resolved` each blocker in `state.blockers` this update fixed; add an open item for each failing check or conflict left
+   - `phase`: `waiting` when open threads or blockers wait on a reviewer or CI, `update` when work remains for the author, else `ready`
+   - `owner`: `reviewer`, `author`, or `maintainer` to match `phase`
+2. Run `npx catalyst pr {pr-number} --skip-merge` to sync labels/assignees (plain `catalyst pr` merges Autopilot PRs; never run it here)
 
 ## CLI Reference
 
@@ -239,6 +248,7 @@ After the last push or reply: Run `npx catalyst pr {pr-number} --skip-merge` to 
 | `gh api repos/{owner}/{repo}/pulls/{pr}/comments/{id}/replies` | Reply to review comment (use original `databaseId`)         |
 | `gh pr comment {pr} --body "..."`                              | Post general PR comment                                     |
 | `gh pr comment {pr} --body-file <file>`                        | Post consolidated comment when threaded replies are blocked |
+| `npx catalyst pr state {pr} [--patch '{...}']`                 | Read or write the PR state                                  |
 
 ## Error Handling
 
