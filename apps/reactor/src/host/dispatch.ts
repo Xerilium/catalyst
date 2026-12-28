@@ -4,7 +4,7 @@
 import { beforeFlush, lazyWritesOn, pendingText, readJsonFile, writeJsonAtomic, writeJsonLazy } from './atomic';
 
 /** The origins of work that the owner asked for. */
-const OWNER_ORIGINS = new Set(['owner', 'run-now', 'autopilot', 'tori']);
+export const OWNER_ORIGINS = new Set(['owner', 'run-now', 'autopilot', 'tori']);
 import { randomUUID } from 'node:crypto';
 import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';

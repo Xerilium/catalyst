@@ -47,6 +47,7 @@ export interface QueueFacts {
   isAiRun: (r: { kind: string; backend: string }) => boolean;
   STARVE_MS: number;
   BACKOFF_MS: number;
+  holdWhy: (key: string) => string;
   SNAPSHOT_ITEMS: number;
 }
 
@@ -74,7 +75,7 @@ function finishedOf(d: DriverDeps): QueueSnapshot['finished'] {
  * @req FR:reactor/sweep-driver/queued.subs
  */
 export function buildQueueSnapshot(f: QueueFacts): QueueSnapshot {
-  const { d, clock, pending, autoItems, skipWhy, busy, blocked, failing, holding, sys, draining, paused, lastWhy, failedAt, repeats, inflight, isAuto, isAiRun, STARVE_MS, BACKOFF_MS, SNAPSHOT_ITEMS } = f;
+  const { d, clock, pending, autoItems, skipWhy, holdWhy, busy, blocked, failing, holding, sys, draining, paused, lastWhy, failedAt, repeats, inflight, isAuto, isAiRun, STARVE_MS, BACKOFF_MS, SNAPSHOT_ITEMS } = f;
     const items: QueueItem[] = [];
     const sourceOf = (id: string): QueueItem['source'] => (id.startsWith('auto:') ? 'worklist' : id.startsWith('status:') ? 'status' : id.startsWith('comment:') ? 'comment' : id.startsWith('steps:') ? 'steps' : 'request');
     // The runs of Reactor, an AI session or a check, each in its subgroup. @req FR:reactor/sweep-driver/queued.subs
@@ -116,7 +117,7 @@ export function buildQueueSnapshot(f: QueueFacts): QueueSnapshot {
     }
     // A request that is out of the pending work still shows, with the cause: it never vanishes with no reason. @req FR:reactor/sweep-driver/request.trail
     for (const r of d.dispatcher.list().filter((x) => x.status === 'queued' && !ids.has(x.id) && !repeats.get(`${x.key}|${x.kind}`.toLowerCase())?.parked)) {
-      const why = skipWhy(r) ?? 'waiting for the resolve run of the PR';
+      const why = skipWhy(r) ?? holdWhy(r.key);
       items.push({ key: r.key, kind: r.kind, source: 'request', state: 'waiting', why, sub: r.kind === 'review' ? 'review' as const : 'update' as const, since: r.at, ...tagOf(r.key, false) });
     }
     // A worklist item that is left out of the pending work, with the cause.
@@ -126,7 +127,10 @@ export function buildQueueSnapshot(f: QueueFacts): QueueSnapshot {
       const draft = (d.board?.()?.rows ?? []).some((r) => r.detail?.draftReview && `${r.repo}#${r.number}`.toLowerCase() === w.key.toLowerCase());
       // Parked work shows once, as parked with its cause, below. @req FR:reactor/sweep-driver/park.repeat
       if (draft || paused || repeats.get(`${w.key}|${w.kind}`.toLowerCase())?.parked) continue;
-      items.push({ key: w.key, kind: w.kind, source: 'worklist', state: 'waiting', why: 'waiting after a failed try', sub: w.kind === 'review' ? 'review' as const : 'update' as const, ...tagOf(w.key, true) });
+      // Its real reason shows, and work for another person is none. @req FR:reactor/sweep-driver/release.unheld
+      const why = skipWhy({ id: w.id, key: w.key });
+      if (why === 'the PR is with another person') continue;
+      items.push({ key: w.key, kind: w.kind, source: 'worklist', state: 'waiting', why: why ?? holdWhy(w.key), sub: w.kind === 'review' ? 'review' as const : 'update' as const, ...tagOf(w.key, true) });
     }
     // Parked work is no item to run: it shows with its cause and is no count. @req FR:reactor/sweep-driver/park.repeat
     for (const p of repeats.values()) if (p.parked && !ids.has(`${p.src === 'worklist' ? 'auto:' : ''}${p.key}`)) items.push({ key: p.key, kind: p.kind, source: p.src === 'worklist' ? 'worklist' : p.src === 'status' ? 'status' : 'request', state: 'waiting', why: p.wip ? 'held by the WIP label' : `parked: ${p.error}` });
@@ -198,7 +202,7 @@ export function buildQueueSnapshot(f: QueueFacts): QueueSnapshot {
     return {
       at: new Date(clock.now()).toISOString(),
       ...(limiter ? { limiter } : {}),
-      counts: { running: runs.length, runningAi: runs.filter((e) => e.runKind !== 'update-status').length, queuedRequests: d.dispatcher.list().filter((r) => r.status === 'queued').length, worklist: autoItems().filter((w) => !repeats.get(`${w.key}|${w.kind}`.toLowerCase())?.parked).length, parked: d.auto?.parked?.().length ?? 0, subs, groups },
+      counts: { running: runs.length, runningAi: runs.filter((e) => e.runKind !== 'update-status').length, queuedRequests: d.dispatcher.list().filter((r) => r.status === 'queued').length, worklist: autoItems().filter((w) => !repeats.get(`${w.key}|${w.kind}`.toLowerCase())?.parked && skipWhy({ id: w.id, key: w.key }) !== 'the PR is with another person').length, parked: d.auto?.parked?.().length ?? 0, subs, groups },
       ...(global ? { hold: global } : {}),
       totals: queueTotals(items),
       items: items.slice(0, SNAPSHOT_ITEMS),

@@ -4151,3 +4151,86 @@ describe('a pinned version the registry does not have', () => {
     expect(x.r.fx.started).toHaveLength(2);
   });
 });
+
+describe('a request the owner makes on a PR with another person', () => {
+  const rows = (assignee?: string) => ({ rows: [{ repo: 'o/r', number: 1, ...(assignee ? { detail: { assignee } } : {}) }] }) as never;
+  const ask = (r: ReturnType<typeof rig>, kind: 'review' | 'sweep' = 'sweep') => r.dispatcher.dispatch({ key: 'o/r#1', kind, origin: 'owner', repoClass: 'catalyst', command: `/c ${kind}` });
+
+  // @req FR:reactor/sweep-driver/release.asked
+  it('runs, is not stopped by the next tick, and runs after a restart', async () => {
+    const board = () => rows('dev');
+    const r = rig({ board });
+    await r.driver.tick();
+    ask(r);
+    await r.driver.tick();
+    await r.driver.tick();
+    expect(r.fx.started.map((s) => s.work.key)).toEqual(['o/r#1']);
+    expect(r.registry.active()).toHaveLength(1);
+    const again = rig({ board });
+    ask(again);
+    const restarted = rig({ board, dir: again.dir });
+    await restarted.driver.tick();
+    expect(restarted.fx.started.map((s) => s.work.key)).toEqual(['o/r#1']);
+  });
+
+  // @req FR:reactor/sweep-driver/release.handoff
+  it('drops a request that existed when the PR went to another person, also while Reactor was closed', async () => {
+    let now = rows();
+    const first = rig({ board: () => now, executors: [fakeExecutor('none', () => false).ex] });
+    ask(first);
+    await first.driver.tick();
+    now = rows('dev');
+    const second = rig({ board: () => now, dir: first.dir });
+    await second.driver.tick();
+    expect(second.fx.started).toHaveLength(0);
+    expect(second.dispatcher.list().map((x) => x.status)).toEqual(['cancelled']);
+  });
+});
+
+describe('a queued action of the owner while slots are free', () => {
+  const away = () => ({ rows: [{ repo: 'o/r', number: 1, detail: { assignee: 'dev' } }] }) as never;
+  const ask = (r: ReturnType<typeof rig>) => r.dispatcher.dispatch({ key: 'o/r#1', kind: 'sweep', origin: 'owner', repoClass: 'catalyst', command: '/c sweep' });
+
+  // @req FR:reactor/sweep-driver/release.unheld
+  it('starts, or shows the real reason it waits', async () => {
+    const cases: [string, Parameters<typeof rig>[0]][] = [
+      ['away', { board: away }],
+      ['open question', { decisions: { list: () => [{ kind: 'ai-question', key: 'o/r#1' }], open: () => undefined, clear: () => undefined, raise: () => undefined } as never }],
+      ['cloud not set up', { executors: [{ ...fakeExecutor().ex, setup: () => ({ repo: 'o/r', missing: ['repo'] }) } as never] }],
+    ];
+    for (const [name, opts] of cases) {
+      const r = rig(opts);
+      await r.driver.tick();
+      ask(r);
+      await r.driver.tick();
+      await flush();
+      const waits = r.driver.snapshot().items.filter((i) => i.state === 'waiting');
+      if (!r.fx.started.length) expect(waits.map((i) => i.why), name).not.toEqual([]);
+      for (const i of waits) expect(i.why, name).not.toMatch(/next look|slot/);
+    }
+  });
+
+  // @req FR:reactor/sweep-driver/release.unheld
+  it('starts after a new ask when its tries are used', async () => {
+    const r = rig({});
+    const req = ask(r);
+    r.registry.list();
+    writeFileSync(join(r.dir, 'driver.json'), JSON.stringify({ tries: { [req.id]: 9 } }));
+    const again = rig({ dir: r.dir });
+    await again.driver.tick();
+    expect(again.fx.started).toHaveLength(0);
+    expect(again.driver.snapshot().items[0]!.why).toMatch(/gave up after 9 tries/);
+    ask(again);
+    await again.driver.tick();
+    expect(again.fx.started).toHaveLength(1);
+  });
+
+  // @req FR:reactor/sweep-driver/release.unheld
+  it('gives a worklist item of a PR with another person no wrong reason', async () => {
+    const w = worklist();
+    const r = rig({ auto: w.auto, board: away });
+    w.add('o/r#1');
+    await r.driver.tick();
+    expect(r.driver.snapshot().items).toEqual([]);
+  });
+});

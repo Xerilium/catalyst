@@ -46,7 +46,7 @@ import { createRepeat, type Repeat } from './driver-repeat';
 import { type Clock, realClock, driverFile, type DriverDeps, type Driver } from './driver-api';
 export { type Clock, realClock, driverFile, type DriverDeps, type Driver };
 import { activityOf } from './activity';
-import type { EndedBy } from '../dispatch';
+import { OWNER_ORIGINS, type EndedBy } from '../dispatch';
 import { UPDATE_REVIEW_RATIO, UPDATE_TIERS, STARVE_MS, STATUS_LIMIT_MS, runKind, TICK_MS, whenOf, isAiRun, KEEP_CLEANED, SAMPLE_MS, SNAPSHOT_MS, SNAPSHOT_ITEMS, HEARTBEAT_MS, KEEP_NOTES, MERGE_MS, CLOUD_BACKEND, SAVE_WAIT_MS, TOP_ON_ASK, INVENTORY_MS, fatalCode, fatalReason, MAX_OFFERS, promptText, BACKOFF_MS, MAX_RESOLVES, breakerNotice, PERSISTENT, RESOLVE_WAIT_MS, BOT_REBASE_WAIT_MS, RESOLVE_REST_MS, outcomeOf, aiActionsOf, promptChoices, promptId, STOP_REASON, sentence, clip, type Trip, type Cause, type Entry } from './driver-support';
 import { LOOK_RETRY_MS } from '../limits';
 import { plainIfRaw } from '../plain';
@@ -119,6 +119,8 @@ export function createDriver(d: DriverDeps): Driver {
   const failedAt = new Map<string, number>();
   // The saved comments the owner stopped; an edit gives the comment a new id. @req FR:reactor/sweep-driver/run.cancel.comment
   const halted = new Set<string>();
+  /** The PRs seen with another person, kept across restarts. Unset before the first board read. @req FR:reactor/sweep-driver/release.handoff */
+  let known: Set<string> | undefined;
   // True from stop() to the next start(), so a run that ends at shutdown starts no other. @req FR:reactor/sweep-driver/run.stop
   let stopped = false;
   let draining = false;
@@ -163,13 +165,14 @@ export function createDriver(d: DriverDeps): Driver {
   // The saved comments the owner sent to this Mac. @req FR:reactor/sweep-driver/cloud.local
   const localIds = new Set<string>();
   try {
-    const j = readJsonFile(file) as { paused?: unknown; tries?: unknown; why?: unknown; trip?: unknown; stopped?: unknown; by?: unknown; cleaned?: unknown; notes?: unknown };
+    const j = readJsonFile(file) as { paused?: unknown; tries?: unknown; why?: unknown; trip?: unknown; stopped?: unknown; by?: unknown; cleaned?: unknown; notes?: unknown; away?: unknown };
     if (Array.isArray((j as { waits?: unknown }).waits)) for (const w of (j as { waits: { id?: unknown; until?: unknown; n?: unknown }[] }).waits) if (w && typeof w.id === 'string' && typeof w.until === 'number' && typeof w.n === 'number' && w.until > clock.now()) Map.prototype.set.call(cancelledAt, w.id, { until: w.until, n: w.n, logged: false });
     if (Array.isArray((j as { parks?: unknown }).parks)) for (const p of (j as { parks: ({ id?: unknown } & Record<string, unknown>)[] }).parks) if (p && typeof p.id === 'string' && typeof p.key === 'string' && typeof p.kind === 'string' && typeof p.at === 'number' && typeof p.sig === 'string') { const { id, ...rest } = p; repeats.set(id, { ...rest, parked: true } as never); }
     if (Array.isArray((j as { botWait?: unknown }).botWait)) for (const b of (j as { botWait: { k?: unknown; entry?: unknown; label?: unknown; bot?: unknown; until?: unknown }[] }).botWait) if (b && typeof b.k === 'string' && b.entry && typeof b.label === 'string' && typeof b.bot === 'string' && typeof b.until === 'number') botWait.set(b.k, { entry: b.entry as never, label: b.label, bot: b.bot, until: b.until, next: 0 });
     if (Array.isArray(j.notes)) notes = (j.notes as Note[]).filter((n) => n && typeof n.at === 'string' && typeof n.key === 'string' && typeof n.kind === 'string' && typeof n.text === 'string').slice(-KEEP_NOTES);
     if (Array.isArray(j.cleaned)) cleaned = (j.cleaned as Cleanup[]).filter((c) => c && typeof c.at === 'string' && typeof c.key === 'string' && typeof c.kind === 'string' && typeof c.reason === 'string').slice(-KEEP_CLEANED);
     paused = j.paused === true;
+    if (Array.isArray(j.away)) known = new Set((j.away as unknown[]).map(String));
     if (paused && typeof j.why === 'string') why = j.why;
     // An older build saved no `by`: a reason means the driver paused, none means it is not known.
     by = j.by === 'owner' || j.by === 'driver' ? j.by : why ? 'driver' : 'unknown';
@@ -181,7 +184,7 @@ export function createDriver(d: DriverDeps): Driver {
   // A run an older build left counts too, so a request that failed in a loop is not tried again.
   for (const r of d.registry.list()) if (r.request && isFailed(r) && (tries.get(r.request) ?? 0) < r.attempt) tries.set(r.request, r.attempt);
   const saver = createSaver(file);
-  const save = () => { try { saver.save({ paused, ...(paused ? { by } : {}), ...(why ? { why } : {}), ...(trip ? { trip } : {}), tries: Object.fromEntries(tries), ...(halted.size ? { stopped: [...halted] } : {}), ...(cleaned.length ? { cleaned } : {}), ...(notes.length ? { notes } : {}), ...(cancelledAt.size ? { waits: [...cancelledAt].map(([id, w]) => ({ id, until: w.until, n: w.n })) } : {}), ...([...repeats].some(([, p]) => p.parked) ? { parks: [...repeats].filter(([, p]) => p.parked).map(([id, p]) => ({ id, ...p })) } : {}), ...(botWait.size ? { botWait: [...botWait].map(([k, b]) => ({ k, entry: b.entry, label: b.label, bot: b.bot, until: b.until })) } : {}) }); } catch { /* the flag lives until restart */ } };
+  const save = () => { try { saver.save({ paused, ...(paused ? { by } : {}), ...(why ? { why } : {}), ...(trip ? { trip } : {}), tries: Object.fromEntries(tries), ...(halted.size ? { stopped: [...halted] } : {}), ...(known ? { away: [...known] } : {}), ...(cleaned.length ? { cleaned } : {}), ...(notes.length ? { notes } : {}), ...(cancelledAt.size ? { waits: [...cancelledAt].map(([id, w]) => ({ id, until: w.until, n: w.n })) } : {}), ...([...repeats].some(([, p]) => p.parked) ? { parks: [...repeats].filter(([, p]) => p.parked).map(([id, p]) => ({ id, ...p })) } : {}), ...(botWait.size ? { botWait: [...botWait].map(([k, b]) => ({ k, entry: b.entry, label: b.label, bot: b.bot, until: b.until })) } : {}) }); } catch { /* the flag lives until restart */ } };
   saveWaits = () => save();
   /** Writes what waits in the files, at stop. @req NFR:reactor/sweep-driver/writes */
   const flushFiles = () => { saver.flush(); d.registry.flush?.(); };
@@ -327,15 +330,43 @@ export function createDriver(d: DriverDeps): Driver {
     if (n >= limit()) return `gave up after ${n} ${n === 1 ? 'try' : 'tries'}`;
     if (paused && n > 0) return 'paused after a failed try';
     if (failedAt.has(r.id) && clock.now() - failedAt.get(r.id)! < BACKOFF_MS) return 'waiting after a failed try';
-    if (awayKeys().has(r.key.toLowerCase())) return 'the PR is with another person';
+    if (awayKeys().has(r.key.toLowerCase()) && !asksOwner(r)) return 'the PR is with another person';
     const c = cancelledAt.get(r.id);
     if (c && clock.now() < c.until) return 'waiting after a stop';
     return undefined;
+  };
+  /** An action the owner asked for: it runs on a PR that is with another person. @req FR:reactor/sweep-driver/release.asked */
+  const asksOwner = (r: { id: string; origin?: string }) => OWNER_ORIGINS.has(String(r.origin));
+  /** What holds the other work of a PR, in words that say what to do. @req FR:reactor/sweep-driver/release.unheld */
+  const holdWhy = (key: string): string => {
+    const k = key.toLowerCase();
+    if (d.decisions?.list().some((x) => x.kind === 'ai-question' && x.key.toLowerCase() === k)) return 'waiting for your answer to the question on this PR';
+    if (gaveUp.has(k)) return 'the AI could not fix the conflict. Run the action again';
+    return 'waiting for the resolve run of the PR';
+  };
+  // The asks seen so far. Those of the first read are old: only a later one clears what holds its work.
+  let asks: Map<string, number> | undefined;
+  /** A new ask of the owner clears the used tries, the cooldowns, and the park of its work. @req FR:reactor/sweep-driver/release.unheld */
+  const honorAsks = (requests: import('@xerilium/catalyst-queue/schema').DispatchRequest[]) => {
+    const first = !asks;
+    asks ??= new Map();
+    for (const r of requests) {
+      if (r.status !== 'queued' || !asksOwner(r)) continue;
+      const n = r.asked ?? 0;
+      const prev = asks.get(r.id);
+      asks.set(r.id, n);
+      if (first || (prev !== undefined && n <= prev)) continue;
+      tries.delete(r.id); failedAt.delete(r.id); cancelledAt.delete(r.id); noted.delete(r.id);
+      gaveUp.delete(r.key.toLowerCase());
+      const park = `${r.key}|${r.kind}`.toLowerCase();
+      if (repeats.get(park)?.parked && !repeats.get(park)!.wip) { repeats.delete(park); save(); }
+    }
   };
   /** The pending work: status updates first, then the rest oldest first, of any kind. @req FR:reactor/sweep-driver/run.order.tier */
   const pending = (): Work[] => timedOp('driver.pending', () => pendingNow());
   const pendingNow = (): Work[] => {
     const requests = d.dispatcher.list();
+    honorAsks(requests);
     tidy([...requests.filter((r) => r.status === 'queued' || r.status === 'claimed').map((r) => r.id), ...autoItems().map((w) => w.id), ...(d.steps?.wanting() ?? []).map((k) => `steps:${k}`)]);
     // A request may name its own place. @req FR:reactor/sweep-driver/cloud.local
     const out: Work[] = requests.filter((r) => r.status === 'queued' && !draftHeld(r)).map((r) => ({ id: r.id, key: r.key, kind: r.kind, repoClass: r.repoClass, ...(r.command ? { command: r.command } : {}), ...(r.runIn ? { runIn: r.runIn } : {}), ...(r.lean ? { lean: true } : {}), ...(r.asked ? { asked: r.asked } : {}), ...(r.then && !r.chained ? { then: r.then } : {}), ...(r.answer ? { answer: r.answer } : {}), ...decisionWork(r.key, r.kind), at: r.at }));
@@ -351,7 +382,6 @@ export function createDriver(d: DriverDeps): Driver {
     // A request that used its tries stays out, and one that failed lately waits. @req FR:reactor/sweep-driver/run.retry.giveup
     // A pause holds the retries, which run on their own, and leaves a first try the owner asked for. @req FR:reactor/sweep-driver/switch.state.pause
     const ok = (w: Work) => (tries.get(w.id) ?? 0) < limit() && !(paused && (tries.get(w.id) ?? 0) > 0) && !(failedAt.has(w.id) && clock.now() - failedAt.get(w.id)! < BACKOFF_MS);
-    // A PR with another person is not the owner's turn: Reactor queues nothing for it. @req FR:reactor/sweep-driver/release
     const away = awayKeys();
     const ready = out.filter(ok);
     // The backlog starts whenever the driver is not paused, with Auto-sweep on or off; an owner action goes first. @req FR:reactor/sweep-driver/auto.drain
@@ -366,15 +396,17 @@ export function createDriver(d: DriverDeps): Driver {
     // While a resolve run waits or runs for a PR, or its rebase decision is open, no other work of the PR is offered. @req FR:reactor/sweep-driver/prep.resolve.first
     const held = heldKeys();
     // Work cancelled with nothing run waits before it starts again. @req FR:reactor/sweep-driver/run.retry.cancel
+    const autoAsk = new Set(requests.filter((r) => !asksOwner(r)).map((r) => r.id));
     const free = ready.filter((w) => {
-      if (away.has(w.key.toLowerCase())) return false;
+      // Automatic work never starts on a PR with another person. @req FR:reactor/sweep-driver/release
+      if (away.has(w.key.toLowerCase()) && (isAuto(w.id) || w.id.startsWith('status:') || autoAsk.has(w.id))) return false;
       if (repeatHeld(w)) return false;
       if (!/^(resolve|rerun):/.test(w.id) && !w.decision && held.has(w.key.toLowerCase())) return false;
       const c = cancelledAt.get(w.id);
       if (c && clock.now() < c.until) { if (!c.logged) { c.logged = true; log('driver.loop', { key: w.key, request: w.id, times: c.n, waitMs: c.until - clock.now() }); } return false; }
       return true;
     });
-    for (const r of requests) if (r.status === 'queued') { const why = skipWhy(r) ?? (held.has(r.key.toLowerCase()) ? 'waiting for the resolve run of the PR' : undefined); if (why) trail(r.id, 'held', why); }
+    for (const r of requests) if (r.status === 'queued') { const why = skipWhy(r) ?? (held.has(r.key.toLowerCase()) ? holdWhy(r.key) : undefined); if (why) trail(r.id, 'held', why); }
     // A request the owner made goes before the worklist, then the oldest; a resolve run and its rerun go first. @req FR:reactor/sweep-driver/quick.cap
     // A suggested task starts after the work of an open PR that waits. @req FR:reactor/followups/start.cap.order
     return [...inOrder(free), ...(d.followups?.pending() ?? [])];
@@ -1254,7 +1286,7 @@ export function createDriver(d: DriverDeps): Driver {
     return q;
   };
   const buildQueueNow = (): import('./types').QueueSnapshot => buildQueueSnapshot({
-    d, clock, pending, autoItems, skipWhy, busy, blocked, failing, holding, isAuto, isAiRun, STARVE_MS, BACKOFF_MS, SNAPSHOT_ITEMS, lastWhy, failedAt, repeats, inflight, told: toldKeys,
+    d, clock, pending, autoItems, skipWhy, holdWhy, busy, blocked, failing, holding, isAuto, isAiRun, STARVE_MS, BACKOFF_MS, SNAPSHOT_ITEMS, lastWhy, failedAt, repeats, inflight, told: toldKeys,
     get sys() { return sys; }, get draining() { return draining; }, get paused() { return paused; },
   });
   /** Writes the queue to the log as one line. @req FR:reactor/sweep-driver/snapshot.log */
@@ -1268,10 +1300,27 @@ export function createDriver(d: DriverDeps): Driver {
     lastWait = text;
     if (text) log('driver.wait', { reason: text, queued: queued() });
   };
+  /** The one reason all pending work waits. @req FR:reactor/sweep-driver/release.unheld */
+  const sayWhy = (text: string) => { lastWhy = new Map(pending().map((w) => [w.id, text])); };
   const { watchBots, resolveOrAskBot } = createBots({ d, clock, botWait, resolves, save, record, tick: () => api.tick() });
   const { parkable, repeatSeen, repeatHeld } = createRepeat({ d, clock, repeats, save, log, record, emit, runNotices, failureNotice, investigate: (w, runId, error) => { void investigate(w, runId, error); }, isAuto });
   /** The PRs that an assignee other than the owner holds, in lower case. @req FR:reactor/sweep-driver/release */
   const awayKeys = fromBoard((r) => !!r.detail?.assignee);
+  /**
+   * A PR that went to another person drops its work once: what the owner asks after that runs. A PR the board does not show keeps its state.
+   * @req FR:reactor/sweep-driver/release.handoff
+   */
+  const handOffs = () => {
+    const b = d.board?.();
+    if (!b) return;
+    const now = awayKeys();
+    const shown = new Set(b.rows.map((r) => `${r.repo}#${r.number}`.toLowerCase()));
+    const before = known;
+    const next = new Set([...[...(before ?? [])].filter((k) => !shown.has(k)), ...now]);
+    known = next;
+    if (before) for (const k of now) if (!before.has(k)) api.release(k);
+    if (!before || before.size !== next.size || [...next].some((k) => !before.has(k))) save();
+  };
   let filledAt = -Infinity;
   let passFn: (() => void | Promise<void>) | undefined;
   const passed = () => { try { void Promise.resolve(passFn?.()).catch(() => undefined); } catch { /* a watcher never stops the sweep */ } };
@@ -1296,8 +1345,7 @@ export function createDriver(d: DriverDeps): Driver {
     if (d.briefs && !paused && enabled()) await d.briefs.run().catch(() => undefined);
     // A hold ends on evidence: a run that passes, or the end of the wait with nothing queued to prove it, so the notice never outlives its cause. @req FR:reactor/sweep-driver/breaker.clear
     if (sys && !holding() && !inflight.size && !stopped && !pending().length) { log('driver.unhold', { reason: sys.reason, why: 'expired' }); sys = undefined; emit(); }
-    // A run on a PR that went to another person ends as Stop does, and its WIP label comes off when the run ends. @req FR:reactor/sweep-driver/release
-    if (!stopped) for (const k of awayKeys()) if (busy(k)) api.release(k);
+    if (!stopped) handOffs();
     if (!stopped) await tidyQueue().catch((x: unknown) => log('driver.failure', { error: x instanceof Error ? x.message : String(x) }));
     // A request the owner asks for runs at once, whatever Auto-sweep says; Pause holds only the background sweeps. @req FR:reactor/sweep-driver/run.now
     // A quit when done starts nothing new. @req FR:reactor/sweep-driver/run.stop.quit.done
@@ -1319,12 +1367,12 @@ export function createDriver(d: DriverDeps): Driver {
     // The host checks the AI connection by itself before the first run that needs it. @req FR:reactor/sweep-driver/verify.auto
     const v = d.verifier;
     if (v && pending().length) {
-      if (v.needed?.() && v.run) { waiting(() => 'the AI connection is being checked', () => pending().length); void v.run().then(() => api.poke(), () => undefined); return; }
-      if (unproved()) { waiting(() => 'the AI test failed', () => pending().length); return; }
+      if (v.needed?.() && v.run) { sayWhy('the AI connection is being checked'); waiting(() => 'the AI connection is being checked', () => pending().length); void v.run().then(() => api.poke(), () => undefined); return; }
+      if (unproved()) { sayWhy('the AI test failed. Fix the setup'); waiting(() => 'the AI test failed', () => pending().length); return; }
     }
     // A held item is passed over, so a full cloud limit does not hold a run on this Mac, nor the other way. @req FR:reactor/sweep-driver/cloud.capacity
     const held = new Set<string>(setupHeld);
-    const why = new Map<string, string>();
+    const why = new Map<string, string>([...setupHeld].map((id) => [id, 'waiting for you to set up cloud runs']));
     lastWhy = why;
     // A worklist item passes the governor as any other run. @req FR:reactor/sweep-driver/auto.governor
     // An action the owner asked for never waits for a status update on its PR: the check stops, and the action starts when it ends. @req FR:reactor/sweep-driver/run.now.preempt
@@ -1701,7 +1749,7 @@ export function createDriver(d: DriverDeps): Driver {
       let out: DispatchRequest | { comment: string } | undefined;
       // A saved comment runs again here; any other action goes back as a request that names this Mac.
       if (w.kind === 'comment') { halted.delete(w.id); localIds.add(w.id); save(); out = { comment: w.id }; }
-      else if (w.kind !== 'update-status' && d.dispatcher.dispatch) out = d.dispatcher.dispatch({ key: w.key, kind: w.kind, repoClass: w.repoClass, ...(w.command ? { command: w.command } : {}), runIn: 'local', origin: 'follow-up' });
+      else if (w.kind !== 'update-status' && d.dispatcher.dispatch) out = d.dispatcher.dispatch({ key: w.key, kind: w.kind, repoClass: w.repoClass, ...(w.command ? { command: w.command } : {}), runIn: 'local', origin: 'run-now' });
       emit();
       api.poke();
       return out;
@@ -1810,6 +1858,9 @@ export function createDriver(d: DriverDeps): Driver {
     paused: () => paused,
     release(key) {
       const k = key.toLowerCase();
+      known?.add(k);
+      for (const c of d.comments.list()) if (c.key.toLowerCase() === k) halted.add(`comment:${c.key}:${c.at}`);
+      save();
       resolves.delete(k);
       reruns.delete(k);
       for (const r of d.dispatcher.list()) if (r.key.toLowerCase() === k && (r.status === 'queued' || r.status === 'claimed')) d.dispatcher.cancel?.(r.key, r.kind, { reason: 'The owner cleared it.', by: 'owner' });

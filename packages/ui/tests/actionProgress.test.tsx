@@ -68,7 +68,7 @@ describe('the notice of a requested action ends as the host says', () => {
   });
   it('shows the place and the wait reason while the run waits', async () => {
     const { user, post } = await setup({ items: [{ key: KEY, kind: 'sweep', source: 'asked', state: 'waiting', rank: 4, position: { n: 2, of: 3 }, why: 'Waiting for memory: 91% used', startAnyway: true }] });
-    expect(await screen.findByText(/queued, position 2, waiting for a slot \(Waiting for memory: 91% used\)/)).toBeInTheDocument();
+    expect(await screen.findByText(/queued, position 2 \(Waiting for memory: 91% used\)/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Start anyway' }));
     expect(post).toHaveBeenCalledWith('/api/driver/start-anyway', {});
   });

@@ -8,8 +8,8 @@ describe('the progress notice of a requested action', () => {
     expect(progressText('Sweep', pr, undefined)).toBe('FH API #36: Sweep requested · starting');
   });
   it('gives the place and the reason the host waits', () => {
-    expect(progressText('Sweep', pr, { state: 'waiting', rank: 2, why: 'no free slot' })).toBe('FH API #36: Sweep requested · queued, position 2, waiting for a slot (no free slot)');
-    expect(progressText('Sweep', pr, { state: 'waiting' })).toBe('FH API #36: Sweep requested · queued, waiting for a slot');
+    expect(progressText('Sweep', pr, { state: 'waiting', rank: 2, why: 'no free slot' })).toBe('FH API #36: Sweep requested · queued, position 2 (no free slot)');
+    expect(progressText('Sweep', pr, { state: 'waiting' })).toBe('FH API #36: Sweep requested · queued');
   });
   it('follows the run and its end', () => {
     expect(progressText('Sweep', pr, { state: 'running' })).toBe('FH API #36: Sweep running');
@@ -20,7 +20,7 @@ describe('the progress notice of a requested action', () => {
     expect(progressText('Sweep', pr, { state: 'not-started', reason: 'Sign in to GitHub' })).toBe('FH API #36: Sweep not started · Sign in to GitHub');
   });
   it('uses the place of the host and ends as failed or cancelled with the plain cause', () => {
-    expect(progressText('Sweep', pr, { state: 'waiting', rank: 5, position: 2, why: 'Waiting for memory: 91% used' })).toBe('FH API #36: Sweep requested · queued, position 2, waiting for a slot (Waiting for memory: 91% used)');
+    expect(progressText('Sweep', pr, { state: 'waiting', rank: 5, position: 2, why: 'Waiting for memory: 91% used' })).toBe('FH API #36: Sweep requested · queued, position 2 (Waiting for memory: 91% used)');
     expect(progressText('Sweep', pr, { state: 'ended', outcome: 'failed', reason: 'gh is down' })).toBe('FH API #36: Sweep failed · gh is down');
     expect(progressText('Sweep', pr, { state: 'ended', outcome: 'cancelled' })).toBe('FH API #36: Sweep cancelled');
   });
