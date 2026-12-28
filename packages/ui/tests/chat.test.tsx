@@ -1458,6 +1458,20 @@ describe('a run of messages by one sender', () => {
     expect(arts).toHaveLength(3);
     expect(arts.map((a) => a.querySelector('.rx-agentname') !== null)).toEqual([true, false, false]);
   });
+  it('keeps one header when the same sender posts a tool line, a command, and a message', async () => {
+    rig(base({ messages: [
+      { id: 'a', role: 'agent', text: 'one' },
+      { id: 'b', role: 'owner', from: 'catalyst', text: 'Run it.', command: { name: '/catalyst:pr-sweep', args: '7' } },
+      { id: 'c', role: 'tool', text: 'Read', tool: 'Read' },
+      { id: 'd', role: 'owner', from: 'catalyst', text: 'Base directory for this skill: /tmp/x' },
+      { id: 'e', role: 'agent', text: 'two' },
+    ] as ChatView['messages'] }));
+    const log = await feedOf();
+    const arts = within(log).getAllByRole('article');
+    expect(arts).toHaveLength(4);
+    expect(arts.map((a) => a.querySelector('.rx-agentname, .rx-cardname') !== null)).toEqual([true, false, false, false]);
+    expect(log).not.toHaveTextContent('Base directory');
+  });
 });
 
 // @req FR:reactor/chat/queue.now

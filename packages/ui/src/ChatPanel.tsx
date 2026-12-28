@@ -105,6 +105,8 @@ function rowsOf(msgs: Msg[]): Row[] {
       if (!said.has(text)) { said.add(text); rows.push({ id: m.id, kind: 'msg', m: { ...m, role: 'owner', from: 'reactor', text, failed: false }, lane: 'automation' }); }
       continue;
     }
+    // A skill the agent loads with a tool shows in its tool line, so its prompt is not a message of its own. @req FR:reactor/chat/who.automation
+    if (isAuto(m) && !m.command && m.text.startsWith('Base directory for this skill:') && rows.at(-1)?.lane === 'agent') continue;
     if (m.role === 'tool') rows.push({ id: m.id, kind: 'sys', text: m.text, icon: m.failed ? 'error' : 'info', lane: 'sys' });
     else rows.push({ id: m.id, kind: 'msg', m, lane: m.role === 'agent' ? 'agent' : isAuto(m) ? 'automation' : 'me' });
   }
@@ -516,21 +518,15 @@ export function ChatPanel({ activity, host, target, title: first, open, onClose,
   const placeholder = offline ? t('chatPhOffline', { name: agentName }) : busy ? S.chatPhBusy : t('chatPhDefault', { name: agentName });
 
   const stamp = rowAt;
-  // A post opens a group when the sender changes or 2 minutes pass; only the first of a group shows name and time. @req FR:reactor/chat/read.who
+  /** The name a row is shown under; a system row has none. */
+  const who = (r: Row): string | undefined => (r.lane === 'sys' ? undefined : r.lane === 'me' ? 'me' : r.lane === 'agent' ? agentName : r.lane === 'activity' ? (senderOf(r.ev) === 'tori' ? S.chatTori : cardName('reactor')) : cardName(r.m.from!));
+  // Only the first row of a run shows the avatar, name, and time, whatever kind of row the same sender posts next. @req FR:reactor/chat/read.who
   // @req FR:reactor/chat/read.look.group
-  const groupHead = (i: number, lane: Row['lane']) => {
-    if (lane === 'activity') {
-      let k = i - 1;
-      while (k >= 0 && rows[k]!.lane === 'sys') k -= 1;
-      const [a, b] = [rows[i], rows[k]];
-      if (!a || a.kind !== 'act' || !b || b.kind !== 'act' || senderOf(a.ev) !== senderOf(b.ev)) return true;
-      return Date.parse(a.ev.ts) - Date.parse(b.ev.ts) > RUN_GAP_MS;
-    }
-    if (lane !== 'agent' && lane !== 'me') return false;
-    // A system row (a tool error, a notice line) does not split a run of one sender.
+  const groupHead = (i: number): boolean => {
     let j = i - 1;
+    // A system row (a tool error, a notice line) does not split a run of one sender.
     while (j >= 0 && rows[j]!.lane === 'sys') j -= 1;
-    if (j < 0 || rows[j]!.lane !== lane) return true;
+    if (j < 0 || who(rows[i]!) !== who(rows[j]!)) return true;
     const [at, before] = [stamp(rows[i]), stamp(rows[j])];
     return !!at && !!before && (at - before > RUN_GAP_MS || !sameDay(at, before));
   };
@@ -579,8 +575,8 @@ export function ChatPanel({ activity, host, target, title: first, open, onClose,
       return (
         <>
           {/* The name sits above the card, like the name of any other sender. @req FR:reactor/chat/read.who */}
-          <span className="rx-avslot"><Avatar from={m.from!} size={24} /></span>
-          <div className="rx-cardhead"><span className="rx-cardname">{cardName(m.from!)}</span>{cmd && !m.command && <span className="rx-cardcmd"> · {cmd}</span>}{clock(stamp(r))}</div>
+          {(groupHead(i) || (cmd && !m.command)) && <><span className="rx-avslot"><Avatar from={m.from!} size={24} /></span>
+          <div className="rx-cardhead"><span className="rx-cardname">{cardName(m.from!)}</span>{cmd && !m.command && <span className="rx-cardcmd"> · {cmd}</span>}{clock(stamp(r))}</div></>}
           {(txt || long) && <div className="rx-cardbox">
             {txt && <p className="rx-cardbody">{txt}</p>}
             {long && <Button size="small" appearance="transparent" className="rx-chatmore" onClick={() => flip(r.id)}>{open_ ? S.chatHidePrompt : S.chatShowPrompt}</Button>}
@@ -588,7 +584,7 @@ export function ChatPanel({ activity, host, target, title: first, open, onClose,
         </>
       );
     }
-    if (r.lane === 'me') return <>{groupHead(i, 'me') && stamp(r) && <div className="rx-agenthead rx-mehead">{clock(stamp(r))}</div>}<div className="rx-mebubble"><p>{m.text}</p></div>{m.delivery && <span className="rx-delivery" data-state={m.delivery}>{m.delivery === 'saved' ? S.chatDeliverySaved : m.delivery === 'delivered' ? S.chatDeliveryDelivered : S.chatDeliverySeen}</span>}{m.queued && <span className="rx-queuednote">{S.chatQueuedNote}{host.sendNow && <Button size="small" appearance="subtle" className="rx-qnow" onClick={() => void sendNowQueued(Number(m.id.slice(1)))}>{S.chatSendNow}</Button>}{canCancel && <Button size="small" appearance="subtle" className="rx-tbb rx-qcancel" icon={<Dismiss16Regular />} aria-label={S.chatCancelMsg} title={S.chatCancelMsg} onClick={() => void cancelQueued(Number(m.id.slice(1)))} />}</span>}{m.queued && queueErr[Number(m.id.slice(1))] && <span className="rx-delivery" role="status" data-state="failed" data-testid="queue-error">{queueErr[Number(m.id.slice(1))]}</span>}</>;
+    if (r.lane === 'me') return <>{groupHead(i) && stamp(r) && <div className="rx-agenthead rx-mehead">{clock(stamp(r))}</div>}<div className="rx-mebubble"><p>{m.text}</p></div>{m.delivery && <span className="rx-delivery" data-state={m.delivery}>{m.delivery === 'saved' ? S.chatDeliverySaved : m.delivery === 'delivered' ? S.chatDeliveryDelivered : S.chatDeliverySeen}</span>}{m.queued && <span className="rx-queuednote">{S.chatQueuedNote}{host.sendNow && <Button size="small" appearance="subtle" className="rx-qnow" onClick={() => void sendNowQueued(Number(m.id.slice(1)))}>{S.chatSendNow}</Button>}{canCancel && <Button size="small" appearance="subtle" className="rx-tbb rx-qcancel" icon={<Dismiss16Regular />} aria-label={S.chatCancelMsg} title={S.chatCancelMsg} onClick={() => void cancelQueued(Number(m.id.slice(1)))} />}</span>}{m.queued && queueErr[Number(m.id.slice(1))] && <span className="rx-delivery" role="status" data-state="failed" data-testid="queue-error">{queueErr[Number(m.id.slice(1))]}</span>}</>;
     const long = hist.current.has(r.id) && lineCount(m.text) > LONG && !m.streaming;
     // Decisions, Open threads and Suggested tasks fold into one line; Reactor shows them elsewhere. @req FR:reactor/chat/read.report
     const rep = m.streaming ? { kept: m.text, sections: [] } : foldReport(m.text);
@@ -694,10 +690,10 @@ export function ChatPanel({ activity, host, target, title: first, open, onClose,
               {/* @req FR:reactor/chat/read.look.align */}
               {/* @req FR:reactor/chat/read.look.gutter */}
               <article className="rx-chatmsg" data-id={r.id} data-look={r.lane === 'sys' ? 'system' : r.lane} data-role={r.kind === 'msg' ? r.m.role : r.kind} data-from={r.kind === 'msg' ? r.m.from ?? 'owner' : undefined}
-                data-streaming={r.kind === 'msg' && r.m.streaming ? '' : undefined} data-queued={r.kind === 'msg' && r.m.queued ? '' : undefined} data-tone={r.kind === 'msg' && r.lane === 'automation' && /^Blocked:/.test(r.m.text) ? 'warn' : undefined} data-head={groupHead(i, r.lane) || undefined}
+                data-streaming={r.kind === 'msg' && r.m.streaming ? '' : undefined} data-queued={r.kind === 'msg' && r.m.queued ? '' : undefined} data-tone={r.kind === 'msg' && r.lane === 'automation' && /^Blocked:/.test(r.m.text) ? 'warn' : undefined} data-head={(r.lane !== 'sys' && groupHead(i)) || undefined}
                 tabIndex={r.id === rove ? 0 : -1} aria-posinset={i + 1} aria-setsize={rows.length} aria-expanded={foldable(r, hist.current.has(r.id)) ? !!folded[r.id] : undefined} onFocus={() => setCur(r.id)}>
-                {r.kind === 'act' && groupHead(i, 'activity') && <><span className="rx-avslot"><Avatar from="reactor" size={24} /></span><div className="rx-agenthead"><span className="rx-agentname">{senderOf(r.ev) === 'tori' ? S.chatTori : cardName('reactor')}</span>{clock(stamp(r))}</div></>}
-                {r.lane === 'agent' && groupHead(i, 'agent') && <><span className="rx-avslot"><Avatar from={agent} size={24} presence={view.presence} /></span><div className="rx-agenthead"><span className="rx-agentname">{agentName}</span>{clock(stamp(r))}</div></>}
+                {r.kind === 'act' && groupHead(i) && <><span className="rx-avslot"><Avatar from="reactor" size={24} /></span><div className="rx-agenthead"><span className="rx-agentname">{senderOf(r.ev) === 'tori' ? S.chatTori : cardName('reactor')}</span>{clock(stamp(r))}</div></>}
+                {r.lane === 'agent' && groupHead(i) && <><span className="rx-avslot"><Avatar from={agent} size={24} presence={view.presence} /></span><div className="rx-agenthead"><span className="rx-agentname">{agentName}</span>{clock(stamp(r))}</div></>}
                 {body(r, i)}
               </article>
               </Fragment>
@@ -710,7 +706,7 @@ export function ChatPanel({ activity, host, target, title: first, open, onClose,
             {/* @req FR:reactor/chat/think */}
             {turn && !streaming && !view.ask && liveStep !== S.chatRunningOne && (
               <>
-              {rows.at(-1)?.lane !== 'agent' && <div className="rx-thinkhead" data-testid="think-head"><span className="rx-avslot"><Avatar from={agent} size={24} /></span><div className="rx-agenthead"><span className="rx-agentname">{agentName}</span></div></div>}
+              {(!rows.length || who(rows.at(-1)!) !== agentName) && <div className="rx-thinkhead" data-testid="think-head"><span className="rx-avslot"><Avatar from={agent} size={24} /></span><div className="rx-agenthead"><span className="rx-agentname">{agentName}</span></div></div>}
               <div className="rx-think" data-testid="thinking" aria-hidden>
                 <span className="rx-thinkspark" aria-hidden><svg viewBox="0 0 16 16" width="12" height="12"><path d="M8 1.5C8.6 5.2 10.8 7.4 14.5 8 10.8 8.6 8.6 10.8 8 14.5 7.4 10.8 5.2 8.6 1.5 8 5.2 7.4 7.4 5.2 8 1.5z" fill="currentColor" /></svg></span>
                 <span className="rx-thinklabel">{liveStep}</span>
