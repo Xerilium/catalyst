@@ -11,7 +11,7 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, use
 import { FLAG_KINDS, GROUP_TREE, QUEUED_SUBS, parentOf, type ActionKind, type FocusScope, type ParentId, type ActResult, type FlagKind, type GroupId, type Banner, type PageState, type QueueList, type QueueRow } from '@xerilium/catalyst-queue/schema';
 import { useLightDismiss } from './pop';
 import { timeLeft } from './focus/timeLeft';
-import { ArrowClockwise16Regular, ArrowCounterclockwise16Regular, Filter16Regular, Button, ErrorCircle24Regular, Link, ProgressBar, TaskListSquareLtr24Regular, ThemeRegion, useTheme } from './genesis';
+import { ArrowClockwise16Regular, ArrowCounterclockwise16Regular, Filter16Regular, Button, Spinner, ErrorCircle24Regular, Link, ProgressBar, TaskListSquareLtr24Regular, ThemeRegion, useTheme } from './genesis';
 import type { LoadStatus, QueueHost } from './host';
 import type { ActivityEvent, ToriContext } from './chat';
 import { LATEST, DECISION_SUBS, countOf, decisionKind, subgroups, PULLS, applyMarks, groupRows, isOpen, layers, ownOpen, rowsShown, milestoneChips, needsMeCount, repoName, prName, rowKey, setRepoNames, visible, counted, listRows, type Sel } from './board';
@@ -173,7 +173,7 @@ function QuitPin({ driver, host }: { driver: Driver | undefined; host: QueueHost
   const set = api?.setPin;
   useEffect(() => { set?.(next); return () => set?.(null); // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, set, !!host.quitDriver, !!host.drainDriver]);
-  return local && !hostSays ? <div className="rx-quitdim" role="status" aria-live="polite" data-testid="quit-dim" data-ack={ack ? '1' : undefined} onPointerDown={() => setAck(true)} onClick={() => setAck(true)}><span>{S.quitting}</span>{line && <span className="rx-quitline" data-testid="quit-line">{line}</span>}</div> : null;
+  return local && !hostSays ? <div className="rx-quitdim" role="status" aria-live="polite" data-testid="quit-dim" data-ack={ack ? '1' : undefined} onPointerDown={() => setAck(true)} onClick={() => setAck(true)}><div className="rx-quitcard" data-testid="quit-card"><Spinner size="large" aria-hidden /><span className="rx-quittitle">{S.quitting}</span>{line && <span className="rx-quitline" data-testid="quit-line">{line}</span>}</div></div> : null;
 }
 
 /** The commands of Focus, in the command bar: the time filter, and Start over. @req FR:reactor/focus/view.commands */

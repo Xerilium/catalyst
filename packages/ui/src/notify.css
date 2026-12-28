@@ -109,7 +109,12 @@
 /* The Details expander of a notice that failed or did not start. @req FR:reactor/board-page/act.progress */
 
 /* The page dims at once when the owner chooses Quit; a click says Quitting… again. @req FR:reactor/sweep-driver/quit.local */
-.rx-quitdim { position: fixed; inset: 0; z-index: 900; display: flex; flex-direction: column; gap: var(--gen-space-xs); align-items: center; justify-content: center; cursor: progress; background: color-mix(in srgb, var(--gen-color-surface-1) 55%, transparent); font-size: var(--gen-type-body2-size); font-weight: var(--gen-type-weight-semibold); color: var(--gen-color-text-primary); }
-.rx-quitdim[data-ack] span { animation: rx-quitack 0.3s ease-out; }
+.rx-quitdim { position: fixed; inset: 0; z-index: 900; display: flex; align-items: center; justify-content: center; cursor: progress; background: color-mix(in srgb, var(--gen-color-surface-1) 55%, transparent); animation: rx-quitfade 0.15s ease-out; }
+.rx-quitcard { display: flex; flex-direction: column; align-items: center; gap: var(--gen-space-s); min-width: 260px; max-width: min(360px, 90vw); padding: var(--gen-space-xl); text-align: center; background: var(--gen-color-surface-raised); border: 1px solid var(--gen-color-surface-stroke); border-radius: var(--gen-radius-l); box-shadow: var(--gen-elevation-shadow28); animation: rx-quitin 0.2s ease-out; }
+.rx-quittitle { font-size: var(--gen-type-body2-size); font-weight: var(--gen-type-weight-semibold); color: var(--gen-color-text-primary); }
+.rx-quitdim[data-ack] .rx-quittitle { animation: rx-quitack 0.3s ease-out; }
 .rx-quitline { font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); color: var(--gen-color-text-secondary); }
+@keyframes rx-quitfade { from { opacity: 0; } }
+@keyframes rx-quitin { from { opacity: 0; transform: scale(0.94); } }
 @keyframes rx-quitack { from { transform: scale(1.12); } to { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .rx-quitdim, .rx-quitcard, .rx-quitdim[data-ack] .rx-quittitle { animation: none; } }

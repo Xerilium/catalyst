@@ -616,7 +616,9 @@ describe('the quit toast', () => {
     (d.host as unknown as Record<string, unknown>).drainDriver = vi.fn(async () => undefined);
     await page(d);
     act(() => fire());
-    expect(screen.getByTestId('quit-dim')).toBeInTheDocument();
+    const card = screen.getByTestId('quit-card');
+    expect(card).toHaveTextContent('Quitting');
+    expect(card.querySelector('.fui-Spinner')).not.toBeNull();
     d.s.view = view({ draining: { left: 2 } } as never);
     act(() => { d.s.listeners.forEach((l) => l()); });
     const bar = await screen.findByTestId('quit-toast');
