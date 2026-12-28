@@ -2,6 +2,8 @@
  * The Settings blocks that concern agents and Catalyst: the Catalyst repos, and the other repos with their commands, Install, and Autopilot.
  * Each block folds behind a row with its own chevron and a one-line summary, inside the Sweep card.
  */
+import { ConfirmPopover } from './confirmPopover';
+import { prName } from './board';
 import { Fail } from './notify';
 import { Fragment, createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { repoLabel } from '@xerilium/catalyst-queue/settings';
@@ -16,10 +18,11 @@ import { linkOpen } from './links';
 import { S, t } from './strings';
 import { DEFAULT_COLLECTION_ICON, RepoIcon } from './icons';
 import { repoIconOf } from './repoIcon';
+import { errorText } from './errorText';
 
 type Save = (patch: Values, text: string) => Promise<void>;
-const STEP_LABEL: Record<CommandStep, 'sCmdSweep' | 'sCmdReview' | 'sCmdUpdate'> = { sweep: 'sCmdSweep', review: 'sCmdReview', update: 'sCmdUpdate' };
-const fail = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const STEP_LABEL: Record<CommandStep, 'sCmdSweep' | 'sCmdReview' | 'sCmdUpdate' | 'sCmdLoop'> = { sweep: 'sCmdSweep', review: 'sCmdReview', update: 'sCmdUpdate', loop: 'sCmdLoop' };
+const fail = (e: unknown) => errorText(e);
 /** A name with spaces around each `/`. @req FR:reactor/board-page/settings.catalyst.align */
 export const spaced = (name: string): string => name.replaceAll(/\s*\/\s*/g, ' / ');
 const SUGGESTS = 200;
@@ -130,7 +133,7 @@ function PrRun({ run, host, busy, done, current = '', failure, onRetry, onBranch
   if (run.state === 'busy') return <div className={`rx-prun ${className}`} role="status" aria-live="polite"><p className="rx-m rx-progt">{busy}</p><ProgressBar /></div>;
   if (run.state === 'current') return <p className={`rx-m ${className}`} role="status">{current}</p>;
   if (run.state === 'done') return <div className={`rx-prdone ${className}`}><p className="rx-m" role="status">{done} {link(run.pr, S.sInstalledLink)}</p>{children}</div>;
-  if (run.state === 'open') return <p className={`rx-m ${className}`} role="status">{run.found ? foundPr : S.sBranchPrOpen} {link(run.pr, t('sBranchPrLink', { n: run.pr.number }))}</p>;
+  if (run.state === 'open') return <p className={`rx-m ${className}`} role="status">{run.found ? foundPr : S.sBranchPrOpen} {link(run.pr, t('sBranchPrLink', { pr: prName(/([^/]+\/[^/]+)\/pull\//i.exec(run.pr.url)?.[1] ?? '', run.pr.number) }))}</p>;
   if (run.state === 'branch') {
     return (
       <div className={`rx-brn ${className}`}>
@@ -336,6 +339,7 @@ export function CommandsBlock({ host, values, save, cat: loaded, loading, repos,
       {found && found.platforms.length > 0 && <p className="rx-srow rx-m rx-cmdp" data-testid="commands-source">{t('sCmdSource', { platforms })}</p>}
       {!cat && <p className="rx-note rx-srow" role="status">{loading ? S.sCommandsLoading : S.sCommandsNone}</p>}
       {cat && others.length === 0 && <p className="rx-note rx-srow">{S.sCommandsNone}</p>}
+      {cat && Object.values(cat.repos).some((v) => v.catalyst) && <p className="rx-note rx-srow" data-testid="commands-catalyst-note">{S.sCmdCatalystNote}</p>}
       {others.map((repo) => {
         const mine = found?.repos[repo];
         const groups = groupCommands(found?.commands ?? [], mine?.commands, cannot);
@@ -408,12 +412,8 @@ function InstallDialog({ host, repo, name = repo, onGo, onCancel }: { host?: Que
   const [pm, setPm] = useState<Pm>('npm');
   const go = useFirstFocus();
   return (
-    <Dialog open modalType="alert" onOpenChange={(_, d) => { if (!d.open) onCancel(); }}>
-      <DialogSurface aria-label={t('sInstallTitle', { repo: name })}>
-        <DialogBody>
-          <DialogTitle>{t('sInstallTitle', { repo: name })}</DialogTitle>
-          <DialogContent>
-            <p className="rx-m" style={{ whiteSpace: 'pre-line' }}>{S.sInstallDetail}</p>
+    <ConfirmPopover title={t('sInstallTitle', { repo: name })} onCancel={() => onCancel()} actions={<><Button ref={go} appearance="primary" disabled={picked.length === 0} onClick={() => onGo(picked, labels, pm)}>{S.sInstallGo}</Button>
+            <Button onClick={onCancel}>{S.sInstallCancel}</Button></>}><p className="rx-m" style={{ whiteSpace: 'pre-line' }}>{S.sInstallDetail}</p>
             <fieldset className="rx-instp">
               <legend>{S.sInstallPlatforms}</legend>
               {(Object.keys(PLATFORM_LABEL) as (keyof typeof PLATFORM_LABEL)[]).map((p) => (
@@ -425,15 +425,7 @@ function InstallDialog({ host, repo, name = repo, onGo, onCancel }: { host?: Que
             <div className="rx-instp">
               <label className="rx-instl"><input type="checkbox" checked={labels} aria-describedby="rx-lblh" onChange={(e) => setLabels(e.target.checked)} /> {S.sInstallLabels}</label>
               <p id="rx-lblh" className="rx-m rx-lblh">{S.sInstallLabelsHint}</p>
-            </div>
-          </DialogContent>
-          <DialogActions>
-            <Button ref={go} appearance="primary" disabled={picked.length === 0} onClick={() => onGo(picked, labels, pm)}>{S.sInstallGo}</Button>
-            <Button onClick={onCancel}>{S.sInstallCancel}</Button>
-          </DialogActions>
-        </DialogBody>
-      </DialogSurface>
-    </Dialog>
+            </div></ConfirmPopover>
   );
 }
 
@@ -467,24 +459,12 @@ function UpgradeDialog({ host, repo, name, version, branch, onGo, onFound, onCan
   const checking = check === 'busy';
   const latest = check === 'none' || (typeof check === 'object' && check.targetsLatest);
   return (
-    <Dialog open modalType="alert" onOpenChange={(_, d) => { if (!d.open) onCancel(); }}>
-      <DialogSurface aria-label={title}>
-        <DialogBody>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogContent>
-            <p className="rx-m" role={checking ? 'status' : undefined}>{!branch ? S.sUpgradeDetail : checking ? S.sUpgradeChecking : latest ? S.sUpgradeBranchLatest : S.sUpgradeBranchOld}</p>
-            <AutopilotOption on={ap} onChange={setAp} />
-          </DialogContent>
-          <DialogActions>
-            {!branch
+    <ConfirmPopover title={title} onCancel={() => onCancel()} actions={<>{!branch
               ? <Button ref={go} appearance="primary" onClick={() => onGo({ autopilot: ap })}>{S.sUpgrade}</Button>
               : <Button ref={go} appearance="primary" disabledFocusable={checking} onClick={() => { if (!checking) onGo({ autopilot: ap, mode: latest ? 'reuse' : 'reset' }); }}>{checking ? S.sUpgrade : latest ? S.sUpgradeOpenPr : S.sUpgradeUpdateBranch}</Button>}
             {branch && !checking && <Button onClick={() => onGo({ autopilot: ap, mode: 'new' })}>{S.sUpgradeNewBranch}</Button>}
-            <Button onClick={onCancel}>{S.sInstallCancel}</Button>
-          </DialogActions>
-        </DialogBody>
-      </DialogSurface>
-    </Dialog>
+            <Button onClick={onCancel}>{S.sInstallCancel}</Button></>}><p className="rx-m" role={checking ? 'status' : undefined}>{!branch ? S.sUpgradeDetail : checking ? S.sUpgradeChecking : latest ? S.sUpgradeBranchLatest : S.sUpgradeBranchOld}</p>
+            <AutopilotOption on={ap} onChange={setAp} /></ConfirmPopover>
   );
 }
 
@@ -501,26 +481,14 @@ function UpgradeAllDialog({ repos, version, onGo, onCancel }: { repos: { repo: s
   const go = useFirstFocus();
   const title = t('sUpgradeTitle', { scope: t('sUpgradeScopeRepos', { n: repos.length }), version });
   return (
-    <Dialog open modalType="alert" onOpenChange={(_, d) => { if (!d.open) onCancel(); }}>
-      <DialogSurface aria-label={title}>
-        <DialogBody>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogContent>
-            <p className="rx-m" style={{ whiteSpace: 'pre-line' }}>{S.sUpgradeAllDetail}</p>
+    <ConfirmPopover title={title} onCancel={() => onCancel()} actions={<><Button ref={go} appearance="primary" disabled={picked.length === 0} onClick={() => onGo(repos.map((r) => r.repo).filter((r) => picked.includes(r)), ap)}>{S.sUpgrade}</Button>
+            <Button onClick={onCancel}>{S.sInstallCancel}</Button></>}><p className="rx-m" style={{ whiteSpace: 'pre-line' }}>{S.sUpgradeAllDetail}</p>
             <fieldset className="rx-instp">
               <legend>{S.sUpgradeAllPick}</legend>
               {repos.map((r) => <label key={r.repo} className="rx-instl"><input type="checkbox" checked={picked.includes(r.repo)} onChange={(e) => setPicked((c) => (e.target.checked ? [...c, r.repo] : c.filter((x) => x !== r.repo)))} /> {r.name}</label>)}
             </fieldset>
             {picked.length === 0 && <p className="rx-err" role="alert">{S.sUpgradeAllNone}</p>}
-            <AutopilotOption on={ap} onChange={setAp} />
-          </DialogContent>
-          <DialogActions>
-            <Button ref={go} appearance="primary" disabled={picked.length === 0} onClick={() => onGo(repos.map((r) => r.repo).filter((r) => picked.includes(r)), ap)}>{S.sUpgrade}</Button>
-            <Button onClick={onCancel}>{S.sInstallCancel}</Button>
-          </DialogActions>
-        </DialogBody>
-      </DialogSurface>
-    </Dialog>
+            <AutopilotOption on={ap} onChange={setAp} /></ConfirmPopover>
   );
 }
 
@@ -680,7 +648,7 @@ export function CatalystHealth({ host, cat: loaded, loading, names = {}, icons =
    */
   const action = (r: CatRow, st: Run | undefined, tip?: string) => {
     const pr = prOf(st);
-    if (pr && host) return <PrAnchor host={host} pr={pr}>{apBusy[r.repo] ? <span className="rx-apon"><Spinner size="extra-tiny" aria-label={S.sUpgradeAutopilotBusy} /></span> : apOf(r.repo, st) === true && <span className="rx-apon" role="img" aria-label={S.sUpgradeAutopilotOn} title={S.sUpgradeAutopilotOn}><Bot16Regular aria-hidden /></span>}{t('sBranchPrLink', { n: pr.number })}</PrAnchor>;
+    if (pr && host) return <PrAnchor host={host} pr={pr}>{apBusy[r.repo] ? <span className="rx-apon"><Spinner size="extra-tiny" aria-label={S.sUpgradeAutopilotBusy} /></span> : apOf(r.repo, st) === true && <span className="rx-apon" role="img" aria-label={S.sUpgradeAutopilotOn} title={S.sUpgradeAutopilotOn}><Bot16Regular aria-hidden /></span>}{t('sBranchPrLink', { pr: prName(r.repo, pr.number) })}</PrAnchor>;
     if (canUpgrade && !hasPr(r.repo)) return <Button size="small" appearance="outline" disabledFocusable={!can.ok || st?.state === 'busy'} title={can.ok ? tip : can.reason} onClick={() => setAsking(r.repo)}>{S.sUpgrade}</Button>;
     return null;
   };
@@ -843,24 +811,12 @@ export function useAutopilot(host: QueueHost, repos: string[], say: { done: (tex
 function EnableAutopilotDialog({ repo, label, onGo, onCancel }: { repo: string; label: AutopilotView['label']; onGo: () => void; onCancel: () => void }) {
   const go = useFirstFocus();
   return (
-    <Dialog open modalType="alert" onOpenChange={(_, d) => { if (!d.open) onCancel(); }}>
-      <DialogSurface aria-label={t('sEnableAutopilotTitle', { repo })}>
-        <DialogBody>
-          <DialogTitle>{t('sEnableAutopilotTitle', { repo })}</DialogTitle>
-          <DialogContent>
-            <p className="rx-m">{S.sEnableAutopilotDetail}</p>
+    <ConfirmPopover title={t('sEnableAutopilotTitle', { repo })} onCancel={() => onCancel()} actions={<><Button ref={go} appearance="primary" onClick={onGo}>{S.sEnableAutopilotGo}</Button>
+            <Button onClick={onCancel}>{S.sInstallCancel}</Button></>}><p className="rx-m">{S.sEnableAutopilotDetail}</p>
             <dl className="rx-apl">
               <dt>{S.sEnableAutopilotName}</dt><dd><b>{label.name}</b></dd>
               <dt>{S.sEnableAutopilotColor}</dt><dd><span className="rx-apsw" aria-hidden style={{ background: `#${label.color}` }} /> #{label.color}</dd>
               <dt>{S.sEnableAutopilotDescription}</dt><dd>{label.description}</dd>
-            </dl>
-          </DialogContent>
-          <DialogActions>
-            <Button ref={go} appearance="primary" onClick={onGo}>{S.sEnableAutopilotGo}</Button>
-            <Button onClick={onCancel}>{S.sInstallCancel}</Button>
-          </DialogActions>
-        </DialogBody>
-      </DialogSurface>
-    </Dialog>
+            </dl></ConfirmPopover>
   );
 }

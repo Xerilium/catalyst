@@ -2,7 +2,11 @@
  * The words of the notice that follows an action the owner requested, from the click to the end.
  * @req FR:reactor/board-page/act.progress
  */
-import { S, t } from './strings';
+import type { ActionKind } from '@xerilium/catalyst-queue/schema';
+import { S, actionName, t } from './strings';
+
+/** The name of an action in its notices. The first phase of Loop then Autopilot is a Loop; the host ends the second phase with its own notice. @req FR:reactor/actions/loop.menu */
+export const progressAction = (kind: ActionKind): string => actionName(kind === 'loop-autopilot' ? 'loop' : kind);
 
 /** What the host says of the item: waiting in the queue with a place and a reason, running, or gone as done. */
 export type Progress = { state: 'waiting'; rank?: number; /** The place the host reports; it wins over the rank. */ position?: number; why?: string } | { state: 'ended'; outcome: 'failed' | 'cancelled'; reason?: string } | { state: 'running' } | { state: 'not-started'; reason?: string } | 'done' | undefined;

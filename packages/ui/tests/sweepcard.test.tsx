@@ -82,8 +82,11 @@ describe('the AI platform row of the Sweep card', () => {
     // The official mark: the one path of the supplied Claude SVG, in its 100-unit box.
     expect(av(card).querySelector('svg')).toHaveAttribute('viewBox', '0 0 100 100');
     expect(av(card).querySelector('path')?.getAttribute('d')).toBe(readFileSync(join(__dirname, '../assets/icons/claude.svg'), 'utf8').match(/ d="([^"]+)"/)?.[1]);
+    // No disc: the spark has its own orange as its SVG ships it, and is grey until a tool is connected. @req FR:reactor/sweep-driver/settings.card.platform.icon
+    expect(av(card).querySelector('path')).toHaveStyle({ fill: 'hsl(14.8, 63.1%, 59.6%)' });
     cleanup();
     card = await show(r.h, driver(r.h as never, VIEW));
+    expect(av(card).querySelector('path')).toHaveStyle({ fill: 'currentColor' });
     expect(av(card)).toHaveAttribute('data-tool', 'claude');
     expect(av(card)).not.toHaveAttribute('data-linked');
     cleanup();

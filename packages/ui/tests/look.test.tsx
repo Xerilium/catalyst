@@ -125,10 +125,10 @@ describe('words', () => {
 
 // @req FR:reactor/board-page/state.crash
 describe('crash', () => {
-  it('shows the Genesis error screen when the page throws', async () => {
+  it('shows a plain card with Reload when the page throws', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     render(<QueuePage host={host({ subscribe: () => { throw new Error('boom'); } })} />);
-    expect(await screen.findByRole('alert')).toHaveTextContent('ErrorUnhandled');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Reactor hit a problem it could not recover from');
     log.mockRestore();
   });
 });

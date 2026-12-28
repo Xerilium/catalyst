@@ -5,6 +5,7 @@ import { isActive, type Consumer, type Run } from './capacity';
 import { t } from './strings';
 import type { PollView } from '@xerilium/catalyst-queue/schema';
 import type { Server, Session } from './driver';
+import { timeText, numText } from './format';
 
 /** The rows of a top list: the top groups, or the first ones, a `⋯` row, and the Reactor row. */
 export type TopRow = { kind: 'item'; c: Consumer; reactor: boolean; /** Reactor is in no list: its row stays and shows no value. */ empty?: boolean } | { kind: 'more'; /** How many groups it stands for. */ n?: number };
@@ -113,13 +114,13 @@ export function checksFacts(v: PollView | null | undefined, now: number): Checks
   const out: ChecksFacts = {};
   const held = v.heldUntil ? Date.parse(v.heldUntil) : NaN;
   const next = Math.min(...v.repos.map((r) => Date.parse(r.nextAt)).filter((x) => Number.isFinite(x)));
-  if (Number.isFinite(held) && held > now) out.next = t('chkHeld', { time: new Date(held).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) });
+  if (Number.isFinite(held) && held > now) out.next = t('chkHeld', { time: timeText(held) });
   else if (Number.isFinite(next)) {
     const ms = next - now;
     out.next = ms <= 0 ? t('chkNow') : t('chkNext', { wait: ms < 60_000 ? t('chkSec') : t('chkMin', { n: Math.round(ms / 60_000) }) });
   }
   const b = v.budget.graphql ?? v.budget.core ?? Object.values(v.budget)[0];
-  if (b) out.left = t('chkLeft', { left: b.remaining.toLocaleString('en-US'), limit: b.limit.toLocaleString('en-US') });
+  if (b) out.left = t('chkLeft', { left: numText(b.remaining), limit: numText(b.limit) });
   return out;
 }
 

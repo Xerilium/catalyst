@@ -6,6 +6,7 @@ import { useAutoRun, type AutoRun } from './autoRun';
 import { emptyHistory, heldReason, pushHistory, type DriverView, type History, type Run, type Usage, type Verification } from './capacity';
 import type { QueueHost } from './host';
 import { t } from './strings';
+import { errorText } from './errorText';
 
 /** The poll, never faster than 5 seconds. @req FR:reactor/sweep-driver/gauge.live.rate */
 export const POLL_MS = 5000;
@@ -88,6 +89,8 @@ export interface Driver {
   /** Removes the failed runs. Answers how many. @req FR:reactor/sweep-driver/monitor.clear */
   clearFailed: () => Promise<number>;
   setPaused: (paused: boolean) => Promise<void>;
+  /** Asks the host to read GitHub again, which lifts a hold for a sign-in or a network that is back. @req FR:reactor/sweep-driver/breaker.fatal.github-signin */
+  checkAgain: () => Promise<void>;
   /** Pauses, then asks every running session to save and stop. @req FR:reactor/sweep-driver/gauge.popover.state */
   stopAndSave: () => Promise<void>;
   /** Pauses, ends the sweep step, and lets running work finish. @req FR:reactor/sweep-driver/stop.finish */
@@ -130,7 +133,7 @@ export function useDriver(host: QueueHost, now: () => number = Date.now): Driver
   const [error, setError] = useState('');
   const last = useRef<DriverView['state'] | undefined>(undefined);
   const has = !!host.driver;
-  const fail = (e: unknown) => setError(e instanceof Error ? e.message : String(e));
+  const fail = (e: unknown) => setError(errorText(e));
 
   const take = useCallback((v: DriverView) => {
     setView(v);
@@ -190,6 +193,7 @@ export function useDriver(host: QueueHost, now: () => number = Date.now): Driver
     verify: async () => { if (!host.verifyAi) return undefined; refresh(); try { return await host.verifyAi(); } catch (e) { fail(e); return undefined; } finally { refresh(); } },
     clearFailed: async () => { try { const n = (await host.clearFailedRuns?.()) ?? 0; refresh(); return n; } catch (e) { fail(e); return 0; } },
     setPaused: async (paused) => { try { take(await host.pauseDriver!(paused)); refresh(); } catch (e) { fail(e); if (paused === false) void recheck(); } },
+    checkAgain: async () => { try { await host.post?.('/api/refresh'); } catch (e) { fail(e); } refresh(); },
     stop: async (id, opts) => { try { await (opts?.save ? host.stopRun?.(id, { save: true }) : host.stopRun?.(id)); refresh(); } catch (e) { fail(e); } },
     readUsage: async (top?: number) => { if (!host.driverUsage) return null; try { return await host.driverUsage(top); } catch { return null; } },
     readQueued: async () => {

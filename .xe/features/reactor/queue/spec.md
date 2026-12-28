@@ -342,6 +342,10 @@ Project Maintainer needs to set their own owners, minutes, repos, and agent pref
 - **FR:policy.names** (P3): Policy MUST take the display name of a repo from `queue.names`, as `owner/repo=name` entries, and list them in `names`
 - **FR:policy.repos** (P3): Policy MUST list the known repos from `queue.emoji` and `queue.owners`, less the repos in `queue.exclude-repos`, in `repos` with their collection
 
+### NFR:perf: Build the board fast
+
+- **NFR:perf.build** (P2): Queue MUST build the board of 600 PRs with long threads in well under 60 ms once warm, and MUST build the wait pattern of a policy once, not once for each comment
+
 ## Data Model
 
 - **FR:$queue-list** (P1): **`QueueList`** — The contract every reader prints as is.

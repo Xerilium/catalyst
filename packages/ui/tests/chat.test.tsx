@@ -515,7 +515,7 @@ describe('chat panel', () => {
     expect(within(art).getByTestId('sender-icon')).toHaveAttribute('data-sender', 'reactor');
     expect(screen.queryByRole('button', { name: 'Ask Tori about this chat' })).toBeNull();
     // A clean white mark on a dark gradient tile.
-    expect(css).toMatch(/--rx-avbg: linear-gradient\(135deg, var\(--gen-color-accent-50\), var\(--gen-color-brand-60\)\)/);
+    expect(css).toMatch(/--rx-avbg: linear-gradient\(135deg, rgb\(0 102 112\), rgb\(92 50 166\)\)/);
   });
   // @req FR:reactor/chat/read.look
   it('puts the owner at the end in a bubble, the automation as a card, and the agent in flat text with one avatar for a run of messages', async () => {
@@ -568,7 +568,7 @@ describe('chat panel', () => {
   it('shows an empty state with suggestions that fill the box and do not send, and says no session exists for an offline agent', async () => {
     const user = userEvent.setup();
     const r = rig(base({ messages: [], presence: 'offline' }));
-    expect(await screen.findByText('No session for #7 yet')).toBeInTheDocument();
+    expect(await screen.findByText('No session for app 7 yet')).toBeInTheDocument();
     expect(screen.getByText('Send a message to start one from the PR.')).toBeInTheDocument();
     expect(screen.getByText('No session yet. Your first message starts one from the PR.')).toBeInTheDocument();
     const box = await boxOf();
@@ -579,7 +579,7 @@ describe('chat panel', () => {
   });
   it('says Catalyst is ready on the PR when the session exists with no messages, and Tori opens with her greeting', async () => {
     rig(base({ messages: [] }));
-    expect(await screen.findByText('Catalyst is ready on #7')).toBeInTheDocument();
+    expect(await screen.findByText('Catalyst is ready on app 7')).toBeInTheDocument();
     cleanup();
     rig(base({ kind: 'reactor', chatId: 'rx', messages: [] }), { kind: 'reactor' });
     // @req FR:reactor/chat/tori.intro
@@ -592,7 +592,7 @@ describe('chat panel', () => {
     expect(intro.querySelector('[data-testid=sender-icon]')).not.toBeNull();
     expect(screen.getByRole('button', { name: 'What is stuck?' })).toBeInTheDocument();
     // The agent tile is a dark gradient, so the white mark keeps its contrast.
-    expect(css).toMatch(/--rx-avbg: linear-gradient\(135deg, var\(--gen-color-accent-50\), var\(--gen-color-brand-60\)\)/);
+    expect(css).toMatch(/--rx-avbg: linear-gradient\(135deg, rgb\(0 102 112\), rgb\(92 50 166\)\)/);
     expect(css).toMatch(/\.rx-av\[data-agent='catalyst'\][^{]*\{ background: var\(--rx-avbg\)/);
   });
   // @req FR:reactor/chat/read.tables
@@ -773,7 +773,7 @@ describe('chat panel', () => {
   // @req FR:reactor/chat/read.space
   it('spans the composer over the full width of the chat, and sets the line height to 1.58', () => {
     expect(css).not.toMatch(/\.rx-composer \{ margin-inline: auto; width: min\(720px/);
-    expect(css).toMatch(/\.rx-composer \{ margin-inline: 12px; \}/);
+    expect(css).toMatch(/\.rx-composer \{ margin-inline: var\(--gen-space-m\); \}/);
     expect(css).toMatch(/line-height: 1\.58/);
   });
   // @req FR:reactor/chat/composer.menu.anchor
@@ -803,8 +803,8 @@ describe('chat panel', () => {
     ] });
     await user.click(await screen.findByRole('button', { name: 'Switch session' }));
     const items = await screen.findAllByRole('menuitem');
-    expect(items.map((x) => x.textContent)).toEqual([expect.stringContaining('api #9'), expect.stringContaining('app #7'), expect.stringContaining('web #3')]);
-    expect(items[0]).toHaveTextContent('Working');
+    expect(items.map((x) => x.textContent)).toEqual([expect.stringContaining('api 9'), expect.stringContaining('app 7'), expect.stringContaining('web 3')]);
+    expect(items[0]).toHaveAttribute('title', expect.stringContaining('Working'));
     expect(items[0]).toHaveTextContent('Fixing the build');
     // @req FR:reactor/chat/a11y.switch
     expect(screen.getByRole('menu', { name: 'Switch session' })).toBeInTheDocument();
@@ -875,7 +875,7 @@ describe('agent chat', () => {
     const user = userEvent.setup();
     const r = agentRig(agentView({ canDesktop: true }));
     const btn = await screen.findByRole('button', { name: 'Open in Claude Desktop' });
-    expect(btn).toBeEnabled();
+    await waitFor(() => expect(btn).toBeEnabled());
     await user.click(btn);
     expect(r.host.desktop).toHaveBeenCalledWith('ag1');
     cleanup();
@@ -951,7 +951,7 @@ describe('the Tori icon', () => {
     expect(tori.getAttribute('stroke')).toBe('currentColor');
     expect(tori.querySelector('linearGradient')).toBeNull();
     const css = require('node:fs').readFileSync(`${__dirname}/../src/chat.css`, 'utf8') as string;
-    expect(css).toMatch(/--rx-avbg: linear-gradient\(135deg, var\(--gen-color-accent-50\), var\(--gen-color-brand-60\)\)/);
+    expect(css).toMatch(/--rx-avbg: linear-gradient\(135deg, rgb\(0 102 112\), rgb\(92 50 166\)\)/);
   });
 });
 
@@ -999,7 +999,7 @@ describe('composer commands', () => {
     await user.type(box, '/mode plan{Enter}');
     expect(r.host.settings).toHaveBeenCalledWith('c1', { plan: true });
     await user.type(box, '/clear{Enter}');
-    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    expect(await screen.findByRole('alertdialog')).toBeInTheDocument();
     expect(r.host.send).not.toHaveBeenCalled();
   });
   // @req FR:reactor/chat/composer.slash.local
@@ -1019,7 +1019,7 @@ describe('read parts', () => {
   it('shows Jump to latest only away from the bottom, from one shared component, solid and at the end of the line', async () => {
     const src = readFileSync('src/ChatPanel.tsx', 'utf8');
     expect(src).not.toMatch(/rx-chatjump/);
-    expect(src).toMatch(/<JumpToLatest show=\{!!view && !atEnd\}/);
+    expect(src).toMatch(/<JumpToLatest show=\{!!view && \(!atEnd/);
     expect(css).toMatch(/\.rx-chatjump\.fui-Button \{[^}]*inset-inline-end: 16px[^}]*background: var\(--gen-color-surface-1\)/);
     expect(css).not.toMatch(/\.rx-chatjump[^{]*\{[^}]*margin-inline: auto/);
     rig(base());
@@ -1205,7 +1205,7 @@ describe('the alias of a repo in the chat', () => {
       cleanup();
       rig(toriView(), TORI, { items: [{ key: 'acme/app#9', repo: 'acme/app', number: 9, presence: 'available', status: 'idle' }], onPick: () => undefined });
       await user.click(await screen.findByRole('button', { name: 'Switch session' }));
-      expect(await screen.findByText('API #9')).toBeInTheDocument();
+      expect(await screen.findByText('API 9')).toBeInTheDocument();
       expect(document.body.textContent).not.toContain('acme/app');
     } finally { setRepoNames({}); }
   });
@@ -1474,6 +1474,13 @@ describe('send a queued message now', () => {
     await user.click(screen.getAllByRole('button', { name: 'Send now' })[1]!);
     expect(sendNow).toHaveBeenCalledWith('c1', 1, 'second');
   });
+  it('shows the host reason on the queued row when Send now fails, and nothing when it works', async () => {
+    const user = userEvent.setup();
+    const sendNow = vi.fn(async () => { throw new Error('Held by a run'); });
+    rig(queued(['first']), undefined, undefined, { sendNow, cancel: vi.fn(async () => undefined) });
+    await user.click(await screen.findByRole('button', { name: 'Send now' }));
+    expect(await screen.findByTestId('queue-error')).toHaveTextContent('Held by a run');
+  });
   it('shows no error or banner when Enter queues a message during a run', async () => {
     const user = userEvent.setup();
     const r = rig(queued([]));
@@ -1507,5 +1514,101 @@ describe('send a queued message now', () => {
     await user.keyboard('{Control>}{Enter}{/Control}');
     expect(r.host.send).toHaveBeenCalledWith('c1', { text: 'now please', interruptRun: true });
     expect(box.getAttribute('title')).toBeNull();
+  });
+});
+
+// @req FR:reactor/chat/read.stick
+describe('the feed sticks to its bottom only while the owner is near it', () => {
+  const msgs = (n: number, extra: Record<string, unknown> = {}) => Array.from({ length: n }, (_, i) => ({ id: `m${i}`, role: 'agent' as const, text: `message ${i}`, ...extra }));
+  const sizeFeed = (feed: HTMLElement, height: () => number) => {
+    Object.defineProperty(feed, 'scrollHeight', { configurable: true, get: height });
+    Object.defineProperty(feed, 'clientHeight', { configurable: true, value: 400 });
+  };
+  const stepBtn = async () => { await waitFor(() => expect(document.querySelector('button.rx-step')).not.toBeNull()); return document.querySelector('button.rx-step') as HTMLElement; };
+  const openStep = async (user: ReturnType<typeof userEvent.setup>) => { await user.click(await stepBtn()); await waitFor(() => expect(document.querySelectorAll('button.rx-step').length).toBeGreaterThan(1)); const inner = document.querySelectorAll<HTMLElement>('button.rx-step')[1]!; await user.click(inner); return inner; };
+  const wheel = (feed: HTMLElement, top: number) => { fireEvent.wheel(feed); feed.scrollTop = top; fireEvent.scroll(feed); };
+
+  it('follows a new message while the owner is within 48 px of the bottom', async () => {
+    const r = rig(base({ messages: msgs(3) }));
+    const feed = await feedOf();
+    let h = 1000;
+    sizeFeed(feed, () => h);
+    wheel(feed, 560);
+    h = 1100;
+    await r.push({ type: 'view', view: base({ messages: msgs(4) }) });
+    await waitFor(() => expect(feed.scrollTop).toBe(1100));
+  });
+  it('stays where the owner reads after a scroll up, and counts what came in a chip that goes to the latest and clears', async () => {
+    const user = userEvent.setup();
+    const r = rig(base({ messages: msgs(3) }));
+    const feed = await feedOf();
+    let h = 1000;
+    sizeFeed(feed, () => h);
+    wheel(feed, 100);
+    h = 1100;
+    await r.push({ type: 'view', view: base({ messages: msgs(5) }) });
+    await new Promise((x) => setTimeout(x, 30));
+    expect(feed.scrollTop).toBe(100);
+    const chip = await screen.findByTestId('jump-latest');
+    expect(chip).toHaveTextContent('2 new · Jump to latest');
+    await user.click(chip);
+    await waitFor(() => expect(feed.scrollTop).toBe(1100));
+    await waitFor(() => expect(screen.queryByTestId('jump-latest')).toBeNull());
+  });
+  it('freezes on an expand at the bottom, so a new message does not pull the feed away from the details', async () => {
+    const user = userEvent.setup();
+    const step = { id: 's1', role: 'tool' as const, text: 'Bash ls', tool: { name: 'Bash', target: 'ls' }, result: 'out' };
+    const r = rig(base({ messages: [...msgs(2), step] }));
+    const feed = await feedOf();
+    let h = 1000;
+    sizeFeed(feed, () => h);
+    wheel(feed, 600);
+    await user.click(await stepBtn());
+    feed.scrollTop = 600;
+    h = 1200;
+    await r.push({ type: 'view', view: base({ messages: [...msgs(2), step, { id: 'n1', role: 'agent', text: 'later' }] }) });
+    await new Promise((x) => setTimeout(x, 30));
+    expect(feed.scrollTop).toBe(600);
+    expect(await screen.findByTestId('jump-latest')).toHaveTextContent('1 new');
+  });
+  it('keeps the top of the row it expands where it was', async () => {
+    const user = userEvent.setup();
+    const step = { id: 's1', role: 'tool' as const, text: 'Bash ls', tool: { name: 'Bash', target: 'ls' }, result: 'out' };
+    rig(base({ messages: [...msgs(2), step] }));
+    const feed = await feedOf();
+    sizeFeed(feed, () => 1000);
+    feed.scrollTop = 300;
+    const art = feed.querySelector('button.rx-step')!.closest('article') as HTMLElement;
+    let calls = 0;
+    art.getBoundingClientRect = () => ({ top: calls++ === 0 ? 200 : 260, bottom: 0, left: 0, right: 0, width: 0, height: 0, x: 0, y: 0, toJSON: () => ({}) });
+    feed.getBoundingClientRect = () => ({ top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0, x: 0, y: 0, toJSON: () => ({}) });
+    const btn = art.querySelector('button.rx-step') as HTMLElement;
+    await user.click(btn);
+    expect(feed.scrollTop).toBe(300 + 60);
+  });
+  it('keeps a row open while the host updates its message', async () => {
+    const user = userEvent.setup();
+    const step = (result: string) => ({ id: 's1', role: 'tool' as const, text: 'Bash ls', tool: { name: 'Bash', target: 'ls' }, result });
+    const r = rig(base({ messages: [step('one')] }));
+    const inner = await openStep(user);
+    expect(await screen.findByText(/one/)).toBeInTheDocument();
+    await r.push({ type: 'view', view: base({ messages: [step('one\ntwo')] }) });
+    expect(await screen.findByText(/two/)).toBeInTheDocument();
+    expect(inner).toHaveAttribute('aria-expanded', 'true');
+  });
+  it('caps the details at 320 px with their own scroll, offers Copy, and opens the full output of more than 200 lines in the flyout', async () => {
+    const user = userEvent.setup();
+    const write = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: write } });
+    const big = Array.from({ length: 260 }, (_, i) => `line ${i}`).join('\n');
+    rig(base({ messages: [{ id: 's1', role: 'tool', text: 'Bash ls', tool: { name: 'Bash', target: 'ls' }, result: big, failed: true }] }));
+    await openStep(user);
+    expect(css).toMatch(/\.rx-stepout \{[^}]*max-height: 320px/);
+    expect(css).toMatch(/\.rx-stepout \{[^}]*overflow: auto/);
+    expect(screen.queryByText(/line 230/)).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Copy output' }));
+    expect(write).toHaveBeenCalledWith(expect.stringContaining('line 259'));
+    await user.click(screen.getByRole('button', { name: 'Show full output' }));
+    expect(await screen.findByText(/line 259/)).toBeInTheDocument();
   });
 });

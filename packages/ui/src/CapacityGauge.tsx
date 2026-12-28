@@ -1,6 +1,7 @@
 /**
  * The capacity ring in the rail footer, and the popover it opens.
  */
+import { askConfirm } from './confirmPopover';
 import { menuPlace } from './menuPlace';
 import { useFlyoutRoot } from './flyout';
 import { cloneElement, useEffect, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from 'react';
@@ -10,6 +11,7 @@ import { requestHighlight } from './highlight';
 import { Popover, PopoverSurface, PopoverTrigger, ErrorCircle16Regular, ArrowClockwise20Regular, ArrowSync20Regular, Person20Regular, Button, Settings20Regular, ChevronDown16Regular, ChevronRight20Regular, Link, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Pause12Filled, Pause20Regular, Play20Regular, Spinner, Stop20Regular, Tooltip } from './genesis';
 import { AutoSetup } from './autoRun';
 import { type LiveServer, statusOf, quotaCritical, durText, fillOf, heldReason, isActive, labelOf, badgeOf, queueTotals, meterOf, meterTone, otherOf, prUrl, railText, tipOf, toneOf, whyText, type DriverView, type Meter, type MeterKind, type Run } from './capacity';
+import { prRef } from '@xerilium/catalyst-queue/prRef';
 import type { QueueRow } from '@xerilium/catalyst-queue/schema';
 import { AUTO_MIN_DEFAULT } from '@xerilium/catalyst-queue/settings';
 import { repoName } from './board';
@@ -264,7 +266,7 @@ function StateMenu({ driver, state, close, mark = true, onSettings, onCause }: {
   const start = item('start', <Play20Regular />, S.capStart, S.capStartDesc, () => void driver.setEnabled(true), noStart);
   const check = item('check', <ArrowSync20Regular />, state === 'off' ? S.capRunOnce : S.capRunNow, S.capRunNowDesc, () => void driver.sweepNow(), locked);
   // Rebuild queue asks first: it clears the marks and reads every PR once. @req FR:reactor/sweep-driver/rebuild
-  const rebuild = driver.rebuildQueue ? [item('rebuild', <ArrowClockwise20Regular />, S.capRebuild, S.capRebuildDesc, () => { void (async () => { const ask = { message: S.capRebuild, detail: S.capRebuildAsk, confirm: S.capRebuild, cancel: S.approveCancel }; const ok = driver.host.confirm ? await driver.host.confirm(ask) : (globalThis.confirm?.(`${ask.message}\n${ask.detail}`) ?? true); if (ok) await driver.rebuildQueue!(); })(); }, locked)] : [];
+  const rebuild = driver.rebuildQueue ? [item('rebuild', <ArrowClockwise20Regular />, S.capRebuild, S.capRebuildDesc, () => { void (async () => { const ask = { message: S.capRebuild, detail: S.capRebuildAsk, confirm: S.capRebuild, cancel: S.approveCancel }; const ok = await askConfirm(ask); if (ok) await driver.rebuildQueue!(); })(); }, locked)] : [];
   const root = useFlyoutRoot();
   const menuOf = (list: ReactElement[]) => (
     <>
@@ -284,19 +286,6 @@ function StateMenu({ driver, state, close, mark = true, onSettings, onCause }: {
 }
 
 
-/** A filled pie of the share left, with no numbers. @req FR:reactor/sweep-driver/gauge.popover.pie */
-function Pie({ left, state }: { left: number; state: 'off' | 'running' | 'paused' }) {
-  const a = 2 * Math.PI * left;
-  const x = 10 + 8 * Math.sin(a);
-  const y = 10 - 8 * Math.cos(a);
-  return (
-    <svg className="rx-pie" width="16" height="16" viewBox="0 0 20 20" data-state={state} data-left={String(Math.round(left * 100) / 100)} aria-hidden focusable="false">
-      <circle className="rx-pie-t" cx="10" cy="10" r="8" />
-      {left >= 1 ? <circle className="rx-pie-f" cx="10" cy="10" r="8" /> : left > 0 ? <path className="rx-pie-f" d={`M10 10 L10 2 A8 8 0 ${left > 0.5 ? 1 : 0} 1 ${x.toFixed(2)} ${y.toFixed(2)} Z`} /> : null}
-    </svg>
-  );
-}
-
 /**
  * The Auto-sweep control at the end of the header line: an Auto segment with a pie, and the state segment with its menu.
  * @req FR:reactor/sweep-driver/gauge.popover.auto
@@ -309,8 +298,6 @@ function AutoSeg({ driver, state, onSettings, onCause }: { driver: Driver; state
   const sw = view?.flyout?.sweep;
   const at = sw?.nextAt ?? idle?.nextCheckAt;
   const next = at ? Date.parse(at) - driver.now() : NaN;
-  const total = sw?.intervalMs ?? idle?.intervalMs ?? AUTO_MIN_DEFAULT * 60_000;
-  const left = state === 'off' || !Number.isFinite(next) ? 0 : Math.min(1, Math.max(0, next / total));
   const tip = Number.isFinite(next) && state !== 'off' ? t('capPieTip', { age: next > 0 ? durText(next) : S.capSoon }) : S.capPieNone;
   const kind = state === 'off' ? 'off' : state === 'paused' ? 'paused' : 'running';
   const st = view ? statusOf(view) : undefined;
@@ -320,7 +307,7 @@ function AutoSeg({ driver, state, onSettings, onCause }: { driver: Driver; state
   return (
     <div className="rx-aseg" data-state={signInBtn || (st?.icon === 'error' && state === 'running') ? 'error' : kind}>
       <Tooltip relationship="description" content={tip} positioning="below" withArrow>
-        <span className="rx-asa" role="status" tabIndex={0}>{driver.sweeping ? <><span>{S.capSweeping}</span><Spinner size="extra-tiny" /></> : <><span>{S.capAuto}</span>{kind === 'running' && <Pie left={left} state={kind} />}</>}</span>
+        <span className="rx-asa" role="status" tabIndex={0}>{driver.sweeping ? <><span>{S.capSweeping}</span><Spinner size="extra-tiny" /></> : <span>{S.capAuto}</span>}</span>
       </Tooltip>
       {signInBtn
         ? <Button className="rx-asb" size="small" appearance="primary" data-appearance="primary" disabled={!!view?.signingIn} icon={view?.signingIn ? <Spinner size="extra-tiny" /> : undefined} onClick={() => void driver.setPaused(false)}>{S.capSignIn}</Button>
@@ -480,7 +467,7 @@ export function CapacityGauge({ place = 'rail', driver, rows = [], monitoringOn,
   // The state control already offers Sign in and Set up, so the banner leaves those causes to it. @req FR:reactor/sweep-driver/status.banner.cta
   const causes = (state === 'off' || state === 'stopping' ? [] : causesOf(view)).filter((c) => !(c.cta && (c.cta.action === 'signin' || c.cta.action === 'setup')));
   /** What the action of a banner does. */
-  const runCause = (a: CauseAction) => runCauseAction(a, { resume: () => void driver.setPaused(false), signin: () => void driver.setPaused(false), setup: () => void driver.autoRun.setup(), storage: () => { toMonitoring('system'); requestHighlight(DISK_TILE); }, folder: () => void driver.host.revealLog?.() }, { canReveal: !!driver.host.revealLog });
+  const runCause = (a: CauseAction) => runCauseAction(a, { resume: () => void driver.setPaused(false), signin: () => void driver.setPaused(false), setup: () => void driver.autoRun.setup(), check: () => void driver.checkAgain(), storage: () => { toMonitoring('system'); requestHighlight(DISK_TILE); }, folder: () => void driver.host.revealLog?.() }, { canReveal: !!driver.host.revealLog });
   // One source for each list and its meter, so the two never disagree. @req FR:reactor/sweep-driver/gauge.popover.kpi.source
   const fromRows: LiveServer[] = rows.filter((r) => r.group === 'live-active' && serverOf(r.detail).state === 'running').map((r) => ({ key: `${r.repo}#${r.number}`, repo: r.repo, name: repoName(r.repo), number: r.number, title: r.title, tests: r.detail?.steps?.length ?? 0, url: serverOf(r.detail).url, prUrl: r.url, state: 'running' }));
   const hostServers = view.flyout?.servers;
@@ -557,7 +544,7 @@ export function CapacityGauge({ place = 'rail', driver, rows = [], monitoringOn,
                   {cloud.length > 0 && <Group title={S.capCloud} figure={String(cloud.length)} runs={cloud} onOpen={openPr} />}
                   {/* Servers sit below the sessions, above the queue. @req FR:reactor/sweep-driver/gauge.popover.order */}
                   <Servers list={servers} ctx={new Map((view.servers ?? []).filter((x) => x.key).map((x) => [x.key!.toLowerCase(), x] as const))} driver={driver} onOpen={openServer} onMonitoring={() => toMonitoring('activity')} />
-                  <FlySection title={S.capQueue} figure={queueTotals(view, active.length).queued} className="rx-sesq">{nextThree(view).length > 0 && <ol className="rx-nextq">{nextThree(view).map((i) => <li key={i.key}><span className="rx-m">{i.rank}</span> {i.repo} #{i.pr}</li>)}</ol>}</FlySection>
+                  <FlySection title={S.capQueue} figure={queueTotals(view, active.length).queued} className="rx-sesq">{nextThree(view).length > 0 && <ol className="rx-nextq">{nextThree(view).map((i) => <li key={i.key}><span className="rx-m">{i.rank}</span> {prRef(i.repo, i.pr)}</li>)}</ol>}</FlySection>
                   <div className="rx-kpib" onClick={() => toMonitoring()}>
                     <div className="rx-kpig">
                       <Kpi kind="sessions" meter={sessionsKpi} />

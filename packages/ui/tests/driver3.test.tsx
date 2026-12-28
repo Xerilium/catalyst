@@ -554,13 +554,13 @@ describe('the quit toast', () => {
   it('drains: names the sessions it waits for, three at most, then +n', async () => {
     const on = (n: number) => Array.from({ length: n }, (_, i) => ({ key: `acme/app#${i + 1}`, kind: 'review' }));
     const two = await run({ draining: { left: 2, on: on(2) } });
-    expect(two.bar).toHaveTextContent('Quitting after app #1, app #2 finish');
+    expect(two.bar).toHaveTextContent('Quitting after app 1, app 2 finish');
     cleanup();
     const five = await run({ draining: { left: 5, on: on(5) } });
-    expect(five.bar).toHaveTextContent('Quitting after app #1, app #2, app #3 +2 finish');
+    expect(five.bar).toHaveTextContent('Quitting after app 1, app 2, app 3 +2 finish');
     cleanup();
     const one = await run({ draining: { left: 1, on: on(1) } });
-    expect(one.bar).toHaveTextContent('Quitting after app #1 finishes');
+    expect(one.bar).toHaveTextContent('Quitting after app 1 finishes');
   });
   /** @req FR:reactor/sweep-driver/quit.toast */
   it('drains: names a session with the alias of Reactor for its repo, as the chat and notices do', async () => {
@@ -569,7 +569,7 @@ describe('the quit toast', () => {
     render(<QueuePage host={r.h} now={() => NOW} />);
     await ready();
     const bar = await screen.findByTestId('quit-toast');
-    expect(bar).toHaveTextContent('Quitting after FH API #36 finishes');
+    expect(bar).toHaveTextContent('Quitting after FH API 36 finishes');
     expect(bar).not.toHaveTextContent('acme');
   });
   /** @req FR:reactor/sweep-driver/quit.local */
@@ -587,6 +587,25 @@ describe('the quit toast', () => {
     await user.click(dim);
     expect(dim).toHaveAttribute('data-ack', '1');
     expect(dim).toHaveTextContent('Quitting…');
+  });
+  /** @req FR:reactor/sweep-driver/quit.local.status */
+  it('shows the latest status line of the shell under Quitting…, and keeps waiting past 5 seconds once a line has come', async () => {
+    {
+      const d = drive(view());
+      let fire: () => void = () => undefined;
+      let say: (t: string) => void = () => undefined;
+      (d.host as unknown as Record<string, unknown>).onQuitting = (fn: () => void) => { fire = fn; return () => undefined; };
+      (d.host as unknown as Record<string, unknown>).onQuitStatus = (fn: (t: string) => void) => { say = fn; return () => undefined; };
+      await page(d);
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      act(() => fire());
+      act(() => say('Saving your work. 7 sessions keep working.'));
+      expect(screen.getByTestId('quit-dim')).toHaveTextContent('Saving your work. 7 sessions keep working.');
+      act(() => { vi.advanceTimersByTime(8000); });
+      expect(screen.getByTestId('quit-dim')).toBeInTheDocument();
+      act(() => say('Closing Reactor.'));
+      expect(screen.getByTestId('quit-dim')).toHaveTextContent('Closing Reactor.');
+    }
   });
   /** @req FR:reactor/sweep-driver/quit.local */
   it('hands over to the toast of the host, and drops the dim, once the host says how it quits', async () => {
@@ -695,9 +714,9 @@ describe('the queue of the host', () => {
 describe('board states are not queued work', () => {
   /** @req FR:reactor/sweep-driver/board.states.label */
   it('names the board groups as states and the status checks as their own group', () => {
-    expect(S.group_unreviewed).toBe('Not reviewed');
+    expect(S.group_unreviewed).toBe('Pending AI review');
     expect(S['group_my-wip']).toBe('🚧 My WIP');
-    for (const k of ['group_unreviewed'] as const) expect(S[k]).not.toMatch(/pending|in progress|queued/i);
+    for (const k of ['group_unreviewed'] as const) expect(S[k]).not.toMatch(/in progress|queued/i);
     expect(S.capChecks).toBe('Checking PRs');
   });
 });
@@ -706,7 +725,7 @@ describe('Queued for AI subgroups', () => {
   const q = (sub: string, why?: string) => ({ queued: { sub, ...(why ? { why } : {}) } }) as never;
   // The info balloon of a subgroup: its own one-line description.
   /** @req FR:reactor/board-page/open.groups.pending.subs */
-  it('orders the rows into Running now, Refreshing PR status, Reviews, and Updates, each with an info balloon, and hides an empty one', async () => {
+  it('orders the rows into Running now, Reviews, Updates, and Refreshing PR status, each with an info balloon, and hides an empty one', async () => {
     history.replaceState(null, '', '#/');
     const rows = [mk(2, 'pending', q('running')), mk(3, 'pending', q('update')), mk(4, 'pending', q('review')), mk(5, 'pending', q('checking'))];
     const r = rig(rows, { open: { pending: true } }, {}, drive().host as never);
@@ -714,13 +733,13 @@ describe('Queued for AI subgroups', () => {
     await ready();
     const sec = await screen.findByRole('region', { name: /Queued for AI/ });
     const subs = [...sec.querySelectorAll('section[data-sub]')];
-    expect(subs.map((s) => s.getAttribute('aria-label'))).toEqual(['Running now', 'Refreshing PR status', 'Reviews', 'Updates']);
+    expect(subs.map((s) => s.getAttribute('aria-label'))).toEqual(['Running now', 'Reviews', 'Updates', 'Refreshing PR status']);
     for (const k of ['review', 'update', 'checking'] as const) expect((S as Record<string, string>)[`qdesc_${k}`]!.split(/\s+/).length).toBeLessThan(15);
     expect(S.qdesc_review).toBe('The AI reviews each PR when a session is free.');
     expect(S.qdesc_checking).toBe('Reactor re-reads each PR to decide what is next. No AI session.');
-    expect(within(subs[2] as HTMLElement).getByRole('button', { name: 'About this group' })).toBeTruthy();
+    expect(within(subs[1] as HTMLElement).getByRole('button', { name: 'About this group' })).toBeTruthy();
     const user = userEvent.setup();
-    const folded = within(subs[3] as HTMLElement).getByRole('button', { name: /Updates/ });
+    const folded = within(subs[2] as HTMLElement).getByRole('button', { name: /Updates/ });
     expect(folded).toHaveAttribute('aria-expanded', 'true');
     await user.click(folded);
     expect(folded).toHaveAttribute('aria-expanded', 'false');
@@ -758,7 +777,7 @@ describe('Queued for AI subgroups', () => {
     await ready();
     await user.click(await ring());
     const q = within(await screen.findByRole('dialog')).getByRole('region', { name: 'Queue' });
-    expect([...q.querySelectorAll('li')].map((l) => l.textContent)).toEqual(['1 app #1', '2 app #2', '3 app #3']);
+    expect([...q.querySelectorAll('li')].map((l) => l.textContent)).toEqual(['1 app 1', '2 app 2', '3 app 3']);
   });
   /** @req FR:reactor/board-page/open.groups.pending.wip */
   it('shows the WIP note on a WIP row', async () => {
@@ -867,7 +886,7 @@ describe('the Queue line and one set of totals', () => {
     const live = mk(9, 'live-active', { server: 'http://localhost:4100', steps: ['a'] }, { repo: 'acme/web', title: 'Add search' });
     const d = drive(view({ servers: [{ pid: 77, command: 'node dev', port: 4100, owner: 'reactor', cpu: 0, memMB: 1, startedAt: new Date(NOW).toISOString(), key: 'acme/web#9', repo: 'acme/web', number: 9, kind: 'live', url: 'http://localhost:4100', stoppable: true }] } as never));
     const stopServer = vi.fn(async () => ({ ok: true }));
-    const r = rig([live], {}, {}, { ...d.host, stopServer, confirm: vi.fn(async () => true) } as never);
+    const r = rig([live], {}, {}, { ...d.host, stopServer } as never);
     render(<QueuePage host={r.h} now={() => NOW} />);
     await ready();
     await user.click(await ring());
@@ -875,6 +894,7 @@ describe('the Queue line and one set of totals', () => {
     expect(srv.textContent).toContain('Live test');
     expect(srv.textContent).toContain(':4100');
     await user.click(within(srv).getByRole('button', { name: /Stop the server/ }));
+    await user.click(await screen.findByTestId('confirm-go'));
     await waitFor(() => expect(stopServer).toHaveBeenCalledWith(77));
   });
   /** @req FR:reactor/sweep-driver/gauge.popover.tori */
@@ -945,9 +965,8 @@ describe('the counts of Queued for AI', () => {
     history.replaceState(null, '', '#/');
     const user = userEvent.setup();
     const rebuild = vi.fn(async () => view());
-    const confirm = vi.fn(async () => true);
     const d = drive();
-    const r = rig([mk(1, 'approval')], {}, {}, { ...d.host, rebuildQueue: rebuild, confirm } as never);
+    const r = rig([mk(1, 'approval')], {}, {}, { ...d.host, rebuildQueue: rebuild } as never);
     render(<QueuePage host={r.h} now={() => NOW} />);
     await ready();
     await user.click(await ring());
@@ -956,7 +975,8 @@ describe('the counts of Queued for AI', () => {
     const items = (await screen.findAllByRole('menuitem')).map((i) => i.textContent);
     expect(items[items.length - 1]).toBe('Refresh all PRs');
     await user.click(await screen.findByRole('menuitem', { name: 'Refresh all PRs' }));
-    await waitFor(() => expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ detail: 'Clears the PRs set to Retrying later and reads every PR from GitHub once. Requests and runs stay.' })));
+    expect(await screen.findByTestId('confirm')).toHaveTextContent('Clears the PRs set to Retrying later and reads every PR from GitHub once. Requests and runs stay.');
+    await user.click(screen.getByTestId('confirm-go'));
     await waitFor(() => expect(rebuild).toHaveBeenCalled());
   });
   /** @req FR:reactor/board-page/open.groups.pending.counts */

@@ -14,10 +14,10 @@ import type { InterviewItem } from '../interview';
 import { DecisionSet } from '../decisionSet';
 import { useDecisions } from '../decisionPanel';
 import { linkOpen, type Open } from '../links';
-import { repoName } from '../board';
+import { prName, repoName } from '../board';
 import { S, actionHint, actionName, groupTitle, t } from '../strings';
+import { FOCUS_SHEET, focusKeyId } from './keys';
 import { KindIcon, OWN_AGENT_KINDS } from '../rows';
-import { SplitAction } from '../splitAction';
 import type { FocusChrome } from './chrome';
 import { cardActions, plainAction, verdictOf, type CardAction } from './actions';
 import { extraOf, unblocksOf } from './extra';
@@ -33,6 +33,7 @@ import { plain, plainItem } from './plain';
 import { SignpostIcon } from './SignpostIcon';
 import { activeDelta, backText, nextMonday, spentText, summaryCase } from './summary';
 import './focus.css';
+import { errorText } from '../errorText';
 
 /** How long an action waits before the host gets it. @req FR:reactor/focus/undo.hold */
 export const HOLD_MS = 8000;
@@ -43,7 +44,6 @@ const MORE_MINUTES = 15;
 // @req FR:reactor/focus/batch.choose.box
 const BOXES = [5, 10, 15, 30, 60];
 /** The keys of the cheat sheet, with the string that names each. @req FR:reactor/focus/keys.why */
-const KEYMAP = [['Enter', 'focusKeyEnter'], ['1-4', 'focusKeyDigits'], ['j / k', 'focusKeyMove'], ['s', 'focusSkip'], ['l', 'focusSnooze'], ['u', 'focusUndo'], ['?', 'focusKeyHelp'], ['Esc', 'focusKeyEsc']] as const;
 /** One line of text: the first line, trimmed, with no markup left over. */
 const oneLine = (text: string): string => text.split(/\r?\n/).find((l) => l.trim())?.replace(/\s+/g, ' ').trim() ?? '';
 
@@ -142,6 +142,9 @@ export interface FocusProps {
 // @req FR:reactor/focus/a11y.labels
 // @req FR:reactor/focus/a11y.ring
 // @req FR:reactor/focus/path.finish
+/** The milestone name with the repo alias cut off its front; the ref to the left names the repo. @req FR:reactor/focus/layout.context.state */
+const unAliased = (name: string, repo: string): string => { const a = repoName(repo); return name.toLowerCase().startsWith(a.toLowerCase() + " ") ? name.slice(a.length + 1) : name; };
+
 export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onExit, onClearScope, onFix, onAgent, mode: mode0 = 'all', boxMinutes: box0, saved, scopeOf, onSave, agent, onChrome, renderAgent, onRestate }: FocusProps) {
   const [mode, setMode] = useState<FocusMode>(mode0);
   const [boxMinutes, setBox] = useState<number | undefined>(box0);
@@ -291,7 +294,7 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
   };
   /** A send that failed stays in the report, marked. @req FR:reactor/focus/progress.summary.failed */
   // @req FR:reactor/focus/undo.error
-  const failed = (k: string, label: string, e: unknown) => { setOutcomes((o) => ({ ...o, [k]: { ...(o[k] ?? { label }), failed: true } })); setMsg(String(e instanceof Error ? e.message : e)); };
+  const failed = (k: string, label: string, e: unknown) => { setOutcomes((o) => ({ ...o, [k]: { ...(o[k] ?? { label }), failed: true } })); setMsg(errorText(e)); };
   const hold = (r: QueueRow, kind: ActionKind, label: string, answer?: string) => {
     const k = focusKey(r);
     acts.current.set(k, { kind });
@@ -340,7 +343,7 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
     // @req FR:reactor/focus/states.action
     // @req FR:reactor/focus/states.action.stay
     // @req FR:reactor/focus/card.advance.none
-    try { res = await onFix?.(row); } catch (e) { setMsg(String(e instanceof Error ? e.message : e)); return; }
+    try { res = await onFix?.(row); } catch (e) { setMsg(errorText(e)); return; }
     // A button that only goes to a page leaves the card: it clears when the cause clears. @req FR:reactor/focus/review.fix.stay
     if (res === 'navigated') return;
     setOutcomes((o) => ({ ...o, [key]: { label: 'Done', title: plain(cardTitle(row)) } }));
@@ -430,18 +433,19 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
       if (e.key === 'Enter' && el?.tagName === 'BUTTON') return;
       // At the end, Enter runs the main button and G goes again. @req FR:reactor/focus/progress.summary.primary
       if (!row && sumRef.current) { if (e.key === 'Enter') { e.preventDefault(); sumRef.current.enter(); } else if (e.key === 'g') sumRef.current.again?.(); return; }
-      const k = e.key;
-      if (k === 'Enter' && primary) { e.preventDefault(); run(primary); }
+      // One registry of keys. @req FR:reactor/focus/view.keys
+      const id = focusKeyId(e.key);
+      if (id === 'primary') { if (primary) { e.preventDefault(); run(primary); } }
       // @req FR:reactor/focus/keys.digits
-      else if (/^[1-4]$/.test(k)) { const a = all[Number(k) - 1]; if (a) { e.preventDefault(); run(a); } }
+      else if (id === 'digit') { const a = all[Number(e.key) - 1]; if (a) { e.preventDefault(); run(a); } }
       // @req FR:reactor/focus/keys.move
       // @req FR:reactor/focus/keys.move.safe
-      else if (k === 'j' || k === 'ArrowRight') move(1);
-      else if (k === 'k' || k === 'ArrowLeft') move(-1);
-      else if (k === 's') skip();
-      else if (k === 'l') snooze();
-      else if (k === 'u') undo();
-      else if (k === '?') setHelp(!helpRef.current);
+      else if (id === 'next') move(1);
+      else if (id === 'prev') move(-1);
+      else if (id === 'skip') skip();
+      else if (id === 'snooze') snooze();
+      else if (id === 'undo') undo();
+      else if (id === 'help') setHelp(!helpRef.current);
     };
     document.addEventListener('keydown', down);
     return () => document.removeEventListener('keydown', down);
@@ -519,12 +523,7 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
 
   // @req FR:reactor/focus/keys.show
   // Review, Loop, and Loop then Autopilot, for the PR of the owner when the host lists them. Never the primary. @req FR:reactor/actions/loop.split
-  const ownKinds = row && row.detail?.mine ? OWN_AGENT_KINDS.filter((k) => (extraOf(row).validActions ? extraOf(row).validActions!.includes(k) : true)) : [];
   const pickAgent = async (k: ActionKind) => { if (!row) return; if (k !== 'review' && onAgent && !(await onAgent())) return; hold(row, k, actionName(k)); };
-  const agentSplit = ownKinds.length > 0 ? (
-    <SplitAction group={S.loopSplit} more={S.loopSplitMore} testId="focus-agent-split" label={actionName(ownKinds.includes('review') ? 'review' : ownKinds[0]!)} onPrimary={() => void pickAgent(ownKinds.includes('review') ? 'review' : ownKinds[0]!)}
-      items={ownKinds.filter((k) => k !== 'review').map((k) => ({ id: k, label: actionName(k), hint: actionHint(k), icon: <KindIcon kind={k} />, onPick: () => void pickAgent(k) }))} />
-  ) : null;
   const skipBtn = <Button appearance="secondary" size="small" className="rx-fo-skip" data-testid="focus-skip" aria-keyshortcuts="s" title={`${S.focusSkip} (s)`} onClick={skip}>{S.focusSkip}</Button>;
   const overflowMenu = (
     <Menu>
@@ -552,7 +551,7 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
   useEffect(() => { if (finished) head.current?.focus(); }, [finished]);
   const PAST: Record<string, string> = { Approve: 'Approved', 'Request changes': 'Asked for changes', 'Take out of draft': 'Marked ready', Autopilot: 'Set to Autopilot', 'Mark live test done': 'Marked done', Done: 'Marked done', 'Assign or hand off': 'Handed off', Answered: 'Answered' };
   const whyOf = (w: string) => ({ decide: 'Waiting on your answer', approve: 'Needs your review', review: 'Needs your review', autopilot: 'Ready for Autopilot', publish: 'Ready to publish', validate: 'Needs a live test' } as Record<string, string>)[w.trim().toLowerCase()] ?? plain(w);
-  const prLine = (k: string, detail: string) => { const r = seen.current.get(k); return r ? { k, title: plain(cardTitle(r)), ref: `${repoName(r.repo)} #${r.number}`, detail } : undefined; };
+  const prLine = (k: string, detail: string) => { const r = seen.current.get(k); return r ? { k, title: plain(cardTitle(r)), ref: prName(r.repo, r.number), detail } : undefined; };
   const li = (x: NonNullable<ReturnType<typeof prLine>>, icon: string, out?: ReactNode) => (
     <li key={x.k} className="rx-fo-sr" data-testid="focus-sum-row">
       <span className={`rx-fo-si rx-fo-si-${icon}`} aria-hidden />
@@ -600,10 +599,10 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
       {failedKeys.length > 1 && <Callout tone="critical"><span className="rx-sbt">{t('focusFailedMany', { n: failedKeys.length })}</span><Button size="small" appearance="secondary" onClick={() => failedKeys.forEach(retry)}>{S.focusTryAll}</Button></Callout>}
       {sec('moved', S.focusSecMoved, movedRows.map((x) => li(x, outcomes[x.k]?.failed ? 'fail' : 'check', outcomes[x.k]?.failed ? <><span className="rx-fo-fail">{S.focusDidNotSend}</span><Button size="small" appearance="transparent" onClick={() => retry(x.k)}>{S.focusTryAgain}</Button></> : heldKeys.has(x.k) ? S.focusSending : undefined)), movedRows.length)}
       {sec('later', S.focusSecLater, laterRows as ReactNode[], laterRows.length)}
-      {sec('wait', S.focusSecWait, waitCards.slice(0, 3).map((c) => li({ k: c.key, title: plain(cardTitle(c.row)), ref: `${repoName(c.row.repo)} #${c.row.number}`, detail: [whyOf(c.why), `~${c.minutes} min`].filter(Boolean).join(' · ') }, 'dot')), waitCards.length, note)}
+      {sec('wait', S.focusSecWait, waitCards.slice(0, 3).map((c) => li({ k: c.key, title: plain(cardTitle(c.row)), ref: prName(c.row.repo, c.row.number), detail: [whyOf(c.why), `~${c.minutes} min`].filter(Boolean).join(' · ') }, 'dot')), waitCards.length, note)}
       <div className="rx-fo-acts" role="group" aria-label={S.focusActions}>
         {moreTimeOn && <Button appearance="primary" size="large" data-testid="focus-more-time" onClick={moreTime}>{S.focusMore}</Button>}
-        {mainIs === 'next' && nextCard && <Button appearance={moreTimeOn ? 'secondary' : 'primary'} size="large" {...(moreTimeOn ? {} : { 'data-primary': true })} data-testid="focus-open-next" aria-label={t('focusOpenNextAria', { n: nextCard.row.number, title: plain(cardTitle(nextCard.row)) })} onClick={openNext}>{t('focusOpenNext', { n: nextCard.row.number, title: clamp(plain(cardTitle(nextCard.row)), 32) })}{hint('Enter')}</Button>}
+        {mainIs === 'next' && nextCard && <Button appearance={moreTimeOn ? 'secondary' : 'primary'} size="large" {...(moreTimeOn ? {} : { 'data-primary': true })} data-testid="focus-open-next" aria-label={t('focusOpenNextAria', { pr: prName(nextCard.row.repo, nextCard.row.number), title: plain(cardTitle(nextCard.row)) })} onClick={openNext}>{t('focusOpenNext', { pr: prName(nextCard.row.repo, nextCard.row.number), title: clamp(plain(cardTitle(nextCard.row)), 32) })}{hint('Enter')}</Button>}
         {mainIs === 'again' && <Button appearance="primary" size="large" data-primary data-testid="focus-again" onClick={goAgain}>{S.focusAgain}{hint('Enter')}</Button>}
         {mainIs === 'back' && <Button appearance="primary" size="large" data-primary data-testid="focus-back" onClick={() => onExit()}>{S.focusBack}{hint('Enter')}</Button>}
         {mainIs === 'next' && sumKeys.skipped.length > 0 && <Button appearance="secondary" size="large" data-testid="focus-again" onClick={goAgain}>{S.focusAgain}{hint('G')}</Button>}
@@ -620,7 +619,7 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
           <DialogBody>
             <DialogTitle>{S.focusSheet}</DialogTitle>
             <DialogContent>
-              <dl>{KEYMAP.map(([k, w]) => <div key={k} className="rx-keyrow"><dt><kbd>{k}</kbd></dt><dd>{S[w]}</dd></div>)}</dl>
+              <dl>{FOCUS_SHEET.map(([k, w]) => <div key={k} className="rx-keyrow"><dt><kbd>{k}</kbd></dt><dd>{S[w]}</dd></div>)}</dl>
             </DialogContent>
             <DialogActions><Button appearance="primary" data-testid="focus-sheet-close" onClick={() => closeHelp()}>{S.focusSheetClose}</Button></DialogActions>
           </DialogBody>
@@ -637,9 +636,10 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
       {/* @req FR:reactor/focus/a11y.region */}
       {/* @req FR:reactor/focus/a11y.announce */}
       <p className="rx-fo-live" role="status" aria-live="polite">{row ? t('focusLive', { title: cardTitle(row), why: card?.why ?? '', n: done.length + cur + 1, total }) : ''}</p>
-      {held.map((h) => (
+      {/* One line for the newest held action, so the card does not move down with each step. @req FR:reactor/focus/undo.hold.one */}
+      {held.slice(-1).map((h) => (
         <Callout key={h.key} tone="info" className="rx-fo-held">
-          <span className="rx-sbt">{t('focusHeld', { action: h.label, pr: `${repoName(h.row.repo)} ${h.row.number}`, s: Math.round(HOLD_MS / 1000) })}</span>
+          <span className="rx-sbt">{t('focusHeld', { action: h.label, pr: `${repoName(h.row.repo)} ${h.row.number}`, s: Math.round(HOLD_MS / 1000) })}{held.length > 1 ? ` ${t('focusHeldMore', { n: held.length - 1 })}` : ''}</span>
           <Button size="small" appearance="secondary" data-testid="focus-held-undo" onClick={undo}>{S.focusUndo}</Button>
           <Button size="small" appearance="subtle" data-testid="focus-send-now" onClick={sendNow}>{S.focusSendNow}</Button>
         </Callout>
@@ -673,20 +673,22 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
           <div className="rx-fo-refline">
             <a className="rx-fo-ref" data-testid="focus-ref" href={row.url} {...linkOpen(row.url, open)}>{repoName(row.repo)} {row.number}</a>
             <Labels labels={extra.labels} />
-            {row.detail?.milestone && <span className="rx-fo-ms" data-testid="focus-milestone"><SignpostIcon />{plain(row.detail.milestone.name)}</span>}
+            {row.detail?.milestone && <span className="rx-fo-ms" data-testid="focus-milestone"><SignpostIcon />{unAliased(plain(row.detail.milestone.name), row.repo)}</span>}
             {renderAgent && <div className="rx-fo-agent" data-testid="focus-agent">{renderAgent(row)}</div>}
           </div>
           <h2 className="rx-fo-title" data-testid="focus-title">{plain(cardTitle(row))}</h2>
           <div className="rx-fo-ctx" data-testid="focus-context">
             {/* The state and the time only: the milestone shows in the top line. @req FR:reactor/focus/layout.context.state */}
             <p className="rx-fo-why" data-testid="focus-why">{[preparing || manual ? '' : groupName, sz ? t('focusSize', { files: sz.files, added: sz.added, deleted: sz.deleted }) : '', card ? `${card.minutes} min` : ''].filter(Boolean).join(' · ')}</p>
+            {/* The state of an agent run on this step, until it finishes and the step moves on. @req FR:reactor/focus/queue.live.agent */}
+            {(() => { const w = row.intents?.find((i) => i.status !== 'failed'); return w ? <Callout tone="info" data-testid="focus-working" data-state={w.status}><span className="rx-sbt">{w.status === 'running' ? S.focusIntentRunning : S.focusIntentQueued}</span></Callout> : null; })()}
             {key && auto[key] && !gone && <Callout tone="info" data-testid="focus-resolved"><span className="rx-sbt">{auto[key]!.label}</span></Callout>}
             {stepNote && stepNote.at === key && <p className="rx-fo-note" data-testid="focus-note">{stepNote.text}</p>}
             {updated === key && <span className="rx-fo-upd" data-testid="focus-updated">{S.focusUpdated}</span>}
             {unblocks.length > 0 && (
               <div className="rx-fo-unb">
                 <button type="button" className="rx-fo-tg" data-testid="focus-unblocks" aria-expanded={unOpen} aria-controls={`${uid}-unb`} onClick={() => setUnOpen(!unOpen)}><ChevronRight16Regular aria-hidden /><span>{unblocks.length === 1 ? S.focusUnblocks1 : t('focusUnblocksN', { n: unblocks.length })}</span></button>
-                {unOpen && <ul id={`${uid}-unb`} aria-label={S.focusUnblocksList}>{unblocks.map((u) => <li key={`${u.repo}#${u.number}`} title={plain(`#${u.number} ${u.title}`)}>#{u.number} {plain(u.title)}</li>)}</ul>}
+                {unOpen && <ul id={`${uid}-unb`} aria-label={S.focusUnblocksList}>{unblocks.map((u) => <li key={`${u.repo}#${u.number}`} title={plain(`${prName(u.repo, u.number)} ${u.title}`)}>#{u.number} {plain(u.title)}</li>)}</ul>}
               </div>
             )}
           </div>
@@ -708,7 +710,6 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
                     {primary && <Button appearance="primary" size="large" data-primary data-testid="focus-primary" aria-keyshortcuts="Enter" title={`${primary.label} (Enter)`} onClick={() => run(primary)}>{primary.label}</Button>}
                     {secondary && <Button appearance="secondary" size="small" data-testid={`focus-alt-${secondary.id}`} aria-keyshortcuts="2" title={`${secondary.label} (2)`} onClick={() => run(secondary)}>{secondary.label}</Button>}
                     {skipBtn}
-                    {agentSplit}
                     {overflowMenu}
                   </div>}
                 </>

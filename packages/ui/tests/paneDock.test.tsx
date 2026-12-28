@@ -108,6 +108,54 @@ describe('pane dock', () => {
     await user.click(within(toolbar()).getByRole('button', { name: 'Action' }));
     expect(within(await screen.findByRole('menu')).queryByRole('menuitem', { name: 'Autopilot' })).toBeNull();
   });
+  /** @req FR:reactor/board-page/ui.pr-ref */
+  it('shows only the number of the PR in the breadcrumb, which already shows the repo, and the full name in its label', async () => {
+    const user = userEvent.setup();
+    const r = rig();
+    await show(r);
+    await user.click(within(rowOf(1)).getByRole('link', { name: '1' }));
+    await r.push(state({}));
+    expect(toolbar().querySelector('.rx-cr-pr b')!.textContent).toBe('1');
+    expect(toolbar().querySelector('.rx-cr-pr')!.getAttribute('aria-label')).toMatch(/app 1/);
+  });
+  /** @req FR:reactor/board-page/act.autopilot.once */
+  it('shows Autopilot in the top bar of a PR of the owner without the label, whatever its group', async () => {
+    for (const group of ['autopilot', 'autopilot-approved', 'paused', 'review'] as const) {
+      const user = userEvent.setup();
+      const r = rig({ rows: [mk(1, group, { detail: { subject: 'S', mine: true } }), mk(2)], saved: { open: { [group]: true, 'grp-needs-autopilot': true, 'grp-paused': true, 'grp-review': true } } as never });
+      (r.h as QueueHost).setAction = vi.fn(async () => undefined);
+      await show(r);
+      await user.click(within(rowOf(1)).getByRole('link', { name: '1' }));
+      await r.push(state({}));
+      expect(within(toolbar()).getByRole('button', { name: 'Autopilot' }), group).toBeInTheDocument();
+      cleanup();
+    }
+  });
+  // @req FR:reactor/app/pane.toolbar.actions.order
+  it("shows Approve as the command of a PR of someone else, Sweep and Autopilot on a PR of the owner, and Review on neither", async () => {
+    const user = userEvent.setup();
+    const r = rig({ rows: [mk(1, "review", { detail: { subject: "S", mine: true } }), mk(2, "review", { detail: { subject: "T", mine: false, author: "octo" } })] });
+    (r.h as QueueHost).setAction = vi.fn(async () => undefined);
+    await show(r);
+    await user.click(within(rowOf(1)).getByRole("link", { name: "1" }));
+    await r.push(state({}));
+    expect(within(toolbar()).queryByRole("button", { name: "Approve" })).toBeNull();
+    expect(within(toolbar()).queryByRole("button", { name: /^Review$|More ways to review/ })).toBeNull();
+    expect(within(toolbar()).getByRole("button", { name: "Sweep" })).toBeInTheDocument();
+    await user.click(within(rowOf(2)).getByRole("link", { name: "2" }));
+    await r.push(state({ url: "https://github.com/acme/app/pull/2" }));
+    expect(await within(toolbar()).findByRole("button", { name: "Approve" })).toBeInTheDocument();
+    expect(within(toolbar()).queryByRole("button", { name: "Sweep" })).toBeNull();
+    expect(within(toolbar()).queryByRole("button", { name: "Autopilot" })).toBeNull();
+    await user.click(within(toolbar()).getByRole("button", { name: "Approve" }));
+    await user.click(await screen.findByTestId("confirm-go"));
+    await waitFor(() => expect((r.h as QueueHost).setAction).toHaveBeenCalled());
+    await user.click(within(toolbar()).getByRole("button", { name: "Action" }));
+    const names = (await screen.findAllByRole("menuitem")).map((e) => e.textContent ?? "");
+    expect(names.some((n) => /^Request changes/.test(n))).toBe(true);
+    expect(names.some((n) => /^Review/.test(n))).toBe(true);
+    expect(names.some((n) => /^Approve/.test(n))).toBe(false);
+  });
   // @req FR:reactor/app/pane.external
   it('opens the default browser on Cmd-click, Ctrl-click, and middle-click, and leaves the pane shut', async () => {
     const user = userEvent.setup();
@@ -135,7 +183,7 @@ describe('pane dock', () => {
     await user.click(within(rowOf(1)).getByRole('link', { name: '1' }));
     await r.push(state({ canBack: false, canForward: true }));
     const names = within(toolbar()).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent);
-    expect(names).toEqual(['Core', 'app', 'Copy link: #1 Title 1', 'Show PR details', 'Sweep', 'Autopilot', 'Show or hide the PR pane', 'Back', 'Forward', 'Refresh page', 'Open in default browser', 'More']);
+    expect(names).toEqual(['Core', 'app', 'Copy link: app 1 Title 1', 'Show PR details', 'Sweep', 'Autopilot', 'Show or hide the PR pane', 'Back', 'Forward', 'Refresh page', 'Open in default browser', 'More']);
     expect(within(toolbar()).queryByRole('button', { name: 'Close pane' })).toBeNull();
     // Reload sits right after Forward. @req FR:reactor/app/pane.toolbar.menu.reload
     expect(within(toolbar()).getByRole('button', { name: 'Back' })).toHaveAttribute('aria-disabled', 'true');
@@ -165,7 +213,7 @@ describe('pane dock', () => {
     expect(chips).toEqual(['collection', 'repo', 'pr']);
     expect(within(addr).getByText('Core')).toBeInTheDocument();
     const pr = addr.querySelector('[data-kind=pr]')!;
-    expect(pr).toHaveTextContent('#1');
+    expect(pr).toHaveTextContent('1');
     expect(pr).toHaveTextContent('Page title');
     expect(pr).toHaveAttribute('title', expect.stringContaining('Page title'));
     expect(addr.querySelectorAll('.rx-csep')).toHaveLength(3);

@@ -45,6 +45,7 @@ Project Maintainer needs to start a walkthrough in one step from anywhere on the
   - **FR:pre.base** (P0): The dialog MUST start with exactly the PRs of the current view, and its default count MUST equal the count on the `Focus (n)` button
   - **FR:pre.base.pinned** (P1): The view MUST NOT hold a pinned PR unless the view is Pinned, where the pinned PRs are the base
   - **FR:pre.kpis** (P1): The dialog MUST show one line with the PR count, the files, the lines, and the spec lines changed, and update it as the owner ticks boxes
+  - **FR:pre.scroll** (P1): When the list of boxes is taller than the dialog allows, it MUST scroll with the keyboard and show a fade under its last visible row while more rows wait below it
   - **FR:pre.pinned** (P2): The dialog MUST offer `Include pinned (n)`, off by default, only when pinned PRs exist and the view is not Pinned
   - **FR:pre.milestone** (P1): The dialog MUST offer `Include {alias} {milestone}`, on by default, for each repo and milestone pair that has PRs in the view
   - **FR:pre.alias** (P1): Each repo in the dialog MUST show its alias, and never its real name
@@ -109,6 +110,7 @@ Project Maintainer needs the queue to hold the PRs whose next move is theirs, in
   - **FR:queue.live.gone.outcome** (P1): Page MUST name the true outcome of the step in one quiet line in the report
   - **FR:queue.live.gone.advance** (P1): Page MUST advance to the next step after a short pause, with one note on that card
   - **FR:queue.live.gone.undo** (P1): Page MUST return to the step with the reason when the PR needs the owner again within 5 seconds
+  - **FR:queue.live.agent** (P1): Page MUST show `Queued` or `Working` on a step while an agent run on its PR is queued or running, and the step MUST move on by itself when the PR stops needing the owner
   - **FR:queue.live.keep** (P1): Page MUST keep a step whose PR only refreshed, and show a small `Updated` chip
 - **FR:queue.notify** (P1): Page MUST hold the notices that name a PR in the queue while a card is open
   - **FR:queue.notify.after** (P1): Page MUST show the held notices in the tray after the walkthrough
@@ -272,6 +274,7 @@ Project Maintainer needs to move fast without fear, so that every action has a s
 
 - **FR:undo.hold** (P0): Page MUST hold each action of Focus for 8 seconds before it sends it to the host
   - **FR:undo.hold.notice** (P0): Page MUST show a notice with `Undo` and a countdown while an action is held
+  - **FR:undo.hold.one** (P1): Page MUST show one notice for all held actions, naming the newest and the count of those waiting behind it, so the card does not move down with each step
   - **FR:undo.hold.send** (P1): Page MUST send a held action at once when the owner leaves Focus, closes the window, or picks `Send now`
 - **FR:undo.back** (P1): `u` or `Undo` MUST cancel the last held action and bring its card back as the current card
   - **FR:undo.back.restore** (P1): Undo MUST restore the draft and the answers that the card held

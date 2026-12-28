@@ -52,15 +52,15 @@ describe('the look of a run', () => {
     expect(css).not.toMatch(/\.rx-avslot[^{]*\{[^}]*inset-inline-start: -/);
     expect(css).toMatch(/\.rx-avslot \{[^}]*position: absolute; inset-inline-start: 0/);
     expect(css).not.toMatch(/\.rx-chatmsg\[data-look='(agent|automation)'\] \{[^}]*margin-inline-start/);
-    expect(css).toMatch(/\.rx-chatmsg\[data-look='agent'\] \{ padding-inline-start: 32px/);
+    expect(css).toMatch(/\.rx-chatmsg\[data-look='agent'\] \{ padding-inline-start: var\(--gen-space-xxxl\)/);
   });
   it('pads the commands row so its text lines up with the text in the message box', () => {
-    expect(css).toMatch(/\[data-role='steps'\][^{]*\{[^}]*padding-inline: 45px 13px/);
+    expect(css).toMatch(/\[data-role='steps'\] > :not\(\.rx-avslot\):not\(\.rx-agenthead\)[^{]*\{[^}]*margin-inline: 13px/);
   });
   it('keeps a small gap under the name, rounds boxes with the radius of cards and inputs, and leaves room above the composer', () => {
-    expect(css).toMatch(/\.rx-agenthead \{ margin-block-end: 4px/);
+    expect(css).toMatch(/\.rx-agenthead \{ margin-block-end: var\(--gen-space-xs\)/);
     for (const sel of ['rx-bubble', 'rx-mebubble', 'rx-cardbox']) expect(css).toMatch(new RegExp(`\\.${sel} \\{[^}]*border-radius: var\\(--gen-radius-m\\)`));
-    expect(css).toMatch(/\.rx-chatlog \{[^}]*padding-block-end: 32px/);
+    expect(css).toMatch(/\.rx-chatlog \{[^}]*padding-block-end: var\(--gen-space-xxxl\)/);
   });
   it('draws every agent mark with the gradient of Tori, a white glyph, and a glyph nudged to the optical center', () => {
     expect(css).toMatch(/\.rx-av\[data-agent='catalyst'\][^{]*\{ background: var\(--rx-avbg\)/);

@@ -8,7 +8,7 @@ import { PrimaryToggle } from './toggles';
 import { RxSlider } from './RxSlider';
 import { StatusIcon } from './statusIcon';
 import { useContext, useEffect, useId, useState, type ReactElement, type ReactNode } from 'react';
-import { Checkbox, Switch, Textarea, ArrowSync16Regular, ChevronRight16Regular, Beaker16Regular, Button, Edit16Regular, InfoLabel, Input, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Warning16Regular, Bot16Regular, ChevronDown16Regular, Cloud16Regular, Desktop16Regular, DataUsage16Regular, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, MenuItemRadio, MenuDivider, ToggleButton, MenuButton } from './genesis';
+import { Switch, Textarea, ArrowSync16Regular, ChevronRight16Regular, Beaker16Regular, Button, Edit16Regular, InfoLabel, Input, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Warning16Regular, Bot16Regular, ChevronDown16Regular, Cloud16Regular, Desktop16Regular, DataUsage16Regular, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, MenuItemRadio, MenuDivider, ToggleButton, MenuButton } from './genesis';
 import { ErrorFlyout } from './errorReport';
 import { AiToolIcon, aiToolOf } from './aiTool';
 import { runInOf, useCloudReady } from './RunInRow';
@@ -24,11 +24,13 @@ import type { QueueHost } from './host';
 import type { Values } from './policy';
 import { S, ageText, t } from './strings';
 import { MODELS, EFFORTS, plain } from './models';
+import { errorText } from './errorText';
+import { timeText } from './format';
 
 type Save = (patch: Values, text: string) => Promise<void>;
 /** The minutes between looks when the owner set none: the default of the host. @req FR:reactor/sweep-driver/auto.tick */
 const AUTO_MIN = AUTO_MIN_DEFAULT;
-const fail = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const fail = (e: unknown) => errorText(e);
 
 /** The text of a helper: an info icon with a tooltip, beside the label of a single-line control. */
 export const Labeled = ({ info, children }: { info?: string; children: ReactNode }) => (info ? <InfoLabel info={info}>{children}</InfoLabel> : <>{children}</>);
@@ -74,7 +76,7 @@ function InPlace({ label, min, max, value, shown = value, unit = '', onSave }: {
  */
 export function LimitRow({ label, info, min, max, step = 1, value, unit = '', fieldMax, warnAbove, warn, onSave, disabled, note, auto }: {
   label: string; info?: string; min: number; max: number; step?: number; value: number; unit?: string;
-  fieldMax?: number; warnAbove?: number; warn?: string; onSave: (n: number) => void; /** The slider is locked. */ disabled?: boolean; /** Replaces the value field, such as Now 5. */ note?: string; /** An Auto box beside the slider. */ auto?: { on: boolean; label: string; onChange: (on: boolean) => void };
+  fieldMax?: number; warnAbove?: number; warn?: string; onSave: (n: number) => void; /** The slider is locked. */ disabled?: boolean; /** Replaces the value field, such as Now 5. */ note?: string; /** The Auto switch of the row: it sits after the label, so the slider and the value keep the columns of every row. While on, the slider is locked and the value reads `Auto (n)`. */ auto?: { on: boolean; label: string; onChange: (on: boolean) => void; now: number };
 }) {
   const [n, setN] = useState<number | null>(null);
   const now = n ?? value;
@@ -82,10 +84,9 @@ export function LimitRow({ label, info, min, max, step = 1, value, unit = '', fi
   return (
     <>
       <div className="rx-srow rx-wk">
-        <span className="rx-grow"><Labeled info={info}>{label}</Labeled></span>
-        <RxSlider min={min} max={max} step={step} disabled={disabled} value={now} label={label} onChange={setN} onCommit={() => n !== null && slid(n)} />
-        {note ? <span className="rx-m">{note}</span> : <InPlace label={label} min={min} max={fieldMax ?? max} value={value} shown={now} unit={unit} onSave={onSave} />}
-        {auto && <Checkbox label={auto.label} checked={auto.on} onChange={(_, d) => auto.onChange(!!d.checked)} />}
+        <span className="rx-grow rx-wkl"><Labeled info={info}>{label}</Labeled>{auto && <Switch className="rx-autosw" checked={auto.on} label={auto.label} aria-label={t('sAutoFor', { label })} onChange={(_, d) => auto.onChange(!!d.checked)} />}</span>
+        <RxSlider min={min} max={max} step={step} disabled={disabled || auto?.on} value={auto?.on ? auto.now : now} label={label} onChange={setN} onCommit={() => n !== null && slid(n)} />
+        {auto?.on ? <span className="rx-valb" data-static><output className="rx-val" aria-label={t('sValueOf', { label })}>{t('sAutoOf', { n: auto.now })}</output><Edit16Regular aria-hidden /></span> : note ? <span className="rx-m">{note}</span> : <InPlace label={label} min={min} max={fieldMax ?? max} value={value} shown={now} unit={unit} onSave={onSave} />}
       </div>
       {warnAbove !== undefined && now > warnAbove && warn && <p className="rx-warn rx-m" role="status"><StatusIcon tone="warning" />{warn}</p>}
     </>
@@ -142,7 +143,7 @@ function Platform({ host, driver, values, save, testing, onTest, onLimits, auto 
   const reason = aiFail ? ver?.error ?? '' : cloud.ready.state === 'fail' ? t('sCloudNotReady', { reason: cloud.ready.reason }) : '';
   // The summary names what the status needs in plain words; a sign-in swaps the model picker for the Sign in button. @req FR:reactor/sweep-driver/status.settings
   const needSignIn = !!st?.signIn;
-  const simple = needSignIn ? (st!.signIn === 'expired' ? S.capSignInExpired : S.sSignInFirst) : st?.setup && v?.block ? (v.block.label ?? S.capTipSetup) : v?.quota ? (v.quota.resetAt ? t('capQuotaTip', { time: new Date(v.quota.resetAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }) : S.capQuotaTipNone) : '';
+  const simple = needSignIn ? (st!.signIn === 'expired' ? S.capSignInExpired : S.sSignInFirst) : st?.setup && v?.block ? (v.block.label ?? S.capTipSetup) : v?.quota ? (v.quota.resetAt ? t('capQuotaTip', { time: timeText(v.quota.resetAt) }) : S.capQuotaTipNone) : '';
   const blocked = st?.setup === 'full' && !needSignIn;
   // The quota line takes the tone and the glyph of the ring. @req FR:reactor/sweep-driver/status.quota.severity
   const quotaTone = v?.quota && !needSignIn && !st?.setup ? (quotaCritical(v.quota) ? 'error' as const : 'warn' as const) : undefined;
@@ -157,7 +158,7 @@ function Platform({ host, driver, values, save, testing, onTest, onLimits, auto 
   return (
     <div className="rx-basic">
       <div className="rx-acrow rx-airow" data-health={health}>
-        <span className="rx-av rx-aiav" aria-hidden data-tool={aiToolOf(via)} data-linked={linked || undefined}><AiToolIcon tool={aiToolOf(via)} /></span>
+        <span className="rx-av rx-aiav" aria-hidden data-tool={aiToolOf(via)} data-linked={linked || undefined}><AiToolIcon tool={aiToolOf(via)} linked={linked} /></span>
         <div className="rx-aid">
           <div className="rx-wn">{S.sAiName}</div>
           {simple
@@ -389,7 +390,7 @@ export function SweepCard({ host, driver, values, save, children }: { host: Queu
       <Platform host={host} driver={driver} values={values} save={save} testing={testing} onTest={() => void test()} onLimits={() => setOpenLimits(true)} auto={auto} />
       {!hidden && <Options host={host} driver={driver} values={values} save={save} testing={testing} onTest={() => void test()} />}
       {/* @req FR:reactor/chat/tori.setting.nest */}
-      {driver && !hidden && <Fold id="details" label={S.sAutoSweepGroup} show={S.sSweepDetailsShow} hide={S.sSweepDetailsHide} summary={t('sAutoEvery', { n: autoMin(values) })} testid="details-summary" action={<AutoSweepRow driver={driver} inline onSetup={() => void auto.turn(true)} onCause={(a) => runCauseAction(a, { resume: () => void driver.setPaused(false), signin: () => void driver.setPaused(false), setup: () => void driver.autoRun.setup(), storage: () => undefined, folder: () => void driver.host.revealLog?.() })} />}><Details values={values} save={save} />{host.chat?.tori && <ToriFix tori={host.chat.tori} />}</Fold>}
+      {driver && !hidden && <Fold id="details" label={S.sAutoSweepGroup} show={S.sSweepDetailsShow} hide={S.sSweepDetailsHide} summary={t('sAutoEvery', { n: autoMin(values) })} testid="details-summary" action={<AutoSweepRow driver={driver} inline onSetup={() => void auto.turn(true)} onCause={(a) => runCauseAction(a, { resume: () => void driver.setPaused(false), signin: () => void driver.setPaused(false), setup: () => void driver.autoRun.setup(), check: () => void driver.checkAgain(), storage: () => undefined, folder: () => void driver.host.revealLog?.() })} />}><Details values={values} save={save} />{host.chat?.tori && <ToriFix tori={host.chat.tori} />}</Fold>}
       {/* Without a driver there is no Auto-sweep row to nest it under. */}
       {/* @req FR:reactor/chat/tori.setting.place */}
       {!driver && !hidden && host.chat?.tori && <ToriFix tori={host.chat.tori} />}
@@ -401,8 +402,10 @@ export function SweepCard({ host, driver, values, save, children }: { host: Queu
         <LimitRow label={S.sWorktreeGB} info={S.sWorktreeGBInfo} min={1} max={200} fieldMax={5000} unit=" GB" value={lim.worktreeGB} onSave={(n) => put({ 'queue.agent.worktreeGB': String(n) })} />
         {/* The host answers its default, so the page holds no near mark of its own. @req FR:reactor/sweep-driver/governor.near */}
         {(lim.near ?? driver?.view?.capacity.near) !== undefined && <LimitRow label={S.sNear} info={S.sNearInfo} min={50} max={95} step={5} unit="%" value={(lim.near ?? driver?.view?.capacity.near)!} onSave={(n) => put({ 'queue.driver.nearPercent': String(n) })} />}
-        <LimitRow label={S.sQuickSlots} info={S.sQuickSlotsInfo} min={1} max={12} value={lim.quickAuto ? (driver?.view?.flyout?.quickSlots?.effective ?? lim.quickSlots ?? 3) : (lim.quickSlots ?? 3)} disabled={lim.quickAuto} note={lim.quickAuto ? t('sQuickNow', { n: driver?.view?.flyout?.quickSlots?.effective ?? lim.quickSlots ?? 3 }) : undefined} auto={{ on: lim.quickAuto, label: S.sQuickAuto, onChange: (on) => put({ 'queue.agent.quickSlotsAuto': String(on) }) }} onSave={(n) => put({ 'queue.agent.quickSlots': String(n) })} />
+        <LimitRow label={S.sQuickSlots} info={S.sQuickSlotsInfo} min={1} max={12} value={lim.quickAuto ? (driver?.view?.flyout?.quickSlots?.effective ?? lim.quickSlots ?? 3) : (lim.quickSlots ?? 3)} auto={{ on: lim.quickAuto, label: S.sQuickAuto, now: driver?.view?.flyout?.quickSlots?.effective ?? lim.quickSlots ?? 3, onChange: (on) => put({ 'queue.agent.quickSlotsAuto': String(on) }) }} onSave={(n) => put({ 'queue.agent.quickSlots': String(n) })} />
         <LimitRow label={S.sLocalTimeout} info={S.sLocalTimeoutInfo} min={5} max={240} fieldMax={1440} step={5} unit=" min" value={lim.localTimeoutMin} onSave={(n) => put({ 'queue.agent.localTimeoutMin': String(n) })} />
+        {/* @req FR:reactor/actions/loop.timeout */}
+        <LimitRow label={S.sLoopTimeout} info={S.sLoopTimeoutInfo} min={5} max={240} fieldMax={1440} step={5} unit=" min" value={lim.loopTimeoutMin} onSave={(n) => put({ 'queue.loop.timeoutMin': String(n) })} />
         {/* @req FR:reactor/sweep-driver/settings.card.worktreedays */}
         <LimitRow label={S.sWorktreeDays} info={S.sWorktreeDaysInfo} min={0} max={30} fieldMax={3650} unit=" days" value={worktreeDays(values)} note={worktreeDays(values) === 0 ? S.sWorktreeDaysKeep : undefined} onSave={(n) => put({ 'queue.agent.worktreeDays': String(n) })} />
         <LimitRow label={S.sMaxRetries} info={S.sMaxRetriesHint} min={0} max={5} value={lim.retries} onSave={(n) => put({ 'queue.agent.maxRetries': String(n) })} />

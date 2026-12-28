@@ -456,9 +456,9 @@ describe('includes', () => {
     const user = userEvent.setup();
     const r = await openIncludes(user);
     // The hint is in the info balloon of the title, not inline.
-    expect(within(panel()).queryByText(/Use \* to match any text/)).toBeNull();
+    expect(within(panel()).queryByText(/Use \* as a wildcard/)).toBeNull();
     await user.hover(within(panel()).getByRole('button', { name: 'Information' }));
-    expect(await screen.findByText(/Use \* to match any text/)).toBeInTheDocument();
+    expect(await screen.findByText(/Use \* as a wildcard/)).toBeInTheDocument();
     await user.unhover(within(panel()).getByRole('button', { name: 'Information' }));
     expect(within(panel()).getByRole('textbox', { name: 'Add account or repo' })).toHaveAttribute('placeholder', 'account or account/repo');
     await user.type(box(), 'beta/lib{Enter}');
@@ -640,7 +640,7 @@ describe('appearance', () => {
     expect(balloon).toHaveTextContent('Layered: Sub-groups sit under their parent.');
     await user.click(within(balloon).getByRole('button', { name: 'What are the groups?' }));
     const guide = await screen.findByRole('dialog', { name: 'PR groups' });
-    expect(within(guide).getAllByText('Approved by you').length).toBeGreaterThan(0);
+    expect(within(guide).getAllByText('Approved').length).toBeGreaterThan(0);
     expect(within(guide).getByText("You approved another person's PR; you wait for its author to merge it.")).toBeInTheDocument();
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'PR groups' })).toBeNull());
@@ -802,7 +802,7 @@ describe('about', () => {
     expect(within(c).getByText(`© ${new Date().getFullYear()} Xerilium LLC`)).toBeInTheDocument();
     const ver = within(c).getByText('v1.2.3');
     expect(ver.previousElementSibling).toHaveTextContent('Reactor');
-    expect(rules('.rx-aver')).toMatch(/monospace/);
+    expect(rules('.rx-aver')).toMatch(/--gen-type-code-family/);
     expect(rules('.rx-arow')).toMatch(/align-items: *baseline/);
     expect(c.querySelector('.rx-acard')).not.toHaveTextContent(/json|policy/i);
       });

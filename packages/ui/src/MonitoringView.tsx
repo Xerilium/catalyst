@@ -1,6 +1,7 @@
 /**
  * Monitoring, in the window in place of the board, in one column: the stop card, Capacity, Queued for AI, Sessions, Servers, History, and GitHub checks. Each detail opens in the full-height flyout.
  */
+import { ConfirmPopover } from './confirmPopover';
 import { SecondaryToggle } from './toggles';
 
 type Tab = 'overview' | 'activity' | 'github' | 'system' | 'history';
@@ -24,16 +25,19 @@ import { ServerAddress, ServerPr, StopServer, serverKind } from './serverContext
 import { causesOf, diskTone, runCauseAction, DISK_TILE } from './sweepCause';
 import { HIGHLIGHT_MS, takeHighlight } from './highlight';
 import { TopList } from './UsageBlock';
-import { repoName } from './board';
+import { prRef } from '@xerilium/catalyst-queue/prRef';
+import { prName, repoName } from './board';
 import { S, actionName, ageText, flatTitle, t } from './strings';
 import './settings.css';
 import './monitor.css';
+import { errorText } from './errorText';
+import { timeText, zonedTimeText, numText } from './format';
 
 const W = 100;
 const H = 24;
 /** `owner/repo#n` as the friendly repo name and the number. */
 const friendlyKey = (key: string): string => key.replace(/^([^#]*)/, (r) => repoName(r));
-const clock = (ms: number) => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+const clock = timeText;
 const age = (now: number, iso: string) => { const ms = now - Date.parse(iso); return Number.isNaN(ms) ? '–' : ageText(Math.max(0, ms)); };
 
 /**
@@ -77,7 +81,7 @@ const resetIn = (iso: string | undefined, now: number): string | undefined => {
   if (Number.isNaN(s)) return undefined;
   return s < 60 ? `${s} sec` : `${Math.ceil(s / 60)} min`;
 };
-const num = (n: number) => n.toLocaleString('en-US');
+const num = numText;
 
 /** The meter cards of a scope: Hybrid counts Reactor and outside work, System counts everything, Reactor shows the app. @req FR:reactor/sweep-driver/monitor.scope */
 function useMeterCards(driver: Driver, scope: Scope, usage: Usage | null) {
@@ -209,7 +213,7 @@ function PrRows({ pr, onOpen }: { pr: PrFacts; onOpen: (url: string, external?: 
   return (
     <>
       <Fact name={S.runDetRepo}><Link href={repoUrl} title={pr.repo} onClick={go(repoUrl, true)}>{repoName(pr.repo)}</Link></Fact>
-      <Fact name={S.runDetPr}><Link href={url} onClick={go(url)}>#{pr.number}</Link></Fact>
+      <Fact name={S.runDetPr}><Link href={url} onClick={go(url)}>{prName(pr.repo, pr.number)}</Link></Fact>
       {pr.title && <Fact name={S.runDetTitle}>{pr.title}</Fact>}
     </>
   );
@@ -282,37 +286,17 @@ function StopConfirm({ s: now, onStop, onCancel }: { s: Session | null; onStop: 
   if (!s) return null;
   const title = t('sesStopTitle', { name: s.name });
   return (
-    <Dialog open={!!now} modalType="alert" onOpenChange={(_, d) => { if (!d.open) onCancel(); }}>
-      <DialogSurface aria-label={title}>
-        <DialogBody>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogContent><p className="rx-m">{S.sesStopLoss}</p></DialogContent>
-          <DialogActions>
-            {s.canSaveStop && <Button appearance="primary" icon={<Save16Regular />} onClick={() => onStop(s, 'save')}>{S.sesSaveStop}</Button>}
+    !now ? null : <ConfirmPopover title={title} onCancel={() => onCancel()} actions={<>{s.canSaveStop && <Button appearance="primary" icon={<Save16Regular />} onClick={() => onStop(s, 'save')}>{S.sesSaveStop}</Button>}
             <Button appearance={s.canSaveStop ? 'secondary' : 'primary'} icon={<Stop16Filled />} onClick={() => onStop(s, 'stop')}>{S.monStop}</Button>
-            <Button icon={<Dismiss16Regular />} data-autofocus onClick={onCancel}>{S.sesStopCancel}</Button>
-          </DialogActions>
-        </DialogBody>
-      </DialogSurface>
-    </Dialog>
+            <Button icon={<Dismiss16Regular />} data-autofocus onClick={onCancel}>{S.sesStopCancel}</Button></>}><p className="rx-m">{S.sesStopLoss}</p></ConfirmPopover>
   );
 }
 
 /** The confirm of Force stop: sessions end now. Cancel has the focus. @req FR:reactor/sweep-driver/monitor.force */
 function ForceConfirm({ open, onForce, onCancel }: { open: boolean; onForce: () => void; onCancel: () => void }) {
   return (
-    <Dialog open={open} modalType="alert" onOpenChange={(_, d) => { if (!d.open) onCancel(); }}>
-      <DialogSurface aria-label={S.monForceTitle}>
-        <DialogBody>
-          <DialogTitle>{S.monForceTitle}</DialogTitle>
-          <DialogContent><p className="rx-m">{S.monForceBody}</p></DialogContent>
-          <DialogActions>
-            <Button className="rx-danger" icon={<Stop16Filled />} onClick={onForce}>{S.monForce}</Button>
-            <Button appearance="primary" icon={<Dismiss16Regular />} autoFocus data-autofocus onClick={onCancel}>{S.monForceCancel}</Button>
-          </DialogActions>
-        </DialogBody>
-      </DialogSurface>
-    </Dialog>
+    !open ? null : <ConfirmPopover title={S.monForceTitle} onCancel={() => onCancel()} actions={<><Button className="rx-danger" icon={<Stop16Filled />} onClick={onForce}>{S.monForce}</Button>
+            <Button appearance="primary" icon={<Dismiss16Regular />} autoFocus data-autofocus onClick={onCancel}>{S.monForceCancel}</Button></>}><p className="rx-m">{S.monForceBody}</p></ConfirmPopover>
   );
 }
 
@@ -586,7 +570,7 @@ function QueuedSection({ items, rows, runs, now, waiting = 0, queue, totals, par
               const kind = queuedKind(q);
               return (
                 <tr key={`${q.key}|${q.kind}`} className="rx-qrow" onClick={(e) => { (e.currentTarget as HTMLElement).querySelector('button')?.focus(); setOpen(q); }}>
-                  <th scope="row"><span className="rx-m">{q.key.replace(/#.*$/, '')}</span><span className="rx-qnum">#{queuedNumber(q.key)}</span></th>
+                  <th scope="row"><span className="rx-m">{prRef(q.key.replace(/#.*$/, ''), queuedNumber(q.key))}</span></th>
                   <td className="rx-cmd"><button type="button" className="rx-qopen rx-cut" title={row?.title} aria-label={t('queuedOpen', { kind: kind.toLowerCase(), key: q.key })} aria-haspopup="dialog">{row ? row.title : S.queuedCardGone}</button></td>
                   <td>{kind}</td>
                   <td>{age(now, q.at)}</td>
@@ -598,7 +582,7 @@ function QueuedSection({ items, rows, runs, now, waiting = 0, queue, totals, par
               const row = rowOf(p.key);
               return (
                 <tr key={`parked|${p.key}`} className="rx-qrow" data-parked>
-                  <th scope="row"><span className="rx-m">{p.key.replace(/#.*$/, '')}</span><span className="rx-qnum">#{queuedNumber(p.key)}</span></th>
+                  <th scope="row"><span className="rx-m">{prRef(p.key.replace(/#.*$/, ''), queuedNumber(p.key))}</span></th>
                   <td className="rx-cmd"><span className="rx-cut" title={row?.title}>{row ? row.title : S.queuedCardGone}</span></td>
                   <td><span className="rx-qtag">{S.queuedParked}</span></td>
                   <td>–</td>
@@ -661,7 +645,7 @@ function RunFlyout({ run, rows, onOpen, onOpenPr, onRecheck, onClose }: { run: R
   const noResult = !!onRecheck && run.backend === 'cloud' && isFailed(run) && /^No result\b/.test(run.error ?? '');
   const recheck = async () => {
     setCheck({ busy: true });
-    try { const r = await onRecheck!(run.id); setCheck({ text: r.found ? S.runRecheckFound : r.message || S.runRecheckNone }); } catch (e) { setCheck({ text: e instanceof Error ? e.message : String(e) }); }
+    try { const r = await onRecheck!(run.id); setCheck({ text: r.found ? S.runRecheckFound : r.message || S.runRecheckNone }); } catch (e) { setCheck({ text: errorText(e) }); }
   };
   return (
     <ErrorFlyout open pin onClose={onClose} title={t('histRun', { kind: kindWord(run.kind), key: friendlyKey(run.key) })} className="rx-monfly" error={isFailed(run) ? run.error || S.runDetNoError : undefined} what={t('errRunWhat', { kind: kindWord(run.kind) })}>
@@ -686,7 +670,7 @@ function RunFlyout({ run, rows, onOpen, onOpenPr, onRecheck, onClose }: { run: R
         <span className="rx-m" role="status">{check.text ?? (copied ? S.runCopied : '')}</span>
         {noResult && <Button size="small" appearance="primary" icon={<ArrowSync16Regular />} disabled={check.busy} onClick={() => void recheck()}>{check.busy ? S.runRechecking : S.runRecheck}</Button>}
         <Button size="small" appearance="secondary" icon={<Copy16Regular />} onClick={copy}>{S.runCopy}</Button>
-        {url && <Button size="small" appearance="secondary" icon={<Open16Regular />} onClick={() => onOpen(url)}>{t('runOpenPr', { n })}</Button>}
+        {url && <Button size="small" appearance="secondary" icon={<Open16Regular />} onClick={() => onOpen(url)}>{t('runOpenPr', { pr: prName(run.key.replace(/#.*$/, ''), n) })}</Button>}
       </div>
     </ErrorFlyout>
   );
@@ -700,7 +684,7 @@ const StepIcon = ({ action }: { action?: string }) => (action === 'update-status
 /** The words of a step: the host text, or a plain label for a known action with no text. @req FR:reactor/sweep-driver/monitor.table.step.wip */
 const stepText = (n: Note): string => n.text || (n.action === 'wip' ? S.stepWip : n.text);
 const stepMs = (n: Note) => Date.parse(n.at) || 0;
-const absTime = (n: Note) => n.when ?? new Date(stepMs(n)).toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
+const absTime = (n: Note) => n.when ?? zonedTimeText(stepMs(n));
 const stepPr = (n: Note, rows: QueueRow[]) => prOfRun({ key: n.key, repo: n.repo, number: n.number, title: n.title }, rows);
 
 /**
@@ -714,7 +698,7 @@ function StepRow({ note, rows, onOpen }: { note: Note; rows: QueueRow[]; onOpen:
       <button type="button" className="rx-hlrow" aria-haspopup="dialog" onClick={onOpen}>
         <span className="rx-hico"><StepIcon action={note.action} /></span>
         <time className="rx-m rx-mono">{clock(stepMs(note))}</time>
-        <span className="rx-grow rx-hname">{stepText(note)}{pr && <span className="rx-m"> · {repoName(pr.repo)} #{pr.number}{pr.title ? ` ${pr.title}` : ''}</span>}</span>
+        <span className="rx-grow rx-hname">{stepText(note)}{pr && <span className="rx-m"> · {prName(pr.repo, pr.number)}{pr.title ? ` ${pr.title}` : ''}</span>}</span>
         <span className="rx-hst">{note.outcome === 'failed' ? S.stepFailed : S.stepDone}</span>
       </button>
     </li>
@@ -893,7 +877,7 @@ export function MonitoringView({ driver, rows = [], onDone, onSettings }: { driv
         <ForceConfirm open={force} onForce={() => { setForce(false); void driver.forceStop(); }} onCancel={() => setForce(false)} />
         {driver.error && <p className="rx-err" role="alert">{driver.error}</p>}
         {/* The same colored banner as the flyout, so a held or limited Auto-sweep draws the eye. @req FR:reactor/sweep-driver/status.banner.monitoring */}
-        {causes.length > 0 && view?.state === 'running' && <SweepBanner causes={causes} here={{ monitoring: true, tab, canReveal: !!driver.host.revealLog }} onAction={(a) => { runCauseAction(a, { resume: () => void driver.setPaused(false), signin: () => void driver.setPaused(false), setup: () => void driver.autoRun.setup(), storage: () => { setTab('system'); setHl(DISK_TILE); }, folder: () => void driver.host.revealLog?.() }, { monitoring: true, tab, canReveal: !!driver.host.revealLog }); }} />}
+        {causes.length > 0 && view?.state === 'running' && <SweepBanner causes={causes} here={{ monitoring: true, tab, canReveal: !!driver.host.revealLog }} onAction={(a) => { runCauseAction(a, { resume: () => void driver.setPaused(false), signin: () => void driver.setPaused(false), setup: () => void driver.autoRun.setup(), check: () => void driver.checkAgain(), storage: () => { setTab('system'); setHl(DISK_TILE); }, folder: () => void driver.host.revealLog?.() }, { monitoring: true, tab, canReveal: !!driver.host.revealLog }); }} />}
         {view && view.enabled && view.state !== 'running' && view.state !== 'off' && <div className="rx-stopped"><StopCard driver={driver} onSettings={onSettings} /></div>}
         <TabList className="rx-montabs" aria-label={S.monTabs} selectedValue={tab} onTabSelect={(_, d) => setTab(d.value as Tab)}>
           {([['overview', S.monTabOverview], ['activity', S.monTabActivity], ['github', S.monTabGithub], ['system', S.monTabSystem], ['history', S.monTabHistory]] as const).map(([k, label]) => <Tab key={k} value={k}>{label}</Tab>)}

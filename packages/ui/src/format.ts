@@ -43,3 +43,34 @@ export function compactCount(n: number | undefined): string {
   const m = v / 1e6;
   return `${m < 10 ? Math.round(m * 10) / 10 : Math.round(m)}M`;
 }
+
+/**
+ * The one way to write a time of day, a date, or both: the 24-hour clock, the short month, the local zone.
+ * A component never calls `toLocale*` itself, so the app never mixes `4:05 PM` and `16:05`.
+ * @req FR:reactor/board-page/look.time
+ */
+type At = number | string | Date;
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const two = (n: number) => String(n).padStart(2, '0');
+const at = (x: At) => (x instanceof Date ? x : new Date(x));
+/** `14:05` */
+export const timeText = (x: At): string => { const d = at(x); return `${two(d.getHours())}:${two(d.getMinutes())}`; };
+/** `14:05:09` */
+export const secondsText = (x: At): string => { const d = at(x); return `${timeText(d)}:${two(d.getSeconds())}`; };
+/** `Dec 28`, and `Dec 28, 2025` for another year than this one. */
+export const dateText = (x: At, now: At = Date.now()): string => { const d = at(x); return `${MONTHS[d.getMonth()]} ${d.getDate()}${d.getFullYear() === at(now).getFullYear() ? '' : `, ${d.getFullYear()}`}`; };
+/** `Dec 28 14:05` */
+export const dayTimeText = (x: At, now: At = Date.now()): string => `${dateText(x, now)} ${timeText(x)}`;
+/** `Dec 28, 2026 14:05`, for a tooltip or a detail view that needs the whole date. */
+export const fullTimeText = (x: At): string => { const d = at(x); return `${MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()} ${timeText(d)}`; };
+/** `Mon, Dec 28` */
+export const dayLabelText = (x: At): string => { const d = at(x); return `${WEEKDAYS[d.getDay()]}, ${MONTHS[d.getMonth()]} ${d.getDate()}`; };
+/** `Dec 28` for a due date that carries no time: read in UTC, so the day never moves with the zone. */
+export const utcDateText = (x: At): string => { const d = at(x); return `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}`; };
+/** `12,345` */
+export const numText = (n: number): string => n.toLocaleString('en-US');
+/** The same calendar day in the local zone. */
+export const sameDay = (a: At, b: At): boolean => { const x = at(a), y = at(b); return x.getFullYear() === y.getFullYear() && x.getMonth() === y.getMonth() && x.getDate() === y.getDate(); };
+/** `Dec 28, 2026 16:05 PST`, for a detail that needs the zone too. */
+export const zonedTimeText = (x: At): string => `${fullTimeText(x)} ${new Intl.DateTimeFormat('en-US', { timeZoneName: 'short' }).formatToParts(at(x)).find((p) => p.type === 'timeZoneName')?.value ?? ''}`.trim();

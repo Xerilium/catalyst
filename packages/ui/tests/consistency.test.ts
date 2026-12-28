@@ -18,7 +18,7 @@ const RULES: Rule[] = [
   { name: 'status glyph', use: 'StatusIcon (src/statusIcon.tsx) for warning, critical, info, and success marks, never a typed glyph', ext: /\.tsx$/, count: (s) => (s.match(/[▲⚠△▼⛔]/g) ?? []).length, ceiling: {} },
   { name: 'status icon import', use: 'StatusIcon (src/statusIcon.tsx), not Warning or ErrorCircle icons, for a status mark', ext: /\.tsx$/, skip: ['genesis.tsx', 'statusIcon.tsx'], count: (s) => (s.match(/<(Warning|ErrorCircle|Info)16(Regular|Filled)\b/g) ?? []).length, ceiling: { 'MonitoringView.tsx': 1, 'ChatPanel.tsx': 1, 'AccountCard.tsx': 1 } },
   { name: 'hex color', use: 'a --gen-color-* token, never a hex color', ext: /\.(tsx|css)$/, count: (s) => (s.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b(?![\w-])/g) ?? []).filter((m) => !/^#[0-9]+$/.test(m)).length, ceiling: { 'AccountCard.tsx': 1, 'notify.tsx': 1, 'about.css': 20, 'settings.css': 1 } },
-  { name: 'own outside-press listener', use: 'Pop or useLightDismiss (src/pop.tsx) to close on an outside press', ext: /\.tsx$/, skip: ['pop.tsx', 'flyout.tsx'], count: (s) => (s.match(/document\.addEventListener\(\s*['"](mousedown|pointerdown)['"]/g) ?? []).length, ceiling: {} },
+  { name: 'own outside-press listener', use: 'Pop or useLightDismiss (src/pop.tsx) to close on an outside press', ext: /\.tsx$/, skip: ['pop.tsx', 'flyout.tsx', 'confirmPopover.tsx'], count: (s) => (s.match(/document\.addEventListener\(\s*['"](mousedown|pointerdown)['"]/g) ?? []).length, ceiling: {} },
   { name: 'own menu or tooltip', use: 'the Genesis Menu, Popover, and Tooltip, not a role=menu, role=tooltip, or role=listbox of your own', ext: /\.tsx$/, skip: ['genesis.tsx'], count: (s) => (s.match(/role=["'](menu|tooltip|listbox)["']/g) ?? []).length, ceiling: { 'ChatPanel.tsx': 1 } },
   { name: 'own mount node', use: 'the layer of the shell (PortalMountNodeProvider) and menuPlace (src/menuPlace.ts); never a mountNode of your own, which opens a card far from its control', ext: /\.tsx$/, skip: ['genesis.tsx', 'paneDock.tsx'], count: (s) => (s.match(/\bmountNode=/g) ?? []).length, ceiling: { 'rows.tsx': 2, 'CapacityGauge.tsx': 1 } },
   { name: 'description in a Settings row', use: 'InfoLabel (src/genesis.tsx) on the label of the row, not an inline gray description', ext: /\.tsx$/, skip: [], count: (s) => (s.match(/<p className="rx-hint/g) ?? []).length, ceiling: {} },
@@ -80,7 +80,7 @@ describe('consistency of the UI source', () => {
   /** @req FR:reactor/board-page/notify.fail */
   it('has no ad-hoc inline error text: a failure goes through Fail, and only a field check, a step of a dialog, or a state stays inline', () => {
     // The inline alerts left: the checks of a field (AgentSettings 2, SettingsPage 2, SweepCard range and folder), a step of a dialog (CloudSetup, SetupDialog), a state (Monitoring, the board error, the AI gate in SweepCard, the note of a follow-up).
-    const allowed: Record<string, number> = { 'AgentSettings.tsx': 2, 'CloudSetup.tsx': 1, 'MonitoringView.tsx': 1, 'QueuePage.tsx': 1, 'SettingsPage.tsx': 2, 'SetupDialog.tsx': 1, 'SweepCard.tsx': 6, 'followups.tsx': 1, 'notify.tsx': 1 };
+    const allowed: Record<string, number> = { 'AgentSettings.tsx': 2, 'CloudSetup.tsx': 1, 'MonitoringView.tsx': 1, 'panelBoundary.tsx': 1, 'QueuePage.tsx': 1, 'SettingsPage.tsx': 2, 'SetupDialog.tsx': 1, 'SweepCard.tsx': 6, 'followups.tsx': 1, 'notify.tsx': 1 };
     const over = files(/\.tsx$/).map((f) => [f, (read(f).match(/role="alert"/g) ?? []).length] as const).filter(([f, n]) => n > (allowed[f.split('/').pop()!] ?? 0)).map(([f]) => f);
     expect(over).toEqual([]);
   });
@@ -272,5 +272,155 @@ describe("one question card", () => {
     const fn = src.slice(src.indexOf("export function drainText"), src.indexOf("function QuitPin"));
     expect(fn).toMatch(/repoName\(/);
     expect(fn).not.toMatch(/replace\(\/\^\[\^\/\]/);
+  });
+});
+
+describe('a PR is named in one way', () => {
+  /** @req FR:reactor/board-page/ui.pr-ref */
+  it('shows no "#n" in a string, a notice, or a row: every PR reads "{alias} {n}" through prRef', () => {
+    const allowed = /#\$\{n\.action\}|Issue #|rx-rank|label\.color|--rx-lbl|\bPull Request #|`#\$\{hex|#\{\{n\}\}\s*of|url\(#/;
+    const bad: string[] = [];
+    for (const f of files(/\.(ts|tsx)$/)) {
+      read(f).split('\n').forEach((line, i) => {
+        if (/^\s*(\/\/|\*|\/\*)/.test(line) || allowed.test(line)) return;
+        if (/(^|[\s'"`(>:])#(\$\{|\{\{|\{[a-z.]+\}|\d)/.test(line) && !/#\$\{(gid|hex)/.test(line)) bad.push(`${f}:${i + 1}`);
+      });
+    }
+    expect(bad).toEqual([]);
+  });
+});
+
+describe("a failure always says why", () => {
+  /** @req FR:reactor/board-page/notify.reason */
+  it("never shows No reason recorded: the fallback names what happened", () => {
+    expect(files(/\.(ts|tsx)$/).filter((f) => /No reason recorded/.test(read(f)))).toEqual([]);
+  });
+});
+
+describe("a menu item is one line", () => {
+  /** @req FR:reactor/board-page/act.menu.shared */
+  it("renders no second line in a menu item: no secondaryContent, and no sub-line span inside a MenuItem", () => {
+    const bad = files(/\.tsx$/).filter((f) => /secondaryContent/.test(read(f)) || /<MenuItem[^>]*>[^\n]*<span className="rx-(fsl|fmi|misub)"/.test(read(f)));
+    expect(bad).toEqual([]);
+  });
+});
+
+describe("a command in a menu has an icon", () => {
+  /** @req FR:reactor/board-page/act.menu.shared */
+  it("gives every MenuItem an icon, except a radio (its own mark) and a disabled note", () => {
+    const missing: string[] = [];
+    for (const f of files(/\.tsx$/)) {
+      const s = read(f);
+      const re = /<MenuItem\b/g;
+      let m: RegExpExecArray | null;
+      while ((m = re.exec(s))) {
+        let i = m.index + m[0].length, depth = 0, q: string | null = null;
+        for (; i < s.length; i++) {
+          const ch = s[i]!;
+          if (q) { if (ch === q && s[i - 1] !== "\\") q = null; continue; }
+          if (ch === '"' || ch === "'" || ch === "`") { q = ch; continue; }
+          if (ch === "{") depth++; else if (ch === "}") depth--; else if (ch === ">" && depth === 0 && s[i - 1] !== "=") break;
+        }
+        const tag = s.slice(m.index, i + 1);
+        if (!/\bicon=/.test(tag) && !/^<MenuItem disabled>$/.test(tag)) missing.push(`${f}:${s.slice(0, m.index).split("\n").length}`);
+      }
+    }
+    expect(missing).toEqual([]);
+  });
+});
+
+describe("a color follows the theme", () => {
+  /** @req FR:reactor/board-page/look.consistency */
+  it("names no color in the css: no white, black, or other keyword, and every --gen token it uses exists in the theme", () => {
+    const bad = files(/\.css$/).flatMap((f) => read(f).split("\n").map((line, i) => ({ f, i, line })).filter(({ line }) => /(color|background|border[a-z-]*|fill|stroke|outline[a-z-]*|shadow)[^;{}]*\b(white|black|red|green|blue|orange|yellow|purple|gr[ae]y)\b(?![-(])/.test(line.replace(/\/\*.*?\*\//g, "")) && !/CanvasText|forced-colors/.test(line)).map(({ f, i }) => `${f}:${i + 1}`));
+    expect(bad).toEqual([]);
+  });
+});
+
+describe("the css in use", () => {
+  /** @req FR:reactor/board-page/look.consistency */
+  it("has no .rx- class that no code uses, and no --rx- variable that nothing reads", () => {
+    const code = files(/\.tsx?$/).map(read).join("\n") + readdirSync(join(SRC, "focus")).filter((f) => /\.tsx?$/.test(f)).map((f) => readFileSync(join(SRC, "focus", f), "utf8")).join("\n");
+    const css = files(/\.css$/).map(read).join("\n");
+    const built = [...code.matchAll(/["'`]([A-Za-z0-9_-]*?)\$\{/g)].map((m) => m[1]!).filter((p) => p.length > 3);
+    const classes = [...new Set(css.match(/\.rx-[A-Za-z0-9_-]+/g))].map((c) => c.slice(1));
+    const deadClass = classes.filter((c) => !code.includes(c) && !built.some((p) => c.startsWith(p)));
+    const vars = [...new Set(css.match(/--rx-[A-Za-z0-9_-]+/g))];
+    const deadVar = vars.filter((v) => (css + code).split(v).length < 3 && !built.some((p) => v.slice(2).startsWith(p)) && !/-claude-|-gemini-|-copilot-|-codex-/.test(v));
+    expect({ deadClass, deadVar }).toEqual({ deadClass: [], deadVar: [] });
+  });
+});
+
+describe('the spacing of the css', () => {
+  /** @req FR:reactor/board-page/look.consistency */
+  it('takes every gap, padding, and margin from the Genesis spacing scale, with no raw px on the scale', () => {
+    const SCALE = new Set([2, 4, 8, 12, 16, 20, 24, 32]);
+    const onScale: string[] = [];
+    let off = 0;
+    for (const f of files(/\.css$/)) {
+      read(f).split('\n').forEach((line, i) => {
+        for (const m of line.matchAll(/(?:^|[\s{;])((?:row-|column-)?gap|padding[a-z-]*|margin[a-z-]*):\s*([^;}]+)/g)) {
+          for (const v of m[2]!.matchAll(/(?<![\w.-])(\d+)px(?![\w-])/g)) {
+            const n = Number(v[1]);
+            if (n <= 1) continue;
+            if (SCALE.has(n)) onScale.push(`${f}:${i + 1} ${m[1]}: ${v[0]}`);
+            else off += 1;
+          }
+        }
+      });
+    }
+    expect(onScale, 'a raw px on the scale: use the --gen-space token').toEqual([]);
+    // The values between the steps (3, 6, 10, 14 px and so on) only go down: a new one fails here.
+    expect(off).toBeLessThanOrEqual(OFF_SCALE_NOW);
+  });
+});
+const OFF_SCALE_NOW = 74;
+
+describe('the type of the css', () => {
+  /** @req FR:reactor/board-page/look.consistency */
+  it('takes the font family, size, weight, and line height from the Genesis type tokens, with no raw value on the scale', () => {
+    const SIZE = new Set([10, 12, 14, 16, 20, 24, 28, 32]);
+    const LINE = new Set([14, 16, 20, 22, 26, 32, 36, 40]);
+    const WEIGHT = new Set([300, 400, 500, 600, 700]);
+    const bad: string[] = [];
+    let offSize = 0;
+    for (const f of files(/\.css$/)) {
+      read(f).split('\n').forEach((line, i) => {
+        for (const m of line.matchAll(/(?:^|[\s{;])(font-size|line-height|font-weight|font-family):\s*([^;}]+)/g)) {
+          const v = m[2]!.trim();
+          if (m[1] === 'font-family' && !/^(var\(|inherit|initial)/.test(v)) bad.push(`${f}:${i + 1} ${m[1]}: ${v}`);
+          const px = v.match(/^(\d+(?:\.\d+)?)px$/);
+          if (m[1] === 'font-size' && px) { if (SIZE.has(Number(px[1]))) bad.push(`${f}:${i + 1} font-size: ${v}`); else offSize += 1; }
+          if (m[1] === 'line-height' && px && LINE.has(Number(px[1]))) bad.push(`${f}:${i + 1} line-height: ${v}`);
+          if (m[1] === 'font-weight' && WEIGHT.has(Number(v))) bad.push(`${f}:${i + 1} font-weight: ${v}`);
+        }
+      });
+    }
+    expect(bad, 'a raw value that has a token').toEqual([]);
+    // The sizes between the steps (11, 12.5, 13, 15, 18 px) only go down: a new one fails here.
+    expect(offSize).toBeLessThanOrEqual(OFF_SIZE_NOW);
+  });
+});
+const OFF_SIZE_NOW = 27;
+
+describe('the shared pieces', () => {
+  /** @req FR:reactor/board-page/look.consistency */
+  it('draws a presence dot, an avatar, and a chip only in the file that owns each, so no page hand-rolls another', () => {
+    const OWNERS: Record<string, string[]> = {
+      // The one presence dot; the pane and the chat use it through PresenceDot.
+      'rx-pd': ['presence.tsx'],
+      // The circle of a sender (chatParts), the photo of the account, and the tile of an AI tool.
+      'rx-av': ['chatParts.tsx', 'AccountCard.tsx', 'SweepCard.tsx'],
+      // The filter chip and the suggestion chip of the chat.
+      'rx-chip': ['filters.tsx', 'ChatPanel.tsx', 'toriContext.tsx'],
+    };
+    const bad: string[] = [];
+    for (const f of files(/\.tsx$/)) {
+      const text = read(f);
+      for (const [cls, owners] of Object.entries(OWNERS)) {
+        if (new RegExp(`className=(?:"|\\{\`|\\{')[^"}]*\\b${cls}\\b(?![-\\w])`).test(text) && !owners.includes(f.split('/').pop()!)) bad.push(`${f} draws ${cls}`);
+      }
+    }
+    expect(bad).toEqual([]);
   });
 });

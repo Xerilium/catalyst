@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { QueueRow } from '@xerilium/catalyst-queue/schema';
 import { Button, Checkbox, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Play24Regular } from '../genesis';
 import { S, t } from '../strings';
+import { numText } from '../format';
 import { preKpis, preRows, type PreBox } from './preset';
 
 /**
@@ -17,6 +18,11 @@ export function PreFocus({ boxes, cards, onStart, onClose }: {
   onStart: (rows: QueueRow[]) => void; onClose: () => void;
 }) {
   const [on, setOn] = useState<Record<string, boolean>>({});
+  // A fade under the list while more rows wait below it. @req FR:reactor/focus/pre.scroll
+  const list = useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState(false);
+  const measure = useCallback(() => { const e = list.current; if (e) setMore(e.scrollHeight - e.scrollTop - e.clientHeight > 1); }, []);
+  useEffect(() => { measure(); const e = list.current; if (!e || typeof ResizeObserver === 'undefined') return undefined; const ro = new ResizeObserver(measure); ro.observe(e); return () => ro.disconnect(); }, [measure, boxes, on]);
   const rows = useMemo(() => cards(preRows(boxes, on)), [boxes, on, cards]);
   const k = preKpis(rows);
   const label = (b: PreBox, n: number) => {
@@ -30,8 +36,8 @@ export function PreFocus({ boxes, cards, onStart, onClose }: {
         <DialogBody>
           <DialogTitle>{S.preTitle}</DialogTitle>
           <DialogContent>
-            <p className="rx-pf-kpi" data-testid="pre-kpis">{[t('preKpiPrs', { n: k.prs }), k.files ? t('preKpiFiles', { n: k.files }) : '', k.lines ? t('preKpiLines', { n: k.lines }) : '', k.spec ? t('preKpiSpec', { n: k.spec }) : ''].filter(Boolean).join(' · ')}</p>
-            <div className="rx-pf-opts">
+            <p className="rx-pf-kpi" data-testid="pre-kpis">{[t('preKpiPrs', { n: k.prs }), k.files ? t('preKpiFiles', { n: numText(k.files) }) : '', k.lines ? t('preKpiLines', { n: numText(k.lines) }) : '', k.spec ? t('preKpiSpec', { n: numText(k.spec) }) : ''].filter(Boolean).join(' · ')}</p>
+            <div className="rx-pf-opts" ref={list} onScroll={measure} data-more={more || undefined} tabIndex={0} role="group" aria-label={S.preListLabel}>
               {shown.map(({ b, n }) => <Checkbox key={b.id} data-testid={`pre-${b.id}`} label={label(b, n)} checked={(b.kind === 'other' && on.allrepos === true) || (on[b.id] ?? b.on)} disabled={b.kind === 'other' && on.allrepos === true} onChange={(_, d) => setOn({ ...on, [b.id]: !!d.checked })} />)}
             </div>
           </DialogContent>
