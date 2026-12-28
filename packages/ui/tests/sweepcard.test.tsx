@@ -52,7 +52,7 @@ describe('the AI platform row of the Sweep card', () => {
     const manager = vi.fn();
     const r = rig({ verifyAi: vi.fn(), manager });
     const card = await show(r.h, driver(r.h as never, { ...VIEW, verify: { ok: true, at: new Date().toISOString(), durationMs: 900 }, agent: { email: 'me@example.org' } }));
-    expect(row(card).querySelector('.rx-av svg')).not.toBeNull();
+    expect(row(card).querySelector('.rx-acav svg')).not.toBeNull();
     expect(within(row(card)).getByText('Claude Code')).toBeInTheDocument();
     expect(line(card)).toHaveTextContent('Signed in as me@example.org via Claude CLI');
     expect(within(row(card)).queryByRole('status')).toBeNull();

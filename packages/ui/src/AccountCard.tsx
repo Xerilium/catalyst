@@ -12,7 +12,7 @@ import { errorText } from './errorText';
 function Avatar({ user }: { user: string }) {
   const [bad, setBad] = useState(false);
   return (
-    <span className="rx-av" aria-hidden>
+    <span className="rx-acav" aria-hidden>
       <span>{(user[0] ?? '?').toUpperCase()}</span>
       {!bad && <img src={`https://avatars.githubusercontent.com/${encodeURIComponent(user)}?s=80`} alt="" onError={() => setBad(true)} draggable={false} />}
     </span>
@@ -43,7 +43,7 @@ export function AccountCard({ host, user, onDone }: { host: QueueHost; user: str
       <div className="rx-lab"><h3>{S.sAccount}</h3></div>
       <section className="rx-card rx-acct" aria-label={S.sAccount}>
         <div className="rx-acrow">
-          {user ? <Avatar user={user} /> : <span className="rx-av" aria-hidden><Person16Regular /></span>}
+          {user ? <Avatar user={user} /> : <span className="rx-acav" aria-hidden><Person16Regular /></span>}
           <div className="rx-aid">
             <div className="rx-wn">{user || S.sAcctNone}</div>
             {user && <div className="rx-m" data-none={!source || undefined}>{source ? t('sAcctViaLine', { source: source.label }) : t('sAcctName', { user })}</div>}

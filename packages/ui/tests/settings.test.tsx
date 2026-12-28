@@ -554,7 +554,7 @@ describe('first run and sources', () => {
     await within(card).findByText('Signed in via GitHub CLI');
     expect(card.querySelectorAll('.rx-card, .rx-via, section, fieldset').length).toBe(0);
     const row = card.querySelector('.rx-acrow')!;
-    expect([...row.children].map((c) => c.className)).toEqual(['rx-av', 'rx-aid', 'rx-aact']);
+    expect([...row.children].map((c) => c.className)).toEqual(['rx-acav', 'rx-aid', 'rx-aact']);
     expect(row.querySelector('.rx-aact')!.querySelectorAll('button')).toHaveLength(1);
     expect(within(card).queryByRole('button', { name: 'Check sign-in' })).toBeNull();
     expect(within(card).queryByRole('button', { name: 'Token source' })).toBeNull();

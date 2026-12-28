@@ -266,7 +266,7 @@ run("the Claude icon of the Sweep card", () => {
         await icon.scrollIntoViewIfNeeded(); await page.waitForTimeout(500);
         expect(await icon.getAttribute("data-linked")).not.toBeNull();
         const box = (await icon.boundingBox())!;
-        expect(Math.round(box.width)).toBe(40);
+        expect(Math.round(box.width)).toBe(32);
         const png = await page.screenshot({ clip: { x: box.x - 6, y: box.y, width: box.width + 12, height: box.height } });
         const px = await page.evaluate(async ([b64, bw]) => {
           const img = new Image(); img.src = "data:image/png;base64," + b64; await img.decode();

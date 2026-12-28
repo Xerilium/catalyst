@@ -404,13 +404,21 @@ describe('the type of the css', () => {
 const OFF_SIZE_NOW = 27;
 
 describe('the shared pieces', () => {
+  /** @req FR:reactor/sweep-driver/settings.card.platform.icon */
+  it('sizes the account photo and the AI tool mark as one, under a class the chat does not style', () => {
+    expect(readFileSync(join(__dirname, '../src', 'settings.css'), 'utf8'), 'the chat owns .rx-av and would resize it').not.toMatch(/\.rx-av(?![-\w])/);
+    expect(readFileSync(join(__dirname, '../src', 'settings.css'), 'utf8')).toMatch(/\.rx-acav \{[^}]*width: 32px; height: 32px/);
+    expect(readFileSync(join(__dirname, '../src', 'settings.css'), 'utf8')).toMatch(/\[data-tool=claude\] svg \{ width: 32px; height: 32px/);
+  });
+
   /** @req FR:reactor/board-page/look.consistency */
   it('draws a presence dot, an avatar, and a chip only in the file that owns each, so no page hand-rolls another', () => {
     const OWNERS: Record<string, string[]> = {
       // The one presence dot; the pane and the chat use it through PresenceDot.
       'rx-pd': ['presence.tsx'],
       // The circle of a sender (chatParts), the photo of the account, and the tile of an AI tool.
-      'rx-av': ['chatParts.tsx', 'AccountCard.tsx', 'SweepCard.tsx'],
+      'rx-av': ['chatParts.tsx'],
+      'rx-acav': ['AccountCard.tsx', 'SweepCard.tsx'],
       // The filter chip and the suggestion chip of the chat.
       'rx-chip': ['filters.tsx', 'ChatPanel.tsx', 'toriContext.tsx'],
     };
