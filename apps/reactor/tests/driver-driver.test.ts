@@ -2673,6 +2673,28 @@ describe('every notice that asked the owner to act is a decision', () => {
     expect(decisions.list()).toEqual([]);
   });
   // @req FR:reactor/sweep-driver/decision.cloud
+  // @req FR:reactor/sweep-driver/run.blocker
+  it('lists the steps of the owner for a run that waits for a person, and Retry runs the same action again', async () => {
+    const decisions = createDecisions();
+    const r = rig({ decisions, values: { 'queue.names': 'o/r=FH' } });
+    r.driver.start();
+    queue(r, 'o/r#1', 'sweep');
+    await r.driver.tick();
+    await flush();
+    r.fx.started[0]!.finish({ status: 'failed', error: 'The run could not finish.', noRetry: true, blocker: { type: 'needs-owner', steps: ['Register the app'], link: 'https://example.test/apps' } });
+    await flush();
+    await flush();
+    expect(decisions.list()).toMatchObject([{ kind: 'run-blocked', ask: 'Finish your steps for FH 1', problem: 'FH 1 waits for you. 1. Register the app. Link: https://example.test/apps' }]);
+    expect(JSON.stringify(decisions.list())).not.toMatch(/Assist|this Mac/);
+    expect(r.driver.retryBlocked('o/r#1')).toBe(true);
+    expect(decisions.list()).toEqual([]);
+    await r.driver.tick();
+    await flush();
+    expect(r.fx.started).toHaveLength(2);
+    expect(r.fx.started[1]!.work).toMatchObject({ key: 'o/r#1', kind: 'sweep' });
+    expect(r.driver.retryBlocked('o/r#9')).toBe(false);
+  });
+  // @req FR:reactor/sweep-driver/decision.cloud
   it('raises a decision when a cloud run stops, and Assist runs the same action on this Mac', async () => {
     const decisions = createDecisions();
     const r = rig({ decisions });
@@ -2686,7 +2708,7 @@ describe('every notice that asked the owner to act is a decision', () => {
     await driver.idle();
     await flush();
     expect(driver.view().notices?.some((n) => n.id.startsWith('local:'))).toBeFalsy();
-    expect(decisions.list()).toMatchObject([{ kind: 'cloud-stopped', work: { kind: 'sweep' } }]);
+    expect(decisions.list()).toMatchObject([{ kind: 'run-blocked', work: { kind: 'sweep' } }]);
     expect(decisions.list()[0]!.problem).toContain('Premiere 1');
   });
   // @req FR:reactor/sweep-driver/decision.stray

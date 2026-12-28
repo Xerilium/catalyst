@@ -67,7 +67,7 @@ describe('one question of the AI for each PR', () => {
 describe('a decision with its own action', () => {
   const base = { key: 'o/r#5', tag: 'Fix Catalyst', ask: 'Replace the wrong Catalyst package', problem: 'The package is wrong.', proposal: 'An AI session replaces it when you run Assist.' };
   // @req FR:reactor/decisions/structured.actions.assist
-  it.each([['wrong-catalyst', 'assist'], ['catalyst-build', 'assist'], ['old-catalyst', 'assist'], ['cloud-stopped', 'assist'], ['no-live-test', 'assist'], ['stray-comment', 'assist'], ['no-change', 'assist']] as const)('gets a set with the action as an option: %s', (kind, action) => {
+  it.each([['wrong-catalyst', 'assist'], ['catalyst-build', 'assist'], ['old-catalyst', 'assist'], ['no-live-test', 'assist'], ['stray-comment', 'assist'], ['no-change', 'assist']] as const)('gets a set with the action as an option: %s', (kind, action) => {
     const d = createDecisions();
     d.raise({ ...base, kind });
     const set = d.open('o/r#5')!.set!;
@@ -99,7 +99,7 @@ describe('the action of a fix button', () => {
     const { ctaAction } = await import('../src/host/decisions');
     expect(ctaAction('credential', 'o/r#7')).toMatchObject({ kind: 'retry', label: 'Retry', route: { method: 'POST', path: '/api/driver/status/retry', body: { key: 'o/r#7' } } });
     expect(ctaAction('old-catalyst', 'o/r#7')).toMatchObject({ kind: 'update-catalyst', route: { method: 'POST', path: '/api/catalyst/upgrade', body: { repo: 'o/r' } } });
-    expect(ctaAction('cloud-stopped', 'o/r#7')).toMatchObject({ kind: 'run-local', route: { method: 'PUT', path: '/api/actions/o/r/7', body: { kind: 'assist' } } });
+    expect(ctaAction('run-blocked', 'o/r#7', { blocker: { type: 'needs-local', steps: [] } })).toMatchObject({ kind: 'run-local', route: { method: 'PUT', path: '/api/actions/o/r/7', body: { kind: 'assist' } } });
     expect(ctaAction('catalyst-build', 'o/r#7')).toMatchObject({ kind: 'fix-with-ai' });
     expect(ctaAction('ai-question', 'o/r#7')).toBeUndefined();
   });

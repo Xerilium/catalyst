@@ -225,6 +225,8 @@ export interface Driver {
   /** Clears the parked, handled, and idle marks and the cooldowns, reads the board once, and writes one History entry; owner click only. @req FR:reactor/sweep-driver/queue.rebuild */
   rebuildQueue(): Promise<void>;
   /** Runs the status update of one PR again, once. @req FR:reactor/sweep-driver/decision.retry */
+  /** Runs again the action of a blocked row; false when there is none. @req FR:reactor/sweep-driver/decision.cloud */
+  retryBlocked(key: string): boolean;
   retryStatus(key: string): void;
   /** Clean up now: removes up to 100 worktrees nobody needs and writes one History entry. @req FR:reactor/sweep-driver/run.worktree.clean */
   cleanWorktrees(): Promise<{ worktrees: number; kept: number }>;

@@ -3,6 +3,7 @@
  * The CLI starts a cloud session with no prompt for input, but it has no command to read the status, the result, or to stop it.
  * So the session writes its report into the PR, and Reactor reads the PR with read-only `gh`.
  */
+import { UNKNOWN_BLOCKER, blockerLine, cloudBlockerNote, parseBlocker, type Blocker } from './blocker';
 import { existsSync, mkdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -202,12 +203,16 @@ export function cloudPrompt(w: Work, runId: string, branch: string): string {
     `The last line of that comment MUST always be the status of this run. Right after you start, write the comment with the last line exactly: ${runLine(runId)} working`,
     `When you finish, set that line to exactly: ${runLine(runId)} done`,
     `When you cannot finish, such as when a step fails or you need the owner, set that line to: ${runLine(runId)} blocked: {the reason in one sentence}`,
+    cloudBlockerNote(runId),
     'Write the comment also when you stop early or fail, and say why in Last report.',
     FILE_RULE,
   ].join('\n');
 }
 
 /** Whether a run needs Catalyst: a Catalyst command, or a repo of the Catalyst class. */
+/** A cloud session that cannot start here can run on this Mac. */
+const NEEDS_LOCAL: Blocker = { type: 'needs-local', steps: [] };
+
 export const usesCatalyst = (w: Work): boolean => /\/catalyst:/.test(w.command ?? '') || (w.repoClass === 'catalyst' && !!w.command?.trim());
 
 /** The text a session reports when Catalyst does not load. @req FR:reactor/sweep-driver/cloud.catalyst.fail */
@@ -479,7 +484,7 @@ export function createCloudExecutor({
 
   /** Starts the session from the base clone in a pseudo terminal, and answers its link. */
   const launch = async (repo: string, branch: string, prompt: string): Promise<{ url: string } | Outcome> => {
-    if (!pty) return failed(NO_TERMINAL, { noRetry: true, offerLocal: true });
+    if (!pty) return failed(NO_TERMINAL, { noRetry: true, offerLocal: true, blocker: NEEDS_LOCAL });
     return serial(repo, async () => {
       const p = await prepare(repo, branch);
       if (!('dir' in p)) return p;
@@ -491,7 +496,7 @@ export function createCloudExecutor({
       if (s.url) return { url: s.url };
       // A session may exist after a start with no link, so no start is tried again; the notice offers this Mac. @req FR:reactor/sweep-driver/cloud.start.once @req FR:reactor/sweep-driver/cloud.start.output
       const why = classify(r.out, label(repo)) ?? (r.timedOut ? `The cloud session showed no link in ${START_MS / 60_000} min.` : 'The cloud session did not start. See the run log for the output of Claude Code.');
-      return failed(why, { noRetry: true, offerLocal: true });
+      return failed(why, { noRetry: true, offerLocal: true, blocker: NEEDS_LOCAL });
     });
   };
 
@@ -551,7 +556,7 @@ export function createCloudExecutor({
   const outcomeOf = (repo: string, body: string, lineId: string): Outcome => {
     const st = statusOf(body, lineId);
     // A blocked session asks the owner; the owner may run the action on this Mac. @req FR:reactor/sweep-driver/cloud.track.blocked
-    if (st?.status === 'blocked') return failed(`The cloud session is blocked: ${st.reason.replace(/\.$/, '')}.`, { noRetry: true, offerLocal: true });
+    if (st?.status === 'blocked') return failed(`The cloud session is blocked: ${st.reason.replace(/\.$/, '')}.`, { noRetry: true, offerLocal: true, blocker: parseBlocker(body, blockerLine(lineId.slice(runLine('').length))) ?? UNKNOWN_BLOCKER });
     const report = reportOf(findResult([body], lineId) ?? body, lineId);
     const noCatalyst = catalystFix(repo, report);
     return noCatalyst ? failed(noCatalyst, { noRetry: true }) : { status: 'done', report };

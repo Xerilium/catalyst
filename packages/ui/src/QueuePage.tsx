@@ -916,6 +916,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     }
     if (a?.link === 'settings' || a?.link === 'settings:account') openSettings?.();
     else if (a?.link === 'monitoring') openMonitoring?.();
+    else if (a?.url) host.open(a.url, { external: true });
     else host.open(row.url, { external: true });
     return 'navigated';
   };

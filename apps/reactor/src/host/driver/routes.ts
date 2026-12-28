@@ -132,6 +132,14 @@ export function createDriverRoutes(driver: Driver, preflight?: () => Promise<Pre
       }
       // The fallback of the flyout menu: an owner click only. @req FR:reactor/sweep-driver/queue.rebuild
       // @req FR:reactor/sweep-driver/decision.retry
+      // @req FR:reactor/sweep-driver/decision.cloud
+      if (path === '/api/driver/blocked/retry') {
+        if (method !== 'POST') { no(res); return true; }
+        const key = String(((await body(req)) as { key?: unknown } | undefined)?.key ?? '');
+        if (!driver.retryBlocked(key)) { json(res, 404, { message: 'This row is gone.' }); return true; }
+        json(res, 202, driver.view());
+        return true;
+      }
       if (path === '/api/driver/status/retry') {
         if (method !== 'POST') { no(res); return true; }
         const key = String(((await body(req)) as { key?: unknown } | undefined)?.key ?? '');

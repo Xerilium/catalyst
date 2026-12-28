@@ -259,7 +259,7 @@ describe('cloud executor', () => {
     const raw = 'script: tcgetattr/ioctl: Operation not supported on socket\r\n';
     const r = cloudRig({ start: { code: 1, out: raw } });
     const out = await r.ex.run(work(), r.ctx());
-    expect(out).toEqual({ status: 'failed', error: NO_TERMINAL, noRetry: true, offerLocal: true });
+    expect(out).toEqual({ status: 'failed', error: NO_TERMINAL, noRetry: true, offerLocal: true, blocker: { type: 'needs-local', steps: [] } });
     expect(out.error).not.toContain('tcgetattr');
     expect(r.logs.find(([e]) => e === 'cloud.start-output')).toEqual(['cloud.start-output', { repo: 'o/r', branch: 'feat/x', out: 'script: tcgetattr/ioctl: Operation not supported on socket' }]);
     expect(classify('stdin: Inappropriate ioctl for device')).toBe(NO_TERMINAL);
@@ -268,7 +268,7 @@ describe('cloud executor', () => {
   // @req FR:reactor/sweep-driver/cloud.start.pty
   it('refuses a start with no pseudo terminal, with the reason and no retry', async () => {
     const r = cloudRig({ noPty: true });
-    expect(await r.ex.run(work(), r.ctx())).toEqual({ status: 'failed', error: NO_TERMINAL, noRetry: true, offerLocal: true });
+    expect(await r.ex.run(work(), r.ctx())).toEqual({ status: 'failed', error: NO_TERMINAL, noRetry: true, offerLocal: true, blocker: { type: 'needs-local', steps: [] } });
     expect(r.calls.some((c) => c.cmd === 'claude')).toBe(false);
   });
   // @req FR:reactor/sweep-driver/cloud.start
@@ -377,7 +377,7 @@ describe('cloud executor', () => {
     expect(r.calls.filter((c) => c.cmd === 'gh' && c.args[0] === 'api' && c.args[1] !== 'user')).toHaveLength(2);
     const blocked = comment('run9').replace(runLine('run9'), `${runLine('run9')} blocked: The tests need a secret.`);
     const b = cloudRig({ polls: [blocked] });
-    expect(await b.ex.run(work(), b.ctx())).toEqual({ status: 'failed', error: 'The cloud session is blocked: The tests need a secret.', noRetry: true, offerLocal: true });
+    expect(await b.ex.run(work(), b.ctx())).toEqual({ status: 'failed', error: 'The cloud session is blocked: The tests need a secret.', noRetry: true, offerLocal: true, blocker: { type: 'unknown', steps: [] } });
     expect(b.ex.state().sessions).toEqual([]);
   });
   // @req FR:reactor/sweep-driver/cloud.stop

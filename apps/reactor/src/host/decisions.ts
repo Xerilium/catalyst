@@ -8,28 +8,34 @@ import { readFileSync } from 'node:fs';
 import type { PrReport } from '@xerilium/catalyst-queue/schema';
 import { actionSet, questionFromProse, type Answer, type QuestionSet } from '@xerilium/catalyst-queue/question';
 import type { CtaAction } from '@xerilium/catalyst-queue/schema';
+import type { Blocker } from './driver/blocker';
 import { writeAtomic } from './actions';
 import { reactorPath } from './userdir';
 
-export const DECISION_KINDS = ['wrong-catalyst', 'ai-question', 'credential', 'catalyst-build', 'old-catalyst', 'stray-comment', 'cloud-stopped', 'no-live-test', 'no-change', 'stale-pin'] as const;
+export const DECISION_KINDS = ['wrong-catalyst', 'ai-question', 'credential', 'catalyst-build', 'old-catalyst', 'stray-comment', 'run-blocked', 'no-live-test', 'no-change', 'stale-pin'] as const;
 /** The kinds a button alone fixes: no question and no reply. @req FR:reactor/decisions/structured.actions.button */
-const BUTTON_ONLY: ReadonlySet<string> = new Set(['credential', 'stale-pin']);
+const BUTTON_ONLY: ReadonlySet<string> = new Set(['credential', 'stale-pin', 'run-blocked']);
 export type DecisionKind = (typeof DECISION_KINDS)[number];
 
 /** The button of each fix that Reactor offers: these are actions, not questions. @req FR:reactor/sweep-driver/decision.cta */
-const CTA: Partial<Record<DecisionKind, string>> = { credential: 'Retry', 'stale-pin': 'Update the PR', 'old-catalyst': 'Update Catalyst', 'catalyst-build': 'Fix the build', 'wrong-catalyst': 'Fix the command', 'cloud-stopped': 'Run on this Mac', 'stray-comment': 'Post the result', 'no-live-test': 'Skip the live test' };
+const CTA: Partial<Record<DecisionKind, string>> = { credential: 'Retry', 'stale-pin': 'Update the PR', 'old-catalyst': 'Update Catalyst', 'catalyst-build': 'Fix the build', 'wrong-catalyst': 'Fix the command', 'stray-comment': 'Post the result', 'no-live-test': 'Skip the live test' };
 
 /** What each button does: the route the page calls, with the PR in the path. @req FR:reactor/sweep-driver/decision.cta.action */
-export function ctaAction(kind: DecisionKind, key: string): CtaAction | undefined {
-  const label = CTA[kind];
-  if (!label) return undefined;
+export function ctaAction(kind: DecisionKind, key: string, more: { blocker?: Blocker; session?: string } = {}): CtaAction | undefined {
   const i = key.indexOf('#');
   const repo = key.slice(0, i);
   const path = `/api/actions/${repo}/${key.slice(i + 1)}`;
+  // One action for each blocker, and never an offer to run elsewhere unless the run needs this Mac. @req FR:reactor/sweep-driver/decision.cloud
+  if (kind === 'run-blocked') {
+    if (more.blocker?.type === 'needs-local') return { kind: 'run-local', label: 'Run on this Mac', route: { method: 'PUT', path, body: { kind: 'assist' } } };
+    if (more.blocker?.type === 'needs-owner') return { kind: 'retry', label: 'Retry', route: { method: 'POST', path: '/api/driver/blocked/retry', body: { key } } };
+    return more.session ? { kind: 'open-session', label: 'Open session', url: more.session } : { kind: 'open-pr', label: 'Open PR', link: 'pr' };
+  }
+  const label = CTA[kind];
+  if (!label) return undefined;
   // @req FR:reactor/sweep-driver/decision.retry
   if (kind === 'credential') return { kind: 'retry', label, route: { method: 'POST', path: '/api/driver/status/retry', body: { key } } };
   if (kind === 'old-catalyst') return { kind: 'update-catalyst', label, route: { method: 'POST', path: '/api/catalyst/upgrade', body: { repo } } };
-  if (kind === 'cloud-stopped') return { kind: 'run-local', label, route: { method: 'PUT', path, body: { kind: 'assist' } } };
   return { kind: 'fix-with-ai', label, route: { method: 'PUT', path, body: { kind: 'assist' } } };
 }
 
@@ -80,7 +86,10 @@ export interface Decision {
   kind: DecisionKind;
   /** The task of the AI session that the owner's Assist runs, for a kind that fixes by AI. @req FR:reactor/sweep-driver/decision.fix */
   task?: string;
-  /** The action that stopped, for `cloud-stopped`: Assist runs it again on this Mac. @req FR:reactor/sweep-driver/decision.cloud */
+  /** What stops a `run-blocked` row, and the session of the run. @req FR:reactor/sweep-driver/run.blocker */
+  blocker?: Blocker;
+  session?: string;
+  /** The action that stopped, for `run-blocked`, so it can run again. @req FR:reactor/sweep-driver/decision.cloud */
   work?: { kind: 'review' | 'sweep' | 'assist' | 'comment'; repoClass: 'catalyst' | 'other'; command?: string };
   /** The Loop that asked this question: the answer starts a fresh loop with the same command and chain. @req FR:reactor/actions/loop.resume */
   loop?: { command?: string; repoClass: 'catalyst' | 'other'; then?: 'autopilot' };
@@ -177,7 +186,7 @@ export function createDecisions({ file, now = () => new Date() }: { file?: strin
     takeLegacy() { const out = legacy.splice(0); if (out.length) save(); return out; },
     reports() {
       const out = new Map<string, PrReport>();
-      for (const d of items.values()) if (!d.answered) out.set(`https://github.com/${lc(d.key.slice(0, d.key.indexOf('#')))}/pull/${d.key.slice(d.key.indexOf('#') + 1)}`, { owner: 'me', state: 'escalated', verdict: 'escalate', group: 'decision', decisionKind: d.kind, ask: d.ask, problem: d.problem, ...(BUTTON_ONLY.has(d.kind) ? { why: d.problem } : {}), proposal: d.proposal, tag: d.tag, ...(d.kind === 'ai-question' ? (d.set ? { question: d.set } : {}) : { cta: CTA[d.kind] ?? d.tag, ...(ctaAction(d.kind, d.key) ? { ctaAction: ctaAction(d.kind, d.key)! } : {}) }), pinned: true });
+      for (const d of items.values()) if (!d.answered) out.set(`https://github.com/${lc(d.key.slice(0, d.key.indexOf('#')))}/pull/${d.key.slice(d.key.indexOf('#') + 1)}`, { owner: 'me', state: 'escalated', verdict: 'escalate', group: 'decision', decisionKind: d.kind, ask: d.ask, problem: d.problem, ...(BUTTON_ONLY.has(d.kind) ? { why: d.problem } : {}), proposal: d.proposal, tag: d.tag, ...(d.kind === 'ai-question' ? (d.set ? { question: d.set } : {}) : { cta: ctaAction(d.kind, d.key, d)?.label ?? CTA[d.kind] ?? d.tag, ...(ctaAction(d.kind, d.key, d) ? { ctaAction: ctaAction(d.kind, d.key, d)! } : {}) }), pinned: true });
       return out;
     },
   };

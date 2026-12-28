@@ -1046,6 +1046,13 @@ describe('the tools of a run in its own folder', () => {
     await exec([c.r]).run(work({ kind: 'sweep' }), ctx().c);
     expect(c.specs[0]!.prompt).not.toMatch(/permission/);
   });
+  // @req FR:reactor/sweep-driver/run.blocker
+  it('ends a run whose report names its blocker as failed with no retry, and no doctor', async () => {
+    const c = fakeRunner('cli', { result: { ok: true, report: 'Could not sign in.\nREACTOR-BLOCKER-JSON: {"type":"needs-owner","steps":["Sign in to the portal"]}' } });
+    const out = await exec([c.r]).run(work({ kind: 'sweep' }), ctx().c);
+    expect(out).toMatchObject({ status: 'failed', noRetry: true, blocker: { type: 'needs-owner', steps: ['Sign in to the portal'] } });
+    expect(out).not.toHaveProperty('refused');
+  });
   // @req FR:reactor/sweep-driver/run.refused.complaint
   it('treats a report that complains of a blocked permission as a fault of Reactor, never a question of the owner', async () => {
     const c = fakeRunner('cli', { result: { ok: true, report: 'I cannot resolve the 6 review threads because gh api is blocked here; allow gh api or resolve them yourself.' } });

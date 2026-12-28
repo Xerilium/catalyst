@@ -490,7 +490,7 @@ export function createDriver(d: DriverDeps): Driver {
       case 'old-catalyst': case 'catalyst-build': case 'stale-pin': return { fixCatalyst: true, decision: true, ...(dec.task ? { task: dec.task } : {}) };
       case 'ai-question': return dec.loop ? {} : { resolve: dec.files ?? [], decision: true };
       case 'stray-comment': return { decision: true, ...(dec.task ? { task: dec.task } : {}) };
-      case 'cloud-stopped': return { decision: true, runIn: 'local', ...(dec.work ? { kind: dec.work.kind, repoClass: dec.work.repoClass, ...(dec.work.command ? { command: dec.work.command } : {}) } : {}) };
+      case 'run-blocked': return { decision: true, runIn: 'local', ...(dec.work ? { kind: dec.work.kind, repoClass: dec.work.repoClass, ...(dec.work.command ? { command: dec.work.command } : {}) } : {}) };
       default: return {};
     }
   };
@@ -512,7 +512,7 @@ export function createDriver(d: DriverDeps): Driver {
   /** The reason of a failed run that gave none: the last reason of its request, else this sentence. @req FR:reactor/sweep-driver/run.reason */
   const noReason = (exitCode?: number) => `The run ended without saying why${exitCode === undefined ? '' : ` (exit code ${exitCode})`}. Open its log to see the last lines.`;
   const lastReason = (id: string): string | undefined => [...(d.dispatcher.trail?.(id) ?? [])].reverse().find((t) => t.reason)?.reason;
-  const end = (w: Work, e: Entry, status: Exclude<RunStatus, 'starting' | 'running'>, error?: string, exitCode?: number, noRetry?: boolean, more: { setup?: SetupNeed; offerLocal?: boolean; wipHeld?: boolean; refused?: boolean } = {}) => {
+  const end = (w: Work, e: Entry, status: Exclude<RunStatus, 'starting' | 'running'>, error?: string, exitCode?: number, noRetry?: boolean, more: { setup?: SetupNeed; offerLocal?: boolean; blocker?: import('./blocker').Blocker; wipHeld?: boolean; refused?: boolean } = {}) => {
     if (!clip(error) && (status === 'failed' || status === 'timeout')) error = lastReason(w.id) ?? noReason(exitCode);
     // A PR that has someone else's WIP label holds the work: no try, back to pending, and a wait that doubles. @req FR:reactor/sweep-driver/wip.held
     if (more.wipHeld) {
@@ -605,8 +605,8 @@ export function createDriver(d: DriverDeps): Driver {
     // A run that ended done handled the PR: it comes back only once the PR changes. @req FR:reactor/sweep-driver/auto.handled.any
     if (status === 'done' && w.kind !== 'update-status' && e.why !== 'shutdown') d.auto?.handled?.(w.key);
     // A cloud run the owner may run on this Mac asks in a notice in its place. @req FR:reactor/sweep-driver/cloud.local.breaker
-    if (gaveUp && !more.offerLocal && !more.refused && e.why !== 'shutdown') addNote({ key: w.key, kind: 'status', level: 'error', text: `Reactor stopped trying ${prLabel(w.key, d.values()['queue.names'])} after repeated failures. Auto-sweep tries again later.`, ...(clip(error) ? { items: [clip(error)!] } : {}) });
-    if (gaveUp && more.offerLocal && e.why !== 'shutdown') offer(w, e.runId, error);
+    if (gaveUp && !more.offerLocal && !more.blocker && !more.refused && e.why !== 'shutdown') addNote({ key: w.key, kind: 'status', level: 'error', text: `Reactor stopped trying ${prLabel(w.key, d.values()['queue.names'])} after repeated failures. Auto-sweep tries again later.`, ...(clip(error) ? { items: [clip(error)!] } : {}) });
+    if (gaveUp && (more.offerLocal || more.blocker) && e.why !== 'shutdown') offer(w, e.runId, error, more.blocker);
     if (status === 'done') for (const [id, o] of offers) if (o.key.toLowerCase() === w.key.toLowerCase()) { offers.delete(id); runNotices.delete(`local:${id}`); }
     if (failed && !gaveUp) log('driver.retry', { key: w.key, request: w.id, run: e.runId, attempt: n, ...(clip(error) ? { error: clip(error) } : {}) });
     log(status === 'done' ? 'driver.stop' : gaveUp ? 'driver.giveup' : failed ? 'driver.failure' : 'driver.stop', { key: w.key, request: w.id, run: e.runId, status: final, ...(clip(error) ? { error: clip(error) } : {}) });
@@ -615,16 +615,23 @@ export function createDriver(d: DriverDeps): Driver {
   /**
    * Offers to run a cloud action on this Mac, in a notice; the owner chooses. @req FR:reactor/sweep-driver/cloud.track.blocked @req FR:reactor/sweep-driver/cloud.local
    */
-  const offer = (w: Work, runId: string, error?: string) => {
+  const offer = (w: Work, runId: string, error?: string, blocker: import('./blocker').Blocker = { type: 'unknown', steps: [] }) => {
     offers.set(runId, w);
     // The oldest offers go, with their notices. @req FR:reactor/sweep-driver/memory.caps
     for (const id of offers.keys()) { if (offers.size <= MAX_OFFERS) break; offers.delete(id); runNotices.delete(`local:${id}`); }
     // One notice for a PR: a newer offer replaces the older one. @req FR:reactor/sweep-driver/notice.once
     for (const [id, o] of offers) if (id !== runId && o.key.toLowerCase() === w.key.toLowerCase()) { offers.delete(id); runNotices.delete(`local:${id}`); }
-    // A cloud run that stopped is a Needs decision row; Assist runs the action on this Mac. @req FR:reactor/sweep-driver/decision.cloud
+    // A run that ended blocked is a Needs decision row whose action fits what stops it. @req FR:reactor/sweep-driver/decision.cloud
     if (d.decisions && w.kind !== 'update-status') {
       const label = prLabel(w.key, d.values()['queue.names']);
-      d.decisions.raise({ key: w.key, kind: 'cloud-stopped', tag: 'Run locally', ask: `Run ${label} on this Mac`, problem: `The cloud run of ${label} stopped${clip(error) ? `: ${clip(error)!.replace(/\.$/, '')}.` : ' with no result.'}`, proposal: 'Run Assist on this PR to run the action on this Mac.', work: { kind: w.kind as 'review' | 'sweep' | 'assist' | 'comment', repoClass: w.repoClass, ...(w.command ? { command: w.command } : {}) } });
+      const why = clip(error)?.replace(/^The cloud session is blocked: /, '').replace(/\.$/, '');
+      const session = d.registry.get(runId)?.url;
+      const words = blocker.type === 'needs-owner'
+        ? { ask: `Finish your steps for ${label}`, problem: `${label} waits for you. ${blocker.steps.map((x, i) => `${i + 1}. ${x.replace(/\.$/, '')}.`).join(' ')}${blocker.link ? ` Link: ${blocker.link}` : ''}`, proposal: 'Do the steps, then select Retry.' }
+        : blocker.type === 'needs-local'
+          ? { ask: `Run ${label} on this Mac`, problem: `The run of ${label} needs something that is on this Mac${why ? `: ${why}.` : '.'}`, proposal: 'Run on this Mac runs the same action here.' }
+          : { ask: `Look at the run of ${label}`, problem: `The run of ${label} stopped${why ? `: ${why}.` : ' with no result.'} Reactor does not know what it needs.`, proposal: session ? 'Open the session to see what it needs.' : 'Open the PR to see what it needs.' };
+      d.decisions.raise({ key: w.key, kind: 'run-blocked', tag: 'Run blocked', ...words, blocker, ...(session ? { session } : {}), work: { kind: w.kind as 'review' | 'sweep' | 'assist' | 'comment', repoClass: w.repoClass, ...(w.command ? { command: w.command } : {}) } });
       runNotices.delete(`local:${runId}`);
       emit();
       return;
@@ -850,7 +857,7 @@ export function createDriver(d: DriverDeps): Driver {
     let noRetry: boolean | undefined;
     let refused: import('./runner').Refusal[] | undefined;
     let output: string | undefined;
-    let more: { setup?: SetupNeed; offerLocal?: boolean } = {};
+    let more: { setup?: SetupNeed; offerLocal?: boolean; blocker?: import('./blocker').Blocker } = {};
     let noCatalyst: Outcome['noCatalyst'];
     let detached = false;
     // A PR with a WIP label of someone else is not worked on: the work goes back to pending and waits. @req FR:reactor/sweep-driver/wip.held
@@ -883,7 +890,7 @@ export function createDriver(d: DriverDeps): Driver {
       output = out.output;
       noCatalyst = out.noCatalyst;
       detached = !!out.detached;
-      more = { ...(out.setup ? { setup: out.setup } : {}), ...(out.offerLocal ? { offerLocal: true } : {}), ...(out.refused?.length ? { refused: true } : {}) };
+      more = { ...(out.setup ? { setup: out.setup } : {}), ...(out.offerLocal ? { offerLocal: true } : {}), ...(out.blocker ? { blocker: out.blocker } : {}), ...(out.refused?.length ? { refused: true } : {}) };
       status = e.ac.signal.aborted ? (e.why === 'timeout' ? 'timeout' : 'cancelled') : out.status;
       // A Loop that times out says so plainly and never runs again by itself. @req FR:reactor/actions/loop.timeout
       if (status === 'timeout' && w.kind === 'loop' && ex.place !== 'cloud') { error = `Timed out after ${Math.round(wall / 60_000)} min`; noRetry = true; }
@@ -1683,7 +1690,7 @@ export function createDriver(d: DriverDeps): Driver {
       offers.delete(runId);
       noticeLog.hint(`local:${runId}`, OUTCOME.runLocal);
       runNotices.delete(`local:${runId}`);
-      if (d.decisions?.list().some((x) => x.kind === 'cloud-stopped' && x.key.toLowerCase() === w.key.toLowerCase())) d.decisions.clear(w.key);
+      if (d.decisions?.list().some((x) => x.kind === 'run-blocked' && x.key.toLowerCase() === w.key.toLowerCase())) d.decisions.clear(w.key);
       log('driver.local', { key: w.key, request: w.id, run: runId });
       let out: DispatchRequest | { comment: string } | undefined;
       // A saved comment runs again here; any other action goes back as a request that names this Mac.
@@ -1889,6 +1896,19 @@ export function createDriver(d: DriverDeps): Driver {
       return { worktrees: r.worktrees, kept: r.kept ?? 0 };
     },
     /** @req FR:reactor/sweep-driver/decision.retry */
+    // @req FR:reactor/sweep-driver/decision.cloud
+    retryBlocked(key: string) {
+      const dec = d.decisions?.open(key);
+      if (dec?.kind !== 'run-blocked' || !dec.work) return false;
+      d.decisions!.clear(key);
+      api.clearWait(key);
+      // The same action runs again where it ran: a saved comment from its place, any other as a request.
+      if (dec.work.kind === 'comment') halted.delete(`comment:${key.toLowerCase()}`);
+      else d.dispatcher.dispatch?.({ key, kind: dec.work.kind as 'sweep', repoClass: dec.work.repoClass, ...(dec.work.command ? { command: dec.work.command } : {}), origin: 'owner' });
+      emit();
+      api.poke();
+      return true;
+    },
     retryStatus(key: string) {
       d.decisions?.clear(key);
       reruns.set(key.toLowerCase(), { id: `status:${key}`, key, kind: 'update-status', repoClass: 'catalyst', at: new Date(clock.now()).toISOString() });
