@@ -715,7 +715,7 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
           <div className="rx-fo-refline">
             <a className="rx-fo-ref" data-testid="focus-ref" href={row.url} {...linkOpen(row.url, open)}>{repoName(row.repo)} {row.number}</a>
             <Labels labels={extra.labels} />
-            {row.detail?.milestone && <span className="rx-fo-ms" data-testid="focus-milestone"><SignpostIcon />{unAliased(plain(row.detail.milestone.name), row.repo)}</span>}
+            {row.detail?.milestone && <span className="rx-fo-ms" data-testid="focus-milestone">{/* The header of a milestone walk shows the date already. @req FR:reactor/focus/layout.context.due */}<SignpostIcon />{[unAliased(plain(row.detail.milestone.name), row.repo), ship ? undefined : dueChip(row.detail.milestone.dueOn, now)?.text].filter(Boolean).join(' · ')}</span>}
             {renderAgent && <div className="rx-fo-agent" data-testid="focus-agent">{renderAgent(row)}</div>}
           </div>
           <h2 className="rx-fo-title" data-testid="focus-title" tabIndex={-1}>{plain(cardTitle(row))}</h2>

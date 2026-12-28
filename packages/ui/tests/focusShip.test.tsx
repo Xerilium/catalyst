@@ -67,6 +67,12 @@ describe('the path to ship', () => {
     expect(chip.closest('.rx-hl')).not.toBeNull();
     expect(document.querySelector('.rx-ttl h1')).toHaveTextContent('Focus: app v1.0');
   });
+  // @req FR:reactor/focus/layout.context.due
+  it('names the milestone alone on the card, because the header shows the date', async () => {
+    const { user } = await start();
+    await user.click(screen.getByTestId('focus-start'));
+    expect((await screen.findByTestId('focus-milestone')).textContent).toBe('v1.0');
+  });
   // @req FR:reactor/focus/path.step.never
   it('never shows a Review or Open the PR main button, and no Preparing card', async () => {
     const { user } = await start();
