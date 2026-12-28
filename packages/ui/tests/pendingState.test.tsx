@@ -10,7 +10,7 @@ afterEach(() => { cleanup(); });
  * @req FR:reactor/board-page/act.progress
  */
 describe('the answer to a click', () => {
-  const ITEMS = ['Refresh', 'Pin', 'Approve', 'Live test', 'Assist', 'Snooze', 'Assign…', 'Review', 'Message agent…', 'Importance'];
+  const ITEMS = ['Refresh', 'Pin', 'Approve', 'Live test', 'Assist', 'Snooze', 'Assign…', 'Review', 'Message', 'Importance'];
   it.each(ITEMS)('shows %s as answered right after the click, before the host does', async (name) => {
     const user = userEvent.setup();
     const never = () => new Promise<undefined>(() => undefined);

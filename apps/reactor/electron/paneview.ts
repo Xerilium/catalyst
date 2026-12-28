@@ -144,6 +144,8 @@ export function createPane(win: BrowserWindow, send: (e: PaneEvent) => void, log
   const track = (wc: { on(ev: string, fn: (...a: never[]) => void): unknown }) => {
     wc.on('did-start-loading', () => { phase.set(wc, 'loading'); });
     wc.on('did-finish-load', () => { phase.set(wc, 'loaded'); emit(); snapAfterLoad(); });
+    // A frame or an in-page load starts the spinner and never finishes the main frame, so its stop ends the phase too.
+    wc.on('did-stop-loading', () => { if (phase.get(wc) !== 'loading') return; phase.set(wc, 'loaded'); emit(); snapAfterLoad(); });
     // Error -3 is a load the page cancelled.
     wc.on('did-fail-load', ((_e: unknown, code: number, _d: unknown, _u: unknown, main: boolean) => { if (main && code !== -3) { phase.set(wc, 'failed'); emit(); } }) as never);
   };

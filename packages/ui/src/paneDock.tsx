@@ -253,7 +253,8 @@ export function usePane({ host, saved, save, ready, rows, next, reserve = 0, hid
           {snap && <img className="rx-snap" src={snap} alt="" />}
           <div className="rx-slotin">
             {!url && <Empty next={next} onNext={() => next && openUrl(next.url)} />}
-            {!!url && state.load === 'loading' && !missing && <Loading />}
+            {/* A picture of the page under a menu is the page: no loading screen over it. @req FR:reactor/app/pane.loading */}
+            {!!url && !snap && state.load === 'loading' && !missing && <Loading />}
             {missing && stateKind && <Missing hidden={stateKind.kind === 'hidden'} onSignIn={() => cmd({ type: 'signin' })} onBrowser={() => host.open(url, { external: true })} />}
           </div>
         </div>

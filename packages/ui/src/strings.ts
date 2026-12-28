@@ -916,7 +916,7 @@ export const EN = {
   act_priority: 'Importance: Priority',
   act_stretch: 'Importance: Stretch',
   act_remove: 'Remove {{name}}',
-  act_comment: 'Message agent…',
+  act_comment: 'Message',
   act_editComment: 'Edit message',
   qsub_running: 'Running now',
   qsub_checking: 'Refreshing PR status',

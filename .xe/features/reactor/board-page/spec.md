@@ -330,7 +330,7 @@ Project Maintainer needs to pick what happens next on a PR in the row itself so 
     - **FR:act.comment.box.text** (P3): The box MUST show three lines and the hint `Write a message for the agent on this PR`
     - **FR:act.comment.resize** (P3): The comment box MUST resize vertically by drag, and a box opened later in the session MUST open at the height the owner last dragged it to.
     - **FR:act.comment.box.clear** (P3): The box MUST offer Clear only for a saved comment
-  - **FR:act.comment.label** (P3): The select MUST read `Message agent…`, or `Edit message` when a message exists, with a comment icon
+  - **FR:act.comment.label** (P3): The select MUST read `Message`, or `Edit message` when a message exists, with a comment icon
   - **FR:act.comment.coexist** (P2): Page MUST keep a saved comment when the owner picks an action
     - Page MUST also keep an action when the owner saves a comment
   - **FR:act.comment.draft** (P1): Page MUST save the draft of a comment on each keystroke, at most 400 ms later

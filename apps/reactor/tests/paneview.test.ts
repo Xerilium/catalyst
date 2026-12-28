@@ -301,6 +301,17 @@ describe('pane load state', () => {
     fire(v, 'did-fail-load', {}, -105, '', URL1, true);
     expect(states.at(-1)?.load).toBe('failed');
   });
+  /** @req FR:reactor/app/pane.loading */
+  it('ends loading when a load stops with no finish of the main frame', () => {
+    const states: { load?: string }[] = [];
+    const p = createPane(win(), (m) => { if ((m as { type: string }).type === 'state') states.push((m as { state: { load?: string } }).state); });
+    p.load(URL1);
+    const v = views[0]!;
+    fire(v, 'did-finish-load');
+    fire(v, 'did-start-loading');
+    fire(v, 'did-stop-loading');
+    expect(states.at(-1)?.load).toBe('loaded');
+  });
   /** @req FR:reactor/app/pane.load */
   it('says loading when the server opens, and again on a go from the address bar', () => {
     const states: { load?: string; tabs?: unknown }[] = [];

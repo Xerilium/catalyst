@@ -35,7 +35,7 @@ describe('actions', () => {
     await show(withActions());
     const items = await menu(user, 1);
     expect(items.map((o) => o.textContent)).toEqual([
-      'Refresh', 'Review', 'Message agent…', 'Pin', 'Approve', 'Live test', 'Assist', 'Importance', 'Assign…', 'Snooze', 'Release blocker', 'Priority', 'Stretch',
+      'Refresh', 'Review', 'Message', 'Pin', 'Approve', 'Live test', 'Assist', 'Importance', 'Assign…', 'Snooze', 'Release blocker', 'Priority', 'Stretch',
     ]);
     // Flat icons and a tooltip each, with no description line and no emoji.
     for (const o of items) { expect(o.querySelector('svg')).not.toBeNull(); expect(o.querySelector('.rx-md')).toBeNull(); expect(o.textContent).not.toMatch(/\p{Extended_Pictographic}/u); }
@@ -89,7 +89,7 @@ describe('actions', () => {
     const bar = screen.getByRole('group', { name: 'Quick actions' });
     const top = within(bar).getAllByRole('menuitem');
     // Another author's PR: Refresh, Review, Comment, Pin; Approve is in the list. Each has an icon, a label, and a tooltip.
-    expect(top.map((o) => o.textContent)).toEqual(['Refresh', 'Review', 'Message agent…', 'Pin']);
+    expect(top.map((o) => o.textContent)).toEqual(['Refresh', 'Review', 'Message', 'Pin']);
     for (const o of top) { expect(o.querySelector('svg')).not.toBeNull(); expect(o).toHaveAttribute('title'); }
     expect(top[2]).toHaveAttribute('title', expect.not.stringContaining('(c)'));
     const menuEl = screen.getByRole('menu');
@@ -166,7 +166,7 @@ describe('actions', () => {
     expect(two.some((x) => /^Review/.test(x))).toBe(true);
     expect(two.some((x) => /^Sweep/.test(x))).toBe(false);
   });
-  const KEEP = ['Snooze', 'Refresh', 'Assist', 'Message agent…', 'Sweep'];
+  const KEEP = ['Snooze', 'Refresh', 'Assist', 'Message', 'Sweep'];
   const LABELED = { autopilot: 'Autopilot', live: 'Live test', blocker: 'Release blocker', priority: 'Priority', stretch: 'Stretch' } as const;
   /** @req FR:reactor/board-page/act.select.labels */
   it.each(Object.keys(LABELED) as (keyof typeof LABELED)[])('offers %s only in a repo that has its label', async (kind) => {
@@ -312,7 +312,7 @@ describe('actions', () => {
   it('opens a comment box on Comment, keeps it open across a refresh, and saves on Cmd+Enter or Ctrl+Enter', async () => {
     const user = userEvent.setup();
     const hh = await show(withActions());
-    await choose(user, 1, /^Message agent…/);
+    await choose(user, 1, /^Message$/);
     const box = within(rowOf(1)).getByRole('textbox');
     expect(box).toHaveAttribute('rows', '3');
     expect(box).toHaveAttribute('placeholder', 'Write a message for the agent on this PR');
@@ -321,7 +321,7 @@ describe('actions', () => {
     expect(within(rowOf(1)).getByRole('textbox')).toHaveValue('Looks odd');
     fireEvent.keyDown(within(rowOf(1)).getByRole('textbox'), { key: 'Enter', metaKey: true });
     expect(hh.h.setComment).toHaveBeenCalledWith('acme/app#1', 'Looks odd');
-    await choose(user, 2, /^Message agent…/);
+    await choose(user, 2, /^Message$/);
     await user.type(within(rowOf(2)).getByRole('textbox'), 'Two');
     fireEvent.keyDown(within(rowOf(2)).getByRole('textbox'), { key: 'Enter', ctrlKey: true });
     expect(hh.h.setComment).toHaveBeenLastCalledWith('acme/focus#2', 'Two');
@@ -330,12 +330,12 @@ describe('actions', () => {
   it('lets the owner drag the comment box taller, and opens the next box at that height', async () => {
     const user = userEvent.setup();
     await show(withActions());
-    await choose(user, 1, /^Message agent…/);
+    await choose(user, 1, /^Message$/);
     const box = within(rowOf(1)).getByRole('textbox') as HTMLTextAreaElement;
     expect(readFileSync(join(__dirname, '../src/page.css'), 'utf8')).toMatch(/\.rx-cm textarea \{[^}]*resize: vertical/);
     Object.defineProperty(box, 'offsetHeight', { value: 160, configurable: true });
     fireEvent.mouseUp(box);
-    await choose(user, 2, /^Message agent…/);
+    await choose(user, 2, /^Message$/);
     expect((within(rowOf(2)).getByRole('textbox') as HTMLTextAreaElement).style.height).toBe('160px');
   });
   // @req FR:reactor/board-page/act.comment.edit
@@ -433,7 +433,7 @@ describe('actions', () => {
     await show(host(list([mk(1, 'approval', {}, { mine: true })]), { actions: vi.fn(async () => saved()), setAction, setComment: vi.fn(async () => undefined), state: vi.fn(async (n?: PageState) => n ?? { open: { pinned: true, approval: true } }) as never }));
     await user.click(within(rowOf(1)).getByRole('button', { name: 'Action' }));
     const bar = within(screen.getByRole('group', { name: 'Quick actions' }));
-    expect(bar.getAllByRole('menuitem').map((o) => o.textContent)).toEqual(['Refresh', 'Autopilot', 'Message agent…', 'Pin']);
+    expect(bar.getAllByRole('menuitem').map((o) => o.textContent)).toEqual(['Refresh', 'Autopilot', 'Message', 'Pin']);
     expect(bar.getByRole('menuitem', { name: 'Pin' })).toHaveAttribute('title', expect.stringContaining('Pinned'));
     expect(screen.getByRole('menuitem', { name: 'Sweep' }).closest('.rx-cbar')).toBeNull();
     await user.click(bar.getByRole('menuitem', { name: 'Pin' }));
@@ -655,7 +655,7 @@ describe('actions', () => {
     await user.type(within(rowOf(1)).getByRole('textbox'), '!');
     await user.click(within(rowOf(1)).getByRole('button', { name: 'Save' }));
     expect(hh.h.setComment).toHaveBeenCalledWith('acme/app#1', 'Saved note!');
-    await choose(user, 2, /^Message agent…/);
+    await choose(user, 2, /^Message$/);
     expect(within(rowOf(2)).queryByRole('button', { name: 'Clear' })).toBeNull();
   });
   // @req FR:reactor/board-page/act.select
