@@ -40,6 +40,8 @@ export function autoMs(values: Record<string, string>): number {
 export interface SchedulerDeps {
   /** The PR a PR waits on, named (`PR 57`), or undefined. @req FR:reactor/sweep-driver/depends */
   waitsOn?: (key: string) => string | undefined;
+  /** True when a status update of the PR cannot succeed until the PR changes. @req FR:reactor/sweep-driver/status.permanent */
+  checkBlocked?: (key: string) => boolean;
   values: () => Record<string, string>;
   /** True while the owner or the breaker paused Auto-sweep. */
   paused: () => boolean;
@@ -223,7 +225,8 @@ export function createScheduler(d: SchedulerDeps): Scheduler {
           // Step 2: the programmatic check comes first, in a Catalyst repo. @req FR:reactor/sweep-driver/auto.sweep
           const known = checkedFp.get(lc(key));
           const sameState = done === undefined && known !== undefined && known.fp === (activityOf(r) ?? '') && d.now() - known.at < CHECK_FRESH_MS;
-          if (p.repoClass === 'catalyst' && done === undefined && !sameState) {
+          // A check that can never succeed on this PR is skipped, so the action still runs. @req FR:reactor/sweep-driver/status.permanent
+          if (p.repoClass === 'catalyst' && done === undefined && !sameState && !d.checkBlocked?.(key)) {
             items.set(lc(key), { id: autoId(key), key, kind: 'update-status', repoClass: 'catalyst', at });
             d.log('driver.auto', { key, kind: 'check', group: w.group });
             out.push(key); progress.changed = out.length;

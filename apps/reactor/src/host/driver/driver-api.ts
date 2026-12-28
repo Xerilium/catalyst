@@ -103,7 +103,7 @@ export interface DriverDeps {
   /** Removes the requests and comments that no longer apply, and answers them. @req FR:reactor/sweep-driver/clean.tick */
   clean?: () => Promise<Cleanup[]>;
   /** The status updates due now, as `update-status` work with the id `status:{key}`; `started` begins the cooldown of the PR. @req FR:reactor/sweep-driver/status.run */
-  status?: { pending(): Work[]; started(key: string): void };
+  status?: { pending(): Work[]; started(key: string): void; block?(key: string): void; blocked?(key: string): boolean };
   /** The sessions no process list shows, such as cloud runs. @req FR:reactor/sweep-driver/cloud.track.link */
   otherSessions?: () => Session[];
   /** The PR title of a board row, by `owner/repo#n`. @req FR:reactor/sweep-driver/registry.record.pr */

@@ -3926,11 +3926,11 @@ describe('the answer and the time limit of a Loop', () => {
 describe('a failed run always has a reason', () => {
   const failTwice = async (rr: ReturnType<typeof rig>, out: Outcome) => { rr.driver.start(); await rr.driver.tick(); await flush(); rr.fx.started[0]!.finish(out); await flush(); };
   // @req FR:reactor/sweep-driver/run.reason
-  it('records Stopped before it reported a reason when a run fails with none, and keeps the trail in the details of the notice', async () => {
+  it('says the run ended without a reason, and points to its log, when a run fails with none, and keeps the trail in the details of the notice', async () => {
     const r = rig({ values: { 'queue.agent.maxRetries': '0' } });
     queue(r, 'o/r#1', 'review');
     await failTwice(r, { status: 'failed' });
-    expect(r.registry.list()[0]!.error).toBe('Stopped before it reported a reason');
+    expect(r.registry.list()[0]!.error).toBe('The run ended without saying why. Open its log to see the last lines.');
   });
   it('uses the last reason of the request when the run gave none', async () => {
     const r = rig({ values: { 'queue.agent.maxRetries': '0' } });
@@ -4020,5 +4020,29 @@ describe('a state file that cannot be saved', () => {
     await r.driver.tick();
     await flush();
     expect(r.fx.started).toHaveLength(1);
+  });
+});
+
+describe('what the owner asked for ends with a result the page can match', () => {
+  // @req FR:reactor/sweep-driver/run.reason.finished
+  it.each([['autopilot', {}, 'autopilot'], ['run-now', {}, 'run-now'], ['owner', { then: 'autopilot' as const }, 'loop-autopilot']] as const)('gives the ended entry of a %s request the kind of the click', async (origin, more, kind) => {
+    const r = rig();
+    r.dispatcher.dispatch({ key: 'o/r#1', kind: 'then' in more ? 'loop' : 'sweep', repoClass: 'catalyst', command: '/c', origin, ...more });
+    r.driver.start(); await r.driver.tick(); await flush();
+    r.fx.started[0]!.finish({ status: 'done' });
+    await flush();
+    expect(r.driver.snapshot().finished[0]).toMatchObject({ key: 'o/r#1', kind, outcome: 'done' });
+  });
+
+  // @req FR:reactor/sweep-driver/merge.install.missing
+  it('says once per repo why it cannot merge, with the fix', async () => {
+    const r = rig();
+    queue(r, 'o/r#1', 'sweep');
+    r.driver.start(); await r.driver.tick(); await flush();
+    r.fx.started[0]!.finish({ status: 'done', noMerge: 'Catalyst is not installed in o/r.' });
+    await flush();
+    const notes = r.driver.view().notices?.filter((n) => n.id === 'merge:o/r') ?? [];
+    expect(notes).toHaveLength(1);
+    expect(notes[0]!.text).toMatch(/Add Catalyst to the repo, or merge on GitHub/);
   });
 });

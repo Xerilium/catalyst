@@ -67,6 +67,14 @@ const CAUSES: [RegExp, string][] = [
   [/\bENOTFOUND\b|\bETIMEDOUT\b|\bECONNRESET\b|\bECONNREFUSED\b|\bEAI_AGAIN\b|ERR_SOCKET_TIMEOUT|network request.*failed/i, 'Reactor could not reach the package registry. Check your network.'],
 ];
 
+/** The failed edit of a PR by `catalyst pr`. @req FR:reactor/sweep-driver/status.permanent */
+export const PERMANENT_EDIT = /GitHubPREditNotFound/;
+export const EDIT_CAUSE = 'Catalyst could not edit the PR: GitHub did not find a label, person, or milestone it set. Check the labels of the repo.';
+/** A bot login, which GitHub assigns to no PR. */
+export const BOT_AUTHOR = /^app\/|\[bot\]$|^(?:dependabot|renovate|github-actions)$/i;
+/** The cause and the fix when the author is a bot: Catalyst assigns the author of a PR that needs attention. */
+export const botEditCause = (author: string) => `GitHub cannot assign ${author.replace(/^app\//, '')}, the bot that wrote this PR. This is a fault of Catalyst: its status update must skip bot authors.`;
+
 /** The scoped package a registry URL or an npm line names, with its version when the URL has one; never a token. */
 export function packageOf(out: string): string | undefined {
   const url = /https?:\/\/[\w.-]+\/(?:download\/)?(@[\w.-]+)(?:\/|%2[fF])([\w.-]+)(?:\/(\d[\w.+-]*))?/.exec(out);
@@ -96,6 +104,8 @@ export function causeOf(output: string | undefined, repo?: string): string | und
     if (pkg && words.startsWith('A package version was not found')) return `The package ${pkg} was not found in the registry.`;
     return denied && words.startsWith('The package registry denied') ? `The package registry ${denied} denied access.` : words;
   }
+  // GitHub did not find something the command sets on the PR; no retry mends it. @req FR:reactor/sweep-driver/status.permanent
+  if (PERMANENT_EDIT.test(out)) return EDIT_CAUSE;
   // The reason that `catalyst` itself prints, with its code, is a fact. @req FR:reactor/sweep-driver/cause
   const stopped = /↳ ([^(\r\n]+?) \(([A-Za-z]\w+)\)/.exec(out);
   if (stopped) return `Catalyst stopped: ${stopped[1]} (${stopped[2]}).`;

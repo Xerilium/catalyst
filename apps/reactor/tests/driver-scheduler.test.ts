@@ -8,7 +8,7 @@ import { autoMs, COOLDOWN_MS, createScheduler } from '../src/host/driver/schedul
 const row = (n: number, group: QueueRow['group'] | 'sweep', updatedAt = '2026-12-17T09:00:00Z', act: { head?: string; talk?: number } = {}): QueueRow => ({ url: `https://github.com/o/r/pull/${n}`, repo: 'o/r', number: n, title: `PR ${n}`, action: 'sweep', reason: '', minutes: 0, collection: '', group: group as QueueRow['group'], detail: { subject: `PR ${n}`, updatedAt, ...act } });
 const list = (rows: QueueRow[], at = '2026-12-17T10:00:00Z'): QueueList => ({ v: 1, at, user: 'u', rows, stalled: 0, hidden: 0 });
 
-function rig(opts: { values?: Record<string, string>; rows?: QueueRow[]; file?: string; cls?: 'catalyst' | 'other'; waits?: Set<string> } = {}) {
+function rig(opts: { values?: Record<string, string>; rows?: QueueRow[]; file?: string; cls?: 'catalyst' | 'other'; waits?: Set<string>; blocked?: Set<string> } = {}) {
   let t = Date.UTC(2026, 11, 17, 10);
   const values: Record<string, string> = { 'queue.agent.auto': 'true', ...(opts.values ?? {}) };
   let board = list(opts.rows ?? [row(1, 'sweep'), row(2, 'my-wip'), row(3, 'review')]);
@@ -21,6 +21,7 @@ function rig(opts: { values?: Record<string, string>; rows?: QueueRow[]; file?: 
     onSweep: (e) => { sweeps.push(e.phase === 'start' ? 'start' : `finish ${e.result.changed}/${e.result.queued}/${e.result.errors}`); },
     values: () => values,
     ...(opts.waits ? { waitsOn: (key: string) => (opts.waits!.has(key) ? 'PR 57' : undefined) } : {}),
+    ...(opts.blocked ? { checkBlocked: (key: string) => opts.blocked!.has(key) } : {}),
     paused: () => paused,
     board: () => board,
     busy: (key) => open.has(key),
@@ -692,5 +693,14 @@ describe('an approved Autopilot PR with an UNSTABLE merge state', () => {
     });
     expect(s.place!(row as never)).toMatchObject({ place: 'merge' });
     expect(await s.fill()).toEqual(['o/r#32']);
+  });
+});
+
+describe('a check that can never succeed', () => {
+  // @req FR:reactor/sweep-driver/status.permanent
+  it('is skipped, so the action of the PR still runs', async () => {
+    const r = rig({ cls: 'catalyst', rows: [row(1, 'sweep'), row(2, 'sweep')], blocked: new Set(['o/r#1']) });
+    await r.s.tick();
+    expect(r.s.pending().map((w) => `${w.key} ${w.kind}`)).toEqual(['o/r#1 sweep', 'o/r#2 update-status']);
   });
 });

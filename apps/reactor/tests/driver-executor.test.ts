@@ -106,6 +106,16 @@ describe('ui executor', () => {
     await exec([m.r]).run(work(), ctx().c);
     expect(cleaned).toBe(1);
   });
+  // @req FR:reactor/sweep-driver/merge.install.missing
+  it('tries no merge install again in a repo with no Catalyst, and says why once', async () => {
+    let installs = 0;
+    const merge = () => ({ facts: async () => ({ labels: ['Autopilot'], draft: false, gates: 'green' as const, comments: [] }), holders: () => [], autopilotLabel: 'Autopilot', run: async () => ({ code: 0, out: '' }), log: () => undefined });
+    const inRepo = { exec: async () => ({ code: 0, out: '' }), deps: { ensure: async (...a: unknown[]) => { if (a[5] !== 'pr') return { ok: true as const, cmd: (args: string[]) => ['catalyst', args] }; installs++; return { ok: false as const, error: 'Catalyst is not installed in o/r.' }; } } as never };
+    const x = exec([fakeRunner('cli', { result: { ok: true } }).r], { merge, ...inRepo });
+    expect(await x.run(work(), ctx().c)).toMatchObject({ status: 'done', noMerge: 'Catalyst is not installed in o/r.' });
+    expect(await x.run(work(), ctx().c)).not.toHaveProperty('noMerge');
+    expect(installs).toBe(1);
+  });
   // @req FR:reactor/sweep-driver/merge
   it('ends a done sweep with the guarded merge step, and no other kind', async () => {
     const calls: string[] = [];

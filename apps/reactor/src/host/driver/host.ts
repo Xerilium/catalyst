@@ -86,10 +86,10 @@ import { createChatRoutes } from '../chat/routes';
 import { realSdk } from '../chat/sdk';
 import { MOCK_LONG_SESSION, MOCK_PR_SESSION, mockSdk } from '../chat/mock';
 import { createSampler } from './sampler';
-import { ghFacts, readLists, type Proc } from './safety';
+import { ghFacts, mayMergeOf, readLists, type Proc } from './safety';
 import { createWorktrees, worktreeCapGB } from './worktree';
 import { githubMeter } from '../github-meter';
-import { installHook } from './guard';
+import { GUARD_NOTE, installHook } from './guard';
 import { createVerifier, placeVerifier, verifyFile } from './verify';
 import { createCleaner, type PrState } from './cleanup';
 import { createScheduler } from './scheduler';
@@ -202,7 +202,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
       procStart: (pid) => processStart(pid),
       // The model and the effort follow the saved settings at each start. @req FR:reactor/sweep-driver/settings.card.model
       // The third resolve session of a PR runs at the highest effort. @req FR:reactor/sweep-driver/prep.resolve.limit
-      agent: (w) => ({ ...(terseOn(values()) ? { appendSystem: TERSE_PROMPT } : {}), ...(w.lean ? { model: briefModel(values()), effort: 'low' } : { ...agentChoice(values(), agentKindOf(w)), ...(doctor.runtime().effort ? { effort: doctor.runtime().effort } : {}), ...(w.resolve && (w.level ?? 1) >= 3 ? { effort: 'max' } : {}) }) }),
+      agent: (w) => ({ appendSystem: [...(terseOn(values()) ? [TERSE_PROMPT] : []), GUARD_NOTE].join('\n\n'), ...(w.lean ? { model: briefModel(values()), effort: 'low' } : { ...agentChoice(values(), agentKindOf(w)), ...(doctor.runtime().effort ? { effort: doctor.runtime().effort } : {}), ...(w.resolve && (w.level ?? 1) >= 3 ? { effort: 'max' } : {}) }) }),
       names: () => values()['queue.names'],
       // A status update runs `npx catalyst pr` with no agent. @req FR:reactor/sweep-driver/status.run
       exec: (cmd, args, o) => execTool(cmd, args, { cwd: o.cwd, env: o.env, maxBuffer: 8 * 1024 * 1024, timeout: TOOL_RUN_MS }).then((r) => ({ code: r.code, out: `${r.out}${r.err}` })),
@@ -211,7 +211,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
         facts: ghFacts(gh),
         holders: async () => [(await store.get()).user, values()['queue.agent.chief'] ?? ''].filter(Boolean),
         autopilotLabel: autopilotLabelOf(env, appDir),
-        mayMerge: (key) => { const r = board?.rows.find((x) => `${x.repo}#${x.number}`.toLowerCase() === key.toLowerCase()); return !r || !!r.detail?.autopilot; },
+        mayMerge: (key) => mayMergeOf(board?.rows ?? [], dispatcher.list(), key),
         run: proc,
         log: write,
       }),
@@ -338,7 +338,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
     ? { sweep: async () => (demo ? ((demo = false), [{ at: new Date().toISOString(), key: 'demo/app#104', kind: 'review', reason: 'Cleaned up: PR merged' }]) : []) }
     : createCleaner({ actions, dispatcher, runs: () => registry.list(), board: () => board, prState, held: (k) => !!decisionStore(env).open(k), ...(contexts ? { contexts: { keys: () => contexts.keys(), close: async (k: string) => { const r = await contexts.close(k); if (r) void chatGone?.(k, 'pr-gone'); return r; } } } : {}) });
   // A stale status updates by itself, whatever Auto-sweep says. @req FR:reactor/sweep-driver/status.run
-  const statusPlan = createStatusPlanner({ board: () => board, catalyst: (repo) => catalystRepos.get(repo.toLowerCase()) });
+  const statusPlan = createStatusPlanner({ board: () => board, catalyst: (repo) => catalystRepos.get(repo.toLowerCase()), ...(mock ? {} : { file: reactorPath('status-blocked.json') }) });
   // The AI test follows where runs go: with cloud runs, the cloud check stands for it, and no local session starts. @req FR:reactor/sweep-driver/verify.place
   // A repo set to the cloud never runs on this Mac in its place, so the setting alone decides. @req FR:reactor/sweep-driver/cloud.hold
   const cloudOn = () => { const rows = board?.rows ?? []; return rows.length ? rows.every((r) => cloud.where(r.repo) === 'cloud') : runInOf(values()) === 'cloud'; };
@@ -355,6 +355,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
   });
   const scheduler = createScheduler({
     waitsOn: (key) => dependents.gateOf(key),
+    checkBlocked: (key) => statusPlan.blocked!(key),
     values,
     paused: () => driver.paused(),
     board: () => board,

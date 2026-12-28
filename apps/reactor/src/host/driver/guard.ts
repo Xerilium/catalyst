@@ -87,6 +87,9 @@ export function checkCommand(command: string, script: (name: string) => string |
   return undefined;
 }
 
+/** What a run is told before it starts, so it does not try the steps Reactor does itself. @req FR:reactor/sweep-driver/run.refused.soft */
+export const GUARD_NOTE = 'Reactor sets the labels of a PR, the WIP label included, and starts workflows itself. Do not add or remove a label, and do not run or rerun a workflow. These are not blocked work: go on without them and do not ask for them.';
+
 /**
  * The hook file: Node reads the tool call on stdin and exits 2 with the reason for a denied step, which Claude Code turns into a refusal.
  * @req FR:reactor/sweep-driver/switch.never.hook

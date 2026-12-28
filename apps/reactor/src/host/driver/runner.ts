@@ -152,8 +152,10 @@ export function cliRunner({ spawn = spawnTool as Spawn, command = 'claude', plat
         // A refused step ends the run at once: the work cannot finish, and the rest of its time is lost. @req FR:reactor/sweep-driver/run.refused.first
         if (st.refused.length && !refusedStop && !cancelled && !exited) { refusedStop = true; stopTree(); }
         // A process that stays after its result holds its slot: it is stopped after a short grace, and the result stands. @req FR:reactor/sweep-driver/run.result.exit
-        if (st.isError !== undefined && !unanswered.size && !resultTimer && !cancelled && !exited) {
-          resultTimer = (timer ?? ((fn: () => void, ms: number) => setTimeout(fn, ms)))(() => { if (!exited && !cancelled) { resultStop = true; stopTree(); } }, RESULT_GRACE_MS) as { unref?: () => void } | undefined;
+        // A background agent of the run still works, so this result is not the last one. @req FR:reactor/sweep-driver/run.result.tasks
+        const over = () => st.isError !== undefined && !unanswered.size && !parser.s.tasks.size;
+        if (over() && !resultTimer && !cancelled && !exited) {
+          resultTimer = (timer ?? ((fn: () => void, ms: number) => setTimeout(fn, ms)))(() => { resultTimer = undefined; if (!exited && !cancelled && over()) { resultStop = true; stopTree(); } }, RESULT_GRACE_MS) as { unref?: () => void } | undefined;
           resultTimer?.unref?.();
         }
       };
@@ -174,7 +176,8 @@ export function cliRunner({ spawn = spawnTool as Spawn, command = 'claude', plat
       // A result names the messages it answered. An older Claude Code names only the last of them, or none, so its result answers all.
       const answered = (ids: unknown) => {
         if (Array.isArray(ids)) for (const id of ids) unanswered.delete(String(id)); else unanswered.clear();
-        if (!unanswered.size) endInput();
+        // @req FR:reactor/sweep-driver/run.result.tasks
+        if (!unanswered.size && !parser.s.tasks.size) endInput();
       };
       // Only the last 4 KB of stderr stays, so a long run never grows it without end.
       child.stderr?.on('data', (d: Buffer | string) => { st.err = (st.err + String(d)).slice(-4096); });
@@ -227,16 +230,23 @@ export function cliRunner({ spawn = spawnTool as Spawn, command = 'claude', plat
  * @req FR:reactor/sweep-driver/run.survive
  */
 export function streamParser(onAnswered?: (ids: unknown) => void) {
-  const s = { isError: undefined as boolean | undefined, why: '', listed: '', err: '', answer: '', session: undefined as string | undefined, denied: [] as string[], refused: [] as Refusal[] };
+  const s = { isError: undefined as boolean | undefined, why: '', listed: '', err: '', answer: '', session: undefined as string | undefined, denied: [] as string[], refused: [] as Refusal[], tasks: new Set<string>() };
+  /** The tool calls the guard refused for a step Reactor does itself. */
+  const soft = new Set<string>();
   const uses = new Map<string, string>();
   const calls = new Map<string, Refusal>();
   const decoder = new StringDecoder('utf8');
   let buf = '';
   const feed = (l: string) => {
     try {
-      const j = JSON.parse(l) as { type?: string; is_error?: boolean; result?: unknown; session_id?: unknown; user_message_uuids?: unknown; errors?: unknown; subtype?: unknown };
+      const j = JSON.parse(l) as { type?: string; is_error?: boolean; result?: unknown; session_id?: unknown; user_message_uuids?: unknown; errors?: unknown; subtype?: unknown; task_id?: unknown; task_type?: unknown };
+      // The background work of the run: a result is not the last one while it goes. A new turn follows its end. @req FR:reactor/sweep-driver/run.result.tasks
+      if (j.type === 'system' && typeof j.task_id === 'string') {
+        if (j.subtype === 'task_started' && (j.task_type === 'local_agent' || j.task_type === 'local_workflow')) s.tasks.add(j.task_id);
+        else if (j.subtype === 'task_notification' && s.tasks.delete(j.task_id)) s.isError = undefined;
+      }
       if (typeof j.session_id === 'string' && /^[\w-]{8,}$/.test(j.session_id)) s.session = j.session_id;
-      refusals(j as Record<string, unknown>, uses, s.denied, s.refused, calls);
+      refusals(j as Record<string, unknown>, uses, s.denied, s.refused, calls, soft);
       if (j.type === 'result') { s.isError = !!j.is_error; if (Array.isArray(j.errors)) s.listed = j.errors.map(String).join('\n'); else if (typeof j.subtype === 'string' && j.subtype.startsWith('error')) s.listed = j.subtype.replace(/_/g, ' '); if (typeof j.result === 'string') { if (s.isError) s.why = j.result; else s.answer = j.result; } onAnswered?.(j.user_message_uuids); }
     } catch { /* not a JSON line */ }
   };
@@ -280,8 +290,10 @@ const describeCall = (tool: unknown, input: unknown): string => {
 /** The words of a tool result that say the permission system or the guard refused the call. Not a failed command: only a refusal. */
 const REFUSED = /requires approval|requested permissions? to use|has been denied|haven't granted it|Reactor blocked this step/i;
 
+const SOFT = /Reactor blocked this step: A run MUST NOT (?:change labels|start a workflow)/i;
+
 /** Keeps the tool calls an agent made, and notes each one that was refused. @req FR:reactor/sweep-driver/run.refused */
-function refusals(j: Record<string, unknown>, uses: Map<string, string>, denied: string[], refused: Refusal[], calls: Map<string, Refusal>): void {
+function refusals(j: Record<string, unknown>, uses: Map<string, string>, denied: string[], refused: Refusal[], calls: Map<string, Refusal>, soft: Set<string>): void {
   const note = (what: string, call?: Refusal, guard = false) => { if (!denied.includes(what)) { denied.push(what); if (call) refused.push({ ...call, ...(guard ? { guard: true } : {}) }); } };
   const parts = (j.message as { content?: unknown } | undefined)?.content;
   if (Array.isArray(parts)) {
@@ -289,11 +301,13 @@ function refusals(j: Record<string, unknown>, uses: Map<string, string>, denied:
       if (j.type === 'assistant' && p.type === 'tool_use' && typeof p.id === 'string') { uses.set(p.id, describeCall(p.name, p.input)); calls.set(p.id, structured(p.name, p.input)); }
       else if (j.type === 'user' && p.type === 'tool_result' && p.is_error === true) {
         const text = typeof p.content === 'string' ? p.content : Array.isArray(p.content) ? (p.content as { text?: unknown }[]).map((c) => (typeof c.text === 'string' ? c.text : '')).join(' ') : '';
-        if (REFUSED.test(text)) note(uses.get(String(p.tool_use_id)) ?? 'a command', calls.get(String(p.tool_use_id)), /Reactor blocked this step/i.test(text));
+        // Reactor does this step itself, so the run goes on. @req FR:reactor/sweep-driver/run.refused.soft
+        if (SOFT.test(text)) soft.add(String(p.tool_use_id));
+        else if (REFUSED.test(text)) note(uses.get(String(p.tool_use_id)) ?? 'a command', calls.get(String(p.tool_use_id)), /Reactor blocked this step/i.test(text));
       }
     }
   }
-  if (j.type === 'result' && Array.isArray(j.permission_denials)) for (const d of j.permission_denials as { tool_name?: unknown; tool_input?: unknown }[]) note(describeCall(d.tool_name, d.tool_input), structured(d.tool_name, d.tool_input));
+  if (j.type === 'result' && Array.isArray(j.permission_denials)) for (const d of j.permission_denials as { tool_name?: unknown; tool_input?: unknown; tool_use_id?: unknown }[]) if (!soft.has(String(d.tool_use_id))) note(describeCall(d.tool_name, d.tool_input), structured(d.tool_name, d.tool_input));
 }
 
 /**

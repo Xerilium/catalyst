@@ -21,7 +21,7 @@ import { reportBlockers } from '@xerilium/catalyst-queue/blocked';
 import { NoticeLog, OUTCOME } from './resolved';
 import { groupOfNotice, type NoticeGroup } from './notice-group';
 import { noticeRuleProblem, prNotice } from './notice-text';
-import { errorLine } from './errors';
+import { errorLine, BOT_AUTHOR, botEditCause, EDIT_CAUSE } from './errors';
 import type { Decisions } from '../decisions';
 import { parseSteps } from './steps';
 import { approxMB, STEP_MS, trim, type Memory } from './memory';
@@ -505,10 +505,10 @@ export function createDriver(d: DriverDeps): Driver {
 
 
   /** The reason of a failed run that gave none: the last reason of its request, else this sentence. @req FR:reactor/sweep-driver/run.reason */
-  const NO_REASON = 'Stopped before it reported a reason';
+  const noReason = (exitCode?: number) => `The run ended without saying why${exitCode === undefined ? '' : ` (exit code ${exitCode})`}. Open its log to see the last lines.`;
   const lastReason = (id: string): string | undefined => [...(d.dispatcher.trail?.(id) ?? [])].reverse().find((t) => t.reason)?.reason;
   const end = (w: Work, e: Entry, status: Exclude<RunStatus, 'starting' | 'running'>, error?: string, exitCode?: number, noRetry?: boolean, more: { setup?: SetupNeed; offerLocal?: boolean; wipHeld?: boolean; refused?: boolean } = {}) => {
-    if (!clip(error) && (status === 'failed' || status === 'timeout')) error = lastReason(w.id) ?? NO_REASON;
+    if (!clip(error) && (status === 'failed' || status === 'timeout')) error = lastReason(w.id) ?? noReason(exitCode);
     // A PR that has someone else's WIP label holds the work: no try, back to pending, and a wait that doubles. @req FR:reactor/sweep-driver/wip.held
     if (more.wipHeld) {
       const label = d.wip?.label() ?? 'WIP';
@@ -588,7 +588,9 @@ export function createDriver(d: DriverDeps): Driver {
     if (e.why !== 'shutdown') {
       // A request with tries left goes back to queued, and a saved comment stays. @req FR:reactor/sweep-driver/run.retry
       // A worklist item has no request: it stays for a retry, and leaves the worklist once it ends for good. @req FR:reactor/sweep-driver/auto.retries
-      if (isAuto(w.id)) { if (!(failed && !gaveUp)) d.auto?.ended(w.key, gaveUp ? 'gaveup' : status === 'done' ? 'done' : 'cancelled', clip(error)); }
+      // A check that can never succeed never parks the PR: the action still runs. @req FR:reactor/sweep-driver/status.permanent
+      if (isAuto(w.id) && failed && w.kind === 'update-status' && d.status?.blocked?.(w.key)) d.auto?.ended(w.key, 'cancelled', clip(error));
+      else if (isAuto(w.id)) { if (!(failed && !gaveUp)) d.auto?.ended(w.key, gaveUp ? 'gaveup' : status === 'done' ? 'done' : 'cancelled', clip(error)); }
       else if (!comment) { if (failed && !gaveUp) { d.dispatcher.note?.(w.id, 'failed', `${clip(error) ?? 'The run failed'}; it tries again`); d.dispatcher.release(w.id); } else { const by = endedBy(e.why, status); d.dispatcher.finish(w.id, status === 'done' ? 'done' : status === 'cancelled' ? 'cancelled' : 'failed', status === 'done' ? undefined : clip(error) ?? (e.why === 'cancel' ? 'The owner stopped it.' : status === 'cancelled' ? undefined : 'The run failed'), by); } noted.delete(w.id); }
       else if (status === 'done') { const c = d.comments.list().find((x) => x.key === w.key && `comment:${x.key}:${x.at}` === cid); if (c) { d.comments.consume(c); d.acked?.(w.key, 'Your comment was handled.'); } }
     }
@@ -733,6 +735,14 @@ export function createDriver(d: DriverDeps): Driver {
       api.poke();
     }, () => undefined).finally(() => { probing = false; });
   };
+  /** One notice for a repo where Reactor cannot merge, with the fix. @req FR:reactor/sweep-driver/merge.install.missing */
+  const mergeBlocked = (key: string, why: string) => {
+    const repo = repoOfKey(key);
+    const name = repoLabel(repo, d.values()['queue.names']);
+    const text = `Reactor cannot merge PRs in ${name}: Catalyst is not installed there. Add Catalyst to the repo, or merge on GitHub.`;
+    runNotices.set(`merge:${repo.toLowerCase()}`, { id: `merge:${repo.toLowerCase()}`, at: new Date(clock.now()).toISOString(), kind: 'warning', text, details: { explain: text }, fix: 'Add Catalyst to the repo, or merge on GitHub.', action: { label: 'Open details', open: 'details' } });
+    record({ key, kind: 'check', action: 'merge' as never, what: 'Merge', outcome: 'failed', cause: why });
+  };
   const statusFailed = (w: Work, error?: string, output?: string) => {
     const id = `status:${w.key}`;
     details.delete(id);
@@ -742,6 +752,12 @@ export function createDriver(d: DriverDeps): Driver {
     const n = w.key.slice(w.key.indexOf('#') + 1);
     // With no error text, the first error line of the output says why. @req FR:reactor/sweep-driver/status.history.plain
     error ||= errorLine(output);
+    // An edit GitHub cannot find fails again until the PR changes: say the cause, and run no more of it. @req FR:reactor/sweep-driver/status.permanent
+    if (error === EDIT_CAUSE) {
+      const author = d.board?.()?.rows.find((r) => `${r.repo}#${r.number}`.toLowerCase() === w.key.toLowerCase())?.detail?.author;
+      if (author && BOT_AUTHOR.test(author)) error = botEditCause(author);
+      d.status?.block?.(w.key);
+    }
     // With no network every PR fails the same way: the one network notice says it, and no PR gets a note. @req FR:reactor/sweep-driver/notice.network
     if (NETWORK_ERROR.test(`${error ?? ''} ${output ?? ''}`)) { netAt = clock.now(); runNotices.delete(id); log('driver.network', { key: w.key }); return; }
     // The notice names the PR by its friendly name, says the first error line, and opens the log for the rest. @req FR:reactor/sweep-driver/status.history.plain @req FR:reactor/sweep-driver/block.notice.names.pr
@@ -755,7 +771,8 @@ export function createDriver(d: DriverDeps): Driver {
       return;
     }
     const text = prNotice(prLabel(w.key, d.values()['queue.names']), 'Status update failed.');
-    runNotices.set(`status:${w.key}`, { id: `status:${w.key}`, at: new Date(clock.now()).toISOString(), kind: 'info', text, details: { explain: `The status update of ${prLabel(w.key, d.values()['queue.names'])} failed. Reactor tries again at the next status update.`, ...(error ? { cause: clip(error)! } : {}), runLog: true }, fix: 'Reactor tries again at the next status update.', action: { label: 'Open run log', open: 'details' } });
+    const next = d.status?.blocked?.(w.key) ? 'Reactor waits until the PR changes.' : 'Reactor tries again at the next status update.';
+    runNotices.set(`status:${w.key}`, { id: `status:${w.key}`, at: new Date(clock.now()).toISOString(), kind: 'info', text, details: { explain: `The status update of ${prLabel(w.key, d.values()['queue.names'])} failed. ${next}`, ...(error ? { cause: clip(error)! } : {}), runLog: true }, fix: next, action: { label: 'Open run log', open: 'details' } });
     record({ key: w.key, kind: 'check', action: 'update-status', what: `Status update`, outcome: 'failed', ...(error ? { cause: error } : {}) });
   };
 
@@ -903,6 +920,7 @@ export function createDriver(d: DriverDeps): Driver {
       if (status === 'done' && !w.resolve) resolveRuns.delete(w.key.toLowerCase());
       if (out.sessionId) d.registry.update(e.runId, { sessionId: out.sessionId });
       if (status === 'done') after(w, out);
+      if (out.noMerge) mergeBlocked(w.key, out.noMerge);
       if (!out.detached) await loopEnded(w, e.why, status, out.report, error);
     } finally { stopTimer(); }
     // A run let go at quit keeps working: the registry keeps it active, and the next host adopts it. @req FR:reactor/sweep-driver/run.survive
@@ -1137,7 +1155,7 @@ export function createDriver(d: DriverDeps): Driver {
     // One short line; the full cause, the exact step, and the choices are in the details. @req FR:reactor/board-page/notify.pr.short @req FR:reactor/board-page/notify.details.flyout
     const noun = w.resolve ? 'Rebase' : w.kind === 'review' ? 'Review' : baseId(w.id).startsWith('comment:') ? 'Answer' : 'Update';
     const text = prNotice(label, step ? `${noun} stopped. The AI needs your OK for one step.` : `${noun} failed.`);
-    runNotices.set(id, { id, at: new Date(clock.now()).toISOString(), kind: 'error', text, details: { explain: `Reactor could not ${verb} ${label}. ${sentence(cause ?? error ?? NO_REASON)}`, ...(step ? { step } : {}), cause: sentence(cause ?? error ?? NO_REASON), tried: trailText(w.id), runLog: true, choices: [...(question ? [{ label: 'Allow the step', path: `/api/driver/notices/${encodeURIComponent(id)}/retry` }] : [])] }, ...(question ? { fix: question } : {}), group: `run.failed:${repoOfKey(w.key)}`, groupTitle: `Runs failed in ${repoLabel(repoOfKey(w.key), d.values()['queue.names'])}`, action: { label: 'Open run log', open: 'details' } });
+    runNotices.set(id, { id, at: new Date(clock.now()).toISOString(), kind: 'error', text, details: { explain: `Reactor could not ${verb} ${label}. ${sentence(cause ?? error ?? noReason())}`, ...(step ? { step } : {}), cause: sentence(cause ?? error ?? noReason()), tried: trailText(w.id), runLog: true, choices: [...(question ? [{ label: 'Allow the step', path: `/api/driver/notices/${encodeURIComponent(id)}/retry` }] : [])] }, ...(question ? { fix: question } : {}), group: `run.failed:${repoOfKey(w.key)}`, groupTitle: `Runs failed in ${repoLabel(repoOfKey(w.key), d.values()['queue.names'])}`, action: { label: 'Open run log', open: 'details' } });
     record({ key: w.key, kind: 'check', action: 'doctor', what: 'Reactor looked for the cause of a failed run', outcome: 'failed', cause: cause ?? error });
     log('driver.doctor', { key: w.key, run: runId, result: 'told the owner' });
     emit();

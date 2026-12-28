@@ -83,7 +83,7 @@ describe('the cause of a failed package or catalyst command', () => {
     ['zsh: pnpm: command not found', 'pnpm is not installed.'],
     ['Error: spawn yarn ENOENT', 'yarn is not installed.'],
     // The reason `catalyst` itself prints is the cause, with its code.
-    ['ERROR: CLI.Main: Playbook "x/pr.yaml" failed: GitHub resource not found (PlaybookExecutionFailed)\n  ↳ GitHub resource not found (GitHubPREditNotFound)\n\nCheck that the repository, issue, or PR exists', 'Catalyst stopped: GitHub resource not found (GitHubPREditNotFound).'],
+    ['ERROR: CLI.Main: Playbook "x/pr.yaml" failed: GitHub resource not found (PlaybookExecutionFailed)\n  ↳ GitHub resource not found (GitHubPRGetNotFound)\n\nCheck that the repository, issue, or PR exists', 'Catalyst stopped: GitHub resource not found (GitHubPRGetNotFound).'],
     ['npm error could not determine executable to run', 'Catalyst is not installed in the repo.'],
   ])('names the cause of %s', (out, cause) => {
     expect(causeOf(out)).toBe(cause);

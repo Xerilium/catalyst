@@ -189,6 +189,9 @@ export const RETRY_MS = 3_600_000;
 /** The least time between two status updates of one PR. @req FR:reactor/sweep-driver/status.cooldown */
 export const STATUS_COOLDOWN_MS = 60 * 60_000;
 
+/** How long Reactor tries no merge in a repo with no Catalyst of its own. @req FR:reactor/sweep-driver/merge.install.missing */
+export const NO_MERGE_MS = 24 * 60 * 60_000;
+
 // driver/verify.ts
 /** The limit of one test. @req FR:reactor/sweep-driver/verify.same */
 export const VERIFY_MS = 90_000;

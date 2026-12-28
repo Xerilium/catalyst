@@ -2,6 +2,7 @@
  * The executor seam, and the UI executor behind it: it launches an agent through the first backend that starts.
  */
 import { existsSync, readFileSync, mkdtempSync, mkdirSync, realpathSync, rmSync } from 'node:fs';
+import { NO_MERGE_MS } from '../limits';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { DispatchRequest } from '@xerilium/catalyst-queue/schema';
@@ -128,6 +129,8 @@ export interface Outcome {
   refused?: import('./runner').Refusal[];
   /** The output of a command that failed, already cut and redacted, for the details of its notice. @req FR:reactor/sweep-driver/status.details.keep */
   output?: string;
+  /** Why the merge step cannot run in the repo, told once. @req FR:reactor/sweep-driver/merge.install.missing */
+  noMerge?: string;
   /** The session id the run used, for a later resume. @req FR:reactor/sweep-driver/context.resume */
   sessionId?: string;
   /** True when the run was let go at shutdown and keeps working: the registry keeps it active. @req FR:reactor/sweep-driver/run.survive */
@@ -455,6 +458,8 @@ export function createUiExecutor({ names, runners, lists, runtime, settings = ()
       await wt?.cleanup().catch(() => undefined);
     }
   };
+  /** By repo, until when no merge is tried. */
+  const noMerge = new Map<string, number>();
   return {
     name: 'ui',
     canRun: () => true,
@@ -472,8 +477,8 @@ export function createUiExecutor({ names, runners, lists, runtime, settings = ()
       // A report that asks the owner to allow a step is a fault of Reactor: no question, no retry, and the doctor looks at it. @req FR:reactor/sweep-driver/run.refused.complaint
       let refusedC = refused0;
       if (st === 'done' && report && PERMISSION_COMPLAINT.test(report)) { st = 'failed'; retryable = false; noRetry = true; error = 'The AI reported that a step was blocked by permissions, so Reactor treats the run as failed. Reactor looks at the cause.'; refusedC = [{ tool: 'Bash', target: (PERMISSION_COMPLAINT.exec(report)?.[0] ?? '').slice(0, 160) }]; }
-      if (st === 'done') await finish(w);
-      return { status: st, ...(error ? { error } : {}), ...(retryable !== undefined ? { retryable } : {}), ...(exitCode !== undefined ? { exitCode } : {}), ...(report ? { report } : {}), ...(sessionId ? { sessionId } : {}), ...(warning ? { warning } : {}), ...(noCatalyst ? { noCatalyst } : {}), ...(refusedC ? { refused: refusedC } : {}), ...(conflicts ? { conflicts } : {}), ...(noRetry ? { noRetry } : {}), ...(output ? { output } : {}), ...(detached ? { detached: true } : {}), ...(kept ? { kept: true } : {}) };
+      const noMergeWhy = st === 'done' ? await finish(w) : undefined;
+      return { status: st, ...(noMergeWhy ? { noMerge: noMergeWhy } : {}), ...(error ? { error } : {}), ...(retryable !== undefined ? { retryable } : {}), ...(exitCode !== undefined ? { exitCode } : {}), ...(report ? { report } : {}), ...(sessionId ? { sessionId } : {}), ...(warning ? { warning } : {}), ...(noCatalyst ? { noCatalyst } : {}), ...(refusedC ? { refused: refusedC } : {}), ...(conflicts ? { conflicts } : {}), ...(noRetry ? { noRetry } : {}), ...(output ? { output } : {}), ...(detached ? { detached: true } : {}), ...(kept ? { kept: true } : {}) };
     },
     /** @req FR:reactor/sweep-driver/verify.same */
     verify: (signal) => go(VERIFY_WORK, VERIFY_PROMPT, { signal, spawned: () => undefined }, scratch, 1),
@@ -529,8 +534,12 @@ export function createUiExecutor({ names, runners, lists, runtime, settings = ()
   }
 
   /** A sweep of an Autopilot PR may end in the one guarded merge step. @req FR:reactor/sweep-driver/merge */
-  async function finish(w: Work): Promise<void> {
+  async function finish(w: Work): Promise<string | undefined> {
     if (w.kind !== 'sweep') return;
+    const repo = w.key.slice(0, w.key.indexOf('#'));
+    // A repo with no Catalyst of its own gets no merge try for a while. @req FR:reactor/sweep-driver/merge.install.missing
+    if ((noMerge.get(repo.toLowerCase()) ?? 0) > Date.now()) return;
+    let missing: string | undefined;
     const m = merge?.();
     if (!m) return;
     // The step runs `catalyst` in a worktree of the PR after the install of the repo. @req FR:reactor/sweep-driver/status.deps
@@ -538,9 +547,12 @@ export function createUiExecutor({ names, runners, lists, runtime, settings = ()
       const wt = await worktrees.prepare(w, folderId(w));
       const run = (cmd: string, args: string[], e: NodeJS.ProcessEnv) => exec(cmd, args, { cwd: wt.dir, env: e, signal: new AbortController().signal });
       const ready = await ensure(wt.dir, w.key.slice(0, w.key.indexOf('#')), (c, a, o) => exec(c, a, { ...o, signal: new AbortController().signal }), runEnv(env), undefined, 'pr', () => isOwned(w, wt.dir, new AbortController().signal));
-      if (!ready.ok) { await wt.cleanup().catch(() => undefined); return { error: ready.error }; }
+      if (!ready.ok) { await wt.cleanup().catch(() => undefined); if (/is not installed in/.test(ready.error)) missing = ready.error; return { error: ready.error }; }
       return { run, cmd: ready.cmd, cleanup: () => wt.cleanup() };
     } : undefined;
     try { await mergeStep({ key: w.key, request: w.id }, { ...m, env, ...(inRepo ? { inRepo } : {}) }); } catch (e) { log('merge.failed', { key: w.key, request: w.id, error: e instanceof Error ? e.message : String(e) }); }
+    if (!missing) return;
+    noMerge.set(repo.toLowerCase(), Date.now() + NO_MERGE_MS);
+    return missing;
   }
 }

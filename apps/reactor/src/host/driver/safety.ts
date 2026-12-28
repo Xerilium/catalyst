@@ -174,6 +174,17 @@ export interface MergeDeps {
 }
 
 /**
+ * Whether the board lets the merge step look at a PR. The Autopilot the owner asked for counts before the board reads the label.
+ * @req FR:reactor/sweep-driver/merge.label.board
+ * @req FR:reactor/sweep-driver/merge.label.owner
+ */
+export function mayMergeOf(rows: readonly { repo: string; number: number; detail?: { autopilot?: unknown } }[], requests: readonly { key: string; origin?: string; then?: string }[], key: string): boolean {
+  const k = key.toLowerCase();
+  const r = rows.find((x) => `${x.repo}#${x.number}`.toLowerCase() === k);
+  return !r || !!r.detail?.autopilot || requests.some((q) => q.key.toLowerCase() === k && (q.origin === 'autopilot' || q.then === 'autopilot'));
+}
+
+/**
  * The only step that merges: `npx catalyst pr {n}`, for an Autopilot PR whose gates are green and that is not a draft, with the hold check right before it.
  * @req FR:reactor/sweep-driver/merge
  * @req FR:reactor/sweep-driver/merge.autopilot
