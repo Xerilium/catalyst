@@ -23,9 +23,11 @@ export interface RepeatDeps {
   runNotices: Map<string, Notice>;
   failureNotice: (w: Work, runId: string, error: string | undefined, cause: string | undefined) => void;
   isAuto: (id: string) => boolean;
+  /** Asks the doctor about a parked work. @req FR:reactor/sweep-driver/doctor.park */
+  investigate: (w: Work, runId: string, error: string | undefined) => void;
 }
 
-export function createRepeat({ d, clock, repeats, save, log, record, emit, runNotices, failureNotice, isAuto }: RepeatDeps) {
+export function createRepeat({ d, clock, repeats, save, log, record, emit, runNotices, failureNotice, investigate, isAuto }: RepeatDeps) {
   /**
    * The same failure twice on one PR and action parks the work: the signature is the error with its numbers and hashes taken out. The work waits until the PR shows a change, or four hours pass.
    * The owner's own request is never parked.
@@ -61,7 +63,7 @@ export function createRepeat({ d, clock, repeats, save, log, record, emit, runNo
     }
     log('driver.repeat-park', { key: w.key, request: w.id, kind: w.kind, times: n, error: clip(error) });
     record({ key: w.key, kind: 'check', action: 'park', what: `Parked ${label}: The same failure ${n} times`, outcome: 'failed', cause: clip(error) ?? error, items: ['Reactor tries again when the PR changes, or in 4 hours.'] });
-    if (!w.id.startsWith('status:')) failureNotice(w, runId, error, clip(error));
+    if (!w.id.startsWith('status:')) { failureNotice(w, runId, error, clip(error)); investigate(w, runId, error); }
     emit();
   }
   /** True while parked work has no reason to run: the PR shows no change. A change lets it go. */

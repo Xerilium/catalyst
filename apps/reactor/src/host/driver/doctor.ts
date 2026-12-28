@@ -4,7 +4,9 @@
  * @req FR:reactor/sweep-driver/doctor
  */
 import { readJsonFile } from '../atomic';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { redact } from './errors';
 import { writeAtomic } from '../actions';
 import { checkCommand } from './guard';
 import { shortRefusal, type Refusal } from './runner';
@@ -36,9 +38,11 @@ export interface Verdict { cause: string; evidence: string[]; fix: { kind: Fix; 
 export interface DiagnoseResult {
   signature: string;
   /** `fixed`: a known or verdict fix applied. `ask`: a person must answer one question. `bound`: this signature was seen this hour. */
-  action: 'fixed' | 'ask' | 'bound' | 'busy';
+  action: 'fixed' | 'ask' | 'bound' | 'busy' | 'none';
   cause: string;
   question?: string;
+  /** The bug report of an unknown or repeating failure. @req FR:reactor/sweep-driver/doctor.report */
+  report?: string;
   /** The fix that was applied, for the History entry and the next step. */
   applied?: { kind: Fix; text: string };
 }
@@ -89,6 +93,20 @@ export const doctorPrompt = (f: Failure, dir: string): string => [
   'End your answer with one line: REACTOR-VERDICT-JSON: {"cause":"one plain sentence","evidence":["log line"],"fix":{"kind":"allow|effort|retry|clear-cooldown|reread-board|none","tool":"Edit|Write|MultiEdit|NotebookEdit|Bash","value":"medium|high|xhigh|max"},"question":"one precise question, only when fix.kind is none"}',
 ].join('\n');
 
+const scrub = (t: string): string => (redact(t) ?? '').replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, '<email>').replace(/([\\/](?:Users|home)[\\/])[^\\/\s"']+/g, '$1<user>');
+
+/** A short bug report the owner may copy; it stays on this machine. @req FR:reactor/sweep-driver/doctor.report */
+export function bugReport(f: Failure, cause: string, evidence: string[], fix: string): string {
+  return scrub([
+    'Reactor bug report',
+    `Failure: ${f.kind} on ${f.key}`,
+    `Cause: ${cause}`,
+    ...(f.error && f.error !== cause ? [`Error: ${f.error}`] : []),
+    ...(evidence.length ? ['Evidence:', ...evidence.map((e) => `- ${e}`)] : []),
+    `Suggested fix: ${fix}`,
+  ].join('\n')).slice(0, 4000);
+}
+
 export function createDoctor(d: DoctorDeps): Doctor {
   const state: Runtime & { seen: Record<string, number>; fixed: Record<string, number> } = { allow: [], bypass: false, seen: {}, fixed: {} };
   if (d.file) {
@@ -105,12 +123,24 @@ export function createDoctor(d: DoctorDeps): Doctor {
   const save = () => { if (d.file) { try { writeAtomic(d.file, { v: 1, ...state }); } catch (e) { d.log('driver.failure', { error: e instanceof Error ? e.message : String(e) }); } } };
   let busy = false;
 
+  const writeReport = (f: Failure, sig: string, cause: string, evidence: string[], fix: string): string => {
+    const text = bugReport(f, cause, evidence, fix);
+    if (d.file) {
+      try {
+        const dir = join(dirname(d.file), 'reports');
+        mkdirSync(dir, { recursive: true, mode: 0o700 });
+        writeFileSync(join(dir, `${sig.replace(/[^\w.-]+/g, '_').slice(0, 80)}.md`), text, { mode: 0o600 });
+      } catch (e) { d.log('driver.failure', { error: e instanceof Error ? e.message : String(e) }); }
+    }
+    return text;
+  };
+
   /** Step 1: a refusal of a tool in the folder of a run is a known class. @req FR:reactor/sweep-driver/doctor.known */
   const known = (f: Failure, sig: string): DiagnoseResult | undefined => {
     if (f.kind !== 'refused' || !f.refused?.length) return undefined;
     // A step the deny list forbids is never allowed, and no fix exists. @req FR:reactor/sweep-driver/doctor.never
     const forbidden = f.refused.find((r) => r.guard || (r.command && checkCommand(r.command, () => undefined)));
-    if (forbidden) return { signature: sig, action: 'ask', cause: `The AI session tried a step Reactor never allows (${shortRefusal(forbidden)}).`, question: `Should the AI session do this by hand? ${shortRefusal(forbidden)}` };
+    if (forbidden) return { signature: sig, action: 'none', cause: `The AI session kept trying a step Reactor never allows (${shortRefusal(forbidden)}).` };
     const tools = [...new Set(f.refused.map((r) => r.tool))];
     if (!tools.every((t) => ALLOWABLE.includes(t))) return undefined;
     for (const t of tools) if (!state.allow.includes(t)) state.allow.push(t);
@@ -153,7 +183,8 @@ export function createDoctor(d: DoctorDeps): Doctor {
       const prior = state.fixed[sig];
       if (prior !== undefined && at - prior < DOCTOR_WINDOW_MS && f.kind !== 'refused') {
         d.log('driver.doctor', { signature: sig, action: 'escalate', result: 'the fix did not help', key: f.key });
-        return { signature: sig, action: 'ask', cause: f.error ?? 'The work failed again after the fix.', question: 'The same failure came back after the fix. Should Reactor stop this work?' };
+        const cause = f.error ?? 'The work failed again after the fix.';
+        return { signature: sig, action: 'ask', cause, report: writeReport(f, sig, cause, ['The same failure came back after a fix.'], 'A change in Reactor or in the repo.') };
       }
       const hit = known(f, sig);
       if (hit) {
@@ -174,11 +205,13 @@ export function createDoctor(d: DoctorDeps): Doctor {
       try {
         const report = await d.ask(doctorPrompt(f, d.file ? d.file.replace(/[\\/][^\\/]*$/, '') : ''), signal);
         const v = parseVerdict(report);
-        if (!v) { d.log('driver.doctor', { signature: sig, action: 'ask', result: 'no verdict', key: f.key, step: 2 }); return { signature: sig, action: 'ask', cause: f.error ?? 'The work failed.', question: 'Reactor could not find the cause. What should it do?' }; }
+        if (!v) { d.log('driver.doctor', { signature: sig, action: 'ask', result: 'no verdict', key: f.key, step: 2 }); const cause = f.error ?? 'The work failed.'; return { signature: sig, action: 'ask', cause, report: writeReport(f, sig, cause, [], 'Unknown. The doctor session found no cause.') }; }
         const out = applyVerdict(f, sig, v);
         d.log('driver.doctor', { signature: sig, action: out.applied?.text ?? 'ask', result: out.action, key: f.key, step: 2, evidence: v.evidence });
         d.record(out.applied ? `Doctor: ${out.applied.text}` : `Doctor: ${out.cause}`, f.key, out.action === 'fixed');
-        return out.action === 'ask' && v.question ? { ...out, question: v.question } : out;
+        const fix = out.applied?.text ?? v.question ?? `${v.fix.kind}${v.fix.tool ? ` ${v.fix.tool}` : ''}`;
+        const full = { ...out, report: writeReport(f, sig, v.cause, v.evidence, fix) };
+        return out.action === 'ask' && v.question ? { ...full, question: v.question } : full;
       } finally { busy = false; }
     },
   };

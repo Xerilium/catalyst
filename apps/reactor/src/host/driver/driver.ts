@@ -784,7 +784,8 @@ export function createDriver(d: DriverDeps): Driver {
     }
     const text = prNotice(prLabel(w.key, d.values()['queue.names']), 'Status update failed.');
     const next = d.status?.blocked?.(w.key) ? 'Reactor waits until the PR changes.' : 'Reactor tries again at the next status update.';
-    runNotices.set(`status:${w.key}`, { id: `status:${w.key}`, at: new Date(clock.now()).toISOString(), kind: 'info', text, details: { explain: `The status update of ${prLabel(w.key, d.values()['queue.names'])} failed. ${next}`, ...(error ? { cause: clip(error)! } : {}), runLog: true }, fix: next, action: { label: 'Open run log', open: 'details' } });
+    details.set(`status:${w.key}`, { key: w.key, output: error ?? '' });
+    runNotices.set(`status:${w.key}`, { id: `status:${w.key}`, at: new Date(clock.now()).toISOString(), kind: 'info', text, details: { explain: `The status update of ${prLabel(w.key, d.values()['queue.names'])} failed. ${next}`, ...(error ? { cause: clip(error)! } : {}), runLog: true }, fix: next, action: retryAction(`status:${w.key}`) });
     record({ key: w.key, kind: 'check', action: 'update-status', what: `Status update`, outcome: 'failed', ...(error ? { cause: error } : {}) });
   };
 
@@ -825,7 +826,8 @@ export function createDriver(d: DriverDeps): Driver {
       emit();
       return;
     }
-    runNotices.set(id, { id, at: new Date(clock.now()).toISOString(), kind: 'error', text: prNotice(branchOld ? prLabel(w.key, d.values()['queue.names']) : name, 'Catalyst is not ready. Open the run log.'), details: { explain: text, ...(n.details ? { cause: n.details } : {}), runLog: true }, action: { label: 'Open run log', open: 'details' } });
+    failedWork.set(id, w);
+    runNotices.set(id, { id, at: new Date(clock.now()).toISOString(), kind: 'error', text: prNotice(branchOld ? prLabel(w.key, d.values()['queue.names']) : name, 'Catalyst is not ready.'), details: { explain: text, ...(n.details ? { cause: n.details } : {}), runLog: true }, action: retryAction(id) });
     if (!notes.some((x) => x.key === w.key && x.text === text)) addNote({ key: w.key, kind: 'status', level: 'error', text, ...(n.details ? { items: [n.details] } : {}) });
     emit();
   };
@@ -1102,7 +1104,11 @@ export function createDriver(d: DriverDeps): Driver {
       stallNoticed = true;
       const q = queueNow();
       log('driver.stall', { backlog, minutes: Math.floor(for_ / 60_000), recovered: true, counts: q.counts, totals: q.totals, items: q.items.slice(0, 20) });
-      addNote({ key: 'driver-stall', kind: 'status', level: 'error', text: `No run started in ${Math.floor(for_ / 60_000)} min, and Reactor found no cause. Restart Reactor. If it happens again, send feedback with the log.` });
+      const text = `No run started in ${Math.floor(for_ / 60_000)} min, and Reactor found no cause.`;
+      addNote({ key: 'driver-stall', kind: 'status', level: 'error', text });
+      // @req FR:reactor/sweep-driver/notice.action
+      runNotices.set('stall', { id: 'stall', at: new Date(clock.now()).toISOString(), kind: 'error', text, details: { explain: 'Retry lifts every wait. If it happens again, send feedback with the log.', runLog: true }, action: retryAction('stall') });
+      emit();
     }
   };
   /** Says once why queued work does not start, so a silent wait leaves a trace in the log. @req FR:reactor/sweep-driver/run.wait.log */
@@ -1156,6 +1162,43 @@ export function createDriver(d: DriverDeps): Driver {
       return;
     }
     failureNotice(w, runId, error, res?.cause ?? error);
+    attachReport(`doctor:${k}`, res?.report);
+  };
+  /** The bug report sits with the details of the notice, which have a Copy action. @req FR:reactor/sweep-driver/doctor.report */
+  const attachReport = (id: string, report: string | undefined) => {
+    const x = details.get(id);
+    if (report && x) details.set(id, { key: x.key, output: [report, x.output].filter(Boolean).join('\n\n') });
+  };
+  /** A parked work: the doctor looks, and a fix it applied starts the work again by itself. @req FR:reactor/sweep-driver/doctor.park */
+  const investigate = async (w: Work, runId: string, error: string | undefined) => {
+    const id = `doctor:${w.key.toLowerCase()}`;
+    const res = await (d.doctor?.diagnose({ key: w.key, kind: 'loop', runId, ...(error ? { error } : {}) }) ?? Promise.resolve(undefined)).catch((x: unknown) => { log('driver.failure', { error: x instanceof Error ? x.message : String(x) }); return undefined; });
+    if (!runNotices.has(id)) return;
+    if (res?.action === 'fixed') restart(id, 'follow-up');
+    else attachReport(id, res?.report);
+  };
+  /** The one action of a blocked notice. @req FR:reactor/sweep-driver/notice.action */
+  const retryAction = (id: string) => ({ label: 'Retry', path: `/api/driver/notices/${encodeURIComponent(id)}/retry` });
+  /** Starts again the work a notice is about: no wait, no park, and the request asked again. */
+  const restart = (id: string, origin: 'owner' | 'follow-up'): boolean => {
+    if (id === 'stall') { cancelledAt.clear(); failedAt.clear(); gaveUp.clear(); runNotices.delete(id); emit(); api.poke(); return true; }
+    const k = details.get(id)?.key;
+    if (!k) return false;
+    if (id.startsWith('status:')) { runNotices.delete(id); api.retryStatus(k); return true; }
+    const w = failedWork.get(id);
+    for (const [rid, p] of repeats) if (p.key.toLowerCase() === k.toLowerCase()) repeats.delete(rid);
+    if (w) {
+      failedWork.delete(id);
+      toldKeys.delete(k.toLowerCase());
+      runNotices.delete(id);
+      // A request is asked for again; every other work returns to its group.
+      if (w.resolve) resolves.set(k.toLowerCase(), { key: w.key, files: w.resolve, repoClass: w.repoClass, at: new Date(clock.now()).toISOString() });
+      else if (baseId(w.id).startsWith('comment:')) halted.delete(baseId(w.id));
+      else if (!isAuto(w.id)) d.dispatcher.dispatch?.({ key: w.key, kind: w.kind as 'sweep', repoClass: w.repoClass, ...(w.command ? { command: w.command } : {}), origin });
+      emit();
+    }
+    api.clearWait(k);
+    return true;
   };
   /** The trail of a request as one line, for the details of a failure notice. @req FR:reactor/sweep-driver/run.reason */
   const trailText = (id: string): string => { const t = d.dispatcher.trail?.(id) ?? []; return t.length ? t.map((x) => `${x.state}${x.reason ? ` (${x.reason.replace(/\.$/, '')})` : ''}`).join(', then ') + '.' : 'Reactor ran the update, then looked for the cause of the failure.'; };
@@ -1170,7 +1213,7 @@ export function createDriver(d: DriverDeps): Driver {
     // One short line; the full cause, the exact step, and the choices are in the details. @req FR:reactor/board-page/notify.pr.short @req FR:reactor/board-page/notify.details.flyout
     const noun = w.resolve ? 'Rebase' : w.kind === 'review' ? 'Review' : baseId(w.id).startsWith('comment:') ? 'Answer' : 'Update';
     const text = prNotice(label, `${noun} failed.`);
-    runNotices.set(id, { id, at: new Date(clock.now()).toISOString(), kind: 'error', text, details: { explain: `Reactor could not ${verb} ${label}. ${sentence(cause ?? error ?? noReason())}`, cause: sentence(cause ?? error ?? noReason()), tried: trailText(w.id), runLog: true }, group: `run.failed:${repoOfKey(w.key)}`, groupTitle: `Runs failed in ${repoLabel(repoOfKey(w.key), d.values()['queue.names'])}`, action: { label: 'Retry', path: `/api/driver/notices/${encodeURIComponent(id)}/retry` } });
+    runNotices.set(id, { id, at: new Date(clock.now()).toISOString(), kind: 'error', text, details: { explain: `Reactor could not ${verb} ${label}. ${sentence(cause ?? error ?? noReason())}`, cause: sentence(cause ?? error ?? noReason()), tried: trailText(w.id), runLog: true }, group: `run.failed:${repoOfKey(w.key)}`, groupTitle: `Runs failed in ${repoLabel(repoOfKey(w.key), d.values()['queue.names'])}`, action: retryAction(id) });
     record({ key: w.key, kind: 'check', action: 'doctor', what: 'Reactor looked for the cause of a failed run', outcome: 'failed', cause: cause ?? error });
     log('driver.doctor', { key: w.key, run: runId, result: 'told the owner' });
     emit();
@@ -1181,7 +1224,8 @@ export function createDriver(d: DriverDeps): Driver {
     const label = prLabel(w.key, d.values()['queue.names']);
     const id = `resolve:${k}`;
     details.set(id, { key: w.key, output: error ?? '' });
-    runNotices.set(id, { id, at: new Date(clock.now()).toISOString(), kind: 'error', text: prNotice(label, 'Rebase failed.'), details: { explain: `Reactor could not rebase ${label}. The AI session did not resolve the conflict in ${filesText(files)}.`, ...(clip(error) ? { cause: clip(error)! } : {}), runLog: true }, fix: 'Open the run log, or answer on the PR.', group: `run.failed:${repoOfKey(w.key)}`, groupTitle: `Runs failed in ${repoLabel(repoOfKey(w.key), d.values()['queue.names'])}`, action: { label: 'Open run log', open: 'details' } });
+    failedWork.set(id, { ...w, resolve: files });
+    runNotices.set(id, { id, at: new Date(clock.now()).toISOString(), kind: 'error', text: prNotice(label, 'Rebase failed.'), details: { explain: `Reactor could not rebase ${label}. The AI session did not resolve the conflict in ${filesText(files)}.`, ...(clip(error) ? { cause: clip(error)! } : {}), runLog: true }, group: `run.failed:${repoOfKey(w.key)}`, groupTitle: `Runs failed in ${repoLabel(repoOfKey(w.key), d.values()['queue.names'])}`, action: retryAction(id) });
     record({ key: w.key, kind: 'check', action: 'rebase', what: 'Resolve the rebase conflicts', outcome: 'failed', ...(error ? { cause: error } : {}) });
     gaveUp.set(k, clock.now() + RESOLVE_REST_MS);
     resolveOrigin.delete(k);
@@ -1214,7 +1258,7 @@ export function createDriver(d: DriverDeps): Driver {
     if (text) log('driver.wait', { reason: text, queued: queued() });
   };
   const { watchBots, resolveOrAskBot } = createBots({ d, clock, botWait, resolves, save, record, tick: () => api.tick() });
-  const { parkable, repeatSeen, repeatHeld } = createRepeat({ d, clock, repeats, save, log, record, emit, runNotices, failureNotice, isAuto });
+  const { parkable, repeatSeen, repeatHeld } = createRepeat({ d, clock, repeats, save, log, record, emit, runNotices, failureNotice, investigate: (w, runId, error) => { void investigate(w, runId, error); }, isAuto });
   /** The PRs that an assignee other than the owner holds, in lower case. @req FR:reactor/sweep-driver/release */
   const awayKeys = fromBoard((r) => !!r.detail?.assignee);
   let filledAt = -Infinity;
@@ -1687,24 +1731,8 @@ export function createDriver(d: DriverDeps): Driver {
     /** Lets the AI try again the work a notice is about: clears its cooldown and its park. @req FR:reactor/board-page/notify.details.flyout */
     raise(n) { runNotices.set(n.id, { id: n.id, at: new Date(clock.now()).toISOString(), kind: n.kind ?? 'warning', text: n.text, details: { explain: n.explain, ...(n.tried ? { tried: n.tried } : {}) }, fix: n.explain, action: n.action ?? { label: 'See details', open: 'details' } }); emit(); },
     clearNotice(id) { if (runNotices.delete(id)) emit(); },
-    // @req FR:reactor/sweep-driver/notice.copy
-    retryNotice(id) {
-      const k = details.get(id)?.key;
-      if (!k) return false;
-      const w = failedWork.get(id);
-      if (w) {
-        failedWork.delete(id);
-        toldKeys.delete(k.toLowerCase());
-        runNotices.delete(id);
-        // A request the owner asked for is asked for again; every other work returns to its group.
-        if (w.resolve) resolves.set(k.toLowerCase(), { key: w.key, files: w.resolve, repoClass: w.repoClass, at: new Date(clock.now()).toISOString() });
-        else if (baseId(w.id).startsWith('comment:')) halted.delete(baseId(w.id));
-        else if (!isAuto(w.id)) d.dispatcher.dispatch?.({ key: w.key, kind: w.kind as 'sweep', repoClass: w.repoClass, ...(w.command ? { command: w.command } : {}), origin: 'owner' });
-        emit();
-      }
-      api.clearWait(k);
-      return true;
-    },
+    // @req FR:reactor/sweep-driver/notice.action
+    retryNotice(id) { return restart(id, 'owner'); },
     questionView: (id) => d.decisions?.byId?.(id)?.set,
     questionDraft: (id, answers) => d.decisions?.draft?.(id, answers) ?? false,
     // @req NFR:reactor/decisions/safe

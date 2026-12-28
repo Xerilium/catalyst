@@ -155,6 +155,8 @@ export function checkCommand(input: string, script: (name: string) => string | u
 /** Files change through the edit tools, which are reviewable. @req FR:reactor/sweep-driver/run.prompt.edit */
 export const EDIT_WITH_TOOLS = 'Edit files with the edit tools, not with scripts.';
 
+/** A refusal gives the reason and what to do next. @req FR:reactor/sweep-driver/switch.never.hook.alternative */
+
 /** What a run is told before it starts, so it does not try the steps Reactor does itself. @req FR:reactor/sweep-driver/run.refused.soft */
 export const GUARD_NOTE = 'Reactor sets the labels of a PR, the WIP label included, and starts workflows itself. Do not add or remove a label, and do not run or rerun a workflow. These are not blocked work: go on without them and do not ask for them. ' + EDIT_WITH_TOOLS;
 
@@ -219,7 +221,7 @@ process.stdin.on('end', () => {
     const raw = input.tool_input.file_path || input.tool_input.notebook_path;
     const abs = path.isAbsolute(raw) ? raw : path.join(cwd, raw);
     const bad = checkPath(resolveReal(abs, fs), resolveReal(cwd, fs));
-    if (bad) { logRefusal(input.tool_name, raw, bad, cwd); process.stderr.write('Reactor blocked this step: ' + bad + '\\n'); process.exit(2); }
+    if (bad) { logRefusal(input.tool_name, raw, bad, cwd); process.stderr.write('Reactor blocked this step: ' + bad + ' Go another way, or leave this step out and say so. Do not retry it.\\n'); process.exit(2); }
     process.exit(0);
   }
   if (!input || input.tool_name !== 'Bash' || !input.tool_input || typeof input.tool_input.command !== 'string') process.exit(0);
@@ -227,7 +229,7 @@ process.stdin.on('end', () => {
   try { scripts = JSON.parse(fs.readFileSync(path.join(cwd, 'package.json'), 'utf8')).scripts || {}; } catch { /* no package */ }
   const branch = process.env.REACTOR_DEFAULT_BRANCH;
   const why = checkCommand(input.tool_input.command, (n) => (typeof scripts[n] === 'string' ? scripts[n] : undefined), 0, /^[\\w./-]+$/.test(branch || '') ? [branch] : undefined);
-  if (why) { logRefusal('Bash', input.tool_input.command, why, cwd); process.stderr.write('Reactor blocked this step: ' + why + '\\n'); process.exit(2); }
+  if (why) { logRefusal('Bash', input.tool_input.command, why, cwd); process.stderr.write('Reactor blocked this step: ' + why + ' Go another way, or leave this step out and say so. Do not retry it.\\n'); process.exit(2); }
   process.exit(0);
 });
 `;

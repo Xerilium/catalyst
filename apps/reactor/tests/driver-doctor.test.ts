@@ -1,6 +1,6 @@
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ALLOWABLE, createDoctor, DOCTOR_WINDOW_MS, parseVerdict, signatureOf, type DoctorDeps, type Failure } from '../src/host/driver/doctor';
 
@@ -42,11 +42,11 @@ describe('the doctor: a known signature', () => {
     expect(again.runtime().allow).toEqual(['Write']);
   });
   // @req FR:reactor/sweep-driver/doctor.never
-  it('never allows a step of the deny list: a guard refusal and a denied command ask one question and change nothing', async () => {
+  it('never allows a step of the deny list: a guard refusal and a denied command change nothing and ask nothing', async () => {
     const r = rig();
     const a = await r.doctor.diagnose(refused('Bash', undefined, { command: 'gh pr merge 5', guard: true }));
     const b = await r.doctor.diagnose({ key: 'o/r#1', kind: 'refused', refused: [{ tool: 'Bash', command: 'git push --force origin x' }] });
-    for (const o of [a, b]) expect(o).toMatchObject({ action: 'ask', question: expect.any(String) });
+    for (const o of [a, b]) { expect(o.action).toBe('none'); expect(o).not.toHaveProperty('question'); }
     expect(a.cause).toMatch(/never allows/);
     expect(r.doctor.runtime()).toEqual({ allow: [], bypass: false });
   });
@@ -130,6 +130,19 @@ describe('the doctor: bounds', () => {
     const r = rig({ ask: async () => verdict({ fix: { kind: 'effort', value: 'max' } }) });
     const f: Failure = { key: 'o/r#1', kind: 'crash', error: 'The session crashed' };
     expect((await r.doctor.diagnose(f)).action).toBe('fixed');
-    expect(await r.doctor.diagnose(f)).toMatchObject({ action: 'ask', question: expect.stringMatching(/came back after the fix/) });
+    // @req FR:reactor/sweep-driver/doctor.report
+    expect(await r.doctor.diagnose(f)).toMatchObject({ action: 'ask', report: expect.stringMatching(/came back after a fix/) });
+  });
+});
+
+describe('the doctor: the bug report', () => {
+  // @req FR:reactor/sweep-driver/doctor.report
+  it('writes the cause, the evidence, and the fix for an unknown failure, with no secret, home path, or address', async () => {
+    const r = rig({ ask: async () => verdict({ cause: 'The token ghp_abcdefghijklmnopqrstuvwxyz0123456789 of me@example.com expired', evidence: ['/Users/someone/work/log line'], fix: { kind: 'none' }, question: 'Sign in again.' }) });
+    const out = await r.doctor.diagnose({ key: 'o/r#1', kind: 'loop', error: 'It failed twice' });
+    expect(out.report).toMatch(/Reactor bug report[\s\S]*Cause: [\s\S]*Evidence:[\s\S]*Suggested fix: Sign in again\./);
+    expect(out.report).not.toMatch(/ghp_|example\.com|someone/);
+    const dir = join(dirname(r.file), 'reports');
+    expect(readFileSync(join(dir, readdirSync(dir)[0]!), 'utf8')).toBe(out.report);
   });
 });
