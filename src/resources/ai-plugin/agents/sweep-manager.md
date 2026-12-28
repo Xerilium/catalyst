@@ -38,7 +38,7 @@ Poll without AI, so an idle poll uses no tokens. After 3 polls with no activity,
 
 Escalate only a blocker:
 
-- A decision the sweep escalates, as `FR:pull-request-workflow/sweep.autonomy.escalate` defines.
+- A decision that meets a criterion in `FR:ai-autonomy/escalate.decision`.
 - A worker blocked on a permission prompt.
 - A hard failure.
 

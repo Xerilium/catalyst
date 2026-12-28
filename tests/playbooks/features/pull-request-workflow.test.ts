@@ -24,6 +24,14 @@ describe("Pull Request Workflow", () => {
   describe("review-pull-request.md playbook", () => {
     const playbookPath = join(PLAYBOOKS_DIR, "review-pull-request.md");
 
+    /** @req FR:pull-request-workflow/review.classify.escalate */
+    it("should word a finding that meets an escalation criterion as a question", async () => {
+      const content = await readFile(playbookPath, "utf-8");
+      expect(content).toMatch(
+        /meets an escalation criterion in @node_modules\/@xerilium\/catalyst\/playbooks\/actions\/escalation\.md, word it as a question for the author/,
+      );
+    });
+
     /** @req FR:pull-request-workflow/review.classify.blocker.reproduce */
     it("should reproduce each blocker before the verdict", async () => {
       const content = await readFile(playbookPath, "utf-8");
@@ -397,6 +405,14 @@ describe("Pull Request Workflow", () => {
       expect(content).toMatch(/checkpoint-review[^\n]*spec-review/);
       expect(content).toMatch(/\/catalyst:rollout \{rollout-id\}/);
       expect(content).toMatch(/Re-run the previous phase/);
+    });
+
+    /** @req FR:pull-request-workflow/update.consult.escalate */
+    it("should escalate items that meet an escalation criterion", async () => {
+      const content = await readFile(playbookPath, "utf-8");
+      expect(content).toMatch(
+        /check it against @node_modules\/@xerilium\/catalyst\/playbooks\/actions\/escalation\.md\. Escalate a match instead of applying it/,
+      );
     });
 
     /** @req FR:pull-request-workflow/update.validate.mutation */
@@ -1509,44 +1525,8 @@ describe("Pull Request Workflow", () => {
 
     /** @req FR:pull-request-workflow/sweep.autonomy.escalate */
     it(
-      "should escalate scope and design changes",
-      matches(/changes scope or design/),
-    );
-
-    /** @req FR:pull-request-workflow/sweep.autonomy.escalate.scope-creep */
-    it(
-      "should escalate widening scope once",
-      matches(/Escalate once when a review keeps widening/),
-    );
-
-    /** @req FR:pull-request-workflow/sweep.autonomy.escalate.customer */
-    it(
-      "should escalate customer and reliability impact",
-      matches(/affects customers or system reliability/),
-    );
-
-    /** @req FR:pull-request-workflow/sweep.autonomy.escalate.interface */
-    it(
-      "should escalate UI, UX, and API changes",
-      matches(/user interface, user experience, or external interface \(API, CLI, or MCP\)/),
-    );
-
-    /** @req FR:pull-request-workflow/sweep.autonomy.escalate.risk */
-    it(
-      "should escalate security and legal changes",
-      matches(/security or legal posture/),
-    );
-
-    /** @req FR:pull-request-workflow/sweep.autonomy.escalate.intent */
-    it(
-      "should escalate changes against the PR or repo intent",
-      matches(/against the intent or scope of the PR or the repo/),
-    );
-
-    /** @req FR:pull-request-workflow/sweep.autonomy.escalate.quality */
-    it(
-      "should escalate performance, usability, and quality changes",
-      matches(/affects performance, usability, or overall quality/),
+      "should escalate through the shared escalation criteria",
+      matches(/Escalate instead of applying anything that meets a criterion in @node_modules\/@xerilium\/catalyst\/playbooks\/actions\/escalation\.md/),
     );
 
     /** @req FR:pull-request-workflow/sweep.autonomy.report-only */

@@ -8,6 +8,7 @@ dependencies:
   - agents/creative-director
   - agents/engineer
   - agents/product-manager
+  - ai-autonomy
   - ai-plugin
   - config-settings
   - pull-request-workflow
@@ -47,8 +48,8 @@ Developer needs a sweep manager to run the sweep across their pull requests so t
 - **FR:agent.control** (P2): Sweep manager MUST take its cycle, worker rules, and pull request actions from a skill or playbook, not from its own definition
   - Rationale: The agent definition says who the agent is. A playbook says what it does, and a Reactor session can run it across repos.
 - **FR:agent.escalate** (P1): Sweep manager MUST escalate to the developer only for a blocker
-  - **FR:agent.escalate.blockers** (P1): Sweep manager MUST treat as blockers a worker blocked on a permission prompt, a hard failure, and any decision the sweep escalates
-    > - @req FR:pull-request-workflow/sweep.autonomy.escalate
+  - **FR:agent.escalate.blockers** (P1): Sweep manager MUST treat as blockers a worker blocked on a permission prompt, a hard failure, and any decision AI autonomy requires escalating
+    > - @req FR:ai-autonomy/escalate.decision
   - **FR:agent.escalate.ask** (P2): Sweep manager MUST give each escalation as a link and the exact action
 - **FR:agent.output** (P2): Output: one line of new, sweeping, and uncovered counts, or nothing when all are zero
 

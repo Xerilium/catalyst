@@ -553,7 +553,7 @@ describe("sweep-manager agent", () => {
   // @req FR:agents/sweep-manager/agent.escalate.ask
   it("escalates only blockers with a link and the exact action", () => {
     expect(body).toMatch(/Escalate only a blocker/);
-    expect(body).toMatch(/decision the sweep escalates/);
+    expect(body).toMatch(/criterion in `FR:ai-autonomy\/escalate\.decision`/);
     expect(body).toMatch(/permission prompt/);
     expect(body).toMatch(/hard failure/);
     expect(body).toMatch(/a link and the exact action/);
