@@ -223,6 +223,8 @@ export function ChatPanel({ activity, host, target, title: first, open, onClose,
     let on = true;
     let off: (() => void) | undefined;
     setView(null); setFail(null);
+    // A new feed has no last position.
+    seenTop.current = 0;
     const tg = here.target;
     const get = tg.kind === 'pr' ? host.open(tg.repo, tg.prNumber) : tg.kind === 'reactor' ? host.openReactor(tg.context) : tg.kind === 'agent' ? (host.agents ? host.agents.open(tg.id) : Promise.reject(new ChatFail(S.chatAgentNone))) : host.attach(tg.chatId);
     get.then((v) => {
@@ -292,6 +294,10 @@ export function ChatPanel({ activity, host, target, title: first, open, onClose,
 
   // The feed keeps its bottom in view while text arrives, within 48px of it. @req FR:reactor/chat/read.layout
   const stick = useRef(true);
+  /** Where the feed was at its last scroll or pin. */
+  const seenTop = useRef(0);
+  /** True when the feed is above where it last was and off its bottom; a feed that shrinks stays at its bottom. */
+  const movedUp = (el: HTMLElement) => el.scrollTop < seenTop.current && el.scrollHeight - el.scrollTop - el.clientHeight >= 1;
   const lastDown = useRef<Element | null>(null);
   // Any expand or collapse, a text selection, or the focus in a row freezes the follow until the owner scrolls back to the bottom or jumps. @req FR:reactor/chat/read.stick
   const frozen = useRef(false);
@@ -306,7 +312,7 @@ export function ChatPanel({ activity, host, target, title: first, open, onClose,
   useEffect(() => { if (lastOwner) { setFreeze(false); stick.current = true; } }, [lastOwner]);
   useEffect(() => {
     const el = feed.current;
-    if (el && stick.current) el.scrollTop = el.scrollHeight;
+    if (el && stick.current && !movedUp(el)) { el.scrollTop = el.scrollHeight; seenTop.current = el.scrollTop; }
     if (el) setAtEnd(el.scrollHeight - el.scrollTop - el.clientHeight <= JUMP_AFTER);
   }, [rows.length, msgs.at(-1)?.text.length, turn]);
   // The feed follows its bottom whenever its content changes size: a reply that streams, a table or code that renders, a row that folds, a row that comes or goes, an image, the composer. @req FR:reactor/chat/read.pin
@@ -315,7 +321,12 @@ export function ChatPanel({ activity, host, target, title: first, open, onClose,
     const el = feed.current;
     if (!el) return undefined;
     // The jump control follows the geometry of the feed, so it never shows at the bottom, whatever moved the content.
-    const pin = () => { if (stick.current) el.scrollTop = el.scrollHeight; setAtEnd(el.scrollHeight - el.scrollTop - el.clientHeight <= JUMP_AFTER); };
+    const pin = () => {
+      // The scroll event of the owner can come after this change, so a move up shows here first.
+      if (stick.current && movedUp(el)) stick.current = false;
+      if (stick.current) { el.scrollTop = el.scrollHeight; seenTop.current = el.scrollTop; }
+      setAtEnd(el.scrollHeight - el.scrollTop - el.clientHeight <= JUMP_AFTER);
+    };
     const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(pin) : undefined;
     const watch = () => { ro?.observe(el); for (const k of Array.from(el.children)) ro?.observe(k); };
     watch();
@@ -361,13 +372,16 @@ export function ChatPanel({ activity, host, target, title: first, open, onClose,
     const el = feed.current;
     if (!el) return;
     const end = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
-    if (end && userMove.current && frozen.current) setFreeze(false);
-    stick.current = end && !frozen.current;
-    if (end && !frozen.current) { seenCount.current = rows.length; setFirstNew(null); }
+    if (end && userMove.current && frozen.current && !movedUp(el)) setFreeze(false);
+    // Any move up stops the follow, also one that stays within 48px of the bottom. @req FR:reactor/chat/read.stick
+    const up = movedUp(el);
+    stick.current = end && !frozen.current && !up;
+    if (stick.current) { seenCount.current = rows.length; setFirstNew(null); }
     setAtEnd(el.scrollHeight - el.scrollTop - el.clientHeight <= JUMP_AFTER);
     setScrolled(el.scrollTop > 4);
     if (el.scrollTop < 120 && el.scrollTop < lastTop.current && hiddenRows > 0) { anchor.current = { h: el.scrollHeight, top: el.scrollTop }; setPages((p) => p + 1); }
     lastTop.current = el.scrollTop;
+    seenTop.current = el.scrollTop;
   };
   const jump = () => { const el = feed.current; if (el) { if (typeof el.scrollTo === 'function') el.scrollTo({ top: el.scrollHeight, behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); else el.scrollTop = el.scrollHeight; } stick.current = true; setFreeze(false); setAtEnd(true); };
 

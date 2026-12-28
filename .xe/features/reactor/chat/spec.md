@@ -181,7 +181,7 @@ Project Maintainer needs a long chat to stay readable.
 - **FR:read.markdown** (P1): Agent messages MUST render headings, lists, tables, and code blocks, and a code block MUST have a Copy button
 - **FR:read.collapse** (P1): Only a tool command row and a long message that is history MUST fold, where history is what sits above the view when the feed is pinned to its bottom; anything in that view MUST show in full, a message the owner expanded MUST stay expanded, and an automation prompt MUST fold to 2 lines with Show prompt. Folding MUST NOT shift the scroll position.
 - **FR:read.collapse.recent** (P1): A message that just arrived or streams MUST NOT fold.
-- **FR:read.pin** (P0): The feed MUST stay at its true bottom whenever its content changes size, MUST stop following when the owner scrolls up, and MUST return to the bottom when the owner sends.
+- **FR:read.pin** (P0): The feed MUST stay at its true bottom whenever its content changes size, MUST stop following on any scroll up by the owner (also a few pixels, and also while a reply streams), and MUST return to the bottom when the owner sends.
   - **FR:read.empty** (P2): The text of an empty state and the placeholder MUST wrap in balanced lines under a width cap, never leaving one or two words alone on a line
   - **FR:read.perf** (P1): A streamed reply MUST NOT make the chat parse the messages that did not change, and no task of the renderer while a long chat streams MAY take more than 100 ms
   - **FR:read.history** (P1): Opening a chat MUST load the whole transcript of its session and draw the newest rows first, load older pages as the owner scrolls to the top, and end with a `Loaded all history` marker, with tool groups collapsed
