@@ -154,6 +154,10 @@ export function createDriver(d: DriverDeps): Driver {
   const noticeLog = new NoticeLog(() => clock.now());
   // The PR and the output of each notice, for its details. @req FR:reactor/sweep-driver/status.details.keep
   const details = new Map<string, { key: string; output?: string }>();
+  /** The work of each failed run notice, so its Retry starts it again. @req FR:reactor/sweep-driver/notice.copy */
+  const failedWork = new Map<string, Work>();
+  /** The PRs whose failure the Host tells itself, so the page adds no second notice. @req FR:reactor/sweep-driver/notice.copy */
+  const toldKeys = new Set<string>();
   // The cloud runs the owner may run on this Mac, by run id. @req FR:reactor/sweep-driver/cloud.local
   const offers = new Map<string, Work>();
   // The saved comments the owner sent to this Mac. @req FR:reactor/sweep-driver/cloud.local
@@ -865,7 +869,7 @@ export function createDriver(d: DriverDeps): Driver {
         if (c) run = { ...w, context: c, ...(c.sessionId && ex.place !== 'cloud' ? { resume: c.sessionId } : {}) };
       }
       try {
-        out = await ex.run(run, { signal: e.ac.signal, runId: e.runId, phase: phaseMark, live: (l) => { e.live = l; emit(); }, session: (sid) => { d.registry.update(e.runId, { sessionId: sid }); emit(); }, spawned: (i) => { d.registry.update(e.runId, { backend: i.backend, status: 'running', ...(i.pid !== undefined ? { pid: i.pid } : {}), ...(i.url ? { url: i.url } : {}), ...(i.command ? { command: i.command } : {}), ...(i.ranWith ? { ranWith: i.ranWith } : {}), ...(i.outFile ? { outFile: i.outFile } : {}), ...(i.procStart !== undefined ? { procStart: i.procStart } : {}), ...(i.cwd ? { cwd: i.cwd } : {}), ...(i.model ? { model: i.model } : {}), ...(i.effort ? { effort: i.effort } : {}) }); } });
+        out = await ex.run(run, { signal: e.ac.signal, runId: e.runId, phase: phaseMark, live: (l) => { e.live = l; emit(); }, session: (sid) => { d.registry.update(e.runId, { sessionId: sid }); emit(); }, spawned: (i) => { d.registry.update(e.runId, { backend: i.backend, status: 'running', ...(i.pid !== undefined ? { pid: i.pid } : {}), ...(i.url ? { url: i.url } : {}), ...(i.command ? { command: i.command } : {}), ...(i.ranWith ? { ranWith: i.ranWith } : {}), ...(i.ranArgs ? { ranArgs: i.ranArgs } : {}), ...(i.outFile ? { outFile: i.outFile } : {}), ...(i.procStart !== undefined ? { procStart: i.procStart } : {}), ...(i.cwd ? { cwd: i.cwd } : {}), ...(i.model ? { model: i.model } : {}), ...(i.effort ? { effort: i.effort } : {}) }); } });
       } catch (x) { out = { status: 'failed', error: x instanceof Error ? x.message : String(x) }; }
       phaseEnd();
       if (Object.keys(phases).length) { d.registry.update(e.runId, { phases }); log('driver.phases', { key: w.key, run: e.runId, kind: w.kind, ms: phases }); }
@@ -1136,6 +1140,7 @@ export function createDriver(d: DriverDeps): Driver {
    * @req FR:reactor/sweep-driver/doctor.refused
    */
   const doctorRefused = async (w: Work, runId: string, refused: import('./runner').Refusal[], error?: string) => {
+    toldKeys.add(w.key.toLowerCase());
     const k = w.key.toLowerCase();
     const f = { key: w.key, kind: 'refused' as const, refused, ...(error ? { error } : {}), runId };
     const res = await (d.doctor?.diagnose(f) ?? Promise.resolve(undefined)).catch((x: unknown) => { log('driver.failure', { error: x instanceof Error ? x.message : String(x) }); return undefined; });
@@ -1150,20 +1155,22 @@ export function createDriver(d: DriverDeps): Driver {
       api.poke();
       return;
     }
-    failureNotice(w, runId, error, res?.cause ?? error, res?.question, refused[0] ? [refused[0].tool, refused[0].target ?? refused[0].command].filter(Boolean).join(' ') : undefined);
+    failureNotice(w, runId, error, res?.cause ?? error);
   };
   /** The trail of a request as one line, for the details of a failure notice. @req FR:reactor/sweep-driver/run.reason */
   const trailText = (id: string): string => { const t = d.dispatcher.trail?.(id) ?? []; return t.length ? t.map((x) => `${x.state}${x.reason ? ` (${x.reason.replace(/\.$/, '')})` : ''}`).join(', then ') + '.' : 'Reactor ran the update, then looked for the cause of the failure.'; };
   /** One plain notice for a run that failed for a cause of Reactor: what failed, why, and the run log. @req FR:reactor/sweep-driver/doctor.escalate @req FR:reactor/sweep-driver/notice.copy */
-  const failureNotice = (w: Work, runId: string, error: string | undefined, cause: string | undefined, question?: string, step?: string) => {
+  const failureNotice = (w: Work, runId: string, error: string | undefined, cause: string | undefined) => {
     const id = `doctor:${w.key.toLowerCase()}`;
     const verb = w.resolve ? 'rebase' : w.kind === 'review' ? 'review' : baseId(w.id).startsWith('comment:') ? 'answer a comment on' : 'update';
     const label = prLabel(w.key, d.values()['queue.names']);
     details.set(id, { key: w.key, output: error ?? '' });
+    failedWork.set(id, w);
+    toldKeys.add(w.key.toLowerCase());
     // One short line; the full cause, the exact step, and the choices are in the details. @req FR:reactor/board-page/notify.pr.short @req FR:reactor/board-page/notify.details.flyout
     const noun = w.resolve ? 'Rebase' : w.kind === 'review' ? 'Review' : baseId(w.id).startsWith('comment:') ? 'Answer' : 'Update';
-    const text = prNotice(label, step ? `${noun} stopped. The AI needs your OK for one step.` : `${noun} failed.`);
-    runNotices.set(id, { id, at: new Date(clock.now()).toISOString(), kind: 'error', text, details: { explain: `Reactor could not ${verb} ${label}. ${sentence(cause ?? error ?? noReason())}`, ...(step ? { step } : {}), cause: sentence(cause ?? error ?? noReason()), tried: trailText(w.id), runLog: true, choices: [...(question ? [{ label: 'Allow the step', path: `/api/driver/notices/${encodeURIComponent(id)}/retry` }] : [])] }, ...(question ? { fix: question } : {}), group: `run.failed:${repoOfKey(w.key)}`, groupTitle: `Runs failed in ${repoLabel(repoOfKey(w.key), d.values()['queue.names'])}`, action: { label: 'Open run log', open: 'details' } });
+    const text = prNotice(label, `${noun} failed.`);
+    runNotices.set(id, { id, at: new Date(clock.now()).toISOString(), kind: 'error', text, details: { explain: `Reactor could not ${verb} ${label}. ${sentence(cause ?? error ?? noReason())}`, cause: sentence(cause ?? error ?? noReason()), tried: trailText(w.id), runLog: true }, group: `run.failed:${repoOfKey(w.key)}`, groupTitle: `Runs failed in ${repoLabel(repoOfKey(w.key), d.values()['queue.names'])}`, action: { label: 'Retry', path: `/api/driver/notices/${encodeURIComponent(id)}/retry` } });
     record({ key: w.key, kind: 'check', action: 'doctor', what: 'Reactor looked for the cause of a failed run', outcome: 'failed', cause: cause ?? error });
     log('driver.doctor', { key: w.key, run: runId, result: 'told the owner' });
     emit();
@@ -1192,7 +1199,7 @@ export function createDriver(d: DriverDeps): Driver {
     return q;
   };
   const buildQueueNow = (): import('./types').QueueSnapshot => buildQueueSnapshot({
-    d, clock, pending, autoItems, skipWhy, busy, blocked, failing, holding, isAuto, isAiRun, STARVE_MS, BACKOFF_MS, SNAPSHOT_ITEMS, lastWhy, failedAt, repeats, inflight,
+    d, clock, pending, autoItems, skipWhy, busy, blocked, failing, holding, isAuto, isAiRun, STARVE_MS, BACKOFF_MS, SNAPSHOT_ITEMS, lastWhy, failedAt, repeats, inflight, told: toldKeys,
     get sys() { return sys; }, get draining() { return draining; }, get paused() { return paused; },
   });
   /** Writes the queue to the log as one line. @req FR:reactor/sweep-driver/snapshot.log */
@@ -1680,7 +1687,24 @@ export function createDriver(d: DriverDeps): Driver {
     /** Lets the AI try again the work a notice is about: clears its cooldown and its park. @req FR:reactor/board-page/notify.details.flyout */
     raise(n) { runNotices.set(n.id, { id: n.id, at: new Date(clock.now()).toISOString(), kind: n.kind ?? 'warning', text: n.text, details: { explain: n.explain, ...(n.tried ? { tried: n.tried } : {}) }, fix: n.explain, action: n.action ?? { label: 'See details', open: 'details' } }); emit(); },
     clearNotice(id) { if (runNotices.delete(id)) emit(); },
-    retryNotice(id) { const k = details.get(id)?.key; if (!k) return false; api.clearWait(k); return true; },
+    // @req FR:reactor/sweep-driver/notice.copy
+    retryNotice(id) {
+      const k = details.get(id)?.key;
+      if (!k) return false;
+      const w = failedWork.get(id);
+      if (w) {
+        failedWork.delete(id);
+        toldKeys.delete(k.toLowerCase());
+        runNotices.delete(id);
+        // A request the owner asked for is asked for again; every other work returns to its group.
+        if (w.resolve) resolves.set(k.toLowerCase(), { key: w.key, files: w.resolve, repoClass: w.repoClass, at: new Date(clock.now()).toISOString() });
+        else if (baseId(w.id).startsWith('comment:')) halted.delete(baseId(w.id));
+        else if (!isAuto(w.id)) d.dispatcher.dispatch?.({ key: w.key, kind: w.kind as 'sweep', repoClass: w.repoClass, ...(w.command ? { command: w.command } : {}), origin: 'owner' });
+        emit();
+      }
+      api.clearWait(k);
+      return true;
+    },
     questionView: (id) => d.decisions?.byId?.(id)?.set,
     questionDraft: (id, answers) => d.decisions?.draft?.(id, answers) ?? false,
     // @req NFR:reactor/decisions/safe

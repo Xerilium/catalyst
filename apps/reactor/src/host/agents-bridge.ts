@@ -16,7 +16,7 @@ type Exec = (cmd: string, args: string[], o: { env: NodeJS.ProcessEnv; timeout: 
 const TOOLS = ['list_sessions', 'get_session', 'list_events', 'send_message'].map((t) => `mcp__ccd_session_mgmt__${t}`);
 const MAX_CALLS_PER_HOUR = 120;
 const BREAKER_FAILS = 3;
-const KEEP = new Set(['PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'TMPDIR', 'LANG', 'TERM', 'SystemRoot', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'ComSpec']);
+const KEEP = new Set(['PATH', 'HOME', 'CLAUDE_CONFIG_DIR', 'USER', 'LOGNAME', 'SHELL', 'TMPDIR', 'LANG', 'TERM', 'SystemRoot', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'ComSpec']);
 const PREFIX = /^(CLAUDE_CODE_|CLAUDE_AGENT_SDK_)/;
 // @req FR:reactor/releases/agents.bridge.setting
 const OFF = 'The Desktop bridge is off in Settings.';

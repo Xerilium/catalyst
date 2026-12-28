@@ -93,22 +93,24 @@ describe('a run that outlives the host', () => {
     await expect(h2.done).resolves.toMatchObject({ ok: false, retryable: false, error: 'The agent reported an error: Not signed in.' });
   });
   /** @req FR:reactor/sweep-driver/run.survive.refused */
-  it('stops an adopted run at its first refused step and ends it as refused, with no retry', async () => {
+  it('stops an adopted run that keeps trying refused steps, and ends it as refused, with no retry', async () => {
     const t = table({ 77: 1_000_000 });
     const f = file();
     const tk = ticker();
     const killed: number[] = [];
     const h = adoptRun(run(), { startOf: t.startOf, read: f.read, every: tk.every, kill: (p) => { killed.push(p); } })!;
-    f.add({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'git rebase origin/dev' } }] } });
-    tk.run();
-    expect(killed).toEqual([]);
-    f.add({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 't1', is_error: true, content: 'This command requires approval' }] } });
+    for (let i = 0; i < 8; i++) {
+      expect(killed).toEqual([]);
+      f.add({ type: 'assistant', message: { content: [{ type: 'tool_use', id: `t${i}`, name: 'Bash', input: { command: `git rebase origin/dev ${i}` } }] } });
+      f.add({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: `t${i}`, is_error: true, content: 'This command requires approval' }] } });
+      tk.run();
+    }
     tk.run();
     tk.run();
     expect(killed).toEqual([77]);
     delete t.rows[77];
     tk.run();
-    await expect(h.done).resolves.toMatchObject({ ok: false, retryable: false, refused: [{ tool: 'Bash' }], error: expect.stringContaining('blocked') });
+    await expect(h.done).resolves.toMatchObject({ ok: false, retryable: false, error: expect.stringContaining('does not allow') });
   });
   /** @req FR:reactor/sweep-driver/run.survive.send */
   it('stops its process on cancel, and sends a message by resuming the session once the pipe is gone', async () => {

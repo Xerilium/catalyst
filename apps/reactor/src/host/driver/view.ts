@@ -23,6 +23,8 @@ import { CAPACITY_SCOPES, type CapacityBox, type DriverView, type FlyoutData, ty
 
 /** What the queue view reads from the driver, as of one call. */
 export interface QueueFacts {
+  /** The PRs, in lower case, whose failure a Host notice tells. @req FR:reactor/sweep-driver/notice.copy */
+  told?: ReadonlySet<string>;
   d: DriverDeps;
   clock: Pick<Clock, 'now'>;
   /** The work that waits and runs, in order. */
@@ -200,7 +202,7 @@ export function buildQueueSnapshot(f: QueueFacts): QueueSnapshot {
       ...(global ? { hold: global } : {}),
       totals: queueTotals(items),
       items: items.slice(0, SNAPSHOT_ITEMS),
-      finished: finishedOf(d),
+      finished: finishedOf(d).map((e) => (e.outcome === 'failed' && f.told?.has(e.key.toLowerCase()) ? { ...e, told: true } : e)),
       sweepActive,
     };
 }

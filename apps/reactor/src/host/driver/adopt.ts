@@ -5,7 +5,7 @@
 import { execFileSync, spawn as nodeSpawn } from 'node:child_process';
 import { closeSync, mkdirSync, openSync, readdirSync, readSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { agentError, killTree, readFrom, refusedError, streamParser, type RunHandle, type RunResult } from './runner';
+import { MAX_REFUSALS, agentError, killTree, readFrom, refusedError, streamParser, type RunHandle, type RunResult } from './runner';
 import type { Run } from './types';
 import { SAME_MS, KEEP_DAYS } from '../limits';
 import { PS_LOOKUP_MS } from '../limits';
@@ -58,12 +58,12 @@ export function adoptRun(run: Run, { startOf = (p) => processStart(p), read = re
   const parser = streamParser();
   let at = 0;
   let cancelled = false;
-  // Set when the run was stopped at its first refused step, as a run that Reactor started is. @req FR:reactor/sweep-driver/run.survive.refused
+  // Set when the run was stopped for its refused steps, as a run that Reactor started is. @req FR:reactor/sweep-driver/run.survive.refused
   let refusedStop = false;
   const poll = () => {
     const t = read(outFile, at);
     if (t.length) { at += t.length; parser.push(t, true); }
-    if (parser.s.refused.length && !refusedStop && !cancelled && parser.s.isError === undefined) { refusedStop = true; kill(pid); }
+    if (parser.s.refused.length >= MAX_REFUSALS && !refusedStop && !cancelled && parser.s.isError === undefined) { refusedStop = true; kill(pid); }
   };
   let settle: (r: RunResult) => void = () => undefined;
   const done = new Promise<RunResult>((r) => { settle = r; });
@@ -76,7 +76,6 @@ export function adoptRun(run: Run, { startOf = (p) => processStart(p), read = re
     if (refusedStop) settle({ ok: false, error: refusedError(s)!, retryable: false, refused: s.refused });
     else if (cancelled) settle({ ok: false, cancelled: true });
     // No exit code is known for a process another host started: a result that is not an error means it ended well.
-    else if (s.isError === false && s.denied.length) settle({ ok: false, error: refusedError(s)!, retryable: false, refused: s.refused });
     else if (s.isError === false) settle({ ok: true, ...(s.session ? { sessionId: s.session } : {}), ...(s.answer.trim() ? { report: s.answer.trim() } : {}) });
     else settle({ ok: false, error: s.isError ? (s.why.trim() ? `The agent reported an error: ${s.why.trim()}` : agentError(s.listed || s.err)) : 'The run ended while Reactor was closed, with no result.', retryable: s.isError !== true });
   };

@@ -3078,11 +3078,11 @@ describe('the WIP label belongs to Reactor during an AI run', () => {
 });
 
 describe('a refused step', () => {
-  const refusedOut = { status: 'failed' as const, error: 'The AI session was blocked from running a command (Edit .claude/commands/help-wanted.md).', retryable: false, refused: [{ tool: 'Edit', target: '.claude/commands/help-wanted.md' }] };
+  const refusedOut = { status: 'failed' as const, error: 'The AI session kept trying steps that Reactor does not allow.', retryable: false, refused: [{ tool: 'Edit', target: '.claude/commands/help-wanted.md' }] };
   const notDone = { diagnose: async () => ({ signature: 'refused:Edit:.claude', action: 'ask' as const, cause: refusedOut.error }) };
   // @req FR:reactor/sweep-driver/run.refused.noretry
   // @req FR:reactor/sweep-driver/notice.copy
-  it('starts no second run, and tells the owner in plain words with the one blocked step and the run log', async () => {
+  it('starts no second run, and tells the owner once in plain words with a Retry that starts the work again', async () => {
     const r = rig({ values: { 'queue.names': 'o/r=FH' }, doctor: notDone });
     const driver = r.driver;
     driver.start();
@@ -3094,8 +3094,17 @@ describe('a refused step', () => {
     for (let i = 0; i < 5; i++) { r.clock.fire(130_000); await driver.tick(); await flush(); }
     expect(r.fx.started).toHaveLength(1);
     const n = driver.view().notices!.find((x) => x.id === 'doctor:o/r#640')!;
-    expect(n).toMatchObject({ kind: 'error', text: 'FH 640: Update stopped. The AI needs your OK for one step.', details: expect.objectContaining({ step: expect.stringContaining('help-wanted.md') }), action: { label: 'Open run log', open: 'details' } });
-    expect(n.text).not.toMatch(/fault|asked no question|tries/i);
+    expect(n).toMatchObject({ kind: 'error', text: 'FH 640: Update failed.', action: { label: 'Retry', path: '/api/driver/notices/doctor%3Ao%2Fr%23640/retry' } });
+    expect(n.details).not.toHaveProperty('step');
+    expect(`${n.text} ${JSON.stringify(n.details)}`).not.toMatch(/your OK|by hand|Bash|help-wanted/);
+    // The page adds no second notice of its own for this failure.
+    expect(driver.snapshot().finished.find((x) => x.key === 'o/r#640')).toMatchObject({ outcome: 'failed', told: true });
+    expect(driver.retryNotice('doctor:o/r#640')).toBe(true);
+    await flush();
+    await driver.tick();
+    await flush();
+    expect(r.fx.started).toHaveLength(2);
+    expect(driver.view().notices?.find((x) => x.id === 'doctor:o/r#640')).toBeUndefined();
   });
   // @req FR:reactor/sweep-driver/run.refused.noretry
   it('skips the whole resolve ladder: one resolve session, no wait, no rerun, no decision row', async () => {
@@ -3117,7 +3126,7 @@ describe('a refused step', () => {
     expect(r.fx.started.filter((p) => p.work.id.startsWith('resolve:'))).toHaveLength(1);
     expect(r.fx.started.some((p) => p.work.id.startsWith('rerun:'))).toBe(false);
     expect(decisions.list()).toEqual([]);
-    expect(driver.view().notices!.find((x) => x.id === 'doctor:o/r#640')!.text).toBe('FH 640: Rebase stopped. The AI needs your OK for one step.');
+    expect(driver.view().notices!.find((x) => x.id === 'doctor:o/r#640')!.text).toBe('FH 640: Rebase failed.');
   });
   // @req FR:reactor/sweep-driver/doctor.refused
   it('returns the work to its group only after the doctor recorded its fix, and claims it once', async () => {

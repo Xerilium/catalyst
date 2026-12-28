@@ -808,6 +808,8 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
     const stop = () => { clearTimeout(w.timer); watching.current.delete(key); };
     if (end) {
       if (end.outcome === 'done') tell(key, 'done', 'done');
+      // The notice of the Host already tells this failure, so the page takes its own one away. @req FR:reactor/sweep-driver/notice.copy
+      else if (end.told) notifyApi?.clearKey(prNoticeKey(key));
       else tell(key, { state: 'ended', outcome: end.outcome, reason: end.reason || S.actNoCause }, end.outcome === 'failed' ? 'error' : 'warning', { retry: true });
       stop();
     } else if (w.settled && Date.now() - w.settled >= 10000) {

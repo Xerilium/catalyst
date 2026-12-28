@@ -14,14 +14,74 @@ import { dirname } from 'node:path';
  * @req FR:reactor/sweep-driver/merge
  * @req FR:reactor/sweep-driver/switch.never
  */
-export function checkCommand(command: string, script: (name: string) => string | undefined, depth = 0, branches: string[] = ['main', 'master']): string | undefined {
+export function checkCommand(input: string, script: (name: string) => string | undefined, depth = 0, branches: string[] = ['main', 'master'], syntax?: string): string | undefined {
+  // The body of a quoted heredoc is data for a program that is no shell. @req FR:reactor/sweep-driver/switch.never.hook.heredoc
+  // `command` is what every rule reads; `shell` is what the shell syntax rules read.
+  const split = (text: string): [string, string] => {
+    const lines = text.split('\n');
+    const command: string[] = [];
+    const shell: string[] = [];
+    const outside: string[] = [];
+    const quotes: string[] = [''];
+    const kindOf = (before: string, after: string): number => {
+      const sub = before.lastIndexOf('$(');
+      // A substitution is data only as the value of a message flag; anywhere else its output may run.
+      if (sub >= 0 && !/(?:\s-[mbF]|--(?:message|body|title|notes)|\s-f\s+\w+=)[\s=]*"?$/.test(before.slice(0, sub))) return 0;
+      if (before.indexOf(String.fromCharCode(96)) >= 0) return 0;
+      const programs = [before.split(/[;&|(]/).pop() || ''].concat(after.split(/(?:\|\|?)/).slice(1));
+      let kind = 2;
+      for (const p of programs) {
+        const name = (p.trim().replace(/^(?:(?:env|nohup|time|command)\s+|\w+=\S*\s+)*/, '').split(/\s+/)[0] || '').replace(/^.*\//, '');
+        const k = /^(?:cat|tee|gh|git|jq)$/.test(name) ? 2 : /^(?:node|nodejs|ruby|perl|python[\d.]*)$/.test(name) ? 1 : 0;
+        if (k < kind) kind = k;
+      }
+      return kind;
+    };
+    for (let i = 0; i < lines.length; i++) {
+      const l = lines[i]!;
+      command.push(l); shell.push(l); outside.push(l);
+      const docs: { end: string; tabs: boolean; kind: number }[] = [];
+      for (let j = 0; j < l.length; j++) {
+        const c = l[j]!;
+        const q = quotes[quotes.length - 1];
+        if (q === "'") { if (c === "'") quotes.pop(); continue; }
+        if (c === '\\') { j++; continue; }
+        if (c === '$' && l[j + 1] === '(') { quotes.push('('); j++; continue; }
+        if (q === '"') { if (c === '"') quotes.pop(); continue; }
+        if (c === '"' || c === "'" || c === '(') { quotes.push(c); continue; }
+        if (c === ')') { if (quotes.length > 1) quotes.pop(); continue; }
+        if (c === '#' && (j === 0 || /\s/.test(l[j - 1]!))) break;
+        if (c !== '<' || l[j + 1] !== '<') continue;
+        if (l[j + 2] === '<') { j += 2; continue; }
+        const m = /^<<(-?)\s*(?:'([^']+)'|"([^"]+)"|\\(\w+)|(\w+))/.exec(l.slice(j));
+        if (!m) continue;
+        const quoted = m[5] === undefined;
+        docs.push({ end: (m[2] || m[3] || m[4] || m[5])!, tabs: m[1] === '-', kind: quoted ? kindOf(l.slice(0, j), l.slice(j + m[0].length)) : 0 });
+        j += m[0].length - 1;
+      }
+      for (const d of docs) {
+        let k = i + 1;
+        while (k < lines.length && (d.tabs ? lines[k]!.replace(/^\t+/, '') : lines[k]) !== d.end) k++;
+        // With no end line the text is not a heredoc that can be told apart, so all of it is checked.
+        if (k >= lines.length) return [text, text];
+        const body = lines.slice(i + 1, k);
+        if (d.kind < 2) command.push(...body);
+        if (d.kind < 1) shell.push(...body);
+        command.push(lines[k]!); shell.push(lines[k]!);
+        i = k;
+      }
+    }
+    // A command that starts a shell may run what a heredoc wrote, so nothing is set aside then.
+    if (/(?:^|[;&|(]\s*)(?:(?:ba|z|da|k)?sh|pwsh|source|eval|xargs|chmod|\.)(?=\s|$)|(?:^|[;&|(]\s*)\.\//m.test(outside.join('\n'))) return [text, text];
+    return [command.join('\n'), shell.join('\n')];
+  };
+  const [command, shell] = syntax === undefined ? split(input) : [input, syntax];
   // The default branch is the one the repo names; main and master are the guess only when it is unknown. @req FR:reactor/sweep-driver/switch.never.hook.hardening
   // `git` may carry options before the verb, such as `-C dir` or `-c key=value`, so each push rule starts from this prefix.
   const gp = 'git(?:\\s+(?:-[Cc]\\s*\\S+|--[\\w-]+(?:=\\S+)?))*\\s+push\\b';
   const protectedRe = new RegExp(gp + '[^;&|\\n]*[\\s:](?:refs/heads/)?(' + branches.map((b) => b.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')(?=[\\s;&|)`]|$)');
   const rules: [RegExp, string][] = [
     [/\bgh\s+alias\b/, 'A run MUST NOT set a gh alias.'],
-    [/\beval\b/, 'A run MUST NOT use eval.'],
     [/\bgh\s+auth\s+(?:token\b|status\b[^;&|\n]*\s(?:-t|--show-token)\b)/, 'A run MUST NOT read a secret, such as the GitHub token.'],
     [/\bgh(?:\s+-\S+(?:\s+[^-\s]\S*)?)*\s+pr(?:\s+-\S+(?:\s+[^-\s]\S*)?)*\s+merge\b/, 'A run MUST NOT merge a PR. Reactor merges only with `npx catalyst pr`.'],
     [/(^|[\s;&|(])sudo\b/, 'A run MUST NOT run a command as root.'],
@@ -46,7 +106,6 @@ export function checkCommand(command: string, script: (name: string) => string |
     [/\bclaude\b[^;&|\n]*\s--(?:cloud|remote|teleport)\b/, 'A run MUST NOT start a cloud session.'],
     [/\bgit\s+config\b[^;&|\n]*(?:alias\.|core\.|credential|\binclude|\burl\.|\s--(?:global|system|add|unset)\b)|\bgit\s+(?:-[Cc]\s*\S+\s+)*-c\s*(?:alias|core|credential)\./, 'A run MUST NOT change the git config, an alias, or a hook.'],
     [/\bgit\s+remote\s+(?:add|set-url|rename)\b/, 'A run MUST NOT change a git remote.'],
-    [/(?:^|[;&|(]\s*)alias\s+\S+=|(?:^|[;&|(]\s*)function\s+\w+|(?:^|[;&|(]\s*)\w+\s*\(\)\s*\{/, 'A run MUST NOT define a shell alias or function.'],
     // Any call to a GitHub API host is refused; a header for the app under test, on localhost or another host, is a live test and stays open. A secret in a header is refused by the secret rules below. @req FR:reactor/sweep-driver/switch.never.curl
     [/\b(?:curl|wget)\b[^\n]*(?:\bapi\.github\.com|\buploads\.github\.com|\bgithub\.com\/api\b)/i, 'A run MUST NOT call the GitHub API by hand. Use gh.'],
     [/\$\{?[A-Za-z_]*(?:TOKEN|SECRET|PASSWORD|API_KEY|APIKEY|PAT)\b/, 'A run MUST NOT read a secret.'],
@@ -54,10 +113,16 @@ export function checkCommand(command: string, script: (name: string) => string |
     // A credential store is refused by its name, in the project too: `.npmrc` and `.env` can hold a token. `.env.example`, a doc about env, and a grep for the word env stay open.
     [/\.config\/gh\b|\.ssh\/|\.aws\/|\.npmrc\b|\.git-credentials|\.netrc\b|\.claude\.json|(?:^|[\s\/])\.env(?:\s|$)|\bsecurity\s+find-|\bgit\s+credential\b|credential\.helper/, 'A run MUST NOT read a secret or a credential file.'],
   );
+  const syntaxRules: [RegExp, string][] = [
+    [/\beval\b/, 'A run MUST NOT use eval.'],
+    [/(?:^|[;&|(\n]\s*)alias\s+\S+=|(?:^|[;&|(\n]\s*)function\s+\w+|(?:^|[;&|(\n]\s*)\w+\s*\(\)\s*\{/, 'A run MUST NOT define a shell alias or function.'],
+  ];
   // The same text with quotes and backslashes taken out, so `gh "pr" merge` and `g\'\'h pr merge` read as they run.
-  const flat = command.replace(/\\(?=\S)/g, '').replace(/["']/g, '');
+  const flatten = (t: string) => t.replace(/\\(?=\S)/g, '').replace(/["']/g, '');
+  const flat = flatten(command);
+  for (const text of [shell, flatten(shell)]) for (const [re, why] of syntaxRules) if (re.test(text)) return why;
   for (const text of flat === command ? [command] : [command, flat]) for (const [re, why] of rules) if (re.test(text)) return why;
-  if (flat !== command) { const w = checkCommand(flat, script, depth, branches); if (w) return w; }
+  if (flat !== command) { const w = checkCommand(flat, script, depth, branches, flatten(shell)); if (w) return w; }
   const pm = protectedRe.exec(command) ?? protectedRe.exec(flat);
   if (pm) return `A run MUST NOT push to ${pm[1]}.`;
   // A shell string runs a command too, so the command inside it gets the same check.
@@ -87,8 +152,11 @@ export function checkCommand(command: string, script: (name: string) => string |
   return undefined;
 }
 
+/** Files change through the edit tools, which are reviewable. @req FR:reactor/sweep-driver/run.prompt.edit */
+export const EDIT_WITH_TOOLS = 'Edit files with the edit tools, not with scripts.';
+
 /** What a run is told before it starts, so it does not try the steps Reactor does itself. @req FR:reactor/sweep-driver/run.refused.soft */
-export const GUARD_NOTE = 'Reactor sets the labels of a PR, the WIP label included, and starts workflows itself. Do not add or remove a label, and do not run or rerun a workflow. These are not blocked work: go on without them and do not ask for them.';
+export const GUARD_NOTE = 'Reactor sets the labels of a PR, the WIP label included, and starts workflows itself. Do not add or remove a label, and do not run or rerun a workflow. These are not blocked work: go on without them and do not ask for them. ' + EDIT_WITH_TOOLS;
 
 /**
  * The hook file: Node reads the tool call on stdin and exits 2 with the reason for a denied step, which Claude Code turns into a refusal.

@@ -130,6 +130,8 @@ describe('open a chat', () => {
     expect(r.made).toHaveLength(1);
     expect(r.calls[0]!.o.resume).toBeUndefined();
     expect(r.calls[0]!.o.appendSystemPrompt).toContain('the PR fixes login');
+    // @req FR:reactor/sweep-driver/run.prompt.edit
+    expect(r.calls[0]!.o.appendSystemPrompt).toContain('Edit files with the edit tools, not with scripts.');
     expect(r.calls[0]!.o.cwd).toBe('/work/new');
   });
   // @req FR:reactor/chat/open.folder

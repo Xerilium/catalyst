@@ -154,6 +154,14 @@ describe('cli runner', () => {
     await exec([c.r], { settings: () => 'H' }).run(work(), ctx().c);
     expect(c.specs[0]!.settings).toBe('H');
   });
+  // @req FR:reactor/sweep-driver/run.prompt.instructions
+  it('narrows no setting source, so a run reads the user settings and CLAUDE.md as the own session of the owner does', async () => {
+    const child = fakeChild();
+    let seen: string[] = [];
+    const r = cliRunner({ spawn: ((_c: string, args: string[]) => { seen = args; setTimeout(() => child.emit('spawn'), 0); return child; }) as never, platform: 'darwin' });
+    await r.launch(spec());
+    expect(seen.join(' ')).not.toMatch(/--setting-sources|--bare|--safe-mode/);
+  });
   // @req FR:reactor/sweep-driver/run.backend
   it('spawns claude -p with stream-json, the lists, and the prompt on stdin', async () => {
     const child = fakeChild();
@@ -888,6 +896,9 @@ describe('model and effort of a local run', () => {
     const h = await r.launch({ ...spec(), settings: '{"hooks":{"x":1}}', resume: 'sess-1234567', model: 'opus' });
     expect(h.ranWith).toBe('claude -p --output-format stream-json --verbose --model opus --allowedTools Read,Bash(ls:*) --disallowedTools Bash(gh pr merge:*) --settings <hook> --resume sess-1234567');
     expect(h.ranWith).not.toContain('SECRET PROMPT');
+    /** @req FR:reactor/sweep-driver/registry.record.with */
+    expect(h.ranArgs?.join(' ')).toBe(h.ranWith);
+    expect(h.ranArgs).toContain('Bash(gh pr merge:*)');
   });
   /** @req FR:reactor/sweep-driver/settings.card.model */
   // @req FR:reactor/sweep-driver/registry.record.model
@@ -1030,7 +1041,7 @@ describe('the tools of a run in its own folder', () => {
     const c = fakeRunner('cli', { result: { ok: true, report: 'I cannot resolve the 6 review threads because gh api is blocked here; allow gh api or resolve them yourself.' } });
     const out = await exec([c.r]).run(work({ kind: 'sweep' }), ctx().c);
     expect(out).toMatchObject({ status: 'failed', noRetry: true, refused: [expect.objectContaining({ tool: 'Bash' })] });
-    expect(out.error).toMatch(/blocked|permission/i);
+    expect(out.error).toContain('does not allow');
   });
   // @req FR:reactor/sweep-driver/doctor.known
   it('adds what the doctor allowed for this install to every run, and the bypass with it', async () => {

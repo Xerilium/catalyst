@@ -100,7 +100,7 @@ export interface RunContext {
   /** Reports the Claude session id as soon as the output names it. @req FR:reactor/sweep-driver/run.session.early */
   session?: (id: string) => void;
   /** Reports the backend and the pid, or the link of a cloud session, once the run started. @req FR:reactor/sweep-driver/cloud.track.link */
-  spawned(info: { backend: string; pid?: number; url?: string; /** The literal command line, redacted. @req FR:reactor/sweep-driver/registry.record.command */ command?: string; /** @req FR:reactor/sweep-driver/registry.record.with */ ranWith?: string; /** The model and the effort the run used, when set. @req FR:reactor/sweep-driver/settings.card.model */ model?: string; effort?: string; /** The output file, the start time of the process, and the folder, for a later host to adopt the run. @req FR:reactor/sweep-driver/run.survive */ outFile?: string; procStart?: number; cwd?: string }): void;
+  spawned(info: { backend: string; pid?: number; url?: string; /** The literal command line, redacted. @req FR:reactor/sweep-driver/registry.record.command */ command?: string; /** @req FR:reactor/sweep-driver/registry.record.with */ ranWith?: string; ranArgs?: string[]; /** The model and the effort the run used, when set. @req FR:reactor/sweep-driver/settings.card.model */ model?: string; effort?: string; /** The output file, the start time of the process, and the folder, for a later host to adopt the run. @req FR:reactor/sweep-driver/run.survive */ outFile?: string; procStart?: number; cwd?: string }): void;
   /** The id of the run in the registry. @req FR:reactor/sweep-driver/cloud.prompt */
   runId?: string;
   /** Hands the driver a channel to the running agent, when the backend takes messages while it works. @req FR:reactor/sweep-driver/live.send */
@@ -242,9 +242,9 @@ const RAN_WITH: Record<string, string> = { cli: 'claude -p', sdk: 'Claude Agent 
  * @req FR:reactor/sweep-driver/registry.record.command
  * @req FR:reactor/sweep-driver/registry.private.body
  */
-export function launchLine(backend: string, _spec: Pick<LaunchSpec, 'resume' | 'maxTurns'>, task: string, ranWith?: string): { command: string; ranWith: string } {
+export function launchLine(backend: string, _spec: Pick<LaunchSpec, 'resume' | 'maxTurns'>, task: string, ranWith?: string, ranArgs?: string[]): { command: string; ranWith: string; ranArgs?: string[] } {
   const command = task.split('\n')[0]!.trim();
-  return { command: redact(command) ?? command, ranWith: ranWith ?? RAN_WITH[backend] ?? backend };
+  return { command: redact(command) ?? command, ranWith: ranWith ?? RAN_WITH[backend] ?? backend, ...(ranArgs ? { ranArgs } : {}) };
 }
 
 /**
@@ -374,7 +374,7 @@ export function createUiExecutor({ names, runners, lists, runtime, settings = ()
     let checked = false;
     let prepped = false;
     let warning: string | undefined;
-    const said = (backend: string, s: Pick<LaunchSpec, 'resume' | 'maxTurns'>, h?: RunHandle) => launchLine(backend, s, prompt, h?.ranWith);
+    const said = (backend: string, s: Pick<LaunchSpec, 'resume' | 'maxTurns'>, h?: RunHandle) => launchLine(backend, s, prompt, h?.ranWith, h?.ranArgs);
     try {
       const base = only ?? lists();
       const own = w !== VERIFY_WORK && w !== DOCTOR_WORK;
@@ -476,7 +476,7 @@ export function createUiExecutor({ names, runners, lists, runtime, settings = ()
       }
       // A report that asks the owner to allow a step is a fault of Reactor: no question, no retry, and the doctor looks at it. @req FR:reactor/sweep-driver/run.refused.complaint
       let refusedC = refused0;
-      if (st === 'done' && report && PERMISSION_COMPLAINT.test(report)) { st = 'failed'; retryable = false; noRetry = true; error = 'The AI reported that a step was blocked by permissions, so Reactor treats the run as failed. Reactor looks at the cause.'; refusedC = [{ tool: 'Bash', target: (PERMISSION_COMPLAINT.exec(report)?.[0] ?? '').slice(0, 160) }]; }
+      if (st === 'done' && report && PERMISSION_COMPLAINT.test(report)) { st = 'failed'; retryable = false; noRetry = true; error = 'The AI session could not finish a step that Reactor does not allow.'; refusedC = [{ tool: 'Bash', target: (PERMISSION_COMPLAINT.exec(report)?.[0] ?? '').slice(0, 160) }]; }
       const noMergeWhy = st === 'done' ? await finish(w) : undefined;
       return { status: st, ...(noMergeWhy ? { noMerge: noMergeWhy } : {}), ...(error ? { error } : {}), ...(retryable !== undefined ? { retryable } : {}), ...(exitCode !== undefined ? { exitCode } : {}), ...(report ? { report } : {}), ...(sessionId ? { sessionId } : {}), ...(warning ? { warning } : {}), ...(noCatalyst ? { noCatalyst } : {}), ...(refusedC ? { refused: refusedC } : {}), ...(conflicts ? { conflicts } : {}), ...(noRetry ? { noRetry } : {}), ...(output ? { output } : {}), ...(detached ? { detached: true } : {}), ...(kept ? { kept: true } : {}) };
     },
@@ -517,7 +517,7 @@ export function createUiExecutor({ names, runners, lists, runtime, settings = ()
       // The copy of the repo, with no download. @req FR:reactor/sweep-driver/status.deps
       const [cmd, args] = ready.cmd(['pr', n]);
       // @req FR:reactor/sweep-driver/registry.record.command
-      ctx.spawned({ backend: 'command', command: `catalyst pr ${n}`, ranWith: redact([cmd, ...args].join(' '))! });
+      ctx.spawned({ backend: 'command', command: `catalyst pr ${n}`, ranWith: redact([cmd, ...args].join(' '))!, ranArgs: [cmd, ...args].map((a) => redact(a) ?? a) });
       ctx.phase?.('run');
       const r = await exec(cmd, args, { cwd: wt.dir, env: runEnv(env), signal: ctx.signal });
       if (ctx.signal.aborted) return { status: 'cancelled' };

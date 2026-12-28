@@ -256,7 +256,7 @@ export interface QueueSnapshot {
   /** At most 200 items, running first. */
   items: QueueItem[];
   /** The last runs that ended, newest first: how each ended and why, so a page can tell done from failed from never started. @req FR:reactor/sweep-driver/queue.reason.each */
-  finished: Array<{ key: string; kind: string; outcome: 'done' | 'failed' | 'cancelled'; reason?: string; /** Who ended it, when the host recorded it. */ by?: import('../dispatch').EndedBy; /** True when the host recorded no cause: the page says so and never guesses. @req FR:reactor/sweep-driver/request.trail.by */ noReason?: true; at: string; /** The request this run answered, with the states it went through. @req FR:reactor/sweep-driver/request.trail */ request?: string; trail?: Array<{ at: string; state: string; reason?: string; by?: import('../dispatch').EndedBy }> }>;
+  finished: Array<{ key: string; kind: string; outcome: 'done' | 'failed' | 'cancelled'; /** True when a Host notice tells this failure. */ told?: boolean; reason?: string; /** Who ended it, when the host recorded it. */ by?: import('../dispatch').EndedBy; /** True when the host recorded no cause: the page says so and never guesses. @req FR:reactor/sweep-driver/request.trail.by */ noReason?: true; at: string; /** The request this run answered, with the states it went through. @req FR:reactor/sweep-driver/request.trail */ request?: string; trail?: Array<{ at: string; state: string; reason?: string; by?: import('../dispatch').EndedBy }> }>;
   /** Each PR of My WIP, and what puts it there: a run of Reactor, an agent session, or a WIP label. */
   sweepActive: Array<{ key: string; reactorRun: boolean; agent?: string; wipAt?: string }>;
 }
@@ -404,6 +404,8 @@ export interface Run {
   command?: string;
   /** What ran the run, such as `claude (local CLI)`. @req FR:reactor/sweep-driver/registry.record.with */
   ranWith?: string;
+  /** The program and each argument of what ran it, redacted. @req FR:reactor/sweep-driver/registry.record.with */
+  ranArgs?: string[];
   /** The first line of the final report of the run. @req FR:reactor/chat/activity.detail */
   outcome?: string;
 }

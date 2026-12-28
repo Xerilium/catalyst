@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events';
 import { describe, expect, it } from 'vitest';
-import { cliRunner, refusedError, streamParser, type LaunchSpec } from '../src/host/driver/runner';
+import { MAX_REFUSALS, REFUSED_ERROR, cliRunner, streamParser, type LaunchSpec } from '../src/host/driver/runner';
 import type { Work } from '../src/host/driver/executor';
 
 const work: Work = { id: 'q1', key: 'o/r#5', kind: 'assist', repoClass: 'other', at: '2026-12-17T10:00:00Z' };
@@ -25,31 +25,30 @@ async function finish(lines: string[], code = 0) {
   return h.done;
 }
 
-describe('a refused command ends the run as failed', () => {
+describe('a refused command does not end the run', () => {
+  const many = (n: number, command = 'git rebase origin/dev') => Array.from({ length: n }, (_x, i) => [use(`t${i}`, `${command} ${i}`), refusal(`t${i}`, 'This command requires approval')]).flat();
   // @req FR:reactor/sweep-driver/run.refused
   // @req FR:reactor/sweep-driver/run.prompt.noask
-  it('fails a run whose tool call needed approval, and names the blocked step in a few words, though the agent said done', async () => {
-    const r = await finish([use('t1', 'git rebase origin/dev'), refusal('t1', 'This command requires approval'), ok]);
-    expect(r.ok).toBe(false);
-    expect(r).toMatchObject({ error: 'The AI session was blocked from running a command (Bash git).', retryable: false, refused: [{ tool: 'Bash', command: 'git rebase origin/dev' }] });
-    expect(r.ok === false && r.error).not.toMatch(/npm|pnpm|yarn/);
+  it('ends the run by its own result when the agent worked around a refusal', async () => {
+    expect(await finish([...many(1), ok])).toMatchObject({ ok: true, report: 'Done.' });
+    expect(await finish([use('t2', 'gh pr ready 5'), refusal('t2', 'Reactor blocked this step: A run MUST NOT mark a PR ready or close it.'), ok])).toMatchObject({ ok: true });
+    expect(await finish([line({ type: 'result', subtype: 'success', is_error: false, result: 'ok', permission_denials: [{ tool_name: 'Bash', tool_use_id: 't9', tool_input: { command: 'rm -rf build' } }] })])).toMatchObject({ ok: true });
   });
   // @req FR:reactor/sweep-driver/run.refused
-  it('fails on a permission_denials list in the result, and on a refusal by the guard', async () => {
-    const a = await finish([line({ type: 'result', subtype: 'success', is_error: false, result: 'ok', permission_denials: [{ tool_name: 'Bash', tool_use_id: 't9', tool_input: { command: 'rm -rf build' } }] })]);
-    expect(a).toMatchObject({ ok: false, error: expect.stringContaining('Bash rm') });
-    const b = await finish([use('t2', 'gh pr ready 5'), refusal('t2', 'Reactor blocked this step: A run MUST NOT mark a PR ready or close it.'), ok]);
-    expect(b).toMatchObject({ ok: false, error: expect.stringContaining('Bash gh'), refused: [{ tool: 'Bash', guard: true }] });
-  });
-  // @req FR:reactor/sweep-driver/run.refused
-  it('names the tool and the path when a non-Bash tool was refused, shows one blocked step, and keeps each refusal once in the list', async () => {
-    const denials = ['a', 'b', 'c', 'd', 'a'].map((n, i) => ({ tool_name: 'Bash', tool_use_id: `t${i}`, tool_input: { command: `cmd-${n}` } }));
-    const r = await finish([line({ type: 'result', is_error: false, result: 'ok', permission_denials: [{ tool_name: 'Write', tool_input: { file_path: '/x/y.txt' } }, ...denials] })]);
-    expect(r.ok).toBe(false);
-    const e = r.ok === false ? r.error ?? '' : '';
-    expect(e).toBe('The AI session was blocked from running a command (Write /x/y.txt).');
-    expect(r.ok === false && r.refused).toHaveLength(5);
-    expect(r.ok === false && r.refused!.filter((x) => x.command === 'cmd-a')).toHaveLength(1);
+  it('stops the process tree when the agent keeps trying, and ends the run with one plain sentence', async () => {
+    const c = child(4242);
+    const signals: [number, string][] = [];
+    const h = await cliRunner({ platform: 'linux', kill: (p: number, s: string) => { signals.push([p, s]); }, timer: () => undefined, spawn: (() => { setTimeout(() => c.emit('spawn'), 0); return c; }) as never } as never).launch(spec());
+    const lines = many(MAX_REFUSALS);
+    for (const l of lines.slice(0, -1)) c.stdout.emit('data', Buffer.from(l));
+    expect(signals).toEqual([]);
+    c.stdout.emit('data', Buffer.from(lines.at(-1)!));
+    expect(signals).toEqual([[-4242, 'SIGTERM']]);
+    c.emit('close', null);
+    const r = await h.done;
+    expect(r).toMatchObject({ ok: false, retryable: false, error: REFUSED_ERROR });
+    expect(r.ok === false && r.refused).toHaveLength(MAX_REFUSALS);
+    expect(r.ok === false && r.error).not.toMatch(/Bash|git|npm|pnpm|yarn/);
   });
   // @req FR:reactor/sweep-driver/run.refused
   it('leaves a run with no refusal done, and an error with no refusal keeps its own words', async () => {
@@ -64,8 +63,8 @@ describe('a refused command ends the run as failed', () => {
     const p = streamParser();
     p.push(use('t1', 'curl -H "Authorization: Bearer ghp_abcdefghijklmnopqrstuvwxyz0123456789" x'));
     p.push(refusal('t1', 'This command requires approval'));
-    expect(refusedError(p.s)).not.toContain('ghp_abcdefghijklmnopqrstuvwxyz0123456789');
-    expect(refusedError(p.s)).toContain('curl');
+    expect(JSON.stringify(p.s.refused)).not.toContain('ghp_abcdefghijklmnopqrstuvwxyz0123456789');
+    expect(JSON.stringify(p.s.refused)).toContain('curl');
   });
 });
 
@@ -82,24 +81,6 @@ describe('the arguments of a run in its own folder', () => {
     expect(on.join(' ')).toContain('--permission-mode bypassPermissions');
     expect(on.join(' ')).toContain('--disallowedTools Bash(gh pr merge:*)');
     expect((await run({})).join(' ')).not.toContain('--permission-mode');
-  });
-});
-
-describe('a run stops at its first refused step', () => {
-  // @req FR:reactor/sweep-driver/run.refused.first
-  it('signals the process tree at the first refusal, before the agent goes on, and ends the run as refused with no retry', async () => {
-    const c = child(4242);
-    const signals: [number, string][] = [];
-    const h = await cliRunner({ platform: 'linux', kill: (p: number, s: string) => { signals.push([p, s]); }, timer: () => undefined, spawn: (() => { setTimeout(() => c.emit('spawn'), 0); return c; }) as never } as never).launch(spec());
-    c.stdout.emit('data', Buffer.from(use('t1', 'python3 - <<EOF')));
-    expect(signals).toEqual([]);
-    c.stdout.emit('data', Buffer.from(refusal('t1', 'This command requires approval')));
-    expect(signals).toEqual([[-4242, 'SIGTERM']]);
-    // Output that comes after the refusal changes nothing.
-    c.stdout.emit('data', Buffer.from(use('t2', 'ls')));
-    expect(signals).toHaveLength(1);
-    c.emit('close', null);
-    expect(await h.done).toMatchObject({ ok: false, retryable: false, error: expect.stringContaining('blocked'), refused: [{ tool: 'Bash' }] });
   });
 });
 
