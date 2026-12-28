@@ -22,7 +22,6 @@ import { KindIcon, OWN_AGENT_KINDS } from '../rows';
 import type { FocusChrome } from './chrome';
 import { cardActions, plainAction, verdictOf, type CardAction } from './actions';
 import { extraOf, unblocksOf } from './extra';
-import { factsOf } from './facts';
 import { ShipTrack } from './ShipTrack';
 import { outcomeOf } from './resolve';
 import { isStep } from '@xerilium/catalyst-queue/path';
@@ -738,7 +737,7 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
           </div>
           <section className="rx-fo-q" aria-label={S.focusQuestion}>
             {dec
-              ? <DecisionCard questions={dec} facts={factsOf(row, now)} open={open} onAnswer={(a) => hold(row, 'done', 'Answered', a)} onOpenPr={() => open(row.url, { external: true })} extra={<>{backBtn()}<Button appearance="secondary" size="small" data-testid="focus-open-pr" onClick={() => open(row.url, { external: true })}>{S.focusOpenPr}</Button>{skipBtn}{overflowMenu}</>} />
+              ? <DecisionCard questions={dec} row={row} now={now} open={open} onAnswer={(a) => hold(row, 'done', 'Answered', a)} onOpenPr={() => open(row.url, { external: true })} extra={<>{backBtn()}<Button appearance="secondary" size="small" data-testid="focus-open-pr" onClick={() => open(row.url, { external: true })}>{S.focusOpenPr}</Button>{skipBtn}{overflowMenu}</>} />
               : q
               ? <DecisionSet set={q.set} prKey={q.prKey} open={open} onDone={(a) => { hold(row, 'done', 'Answered', a); }} extra={<>{backBtn()}{skipBtn}{overflowMenu}</>} {...(onRestate ? { onRestate: () => onRestate(row) } : {})} />
               : (

@@ -71,9 +71,9 @@
 .rx-fo-q .rx-dq-live:empty, .rx-fo-q .rx-dq-review:empty { display: none; }
 .rx-fo-q .rx-dq-live { margin: 0; min-height: 0; }
 /* One action row: Submit, Skip, the overflow, and Back from the second question on. @req FR:reactor/focus/layout.actions.one */
-.rx-fo-q .rx-iv-f, .rx-fo-acts { display: flex; justify-content: flex-start; flex-wrap: wrap; align-items: center; gap: 8px; margin: 24px 0 0; padding: 0; border: 0; }
-.rx-fo-q .rx-iv-f > .fui-Button, .rx-fo-acts > .fui-Button, .rx-fo-acts .fui-MenuTrigger > .fui-Button { min-height: 40px; border-radius: 10px; font-size: 14px; line-height: 20px; font-weight: 600; padding-inline: 20px; }
-.rx-fo-q .rx-iv-f > [data-testid=focus-overflow], .rx-fo-acts > [data-testid=focus-overflow], .rx-fo-q .rx-iv-f [data-testid=focus-overflow] { min-width: 40px; padding-inline: 0; }
+.rx-fo-q .rx-iv-f, .rx-fo-q .rx-qact, .rx-fo-acts { display: flex; justify-content: flex-start; flex-wrap: wrap; align-items: center; gap: 8px; margin: 24px 0 0; padding: 0; border: 0; }
+.rx-fo-q .rx-iv-f > .fui-Button, .rx-fo-q .rx-qact > .fui-Button, .rx-fo-acts > .fui-Button, .rx-fo-acts .fui-MenuTrigger > .fui-Button { min-height: 40px; border-radius: 10px; font-size: 14px; line-height: 20px; font-weight: 600; padding-inline: 20px; }
+.rx-fo-q .rx-iv-f > [data-testid=focus-overflow], .rx-fo-acts > [data-testid=focus-overflow], .rx-fo-q .rx-iv-f [data-testid=focus-overflow], .rx-fo-q .rx-qact > [data-testid=focus-overflow] { min-width: 40px; padding-inline: 0; }
 .rx-fo-q .rx-iv-back { margin-inline-start: auto; }
 .rx-fo-q > .rx-fo-acts { margin-block-start: 24px; }
 .rx-fo-sum > .rx-fo-acts { position: sticky; bottom: 0; z-index: 1; margin-block-start: var(--gen-space-l); padding-block: var(--gen-space-l); background: var(--gen-color-surface-1); }
@@ -155,7 +155,6 @@ a.rx-fo-ref:hover { color: var(--gen-color-text-primary); text-decoration: under
 .rx-fo-reply { display: flex; flex-direction: column; align-items: flex-start; gap: var(--gen-space-s); }
 .rx-fo-reply .fui-Textarea { width: 100%; }
 .rx-fo-det { margin-block: var(--gen-space-s); }
-.rx-fo-sec { margin-block-start: var(--gen-space-s); }
 /* The path to ship: the due chip, the milestone, the track. @req FR:reactor/focus/path */
 .rx-sh-chip { margin-inline-start: 8px; flex: none; display: inline-flex; align-items: center; gap: 8px; height: 24px; padding: 0 10px; border-radius: 12px; font-size: 12px; line-height: 16px; font-weight: 600; background: var(--gen-color-surface-raised); color: var(--gen-color-text-primary); box-shadow: inset 0 0 0 1px var(--gen-color-surface-stroke); }
 .rx-sh-chip[data-u=soon] { background: var(--gen-color-status-warning-bg); color: var(--gen-color-status-warning-fg); }

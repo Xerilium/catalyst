@@ -206,6 +206,7 @@ Project Maintainer needs the card in a fixed order, so that the eye lands on the
   - **FR:layout.question.none** (P0): Card MUST NOT show `No recommendation yet`
 - **FR:layout.more** (P2): Card MUST show a collapsed `More context` block with the deep context of the PR below the question
 - **FR:layout.actions** (P0): Card MUST show at most one primary button, two secondary buttons, and an overflow menu
+  - **FR:layout.actions.one** (P0): Every card MUST show all its actions in one row, the primary first, the send button of a reply or a choice included, with no other content between them
   - **FR:layout.actions.valid** (P0): Card MUST offer only the actions that are valid for the PR
   - **FR:layout.actions.question** (P1): Card MUST take the options of a targeted question from the question, and not from the PR actions
   - **FR:layout.actions.skip** (P0): `Skip` MUST be the last secondary button, and always sit in the same place
@@ -232,7 +233,7 @@ Project Maintainer needs a short AI review on a card with no question, so that a
   - **FR:review.fix.stay** (P1): A fix button that only opens a page MUST keep the card in the walkthrough
 - **FR:card.decision** (P1): The card of a decision MUST read as the decision: the heading is the question itself (never `Answer the question`), the text under it is the context that explains the question and its options, and a decision may hold any number of questions
   - **FR:card.decision.answers** (P1): Each option of a question MUST be a radio, or a checkbox when many apply, and one confirm button MUST send the answer; a question with no options, or with free text allowed, MUST show a text box whose reply goes to the agent; a decision with several questions MUST send all its answers together with one button
-  - **FR:card.decision.details** (P2): The size, checks, review state, and last activity MUST sit in a collapsed `Details` section after the answers; `Open the PR` and `Skip` stay as secondary buttons
+  - **FR:card.decision.details** (P2): The facts strip of `FR:review.facts` MUST sit in a collapsed `Details` section after the action row
   - **FR:card.decision.shared** (P1): Card MUST show its questions through the shared question card of the chat, `FR:reactor/chat/ask.card`, one at a time
 
 ### FR:card: Decide each PR on one card

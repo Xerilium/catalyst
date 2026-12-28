@@ -437,3 +437,50 @@ run('the facts row of Details', () => {
     } finally { await page.close(); }
   }, 90000);
 });
+
+// @req FR:reactor/focus/layout.actions.one
+// @req FR:reactor/focus/review.facts.align
+run('the card of a decision', () => {
+  let browser: Browser;
+  beforeAll(async () => { browser = await chromium.launch({ executablePath: CHROME! }); });
+  afterAll(async () => { await browser?.close(); });
+  for (const w of [1200, 1600]) {
+    it(`keeps its actions on one line and its facts with no indent at ${w} px`, async () => {
+      const page = await browser.newPage({ viewport: { width: w, height: 900 } });
+      try {
+        await page.goto(URL_!); await page.waitForTimeout(6000); await calm(page);
+        if (!(await page.locator('[data-testid=focus-leave]').count())) { await page.getByRole('button', { name: /^Focus \(/ }).first().click(); await page.waitForTimeout(1500); const go = page.getByRole('button', { name: /^Start focus/ }); if (await go.count()) await go.first().click(); await page.waitForTimeout(2000); }
+        let seen = false;
+        for (let i = 0; i < 60 && !seen; i++) {
+          if (await page.locator('.rx-fo-card .rx-qact').count() && await page.locator('.rx-fo-card .rx-fo-det').count()) {
+            seen = true;
+            const more = page.getByRole('button', { name: 'Details', exact: true }).first();
+            if ((await more.getAttribute('aria-expanded')) !== 'true') await more.click();
+            await page.waitForTimeout(500);
+            const m = await page.evaluate(() => {
+              const card = document.querySelector('.rx-fo-card')!;
+              const mid = (e: Element) => { const r = e.getBoundingClientRect(); return r.top + r.height / 2; };
+              const strip = card.querySelector('.rx-fo-facts')!.getBoundingClientRect();
+              return {
+                rows: card.querySelectorAll('.rx-qact, .rx-fo-acts').length,
+                buttons: [...card.querySelectorAll('.rx-qact button')].filter((b) => b.getBoundingClientRect().height > 0).map((b) => ({ mid: mid(b), h: b.getBoundingClientRect().height })),
+                dl: card.querySelectorAll('dl').length,
+                strip: strip.left - card.querySelector('.rx-qact')!.getBoundingClientRect().left,
+                facts: [...card.querySelectorAll('.rx-fact')].map((f) => { const r = f.getBoundingClientRect(); return { id: (f as HTMLElement).dataset.fact, x: r.left - strip.left, y: mid(f), indent: f.firstElementChild!.getBoundingClientRect().left - r.left, parts: [...f.children].map((c) => mid(c) - mid(f)) }; }),
+              };
+            });
+            expect(m.rows, 'one action row').toBe(1);
+            expect(m.buttons.length).toBeGreaterThan(1);
+            for (const b of m.buttons) { expect(Math.abs(b.mid - m.buttons[0]!.mid), 'the buttons share one line').toBeLessThanOrEqual(0.5); expect(b.h, 'one button size').toBe(m.buttons[0]!.h); }
+            expect(m.dl, 'no label and value grid').toBe(0);
+            expect(Math.abs(m.strip), 'the facts start where the card starts').toBeLessThanOrEqual(0.5);
+            expect(m.facts[0]!.x, 'the first fact is not indented').toBeLessThanOrEqual(0.5);
+            for (const f of m.facts) { expect(f.indent, `${f.id} is not indented`).toBeLessThanOrEqual(0.5); for (const p of f.parts) expect(Math.abs(p), `${f.id} is on one line`).toBeLessThanOrEqual(0.5); }
+            await page.screenshot({ path: join(process.env.REACTOR_GEOMETRY_OUT ?? '/tmp', `geometry-decision-${w}.png`) });
+          } else { await page.getByRole('button', { name: 'Skip', exact: true }).first().click(); await page.waitForTimeout(600); }
+        }
+        expect(seen, 'a decision card with a typed reply or choices').toBe(true);
+      } finally { await page.close(); }
+    }, 120000);
+  }
+});

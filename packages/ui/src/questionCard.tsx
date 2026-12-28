@@ -155,11 +155,11 @@ export function QuestionCard({ questions, onSend, onSkip, sendLabel, textLabel, 
       {q.allowNote && (noting[step] || a.note
         ? <Textarea className="rx-qelse" data-note aria-label={S.dqNote} placeholder={S.dqNote} value={a.note} onChange={(_, d) => update(step, { note: d.value })} resize="vertical" />
         : <Button size="small" appearance="transparent" className="rx-qnote" onClick={() => setNoting((n) => set(n, step, true))}>{S.dqAddNote}</Button>)}
-      {opens.length > 0 && <div className="rx-qopen">{opens.map((o) => <Button key={o.label} appearance="secondary" onClick={() => onOpen?.()}>{o.label}</Button>)}</div>}
       <div className="rx-qact">
         {last || missing.length === 0
           ? <Button appearance="primary" data-primary {...(testIds?.send ? { 'data-testid': testIds.send } : {})} disabled={!ready} onClick={send}>{busy ? S.dqSending : sendLabel(questions.length)}</Button>
           : <Button appearance="primary" data-primary disabled={!done[step]} onClick={() => setStep(step + 1)}>{S.qNext}</Button>}
+        {opens.map((o) => <Button key={o.label} appearance="secondary" onClick={() => onOpen?.()}>{o.label}</Button>)}
         {step > 0 && <Button appearance="subtle" onClick={back}>{S.ivBack}</Button>}
         {onSkip && <Button appearance="subtle" onClick={onSkip}>{skipLabel ?? S.chatAskSkip}</Button>}
         {actions}
