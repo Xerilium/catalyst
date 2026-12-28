@@ -1,6 +1,7 @@
 /**
  * Monitoring, in the window in place of the board, in one column: the stop card, Capacity, Queued for AI, Sessions, Servers, History, and GitHub checks. Each detail opens in the full-height flyout.
  */
+import { CommandView, commandText } from './commandView';
 import { ConfirmPopover } from './confirmPopover';
 import { SecondaryToggle } from './toggles';
 
@@ -618,7 +619,7 @@ function runText(r: Run, pr?: PrFacts): string {
   const lines: [string, string | undefined][] = [
     [S.runDetStatus, statusText(r)], [S.runDetError, r.error], [S.runDetRepo, pr?.repo], [S.runDetPr, pr ? `https://github.com/${pr.repo}/pull/${pr.number}` : undefined], [S.runDetTitle, pr?.title],
     [S.runDetCommand, (r.command ?? runCommand(r)) || undefined], [S.runDetExit, r.exitCode === undefined ? undefined : String(r.exitCode)],
-    [S.runDetDuration, durText(runMs(r))], [S.runDetBackend, r.ranWith ?? r.backend], [S.runDetId, r.id], [t('runDetStarted', { n: r.attempt }), r.startedAt], [statusText(r), r.endedAt],
+    [S.runDetDuration, durText(runMs(r))], [r.ranWith ? S.actDtRanWith : S.runDetBackend, r.ranWith ? commandText(r.ranWith, r.ranArgs) : r.backend], [S.runDetId, r.id], [t('runDetStarted', { n: r.attempt }), r.startedAt], [statusText(r), r.endedAt],
   ];
   return [t('histRun', { kind: kindWord(r.kind), key: r.key }), ...lines.filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`)].join('\n');
 }
@@ -656,7 +657,7 @@ function RunFlyout({ run, rows, onOpen, onOpenPr, onRecheck, onClose }: { run: R
         {cmd && <Fact name={S.runDetCommand}>{run.command ? <code className="rx-mono">{cmd}</code> : cmd}</Fact>}
         {run.exitCode !== undefined && <Fact name={S.runDetExit}><code className="rx-mono">{run.exitCode}</code></Fact>}
         <Fact name={S.runDetDuration}>{durText(runMs(run))}</Fact>
-        <Fact name={S.runDetBackend}>{run.ranWith ?? run.backend}</Fact>
+        {run.ranWith ? <Fact name={S.actDtRanWith}><CommandView text={run.ranWith} args={run.ranArgs} /></Fact> : <Fact name={S.runDetBackend}>{run.backend}</Fact>}
         <Fact name={S.runDetId}><code className="rx-mono">{run.id}</code></Fact>
       </dl>
       <div className="rx-fsec">

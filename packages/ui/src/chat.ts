@@ -16,7 +16,7 @@ export interface ChatMessage { id: string; role: 'owner' | 'agent' | 'tool'; /**
 /** The PR a chat of Tori helps with: the PR, and the PR agent chat to read, as the host builds a read-only summary of it. @req FR:reactor/chat/tori.context */
 export interface ToriContext { repo: string; number: number; chatId?: string }
 
-export interface ActivityDetail { trigger?: string; asked?: string; reason?: string; by?: string; queuedAt?: string; startedAt?: string; endedAt?: string; durationMs?: number; outcome?: string; runId?: string; sessionId?: string; request?: string; ranWith?: string; url?: string }
+export interface ActivityDetail { trigger?: string; asked?: string; reason?: string; by?: string; queuedAt?: string; startedAt?: string; endedAt?: string; durationMs?: number; outcome?: string; runId?: string; sessionId?: string; request?: string; ranWith?: string; ranArgs?: string[]; url?: string }
 /** One event of the activity of a PR, as the host sends it. A row with the same `id` replaces the earlier one. @req FR:reactor/chat/read.activity */
 export interface ActivityEvent {
   id: string; ts: string; updated: string; kind: string; text: string;

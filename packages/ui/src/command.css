@@ -1,0 +1,6 @@
+/* The command of a run: a summary, and sections that open. @req FR:reactor/chat/read.command */
+.rx-cmdv { display: flex; flex-direction: column; align-items: stretch; gap: var(--gen-space-xxs); min-width: 0; }
+.rx-cmdhead { display: flex; align-items: center; gap: var(--gen-space-xs); }
+.rx-cmdsum, .rx-cmdline { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.rx-cmdbody { padding: var(--gen-space-xs) var(--gen-space-m); white-space: pre-wrap; overflow-wrap: anywhere; }
+.rx-cmdbody[data-mono], .rx-cmdline { font-family: var(--gen-type-code-family); font-size: var(--gen-type-caption1-size); }

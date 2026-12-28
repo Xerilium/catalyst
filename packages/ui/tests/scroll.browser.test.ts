@@ -65,6 +65,21 @@ run('the chat feed under a slow trackpad scroll', () => {
     }
   }
 
+  // @req FR:reactor/chat/read.command
+  // @req FR:reactor/chat/read.stick
+  it('scrolls to the top of a long command with its sections open while a reply streams', async () => {
+    const page = await open('command');
+    await page.getByRole('button', { name: 'Details' }).click();
+    for (const name of ['Instructions', 'Allowed']) await page.getByRole('button', { name }).click();
+    await ticking(page);
+    await swipe(page, 4000, 3);
+    await swipe(page, -8, 12);
+    expect((await feed(page)).fromEnd).toBeGreaterThan(60);
+    await swipe(page, -400, 80);
+    expect((await feed(page)).top).toBe(0);
+    await page.close();
+  });
+
   // @req FR:reactor/chat/read.stick
   it('never jumps while the owner scrolls up through rows that were not drawn yet', async () => {
     const page = await open('history');

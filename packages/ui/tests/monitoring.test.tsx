@@ -617,7 +617,7 @@ describe('the PR of a run and a session', () => {
     await user.click(within(hist).getByText('Sweep on api#54'));
     const fly = await screen.findByRole('dialog', { name: 'Sweep on api#54' }, SLOW);
     const facts = Object.fromEntries([...fly.querySelectorAll('dt')].map((dt) => [dt.textContent, dt.nextElementSibling?.textContent]));
-    expect(facts).toMatchObject({ Repo: 'api', PR: 'api 54', Title: 'Fix the login redirect', Command: 'catalyst run sweep acme/api#54 --yes', 'Ran with': 'Claude Code 2.1 (sdk)' });
+    expect(facts).toMatchObject({ Repo: 'api', PR: 'api 54', Title: 'Fix the login redirect', Task: 'catalyst run sweep acme/api#54 --yes', Command: 'Claude Code 2.1 (sdk)' });
     await user.click(within(fly).getByRole('link', { name: 'api' }));
     expect(d.r.h.open).toHaveBeenLastCalledWith('https://github.com/acme/api', { external: true });
     expect(within(fly).getByRole('button', { name: 'Copy details' })).toBeTruthy();
@@ -634,8 +634,8 @@ describe('the PR of a run and a session', () => {
     await user.click(within(await screen.findByRole('list', { name: 'History' }, SLOW)).getByText('Sweep on app#1'));
     const fly = await screen.findByRole('dialog', { name: 'Sweep on app#1' }, SLOW);
     const facts = Object.fromEntries([...fly.querySelectorAll('dt')].map((dt) => [dt.textContent, dt.nextElementSibling?.textContent]));
-    expect(facts).toMatchObject({ Repo: 'app', PR: 'app 1', Title: 'Title 1', 'Ran with': 'sdk' });
-    expect(facts.Command).toBe('/catalyst:pr-sweep 1');
+    expect(facts).toMatchObject({ Repo: 'app', PR: 'app 1', Title: 'Title 1', Backend: 'sdk' });
+    expect(facts.Task).toBe('/catalyst:pr-sweep 1');
   });
 
   /** @req FR:reactor/sweep-driver/monitor.procs.detail */

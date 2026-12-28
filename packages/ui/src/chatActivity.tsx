@@ -2,6 +2,7 @@
  * The activity of a PR as compact rows of its chat: what Reactor and Tori did for the PR, by time, with a state chip that updates in place.
  * @req FR:reactor/chat/read.activity
  */
+import { CommandView } from './commandView';
 import { useEffect, useState } from 'react';
 import { Button, Clock16Regular, Spinner } from './genesis';
 import { StatusIcon } from './statusIcon';
@@ -74,7 +75,7 @@ export function ActivityBody({ ev, retry, startAnyway, log, expand }: { ev: Acti
       {ev.state === 'held' && ev.reason && !ev.summary?.includes(ev.reason) && <span className="rx-actreason">{ev.reason}</span>}
       {has && open && (
         <div className="rx-actdet">
-          {dl.length > 0 && <dl>{dl.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>}
+          {dl.length > 0 && <dl>{dl.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{k === S.actDtRanWith ? <CommandView text={v} args={ev.detail?.ranArgs} /> : v}</dd></div>)}</dl>}
           {trail.length > 0 && <ul>{trail.map((s, i) => <li key={i}>{t('actAt', { state: label(s.state), time: time(s.at) })}{s.reason ? ` · ${s.reason}` : ''}</li>)}</ul>}
           {ended && ev.noReason && !dl.some(([k]) => k === S.actDtReason) && <span className="rx-actreason">{S.actNoCause}</span>}
           {log && ended && <Button size="small" appearance="transparent" onClick={log}>{S.actOpenLog}</Button>}

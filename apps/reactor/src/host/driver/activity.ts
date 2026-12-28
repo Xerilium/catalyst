@@ -30,6 +30,7 @@ export interface ActivityDetail {
   request?: string;
   /** The program and arguments that ran it, redacted. */
   ranWith?: string;
+  ranArgs?: string[];
   /** The link of a cloud session. */
   url?: string;
 }
@@ -126,7 +127,7 @@ export function activityOf(i: ActivityInput, since?: string, onDrop?: (n: Note) 
       t.sort((a, b) => ms(a.at) - ms(b.at));
       row.trail = t;
       const end = run.endedAt ?? run.startedAt;
-      Object.assign(row.detail, { startedAt: run.startedAt, runId: run.id, ...(run.endedAt ? { endedAt: run.endedAt, durationMs: Math.max(0, ms(run.endedAt) - ms(run.startedAt)) } : {}), ...(run.sessionId ? { sessionId: run.sessionId } : {}), ...(run.outcome ? { outcome: run.outcome } : {}), ...(run.command ? { asked: run.command } : {}), ...(run.ranWith ? { ranWith: run.ranWith } : {}), ...(run.url ? { url: run.url } : {}) });
+      Object.assign(row.detail, { startedAt: run.startedAt, runId: run.id, ...(run.endedAt ? { endedAt: run.endedAt, durationMs: Math.max(0, ms(run.endedAt) - ms(run.startedAt)) } : {}), ...(run.sessionId ? { sessionId: run.sessionId } : {}), ...(run.outcome ? { outcome: run.outcome } : {}), ...(run.command ? { asked: run.command } : {}), ...(run.ranWith ? { ranWith: run.ranWith } : {}), ...(run.ranArgs ? { ranArgs: run.ranArgs } : {}), ...(run.url ? { url: run.url } : {}) });
       if (ms(end) >= ms(row.updated)) {
         row.state = rs; row.updated = end;
         if (run.by) row.by = run.by;
@@ -136,7 +137,7 @@ export function activityOf(i: ActivityInput, since?: string, onDrop?: (n: Note) 
       continue;
     }
     const state: ActivityState = run.status === 'running' || run.status === 'starting' ? 'started' : run.status === 'done' ? 'done' : run.status === 'cancelled' ? 'cancelled' : 'failed';
-    out.push({ id: `run:${run.id}`, ts: run.startedAt, updated: run.endedAt ?? run.startedAt, kind: 'run', text: `Run ${STATE_WORD[state]}`, summary: '', detail: { startedAt: run.startedAt, runId: run.id, ...(run.endedAt ? { endedAt: run.endedAt, durationMs: Math.max(0, ms(run.endedAt) - ms(run.startedAt)) } : {}), ...(run.sessionId ? { sessionId: run.sessionId } : {}), ...(run.outcome ? { outcome: run.outcome } : {}), ...(run.command ? { asked: run.command } : {}), ...(run.ranWith ? { ranWith: run.ranWith } : {}), ...(run.url ? { url: run.url } : {}), ...(run.request ? { request: run.request } : {}) }, state, actor: 'agent', key: i.key, ...(run.error && (state === 'failed' || state === 'cancelled') ? { reason: run.error } : run.by && (state === 'failed' || state === 'cancelled') ? { reason: BY_TEXT[run.by] ?? 'Ended.' } : state === 'failed' || state === 'cancelled' ? { noReason: true as const } : {}), ...(run.by ? { by: run.by } : {}), trail: [{ at: run.startedAt, state: 'started' }, ...(run.endedAt ? [{ at: run.endedAt, state, ...(run.error ? { reason: run.error } : {}), ...(run.by ? { by: run.by } : {}) }] : [])] });
+    out.push({ id: `run:${run.id}`, ts: run.startedAt, updated: run.endedAt ?? run.startedAt, kind: 'run', text: `Run ${STATE_WORD[state]}`, summary: '', detail: { startedAt: run.startedAt, runId: run.id, ...(run.endedAt ? { endedAt: run.endedAt, durationMs: Math.max(0, ms(run.endedAt) - ms(run.startedAt)) } : {}), ...(run.sessionId ? { sessionId: run.sessionId } : {}), ...(run.outcome ? { outcome: run.outcome } : {}), ...(run.command ? { asked: run.command } : {}), ...(run.ranWith ? { ranWith: run.ranWith } : {}), ...(run.ranArgs ? { ranArgs: run.ranArgs } : {}), ...(run.url ? { url: run.url } : {}), ...(run.request ? { request: run.request } : {}) }, state, actor: 'agent', key: i.key, ...(run.error && (state === 'failed' || state === 'cancelled') ? { reason: run.error } : run.by && (state === 'failed' || state === 'cancelled') ? { reason: BY_TEXT[run.by] ?? 'Ended.' } : state === 'failed' || state === 'cancelled' ? { noReason: true as const } : {}), ...(run.by ? { by: run.by } : {}), trail: [{ at: run.startedAt, state: 'started' }, ...(run.endedAt ? [{ at: run.endedAt, state, ...(run.error ? { reason: run.error } : {}), ...(run.by ? { by: run.by } : {}) }] : [])] });
   }
   for (const n of i.notes) {
     if (!same(n.key, i.key)) continue;
