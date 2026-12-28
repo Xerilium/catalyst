@@ -527,7 +527,11 @@ export function createChat(d: ChatDeps): ChatApi {
   };
 
   const ensureFolder = async (c: Chat): Promise<void> => {
-    if (c.cwd) return;
+    if (c.cwd) {
+      // A cleanup can remove the folder of an open chat; the next turn needs it again. @req FR:reactor/chat/open.folder
+      if (c.kind === 'pr' && !d.folder.exists(c.cwd) && dirname(c.cwd) === d.folder.root()) await d.folder.make(c.key, basename(c.cwd));
+      return;
+    }
     if (c.kind !== 'pr') { c.cwd = d.reactorFolder?.() ?? d.folder.root(); return; }
     c.cwd = await d.folder.make(c.key, `${c.key.replace(/[^\w-]/g, '_')}-chat`);
     c.seed = await d.context?.(c.key).catch(() => undefined);

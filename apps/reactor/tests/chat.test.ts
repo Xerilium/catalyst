@@ -138,6 +138,19 @@ describe('open a chat', () => {
     await open(r);
     expect(r.made).toEqual([`${KEY}:gone`]);
   });
+  // @req FR:reactor/chat/open.folder
+  it('makes the folder again when it is removed between two messages', async () => {
+    const o = { exists: true };
+    const r = rig(o);
+    const v = await open(r);
+    await r.chat.send(v.chatId, { text: 'One' });
+    await settle(r, v.chatId);
+    o.exists = false;
+    await r.chat.send(v.chatId, { text: 'Two' });
+    await settle(r, v.chatId);
+    expect(r.made).toEqual([`${KEY}:acme_app_7-chat`, `${KEY}:new`]);
+    expect(r.calls).toHaveLength(2);
+  });
   // @req FR:reactor/chat/open.cloud
   it('says a cloud run has no chat and starts none', async () => {
     const r = rig({ last: { cloudOnly: true } });
