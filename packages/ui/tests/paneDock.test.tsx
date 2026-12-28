@@ -134,7 +134,7 @@ describe('pane dock', () => {
   // @req FR:reactor/app/pane.toolbar.actions.order
   it("shows Approve as the command of a PR of someone else, Sweep and Autopilot on a PR of the owner, and Review on neither", async () => {
     const user = userEvent.setup();
-    const r = rig({ rows: [mk(1, "review", { detail: { subject: "S", mine: true } }), mk(2, "review", { detail: { subject: "T", mine: false, author: "octo" } })] });
+    const r = rig({ rows: [mk(1, "review", { detail: { subject: "S", mine: true } }), mk(2, "review", { detail: { subject: "T", author: "octo" } })] });
     (r.h as QueueHost).setAction = vi.fn(async () => undefined);
     await show(r);
     await user.click(within(rowOf(1)).getByRole("link", { name: "1" }));

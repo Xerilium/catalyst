@@ -22,7 +22,7 @@ import { extraOf } from './focus/extra';
 import { ActionMenu, KindIcon, OWN_AGENT_KINDS, Details, type SavedFor, type SelectProps } from './rows';
 import { S, actionHint, actionName, t } from './strings';
 import { useLightDismiss } from './pop';
-import { appliedOf, offersAutopilot } from './actionSets';
+import { appliedOf, offersAutopilot, ownsPr } from './actionSets';
 
 type SavedPane = NonNullable<PageState['pane']>;
 const IDLE: PaneState = { url: '', title: '', loading: false, canBack: false, canForward: false };
@@ -422,7 +422,8 @@ function Toolbar({ state, address, row, repos, icons, onFilter, pane, onAct, tog
   const copy = () => pane({ type: 'copy' });
   const sep = <span className="rx-csep" aria-hidden>/</span>;
   const prTitle = crumb?.kind === 'pr' ? crumb.title || row?.title || '' : '';
-  const mine = !!row && row.detail?.mine !== false;
+  // The host marks only the owner's PRs, so a PR with an author and no mark is another's. @req FR:reactor/app/pane.toolbar.actions.order
+  const mine = !!row && ownsPr(row);
   return (
     <div className="rx-tb-wrap" role="toolbar" aria-label={S.paneLabel}>
       <div className="rx-tb">
@@ -446,7 +447,7 @@ function Toolbar({ state, address, row, repos, icons, onFilter, pane, onAct, tog
           {/* Approve is the primary command on a PR of someone else, as Autopilot is on a PR of the owner. Review, Loop, and Loop then Autopilot are in the menu only. @req FR:reactor/app/pane.toolbar.actions.order */}
           {row && !mine && onAct && approveOffered(row) && <Button size="small" appearance="subtle" className="rx-tbb" aria-label={S.act_approve} title={S.act_approve} data-testid="strip-approve" icon={<Checkmark24Regular />} onClick={() => onAct(row, 'approve')} />}
           {/* The action menu sits left of the PR and Chat toggle, so the Chat item is not in it. @req FR:reactor/app/pane.toolbar.actions.order */}
-          {row && strip?.data.select && <ActionMenu {...withoutChat(strip.data.select)} strip omit={['sweep', 'autopilot', 'approve']} own={row.detail?.mine ?? !row.detail?.author} {...(extraOf(row).validActions ? { valid: extraOf(row).validActions } : {})} applied={appliedOf(row)} canRequest={row.group === 'review'} pinned={!!row.detail?.pinned} draft={!!row.detail?.draft} />}
+          {row && strip?.data.select && <ActionMenu {...withoutChat(strip.data.select)} strip omit={['sweep', 'autopilot', 'approve']} own={mine} {...(extraOf(row).validActions ? { valid: extraOf(row).validActions } : {})} applied={appliedOf(row)} canRequest={row.group === 'review'} pinned={!!row.detail?.pinned} draft={!!row.detail?.draft} />}
           {(state.tabs || chatTab) && (
             <PrimaryToggle<PaneTab> label={S.paneTabs} role="tablist" className="rx-pvtabs" value={chatOn ? 'chat' : state.tabs?.active ?? 'pr'} onPick={(k) => (chatTab ? chatTab(k) : pane({ type: 'tab', tab: k as 'pr' | 'server' }))} items={tabItems(!!state.tabs, !!chatTab)} extras={chatExtras} />
           )}
