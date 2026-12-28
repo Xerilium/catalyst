@@ -389,12 +389,21 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
 /* The right region: milestone, lines, and actions have fixed widths that align down every row; the other chips take only their own width, so the subject gets the rest. @req FR:reactor/board-page/open.rows.pinned @req FR:reactor/board-page/open.rows.widths.grow */
 .rx-rl [data-cell=extras] { min-width: 0; justify-self: end; }
 /* The title and the extras share one cell: the title shrinks only for its own row's extras. @req FR:reactor/board-page/open.rows.title.width */
-.rx-rtitle { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--gen-space-s); row-gap: 0; min-width: 0; }
-.rx-rtitle > [data-cell=subject] { flex: 0 1 auto; min-width: 0; }
+/* @req FR:reactor/board-page/open.rows.queued.meta */
+.rx-rtitle { display: flex; flex-wrap: nowrap; align-items: center; column-gap: var(--gen-space-s); row-gap: 0; min-width: 0; }
+.rx-rtitle > [data-cell=subject] { flex: 1 1 0; min-width: 50%; }
 .rx-rtitle > [data-cell=extras] { flex: 0 1 auto; min-width: 0; margin-inline-start: auto; }
-/* The extras wrap inside the cell, so the reason and the tags never run under the chips or the age. */
-.rx-rtitle > [data-cell=extras].rx-ex { flex-wrap: wrap; white-space: normal; row-gap: 0; }
-.rx-rtitle .rx-ex > .rx-qwhy { flex: 0 1 auto; overflow: visible; text-overflow: clip; white-space: normal; overflow-wrap: anywhere; }
+/* The extras are one line: an item that does not fit wraps to a line that is cut off whole, so none overlaps or shows in part. `order` sets what drops first. @req FR:reactor/board-page/look.rows.fit */
+.rx-rtitle > [data-cell=extras].rx-ex { flex-wrap: wrap; align-content: flex-start; align-items: center; height: 24px; row-gap: var(--gen-space-xxl); overflow: clip; overflow-clip-margin: 2px; }
+.rx-rtitle > [data-cell=extras].rx-ex:empty { display: none; }
+.rx-rtitle > [data-cell=extras].rx-ex > * { flex: 0 1 auto; min-width: 0; max-width: 100%; line-height: 24px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A free text note takes what is left, and truncates there. */
+.rx-rtitle > [data-cell=extras].rx-ex > .rx-qwhy { flex: 1 1 8ch; max-width: max-content; }
+.rx-rtitle > [data-cell=extras].rx-ex > .rx-answer { order: -4; }
+.rx-rtitle > [data-cell=extras].rx-ex > .rx-ask { order: -3; }
+.rx-rtitle > [data-cell=extras].rx-ex > :is(.rx-stall, .rx-park) { order: -2; }
+.rx-rtitle > [data-cell=extras].rx-ex > :is(.rx-qreason, .rx-qok) { order: -1; }
+.rx-rtitle > [data-cell=extras].rx-ex > .rx-tag:not(.rx-ask) { order: 1; }
 .rx-rl [data-cell=milestone] { display: flex; justify-content: flex-end; }
 .rx-rl [data-cell=lines] { text-align: end; white-space: nowrap; font-size: var(--gen-type-caption1-size); color: var(--gen-color-text-secondary); font-variant-numeric: tabular-nums; }
 .rx-act.fui-Button { width: 24px; min-width: 24px; height: 24px; min-height: 24px; padding: 0; border: 0; background: transparent; color: var(--gen-color-text-secondary); }
@@ -434,15 +443,13 @@ html[data-platform=darwin] .rx-tile[aria-pressed=true]::before { display: none; 
   .rx-rl > [data-cell=action] { grid-column: 7; grid-row: 1; }
   .rx-rl > [data-cell=repo], .rx-rl > [data-cell=number], .rx-rl > [data-cell=type] { grid-row: 1; }
   .rx-rl > [data-cell=feature] { grid-column: 5; grid-row: 2; }
-  .rx-rl [data-cell=extras] { grid-column: 6; grid-row: 2; justify-self: start; margin: 0; }
+  .rx-rl [data-cell=extras] { grid-column: 6 / 7; grid-row: 2; justify-self: stretch; justify-content: flex-start; margin: 0; }
   .rx-rl > .rx-rpin { display: flex; align-items: center; gap: var(--gen-space-xs); grid-column: 7; grid-row: 2; justify-content: flex-start; }
   .rx-rl > .rx-rpin > [data-cell=milestone], .rx-rl > .rx-rpin > [data-cell=lines] { width: auto; }
   /* The milestone shortens with an ellipsis, to 4 characters at least, so the extras never run under it. @req FR:reactor/board-page/look.rows.narrow */
   .rx-rl > .rx-rpin { min-width: 0; overflow: hidden; }
-  /* The age drops before the milestone does: it clips in its own cell and never runs under a neighbour. */
-  .rx-rl [data-cell=extras] { min-width: 0; overflow: hidden; white-space: nowrap; }
-  /* Under 420 px the milestone and lines take a line of their own under the feature, so no cell squeezes another. */
-  @container board (max-width: 419px) { .rx-rl > .rx-rpin { grid-column: 5 / 8; grid-row: 3; } }
+  /* Under 560 px the milestone and lines take a line of their own under the feature, so no cell squeezes another. */
+  @container board (max-width: 559px) { .rx-rl > .rx-rpin { grid-column: 5 / 8; grid-row: 3; } .rx-rl [data-cell=extras] { grid-column: 6 / 8; } }
   .rx-rl > .rx-rpin > [data-cell=milestone] { min-width: 0; flex: 0 1 auto; overflow: hidden; }
   .rx-rl > .rx-rpin > [data-cell=milestone] .rx-ms { min-width: 4ch; }
   .rx-rl > .rx-rpin > [data-cell=lines] { flex: none; }
@@ -852,13 +859,6 @@ li:not(:hover):not(:focus-within):not([aria-selected=true]) .rx-answer { opacity
 .rx-causep [data-tone=warn] { color: var(--gen-color-status-warning-fg); }
 .rx-runnow.fui-Button { color: var(--rx-link); }
 .rx-row:not(:hover):not(:focus-within) .rx-runnow { visibility: hidden; }
-/* A queued row keeps its extras on one line and truncates them. @req FR:reactor/board-page/open.rows.queued.meta */
-.rx-row[data-group=pending] [data-cell=extras].rx-ex { flex-wrap: nowrap; overflow: hidden; }
-/* The title and the meta share one line: the title truncates, the meta never wraps under it. */
-.rx-row[data-group=pending] .rx-rtitle { flex-wrap: nowrap; }
-.rx-row[data-group=pending] .rx-rtitle > [data-cell=subject] { flex: 1 1 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rx-row[data-group=pending] .rx-rtitle > [data-cell=extras] { flex: 0 1 auto; }
-.rx-row[data-group=pending] .rx-qtag { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* The time to clear the queue sits in line with the flyout header. @req FR:reactor/sweep-driver/queue.drain */
 .rx-drain { margin: 0; padding: var(--gen-space-xs) var(--gen-space-l); color: var(--gen-color-text-secondary); }
 .rx-quickrow { margin: var(--gen-space-s) 0 var(--gen-space-m); }

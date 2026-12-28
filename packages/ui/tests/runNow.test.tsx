@@ -37,12 +37,12 @@ describe('the meta line of a queued row', () => {
     expect((row.querySelector('[data-cell=extras] .rx-qtag') as HTMLElement).title).toBe('3 status updates run at once');
     expect(row.getAttribute('data-group')).toBe('pending');
   });
-  it('lets the extras of a queued row truncate on one line, and never clips the milestone chip', async () => {
+  it('keeps the extras of a queued row on one line, and never clips the milestone chip', async () => {
     const { readFileSync } = await import('node:fs');
     const { join } = await import('node:path');
     const css = readFileSync(join(__dirname, '../src/page.css'), 'utf8');
-    expect(css).toMatch(/\.rx-row\[data-group=pending\] \[data-cell=extras\]\.rx-ex \{[^}]*flex-wrap: nowrap[^}]*overflow: hidden/);
-    expect(css).toMatch(/\.rx-row\[data-group=pending\] \.rx-qtag \{[^}]*text-overflow: ellipsis/);
+    expect(css).toMatch(/\.rx-rtitle > \[data-cell=extras\]\.rx-ex \{[^}]*height: 24px[^}]*overflow: clip/);
+    expect(css).toMatch(/\.rx-rtitle > \[data-cell=extras\]\.rx-ex > \* \{[^}]*text-overflow: ellipsis/);
   });
 });
 
@@ -52,7 +52,7 @@ describe('the reason a queued row is next', () => {
     await show(rig([mk(1, 'pending', { queued: { sub: 'review', origin: 'asked', rank: 1 } }), mk(2, 'pending', { queued: { sub: 'review', origin: 'auto' }, flags: ['blocker'] }), mk(3, 'pending', { queued: { sub: 'review', origin: 'asked', rank: 2 } })], { open: { pending: true, 'pending:review': true } } as never));
     expect(rowOf(1).querySelector('.rx-qreason')).toHaveTextContent('Running next');
     expect(rowOf(2).querySelector('.rx-qreason')).toHaveTextContent('Release blocker');
-    expect(rowOf(3).querySelector('.rx-qreason')).toHaveTextContent('Next: Your request');
+    expect(rowOf(3).querySelector('.rx-qreason')).toHaveTextContent('You asked');
   });
   it('uses the reason of the host, with the wait of a PR that waited too long', async () => {
     const since = new Date(Date.now() - 5 * 3_600_000).toISOString();

@@ -306,10 +306,11 @@ describe('type', () => {
   it('sets the server chevron to the width of the number in the section header, in a 24px target, so both end on the same edge', () => {
     expect(css).toMatch(/\.rx-srvc\.fui-Button \{ width: 24px; min-width: 24px; height: 24px; padding: 0; margin: 0; margin-inline-end: -2px; \}/);
   });
-  // @req FR:reactor/board-page/open.rows.title.width
-  it('lets the extras of a row wrap inside the row, so they never run under the chips', () => {
-    expect(css).toMatch(/\.rx-rtitle \{[^}]*flex-wrap: wrap/);
+  // @req FR:reactor/board-page/look.rows.fit
+  it('keeps the extras of a row on one line inside the row, so they never run under the chips', () => {
+    expect(css).toMatch(/\.rx-rtitle \{[^}]*flex-wrap: nowrap/);
     expect(css).toMatch(/\.rx-rtitle > \[data-cell=extras\] \{ flex: 0 1 auto; min-width: 0;/);
+    expect(css).toMatch(/\.rx-rtitle > \[data-cell=extras\]\.rx-ex \{[^}]*flex-wrap: wrap[^}]*height: 24px[^}]*overflow: clip/);
   });
   // @req FR:reactor/board-page/act.select.shape.target
   // @req FR:reactor/board-page/act.select.shape.dim

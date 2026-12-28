@@ -947,7 +947,7 @@ export const EN = {
   qWaited: 'Waited {{age}}',
   qWaitedLong: 'Waited 4h+',
   qRunningNext: 'Running next',
-  qNextAsked: 'Next: Your request',
+  qNextAsked: 'You asked',
   qNextBlocker: 'Release blocker',
   qNextPriority: 'Release priority',
   qRank: 'Place in the processing order',

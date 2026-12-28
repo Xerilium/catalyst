@@ -160,7 +160,7 @@ function Extras({ row, group, now, open, saved }: { row: QueueRow; group: GroupI
       {/* @req FR:reactor/board-page/open.rows.queued.tags */}
       {group === 'pending' && d.queued?.origin && !(d.queued.origin === 'asked' && queuedReason(d, now)) && <span className="rx-qtag" title={d.queued.why}>{d.queued.origin === 'asked' ? S.qOriginAsked : S.qOriginAuto}</span>}
       {group === 'pending' && !d.queued?.origin && d.queued?.why && <span className="rx-qtag" title={d.queued.why}>{d.queued.why}</span>}
-      {group === 'pending' && d.queued?.autopilot && <span className="rx-qtag">{d.queued.approved ? S.qApproved : S.qNotApproved}</span>}
+      {group === 'pending' && d.queued?.autopilot && <span className="rx-qtag rx-qok">{d.queued.approved ? S.qApproved : S.qNotApproved}</span>}
       {group === 'pending' && d.queued?.rank !== undefined && (d.queued.sub === 'review' || d.queued.sub === 'update') && <span className="rx-rank" title={S.qRank}>#{d.queued.rank}</span>}
       {group === 'pinned' && d.pinnedFrom && <span className="rx-pinfrom" title={t('pinFrom', { group: flatTitle(d.pinnedFrom) })}>{flatTitle(d.pinnedFrom)}</span>}
       {group === 'pinned' && d.pinnedHidden && <span className="rx-pinhid" title={S[`pinHidden_${d.pinnedHidden}` as 'pinHidden_hidden']}>{S[`pinHidden_${d.pinnedHidden}` as 'pinHidden_hidden']}</span>}
