@@ -281,8 +281,9 @@ function StateMenu({ driver, state, close, mark = true, onSettings, onCause }: {
     </>
   );
   const settings = onSettings ? [item('settings', <Settings20Regular />, S.capSettings, S.capSettingsDesc, () => { close(); onSettings(); })] : [];
-  const items = state === 'running' ? [check, pause, finish, stop] : state === 'paused' || state === 'stopping' ? [check, resume, finish, stop] : [check, start];
-  return menuOf([...items, ...settings, ...rebuild]);
+  // Work first, then the run state from the softest stop to the hardest, and Settings last. @req FR:reactor/sweep-driver/status.menu
+  const control = state === 'running' ? [pause, finish, stop] : state === 'paused' || state === 'stopping' ? [resume, finish, stop] : [start];
+  return menuOf([check, ...rebuild, ...control, ...settings]);
 }
 
 

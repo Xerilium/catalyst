@@ -963,7 +963,7 @@ describe('the counts of Queued for AI', () => {
     expect(document.querySelector('section[data-group-id="pending:checking"] .rx-gc')!.textContent).toBe('4');
   });
   /** @req FR:reactor/sweep-driver/rebuild */
-  it('offers Refresh all PRs last in the Auto-sweep menu and asks first', async () => {
+  it('lists the Auto-sweep menu in order, with Settings last, and Refresh all PRs asks first', async () => {
     history.replaceState(null, '', '#/');
     const user = userEvent.setup();
     const rebuild = vi.fn(async () => view());
@@ -975,7 +975,8 @@ describe('the counts of Queued for AI', () => {
     const dlg = await screen.findByRole('dialog');
     await user.click(within(dlg).getByRole('button', { name: /Auto-sweep: Running. Open menu/ }));
     const items = (await screen.findAllByRole('menuitem')).map((i) => i.textContent);
-    expect(items[items.length - 1]).toBe('Refresh all PRs');
+    expect(items.slice(0, 2)).toEqual(['Run now', 'Refresh all PRs']);
+    expect(items.at(-1)).not.toBe('Refresh all PRs');
     await user.click(await screen.findByRole('menuitem', { name: 'Refresh all PRs' }));
     expect(await screen.findByTestId('confirm')).toHaveTextContent('Clears the PRs set to Retrying later and reads every PR from GitHub once. Requests and runs stay.');
     await user.click(screen.getByTestId('confirm-go'));
