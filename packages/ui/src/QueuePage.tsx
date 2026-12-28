@@ -800,6 +800,8 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       const row: ActivityEvent = { id: `opt:${key}:${kind}`, ts, updated: ts, kind, text: t('actReqRow', { action: progressAction(kind) }), summary: t('actReqRow', { action: progressAction(kind) }), state: 'requested', actor: 'owner', key };
       setActPending((s) => ({ pending: [...s.pending.filter((x) => x.id !== row.id && Date.now() - Date.parse(x.ts) < 30000), row], version: s.version + 1 }));
     }
+    /** Takes the "requested" row out of the chat; the host history says what happened. */
+    const dropPending = () => setActPending((s) => ({ pending: s.pending.filter((x) => x.id !== `opt:${key}:${kind}`), version: s.version + 1 }));
     const flag = (FLAG_KINDS as readonly string[]).includes(kind) ? (kind as FlagKind) : undefined;
     const pin = kind === 'pin';
     const op = flag ? (row.detail?.flags?.includes(flag) ? 'remove' : 'add') : pin ? (row.detail?.pinned ? 'remove' : 'add') : undefined;
@@ -848,11 +850,14 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       const message = errorText(e);
       failed = message;
       if (progressive) { if (e instanceof Declined) notifyApi?.clearKey(prNoticeKey(key)); else tell(key, undefined, 'error', { text: message }); watching.current.delete(key); }
+      dropPending();
       if (!(e instanceof Declined)) { setErr(key, message); if (!progressive) notify?.({ text: prSentence(prName(row.repo, row.number), actionName(kind), message), kind: 'error', key: prFailKey(key, actionName(kind)) }); }
       // @req FR:reactor/board-page/act.optimistic.rollback
       if (SAVED_KINDS.includes(kind)) setSaved((s) => { const { [key]: _gone, ...rest } = s.actions; return { ...s, actions: before ? { ...rest, [key]: before } : rest }; });
     }
     await settle(key);
+    // An action the host does at once is done when it answers, so it shows no spinner. @req FR:reactor/chat/read.activity.live
+    if (!progressive) dropPending();
     // The pane shows GitHub, so it reloads when the step changed the PR it shows. @req FR:reactor/board-page/read.act
     if (pane.active === key && (kind === 'approve' || kind === 'autopilot' || flag)) pane.reload();
     return failed === undefined ? undefined : { failed };

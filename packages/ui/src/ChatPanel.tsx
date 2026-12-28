@@ -183,6 +183,10 @@ function Step({ m, open, expanded, onToggle }: { m: Msg; open: boolean; expanded
 /** The window in which the same text is not sent twice, so a held key or a double click sends once. @req FR:reactor/chat/composer.dupe */
 export const SEND_AGAIN_MS = 3000;
 
+/** The rows of actions just taken on the PR of the thread. Each goes when the host row of that action shows. @req FR:reactor/chat/read.activity.live */
+export const waitingRows = (pending: readonly ActivityEvent[], base: readonly ActivityEvent[], mine: string): ActivityEvent[] =>
+  pending.filter((q) => (!mine || q.key.toLowerCase() === mine) && !base.some((e) => e.kind === q.kind && Date.parse(e.ts) >= Date.parse(q.ts) - 2000));
+
 export function ChatPanel({ activity, host, target, title: first, open, onClose, onMonitoring, headerHost, draft, dock, sessions, onTori }: ChatPanelProps) {
   // A chat opens from a PR or Reactor; a session it started opens on top, and Back returns. @req FR:reactor/chat/kinds.spawn.link
   const [stack, setStack] = useState<{ target: ChatTarget; title: string }[]>([{ target, title: first }]);
@@ -267,9 +271,7 @@ export function ChatPanel({ activity, host, target, title: first, open, onClose,
   const actFeed = useMemo(() => {
     const mine = pr ? `${pr.repo}#${pr.n}`.toLowerCase() : '';
     const base = (live ?? view?.activity ?? []).filter((e) => !mine || e.key.toLowerCase() === mine);
-    // A row of an action just taken goes when the host row of that action shows.
-    const wait = (activity?.pending ?? []).filter((q) => !base.some((e) => e.kind === q.kind && Date.parse(e.ts) >= Date.parse(q.ts) - 2000));
-    return [...base, ...wait];
+    return [...base, ...waitingRows(activity?.pending ?? [], base, mine)];
   }, [live, view?.activity, activity?.pending, pr?.repo, pr?.n]); // eslint-disable-line react-hooks/exhaustive-deps
   // A link of the bell opens the newest row of its action and scrolls to it. @req FR:reactor/chat/read.activity
   const focusId = useMemo(() => (activity?.focus ? [...actFeed].filter((e) => e.kind === activity.focus!.kind).sort((a, b) => Date.parse(b.ts) - Date.parse(a.ts))[0]?.id : undefined), [activity?.focus, view?.activity]);
