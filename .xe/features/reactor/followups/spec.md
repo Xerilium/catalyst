@@ -48,7 +48,7 @@ Project Maintainer needs to see each suggested task with its repo, kind, and bri
 - **FR:list.edit** (P2): Page MUST let the owner edit the brief before `Start`
 - **FR:list.notice** (P1): Host MUST raise one info notice for all suggested tasks that wait, worded `{n} suggested tasks from AI`, that updates in place as more arrive and clears when none waits
   - **FR:list.notice.focus** (P1): The notice MUST offer `Review in Focus` as its action, which opens Focus on those suggested tasks alone
-  - **FR:list.notice.list** (P2): The notice MUST offer `Open list` as its second action, which opens the Suggested tasks sub-group of Needs decision
+  - **FR:list.notice.list** (P2): The notice MUST offer `Open list` as its second action, which opens a list of exactly those suggested tasks (`FR:board-page/notify.scope`)
 - **FR:list.states** (P1): Page MUST show one state per suggested task: `Waiting`, `Not allowed`, `Already open`, `Queued`, `Running`, `Done`, `Failed`, or `Dismissed`, with the reason for each of `Not allowed`, `Already open`, and `Failed`
 - **FR:list.a11y** (P2): The list MUST work by keyboard and name each state as text
 

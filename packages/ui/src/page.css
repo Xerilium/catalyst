@@ -893,3 +893,6 @@ li:not(:hover):not(:focus-within):not([aria-selected=true]) .rx-answer { opacity
 .rx-states-cells { display: flex; flex-wrap: wrap; gap: var(--gen-space-xl); }
 .rx-states-cell { display: grid; gap: var(--gen-space-xs); margin: 0; min-width: 120px; }
 .rx-states-cell figcaption { font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); color: var(--gen-color-text-secondary); }
+
+/* The chip of the view a notice link opens. @req FR:reactor/board-page/notify.scope.back */
+.rx-scope { display: flex; justify-content: flex-start; padding: var(--gen-space-s) var(--gen-space-l); }

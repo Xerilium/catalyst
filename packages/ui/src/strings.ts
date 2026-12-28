@@ -1918,6 +1918,16 @@ export const EN = {
   fuStartAnyway: 'Start anyway',
   fuCancel: 'Cancel',
   fuCount: '{{n}} suggested tasks',
+  noticeDecision1: '1 decision waits for you.',
+  noticeDecisions: '{{n}} decisions wait for you.',
+  noticeTask1: '1 suggested task from AI',
+  noticeTasks: '{{n}} suggested tasks from AI',
+  noticeTasksExplain: 'These {{n}} suggested tasks wait for you. Review them in Focus, or open the list to start or dismiss each one.',
+  scopeDecision1: '1 decision · all repos',
+  scopeDecisions: '{{n}} decisions · all repos',
+  scopeTask1: '1 suggested task · all repos',
+  scopeTasks: '{{n}} suggested tasks · all repos',
+  scopeBack: 'Back to the previous view',
 } as const;
 
 type Key = keyof typeof EN;

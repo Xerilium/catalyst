@@ -696,6 +696,10 @@ Project Maintainer needs every notice in one place so that a notice they missed 
     - **FR:notify.resolved.keep** (P2): Page MUST keep a resolved notice only while the list is open, and MUST clear it when the list closes; with the list shut, a resolved notice MUST clear at once (`FR:notify.resolved.clear`)
     - **FR:notify.resolved.clear** (P1): A notice whose cause is gone (sign-in back, rate limit reset, PR merged) MUST clear itself from the tray; the list MUST NOT keep it after it closes.
   - **FR:notify.action** (P1): A notice action MUST open the setup prompt of its notice (`FR:prompt`), open the page step it names, or post to its host route, and MUST say a failure as an error notice
+  - **FR:notify.scope** (P1): A notice link that names a count MUST open a temporary view of exactly the counted items, past the saved rail picks, search, collapsed groups, pins, and walkthrough
+    - **FR:notify.scope.count** (P1): The count of the notice and the items of the view MUST come from one selector; a count of none MUST drop the notice
+    - **FR:notify.scope.kept** (P1): The view MUST NOT write any saved view state
+    - **FR:notify.scope.back** (P1): The view MUST show a chip that names its scope, such as `34 decisions · all repos`; the chip and `Esc` MUST return to the previous view as it was
   - **FR:notify.toast** (P2): Page MUST show each new notice next to the tray for 5 seconds, then keep it in the tray as unread until the owner opens the list or clears it
   - **FR:notify.icon** (P2): The bell MUST show the filled bell icon in the error color while Auto-sweep is blocked or an error notice is unread, and the outline bell otherwise
   - **FR:notify.group** (P2): The list MUST show 2 or more notices of the same error as one row with their count and the newest time, and MUST open to each notice

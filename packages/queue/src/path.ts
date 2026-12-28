@@ -51,7 +51,8 @@ export function classify(r: QueueRow): PathClass {
   if (d?.stalled) return { state: 'step', step: 'stalled' };
   if (d?.queued || d?.tori || g === 'pending' || d?.preparing) return { state: 'ai' };
   // A PR that Autopilot holds is no step for the owner, whichever surface set it. @req FR:reactor/focus/queue.live.gone
-  if (!d?.stalled && (d?.applied?.includes('autopilot') || d?.autopilot)) return { state: 'others' };
+  // A question of an Autopilot PR still waits on the owner: Autopilot cannot go on without the answer. @req FR:reactor/focus/path.step.asks
+  if (!d?.stalled && (d?.applied?.includes('autopilot') || d?.autopilot) && !(g === 'decision' && d.autopilot && realQuestion(r))) return { state: 'others' };
   if (!isNeedsMe(g)) return { state: g === 'snoozed' ? 'later' : 'others' };
   if (d?.question || d?.decision || g === 'decision') return realQuestion(r) ? { state: 'step', step: 'decision' } : { state: 'ai' };
   if (g === 'draft-review' || g === 'publish') return { state: 'step', step: 'publish' };

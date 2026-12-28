@@ -304,6 +304,7 @@ Project Maintainer needs to move fast without fear, so that every action has a s
 
 - **FR:path** (P0): Focus MUST show the path to ship for one milestone, one step at a time
   - **FR:path.step** (P0): A PR MUST be a step only when its main button changes the PR
+  - **FR:path.step.asks** (P1): A PR in Needs decision with a real question MUST be a step, on Autopilot or not
   - **FR:path.step.never** (P0): `Review` and `Open the PR` MUST NOT be the main button of a step
   - **FR:path.step.waits** (P0): The owner's PR that waits on an open PR MUST NOT be a step to turn on Autopilot; a question or a review of it stays a step
   - **FR:path.ai** (P0): Work that the AI does MUST show on the track and not as a step

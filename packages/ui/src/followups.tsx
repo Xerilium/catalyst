@@ -19,6 +19,8 @@ export type StartResult = { ok: true } | { ok: false; message: string; match?: F
 /** What the page reads and does about follow-ups. */
 export interface FollowupsApi {
   items: Followup[];
+  /** True once the list was read. */
+  loaded?: boolean;
   /** The follow-ups a PR found or started. */
   forPr(key: string): Followup[];
   /** Starts, dismisses, or edits one; answers the plain cause when it fails. */
@@ -36,8 +38,9 @@ const why = (e: unknown): string => errorText(e);
 /** The follow-ups of the host, read on a change of the runs and on a short poll; undefined when the host has none. */
 export function useFollowups(host: QueueHost): FollowupsApi | undefined {
   const [items, setItems] = useState<Followup[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const has = !!host.followups;
-  const refresh = useCallback(() => { void host.followups?.().then((x) => setItems(x), () => undefined); }, [host]);
+  const refresh = useCallback(() => { void host.followups?.().then((x) => { setItems(x); setLoaded(true); }, () => undefined); }, [host]);
   useEffect(() => {
     if (!has) return;
     refresh();
@@ -46,14 +49,14 @@ export function useFollowups(host: QueueHost): FollowupsApi | undefined {
     return () => { off?.(); clearInterval(id); };
   }, [has, host, refresh]);
   return useMemo<FollowupsApi | undefined>(() => (!has ? undefined : {
-    items, refresh,
+    items, loaded, refresh,
     forPr: (key) => items.filter((f) => f.sources.some((s) => s.pr.toLowerCase() === key.toLowerCase())),
     act: async (id, act, body) => { try { await host.followupAct?.(id, act, body); refresh(); return undefined; } catch (e) { refresh(); return why(e); } },
     ...(host.followupOptions && host.startFollowup ? { own: {
       options: (key: string) => host.followupOptions!(key),
       start: async (i: { key: string; repo: string; kind: string; text: string; anyway?: boolean }) => { try { const r = await host.startFollowup!(i); refresh(); return r; } catch (e) { return { ok: false as const, message: why(e) }; } },
     } } : {}),
-  }), [has, items, host, refresh]);
+  }), [has, items, loaded, host, refresh]);
 }
 
 const STATE_KEY: Record<FollowupState, Parameters<typeof t>[0]> = { waiting: 'fuStateWaiting', 'not-allowed': 'fuStateNotAllowed', 'already-open': 'fuStateAlreadyOpen', queued: 'fuStateQueued', running: 'fuStateRunning', done: 'fuStateDone', failed: 'fuStateFailed', dismissed: 'fuStateDismissed' };

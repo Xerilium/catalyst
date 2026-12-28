@@ -43,12 +43,10 @@ describe('the suggested tasks notice', () => {
     expect(screen.getByTestId('focus-progress')).toHaveTextContent(/1 of 2/);
   });
   // @req FR:reactor/followups/list.notice.list
-  it('opens the Suggested tasks sub-group of Needs decision from Open list', async () => {
+  it('opens a list of the suggested tasks alone from Open list', async () => {
     const { user, list } = await go([fu('aaaaaaaaaaaa', 'Fix the cache')], view(1));
     await user.click(within(list).getByRole('button', { name: 'Open list' }));
-    await waitFor(() => expect(document.querySelector('[data-group-id="decision-followups"]')).not.toBeNull());
-    const sub = document.querySelector('[data-group-id="decision-followups"]') as HTMLElement;
-    expect(within(sub).getByText('Fix the cache')).toBeInTheDocument();
+    expect(within(await screen.findByTestId('scope-list')).getByText('Fix the cache')).toBeInTheDocument();
     expect(screen.queryByRole('article')).toBeNull();
   });
   it('leaves the tray when no suggested task waits', async () => {

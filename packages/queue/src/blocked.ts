@@ -75,7 +75,8 @@ export function stackBlockers(pr: Branched, open: Branched[]): BlockedBy[] {
  */
 export function openBlockers<T extends Branched>(pr: Branched, open: T[]): T[] {
   const out: T[] = [];
-  for (const b of [...stackBlockers(pr, open), ...bodyBlockers(pr.body, pr.repo, pr.number)]) {
+  const named = /depends on|blocked by/i.test(pr.body ?? '') ? bodyBlockers(pr.body, pr.repo, pr.number) : [];
+  for (const b of [...stackBlockers(pr, open), ...named]) {
     const f = open.find((o) => o.number === b.number && o.repo.toLowerCase() === b.repo);
     if (f && !out.includes(f)) out.push(f);
   }

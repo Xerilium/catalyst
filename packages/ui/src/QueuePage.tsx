@@ -8,10 +8,10 @@ import { setRepoIcons } from './repoIcon';
 import { dueChip } from './focus/ship';
 import { createPortal } from 'react-dom';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { FLAG_KINDS, GROUP_TREE, QUEUED_SUBS, parentOf, type ActionKind, type FocusScope, type ParentId, type ActResult, type FlagKind, type GroupId, type Banner, type PageState, type QueueList, type QueueRow } from '@xerilium/catalyst-queue/schema';
+import { FLAG_KINDS, GROUP_TREE, QUEUED_SUBS, parentOf, type ActionKind, type FocusScope, type FocusSaved, type ParentId, type ActResult, type FlagKind, type GroupId, type Banner, type PageState, type QueueList, type QueueRow } from '@xerilium/catalyst-queue/schema';
 import { useLightDismiss } from './pop';
 import { timeLeft } from './focus/timeLeft';
-import { ArrowClockwise16Regular, ArrowCounterclockwise16Regular, Filter16Regular, Button, Spinner, ErrorCircle24Regular, Link, ProgressBar, TaskListSquareLtr24Regular, ThemeRegion, useTheme } from './genesis';
+import { ArrowClockwise16Regular, ArrowCounterclockwise16Regular, Filter16Regular, Button, Spinner, ErrorCircle24Regular, Link, ProgressBar, TaskListSquareLtr24Regular, Dismiss16Regular, ThemeRegion, useTheme } from './genesis';
 import type { LoadStatus, QueueHost } from './host';
 import type { ActivityEvent, ToriContext } from './chat';
 import { LATEST, DECISION_SUBS, countOf, decisionKind, subgroups, PULLS, applyMarks, groupRows, isOpen, layers, ownOpen, rowsShown, milestoneChips, needsMeCount, repoName, prName, rowKey, setRepoNames, visible, counted, listRows, type Sel } from './board';
@@ -60,6 +60,7 @@ import { DISK_TILE } from './sweepCause';
 import { FollowupsContext, useFollowups } from './followups';
 
 import { FollowupRowItem, followupRows, isFollowupRow } from './FollowupsGroup';
+import { scopeRows, type ScopeCounts, type ScopeKind } from './noticeScope';
 import { choseFirst, replyText } from './actionSets';
 import { CloudSetupDialog } from './CloudSetup';
 import { SetupDialog } from './SetupDialog';
@@ -383,7 +384,9 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   // The notices of the host in the tray, and the setup prompt of held cloud work. @req FR:reactor/board-page/notify.host @req FR:reactor/board-page/prompt.open
   // What a notice action opens in the page; set below, where the views are known. @req FR:reactor/followups/list.notice.focus
   const stepRef = useRef<(s: PageStep) => void>(() => undefined);
-  const hostUi = useHostNotices(host, driver, now, (s) => stepRef.current(s));
+  /** The count of each scope of a notice link, set where the rows are known. @req FR:reactor/board-page/notify.scope.count */
+  const [counts, setCounts] = useState<ScopeCounts>({});
+  const hostUi = useHostNotices(host, driver, now, (s) => stepRef.current(s), counts);
   const followups = useFollowups(host);
   const [refreshing, setRefreshing] = useState(false);
   /** What the last refresh did or why it failed; a result fades, an error stays until the next refresh. @req FR:reactor/board-page/state.refresh.result */
@@ -526,6 +529,12 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   // A follow-up that waits is a row of Needs decision for the counts, the filters, and the list. @req FR:reactor/followups/list.group
   const boardRows = useMemo(() => [...marked, ...followupRows(followups?.items, marked)], [marked, followups?.items]);
   const needsMe = !!ps.act;
+  /** The temporary view of a notice link: it reads no saved view and writes none. @req FR:reactor/board-page/notify.scope @req FR:reactor/board-page/notify.scope.kept */
+  const [scope, setScope] = useState<ScopeKind | undefined>();
+  const scoped = scope ? scopeRows(scope, boardRows) : [];
+  const nDecisions = list ? scopeRows('decisions', boardRows).length : undefined;
+  const nSuggested = list && followups?.loaded ? scopeRows('suggested', boardRows).length : undefined;
+  useEffect(() => { setCounts({ ...(nDecisions === undefined ? {} : { decisions: nDecisions }), ...(nSuggested === undefined ? {} : { suggested: nSuggested }) }); }, [nDecisions, nSuggested]);
   // The interview walks the open questions of the PRs it got, one after another. @req FR:reactor/decisions/interview.all
   // Focus walks the PRs that wait on the owner, one card at a time. It replaces the interview popup. @req FR:reactor/focus/enter.@page
   const [focus, setFocus] = useState<FocusScope | undefined>();
@@ -621,10 +630,43 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const askFocus = () => { if (pre) return; if (!oneRelease && hasChoice(preBoxList)) setPre(true); else startFocus(); };
   const cardsOf = useCallback((rows: QueueRow[]) => { const keys = new Set(focusQueue(rows, { now: now() }).map((c) => c.key.toLowerCase())); return rows.filter((r) => keys.has(keyOf(r).toLowerCase())); }, [now]);
   // Focus leaves Settings and Monitoring, so its command bar and Leave focus always show.
-  const startFocus = (f: NonNullable<typeof focus> = {}) => { setPre(false); if (settingsOpen) closeSettings(); if (monitoringOpen) closeMonitoring(); setFocus(f); };
+  const startFocus = (f: NonNullable<typeof focus> = {}) => { setScope(undefined); setPre(false); if (settingsOpen) closeSettings(); if (monitoringOpen) closeMonitoring(); setFocus(f); };
   /** Leaves Focus and keeps the walkthrough for a return, with the focus on the row of the last card. @req FR:reactor/focus/enter.exit */
   const focusPane = useRef(false);
+  /** What showed before a notice link opened its view. */
+  const before = useRef<{ focus: typeof focus; settings: boolean; monitoring: boolean; top: number }>(undefined);
+  const boardTop = () => document.querySelector<HTMLElement>('.rx-bd')?.scrollTop ?? 0;
+  /** Opens the view of a notice link: Focus on exactly its items, or their list. @req FR:reactor/board-page/notify.scope */
+  const openScope = (kind: ScopeKind, walk: boolean) => {
+    const keys = scopeRows(kind, boardRows).map(keyOf);
+    if (!keys.length) return;
+    if (!scope) before.current = { focus, settings: settingsOpen, monitoring: monitoringOpen, top: boardTop() };
+    if (settingsOpen) closeSettings();
+    if (monitoringOpen) closeMonitoring();
+    setPre(false);
+    focusPane.current = false;
+    setScope(kind);
+    setFocus(walk ? { keys, all: true } : undefined);
+  };
+  /** Back to the view from before, as it was. @req FR:reactor/board-page/notify.scope.back */
+  const closeScope = () => {
+    const was = before.current;
+    setScope(undefined);
+    setFocus(was?.focus);
+    focusPane.current = false;
+    if (was?.settings) openSettings?.();
+    if (was?.monitoring) openMonitoring?.();
+    if (was?.top) setTimeout(() => { const b = document.querySelector<HTMLElement>('.rx-bd'); if (b) b.scrollTop = was.top; }, 0);
+  };
+  const escScope = useRef<() => void>(undefined);
+  escScope.current = scope && !focus ? closeScope : undefined;
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented && !(e.target as Element | null)?.closest?.('[role=menu],[role=dialog],[role=listbox]') && !isTyping(e.target as Element)) escScope.current?.(); };
+    document.addEventListener('keydown', esc);
+    return () => document.removeEventListener('keydown', esc);
+  }, []);
   const leaveFocus = (last?: QueueRow) => {
+    if (scope) { closeScope(); return; }
     setFocus(undefined);
     focusPane.current = false;
     const kept = psRef.current.focus;
@@ -1064,7 +1106,7 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   const capacity = openMonitoring && driver ? { driver, monitoringOn: monitoringOpen, onMonitoring: openMonitoring, onCloseMonitoring: closeMonitoring, onSweepSettings: openSettings ? () => { setSettingsSection('sweep'); if (!settingsOpen) openSettings(); } : undefined, onFocusPr: focusPr } : undefined;
   const bar = (extra: Partial<Parameters<typeof TopBar>[0]> = {}) => (
     <TopBar title={focus && list ? t('focusTitleOf', { view: chrome?.ship ? chrome.ship.name : focus.all ? S.focusAllScope : focus.group ? groupTitle(focus.group) : focus.parent ? groupTitle(focus.parent as ParentId) : scopeName(tiles, sel, needsMe, milestoneChips(boardRows, sel)) }) : list ? scopeName(tiles, sel, needsMe, milestoneChips(boardRows, sel)) : S.title} subtitle={list ? (loading ? undefined : shownText(shownCount, total)) : undefined}
-      filtered={filtered} onClear={clearAll} search={settingsOpen ? settingsSearch : search} onSearch={settingsOpen ? setSettingsSearch : setSearch} searchRef={searchRef}
+      filtered={filtered} onClear={clearAll} search={settingsOpen ? settingsSearch : search} onSearch={settingsOpen ? setSettingsSearch : (v: string) => { setScope(undefined); setSearch(v); }} searchRef={searchRef}
       searchLabel={settingsOpen ? S.settingsSearchLabel : S.searchLabel} searchPlaceholder={settingsOpen ? S.settingsSearch : S.search}
       menu={openMenu} back={settingsOpen ? closeSettings : monitoringOpen ? closeMonitoring : undefined} heading={monitoringOpen && !settingsOpen ? S.monTitle : undefined} noSearch={monitoringOpen && !settingsOpen} filters={list && list.rows.length > 0 && !railOn && rail.fits ? () => rail.toggle({}) : undefined}
       rail={list && list.rows.length > 0 ? railState : undefined}
@@ -1078,18 +1120,12 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
   // The nav shows while the first queue loads and when it fails, so the window never looks half built. @req FR:reactor/board-page/nav.loading
   // A pick in the nav leaves Settings or Monitoring and shows the list. @req FR:reactor/board-page/look.header.line
   // Choosing any other nav item leaves the Pinned view. @req FR:reactor/board-page/filter.pinned
-  const navPatch = (p: Parameters<typeof patch>[0]) => { if (settingsOpen) closeSettings(); if (monitoringOpen) closeMonitoring(); patch(p); };
-  // Review in Focus walks the suggested tasks alone; Open list opens their sub-group and scrolls to it; Open storage lights the disk tile. @req FR:reactor/followups/list.notice.focus @req FR:reactor/followups/list.notice.list
+  const navPatch = (p: Parameters<typeof patch>[0]) => { setScope(undefined); if (settingsOpen) closeSettings(); if (monitoringOpen) closeMonitoring(); patch(p); };
+  // Each counted link opens the view of exactly its items; Open storage lights the disk tile. @req FR:reactor/followups/list.notice.focus @req FR:reactor/followups/list.notice.list
   stepRef.current = (step) => {
     if (step === 'storage') { openMonitoring?.('system'); requestHighlight(DISK_TILE); return; }
-    if (settingsOpen) closeSettings();
-    if (monitoringOpen) closeMonitoring();
-    // Review decisions starts Focus on every PR and follow-up with an open question. Focus is the interview, so no second path exists. @req FR:reactor/sweep-driver/decision.notice
-    if (step === 'focus-decisions') { startInterview(boardRows.filter(askOpen).map(keyOf)); return; }
-    if (step === 'focus-suggested') { const keys = (followups?.items ?? []).filter((f) => f.state === 'waiting').map((f) => `followup:${f.id}`); if (keys.length) startFocus({ keys }); return; }
-    setFocus(undefined);
-    patch({ open: { ...ps.open, decision: true, 'decision-followups': true } });
-    setTimeout(() => [...document.querySelectorAll<HTMLElement>('section.rx-grp-sec')].find((e) => e.dataset.groupId === 'decision-followups')?.scrollIntoView?.({ block: 'start' }), 50);
+    // Each opens the view of exactly its items, and remembers Settings or Monitoring to return to.
+    openScope(step === 'focus-decisions' ? 'decisions' : 'suggested', step !== 'suggested-list');
   };
   const side = railOn ? <PanelBoundary><Rail pinnedView={{ on: !!ps.pinnedOnly, count: countOf(listRows(boardRows, { ...sel, pinned: true })), onChange: (on) => navPatch({ pinnedOnly: on }) }} tray={toolsInRail ? <NotifyTray place="rail" blocked={hostUi.blocked} /> : undefined} settingsOn={settingsOpen} navToggle={toolsInRail && list && list.rows.length > 0 ? railState : undefined} capacity={toolsInRail ? capacity : undefined} lens={{ on: needsMe, count: needsCount(boardRows, sel), onChange: (on) => navPatch({ act: on }) }} focus={{ on: !!focus, count: focusCount, onStart: () => startFocus(), onToggle: () => (focus ? leaveFocus() : startFocus()) }} rows={boardRows} sel={{ ...sel, pinned: false }} pins={ps.pins ?? []} onPins={(pins, milestones) => navPatch({ pins, ...(milestones ? { milestones } : {}) })} collections={list?.collections} firstRepos={list?.firstRepos} icons={icons} wide={rail.wide} over={rail.over}
     onRepos={(repos) => navPatch({ repos })} onMilestones={(milestones) => navPatch({ milestones })} onSettings={toolsInRail && openSettings ? (settingsOpen ? closeSettings : openSettings) : undefined} onChat={toolsInRail && host.chat ? toggleTori : undefined} chatOn={toriOpen} unread={unread.count > 0 ? { count: unread.count, needsYou: unread.needsYou } : undefined} onFeedback={toolsInRail && host.createIssue ? () => setFeedback(true) : undefined} onOpenRepo={(repo) => open(PULLS(repo))} /></PanelBoundary> : undefined;
@@ -1170,7 +1206,9 @@ function Board({ host, now = Date.now }: { host: QueueHost; now?: () => number }
       <QuitPin driver={driver} host={host} />
       <Banners banners={banners} open={open} />
       {pre && <PreFocus key={preBoxList.map((b) => `${b.id}:${b.rows.length}`).join('|')} boxes={preBoxList} cards={cardsOf} onClose={() => setPre(false)} onStart={(rows) => { setPre(false); startFocus({ keys: rows.map(keyOf), all: true }); }} />}
-      {focus ? <PanelBoundary><FocusView key={JSON.stringify(focus)} onFix={runFix} onAgent={askLoop} {...(ship ? { ship } : {})} {...(host.chat ? { renderAgent: (row: QueueRow) => <AgentTalk host={host.chat} repo={row.repo} prNumber={row.number} onOpen={() => requestChat(row)} /> } : {})} rows={focusRows(focus)} now={now()} {...(focus.keys ? { scope: t('focusKeys', { n: focus.keys.length }) } : focus.all ? { scope: S.focusAllScope } : focus.group ? { scope: groupTitle(focus.group) } : focus.parent ? { scope: groupTitle(focus.parent as ParentId) } : {})} {...(Object.keys(focus).length ? { scopeOf: focus } : {})} {...(resumeFocus(ps.focus, focus, now()) ? { saved: resumeFocus(ps.focus, focus, now()) } : {})} mode={ps.focus?.mode} boxMinutes={ps.focus?.boxMinutes} onSave={(k) => patch({ focus: k })} item={itemOf} open={open} act={(row, kind) => (isFollowupRow(row) ? undefined : act(row, kind, undefined, true))} onShow={(r) => { if (!r?.url || !host.pane) return; if (!focusPane.current) { focusPane.current = true; pane.openUrl(r.url); } else if (pane.isOpen) host.open(r.url); }} agent={host.focus} onChrome={setChrome} onExit={leaveFocus} onClearScope={() => setFocus({})} onRestate={host.setComment ? (r) => { setComment(rowKey(r), S.restateComment, r); void act(r, 'assist'); } : undefined} /></PanelBoundary>
+      {scope && <div className="rx-scope"><Button size="small" appearance="secondary" shape="circular" data-testid="scope-chip" title={S.scopeBack} onClick={closeScope} icon={<Dismiss16Regular aria-hidden />} iconPosition="after">{scope === 'decisions' ? (scoped.length === 1 ? S.scopeDecision1 : t('scopeDecisions', { n: scoped.length })) : (scoped.length === 1 ? S.scopeTask1 : t('scopeTasks', { n: scoped.length }))}</Button></div>}
+      {focus ? <PanelBoundary><FocusView key={JSON.stringify(focus)} onFix={runFix} onAgent={askLoop} {...(ship && !scope ? { ship } : {})} {...(host.chat ? { renderAgent: (row: QueueRow) => <AgentTalk host={host.chat} repo={row.repo} prNumber={row.number} onOpen={() => requestChat(row)} /> } : {})} rows={focusRows(focus)} now={now()} {...(focus.keys ? { scope: t('focusKeys', { n: focus.keys.length }) } : focus.all ? { scope: S.focusAllScope } : focus.group ? { scope: groupTitle(focus.group) } : focus.parent ? { scope: groupTitle(focus.parent as ParentId) } : {})} {...(Object.keys(focus).length ? { scopeOf: focus } : {})} {...(!scope && resumeFocus(ps.focus, focus, now()) ? { saved: resumeFocus(ps.focus, focus, now()) } : {})} {...(scope ? { mode: 'all' as const } : { mode: ps.focus?.mode, boxMinutes: ps.focus?.boxMinutes, onSave: (k: FocusSaved) => patch({ focus: k }) })} item={itemOf} open={open} act={(row, kind) => (isFollowupRow(row) ? undefined : act(row, kind, undefined, true))} onShow={(r) => { if (!r?.url || !host.pane) return; if (!focusPane.current) { focusPane.current = true; pane.openUrl(r.url); } else if (pane.isOpen) host.open(r.url); }} agent={host.focus} onChrome={setChrome} onExit={leaveFocus} onClearScope={() => (scope ? closeScope() : setFocus({}))} onRestate={host.setComment ? (r) => { setComment(rowKey(r), S.restateComment, r); void act(r, 'assist'); } : undefined} /></PanelBoundary>
+      : scope ? <section className="rx-groups" data-testid="scope-list" aria-label={S.fuCount.replace('{{n}} ', '')}><ul className="rx-rows">{scoped.filter(isFollowupRow).map((r) => <FollowupRowItem key={r.followup.id} row={r} open={open} />)}</ul></section>
       : all.length === 0 ? <><EmptyNote first={first} onRefresh={() => void refresh()} onSettings={openSettings} /><OwnNote status={status} onSettings={openSettings} /></> : (
         <>
           <div className="rx-groups" data-release={oneRelease ? true : undefined}>

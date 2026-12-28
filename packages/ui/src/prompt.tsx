@@ -1,7 +1,7 @@
 /**
  * The host notices on the page: each one in the Notifications tray with its action, and the setup prompt of held cloud work as a dialog.
  */
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode, useMemo } from 'react';
 import { openCloudSetup } from './CloudSetup';
 import type { Driver, DriverPrompt, PromptChoiceId } from './driver';
 import { Apps16Regular, BranchRequest16Regular, Button, CloudSync16Regular, Collections16Regular, Desktop16Regular, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Folder16Regular, Menu, MenuButton, MenuItem, MenuList, MenuPopover, MenuTrigger } from './genesis';
@@ -9,6 +9,7 @@ import { repoTitle } from './board';
 import type { QueueHost } from './host';
 import { blockedOf, useNotifyApi, type Blocked } from './notify';
 import { S, t } from './strings';
+import { recount, type ScopeCounts } from './noticeScope';
 import { NoticeDetails } from './noticeDetail';
 import { errorText } from './errorText';
 
@@ -99,7 +100,7 @@ export interface HostNotices {
 /** A step of the page that a notice action opens. @req FR:reactor/followups/list.notice.focus @req FR:reactor/followups/list.notice.list @req FR:reactor/sweep-driver/status.banner.target @req FR:reactor/sweep-driver/decision.notice */
 export type PageStep = 'storage' | 'focus-suggested' | 'suggested-list' | 'focus-decisions';
 
-export function useHostNotices(host: QueueHost, driver: Driver | undefined, now: () => number = Date.now, onStep?: (step: PageStep) => void): HostNotices {
+export function useHostNotices(host: QueueHost, driver: Driver | undefined, now: () => number = Date.now, onStep?: (step: PageStep) => void, counts: ScopeCounts = {}): HostNotices {
   const api = useNotifyApi();
   const view = driver?.view;
   const [openId, setOpenId] = useState<string | null>(null);
@@ -107,7 +108,8 @@ export function useHostNotices(host: QueueHost, driver: Driver | undefined, now:
   const watched = useRef(new Map<string, number>());
   const fail = useCallback((e: unknown) => api?.push({ text: t('notifyFailed', { error: errorText(e) }), kind: 'error' }), [api]);
 
-  const notices = view?.notices;
+  // A counted notice says the count of the view its link opens. @req FR:reactor/board-page/notify.scope.count
+  const notices = useMemo(() => view?.notices?.flatMap((n) => recount(n, counts) ?? []), [view?.notices, counts.decisions, counts.suggested]); // eslint-disable-line react-hooks/exhaustive-deps
   const resolved = view?.resolved;
   useEffect(() => {
     if (!api || !driver || !view) return;
