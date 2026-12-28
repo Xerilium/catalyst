@@ -97,6 +97,7 @@ Project Maintainer needs the chat to behave as the Code tab of Claude Desktop so
 - **FR:parity.attach** (P3): Chat MUST attach an image to a message
 - **FR:parity.history** (P1): Chat MUST show the earlier messages of the session from its saved transcript, oldest first, each marked as the owner, the agent, or a tool step
   - **FR:parity.history.missing** (P1): Chat MUST say in one plain sentence when the transcript is gone, and MUST start a new session from the PR context
+    - **FR:parity.history.all** (P0): The thread of a PR MUST show the saved messages of every local session of that PR, chats and runs, oldest first, each message once by its id, since a resumed or forked session repeats earlier messages; the list of sessions MUST outlive the pruned runs; a new session in the same place MUST add no separator; a message the owner sends MUST continue the newest session; a reset MUST start a new history
 - **FR:parity.interrupt** (P1): Chat MUST stop the turn on request within 2 seconds, MUST keep the partial reply and the session, and MUST end the turn
 - **FR:parity.auth** (P1): Host MUST use the Claude sign-in of the owner on the machine, and MUST NOT ask for a key
   - **FR:parity.auth.signedout** (P1): Host MUST show `Sign in to Claude Code` as the next action when the owner is not signed in

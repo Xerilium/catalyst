@@ -18,7 +18,7 @@ const say = (text: string, session = 's-new'): SdkMessage[] => [
 ];
 async function* yieldAll(list: SdkMessage[]): AsyncGenerator<SdkMessage> { for (const m of list) yield m; }
 
-function rig(o: { idleMs?: number; act?: import('../src/host/chat/types').ToriActs; recorded?: { key: string; what: string; outcome: string }[]; keepOnInterrupt?: boolean; activity?: (key: string, since?: string) => import('../src/host/driver/activity').ActivityEvent[]; subscribeActivity?: (fn: () => void) => () => void; notes?: { text: string; at: string; delivery?: 'saved' | 'delivered' | 'seen' }[]; web?: NonNullable<Parameters<typeof createChat>[0]["web"]>; terse?: boolean; script?: Script; transcript?: Record<string, SdkMessage[]>; last?: { sessionId?: string; cwd?: string; runId?: string; cloudOnly?: boolean }; reactorLast?: { sessionId?: string; cwd?: string; runId?: string }; busy?: { runId: string; action: string }; changedOk?: boolean; exists?: boolean; issues?: import('../src/host/chat/issue').IssueDeps; tailMs?: number; keys?: string[]; agents?: import('../src/host/chat/types').AgentPort } = {}) {
+function rig(o: { idleMs?: number; act?: import('../src/host/chat/types').ToriActs; recorded?: { key: string; what: string; outcome: string }[]; keepOnInterrupt?: boolean; activity?: (key: string, since?: string) => import('../src/host/driver/activity').ActivityEvent[]; subscribeActivity?: (fn: () => void) => () => void; notes?: { text: string; at: string; delivery?: 'saved' | 'delivered' | 'seen' }[]; web?: NonNullable<Parameters<typeof createChat>[0]["web"]>; terse?: boolean; script?: Script; transcript?: Record<string, SdkMessage[]>; last?: { sessionId?: string; cwd?: string; runId?: string; cloudOnly?: boolean }; reactorLast?: { sessionId?: string; cwd?: string; runId?: string }; busy?: { runId: string; action: string }; changedOk?: boolean; exists?: boolean; issues?: import('../src/host/chat/issue').IssueDeps; tailMs?: number; keys?: string[]; sessions?: { sessionId: string; cwd?: string; at: string }[]; agents?: import('../src/host/chat/types').AgentPort } = {}) {
   const calls: { prompt: string | AsyncIterable<unknown>; o: SdkOptions }[] = [];
   const streamed: { text: string; priority?: string }[] = [];
   const interrupts = { n: 0 };
@@ -37,6 +37,7 @@ function rig(o: { idleMs?: number; act?: import('../src/host/chat/types').ToriAc
     began: 0, stopped: [],
     busyBy: () => busy,
     sessionKeys: () => o.keys ?? [],
+    sessions: () => o.sessions ?? [],
     lastSession: (k: string) => ({ cloudOnly: false, ...(k === 'reactor' ? o.reactorLast : o.last) }),
     begun: [] as string[],
     begin: (k: string) => { driver.begun.push(k); if (busy && k.includes('#')) return { ok: false, busyBy: busy }; driver.began++; return { ok: true, runId: `run-${driver.began}`, signal: new AbortController().signal }; },
@@ -82,6 +83,17 @@ const prompts = { merge: { command: 'gh pr merge 7 --squash' } };
 
 describe('open a chat', () => {
   // @req FR:reactor/chat/open.@http.open
+  // @req FR:reactor/chat/parity.history.all
+  it('shows every session of the PR in one thread, and a message goes on in the newest one', async () => {
+    const line = (uuid: string, text: string) => ({ type: 'user', uuid, session_id: 's', message: { content: text } });
+    const r = rig({ last: { sessionId: 's-2', cwd: '/work/b' }, sessions: [{ sessionId: 's-1', cwd: '/work/a', at: '2026-03-01T10:00:00Z' }, { sessionId: 's-2', cwd: '/work/b', at: '2026-03-01T11:00:00Z' }], transcript: { 's-1': [line('u1', 'from the run')], 's-2': [line('u1', 'from the run'), line('u2', 'from the chat')] } });
+    const v = await open(r);
+    expect(v.messages.map((m) => m.text)).toEqual(['from the run', 'from the chat']);
+    expect(v.notice).toBeUndefined();
+    await r.chat.send(v.chatId, { text: 'go on' });
+    await vi.waitFor(() => expect(r.calls).toHaveLength(1));
+    expect(r.calls[0]!.o.resume).toBe('s-2');
+  });
   // @req FR:reactor/chat/open.session
   // @req FR:reactor/chat/parity.history
   it('resumes the session of the last local run and shows its transcript oldest first with tool steps folded', async () => {

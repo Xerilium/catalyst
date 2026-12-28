@@ -8,6 +8,12 @@ import { createSaver } from './saver';
 import { reactorPath } from '../userdir';
 import { isActive, isFailed, type Run, type RunKind, type RunStatus } from './types';
 
+/** One local session of a PR. */
+export interface PrSession { key: string; sessionId: string; cwd?: string; at: string }
+
+/** The most sessions of all PRs that are kept. */
+const MAX_SESSIONS = 2000;
+
 export interface Registry {
   /** @req FR:reactor/sweep-driver/registry.record.pr */
   start(o: { key: string; kind: RunKind; backend: string; request?: string; pid?: number; attempt?: number; title?: string }): Run;
@@ -22,6 +28,10 @@ export interface Registry {
   /** Ends each run an earlier process left active, as failed. Answers their ids. */
   reconcile(keep?: Set<string>): string[];
   subscribe(fn: () => void): () => void;
+  /** Each local session that worked on a PR, oldest first; it outlives the pruned runs. @req FR:reactor/chat/parity.history.all */
+  sessions(key: string): PrSession[];
+  /** The owner reset the chat: the sessions before now leave its history. */
+  forgetSessions(key: string): void;
   /** Writes a change that waits for the end of its window. */
   flush?(): void;
 }
@@ -62,6 +72,22 @@ const isRun = (x: unknown): x is Run => {
 export function createRegistry({ file, now = () => new Date(), id = randomUUID, max = 200 }: { file: string; now?: () => Date; id?: () => string; max?: number }): Registry {
   let runs: Run[] = [];
   try { const x: unknown = readJsonFile(file); runs = Array.isArray((x as { runs?: unknown })?.runs) ? dedupe((x as { runs: unknown[] }).runs.filter(isRun)) : []; } catch { /* no file yet, or a bad one */ }
+  let known: PrSession[] = [];
+  let cut: Record<string, string> = {};
+  try {
+    const x = readJsonFile(file) as { sessions?: unknown; cut?: unknown };
+    if (Array.isArray(x.sessions)) known = (x.sessions as PrSession[]).filter((s) => typeof s?.key === 'string' && typeof s.sessionId === 'string' && typeof s.at === 'string');
+    if (x.cut && typeof x.cut === 'object') cut = x.cut as Record<string, string>;
+  } catch { /* no file yet, or a bad one */ }
+  const note = () => {
+    for (const r of runs) {
+      if (!r.sessionId || !r.key.includes('#') || r.backend === 'cloud' || r.kind === 'server' || r.kind === 'update-status') continue;
+      const i = known.findIndex((s) => s.sessionId === r.sessionId && s.key.toLowerCase() === r.key.toLowerCase());
+      if (i < 0) known.push({ key: r.key, sessionId: r.sessionId, ...(r.cwd ? { cwd: r.cwd } : {}), at: r.startedAt });
+      else if (r.cwd && !known[i]!.cwd) known[i] = { ...known[i]!, cwd: r.cwd };
+    }
+    if (known.length > MAX_SESSIONS) known = known.slice(-MAX_SESSIONS);
+  };
   const subs = new Set<() => void>();
   const notify = () => { for (const fn of subs) fn(); };
   const prune = () => {
@@ -71,7 +97,7 @@ export function createRegistry({ file, now = () => new Date(), id = randomUUID, 
   };
   // The registry writes each change at once, since a pid must not be lost to a crash; a write with no change is skipped.
   const saver = createSaver(file, { windowMs: 0 });
-  const save = () => { prune(); saver.save({ v: 1, runs }); };
+  const save = () => { note(); prune(); saver.save({ v: 1, runs, sessions: known, cut }); };
   const patch = (rid: string, p: Partial<Run>, persist: boolean): Run | undefined => {
     const i = runs.findIndex((r) => r.id === rid);
     if (i < 0) return undefined;
@@ -115,5 +141,11 @@ export function createRegistry({ file, now = () => new Date(), id = randomUUID, 
       return stale;
     },
     subscribe(fn) { subs.add(fn); return () => { subs.delete(fn); }; },
+    sessions(key) {
+      note();
+      const k = key.toLowerCase();
+      return known.filter((s) => s.key.toLowerCase() === k && !(cut[k] && s.at <= cut[k]!)).sort((a, b) => a.at.localeCompare(b.at));
+    },
+    forgetSessions(key) { cut[key.toLowerCase()] = now().toISOString(); save(); },
   };
 }

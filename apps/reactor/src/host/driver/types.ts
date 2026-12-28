@@ -568,6 +568,9 @@ export interface ChatSeam {
   /** The session of the last local run of the PR; `cloudOnly` when every run of the PR was a cloud run. */
   /** The keys of the PRs that have a local session, newest first, for the chats the host keeps in the background. @req FR:reactor/chat/tail.all */
   sessionKeys?(): string[];
+  /** The local sessions of a PR, oldest first. @req FR:reactor/chat/parity.history.all */
+  sessions?(key: string): { sessionId: string; cwd?: string; at: string }[];
+  forgetSessions?(key: string): void;
   lastSession(key: string): { sessionId?: string; cwd?: string; /** The run that holds the session. */ runId?: string; cloudOnly: boolean };
   /** Claims the PR for a chat run, or says who uses it. */
   begin(key: string): { ok: true; runId: string; signal: AbortSignal } | { ok: false; busyBy: { runId: string; action: string } };

@@ -19,6 +19,7 @@ import { blockedOf, contextBlock, contextRefusal, summaryOf, type Attached, type
 import { TORI_PERSONA } from './persona';
 import { changesPr, decide, denial, startedSessions } from './guard';
 import { absorb, fromTranscript, targetOf } from './history';
+import { mergeSessions, type SessionMessages } from './merge';
 import type { ToriResult, AskQuestion, ChatSender, ChatPresence, ChatDeps, ChatError, ChatEvent, ChatMessage, ChatView, SdkMessage, SdkOptions, SdkQuery, SdkUserInput } from './types';
 import { COMMANDS_WAIT_MS } from '../limits';
 import { CHAT_AGENT_POLL_MS, TORI_IDLE_MS } from '../limits';
@@ -44,6 +45,8 @@ interface Chat {
   id: string; kind: 'pr' | 'reactor' | 'repo' | 'agent'; key: string; agentId?: string; title?: string; agent?: ChatView['agent']; presence?: ChatPresence; repo: string; prNumber?: number;
   spawned: { chatId: string; repo: string }[];
   sessionId?: string; cwd?: string;
+  /** The earlier sessions of the PR as read, and true when the newest one has no transcript. */
+  past?: Map<string, SdkMessage[]>; lost?: boolean;
   messages: ChatMessage[]; streaming?: ChatMessage;
   queued: SendInput[];
   waiting?: SendInput;
@@ -211,12 +214,31 @@ export function createChat(d: ChatDeps): ChatApi {
     c.messages.push({ id: `n${c.messages.length}-${Date.now()}`, role: 'tool', text, failed: true, ...(blocked ? { blocked } : {}), at: Date.now() });
   };
 
+  const readSession = async (sessionId: string, cwd: string): Promise<SdkMessage[]> => { try { return await d.sdk.transcript(sessionId, cwd); } catch { return []; } };
+  /** The saved messages of the thread: every local session of a PR, and the one session of any other chat. @req FR:reactor/chat/parity.history.all */
   const loadHistory = async (c: Chat): Promise<ChatMessage[]> => {
-    if (!c.sessionId || !c.cwd) return [];
-    try { return fromTranscript(await d.sdk.transcript(c.sessionId, c.cwd), { reactor: c.kind === 'pr' || c.kind === 'reactor' }); } catch { return []; }
+    const known = c.kind === 'pr' ? (d.driver.sessions?.(c.key) ?? []) : [];
+    const sessions: SessionMessages[] = [];
+    let current: SdkMessage[] | undefined;
+    for (const s of known) {
+      const cwd = s.cwd ?? c.cwd;
+      if (s.sessionId === c.sessionId || !cwd) continue;
+      // An earlier session no longer changes, so it is read once until a run ends.
+      let messages = c.past?.get(s.sessionId);
+      if (!messages) { messages = await readSession(s.sessionId, cwd); if (!c.busyBy) (c.past ??= new Map()).set(s.sessionId, messages); }
+      sessions.push({ sessionId: s.sessionId, at: Date.parse(s.at) || 0, messages });
+    }
+    if (c.sessionId && c.cwd) {
+      current = await readSession(c.sessionId, c.cwd);
+      const at = Date.parse(known.find((s) => s.sessionId === c.sessionId)?.at ?? '') || sessions.at(-1)?.at || 0;
+      sessions.push({ sessionId: c.sessionId, at, messages: current });
+    }
+    c.lost = !!c.sessionId && !current?.length;
+    return fromTranscript(mergeSessions(sessions), { reactor: c.kind === 'pr' || c.kind === 'reactor' });
   };
   /** Reads the transcript again after a run ends on the session. @req FR:reactor/chat/parity.history */
   const reload = async (c: Chat) => {
+    delete c.past;
     const list = await loadHistory(c);
     if (list.length && !c.turn && !c.loop) { c.messages = list; emit(c); }
   };
@@ -693,8 +715,8 @@ export function createChat(d: ChatDeps): ChatApi {
         const list = await loadHistory(c);
         if (list.length) c.messages = list;
         // @req FR:reactor/chat/parity.history.missing
-        else { c.notice = 'The saved transcript is gone, so this chat starts a new session from the PR context.'; delete c.sessionId; c.seed = await d.context?.(key).catch(() => undefined); }
-      }
+        if (c.lost) { c.notice = 'The saved transcript is gone, so this chat starts a new session from the PR context.'; delete c.sessionId; c.seed = await d.context?.(key).catch(() => undefined); }
+      } else c.messages = await loadHistory(c);
       c.off = d.driver.subscribe(() => onDriver(c));
       c.busyBy = d.driver.busyBy(key);
       // What a new chat holds at creation counts as seen; only later lines are unread. @req FR:reactor/chat/tail.all
@@ -762,6 +784,8 @@ export function createChat(d: ChatDeps): ChatApi {
       await stop(c);
       await c.loop;
       c.messages = []; c.queued = []; c.streaming = undefined; c.spawned = [];
+      // A reset starts a new history too. @req FR:reactor/chat/parity.history.all
+      if (c.kind === 'pr') { d.driver.forgetSessions?.(c.key); delete c.past; }
       delete c.sessionId; delete c.error; delete c.notice; delete c.waiting;
       if (c.kind === 'pr') c.seed = await d.context?.(c.key).catch(() => undefined);
       emit(c);

@@ -1434,6 +1434,8 @@ export function createDriver(d: DriverDeps): Driver {
       for (const r of [...d.registry.list()].reverse()) if (r.sessionId && r.backend !== 'cloud' && r.kind !== 'server' && r.kind !== 'update-status' && /#\d+$/.test(r.key) && !keys.some((k) => sameKey(k, r.key))) keys.push(r.key);
       return keys.slice(0, 30);
     },
+    sessions: (key) => d.registry.sessions(key),
+    forgetSessions: (key) => d.registry.forgetSessions(key),
     lastSession(key) {
       const mine = d.registry.list().filter((r) => sameKey(r.key, key) && r.kind !== 'server' && r.kind !== 'update-status');
       const local = mine.filter((r) => r.backend !== 'cloud');
