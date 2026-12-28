@@ -64,11 +64,13 @@ export function ActivityBody({ ev, retry, startAnyway, log, expand }: { ev: Acti
   const dl = fields(ev, time);
   const trail = ev.trail?.length ? ev.trail : [{ at: ev.updated, state: ev.state }];
   const has = dl.length > 0 || trail.length > 0 || ended;
-  return (
-    <div className="rx-actrow" data-state={ev.state} data-kind={ev.kind}>
-      <StateIcon state={ev.state} />
+  const line = (
+    <div className={ev.separator ? 'rx-actrow rx-actsep' : 'rx-actrow'} data-state={ev.state} data-kind={ev.kind}>
+      {!ev.separator && <StateIcon state={ev.state} />}
       <span className="rx-acttext">{ev.summary || ev.text}</span>
-      {CHIP[ev.state] && <span className="rx-actchip" data-state={ev.state}>{CHIP[ev.state]}</span>}
+      {/* The session of a cloud run is one click from its line. @req FR:reactor/chat/activity.place */}
+      {ev.separator && ev.detail?.url && <Button size="small" appearance="transparent" onClick={() => window.open(ev.detail!.url, '_blank', 'noopener')}>{S.actDtLink}</Button>}
+      {!ev.separator && CHIP[ev.state] && <span className="rx-actchip" data-state={ev.state}>{CHIP[ev.state]}</span>}
       {has && <Button size="small" appearance="transparent" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{S.notifyDetails}</Button>}
       {ended && retry && <Button size="small" appearance="transparent" onClick={() => retry(ev)}>{S.actRetry}</Button>}
       {ev.state === 'held' && startAnyway && <Button size="small" appearance="transparent" onClick={startAnyway}>{S.actStartAnyway}</Button>}
@@ -79,9 +81,10 @@ export function ActivityBody({ ev, retry, startAnyway, log, expand }: { ev: Acti
           {trail.length > 0 && <ul>{trail.map((s, i) => <li key={i}>{t('actAt', { state: label(s.state), time: time(s.at) })}{s.reason ? ` · ${s.reason}` : ''}</li>)}</ul>}
           {ended && ev.noReason && !dl.some(([k]) => k === S.actDtReason) && <span className="rx-actreason">{S.actNoCause}</span>}
           {log && ended && <Button size="small" appearance="transparent" onClick={log}>{S.actOpenLog}</Button>}
-          {ev.detail?.url && <Button size="small" appearance="transparent" onClick={() => window.open(ev.detail!.url, '_blank', 'noopener')}>{S.actDtLink}</Button>}
+          {!ev.separator && ev.detail?.url && <Button size="small" appearance="transparent" onClick={() => window.open(ev.detail!.url, '_blank', 'noopener')}>{S.actDtLink}</Button>}
         </div>
       )}
     </div>
   );
+  return ev.before ? <><div className="rx-actrow rx-actsep">{ev.before}</div>{line}</> : line;
 }

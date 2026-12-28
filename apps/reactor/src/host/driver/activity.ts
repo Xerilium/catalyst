@@ -59,6 +59,10 @@ export interface ActivityEvent {
   trail?: { at: string; state: string; reason?: string; by?: string }[];
   /** True when a failed or cancelled row has no recorded cause: the page says so and never guesses. */
   noReason?: true;
+  /** A cloud run: its row is a separator line with the link of its session. @req FR:reactor/chat/activity.place */
+  separator?: true;
+  /** A separator line above the row, where the work moves back to this Mac. @req FR:reactor/chat/activity.place */
+  before?: string;
 }
 
 export interface ActivityInput {
@@ -161,6 +165,18 @@ export function activityOf(i: ActivityInput, since?: string, onDrop?: (n: Note) 
   for (const e of out) {
     const verb = VERB[e.kind] ?? (e.kind === 'run' ? 'Run' : '');
     e.summary = e.id.startsWith('req:') || e.id.startsWith('run:') ? `${verb} ${STATE_WORD[e.state] ?? e.state}${e.reason ? `: ${e.reason.replace(/^./, (c) => c.toUpperCase())}` : e.noReason ? '' : ''}` : e.text;
+  }
+  // Where the work ran: a cloud run has no transcript here, so its row marks the place, and the first run after it says where the work went on. @req FR:reactor/chat/activity.place
+  let cloud = false;
+  for (const run of i.runs.filter((r) => same(r.key, i.key) && r.kind !== 'server' && r.kind !== 'update-status').sort((a, b) => ms(a.startedAt) - ms(b.startedAt))) {
+    const e = out.find((x) => x.detail.runId === run.id);
+    const inCloud = run.backend === 'cloud';
+    if (e && inCloud) {
+      e.separator = true;
+      e.summary = `Cloud run ${e.state === 'done' ? 'finished' : e.state === 'started' ? 'started' : 'stopped'}`;
+      if (run.url) e.detail.url = run.url;
+    } else if (e && cloud) e.before = 'Continued on this Mac';
+    cloud = inCloud;
   }
   // The same words within one minute are one event.
   const seen = new Map<string, number>();

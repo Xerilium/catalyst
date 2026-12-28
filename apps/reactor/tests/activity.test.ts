@@ -99,3 +99,19 @@ describe('the activity feed of a PR', () => {
     for (const e of f) { expect(e.summary).not.toMatch(/#36|FH API/); expect(e.text).not.toMatch(/#36|FH API/); expect(e.summary).not.toMatch(/^Action\b/); }
   });
 });
+
+// @req FR:reactor/chat/activity.place
+describe('where the work of a PR ran', () => {
+  const run = (id: string, backend: string, startedAt: string, extra: Record<string, unknown> = {}) => ({ id, key: KEY, kind: 'sweep', backend, status: 'done', startedAt, endedAt: startedAt, ...extra }) as never;
+  it('marks the cloud run as one separator line with its session, and says once where the work went on', () => {
+    const rows = activityOf(base({ runs: [
+      run('c1', 'cloud', '2026-12-26T10:00:00.000Z', { status: 'failed', error: 'The cloud session is blocked.', url: 'https://claude.ai/code/session_1' }),
+      run('l1', 'cli', '2026-12-26T11:00:00.000Z'),
+      run('l2', 'cli', '2026-12-26T12:00:00.000Z'),
+    ] }));
+    expect(rows).toHaveLength(3);
+    expect(rows[0]).toMatchObject({ separator: true, summary: 'Cloud run stopped', detail: { url: 'https://claude.ai/code/session_1' } });
+    expect(rows.map((r) => r.before)).toEqual([undefined, 'Continued on this Mac', undefined]);
+    expect(rows[1]).not.toHaveProperty('separator');
+  });
+});

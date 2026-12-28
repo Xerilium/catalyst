@@ -875,7 +875,11 @@ export function createDriver(d: DriverDeps): Driver {
       if (w.decision) d.decisions?.answer(w.key);
       if (d.context && w.kind !== 'update-status' && w.key.includes('#')) {
         const c = await d.context.load(w.key).catch((x: unknown) => { log('driver.context', { key: w.key, error: x instanceof Error ? x.message : String(x) }); return undefined; });
-        if (c) run = { ...w, context: c, ...(c.sessionId && ex.place !== 'cloud' ? { resume: c.sessionId } : {}) };
+        // Work that moves from the cloud to this Mac takes what stopped it along. @req FR:reactor/chat/activity.place
+        const before = ex.place === 'cloud' ? undefined : d.registry.list().filter((r) => r.id !== e.runId && sameKey(r.key, w.key) && r.kind !== 'server' && r.kind !== 'update-status').at(-1);
+        const stopped = before?.backend === 'cloud' && before.status !== 'done' && before.error ? `The cloud run stopped: ${before.error}` : undefined;
+        const told = c && stopped ? { ...c, lastReport: [c.lastReport, stopped].filter(Boolean).join('\n') } : c;
+        if (told) run = { ...w, context: told, ...(told.sessionId && ex.place !== 'cloud' ? { resume: told.sessionId } : {}) };
       }
       try {
         out = await ex.run(run, { signal: e.ac.signal, runId: e.runId, phase: phaseMark, live: (l) => { e.live = l; emit(); }, session: (sid) => { d.registry.update(e.runId, { sessionId: sid }); emit(); }, spawned: (i) => { d.registry.update(e.runId, { backend: i.backend, status: 'running', ...(i.pid !== undefined ? { pid: i.pid } : {}), ...(i.url ? { url: i.url } : {}), ...(i.command ? { command: i.command } : {}), ...(i.ranWith ? { ranWith: i.ranWith } : {}), ...(i.ranArgs ? { ranArgs: i.ranArgs } : {}), ...(i.outFile ? { outFile: i.outFile } : {}), ...(i.procStart !== undefined ? { procStart: i.procStart } : {}), ...(i.cwd ? { cwd: i.cwd } : {}), ...(i.model ? { model: i.model } : {}), ...(i.effort ? { effort: i.effort } : {}) }); } });

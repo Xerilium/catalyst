@@ -31,6 +31,10 @@ export interface ActivityEvent {
   by?: string;
   /** The host recorded no cause; only then does the page say so. */
   noReason?: boolean;
+  /** A cloud run: the row is a separator line. */
+  separator?: boolean;
+  /** A separator line above the row, where the work moved. */
+  before?: string;
 }
 
 export interface ChatView {
