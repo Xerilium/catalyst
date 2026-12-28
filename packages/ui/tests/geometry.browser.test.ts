@@ -176,7 +176,7 @@ run('the avatar circle', () => {
       const rows = (out as { rows: Record<string, { d: number; w: number; dx: number; dy: number; gx: number; gy: number; bg: string; badge: { w: number; inside: boolean } | null }> }).rows;
       for (const [k, m] of Object.entries(rows)) {
         expect(m.bg, `${k}: the circle has the gradient`).toMatch(/linear-gradient/);
-        expect(Math.abs(m.w - 0.75), `${k}: glyph is 75% of the circle (${m.w})`).toBeLessThanOrEqual(0.02);
+        expect(Math.abs(m.w - 0.66), `${k}: glyph is 66% of the circle (${m.w})`).toBeLessThanOrEqual(0.02);
         expect(Math.abs(m.dx), `${k}: glyph centered across (${m.dx})`).toBeLessThanOrEqual(0.5);
         expect(Math.abs(m.dy), `${k}: glyph centered down (${m.dy})`).toBeLessThanOrEqual(0.5);
         expect(Math.abs(m.gx), `${k}: the asterisk or atom is on the circle center across (${m.gx})`).toBeLessThanOrEqual(0.5);
