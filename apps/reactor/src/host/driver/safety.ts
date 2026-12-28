@@ -101,6 +101,8 @@ export const REPLACE_CATALYST_TASK = 'The `catalyst` command in this repo is not
 
 /** What the agent is told when the branch pins a Catalyst with no `pr` command. @req FR:reactor/sweep-driver/prep.oldpin */
 export const oldPinLine = (pin: string): string => `Do not run the \`catalyst pr\` step: this branch pins Catalyst ${pin}, and \`catalyst pr\` needs 0.4 or later. Do the rest of the work without it.`;
+/** The task of the run that updates a PR whose pinned version the registry does not have. @req FR:reactor/sweep-driver/decision.pin */
+export const stalePinTask = (name: string, version: string): string => `This PR pins ${name} ${version}, which the registry does not have, so the install of the dependencies fails. Do not run that install first. Merge the default branch into this branch. For ${name}, take the version that the default branch pins. Update the lock file with no other change, commit, and push to the branch of this PR.`;
 /** The task of the run that moves a PR branch to the Catalyst release that has the commands Reactor runs. @req FR:reactor/sweep-driver/decision.fix */
 export const UPGRADE_CATALYST_TASK = 'The Catalyst in this repo is too old for the commands Reactor runs. Upgrade @xerilium/catalyst in this working folder to the latest release (change the dependency, update the lock file, and run the repo\'s own install), run the repo\'s own build and tests, and commit the change on the PR branch.';
 /** The task of the run that fixes a Catalyst build that fails. @req FR:reactor/sweep-driver/decision.fix */

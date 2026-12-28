@@ -11,11 +11,13 @@ import type { CtaAction } from '@xerilium/catalyst-queue/schema';
 import { writeAtomic } from './actions';
 import { reactorPath } from './userdir';
 
-export const DECISION_KINDS = ['wrong-catalyst', 'ai-question', 'credential', 'catalyst-build', 'old-catalyst', 'stray-comment', 'cloud-stopped', 'no-live-test', 'no-change'] as const;
+export const DECISION_KINDS = ['wrong-catalyst', 'ai-question', 'credential', 'catalyst-build', 'old-catalyst', 'stray-comment', 'cloud-stopped', 'no-live-test', 'no-change', 'stale-pin'] as const;
+/** The kinds a button alone fixes: no question and no reply. @req FR:reactor/decisions/structured.actions.button */
+const BUTTON_ONLY: ReadonlySet<string> = new Set(['credential', 'stale-pin']);
 export type DecisionKind = (typeof DECISION_KINDS)[number];
 
 /** The button of each fix that Reactor offers: these are actions, not questions. @req FR:reactor/sweep-driver/decision.cta */
-const CTA: Partial<Record<DecisionKind, string>> = { credential: 'Sign in', 'old-catalyst': 'Update Catalyst', 'catalyst-build': 'Fix the build', 'wrong-catalyst': 'Fix the command', 'cloud-stopped': 'Run on this Mac', 'stray-comment': 'Post the result', 'no-live-test': 'Skip the live test' };
+const CTA: Partial<Record<DecisionKind, string>> = { credential: 'Retry', 'stale-pin': 'Update the PR', 'old-catalyst': 'Update Catalyst', 'catalyst-build': 'Fix the build', 'wrong-catalyst': 'Fix the command', 'cloud-stopped': 'Run on this Mac', 'stray-comment': 'Post the result', 'no-live-test': 'Skip the live test' };
 
 /** What each button does: the route the page calls, with the PR in the path. @req FR:reactor/sweep-driver/decision.cta.action */
 export function ctaAction(kind: DecisionKind, key: string): CtaAction | undefined {
@@ -24,7 +26,8 @@ export function ctaAction(kind: DecisionKind, key: string): CtaAction | undefine
   const i = key.indexOf('#');
   const repo = key.slice(0, i);
   const path = `/api/actions/${repo}/${key.slice(i + 1)}`;
-  if (kind === 'credential') return { kind: 'sign-in', label, route: { method: 'POST', path: '/api/driver/sign-in' }, link: 'settings:account' };
+  // @req FR:reactor/sweep-driver/decision.retry
+  if (kind === 'credential') return { kind: 'retry', label, route: { method: 'POST', path: '/api/driver/status/retry', body: { key } } };
   if (kind === 'old-catalyst') return { kind: 'update-catalyst', label, route: { method: 'POST', path: '/api/catalyst/upgrade', body: { repo } } };
   if (kind === 'cloud-stopped') return { kind: 'run-local', label, route: { method: 'PUT', path, body: { kind: 'assist' } } };
   return { kind: 'fix-with-ai', label, route: { method: 'PUT', path, body: { kind: 'assist' } } };
@@ -60,7 +63,7 @@ const PLAIN_ACTIONS: Record<string, string[]> = { 'no-change': ['Open the PR', '
  */
 export function mend<T extends { key: string; kind: string; ask: string; problem: string; tag?: string; actions?: string[]; proposal?: string }>(d: T): T {
   const fails = decisionGate(d);
-  if (!fails.length) return d;
+  if (!fails.length || BUTTON_ONLY.has(d.kind)) return d;
   const subject = subjectOf(d);
   let ask = d.ask.trim();
   if (fails.includes('no concrete question')) {
@@ -104,12 +107,10 @@ export interface Decision {
  * @req FR:reactor/decisions/structured.actions
  */
 export const withSet = <T extends { key: string; kind: string; problem: string; ask: string; proposal?: string; tag?: string; set?: QuestionSet }>(d: T): T => {
-  if (d.set) return d;
+  if (d.set || BUTTON_ONLY.has(d.kind)) return d;
   if (d.kind === 'ai-question') { const s = questionFromProse(d.key, d.problem || d.ask); return s ? { ...d, set: s } : d; }
   // @req FR:reactor/decisions/structured.actions.assist
-  // @req FR:reactor/decisions/structured.actions.settings
-  const action = d.kind === 'credential' ? 'settings' : 'assist';
-  return { ...d, set: actionSet(d.key, { action, ask: d.ask, ...(d.problem ? { context: d.problem } : {}), doLabel: d.tag || d.ask, doConsequence: d.proposal || d.ask }) };
+  return { ...d, set: actionSet(d.key, { action: 'assist', ask: d.ask, ...(d.problem ? { context: d.problem } : {}), doLabel: d.tag || d.ask, doConsequence: d.proposal || d.ask }) };
 };
 
 export interface Decisions {
@@ -148,6 +149,8 @@ export function createDecisions({ file, now = () => new Date() }: { file?: strin
       for (const d of x.decisions ?? []) {
         if (!d || typeof d.key !== 'string') continue;
         if ((d.kind as string) === 'rebase-conflict') legacy.push(d);
+        // A row of the older rule, which took a 404 for a denial, leaves. @req FR:reactor/sweep-driver/decision.credential
+        else if (d.kind === 'credential' && d.problem?.includes('Reactor signs in with the token of gh')) continue;
         else if (d.kind !== 'no-change' && (DECISION_KINDS as readonly string[]).includes(d.kind)) { const m = mend(d); items.set(lc(d.key), withSet(m !== d ? { ...m, set: undefined } : m)); }
       }
     } catch { /* no file yet */ }
@@ -174,7 +177,7 @@ export function createDecisions({ file, now = () => new Date() }: { file?: strin
     takeLegacy() { const out = legacy.splice(0); if (out.length) save(); return out; },
     reports() {
       const out = new Map<string, PrReport>();
-      for (const d of items.values()) if (!d.answered) out.set(`https://github.com/${lc(d.key.slice(0, d.key.indexOf('#')))}/pull/${d.key.slice(d.key.indexOf('#') + 1)}`, { owner: 'me', state: 'escalated', verdict: 'escalate', group: 'decision', decisionKind: d.kind, ask: d.ask, problem: d.problem, proposal: d.proposal, tag: d.tag, ...(d.kind === 'ai-question' ? (d.set ? { question: d.set } : {}) : { cta: CTA[d.kind] ?? d.tag, ...(ctaAction(d.kind, d.key) ? { ctaAction: ctaAction(d.kind, d.key)! } : {}) }), pinned: true });
+      for (const d of items.values()) if (!d.answered) out.set(`https://github.com/${lc(d.key.slice(0, d.key.indexOf('#')))}/pull/${d.key.slice(d.key.indexOf('#') + 1)}`, { owner: 'me', state: 'escalated', verdict: 'escalate', group: 'decision', decisionKind: d.kind, ask: d.ask, problem: d.problem, ...(BUTTON_ONLY.has(d.kind) ? { why: d.problem } : {}), proposal: d.proposal, tag: d.tag, ...(d.kind === 'ai-question' ? (d.set ? { question: d.set } : {}) : { cta: CTA[d.kind] ?? d.tag, ...(ctaAction(d.kind, d.key) ? { ctaAction: ctaAction(d.kind, d.key)! } : {}) }), pinned: true });
       return out;
     },
   };

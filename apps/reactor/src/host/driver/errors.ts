@@ -93,14 +93,14 @@ export function causeOf(output: string | undefined, repo?: string): string | und
   if (/Cannot find module|ERR_MODULE_NOT_FOUND|[\\/]_npx[\\/]|could not determine executable to run|npx canceled due to missing packages/i.test(out)) return `Catalyst is not installed in ${repo ?? 'the repo'}.`;
   // The registry that denied access is named, so the cause is a fact. @req FR:reactor/sweep-driver/decision.credential
   const denied = /ERR_PNPM_FETCH_40[13]|\bE40[13]\b|\b40[13] (?:Unauthorized|Forbidden)\b/i.test(out) ? /https?:\/\/([\w.-]+)\//.exec(out)?.[1] : undefined;
-  // GitHub Packages answers 404 for a private package it will not give, so that 404 is a denied access.
+  // A 404 of GitHub Packages is a version it does not have, or a package it will not give: the output shows neither. @req FR:reactor/sweep-driver/cause
   const host = /https?:\/\/([\w.-]+)\//.exec(out)?.[1];
   const ghDenied = !denied && host === 'npm.pkg.github.com' && /ERR_PNPM_FETCH_404|\bE404\b|404 Not Found|Not Found - 404/i.test(out) ? host : undefined;
   const pkg = packageOf(out);
   for (const [re, words] of CAUSES) {
     if (!re.test(out)) continue;
-    if ((denied ?? ghDenied) && words.startsWith('The package registry denied')) return `The package registry ${denied ?? ghDenied} denied access${pkg ? ` to ${pkg}` : ''}.`;
-    if (ghDenied && words.startsWith('A package version was not found')) return `The package registry ${ghDenied} denied access${pkg ? ` to ${pkg}` : ''}.`;
+    if (denied && words.startsWith('The package registry denied')) return `The package registry ${denied} denied access${pkg ? ` to ${pkg}` : ''}.`;
+    if (ghDenied && /^(A package version was not found|The package registry denied)/.test(words)) return `The package ${pkg ?? 'it needs'} is missing from ${ghDenied}, or access to it is denied.`;
     if (pkg && words.startsWith('A package version was not found')) return `The package ${pkg} was not found in the registry.`;
     return denied && words.startsWith('The package registry denied') ? `The package registry ${denied} denied access.` : words;
   }

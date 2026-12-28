@@ -25,7 +25,7 @@ import { errorLine, BOT_AUTHOR, botEditCause, EDIT_CAUSE } from './errors';
 import type { Decisions } from '../decisions';
 import { parseSteps } from './steps';
 import { approxMB, STEP_MS, trim, type Memory } from './memory';
-import { UPGRADE_CATALYST_TASK, buildFixTask, STRAY_TASK } from './safety';
+import { UPGRADE_CATALYST_TASK, buildFixTask, STRAY_TASK, stalePinTask } from './safety';
 import { filesText } from './prep';
 import { approvedClean, type DispatchRequest } from '@xerilium/catalyst-queue/schema';
 import { chatAnswers } from '../chat/ask-decision';
@@ -354,7 +354,8 @@ export function createDriver(d: DriverDeps): Driver {
     // A PR with a draft review of the owner gets no worklist item to run. @req FR:reactor/sweep-driver/auto.draft
     const drafted = new Set((d.board?.()?.rows ?? []).filter((r) => r.detail?.draftReview).map((r) => `${r.repo}#${r.number}`.toLowerCase()));
     if (!paused) ready.push(...autoItems().filter((w) => ok(w) && !drafted.has(w.key.toLowerCase())));
-    if (!paused) for (const w of reruns.values()) ready.push(w);
+    // The owner's Retry of a status update runs as it was asked. @req FR:reactor/sweep-driver/decision.retry
+    for (const w of reruns.values()) if ((!paused || w.id.startsWith('status:')) && !ready.some((x) => x.id === w.id)) ready.push(w);
     if (!paused) for (const r of resolves.values()) if (!r.notBefore || clock.now() >= r.notBefore) ready.push({ id: `resolve:${r.key}`, key: r.key, kind: 'assist', repoClass: r.repoClass, resolve: r.files, at: r.at, level: (resolveRuns.get(r.key.toLowerCase()) ?? 0) + 1, ...(r.answer ? { answer: r.answer } : {}), ...(r.orig ? { folderKind: r.orig.kind } : {}) });
     // The owner's comment on a PR with an open question of the AI is the answer: the AI goes on with it. @req FR:reactor/sweep-driver/decision.rebase.ask
     for (const w of out) if (w.kind === 'comment' && d.decisions?.open(w.key)?.kind === 'ai-question') { w.resolve = d.decisions.open(w.key)!.files ?? []; w.decision = true; w.answer = w.comment; }
@@ -482,7 +483,7 @@ export function createDriver(d: DriverDeps): Driver {
     switch (dec.kind) {
       case 'wrong-catalyst': return { fixCatalyst: true, decision: true };
       case 'no-live-test': return { ack: true };
-      case 'old-catalyst': case 'catalyst-build': return { fixCatalyst: true, decision: true, ...(dec.task ? { task: dec.task } : {}) };
+      case 'old-catalyst': case 'catalyst-build': case 'stale-pin': return { fixCatalyst: true, decision: true, ...(dec.task ? { task: dec.task } : {}) };
       case 'ai-question': return dec.loop ? {} : { resolve: dec.files ?? [], decision: true };
       case 'stray-comment': return { decision: true, ...(dec.task ? { task: dec.task } : {}) };
       case 'cloud-stopped': return { decision: true, runIn: 'local', ...(dec.work ? { kind: dec.work.kind, repoClass: dec.work.repoClass, ...(dec.work.command ? { command: dec.work.command } : {}) } : {}) };
@@ -650,7 +651,7 @@ export function createDriver(d: DriverDeps): Driver {
       netAt = undefined;
       runNotices.delete(`status:${w.key}`);
       // A passed check settles a credential decision that the same check raised. @req FR:reactor/sweep-driver/decision.credential
-      if (d.decisions?.list().some((x) => x.kind === 'credential' && x.key.toLowerCase() === w.key.toLowerCase())) d.decisions.clear(w.key);
+      if (d.decisions?.list().some((x) => (x.kind === 'credential' || x.kind === 'stale-pin') && x.key.toLowerCase() === w.key.toLowerCase())) d.decisions.clear(w.key);
       record({ key: w.key, kind: 'check', action: 'update-status', what: out.skipped ? 'Status update skipped' : 'Status update', outcome: 'done', ...(out.skipped ? { items: [out.skipped] } : out.report ? { items: [out.report] } : {}) });
       return;
     }
@@ -762,10 +763,17 @@ export function createDriver(d: DriverDeps): Driver {
     if (NETWORK_ERROR.test(`${error ?? ''} ${output ?? ''}`)) { netAt = clock.now(); runNotices.delete(id); log('driver.network', { key: w.key }); return; }
     // The notice names the PR by its friendly name, says the first error line, and opens the log for the rest. @req FR:reactor/sweep-driver/status.history.plain @req FR:reactor/sweep-driver/block.notice.names.pr
     // A registry that refuses the sign-in needs a credential only the owner has: one Needs decision row names it, never a notice. @req FR:reactor/sweep-driver/decision.credential
-    const registry = /^The package registry (\S+) denied access(?: to .+)?\.$/.exec(error ?? '')?.[1];
-    if (d.decisions && /^The package registry .*denied access(?: to .+)?\.$/.test(error ?? '')) {
+    const pin = /^The PR pins (\S+) (\S+), which the registry does not have\.$/.exec(error ?? '');
+    const denied = /^The package registry (\S+) denied access(?: to (.+))?\.$/.exec(error ?? '');
+    // A PR of the owner carries no author on the board. @req FR:reactor/sweep-driver/decision.credential
+    const mine = d.board?.()?.rows.some((r) => `${r.repo}#${r.number}`.toLowerCase() === w.key.toLowerCase() && !r.detail?.author);
+    // Another cause settles the row of a denial. @req FR:reactor/sweep-driver/decision.credential
+    if (!denied && d.decisions?.list().some((x) => x.kind === 'credential' && x.key.toLowerCase() === w.key.toLowerCase())) d.decisions.clear(w.key);
+    if (d.decisions && (pin || denied)) {
       const label = prLabel(w.key, d.values()['queue.names']);
-      d.decisions.raise({ key: w.key, kind: 'credential', tag: 'Registry access', ask: `Give Reactor access to the package registry${registry ? ` ${registry}` : ''}`, problem: `${error} Reactor signs in with the token of gh only for a PR you wrote, and the registry refused the install of ${label}.`, proposal: `Give the signed-in gh account read access to the packages of ${repoOfKey(w.key)} (for GitHub Packages, run gh auth refresh -s read:packages). The next status update clears this row.` });
+      // @req FR:reactor/sweep-driver/decision.pin
+      if (pin) d.decisions.raise({ key: w.key, kind: 'stale-pin', tag: 'Update the PR', ask: 'Update the PR, so it pins a version the registry has', problem: error!, proposal: 'Update the PR merges the default branch and takes the version it pins.', task: stalePinTask(pin[1]!, pin[2]!) });
+      else d.decisions.raise({ key: w.key, kind: 'credential', tag: 'Registry access', ask: mine ? 'Run gh auth refresh -s read:packages, then select Retry' : `Add a token for ${denied![1]} to ~/.npmrc, then select Retry`, problem: `${denied![1]} denied your sign-in access to ${denied![2] ?? `a package ${label} needs`}.${mine ? '' : ' Reactor does not use your gh sign-in for a PR by someone else.'}`, proposal: mine ? 'Run the command in a terminal and approve it on GitHub.' : 'The token needs the read:packages scope.' });
       record({ key: w.key, kind: 'check', action: 'update-status', what: 'Status update', outcome: 'failed', ...(error ? { cause: error } : {}) });
       runNotices.delete(`status:${w.key}`);
       return;
@@ -969,7 +977,7 @@ export function createDriver(d: DriverDeps): Driver {
 
   const begin = (w: Work, ex: SweepExecutor): void => {
     const rk = runKind(w);
-    if (w.id.startsWith('status:')) d.status?.started(w.key);
+    if (w.id.startsWith('status:')) { d.status?.started(w.key); if (reruns.get(w.key.toLowerCase())?.id === w.id) reruns.delete(w.key.toLowerCase()); }
     else if (isAuto(w.id)) { d.auto?.started(w.key); updatesSinceReview = w.kind === 'review' ? 0 : updatesSinceReview + 1; }
     else if (w.id.startsWith('resolve:')) { resolveRuns.set(w.key.toLowerCase(), (resolveRuns.get(w.key.toLowerCase()) ?? 0) + 1); const r = resolves.get(w.key.toLowerCase()); if (r?.orig) resolveOrigin.set(w.key.toLowerCase(), r.orig); resolves.delete(w.key.toLowerCase()); }
     else if (w.id.startsWith('rerun:')) reruns.delete(w.key.toLowerCase());
@@ -1827,6 +1835,13 @@ export function createDriver(d: DriverDeps): Driver {
       const r = await d.cleanWorktrees?.(100) ?? { worktrees: 0 };
       if (r.worktrees) record({ key: 'Reactor', kind: 'action', action: 'clean-worktrees', what: `Cleaned ${r.worktrees} worktree${r.worktrees === 1 ? '' : 's'}`, outcome: 'done' });
       return { worktrees: r.worktrees, kept: r.kept ?? 0 };
+    },
+    /** @req FR:reactor/sweep-driver/decision.retry */
+    retryStatus(key: string) {
+      d.decisions?.clear(key);
+      reruns.set(key.toLowerCase(), { id: `status:${key}`, key, kind: 'update-status', repoClass: 'catalyst', at: new Date(clock.now()).toISOString() });
+      emit();
+      api.poke();
     },
     async rebuildQueue() {
       // The marks of what a run handled stay: clearing them would turn every quiet PR into work. @req FR:reactor/sweep-driver/queue.one

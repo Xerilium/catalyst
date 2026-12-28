@@ -85,7 +85,7 @@ export const TYPE_NAME: Record<RowType, string> = {
 
 /** The kinds of saved action. @req FR:reactor/actions/set.kinds */
 /** The contract of the button of a fix Reactor offers: call `route`, or open `link` in the page when the fix is page-only. @req FR:reactor/sweep-driver/decision.cta.action */
-export interface CtaAction { kind: 'sign-in' | 'update-catalyst' | 'fix-with-ai' | 'run-local' | 'open-pr' | 'start-auto-sweep' | 'open-settings' | 'open-monitoring'; label: string; route?: { method: 'POST' | 'PUT'; path: string; body?: Record<string, unknown> }; link?: 'settings:account' | 'settings' | 'monitoring' | 'pr' }
+export interface CtaAction { kind: 'retry' | 'sign-in' | 'update-catalyst' | 'fix-with-ai' | 'run-local' | 'open-pr' | 'start-auto-sweep' | 'open-settings' | 'open-monitoring'; label: string; route?: { method: 'POST' | 'PUT'; path: string; body?: Record<string, unknown> }; link?: 'settings:account' | 'settings' | 'monitoring' | 'pr' }
 
 export const ACTION_KINDS = ['done', 'review', 'snooze', 'approve', 'ready', 'request-changes', 'pin', 'autopilot', 'sweep', 'live', 'refresh', 'blocker', 'priority', 'stretch', 'assist', 'assign-me', 'hand-off', 'assign-back', 're-request-review', 'run-now', 'loop', 'loop-autopilot'] as const;
 export type ActionKind = (typeof ACTION_KINDS)[number];

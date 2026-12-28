@@ -101,3 +101,11 @@ describe('the review object for Focus', () => {
     expect(validActionsOf(row(4, 'review'))).not.toContain('run-now');
   });
 });
+
+describe('the next step of a row with a fix button', () => {
+  // @req FR:reactor/queue/rows.doNext.fix
+  it('is the ask of the row', () => {
+    const r = { group: 'decision', detail: { subject: 's', cta: 'Retry', ask: 'Run the command, then select Retry', verdict: 'escalate' } } as never;
+    expect(doNextOf(r)).toBe('Run the command, then select Retry');
+  });
+});

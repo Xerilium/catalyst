@@ -131,6 +131,15 @@ export function createDriverRoutes(driver: Driver, preflight?: () => Promise<Pre
         return true;
       }
       // The fallback of the flyout menu: an owner click only. @req FR:reactor/sweep-driver/queue.rebuild
+      // @req FR:reactor/sweep-driver/decision.retry
+      if (path === '/api/driver/status/retry') {
+        if (method !== 'POST') { no(res); return true; }
+        const key = String(((await body(req)) as { key?: unknown } | undefined)?.key ?? '');
+        if (!/^[\w.-]+\/[\w.-]+#\d+$/.test(key)) { json(res, 400, { message: 'Name the PR to retry.' }); return true; }
+        driver.retryStatus(key);
+        json(res, 202, driver.view());
+        return true;
+      }
       if (path === '/api/driver/rebuild-queue') {
         if (method !== 'POST') { no(res); return true; }
         await driver.rebuildQueue();

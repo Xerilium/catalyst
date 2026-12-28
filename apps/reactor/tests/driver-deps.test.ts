@@ -279,3 +279,38 @@ describe('where the catalyst bin comes from', () => {
     expect(binIdentity(bin, 'darwin', () => { throw new Error('ENOENT'); }, () => undefined)).toEqual({ ours: undefined });
   });
 });
+
+describe('a 404 of the GitHub registry', () => {
+  const rc = (f: string) => (f.endsWith('.npmrc') ? '@o:registry=https://npm.pkg.github.com\n//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}\n' : undefined);
+  const gone = ' ERR_PNPM_FETCH_404  GET https://npm.pkg.github.com/download/@o/catalog/2.0.0/71f4: Not Found - 404';
+  const run = async (view: { code: number; out: string }, trusted: boolean) => {
+    const calls: { line: string; token: string | undefined }[] = [];
+    const exec = async (c: string, a: string[], o: { env: NodeJS.ProcessEnv }) => {
+      calls.push({ line: [c, ...a].join(' '), token: o.env.NODE_AUTH_TOKEN });
+      if (c === 'gh') return { code: 0, out: 'tok123\n' };
+      return a[0] === 'view' ? view : { code: 1, out: gone };
+    };
+    const deps = createDeps({ exists: (p) => p.endsWith('pnpm-lock.yaml'), read: rc });
+    const r = await deps.ensure('/w', 'o/r', exec as never, {}, undefined, 'pr', trusted);
+    return { r, calls };
+  };
+  // @req FR:reactor/sweep-driver/cause
+  it('says the PR pins a version the registry does not have, when the package reads and the version is not there', async () => {
+    const { r, calls } = await run({ code: 0, out: '["0.1.1"]' }, true);
+    expect(r).toMatchObject({ ok: false, error: 'The PR pins @o/catalog 2.0.0, which the registry does not have.' });
+    const view = calls.find((c) => c.line.startsWith('npm view'))!;
+    expect(view.token).toBe('tok123');
+    expect(calls.every((c) => !c.line.includes('tok123'))).toBe(true);
+  });
+  // @req FR:reactor/sweep-driver/cause
+  it('says access is denied only when GitHub refuses the read', async () => {
+    const { r } = await run({ code: 1, out: 'npm error code E403\nnpm error 403 Forbidden' }, true);
+    expect(r).toMatchObject({ error: 'The package registry npm.pkg.github.com denied access to @o/catalog 2.0.0.' });
+  });
+  // @req FR:reactor/sweep-driver/status.deps.token.owner
+  it('claims neither, and reads nothing with the sign-in, for a PR that may not use it', async () => {
+    const { r, calls } = await run({ code: 0, out: '["0.1.1"]' }, false);
+    expect(r).toMatchObject({ error: 'The package @o/catalog 2.0.0 is missing from npm.pkg.github.com, or access to it is denied.' });
+    expect(calls.some((c) => c.line.startsWith('gh') || c.line.startsWith('npm view'))).toBe(false);
+  });
+});

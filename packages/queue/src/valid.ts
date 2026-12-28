@@ -41,7 +41,9 @@ const PHRASE: Partial<Record<GroupId, string>> = {
 };
 /** One plain phrase of what to do with the PR; never empty. */
 // A bare verdict word is never the phrase. @req FR:reactor/decisions/quality.card
-export const doNextOf = (r: QueueRow): string => [r.detail?.verdict?.split(/[.\n]/)[0]?.trim()].find((x) => x && !isBare(x)) || PHRASE[r.group as GroupId] || 'Open it and decide';
+export const doNextOf = (r: QueueRow): string => fixAsk(r) || [r.detail?.verdict?.split(/[.\n]/)[0]?.trim()].find((x) => x && !isBare(x)) || PHRASE[r.group as GroupId] || 'Open it and decide';
+/** The ask of a row that a button alone fixes. @req FR:reactor/queue/rows.doNext.fix */
+const fixAsk = (r: QueueRow): string | undefined => (r.detail?.cta && !r.detail.question && !r.detail.decision?.questions?.length ? r.detail.ask : undefined);
 
 /** The labels of a PR with their colors; the labels the board reads itself are left out. */
 export function labelsOf(names: string[], colors: Record<string, string> = {}): { name: string; color?: string }[] {

@@ -4046,3 +4046,37 @@ describe('what the owner asked for ends with a result the page can match', () =>
     expect(notes[0]!.text).toMatch(/Add Catalyst to the repo, or merge on GitHub/);
   });
 });
+
+describe('a pinned version the registry does not have', () => {
+  const pinned = 'The PR pins @o/catalog 2.0.0, which the registry does not have.';
+  const make = () => {
+    const decisions = createDecisions();
+    const status = { pending: () => [{ id: 'status:o/r#2', key: 'o/r#2', kind: 'update-status' as const, repoClass: 'catalyst' as const, at: '2026-12-17T10:00:00Z' }].filter(() => due), started: () => { due = false; } };
+    let due = true;
+    const r = rig();
+    const driver = createDriver({ executors: [r.fx.ex], dispatcher: r.dispatcher, comments: { list: () => [], consume: () => undefined }, registry: r.registry, governor: r.governor, sampler: r.sampler, values: () => r.values, clock: r.clock, decisions, status, log: () => undefined });
+    return { r, driver, decisions };
+  };
+  const fail = async (x: ReturnType<typeof make>, error: string) => { x.driver.start(); await x.driver.tick(); await flush(); x.r.fx.started[0]!.finish({ status: 'failed', error, retryable: false }); await x.driver.idle(); await flush(); };
+  // @req FR:reactor/sweep-driver/decision.pin
+  it('raises an update row, never a credential row, and Assist runs it with no install first', async () => {
+    const x = make();
+    await fail(x, pinned);
+    expect(x.decisions.list()).toMatchObject([{ kind: 'stale-pin', tag: 'Update the PR', problem: pinned, task: expect.stringContaining('Merge the default branch') }]);
+    x.r.dispatcher.dispatch({ key: 'o/r#2', kind: 'assist', repoClass: 'catalyst' });
+    await x.driver.tick(); await flush();
+    expect(x.r.fx.started.at(-1)!.work).toMatchObject({ fixCatalyst: true, decision: true });
+  });
+  // @req FR:reactor/sweep-driver/decision.retry
+  it('runs the status update again on Retry, once, and takes the row off', async () => {
+    const x = make();
+    await fail(x, 'The package registry npm.pkg.github.com denied access.');
+    x.driver.retryStatus('o/r#2');
+    await x.driver.tick(); await flush();
+    expect(x.decisions.list()).toEqual([]);
+    expect(x.r.fx.started.map((p) => p.work.id)).toEqual(['status:o/r#2', 'status:o/r#2']);
+    x.r.fx.started[1]!.finish({ status: 'done' });
+    await x.driver.idle(); await flush(); await x.driver.tick(); await flush();
+    expect(x.r.fx.started).toHaveLength(2);
+  });
+});

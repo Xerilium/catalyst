@@ -67,8 +67,7 @@ describe('one question of the AI for each PR', () => {
 describe('a decision with its own action', () => {
   const base = { key: 'o/r#5', tag: 'Fix Catalyst', ask: 'Replace the wrong Catalyst package', problem: 'The package is wrong.', proposal: 'An AI session replaces it when you run Assist.' };
   // @req FR:reactor/decisions/structured.actions.assist
-  // @req FR:reactor/decisions/structured.actions.settings
-  it.each([['wrong-catalyst', 'assist'], ['catalyst-build', 'assist'], ['old-catalyst', 'assist'], ['cloud-stopped', 'assist'], ['no-live-test', 'assist'], ['stray-comment', 'assist'], ['credential', 'settings']] as const)('gets a set with the action as an option: %s', (kind, action) => {
+  it.each([['wrong-catalyst', 'assist'], ['catalyst-build', 'assist'], ['old-catalyst', 'assist'], ['cloud-stopped', 'assist'], ['no-live-test', 'assist'], ['stray-comment', 'assist'], ['no-change', 'assist']] as const)('gets a set with the action as an option: %s', (kind, action) => {
     const d = createDecisions();
     d.raise({ ...base, kind });
     const set = d.open('o/r#5')!.set!;
@@ -87,7 +86,7 @@ describe('a decision of Reactor is no question', () => {
     d.raise({ key: 'o/r#2', kind: 'old-catalyst', tag: 'Upgrade Catalyst', ask: 'Upgrade', problem: 'p', proposal: 'q' });
     d.raise({ key: 'o/r#3', kind: 'ai-question', tag: 'Q', ask: 'Pick one', problem: 'Pick one. A) x B) y', proposal: '' });
     const r = d.reports();
-    expect(r.get('https://github.com/o/r/pull/1')).toMatchObject({ cta: 'Sign in' });
+    expect(r.get('https://github.com/o/r/pull/1')).toMatchObject({ cta: 'Retry' });
     expect(r.get('https://github.com/o/r/pull/1')!.question).toBeUndefined();
     expect(r.get('https://github.com/o/r/pull/2')).toMatchObject({ cta: 'Update Catalyst' });
     expect(r.get('https://github.com/o/r/pull/3')!.cta).toBeUndefined();
@@ -98,10 +97,28 @@ describe('a decision of Reactor is no question', () => {
 describe('the action of a fix button', () => {
   it('gives each fix a route the page calls, and none for a question', async () => {
     const { ctaAction } = await import('../src/host/decisions');
-    expect(ctaAction('credential', 'o/r#7')).toMatchObject({ kind: 'sign-in', label: 'Sign in', route: { method: 'POST', path: '/api/driver/sign-in' }, link: 'settings:account' });
+    expect(ctaAction('credential', 'o/r#7')).toMatchObject({ kind: 'retry', label: 'Retry', route: { method: 'POST', path: '/api/driver/status/retry', body: { key: 'o/r#7' } } });
     expect(ctaAction('old-catalyst', 'o/r#7')).toMatchObject({ kind: 'update-catalyst', route: { method: 'POST', path: '/api/catalyst/upgrade', body: { repo: 'o/r' } } });
     expect(ctaAction('cloud-stopped', 'o/r#7')).toMatchObject({ kind: 'run-local', route: { method: 'PUT', path: '/api/actions/o/r/7', body: { kind: 'assist' } } });
     expect(ctaAction('catalyst-build', 'o/r#7')).toMatchObject({ kind: 'fix-with-ai' });
     expect(ctaAction('ai-question', 'o/r#7')).toBeUndefined();
+  });
+});
+
+describe('a row a button alone fixes', () => {
+  // @req FR:reactor/decisions/structured.actions.button
+  // @req FR:reactor/sweep-driver/decision.retry
+  it('has no question and no reply box, and its button retries the status update', () => {
+    const d = createDecisions();
+    d.raise({ key: 'o/r#2', kind: 'credential', tag: 'Registry access', ask: 'Run gh auth refresh -s read:packages, then select Retry', problem: 'npm.pkg.github.com denied your sign-in access to a package.', proposal: 'p' });
+    expect(d.list()[0]!.set).toBeUndefined();
+    expect(d.list()[0]!.ask).toBe('Run gh auth refresh -s read:packages, then select Retry');
+    expect([...d.reports().values()][0]).toMatchObject({ cta: 'Retry', why: expect.stringContaining('denied'), ctaAction: { route: { method: 'POST', path: '/api/driver/status/retry', body: { key: 'o/r#2' } } } });
+  });
+  // @req FR:reactor/sweep-driver/decision.credential
+  it('drops a row of the older rule when it loads', () => {
+    const file = join(mkdtempSync(join(tmpdir(), 'reactor-old-')), 'd.json');
+    writeFileSync(file, JSON.stringify({ v: 1, decisions: [{ key: 'o/r#3', kind: 'credential', at: '2026-12-28T00:00:00Z', tag: 'Registry access', ask: 'Give Reactor access to the package registry npm.pkg.github.com?', problem: 'x Reactor signs in with the token of gh only for a PR you wrote, and the registry refused.', proposal: 'p' }] }));
+    expect(createDecisions({ file }).list()).toEqual([]);
   });
 });

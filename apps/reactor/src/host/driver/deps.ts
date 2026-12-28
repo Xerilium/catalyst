@@ -4,7 +4,7 @@
 import { closeSync, existsSync, mkdtempSync, openSync, readSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative } from 'node:path';
-import { causeOf, detailLine } from './errors';
+import { causeOf, detailLine, packageOf } from './errors';
 import { trim } from './memory';
 
 /**
@@ -135,6 +135,26 @@ export async function registryEnv(dir: string, env: NodeJS.ProcessEnv, exec: Dep
   return { env: { ...env, NPM_CONFIG_USERCONFIG: f }, done: () => files.remove(f) };
 }
 
+/** A cause that the output alone cannot settle. */
+const UNSURE = / is missing from npm\.pkg\.github\.com, or access to it is denied\.$/;
+
+/**
+ * Reads the versions of the package with the sign-in of the owner, when the rule of the token allows it: a version that is not there is a stale pin, and a refused read is a denial.
+ * @req FR:reactor/sweep-driver/cause
+ * @req FR:reactor/sweep-driver/status.deps.token.owner
+ */
+async function whichCause(dir: string, env: NodeJS.ProcessEnv, exec: DepsExec, read: ((f: string) => string | undefined) | undefined, trusted: boolean | (() => Promise<boolean>), out: string): Promise<string | undefined> {
+  const [name, version] = (packageOf(out) ?? '').split(' ');
+  if (!name || !version || !(typeof trusted === 'function' ? await trusted().catch(() => false) : trusted)) return undefined;
+  const r = await withRegistry(dir, env, exec, read, true, (e) => exec('npm', ['view', name, 'versions', '--json', `--registry=https://${GITHUB_REGISTRY}`], { cwd: dir, env: e })).catch(() => undefined);
+  if (!r) return undefined;
+  if (r.code !== 0) return /\bE40[13]\b|\b40[13] (?:Unauthorized|Forbidden)\b|permission_denied/i.test(r.out) ? `The package registry ${GITHUB_REGISTRY} denied access to ${name} ${version}.` : undefined;
+  let have: unknown;
+  try { have = JSON.parse(r.out.slice(r.out.search(/[["]/))); } catch { return undefined; }
+  const list = Array.isArray(have) ? have : typeof have === 'string' ? [have] : [];
+  return list.length && !list.includes(version) ? `The PR pins ${name} ${version}, which the registry does not have.` : undefined;
+}
+
 const TOKEN_VARS = new Set(['NODE_AUTH_TOKEN', 'NPM_TOKEN']);
 
 /** Runs an install with the registry sign-in of the repo, and removes the temp config after it. */
@@ -232,7 +252,10 @@ export function createDeps({ own = ownCatalyst, exists = existsSync, platform = 
         .then((r): Promise<DepsResult> | DepsResult => {
           if (r.code === 0) return ready();
           const details = detailLine(r.out);
-          return { ok: false, error: causeOf(r.out, repo) ?? `Could not install the dependencies of ${repo}.`, output: r.out, ...(details ? { details } : {}) };
+          const cause = causeOf(r.out, repo);
+          const fail = (error: string): DepsResult => ({ ok: false, error, output: r.out, ...(details ? { details } : {}) });
+          if (!cause || !UNSURE.test(cause)) return fail(cause ?? `Could not install the dependencies of ${repo}.`);
+          return whichCause(dir, env, exec, read, trusted, r.out).then((sure) => fail(sure ?? cause));
         });
       done.set(dir, p);
       // A worktree is new for each run, so only the last folders stay. @req FR:reactor/sweep-driver/memory.caps
