@@ -38,6 +38,12 @@ describe('PR-to-PR dependencies', () => {
     await r.tick();
     expect(r.reads.length).toBeGreaterThan(8);
   });
+  // @req FR:reactor/sweep-driver/depends.stack
+  it('makes a stacked PR wait on the one below it', async () => {
+    const r = rig([pr(1, { headRef: 'feature/one' }), pr(11, { baseRef: 'feature/one' })]);
+    await r.tick();
+    expect(r.x.gateOf('o/r#11')).toBe('PR 1');
+  });
   it('takes the PRs the AI pass names, and clears them when the report names none', async () => {
     const r = rig([pr(32), pr(57)]);
     r.x.fromAi('o/r#32', [{ repo: 'o/r', number: 57 }]);

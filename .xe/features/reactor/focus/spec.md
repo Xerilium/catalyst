@@ -109,6 +109,7 @@ Project Maintainer needs the queue to hold the PRs whose next move is theirs, in
   - **FR:queue.live.gone** (P1): Page MUST resolve a shown step when its PR stops needing the owner, from any surface
   - **FR:queue.live.gone.outcome** (P1): Page MUST name the true outcome of the step in one quiet line in the report
   - **FR:queue.live.gone.advance** (P1): Page MUST advance to the next step after a short pause, with one note on that card
+    - **FR:queue.live.gone.advance.note** (P1): The note MUST name the PR it is about as the last card, so it does not read as a fact of the card below it
   - **FR:queue.live.gone.undo** (P1): Page MUST return to the step with the reason when the PR needs the owner again within 5 seconds
   - **FR:queue.live.agent** (P1): Page MUST show `Queued` or `Working` on a step while an agent run on its PR is queued or running, and the step MUST move on by itself when the PR stops needing the owner
   - **FR:queue.live.keep** (P1): Page MUST keep a step whose PR only refreshed, and show a small `Updated` chip
@@ -140,6 +141,7 @@ Project Maintainer needs the order to move work forward in every repo, not only 
 - **FR:order.mix** (P1): Page MUST NOT run 3 cards of one repo in a row while another repo waits at that tier
 - **FR:order.quick** (P1): Page MUST place cards that need one click before other cards of the same tier and unblock value
   > One click means an approve with a clear verdict, or a decision with a recommended default.
+- **FR:order.waits** (P1): Page MUST NOT order a card before the card of a PR it waits on, except a card the owner pinned or chose as next
 - **FR:order.stable** (P1): Page MUST score the queue when it builds and when the owner moves to the next card
   - **FR:order.stable.calm** (P1): Page MUST NOT reorder cards behind the owner at any other time
 - **FR:order.why** (P0): Card MUST show one line of at most 8 words that says why it is next
@@ -193,12 +195,14 @@ Project Maintainer needs the card in a fixed order, so that the eye lands on the
 - **FR:layout.context** (P1): Card MUST show the context of the PR as subdued text under the title, with no icon and no emoji
   - **FR:layout.context.tier** (P1): Card MUST NOT use the word `tier`
   - **FR:layout.context.due** (P1): The milestone of a card MUST show with its due date and days left, as the due chip words it, in every mode; the card MUST show the name alone when the milestone has no due date, or when the Focus header already shows that date
+  - **FR:layout.context.review** (P1): The context of a PR with no approval in `Pending review` MUST say `Not approved yet` in place of the group name
 - **FR:layout.unblocks** (P2): Card MUST show `Unblocks n PRs` last in the context as a collapsed section with a right-aligned chevron
   - **FR:layout.unblocks.list** (P2): The open section MUST list `#number title` one per line, with an ellipsis, a tooltip, and no link
 - **FR:layout.question** (P0): Card MUST show the question of the AI as a heading, with its description and its options below
   - **FR:layout.question.multi** (P1): Card MUST show options as checkboxes when more than one can apply, and as radio buttons when one applies
   - **FR:layout.question.fit** (P0): Options MUST fit the width of the card
   - **FR:layout.question.plain** (P1): Card MUST say the action in plain words as its heading when the PR has no question
+    - **FR:layout.question.plain.autopilot** (P1): A card whose primary button turns on Autopilot MUST say in one line what Autopilot does
   - **FR:layout.question.none** (P0): Card MUST NOT show `No recommendation yet`
 - **FR:layout.more** (P2): Card MUST show a collapsed `More context` block with the deep context of the PR below the question
 - **FR:layout.actions** (P0): Card MUST show at most one primary button, two secondary buttons, and an overflow menu
@@ -300,6 +304,7 @@ Project Maintainer needs to move fast without fear, so that every action has a s
 - **FR:path** (P0): Focus MUST show the path to ship for one milestone, one step at a time
   - **FR:path.step** (P0): A PR MUST be a step only when its main button changes the PR
   - **FR:path.step.never** (P0): `Review` and `Open the PR` MUST NOT be the main button of a step
+  - **FR:path.step.waits** (P0): The owner's PR that waits on an open PR MUST NOT be a step to turn on Autopilot; a question or a review of it stays a step
   - **FR:path.ai** (P0): Work that the AI does MUST show on the track and not as a step
   - **FR:path.ready** (P0): A PR MUST join the path only when its AI review is ready
   - **FR:path.ready.vague** (P1): A vague question MUST go back to the AI and not show as a step

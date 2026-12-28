@@ -2,6 +2,8 @@
  * The queue: which PRs wait on the owner, in one order, one action each.
  */
 import { GROUP_ORDER, LABEL_ACTION_KINDS, type GroupId, type LabelActionKind, type HiddenWhy, type QueueList, type QueueRow, type QueueFacts, type SavedActions } from './schema';
+import { openBlockers } from './blocked';
+import { prRef } from './prRef';
 import { actionOfGroup, boardGroupOf, flagsOf, detailOf, groupKey, latestMilestones, rawAskOf, reviewedOf, savedFor, scopeDrop, staleOf, openThreadsOf } from './board';
 import { withValid, labelsOf } from './valid';
 import { approvedByMe, autopilotIn, ciOf, compareRank, isAgentText, isAutopilot, minutesOf, ownsRepo, collectionOf, same, scoreOf, shaAtHead, specLinesOf, stateOf, type RuleCtx } from './rules';
@@ -93,6 +95,8 @@ export function buildQueue(facts: QueueFacts[], ctx: RuleCtx, saved: SavedAction
     // An open Autopilot PR keeps its action, the sweep, whatever group its state puts it in. @req FR:reactor/queue/groups.sweep
     const action = d.autopilot ? 'sweep' as const : actionOfGroup(group);
     const lines = specLinesOf(pr);
+    // @req FR:reactor/queue/rows.blocked-by.row
+    const waitsOn = openBlockers(pr, facts).map((f) => ({ repo: f.repo, number: f.number, title: f.title, url: f.url }));
     // The owner's own review of another person's PR with no approval: the reason says so, with the state and the last note. @req FR:reactor/queue/rows.reviewed
     const reviewed = !mine && (group === 'changes' || group === 'waiting') && !approvedByMe(pr, ctx.user) ? reviewedOf(pr, ctx.user) : undefined;
     const base = reviewed ? `You reviewed it: ${reviewed.threads ? `${reviewed.threads} open thread${reviewed.threads === 1 ? '' : 's'}` : reviewed.state}, no approval.` : reasonOf(action, rawAskOf(pr, ctx, group) ?? d.blocker ?? d.why ?? st.blocker, { ci: ciOf(pr.checks), unresolved: openThreadsOf(pr, ctx.user).length, reviewComments: pr.pendingReview?.comments.length ?? 0, reviewed: reviewedAtHead(pr, ctx), ...(otherBlock(d) ? { other: otherBlock(d)! } : {}) });
@@ -119,8 +123,9 @@ export function buildQueue(facts: QueueFacts[], ctx: RuleCtx, saved: SavedAction
       key: groupKey(group, pr, d, s, ctx), score: scoreOf(action, lines, ctx.policy), createdAt: pr.createdAt,
       row: {
         url: pr.url, repo: pr.repo, number: pr.number, title: pr.title, action, group, collection: collectionOf(pr.repo, ctx.policy), autopilotAvailable: autopilotIn(pr.repo, ctx), labelActions: labelActionsOf(pr, ctx), ...staleOf(pr, ctx.user),
-        reason,
-        minutes: minutesOf(action, lines, ctx.policy), detail: { ...d, ...(group === 'decision' ? (() => { const c = cardOf(d); return c ? { decision: c } : {}; })() : {}), ...(reviewed ? { reviewed } : {}), ...(isLatest ? { latest: true } : {}), ...(pinned && (pinnedHidden ?? (s.snoozed ? 'snoozed' : undefined)) ? { pinnedHidden: pinnedHidden ?? 'snoozed' } : {}) },
+        // @req FR:reactor/queue/rows.blocked-by.reason
+        reason: mine && action === 'autopilot' && waitsOn[0] ? `Waits on ${waitsOn[0].repo.toLowerCase() === pr.repo.toLowerCase() ? `PR ${waitsOn[0].number}` : prRef(waitsOn[0].repo, waitsOn[0].number)} to merge.` : reason,
+        minutes: minutesOf(action, lines, ctx.policy), detail: { ...d, ...(waitsOn[0] ? { waitsOn, stackedOn: `${waitsOn[0].repo}#${waitsOn[0].number}` } : {}), ...(group === 'decision' ? (() => { const c = cardOf(d); return c ? { decision: c } : {}; })() : {}), ...(reviewed ? { reviewed } : {}), ...(isLatest ? { latest: true } : {}), ...(pinned && (pinnedHidden ?? (s.snoozed ? 'snoozed' : undefined)) ? { pinnedHidden: pinnedHidden ?? 'snoozed' } : {}) },
       },
     });
   }

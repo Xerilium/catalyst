@@ -136,6 +136,21 @@ function mix(cards: FocusCard[]): FocusCard[] {
   return out;
 }
 
+/** Moves each card after the cards of the PRs it waits on; a cycle keeps its order. @req FR:reactor/focus/order.waits */
+function afterBlockers(cards: FocusCard[]): FocusCard[] {
+  const by = new Map(cards.map((c) => [c.key.toLowerCase(), c]));
+  const out: FocusCard[] = [];
+  const seen = new Set<FocusCard>();
+  const put = (c: FocusCard) => {
+    if (seen.has(c)) return;
+    seen.add(c);
+    for (const w of c.row.detail?.waitsOn ?? []) { const b = by.get(`${w.repo}#${w.number}`.toLowerCase()); if (b) put(b); }
+    out.push(c);
+  };
+  cards.forEach(put);
+  return out;
+}
+
 /**
  * The queue in order for one walkthrough. Pinned cards lead, then the rest by tier, unblock value, and effort; skipped cards go last, and done or snoozed ones leave.
  * @req FR:reactor/focus/order.stable
@@ -155,7 +170,7 @@ export function focusQueue(rows: QueueRow[], o: FocusOptions): FocusCard[] {
   const pinned = pins.map((k) => cards.find((c) => c.key === k)).filter((c): c is FocusCard => !!c);
   const free = mix(cards.filter((c) => !pins.includes(c.key) && !skipped.has(c.key)).sort(cmp));
   const late = cards.filter((c) => !pins.includes(c.key) && skipped.has(c.key)).sort(cmp);
-  let q = [...pinned, ...free, ...late];
+  let q = [...pinned, ...afterBlockers([...free, ...late])];
   // @req FR:reactor/focus/batch.box.skip
   // @req FR:reactor/focus/batch.box.stop
   if (o.mode === 'box') {

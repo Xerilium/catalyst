@@ -60,7 +60,7 @@ type ListName = keyof typeof LISTS;
 const PAGE_INFO = 'pageInfo { hasNextPage hasPreviousPage startCursor endCursor }';
 const listOf = (name: ListName, size: number = LISTS[name].size, cursor = '') => `${name}(${LISTS[name].dir}: ${size}${cursor}) { ${PAGE_INFO} nodes { ${LISTS[name].sel} } }`;
 const FIELDS = `
-    id url number title isDraft createdAt updatedAt body headRefOid mergeable mergeStateStatus reviewDecision
+    id url number title isDraft createdAt updatedAt body baseRefName headRefName headRefOid mergeable mergeStateStatus reviewDecision
     milestone { title dueOn closed }
     timelineItems(last: 30, itemTypes: [LABELED_EVENT]) { nodes { ... on LabeledEvent { createdAt label { name } } } }
     repository { nameWithOwner }
@@ -126,7 +126,7 @@ export function factsOf(n: Node): QueueFacts {
   const pending = nodes(n.reviews).find((r) => r.state === 'PENDING');
   return {
     url: n.url, repo: n.repository.nameWithOwner, number: n.number, title: n.title, author: loginOf(n.author), draft: !!n.isDraft, ...(n.isCrossRepository ? { fork: true } : {}),
-    createdAt: n.createdAt, updatedAt: n.updatedAt, headOid: n.headRefOid ?? '', headAt: nodes(n.commits)[0]?.commit?.committedDate, body: n.body ?? '',
+    createdAt: n.createdAt, updatedAt: n.updatedAt, ...(n.baseRefName ? { baseRef: n.baseRefName } : {}), ...(n.headRefName ? { headRef: n.headRefName } : {}), headOid: n.headRefOid ?? '', headAt: nodes(n.commits)[0]?.commit?.committedDate, body: n.body ?? '',
     labels: nodes(n.labels).map((l) => l.name), labelColors: Object.fromEntries(nodes(n.labels).filter((l) => l.color).map((l) => [l.name, l.color as string])), assignees: nodes(n.assignees).map((a) => a.login),
     requested: nodes(n.reviewRequests).flatMap((r) => (r.requestedReviewer?.login ? [r.requestedReviewer.login] : [])),
     ...(pending ? { pendingReview: { url: pending.url ?? n.url, body: pending.body ?? '', comments: nodes(pending.comments).map((c) => ({ path: c.path, body: c.body })) } } : {}),

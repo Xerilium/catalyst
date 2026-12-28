@@ -5,7 +5,7 @@
  */
 
 /** A PR that another PR waits on. */
-export interface BlockedBy { repo: string; number: number; source: 'github' | 'body' | 'ai' }
+export interface BlockedBy { repo: string; number: number; source: 'github' | 'body' | 'ai' | 'stack' }
 
 const REF = /(?:([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)|https:\/\/github\.com\/([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)\/(?:pull|issues))?(?:#|\/)(\d+)\b/g;
 const LINE = /^\s*(?:[-*]\s*(?:\[[ xX]\]\s*)?)?(?:depends on|blocked by)\s*:?\s*(.+)$/i;
@@ -49,6 +49,35 @@ export function reportBlockers(report: string | undefined, repo: string, self: n
     const m = /^\s*REACTOR-BLOCKED-BY:\s*(.+)$/.exec(line);
     if (!m) continue;
     for (const b of bodyBlockers(`Depends on ${m[1]!.replace(/(^|[\s,])(\d+)(?=[\s,]|$)/g, '$1#$2')}`, repo, self)) out.push({ ...b, source: 'ai' });
+  }
+  return out;
+}
+
+/** A branch that many PRs target, so it is the head of a release or sync PR and never of a stack. */
+const LONG_LIVED = /^(main|master|dev|develop|trunk|release([/-].*)?)$/i;
+
+type Branched = { repo: string; number: number; baseRef?: string; headRef?: string; fork?: boolean; body?: string };
+
+/**
+ * The PR a PR is stacked on: its base branch is the head branch of another open PR of the repo.
+ * @req FR:reactor/queue/rows.blocked-by.stack
+ */
+export function stackBlockers(pr: Branched, open: Branched[]): BlockedBy[] {
+  const base = pr.baseRef;
+  if (!base || LONG_LIVED.test(base)) return [];
+  const repo = pr.repo.toLowerCase();
+  return open.filter((o) => !o.fork && o.headRef === base && o.number !== pr.number && o.repo.toLowerCase() === repo).map((o) => ({ repo, number: o.number, source: 'stack' as const }));
+}
+
+/**
+ * The open PRs that a PR waits on, from its base branch and its body. A ref to a PR that is not in the list is not counted: it can be closed.
+ * @req FR:reactor/queue/rows.blocked-by.row
+ */
+export function openBlockers<T extends Branched>(pr: Branched, open: T[]): T[] {
+  const out: T[] = [];
+  for (const b of [...stackBlockers(pr, open), ...bodyBlockers(pr.body, pr.repo, pr.number)]) {
+    const f = open.find((o) => o.number === b.number && o.repo.toLowerCase() === b.repo);
+    if (f && !out.includes(f)) out.push(f);
   }
   return out;
 }

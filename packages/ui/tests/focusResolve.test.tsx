@@ -33,7 +33,9 @@ describe('a step that another surface answered', () => {
     await update([applied(1), step(2)]);
     expect(await screen.findByTestId('focus-resolved')).toHaveTextContent('Autopilot queued');
     await waitFor(() => expect(screen.getByTestId('focus-title')).toHaveTextContent(/2/), { timeout: 3000 });
-    expect(await screen.findByTestId('focus-note')).toHaveTextContent('Autopilot started on app 1');
+    expect(await screen.findByTestId('focus-note')).toHaveTextContent('Last card, app 1: Autopilot started');
+    // @req FR:reactor/focus/queue.live.gone.advance.note
+    expect(screen.getByTestId('focus-note').compareDocumentPosition(screen.getByTestId('focus-ref')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
   it('resolves when a label arrives from outside, with no click on the card', async () => {
     const { update } = await start([step(1), step(2)]);

@@ -200,6 +200,8 @@ export interface QueueFacts {
   /** When the WIP label was added. */
   wipAt?: string;
   url: string; repo: string; number: number; title: string; author: string; draft: boolean;
+  /** The branches of the PR: a base that is the head of another open PR stacks it on that PR. @req FR:reactor/queue/rows.blocked-by.stack */
+  baseRef?: string; headRef?: string;
   /** The PR branch is in a fork. @req FR:reactor/github-connection/read.bot-login */
   fork?: boolean;
   createdAt: string; updatedAt: string; headOid: string; headAt?: string; body: string;
@@ -325,6 +327,8 @@ export interface RowDetail {
   tori?: { state: 'fixing' | 'watching'; since: string; what: string };
   /** The PR this one is stacked on, as `owner/repo#n`: merging that PR unblocks this one. @req FR:reactor/focus/order.score.unblock */
   stackedOn?: string;
+  /** The open PRs this one waits on, from its base branch and its body. @req FR:reactor/queue/rows.blocked-by.row */
+  waitsOn?: { repo: string; number: number; title: string; url: string }[];
   /** True on a pinned row, which shows only in Pinned; the group it came from, and when it was pinned. @req FR:reactor/queue/groups.pinned */
   pinned?: boolean; pinnedFrom?: GroupId; pinnedAt?: string;
   /** Why a list rule would hide this pinned PR; the row shows in Pinned anyway. @req FR:reactor/queue/groups.pinned.always */

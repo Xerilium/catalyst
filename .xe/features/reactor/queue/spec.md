@@ -241,6 +241,9 @@ Project Maintainer needs each row to carry the facts the board shows so that no 
   - **FR:rows.fields.size** (P2): Row MUST carry the added lines, the deleted lines, and the count of changed files, as GitHub counts them
   - **FR:rows.fields.activity** (P1): Row MUST carry the head commit (`head`) and the count of reviews, comments, and thread comments it read (`talk`)
 - **FR:rows.blocked-by** (P1): The host MUST read the PRs that a PR waits on from the native GitHub dependency list, then from `Depends on` and `Blocked by` lines of the PR body, and never from free text
+  - **FR:rows.blocked-by.stack** (P1): A PR whose base branch is the head branch of another open PR of the same repo MUST wait on that PR; a long-lived branch (`main`, `master`, `dev`, `develop`, `trunk`, `release…`) MUST NOT count
+  - **FR:rows.blocked-by.row** (P1): The row MUST carry the open PRs it waits on, from the base branch and the body lines, and never a guess from PR numbers
+  - **FR:rows.blocked-by.reason** (P2): The reason of the owner's PR that would take Autopilot and waits on an open PR MUST be `Waits on PR N to merge.`
 - **FR:rows.reviewed** (P1): Host MUST say `You reviewed it: N open threads, no approval.` as the reason of another person's PR that the owner reviewed and did not approve, and give the open thread count, the review state, the last note, and its link in `detail.reviewed`
 - **FR:rows.waiting.reason** (P1): Host MUST say `Waiting on {author}.` as the reason of another person's PR in a Waiting group when the generic reason would ask the owner to decide
 - **FR:rows.escalated.reason** (P2): Host MUST say what holds a PR that the AI review escalated (open threads, failing checks, a merge conflict) in its reason, and keep the plain line when none is known

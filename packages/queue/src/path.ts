@@ -56,6 +56,8 @@ export function classify(r: QueueRow): PathClass {
   if (d?.question || d?.decision || g === 'decision') return realQuestion(r) ? { state: 'step', step: 'decision' } : { state: 'ai' };
   if (g === 'draft-review' || g === 'publish') return { state: 'step', step: 'publish' };
   if (g === 'live' || g === 'live-active') return { state: 'step', step: 'live' };
+  // Autopilot cannot finish a PR before the one it waits on. @req FR:reactor/focus/path.step.waits
+  if (d?.mine && d.waitsOn?.length && ((g && AUTOPILOT_LEAVES.includes(g)) || r.action === 'autopilot')) return { state: 'others' };
   if (g && AUTOPILOT_LEAVES.includes(g)) return d?.autopilot || d?.applied?.includes('autopilot') ? { state: 'others' } : { state: 'step', step: 'autopilot' };
   if (r.action === 'autopilot' && !d?.applied?.includes('autopilot')) return { state: 'step', step: 'autopilot' };
   const v = reviewVerdict(r);

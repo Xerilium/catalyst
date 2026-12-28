@@ -383,6 +383,7 @@ Project Maintainer needs Auto-sweep to sweep the PRs that need AI action on a sc
   - **FR:depends.boost** (P2): Host MUST raise the sweep priority of a PR that others wait on, with the reason `Unblocks PR N`
   - **FR:depends.cycle** (P2): Host MUST ignore a dependency cycle and log it once
   - **FR:depends.ai** (P2): Host MUST take the PRs the AI pass names for a changed report as a dependency source, with no extra call
+  - **FR:depends.stack** (P1): Host MUST count the PR that a PR is stacked on (`FR:rows.blocked-by.stack`) as a dependency source
 - **FR:auto.audit** (P2): Host MUST log each action it adds to the worklist with the PR, the kind, and the group
 
 ### FR:governor: Keep runs inside a capacity budget

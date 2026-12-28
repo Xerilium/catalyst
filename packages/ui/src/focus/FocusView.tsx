@@ -511,7 +511,8 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
   useEffect(() => { const bye = () => sendNow(); window.addEventListener('pagehide', bye); return () => window.removeEventListener('pagehide', bye); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const g = row ? (row.detail?.pinned && row.detail.pinnedFrom ? row.detail.pinnedFrom : row.group) : undefined;
-  const groupName = g ? plain(groupTitle(g)) : '';
+  // `Pending review` says nothing about one PR. @req FR:reactor/focus/layout.context.review
+  const groupName = g === 'autopilot' && !row?.detail?.approved ? S.focusFactNotApproved : g ? plain(groupTitle(g)) : '';
   const choice = mode === 'box' ? `box${boxMinutes}` : mode;
   const pick = (v: string) => { const m = v === 'all' ? 'all' : v === 'quick' ? 'quick' : 'box'; setMode(m); setBox(m === 'box' ? Number(v.slice(3)) : undefined); rebuild({ ...opts, mode: m, ...(m === 'box' ? { boxMinutes: Number(v.slice(3)) } : {}) }); setCur(0); };
 
@@ -712,6 +713,8 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
       {(!ship && finished && !(empty && done.length === 0)) && report}
       {row && (
         <article className="rx-fo-card" aria-label={plain(cardTitle(row))} data-testid="focus-card" data-pr={key}>
+  {/* About the card before, so it sits above this one. @req FR:reactor/focus/queue.live.gone.advance.note */}
+          {stepNote && stepNote.at === key && <p className="rx-fo-note" data-testid="focus-note">{stepNote.text}</p>}
           <div className="rx-fo-refline">
             <a className="rx-fo-ref" data-testid="focus-ref" href={row.url} {...linkOpen(row.url, open)}>{repoName(row.repo)} {row.number}</a>
             <Labels labels={extra.labels} />
@@ -725,7 +728,6 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
             {/* The state of an agent run on this step, until it finishes and the step moves on. @req FR:reactor/focus/queue.live.agent */}
             {(() => { const w = row.intents?.find((i) => i.status !== 'failed'); return w ? <Callout tone="info" data-testid="focus-working" data-state={w.status}><span className="rx-sbt">{w.status === 'running' ? S.focusIntentRunning : S.focusIntentQueued}</span></Callout> : null; })()}
             {key && auto[key] && !gone && <Callout tone="info" data-testid="focus-resolved"><span className="rx-sbt">{auto[key]!.label}</span></Callout>}
-            {stepNote && stepNote.at === key && <p className="rx-fo-note" data-testid="focus-note">{stepNote.text}</p>}
             {updated === key && <span className="rx-fo-upd" data-testid="focus-updated">{S.focusUpdated}</span>}
             {unblocks.length > 0 && (
               <div className="rx-fo-unb">
@@ -742,6 +744,8 @@ export function FocusView({ rows, ship, now, scope, item, open, act, onShow, onE
               : (
               <>
                   {preparing ? <div className="rx-fo-prep" role="status" aria-busy="true"><Spinner size="tiny" /><h3 className="rx-fo-h3" data-testid="focus-ask">{heading}</h3></div> : <h3 className="rx-fo-h3" data-testid="focus-ask" title={heading}>{heading}</h3>}
+                  {/* @req FR:reactor/focus/layout.question.plain.autopilot */}
+                  {primary?.kind === 'autopilot' && <p className="rx-fo-brief" data-testid="focus-does">{S.focusAutopilotDoes}</p>}
                   {!preparing && brief && <p className="rx-fo-brief" data-testid="focus-brief">{brief}</p>}
                   {!preparing && !brief && rec && <p className="rx-fo-brief" data-testid="focus-rec" title={rec}>{rec}</p>}
                   {!preparing && concerns.length > 0 && (

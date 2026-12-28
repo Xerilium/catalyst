@@ -4,7 +4,7 @@
  */
 import { prRef } from '@xerilium/catalyst-queue/prRef';
 import type { QueueFacts } from '@xerilium/catalyst-queue/schema';
-import { bodyBlockers, type BlockedBy } from '@xerilium/catalyst-queue/blocked';
+import { bodyBlockers, stackBlockers, type BlockedBy } from '@xerilium/catalyst-queue/blocked';
 import type { HistoryEntry } from './types';
 import { NATIVE_FRESH_MS } from '../limits';
 export { NATIVE_FRESH_MS };
@@ -48,7 +48,8 @@ export function createDependents(d: DependentsDeps) {
       const next = new Map<string, BlockedBy[]>();
       for (const p of d.facts()) {
         const key = `${p.repo}#${p.number}`;
-        let list = bodyBlockers(p.body, p.repo, p.number);
+        // @req FR:reactor/sweep-driver/depends.stack
+        let list = merge(stackBlockers(p, d.facts()), bodyBlockers(p.body, p.repo, p.number));
         if (held(p)) {
           const at = nativeAt.get(lc(key));
           if ((at === undefined || d.now() - at >= NATIVE_FRESH_MS) && reads < NATIVE_PER_PASS) {

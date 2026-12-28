@@ -665,7 +665,7 @@ describe('AI actions offered only when they can run now', () => {
       await open(v);
       await user.keyboard('{Escape}');
       await user.click((await screen.findAllByRole('button', { name: /^Action/ }))[0]!);
-      const box = screen.queryByRole('menuitem', { name: /Message agent/ });
+      const box = screen.queryByRole('menuitem', { name: /^Message/ });
       cleanup();
       return box;
     };
