@@ -91,13 +91,13 @@ If `pr-number` known, go to Phase 1
 3. **Ensure PR context comment** — on EVERY PR, whether or not threads need replies and whichever driver runs this, leave one context comment so other agents can read it. Find an existing one:
 
    ```bash
-   gh api repos/{owner}/{repo}/issues/{pr-number}/comments --jq '.[] | select(.body | contains("**PR Context**")) | {id, body}'
+   gh api --paginate repos/{owner}/{repo}/issues/{pr-number}/comments --jq '.[] | select(.body | startswith("⚛️ [Catalyst]") and contains("**PR Context**")) | {id, body}'
    ```
 
    Update it in place (`gh api -X PATCH repos/{owner}/{repo}/issues/comments/{id} -f body="..."`); create it (`gh pr comment`) only when none exists. Format:
 
    ```markdown
-   ⚛️ [Catalyst][{driver}]
+   ⚛️ [Catalyst]{[driver] if set}
    **PR Context**
 
    - **Purpose:** {what the PR does}
@@ -105,6 +105,8 @@ If `pr-number` known, go to Phase 1
    - **Open decisions / blockers:** {list or "none"}
    - **Last action:** {what was just done}
    ```
+
+   Refresh `State` and `Last action` in this comment at the end of the run, including on the early-exit path.
 
 4. **Fetch check-run annotations** for the PR's head commit — inline CI findings (e.g. lint/test errors) that GitHub attaches to specific diff lines and surfaces only in the Checks view, not in `gh pr view`/`gh pr diff` or the review-comment API:
 
@@ -205,7 +207,7 @@ Only if implementation changes were made:
 5. **Post summary comment:**
 
    ```markdown
-   ⚛️ [Catalyst][{driver}] **PR Update Summary**
+   ⚛️ [Catalyst]{[driver] if set} **PR Update Summary**
 
    **Addressed:** {count} thread(s), {count} check-run annotation(s)
 

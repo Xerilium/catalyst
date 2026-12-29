@@ -14,5 +14,5 @@ Execute @node_modules/@xerilium/catalyst/playbooks/update-pull-request.md
 Map inputs:
 
 - First argument → `pr-number`
-- `ai-platform` → "$AI_PLATFORM$"
+- `ai-platform` → "$$AI_PLATFORM$$"
 - `driver` → value of env `CATALYST_DRIVER` if set; otherwise omit
