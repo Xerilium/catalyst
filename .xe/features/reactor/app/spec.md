@@ -69,6 +69,7 @@ Project Maintainer needs one window that hosts the Reactor pages so that the que
   - **FR:host.bridge.theme** (P3): `setTheme(mode)` MUST set the system theme of the window to `system`, `light`, or `dark`
 - **FR:host.autopilot** (P2): Host MUST answer which of the named repos do not have the Autopilot label, from the cache of `FR:reactor/github-connection/read.autopilot`
   > - @req FR:reactor/board-page/settings.health.autopilot
+  > - @req FR:reactor/github-connection/read.autopilot
   - **FR:host.autopilot.@http** (P2): Interface: `GET /api/autopilot?repos=a/b,c/d` returns `{ missing }`, the repos without the label; `POST /api/autopilot` takes `{ repo }` and returns the label it created
 - **FR:host.autopilot.enable** (P2): Host MUST create the Autopilot label in a repo with one scripted GitHub REST call `POST /repos/{repo}/labels`, with no AI, only on a request the owner confirmed in the page
   - The label takes its name from `queue.label.autopilot`, and its color and description from the label catalog
@@ -131,6 +132,7 @@ Project Maintainer needs one window that hosts the Reactor pages so that the que
     - It clones the repo to a temp folder, installs the `@xerilium/catalyst` package, and runs `catalyst init` from the copy in the clone with no download (`FR:reactor/sweep-driver/status.deps`)
     - It commits what init changed, pushes a branch, opens the pull request, and removes the temp folder
   > - @req FR:reactor/board-page/settings.commands.repos.install
+  > - @req FR:reactor/sweep-driver/status.deps
   - **FR:host.install.ignore** (P1): Host MUST NOT commit `node_modules`, `.git`, or build output: it MUST add them to the clone's local `.git/info/exclude` before it stages, add `node_modules/` to the repo's `.gitignore` when no rule ignores it, and refuse to commit when a staged path is under `node_modules`
   - **FR:host.install.labels** (P2): Host MUST run `catalyst init` without GitHub access, then run the `sync-repo-labels` playbook in the clone with GitHub access when `labels` is on (the default)
     - Host MUST answer each label that failed with the reason
@@ -157,6 +159,7 @@ Project Maintainer needs one window that hosts the Reactor pages so that the que
     - With no open pull request, Host MUST answer 409 with the branch; then `branch: "reuse"` opens the pull request from it, and `branch: "new"` uses the branch name with the next free `-{n}` suffix
     > - @req FR:reactor/board-page/settings.pr.branch
   - **FR:host.install.refresh** (P1): Host MUST read the new or the open pull request into the board as one PR (`FR:reactor/actions/refresh.one`), wait for that read to end, and answer its `key`, number, link, and `listed` (whether its row is on the board)
+    > - @req FR:reactor/actions/refresh.one
     - A read that fails, takes over 30 seconds, or leaves the PR off the board MUST answer `listed: false`
     - Page MUST then open the link in the pane as a plain page
   - **FR:host.install.error** (P1): Host MUST answer a failure with one short sentence that names the cause (`FR:reactor/sweep-driver/cause`) only when the output shows it

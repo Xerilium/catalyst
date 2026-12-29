@@ -30,6 +30,7 @@ Project Maintainer needs the systemic issues that an AI session finds listed in 
 - **FR:report.parse** (P1): Host MUST read each such line of the final report of a finished run into one suggested task (`FR:$followup`), and MUST drop a line that has no `repo`, a `kind` outside the three, or no `title`
   - **FR:report.parse.bad** (P2): Host MUST add one History note for a dropped line that names the PR and the reason
 - **FR:report.allow** (P0): Host MUST accept a `repo` only when it is the repo of the PR, another known repo of Reactor (`FR:reactor/queue/policy.repos`), or the Catalyst repo, and MUST hold any other repo as `Not allowed`, never started
+  > - @req FR:reactor/queue/policy.repos
 - **FR:report.scope** (P1): Host MUST hold a `pr` item of the source repo as `Not allowed`, naming the source PR, when every file path in its brief is a file of the source PR, because that work belongs on the PR itself
 - **FR:report.dedupe** (P1): Host MUST merge items that name the same repo and the same title, ignoring case and spacing, into one suggested task, and MUST list each PR that found it as a source
   - **FR:report.dedupe.cause** (P2): Host MUST also merge items of one `kind` and `repo` whose briefs name the same cause
@@ -83,6 +84,7 @@ Project Maintainer needs a suggested task in a sister repo to run in a local cop
 - **FR:repo.checkout** (P1): Host MUST use a worktree of the owner's checkout of the target repo when `origin` names it, and the cache clone at `~/.xe/reactor/repos/{owner}/{repo}` otherwise
   > - @req FR:reactor/sweep-driver/run.worktree.repo
 - **FR:repo.clone** (P1): When the target repo is not cloned, Host MUST clone it into the cache clone folder with the GitHub sign-in of the owner, and then start the session
+  > - @req FR:reactor/github-connection/auth.token
   - **FR:repo.clone.state** (P2): Page MUST show the suggested task as `Queued` with the line `Cloning {repo}` while the clone runs
   - **FR:repo.clone.fail** (P1): When the clone fails, Host MUST mark the suggested task `Failed` with the plain cause, such as `No access to {repo}`, and MUST NOT start a session
 - **FR:repo.catalyst** (P1): Host MUST target the Catalyst repo of the owner for `catalyst-fix`, found by the repo of the Catalyst package that the board reads, and MUST treat it as a repo for which Reactor never starts by policy (`FR:policy.never`)
@@ -108,6 +110,7 @@ Project Maintainer needs to start a suggested task from the comment box of a PR 
 
 - **FR:own.option** (P1): The Comment box MUST offer a `Start suggested task` option that adds a repo picker and a kind picker, and MUST use the comment text as the brief
   > - @req FR:reactor/board-page/act.comment
+  > - @req FR:reactor/actions/comment.input
   - **FR:own.option.repos** (P1): The repo picker MUST list the repo of the PR, the other known repos of Reactor, and the Catalyst repo, and MUST list no other repo
   - **FR:own.option.kind** (P1): The kind picker MUST offer `pr`, `issue`, and `catalyst-fix`, with `pr` first, and MUST offer `catalyst-fix` for the Catalyst repo only
   - **FR:own.option.empty** (P1): Page MUST hold `Start suggested task` while the comment text is empty or the repo is not picked, with the reason in a line

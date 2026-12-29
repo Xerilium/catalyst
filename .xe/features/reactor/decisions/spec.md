@@ -118,6 +118,7 @@ Project Maintainer needs one Submit to post the answer on the PR and send the AI
 - **FR:submit.validate** (P1): Host MUST reject a submit with an unanswered question, an option that the question does not hold, or a text over 4000 characters, and Page MUST keep every choice
 - **FR:submit.comment** (P0): Host MUST post one PR comment that starts with the Reactor prefix, names each question and its answer and note, and ends with the hidden marker `<!-- reactor-answer:{id} -->`
   > - @req FR:reactor/sweep-driver/context.comment.prefix
+  > - @req FR:reactor/github-connection/auth.token
   - **FR:submit.comment.text** (P1): The comment MUST read as plain Markdown to a person, with the label of each chosen option and the text of `Other`, and MUST hold no other text of the agent
   - **FR:submit.comment.once** (P0): Host MUST post one comment for one set, and a second submit of the same id MUST find the first comment and post none
   - **FR:submit.comment.fail** (P1): When the post fails, Host MUST post nothing, resume nothing, keep the draft, and Page MUST show the plain cause with `Try again`
@@ -158,6 +159,7 @@ Project Maintainer needs a question with no block, such as one of an older run, 
 - **FR:structured.actions** (P1): Host MUST give every decision that has its own action (a Catalyst fix, a cloud run that stopped, no live test, a registry credential), every escalated or parked PR, and every suggested task that waits a structured set whose options are the actions with their consequences, and choosing an option MUST have the effect the action had before
 - **FR:quality** (P1): Host MUST check each decision before it shows: a concrete question that ends with a question mark and names the PR, a cause with evidence (thread snippets, failing check names, the held reason), and at least two buttons that each start with a verb; a bare token (`escalate`, `ok`) or a state (`Nothing changed`) fails
   - **FR:quality.repair** (P1): Host MUST repair a decision that fails the check from its own facts (a question, the two plain actions `Open the PR` and `Run Assist on it`, a button text that is an action) at raise and at load, keeping its answered state; the repair uses no AI
+    > - @req FR:reactor/actions/dispatch.assist
   - **FR:quality.audit** (P2): Host MUST count the decisions by kind and by what fails the check
   - **FR:quality.card** (P1): A decision card MUST exist only when the agent returned a specific question that no action of Reactor resolves. One function MUST be the only source of its text. It MUST NOT build a generic question, and a bare word, such as the verdict escalate, MUST never be card text.
   - **FR:quality.thin** (P1): An escalation with no specific question MUST NOT be a decision. The PR goes to Not reviewed with the reason "The AI review gave no reason. It needs a clearer review."

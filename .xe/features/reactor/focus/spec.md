@@ -112,6 +112,7 @@ Project Maintainer needs the queue to hold the PRs whose next move is theirs, in
     - **FR:queue.live.gone.advance.note** (P1): The note MUST name the PR it is about as the last card, so it does not read as a fact of the card below it
   - **FR:queue.live.gone.undo** (P1): Page MUST return to the step with the reason when the PR needs the owner again within 5 seconds
   - **FR:queue.live.agent** (P1): Page MUST show `Queued` or `Working` on a step while an agent run on its PR is queued or running, and the step MUST move on by itself when the PR stops needing the owner
+    > - @req FR:reactor/sweep-driver/queue.reason.each
   - **FR:queue.live.keep** (P1): Page MUST keep a step whose PR only refreshed, and show a small `Updated` chip
 - **FR:queue.notify** (P1): Page MUST hold the notices that name a PR in the queue while a card is open
   - **FR:queue.notify.after** (P1): Page MUST show the held notices in the tray after the walkthrough

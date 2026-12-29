@@ -26,6 +26,7 @@ Project Maintainer needs Tori to cost nothing until they ask for her, so that sh
 - **FR:run.sweep** (P1): The detector MUST run on each pass of the sweep, the worklist fill of Auto-sweep and a manual sweep, and on no timer of its own; with no sweep running there is no check. The detector is a read-only check that uses no AI and takes no action; Tori acts only on work the driver already holds, and never starts a sweep or a run
 - **FR:run.fix** (P1): Setting `tori.fix` (shown as Let Tori fix problems, default off) MUST decide whether Tori acts and asks the AI; when it is off Tori finds and logs a problem and does nothing else
 - **FR:help** (P2): Host MUST take a help call of a PR agent (`POST /api/tori/help` with `pr`, `need`, `why`) as an FYI in the chat of Tori, count it as unread, and, when `tori.fix` is on, take it up before any other finding; Tori never adds or changes a label and never merges
+  > - @req FR:reactor/chat/tori.agent
 - **FR:run.launch** (P1): The launch variables `REACTOR_TORI` and `REACTOR_AUTO_SWEEP` (`on` or `off`) MUST set Let Tori fix problems and the Auto-sweep switch for one launch, over the saved choice and with no write to it; `REACTOR_AUTO_SWEEP=on` MUST also clear a pause; a change of that setting by the owner in the page ends the override; the caps of Tori still apply
 - **FR:run.offer** (P1): While `tori.fix` is off and the owner has not said Not now, `GET /api/tori/status` MUST carry `offer` with the one-time question "Want me to watch for stuck PRs and fix them?" and the cost line; `POST /api/tori/offer` with `{answer}` of `on` MUST turn the setting on, and `not-now` MUST be remembered after a restart
 - **FR:run.cost** (P1): The Settings description of the toggle and the offer MUST say "Uses AI, only while a sweep runs. At most N checks per hour." with the current hourly cap; status carries it as `copy`
@@ -55,6 +56,8 @@ Project Maintainer needs the AI used sparingly, so that Tori costs little.
 Project Maintainer needs Tori to use only what the owner has, so that she cannot do more than they can.
 
 - **FR:tools.set** (P1): Tori MUST act only through these tools: run now, un-park, requeue, rebase, re-request review, nudge a session, stop a stuck session, refresh a PR, pause or resume the sweep, and file an anonymized issue
+  > - @req FR:reactor/sweep-driver/park
+  > - @req FR:reactor/actions/refresh.one
 - **FR:tools.never** (P1): Tori MUST NOT add or change a label, merge, mark ready, set Autopilot, force-push beyond the rebase of Reactor, or ask for a permission; a call outside the set is refused and logged
 - **FR:tools.push** (P1): When a problem is in the remit of an agent, Tori MUST push the agent to do its job with a nudge or a sharper run that holds the evidence and the exact next step, and MUST log why the first try failed
 - **FR:tools.issue** (P1): An issue Tori files MUST hold no repo, PR, or file name and no content of a PR
@@ -81,3 +84,4 @@ Project Maintainer needs every problem Tori healed to be counted, so that the ca
 Project Maintainer needs to see which PR Tori works on, so that they do not touch it at the same time.
 
 - **FR:rows.cause** (P1): The row of a PR that Tori works on MUST carry `detail.tori` with `state` (`fixing`, or `watching` when fixing is off), `since`, and one plain line `what`; `/api/tori/status` lists the same in `working`
+  > - @req FR:reactor/queue/rows.fields

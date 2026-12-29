@@ -356,17 +356,12 @@ Project Maintainer needs to pick what happens next on a PR in the row itself so 
 Project Maintainer needs each Needs decision row to show one clear action so that the group reads as a list, not as a row of buttons.
 
 - **FR:cta.one** (P1): Page MUST show exactly one primary button on a Needs decision row: `Answer n` for a row with n open questions, and `Review` for any other row
-  > - @req FR:reactor/decisions/interview
   - **FR:cta.one.followup** (P1): A suggested task row MUST show `Review` as its primary button
 - **FR:cta.details** (P1): Page MUST show every other action of the row, such as `Start`, `Dismiss`, `Reply`, and `I will handle it myself`, in the details of the row and in the PR strip, and MUST NOT show them in the row
-  > - @req FR:reactor/followups/list.start
-  > - @req FR:reactor/followups/list.dismiss
   - **FR:cta.details.same** (P1): The details and the strip MUST run each action with the same effect as before
 - **FR:cta.group** (P1): Page MUST show the row button `Answer` only on hover, focus, or selection of the row
   - **FR:cta.group.none** (P1): Page MUST NOT show a text button in a group header, as the Focus icon starts Focus on the group
-    > - @req FR:reactor/focus/enter.group.text
 - **FR:cta.split** (P1): Page MUST show the Focus split button in the command bar, next to `Refresh list`
-  > - @req FR:reactor/focus/enter.button.place
 - **FR:cta.clutter** (P2): Page MUST show no more than one button and the action select in a row of the group
 
 ### FR:read: Read a PR beside the board
@@ -691,6 +686,7 @@ Project Maintainer needs every notice in one place so that a notice they missed 
   - **FR:notify.page** (P1): A status or error of the page (a failed refresh, a result of a refresh) MUST show as a notice, deduplicated by its cause, with an action when one helps, and MUST NOT show as text in a command bar, which holds commands only
   - **FR:notify.pr.replace** (P1): Every notice about a PR MUST come through one builder that words it `{alias} #{n}: {Sentence}` with the action by its label (never a raw id), and the progress notices of one PR MUST share the key `pr:{repo}#{n}` so a later state replaces the row in place; a failed, held, or not-started notice MUST keep its own key, so a later state never hides it until the owner dismisses or retries it. A bell row MUST be one line with at most one action (Retry, Start anyway, or Open) and a Details link that opens the PR chat at that row, MUST show only the reason the host recorded (`Stopped before it reported a reason` when it has none), and MUST NOT carry an expander.
   - **FR:notify.host** (P1): Page MUST put each notice of the host (`FR:reactor/sweep-driver/$notice`) in the tray once, with its fix after its text and its action as a button, and remove it when the host drops it; a host notice the owner dismissed MUST stay dismissed while the host keeps it
+    > - @req FR:reactor/sweep-driver/$notice
     - **FR:notify.host.collection** (P2): The tray MUST show one entry for each collection the host reports as changed, and MUST update that entry in place, not add another, as the host changes its words; the entry leaves when the host drops it
   - **FR:notify.resolved** (P1): Page MUST show a host notice that the host resolves (`FR:reactor/sweep-driver/block.resolve`) as resolved in its place: muted, with a check icon and the outcome after its text, with no action button, read, and counted neither in the unread count nor in the blocked mark
     - **FR:notify.resolved.keep** (P2): Page MUST keep a resolved notice only while the list is open, and MUST clear it when the list closes; with the list shut, a resolved notice MUST clear at once (`FR:notify.resolved.clear`)
