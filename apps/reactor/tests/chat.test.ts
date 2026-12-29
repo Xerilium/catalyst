@@ -1,3 +1,4 @@
+import { toneNote } from '../src/host/driver/guard';
 import { describe, expect, it, vi } from 'vitest';
 import { contextRefusal } from '../src/host/chat/context';
 import { createChat } from '../src/host/chat/chat';
@@ -144,6 +145,8 @@ describe('open a chat', () => {
     expect(r.calls[0]!.o.appendSystemPrompt).toContain('the PR fixes login');
     // @req FR:reactor/sweep-driver/run.prompt.edit
     expect(r.calls[0]!.o.appendSystemPrompt).toContain('Edit files with the edit tools, not with scripts.');
+    // @req FR:reactor/sweep-driver/run.prompt.tone
+    expect(r.calls[0]!.o.appendSystemPrompt).toContain(toneNote(true));
     expect(r.calls[0]!.o.cwd).toBe('/work/new');
   });
   // @req FR:reactor/chat/open.folder
@@ -517,6 +520,9 @@ describe('kinds of chat', () => {
     expect(r.calls[0]!.o).toMatchObject({ resume: 'mgr-1', cwd: '/home/.xe/reactor' });
     expect(r.calls[0]!.o.appendSystemPrompt).toMatch(/You are Tori[\s\S]*manage PRs[\s\S]*file_catalyst_issue[\s\S]*Xerilium\/catalyst/);
     expect(r.calls[0]!.o.appendSystemPrompt).toMatch(/chat sessions? of a PR/);
+    // Tori is asked by no one to ask Tori. @req FR:reactor/sweep-driver/run.prompt.tone
+    expect(r.calls[0]!.o.appendSystemPrompt).toContain(toneNote(false));
+    expect(r.calls[0]!.o.appendSystemPrompt).not.toContain('ask Tori for an assist');
     expect(r.driver.begun).toEqual(['reactor']);
     expect((await r.chat.openReactor()) as never).toMatchObject({ view: { chatId: x.view.chatId } });
   });

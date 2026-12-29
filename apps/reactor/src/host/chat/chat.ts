@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { REACTOR_TRAILER } from '../trailer';
-import { EDIT_WITH_TOOLS } from '../driver/guard';
+import { EDIT_WITH_TOOLS, toneNote } from '../driver/guard';
 import { TERSE_PROMPT } from '@xerilium/catalyst-queue/terse';
 import { runEnv } from '../driver/safety';
 import { plainError } from './errors';
@@ -269,6 +269,8 @@ export function createChat(d: ChatDeps): ChatApi {
       'Never ask the owner to grant a permission or to allow a command. When a step is refused, use an allowed way instead, or report the exact refused command once and go on.',
       // @req FR:reactor/sweep-driver/run.prompt.edit
       EDIT_WITH_TOOLS,
+      // @req FR:reactor/sweep-driver/run.prompt.tone
+      toneNote(c.kind !== 'reactor'),
       // @req FR:reactor/sweep-driver/run.prompt.instructions.above
       ...(c.kind !== 'reactor' && d.instructions?.(c.repo, c.cwd) ? [d.instructions(c.repo, c.cwd)!] : []),
       // @req FR:reactor/chat/guard.trailer

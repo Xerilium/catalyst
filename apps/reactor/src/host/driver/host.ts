@@ -91,7 +91,7 @@ import { createSampler } from './sampler';
 import { ghFacts, readLists, type Proc } from './safety';
 import { createWorktrees, worktreeCapGB } from './worktree';
 import { githubMeter } from '../github-meter';
-import { GUARD_NOTE, installHook } from './guard';
+import { GUARD_NOTE, installHook, toneNote } from './guard';
 import { BLOCKER_NOTE } from './blocker';
 import { createVerifier, placeVerifier, verifyFile } from './verify';
 import { createCleaner, type PrState } from './cleanup';
@@ -208,7 +208,7 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
       procStart: (pid) => processStart(pid),
       // The model and the effort follow the saved settings at each start. @req FR:reactor/sweep-driver/settings.card.model
       // The third resolve session of a PR runs at the highest effort. @req FR:reactor/sweep-driver/prep.resolve.limit
-      agent: (w) => ({ instructions: instructionsFor(w.key.split('#')[0]!), appendSystem: [...(terseOn(values()) ? [TERSE_PROMPT] : []), GUARD_NOTE, BLOCKER_NOTE].join('\n\n'), ...(w.lean ? { model: briefModel(values()), effort: 'low' } : { ...agentChoice(values(), agentKindOf(w)), ...(doctor.runtime().effort ? { effort: doctor.runtime().effort } : {}), ...(w.resolve && (w.level ?? 1) >= 3 ? { effort: 'max' } : {}) }) }),
+      agent: (w) => ({ instructions: instructionsFor(w.key.split('#')[0]!), appendSystem: [...(terseOn(values()) ? [TERSE_PROMPT] : []), GUARD_NOTE, BLOCKER_NOTE, toneNote(true)].join('\n\n'), ...(w.lean ? { model: briefModel(values()), effort: 'low' } : { ...agentChoice(values(), agentKindOf(w)), ...(doctor.runtime().effort ? { effort: doctor.runtime().effort } : {}), ...(w.resolve && (w.level ?? 1) >= 3 ? { effort: 'max' } : {}) }) }),
       names: () => values()['queue.names'],
       // A status update runs `npx catalyst pr` with no agent. @req FR:reactor/sweep-driver/status.run
       exec: (cmd, args, o) => execTool(cmd, args, { cwd: o.cwd, env: o.env, maxBuffer: 8 * 1024 * 1024, timeout: TOOL_RUN_MS }).then((r) => ({ code: r.code, out: `${r.out}${r.err}` })),

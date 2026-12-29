@@ -162,6 +162,9 @@ export function checkCommand(input: string, script: (name: string) => string | u
 /** Files change through the edit tools, which are reviewable. @req FR:reactor/sweep-driver/run.prompt.edit */
 export const EDIT_WITH_TOOLS = 'Edit files with the edit tools, not with scripts.';
 
+/** How a run or a chat talks when it reports. Tori is suggested only where her chat can be opened, and never to Tori. @req FR:reactor/sweep-driver/run.prompt.tone */
+export const toneNote = (tori: boolean): string => `Stay positive and blame no one, Reactor included. When you are stuck, say what is needed${tori ? ', and suggest that the owner ask Tori for an assist' : ''}.`;
+
 /** A refusal gives the reason and what to do next. @req FR:reactor/sweep-driver/switch.never.hook.alternative */
 
 /** What a run is told before it starts, so it does not try the steps Reactor does itself. @req FR:reactor/sweep-driver/run.refused.soft */
