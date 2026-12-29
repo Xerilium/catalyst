@@ -4,6 +4,7 @@ title: Pull Request Workflow
 description: AI-assisted PR review, update, and autonomous loop workflows with severity-classified findings and threaded response posting.
 dependencies:
   - ai-plugin
+  - cli-pr
   - config-settings
   - context-storage
   - engineering-context
@@ -84,6 +85,10 @@ AI Agent needs to review a pull request for quality, correctness, and project al
   - **FR:review.post.suggestion** (P1): Line-level comments MUST include a GitHub-formatted `suggestion` code block when suggesting specific code changes
   - **FR:review.post.suggestion-span** (P2): Suggestion comments MUST span all relevant lines when a suggestion is provided
   - **FR:review.post.prefix** (P1): Every comment (body and line-level) MUST be prefixed with the AI identifier
+  - **FR:review.post.marker** (P1): AI skill MUST start every comment, review body and thread it posts with the marker from `npx catalyst pr-marker`, never one written by hand
+    > - @req FR:cli-pr/marker.@cli
+  - **FR:review.post.dependency** (P2): AI skill MUST set a native blocked-by dependency with `npx catalyst pr-block`, and say so in the review body, when it finds the PR waits on another PR or issue, and MUST NOT set one speculatively
+    > - @req FR:cli-pr/block.@cli
   - **FR:review.post.clean-marker** (P2): AI skill MUST post a body-only `COMMENT` review of prefix plus `Clean at {head-sha}` when it has no findings
   - **FR:review.post.clean-marker.head** (P2): AI skill MUST pin the clean marker to the head SHA captured at the start of the review
   - **FR:review.post.no-changes** (P1): MUST NOT make code changes, commits, or pushes
@@ -92,33 +97,27 @@ AI Agent needs to review a pull request for quality, correctness, and project al
 - **FR:review.lifecycle** (P1): AI Agent MUST reconcile the PR's labels and assignees after posting the review
   > - @req FR:reconcile
 
-### FR:marker: Mark Catalyst comments
+### FR:comment: Mark Catalyst comments
 
 Tool author needs every comment Catalyst posts to carry a machine-readable marker, so tools can tell an agent comment from a human one even when both come from the same account.
 
-- **FR:marker.@cli** (P2): Interface: `npx catalyst comment-marker --kind {kind} [--severity {severity}] [--by {ai-platform}]` prints the marker line
-- **FR:marker.format** (P1): Every comment, review body, review thread and reply Catalyst posts MUST start with the marker line `<!-- catalyst:comment v={version} kind={kind} [severity={severity}] by={by} -->`, followed by the visible `⚛️ [Catalyst][{ai-platform}]` prefix on the next line
-  - Fields are space-separated `name=value` pairs in the order `v`, `kind`, `severity`, `by`; values hold no spaces
-  - Example: `<!-- catalyst:comment v=1 kind=Review severity=Blocker by=Claude -->`
-  - **FR:marker.version** (P1): The marker MUST carry `v=1`, readers MUST ignore fields they don't know, MUST match values case-insensitively (accepting `should-fix` for `ShouldFix`), and an incompatible change MUST bump `v`
-  - **FR:marker.kind** (P1): `kind` MUST be one of `Review` (review body or finding thread), `Reply` (answer in a thread), `Status` (any other status or summary comment), `CI` (local CI pass), `Loop` (pr-loop pass)
-  - **FR:marker.severity** (P1): `severity` MUST be `Blocker`, `ShouldFix`, or `Suggestion`, MUST appear on `kind=Review` finding threads, and MUST be absent everywhere else
-  - **FR:marker.by** (P2): `by` MUST be the PascalCase `ai-platform` that posted the comment, or `AI` when it is unknown
-- **FR:marker.naming** (P2): Every marker key MUST be a single lowercase word or, for a future multi-word key, camelCase, and enumerated values MUST be PascalCase with acronyms uppercase
-- **FR:marker.single-source** (P1): One function MUST build every marker, and every Catalyst comment poster MUST get its marker from it
-  - **FR:marker.single-source.actions** (P1): `github-pr-comment` and `github-pr-local-ci` MUST start the comment with the marker, `github-pr-comment` when given a `kind`
-  - **FR:marker.single-source.playbooks** (P1): Playbooks that post through `gh` MUST take the marker from the `comment-marker` command
-- **FR:marker.parse** (P1): One function MUST read a marker back from a comment body, ignoring a marker that is not on the first line
-- **FR:marker.legacy** (P1): Rules that match the visible prefix MUST treat a marked comment as an agent comment and MUST keep matching comments that have no marker
-  - **FR:marker.legacy.hash-commands** (P1): Hash commands MUST NOT count in a marked comment
-  - **FR:marker.legacy.pass-comments** (P1): The local CI and pr-loop pass checks MUST find their prefix after the marker line
-
-### FR:dependency: Declare PR dependencies
-
-AI Agent needs to record when a PR waits on another PR so that GitHub shows the PR as blocked until the blocker lands.
-
-- **FR:dependency.@playbook** (P2): Interface: `npx catalyst run block-pull-request -i pr-number={n} -i blocked-by={pr}[,{pr}]`
-- **FR:dependency.set** (P2): AI skill MUST set the native GitHub blocked-by dependency on its PR, and say so in its report, when it identifies another PR that its PR waits on, and MUST NOT set one speculatively
+- **FR:comment.format** (P1): Marker builder MUST write the marker as one HTML comment, `<!-- catalyst:comment v={v} type={type} [severity={severity}] platform={platform} -->`, with its fields as space-separated `name=value` pairs in the order of `FR:$comment-marker`
+  > - @req FR:$comment-marker
+  - Example: `<!-- catalyst:comment v=1 type=Review severity=Blocker platform=Claude -->`
+- **FR:comment.version** (P1): Marker builder MUST write `v=1` and MUST bump `v` on an incompatible change
+- **FR:comment.type** (P1): Marker builder MUST accept only a `type` from `FR:$comment-marker`
+- **FR:comment.severity** (P1): Marker builder MUST accept `severity` only with type `Review`, and only from `FR:$comment-marker`
+- **FR:comment.platform** (P2): Marker builder MUST write `platform` as the PascalCase `ai-platform` that posts the comment, or `AI` when it is unknown
+- **FR:comment.naming** (P2): Marker builder MUST write each key as one lowercase word (camelCase for a future multi-word key) and each value in PascalCase with acronyms uppercase
+- **FR:comment.single-source** (P1): Marker builder MUST be the only function that builds a marker
+- **FR:comment.parse** (P1): Marker reader MUST read a marker only from the first line of a comment body
+  - **FR:comment.parse.unknown** (P1): Marker reader MUST ignore fields it does not know
+  - **FR:comment.parse.case** (P1): Marker reader MUST match values case-insensitively, accept `should-fix` for `ShouldFix`, and read the earlier field names `kind` and `by`
+- **FR:comment.legacy** (P1): PR rules that match the visible prefix MUST treat a marked comment as an agent comment and MUST keep matching comments that have no marker
+  - **FR:comment.legacy.hash-commands** (P1): Hash-command reader MUST NOT count a hash command in a marked comment
+  - **FR:comment.legacy.pass-comments** (P1): Local CI and pr-loop pass checks MUST find their prefix after the marker line
+- **FR:comment.prefix** (P1): PR rules that match the visible prefix MUST accept `⚛️ [Catalyst]`, `⚛️ [Catalyst][{platform}]`, `⚛️ [Reactor]`, and the earlier `🤖 [AI]` as the agent prefix
+- **FR:comment.pass-prefix** (P1): Local CI and pr-loop pass checks MUST accept `⚛️ [Catalyst] local CI passed` and `⚛️ [Catalyst] pr-loop passed`, and the earlier `🤖 [AI]` forms
 
 ### FR:update: Update pull request
 
@@ -175,6 +174,11 @@ AI Agent needs to analyze PR feedback and implement approved changes so that all
   - **FR:update.execute.autonomous** (P2): Discussion and question responses MAY be posted autonomously without user approval
   - **FR:update.execute.action** (P1): Every response MUST result in action — implement, push back, or ask for clarification; never acknowledge without acting
   - **FR:update.execute.reply** (P1): Post threaded replies via `npx catalyst-github pr reply`
+    - **FR:update.execute.reply.marker** (P1): AI Agent MUST start every reply and summary comment it posts with a marker from `npx catalyst pr-marker` or `npx catalyst pr-comment`, never one written by hand
+      > - @req FR:cli-pr/marker.@cli
+      > - @req FR:cli-pr/comment.@cli
+    - **FR:update.execute.reply.dependency** (P2): AI Agent MUST set a native blocked-by dependency with `npx catalyst pr-block`, and say so in the summary, when it finds the PR waits on another PR or issue, and MUST NOT set one speculatively
+      > - @req FR:cli-pr/block.@cli
     - **FR:update.execute.reply.annotations** (P2): MUST address check-run annotations by fixing the code (or implementing the agreed change) and MUST NOT attempt a threaded reply — annotations have no comment thread or `databaseId`; MUST confirm each fixed annotation in the PR summary comment
     - **FR:update.execute.reply.fallback** (P2): AI Agent MUST post all responses in one general comment when the user chooses to continue past a pending review, or a reply fails because of one
       - **FR:update.execute.reply.fallback.attribution** (P3): AI Agent MUST identify the thread each response answers
@@ -246,6 +250,8 @@ AI Agent needs to iterate review and update cycles without supervision so that a
   - Clean: all findings resolved, or diminishing returns, with nothing flagged
   - **FR:loop.pass.scope** (P2): Command MUST post the pass comment only when a clean pr-loop is required
   - **FR:loop.pass.order** (P2): Command MUST post the pass comment before it reconciles the PR
+  - **FR:loop.pass.post** (P2): Command MUST post the pass comment with `npx catalyst pr-comment --type loop`, so it starts with the marker
+    > - @req FR:cli-pr/comment.@cli
 - **FR:loop.lifecycle** (P1): Command MUST reconcile the PR's labels and assignees before the summary
   > - @req FR:reconcile
 - **FR:loop.autopilot** (P2): When `autonomy` is `true` and the loop did not stop blocked, Command MUST add the Autopilot label
@@ -785,6 +791,16 @@ PR participants need a ready pull request merged by a script under the standard 
 - **FR:merge.result** (P2): Playbook MUST return a code and message that say whether it merged the PR and, if not, why
   > - @req FR:playbook-actions-git/$pr-merge-result
   - `PullRequestMerged` when it merged the PR; otherwise the code `github-pr-merge` or its error gives
+
+## Data Model
+
+- **FR:$comment-marker** (P1): **`CommentMarker`** — The hidden first line of a comment Catalyst posts, as `<!-- catalyst:comment {fields} -->`.
+  - `v` (number) — Format version; `1` today
+  - `type` (string) — What the comment is
+    - Allowed: Review (review body or finding thread), Reply (answer in a thread), Status (any other status or summary comment), CI (local CI pass), Loop (pr-loop pass)
+  - `severity` (string?) — How serious a finding is; only on type Review finding threads
+    - Allowed: Blocker, ShouldFix, Suggestion
+  - `platform` (string) — The PascalCase `ai-platform` that posted the comment, such as `Claude`; `AI` when unknown
 
 ## Architecture Constraints
 

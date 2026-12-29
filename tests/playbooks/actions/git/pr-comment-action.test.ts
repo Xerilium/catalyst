@@ -20,21 +20,21 @@ describe('GitHubPRCommentAction', () => {
     mockExecSync.mockClear();
   });
 
-  // @req FR:pull-request-workflow/marker.single-source.actions
+  // @req FR:playbook-actions-git/github-pr-comment.marker
   describe('Catalyst comment marker', () => {
-    it('starts the comment with the marker when given a kind', async () => {
+    it('starts the comment with the marker when given a type', async () => {
       mockExecSync.mockImplementation((command: string) => {
         if ((command as string).includes('gh pr comment')) {
           return 'https://github.com/owner/repo/pull/123#issuecomment-999\n' as any;
         }
         return JSON.stringify({ id: 999, html_url: 'u', body: 'b', created_at: 't' }) as any;
       });
-      await action.execute({ pr: 123, body: '⚛️ [Catalyst] hi', repository: 'owner/repo', kind: 'status', aiPlatform: 'Claude' });
+      await action.execute({ pr: 123, body: '⚛️ [Catalyst] hi', repository: 'owner/repo', type: 'status', aiPlatform: 'Claude' });
       const posted = mockExecSync.mock.calls.map((c) => String(c[0])).find((c) => c.includes('gh pr comment'))!;
-      expect(posted).toContain('<!-- catalyst:comment v=1 kind=Status by=Claude -->');
+      expect(posted).toContain('<!-- catalyst:comment v=1 type=Status platform=Claude -->');
     });
 
-    it('leaves the body alone without a kind', async () => {
+    it('leaves the body alone without a type', async () => {
       mockExecSync.mockImplementation((command: string) => {
         if ((command as string).includes('gh pr comment')) {
           return 'https://github.com/owner/repo/pull/123#issuecomment-999\n' as any;

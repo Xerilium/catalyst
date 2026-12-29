@@ -1009,9 +1009,9 @@ describe("Pull Request Workflow", () => {
     it("should post a pr-loop pass comment before reconciling, only when it stands in for review", async () => {
       const content = await readFile(playbookPath, "utf-8");
       const phase5 = content.match(/### Phase 5: Summary[\s\S]+?(?=\n## CLI Reference)/)![0];
-      const pass = phase5.indexOf("🤖 [AI] pr-loop passed");
+      const pass = phase5.indexOf("⚛️ [Catalyst] pr-loop passed");
       expect(pass).toBeGreaterThan(-1);
-      expect(pass).toBeLessThan(phase5.indexOf("npx catalyst pr"));
+      expect(pass).toBeLessThan(phase5.indexOf("npx catalyst pr {pr-number}"));
       expect(phase5).toMatch(/`loopReview`[^\n]*`true`/);
       expect(phase5).toMatch(/full head SHA/);
       expect(phase5).toMatch(/[Nn]othing (was )?flagged/);
@@ -1392,7 +1392,7 @@ describe("Pull Request Workflow", () => {
     /** @req FR:pull-request-workflow/sweep.route.update.local-ci */
     it(
       "should post a local CI pass comment naming the head SHA only when every local step passes",
-      matches(/starts with `🤖 \[AI\] local CI passed` and names the full head SHA[\s\S]*never post the pass comment for a failed run/),
+      matches(/starts with `⚛️ \[Catalyst\] local CI passed` and names the full head SHA[\s\S]*never post the pass comment for a failed run/),
     );
 
     /** @req FR:pull-request-workflow/sweep.route.update.local-ci.no-remote */

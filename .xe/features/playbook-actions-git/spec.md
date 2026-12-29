@@ -64,9 +64,13 @@ Playbook author needs to create GitHub issues and add comments from playbook wor
     - `issue` (number | string, required, primary): Issue number
     - `body` (string, required): Comment body in markdown format
     - `repository` (string, optional): Repository in 'owner/repo' format (defaults to current repository)
+    - `type` (string, optional): Marker type; when set, the comment starts with the Catalyst comment marker
+    - `severity` (string, optional): Marker severity, for type Review only
+    - `aiPlatform` (string, optional): AI platform written to the marker `platform` field
   - Result value:
     - `id` (number): Comment ID
     - `url` (string): Comment URL
+  - **FR:github-pr-comment.marker** (P1): Action MUST start the comment with the Catalyst comment marker when given a `type`
 
 ### FR:pull-requests: Pull Request Actions
 
@@ -195,7 +199,7 @@ Playbook author needs a pull request's live state from its number alone so that 
   - **FR:github-pr-get.checks-blocking** (P1): Action MUST list each check that failed or is running by its workflow and name
     - **FR:github-pr-get.checks-blocking.awaited** (P1): Action MUST list each workflow that would run on the PR but has no check yet
   - **FR:github-pr-get.local-ci** (P1): Action MUST ignore every GitHub check when `pullRequests.merge.checks` is `local`, and report checks as passed only when a local CI pass comment exists
-    - A local CI pass comment is a top-level comment or submitted review whose body starts with `🤖 [AI] local CI passed`, ignoring case and leading space
+    - A local CI pass comment is a top-level comment or submitted review whose body starts with `⚛️ [Catalyst] local CI passed` (or the earlier `🤖 [AI]` form), ignoring case and leading space
     - **FR:github-pr-get.local-ci.author** (P1): Action MUST count only a comment by the PR author or the signed-in user, ignoring case
     - **FR:github-pr-get.local-ci.fresh** (P1): Action MUST count only a comment that names the head SHA, by at least its first 7 characters, or was posted after the head commit
       - The head commit's time is its committer date
@@ -214,7 +218,7 @@ Playbook author needs a pull request's live state from its number alone so that 
     > - @req FR:github-pr-get.@json
     > - @req FR:github-pr-get.review-required
     - **FR:github-pr-get.loop-review.pass** (P2): Action MUST report the URL of the latest pr-loop pass comment, counted by the local CI comment rules
-      - A pr-loop pass comment is a top-level comment or submitted review whose body starts with `🤖 [AI] pr-loop passed`, ignoring case and leading space
+      - A pr-loop pass comment is a top-level comment or submitted review whose body starts with `⚛️ [Catalyst] pr-loop passed` (or the earlier `🤖 [AI]` form), ignoring case and leading space
       > - @req FR:github-pr-get.local-ci.author
       > - @req FR:github-pr-get.local-ci.fresh
   - **FR:github-pr-get.code-owner-approved** (P1): Action MUST report code-owner approval when every changed file owned by a non-author user has an owner's approval
@@ -270,10 +274,10 @@ Playbook author needs to change any editable property of a pull request so that 
   - Milestone (string?) — Milestone title to set; Remove-Milestone (bool?) clears it
   - Assignees (string[]?) — Exact assignee list; unset leaves the assignees as they are
   - Add-Labels, Remove-Labels, Add-Assignees, Remove-Assignees, Add-Reviewers, Remove-Reviewers, Add-Projects, Remove-Projects (string[]?)
-  - Blocked-By (string[]?) — PRs this one waits on, as `owner/repo#N`, `#N` or `N`
+  - Blocked-By (string[]?) — PRs or issues this one waits on, as `owner/repo#N`, `#N` or `N`
   - Dry-Run (bool?) — Report the changes without making them; defaults to `false`
   - Repository (string?) — Repository in 'owner/repo' format; defaults to the current repository
-- **FR:github-pr-edit.blocked-by** (P2): Action MUST set each Blocked-By PR as a native GitHub blocked-by dependency, skipping any the PR already has
+- **FR:github-pr-edit.blocked-by** (P2): Action MUST set each Blocked-By PR or issue as a native GitHub blocked-by dependency, skipping any the PR already has
 - **FR:github-pr-edit.dry-run** (P2): Action MUST return each change it would make as `changes`, instead of making it, when Dry-Run is set
   - **FR:github-pr-edit.dry-run.projected** (P2): Action MUST return the labels and assignees as the edit would leave them when Dry-Run is set
 - **FR:github-pr-edit.assignees** (P1): Action MUST add and remove assignees until the PR's assignees match Assignees exactly
@@ -460,7 +464,8 @@ Playbook author needs the local CI pass comment added when a PR lacks it, so tha
   - **FR:github-pr-local-ci.skipped.job** (P1): Action MUST NOT post a pass comment when it skipped a whole job
     - **FR:github-pr-local-ci.skipped.job.empty** (P1): Action MUST treat a job with no step it can run as a skipped job
     - **FR:github-pr-local-ci.skipped.job.report** (P1): Action MUST name each skipped job that kept it from posting the pass comment
-- **FR:github-pr-local-ci.pass-comment** (P1): Action MUST post a top-level PR comment that starts with `🤖 [AI] local CI passed` and names the full head SHA when every step that ran passed
+- **FR:github-pr-local-ci.pass-comment** (P1): Action MUST post a top-level PR comment that starts with `⚛️ [Catalyst] local CI passed` and names the full head SHA when every step that ran passed
+  - **FR:github-pr-local-ci.marker** (P1): Action MUST start the pass comment with the Catalyst comment marker of type `CI`
   - **FR:github-pr-local-ci.pass-comment.head-moved** (P1): Action MUST NOT post the comment when the PR head changed during the run
 - **FR:github-pr-local-ci.no-comment-on-fail** (P1): Action MUST NOT post the comment when a step failed, and MUST return the failed step and the tail of its output
 - **FR:github-pr-local-ci.dry-run** (P2): Action MUST return what it would run, instead of running or posting, when Dry-Run is set

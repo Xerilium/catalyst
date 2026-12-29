@@ -140,11 +140,11 @@ export interface GitHubPRCommentConfig {
   body: string;
   /** Target repository (owner/repo format, defaults to current repository) */
   repository?: string;
-  /** Marker kind; when set, the comment starts with the Catalyst comment marker */
-  kind?: string;
-  /** Marker severity (kind `review` only) */
+  /** Marker type; when set, the comment starts with the Catalyst comment marker */
+  type?: string;
+  /** Marker severity (type `Review` only) */
   severity?: string;
-  /** AI platform for the marker `by` field */
+  /** AI platform for the marker `platform` field */
   aiPlatform?: string;
 }
 

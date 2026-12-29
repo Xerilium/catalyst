@@ -1,12 +1,5 @@
 /**
  * Catalyst CLI entry point
- * @req FR:cli.entry
- * @req FR:cli.help
- * @req FR:cli.version
- * @req FR:cli.verbosity
- * @req FR:cli.global
- * @req FR:cli.plugin-stale
- * @req FR:cli.plugin-version
  */
 
 import { Command, Option } from 'commander';
@@ -155,13 +148,13 @@ function createProgram(logLevel?: LogLevel, playbookLogger?: Logger): Command {
     });
 
   // Comment-marker command
-  // @req FR:pull-request-workflow/marker.@cli
+  // @req FR:cli-pr/marker.@cli
   program
-    .command('comment-marker')
+    .command('pr-marker')
     .description('Print the hidden marker line for a Catalyst-posted PR comment')
-    .requiredOption('--kind <kind>', 'Comment kind: Review, Reply, Status, CI, Loop')
+    .requiredOption('--type <type>', 'Comment type: Review, Reply, Status, CI, Loop')
     .option('--severity <severity>', 'Finding severity (Review only): Blocker, ShouldFix, Suggestion')
-    .option('--by <ai-platform>', 'AI platform that posts the comment')
+    .option('--platform <ai-platform>', 'AI platform that posts the comment')
     .action((options: CommentMarkerOptions) => {
       commentMarkerCommand(options);
     });
@@ -265,6 +258,8 @@ function getDiagnosticsFromArgs(args: string[]): boolean {
  * Main CLI entry point
  * @req FR:cli.entry
  * @req FR:cli.global
+ * @req FR:cli.plugin-stale
+ * @req FR:cli.plugin-version
  */
 export async function main(args: string[]): Promise<void> {
   // Resolve log level from CLI arguments

@@ -4,7 +4,7 @@
  */
 
 import { stripCommentMarker, parseCommentMarker } from './comment-marker';
-import { type CheckSource, type LoopMode, LOCAL_CI_PREFIX, LOOP_PASS_PREFIX, checkSource, localCiComment, loopMode } from './merge-policy';
+import { type CheckSource, type LoopMode, AGENT_PREFIX, LOCAL_CI_PREFIX, LOOP_PASS_PREFIX, checkSource, localCiComment, loopMode } from './merge-policy';
 import { GitHubActionBase } from './base';
 import type { GitHubPRGetConfig, PRSnapshot } from './types';
 import { CatalystError } from '@core/errors';
@@ -244,7 +244,7 @@ export function codeOwnersFor(
 
 /** A line that holds only hashtags */
 const HASHTAG_LINE = /^ {0,3}#[\w-]+(?:[ \t]+#[\w-]+)*[ \t]*$/gm;
-const AI_PREFIX = /^\s*(🤖 \[AI\]|⚛️ \[Catalyst\])/u;
+const AI_PREFIX = AGENT_PREFIX;
 
 /** Hash commands that count only in a top-level comment or review body, never inline */
 const TOP_LEVEL_ONLY = new Set(['autopilot']);
@@ -259,7 +259,7 @@ const TOP_LEVEL_ONLY = new Set(['autopilot']);
 // @req FR:pull-request-workflow/reconcile.hash-commands.quote
 // @req FR:pull-request-workflow/reconcile.hash-commands.code
 export function hashCommands(body: string): string[] {
-  // @req FR:pull-request-workflow/marker.legacy.hash-commands
+  // @req FR:pull-request-workflow/comment.legacy.hash-commands
   if (parseCommentMarker(body) || AI_PREFIX.test(stripCommentMarker(body)) || /^\s*>/m.test(body)) {
     return [];
   }
