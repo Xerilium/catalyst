@@ -7,7 +7,7 @@ import type { Work } from './executor';
 import { causeOf } from './errors';
 
 /** What a `gh api` call may not name: a merge, a ready mark, or a label change. */
-const API_DENY = ['/merge', 'mergePullRequest', 'enablePullRequestAutoMerge', 'markPullRequestReadyForReview', 'ready_for_review', 'addLabelsToLabelable', 'removeLabelsFromLabelable', 'labels'];
+const API_DENY = ['/merge', 'mergePullRequest', 'enablePullRequestAutoMerge', 'markPullRequestReadyForReview', 'ready_for_review', 'addLabelsToLabelable', 'removeLabelsFromLabelable'];
 
 /**
  * The steps a run never takes. The owner's own deny list adds to these.

@@ -4,7 +4,8 @@ import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { checkPublish } from '../src/host/driver/publish';
-import { GUARD_NOTE, hookSource } from '../src/host/driver/guard';
+import { DEFAULT_DENY } from '../src/host/driver/safety';
+import { GUARD_NOTE, checkCommand, hookSource } from '../src/host/driver/guard';
 import { decide } from '../src/host/chat/guard';
 
 const files: Record<string, string> = { 'ok.md': '⚛️ [Catalyst][AI] Fixed.', 'bad.md': 'Fixed.', 'review.json': JSON.stringify({ event: 'COMMENT', body: '⚛️ [Catalyst][AI] x', comments: [{ path: 'a', body: 'no prefix' }] }) };
@@ -70,5 +71,67 @@ describe('what a run publishes on GitHub', () => {
     } finally { rmSync(dir, { recursive: true, force: true }); }
     expect(decide('Bash', { command: 'gh pr comment 4 --body "done"' }, { plan: false, scripts: () => undefined, started: new Set() })).toMatch(/🤖 \[AI\]/);
     expect(GUARD_NOTE).toContain('🤖 [AI]');
+  });
+});
+
+describe('the verdict on a PR is the owner\'s', () => {
+  const dir = { script: (n: string) => ({ ship: 'gh pr review 4 --approve' })[n] };
+  const run = (c: string) => checkPublish(c, { read: (f) => ({ 'a.json': JSON.stringify({ event: 'APPROVE' }) })[f], ...dir });
+  const gql = (m: string, rest = '') => `gh api graphql -f query='mutation($id:ID!,$e:PullRequestReviewEvent!){${m}}' -f id=x ${rest}`;
+
+  // @req FR:reactor/sweep-driver/switch.never.review
+  it.each([
+    'gh pr review 4 --approve',
+    'gh pr review 4 -a',
+    'gh pr review -R o/r 4 --request-changes -b "🤖 [AI] no"',
+    'gh pr review 4 -r -b "🤖 [AI] no"',
+    'gh pr review 4 -ab "🤖 [AI] ok"',
+    'cd x && env gh pr "review" 4 "--approve"',
+    'gh api repos/o/r/pulls/4/reviews -f event=APPROVE',
+    'gh api -X POST repos/o/r/pulls/4/reviews -F event=REQUEST_CHANGES -f body="🤖 [AI] no"',
+    'gh api repos/o/r/pulls/4/reviews/9/events -f event="$E"',
+    'gh api repos/o/r/pulls/4/reviews --input a.json',
+    'gh api "$URL" -f event=approve',
+    gql('addPullRequestReview(input:{pullRequestId:$id,event:APPROVE}){clientMutationId}'),
+    gql('submitPullRequestReview(input:{pullRequestId:$id,event:$e}){clientMutationId}', '-f e=REQUEST_CHANGES'),
+    gql('submitPullRequestReview(input:{pullRequestId:$id,event:$e}){clientMutationId}'),
+    gql('addPullRequestReview(input:$in){clientMutationId}'),
+    'npm run ship',
+  ])('is refused: %s', (c) => {
+    expect(run(c)).toMatch(/MUST NOT approve a PR or request changes/);
+  });
+
+  // @req FR:reactor/sweep-driver/switch.never.review
+  it('refuses curl, and keeps comment reviews and replies', () => {
+    expect(checkCommand('curl -X POST https://api.github.com/repos/o/r/pulls/4/reviews -d \'{"event":"APPROVE"}\'', () => undefined)).toBeTruthy();
+    expect(decide('Bash', { command: 'gh pr review 4 --approve' }, { scripts: () => undefined })).toMatch(/A chat MUST NOT approve/);
+    for (const c of [
+      'gh pr review 4 --comment -b "🤖 [AI] a -a note"',
+      'gh api repos/o/r/pulls/4/reviews -f event=COMMENT -f body="🤖 [AI] ok"',
+      'gh api repos/o/r/pulls/4/comments/9/replies -f body="🤖 [AI] done"',
+      gql('addPullRequestReview(input:{pullRequestId:$id,event:COMMENT,body:"🤖 [AI] ok"}){clientMutationId}'),
+      'gh api repos/o/r/pulls/4/reviews',
+    ]) expect(run(c), c).toBeUndefined();
+  });
+});
+
+describe('labels with gh api', () => {
+  // @req FR:reactor/sweep-driver/switch.never.labels
+  it('reads them and writes none', () => {
+    for (const c of [
+      "gh api repos/o/r/pulls/1 --jq '.labels[].name'",
+      'gh api repos/o/r/issues/1/labels',
+      'gh api -X GET repos/o/r/labels -f per_page=100',
+      "gh api graphql -f query='query { repository(owner:\"o\",name:\"r\") { labels(first:9) { nodes { name } } } }'",
+    ]) expect(checkCommand(c, () => undefined), c).toBeUndefined();
+    for (const c of [
+      'gh api repos/o/r/issues/1/labels -f "labels[]=x"',
+      'gh api -XDELETE repos/o/r/issues/1/labels/x',
+      'gh api repos/o/r/issues/1/labels --input l.json',
+      'gh api -X PATCH repos/o/r/issues/1 -f "labels[]=x"',
+      "gh api graphql -f query='mutation { updateIssue(input:{id:\"1\",labelIds:[\"2\"]}){clientMutationId} }'",
+      "gh api graphql -f query='mutation { clearLabelsFromLabelable(input:{labelableId:\"1\"}){clientMutationId} }'",
+    ]) expect(checkCommand(c, () => undefined), c).toBeTruthy();
+    expect(DEFAULT_DENY).not.toContain('Bash(gh api *labels*)');
   });
 });

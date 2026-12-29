@@ -174,7 +174,7 @@ export function decide(tool: string, input: Record<string, unknown>, o: { cwd?: 
   const scripts = o.scripts ?? (() => undefined);
   // The whole command, so a heredoc stays with the command that reads it. @req FR:reactor/sweep-driver/switch.publish
   if (tool === 'Bash' && typeof input.command === 'string') {
-    const published = checkPublish(input.command, { ...(o.owner ? { owner: o.owner } : {}), ...(o.ownPr ? { ownPr: true } : {}), read: (f) => { try { return readFileSync(resolve(o.cwd ?? '.', f), 'utf8'); } catch { return undefined; } } });
+    const published = checkPublish(input.command, { ...(o.owner ? { owner: o.owner } : {}), ...(o.ownPr ? { ownPr: true } : {}), script: scripts, read: (f) => { try { return readFileSync(resolve(o.cwd ?? '.', f), 'utf8'); } catch { return undefined; } } });
     if (published) return published.replace(/^A run MUST/, 'A chat MUST');
   }
   if (SESSION_STOP.test(tool) && Object.values(input).some((v) => typeof v === 'string' && !!o.started?.has(v))) return undefined;

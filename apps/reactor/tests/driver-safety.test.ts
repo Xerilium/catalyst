@@ -21,7 +21,7 @@ describe('safety lists', () => {
     for (const s of ['gh pr merge', 'git push origin main', 'gh pr ready', 'gh label create', 'gh label delete', 'npx catalyst run merge-pull-request']) expect(d).toContain(s);
     // gh api is allowed; only the merge, ready, and label text patterns are denied. A text guard, not a guarantee.
     expect(DEFAULT_DENY).not.toContain('Bash(gh api:*)');
-    for (const t of ['/merge', 'mergePullRequest', 'enablePullRequestAutoMerge', 'markPullRequestReadyForReview', 'ready_for_review', 'addLabelsToLabelable', 'removeLabelsFromLabelable', 'labels']) expect(DEFAULT_DENY).toContain(`Bash(gh api *${t}*)`);
+    for (const t of ['/merge', 'mergePullRequest', 'enablePullRequestAutoMerge', 'markPullRequestReadyForReview', 'ready_for_review', 'addLabelsToLabelable', 'removeLabelsFromLabelable']) expect(DEFAULT_DENY).toContain(`Bash(gh api *${t}*)`);
     for (const s of ['--add-label', '--remove-label']) expect(DEFAULT_DENY.filter((x) => x.includes(s) && x.includes('gh pr edit')).length).toBeGreaterThan(0);
   });
   // @req FR:reactor/sweep-driver/switch.never.tools

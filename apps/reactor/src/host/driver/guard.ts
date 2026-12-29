@@ -129,10 +129,16 @@ export function checkCommand(input: string, script: (name: string) => string | u
   // A shell string runs a command too, so the command inside it gets the same check.
   if (depth < 3) for (const m of command.matchAll(/\b(?:ba|z|da|k)?sh\s+-[a-z]*c[a-z]*\s+(?:"((?:[^"\\]|\\.)*)"|'([^']*)')/g)) { const inner = checkCommand(m[1] ?? m[2] ?? '', script, depth + 1, branches); if (inner) return inner; }
   // gh api is allowed. This is a text check, not a guarantee: a call whose arguments name a merge, a ready mark, or a label is refused.
+  const labelWrite = (args: string) => {
+    // A label read is open; a graphql write of a label is named by its mutation. @req FR:reactor/sweep-driver/switch.never.labels
+    if (!/labels/i.test(args) || /\bgraphql\b/.test(args)) return false;
+    const method = /(?:-X|--method)[\s=]*([A-Za-z]+)/.exec(args)?.[1]?.toUpperCase();
+    return method ? method !== 'GET' : /(?:^|\s)(?:-[fF]|--field|--raw-field|--input)/.test(args);
+  };
   for (const m of flat.matchAll(/\bgh\s+api\b([^;&|]*)/g)) {
     // A query read from a file, a variable, or a pipe cannot be checked, so it is refused.
     if (/\bgraphql\b/.test(m[1]!) && /(?:-[fF]|--(?:raw-)?field)[\s=]*query=(?:@|\$)|--input\b|query=\$/.test(m[1]!)) return 'A run MUST write a graphql query in the command, so Reactor can check it.';
-    if (/\/merge|mergePullRequest|enablePullRequestAutoMerge|markPullRequestReadyForReview|ready_for_review|addLabelsToLabelable|removeLabelsFromLabelable|labels/i.test(m[1]!)) return 'A run MUST NOT merge, mark ready, or change labels with gh api. Reactor does that.';
+    if (/\/merge|mergePullRequest|enablePullRequestAutoMerge|markPullRequestReadyForReview|ready_for_review|LabelsToLabelable|LabelsFromLabelable|labelIds|createLabel\b|updateLabel\b|deleteLabel\b/i.test(m[1]!) || labelWrite(m[1]!)) return 'A run MUST NOT merge, mark ready, or change labels with gh api. Reactor does that.';
     // Reads and the review work stay open: threads, comments, reactions, and resolveReviewThread. Refs, repo and branch deletion, secrets, settings, and permissions do not.
     if (/(?:-X|--method)[\s=]*(?:POST|PUT|PATCH|DELETE)[^\n]*\/git\/refs|\/git\/refs[^\n]*(?:-X|--method)[\s=]*(?:POST|PUT|PATCH|DELETE)|deleteRef|updateRef|createRef|deleteBranchProtectionRule|deleteRepository|archiveRepository|transferRepository/i.test(m[1]!)) return 'A run MUST NOT update or delete a ref, a branch, or a repo with gh api.';
     if (/\/(?:actions|dependabot|codespaces)\/secrets|\/collaborators|\/hooks\b|\/keys\b|\/rulesets|\/branches\/[^\s\/]+\/protection|\/(?:actions\/)?permissions\b|\/environments\b/i.test(m[1]!) || /(?:-X|--method)[\s=]*DELETE[^\n]*\brepos\/[^\s\/]+\/[^\s\/]+(?:\s|$)/i.test(m[1]!)) return 'A run MUST NOT change secrets, settings, permissions, or delete a repo with gh api.';
@@ -231,7 +237,7 @@ process.stdin.on('end', () => {
   try { scripts = JSON.parse(fs.readFileSync(path.join(cwd, 'package.json'), 'utf8')).scripts || {}; } catch { /* no package */ }
   const branch = process.env.REACTOR_DEFAULT_BRANCH;
   const why = checkCommand(input.tool_input.command, (n) => (typeof scripts[n] === 'string' ? scripts[n] : undefined), 0, /^[\\w./-]+$/.test(branch || '') ? [branch] : undefined)
-    || checkPublish(input.tool_input.command, { owner: process.env.REACTOR_OWNER, ownPr: process.env.REACTOR_OWN_PR === '1', read: (f) => { try { return fs.readFileSync(path.resolve(cwd, f), 'utf8'); } catch { return undefined; } } });
+    || checkPublish(input.tool_input.command, { owner: process.env.REACTOR_OWNER, ownPr: process.env.REACTOR_OWN_PR === '1', script: (n) => (typeof scripts[n] === 'string' ? scripts[n] : undefined), read: (f) => { try { return fs.readFileSync(path.resolve(cwd, f), 'utf8'); } catch { return undefined; } } });
   if (why) { logRefusal('Bash', input.tool_input.command, why, cwd); process.stderr.write('Reactor blocked this step: ' + why + ' Go another way, or leave this step out and say so. Do not retry it.\\n'); process.exit(2); }
   process.exit(0);
 });

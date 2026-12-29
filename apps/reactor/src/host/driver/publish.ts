@@ -7,6 +7,8 @@ export interface PublishContext {
   owner?: string;
   /** The owner wrote the PR, so no status comment has a reader to ask. */
   ownPr?: boolean;
+  /** The body of a package script by name. */
+  script?(name: string): string | undefined;
 }
 
 /**
@@ -14,6 +16,7 @@ export interface PublishContext {
  * Self-contained, because the hook file carries its source.
  * @req FR:reactor/sweep-driver/switch.publish
  * @req FR:reactor/sweep-driver/switch.publish.owner
+ * @req FR:reactor/sweep-driver/switch.never.review
  */
 export function checkPublish(source: string, ctx: PublishContext, depth = 0): string | undefined {
   type Word = { v: string; dyn: boolean };
@@ -100,6 +103,10 @@ export function checkPublish(source: string, ctx: PublishContext, depth = 0): st
     return undefined;
   };
 
+  const verdict = 'A run MUST NOT approve a PR or request changes. Post a comment review, or say your verdict in your report.';
+  /** An event of a review that gives a verdict. */
+  const decides = (value: string | undefined) => /^(?:APPROVE|REQUEST_CHANGES)$/i.test((value ?? '').trim());
+
   for (const cmd of lex(source)) {
     let words = cmd.argv;
     while (words.length && /^(?:\w+=.*|env|command|nohup|time|exec|then|do|else|!)$/s.test(words[0]!.v)) words = words.slice(1);
@@ -108,6 +115,11 @@ export function checkPublish(source: string, ctx: PublishContext, depth = 0): st
     if (/^(?:ba|z|da|k)?sh$/.test(name) && depth < 3) {
       const at = args.findIndex((a) => /^-[a-z]*c[a-z]*$/.test(a.v));
       const why = at >= 0 && args[at + 1] ? checkPublish(args[at + 1]!.v, ctx, depth + 1) : undefined;
+      if (why) return why;
+    }
+    if (/^(?:npm|pnpm|yarn)$/.test(name) && depth < 3) for (const a of args) {
+      const body = ctx.script?.(a.v);
+      const why = body ? checkPublish(body, ctx, depth + 1) : undefined;
       if (why) return why;
     }
     if (name !== 'gh') continue;
@@ -121,6 +133,14 @@ export function checkPublish(source: string, ctx: PublishContext, depth = 0): st
     const file = (f: string): string | undefined => (f === '-' ? cmd.stdin : ctx.read(f));
     const bodies: (string | undefined)[] = [];
     const [sub, verb] = [args[0]?.v, args[1]?.v];
+    if (sub === 'pr' && verb === 'review') {
+      for (let k = 2; k < args.length; k++) {
+        const a = args[k]!.v;
+        if (/^(?:-b|-F|-R|--body|--body-file|--repo)$/.test(a)) { k++; continue; }
+        // Short flags may be joined, up to the first one that takes a value.
+        if (/^--(?:approve|request-changes)(?:=|$)/.test(a) || (/^-[a-zA-Z]/.test(a) && /[ar]/.test(a.slice(1).split(/[bFR=]/)[0]!))) return verdict;
+      }
+    }
     if ((sub === 'pr' || sub === 'issue') && (verb === 'comment' || verb === 'review')) {
       bodies.push(...values('b', 'body').map((w) => w.v), ...values('F', 'body-file').map((w) => file(w.v)));
     } else if ((sub === 'pr' || sub === 'issue') && verb === 'close') {
@@ -138,9 +158,26 @@ export function checkPublish(source: string, ctx: PublishContext, depth = 0): st
       const method = (values('X', 'method')[0]?.v ?? (fields.size || input ? 'POST' : 'GET')).toUpperCase();
       if (args.some((a) => a.v === 'graphql')) {
         const query = fields.get('query')?.() ?? '';
+        for (const [key, value] of fields) if ((key === 'event' || key.endsWith('[event]')) && decides(value())) return verdict;
+        if (/\bmutation\b/.test(query) && /addPullRequestReview\b|submitPullRequestReview\b/.test(query)) {
+          // An input that arrives whole in a variable cannot be read.
+          if (/\binput\s*:\s*\$/.test(query)) return verdict;
+          for (const m of query.matchAll(/\bevent\s*:\s*(?:\$(\w+)|(\w+))/g)) {
+            const event = m[1] ? fields.get(m[1])?.() : m[2];
+            if (!/^(?:COMMENT|PENDING)$/i.test((event ?? '').trim())) return verdict;
+          }
+        }
         if (!/\bmutation\b/.test(query) || !/addComment\b|addPullRequestReview\w*|submitPullRequestReview|updatePullRequestReview\w*|updateIssueComment/.test(query)) continue;
         for (const m of query.matchAll(/\bbody\s*:\s*(?:\$(\w+)|"((?:[^"\\]|\\.)*)")/g)) bodies.push(m[1] ? fields.get(m[1])?.() : m[2]);
       } else {
+        if (method !== 'GET') {
+          const events: (string | undefined)[] = [...fields].filter(([key]) => key === 'event' || key.endsWith('[event]')).map(([, value]) => value());
+          const find = (x: unknown): void => { if (x && typeof x === 'object') for (const [k, v] of Object.entries(x)) { if (k === 'event' && typeof v === 'string') events.push(v); else find(v); } };
+          if (input !== undefined) try { find(JSON.parse(file(input) ?? '')); } catch { /* the body check below refuses what it cannot read */ }
+          const review = args.some((a) => /\/reviews(?:\/|$|\?)/.test(a.v));
+          if (events.some((e) => decides(e) || (review && /[$`]/.test(e ?? '')))) return verdict;
+          if (args.some((a) => /[?&]event=(?:APPROVE|REQUEST_CHANGES)/i.test(a.v))) return verdict;
+        }
         if (method === 'GET' || method === 'DELETE' || !args.some((a) => /\/(?:comments|replies|reviews)(?:\/|$|\?)/.test(a.v))) continue;
         for (const [key, value] of fields) if (key === 'body' || key.endsWith('[body]')) bodies.push(value());
         if (input !== undefined) {
