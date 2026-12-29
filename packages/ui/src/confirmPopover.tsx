@@ -4,7 +4,7 @@
  * @req FR:reactor/board-page/ui.confirm
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Button, Popover, PopoverSurface } from './genesis';
+import { Button, Popover, PopoverSurface, PortalMountNodeProvider } from './genesis';
 
 /** The control the owner last used, so a confirm that a menu item starts still hangs off a control that is on the page. */
 let last: HTMLElement | null = null;
@@ -19,6 +19,19 @@ export function triggerOf(): HTMLElement | null {
   const a = document.activeElement as HTMLElement | null;
   if (a && a !== document.body && a.isConnected && !a.closest('.fui-MenuPopover')) return a;
   return last?.isConnected && !last.closest('.fui-MenuPopover') ? last : a && a !== document.body ? a : null;
+}
+
+/**
+ * The layer over the pane, when the command sits above it: in the pane dock or in its column. A confirm mounted beside the pane would be pushed onto the board.
+ * @req FR:reactor/board-page/ui.confirm
+ */
+function paneLayerFor(el: HTMLElement | null): HTMLElement | null {
+  const layer = document.querySelector<HTMLElement>('.rx-layer-pane');
+  const dock = document.querySelector<HTMLElement>('.rx-dock');
+  if (!el || !layer || !dock) return null;
+  if (dock.contains(el) || layer.contains(el)) return layer;
+  const d = dock.getBoundingClientRect(), r = el.getBoundingClientRect(), x = r.left + r.width / 2;
+  return d.width > 0 && x >= d.left && x <= d.right ? layer : null;
 }
 
 export interface ConfirmShape {
@@ -39,8 +52,9 @@ export function ConfirmPopover({ title, children, actions, onCancel, anchor, tes
   // The main button takes the focus as the popover opens. Esc and a click outside cancel; the focus goes back to the control on close.
   useEffect(() => { const id = setTimeout(() => surface.current?.querySelector<HTMLElement>('button, input, [tabindex]')?.focus(), 0); return () => clearTimeout(id); }, []);
   const target = from.current;
-  return (
-    <Popover open onOpenChange={(_, d) => { if (!d.open) onCancel(); }} positioning={{ ...(target ? { target } : {}), position: 'below', align: 'end', fallbackPositions: ['above-end', 'below-start', 'above-start'], offset: 6 }}>
+  const [over] = useState(() => paneLayerFor(target));
+  const popover = (
+    <Popover open withArrow onOpenChange={(_, d) => { if (!d.open) onCancel(); }} positioning={{ ...(target ? { target } : {}), position: 'below', align: over ? 'center' : 'end', fallbackPositions: over ? ['below-end', 'below-start'] : ['above-end', 'below-start', 'above-start'], offset: 2 }}>
       <PopoverSurface ref={surface} role="alertdialog" aria-label={title} className="rx-confirm" data-testid={testId} data-rx-modal>
         <div className="rx-cf-t">{title}</div>
         {children && <div className="rx-cf-b">{children}</div>}
@@ -48,6 +62,7 @@ export function ConfirmPopover({ title, children, actions, onCancel, anchor, tes
       </PopoverSurface>
     </Popover>
   );
+  return over ? <PortalMountNodeProvider value={over}>{popover}</PortalMountNodeProvider> : popover;
 }
 
 export interface AskOptions { message: string; detail?: string; confirm: string; cancel: string; danger?: boolean }
