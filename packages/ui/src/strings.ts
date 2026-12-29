@@ -225,7 +225,7 @@ export const EN = {
   ownOnly: 'Only your own repos are read. To add accounts,',
   ownOnlyLink: 'open Settings',
   refresh: 'Refresh',
-  refreshList: 'Refresh list',
+  refreshList: 'Refresh',
   refreshAll: 'Refresh all',
   refreshMore: 'More ways to refresh',
   refreshGroup: 'Refresh',

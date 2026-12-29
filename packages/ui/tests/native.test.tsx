@@ -324,7 +324,7 @@ describe('top bar', () => {
     const r = shell({ actions: async () => ({ actions: [], comments: [] }) });
     await show(r);
     expect(screen.queryByRole('button', { name: /^Run/ })).toBeNull();
-    expect(screen.getByRole('button', { name: REFRESH }).textContent).toBe('Refresh list');
+    expect(screen.getByRole('button', { name: REFRESH }).textContent).toBe('Refresh');
   });
   /** @req FR:reactor/board-page/look.header.list.age */
   it('shows the as-of age beside Refresh only when the queue is over 10 minutes old', async () => {

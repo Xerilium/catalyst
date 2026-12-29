@@ -20,7 +20,7 @@ describe('refresh place and scope', () => {
     expect(btns).toHaveLength(1);
     expect(btns[0]!.closest('.rx-cmdbar')).not.toBeNull();
     expect(btns[0]!.closest('.rx-head')).not.toBeNull();
-    expect(btns[0]!.textContent).toBe('Refresh list');
+    expect(btns[0]!.textContent).toBe('Refresh');
     expect(btns[0]!.closest('.rx-split2')).not.toBeNull();
   });
   // @req FR:reactor/board-page/state.refresh.scope

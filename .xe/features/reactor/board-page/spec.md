@@ -361,7 +361,7 @@ Project Maintainer needs each Needs decision row to show one clear action so tha
   - **FR:cta.details.same** (P1): The details and the strip MUST run each action with the same effect as before
 - **FR:cta.group** (P1): Page MUST show the row button `Answer` only on hover, focus, or selection of the row
   - **FR:cta.group.none** (P1): Page MUST NOT show a text button in a group header, as the Focus icon starts Focus on the group
-- **FR:cta.split** (P1): Page MUST show the Focus split button in the command bar, next to `Refresh list`
+- **FR:cta.split** (P1): Page MUST show the Focus split button in the command bar, next to `Refresh`
 - **FR:cta.clutter** (P2): Page MUST show no more than one button and the action select in a row of the group
 
 ### FR:read: Read a PR beside the board
@@ -817,21 +817,22 @@ Project Maintainer needs the page to look like every Genesis app so that it foll
   - **FR:row.labels.dark** (P2): In the dark theme, a label pill MUST show a tint of its color with lightened text and border
 - **FR:row.ack** (P2): A row whose detail has an `ack` MUST show its text and age as a quiet line under the row, for any PR.
   - **FR:row.ack.dismiss** (P2): The ack line MUST offer a dismiss button that asks the host to drop the ack and hides the line at once.
+- **FR:look.split** (P1): The menu of every split button MUST list the primary command as its first item
 - **FR:look.header.panels** (P1): Page MUST draw the nav, the PR list, and the browser as full-height panels, each with its own header, and no band across the window.
   - **FR:look.header.nav** (P1): The nav header MUST hold the nav toggle, beside the traffic lights while they show; while the nav is collapsed, hidden, or absent, the toggle MUST sit at the start of the list header.
   - **FR:look.header.list** (P1): The list header MUST sit above the list and show the view title, such as `Allyte` or `Needs me`, with the count and the updated time to its right, then Refresh.
     - **FR:look.header.list.meta** (P2): The count and the updated time MUST be smaller and muted.
     - **FR:look.header.list.age** (P2): The updated time MUST show in the title row of the list pane, right-aligned, muted, small, and centered with the title, with no strip of its own below the command bar, and MUST turn yellow only when the queue is more than 10 minutes old.
       - **FR:look.header.list.age.narrow** (P2): Below 480 px the updated time MUST hide unless it is stale, and the count after the title MUST shorten with an ellipsis, so no two header texts overlap
-  - **FR:look.header.search** (P1): The list header MUST hold a command bar under the title, with Refresh list at its start and a small search box at its end.
-    - **FR:look.header.commandbar** (P2): The search box MUST be about 180px wide and grow to fit about 50 characters while it has focus; the command bar MUST hold `Refresh list` (icon and label) as a split button.
+  - **FR:look.header.search** (P1): The list header MUST hold a command bar under the title, with `Refresh` at its start and a small search box at its end.
+    - **FR:look.header.commandbar** (P2): The search box MUST be about 180px wide and grow to fit about 50 characters while it has focus; the command bar MUST hold `Refresh` (icon and label) as a split button.
     - ~~**FR:look.header.refresh.all**~~: [deprecated: FR:look.header.refresh.every] The split menu MUST offer `Refresh all`, which runs the sweep now, the same as Run now in the Sweep flyout.
     - **FR:look.header.refresh.every** (P1): The split menu MUST offer `Refresh all`, which reads every PR again, whatever the view shows, and MUST NOT start a sweep or a run
   - **FR:open.groups.pending.subs** (P1): The Queued for AI group MUST hold its subgroups by `detail.queued.sub`, each a collapsible subgroup with a one-line info balloon, hidden while empty
   - **FR:open.rows.queued.tags** (P1): A row of Queued for AI MUST show who started it and its Autopilot approval, and a row of Reviews or Updates MUST show its place in the order as `#N`
   - **FR:open.groups.pending.wip** (P2): A row of the WIP label group MUST show its `detail.wipNote` (`WIP label, no Reactor run`) when the host sends it.
   - **FR:state.queue.follow** (P1): The page MUST read the queue again when `view.queue.at` of the driver changes, so the Queued for AI group follows the driver and not the board read.
-  - **FR:look.header.filters** (P2): While the nav is hidden, the command bar MUST hold a `Filters` command with a chevron before Refresh list, which shows the nav.
+  - **FR:look.header.filters** (P2): While the nav is hidden, the command bar MUST hold a `Filters` command with a chevron before `Refresh`, which shows the nav.
   - **FR:open.groups.wip.age** (P1): Each WIP row MUST show the age of its WIP label as `WIP {age}` and flag it when the label is over 24 hours old
   - **FR:open.groups.wip.format** (P1): `My WIP` MUST render as any other top-level group, through the same component, with the same header, count, chevron, rows, and border, and an emoji in its title (`🚧 My WIP`).
   - **FR:act.pin** (P1): The top command set MUST be Refresh, the main AI action, Comment, and Pin last, and Pin MUST move the row to or from `Pinned` at once

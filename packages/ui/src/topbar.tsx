@@ -163,10 +163,12 @@ export function TopBar(p: Props) {
         {p.focus && !p.focus.on && !p.back && (
           <span className="rx-split2 rx-fsplit" role="group" aria-label={S.focusSplit} data-testid="focus-split">
             <Button appearance="primary" className="rx-cb rx-cbp" data-testid="focus-start" icon={<Play24Regular />} disabled={p.focus.count === 0} title={p.focus.count === 0 ? S.focusNothing : undefined} aria-keyshortcuts="f" onClick={p.focus.onView}>{t('focusLabel', { n: p.focus.count })}</Button>
-            {p.focus.items.length > 1 && (
+            {p.focus.items.length > 0 && (
               <Menu>
                 <MenuTrigger disableButtonEnhancement><Button appearance="primary" className="rx-cb rx-cbm rx-cbp" data-testid="focus-menu" icon={<ChevronDown16Regular />} aria-label={S.focusMenuMore} title={S.focusMenuMore} /></MenuTrigger>
                 <MenuPopover className="rx-menu"><MenuList>
+                  {/* The primary command is the first item. @req FR:reactor/board-page/look.split */}
+                  <MenuItem icon={<Play16Regular />} disabled={p.focus.count === 0} onClick={p.focus.onView}>{t('focusLabel', { n: p.focus.count })}</MenuItem>
                   {p.focus.items.map((it) => <MenuItem key={it.id} icon={<Play16Regular />} data-testid={`focus-${it.id}`} disabled={it.disabled} title={it.line} onClick={it.onPick}>{it.label}</MenuItem>)}
                 </MenuList></MenuPopover>
               </Menu>
@@ -182,7 +184,7 @@ export function TopBar(p: Props) {
                 {p.refresh.onAll && (
                   <Menu>
                     <MenuTrigger disableButtonEnhancement><Button appearance="subtle" className="rx-cb rx-cbm" icon={<ChevronDown16Regular />} aria-label={S.refreshMore} title={S.refreshMore} /></MenuTrigger>
-                    <MenuPopover className="rx-menu"><MenuList><MenuItem icon={<ArrowSync24Regular />} onClick={p.refresh.onAll}>{S.refreshAll}</MenuItem></MenuList></MenuPopover>
+                    <MenuPopover className="rx-menu"><MenuList><MenuItem icon={<ArrowClockwise24Regular />} onClick={p.refresh.onClick}>{S.refreshList}</MenuItem><MenuItem icon={<ArrowSync24Regular />} onClick={p.refresh.onAll}>{S.refreshAll}</MenuItem></MenuList></MenuPopover>
                   </Menu>
                 )}
               </span>

@@ -35,4 +35,4 @@ export const show = async <T extends ReturnType<typeof rig>>(r: T) => { render(<
 export const wide = (w: number) => { Object.defineProperty(window, 'innerWidth', { configurable: true, value: w }); fireEvent(window, new Event('resize')); };
 
 /** The name of the Refresh list button of the command bar: its accessible name is its visible text. */
-export const REFRESH = 'Refresh list';
+export const REFRESH = 'Refresh';
