@@ -28,3 +28,7 @@
 - Cloud runs: `claude --cloud` needs a terminal, and Windows has no `script`, so cloud runs refuse to start there
 - The CPU and memory read: one PowerShell `Get-CimInstance Win32_Process` call each sample, which can take more than a second
 - Reveal and open the log: `explorer.exe /select,` with a path that has spaces
+
+## Attribution
+
+- Sign a merge that ran no AI, so the PR shows that Reactor or Catalyst merged it: not before Reactor is released, when it helps to spread the word; decide then if repos without Catalyst get the sign
