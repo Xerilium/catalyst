@@ -370,8 +370,11 @@ html[data-tori-docked] .rx-main > .rx-work { margin-inline-start: min(440px, 92v
 .rx-cx { display: flex; align-items: center; gap: var(--gen-space-xs); min-width: 0; font-size: var(--gen-type-caption1-size); line-height: var(--gen-type-caption1-line-height); }
 .rx-cx .rx-si { display: inline-flex; flex: none; }
 .rx-cx .rx-si svg { width: 16px; height: 16px; }
+.rx-cxname { display: inline-flex; gap: var(--gen-space-xs); min-width: 0; }
+.rx-cxname:focus-visible { outline: 2px solid var(--gen-color-brand-50); outline-offset: 2px; }
 .rx-cxlabel { flex: none; color: var(--gen-color-text-secondary); }
 .rx-cxvalue { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rx-cxcard { display: flex; flex-direction: column; gap: var(--gen-space-xs); }
 .rx-thinkhead { position: relative; margin-inline-start: var(--gen-space-xxxl); margin-block-start: var(--gen-space-m); }
 /* The shared question card. @req FR:reactor/chat/ask.card */
 .rx-askhead { display: flex; align-items: center; gap: var(--gen-space-s); }

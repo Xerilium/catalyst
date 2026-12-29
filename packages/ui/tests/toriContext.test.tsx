@@ -41,18 +41,28 @@ describe('Tori context', () => {
     await user.click(screen.getByRole('button', { name: 'Stop helping with this PR' }));
     expect(host.context).toHaveBeenCalledWith('rx', null);
     await waitFor(() => expect(screen.queryByTestId('tori-context')).toBeNull());
-    expect(screen.queryByRole('button', { name: 'Summarize app 7' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Summarize this' })).toBeNull();
   });
   /** @req FR:reactor/chat/tori.context.prompts */
   it('offers the prompts of the PR and sends one on a click', async () => {
     const user = userEvent.setup();
-    const host = mount(view({ kind: 'reactor', chatId: 'rx', title: 'Tori', repo: '', context: { repo: 'acme/app', number: 7 } }), { kind: 'reactor', context: CTX }, {}, { aboutPr: () => ({ title: 'Add a thing', tone: 'critical', prompts: ['Why is CI failing?', 'Fix app 7'] }) });
+    const host = mount(view({ kind: 'reactor', chatId: 'rx', title: 'Tori', repo: '', context: { repo: 'acme/app', number: 7 } }), { kind: 'reactor', context: CTX }, {}, { aboutPr: () => ({ title: 'Add a thing', state: 'Checks failed', tone: 'critical', prompts: ['Why is CI failing?', 'Fix it'] }) });
     await screen.findByText('Context');
-    expect(screen.getByTestId('tori-context').textContent).toContain('app 7 · Add a thing');
+    expect(screen.getByTestId('tori-context').textContent).toBe('Contextapp 7');
     const names = within(screen.getByTestId('tori-prompts')).getAllByRole('button').map((b) => b.textContent);
-    expect(names).toEqual(['Why is CI failing?', 'Fix app 7']);
-    await user.click(screen.getByRole('button', { name: 'Fix app 7' }));
-    expect(host.send).toHaveBeenCalledWith('rx', expect.objectContaining({ text: 'Fix app 7' }));
+    expect(names).toEqual(['Why is CI failing?', 'Fix it']);
+    await user.click(screen.getByRole('button', { name: 'Fix it' }));
+    expect(host.send).toHaveBeenCalledWith('rx', expect.objectContaining({ text: 'Fix it' }));
+  });
+  /** @req FR:reactor/chat/tori.context */
+  it.each(['hover', 'keyboard focus'])('shows a card with the PR title and state on %s', async (how) => {
+    const user = userEvent.setup();
+    mount(view({ kind: 'reactor', chatId: 'rx', title: 'Tori', repo: '', context: { repo: 'acme/app', number: 7 } }), { kind: 'reactor', context: CTX }, {}, { aboutPr: () => ({ title: 'Add a thing', state: 'Checks failed', prompts: ['Fix it'] }) });
+    const name = await screen.findByText('app 7');
+    if (how === 'hover') await user.hover(name);
+    else fireEvent.focus(name.closest('[tabindex="0"]')!);
+    const card = await screen.findByRole('tooltip');
+    expect(card.textContent).toBe('Add a thingChecks failed');
   });
   /** @req FR:reactor/chat/tori.context.prompts */
   const NOW = Date.parse('2026-01-01T12:00:00Z');
@@ -60,19 +70,23 @@ describe('Tori context', () => {
   const dv = (o: object = {}) => ({ ...o }) as unknown as DriverView;
   const queue = (items: object[] = [], finished: object[] = []) => ({ queue: { items, finished, sweepActive: [] } });
   const ran = (outcome: string, at: string) => ({ key: 'acme/app#7', kind: 'sweep', outcome, at });
+  const on = (kind: string) => dv(queue([{ key: 'acme/app#7', kind, state: 'running' }]));
   it.each<[string, QueueRow, DriverView, string[]]>([
-    ['a decision that waits', row({ group: 'decision' }, { ci: 'failing' }), dv(), ['What do you need from me?', 'Summarize the open threads']],
-    ['a run in progress', row({}, { ci: 'failing' }), dv(queue([{ key: 'acme/app#7', state: 'running' }])), ['What is the agent doing?']],
-    ['a failed check', row({}, { ci: 'failing', stalled: 'x' }), dv(), ['Why is CI failing?', 'Fix app 7']],
-    ['a conflict', row({}, { blockers: { conflict: true } }), dv(), ['What conflicts?', 'Fix app 7']],
-    ['a parked PR', row(), dv({ parked: [{ key: 'acme/app#7' }] }), ['Why is app 7 stuck?', 'Fix app 7']],
-    ['a PR no run acts on', row({}, { held: 'x' }), dv(), ['Why is app 7 stuck?', 'Fix app 7']],
-    ['a failed run', row(), dv(queue([], [ran('failed', '2026-01-01T09:00:00Z')])), ['Why is app 7 stuck?', 'Fix app 7']],
+    ['a decision that waits', row({ group: 'decision' }, { ci: 'failing' }), dv(), ['What do you need from me?', 'Has this been answered already?']],
+    ['a review run', row({}, { ci: 'failing' }), on('review'), ['What has it found so far?', 'Is it on track?']],
+    ['an update run', row(), on('update-status'), ['What is it changing?', 'Is it on track?']],
+    ['a sweep run', row(), on('sweep'), ['What is it changing?', 'Is it on track?']],
+    ['a PR loop run', row(), on('loop'), ['Which round is it on?', 'Is it on track?']],
+    ['CI alone', row({}, { ci: 'pending', held: 'x' }), dv(), ['What is CI checking?', 'Is it on track?']],
+    ['a failed check', row({}, { ci: 'failing', stalled: 'x' }), dv(), ['Why is CI failing?', 'Fix it']],
+    ['a conflict', row({}, { blockers: { conflict: true } }), dv(), ['What conflicts?', 'Fix it']],
+    ['a parked PR', row(), dv({ parked: [{ key: 'acme/app#7' }] }), ['Why is this stuck?', 'Fix it']],
+    ['a PR no run acts on', row({}, { held: 'x' }), dv(), ['Why is this stuck?', 'Fix it']],
+    ['a failed run', row(), dv(queue([], [ran('failed', '2026-01-01T09:00:00Z')])), ['Why is this stuck?', 'Fix it']],
     ['a review asked of the owner', row({ group: 'review', action: 'review' }), dv(), ['What should I look at first?', 'What are the risks?']],
     ['a PR that waits on others', row({ action: 'wait' }, { waitingReview: 'sam' }), dv(), ['Who is it waiting on?']],
-    ['any other PR', row(), dv(), ['Summarize app 7']],
-    ['a run that ended in the last hour', row(), dv(queue([], [ran('done', '2026-01-01T11:30:00Z')])), ['Summarize app 7', 'What did the app 7 agent just do?']],
-    ['a failed run that just ended', row(), dv(queue([], [ran('failed', '2026-01-01T11:30:00Z')])), ['Why is app 7 stuck?', 'Fix app 7', 'What did the app 7 agent just do?']],
+    ['any other PR', row(), dv(), ["What's next for this?", 'Summarize this']],
+    ['a run that ended in the last hour', row(), dv(queue([], [ran('done', '2026-01-01T11:30:00Z')])), ["What's next for this?", 'Summarize this', 'What did the agent just do?']],
   ])('picks the prompts for %s', (_n, r, v, want) => {
     expect(toriPr(r, v, { repo: 'acme/app', number: 7 }, NOW).prompts).toEqual(want);
   });

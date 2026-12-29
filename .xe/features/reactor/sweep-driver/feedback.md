@@ -47,3 +47,7 @@
 - The owner can allow a blocked action once, for the session, or for the repo, from chat or from Settings; each guard is on by default
 - In chat, a block shows a card with these choices; only a click by the owner grants one, never the text or the call of an agent or Tori
 - A guard that is off never asks again; Reactor shows that it is off and logs each action it let through
+
+## Decisions
+
+- Before a decision reaches the owner, check that later comments or commits have not already answered it; say nothing that blames the asking agent.
