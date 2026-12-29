@@ -127,7 +127,7 @@ describe('the avatar geometry rules', () => {
   it('sets the box of the Catalyst and Reactor mark to 50% of the circle and the presence dot to 25% plus its 2px ring, from one size variable, in the shared rules', () => {
     expect(readFileSync('src/settings.css', 'utf8')).toContain('.rx-sm-glyph { width: 50%; height: 50%; }');
     for (const k of ['reactor', 'catalyst', 'claude']) expect(css).toContain(`.rx-av[data-agent='${k}'] .rx-avm`);
-    expect(css).toMatch(/\.rx-av\[data-agent='claude'\] \.rx-avm \{ width: calc\(var\(--rx-d\) \* 0\.75\); height: calc\(var\(--rx-d\) \* 0\.75\)/);
+    expect(css).toMatch(/\.rx-av\[data-agent='claude'\] \.rx-avm \{ width: calc\(var\(--rx-d\) \* 2 \/ 3\); height: calc\(var\(--rx-d\) \* 2 \/ 3\)/);
     expect(css).toMatch(/\.rx-avm \{[^}]*width: calc\(var\(--rx-d\) \* 0\.66\)[^}]*height: calc\(var\(--rx-d\) \* 0\.66\)/);
     expect(css).toMatch(/\.rx-av \.rx-avb \{[^}]*inset-block-end: 0[^}]*inset-inline-end: 0[^}]*width: calc\(var\(--rx-d\) \* 0\.25 \+ 4px\)/);
     expect(css).not.toMatch(/\.rx-hdav \.rx-avb \{[^}]*(width|inset)/);
