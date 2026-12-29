@@ -168,7 +168,7 @@ export const toneNote = (tori: boolean): string => `Stay positive and blame no o
 /** A refusal gives the reason and what to do next. @req FR:reactor/sweep-driver/switch.never.hook.alternative */
 
 /** What a run is told before it starts, so it does not try the steps Reactor does itself. @req FR:reactor/sweep-driver/run.refused.soft */
-export const GUARD_NOTE = 'Reactor sets the labels of a PR, the WIP label included, and starts workflows itself. Do not add or remove a label, and do not run or rerun a workflow. Do not run `catalyst pr`: Reactor merges after it removes the WIP label. These are not blocked work: go on without them and do not ask for them. Reactor reruns a failed CI job itself, so never ask for a rerun. Start each comment, review, and reply you publish on GitHub with "🤖 [AI]". Never mention the owner in one. ' + EDIT_WITH_TOOLS;
+export const GUARD_NOTE = 'Reactor sets the labels of a PR, the WIP label included, and starts workflows itself. Do not add or remove a label, and do not run or rerun a workflow. Do not run `catalyst pr`: Reactor merges after it removes the WIP label. A WIP label on this PR marks your own run, and Reactor removes it when you end, so never report it or wait on it. These are not blocked work: go on without them and do not ask for them. Reactor reruns a failed CI job itself, so never ask for a rerun. Start each comment, review, and reply you publish on GitHub with "🤖 [AI]". Never mention the owner in one. ' + EDIT_WITH_TOOLS;
 
 /**
  * The hook file: Node reads the tool call on stdin and exits 2 with the reason for a denied step, which Claude Code turns into a refusal.
@@ -263,4 +263,4 @@ export function installHook(file: string, write: (f: string, text: string) => vo
 export const guardStamp = (): string => createHash('sha1').update(checkCommand.toString() + checkPath.toString() + resolveReal.toString()).digest('hex').slice(0, 8);
 
 /** The `--settings` JSON that runs the hook file with Node before each Bash call. */
-export const hookSettings = (file: string): string => JSON.stringify({ hooks: { PreToolUse: [{ matcher: 'Bash|Edit|Write|MultiEdit|NotebookEdit', hooks: [{ type: 'command', command: `node ${JSON.stringify(file)}` }] }] } });
+export const hookSettings = (file: string): string => JSON.stringify({ outputStyle: 'default', hooks: { PreToolUse: [{ matcher: 'Bash|Edit|Write|MultiEdit|NotebookEdit', hooks: [{ type: 'command', command: `node ${JSON.stringify(file)}` }] }] } });

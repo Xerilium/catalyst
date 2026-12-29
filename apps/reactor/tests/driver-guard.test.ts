@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { checkCommand, checkPath, hookSettings, installHook } from '../src/host/driver/guard';
+import { checkCommand, checkPath, GUARD_NOTE, hookSettings, installHook } from '../src/host/driver/guard';
 
 const none = () => undefined;
 
@@ -69,6 +69,10 @@ describe('agent guard', () => {
     expect(settings.hooks.PreToolUse[0]!.matcher).toBe('Bash|Edit|Write|MultiEdit|NotebookEdit');
     expect(settings.hooks.PreToolUse[0]!.hooks[0]!.command).toBe(`node ${JSON.stringify(file)}`);
     expect(hookSettings(file)).toBe(JSON.stringify(settings));
+    // @req FR:reactor/chat/parity.settings.style
+    expect((settings as { outputStyle?: string }).outputStyle).toBe('default');
+    // @req FR:reactor/sweep-driver/run.wip-own
+    expect(GUARD_NOTE).toContain('WIP label');
     writeFileSync(join(dir, 'package.json'), JSON.stringify({ scripts: { ship: 'gh pr merge 1' } }));
     const run = (command: string, tool = 'Bash') => spawnSync(process.execPath, [file], { input: JSON.stringify({ tool_name: tool, tool_input: { command }, cwd: dir }), encoding: 'utf8' });
     const bad = run('gh pr merge 5');

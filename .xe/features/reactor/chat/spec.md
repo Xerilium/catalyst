@@ -94,6 +94,7 @@ Project Maintainer needs the chat to behave as the Code tab of Claude Desktop so
   - ~~**FR:parity.permission.always**~~: [deprecated: NFR:no-prompt] Allow always no longer exists
 - **FR:parity.commands** (P2): Chat MUST pass a slash command or a skill name to the agent, and MUST list the commands the SDK reports
 - **FR:parity.settings** (P2): Chat MUST set the model and the effort for each chat, and MUST offer plan mode
+  - **FR:parity.settings.style** (P1): Reactor's agents MUST run with the default output style, whatever the owner's setting
 - **FR:parity.attach** (P3): Chat MUST attach an image to a message
 - **FR:parity.history** (P1): Chat MUST show the earlier messages of the session from its saved transcript, oldest first, each marked as the owner, the agent, or a tool step
   - **FR:parity.history.missing** (P1): Chat MUST say in one plain sentence when the transcript is gone, and MUST start a new session from the PR context

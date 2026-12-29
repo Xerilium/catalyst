@@ -53,6 +53,8 @@ export function realSdk(load: () => Promise<Sdk> = () => import('@anthropic-ai/c
             env: o.env as Record<string, string | undefined>,
             // The user, project, and local settings give the CLAUDE.md, the skills, and the commands the Code tab has.
             settingSources: ['user', 'project', 'local'],
+            // An output style of the owner adds a reminder that an agent can repeat as its reply. @req FR:reactor/chat/parity.settings.style
+            settings: { outputStyle: 'default' },
             systemPrompt: { type: 'preset', preset: 'claude_code', append: o.appendSystemPrompt },
             // The tool that starts a session in another repo; it asks the owner like any other tool. @req FR:reactor/chat/kinds.spawn
             mcpServers: {
