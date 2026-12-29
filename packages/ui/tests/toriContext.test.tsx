@@ -72,7 +72,7 @@ describe('Tori context', () => {
   const ran = (outcome: string, at: string) => ({ key: 'acme/app#7', kind: 'sweep', outcome, at });
   const on = (kind: string) => dv(queue([{ key: 'acme/app#7', kind, state: 'running' }]));
   it.each<[string, QueueRow, DriverView, string[]]>([
-    ['a decision that waits', row({ group: 'decision' }, { ci: 'failing' }), dv(), ['What do you need from me?', 'Has this been answered already?']],
+    ['a decision that waits', row({ group: 'decision' }, { ci: 'failing' }), dv(), ['What is the decision?', 'What do you recommend?']],
     ['a review run', row({}, { ci: 'failing' }), on('review'), ['What has it found so far?', 'Is it on track?']],
     ['an update run', row(), on('update-status'), ['What is it changing?', 'Is it on track?']],
     ['a sweep run', row(), on('sweep'), ['What is it changing?', 'Is it on track?']],
