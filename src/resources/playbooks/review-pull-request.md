@@ -1,6 +1,6 @@
 # Playbook: Review Pull Request
 
-Reviews a PR for quality, functional correctness, and alignment with project goals. Posts review comments with actionable suggestions. Does NOT make code changes or commit anything.
+Reviews a PR for quality, functional correctness, and alignment with project goals. Posts review comments with actionable suggestions. Does NOT make code changes or commit anything. The final reconcile merges an Autopilot PR only when every `FR:autopilot.gates` gate passes.
 
 ## Inputs
 
@@ -187,7 +187,7 @@ If "Review individually"/"Review by category": execute @node_modules/@xerilium/c
 
 ### Phase 7: Reconcile
 
-Run `npx catalyst pr {pr-number} --skip-merge` to update labels/assignees (plain `catalyst pr` merges Autopilot PRs; never run it here)
+Run `npx catalyst pr {pr-number}` to update labels/assignees
 
 ## CLI Reference
 
