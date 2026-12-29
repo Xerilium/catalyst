@@ -37,6 +37,6 @@
 
 ## Tori unblocks and reports
 
-- When Reactor stalls on a fault of its own, Tori unblocks the owner, with no limit on what it may change to fix Reactor (owner decision)
+- When Reactor stalls on a fault of its own, Tori unblocks the owner; fixing a fault of Reactor is allowed, working around a guard never is
 - Tori reports the fault to the Reactor team, anonymized; off until the owner opts in, and the owner sees each report before it is sent
 - Agents stay positive and blame no one, Reactor included: with Tori opted in they ask Tori for help; else they ask the owner to ask Tori for an assist
