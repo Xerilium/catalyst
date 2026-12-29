@@ -29,11 +29,23 @@ export interface MergePolicy {
 export type CheckSource = "local" | "remote" | "remote-local";
 
 /** The start of a local CI pass comment */
-export const LOCAL_CI_PREFIX = "🤖 [AI] local CI passed";
+export const LOCAL_CI_PREFIX = "⚛️ [Catalyst] local CI passed";
 
 /** The start of a pr-loop pass comment */
 // @req FR:playbook-actions-git/github-pr-get.loop-review.pass
-export const LOOP_PASS_PREFIX = "🤖 [AI] pr-loop passed";
+export const LOOP_PASS_PREFIX = "⚛️ [Catalyst] pr-loop passed";
+
+/**
+ * The visible prefix of an agent comment: `⚛️ [Catalyst]` (with an optional platform such as
+ * `[Claude]` or `[Reactor]`), `⚛️ [Reactor]`, or the legacy `🤖 [AI]`
+ */
+export const AGENT_PREFIX = /^\s*(?:🤖 \[AI\]|⚛️ \[(?:Catalyst|Reactor)\](?:\[[^\]]+\])?)\s*/u;
+
+/** The text after the agent prefix, lowercased, or undefined when the body has no agent prefix */
+function afterAgentPrefix(body: string): string | undefined {
+  const m = AGENT_PREFIX.exec(body);
+  return m ? body.slice(m[0].length).toLowerCase() : undefined;
+}
 
 /** The check source a config value sets: `remote-local` unless it names `remote` or `local` */
 // @req FR:config-settings/$config-merge
@@ -345,14 +357,14 @@ export function localCiComment(
   const who = [pr.author, pr.viewer].filter(Boolean).map((l) => l.toLowerCase());
   const head = pr.headSha.toLowerCase();
   const headAt = pr.headAt ? Date.parse(pr.headAt) : NaN;
-  const prefix = passPrefix.toLowerCase();
+  const prefix = afterAgentPrefix(passPrefix) ?? passPrefix.toLowerCase();
   let best: LocalCiCandidate | undefined;
   for (const c of comments) {
     if (!who.includes(c.login.toLowerCase())) {
       continue;
     }
-    // @req FR:pull-request-workflow/marker.legacy.pass-comments
-    if (!stripCommentMarker(c.body).trimStart().toLowerCase().startsWith(prefix)) {
+    // @req FR:pull-request-workflow/comment.legacy.pass-comments
+    if (!afterAgentPrefix(stripCommentMarker(c.body))?.startsWith(prefix)) {
       continue;
     }
     const namesHead = (c.body.match(SHA) ?? []).some((s) =>

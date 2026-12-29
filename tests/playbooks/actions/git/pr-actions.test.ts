@@ -908,7 +908,7 @@ describe('mergeRefusal', () => {
   it('refuses a PR without a local CI pass comment in local mode, and says what to post', () => {
     const local = { checkSource: 'local' as const, checks: [{ name: 'Local CI', state: 'pending' as const }], checksPassed: false };
     expect(code(local)).toBe('PullRequestChecksNotPassing');
-    expect(mergeRefusal(snap(local))?.message).toBe('No local CI pass for head abc1234. Post a comment that starts with "🤖 [AI] local CI passed" and names the head SHA.');
+    expect(mergeRefusal(snap(local))?.message).toBe('No local CI pass for head abc1234. Post a comment that starts with "⚛️ [Catalyst] local CI passed" and names the head SHA.');
     expect(code({ checkSource: 'local', checks: [{ name: 'Local CI', state: 'pass' }], checksPassed: true })).toBeUndefined();
   });
 
@@ -1117,7 +1117,7 @@ describe('local CI mode', () => {
       checkSource: 'remote-local', localCiUrl: '', checksPassed: false, checksFailed: false, skippedChecks: [],
       checks: [{ name: 'Local CI', state: 'pending' }],
     });
-    expect(snap.checksBlocking).toEqual(['Local CI (no "🤖 [AI] local CI passed" comment for 4f12dde)']);
+    expect(snap.checksBlocking).toEqual(['Local CI (no "⚛️ [Catalyst] local CI passed" comment for 4f12dde)']);
   });
 
   // @req FR:playbook-actions-git/github-pr-get.remote-local

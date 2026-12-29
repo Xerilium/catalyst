@@ -3,10 +3,6 @@
  * @module playbooks/actions/git/pr-comment-action
  */
 
-// @req FR:playbook-actions-git/pull-requests.comment
-// @req FR:playbook-actions-git/common.validation
-// @req FR:playbook-actions-git/common.result-structure
-
 import { GitHubActionBase } from './base';
 import type { GitHubPRCommentConfig, CommentData } from './types';
 import { CatalystError } from '@core/errors';
@@ -22,6 +18,9 @@ interface PRCommentResult {
 
 /**
  * Action to add a comment to an existing GitHub pull request
+ * @req FR:playbook-actions-git/pull-requests.comment
+ * @req FR:playbook-actions-git/common.validation
+ * @req FR:playbook-actions-git/common.result-structure
  */
 export class GitHubPRCommentAction extends GitHubActionBase<GitHubPRCommentConfig, CommentData> {
   static readonly actionType = 'github-pr-comment';
@@ -50,8 +49,8 @@ export class GitHubPRCommentAction extends GitHubActionBase<GitHubPRCommentConfi
     config: GitHubPRCommentConfig,
   ): Promise<CommentData> {
     const repoFlag = await this.getRepoFlag(config.repository);
-    // @req FR:pull-request-workflow/marker.single-source.actions
-    const body = config.kind ? withCommentMarker(config.body, { kind: config.kind, severity: config.severity, by: config.aiPlatform }) : config.body;
+    // @req FR:playbook-actions-git/github-pr-comment.marker
+    const body = config.type ? withCommentMarker(config.body, { type: config.type, severity: config.severity, platform: config.aiPlatform }) : config.body;
     const command = `gh pr comment ${config.pr} ${repoFlag} --body ${this.escapeShellArg(body)}`;
 
     // gh pr comment outputs only the comment URL; use gh api to get structured data

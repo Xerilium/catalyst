@@ -123,7 +123,7 @@ When it says `isn't merging` on an Autopilot PR you authored, fix the blocker th
 
 **Loop review:** when a PR you authored needs a pr-loop pass (`loopReview` is `true` and `loopPassUrl` is empty for its head, or Autopilot holds it with `PullRequestNotLooped`), with or without the Autopilot label, execute @node_modules/@xerilium/catalyst/playbooks/loop-pull-request.md on it. A clean loop posts the pr-loop pass comment that the gate needs.
 
-**Local CI mode** (`pullRequests.merge.checks` is `local`, or `remote-local` (the default) while CI reports no check and expects no workflow): `local` ignores GitHub checks, so never wait for or fix them. Never hand the user a missing-comment failure you can clear yourself. On a PR you authored, run each step of the repo's CI workflows locally on the head commit. When every step passes, post a top-level comment whose body starts with `🤖 [AI] local CI passed` and names the full head SHA. Post it again after each push. When a step fails, fix it and run again; never post the pass comment for a failed run.
+**Local CI mode** (`pullRequests.merge.checks` is `local`, or `remote-local` (the default) while CI reports no check and expects no workflow): `local` ignores GitHub checks, so never wait for or fix them. Never hand the user a missing-comment failure you can clear yourself. On a PR you authored, run each step of the repo's CI workflows locally on the head commit. When every step passes, post a top-level comment whose body starts with `⚛️ [Catalyst] local CI passed` and names the full head SHA. Post it again after each push. When a step fails, fix it and run again; never post the pass comment for a failed run.
 
 ### Phase 4: Report and continue
 

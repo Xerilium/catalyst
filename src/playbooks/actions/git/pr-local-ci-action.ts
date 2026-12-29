@@ -295,8 +295,8 @@ export class GitHubPRLocalCIAction extends GitHubActionBase<GitHubPRLocalCIConfi
     if (now.headRefOid.toLowerCase() !== sha.toLowerCase()) {
       return '';
     }
-    // @req FR:pull-request-workflow/marker.single-source.actions
-    const body = [buildCommentMarker({ kind: 'ci' }), `${LOCAL_CI_PREFIX} for ${sha}`, '', ...lines, ...(skipped.length ? ['', 'Not run:', ...skipped.map((s) => `- ${s}`)] : [])].join('\n');
+    // @req FR:playbook-actions-git/github-pr-local-ci.marker
+    const body = [buildCommentMarker({ type: 'ci' }), `${LOCAL_CI_PREFIX} for ${sha}`, '', ...lines, ...(skipped.length ? ['', 'Not run:', ...skipped.map((s) => `- ${s}`)] : [])].join('\n');
     return gh(['pr', 'comment', String(pr), '-R', repository, '--body', body]);
   }
 

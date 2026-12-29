@@ -1,0 +1,31 @@
+# @req FR:cli-pr/comment.@playbook
+name: pr-comment
+description: |
+  Post a top-level comment on a pull request, starting with the Catalyst comment
+  marker. Runs as a script with no AI judgment.
+owner: Engineer
+
+inputs:
+  - number: pr-number
+    description: GitHub PR number to comment on
+    required: true
+  - string: body
+    description: Comment text, starting with the visible prefix such as `⚛️ [Catalyst][Claude]`
+    required: true
+  - string: type
+    description: "Marker type: Review, Reply, Status, CI or Loop"
+    required: false
+  - string: severity
+    description: "Marker severity, for type Review only: Blocker, ShouldFix or Suggestion"
+    required: false
+  - string: platform
+    description: AI platform that posts the comment, such as Claude; AI when omitted
+    required: false
+
+steps:
+  # @req FR:cli-pr/comment.post
+  - github-pr-comment: ${{ get('pr-number') }}
+    body: "${{ get('body') }}"
+    type: "${{ get('type') || 'Status' }}"
+    severity: "${{ get('severity') || '' }}"
+    aiPlatform: "${{ get('platform') || '' }}"

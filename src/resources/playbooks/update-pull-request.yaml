@@ -101,7 +101,7 @@ steps:
       # Post the AI-drafted response for this thread
       - github-pr-reply: "{{pr-number}}"
         commentId: "{{plan.commentId}}"
-        kind: reply
+        type: reply
         aiPlatform: "{{ai-platform}}"
         body: |
           ⚛️ [Catalyst][{{ai-platform}}]
@@ -120,7 +120,7 @@ steps:
   # Post summary comment
   - name: summary-comment
     github-pr-comment: "{{pr-number}}"
-    kind: status
+    type: status
     aiPlatform: "{{ai-platform}}"
     body: |
       ⚛️ [Catalyst][{{ai-platform}}]
