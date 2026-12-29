@@ -81,6 +81,10 @@ Project Maintainer needs one switch for Auto-sweep, the background sweeps, so th
 - **FR:switch.never.labels** (P1): A run and a chat MUST be able to read the labels with `gh api`, and every label write MUST stay refused
 - **FR:switch.publish** (P0): The guard MUST refuse each comment, review, and reply of a run or a chat that does not start with `🤖 [AI]` or `⚛️ [Catalyst]`, or that it cannot read, and MUST say how to send it again
   - **FR:switch.publish.owner** (P0): The guard MUST refuse a mention of the signed-in owner, and a re-review status on a PR the owner wrote
+- **FR:checks.rerun** (P0): While Auto-sweep is on and not paused, Host MUST rerun the failed jobs of GitHub Actions once for each head of an Autopilot PR of the owner with a failed check, write it to the write log and History, and show the PR as waiting on CI, never as a decision
+  - **FR:checks.rerun.hold** (P0): No automatic sweep MUST start on the PR while that rerun is the only thing it waits on, for at most 30 minutes
+  - **FR:checks.rerun.again** (P0): A check that fails again on that head, or a rerun GitHub refuses, MUST make the PR sweep work, never an ask of the owner
+  - **FR:checks.rerun.ask** (P0): A run report whose only ask is a rerun of CI or a workflow MUST create no question and no blocker
 - **FR:merge** (P1): Host MUST merge a PR only with `npx catalyst pr {number}` at the end of a sweep run: no `gh pr merge`, no merge through the GitHub API, and no merge playbook run on its own
   > - @req FR:reactor/queue-feed/private.write
   - **FR:merge.autopilot** (P1): Host MUST allow that step only for a PR with the Autopilot label

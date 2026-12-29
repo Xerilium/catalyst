@@ -12,6 +12,7 @@ import { linkOpen, type Open } from './links';
 import { S, t } from './strings';
 import './followups.css';
 import { errorText } from './errorText';
+import { Disclosure } from './disclosure';
 
 /** The result of an owner follow-up from the Comment box. */
 export type StartResult = { ok: true } | { ok: false; message: string; match?: Followup };
@@ -145,7 +146,7 @@ export function FollowupLine({ f, api, open, from }: { f: Followup; api: Followu
       </div>
       <Why f={f} open={open} />
       {/* @req FR:reactor/followups/list.details.brief */}
-      {f.brief && editing === undefined && <details className="rx-fu-more"><summary>{S.notifyDetails}</summary><span className="rx-fu-brief">{f.brief}</span></details>}
+      {f.brief && editing === undefined && <Disclosure label={S.notifyDetails} className="rx-fu-more"><span className="rx-fu-brief">{f.brief}</span></Disclosure>}
       {editing !== undefined && (
         <div className="rx-fu-edit">
           <Textarea aria-label={S.fuBriefLabel} rows={4} resize="vertical" value={editing} onChange={(_, d) => setEditing(d.value)} />

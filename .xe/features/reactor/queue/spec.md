@@ -231,6 +231,7 @@ Project Maintainer needs each row to carry the facts the board shows so that no 
   - **FR:valid.loop** (P1): `validActions` MUST list `loop` on a PR the owner authored, and `loop-autopilot` there only while Autopilot is not on; neither on the PR of someone else
   - **FR:valid.actions.run-now** (P2): Queue MUST offer `run-now` on a PR that waits in the queue for the AI, in the review or update sub-group, and on no other
   - **FR:rows.doNext** (P1): Row detail MUST carry `doNext`, one plain phrase of what to do next that is never empty and never says there is no recommendation, such as "Review it, then approve or request changes"
+    - **FR:rows.doNext.wait** (P1): A row with no question and no phrase of its group MUST say what it waits on, such as a failed check, never `Open it and decide`
     - **FR:rows.doNext.fix** (P1): For a row with a fix button and no question, `doNext` MUST be the ask of the row
   - **FR:rows.estimate** (P1): The minutes of a card in Focus MUST be whole minutes, at least one, with one more minute for two open threads and for each 25 files, and the time left MUST be the sum of those minutes
   - **FR:rows.review** (P1): Row detail of a PR that waits for review MUST carry `brief` (from the AI report that exists), `concerns` (all of them, ranked, with `concernsTotal`), `size`, and `preparing` while no brief exists; code writes no prose for them

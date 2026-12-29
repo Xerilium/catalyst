@@ -3,6 +3,7 @@
  * @req FR:reactor/sweep-driver/run.blocker
  */
 import { redact } from './errors';
+import { isRerunAsk } from '@xerilium/catalyst-queue/question';
 
 export type BlockerType = 'needs-local' | 'needs-owner' | 'waiting' | 'unknown';
 export interface Blocker { type: BlockerType; /** The steps of the owner, in plain words. */ steps: string[]; link?: string }
@@ -23,9 +24,9 @@ const WAIT = /^(wait|waiting|await|awaiting)\b/i;
 /** A step that hands the next act to the owner is no plain wait. */
 const OWNER_ACT = /\b(you|your|owner|then)\b/i;
 /** True when every step only waits for another: the work of the run is done. @req FR:reactor/sweep-driver/run.wait */
-export const onlyWaits = (steps: string[]): boolean => steps.length > 0 && steps.every((s) => WAIT.test(s) && !OWNER_ACT.test(s));
+export const onlyWaits = (steps: string[]): boolean => steps.length > 0 && steps.every((s) => (WAIT.test(s) && !OWNER_ACT.test(s)) || isRerunAsk(s));
 /** What a step waits for, with no verb in front. */
-export const waitsFor = (steps: string[]): string => steps.map((s) => s.replace(/^(wait|waiting|await|awaiting)\s+((for|on)\s+)?/i, '').replace(/\.$/, '')).filter(Boolean).join(', ') || 'another to act';
+export const waitsFor = (steps: string[]): string => steps.map((s) => isRerunAsk(s) ? 'CI' : s.replace(/^(wait|waiting|await|awaiting)\s+((for|on)\s+)?/i, '').replace(/\.$/, '')).filter(Boolean).join(', ') || 'another to act';
 const clean = (s: string) => (redact(s) ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200);
 
 /** The blocker of the last marker line; a line that is not exactly this shape gives `unknown`, and no line gives nothing. */

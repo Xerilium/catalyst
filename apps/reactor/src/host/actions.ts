@@ -35,6 +35,8 @@ export interface Actions {
   ensureLabel(key: string, label: string): Promise<{ added: boolean }>;
   /** Whether the PR has the label now; a read, never an add. @req FR:reactor/sweep-driver/wip.held.status */
   hasLabel?(key: string, label: string): Promise<boolean>;
+  /** Runs the failed jobs of a workflow run of a PR again. @req FR:reactor/sweep-driver/checks.rerun */
+  rerunFailed?(key: string, run: string): Promise<void>;
   setComment(key: string, body: unknown): PrSavedComment;
   clearComment(key: string): void;
   /** Marks a saved note as delivered to the chat session of its PR, or seen by its agent. @req FR:reactor/chat/note.deliver */
@@ -354,6 +356,11 @@ export function createActions({ file, now = () => new Date(), writer, dispatcher
       keyed(key);
       const [repo = '', n = ''] = key.split('#');
       try { const r = await (await signedIn()).setLabel(repo, Number(n), 'autopilot', 'remove', label); if (o?.reread !== false) await reread(key); return !r.added; } catch (e) { throw e instanceof WriteError ? new ActionError(statusOf(e), e.message) : e; }
+    },
+    async rerunFailed(key, run) {
+      keyed(key);
+      const [repo = '', n = ''] = key.split('#');
+      try { await (await signedIn()).rerunFailed(repo, Number(n), run); } catch (e) { throw e instanceof WriteError ? new ActionError(statusOf(e), e.message) : e; }
     },
     clearAction(key) {
       keyed(key);

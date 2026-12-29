@@ -165,7 +165,7 @@ export const EDIT_WITH_TOOLS = 'Edit files with the edit tools, not with scripts
 /** A refusal gives the reason and what to do next. @req FR:reactor/sweep-driver/switch.never.hook.alternative */
 
 /** What a run is told before it starts, so it does not try the steps Reactor does itself. @req FR:reactor/sweep-driver/run.refused.soft */
-export const GUARD_NOTE = 'Reactor sets the labels of a PR, the WIP label included, and starts workflows itself. Do not add or remove a label, and do not run or rerun a workflow. These are not blocked work: go on without them and do not ask for them. Start each comment, review, and reply you publish on GitHub with "🤖 [AI]". Never mention the owner in one. ' + EDIT_WITH_TOOLS;
+export const GUARD_NOTE = 'Reactor sets the labels of a PR, the WIP label included, and starts workflows itself. Do not add or remove a label, and do not run or rerun a workflow. These are not blocked work: go on without them and do not ask for them. Reactor reruns a failed CI job itself, so never ask for a rerun. Start each comment, review, and reply you publish on GitHub with "🤖 [AI]". Never mention the owner in one. ' + EDIT_WITH_TOOLS;
 
 /**
  * The hook file: Node reads the tool call on stdin and exits 2 with the reason for a denied step, which Claude Code turns into a refusal.

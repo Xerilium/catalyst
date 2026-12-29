@@ -53,7 +53,7 @@ function fakeExecutor(name = 'ui', can: (w: Work) => boolean = () => true) {
 const tick = () => new Promise<void>((r) => setTimeout(r, 0));
 const flush = async () => { for (let i = 0; i < 5; i++) await tick(); };
 
-function rig(opts: { confirmTori?: (t: unknown) => Promise<{ ok: boolean; message: string }>; answerChat?: (chatId: string, askId: string, r: { answers: Record<string, string> } | { declined: true }) => Promise<{ ok: boolean }>; dir?: string; killServer?: (pid: number) => void; postComment?: (key: string, text: string) => Promise<void>; board?: () => import('@xerilium/catalyst-queue/schema').QueueList | undefined; decisions?: Parameters<typeof createDriver>[0]['decisions']; values?: Record<string, string>; executors?: SweepExecutor[]; comments?: PrSavedComment[]; context?: Parameters<typeof createDriver>[0]['context']; auto?: Parameters<typeof createDriver>[0]['auto']; rateLow?: () => string | undefined; check?: import('../src/host/driver/preflight').Preflight; quota?: () => { resetAt: string; detail?: string } | undefined; github?: () => import('../src/host/github-meter').GithubUse | undefined; verifyProof?: () => { ok: boolean; reason?: string }; titleOf?: (key: string) => string | undefined; pinned?: () => string[]; verdicts?: Parameters<typeof createDriver>[0]['verdicts']; wip?: Parameters<typeof createDriver>[0]['wip']; status?: Parameters<typeof createDriver>[0]['status']; doctor?: Parameters<typeof createDriver>[0]['doctor']; botRebase?: Parameters<typeof createDriver>[0]['botRebase']; prInfo?: Parameters<typeof createDriver>[0]['prInfo']; loop?: Parameters<typeof createDriver>[0]['loop'] } = {}) {
+function rig(opts: { rerunJobs?: (key: string, run: string) => Promise<void>; confirmTori?: (t: unknown) => Promise<{ ok: boolean; message: string }>; answerChat?: (chatId: string, askId: string, r: { answers: Record<string, string> } | { declined: true }) => Promise<{ ok: boolean }>; dir?: string; killServer?: (pid: number) => void; postComment?: (key: string, text: string) => Promise<void>; board?: () => import('@xerilium/catalyst-queue/schema').QueueList | undefined; decisions?: Parameters<typeof createDriver>[0]['decisions']; values?: Record<string, string>; executors?: SweepExecutor[]; comments?: PrSavedComment[]; context?: Parameters<typeof createDriver>[0]['context']; auto?: Parameters<typeof createDriver>[0]['auto']; rateLow?: () => string | undefined; check?: import('../src/host/driver/preflight').Preflight; quota?: () => { resetAt: string; detail?: string } | undefined; github?: () => import('../src/host/github-meter').GithubUse | undefined; verifyProof?: () => { ok: boolean; reason?: string }; titleOf?: (key: string) => string | undefined; pinned?: () => string[]; verdicts?: Parameters<typeof createDriver>[0]['verdicts']; wip?: Parameters<typeof createDriver>[0]['wip']; status?: Parameters<typeof createDriver>[0]['status']; doctor?: Parameters<typeof createDriver>[0]['doctor']; botRebase?: Parameters<typeof createDriver>[0]['botRebase']; prInfo?: Parameters<typeof createDriver>[0]['prInfo']; loop?: Parameters<typeof createDriver>[0]['loop'] } = {}) {
   const dir = opts.dir ?? mkdtempSync(join(tmpdir(), 'reactor-drv-'));
   const clock = fakeClock();
   const values: Record<string, string> = { 'queue.agent.auto': 'true', ...(opts.values ?? {}) };
@@ -68,7 +68,7 @@ function rig(opts: { confirmTori?: (t: unknown) => Promise<{ ok: boolean; messag
   comments.list.push(...(opts.comments ?? []));
   const logs: [string, Record<string, unknown>][] = [];
   const fx = fakeExecutor();
-  const driver = createDriver({ executors: opts.executors ?? [fx.ex], dispatcher, comments: { list: () => comments.list, consume: (c) => { comments.consumed.push(c); comments.list = comments.list.filter((x) => x !== c); } }, registry, governor, sampler, values: () => values, clock, file: join(dir, 'driver.json'), log: (e, f) => logs.push([e, f]), ...(opts.killServer ? { killServer: opts.killServer } : {}), ...(opts.postComment ? { postComment: opts.postComment } : {}), ...(opts.context ? { context: opts.context } : {}), ...(opts.auto ? { auto: opts.auto } : {}), ...(opts.doctor ? { doctor: opts.doctor } : {}), ...(opts.botRebase ? { botRebase: opts.botRebase } : {}), ...(opts.prInfo ? { prInfo: opts.prInfo } : {}), ...(opts.board ? { board: opts.board } : {}), ...(opts.rateLow ? { rateLow: opts.rateLow } : {}), ...(opts.check ? { check: () => opts.check } : {}), ...(opts.quota ? { quota: opts.quota } : {}), ...(opts.github ? { github: opts.github } : {}), ...(opts.titleOf ? { titleOf: opts.titleOf } : {}), ...(opts.decisions ? { decisions: opts.decisions } : {}), ...(opts.answerChat ? { answerChat: opts.answerChat } : {}), ...(opts.confirmTori ? { confirmTori: opts.confirmTori as never } : {}), ...(opts.verdicts ? { verdicts: opts.verdicts } : {}), ...(opts.pinned ? { pinned: opts.pinned } : {}), ...(opts.wip ? { wip: opts.wip } : {}), ...(opts.status ? { status: opts.status } : {}), ...(opts.loop ? { loop: opts.loop } : {}) });
+  const driver = createDriver({ executors: opts.executors ?? [fx.ex], dispatcher, comments: { list: () => comments.list, consume: (c) => { comments.consumed.push(c); comments.list = comments.list.filter((x) => x !== c); } }, registry, governor, sampler, values: () => values, clock, file: join(dir, 'driver.json'), log: (e, f) => logs.push([e, f]), ...(opts.rerunJobs ? { rerunJobs: opts.rerunJobs } : {}), ...(opts.killServer ? { killServer: opts.killServer } : {}), ...(opts.postComment ? { postComment: opts.postComment } : {}), ...(opts.context ? { context: opts.context } : {}), ...(opts.auto ? { auto: opts.auto } : {}), ...(opts.doctor ? { doctor: opts.doctor } : {}), ...(opts.botRebase ? { botRebase: opts.botRebase } : {}), ...(opts.prInfo ? { prInfo: opts.prInfo } : {}), ...(opts.board ? { board: opts.board } : {}), ...(opts.rateLow ? { rateLow: opts.rateLow } : {}), ...(opts.check ? { check: () => opts.check } : {}), ...(opts.quota ? { quota: opts.quota } : {}), ...(opts.github ? { github: opts.github } : {}), ...(opts.titleOf ? { titleOf: opts.titleOf } : {}), ...(opts.decisions ? { decisions: opts.decisions } : {}), ...(opts.answerChat ? { answerChat: opts.answerChat } : {}), ...(opts.confirmTori ? { confirmTori: opts.confirmTori as never } : {}), ...(opts.verdicts ? { verdicts: opts.verdicts } : {}), ...(opts.pinned ? { pinned: opts.pinned } : {}), ...(opts.wip ? { wip: opts.wip } : {}), ...(opts.status ? { status: opts.status } : {}), ...(opts.loop ? { loop: opts.loop } : {}) });
   return { dir, clock, values, dispatcher, registry, governor, load, driver, fx, comments, logs, treeCalls, sampler };
 }
 const queue = (r: ReturnType<typeof rig>, key: string, kind: 'review' | 'sweep' | 'assist') => r.dispatcher.dispatch({ key, kind, repoClass: 'catalyst', command: `/c ${kind}` });
@@ -4324,5 +4324,50 @@ describe('a ready Autopilot PR', () => {
     r.driver.pause();
     await settle(r);
     expect(m.calls).toEqual([]);
+  });
+});
+
+describe('a failed check on an Autopilot PR', () => {
+  const url = (job: number) => `https://github.com/o/r/actions/runs/77/job/${job}`;
+  const rows = (detail: Record<string, unknown> = {}, job = 1) => ({ at: '2026-12-17T10:00:00Z', rows: [{ repo: 'o/r', number: 9, group: 'pending', detail: { mine: true, autopilot: true, applied: ['autopilot'], head: 'h1', ci: 'failing', blockers: { checks: [{ name: 'Test', state: 'fail', url: url(job) }] }, ...detail } }] }) as never;
+  const setup = (result: () => Promise<void> = async () => undefined, detail: Record<string, unknown> = {}) => {
+    const state = { now: rows(detail) };
+    const calls: string[] = [];
+    const r = rig({ board: () => state.now, rerunJobs: async (key: string, run: string) => { calls.push(`${key} ${run}`); await result(); } });
+    const settle = async () => { await r.driver.tick(); await flush(); await r.driver.tick(); await flush(); };
+    return { r, state, calls, settle };
+  };
+
+  // @req FR:reactor/sweep-driver/checks.rerun
+  // @req FR:reactor/sweep-driver/checks.rerun.hold
+  it('is rerun once for the head, and shows that it waits on CI', async () => {
+    const t = setup();
+    await t.settle();
+    await t.settle();
+    expect(t.calls).toEqual(['o/r#9 77']);
+    expect(t.r.driver.snapshot().items).toEqual([expect.objectContaining({ key: 'o/r#9', state: 'waiting', why: 'Waiting on CI: Reactor reran the failed check Test' })]);
+    t.state.now = rows({ ci: 'pending', blockers: {} });
+    await t.settle();
+    expect(t.calls).toHaveLength(1);
+  });
+
+  // @req FR:reactor/sweep-driver/checks.rerun.again
+  it.each([['fails again', undefined], ['cannot be rerun', 'Not Found']])('is sweep work when the check %s', async (_n, error) => {
+    const t = setup(async () => { if (error) throw new Error(error); });
+    await t.settle();
+    t.state.now = rows({}, 2);
+    await t.settle();
+    expect(t.calls).toHaveLength(1);
+    expect(t.r.driver.snapshot().items.some((i) => /Waiting on CI/.test(i.why ?? ''))).toBe(false);
+  });
+
+  // @req FR:reactor/sweep-driver/checks.rerun
+  it.each([
+    ['another author', { mine: false }], ['no Autopilot', { autopilot: false, applied: [] }], ['checks still running', { ci: 'pending' }],
+    ['a check outside GitHub Actions', { blockers: { checks: [{ name: 'x', state: 'fail', url: 'https://ci.example.com/1' }] } }],
+  ])('is not rerun with %s', async (_n, detail) => {
+    const t = setup(undefined, detail);
+    await t.settle();
+    expect(t.calls).toEqual([]);
   });
 });

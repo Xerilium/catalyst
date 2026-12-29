@@ -198,12 +198,16 @@ export function replySet(key: string, ask: string, context?: string): QuestionSe
   return { version: 1, id: setId(key, undefined, question), summary: question, questions: [q], state: 'open', action: 'comment' };
 }
 
+/** True when a text asks for nothing but a rerun of CI, which Reactor does itself. @req FR:reactor/sweep-driver/checks.rerun.ask */
+export const isRerunAsk = (text: string): boolean => /\b(?:re-?run|re-?trigger|restart)\w*\b[^.?]{0,60}\b(?:ci|checks?|workflows?|jobs?|builds?)\b|\b(?:ci|checks?|workflows?|jobs?)\s+re-?run\b/i.test(text) && !/\b(?:or|then)\b/i.test(text);
+
 /** The question set of a report: the block, else the legacy text; undefined when the report asks nothing. @req FR:reactor/decisions/format.parse.bad */
 export function questionSetOf(key: string, report: string | undefined, run?: string): { set: QuestionSet; bad?: string } | undefined {
   const t = questionText(report);
   if (!t) return undefined;
   const id = setId(key, run, t.summary);
   const block = parseBlock(report);
+  if (block && 'questions' in block ? block.questions.every((x) => isRerunAsk(x.question)) : isRerunAsk(t.summary)) return undefined;
   // A question always belongs to the PR of its report: a PR number inside the block never moves it, so no report can ask or take an answer for another PR. @req FR:reactor/decisions/format.driver
   const keyPr = Number(/#(\d+)$/.exec(key)?.[1]) || undefined;
   if (block && 'questions' in block) return { set: { version: 1, id, summary: t.summary, questions: block.questions.map((x) => (keyPr && x.pr !== keyPr ? { ...x, pr: keyPr } : x)), state: 'open', ...(run ? { run } : {}) } };

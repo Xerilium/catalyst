@@ -41,7 +41,19 @@ const PHRASE: Partial<Record<GroupId, string>> = {
 };
 /** One plain phrase of what to do with the PR; never empty. */
 // A bare verdict word is never the phrase. @req FR:reactor/decisions/quality.card
-export const doNextOf = (r: QueueRow): string => fixAsk(r) || [r.detail?.verdict?.split(/[.\n]/)[0]?.trim()].find((x) => x && !isBare(x)) || PHRASE[r.group as GroupId] || 'Open it and decide';
+export const doNextOf = (r: QueueRow): string => fixAsk(r) || [r.detail?.verdict?.split(/[.\n]/)[0]?.trim()].find((x) => x && !isBare(x)) || PHRASE[r.group as GroupId] || waitsOnOf(r);
+/** What a row with no question waits on. @req FR:reactor/queue/rows.doNext.wait */
+const waitsOnOf = (r: QueueRow): string => {
+  const d = r.detail;
+  const failed = (d?.blockers?.checks ?? []).filter((c) => c.state === 'fail').map((c) => c.name);
+  if (failed.length) return `Reactor handles the failed check: ${failed.join(', ')}`;
+  if (d?.blockers?.conflict) return 'Reactor fixes the conflict with the base branch';
+  if (d?.blockers?.threads) return 'Reactor answers the open threads';
+  if (d?.ci === 'pending') return 'Waiting on CI';
+  if (d?.waitingReview) return 'Waiting for a reviewer';
+  if (r.group === 'pending') return 'Waiting for Reactor to work on it';
+  return /^waiting|wait$/.test(r.group ?? '') ? 'Waiting on others' : 'Nothing to decide';
+};
 /** The ask of a row that a button alone fixes. @req FR:reactor/queue/rows.doNext.fix */
 const fixAsk = (r: QueueRow): string | undefined => (r.detail?.cta && !r.detail.question && !r.detail.decision?.questions?.length ? r.detail.ask : undefined);
 

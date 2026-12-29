@@ -107,6 +107,8 @@ export interface DriverDeps {
   /** The sessions no process list shows, such as cloud runs. @req FR:reactor/sweep-driver/cloud.track.link */
   otherSessions?: () => Session[];
   /** The PR title of a board row, by `owner/repo#n`. @req FR:reactor/sweep-driver/registry.record.pr */
+  /** Runs the failed jobs of a workflow run of a PR again. @req FR:reactor/sweep-driver/checks.rerun */
+  rerunJobs?: (key: string, run: string) => Promise<void>;
   titleOf?: (key: string) => string | undefined;
   /** The worktrees root, its worktrees and branches, and its disk use, read at each sample. @req FR:reactor/sweep-driver/view.workspace */
   workspace?: () => Promise<Workspace>;

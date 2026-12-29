@@ -158,6 +158,12 @@ export class GitHubWriter {
     return { created: true };
   }
 
+  /** Runs the failed jobs of a workflow run again. @req FR:reactor/sweep-driver/checks.rerun */
+  async rerunFailed(repo: string, n: number, run: string): Promise<void> {
+    await this.call('POST', `/repos/${repo}/actions/runs/${enc(run)}/rerun-failed-jobs`);
+    this.opts.audit?.({ repo, number: n, step: `rerun failed jobs of run ${run}` });
+  }
+
   /** Submits an approving review. */
   async approve(repo: string, n: number): Promise<void> {
     await this.call('POST', `/repos/${repo}/pulls/${n}/reviews`, { event: 'APPROVE' });

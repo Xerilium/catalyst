@@ -94,7 +94,7 @@ describe('the Suggested tasks field of a row', () => {
     const user = userEvent.setup();
     const li = screen.getByRole('link', { name: '1' }).closest('li') as HTMLElement;
     await user.click(within(li).getByRole('button', { name: /details/i }));
-    expect((await within(li).findByText('The cache never expires.')).closest('details')).not.toHaveAttribute('open');
+    expect(await within(li).findByText('The cache never expires.')).not.toBeVisible();
     expect(within(li).queryByText('x'.repeat(200))).toBeNull();
     await user.click(within(li).getByRole('button', { name: 'Start' }));
     expect((await screen.findAllByText(/Suggested task x+…: Starting/)).length).toBeGreaterThan(0);

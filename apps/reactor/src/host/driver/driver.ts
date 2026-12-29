@@ -50,7 +50,7 @@ import { onlyWaits, waitsFor } from './blocker';
 import { activityOf as rowActivity } from './handled';
 import { OWNER_ORIGINS, type EndedBy } from '../dispatch';
 import { UPDATE_REVIEW_RATIO, UPDATE_TIERS, STARVE_MS, STATUS_LIMIT_MS, runKind, TICK_MS, whenOf, isAiRun, KEEP_CLEANED, SAMPLE_MS, SNAPSHOT_MS, SNAPSHOT_ITEMS, HEARTBEAT_MS, KEEP_NOTES, MERGE_MS, CLOUD_BACKEND, SAVE_WAIT_MS, TOP_ON_ASK, INVENTORY_MS, fatalCode, fatalReason, MAX_OFFERS, promptText, BACKOFF_MS, MAX_RESOLVES, breakerNotice, PERSISTENT, RESOLVE_WAIT_MS, BOT_REBASE_WAIT_MS, RESOLVE_REST_MS, outcomeOf, aiActionsOf, promptChoices, promptId, STOP_REASON, sentence, clip, type Trip, type Cause, type Entry } from './driver-support';
-import { LOOK_RETRY_MS, MERGE_RETRY_MS } from '../limits';
+import { LOOK_RETRY_MS, MERGE_RETRY_MS, RERUN_RETRY_MS, RERUN_WAIT_MS } from '../limits';
 import { plainIfRaw } from '../plain';
 export { RECHECK_MS };
 export { UPDATE_REVIEW_RATIO, STARVE_MS, STATUS_LIMIT_MS, whenOf, HEARTBEAT_MS, fatalCode, fatalReason, promptText, BACKOFF_MS, outcomeOf, aiActionsOf, promptChoices, promptId };
@@ -124,6 +124,8 @@ export function createDriver(d: DriverDeps): Driver {
   /** The PRs seen with another person, kept across restarts. Unset before the first board read. @req FR:reactor/sweep-driver/release.handoff */
   let known: Set<string> | undefined;
   /** What each PR waits for, and what the board showed after the run. @req FR:reactor/sweep-driver/run.wait */
+  /** The rerun of the failed jobs of each PR, by the head it was made for. */
+  const ciReruns = new Map<string, { head: string; urls: string[]; names: string; at: number; released?: boolean; refusedAt?: number }>();
   const gates = new Map<string, { key: string; on: string; at: number; fp?: string }>();
   const waitOn = (key: string, steps: string[]) => { gates.set(key.toLowerCase(), { key, on: waitsFor(steps), at: clock.now() }); };
   // True from stop() to the next start(), so a run that ends at shutdown starts no other. @req FR:reactor/sweep-driver/run.stop
@@ -178,6 +180,7 @@ export function createDriver(d: DriverDeps): Driver {
     if (Array.isArray(j.cleaned)) cleaned = (j.cleaned as Cleanup[]).filter((c) => c && typeof c.at === 'string' && typeof c.key === 'string' && typeof c.kind === 'string' && typeof c.reason === 'string').slice(-KEEP_CLEANED);
     paused = j.paused === true;
     if (Array.isArray(j.away)) known = new Set((j.away as unknown[]).map(String));
+    for (const [k, v] of Object.entries((j as { ciReruns?: Record<string, unknown> }).ciReruns ?? {})) { const x = v as { head?: unknown; urls?: unknown; at?: unknown }; if (typeof x?.head === 'string' && Array.isArray(x.urls) && typeof x.at === 'number') ciReruns.set(k, v as never); }
     if (Array.isArray(j.gates)) for (const g of j.gates as { key?: unknown; on?: unknown; at?: unknown; fp?: unknown }[]) if (typeof g?.key === 'string' && typeof g.on === 'string' && typeof g.at === 'number') gates.set(g.key.toLowerCase(), { key: g.key, on: g.on, at: g.at, ...(typeof g.fp === 'string' ? { fp: g.fp } : {}) });
     if (paused && typeof j.why === 'string') why = j.why;
     // An older build saved no `by`: a reason means the driver paused, none means it is not known.
@@ -190,7 +193,7 @@ export function createDriver(d: DriverDeps): Driver {
   // A run an older build left counts too, so a request that failed in a loop is not tried again.
   for (const r of d.registry.list()) if (r.request && isFailed(r) && (tries.get(r.request) ?? 0) < r.attempt) tries.set(r.request, r.attempt);
   const saver = createSaver(file);
-  const save = () => { try { saver.save({ paused, ...(paused ? { by } : {}), ...(why ? { why } : {}), ...(trip ? { trip } : {}), tries: Object.fromEntries(tries), ...(halted.size ? { stopped: [...halted] } : {}), ...(known ? { away: [...known] } : {}), ...(gates.size ? { gates: [...gates.values()] } : {}), ...(cleaned.length ? { cleaned } : {}), ...(notes.length ? { notes } : {}), ...(cancelledAt.size ? { waits: [...cancelledAt].map(([id, w]) => ({ id, until: w.until, n: w.n })) } : {}), ...([...repeats].some(([, p]) => p.parked) ? { parks: [...repeats].filter(([, p]) => p.parked).map(([id, p]) => ({ id, ...p })) } : {}), ...(botWait.size ? { botWait: [...botWait].map(([k, b]) => ({ k, entry: b.entry, label: b.label, bot: b.bot, until: b.until })) } : {}) }); } catch { /* the flag lives until restart */ } };
+  const save = () => { try { saver.save({ paused, ...(paused ? { by } : {}), ...(why ? { why } : {}), ...(trip ? { trip } : {}), tries: Object.fromEntries(tries), ...(ciReruns.size ? { ciReruns: Object.fromEntries(ciReruns) } : {}), ...(halted.size ? { stopped: [...halted] } : {}), ...(known ? { away: [...known] } : {}), ...(gates.size ? { gates: [...gates.values()] } : {}), ...(cleaned.length ? { cleaned } : {}), ...(notes.length ? { notes } : {}), ...(cancelledAt.size ? { waits: [...cancelledAt].map(([id, w]) => ({ id, until: w.until, n: w.n })) } : {}), ...([...repeats].some(([, p]) => p.parked) ? { parks: [...repeats].filter(([, p]) => p.parked).map(([id, p]) => ({ id, ...p })) } : {}), ...(botWait.size ? { botWait: [...botWait].map(([k, b]) => ({ k, entry: b.entry, label: b.label, bot: b.bot, until: b.until })) } : {}) }); } catch { /* the flag lives until restart */ } };
   saveWaits = () => save();
   /** Writes what waits in the files, at stop. @req NFR:reactor/sweep-driver/writes */
   const flushFiles = () => { saver.flush(); d.registry.flush?.(); };
@@ -332,7 +335,10 @@ export function createDriver(d: DriverDeps): Driver {
   const draftedNow = fromBoard((r) => !!r.detail?.draftReview);
   /** An Autopilot click is never refused for a draft review: its sweep waits for the owner to submit it. @req FR:reactor/sweep-driver/auto.draft.autopilot */
   const draftHeld = (r: { key: string; origin?: string }) => r.origin === 'autopilot' && draftedNow().has(r.key.toLowerCase());
-  const skipWhy = (r: { id: string; key: string; origin?: string }): string | undefined => {
+  const skipWhy = (r: { id: string; key: string; origin?: string; kind?: string }): string | undefined => {
+    // A sweep waits while CI runs the failed jobs again. @req FR:reactor/sweep-driver/checks.rerun.hold
+    const ci = !asksOwner(r) && r.kind !== 'update-status' ? rerunWhy(r.key) : undefined;
+    if (ci) return ci;
     const n = tries.get(r.id) ?? 0;
     if (draftHeld({ key: r.key, origin: r.origin })) return 'waiting for your draft review';
     if (n >= limit()) return `gave up after ${n} ${n === 1 ? 'try' : 'tries'}`;
@@ -342,6 +348,58 @@ export function createDriver(d: DriverDeps): Driver {
     const c = cancelledAt.get(r.id);
     if (c && clock.now() < c.until) return 'waiting after a stop';
     return undefined;
+  };
+  type Rows = import('@xerilium/catalyst-queue/schema').QueueRow;
+  const failedOf = (r: Rows) => (r.detail?.blockers?.checks ?? []).filter((c) => c.state === 'fail');
+  const boardRow = (k: string) => d.board?.()?.rows.find((r) => `${r.repo}#${r.number}`.toLowerCase() === k);
+  /** Why a PR waits on CI: its rerun is not over, and nothing else blocks it. @req FR:reactor/sweep-driver/checks.rerun.hold */
+  const rerunWhy = (key: string): string | undefined => {
+    const k = key.toLowerCase();
+    const was = ciReruns.get(k);
+    if (!was || was.released || was.refusedAt !== undefined || clock.now() - was.at >= RERUN_WAIT_MS) return undefined;
+    const x = boardRow(k);
+    if (!x || x.detail?.head !== was.head || x.detail.blockers?.threads || x.detail.blockers?.changes || x.detail.blockers?.conflict) return undefined;
+    // A board older than the rerun still shows the jobs it reran; a new job that failed is a new failure.
+    const still = x.detail.ci === 'pending' || (x.detail.ci === 'failing' && failedOf(x).every((c) => was.urls.includes(c.url ?? '')));
+    return still ? `Waiting on CI: Reactor reran the failed check ${was.names}` : undefined;
+  };
+  /**
+   * The failed jobs of an Autopilot PR of the owner run again once for each head; after that the failure is sweep work.
+   * @req FR:reactor/sweep-driver/checks.rerun
+   * @req FR:reactor/sweep-driver/checks.rerun.again
+   */
+  const rerunChecks = () => {
+    if (paused || !enabled() || !d.rerunJobs) return;
+    let changed = false;
+    for (const r of d.board?.()?.rows ?? []) {
+      const x = r.detail;
+      const key = `${r.repo}#${r.number}`;
+      const k = key.toLowerCase();
+      const was = ciReruns.get(k);
+      if (!x?.mine || !(x.autopilot || x.applied?.includes('autopilot')) || x.draft || !x.head || x.ci !== 'failing') continue;
+      if (was && was.head === x.head && was.refusedAt === undefined) {
+        // The rerun is over and the check failed: the sweep looks at it again, whatever it saw before.
+        if (!was.released && !rerunWhy(key)) { was.released = true; changed = true; d.auto?.reset?.(key); }
+        continue;
+      }
+      if (was?.head === x.head && was.refusedAt !== undefined && clock.now() - was.refusedAt < RERUN_RETRY_MS) continue;
+      const failed = failedOf(r);
+      const runs = [...new Set(failed.flatMap((c) => /\/actions\/runs\/(\d+)\//.exec(c.url ?? '')?.[1] ?? []))];
+      if (!runs.length || busy(k)) continue;
+      const mine = { head: x.head, urls: failed.map((c) => c.url ?? ''), names: failed.map((c) => c.name).join(', '), at: clock.now() };
+      ciReruns.set(k, mine);
+      changed = true;
+      void Promise.all(runs.map((run) => d.rerunJobs!(key, run)))
+        .then(() => record({ key, kind: 'check', action: 'rerun' as never, what: `Reran the failed CI check ${mine.names}`, outcome: 'done' }))
+        .catch((e: unknown) => {
+          const cause = e instanceof Error ? e.message : String(e);
+          // A workflow that still runs takes the rerun later.
+          if (/already running|in progress/i.test(cause)) ciReruns.set(k, { ...mine, refusedAt: clock.now() });
+          else { ciReruns.set(k, { ...mine, released: true }); d.auto?.reset?.(key); record({ key, kind: 'check', action: 'rerun' as never, what: 'Rerun of the failed CI jobs', outcome: 'failed', cause }); }
+        })
+        .finally(() => { save(); emit(); });
+    }
+    if (changed) save();
   };
   /** An action the owner asked for: it runs on a PR that is with another person. @req FR:reactor/sweep-driver/release.asked */
   const asksOwner = (r: { id: string; origin?: string }) => OWNER_ORIGINS.has(String(r.origin));
@@ -1353,7 +1411,7 @@ export function createDriver(d: DriverDeps): Driver {
     return q;
   };
   const buildQueueNow = (): import('./types').QueueSnapshot => buildQueueSnapshot({
-    d, clock, pending, autoItems, skipWhy, holdWhy, gates, merges, busy, blocked, failing, holding, isAuto, isAiRun, STARVE_MS, BACKOFF_MS, SNAPSHOT_ITEMS, lastWhy, failedAt, repeats, inflight, told: toldKeys,
+    d, clock, pending, autoItems, skipWhy, holdWhy, gates, merges, rerunWhy, busy, blocked, failing, holding, isAuto, isAiRun, STARVE_MS, BACKOFF_MS, SNAPSHOT_ITEMS, lastWhy, failedAt, repeats, inflight, told: toldKeys,
     get sys() { return sys; }, get draining() { return draining; }, get paused() { return paused; },
   });
   /** Writes the queue to the log as one line. @req FR:reactor/sweep-driver/snapshot.log */
@@ -1432,6 +1490,7 @@ export function createDriver(d: DriverDeps): Driver {
     if (sys && !holding() && !inflight.size && !stopped && !pending().length) { log('driver.unhold', { reason: sys.reason, why: 'expired' }); sys = undefined; emit(); }
     if (!stopped) handOffs();
     if (!stopped && !draining) mergeReadyPrs();
+    if (!stopped && !draining) rerunChecks();
     if (!stopped) await tidyQueue().catch((x: unknown) => log('driver.failure', { error: x instanceof Error ? x.message : String(x) }));
     // A request the owner asks for runs at once, whatever Auto-sweep says; Pause holds only the background sweeps. @req FR:reactor/sweep-driver/run.now
     // A quit when done starts nothing new. @req FR:reactor/sweep-driver/run.stop.quit.done

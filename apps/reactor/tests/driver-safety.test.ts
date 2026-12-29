@@ -242,3 +242,16 @@ describe('the terse output block', () => {
     expect(calls[0]).toEqual(expect.arrayContaining(['--append-system-prompt', 'TERSE']));
   });
 });
+
+describe('an ask for a CI rerun', () => {
+  // @req FR:reactor/sweep-driver/checks.rerun.ask
+  it('is no question and no blocker', async () => {
+    const { parseBlocker } = await import('../src/host/driver/blocker');
+    const { questionSetOf } = await import('@xerilium/catalyst-queue/question');
+    const b = parseBlocker('X: {"type":"needs-owner","steps":["Rerun the failed CI jobs on the PR"]}', 'X:');
+    expect(b).toMatchObject({ type: 'waiting' });
+    expect(questionSetOf('o/r#1', 'REACTOR-QUESTION: Need your CI rerun')).toBeUndefined();
+    expect(questionSetOf('o/r#1', 'REACTOR-QUESTION: Rerun the workflow, or drop the test?')).toBeDefined();
+    expect(parseBlocker('X: {"type":"needs-owner","steps":["Rotate the key, then rerun CI"]}', 'X:')).toMatchObject({ type: 'needs-owner' });
+  });
+});

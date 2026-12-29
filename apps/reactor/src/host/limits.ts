@@ -301,3 +301,8 @@ export const REPO_WATCH_EVERY_MS = 30 * 60_000;
 
 /** A ready Autopilot PR that did not merge is tried again after this long. @req FR:reactor/sweep-driver/merge.ready.retry */
 export const MERGE_RETRY_MS = 30 * 60_000;
+
+/** An automatic sweep waits this long for the rerun of a failed check. @req FR:reactor/sweep-driver/checks.rerun.hold */
+export const RERUN_WAIT_MS = 30 * 60_000;
+/** A rerun refused because the workflow still runs is asked again after this long. @req FR:reactor/sweep-driver/checks.rerun */
+export const RERUN_RETRY_MS = 5 * 60_000;
