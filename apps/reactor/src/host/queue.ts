@@ -39,8 +39,8 @@ import { noLog, rollFile, type Log } from './log';
 import { readSessions, sessionsFile, withSessions } from './sessions';
 import { createStore, type Store } from './store';
 import { reactorPath, userPolicyFile } from './userdir';
-import { WAKE_MIN_MS, QUIET_RECHECK_MS, WAKE_LATE_MS, BOARD_TTL_MS, BOARD_REFRESH_CAP_MS } from './limits';
-export { WAKE_MIN_MS, QUIET_RECHECK_MS, WAKE_LATE_MS };
+import { WAKE_MIN_MS, WAKE_LATE_MS, BOARD_TTL_MS, BOARD_REFRESH_CAP_MS } from './limits';
+export { WAKE_MIN_MS, WAKE_LATE_MS };
 
 /**
  * The one config file: `REACTOR_QUEUE_CONFIG`, else `.xe/config/reactor.json` in the home folder of the user, when it exists.
@@ -428,14 +428,6 @@ export function nextWake(v: PollView, now: number): number | undefined {
 
 
 /**
- * What the timer after a read does: read at the next check, or, while nobody looks at the app and Auto-sweep is off, read nothing and look again in a minute.
- * A focus of the window reads what is due at once (the catch-up), so a quiet host costs the board no staleness.
- * @req FR:reactor/github-connection/poll.quiet
- */
-export const wakePlan = (nextMs: number, quiet: boolean): { delay: number; read: boolean } => (quiet ? { delay: QUIET_RECHECK_MS, read: false } : { delay: nextMs, read: true });
-
-
-/**
  * A heartbeat that calls `onWake` when the wall clock jumped past the beat by over `lateMs`, as after a sleep. Works where no power event comes.
  * @req FR:reactor/github-connection/poll.catchup.drift
  */
@@ -491,8 +483,6 @@ export interface HostStore extends Store {
   catchUp(reason: string): Promise<void>;
   /** Which repos have the Autopilot label, on the same cache as the reads, and Enable Autopilot. */
   autopilot: AutopilotApi;
-  /** Tells the store when the host is quiet: no window has focus and Auto-sweep is off. A quiet host reads nothing on its own timer. @req FR:reactor/github-connection/poll.quiet */
-  setQuiet(fn: () => boolean): void;
 }
 
 export function hostStore(appDir: string, env: NodeJS.ProcessEnv = process.env, actions?: Actions, log: Log = noLog): HostStore {
@@ -500,20 +490,16 @@ export function hostStore(appDir: string, env: NodeJS.ProcessEnv = process.env, 
   const reader = createReader(appDir, env, actions && (() => actions.get()), log, cache);
   // After each read, a timer reads again at the earliest next check, so a due repo waits for no page and no 60-second refresh. @req FR:reactor/github-connection/poll.wake
   let wake: ReturnType<typeof setTimeout> | undefined;
-  let quiet: (() => boolean) | undefined;
   const arm = () => {
     clearTimeout(wake);
     const ms = nextWake(reader.polling(), Date.now());
     if (ms === undefined) return;
-    const plan = wakePlan(ms, !!quiet?.());
-    const due = Date.now() + plan.delay;
+    const due = Date.now() + ms;
     wake = setTimeout(() => {
-      // Nobody looks and Auto-sweep is off: read nothing, and look again in a minute. @req FR:reactor/github-connection/poll.quiet
-      if (quiet?.()) { arm(); return; }
       // A timer that fires late slept with the machine. @req FR:reactor/github-connection/poll.catchup.drift
       if (Date.now() - due > WAKE_LATE_MS) reader.catchUp();
       void store.refresh().catch(() => undefined).finally(arm);
-    }, plan.delay);
+    }, ms);
     wake.unref?.();
   };
   const catchUp = async (reason: string): Promise<void> => {
@@ -543,7 +529,6 @@ export function hostStore(appDir: string, env: NodeJS.ProcessEnv = process.env, 
     polling: () => reader.polling(),
     onRuntime: (fn) => reader.onRuntime(fn),
     catchUp,
-    setQuiet: (fn) => { quiet = fn; },
     // A manual refresh reads every repo, still batched. @req FR:reactor/github-connection/poll.manual
     refresh: () => { reader.force(); return store.refresh(); },
     refreshed: (view?: string[]) => { reader.force(view); return store.refreshed(); },

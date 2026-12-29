@@ -30,7 +30,7 @@ Project Maintainer needs Tori to cost nothing until they ask for her, so that sh
 - **FR:run.launch** (P1): The launch variables `REACTOR_TORI` and `REACTOR_AUTO_SWEEP` (`on` or `off`) MUST set Let Tori fix problems and the Auto-sweep switch for one launch, over the saved choice and with no write to it; `REACTOR_AUTO_SWEEP=on` MUST also clear a pause; a change of that setting by the owner in the page ends the override; the caps of Tori still apply
 - **FR:run.offer** (P1): While `tori.fix` is off and the owner has not said Not now, `GET /api/tori/status` MUST carry `offer` with the one-time question "Want me to watch for stuck PRs and fix them?" and the cost line; `POST /api/tori/offer` with `{answer}` of `on` MUST turn the setting on, and `not-now` MUST be remembered after a restart
 - **FR:run.cost** (P1): The Settings description of the toggle and the offer MUST say "Uses AI, only while a sweep runs. At most N checks per hour." with the current hourly cap; status carries it as `copy`
-- **FR:run.autooff** (P1): When Auto-sweep is off and actionable PRs wait, the detector MUST report one finding `auto-off` ("Auto-sweep is off with N actionable PRs"); Tori MUST NOT ask the AI about it or start Auto-sweep alone; `GET /api/tori/status` lists it in `offers`, and `POST /api/tori/start-auto` starts Auto-sweep after the owner confirms in her chat
+- ~~**FR:run.autooff**~~: [deprecated: FR:sweep-driver/auto.role] When Auto-sweep is off and actionable PRs wait, the detector MUST report one finding `auto-off` ("Auto-sweep is off with N actionable PRs"); Tori MUST NOT ask the AI about it or start Auto-sweep alone; `GET /api/tori/status` lists it in `offers`, and `POST /api/tori/start-auto` starts Auto-sweep after the owner confirms in her chat
 - **FR:run.status** (P1): `GET /api/tori/status` MUST answer whether Tori fixes, the open findings, the budget (hour and day), the AI turns of the last 24 hours as `turns24h`, the cap that stopped her as `capped`, and the time of the last check
 
 ### FR:detect: The detector is code
@@ -47,7 +47,7 @@ Project Maintainer needs the AI used sparingly, so that Tori costs little.
 
 - **FR:ask.new** (P1): Tori MUST ask the AI only when a fingerprint is new, with a compact bundle of the findings and short log excerpts that holds no repo content
 - **FR:ask.budget** (P1): Tori MUST ask at most `tori.maxTurnsPerHour` times in an hour (default 4), MUST back off a repeated fingerprint (the wait doubles from 10 minutes), and MUST use the model of the setting `tori.model` (default Haiku)
-- **FR:ask.none** (P1): Tori MUST NOT call the AI when no finding is new, when fixing is off, or when Auto-sweep is off or paused
+- **FR:ask.none** (P1): Tori MUST NOT call the AI when no finding is new, when fixing is off, or when the queue is paused
 
 - **FR:ask.cap** (P1): Tori MUST stop at a hard daily cap `tori.maxTurnsPerDay` (default 24), log that she stopped, tell the owner once, and ask again when the turns of the last 24 hours fall under it; detection stays free of AI
 

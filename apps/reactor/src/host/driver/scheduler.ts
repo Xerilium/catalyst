@@ -125,7 +125,7 @@ const parkWait = (level = 0) => PARK_MS[Math.min(level, PARK_MS.length - 1)]!;
  * @req FR:reactor/sweep-driver/auto.cooldown
  * @req FR:reactor/sweep-driver/auto.retries
  * @req FR:reactor/sweep-driver/auto.audit
- * @req FR:reactor/sweep-driver/switch.state.pause
+ * @req FR:reactor/sweep-driver/queue.pause
  */
 export function createScheduler(d: SchedulerDeps): Scheduler {
   const marks = new Map<string, Mark>();
@@ -173,11 +173,11 @@ export function createScheduler(d: SchedulerDeps): Scheduler {
     async tick() { last = d.now(); return this.fill(true); },
     /**
      * Adds the PRs of the last board read that need an action to the worklist, with no wait for the interval and with Auto-sweep on or off.
-     * Only a timed look (`report`) writes a sweep to the History. A pause adds nothing and keeps the worklist for Resume.
+     * Only a timed look (`report`) writes a sweep to the History. A pause of the queue holds only the starts.
      * @req FR:reactor/sweep-driver/auto.drain.fill
      */
     async fill(report = false) {
-      if (d.paused() || progress.running) return [];
+      if (progress.running) return [];
       const rows = d.board()?.rows ?? [];
       const startedAt = new Date(d.now()).toISOString();
       sweepErrors = 0;
@@ -325,7 +325,8 @@ export function createScheduler(d: SchedulerDeps): Scheduler {
         const at = marks.get(k)?.at;
         const next = at !== undefined && d.now() - at < COOLDOWN_MS ? d.now() - at : undefined;
         const wait = next !== undefined ? COOLDOWN_MS - next : Math.max(0, (last === undefined ? d.now() : last + autoMs(d.values())) - d.now());
-        return { ...placeOf({ work: true, merge }), why: `next sweep in ${mins(wait)}` };
+        // A cooldown holds the start, so the PR is not queued. @req FR:reactor/sweep-driver/queue.process
+        return { ...placeOf({ work: true, merge }), why: next !== undefined ? `cooldown for another ${mins(wait)}` : `next sweep in ${mins(wait)}` };
       }
       return placeOf({ work: false, settled: true, merge, ...(gate ? { gate } : {}) });
     },

@@ -80,8 +80,6 @@ export async function buildHost(hooks: ShellHooks) {
   const sweep = createHostDriver({ appDir: hooks.appDir, env: process.env, actions, store, log, metrics: hooks.metrics, kindOf: hooks.kindOf, ...(hooks.readPage ? { readPage: hooks.readPage } : {}) });
   history.bind((e) => sweep.driver.record(e), () => sweep.driver.quick());
   actions.bind({ release: (key) => sweep.driver.release(key) });
-  // With no window in focus and Auto-sweep off, the host reads nothing on its own timer; a focus reads what is due. @req FR:reactor/github-connection/poll.quiet
-  store.setQuiet(() => !sweep.driver.autoOn() && !hooks.focused());
   const policy = createPolicy({ appDir: hooks.appDir, env: process.env, store, changed: (c) => sweep.settingsChanged(c) });
   sweep.bindSettings((p) => { policy.put(p); });
   const catalystApi = createCatalyst({ env: process.env, current: CATALYST_VERSION, held: () => !!store.polling().heldUntil, autopilotLabel: () => autopilotLabelOf(process.env, hooks.appDir) });

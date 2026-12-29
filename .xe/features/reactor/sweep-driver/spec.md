@@ -19,6 +19,17 @@ Let Reactor run the agent work itself: it runs each AI action the owner asks for
 
 ## Scenarios
 
+### Auto-sweep and the queue
+
+These two controls are apart. Every other requirement agrees with them.
+
+- **FR:auto.role** (P0): The PR list MUST refresh at start-up and on schedule, with no setting; Auto-sweep On or Off MUST decide only whether a refresh queues new work
+- **FR:queue.refresh** (P0): A manual Refresh MUST rebuild the queue with Auto-sweep on or off
+- **FR:queue.process** (P0): From start-up, Host MUST start each queued item as soon as a session slot is free, with Auto-sweep on or off
+  - **FR:queue.process.waits** (P0): A PR with a cooldown or a retry wait MUST NOT be queued until the wait ends
+  - **FR:queue.process.holds** (P0): Only capacity, Pause, Stop and save, a quit, and a cause shown as a notice MAY delay a queued item
+- **FR:queue.pause** (P0): Pause of the queue MUST start nothing new, let each run finish, and hold until Resume, across quit and restart; turning Auto-sweep off or on MUST NOT change it
+
 ### FR:switch: Turn background sweeps on or off
 
 Project Maintainer needs one switch for Auto-sweep, the background sweeps, so that no sweep starts on its own until the owner allows it.
@@ -31,7 +42,7 @@ Project Maintainer needs one switch for Auto-sweep, the background sweeps, so th
   - **FR:switch.config.default** (P1): Host MUST treat a missing key as off
   - **FR:switch.config.file** (P1): Host MUST keep all driver settings in the user-level file `~/.xe/config/reactor.json`
     > - @req FR:reactor/queue-feed/fresh.config.user
-- **FR:switch.state** (P1): Host MUST show one state: `off`, `running`, `paused` (by the owner, or by the driver itself), or `waiting` (for capacity, a check, or another host that runs the driver), with the reason; the page names `waiting` `Waiting for capacity`
+- **FR:switch.state** (P1): Host MUST show one state of the queue: `running`, `paused` (by the owner, or by the driver itself), or `waiting` (for capacity, a check, or another host that runs the driver), with the reason; the page names `waiting` `Waiting for capacity`
   - **FR:switch.state.who** (P1): Host MUST answer who paused (`owner`, or `unknown` for a pause an older build saved with no reason) and what holds new runs (`load`, `check`, `lock`, `cause` for a systemic cause (`FR:breaker.fatal`), or `stop` while the host quits); only the owner pauses Auto-sweep
   - **FR:switch.state.check** (P1): Host MUST hold new runs with the hold `check` and the reasons of the failed required checks while a required check of `FR:preflight.check` fails, from a check it keeps fresh at start, every 60 seconds, and on each `GET /api/driver/preflight`
   - **FR:switch.state.persist** (P2): Host MUST keep the pause flag in `~/.xe/reactor/driver.json` across restarts
@@ -81,7 +92,7 @@ Project Maintainer needs one switch for Auto-sweep, the background sweeps, so th
 - **FR:switch.never.labels** (P1): A run and a chat MUST be able to read the labels with `gh api`, and every label write MUST stay refused
 - **FR:switch.publish** (P0): The guard MUST refuse each comment, review, and reply of a run or a chat that does not start with `🤖 [AI]` or `⚛️ [Catalyst]`, or that it cannot read, and MUST say how to send it again
   - **FR:switch.publish.owner** (P0): The guard MUST refuse a mention of the signed-in owner, and a re-review status on a PR the owner wrote
-- **FR:checks.rerun** (P0): While Auto-sweep is on and not paused, Host MUST rerun the failed jobs of GitHub Actions once for each head of an Autopilot PR of the owner with a failed check, write it to the write log and History, and show the PR as waiting on CI, never as a decision
+- **FR:checks.rerun** (P0): While the queue is not paused, Host MUST rerun the failed jobs of GitHub Actions once for each head of an Autopilot PR of the owner with a failed check, write it to the write log and History, and show the PR as waiting on CI, never as a decision
   - **FR:checks.rerun.hold** (P0): No automatic sweep MUST start on the PR while that rerun is the only thing it waits on, for at most 30 minutes
   - **FR:checks.rerun.again** (P0): A check that fails again on that head, or a rerun GitHub refuses, MUST make the PR sweep work, never an ask of the owner
   - **FR:checks.rerun.ask** (P0): A run report whose only ask is a rerun of CI or a workflow MUST create no question and no blocker
@@ -93,7 +104,7 @@ Project Maintainer needs one switch for Auto-sweep, the background sweeps, so th
   - ~~**FR:merge.label.owner**~~: [deprecated: FR:merge.label.fresh] Host MUST attempt the step for a PR whose Autopilot the owner asked for
   - **FR:merge.label.fresh** (P0): Host MUST decide the Autopilot label from the fresh read of the PR, never from the board, and MUST log a skip, not a refusal, for a PR without it
   - **FR:merge.asked** (P0): The system prompt of a PR chat MUST tell the agent to run `npx catalyst pr {number}` as typed when the owner asks for it on an Autopilot PR, and to merge no other way
-  - **FR:merge.ready** (P0): While Auto-sweep is on and not paused, Host MUST run the step, with no AI, for each PR of the owner that the board shows with Autopilot and that `catalyst pr` can merge, one at a time, with no other run on that PR
+  - **FR:merge.ready** (P0): While the queue is not paused, Host MUST run the step, with no AI, for each PR of the owner that the board shows with Autopilot and that `catalyst pr` can merge, one at a time, with no other run on that PR
     - **FR:merge.ready.prefilter** (P0): Host MUST skip a PR before that step only for a draft, a merge state of `BLOCKED`, `BEHIND`, `DIRTY`, or `DRAFT`, an open review thread, requested changes, a conflict, a draft review of the owner, or another assignee
   - **FR:merge.ready.retry** (P0): Host MUST try such a PR again when it changes, and else every 30 minutes, until it leaves the board
   - **FR:merge.waits** (P1): A step that does not merge MUST show its reason on the PR as `Merge waits: {reason}` and write it once to History
@@ -359,7 +370,7 @@ Project Maintainer needs Auto-sweep to sweep the PRs that need AI action on a sc
   - **FR:auto.migrate** (P1): At start, Host MUST remove each saved action and queued request that an earlier build's Auto-sweep queued, as its log names them, and MUST keep each one the owner asked for
     - **FR:auto.migrate.match** (P1): Host MUST count a saved action as made by Auto-sweep only when it is a sweep or a review, the log names a request of Auto-sweep with its PR and its kind in the request file, and the log entry is less than 5 seconds from the action; Host MUST keep any other entry, and any entry whose PR and kind also has an open request of the owner
     - **FR:auto.migrate.backup** (P1): Before it removes an entry, Host MUST copy the saved actions file and the request file to `{file}.bak-{yyyy-mm-dd}`, and MUST log the count it removed and the count it kept
-  - **FR:auto.drain** (P1): Host MUST start the backlog whenever the driver is not paused, even with Auto-sweep off and between looks, and MUST start an action the owner asked for before a worklist item, but MUST NOT hold the worklist back for an owner action that waits (`FR:run.order.tier`)
+  - ~~**FR:auto.drain**~~: [deprecated: FR:queue.process] Host MUST start the backlog whenever the driver is not paused, even with Auto-sweep off and between looks, and MUST start an action the owner asked for before a worklist item, but MUST NOT hold the worklist back for an owner action that waits (`FR:run.order.tier`)
     - **FR:auto.drain.fill** (P1): Host MUST add the PRs a board read shows as changed to the worklist right after each read, with no wait for the interval and with Auto-sweep off; Auto-sweep MUST only read the board on a timer (`FR:auto.tick`) and MUST NOT gate the processing
     - **FR:auto.drain.stall** (P1): When the backlog has items, free session slots exist, nothing runs, and no cap or hold applies for 3 minutes, Host MUST log `driver.stall` with the reason of each blocked item, clear the cooldown and the park of each, and claim them again
   - **FR:auto.map** (P1): Host MUST map the group of the last board read to the AI action, and give no other group an action:

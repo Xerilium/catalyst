@@ -420,7 +420,7 @@ describe('switch', () => {
     await r.driver.tick();
     expect(r.fx.started).toHaveLength(1);
     expect(r.dispatcher.list()[0]!.status).toBe('claimed');
-    expect(r.driver.view().state).toBe('off');
+    expect(r.driver.view().state).toBe('running');
     expect(r.driver.view().enabled).toBe(false);
   });
   // @req FR:reactor/sweep-driver/switch.state
@@ -1412,7 +1412,7 @@ describe('PR context and status in the driver', () => {
   it('raises one error notice for a repo with another Catalyst, parks nothing, and keeps the versions in its details', async () => {
     let due = true;
     const r = rig();
-    const driver = createDriver({ executors: [r.fx.ex], dispatcher: r.dispatcher, comments: { list: () => [], consume: () => undefined }, registry: r.registry, governor: r.governor, sampler: r.sampler, values: () => ({ 'queue.names': 'o/r=FinOps hubs' }), clock: r.clock, file: join(r.dir, 'd3.json'), status: { pending: () => (due ? [{ id: 'status:o/r#2', key: 'o/r#2', kind: 'update-status', repoClass: 'catalyst', at: '' }] : []), started: () => { due = false; } } });
+    const driver = createDriver({ executors: [r.fx.ex], dispatcher: r.dispatcher, comments: { list: () => [], consume: () => undefined }, registry: r.registry, governor: r.governor, sampler: r.sampler, values: () => ({ 'queue.agent.auto': 'true', 'queue.names': 'o/r=FinOps hubs' }), clock: r.clock, file: join(r.dir, 'd3.json'), status: { pending: () => (due ? [{ id: 'status:o/r#2', key: 'o/r#2', kind: 'update-status', repoClass: 'catalyst', at: '' }] : []), started: () => { due = false; } } });
     driver.start();
     await driver.tick();
     await flush();
@@ -1669,7 +1669,7 @@ describe('PR context and status in the driver', () => {
     let due = true;
     let up = false;
     const r = rig();
-    const driver = createDriver({ probe: async () => up, executors: [r.fx.ex], dispatcher: r.dispatcher, comments: { list: () => [], consume: () => undefined }, registry: r.registry, governor: r.governor, sampler: r.sampler, values: () => ({ 'queue.names': 'o/r=FinOps hubs' }), clock: r.clock, file: join(r.dir, 'd3.json'), status: { pending: () => (due ? [{ id: 'status:o/r#2', key: 'o/r#2', kind: 'update-status', repoClass: 'catalyst', at: '' }] : []), started: () => { due = false; } } });
+    const driver = createDriver({ probe: async () => up, executors: [r.fx.ex], dispatcher: r.dispatcher, comments: { list: () => [], consume: () => undefined }, registry: r.registry, governor: r.governor, sampler: r.sampler, values: () => ({ 'queue.agent.auto': 'true', 'queue.names': 'o/r=FinOps hubs' }), clock: r.clock, file: join(r.dir, 'd3.json'), status: { pending: () => (due ? [{ id: 'status:o/r#2', key: 'o/r#2', kind: 'update-status', repoClass: 'catalyst', at: '' }] : []), started: () => { due = false; } } });
     driver.start();
     await driver.tick();
     await flush();
@@ -1695,7 +1695,7 @@ describe('PR context and status in the driver', () => {
     const started: string[] = [];
     let due = true;
     const r = rig();
-    const driver = createDriver({ executors: [r.fx.ex], dispatcher: r.dispatcher, comments: { list: () => [], consume: () => undefined }, registry: r.registry, governor: r.governor, sampler: r.sampler, values: () => ({ 'queue.names': 'o/r=FinOps hubs' }), clock: r.clock, file: join(r.dir, 'd2.json'), status: { pending: () => (due ? [{ id: 'status:o/r#2', key: 'o/r#2', kind: 'update-status', repoClass: 'catalyst', at: '' }] : []), started: (k) => { started.push(k); due = false; } } });
+    const driver = createDriver({ executors: [r.fx.ex], dispatcher: r.dispatcher, comments: { list: () => [], consume: () => undefined }, registry: r.registry, governor: r.governor, sampler: r.sampler, values: () => ({ 'queue.agent.auto': 'true', 'queue.names': 'o/r=FinOps hubs' }), clock: r.clock, file: join(r.dir, 'd2.json'), status: { pending: () => (due ? [{ id: 'status:o/r#2', key: 'o/r#2', kind: 'update-status', repoClass: 'catalyst', at: '' }] : []), started: (k) => { started.push(k); due = false; } } });
     driver.start();
     await driver.tick();
     await flush();
@@ -2072,7 +2072,7 @@ describe('status update failure with no error text', () => {
   it('says the first error line of the output, with no class name when the run gave no error text', async () => {
     let due = true;
     const r = rig();
-    const driver = createDriver({ executors: [r.fx.ex], dispatcher: r.dispatcher, comments: { list: () => [], consume: () => undefined }, registry: r.registry, governor: r.governor, sampler: r.sampler, values: () => ({}), clock: r.clock, file: join(r.dir, 'd4.json'), status: { pending: () => (due ? [{ id: 'status:o/r#2', key: 'o/r#2', kind: 'update-status', repoClass: 'catalyst', at: '' }] : []), started: () => { due = false; } } });
+    const driver = createDriver({ executors: [r.fx.ex], dispatcher: r.dispatcher, comments: { list: () => [], consume: () => undefined }, registry: r.registry, governor: r.governor, sampler: r.sampler, values: () => ({ 'queue.agent.auto': 'true' }), clock: r.clock, file: join(r.dir, 'd4.json'), status: { pending: () => (due ? [{ id: 'status:o/r#2', key: 'o/r#2', kind: 'update-status', repoClass: 'catalyst', at: '' }] : []), started: () => { due = false; } } });
     driver.start();
     await driver.tick();
     await flush();
@@ -2195,7 +2195,7 @@ describe('checks with no AI', () => {
   it('starts a check at the session limit, and counts it as no session', async () => {
     let due = true;
     const r = rig({ values: { 'queue.agent.maxSessions': '1' } });
-    const driver = createDriver({ executors: [r.fx.ex], dispatcher: r.dispatcher, comments: { list: () => [], consume: () => undefined }, registry: r.registry, governor: r.governor, sampler: r.sampler, values: () => ({ 'queue.agent.maxSessions': '1' }), clock: r.clock, file: join(r.dir, 'd3.json'), status: { pending: () => (due ? [{ id: 'status:o/r#2', key: 'o/r#2', kind: 'update-status', repoClass: 'catalyst', at: '' }] : []), started: () => { due = false; } } });
+    const driver = createDriver({ executors: [r.fx.ex], dispatcher: r.dispatcher, comments: { list: () => [], consume: () => undefined }, registry: r.registry, governor: r.governor, sampler: r.sampler, values: () => ({ 'queue.agent.auto': 'true', 'queue.agent.maxSessions': '1' }), clock: r.clock, file: join(r.dir, 'd3.json'), status: { pending: () => (due ? [{ id: 'status:o/r#2', key: 'o/r#2', kind: 'update-status', repoClass: 'catalyst', at: '' }] : []), started: () => { due = false; } } });
     driver.start();
     queue(r, 'o/r#1', 'sweep');
     await driver.tick();
@@ -2263,7 +2263,7 @@ describe('flyout lists and the sweep now', () => {
   // @req FR:reactor/sweep-driver/flyout.nav
   it('counts the checks and the clicks that run apart from sessions, and all work as active and queued', () => {
     const r = rig();
-    const driver = build(r, { status: { pending: () => [{ id: 'status:o/r#9', key: 'o/r#9', kind: 'update-status', repoClass: 'catalyst', at: '' }], started: () => undefined } });
+    const driver = build(r, { status: { pending: () => [{ id: 'status:o/r#9', key: 'o/r#9', kind: 'update-status', repoClass: 'catalyst', at: '' }], started: () => undefined } }, { 'queue.agent.auto': 'true' });
     queue(r, 'o/r#1', 'sweep');
     expect(driver.view().flyout!.quick).toEqual({ running: 0, queued: 1 });
     expect(driver.view().flyout!.nav).toEqual({ active: 0, queued: 2 });
@@ -2623,7 +2623,7 @@ describe('escalation by decision', () => {
     const started: string[] = [];
     let due = true;
     const r = rig({ decisions });
-    const driver = createDriver({ executors: [r.fx.ex], dispatcher: r.dispatcher, comments: { list: () => [], consume: () => undefined }, registry: r.registry, governor: r.governor, sampler: r.sampler, values: () => ({ 'queue.names': 'o/r=App' }), clock: r.clock, file: join(r.dir, 'd10.json'), decisions, status: { pending: () => (due ? [{ id: 'status:o/r#2', key: 'o/r#2', kind: 'update-status', repoClass: 'catalyst', at: '' }] : []), started: (k: string) => { started.push(k); due = false; } } } as never);
+    const driver = createDriver({ executors: [r.fx.ex], dispatcher: r.dispatcher, comments: { list: () => [], consume: () => undefined }, registry: r.registry, governor: r.governor, sampler: r.sampler, values: () => ({ 'queue.agent.auto': 'true', 'queue.names': 'o/r=App' }), clock: r.clock, file: join(r.dir, 'd10.json'), decisions, status: { pending: () => (due ? [{ id: 'status:o/r#2', key: 'o/r#2', kind: 'update-status', repoClass: 'catalyst', at: '' }] : []), started: (k: string) => { started.push(k); due = false; } } } as never);
     driver.start();
     await driver.tick();
     await flush();
@@ -4411,6 +4411,84 @@ describe('a failed check on an Autopilot PR', () => {
     const t = setup(undefined, detail);
     await t.settle();
     expect(t.calls).toEqual([]);
+  });
+});
+
+describe('the queue is always processed', () => {
+  const item = { id: 'auto:o/r#1', key: 'o/r#1', kind: 'sweep' as const, repoClass: 'catalyst' as const, at: '2026-12-17T10:00:00Z' };
+  const work = () => { let left = [item]; return { pending: () => left, started: () => { left = []; }, ended: () => undefined, parked: () => [], explain: () => undefined }; };
+  // @req FR:reactor/sweep-driver/queue.process
+  it.each(['true', 'false'])('starts every queued item while a slot is free, with Auto-sweep %s', async (auto) => {
+    const r = rig({ auto: work() });
+    r.values['queue.agent.auto'] = auto;
+    queue(r, 'o/r#2', 'review');
+    await r.driver.tick();
+    await flush();
+    expect(r.fx.started.map((p) => p.work.key).sort()).toEqual(['o/r#1', 'o/r#2']);
+  });
+  // @req FR:reactor/sweep-driver/queue.pause
+  it('keeps the state of the queue apart from Auto-sweep, and holds after a Pause until Resume', async () => {
+    const r = rig({ auto: work() });
+    r.values['queue.agent.auto'] = 'false';
+    expect(r.driver.view().state).toBe('running');
+    r.driver.stopFinish();
+    r.values['queue.agent.auto'] = 'true';
+    await r.driver.tick();
+    await flush();
+    expect(r.fx.started).toEqual([]);
+    expect(r.driver.view().state).toBe('paused');
+    r.driver.resume();
+    await flush();
+    expect(r.fx.started).toHaveLength(1);
+  });
+});
+
+describe('Auto-sweep finds, the queue runs', () => {
+  const found = () => {
+    let items: { id: string; key: string; kind: 'sweep'; repoClass: 'catalyst'; at: string }[] = [];
+    const fill = vi.fn(async () => { items = [{ id: 'auto:o/r#1', key: 'o/r#1', kind: 'sweep', repoClass: 'catalyst', at: '2026-12-17T10:00:00Z' }]; return ['o/r#1']; });
+    return { fill, pending: () => items, started: () => { items = []; }, ended: () => undefined, parked: () => [], explain: () => undefined };
+  };
+  const status = { pending: () => [{ id: 'status:o/r#3', key: 'o/r#3', kind: 'update-status' as const, repoClass: 'catalyst' as const, at: '2026-12-17T10:00:00Z' }], started: () => undefined } as never;
+  const keys = (r: ReturnType<typeof rig>) => r.fx.started.map((p) => p.work.key).sort();
+  // @req FR:reactor/sweep-driver/auto.role
+  it('finds nothing at start-up with Auto-sweep off, and still runs what was asked', async () => {
+    const auto = found();
+    const r = rig({ auto, status, values: { 'queue.agent.auto': 'false' } });
+    queue(r, 'o/r#2', 'review');
+    await r.driver.tick();
+    await flush();
+    expect(auto.fill).not.toHaveBeenCalled();
+    expect(keys(r)).toEqual(['o/r#2']);
+  });
+  // @req FR:reactor/sweep-driver/queue.refresh
+  it('rebuilds the queue on a Refresh with Auto-sweep off', async () => {
+    const auto = found();
+    const r = rig({ auto, status, values: { 'queue.agent.auto': 'false' } });
+    await r.driver.rebuildQueue();
+    await flush();
+    await r.driver.tick();
+    await flush();
+    expect(keys(r)).toEqual(['o/r#1', 'o/r#3']);
+  });
+  // @req FR:reactor/sweep-driver/queue.pause
+  it('starts nothing at launch after a Pause, and starts the queue at launch otherwise', async () => {
+    const first = rig();
+    first.driver.stopFinish();
+    const held = rig({ dir: first.dir });
+    queue(held, 'o/r#2', 'review');
+    held.driver.start();
+    await flush();
+    await held.driver.tick();
+    expect(held.driver.paused()).toBe(true);
+    const open = rig({ values: { 'queue.agent.auto': 'false' } });
+    queue(open, 'o/r#2', 'review');
+    open.driver.start();
+    await flush();
+    await open.driver.tick();
+    await flush();
+    expect(keys(open)).toEqual(['o/r#2']);
+    await Promise.all([held.driver.stop(), open.driver.stop()]);
   });
 });
 

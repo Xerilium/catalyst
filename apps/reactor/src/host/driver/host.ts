@@ -684,8 +684,6 @@ export function createHostDriver({ appDir, env = process.env, actions, store, lo
         const stopWatch = watchStalls(log, { blame: (ms) => watch.top(ms) });
         stopStall = () => { stopWatch(); stopLoop(); unpatch(); };
       }
-      // A launch that forces Auto-sweep on also clears a pause. @req FR:reactor/tori/run.launch
-      if (launch.autoOn() && driver.paused()) driver.resume();
       recheck();
       // The host checks the AI connection by itself at start when no proof holds. @req FR:reactor/sweep-driver/verify.auto
       if (placed.needed()) void verify().catch(() => undefined);

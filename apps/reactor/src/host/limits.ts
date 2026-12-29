@@ -221,8 +221,6 @@ export const KEEP_FAILED_MS = 10 * 60_000;
 // queue.ts
 /** The least wait before a timed read, so a check that is due now never spins the timer. */
 export const WAKE_MIN_MS = 5_000;
-/** How often a quiet host looks again whether someone is at the app or Auto-sweep is on. */
-export const QUIET_RECHECK_MS = 60_000;
 /** How late a timer may fire before the host counts it as a wake from sleep. */
 export const WAKE_LATE_MS = 120_000;
 

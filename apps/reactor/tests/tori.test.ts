@@ -90,17 +90,6 @@ describe('Tori with Auto-sweep off, and with fixing off', () => {
     expect(on).toBe(1);
     expect(r.tori.status().fixing).toBe(true);
   });
-  // @req FR:reactor/tori/run.autooff
-  it('offers Start Auto-sweep as one finding, and never asks the AI about it', async () => {
-    let started = 0;
-    const r = rig({ autoOn: false, items: [], started: () => { started++; } });
-    await r.tori.tick();
-    expect(r.tori.status().findings[0]).toMatchObject({ kind: 'auto-off', evidence: ['Auto-sweep is off with 3 actionable PRs.'] });
-    expect(r.tori.status().offers).toHaveLength(1);
-    expect(r.asked).toHaveLength(0);
-    r.tori.startAuto();
-    expect(started).toBe(1);
-  });
   // @req FR:reactor/tori/activity.off
   it('logs the finding with Let Tori fix problems off, and acts and asks for nothing', async () => {
     const r = rig({ fix: 'false' });

@@ -110,6 +110,9 @@ export function createDriver(d: DriverDeps): Driver {
   const entries = new Map<string, Entry>();
   const inflight = new Map<string, Entry>();
   let paused = false;
+  // A Refresh with Auto-sweep off finds work once, until the queue is empty. @req FR:reactor/sweep-driver/queue.refresh
+  let refreshed = false;
+  const finding = () => refreshed || enabled();
   // The tries of each open request, kept across restarts. @req FR:reactor/sweep-driver/run.retry.count
   // The reason an older build of the driver saved with its pause; cleared at start. @req FR:reactor/sweep-driver/breaker.migrate
   let why = '';
@@ -311,7 +314,7 @@ export function createDriver(d: DriverDeps): Driver {
   const unproved = (): string | undefined => { const p = d.verifier?.proof(); return p && !p.ok ? p.reason ?? 'The AI test failed.' : undefined; };
   // A cause holds runs until its next try. @req FR:reactor/sweep-driver/breaker.recheck
   const holding = () => !!sys && clock.now() < sys.until;
-  const state = (): DriverState => (!enabled() ? 'off' : paused ? 'paused' : stopped || blocked() || failing().length || unproved() || holding() || d.governor.held() ? 'waiting' : 'running');
+  const state = (): DriverState => (paused ? 'paused' : stopped || blocked() || failing().length || unproved() || holding() || d.governor.held() ? 'waiting' : 'running');
   const keyOf = (key: string, kind: RunKind) => `${key.toLowerCase()}|${kind}`;
   /** The PR the merge step works on now. */
   let merging: string | undefined;
@@ -373,7 +376,7 @@ export function createDriver(d: DriverDeps): Driver {
       const k = p.key.toLowerCase();
       const r = boardRow(k);
       const x = r?.detail;
-      if (paused || !enabled() || p.kind !== 'sweep' || !x?.head || !(x.mine || x.autopilot) || !INSTALL_FIXABLE.test(p.error) || installFixes.get(k) === x.head) continue;
+      if (paused || !finding() || p.kind !== 'sweep' || !x?.head || !(x.mine || x.autopilot) || !INSTALL_FIXABLE.test(p.error) || installFixes.get(k) === x.head) continue;
       installFixes.set(k, x.head);
       repeats.delete(id);
       reruns.set(k, { id: `rerun:install:${p.key}`, key: p.key, kind: 'sweep', repoClass: 'catalyst', fixCatalyst: true, decision: true, task: brokenInstallTask(p.error), at: new Date(clock.now()).toISOString() });
@@ -398,7 +401,7 @@ export function createDriver(d: DriverDeps): Driver {
    * @req FR:reactor/sweep-driver/checks.rerun.again
    */
   const rerunChecks = () => {
-    if (paused || !enabled() || !d.rerunJobs) return;
+    if (paused || !finding() || !d.rerunJobs) return;
     let changed = false;
     for (const r of d.board?.()?.rows ?? []) {
       const x = r.detail;
@@ -471,15 +474,15 @@ export function createDriver(d: DriverDeps): Driver {
     // A note the chat session of its PR already has is never a new request: no run repeats it. @req FR:reactor/chat/note.deliver
     for (const c of comments) { const id = `comment:${c.key}:${c.at}`; if (!halted.has(id) && !carried.has(id) && c.delivery !== 'delivered' && c.delivery !== 'seen') out.push({ id, key: c.key, kind: 'comment', repoClass: 'other', comment: c.text, at: c.at, ...(localIds.has(id) ? { runIn: 'local' as const } : {}) }); }
     // A status update runs with no agent, whatever Auto-sweep says, and is never tried again: its cooldown brings it back. @req FR:reactor/sweep-driver/status.run
-    for (const w of d.status?.pending() ?? []) if (w.kind === 'update-status' && w.id === `status:${w.key}`) out.push(w);
+    for (const w of finding() ? d.status?.pending() ?? [] : []) if (w.kind === 'update-status' && w.id === `status:${w.key}`) out.push(w);
     // The test steps of a live test come from an AI session on the PR, with the capacity rules of any session. @req FR:reactor/sweep-driver/live.steps.derive
-    for (const key of d.steps?.wanting() ?? []) out.push({ id: `steps:${key}`, key, kind: 'assist', repoClass: 'other', steps: true, at: new Date(0).toISOString() });
+    for (const key of finding() ? d.steps?.wanting() ?? [] : []) out.push({ id: `steps:${key}`, key, kind: 'assist', repoClass: 'other', steps: true, at: new Date(0).toISOString() });
     // A request that used its tries stays out, and one that failed lately waits. @req FR:reactor/sweep-driver/run.retry.giveup
     // A pause holds the retries, which run on their own, and leaves a first try the owner asked for. @req FR:reactor/sweep-driver/switch.state.pause
     const ok = (w: Work) => (tries.get(w.id) ?? 0) < limit() && !(paused && (tries.get(w.id) ?? 0) > 0) && !(failedAt.has(w.id) && clock.now() - failedAt.get(w.id)! < BACKOFF_MS);
     const away = awayKeys();
     const ready = out.filter(ok);
-    // The backlog starts whenever the driver is not paused, with Auto-sweep on or off; an owner action goes first. @req FR:reactor/sweep-driver/auto.drain
+    // Queued work starts unless the queue is paused, with Auto-sweep on or off; an owner action goes first. @req FR:reactor/sweep-driver/queue.process
     // A PR with a draft review of the owner gets no worklist item to run. @req FR:reactor/sweep-driver/auto.draft
     const drafted = new Set((d.board?.()?.rows ?? []).filter((r) => r.detail?.draftReview).map((r) => `${r.repo}#${r.number}`.toLowerCase()));
     if (!paused) ready.push(...autoItems().filter((w) => ok(w) && !drafted.has(w.key.toLowerCase())));
@@ -907,7 +910,7 @@ export function createDriver(d: DriverDeps): Driver {
    * @req FR:reactor/sweep-driver/merge.ready.retry
    */
   const mergeReadyPrs = () => {
-    if (merging || paused || !enabled()) return;
+    if (merging || paused || !finding()) return;
     const ex = d.executors.find((x) => x.merge);
     const b = d.board?.();
     if (!ex || !b) return;
@@ -1525,7 +1528,7 @@ export function createDriver(d: DriverDeps): Driver {
     idleDecisions();
     settleWaits();
     // A PR the sweep acts on starts when a place is free, not at the next timed look: the worklist fills from the board each minute, unless work that can start waits: a parked or held item is no such work. @req FR:reactor/sweep-driver/auto.idle.never
-    if (d.auto?.fill && enabled() && !paused && !draining && !holding() && clock.now() - filledAt >= 60_000 && inflight.size < (d.governor.capacity(usage()).meters.find((m) => m.kind === 'sessions')?.limit ?? Infinity) && !pending().length) { filledAt = clock.now(); await d.auto.fill().catch(() => undefined); passed(); }
+    if (d.auto?.fill && enabled() && !draining && !holding() && clock.now() - filledAt >= 60_000 && inflight.size < (d.governor.capacity(usage()).meters.find((m) => m.kind === 'sessions')?.limit ?? Infinity) && !pending().length) { filledAt = clock.now(); await d.auto.fill().catch(() => undefined); passed(); }
     // The brief of the next three Focus cards is asked once, never for the whole board. @req FR:reactor/sweep-driver/brief.lazy
     if (d.briefs && !paused && enabled()) await d.briefs.run().catch(() => undefined);
     // A hold ends on evidence: a run that passes, or the end of the wait with nothing queued to prove it, so the notice never outlives its cause. @req FR:reactor/sweep-driver/breaker.clear
@@ -1585,7 +1588,7 @@ export function createDriver(d: DriverDeps): Driver {
       // One run per PR at a time, of any kind. @req FR:reactor/sweep-driver/run.claim.once
       backlogNow = all.length;
       const w = all.find((x) => !held.has(x.id) && !busy(x.key));
-      if (!w) { waiting(() => waitClasses(all, held, why), () => all.length); return; }
+      if (!w) { if (!all.length && !inflight.size && !merging) refreshed = false; waiting(() => waitClasses(all, held, why), () => all.length); return; }
       // The owner accepted that no live test is needed: no AI, the host settles it. @req FR:reactor/sweep-driver/live.steps.none
       if (w.ack) {
         if (d.dispatcher.claim(w.id)) { const r = d.steps?.get(w.key); if (r) d.steps!.put(w.key, { ...r, accepted: true }); d.decisions?.clear(w.key); d.dispatcher.finish(w.id, 'done'); record({ key: w.key, kind: 'action', action: 'live', what: 'No live test needed', outcome: 'done' }); emit(); }
@@ -1950,6 +1953,7 @@ export function createDriver(d: DriverDeps): Driver {
     autoOn: () => enabled(),
     setQuit(s) { if (JSON.stringify(s) === JSON.stringify(quitView)) return; quitView = s; emit(); },
     quitAction(a) { if (!quitView && !draining) return false; api.onQuitAction?.(a); return true; },
+    // Pause of the queue: nothing new starts until Resume. @req FR:reactor/sweep-driver/queue.pause
     pause() { paused = true; by = 'owner'; why = ''; trip = undefined; save(); log('driver.pause', {}); emit(); },
     resume() {
       // @req FR:reactor/sweep-driver/breaker.resume.audit
@@ -2171,6 +2175,8 @@ export function createDriver(d: DriverDeps): Driver {
       save();
       for (const r of resolves.values()) delete r.notBefore;
       await d.readBoard?.().catch(() => undefined);
+      refreshed = true;
+      await d.auto?.fill?.().catch(() => undefined);
       record({ key: 'queue', kind: 'action', action: 'rebuild-queue', what: 'Rebuild queue', outcome: 'done' });
       emit();
       api.poke();

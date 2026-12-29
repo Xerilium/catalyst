@@ -16,7 +16,6 @@ export interface DetectInput {
   running: number;
   worklist: number;
   freeSlots: number;
-  /** True while Auto-sweep is on. @req FR:reactor/tori/run.autooff */
   autoOn?: boolean;
   /** The cause that holds the whole driver. */
   hold?: string;
@@ -34,12 +33,11 @@ export function createDetector(th: Partial<Thresholds> = {}) {
   return {
     check(i: DetectInput): Finding[] {
       const found: Candidate[] = [];
-      if (i.autoOn === false && i.worklist > 0) found.push({ fingerprint: 'auto-off', kind: 'auto-off', severity: 'info', evidence: [`Auto-sweep is off with ${i.worklist} actionable PRs.`], wait: 0 });
       for (const r of i.runs) {
         const age = i.now - Date.parse(r.startedAt);
         if (r.status === 'running' && age > t.runMs) found.push({ fingerprint: `run-long:${r.key}`, kind: 'run-long', severity: 'warning', key: r.key, evidence: [`The run has gone ${Math.round(age / MIN)} min.`], wait: 0 });
       }
-      if (i.autoOn !== false && i.worklist > 0 && i.running === 0 && i.freeSlots > 0 && !i.hold) found.push({ fingerprint: 'queue-stalled', kind: 'queue-stalled', severity: 'error', evidence: [`${i.worklist} waiting, ${i.freeSlots} sessions free, nothing running.`], wait: t.stallMs });
+      if (i.worklist > 0 && i.running === 0 && i.freeSlots > 0 && !i.hold) found.push({ fingerprint: 'queue-stalled', kind: 'queue-stalled', severity: 'error', evidence: [`${i.worklist} waiting, ${i.freeSlots} sessions free, nothing running.`], wait: t.stallMs });
       for (const x of i.items) {
         if (x.state !== 'waiting' || !x.why) continue;
         if (x.why.startsWith('parked')) found.push({ fingerprint: `parked:${x.key}`, kind: 'parked', severity: 'warning', key: x.key, evidence: [x.why], wait: 0 });
