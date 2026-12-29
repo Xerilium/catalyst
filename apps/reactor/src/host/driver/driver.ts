@@ -20,7 +20,7 @@ import { phaseStats } from './phases';
 import { reportBlockers } from '@xerilium/catalyst-queue/blocked';
 import { NoticeLog, OUTCOME } from './resolved';
 import { groupOfNotice, type NoticeGroup } from './notice-group';
-import { noticeRuleProblem, prNotice } from './notice-text';
+import { noticeRuleProblem, prNotice, noEcho } from './notice-text';
 import { errorLine, BOT_AUTHOR, EDIT_CAUSE } from './errors';
 import type { Decisions } from '../decisions';
 import { parseSteps } from './steps';
@@ -100,7 +100,7 @@ export { UPDATE_REVIEW_RATIO, STARVE_MS, STATUS_LIMIT_MS, whenOf, HEARTBEAT_MS, 
  * @req FR:reactor/sweep-driver/live.savestop.report
  */
 /** A notice whose headline or cause is raw text, such as a stack or a JSON body, says it as one plain sentence. @req NFR:reactor/queue-feed/error.plain */
-const plainNotice = <T extends { text: string; details?: { cause?: string } }>(n: T): T => ({ ...n, text: plainIfRaw(n.text), ...(n.details?.cause ? { details: { ...n.details, cause: plainIfRaw(n.details.cause) } } : {}) });
+const plainNotice = <T extends { text: string; fix?: string; details?: { cause?: string } }>(n: T): T => ({ ...n, text: plainIfRaw(noEcho(n.text, n.fix)), ...(n.details?.cause ? { details: { ...n.details, cause: plainIfRaw(n.details.cause) } } : {}) });
 
 export function createDriver(d: DriverDeps): Driver {
   const clock = d.clock ?? realClock;

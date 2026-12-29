@@ -50,6 +50,12 @@ export function prNotice(who: string | string[], text: string): string {
   return `${list}: ${plainNotice(text)}`;
 }
 
+/** The text of a notice without its fix, which shows apart; a text that is only the fix stays. @req FR:reactor/sweep-driver/notice.fix.once */
+export function noEcho(text: string, fix: string | undefined): string {
+  if (!fix) return text;
+  return text.split(fix).join(' ').replace(/\s+/g, ' ').trim() || text;
+}
+
 /** The part of a notice that the rules read. */
 export interface RuledNotice { kind: 'warning' | 'error' | 'info'; text: string; persistent?: boolean; action?: unknown; details?: { choices?: unknown[] } }
 

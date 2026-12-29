@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { noticeProblem, noticeRuleProblem, prNotice, plainNotice } from '../src/host/driver/notice-text';
+import { noticeProblem, noticeRuleProblem, prNotice, plainNotice, noEcho } from '../src/host/driver/notice-text';
 import { checkPath } from '../src/host/driver/guard';
 
 // @req FR:reactor/board-page/notify.pr.short
@@ -55,5 +55,14 @@ describe('guard: own session memory', () => {
     expect(checkPath(own, cwd, '/Users/me')).toBeUndefined();
     expect(checkPath('/Users/me/.claude/projects/-Users-me-dev-other/a.md', cwd, '/Users/me')).toMatch(/outside/);
     expect(checkPath('/Users/me/.claude/settings.json', cwd, '/Users/me')).toMatch(/outside/);
+  });
+});
+
+// Every notice passes through this on its way to the view, so it holds for each builder. @req FR:reactor/sweep-driver/notice.fix.once
+describe('a notice says its fix once', () => {
+  it('takes the fix out of the text, and keeps a text that is only the fix', () => {
+    expect(noEcho('Cannot merge in o/r. Add Catalyst to the repo.', 'Add Catalyst to the repo.')).toBe('Cannot merge in o/r.');
+    expect(noEcho('Sign in again.', 'Sign in again.')).toBe('Sign in again.');
+    expect(noEcho('The check failed.', undefined)).toBe('The check failed.');
   });
 });
