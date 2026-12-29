@@ -593,7 +593,7 @@ describe('chat panel', () => {
     expect(within(intro).getByRole('heading', { name: /Hi, I'm Tori/ })).toBeInTheDocument();
     expect(intro.querySelector('.rx-bubble, .rx-agenthead, .rx-chatmsg')).toBeNull();
     expect(intro.querySelector('[data-testid=sender-icon]')).not.toBeNull();
-    expect(screen.getByRole('button', { name: 'What is stuck?' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'What can you move forward?' })).toBeInTheDocument();
     // The agent tile is a dark gradient, so the white mark keeps its contrast.
     expect(css).toMatch(/--rx-avbg: linear-gradient\(135deg, rgb\(0 102 112\), rgb\(92 50 166\)\)/);
     expect(css).toMatch(/\.rx-av\[data-agent='catalyst'\][^{]*\{ background: var\(--rx-avbg\)/);
@@ -1630,4 +1630,10 @@ describe('the feed sticks to its bottom only while the owner is near it', () => 
     await user.click(screen.getByRole('button', { name: 'Show full output' }));
     expect(await screen.findByText(/line 259/)).toBeInTheDocument();
   });
+});
+
+/** @req FR:reactor/chat/tori.prompts.positive */
+it('offers no prompt that asks what is wrong or stuck in general', async () => {
+  const { S } = await import('../src/strings');
+  for (const [k, v] of Object.entries(S)) if (k.startsWith('chatChip')) expect(v).not.toMatch(/wrong|stuck|blocked|problem/i);
 });
